@@ -1,24 +1,12 @@
-//! The lab: headless physics scenes that measure what the engine does, and record what they
-//! did as replays for the demo player. `cargo run --release -p lab -- all` runs the
-//! measurements; `-- demo` records the demo scenes into `demo/replays`.
+//! `cargo run --release -p lab -- <scene>`: the measurements (`all`), the demo recorder
+//! (`demo`), the learned body's checks (`learn`) and a trained policy on the shove ladder
+//! (`policy <file.gmpl>`).
 
-mod climb;
-mod control;
-mod demo;
-mod diag;
-mod diag2;
-mod glue;
-mod horde;
-mod humanoid;
-mod replay;
-mod report;
-mod soft;
-mod stand;
-mod step;
-mod world;
+use lab::{climb, demo, diag, diag2, env, glue, horde, learn, policy, soft, stand, step};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let scene = std::env::args().nth(1).unwrap_or_else(|| "all".to_string());
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let scene = args.first().map_or("all", String::as_str);
     let run = |name: &str| -> Result<(), Box<dyn std::error::Error>> {
         println!("\n== {name} ==");
         match name {
@@ -31,6 +19,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "glue" => glue::run(),
             "diag" => diag::run(),
             "diag2" => diag2::run(),
+            "learn" => learn_check(),
+            "policy" => {
+                let file = args
+                    .get(1)
+                    .ok_or("policy: which file? `policy <file.gmpl>`")?;
+                let policy = policy::Policy::load(std::path::Path::new(file))?;
+                println!(
+                    "{file}: {} in, {} out, repeat {}, {} layers",
+                    policy.obs_len,
+                    policy.act_len,
+                    policy.repeat,
+                    policy.layers.len()
+                );
+                let survived = learn::ladder(&policy, true, None)?;
+                println!("largest shove survived: {survived:.0} N·s");
+                Ok(())
+            }
             "demo" => {
                 let out =
                     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/replays");
@@ -53,6 +58,50 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Ok(())
     } else {
-        run(&scene)
+        run(scene)
     }
+}
+
+/// The learned body on one thread: the widths, that two seeds agree, and how fast one env
+/// steps on random targets.
+fn learn_check() -> Result<(), Box<dyn std::error::Error>> {
+    println!(
+        "observation {} numbers, action {}",
+        learn::OBS_LEN,
+        learn::ACT_LEN
+    );
+    for task in [env::Task::Stand, env::Task::Climb] {
+        let mut a = env::Env::new(11, task, 2);
+        let mut b = env::Env::new(11, task, 2);
+        let mut same = true;
+        let start = std::time::Instant::now();
+        let mut decisions = 0u32;
+        let mut episodes = 0u32;
+        let mut returns = 0.0f32;
+        let mut r = 0u32;
+        while start.elapsed().as_secs_f32() < 2.0 {
+            r += 1;
+            let act: Vec<f32> = (0..learn::ACT_LEN)
+                .map(|k| (((k as u32 * 31 + r * 7) % 17) as f32 / 8.0) - 1.0)
+                .collect();
+            let sa = a.step(&act);
+            let sb = b.step(&act);
+            same &= sa.obs == sb.obs && sa.reward == sb.reward;
+            decisions += 1;
+            returns += sa.reward;
+            if sa.done {
+                episodes += 1;
+                a.reset(100 + episodes as u64);
+                b.reset(100 + episodes as u64);
+            }
+        }
+        let secs = start.elapsed().as_secs_f32();
+        println!(
+            "{task:?}: {} decisions/s on one thread ({} ticks/s), {episodes} episodes of random targets, mean reward {:.2}/tick, two seeds agree: {same}",
+            (decisions as f32 / secs) as u32,
+            (decisions as f32 * 2.0 / secs) as u32,
+            returns / decisions as f32
+        );
+    }
+    Ok(())
 }

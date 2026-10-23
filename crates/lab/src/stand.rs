@@ -8,7 +8,21 @@ use crate::humanoid::{self as h, State};
 use crate::world::{DT, floor, new_world};
 
 /// Shoves in N·s at the chest, each followed by three seconds to recover.
-const SHOVES: [f32; 7] = [30.0, 60.0, 90.0, 120.0, 160.0, 200.0, 240.0];
+pub const SHOVES: [f32; 7] = [30.0, 60.0, 90.0, 120.0, 160.0, 200.0, 240.0];
+
+/// The direction of the `n`th shove of the ladder: forward, backward, sideways, in turn.
+pub fn shove_direction(n: usize) -> Vec3 {
+    match n % 3 {
+        0 => Vec3::Z,
+        1 => Vec3::NEG_Z,
+        _ => Vec3::X,
+    }
+}
+
+/// Up and tall: what the ladder calls standing.
+pub fn standing(state: &State) -> bool {
+    state.upright() > 0.85 && state.pos[h::HEAD].y > 1.5
+}
 
 /// Stands with these gains and shoves until it falls; the largest shove survived, N·s.
 fn survive(
@@ -52,12 +66,7 @@ fn survive(
 
     let mut survived = 0.0;
     for (n, &impulse) in SHOVES.iter().enumerate() {
-        // Alternate the direction: forward, backward, sideways.
-        let dir = match n % 3 {
-            0 => Vec3::Z,
-            1 => Vec3::NEG_Z,
-            _ => Vec3::X,
-        };
+        let dir = shove_direction(n);
         world
             .body_mut(body.parts[h::CHEST])?
             .add_impulse((dir * impulse).into())?;

@@ -36,7 +36,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 ## Layout
 
 - `crates/lab`: headless scenes (`cargo run --release -p lab -- all`), the humanoid, its
-  controllers, and the replay recorder. `-- demo` records `demo/replays`.
+  controllers, the learned body and its training environment (`learn.rs`, `env.rs`), and the
+  replay recorder. `-- demo` records `demo/replays`; `--bin env` serves environments to the
+  trainer.
+- `train/`: the PPO trainer (`ppo.py`) in its own venv (`train/.venv`, gitignored); runs land
+  in `train/runs/`. A finished policy is a `GMPL` file, data the lab and later the game read.
 - `demo/player`: the replay player, a prototype viewer until the real client plays replays.
 - `docs/`: findings and design notes. `docs/jolt-spike.md` is why the engine is Jolt.
 
@@ -53,4 +57,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   foot comes from the hips and the trunk, not the ankle. See `docs/climb.md`.
 - The artifact host that serves the demo takes text, not binary: each replay ships as base64
   `.txt` beside its `.bin`.
+- The env server's stdout is the trainer's pipe: nothing under `lab::env` or `lab::learn`
+  may print. A learned body's zero action is the bind pose; a policy is compared with the
+  hand-written controller on the same shove ladder (`learn::ladder`), never on its reward.
 - `cargo fmt` before committing.

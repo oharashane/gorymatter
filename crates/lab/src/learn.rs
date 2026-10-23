@@ -1,0 +1,296 @@
+//! The learned body: the lab humanoid with its joint targets set from outside each decision,
+//! by a policy or by the trainer through `env`, from what the body can feel. The body still
+//! moves only by the torque its motors may use (`humanoid::muscle`) and the contact its feet
+//! make: a bad policy is a bad stander and never a launch.
+//!
+//! **Observation** (`OBS_LEN` numbers), everything in the pelvis's heading frame — yaw only,
+//! so tilt is felt as tilt — and nothing a world position, so a policy trained on the field
+//! works anywhere: the pelvis's up vector, linear and angular velocity, and height over the
+//! ground under it; per joint the child's rotation against its parent as a scaled axis (zero
+//! in the bind pose) and their relative spin in the parent's frame; per foot whether the sole
+//! touches the ground and how high it is over it; the ground's height under `PROBES` points
+//! ahead; the task's wish.
+//!
+//! **Action** (`ACT_LEN` numbers in [-1, 1]): a target per joint axis, scaled to the joint's
+//! bounds (`humanoid::joint_kind`) and handed to the motors as a relative rotation between
+//! the parts, chained from the pelvis as `control::drive` expects. A hinge takes one number;
+//! a free joint takes three, one per local axis. Zero is the bind pose on every axis, and
+//! each sign runs to that side's bound, so a fresh policy starts out standing, not crouched.
+
+use glam::{Quat, Vec3};
+use oxijolt::*;
+
+use crate::control;
+use crate::humanoid::{self as h, Body, JointKind, State};
+use crate::policy::Policy;
+use crate::replay::Recorder;
+use crate::stand;
+use crate::world::DT;
+
+pub const JOINTS: usize = h::PART_COUNT - 1;
+/// Distances ahead of the pelvis, metres, where the ground is probed.
+pub const PROBES: [f32; 4] = [0.25, 0.5, 0.75, 1.0];
+/// The pelvis's ten numbers, six per joint, two per foot, the probes, the wish.
+pub const OBS_LEN: usize = 10 + 6 * JOINTS + 2 * 2 + PROBES.len() + 2;
+/// Three per free joint, one per hinge.
+pub const ACT_LEN: usize = 9 * 3 + 4;
+/// How far down the ground is looked for, metres; a probe that finds none reads this deep.
+const LOOK_DOWN: f32 = 3.0;
+
+/// The y of the ground under (x, z), looking down from `from_y`: the nearest static body.
+pub fn ground_height(world: &PhysicsWorld, x: f32, z: f32, from_y: f32) -> f32 {
+    let ray = RayCast::new(
+        RVec3::new(x, from_y, z),
+        oxijolt::Vec3::new(0.0, -LOOK_DOWN, 0.0),
+    );
+    let filter = QueryFilter::new().object_layers(&[ObjectLayer::NON_MOVING]);
+    match world.cast_ray(&ray, &filter) {
+        Ok(Some(hit)) => from_y - hit.distance,
+        _ => from_y - LOOK_DOWN,
+    }
+}
+
+/// The bind-pose rotation of `part` against its parent.
+fn bind_rel(part: usize) -> Quat {
+    let parent = h::PARTS[part].parent.expect("a part with a parent") as usize;
+    h::bind_rotation(parent).inverse() * h::bind_rotation(part)
+}
+
+/// What the body feels. `ground` is the static bodies a foot may stand on.
+pub fn observe(
+    world: &PhysicsWorld,
+    body: &Body,
+    state: &State,
+    ground: &[BodyId],
+    wish: Vec3,
+) -> Vec<f32> {
+    let heading = control::heading(state);
+    let to_heading = heading.inverse();
+    let pelvis = state.pos[h::PELVIS];
+    let mut obs = Vec::with_capacity(OBS_LEN);
+    let up = to_heading * (state.rot[h::PELVIS] * Vec3::Y);
+    let lin = to_heading * state.vel[h::PELVIS];
+    let ang = to_heading * state.ang[h::PELVIS];
+    obs.extend_from_slice(&[up.x, up.y, up.z, lin.x, lin.y, lin.z, ang.x, ang.y, ang.z]);
+    obs.push(pelvis.y - ground_height(world, pelvis.x, pelvis.z, pelvis.y));
+    for i in 1..h::PART_COUNT {
+        let p = h::PARTS[i].parent.expect("a part with a parent") as usize;
+        let rel = state.rot[p].inverse() * state.rot[i] * bind_rel(i).inverse();
+        let axis = rel.to_scaled_axis();
+        let spin = state.rot[p].inverse() * (state.ang[i] - state.ang[p]);
+        obs.extend_from_slice(&[axis.x, axis.y, axis.z, spin.x, spin.y, spin.z]);
+    }
+    for foot in [h::FOOT_L, h::FOOT_R] {
+        let id = body.parts[foot];
+        let touching = ground
+            .iter()
+            .any(|g| world.were_bodies_in_contact(id, *g).unwrap_or(false));
+        let half = match h::PARTS[foot].geometry {
+            h::Geometry::Box(half) => half,
+            h::Geometry::Capsule { .. } => Vec3::ZERO,
+        };
+        let sole = state.pos[foot] + state.rot[foot] * Vec3::new(0.0, -half.y, 0.0);
+        let height = sole.y - ground_height(world, sole.x, sole.z, sole.y + 0.1);
+        obs.push(if touching { 1.0 } else { 0.0 });
+        obs.push(height.clamp(-0.1, LOOK_DOWN));
+    }
+    for d in PROBES {
+        let at = pelvis + heading * Vec3::new(0.0, 0.0, d);
+        obs.push(pelvis.y - ground_height(world, at.x, at.z, pelvis.y));
+    }
+    let w = to_heading * wish;
+    obs.extend_from_slice(&[w.x, w.z]);
+    debug_assert_eq!(obs.len(), OBS_LEN);
+    obs
+}
+
+/// The desired world rotation of every part for `action`: the pelvis as it is, each child
+/// its parent's turned by the target the action asks of its joint.
+pub fn desired(state: &State, action: &[f32]) -> Vec<Quat> {
+    let mut out = vec![Quat::IDENTITY; h::PART_COUNT];
+    out[h::PELVIS] = state.rot[h::PELVIS];
+    let mut at = 0usize;
+    let get = |k: usize| action.get(k).copied().unwrap_or(0.0).clamp(-1.0, 1.0);
+    let span = |a: f32, (lo, hi): (f32, f32)| if a >= 0.0 { a * hi } else { -a * lo };
+    for i in 1..h::PART_COUNT {
+        let p = h::PARTS[i].parent.expect("a part with a parent") as usize;
+        let q = match h::joint_kind(i).expect("a jointed part") {
+            JointKind::Hinge { axis, min, max } => {
+                let angle = span(get(at), (min, max));
+                at += 1;
+                let local = h::bind_rotation(p).inverse() * axis;
+                Quat::from_axis_angle(local.normalize(), angle)
+            }
+            JointKind::Free { bounds } => {
+                let v = Vec3::new(
+                    span(get(at), bounds[0]),
+                    span(get(at + 1), bounds[1]),
+                    span(get(at + 2), bounds[2]),
+                );
+                at += 3;
+                Quat::from_scaled_axis(v)
+            }
+        };
+        out[i] = out[p] * (q * bind_rel(i));
+    }
+    debug_assert_eq!(at, ACT_LEN);
+    out
+}
+
+/// Aim the motors at `action`.
+pub fn act(
+    world: &mut PhysicsWorld,
+    body: &Body,
+    state: &State,
+    action: &[f32],
+) -> Result<(), RagdollError> {
+    let desired = desired(state, action);
+    control::drive(world, body, state, &desired)
+}
+
+/// The shove ladder of `stand::survive`, under a policy: settle three seconds, then the
+/// shoves in order with three seconds after each, until one puts him down. The largest shove
+/// survived in N·s, or -1 if he fell on his own. The same test the hand-written controller
+/// takes, so the two numbers compare. Records to `rec` if given.
+pub fn ladder(
+    policy: &Policy,
+    verbose: bool,
+    mut rec: Option<&mut Recorder>,
+) -> Result<f32, Box<dyn std::error::Error>> {
+    if policy.obs_len != OBS_LEN || policy.act_len != ACT_LEN {
+        return Err(format!(
+            "the policy reads {} and gives {}; this body is {OBS_LEN} and {ACT_LEN}",
+            policy.obs_len, policy.act_len
+        )
+        .into());
+    }
+    let mut world = crate::world::env_world()?;
+    let floor = crate::world::floor(&mut world)?;
+    let settings = h::settings(1.0, true);
+    let body = h::spawn(&mut world, &settings, Vec3::ZERO, 0.0)?;
+    if let Some(r) = rec.as_deref_mut() {
+        r.humanoid(&body, crate::replay::colour::JACKET);
+    }
+    let ground = [floor];
+    let mut action = vec![0.0f32; ACT_LEN];
+    let tick = std::cell::Cell::new(0u32);
+    let mut run = |world: &mut PhysicsWorld,
+                   ticks: u32,
+                   rec: &mut Option<&mut Recorder>|
+     -> Result<(State, f32, f32), Box<dyn std::error::Error>> {
+        let mut worst_upright = 1.0f32;
+        let mut max_speed = 0.0f32;
+        for _ in 0..ticks {
+            let state = State::read(world, &body);
+            if tick.get() % policy.repeat == 0 {
+                action = policy.act(&observe(world, &body, &state, &ground, Vec3::ZERO));
+            }
+            act(world, &body, &state, &action)?;
+            if let Some(r) = rec.as_deref_mut() {
+                r.capture(world);
+            }
+            assert!(world.step(DT)?.is_complete());
+            tick.set(tick.get() + 1);
+            worst_upright = worst_upright.min(state.upright());
+            max_speed = max_speed.max(state.com_velocity().length());
+        }
+        Ok((State::read(world, &body), worst_upright, max_speed))
+    };
+    let (state, _, _) = run(&mut world, 180, &mut rec)?;
+    if verbose {
+        println!(
+            "settled: head {:.2} m, upright {:.2}",
+            state.pos[h::HEAD].y,
+            state.upright()
+        );
+    }
+    if !stand::standing(&state) {
+        return Ok(-1.0);
+    }
+    let mut survived = 0.0;
+    for (n, &impulse) in stand::SHOVES.iter().enumerate() {
+        let dir = stand::shove_direction(n);
+        world
+            .body_mut(body.parts[h::CHEST])?
+            .add_impulse((dir * impulse).into())?;
+        if let Some(r) = rec.as_deref_mut() {
+            let name = match n % 3 {
+                0 => "the front",
+                1 => "behind",
+                _ => "the side",
+            };
+            r.caption(
+                tick.get() as f32 * DT,
+                format!("{impulse:.0} N·s from {name}."),
+            );
+        }
+        let (state, worst, speed) = run(&mut world, 180, &mut rec)?;
+        let up = stand::standing(&state);
+        if verbose {
+            println!(
+                "shove {impulse:>5.0} N·s {:<8}: {} (head {:.2} m, upright {:.2}, worst {:.2}, com peak {:.2} m/s)",
+                format!("{dir:?}").trim_start_matches("Vec3"),
+                if up { "STANDS" } else { "falls" },
+                state.pos[h::HEAD].y,
+                state.upright(),
+                worst,
+                speed
+            );
+        }
+        if !up {
+            break;
+        }
+        survived = impulse;
+    }
+    Ok(survived)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The zero action is the bind pose at every joint; the extremes are the bounds.
+    #[test]
+    fn zero_action_is_the_bind_pose() {
+        let mut state = State {
+            pos: vec![Vec3::ZERO; h::PART_COUNT],
+            rot: vec![Quat::IDENTITY; h::PART_COUNT],
+            vel: vec![Vec3::ZERO; h::PART_COUNT],
+            ang: vec![Vec3::ZERO; h::PART_COUNT],
+            mass: vec![1.0; h::PART_COUNT],
+        };
+        for i in 0..h::PART_COUNT {
+            state.rot[i] = h::bind_rotation(i);
+        }
+        let d = desired(&state, &vec![0.0; ACT_LEN]);
+        for i in 1..h::PART_COUNT {
+            let p = h::PARTS[i].parent.unwrap() as usize;
+            let rel = d[p].inverse() * d[i] * bind_rel(i).inverse();
+            let off = rel.to_scaled_axis().length();
+            assert!(off < 1e-4, "part {i} off bind by {off}");
+        }
+        // The pelvis is left as it is.
+        assert_eq!(d[h::PELVIS], state.rot[h::PELVIS]);
+        // A knee at -1 is bent to its limit, 2.4 rad; at +1 it is straight.
+        let mut bent = vec![0.0; ACT_LEN];
+        let knee_at = 3 * 3 + 3 + 1 + 3 + 1 + 3; // after abdomen, chest, head, arm, elbow, arm, elbow, thigh
+        bent[knee_at] = -1.0;
+        let d = desired(&state, &bent);
+        let rel = d[h::THIGH_L].inverse() * d[h::SHIN_L];
+        assert!(
+            (rel.to_scaled_axis().length() - 2.4).abs() < 1e-3,
+            "{rel:?}"
+        );
+    }
+
+    #[test]
+    fn widths_agree() {
+        let kinds: usize = (1..h::PART_COUNT)
+            .map(|i| match h::joint_kind(i).unwrap() {
+                JointKind::Hinge { .. } => 1,
+                JointKind::Free { .. } => 3,
+            })
+            .sum();
+        assert_eq!(kinds, ACT_LEN);
+    }
+}

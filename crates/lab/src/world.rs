@@ -17,6 +17,20 @@ pub fn new_world(workers: u32) -> Result<PhysicsWorld, WorldError> {
     )
 }
 
+/// A small world for one body on a floor, run on the calling thread alone: what a training
+/// environment wants, many to a machine. Jolt starts no threads for it, and its answers are
+/// the same as the thread pool's.
+pub fn env_world() -> Result<PhysicsWorld, WorldError> {
+    PhysicsWorld::new(
+        WorldSettings::default()
+            .single_threaded()
+            .max_bodies(64)
+            .max_body_pairs(1024)
+            .max_contact_constraints(1024)
+            .temp_allocator_size(8 * 1024 * 1024),
+    )
+}
+
 /// A 200 m square floor whose top is at y = 0.
 pub fn floor(world: &mut PhysicsWorld) -> Result<BodyId, BodyError> {
     let shape = Shape::new_box(oxijolt::Vec3::new(100.0, 0.5, 100.0)).expect("a box");

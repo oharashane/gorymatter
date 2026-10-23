@@ -18,10 +18,21 @@ cargo run --release -p lab -- determinism  # the same horde on different thread 
 cargo run --release -p lab -- horde        # a hundred driven ragdolls, timed
 cargo run --release -p lab -- all
 cargo run --release -p lab -- demo         # records demo/replays for the player
+cargo run --release -p lab -- learn        # the learned body: widths, determinism, rate on one thread
+cargo run --release -p lab -- policy FILE  # a trained policy on the shove ladder
 ```
 
 `demo/player/index.html` plays the replays; serve `demo/player` and `demo/replays` from one
 directory (the player fetches `manifest.json` and the `.txt` copies beside it).
 
+## Training (docs/learned-motion.md)
+
+```
+cargo build --release -p lab --bins                         # the lab and the env server
+cargo run --release -p lab --bin env -- --bench 5           # environments a second across the cores
+python3 -m venv train/.venv && train/.venv/bin/pip install torch numpy
+train/.venv/bin/python train/ppo.py --task stand --minutes 60   # writes train/runs/<task>-<stamp>/latest.gmpl
+```
+
 `docs/jolt-spike.md` is the engine decision's evidence; `docs/climb.md` is where the step
-climb stands.
+climb stands by hand; `docs/learned-motion.md` is the learned controller.

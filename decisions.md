@@ -58,3 +58,25 @@ native path.
 the replay files; published as a claude.ai artifact for the owner. It is a prototype viewer.
 The real client (wgpu, native and WebGPU) plays the same files; the format, not the page, is
 what lasts.
+
+### D-07 · The learned-motion track runs on the lab humanoid; a policy replaces a hand-written controller only when it beats it on the same test · 2026-10-23
+
+The step climb stalled by hand (`docs/climb.md`): foot placement exact, weight shift and lunge
+working, balance in the rise not. gmgof's plan for learned motion (D-214 step 6) moves to this
+body and this engine, as D-215 said it would, and the owner's yes to the trainer stands
+(homework #125). What is learned is the controller: targets per joint axis, scaled to the
+joint's own limits, driven by the same torque-limited motors through the same `control::drive`
+as the hand-written controllers. The body, its motors and its limits do not change for the
+sake of training. `docs/learned-motion.md` has the observation, the action, the environment,
+the protocol and the numbers.
+
+The comparison is the rule: a policy is measured on the test the hand-written controller takes
+(`stand::survive`'s shove ladder, run by `learn::ladder` for both), and the hand-written climb
+stays as the baseline for the climb task. The trainer lives in `train/` with PyTorch in
+`train/.venv`, never on a server's path; a policy ships as a `GMPL` file read like any other
+data (rule 3), run as plain `f32` loops (rule 4). The lab crate holds the learned body and the
+environment until the engine crate exists; they move with the humanoid then.
+
+Ruled out: scripting the climb or the recovery step (D-03 stands); a policy that applies torque
+or sets positions directly; any learned behaviour driving a creature before it has beaten the
+baseline on the ladder.

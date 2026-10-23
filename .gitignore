@@ -1,3 +1,6 @@
 target/
 demo/replays/*.bin
 demo/replays/*.txt
+train/.venv/
+train/runs/
+__pycache__/

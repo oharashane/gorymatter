@@ -227,6 +227,50 @@ fn at(p: [f32; 3]) -> RVec3 {
 /// The ankle's swing cone, radians: how far the shin may tilt from the sole's normal.
 pub const ANKLE_CONE: f32 = 0.6;
 
+/// What a joint's motor may be asked, in the parent part's frame. A hinge turns about one
+/// axis (given in the bind pose's world frame) between two angles. A free joint — swing-twist,
+/// or the hips' six-DOF pyramid — takes a target rotation whose scaled-axis components stay
+/// within a bound per local axis. These are the limits `joint_with` builds, written once more
+/// so a learned body (`learn`) can scale its targets to them; the two must agree, so change
+/// them together.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum JointKind {
+    Hinge { axis: Vec3, min: f32, max: f32 },
+    Free { bounds: [(f32, f32); 3] },
+}
+
+pub fn joint_kind(part: usize) -> Option<JointKind> {
+    joint_kind_with(part, ANKLE_CONE)
+}
+
+/// `joint_kind` with the ankle cone given.
+pub fn joint_kind_with(part: usize, ankle_cone: f32) -> Option<JointKind> {
+    let sym = |x: f32, y: f32, z: f32| JointKind::Free {
+        bounds: [(-x, x), (-y, y), (-z, z)],
+    };
+    let hinge = |axis, min, max| JointKind::Hinge { axis, min, max };
+    Some(match part {
+        ABDOMEN => sym(0.4, 0.3, 0.4),
+        CHEST => sym(0.3, 0.3, 0.3),
+        HEAD => sym(0.6, 0.8, 0.6),
+        // Twist about the arm (X), swing about Y and Z.
+        UPPER_ARM_L | UPPER_ARM_R => sym(0.5, 1.3, 1.3),
+        FOREARM_L => hinge(-Vec3::Y, 0.0, 2.4),
+        FOREARM_R => hinge(Vec3::Y, 0.0, 2.4),
+        SHIN_L | SHIN_R => hinge(-Vec3::X, -2.4, 0.0),
+        // Flexion forward is a negative turn about X; abduction outward is +Z on the left
+        // and -Z on the right; twist about the thigh (Y) is small.
+        THIGH_L => JointKind::Free {
+            bounds: [(-1.6, 0.3), (-0.3, 0.3), (-0.2, 0.5)],
+        },
+        THIGH_R => JointKind::Free {
+            bounds: [(-1.6, 0.3), (-0.3, 0.3), (-0.5, 0.2)],
+        },
+        FOOT_L | FOOT_R => sym(ankle_cone, 0.3, ankle_cone),
+        _ => return None,
+    })
+}
+
 /// The joint of `part` to its parent, in the bind pose; `None` for the pelvis. `strength`
 /// scales every torque limit (1 is the table above, 0 makes a passive ragdoll).
 pub fn joint(part: usize, strength: f32) -> Option<RagdollJoint> {
@@ -405,6 +449,8 @@ pub struct State {
     pub pos: Vec<Vec3>,
     pub rot: Vec<Quat>,
     pub vel: Vec<Vec3>,
+    /// Angular velocity, world frame, radians a second.
+    pub ang: Vec<Vec3>,
     pub mass: Vec<f32>,
 }
 
@@ -415,6 +461,7 @@ impl State {
             pos: Vec::with_capacity(n),
             rot: Vec::with_capacity(n),
             vel: Vec::with_capacity(n),
+            ang: Vec::with_capacity(n),
             mass: Vec::with_capacity(n),
         };
         for &id in &body.parts {
@@ -422,6 +469,7 @@ impl State {
             s.pos.push(b.position().into());
             s.rot.push(b.rotation().into());
             s.vel.push(b.linear_velocity().into());
+            s.ang.push(b.angular_velocity().into());
             s.mass.push(b.mass().unwrap_or(0.0));
         }
         s
