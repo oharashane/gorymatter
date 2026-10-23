@@ -1,0 +1,14 @@
+[workspace]
+resolver = "3"
+members = ["crates/lab"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+glam = "0.32"
+oxijolt = { version = "1.2.0", features = ["glam032"] }
+
+[profile.release]
+debug = 1

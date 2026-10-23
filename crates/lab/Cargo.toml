@@ -1,0 +1,8 @@
+[package]
+name = "lab"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam.workspace = true
+oxijolt.workspace = true

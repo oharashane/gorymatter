@@ -1,0 +1,441 @@
+//! A 14-part humanoid ragdoll: the 12 capsules of oxijolt's test humanoid (pelvis, abdomen,
+//! chest, head, two-part arms and legs) plus two box feet on swing-twist ankles. Every joint
+//! carries a position motor with a torque limit, so the body is driven the way a muscle drives
+//! it: a spring toward a target angle that can only pull so hard.
+//!
+//! Bind pose: standing along +Y, facing +Z, arms out in a T, pelvis at the origin, soles 0.92 m
+//! below it.
+
+use glam::{Quat, Vec3};
+use oxijolt::*;
+
+/// Total mass of the twelve original parts, kg; the feet add 1.5 % each.
+pub const MASS: f32 = 80.0;
+pub const PART_COUNT: usize = 14;
+/// Height of the pelvis origin over the soles, metres.
+pub const PELVIS_HEIGHT: f32 = 0.92;
+/// Friction torque on every joint while no motor drives it, N·m.
+const JOINT_FRICTION: f32 = 1.0;
+
+pub const PELVIS: usize = 0;
+pub const ABDOMEN: usize = 1;
+pub const CHEST: usize = 2;
+pub const HEAD: usize = 3;
+pub const UPPER_ARM_L: usize = 4;
+pub const FOREARM_L: usize = 5;
+pub const UPPER_ARM_R: usize = 6;
+pub const FOREARM_R: usize = 7;
+pub const THIGH_L: usize = 8;
+pub const SHIN_L: usize = 9;
+pub const THIGH_R: usize = 10;
+pub const SHIN_R: usize = 11;
+pub const FOOT_L: usize = 12;
+pub const FOOT_R: usize = 13;
+
+pub enum Geometry {
+    /// A capsule along the part's Y axis.
+    Capsule { half_height: f32, radius: f32 },
+    /// A box with these half extents.
+    Box(Vec3),
+}
+
+pub struct Part {
+    pub name: &'static str,
+    pub parent: Option<u32>,
+    pub mass_fraction: f32,
+    pub geometry: Geometry,
+    pub centre: Vec3,
+    /// The capsule lies along X (the arms) rather than Y.
+    pub along_x: bool,
+}
+
+const fn capsule(
+    name: &'static str,
+    parent: Option<u32>,
+    mass_fraction: f32,
+    half_height: f32,
+    radius: f32,
+    centre: [f32; 3],
+    along_x: bool,
+) -> Part {
+    Part {
+        name,
+        parent,
+        mass_fraction,
+        geometry: Geometry::Capsule {
+            half_height,
+            radius,
+        },
+        centre: Vec3::new(centre[0], centre[1], centre[2]),
+        along_x,
+    }
+}
+
+const fn foot(name: &'static str, parent: u32, x: f32) -> Part {
+    Part {
+        name,
+        parent: Some(parent),
+        mass_fraction: 0.015,
+        geometry: Geometry::Box(Vec3::new(0.045, 0.03, 0.11)),
+        centre: Vec3::new(x, -0.89, 0.04),
+        along_x: false,
+    }
+}
+
+/// Parts in skeleton order; parents precede children.
+pub const PARTS: [Part; PART_COUNT] = [
+    capsule("pelvis", None, 0.142, 0.04, 0.12, [0.0, 0.0, 0.0], false),
+    capsule(
+        "abdomen",
+        Some(0),
+        0.139,
+        0.04,
+        0.10,
+        [0.0, 0.26, 0.0],
+        false,
+    ),
+    capsule("chest", Some(1), 0.216, 0.07, 0.13, [0.0, 0.54, 0.0], false),
+    capsule("head", Some(2), 0.081, 0.04, 0.10, [0.0, 0.86, 0.0], false),
+    capsule(
+        "upper_arm_l",
+        Some(2),
+        0.028,
+        0.10,
+        0.045,
+        [0.255, 0.60, 0.0],
+        true,
+    ),
+    capsule(
+        "forearm_l",
+        Some(4),
+        0.022,
+        0.11,
+        0.04,
+        [0.53, 0.60, 0.0],
+        true,
+    ),
+    capsule(
+        "upper_arm_r",
+        Some(2),
+        0.028,
+        0.10,
+        0.045,
+        [-0.255, 0.60, 0.0],
+        true,
+    ),
+    capsule(
+        "forearm_r",
+        Some(6),
+        0.022,
+        0.11,
+        0.04,
+        [-0.53, 0.60, 0.0],
+        true,
+    ),
+    capsule(
+        "thigh_l",
+        Some(0),
+        0.100,
+        0.14,
+        0.065,
+        [0.09, -0.305, 0.0],
+        false,
+    ),
+    capsule(
+        "shin_l",
+        Some(8),
+        0.061,
+        0.15,
+        0.05,
+        [0.09, -0.69, 0.0],
+        false,
+    ),
+    capsule(
+        "thigh_r",
+        Some(0),
+        0.100,
+        0.14,
+        0.065,
+        [-0.09, -0.305, 0.0],
+        false,
+    ),
+    capsule(
+        "shin_r",
+        Some(10),
+        0.061,
+        0.15,
+        0.05,
+        [-0.09, -0.69, 0.0],
+        false,
+    ),
+    foot("foot_l", 9, 0.09),
+    foot("foot_r", 11, -0.09),
+];
+
+/// The strength of a joint: the motor spring's stiffness (N·m/rad) and damping (N·m·s/rad)
+/// toward its target, and the most torque it may use, N·m. Stiffness is given outright, not as
+/// a frequency: Jolt's frequency mode scales the spring with the part's own inertia, not with
+/// the body the part carries, which left a 5 Hz knee far too soft to stand on.
+#[derive(Clone, Copy)]
+pub struct Muscle {
+    pub stiffness: f32,
+    pub damping: f32,
+    pub torque: f32,
+}
+
+/// Muscles per joint, by the child part. Roughly human: strong hips and knees, weaker ankles,
+/// a stiff trunk, light arms and neck.
+pub fn muscle(part: usize) -> Muscle {
+    let m = |stiffness, damping, torque| Muscle {
+        stiffness,
+        damping,
+        torque,
+    };
+    match part {
+        ABDOMEN | CHEST => m(3000.0, 100.0, 200.0),
+        HEAD => m(300.0, 10.0, 25.0),
+        UPPER_ARM_L | UPPER_ARM_R => m(400.0, 15.0, 60.0),
+        FOREARM_L | FOREARM_R => m(200.0, 8.0, 40.0),
+        THIGH_L | THIGH_R => m(3000.0, 100.0, 300.0),
+        SHIN_L | SHIN_R => m(3000.0, 100.0, 250.0),
+        FOOT_L | FOOT_R => m(2000.0, 60.0, 140.0),
+        _ => m(0.0, 0.0, 0.0),
+    }
+}
+
+fn motor(part: usize, scale: f32) -> MotorSettings {
+    let muscle = muscle(part);
+    MotorSettings::default()
+        .spring(SpringSettings::StiffnessAndDamping {
+            stiffness: muscle.stiffness,
+            damping: muscle.damping,
+        })
+        .torque_limits(-muscle.torque * scale, muscle.torque * scale)
+}
+
+const X: oxijolt::Vec3 = oxijolt::Vec3::new(1.0, 0.0, 0.0);
+const Y: oxijolt::Vec3 = oxijolt::Vec3::new(0.0, 1.0, 0.0);
+
+fn neg(v: oxijolt::Vec3) -> oxijolt::Vec3 {
+    oxijolt::Vec3::new(-v.x, -v.y, -v.z)
+}
+
+fn at(p: [f32; 3]) -> RVec3 {
+    RVec3::new(p[0], p[1], p[2])
+}
+
+/// The joint of `part` to its parent, in the bind pose; `None` for the pelvis. `strength`
+/// scales every torque limit (1 is the table above, 0 makes a passive ragdoll).
+pub fn joint(part: usize, strength: f32) -> Option<RagdollJoint> {
+    let cone = |p: [f32; 3], twist_axis, plane_axis, half: f32, twist: f32| {
+        RagdollJoint::SwingTwist(
+            SwingTwistConstraintSettings::new(at(p), twist_axis, plane_axis)
+                .half_cone_angles(half, half)
+                .twist_limits(-twist, twist)
+                .max_friction_torque(JOINT_FRICTION)
+                .swing_motor(motor(part, strength))
+                .twist_motor(motor(part, strength)),
+        )
+    };
+    let hinge = |p: [f32; 3], axis, normal, min: f32, max: f32| {
+        RagdollJoint::Hinge(
+            HingeConstraintSettings::new(at(p), axis, normal)
+                .limits(min, max)
+                .max_friction_torque(JOINT_FRICTION)
+                .motor(motor(part, strength)),
+        )
+    };
+    // The thigh is the twist axis; flexion is asymmetric, so the hip is a six-DOF pyramid.
+    let hip = |side: f32| {
+        let p = [0.09 * side, -0.11, 0.0];
+        let axis_y = if side > 0.0 { X } else { neg(X) };
+        let flexion = if side > 0.0 { (-1.6, 0.3) } else { (-0.3, 1.6) };
+        let limited = |(min, max): (f32, f32)| SixDofAxis::Limited { min, max };
+        let mut s = SixDofConstraintSettings::new(at(p), neg(Y), axis_y)
+            .swing_type(SwingType::Pyramid)
+            .axis(SixDofConstraintAxis::RotationX, limited((-0.3, 0.3)))
+            .axis(SixDofConstraintAxis::RotationY, limited(flexion))
+            .axis(SixDofConstraintAxis::RotationZ, limited((-0.2, 0.5)));
+        for axis in [
+            SixDofConstraintAxis::TranslationX,
+            SixDofConstraintAxis::TranslationY,
+            SixDofConstraintAxis::TranslationZ,
+        ] {
+            s = s.axis(axis, SixDofAxis::Fixed);
+        }
+        for axis in [
+            SixDofConstraintAxis::RotationX,
+            SixDofConstraintAxis::RotationY,
+            SixDofConstraintAxis::RotationZ,
+        ] {
+            s = s
+                .max_friction(axis, JOINT_FRICTION)
+                .motor(axis, motor(part, strength));
+        }
+        RagdollJoint::SixDof(s)
+    };
+    Some(match part {
+        ABDOMEN => cone([0.0, 0.14, 0.0], Y, X, 0.4, 0.3),
+        CHEST => cone([0.0, 0.37, 0.0], Y, X, 0.3, 0.3),
+        HEAD => cone([0.0, 0.73, 0.0], Y, X, 0.6, 0.8),
+        UPPER_ARM_L => cone([0.12, 0.60, 0.0], X, Y, 1.3, 0.5),
+        UPPER_ARM_R => cone([-0.12, 0.60, 0.0], neg(X), Y, 1.3, 0.5),
+        FOREARM_L => hinge([0.39, 0.60, 0.0], neg(Y), X, 0.0, 2.4),
+        FOREARM_R => hinge([-0.39, 0.60, 0.0], Y, neg(X), 0.0, 2.4),
+        SHIN_L => hinge([0.09, -0.50, 0.0], neg(X), neg(Y), -2.4, 0.0),
+        SHIN_R => hinge([-0.09, -0.50, 0.0], neg(X), neg(Y), -2.4, 0.0),
+        THIGH_L => hip(1.0),
+        THIGH_R => hip(-1.0),
+        // Ankles: the shin is the twist axis; a 0.6 rad cone of pitch and roll.
+        FOOT_L => cone([0.09, -0.86, 0.0], Y, X, 0.6, 0.3),
+        FOOT_R => cone([-0.09, -0.86, 0.0], Y, X, 0.6, 0.3),
+        _ => return None,
+    })
+}
+
+/// The bind rotation of a part: a quarter turn about Z for the arms, identity otherwise.
+pub fn bind_rotation(part: usize) -> Quat {
+    if PARTS[part].along_x {
+        Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2)
+    } else {
+        Quat::IDENTITY
+    }
+}
+
+pub fn shapes() -> Vec<Shape> {
+    PARTS
+        .iter()
+        .map(|part| match part.geometry {
+            Geometry::Capsule {
+                half_height,
+                radius,
+            } => Shape::new_capsule(half_height, radius).unwrap(),
+            Geometry::Box(half) => Shape::new_box(half.into()).unwrap(),
+        })
+        .collect()
+}
+
+pub fn skeleton() -> Skeleton {
+    let joints: Vec<SkeletonJoint<'_>> = PARTS
+        .iter()
+        .map(|part| SkeletonJoint {
+            name: part.name,
+            parent: part.parent,
+        })
+        .collect();
+    Skeleton::new(&joints).unwrap()
+}
+
+/// Ragdoll settings with motors scaled by `strength`, feet and shins swept when `sweep_legs`.
+pub fn settings(strength: f32, sweep_legs: bool) -> RagdollSettings {
+    let shapes = shapes();
+    let parts: Vec<RagdollPart<'_>> = (0..PART_COUNT)
+        .map(|i| {
+            let part = &PARTS[i];
+            let swept = sweep_legs && matches!(i, SHIN_L | SHIN_R | FOOT_L | FOOT_R);
+            let body = BodySettings::new_dynamic()
+                .position(part.centre.into())
+                .rotation(bind_rotation(i).into())
+                .mass(MASS * part.mass_fraction)
+                .friction(0.9)
+                .linear_damping(0.1)
+                .angular_damping(0.2)
+                .motion_quality(if swept {
+                    MotionQuality::LinearCast
+                } else {
+                    MotionQuality::Discrete
+                });
+            RagdollPart {
+                shape: &shapes[i],
+                body,
+                joint: joint(i, strength),
+            }
+        })
+        .collect();
+    RagdollSettings::new(&skeleton(), &parts).unwrap()
+}
+
+/// The bind pose with the pelvis at `root`.
+pub fn bind_pose(root: Vec3, yaw: f32) -> SkeletonPose {
+    let turn = Quat::from_rotation_y(yaw);
+    SkeletonPose {
+        root_offset: root.into(),
+        joints: (0..PART_COUNT)
+            .map(|i| JointTransform {
+                translation: (turn * PARTS[i].centre).into(),
+                rotation: (turn * bind_rotation(i)).into(),
+            })
+            .collect(),
+    }
+}
+
+/// A standing humanoid at `foot_point` (where the soles touch), facing +Z turned by `yaw`.
+pub fn spawn(
+    world: &mut PhysicsWorld,
+    settings: &RagdollSettings,
+    foot_point: Vec3,
+    yaw: f32,
+) -> Result<Body, RagdollError> {
+    let root = foot_point + Vec3::new(0.0, PELVIS_HEIGHT + 0.005, 0.0);
+    let id = world.create_ragdoll(settings, Some(&bind_pose(root, yaw)), Activation::Activate)?;
+    let parts = world.ragdoll(id)?.body_ids().to_vec();
+    Ok(Body { id, parts })
+}
+
+pub struct Body {
+    pub id: RagdollId,
+    pub parts: Vec<BodyId>,
+}
+
+/// What a tick reads of a body before it decides anything.
+pub struct State {
+    pub pos: Vec<Vec3>,
+    pub rot: Vec<Quat>,
+    pub vel: Vec<Vec3>,
+    pub mass: Vec<f32>,
+}
+
+impl State {
+    pub fn read(world: &PhysicsWorld, body: &Body) -> Self {
+        let n = body.parts.len();
+        let mut s = State {
+            pos: Vec::with_capacity(n),
+            rot: Vec::with_capacity(n),
+            vel: Vec::with_capacity(n),
+            mass: Vec::with_capacity(n),
+        };
+        for &id in &body.parts {
+            let b = world.body(id).expect("a ragdoll part");
+            s.pos.push(b.position().into());
+            s.rot.push(b.rotation().into());
+            s.vel.push(b.linear_velocity().into());
+            s.mass.push(b.mass().unwrap_or(0.0));
+        }
+        s
+    }
+
+    pub fn centre_of_mass(&self) -> Vec3 {
+        let total: f32 = self.mass.iter().sum();
+        self.pos
+            .iter()
+            .zip(&self.mass)
+            .map(|(p, m)| *p * *m)
+            .sum::<Vec3>()
+            / total
+    }
+
+    pub fn com_velocity(&self) -> Vec3 {
+        let total: f32 = self.mass.iter().sum();
+        self.vel
+            .iter()
+            .zip(&self.mass)
+            .map(|(v, m)| *v * *m)
+            .sum::<Vec3>()
+            / total
+    }
+
+    /// How upright the chest is: 1 standing, 0 lying.
+    pub fn upright(&self) -> f32 {
+        (self.rot[CHEST] * Vec3::Y).y
+    }
+}

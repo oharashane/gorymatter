@@ -1,0 +1,384 @@
+//! The demo: the lab's scenes recorded as replays for `demo/player`, with captions written
+//! from what was measured in the run, never from what was expected of it.
+
+use std::path::Path;
+
+use glam::Vec3;
+use oxijolt::*;
+
+use crate::control::{self, Target};
+use crate::humanoid::{self as h, State};
+use crate::replay::{Kind, Recorder, colour, json_escape};
+use crate::world::{DT, block, floor, new_world};
+use crate::{glue, horde, soft, step};
+
+struct Scene {
+    id: &'static str,
+    title: &'static str,
+    blurb: String,
+    target: [f32; 3],
+    distance: f32,
+    height: f32,
+    recorder: Recorder,
+}
+
+fn standing(state: &State) -> bool {
+    state.upright() > 0.85 && state.pos[h::HEAD].y > 1.5
+}
+
+/// One humanoid stands, then takes three shoves. The captions say what happened.
+fn stand() -> Result<Scene, Box<dyn std::error::Error>> {
+    let mut world = new_world(1)?;
+    floor(&mut world)?;
+    let settings = h::settings(1.0, true);
+    let body = h::spawn(&mut world, &settings, Vec3::ZERO, 0.0)?;
+    let mut rec = Recorder::new(DT, 0.001);
+    rec.humanoid(&body, colour::JACKET);
+    rec.caption(
+        0.0,
+        "Fourteen parts on fourteen torque-limited motors. Nothing else holds him up.",
+    );
+
+    let mut target = Target::standing(Vec3::ZERO);
+    target.kp = 3.0;
+    target.kd = 1.2;
+    // Shoves in order, each only if he is still standing; after a fall the scene runs on for
+    // a moment and ends.
+    let shoves: [(Vec3, f32, &str, &str); 4] = [
+        (
+            Vec3::Z,
+            30.0,
+            "30 N·s shove from the front.",
+            "The ankles caught it.",
+        ),
+        (Vec3::X, 30.0, "30 N·s from the side.", "Caught again."),
+        (
+            Vec3::NEG_Z,
+            30.0,
+            "30 N·s from behind.",
+            "Backward is the weak side: the heel is 7 cm behind the ankle. Past this a step is needed, and this controller cannot take one.",
+        ),
+        (
+            Vec3::NEG_Z,
+            60.0,
+            "60 N·s from behind.",
+            "Too much for ankles alone. Past this a step is needed, and this controller cannot take one.",
+        ),
+    ];
+    let mut next_shove = 0;
+    let mut shove_at = 2.0f32;
+    let mut fell_at: Option<f32> = None;
+    let mut survived = 0.0f32;
+    let mut tick = 0;
+    loop {
+        let t = tick as f32 * DT;
+        let state = control::tick(&mut world, &body, &target);
+        target.support = control::feet_centre(&state, true, true);
+        rec.capture(&world);
+        if fell_at.is_none() && !standing(&state) && t > 0.5 {
+            fell_at = Some(t);
+        }
+        if next_shove < shoves.len() && (t - shove_at).abs() < DT * 0.5 && fell_at.is_none() {
+            let (dir, size, label, _) = shoves[next_shove];
+            world
+                .body_mut(body.parts[h::CHEST])?
+                .add_impulse((dir * size).into())?;
+            rec.caption(t, label);
+        }
+        // Judge a shove 2.5 s after it: still up, or down.
+        if next_shove < shoves.len() && t > shove_at + 2.5 {
+            let (_, size, _, caught) = shoves[next_shove];
+            let s = State::read(&world, &body);
+            if standing(&s) {
+                survived = size;
+                rec.caption(shove_at + 1.0, caught);
+            } else {
+                rec.caption(
+                    shove_at + 1.0,
+                    if shoves[next_shove].0 == Vec3::NEG_Z {
+                        shoves[next_shove].3
+                    } else {
+                        "Down. Past this a step is needed, and this controller cannot take one."
+                    },
+                );
+            }
+            next_shove += 1;
+            shove_at = t + 0.5;
+        }
+        tick += 1;
+        if next_shove >= shoves.len() || fell_at.is_some_and(|f| t > f + 3.0) {
+            break;
+        }
+        assert!(world.step(DT)?.is_complete());
+    }
+    let s = State::read(&world, &body);
+    Ok(Scene {
+        id: "stand",
+        title: "Standing",
+        blurb: format!(
+            "A 14-part humanoid stands on joint motors with a balance loop at the ankles, then is shoved harder. Largest shove survived: {survived:.0} N·s. Ends {}.",
+            if standing(&s) {
+                "standing"
+            } else {
+                "on the floor"
+            }
+        ),
+        target: [0.0, 0.9, 0.0],
+        distance: 3.6,
+        height: 1.3,
+        recorder: rec,
+    })
+}
+
+/// The scripted climb attempt from the spike, as it is.
+fn step_attempt() -> Result<Scene, Box<dyn std::error::Error>> {
+    let mut rec = Recorder::new(DT, 0.001);
+    let outcome = step::attempt(1.0, Some(&mut rec))?;
+    Ok(Scene {
+        id: "step",
+        title: "Step, scripted",
+        blurb: format!(
+            "The spike's fixed sequence of poses: shift, lift, reach, plant, push. The pelvis rose {:.2} m at most of the 0.25 needed; {}.",
+            outcome.peak,
+            if outcome.climbed {
+                "climbed"
+            } else {
+                "did not climb"
+            }
+        ),
+        target: [0.0, 0.8, 0.3],
+        distance: 3.4,
+        height: 1.0,
+        recorder: rec,
+    })
+}
+
+/// A hundred driven humanoids, shoved.
+fn horde() -> Result<Scene, Box<dyn std::error::Error>> {
+    let mut rec = Recorder::new(DT * 2.0, 0.002);
+    let count = 100;
+    let out = horde::scene(count, 1.0, 11, 480, 7, Some((&mut rec, 2)));
+    rec.caption(
+        0.0,
+        format!(
+            "{count} humanoids: {} bodies, {} motorised joints.",
+            out.bodies,
+            count * 13
+        ),
+    );
+    rec.caption(
+        1.0,
+        "Everyone is shoved, 0 to 300 N·s in a random direction.",
+    );
+    rec.caption(
+        3.0,
+        format!(
+            "Step cost on 11 cores: {:.2} ms p50, {:.2} ms p95. The controller adds {:.0} µs per humanoid.",
+            out.step.p50_ms,
+            out.step.p95_ms,
+            out.control.mean_ms * 1000.0 / count as f64
+        ),
+    );
+    rec.caption(
+        6.0,
+        if out.standing == 0 {
+            "None standing at the end: the fallen take the rest down with them.".to_string()
+        } else {
+            format!("{} still standing at the end.", out.standing)
+        },
+    );
+    Ok(Scene {
+        id: "horde",
+        title: "Horde",
+        blurb: format!(
+            "{count} driven ragdolls ({} bodies) shoved so about half fall and pile: {:.2} ms per step on 11 worker threads.",
+            out.bodies, out.step.p50_ms
+        ),
+        target: [0.0, 0.6, 0.0],
+        distance: 13.0,
+        height: 7.0,
+        recorder: rec,
+    })
+}
+
+/// The slab wall on breakable welds, hit by a cannonball.
+fn wall() -> Result<Scene, Box<dyn std::error::Error>> {
+    let mut rec = Recorder::new(DT, 0.002);
+    let out = glue::scene(Some(&mut rec), false)?;
+    rec.caption(
+        0.0,
+        format!(
+            "{} concrete slabs of {:.0} kg on {} welds. Each weld's load is read from the solver every tick.",
+            out.slabs, glue::SLAB_MASS, out.welds
+        ),
+    );
+    rec.caption(
+        1.0,
+        "A 300 kg ball at 30 m/s: a small car's worth of momentum.",
+    );
+    rec.caption(
+        2.2,
+        format!(
+            "{} welds broke over their {:.0} kN limit; {} slabs fell or tipped. Nothing was scripted.",
+            out.broken,
+            glue::BREAK_FORCE / 1000.0,
+            out.fallen
+        ),
+    );
+    Ok(Scene {
+        id: "wall",
+        title: "Slab wall",
+        blurb: format!(
+            "A wall of {} slabs welded together; welds break when the solver reports more than they hold. {} broke, {} slabs fell.",
+            out.slabs, out.broken, out.fallen
+        ),
+        target: [0.0, 1.0, 0.0],
+        distance: 9.0,
+        height: 3.5,
+        recorder: rec,
+    })
+}
+
+/// Two node-and-beam cubes, rubbery and stiff, dropped on slab edges, then a brick on each.
+fn beams() -> Result<Scene, Box<dyn std::error::Error>> {
+    let mut world = new_world(2)?;
+    floor(&mut world)?;
+    let mut rec = Recorder::new(DT, 0.001);
+    let setups = [
+        (-1.6f32, 1.0e-4f32, colour::SOFT_A),
+        (1.6, 1.0e-6, colour::SOFT_B),
+    ];
+    let mut cubes = Vec::new();
+    for (x, compliance, tint) in setups {
+        let slab = block(&mut world, Vec3::new(0.6, 0.15, 1.0), x + 0.8, 0.0)?;
+        rec.fixed(&world, slab, Kind::Box, [0.6, 0.15, 1.0], colour::BLOCK);
+        let (shared, faces) = soft::cube(compliance)?;
+        let id = world.create_soft_body(
+            &shared,
+            &SoftBodySettings::default()
+                .position(RVec3::new(x, 2.5, 0.0))
+                .num_iterations(8)
+                .friction(0.6),
+        )?;
+        rec.soft(id, soft::N * soft::N * soft::N, faces, tint);
+        cubes.push((x, id));
+    }
+    rec.caption(
+        0.0,
+        format!(
+            "Two node-and-beam cubes, {} nodes and {} beams each: the shape of a BeamNG body. Left is rubbery, right is stiff.",
+            soft::N * soft::N * soft::N,
+            soft::beam_count()
+        ),
+    );
+    rec.caption(
+        1.2,
+        "Dropped on a slab edge: they tumble, flex and keep their shape.",
+    );
+    let brick_shape = Shape::new_box(oxijolt::Vec3::new(0.3, 0.3, 0.3))?;
+    let mut bricks = Vec::new();
+    let mut results = Vec::new();
+    for tick in 0..(9.0 / DT) as usize {
+        let t = tick as f32 * DT;
+        if tick == (4.0 / DT) as usize {
+            for (_, id) in &cubes {
+                let (_, top, centre) = soft::extent(&world, *id);
+                let brick = world.create_body(
+                    &brick_shape,
+                    &BodySettings::new_dynamic()
+                        .position(RVec3::new(centre.x, top + 0.3 + 1.0, centre.z))
+                        .mass(40.0)
+                        .motion_quality(MotionQuality::LinearCast),
+                )?;
+                rec.rigid(brick, Kind::Box, [0.3, 0.3, 0.3], colour::BRICK);
+                bricks.push(brick);
+            }
+            rec.caption(t, "A 40 kg brick dropped on each from a metre up.");
+        }
+        if tick == (7.0 / DT) as usize {
+            for ((_, id), brick) in cubes.iter().zip(&bricks) {
+                let (_, top, _) = soft::extent(&world, *id);
+                let y = world.body(*brick)?.position().y;
+                results.push(if y > top - 0.05 {
+                    "carried"
+                } else if y < 0.35 {
+                    "fell through"
+                } else {
+                    "sank in"
+                });
+            }
+            rec.caption(
+                t,
+                format!(
+                    "Rubbery: brick {}. Stiff: brick {}. Jolt soft bodies collide by vertex only, so a car body gets a rigid hull for collision and the beams for crumple.",
+                    results[0], results[1]
+                ),
+            );
+        }
+        rec.capture(&world);
+        assert!(world.step(DT)?.is_complete());
+    }
+    Ok(Scene {
+        id: "beams",
+        title: "Beam cubes",
+        blurb: format!(
+            "Node-and-beam soft bodies, rubbery and stiff, dropped on an edge and then loaded with a 40 kg brick: {} and {}.",
+            results[0], results[1]
+        ),
+        target: [0.0, 0.8, 0.0],
+        distance: 6.5,
+        height: 2.5,
+        recorder: rec,
+    })
+}
+
+pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(out_dir)?;
+    let mut entries = Vec::new();
+    let builders: Vec<(&str, fn() -> Result<Scene, Box<dyn std::error::Error>>)> = vec![
+        ("stand", stand),
+        ("step", step_attempt),
+        ("horde", horde),
+        ("wall", wall),
+        ("beams", beams),
+    ];
+    let only = std::env::args().nth(2);
+    for (name, build) in builders {
+        if let Some(only) = &only {
+            if only != name {
+                continue;
+            }
+        }
+        let scene = build()?;
+        let file = format!("{}.bin", scene.id);
+        let bytes = scene.recorder.write(&out_dir.join(&file))?;
+        println!(
+            "{}: {} frames, {} KB -> {file}",
+            scene.id,
+            scene.recorder.frames(),
+            bytes / 1024
+        );
+        let text = format!("{}.txt", scene.id);
+        entries.push(format!(
+            "{{\"id\":\"{}\",\"title\":\"{}\",\"file\":\"{file}\",\"text\":\"{text}\",\"bytes\":{bytes},\"frames\":{},\"blurb\":\"{}\",\"camera\":{{\"target\":[{:.2},{:.2},{:.2}],\"distance\":{:.2},\"height\":{:.2}}},\"captions\":{}}}",
+            scene.id,
+            json_escape(scene.title),
+            scene.recorder.frames(),
+            json_escape(&scene.blurb),
+            scene.target[0],
+            scene.target[1],
+            scene.target[2],
+            scene.distance,
+            scene.height,
+            scene.recorder.captions_json()
+        ));
+    }
+    if only.is_none() {
+        let manifest = format!("{{\"scenes\":[{}]}}\n", entries.join(",\n"));
+        std::fs::write(out_dir.join("manifest.json"), manifest)?;
+        println!("manifest.json written with {} scenes", entries.len());
+    } else {
+        println!("one scene recorded; manifest.json not rewritten (record all scenes for that)");
+    }
+    Ok(())
+}

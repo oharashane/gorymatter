@@ -1,0 +1,652 @@
+<title>Gorymatter Lab</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #15121c;
+    --panel: #1e1a27;
+    --chip: #2a2535;
+    --chip-on: #e0632a;
+    --line: #37313f;
+    --fg: #ece6da;
+    --muted: #a39bb0;
+    --accent: #e0632a;
+    --caption-bg: rgba(21, 18, 28, 0.82);
+    --mono: 'Share Tech Mono', ui-monospace, Menlo, Consolas, monospace;
+  }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--mono);
+    font-size: 14px;
+    overflow: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+  #app {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: var(--bg);
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 10px 16px 4px;
+    flex-wrap: wrap;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: normal;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--fg);
+  }
+  header .sub { color: var(--muted); font-size: 12px; }
+  nav.scenes {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 4px 16px 8px;
+    scrollbar-width: none;
+  }
+  nav.scenes::-webkit-scrollbar { display: none; }
+  nav.scenes button {
+    flex: 0 0 auto;
+    font: inherit;
+    font-size: 13px;
+    color: var(--fg);
+    background: var(--chip);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 6px 12px;
+    cursor: pointer;
+  }
+  nav.scenes button[aria-pressed="true"] {
+    background: var(--chip-on);
+    border-color: var(--chip-on);
+    color: #fff4ec;
+  }
+  #stage {
+    flex: 1;
+    position: relative;
+    min-height: 0;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  #stage canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+  #caption {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 12px;
+    padding: 8px 10px;
+    background: var(--caption-bg);
+    border-left: 3px solid var(--accent);
+    font-size: 13px;
+    line-height: 1.4;
+    max-width: 60ch;
+    transition: opacity 0.25s;
+    pointer-events: none;
+  }
+  #caption.quiet { opacity: 0; }
+  #hint {
+    position: absolute;
+    right: 12px;
+    top: 10px;
+    color: var(--muted);
+    font-size: 11px;
+    text-align: right;
+    pointer-events: none;
+  }
+  footer {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    gap: 10px;
+    align-items: center;
+    padding: 8px 16px 10px;
+  }
+  footer button {
+    font: inherit;
+    color: var(--fg);
+    background: var(--chip);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px 12px;
+    cursor: pointer;
+    min-width: 64px;
+  }
+  footer input[type=range] {
+    width: 100%;
+    accent-color: var(--accent);
+    margin: 0;
+  }
+  footer .time {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    min-width: 9ch;
+    text-align: right;
+    font-size: 12px;
+  }
+  details.about {
+    padding: 0 16px 6px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  details.about summary { cursor: pointer; color: var(--fg); }
+  details.about p { margin: 6px 0 0; max-width: 70ch; }
+  #error {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    text-align: center;
+    color: var(--fg);
+    background: var(--bg);
+  }
+</style>
+
+<div id="app">
+  <header>
+    <h1>Gorymatter Lab</h1>
+    <span class="sub">replays from the physics lab. This page has no physics in it: it plays recorded state.</span>
+  </header>
+  <nav class="scenes" id="scenes" aria-label="scenes"></nav>
+  <div id="stage">
+    <canvas id="view"></canvas>
+    <div id="hint">drag to orbit · pinch to zoom</div>
+    <div id="caption" class="quiet"></div>
+  </div>
+  <footer>
+    <button id="play" type="button" aria-label="play or pause">pause</button>
+    <input id="scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="time">
+    <span class="time" id="time">0.00 s</span>
+    <button id="speed" type="button" aria-label="playback speed">1×</button>
+  </footer>
+  <details class="about">
+    <summary id="about-title">about this scene</summary>
+    <p id="about"></p>
+  </details>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.158.0/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var PALETTE = {
+    1: 0x8d8780,  // concrete
+    2: 0xa33d1c,  // rust
+    3: 0xd9b48f,  // skin
+    4: 0x3c6f6a,  // jacket
+    5: 0x2a2a36,  // trousers
+    6: 0x141317,  // boots
+    7: 0x3aa6b9,  // soft, rubbery
+    8: 0xc9a227,  // soft, stiff
+    9: 0x5a5861,  // block
+    10: 0x8c2f2f, // brick
+    11: 0x3c6f6a, 12: 0x6b4a8a, 13: 0x8a5a2a, 14: 0x4a6a3a, 15: 0x6a3a3a, 16: 0x3a4a6a
+  };
+  var SKY = 0x15121c;
+
+  var stage = document.getElementById('stage');
+  var canvas = document.getElementById('view');
+  var captionEl = document.getElementById('caption');
+  var scenesEl = document.getElementById('scenes');
+  var playEl = document.getElementById('play');
+  var scrubEl = document.getElementById('scrub');
+  var timeEl = document.getElementById('time');
+  var speedEl = document.getElementById('speed');
+  var aboutEl = document.getElementById('about');
+  var aboutTitle = document.getElementById('about-title');
+
+  function fail(message) {
+    var el = document.createElement('div');
+    el.id = 'error';
+    el.textContent = message;
+    stage.appendChild(el);
+  }
+  if (typeof THREE === 'undefined') {
+    fail('The 3D library did not load. Check the connection and reload.');
+    return;
+  }
+
+  // ---- renderer, scene, camera -------------------------------------------------
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(SKY);
+  scene.fog = new THREE.Fog(SKY, 18, 60);
+
+  var camera = new THREE.PerspectiveCamera(50, 1, 0.05, 200);
+  var hemi = new THREE.HemisphereLight(0x8d86a8, 0x2a2430, 0.9);
+  scene.add(hemi);
+  var sun = new THREE.DirectionalLight(0xffe2c4, 1.6);
+  sun.position.set(6, 12, 4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 60;
+  sun.shadow.bias = -0.0015;
+  scene.add(sun);
+  scene.add(sun.target);
+
+  // A checkered floor: two dark tones, nearest-filtered so the squares stay crisp.
+  var tile = document.createElement('canvas');
+  tile.width = 2; tile.height = 2;
+  var ctx = tile.getContext('2d');
+  ctx.fillStyle = '#2a2731'; ctx.fillRect(0, 0, 2, 2);
+  ctx.fillStyle = '#211d29'; ctx.fillRect(0, 0, 1, 1); ctx.fillRect(1, 1, 1, 1);
+  var floorTex = new THREE.CanvasTexture(tile);
+  floorTex.magFilter = THREE.NearestFilter;
+  floorTex.minFilter = THREE.NearestFilter;
+  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+  floorTex.repeat.set(100, 100);
+  floorTex.colorSpace = THREE.SRGBColorSpace;
+  var floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(200, 200),
+    new THREE.MeshLambertMaterial({ map: floorTex })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  function resize() {
+    var w = stage.clientWidth, h = stage.clientHeight;
+    if (w === 0 || h === 0) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---- orbit -------------------------------------------------------------------
+  var orbit = { target: new THREE.Vector3(0, 1, 0), distance: 4, yaw: 0.6, elevation: 0.35, lastTouch: -1e9 };
+  var pointers = {};
+  var pinch = 0;
+  canvas.addEventListener('pointerdown', function (e) {
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+    var ids = Object.keys(pointers);
+    if (ids.length === 2) {
+      var a = pointers[ids[0]], b = pointers[ids[1]];
+      pinch = Math.hypot(a.x - b.x, a.y - b.y);
+    }
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    var p = pointers[e.pointerId];
+    if (!p) return;
+    var ids = Object.keys(pointers);
+    if (ids.length === 1) {
+      orbit.yaw -= (e.clientX - p.x) * 0.006;
+      orbit.elevation = Math.min(1.4, Math.max(0.05, orbit.elevation + (e.clientY - p.y) * 0.004));
+    }
+    p.x = e.clientX; p.y = e.clientY;
+    if (ids.length === 2) {
+      var a = pointers[ids[0]], b = pointers[ids[1]];
+      var d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch > 0 && d > 0) orbit.distance = Math.min(40, Math.max(1, orbit.distance * pinch / d));
+      pinch = d;
+    }
+    orbit.lastTouch = performance.now();
+  });
+  function release(e) { delete pointers[e.pointerId]; pinch = 0; }
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('wheel', function (e) {
+    orbit.distance = Math.min(40, Math.max(1, orbit.distance * (1 + e.deltaY * 0.001)));
+    orbit.lastTouch = performance.now();
+    e.preventDefault();
+  }, { passive: false });
+
+  function placeCamera(dtSeconds) {
+    if (performance.now() - orbit.lastTouch > 6000) orbit.yaw += dtSeconds * 0.08;
+    var ce = Math.cos(orbit.elevation), se = Math.sin(orbit.elevation);
+    camera.position.set(
+      orbit.target.x + orbit.distance * ce * Math.sin(orbit.yaw),
+      orbit.target.y + orbit.distance * se,
+      orbit.target.z + orbit.distance * ce * Math.cos(orbit.yaw)
+    );
+    camera.lookAt(orbit.target);
+  }
+
+  // ---- replay decoding -----------------------------------------------------------
+  // Format v1: see crates/lab/src/replay.rs.
+  function decode(buffer) {
+    var view = new DataView(buffer);
+    var magic = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
+    if (magic !== 'GMRP') throw new Error('not a replay');
+    var version = view.getUint32(4, true);
+    if (version !== 1) throw new Error('replay version ' + version);
+    var dt = view.getFloat32(8, true);
+    var frames = view.getUint32(12, true);
+    var count = view.getUint32(16, true);
+    var posScale = view.getFloat32(20, true);
+    var off = 24;
+    var bodies = [];
+    var frameLength = 0;   // int16 values per frame
+    for (var i = 0; i < count; i++) {
+      var kind = view.getUint8(off), colour = view.getUint8(off + 1), flags = view.getUint8(off + 2);
+      var a = view.getFloat32(off + 4, true), b = view.getFloat32(off + 8, true), c = view.getFloat32(off + 12, true);
+      off += 16;
+      var body = { kind: kind, colour: colour, dims: [a, b, c], fixed: null, faces: null, offset: -1 };
+      if (flags & 1) {
+        body.fixed = [];
+        for (var k = 0; k < 7; k++) body.fixed.push(view.getFloat32(off + k * 4, true));
+        off += 28;
+      }
+      if (kind === 3) {
+        var faceCount = Math.round(b);
+        body.vertices = Math.round(a);
+        body.faces = new Uint32Array(buffer.slice(off, off + faceCount * 12));
+        off += faceCount * 12;
+        body.offset = frameLength;
+        frameLength += body.vertices * 3;
+      } else if (!body.fixed) {
+        body.offset = frameLength;
+        frameLength += 7;
+      }
+      bodies.push(body);
+    }
+    var data = new Int16Array(buffer, off, frames * frameLength);
+    return { dt: dt, frames: frames, bodies: bodies, posScale: posScale, frameLength: frameLength, data: data };
+  }
+
+  // ---- scene building ----------------------------------------------------------------
+  var built = null;   // { group, instanced: [{mesh, bodies:[index]}], meshes: [{mesh, body}] }
+  var geometryCache = {};
+
+  function flat(geometry) {
+    var g = geometry.index ? geometry.toNonIndexed() : geometry;
+    g.computeVertexNormals();
+    return g;
+  }
+  function geometryFor(body) {
+    var key = body.kind + ':' + body.dims.map(function (d) { return d.toFixed(4); }).join(',');
+    if (geometryCache[key]) return geometryCache[key];
+    var g;
+    if (body.kind === 0) g = new THREE.BoxGeometry(body.dims[0] * 2, body.dims[1] * 2, body.dims[2] * 2);
+    else if (body.kind === 1) g = flat(new THREE.CapsuleGeometry(body.dims[1], body.dims[0] * 2, 2, 8));
+    else g = flat(new THREE.SphereGeometry(body.dims[0], 10, 7));
+    geometryCache[key] = g;
+    return g;
+  }
+
+  function clearBuilt() {
+    if (!built) return;
+    scene.remove(built.group);
+    built.group.traverse(function (o) {
+      if (o.geometry && o.geometry.userData.owned) o.geometry.dispose();
+      if (o.material && o.material.userData.owned) o.material.dispose();
+    });
+    built = null;
+  }
+
+  function build(replay) {
+    clearBuilt();
+    var group = new THREE.Group();
+    var byGeometry = {};
+    var meshes = [];
+    var colour = new THREE.Color();
+    replay.bodies.forEach(function (body, index) {
+      if (body.kind === 3) {
+        var tri = body.faces.length;   // 3 indices per face -> 3 vertices per face
+        var positions = new Float32Array(tri * 3);
+        var g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        g.userData.owned = true;
+        var m = new THREE.MeshLambertMaterial({ color: PALETTE[body.colour] || 0xffffff });
+        m.userData.owned = true;
+        var mesh = new THREE.Mesh(g, m);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        group.add(mesh);
+        meshes.push({ mesh: mesh, body: body, positions: positions });
+        return;
+      }
+      var geometry = geometryFor(body);
+      var key = geometry.uuid;
+      if (!byGeometry[key]) byGeometry[key] = { geometry: geometry, bodies: [] };
+      byGeometry[key].bodies.push(index);
+    });
+    var instanced = [];
+    var matrix = new THREE.Matrix4();
+    var p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1);
+    Object.keys(byGeometry).forEach(function (key) {
+      var entry = byGeometry[key];
+      var material = new THREE.MeshLambertMaterial({ color: 0xffffff });
+      material.userData.owned = true;
+      var mesh = new THREE.InstancedMesh(entry.geometry, material, entry.bodies.length);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      entry.bodies.forEach(function (bodyIndex, i) {
+        var body = replay.bodies[bodyIndex];
+        colour.setHex(PALETTE[body.colour] || 0xffffff);
+        // Concrete gets a little variation per slab so the seams read.
+        if (body.colour === 1) colour.multiplyScalar(0.88 + ((bodyIndex * 7919) % 13) / 13 * 0.2);
+        mesh.setColorAt(i, colour);
+        if (body.fixed) {
+          p.set(body.fixed[0], body.fixed[1], body.fixed[2]);
+          q.set(body.fixed[3], body.fixed[4], body.fixed[5], body.fixed[6]);
+          matrix.compose(p, q, s);
+          mesh.setMatrixAt(i, matrix);
+        }
+      });
+      mesh.instanceColor.needsUpdate = true;
+      group.add(mesh);
+      instanced.push({ mesh: mesh, bodies: entry.bodies });
+    });
+    scene.add(group);
+    built = { group: group, instanced: instanced, meshes: meshes, replay: replay };
+  }
+
+  // Poses every dynamic body at `time`, interpolating between the two frames around it.
+  var qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qm = new THREE.Quaternion();
+  var pv = new THREE.Vector3(), sv = new THREE.Vector3(1, 1, 1), mat = new THREE.Matrix4();
+  function pose(time) {
+    var r = built.replay;
+    var f = time / r.dt;
+    var i0 = Math.min(r.frames - 1, Math.max(0, Math.floor(f)));
+    var i1 = Math.min(r.frames - 1, i0 + 1);
+    var t = Math.min(1, Math.max(0, f - i0));
+    var base0 = i0 * r.frameLength, base1 = i1 * r.frameLength;
+    var d = r.data, ps = r.posScale, rs = 1 / 32767;
+    built.instanced.forEach(function (entry) {
+      var mesh = entry.mesh;
+      entry.bodies.forEach(function (bodyIndex, i) {
+        var body = r.bodies[bodyIndex];
+        if (body.fixed) return;
+        var o0 = base0 + body.offset, o1 = base1 + body.offset;
+        pv.set(
+          (d[o0] + (d[o1] - d[o0]) * t) * ps,
+          (d[o0 + 1] + (d[o1 + 1] - d[o0 + 1]) * t) * ps,
+          (d[o0 + 2] + (d[o1 + 2] - d[o0 + 2]) * t) * ps
+        );
+        qa.set(d[o0 + 3] * rs, d[o0 + 4] * rs, d[o0 + 5] * rs, d[o0 + 6] * rs).normalize();
+        qb.set(d[o1 + 3] * rs, d[o1 + 4] * rs, d[o1 + 5] * rs, d[o1 + 6] * rs).normalize();
+        qm.slerpQuaternions(qa, qb, t);
+        mat.compose(pv, qm, sv);
+        mesh.setMatrixAt(i, mat);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    });
+    built.meshes.forEach(function (entry) {
+      var body = entry.body, faces = body.faces, out = entry.positions;
+      var o0 = base0 + body.offset, o1 = base1 + body.offset;
+      for (var k = 0; k < faces.length; k++) {
+        var v = faces[k] * 3;
+        out[k * 3] = (d[o0 + v] + (d[o1 + v] - d[o0 + v]) * t) * ps;
+        out[k * 3 + 1] = (d[o0 + v + 1] + (d[o1 + v + 1] - d[o0 + v + 1]) * t) * ps;
+        out[k * 3 + 2] = (d[o0 + v + 2] + (d[o1 + v + 2] - d[o0 + v + 2]) * t) * ps;
+      }
+      entry.mesh.geometry.attributes.position.needsUpdate = true;
+      entry.mesh.geometry.computeVertexNormals();
+    });
+  }
+
+  function fromBase64(text) {
+    var clean = text.replace(/\s+/g, '');
+    var binary = atob(clean);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes.buffer;
+  }
+
+  // ---- playback ---------------------------------------------------------------------
+  var manifest = null;
+  var current = null;       // the manifest entry
+  var replay = null;
+  var time = 0;
+  var playing = true;
+  var speeds = [1, 0.5, 0.25];
+  var speedIndex = 0;
+  var lastCaption = null;
+  var cache = {};
+
+  function duration() { return replay ? (replay.frames - 1) * replay.dt : 1; }
+
+  function showCaption(t) {
+    if (!current) return;
+    var text = null;
+    for (var i = 0; i < current.captions.length; i++) {
+      if (current.captions[i].t <= t) text = current.captions[i].text;
+    }
+    if (text !== lastCaption) {
+      lastCaption = text;
+      captionEl.textContent = text || '';
+      captionEl.classList.toggle('quiet', !text);
+    }
+  }
+
+  function setCaption(text) {
+    lastCaption = text;
+    captionEl.textContent = text;
+    captionEl.classList.remove('quiet');
+  }
+
+  function selectScene(entry) {
+    current = entry;
+    replay = null;
+    time = 0;
+    Array.prototype.forEach.call(scenesEl.children, function (b) {
+      b.setAttribute('aria-pressed', b.dataset.id === entry.id ? 'true' : 'false');
+    });
+    aboutTitle.textContent = 'about: ' + entry.title;
+    aboutEl.textContent = entry.blurb;
+    orbit.target.set(entry.camera.target[0], entry.camera.target[1], entry.camera.target[2]);
+    orbit.distance = Math.hypot(entry.camera.distance, entry.camera.height);
+    orbit.elevation = Math.atan2(entry.camera.height, entry.camera.distance);
+    sun.target.position.copy(orbit.target);
+    var reach = Math.max(6, entry.camera.distance * 1.2);
+    sun.shadow.camera.left = -reach; sun.shadow.camera.right = reach;
+    sun.shadow.camera.top = reach; sun.shadow.camera.bottom = -reach;
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.position.set(orbit.target.x + 6, 14, orbit.target.z + 4);
+    clearBuilt();
+    if (cache[entry.id]) {
+      replay = cache[entry.id];
+      build(replay);
+      scrubEl.max = duration().toFixed(3);
+      return;
+    }
+    setCaption('loading ' + (entry.bytes / 1048576).toFixed(1) + ' MB…');
+    var want = entry;
+    // The host serves text, not binary, so each replay also ships as base64 in a .txt file.
+    fetch(entry.text || entry.file).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return entry.text ? res.text().then(fromBase64) : res.arrayBuffer();
+    }).then(function (buffer) {
+      var decoded = decode(buffer);
+      cache[entry.id] = decoded;
+      if (current !== want) return;
+      replay = decoded;
+      build(replay);
+      scrubEl.max = duration().toFixed(3);
+      lastCaption = null;
+      time = 0;
+    }).catch(function (err) {
+      setCaption('could not load ' + entry.file + ': ' + err.message);
+    });
+  }
+
+  playEl.addEventListener('click', function () {
+    playing = !playing;
+    playEl.textContent = playing ? 'pause' : 'play';
+  });
+  speedEl.addEventListener('click', function () {
+    speedIndex = (speedIndex + 1) % speeds.length;
+    speedEl.textContent = speeds[speedIndex] + '×';
+  });
+  scrubEl.addEventListener('input', function () {
+    time = parseFloat(scrubEl.value) || 0;
+    holdUntil = 0;
+  });
+
+  var last = performance.now();
+  var holdUntil = 0;
+  function frame(now) {
+    var dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (replay && built) {
+      if (playing && now >= holdUntil) {
+        time += dt * speeds[speedIndex];
+        if (time >= duration()) {
+          // Hold the last frame a moment, then loop.
+          time = duration();
+          holdUntil = now + 1800;
+          setTimeout(function () { if (time >= duration()) { time = 0; lastCaption = null; } }, 1800);
+        }
+      }
+      pose(time);
+      showCaption(time);
+      scrubEl.value = time.toFixed(3);
+      timeEl.textContent = time.toFixed(2) + ' s';
+    }
+    placeCamera(dt);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  fetch('manifest.json').then(function (res) {
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }).then(function (m) {
+    manifest = m;
+    m.scenes.forEach(function (entry) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = entry.title;
+      b.dataset.id = entry.id;
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', function () { selectScene(entry); });
+      scenesEl.appendChild(b);
+    });
+    var hash = (location.hash || '').replace('#', '');
+    var first = m.scenes.filter(function (s) { return s.id === hash; })[0] || m.scenes[0];
+    if (first) selectScene(first);
+  }).catch(function (err) {
+    fail('No scene list: ' + err.message);
+  });
+})();
+</script>

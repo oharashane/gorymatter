@@ -1,0 +1,53 @@
+# AGENTS.md
+
+gorymatter: an LLM-first creation kit for physics sandbox games and mini games. Native first,
+Jolt physics, one Rust workspace. gmgof (`~/Desktop/gmgof`) is the previous game; it keeps
+serving gorymatter.com until this one replaces it, and its `decisions.md` is this project's
+history.
+
+Read `decisions.md` before design work. Where this file and `decisions.md` disagree,
+`decisions.md` wins.
+
+## The rules
+
+1. **Physics first.** Characters are ragdolls on torque-limited motors; buildings are slabs on
+   breakable welds; vehicles are rigid hulls carrying our own beam frames; weapons act through
+   contact and material. Nothing is scripted away without a measured comparison and the owner's
+   yes, recorded in `decisions.md` (D-03). A controller that picks joint targets is physics; a
+   pose that moves a body without force is scripting.
+2. **The client never links the physics engine.** Physics runs on the server; clients, native
+   and browser, render state streams. A replay is a recorded state stream (D-04).
+3. **The engine ships zero hardcoded content.** Creatures, bodies, props, materials and
+   scenarios are data read by name (gmgof D-176 to D-179 carry over). The lab's humanoid is the
+   one exception for now, and it becomes data before any second creature exists.
+4. **Server authoritative and deterministic on one machine.** No wall clock, no `thread_rng`,
+   no unordered iteration in simulation code. Thread counts may vary; results may not. The
+   lab's determinism scene is the check.
+5. **Scenarios are the tests.** Every behaviour claim has a lab or harness scene that measures
+   it. The owner can watch any scene as a replay (D-05) and join the ones built for that.
+6. **No measured number anywhere that was not measured in that run.** Captions, docs, commits.
+   The demo recorder writes its captions from outcomes for this reason.
+7. **Only the owner clears a playtest gate, sets roadmap statuses, or decides feel.** File
+   homework; do not guess.
+8. **No dependency without a written reason** in the change that adds it.
+9. **The repo stays private** (gmgof D-209). A public site, when there is one, serves replays
+   and invite-gated play.
+
+## Layout
+
+- `crates/lab`: headless scenes (`cargo run --release -p lab -- all`), the humanoid, its
+  controllers, and the replay recorder. `-- demo` records `demo/replays`.
+- `demo/player`: the replay player, a prototype viewer until the real client plays replays.
+- `docs/`: findings and design notes. `docs/jolt-spike.md` is why the engine is Jolt.
+
+## Gotchas
+
+- Jolt motor springs: give stiffness and damping outright. Frequency mode scales with the
+  part's own inertia and a 5 Hz knee folds under the body.
+- Aim ragdoll motors at the relative rotation between the two parts' desired orientations
+  (`drive_to_pose_using_motors` with world orientations), built in the body's heading frame.
+- Jolt soft bodies collide by vertex only; a rigid body lands between the nodes and falls
+  through. Cars get a rigid hull for collision.
+- The artifact host that serves the demo takes text, not binary: each replay ships as base64
+  `.txt` beside its `.bin`.
+- `cargo fmt` before committing.
