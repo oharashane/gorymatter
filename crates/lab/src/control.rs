@@ -42,6 +42,10 @@ pub struct Target {
     pub right: Leg,
     /// Forward lean of the trunk, radians, positive toward +Z.
     pub trunk_pitch: f32,
+    /// Sideways lean of the trunk, radians, positive tilting its top toward -X (the body's
+    /// right): the hip strategy in the frontal plane, where the feet are too narrow for
+    /// the ankles to do much.
+    pub trunk_roll: f32,
     /// The hip strategy: how much the trunk bends forward per metre the centre of mass is
     /// ahead of the support (and per metre per second it drifts, through `kd / kp`). Bending
     /// the trunk forward pushes the hips back. 0 leaves the ankles to do all the work.
@@ -60,6 +64,7 @@ impl Target {
             left: Leg::default(),
             right: Leg::default(),
             trunk_pitch: 0.0,
+            trunk_roll: 0.0,
             hip_gain: 0.0,
             support,
             kp: 5.0,
@@ -70,7 +75,7 @@ impl Target {
 }
 
 /// Rotations of a leg's parts in the world for `leg` on `side` (+1 left, -1 right).
-fn leg_rotations(leg: Leg, side: f32) -> (Quat, Quat, Quat) {
+pub fn leg_rotations(leg: Leg, side: f32) -> (Quat, Quat, Quat) {
     let abduct = Quat::from_rotation_z(leg.abduct * side);
     let thigh = abduct * Quat::from_rotation_x(-leg.hip);
     let shin = abduct * Quat::from_rotation_x(-leg.hip + leg.knee);
@@ -90,7 +95,7 @@ fn balance_error(state: &State, target: &Target) -> Vec3 {
 
 /// The lean that moves the centre of mass back over the support: a tilt of the up axis away
 /// from the error, bounded.
-fn lean(state: &State, target: &Target) -> Quat {
+pub fn lean(state: &State, target: &Target) -> Quat {
     let tilt = -balance_error(state, target) * target.kp;
     let angle = tilt.length().min(target.max_tilt);
     if angle < 1e-4 {
@@ -119,7 +124,8 @@ pub fn desired(state: &State, target: &Target) -> Vec<Quat> {
     // The hip strategy bends the trunk forward when the mass is ahead of the feet.
     let ahead = (heading.inverse() * balance_error(state, target)).z;
     let pitch = (target.trunk_pitch + target.hip_gain * ahead).clamp(-0.6, 0.6);
-    let trunk = lean * heading * Quat::from_rotation_x(pitch);
+    let trunk =
+        lean * heading * Quat::from_rotation_z(target.trunk_roll) * Quat::from_rotation_x(pitch);
     let (thigh_l, shin_l, foot_l) = leg_rotations(target.left, 1.0);
     let (thigh_r, shin_r, foot_r) = leg_rotations(target.right, -1.0);
     // Arms droop 60 degrees from the T-pose; the shoulder cone is 74.

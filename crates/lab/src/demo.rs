@@ -10,7 +10,7 @@ use crate::control::{self, Target};
 use crate::humanoid::{self as h, State};
 use crate::replay::{Kind, Recorder, colour, json_escape};
 use crate::world::{DT, block, floor, new_world};
-use crate::{glue, horde, soft, step};
+use crate::{climb, glue, horde, soft, step};
 
 struct Scene {
     id: &'static str,
@@ -144,6 +144,30 @@ fn step_attempt() -> Result<Scene, Box<dyn std::error::Error>> {
                 "climbed"
             } else {
                 "did not climb"
+            }
+        ),
+        target: [0.0, 0.8, 0.3],
+        distance: 3.4,
+        height: 1.0,
+        recorder: rec,
+    })
+}
+
+/// The closed-loop climb, as it stands.
+fn climb_scene() -> Result<Scene, Box<dyn std::error::Error>> {
+    let mut rec = Recorder::new(DT, 0.001);
+    let plan = climb::Plan::default();
+    let out = climb::attempt(&plan, Some(&mut rec), false)?;
+    Ok(Scene {
+        id: "climb",
+        title: "Step, closed loop",
+        blurb: format!(
+            "A foot aimed at the step and swung there, then both legs push the pelvis over it, legs shaped by inverse kinematics every tick from where the body is. The pelvis rose {:.2} m at most of the 0.25 needed; {}.",
+            out.peak,
+            if out.climbed {
+                "climbed"
+            } else {
+                "did not climb yet"
             }
         ),
         target: [0.0, 0.8, 0.3],
@@ -338,6 +362,7 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let builders: Vec<(&str, fn() -> Result<Scene, Box<dyn std::error::Error>>)> = vec![
         ("stand", stand),
         ("step", step_attempt),
+        ("climb", climb_scene),
         ("horde", horde),
         ("wall", wall),
         ("beams", beams),

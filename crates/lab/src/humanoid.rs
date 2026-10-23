@@ -224,9 +224,17 @@ fn at(p: [f32; 3]) -> RVec3 {
     RVec3::new(p[0], p[1], p[2])
 }
 
+/// The ankle's swing cone, radians: how far the shin may tilt from the sole's normal.
+pub const ANKLE_CONE: f32 = 0.6;
+
 /// The joint of `part` to its parent, in the bind pose; `None` for the pelvis. `strength`
 /// scales every torque limit (1 is the table above, 0 makes a passive ragdoll).
 pub fn joint(part: usize, strength: f32) -> Option<RagdollJoint> {
+    joint_with(part, strength, ANKLE_CONE)
+}
+
+/// `joint` with the ankle cone given, for the climb's measurements.
+pub fn joint_with(part: usize, strength: f32, ankle_cone: f32) -> Option<RagdollJoint> {
     let cone = |p: [f32; 3], twist_axis, plane_axis, half: f32, twist: f32| {
         RagdollJoint::SwingTwist(
             SwingTwistConstraintSettings::new(at(p), twist_axis, plane_axis)
@@ -286,9 +294,9 @@ pub fn joint(part: usize, strength: f32) -> Option<RagdollJoint> {
         SHIN_R => hinge([-0.09, -0.50, 0.0], neg(X), neg(Y), -2.4, 0.0),
         THIGH_L => hip(1.0),
         THIGH_R => hip(-1.0),
-        // Ankles: the shin is the twist axis; a 0.6 rad cone of pitch and roll.
-        FOOT_L => cone([0.09, -0.86, 0.0], Y, X, 0.6, 0.3),
-        FOOT_R => cone([-0.09, -0.86, 0.0], Y, X, 0.6, 0.3),
+        // Ankles: the shin is the twist axis; a cone of pitch and roll.
+        FOOT_L => cone([0.09, -0.86, 0.0], Y, X, ankle_cone, 0.3),
+        FOOT_R => cone([-0.09, -0.86, 0.0], Y, X, ankle_cone, 0.3),
         _ => return None,
     })
 }
@@ -328,6 +336,11 @@ pub fn skeleton() -> Skeleton {
 
 /// Ragdoll settings with motors scaled by `strength`, feet and shins swept when `sweep_legs`.
 pub fn settings(strength: f32, sweep_legs: bool) -> RagdollSettings {
+    settings_with(strength, sweep_legs, ANKLE_CONE)
+}
+
+/// `settings` with the ankle cone given.
+pub fn settings_with(strength: f32, sweep_legs: bool, ankle_cone: f32) -> RagdollSettings {
     let shapes = shapes();
     let parts: Vec<RagdollPart<'_>> = (0..PART_COUNT)
         .map(|i| {
@@ -348,7 +361,7 @@ pub fn settings(strength: f32, sweep_legs: bool) -> RagdollSettings {
             RagdollPart {
                 shape: &shapes[i],
                 body,
-                joint: joint(i, strength),
+                joint: joint_with(i, strength, ankle_cone),
             }
         })
         .collect();

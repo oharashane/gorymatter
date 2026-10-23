@@ -48,6 +48,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`drive_to_pose_using_motors` with world orientations), built in the body's heading frame.
 - Jolt soft bodies collide by vertex only; a rigid body lands between the nodes and falls
   through. Cars get a rigid hull for collision.
+- Leg targets move along paths, never in steps: a crouch-to-straight step launches the body.
+  An unloaded leg cannot push, it kicks. The feet are 9 cm wide, so lateral balance on one
+  foot comes from the hips and the trunk, not the ankle. See `docs/climb.md`.
 - The artifact host that serves the demo takes text, not binary: each replay ships as base64
   `.txt` beside its `.bin`.
 - `cargo fmt` before committing.

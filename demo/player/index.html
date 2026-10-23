@@ -582,7 +582,10 @@
       replay = decoded;
       build(replay);
       scrubEl.max = duration().toFixed(3);
+      // Clear the loading note; the scene's own captions take over from here.
       lastCaption = null;
+      captionEl.textContent = '';
+      captionEl.classList.add('quiet');
       time = 0;
     }).catch(function (err) {
       setCaption('could not load ' + entry.file + ': ' + err.message);

@@ -11,7 +11,7 @@ Headless scenes that measure what the engine does and record what they did:
 ```
 cargo run --release -p lab -- stand        # a motor-driven humanoid stands and is shoved
 cargo run --release -p lab -- step         # the spike's scripted climb attempt
-cargo run --release -p lab -- climb        # the closed-loop climb
+cargo run --release -p lab -- climb        # the closed-loop climb (docs/climb.md); `climb sweep`, `climb key=value`
 cargo run --release -p lab -- soft         # node-and-beam cubes as soft bodies
 cargo run --release -p lab -- glue         # a slab wall on breakable welds, hit by a ball
 cargo run --release -p lab -- determinism  # the same horde on different thread counts
@@ -23,4 +23,5 @@ cargo run --release -p lab -- demo         # records demo/replays for the player
 `demo/player/index.html` plays the replays; serve `demo/player` and `demo/replays` from one
 directory (the player fetches `manifest.json` and the `.txt` copies beside it).
 
-`docs/jolt-spike.md` is the engine decision's evidence.
+`docs/jolt-spike.md` is the engine decision's evidence; `docs/climb.md` is where the step
+climb stands.
