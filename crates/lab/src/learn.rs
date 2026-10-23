@@ -226,6 +226,12 @@ pub fn ladder(
         }
         let (state, worst, speed) = run(&mut world, 180, &mut rec)?;
         let up = stand::standing(&state);
+        if let Some(r) = rec.as_deref_mut() {
+            r.caption(
+                tick.get() as f32 * DT,
+                if up { "Still standing." } else { "Down." },
+            );
+        }
         if verbose {
             println!(
                 "shove {impulse:>5.0} N·s {:<8}: {} (head {:.2} m, upright {:.2}, worst {:.2}, com peak {:.2} m/s)",

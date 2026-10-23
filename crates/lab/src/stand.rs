@@ -25,7 +25,7 @@ pub fn standing(state: &State) -> bool {
 }
 
 /// Stands with these gains and shoves until it falls; the largest shove survived, N·s.
-fn survive(
+pub fn survive(
     kp: f32,
     kd: f32,
     max_tilt: f32,

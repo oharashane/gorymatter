@@ -8,9 +8,10 @@ use oxijolt::*;
 
 use crate::control::{self, Target};
 use crate::humanoid::{self as h, State};
+use crate::policy::Policy;
 use crate::replay::{Kind, Recorder, colour, json_escape};
 use crate::world::{DT, block, floor, new_world};
-use crate::{climb, glue, horde, soft, step};
+use crate::{climb, glue, horde, learn, soft, stand, step};
 
 struct Scene {
     id: &'static str,
@@ -131,6 +132,55 @@ fn stand() -> Result<Scene, Box<dyn std::error::Error>> {
 }
 
 /// The scripted climb attempt from the spike, as it is.
+/// Where a trained standing policy is kept for the demo, when there is one.
+pub fn stand_policy_path() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../policies/stand.gmpl")
+}
+
+/// The learned stander on the shove ladder, beside the hand-written one on the same ladder
+/// in the same run; the captions and the blurb say what each survived.
+fn learned_stand() -> Result<Scene, Box<dyn std::error::Error>> {
+    let policy = Policy::load(&stand_policy_path())?;
+    let mut rec = Recorder::new(DT, 0.001);
+    rec.caption(
+        0.0,
+        "The same body and motors. The joint targets now come from a policy trained in this physics, not a hand-written rule.",
+    );
+    let learned = learn::ladder(&policy, false, Some(&mut rec))?;
+    let by_hand = stand::survive(3.0, 1.2, 0.35, 0.0, false)?;
+    let said = |n: f32| {
+        if n < 0.0 {
+            "fell on its own".to_string()
+        } else if n == 0.0 {
+            "went down at the first shove, 30 N·s".to_string()
+        } else {
+            format!("survived up to {n:.0} N·s")
+        }
+    };
+    let end = rec.frames() as f32 * DT;
+    rec.caption(
+        end - 0.05,
+        format!(
+            "The policy {}. The hand-written controller on the same ladder {}.",
+            said(learned),
+            said(by_hand)
+        ),
+    );
+    Ok(Scene {
+        id: "learned",
+        title: "Standing, learned",
+        blurb: format!(
+            "The shove ladder: 30, 60, 90, 120, 160, 200, 240 N·s at the chest, forward, backward, sideways in turn, three seconds to recover after each. Learned: {}. By hand: {}.",
+            said(learned),
+            said(by_hand)
+        ),
+        target: [0.0, 0.9, 0.0],
+        distance: 3.2,
+        height: 1.2,
+        recorder: rec,
+    })
+}
+
 fn step_attempt() -> Result<Scene, Box<dyn std::error::Error>> {
     let mut rec = Recorder::new(DT, 0.001);
     let outcome = step::attempt(1.0, Some(&mut rec))?;
@@ -359,7 +409,7 @@ fn beams() -> Result<Scene, Box<dyn std::error::Error>> {
 pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(out_dir)?;
     let mut entries = Vec::new();
-    let builders: Vec<(&str, fn() -> Result<Scene, Box<dyn std::error::Error>>)> = vec![
+    let mut builders: Vec<(&str, fn() -> Result<Scene, Box<dyn std::error::Error>>)> = vec![
         ("stand", stand),
         ("step", step_attempt),
         ("climb", climb_scene),
@@ -367,6 +417,14 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         ("wall", wall),
         ("beams", beams),
     ];
+    if stand_policy_path().exists() {
+        builders.insert(1, ("learned", learned_stand));
+    } else {
+        println!(
+            "no {} yet: the learned stander is not recorded",
+            stand_policy_path().display()
+        );
+    }
     let only = std::env::args().nth(2);
     for (name, build) in builders {
         if let Some(only) = &only {
