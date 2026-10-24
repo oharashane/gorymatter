@@ -197,6 +197,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--minutes", type=float, default=60.0, help="wall-clock budget")
     ap.add_argument("--eval-every", type=int, default=20, help="iterations between ladders")
+    ap.add_argument("--snapshot-every", type=int, default=0, help="keep it<N>.gmpl every N iterations, for selection afterwards")
     ap.add_argument("--resume", default=None, help="a checkpoint .pt to continue from")
     ap.add_argument("--run", default=None, help="run directory (default: a new one)")
     args = ap.parse_args()
@@ -348,6 +349,8 @@ def main():
                 break
 
         export_gmpl(agent, obs_rms, args.repeat, latest)
+        if args.snapshot_every and it % args.snapshot_every == 0:
+            export_gmpl(agent, obs_rms, args.repeat, os.path.join(run_dir, f"it{it:06d}.gmpl"))
         torch.save(
             {
                 "agent": agent.state_dict(), "opt": opt.state_dict(),

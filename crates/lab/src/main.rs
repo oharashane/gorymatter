@@ -34,6 +34,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
                 let survived = learn::ladder(&policy, true, None)?;
                 println!("largest shove survived: {survived:.0} N·s");
+                let (full, mean) = learn::episodes(&policy, env::Task::Stand, 20);
+                println!(
+                    "training task, 20 fresh episodes with shoves of 20 to 120 N·s every 2 s: {full} of 20 stood the full 10 s, mean {mean:.1} s"
+                );
                 Ok(())
             }
             "demo" => {

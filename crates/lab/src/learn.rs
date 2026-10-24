@@ -251,6 +251,33 @@ pub fn ladder(
     Ok(survived)
 }
 
+/// The training task itself as a test: `n` ten-second standing episodes on fresh seeds,
+/// with the environment's own shoves (20 to 120 N·s every two seconds), under the policy's
+/// mean action. How many ran the full ten seconds, and the mean length in seconds.
+pub fn episodes(policy: &Policy, task: crate::env::Task, n: u32) -> (u32, f32) {
+    let mut full = 0;
+    let mut total = 0.0;
+    for i in 0..n {
+        let mut env = crate::env::Env::new(10_000 + i as u64, task, policy.repeat);
+        let mut obs = env.observe();
+        let mut decisions = 0u32;
+        loop {
+            let s = env.step(&policy.act(&obs));
+            decisions += 1;
+            if s.done {
+                break;
+            }
+            obs = s.obs;
+        }
+        let secs = decisions as f32 * policy.repeat as f32 * DT;
+        total += secs;
+        if decisions * policy.repeat >= crate::env::EPISODE_TICKS {
+            full += 1;
+        }
+    }
+    (full, total / n as f32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
