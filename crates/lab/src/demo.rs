@@ -148,7 +148,7 @@ fn learned_stand() -> Result<Scene, Box<dyn std::error::Error>> {
     );
     let learned = learn::ladder(&policy, false, Some(&mut rec))?;
     let by_hand = stand::survive(3.0, 1.2, 0.35, 0.0, false)?;
-    let (fresh, _) = learn::episodes(&policy, crate::env::Task::Stand, 20);
+    let fresh = learn::episodes(&policy, crate::env::Task::Stand, 20).full;
     let said = |n: f32| {
         if n < 0.0 {
             "fell on its own".to_string()
@@ -178,6 +178,73 @@ fn learned_stand() -> Result<Scene, Box<dyn std::error::Error>> {
         target: [0.0, 0.9, 0.0],
         distance: 3.2,
         height: 1.2,
+        recorder: rec,
+    })
+}
+
+/// Where a trained climbing policy is kept for the demo, when there is one.
+pub fn climb_policy_path() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../policies/climb.gmpl")
+}
+
+/// The learned climber: one episode of the climb task under the policy, recorded, with the
+/// outcome in the captions, and the count over twenty fresh episodes in the blurb.
+fn learned_climb() -> Result<Scene, Box<dyn std::error::Error>> {
+    use crate::env::{Env, Task};
+    let policy = Policy::load(&climb_policy_path())?;
+    let mut env = Env::new(42, Task::Climb, policy.repeat);
+    let mut rec = Recorder::new(DT, 0.001);
+    rec.fixed(
+        &env.world,
+        env.ground()[1],
+        Kind::Box,
+        [1.0, step::STEP_HEIGHT / 2.0, 0.5],
+        colour::BLOCK,
+    );
+    rec.humanoid(&env.body, colour::JACKET);
+    rec.caption(
+        0.0,
+        "The 25 cm step again. The joint targets come from a policy trained on this task; the body still moves only by torque and contact.",
+    );
+    let start = State::read(&env.world, &env.body).pos[h::PELVIS].y;
+    let mut obs = env.observe();
+    let mut peak = 0.0f32;
+    let mut climbed_at: Option<f32> = None;
+    let mut t = 0.0f32;
+    loop {
+        let action = policy.act(&obs);
+        // Record every tick of the decision, as the env steps them.
+        let s = env.step_recording(&action, &mut rec);
+        t += policy.repeat as f32 * DT;
+        let state = State::read(&env.world, &env.body);
+        peak = peak.max(state.pos[h::PELVIS].y - start);
+        if climbed_at.is_none() && env.climbed() {
+            climbed_at = Some(t);
+            rec.caption(t, "Both feet on the step, upright.");
+        }
+        if s.done {
+            break;
+        }
+        obs = s.obs;
+    }
+    let state = State::read(&env.world, &env.body);
+    let verdict = match climbed_at {
+        Some(at) if standing(&state) => format!("Climbed at {at:.1} s and stayed up."),
+        Some(at) => format!("Climbed at {at:.1} s, then fell."),
+        None => format!("Did not climb: pelvis peaked {peak:.2} m above its start."),
+    };
+    rec.caption(t - 0.05, verdict.clone());
+    let fresh = learn::episodes(&policy, Task::Climb, 20);
+    Ok(Scene {
+        id: "learned-climb",
+        title: "Step, learned",
+        blurb: format!(
+            "{verdict} Over twenty fresh episodes the policy climbed {} and stood the full ten seconds {} times.",
+            fresh.climbed, fresh.full
+        ),
+        target: [0.0, 0.7, 0.4],
+        distance: 3.4,
+        height: 1.1,
         recorder: rec,
     })
 }
@@ -418,6 +485,9 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         ("wall", wall),
         ("beams", beams),
     ];
+    if climb_policy_path().exists() {
+        builders.insert(3, ("learned-climb", learned_climb));
+    }
     if stand_policy_path().exists() {
         builders.insert(1, ("learned", learned_stand));
     } else {

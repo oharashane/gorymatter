@@ -186,12 +186,19 @@ impl Env {
     /// The trainer's targets in, `repeat` ticks, the next observation out. The reward is the
     /// mean over the ticks, so a different repeat keeps the same scale.
     pub fn step(&mut self, action: &[f32]) -> Step {
+        self.step_with(action, None)
+    }
+
+    fn step_with(&mut self, action: &[f32], mut rec: Option<&mut crate::replay::Recorder>) -> Step {
         let mut reward = 0.0;
         let mut done = false;
         let mut ticks = 0;
         for _ in 0..self.repeat {
             let state = State::read(&self.world, &self.body);
             learn::act(&mut self.world, &self.body, &state, action).expect("a live body");
+            if let Some(r) = rec.as_deref_mut() {
+                r.capture(&self.world);
+            }
             let _ = self.world.step(DT).expect("a step");
             self.tick += 1;
             ticks += 1;
@@ -220,6 +227,16 @@ impl Env {
     /// Whether the climb task has been done this episode.
     pub fn climbed(&self) -> bool {
         self.climbed
+    }
+
+    /// The static bodies: the floor first, then the step if there is one.
+    pub fn ground(&self) -> &[BodyId] {
+        &self.ground
+    }
+
+    /// `step`, capturing every physics tick into `rec`.
+    pub fn step_recording(&mut self, action: &[f32], rec: &mut crate::replay::Recorder) -> Step {
+        self.step_with(action, Some(rec))
     }
 
     pub const fn obs_len(&self) -> usize {
