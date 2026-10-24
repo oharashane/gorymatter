@@ -257,12 +257,24 @@ impl<'a> Pilot<'a> {
         Self::for_task(policy, smooth, crate::env::Task::Stand)
     }
 
-    /// A pilot with the task's clip, when the policy tracks one.
+    /// A pilot with the task's clip, when the policy tracks one: for a body in a world of
+    /// its own (the ladder, the stillness test).
     pub fn for_task(policy: &'a Policy, smooth: f32, task: crate::env::Task) -> Self {
         let tracker = match policy.mode {
             Mode::Track => Some(Tracker::new(task.clip(), 0.0)),
             _ => None,
         };
+        Self::with_tracker(policy, smooth, tracker)
+    }
+
+    /// A pilot for a body inside an `Env`, which carries the clip itself: the observation
+    /// already has the tracker's numbers and the step takes the correction, so this pilot
+    /// passes the policy's answer through.
+    pub fn for_env(policy: &'a Policy, smooth: f32) -> Self {
+        Self::with_tracker(policy, smooth, None)
+    }
+
+    fn with_tracker(policy: &'a Policy, smooth: f32, tracker: Option<Tracker>) -> Self {
         Self {
             policy,
             smooth: smooth.clamp(0.01, 1.0),
@@ -564,7 +576,7 @@ pub fn episodes_under(driver: Driver, smooth: f32, task: crate::env::Task, n: u3
         };
         env.set_mode(mode);
         let mut pilot = match driver {
-            Driver::Policy(p) => Some(Pilot::for_task(p, smooth, task)),
+            Driver::Policy(p) => Some(Pilot::for_env(p, smooth)),
             Driver::Nobody { .. } => None,
         };
         let zero = vec![0.0f32; ACT_LEN];

@@ -107,6 +107,10 @@ const STEP_MIN: f32 = 0.05;
 /// forward speed as `exp(-VEL_K × (v - wanted)²)`, 0.37 at half a metre a second off, and
 /// charges for sideways speed.
 const POSE_K: f32 = 20.0;
+/// Standing tracks more loosely: the first tracking stander, at 20, fell under the training
+/// shoves and on its own (0 of 20, 2.7 s), the pose costing more than the catch was worth;
+/// the walker at 20 stayed up 20 of 20.
+const STAND_POSE_K: f32 = 8.0;
 const POSE_SHARE: f32 = 0.5;
 const VEL_K: f32 = 4.0;
 const SIDEWAYS: f32 = 0.2;
@@ -329,10 +333,15 @@ impl Env {
             .sum::<f32>()
             / ACT_LEN as f32;
         // Tracking: the task's term shares the tick with staying near the reference.
+        let k = if self.task == Task::Stand {
+            STAND_POSE_K
+        } else {
+            POSE_K
+        };
         let pose = self
             .tracker
             .as_ref()
-            .map(|t| (-POSE_K * learn::pose_error(state, &t.reference())).exp());
+            .map(|t| (-k * learn::pose_error(state, &t.reference())).exp());
         let with_pose = |task: f32| match pose {
             Some(p) => POSE_SHARE * p + (1.0 - POSE_SHARE) * task,
             None => task,

@@ -311,7 +311,7 @@ fn record_walk(
     rec.humanoid(&env.body, colour::JACKET);
     rec.caption(0.0, open);
     let mut pilot = match driver {
-        learn::Driver::Policy(p) => Some(learn::Pilot::for_task(p, 1.0, Task::Walk)),
+        learn::Driver::Policy(p) => Some(learn::Pilot::for_env(p, 1.0)),
         learn::Driver::Nobody { .. } => None,
     };
     let zero = vec![0.0f32; learn::ACT_LEN];
