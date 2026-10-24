@@ -36,8 +36,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 ## Layout
 
 - `crates/lab`: headless scenes (`cargo run --release -p lab -- all`), the humanoid, its
-  controllers, the learned body and its training environment (`learn.rs`, `env.rs`), and the
-  replay recorder. `-- demo` records `demo/replays`; `--bin env` serves environments to the
+  controllers, the learned body and its training environment (`learn.rs`, `env.rs`), the
+  reference clips it tracks (`motion.rs`), and the replay recorder. `-- demo` records `demo/replays`; `--bin env` serves environments to the
   trainer.
 - `train/`: the PPO trainer (`ppo.py`) in its own venv (`train/.venv`, gitignored); runs land
   in `train/runs/`. A finished policy is a `GMPL` file, data the lab and later the game read.
@@ -60,4 +60,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - The env server's stdout is the trainer's pipe: nothing under `lab::env` or `lab::learn`
   may print. A learned body's zero action is the bind pose; a policy is compared with the
   hand-written controller on the same shove ladder (`learn::ladder`), never on its reward.
+- In `Mode::Track` the `Env` owns the clip: a `Pilot` driving an `Env` is `Pilot::for_env`,
+  with no tracker of its own, or the clip is applied twice and out of phase (the walker that
+  measured 0 of 20 while training saw ten-second episodes).
 - `cargo fmt` before committing.

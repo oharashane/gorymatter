@@ -139,3 +139,57 @@ Outcome, the same day: retrained 70 minutes each from their checkpoints, the sta
 `lab wiggle` finds the legs at 1.4 to 3.4 rad/s in the second after a survived shove (2 to 6
 before) with the joints within a few degrees of their stops; the climber (`climb-c` 9,200)
 climbs 20 of 20 and stands 18 afterwards (17 before). Numbers in `docs/learned-motion.md`.
+
+### D-10 · Standing and walking track reference motion; the policy corrects it; the body stays fully physical · owner's ask, 2026-10-24
+
+The owner on the D-09 stander and climber: "the flail is still ridiculous", "the learned
+standing and stepping is so absurd", "we're either doing the learning wrong or the learning
+isn't working". His goal, in his words: "make the game inherently and fully physical, i want
+to be able to plow a car into a horde of zombies and have it feel real, damage the car,
+limbs/gibs flying everywhere"; "standing and walking and stepping need to be polished somewhat
+with human-like influence, some animation around this is okay, but fully physical is
+paramount, i don't want swinging legs that do nothing and don't match their actual movement";
+"some janky silliness and goofiness when recovering from being knocked around" is fine.
+
+The diagnosis, accepted: the learning worked; the reward never asked for human motion. It
+asked to stay up, be tall and be still through shoves, and the optimum of that on a body
+whose motors are springs of 3,000 N·m/rad saturating 300 N·m within a tenth of a radian is a
+stiff reflex, which is what PPO found. Nothing in D-07 to D-09 was wrong about the physics;
+the task was underspecified.
+
+So standing and walking are **reference motion with a learned correction** (`motion.rs`,
+`Mode::Track`). A clip is a procedural pose in action units: a stand, and a walk at 0.9 Hz
+and 1 m/s with hip swing, knee flex, push-off, toe clearance, arm swing and a forward lean.
+In `Track` the network reads the base observation plus the clip's phase and amplitude and its
+own last correction (132 numbers) and writes a correction bounded to half of each joint's
+range; the targets are the clip plus the correction, and they drive the same torque-limited
+motors through the same `learn::act` as every policy before. Half of each tick's reward is
+nearness to the clip, half the task (stay up; or walk at the clip's speed). The clip is never
+played: it is a target the motors chase, so the legs that swing are the legs that carry the
+body, and the clip alone falls (the stand in 2.0 s under the first shove, the walk in 1.3 s).
+That is the "animation around this" the owner allowed and the "fully physical" he demands,
+in one mechanism. Softer springs were measured on the clips alone and bought nothing.
+
+The comparison rule (D-03): every policy reports the four numbers of D-09 and, in `Track`,
+its pose error against the clip; a walker is selected by episodes on its feet, then pose
+error, then distance nearest the clip's own, because the task is the clip's speed and the
+look is the pose (`train/select.py`). The stander ships only when it beats the D-09 stander
+on the same tests or the owner takes the trade.
+
+Ruled out: playing animation and attaching physics to it (an animated or kinematic ragdoll);
+blending between a played clip and physics; filtering the policy (D-08 stands); scripting the
+recovery (D-03 stands). The recovery is learned, and may be goofy.
+
+What is next on this track, in order: the stander, the step on the same track, then physical
+parts, because the goal is the car into the horde: breakable joints, a body that goes limp
+on a hard enough hit, a node-and-beam vehicle that deforms, and gibs that are the parts
+themselves.
+
+Outcome, the same day: the first learned walk. `policies/walk.gmpl` (run `walk-track-a`,
+snapshot 6,160, 37 million decisions) stays up 20 of 20 fresh episodes, 9.27 m in ten seconds
+(0.93 m/s against the clip's 1.0) at 0.139 rad rms from the clip; a second hour went further
+(9.83 m) and further from the clip (0.178 rad), so the first ships. The tracking stander
+stands quieter than anything so far (0.03 rad/s unshoved, the hand-written stander's number)
+and has no recovery at all (0 N·s on the ladder, 0 of 20 fresh episodes), because the training
+shoves start at 20 N·s and it never survived one to learn from; a third round with four times
+the exploration and training shoves that ramp up from nothing is in `docs/learned-motion.md`.

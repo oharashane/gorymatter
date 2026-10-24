@@ -185,7 +185,7 @@ def main():
     ap.add_argument("--envs", type=int, default=2 * (os.cpu_count() or 4))
     ap.add_argument("--repeat", type=int, default=2, help="physics ticks per decision")
     ap.add_argument("--mode", choices=MODES, default="targets", help="targets outright, residual corrections on the hand-written balancer, or track: corrections on the task's reference clip")
-    ap.add_argument("--log-std", type=float, default=-0.5, help="initial log of the exploration std per action (-0.5 is 0.61; tracking wants less, -1.2 is 0.30)")
+    ap.add_argument("--log-std", type=float, default=None, help="initial exploration, log of the std in action units (default -0.5); with --resume, resets the checkpoint's")
     ap.add_argument("--steps", type=int, default=256, help="decisions per env per iteration")
     ap.add_argument("--minibatch", type=int, default=1024)
     ap.add_argument("--epochs", type=int, default=5)
@@ -219,7 +219,7 @@ def main():
 
     env = EnvServer(args.envs, args.task, args.repeat, args.mode, args.seed * 1000)
     obs_len, act_len = env.obs_len, env.act_len
-    agent = Agent(obs_len, act_len, args.hidden, args.log_std).to(device)
+    agent = Agent(obs_len, act_len, args.hidden, -0.5 if args.log_std is None else args.log_std).to(device)
     opt = torch.optim.Adam(agent.parameters(), lr=args.lr, eps=1e-5)
     obs_rms = RunningMeanStd((obs_len,))
     ret_rms = RunningMeanStd(())
@@ -231,6 +231,9 @@ def main():
         obs_rms.mean, obs_rms.var, obs_rms.count = ck["obs_mean"], ck["obs_var"], ck["obs_count"]
         ret_rms.mean, ret_rms.var, ret_rms.count = ck["ret_mean"], ck["ret_var"], ck["ret_count"]
         start_iter, samples = ck["iter"], ck["samples"]
+        if args.log_std is not None:
+            with torch.no_grad():
+                agent.log_std.fill_(float(args.log_std))
     print(
         f"{args.task} ({args.mode}): {args.envs} envs, repeat {args.repeat}, obs {obs_len}, act {act_len}, "
         f"{device}, run {run_dir}",

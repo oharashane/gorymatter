@@ -19,7 +19,8 @@ cargo run --release -p lab -- horde        # a hundred driven ragdolls, timed
 cargo run --release -p lab -- all
 cargo run --release -p lab -- demo         # records demo/replays for the player
 cargo run --release -p lab -- learn        # the learned body: widths, determinism, rate on one thread
-cargo run --release -p lab -- policy FILE  # a trained policy on the shove ladder
+cargo run --release -p lab -- policy FILE [stand|climb|walk]  # a trained policy on its task's tests
+cargo run --release -p lab -- track [stand|walk]  # a reference clip alone, nobody correcting it
 ```
 
 `demo/player/index.html` plays the replays; serve `demo/player` and `demo/replays` from one
@@ -32,10 +33,12 @@ cargo build --release -p lab --bins                         # the lab and the en
 cargo run --release -p lab --bin env -- --bench 5           # environments a second across the cores
 python3 -m venv train/.venv && train/.venv/bin/pip install torch numpy
 train/.venv/bin/python train/ppo.py --task stand --minutes 60   # writes train/runs/<task>-<stamp>/latest.gmpl
-train/.venv/bin/python train/select.py train/runs/<run>           # every snapshot on the ladder and fresh episodes
+train/.venv/bin/python train/ppo.py --task walk --mode track --log-std -1.2   # a clip with a learned correction (D-10)
+train/.venv/bin/python train/select.py train/runs/<run> [stand|climb|walk]    # every snapshot on its task's tests
 ```
 
-`policies/` holds the shipped policies; the demo records `stand.gmpl` on the shove ladder.
+`policies/` holds the shipped policies; the demo records `stand.gmpl` on the shove ladder,
+`climb.gmpl` on the step and `walk.gmpl` beside the walk clip it tracks.
 
 `docs/jolt-spike.md` is the engine decision's evidence; `docs/climb.md` is where the step
 climb stands by hand; `docs/learned-motion.md` is the learned controller.

@@ -166,6 +166,76 @@ the full ten seconds afterwards; the hand-written closed-loop climb (`docs/climb
 up and fell in the rise. The reward that got there is described above; the standing reward
 before the climb, in `climb-a`, taught standing still at the foot of the step.
 
+## Reference motion, 2026-10-24
+
+The owner's third look (homework #136 and the next): "the flail is still ridiculous", "the
+learned standing and stepping is so absurd". D-10 is the answer: the reward never asked for
+human motion, so standing and walking now track a clip, and the policy learns the correction.
+
+**The clips** (`motion.rs`) are procedural poses in action units, so a clip is a point in the
+same space the policy writes to and `0` is still the bind pose. `Clip::Stand` is the bind pose
+with the elbows bent a little and the arms hanging. `Clip::Walk` is a 0.9 Hz, 1 m/s gait: hip
+swing ±0.35 of the range about a slight flex, the knee bending to a peak mid-swing and resting
+nearly straight in stance, a push-off at the end of stance, toes lifted in swing, arms
+swinging opposite the legs, a forward lean; the right leg half a cycle behind the left. The
+gait's amplitude scales in over the first second (`WARMUP`), so every episode starts from a
+stand, and a walk starts at a random phase of the cycle (DeepMimic's reference state
+initialisation). `Tracker::combine` is the whole mechanism: `targets = clip + SHARE ×
+correction`, `SHARE` 0.5, clamped to the range; `Tracker::advance` moves the phase.
+
+**`Mode::Track`** (`policy.rs`, mode code 2 in the GMPL header): the observation is the base
+98 plus `sin φ, cos φ`, the amplitude and the last correction (132 in all); the action is the
+correction. `Env::set_mode(Mode::Track)` builds the tracker for the task's clip; `Env` owns
+it, advances it after each decision's `repeat` ticks, and `learn::act` drives the combined
+targets exactly as it drives a `Targets` policy's. Standalone (`Pilot::new`,
+`Pilot::for_task`) a pilot owns a tracker of its own; a pilot driving an `Env` must not
+(`Pilot::for_env`), or the clip is applied twice and out of phase. That bug made the first
+walker measure 0 of 20 while training reported ten-second episodes; `episodes_under` and the
+demo's recorder use `for_env`.
+
+**The reward**: `POSE_SHARE` 0.5 of each tick is `exp(-k × mean squared radians off the
+clip)` over the 31 axes (`learn::pose_error`), k = 20 for the walk and 8 for the stand (the
+first tracking stander, at 20, fell on its own: the pose cost more than the catch was worth);
+the other half is the task. `Task::Walk`: `0.8 × exp(-4 × (v - 1.0)²)` on the forward speed
+of the centre of mass, `0.2 × up`, a charge for sideways speed, effort, limits and the rate
+penalty, no shoves. `Task::Stand`: as before, with the pose term inside the standing term.
+
+**Measures**: `lab policy FILE walk` reports episodes on their feet, mean seconds, metres and
+speed, and the pose error; `lab track [stand|walk]` is the clip alone, nobody correcting;
+`train/select.py DIR walk` ranks by episodes on their feet, then pose error, then distance
+nearest the clip's own. `LAB_STIFF` scales every motor's stiffness (damping by its root) for
+measuring a softer body; `LAB_SHOVE_RAMP=N` makes the training shoves grow to full size over
+N episodes per environment (measuring never sets it).
+
+| | on their feet, 20 fresh | mean | forward in 10 s | pose error, rms |
+|---|---|---|---|---|
+| walk clip alone | 0 of 20 | 1.3 s | | 0.051 rad |
+| walk clip alone, springs at a quarter | 0 of 20 | 1.5 s | | 0.075 rad |
+| `walk-track-a` 6,160, 37 M decisions, **ships** | 20 of 20 | 10.0 s | 9.27 m (0.93 m/s) | 0.139 rad |
+| `walk-track-b` 12,560, 78 M, a second hour | 20 of 20 | 10.0 s | 9.83 m (0.98 m/s) | 0.178 rad |
+
+The first learned walk is fully physical: a body on torque-limited motors chasing a clip it
+could not hold on its own, the correction keeping it up. Trained with exploration at 0.30 in
+action units (`--log-std -1.2`; the default 0.61 wrecks a gait); the second hour drifted from
+the clip to go faster, which the task's speed term does not ask for, so the first ships.
+
+| standing | ladder | fresh, 20 | unshoved stillness | pose error |
+|---|---|---|---|---|
+| hand-written stander | 30 N·s | | 0.03 rad/s | |
+| stand clip alone | | 0 of 20, 2.0 s | | 0.015 rad |
+| `stand-e` 37,400 (D-09, Targets, **ships**) | 160 N·s | 20 of 20 | 0.34 rad/s | |
+| `stand-track-a`, k 20, fresh | 0 N·s | 0 of 20, 2.7 s | | |
+| `stand-track-b` 11,800, k 8, from the walker's weights | 0 N·s | 0 of 20, 2.8 s | 0.03 rad/s | 0.158 rad |
+
+The tracking stander stands as quietly as the hand-written one, ten times stiller than
+`stand-e`, and falls to the first training shove every time: those start at 20 N·s two
+seconds in, the episodes end at 2.8 s, and with the exploration that the walk needed (0.30,
+trained down to 0.125) it never once survived a shove to learn the catch from. The third
+round runs two variants from `stand-track-b`'s weights, 75 minutes each, to separate the
+causes: `stand-track-c` with the exploration back at 0.61, and `stand-track-d` with that and
+`LAB_SHOVE_RAMP=4000`, training shoves growing from nothing to full over the first 4,000
+episodes of each environment (about twenty minutes).
+
 ## What is not in it
 
 Any change to how the body is built; any behaviour on gorymatter.com; the trainer on any

@@ -167,6 +167,22 @@ pub struct Env {
     step_height: f32,
     /// A height every episode uses, for measuring; `None` draws one per episode.
     fixed_step: Option<f32>,
+    /// Episodes this env has run before the current one, for `shove_ramp`.
+    episodes: u32,
+}
+
+/// Training shoves grow to full size over this many episodes per env (`LAB_SHOVE_RAMP`),
+/// so a policy that cannot yet take 20 N·s is pushed with something it can and learns the
+/// catch by degrees. 0 when unset: full size from the first episode, which is how every
+/// policy is measured.
+pub fn shove_ramp() -> u32 {
+    static RAMP: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *RAMP.get_or_init(|| {
+        std::env::var("LAB_SHOVE_RAMP")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0)
+    })
 }
 
 impl Env {
@@ -215,6 +231,7 @@ impl Env {
             last_action: vec![0.0; ACT_LEN],
             step_height,
             fixed_step,
+            episodes: 0,
         };
         // Settle under the standing controller, then a nudge the policy must absorb.
         let mut target = Target::standing(Vec3::ZERO);
@@ -233,7 +250,9 @@ impl Env {
 
     pub fn reset(&mut self, seed: u64) -> Vec<f32> {
         let mode = self.mode;
+        let episodes = self.episodes + 1;
         *self = Self::build(seed, self.task, self.repeat, self.fixed_step);
+        self.episodes = episodes;
         self.set_mode(mode);
         self.observe()
     }
@@ -410,7 +429,13 @@ impl Env {
             {
                 let a = self.next_f32() * std::f32::consts::TAU;
                 let n = SHOVE_MIN + self.next_f32() * (SHOVE_MAX - SHOVE_MIN);
-                self.shove(Vec3::new(a.cos(), 0.0, a.sin()) * n);
+                let ramp = shove_ramp();
+                let scale = if ramp == 0 {
+                    1.0
+                } else {
+                    (self.episodes as f32 / ramp as f32).min(1.0)
+                };
+                self.shove(Vec3::new(a.cos(), 0.0, a.sin()) * n * scale);
             }
             let state = State::read(&self.world, &self.body);
             reward += self.reward(&state, action);
