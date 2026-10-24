@@ -651,12 +651,12 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     if climb_policy_path().exists() {
         builders.insert(3, ("learned-climb", learned_climb));
     }
+    let at = builders
+        .iter()
+        .position(|(n, _)| *n == "horde")
+        .unwrap_or(builders.len());
+    builders.insert(at, ("walk-clip", walk_clip));
     if walk_policy_path().exists() {
-        let at = builders
-            .iter()
-            .position(|(n, _)| *n == "horde")
-            .unwrap_or(builders.len());
-        builders.insert(at, ("walk-clip", walk_clip));
         builders.insert(at + 1, ("learned-walk", learned_walk));
     }
     if stand_policy_path().exists() {
