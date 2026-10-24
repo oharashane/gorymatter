@@ -499,4 +499,15 @@ impl State {
     pub fn upright(&self) -> f32 {
         (self.rot[CHEST] * Vec3::Y).y
     }
+
+    /// How much the joints are moving: the mean over the thirteen joints of the angular
+    /// speed of the child against its parent, radians a second. Zero is a statue.
+    pub fn joint_speed(&self) -> f32 {
+        let mut sum = 0.0;
+        for i in 1..PART_COUNT {
+            let p = PARTS[i].parent.expect("a part with a parent") as usize;
+            sum += (self.ang[i] - self.ang[p]).length();
+        }
+        sum / (PART_COUNT - 1) as f32
+    }
 }

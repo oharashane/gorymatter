@@ -148,12 +148,152 @@ pub fn act(
     control::drive(world, body, state, &desired)
 }
 
+/// A policy at the controls, with an optional first-order low-pass on its targets: each
+/// decision moves the held targets `smooth` of the way to the new ones (1 is no filter). The
+/// cheap answer to a twitchy policy, measured against training the twitch away.
+pub struct Pilot<'a> {
+    pub policy: &'a Policy,
+    pub smooth: f32,
+    held: Vec<f32>,
+    started: bool,
+}
+
+impl<'a> Pilot<'a> {
+    pub fn new(policy: &'a Policy, smooth: f32) -> Self {
+        Self {
+            policy,
+            smooth: smooth.clamp(0.01, 1.0),
+            held: vec![0.0; policy.act_len],
+            started: false,
+        }
+    }
+
+    /// The targets to hold until the next decision.
+    pub fn decide(&mut self, obs: &[f32]) -> &[f32] {
+        let next = self.policy.act(obs);
+        if !self.started || self.smooth >= 1.0 {
+            self.held = next;
+            self.started = true;
+        } else {
+            for (h, n) in self.held.iter_mut().zip(next) {
+                *h += (n - *h) * self.smooth;
+            }
+        }
+        &self.held
+    }
+}
+
+/// How still a stander is when nothing touches it: from one second to four of five
+/// unshoved, the mean joint speed (`State::joint_speed`, rad/s), the mean speed of the
+/// pelvis (m/s) and, for a policy, the mean change of its targets between decisions (the
+/// root of the sum of squares). The owner's word for what these measure is the wiggle.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stillness {
+    pub joint_speed: f32,
+    pub pelvis_speed: f32,
+    pub action_rate: f32,
+    /// Whether it was still standing at the end.
+    pub standing: bool,
+}
+
+impl std::fmt::Display for Stillness {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "joints {:.2} rad/s, pelvis {:.3} m/s, targets {:.3} per decision{}",
+            self.joint_speed,
+            self.pelvis_speed,
+            self.action_rate,
+            if self.standing { "" } else { " (fell)" }
+        )
+    }
+}
+
+/// `Stillness` under a policy, on the floor, unshoved.
+pub fn stillness(policy: &Policy, smooth: f32) -> Result<Stillness, Box<dyn std::error::Error>> {
+    let mut world = crate::world::env_world()?;
+    let floor = crate::world::floor(&mut world)?;
+    let settings = h::settings(1.0, true);
+    let body = h::spawn(&mut world, &settings, Vec3::ZERO, 0.0)?;
+    let ground = [floor];
+    let mut pilot = Pilot::new(policy, smooth);
+    let mut action = vec![0.0f32; ACT_LEN];
+    let mut sum = Stillness::default();
+    let mut n = 0u32;
+    let mut decisions = 0u32;
+    let mut rate_sum = 0.0;
+    for tick in 0..300u32 {
+        let state = State::read(&world, &body);
+        if tick % policy.repeat == 0 {
+            let next = pilot
+                .decide(&observe(&world, &body, &state, &ground, Vec3::ZERO))
+                .to_vec();
+            if (60..240).contains(&tick) {
+                let d: f32 = next
+                    .iter()
+                    .zip(&action)
+                    .map(|(a, b)| (a - b) * (a - b))
+                    .sum::<f32>()
+                    .sqrt();
+                rate_sum += d;
+                decisions += 1;
+            }
+            action = next;
+        }
+        act(&mut world, &body, &state, &action)?;
+        let _ = world.step(DT)?;
+        if (60..240).contains(&tick) {
+            sum.joint_speed += state.joint_speed();
+            sum.pelvis_speed += state.vel[h::PELVIS].length();
+            n += 1;
+        }
+    }
+    let state = State::read(&world, &body);
+    Ok(Stillness {
+        joint_speed: sum.joint_speed / n as f32,
+        pelvis_speed: sum.pelvis_speed / n as f32,
+        action_rate: rate_sum / decisions.max(1) as f32,
+        standing: stand::standing(&state),
+    })
+}
+
+/// `Stillness` under the hand-written standing controller with the demo's gains.
+pub fn stillness_by_hand() -> Result<Stillness, Box<dyn std::error::Error>> {
+    let mut world = crate::world::new_world(1)?;
+    crate::world::floor(&mut world)?;
+    let settings = h::settings(1.0, true);
+    let body = h::spawn(&mut world, &settings, Vec3::ZERO, 0.0)?;
+    let mut target = control::Target::standing(Vec3::ZERO);
+    target.kp = 3.0;
+    target.kd = 1.2;
+    let mut sum = Stillness::default();
+    let mut n = 0u32;
+    for tick in 0..300u32 {
+        let state = control::tick(&mut world, &body, &target);
+        target.support = control::feet_centre(&state, true, true);
+        let _ = world.step(DT)?;
+        if (60..240).contains(&tick) {
+            sum.joint_speed += state.joint_speed();
+            sum.pelvis_speed += state.vel[h::PELVIS].length();
+            n += 1;
+        }
+    }
+    let state = State::read(&world, &body);
+    Ok(Stillness {
+        joint_speed: sum.joint_speed / n as f32,
+        pelvis_speed: sum.pelvis_speed / n as f32,
+        action_rate: 0.0,
+        standing: stand::standing(&state),
+    })
+}
+
 /// The shove ladder of `stand::survive`, under a policy: settle three seconds, then the
 /// shoves in order with three seconds after each, until one puts him down. The largest shove
 /// survived in N·s, or -1 if he fell on his own. The same test the hand-written controller
 /// takes, so the two numbers compare. Records to `rec` if given.
 pub fn ladder(
     policy: &Policy,
+    smooth: f32,
     verbose: bool,
     mut rec: Option<&mut Recorder>,
 ) -> Result<f32, Box<dyn std::error::Error>> {
@@ -172,6 +312,7 @@ pub fn ladder(
         r.humanoid(&body, crate::replay::colour::JACKET);
     }
     let ground = [floor];
+    let mut pilot = Pilot::new(policy, smooth);
     let mut action = vec![0.0f32; ACT_LEN];
     let tick = std::cell::Cell::new(0u32);
     let mut run = |world: &mut PhysicsWorld,
@@ -183,7 +324,9 @@ pub fn ladder(
         for _ in 0..ticks {
             let state = State::read(world, &body);
             if tick.get() % policy.repeat == 0 {
-                action = policy.act(&observe(world, &body, &state, &ground, Vec3::ZERO));
+                action = pilot
+                    .decide(&observe(world, &body, &state, &ground, Vec3::ZERO))
+                    .to_vec();
             }
             act(world, &body, &state, &action)?;
             if let Some(r) = rec.as_deref_mut() {
@@ -264,7 +407,7 @@ pub struct Episodes {
 
 /// The training task itself as a test: `n` ten-second episodes on fresh seeds, with the
 /// environment's own shoves, or the lab's full-height step, under the policy's mean action.
-pub fn episodes(policy: &Policy, task: crate::env::Task, n: u32) -> Episodes {
+pub fn episodes(policy: &Policy, smooth: f32, task: crate::env::Task, n: u32) -> Episodes {
     let mut full = 0;
     let mut climbed = 0;
     let mut total = 0.0;
@@ -277,10 +420,12 @@ pub fn episodes(policy: &Policy, task: crate::env::Task, n: u32) -> Episodes {
                 crate::step::STEP_HEIGHT,
             ),
         };
+        let mut pilot = Pilot::new(policy, smooth);
         let mut obs = env.observe();
         let mut decisions = 0u32;
         loop {
-            let s = env.step(&policy.act(&obs));
+            let action = pilot.decide(&obs).to_vec();
+            let s = env.step(&action);
             decisions += 1;
             if s.done {
                 break;

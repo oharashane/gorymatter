@@ -1,6 +1,6 @@
 //! `cargo run --release -p lab -- <scene>`: the measurements (`all`), the demo recorder
 //! (`demo`), the learned body's checks (`learn`) and a trained policy on the shove ladder
-//! (`policy <file.gmpl> [stand|climb]`).
+//! (`policy <file.gmpl> [stand|climb] [smooth=0.5]`).
 
 use lab::{climb, demo, diag, diag2, env, glue, horde, learn, policy, soft, stand, step};
 
@@ -33,21 +33,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     policy.layers.len()
                 );
                 let task = args
-                    .get(2)
-                    .and_then(|s| env::Task::parse(s))
+                    .iter()
+                    .skip(2)
+                    .find_map(|s| env::Task::parse(s))
                     .unwrap_or(env::Task::Stand);
+                let smooth = args
+                    .iter()
+                    .skip(2)
+                    .find_map(|s| s.strip_prefix("smooth=").and_then(|v| v.parse().ok()))
+                    .unwrap_or(1.0f32);
+                if smooth < 1.0 {
+                    println!("targets low-passed: {smooth} of the way each decision");
+                }
                 match task {
                     env::Task::Stand => {
-                        let survived = learn::ladder(&policy, true, None)?;
+                        println!(
+                            "stillness, unshoved: {}",
+                            learn::stillness(&policy, smooth)?
+                        );
+                        println!("stillness by hand:   {}", learn::stillness_by_hand()?);
+                        let survived = learn::ladder(&policy, smooth, true, None)?;
                         println!("largest shove survived: {survived:.0} N·s");
-                        let e = learn::episodes(&policy, task, 20);
+                        let e = learn::episodes(&policy, smooth, task, 20);
                         println!(
                             "training task, 20 fresh episodes with shoves of 20 to 120 N·s every 2 s: {} of 20 stood the full 10 s, mean {:.1} s",
                             e.full, e.mean_secs
                         );
                     }
                     env::Task::Climb => {
-                        let e = learn::episodes(&policy, task, 20);
+                        let e = learn::episodes(&policy, smooth, task, 20);
                         println!(
                             "climb, 20 fresh episodes: climbed {} of 20 (both feet on the step, upright), {} stood the full 10 s, mean {:.1} s",
                             e.climbed, e.full, e.mean_secs

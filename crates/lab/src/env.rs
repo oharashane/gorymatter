@@ -68,6 +68,14 @@ const FALLEN_HEIGHT: f32 = 0.5;
 const FALLEN_UP: f32 = 0.3;
 /// What each tick of effort costs, on the sum of squared targets.
 const EFFORT: f32 = 0.002;
+/// The wiggle's price, standing (the owner, 2026-10-23: "we need to tackle that wiggle while
+/// standing"): per tick, the mean squared change of the targets since the last decision, the
+/// joints' mean speed, and the pelvis's speed. Sized so a twitching stander (targets moving
+/// 0.7 per axis per decision, joints at 4.5 rad/s, pelvis at 0.55 m/s) loses about a third of
+/// the standing reward and a calm one almost nothing.
+const RATE: f32 = 0.3;
+const SPEED: f32 = 0.05;
+const DRIFT: f32 = 0.2;
 /// The climb's one-off bonus for standing on the step, and what a tick of merely being up
 /// is worth before that.
 const CLIMBED: f32 = 20.0;
@@ -94,6 +102,8 @@ pub struct Env {
     tick: u32,
     rng: u64,
     climbed: bool,
+    /// The targets of the last decision, for the rate penalty.
+    last_action: Vec<f32>,
     /// This episode's step height (0 when standing).
     step_height: f32,
     /// A height every episode uses, for measuring; `None` draws one per episode.
@@ -141,6 +151,7 @@ impl Env {
             tick: 0,
             rng,
             climbed: false,
+            last_action: vec![0.0; ACT_LEN],
             step_height,
             fixed_step,
         };
@@ -209,7 +220,16 @@ impl Env {
         let effort: f32 = action.iter().map(|a| a * a).sum::<f32>() * EFFORT;
         let standing = 0.6 * up.max(0.0) + 0.4 * tall.min(1.0) - effort;
         if self.task == Task::Stand {
-            return standing;
+            let rate: f32 = action
+                .iter()
+                .zip(&self.last_action)
+                .map(|(a, b)| (a - b) * (a - b))
+                .sum::<f32>()
+                / ACT_LEN as f32;
+            return standing
+                - RATE * rate
+                - SPEED * state.joint_speed()
+                - DRIFT * state.vel[h::PELVIS].length();
         }
         if self.climbed {
             // Up there: stand, and stand still.
@@ -266,6 +286,10 @@ impl Env {
                 break;
             }
         }
+        self.last_action.clear();
+        self.last_action
+            .extend(action.iter().take(ACT_LEN).map(|a| a.clamp(-1.0, 1.0)));
+        self.last_action.resize(ACT_LEN, 0.0);
         Step {
             obs: self.observe(),
             reward: reward / ticks as f32,

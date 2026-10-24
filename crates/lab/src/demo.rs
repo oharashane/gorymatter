@@ -146,9 +146,9 @@ fn learned_stand() -> Result<Scene, Box<dyn std::error::Error>> {
         0.0,
         "The same body and motors. The joint targets now come from a policy trained in this physics, not a hand-written rule.",
     );
-    let learned = learn::ladder(&policy, false, Some(&mut rec))?;
+    let learned = learn::ladder(&policy, 1.0, false, Some(&mut rec))?;
     let by_hand = stand::survive(3.0, 1.2, 0.35, 0.0, false)?;
-    let fresh = learn::episodes(&policy, crate::env::Task::Stand, 20).full;
+    let fresh = learn::episodes(&policy, 1.0, crate::env::Task::Stand, 20).full;
     let said = |n: f32| {
         if n < 0.0 {
             "fell on its own".to_string()
@@ -234,7 +234,7 @@ fn learned_climb() -> Result<Scene, Box<dyn std::error::Error>> {
         None => format!("Did not climb: pelvis peaked {peak:.2} m above its start."),
     };
     rec.caption(t - 0.05, verdict.clone());
-    let fresh = learn::episodes(&policy, Task::Climb, 20);
+    let fresh = learn::episodes(&policy, 1.0, Task::Climb, 20);
     Ok(Scene {
         id: "learned-climb",
         title: "Step, learned",
