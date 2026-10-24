@@ -98,6 +98,8 @@ pub struct Env {
     pub body: Body,
     pub task: Task,
     pub repeat: u32,
+    /// How the trainer's numbers are read (`learn::act`); `Targets` unless set.
+    pub mode: crate::policy::Mode,
     ground: Vec<BodyId>,
     tick: u32,
     rng: u64,
@@ -147,6 +149,7 @@ impl Env {
             body,
             task,
             repeat: repeat.max(1),
+            mode: crate::policy::Mode::default(),
             ground,
             tick: 0,
             rng,
@@ -171,7 +174,9 @@ impl Env {
     }
 
     pub fn reset(&mut self, seed: u64) -> Vec<f32> {
+        let mode = self.mode;
         *self = Self::build(seed, self.task, self.repeat, self.fixed_step);
+        self.mode = mode;
         self.observe()
     }
 
@@ -264,7 +269,8 @@ impl Env {
         let mut ticks = 0;
         for _ in 0..self.repeat {
             let state = State::read(&self.world, &self.body);
-            learn::act(&mut self.world, &self.body, &state, action).expect("a live body");
+            learn::act(self.mode, &mut self.world, &self.body, &state, action)
+                .expect("a live body");
             if let Some(r) = rec.as_deref_mut() {
                 r.capture(&self.world);
             }

@@ -5,10 +5,11 @@
 //! it to its joints' bounds.
 //!
 //! The file is the trainer's to write (`train/ppo.py`) and this to read: the magic `GMPL`,
-//! `u32` version 1, `u32` observation width, `u32` action width, `u32` repeat (physics ticks
-//! per decision), `u32` layer count, then per layer `u32` rows (outputs), `u32` cols
-//! (inputs), `rows*cols` little-endian `f32` weights row-major, and `rows` biases. The
-//! trainer folds its observation normalisation into the first layer before writing.
+//! `u32` version 2, `u32` observation width, `u32` action width, `u32` repeat (physics ticks
+//! per decision), `u32` mode (`Mode`), `u32` layer count, then per layer `u32` rows
+//! (outputs), `u32` cols (inputs), `rows*cols` little-endian `f32` weights row-major, and
+//! `rows` biases. Version 1 had no mode and reads as `Mode::Targets`. The trainer folds its
+//! observation normalisation into the first layer before writing.
 
 use std::path::Path;
 
@@ -20,17 +21,47 @@ pub struct Layer {
     pub b: Vec<f32>,
 }
 
+/// What the policy's numbers mean to the body (`learn`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Mode {
+    /// Joint targets outright, zero the bind pose.
+    #[default]
+    Targets = 0,
+    /// Corrections on top of the hand-written standing controller's targets: the
+    /// stabilizer the owner asked about, bounded to a share of each joint's range.
+    Residual = 1,
+}
+
+impl Mode {
+    pub fn from_code(code: u32) -> Option<Self> {
+        match code {
+            0 => Some(Mode::Targets),
+            1 => Some(Mode::Residual),
+            _ => None,
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "targets" => Some(Mode::Targets),
+            "residual" => Some(Mode::Residual),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Policy {
     pub obs_len: usize,
     pub act_len: usize,
     /// Physics ticks each decision is held for.
     pub repeat: u32,
+    pub mode: Mode,
     pub layers: Vec<Layer>,
 }
 
 const MAGIC: &[u8; 4] = b"GMPL";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 impl Policy {
     /// Run it. `x.len()` must be `obs_len`; the output is `tanh`-bounded.
@@ -61,6 +92,7 @@ impl Policy {
             self.obs_len as u32,
             self.act_len as u32,
             self.repeat,
+            self.mode as u32,
             self.layers.len() as u32,
         ] {
             out.extend_from_slice(&v.to_le_bytes());
@@ -92,12 +124,20 @@ impl Policy {
             return Err("policy: not a GMPL file".into());
         }
         let version = u32_at(&mut at)?;
-        if version != VERSION as usize {
-            return Err(format!("policy: version {version}, this reads {VERSION}"));
+        if version != 1 && version != VERSION as usize {
+            return Err(format!(
+                "policy: version {version}, this reads 1 and {VERSION}"
+            ));
         }
         let obs_len = u32_at(&mut at)?;
         let act_len = u32_at(&mut at)?;
         let repeat = u32_at(&mut at)? as u32;
+        let mode = if version == 1 {
+            Mode::Targets
+        } else {
+            let code = u32_at(&mut at)? as u32;
+            Mode::from_code(code).ok_or_else(|| format!("policy: mode {code}"))?
+        };
         let n = u32_at(&mut at)?;
         if n == 0 || n > 16 {
             return Err(format!("policy: {n} layers"));
@@ -143,6 +183,7 @@ impl Policy {
             obs_len,
             act_len,
             repeat,
+            mode,
             layers,
         })
     }
@@ -162,6 +203,7 @@ mod tests {
             obs_len: 3,
             act_len: 1,
             repeat: 2,
+            mode: Mode::Residual,
             layers: vec![
                 Layer {
                     rows: 2,

@@ -26,10 +26,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .ok_or("policy: which file? `policy <file.gmpl> [stand|climb]`")?;
                 let policy = policy::Policy::load(std::path::Path::new(file))?;
                 println!(
-                    "{file}: {} in, {} out, repeat {}, {} layers",
+                    "{file}: {} in, {} out, repeat {}, {:?}, {} layers",
                     policy.obs_len,
                     policy.act_len,
                     policy.repeat,
+                    policy.mode,
                     policy.layers.len()
                 );
                 let task = args

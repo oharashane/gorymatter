@@ -2,7 +2,7 @@
 //! side by side across the cores, spoken to over stdin and stdout in little-endian binary.
 //!
 //! The trainer writes a header — `u32` envs, `u32` task (0 stand, 1 climb), `u32` repeat
-//! (physics ticks per decision), `u64` seed — and reads `u32` obs_len, `u32` act_len, then
+//! (physics ticks per decision), `u32` mode (0 targets, 1 residual), `u64` seed — and reads `u32` obs_len, `u32` act_len, then
 //! `envs × obs_len` f32: the first observations. Then, per round, it writes one `u8`
 //! command: `1` step, followed by `envs × act_len` f32 targets in [-1, 1]; `2` reset every
 //! env on a fresh seed; `0` quit. A step answers `envs × (obs_len + 2)` f32 — observation,
@@ -19,6 +19,7 @@ use std::io::{Read, Write};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use lab::env::{Env, Task};
+use lab::policy::Mode;
 
 enum Cmd {
     /// Targets for this worker's envs, in its own order.
@@ -35,7 +36,14 @@ struct Worker {
 }
 
 /// `n` envs dealt round-robin over `threads` workers.
-fn spawn_workers(n: usize, threads: usize, task: Task, repeat: u32, seed: u64) -> Vec<Worker> {
+fn spawn_workers(
+    n: usize,
+    threads: usize,
+    task: Task,
+    repeat: u32,
+    mode: Mode,
+    seed: u64,
+) -> Vec<Worker> {
     (0..threads)
         .map(|w| {
             let mine: Vec<usize> = (w..n).step_by(threads).collect();
@@ -45,7 +53,11 @@ fn spawn_workers(n: usize, threads: usize, task: Task, repeat: u32, seed: u64) -
             std::thread::spawn(move || {
                 let mut envs: Vec<Env> = ids
                     .iter()
-                    .map(|i| Env::new(seed + *i as u64, task, repeat))
+                    .map(|i| {
+                        let mut e = Env::new(seed + *i as u64, task, repeat);
+                        e.mode = mode;
+                        e
+                    })
                     .collect();
                 let mut seeds: Vec<u64> = ids.iter().map(|i| seed + *i as u64).collect();
                 let _ = reply.send(envs.iter().map(|e| e.observe()).collect());
@@ -129,7 +141,7 @@ fn threads_for(n: usize) -> usize {
 fn bench(secs: f32, task: Task, repeat: u32) {
     let threads = threads_for(usize::MAX);
     let n = threads * 2;
-    let workers = spawn_workers(n, threads, task, repeat, 100);
+    let workers = spawn_workers(n, threads, task, repeat, Mode::Targets, 100);
     let first = gather(&workers, n);
     let obs_len = first[0].len();
     let act_len = lab::learn::ACT_LEN;
@@ -195,12 +207,13 @@ fn serve() {
     let n = read_u32().expect("header: envs") as usize;
     let task = Task::from_code(read_u32().expect("header: task")).expect("a task of 0 or 1");
     let repeat = read_u32().expect("header: repeat").clamp(1, 60);
+    let mode = Mode::from_code(read_u32().expect("header: mode")).expect("a mode of 0 or 1");
     let seed = read_exact(8)
         .map(|b| u64::from_le_bytes(b.try_into().unwrap()))
         .expect("header: seed");
     let threads = threads_for(n);
     let act_len = lab::learn::ACT_LEN;
-    let workers = spawn_workers(n, threads, task, repeat, seed);
+    let workers = spawn_workers(n, threads, task, repeat, mode, seed);
     let first = gather(&workers, n);
     let obs_len = first[0].len();
     let stdout = std::io::stdout();

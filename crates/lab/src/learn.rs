@@ -22,7 +22,7 @@ use oxijolt::*;
 
 use crate::control;
 use crate::humanoid::{self as h, Body, JointKind, State};
-use crate::policy::Policy;
+use crate::policy::{Mode, Policy};
 use crate::replay::Recorder;
 use crate::stand;
 use crate::world::DT;
@@ -34,6 +34,8 @@ pub const PROBES: [f32; 4] = [0.25, 0.5, 0.75, 1.0];
 pub const OBS_LEN: usize = 10 + 6 * JOINTS + 2 * 2 + PROBES.len() + 2;
 /// Three per free joint, one per hinge.
 pub const ACT_LEN: usize = 9 * 3 + 4;
+/// In `Mode::Residual`, the share of each joint's range a correction may reach.
+pub const RESIDUAL_SHARE: f32 = 0.5;
 /// How far down the ground is looked for, metres; a probe that finds none reads this deep.
 const LOOK_DOWN: f32 = 3.0;
 
@@ -107,10 +109,36 @@ pub fn observe(
 /// The desired world rotation of every part for `action`: the pelvis as it is, each child
 /// its parent's turned by the target the action asks of its joint.
 pub fn desired(state: &State, action: &[f32]) -> Vec<Quat> {
+    desired_about(state, action, None, 1.0)
+}
+
+/// `desired` in `Mode::Residual`: the hand-written standing controller's targets for this
+/// state, each joint's turned further by the policy's correction, bounded to
+/// `RESIDUAL_SHARE` of the joint's range. The balancer stands; the policy stabilises.
+pub fn desired_residual(state: &State, action: &[f32]) -> Vec<Quat> {
+    let mut target = control::Target::standing(control::feet_centre(state, true, true));
+    target.kp = 3.0;
+    target.kd = 1.2;
+    let base = control::desired(state, &target);
+    desired_about(state, action, Some(&base), RESIDUAL_SHARE)
+}
+
+/// The desired rotations for `action` by `mode`.
+pub fn desired_for(mode: Mode, state: &State, action: &[f32]) -> Vec<Quat> {
+    match mode {
+        Mode::Targets => desired(state, action),
+        Mode::Residual => desired_residual(state, action),
+    }
+}
+
+/// Chains the action's relative rotations from the pelvis, each about the matching relative
+/// rotation of `base` (the bind pose when `None`), the action scaled by `share` of the
+/// joint's range.
+fn desired_about(state: &State, action: &[f32], base: Option<&[Quat]>, share: f32) -> Vec<Quat> {
     let mut out = vec![Quat::IDENTITY; h::PART_COUNT];
     out[h::PELVIS] = state.rot[h::PELVIS];
     let mut at = 0usize;
-    let get = |k: usize| action.get(k).copied().unwrap_or(0.0).clamp(-1.0, 1.0);
+    let get = |k: usize| action.get(k).copied().unwrap_or(0.0).clamp(-1.0, 1.0) * share;
     let span = |a: f32, (lo, hi): (f32, f32)| if a >= 0.0 { a * hi } else { -a * lo };
     for i in 1..h::PART_COUNT {
         let p = h::PARTS[i].parent.expect("a part with a parent") as usize;
@@ -131,20 +159,25 @@ pub fn desired(state: &State, action: &[f32]) -> Vec<Quat> {
                 Quat::from_scaled_axis(v)
             }
         };
-        out[i] = out[p] * (q * bind_rel(i));
+        let about = match base {
+            Some(b) => b[p].inverse() * b[i],
+            None => bind_rel(i),
+        };
+        out[i] = out[p] * (q * about);
     }
     debug_assert_eq!(at, ACT_LEN);
     out
 }
 
-/// Aim the motors at `action`.
+/// Aim the motors at `action`, read by `mode`.
 pub fn act(
+    mode: Mode,
     world: &mut PhysicsWorld,
     body: &Body,
     state: &State,
     action: &[f32],
 ) -> Result<(), RagdollError> {
-    let desired = desired(state, action);
+    let desired = desired_for(mode, state, action);
     control::drive(world, body, state, &desired)
 }
 
@@ -240,7 +273,7 @@ pub fn stillness(policy: &Policy, smooth: f32) -> Result<Stillness, Box<dyn std:
             }
             action = next;
         }
-        act(&mut world, &body, &state, &action)?;
+        act(policy.mode, &mut world, &body, &state, &action)?;
         let _ = world.step(DT)?;
         if (60..240).contains(&tick) {
             sum.joint_speed += state.joint_speed();
@@ -328,7 +361,7 @@ pub fn ladder(
                     .decide(&observe(world, &body, &state, &ground, Vec3::ZERO))
                     .to_vec();
             }
-            act(world, &body, &state, &action)?;
+            act(policy.mode, world, &body, &state, &action)?;
             if let Some(r) = rec.as_deref_mut() {
                 r.capture(world);
             }
@@ -420,6 +453,7 @@ pub fn episodes(policy: &Policy, smooth: f32, task: crate::env::Task, n: u32) ->
                 crate::step::STEP_HEIGHT,
             ),
         };
+        env.mode = policy.mode;
         let mut pilot = Pilot::new(policy, smooth);
         let mut obs = env.observe();
         let mut decisions = 0u32;

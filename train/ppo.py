@@ -32,17 +32,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_BIN = os.path.join(ROOT, "target", "release", "env")
 LAB_BIN = os.path.join(ROOT, "target", "release", "lab")
 TASKS = {"stand": 0, "climb": 1}
+MODES = {"targets": 0, "residual": 1}
 
 
 class EnvServer:
     """N environments behind the lab's `env` binary, over a pipe (see its header comment)."""
 
-    def __init__(self, envs, task, repeat, seed):
+    def __init__(self, envs, task, repeat, mode, seed):
         self.n = envs
         self.p = subprocess.Popen(
             [ENV_BIN], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0
         )
-        self._write(struct.pack("<IIIQ", envs, TASKS[task], repeat, seed))
+        self._write(struct.pack("<IIIIQ", envs, TASKS[task], repeat, MODES[mode], seed))
         self.obs_len, self.act_len = struct.unpack("<II", self._read(8))
         self.obs = self._rows(self.obs_len)
 
@@ -141,9 +142,9 @@ class Agent(nn.Module):
         return self.critic(obs).squeeze(-1)
 
 
-def export_gmpl(agent, obs_rms, repeat, path):
-    """The actor as the lab reads it: `GMPL`, version 1, widths, repeat, three layers with
-    the observation normalisation folded into the first (y = W (x - μ)/σ + b)."""
+def export_gmpl(agent, obs_rms, repeat, mode, path):
+    """The actor as the lab reads it: `GMPL`, version 2, widths, repeat, mode, three layers
+    with the observation normalisation folded into the first (y = W (x - μ)/σ + b)."""
     linears = [m for m in agent.actor if isinstance(m, nn.Linear)]
     ws = [m.weight.detach().cpu().double().numpy() for m in linears]
     bs = [m.bias.detach().cpu().double().numpy() for m in linears]
@@ -152,7 +153,7 @@ def export_gmpl(agent, obs_rms, repeat, path):
     bs[0] = bs[0] - ws[0] @ mean
     obs_len, act_len = ws[0].shape[1], ws[-1].shape[0]
     out = bytearray(b"GMPL")
-    out += struct.pack("<IIIII", 1, obs_len, act_len, repeat, len(ws))
+    out += struct.pack("<IIIIII", 2, obs_len, act_len, repeat, MODES[mode], len(ws))
     for w, b in zip(ws, bs):
         out += struct.pack("<II", w.shape[0], w.shape[1])
         out += w.astype("<f4").tobytes()
@@ -182,6 +183,7 @@ def main():
     ap.add_argument("--task", choices=TASKS, default="stand")
     ap.add_argument("--envs", type=int, default=2 * (os.cpu_count() or 4))
     ap.add_argument("--repeat", type=int, default=2, help="physics ticks per decision")
+    ap.add_argument("--mode", choices=MODES, default="targets", help="targets outright, or residual corrections on the hand-written balancer")
     ap.add_argument("--steps", type=int, default=256, help="decisions per env per iteration")
     ap.add_argument("--minibatch", type=int, default=1024)
     ap.add_argument("--epochs", type=int, default=5)
@@ -213,7 +215,7 @@ def main():
     latest = os.path.join(run_dir, "latest.gmpl")
     best_path = os.path.join(run_dir, "best.gmpl")
 
-    env = EnvServer(args.envs, args.task, args.repeat, args.seed * 1000)
+    env = EnvServer(args.envs, args.task, args.repeat, args.mode, args.seed * 1000)
     obs_len, act_len = env.obs_len, env.act_len
     agent = Agent(obs_len, act_len, args.hidden).to(device)
     opt = torch.optim.Adam(agent.parameters(), lr=args.lr, eps=1e-5)
@@ -228,7 +230,7 @@ def main():
         ret_rms.mean, ret_rms.var, ret_rms.count = ck["ret_mean"], ck["ret_var"], ck["ret_count"]
         start_iter, samples = ck["iter"], ck["samples"]
     print(
-        f"{args.task}: {args.envs} envs, repeat {args.repeat}, obs {obs_len}, act {act_len}, "
+        f"{args.task} ({args.mode}): {args.envs} envs, repeat {args.repeat}, obs {obs_len}, act {act_len}, "
         f"{device}, run {run_dir}",
         flush=True,
     )
@@ -348,9 +350,9 @@ def main():
             if stop:
                 break
 
-        export_gmpl(agent, obs_rms, args.repeat, latest)
+        export_gmpl(agent, obs_rms, args.repeat, args.mode, latest)
         if args.snapshot_every and it % args.snapshot_every == 0:
-            export_gmpl(agent, obs_rms, args.repeat, os.path.join(run_dir, f"it{it:06d}.gmpl"))
+            export_gmpl(agent, obs_rms, args.repeat, args.mode, os.path.join(run_dir, f"it{it:06d}.gmpl"))
         torch.save(
             {
                 "agent": agent.state_dict(), "opt": opt.state_dict(),
@@ -366,7 +368,7 @@ def main():
             survived = got
             if got > best_ladder:
                 best_ladder = got
-                export_gmpl(agent, obs_rms, args.repeat, best_path)
+                export_gmpl(agent, obs_rms, args.repeat, args.mode, best_path)
         minutes = (time.time() - t0) / 60
         row = [
             it, samples, round(minutes, 2), int(T * n / roll_s),
