@@ -71,11 +71,12 @@ const EFFORT: f32 = 0.002;
 /// The wiggle's price, standing (the owner, 2026-10-23: "we need to tackle that wiggle while
 /// standing"): per tick, the mean squared change of the targets since the last decision, the
 /// joints' mean speed, and the pelvis's speed. Sized so a twitching stander (targets moving
-/// 0.7 per axis per decision, joints at 4.5 rad/s, pelvis at 0.55 m/s) loses about a third of
-/// the standing reward and a calm one almost nothing.
-const RATE: f32 = 0.3;
-const SPEED: f32 = 0.05;
-const DRIFT: f32 = 0.2;
+/// 0.7 per axis per decision, joints at 4.5 rad/s, pelvis at 0.55 m/s) loses about two thirds
+/// of the standing reward and a calm one little. At half these (run stand-c) the joints went
+/// from 4.7 to 1.55 rad/s with the ladder and the fresh episodes held.
+const RATE: f32 = 0.6;
+const SPEED: f32 = 0.1;
+const DRIFT: f32 = 0.4;
 /// The climb's one-off bonus for standing on the step, and what a tick of merely being up
 /// is worth before that.
 const CLIMBED: f32 = 20.0;
