@@ -106,7 +106,8 @@ three tests for each:
 | the same, targets low-passed half-way each decision | 4.61 | 30 N·s | 7 of 20 |
 | the same, a quarter of the way | 1.52, falls | fell on its own | 0 of 20 |
 | stillness penalties, 60 min more (stand-c 24,080) | 1.55 rad/s | 160 N·s | 20 of 20 |
-| the penalties doubled, 40 min more (stand-d 30,040; **ships**) | **0.31 rad/s** | **160 N·s** | **20 of 20** |
+| the penalties doubled, 40 min more (stand-d 30,040; shipped until 10-24) | 0.31 rad/s | 160 N·s | 20 of 20 |
+| human joints, 20/4 solver, limit charge, 70 min more (stand-e 37,400; **ships**) | **0.34 rad/s** | **160 N·s** | **20 of 20** |
 | residual on the hand-written balancer, 60 min (stand-residual-a) | 1.06 to 1.35, falls | 0 | 0 of 20 |
 
 - **A threshold or filter at runtime** is out: the policy learned to act through its own
@@ -116,8 +117,9 @@ three tests for each:
   (`env.rs`, `RATE`, `SPEED`, `DRIFT`). Sized at 0.3, 0.05 and 0.2 they cut the joint speed to
   a third with nothing lost on the other two tests; doubled (0.6, 0.1, 0.4, the values in the
   code) and forty minutes more, the joints move at 0.31 rad/s, half the hand-written stander's,
-  with the ladder and the fresh episodes still held. That policy ships as `policies/stand.gmpl`
-  (187 million decisions in all, about four hours of training across the four runs).
+  with the ladder and the fresh episodes still held. That policy shipped as `policies/stand.gmpl`
+  (187 million decisions in all, about four hours of training across the four runs) until the
+  human-jointed body below replaced it.
 - **The stabilizer** (`Mode::Residual` in `policy.rs` and `learn.rs`: the hand-written
   balancer's targets as the base, the policy turning each joint further by up to half its
   range) is built and checked (an all-zero residual policy measures as the hand-written
@@ -136,14 +138,31 @@ recovery flails (legs at 2 to 6 rad/s for a second or two after each shove, wher
 hand-written stander never passes 1.2) and joints 10 to 20 degrees past their stops. D-09 has
 the answer: 20 velocity and 4 position solver iterations (overshoot within a few degrees, a
 quarter more per step), human ranges on every joint with asymmetric pyramids for the ankles,
-hips and shoulders, and a charge in the reward for every radian past a limit. The policies
-below are being retrained on that body.
+hips and shoulders, and a charge in the reward for every radian past a limit. Both policies
+were retrained on that body from their checkpoints, 70 minutes each side by side (`stand-e`,
+231 million decisions in all; `climb-c`, 69 million), and selected as before. The stander that
+ships is snapshot 37,400; `lab wiggle` on the demo's ladder, the old body beside the new:
+
+| `lab wiggle`, the ladder | old body (stand-d) | human joints (stand-e, **ships**) |
+|---|---|---|
+| legs in the second after a survived shove | 2 to 6 rad/s | 1.4 to 3.4 rad/s |
+| legs in the quiet seconds between | 0.4 to 1.2 rad/s | 0.4 to 0.8 rad/s |
+| joints past their stops | 10 to 20 degrees (ankle roll 53 against 34) | within 4 degrees on the legs and arms; head and ankle roll up to 10 in the fall at 200 N·s |
+| unshoved stillness | 0.31 rad/s | 0.34 rad/s |
+| ladder, fresh episodes | 160 N·s, 20 of 20 | 160 N·s, 20 of 20 |
+
+So the limits hold, the recovery flail is about half what it was, and nothing was lost on the
+other tests. The hand-written stander on the new body still survives 30 N·s and keeps every
+joint inside its range (the ankles touch their 20-degree pitch stop). What remains is the
+recovery itself: the policy still catches a shove with the legs rather than a step, and the
+owner's eye is the test that matters.
 
 ## The climb, 2026-10-23
 
-`policies/climb.gmpl` (run `climb-b`, snapshot 4,100, 25 million decisions): on the lab's
-25 cm step, 20 of 20 fresh episodes climbed (both feet on the step, upright) and 17 stood the
-full ten seconds afterwards; the hand-written closed-loop climb (`docs/climb.md`) got both feet
+`policies/climb.gmpl` (run `climb-c`, snapshot 9,200, 56 million decisions, on the
+human-jointed body; its predecessor `climb-b` 4,100 did 20 and 17 on the old body): on the
+lab's 25 cm step, 20 of 20 fresh episodes climbed (both feet on the step, upright) and 18 stood
+the full ten seconds afterwards; the hand-written closed-loop climb (`docs/climb.md`) got both feet
 up and fell in the rise. The reward that got there is described above; the standing reward
 before the climb, in `climb-a`, taught standing still at the foot of the step.
 

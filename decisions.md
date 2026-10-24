@@ -133,3 +133,9 @@ a straight knee sits on its limit by design. Both policies retrain on this body;
 the fresh episodes, the stillness and `lab wiggle`'s extremes are the four numbers every
 policy reports. Ruled out: softening or scripting the pose at the limits; a filter on the
 policy (D-08 stands).
+
+Outcome, the same day: retrained 70 minutes each from their checkpoints, the stander
+(`stand-e` 37,400) holds 160 N·s, stands 20 of 20 fresh episodes at 0.34 rad/s unshoved, and
+`lab wiggle` finds the legs at 1.4 to 3.4 rad/s in the second after a survived shove (2 to 6
+before) with the joints within a few degrees of their stops; the climber (`climb-c` 9,200)
+climbs 20 of 20 and stands 18 afterwards (17 before). Numbers in `docs/learned-motion.md`.
