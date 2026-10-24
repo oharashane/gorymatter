@@ -187,12 +187,36 @@ pub fn climb_policy_path() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../policies/climb.gmpl")
 }
 
-/// The learned climber: one episode of the climb task under the policy, recorded, with the
-/// outcome in the captions, and the count over twenty fresh episodes in the blurb.
+/// The learned climber: of the twenty measured episodes (`learn::episodes`, seeds from
+/// 10,000, in order), the first that climbed and then stood the full ten seconds, recorded;
+/// the captions say how many before it climbed and fell, and the blurb gives the count over
+/// all twenty. If none stood, the first episode is recorded.
 fn learned_climb() -> Result<Scene, Box<dyn std::error::Error>> {
     use crate::env::{Env, Task};
     let policy = Policy::load(&climb_policy_path())?;
-    let mut env = Env::with_step(42, policy.repeat, step::STEP_HEIGHT);
+    let fresh = learn::episodes(&policy, 1.0, Task::Climb, 20);
+    // Find the episode to show: run the measured seeds in order, unrecorded.
+    let mut seed = 10_000u64;
+    let mut skipped = 0u32;
+    for i in 0..20u64 {
+        let mut probe = Env::with_step(10_000 + i, policy.repeat, step::STEP_HEIGHT);
+        let mut obs = probe.observe();
+        let mut decisions = 0u32;
+        let stood = loop {
+            let s = probe.step(&policy.act(&obs));
+            decisions += 1;
+            if s.done {
+                break decisions * policy.repeat >= crate::env::EPISODE_TICKS;
+            }
+            obs = s.obs;
+        };
+        if stood && probe.climbed() {
+            seed = 10_000 + i;
+            skipped = i as u32;
+            break;
+        }
+    }
+    let mut env = Env::with_step(seed, policy.repeat, step::STEP_HEIGHT);
     let mut rec = Recorder::new(DT, 0.001);
     rec.fixed(
         &env.world,
@@ -234,12 +258,20 @@ fn learned_climb() -> Result<Scene, Box<dyn std::error::Error>> {
         None => format!("Did not climb: pelvis peaked {peak:.2} m above its start."),
     };
     rec.caption(t - 0.05, verdict.clone());
-    let fresh = learn::episodes(&policy, 1.0, Task::Climb, 20);
+    let which = match skipped {
+        0 => "The first of the twenty measured episodes.".to_string(),
+        1 => "Measured episode 2 of twenty; episode 1 climbed and then fell.".to_string(),
+        n => format!(
+            "Measured episode {} of twenty; the {n} before it climbed and then fell.",
+            n + 1
+        ),
+    };
+    rec.caption(0.6, which.clone());
     Ok(Scene {
         id: "learned-climb",
         title: "Step, learned",
         blurb: format!(
-            "{verdict} Over twenty fresh episodes the policy climbed {} and stood the full ten seconds {} times.",
+            "{verdict} {which} Over the twenty the policy climbed {} times and stood the full ten seconds {} times.",
             fresh.climbed, fresh.full
         ),
         target: [0.0, 0.7, 0.4],

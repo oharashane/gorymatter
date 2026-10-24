@@ -105,7 +105,8 @@ three tests for each:
 | first policy (stand-b 16,800) | 4.66 rad/s | 160 N·s | 18 of 20 |
 | the same, targets low-passed half-way each decision | 4.61 | 30 N·s | 7 of 20 |
 | the same, a quarter of the way | 1.52, falls | fell on its own | 0 of 20 |
-| stillness penalties, 60 min more (stand-c 24,080) | **1.55 rad/s** | **160 N·s** | **20 of 20** |
+| stillness penalties, 60 min more (stand-c 24,080) | 1.55 rad/s | 160 N·s | 20 of 20 |
+| the penalties doubled, 40 min more (stand-d 30,040; **ships**) | **0.31 rad/s** | **160 N·s** | **20 of 20** |
 | residual on the hand-written balancer, 60 min (stand-residual-a) | 1.06 to 1.35, falls | 0 | 0 of 20 |
 
 - **A threshold or filter at runtime** is out: the policy learned to act through its own
@@ -113,8 +114,10 @@ three tests for each:
 - **The penalties** work: the standing reward now charges per tick for the mean squared change
   of the targets since the last decision, for the joints' mean speed and for the pelvis's speed
   (`env.rs`, `RATE`, `SPEED`, `DRIFT`). Sized at 0.3, 0.05 and 0.2 they cut the joint speed to
-  a third with nothing lost on the other two tests; the policy that ships is that one. A run at
-  double (0.6, 0.1, 0.4; `stand-d`) is the next measurement.
+  a third with nothing lost on the other two tests; doubled (0.6, 0.1, 0.4, the values in the
+  code) and forty minutes more, the joints move at 0.31 rad/s, half the hand-written stander's,
+  with the ladder and the fresh episodes still held. That policy ships as `policies/stand.gmpl`
+  (187 million decisions in all, about four hours of training across the four runs).
 - **The stabilizer** (`Mode::Residual` in `policy.rs` and `learn.rs`: the hand-written
   balancer's targets as the base, the policy turning each joint further by up to half its
   range) is built and checked (an all-zero residual policy measures as the hand-written

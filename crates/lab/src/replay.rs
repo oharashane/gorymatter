@@ -302,9 +302,11 @@ impl Recorder {
     }
 
     /// The captions as a JSON array, for the manifest.
+    /// The captions in time order (they may be added in any order).
     pub fn captions_json(&self) -> String {
-        let items: Vec<String> = self
-            .captions
+        let mut sorted: Vec<&(f32, String)> = self.captions.iter().collect();
+        sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let items: Vec<String> = sorted
             .iter()
             .map(|(t, text)| format!("{{\"t\":{t:.3},\"text\":\"{}\"}}", json_escape(text)))
             .collect();

@@ -94,7 +94,8 @@ threshold, maybe a stabilizer/balancer assistant." Measured (`learn::stillness`)
 4.7 rad/s against 0.6 by hand. Three answers were tried on the same three tests
 (`docs/learned-motion.md`): a runtime low-pass on the targets loses the balance at any strength;
 penalties in the reward for target changes, joint speed and pelvis speed cut the joint speed to
-1.55 rad/s with the ladder (160 N·s) and the fresh episodes (20 of 20) held; the stabilizer as
+1.55 rad/s and, doubled, to 0.31 rad/s (half the hand-written stander's) with the ladder
+(160 N·s) and the fresh episodes (20 of 20) held; the stabilizer as
 a residual policy on the hand-written balancer did not learn to stand in an hour, because the
 base falls on its own and the policy has to overcome it first.
 

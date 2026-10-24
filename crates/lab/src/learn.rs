@@ -467,6 +467,13 @@ pub fn episodes(policy: &Policy, smooth: f32, task: crate::env::Task, n: u32) ->
             obs = s.obs;
         }
         let secs = decisions as f32 * policy.repeat as f32 * DT;
+        if std::env::var_os("LAB_TRACE").is_some() {
+            eprintln!(
+                "episode {i} (seed {}): {secs:.1} s{}",
+                10_000 + i as u64,
+                if env.climbed() { ", climbed" } else { "" }
+            );
+        }
         total += secs;
         if decisions * policy.repeat >= crate::env::EPISODE_TICKS {
             full += 1;
