@@ -16,7 +16,9 @@ use oxijolt::*;
 
 use crate::control::{self, Target};
 use crate::humanoid::{self as h, Body, State};
-use crate::learn::{self, ACT_LEN, OBS_LEN};
+use crate::learn::{self, ACT_LEN};
+use crate::motion::{Clip, Tracker};
+use crate::policy::Mode;
 use crate::step::{STEP_FRONT, STEP_HEIGHT};
 use crate::world::{DT, block, env_world, floor};
 
@@ -24,6 +26,8 @@ use crate::world::{DT, block, env_world, floor};
 pub enum Task {
     Stand,
     Climb,
+    /// Forward along the world's +Z on the flat at the walk clip's speed, no shoves.
+    Walk,
 }
 
 impl Task {
@@ -31,6 +35,7 @@ impl Task {
         match code {
             0 => Some(Task::Stand),
             1 => Some(Task::Climb),
+            2 => Some(Task::Walk),
             _ => None,
         }
     }
@@ -39,7 +44,16 @@ impl Task {
         match s {
             "stand" => Some(Task::Stand),
             "climb" => Some(Task::Climb),
+            "walk" => Some(Task::Walk),
             _ => None,
+        }
+    }
+
+    /// The reference motion a tracking policy corrects on this task.
+    pub fn clip(self) -> Clip {
+        match self {
+            Task::Walk => Clip::Walk,
+            Task::Stand | Task::Climb => Clip::Stand,
         }
     }
 }
@@ -87,6 +101,15 @@ const CLIMBED: f32 = 20.0;
 const ALIVE: f32 = 0.05;
 /// The lowest step training draws; the highest is the lab's `STEP_HEIGHT`.
 const STEP_MIN: f32 = 0.05;
+/// Tracking a clip (`Mode::Track`): the pose term is `exp(-POSE_K × mean squared radians
+/// off the reference)`, so a mean error of 0.2 rad is worth 0.45 and 0.1 rad 0.82, and it
+/// shares the tick with the task's own term `POSE_SHARE` to the rest. The walk pays for
+/// forward speed as `exp(-VEL_K × (v - wanted)²)`, 0.37 at half a metre a second off, and
+/// charges for sideways speed.
+const POSE_K: f32 = 20.0;
+const POSE_SHARE: f32 = 0.5;
+const VEL_K: f32 = 4.0;
+const SIDEWAYS: f32 = 0.2;
 
 /// How far the joints are past their limits, radians summed over every joint axis
 /// (`humanoid::joint_kind`, the child against its parent, bind zero).
@@ -126,8 +149,10 @@ pub struct Env {
     pub body: Body,
     pub task: Task,
     pub repeat: u32,
-    /// How the trainer's numbers are read (`learn::act`); `Targets` unless set.
-    pub mode: crate::policy::Mode,
+    /// How the trainer's numbers are read (`learn::act`); `Targets` unless `set_mode`.
+    mode: Mode,
+    /// The clip in `Mode::Track`.
+    tracker: Option<Tracker>,
     ground: Vec<BodyId>,
     tick: u32,
     rng: u64,
@@ -155,7 +180,7 @@ impl Env {
         let mut world = env_world().expect("a world");
         let mut ground = vec![floor(&mut world).expect("a floor")];
         let step_height = match (task, fixed_step) {
-            (Task::Stand, _) => 0.0,
+            (Task::Stand | Task::Walk, _) => 0.0,
             (Task::Climb, Some(height)) => height,
             (Task::Climb, None) => STEP_MIN + xorshift(&mut rng) * (STEP_HEIGHT - STEP_MIN),
         };
@@ -177,7 +202,8 @@ impl Env {
             body,
             task,
             repeat: repeat.max(1),
-            mode: crate::policy::Mode::default(),
+            mode: Mode::default(),
+            tracker: None,
             ground,
             tick: 0,
             rng,
@@ -204,8 +230,47 @@ impl Env {
     pub fn reset(&mut self, seed: u64) -> Vec<f32> {
         let mode = self.mode;
         *self = Self::build(seed, self.task, self.repeat, self.fixed_step);
-        self.mode = mode;
+        self.set_mode(mode);
         self.observe()
+    }
+
+    /// How the trainer's numbers are read. `Track` starts the task's clip, at a phase drawn
+    /// for the episode when it walks (DeepMimic's reference state initialisation: every part
+    /// of the cycle is a start, so none is a dead end) and at zero otherwise.
+    pub fn set_mode(&mut self, mode: Mode) {
+        self.mode = mode;
+        self.tracker = match mode {
+            Mode::Track => {
+                let clip = self.task.clip();
+                let phase = if clip == Clip::Walk {
+                    self.next_f32()
+                } else {
+                    0.0
+                };
+                Some(Tracker::new(clip, phase))
+            }
+            _ => None,
+        };
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    /// The pelvis's position in the world.
+    pub fn pelvis(&self) -> Vec3 {
+        State::read(&self.world, &self.body).pos[h::PELVIS]
+    }
+
+    /// The mean squared pose error against the clip now, radians squared; 0 when no clip.
+    pub fn pose_error(&self) -> f32 {
+        match &self.tracker {
+            Some(t) => {
+                let state = State::read(&self.world, &self.body);
+                learn::pose_error(&state, &t.reference())
+            }
+            None => 0.0,
+        }
     }
 
     /// This episode's step height, metres (0 when standing).
@@ -217,13 +282,17 @@ impl Env {
         match self.task {
             Task::Stand => Vec3::ZERO,
             Task::Climb if self.climbed => Vec3::ZERO,
-            Task::Climb => Vec3::Z,
+            Task::Climb | Task::Walk => Vec3::Z,
         }
     }
 
     pub fn observe(&self) -> Vec<f32> {
         let state = State::read(&self.world, &self.body);
-        learn::observe(&self.world, &self.body, &state, &self.ground, self.wish())
+        let mut obs = learn::observe(&self.world, &self.body, &state, &self.ground, self.wish());
+        if let Some(t) = &self.tracker {
+            t.extend(&mut obs);
+        }
+        obs
     }
 
     fn next_f32(&mut self) -> f32 {
@@ -247,23 +316,40 @@ impl Env {
         (tall, state.upright())
     }
 
-    /// One tick's reward for `state` after `action`.
+    /// One tick's reward for `state` after `action` (the trainer's numbers: targets, or in
+    /// `Track` the correction).
     fn reward(&mut self, state: &State, action: &[f32]) -> f32 {
         let (tall, up) = self.posture(state);
         let effort: f32 = action.iter().map(|a| a * a).sum::<f32>() * EFFORT;
-        let standing =
-            0.6 * up.max(0.0) + 0.4 * tall.min(1.0) - effort - LIMIT * limit_press(state);
+        let press = LIMIT * limit_press(state);
+        let rate: f32 = action
+            .iter()
+            .zip(&self.last_action)
+            .map(|(a, b)| (a - b) * (a - b))
+            .sum::<f32>()
+            / ACT_LEN as f32;
+        // Tracking: the task's term shares the tick with staying near the reference.
+        let pose = self
+            .tracker
+            .as_ref()
+            .map(|t| (-POSE_K * learn::pose_error(state, &t.reference())).exp());
+        let with_pose = |task: f32| match pose {
+            Some(p) => POSE_SHARE * p + (1.0 - POSE_SHARE) * task,
+            None => task,
+        };
+        let standing = with_pose(0.6 * up.max(0.0) + 0.4 * tall.min(1.0)) - effort - press;
         if self.task == Task::Stand {
-            let rate: f32 = action
-                .iter()
-                .zip(&self.last_action)
-                .map(|(a, b)| (a - b) * (a - b))
-                .sum::<f32>()
-                / ACT_LEN as f32;
             return standing
                 - RATE * rate
                 - SPEED * state.joint_speed()
                 - DRIFT * state.vel[h::PELVIS].length();
+        }
+        if self.task == Task::Walk {
+            let v = state.com_velocity();
+            let wanted = Clip::Walk.speed();
+            let speed = (-VEL_K * (v.z - wanted) * (v.z - wanted)).exp();
+            let task = 0.8 * speed + 0.2 * up.max(0.0);
+            return with_pose(task) - SIDEWAYS * v.x.abs() - effort - press - RATE * rate;
         }
         if self.climbed {
             // Up there: stand, and stand still.
@@ -296,9 +382,14 @@ impl Env {
         let mut reward = 0.0;
         let mut done = false;
         let mut ticks = 0;
+        // In `Track` the motors get the clip's pose turned by the correction.
+        let targets = match self.tracker.as_mut() {
+            Some(t) => t.combine(action),
+            None => action.to_vec(),
+        };
         for _ in 0..self.repeat {
             let state = State::read(&self.world, &self.body);
-            learn::act(self.mode, &mut self.world, &self.body, &state, action)
+            learn::act(self.mode, &mut self.world, &self.body, &state, &targets)
                 .expect("a live body");
             if let Some(r) = rec.as_deref_mut() {
                 r.capture(&self.world);
@@ -320,6 +411,9 @@ impl Env {
                 done = true;
                 break;
             }
+        }
+        if let Some(t) = self.tracker.as_mut() {
+            t.advance(ticks as f32 * DT);
         }
         self.last_action.clear();
         self.last_action
@@ -347,8 +441,8 @@ impl Env {
         self.step_with(action, Some(rec))
     }
 
-    pub const fn obs_len(&self) -> usize {
-        OBS_LEN
+    pub fn obs_len(&self) -> usize {
+        self.mode.obs_len()
     }
 
     pub const fn act_len(&self) -> usize {
@@ -359,6 +453,7 @@ impl Env {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::learn::OBS_LEN;
 
     #[test]
     fn the_env_is_the_same_world_twice() {
@@ -403,6 +498,39 @@ mod tests {
             sum += s.reward;
         }
         assert!(sum > 10.0, "reward over half a second {sum}");
+    }
+
+    /// Tracking: the observation grows by the tracker's numbers, the zero correction is the
+    /// clip itself, and the walk's phase moves.
+    #[test]
+    fn tracking_follows_the_clip() {
+        let mut env = Env::new(5, Task::Walk, 2);
+        env.set_mode(Mode::Track);
+        let obs = env.observe();
+        assert_eq!(obs.len(), crate::motion::TRACK_OBS_LEN);
+        assert_eq!(env.obs_len(), obs.len());
+        let phase0 = obs[OBS_LEN].atan2(obs[OBS_LEN + 1]);
+        let zero = vec![0.0; ACT_LEN];
+        let s = env.step(&zero);
+        let phase1 = s.obs[OBS_LEN].atan2(s.obs[OBS_LEN + 1]);
+        assert!((phase1 - phase0).abs() > 1e-4, "the phase did not move");
+        // The last correction is reported back.
+        let mut d = zero.clone();
+        d[3] = 0.7;
+        let s = env.step(&d);
+        assert!((s.obs[OBS_LEN + 3 + 3] - 0.7).abs() < 1e-6);
+        // Standing under the stand clip with no correction holds a while and tracks closely.
+        let mut env = Env::new(5, Task::Stand, 2);
+        env.set_mode(Mode::Track);
+        for _ in 0..30 {
+            let s = env.step(&zero);
+            assert!(!s.done);
+        }
+        assert!(env.pose_error() < 0.05, "pose error {}", env.pose_error());
+        // A reset keeps the mode.
+        env.reset(6);
+        assert_eq!(env.mode(), Mode::Track);
+        assert_eq!(env.observe().len(), crate::motion::TRACK_OBS_LEN);
     }
 
     #[test]

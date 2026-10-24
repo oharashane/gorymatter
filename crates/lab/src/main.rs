@@ -1,6 +1,7 @@
 //! `cargo run --release -p lab -- <scene>`: the measurements (`all`), the demo recorder
-//! (`demo`), the learned body's checks (`learn`) and a trained policy on the shove ladder
-//! (`policy <file.gmpl> [stand|climb] [smooth=0.5]`).
+//! (`demo`), the learned body's checks (`learn`), a trained policy on its tests
+//! (`policy <file.gmpl> [stand|climb|walk] [smooth=0.5]`) and a reference clip alone
+//! (`track [stand|walk]`).
 
 use lab::{climb, demo, diag, diag2, env, glue, horde, learn, policy, soft, stand, step, wiggle};
 
@@ -69,7 +70,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             e.climbed, e.full, e.mean_secs
                         );
                     }
+                    env::Task::Walk => {
+                        let e = learn::episodes(&policy, smooth, task, 20);
+                        println!("walk, 20 fresh episodes: {}", walked(&e));
+                    }
                 }
+                if policy.mode == policy::Mode::Track {
+                    let e = learn::episodes(&policy, smooth, task, 20);
+                    println!(
+                        "pose error against the clip: {:.3} rad rms over the episodes",
+                        e.pose_error.sqrt()
+                    );
+                }
+                Ok(())
+            }
+            "track" => {
+                // The clip alone, no policy: what animation does by itself when the body
+                // is physical. The baseline a tracking policy has to beat.
+                let task = args
+                    .iter()
+                    .skip(1)
+                    .find_map(|s| env::Task::parse(s))
+                    .unwrap_or(env::Task::Walk);
+                let driver = learn::Driver::Nobody {
+                    mode: policy::Mode::Track,
+                    repeat: 2,
+                };
+                let e = learn::episodes_under(driver, 1.0, task, 20);
+                println!(
+                    "{task:?} clip alone, 20 fresh episodes: {}; pose error {:.3} rad rms",
+                    walked(&e),
+                    e.pose_error.sqrt()
+                );
                 Ok(())
             }
             "demo" => {
@@ -96,6 +128,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         run(scene)
     }
+}
+
+/// One line of what fresh episodes did on their feet.
+fn walked(e: &learn::Episodes) -> String {
+    format!(
+        "{} of 20 stayed up the full 10 s, mean {:.1} s, mean {:.2} m forward ({:.2} m/s)",
+        e.full,
+        e.mean_secs,
+        e.distance,
+        e.distance / e.mean_secs.max(0.01)
+    )
 }
 
 /// The learned body on one thread: the widths, that two seeds agree, and how fast one env

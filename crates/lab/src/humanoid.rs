@@ -203,12 +203,28 @@ pub fn muscle(part: usize) -> Muscle {
     }
 }
 
+/// A scale on every muscle's stiffness (its damping by the square root, so the damping
+/// ratio holds), from `LAB_STIFF`, for measuring softer springs against the table above: at
+/// 3000 N·m/rad a hip saturates its 300 N·m within 0.1 rad of its target, which is a
+/// hydraulic ram's response, not a muscle's. 1 when unset.
+pub fn stiffness_scale() -> f32 {
+    static SCALE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *SCALE.get_or_init(|| {
+        std::env::var("LAB_STIFF")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .filter(|k: &f32| *k > 0.0 && k.is_finite())
+            .unwrap_or(1.0)
+    })
+}
+
 fn motor(part: usize, scale: f32) -> MotorSettings {
     let muscle = muscle(part);
+    let k = stiffness_scale();
     MotorSettings::default()
         .spring(SpringSettings::StiffnessAndDamping {
-            stiffness: muscle.stiffness,
-            damping: muscle.damping,
+            stiffness: muscle.stiffness * k,
+            damping: muscle.damping * k.sqrt(),
         })
         .torque_limits(-muscle.torque * scale, muscle.torque * scale)
 }

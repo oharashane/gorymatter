@@ -20,6 +20,9 @@ struct Scene {
     target: [f32; 3],
     distance: f32,
     height: f32,
+    /// The camera keeps its offset from the first recorded object (a humanoid's pelvis)
+    /// instead of holding `target`: for a body that goes somewhere.
+    follow: bool,
     recorder: Recorder,
 }
 
@@ -127,6 +130,7 @@ fn stand() -> Result<Scene, Box<dyn std::error::Error>> {
         target: [0.0, 0.9, 0.0],
         distance: 3.6,
         height: 1.3,
+        follow: false,
         recorder: rec,
     })
 }
@@ -178,6 +182,7 @@ fn learned_stand() -> Result<Scene, Box<dyn std::error::Error>> {
         target: [0.0, 0.9, 0.0],
         distance: 3.2,
         height: 1.2,
+        follow: false,
         recorder: rec,
     })
 }
@@ -277,6 +282,127 @@ fn learned_climb() -> Result<Scene, Box<dyn std::error::Error>> {
         target: [0.0, 0.7, 0.4],
         distance: 3.4,
         height: 1.1,
+        follow: false,
+        recorder: rec,
+    })
+}
+
+/// Where a trained walking policy is kept for the demo, when there is one.
+pub fn walk_policy_path() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../policies/walk.gmpl")
+}
+
+/// Ten seconds of the walk task under `driver`, recorded: the body, the captions `open`
+/// at the start and the verdict at the end. Returns the scene's recorder, how long it
+/// stayed up, and how far the pelvis went.
+fn record_walk(
+    driver: learn::Driver,
+    seed: u64,
+    open: &str,
+) -> Result<(Recorder, f32, f32, bool), Box<dyn std::error::Error>> {
+    use crate::env::{Env, Task};
+    let (mode, repeat) = match driver {
+        learn::Driver::Policy(p) => (p.mode, p.repeat),
+        learn::Driver::Nobody { mode, repeat } => (mode, repeat),
+    };
+    let mut env = Env::new(seed, Task::Walk, repeat);
+    env.set_mode(mode);
+    let mut rec = Recorder::new(DT, 0.001);
+    rec.humanoid(&env.body, colour::JACKET);
+    rec.caption(0.0, open);
+    let mut pilot = match driver {
+        learn::Driver::Policy(p) => Some(learn::Pilot::for_task(p, 1.0, Task::Walk)),
+        learn::Driver::Nobody { .. } => None,
+    };
+    let zero = vec![0.0f32; learn::ACT_LEN];
+    let mut obs = env.observe();
+    let mut t = 0.0f32;
+    loop {
+        let action = match pilot.as_mut() {
+            Some(p) => p.decide(&obs).to_vec(),
+            None => zero.clone(),
+        };
+        let s = env.step_recording(&action, &mut rec);
+        t += repeat as f32 * DT;
+        if s.done {
+            break;
+        }
+        obs = s.obs;
+    }
+    let state = State::read(&env.world, &env.body);
+    let went = state.pos[h::PELVIS].z;
+    let up = standing(&state);
+    Ok((rec, t, went, up))
+}
+
+/// The walk clip fed straight to the motors, nobody balancing: what animation alone does
+/// to a body that is fully physical.
+fn walk_clip() -> Result<Scene, Box<dyn std::error::Error>> {
+    let driver = learn::Driver::Nobody {
+        mode: crate::policy::Mode::Track,
+        repeat: 2,
+    };
+    let (mut rec, t, went, up) = record_walk(
+        driver,
+        10_000,
+        "A walk cycle, hand-made with human amplitudes, fed straight to the motors. Nothing balances it.",
+    )?;
+    let verdict = if up {
+        format!("Still up after {t:.1} s, {went:.2} m along.")
+    } else {
+        format!(
+            "Down after {t:.1} s. The clip says where the legs want to go; it cannot say how to stay up."
+        )
+    };
+    rec.caption(t - 0.05, verdict.clone());
+    Ok(Scene {
+        id: "walk-clip",
+        title: "Walk, clip alone",
+        blurb: format!(
+            "The reference walk on the physical body with no controller around it: {verdict}"
+        ),
+        target: [0.0, 0.9, 0.0],
+        distance: 3.4,
+        height: 1.2,
+        follow: true,
+        recorder: rec,
+    })
+}
+
+/// The learned walker: a policy trained to stay near the walk clip and make its speed,
+/// correcting the clip by up to half each joint's range; the first of the measured
+/// episodes, recorded, with the twenty's numbers in the blurb.
+fn learned_walk() -> Result<Scene, Box<dyn std::error::Error>> {
+    use crate::env::Task;
+    let policy = Policy::load(&walk_policy_path())?;
+    let fresh = learn::episodes(&policy, 1.0, Task::Walk, 20);
+    let (mut rec, t, went, up) = record_walk(
+        learn::Driver::Policy(&policy),
+        10_000,
+        "The same clip, with a policy trained in this physics turning each joint a little further to keep the body up and at speed.",
+    )?;
+    let verdict = if up {
+        format!(
+            "Still up after {t:.1} s, {went:.2} m along ({:.2} m/s).",
+            went / t.max(0.01)
+        )
+    } else {
+        format!("Down after {t:.1} s, {went:.2} m along.")
+    };
+    rec.caption(t - 0.05, verdict.clone());
+    Ok(Scene {
+        id: "learned-walk",
+        title: "Walk, learned",
+        blurb: format!(
+            "{verdict} Over twenty fresh ten-second episodes: {} stayed up, mean {:.2} m forward, {:.2} rad rms from the clip.",
+            fresh.full,
+            fresh.distance,
+            fresh.pose_error.sqrt()
+        ),
+        target: [0.0, 0.9, 0.0],
+        distance: 3.4,
+        height: 1.2,
+        follow: true,
         recorder: rec,
     })
 }
@@ -299,6 +425,7 @@ fn step_attempt() -> Result<Scene, Box<dyn std::error::Error>> {
         target: [0.0, 0.8, 0.3],
         distance: 3.4,
         height: 1.0,
+        follow: false,
         recorder: rec,
     })
 }
@@ -323,6 +450,7 @@ fn climb_scene() -> Result<Scene, Box<dyn std::error::Error>> {
         target: [0.0, 0.8, 0.3],
         distance: 3.4,
         height: 1.0,
+        follow: false,
         recorder: rec,
     })
 }
@@ -371,6 +499,7 @@ fn horde() -> Result<Scene, Box<dyn std::error::Error>> {
         target: [0.0, 0.6, 0.0],
         distance: 13.0,
         height: 7.0,
+        follow: false,
         recorder: rec,
     })
 }
@@ -409,6 +538,7 @@ fn wall() -> Result<Scene, Box<dyn std::error::Error>> {
         target: [0.0, 1.0, 0.0],
         distance: 9.0,
         height: 3.5,
+        follow: false,
         recorder: rec,
     })
 }
@@ -502,6 +632,7 @@ fn beams() -> Result<Scene, Box<dyn std::error::Error>> {
         target: [0.0, 0.8, 0.0],
         distance: 6.5,
         height: 2.5,
+        follow: false,
         recorder: rec,
     })
 }
@@ -519,6 +650,14 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     ];
     if climb_policy_path().exists() {
         builders.insert(3, ("learned-climb", learned_climb));
+    }
+    if walk_policy_path().exists() {
+        let at = builders
+            .iter()
+            .position(|(n, _)| *n == "horde")
+            .unwrap_or(builders.len());
+        builders.insert(at, ("walk-clip", walk_clip));
+        builders.insert(at + 1, ("learned-walk", learned_walk));
     }
     if stand_policy_path().exists() {
         builders.insert(1, ("learned", learned_stand));
@@ -546,7 +685,7 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         );
         let text = format!("{}.txt", scene.id);
         entries.push(format!(
-            "{{\"id\":\"{}\",\"title\":\"{}\",\"file\":\"{file}\",\"text\":\"{text}\",\"bytes\":{bytes},\"frames\":{},\"blurb\":\"{}\",\"camera\":{{\"target\":[{:.2},{:.2},{:.2}],\"distance\":{:.2},\"height\":{:.2}}},\"captions\":{}}}",
+            "{{\"id\":\"{}\",\"title\":\"{}\",\"file\":\"{file}\",\"text\":\"{text}\",\"bytes\":{bytes},\"frames\":{},\"blurb\":\"{}\",\"camera\":{{\"target\":[{:.2},{:.2},{:.2}],\"distance\":{:.2},\"height\":{:.2},\"follow\":{}}},\"captions\":{}}}",
             scene.id,
             json_escape(scene.title),
             scene.recorder.frames(),
@@ -556,6 +695,7 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
             scene.target[2],
             scene.distance,
             scene.height,
+            scene.follow,
             scene.recorder.captions_json()
         ));
     }

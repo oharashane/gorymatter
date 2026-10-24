@@ -463,6 +463,8 @@
   // Poses every dynamic body at `time`, interpolating between the two frames around it.
   var qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qm = new THREE.Quaternion();
   var pv = new THREE.Vector3(), sv = new THREE.Vector3(1, 1, 1), mat = new THREE.Matrix4();
+  // Where the first recorded body is now: a humanoid's pelvis, for a scene whose camera follows.
+  var followPos = new THREE.Vector3();
   function pose(time) {
     var r = built.replay;
     var f = time / r.dt;
@@ -482,6 +484,7 @@
           (d[o0 + 1] + (d[o1 + 1] - d[o0 + 1]) * t) * ps,
           (d[o0 + 2] + (d[o1 + 2] - d[o0 + 2]) * t) * ps
         );
+        if (bodyIndex === 0) followPos.copy(pv);
         qa.set(d[o0 + 3] * rs, d[o0 + 4] * rs, d[o0 + 5] * rs, d[o0 + 6] * rs).normalize();
         qb.set(d[o1 + 3] * rs, d[o1 + 4] * rs, d[o1 + 5] * rs, d[o1 + 6] * rs).normalize();
         qm.slerpQuaternions(qa, qb, t);
@@ -621,6 +624,13 @@
         }
       }
       pose(time);
+      if (current && current.camera.follow) {
+        // Keep the camera's offset; the target walks with the body on the ground plane.
+        orbit.target.x = followPos.x;
+        orbit.target.z = followPos.z;
+        sun.target.position.copy(orbit.target);
+        sun.position.set(orbit.target.x + 6, 14, orbit.target.z + 4);
+      }
       showCaption(time);
       scrubEl.value = time.toFixed(3);
       timeEl.textContent = time.toFixed(2) + ' s';

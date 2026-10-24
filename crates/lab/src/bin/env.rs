@@ -1,8 +1,9 @@
 //! The environment server for the trainer: N learned bodies in N headless worlds, stepped
 //! side by side across the cores, spoken to over stdin and stdout in little-endian binary.
 //!
-//! The trainer writes a header — `u32` envs, `u32` task (0 stand, 1 climb), `u32` repeat
-//! (physics ticks per decision), `u32` mode (0 targets, 1 residual), `u64` seed — and reads `u32` obs_len, `u32` act_len, then
+//! The trainer writes a header — `u32` envs, `u32` task (0 stand, 1 climb, 2 walk), `u32`
+//! repeat (physics ticks per decision), `u32` mode (0 targets, 1 residual, 2 track), `u64`
+//! seed — and reads `u32` obs_len, `u32` act_len, then
 //! `envs × obs_len` f32: the first observations. Then, per round, it writes one `u8`
 //! command: `1` step, followed by `envs × act_len` f32 targets in [-1, 1]; `2` reset every
 //! env on a fresh seed; `0` quit. A step answers `envs × (obs_len + 2)` f32 — observation,
@@ -55,7 +56,7 @@ fn spawn_workers(
                     .iter()
                     .map(|i| {
                         let mut e = Env::new(seed + *i as u64, task, repeat);
-                        e.mode = mode;
+                        e.set_mode(mode);
                         e
                     })
                     .collect();
@@ -205,9 +206,9 @@ fn write_rows(out: &mut impl Write, rows: &[Vec<f32>]) {
 
 fn serve() {
     let n = read_u32().expect("header: envs") as usize;
-    let task = Task::from_code(read_u32().expect("header: task")).expect("a task of 0 or 1");
+    let task = Task::from_code(read_u32().expect("header: task")).expect("a task of 0 to 2");
     let repeat = read_u32().expect("header: repeat").clamp(1, 60);
-    let mode = Mode::from_code(read_u32().expect("header: mode")).expect("a mode of 0 or 1");
+    let mode = Mode::from_code(read_u32().expect("header: mode")).expect("a mode of 0 to 2");
     let seed = read_exact(8)
         .map(|b| u64::from_le_bytes(b.try_into().unwrap()))
         .expect("header: seed");

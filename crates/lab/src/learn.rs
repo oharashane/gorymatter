@@ -22,6 +22,7 @@ use oxijolt::*;
 
 use crate::control;
 use crate::humanoid::{self as h, Body, JointKind, State};
+use crate::motion::Tracker;
 use crate::policy::{Mode, Policy};
 use crate::replay::Recorder;
 use crate::stand;
@@ -123,12 +124,69 @@ pub fn desired_residual(state: &State, action: &[f32]) -> Vec<Quat> {
     desired_about(state, action, Some(&base), RESIDUAL_SHARE)
 }
 
-/// The desired rotations for `action` by `mode`.
+/// The desired rotations for `action` by `mode`. In `Track` the action is already the
+/// reference and the correction combined (`motion::Tracker::combine`), so it reads as
+/// targets.
 pub fn desired_for(mode: Mode, state: &State, action: &[f32]) -> Vec<Quat> {
     match mode {
-        Mode::Targets => desired(state, action),
+        Mode::Targets | Mode::Track => desired(state, action),
         Mode::Residual => desired_residual(state, action),
     }
+}
+
+/// Where the joints are, radians per action axis: for a free joint the scaled axis of the
+/// child's rotation against its parent (bind zero), for a hinge its angle about the axis.
+/// The same numbers `desired` scales an action to, read back from the body.
+pub fn joint_angles(state: &State) -> Vec<f32> {
+    let mut out = Vec::with_capacity(ACT_LEN);
+    for i in 1..h::PART_COUNT {
+        let p = h::PARTS[i].parent.expect("a part with a parent") as usize;
+        let rel = state.rot[p].inverse() * state.rot[i] * bind_rel(i).inverse();
+        let v = rel.to_scaled_axis();
+        match h::joint_kind(i).expect("a jointed part") {
+            JointKind::Hinge { axis, .. } => {
+                let local = (h::bind_rotation(p).inverse() * axis).normalize();
+                out.push(v.dot(local));
+            }
+            JointKind::Free { .. } => out.extend_from_slice(&[v.x, v.y, v.z]),
+        }
+    }
+    out
+}
+
+/// What an action asks of each axis, radians: `desired`'s scaling without the chaining.
+pub fn reference_angles(action: &[f32]) -> Vec<f32> {
+    let span = |a: f32, (lo, hi): (f32, f32)| if a >= 0.0 { a * hi } else { -a * lo };
+    let mut out = Vec::with_capacity(ACT_LEN);
+    let mut at = 0usize;
+    let get = |k: usize| action.get(k).copied().unwrap_or(0.0).clamp(-1.0, 1.0);
+    for i in 1..h::PART_COUNT {
+        match h::joint_kind(i).expect("a jointed part") {
+            JointKind::Hinge { min, max, .. } => {
+                out.push(span(get(at), (min, max)));
+                at += 1;
+            }
+            JointKind::Free { bounds } => {
+                for (k, b) in bounds.iter().enumerate() {
+                    out.push(span(get(at + k), *b));
+                }
+                at += 3;
+            }
+        }
+    }
+    out
+}
+
+/// How far the body is from a reference pose: the mean squared difference over the action's
+/// axes, radians squared.
+pub fn pose_error(state: &State, reference: &[f32]) -> f32 {
+    let have = joint_angles(state);
+    let want = reference_angles(reference);
+    have.iter()
+        .zip(&want)
+        .map(|(a, b)| (a - b) * (a - b))
+        .sum::<f32>()
+        / ACT_LEN as f32
 }
 
 /// Chains the action's relative rotations from the pelvis, each about the matching relative
@@ -187,23 +245,48 @@ pub fn act(
 pub struct Pilot<'a> {
     pub policy: &'a Policy,
     pub smooth: f32,
+    /// In `Mode::Track`, the clip the policy corrects.
+    pub tracker: Option<Tracker>,
     held: Vec<f32>,
     started: bool,
 }
 
 impl<'a> Pilot<'a> {
+    /// A pilot for the standing clip, when the policy tracks one.
     pub fn new(policy: &'a Policy, smooth: f32) -> Self {
+        Self::for_task(policy, smooth, crate::env::Task::Stand)
+    }
+
+    /// A pilot with the task's clip, when the policy tracks one.
+    pub fn for_task(policy: &'a Policy, smooth: f32, task: crate::env::Task) -> Self {
+        let tracker = match policy.mode {
+            Mode::Track => Some(Tracker::new(task.clip(), 0.0)),
+            _ => None,
+        };
         Self {
             policy,
             smooth: smooth.clamp(0.01, 1.0),
+            tracker,
             held: vec![0.0; policy.act_len],
             started: false,
         }
     }
 
-    /// The targets to hold until the next decision.
+    /// The targets to hold until the next decision, from the body's base observation
+    /// (`observe`); a tracking pilot adds its own numbers and combines the answer with the
+    /// clip.
     pub fn decide(&mut self, obs: &[f32]) -> &[f32] {
-        let next = self.policy.act(obs);
+        let next = match self.tracker.as_mut() {
+            None => self.policy.act(obs),
+            Some(t) => {
+                let mut full = obs.to_vec();
+                t.extend(&mut full);
+                let delta = self.policy.act(&full);
+                let out = t.combine(&delta);
+                t.advance(self.policy.repeat as f32 * DT);
+                out
+            }
+        };
         if !self.started || self.smooth >= 1.0 {
             self.held = next;
             self.started = true;
@@ -330,10 +413,13 @@ pub fn ladder(
     verbose: bool,
     mut rec: Option<&mut Recorder>,
 ) -> Result<f32, Box<dyn std::error::Error>> {
-    if policy.obs_len != OBS_LEN || policy.act_len != ACT_LEN {
+    if policy.obs_len != policy.mode.obs_len() || policy.act_len != ACT_LEN {
         return Err(format!(
-            "the policy reads {} and gives {}; this body is {OBS_LEN} and {ACT_LEN}",
-            policy.obs_len, policy.act_len
+            "the policy reads {} and gives {}; this body in {:?} is {} and {ACT_LEN}",
+            policy.obs_len,
+            policy.act_len,
+            policy.mode,
+            policy.mode.obs_len()
         )
         .into());
     }
@@ -436,46 +522,80 @@ pub struct Episodes {
     pub mean_secs: f32,
     /// How many did the climb task (both feet on the step, upright).
     pub climbed: u32,
+    /// Mean distance the pelvis made along the world's +Z, metres.
+    pub distance: f32,
+    /// Mean of the mean squared pose error against the reference, radians squared, in
+    /// `Mode::Track` (0 otherwise).
+    pub pose_error: f32,
+}
+
+/// Who decides in `episodes`: a policy, or nobody (the zero action: the clip alone in
+/// `Mode::Track`, the bind pose otherwise).
+#[derive(Clone, Copy)]
+pub enum Driver<'a> {
+    Policy(&'a Policy),
+    Nobody { mode: Mode, repeat: u32 },
 }
 
 /// The training task itself as a test: `n` ten-second episodes on fresh seeds, with the
 /// environment's own shoves, or the lab's full-height step, under the policy's mean action.
 pub fn episodes(policy: &Policy, smooth: f32, task: crate::env::Task, n: u32) -> Episodes {
+    episodes_under(Driver::Policy(policy), smooth, task, n)
+}
+
+/// `episodes` under `driver`.
+pub fn episodes_under(driver: Driver, smooth: f32, task: crate::env::Task, n: u32) -> Episodes {
+    let (mode, repeat) = match driver {
+        Driver::Policy(p) => (p.mode, p.repeat),
+        Driver::Nobody { mode, repeat } => (mode, repeat),
+    };
     let mut full = 0;
     let mut climbed = 0;
     let mut total = 0.0;
+    let mut distance = 0.0;
+    let mut pose = 0.0;
     for i in 0..n {
+        let seed = 10_000 + i as u64;
         let mut env = match task {
-            crate::env::Task::Stand => crate::env::Env::new(10_000 + i as u64, task, policy.repeat),
-            crate::env::Task::Climb => crate::env::Env::with_step(
-                10_000 + i as u64,
-                policy.repeat,
-                crate::step::STEP_HEIGHT,
-            ),
+            crate::env::Task::Climb => {
+                crate::env::Env::with_step(seed, repeat, crate::step::STEP_HEIGHT)
+            }
+            _ => crate::env::Env::new(seed, task, repeat),
         };
-        env.mode = policy.mode;
-        let mut pilot = Pilot::new(policy, smooth);
+        env.set_mode(mode);
+        let mut pilot = match driver {
+            Driver::Policy(p) => Some(Pilot::for_task(p, smooth, task)),
+            Driver::Nobody { .. } => None,
+        };
+        let zero = vec![0.0f32; ACT_LEN];
         let mut obs = env.observe();
         let mut decisions = 0u32;
+        let mut err = 0.0;
         loop {
-            let action = pilot.decide(&obs).to_vec();
+            let action = match pilot.as_mut() {
+                Some(p) => p.decide(&obs).to_vec(),
+                None => zero.clone(),
+            };
             let s = env.step(&action);
             decisions += 1;
+            err += env.pose_error();
             if s.done {
                 break;
             }
             obs = s.obs;
         }
-        let secs = decisions as f32 * policy.repeat as f32 * DT;
+        let secs = decisions as f32 * repeat as f32 * DT;
+        let went = env.pelvis().z;
         if std::env::var_os("LAB_TRACE").is_some() {
             eprintln!(
-                "episode {i} (seed {}): {secs:.1} s{}",
-                10_000 + i as u64,
+                "episode {i} (seed {seed}): {secs:.1} s, {went:.2} m{}",
                 if env.climbed() { ", climbed" } else { "" }
             );
         }
         total += secs;
-        if decisions * policy.repeat >= crate::env::EPISODE_TICKS {
+        distance += went;
+        pose += err / decisions.max(1) as f32;
+        if decisions * repeat >= crate::env::EPISODE_TICKS {
             full += 1;
         }
         if env.climbed() {
@@ -486,6 +606,8 @@ pub fn episodes(policy: &Policy, smooth: f32, task: crate::env::Task, n: u32) ->
         full,
         mean_secs: total / n as f32,
         climbed,
+        distance: distance / n as f32,
+        pose_error: pose / n as f32,
     }
 }
 

@@ -13,6 +13,7 @@ pub mod glue;
 pub mod horde;
 pub mod humanoid;
 pub mod learn;
+pub mod motion;
 pub mod policy;
 pub mod replay;
 pub mod report;

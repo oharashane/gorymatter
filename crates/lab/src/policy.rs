@@ -30,6 +30,10 @@ pub enum Mode {
     /// Corrections on top of the hand-written standing controller's targets: the
     /// stabilizer the owner asked about, bounded to a share of each joint's range.
     Residual = 1,
+    /// Corrections on a reference motion (`motion::Clip`, chosen by the task), bounded to
+    /// `motion::SHARE` of each joint's range; the observation carries the clip's phase and
+    /// the last correction (`motion::TRACK_OBS_LEN`). The human-like influence.
+    Track = 2,
 }
 
 impl Mode {
@@ -37,6 +41,7 @@ impl Mode {
         match code {
             0 => Some(Mode::Targets),
             1 => Some(Mode::Residual),
+            2 => Some(Mode::Track),
             _ => None,
         }
     }
@@ -45,7 +50,16 @@ impl Mode {
         match s {
             "targets" => Some(Mode::Targets),
             "residual" => Some(Mode::Residual),
+            "track" => Some(Mode::Track),
             _ => None,
+        }
+    }
+
+    /// How wide an observation this mode reads.
+    pub fn obs_len(self) -> usize {
+        match self {
+            Mode::Track => crate::motion::TRACK_OBS_LEN,
+            _ => crate::learn::OBS_LEN,
         }
     }
 }
