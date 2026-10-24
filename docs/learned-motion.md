@@ -90,6 +90,48 @@ run on the same ladder in the same run for the caption. The policy is the first 
 controller to beat a hand-written one here; what it does not do yet is step to recover, and
 backward remains the weak direction for both.
 
+## The wiggle, 2026-10-23
+
+The owner, on the first learned stander: "we need to tackle that wiggle while standing, maybe
+a threshold, maybe a stabilizer/balancer assistant." Measured first (`learn::stillness`, five
+seconds unshoved, the middle three averaged): the shipped policy's joints moved at 4.7 rad/s
+and its targets jumped 3.9 per decision (root of the sum of squares over 31 axes, close to
+bang-bang); the hand-written stander's joints at 0.6 rad/s. Three ways were tried, the same
+three tests for each:
+
+| stander | joints, unshoved | ladder | fresh episodes stood |
+|---|---|---|---|
+| hand-written (kp 3, kd 1.2) | 0.62 rad/s, falls sideways on its own after 5 s | 30 N·s | 0 of 20 |
+| first policy (stand-b 16,800) | 4.66 rad/s | 160 N·s | 18 of 20 |
+| the same, targets low-passed half-way each decision | 4.61 | 30 N·s | 7 of 20 |
+| the same, a quarter of the way | 1.52, falls | fell on its own | 0 of 20 |
+| stillness penalties, 60 min more (stand-c 24,080) | **1.55 rad/s** | **160 N·s** | **20 of 20** |
+| residual on the hand-written balancer, 60 min (stand-residual-a) | 1.06 to 1.35, falls | 0 | 0 of 20 |
+
+- **A threshold or filter at runtime** is out: the policy learned to act through its own
+  instantaneous response, and lag of any size costs it the balance.
+- **The penalties** work: the standing reward now charges per tick for the mean squared change
+  of the targets since the last decision, for the joints' mean speed and for the pelvis's speed
+  (`env.rs`, `RATE`, `SPEED`, `DRIFT`). Sized at 0.3, 0.05 and 0.2 they cut the joint speed to
+  a third with nothing lost on the other two tests; the policy that ships is that one. A run at
+  double (0.6, 0.1, 0.4; `stand-d`) is the next measurement.
+- **The stabilizer** (`Mode::Residual` in `policy.rs` and `learn.rs`: the hand-written
+  balancer's targets as the base, the policy turning each joint further by up to half its
+  range) is built and checked (an all-zero residual policy measures as the hand-written
+  stander does), but an hour's training from scratch did not stand: the base itself falls over
+  within five seconds, so the policy has to fight it before it can help, and the run's
+  exploration collapsed (std 0.16) in a local optimum. Parked, not ruled out: a base that
+  stands on its own, or a larger share, are the two things to try if the penalties stop
+  paying.
+
+## The climb, 2026-10-23
+
+`policies/climb.gmpl` (run `climb-b`, snapshot 4,100, 25 million decisions): on the lab's
+25 cm step, 20 of 20 fresh episodes climbed (both feet on the step, upright) and 17 stood the
+full ten seconds afterwards; the hand-written closed-loop climb (`docs/climb.md`) got both feet
+up and fell in the rise. The reward that got there is described above; the standing reward
+before the climb, in `climb-a`, taught standing still at the foot of the step.
+
 ## What is not in it
 
 Any change to how the body is built; any behaviour on gorymatter.com; the trainer on any

@@ -84,4 +84,23 @@ baseline on the ladder.
 First result, the same day: `policies/stand.gmpl`, 115 minutes of training, survives 160 N·s on
 the ladder where the hand-written stander survives 30, and stands 18 of 20 fresh episodes of
 random shoves. A policy is selected on both measures, because the ladder alone picked one that
-survived 200 N·s there and stood 8 of 20 (`docs/learned-motion.md`).
+survived 200 N·s there and stood 8 of 20 (`docs/learned-motion.md`). The climb followed:
+`policies/climb.gmpl` climbs the 25 cm step in 20 of 20 fresh episodes and stands there in 17.
+
+### D-08 · Stillness is part of the standing task; a learned controller is not filtered at runtime · owner's ask, 2026-10-23
+
+The owner on the first learned stander: "we need to tackle that wiggle while standing, maybe a
+threshold, maybe a stabilizer/balancer assistant." Measured (`learn::stillness`): joints at
+4.7 rad/s against 0.6 by hand. Three answers were tried on the same three tests
+(`docs/learned-motion.md`): a runtime low-pass on the targets loses the balance at any strength;
+penalties in the reward for target changes, joint speed and pelvis speed cut the joint speed to
+1.55 rad/s with the ladder (160 N·s) and the fresh episodes (20 of 20) held; the stabilizer as
+a residual policy on the hand-written balancer did not learn to stand in an hour, because the
+base falls on its own and the policy has to overcome it first.
+
+So: what a controller should look like is part of its task, stated in the reward and measured
+by `lab policy`, never patched on afterwards; the stillness terms stay in the standing reward
+and the stillness number is reported with every policy. The residual mode stays in the code as
+a measured option for a base that stands by itself. Ruled out: filtering, thresholding or
+smoothing a policy's output at runtime (it is a different controller from the one that was
+trained, and a worse one).
