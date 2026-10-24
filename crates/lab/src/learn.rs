@@ -521,9 +521,12 @@ mod tests {
         bent[knee_at] = -1.0;
         let d = desired(&state, &bent);
         let rel = d[h::THIGH_L].inverse() * d[h::SHIN_L];
+        let JointKind::Hinge { min, .. } = h::joint_kind(h::SHIN_L).unwrap() else {
+            panic!("a knee is a hinge")
+        };
         assert!(
-            (rel.to_scaled_axis().length() - 2.4).abs() < 1e-3,
-            "{rel:?}"
+            (rel.to_scaled_axis().length() + min).abs() < 1e-3,
+            "{rel:?} against {min}"
         );
     }
 

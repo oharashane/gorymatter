@@ -77,12 +77,39 @@ const EFFORT: f32 = 0.002;
 const RATE: f32 = 0.6;
 const SPEED: f32 = 0.1;
 const DRIFT: f32 = 0.4;
+/// What pushing a joint past its stop costs: per tick, per joint axis, the radians beyond the
+/// limit (D-09: "it shouldn't be able to bend joints backwards"). A straight knee sits on its
+/// limit by design, so being near one costs nothing.
+const LIMIT: f32 = 2.0;
 /// The climb's one-off bonus for standing on the step, and what a tick of merely being up
 /// is worth before that.
 const CLIMBED: f32 = 20.0;
 const ALIVE: f32 = 0.05;
 /// The lowest step training draws; the highest is the lab's `STEP_HEIGHT`.
 const STEP_MIN: f32 = 0.05;
+
+/// How far the joints are past their limits, radians summed over every joint axis
+/// (`humanoid::joint_kind`, the child against its parent, bind zero).
+pub fn limit_press(state: &State) -> f32 {
+    let mut sum = 0.0;
+    for i in 1..h::PART_COUNT {
+        let p = h::PARTS[i].parent.expect("a part with a parent") as usize;
+        let bind = h::bind_rotation(p).inverse() * h::bind_rotation(i);
+        let rel = state.rot[p].inverse() * state.rot[i] * bind.inverse();
+        let v = rel.to_scaled_axis();
+        let press = |x: f32, (lo, hi): (f32, f32)| (x - hi).max(0.0) + (lo - x).max(0.0);
+        match h::joint_kind(i).expect("a jointed part") {
+            h::JointKind::Hinge { axis, min, max } => {
+                let local = (h::bind_rotation(p).inverse() * axis).normalize();
+                sum += press(v.dot(local), (min, max));
+            }
+            h::JointKind::Free { bounds } => {
+                sum += press(v.x, bounds[0]) + press(v.y, bounds[1]) + press(v.z, bounds[2]);
+            }
+        }
+    }
+    sum
+}
 
 /// xorshift64*: enough for a shove's direction or a step's height.
 fn xorshift(rng: &mut u64) -> f32 {
@@ -224,7 +251,8 @@ impl Env {
     fn reward(&mut self, state: &State, action: &[f32]) -> f32 {
         let (tall, up) = self.posture(state);
         let effort: f32 = action.iter().map(|a| a * a).sum::<f32>() * EFFORT;
-        let standing = 0.6 * up.max(0.0) + 0.4 * tall.min(1.0) - effort;
+        let standing =
+            0.6 * up.max(0.0) + 0.4 * tall.min(1.0) - effort - LIMIT * limit_press(state);
         if self.task == Task::Stand {
             let rate: f32 = action
                 .iter()

@@ -224,8 +224,27 @@ fn at(p: [f32; 3]) -> RVec3 {
     RVec3::new(p[0], p[1], p[2])
 }
 
-/// The ankle's swing cone, radians: how far the shin may tilt from the sole's normal.
-pub const ANKLE_CONE: f32 = 0.6;
+/// The ankle's roll (and the climb's older measurements' cone), radians: how far the sole
+/// may tilt sideways. Pitch is asymmetric (`ANKLE_UP`, `ANKLE_DOWN`): toes up less than down.
+pub const ANKLE_CONE: f32 = 0.35;
+/// Dorsiflexion, toes up, radians (20 degrees).
+pub const ANKLE_UP: f32 = 0.35;
+/// Plantarflexion, toes down, radians (45 degrees).
+pub const ANKLE_DOWN: f32 = 0.8;
+/// Twist about the shin, radians (15 degrees).
+pub const ANKLE_TWIST: f32 = 0.26;
+/// The hip, radians: flexion 110 degrees, extension 15, abduction 40, adduction 20, twist 25.
+pub const HIP_FLEXION: f32 = 1.92;
+pub const HIP_EXTENSION: f32 = 0.26;
+pub const HIP_ABDUCTION: f32 = 0.7;
+pub const HIP_ADDUCTION: f32 = 0.35;
+pub const HIP_TWIST: f32 = 0.44;
+/// The shoulder from the T-pose, radians: forward 120 degrees, back 80, up or down 95 (the
+/// arm hangs at 90), twist 45. A pyramid, so the arm cannot go far behind the back.
+pub const SHOULDER_FORWARD: f32 = 2.1;
+pub const SHOULDER_BACK: f32 = 1.4;
+pub const SHOULDER_UP_DOWN: f32 = 1.66;
+pub const SHOULDER_TWIST: f32 = 0.79;
 
 /// What a joint's motor may be asked, in the parent part's frame. A hinge turns about one
 /// axis (given in the bind pose's world frame) between two angles. A free joint — swing-twist,
@@ -250,23 +269,52 @@ pub fn joint_kind_with(part: usize, ankle_cone: f32) -> Option<JointKind> {
     };
     let hinge = |axis, min, max| JointKind::Hinge { axis, min, max };
     Some(match part {
-        ABDOMEN => sym(0.4, 0.3, 0.4),
-        CHEST => sym(0.3, 0.3, 0.3),
+        ABDOMEN => sym(0.4, 0.26, 0.4),
+        CHEST => sym(0.3, 0.35, 0.3),
         HEAD => sym(0.6, 0.8, 0.6),
-        // Twist about the arm (X), swing about Y and Z.
-        UPPER_ARM_L | UPPER_ARM_R => sym(0.5, 1.3, 1.3),
-        FOREARM_L => hinge(-Vec3::Y, 0.0, 2.4),
-        FOREARM_R => hinge(Vec3::Y, 0.0, 2.4),
-        SHIN_L | SHIN_R => hinge(-Vec3::X, -2.4, 0.0),
+        // Twist about the arm (X); about Y the arm swings forward (the negative turn on the
+        // left, positive on the right) and back; about Z up and down.
+        UPPER_ARM_L => JointKind::Free {
+            bounds: [
+                (-SHOULDER_TWIST, SHOULDER_TWIST),
+                (-SHOULDER_FORWARD, SHOULDER_BACK),
+                (-SHOULDER_UP_DOWN, SHOULDER_UP_DOWN),
+            ],
+        },
+        UPPER_ARM_R => JointKind::Free {
+            bounds: [
+                (-SHOULDER_TWIST, SHOULDER_TWIST),
+                (-SHOULDER_BACK, SHOULDER_FORWARD),
+                (-SHOULDER_UP_DOWN, SHOULDER_UP_DOWN),
+            ],
+        },
+        FOREARM_L => hinge(-Vec3::Y, 0.0, 2.45),
+        FOREARM_R => hinge(Vec3::Y, 0.0, 2.45),
+        SHIN_L | SHIN_R => hinge(-Vec3::X, -2.45, 0.0),
         // Flexion forward is a negative turn about X; abduction outward is +Z on the left
-        // and -Z on the right; twist about the thigh (Y) is small.
+        // and -Z on the right; twist about the thigh is Y.
         THIGH_L => JointKind::Free {
-            bounds: [(-1.6, 0.3), (-0.3, 0.3), (-0.2, 0.5)],
+            bounds: [
+                (-HIP_FLEXION, HIP_EXTENSION),
+                (-HIP_TWIST, HIP_TWIST),
+                (-HIP_ADDUCTION, HIP_ABDUCTION),
+            ],
         },
         THIGH_R => JointKind::Free {
-            bounds: [(-1.6, 0.3), (-0.3, 0.3), (-0.5, 0.2)],
+            bounds: [
+                (-HIP_FLEXION, HIP_EXTENSION),
+                (-HIP_TWIST, HIP_TWIST),
+                (-HIP_ABDUCTION, HIP_ADDUCTION),
+            ],
         },
-        FOOT_L | FOOT_R => sym(ankle_cone, 0.3, ankle_cone),
+        // Pitch about X: toes down is positive; roll about Z; twist about the shin (Y).
+        FOOT_L | FOOT_R => JointKind::Free {
+            bounds: [
+                (-ANKLE_UP, ANKLE_DOWN),
+                (-ANKLE_TWIST, ANKLE_TWIST),
+                (-ankle_cone, ankle_cone),
+            ],
+        },
         _ => return None,
     })
 }
@@ -297,17 +345,21 @@ pub fn joint_with(part: usize, strength: f32, ankle_cone: f32) -> Option<Ragdoll
                 .motor(motor(part, strength)),
         )
     };
-    // The thigh is the twist axis; flexion is asymmetric, so the hip is a six-DOF pyramid.
-    let hip = |side: f32| {
-        let p = [0.09 * side, -0.11, 0.0];
-        let axis_y = if side > 0.0 { X } else { neg(X) };
-        let flexion = if side > 0.0 { (-1.6, 0.3) } else { (-0.3, 1.6) };
+    // A six-DOF pyramid: a twist axis, a plane axis, and a limit per rotation axis in the
+    // constraint's frame (X the twist axis, Y the plane axis, Z their cross), for the joints
+    // whose ranges are not symmetric: the hips and the ankles.
+    let pyramid = |p: [f32; 3],
+                   twist_axis: oxijolt::Vec3,
+                   plane_axis: oxijolt::Vec3,
+                   twist: (f32, f32),
+                   about_plane: (f32, f32),
+                   about_cross: (f32, f32)| {
         let limited = |(min, max): (f32, f32)| SixDofAxis::Limited { min, max };
-        let mut s = SixDofConstraintSettings::new(at(p), neg(Y), axis_y)
+        let mut s = SixDofConstraintSettings::new(at(p), twist_axis, plane_axis)
             .swing_type(SwingType::Pyramid)
-            .axis(SixDofConstraintAxis::RotationX, limited((-0.3, 0.3)))
-            .axis(SixDofConstraintAxis::RotationY, limited(flexion))
-            .axis(SixDofConstraintAxis::RotationZ, limited((-0.2, 0.5)));
+            .axis(SixDofConstraintAxis::RotationX, limited(twist))
+            .axis(SixDofConstraintAxis::RotationY, limited(about_plane))
+            .axis(SixDofConstraintAxis::RotationZ, limited(about_cross));
         for axis in [
             SixDofConstraintAxis::TranslationX,
             SixDofConstraintAxis::TranslationY,
@@ -326,21 +378,71 @@ pub fn joint_with(part: usize, strength: f32, ankle_cone: f32) -> Option<Ragdoll
         }
         RagdollJoint::SixDof(s)
     };
+    // The thigh is the twist axis (down); the plane axis points out of the body's left on
+    // the left hip and right on the right, so about it flexion forward is the negative turn
+    // on the left and positive on the right, and the cross axis (Z on the left, -Z on the
+    // right) carries abduction as the positive turn on both.
+    let hip = |side: f32| {
+        let plane = if side > 0.0 { X } else { neg(X) };
+        let flexion = if side > 0.0 {
+            (-HIP_FLEXION, HIP_EXTENSION)
+        } else {
+            (-HIP_EXTENSION, HIP_FLEXION)
+        };
+        pyramid(
+            [0.09 * side, -0.11, 0.0],
+            neg(Y),
+            plane,
+            (-HIP_TWIST, HIP_TWIST),
+            flexion,
+            (-HIP_ADDUCTION, HIP_ABDUCTION),
+        )
+    };
+    // The ankle: the shin is the twist axis (up), the plane axis X, so about it toes down
+    // is the positive turn; roll is about the cross axis (Z).
+    let ankle = |side: f32| {
+        pyramid(
+            [0.09 * side, -0.86, 0.0],
+            Y,
+            X,
+            (-ANKLE_TWIST, ANKLE_TWIST),
+            (-ANKLE_UP, ANKLE_DOWN),
+            (-ankle_cone, ankle_cone),
+        )
+    };
+    // The shoulder: the arm is the twist axis, up the plane axis, so about it the arm swings
+    // back (the positive turn on the left, where the arm points +X) or forward; about the
+    // cross axis it goes up (positive on both sides) or down. A pyramid: the arm may not go
+    // far behind the back.
+    let shoulder = |side: f32| {
+        let swing = if side > 0.0 {
+            (-SHOULDER_FORWARD, SHOULDER_BACK)
+        } else {
+            (-SHOULDER_BACK, SHOULDER_FORWARD)
+        };
+        pyramid(
+            [0.12 * side, 0.60, 0.0],
+            if side > 0.0 { X } else { neg(X) },
+            Y,
+            (-SHOULDER_TWIST, SHOULDER_TWIST),
+            swing,
+            (-SHOULDER_UP_DOWN, SHOULDER_UP_DOWN),
+        )
+    };
     Some(match part {
-        ABDOMEN => cone([0.0, 0.14, 0.0], Y, X, 0.4, 0.3),
-        CHEST => cone([0.0, 0.37, 0.0], Y, X, 0.3, 0.3),
+        ABDOMEN => cone([0.0, 0.14, 0.0], Y, X, 0.4, 0.26),
+        CHEST => cone([0.0, 0.37, 0.0], Y, X, 0.3, 0.35),
         HEAD => cone([0.0, 0.73, 0.0], Y, X, 0.6, 0.8),
-        UPPER_ARM_L => cone([0.12, 0.60, 0.0], X, Y, 1.3, 0.5),
-        UPPER_ARM_R => cone([-0.12, 0.60, 0.0], neg(X), Y, 1.3, 0.5),
-        FOREARM_L => hinge([0.39, 0.60, 0.0], neg(Y), X, 0.0, 2.4),
-        FOREARM_R => hinge([-0.39, 0.60, 0.0], Y, neg(X), 0.0, 2.4),
-        SHIN_L => hinge([0.09, -0.50, 0.0], neg(X), neg(Y), -2.4, 0.0),
-        SHIN_R => hinge([-0.09, -0.50, 0.0], neg(X), neg(Y), -2.4, 0.0),
+        UPPER_ARM_L => shoulder(1.0),
+        UPPER_ARM_R => shoulder(-1.0),
+        FOREARM_L => hinge([0.39, 0.60, 0.0], neg(Y), X, 0.0, 2.45),
+        FOREARM_R => hinge([-0.39, 0.60, 0.0], Y, neg(X), 0.0, 2.45),
+        SHIN_L => hinge([0.09, -0.50, 0.0], neg(X), neg(Y), -2.45, 0.0),
+        SHIN_R => hinge([-0.09, -0.50, 0.0], neg(X), neg(Y), -2.45, 0.0),
         THIGH_L => hip(1.0),
         THIGH_R => hip(-1.0),
-        // Ankles: the shin is the twist axis; a cone of pitch and roll.
-        FOOT_L => cone([0.09, -0.86, 0.0], Y, X, ankle_cone, 0.3),
-        FOOT_R => cone([-0.09, -0.86, 0.0], Y, X, ankle_cone, 0.3),
+        FOOT_L => ankle(1.0),
+        FOOT_R => ankle(-1.0),
         _ => return None,
     })
 }

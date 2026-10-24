@@ -19,4 +19,5 @@ pub mod report;
 pub mod soft;
 pub mod stand;
 pub mod step;
+pub mod wiggle;
 pub mod world;

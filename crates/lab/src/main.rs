@@ -2,7 +2,7 @@
 //! (`demo`), the learned body's checks (`learn`) and a trained policy on the shove ladder
 //! (`policy <file.gmpl> [stand|climb] [smooth=0.5]`).
 
-use lab::{climb, demo, diag, diag2, env, glue, horde, learn, policy, soft, stand, step};
+use lab::{climb, demo, diag, diag2, env, glue, horde, learn, policy, soft, stand, step, wiggle};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -20,6 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "diag" => diag::run(),
             "diag2" => diag2::run(),
             "learn" => learn_check(),
+            "wiggle" => wiggle::run(args.get(1).map(String::as_str)),
             "policy" => {
                 let file = args
                     .get(1)

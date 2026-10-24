@@ -105,3 +105,31 @@ and the stillness number is reported with every policy. The residual mode stays 
 a measured option for a base that stands by itself. Ruled out: filtering, thresholding or
 smoothing a policy's output at runtime (it is a different controller from the one that was
 trained, and a worse one).
+
+### D-09 · Human joint ranges, limits that hold, and no credit for pushing past them · owner's ask, 2026-10-24
+
+The owner on the second learned stander (homework #136): "the wiggle i'd definitely not
+trained away. it's maybe a little better in the learned version. i think the model needs more
+human like joints like it shouldn't be able to bend joints backwards. i think it's promising
+but not there yet."
+
+Measured first (`lab wiggle`, the demo's ladder): unshoved the learned body was as calm as the
+stillness number said (0.1 to 0.5 rad/s), but it recovered from each shove by flailing at 2 to
+6 rad/s in the legs, and under the motors its joints went 10 to 20 degrees past their stops:
+ankles rolled to 53 against a 34-degree bound and twisted 32 against 17, hips extended 22
+backward against 17. The hand-written stander never reached a limit. The overshoot is the
+solver's: with Jolt's default 10 velocity and 2 position iterations the limit constraints lose
+to 140 to 300 N·m motors; at 20 and 4 the overshoot is within a few degrees, at 40 and 8 no
+better. 20 and 4 is now the default for every lab world: one body steps at 9,600 ticks/s on a
+thread instead of 13,000, the hundred-body horde at 0.51 ms p50 on 11 workers instead of 0.41.
+
+The body's ranges are now human ones (`humanoid.rs`, the constraints and `joint_kind` in one
+place): ankles pitch 20 degrees up and 45 down, roll 20, twist 15 (a six-DOF pyramid, as the
+hips are, because a cone cannot be asymmetric); hips flex 110, extend 15, abduct 40, adduct 20,
+twist 25; shoulders forward 120, back 80, up or down 95, twist 45 (a pyramid, so the arm cannot
+go behind the back); knees and elbows 0 to 140; spine and neck as before. The standing reward
+charges for every radian a joint is pushed past a limit; being near one costs nothing, because
+a straight knee sits on its limit by design. Both policies retrain on this body; the ladder,
+the fresh episodes, the stillness and `lab wiggle`'s extremes are the four numbers every
+policy reports. Ruled out: softening or scripting the pose at the limits; a filter on the
+policy (D-08 stands).

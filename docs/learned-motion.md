@@ -127,6 +127,18 @@ three tests for each:
   stands on its own, or a larger share, are the two things to try if the penalties stop
   paying.
 
+## Human joints, 2026-10-24
+
+The owner's second look (homework #136): still a wiggle, and "it shouldn't be able to bend
+joints backwards". `lab wiggle` measures both on the demo's ladder: joint speed by second and
+by region (arms, legs, trunk), and each joint's extremes against its bounds. It found the
+recovery flails (legs at 2 to 6 rad/s for a second or two after each shove, where the
+hand-written stander never passes 1.2) and joints 10 to 20 degrees past their stops. D-09 has
+the answer: 20 velocity and 4 position solver iterations (overshoot within a few degrees, a
+quarter more per step), human ranges on every joint with asymmetric pyramids for the ankles,
+hips and shoulders, and a charge in the reward for every radian past a limit. The policies
+below are being retrained on that body.
+
 ## The climb, 2026-10-23
 
 `policies/climb.gmpl` (run `climb-b`, snapshot 4,100, 25 million decisions): on the lab's

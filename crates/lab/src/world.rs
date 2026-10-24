@@ -7,13 +7,16 @@ use oxijolt::{
 pub const DT: f32 = 1.0 / 60.0;
 
 pub fn new_world(workers: u32) -> Result<PhysicsWorld, WorldError> {
+    let (velocity_steps, position_steps) = solver_steps();
     PhysicsWorld::new(
         WorldSettings::default()
             .worker_threads(workers)
             .max_bodies(20_000)
             .max_body_pairs(1 << 17)
             .max_contact_constraints(1 << 16)
-            .temp_allocator_size(64 * 1024 * 1024),
+            .temp_allocator_size(64 * 1024 * 1024)
+            .velocity_steps(velocity_steps)
+            .position_steps(position_steps),
     )
 }
 
@@ -21,14 +24,31 @@ pub fn new_world(workers: u32) -> Result<PhysicsWorld, WorldError> {
 /// environment wants, many to a machine. Jolt starts no threads for it, and its answers are
 /// the same as the thread pool's.
 pub fn env_world() -> Result<PhysicsWorld, WorldError> {
+    let (velocity_steps, position_steps) = solver_steps();
     PhysicsWorld::new(
         WorldSettings::default()
             .single_threaded()
             .max_bodies(64)
             .max_body_pairs(1024)
             .max_contact_constraints(1024)
-            .temp_allocator_size(8 * 1024 * 1024),
+            .temp_allocator_size(8 * 1024 * 1024)
+            .velocity_steps(velocity_steps)
+            .position_steps(position_steps),
     )
+}
+
+/// The solver's velocity and position iterations per step. Jolt's defaults are 10 and 2, at
+/// which a motor-driven joint overshoots its limit by up to 20 degrees (`lab wiggle`); at 20
+/// and 4 it stays within a few, for a quarter more per step (D-09). `LAB_STEPS=v,p`
+/// overrides them for a measurement.
+pub fn solver_steps() -> (u32, u32) {
+    std::env::var("LAB_STEPS")
+        .ok()
+        .and_then(|s| {
+            let (v, p) = s.split_once(',')?;
+            Some((v.trim().parse().ok()?, p.trim().parse().ok()?))
+        })
+        .unwrap_or((20, 4))
 }
 
 /// A 200 m square floor whose top is at y = 0.
