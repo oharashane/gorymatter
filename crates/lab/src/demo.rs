@@ -192,7 +192,7 @@ pub fn climb_policy_path() -> std::path::PathBuf {
 fn learned_climb() -> Result<Scene, Box<dyn std::error::Error>> {
     use crate::env::{Env, Task};
     let policy = Policy::load(&climb_policy_path())?;
-    let mut env = Env::new(42, Task::Climb, policy.repeat);
+    let mut env = Env::with_step(42, policy.repeat, step::STEP_HEIGHT);
     let mut rec = Recorder::new(DT, 0.001);
     rec.fixed(
         &env.world,

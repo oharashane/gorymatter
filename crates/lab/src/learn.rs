@@ -263,13 +263,20 @@ pub struct Episodes {
 }
 
 /// The training task itself as a test: `n` ten-second episodes on fresh seeds, with the
-/// environment's own shoves or step, under the policy's mean action.
+/// environment's own shoves, or the lab's full-height step, under the policy's mean action.
 pub fn episodes(policy: &Policy, task: crate::env::Task, n: u32) -> Episodes {
     let mut full = 0;
     let mut climbed = 0;
     let mut total = 0.0;
     for i in 0..n {
-        let mut env = crate::env::Env::new(10_000 + i as u64, task, policy.repeat);
+        let mut env = match task {
+            crate::env::Task::Stand => crate::env::Env::new(10_000 + i as u64, task, policy.repeat),
+            crate::env::Task::Climb => crate::env::Env::with_step(
+                10_000 + i as u64,
+                policy.repeat,
+                crate::step::STEP_HEIGHT,
+            ),
+        };
         let mut obs = env.observe();
         let mut decisions = 0u32;
         loop {

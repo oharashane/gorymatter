@@ -29,9 +29,14 @@ training plan looks good").
   height over the ground or the chest leans past 0.3. Every episode begins with half a second
   under the hand-written standing controller (the spawn's bounce is the body's, not the task's)
   and a 5 to 20 N·s nudge so no two start alike. *Stand*: 0.6 × upright + 0.4 × tall − effort
-  per tick, a 20 to 120 N·s shove at the chest every two seconds from the first. *Climb*: that,
-  plus forward speed and the pelvis's rise toward the step's height until both feet stand on
-  it, a bonus of five then, and stillness after. Deterministic by seed; the test says so.
+  per tick, a 20 to 120 N·s shove at the chest every two seconds from the first. *Climb*: a step
+  0.30 m ahead, its height drawn per episode between 0.05 and 0.25 m in training and the lab's
+  0.25 m whenever measured; before the body is up, little for being up (0.05 a tick) and the
+  pay in progress, forward speed up to 0.5 m/s and the pelvis's rise toward the step's height;
+  a bonus of twenty when both feet stand on it upright, and the standing reward plus stillness
+  after. The first climb run (`climb-a`, 29 million decisions) had the standing reward before
+  the climb too, and learned to stand still at the foot of the step for the whole ten
+  seconds: 16 of 20 episodes stood, none climbed. Deterministic by seed; the test says so.
 - **The server** (`src/bin/env.rs`): N environments dealt over the cores, one thread each,
   spoken to over stdin and stdout in binary (the protocol is its header comment). `--bench`
   prints the rate.

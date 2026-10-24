@@ -3,10 +3,13 @@
 //! holds them for `repeat` ticks, and gives the next observation, the reward and whether the
 //! episode is over. Deterministic by seed, like every world (rule 4).
 //!
-//! Tasks: *stand* is upright and tall through random shoves; *climb* is the lab's step
-//! (`step::step_block`), 0.30 m ahead and 0.25 m high, and the reward is going up it and
-//! standing there. The hand-written controllers are the baselines a policy has to beat
-//! (`stand::survive`, `climb::attempt`).
+//! Tasks: *stand* is upright and tall through random shoves; *climb* is a step 0.30 m ahead,
+//! the lab's 0.25 m one when measured and, in training, a height drawn per episode between
+//! 0.05 and 0.25 m so the first steps are small ones. The climb's reward before the body is
+//! up is progress — forward speed and the pelvis's rise — with little for merely staying up,
+//! because a standing reward alone taught the first run to stand still at the foot of the
+//! step; on the step it is the standing reward plus stillness. The hand-written controllers
+//! are the baselines a policy has to beat (`stand::survive`, `climb::attempt`).
 
 use glam::Vec3;
 use oxijolt::*;
@@ -14,8 +17,8 @@ use oxijolt::*;
 use crate::control::{self, Target};
 use crate::humanoid::{self as h, Body, State};
 use crate::learn::{self, ACT_LEN, OBS_LEN};
-use crate::step::{STEP_FRONT, STEP_HEIGHT, step_block};
-use crate::world::{DT, env_world, floor};
+use crate::step::{STEP_FRONT, STEP_HEIGHT};
+use crate::world::{DT, block, env_world, floor};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Task {
@@ -65,8 +68,22 @@ const FALLEN_HEIGHT: f32 = 0.5;
 const FALLEN_UP: f32 = 0.3;
 /// What each tick of effort costs, on the sum of squared targets.
 const EFFORT: f32 = 0.002;
-/// The climb's one-off bonus for standing on the step.
-const CLIMBED: f32 = 5.0;
+/// The climb's one-off bonus for standing on the step, and what a tick of merely being up
+/// is worth before that.
+const CLIMBED: f32 = 20.0;
+const ALIVE: f32 = 0.05;
+/// The lowest step training draws; the highest is the lab's `STEP_HEIGHT`.
+const STEP_MIN: f32 = 0.05;
+
+/// xorshift64*: enough for a shove's direction or a step's height.
+fn xorshift(rng: &mut u64) -> f32 {
+    let mut x = *rng;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    *rng = x;
+    ((x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 40) as f32) / (1u64 << 24) as f32
+}
 
 pub struct Env {
     pub world: PhysicsWorld,
@@ -77,14 +94,41 @@ pub struct Env {
     tick: u32,
     rng: u64,
     climbed: bool,
+    /// This episode's step height (0 when standing).
+    step_height: f32,
+    /// A height every episode uses, for measuring; `None` draws one per episode.
+    fixed_step: Option<f32>,
 }
 
 impl Env {
     pub fn new(seed: u64, task: Task, repeat: u32) -> Self {
+        Self::build(seed, task, repeat, None)
+    }
+
+    /// The climb with the step this high every episode, for measuring.
+    pub fn with_step(seed: u64, repeat: u32, height: f32) -> Self {
+        Self::build(seed, Task::Climb, repeat, Some(height))
+    }
+
+    fn build(seed: u64, task: Task, repeat: u32, fixed_step: Option<f32>) -> Self {
+        let mut rng = seed ^ 0x9E37_79B9_7F4A_7C15;
         let mut world = env_world().expect("a world");
         let mut ground = vec![floor(&mut world).expect("a floor")];
+        let step_height = match (task, fixed_step) {
+            (Task::Stand, _) => 0.0,
+            (Task::Climb, Some(height)) => height,
+            (Task::Climb, None) => STEP_MIN + xorshift(&mut rng) * (STEP_HEIGHT - STEP_MIN),
+        };
         if task == Task::Climb {
-            ground.push(step_block(&mut world).expect("a step"));
+            ground.push(
+                block(
+                    &mut world,
+                    Vec3::new(1.0, step_height / 2.0, 0.5),
+                    0.0,
+                    STEP_FRONT + 0.5,
+                )
+                .expect("a step"),
+            );
         }
         let settings = h::settings(1.0, true);
         let body = h::spawn(&mut world, &settings, Vec3::ZERO, 0.0).expect("a body");
@@ -95,8 +139,10 @@ impl Env {
             repeat: repeat.max(1),
             ground,
             tick: 0,
-            rng: seed ^ 0x9E37_79B9_7F4A_7C15,
+            rng,
             climbed: false,
+            step_height,
+            fixed_step,
         };
         // Settle under the standing controller, then a nudge the policy must absorb.
         let mut target = Target::standing(Vec3::ZERO);
@@ -114,8 +160,13 @@ impl Env {
     }
 
     pub fn reset(&mut self, seed: u64) -> Vec<f32> {
-        *self = Self::new(seed, self.task, self.repeat);
+        *self = Self::build(seed, self.task, self.repeat, self.fixed_step);
         self.observe()
+    }
+
+    /// This episode's step height, metres (0 when standing).
+    pub fn step_height(&self) -> f32 {
+        self.step_height
     }
 
     fn wish(&self) -> Vec3 {
@@ -132,13 +183,7 @@ impl Env {
     }
 
     fn next_f32(&mut self) -> f32 {
-        // xorshift64*: enough for a shove's direction.
-        let mut x = self.rng;
-        x ^= x >> 12;
-        x ^= x << 25;
-        x ^= x >> 27;
-        self.rng = x;
-        ((x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 40) as f32) / (1u64 << 24) as f32
+        xorshift(&mut self.rng)
     }
 
     /// An impulse at the chest, N·s.
@@ -162,25 +207,29 @@ impl Env {
     fn reward(&mut self, state: &State, action: &[f32]) -> f32 {
         let (tall, up) = self.posture(state);
         let effort: f32 = action.iter().map(|a| a * a).sum::<f32>() * EFFORT;
-        let mut r = 0.6 * up.max(0.0) + 0.4 * tall.min(1.0) - effort;
-        if self.task == Task::Climb {
-            let pelvis = state.pos[h::PELVIS];
-            let on_step =
-                |foot: usize| state.pos[foot].z > STEP_FRONT && state.pos[foot].y > STEP_HEIGHT;
-            if !self.climbed {
-                // Forward, and up: the pelvis's progress toward the step's height.
-                r += 0.5 * state.vel[h::PELVIS].z.clamp(-1.0, 1.0);
-                r += 0.5 * ((pelvis.y - h::PELVIS_HEIGHT) / STEP_HEIGHT).clamp(0.0, 1.0);
-                if on_step(h::FOOT_L) && on_step(h::FOOT_R) && up > 0.8 {
-                    self.climbed = true;
-                    r += CLIMBED;
-                }
-            } else {
-                // Up there: stay, and stay still.
-                r += 0.5 - 0.5 * state.vel[h::PELVIS].length().min(1.0);
-            }
+        let standing = 0.6 * up.max(0.0) + 0.4 * tall.min(1.0) - effort;
+        if self.task == Task::Stand {
+            return standing;
         }
-        r
+        if self.climbed {
+            // Up there: stand, and stand still.
+            return standing + 0.5 - 0.5 * state.vel[h::PELVIS].length().min(1.0);
+        }
+        let step = self.step_height;
+        let on_step = |foot: usize| state.pos[foot].z > STEP_FRONT && state.pos[foot].y > step;
+        if on_step(h::FOOT_L) && on_step(h::FOOT_R) && up > 0.8 {
+            self.climbed = true;
+            return standing + CLIMBED;
+        }
+        // Before: being up is worth little, so standing still is not the answer. Forward
+        // speed toward the step (up to 0.5 m/s) and the pelvis's rise toward the step's
+        // height pay; leaning costs.
+        let pelvis = state.pos[h::PELVIS];
+        ALIVE
+            + 3.0 * state.vel[h::PELVIS].z.clamp(-0.5, 0.5)
+            + 2.0 * ((pelvis.y - h::PELVIS_HEIGHT) / step.max(0.01)).clamp(0.0, 1.0)
+            - 0.5 * (1.0 - up.max(0.0))
+            - effort
     }
 
     /// The trainer's targets in, `repeat` ticks, the next observation out. The reward is the
@@ -299,7 +348,10 @@ mod tests {
 
     #[test]
     fn the_climb_sees_the_step() {
-        let env = Env::new(1, Task::Climb, 2);
+        let env = Env::with_step(1, 2, STEP_HEIGHT);
+        assert_eq!(env.step_height(), STEP_HEIGHT);
+        let drawn = Env::new(1, Task::Climb, 2).step_height();
+        assert!((STEP_MIN..=STEP_HEIGHT).contains(&drawn), "{drawn}");
         let obs = env.observe();
         let probes = &obs[OBS_LEN - 2 - 4..OBS_LEN - 2];
         // 0.25 m ahead is the floor, from 0.5 m the step.
