@@ -32,7 +32,10 @@ cargo build --release -p lab --bins                         # the lab and the en
 cargo run --release -p lab --bin env -- --bench 5           # environments a second across the cores
 python3 -m venv train/.venv && train/.venv/bin/pip install torch numpy
 train/.venv/bin/python train/ppo.py --task stand --minutes 60   # writes train/runs/<task>-<stamp>/latest.gmpl
+train/.venv/bin/python train/select.py train/runs/<run>           # every snapshot on the ladder and fresh episodes
 ```
+
+`policies/` holds the shipped policies; the demo records `stand.gmpl` on the shove ladder.
 
 `docs/jolt-spike.md` is the engine decision's evidence; `docs/climb.md` is where the step
 climb stands by hand; `docs/learned-motion.md` is the learned controller.

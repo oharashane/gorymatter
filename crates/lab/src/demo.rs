@@ -148,6 +148,7 @@ fn learned_stand() -> Result<Scene, Box<dyn std::error::Error>> {
     );
     let learned = learn::ladder(&policy, false, Some(&mut rec))?;
     let by_hand = stand::survive(3.0, 1.2, 0.35, 0.0, false)?;
+    let (fresh, _) = learn::episodes(&policy, crate::env::Task::Stand, 20);
     let said = |n: f32| {
         if n < 0.0 {
             "fell on its own".to_string()
@@ -161,7 +162,7 @@ fn learned_stand() -> Result<Scene, Box<dyn std::error::Error>> {
     rec.caption(
         end - 0.05,
         format!(
-            "The policy {}. The hand-written controller on the same ladder {}.",
+            "The policy {}. The hand-written controller on the same ladder {}. On twenty fresh ten-second episodes of random shoves, 20 to 120 N·s every two seconds, the policy stayed up through {fresh}.",
             said(learned),
             said(by_hand)
         ),
@@ -170,7 +171,7 @@ fn learned_stand() -> Result<Scene, Box<dyn std::error::Error>> {
         id: "learned",
         title: "Standing, learned",
         blurb: format!(
-            "The shove ladder: 30, 60, 90, 120, 160, 200, 240 N·s at the chest, forward, backward, sideways in turn, three seconds to recover after each. Learned: {}. By hand: {}.",
+            "The shove ladder: 30, 60, 90, 120, 160, 200, 240 N·s at the chest, forward, backward, sideways in turn, three seconds to recover after each. Learned: {}. By hand: {}. Fresh random-shove episodes stood through: {fresh} of 20.",
             said(learned),
             said(by_hand)
         ),

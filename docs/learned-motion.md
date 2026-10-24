@@ -64,6 +64,27 @@ The trainer, not the physics, bounds the rate at present: the Python loop crosse
 twice per decision. Two environments a core more, or the policy forward on the CPU in the
 server, are the next steps if the samples run short.
 
+## The first policy: standing, 2026-10-23
+
+Run `stand-a`, 90 minutes on the 3090 and twelve cores, 86 million decisions (14,024 PPO
+iterations of 6,144), then `stand-b`, 25 minutes more from its checkpoint with a snapshot every
+40 iterations. Mean episode length under training shoves and exploration noise went from 1.4 s
+to about 7.5 s of the 10 s cap. The ladder by itself picked a lucky policy: the one that
+survived 200 N·s on it stood only 8 of 20 fresh ten-second episodes of random shoves, while
+the run's last policy stood 16 of 20 and fell at 60 N·s from behind on the ladder. So a policy
+is selected on both (`train/select.py`): the shipped one, `policies/stand.gmpl` (snapshot
+16,800), on the same lab build:
+
+| test | learned | by hand (`stand::survive`, kp 3, kd 1.2) |
+|---|---|---|
+| the shove ladder, largest survived | 160 N·s (falls at 200 from the side) | 30 N·s (falls at 60 from behind) |
+| 20 fresh episodes, shoves of 20 to 120 N·s every 2 s | 18 of 20 stood the full 10 s | not measured on this test |
+
+The demo's "Standing, learned" scene is that ladder, recorded, with the hand-written controller
+run on the same ladder in the same run for the caption. The policy is the first learned
+controller to beat a hand-written one here; what it does not do yet is step to recover, and
+backward remains the weak direction for both.
+
 ## What is not in it
 
 Any change to how the body is built; any behaviour on gorymatter.com; the trainer on any

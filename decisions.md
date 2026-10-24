@@ -80,3 +80,8 @@ environment until the engine crate exists; they move with the humanoid then.
 Ruled out: scripting the climb or the recovery step (D-03 stands); a policy that applies torque
 or sets positions directly; any learned behaviour driving a creature before it has beaten the
 baseline on the ladder.
+
+First result, the same day: `policies/stand.gmpl`, 115 minutes of training, survives 160 N·s on
+the ladder where the hand-written stander survives 30, and stands 18 of 20 fresh episodes of
+random shoves. A policy is selected on both measures, because the ladder alone picked one that
+survived 200 N·s there and stood 8 of 20 (`docs/learned-motion.md`).
