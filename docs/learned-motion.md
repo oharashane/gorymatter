@@ -198,7 +198,8 @@ clip)` over the 31 axes (`learn::pose_error`), k = 20 for the walk and 8 for the
 first tracking stander, at 20, fell on its own: the pose cost more than the catch was worth);
 the other half is the task. `Task::Walk`: `0.8 × exp(-4 × (v - 1.0)²)` on the forward speed
 of the centre of mass, `0.2 × up`, a charge for sideways speed, effort, limits and the rate
-penalty, no shoves. `Task::Stand`: as before, with the pose term inside the standing term.
+penalty, no shoves. `Task::Stand`: as before, with the pose term inside the standing term. Every task charges `FALL` 20 when a fall ends the episode (since round four of the
+stander; the walker and the climber that ship were trained without it).
 
 **Measures**: `lab policy FILE walk` reports episodes on their feet, mean seconds, metres and
 speed, and the pose error; `lab track [stand|walk]` is the clip alone, nobody correcting;
@@ -235,6 +236,27 @@ round runs two variants from `stand-track-b`'s weights, 75 minutes each, to sepa
 causes: `stand-track-c` with the exploration back at 0.61, and `stand-track-d` with that and
 `LAB_SHOVE_RAMP=4000`, training shoves growing from nothing to full over the first 4,000
 episodes of each environment (about twenty minutes).
+
+Round three: neither learned the catch. `stand-track-c` (exploration 0.61, trained down to
+0.16) never left episodes of 85 ticks and its last snapshot falls unshoved; `stand-track-d`
+(the ramp as well) stood through the small shoves early on, episodes of 267 of 300 ticks at
+three minutes, and lost them as the shoves grew, back to 85 ticks by minute twenty and 0 N·s
+at the end (0.23 rad/s unshoved). Both runs held the pose and died, which says the reward,
+not the exploration: the only cost of a fall was the ticks not lived, and with half the tick
+paid for the pose, every catch looked worse than the fall. The reward now charges `FALL` 20
+when a fall ends the episode (the climb's bonus mirrored); round four, `stand-track-e`, is
+`stand-track-d` with that.
+
+**The clip against gait data.** The owner asked for human motion data to aim at. Checked
+against the normative gait curves (Winter's and the Fukuchi 2018 public dataset, in degrees
+over the stride): the clip's hip runs from 26° flexion to 14° extension (published: about 25°
+to 10°), the knee rests at 5° and bends to 62° at mid-swing (published: 5° at contact, 60° to
+65° peak), the ankle pushes off at 20° plantar and clears at 9° dorsi (published: 15° to 20°
+and about 10°), the arms swing 20°, the trunk leans 6°. The one thing the clip lacks is the
+knee's loading-response bend early in stance (about 15°). Cadence 0.9 Hz at 1.0 m/s is a slow
+walk's (about 0.8 to 0.9 Hz at that speed). Motion capture clips are the next source: the
+CMU Motion Capture Database is free for any use, BVH, with walks, stairs, falls and getting
+up; retargeting a BVH to the body's 13 joints is `unspan` of each joint's parent-frame angles.
 
 ## What is not in it
 

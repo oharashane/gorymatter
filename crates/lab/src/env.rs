@@ -99,6 +99,10 @@ const LIMIT: f32 = 2.0;
 /// is worth before that.
 const CLIMBED: f32 = 20.0;
 const ALIVE: f32 = 0.05;
+/// What a fall costs when it ends the episode: the climb's bonus mirrored. Without it, three
+/// tracking standers held their pose and died at the first shove, because the only cost of
+/// dying was the ticks not lived, and the pose term made every catch look worse than the fall.
+const FALL: f32 = 20.0;
 /// The lowest step training draws; the highest is the lab's `STEP_HEIGHT`.
 const STEP_MIN: f32 = 0.05;
 /// Tracking a clip (`Mode::Track`): the pose term is `exp(-POSE_K × mean squared radians
@@ -441,6 +445,9 @@ impl Env {
             reward += self.reward(&state, action);
             let (tall, up) = self.posture(&state);
             let fallen = tall < FALLEN_HEIGHT || up < FALLEN_UP;
+            if fallen {
+                reward -= FALL;
+            }
             if fallen || self.tick >= EPISODE_TICKS {
                 done = true;
                 break;
