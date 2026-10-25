@@ -247,6 +247,19 @@ paid for the pose, every catch looked worse than the fall. The reward now charge
 when a fall ends the episode (the climb's bonus mirrored); round four, `stand-track-e`, is
 `stand-track-d` with that.
 
+Round four did not learn it either: `stand-track-e`, 75 minutes and 133 million decisions in
+all, ended at 0 N·s on the ladder, 2 of 20 fresh episodes, 0.29 rad/s unshoved, its episodes
+at 85 ticks from minute twenty to the end. Four tracking standers, four ways, and none catches
+a shove the hand-written stander catches with no controller at all (30 N·s): the correction
+these policies learn makes a shove worse, not better, and the pose term is where the four
+runs agree. So the tracking stander is **parked**: `policies/stand.gmpl` stays the D-09
+stander (`stand-e`, 160 N·s, 20 of 20, 0.34 rad/s), the quiet one is kept in
+`train/runs/stand-track-b` for the day the recovery is its own clip, and the track moves to
+the step with the walk's recipe, which worked first time. What the stander needs, when it is
+picked up again, is most likely a recovery clip to track (a step out and back) rather than a
+stand pose to hold while being shoved, because the walker showed that the policy learns the
+balance when the clip has already decided what the legs do.
+
 **The clip against gait data.** The owner asked for human motion data to aim at. Checked
 against the normative gait curves (Winter's and the Fukuchi 2018 public dataset, in degrees
 over the stride): the clip's hip runs from 26° flexion to 14° extension (published: about 25°

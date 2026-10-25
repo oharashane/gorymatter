@@ -191,5 +191,8 @@ snapshot 6,160, 37 million decisions) stays up 20 of 20 fresh episodes, 9.27 m i
 (9.83 m) and further from the clip (0.178 rad), so the first ships. The tracking stander
 stands quieter than anything so far (0.03 rad/s unshoved, the hand-written stander's number)
 and has no recovery at all (0 N·s on the ladder, 0 of 20 fresh episodes), because the training
-shoves start at 20 N·s and it never survived one to learn from; a third round with four times
-the exploration and training shoves that ramp up from nothing is in `docs/learned-motion.md`.
+shoves start at 20 N·s and it never survived one to learn from. Three more rounds (more
+exploration; shoves that ramp up from nothing; a fall penalty) did not teach it the catch
+either, so the tracking stander is parked and `policies/stand.gmpl` stays the D-09 stander;
+the step is next on this track, and when the stander is picked up again the recovery wants a
+clip of its own. The rounds are in `docs/learned-motion.md`.
