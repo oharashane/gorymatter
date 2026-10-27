@@ -26,6 +26,18 @@ struct Scene {
     /// instead of holding `target`: for a body that goes somewhere.
     follow: bool,
     recorder: Recorder,
+    /// What the scene is of, for the viewer's pickers.
+    meta: Meta,
+}
+
+/// A scene's place in the pickers: which body, what kind of scene (walk, run, crowd,
+/// float, drop, clip), which clip and at what reach.
+#[derive(Default, Clone)]
+struct Meta {
+    body: String,
+    kind: &'static str,
+    clip: String,
+    reach: Option<f32>,
 }
 
 fn standing(state: &State) -> bool {
@@ -125,6 +137,7 @@ fn stand() -> Result<Scene, Box<dyn std::error::Error>> {
     }
     let s = State::read(&world, &body);
     Ok(Scene {
+        meta: Default::default(),
         id: "stand",
         title: "Standing",
         blurb: format!(
@@ -180,6 +193,7 @@ fn learned_stand() -> Result<Scene, Box<dyn std::error::Error>> {
         ),
     );
     Ok(Scene {
+        meta: Default::default(),
         id: "learned",
         title: "Standing, learned",
         blurb: format!(
@@ -281,6 +295,7 @@ fn learned_climb() -> Result<Scene, Box<dyn std::error::Error>> {
     };
     rec.caption(0.6, which.clone());
     Ok(Scene {
+        meta: Default::default(),
         id: "learned-climb",
         title: "Step, learned",
         blurb: format!(
@@ -410,6 +425,10 @@ fn clip_alone_on(
             "A walk cycle, hand-made with human amplitudes, fed straight to the motors. Nothing balances it."
         }
     };
+    let body_name = body
+        .as_ref()
+        .map(|b| b.name.clone())
+        .unwrap_or_else(|| "capsule".to_string());
     let (mut rec, t, went, up) = record_walk(driver, 10_000, what, Some(clip.clone()), None, body)?;
     let verdict = if up {
         format!("Still up after {t:.1} s, {went:.2} m along.")
@@ -420,6 +439,15 @@ fn clip_alone_on(
     };
     rec.caption(t - 0.05, verdict.clone());
     Ok(Scene {
+        meta: Meta {
+            body: body_name,
+            kind: "clip",
+            clip: match &clip {
+                Clip::Data(d) => clip_stem(&d.name),
+                _ => "hand-made".to_string(),
+            },
+            reach: None,
+        },
         id: Box::leak(id.into_boxed_str()),
         title: Box::leak(title.into_boxed_str()),
         blurb: format!(
@@ -463,6 +491,19 @@ fn learned_walker(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
     };
     rec.caption(t - 0.05, verdict.clone());
     Ok(Scene {
+        meta: Meta {
+            body: body_name.clone(),
+            kind: if stem.starts_with("run") {
+                "run"
+            } else {
+                "walk"
+            },
+            clip: match &clip {
+                Clip::Data(d) => clip_stem(&d.name),
+                _ => "hand-made".to_string(),
+            },
+            reach: Some(policy.share),
+        },
         id: Box::leak(format!("learned-{}-{}", slug(&body_name), slug(stem)).into_boxed_str()),
         title: Box::leak(
             format!(
@@ -516,6 +557,7 @@ fn step_attempt() -> Result<Scene, Box<dyn std::error::Error>> {
     let mut rec = Recorder::new(DT, 0.001);
     let outcome = step::attempt(1.0, Some(&mut rec))?;
     Ok(Scene {
+        meta: Default::default(),
         id: "step",
         title: "Step, scripted",
         blurb: format!(
@@ -541,6 +583,7 @@ fn climb_scene() -> Result<Scene, Box<dyn std::error::Error>> {
     let plan = climb::Plan::default();
     let out = climb::attempt(&plan, Some(&mut rec), false)?;
     Ok(Scene {
+        meta: Default::default(),
         id: "climb",
         title: "Step, closed loop",
         blurb: format!(
@@ -595,6 +638,7 @@ fn horde() -> Result<Scene, Box<dyn std::error::Error>> {
         },
     );
     Ok(Scene {
+        meta: Default::default(),
         id: "horde",
         title: "Horde",
         blurb: format!(
@@ -634,6 +678,7 @@ fn wall() -> Result<Scene, Box<dyn std::error::Error>> {
         ),
     );
     Ok(Scene {
+        meta: Default::default(),
         id: "wall",
         title: "Slab wall",
         blurb: format!(
@@ -728,6 +773,7 @@ fn beams() -> Result<Scene, Box<dyn std::error::Error>> {
         assert!(world.step(DT)?.is_complete());
     }
     Ok(Scene {
+        meta: Default::default(),
         id: "beams",
         title: "Beam cubes",
         blurb: format!(
@@ -844,6 +890,11 @@ fn dropped(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
     };
     rec.caption(4.95, verdict.clone());
     Ok(Scene {
+        meta: Meta {
+            body: name.clone(),
+            kind: "drop",
+            ..Default::default()
+        },
         id: Box::leak(format!("body-{}", slug(&name)).into_boxed_str()),
         title: Box::leak(format!("{name}: dropped").into_boxed_str()),
         blurb: format!(
@@ -985,6 +1036,11 @@ fn float(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
         assert!(world.step(DT)?.is_complete());
     }
     Ok(Scene {
+        meta: Meta {
+            body: name.clone(),
+            kind: "float",
+            ..Default::default()
+        },
         id: Box::leak(format!("body-{}", slug(&name)).into_boxed_str()),
         title: Box::leak(format!("{name}: no walker yet").into_boxed_str()),
         blurb: format!(
@@ -1032,6 +1088,14 @@ fn crowd_scene(
     );
     rec.caption(seconds - 0.1, verdict.clone());
     Ok(Scene {
+        meta: Meta {
+            body: who
+                .strip_prefix("copies of ")
+                .unwrap_or("everyone")
+                .to_string(),
+            kind: "crowd",
+            ..Default::default()
+        },
         id: Box::leak(id.into_boxed_str()),
         title: Box::leak(title.into_boxed_str()),
         blurb: format!(
@@ -1243,11 +1307,19 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         );
         let text = format!("{}.txt", scene.id);
         entries.push(format!(
-            "{{\"id\":\"{}\",\"title\":\"{}\",\"file\":\"{file}\",\"text\":\"{text}\",\"bytes\":{bytes},\"frames\":{},\"blurb\":\"{}\",\"camera\":{{\"target\":[{:.2},{:.2},{:.2}],\"distance\":{:.2},\"height\":{:.2},\"follow\":{}}},\"captions\":{}}}",
+            "{{\"id\":\"{}\",\"title\":\"{}\",\"file\":\"{file}\",\"text\":\"{text}\",\"bytes\":{bytes},\"frames\":{},\"blurb\":\"{}\",\"body\":\"{}\",\"kind\":\"{}\",\"clip\":\"{}\",\"reach\":{},\"camera\":{{\"target\":[{:.2},{:.2},{:.2}],\"distance\":{:.2},\"height\":{:.2},\"follow\":{}}},\"captions\":{}}}",
             scene.id,
             json_escape(scene.title),
             scene.recorder.frames(),
             json_escape(&scene.blurb),
+            json_escape(&scene.meta.body),
+            scene.meta.kind,
+            json_escape(&scene.meta.clip),
+            scene
+                .meta
+                .reach
+                .map(|r| format!("{r:.2}"))
+                .unwrap_or_else(|| "null".to_string()),
             scene.target[0],
             scene.target[1],
             scene.target[2],
