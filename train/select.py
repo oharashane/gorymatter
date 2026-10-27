@@ -16,6 +16,9 @@ import glob
 import os
 import re
 import subprocess
+
+# The distance a walk should cover in its ten seconds: the clip's speed times ten.
+WANTED = 10.0
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -29,6 +32,9 @@ def measure(path, task):
     climbed = re.search(r"climbed (\d+) of 20", out)
     fresh = re.search(r"(\d+) (?:of 20 )?(?:stood|stayed up) the full 10 s, mean ([\d.]+) s", out)
     walked = re.search(r"mean (-?[\d.]+) m forward", out)
+    wanted = re.search(r"tracking .*?([\d.]+) m/s\)", out)
+    global WANTED
+    WANTED = float(wanted.group(1)) * 10.0 if wanted else 10.0
     pose = re.search(r"pose error against the clip: ([\d.]+) rad", out)
     if task == "walk":
         first = float(walked.group(1)) if walked else None
@@ -57,7 +63,7 @@ def main():
         if task == "stand":
             key = (full or 0, first or -1, -(still or 99.0))
         elif task == "walk":
-            key = (full or 0, -(pose or 9.0), -abs((first if first is not None else -99.0) - 10.0))
+            key = (full or 0, -(pose or 9.0), -abs((first if first is not None else -99.0) - WANTED))
         else:
             key = (first or -1, full or 0)
         rows.append((key, mean or 0.0, os.path.basename(f), first, full, still, pose))

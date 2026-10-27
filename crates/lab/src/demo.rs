@@ -439,7 +439,22 @@ fn learned_walker(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
     rec.caption(t - 0.05, verdict.clone());
     Ok(Scene {
         id: Box::leak(format!("learned-{}", slug(stem)).into_boxed_str()),
-        title: Box::leak(format!("Walk, learned: {stem}").into_boxed_str()),
+        title: Box::leak(
+            format!(
+                "Walk, learned: {}, reach {:.2}",
+                match &clip {
+                    Clip::Data(d) => Path::new(&d.name)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or(&d.name)
+                        .trim_start_matches("walk-")
+                        .to_string(),
+                    _ => "hand-made clip".to_string(),
+                },
+                policy.share
+            )
+            .into_boxed_str(),
+        ),
         blurb: format!(
             "Tracking {} with a correction share of {:.2}. {verdict} Over twenty fresh ten-second episodes: {} stayed up, mean {:.2} m forward, {:.2} rad rms from the clip.",
             clip.name(),
@@ -734,7 +749,7 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let title = if key == "procedural" {
             "Walk, clip alone".to_string()
         } else {
-            format!("Walk, clip alone: {stem}")
+            format!("Walk, clip alone: {}", stem.trim_start_matches("walk-"))
         };
         builders.insert(
             at,
