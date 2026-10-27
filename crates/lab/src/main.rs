@@ -74,9 +74,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         if policy.mode == policy::Mode::Track {
                             let clip = policy.clip_handle()?.unwrap_or_else(|| task.clip());
                             println!(
-                                "tracking {} with a correction share of {:.2}",
+                                "tracking {} with a correction share of {:.2} on {}",
                                 clip.name(),
-                                policy.share
+                                policy.share,
+                                policy.body_handle()?.name
                             );
                         }
                         let e = learn::episodes(&policy, smooth, task, 20);

@@ -402,12 +402,32 @@ Characters, the GTA look), `ww2-soldier`, `quat-human`, `xcvg-person`; zombies
 `kenney-cyborg`. Not cut: LibreQuake's Quake zombie and the PSX skeleton (`.blend` only;
 Blender is needed and the owner could export them), and the chibi packs (Quaternius'
 Ultimate, KayKit, Kenney's others) because the proportions are what he objected to. The
-demo (version 10) shows each body dropped with its motors off and walking to `16_15` with
+demo (from version 10) shows each body dropped with its motors off and walking to `16_15` with
 nobody balancing (all fall in about 1.5 s, as the capsule man does).
 
 **Training per body**, the same recipe: humans and robots on `07_01` (the brisk walk he
 called decent human gait), zombies on `16_15` (the one he called excellent zombie gait),
 reach 0.5, an hour each, four at a time (6,600 steps a second each).
+
+**The first four**, an hour each (about 3,850 iterations, 23.7 M decisions), every snapshot
+ranked by `train/select.py` (on their feet, then pose error, then distance nearest the
+clip's) and the pick shipped as `policies/<body>/walk-<clip>.gmpl`:
+
+| body, clip | pick | on their feet, 20 fresh | forward in 10 s (clip's) | pose error, rms | the run's last snapshot |
+|---|---|---|---|---|---|
+| `ps2-man`, 07_01 | 1,120 | 20 of 20 | 3.4 m (13.5 m) | 0.131 rad | 20 of 20, 1.4 m, 0.143 rad |
+| `quat-human`, 07_01 | 1,760 | 20 of 20 | 7.0 m (13.5 m) | 0.140 rad | 20 of 20, 12.3 m, 0.164 rad |
+| `city-zombie`, 16_15 | 1,960 | 20 of 20 | 8.4 m (11.1 m) | 0.146 rad | 20 of 20, 9.3 m, 0.167 rad |
+| `kenney-zombie`, 16_15 | 1,720 | 20 of 20 | 9.5 m (11.1 m) | 0.141 rad | 18 of 20, 8.5 m, 0.165 rad |
+
+Every body learned to stay up on its own clip within the hour, at pose errors the capsule
+man's walkers reached (0.139 to 0.178 rad). The zombies walk near their clip's speed. The
+PS2 man does not: no snapshot of his run covers more than 3.4 m, and the later ones shuffle
+at a tenth of the clip's speed while standing surely (a run with a longer horizon, or the
+clip slowed, is the thing to try). The Quaternius human's pick is the slow, cleaner one by
+the rule; his snapshots from 2,000 on walk at the clip's speed (10.5 m) at 0.147 rad. The
+demo (version 11) shows each pick under its body. The other five bodies train on `07_01`
+next.
 
 ## What is not in it
 

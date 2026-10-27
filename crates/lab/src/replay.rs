@@ -148,8 +148,17 @@ impl Recorder {
     /// shapes in the spec's colours, a jacket-coloured part in `jacket` (a crowd's variety).
     pub fn humanoid(&mut self, body: &Body, jacket: u8) {
         let spec = &body.spec;
+        // A body from a model draws nothing for a part the model gave no faces (the shape
+        // still collides): an empty mesh, not a palette capsule beside the model's pieces.
+        let modelled = spec.parts.iter().any(|p| p.mesh.is_some());
+        let empty = h::Mesh::default();
         for (i, part) in spec.parts.iter().enumerate() {
-            let (kind, dims) = match (&part.mesh, part.geometry) {
+            let mesh = match (&part.mesh, modelled) {
+                (Some(m), _) => Some(m),
+                (None, true) => Some(&empty),
+                (None, false) => None,
+            };
+            let (kind, dims) = match (mesh, part.geometry) {
                 (Some(mesh), _) => {
                     let at = match self
                         .meshes
