@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cuts a rigged humanoid model (glTF 2.0 `.glb`/`.gltf`, or binary FBX 7.x) into the lab's
+"""Cuts a rigged humanoid model (glTF 2.0 `.glb`/`.gltf`, FBX, or a GoldSrc `.mdl`) into the lab's
 fourteen rigid parts and writes a body file (`bodies/NAME.gmbd`, `humanoid::Spec`):
 
     train/.venv/bin/python -I train/body.py model.fbx --out bodies/name.gmbd --height 1.8 --preview name.png
@@ -797,12 +797,12 @@ def strip(name):
 NAME_RULES = [
     (r"toe", "foot", True),
     (r"foot|ankle|heel", "foot", True),
-    (r"upleg|upperleg|upper_leg|leg_upper|thigh|femur|legupper", "thigh", True),
-    (r"lowerleg|lower_leg|leg_lower|calf|calve|shin|tibia|knee|leglower", "shin", True),
+    (r"upleg|upperleg|upper_leg|leg_upper|thigh|femur|legupper|leg[ _.]?up|up[ _.]?leg", "thigh", True),
+    (r"lowerleg|lower_leg|leg_lower|calf|calve|shin|tibia|knee|leglower|leg[ _.]?low|low[ _.]?leg", "shin", True),
     (r"(^|[^a-z])leg([^a-z]|$)", "shin", True),
     (r"hand|finger|thumb|index|middle|ring|pinky|wrist|fist|palm", "forearm", True),
-    (r"forearm|lowerarm|lower_arm|arm_lower|elbow|radius|ulna|armlower", "forearm", True),
-    (r"upperarm|upper_arm|arm_upper|humerus|bicep|armupper", "upper_arm", True),
+    (r"forearm|lowerarm|lower_arm|arm_lower|elbow|radius|ulna|armlower|arm[ _.]?low|low[ _.]?arm", "forearm", True),
+    (r"upperarm|upper_arm|arm_upper|humerus|bicep|armupper|arm[ _.]?up|up[ _.]?arm", "upper_arm", True),
     (r"(^|[^a-z])arm([^a-z]|$)", "upper_arm", True),
     (r"shoulder|clavicle|collar|scapula", "chest", False),
     (r"neck", "chest", False),
@@ -813,9 +813,25 @@ NAME_RULES = [
 ]
 
 
+# 3ds Max Biped names (Half-Life's rigs): `Leg` is the thigh and `Leg1` the calf, `Arm` the
+# clavicle, `Arm1` the upper arm and `Arm2` the forearm.
+BIPED_RULES = [
+    (r"(^|[^a-z])leg1($|[^a-z0-9])", "shin", True), (r"(^|[^a-z])leg($|[^a-z0-9])", "thigh", True),
+    (r"(^|[^a-z])arm2($|[^a-z0-9])", "forearm", True), (r"(^|[^a-z])arm1($|[^a-z0-9])", "upper_arm", True),
+    (r"(^|[^a-z])arm($|[^a-z0-9])", "chest", False),
+]
+
+
 def role_of_name(name):
     n = strip(name)
     side = side_of(name)
+    if "bip" in n:
+        m = re.sub(r"(^|[^a-z])(l|r)([^a-z]|$)", r"\1\3", n)
+        for pat, role, needs_side in BIPED_RULES:
+            if re.search(pat, m):
+                if needs_side and side is None:
+                    continue
+                return f"{role}_{side}" if needs_side else role
     n = re.sub(r"left|right", "", n)   # so `leftarm` reads as `arm`
     for pat, role, needs_side in NAME_RULES:
         if re.search(pat, n):
@@ -858,6 +874,148 @@ def depth_of(i, bones):
     return d
 
 
+# ---- GoldSrc MDL (Half-Life, Counter-Strike; "IDST" version 10) --------------------------
+
+def load_mdl(path, args, say):
+    """Bones and faces from a GoldSrc studio model: the bones' default values are the
+    reference pose, every vertex belongs to one bone (its coordinates in that bone's frame),
+    the textures are 8-bit with a palette and live in the file (or in NAMET.mdl beside it).
+    Z-up, X forward, inches; `--mesh` picks a body part's model by name (the first of each
+    body part otherwise), `--skin N` a skin family."""
+    raw = open(path, "rb").read()
+    if raw[:4] != b"IDST":
+        sys.exit(f"{path}: not a GoldSrc studio model ({raw[:4]!r})")
+    version = struct.unpack_from("<i", raw, 4)[0]
+    say(f"mdl {version}: {raw[8:72].split(b'\\0')[0].decode('latin-1')}")
+    h = struct.unpack_from("<" + "i" * 24, raw, 140)
+    (numbones, boneindex, _, _, _, _, numseq, seqindex, _, _, numtextures, textureindex, _,
+     numskinref, numskinfamilies, skinindex, numbodyparts, bodypartindex) = h[:18]
+    # The textures of a model shipped as NAME.mdl + NAMET.mdl.
+    traw = raw
+    if numtextures == 0:
+        t_path = os.path.splitext(path)[0] + "t.mdl"
+        for cand in (t_path, os.path.splitext(path)[0] + "T.mdl"):
+            if os.path.exists(cand):
+                traw = open(cand, "rb").read()
+                numtextures, textureindex = struct.unpack_from("<ii", traw, 180)
+                numskinref, numskinfamilies, skinindex = struct.unpack_from("<iii", traw, 192)
+                say(f"textures from {os.path.basename(cand)}")
+                break
+
+    def rot_xyz(r):
+        cx, sx = math.cos(r[0]), math.sin(r[0])
+        cy, sy = math.cos(r[1]), math.sin(r[1])
+        cz, sz = math.cos(r[2]), math.sin(r[2])
+        rx = np.array([[1, 0, 0], [0, cx, -sx], [0, sx, cx]])
+        ry = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
+        rz = np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]])
+        return rz @ ry @ rx
+
+    bones = {}
+    world = []
+    for i in range(numbones):
+        at = boneindex + i * 112
+        name = raw[at:at + 32].split(b"\0")[0].decode("latin-1")
+        parent = struct.unpack_from("<i", raw, at + 32)[0]
+        value = struct.unpack_from("<6f", raw, at + 64)
+        local = np.eye(4)
+        local[:3, :3] = rot_xyz(value[3:6])
+        local[:3, 3] = value[0:3]
+        world.append(local if parent < 0 else world[parent] @ local)
+        bones[i] = dict(name=name, parent=parent if parent >= 0 else None, head=None)
+    fix = np.eye(4)
+    fix[:3, :3] = up_axis_fix(2)
+    world = [fix @ w for w in world]
+    for i in bones:
+        bones[i]["head"] = world[i][:3, 3].copy()
+
+    palette = Palette()
+    overrides = texture_overrides(args.texture, palette)
+    textures = []
+    for i in range(numtextures):
+        at = textureindex + i * 80
+        name = traw[at:at + 64].split(b"\0")[0].decode("latin-1")
+        flags, w, hgt, index = struct.unpack_from("<iiii", traw, at + 64)
+        textures.append((name, flags, w, hgt, index))
+
+    def texture_image(ti):
+        name, flags, w, hgt, index = textures[ti]
+        im = overrides(name)
+        if im is not None:
+            return im
+
+        def decode():
+            idx = np.frombuffer(traw, dtype=np.uint8, count=w * hgt, offset=index)
+            pal = np.frombuffer(traw, dtype=np.uint8, count=768, offset=index + w * hgt).reshape(256, 3)
+            return pal[idx].reshape(hgt, w, 3).astype(np.float64) / 255.0
+        return palette.image(("mdl", ti), decode)
+
+    skin = getattr(args, "skin", 0) or 0
+    skinrefs = struct.unpack_from("<" + "h" * numskinref, traw, skinindex + skin * numskinref * 2) if numskinref else ()
+
+    tris = []
+    for bp in range(numbodyparts):
+        at = bodypartindex + bp * 76
+        bp_name = raw[at:at + 64].split(b"\0")[0].decode("latin-1")
+        nummodels, base, modelindex = struct.unpack_from("<iii", raw, at + 64)
+        chosen = 0
+        names = []
+        for m in range(nummodels):
+            mat = modelindex + m * 112
+            names.append(raw[mat:mat + 64].split(b"\0")[0].decode("latin-1"))
+        if args.mesh:
+            hits = [m for m, n in enumerate(names) if args.mesh.lower() in n.lower() or args.mesh.lower() in bp_name.lower()]
+            if not hits:
+                say(f"body part {bp_name!r}: {names}, none matches --mesh, skipped")
+                continue
+            chosen = hits[0]
+        say(f"body part {bp_name!r}: {names} -> {names[chosen]!r}")
+        mat = modelindex + chosen * 112
+        nummesh, meshindex, numverts, vertinfoindex, vertindex = struct.unpack_from("<iiiii", raw, mat + 72)
+        vbone = np.frombuffer(raw, dtype=np.uint8, count=numverts, offset=vertinfoindex).astype(np.int64)
+        vpos = np.frombuffer(raw, dtype="<f4", count=numverts * 3, offset=vertindex).reshape(-1, 3).astype(np.float64)
+        wpos = np.zeros_like(vpos)
+        for b in np.unique(vbone):
+            sel = vbone == b
+            hom = np.concatenate([vpos[sel], np.ones((sel.sum(), 1))], axis=1)
+            wpos[sel] = (hom @ world[b].T)[:, :3]
+        for mi in range(nummesh):
+            numtris, triindex, skinref, _, _ = struct.unpack_from("<iiiii", raw, meshindex + mi * 20)
+            ti = skinrefs[skinref] if skinref < len(skinrefs) else skinref
+            im = texture_image(ti) if ti < len(textures) else None
+            _, tflags, tw, th, _ = textures[ti] if ti < len(textures) else ("", 0, 1, 1, 0)
+            at = triindex
+            while True:
+                count = struct.unpack_from("<h", raw, at)[0]
+                at += 2
+                if count == 0:
+                    break
+                fan = count < 0
+                count = abs(count)
+                verts = [struct.unpack_from("<hhhh", raw, at + k * 8) for k in range(count)]
+                at += count * 8
+                for k in range(count - 2):
+                    if fan:
+                        a, b, c = verts[0], verts[k + 1], verts[k + 2]
+                    else:
+                        a, b, c = (verts[k], verts[k + 1], verts[k + 2]) if k % 2 == 0 else (verts[k + 1], verts[k], verts[k + 2])
+                    ids = [v[0] for v in (a, b, c)]
+                    uvs = np.array([[v[2] / tw, v[3] / th] for v in (a, b, c)], dtype=np.float64)
+                    col = Palette.sample(im, uvs, np.array([0.7, 0.7, 0.7]), flip_v=False) if im is not None else np.array([0.7, 0.7, 0.7])
+                    tris.append(((int(vbone[ids[0]]), int(vbone[ids[1]]), int(vbone[ids[2]])), wpos[ids].copy(), np.clip(col, 0, 1)))
+    say(f"{len(bones)} bones, {len(tris)} faces, {numseq} sequences")
+    # Which way it faces: from the ankles to the toes, where the rig names them.
+    facing = None
+    feet = [i for i, b in bones.items() if re.search(r"foot", b["name"].lower())]
+    toes = [i for i, b in bones.items() if re.search(r"toe", b["name"].lower())]
+    if feet and toes:
+        d = np.mean([bones[t]["head"] for t in toes], axis=0) - np.mean([bones[f]["head"] for f in feet], axis=0)
+        d[1] = 0.0
+        if np.linalg.norm(d) > 1e-6:
+            facing = ("+x", "-x")[int(d[0] < 0)] if abs(d[0]) > abs(d[2]) else ("+z", "-z")[int(d[2] < 0)]
+    return bones, tris, facing
+
+
 # ---- the cut ----------------------------------------------------------------------------
 
 def main():
@@ -868,9 +1026,11 @@ def main():
     ap.add_argument("--height", type=float, default=1.8, help="standing height to scale to, metres")
     ap.add_argument("--mass", type=float, default=0.0, help="kg (default 80 × (height/1.8)³)")
     ap.add_argument("--map", action="append", default=[], help="role=bone for a bone the names do not place, e.g. chest=Spine2; may repeat")
-    ap.add_argument("--forward", default="+z", help="which way the model faces at rest: +z (glTF's usual), -z, +x, -x")
+    ap.add_argument("--drop", action="append", default=[], help="leave out bones whose name contains this (IK targets, a held prop); their faces go with the nearest placed bone, faces mostly theirs are cut away; may repeat")
+    ap.add_argument("--forward", default=None, help="which way the model faces at rest: +z (glTF's usual, the default), -z, +x, -x; a GoldSrc model's is read from its feet unless given")
     ap.add_argument("--texture", action="append", default=[], help="a texture to sample from, over the file's own: FILE for every face (a pack's skins), or MATERIAL=FILE for the faces of a material whose name contains MATERIAL; may repeat")
-    ap.add_argument("--mesh", default="", help="only meshes whose node name contains this (a file holding several figures)")
+    ap.add_argument("--mesh", default="", help="only meshes whose node name contains this (a file holding several figures; a GoldSrc body part's model)")
+    ap.add_argument("--skin", type=int, default=0, help="GoldSrc: the skin family to colour from")
     ap.add_argument("--radius-percentile", type=float, default=85.0, help="the capsule radius is this percentile of the piece's distance from its axis")
     ap.add_argument("--preview", default="", help="also draw the cut body, front and side, to this PNG")
     ap.add_argument("--quiet", action="store_true")
@@ -878,13 +1038,32 @@ def main():
     say = (lambda *a: None) if args.quiet else (lambda *a: print(*a, file=sys.stderr))
 
     ext = os.path.splitext(args.model)[1].lower()
+    if args.forward is None:
+        args.forward = "auto" if ext == ".mdl" else "+z"
     if ext == ".fbx":
         bones, tris, _ = load_fbx(args.model, args, say)
+    elif ext == ".mdl":
+        bones, tris, facing = load_mdl(args.model, args, say)
+        if args.forward == "auto":
+            args.forward = facing or "+x"
+            say(f"faces {args.forward} (the toes' way from the ankles)")
     else:
         bones, tris, _ = load_gltf(args.model, args, say)
     if not tris:
         sys.exit("no triangles found")
     forward = np.array({"+z": [0, 0, 1], "-z": [0, 0, -1], "+x": [1, 0, 0], "-x": [-1, 0, 0]}[args.forward], dtype=np.float64)
+    # Everything turns to face +Z first, so the model's sides are ±X from here on.
+    if args.forward != "+z":
+        turn = align(forward, [0, 1, 0], [0, 0, 1], [0, 1, 0])
+        for b in bones.values():
+            b["head"] = turn @ b["head"]
+        tris = [(c, q @ turn.T, col) for c, q, col in tris]
+        forward = np.array([0.0, 0.0, 1.0])
+    # Bones to leave out (IK targets, a prop, the guts): their faces go with the nearest
+    # placed bone instead.
+    dropped = {i for i, b in bones.items() if any(d.lower() in b["name"].lower() for d in args.drop)}
+    for i in dropped:
+        say(f"  {bones[i]['name']}: dropped")
 
     overrides = {}
     for m in args.map:
@@ -894,6 +1073,8 @@ def main():
         overrides[bone] = role
     role_of_bone = {}
     for i, b in bones.items():
+        if i in dropped:
+            continue
         if b["name"] in overrides:
             role_of_bone[i] = overrides[b["name"]]
         elif not b.get("mesh_only"):
@@ -923,6 +1104,15 @@ def main():
             primary[r] = i
     missing = [r for r in ROLES if r not in primary]
     if "pelvis" not in primary:
+        # The bones by height, with how many faces hang on each, to write the --map from.
+        on = {i: 0 for i in bones}
+        for corners, _, _ in tris:
+            for c in corners:
+                on[c] = on.get(c, 0) + 1
+        say("no hips bone found; the bones, highest first (x, y, z; faces):")
+        for i, b in sorted(bones.items(), key=lambda kv: -kv[1]["head"][1]):
+            p = bones[b["parent"]]["name"] if b["parent"] is not None else "-"
+            say(f"  {b['name']:24} under {p:24} {b['head'][0]:7.1f} {b['head'][1]:7.1f} {b['head'][2]:7.1f}  faces {on[i]}")
         sys.exit("no hips bone found; give one with --map pelvis=BONE")
     say("bones placed:")
     for i in sorted(bones, key=lambda i: depth_of(i, bones)):
@@ -931,8 +1121,21 @@ def main():
     for r in missing:
         say(f"no bone placed as {r}; its piece is cut by position")
 
-    # Faces to roles by their corners' bones.
-    tris = [(majority([role_up(c) for c in corners]) or "pelvis", q, col) for corners, q, col in tris]
+    # Faces to roles by their corners' bones; a face whose corners hang off no placed bone
+    # (an IK target, a loose root) goes with the placed bone nearest its centre.
+    placed_ids = [i for i in bones if i in role_of_bone]
+    placed_heads = np.array([bones[i]["head"] for i in placed_ids])
+
+    def nearest_role(q):
+        c = q.mean(axis=0)
+        return role_of_bone[placed_ids[int(np.argmin(np.linalg.norm(placed_heads - c, axis=1)))]]
+
+    def role_up_or_none(c):
+        return None if c in dropped else role_up(c)
+
+    if args.drop:
+        tris = [(corners, q, col) for corners, q, col in tris if majority([c in dropped for c in corners]) is not True]
+    tris = [(majority([role_up_or_none(c) for c in corners]) or nearest_role(q), q, col) for corners, q, col in tris]
     all_pos = np.concatenate([q for _, q, _ in tris])
 
     def piece(role):
@@ -1034,11 +1237,14 @@ def main():
         if nxt and not r.startswith(("abdomen", "chest")):
             return head[nxt] - head[r]
         if r.startswith("forearm"):
+            # To the fingertips, but no further than 1.6 upper arms: a sword or a gun in
+            # the hand is not the arm.
             pc = piece(r)
-            along = normalize(head[r] - head[f"upper_arm_{r[-1]}"])
+            upper = head[r] - head[f"upper_arm_{r[-1]}"]
+            along = normalize(upper)
             if len(pc):
-                far = pc[np.argmax(np.dot(pc - head[r], along))]
-                return far - head[r]
+                reach = min(np.max(np.dot(pc - head[r], along)), 1.6 * np.linalg.norm(upper))
+                return along * reach
             return along
         if r.startswith("foot"):
             pc = piece(r)

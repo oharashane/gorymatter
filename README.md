@@ -40,7 +40,7 @@ train/.venv/bin/python train/ppo.py --task walk --mode track --log-std -1.2   # 
 train/.venv/bin/python train/select.py train/runs/<run> [stand|climb|walk]    # every snapshot on its task's tests
 train/.venv/bin/python train/retarget.py 07.asf 07_01.amc --cycle --out clips/walk-07_01.gmcl   # CMU motion capture onto the body
 train/.venv/bin/python train/ppo.py --task walk --mode track --log-std -1.2 --motion clips/walk-07_01.gmcl --share 0.5   # track a recording
-train/.venv/bin/python -I train/body.py model.fbx --out bodies/name.gmbd --height 1.8 --preview name.png   # a rigged model into fourteen physical parts
+train/.venv/bin/python -I train/body.py model.fbx --out bodies/name.gmbd --height 1.8 --preview name.png   # a rigged model into fourteen physical parts; also .glb and GoldSrc .mdl, and bodies/cuts.sh has every cut
 train/.venv/bin/python train/ppo.py --task walk --mode track --log-std -1.2 --motion clips/walk-16_15.gmcl --body bodies/name.gmbd   # train that body
 ```
 

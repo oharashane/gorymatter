@@ -396,38 +396,65 @@ the Quaternius human faces +X (`--forward +x`) and keeps its textures beside the
 (`--texture`), Kenney's figure takes its skin from a separate PNG, the city zombie has one
 material for skin and clothes so the skin texture covers it (flayed, which suits).
 
-**The set** (`bodies/README.md`, all CC0): humans `ps2-man`, `ps2-woman` (PS2 Styled
-Characters, the GTA look), `ww2-soldier`, `quat-human`, `xcvg-person`; zombies
-`city-zombie` (realistic, 24,000 faces), `kenney-zombie` (stylised); robots `evil-cyborg`,
-`kenney-cyborg`. Not cut: LibreQuake's Quake zombie and the PSX skeleton (`.blend` only;
-Blender is needed and the owner could export them), and the chibi packs (Quaternius'
-Ultimate, KayKit, Kenney's others) because the proportions are what he objected to. The
-demo (from version 10) shows each body dropped with its motors off and walking to `16_15` with
-nobody balancing (all fall in about 1.5 s, as the capsule man does).
+**The set** (`bodies/README.md` has every source and licence, `bodies/cuts.sh` every
+cut). From OpenGameArt, CC0: humans `ps2-man`, `ps2-woman` (PS2 Styled Characters, the
+GTA look), `ww2-soldier`, `quat-human`, `xcvg-person`; the zombie `city-zombie`
+(realistic, 24,000 faces); the robot `evil-cyborg`. From LibreQuake, BSD-3, exported from
+their `.blend` sources by the owner (Blender cannot run from here) with
+`train/blend2glb.py`: `lq-zombie`, and the humans and monsters `lq-player`, `lq-soldier`,
+`lq-enforcer`, `lq-knight`, `lq-hknight` (2.1 m), `lq-ogre`. From GameBanana, GoldSrc
+`.mdl` files read directly (bones, palette textures, 3ds Max Biped names): `hl-eric` (a
+Half-Life deathmatch model from 2000, the y2k look), `cs-mercenary` (Counter-Strike 1.6),
+`psx-alien`, `hl-bunnygirl`; each under its author's terms, none shippable without asking,
+and the ones rebuilt from Valve's meshes or ripped from GTA were left out. Dropped on the
+owner's word: Kenney's two figures. Not cut: the chibi packs (the proportions he objected
+to), the Demon Merc (its mesh reaches far past its body), Dr. Doe and the water-cooler
+robot (off the brief). The demo (from version 10) shows each body dropped with its motors
+off and walking to a clip with nobody balancing (all fall in about 1.5 s, as the capsule
+man does).
+
+The cutter grew with the rigs: a model facing ±X is turned to +Z before anything else (its
+sides were mirrored otherwise); `--drop` leaves out IK targets, guts, a held gun or a
+chainsaw and hands their faces to the nearest placed bone; a face on no placed bone goes
+with the nearest bone instead of the pelvis; a forearm reaches no further than 1.6 upper
+arms (the knight's sword is not his arm); a rig with no hips bone lists its bones by height
+so the `--map` list can be written (the grunt's bones are all `Bone.N`).
 
 **Training per body**, the same recipe: humans and robots on `07_01` (the brisk walk he
 called decent human gait), zombies on `16_15` (the one he called excellent zombie gait),
 reach 0.5, an hour each, four at a time (6,600 steps a second each).
 
-**The first four**, an hour each (about 3,850 iterations, 23.7 M decisions), every snapshot
-ranked by `train/select.py` (on their feet, then pose error, then distance nearest the
-clip's) and the pick shipped as `policies/<body>/walk-<clip>.gmpl`:
+**The first nine**, an hour each (about 3,850 iterations and 23.7 M decisions four at a
+time, 2,660 and 16.4 M five at a time), every snapshot ranked by `train/select.py` (on
+their feet, then pose error, then distance nearest the clip's) and the pick shipped as
+`policies/<body>/walk-<clip>.gmpl`:
 
 | body, clip | pick | on their feet, 20 fresh | forward in 10 s (clip's) | pose error, rms | the run's last snapshot |
 |---|---|---|---|---|---|
 | `ps2-man`, 07_01 | 1,120 | 20 of 20 | 3.4 m (13.5 m) | 0.131 rad | 20 of 20, 1.4 m, 0.143 rad |
 | `quat-human`, 07_01 | 1,760 | 20 of 20 | 7.0 m (13.5 m) | 0.140 rad | 20 of 20, 12.3 m, 0.164 rad |
 | `city-zombie`, 16_15 | 1,960 | 20 of 20 | 8.4 m (11.1 m) | 0.146 rad | 20 of 20, 9.3 m, 0.167 rad |
-| `kenney-zombie`, 16_15 | 1,720 | 20 of 20 | 9.5 m (11.1 m) | 0.141 rad | 18 of 20, 8.5 m, 0.165 rad |
+| `kenney-zombie`, 16_15 (since dropped) | 1,720 | 20 of 20 | 9.5 m (11.1 m) | 0.141 rad | 18 of 20, 8.5 m, 0.165 rad |
+| `ps2-woman`, 07_01 | last (2,660) | 20 of 20 | 11.7 m (13.5 m) | 0.135 rad | the pick |
+| `ww2-soldier`, 07_01 | 1,720 | 20 of 20 | 10.5 m (13.5 m) | 0.141 rad | 17 of 20, 9.9 m, 0.157 rad |
+| `xcvg-person`, 07_01 | 1,280 | 20 of 20 | −0.5 m (13.5 m) | 0.128 rad | 20 of 20, −0.1 m, 0.131 rad |
+| `evil-cyborg`, 07_01 | 2,280 | 20 of 20 | 10.5 m (13.5 m) | 0.142 rad | 19 of 20, 10.1 m, 0.150 rad |
+| `kenney-cyborg` | stopped on the owner's word | | | | |
 
 Every body learned to stay up on its own clip within the hour, at pose errors the capsule
-man's walkers reached (0.139 to 0.178 rad). The zombies walk near their clip's speed. The
-PS2 man does not: no snapshot of his run covers more than 3.4 m, and the later ones shuffle
-at a tenth of the clip's speed while standing surely (a run with a longer horizon, or the
-clip slowed, is the thing to try). The Quaternius human's pick is the slow, cleaner one by
-the rule; his snapshots from 2,000 on walk at the clip's speed (10.5 m) at 0.147 rad. The
-demo (version 11) shows each pick under its body. The other five bodies train on `07_01`
-next.
+man's walkers reached (0.139 to 0.178 rad). The zombie, the PS2 woman, the WW2 soldier and
+the cyborg walk near their clip's speed. The PS2 man and the XCVG person do not: no snapshot
+of either run walks, they stand surely and shuffle or sway in place at their best pose error
+(a longer horizon, or the clip slowed, is the thing to try; both have short legs for their
+height). The Quaternius human's pick is the slow, cleaner one by the rule; his snapshots
+from 2,000 on walk at the clip's speed (10.5 m) at 0.147 rad. The demo (version 12) shows
+each pick under its body, with all eighteen bodies dropped and walking to a clip alone.
+
+**Styles for the city zombie**, since he called it great: besides `16_15` at reach 0.5, the
+slow `12_01` and the fast `39_01` (the other two he called excellent zombie gait), the slow
+`104_02`, and `16_15` at reach 0.25 and 1.0; all queued with the LibreQuake bodies (the
+humans on `07_01`, the monsters on `16_15`) and the bunnygirl, five at a time. Results
+follow when they land.
 
 ## What is not in it
 

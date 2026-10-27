@@ -235,6 +235,9 @@ chibi packs (big heads and short legs are what he objected to); running a downlo
 here (not allowed; `.blend`-only models wait for the owner's export).
 
 What the numbers say, per body, is in `docs/learned-motion.md`; which looks right is the
-owner's eye, by homework. Outcome, first four (2026-10-27): every body stays up on its own
-clip within an hour (20 of 20, pose 0.131 to 0.146 rad); the zombies walk near the clip's
-speed, the Quaternius human too from its later snapshots, the PS2 man only shuffles.
+owner's eye, by homework. Outcome, first nine (2026-10-27): every body stays up on its own
+clip within an hour (20 of 20, pose 0.128 to 0.146 rad); the zombie, the PS2 woman, the WW2
+soldier and the cyborg walk near the clip's speed, the Quaternius human from its later
+snapshots, the PS2 man and the XCVG person only shuffle. The owner dropped Kenney's figures,
+asked for the LibreQuake models (exported by him, cut here) and more walking styles for the
+city zombie, and asked about GameBanana's `.mdl` files, which the cutter now reads.

@@ -72,11 +72,15 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - In `Mode::Track` the `Env` owns the clip: a `Pilot` driving an `Env` is `Pilot::for_env`,
   with no tracker of its own, or the clip is applied twice and out of phase (the walker that
   measured 0 of 20 while training saw ten-second episodes).
-- `train/body.py` reads glTF and FBX (binary 7.x and ASCII 6.1) itself; there is no Blender
-  on this machine and running a downloaded one is not allowed. A `.blend`-only model needs
-  the owner to export it. Rigs disagree on names (`--map role=bone`), facing (`--forward`),
-  where textures are (`--texture [MATERIAL=]FILE`) and which figure a file holds (`--mesh`);
-  the `--preview` PNG is the check, and the `bodies placed:` list says where each bone went.
+- `train/body.py` reads glTF, FBX (binary 7.x and ASCII 6.1) and GoldSrc `.mdl` itself;
+  running Blender from here is not allowed, so a `.blend`-only model is exported by the
+  owner (`blender -b FILE --python train/blend2glb.py -- FILE.glb`, his Blender is in
+  `~/.local/opt`). Rigs disagree on names (`--map role=bone`, repeatable per role), facing
+  (`--forward`; a model facing ±X is turned to +Z first or its sides mirror), what to leave
+  out (`--drop` for IK targets, guts, a held gun), where textures are (`--texture
+  [MATERIAL=]FILE`) and which figure a file holds (`--mesh`); the `--preview` PNG is the
+  check, the `bones placed:` list says where each bone went, and a rig with no hips bone
+  gets its bones listed by height to write the `--map` from. `bodies/cuts.sh` is every cut.
 - A replay (format v2) carries its rigid meshes once in a table; a body with 24,000 faces
   is a megabyte and a half per scene as base64.
 - `cargo fmt` before committing.
