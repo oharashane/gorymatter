@@ -307,6 +307,7 @@ fn push_up(strength: f32) -> Result<(), Box<dyn std::error::Error>> {
     let body = h::Body {
         id,
         parts: world.ragdoll(id)?.body_ids().to_vec(),
+        spec: h::default_spec(),
     };
 
     let climbing = Leg {

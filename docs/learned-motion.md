@@ -357,6 +357,58 @@ the person and falling once in twenty, full staying up always and drifting furth
 warm start neither helped nor hurt. Which looks most like a person is the owner's call
 (the demo, scenes "Walk, learned: ...").
 
+## Bodies from models, 2026-10-27
+
+The owner on the eight walkers: "i'm actually very impressed! some are decent human gait,
+some are excellent zombie gait!" and "i'm realizing that i don't care for the human model so
+much. i like the lowpoly roundedness, but the proportions are all wrong, torso too long, legs
+too short". He asked for open models in the look of Half-Life, Counter-Strike and the old
+Grand Theft Autos for humans, Half-Life and Quake for zombies, the Terminator for robots,
+"each with its own learning", the viewer cleared and the old demos archived, and the
+parameters of the walkers he liked as zombies kept for reference. The walkers he called
+zombies were the last three or so in the viewer: `walk-12_01`, `walk-16_15`, `walk-39_01`
+(and the hand-made clip's) at reach 0.5; the recipe is the one above (track mode, log-std
+-1.2, an hour, snapshot every 40), and the clip is the whole difference between them. They
+live in `policies/capsule/`.
+
+**The body became data** (`humanoid::Spec`, `bodies/*.gmbd`): the fourteen parts' shapes,
+places, masses and joint anchors, and a flat-shaded mesh per part; the roles, joints, ranges
+and muscles stay the one humanoid, and muscle stiffness and torque scale with the body's
+mass against the capsule man's 80 kg. Every body stands in the same bind pose, so every clip
+plays on every body unchanged and a policy is trained per body with `--body`; the policy file
+carries it (GMPL version 4). The replay carries each rigid mesh once (format v2, kind 4) and
+the player draws it with its vertex colours.
+
+**The cut** (`train/body.py`): a rigged model (glTF, or FBX through the script's own reader,
+binary 7.x and ASCII 6.1, since there is no Blender here) is read in its bind pose; every
+vertex goes with the bone that weighs most on it, every bone with a role by its name (or
+`--map`), every face with its corners' majority. Each limb is turned from where the rig
+rests to the lab's axis (legs straight down, arms out along X, feet along Z) with the
+model's forward kept forward, so an A-pose rig lands in the T; the torso stays as modelled.
+A capsule is fitted to each piece (radius the 85th percentile of the distance from the
+axis; a box to a foot, with the sole at the lowest vertex), masses are the capsule man's
+fractions of 80 kg scaled by the cube of the height, and each face takes one colour sampled
+over its area from the texture. Rigs vary: the Evil Cyborg weights each whole leg to one
+bone and puts both thigh bones on the midline, so a knee or elbow that sits on its parent
+joint is set halfway along the limb and the faces split there, and hips on the midline are
+set apart to their pieces' centres. The PS2 pack holds two figures in one file (`--mesh`),
+the Quaternius human faces +X (`--forward +x`) and keeps its textures beside the `.blend`
+(`--texture`), Kenney's figure takes its skin from a separate PNG, the city zombie has one
+material for skin and clothes so the skin texture covers it (flayed, which suits).
+
+**The set** (`bodies/README.md`, all CC0): humans `ps2-man`, `ps2-woman` (PS2 Styled
+Characters, the GTA look), `ww2-soldier`, `quat-human`, `xcvg-person`; zombies
+`city-zombie` (realistic, 24,000 faces), `kenney-zombie` (stylised); robots `evil-cyborg`,
+`kenney-cyborg`. Not cut: LibreQuake's Quake zombie and the PSX skeleton (`.blend` only;
+Blender is needed and the owner could export them), and the chibi packs (Quaternius'
+Ultimate, KayKit, Kenney's others) because the proportions are what he objected to. The
+demo (version 10) shows each body dropped with its motors off and walking to `16_15` with
+nobody balancing (all fall in about 1.5 s, as the capsule man does).
+
+**Training per body**, the same recipe: humans and robots on `07_01` (the brisk walk he
+called decent human gait), zombies on `16_15` (the one he called excellent zombie gait),
+reach 0.5, an hour each, four at a time (6,600 steps a second each).
+
 ## What is not in it
 
 Any change to how the body is built; any behaviour on gorymatter.com; the trainer on any

@@ -205,3 +205,34 @@ joint onto this body by `train/retarget.py` into `clips/*.gmcl`, played by the s
 The same day, eight walkers on five recordings and three reaches all walked (20 of 20 but
 two at 19), each in the demo as its own scene for the owner's eye; the numbers are in
 `docs/learned-motion.md`. A policy file now carries its clip and its reach (GMPL version 3).
+
+### D-11 · Bodies are data cut from open models; every body walks on the same clips and its own policy · owner's ask, 2026-10-27
+
+The owner on the eight recorded-motion walkers: "i'm actually very impressed! some are
+decent human gait, some are excellent zombie gait!", then "i don't care for the human model
+so much. i like the lowpoly roundedness, but the proportions are all wrong, torso too long,
+legs too short", "i want more models loaded into the system, each with its own learning. a
+few humans, a few zombies, a few robots", "let's clear out the existing demos and start fresh
+(at least in the viewer, we can archive the data)", humans "that are or look like half life,
+counter strike, or old grand theft auto", zombies "half life and quake", robots "something
+like terminator", and keep the parameters of the zombie-gait walkers for reference.
+
+So the humanoid's build is data (rule 3): `bodies/*.gmbd` carries the fourteen parts' shapes,
+places, masses, joint anchors and a flat-shaded mesh per part, cut from a rigged model by
+`train/body.py` into the lab's bind pose; the joints, ranges (D-09) and muscles stay the one
+humanoid, scaled by mass. A body is fourteen rigid pieces, as the physics is: the model shows
+its joints when it bends, which is the look of the games named, and the gibs are the parts
+themselves (D-10's next step). Clips play on every body unchanged; a policy is trained per
+body and its file names the body (GMPL 4); the demo records every body in `bodies/` dropped,
+walking to a clip alone, and under each walker trained on it. The models are open (CC0, named
+in `bodies/README.md`); the repo stays private (gmgof D-209) and the model files stay out of
+it. The capsule man stays built in, his walkers in `policies/capsule/` for reference, the
+earlier demos as `lab demo legacy` and in `~/Desktop/gorymatter-archive/demo-v9-2026-10-26`.
+
+Ruled out: skinned rendering over the physics (a limb torn off would stretch its skin; the
+rigid pieces are the honest picture, and a skin can come later for the whole body); the
+chibi packs (big heads and short legs are what he objected to); running a downloaded Blender
+here (not allowed; `.blend`-only models wait for the owner's export).
+
+What the numbers say, per body, is in `docs/learned-motion.md`; which looks right is the
+owner's eye, by homework.

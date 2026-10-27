@@ -165,8 +165,13 @@ pub struct Env {
     clip: Option<Clip>,
     /// A correction share given outright (`set_share`), kept across resets.
     share: Option<f32>,
+    /// The body's build (`humanoid::Spec`), `LAB_BODY` or the capsule man unless
+    /// `set_body`; kept across resets.
+    spec: std::sync::Arc<h::Spec>,
     ground: Vec<BodyId>,
     tick: u32,
+    /// The seed this episode's world was built on.
+    seed: u64,
     rng: u64,
     climbed: bool,
     /// The targets of the last decision, for the rate penalty.
@@ -195,15 +200,21 @@ pub fn shove_ramp() -> u32 {
 
 impl Env {
     pub fn new(seed: u64, task: Task, repeat: u32) -> Self {
-        Self::build(seed, task, repeat, None)
+        Self::build(seed, task, repeat, None, h::default_spec())
     }
 
     /// The climb with the step this high every episode, for measuring.
     pub fn with_step(seed: u64, repeat: u32, height: f32) -> Self {
-        Self::build(seed, Task::Climb, repeat, Some(height))
+        Self::build(seed, Task::Climb, repeat, Some(height), h::default_spec())
     }
 
-    fn build(seed: u64, task: Task, repeat: u32, fixed_step: Option<f32>) -> Self {
+    fn build(
+        seed: u64,
+        task: Task,
+        repeat: u32,
+        fixed_step: Option<f32>,
+        spec: std::sync::Arc<h::Spec>,
+    ) -> Self {
         let mut rng = seed ^ 0x9E37_79B9_7F4A_7C15;
         let mut world = env_world().expect("a world");
         let mut ground = vec![floor(&mut world).expect("a floor")];
@@ -223,17 +234,20 @@ impl Env {
                 .expect("a step"),
             );
         }
-        let settings = h::settings(1.0, true);
-        let body = h::spawn(&mut world, &settings, Vec3::ZERO, 0.0).expect("a body");
+        let settings = h::settings_for(&spec, 1.0, true);
+        let body =
+            h::spawn_with(&mut world, spec.clone(), &settings, Vec3::ZERO, 0.0).expect("a body");
         let mut env = Self {
             world,
             body,
+            spec,
             task,
             repeat: repeat.max(1),
             mode: Mode::default(),
             tracker: None,
             ground,
             tick: 0,
+            seed,
             rng,
             climbed: false,
             last_action: vec![0.0; ACT_LEN],
@@ -263,7 +277,8 @@ impl Env {
         let episodes = self.episodes + 1;
         let clip = self.clip.take();
         let share = self.share;
-        *self = Self::build(seed, self.task, self.repeat, self.fixed_step);
+        let spec = self.spec.clone();
+        *self = Self::build(seed, self.task, self.repeat, self.fixed_step, spec);
         self.episodes = episodes;
         self.clip = clip;
         self.share = share;
@@ -310,6 +325,29 @@ impl Env {
         if self.mode == Mode::Track {
             self.set_mode(Mode::Track);
         }
+    }
+
+    /// The body to build from now on: this episode is rebuilt to it at once, on the same
+    /// seed's world as a fresh env would be.
+    pub fn set_body(&mut self, spec: std::sync::Arc<h::Spec>) {
+        if self.spec == spec {
+            return;
+        }
+        let mode = self.mode;
+        let clip = self.clip.take();
+        let share = self.share;
+        let episodes = self.episodes;
+        let seed = self.seed;
+        *self = Self::build(seed, self.task, self.repeat, self.fixed_step, spec);
+        self.episodes = episodes;
+        self.clip = clip;
+        self.share = share;
+        self.set_mode(mode);
+    }
+
+    /// The body's build.
+    pub fn spec(&self) -> &h::Spec {
+        &self.spec
     }
 
     /// The clip being tracked, if any.
@@ -376,7 +414,7 @@ impl Env {
     fn posture(&self, state: &State) -> (f32, f32) {
         let p = state.pos[h::PELVIS];
         let ground = learn::ground_height(&self.world, p.x, p.z, p.y);
-        let tall = ((p.y - ground) / h::PELVIS_HEIGHT).clamp(0.0, 1.2);
+        let tall = ((p.y - ground) / self.spec.pelvis_height).clamp(0.0, 1.2);
         (tall, state.upright())
     }
 
@@ -440,7 +478,7 @@ impl Env {
         let pelvis = state.pos[h::PELVIS];
         ALIVE
             + 3.0 * state.vel[h::PELVIS].z.clamp(-0.5, 0.5)
-            + 2.0 * ((pelvis.y - h::PELVIS_HEIGHT) / step.max(0.01)).clamp(0.0, 1.0)
+            + 2.0 * ((pelvis.y - self.spec.pelvis_height) / step.max(0.01)).clamp(0.0, 1.0)
             - 0.5 * (1.0 - up.max(0.0))
             - effort
     }

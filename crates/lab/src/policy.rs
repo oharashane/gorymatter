@@ -5,11 +5,12 @@
 //! it to its joints' bounds.
 //!
 //! The file is the trainer's to write (`train/ppo.py`) and this to read: the magic `GMPL`,
-//! `u32` version 3, `u32` observation width, `u32` action width, `u32` repeat (physics ticks
+//! `u32` version 4, `u32` observation width, `u32` action width, `u32` repeat (physics ticks
 //! per decision), `u32` mode (`Mode`), `f32` share (how far a tracking correction may reach,
 //! `motion::Tracker::share`), `u32` length and that many bytes of the clip's name (a path
-//! under the repo, `procedural`, or empty for the task's own), `u32` layer count, then per
-//! layer `u32` rows
+//! under the repo, `procedural`, or empty for the task's own), `u32` length and that many
+//! bytes of the body's name (a GMBD path under the repo, or empty for the capsule man;
+//! version 4), `u32` layer count, then per layer `u32` rows
 //! (outputs), `u32` cols (inputs), `rows*cols` little-endian `f32` weights row-major, and
 //! `rows` biases. Version 1 had no mode and reads as `Mode::Targets`. The trainer folds its
 //! observation normalisation into the first layer before writing.
@@ -80,11 +81,14 @@ pub struct Policy {
     /// The clip a tracking policy was trained on, as `motion::Clip::from_name` reads it;
     /// empty for the task's own.
     pub clip: String,
+    /// The body the policy was trained on, as `humanoid::Spec::from_name` reads it; empty
+    /// for the capsule man (every policy before version 4).
+    pub body: String,
     pub layers: Vec<Layer>,
 }
 
 const MAGIC: &[u8; 4] = b"GMPL";
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 
 impl Policy {
     /// Run it. `x.len()` must be `obs_len`; the output is `tanh`-bounded.
@@ -122,6 +126,8 @@ impl Policy {
         out.extend_from_slice(&self.share.to_le_bytes());
         out.extend_from_slice(&(self.clip.len() as u32).to_le_bytes());
         out.extend_from_slice(self.clip.as_bytes());
+        out.extend_from_slice(&(self.body.len() as u32).to_le_bytes());
+        out.extend_from_slice(self.body.as_bytes());
         out.extend_from_slice(&(self.layers.len() as u32).to_le_bytes());
         for l in &self.layers {
             out.extend_from_slice(&(l.rows as u32).to_le_bytes());
@@ -181,6 +187,17 @@ impl Policy {
         } else {
             (crate::motion::SHARE, String::new())
         };
+        let body = if version >= 4 {
+            let len = u32_at(&mut at)?;
+            if len > 256 {
+                return Err(format!("policy: a body name of {len} bytes"));
+            }
+            std::str::from_utf8(take(&mut at, len)?)
+                .map_err(|_| "policy: the body name is not UTF-8".to_string())?
+                .to_string()
+        } else {
+            String::new()
+        };
         let n = u32_at(&mut at)?;
         if n == 0 || n > 16 {
             return Err(format!("policy: {n} layers"));
@@ -228,6 +245,7 @@ impl Policy {
             repeat,
             mode,
             share,
+            body,
             clip,
             layers,
         })
@@ -236,6 +254,11 @@ impl Policy {
     /// The clip this policy tracks, loaded, when it names one.
     pub fn clip_handle(&self) -> Result<Option<crate::motion::Clip>, String> {
         crate::motion::Clip::from_name(&self.clip)
+    }
+
+    /// The body this policy drives, loaded: the capsule man unless it names another.
+    pub fn body_handle(&self) -> Result<std::sync::Arc<crate::humanoid::Spec>, String> {
+        crate::humanoid::Spec::from_name(&self.body).map_err(|e| e.to_string())
     }
 
     pub fn load(path: &Path) -> Result<Self, String> {
@@ -255,6 +278,7 @@ mod tests {
             repeat: 2,
             mode: Mode::Residual,
             share: crate::motion::SHARE,
+            body: String::new(),
             clip: String::new(),
             layers: vec![
                 Layer {

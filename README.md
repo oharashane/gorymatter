@@ -22,6 +22,8 @@ cargo run --release -p lab -- learn        # the learned body: widths, determini
 cargo run --release -p lab -- policy FILE [stand|climb|walk]  # a trained policy on its task's tests
 cargo run --release -p lab -- track [stand|walk]  # a reference clip alone, nobody correcting it
 LAB_CLIP=clips/walk.gmcl cargo run --release -p lab -- track walk   # a recorded clip instead of the procedural one
+LAB_BODY=bodies/ps2-man.gmbd cargo run --release -p lab -- track walk   # on a body cut from a model instead of the capsule man
+cargo run --release -p lab -- demo legacy  # the earlier demos (capsule man, horde, wall, beams) instead of the bodies
 ```
 
 `demo/player/index.html` plays the replays; serve `demo/player` and `demo/replays` from one
@@ -32,18 +34,22 @@ directory (the player fetches `manifest.json` and the `.txt` copies beside it).
 ```
 cargo build --release -p lab --bins                         # the lab and the env server
 cargo run --release -p lab --bin env -- --bench 5           # environments a second across the cores
-python3 -m venv train/.venv && train/.venv/bin/pip install torch numpy
+python3 -m venv train/.venv && train/.venv/bin/pip install torch numpy pillow
 train/.venv/bin/python train/ppo.py --task stand --minutes 60   # writes train/runs/<task>-<stamp>/latest.gmpl
 train/.venv/bin/python train/ppo.py --task walk --mode track --log-std -1.2   # a clip with a learned correction (D-10)
 train/.venv/bin/python train/select.py train/runs/<run> [stand|climb|walk]    # every snapshot on its task's tests
 train/.venv/bin/python train/retarget.py 07.asf 07_01.amc --cycle --out clips/walk-07_01.gmcl   # CMU motion capture onto the body
 train/.venv/bin/python train/ppo.py --task walk --mode track --log-std -1.2 --motion clips/walk-07_01.gmcl --share 0.5   # track a recording
+train/.venv/bin/python -I train/body.py model.fbx --out bodies/name.gmbd --height 1.8 --preview name.png   # a rigged model into fourteen physical parts
+train/.venv/bin/python train/ppo.py --task walk --mode track --log-std -1.2 --motion clips/walk-16_15.gmcl --body bodies/name.gmbd   # train that body
 ```
 
-`policies/` holds the shipped policies; the demo records `stand.gmpl` on the shove ladder,
-`climb.gmpl` on the step, `walk.gmpl` beside the procedural walk it tracks and
-`walk-human.gmpl` beside the recorded one. `clips/` holds the recorded clips (`clips/README.md`:
-the source, the licence, the trials).
+`bodies/` holds the bodies cut from models (`bodies/README.md`: the models, the authors,
+the licences); the capsule man is built in. `policies/<body>/walk*.gmpl` are the walkers
+trained on each body, and the demo records every body dropped, walking to a clip alone, and
+under each of its walkers; `policies/capsule/` keeps the capsule man's walkers for reference
+(`lab demo legacy`), `stand.gmpl` and `climb.gmpl` are his too. `clips/` holds the recorded
+clips (`clips/README.md`: the source, the licence, the trials).
 
 `docs/jolt-spike.md` is the engine decision's evidence; `docs/climb.md` is where the step
 climb stands by hand; `docs/learned-motion.md` is the learned controller.

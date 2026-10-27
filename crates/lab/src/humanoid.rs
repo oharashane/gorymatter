@@ -5,6 +5,13 @@
 //!
 //! Bind pose: standing along +Y, facing +Z, arms out in a T, pelvis at the origin, soles 0.92 m
 //! below it.
+//!
+//! The parts' roles, joints, ranges and muscles are the humanoid; their sizes, masses, places
+//! and looks are a `Spec`, data (`bodies/*.gmbd`, rule 3). The capsule man above is the
+//! built-in `Spec::capsule`; a body cut from a model (`train/body.py`) carries a mesh per part
+//! and sits in the same bind pose, so every clip and every joint convention carries over.
+
+use std::sync::Arc;
 
 use glam::{Quat, Vec3};
 use oxijolt::*;
@@ -32,6 +39,7 @@ pub const SHIN_R: usize = 11;
 pub const FOOT_L: usize = 12;
 pub const FOOT_R: usize = 13;
 
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Geometry {
     /// A capsule along the part's Y axis.
     Capsule { half_height: f32, radius: f32 },
@@ -218,15 +226,18 @@ pub fn stiffness_scale() -> f32 {
     })
 }
 
-fn motor(part: usize, scale: f32) -> MotorSettings {
+/// The motor of `part`'s joint: the muscle table scaled by `LAB_STIFF` and by the body's
+/// mass against the capsule man's, so a lighter body is a lighter person, not a weaker one.
+fn motor(spec: &Spec, part: usize, scale: f32) -> MotorSettings {
     let muscle = muscle(part);
     let k = stiffness_scale();
+    let m = spec.mass / MASS;
     MotorSettings::default()
         .spring(SpringSettings::StiffnessAndDamping {
-            stiffness: muscle.stiffness * k,
-            damping: muscle.damping * k.sqrt(),
+            stiffness: muscle.stiffness * k * m,
+            damping: muscle.damping * k.sqrt() * m,
         })
-        .torque_limits(-muscle.torque * scale, muscle.torque * scale)
+        .torque_limits(-muscle.torque * scale * m, muscle.torque * scale * m)
 }
 
 const X: oxijolt::Vec3 = oxijolt::Vec3::new(1.0, 0.0, 0.0);
@@ -338,19 +349,25 @@ pub fn joint_kind_with(part: usize, ankle_cone: f32) -> Option<JointKind> {
 /// The joint of `part` to its parent, in the bind pose; `None` for the pelvis. `strength`
 /// scales every torque limit (1 is the table above, 0 makes a passive ragdoll).
 pub fn joint(part: usize, strength: f32) -> Option<RagdollJoint> {
-    joint_with(part, strength, ANKLE_CONE)
+    joint_with(&default_spec(), part, strength, ANKLE_CONE)
 }
 
-/// `joint` with the ankle cone given, for the climb's measurements.
-pub fn joint_with(part: usize, strength: f32, ankle_cone: f32) -> Option<RagdollJoint> {
+/// `joint` on `spec`'s anchors with the ankle cone given, for the climb's measurements.
+pub fn joint_with(
+    spec: &Spec,
+    part: usize,
+    strength: f32,
+    ankle_cone: f32,
+) -> Option<RagdollJoint> {
+    let p = spec.parts[part].joint.to_array();
     let cone = |p: [f32; 3], twist_axis, plane_axis, half: f32, twist: f32| {
         RagdollJoint::SwingTwist(
             SwingTwistConstraintSettings::new(at(p), twist_axis, plane_axis)
                 .half_cone_angles(half, half)
                 .twist_limits(-twist, twist)
                 .max_friction_torque(JOINT_FRICTION)
-                .swing_motor(motor(part, strength))
-                .twist_motor(motor(part, strength)),
+                .swing_motor(motor(spec, part, strength))
+                .twist_motor(motor(spec, part, strength)),
         )
     };
     let hinge = |p: [f32; 3], axis, normal, min: f32, max: f32| {
@@ -358,7 +375,7 @@ pub fn joint_with(part: usize, strength: f32, ankle_cone: f32) -> Option<Ragdoll
             HingeConstraintSettings::new(at(p), axis, normal)
                 .limits(min, max)
                 .max_friction_torque(JOINT_FRICTION)
-                .motor(motor(part, strength)),
+                .motor(motor(spec, part, strength)),
         )
     };
     // A six-DOF pyramid: a twist axis, a plane axis, and a limit per rotation axis in the
@@ -390,7 +407,7 @@ pub fn joint_with(part: usize, strength: f32, ankle_cone: f32) -> Option<Ragdoll
         ] {
             s = s
                 .max_friction(axis, JOINT_FRICTION)
-                .motor(axis, motor(part, strength));
+                .motor(axis, motor(spec, part, strength));
         }
         RagdollJoint::SixDof(s)
     };
@@ -406,7 +423,7 @@ pub fn joint_with(part: usize, strength: f32, ankle_cone: f32) -> Option<Ragdoll
             (-HIP_EXTENSION, HIP_FLEXION)
         };
         pyramid(
-            [0.09 * side, -0.11, 0.0],
+            p,
             neg(Y),
             plane,
             (-HIP_TWIST, HIP_TWIST),
@@ -416,9 +433,9 @@ pub fn joint_with(part: usize, strength: f32, ankle_cone: f32) -> Option<Ragdoll
     };
     // The ankle: the shin is the twist axis (up), the plane axis X, so about it toes down
     // is the positive turn; roll is about the cross axis (Z).
-    let ankle = |side: f32| {
+    let ankle = || {
         pyramid(
-            [0.09 * side, -0.86, 0.0],
+            p,
             Y,
             X,
             (-ANKLE_TWIST, ANKLE_TWIST),
@@ -437,7 +454,7 @@ pub fn joint_with(part: usize, strength: f32, ankle_cone: f32) -> Option<Ragdoll
             (-SHOULDER_BACK, SHOULDER_FORWARD)
         };
         pyramid(
-            [0.12 * side, 0.60, 0.0],
+            p,
             if side > 0.0 { X } else { neg(X) },
             Y,
             (-SHOULDER_TWIST, SHOULDER_TWIST),
@@ -446,19 +463,18 @@ pub fn joint_with(part: usize, strength: f32, ankle_cone: f32) -> Option<Ragdoll
         )
     };
     Some(match part {
-        ABDOMEN => cone([0.0, 0.14, 0.0], Y, X, 0.4, 0.26),
-        CHEST => cone([0.0, 0.37, 0.0], Y, X, 0.3, 0.35),
-        HEAD => cone([0.0, 0.73, 0.0], Y, X, 0.6, 0.8),
+        ABDOMEN => cone(p, Y, X, 0.4, 0.26),
+        CHEST => cone(p, Y, X, 0.3, 0.35),
+        HEAD => cone(p, Y, X, 0.6, 0.8),
         UPPER_ARM_L => shoulder(1.0),
         UPPER_ARM_R => shoulder(-1.0),
-        FOREARM_L => hinge([0.39, 0.60, 0.0], neg(Y), X, 0.0, 2.45),
-        FOREARM_R => hinge([-0.39, 0.60, 0.0], Y, neg(X), 0.0, 2.45),
-        SHIN_L => hinge([0.09, -0.50, 0.0], neg(X), neg(Y), -2.45, 0.0),
-        SHIN_R => hinge([-0.09, -0.50, 0.0], neg(X), neg(Y), -2.45, 0.0),
+        FOREARM_L => hinge(p, neg(Y), X, 0.0, 2.45),
+        FOREARM_R => hinge(p, Y, neg(X), 0.0, 2.45),
+        SHIN_L => hinge(p, neg(X), neg(Y), -2.45, 0.0),
+        SHIN_R => hinge(p, neg(X), neg(Y), -2.45, 0.0),
         THIGH_L => hip(1.0),
         THIGH_R => hip(-1.0),
-        FOOT_L => ankle(1.0),
-        FOOT_R => ankle(-1.0),
+        FOOT_L | FOOT_R => ankle(),
         _ => return None,
     })
 }
@@ -472,8 +488,8 @@ pub fn bind_rotation(part: usize) -> Quat {
     }
 }
 
-pub fn shapes() -> Vec<Shape> {
-    PARTS
+pub fn shapes(spec: &Spec) -> Vec<Shape> {
+    spec.parts
         .iter()
         .map(|part| match part.geometry {
             Geometry::Capsule {
@@ -496,22 +512,38 @@ pub fn skeleton() -> Skeleton {
     Skeleton::new(&joints).unwrap()
 }
 
-/// Ragdoll settings with motors scaled by `strength`, feet and shins swept when `sweep_legs`.
+/// Ragdoll settings for the default body (`default_spec`) with motors scaled by `strength`,
+/// feet and shins swept when `sweep_legs`.
 pub fn settings(strength: f32, sweep_legs: bool) -> RagdollSettings {
-    settings_with(strength, sweep_legs, ANKLE_CONE)
+    settings_for(&default_spec(), strength, sweep_legs)
 }
 
 /// `settings` with the ankle cone given.
 pub fn settings_with(strength: f32, sweep_legs: bool, ankle_cone: f32) -> RagdollSettings {
-    let shapes = shapes();
+    settings_for_with(&default_spec(), strength, sweep_legs, ankle_cone)
+}
+
+/// Ragdoll settings for `spec`.
+pub fn settings_for(spec: &Spec, strength: f32, sweep_legs: bool) -> RagdollSettings {
+    settings_for_with(spec, strength, sweep_legs, ANKLE_CONE)
+}
+
+/// `settings_for` with the ankle cone given.
+pub fn settings_for_with(
+    spec: &Spec,
+    strength: f32,
+    sweep_legs: bool,
+    ankle_cone: f32,
+) -> RagdollSettings {
+    let shapes = shapes(spec);
     let parts: Vec<RagdollPart<'_>> = (0..PART_COUNT)
         .map(|i| {
-            let part = &PARTS[i];
+            let part = &spec.parts[i];
             let swept = sweep_legs && matches!(i, SHIN_L | SHIN_R | FOOT_L | FOOT_R);
             let body = BodySettings::new_dynamic()
                 .position(part.centre.into())
                 .rotation(bind_rotation(i).into())
-                .mass(MASS * part.mass_fraction)
+                .mass(spec.mass * part.mass_fraction)
                 .friction(0.9)
                 .linear_damping(0.1)
                 .angular_damping(0.2)
@@ -523,43 +555,385 @@ pub fn settings_with(strength: f32, sweep_legs: bool, ankle_cone: f32) -> Ragdol
             RagdollPart {
                 shape: &shapes[i],
                 body,
-                joint: joint_with(i, strength, ankle_cone),
+                joint: joint_with(spec, i, strength, ankle_cone),
             }
         })
         .collect();
     RagdollSettings::new(&skeleton(), &parts).unwrap()
 }
 
-/// The bind pose with the pelvis at `root`.
-pub fn bind_pose(root: Vec3, yaw: f32) -> SkeletonPose {
+/// The bind pose of `spec` with the pelvis at `root`.
+pub fn bind_pose(spec: &Spec, root: Vec3, yaw: f32) -> SkeletonPose {
     let turn = Quat::from_rotation_y(yaw);
     SkeletonPose {
         root_offset: root.into(),
         joints: (0..PART_COUNT)
             .map(|i| JointTransform {
-                translation: (turn * PARTS[i].centre).into(),
+                translation: (turn * spec.parts[i].centre).into(),
                 rotation: (turn * bind_rotation(i)).into(),
             })
             .collect(),
     }
 }
 
-/// A standing humanoid at `foot_point` (where the soles touch), facing +Z turned by `yaw`.
+/// A standing default-body humanoid at `foot_point` (where the soles touch), facing +Z
+/// turned by `yaw`.
 pub fn spawn(
     world: &mut PhysicsWorld,
     settings: &RagdollSettings,
     foot_point: Vec3,
     yaw: f32,
 ) -> Result<Body, RagdollError> {
-    let root = foot_point + Vec3::new(0.0, PELVIS_HEIGHT + 0.005, 0.0);
-    let id = world.create_ragdoll(settings, Some(&bind_pose(root, yaw)), Activation::Activate)?;
+    spawn_with(world, default_spec(), settings, foot_point, yaw)
+}
+
+/// A standing humanoid built to `spec` (whose `settings` these must be) at `foot_point`.
+pub fn spawn_with(
+    world: &mut PhysicsWorld,
+    spec: Arc<Spec>,
+    settings: &RagdollSettings,
+    foot_point: Vec3,
+    yaw: f32,
+) -> Result<Body, RagdollError> {
+    let root = foot_point + Vec3::new(0.0, spec.pelvis_height + 0.005, 0.0);
+    let id = world.create_ragdoll(
+        settings,
+        Some(&bind_pose(&spec, root, yaw)),
+        Activation::Activate,
+    )?;
     let parts = world.ragdoll(id)?.body_ids().to_vec();
-    Ok(Body { id, parts })
+    Ok(Body { id, parts, spec })
 }
 
 pub struct Body {
     pub id: RagdollId,
     pub parts: Vec<BodyId>,
+    /// What the body was built to.
+    pub spec: Arc<Spec>,
+}
+
+/// A triangle mesh in a part's own frame (metres; the capsule's axis is Y), flat shaded:
+/// every face owns its three vertices, each with a colour.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Mesh {
+    pub vertices: Vec<(Vec3, [u8; 3])>,
+    pub faces: Vec<[u32; 3]>,
+}
+
+/// One part's build: its collision shape and where it sits in the bind pose, its share of
+/// the body's mass, the anchor of its joint to its parent (bind world frame; unused on the
+/// pelvis), the palette colour the player paints a shape with, and the mesh the player draws
+/// instead when the part came from a model.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PartSpec {
+    pub geometry: Geometry,
+    pub centre: Vec3,
+    pub mass_fraction: f32,
+    pub joint: Vec3,
+    pub colour: u8,
+    pub mesh: Option<Mesh>,
+}
+
+/// A body's build: `PART_COUNT` parts in role order (`PARTS`), the whole mass in kg, and
+/// the pelvis origin's height over the soles. The file form is GMBD text:
+///
+/// ```text
+/// gmbd 1 name NAME mass KG pelvis_height M
+/// part ROLE capsule HALF_HEIGHT RADIUS | box HX HY HZ  centre X Y Z  joint X Y Z  mass FRACTION  colour C  vertices NV faces NF
+/// v X Y Z R G B      (NV lines)
+/// f A B C            (NF lines)
+/// ```
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spec {
+    /// The file's path under the repo, or `capsule` for the built-in body.
+    pub name: String,
+    pub mass: f32,
+    pub pelvis_height: f32,
+    pub parts: Vec<PartSpec>,
+}
+
+/// The joint anchors of the capsule man, bind world frame, by part.
+const CAPSULE_JOINTS: [[f32; 3]; PART_COUNT] = [
+    [0.0, 0.0, 0.0],
+    [0.0, 0.14, 0.0],
+    [0.0, 0.37, 0.0],
+    [0.0, 0.73, 0.0],
+    [0.12, 0.60, 0.0],
+    [0.39, 0.60, 0.0],
+    [-0.12, 0.60, 0.0],
+    [-0.39, 0.60, 0.0],
+    [0.09, -0.11, 0.0],
+    [0.09, -0.50, 0.0],
+    [-0.09, -0.11, 0.0],
+    [-0.09, -0.50, 0.0],
+    [0.09, -0.86, 0.0],
+    [-0.09, -0.86, 0.0],
+];
+
+impl Spec {
+    /// The capsule man: `PARTS` as they are, dressed by the player's palette.
+    pub fn capsule() -> Spec {
+        use crate::replay::colour;
+        Spec {
+            name: "capsule".into(),
+            mass: MASS,
+            pelvis_height: PELVIS_HEIGHT,
+            parts: (0..PART_COUNT)
+                .map(|i| PartSpec {
+                    geometry: PARTS[i].geometry,
+                    centre: PARTS[i].centre,
+                    mass_fraction: PARTS[i].mass_fraction,
+                    joint: Vec3::from_array(CAPSULE_JOINTS[i]),
+                    colour: match i {
+                        HEAD | FOREARM_L | FOREARM_R => colour::SKIN,
+                        PELVIS | THIGH_L | THIGH_R | SHIN_L | SHIN_R => colour::TROUSERS,
+                        FOOT_L | FOOT_R => colour::BOOTS,
+                        _ => colour::JACKET,
+                    },
+                    mesh: None,
+                })
+                .collect(),
+        }
+    }
+
+    /// A body by name: empty or `capsule` for the built-in one, else a GMBD path, absolute
+    /// or under the repo.
+    pub fn from_name(name: &str) -> Result<Arc<Spec>, Box<dyn std::error::Error>> {
+        if name.is_empty() || name == "capsule" {
+            return Ok(Arc::new(Spec::capsule()));
+        }
+        let path = std::path::Path::new(name);
+        let full = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            crate::motion::repo_root().join(path)
+        };
+        Ok(Arc::new(Spec::load(&full)?))
+    }
+
+    /// Reads a GMBD file; the spec's name is the path under the repo (or the path given).
+    pub fn load(path: &std::path::Path) -> Result<Spec, Box<dyn std::error::Error>> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| format!("reading body {}: {e}", path.display()))?;
+        let mut spec = Spec::parse(&text).map_err(|e| format!("body {}: {e}", path.display()))?;
+        let root = crate::motion::repo_root();
+        spec.name = match path.canonicalize().ok().and_then(|p| {
+            p.strip_prefix(root.canonicalize().ok()?)
+                .ok()
+                .map(|r| r.to_string_lossy().into_owned())
+        }) {
+            Some(rel) => rel,
+            None => path.to_string_lossy().into_owned(),
+        };
+        Ok(spec)
+    }
+
+    /// The file's text.
+    pub fn to_text(&self) -> String {
+        let mut out = format!(
+            "gmbd 1 name {} mass {} pelvis_height {}\n",
+            self.name, self.mass, self.pelvis_height
+        );
+        for (i, p) in self.parts.iter().enumerate() {
+            let shape = match p.geometry {
+                Geometry::Capsule {
+                    half_height,
+                    radius,
+                } => format!("capsule {half_height} {radius}"),
+                Geometry::Box(h) => format!("box {} {} {}", h.x, h.y, h.z),
+            };
+            let (nv, nf) = p
+                .mesh
+                .as_ref()
+                .map_or((0, 0), |m| (m.vertices.len(), m.faces.len()));
+            out += &format!(
+                "part {} {shape} centre {} {} {} joint {} {} {} mass {} colour {} vertices {nv} faces {nf}\n",
+                PARTS[i].name,
+                p.centre.x,
+                p.centre.y,
+                p.centre.z,
+                p.joint.x,
+                p.joint.y,
+                p.joint.z,
+                p.mass_fraction,
+                p.colour
+            );
+            if let Some(m) = &p.mesh {
+                for (v, c) in &m.vertices {
+                    out += &format!("v {} {} {} {} {} {}\n", v.x, v.y, v.z, c[0], c[1], c[2]);
+                }
+                for f in &m.faces {
+                    out += &format!("f {} {} {}\n", f[0], f[1], f[2]);
+                }
+            }
+        }
+        out
+    }
+
+    pub fn parse(text: &str) -> Result<Spec, String> {
+        let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+        let head: Vec<&str> = lines.next().ok_or("empty")?.split_whitespace().collect();
+        if head.len() < 8 || head[0] != "gmbd" || head[1] != "1" {
+            return Err("not a gmbd 1 header".into());
+        }
+        let field = |key: &str, words: &[&str]| -> Result<String, String> {
+            words
+                .iter()
+                .position(|w| *w == key)
+                .and_then(|i| words.get(i + 1))
+                .map(|s| s.to_string())
+                .ok_or_else(|| format!("missing {key}"))
+        };
+        let num = |key: &str, words: &[&str]| -> Result<f32, String> {
+            field(key, words)?
+                .parse::<f32>()
+                .map_err(|_| format!("bad {key}"))
+        };
+        let mut spec = Spec {
+            name: field("name", &head)?,
+            mass: num("mass", &head)?,
+            pelvis_height: num("pelvis_height", &head)?,
+            parts: Vec::with_capacity(PART_COUNT),
+        };
+        for i in 0..PART_COUNT {
+            let line: Vec<&str> = lines
+                .next()
+                .ok_or_else(|| format!("part {} missing", PARTS[i].name))?
+                .split_whitespace()
+                .collect();
+            if line.first() != Some(&"part") || line.get(1) != Some(&PARTS[i].name) {
+                return Err(format!(
+                    "expected part {} in role order, got {:?}",
+                    PARTS[i].name,
+                    line.get(1)
+                ));
+            }
+            let nums_after = |key: &str, n: usize| -> Result<Vec<f32>, String> {
+                let at = line
+                    .iter()
+                    .position(|w| *w == key)
+                    .ok_or_else(|| format!("part {}: missing {key}", PARTS[i].name))?;
+                (1..=n)
+                    .map(|k| {
+                        line.get(at + k)
+                            .and_then(|s| s.parse::<f32>().ok())
+                            .ok_or_else(|| format!("part {}: bad {key}", PARTS[i].name))
+                    })
+                    .collect()
+            };
+            let geometry = match line.get(2) {
+                Some(&"capsule") => {
+                    let c = nums_after("capsule", 2)?;
+                    Geometry::Capsule {
+                        half_height: c[0],
+                        radius: c[1],
+                    }
+                }
+                Some(&"box") => {
+                    let b = nums_after("box", 3)?;
+                    Geometry::Box(Vec3::new(b[0], b[1], b[2]))
+                }
+                _ => return Err(format!("part {}: no shape", PARTS[i].name)),
+            };
+            let vec = |key: &str| -> Result<Vec3, String> {
+                let v = nums_after(key, 3)?;
+                Ok(Vec3::new(v[0], v[1], v[2]))
+            };
+            let nv = nums_after("vertices", 1)?[0] as usize;
+            let nf = nums_after("faces", 1)?[0] as usize;
+            let mesh = if nf > 0 {
+                let mut m = Mesh {
+                    vertices: Vec::with_capacity(nv),
+                    faces: Vec::with_capacity(nf),
+                };
+                for _ in 0..nv {
+                    let w: Vec<&str> = lines
+                        .next()
+                        .ok_or("vertex missing")?
+                        .split_whitespace()
+                        .collect();
+                    if w.len() < 7 || w[0] != "v" {
+                        return Err("bad vertex line".into());
+                    }
+                    let p = |k: usize| w[k].parse::<f32>().map_err(|_| "bad vertex".to_string());
+                    let c = |k: usize| w[k].parse::<u8>().map_err(|_| "bad colour".to_string());
+                    m.vertices
+                        .push((Vec3::new(p(1)?, p(2)?, p(3)?), [c(4)?, c(5)?, c(6)?]));
+                }
+                for _ in 0..nf {
+                    let w: Vec<&str> = lines
+                        .next()
+                        .ok_or("face missing")?
+                        .split_whitespace()
+                        .collect();
+                    if w.len() < 4 || w[0] != "f" {
+                        return Err("bad face line".into());
+                    }
+                    let ix = |k: usize| -> Result<u32, String> {
+                        let v: u32 = w[k].parse().map_err(|_| "bad face")?;
+                        if v as usize >= nv {
+                            return Err("face past the vertices".into());
+                        }
+                        Ok(v)
+                    };
+                    m.faces.push([ix(1)?, ix(2)?, ix(3)?]);
+                }
+                Some(m)
+            } else {
+                None
+            };
+            spec.parts.push(PartSpec {
+                geometry,
+                centre: vec("centre")?,
+                mass_fraction: nums_after("mass", 1)?[0],
+                joint: vec("joint")?,
+                colour: nums_after("colour", 1)?[0] as u8,
+                mesh,
+            });
+        }
+        if !(spec.mass > 0.0 && spec.pelvis_height > 0.0) {
+            return Err("mass and pelvis_height must be positive".into());
+        }
+        Ok(spec)
+    }
+
+    /// How far below the pelvis origin the soles reach, from the feet's shapes: a check on
+    /// `pelvis_height`.
+    pub fn sole_depth(&self) -> f32 {
+        [FOOT_L, FOOT_R]
+            .iter()
+            .map(|&i| match self.parts[i].geometry {
+                Geometry::Box(h) => -(self.parts[i].centre.y - h.y),
+                Geometry::Capsule {
+                    half_height,
+                    radius,
+                } => -(self.parts[i].centre.y - half_height - radius),
+            })
+            .fold(0.0, f32::max)
+    }
+
+    /// Head top over the soles, metres, from the head's shape.
+    pub fn height(&self) -> f32 {
+        let top = match self.parts[HEAD].geometry {
+            Geometry::Capsule {
+                half_height,
+                radius,
+            } => self.parts[HEAD].centre.y + half_height + radius,
+            Geometry::Box(h) => self.parts[HEAD].centre.y + h.y,
+        };
+        top + self.pelvis_height
+    }
+}
+
+/// The body every scene builds unless told otherwise: `LAB_BODY` (a GMBD path), else the
+/// capsule man.
+pub fn default_spec() -> Arc<Spec> {
+    static SPEC: std::sync::OnceLock<Arc<Spec>> = std::sync::OnceLock::new();
+    SPEC.get_or_init(|| {
+        let name = std::env::var("LAB_BODY").unwrap_or_default();
+        Spec::from_name(name.trim()).unwrap_or_else(|e| panic!("LAB_BODY: {e}"))
+    })
+    .clone()
 }
 
 /// What a tick reads of a body before it decides anything.
@@ -627,5 +1001,55 @@ impl State {
             sum += (self.ang[i] - self.ang[p]).length();
         }
         sum / (PART_COUNT - 1) as f32
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_capsule_man_round_trips_through_its_file_form() {
+        let mut spec = Spec::capsule();
+        spec.parts[HEAD].mesh = Some(Mesh {
+            vertices: vec![
+                (Vec3::new(0.0, 0.1, 0.0), [200, 150, 100]),
+                (Vec3::new(0.1, 0.0, 0.0), [200, 150, 100]),
+                (Vec3::new(0.0, 0.0, 0.1), [200, 150, 100]),
+            ],
+            faces: vec![[0, 1, 2]],
+        });
+        let text = spec.to_text();
+        let back = Spec::parse(&text).expect("a parse");
+        assert_eq!(back, spec);
+        assert!(
+            (spec.sole_depth() - PELVIS_HEIGHT).abs() < 1e-6,
+            "{}",
+            spec.sole_depth()
+        );
+        assert!((spec.height() - 1.92).abs() < 0.01, "{}", spec.height());
+        assert!(Spec::parse("gmbd 2 name x mass 1 pelvis_height 1").is_err());
+        assert!(Spec::parse(&text.replace("part abdomen", "part chest")).is_err());
+    }
+
+    #[test]
+    fn the_capsule_man_builds_as_before_from_its_spec() {
+        let spec = Spec::capsule();
+        for i in 0..PART_COUNT {
+            assert_eq!(spec.parts[i].centre, PARTS[i].centre);
+            assert_eq!(spec.parts[i].geometry, PARTS[i].geometry);
+        }
+        // The anchors sit between the parts they join.
+        for i in 1..PART_COUNT {
+            let p = PARTS[i].parent.unwrap() as usize;
+            let a = spec.parts[i].joint;
+            let lo = spec.parts[i].centre.min(spec.parts[p].centre) - Vec3::splat(0.16);
+            let hi = spec.parts[i].centre.max(spec.parts[p].centre) + Vec3::splat(0.16);
+            assert!(
+                a.cmpge(lo).all() && a.cmple(hi).all(),
+                "{} at {a}",
+                PARTS[i].name
+            );
+        }
     }
 }

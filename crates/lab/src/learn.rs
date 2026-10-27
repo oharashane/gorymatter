@@ -88,7 +88,7 @@ pub fn observe(
         let touching = ground
             .iter()
             .any(|g| world.were_bodies_in_contact(id, *g).unwrap_or(false));
-        let half = match h::PARTS[foot].geometry {
+        let half = match body.spec.parts[foot].geometry {
             h::Geometry::Box(half) => half,
             h::Geometry::Capsule { .. } => Vec3::ZERO,
         };
@@ -562,17 +562,21 @@ pub fn episodes(policy: &Policy, smooth: f32, task: crate::env::Task, n: u32) ->
     episodes_under(Driver::Policy(policy), smooth, task, n)
 }
 
-/// `episodes` under `driver`.
+/// `episodes` under `driver`, on the policy's own body and clip.
 pub fn episodes_under(driver: Driver, smooth: f32, task: crate::env::Task, n: u32) -> Episodes {
-    let (clip, share) = match driver {
-        Driver::Policy(p) => (p.clip_handle().ok().flatten(), Some(p.share)),
-        Driver::Nobody { .. } => (None, None),
+    let (clip, share, body) = match driver {
+        Driver::Policy(p) => (
+            p.clip_handle().ok().flatten(),
+            Some(p.share),
+            p.body_handle().ok(),
+        ),
+        Driver::Nobody { .. } => (None, None, None),
     };
-    episodes_with(driver, smooth, task, n, clip, share)
+    episodes_with(driver, smooth, task, n, clip, share, body)
 }
 
-/// `episodes_under` tracking `clip` with correction share `share`, where given, instead of
-/// the policy's own or the task's.
+/// `episodes_under` tracking `clip` with correction share `share` on `body`, where given,
+/// instead of the policy's own or the task's and the default body.
 pub fn episodes_with(
     driver: Driver,
     smooth: f32,
@@ -580,6 +584,7 @@ pub fn episodes_with(
     n: u32,
     clip: Option<crate::motion::Clip>,
     share: Option<f32>,
+    body: Option<std::sync::Arc<h::Spec>>,
 ) -> Episodes {
     let (mode, repeat) = match driver {
         Driver::Policy(p) => (p.mode, p.repeat),
@@ -598,6 +603,9 @@ pub fn episodes_with(
             }
             _ => crate::env::Env::new(seed, task, repeat),
         };
+        if let Some(b) = body.clone() {
+            env.set_body(b);
+        }
         env.set_mode(mode);
         if let Some(c) = clip.clone() {
             env.set_clip(c);

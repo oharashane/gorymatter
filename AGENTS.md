@@ -18,8 +18,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 2. **The client never links the physics engine.** Physics runs on the server; clients, native
    and browser, render state streams. A replay is a recorded state stream (D-04).
 3. **The engine ships zero hardcoded content.** Creatures, bodies, props, materials and
-   scenarios are data read by name (gmgof D-176 to D-179 carry over). The lab's humanoid is the
-   one exception for now, and it becomes data before any second creature exists.
+   scenarios are data read by name (gmgof D-176 to D-179 carry over). A humanoid's build is a
+   body file (`bodies/*.gmbd`, `humanoid::Spec`); its joints, ranges and muscles are the one
+   humanoid the lab has, and the capsule man is the built-in default.
 4. **Server authoritative and deterministic on one machine.** No wall clock, no `thread_rng`,
    no unordered iteration in simulation code. Thread counts may vary; results may not. The
    lab's determinism scene is the check.
@@ -39,10 +40,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   controllers, the learned body and its training environment (`learn.rs`, `env.rs`), the
   reference clips it tracks (`motion.rs`), and the replay recorder.
 - `clips/`: recorded reference motion (GMCL, radians per action axis) retargeted from CMU
-  motion capture by `train/retarget.py`; `clips/README.md` has the source and the licence. `-- demo` records `demo/replays`; `--bin env` serves environments to the
-  trainer.
-- `train/`: the PPO trainer (`ppo.py`) in its own venv (`train/.venv`, gitignored); runs land
-  in `train/runs/`. A finished policy is a `GMPL` file, data the lab and later the game read.
+  motion capture by `train/retarget.py`; `clips/README.md` has the source and the licence.
+- `bodies/`: humanoids cut from rigged models into the fourteen parts by `train/body.py`
+  (GMBD: shapes, places, masses, joint anchors, a flat-shaded mesh per part);
+  `bodies/README.md` has the models and the licences. `LAB_BODY` picks one for a lab run;
+  a policy file carries its body (GMPL version 4). `-- demo` records `demo/replays`;
+  `--bin env` serves environments to the trainer.
+- `train/`: the PPO trainer (`ppo.py`) in its own venv (`train/.venv`, gitignored: torch,
+  numpy, pillow); runs land in `train/runs/`. A finished policy is a `GMPL` file, data the
+  lab and later the game read. `policies/<body>/` holds a body's shipped walkers,
+  `policies/capsule/` the capsule man's.
 - `demo/player`: the replay player, a prototype viewer until the real client plays replays.
 - `docs/`: findings and design notes. `docs/jolt-spike.md` is why the engine is Jolt.
 
@@ -65,4 +72,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - In `Mode::Track` the `Env` owns the clip: a `Pilot` driving an `Env` is `Pilot::for_env`,
   with no tracker of its own, or the clip is applied twice and out of phase (the walker that
   measured 0 of 20 while training saw ten-second episodes).
+- `train/body.py` reads glTF and FBX (binary 7.x and ASCII 6.1) itself; there is no Blender
+  on this machine and running a downloaded one is not allowed. A `.blend`-only model needs
+  the owner to export it. Rigs disagree on names (`--map role=bone`), facing (`--forward`),
+  where textures are (`--texture [MATERIAL=]FILE`) and which figure a file holds (`--mesh`);
+  the `--preview` PNG is the check, and the `bodies placed:` list says where each bone went.
+- A replay (format v2) carries its rigid meshes once in a table; a body with 24,000 faces
+  is a megabyte and a half per scene as base64.
 - `cargo fmt` before committing.

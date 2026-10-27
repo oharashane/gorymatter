@@ -4,18 +4,22 @@
 //! endian:
 //!
 //! ```text
-//! "GMRP" u32 version=1  f32 dt  u32 frames  u32 bodies  f32 pos_scale
+//! "GMRP" u32 version=2  f32 dt  u32 frames  u32 bodies  f32 pos_scale
+//! u32 meshes  meshes × { u32 vertices  u32 faces
+//!                        vertices × { f32 pos×3  u8 rgb  u8 pad }  faces × u32 index×3 }
 //! bodies × { u8 kind  u8 colour  u8 flags  u8 pad  f32 a  f32 b  f32 c
-//!            [static: f32 pos×3  f32 rot×4]  [mesh: u32 index × 3 × faces] }
+//!            [static: f32 pos×3  f32 rot×4]  [soft: u32 index × 3 × faces] }
 //! frames × { every non-static body in order:
 //!            rigid: i16 pos×3 (÷ pos_scale)  i16 rot×4 (÷ 32767)
-//!            mesh:  i16 pos×3 per vertex }
+//!            soft:  i16 pos×3 per vertex }
 //! ```
 //!
 //! kind 0 is a box (a, b, c = half extents), 1 a capsule along Y (a = half height of the
-//! cylinder, b = radius), 2 a sphere (a = radius), 3 a mesh (a = vertices, b = faces). Flag
-//! bit 0 marks a static body, whose pose is written once in the table. Positions are 16-bit
-//! integers in units of `pos_scale` metres, so 0.002 covers ±65 m at 2 mm.
+//! cylinder, b = radius), 2 a sphere (a = radius), 3 a soft mesh whose vertices are in every
+//! frame (a = vertices, b = faces), 4 a rigid mesh from the mesh table (a = its index),
+//! posed like a box. Flag bit 0 marks a static body, whose pose is written once in the
+//! table. Positions are 16-bit integers in units of `pos_scale` metres, so 0.002 covers
+//! ±65 m at 2 mm. Version 1 had no mesh table and no kind 4.
 
 use std::io::Write;
 
@@ -29,6 +33,8 @@ pub enum Kind {
     Box,
     Capsule,
     Sphere,
+    /// A rigid mesh: the index into the recorder's mesh table.
+    Mesh(u32),
 }
 
 enum Tracked {
@@ -56,6 +62,9 @@ const PARKED_Y: i16 = -32767;
 pub struct Recorder {
     dt: f32,
     pos_scale: f32,
+    /// Rigid meshes bodies of `Kind::Mesh` share, each written once; keyed by the body
+    /// spec's name and part.
+    meshes: Vec<(String, usize, h::Mesh)>,
     bodies: Vec<Tracked>,
     /// Per frame, the values of the bodies that existed then, in body order.
     frames: Vec<Vec<i16>>,
@@ -85,6 +94,7 @@ impl Recorder {
         Recorder {
             dt,
             pos_scale,
+            meshes: Vec::new(),
             bodies: Vec::new(),
             frames: Vec::new(),
             captions: Vec::new(),
@@ -134,21 +144,39 @@ impl Recorder {
         });
     }
 
-    /// Every part of a humanoid, coloured as a figure with `jacket`.
+    /// Every part of a humanoid: a part with a mesh is drawn as it, the rest as their
+    /// shapes in the spec's colours, a jacket-coloured part in `jacket` (a crowd's variety).
     pub fn humanoid(&mut self, body: &Body, jacket: u8) {
-        for (i, part) in h::PARTS.iter().enumerate() {
-            let (kind, dims) = match part.geometry {
-                Geometry::Capsule {
-                    half_height,
-                    radius,
-                } => (Kind::Capsule, [half_height, radius, 0.0]),
-                Geometry::Box(half) => (Kind::Box, [half.x, half.y, half.z]),
+        let spec = &body.spec;
+        for (i, part) in spec.parts.iter().enumerate() {
+            let (kind, dims) = match (&part.mesh, part.geometry) {
+                (Some(mesh), _) => {
+                    let at = match self
+                        .meshes
+                        .iter()
+                        .position(|(name, p, _)| *name == spec.name && *p == i)
+                    {
+                        Some(at) => at,
+                        None => {
+                            self.meshes.push((spec.name.clone(), i, mesh.clone()));
+                            self.meshes.len() - 1
+                        }
+                    };
+                    (Kind::Mesh(at as u32), [at as f32, 0.0, 0.0])
+                }
+                (
+                    None,
+                    Geometry::Capsule {
+                        half_height,
+                        radius,
+                    },
+                ) => (Kind::Capsule, [half_height, radius, 0.0]),
+                (None, Geometry::Box(half)) => (Kind::Box, [half.x, half.y, half.z]),
             };
-            let colour = match i {
-                h::HEAD | h::FOREARM_L | h::FOREARM_R => colour::SKIN,
-                h::PELVIS | h::THIGH_L | h::THIGH_R | h::SHIN_L | h::SHIN_R => colour::TROUSERS,
-                h::FOOT_L | h::FOOT_R => colour::BOOTS,
-                _ => jacket,
+            let colour = if part.colour == colour::JACKET {
+                jacket
+            } else {
+                part.colour
             };
             self.rigid(body.parts[i], kind, dims, colour);
         }
@@ -206,15 +234,31 @@ impl Recorder {
         self.frames.push(frame);
     }
 
-    /// Bytes of the replay in format v1.
+    /// Bytes of the replay in format v2.
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::new();
         out.extend_from_slice(b"GMRP");
-        out.extend_from_slice(&1u32.to_le_bytes());
+        out.extend_from_slice(&2u32.to_le_bytes());
         out.extend_from_slice(&self.dt.to_le_bytes());
         out.extend_from_slice(&(self.frames.len() as u32).to_le_bytes());
         out.extend_from_slice(&(self.bodies.len() as u32).to_le_bytes());
         out.extend_from_slice(&self.pos_scale.to_le_bytes());
+        out.extend_from_slice(&(self.meshes.len() as u32).to_le_bytes());
+        for (_, _, mesh) in &self.meshes {
+            out.extend_from_slice(&(mesh.vertices.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(mesh.faces.len() as u32).to_le_bytes());
+            for (v, c) in &mesh.vertices {
+                for x in [v.x, v.y, v.z] {
+                    out.extend_from_slice(&x.to_le_bytes());
+                }
+                out.extend_from_slice(&[c[0], c[1], c[2], 0]);
+            }
+            for f in &mesh.faces {
+                for i in f {
+                    out.extend_from_slice(&i.to_le_bytes());
+                }
+            }
+        }
         for body in &self.bodies {
             match body {
                 Tracked::Rigid {
@@ -228,6 +272,7 @@ impl Recorder {
                         Kind::Box => 0u8,
                         Kind::Capsule => 1,
                         Kind::Sphere => 2,
+                        Kind::Mesh(_) => 4,
                     };
                     out.extend_from_slice(&[kind, *colour, fixed.is_some() as u8, 0]);
                     for d in dims {

@@ -67,7 +67,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 control::drive(&mut world, &body, &state, &desired)?;
             } else {
-                let pose = h::bind_pose(state.pos[0], 0.0);
+                let pose = h::bind_pose(&body.spec, state.pos[0], 0.0);
                 world
                     .ragdoll_mut(body.id)?
                     .drive_to_pose_using_motors(&pose)?;

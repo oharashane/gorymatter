@@ -2,6 +2,7 @@
 //! from what was measured in the run, never from what was expected of it.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use glam::Vec3;
 use oxijolt::*;
@@ -29,6 +30,12 @@ struct Scene {
 
 fn standing(state: &State) -> bool {
     state.upright() > 0.85 && state.pos[h::HEAD].y > 1.5
+}
+
+/// `standing` for a body of any height: the head at four fifths of where it stands.
+fn standing_for(state: &State, spec: &h::Spec) -> bool {
+    let head_up = spec.parts[h::HEAD].centre.y + spec.pelvis_height;
+    state.upright() > 0.85 && state.pos[h::HEAD].y > 0.8 * head_up
 }
 
 /// One humanoid stands, then takes three shoves. The captions say what happened.
@@ -288,11 +295,12 @@ fn learned_climb() -> Result<Scene, Box<dyn std::error::Error>> {
     })
 }
 
-/// The walking policies the demo shows: every `policies/walk*.gmpl`, in name order. Each
-/// carries the clip it tracks and its correction share (GMPL version 3); a version 2 file
-/// tracks the procedural walk.
+/// The capsule man's walking policies, kept for reference in `policies/capsule/walk*.gmpl`
+/// (the earlier demos' walkers, `lab demo legacy`), in name order. Each carries the clip it
+/// tracks and its correction share (GMPL version 3); a version 2 file tracks the procedural
+/// walk.
 pub fn walk_policy_paths() -> Vec<std::path::PathBuf> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../policies");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../policies/capsule");
     let mut out: Vec<_> = std::fs::read_dir(&dir)
         .map(|d| {
             d.filter_map(|e| e.ok().map(|e| e.path()))
@@ -331,6 +339,7 @@ fn record_walk(
     open: &str,
     clip: Option<Clip>,
     share: Option<f32>,
+    body: Option<Arc<h::Spec>>,
 ) -> Result<(Recorder, f32, f32, bool), Box<dyn std::error::Error>> {
     use crate::env::{Env, Task};
     let (mode, repeat) = match driver {
@@ -338,6 +347,9 @@ fn record_walk(
         learn::Driver::Nobody { mode, repeat } => (mode, repeat),
     };
     let mut env = Env::new(seed, Task::Walk, repeat);
+    if let Some(b) = body {
+        env.set_body(b);
+    }
     env.set_mode(mode);
     if let Some(c) = clip {
         env.set_clip(c);
@@ -369,13 +381,23 @@ fn record_walk(
     }
     let state = State::read(&env.world, &env.body);
     let went = state.pos[h::PELVIS].z;
-    let up = standing(&state);
+    let up = standing_for(&state, env.spec());
     Ok((rec, t, went, up))
 }
 
 /// A clip fed straight to the motors, nobody balancing: what animation alone does to a
 /// body that is fully physical.
 fn clip_alone(clip: Clip, id: String, title: String) -> Result<Scene, Box<dyn std::error::Error>> {
+    clip_alone_on(None, clip, id, title)
+}
+
+/// `clip_alone` on `body` (the default body when `None`).
+fn clip_alone_on(
+    body: Option<Arc<h::Spec>>,
+    clip: Clip,
+    id: String,
+    title: String,
+) -> Result<Scene, Box<dyn std::error::Error>> {
     let driver = learn::Driver::Nobody {
         mode: crate::policy::Mode::Track,
         repeat: 2,
@@ -388,7 +410,7 @@ fn clip_alone(clip: Clip, id: String, title: String) -> Result<Scene, Box<dyn st
             "A walk cycle, hand-made with human amplitudes, fed straight to the motors. Nothing balances it."
         }
     };
-    let (mut rec, t, went, up) = record_walk(driver, 10_000, what, Some(clip.clone()), None)?;
+    let (mut rec, t, went, up) = record_walk(driver, 10_000, what, Some(clip.clone()), None, body)?;
     let verdict = if up {
         format!("Still up after {t:.1} s, {went:.2} m along.")
     } else {
@@ -420,6 +442,8 @@ fn learned_walker(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
     let policy = Policy::load(path)?;
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("walk");
     let clip = policy.clip_handle()?.unwrap_or_else(|| Task::Walk.clip());
+    let body = policy.body_handle()?;
+    let body_name = body_stem(&body);
     let fresh = learn::episodes(&policy, 1.0, Task::Walk, 20);
     let (mut rec, t, went, up) = record_walk(
         learn::Driver::Policy(&policy),
@@ -427,6 +451,7 @@ fn learned_walker(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
         "The same clip, with a policy trained in this physics turning each joint a little further to keep the body up and at speed.",
         Some(clip.clone()),
         Some(policy.share),
+        Some(body.clone()),
     )?;
     let verdict = if up {
         format!(
@@ -438,10 +463,11 @@ fn learned_walker(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
     };
     rec.caption(t - 0.05, verdict.clone());
     Ok(Scene {
-        id: Box::leak(format!("learned-{}", slug(stem)).into_boxed_str()),
+        id: Box::leak(format!("learned-{}-{}", slug(&body_name), slug(stem)).into_boxed_str()),
         title: Box::leak(
             format!(
-                "Walk, learned: {}, reach {:.2}{}",
+                "{}: walk, learned on {}, reach {:.2}{}",
+                body_name,
                 match &clip {
                     Clip::Data(d) => Path::new(&d.name)
                         .file_stem()
@@ -716,10 +742,126 @@ fn beams() -> Result<Scene, Box<dyn std::error::Error>> {
     })
 }
 
-pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    std::fs::create_dir_all(out_dir)?;
-    let mut entries = Vec::new();
-    type Build = Box<dyn Fn() -> Result<Scene, Box<dyn std::error::Error>>>;
+/// The bodies the demo shows: every `bodies/*.gmbd`, in name order. The capsule man has no
+/// file and is not shown; his policies stay in `policies/capsule` for reference.
+pub fn body_paths() -> Vec<std::path::PathBuf> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bodies");
+    let mut out: Vec<_> = std::fs::read_dir(&dir)
+        .map(|d| {
+            d.filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().is_some_and(|x| x == "gmbd"))
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort();
+    out
+}
+
+/// A body's short name: its file's stem (`capsule` for the built-in one).
+fn body_stem(spec: &h::Spec) -> String {
+    Path::new(&spec.name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(&spec.name)
+        .to_string()
+}
+
+/// The walking policies of a body: `policies/<body>/walk*.gmpl`, in name order.
+fn walk_policies_for(body: &str) -> Vec<std::path::PathBuf> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../policies")
+        .join(body);
+    let mut out: Vec<_> = std::fs::read_dir(&dir)
+        .map(|d| {
+            d.filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| {
+                    p.extension().is_some_and(|x| x == "gmpl")
+                        && p.file_stem()
+                            .and_then(|s| s.to_str())
+                            .is_some_and(|s| s.starts_with("walk"))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort();
+    out
+}
+
+/// A body with its motors off, dropped from half a metre with a push: what it is made of,
+/// and what it does with nothing driving it.
+fn dropped(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
+    let spec = Arc::new(h::Spec::load(path)?);
+    let name = body_stem(&spec);
+    let mut world = new_world(1)?;
+    floor(&mut world)?;
+    let settings = h::settings_for(&spec, 0.0, true);
+    let body = h::spawn_with(
+        &mut world,
+        spec.clone(),
+        &settings,
+        Vec3::new(0.0, 0.5, 0.0),
+        0.5,
+    )?;
+    let faces: usize = spec
+        .parts
+        .iter()
+        .map(|p| p.mesh.as_ref().map_or(0, |m| m.faces.len()))
+        .sum();
+    let mut rec = Recorder::new(DT, 0.001);
+    rec.humanoid(&body, colour::JACKET);
+    rec.caption(
+        0.0,
+        format!(
+            "{name}: fourteen rigid pieces cut from the model, {:.2} m tall, {:.0} kg, {faces} faces. Motors off. Dropped from half a metre with a shove.",
+            spec.height(),
+            spec.mass
+        ),
+    );
+    if let Ok(mut b) = world.body_mut(body.parts[h::CHEST]) {
+        let _ = b.add_impulse(oxijolt::Vec3::new(-20.0, 0.0, 30.0));
+    }
+    let mut still_since: Option<f32> = None;
+    let mut rested_at: Option<f32> = None;
+    let frames = (5.0 / DT) as usize;
+    for tick in 0..frames {
+        rec.capture(&world);
+        assert!(world.step(DT)?.is_complete());
+        let t = (tick + 1) as f32 * DT;
+        let state = State::read(&world, &body);
+        let fastest = state.vel.iter().map(|v| v.length()).fold(0.0, f32::max);
+        if fastest < 0.05 {
+            still_since.get_or_insert(t);
+            if rested_at.is_none() && t - still_since.unwrap() > 0.5 {
+                rested_at = Some(still_since.unwrap());
+            }
+        } else {
+            still_since = None;
+        }
+    }
+    let verdict = match rested_at {
+        Some(t) => format!("At rest after {t:.1} s."),
+        None => "Still moving after 5 s.".to_string(),
+    };
+    rec.caption(4.95, verdict.clone());
+    Ok(Scene {
+        id: Box::leak(format!("body-{}", slug(&name)).into_boxed_str()),
+        title: Box::leak(format!("{name}: dropped").into_boxed_str()),
+        blurb: format!(
+            "{name} with the motors off, dropped from half a metre: {:.2} m tall, {:.0} kg, {faces} faces in fourteen rigid pieces. {verdict}",
+            spec.height(),
+            spec.mass
+        ),
+        target: [0.0, 0.5, 0.0],
+        distance: 3.2,
+        height: 1.0,
+        follow: false,
+        recorder: rec,
+    })
+}
+
+/// The scenes of the earlier demos (the capsule man, the horde, the wall, the beams), kept
+/// recordable as `lab demo legacy`.
+fn legacy_builders() -> Vec<(String, Build)> {
     let plain = |f: fn() -> Result<Scene, Box<dyn std::error::Error>>| -> Build { Box::new(f) };
     let mut builders: Vec<(String, Build)> = vec![
         ("stand".into(), plain(stand)),
@@ -732,8 +874,9 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     if climb_policy_path().exists() {
         builders.insert(3, ("learned-climb".into(), plain(learned_climb)));
     }
-    // The walks: every clip the walking policies track, alone, then every policy, before
-    // the horde.
+    if stand_policy_path().exists() {
+        builders.insert(1, ("learned".into(), plain(learned_stand)));
+    }
     let mut at = builders
         .iter()
         .position(|(n, _)| n == "horde")
@@ -790,15 +933,95 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         );
         at += 1;
     }
-    if stand_policy_path().exists() {
-        builders.insert(1, ("learned".into(), plain(learned_stand)));
-    } else {
-        println!(
-            "no {} yet: the learned stander is not recorded",
-            stand_policy_path().display()
-        );
+    builders
+}
+
+/// The demo: every body in `bodies/`, dropped, then a recorded walk fed to its motors
+/// alone, then every walking policy trained on it.
+fn body_builders() -> Vec<(String, Build)> {
+    let mut builders: Vec<(String, Build)> = Vec::new();
+    for path in body_paths() {
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("body")
+            .to_string();
+        let p = path.clone();
+        builders.push((
+            format!("body-{}", slug(&stem)),
+            Box::new(move || dropped(&p)),
+        ));
+        let policies = walk_policies_for(&stem);
+        let mut clips: Vec<(String, Clip)> = Vec::new();
+        for p in &policies {
+            if let Ok(policy) = Policy::load(p) {
+                if let Ok(Some(c)) = policy.clip_handle() {
+                    let key = c.file_name();
+                    if !clips.iter().any(|(k, _)| *k == key) {
+                        clips.push((key, c));
+                    }
+                }
+            }
+        }
+        if clips.is_empty() {
+            if let Ok(Some(c)) = Clip::from_name(DEFAULT_CLIP) {
+                clips.push((c.file_name(), c));
+            }
+        }
+        for (key, clip) in clips {
+            let clip_stem = Path::new(&key)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(&key)
+                .trim_start_matches("walk-")
+                .to_string();
+            let id = format!("clip-{}-{}", slug(&stem), slug(&clip_stem));
+            let title = format!("{stem}: {clip_stem} alone, nobody balancing");
+            let p = path.clone();
+            builders.push((
+                id.clone(),
+                Box::new(move || {
+                    let spec = Arc::new(h::Spec::load(&p)?);
+                    clip_alone_on(Some(spec), clip.clone(), id.clone(), title.clone())
+                }),
+            ));
+        }
+        for p in policies {
+            let pstem = p
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("walk")
+                .to_string();
+            builders.push((
+                format!("learned-{}-{}", slug(&stem), slug(&pstem)),
+                Box::new(move || learned_walker(&p)),
+            ));
+        }
     }
-    let only = std::env::args().nth(2);
+    builders
+}
+
+/// The recording a body walks to when no policy has been trained on it yet.
+const DEFAULT_CLIP: &str = "clips/walk-16_15.gmcl";
+
+type Build = Box<dyn Fn() -> Result<Scene, Box<dyn std::error::Error>>>;
+
+/// Records the demo to `out_dir`: every body's scenes (`lab demo`), one scene by id
+/// (`lab demo ID`), or the earlier demos' scenes (`lab demo legacy`).
+pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(out_dir)?;
+    let mut entries = Vec::new();
+    let arg = std::env::args().nth(2);
+    let legacy = arg.as_deref() == Some("legacy");
+    let builders = if legacy {
+        legacy_builders()
+    } else {
+        body_builders()
+    };
+    if builders.is_empty() {
+        println!("no bodies in bodies/: nothing to record");
+    }
+    let only = if legacy { None } else { arg };
     for (name, build) in builders {
         if let Some(only) = &only {
             if *only != name {
