@@ -163,6 +163,8 @@ pub struct Env {
     tracker: Option<Tracker>,
     /// A clip given outright (`set_clip`), kept across resets; else the task's own.
     clip: Option<Clip>,
+    /// A correction share given outright (`set_share`), kept across resets.
+    share: Option<f32>,
     ground: Vec<BodyId>,
     tick: u32,
     rng: u64,
@@ -239,6 +241,7 @@ impl Env {
             fixed_step,
             episodes: 0,
             clip: None,
+            share: None,
         };
         // Settle under the standing controller, then a nudge the policy must absorb.
         let mut target = Target::standing(Vec3::ZERO);
@@ -259,9 +262,11 @@ impl Env {
         let mode = self.mode;
         let episodes = self.episodes + 1;
         let clip = self.clip.take();
+        let share = self.share;
         *self = Self::build(seed, self.task, self.repeat, self.fixed_step);
         self.episodes = episodes;
         self.clip = clip;
+        self.share = share;
         self.set_mode(mode);
         self.observe()
     }
@@ -279,10 +284,23 @@ impl Env {
                 } else {
                     0.0
                 };
-                Some(Tracker::new(clip, phase))
+                let t = Tracker::new(clip, phase);
+                Some(match self.share {
+                    Some(s) => t.with_share(s),
+                    None => t,
+                })
             }
             _ => None,
         };
+    }
+
+    /// The correction share to use instead of the process default, from now and after
+    /// every reset.
+    pub fn set_share(&mut self, share: f32) {
+        self.share = Some(share);
+        if self.mode == Mode::Track {
+            self.set_mode(Mode::Track);
+        }
     }
 
     /// The clip to track instead of the task's own, from now and after every reset

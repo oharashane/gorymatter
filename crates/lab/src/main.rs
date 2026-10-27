@@ -71,6 +71,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         );
                     }
                     env::Task::Walk => {
+                        if policy.mode == policy::Mode::Track {
+                            let clip = policy.clip_handle()?.unwrap_or_else(|| task.clip());
+                            println!(
+                                "tracking {} with a correction share of {:.2}",
+                                clip.name(),
+                                policy.share
+                            );
+                        }
                         let e = learn::episodes(&policy, smooth, task, 20);
                         println!("walk, 20 fresh episodes: {}", walked(&e));
                     }

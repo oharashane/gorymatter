@@ -5,8 +5,11 @@
 //! it to its joints' bounds.
 //!
 //! The file is the trainer's to write (`train/ppo.py`) and this to read: the magic `GMPL`,
-//! `u32` version 2, `u32` observation width, `u32` action width, `u32` repeat (physics ticks
-//! per decision), `u32` mode (`Mode`), `u32` layer count, then per layer `u32` rows
+//! `u32` version 3, `u32` observation width, `u32` action width, `u32` repeat (physics ticks
+//! per decision), `u32` mode (`Mode`), `f32` share (how far a tracking correction may reach,
+//! `motion::Tracker::share`), `u32` length and that many bytes of the clip's name (a path
+//! under the repo, `procedural`, or empty for the task's own), `u32` layer count, then per
+//! layer `u32` rows
 //! (outputs), `u32` cols (inputs), `rows*cols` little-endian `f32` weights row-major, and
 //! `rows` biases. Version 1 had no mode and reads as `Mode::Targets`. The trainer folds its
 //! observation normalisation into the first layer before writing.
@@ -71,11 +74,17 @@ pub struct Policy {
     /// Physics ticks each decision is held for.
     pub repeat: u32,
     pub mode: Mode,
+    /// A tracking policy's reach past its clip (`motion::Tracker::share`); 0.5 before
+    /// version 3.
+    pub share: f32,
+    /// The clip a tracking policy was trained on, as `motion::Clip::from_name` reads it;
+    /// empty for the task's own.
+    pub clip: String,
     pub layers: Vec<Layer>,
 }
 
 const MAGIC: &[u8; 4] = b"GMPL";
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 
 impl Policy {
     /// Run it. `x.len()` must be `obs_len`; the output is `tanh`-bounded.
@@ -107,10 +116,13 @@ impl Policy {
             self.act_len as u32,
             self.repeat,
             self.mode as u32,
-            self.layers.len() as u32,
         ] {
             out.extend_from_slice(&v.to_le_bytes());
         }
+        out.extend_from_slice(&self.share.to_le_bytes());
+        out.extend_from_slice(&(self.clip.len() as u32).to_le_bytes());
+        out.extend_from_slice(self.clip.as_bytes());
+        out.extend_from_slice(&(self.layers.len() as u32).to_le_bytes());
         for l in &self.layers {
             out.extend_from_slice(&(l.rows as u32).to_le_bytes());
             out.extend_from_slice(&(l.cols as u32).to_le_bytes());
@@ -138,9 +150,9 @@ impl Policy {
             return Err("policy: not a GMPL file".into());
         }
         let version = u32_at(&mut at)?;
-        if version != 1 && version != VERSION as usize {
+        if version == 0 || version > VERSION as usize {
             return Err(format!(
-                "policy: version {version}, this reads 1 and {VERSION}"
+                "policy: version {version}, this reads 1 to {VERSION}"
             ));
         }
         let obs_len = u32_at(&mut at)?;
@@ -151,6 +163,23 @@ impl Policy {
         } else {
             let code = u32_at(&mut at)? as u32;
             Mode::from_code(code).ok_or_else(|| format!("policy: mode {code}"))?
+        };
+        let (share, clip) = if version >= 3 {
+            let s = take(&mut at, 4)?;
+            let share = f32::from_le_bytes([s[0], s[1], s[2], s[3]]);
+            if !(0.0..=1.0).contains(&share) {
+                return Err(format!("policy: a share of {share}"));
+            }
+            let len = u32_at(&mut at)?;
+            if len > 256 {
+                return Err(format!("policy: a clip name of {len} bytes"));
+            }
+            let name = std::str::from_utf8(take(&mut at, len)?)
+                .map_err(|_| "policy: the clip name is not UTF-8".to_string())?
+                .to_string();
+            (share, name)
+        } else {
+            (crate::motion::SHARE, String::new())
         };
         let n = u32_at(&mut at)?;
         if n == 0 || n > 16 {
@@ -198,8 +227,15 @@ impl Policy {
             act_len,
             repeat,
             mode,
+            share,
+            clip,
             layers,
         })
+    }
+
+    /// The clip this policy tracks, loaded, when it names one.
+    pub fn clip_handle(&self) -> Result<Option<crate::motion::Clip>, String> {
+        crate::motion::Clip::from_name(&self.clip)
     }
 
     pub fn load(path: &Path) -> Result<Self, String> {
@@ -218,6 +254,8 @@ mod tests {
             act_len: 1,
             repeat: 2,
             mode: Mode::Residual,
+            share: crate::motion::SHARE,
+            clip: String::new(),
             layers: vec![
                 Layer {
                     rows: 2,

@@ -261,7 +261,14 @@ impl<'a> Pilot<'a> {
     /// its own (the ladder, the stillness test).
     pub fn for_task(policy: &'a Policy, smooth: f32, task: crate::env::Task) -> Self {
         let tracker = match policy.mode {
-            Mode::Track => Some(Tracker::new(task.clip(), 0.0)),
+            Mode::Track => {
+                let clip = policy
+                    .clip_handle()
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| task.clip());
+                Some(Tracker::new(clip, 0.0).with_share(policy.share))
+            }
             _ => None,
         };
         Self::with_tracker(policy, smooth, tracker)
@@ -557,16 +564,22 @@ pub fn episodes(policy: &Policy, smooth: f32, task: crate::env::Task, n: u32) ->
 
 /// `episodes` under `driver`.
 pub fn episodes_under(driver: Driver, smooth: f32, task: crate::env::Task, n: u32) -> Episodes {
-    episodes_with(driver, smooth, task, n, None)
+    let (clip, share) = match driver {
+        Driver::Policy(p) => (p.clip_handle().ok().flatten(), Some(p.share)),
+        Driver::Nobody { .. } => (None, None),
+    };
+    episodes_with(driver, smooth, task, n, clip, share)
 }
 
-/// `episodes_under` tracking `clip` instead of the task's own, when one is given.
+/// `episodes_under` tracking `clip` with correction share `share`, where given, instead of
+/// the policy's own or the task's.
 pub fn episodes_with(
     driver: Driver,
     smooth: f32,
     task: crate::env::Task,
     n: u32,
     clip: Option<crate::motion::Clip>,
+    share: Option<f32>,
 ) -> Episodes {
     let (mode, repeat) = match driver {
         Driver::Policy(p) => (p.mode, p.repeat),
@@ -588,6 +601,9 @@ pub fn episodes_with(
         env.set_mode(mode);
         if let Some(c) = clip.clone() {
             env.set_clip(c);
+        }
+        if let Some(s) = share {
+            env.set_share(s);
         }
         let mut pilot = match driver {
             Driver::Policy(p) => Some(Pilot::for_env(p, smooth)),

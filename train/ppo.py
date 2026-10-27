@@ -142,9 +142,10 @@ class Agent(nn.Module):
         return self.critic(obs).squeeze(-1)
 
 
-def export_gmpl(agent, obs_rms, repeat, mode, path):
-    """The actor as the lab reads it: `GMPL`, version 2, widths, repeat, mode, three layers
-    with the observation normalisation folded into the first (y = W (x - μ)/σ + b)."""
+def export_gmpl(agent, obs_rms, repeat, mode, path, share=0.5, motion=""):
+    """The actor as the lab reads it: `GMPL`, version 3, widths, repeat, mode, the correction
+    share and the clip's name, three layers with the observation normalisation folded into
+    the first (y = W (x - μ)/σ + b)."""
     linears = [m for m in agent.actor if isinstance(m, nn.Linear)]
     ws = [m.weight.detach().cpu().double().numpy() for m in linears]
     bs = [m.bias.detach().cpu().double().numpy() for m in linears]
@@ -153,7 +154,10 @@ def export_gmpl(agent, obs_rms, repeat, mode, path):
     bs[0] = bs[0] - ws[0] @ mean
     obs_len, act_len = ws[0].shape[1], ws[-1].shape[0]
     out = bytearray(b"GMPL")
-    out += struct.pack("<IIIIII", 2, obs_len, act_len, repeat, MODES[mode], len(ws))
+    name = motion.encode()
+    out += struct.pack("<IIIIIfI", 3, obs_len, act_len, repeat, MODES[mode], float(share), len(name))
+    out += name
+    out += struct.pack("<I", len(ws))
     for w, b in zip(ws, bs):
         out += struct.pack("<II", w.shape[0], w.shape[1])
         out += w.astype("<f4").tobytes()
@@ -202,12 +206,19 @@ def main():
     ap.add_argument("--minutes", type=float, default=60.0, help="wall-clock budget")
     ap.add_argument("--eval-every", type=int, default=20, help="iterations between ladders")
     ap.add_argument("--snapshot-every", type=int, default=0, help="keep it<N>.gmpl every N iterations, for selection afterwards")
+    ap.add_argument("--motion", default="", help="track mode: the clip to track, a GMCL path under the repo (default: the task's own, the procedural walk); written into the policy")
+    ap.add_argument("--share", type=float, default=0.5, help="track mode: how far a correction may reach, as a share of each joint's range; written into the policy")
     ap.add_argument("--resume", default=None, help="a checkpoint .pt to continue from")
     ap.add_argument("--run", default=None, help="run directory (default: a new one)")
     args = ap.parse_args()
 
     if not os.path.exists(ENV_BIN):
         sys.exit(f"{ENV_BIN} is missing: cargo build --release -p lab --bins")
+    if args.motion:
+        if not os.path.exists(os.path.join(ROOT, args.motion)):
+            sys.exit(f"{args.motion} is not under the repo")
+        os.environ["LAB_CLIP"] = os.path.join(ROOT, args.motion)
+    os.environ["LAB_SHARE"] = str(args.share)
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -355,9 +366,9 @@ def main():
             if stop:
                 break
 
-        export_gmpl(agent, obs_rms, args.repeat, args.mode, latest)
+        export_gmpl(agent, obs_rms, args.repeat, args.mode, latest, args.share, args.motion)
         if args.snapshot_every and it % args.snapshot_every == 0:
-            export_gmpl(agent, obs_rms, args.repeat, args.mode, os.path.join(run_dir, f"it{it:06d}.gmpl"))
+            export_gmpl(agent, obs_rms, args.repeat, args.mode, os.path.join(run_dir, f"it{it:06d}.gmpl"), args.share, args.motion)
         torch.save(
             {
                 "agent": agent.state_dict(), "opt": opt.state_dict(),
@@ -373,7 +384,7 @@ def main():
             survived = got
             if got > best_ladder:
                 best_ladder = got
-                export_gmpl(agent, obs_rms, args.repeat, args.mode, best_path)
+                export_gmpl(agent, obs_rms, args.repeat, args.mode, best_path, args.share, args.motion)
         minutes = (time.time() - t0) / 60
         row = [
             it, samples, round(minutes, 2), int(T * n / roll_s),

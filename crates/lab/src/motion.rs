@@ -56,7 +56,17 @@ impl DataClip {
     pub fn load(path: impl AsRef<std::path::Path>) -> Result<Self, String> {
         let path = path.as_ref();
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        Self::parse(&text).map_err(|e| format!("{}: {e}", path.display()))
+        let mut clip = Self::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        // Named by its path under the repo when it is there, so a policy can find it again.
+        if let Ok(rel) = path.canonicalize().and_then(|p| {
+            Ok(p.strip_prefix(repo_root().canonicalize()?)
+                .map(|r| r.to_path_buf()))
+        }) {
+            if let Ok(rel) = rel {
+                clip.name = rel.to_string_lossy().replace('\\', "/");
+            }
+        }
+        Ok(clip)
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -181,8 +191,26 @@ pub fn default_walk() -> Clip {
 }
 
 /// How far from the reference a correction may reach, as a share of each joint's range in
-/// the action's units.
+/// the action's units: the default; a tracker carries its own (`Tracker::share`, a policy's
+/// `share`, `LAB_SHARE` for a training process).
 pub const SHARE: f32 = 0.5;
+
+/// The share for this process: `LAB_SHARE`, or `SHARE`.
+pub fn default_share() -> f32 {
+    static S: OnceLock<f32> = OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_SHARE")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .filter(|k: &f32| (0.0..=1.0).contains(k))
+            .unwrap_or(SHARE)
+    })
+}
+
+/// Where the repo's files are, for clip names that are paths.
+pub fn repo_root() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
 /// Seconds over which a gait scales in from standing.
 pub const WARMUP: f32 = 1.0;
 /// What the tracker adds to the observation: the phase as sine and cosine, the gait's
@@ -238,6 +266,28 @@ impl Clip {
             Clip::Stand => 0.0,
             Clip::Walk => WALK_SPEED,
             Clip::Data(d) => d.speed,
+        }
+    }
+
+    /// A clip by the name a policy file carries: empty for none (the task's own),
+    /// `procedural` for the procedural walk, `stand`, or a GMCL path under the repo.
+    pub fn from_name(name: &str) -> Result<Option<Self>, String> {
+        Ok(match name {
+            "" => None,
+            "procedural" => Some(Clip::Walk),
+            "stand" => Some(Clip::Stand),
+            path => Some(Clip::Data(Arc::new(DataClip::load(
+                repo_root().join(path),
+            )?))),
+        })
+    }
+
+    /// The name a policy file carries for this clip.
+    pub fn file_name(&self) -> String {
+        match self {
+            Clip::Stand => "stand".into(),
+            Clip::Walk => "procedural".into(),
+            Clip::Data(d) => d.name.clone(),
         }
     }
 
@@ -361,6 +411,8 @@ pub struct Tracker {
     pub time: f32,
     /// The last correction given, in the action's units.
     pub last: Vec<f32>,
+    /// How far a correction may reach, as a share of each joint's range.
+    pub share: f32,
 }
 
 impl Tracker {
@@ -370,7 +422,13 @@ impl Tracker {
             phase: phase.rem_euclid(1.0),
             time: 0.0,
             last: vec![0.0; ACT_LEN],
+            share: default_share(),
         }
+    }
+
+    pub fn with_share(mut self, share: f32) -> Self {
+        self.share = share.clamp(0.0, 1.0);
+        self
     }
 
     /// The gait's amplitude now: scaled in over `WARMUP`.
@@ -405,7 +463,7 @@ impl Tracker {
         self.reference()
             .iter()
             .zip(&self.last)
-            .map(|(r, d)| (r + SHARE * d).clamp(-1.0, 1.0))
+            .map(|(r, d)| (r + self.share * d).clamp(-1.0, 1.0))
             .collect()
     }
 
