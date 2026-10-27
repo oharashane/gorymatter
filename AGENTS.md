@@ -89,7 +89,13 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   by a few degrees. A clip's speed comes from the feet (hips less the stance foot), so a
   walk animated in place is not read as standing still. `--loop` for a clip that is one
   cycle, `--cycle` to cut a stride from a longer one, `--start/--end` for a frame range
-  (Quake models keep every sequence in one action).
+  (Quake models keep every sequence in one action), `--rate 10` for a Quake model whatever
+  rate its `.blend` was saved at: the keys are its frames. A glTF's rest is its bind pose
+  (the skin's inverse bind matrices), and its rate is its finest sampler's: Blender writes a
+  bone that never moves with two keys.
+- `train/select.py` picks a walker by on their feet, then at least half the clip's distance,
+  then pose error, then distance nearest the clip's: the lowest pose error on its feet is
+  often a snapshot that stands still (the ogre's first hour).
 - `lab demo` records only the page's scenes (crowds, walkers, floating bodies); `lab demo
   bodies|clips|legacy` record the diagnostic sets into subdirectories of `demo/replays/`
   with their own manifest, and `lab demo ID` one scene without touching the manifest.

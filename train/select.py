@@ -9,7 +9,9 @@ ladder alone picks a lucky policy (one sequence of seven shoves); the fresh epis
 nothing against the hand-written controller. Sorted by episodes, then the ladder. A climb
 sorts by climbs, then episodes; a walk by episodes on their feet, then the pose error against
 the clip, then how near the ten seconds' distance is to the clip's own (10 m at 1 m/s): the
-walk's task is the clip's speed, not the furthest, and the look is the pose.
+walk's task is the clip's speed, not the furthest, and the look is the pose. A snapshot that
+covers less than half the clip's distance ranks below every one that does, whatever its pose
+error (the ogre's first hour: the lowest pose error stood still, the last snapshot walked)
 """
 
 import glob
@@ -63,7 +65,10 @@ def main():
         if task == "stand":
             key = (full or 0, first or -1, -(still or 99.0))
         elif task == "walk":
-            key = (full or 0, -(pose or 9.0), -abs((first if first is not None else -99.0) - WANTED))
+            # A snapshot that covers less than half the clip's distance shuffles or stands,
+            # whatever its pose error: the walkers rank above it.
+            went = first if first is not None else -99.0
+            key = (full or 0, int(went >= 0.5 * WANTED), -(pose or 9.0), -abs(went - WANTED))
         else:
             key = (first or -1, full or 0)
         rows.append((key, mean or 0.0, os.path.basename(f), first, full, still, pose))
@@ -79,7 +84,7 @@ def main():
     order = {
         "stand": "fresh episodes, then ladder, then stillness",
         "climb": "climbs, then fresh episodes",
-        "walk": "on their feet, then pose error, then distance nearest the clip's",
+        "walk": "on their feet, then at least half the clip's distance, then pose error, then distance nearest the clip's",
     }.get(task, "")
     print(f"\nbest ({order}):")
     for key, mean, name, first, full, still, pose in rows[:6]:

@@ -189,6 +189,17 @@ def read_gltf_rig(path, action, say):
             above = body.trs(nodes[p]) @ above
             p = parent.get(p)
         rig.bones[i]["rest"] = above @ rig.bones[i]["rest"]
+    # A file from `blend2glb.py --anim` has its armature in pose position, so the nodes'
+    # transforms are a pose, whichever frame the scene was on. The bind matrices are the
+    # rest the mesh was cut in; a joint's rest is its bind pose relative to its parent's.
+    for s in skins:
+        if "inverseBindMatrices" not in s:
+            continue
+        ibm = g.accessor(s["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
+        world = {j: np.linalg.inv(ibm[k]) for k, j in enumerate(s["joints"])}
+        for j in s["joints"]:
+            p = rig.bones[j]["parent"]
+            rig.bones[j]["rest"] = np.linalg.inv(world[p]) @ world[j] if p in world else world[j]
     anims = g.json.get("animations", [])
     if not anims:
         sys.exit("no animations in the file (export with `blend2glb.py --anim`)")
@@ -214,7 +225,9 @@ def read_gltf_rig(path, action, say):
         stop = max(stop, float(t[-1]))
         if len(t) > 1:
             steps.append(float(np.median(np.diff(t))))
-    rate = 1.0 / float(np.median(steps)) if steps else 24.0
+    # The finest sampler sets the rate: Blender writes a bone that never moves with two
+    # keys, first and last, and most bones of a Quake rig are that.
+    rate = 1.0 / float(min(steps)) if steps else 24.0
     rate = float(round(rate, 3))
     n = int(round(stop * rate)) + 1
     say(f"{pick.get('name', '?')}: {rate:g} frames a second, {stop:.2f} s: {n} frames")
@@ -449,6 +462,8 @@ def main():
     ap.add_argument("--height", type=float, default=1.8, help="the rig's standing height in metres, for the speed")
     ap.add_argument("--map", action="append", default=[], help="role=bone, as the cut")
     ap.add_argument("--drop", action="append", default=[], help="bones to leave out by name, as the cut")
+    ap.add_argument("--rate", type=float, default=None,
+                    help="frames a second the keys are meant to play at, when the file's scene rate is not it (Quake: 10)")
     ap.add_argument("--start", type=int, default=0, help="first frame to use")
     ap.add_argument("--end", type=int, default=None, help="frame after the last to use")
     ap.add_argument("--loop", action="store_true", help="the frames are one cycle (a last frame repeating the first is dropped)")
@@ -463,6 +478,9 @@ def main():
 
     ext = os.path.splitext(args.anim)[1].lower()
     rig = read_fbx_rig(args.anim, say) if ext == ".fbx" else read_gltf_rig(args.anim, args.action, say)
+    if args.rate:
+        say(f"played at {args.rate:g} frames a second, not the file's {rig.rate:g}")
+        rig.rate = args.rate
     primary, _ = place(rig, args, say)
     rows, hips, feet, rest = retarget(rig, primary, args, say)
     raw_height = rig_height(rest)

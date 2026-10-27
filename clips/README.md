@@ -46,3 +46,17 @@ reads the same as one that travels.
 | file | source | one cycle | speed |
 |---|---|---|---|
 | `walk-city-zombie.gmcl` | `Walking.fbx` in the Male City Zombie pack (Rikindle3D, OpenGameArt, CC0): a Mixamo zombie walk on the model's rig, `--loop` | 46 frames at 30 a second, 1.53 s | 0.41 m/s |
+| `walk-lq-zombie.gmcl`, `run-lq-zombie.gmcl` | LibreQuake's zombie (`lq-zombie.blend`, exported with `--anim`): Quake's `walk1..19` and `run1..18`, frames 16..35 and 35..53 of the one action | 19 and 18 frames at 10 a second, 1.9 s and 1.8 s | 0.31 and 0.66 m/s |
+| `run-lq-player.gmcl` | LibreQuake's player: `axrun1..6`, frames 1..7 (the player has no walk) | 6 frames at 10 a second, 0.6 s | 1.61 m/s |
+| `walk-lq-enforcer.gmcl`, `run-lq-enforcer.gmcl` | LibreQuake's enforcer: `walk1..16` (frames 8..24), `run1..8` (24..32) | 16 and 8 frames, 1.6 s and 0.8 s | 0.76 and 1.53 m/s |
+| `walk-lq-ogre.gmcl`, `run-lq-ogre.gmcl` | LibreQuake's ogre: `walk1..16` (frames 10..26), `run1..8` (26..34) | 16 and 8 frames, 1.6 s and 0.8 s | 0.54 and 0.63 m/s |
+| `walk-lq-soldier.gmcl`, `run-lq-soldier.gmcl` | LibreQuake's grunt: `prowl1..24` (frames 91..115, a crouched creep, hips flexed 18 to 87 degrees), `run1..8` (74..82) | 24 and 8 frames, 2.4 s and 0.8 s | 0.71 and 2.19 m/s |
+| `walk-lq-knight.gmcl`, `run-lq-knight.gmcl` | LibreQuake's knight: `walk1..14` (frames 54..68), `runb1..8` (10..18) | 14 and 8 frames, 1.4 s and 0.8 s | 0.92 and 1.95 m/s |
+| `walk-lq-hknight.gmcl`, `run-lq-hknight.gmcl` | LibreQuake's hell knight (2.1 m tall): `walk1..20` (frames 10..30), `run1..8` (30..38) | 20 and 8 frames, 2.0 s and 0.8 s | 0.61 and 2.27 m/s |
+
+The LibreQuake clips (GPL, as the models in `bodies/README.md`) are read at Quake's ten
+frames a second (`--rate 10`, whatever rate the `.blend` was saved at), with the cut's
+`--map`, `--drop` and `--forward`, except the grunt, whose animation faces `+x` where his
+rest export faced `-x` (with `-x` his knees bend backward and his feet walk him in reverse).
+The sequences were placed by Quake's frame order and checked on the hips' flexion: a walk
+alternates the two hips, a stand holds them. Each clip is the one cycle, `--loop`.

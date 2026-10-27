@@ -473,7 +473,10 @@ demo until one does), and the bunnygirl went on the owner's word:
 | `city-zombie`, 39_01 | not shipped (best 2,160) | 20 of 20 | 0.6 m (15.1 m) | 0.147 rad | 20 of 20, 0.7 m, 0.153 rad |
 | `lq-player`, 07_01 | not shipped (best 920) | 20 of 20 | 0.3 m (13.5 m) | 0.129 rad | 20 of 20, −0.5 m, 0.135 rad |
 | `lq-soldier`, 07_01 | 2,880 | 20 of 20 | 11.7 m (13.5 m) | 0.123 rad | 20 of 20, 12.5 m, pose rad |
-| `lq-enforcer` (07_01), `lq-knight`, `lq-hknight`, `lq-ogre` (16_15) | training | | | | |
+| `lq-knight`, 16_15 | 1,680 | 20 of 20 | 8.8 m (11.1 m) | 0.132 rad | 20 of 20, 9.5 m, 0.154 rad |
+| `lq-hknight`, 16_15 | 680 | 20 of 20 | 10.0 m (11.1 m) | 0.110 rad | 20 of 20, 9.7 m, 0.136 rad |
+| `lq-ogre`, 16_15 | 1,600 (by the gate below) | 20 of 20 | 7.5 m (11.1 m) | 0.139 rad | 20 of 20, 11.2 m, 0.162 rad |
+| `lq-enforcer`, 07_01 | not shipped (best 2,160) | 20 of 20 | −0.8 m (13.5 m) | 0.118 rad | 20 of 20, −2.1 m, 0.130 rad |
 
 Eric, the alien, the LibreQuake zombie and the LibreQuake grunt walk on their first hour; the mercenary walks at
 a third of the pace by the rule (his last snapshot stands still). The city zombie now has
@@ -487,6 +490,26 @@ walk (below) at reach 0.5 and 0.25; Eric, the alien, the PS2 woman, the WW2 sold
 cyborg, the Quaternius human and the mercenary on `104_02`, `16_15` or `39_01`; the PS2
 man, the XCVG person and the LibreQuake player on the slow `104_02`.
 
+**The selection rule gained a gate** on the ogre's hour: by on-their-feet then pose error,
+his pick was the 720th iteration, 0.95 m in ten seconds with the lowest pose error of the
+run, while his last snapshot walked the clip's full 11 m. The lowest pose error on its feet
+is often a snapshot that stands still. `train/select.py` now ranks a snapshot that covers at
+least half the clip's distance above every one that does not, then by pose error, then by
+the distance nearest the clip's. Under the gate the ogre's pick is iteration 1,600 (7.5 m);
+no earlier pick changes except that the mercenary's (4.2 m of 13.5) has no snapshot that
+passes it, so he keeps the pick he had.
+
+**Batch three**, the evening (the second queue, twenty runs, and the LibreQuake monsters'
+own walks and runs after them):
+
+| body, clip | pick | on their feet, 20 fresh | forward in 10 s (clip's) | pose error, rms | the run's last snapshot |
+|---|---|---|---|---|---|
+| `city-zombie`, its own walk | 1,560 | 20 of 20 | 2.6 m (4.1 m) | 0.131 rad | 18 of 20, 2.3 m, 0.148 rad |
+| `city-zombie`, its own walk, reach 0.25 | 960 | 20 of 20 | 2.5 m (4.1 m) | 0.097 rad | 20 of 20, 2.4 m, 0.102 rad |
+| `hl-eric`, 104_02 | 2,160 | 20 of 20 | 6.7 m (8.8 m) | 0.131 rad | 20 of 20, 7.7 m, 0.155 rad |
+| `lq-zombie`, 12_01 | 1,560 | 20 of 20 | 7.0 m (9.1 m) | 0.126 rad | 20 of 20, 8.4 m, 0.140 rad |
+| `psx-alien`, 16_15 | 2,120 | 20 of 20 | 9.9 m (11.1 m) | 0.137 rad | 19 of 20, 8.8 m, 0.150 rad |
+
 **The models' own animations** (D-12): the city zombie's pack carries `Walking.fbx`, a
 Mixamo zombie walk on the model's own rig, and `train/anim.py` retargets it the way
 `train/retarget.py` retargets motion capture: each bone's rotation against the rig's rest
@@ -496,10 +519,19 @@ its `PreRotation`s with the `Lcl Rotation`s zeroed (the file's own values are th
 first frame), and the speed is read from the feet (the hips' speed less the stance foot's),
 since the clip is animated in place. `clips/walk-city-zombie.gmcl`: 46 frames at 30 a
 second, 1.53 s a cycle, 0.41 m/s, arms out in front, knees bent 30 to 75 degrees, hips
-flexed 20 to 58: the lurch. Training on it started at reach 0.5 and 0.25. The LibreQuake
-models keep their Quake sequences (stand, walk, run, attack, pain) in one action each; their
-export needs the owner's Blender (`train/blend2glb.py --anim`, homework #146), then
-`--start/--end` cuts the walk.
+flexed 20 to 58: the lurch. Trained at reach 0.5 and 0.25, the zombie lurches at
+two thirds of its pace, the reach-0.25 walker with the lowest pose error of any walker that
+walks (0.097 rad). The LibreQuake models keep their Quake sequences (stand, walk, run,
+attack, pain) in one action each; the owner exported the seven with his Blender
+(`train/blend2glb.py --anim`, homework #146), and `--start/--end --loop` cut each monster's
+walk and run by Quake's frame order, checked on the hips (`clips/README.md` has the frames):
+thirteen clips, from the zombie's 0.31 m/s walk to the hell knight's 2.27 m/s run, at Quake's
+ten frames a second. Two things the exports taught `train/anim.py`: a glTF's rate is its
+finest sampler's, since Blender writes a bone that never moves with two keys (the first
+read gave every monster two frames), and the grunt's animation faces the other way from his
+rest export (with the cut's `-x` his knees bent backward and his feet walked him in
+reverse; `+x` reads a crouched prowl, hips flexed 18 to 87 degrees). Training on the seven
+walks follows the second queue, the runs after them.
 
 **The demo's new shape** (version 13, D-12): the dropped bodies and the clips fed to the
 motors alone are off the page (still recordable, `lab demo bodies` and `lab demo clips`).

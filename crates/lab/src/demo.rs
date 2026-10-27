@@ -466,15 +466,15 @@ fn learned_walker(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
         id: Box::leak(format!("learned-{}-{}", slug(&body_name), slug(stem)).into_boxed_str()),
         title: Box::leak(
             format!(
-                "{}: walk, learned on {}, reach {:.2}{}",
+                "{}: {}, learned on {}, reach {:.2}{}",
                 body_name,
+                if stem.starts_with("run") {
+                    "run"
+                } else {
+                    "walk"
+                },
                 match &clip {
-                    Clip::Data(d) => Path::new(&d.name)
-                        .file_stem()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or(&d.name)
-                        .trim_start_matches("walk-")
-                        .to_string(),
+                    Clip::Data(d) => clip_stem(&d.name),
                     _ => "hand-made clip".to_string(),
                 },
                 policy.share,
@@ -778,7 +778,7 @@ fn walk_policies_for(body: &str) -> Vec<std::path::PathBuf> {
                     p.extension().is_some_and(|x| x == "gmpl")
                         && p.file_stem()
                             .and_then(|s| s.to_str())
-                            .is_some_and(|s| s.starts_with("walk"))
+                            .is_some_and(|s| s.starts_with("walk") || s.starts_with("run"))
                 })
                 .collect()
         })
@@ -1171,12 +1171,7 @@ fn diagnostic_builders(clips_not_drops: bool) -> Vec<(String, Build)> {
             }
         }
         for (key, clip) in clips {
-            let clip_stem = Path::new(&key)
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or(&key)
-                .trim_start_matches("walk-")
-                .to_string();
+            let clip_stem = clip_stem(&key);
             let id = format!("clip-{}-{}", slug(&stem), slug(&clip_stem));
             let title = format!("{stem}: {clip_stem} alone, nobody balancing");
             let p = path.clone();
@@ -1190,6 +1185,17 @@ fn diagnostic_builders(clips_not_drops: bool) -> Vec<(String, Build)> {
         }
     }
     builders
+}
+
+/// A clip's name for a title: the file's stem without its `walk-` or `run-` prefix.
+fn clip_stem(name: &str) -> String {
+    let stem = Path::new(name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(name);
+    stem.trim_start_matches("walk-")
+        .trim_start_matches("run-")
+        .to_string()
 }
 
 /// The recording a body walks to when no policy has been trained on it yet.
