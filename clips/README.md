@@ -17,6 +17,18 @@ from NSF EIA-0196217. It is free for any use, including commercial, with that ac
 | `walk-08_01.gmcl` | 08_01 | walk | 120 frames, 1.00 s | 1.57 m/s |
 | `walk-35_01.gmcl` | 35_01 | walk | 135 frames, 1.12 s | 1.29 m/s |
 | `walk-104_02.gmcl` | 104_02 | neutral male walk, exact footfalls | 152 frames, 1.27 s | 0.88 m/s |
+| `walk-02_01.gmcl` | 02_01 | walk | 133 frames, 1.11 s | 1.14 m/s |
+| `walk-05_01.gmcl` | 05_01 | walk | 146 frames, 1.22 s | 1.00 m/s |
+| `walk-06_01.gmcl` | 06_01 | walk | 146 frames, 1.22 s | 1.06 m/s |
+| `walk-12_01.gmcl` | 12_01 | walk | 155 frames, 1.29 s | 0.91 m/s |
+| `walk-16_15.gmcl` | 16_15 | walk | 141 frames, 1.18 s | 1.11 m/s |
+| `walk-16_21.gmcl` | 16_21 | walk | 115 frames, 0.96 s | 1.69 m/s |
+| `walk-38_01.gmcl` | 38_01 | walk | 135 frames, 1.12 s | 0.96 m/s |
+| `walk-39_01.gmcl` | 39_01 | walk | 124 frames, 1.03 s | 1.51 m/s |
+
+The stride's autocorrelation (how cleanly the trial repeats) was 0.98 or better for all but
+05_01 (0.94), 38_01 (0.96) and 104_02 (0.84); 69_01 (0.30) and 82_11 (0.70, a start from
+standing) were dropped.
 
 Trials worth retargeting next, from the same index: `13_35`..`13_38` and `14_21`..`14_23`
 (climb 3 steps), `83_27`..`83_32` (walk forward stepping up stairs), `83_03` (large step to a
