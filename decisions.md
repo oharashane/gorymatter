@@ -196,3 +196,9 @@ exploration; shoves that ramp up from nothing; a fall penalty) did not teach it 
 either, so the tracking stander is parked and `policies/stand.gmpl` stays the D-09 stander;
 the step is next on this track, and when the stander is picked up again the recovery wants a
 clip of its own. The rounds are in `docs/learned-motion.md`.
+
+2026-10-26, the owner on the learned walk: "quirky but ok", and "the human learning sounds
+worth trying, let's try a few things and see what works! proceed". The reference clips are
+now recorded people: the CMU motion capture database (free for any use), retargeted joint by
+joint onto this body by `train/retarget.py` into `clips/*.gmcl`, played by the same tracker
+(`Clip::Data`). The procedural clips stay as the baseline the recordings are compared with.

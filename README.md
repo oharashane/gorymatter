@@ -21,6 +21,7 @@ cargo run --release -p lab -- demo         # records demo/replays for the player
 cargo run --release -p lab -- learn        # the learned body: widths, determinism, rate on one thread
 cargo run --release -p lab -- policy FILE [stand|climb|walk]  # a trained policy on its task's tests
 cargo run --release -p lab -- track [stand|walk]  # a reference clip alone, nobody correcting it
+LAB_CLIP=clips/walk.gmcl cargo run --release -p lab -- track walk   # a recorded clip instead of the procedural one
 ```
 
 `demo/player/index.html` plays the replays; serve `demo/player` and `demo/replays` from one
@@ -35,10 +36,13 @@ python3 -m venv train/.venv && train/.venv/bin/pip install torch numpy
 train/.venv/bin/python train/ppo.py --task stand --minutes 60   # writes train/runs/<task>-<stamp>/latest.gmpl
 train/.venv/bin/python train/ppo.py --task walk --mode track --log-std -1.2   # a clip with a learned correction (D-10)
 train/.venv/bin/python train/select.py train/runs/<run> [stand|climb|walk]    # every snapshot on its task's tests
+train/.venv/bin/python train/retarget.py 07.asf 07_01.amc --cycle --out clips/walk-07_01.gmcl   # CMU motion capture onto the body
 ```
 
 `policies/` holds the shipped policies; the demo records `stand.gmpl` on the shove ladder,
-`climb.gmpl` on the step and `walk.gmpl` beside the walk clip it tracks.
+`climb.gmpl` on the step, `walk.gmpl` beside the procedural walk it tracks and
+`walk-human.gmpl` beside the recorded one. `clips/` holds the recorded clips (`clips/README.md`:
+the source, the licence, the trials).
 
 `docs/jolt-spike.md` is the engine decision's evidence; `docs/climb.md` is where the step
 climb stands by hand; `docs/learned-motion.md` is the learned controller.

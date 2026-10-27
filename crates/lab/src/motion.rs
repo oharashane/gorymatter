@@ -6,25 +6,178 @@
 //! only as torque and contact let it. No root is moved, no foot is planted by hand; a clip
 //! that the body cannot follow is a body on the floor.
 //!
-//! The clips here are procedural: a stand (arms hanging, otherwise the bind pose) and a
-//! walk, a gait cycle of hip swing, knee flexion in the swing, push-off at the ankle, a
-//! counter-swing of the arms and a slight forward lean, with human amplitudes. A recorded
-//! clip would slot in behind the same `Clip::pose`.
+//! Two clips are procedural: a stand (arms hanging, otherwise the bind pose) and a walk, a
+//! gait cycle of hip swing, knee flexion in the swing, push-off at the ankle, a counter-swing
+//! of the arms and a slight forward lean, with human amplitudes. A recorded clip
+//! (`DataClip`, a GMCL file written by `train/retarget.py` from motion capture) slots in
+//! behind the same `Clip::pose`: frames of radians per action axis, turned into the
+//! action's units with the body's own bounds here, so a pose the body cannot reach is
+//! clamped to what it can. `LAB_CLIP=path` makes a recorded clip the walk's reference for
+//! the process (training, measuring); `Env::set_clip` sets one explicitly.
 //!
 //! `Tracker` carries a clip through time for one body: the phase, the warm-up from standing
 //! (the first `WARMUP` seconds scale the gait in from nothing, so an episode may start at
 //! any phase), the policy's last correction, and the combination of the two.
 
 use std::f32::consts::TAU;
+use std::sync::{Arc, OnceLock};
 
 use crate::humanoid::{self as h, JointKind};
 use crate::learn::{ACT_LEN, OBS_LEN};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub enum Clip {
     #[default]
     Stand,
     Walk,
+    Data(Arc<DataClip>),
+}
+
+/// A recorded clip: frames in the action's units at `rate` a second. Cyclic clips loop (a
+/// gait); the rest play once and hold their last frame.
+#[derive(Debug)]
+pub struct DataClip {
+    pub name: String,
+    pub frames: Vec<Vec<f32>>,
+    pub rate: f32,
+    pub speed: f32,
+    pub cyclic: bool,
+}
+
+impl PartialEq for DataClip {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && self.frames.len() == other.frames.len()
+    }
+}
+
+impl DataClip {
+    /// Reads a GMCL file: a header line `gmcl 1 name N frames F rate R speed S cyclic C`
+    /// and F lines of `ACT_LEN` radians in `learn::joint_angles`' order.
+    pub fn load(path: impl AsRef<std::path::Path>) -> Result<Self, String> {
+        let path = path.as_ref();
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        Self::parse(&text).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let mut lines = text.lines();
+        let header = lines.next().ok_or("empty")?;
+        let words: Vec<&str> = header.split_whitespace().collect();
+        if words.first() != Some(&"gmcl") || words.get(1) != Some(&"1") {
+            return Err("not a gmcl 1 file".into());
+        }
+        let field = |key: &str| -> Result<&str, String> {
+            words
+                .iter()
+                .position(|w| *w == key)
+                .and_then(|i| words.get(i + 1).copied())
+                .ok_or_else(|| format!("header lacks {key}"))
+        };
+        let num = |key: &str| -> Result<f32, String> {
+            field(key)?.parse::<f32>().map_err(|_| format!("bad {key}"))
+        };
+        let name = field("name")?.to_string();
+        let count = num("frames")? as usize;
+        let rate = num("rate")?;
+        let speed = num("speed")?;
+        let cyclic = num("cyclic")? != 0.0;
+        let bounds = axis_bounds();
+        let mut frames = Vec::with_capacity(count);
+        for line in lines {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let radians: Vec<f32> = line
+                .split_whitespace()
+                .map(|w| w.parse::<f32>().map_err(|_| format!("bad number {w}")))
+                .collect::<Result<_, _>>()?;
+            if radians.len() != ACT_LEN {
+                return Err(format!(
+                    "a frame of {} numbers, not {ACT_LEN}",
+                    radians.len()
+                ));
+            }
+            frames.push(
+                radians
+                    .iter()
+                    .zip(&bounds)
+                    .map(|(r, b)| unspan(*r, *b))
+                    .collect(),
+            );
+        }
+        if frames.len() != count || frames.is_empty() {
+            return Err(format!("{} frames, header says {count}", frames.len()));
+        }
+        if rate <= 0.0 {
+            return Err("rate must be positive".into());
+        }
+        Ok(Self {
+            name,
+            frames,
+            rate,
+            speed,
+            cyclic,
+        })
+    }
+
+    /// Seconds the clip lasts (one cycle, for a cyclic clip).
+    pub fn duration(&self) -> f32 {
+        self.frames.len() as f32 / self.rate
+    }
+
+    /// The frame at `phase` (cycles), interpolated.
+    fn at(&self, phase: f32) -> Vec<f32> {
+        let n = self.frames.len();
+        let (t, wrap) = if self.cyclic {
+            (phase.rem_euclid(1.0) * n as f32, true)
+        } else {
+            (phase.clamp(0.0, 1.0) * (n - 1) as f32, false)
+        };
+        let i = (t.floor() as usize).min(n - 1);
+        let f = t - i as f32;
+        let j = if wrap {
+            (i + 1) % n
+        } else {
+            (i + 1).min(n - 1)
+        };
+        self.frames[i]
+            .iter()
+            .zip(&self.frames[j])
+            .map(|(a, b)| a + (b - a) * f)
+            .collect()
+    }
+}
+
+/// The bounds of every action axis in order (`learn::reference_angles`' scaling).
+pub fn axis_bounds() -> Vec<(f32, f32)> {
+    let mut out = Vec::with_capacity(ACT_LEN);
+    for i in 1..h::PART_COUNT {
+        match h::joint_kind(i).expect("a jointed part") {
+            JointKind::Hinge { min, max, .. } => out.push((min, max)),
+            JointKind::Free { bounds } => out.extend_from_slice(&bounds),
+        }
+    }
+    out
+}
+
+/// The walk's reference for this process: the clip `LAB_CLIP` names, or the procedural
+/// walk. Read once; a file that will not load is reported on stderr and the procedural
+/// walk used.
+pub fn default_walk() -> Clip {
+    static CLIP: OnceLock<Option<Arc<DataClip>>> = OnceLock::new();
+    CLIP.get_or_init(|| {
+        let path = std::env::var("LAB_CLIP").ok()?;
+        match DataClip::load(&path) {
+            Ok(c) => Some(Arc::new(c)),
+            Err(e) => {
+                eprintln!("LAB_CLIP: {e}; using the procedural walk");
+                None
+            }
+        }
+    })
+    .clone()
+    .map(Clip::Data)
+    .unwrap_or(Clip::Walk)
 }
 
 /// How far from the reference a correction may reach, as a share of each joint's range in
@@ -62,28 +215,64 @@ impl Clip {
         }
     }
 
-    /// Gait cycles a second.
-    pub fn frequency(self) -> f32 {
+    /// Cycles a second: a gait's cadence, or a once-through clip's 1 over its length.
+    pub fn frequency(&self) -> f32 {
         match self {
             Clip::Stand => 0.0,
             Clip::Walk => WALK_HZ,
+            Clip::Data(d) => 1.0 / d.duration(),
+        }
+    }
+
+    /// Whether the phase wraps (a gait) or holds at 1 (a clip played once).
+    pub fn cyclic(&self) -> bool {
+        match self {
+            Clip::Stand | Clip::Walk => true,
+            Clip::Data(d) => d.cyclic,
         }
     }
 
     /// The forward speed the clip is meant to make, m/s.
-    pub fn speed(self) -> f32 {
+    pub fn speed(&self) -> f32 {
         match self {
             Clip::Stand => 0.0,
             Clip::Walk => WALK_SPEED,
+            Clip::Data(d) => d.speed,
+        }
+    }
+
+    /// What to call it in a report.
+    pub fn name(&self) -> String {
+        match self {
+            Clip::Stand => "stand".into(),
+            Clip::Walk => "walk (procedural)".into(),
+            Clip::Data(d) => format!(
+                "{} ({} frames, {:.2} s, {:.2} m/s)",
+                d.name,
+                d.frames.len(),
+                d.duration(),
+                d.speed
+            ),
         }
     }
 
     /// The pose at `phase` (cycles, any real) with the gait at `amp` of its amplitude, in
-    /// the action's units: `ACT_LEN` numbers in [-1, 1], zero the bind pose.
-    pub fn pose(self, phase: f32, amp: f32) -> Vec<f32> {
+    /// the action's units: `ACT_LEN` numbers in [-1, 1], zero the bind pose. A recorded
+    /// clip at `amp` is that far from the stand toward its frame.
+    pub fn pose(&self, phase: f32, amp: f32) -> Vec<f32> {
+        if let Clip::Data(d) = self {
+            let amp = amp.clamp(0.0, 1.0);
+            let stand = Clip::Stand.pose(0.0, 0.0);
+            return d
+                .at(phase)
+                .iter()
+                .zip(&stand)
+                .map(|(f, s)| (s + amp * (f - s)).clamp(-1.0, 1.0))
+                .collect();
+        }
         let amp = match self {
             Clip::Stand => 0.0,
-            Clip::Walk => amp.clamp(0.0, 1.0),
+            _ => amp.clamp(0.0, 1.0),
         };
         let mut pose = vec![0.0f32; ACT_LEN];
         let mut set = |part: usize, axis: usize, radians: f32| {
@@ -188,7 +377,7 @@ impl Tracker {
     pub fn amp(&self) -> f32 {
         match self.clip {
             Clip::Stand => 0.0,
-            Clip::Walk => (self.time / WARMUP).min(1.0),
+            _ => (self.time / WARMUP).min(1.0),
         }
     }
 
@@ -222,7 +411,12 @@ impl Tracker {
 
     /// Time passes.
     pub fn advance(&mut self, dt: f32) {
-        self.phase = (self.phase + self.clip.frequency() * dt).rem_euclid(1.0);
+        let phase = self.phase + self.clip.frequency() * dt;
+        self.phase = if self.clip.cyclic() {
+            phase.rem_euclid(1.0)
+        } else {
+            phase.min(1.0)
+        };
         self.time += dt;
     }
 }
@@ -249,6 +443,60 @@ mod tests {
         let (l, _) = slot(h::THIGH_L);
         let (r, _) = slot(h::THIGH_R);
         assert!((a[l] - b[r]).abs() < 1e-5 && (a[r] - b[l]).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_recorded_clip_parses_interpolates_and_holds_or_wraps() {
+        let bounds = axis_bounds();
+        let mut text = String::from("gmcl 1 name test frames 3 rate 3 speed 1.5 cyclic 1\n");
+        for k in 0..3 {
+            let row: Vec<String> = bounds
+                .iter()
+                .map(|(lo, hi)| format!("{}", if k == 1 { *hi } else { *lo * 0.5 }))
+                .collect();
+            text.push_str(&row.join(" "));
+            text.push('\n');
+        }
+        let clip = DataClip::parse(&text).expect("a clip");
+        assert_eq!(clip.frames.len(), 3);
+        assert!((clip.duration() - 1.0).abs() < 1e-6);
+        // Frame 1 is every axis at its high bound, frames 0 and 2 half way to the low one,
+        // in the action's units (a knee's high bound is 0, an elbow's low one).
+        for (k, b) in bounds.iter().enumerate() {
+            assert!((clip.frames[1][k] - unspan(b.1, *b)).abs() < 1e-6);
+            assert!((clip.frames[0][k] - unspan(b.0 * 0.5, *b)).abs() < 1e-6);
+        }
+        let (f0, f1) = (clip.frames[0].clone(), clip.frames[1].clone());
+        let c = Clip::Data(std::sync::Arc::new(clip));
+        assert!((c.frequency() - 1.0).abs() < 1e-6 && (c.speed() - 1.5).abs() < 1e-6);
+        // Half way from frame 0 to frame 1 at full amplitude.
+        let mid = c.pose(1.0 / 6.0, 1.0);
+        let stand = Clip::Stand.pose(0.0, 0.0);
+        for (k, m) in mid.iter().enumerate() {
+            let want = ((f0[k] + f1[k]) / 2.0).clamp(-1.0, 1.0);
+            assert!((m - want).abs() < 1e-5, "axis {k}: {m} against {want}");
+        }
+        // Zero amplitude is the stand.
+        assert_eq!(c.pose(0.3, 0.0), stand);
+        // Cyclic wraps; a once-through clip holds its last frame.
+        let mut t = Tracker::new(c.clone(), 0.9);
+        t.advance(0.5);
+        assert!((t.phase - 0.4).abs() < 1e-5);
+        let once = match &c {
+            Clip::Data(d) => Clip::Data(std::sync::Arc::new(DataClip {
+                name: "once".into(),
+                frames: d.frames.clone(),
+                rate: d.rate,
+                speed: 0.0,
+                cyclic: false,
+            })),
+            _ => unreachable!(),
+        };
+        let mut t = Tracker::new(once.clone(), 0.9);
+        t.advance(0.5);
+        assert_eq!(t.phase, 1.0);
+        assert_eq!(once.pose(1.0, 1.0), once.pose(7.0, 1.0));
+        assert!(DataClip::parse("gmpl 1").is_err());
     }
 
     #[test]

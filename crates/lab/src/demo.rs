@@ -8,6 +8,7 @@ use oxijolt::*;
 
 use crate::control::{self, Target};
 use crate::humanoid::{self as h, State};
+use crate::motion::{Clip, DataClip};
 use crate::policy::Policy;
 use crate::replay::{Kind, Recorder, colour, json_escape};
 use crate::world::{DT, block, floor, new_world};
@@ -292,6 +293,22 @@ pub fn walk_policy_path() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../policies/walk.gmpl")
 }
 
+/// The walker trained on the recorded human walk, when there is one.
+pub fn human_walk_policy_path() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../policies/walk-human.gmpl")
+}
+
+/// The recorded human walk the demo shows (`train/retarget.py` from CMU motion capture).
+pub fn human_walk_clip_path() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../clips/walk.gmcl")
+}
+
+fn human_walk_clip() -> Result<Clip, Box<dyn std::error::Error>> {
+    Ok(Clip::Data(std::sync::Arc::new(DataClip::load(
+        human_walk_clip_path(),
+    )?)))
+}
+
 /// Ten seconds of the walk task under `driver`, recorded: the body, the captions `open`
 /// at the start and the verdict at the end. Returns the scene's recorder, how long it
 /// stayed up, and how far the pelvis went.
@@ -299,6 +316,7 @@ fn record_walk(
     driver: learn::Driver,
     seed: u64,
     open: &str,
+    clip: Option<Clip>,
 ) -> Result<(Recorder, f32, f32, bool), Box<dyn std::error::Error>> {
     use crate::env::{Env, Task};
     let (mode, repeat) = match driver {
@@ -307,6 +325,9 @@ fn record_walk(
     };
     let mut env = Env::new(seed, Task::Walk, repeat);
     env.set_mode(mode);
+    if let Some(c) = clip {
+        env.set_clip(c);
+    }
     let mut rec = Recorder::new(DT, 0.001);
     rec.humanoid(&env.body, colour::JACKET);
     rec.caption(0.0, open);
@@ -346,6 +367,7 @@ fn walk_clip() -> Result<Scene, Box<dyn std::error::Error>> {
         driver,
         10_000,
         "A walk cycle, hand-made with human amplitudes, fed straight to the motors. Nothing balances it.",
+        Some(Clip::Walk),
     )?;
     let verdict = if up {
         format!("Still up after {t:.1} s, {went:.2} m along.")
@@ -375,11 +397,18 @@ fn walk_clip() -> Result<Scene, Box<dyn std::error::Error>> {
 fn learned_walk() -> Result<Scene, Box<dyn std::error::Error>> {
     use crate::env::Task;
     let policy = Policy::load(&walk_policy_path())?;
-    let fresh = learn::episodes(&policy, 1.0, Task::Walk, 20);
+    let fresh = learn::episodes_with(
+        learn::Driver::Policy(&policy),
+        1.0,
+        Task::Walk,
+        20,
+        Some(Clip::Walk),
+    );
     let (mut rec, t, went, up) = record_walk(
         learn::Driver::Policy(&policy),
         10_000,
         "The same clip, with a policy trained in this physics turning each joint a little further to keep the body up and at speed.",
+        Some(Clip::Walk),
     )?;
     let verdict = if up {
         format!(
@@ -398,6 +427,85 @@ fn learned_walk() -> Result<Scene, Box<dyn std::error::Error>> {
             fresh.full,
             fresh.distance,
             fresh.pose_error.sqrt()
+        ),
+        target: [0.0, 0.9, 0.0],
+        distance: 3.4,
+        height: 1.2,
+        follow: true,
+        recorder: rec,
+    })
+}
+
+/// A recorded human walk (CMU motion capture, retargeted) fed straight to the motors.
+fn human_clip_alone() -> Result<Scene, Box<dyn std::error::Error>> {
+    let clip = human_walk_clip()?;
+    let driver = learn::Driver::Nobody {
+        mode: crate::policy::Mode::Track,
+        repeat: 2,
+    };
+    let (mut rec, t, went, up) = record_walk(
+        driver,
+        10_000,
+        "A real person's walk cycle (motion capture, retargeted joint by joint) fed straight to the motors. Nothing balances it.",
+        Some(clip.clone()),
+    )?;
+    let verdict = if up {
+        format!("Still up after {t:.1} s, {went:.2} m along.")
+    } else {
+        format!("Down after {t:.1} s.")
+    };
+    rec.caption(t - 0.05, verdict.clone());
+    Ok(Scene {
+        id: "human-clip",
+        title: "Walk, human clip alone",
+        blurb: format!(
+            "The recorded walk ({}) on the physical body with no controller around it: {verdict}",
+            clip.name()
+        ),
+        target: [0.0, 0.9, 0.0],
+        distance: 3.4,
+        height: 1.2,
+        follow: true,
+        recorder: rec,
+    })
+}
+
+/// The walker trained on the recorded human walk.
+fn learned_human_walk() -> Result<Scene, Box<dyn std::error::Error>> {
+    use crate::env::Task;
+    let clip = human_walk_clip()?;
+    let policy = Policy::load(&human_walk_policy_path())?;
+    let fresh = learn::episodes_with(
+        learn::Driver::Policy(&policy),
+        1.0,
+        Task::Walk,
+        20,
+        Some(clip.clone()),
+    );
+    let (mut rec, t, went, up) = record_walk(
+        learn::Driver::Policy(&policy),
+        10_000,
+        "The recorded walk, with a policy trained in this physics correcting each joint to keep the body up and at the recording's speed.",
+        Some(clip.clone()),
+    )?;
+    let verdict = if up {
+        format!(
+            "Still up after {t:.1} s, {went:.2} m along ({:.2} m/s).",
+            went / t.max(0.01)
+        )
+    } else {
+        format!("Down after {t:.1} s, {went:.2} m along.")
+    };
+    rec.caption(t - 0.05, verdict.clone());
+    Ok(Scene {
+        id: "learned-human-walk",
+        title: "Walk, learned from a person",
+        blurb: format!(
+            "{verdict} Over twenty fresh ten-second episodes: {} stayed up, mean {:.2} m forward, {:.2} rad rms from the recording ({}).",
+            fresh.full,
+            fresh.distance,
+            fresh.pose_error.sqrt(),
+            clip.name()
         ),
         target: [0.0, 0.9, 0.0],
         distance: 3.4,
@@ -656,8 +764,17 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         .position(|(n, _)| *n == "horde")
         .unwrap_or(builders.len());
     builders.insert(at, ("walk-clip", walk_clip));
+    let mut at = at + 1;
     if walk_policy_path().exists() {
-        builders.insert(at + 1, ("learned-walk", learned_walk));
+        builders.insert(at, ("learned-walk", learned_walk));
+        at += 1;
+    }
+    if human_walk_clip_path().exists() {
+        builders.insert(at, ("human-clip", human_clip_alone));
+        at += 1;
+        if human_walk_policy_path().exists() {
+            builders.insert(at, ("learned-human-walk", learned_human_walk));
+        }
     }
     if stand_policy_path().exists() {
         builders.insert(1, ("learned", learned_stand));

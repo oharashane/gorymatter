@@ -17,7 +17,7 @@ use oxijolt::*;
 use crate::control::{self, Target};
 use crate::humanoid::{self as h, Body, State};
 use crate::learn::{self, ACT_LEN};
-use crate::motion::{Clip, Tracker};
+use crate::motion::{self, Clip, Tracker};
 use crate::policy::Mode;
 use crate::step::{STEP_FRONT, STEP_HEIGHT};
 use crate::world::{DT, block, env_world, floor};
@@ -52,7 +52,7 @@ impl Task {
     /// The reference motion a tracking policy corrects on this task.
     pub fn clip(self) -> Clip {
         match self {
-            Task::Walk => Clip::Walk,
+            Task::Walk => motion::default_walk(),
             Task::Stand | Task::Climb => Clip::Stand,
         }
     }
@@ -161,6 +161,8 @@ pub struct Env {
     mode: Mode,
     /// The clip in `Mode::Track`.
     tracker: Option<Tracker>,
+    /// A clip given outright (`set_clip`), kept across resets; else the task's own.
+    clip: Option<Clip>,
     ground: Vec<BodyId>,
     tick: u32,
     rng: u64,
@@ -236,6 +238,7 @@ impl Env {
             step_height,
             fixed_step,
             episodes: 0,
+            clip: None,
         };
         // Settle under the standing controller, then a nudge the policy must absorb.
         let mut target = Target::standing(Vec3::ZERO);
@@ -255,8 +258,10 @@ impl Env {
     pub fn reset(&mut self, seed: u64) -> Vec<f32> {
         let mode = self.mode;
         let episodes = self.episodes + 1;
+        let clip = self.clip.take();
         *self = Self::build(seed, self.task, self.repeat, self.fixed_step);
         self.episodes = episodes;
+        self.clip = clip;
         self.set_mode(mode);
         self.observe()
     }
@@ -268,8 +273,8 @@ impl Env {
         self.mode = mode;
         self.tracker = match mode {
             Mode::Track => {
-                let clip = self.task.clip();
-                let phase = if clip == Clip::Walk {
+                let clip = self.clip.clone().unwrap_or_else(|| self.task.clip());
+                let phase = if clip != Clip::Stand && clip.cyclic() {
                     self.next_f32()
                 } else {
                     0.0
@@ -278,6 +283,20 @@ impl Env {
             }
             _ => None,
         };
+    }
+
+    /// The clip to track instead of the task's own, from now and after every reset
+    /// (`Mode::Track` only; the tracker is rebuilt now if that is the mode).
+    pub fn set_clip(&mut self, clip: Clip) {
+        self.clip = Some(clip);
+        if self.mode == Mode::Track {
+            self.set_mode(Mode::Track);
+        }
+    }
+
+    /// The clip being tracked, if any.
+    pub fn clip(&self) -> Option<&Clip> {
+        self.tracker.as_ref().map(|t| &t.clip)
     }
 
     pub fn mode(&self) -> Mode {
@@ -378,7 +397,11 @@ impl Env {
         }
         if self.task == Task::Walk {
             let v = state.com_velocity();
-            let wanted = Clip::Walk.speed();
+            let wanted = self
+                .tracker
+                .as_ref()
+                .map(|t| t.clip.speed())
+                .unwrap_or(Clip::Walk.speed());
             let speed = (-VEL_K * (v.z - wanted) * (v.z - wanted)).exp();
             let task = 0.8 * speed + 0.2 * up.max(0.0);
             return with_pose(task) - SIDEWAYS * v.x.abs() - effort - press - RATE * rate;

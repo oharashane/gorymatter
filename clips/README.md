@@ -1,0 +1,25 @@
+# Reference clips
+
+GMCL files: a header line (`gmcl 1 name N frames F rate R speed S cyclic C`) and one line per
+frame of 31 radians, one per action axis in `learn::joint_angles`' order. The lab turns them
+into the action's units with the body's own joint bounds when it loads them
+(`motion::DataClip`), so a pose the body cannot reach is clamped there.
+
+`walk.gmcl` is the walk the demo shows and `policies/walk-human.gmpl` tracks; the others are
+the trials compared. All were retargeted by `train/retarget.py` from the CMU Graphics Lab
+Motion Capture Database (http://mocap.cs.cmu.edu), subject_trial in the name. The data used
+in this project was obtained from mocap.cs.cmu.edu. The database was created with funding
+from NSF EIA-0196217. It is free for any use, including commercial, with that acknowledgement.
+
+| file | trial | subject's description | one stride | speed |
+|---|---|---|---|---|
+| `walk-07_01.gmcl` (= `walk.gmcl`) | 07_01 | walk | 129 frames, 1.07 s, 0.93 Hz | 1.35 m/s |
+| `walk-08_01.gmcl` | 08_01 | walk | 120 frames, 1.00 s | 1.57 m/s |
+| `walk-35_01.gmcl` | 35_01 | walk | 135 frames, 1.12 s | 1.29 m/s |
+| `walk-104_02.gmcl` | 104_02 | neutral male walk, exact footfalls | 152 frames, 1.27 s | 0.88 m/s |
+
+Trials worth retargeting next, from the same index: `13_35`..`13_38` and `14_21`..`14_23`
+(climb 3 steps), `83_27`..`83_32` (walk forward stepping up stairs), `83_03` (large step to a
+short ledge), `83_01` (large sidestep to the right), `91_59` (360 small stumble), `104_13`
+(stumble walk), `111_06`..`08`, `139_16`..`18` and `140_01`..`09` (get up from the floor,
+face down, on the side, on the back).

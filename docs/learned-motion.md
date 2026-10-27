@@ -271,6 +271,51 @@ walk's (about 0.8 to 0.9 Hz at that speed). Motion capture clips are the next so
 CMU Motion Capture Database is free for any use, BVH, with walks, stairs, falls and getting
 up; retargeting a BVH to the body's 13 joints is `unspan` of each joint's parent-frame angles.
 
+## Human motion capture, 2026-10-26
+
+The owner on the first learned walk (homework #141): "looks about the same as before. not
+awful, quirky but ok. but the human learning sounds worth trying, let's try a few things and
+see what works! proceed". So the reference is now a real person's walk.
+
+**The data** is the CMU Graphics Lab Motion Capture Database (`clips/README.md` has the
+acknowledgement and the licence: free for any use). Its index was read for every walk,
+stairs, step, stumble and get-up trial; four plain walks were retargeted first (07_01, 08_01,
+35_01, 104_02) and the rest of the list is in that README.
+
+**The retargeter** (`train/retarget.py`) reads the ASF skeleton and AMC frames, runs forward
+kinematics (each bone's rotation is `C M C⁻¹` in its parent's frame, C the bone's axis frame,
+M the frame's angles), and hands each bone's world rotation from its rest pose to the matching
+part as its rotation from the bind pose, which works because both skeletons rest upright in
+a T-pose facing +Z with the left side at +X. Two corrections: the CMU rest pose splays the
+legs 20 degrees, so the thighs, shins and feet are first turned from our vertical to that rest
+direction, or an adduction in the data would cross our legs; and the feet take the shin's
+correction because their bone frames carry the same rest roll (without it every foot rolled
+a constant 20 degrees). The 31 radians per frame are in `learn::joint_angles`' convention;
+the lab converts them to the action's units with its own bounds on loading (`DataClip`), so
+the hip's 28 degrees of extension in 07_01 is clamped to the body's 15. `--cycle` finds one
+stride by autocorrelation of the left hip's flexion (0.99 for 07_01) and cuts it at peak
+flexion, so the clip loops; the speed is the root's mean speed along its own heading over
+that stride. The retargeted ranges are a person's: hip 41 degrees of flexion, knee 0 to 68,
+ankle 16 up and 11 down, elbows 4 to 42, trunk within 9 (07_01).
+
+**In the lab**: `Clip::Data` plays a GMCL file behind the same `Clip::pose` (frames
+interpolated, amplitude scaling in from the stand over `WARMUP`); `LAB_CLIP=path` makes it
+the walk's reference for a process (the trainer, `lab track walk`, `lab policy FILE walk`),
+`Env::set_clip` sets one outright (the demo). The walk reward's wanted speed is the clip's.
+
+| clip alone, 20 fresh episodes | mean up | pose error, rms |
+|---|---|---|
+| procedural walk, 1.0 m/s | 1.3 s | 0.051 rad |
+| 07_01, 1.35 m/s | 1.3 s | 0.070 rad |
+| 08_01, 1.57 m/s | 1.2 s | 0.082 rad |
+| 35_01, 1.29 m/s | 1.3 s | 0.058 rad |
+| 104_02, 0.88 m/s | 1.6 s | 0.060 rad |
+
+Every clip alone falls in a second and a half: a recording is as much animation as the
+procedural walk was, and the body still needs the learned correction. Two walkers train side
+by side from scratch, the walk's recipe unchanged (`--log-std -1.2`, 60 minutes):
+`walk-human-a` on 07_01 (a brisk natural walk) and `walk-human-b` on 104_02 (a slow one).
+
 ## What is not in it
 
 Any change to how the body is built; any behaviour on gorymatter.com; the trainer on any

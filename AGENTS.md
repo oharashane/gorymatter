@@ -37,7 +37,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 
 - `crates/lab`: headless scenes (`cargo run --release -p lab -- all`), the humanoid, its
   controllers, the learned body and its training environment (`learn.rs`, `env.rs`), the
-  reference clips it tracks (`motion.rs`), and the replay recorder. `-- demo` records `demo/replays`; `--bin env` serves environments to the
+  reference clips it tracks (`motion.rs`), and the replay recorder.
+- `clips/`: recorded reference motion (GMCL, radians per action axis) retargeted from CMU
+  motion capture by `train/retarget.py`; `clips/README.md` has the source and the licence. `-- demo` records `demo/replays`; `--bin env` serves environments to the
   trainer.
 - `train/`: the PPO trainer (`ppo.py`) in its own venv (`train/.venv`, gitignored); runs land
   in `train/runs/`. A finished policy is a `GMPL` file, data the lab and later the game read.

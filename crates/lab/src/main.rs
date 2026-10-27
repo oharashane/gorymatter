@@ -98,7 +98,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 let e = learn::episodes_under(driver, 1.0, task, 20);
                 println!(
-                    "{task:?} clip alone, 20 fresh episodes: {}; pose error {:.3} rad rms",
+                    "{task:?} clip alone ({}), 20 fresh episodes: {}; pose error {:.3} rad rms",
+                    task.clip().name(),
                     walked(&e),
                     e.pose_error.sqrt()
                 );

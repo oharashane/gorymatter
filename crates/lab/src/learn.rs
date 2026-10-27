@@ -557,6 +557,17 @@ pub fn episodes(policy: &Policy, smooth: f32, task: crate::env::Task, n: u32) ->
 
 /// `episodes` under `driver`.
 pub fn episodes_under(driver: Driver, smooth: f32, task: crate::env::Task, n: u32) -> Episodes {
+    episodes_with(driver, smooth, task, n, None)
+}
+
+/// `episodes_under` tracking `clip` instead of the task's own, when one is given.
+pub fn episodes_with(
+    driver: Driver,
+    smooth: f32,
+    task: crate::env::Task,
+    n: u32,
+    clip: Option<crate::motion::Clip>,
+) -> Episodes {
     let (mode, repeat) = match driver {
         Driver::Policy(p) => (p.mode, p.repeat),
         Driver::Nobody { mode, repeat } => (mode, repeat),
@@ -575,6 +586,9 @@ pub fn episodes_under(driver: Driver, smooth: f32, task: crate::env::Task, n: u3
             _ => crate::env::Env::new(seed, task, repeat),
         };
         env.set_mode(mode);
+        if let Some(c) = clip.clone() {
+            env.set_clip(c);
+        }
         let mut pilot = match driver {
             Driver::Policy(p) => Some(Pilot::for_env(p, smooth)),
             Driver::Nobody { .. } => None,
