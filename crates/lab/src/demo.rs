@@ -441,7 +441,7 @@ fn learned_walker(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
         id: Box::leak(format!("learned-{}", slug(stem)).into_boxed_str()),
         title: Box::leak(
             format!(
-                "Walk, learned: {}, reach {:.2}",
+                "Walk, learned: {}, reach {:.2}{}",
                 match &clip {
                     Clip::Data(d) => Path::new(&d.name)
                         .file_stem()
@@ -451,7 +451,22 @@ fn learned_walker(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
                         .to_string(),
                     _ => "hand-made clip".to_string(),
                 },
-                policy.share
+                policy.share,
+                // A variant's tag after the clip in the file name, unless it only says the
+                // reach (`r025`).
+                match stem.rsplit_once('-') {
+                    Some((_, tag))
+                        if !tag.starts_with('r')
+                            || !tag[1..].chars().all(|c| c.is_ascii_digit()) =>
+                    {
+                        if tag.chars().any(|c| c.is_ascii_alphabetic()) && !tag.contains('_') {
+                            format!(" ({tag})")
+                        } else {
+                            String::new()
+                        }
+                    }
+                    _ => String::new(),
+                }
             )
             .into_boxed_str(),
         ),

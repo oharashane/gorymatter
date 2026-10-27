@@ -202,3 +202,6 @@ worth trying, let's try a few things and see what works! proceed". The reference
 now recorded people: the CMU motion capture database (free for any use), retargeted joint by
 joint onto this body by `train/retarget.py` into `clips/*.gmcl`, played by the same tracker
 (`Clip::Data`). The procedural clips stay as the baseline the recordings are compared with.
+The same day, eight walkers on five recordings and three reaches all walked (20 of 20 but
+two at 19), each in the demo as its own scene for the owner's eye; the numbers are in
+`docs/learned-motion.md`. A policy file now carries its clip and its reach (GMPL version 3).

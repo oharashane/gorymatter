@@ -334,6 +334,29 @@ recipe unless said:
 | `walk-human-g` | 39_01, 1.51 m/s | 0.5 | another subject, a fast walk |
 | `walk-human-h` | 07_01 | 0.5 | warm-started from the procedural walker's weights |
 
+All eight walk. Selected as before (on their feet, then pose error, then distance nearest
+the clip's own) and shipped as `policies/walk-<clip>[-<variant>].gmpl`, each its own scene
+in the demo:
+
+| ships as | run, snapshot | fresh, 20 | speed (clip's) | pose error, rms |
+|---|---|---|---|---|
+| `walk.gmpl` (procedural, for comparison) | `walk-track-a` 6,160 | 20 of 20 | 0.93 (1.00) | 0.139 rad |
+| `walk-07_01.gmpl` | a 3,760 | 20 of 20 | 1.16 (1.35) | 0.162 rad |
+| `walk-07_01-r025.gmpl`, reach a quarter | c 3,800 | 19 of 20 | 1.00 (1.35) | 0.126 rad |
+| `walk-07_01-r100.gmpl`, reach full | d 3,480 | 20 of 20 | 1.26 (1.35) | 0.223 rad |
+| `walk-07_01-warm.gmpl`, from the procedural walker | h 10,480 | 20 of 20 | 1.15 (1.35) | 0.159 rad |
+| `walk-104_02.gmpl` | b latest 4,196 | 20 of 20 | 0.77 (0.88) | 0.161 rad |
+| `walk-16_15.gmpl` | e 3,720 | 20 of 20 | 0.92 (1.11) | 0.149 rad |
+| `walk-12_01.gmpl` | f 3,520 | 20 of 20 | 0.71 (0.91) | 0.162 rad |
+| `walk-39_01.gmpl` | g 4,000 | 20 of 20 | 1.26 (1.51) | 0.152 rad |
+
+What the numbers say: every recording is walkable with the same recipe and an hour; the
+walkers run a tenth to a quarter slower than their recordings (the procedural one did too);
+the reach is the one knob that trades the look for the catch, a quarter staying closest to
+the person and falling once in twenty, full staying up always and drifting furthest; the
+warm start neither helped nor hurt. Which looks most like a person is the owner's call
+(the demo, scenes "Walk, learned: ...").
+
 ## What is not in it
 
 Any change to how the body is built; any behaviour on gorymatter.com; the trainer on any
