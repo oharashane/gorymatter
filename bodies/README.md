@@ -8,8 +8,8 @@ the same bind pose (along +Y, facing +Z, arms out along ±X, pelvis origin at th
 the same joints, ranges and muscles, so every clip in `clips/` plays on every body and a
 policy is trained per body on the same recipe. `train/body.py` makes them from a rigged
 model (glTF, FBX or a GoldSrc `.mdl` through its own readers; a `.blend` goes through
-Blender and `train/blend2glb.py` first); the capsule man is built in and has no file. The bodies here are the first set the owner asked for on 2026-10-27: a few humans in
-the look of Half-Life, Counter-Strike and the old Grand Theft Autos, a few zombies, a robot.
+Blender and `train/blend2glb.py` first); the capsule man is built in and has no file. The bodies here are the three the owner kept from the first set (2026-10-27): two zombies
+and a cyborg; the rest of that set is recorded below.
 
 ```text
 gmbd 1 name NAME mass KG pelvis_height M
@@ -20,23 +20,9 @@ f A B C            (NF lines)
 
 | body | model | author, licence | height, mass | faces | cut with |
 |---|---|---|---|---|---|
-| `ps2-man` | PS2 Styled Characters, male mesh | Wobble Blocks, CC0 | 1.80 m, 80 kg | 1,880 | `--mesh Masc` |
-| `ps2-woman` | PS2 Styled Characters, female mesh | Wobble Blocks, CC0 | 1.70 m, 67 kg | 2,136 | `--mesh Femme --height 1.7` |
-| `ww2-soldier` | Rigged Lowpoly WW2 Soldier | nisu, CC0 | 1.80 m, 80 kg | 5,075 | |
-| `quat-human` | Animated Human | Quaternius, CC0 | 1.80 m, 80 kg | 1,578 | `--forward +x --texture ClothedLightSkin.png` |
-| `xcvg-person` | Rigged and Animated Humanoid | XCVG, CC0 | 1.80 m, 80 kg | 896 | |
 | `city-zombie` | Male City Zombie | Rikindle3D, CC0 | 1.80 m, 80 kg | 24,046 | `--texture Body1_BaseColor.png` (the file has one material for skin and clothes; the skin texture on everything gives the flayed look) |
 | `evil-cyborg` | Evil Cyborg, `CyborgLowPoly.fbx` (ASCII FBX 6.1) | Irondust, CC0 | 1.90 m, 94 kg | 2,062 | `--height 1.9` |
 | `lq-zombie` | LibreQuake `zombie.mdl.blend`, exported to glTF by `train/blend2glb.py` | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 426 | `--forward=+x --drop IK --drop Torso_bot.00 --texture zombie.mdl.0.png` |
-| `hl-eric` | "[Feb 2000] Eric", a Half-Life deathmatch player model | Eric Testroete, no licence stated | 1.80 m, 80 kg | 632 | |
-| `cs-mercenary` | Elite mercenary, a Counter-Strike 1.6 player model | nexomul, non-commercial with credit | 1.80 m, 80 kg | 3,612 | |
-| `psx-alien` | PS1 Low Poly Grey Alien, a Half-Life player model | Jellypack and Kyle WoodenMan, CC BY-NC 4.0 | 1.80 m, 80 kg | 692 | |
-| `lq-player` | LibreQuake `player.mdl.blend` (Ranger) | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 840 | `--forward=+x --map pelvis=base --map forearm_l=L.arm --map forearm_r=R.arm --drop gun --drop axe --drop flash` |
-| `lq-soldier` | LibreQuake `soldier.mdl.blend` (the grunt) | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 684 | `--forward=-x`, every bone by `--map` (the rig's are `Bone.N`), the gun's `Bone.004`/`Bone.005` dropped |
-| `lq-enforcer` | LibreQuake `enforcer.mdl.blend` | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 342 | `--forward=+x --drop ik --drop pull --drop weapon --drop tube --drop muzzle` |
-| `lq-knight` | LibreQuake `knight.mdl.blend` (sword in hand, part of the mesh) | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 511 | `--forward=+x`, the spine, arm and leg chains by `--map` |
-| `lq-hknight` | LibreQuake `hknight.mdl.blend` (the hell knight) | LibreQuake contributors, BSD-3 | 2.10 m, 127 kg | 374 | `--forward=+x --height 2.1`, chains by `--map`, `Wep` dropped |
-| `lq-ogre` | LibreQuake `ogre.mdl.blend` (chainsaw dropped) | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 392 | `--forward=+x --drop ik --drop "t " --drop drill --drop base` |
 
 Sources: the OpenGameArt pages of each (PS2 Styled Characters `ps2characterbase_0.zip`,
 `lowpolysoldier.zip`, `Animated Human by @Quaternius_0.zip`, `animated humanoid.zip`,
@@ -50,7 +36,31 @@ is asked, and none ships in a game. Mass is 80 kg at 1.80 m, scaled by the cube 
 height. The model files themselves are not in the repo; the body files are what the lab
 reads.
 
-Not cut, or cut and dropped on the owner's word (2026-10-27): Kenney's figures and the
+Dropped on the owner's word on the evening of 2026-10-27, having watched them all walk: "i
+like the two zombies (city and lq) and the evil cyborg ... i don't really like any of the
+other models". Their cuts, for the record (the body files and their walkers are in the
+history, the exact commands were in `cuts.sh`); the Half-Life, Counter-Strike and PS1
+`.mdl` bodies showed their textures on the inside, which he noticed, so a GoldSrc cut's
+face winding wants checking before another is made:
+
+| body | model | author, licence | height, mass | faces | cut with |
+|---|---|---|---|---|---|
+| `ps2-man` | PS2 Styled Characters, male mesh | Wobble Blocks, CC0 | 1.80 m, 80 kg | 1,880 | `--mesh Masc` |
+| `ps2-woman` | PS2 Styled Characters, female mesh | Wobble Blocks, CC0 | 1.70 m, 67 kg | 2,136 | `--mesh Femme --height 1.7` |
+| `ww2-soldier` | Rigged Lowpoly WW2 Soldier | nisu, CC0 | 1.80 m, 80 kg | 5,075 | |
+| `quat-human` | Animated Human | Quaternius, CC0 | 1.80 m, 80 kg | 1,578 | `--forward +x --texture ClothedLightSkin.png` |
+| `xcvg-person` | Rigged and Animated Humanoid | XCVG, CC0 | 1.80 m, 80 kg | 896 | |
+| `hl-eric` | "[Feb 2000] Eric", a Half-Life deathmatch player model | Eric Testroete, no licence stated | 1.80 m, 80 kg | 632 | |
+| `cs-mercenary` | Elite mercenary, a Counter-Strike 1.6 player model | nexomul, non-commercial with credit | 1.80 m, 80 kg | 3,612 | |
+| `psx-alien` | PS1 Low Poly Grey Alien, a Half-Life player model | Jellypack and Kyle WoodenMan, CC BY-NC 4.0 | 1.80 m, 80 kg | 692 | |
+| `lq-player` | LibreQuake `player.mdl.blend` (Ranger) | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 840 | `--forward=+x --map pelvis=base --map forearm_l=L.arm --map forearm_r=R.arm --drop gun --drop axe --drop flash` |
+| `lq-soldier` | LibreQuake `soldier.mdl.blend` (the grunt) | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 684 | `--forward=-x`, every bone by `--map` (the rig's are `Bone.N`), the gun's `Bone.004`/`Bone.005` dropped |
+| `lq-enforcer` | LibreQuake `enforcer.mdl.blend` | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 342 | `--forward=+x --drop ik --drop pull --drop weapon --drop tube --drop muzzle` |
+| `lq-knight` | LibreQuake `knight.mdl.blend` (sword in hand, part of the mesh) | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 511 | `--forward=+x`, the spine, arm and leg chains by `--map` |
+| `lq-hknight` | LibreQuake `hknight.mdl.blend` (the hell knight) | LibreQuake contributors, BSD-3 | 2.10 m, 127 kg | 374 | `--forward=+x --height 2.1`, chains by `--map`, `Wep` dropped |
+| `lq-ogre` | LibreQuake `ogre.mdl.blend` (chainsaw dropped) | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 392 | `--forward=+x --drop ik --drop "t " --drop drill --drop base` |
+
+Not cut, or cut and dropped earlier that day: Kenney's figures and the
 bunnygirl; not cut: the chibi packs, the
 GameBanana models rebuilt from Valve's own meshes (`hev-mk3`, `bringus`, `puffpuff`, the
 Ivan recreation, every GTA character), the Demon Merc (its mesh reaches 230 units past its

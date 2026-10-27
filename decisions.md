@@ -268,3 +268,37 @@ zombie's pack carries its walk (a Mixamo clip on the model's rig), now a clip by
 motion capture; the LibreQuake models' Quake animations come out through his Blender
 (`train/blend2glb.py --anim`, homework #146). Every clip from a model's own animation is
 tracked like the rest: a reference the policy corrects, never played (D-10).
+
+### D-13 · Three bodies stay, the viewer moves into darkoak with pickers and verdicts, the scenario order is set · owner's ask, 2026-10-27
+
+The owner, having watched every demo through version 14: "i like the two zombies (city and
+lq) and the evil cyborg ... i don't really like any of the other models though. so let's
+expand on the models that i like and toss the others, but let's do another pass of models,
+maybe there's another source we can look at? didn't necessarily have to be video game
+models, maybe some other human like lowpoly models". He also saw that "those cs/hl/psx
+models have the textures flipped or something, somehow the textures are on the inside of
+the model". So `bodies/` holds the city zombie, the LibreQuake zombie and the evil cyborg;
+the other fourteen bodies, their walkers and their runs are stopped and recorded in
+`bodies/README.md`; training goes to variations on the three (their own animations, the
+other walks, the reaches) and to a second pass of models from other sources, shown to him
+as previews before any is cut and trained.
+
+"The lab artifact ui is nice but i think it's time to move it into darkoak. there should be
+a model picker and a scenario picker, and a parameter combination picker, and let's add
+some feedback buttons, to remove, or keep, or find me more like this (like let's try some
+other variations)." So the demo page becomes a darkoak page in the gmgof room, on the
+tailnet, serving the replays from the room's data directory, with the three pickers over
+the manifest and a verdict per scene (keep, remove, more like this) kept in the room's
+database and read back by a tool; the artifact stays until the page is up.
+
+"Let's see if we can add some robotic/mechanical gaits for the evil cyborg": clips edited
+from the human ones (`train/clipedit.py`: arms pinned, trunk stilled, poses held in
+steps for the servo look) and, where a robot model carries a usable walk, its own.
+
+"Steerable walker, yes. yes all of those scenarios you mention, good groups, good order":
+the steerable walker (speed and heading as commands, start and stop; turns, run at a
+target and flee are then one policy and a target-chooser), then getting up (face down, on
+the side, on the back), stagger and recovery from bumps and shoves up to the knock-down
+with a fall that protects the head, stairs, slopes and ledges, idle looking busy, and
+beyond those backing up and sidestepping, crouching and crawling, vaulting, pushing through
+a crowd, a limp after a damaged leg, and going limp or bracing when the car hits.
