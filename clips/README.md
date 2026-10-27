@@ -35,3 +35,14 @@ Trials worth retargeting next, from the same index: `13_35`..`13_38` and `14_21`
 short ledge), `83_01` (large sidestep to the right), `91_59` (360 small stumble), `104_13`
 (stumble walk), `111_06`..`08`, `139_16`..`18` and `140_01`..`09` (get up from the floor,
 face down, on the side, on the back).
+
+## Clips from the models' own animations
+
+`train/anim.py` retargets an animation that came with a model the same way, from the
+rig's rotation of each bone against its rest pose (an FBX's curves, or a glTF exported by
+`train/blend2glb.py --anim`); the speed is read from the feet, so a walk animated in place
+reads the same as one that travels.
+
+| file | source | one cycle | speed |
+|---|---|---|---|
+| `walk-city-zombie.gmcl` | `Walking.fbx` in the Male City Zombie pack (Rikindle3D, OpenGameArt, CC0): a Mixamo zombie walk on the model's rig, `--loop` | 46 frames at 30 a second, 1.53 s | 0.41 m/s |

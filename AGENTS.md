@@ -81,6 +81,18 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   [MATERIAL=]FILE`) and which figure a file holds (`--mesh`); the `--preview` PNG is the
   check, the `bones placed:` list says where each bone went, and a rig with no hips bone
   gets its bones listed by height to write the `--map` from. `bodies/cuts.sh` is every cut.
+- A model's own animation becomes a clip through `train/anim.py` (an FBX with curves, or a
+  glTF from `train/blend2glb.py --anim`), with the same `--map`/`--drop`/`--forward` as its
+  cut. An FBX animation file's `Lcl Rotation` values are the clip's first frame, not the
+  rest pose: the rest is those zeroed with `PreRotation` kept (Mixamo's T-pose), and the
+  rest limb directions are read from that, never from the mesh's file, whose rig may differ
+  by a few degrees. A clip's speed comes from the feet (hips less the stance foot), so a
+  walk animated in place is not read as standing still. `--loop` for a clip that is one
+  cycle, `--cycle` to cut a stride from a longer one, `--start/--end` for a frame range
+  (Quake models keep every sequence in one action).
+- `lab demo` records only the page's scenes (crowds, walkers, floating bodies); `lab demo
+  bodies|clips|legacy` record the diagnostic sets into subdirectories of `demo/replays/`
+  with their own manifest, and `lab demo ID` one scene without touching the manifest.
 - A replay (format v2) carries its rigid meshes once in a table; a body with 24,000 faces
   is a megabyte and a half per scene as base64.
 - `cargo fmt` before committing.

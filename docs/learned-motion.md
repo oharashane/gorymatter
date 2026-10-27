@@ -456,6 +456,64 @@ slow `12_01` and the fast `39_01` (the other two he called excellent zombie gait
 humans on `07_01`, the monsters on `16_15`) and the bunnygirl, five at a time. Results
 follow when they land.
 
+**Batch two**, the afternoon, five at a time (about 3,240 iterations an hour), ranked and
+shipped by the same rule; a pick that never walked is not shipped (its body floats in the
+demo until one does), and the bunnygirl went on the owner's word:
+
+| body, clip | pick | on their feet, 20 fresh | forward in 10 s (clip's) | pose error, rms | the run's last snapshot |
+|---|---|---|---|---|---|
+| `hl-eric`, 07_01 | 1,600 | 20 of 20 | 11.8 m (13.5 m) | 0.134 rad | 20 of 20, 12.0 m, 0.140 rad |
+| `lq-zombie`, 16_15 | 1,200 | 20 of 20 | 7.2 m (11.1 m) | 0.127 rad | 20 of 20, 10.0 m, 0.142 rad |
+| `psx-alien`, 07_01 | 1,480 | 20 of 20 | 7.7 m (13.5 m) | 0.134 rad | 20 of 20, 11.5 m, 0.157 rad |
+| `cs-mercenary`, 07_01 | 1,440 | 20 of 20 | 4.2 m (13.5 m) | 0.135 rad | 20 of 20, 0.1 m, 0.143 rad |
+| `city-zombie`, 12_01 | 2,960 | 20 of 20 | 7.4 m (9.1 m) | 0.136 rad | 19 of 20, 7.3 m, 0.145 rad |
+| `city-zombie`, 104_02 | 1,680 | 20 of 20 | 6.7 m (8.8 m) | 0.136 rad | 20 of 20, 7.6 m, 0.143 rad |
+| `city-zombie`, 16_15, reach 1.0 | 1,520 | 20 of 20 | 9.6 m (11.1 m) | 0.229 rad | 20 of 20, 9.3 m, 0.257 rad |
+| `city-zombie`, 16_15, reach 0.25 | not shipped (best 2,600) | 20 of 20 | −1.2 m (11.1 m) | 0.107 rad | 19 of 20, −1.0 m, 0.117 rad |
+| `city-zombie`, 39_01 | not shipped (best 2,160) | 20 of 20 | 0.6 m (15.1 m) | 0.147 rad | 20 of 20, 0.7 m, 0.153 rad |
+| `lq-player`, 07_01 | not shipped (best 920) | 20 of 20 | 0.3 m (13.5 m) | 0.129 rad | 20 of 20, −0.5 m, 0.135 rad |
+| `lq-soldier`, 07_01 | 2,880 | 20 of 20 | 11.7 m (13.5 m) | 0.123 rad | 20 of 20, 12.5 m, pose rad |
+| `lq-enforcer` (07_01), `lq-knight`, `lq-hknight`, `lq-ogre` (16_15) | training | | | | |
+
+Eric, the alien, the LibreQuake zombie and the LibreQuake grunt walk on their first hour; the mercenary walks at
+a third of the pace by the rule (his last snapshot stands still). The city zombie now has
+four styles that walk: the medium `16_15` at reach 0.5 and at reach 1.0 (fast and loose, the
+largest pose error of any walker), the slow `12_01` and `104_02`. At reach 0.25 on `16_15`
+he drifts backward with the lowest pose error of all, as the capsule man did at that reach,
+and on the fast `39_01` he stands: the two fastest clips are the two that fail, on this body
+as on the capsule man. The XCVG person's walker was withdrawn (it never walked); he and the
+LibreQuake player float until one does. Queued next, a few variations each: the zombie's own
+walk (below) at reach 0.5 and 0.25; Eric, the alien, the PS2 woman, the WW2 soldier, the
+cyborg, the Quaternius human and the mercenary on `104_02`, `16_15` or `39_01`; the PS2
+man, the XCVG person and the LibreQuake player on the slow `104_02`.
+
+**The models' own animations** (D-12): the city zombie's pack carries `Walking.fbx`, a
+Mixamo zombie walk on the model's own rig, and `train/anim.py` retargets it the way
+`train/retarget.py` retargets motion capture: each bone's rotation against the rig's rest
+pose becomes the matching part's rotation from the bind pose, the rest limb directions
+turned to the lab's axes as the cutter turned the mesh. The rest pose of a Mixamo file is
+its `PreRotation`s with the `Lcl Rotation`s zeroed (the file's own values are the clip's
+first frame), and the speed is read from the feet (the hips' speed less the stance foot's),
+since the clip is animated in place. `clips/walk-city-zombie.gmcl`: 46 frames at 30 a
+second, 1.53 s a cycle, 0.41 m/s, arms out in front, knees bent 30 to 75 degrees, hips
+flexed 20 to 58: the lurch. Training on it started at reach 0.5 and 0.25. The LibreQuake
+models keep their Quake sequences (stand, walk, run, attack, pain) in one action each; their
+export needs the owner's Blender (`train/blend2glb.py --anim`, homework #146), then
+`--start/--end` cuts the walk.
+
+**The demo's new shape** (version 13, D-12): the dropped bodies and the clips fed to the
+motors alone are off the page (still recordable, `lab demo bodies` and `lab demo clips`).
+The page opens on a crowd of everyone that walks, two per walker; then each body's walkers
+and a crowd of sixteen of it; then the bodies with no walker yet, floating in zero gravity
+and turned once around with their motors holding the standing pose. A crowd
+(`crowd::scene`) spawns the walkers on a grid 2.2 m apart, each on one of its body's
+policies drawn at random, its clip started at a random phase, facing a random way (the
+spawn's yaw; the walk's wish is its own facing, which the policy sees as straight ahead, as
+in training), settled thirty ticks under the standing controller as the environment does,
+then left to the policies for twelve seconds. Nothing trained them for each other: they
+bump, block and trip, and the caption counts who is up at the end and the mean speed along
+each one's own way.
+
 ## What is not in it
 
 Any change to how the body is built; any behaviour on gorymatter.com; the trainer on any

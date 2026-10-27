@@ -31,7 +31,6 @@ f A B C            (NF lines)
 | `hl-eric` | "[Feb 2000] Eric", a Half-Life deathmatch player model | Eric Testroete, no licence stated | 1.80 m, 80 kg | 632 | |
 | `cs-mercenary` | Elite mercenary, a Counter-Strike 1.6 player model | nexomul, non-commercial with credit | 1.80 m, 80 kg | 3,612 | |
 | `psx-alien` | PS1 Low Poly Grey Alien, a Half-Life player model | Jellypack and Kyle WoodenMan, CC BY-NC 4.0 | 1.80 m, 80 kg | 692 | |
-| `hl-bunnygirl` | Traditional Bunnygirl (`tbunnygirl_v2`), a Half-Life player model | FELINIGHT, free to use with credit | 1.70 m, 67 kg | 1,327 | `--height 1.7` |
 | `lq-player` | LibreQuake `player.mdl.blend` (Ranger) | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 840 | `--forward=+x --map pelvis=base --map forearm_l=L.arm --map forearm_r=R.arm --drop gun --drop axe --drop flash` |
 | `lq-soldier` | LibreQuake `soldier.mdl.blend` (the grunt) | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 684 | `--forward=-x`, every bone by `--map` (the rig's are `Bone.N`), the gun's `Bone.004`/`Bone.005` dropped |
 | `lq-enforcer` | LibreQuake `enforcer.mdl.blend` | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 342 | `--forward=+x --drop ik --drop pull --drop weapon --drop tube --drop muzzle` |
@@ -51,7 +50,8 @@ is asked, and none ships in a game. Mass is 80 kg at 1.80 m, scaled by the cube 
 height. The model files themselves are not in the repo; the body files are what the lab
 reads.
 
-Not cut: Kenney's figures (dropped on the owner's word, 2026-10-27), the chibi packs, the
+Not cut, or cut and dropped on the owner's word (2026-10-27): Kenney's figures and the
+bunnygirl; not cut: the chibi packs, the
 GameBanana models rebuilt from Valve's own meshes (`hev-mk3`, `bringus`, `puffpuff`, the
 Ivan recreation, every GTA character), the Demon Merc (its mesh reaches 230 units past its
 body somewhere; not looked into), Dr. Doe and the water-cooler robot (off the brief). The

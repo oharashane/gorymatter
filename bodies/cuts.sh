@@ -42,4 +42,3 @@ $CUT "$LQ/lq-ogre.glb" --out bodies/lq-ogre.gmbd --name lq-ogre --forward=+x --d
 $CUT "$GB/eric-2000/eric.mdl" --out bodies/hl-eric.gmbd --name hl-eric
 $CUT "$GB/cs16-elite-mercenary-nexomul/Elite mercenary(nexomul)/guerilla/guerilla.mdl" --out bodies/cs-mercenary.gmbd --name cs-mercenary
 $CUT "$GB/psx-grey-alien/valve/player/alien/alien.mdl" --out bodies/psx-alien.gmbd --name psx-alien
-$CUT "$GB/bunnygirl-felinight/traditional_bunnygirl_forHL/valve/models/player/tbunnygirl_v2/tbunnygirl_v2.mdl" --out bodies/hl-bunnygirl.gmbd --name hl-bunnygirl --height 1.7

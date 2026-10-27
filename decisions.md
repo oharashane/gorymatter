@@ -241,3 +241,30 @@ soldier and the cyborg walk near the clip's speed, the Quaternius human from its
 snapshots, the PS2 man and the XCVG person only shuffle. The owner dropped Kenney's figures,
 asked for the LibreQuake models (exported by him, cut here) and more walking styles for the
 city zombie, and asked about GameBanana's `.mdl` files, which the cutter now reads.
+Batch two (the afternoon): Eric, the LibreQuake zombie, the alien and the mercenary walk
+on their first hour, and the city zombie walks three more styles; the bunnygirl is dropped
+on his word, and a body whose walker never walked (the XCVG person, the LibreQuake player)
+ships no walker until one does.
+
+### D-12 · The demo shows walkers and crowds; a body with no walker floats · owner's ask, 2026-10-27
+
+The owner: "let's remove the dropped and nonlearned walking attempts from the demo page; if
+you want to keep a zero gravity model for the ones that have no learned walking, that
+works", and "curious if we could test or add a demo option to spawn many of them all walking
+at once (not the exact same animation for each, i mean random directions, parameters, but
+same learning)". So the page (version 13) opens on a crowd of every body that walks, then
+shows each body's learned walkers and a crowd of sixteen of it, then the bodies no walker
+has been trained on yet, each hung in zero gravity and turned once around with the motors
+holding the standing pose. A crowd (`crowd::scene`) is the policies trained one body at a
+time put in one world together: each walker on one of its body's policies drawn at random,
+from a random phase of its clip, facing a random way, with nothing trained for the others;
+what they do to each other is the measurement. The dropped bodies and the clips fed to the
+motors alone stay recordable (`lab demo bodies`, `lab demo clips`) into directories of
+their own, off the page.
+
+He also asked whether the models' own animations could be found and learned from: the city
+zombie's pack carries its walk (a Mixamo clip on the model's rig), now a clip by
+`train/anim.py`, which retargets a rig's animation the way `train/retarget.py` retargets
+motion capture; the LibreQuake models' Quake animations come out through his Blender
+(`train/blend2glb.py --anim`, homework #146). Every clip from a model's own animation is
+tracked like the rest: a reference the policy corrects, never played (D-10).

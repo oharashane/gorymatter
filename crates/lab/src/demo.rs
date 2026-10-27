@@ -13,7 +13,7 @@ use crate::motion::Clip;
 use crate::policy::Policy;
 use crate::replay::{Kind, Recorder, colour, json_escape};
 use crate::world::{DT, block, floor, new_world};
-use crate::{climb, glue, horde, learn, soft, stand, step};
+use crate::{climb, crowd, glue, horde, learn, soft, stand, step};
 
 struct Scene {
     id: &'static str,
@@ -936,9 +936,211 @@ fn legacy_builders() -> Vec<(String, Build)> {
     builders
 }
 
-/// The demo: every body in `bodies/`, dropped, then a recorded walk fed to its motors
-/// alone, then every walking policy trained on it.
+/// A body with no walker yet, shown for what it is: hung in zero gravity with its motors
+/// holding the standing pose, turned once around in eight seconds.
+fn float(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
+    let spec = Arc::new(h::Spec::load(path)?);
+    let name = body_stem(&spec);
+    let mut world = new_world(1)?;
+    world.set_gravity(oxijolt::Vec3::new(0.0, 0.0, 0.0))?;
+    let settings = h::settings_for(&spec, 1.0, true);
+    let body = h::spawn_with(&mut world, spec.clone(), &settings, Vec3::ZERO, 0.0)?;
+    let faces: usize = spec
+        .parts
+        .iter()
+        .map(|p| p.mesh.as_ref().map_or(0, |m| m.faces.len()))
+        .sum();
+    let mut rec = Recorder::new(DT, 0.001);
+    rec.humanoid(&body, colour::JACKET);
+    rec.caption(
+        0.0,
+        format!(
+            "{name}: fourteen rigid pieces cut from the model, {:.2} m tall, {:.0} kg, {faces} faces. No walker trained on it yet; gravity off, the motors hold the standing pose.",
+            spec.height(),
+            spec.mass
+        ),
+    );
+    let seconds = 8.0f32;
+    let omega = Vec3::new(0.0, std::f32::consts::TAU / seconds, 0.0);
+    let pose = Clip::Stand.pose(0.0, 0.0);
+    for tick in 0..(seconds / DT) as usize {
+        let state = State::read(&world, &body);
+        learn::act(
+            crate::policy::Mode::Targets,
+            &mut world,
+            &body,
+            &state,
+            &pose,
+        )?;
+        // A turntable: every part moves as one rigid turn about the pelvis's vertical.
+        let centre = state.pos[h::PELVIS];
+        for (i, id) in body.parts.iter().enumerate() {
+            let mut b = world.body_mut(*id)?;
+            b.set_linear_velocity(omega.cross(state.pos[i] - centre).into())?;
+            b.set_angular_velocity(omega.into())?;
+        }
+        if tick.is_multiple_of(2) {
+            rec.capture(&world);
+        }
+        assert!(world.step(DT)?.is_complete());
+    }
+    Ok(Scene {
+        id: Box::leak(format!("body-{}", slug(&name)).into_boxed_str()),
+        title: Box::leak(format!("{name}: no walker yet").into_boxed_str()),
+        blurb: format!(
+            "{name}, {:.2} m tall, {:.0} kg, {faces} faces in fourteen rigid pieces, turned once around in zero gravity. No walker has been trained on it yet.",
+            spec.height(),
+            spec.mass
+        ),
+        target: [0.0, 0.9, 0.0],
+        distance: 3.4,
+        height: 1.1,
+        follow: false,
+        recorder: rec,
+    })
+}
+
+/// A crowd of `count` on `cast`'s walkers (`crowd::scene`): every body of the cast in
+/// turn, each on one of its walkers drawn at random, facing a random way.
+fn crowd_scene(
+    cast: Vec<crowd::Cast>,
+    count: usize,
+    id: String,
+    title: String,
+    who: String,
+) -> Result<Scene, Box<dyn std::error::Error>> {
+    let walkers: usize = cast.iter().map(|c| c.policies.len()).sum();
+    let mut rec = Recorder::new(DT * 2.0, 0.001);
+    let seconds = 12.0f32;
+    let out = crowd::scene(
+        &cast,
+        count,
+        7,
+        (seconds / DT) as usize,
+        Some((&mut rec, 2)),
+    )?;
+    rec.caption(
+        0.0,
+        format!(
+            "{count} {who}, each on one of {walkers} learned walker{}, from a random point in its stride, facing a random way. Every walker was trained alone; nothing trained them for each other.",
+            if walkers == 1 { "" } else { "s" }
+        ),
+    );
+    let verdict = format!(
+        "{} of {count} still on their feet after {seconds:.0} s; {:.2} m/s each along their own way, on average.",
+        out.up, out.speed
+    );
+    rec.caption(seconds - 0.1, verdict.clone());
+    Ok(Scene {
+        id: Box::leak(id.into_boxed_str()),
+        title: Box::leak(title.into_boxed_str()),
+        blurb: format!(
+            "{count} {who} walking at once in one world on the same {walkers} learned walker{}, random headings and phases; they bump, block and trip each other, which nothing trained them for. {verdict}",
+            if walkers == 1 { "" } else { "s" }
+        ),
+        target: [0.0, 0.8, 0.0],
+        distance: 13.0,
+        height: 6.5,
+        follow: false,
+        recorder: rec,
+    })
+}
+
+/// Every walker trained on `stem`, loaded.
+fn load_walkers(stem: &str) -> Vec<Policy> {
+    walk_policies_for(stem)
+        .iter()
+        .filter_map(|p| Policy::load(p).ok())
+        .collect()
+}
+
+/// The demo: a crowd of every body that walks, then each body's learned walkers and a
+/// crowd of its own, then the bodies no walker has been trained on yet, floating.
 fn body_builders() -> Vec<(String, Build)> {
+    let mut builders: Vec<(String, Build)> = Vec::new();
+    let mut floats: Vec<(String, Build)> = Vec::new();
+    let mut walking: Vec<(String, std::path::PathBuf)> = Vec::new();
+    for path in body_paths() {
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("body")
+            .to_string();
+        let policies = walk_policies_for(&stem);
+        if policies.is_empty() {
+            let p = path.clone();
+            floats.push((format!("body-{}", slug(&stem)), Box::new(move || float(&p))));
+            continue;
+        }
+        walking.push((stem.clone(), path.clone()));
+        for p in policies {
+            let pstem = p
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("walk")
+                .to_string();
+            builders.push((
+                format!("learned-{}-{}", slug(&stem), slug(&pstem)),
+                Box::new(move || learned_walker(&p)),
+            ));
+        }
+        let id = format!("crowd-{}", slug(&stem));
+        let title = format!("{stem}: a crowd");
+        let p = path.clone();
+        let s = stem.clone();
+        builders.push((
+            id.clone(),
+            Box::new(move || {
+                let cast = vec![crowd::Cast {
+                    spec: Arc::new(h::Spec::load(&p)?),
+                    policies: load_walkers(&s),
+                }];
+                crowd_scene(
+                    cast,
+                    16,
+                    id.clone(),
+                    title.clone(),
+                    format!("copies of {s}"),
+                )
+            }),
+        ));
+    }
+    if walking.len() > 1 {
+        let names = walking.clone();
+        let count = 2 * walking.len();
+        builders.insert(
+            0,
+            (
+                "crowd-everyone".into(),
+                Box::new(move || {
+                    let cast = names
+                        .iter()
+                        .map(|(s, p)| {
+                            Ok(crowd::Cast {
+                                spec: Arc::new(h::Spec::load(p)?),
+                                policies: load_walkers(s),
+                            })
+                        })
+                        .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
+                    crowd_scene(
+                        cast,
+                        count,
+                        "crowd-everyone".into(),
+                        "Everyone: a crowd".into(),
+                        format!("walkers of {} bodies", names.len()),
+                    )
+                }),
+            ),
+        );
+    }
+    builders.extend(floats);
+    builders
+}
+
+/// Diagnostic sets, recorded on request into a directory of their own: every body dropped
+/// with its motors off (`lab demo bodies`), and every body walking to each clip its walkers
+/// track, or the default one, with nobody balancing (`lab demo clips`).
+fn diagnostic_builders(clips_not_drops: bool) -> Vec<(String, Build)> {
     let mut builders: Vec<(String, Build)> = Vec::new();
     for path in body_paths() {
         let stem = path
@@ -946,20 +1148,20 @@ fn body_builders() -> Vec<(String, Build)> {
             .and_then(|s| s.to_str())
             .unwrap_or("body")
             .to_string();
-        let p = path.clone();
-        builders.push((
-            format!("body-{}", slug(&stem)),
-            Box::new(move || dropped(&p)),
-        ));
-        let policies = walk_policies_for(&stem);
+        if !clips_not_drops {
+            let p = path.clone();
+            builders.push((
+                format!("body-{}", slug(&stem)),
+                Box::new(move || dropped(&p)),
+            ));
+            continue;
+        }
         let mut clips: Vec<(String, Clip)> = Vec::new();
-        for p in &policies {
-            if let Ok(policy) = Policy::load(p) {
-                if let Ok(Some(c)) = policy.clip_handle() {
-                    let key = c.file_name();
-                    if !clips.iter().any(|(k, _)| *k == key) {
-                        clips.push((key, c));
-                    }
+        for policy in load_walkers(&stem) {
+            if let Ok(Some(c)) = policy.clip_handle() {
+                let key = c.file_name();
+                if !clips.iter().any(|(k, _)| *k == key) {
+                    clips.push((key, c));
                 }
             }
         }
@@ -986,17 +1188,6 @@ fn body_builders() -> Vec<(String, Build)> {
                 }),
             ));
         }
-        for p in policies {
-            let pstem = p
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("walk")
-                .to_string();
-            builders.push((
-                format!("learned-{}-{}", slug(&stem), slug(&pstem)),
-                Box::new(move || learned_walker(&p)),
-            ));
-        }
     }
     builders
 }
@@ -1006,22 +1197,29 @@ const DEFAULT_CLIP: &str = "clips/walk-16_15.gmcl";
 
 type Build = Box<dyn Fn() -> Result<Scene, Box<dyn std::error::Error>>>;
 
-/// Records the demo to `out_dir`: every body's scenes (`lab demo`), one scene by id
-/// (`lab demo ID`), or the earlier demos' scenes (`lab demo legacy`).
+/// Records the demo to `out_dir`: every scene (`lab demo`) or one by id (`lab demo ID`).
+/// The earlier demos' scenes (`lab demo legacy`), every body dropped (`lab demo bodies`)
+/// and every body walking to a clip alone (`lab demo clips`) go to a subdirectory of their
+/// own, each with its own manifest, and leave the demo's alone.
 pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let arg = std::env::args().nth(2);
+    let (builders, sub, only): (Vec<(String, Build)>, Option<&str>, Option<String>) =
+        match arg.as_deref() {
+            Some("legacy") => (legacy_builders(), Some("legacy"), None),
+            Some("bodies") => (diagnostic_builders(false), Some("bodies"), None),
+            Some("clips") => (diagnostic_builders(true), Some("clips"), None),
+            _ => (body_builders(), None, arg),
+        };
+    let out_dir = match sub {
+        Some(s) => out_dir.join(s),
+        None => out_dir.to_path_buf(),
+    };
+    let out_dir = out_dir.as_path();
     std::fs::create_dir_all(out_dir)?;
     let mut entries = Vec::new();
-    let arg = std::env::args().nth(2);
-    let legacy = arg.as_deref() == Some("legacy");
-    let builders = if legacy {
-        legacy_builders()
-    } else {
-        body_builders()
-    };
     if builders.is_empty() {
         println!("no bodies in bodies/: nothing to record");
     }
-    let only = if legacy { None } else { arg };
     for (name, build) in builders {
         if let Some(only) = &only {
             if *only != name {

@@ -5,6 +5,7 @@
 
 pub mod climb;
 pub mod control;
+pub mod crowd;
 pub mod demo;
 pub mod diag;
 pub mod diag2;
