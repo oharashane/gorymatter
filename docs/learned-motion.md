@@ -312,9 +312,27 @@ the walk's reference for a process (the trainer, `lab track walk`, `lab policy F
 | 104_02, 0.88 m/s | 1.6 s | 0.060 rad |
 
 Every clip alone falls in a second and a half: a recording is as much animation as the
-procedural walk was, and the body still needs the learned correction. Two walkers train side
-by side from scratch, the walk's recipe unchanged (`--log-std -1.2`, 60 minutes):
-`walk-human-a` on 07_01 (a brisk natural walk) and `walk-human-b` on 104_02 (a slow one).
+procedural walk was, and the body still needs the learned correction.
+
+**Variations** (the owner, 2026-10-26: "please be sure to include many/more variations, we
+don't know what will work so let's broaden things up and add to the demos so i can see what
+works"). A policy file now carries the clip it tracks and its correction share (GMPL version
+3; `train/ppo.py --motion clips/walk-07_01.gmcl --share 0.25`; `train/stamp.py` for older
+files), the lab measures each through its own, and the demo records every
+`policies/walk*.gmpl` as its own scene beside the clips they track. Fourteen CMU walks are
+retargeted (`clips/README.md`); the walkers, each 60 minutes from scratch with the walk's
+recipe unless said:
+
+| run | clip | share | note |
+|---|---|---|---|
+| `walk-human-a` | 07_01, 1.35 m/s | 0.5 | a brisk natural walk, the cleanest stride |
+| `walk-human-b` | 104_02, 0.88 m/s | 0.5 | a slow "neutral male walk" |
+| `walk-human-c` | 07_01 | 0.25 | the correction held closer to the recording |
+| `walk-human-d` | 07_01 | 1.0 | the correction free to reach anywhere |
+| `walk-human-e` | 16_15, 1.11 m/s | 0.5 | another subject, a medium walk |
+| `walk-human-f` | 12_01, 0.91 m/s | 0.5 | another subject, a slow walk |
+| `walk-human-g` | 39_01, 1.51 m/s | 0.5 | another subject, a fast walk |
+| `walk-human-h` | 07_01 | 0.5 | warm-started from the procedural walker's weights |
 
 ## What is not in it
 

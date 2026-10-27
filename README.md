@@ -37,6 +37,7 @@ train/.venv/bin/python train/ppo.py --task stand --minutes 60   # writes train/r
 train/.venv/bin/python train/ppo.py --task walk --mode track --log-std -1.2   # a clip with a learned correction (D-10)
 train/.venv/bin/python train/select.py train/runs/<run> [stand|climb|walk]    # every snapshot on its task's tests
 train/.venv/bin/python train/retarget.py 07.asf 07_01.amc --cycle --out clips/walk-07_01.gmcl   # CMU motion capture onto the body
+train/.venv/bin/python train/ppo.py --task walk --mode track --log-std -1.2 --motion clips/walk-07_01.gmcl --share 0.5   # track a recording
 ```
 
 `policies/` holds the shipped policies; the demo records `stand.gmpl` on the shove ladder,
