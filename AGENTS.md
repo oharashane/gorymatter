@@ -128,7 +128,14 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   time, and only a fall after that ends the episode. `Env::got_up()` is the seconds to the
   feet; `Episodes::stood` and `stood_secs` count them; `lab policy FILE getup` prints
   them and `select.py RUN getup` ranks by most up, then quickest. The clip tracked is the
-  reference stand (the idle, for a body with one), so a get-up policy ends in an idle.
+  reference stand (the idle, for a body with one), so a get-up policy ends in an idle; a
+  clip that starts on the floor (`lie qx qy qz qw` in its header, the pelvis's rotation at
+  the first frame, written by `retarget.py` when the capture's root is not upright) starts
+  the episode differently: no shove, the body is built laid down in the clip's first frame
+  (`learn::laid`, `h::spawn_posed`, any heading, 3 cm clear of the floor, motors off),
+  settles 2.5 s, and tracks the capture's rise at full amplitude from the first tick.
+  `clips/getup-*.gmcl` are the three CMU get-ups: 111_06 face down, 140_01 and 140_08 on
+  a side.
 - `LAB_CLIP` (the trainer's `--motion`) is the reference for every task, the stand, climb
   and get-up included (`motion::given_clip`); until 2026-10-28 those three tracked
   `Clip::Stand` whatever was given, and two "idle" standers were the same run twice. The

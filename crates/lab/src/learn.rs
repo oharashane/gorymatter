@@ -193,8 +193,67 @@ pub fn pose_error(state: &State, reference: &[f32]) -> f32 {
 /// rotation of `base` (the bind pose when `None`), the action scaled by `share` of the
 /// joint's range.
 fn desired_about(state: &State, action: &[f32], base: Option<&[Quat]>, share: f32) -> Vec<Quat> {
+    chain(state.rot[h::PELVIS], action, base, share)
+}
+
+/// The body posed by `action` (the clip's units, the bind pose at zero) with its pelvis
+/// origin at `root` turned by `root_rot`, as a pose to build a ragdoll in: a get-up
+/// episode starts lying as its capture does. Each part's orientation is the chain's, its
+/// centre reached from its parent's through the joint between them.
+pub fn posed(spec: &h::Spec, root: Vec3, root_rot: Quat, action: &[f32]) -> SkeletonPose {
+    let (centre, rot) = placed(spec, root, root_rot, action);
+    SkeletonPose {
+        root_offset: root.into(),
+        joints: (0..h::PART_COUNT)
+            .map(|i| JointTransform {
+                translation: (centre[i] - root).into(),
+                rotation: rot[i].into(),
+            })
+            .collect(),
+    }
+}
+
+/// `posed` with the body lifted so its lowest part is `clearance` over the floor at y = 0,
+/// whichever way it lies, the pelvis over the origin.
+pub fn laid(spec: &h::Spec, root_rot: Quat, action: &[f32], clearance: f32) -> SkeletonPose {
+    let (centre, _) = placed(spec, Vec3::ZERO, root_rot, action);
+    let low = (0..h::PART_COUNT)
+        .map(|i| centre[i].y - part_reach(spec, i))
+        .fold(f32::INFINITY, f32::min);
+    posed(spec, Vec3::new(0.0, clearance - low, 0.0), root_rot, action)
+}
+
+/// Every part's centre and orientation for `posed`.
+fn placed(spec: &h::Spec, root: Vec3, root_rot: Quat, action: &[f32]) -> (Vec<Vec3>, Vec<Quat>) {
+    let rot = chain(root_rot, action, None, 1.0);
+    let mut centre = vec![Vec3::ZERO; h::PART_COUNT];
+    centre[h::PELVIS] = root + root_rot * spec.parts[h::PELVIS].centre;
+    for i in 1..h::PART_COUNT {
+        let p = h::PARTS[i].parent.expect("a part with a parent") as usize;
+        let joint = centre[p]
+            + rot[p]
+                * (h::bind_rotation(p).inverse() * (spec.parts[i].joint - spec.parts[p].centre));
+        centre[i] = joint
+            + rot[i]
+                * (h::bind_rotation(i).inverse() * (spec.parts[i].centre - spec.parts[i].joint));
+    }
+    (centre, rot)
+}
+
+/// How far from its centre a part reaches at most, whichever way it lies.
+pub fn part_reach(spec: &h::Spec, part: usize) -> f32 {
+    match spec.parts[part].geometry {
+        h::Geometry::Capsule {
+            half_height,
+            radius,
+        } => half_height + radius,
+        h::Geometry::Box(half) => half.length(),
+    }
+}
+
+fn chain(root_rot: Quat, action: &[f32], base: Option<&[Quat]>, share: f32) -> Vec<Quat> {
     let mut out = vec![Quat::IDENTITY; h::PART_COUNT];
-    out[h::PELVIS] = state.rot[h::PELVIS];
+    out[h::PELVIS] = root_rot;
     let mut at = 0usize;
     let get = |k: usize| action.get(k).copied().unwrap_or(0.0).clamp(-1.0, 1.0) * share;
     let span = |a: f32, (lo, hi): (f32, f32)| if a >= 0.0 { a * hi } else { -a * lo };
@@ -686,6 +745,48 @@ pub fn episodes_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Posed by the zero action with the pelvis upright, every part sits where the bind
+    /// pose puts it; turned onto its side, the body is as wide as it was tall and `laid`
+    /// rests it just over the floor.
+    #[test]
+    fn the_zero_pose_is_the_bind_pose_and_laid_lies_on_the_floor() {
+        let spec = h::default_spec();
+        let root = Vec3::new(1.0, 2.0, 3.0);
+        let pose = posed(&spec, root, Quat::IDENTITY, &vec![0.0; ACT_LEN]);
+        let bind = h::bind_pose(&spec, root, 0.0);
+        for i in 0..h::PART_COUNT {
+            let want: Vec3 = bind.joints[i].translation.into();
+            let got: Vec3 = pose.joints[i].translation.into();
+            assert!(
+                (want - got).length() < 1e-4,
+                "{}: {got} not {want}",
+                h::PARTS[i].name
+            );
+            let r: Quat = pose.joints[i].rotation.into();
+            assert!(
+                r.angle_between(h::bind_rotation(i)) < 1e-2,
+                "{}",
+                h::PARTS[i].name
+            );
+        }
+        let side = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+        let laid = laid(&spec, side, &vec![0.0; ACT_LEN], 0.03);
+        let root: Vec3 = laid.root_offset.into();
+        let lows: Vec<f32> = (0..h::PART_COUNT)
+            .map(|i| {
+                let c: Vec3 = laid.joints[i].translation.into();
+                root.y + c.y - part_reach(&spec, i)
+            })
+            .collect();
+        let low = lows.iter().copied().fold(f32::INFINITY, f32::min);
+        assert!((low - 0.03).abs() < 1e-4, "lowest reach {low}");
+        let head: Vec3 = laid.joints[h::HEAD].translation.into();
+        assert!(
+            head.x.abs() > 0.5 && head.y.abs() < 0.2,
+            "the head out to the side: {head}"
+        );
+    }
 
     /// The zero action is the bind pose at every joint; the extremes are the bounds.
     #[test]

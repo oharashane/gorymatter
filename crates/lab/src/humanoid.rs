@@ -605,6 +605,20 @@ pub fn spawn_with(
     Ok(Body { id, parts, spec })
 }
 
+/// A humanoid built to `spec` in `pose` (`learn::posed`: lying as a get-up's capture
+/// starts, for one), with its motors off until asked.
+pub fn spawn_posed(
+    world: &mut PhysicsWorld,
+    spec: Arc<Spec>,
+    settings: &RagdollSettings,
+    pose: &SkeletonPose,
+) -> Result<Body, RagdollError> {
+    let id = world.create_ragdoll(settings, Some(pose), Activation::Activate)?;
+    let parts = world.ragdoll(id)?.body_ids().to_vec();
+    world.ragdoll_mut(id)?.stop_motors();
+    Ok(Body { id, parts, spec })
+}
+
 pub struct Body {
     pub id: RagdollId,
     pub parts: Vec<BodyId>,

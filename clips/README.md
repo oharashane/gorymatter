@@ -30,11 +30,26 @@ The stride's autocorrelation (how cleanly the trial repeats) was 0.98 or better 
 05_01 (0.94), 38_01 (0.96) and 104_02 (0.84); 69_01 (0.30) and 82_11 (0.70, a start from
 standing) were dropped.
 
+## Getting up from the floor
+
+Three of the index's get-ups, retargeted whole (2026-10-28): the clip plays once and holds
+its last frame, a stand. A clip that starts on the floor carries how the pelvis lies at its
+first frame (`lie qx qy qz qw` in the header, the root's world rotation as a quaternion,
+written by `retarget.py` when the root's up points less than halfway up), and the get-up
+task starts its episodes with the body laid down in that first frame, so the rise tracked
+is the capture's from the position the capture started in.
+
+| file | trial | starts | frames, length |
+|---|---|---|---|
+| `getup-111_06.gmcl` | 111_06 | face down | 1524 frames, 12.7 s |
+| `getup-140_01.gmcl` | 140_01 | on a side | 830 frames, 6.9 s |
+| `getup-140_08.gmcl` | 140_08 | on the other side | 898 frames, 7.5 s |
+
 Trials worth retargeting next, from the same index: `13_35`..`13_38` and `14_21`..`14_23`
 (climb 3 steps), `83_27`..`83_32` (walk forward stepping up stairs), `83_03` (large step to a
 short ledge), `83_01` (large sidestep to the right), `91_59` (360 small stumble), `104_13`
-(stumble walk), `111_06`..`08`, `139_16`..`18` and `140_01`..`09` (get up from the floor,
-face down, on the side, on the back).
+(stumble walk), the rest of `111_06`..`08`, `139_16`..`18` and `140_01`..`09` (get up from
+the floor, face down, on the side, on the back).
 
 ## Clips from the models' own animations
 

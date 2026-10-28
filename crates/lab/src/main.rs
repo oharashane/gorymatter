@@ -109,7 +109,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         let e = learn::episodes(&policy, smooth, task, 20);
                         println!(
-                            "getup, 20 fresh episodes from a toppled start: {} of 20 got to their feet, mean {:.1} s to stand; {} stayed up to the end, mean {:.1} s",
+                            "getup, 20 fresh episodes from the floor: {} of 20 got to their feet, mean {:.1} s to stand; {} stayed up to the end, mean {:.1} s",
                             e.stood, e.stood_secs, e.full, e.mean_secs
                         );
                     }

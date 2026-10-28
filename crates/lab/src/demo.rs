@@ -993,7 +993,11 @@ fn learned_getup(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
     rec.humanoid(&env.body, colour::JACKET);
     rec.caption(
         0.0,
-        "Toppled with the motors off and left to lie. The policy takes over from here, motors on, and has to get to its feet.",
+        if clip.lie().is_some() {
+            "Laid down as its capture starts, motors off. The policy takes over from here, motors on, tracking the capture's rise."
+        } else {
+            "Toppled with the motors off and left to lie. The policy takes over from here, motors on, and has to get to its feet."
+        },
     );
     let mut pilot = learn::Pilot::for_env(&policy, 1.0);
     let mut obs = env.observe();
@@ -1044,8 +1048,15 @@ fn learned_getup(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
             .into_boxed_str(),
         ),
         blurb: format!(
-            "A policy trained from toppled starts (the motors cut and a shove, then left to lie) to reach its feet and stay there. {verdict} Over twenty fresh episodes: {} of 20 got to their feet, mean {:.1} s to stand, {} still up at the end.",
-            fresh.stood, fresh.stood_secs, fresh.full
+            "A policy trained from {} to reach its feet and stay there. {verdict} Over twenty fresh episodes: {} of 20 got to their feet, mean {:.1} s to stand, {} still up at the end.",
+            if clip.lie().is_some() {
+                "the floor, laid down as its capture starts and tracking the capture's rise"
+            } else {
+                "toppled starts (the motors cut and a shove, then left to lie)"
+            },
+            fresh.stood,
+            fresh.stood_secs,
+            fresh.full
         ),
         target: [0.0, 0.6, 0.0],
         distance: 3.4,

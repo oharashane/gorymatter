@@ -22,6 +22,8 @@
 use std::f32::consts::TAU;
 use std::sync::{Arc, OnceLock};
 
+use glam::Quat;
+
 use crate::humanoid::{self as h, JointKind};
 use crate::learn::{ACT_LEN, OBS_LEN};
 
@@ -42,6 +44,10 @@ pub struct DataClip {
     pub rate: f32,
     pub speed: f32,
     pub cyclic: bool,
+    /// How the pelvis lies in the world as the clip starts (a get-up from the floor: face
+    /// down, on a side), for an episode to start the body in; none for a clip that starts
+    /// upright. The heading in it is the capture's and means nothing.
+    pub lie: Option<Quat>,
 }
 
 impl PartialEq for DataClip {
@@ -91,6 +97,20 @@ impl DataClip {
         let rate = num("rate")?;
         let speed = num("speed")?;
         let cyclic = num("cyclic")? != 0.0;
+        let lie = match words.iter().position(|w| *w == "lie") {
+            Some(i) => {
+                let q: Vec<f32> = words[i + 1..]
+                    .iter()
+                    .take(4)
+                    .map(|w| w.parse::<f32>().map_err(|_| "bad lie".to_string()))
+                    .collect::<Result<_, _>>()?;
+                if q.len() != 4 {
+                    return Err("lie wants four numbers".into());
+                }
+                Some(Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize())
+            }
+            None => None,
+        };
         let bounds = axis_bounds();
         let mut frames = Vec::with_capacity(count);
         for line in lines {
@@ -127,6 +147,7 @@ impl DataClip {
             rate,
             speed,
             cyclic,
+            lie,
         })
     }
 
@@ -269,6 +290,14 @@ impl Clip {
             Clip::Stand => 0.0,
             Clip::Walk => WALK_SPEED,
             Clip::Data(d) => d.speed,
+        }
+    }
+
+    /// How the pelvis lies as the clip starts, for a clip that starts on the floor.
+    pub fn lie(&self) -> Option<Quat> {
+        match self {
+            Clip::Data(d) => d.lie,
+            _ => None,
         }
     }
 
@@ -442,10 +471,12 @@ impl Tracker {
         self
     }
 
-    /// The gait's amplitude now: scaled in over `WARMUP`.
+    /// The gait's amplitude now: scaled in over `WARMUP`, except for a clip that starts on
+    /// the floor, whose body is laid down in its first frame and tracks it from the start.
     pub fn amp(&self) -> f32 {
         match self.clip {
             Clip::Stand => 0.0,
+            _ if self.clip.lie().is_some() => 1.0,
             _ => (self.time / WARMUP).min(1.0),
         }
     }
@@ -566,6 +597,7 @@ mod tests {
                 rate: d.rate,
                 speed: 0.0,
                 cyclic: false,
+                lie: None,
             })),
             _ => unreachable!(),
         };

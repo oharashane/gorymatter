@@ -85,6 +85,16 @@ def euler_xyz(degrees):
     return rot_z(z) @ rot_y(y) @ rot_x(x)
 
 
+def to_quaternion(m):
+    """A rotation matrix as (x, y, z, w), glam's order."""
+    v = to_scaled_axis(m)
+    angle = float(np.linalg.norm(v))
+    if angle < 1e-9:
+        return 0.0, 0.0, 0.0, 1.0
+    axis = v / angle * math.sin(angle / 2.0)
+    return float(axis[0]), float(axis[1]), float(axis[2]), math.cos(angle / 2.0)
+
+
 def to_scaled_axis(m):
     """The rotation vector of a rotation matrix (glam's `to_scaled_axis`)."""
     cos = (np.trace(m) - 1.0) / 2.0
@@ -317,8 +327,18 @@ def main():
         speed = heading_speed(bones, frames, 0, len(frames))
         cyclic = 0
     name = args.name or re.sub(r"\.amc$", "", args.amc.split("/")[-1])
+    # A clip that starts on the floor says how the pelvis lies (its world rotation at the
+    # first frame, as a quaternion), so an episode can start the body the same way; a
+    # clip that starts upright says nothing.
+    lie = ""
+    if not cyclic:
+        root0 = forward(bones, frames[0])[0]["root"]
+        if (root0 @ np.array([0.0, 1.0, 0.0]))[1] < 0.5:
+            x, y, z, w = to_quaternion(root0)
+            lie = f" lie {x:.4f} {y:.4f} {z:.4f} {w:.4f}"
+            print(f"starts on the floor: lie{lie[4:]}", file=sys.stderr)
     with open(args.out, "w") as f:
-        f.write(f"gmcl 1 name {name} frames {len(rows)} rate {RATE:g} speed {speed:.3f} cyclic {cyclic}\n")
+        f.write(f"gmcl 1 name {name} frames {len(rows)} rate {RATE:g} speed {speed:.3f} cyclic {cyclic}{lie}\n")
         for r in rows:
             f.write(" ".join(f"{v:.4f}" for v in r) + "\n")
     labels = []

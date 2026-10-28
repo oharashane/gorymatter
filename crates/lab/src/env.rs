@@ -11,7 +11,7 @@
 //! step; on the step it is the standing reward plus stillness. The hand-written controllers
 //! are the baselines a policy has to beat (`stand::survive`, `climb::attempt`).
 
-use glam::Vec3;
+use glam::{Quat, Vec3};
 use oxijolt::*;
 
 use crate::control::{self, Target};
@@ -126,6 +126,8 @@ const NUDGE_MAX: f32 = 20.0;
 const TOPPLE_MIN: f32 = 150.0;
 const TOPPLE_MAX: f32 = 300.0;
 const TOPPLE_TICKS: u32 = 150;
+/// How far over the floor a laid-down body starts, metres: a short drop, not a throw.
+const LIE_CLEARANCE: f32 = 0.03;
 const STOOD_HEIGHT: f32 = 0.85;
 const STOOD_UP: f32 = 0.9;
 const STOOD: f32 = 20.0;
@@ -280,12 +282,41 @@ pub fn shove_ramp() -> u32 {
 
 impl Env {
     pub fn new(seed: u64, task: Task, repeat: u32) -> Self {
-        Self::build(seed, task, repeat, None, h::default_spec())
+        Self::build(seed, task, repeat, None, h::default_spec(), None)
     }
 
     /// The climb with the step this high every episode, for measuring.
     pub fn with_step(seed: u64, repeat: u32, height: f32) -> Self {
-        Self::build(seed, Task::Climb, repeat, Some(height), h::default_spec())
+        Self::build(
+            seed,
+            Task::Climb,
+            repeat,
+            Some(height),
+            h::default_spec(),
+            None,
+        )
+    }
+
+    /// The episode built again on `seed`, keeping the body, the clip, the share and the
+    /// mode; the count of episodes is the caller's.
+    fn rebuild(&mut self, seed: u64) {
+        let mode = self.mode;
+        let episodes = self.episodes;
+        let clip = self.clip.take();
+        let share = self.share;
+        let spec = self.spec.clone();
+        *self = Self::build(
+            seed,
+            self.task,
+            self.repeat,
+            self.fixed_step,
+            spec,
+            clip.as_ref(),
+        );
+        self.episodes = episodes;
+        self.clip = clip;
+        self.share = share;
+        self.set_mode(mode);
     }
 
     fn build(
@@ -294,6 +325,7 @@ impl Env {
         repeat: u32,
         fixed_step: Option<f32>,
         spec: std::sync::Arc<h::Spec>,
+        clip: Option<&Clip>,
     ) -> Self {
         let mut rng = seed ^ 0x9E37_79B9_7F4A_7C15;
         let mut world = env_world().expect("a world");
@@ -315,8 +347,23 @@ impl Env {
             );
         }
         let settings = h::settings_for(&spec, 1.0, true);
-        let body =
-            h::spawn_with(&mut world, spec.clone(), &settings, Vec3::ZERO, 0.0).expect("a body");
+        // A get-up whose clip starts on the floor starts the body as the capture does:
+        // laid down in its first frame, any way round, just clear of the floor, motors off.
+        let laid = match (task, clip) {
+            (Task::GetUp, Some(c)) => c.lie().map(|lie| {
+                let yaw = Quat::from_rotation_y(xorshift(&mut rng) * std::f32::consts::TAU);
+                learn::laid(&spec, yaw * lie, &c.pose(0.0, 1.0), LIE_CLEARANCE)
+            }),
+            _ => None,
+        };
+        let body = match &laid {
+            Some(pose) => {
+                h::spawn_posed(&mut world, spec.clone(), &settings, pose).expect("a body")
+            }
+            None => {
+                h::spawn_with(&mut world, spec.clone(), &settings, Vec3::ZERO, 0.0).expect("a body")
+            }
+        };
         let mut env = Self {
             world,
             body,
@@ -352,6 +399,14 @@ impl Env {
             env.command = Command::new(yaw, Self::draw_speed(&mut env.rng));
             env.command_until = COMMAND_HOLD + (env.next_f32() * COMMAND_JITTER as f32) as u32;
         }
+        if laid.is_some() {
+            // Left to settle onto the floor as it lies; the policy's first drive turns the
+            // motors on and the capture's rise begins.
+            for _ in 0..TOPPLE_TICKS {
+                let _ = env.world.step(DT).expect("a step");
+            }
+            return env;
+        }
         // Settle under the standing controller, then a nudge the policy must absorb.
         let mut target = Target::standing(Vec3::ZERO);
         target.kp = 3.0;
@@ -386,16 +441,8 @@ impl Env {
     }
 
     pub fn reset(&mut self, seed: u64) -> Vec<f32> {
-        let mode = self.mode;
-        let episodes = self.episodes + 1;
-        let clip = self.clip.take();
-        let share = self.share;
-        let spec = self.spec.clone();
-        *self = Self::build(seed, self.task, self.repeat, self.fixed_step, spec);
-        self.episodes = episodes;
-        self.clip = clip;
-        self.share = share;
-        self.set_mode(mode);
+        self.rebuild(seed);
+        self.episodes += 1;
         self.observe()
     }
 
@@ -435,8 +482,13 @@ impl Env {
     /// The clip to track instead of the task's own, from now and after every reset
     /// (`Mode::Track` only; the tracker is rebuilt now if that is the mode).
     pub fn set_clip(&mut self, clip: Clip) {
+        // A get-up's clip says how the episode starts, so this one starts again.
+        let relaid =
+            self.task == Task::GetUp && clip.lie() != self.clip.as_ref().and_then(Clip::lie);
         self.clip = Some(clip);
-        if self.mode == Mode::Track {
+        if relaid {
+            self.rebuild(self.seed);
+        } else if self.mode == Mode::Track {
             self.set_mode(Mode::Track);
         }
     }
@@ -447,16 +499,8 @@ impl Env {
         if self.spec == spec {
             return;
         }
-        let mode = self.mode;
-        let clip = self.clip.take();
-        let share = self.share;
-        let episodes = self.episodes;
-        let seed = self.seed;
-        *self = Self::build(seed, self.task, self.repeat, self.fixed_step, spec);
-        self.episodes = episodes;
-        self.clip = clip;
-        self.share = share;
-        self.set_mode(mode);
+        self.spec = spec;
+        self.rebuild(self.seed);
     }
 
     /// The body's build.
@@ -813,6 +857,41 @@ mod tests {
         assert!(env.got_up().is_none());
         let s = env.step(&vec![0.0; ACT_LEN]);
         assert!(!s.done, "a fallen start is not the end");
+    }
+
+    /// A get-up whose clip starts on the floor starts the body laid as the clip is: on its
+    /// side here, resting on the floor, every part above it, and the same twice on a seed.
+    #[test]
+    fn a_floor_clip_lays_the_body_down() {
+        let clip = Clip::Data(std::sync::Arc::new(crate::motion::DataClip {
+            name: "side".into(),
+            // The stand's pose, arms down: a T-pose on its side props itself on an arm.
+            frames: vec![Clip::Stand.pose(0.0, 0.0); 2],
+            rate: 1.0,
+            speed: 0.0,
+            cyclic: false,
+            lie: Some(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+        }));
+        let mut env = Env::new(11, Task::GetUp, 2);
+        env.set_mode(Mode::Track);
+        env.set_clip(clip.clone());
+        let state = State::read(&env.world, &env.body);
+        let (tall, up) = env.posture(&state);
+        assert!(up < FALLEN_UP, "on its side: up {up:.2}");
+        assert!(tall < FALLEN_HEIGHT, "on the floor: tall {tall:.2}");
+        let lowest = state.pos.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
+        assert!(
+            lowest > 0.0 && lowest < 0.3,
+            "resting on the floor: lowest centre {lowest:.2}"
+        );
+        let speed = state.vel.iter().map(|v| v.length()).fold(0.0, f32::max);
+        assert!(speed < 0.5, "at rest: {speed:.2} m/s");
+        let mut again = Env::new(11, Task::GetUp, 2);
+        again.set_mode(Mode::Track);
+        again.set_clip(clip);
+        assert_eq!(env.observe(), again.observe());
+        let s = env.step(&vec![0.0; ACT_LEN]);
+        assert!(!s.done);
     }
     use crate::learn::OBS_LEN;
 
