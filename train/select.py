@@ -34,12 +34,16 @@ def measure(path, task):
     climbed = re.search(r"climbed (\d+) of 20", out)
     fresh = re.search(r"(\d+) (?:of 20 )?(?:stood|stayed up) the full 10 s, mean ([\d.]+) s", out)
     walked = re.search(r"mean (-?[\d.]+) m forward", out)
+    steer = re.search(r"speed off the command by ([\d.]+) m/s, facing off by ([\d.]+) rad", out)
     wanted = re.search(r"tracking .*?([\d.]+) m/s\)", out)
     global WANTED
     WANTED = float(wanted.group(1)) * 10.0 if wanted else 10.0
     pose = re.search(r"pose error against the clip: ([\d.]+) rad", out)
     if task == "walk":
         first = float(walked.group(1)) if walked else None
+    elif task == "steer":
+        # The steer task's first number: the speed error plus the facing error, as one.
+        first = round(float(steer.group(1)) + 0.5 * float(steer.group(2)), 3) if steer else None
     else:
         first = int(climbed.group(1)) if climbed else (int(ladder.group(1)) if ladder else None)
     return (
@@ -54,7 +58,7 @@ def measure(path, task):
 def main():
     run_dir = sys.argv[1] if len(sys.argv) > 1 else "."
     task = sys.argv[2] if len(sys.argv) > 2 else "stand"
-    first_name = {"stand": "ladder", "climb": "climbed", "walk": "metres"}.get(task, "first")
+    first_name = {"stand": "ladder", "climb": "climbed", "walk": "metres", "steer": "off"}.get(task, "first")
     files = sorted(glob.glob(os.path.join(run_dir, "*.gmpl")))
     rows = []
     for f in files:
@@ -64,6 +68,10 @@ def main():
         # distance nearest the clip's own.
         if task == "stand":
             key = (full or 0, first or -1, -(still or 99.0))
+        elif task == "steer":
+            # On their feet, then the least off the command (speed error plus half the
+            # facing error), then the pose.
+            key = (full or 0, -(first if first is not None else 99.0), -(pose or 9.0))
         elif task == "walk":
             # A snapshot that covers less than half the clip's distance shuffles or stands,
             # whatever its pose error: the walkers rank above it.
@@ -85,6 +93,7 @@ def main():
         "stand": "fresh episodes, then ladder, then stillness",
         "climb": "climbs, then fresh episodes",
         "walk": "on their feet, then at least half the clip's distance, then pose error, then distance nearest the clip's",
+        "steer": "on their feet, then least off the command (speed error + half the facing error), then pose error",
     }.get(task, "")
     print(f"\nbest ({order}):")
     for key, mean, name, first, full, still, pose in rows[:6]:

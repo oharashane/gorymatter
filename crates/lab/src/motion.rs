@@ -413,6 +413,12 @@ pub struct Tracker {
     pub last: Vec<f32>,
     /// How far a correction may reach, as a share of each joint's range.
     pub share: f32,
+    /// How fast the phase runs, as a share of the clip's own rate (the steer task's
+    /// commanded speed); 1 unless steered.
+    pub rate: f32,
+    /// How much of the clip's pose shows against the stand's: 1 the clip, 0 the stand; a
+    /// steered walker fades to standing as its speed goes to zero.
+    pub mix: f32,
 }
 
 impl Tracker {
@@ -423,6 +429,8 @@ impl Tracker {
             time: 0.0,
             last: vec![0.0; ACT_LEN],
             share: default_share(),
+            rate: 1.0,
+            mix: 1.0,
         }
     }
 
@@ -439,9 +447,17 @@ impl Tracker {
         }
     }
 
-    /// The reference pose now.
+    /// The reference pose now: the clip's, faded toward the stand by `mix`.
     pub fn reference(&self) -> Vec<f32> {
-        self.clip.pose(self.phase, self.amp())
+        let pose = self.clip.pose(self.phase, self.amp());
+        if self.mix >= 1.0 {
+            return pose;
+        }
+        let stand = Clip::Stand.pose(0.0, 0.0);
+        pose.iter()
+            .zip(&stand)
+            .map(|(p, s)| s + (p - s) * self.mix.clamp(0.0, 1.0))
+            .collect()
     }
 
     /// Adds the tracker's numbers to a base observation (`learn::observe`).
@@ -469,7 +485,7 @@ impl Tracker {
 
     /// Time passes.
     pub fn advance(&mut self, dt: f32) {
-        let phase = self.phase + self.clip.frequency() * dt;
+        let phase = self.phase + self.clip.frequency() * dt * self.rate;
         self.phase = if self.clip.cyclic() {
             phase.rem_euclid(1.0)
         } else {

@@ -546,6 +546,10 @@ pub struct Episodes {
     /// Mean of the mean squared pose error against the reference, radians squared, in
     /// `Mode::Track` (0 otherwise).
     pub pose_error: f32,
+    /// The steer task's mean |speed along the command − wanted|, m/s (0 otherwise).
+    pub steer_speed_error: f32,
+    /// The steer task's mean facing angle off the command while it had a speed, radians.
+    pub steer_turn_error: f32,
 }
 
 /// Who decides in `episodes`: a policy, or nobody (the zero action: the clip alone in
@@ -595,6 +599,8 @@ pub fn episodes_with(
     let mut total = 0.0;
     let mut distance = 0.0;
     let mut pose = 0.0;
+    let mut steer_speed = 0.0;
+    let mut steer_turn = 0.0;
     for i in 0..n {
         let seed = 10_000 + i as u64;
         let mut env = match task {
@@ -645,6 +651,9 @@ pub fn episodes_with(
         total += secs;
         distance += went;
         pose += err / decisions.max(1) as f32;
+        let (se, te) = env.steer_errors();
+        steer_speed += se;
+        steer_turn += te;
         if decisions * repeat >= crate::env::EPISODE_TICKS {
             full += 1;
         }
@@ -658,6 +667,8 @@ pub fn episodes_with(
         climbed,
         distance: distance / n as f32,
         pose_error: pose / n as f32,
+        steer_speed_error: steer_speed / n as f32,
+        steer_turn_error: steer_turn / n as f32,
     }
 }
 

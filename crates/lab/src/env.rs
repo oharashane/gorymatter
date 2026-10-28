@@ -28,7 +28,39 @@ pub enum Task {
     Climb,
     /// Forward along the world's +Z on the flat at the walk clip's speed, no shoves.
     Walk,
+    /// The steerable walk: a command (a direction and a speed, the task's wish) the
+    /// policy sees and follows, redrawn every few seconds; the clip's phase runs at the
+    /// commanded speed and its pose fades to the stand as the speed goes to zero.
+    Steer,
 }
+
+/// A steering command: where to go and how fast, as a share of the clip's own speed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Command {
+    /// A unit vector on the ground plane, in the world.
+    pub dir: Vec3,
+    /// 0 (stand still) to 1 (the clip's speed).
+    pub speed: f32,
+}
+
+impl Command {
+    pub fn new(yaw: f32, speed: f32) -> Self {
+        Self {
+            dir: Vec3::new(yaw.sin(), 0.0, yaw.cos()),
+            speed: speed.clamp(0.0, 1.0),
+        }
+    }
+
+    pub fn yaw(&self) -> f32 {
+        self.dir.x.atan2(self.dir.z)
+    }
+}
+
+/// A steering command holds this long, in ticks, give or take `COMMAND_JITTER`.
+const COMMAND_HOLD: u32 = 150;
+const COMMAND_JITTER: u32 = 90;
+/// What facing away from the command costs the steer task's facing term.
+const FACING_SHARE: f32 = 0.25;
 
 impl Task {
     pub fn from_code(code: u32) -> Option<Self> {
@@ -36,6 +68,7 @@ impl Task {
             0 => Some(Task::Stand),
             1 => Some(Task::Climb),
             2 => Some(Task::Walk),
+            3 => Some(Task::Steer),
             _ => None,
         }
     }
@@ -45,6 +78,7 @@ impl Task {
             "stand" => Some(Task::Stand),
             "climb" => Some(Task::Climb),
             "walk" => Some(Task::Walk),
+            "steer" => Some(Task::Steer),
             _ => None,
         }
     }
@@ -52,7 +86,7 @@ impl Task {
     /// The reference motion a tracking policy corrects on this task.
     pub fn clip(self) -> Clip {
         match self {
-            Task::Walk => motion::default_walk(),
+            Task::Walk | Task::Steer => motion::default_walk(),
             Task::Stand | Task::Climb => Clip::Stand,
         }
     }
@@ -182,6 +216,16 @@ pub struct Env {
     fixed_step: Option<f32>,
     /// Episodes this env has run before the current one, for `shove_ramp`.
     episodes: u32,
+    /// The steer task's command now, and the tick it is redrawn at (0: never, when given
+    /// outright by `set_command`).
+    command: Command,
+    command_until: u32,
+    /// The steer task's running errors: the sum of |speed along the command − wanted| and
+    /// of the facing angle off the command (ticks with a speed), and the ticks counted.
+    steer_speed_err: f32,
+    steer_turn_err: f32,
+    steer_ticks: u32,
+    steer_turn_ticks: u32,
 }
 
 /// Training shoves grow to full size over this many episodes per env (`LAB_SHOVE_RAMP`),
@@ -219,7 +263,7 @@ impl Env {
         let mut world = env_world().expect("a world");
         let mut ground = vec![floor(&mut world).expect("a floor")];
         let step_height = match (task, fixed_step) {
-            (Task::Stand | Task::Walk, _) => 0.0,
+            (Task::Stand | Task::Walk | Task::Steer, _) => 0.0,
             (Task::Climb, Some(height)) => height,
             (Task::Climb, None) => STEP_MIN + xorshift(&mut rng) * (STEP_HEIGHT - STEP_MIN),
         };
@@ -256,7 +300,20 @@ impl Env {
             episodes: 0,
             clip: None,
             share: None,
+            command: Command::new(0.0, 1.0),
+            command_until: 0,
+            steer_speed_err: 0.0,
+            steer_turn_err: 0.0,
+            steer_ticks: 0,
+            steer_turn_ticks: 0,
         };
+        if task == Task::Steer {
+            // The first command faces the body's own way, give or take, so the policy
+            // meets the turn after it has its feet; the speed is any of the three.
+            let yaw = (env.next_f32() - 0.5) * std::f32::consts::FRAC_PI_2;
+            env.command = Command::new(yaw, Self::draw_speed(&mut env.rng));
+            env.command_until = COMMAND_HOLD + (env.next_f32() * COMMAND_JITTER as f32) as u32;
+        }
         // Settle under the standing controller, then a nudge the policy must absorb.
         let mut target = Target::standing(Vec3::ZERO);
         target.kp = 3.0;
@@ -307,6 +364,7 @@ impl Env {
             }
             _ => None,
         };
+        self.apply_command();
     }
 
     /// The correction share to use instead of the process default, from now and after
@@ -385,7 +443,65 @@ impl Env {
             Task::Stand => Vec3::ZERO,
             Task::Climb if self.climbed => Vec3::ZERO,
             Task::Climb | Task::Walk => Vec3::Z,
+            Task::Steer => self.command.dir * self.command.speed,
         }
+    }
+
+    /// The steer task's command now.
+    pub fn command(&self) -> Command {
+        self.command
+    }
+
+    /// Gives the steer task its command outright, held until the next call: a demo's or a
+    /// game's steering. The clip runs at the commanded speed from here.
+    pub fn set_command(&mut self, command: Command) {
+        self.command = command;
+        self.command_until = 0;
+        self.apply_command();
+    }
+
+    /// The clip's phase runs at the commanded speed and its pose fades to the stand with it.
+    fn apply_command(&mut self) {
+        if self.task != Task::Steer {
+            return;
+        }
+        if let Some(t) = self.tracker.as_mut() {
+            t.rate = self.command.speed;
+            t.mix = self.command.speed;
+        }
+    }
+
+    /// Stand still a quarter of the time, walk at the clip's speed half of it, and at half
+    /// its speed the rest.
+    fn draw_speed(rng: &mut u64) -> f32 {
+        let r = xorshift(rng);
+        if r < 0.25 {
+            0.0
+        } else if r < 0.5 {
+            0.5
+        } else {
+            1.0
+        }
+    }
+
+    /// A new command: a turn of up to 150 degrees either way from the last, and a speed.
+    fn redraw_command(&mut self) {
+        let turn = (self.next_f32() - 0.5) * 2.0 * (150.0f32).to_radians();
+        let yaw = self.command.yaw() + turn;
+        let speed = Self::draw_speed(&mut self.rng);
+        self.command = Command::new(yaw, speed);
+        self.command_until =
+            self.tick + COMMAND_HOLD + (self.next_f32() * COMMAND_JITTER as f32) as u32;
+        self.apply_command();
+    }
+
+    /// The steer task's mean errors over the episode so far: |speed along the command −
+    /// wanted| in m/s, and the facing angle off the command in radians (ticks with a speed).
+    pub fn steer_errors(&self) -> (f32, f32) {
+        (
+            self.steer_speed_err / self.steer_ticks.max(1) as f32,
+            self.steer_turn_err / self.steer_turn_ticks.max(1) as f32,
+        )
     }
 
     pub fn observe(&self) -> Vec<f32> {
@@ -462,6 +578,32 @@ impl Env {
             let task = 0.8 * speed + 0.2 * up.max(0.0);
             return with_pose(task) - SIDEWAYS * v.x.abs() - effort - press - RATE * rate;
         }
+        if self.task == Task::Steer {
+            // The walk's terms turned to the command: speed along it, nothing across it,
+            // and the body facing it when it has somewhere to go.
+            let v = state.com_velocity();
+            let clip_speed = self
+                .tracker
+                .as_ref()
+                .map(|t| t.clip.speed())
+                .unwrap_or(Clip::Walk.speed());
+            let wanted = clip_speed * self.command.speed;
+            let along = v.dot(self.command.dir);
+            let across = (v - self.command.dir * along).length();
+            let speed = (-VEL_K * (along - wanted) * (along - wanted)).exp();
+            let forward = control::heading(state) * Vec3::Z;
+            let facing = 0.5 * (1.0 + forward.dot(self.command.dir));
+            self.steer_speed_err += (along - wanted).abs();
+            self.steer_ticks += 1;
+            let task = if self.command.speed > 0.0 {
+                self.steer_turn_err += forward.dot(self.command.dir).clamp(-1.0, 1.0).acos();
+                self.steer_turn_ticks += 1;
+                (0.8 - FACING_SHARE) * speed + FACING_SHARE * facing + 0.2 * up.max(0.0)
+            } else {
+                0.8 * speed + 0.2 * up.max(0.0)
+            };
+            return with_pose(task) - SIDEWAYS * across - effort - press - RATE * rate;
+        }
         if self.climbed {
             // Up there: stand, and stand still.
             return standing + 0.5 - 0.5 * state.vel[h::PELVIS].length().min(1.0);
@@ -508,6 +650,10 @@ impl Env {
             let _ = self.world.step(DT).expect("a step");
             self.tick += 1;
             ticks += 1;
+            if self.task == Task::Steer && self.command_until > 0 && self.tick >= self.command_until
+            {
+                self.redraw_command();
+            }
             if self.task == Task::Stand && self.tick >= 60 && self.tick.is_multiple_of(SHOVE_EVERY)
             {
                 let a = self.next_f32() * std::f32::consts::TAU;

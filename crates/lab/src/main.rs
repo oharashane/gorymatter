@@ -83,6 +83,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let e = learn::episodes(&policy, smooth, task, 20);
                         println!("walk, 20 fresh episodes: {}", walked(&e));
                     }
+                    env::Task::Steer => {
+                        if policy.mode == policy::Mode::Track {
+                            let clip = policy.clip_handle()?.unwrap_or_else(|| task.clip());
+                            println!(
+                                "steering on {} with a correction share of {:.2} on {}",
+                                clip.name(),
+                                policy.share,
+                                policy.body_handle()?.name
+                            );
+                        }
+                        let e = learn::episodes(&policy, smooth, task, 20);
+                        println!(
+                            "steer, 20 fresh episodes of commands redrawn every 2.5 to 4 s: {} of 20 stayed up the full 10 s, mean {:.1} s; speed off the command by {:.2} m/s, facing off by {:.2} rad",
+                            e.full, e.mean_secs, e.steer_speed_error, e.steer_turn_error
+                        );
+                    }
                 }
                 if policy.mode == policy::Mode::Track {
                     let e = learn::episodes(&policy, smooth, task, 20);

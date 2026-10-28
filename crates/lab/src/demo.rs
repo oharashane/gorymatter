@@ -822,15 +822,128 @@ fn walk_policies_for(body: &str) -> Vec<std::path::PathBuf> {
             d.filter_map(|e| e.ok().map(|e| e.path()))
                 .filter(|p| {
                     p.extension().is_some_and(|x| x == "gmpl")
-                        && p.file_stem()
-                            .and_then(|s| s.to_str())
-                            .is_some_and(|s| s.starts_with("walk") || s.starts_with("run"))
+                        && p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| {
+                            s.starts_with("walk") || s.starts_with("run") || s.starts_with("steer")
+                        })
                 })
                 .collect()
         })
         .unwrap_or_default();
     out.sort();
     out
+}
+
+/// The steer demo's commands: when each starts (seconds), the turn from the last heading
+/// (degrees, left positive) and the speed as a share of the clip's.
+const STEER_SCRIPT: [(f32, f32, f32); 5] = [
+    (0.0, 0.0, 1.0),
+    (2.5, 90.0, 1.0),
+    (5.0, 0.0, 0.0),
+    (6.5, -135.0, 0.5),
+    (8.5, 0.0, 1.0),
+];
+
+/// A steerable walker: a policy trained on commands (a direction and a speed) redrawn
+/// every few seconds, shown following a fixed script of them, with the twenty measured
+/// episodes' numbers in the blurb.
+fn learned_steer(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
+    use crate::env::{Command, Env, Task};
+    let policy = Policy::load(path)?;
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("steer");
+    let clip = policy.clip_handle()?.unwrap_or_else(|| Task::Steer.clip());
+    let body = policy.body_handle()?;
+    let body_name = body_stem(&body);
+    let fresh = learn::episodes(&policy, 1.0, Task::Steer, 20);
+    let mut env = Env::new(10_000, Task::Steer, policy.repeat);
+    env.set_body(body.clone());
+    env.set_mode(policy.mode);
+    env.set_clip(clip.clone());
+    env.set_share(policy.share);
+    let mut rec = Recorder::new(DT, 0.001);
+    rec.humanoid(&env.body, colour::JACKET);
+    let mut pilot = learn::Pilot::for_env(&policy, 1.0);
+    let mut yaw = 0.0f32;
+    let mut next = 0usize;
+    let mut obs = env.observe();
+    let mut t = 0.0f32;
+    let up_at_end;
+    loop {
+        if next < STEER_SCRIPT.len() && t >= STEER_SCRIPT[next].0 {
+            let (_, turn, speed) = STEER_SCRIPT[next];
+            yaw += turn.to_radians();
+            env.set_command(Command::new(yaw, speed));
+            rec.caption(
+                t,
+                match (turn as i32, speed) {
+                    (0, s) if s == 0.0 => "Command: stop.".to_string(),
+                    (0, s) => format!(
+                        "Command: straight on at {:.0}% of the clip's speed.",
+                        s * 100.0
+                    ),
+                    (d, s) if d > 0 => {
+                        format!("Command: {d} degrees to the left, at {:.0}%.", s * 100.0)
+                    }
+                    (d, s) => format!(
+                        "Command: {} degrees to the right, at {:.0}%.",
+                        -d,
+                        s * 100.0
+                    ),
+                },
+            );
+            next += 1;
+        }
+        let action = pilot.decide(&obs).to_vec();
+        let s = env.step_recording(&action, &mut rec);
+        t += policy.repeat as f32 * DT;
+        if s.done {
+            let state = State::read(&env.world, &env.body);
+            up_at_end = standing_for(&state, env.spec());
+            break;
+        }
+        obs = s.obs;
+    }
+    let verdict = if up_at_end {
+        format!("Still up after {t:.1} s of commands.")
+    } else {
+        format!("Down after {t:.1} s.")
+    };
+    rec.caption(t - 0.05, verdict.clone());
+    Ok(Scene {
+        meta: Meta {
+            body: body_name.clone(),
+            kind: "steer",
+            clip: match &clip {
+                Clip::Data(d) => clip_stem(&d.name),
+                _ => "hand-made".to_string(),
+            },
+            reach: Some(policy.share),
+        },
+        id: Box::leak(format!("learned-{}-{}", slug(&body_name), slug(stem)).into_boxed_str()),
+        title: Box::leak(
+            format!(
+                "{}: steered, learned on {}, reach {:.2}",
+                body_name,
+                match &clip {
+                    Clip::Data(d) => clip_stem(&d.name),
+                    _ => "hand-made clip".to_string(),
+                },
+                policy.share
+            )
+            .into_boxed_str(),
+        ),
+        blurb: format!(
+            "A policy trained on commands it sees (a direction and a speed, redrawn every few seconds), here following a script: ahead, a left turn, a stop, a right turn at half speed, ahead. {verdict} Over twenty fresh ten-second episodes of random commands: {} stayed up, speed off the command by {:.2} m/s, facing off by {:.2} rad, {:.2} rad rms from the clip.",
+            fresh.full,
+            fresh.steer_speed_error,
+            fresh.steer_turn_error,
+            fresh.pose_error.sqrt()
+        ),
+        target: [0.0, 0.9, 0.0],
+        distance: 3.6,
+        height: 1.3,
+        follow: true,
+        recorder: rec,
+    })
 }
 
 /// A body with its motors off, dropped from half a metre with a push: what it is made of,
@@ -1143,9 +1256,16 @@ fn body_builders() -> Vec<(String, Build)> {
                 .and_then(|s| s.to_str())
                 .unwrap_or("walk")
                 .to_string();
+            let steered = pstem.starts_with("steer");
             builders.push((
                 format!("learned-{}-{}", slug(&stem), slug(&pstem)),
-                Box::new(move || learned_walker(&p)),
+                Box::new(move || {
+                    if steered {
+                        learned_steer(&p)
+                    } else {
+                        learned_walker(&p)
+                    }
+                }),
             ));
         }
         let id = format!("crowd-{}", slug(&stem));
