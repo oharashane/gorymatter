@@ -139,6 +139,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - `lab demo` records only the page's scenes (crowds, walkers, floating bodies); `lab demo
   bodies|clips|legacy` record the diagnostic sets into subdirectories of `demo/replays/`
   with their own manifest, and `lab demo ID` one scene without touching the manifest.
-- A replay (format v2) carries its rigid meshes once in a table; a body with 24,000 faces
-  is a megabyte and a half per scene as base64.
+- A replay (format v3) carries its rigid meshes once in a table, each with a low-poly
+  copy planed to `LOW_POLY_FACES` a part (`h::Mesh::simplified`, the page's "low poly"
+  toggle); a body with 24,000 faces is a megabyte and a half per scene as base64.
 - `cargo fmt` before committing.

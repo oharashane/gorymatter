@@ -4,8 +4,9 @@
 //! endian:
 //!
 //! ```text
-//! "GMRP" u32 version=2  f32 dt  u32 frames  u32 bodies  f32 pos_scale
-//! u32 meshes  meshes × { u32 vertices  u32 faces
+//! "GMRP" u32 version=3  f32 dt  u32 frames  u32 bodies  f32 pos_scale
+//! u32 meshes  meshes × { full mesh, then its low-poly copy, each:
+//!                        u32 vertices  u32 faces
 //!                        vertices × { f32 pos×3  u8 rgb  u8 pad }  faces × u32 index×3 }
 //! bodies × { u8 kind  u8 colour  u8 flags  u8 pad  f32 a  f32 b  f32 c
 //!            [static: f32 pos×3  f32 rot×4]  [soft: u32 index × 3 × faces] }
@@ -19,7 +20,8 @@
 //! frame (a = vertices, b = faces), 4 a rigid mesh from the mesh table (a = its index),
 //! posed like a box. Flag bit 0 marks a static body, whose pose is written once in the
 //! table. Positions are 16-bit integers in units of `pos_scale` metres, so 0.002 covers
-//! ±65 m at 2 mm. Version 1 had no mesh table and no kind 4.
+//! ±65 m at 2 mm. Version 1 had no mesh table and no kind 4; version 2 had no low-poly
+//! copy after each mesh (`LOW_POLY_FACES`, the page's "low poly" toggle).
 
 use std::io::Write;
 
@@ -59,12 +61,18 @@ enum Tracked {
 /// Where a body sits in the frames before it exists: far under the floor.
 const PARKED_Y: i16 = -32767;
 
+/// Faces a part's low-poly copy is planed down to (`h::Mesh::simplified`): about 3,000 for
+/// a fourteen-part body, a game character's usual budget. The city zombie's 24,046 come
+/// down to that; the cyborg's 2,062 and the Quake monsters' hundreds are under it already
+/// and are drawn as they are.
+const LOW_POLY_FACES: usize = 220;
+
 pub struct Recorder {
     dt: f32,
     pos_scale: f32,
-    /// Rigid meshes bodies of `Kind::Mesh` share, each written once; keyed by the body
-    /// spec's name and part.
-    meshes: Vec<(String, usize, h::Mesh)>,
+    /// Rigid meshes bodies of `Kind::Mesh` share, each written once with its low-poly copy;
+    /// keyed by the body spec's name and part.
+    meshes: Vec<(String, usize, h::Mesh, h::Mesh)>,
     bodies: Vec<Tracked>,
     /// Per frame, the values of the bodies that existed then, in body order.
     frames: Vec<Vec<i16>>,
@@ -163,11 +171,12 @@ impl Recorder {
                     let at = match self
                         .meshes
                         .iter()
-                        .position(|(name, p, _)| *name == spec.name && *p == i)
+                        .position(|(name, p, _, _)| *name == spec.name && *p == i)
                     {
                         Some(at) => at,
                         None => {
-                            self.meshes.push((spec.name.clone(), i, mesh.clone()));
+                            let low = mesh.simplified(LOW_POLY_FACES);
+                            self.meshes.push((spec.name.clone(), i, mesh.clone(), low));
                             self.meshes.len() - 1
                         }
                     };
@@ -247,13 +256,13 @@ impl Recorder {
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::new();
         out.extend_from_slice(b"GMRP");
-        out.extend_from_slice(&2u32.to_le_bytes());
+        out.extend_from_slice(&3u32.to_le_bytes());
         out.extend_from_slice(&self.dt.to_le_bytes());
         out.extend_from_slice(&(self.frames.len() as u32).to_le_bytes());
         out.extend_from_slice(&(self.bodies.len() as u32).to_le_bytes());
         out.extend_from_slice(&self.pos_scale.to_le_bytes());
         out.extend_from_slice(&(self.meshes.len() as u32).to_le_bytes());
-        for (_, _, mesh) in &self.meshes {
+        let write_mesh = |out: &mut Vec<u8>, mesh: &h::Mesh| {
             out.extend_from_slice(&(mesh.vertices.len() as u32).to_le_bytes());
             out.extend_from_slice(&(mesh.faces.len() as u32).to_le_bytes());
             for (v, c) in &mesh.vertices {
@@ -267,6 +276,10 @@ impl Recorder {
                     out.extend_from_slice(&i.to_le_bytes());
                 }
             }
+        };
+        for (_, _, mesh, low) in &self.meshes {
+            write_mesh(&mut out, mesh);
+            write_mesh(&mut out, low);
         }
         for body in &self.bodies {
             match body {

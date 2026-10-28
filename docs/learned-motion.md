@@ -376,8 +376,12 @@ places, masses and joint anchors, and a flat-shaded mesh per part; the roles, jo
 and muscles stay the one humanoid, and muscle stiffness and torque scale with the body's
 mass against the capsule man's 80 kg. Every body stands in the same bind pose, so every clip
 plays on every body unchanged and a policy is trained per body with `--body`; the policy file
-carries it (GMPL version 4). The replay carries each rigid mesh once (format v2, kind 4) and
-the player draws it with its vertex colours.
+carries it (GMPL version 4). The replay carries each rigid mesh once (format v3, kind 4) and
+the player draws it with its vertex colours, or planed to about 3,000 faces a body when the
+page's "low poly" toggle is on (`h::Mesh::simplified`, 2026-10-28: the city zombie's 24,046
+faces come to 2,518, the cyborg's 2,062 to 1,318; the Quake monsters are under the budget
+and drawn as they are). Only the drawing changes: the capsules, the joints and the policy
+are the body's, so the learning is the same under either look.
 
 **The cut** (`train/body.py`): a rigged model (glTF, or FBX through the script's own reader,
 binary 7.x and ASCII 6.1, since there is no Blender here) is read in its bind pose; every

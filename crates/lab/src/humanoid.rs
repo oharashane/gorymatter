@@ -620,6 +620,187 @@ pub struct Mesh {
     pub faces: Vec<[u32; 3]>,
 }
 
+impl Mesh {
+    /// A coarser copy for the page's low-poly view (2026-10-28, "i'd like to see the
+    /// lower poly version as a toggle"): the vertices snapped to a grid and merged, the
+    /// faces that collapse or repeat dropped, the cell grown by a quarter at a time until
+    /// the faces are at or under `target`. A mesh already under it comes back as it is.
+    /// The look is the model's with its detail planed off, not a resculpt; flat colours
+    /// stay, every surviving face keeping its own colour on its three merged corners.
+    /// Only the drawing changes: the collision shapes, the joints and so the learning are
+    /// the body's, not the mesh's.
+    pub fn simplified(&self, target: usize) -> Mesh {
+        if self.faces.len() <= target {
+            return self.clone();
+        }
+        let mut cell = 0.01f32;
+        loop {
+            let out = self.clustered(cell);
+            if out.faces.len() <= target || cell > 1.0 {
+                return out;
+            }
+            cell *= 1.25;
+        }
+    }
+
+    fn clustered(&self, cell: f32) -> Mesh {
+        use std::collections::{HashMap, HashSet};
+        let key = |v: Vec3| {
+            [
+                (v.x / cell).floor() as i32,
+                (v.y / cell).floor() as i32,
+                (v.z / cell).floor() as i32,
+            ]
+        };
+        let mut cells: HashMap<[i32; 3], (Vec3, u32)> = HashMap::new();
+        for (v, _) in &self.vertices {
+            let e = cells.entry(key(*v)).or_insert((Vec3::ZERO, 0));
+            e.0 += *v;
+            e.1 += 1;
+        }
+        let mut seen: HashSet<[[i32; 3]; 3]> = HashSet::new();
+        let mut out = Mesh::default();
+        for f in &self.faces {
+            let k = [
+                key(self.vertices[f[0] as usize].0),
+                key(self.vertices[f[1] as usize].0),
+                key(self.vertices[f[2] as usize].0),
+            ];
+            if k[0] == k[1] || k[1] == k[2] || k[0] == k[2] {
+                continue;
+            }
+            let mut sorted = k;
+            sorted.sort();
+            if !seen.insert(sorted) {
+                continue;
+            }
+            let colour = self.vertices[f[0] as usize].1;
+            let base = out.vertices.len() as u32;
+            for kk in k {
+                let (sum, n) = cells[&kk];
+                out.vertices.push((sum / n as f32, colour));
+            }
+            out.faces.push([base, base + 1, base + 2]);
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod simplify_tests {
+    use super::*;
+
+    /// A 40 by 40 grid over a metre square, two faces a cell, every face its own colour.
+    fn dense() -> Mesh {
+        let mut m = Mesh::default();
+        let n = 40;
+        for i in 0..n {
+            for j in 0..n {
+                let at = |a: usize, b: usize| {
+                    Vec3::new(
+                        a as f32 / n as f32,
+                        (a * b % 7) as f32 * 0.001,
+                        b as f32 / n as f32,
+                    )
+                };
+                let colour = [(i * 6) as u8, (j * 6) as u8, 128];
+                for tri in [
+                    [(i, j), (i + 1, j), (i, j + 1)],
+                    [(i + 1, j), (i + 1, j + 1), (i, j + 1)],
+                ] {
+                    let base = m.vertices.len() as u32;
+                    for (a, b) in tri {
+                        m.vertices.push((at(a, b), colour));
+                    }
+                    m.faces.push([base, base + 1, base + 2]);
+                }
+            }
+        }
+        m
+    }
+
+    #[test]
+    fn planes_a_dense_mesh_down_to_the_target_and_keeps_flat_colours() {
+        let full = dense();
+        assert_eq!(full.faces.len(), 3200);
+        let low = full.simplified(220);
+        assert!(low.faces.len() <= 220, "{} faces", low.faces.len());
+        assert!(
+            low.faces.len() >= 40,
+            "{} faces: planed to nothing",
+            low.faces.len()
+        );
+        assert_eq!(
+            low.vertices.len(),
+            low.faces.len() * 3,
+            "every face owns its corners"
+        );
+        for f in &low.faces {
+            let c = low.vertices[f[0] as usize].1;
+            assert_eq!(low.vertices[f[1] as usize].1, c);
+            assert_eq!(low.vertices[f[2] as usize].1, c);
+            let (a, b, d) = (
+                low.vertices[f[0] as usize].0,
+                low.vertices[f[1] as usize].0,
+                low.vertices[f[2] as usize].0,
+            );
+            assert!((b - a).cross(d - a).length() > 1e-6, "a face with no area");
+        }
+        let bounds = |m: &Mesh| {
+            m.vertices
+                .iter()
+                .fold((Vec3::MAX, Vec3::MIN), |(lo, hi), (v, _)| {
+                    (lo.min(*v), hi.max(*v))
+                })
+        };
+        let (lo, hi) = bounds(&low);
+        assert!(
+            lo.x >= 0.0 && hi.x <= 1.0 && lo.z >= 0.0 && hi.z <= 1.0,
+            "stays inside the original"
+        );
+    }
+
+    /// The bodies in the repo, planed to the recorder's budget: prints each body's faces full
+    /// and low (`cargo test -p lab the_bodies_planed -- --nocapture`), checks the budget.
+    #[test]
+    fn the_bodies_planed_to_the_page_budget() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bodies");
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("gmbd") {
+                continue;
+            }
+            let spec = Spec::load(&path).expect("a body file reads");
+            let (mut full, mut low) = (0, 0);
+            for part in &spec.parts {
+                if let Some(m) = &part.mesh {
+                    let l = m.simplified(220);
+                    assert!(l.faces.len() <= 220.max(m.faces.len()));
+                    full += m.faces.len();
+                    low += l.faces.len();
+                }
+            }
+            println!("{}: {} faces, {} low", spec.name, full, low);
+            assert!(low <= full);
+        }
+    }
+
+    #[test]
+    fn a_small_mesh_is_left_as_it_is() {
+        let mut m = Mesh::default();
+        m.vertices = vec![
+            (Vec3::ZERO, [1, 2, 3]),
+            (Vec3::X, [1, 2, 3]),
+            (Vec3::Y, [1, 2, 3]),
+        ];
+        m.faces = vec![[0, 1, 2]];
+        assert_eq!(m.simplified(220), m);
+    }
+}
+
 /// One part's build: its collision shape and where it sits in the bind pose, its share of
 /// the body's mass, the anchor of its joint to its parent (bind world frame; unused on the
 /// pelvis), the palette colour the player paints a shape with, and the mesh the player draws
