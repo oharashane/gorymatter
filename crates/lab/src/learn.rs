@@ -550,6 +550,9 @@ pub struct Episodes {
     pub steer_speed_error: f32,
     /// The steer task's mean facing angle off the command while it had a speed, radians.
     pub steer_turn_error: f32,
+    /// Getting up: how many reached their feet, and their mean seconds to do it.
+    pub stood: u32,
+    pub stood_secs: f32,
 }
 
 /// Who decides in `episodes`: a policy, or nobody (the zero action: the clip alone in
@@ -601,6 +604,8 @@ pub fn episodes_with(
     let mut pose = 0.0;
     let mut steer_speed = 0.0;
     let mut steer_turn = 0.0;
+    let mut stood = 0;
+    let mut stood_secs = 0.0;
     for i in 0..n {
         let seed = 10_000 + i as u64;
         let mut env = match task {
@@ -660,6 +665,10 @@ pub fn episodes_with(
         if env.climbed() {
             climbed += 1;
         }
+        if let Some(secs) = env.got_up() {
+            stood += 1;
+            stood_secs += secs;
+        }
     }
     Episodes {
         full,
@@ -669,6 +678,8 @@ pub fn episodes_with(
         pose_error: pose / n as f32,
         steer_speed_error: steer_speed / n as f32,
         steer_turn_error: steer_turn / n as f32,
+        stood,
+        stood_secs: stood_secs / stood.max(1) as f32,
     }
 }
 

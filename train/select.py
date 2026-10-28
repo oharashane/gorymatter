@@ -35,6 +35,7 @@ def measure(path, task):
     fresh = re.search(r"(\d+) (?:of 20 )?(?:stood|stayed up) the full 10 s, mean ([\d.]+) s", out)
     walked = re.search(r"mean (-?[\d.]+) m forward", out)
     steer = re.search(r"speed off the command by ([\d.]+) m/s, facing off by ([\d.]+) rad", out)
+    getup = re.search(r"(\d+) of 20 got to their feet, mean ([\d.]+) s to stand", out)
     wanted = re.search(r"tracking .*?([\d.]+) m/s\)", out)
     global WANTED
     WANTED = float(wanted.group(1)) * 10.0 if wanted else 10.0
@@ -44,6 +45,9 @@ def measure(path, task):
     elif task == "steer":
         # The steer task's first number: the speed error plus the facing error, as one.
         first = round(float(steer.group(1)) + 0.5 * float(steer.group(2)), 3) if steer else None
+    elif task == "getup":
+        # Getting up: how many stood, then the quickest (the seconds negated, so more is better).
+        first = (int(getup.group(1)), -float(getup.group(2))) if getup else None
     else:
         first = int(climbed.group(1)) if climbed else (int(ladder.group(1)) if ladder else None)
     return (
@@ -58,7 +62,7 @@ def measure(path, task):
 def main():
     run_dir = sys.argv[1] if len(sys.argv) > 1 else "."
     task = sys.argv[2] if len(sys.argv) > 2 else "stand"
-    first_name = {"stand": "ladder", "climb": "climbed", "walk": "metres", "steer": "off"}.get(task, "first")
+    first_name = {"stand": "ladder", "climb": "climbed", "walk": "metres", "steer": "off", "getup": "stood"}.get(task, "first")
     files = sorted(glob.glob(os.path.join(run_dir, "*.gmpl")))
     rows = []
     for f in files:
@@ -72,6 +76,9 @@ def main():
             # On their feet, then the least off the command (speed error plus half the
             # facing error), then the pose.
             key = (full or 0, -(first if first is not None else 99.0), -(pose or 9.0))
+        elif task == "getup":
+            # Most on their feet, then the quickest, then the most still up at the end.
+            key = (first if first is not None else (-1, 0.0), full or 0, -(pose or 9.0))
         elif task == "walk":
             # A snapshot that covers less than half the clip's distance shuffles or stands,
             # whatever its pose error: the walkers rank above it.
@@ -94,6 +101,7 @@ def main():
         "climb": "climbs, then fresh episodes",
         "walk": "on their feet, then at least half the clip's distance, then pose error, then distance nearest the clip's",
         "steer": "on their feet, then least off the command (speed error + half the facing error), then pose error",
+        "getup": "most on their feet, then quickest to stand, then most up at the end",
     }.get(task, "")
     print(f"\nbest ({order}):")
     for key, mean, name, first, full, still, pose in rows[:6]:

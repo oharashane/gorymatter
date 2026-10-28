@@ -116,6 +116,17 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   tracker runs the clip's phase at the commanded speed (`Tracker::rate`) and fades its pose
   to the stand with it (`mix`), so a stop is the stand clip, not a frozen stride. A steer
   policy in a crowd gets the facing as its command, full speed.
+- `Task::GetUp` (`--task getup`, code 4) starts every episode toppled: after the settle,
+  the motors are stopped (`ragdoll.stop_motors()`), a shove of 150 to 300 N·s lands on the
+  chest and the body lies 2.5 s; the policy's first drive turns the motors back on. Rising
+  pays by the pelvis's height and the chest's uprightness; on their feet (pelvis at 0.85
+  of standing, chest 0.9 upright) it pays as standing does with a 20-point bonus the first
+  time, and only a fall after that ends the episode. `Env::got_up()` is the seconds to the
+  feet; `Episodes::stood` and `stood_secs` count them; `lab policy FILE getup` prints
+  them and `select.py RUN getup` ranks by most up, then quickest. The clip tracked is the
+  reference stand (the idle, for a body with one), so a get-up policy ends in an idle.
+- `LAB_RATE` multiplies the rate penalty (the targets' change between decisions) for a
+  training run: 3 for the cyborg's heavy gaits, so it moves deliberately or not at all.
 - `train/select.py` picks a walker by on their feet, then at least half the clip's distance,
   then pose error, then distance nearest the clip's: the lowest pose error on its feet is
   often a snapshot that stands still (the ogre's first hour).

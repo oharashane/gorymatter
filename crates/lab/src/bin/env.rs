@@ -206,7 +206,7 @@ fn write_rows(out: &mut impl Write, rows: &[Vec<f32>]) {
 
 fn serve() {
     let n = read_u32().expect("header: envs") as usize;
-    let task = Task::from_code(read_u32().expect("header: task")).expect("a task of 0 to 3");
+    let task = Task::from_code(read_u32().expect("header: task")).expect("a task of 0 to 4");
     let repeat = read_u32().expect("header: repeat").clamp(1, 60);
     let mode = Mode::from_code(read_u32().expect("header: mode")).expect("a mode of 0 to 2");
     let seed = read_exact(8)

@@ -99,6 +99,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             e.full, e.mean_secs, e.steer_speed_error, e.steer_turn_error
                         );
                     }
+                    env::Task::GetUp => {
+                        if policy.mode == policy::Mode::Track {
+                            println!(
+                                "getting up with a correction share of {:.2} on {}",
+                                policy.share,
+                                policy.body_handle()?.name
+                            );
+                        }
+                        let e = learn::episodes(&policy, smooth, task, 20);
+                        println!(
+                            "getup, 20 fresh episodes from a toppled start: {} of 20 got to their feet, mean {:.1} s to stand; {} stayed up to the end, mean {:.1} s",
+                            e.stood, e.stood_secs, e.full, e.mean_secs
+                        );
+                    }
                 }
                 if policy.mode == policy::Mode::Track {
                     let e = learn::episodes(&policy, smooth, task, 20);

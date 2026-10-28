@@ -32,6 +32,10 @@ pub enum Task {
     /// policy sees and follows, redrawn every few seconds; the clip's phase runs at the
     /// commanded speed and its pose fades to the stand as the speed goes to zero.
     Steer,
+    /// Getting up: the episode starts with the body toppled, motors off, lying however it
+    /// fell; rising pays by the pelvis's height and the chest's uprightness, standing pays
+    /// as standing does with a bonus the first time, and a fall after that ends it.
+    GetUp,
 }
 
 /// A steering command: where to go and how fast, as a share of the clip's own speed.
@@ -69,6 +73,7 @@ impl Task {
             1 => Some(Task::Climb),
             2 => Some(Task::Walk),
             3 => Some(Task::Steer),
+            4 => Some(Task::GetUp),
             _ => None,
         }
     }
@@ -79,6 +84,7 @@ impl Task {
             "climb" => Some(Task::Climb),
             "walk" => Some(Task::Walk),
             "steer" => Some(Task::Steer),
+            "getup" => Some(Task::GetUp),
             _ => None,
         }
     }
@@ -87,7 +93,7 @@ impl Task {
     pub fn clip(self) -> Clip {
         match self {
             Task::Walk | Task::Steer => motion::default_walk(),
-            Task::Stand | Task::Climb => Clip::Stand,
+            Task::Stand | Task::Climb | Task::GetUp => Clip::Stand,
         }
     }
 }
@@ -110,6 +116,16 @@ const SHOVE_MAX: f32 = 120.0;
 /// A nudge at hand-over, so no two episodes start alike, N·s.
 const NUDGE_MIN: f32 = 5.0;
 const NUDGE_MAX: f32 = 20.0;
+/// Getting up: the topple that starts an episode (an impulse at the chest, N·s, with the
+/// motors off), the ticks it is given to come to rest, what counts as on their feet (the
+/// pelvis's share of its standing height and the chest's uprightness), and the bonus for
+/// getting there the first time.
+const TOPPLE_MIN: f32 = 150.0;
+const TOPPLE_MAX: f32 = 300.0;
+const TOPPLE_TICKS: u32 = 150;
+const STOOD_HEIGHT: f32 = 0.85;
+const STOOD_UP: f32 = 0.9;
+const STOOD: f32 = 20.0;
 /// Over: the pelvis below this share of its standing height over the ground, or the chest
 /// leaning past this.
 const FALLEN_HEIGHT: f32 = 0.5;
@@ -226,6 +242,23 @@ pub struct Env {
     steer_turn_err: f32,
     steer_ticks: u32,
     steer_turn_ticks: u32,
+    /// Getting up: whether the body has reached its feet this episode, and the tick it did.
+    got_up: bool,
+    got_up_at: u32,
+}
+
+/// What the rate penalty is multiplied by (`LAB_RATE`, 1 when unset): a heavier, slower
+/// body (the owner on the cyborg, 2026-10-27: "zero flailing, just perfect swivels") is
+/// trained with its targets' changes costing more, so the policy moves the joints
+/// deliberately or not at all. Written into no policy: it shapes the training only.
+pub fn rate_weight() -> f32 {
+    static W: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *W.get_or_init(|| {
+        std::env::var("LAB_RATE")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(1.0)
+    })
 }
 
 /// Training shoves grow to full size over this many episodes per env (`LAB_SHOVE_RAMP`),
@@ -263,7 +296,7 @@ impl Env {
         let mut world = env_world().expect("a world");
         let mut ground = vec![floor(&mut world).expect("a floor")];
         let step_height = match (task, fixed_step) {
-            (Task::Stand | Task::Walk | Task::Steer, _) => 0.0,
+            (Task::Stand | Task::Walk | Task::Steer | Task::GetUp, _) => 0.0,
             (Task::Climb, Some(height)) => height,
             (Task::Climb, None) => STEP_MIN + xorshift(&mut rng) * (STEP_HEIGHT - STEP_MIN),
         };
@@ -306,6 +339,8 @@ impl Env {
             steer_turn_err: 0.0,
             steer_ticks: 0,
             steer_turn_ticks: 0,
+            got_up: false,
+            got_up_at: 0,
         };
         if task == Task::Steer {
             // The first command faces the body's own way, give or take, so the policy
@@ -326,7 +361,25 @@ impl Env {
         let a = env.next_f32() * std::f32::consts::TAU;
         let n = NUDGE_MIN + env.next_f32() * (NUDGE_MAX - NUDGE_MIN);
         env.shove(Vec3::new(a.cos(), 0.0, a.sin()) * n);
+        if task == Task::GetUp {
+            // Toppled: the motors off and a shove any way, then left to come to rest. The
+            // policy's first drive turns the motors back on, from wherever it lies.
+            let a = env.next_f32() * std::f32::consts::TAU;
+            let n = TOPPLE_MIN + env.next_f32() * (TOPPLE_MAX - TOPPLE_MIN);
+            if let Ok(mut r) = env.world.ragdoll_mut(env.body.id) {
+                r.stop_motors();
+            }
+            env.shove(Vec3::new(a.cos(), 0.2, a.sin()) * n);
+            for _ in 0..TOPPLE_TICKS {
+                let _ = env.world.step(DT).expect("a step");
+            }
+        }
         env
+    }
+
+    /// Getting up: the seconds it took to reach its feet this episode, if it has.
+    pub fn got_up(&self) -> Option<f32> {
+        self.got_up.then(|| self.got_up_at as f32 * DT)
     }
 
     pub fn reset(&mut self, seed: u64) -> Vec<f32> {
@@ -440,7 +493,7 @@ impl Env {
 
     fn wish(&self) -> Vec3 {
         match self.task {
-            Task::Stand => Vec3::ZERO,
+            Task::Stand | Task::GetUp => Vec3::ZERO,
             Task::Climb if self.climbed => Vec3::ZERO,
             Task::Climb | Task::Walk => Vec3::Z,
             Task::Steer => self.command.dir * self.command.speed,
@@ -545,9 +598,10 @@ impl Env {
             .zip(&self.last_action)
             .map(|(a, b)| (a - b) * (a - b))
             .sum::<f32>()
-            / ACT_LEN as f32;
+            / ACT_LEN as f32
+            * rate_weight();
         // Tracking: the task's term shares the tick with staying near the reference.
-        let k = if self.task == Task::Stand {
+        let k = if matches!(self.task, Task::Stand | Task::GetUp) {
             STAND_POSE_K
         } else {
             POSE_K
@@ -561,6 +615,26 @@ impl Env {
             None => task,
         };
         let standing = with_pose(0.6 * up.max(0.0) + 0.4 * tall.min(1.0)) - effort - press;
+        if self.task == Task::GetUp {
+            // Rising: the pelvis's height and the chest's uprightness, half each, pay
+            // every tick, so every inch up is worth something; on their feet, standing
+            // and standing still pay as the climb's top does, with a bonus the first time.
+            if tall >= STOOD_HEIGHT && up >= STOOD_UP {
+                let bonus = if self.got_up {
+                    0.0
+                } else {
+                    self.got_up = true;
+                    self.got_up_at = self.tick;
+                    STOOD
+                };
+                return standing + 0.5 - 0.5 * state.vel[h::PELVIS].length().min(1.0) + bonus
+                    - RATE * rate;
+            }
+            return with_pose(0.5 * tall.min(1.0) + 0.5 * up.max(0.0))
+                - effort
+                - press
+                - RATE * rate;
+        }
         if self.task == Task::Stand {
             return standing
                 - RATE * rate
@@ -669,7 +743,9 @@ impl Env {
             let state = State::read(&self.world, &self.body);
             reward += self.reward(&state, action);
             let (tall, up) = self.posture(&state);
-            let fallen = tall < FALLEN_HEIGHT || up < FALLEN_UP;
+            // Getting up starts fallen: only a fall after reaching the feet is one.
+            let fallen = (tall < FALLEN_HEIGHT || up < FALLEN_UP)
+                && (self.task != Task::GetUp || (self.got_up && self.tick > self.got_up_at + 30));
             if fallen {
                 reward -= FALL;
             }
@@ -719,6 +795,22 @@ impl Env {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Getting up starts toppled: the pelvis low or the chest over, and nothing counted as
+    /// on their feet; a fall there does not end the episode.
+    #[test]
+    fn getting_up_starts_fallen() {
+        let mut env = Env::new(11, Task::GetUp, 2);
+        let state = State::read(&env.world, &env.body);
+        let (tall, up) = env.posture(&state);
+        assert!(
+            tall < FALLEN_HEIGHT || up < FALLEN_UP,
+            "toppled: tall {tall:.2}, up {up:.2}"
+        );
+        assert!(env.got_up().is_none());
+        let s = env.step(&vec![0.0; ACT_LEN]);
+        assert!(!s.done, "a fallen start is not the end");
+    }
     use crate::learn::OBS_LEN;
 
     #[test]

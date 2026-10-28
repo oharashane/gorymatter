@@ -578,7 +578,43 @@ one knee nearly straight (the drag), and its run with the hips swinging 19 to âˆ
 knees to âˆ’68. The walk's speed from the feet is 0.32 m/s and the run's 0.24: the game
 slides the running zombie faster than its feet carry it. The body and the two clips are in
 the demo (its own walk and run alone, and the body floating) and its walkers train tonight
-after the steer runs.
+after the steer runs. Its skin was inside out on the page: Quake and GoldSrc wind their
+faces clockwise and the page takes counter-clockwise as outward, so both loaders now
+reverse the corners (which was the dropped Half-Life bodies' fault as well).
+
+**The steer runs** (D-13's first new scenario): all four stayed up 20 of 20 (the cyborg 19).
+The city zombie on its own walk and the LibreQuake zombie on its follow the command best
+(0.64 off: speed error plus half the facing error), the city zombie on `16_15` 1.06 and the
+cyborg on `07_01` 1.21; each is on the page following the one script (ahead, left, stop,
+right at half speed, ahead).
+
+**The second night** (2026-10-27 to 28, the owner: "let's focus on that city zombie for a
+while: more scenarios, stepping, falling, getting up, dying, idle, sleeping while
+standing"; "i want to see the city zombie run also"; the cyborg "needs to feel heavier and
+slower, more controlled, zero flailing, just perfect swivels"), queued in order:
+
+- His "more like this" verdicts on the city zombie's four capture walks: each at reach
+  0.25 and 1.0 (eight runs), and the cyborg's servo gait on `12_01` and `104_02`.
+- Idle and asleep on its feet: the standing task (shoves and all) tracking the pack's
+  idle, and tracking the idle stooped and slowed to two fifths (`sleep-city-zombie`).
+- Getting up: a new task (`Task::GetUp`), the episode starting toppled with the motors
+  off and a shove, the policy taking over from wherever it lies; rising pays by height
+  and uprightness, the feet pay a bonus and then standing's reward. Two runs, at reach
+  1.0 and 0.5, tracking the idle as the pose to end in. A one-minute smoke run on the
+  CPU trained (returns rising), the sixty-minute ones are the test.
+- The run: the pack's running file is one 0.8 s stride and then a three-second hold,
+  and the first cut had looped the whole file into a 4 s shuffle at 0.38 m/s (the "run"
+  walker on the page tonight is that). Recut to the stride, 1.93 m/s, and retrained.
+- The cyborg's heavy gaits: `16_15` and `07_01` with the arms still, the trunk's swing at
+  a tenth, every pose held a fifth of a second and the whole at three quarters speed, at
+  reach 0.25 and 0.5, with the rate penalty tripled (`LAB_RATE=3`), so the correction
+  moves a joint deliberately or leaves it. "One joint at a time" is not a walk, as he
+  said; the held poses are the nearest a gait gets to it.
+
+Falling and dying need no training: a fall is the shove past what the stander can take,
+and dying is the motors cut (`stop_motors`, as the get-up's start); both become demo
+scenes next, on the walkers he keeps. Stepping (the climb task with a body and a clip)
+after that.
 
 **The demo's new shape** (version 13, D-12): the dropped bodies and the clips fed to the
 motors alone are off the page (still recordable, `lab demo bodies` and `lab demo clips`).

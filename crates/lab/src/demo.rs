@@ -828,7 +828,10 @@ fn walk_policies_for(body: &str) -> Vec<std::path::PathBuf> {
                 .filter(|p| {
                     p.extension().is_some_and(|x| x == "gmpl")
                         && p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| {
-                            s.starts_with("walk") || s.starts_with("run") || s.starts_with("steer")
+                            s.starts_with("walk")
+                                || s.starts_with("run")
+                                || s.starts_with("steer")
+                                || s.starts_with("getup")
                         })
                 })
                 .collect()
@@ -946,6 +949,85 @@ fn learned_steer(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
         target: [0.0, 0.9, 0.0],
         distance: 3.6,
         height: 1.3,
+        follow: true,
+        recorder: rec,
+    })
+}
+
+/// A getting-up policy: the body toppled with its motors off (the task's own start), then
+/// the policy from wherever it lies; the twenty measured episodes' numbers in the blurb.
+fn learned_getup(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
+    use crate::env::{Env, Task};
+    let policy = Policy::load(path)?;
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("getup");
+    let clip = policy.clip_handle()?.unwrap_or_else(|| Task::GetUp.clip());
+    let body = policy.body_handle()?;
+    let body_name = body_stem(&body);
+    let fresh = learn::episodes(&policy, 1.0, Task::GetUp, 20);
+    let mut env = Env::new(10_003, Task::GetUp, policy.repeat);
+    env.set_body(body.clone());
+    env.set_mode(policy.mode);
+    env.set_clip(clip.clone());
+    env.set_share(policy.share);
+    let mut rec = Recorder::new(DT, 0.001);
+    rec.humanoid(&env.body, colour::JACKET);
+    rec.caption(
+        0.0,
+        "Toppled with the motors off and left to lie. The policy takes over from here, motors on, and has to get to its feet.",
+    );
+    let mut pilot = learn::Pilot::for_env(&policy, 1.0);
+    let mut obs = env.observe();
+    let mut t = 0.0f32;
+    let mut stood_at: Option<f32> = None;
+    let up_at_end;
+    loop {
+        let action = pilot.decide(&obs).to_vec();
+        let s = env.step_recording(&action, &mut rec);
+        t += policy.repeat as f32 * DT;
+        if stood_at.is_none() {
+            if let Some(secs) = env.got_up() {
+                stood_at = Some(secs);
+                rec.caption(t, format!("On its feet after {secs:.1} s."));
+            }
+        }
+        if s.done {
+            let state = State::read(&env.world, &env.body);
+            up_at_end = standing_for(&state, env.spec());
+            break;
+        }
+        obs = s.obs;
+    }
+    let verdict = match (stood_at, up_at_end) {
+        (Some(secs), true) => format!("Up after {secs:.1} s and still standing at {t:.1} s."),
+        (Some(secs), false) => format!("Up after {secs:.1} s, down again by {t:.1} s."),
+        (None, _) => format!("Never got up in {t:.1} s."),
+    };
+    rec.caption(t - 0.05, verdict.clone());
+    Ok(Scene {
+        meta: Meta {
+            body: body_name.clone(),
+            kind: "getup",
+            clip: match &clip {
+                Clip::Data(d) => clip_stem(&d.name),
+                _ => "stand".to_string(),
+            },
+            reach: Some(policy.share),
+        },
+        id: Box::leak(format!("learned-{}-{}", slug(&body_name), slug(stem)).into_boxed_str()),
+        title: Box::leak(
+            format!(
+                "{}: getting up, learned, reach {:.2}",
+                body_name, policy.share
+            )
+            .into_boxed_str(),
+        ),
+        blurb: format!(
+            "A policy trained from toppled starts (the motors cut and a shove, then left to lie) to reach its feet and stay there. {verdict} Over twenty fresh episodes: {} of 20 got to their feet, mean {:.1} s to stand, {} still up at the end.",
+            fresh.stood, fresh.stood_secs, fresh.full
+        ),
+        target: [0.0, 0.6, 0.0],
+        distance: 3.4,
+        height: 1.1,
         follow: true,
         recorder: rec,
     })
@@ -1293,11 +1375,14 @@ fn body_builders() -> Vec<(String, Build)> {
                 .unwrap_or("walk")
                 .to_string();
             let steered = pstem.starts_with("steer");
+            let rising = pstem.starts_with("getup");
             builders.push((
                 format!("learned-{}-{}", slug(&stem), slug(&pstem)),
                 Box::new(move || {
                     if steered {
                         learned_steer(&p)
+                    } else if rising {
+                        learned_getup(&p)
                     } else {
                         learned_walker(&p)
                     }
