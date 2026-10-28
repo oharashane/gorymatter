@@ -358,6 +358,11 @@ impl Env {
         let settings = h::settings_for(&spec, 1.0, true);
         // A get-up whose clip starts on the floor starts the body as the capture does:
         // laid down in its first frame, any way round, just clear of the floor, motors off.
+        // The clip given, or the process's own (`LAB_CLIP`, what the trainer's env server
+        // runs on: it never calls `set_clip`, and until 2026-10-28 evening a floor clip
+        // laid the body down only in the lab's evaluations, never in training).
+        let own = (task == Task::GetUp).then(|| task.clip());
+        let clip = clip.or(own.as_ref());
         let laid = match (task, clip) {
             (Task::GetUp, Some(c)) => c.lie().map(|lie| {
                 let yaw = Quat::from_rotation_y(xorshift(&mut rng) * std::f32::consts::TAU);
