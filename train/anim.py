@@ -164,6 +164,33 @@ def read_fbx_rig(path, say):
     return rig
 
 
+def read_idpo_rig(path, args, say):
+    """A Quake model's frames as a rig: a virtual bone per part from the rest frame's
+    regions (`train/idpo.py`), each frame's bone the rigid fit of its vertices. The rig
+    comes out y-up facing +x, at Quake's ten frames a second unless `--rate` says."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import idpo
+    mdl = idpo.Mdl(path)
+    rest_index = getattr(args, "rest_frame", 0) or 0
+    bands = {}
+    for item in getattr(args, "band", None) or []:
+        k, v = item.split("=", 1)
+        bands[k] = float(v)
+    rest = idpo.to_y_up(mdl.frames[rest_index][1])
+    part, heads = idpo.regions(rest, bands)
+    say(f"idpo: {mdl.numverts} vertices, {mdl.numframes} frames; regions from frame {rest_index} ({mdl.frames[rest_index][0]!r})")
+    rig = Rig()
+    for k, name in enumerate(idpo.PARTS):
+        m = np.eye(4)
+        m[:3, 3] = heads[name]
+        rig.bones[k] = dict(name=name, parent=None, rest=m)
+    for worlds in idpo.fit_frames(mdl, part, heads, rest_index):
+        rig.frames.append({k: worlds[name] for k, name in enumerate(idpo.PARTS)})
+    rig.rate = 10.0
+    say(f"{len(rig.frames)} frames: " + ", ".join(n for n, _ in mdl.frames[:12]) + (" ..." if len(mdl.frames) > 12 else ""))
+    return rig
+
+
 def read_gltf_rig(path, action, say):
     g = body.Gltf(path)
     nodes = g.json.get("nodes", [])
@@ -468,6 +495,8 @@ def main():
     ap.add_argument("--end", type=int, default=None, help="frame after the last to use")
     ap.add_argument("--loop", action="store_true", help="the frames are one cycle (a last frame repeating the first is dropped)")
     ap.add_argument("--cycle", action="store_true", help="cut one stride by the left hip's flexion")
+    ap.add_argument("--band", action="append", default=[], help="Quake: a region band as a share of the height, as the cut")
+    ap.add_argument("--rest-frame", type=int, default=0, help="Quake: the frame the regions are cut in, as the cut")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
     if args.forward in ("-x", "+x", "-z", "+z"):
@@ -477,7 +506,12 @@ def main():
     say = (lambda *a: None) if args.quiet else (lambda *a: print(*a, file=sys.stderr))
 
     ext = os.path.splitext(args.anim)[1].lower()
-    rig = read_fbx_rig(args.anim, say) if ext == ".fbx" else read_gltf_rig(args.anim, args.action, say)
+    if ext == ".fbx":
+        rig = read_fbx_rig(args.anim, say)
+    elif ext == ".mdl":
+        rig = read_idpo_rig(args.anim, args, say)
+    else:
+        rig = read_gltf_rig(args.anim, args.action, say)
     if args.rate:
         say(f"played at {args.rate:g} frames a second, not the file's {rig.rate:g}")
         rig.rate = args.rate

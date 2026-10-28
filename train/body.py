@@ -1016,6 +1016,44 @@ def load_mdl(path, args, say):
     return bones, tris, facing
 
 
+def load_idpo(path, args, say):
+    """A Quake model (IDPO): no bones, so the rest frame's vertices are sorted into the
+    fourteen parts by region (`train/idpo.py`) and each part gets a virtual bone named for
+    its role, with its head at the joint; the faces take their corners' parts. The skin
+    is coloured through the game's palette (`--palette`), or a PNG given with `--texture`."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import idpo
+    mdl = idpo.Mdl(path)
+    say(f"idpo: {mdl.numverts} vertices, {mdl.numtris} faces, {mdl.numframes} frames, {mdl.numskins} skin(s) {mdl.skinwidth}x{mdl.skinheight}")
+    rest_index = getattr(args, "rest_frame", 0) or 0
+    rest = idpo.to_y_up(mdl.frames[rest_index][1])
+    bands = {}
+    for item in getattr(args, "band", None) or []:
+        k, v = item.split("=", 1)
+        bands[k] = float(v)
+    part, heads = idpo.regions(rest, bands)
+    bones = {k: dict(name=name, parent=(idpo.PARTS.index(idpo.PARENT[name]) if idpo.PARENT[name] else None), head=heads[name].copy())
+             for k, name in enumerate(idpo.PARTS)}
+    counts = np.bincount(part, minlength=len(idpo.PARTS))
+    say("regions (rest frame %r): %s" % (mdl.frames[rest_index][0], ", ".join(f"{n} {c}" for n, c in zip(idpo.PARTS, counts))))
+    palette = Palette()
+    overrides = texture_overrides(args.texture, palette)
+    im = overrides("skin")
+    if im is None and getattr(args, "palette", ""):
+        pal = idpo.palette_from(args.palette)
+        skin = mdl.skins[getattr(args, "skin", 0) or 0]
+        im = pal[skin]
+    if im is None:
+        say("no --palette and no --texture: the faces are grey")
+    tris = []
+    for t in range(mdl.numtris):
+        ids = mdl.tris[t]
+        uvs = np.array([mdl.uv(t, c) for c in range(3)], dtype=np.float64)
+        col = Palette.sample(im, uvs, np.array([0.7, 0.7, 0.7]), flip_v=False) if im is not None else np.array([0.7, 0.7, 0.7])
+        tris.append(((int(part[ids[0]]), int(part[ids[1]]), int(part[ids[2]])), rest[ids].copy(), np.clip(col, 0, 1)))
+    return bones, tris, "+x"
+
+
 # ---- the cut ----------------------------------------------------------------------------
 
 def main():
@@ -1030,7 +1068,10 @@ def main():
     ap.add_argument("--forward", default=None, help="which way the model faces at rest: +z (glTF's usual, the default), -z, +x, -x; a GoldSrc model's is read from its feet unless given")
     ap.add_argument("--texture", action="append", default=[], help="a texture to sample from, over the file's own: FILE for every face (a pack's skins), or MATERIAL=FILE for the faces of a material whose name contains MATERIAL; may repeat")
     ap.add_argument("--mesh", default="", help="only meshes whose node name contains this (a file holding several figures; a GoldSrc body part's model)")
-    ap.add_argument("--skin", type=int, default=0, help="GoldSrc: the skin family to colour from")
+    ap.add_argument("--skin", type=int, default=0, help="GoldSrc: the skin family to colour from; Quake: the skin")
+    ap.add_argument("--palette", default="", help="Quake: the game's palette (gfx/palette.lmp) to colour the skin with")
+    ap.add_argument("--band", action="append", default=[], help="Quake: a region band as a share of the height (neck, shoulder, chest, waist, hip, knee, ankle, arm_reach), e.g. knee=0.28; may repeat")
+    ap.add_argument("--rest-frame", type=int, default=0, help="Quake: the frame the body is cut in (the stand)")
     ap.add_argument("--radius-percentile", type=float, default=85.0, help="the capsule radius is this percentile of the piece's distance from its axis")
     ap.add_argument("--preview", default="", help="also draw the cut body, front and side, to this PNG")
     ap.add_argument("--quiet", action="store_true")
@@ -1042,6 +1083,10 @@ def main():
         args.forward = "auto" if ext == ".mdl" else "+z"
     if ext == ".fbx":
         bones, tris, _ = load_fbx(args.model, args, say)
+    elif ext == ".mdl" and open(args.model, "rb").read(4) == b"IDPO":
+        bones, tris, facing = load_idpo(args.model, args, say)
+        if args.forward == "auto":
+            args.forward = facing
     elif ext == ".mdl":
         bones, tris, facing = load_mdl(args.model, args, say)
         if args.forward == "auto":

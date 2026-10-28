@@ -81,6 +81,14 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   [MATERIAL=]FILE`) and which figure a file holds (`--mesh`); the `--preview` PNG is the
   check, the `bones placed:` list says where each bone went, and a rig with no hips bone
   gets its bones listed by height to write the `--map` from. `bodies/cuts.sh` is every cut.
+- A Quake model (`.mdl` beginning `IDPO`) has no skeleton: `train/idpo.py` sorts the rest
+  frame's vertices into the fourteen parts by region (height bands, a reach to the side or
+  the front for the arms; `--band name=share`, `--rest-frame N` for the stand) with a
+  virtual bone per part whose head is the mean of the points around the joint, so a crouched
+  stand reads as crouched; an animation is the rigid fit of each part's vertices frame by
+  frame (`anim.py` reads it like a rig, ten frames a second). Colours come from
+  `--palette gfx/palette.lmp` or a PNG of the skin by `--texture`. Checked on LibreQuake's
+  zombie.mdl against its rigged clip: the walk's hips and knees agree within a few degrees.
 - A model's own animation becomes a clip through `train/anim.py` (an FBX with curves, or a
   glTF from `train/blend2glb.py --anim`), with the same `--map`/`--drop`/`--forward` as its
   cut. An FBX animation file's `Lcl Rotation` values are the clip's first frame, not the
@@ -93,6 +101,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   rate its `.blend` was saved at: the keys are its frames. A glTF's rest is its bind pose
   (the skin's inverse bind matrices), and its rate is its finest sampler's: Blender writes a
   bone that never moves with two keys.
+- `Task::Steer` (`--task steer`) is the walk with a command the policy sees: the wish is
+  the command's direction times its speed (0, half or the clip's), redrawn every few
+  seconds in training and given outright by `Env::set_command` in a demo or a game. The
+  tracker runs the clip's phase at the commanded speed (`Tracker::rate`) and fades its pose
+  to the stand with it (`mix`), so a stop is the stand clip, not a frozen stride. A steer
+  policy in a crowd gets the facing as its command, full speed.
 - `train/select.py` picks a walker by on their feet, then at least half the clip's distance,
   then pose error, then distance nearest the clip's: the lowest pose error on its feet is
   often a snapshot that stands still (the ogre's first hour).
