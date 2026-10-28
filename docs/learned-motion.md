@@ -689,6 +689,26 @@ cost either way), three at a time (`scratchpad/queue10.sh`):
 The lab's titles now carry the measured speed ("…, reach 1.00, 1.18 m/s") and the manifest
 `speed` and `clip_speed`; the page's picker shows both.
 
+**The card, measured** (09:26 to 09:36): the chat model was unplugged (darkoak
+`deploy/chat/unplug.sh`) and three trainers put on the 3090. Each made 8.8k samples a
+second with the card 80 per cent busy, against 15k each on the CPU with two torch threads
+apiece: 26k a second in all against 45k. The policy is a tiny network and the simulation
+runs on the CPU either way; three processes queue for the card. The runs went back to the
+CPU, resumed from their checkpoints, and the chat model back onto the card.
+
+**First results** (`train/select.py`, 20 fresh 10 s episodes a snapshot):
+
+| run | pick | fresh | metres in 10 s | pose | ships as |
+|---|---|---|---|---|---|
+| run, warm-started from the 07_01 walker, 90 min | it 7560 | 20/20 | 16.34 (1.63 m/s of 1.93; snapshots up to 19.31) | 0.268 | `run-city-zombie-warm` |
+| run ladder, stage 0.6 (1.16 m/s), 60 min | it 3440 | 20/20 | 10.08 (1.01 m/s) | 0.157 | `run-city-zombie-s06` |
+| idle, the walk task on the idle clip, 60 min | it 960 | 20/20 | 0.17 | 0.098 | `idle-city-zombie` |
+
+So the warm start answers "push them to go faster": a walker that already moves has the
+gradient the run reward lacks from standing, and reaches a run in 90 minutes. The
+ladder's first stage is a jog at the run's stride. Remaining: the ladder's 0.8 and 1.0
+stages, a warm start on the 0.8 clip, and the sleep.
+
 ## What is not in it
 
 Any change to how the body is built; any behaviour on gorymatter.com; the trainer on any
