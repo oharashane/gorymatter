@@ -1239,6 +1239,16 @@ def main():
                     want = upper if q[:, 1].mean() >= y_cut else lower
                     if want != r:
                         tris[k] = (want, q, col)
+    # A one-bone torso (abdomen and chest both missing) splits the pelvis's faces by height at
+    # the two joints.
+    if "abdomen" in missing and "chest" in missing:
+        say("abdomen and chest: no bones; the pelvis's faces split by height at their joints")
+        for k, (r, q, col) in enumerate(tris):
+            if r == "pelvis":
+                y = q[:, 1].mean()
+                want = "chest" if y >= head["chest"][1] else "abdomen" if y >= head["abdomen"][1] else "pelvis"
+                if want != r:
+                    tris[k] = (want, q, col)
     if "head" in missing:
         y_cut = head["head"][1]
         for k, (r, q, col) in enumerate(tris):
@@ -1246,7 +1256,8 @@ def main():
                 tris[k] = ("head", q, col)
 
     # A rig whose knee or elbow bone sits on the hip or shoulder (the whole limb weighted to
-    # one bone) gets the joint from the limb's length instead, and the faces split there.
+    # one bone), or has none at all, gets the joint from the limb's length instead, and the
+    # faces split there; a missing foot is the shin's faces under the ankle.
     for side in "lr":
         for root_r, mid_r, end_r, far in [(f"thigh_{side}", f"shin_{side}", f"foot_{side}", None),
                                            (f"upper_arm_{side}", f"forearm_{side}", None, True)]:
@@ -1259,10 +1270,15 @@ def main():
                     continue
                 c = pc[np.argmax(np.linalg.norm(pc - a, axis=1))]
             whole = np.linalg.norm(c - a)
-            if whole < 1e-6 or np.linalg.norm(head[mid_r] - a) > 0.2 * whole:
+            if whole < 1e-6:
                 continue
+            if mid_r in missing:
+                say(f"{mid_r}: no bone; the joint is set halfway to {end_r or 'the hand'} and the faces split there")
+            elif np.linalg.norm(head[mid_r] - a) > 0.2 * whole:
+                continue
+            else:
+                say(f"{mid_r}: its bone sits on {root_r}'s; the joint is set halfway to {end_r or 'the hand'} and the faces split there")
             knee = a + (c - a) * 0.5
-            say(f"{mid_r}: its bone sits on {root_r}'s; the joint is set halfway to {end_r or 'the hand'} and the faces split there")
             head[mid_r] = knee
             axis = normalize(c - a)
             for k, (r, q, col) in enumerate(tris):
@@ -1270,6 +1286,11 @@ def main():
                     want = mid_r if np.dot(q.mean(axis=0) - knee, axis) > 0 else root_r
                     if want != r:
                         tris[k] = (want, q, col)
+            if end_r is not None and end_r in missing:
+                y_cut = head[end_r][1]
+                for k, (r, q, col) in enumerate(tris):
+                    if r == mid_r and q[:, 1].mean() < y_cut:
+                        tris[k] = (end_r, q, col)
 
     # Model units to metres, the pelvis (the hips bone's head) to the origin.
     scale = args.height / raw_height

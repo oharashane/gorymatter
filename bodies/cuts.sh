@@ -15,6 +15,9 @@ OGA=$MODELS/opengameart        # the OpenGameArt archives, unpacked
 $CUT "$OGA/InfectedCityMan.fbx" --out bodies/city-zombie.gmbd --name city-zombie --texture "$OGA/Body1_BaseColor.png"
 $CUT "$OGA/EvilCyborg/CyborgLowPoly.fbx" --out bodies/evil-cyborg.gmbd --name evil-cyborg --height 1.9
 
+# Poly Pizza, CC0 (Quaternius's Skeleton, 2026-10-28; a six-bone rig: the torso, knees, elbows and feet cut by position)
+$CUT "$MODELS/quaternius/skeleton.glb" --out bodies/skeleton.gmbd --name skeleton --mesh Skeleton --drop _end --map pelvis=Body --map thigh_l=Leg.L --map thigh_r=Leg.R
+
 # LibreQuake, BSD-3 (facing +X in Blender's export but for the grunt; IK targets dropped)
 $CUT "$LQ/lq-zombie.glb" --out bodies/lq-zombie.gmbd --name lq-zombie --forward=+x --drop IK --drop Torso_bot.00 --texture "$LQ/textures/zombie.mdl.0.png"
 

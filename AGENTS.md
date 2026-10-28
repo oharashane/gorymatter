@@ -80,7 +80,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   out (`--drop` for IK targets, guts, a held gun), where textures are (`--texture
   [MATERIAL=]FILE`) and which figure a file holds (`--mesh`); the `--preview` PNG is the
   check, the `bones placed:` list says where each bone went, and a rig with no hips bone
-  gets its bones listed by height to write the `--map` from. `bodies/cuts.sh` is every cut.
+  gets its bones listed by height to write the `--map` from. A role with no bone at all is
+  cut by position (a one-bone torso splits at the abdomen and chest joints, a one-bone limb
+  halfway, a foot under the ankle), so a six-bone rig like Quaternius's monsters cuts into
+  the fourteen; its `_end` leaf bones are dropped or they place the shins. `bodies/cuts.sh`
+  is every cut.
 - A Quake model (`.mdl` beginning `IDPO`) has no skeleton: `train/idpo.py` sorts the rest
   frame's vertices into the fourteen parts by region (height bands, a reach to the side or
   the front for the arms; `--band name=share`, `--rest-frame N` for the stand) with a

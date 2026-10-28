@@ -9,7 +9,8 @@ the same joints, ranges and muscles, so every clip in `clips/` plays on every bo
 policy is trained per body on the same recipe. `train/body.py` makes them from a rigged
 model (glTF, FBX or a GoldSrc `.mdl` through its own readers; a `.blend` goes through
 Blender and `train/blend2glb.py` first); the capsule man is built in and has no file. The bodies here are the three the owner kept from the first set (2026-10-27): two zombies
-and a cyborg; the rest of that set is recorded below.
+and a cyborg, and the skeleton he asked for the next day; the rest of that set is recorded
+below.
 
 ```text
 gmbd 1 name NAME mass KG pelvis_height M
@@ -22,6 +23,7 @@ f A B C            (NF lines)
 |---|---|---|---|---|---|
 | `city-zombie` | Male City Zombie | Rikindle3D, CC0 | 1.80 m, 80 kg | 24,046 | `--texture Body1_BaseColor.png` (the file has one material for skin and clothes; the skin texture on everything gives the flayed look) |
 | `evil-cyborg` | Evil Cyborg, `CyborgLowPoly.fbx` (ASCII FBX 6.1) | Irondust, CC0 | 1.90 m, 94 kg | 2,062 | `--height 1.9` |
+| `skeleton` | Skeleton (Poly Pizza, `static.poly.pizza/852e5efb-….glb`; the `Armor` mesh with its helmet, sword and shield left out by `--mesh Skeleton`) | Quaternius, CC0 | 1.80 m, 80 kg | 4,278 | `--mesh Skeleton --drop _end --map pelvis=Body --map thigh_l=Leg.L --map thigh_r=Leg.R`: a six-bone rig (Body, Head, one bone an arm and a leg), so the torso, knees, elbows and feet are cut by position |
 | `lq-zombie` | LibreQuake `zombie.mdl.blend`, exported to glTF by `train/blend2glb.py` | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 426 | `--forward=+x --drop IK --drop Torso_bot.00 --texture zombie.mdl.0.png` |
 | `quake-zombie` | Quake's own `progs/zombie.mdl` (1996), read from the shareware's `pak0.pak` by `train/body.py` itself | id Software, the shareware licence: **for the lab and the demo only, never shipped** | 1.80 m, 80 kg | 347 | `--palette gfx/palette.lmp --rest-frame 0` (the stand's first frame) |
 
@@ -35,7 +37,7 @@ of vertices at its joints (this mesh's shins are a knee ring and an ankle ring w
 between), and gives each face to the part whose motion explains its corners. Its walk and
 run are fitted the same way into `clips/` (`clips/README.md`).
 
-Sources: the OpenGameArt pages of each (PS2 Styled Characters `ps2characterbase_0.zip`,
+Sources: Poly Pizza's Skeleton page (`poly.pizza/m/DM4QScSmbS`, the glb from its model viewer), the OpenGameArt pages of each (PS2 Styled Characters `ps2characterbase_0.zip`,
 `lowpolysoldier.zip`, `Animated Human by @Quaternius_0.zip`, `animated humanoid.zip`,
 `Male City Zombie.7z`, `Evil Cyborg`), LibreQuake's repository (`lq1/progs/src/`, the
 `.blend` sources and `textures/`), and GameBanana's Half-Life and Counter-Strike 1.6 player
