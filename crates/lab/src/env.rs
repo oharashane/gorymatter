@@ -93,7 +93,10 @@ impl Task {
     pub fn clip(self) -> Clip {
         match self {
             Task::Walk | Task::Steer => motion::default_walk(),
-            Task::Stand | Task::Climb | Task::GetUp => Clip::Stand,
+            // A clip given to the process (an idle, a get-up) is the reference here too;
+            // the stand otherwise. Before 2026-10-28 these tasks tracked the stand whatever
+            // `LAB_CLIP` said: two idle standers trained one night were the same run twice.
+            Task::Stand | Task::Climb | Task::GetUp => motion::given_clip().unwrap_or(Clip::Stand),
         }
     }
 }

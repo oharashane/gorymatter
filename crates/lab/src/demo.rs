@@ -38,6 +38,12 @@ struct Meta {
     kind: &'static str,
     clip: String,
     reach: Option<f32>,
+    /// The clip's own speed, m/s (from its feet), for a scene with a clip.
+    clip_speed: Option<f32>,
+    /// What the policy makes over its twenty fresh ten-second episodes, m/s: the number
+    /// to read a walker's speed from (the owner, 2026-10-28: "can we measure their actual
+    /// speed?").
+    speed: Option<f32>,
 }
 
 fn standing(state: &State) -> bool {
@@ -452,6 +458,8 @@ fn clip_alone_on(
                 _ => "hand-made".to_string(),
             },
             reach: None,
+            clip_speed: Some(clip.speed()),
+            speed: None,
         },
         id: Box::leak(id.into_boxed_str()),
         title: Box::leak(title.into_boxed_str()),
@@ -478,6 +486,19 @@ fn learned_walker(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
     let body = policy.body_handle()?;
     let body_name = body_stem(&body);
     let fresh = learn::episodes(&policy, 1.0, Task::Walk, 20);
+    // Metres over ten-second episodes: the mean speed made, the number a title carries.
+    let speed = fresh.distance / (crate::env::EPISODE_TICKS as f32 * crate::world::DT);
+    // What the file name says it is: a walk, a run, or standing to an idle or a sleep (the
+    // walk task on a clip that goes nowhere).
+    let (kind, what): (&'static str, &str) = if stem.starts_with("run") {
+        ("run", "run")
+    } else if stem.starts_with("idle") {
+        ("idle", "idle")
+    } else if stem.starts_with("sleep") {
+        ("sleep", "asleep on its feet")
+    } else {
+        ("walk", "walk")
+    };
     let (mut rec, t, went, up) = record_walk(
         learn::Driver::Policy(&policy),
         10_000,
@@ -498,32 +519,27 @@ fn learned_walker(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
     Ok(Scene {
         meta: Meta {
             body: body_name.clone(),
-            kind: if stem.starts_with("run") {
-                "run"
-            } else {
-                "walk"
-            },
+            kind,
             clip: match &clip {
                 Clip::Data(d) => clip_stem(&d.name),
                 _ => "hand-made".to_string(),
             },
             reach: Some(policy.share),
+            clip_speed: Some(clip.speed()),
+            speed: Some(speed),
         },
         id: Box::leak(format!("learned-{}-{}", slug(&body_name), slug(stem)).into_boxed_str()),
         title: Box::leak(
             format!(
-                "{}: {}, learned on {}, reach {:.2}{}",
+                "{}: {}, learned on {}, reach {:.2}, {:.2} m/s{}",
                 body_name,
-                if stem.starts_with("run") {
-                    "run"
-                } else {
-                    "walk"
-                },
+                what,
                 match &clip {
                     Clip::Data(d) => clip_stem(&d.name),
                     _ => "hand-made clip".to_string(),
                 },
                 policy.share,
+                speed,
                 // A variant's tag after the clip in the file name, unless it only says the
                 // reach (`r025`).
                 match stem.rsplit_once('-') {
@@ -832,6 +848,8 @@ fn walk_policies_for(body: &str) -> Vec<std::path::PathBuf> {
                                 || s.starts_with("run")
                                 || s.starts_with("steer")
                                 || s.starts_with("getup")
+                                || s.starts_with("idle")
+                                || s.starts_with("sleep")
                         })
                 })
                 .collect()
@@ -925,6 +943,8 @@ fn learned_steer(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
                 _ => "hand-made".to_string(),
             },
             reach: Some(policy.share),
+            clip_speed: Some(clip.speed()),
+            speed: None,
         },
         id: Box::leak(format!("learned-{}-{}", slug(&body_name), slug(stem)).into_boxed_str()),
         title: Box::leak(
@@ -1012,6 +1032,8 @@ fn learned_getup(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
                 _ => "stand".to_string(),
             },
             reach: Some(policy.share),
+            clip_speed: Some(clip.speed()),
+            speed: None,
         },
         id: Box::leak(format!("learned-{}-{}", slug(&body_name), slug(stem)).into_boxed_str()),
         title: Box::leak(
@@ -1548,7 +1570,7 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         );
         let text = format!("{}.txt", scene.id);
         entries.push(format!(
-            "{{\"id\":\"{}\",\"title\":\"{}\",\"file\":\"{file}\",\"text\":\"{text}\",\"bytes\":{bytes},\"frames\":{},\"blurb\":\"{}\",\"body\":\"{}\",\"kind\":\"{}\",\"clip\":\"{}\",\"reach\":{},\"camera\":{{\"target\":[{:.2},{:.2},{:.2}],\"distance\":{:.2},\"height\":{:.2},\"follow\":{}}},\"captions\":{}}}",
+            "{{\"id\":\"{}\",\"title\":\"{}\",\"file\":\"{file}\",\"text\":\"{text}\",\"bytes\":{bytes},\"frames\":{},\"blurb\":\"{}\",\"body\":\"{}\",\"kind\":\"{}\",\"clip\":\"{}\",\"reach\":{},\"clip_speed\":{},\"speed\":{},\"camera\":{{\"target\":[{:.2},{:.2},{:.2}],\"distance\":{:.2},\"height\":{:.2},\"follow\":{}}},\"captions\":{}}}",
             scene.id,
             json_escape(scene.title),
             scene.recorder.frames(),
@@ -1560,6 +1582,16 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
                 .meta
                 .reach
                 .map(|r| format!("{r:.2}"))
+                .unwrap_or_else(|| "null".to_string()),
+            scene
+                .meta
+                .clip_speed
+                .map(|v| format!("{v:.2}"))
+                .unwrap_or_else(|| "null".to_string()),
+            scene
+                .meta
+                .speed
+                .map(|v| format!("{v:.2}"))
                 .unwrap_or_else(|| "null".to_string()),
             scene.target[0],
             scene.target[1],

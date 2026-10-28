@@ -170,24 +170,27 @@ pub fn axis_bounds() -> Vec<(f32, f32)> {
     out
 }
 
-/// The walk's reference for this process: the clip `LAB_CLIP` names, or the procedural
-/// walk. Read once; a file that will not load is reported on stderr and the procedural
-/// walk used.
-pub fn default_walk() -> Clip {
+/// The clip given to this process, if any: the one `LAB_CLIP` names. Read once; a file
+/// that will not load is reported on stderr and counts as none given.
+pub fn given_clip() -> Option<Clip> {
     static CLIP: OnceLock<Option<Arc<DataClip>>> = OnceLock::new();
     CLIP.get_or_init(|| {
         let path = std::env::var("LAB_CLIP").ok()?;
         match DataClip::load(&path) {
             Ok(c) => Some(Arc::new(c)),
             Err(e) => {
-                eprintln!("LAB_CLIP: {e}; using the procedural walk");
+                eprintln!("LAB_CLIP: {e}; using the task's own clip");
                 None
             }
         }
     })
     .clone()
     .map(Clip::Data)
-    .unwrap_or(Clip::Walk)
+}
+
+/// The walk's reference for this process: the clip given, or the procedural walk.
+pub fn default_walk() -> Clip {
+    given_clip().unwrap_or(Clip::Walk)
 }
 
 /// How far from the reference a correction may reach, as a share of each joint's range in

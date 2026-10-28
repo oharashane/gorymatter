@@ -629,6 +629,66 @@ then left to the policies for twelve seconds. Nothing trained them for each othe
 bump, block and trip, and the caption counts who is up at the end and the mean speed along
 each one's own way.
 
+### The morning after, 2026-10-28
+
+Nineteen runs, five at a time, 22:17 to 03:44. The page carries every pick that stayed up
+in 18 of 20 fresh episodes and made half its clip's distance; the speed column is metres
+over the twenty ten-second episodes, the clip's from its feet.
+
+| run | clip m/s | made m/s | fresh | pose | verdict |
+|---|---|---|---|---|---|
+| quake-zombie, its walk, reach 0.5 | 0.32 | 0.23 | 20 | 0.111 | ships (comparison only) |
+| quake-zombie, its run, reach 0.5 | 0.24 | 0.15 | 20 | 0.155 | ships (comparison only) |
+| city-zombie 104_02, reach 0.25 / 1.0 | 0.88 | 0.67 / 0.74 | 20 / 20 | 0.108 / 0.222 | both ship |
+| city-zombie 07_01, reach 0.25 / 1.0 | 1.35 | −0.19 / 1.18 | 20 / 20 | 0.119 / 0.222 | 1.0 ships; 0.25 stood still, left |
+| city-zombie 12_01, reach 0.25 / 1.0 | 0.91 | 0.64 / 0.72 | 20 / 20 | 0.128 / 0.212 | both ship |
+| city-zombie 16_15, reach 0.25 / 1.0 | 1.11 | −0.12 / 0.96 | 20 / 20 | 0.107 / 0.229 | 1.0 ships; 0.25 stood still, left |
+| city-zombie, its run (1.93 m/s), reach 0.5 | 1.93 | 0.11 | 20 | 0.143 | stood still, left |
+| evil-cyborg 12_01 servo / 104_02 servo | 0.91 / 0.88 | 0.87 / 0.66 | 20 / 20 | 0.151 / 0.16 | both ship |
+| evil-cyborg 16_15 robot, reach 0.25 / 0.5, `LAB_RATE=3` | 0.83 | 0.70 / 0.68 | 20 / 20 | 0.11 / 0.139 | both ship |
+| evil-cyborg 07_01 robot, reach 0.25 / 0.5, `LAB_RATE=3` | 1.02 | fell / 0.88 | 0 / 20 | | 0.5 ships |
+| city-zombie idle and sleep, stand task | 0 | | 0 / 0 | | fell before the first shove |
+| city-zombie get-up, reach 0.5 / 1.0 | 0 | | 0 of 20 got up | | left |
+
+What the night says:
+
+- **A reach of 0.25 on a fast clip stands still.** Both failures at 0.25 (07_01 at 1.35
+  m/s, 16_15 at 1.11) stayed up 20 of 20 and went nowhere, the lowest pose error of their
+  families; the same clips at 1.0 made 1.18 and 0.96 m/s at twice the pose error. The
+  correction a quarter of the range allows is not enough to make a fast stride on this
+  body, and standing in the pose pays better than falling in it.
+- **The run stood still the same way.** 1.93 m/s wanted, the speed term `exp(-4 (v -
+  1.93)²)` is worth nothing below about 1.2 m/s, so from a standing start the policy had
+  no gradient toward going faster, only toward the pose. Standing in a running pose at
+  0.143 rad paid half the tick. (Measured on the page: the walkers make 65 to 90 per cent
+  of their clip's speed; the fastest anything made is 1.19 m/s, the cyborg on 07_01 at
+  reach 1.0. The Quake monsters' "runs" are 0.24 and 0.66 m/s from the feet, the game
+  slid them; their walkers run no faster than that.)
+- **The idle and the sleep were the same run twice** (identical returns to three decimals
+  at every iteration): `Task::clip` gave the stand, climb and get-up tasks `Clip::Stand`
+  whatever `LAB_CLIP` said, so neither clip was ever tracked, and what trained was the
+  tracking stander this document parked after four rounds (above): it fell before the
+  first shove, 0 of 20, again. The get-up runs tracked the stand too, and had to invent
+  the rise around a standing pose at reach 0.5 or 1.0; neither got up once in an hour.
+  Fixed today: a clip given to the process is the reference for every task
+  (`motion::given_clip`).
+
+Today, on the CPU (darkoak's chat model held 18 GB of the card in the morning; a CPU
+trainer measured 10.9k samples a second against the GPU's 5 to 16k, the physics being the
+cost either way), three at a time (`scratchpad/queue10.sh`):
+
+- The run by a **speed ladder**: the stride at 0.6 of its rate (`run-city-zombie-s06`,
+  1.16 m/s, a brisk walk this body is known to make), then 0.8 (1.54 m/s) resumed from
+  that, then the full 1.93 m/s resumed from that, an hour each. The clip's rate is the
+  curriculum, so each stage's policy is self-describing (it carries its clip).
+- The full run **warm-started** from the 07_01 walker at reach 1.0 (the fastest on the
+  page), 90 minutes.
+- **Idle and sleep as the walk task** on a clip that goes nowhere: the walk's recipe
+  works first time on this body; the stand's never has.
+
+The lab's titles now carry the measured speed ("…, reach 1.00, 1.18 m/s") and the manifest
+`speed` and `clip_speed`; the page's picker shows both.
+
 ## What is not in it
 
 Any change to how the body is built; any behaviour on gorymatter.com; the trainer on any
