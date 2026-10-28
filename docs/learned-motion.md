@@ -703,11 +703,18 @@ CPU, resumed from their checkpoints, and the chat model back onto the card.
 | run, warm-started from the 07_01 walker, 90 min | it 7560 | 20/20 | 16.34 (1.63 m/s of 1.93; snapshots up to 19.31) | 0.268 | `run-city-zombie-warm` |
 | run ladder, stage 0.6 (1.16 m/s), 60 min | it 3440 | 20/20 | 10.08 (1.01 m/s) | 0.157 | `run-city-zombie-s06` |
 | idle, the walk task on the idle clip, 60 min | it 960 | 20/20 | 0.17 | 0.098 | `idle-city-zombie` |
+| run ladder, stage 0.8 (1.54 m/s), 60 min resumed | it 7840 | 20/20 | 14.01 (1.40 m/s) | 0.163 | `run-city-zombie-s08` |
+| run ladder, stage 1.0 (1.93 m/s), 60 min resumed | it 17200 | 20/20 | 16.50 (1.65 m/s) | 0.183 | `run-city-zombie-ladder` |
+| run at 0.8, warm-started from the 07_01 walker, 60 min | it 5320 | 20/20 | 14.95 (1.49 m/s) | 0.291 | `run-city-zombie-warm-s08` |
+| sleep, the walk task on the sleep clip, 60 min | it 1080 | 20/20 | 0.22 | 0.098 | `sleep-city-zombie` |
 
-So the warm start answers "push them to go faster": a walker that already moves has the
-gradient the run reward lacks from standing, and reaches a run in 90 minutes. The
-ladder's first stage is a jog at the run's stride. Remaining: the ladder's 0.8 and 1.0
-stages, a warm start on the 0.8 clip, and the sleep.
+All seven shipped and were published at 11:33 (55 scenes). Two ways to a run, both
+work: a walker that already moves has the gradient the run reward lacks from standing
+(the warm starts, 1.63 and 1.49 m/s, pose 0.27 to 0.29), and the ladder gets the same
+speed with a third less pose error (1.65 m/s at 0.183), because each rung starts inside
+the previous rung's gradient and the stride is the run's from the first. The ladder is
+the recipe for the next body's run. Idle and sleep as the walk task worked first time,
+as the walk always has on this body.
 
 ## What is not in it
 
