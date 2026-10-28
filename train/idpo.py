@@ -103,9 +103,36 @@ def to_y_up(p):
     return out
 
 
-def regions(rest, bands=None):
-    """Each rest vertex's part (an index into PARTS) and the joint heads, from a y-up rest
-    frame facing +x. Sides: left is -z here (the model's own left)."""
+class Regions:
+    """The sorting of a model's rest vertices into the fourteen parts.
+
+    `part`: each vertex's part (an index into PARTS). `heads`: the joint heads by part
+    name. `sets`: per part, the vertices its rigid motion is fitted from: its own and the
+    ring vertices it shares with its neighbours (a low-poly thigh is a hip ring and a knee
+    ring with nothing between; the two rings together move as the thigh). `face_part`: each
+    triangle's part, the one whose motion over the frames explains its corners best (a face
+    spanning the hip ring and the knee ring is a thigh face though no corner is labelled
+    thigh); None without triangles or frames."""
+
+    def __init__(self, part, heads, sets, face_part):
+        self.part, self.heads, self.sets, self.face_part = part, heads, sets, face_part
+
+    def __iter__(self):   # the old pair, for `part, heads = regions(...)`
+        return iter((self.part, self.heads))
+
+
+def regions(rest, bands=None, frames=None, tris=None):
+    """The rest vertices sorted into parts (a Regions), from a y-up rest frame facing +x.
+    Sides: left is -z here (the model's own left).
+
+    With `frames` (the model's frames, y-up), the doubtful vertices, the band out to the
+    side where a hanging hand and an outer thigh, or an arm and the chest's edge, sit at
+    the same reach, are given to the part whose rigid motion over the frames explains them
+    best: fit every part from its sure vertices, assign each doubtful vertex to the
+    candidate with the least residual, and go again. A model of a few hundred vertices
+    (Quake's zombie has 177) cannot be sorted by position alone. With `tris` as well, each
+    part is fitted from its vertices and the ring it shares with its neighbours, and the
+    faces are sorted by the same motion test."""
     b = dict(BANDS, **(bands or {}))
     y = rest[:, 1]
     lo, hi = y.min(), y.max()
@@ -115,67 +142,219 @@ def regions(rest, bands=None):
     axis_x = np.median(rest[trunk, 0]) if trunk.any() else np.median(rest[:, 0])
     axis_z = np.median(rest[trunk, 2]) if trunk.any() else np.median(rest[:, 2])
     left = rest[:, 2] < axis_z
+    side = np.abs(rest[:, 2] - axis_z) / height
     part = np.full(len(rest), -1)
     part[h >= b["neck"]] = PARTS.index("head")
     # An arm is what sits out to the side of the trunk, or out in front of it (a zombie's).
-    out_side = np.abs(rest[:, 2] - axis_z) > b["arm_side"] * height
+    # Hanging arms reach below the hip, so the side test runs down to the knee (a leg sits
+    # nearer the axis than a hand does); the front test only above the hip, where a bent
+    # knee cannot reach.
+    out_side = side > b["arm_side"]
     out_front = (rest[:, 0] - axis_x) > b["arm_front"] * height
-    arm = (h > b["hip"] + 0.05) & (h < b["neck"]) & (out_side | out_front)
+    arm = (h < b["neck"]) & (((h > b["knee"]) & out_side) | ((h > b["hip"] + 0.05) & out_front))
     torso = (h >= b["hip"]) & (h < b["neck"]) & ~arm
     part[torso & (h >= b["chest"])] = PARTS.index("chest")
     part[torso & (h >= b["waist"]) & (h < b["chest"])] = PARTS.index("abdomen")
     part[torso & (h < b["waist"])] = PARTS.index("pelvis")
-    legs = h < b["hip"]
-    for side, sel in (("l", left), ("r", ~left)):
-        part[legs & sel & (h >= b["knee"])] = PARTS.index(f"thigh_{side}")
-        part[legs & sel & (h < b["knee"]) & (h >= b["ankle"])] = PARTS.index(f"shin_{side}")
-        part[legs & sel & (h < b["ankle"])] = PARTS.index(f"foot_{side}")
-    # A joint's head is the mean of the points around its height (the trunk's on the
-    # trunk, a leg's on that leg), so a bent rest pose (a Quake stand is a crouch) reads
-    # as bent: the retargeter takes the rest limb directions from these heads.
+    legs = (h < b["hip"]) & ~arm
+    for s, sel in (("l", left), ("r", ~left)):
+        part[legs & sel & (h >= b["knee"])] = PARTS.index(f"thigh_{s}")
+        part[legs & sel & (h < b["knee"]) & (h >= b["ankle"])] = PARTS.index(f"shin_{s}")
+        part[legs & sel & (h < b["ankle"])] = PARTS.index(f"foot_{s}")
+        split_arm(rest, part, arm & sel, s, axis_x, axis_z, lo, height, b)
+    part[part < 0] = PARTS.index("pelvis")
+    geo = Geo(rest, h, left, axis_x, axis_z, lo, height, b)
+    face_part = None
+    if frames is not None and len(frames) > 1:
+        doubtful = (h > b["knee"]) & (h < b["neck"]) & (side > b["arm_side"] - 0.06) & (side < b["arm_side"] + 0.09)
+        part = refine(rest, part, doubtful, left, frames, geo)
+        # The arm's halves are split by reach again: a zombie's arm swings from the
+        # shoulder with the elbow hardly bending, so its halves move alike and the motion
+        # test would sort them by chance, with the elbow landing anywhere.
+        for s_, sel in (("l", left), ("r", ~left)):
+            split_arm(rest, part, np.isin(part, [PARTS.index(f"upper_arm_{s_}"), PARTS.index(f"forearm_{s_}")]), s_, axis_x, axis_z, lo, height, b)
+        if tris is not None:
+            face_part = sort_faces(rest, part, adjacency(len(rest), tris), frames, tris, geo)
+    return Regions(part, heads_of(rest, part, h, left, axis_x, axis_z, lo, height, b), fit_sets(part, geo), face_part)
+
+
+class Geo:
+    """The rest frame's measures the fitters need: each vertex's share of the height `h`,
+    its side, the trunk's axis, the floor, the height and the bands."""
+
+    def __init__(self, rest, h, left, axis_x, axis_z, lo, height, b):
+        self.rest, self.h, self.left, self.axis_x, self.axis_z, self.lo, self.height, self.b = rest, h, left, axis_x, axis_z, lo, height, b
+
+
+def adjacency(n, tris):
+    """Each vertex's neighbours over the triangles' edges, as a list of sets."""
+    adj = [set() for _ in range(n)]
+    for a, b_, c in np.asarray(tris).reshape(-1, 3):
+        adj[a].update((int(b_), int(c)))
+        adj[b_].update((int(a), int(c)))
+        adj[c].update((int(a), int(b_)))
+    return adj
+
+
+def fit_sets(part, geo):
+    """Per part, the vertices its rigid motion is fitted from: its own and the rings of
+    vertices at its joints, shared with its neighbours. A coarse mesh's shin is a knee ring
+    and an ankle ring with nothing between, and it is the two rings that move as the shin;
+    an arm's rings are the vertices around the shoulder and the elbow."""
+    h, b, left, rest, height = geo.h, geo.b, geo.left, geo.rest, geo.height
+    of = lambda *names: np.isin(part, [PARTS.index(n) for n in names])
+    ring = lambda sel, at, width=0.05: sel & (np.abs(h - at) <= width)
+    torso = of("pelvis", "abdomen", "chest")
+    legs = of("thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r")
+    heads = heads_of(rest, part, h, left, geo.axis_x, geo.axis_z, geo.lo, height, b)
+    around = lambda sel, at, radius=0.06: sel & (np.linalg.norm(rest - at, axis=1) <= radius * height)
+    rings = {
+        "pelvis": ring(torso | legs, b["hip"]) | ring(torso, b["waist"]),
+        "abdomen": ring(torso, b["waist"]) | ring(torso, b["chest"]),
+        "chest": ring(torso, b["chest"]) | ring(torso | of("head"), b["neck"]),
+        "head": ring(torso | of("head"), b["neck"]),
+    }
+    for s_, sel in (("l", left), ("r", ~left)):
+        leg = of(f"thigh_{s_}", f"shin_{s_}", f"foot_{s_}")
+        arm = of(f"upper_arm_{s_}", f"forearm_{s_}")
+        rings[f"thigh_{s_}"] = ring(leg | (torso & sel), b["hip"]) | ring(leg, b["knee"])
+        rings[f"shin_{s_}"] = ring(leg, b["knee"]) | ring(leg, b["ankle"])
+        rings[f"foot_{s_}"] = ring(leg, b["ankle"])
+        rings[f"upper_arm_{s_}"] = around(arm | torso, heads[f"upper_arm_{s_}"]) | around(arm, heads[f"forearm_{s_}"])
+        rings[f"forearm_{s_}"] = around(arm, heads[f"forearm_{s_}"])
+        rings["chest"] = rings["chest"] | around(arm | torso, heads[f"upper_arm_{s_}"])
+    return [(part == k) | rings[name] for k, name in enumerate(PARTS)]
+
+
+def motions_of(rest, part, frames, geo, doubtful=None):
+    """Each part's rigid motion per frame, (R, t), from its fit set; a part short of three
+    vertices borrows the doubtful ones nearest its own. Parts with nothing to fit are
+    left out."""
+    motions = {}
+    for k, sel in enumerate(fit_sets(part, geo)):
+        if sel.sum() < 4 and sel.any() and doubtful is not None:
+            centre = rest[sel].mean(axis=0)
+            pool = np.flatnonzero(doubtful & ~sel)
+            nearest = pool[np.argsort(np.linalg.norm(rest[pool] - centre, axis=1))[: 4 - sel.sum()]]
+            sel = sel.copy()
+            sel[nearest] = True
+        if sel.sum() < 3:
+            continue
+        motions[k] = [kabsch(rest[sel], f[sel]) for f in frames]
+    return motions
+
+
+def residual(motion, rest, frames, ids):
+    """The median over the frames of a motion's error on the given vertices."""
+    return np.median([np.linalg.norm(rest[ids] @ r.T + t - f[ids], axis=1).sum() for (r, t), f in zip(motion, frames)])
+
+
+def sort_faces(rest, part, adj, frames, tris, geo):
+    """Each triangle's part: among the parts of its corners and their mesh neighbours, the
+    one whose motion explains the three corners best."""
+    motions = motions_of(rest, part, frames, geo)
+    out = np.zeros(len(tris), dtype=int)
+    for i, ids in enumerate(np.asarray(tris).reshape(-1, 3)):
+        own = set(int(part[v]) for v in ids)
+        cands = set(own)
+        for v in ids:
+            cands.update(int(part[n]) for n in adj[v])
+        cands = [k for k in cands if k in motions]
+        if not cands:
+            out[i] = part[ids[0]]
+            continue
+        # A neighbour's motion has to explain the face clearly better than a corner's own
+        # part's does to take it: two parts about a joint that hardly bends (a shuffling
+        # zombie's ankle) move alike, and a tie goes to the corners.
+        out[i] = min(cands, key=lambda k: residual(motions[k], rest, frames, ids) * (0.75 if k in own else 1.0))
+    return out
+
+
+def split_arm(rest, part, a, s, axis_x, axis_z, lo, height, b):
+    """The arm's vertices into the upper arm and the forearm, halfway from the shoulder (the
+    arm's point nearest the trunk's top) to the hand (the farthest from the shoulder)."""
+    if not a.any():
+        return
+    pts = rest[a]
+    top = np.array([axis_x, lo + b["shoulder"] * height, axis_z])
+    shoulder = pts[np.argmin(np.linalg.norm(pts - top, axis=1))]
+    hand = pts[np.argmax(np.linalg.norm(pts - shoulder, axis=1))]
+    along = hand - shoulder
+    length = np.linalg.norm(along)
+    if length > 1e-6:
+        along = along / length
+    t = (pts - shoulder) @ along
+    idx = np.flatnonzero(a)
+    part[idx[t < 0.5 * length]] = PARTS.index(f"upper_arm_{s}")
+    part[idx[t >= 0.5 * length]] = PARTS.index(f"forearm_{s}")
+
+
+def refine(rest, part, doubtful, left, frames, geo, rounds=3):
+    """The doubtful vertices re-sorted by which part's rigid motion over the frames fits
+    them best (the median residual over the frames), among the parts on their side and the
+    trunk's."""
+    frames = [np.asarray(f, dtype=np.float64) for f in frames]
+    trunk = [PARTS.index(n) for n in ("pelvis", "abdomen", "chest")]
+    limbs = {s: [PARTS.index(f"{n}_{s}") for n in ("thigh", "upper_arm", "forearm")] for s in "lr"}
+    for _ in range(rounds):
+        motions = motions_of(rest, part, frames, geo, doubtful)
+        for v in np.flatnonzero(doubtful):
+            cands = [k for k in trunk + limbs["l" if left[v] else "r"] if k in motions]
+            if cands:
+                part[v] = min(cands, key=lambda k: residual(motions[k], rest, frames, [v]))
+    return part
+
+
+def heads_of(rest, part, h, left, axis_x, axis_z, lo, height, b):
+    """The joint heads from the final regions: each the mean of its part's points around
+    the joint's height (the trunk's on the trunk, a leg's on that leg), so a bent rest pose
+    (a Quake stand is a crouch) reads as bent: the retargeter takes the rest limb
+    directions from these heads."""
+    of = lambda *names: np.isin(part, [PARTS.index(n) for n in names])
+    torso = of("pelvis", "abdomen", "chest")
+    legs = of("thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r")
+
     def joint(sel, at, width=0.04, fallback=None):
         near = sel & (np.abs(h - at) <= width)
         if near.sum() >= 2:
             return rest[near].mean(axis=0)
         return fallback if fallback is not None else np.array([axis_x, lo + at * height, axis_z])
 
-    trunk_or_head = torso | (h >= b["neck"])
     heads = {}
     heads["pelvis"] = joint(torso | legs, b["hip"])
     heads["abdomen"] = joint(torso, b["waist"])
     heads["chest"] = joint(torso, b["chest"])
-    heads["head"] = joint(trunk_or_head, b["neck"])
-    for side, sel in (("l", left), ("r", ~left)):
-        leg = legs & sel
-        zc = np.median(rest[leg, 2]) if leg.any() else axis_z + (-1 if side == "l" else 1) * 0.06 * height
+    heads["head"] = joint(torso | of("head"), b["neck"])
+    for s, sel in (("l", left), ("r", ~left)):
+        leg = of(f"thigh_{s}", f"shin_{s}", f"foot_{s}")
+        zc = np.median(rest[leg, 2]) if leg.any() else axis_z + (-1 if s == "l" else 1) * 0.06 * height
         xc = np.median(rest[leg, 0]) if leg.any() else axis_x
-        heads[f"thigh_{side}"] = joint(leg | (torso & sel), b["hip"], 0.03, np.array([xc, lo + b["hip"] * height, zc]))
-        heads[f"shin_{side}"] = joint(leg, b["knee"], 0.04, np.array([xc, lo + b["knee"] * height, zc]))
-        heads[f"foot_{side}"] = joint(leg, b["ankle"], 0.03, np.array([xc, lo + b["ankle"] * height, zc]))
-        a = arm & sel
-        if a.any():
-            pts = rest[a]
-            # The shoulder is the arm's point nearest the trunk's top; the hand the farthest
-            # from it; the elbow halfway, and the forearm what lies past it.
+        heads[f"thigh_{s}"] = joint(leg | (torso & sel), b["hip"], 0.03, np.array([xc, lo + b["hip"] * height, zc]))
+        heads[f"shin_{s}"] = joint(leg, b["knee"], 0.04, np.array([xc, lo + b["knee"] * height, zc]))
+        heads[f"foot_{s}"] = joint(leg, b["ankle"], 0.03, np.array([xc, lo + b["ankle"] * height, zc]))
+        upper, fore = of(f"upper_arm_{s}"), of(f"forearm_{s}")
+        if upper.any() and fore.any():
+            pts = rest[upper | fore]
+            top = np.array([axis_x, lo + b["shoulder"] * height, axis_z])
+            shoulder = pts[np.argmin(np.linalg.norm(pts - top, axis=1))]
+            # The elbow sits where the two parts meet: between the forearm's point nearest
+            # the shoulder and the upper arm's point farthest from it.
+            heads[f"upper_arm_{s}"] = shoulder
+            near = rest[fore][np.argmin(np.linalg.norm(rest[fore] - shoulder, axis=1))]
+            far = rest[upper][np.argmax(np.linalg.norm(rest[upper] - shoulder, axis=1))]
+            heads[f"forearm_{s}"] = 0.5 * (near + far)
+        elif upper.any() or fore.any():
+            pts = rest[upper | fore]
             top = np.array([axis_x, lo + b["shoulder"] * height, axis_z])
             shoulder = pts[np.argmin(np.linalg.norm(pts - top, axis=1))]
             hand = pts[np.argmax(np.linalg.norm(pts - shoulder, axis=1))]
-            along = hand - shoulder
-            length = np.linalg.norm(along)
-            if length > 1e-6:
-                along = along / length
-            t = (pts - shoulder) @ along
-            idx = np.flatnonzero(a)
-            part[idx[t < 0.5 * length]] = PARTS.index(f"upper_arm_{side}")
-            part[idx[t >= 0.5 * length]] = PARTS.index(f"forearm_{side}")
-            heads[f"upper_arm_{side}"] = shoulder
-            heads[f"forearm_{side}"] = shoulder + along * 0.5 * length
+            heads[f"upper_arm_{s}"] = shoulder
+            heads[f"forearm_{s}"] = 0.5 * (shoulder + hand)
         else:
-            zs = axis_z + (-1 if side == "l" else 1) * 0.12 * height
-            heads[f"upper_arm_{side}"] = np.array([axis_x, lo + b["shoulder"] * height, zs])
-            heads[f"forearm_{side}"] = np.array([axis_x, lo + (b["shoulder"] - 0.16) * height, zs])
-    part[part < 0] = PARTS.index("pelvis")
-    return part, heads
+            zs = axis_z + (-1 if s == "l" else 1) * 0.12 * height
+            heads[f"upper_arm_{s}"] = np.array([axis_x, lo + b["shoulder"] * height, zs])
+            heads[f"forearm_{s}"] = np.array([axis_x, lo + (b["shoulder"] - 0.16) * height, zs])
+    return heads
 
 
 def kabsch(src, dst):
@@ -188,23 +367,23 @@ def kabsch(src, dst):
     return r, cd - r @ cs
 
 
-def fit_frames(mdl, part, heads, rest_index=0):
+def fit_frames(mdl, regions, rest_index=0):
     """Each frame's world matrix per part (4x4, y-up, +x facing): the rest frame's head
-    carried by the rigid fit of the part's vertices from the rest frame to that frame."""
+    carried by the rigid fit of the part's fit set from the rest frame to that frame."""
     rest = to_y_up(mdl.frames[rest_index][1])
     out = []
     for _, verts in mdl.frames:
         now = to_y_up(verts)
         worlds = {}
         for k, name in enumerate(PARTS):
-            sel = part == k
+            sel = regions.sets[k]
             m = np.eye(4)
             if sel.sum() >= 3:
                 r, t = kabsch(rest[sel], now[sel])
                 m[:3, :3] = r
-                m[:3, 3] = r @ heads[name] + t
+                m[:3, 3] = r @ regions.heads[name] + t
             else:
-                m[:3, 3] = heads[name]
+                m[:3, 3] = regions.heads[name]
             worlds[name] = m
         out.append(worlds)
     return out

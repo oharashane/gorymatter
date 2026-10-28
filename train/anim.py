@@ -177,14 +177,15 @@ def read_idpo_rig(path, args, say):
         k, v = item.split("=", 1)
         bands[k] = float(v)
     rest = idpo.to_y_up(mdl.frames[rest_index][1])
-    part, heads = idpo.regions(rest, bands)
+    regions = idpo.regions(rest, bands, [idpo.to_y_up(v) for _, v in mdl.frames], mdl.tris)
+    heads = regions.heads
     say(f"idpo: {mdl.numverts} vertices, {mdl.numframes} frames; regions from frame {rest_index} ({mdl.frames[rest_index][0]!r})")
     rig = Rig()
     for k, name in enumerate(idpo.PARTS):
         m = np.eye(4)
         m[:3, 3] = heads[name]
         rig.bones[k] = dict(name=name, parent=None, rest=m)
-    for worlds in idpo.fit_frames(mdl, part, heads, rest_index):
+    for worlds in idpo.fit_frames(mdl, regions, rest_index):
         rig.frames.append({k: worlds[name] for k, name in enumerate(idpo.PARTS)})
     rig.rate = 10.0
     say(f"{len(rig.frames)} frames: " + ", ".join(n for n, _ in mdl.frames[:12]) + (" ..." if len(mdl.frames) > 12 else ""))

@@ -1019,7 +1019,8 @@ def load_mdl(path, args, say):
 def load_idpo(path, args, say):
     """A Quake model (IDPO): no bones, so the rest frame's vertices are sorted into the
     fourteen parts by region (`train/idpo.py`) and each part gets a virtual bone named for
-    its role, with its head at the joint; the faces take their corners' parts. The skin
+    its role, with its head at the joint; a face goes to the part whose motion over the
+    frames explains it (`idpo.Regions.face_part`). The skin
     is coloured through the game's palette (`--palette`), or a PNG given with `--texture`."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import idpo
@@ -1031,7 +1032,8 @@ def load_idpo(path, args, say):
     for item in getattr(args, "band", None) or []:
         k, v = item.split("=", 1)
         bands[k] = float(v)
-    part, heads = idpo.regions(rest, bands)
+    regions = idpo.regions(rest, bands, [idpo.to_y_up(v) for _, v in mdl.frames], mdl.tris)
+    part, heads = regions.part, regions.heads
     bones = {k: dict(name=name, parent=(idpo.PARTS.index(idpo.PARENT[name]) if idpo.PARENT[name] else None), head=heads[name].copy())
              for k, name in enumerate(idpo.PARTS)}
     counts = np.bincount(part, minlength=len(idpo.PARTS))
@@ -1050,7 +1052,10 @@ def load_idpo(path, args, say):
         ids = mdl.tris[t]
         uvs = np.array([mdl.uv(t, c) for c in range(3)], dtype=np.float64)
         col = Palette.sample(im, uvs, np.array([0.7, 0.7, 0.7]), flip_v=False) if im is not None else np.array([0.7, 0.7, 0.7])
-        tris.append(((int(part[ids[0]]), int(part[ids[1]]), int(part[ids[2]])), rest[ids].copy(), np.clip(col, 0, 1)))
+        # Every corner carries the face's part, the one whose motion explains the face.
+        k = int(regions.face_part[t]) if regions.face_part is not None else int(part[ids[0]])
+        tris.append(((k, k, k), rest[ids].copy(), np.clip(col, 0, 1)))
+    say("faces by motion: %s" % ", ".join(f"{n} {c}" for n, c in zip(idpo.PARTS, np.bincount(regions.face_part, minlength=len(idpo.PARTS)))) if regions.face_part is not None else "faces by their first corner")
     return bones, tris, "+x"
 
 

@@ -19,3 +19,8 @@ $CUT "$OGA/EvilCyborg/CyborgLowPoly.fbx" --out bodies/evil-cyborg.gmbd --name ev
 $CUT "$LQ/lq-zombie.glb" --out bodies/lq-zombie.gmbd --name lq-zombie --forward=+x --drop IK --drop Torso_bot.00 --texture "$LQ/textures/zombie.mdl.0.png"
 
 # GameBanana, each author's own terms (README.md); GoldSrc .mdl read directly, facing from the feet
+
+# id Software's Quake shareware (the owner unpacked quake106.zip into ~/Desktop/gorymatter-models/quake/);
+# the zombie and the palette read out of id1/pak0.pak with a pak reader; lab and demo only, never shipped
+# (QUAKE holds progs/zombie.mdl and gfx/palette.lmp extracted from the pak)
+$CUT "$QUAKE/progs/zombie.mdl" --out bodies/quake-zombie.gmbd --name quake-zombie --palette "$QUAKE/gfx/palette.lmp" --rest-frame 0

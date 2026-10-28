@@ -533,6 +533,50 @@ rest export (with the cut's `-x` his knees bent backward and his feet walked him
 reverse; `+x` reads a crouched prowl, hips flexed 18 to 87 degrees). Training on the seven
 walks follows the second queue, the runs after them.
 
+**Batch four** (D-13, the night of 2026-10-27): the three kept bodies on their own
+animations, the capture walks they had not tried, and the cyborg's mechanical gaits
+(`train/clipedit.py`: `servo`, the arms' and trunk's swing scaled down and the knees'
+up; `march`, the same held in steps of a tenth of a second). Shipped when the pick stayed
+up in 18 of 20 fresh episodes and went at least half the clip's distance:
+
+| body, clip | pick | on their feet, 20 fresh | forward in 10 s (half the clip's) | shipped |
+|---|---|---|---|---|
+| `lq-zombie`, its own walk | 3,000 | 20 of 20 | 1.7 m (1.5 m) | yes |
+| `lq-zombie`, its own run | 3,080 | 19 of 20 | 5.1 m (3.3 m) | yes |
+| `lq-zombie`, its own walk, reach 0.25 | 3,080 | 18 of 20 | 1.8 m (1.5 m) | yes |
+| `lq-zombie`, 39_01 | 1,040 | 20 of 20 | 0.9 m (7.5 m) | no: stands |
+| `city-zombie`, its own walk, reach 1.0 | 2,200 | 20 of 20 | 3.3 m (2.1 m) | yes |
+| `city-zombie`, its second walk (`-b`) | 2,800 | 20 of 20 | 1.7 m (1.1 m) | yes |
+| `city-zombie`, its own run | 2,840 | 20 of 20 | 3.0 m (1.9 m) | yes |
+| `city-zombie`, 07_01 | 2,360 | 20 of 20 | 9.0 m (6.8 m) | yes |
+| `evil-cyborg`, 16_15 | 2,400 | 20 of 20 | 9.8 m (5.5 m) | yes |
+| `evil-cyborg`, 12_01 | 2,440 | 19 of 20 | 7.3 m (4.6 m) | yes |
+| `evil-cyborg`, 07_01, reach 1.0 | 3,000 | 19 of 20 | 11.9 m (6.8 m) | yes |
+| `evil-cyborg`, 07_01, reach 0.25 | 2,160 | 20 of 20 | 1.7 m (6.8 m) | no: shuffles |
+| `evil-cyborg`, 07_01 servo | 2,720 | 20 of 20 | 9.3 m (6.8 m) | yes |
+| `evil-cyborg`, 16_15 servo | 3,280 | 20 of 20 | 9.7 m (5.5 m) | yes |
+| `evil-cyborg`, 07_01 march | 2,600 | 20 of 20 | 0.5 m (6.8 m) | no: stands |
+
+The held march stands in place: a reference that jumps every tenth of a second gives the
+correction nothing smooth to follow, and the policy learned to stay up rather than step.
+The servo gaits walk at the capture's pace with the stiffer look. The lab page carries all
+twelve shipped walkers under their bodies, with each body's own animation fed to the
+motors alone beside them (the comparison the owner asked for: the clip falls within two
+seconds every time, the walker on it stays up).
+
+**The real Quake zombie** (for comparison only, never shipped): the owner unpacked id's
+1996 shareware (homework #151), and `train/idpo.py` reads `progs/zombie.mdl` out of
+`pak0.pak`, a model with no skeleton and 177 vertices. Sorting its vertices by position
+alone failed (hands and thighs at one reach, the thighs with one vertex between the hip
+ring and the knee ring, the hip reading 124 degrees); the fix was to let the animation
+settle the doubtful vertices and to fit each part from the rings at its joints, which left
+the LibreQuake check unchanged and reads id's walk as hips −34..−6 and 30..1 degrees with
+one knee nearly straight (the drag), and its run with the hips swinging 19 to −48 and the
+knees to −68. The walk's speed from the feet is 0.32 m/s and the run's 0.24: the game
+slides the running zombie faster than its feet carry it. The body and the two clips are in
+the demo (its own walk and run alone, and the body floating) and its walkers train tonight
+after the steer runs.
+
 **The demo's new shape** (version 13, D-12): the dropped bodies and the clips fed to the
 motors alone are off the page (still recordable, `lab demo bodies` and `lab demo clips`).
 The page opens on a crowd of everyone that walks, two per walker; then each body's walkers

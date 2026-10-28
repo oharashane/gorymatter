@@ -85,10 +85,19 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   frame's vertices into the fourteen parts by region (height bands, a reach to the side or
   the front for the arms; `--band name=share`, `--rest-frame N` for the stand) with a
   virtual bone per part whose head is the mean of the points around the joint, so a crouched
-  stand reads as crouched; an animation is the rigid fit of each part's vertices frame by
-  frame (`anim.py` reads it like a rig, ten frames a second). Colours come from
-  `--palette gfx/palette.lmp` or a PNG of the skin by `--texture`. Checked on LibreQuake's
-  zombie.mdl against its rigged clip: the walk's hips and knees agree within a few degrees.
+  stand reads as crouched. Position alone cannot sort a coarse mesh (id's zombie has 177
+  vertices: a hanging hand and an outer thigh sit at the same reach, and its shins are a
+  knee ring and an ankle ring with nothing between), so the animation settles it: the
+  doubtful vertices go to the part whose rigid motion over every frame explains them best
+  (`idpo.refine`, three rounds), each part is fitted from its own vertices plus the rings
+  at its joints (`idpo.fit_sets`), and each face goes to the part whose motion explains its
+  corners (`idpo.sort_faces`, a tie to the corners' own part). An animation is then the
+  rigid fit of each part's set frame by frame (`anim.py` reads it like a rig, ten frames a
+  second). Colours come from `--palette gfx/palette.lmp` or a PNG of the skin by
+  `--texture`. Checked on LibreQuake's zombie.mdl against its rigged clip: the walk's hips
+  and knees agree within a few degrees; id's zombie reads a walk of hips −34..−6 and 30..1
+  degrees and a run with knees to −68. A Quake pak is read by a few lines of Python
+  (`PACK`, 64-byte entries `<56sii`); the owner unpacks the shareware's LHA archive himself.
 - A model's own animation becomes a clip through `train/anim.py` (an FBX with curves, or a
   glTF from `train/blend2glb.py --anim`), with the same `--map`/`--drop`/`--forward` as its
   cut. An FBX animation file's `Lcl Rotation` values are the clip's first frame, not the

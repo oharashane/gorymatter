@@ -9,7 +9,7 @@ use oxijolt::*;
 
 use crate::control::{self, Target};
 use crate::humanoid::{self as h, State};
-use crate::motion::Clip;
+use crate::motion::{Clip, repo_root};
 use crate::policy::Policy;
 use crate::replay::{Kind, Recorder, colour, json_escape};
 use crate::world::{DT, block, floor, new_world};
@@ -403,21 +403,26 @@ fn record_walk(
 /// A clip fed straight to the motors, nobody balancing: what animation alone does to a
 /// body that is fully physical.
 fn clip_alone(clip: Clip, id: String, title: String) -> Result<Scene, Box<dyn std::error::Error>> {
-    clip_alone_on(None, clip, id, title)
+    clip_alone_on(None, clip, id, title, false)
 }
 
-/// `clip_alone` on `body` (the default body when `None`).
+/// `clip_alone` on `body` (the default body when `None`); `own` when the clip is the
+/// model's own animation rather than a capture.
 fn clip_alone_on(
     body: Option<Arc<h::Spec>>,
     clip: Clip,
     id: String,
     title: String,
+    own: bool,
 ) -> Result<Scene, Box<dyn std::error::Error>> {
     let driver = learn::Driver::Nobody {
         mode: crate::policy::Mode::Track,
         repeat: 2,
     };
     let what = match &clip {
+        Clip::Data(_) if own => {
+            "The model's own animation (the game's frames, read joint by joint) fed straight to the motors. Nothing balances it."
+        }
         Clip::Data(_) => {
             "A real person's walk cycle (motion capture, retargeted joint by joint) fed straight to the motors. Nothing balances it."
         }
@@ -427,7 +432,7 @@ fn clip_alone_on(
     };
     let body_name = body
         .as_ref()
-        .map(|b| b.name.clone())
+        .map(|b| body_stem(b))
         .unwrap_or_else(|| "capsule".to_string());
     let (mut rec, t, went, up) = record_walk(driver, 10_000, what, Some(clip.clone()), None, body)?;
     let verdict = if up {
@@ -1231,8 +1236,24 @@ fn load_walkers(stem: &str) -> Vec<Policy> {
         .collect()
 }
 
-/// The demo: a crowd of every body that walks, then each body's learned walkers and a
-/// crowd of its own, then the bodies no walker has been trained on yet, floating.
+/// A body's own animations: `clips/walk-<body>.gmcl` and `clips/run-<body>.gmcl`, the
+/// model's game animation read into clips, when they exist.
+fn own_clips(stem: &str) -> Vec<(String, Clip)> {
+    ["walk", "run"]
+        .iter()
+        .filter_map(|kind| {
+            let name = format!("clips/{kind}-{stem}.gmcl");
+            match Clip::from_name(&name) {
+                Ok(Some(c)) if repo_root().join(&name).exists() => Some((kind.to_string(), c)),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// The demo: a crowd of every body that walks, then each body's own animation alone (for
+/// the comparison with what it learned), its learned walkers and a crowd of its own, then
+/// the bodies no walker has been trained on yet, floating.
 fn body_builders() -> Vec<(String, Build)> {
     let mut builders: Vec<(String, Build)> = Vec::new();
     let mut floats: Vec<(String, Build)> = Vec::new();
@@ -1244,11 +1265,26 @@ fn body_builders() -> Vec<(String, Build)> {
             .unwrap_or("body")
             .to_string();
         let policies = walk_policies_for(&stem);
+        let mut own: Vec<(String, Build)> = Vec::new();
+        for (kind, clip) in own_clips(&stem) {
+            let id = format!("clip-{}-{kind}", slug(&stem));
+            let title = format!("{stem}: its own {kind}, clip alone");
+            let p = path.clone();
+            own.push((
+                id.clone(),
+                Box::new(move || {
+                    let spec = Arc::new(h::Spec::load(&p)?);
+                    clip_alone_on(Some(spec), clip.clone(), id.clone(), title.clone(), true)
+                }),
+            ));
+        }
         if policies.is_empty() {
             let p = path.clone();
+            floats.extend(own);
             floats.push((format!("body-{}", slug(&stem)), Box::new(move || float(&p))));
             continue;
         }
+        builders.extend(own);
         walking.push((stem.clone(), path.clone()));
         for p in policies {
             let pstem = p
@@ -1363,7 +1399,7 @@ fn diagnostic_builders(clips_not_drops: bool) -> Vec<(String, Build)> {
                 id.clone(),
                 Box::new(move || {
                     let spec = Arc::new(h::Spec::load(&p)?);
-                    clip_alone_on(Some(spec), clip.clone(), id.clone(), title.clone())
+                    clip_alone_on(Some(spec), clip.clone(), id.clone(), title.clone(), false)
                 }),
             ));
         }
