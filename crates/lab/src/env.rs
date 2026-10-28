@@ -131,6 +131,13 @@ const LIE_CLEARANCE: f32 = 0.03;
 const STOOD_HEIGHT: f32 = 0.85;
 const STOOD_UP: f32 = 0.9;
 const STOOD: f32 = 20.0;
+/// A get-up tracking a capture's rise: the pelvis term is `exp(-ROOT_K × off²)` in shares
+/// of standing height and of the up vector's Y, so a fifth off is worth 0.73 and half off
+/// 0.14.
+const ROOT_K: f32 = 8.0;
+/// A get-up on a floor clip runs the clip's length and this long after it, seconds, to be
+/// seen standing.
+const GETUP_AFTER: f32 = 4.0;
 /// Over: the pelvis below this share of its standing height over the ground, or the chest
 /// leaning past this.
 const FALLEN_HEIGHT: f32 = 0.5;
@@ -250,6 +257,8 @@ pub struct Env {
     /// Getting up: whether the body has reached its feet this episode, and the tick it did.
     got_up: bool,
     got_up_at: u32,
+    /// Ticks an episode may run: `EPISODE_TICKS`, or a floor get-up's clip and then some.
+    episode_ticks: u32,
 }
 
 /// What the rate penalty is multiplied by (`LAB_RATE`, 1 when unset): a heavier, slower
@@ -391,6 +400,7 @@ impl Env {
             steer_turn_ticks: 0,
             got_up: false,
             got_up_at: 0,
+            episode_ticks: EPISODE_TICKS,
         };
         if task == Task::Steer {
             // The first command faces the body's own way, give or take, so the policy
@@ -400,6 +410,9 @@ impl Env {
             env.command_until = COMMAND_HOLD + (env.next_f32() * COMMAND_JITTER as f32) as u32;
         }
         if laid.is_some() {
+            if let Some(secs) = clip.and_then(Clip::seconds) {
+                env.episode_ticks = EPISODE_TICKS.max(((secs + GETUP_AFTER) / DT).ceil() as u32);
+            }
             // Left to settle onto the floor as it lies; the policy's first drive turns the
             // motors on and the capture's rise begins.
             for _ in 0..TOPPLE_TICKS {
@@ -627,6 +640,12 @@ impl Env {
 
     /// The pelvis's height over the ground under it as a share of standing, and how upright
     /// the chest is.
+    /// How tall (the pelvis over the ground against standing) and how upright (the chest's
+    /// up against the world's) the body is now.
+    pub fn posture_now(&self) -> (f32, f32) {
+        self.posture(&State::read(&self.world, &self.body))
+    }
+
     fn posture(&self, state: &State) -> (f32, f32) {
         let p = state.pos[h::PELVIS];
         let ground = learn::ground_height(&self.world, p.x, p.z, p.y);
@@ -666,6 +685,21 @@ impl Env {
             // Rising: the pelvis's height and the chest's uprightness, half each, pay
             // every tick, so every inch up is worth something; on their feet, standing
             // and standing still pay as the climb's top does, with a bonus the first time.
+            if let Some([h_ref, up_ref]) = self.tracker.as_ref().and_then(|t| t.root_reference()) {
+                // Tracking a capture's rise: the pelvis where the capture's was, as high
+                // and as upright, every tick; the joints alone pay as well for kneeling
+                // in the right shape as for standing (2026-10-28, three runs that sat up
+                // and never stood).
+                let pelvis_up = (state.rot[h::PELVIS] * Vec3::Y).y;
+                let root = 0.6 * (-ROOT_K * (tall - h_ref) * (tall - h_ref)).exp()
+                    + 0.4 * (-ROOT_K * (pelvis_up - up_ref) * (pelvis_up - up_ref)).exp();
+                if tall >= STOOD_HEIGHT && up >= STOOD_UP && !self.got_up {
+                    self.got_up = true;
+                    self.got_up_at = self.tick;
+                    return with_pose(root) - effort - press - RATE * rate + STOOD;
+                }
+                return with_pose(root) - effort - press - RATE * rate;
+            }
             if tall >= STOOD_HEIGHT && up >= STOOD_UP {
                 let bonus = if self.got_up {
                     0.0
@@ -796,7 +830,7 @@ impl Env {
             if fallen {
                 reward -= FALL;
             }
-            if fallen || self.tick >= EPISODE_TICKS {
+            if fallen || self.tick >= self.episode_ticks {
                 done = true;
                 break;
             }
@@ -871,6 +905,7 @@ mod tests {
             speed: 0.0,
             cyclic: false,
             lie: Some(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+            root: None,
         }));
         let mut env = Env::new(11, Task::GetUp, 2);
         env.set_mode(Mode::Track);

@@ -48,6 +48,11 @@ pub struct DataClip {
     /// down, on a side), for an episode to start the body in; none for a clip that starts
     /// upright. The heading in it is the capture's and means nothing.
     pub lie: Option<Quat>,
+    /// Where the capture's pelvis was, frame by frame: its height as a share of the
+    /// clip's last frame (a get-up ends standing) and how far its up points up (the up
+    /// vector's world Y). A get-up pays for matching them; the joints alone cannot say
+    /// whether the body knelt or stood.
+    pub root: Option<Vec<[f32; 2]>>,
 }
 
 impl PartialEq for DataClip {
@@ -111,6 +116,9 @@ impl DataClip {
             }
             None => None,
         };
+        let has_root = field("root").map(|w| w == "1").unwrap_or(false);
+        let width = ACT_LEN + if has_root { 2 } else { 0 };
+        let mut root = Vec::new();
         let bounds = axis_bounds();
         let mut frames = Vec::with_capacity(count);
         for line in lines {
@@ -121,14 +129,14 @@ impl DataClip {
                 .split_whitespace()
                 .map(|w| w.parse::<f32>().map_err(|_| format!("bad number {w}")))
                 .collect::<Result<_, _>>()?;
-            if radians.len() != ACT_LEN {
-                return Err(format!(
-                    "a frame of {} numbers, not {ACT_LEN}",
-                    radians.len()
-                ));
+            if radians.len() != width {
+                return Err(format!("a frame of {} numbers, not {width}", radians.len()));
+            }
+            if has_root {
+                root.push([radians[ACT_LEN], radians[ACT_LEN + 1]]);
             }
             frames.push(
-                radians
+                radians[..ACT_LEN]
                     .iter()
                     .zip(&bounds)
                     .map(|(r, b)| unspan(*r, *b))
@@ -148,12 +156,41 @@ impl DataClip {
             speed,
             cyclic,
             lie,
+            root: has_root.then_some(root),
         })
     }
 
     /// Seconds the clip lasts (one cycle, for a cyclic clip).
     pub fn duration(&self) -> f32 {
         self.frames.len() as f32 / self.rate
+    }
+
+    /// The capture's pelvis at `phase`: its height against the clip's end and its up's Y.
+    pub fn root_at(&self, phase: f32) -> Option<[f32; 2]> {
+        let root = self.root.as_ref()?;
+        let (i, j, f) = self.span(phase);
+        Some([
+            root[i][0] + (root[j][0] - root[i][0]) * f,
+            root[i][1] + (root[j][1] - root[i][1]) * f,
+        ])
+    }
+
+    /// The two frames either side of `phase` and how far between them.
+    fn span(&self, phase: f32) -> (usize, usize, f32) {
+        let n = self.frames.len();
+        let (t, wrap) = if self.cyclic {
+            (phase.rem_euclid(1.0) * n as f32, true)
+        } else {
+            (phase.clamp(0.0, 1.0) * (n - 1) as f32, false)
+        };
+        let i = (t.floor() as usize).min(n - 1);
+        let f = t - i as f32;
+        let j = if wrap {
+            (i + 1) % n
+        } else {
+            (i + 1).min(n - 1)
+        };
+        (i, j, f)
     }
 
     /// The frame at `phase` (cycles), interpolated.
@@ -297,6 +334,14 @@ impl Clip {
     pub fn lie(&self) -> Option<Quat> {
         match self {
             Clip::Data(d) => d.lie,
+            _ => None,
+        }
+    }
+
+    /// How long the clip plays once, seconds (one cycle of a gait; none for the built-ins).
+    pub fn seconds(&self) -> Option<f32> {
+        match self {
+            Clip::Data(d) => Some(d.duration()),
             _ => None,
         }
     }
@@ -481,6 +526,14 @@ impl Tracker {
         }
     }
 
+    /// Where the capture's pelvis is now, for a clip that says (`DataClip::root`).
+    pub fn root_reference(&self) -> Option<[f32; 2]> {
+        match &self.clip {
+            Clip::Data(d) => d.root_at(self.phase),
+            _ => None,
+        }
+    }
+
     /// The reference pose now: the clip's, faded toward the stand by `mix`.
     pub fn reference(&self) -> Vec<f32> {
         let pose = self.clip.pose(self.phase, self.amp());
@@ -598,6 +651,7 @@ mod tests {
                 speed: 0.0,
                 cyclic: false,
                 lie: None,
+                root: None,
             })),
             _ => unreachable!(),
         };
@@ -606,6 +660,16 @@ mod tests {
         assert_eq!(t.phase, 1.0);
         assert_eq!(once.pose(1.0, 1.0), once.pose(7.0, 1.0));
         assert!(DataClip::parse("gmpl 1").is_err());
+        // A floor clip's pelvis columns: read, interpolated, and not taken for joints.
+        let zeros = vec!["0"; ACT_LEN].join(" ");
+        let text = format!(
+            "gmcl 1 name up frames 2 rate 1 speed 0 cyclic 0 lie 0 0 0 1 root 1\n{zeros} 0.2 0.0\n{zeros} 1.0 1.0\n"
+        );
+        let up = DataClip::parse(&text).expect("a floor clip");
+        assert_eq!(up.frames[0].len(), ACT_LEN);
+        let mid = up.root_at(0.5).expect("pelvis columns");
+        assert!((mid[0] - 0.6).abs() < 1e-5 && (mid[1] - 0.5).abs() < 1e-5);
+        assert!(DataClip::parse(&text.replace(" 1.0 1.0", " 1.0")).is_err());
     }
 
     #[test]

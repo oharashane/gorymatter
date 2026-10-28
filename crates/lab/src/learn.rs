@@ -691,6 +691,7 @@ pub fn episodes_with(
         let mut obs = env.observe();
         let mut decisions = 0u32;
         let mut err = 0.0;
+        let (mut top_tall, mut top_up) = (0.0f32, -1.0f32);
         loop {
             let action = match pilot.as_mut() {
                 Some(p) => p.decide(&obs).to_vec(),
@@ -699,6 +700,9 @@ pub fn episodes_with(
             let s = env.step(&action);
             decisions += 1;
             err += env.pose_error();
+            let (tall, up) = env.posture_now();
+            top_tall = top_tall.max(tall);
+            top_up = top_up.max(up);
             if s.done {
                 break;
             }
@@ -708,7 +712,7 @@ pub fn episodes_with(
         let went = env.pelvis().z;
         if std::env::var_os("LAB_TRACE").is_some() {
             eprintln!(
-                "episode {i} (seed {seed}): {secs:.1} s, {went:.2} m{}",
+                "episode {i} (seed {seed}): {secs:.1} s, {went:.2} m, highest {top_tall:.2} of standing, most upright {top_up:.2}{}",
                 if env.climbed() { ", climbed" } else { "" }
             );
         }
