@@ -999,6 +999,10 @@ def load_mdl(path, args, say):
                         a, b, c = verts[0], verts[k + 1], verts[k + 2]
                     else:
                         a, b, c = (verts[k], verts[k + 1], verts[k + 2]) if k % 2 == 0 else (verts[k + 1], verts[k], verts[k + 2])
+                    # GoldSrc keeps Quake's clockwise winding; reversed, as the Quake
+                    # loader does, so the faces show their outsides (the Half-Life and
+                    # Counter-Strike cuts' "inside-out" skins were this).
+                    a, b, c = c, b, a
                     ids = [v[0] for v in (a, b, c)]
                     uvs = np.array([[v[2] / tw, v[3] / th] for v in (a, b, c)], dtype=np.float64)
                     col = Palette.sample(im, uvs, np.array([0.7, 0.7, 0.7]), flip_v=False) if im is not None else np.array([0.7, 0.7, 0.7])
@@ -1049,8 +1053,11 @@ def load_idpo(path, args, say):
         say("no --palette and no --texture: the faces are grey")
     tris = []
     for t in range(mdl.numtris):
-        ids = mdl.tris[t]
-        uvs = np.array([mdl.uv(t, c) for c in range(3)], dtype=np.float64)
+        # Quake winds its triangles clockwise seen from outside (the engine culls front
+        # faces); the lab and the page take counter-clockwise as outward, so the corners
+        # are reversed, or every face shows its back (the Quake zombie's "inside-out" skin).
+        ids = mdl.tris[t][::-1]
+        uvs = np.array([mdl.uv(t, c) for c in (2, 1, 0)], dtype=np.float64)
         col = Palette.sample(im, uvs, np.array([0.7, 0.7, 0.7]), flip_v=False) if im is not None else np.array([0.7, 0.7, 0.7])
         # Every corner carries the face's part, the one whose motion explains the face.
         k = int(regions.face_part[t]) if regions.face_part is not None else int(part[ids[0]])

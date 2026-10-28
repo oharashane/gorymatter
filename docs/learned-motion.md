@@ -535,9 +535,11 @@ walks follows the second queue, the runs after them.
 
 **Batch four** (D-13, the night of 2026-10-27): the three kept bodies on their own
 animations, the capture walks they had not tried, and the cyborg's mechanical gaits
-(`train/clipedit.py`: `servo`, the arms' and trunk's swing scaled down and the knees'
-up; `march`, the same held in steps of a tenth of a second). Shipped when the pick stayed
-up in 18 of 20 fresh episodes and went at least half the clip's distance:
+(`train/clipedit.py`: `servo`, the arms' swing cut to a tenth and the trunk's to 0.3 or
+0.4, a slight stoop, and every pose held a tenth of a second, the stepper look; `march`,
+the arms still, the trunk's swing at 0.2, the knees' at 0.6 and the feet's at 0.4, not
+held). Shipped when the pick stayed up in 18 of 20 fresh episodes and went at least half
+the clip's distance:
 
 | body, clip | pick | on their feet, 20 fresh | forward in 10 s (half the clip's) | shipped |
 |---|---|---|---|---|
@@ -557,9 +559,10 @@ up in 18 of 20 fresh episodes and went at least half the clip's distance:
 | `evil-cyborg`, 16_15 servo | 3,280 | 20 of 20 | 9.7 m (5.5 m) | yes |
 | `evil-cyborg`, 07_01 march | 2,600 | 20 of 20 | 0.5 m (6.8 m) | no: stands |
 
-The held march stands in place: a reference that jumps every tenth of a second gives the
-correction nothing smooth to follow, and the policy learned to stay up rather than step.
-The servo gaits walk at the capture's pace with the stiffer look. The lab page carries all
+The march stands in place: with the knees' swing at 0.6 and the feet's at 0.4 the
+reference's stride is too short to carry the body, and the policy learned to stay up
+rather than step. The servo gaits, held pose by pose, walk at the capture's pace with the
+stiffer look. The lab page carries all
 twelve shipped walkers under their bodies, with each body's own animation fed to the
 motors alone beside them (the comparison the owner asked for: the clip falls within two
 seconds every time, the walker on it stays up).

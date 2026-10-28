@@ -51,8 +51,12 @@ Dropped on the owner's word on the evening of 2026-10-27, having watched them al
 like the two zombies (city and lq) and the evil cyborg ... i don't really like any of the
 other models". Their cuts, for the record (the body files and their walkers are in the
 history, the exact commands were in `cuts.sh`); the Half-Life, Counter-Strike and PS1
-`.mdl` bodies showed their textures on the inside, which he noticed, so a GoldSrc cut's
-face winding wants checking before another is made:
+`.mdl` bodies showed their textures on the inside, which he noticed. That was the face
+winding: Quake and GoldSrc wind their triangles clockwise seen from outside (the engines
+cull front faces), the lab and the page take counter-clockwise as outward, and both
+loaders now reverse each face's corners (found again on the Quake zombie, 2026-10-27;
+checked by the share of faces whose normal points away from the part's centre, 0.0 to 0.4
+before, 0.6 to 1.0 after, as the glTF and FBX cuts read):
 
 | body | model | author, licence | height, mass | faces | cut with |
 |---|---|---|---|---|---|
