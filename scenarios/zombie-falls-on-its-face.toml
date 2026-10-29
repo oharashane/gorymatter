@@ -1,0 +1,29 @@
+name = "a zombie falls on its face"
+about = "The city zombie's brain, standing, shoved from behind: it lands on its front, lets go, and gets up with its face-down get-up (140_02)."
+review = "Does it get up from its front the way a person would, and still look like the same zombie?"
+seconds = 16
+
+[[body]]
+id = "z"
+model = "city-zombie"
+drive = "brain"
+
+[[do]]
+at = 1.0
+shove = "z"
+impulse = [0, 40, 250]
+
+[[expect]]
+that = "z.falls >= 1"
+when = "by 3"
+
+[[expect]]
+that = "z.belly < 0"
+when = "at 3"
+
+[[expect]]
+that = "z.ups >= 1"
+when = "by 12"
+
+[[expect]]
+that = "z.standing == 1"

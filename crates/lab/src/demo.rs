@@ -1042,8 +1042,8 @@ fn learned_getup(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
         id: Box::leak(format!("learned-{}-{}", slug(&body_name), slug(stem)).into_boxed_str()),
         title: Box::leak(
             format!(
-                "{}: getting up, learned, reach {:.2}",
-                body_name, policy.share
+                "{}: getting up, {}, learned, reach {:.2}",
+                body_name, stem, policy.share
             )
             .into_boxed_str(),
         ),

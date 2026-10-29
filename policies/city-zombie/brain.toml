@@ -3,8 +3,12 @@
 # The gaits were trained taking over from the others mid-stride (LAB_FROM): handed over
 # from another gait in every episode, idle stood 12 of 20, walk 19 of 20, run 20 of 20
 # (against 1, 9 and 13 before). getup: up in 20 of 20 from the floor, mean 4.8 s; it is a
-# get-up from the back.
+# get-up from the back. getup_front, from CMU's face-down 140_02: up in 20 of 20 from the
+# capture's first frame. Shoved 48 ways (eight directions, two strengths, idle, walking
+# and running) the brain stood from 18 of 18 falls onto the front (0 of 18 without it) and
+# 30 of 30 onto the back.
 idle = "idle-city-zombie-ho"
 walk = "walk-16_15-ho"
 run = "run-city-zombie-ho"
 getup = "getup-140_08"
+getup_front = "getup-140_02"
