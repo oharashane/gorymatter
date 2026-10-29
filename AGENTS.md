@@ -167,7 +167,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `LAB_FROM_SHARE` (0.5 by default) has one of them drive the first 1 to 4 s of that share
   of stand and walk episodes, so a skill learns to take over from another's stride
   (measured from hand-overs: idle 1 of 20, walk 9, run 13). Set both for `select.py` to
-  rank on what is being taught.
+  rank on what is being taught. `LAB_FROM_FLOOR` (get-ups, the back's then the front's) with
+  `LAB_FROM_FLOOR_SHARE` (0.5) topples that share instead and has the get-up raise it, as
+  the brain does after a fall, before the skill takes over.
 - `LAB_CLIP` (the trainer's `--motion`) is the reference for every task, the stand, climb
   and get-up included (`motion::given_clip`); until 2026-10-28 those three tracked
   `Clip::Stand` whatever was given, and two "idle" standers were the same run twice. The

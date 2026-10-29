@@ -348,6 +348,44 @@ pub fn handover_share() -> f32 {
 const HANDOVER_MIN: f32 = 1.0;
 const HANDOVER_MAX: f32 = 4.0;
 
+/// Hand-overs from the floor: get-up policies on the same body (`LAB_FROM_FLOOR`, the
+/// get-up from the back then, optionally, from the front, comma-separated paths under the
+/// repo) that, for a share of episodes (`LAB_FROM_FLOOR_SHARE`, 0.5 by default), raise a
+/// body toppled as a brain's falls are before the policy in training takes over: a gait
+/// learns to start from the end of a get-up, as a brain hands it one. The get-up is chosen
+/// as the brain chooses (the front's when the chest faces the floor), and hands over once
+/// the body has stood `RISEN_FOR` seconds; one that has not stood in `RISE_MOST` seconds
+/// hands over where it is.
+pub fn floor_policies() -> &'static [crate::policy::Policy] {
+    static P: std::sync::OnceLock<Vec<crate::policy::Policy>> = std::sync::OnceLock::new();
+    P.get_or_init(|| {
+        let Ok(list) = std::env::var("LAB_FROM_FLOOR") else {
+            return Vec::new();
+        };
+        list.split(',')
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| {
+                let path = motion::repo_root().join(s.trim());
+                crate::policy::Policy::load(&path)
+                    .unwrap_or_else(|e| panic!("LAB_FROM_FLOOR {}: {e}", path.display()))
+            })
+            .collect()
+    })
+}
+
+pub fn floor_share() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_FROM_FLOOR_SHARE")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0.5)
+    })
+}
+
+const RISEN_FOR: f32 = 0.5;
+const RISE_MOST: f32 = 12.0;
+
 /// Training shoves grow to full size over this many episodes per env (`LAB_SHOVE_RAMP`),
 /// so a policy that cannot yet take 20 N·s is pushed with something it can and learns the
 /// catch by degrees. 0 when unset: full size from the first episode, which is how every
@@ -538,7 +576,7 @@ impl Env {
         let a = env.next_f32() * std::f32::consts::TAU;
         let n = NUDGE_MIN + env.next_f32() * (NUDGE_MAX - NUDGE_MIN);
         env.shove(Vec3::new(a.cos(), 0.0, a.sin()) * n);
-        if matches!(task, Task::Stand | Task::Walk) {
+        if matches!(task, Task::Stand | Task::Walk) && !env.rise_first() {
             env.hand_over();
         }
         if task == Task::GetUp {
@@ -582,6 +620,51 @@ impl Env {
             let _ = learn::act(policy.mode, &mut self.world, &self.body, &state, &held);
             let _ = self.world.step(DT).expect("a step");
         }
+    }
+
+    /// For a share of episodes (`floor_share`), the body is toppled and a get-up policy
+    /// raises it (`floor_policies`); the policy in training takes over once it stands.
+    /// Whether it did.
+    fn rise_first(&mut self) -> bool {
+        let from = floor_policies();
+        if from.is_empty() || self.next_f32() >= floor_share() {
+            return false;
+        }
+        if let Ok(mut r) = self.world.ragdoll_mut(self.body.id) {
+            r.stop_motors();
+        }
+        let a = self.next_f32() * std::f32::consts::TAU;
+        let n = TOPPLE_MIN + self.next_f32() * (TOPPLE_MAX - TOPPLE_MIN);
+        self.shove(Vec3::new(a.cos(), 0.2, a.sin()) * n);
+        for _ in 0..TOPPLE_TICKS {
+            let _ = self.world.step(DT).expect("a step");
+        }
+        let state = State::read(&self.world, &self.body);
+        let front = (state.rot[h::CHEST] * Vec3::Z).y < 0.0;
+        let policy = &from[if front && from.len() > 1 { 1 } else { 0 }];
+        let mut pilot = learn::Pilot::for_task(policy, 1.0, Task::GetUp);
+        let repeat = policy.repeat.max(1);
+        let mut held = vec![0.0; policy.act_len];
+        let mut stood = 0.0;
+        for tick in 0..(RISE_MOST / DT).round() as u32 {
+            let state = State::read(&self.world, &self.body);
+            let (tall, up) = self.posture(&state);
+            if tall >= STOOD_HEIGHT && up >= STOOD_UP {
+                stood += DT;
+                if stood >= RISEN_FOR {
+                    break;
+                }
+            } else {
+                stood = 0.0;
+            }
+            if tick % repeat == 0 {
+                let obs = learn::observe(&self.world, &self.body, &state, &self.ground, Vec3::ZERO);
+                held = pilot.decide(&obs).to_vec();
+            }
+            let _ = learn::act(policy.mode, &mut self.world, &self.body, &state, &held);
+            let _ = self.world.step(DT).expect("a step");
+        }
+        true
     }
 
     /// Getting up: the seconds it took to reach its feet this episode, if it has.
