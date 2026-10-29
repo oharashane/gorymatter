@@ -185,6 +185,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - The owner marks scenes on the lab page by manifest id. A recording whose bytes differ
   from the one listed under its name is a new run, `<id>-run2` titled "… · run 2", so it
   comes back to him for review; the same bytes keep the name and his mark (`lab::runs`).
+- `demo/removed.txt` lists the scenes he removed from the page; `lab demo` skips them.
 - A replay (format v3) carries its rigid meshes once in a table, each with a low-poly
   copy planed to `LOW_POLY_FACES` a part (`h::Mesh::simplified`, the page's "low poly"
   toggle); a body with 24,000 faces is a megabyte and a half per scene as base64.

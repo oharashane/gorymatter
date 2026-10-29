@@ -1541,6 +1541,17 @@ const DEFAULT_CLIP: &str = "clips/walk-16_15.gmcl";
 
 type Build = Box<dyn Fn() -> Result<Scene, Box<dyn std::error::Error>>>;
 
+/// The scene ids in `demo/removed.txt`: scenes the owner removed from the lab page.
+fn removed() -> Vec<String> {
+    std::fs::read_to_string(repo_root().join("demo/removed.txt"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(String::from)
+        .collect()
+}
+
 /// Records the demo to `out_dir`: every scene (`lab demo`) or one by id (`lab demo ID`).
 /// The earlier demos' scenes (`lab demo legacy`), every body dropped (`lab demo bodies`)
 /// and every body walking to a clip alone (`lab demo clips`) go to a subdirectory of their
@@ -1565,7 +1576,12 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     if builders.is_empty() {
         println!("no bodies in bodies/: nothing to record");
     }
+    // The owner's removals apply to the page's demo, not the diagnostic sets.
+    let removed = if sub.is_none() { removed() } else { Vec::new() };
     for (name, build) in builders {
+        if removed.contains(&name) {
+            continue;
+        }
         if let Some(only) = &only {
             if *only != name {
                 continue;

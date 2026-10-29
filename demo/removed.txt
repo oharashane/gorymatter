@@ -1,0 +1,18 @@
+# Scenes the owner removed from the lab page's demo; `lab demo` does not record them.
+# One scene id a line. From his verdicts on 2026-10-29.
+clip-city-zombie-run
+clip-city-zombie-walk
+clip-lq-zombie-run
+clip-lq-zombie-walk
+clip-quake-zombie-run
+clip-quake-zombie-walk
+crowd-city-zombie
+crowd-evil-cyborg
+crowd-lq-zombie
+crowd-quake-zombie
+learned-city-zombie-idle-city-zombie
+learned-city-zombie-run-city-zombie-warm
+learned-city-zombie-sleep-city-zombie
+learned-city-zombie-walk-104-02-r025
+learned-city-zombie-walk-12-01-r025
+learned-quake-zombie-walk-quake-zombie
