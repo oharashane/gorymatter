@@ -315,7 +315,8 @@ def main():
     for f in frames:
         rot, pos = forward(bones, f)
         rows.append(retarget_frame(bones, rot))
-        roots.append((pos["root"][1], (rot["root"] @ np.array([0.0, 1.0, 0.0]))[1]))
+        roots.append((pos["root"][1], (rot["root"] @ np.array([0.0, 1.0, 0.0]))[1],
+                      *to_quaternion(rot["root"])))
     rows = np.array(rows)
     roots = np.array(roots)
     # The left hip's flexion is action axis 17 (thigh_l's X).
@@ -335,15 +336,17 @@ def main():
     # clip that starts upright says nothing.
     # It also says where the pelvis was frame by frame (`root 1`: two more numbers a line,
     # the height as a share of the last frame's, a stand, and the up vector's Y), for the
-    # get-up's reward: the joints alone pay as well for kneeling as for standing.
+    # get-up's reward: the joints alone pay as well for kneeling as for standing. `root 2`
+    # adds the pelvis's world rotation as a quaternion (four more), so training can start
+    # an episode anywhere in the rise with the body posed and turned as the capture is.
     lie = ""
     extra = None
     if not cyclic:
         root0 = forward(bones, frames[0])[0]["root"]
         if (root0 @ np.array([0.0, 1.0, 0.0]))[1] < 0.5:
             x, y, z, w = to_quaternion(root0)
-            lie = f" lie {x:.4f} {y:.4f} {z:.4f} {w:.4f} root 1"
-            extra = np.stack([roots[:, 0] / roots[-1, 0], roots[:, 1]], axis=1)
+            lie = f" lie {x:.4f} {y:.4f} {z:.4f} {w:.4f} root 2"
+            extra = np.concatenate([roots[:, :1] / roots[-1, 0], roots[:, 1:]], axis=1)
             print(f"starts on the floor: lie {x:.4f} {y:.4f} {z:.4f} {w:.4f}; pelvis from "
                   f"{extra[0, 0]:.2f} to {extra[-1, 0]:.2f} of its end height", file=sys.stderr)
     with open(args.out, "w") as f:
@@ -351,7 +354,7 @@ def main():
         for k, r in enumerate(rows):
             line = " ".join(f"{v:.4f}" for v in r)
             if extra is not None:
-                line += f" {extra[k, 0]:.4f} {extra[k, 1]:.4f}"
+                line += "".join(f" {v:.4f}" for v in extra[k])
             f.write(line + "\n")
     labels = []
     for name_, bone, parent, along_x, _ in PARTS[1:]:

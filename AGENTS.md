@@ -136,6 +136,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   settles 2.5 s, and tracks the capture's rise at full amplitude from the first tick.
   `clips/getup-*.gmcl` are the three CMU get-ups: 111_06 face down, 140_01 and 140_08 on
   a side.
+- `LAB_RSI` (training only) starts that share of a floor get-up's episodes partway through
+  the capture, posed and turned as it was (`root 2`'s per-frame pelvis rotation), with the
+  tracker starting there and an episode ending once the pelvis is 0.4 of standing below
+  the capture's. From the floor alone the policy meets only the rise's first half and
+  learns to sit up (2026-10-28: three hour-long runs, pelvis at most 0.33 of standing).
+  Never set it for `lab policy` or `select.py`: every number is from the floor.
 - `LAB_CLIP` (the trainer's `--motion`) is the reference for every task, the stand, climb
   and get-up included (`motion::given_clip`); until 2026-10-28 those three tracked
   `Clip::Stand` whatever was given, and two "idle" standers were the same run twice. The

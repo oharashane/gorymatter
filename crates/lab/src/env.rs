@@ -138,6 +138,10 @@ const ROOT_K: f32 = 8.0;
 /// A get-up on a floor clip runs the clip's length and this long after it, seconds, to be
 /// seen standing.
 const GETUP_AFTER: f32 = 4.0;
+/// Training a get-up started mid-capture: an episode ends when the pelvis is this far
+/// below the capture's (shares of standing height), so sitting while the capture rises
+/// is a dead end rather than ten seconds of pose reward.
+const GETUP_BEHIND: f32 = 0.4;
 /// Over: the pelvis below this share of its standing height over the ground, or the chest
 /// leaning past this.
 const FALLEN_HEIGHT: f32 = 0.5;
@@ -259,6 +263,8 @@ pub struct Env {
     got_up_at: u32,
     /// Ticks an episode may run: `EPISODE_TICKS`, or a floor get-up's clip and then some.
     episode_ticks: u32,
+    /// Where in a once-through clip the tracker starts: 0, or a floor get-up's drawn start.
+    start_phase: f32,
 }
 
 /// What the rate penalty is multiplied by (`LAB_RATE`, 1 when unset): a heavier, slower
@@ -272,6 +278,23 @@ pub fn rate_weight() -> f32 {
             .ok()
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or(1.0)
+    })
+}
+
+/// The share of a floor get-up's training episodes that start partway through the capture
+/// (`LAB_RSI`, 0 when unset): the body posed and turned as the capture is at a phase drawn
+/// for the episode, the tracker starting there (DeepMimic's reference state initialisation;
+/// from the floor alone the policy never meets the rise's second half and learns to sit up,
+/// 2026-10-28). With it on, an episode also ends once the pelvis falls `GETUP_BEHIND` below
+/// the capture's. Written into no policy: every policy is measured from the floor, with no
+/// such ending.
+pub fn rsi_share() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_RSI")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0.0)
     })
 }
 
@@ -363,13 +386,29 @@ impl Env {
         // laid the body down only in the lab's evaluations, never in training).
         let own = (task == Task::GetUp).then(|| task.clip());
         let clip = clip.or(own.as_ref());
+        // In training, a share of them start anywhere in the capture instead (`rsi_share`).
+        let mut start_phase = 0.0;
         let laid = match (task, clip) {
             (Task::GetUp, Some(c)) => c.lie().map(|lie| {
                 let yaw = Quat::from_rotation_y(xorshift(&mut rng) * std::f32::consts::TAU);
-                learn::laid(&spec, yaw * lie, &c.pose(0.0, 1.0), LIE_CLEARANCE)
+                let share = rsi_share();
+                if share > 0.0 && xorshift(&mut rng) < share {
+                    start_phase = xorshift(&mut rng);
+                }
+                let turn = c.turn_at(start_phase).filter(|_| start_phase > 0.0);
+                learn::laid(
+                    &spec,
+                    yaw * turn.unwrap_or(lie),
+                    &c.pose(start_phase, 1.0),
+                    LIE_CLEARANCE,
+                )
             }),
             _ => None,
         };
+        // A capture without its turns starts on the floor regardless.
+        if clip.and_then(|c| c.turn_at(0.0)).is_none() {
+            start_phase = 0.0;
+        }
         let body = match &laid {
             Some(pose) => {
                 h::spawn_posed(&mut world, spec.clone(), &settings, pose).expect("a body")
@@ -406,6 +445,7 @@ impl Env {
             got_up: false,
             got_up_at: 0,
             episode_ticks: EPISODE_TICKS,
+            start_phase,
         };
         if task == Task::Steer {
             // The first command faces the body's own way, give or take, so the policy
@@ -416,7 +456,16 @@ impl Env {
         }
         if laid.is_some() {
             if let Some(secs) = clip.and_then(Clip::seconds) {
-                env.episode_ticks = EPISODE_TICKS.max(((secs + GETUP_AFTER) / DT).ceil() as u32);
+                let left = secs * (1.0 - start_phase);
+                env.episode_ticks = EPISODE_TICKS.max(((left + GETUP_AFTER) / DT).ceil() as u32);
+            }
+            if start_phase > 0.0 {
+                // Started mid-rise, posed and still: the policy's first drive holds it or
+                // not, with no settling first. Already on its feet counts as got up, so
+                // the bonus is for getting there and a fall from there ends it.
+                let (tall, up) = env.posture(&State::read(&env.world, &env.body));
+                env.got_up = tall >= STOOD_HEIGHT && up >= STOOD_UP;
+                return env;
             }
             // Left to settle onto the floor as it lies; the policy's first drive turns the
             // motors on and the capture's rise begins.
@@ -475,7 +524,7 @@ impl Env {
                 let phase = if clip != Clip::Stand && clip.cyclic() {
                     self.next_f32()
                 } else {
-                    0.0
+                    self.start_phase
                 };
                 let t = Tracker::new(clip, phase);
                 Some(match self.share {
@@ -835,7 +884,15 @@ impl Env {
             if fallen {
                 reward -= FALL;
             }
-            if fallen || self.tick >= self.episode_ticks {
+            // Training a get-up mid-capture: fallen behind the capture's pelvis is the end.
+            let behind = self.task == Task::GetUp
+                && rsi_share() > 0.0
+                && self
+                    .tracker
+                    .as_ref()
+                    .and_then(|t| t.root_reference())
+                    .is_some_and(|[h_ref, _]| tall < h_ref - GETUP_BEHIND);
+            if fallen || behind || self.tick >= self.episode_ticks {
                 done = true;
                 break;
             }
@@ -911,6 +968,7 @@ mod tests {
             cyclic: false,
             lie: Some(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
             root: None,
+            turn: None,
         }));
         let mut env = Env::new(11, Task::GetUp, 2);
         env.set_mode(Mode::Track);

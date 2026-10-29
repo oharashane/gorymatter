@@ -39,6 +39,11 @@ written by `retarget.py` when the root's up points less than halfway up), and th
 task starts its episodes with the body laid down in that first frame, so the rise tracked
 is the capture's from the position the capture started in.
 
+Each frame also carries the capture's pelvis (`root 2`: its height as a share of the last
+frame's, its up vector's Y, and its world rotation as a quaternion). The reward pays for the
+height and the up; the rotation lets training start an episode anywhere in the rise
+(`LAB_RSI`, the share of episodes that do), posed and turned as the capture was then.
+
 | file | trial | starts | frames, length |
 |---|---|---|---|
 | `getup-111_06.gmcl` | 111_06 | face down | 1524 frames, 12.7 s |

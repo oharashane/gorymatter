@@ -53,6 +53,9 @@ pub struct DataClip {
     /// vector's world Y). A get-up pays for matching them; the joints alone cannot say
     /// whether the body knelt or stood.
     pub root: Option<Vec<[f32; 2]>>,
+    /// How the capture's pelvis was turned in the world, frame by frame (`root 2`), for
+    /// training to start an episode anywhere in the rise posed as the capture was then.
+    pub turn: Option<Vec<Quat>>,
 }
 
 impl PartialEq for DataClip {
@@ -116,9 +119,18 @@ impl DataClip {
             }
             None => None,
         };
-        let has_root = field("root").map(|w| w == "1").unwrap_or(false);
-        let width = ACT_LEN + if has_root { 2 } else { 0 };
+        // `root 1`: two numbers more a frame, the pelvis's height and up; `root 2`: those
+        // and its rotation's quaternion.
+        let extra = match field("root") {
+            Ok("1") => 2,
+            Ok("2") => 6,
+            Ok(_) => return Err("root is 1 or 2".into()),
+            Err(_) => 0,
+        };
+        let has_root = extra > 0;
+        let width = ACT_LEN + extra;
         let mut root = Vec::new();
+        let mut turn = Vec::new();
         let bounds = axis_bounds();
         let mut frames = Vec::with_capacity(count);
         for line in lines {
@@ -134,6 +146,10 @@ impl DataClip {
             }
             if has_root {
                 root.push([radians[ACT_LEN], radians[ACT_LEN + 1]]);
+            }
+            if extra == 6 {
+                let q = &radians[ACT_LEN + 2..];
+                turn.push(Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize());
             }
             frames.push(
                 radians[..ACT_LEN]
@@ -157,6 +173,7 @@ impl DataClip {
             cyclic,
             lie,
             root: has_root.then_some(root),
+            turn: (extra == 6).then_some(turn),
         })
     }
 
@@ -173,6 +190,13 @@ impl DataClip {
             root[i][0] + (root[j][0] - root[i][0]) * f,
             root[i][1] + (root[j][1] - root[i][1]) * f,
         ])
+    }
+
+    /// How the capture's pelvis was turned at `phase`.
+    pub fn turn_at(&self, phase: f32) -> Option<Quat> {
+        let turn = self.turn.as_ref()?;
+        let (i, j, f) = self.span(phase);
+        Some(turn[i].slerp(turn[j], f))
     }
 
     /// The two frames either side of `phase` and how far between them.
@@ -334,6 +358,14 @@ impl Clip {
     pub fn lie(&self) -> Option<Quat> {
         match self {
             Clip::Data(d) => d.lie,
+            _ => None,
+        }
+    }
+
+    /// How the pelvis was turned at `phase`, for a clip that carries it.
+    pub fn turn_at(&self, phase: f32) -> Option<Quat> {
+        match self {
+            Clip::Data(d) => d.turn_at(phase),
             _ => None,
         }
     }
@@ -652,6 +684,7 @@ mod tests {
                 cyclic: false,
                 lie: None,
                 root: None,
+                turn: None,
             })),
             _ => unreachable!(),
         };
@@ -670,6 +703,14 @@ mod tests {
         let mid = up.root_at(0.5).expect("pelvis columns");
         assert!((mid[0] - 0.6).abs() < 1e-5 && (mid[1] - 0.5).abs() < 1e-5);
         assert!(DataClip::parse(&text.replace(" 1.0 1.0", " 1.0")).is_err());
+        assert!(up.turn.is_none());
+        // `root 2` adds the pelvis's rotation, interpolated the short way.
+        let text = format!(
+            "gmcl 1 name up frames 2 rate 1 speed 0 cyclic 0 lie 0 0 0 1 root 2\n{zeros} 0.2 0.0 0 0 0 1\n{zeros} 1.0 1.0 0 0 0.7071 0.7071\n"
+        );
+        let up = DataClip::parse(&text).expect("a floor clip with turns");
+        let mid = up.turn_at(0.5).expect("turn columns");
+        assert!(mid.angle_between(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)) < 1e-3);
     }
 
     #[test]
