@@ -333,3 +333,6 @@ big, but pretty big still, so we need some performance things / and yes multipla
 but let's target tailnet first". The city is a target the performance work is measured
 against (streaming, sleeping, cheaper far controllers, instancing); multiplayer is
 server-authoritative on the tailnet first, the public site later.
+
+The kit's command and shorthand is `gmat` ("i'd like the short hand to be gmat, like a play
+on gmod", 2026-10-28): `gmat check`, `gmat run`.

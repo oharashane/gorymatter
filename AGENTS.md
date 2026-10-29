@@ -136,9 +136,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   settles 2.5 s, and tracks the capture's rise at full amplitude from the first tick.
   `clips/getup-*.gmcl` are the three CMU get-ups: 111_06 face down, 140_01 and 140_08 on
   a side.
-- `gm` (`crates/gm`) runs scenarios (D-14): TOML files in `scenarios/` (format in
+- `gmat` (`crates/gmat`) runs scenarios (D-14): TOML files in `scenarios/` (format in
   `scenarios/README.md`) set up a small world, act on it at set times and check conditions;
-  `gm check` lists every problem in a file without simulating, `gm run [--publish]` judges
+  `gmat check` lists every problem in a file without simulating, `gmat run [--publish]` judges
   each run pass, fail or review and records it as `demo/replays/test-*.bin` with kind
   "test" in the manifest (and `tests.jsonl`, which `lab demo` keeps when it rewrites the
   manifest). Add a scenario for every behaviour worth keeping; a failing one is a finding.

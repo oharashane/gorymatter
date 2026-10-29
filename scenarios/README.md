@@ -1,11 +1,11 @@
 # Scenarios
 
 A scenario is a small world in a text file: what is in it, what happens and when, and what
-must hold. `gm` runs it headless, judges it, and records it as a replay on the lab page
+must hold. `gmat` runs it headless, judges it, and records it as a replay on the lab page
 (kind "scenario tests"), where the owner can watch it and say whether it looks right.
 
-    gm check [FILE...]             # every problem in each file; nothing is simulated
-    gm run [FILE...] [--publish]   # run, judge, record; every file here when none is given
+    gmat check [FILE...]             # every problem in each file; nothing is simulated
+    gmat run [FILE...] [--publish]   # run, judge, record; every file here when none is given
 
 A run ends **pass** (every check held), **fail** (one did not; the replay is captioned with
 the moment and the values), or **review** (every check held and the file asks a person a

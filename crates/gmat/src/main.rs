@@ -1,8 +1,8 @@
-//! `gm`: the kit's command line. Scenarios first (D-14): small worlds in text files, run
+//! `gmat`: the kit's command line. Scenarios first (D-14): small worlds in text files, run
 //! headless, judged, and recorded for the lab page.
 //!
-//!     gm check [FILE...]            # every problem in each file, nothing simulated
-//!     gm run [FILE...] [--publish]  # run, judge, record; all of scenarios/ when no file
+//!     gmat check [FILE...]            # every problem in each file, nothing simulated
+//!     gmat run [FILE...] [--publish]  # run, judge, record; all of scenarios/ when no file
 //!
 //! A run ends pass, fail or review (its checks held, and it asks a person a question). The
 //! replays go to demo/replays as `test-<name>.bin`, listed in the lab's manifest under the
@@ -22,7 +22,7 @@ use run::Verdict;
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = args.first() else {
-        eprintln!("usage: gm check [FILE...] | gm run [FILE...] [--publish]");
+        eprintln!("usage: gmat check [FILE...] | gmat run [FILE...] [--publish]");
         return ExitCode::from(2);
     };
     let publish = args.iter().any(|a| a == "--publish");
@@ -38,7 +38,7 @@ fn main() -> ExitCode {
         "check" => check(&files),
         "run" => run_all(&files, publish),
         _ => {
-            eprintln!("gm: unknown command {cmd:?}");
+            eprintln!("gmat: unknown command {cmd:?}");
             ExitCode::from(2)
         }
     }
