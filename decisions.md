@@ -302,3 +302,34 @@ the side, on the back), stagger and recovery from bumps and shoves up to the kno
 with a fall that protects the head, stairs, slopes and ledges, idle looking busy, and
 beyond those backing up and sidestepping, crouching and crawling, vaulting, pushing through
 a crowd, a limp after a damaged leg, and going limp or bracing when the car hits.
+
+### D-14 · The platform comes first: text-first data, a scenario test system, the jeep, rope and winch · owner's ask, 2026-10-28
+
+Asked how the engine could carry a physics sandbox kit (vehicles, a crane, a helicopter sling,
+fire, minigames in a dark zombie city, procedural worlds), the owner agreed to five
+principles: everything is a text file an LLM can write and a command can check and try,
+reporting back in measured numbers; the LLM is never inside the fixed-step loop, its intents
+become commands applied at the next tick and recorded like player input; one breakage rule
+(welds that hold until a measured force tears them) for buildings, panels, wheels, hitches and
+limbs, with true soft bodies kept for a few pieces; every run leaves a structured event log
+(impacts, breaks, fires, deaths) that captions, the director and the playtesters all read; and
+the replay's state stream is the network's snapshot format.
+
+"let's proceed with foundational platform work for a little bit first, open top jeep sounds
+great / the motorcycle should be tippable, which is kinda crazy for a video game / love the
+rope and winch idea / i agree with your principles / love the text first idea / we're need a
+really good scenario test system to try out little scenarios in a controlled mini world and
+see how it pans out and to assert certain conditions for pass or fail, and off it needs human
+attention and review, i can replay myself". So, in order: the scenario system (a text file
+sets up a small world, drives it with timed commands, and asserts conditions; every run
+records a replay and ends pass, fail or review, the review ones shown to him on the lab page
+to replay and judge); then the open-top jeep as the first vehicle file (Jolt's wheeled
+vehicle, panels on breakable welds), then rope and winch (one building block for the crane,
+the sling, towing and trailer hitches). The motorcycle can fall over: no torque that holds
+it up from nowhere; what keeps it up is a rider steering and leaning (D-03).
+
+"the vast city seems tricky though, i want a grand theft auto style city, perhaps not that
+big, but pretty big still, so we need some performance things / and yes multiplayer physics,
+but let's target tailnet first". The city is a target the performance work is measured
+against (streaming, sleeping, cheaper far controllers, instancing); multiplayer is
+server-authoritative on the tailnet first, the public site later.
