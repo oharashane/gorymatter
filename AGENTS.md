@@ -181,7 +181,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   often a snapshot that stands still (the ogre's first hour).
 - `lab demo` records only the page's scenes (crowds, walkers, floating bodies); `lab demo
   bodies|clips|legacy` record the diagnostic sets into subdirectories of `demo/replays/`
-  with their own manifest, and `lab demo ID` one scene without touching the manifest.
+  with their own manifest, and `lab demo ID` one scene in place of its last run.
+- The owner marks scenes on the lab page by manifest id. A recording whose bytes differ
+  from the one listed under its name is a new run, `<id>-run2` titled "… · run 2", so it
+  comes back to him for review; the same bytes keep the name and his mark (`lab::runs`).
 - A replay (format v3) carries its rigid meshes once in a table, each with a low-poly
   copy planed to `LOW_POLY_FACES` a part (`h::Mesh::simplified`, the page's "low poly"
   toggle); a body with 24,000 faces is a megabyte and a half per scene as base64.

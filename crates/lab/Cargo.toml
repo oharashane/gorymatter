@@ -7,3 +7,4 @@ default-run = "lab"
 [dependencies]
 glam.workspace = true
 oxijolt.workspace = true
+serde_json = { version = "1", features = ["float_roundtrip"] }

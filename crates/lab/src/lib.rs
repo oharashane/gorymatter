@@ -18,6 +18,7 @@ pub mod motion;
 pub mod policy;
 pub mod replay;
 pub mod report;
+pub mod runs;
 pub mod soft;
 pub mod stand;
 pub mod step;

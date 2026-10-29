@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use lab::motion::repo_root;
+use lab::runs;
 use run::Verdict;
 
 fn main() -> ExitCode {
@@ -176,6 +177,7 @@ fn scene_id(path: &Path) -> String {
 fn run_all(files: &[PathBuf], publish: bool, trace: Option<&run::Trace>) -> ExitCode {
     let out_dir = repo_root().join("demo/replays");
     let _ = std::fs::create_dir_all(&out_dir);
+    let listed = runs::listed(&out_dir);
     let mut entries = Vec::new();
     let (mut pass, mut fail, mut review, mut broken) = (0, 0, 0, 0);
     for f in files {
@@ -240,9 +242,11 @@ fn run_all(files: &[PathBuf], publish: bool, trace: Option<&run::Trace>) -> Exit
             println!("    ? {q}");
             lines.push(format!("For review: {q}"));
         }
-        let id = scene_id(f);
-        let file = format!("{id}.bin");
-        let bytes = match outcome.recorder.write(&out_dir.join(&file)) {
+        let base = scene_id(f);
+        let file = format!("{base}.bin");
+        let path = out_dir.join(&file);
+        let before = runs::digest(&path).ok();
+        let bytes = match outcome.recorder.write(&path) {
             Ok(b) => b,
             Err(e) => {
                 broken += 1;
@@ -271,11 +275,17 @@ fn run_all(files: &[PathBuf], publish: bool, trace: Option<&run::Trace>) -> Exit
         let (target, distance, height, follow) = outcome.camera;
         let captions: serde_json::Value =
             serde_json::from_str(&outcome.recorder.captions_json()).unwrap_or_default();
+        // A recording unlike the one listed under this scenario's name is a new run.
+        let digest = runs::digest(&path).unwrap_or_default();
+        let run = runs::run_of(listed.get(&base), before.as_deref(), &digest);
         entries.push(serde_json::json!({
-            "id": id,
-            "title": format!("{mark} {}", sc.name),
+            "id": runs::id(&base, run),
+            "base": base,
+            "run": run,
+            "digest": digest,
+            "title": runs::title(&format!("{mark} {}", sc.name), run),
             "file": file,
-            "text": format!("{id}.txt"),
+            "text": format!("{base}.txt"),
             "bytes": bytes,
             "frames": outcome.recorder.frames(),
             "blurb": blurb,
@@ -311,7 +321,8 @@ fn run_all(files: &[PathBuf], publish: bool, trace: Option<&run::Trace>) -> Exit
     }
 }
 
-/// The lab's manifest with these scenarios' scenes in place of their last runs, and
+/// The lab's manifest with these scenarios' scenes in place of their last runs (by base
+/// name), and
 /// `tests.jsonl` beside it (every test scene, one a line) for `lab demo` to keep when it
 /// rewrites the manifest.
 fn merge_manifest(
@@ -326,8 +337,8 @@ fn merge_manifest(
             .unwrap_or_default(),
         Err(_) => Vec::new(),
     };
-    let new_ids: Vec<&str> = entries.iter().filter_map(|e| e["id"].as_str()).collect();
-    scenes.retain(|s| !new_ids.contains(&s["id"].as_str().unwrap_or("")));
+    let new_bases: Vec<&str> = entries.iter().map(runs::base_of).collect();
+    scenes.retain(|s| !new_bases.contains(&runs::base_of(s)));
     scenes.extend(entries.iter().cloned());
     let lines: Vec<String> = scenes
         .iter()
@@ -335,7 +346,6 @@ fn merge_manifest(
         .map(|s| s.to_string())
         .collect();
     std::fs::write(dir.join("tests.jsonl"), lines.join("\n") + "\n")?;
-    let body: Vec<String> = scenes.iter().map(|s| s.to_string()).collect();
-    std::fs::write(&path, format!("{{\"scenes\":[{}]}}\n", body.join(",\n")))?;
+    runs::write_manifest(dir, &scenes)?;
     Ok(())
 }

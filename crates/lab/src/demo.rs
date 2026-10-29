@@ -1560,6 +1560,7 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     };
     let out_dir = out_dir.as_path();
     std::fs::create_dir_all(out_dir)?;
+    let listed = crate::runs::listed(out_dir);
     let mut entries = Vec::new();
     if builders.is_empty() {
         println!("no bodies in bodies/: nothing to record");
@@ -1572,18 +1573,28 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         }
         let scene = build()?;
         let file = format!("{}.bin", scene.id);
-        let bytes = scene.recorder.write(&out_dir.join(&file))?;
+        let path = out_dir.join(&file);
+        let before = crate::runs::digest(&path).ok();
+        let bytes = scene.recorder.write(&path)?;
+        // A recording unlike the one listed under this scene's name is a new run.
+        let digest = crate::runs::digest(&path)?;
+        let run = crate::runs::run_of(listed.get(scene.id), before.as_deref(), &digest);
+        let id = crate::runs::id(scene.id, run);
         println!(
-            "{}: {} frames, {} KB -> {file}",
-            scene.id,
+            "{id}: {} frames, {} KB -> {file}{}",
             scene.recorder.frames(),
-            bytes / 1024
+            bytes / 1024,
+            if run > 1 {
+                format!(" (run {run})")
+            } else {
+                String::new()
+            }
         );
         let text = format!("{}.txt", scene.id);
         entries.push(format!(
-            "{{\"id\":\"{}\",\"title\":\"{}\",\"file\":\"{file}\",\"text\":\"{text}\",\"bytes\":{bytes},\"frames\":{},\"blurb\":\"{}\",\"body\":\"{}\",\"kind\":\"{}\",\"clip\":\"{}\",\"reach\":{},\"clip_speed\":{},\"speed\":{},\"camera\":{{\"target\":[{:.2},{:.2},{:.2}],\"distance\":{:.2},\"height\":{:.2},\"follow\":{}}},\"captions\":{}}}",
+            "{{\"id\":\"{id}\",\"base\":\"{}\",\"run\":{run},\"digest\":\"{digest}\",\"title\":\"{}\",\"file\":\"{file}\",\"text\":\"{text}\",\"bytes\":{bytes},\"frames\":{},\"blurb\":\"{}\",\"body\":\"{}\",\"kind\":\"{}\",\"clip\":\"{}\",\"reach\":{},\"clip_speed\":{},\"speed\":{},\"camera\":{{\"target\":[{:.2},{:.2},{:.2}],\"distance\":{:.2},\"height\":{:.2},\"follow\":{}}},\"captions\":{}}}",
             scene.id,
-            json_escape(scene.title),
+            json_escape(&crate::runs::title(scene.title, run)),
             scene.recorder.frames(),
             json_escape(&scene.blurb),
             json_escape(&scene.meta.body),
@@ -1628,8 +1639,17 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let manifest = format!("{{\"scenes\":[{}]}}\n", entries.join(",\n"));
         std::fs::write(out_dir.join("manifest.json"), manifest)?;
         println!("manifest.json written with {} scenes", entries.len());
-    } else {
-        println!("one scene recorded; manifest.json not rewritten (record all scenes for that)");
+    } else if let Some(entry) = entries.first() {
+        // One scene: it takes its last run's place in the manifest, the rest as they were.
+        let entry: serde_json::Value = serde_json::from_str(entry)?;
+        let base = crate::runs::base_of(&entry).to_string();
+        let mut scenes = crate::runs::scenes(out_dir);
+        match scenes.iter().position(|s| crate::runs::base_of(s) == base) {
+            Some(at) => scenes[at] = entry,
+            None => scenes.push(entry),
+        }
+        crate::runs::write_manifest(out_dir, &scenes)?;
+        println!("{base} put in manifest.json in place of its last run");
     }
     Ok(())
 }
