@@ -6,6 +6,8 @@ must hold. `gmat` runs it headless, judges it, and records it as a replay on the
 
     gmat check [FILE...]             # every problem in each file; nothing is simulated
     gmat run [FILE...] [--publish]   # run, judge, record; every file here when none is given
+    gmat run FILE --trace=bike.lean,bike.kmh [--every=0.1]
+                                     # and print those quantities as it runs
 
 A run ends **pass** (every check held), **fail** (one did not; the replay is captioned with
 the moment and the values), or **review** (every check held and the file asks a person a
@@ -49,6 +51,7 @@ id = "j"
 model = "jeep"
 at = [0, 0, 0]            # the ground under its chassis's centre
 heading = 0
+rider = true              # a bike's rider on it (the default); a bike nobody rides falls over
 
 [[rope]]                  # tied at time 0; pulls when taut, never pushes
 id = "tow"
@@ -62,8 +65,9 @@ pull = 20000              # N its winch pulls at most (the default); past that i
 
 [[do]]                    # one verb each: shove, limp, turn, drive, winch, caption
 at = 2.0
-shove = "z"               # an impulse on a body's chest or a prop's centre
+shove = "z"               # an impulse on a body's chest, a prop's or a vehicle's centre
 impulse = [60, 0, 0]      # N·s
+point = [0, 1, 0]         # where, in the thing's own frame (its centre when left out)
 
 [[do]]
 at = 3.0
@@ -74,7 +78,8 @@ heading = 90
 at = 0.5
 drive = "j"               # a vehicle's controls; any left out keep their value
 throttle = 1              # -1 (reverse) to 1
-steer = 0                 # -1 full left to 1 full right
+kmh = 30                  # or a speed to hold, by throttle and brake (not with throttle)
+steer = 0                 # -1 full left to 1 full right (a bike's rider: the lean it wants)
 brake = 0                 # 0 to 1
 hand_brake = 0            # 0 to 1
 
@@ -128,6 +133,9 @@ things (a body's pelvis, a prop's centre).
 | `drift` | metres the farthest welded panel is from where its weld holds it |
 | `rpm` `gear` | the engine's, the gearbox's (negative is reverse) |
 | `wheels_down` | wheels touching something |
+| `lean` | degrees it leans, positive to the right |
+| `steer` | the front wheel's steering, degrees, positive to the right |
+| `ridden` | 1 while a bike's rider is on it, else 0 |
 
 | a rope's | |
 |---|---|

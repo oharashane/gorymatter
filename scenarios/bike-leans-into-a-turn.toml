@@ -1,0 +1,33 @@
+name = "bike leans into a left turn"
+about = "Asked for half its lean to the left, the rider counter-steers right to start it, then holds the turn."
+seconds = 14
+
+[[vehicle]]
+id = "bike"
+model = "motorbike"
+
+[[do]]
+at = 0.5
+drive = "bike"
+kmh = 25
+
+[[do]]
+at = 5
+drive = "bike"
+steer = -0.5
+
+[[expect]]
+# Counter-steering: to lean left it first steers right.
+that = "bike.steer > 0.3 and time > 5 and time < 5.5"
+when = "ever"
+
+[[expect]]
+that = "bike.lean < -15"
+when = "by 8"
+
+[[expect]]
+that = "bike.turned > 150"
+when = "ever"
+
+[[expect]]
+that = "bike.ridden == 1 and bike.wheels_down == 2"

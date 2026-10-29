@@ -1,0 +1,25 @@
+name = "bike at full lean"
+about = "Asked for its rider's most lean, 40°, at 30 km/h: a tight right turn on the edge of the tyres."
+seconds = 12
+review = "Does the bike look planted at that lean, and does the turn look the right size for the speed?"
+
+[[vehicle]]
+id = "bike"
+model = "motorbike"
+
+[[do]]
+at = 0.5
+drive = "bike"
+kmh = 30
+
+[[do]]
+at = 4
+drive = "bike"
+steer = 1
+
+[[expect]]
+that = "bike.lean > 35"
+when = "by 6"
+
+[[expect]]
+that = "bike.ridden == 1 and bike.wheels_down == 2"

@@ -4,16 +4,21 @@
 //! The drive is Jolt's wheeled vehicle: each wheel finds the ground by a cast, and the
 //! engine, brakes and tyres act through the constraint. Nothing holds the vehicle upright;
 //! it rolls when the physics says so.
+//!
+//! A bike is Jolt's motorcycle with its lean controller and its pitch and roll limit off:
+//! nothing but its rider keeps it up. The rider holds the bars and steers into a fall, the
+//! way a rider balances; it can only do that moving, and only while it is still on the bike.
 
 use std::path::Path;
 
 use glam::{Quat, Vec3};
 use oxijolt::{
     BodyId, BodySettings, BroadPhaseLayer, CollisionGroup, CollisionLayers, ConstraintId,
-    DriverInput, FixedConstraint, FixedConstraintSettings, GroupFilterTableBuilder, ObjectLayer,
-    PhysicsWorld, RVec3, Shape, SliderConstraint, SliderConstraintSettings, SpringSettings,
-    VehicleAntiRollBar, VehicleCollisionTester, VehicleDifferentialSettings, VehicleEngineSettings,
-    VehicleId, VehicleTransmissionSettings, WheelSettings, WheeledVehicleSettings, WorldSettings,
+    DriverInput, FixedConstraint, FixedConstraintSettings, GroupFilterTableBuilder, Motorcycle,
+    MotorcycleSettings, ObjectLayer, PhysicsWorld, RVec3, Shape, SliderConstraint,
+    SliderConstraintSettings, SpringSettings, VehicleAntiRollBar, VehicleCollisionTester,
+    VehicleDifferentialSettings, VehicleEngineSettings, VehicleId, VehicleTransmissionSettings,
+    WheelSettings, WheeledVehicleSettings, WorldSettings,
 };
 use serde::Deserialize;
 
@@ -62,6 +67,9 @@ pub struct VehicleFile {
     pub name: String,
     #[serde(default)]
     pub about: String,
+    /// `car` (four wheels, the default) or `bike` (two, one behind the other).
+    #[serde(default = "car")]
+    pub kind: String,
     pub chassis: Chassis,
     pub wheels: Wheels,
     pub engine: Engine,
@@ -73,6 +81,19 @@ pub struct VehicleFile {
     pub weld_window: f32,
     #[serde(default, rename = "panel")]
     pub panels: Vec<Panel>,
+    #[serde(default)]
+    pub rider: Option<RiderSpec>,
+}
+
+/// A bike's rider: the panels that are its body (welded on like any panel, so a crash can
+/// throw it off), and the most it leans the bike into a turn, degrees. It steers while the
+/// first of its panels is still on.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RiderSpec {
+    pub panels: Vec<String>,
+    #[serde(default = "max_lean")]
+    pub max_lean: f32,
 }
 
 /// The chassis: a box of `size` (full extents, metres) and `mass` kg, its centre of mass
@@ -88,16 +109,20 @@ pub struct Chassis {
     pub colour: String,
 }
 
-/// Four wheels, two axles. `track` is centre to centre across, `wheelbase` front axle to
-/// rear, `attach` the height where the suspension meets the chassis against the chassis
-/// box's centre, `suspension` its shortest and longest, metres.
+/// Four wheels, two axles (a bike's two, one behind the other, have no `track`). `track` is
+/// centre to centre across, `wheelbase` front axle to rear, `attach` the height where the
+/// suspension meets the chassis against the chassis box's centre, `suspension` its shortest
+/// and longest, metres; `rake` tilts a bike's fork back, degrees.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Wheels {
     pub radius: f32,
     pub width: f32,
+    #[serde(default)]
     pub track: f32,
     pub wheelbase: f32,
+    #[serde(default)]
+    pub rake: f32,
     #[serde(default)]
     pub attach: f32,
     pub suspension: [f32; 2],
@@ -125,6 +150,13 @@ pub struct Engine {
     pub torque: f32,
     /// Idle and redline.
     pub rpm: [f32; 2],
+    /// The engine's turning parts, kg·m² (Jolt's 0.5 by default, a car's flywheel; a
+    /// bike's is a fifth of that). Through first gear it weighs like hundreds of kg.
+    #[serde(default = "engine_inertia")]
+    pub inertia: f32,
+    /// Where the gearbox shifts up and down, rpm (Jolt's 4000 and 2000 by default).
+    #[serde(default = "shift_rpm")]
+    pub shift: [f32; 2],
 }
 
 #[derive(Debug, Deserialize)]
@@ -142,7 +174,8 @@ pub struct Gearbox {
 /// default). A panel with `crush = [travel, force]` is mounted instead on a slider along the
 /// vehicle's length: pushed back with more than `force` N it gives, up to `travel` metres,
 /// and stays where it was pushed (a crash box crushing at a steady force); its mount tears
-/// off as a weld does, from the force across it or at the end of its travel.
+/// off as a weld does, from the force across it or at the end of its travel. A panel `on`
+/// another is welded to that one instead of the chassis, and leaves with it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Panel {
@@ -155,10 +188,24 @@ pub struct Panel {
     pub twist: Option<f32>,
     #[serde(default)]
     pub crush: Option<[f32; 2]>,
+    #[serde(default)]
+    pub on: Option<String>,
     #[serde(default = "olive")]
     pub colour: String,
 }
 
+fn car() -> String {
+    "car".into()
+}
+fn engine_inertia() -> f32 {
+    0.5
+}
+fn shift_rpm() -> [f32; 2] {
+    [4000.0, 2000.0]
+}
+fn max_lean() -> f32 {
+    40.0
+}
 fn dark() -> String {
     "dark".into()
 }
@@ -233,7 +280,34 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     let w = &v.wheels;
     positive("wheels.radius", w.radius, &mut errors);
     positive("wheels.width", w.width, &mut errors);
-    positive("wheels.track", w.track, &mut errors);
+    match v.kind.as_str() {
+        "car" => positive("wheels.track", w.track, &mut errors),
+        "bike" => {
+            if w.drive != "rear" {
+                errors.push("a bike's wheels.drive is rear".into());
+            }
+            if !(0.0..=45.0).contains(&w.rake) {
+                errors.push("wheels.rake: degrees, 0 to 45".into());
+            }
+        }
+        k => errors.push(format!("kind {k:?}: car or bike")),
+    }
+    if let Some(r) = &v.rider {
+        if v.kind != "bike" {
+            errors.push("a rider is a bike's".into());
+        }
+        if r.panels.is_empty() {
+            errors.push("rider.panels: one or more panel ids".into());
+        }
+        for id in &r.panels {
+            if !v.panels.iter().any(|p| &p.id == id) {
+                errors.push(format!("rider.panels: no panel {id:?}"));
+            }
+        }
+        if !(r.max_lean > 0.0 && r.max_lean <= 60.0) {
+            errors.push("rider.max_lean: degrees, above 0 to 60".into());
+        }
+    }
     positive("wheels.wheelbase", w.wheelbase, &mut errors);
     if !(w.suspension[0] >= 0.0 && w.suspension[1] > w.suspension[0]) {
         errors.push("wheels.suspension: [shortest, longest], longest above shortest".into());
@@ -245,6 +319,11 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
         errors.push("wheels.steer: degrees, 0 to 60".into());
     }
     positive("engine.torque", v.engine.torque, &mut errors);
+    positive("engine.inertia", v.engine.inertia, &mut errors);
+    let [up, down] = v.engine.shift;
+    if !(down > 0.0 && up > down && up <= v.engine.rpm[1]) {
+        errors.push("engine.shift: [up, down] rpm, up above down, up to the redline".into());
+    }
     if !(v.engine.rpm[0] > 0.0 && v.engine.rpm[1] > v.engine.rpm[0]) {
         errors.push("engine.rpm: [idle, redline], redline above idle".into());
     }
@@ -268,6 +347,21 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
         }
         positive(&format!("panel {}.mass", p.id), p.mass, &mut errors);
         positive(&format!("panel {}.breaks", p.id), p.breaks, &mut errors);
+        if let Some(on) = &p.on {
+            let earlier = v.panels.iter().take_while(|q| q.id != p.id);
+            if !earlier.clone().any(|q| &q.id == on) {
+                errors.push(format!(
+                    "panel {}.on {on:?}: no panel of that id before it",
+                    p.id
+                ));
+            }
+            if p.crush.is_some() {
+                errors.push(format!(
+                    "panel {}: on another panel or crush, not both",
+                    p.id
+                ));
+            }
+        }
         if let Some([travel, force]) = p.crush {
             if !(travel > 0.0 && travel <= 1.0 && force > 0.0) {
                 errors.push(format!(
@@ -319,21 +413,67 @@ pub struct PanelBody {
     pub twist: f32,
 }
 
+/// Jolt's handle on a vehicle of either kind.
+#[derive(Clone, Copy)]
+pub enum Ride {
+    Car(VehicleId),
+    Bike(VehicleId<Motorcycle>),
+}
+
+/// Reads a vehicle of either kind: `$v` is its `VehicleRef` in `$body`; `None` when gone.
+macro_rules! read {
+    ($world:expr, $ride:expr, |$v:ident| $body:expr) => {
+        match $ride {
+            Ride::Car(id) => $world.vehicle(id).ok().map(|$v| $body),
+            Ride::Bike(id) => $world.vehicle(id).ok().map(|$v| $body),
+        }
+    };
+}
+
+/// A bike's rider: what it was asked for, and its hands on the bars.
+pub struct Rider {
+    /// The asked-for lean, -1 (fully left) to 1 (fully right) of `max_lean`.
+    pub wish: f32,
+    max_lean: f32,
+    /// The panel that is the rider's body: off the bike, it steers no more.
+    seat: usize,
+    /// The bars where its hands have them, -1 to 1.
+    bars: f32,
+    /// What it has learned this ride about how much more or less to steer for the lean it
+    /// wants: the lean error, summed over time.
+    trim: f32,
+    wheelbase: f32,
+    max_steer: f32,
+}
+
+/// How the rider steers (see `Built::ride`): the lean error's weight, the lean rate's, and
+/// how fast its hands move the bars, a time constant in seconds.
+const RIDER_LEAN: f32 = 1.5;
+const RIDER_RATE: f32 = 0.5;
+const RIDER_HANDS: f32 = 0.06;
+/// How fast it makes up a lean it keeps missing (per second), and the most it makes up.
+const RIDER_TRIM: f32 = 1.0;
+const RIDER_TRIM_MOST: f32 = 0.3;
+
 /// A vehicle in a world.
 pub struct Built {
     pub chassis: BodyId,
-    pub vehicle: VehicleId,
+    pub vehicle: Ride,
+    pub rider: Option<Rider>,
     pub panels: Vec<PanelBody>,
     /// The recorder's handles for the wheels, when recorded.
     pub wheels: Vec<usize>,
     pub input: DriverInput,
+    /// A speed the driver holds, m/s, by the throttle and the brake.
+    pub cruise: Option<f32>,
     pub start: Vec3,
     pub start_rot: Quat,
 }
 
 /// Puts the vehicle on the ground at `at` (the point under the chassis's centre), facing
 /// `heading` degrees (0 is +Z, 90 is +X). `group` keeps the chassis and its panels from
-/// colliding with each other: a group id of its own per vehicle.
+/// colliding with each other: a group id of its own per vehicle. A bike without its `rider`
+/// leaves the rider's panels off.
 pub fn spawn(
     world: &mut PhysicsWorld,
     rec: &mut Recorder,
@@ -341,7 +481,10 @@ pub fn spawn(
     group: u32,
     at: Vec3,
     heading: f32,
+    rider: bool,
 ) -> Result<Built, Box<dyn std::error::Error>> {
+    let bike = file.kind == "bike";
+    let rider_spec = file.rider.as_ref().filter(|_| rider);
     let rot = Quat::from_rotation_y(heading.to_radians());
     let w = &file.wheels;
     // The chassis's centre over the ground, the suspension near its longest: it settles.
@@ -386,18 +529,35 @@ pub fn spawn(
             .max_brake_torque(w.brake)
             .max_hand_brake_torque(if front { 0.0 } else { w.hand_brake })
     };
-    let wheels = vec![
-        wheel(x, z, true),
-        wheel(-x, z, true),
-        wheel(x, -z, false),
-        wheel(-x, -z, false),
-    ];
+    let wheels = if bike {
+        // The fork raked back: the front wheel's suspension slides down and forward along
+        // it, and it steers about it.
+        let rake = w.rake.to_radians();
+        let (s, c) = rake.sin_cos();
+        vec![
+            wheel(0.0, z, true)
+                .suspension_direction(oxijolt::Vec3::new(0.0, -c, s))
+                .steering_axis(oxijolt::Vec3::new(0.0, c, -s)),
+            wheel(0.0, -z, false),
+        ]
+    } else {
+        vec![
+            wheel(x, z, true),
+            wheel(-x, z, true),
+            wheel(x, -z, false),
+            wheel(-x, -z, false),
+        ]
+    };
     let axle = |l: u32, r: u32, share: f32| {
         VehicleDifferentialSettings::new(Some(l), Some(r))
             .differential_ratio(file.gearbox.final_ratio)
             .engine_torque_ratio(share)
     };
     let differentials = match w.drive.as_str() {
+        _ if bike => vec![
+            VehicleDifferentialSettings::new(None, Some(1))
+                .differential_ratio(file.gearbox.final_ratio),
+        ],
         "front" => vec![axle(0, 1, 1.0)],
         "rear" => vec![axle(2, 3, 1.0)],
         _ => vec![axle(0, 1, 0.5), axle(2, 3, 0.5)],
@@ -405,28 +565,60 @@ pub fn spawn(
     let mut settings = WheeledVehicleSettings::new(
         wheels,
         differentials,
-        VehicleCollisionTester::cast_cylinder(WHEEL_CAST),
+        // A bike's tyres are round across, as a real one's are: Jolt's cylinder with its
+        // edge rounded by half the width. A square edge would be a stand of its own, holding
+        // the bike up at small leans with nobody on it.
+        VehicleCollisionTester::CastCylinder {
+            object_layer: WHEEL_CAST,
+            convex_radius_fraction: if bike { 1.0 } else { 0.1 },
+        },
     )
     .engine(
         VehicleEngineSettings::default()
             .max_torque(file.engine.torque)
             .min_rpm(file.engine.rpm[0])
-            .max_rpm(file.engine.rpm[1]),
+            .max_rpm(file.engine.rpm[1])
+            .inertia(file.engine.inertia),
     )
     .transmission(
         VehicleTransmissionSettings::default()
             .gear_ratios(file.gearbox.ratios.clone())
-            .reverse_gear_ratios(file.gearbox.reverse.clone()),
+            .reverse_gear_ratios(file.gearbox.reverse.clone())
+            .shift_up_rpm(file.engine.shift[0])
+            .shift_down_rpm(file.engine.shift[1]),
     );
-    if w.anti_roll > 0.0 {
+    if w.anti_roll > 0.0 && !bike {
         settings = settings.anti_roll_bars(vec![
             VehicleAntiRollBar::new(0, 1).stiffness(w.anti_roll),
             VehicleAntiRollBar::new(2, 3).stiffness(w.anti_roll),
         ]);
     }
-    let vehicle = world.create_wheeled_vehicle(chassis, &settings)?;
+    let vehicle = if bike {
+        // No lean controller, no lean spring, no steering limit by lean, and (the settings'
+        // default) no pitch and roll limit: Jolt adds nothing that holds it up.
+        Ride::Bike(
+            world.create_motorcycle(
+                chassis,
+                &MotorcycleSettings::new(settings)
+                    .lean_controller(false)
+                    .lean_steering_limit(false)
+                    .lean_spring_constant(0.0)
+                    .lean_spring_damping(0.0),
+            )?,
+        )
+    } else {
+        Ride::Car(world.create_wheeled_vehicle(chassis, &settings)?)
+    };
     let mut panels = Vec::new();
     for p in &file.panels {
+        if !rider
+            && file
+                .rider
+                .as_ref()
+                .is_some_and(|r| r.panels.contains(&p.id))
+        {
+            continue;
+        }
         let half = Vec3::from(p.size) / 2.0;
         let pos = centre + rot * Vec3::from(p.at);
         let body = world.create_body(
@@ -441,9 +633,13 @@ pub fn spawn(
                 .collision_group(collision.clone()),
         )?;
         let point = RVec3::new(pos.x, pos.y, pos.z);
+        let base =
+            p.on.as_ref()
+                .and_then(|on| panels.iter().find(|q: &&PanelBody| &q.id == on))
+                .map_or(chassis, |q| q.body);
         let weld = match p.crush {
             None => Mount::Weld(world.create_constraint(
-                chassis,
+                base,
                 body,
                 &FixedConstraintSettings::new(
                     point,
@@ -477,27 +673,119 @@ pub fn spawn(
             twist: p.twist.unwrap_or(p.breaks / 3.0),
         });
     }
-    let wheel_handles = (0..4)
+    let wheel_handles = (0..if bike { 2 } else { 4 })
         .map(|_| rec.posed(Kind::Cylinder, [w.width / 2.0, w.radius, 0.0], 6))
         .collect();
+    let rider = rider_spec.map(|r| Rider {
+        wish: 0.0,
+        max_lean: r.max_lean.to_radians(),
+        seat: panels
+            .iter()
+            .position(|p: &PanelBody| p.id == r.panels[0])
+            .unwrap_or(usize::MAX),
+        bars: 0.0,
+        trim: 0.0,
+        wheelbase: w.wheelbase,
+        max_steer: w.steer.to_radians(),
+    });
     Ok(Built {
         chassis,
         vehicle,
+        rider,
         panels,
         wheels: wheel_handles,
         input: DriverInput::default(),
+        cruise: None,
         start: centre,
         start_rot: rot,
     })
 }
 
 impl Built {
-    /// The driver's controls from now on.
+    /// The driver's controls from now on. A rider takes the steering as the lean it is asked
+    /// for, and steers itself.
     pub fn set_input(&mut self, world: &mut PhysicsWorld, input: DriverInput) {
         self.input = input;
-        if let Ok(mut v) = world.vehicle_mut(self.vehicle) {
-            let _ = v.set_driver_input(input);
+        let mut sent = input;
+        if let Some(r) = &mut self.rider {
+            r.wish = input.right;
+            sent.right = r.bars;
         }
+        self.send(world, sent);
+    }
+
+    fn send(&self, world: &mut PhysicsWorld, input: DriverInput) {
+        let _ = match self.vehicle {
+            Ride::Car(id) => world.vehicle_mut(id).map(|mut v| v.set_driver_input(input)),
+            Ride::Bike(id) => world.vehicle_mut(id).map(|mut v| v.set_driver_input(input)),
+        };
+    }
+
+    /// Whether a rider is on and steering.
+    pub fn ridden(&self) -> bool {
+        self.rider
+            .as_ref()
+            .is_some_and(|r| self.panels.get(r.seat).is_some_and(|p| p.weld.is_some()))
+    }
+
+    /// The bike's lean, radians, positive to the right, and how fast it is leaning further.
+    pub fn lean(&self, world: &PhysicsWorld) -> (f32, f32) {
+        let Ok(b) = world.body(self.chassis) else {
+            return (f32::NAN, f32::NAN);
+        };
+        let rot = Quat::from(b.rotation());
+        // Jolt's frame: left is +X, so the bike's right side drops as it leans right.
+        let right = rot * Vec3::NEG_X;
+        let forward = rot * Vec3::Z;
+        (
+            (-right.y).clamp(-1.0, 1.0).asin(),
+            Vec3::from(b.angular_velocity()).dot(forward),
+        )
+    }
+
+    /// Before a step: the driver holds its speed, if it was given one, and a bike's rider
+    /// steers. The speed by throttle in proportion to how far under it the vehicle is, and
+    /// by brake once it is well over. The steering into the lean, as much as holds the bike up in a
+    /// turn at that lean (the sideways pull of the turn, v²/R, against gravity's g·tan lean),
+    /// plus more for leaning past the lean it wants and for falling further, and less for
+    /// the reverse; a turn of radius R takes a steer of about the wheelbase over R. To lean
+    /// in, it first steers out (counter-steering falls out of the same rule). A lean it keeps
+    /// missing it makes up over a second or so, as a rider feels the bike out. Its hands
+    /// move the bars in a few hundredths of a second, no faster.
+    pub fn ride(&mut self, world: &mut PhysicsWorld) {
+        if self.rider.is_some() && !self.ridden() {
+            // Thrown off: its hands are off the bars and the throttle snaps shut.
+            self.send(world, DriverInput::default());
+            return;
+        }
+        let speed = world
+            .body(self.chassis)
+            .map(|b| Vec3::from(b.linear_velocity()).dot(Quat::from(b.rotation()) * Vec3::Z))
+            .unwrap_or(0.0);
+        if let Some(target) = self.cruise {
+            let under = target - speed;
+            self.input.forward = (0.25 * under).clamp(0.0, 1.0);
+            self.input.brake = (0.15 * (-under - 0.5)).clamp(0.0, 1.0);
+            if self.rider.is_none() {
+                self.send(world, self.input);
+            }
+        }
+        let (lean, rate) = self.lean(world);
+        let Some(r) = &mut self.rider else { return };
+        if !lean.is_finite() {
+            return;
+        }
+        let want = r.wish * r.max_lean;
+        r.trim =
+            (r.trim + RIDER_TRIM * (lean - want) * DT).clamp(-RIDER_TRIM_MOST, RIDER_TRIM_MOST);
+        let pull = 9.81 * (lean.tan() + RIDER_LEAN * (lean - want) + RIDER_RATE * rate + r.trim);
+        let v = speed.max(1.0);
+        let steer = (pull * r.wheelbase / (v * v)).atan();
+        let target = (steer / r.max_steer).clamp(-1.0, 1.0);
+        r.bars += (target - r.bars) * (DT / RIDER_HANDS).min(1.0);
+        let mut input = self.input;
+        input.right = r.bars;
+        self.send(world, input);
     }
 
     /// Tears off every panel whose weld carried more than it is rated for in the last step;
@@ -555,11 +843,10 @@ impl Built {
 
     /// The wheels' poses into the recorder, for the next capture.
     pub fn pose_wheels(&self, world: &PhysicsWorld, rec: &mut Recorder) {
-        let Ok(v) = world.vehicle(self.vehicle) else {
-            return;
-        };
         for (i, h) in self.wheels.iter().enumerate() {
-            if let Some((p, r)) = v.wheel_world_transform(i as u32) {
+            if let Some(Some((p, r))) =
+                read!(world, self.vehicle, |v| v.wheel_world_transform(i as u32))
+            {
                 rec.set_pose(*h, Vec3::new(p.x, p.y, p.z), Quat::from(r));
             }
         }
@@ -612,18 +899,22 @@ impl Built {
                 })
                 .fold(0.0, f32::max),
             "lost" => self.panels.iter().filter(|p| p.weld.is_none()).count() as f32,
-            "rpm" => world
-                .vehicle(self.vehicle)
-                .map(|v| v.engine_rpm())
-                .unwrap_or(f32::NAN),
-            "gear" => world
-                .vehicle(self.vehicle)
-                .map(|v| v.current_gear() as f32)
-                .unwrap_or(f32::NAN),
-            "wheels_down" => world
-                .vehicle(self.vehicle)
-                .map(|v| v.wheels().iter().filter(|w| w.contact.is_some()).count() as f32)
-                .unwrap_or(f32::NAN),
+            "rpm" => read!(world, self.vehicle, |v| v.engine_rpm()).unwrap_or(f32::NAN),
+            "gear" => read!(world, self.vehicle, |v| v.current_gear() as f32).unwrap_or(f32::NAN),
+            "wheels_down" => read!(world, self.vehicle, |v| v
+                .wheels()
+                .iter()
+                .filter(|w| w.contact.is_some())
+                .count() as f32)
+            .unwrap_or(f32::NAN),
+            "lean" => self.lean(world).0.to_degrees(),
+            "steer" => read!(world, self.vehicle, |v| v
+                .wheels()
+                .first()
+                .map(|w| -w.steer_angle.to_degrees()))
+            .flatten()
+            .unwrap_or(f32::NAN),
+            "ridden" => self.ridden() as u8 as f32,
             _ => f32::NAN,
         }
     }
@@ -654,4 +945,7 @@ pub const VEHICLE_QUANTITIES: &[&str] = &[
     "rpm",
     "gear",
     "wheels_down",
+    "lean",
+    "steer",
+    "ridden",
 ];

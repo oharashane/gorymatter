@@ -1,0 +1,23 @@
+name = "bike into a zombie"
+about = "At 35 km/h into a city zombie standing 30 m ahead: a bike weighs a quarter of the jeep."
+seconds = 8
+review = "Does the zombie go down, and does the bike go down or throw its rider the way a bike would?"
+
+[[vehicle]]
+id = "bike"
+model = "motorbike"
+
+[[body]]
+id = "z"
+model = "city-zombie"
+at = [0.1, 0, 30]
+heading = 180
+
+[[do]]
+at = 0.5
+drive = "bike"
+kmh = 35
+
+[[expect]]
+that = "z.standing == 0"
+when = "ever"

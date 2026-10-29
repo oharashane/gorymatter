@@ -148,6 +148,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   averaged over `weld_window`. Scenario worlds come from `gmat::vehicle::new_world`, not
   `lab::world::new_world`, for those layers. Ropes (`rope.rs`) are distance constraints,
   or impulses when an end is a ragdoll's part (oxijolt refuses constraints on those).
+- Bikes (`kind = "bike"`) are Jolt's motorcycle with the lean controller, lean spring, lean
+  steering limit and pitch/roll limit all off, on round-edged tyres; only the rider
+  (`Built::ride`, steering alone) keeps one up. Don't switch any of those on to make a test
+  pass: D-14 says tippable. `gmat run FILE --trace=Q,Q` prints quantities as it runs; read
+  the numbers before tuning anything. The lab floor is 200 m across: tests at speed start
+  well back or hold a speed with `kmh`.
 - `LAB_RSI` (training only) starts that share of a floor get-up's episodes partway through
   the capture, posed and turned as it was (`root 2`'s per-frame pelvis rotation), with the
   tracker starting there and an episode ending once the pelvis is 0.4 of standing below

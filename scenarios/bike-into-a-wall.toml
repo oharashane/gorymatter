@@ -1,0 +1,25 @@
+name = "bike into a wall at speed"
+about = "Full throttle into a wall: the bike stops, the rider does not."
+seconds = 9
+
+[[box]]
+id = "wall"
+at = [0, 1.5, 22]
+size = [8, 3, 0.6]
+
+[[vehicle]]
+id = "bike"
+model = "motorbike"
+at = [0, 0, -15]
+
+[[do]]
+at = 0.5
+drive = "bike"
+throttle = 1
+
+[[expect]]
+that = "bike.kmh > 50"
+when = "ever"
+
+[[expect]]
+that = "bike.ridden == 0"

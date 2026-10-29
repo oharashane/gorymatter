@@ -1,0 +1,30 @@
+name = "bike rides straight, takes a shove"
+about = "The rider holds the bike up by steering alone; at 6 s it is shoved sideways."
+seconds = 15
+
+[[vehicle]]
+id = "bike"
+model = "motorbike"
+at = [0, 0, -70]
+
+[[do]]
+at = 0.5
+drive = "bike"
+kmh = 30
+
+[[do]]
+at = 6
+shove = "bike"
+# At the rider's shoulder, a metre over the frame.
+impulse = [60, 0, 0]
+point = [0, 1.0, 0]
+
+[[expect]]
+that = "bike.roll < 25"
+when = "always"
+
+[[expect]]
+that = "bike.ridden == 1"
+
+[[expect]]
+that = "bike.travelled > 90"

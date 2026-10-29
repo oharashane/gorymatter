@@ -217,7 +217,17 @@ fn shape_box(size: [f32; 3]) -> Shape {
     .expect("a box")
 }
 
-pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
+/// What `--trace` prints while a scenario runs: the quantities (an expression whose leaves
+/// are them) every so many seconds.
+pub struct Trace {
+    pub of: Expr,
+    pub every: f32,
+}
+
+pub fn run(
+    checked: &Checked,
+    trace: Option<&Trace>,
+) -> Result<Outcome, Box<dyn std::error::Error>> {
     let sc = &checked.scenario;
     let root = repo_root();
     let mut world = vehicle::new_world(2)?;
@@ -238,6 +248,7 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
             1 + i as u32,
             Vec3::from(v.at),
             v.heading,
+            v.rider,
         )?;
         rec.caption(0.0, format!("{}: {}", v.id, file.name));
         vehicles.push((v.id.clone(), built));
@@ -430,10 +441,26 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
                     .iter()
                     .find(|x| &x.id == id)
                     .map(|x| x.body.parts[h::CHEST])
-                    .or_else(|| props.iter().find(|p| &p.id == id).map(|p| p.body));
+                    .or_else(|| props.iter().find(|p| &p.id == id).map(|p| p.body))
+                    .or_else(|| {
+                        vehicles
+                            .iter()
+                            .find(|(v, _)| v == id)
+                            .map(|(_, v)| v.chassis)
+                    });
                 if let Some(b) = target {
                     if let Ok(mut b) = world.body_mut(b) {
-                        let _ = b.add_impulse(Vec3::from(imp).into());
+                        let _ = match a.point {
+                            None => b.add_impulse(Vec3::from(imp).into()),
+                            Some(local) => {
+                                let p = Vec3::from(b.position())
+                                    + Quat::from(b.rotation()) * Vec3::from(local);
+                                b.add_impulse_at_point(
+                                    Vec3::from(imp).into(),
+                                    RVec3::new(p.x, p.y, p.z),
+                                )
+                            }
+                        };
                     }
                 }
                 rec.caption(
@@ -462,18 +489,27 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
             if let Some(id) = &a.drive {
                 if let Some((_, v)) = vehicles.iter_mut().find(|(v, _)| v == id) {
                     let mut input = v.input;
+                    if a.throttle.is_some() || a.brake.is_some() {
+                        v.cruise = None;
+                    }
+                    if let Some(k) = a.kmh {
+                        v.cruise = Some(k / 3.6);
+                    }
                     input.forward = a.throttle.unwrap_or(input.forward);
                     input.right = a.steer.unwrap_or(input.right);
                     input.brake = a.brake.unwrap_or(input.brake);
                     input.hand_brake = a.hand_brake.unwrap_or(input.hand_brake);
                     v.set_input(&mut world, input);
                     let mut said = Vec::new();
-                    if input.forward != 0.0 {
+                    if let Some(k) = a.kmh {
+                        said.push(format!("holds {k:.0} km/h"));
+                    } else if input.forward != 0.0 {
                         said.push(format!("throttle {:.0}%", input.forward * 100.0));
                     }
                     if input.right != 0.0 {
                         said.push(format!(
-                            "steer {:.0}% {}",
+                            "{} {:.0}% {}",
+                            if v.rider.is_some() { "lean" } else { "steer" },
                             input.right.abs() * 100.0,
                             if input.right > 0.0 { "right" } else { "left" }
                         ));
@@ -517,6 +553,12 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
                 ropes: &ropes,
                 time: t,
             };
+            if let Some(tr) = trace {
+                let every = (tr.every / DT).round().max(1.0) as usize;
+                if tick.is_multiple_of(every) {
+                    println!("    {t:6.2} s  {}", tr.of.values(&m));
+                }
+            }
             for w in watches.iter_mut() {
                 let before = w.done.is_some();
                 w.see(&m, t, tick == ticks);
@@ -568,6 +610,9 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
         }
         for r in ropes.iter_mut() {
             r.before_step(&mut world);
+        }
+        for (_, v) in vehicles.iter_mut() {
+            v.ride(&mut world);
         }
         // Speeds before the step, for a crash's caption: after it the vehicle has stopped.
         let speeds: Vec<f32> = vehicles.iter().map(|(_, v)| v.get(&world, "kmh")).collect();

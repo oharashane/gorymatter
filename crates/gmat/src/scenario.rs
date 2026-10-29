@@ -106,6 +106,9 @@ pub struct VehicleSpec {
     pub at: [f32; 3],
     #[serde(default)]
     pub heading: f32,
+    /// A bike's rider on it (the default) or not: a bike nobody rides falls over.
+    #[serde(default = "yes")]
+    pub rider: bool,
 }
 
 /// A rope from a point on one thing to a point on another, each in the thing's own frame
@@ -143,11 +146,14 @@ fn stand() -> String {
 #[serde(deny_unknown_fields)]
 pub struct Action {
     pub at: f32,
-    /// An impulse on a body's chest or a prop's centre, N·s, by `impulse`.
+    /// An impulse on a body's chest, a prop's centre or a vehicle's chassis, N·s, by
+    /// `impulse`; at `point` (in the thing's own frame, from its centre) when given.
     #[serde(default)]
     pub shove: Option<String>,
     #[serde(default)]
     pub impulse: Option<[f32; 3]>,
+    #[serde(default)]
+    pub point: Option<[f32; 3]>,
     /// A body's motors off for good.
     #[serde(default)]
     pub limp: Option<String>,
@@ -161,11 +167,15 @@ pub struct Action {
     pub caption: Option<String>,
     /// A vehicle's controls from now on: `throttle` -1 (reverse) to 1, `steer` -1 (full
     /// left) to 1 (full right), `brake` and `hand_brake` 0 to 1; any left out keep their
-    /// value.
+    /// value. A bike's rider takes `steer` as the lean it is asked for, of its most.
     #[serde(default)]
     pub drive: Option<String>,
     #[serde(default)]
     pub throttle: Option<f32>,
+    /// Instead of a `throttle`, a speed to hold, km/h: the driver works the throttle and
+    /// brake for it (as long as it can: a thrown rider holds nothing).
+    #[serde(default)]
+    pub kmh: Option<f32>,
     #[serde(default)]
     pub steer: Option<f32>,
     #[serde(default)]
@@ -383,8 +393,8 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
             if a.impulse.is_none() {
                 errors.push(format!("{at}: shove wants impulse = [x, y, z] (N·s)"));
             }
-        } else if a.impulse.is_some() {
-            errors.push(format!("{at}: impulse without shove"));
+        } else if a.impulse.is_some() || a.point.is_some() {
+            errors.push(format!("{at}: impulse or point without shove"));
         }
         if let Some(id) = &a.limp {
             if scenario.thing(id) != Some(Thing::Body) {
@@ -432,9 +442,17 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
                     }
                 }
             }
-        } else if controls.iter().any(|(_, v, _)| v.is_some()) {
+            if let Some(k) = a.kmh {
+                if !(0.0..=300.0).contains(&k) {
+                    errors.push(format!("{at}: kmh {k} is outside 0 to 300"));
+                }
+                if a.throttle.is_some() || a.brake.is_some() {
+                    errors.push(format!("{at}: kmh or throttle and brake, not both"));
+                }
+            }
+        } else if controls.iter().any(|(_, v, _)| v.is_some()) || a.kmh.is_some() {
             errors.push(format!(
-                "{at}: throttle, steer, brake, hand_brake go with drive"
+                "{at}: throttle, kmh, steer, brake, hand_brake go with drive"
             ));
         }
     }

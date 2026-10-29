@@ -3,6 +3,8 @@
 //!
 //!     gmat check [FILE...]            # every problem in each file (scenario or vehicle)
 //!     gmat run [FILE...] [--publish]  # run, judge, record; all of scenarios/ when no file
+//!     gmat run FILE --trace=bike.lean,bike.steer [--every=0.1]
+//!                                     # and print those quantities as it runs
 //!
 //! A run ends pass, fail or review (its checks held, and it asks a person a question). The
 //! replays go to demo/replays as `test-<name>.bin`, listed in the lab's manifest under the
@@ -24,10 +26,35 @@ use run::Verdict;
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = args.first() else {
-        eprintln!("usage: gmat check [FILE...] | gmat run [FILE...] [--publish]");
+        eprintln!(
+            "usage: gmat check [FILE...] | gmat run [FILE...] [--publish] [--trace=Q,Q --every=S]"
+        );
         return ExitCode::from(2);
     };
     let publish = args.iter().any(|a| a == "--publish");
+    let flag = |name: &str| {
+        args.iter()
+            .find_map(|a| a.strip_prefix(&format!("--{name}=")).map(str::to_string))
+    };
+    let trace = match flag("trace") {
+        None => None,
+        // The quantities as an expression whose leaves are them, for its report of values.
+        Some(qs) => match expr::Expr::parse(
+            &qs.split(',')
+                .map(|q| format!("{q} == {q}"))
+                .collect::<Vec<_>>()
+                .join(" and "),
+        ) {
+            Ok(of) => Some(run::Trace {
+                of,
+                every: flag("every").and_then(|s| s.parse().ok()).unwrap_or(0.1),
+            }),
+            Err(e) => {
+                eprintln!("gmat: --trace: {e}");
+                return ExitCode::from(2);
+            }
+        },
+    };
     let mut files: Vec<PathBuf> = args[1..]
         .iter()
         .filter(|a| !a.starts_with("--"))
@@ -38,7 +65,7 @@ fn main() -> ExitCode {
     }
     match cmd.as_str() {
         "check" => check(&files),
-        "run" => run_all(&files, publish),
+        "run" => run_all(&files, publish, trace.as_ref()),
         _ => {
             eprintln!("gmat: unknown command {cmd:?}");
             ExitCode::from(2)
@@ -145,7 +172,7 @@ fn scene_id(path: &Path) -> String {
     format!("test-{slug}")
 }
 
-fn run_all(files: &[PathBuf], publish: bool) -> ExitCode {
+fn run_all(files: &[PathBuf], publish: bool, trace: Option<&run::Trace>) -> ExitCode {
     let out_dir = repo_root().join("demo/replays");
     let _ = std::fs::create_dir_all(&out_dir);
     let mut entries = Vec::new();
@@ -163,7 +190,7 @@ fn run_all(files: &[PathBuf], publish: bool) -> ExitCode {
             }
         };
         let sc = &checked.scenario;
-        let outcome = match run::run(&checked) {
+        let outcome = match run::run(&checked, trace) {
             Ok(o) => o,
             Err(e) => {
                 broken += 1;
