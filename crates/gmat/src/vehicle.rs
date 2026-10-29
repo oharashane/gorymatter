@@ -11,9 +11,9 @@ use glam::{Quat, Vec3};
 use oxijolt::{
     BodyId, BodySettings, BroadPhaseLayer, CollisionGroup, CollisionLayers, ConstraintId,
     DriverInput, FixedConstraint, FixedConstraintSettings, GroupFilterTableBuilder, ObjectLayer,
-    PhysicsWorld, RVec3, Shape, SpringSettings, VehicleAntiRollBar, VehicleCollisionTester,
-    VehicleDifferentialSettings, VehicleEngineSettings, VehicleId, VehicleTransmissionSettings,
-    WheelSettings, WheeledVehicleSettings, WorldSettings,
+    PhysicsWorld, RVec3, Shape, SliderConstraint, SliderConstraintSettings, SpringSettings,
+    VehicleAntiRollBar, VehicleCollisionTester, VehicleDifferentialSettings, VehicleEngineSettings,
+    VehicleId, VehicleTransmissionSettings, WheelSettings, WheeledVehicleSettings, WorldSettings,
 };
 use serde::Deserialize;
 
@@ -139,7 +139,10 @@ pub struct Gearbox {
 
 /// A panel: a box at `at` (its centre against the chassis box's centre), welded to the
 /// chassis; the weld lets go above `breaks` N, or `twist` N·m (a third of `breaks` by
-/// default).
+/// default). A panel with `crush = [travel, force]` is mounted instead on a slider along the
+/// vehicle's length: pushed back with more than `force` N it gives, up to `travel` metres,
+/// and stays where it was pushed (a crash box crushing at a steady force); its mount tears
+/// off as a weld does, from the force across it or at the end of its travel.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Panel {
@@ -150,6 +153,8 @@ pub struct Panel {
     pub breaks: f32,
     #[serde(default)]
     pub twist: Option<f32>,
+    #[serde(default)]
+    pub crush: Option<[f32; 2]>,
     #[serde(default = "olive")]
     pub colour: String,
 }
@@ -263,6 +268,14 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
         }
         positive(&format!("panel {}.mass", p.id), p.mass, &mut errors);
         positive(&format!("panel {}.breaks", p.id), p.breaks, &mut errors);
+        if let Some([travel, force]) = p.crush {
+            if !(travel > 0.0 && travel <= 1.0 && force > 0.0) {
+                errors.push(format!(
+                    "panel {}.crush: [travel 0 to 1 m, force N above 0]",
+                    p.id
+                ));
+            }
+        }
         if !COLOURS.iter().any(|(n, _)| *n == p.colour) {
             errors.push(format!(
                 "panel {}.colour {:?}: one of {}",
@@ -286,15 +299,22 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     }
 }
 
+/// How a panel is held: welded, or on a crush slider.
+#[derive(Clone, Copy)]
+pub enum Mount {
+    Weld(ConstraintId<FixedConstraint>),
+    Crush(ConstraintId<SliderConstraint>),
+}
+
 pub struct PanelBody {
     pub id: String,
     pub body: BodyId,
     /// Where the weld holds it: its centre in the chassis's frame.
     pub at: Vec3,
-    /// The weld's last forces and torques, newest last, `window` long.
+    /// The mount's last forces and torques, newest last, `window` long.
     recent: std::collections::VecDeque<(f32, f32)>,
     window: usize,
-    pub weld: Option<ConstraintId<FixedConstraint>>,
+    pub weld: Option<Mount>,
     pub breaks: f32,
     pub twist: f32,
 }
@@ -420,15 +440,31 @@ pub fn spawn(
                 .allow_sleeping(false)
                 .collision_group(collision.clone()),
         )?;
-        let weld = world.create_constraint(
-            chassis,
-            body,
-            &FixedConstraintSettings::new(
-                RVec3::new(pos.x, pos.y, pos.z),
-                (rot * Vec3::X).into(),
-                (rot * Vec3::Y).into(),
+        let point = RVec3::new(pos.x, pos.y, pos.z);
+        let weld = match p.crush {
+            None => Mount::Weld(world.create_constraint(
+                chassis,
+                body,
+                &FixedConstraintSettings::new(
+                    point,
+                    (rot * Vec3::X).into(),
+                    (rot * Vec3::Y).into(),
+                ),
+            )?),
+            Some([travel, force]) => Mount::Crush(
+                world.create_constraint(
+                    chassis,
+                    body,
+                    &SliderConstraintSettings::new(
+                        point,
+                        (rot * Vec3::Z).into(),
+                        (rot * Vec3::X).into(),
+                    )
+                    .limits(-travel, 0.0)
+                    .max_friction_force(force),
+                )?,
             ),
-        )?;
+        };
         rec.rigid(body, Kind::Box, half.into(), colour(&p.colour));
         panels.push(PanelBody {
             id: p.id.clone(),
@@ -469,14 +505,29 @@ impl Built {
     pub fn break_welds(&mut self, world: &mut PhysicsWorld) -> Vec<(String, String)> {
         let mut torn = Vec::new();
         for p in self.panels.iter_mut() {
-            let Some(weld) = p.weld else { continue };
-            let Ok(c) = world.constraint(weld) else {
-                continue;
+            let Some(mount) = p.weld else { continue };
+            let now = match mount {
+                Mount::Weld(weld) => match world.constraint(weld) {
+                    Ok(c) => (
+                        glam::Vec3::from(c.total_lambda_position()).length() / DT,
+                        glam::Vec3::from(c.total_lambda_rotation()).length() / DT,
+                    ),
+                    Err(_) => continue,
+                },
+                // Across the slider, and along it once it has run out of travel; its giving
+                // along the way is the crush, not a load on the mount.
+                Mount::Crush(slider) => match world.constraint(slider) {
+                    Ok(c) => {
+                        let [a, b] = c.total_lambda_position();
+                        let limit = c.total_lambda_position_limits();
+                        (
+                            (a * a + b * b + limit * limit).sqrt() / DT,
+                            glam::Vec3::from(c.total_lambda_rotation()).length() / DT,
+                        )
+                    }
+                    Err(_) => continue,
+                },
             };
-            let now = (
-                glam::Vec3::from(c.total_lambda_position()).length() / DT,
-                glam::Vec3::from(c.total_lambda_rotation()).length() / DT,
-            );
             p.recent.push_back(now);
             if p.recent.len() > p.window {
                 p.recent.pop_front();
@@ -486,7 +537,10 @@ impl Built {
             let force = p.recent.iter().map(|r| r.0).sum::<f32>() / n;
             let torque = p.recent.iter().map(|r| r.1).sum::<f32>() / n;
             if force > p.breaks || torque > p.twist {
-                let _ = world.remove_constraint(weld);
+                let _ = match mount {
+                    Mount::Weld(weld) => world.remove_constraint(weld),
+                    Mount::Crush(slider) => world.remove_constraint(slider),
+                };
                 p.weld = None;
                 let why = if force > p.breaks {
                     format!("{:.1} kN", force / 1000.0)
@@ -538,10 +592,20 @@ impl Built {
                     .to_degrees()
             }
             "panels" => self.panels.iter().filter(|p| p.weld.is_some()).count() as f32,
+            "crushed" => self
+                .panels
+                .iter()
+                .filter_map(|p| match p.weld {
+                    Some(Mount::Crush(c)) => {
+                        world.constraint(c).ok().map(|c| -c.current_position())
+                    }
+                    _ => None,
+                })
+                .fold(0.0, f32::max),
             "drift" => self
                 .panels
                 .iter()
-                .filter(|p| p.weld.is_some())
+                .filter(|p| matches!(p.weld, Some(Mount::Weld(_))))
                 .filter_map(|p| world.body(p.body).ok().map(|b| (p, b)))
                 .map(|(p, b)| {
                     (Vec3::from(b.position()) - (pos_of(world, self.chassis) + rot * p.at)).length()
@@ -585,6 +649,7 @@ pub const VEHICLE_QUANTITIES: &[&str] = &[
     "turned",
     "panels",
     "drift",
+    "crushed",
     "lost",
     "rpm",
     "gear",

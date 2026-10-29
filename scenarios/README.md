@@ -123,7 +123,9 @@ things (a body's pelvis, a prop's centre).
 | `up` | its up's Y: 1 upright, -1 on its roof |
 | `roll` | degrees its up is off the world's |
 | `turned` | degrees its heading is off the start's |
-| `panels` `lost` | panels still welded on, panels torn off |
+| `panels` `lost` | panels still on, panels torn off |
+| `crushed` | metres the most crushed crush-mounted panel has been pushed back |
+| `drift` | metres the farthest welded panel is from where its weld holds it |
 | `rpm` `gear` | the engine's, the gearbox's (negative is reverse) |
 | `wheels_down` | wheels touching something |
 

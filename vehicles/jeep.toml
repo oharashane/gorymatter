@@ -1,12 +1,14 @@
 # An open-top 4x4 in the Willys and CJ mould: a ladder frame and floor (the chassis), an
 # open tub, a bonnet, a fold-up windscreen and a roll bar, every piece a body of its own
-# welded to the frame and torn off when the weld carries more than its rating.
+# welded to the frame and torn off when the weld carries more than its rating. The nose is a
+# crumple zone: the bumper, grille, engine, the bonnet's front half and the front fenders
+# stand ahead of the frame on crush mounts, which give at a steady force and stay crushed.
 name = "open-top jeep"
 weld_window = 0.05                # seconds a weld's force is averaged over
-about = "An open-top 4x4: 1,164 kg, 150 N·m, four gears, its body in 21 welded pieces."
+about = "An open-top 4x4: 1,164 kg, 150 N·m, four gears, its body in 22 pieces, its nose a crumple zone."
 
 [chassis]
-size = [1.1, 0.35, 3.2]          # the frame and floor, full extents, metres
+size = [1.1, 0.35, 2.6]          # the frame and floor, full extents, metres
 mass = 800                       # kg; the panels bring it to about 1,170
 centre_of_mass = [0, -0.15, 0]   # low in the frame
 colour = "dark"
@@ -35,7 +37,9 @@ ratios = [3.3, 1.9, 1.3, 1.0]
 reverse = [-3.5]
 final = 4.9
 
-# Panels: centres against the frame's centre (its top is at y = 0.175), sizes full extents.
+# Panels: centres against the frame's centre (its top is at y = 0.175, its ends at z = ±1.3),
+# sizes full extents. `crush = [travel, force]`: metres the piece can be pushed back, at
+# newtons.
 # `breaks` is the force in newtons the weld lets go at, averaged over `weld_window` (0.1 s
 # unless the file says otherwise).
 [[panel]]
@@ -43,21 +47,31 @@ id = "engine"
 at = [0, 0.33, 1.05]
 size = [0.95, 0.3, 0.95]
 mass = 70
-breaks = 40000
+breaks = 80000
+crush = [0.3, 60000]
 
 [[panel]]
-id = "bonnet"
-at = [0, 0.51, 1.05]
-size = [1.1, 0.05, 1.0]
-mass = 18
+id = "bonnet_rear"
+at = [0, 0.51, 0.8]
+size = [1.1, 0.05, 0.5]
+mass = 9
 breaks = 6000
+
+[[panel]]
+id = "bonnet_front"
+at = [0, 0.51, 1.3]
+size = [1.1, 0.05, 0.5]
+mass = 9
+breaks = 8000
+crush = [0.3, 5000]
 
 [[panel]]
 id = "grille"
 at = [0, 0.32, 1.58]
 size = [1.0, 0.42, 0.06]
 mass = 15
-breaks = 5000
+breaks = 15000
+crush = [0.35, 12000]
 colour = "dark"
 
 [[panel]]
@@ -65,12 +79,13 @@ id = "front_bumper"
 at = [0, -0.05, 1.72]
 size = [1.5, 0.12, 0.12]
 mass = 25
-breaks = 15000
+breaks = 60000
+crush = [0.4, 40000]
 colour = "steel"
 
 [[panel]]
 id = "rear_bumper"
-at = [0, -0.05, -1.68]
+at = [0, -0.05, -1.38]
 size = [1.4, 0.12, 0.1]
 mass = 20
 breaks = 15000
@@ -81,14 +96,16 @@ id = "fender_fl"
 at = [0.72, 0.22, 1.05]
 size = [0.32, 0.05, 0.9]
 mass = 8
-breaks = 3000
+breaks = 5000
+crush = [0.3, 4000]
 
 [[panel]]
 id = "fender_fr"
 at = [-0.72, 0.22, 1.05]
 size = [0.32, 0.05, 0.9]
 mass = 8
-breaks = 3000
+breaks = 5000
+crush = [0.3, 4000]
 
 [[panel]]
 id = "fender_rl"
@@ -113,21 +130,21 @@ breaks = 12000
 
 [[panel]]
 id = "side_l"
-at = [0.55, 0.42, -0.6]
-size = [0.06, 0.5, 2.0]
+at = [0.55, 0.42, -0.42]
+size = [0.06, 0.5, 1.64]
 mass = 30
 breaks = 12000
 
 [[panel]]
 id = "side_r"
-at = [-0.55, 0.42, -0.6]
-size = [0.06, 0.5, 2.0]
+at = [-0.55, 0.42, -0.42]
+size = [0.06, 0.5, 1.64]
 mass = 30
 breaks = 12000
 
 [[panel]]
 id = "tailgate"
-at = [0, 0.42, -1.58]
+at = [0, 0.42, -1.27]
 size = [1.1, 0.5, 0.06]
 mass = 20
 breaks = 8000
@@ -190,7 +207,7 @@ colour = "black"
 
 [[panel]]
 id = "spare"
-at = [0, 0.5, -1.72]
+at = [0, 0.5, -1.41]
 size = [0.62, 0.62, 0.2]
 mass = 20
 breaks = 4000
