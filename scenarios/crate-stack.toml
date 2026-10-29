@@ -1,0 +1,31 @@
+name = "a stack of crates stands still"
+about = "Four 40 kg crates stacked; nothing touches them. Stacking must be stable."
+seconds = 5
+
+[[box]]
+id = "c1"
+at = [0, 0.25, 0]
+size = [0.5, 0.5, 0.5]
+mass = 40
+
+[[box]]
+id = "c2"
+at = [0, 0.75, 0]
+size = [0.5, 0.5, 0.5]
+mass = 40
+
+[[box]]
+id = "c3"
+at = [0, 1.25, 0]
+size = [0.5, 0.5, 0.5]
+mass = 40
+
+[[box]]
+id = "top"
+at = [0, 1.75, 0]
+size = [0.5, 0.5, 0.5]
+mass = 40
+
+[[expect]]
+that = "top.travelled < 0.02 and top.turned < 2"
+when = "always"

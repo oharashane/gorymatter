@@ -1614,6 +1614,17 @@ pub fn run(out_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         ));
     }
     if only.is_none() {
+        // The scenario runs `gm run` recorded (kind "test") stay listed beside the demo's.
+        if sub.is_none() {
+            if let Ok(tests) = std::fs::read_to_string(out_dir.join("tests.jsonl")) {
+                entries.extend(
+                    tests
+                        .lines()
+                        .filter(|l| !l.trim().is_empty())
+                        .map(String::from),
+                );
+            }
+        }
         let manifest = format!("{{\"scenes\":[{}]}}\n", entries.join(",\n"));
         std::fs::write(out_dir.join("manifest.json"), manifest)?;
         println!("manifest.json written with {} scenes", entries.len());

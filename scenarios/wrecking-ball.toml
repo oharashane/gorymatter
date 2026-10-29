@@ -1,0 +1,27 @@
+name = "a ball knocks a standing zombie over"
+about = "A 60 kg ball at 7 m/s into the city zombie on the standing controller."
+seconds = 5
+review = "Does the fall look physical, not thrown?"
+
+[[body]]
+id = "z"
+model = "city-zombie"
+drive = "stand"
+
+[[ball]]
+id = "ball"
+at = [-4, 1.0, 0]
+radius = 0.3
+mass = 60
+velocity = [7, 0, 0]
+
+[[expect]]
+that = "z.standing == 1"
+when = "at 0.3"
+
+[[expect]]
+that = "z.standing == 0"
+when = "by 2.5"
+
+[[expect]]
+that = "ball.speed < 7"

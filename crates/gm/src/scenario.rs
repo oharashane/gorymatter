@@ -1,0 +1,337 @@
+//! The scenario file: a small world, what happens in it and when, and what must hold. TOML,
+//! so a person or a model can write one from the example in `scenarios/README.md`; `check`
+//! says everything wrong with a file at once, by field, before anything is simulated.
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use serde::Deserialize;
+
+use crate::expr::{Expr, When};
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Scenario {
+    /// A short name, the page's title.
+    pub name: String,
+    /// What the scenario is about, a sentence or two.
+    #[serde(default)]
+    pub about: String,
+    /// How long it runs, seconds.
+    pub seconds: f32,
+    /// A question for the owner. A run whose checks pass ends `review`, not `pass`, until
+    /// someone has watched it.
+    #[serde(default)]
+    pub review: Option<String>,
+    /// A flat floor at y = 0 (on unless `floor = false`).
+    #[serde(default = "yes")]
+    pub floor: bool,
+    #[serde(default, rename = "box")]
+    pub boxes: Vec<BoxSpec>,
+    #[serde(default, rename = "ball")]
+    pub balls: Vec<BallSpec>,
+    #[serde(default, rename = "body")]
+    pub bodies: Vec<BodySpec>,
+    #[serde(default, rename = "do")]
+    pub actions: Vec<Action>,
+    #[serde(default, rename = "expect")]
+    pub expects: Vec<Expect>,
+    #[serde(default)]
+    pub camera: Option<Camera>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// A box: `size` is its full extent, metres; `mass` 0 (the default) makes it static.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoxSpec {
+    pub id: String,
+    pub at: [f32; 3],
+    pub size: [f32; 3],
+    #[serde(default)]
+    pub mass: f32,
+    /// Turned about the vertical, degrees.
+    #[serde(default)]
+    pub turn: f32,
+    #[serde(default)]
+    pub velocity: [f32; 3],
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BallSpec {
+    pub id: String,
+    pub at: [f32; 3],
+    pub radius: f32,
+    #[serde(default)]
+    pub mass: f32,
+    #[serde(default)]
+    pub velocity: [f32; 3],
+}
+
+/// A body from `bodies/<model>.gmbd`, standing at `at` facing `heading` (degrees, 0 is +Z,
+/// 90 is +X). `drive` is `limp` (motors off), `stand` (the hand-written standing
+/// controller) or a policy in `policies/<model>/`, by name, which walks toward `walk`
+/// (degrees; the body's heading when left out).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BodySpec {
+    pub id: String,
+    pub model: String,
+    #[serde(default = "stand")]
+    pub drive: String,
+    #[serde(default)]
+    pub at: [f32; 3],
+    #[serde(default)]
+    pub heading: f32,
+    #[serde(default)]
+    pub walk: Option<f32>,
+}
+
+fn stand() -> String {
+    "stand".into()
+}
+
+/// One thing that happens at `at` seconds: exactly one of the verbs.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Action {
+    pub at: f32,
+    /// An impulse on a body's chest or a prop's centre, N·s, by `impulse`.
+    #[serde(default)]
+    pub shove: Option<String>,
+    #[serde(default)]
+    pub impulse: Option<[f32; 3]>,
+    /// A body's motors off for good.
+    #[serde(default)]
+    pub limp: Option<String>,
+    /// A walking body's new heading, degrees, by `heading`.
+    #[serde(default)]
+    pub turn: Option<String>,
+    #[serde(default)]
+    pub heading: Option<f32>,
+    /// A line on the replay.
+    #[serde(default)]
+    pub caption: Option<String>,
+}
+
+/// A condition (`that`, see `expr`) and when it must hold (`when`: `end`, the default,
+/// `always`, `ever`, `at T`, `by T`, `from T`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Expect {
+    pub that: String,
+    #[serde(default)]
+    pub when: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Camera {
+    pub target: [f32; 3],
+    pub distance: f32,
+    pub height: f32,
+    #[serde(default)]
+    pub follow: bool,
+}
+
+/// What a scenario's ids name: a body or a prop.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Thing {
+    Body,
+    Prop,
+}
+
+/// A checked scenario and its expectations, parsed.
+pub struct Checked {
+    pub scenario: Scenario,
+    pub expects: Vec<(Expr, When)>,
+}
+
+impl Scenario {
+    pub fn thing(&self, id: &str) -> Option<Thing> {
+        if self.bodies.iter().any(|b| b.id == id) {
+            Some(Thing::Body)
+        } else if self.boxes.iter().any(|b| b.id == id) || self.balls.iter().any(|b| b.id == id) {
+            Some(Thing::Prop)
+        } else {
+            None
+        }
+    }
+}
+
+/// The body file a model names: `bodies/<model>.gmbd`, or the path itself if it is one.
+pub fn model_path(model: &str) -> String {
+    if model.ends_with(".gmbd") {
+        model.to_string()
+    } else {
+        format!("bodies/{model}.gmbd")
+    }
+}
+
+/// The policy file a body's drive names.
+pub fn policy_path(model: &str, drive: &str) -> String {
+    if drive.ends_with(".gmpl") {
+        drive.to_string()
+    } else {
+        let stem = Path::new(model)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| model.to_string());
+        format!("policies/{stem}/{drive}.gmpl")
+    }
+}
+
+/// Reads and checks a scenario file, returning every problem found, not just the first.
+pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
+    let text = std::fs::read_to_string(path).map_err(|e| vec![format!("cannot read: {e}")])?;
+    let scenario: Scenario = toml::from_str(&text).map_err(|e| vec![e.to_string()])?;
+    let mut errors = Vec::new();
+    let root = lab::motion::repo_root();
+    if !(scenario.seconds > 0.0 && scenario.seconds <= 120.0) {
+        errors.push(format!(
+            "seconds: {} is not between 0 and 120",
+            scenario.seconds
+        ));
+    }
+    let mut ids = HashSet::new();
+    let all_ids = scenario
+        .bodies
+        .iter()
+        .map(|b| (&b.id, "body"))
+        .chain(scenario.boxes.iter().map(|b| (&b.id, "box")))
+        .chain(scenario.balls.iter().map(|b| (&b.id, "ball")));
+    for (id, what) in all_ids {
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            errors.push(format!(
+                "{what} id {id:?}: letters, digits and _ only (it is used in `that`)"
+            ));
+        }
+        if id == "time" || id == "dist" {
+            errors.push(format!("{what} id {id:?} is a reserved word"));
+        }
+        if !ids.insert(id.clone()) {
+            errors.push(format!("{what} id {id:?} is used twice"));
+        }
+    }
+    for b in &scenario.boxes {
+        if b.size.iter().any(|s| *s <= 0.0) {
+            errors.push(format!("box {}: size must be positive", b.id));
+        }
+        if b.mass < 0.0 {
+            errors.push(format!("box {}: mass must be 0 (static) or more", b.id));
+        }
+    }
+    for b in &scenario.balls {
+        if b.radius <= 0.0 {
+            errors.push(format!("ball {}: radius must be positive", b.id));
+        }
+        if b.mass < 0.0 {
+            errors.push(format!("ball {}: mass must be 0 (static) or more", b.id));
+        }
+    }
+    for b in &scenario.bodies {
+        let model = model_path(&b.model);
+        if !root.join(&model).exists() {
+            errors.push(format!("body {}: no body file {model}", b.id));
+        }
+        if b.drive != "limp" && b.drive != "stand" {
+            let policy = policy_path(&b.model, &b.drive);
+            if !root.join(&policy).exists() {
+                errors.push(format!(
+                    "body {}: drive {:?} is not limp, stand, or a policy ({policy} is missing)",
+                    b.id, b.drive
+                ));
+            }
+        }
+    }
+    for (i, a) in scenario.actions.iter().enumerate() {
+        let at = format!("do #{} (at {} s)", i + 1, a.at);
+        if a.at < 0.0 || a.at > scenario.seconds {
+            errors.push(format!("{at}: outside 0..{} s", scenario.seconds));
+        }
+        let verbs = [
+            a.shove.is_some(),
+            a.limp.is_some(),
+            a.turn.is_some(),
+            a.caption.is_some(),
+        ]
+        .iter()
+        .filter(|v| **v)
+        .count();
+        if verbs != 1 {
+            errors.push(format!(
+                "{at}: one of shove, limp, turn, caption (found {verbs})"
+            ));
+        }
+        if let Some(id) = &a.shove {
+            if scenario.thing(id).is_none() {
+                errors.push(format!("{at}: shove {id:?}: no such body or prop"));
+            }
+            if a.impulse.is_none() {
+                errors.push(format!("{at}: shove wants impulse = [x, y, z] (N·s)"));
+            }
+        } else if a.impulse.is_some() {
+            errors.push(format!("{at}: impulse without shove"));
+        }
+        if let Some(id) = &a.limp {
+            if scenario.thing(id) != Some(Thing::Body) {
+                errors.push(format!("{at}: limp {id:?}: no such body"));
+            }
+        }
+        if let Some(id) = &a.turn {
+            match scenario.bodies.iter().find(|b| &b.id == id) {
+                Some(b) if b.drive == "limp" || b.drive == "stand" => {
+                    errors.push(format!("{at}: turn {id:?}: only a walking body turns"))
+                }
+                Some(_) => {}
+                None => errors.push(format!("{at}: turn {id:?}: no such body")),
+            }
+            if a.heading.is_none() {
+                errors.push(format!("{at}: turn wants heading = degrees"));
+            }
+        } else if a.heading.is_some() {
+            errors.push(format!("{at}: heading without turn"));
+        }
+    }
+    let mut expects = Vec::new();
+    for (i, e) in scenario.expects.iter().enumerate() {
+        let at = format!("expect #{} ({:?})", i + 1, e.that);
+        let expr = match Expr::parse(&e.that) {
+            Ok(x) => x,
+            Err(err) => {
+                errors.push(format!("{at}: {err}"));
+                continue;
+            }
+        };
+        for problem in expr.problems(&scenario) {
+            errors.push(format!("{at}: {problem}"));
+        }
+        let when = match When::parse(e.when.as_deref().unwrap_or("end")) {
+            Ok(w) => w,
+            Err(err) => {
+                errors.push(format!("{at}: {err}"));
+                continue;
+            }
+        };
+        if let Some(t) = when.time() {
+            if t < 0.0 || t > scenario.seconds {
+                errors.push(format!("{at}: when is outside 0..{} s", scenario.seconds));
+            }
+        }
+        expects.push((expr, when));
+    }
+    if scenario.expects.is_empty() && scenario.review.is_none() {
+        errors.push(
+            "no expect and no review: say what must hold, or what to look at, or both".into(),
+        );
+    }
+    if errors.is_empty() {
+        Ok(Checked { scenario, expects })
+    } else {
+        Err(errors)
+    }
+}

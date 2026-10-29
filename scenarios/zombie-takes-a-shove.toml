@@ -1,0 +1,21 @@
+name = "a walking zombie takes a shove"
+about = "The city zombie walks on its 16_15 walker and is shoved from the side at 2 s."
+seconds = 7
+review = "Does the stagger look like a zombie's, and does it keep walking?"
+
+[[body]]
+id = "z"
+model = "city-zombie"
+drive = "walk-16_15"
+
+[[do]]
+at = 2.0
+shove = "z"
+impulse = [60, 0, 0]
+
+[[expect]]
+that = "z.standing == 1"
+when = "end"
+
+[[expect]]
+that = "z.travelled > 1.5"

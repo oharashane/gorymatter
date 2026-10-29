@@ -1,0 +1,30 @@
+name = "three zombies walk into a wall"
+about = "Three city zombies on three walkers, side by side, a wall 4 m ahead."
+seconds = 10
+review = "Do they press against the wall and pile up believably?"
+
+[[body]]
+id = "a"
+model = "city-zombie"
+drive = "walk-16_15"
+at = [-1.2, 0, 0]
+
+[[body]]
+id = "b"
+model = "city-zombie"
+drive = "walk-12_01"
+
+[[body]]
+id = "c"
+model = "city-zombie"
+drive = "walk-104_02"
+at = [1.2, 0, 0]
+
+[[box]]
+id = "wall"
+at = [0, 1, 4.5]
+size = [6, 2, 0.3]
+
+[[expect]]
+that = "a.z < 4.3 and b.z < 4.3 and c.z < 4.3"
+when = "always"

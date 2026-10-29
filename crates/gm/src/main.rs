@@ -1,0 +1,287 @@
+//! `gm`: the kit's command line. Scenarios first (D-14): small worlds in text files, run
+//! headless, judged, and recorded for the lab page.
+//!
+//!     gm check [FILE...]            # every problem in each file, nothing simulated
+//!     gm run [FILE...] [--publish]  # run, judge, record; all of scenarios/ when no file
+//!
+//! A run ends pass, fail or review (its checks held, and it asks a person a question). The
+//! replays go to demo/replays as `test-<name>.bin`, listed in the lab's manifest under the
+//! kind "test"; `--publish` copies them to the darkoak lab page. The exit code is 1 when
+//! any scenario failed or would not load.
+
+mod expr;
+mod run;
+mod scenario;
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use lab::motion::repo_root;
+use run::Verdict;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some(cmd) = args.first() else {
+        eprintln!("usage: gm check [FILE...] | gm run [FILE...] [--publish]");
+        return ExitCode::from(2);
+    };
+    let publish = args.iter().any(|a| a == "--publish");
+    let mut files: Vec<PathBuf> = args[1..]
+        .iter()
+        .filter(|a| !a.starts_with("--"))
+        .map(PathBuf::from)
+        .collect();
+    if files.is_empty() {
+        files = all_scenarios();
+    }
+    match cmd.as_str() {
+        "check" => check(&files),
+        "run" => run_all(&files, publish),
+        _ => {
+            eprintln!("gm: unknown command {cmd:?}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn all_scenarios() -> Vec<PathBuf> {
+    let root = repo_root();
+    let dir = root.canonicalize().unwrap_or(root).join("scenarios");
+    let mut out: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .map(|rd| {
+            rd.filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort();
+    out
+}
+
+/// A path as short as it can be shown: under the working directory when it is.
+fn shown(p: &Path) -> String {
+    std::env::current_dir()
+        .ok()
+        .and_then(|d| p.strip_prefix(d).ok().map(|r| r.display().to_string()))
+        .unwrap_or_else(|| p.display().to_string())
+}
+
+fn check(files: &[PathBuf]) -> ExitCode {
+    let mut bad = 0;
+    for f in files {
+        match scenario::load(f) {
+            Ok(c) => println!(
+                "{}: ok ({} s, {} bodies, {} props, {} actions, {} checks{})",
+                shown(f),
+                c.scenario.seconds,
+                c.scenario.bodies.len(),
+                c.scenario.boxes.len() + c.scenario.balls.len(),
+                c.scenario.actions.len(),
+                c.expects.len(),
+                if c.scenario.review.is_some() {
+                    ", for review"
+                } else {
+                    ""
+                }
+            ),
+            Err(errors) => {
+                bad += 1;
+                println!("{}: {} problem(s)", shown(f), errors.len());
+                for e in errors {
+                    println!("  - {e}");
+                }
+            }
+        }
+    }
+    if bad > 0 {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// A scenario's id on the page: `test-` and its file's stem.
+fn scene_id(path: &Path) -> String {
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let slug: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    format!("test-{slug}")
+}
+
+fn run_all(files: &[PathBuf], publish: bool) -> ExitCode {
+    let out_dir = repo_root().join("demo/replays");
+    let _ = std::fs::create_dir_all(&out_dir);
+    let mut entries = Vec::new();
+    let (mut pass, mut fail, mut review, mut broken) = (0, 0, 0, 0);
+    for f in files {
+        let checked = match scenario::load(f) {
+            Ok(c) => c,
+            Err(errors) => {
+                broken += 1;
+                println!("✗ {}: does not load", shown(f));
+                for e in errors {
+                    println!("  - {e}");
+                }
+                continue;
+            }
+        };
+        let sc = &checked.scenario;
+        let outcome = match run::run(&checked) {
+            Ok(o) => o,
+            Err(e) => {
+                broken += 1;
+                println!("✗ {}: {e}", shown(f));
+                continue;
+            }
+        };
+        let mark = match outcome.verdict {
+            Verdict::Pass => {
+                pass += 1;
+                "✓"
+            }
+            Verdict::Fail => {
+                fail += 1;
+                "✗"
+            }
+            Verdict::Review => {
+                review += 1;
+                "?"
+            }
+        };
+        println!(
+            "{mark} {} — {} ({:.2} ms a step)",
+            sc.name,
+            outcome.verdict.word(),
+            outcome.step_ms
+        );
+        let mut lines = Vec::new();
+        for j in &outcome.judged {
+            let line = format!(
+                "{} {} {}: {} at {:.2} s",
+                if j.held { "✓" } else { "✗" },
+                j.that,
+                j.when.describe(),
+                if j.values.is_empty() {
+                    "unread".to_string()
+                } else {
+                    j.values.clone()
+                },
+                j.at
+            );
+            println!("    {line}");
+            lines.push(line);
+        }
+        if let Some(q) = &sc.review {
+            println!("    ? {q}");
+            lines.push(format!("For review: {q}"));
+        }
+        let id = scene_id(f);
+        let file = format!("{id}.bin");
+        let bytes = match outcome.recorder.write(&out_dir.join(&file)) {
+            Ok(b) => b,
+            Err(e) => {
+                broken += 1;
+                println!("    cannot write the replay: {e}");
+                continue;
+            }
+        };
+        let mut blurb = String::new();
+        if !sc.about.is_empty() {
+            blurb.push_str(&sc.about);
+            blurb.push(' ');
+        }
+        blurb.push_str(&format!(
+            "Scenario {}, {}: {}",
+            f.file_name()
+                .map(|n| n.to_string_lossy())
+                .unwrap_or_default(),
+            outcome.verdict.word(),
+            lines.join("; ")
+        ));
+        let body = sc
+            .bodies
+            .first()
+            .map(|b| scenario::model_path(&b.model))
+            .unwrap_or_default();
+        let (target, distance, height, follow) = outcome.camera;
+        let captions: serde_json::Value =
+            serde_json::from_str(&outcome.recorder.captions_json()).unwrap_or_default();
+        entries.push(serde_json::json!({
+            "id": id,
+            "title": format!("{mark} {}", sc.name),
+            "file": file,
+            "text": format!("{id}.txt"),
+            "bytes": bytes,
+            "frames": outcome.recorder.frames(),
+            "blurb": blurb,
+            "body": body,
+            "kind": "test",
+            "verdict": outcome.verdict.word(),
+            "clip": "",
+            "reach": null,
+            "clip_speed": null,
+            "speed": null,
+            "camera": {"target": target, "distance": distance, "height": height, "follow": follow},
+            "captions": captions,
+        }));
+    }
+    if let Err(e) = merge_manifest(&out_dir, entries) {
+        println!("cannot update the manifest: {e}");
+        broken += 1;
+    }
+    println!("{pass} pass, {fail} fail, {review} for review, {broken} broken");
+    if publish {
+        let ok = std::process::Command::new(repo_root().join("demo/publish-lab.sh"))
+            .status()
+            .is_ok_and(|s| s.success());
+        if !ok {
+            println!("publishing failed");
+            broken += 1;
+        }
+    }
+    if fail + broken > 0 {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// The lab's manifest with these scenarios' scenes in place of their last runs, and
+/// `tests.jsonl` beside it (every test scene, one a line) for `lab demo` to keep when it
+/// rewrites the manifest.
+fn merge_manifest(
+    dir: &Path,
+    entries: Vec<serde_json::Value>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let path = dir.join("manifest.json");
+    let mut scenes: Vec<serde_json::Value> = match std::fs::read_to_string(&path) {
+        Ok(text) => serde_json::from_str::<serde_json::Value>(&text)?["scenes"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
+    let new_ids: Vec<&str> = entries.iter().filter_map(|e| e["id"].as_str()).collect();
+    scenes.retain(|s| !new_ids.contains(&s["id"].as_str().unwrap_or("")));
+    scenes.extend(entries.iter().cloned());
+    let lines: Vec<String> = scenes
+        .iter()
+        .filter(|s| s["kind"] == "test")
+        .map(|s| s.to_string())
+        .collect();
+    std::fs::write(dir.join("tests.jsonl"), lines.join("\n") + "\n")?;
+    let body: Vec<String> = scenes.iter().map(|s| s.to_string()).collect();
+    std::fs::write(&path, format!("{{\"scenes\":[{}]}}\n", body.join(",\n")))?;
+    Ok(())
+}

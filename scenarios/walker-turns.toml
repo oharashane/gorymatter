@@ -1,0 +1,21 @@
+name = "a walker told to turn right"
+about = "The city zombie walks ahead, then is told to head 90° right (+X) at 3 s."
+seconds = 9
+review = "Does the turn look like a zombie's?"
+
+[[body]]
+id = "z"
+model = "city-zombie"
+drive = "walk-16_15"
+
+[[do]]
+at = 3.0
+turn = "z"
+heading = 90
+
+[[expect]]
+that = "z.x > 1"
+
+[[expect]]
+that = "z.standing == 1"
+when = "always"

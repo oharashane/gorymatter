@@ -1,0 +1,16 @@
+name = "a limp zombie drops and comes to rest"
+about = "The city zombie, motors off, dropped from a metre up."
+seconds = 4
+
+[[body]]
+id = "z"
+model = "city-zombie"
+drive = "limp"
+at = [0, 1, 0]
+
+[[expect]]
+that = "z.height < 0.4"
+when = "by 2"
+
+[[expect]]
+that = "z.speed < 0.3"

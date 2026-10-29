@@ -1,0 +1,86 @@
+# Scenarios
+
+A scenario is a small world in a text file: what is in it, what happens and when, and what
+must hold. `gm` runs it headless, judges it, and records it as a replay on the lab page
+(kind "scenario tests"), where the owner can watch it and say whether it looks right.
+
+    gm check [FILE...]             # every problem in each file; nothing is simulated
+    gm run [FILE...] [--publish]   # run, judge, record; every file here when none is given
+
+A run ends **pass** (every check held), **fail** (one did not; the replay is captioned with
+the moment and the values), or **review** (every check held and the file asks a person a
+question). The exit code is 1 when anything failed or would not load.
+
+## The file
+
+```toml
+name = "a walking zombie takes a shove"      # the page's title
+about = "The city zombie is shoved at 2 s."  # a sentence for the page
+seconds = 7                                  # how long it runs (up to 120)
+review = "Does the stagger look right?"      # optional: a question for the owner
+floor = true                                 # a flat floor at y = 0 (the default)
+
+[[body]]                  # a body from bodies/<model>.gmbd
+id = "z"                  # letters, digits, _; used in the checks
+model = "city-zombie"
+drive = "walk-16_15"      # limp, stand (the hand-written controller), or a policy in
+                          # policies/<model>/ by name
+at = [0, 0, 0]            # where its feet are, metres (x, y up, z)
+heading = 0               # degrees: 0 faces +z, 90 faces +x
+walk = 0                  # a walker's heading, degrees (its heading when left out)
+
+[[box]]                   # size is the full extent; mass 0 (the default) is static
+id = "wall"
+at = [0, 1, 4.5]
+size = [6, 2, 0.3]
+mass = 0
+turn = 0                  # degrees about the vertical
+velocity = [0, 0, 0]
+
+[[ball]]
+id = "ball"
+at = [-4, 1, 0]
+radius = 0.3
+mass = 60
+velocity = [7, 0, 0]
+
+[[do]]                    # one verb each: shove, limp, turn, caption
+at = 2.0
+shove = "z"               # an impulse on a body's chest or a prop's centre
+impulse = [60, 0, 0]      # N·s
+
+[[do]]
+at = 3.0
+turn = "z"                # a walker's new heading
+heading = 90
+
+[[expect]]
+that = "z.standing == 1 and z.travelled > 1.5"
+when = "end"              # end (default), always, ever, at T, by T, from T
+```
+
+Bodies settle for half a second on the standing controller before time 0.
+
+## Checks
+
+Comparisons (`< <= > >= == !=`) of numbers, joined with `and` and `or`; `+ - * /` and
+parentheses work. `time` is the seconds since the start; `dist(a, b)` the metres between two
+things (a body's pelvis, a prop's centre).
+
+| a body's | |
+|---|---|
+| `x` `y` `z` | its pelvis, metres |
+| `height` | the pelvis over the floor as a share of standing |
+| `upright` | the chest's up: 1 upright, 0 on its side, -1 upside down |
+| `head` | the head's height, metres |
+| `speed` | the pelvis's, m/s |
+| `travelled` | metres along the floor from where it started |
+| `standing` | 1 when upright with its head at four fifths of standing height, else 0 |
+
+| a prop's | |
+|---|---|
+| `x` `y` `z` | its centre, metres |
+| `speed` | m/s |
+| `travelled` | metres along the floor from where it started |
+| `up` | its up's Y: 1 as placed, -1 upside down |
+| `turned` | degrees from how it started |
