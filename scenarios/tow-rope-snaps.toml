@@ -1,0 +1,31 @@
+name = "a tow rope snaps"
+about = "The jeep is tied to a concrete post by a rope rated for 12 kN and pulls away at full throttle."
+seconds = 6
+review = "Does the snap look sudden, and does the jeep lurch forward when it goes?"
+
+[[vehicle]]
+id = "j"
+model = "jeep"
+
+[[box]]
+id = "post"
+at = [0, 0.6, -5]
+size = [0.4, 1.2, 0.4]
+
+[[rope]]
+id = "tow"
+from = "j"
+from_at = [0, -0.05, -1.75]
+to = "post"
+to_at = [0, 0.3, 0.2]
+length = 3.2
+breaks = 12000
+
+[[do]]
+at = 0.5
+drive = "j"
+throttle = 1
+
+[[expect]]
+that = "tow.broken == 1"
+when = "by 4"

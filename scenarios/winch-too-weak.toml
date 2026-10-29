@@ -1,0 +1,29 @@
+name = "a winch too weak for its load stalls"
+about = "A 2,000 kg block on a winch that pulls at most 5 kN: it cannot lift 19.6 kN of block."
+seconds = 6
+
+[[box]]
+id = "block"
+at = [0, 0.5, 0]
+size = [1, 1, 1]
+mass = 2000
+
+[[rope]]
+id = "hook"
+from = "world"
+from_at = [0, 8, 0]
+to = "block"
+to_at = [0, 0.5, 0]
+pull = 5000
+
+[[do]]
+at = 0.5
+winch = "hook"
+speed = -0.5
+
+[[expect]]
+that = "block.y < 0.55"
+when = "always"
+
+[[expect]]
+that = "hook.length > 6"

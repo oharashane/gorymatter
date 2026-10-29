@@ -1,0 +1,36 @@
+name = "a winch lifts a crate"
+about = "A 200 kg crate on a rope from a fixed point 8 m up; the winch reels in at half a metre a second from 1 s, pulling at most 5 kN."
+seconds = 14
+review = "Does the crate lift and swing like a hanging weight?"
+
+[[box]]
+id = "crate"
+at = [0, 0.3, 0]
+size = [0.6, 0.6, 0.6]
+mass = 200
+
+[[rope]]
+id = "hook"
+from = "world"
+from_at = [0.4, 8, 0]
+to = "crate"
+to_at = [0, 0.3, 0]
+pull = 5000
+
+[[do]]
+at = 1
+winch = "hook"
+speed = -0.5
+
+[[do]]
+at = 12
+winch = "hook"
+speed = 0
+
+[[expect]]
+that = "crate.y > 3"
+when = "by 12"
+
+[[expect]]
+that = "hook.tension < 5500"
+when = "always"

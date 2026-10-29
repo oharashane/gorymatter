@@ -50,7 +50,17 @@ model = "jeep"
 at = [0, 0, 0]            # the ground under its chassis's centre
 heading = 0
 
-[[do]]                    # one verb each: shove, limp, turn, drive, caption
+[[rope]]                  # tied at time 0; pulls when taut, never pushes
+id = "tow"
+from = "j"                # a body (its chest), a prop, a vehicle, or "world"
+from_at = [0, 0, -1.75]   # in that thing's own frame (in the world for "world")
+to = "crate"
+to_at = [0, 0, 0.5]
+length = 5.5              # its span at time 0 when left out
+breaks = 12000            # N of tension it snaps at (never, when left out)
+pull = 20000              # N its winch pulls at most (the default); past that it stalls
+
+[[do]]                    # one verb each: shove, limp, turn, drive, winch, caption
 at = 2.0
 shove = "z"               # an impulse on a body's chest or a prop's centre
 impulse = [60, 0, 0]      # N·s
@@ -67,6 +77,11 @@ throttle = 1              # -1 (reverse) to 1
 steer = 0                 # -1 full left to 1 full right
 brake = 0                 # 0 to 1
 hand_brake = 0            # 0 to 1
+
+[[do]]
+at = 1
+winch = "tow"             # a rope's winch from now: m/s, negative reels in, 0 stops
+speed = -0.5
 
 [[expect]]
 that = "z.standing == 1 and z.travelled > 1.5"
@@ -112,6 +127,19 @@ things (a body's pelvis, a prop's centre).
 | `rpm` `gear` | the engine's, the gearbox's (negative is reverse) |
 | `wheels_down` | wheels touching something |
 
-The replay is captioned with the controls as they change, every panel torn off (with the
+| a rope's | |
+|---|---|
+| `length` | metres, as the winch has it |
+| `tension` | N in the last step |
+| `span` | metres between its ends now |
+| `broken` | 1 once it has snapped |
+
+A rope is Jolt's distance constraint with no shortest length. oxijolt ties no constraint to
+a ragdoll's part, so a rope with a body's end pulls by impulses of its own instead (equal
+and opposite at its ends before each step, `crates/gmat/src/rope.rs`); dragging a limp
+zombie on 4 m, its span stays under 4.4 m.
+
+The replay is captioned with the controls and winches as they change, every rope that
+snaps, every panel torn off (with the
 weld's force and the speed just before), every body that goes down, and every check that
 fails, at the moment it fails.

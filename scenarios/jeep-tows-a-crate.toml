@@ -1,0 +1,34 @@
+name = "the jeep tows a crate"
+about = "A 300 kg crate on a 5.5 m rope behind the jeep, which pulls away at 60% throttle."
+seconds = 12
+review = "Does the rope take up and the crate drag and bump like a dead weight?"
+
+[[vehicle]]
+id = "j"
+model = "jeep"
+
+[[box]]
+id = "crate"
+at = [0, 0.5, -7.2]
+size = [1, 1, 1]
+mass = 300
+
+[[rope]]
+id = "tow"
+from = "j"
+from_at = [0, -0.05, -1.75]
+to = "crate"
+to_at = [0, 0, 0.5]
+length = 5.5
+
+[[do]]
+at = 0.5
+drive = "j"
+throttle = 0.6
+
+[[expect]]
+that = "crate.travelled > 8"
+
+[[expect]]
+that = "tow.broken == 0"
+when = "always"

@@ -34,6 +34,8 @@ pub struct Scenario {
     pub bodies: Vec<BodySpec>,
     #[serde(default, rename = "vehicle")]
     pub vehicles: Vec<VehicleSpec>,
+    #[serde(default, rename = "rope")]
+    pub ropes: Vec<RopeSpec>,
     #[serde(default, rename = "do")]
     pub actions: Vec<Action>,
     #[serde(default, rename = "expect")]
@@ -106,6 +108,32 @@ pub struct VehicleSpec {
     pub heading: f32,
 }
 
+/// A rope from a point on one thing to a point on another, each in the thing's own frame
+/// (`from_at`, `to_at`; a body's is its chest's), or `world` for a fixed point (then the
+/// `_at` is in the world). Tied at time 0, `length` long (its span then when left out); it
+/// snaps above `breaks` N (never when left out), and its winch pulls at most `pull` N.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RopeSpec {
+    pub id: String,
+    pub from: String,
+    #[serde(default)]
+    pub from_at: [f32; 3],
+    pub to: String,
+    #[serde(default)]
+    pub to_at: [f32; 3],
+    #[serde(default)]
+    pub length: Option<f32>,
+    #[serde(default)]
+    pub breaks: Option<f32>,
+    #[serde(default = "winch_pull")]
+    pub pull: f32,
+}
+
+fn winch_pull() -> f32 {
+    20000.0
+}
+
 fn stand() -> String {
     "stand".into()
 }
@@ -144,6 +172,11 @@ pub struct Action {
     pub brake: Option<f32>,
     #[serde(default)]
     pub hand_brake: Option<f32>,
+    /// A rope's winch runs at `speed` m/s from now: negative reels in, 0 stops it.
+    #[serde(default)]
+    pub winch: Option<String>,
+    #[serde(default)]
+    pub speed: Option<f32>,
 }
 
 /// A condition (`that`, see `expr`) and when it must hold (`when`: `end`, the default,
@@ -172,6 +205,7 @@ pub enum Thing {
     Body,
     Prop,
     Vehicle,
+    Rope,
 }
 
 /// A checked scenario and its expectations, parsed.
@@ -186,6 +220,8 @@ impl Scenario {
             Some(Thing::Body)
         } else if self.vehicles.iter().any(|v| v.id == id) {
             Some(Thing::Vehicle)
+        } else if self.ropes.iter().any(|r| r.id == id) {
+            Some(Thing::Rope)
         } else if self.boxes.iter().any(|b| b.id == id) || self.balls.iter().any(|b| b.id == id) {
             Some(Thing::Prop)
         } else {
@@ -234,6 +270,7 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
         .iter()
         .map(|b| (&b.id, "body"))
         .chain(scenario.vehicles.iter().map(|v| (&v.id, "vehicle")))
+        .chain(scenario.ropes.iter().map(|r| (&r.id, "rope")))
         .chain(scenario.boxes.iter().map(|b| (&b.id, "box")))
         .chain(scenario.balls.iter().map(|b| (&b.id, "ball")));
     for (id, what) in all_ids {
@@ -242,7 +279,7 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
                 "{what} id {id:?}: letters, digits and _ only (it is used in `that`)"
             ));
         }
-        if id == "time" || id == "dist" {
+        if id == "time" || id == "dist" || id == "world" {
             errors.push(format!("{what} id {id:?} is a reserved word"));
         }
         if !ids.insert(id.clone()) {
@@ -291,6 +328,33 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
             }
         }
     }
+    for r in &scenario.ropes {
+        for end in [&r.from, &r.to] {
+            let ok = end == "world"
+                || matches!(
+                    scenario.thing(end),
+                    Some(Thing::Body | Thing::Prop | Thing::Vehicle)
+                );
+            if !ok {
+                errors.push(format!(
+                    "rope {}: {end:?} is not world, a body, a prop or a vehicle",
+                    r.id
+                ));
+            }
+        }
+        if r.from == "world" && r.to == "world" {
+            errors.push(format!("rope {}: both ends in the world", r.id));
+        }
+        if r.length.is_some_and(|l| !(l > 0.0)) {
+            errors.push(format!("rope {}: length must be positive", r.id));
+        }
+        if r.breaks.is_some_and(|b| !(b > 0.0)) {
+            errors.push(format!("rope {}: breaks must be positive", r.id));
+        }
+        if !(r.pull > 0.0) {
+            errors.push(format!("rope {}: pull must be positive", r.id));
+        }
+    }
     for (i, a) in scenario.actions.iter().enumerate() {
         let at = format!("do #{} (at {} s)", i + 1, a.at);
         if a.at < 0.0 || a.at > scenario.seconds {
@@ -302,13 +366,14 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
             a.turn.is_some(),
             a.caption.is_some(),
             a.drive.is_some(),
+            a.winch.is_some(),
         ]
         .iter()
         .filter(|v| **v)
         .count();
         if verbs != 1 {
             errors.push(format!(
-                "{at}: one of shove, limp, turn, caption, drive (found {verbs})"
+                "{at}: one of shove, limp, turn, caption, drive, winch (found {verbs})"
             ));
         }
         if let Some(id) = &a.shove {
@@ -339,6 +404,16 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
             }
         } else if a.heading.is_some() {
             errors.push(format!("{at}: heading without turn"));
+        }
+        if let Some(id) = &a.winch {
+            if scenario.thing(id) != Some(Thing::Rope) {
+                errors.push(format!("{at}: winch {id:?}: no such rope"));
+            }
+            if a.speed.is_none() {
+                errors.push(format!("{at}: winch wants speed = m/s (negative reels in)"));
+            }
+        } else if a.speed.is_some() {
+            errors.push(format!("{at}: speed without winch"));
         }
         let controls = [
             ("throttle", a.throttle, -1.0),

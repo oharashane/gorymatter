@@ -10,6 +10,7 @@
 //! any scenario failed or would not load.
 
 mod expr;
+mod rope;
 mod run;
 mod scenario;
 mod vehicle;

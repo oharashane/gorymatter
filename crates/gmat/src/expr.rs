@@ -8,7 +8,8 @@
 //! (degrees from how it started). A vehicle's: x, y, z (its chassis), speed, kmh, forward
 //! (m/s along its nose, negative reversing), travelled, up, roll (degrees its up is off the
 //! world's), turned (degrees its heading is off the start's), panels (still welded), lost
-//! (torn off), rpm, gear, wheels_down (wheels touching something).
+//! (torn off), rpm, gear, wheels_down (wheels touching something). A rope's: length (as
+//! the winch has it), tension (N), span (metres between its ends), broken (1 once snapped).
 
 use crate::scenario::{Scenario, Thing};
 
@@ -443,6 +444,11 @@ impl Expr {
                     Some(Thing::Body) if !BODY_QUANTITIES.contains(&q.as_str()) => out.push(
                         format!("{id}.{q}: a body has {}", BODY_QUANTITIES.join(", ")),
                     ),
+                    Some(Thing::Rope) if !crate::rope::ROPE_QUANTITIES.contains(&q.as_str()) => out
+                        .push(format!(
+                            "{id}.{q}: a rope has {}",
+                            crate::rope::ROPE_QUANTITIES.join(", ")
+                        )),
                     Some(Thing::Vehicle)
                         if !crate::vehicle::VEHICLE_QUANTITIES.contains(&q.as_str()) =>
                     {
@@ -458,8 +464,8 @@ impl Expr {
                 },
                 Num::Dist(a, b) => {
                     for id in [a, b] {
-                        if scenario.thing(&id).is_none() {
-                            out.push(format!("dist: {id}: no such body or prop"));
+                        if matches!(scenario.thing(&id), None | Some(Thing::Rope)) {
+                            out.push(format!("dist: {id}: no such body, prop or vehicle"));
                         }
                     }
                 }

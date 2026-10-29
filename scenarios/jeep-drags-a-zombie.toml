@@ -1,0 +1,33 @@
+name = "the jeep drags a zombie"
+about = "A limp city zombie tied by the chest to the jeep's rear on a 4 m rope; the jeep pulls away at half throttle."
+seconds = 10
+review = "Does the body drag, bounce and roll like a body?"
+
+[[vehicle]]
+id = "j"
+model = "jeep"
+
+[[body]]
+id = "z"
+model = "city-zombie"
+drive = "limp"
+at = [0, 0, -5.5]
+
+[[rope]]
+id = "tow"
+from = "j"
+from_at = [0, -0.05, -1.75]
+to = "z"
+length = 4
+
+[[do]]
+at = 0.5
+drive = "j"
+throttle = 0.5
+
+[[expect]]
+that = "z.travelled > 10"
+
+[[expect]]
+that = "tow.span < 4.4"
+when = "always"

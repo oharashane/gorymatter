@@ -142,6 +142,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   each run pass, fail or review and records it as `demo/replays/test-*.bin` with kind
   "test" in the manifest (and `tests.jsonl`, which `lab demo` keeps when it rewrites the
   manifest). Add a scenario for every behaviour worth keeping; a failing one is a finding.
+- Vehicles are TOML files in `vehicles/` (`vehicles/README.md`): Jolt's wheeled vehicle on a
+  chassis body, panels as welded bodies in the vehicle's collision group and on layer 2
+  (`vehicle::PANEL`), which the wheels' casts (layer 3) ignore; welds are judged on force
+  averaged over `weld_window`. Scenario worlds come from `gmat::vehicle::new_world`, not
+  `lab::world::new_world`, for those layers. Ropes (`rope.rs`) are distance constraints,
+  or impulses when an end is a ragdoll's part (oxijolt refuses constraints on those).
 - `LAB_RSI` (training only) starts that share of a floor get-up's episodes partway through
   the capture, posed and turned as it was (`root 2`'s per-frame pelvis rotation), with the
   tracker starting there and an episode ending once the pelvis is 0.4 of standing below

@@ -17,6 +17,7 @@ use lab::replay::{Kind, Recorder, colour};
 use lab::world::{DT, floor};
 
 use crate::expr::{Expr, Measure, When};
+use crate::rope::{Anchor, Rope};
 use crate::scenario::{Checked, model_path, policy_path};
 use crate::vehicle;
 
@@ -90,6 +91,7 @@ struct World<'a> {
     actors: &'a [Actor],
     props: &'a [Prop],
     vehicles: &'a [(String, vehicle::Built)],
+    ropes: &'a [Rope],
     time: f32,
 }
 
@@ -161,6 +163,9 @@ impl Measure for World<'_> {
         }
         if let Some((_, v)) = self.vehicles.iter().find(|(v, _)| v == id) {
             return v.get(self.world, q);
+        }
+        if let Some(r) = self.ropes.iter().find(|r| r.id == id) {
+            return r.get(self.world, q);
         }
         f32::NAN
     }
@@ -367,6 +372,31 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
     for a in actors.iter_mut() {
         a.start = State::read(&world, &a.body).pos[h::PELVIS];
     }
+    // Ropes, tied now that everything has settled.
+    let mut ropes: Vec<Rope> = Vec::new();
+    for r in &sc.ropes {
+        let anchor = |name: &str, at: [f32; 3]| -> Anchor {
+            let at = Vec3::from(at);
+            if name == "world" {
+                return Anchor::World(at);
+            }
+            if let Some(a) = actors.iter().find(|a| a.id == name) {
+                return Anchor::On(a.body.parts[h::CHEST], at);
+            }
+            if let Some((_, v)) = vehicles.iter().find(|(v, _)| v == name) {
+                return Anchor::On(v.chassis, at);
+            }
+            let p = props
+                .iter()
+                .find(|p| p.id == name)
+                .expect("a checked rope end");
+            Anchor::On(p.body, at)
+        };
+        let ends = [anchor(&r.from, r.from_at), anchor(&r.to, r.to_at)];
+        ropes.push(Rope::tie(
+            &mut world, &mut rec, &r.id, ends, r.length, r.breaks, r.pull,
+        )?);
+    }
     if !sc.about.is_empty() {
         rec.caption(0.0, sc.about.clone());
     }
@@ -458,6 +488,19 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
                     rec.caption(t, format!("{id}: {}", said.join(", ")));
                 }
             }
+            if let (Some(id), Some(speed)) = (&a.winch, a.speed) {
+                if let Some(r) = ropes.iter_mut().find(|r| &r.id == id) {
+                    r.speed = speed;
+                }
+                rec.caption(
+                    t,
+                    match speed {
+                        s if s < 0.0 => format!("{id}: winch reels in at {:.2} m/s", -s),
+                        s if s > 0.0 => format!("{id}: winch pays out at {s:.2} m/s"),
+                        _ => format!("{id}: winch stops"),
+                    },
+                );
+            }
             if let Some(text) = &a.caption {
                 rec.caption(t, text.clone());
             }
@@ -469,6 +512,7 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
                 actors: &actors,
                 props: &props,
                 vehicles: &vehicles,
+                ropes: &ropes,
                 time: t,
             };
             for w in watches.iter_mut() {
@@ -492,6 +536,9 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
         if tick.is_multiple_of(STRIDE) {
             for (_, v) in &vehicles {
                 v.pose_wheels(&world, &mut rec);
+            }
+            for r in &ropes {
+                r.pose(&world, &mut rec);
             }
             rec.capture(&world);
         }
@@ -517,11 +564,22 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
                 }
             }
         }
+        for r in ropes.iter_mut() {
+            r.before_step(&mut world);
+        }
         // Speeds before the step, for a crash's caption: after it the vehicle has stopped.
         let speeds: Vec<f32> = vehicles.iter().map(|(_, v)| v.get(&world, "kmh")).collect();
         let s0 = std::time::Instant::now();
         assert!(world.step(DT)?.is_complete());
         stepping += s0.elapsed();
+        for r in ropes.iter_mut() {
+            if let Some(tension) = r.after_step(&mut world) {
+                rec.caption(
+                    t + DT,
+                    format!("{}: snaps at {:.1} kN", r.id, tension / 1000.0),
+                );
+            }
+        }
         for ((id, v), speed) in vehicles.iter_mut().zip(&speeds) {
             for (panel, why) in v.break_welds(&mut world) {
                 rec.caption(
