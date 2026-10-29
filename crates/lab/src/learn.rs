@@ -692,6 +692,10 @@ pub fn episodes_with(
         let mut decisions = 0u32;
         let mut err = 0.0;
         let (mut top_tall, mut top_up) = (0.0f32, -1.0f32);
+        // The two at once: the highest pelvis with the chest 0.9 upright, and the most
+        // upright chest with the pelvis 0.85 high (a get-up's feet are both together).
+        let (mut tall_upright, mut up_tall) = (0.0f32, -1.0f32);
+        let mut end: (f32, f32);
         loop {
             let action = match pilot.as_mut() {
                 Some(p) => p.decide(&obs).to_vec(),
@@ -703,6 +707,13 @@ pub fn episodes_with(
             let (tall, up) = env.posture_now();
             top_tall = top_tall.max(tall);
             top_up = top_up.max(up);
+            if up >= 0.9 {
+                tall_upright = tall_upright.max(tall);
+            }
+            if tall >= 0.85 {
+                up_tall = up_tall.max(up);
+            }
+            end = (tall, up);
             if s.done {
                 break;
             }
@@ -712,7 +723,9 @@ pub fn episodes_with(
         let went = env.pelvis().z;
         if std::env::var_os("LAB_TRACE").is_some() {
             eprintln!(
-                "episode {i} (seed {seed}): {secs:.1} s, {went:.2} m, highest {top_tall:.2} of standing, most upright {top_up:.2}{}",
+                "episode {i} (seed {seed}): {secs:.1} s, {went:.2} m, highest {top_tall:.2} of standing, most upright {top_up:.2}; highest while upright {tall_upright:.2}, most upright while high {up_tall:.2}; at the end {:.2} and {:.2}{}",
+                end.0,
+                end.1,
                 if env.climbed() { ", climbed" } else { "" }
             );
         }

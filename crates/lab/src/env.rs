@@ -132,8 +132,8 @@ const STOOD_HEIGHT: f32 = 0.85;
 const STOOD_UP: f32 = 0.9;
 const STOOD: f32 = 20.0;
 /// A get-up tracking a capture's rise: the pelvis term is `exp(-ROOT_K × off²)` in shares
-/// of standing height and of the up vector's Y, so a fifth off is worth 0.73 and half off
-/// 0.14.
+/// of standing height times the same in the up vector's Y, so a fifth off in one is worth
+/// 0.73 and half off 0.14.
 const ROOT_K: f32 = 8.0;
 /// A get-up on a floor clip runs the clip's length and this long after it, seconds, to be
 /// seen standing.
@@ -142,6 +142,8 @@ const GETUP_AFTER: f32 = 4.0;
 /// below the capture's (shares of standing height), so sitting while the capture rises
 /// is a dead end rather than ten seconds of pose reward.
 const GETUP_BEHIND: f32 = 0.4;
+/// And when the pelvis's up is this much less upright than the capture's (its world Y).
+const GETUP_TILTED: f32 = 0.6;
 /// Over: the pelvis below this share of its standing height over the ground, or the chest
 /// leaning past this.
 const FALLEN_HEIGHT: f32 = 0.5;
@@ -745,8 +747,11 @@ impl Env {
                 // in the right shape as for standing (2026-10-28, three runs that sat up
                 // and never stood).
                 let pelvis_up = (state.rot[h::PELVIS] * Vec3::Y).y;
-                let root = 0.6 * (-ROOT_K * (tall - h_ref) * (tall - h_ref)).exp()
-                    + 0.4 * (-ROOT_K * (pelvis_up - up_ref) * (pelvis_up - up_ref)).exp();
+                // The two multiplied, not added: added, the height alone paid 0.6, and one
+                // run lifted its hips to 0.93 of standing head down, the chest pointing at
+                // the floor (2026-10-28 evening).
+                let root = (-ROOT_K * (tall - h_ref) * (tall - h_ref)).exp()
+                    * (-ROOT_K * (pelvis_up - up_ref) * (pelvis_up - up_ref)).exp();
                 if tall >= STOOD_HEIGHT && up >= STOOD_UP && !self.got_up {
                     self.got_up = true;
                     self.got_up_at = self.tick;
@@ -891,7 +896,10 @@ impl Env {
                     .tracker
                     .as_ref()
                     .and_then(|t| t.root_reference())
-                    .is_some_and(|[h_ref, _]| tall < h_ref - GETUP_BEHIND);
+                    .is_some_and(|[h_ref, up_ref]| {
+                        let pelvis_up = (state.rot[h::PELVIS] * Vec3::Y).y;
+                        tall < h_ref - GETUP_BEHIND || pelvis_up < up_ref - GETUP_TILTED
+                    });
             if fallen || behind || self.tick >= self.episode_ticks {
                 done = true;
                 break;
