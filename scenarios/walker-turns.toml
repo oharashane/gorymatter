@@ -1,5 +1,5 @@
-name = "a walker told to turn right"
-about = "The city zombie walks ahead, then is told to head 90° right (+X) at 3 s."
+name = "a walker told to turn left"
+about = "The city zombie walks ahead, then is told to head 90° left (+X) at 3 s."
 seconds = 9
 review = "Does the turn look like a zombie's?"
 

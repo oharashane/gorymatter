@@ -425,6 +425,7 @@
     var g;
     if (body.kind === 0) g = new THREE.BoxGeometry(body.dims[0] * 2, body.dims[1] * 2, body.dims[2] * 2);
     else if (body.kind === 1) g = flat(new THREE.CapsuleGeometry(body.dims[1], body.dims[0] * 2, 2, 8));
+    else if (body.kind === 5) g = flat(new THREE.CylinderGeometry(body.dims[1], body.dims[1], body.dims[0] * 2, 14));
     else g = flat(new THREE.SphereGeometry(body.dims[0], 10, 7));
     geometryCache[key] = g;
     return g;

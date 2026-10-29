@@ -1,0 +1,30 @@
+name = "the jeep brakes from speed"
+about = "Full throttle for seven seconds, then off the throttle and full brake."
+seconds = 13
+
+[[vehicle]]
+id = "j"
+model = "jeep"
+
+[[do]]
+at = 0.5
+drive = "j"
+throttle = 1
+
+[[do]]
+at = 7.5
+drive = "j"
+throttle = 0
+brake = 1
+
+[[expect]]
+that = "j.kmh > 35"
+when = "at 7.5"
+
+[[expect]]
+that = "j.speed < 0.3"
+when = "at 11"
+
+[[expect]]
+that = "j.roll < 8 and j.lost == 0"
+when = "always"

@@ -5,7 +5,10 @@
 //! side, -1 upside down), head (the head's height, metres), speed (m/s), travelled
 //! (metres along the floor from the start), standing (1 when upright and the head is at four
 //! fifths of standing, else 0). A prop's: x, y, z, speed, travelled, up (its up's Y), turned
-//! (degrees from how it started).
+//! (degrees from how it started). A vehicle's: x, y, z (its chassis), speed, kmh, forward
+//! (m/s along its nose, negative reversing), travelled, up, roll (degrees its up is off the
+//! world's), turned (degrees its heading is off the start's), panels (still welded), lost
+//! (torn off), rpm, gear, wheels_down (wheels touching something).
 
 use crate::scenario::{Scenario, Thing};
 
@@ -440,6 +443,14 @@ impl Expr {
                     Some(Thing::Body) if !BODY_QUANTITIES.contains(&q.as_str()) => out.push(
                         format!("{id}.{q}: a body has {}", BODY_QUANTITIES.join(", ")),
                     ),
+                    Some(Thing::Vehicle)
+                        if !crate::vehicle::VEHICLE_QUANTITIES.contains(&q.as_str()) =>
+                    {
+                        out.push(format!(
+                            "{id}.{q}: a vehicle has {}",
+                            crate::vehicle::VEHICLE_QUANTITIES.join(", ")
+                        ))
+                    }
                     Some(Thing::Prop) if !PROP_QUANTITIES.contains(&q.as_str()) => out.push(
                         format!("{id}.{q}: a prop has {}", PROP_QUANTITIES.join(", ")),
                     ),

@@ -14,10 +14,11 @@ use lab::learn::{self, ACT_LEN, Pilot};
 use lab::motion::repo_root;
 use lab::policy::Policy;
 use lab::replay::{Kind, Recorder, colour};
-use lab::world::{DT, floor, new_world};
+use lab::world::{DT, floor};
 
 use crate::expr::{Expr, Measure, When};
 use crate::scenario::{Checked, model_path, policy_path};
+use crate::vehicle;
 
 /// Ticks under the hand-written standing controller before time 0, as the crowd and the
 /// training environment settle a spawned body.
@@ -88,6 +89,7 @@ struct World<'a> {
     world: &'a PhysicsWorld,
     actors: &'a [Actor],
     props: &'a [Prop],
+    vehicles: &'a [(String, vehicle::Built)],
     time: f32,
 }
 
@@ -100,6 +102,13 @@ impl World<'_> {
             return self
                 .world
                 .body(p.body)
+                .map(|b| Vec3::from(b.position()))
+                .unwrap_or(Vec3::NAN);
+        }
+        if let Some((_, v)) = self.vehicles.iter().find(|(v, _)| v == id) {
+            return self
+                .world
+                .body(v.chassis)
                 .map(|b| Vec3::from(b.position()))
                 .unwrap_or(Vec3::NAN);
         }
@@ -149,6 +158,9 @@ impl Measure for World<'_> {
                 "turned" => rot.angle_between(pr.start_rot).to_degrees(),
                 _ => f32::NAN,
             };
+        }
+        if let Some((_, v)) = self.vehicles.iter().find(|(v, _)| v == id) {
+            return v.get(self.world, q);
         }
         f32::NAN
     }
@@ -203,7 +215,7 @@ fn shape_box(size: [f32; 3]) -> Shape {
 pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
     let sc = &checked.scenario;
     let root = repo_root();
-    let mut world = new_world(2)?;
+    let mut world = vehicle::new_world(2)?;
     let mut rec = Recorder::new(DT * STRIDE as f32, 0.002);
     let mut ground = Vec::new();
     if sc.floor {
@@ -263,6 +275,22 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
             start: Vec3::from(b.at),
             start_rot: Quat::IDENTITY,
         });
+    }
+    // Vehicles, each its own collision group so its panels and chassis ignore each other.
+    let mut vehicles: Vec<(String, vehicle::Built)> = Vec::new();
+    for (i, v) in sc.vehicles.iter().enumerate() {
+        let file =
+            vehicle::load(&root.join(vehicle::model_path(&v.model))).map_err(|e| e.join("; "))?;
+        let built = vehicle::spawn(
+            &mut world,
+            &mut rec,
+            &file,
+            1 + i as u32,
+            Vec3::from(v.at),
+            v.heading,
+        )?;
+        rec.caption(0.0, format!("{}: {}", v.id, file.name));
+        vehicles.push((v.id.clone(), built));
     }
     // Policies first, so the pilots can borrow them for the run.
     let mut policies: Vec<Policy> = Vec::new();
@@ -399,6 +427,37 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
                 }
                 rec.caption(t, format!("{id} turns to {heading:.0}°"));
             }
+            if let Some(id) = &a.drive {
+                if let Some((_, v)) = vehicles.iter_mut().find(|(v, _)| v == id) {
+                    let mut input = v.input;
+                    input.forward = a.throttle.unwrap_or(input.forward);
+                    input.right = a.steer.unwrap_or(input.right);
+                    input.brake = a.brake.unwrap_or(input.brake);
+                    input.hand_brake = a.hand_brake.unwrap_or(input.hand_brake);
+                    v.set_input(&mut world, input);
+                    let mut said = Vec::new();
+                    if input.forward != 0.0 {
+                        said.push(format!("throttle {:.0}%", input.forward * 100.0));
+                    }
+                    if input.right != 0.0 {
+                        said.push(format!(
+                            "steer {:.0}% {}",
+                            input.right.abs() * 100.0,
+                            if input.right > 0.0 { "right" } else { "left" }
+                        ));
+                    }
+                    if input.brake > 0.0 {
+                        said.push(format!("brake {:.0}%", input.brake * 100.0));
+                    }
+                    if input.hand_brake > 0.0 {
+                        said.push("hand brake".into());
+                    }
+                    if said.is_empty() {
+                        said.push("off the pedals".into());
+                    }
+                    rec.caption(t, format!("{id}: {}", said.join(", ")));
+                }
+            }
             if let Some(text) = &a.caption {
                 rec.caption(t, text.clone());
             }
@@ -409,6 +468,7 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
                 world: &world,
                 actors: &actors,
                 props: &props,
+                vehicles: &vehicles,
                 time: t,
             };
             for w in watches.iter_mut() {
@@ -430,6 +490,9 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
             a.was_standing = now;
         }
         if tick.is_multiple_of(STRIDE) {
+            for (_, v) in &vehicles {
+                v.pose_wheels(&world, &mut rec);
+            }
             rec.capture(&world);
         }
         if tick == ticks {
@@ -454,9 +517,19 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
                 }
             }
         }
+        // Speeds before the step, for a crash's caption: after it the vehicle has stopped.
+        let speeds: Vec<f32> = vehicles.iter().map(|(_, v)| v.get(&world, "kmh")).collect();
         let s0 = std::time::Instant::now();
         assert!(world.step(DT)?.is_complete());
         stepping += s0.elapsed();
+        for ((id, v), speed) in vehicles.iter_mut().zip(&speeds) {
+            for (panel, why) in v.break_welds(&mut world) {
+                rec.caption(
+                    t + DT,
+                    format!("{id}: {panel} torn off ({why}, at {speed:.0} km/h)"),
+                );
+            }
+        }
     }
     let _ = started;
     let judged: Vec<Judged> = watches
@@ -487,6 +560,7 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
                 .iter()
                 .map(|a| a.start)
                 .chain(props.iter().map(|p| p.start))
+                .chain(vehicles.iter().map(|(_, v)| v.start))
                 .collect();
             let n = points.len().max(1) as f32;
             let mid = points.iter().copied().sum::<Vec3>() / n;
@@ -494,7 +568,7 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
                 .iter()
                 .map(|p| p.distance(mid))
                 .fold(0.0f32, f32::max);
-            let follow = actors.len() == 1 && props.is_empty();
+            let follow = actors.len() + vehicles.len() == 1 && props.is_empty();
             ([mid.x, 0.9, mid.z], (spread * 2.2).max(5.0), 2.0, follow)
         }
     };

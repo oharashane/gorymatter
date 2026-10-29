@@ -18,7 +18,8 @@
 //! kind 0 is a box (a, b, c = half extents), 1 a capsule along Y (a = half height of the
 //! cylinder, b = radius), 2 a sphere (a = radius), 3 a soft mesh whose vertices are in every
 //! frame (a = vertices, b = faces), 4 a rigid mesh from the mesh table (a = its index),
-//! posed like a box. Flag bit 0 marks a static body, whose pose is written once in the
+//! posed like a box, 5 a cylinder along Y (a = half height, b = radius: a wheel, posed by
+//! the caller each frame, not read from a body). Flag bit 0 marks a static body, whose pose is written once in the
 //! table. Positions are 16-bit integers in units of `pos_scale` metres, so 0.002 covers
 //! ±65 m at 2 mm. Version 1 had no mesh table and no kind 4; version 2 had no low-poly
 //! copy after each mesh (`LOW_POLY_FACES`, the page's "low poly" toggle).
@@ -37,6 +38,8 @@ pub enum Kind {
     Sphere,
     /// A rigid mesh: the index into the recorder's mesh table.
     Mesh(u32),
+    /// A cylinder along Y: a = half height, b = radius.
+    Cylinder,
 }
 
 enum Tracked {
@@ -54,6 +57,15 @@ enum Tracked {
         colour: u8,
         vertices: usize,
         faces: Vec<[u32; 3]>,
+        since: usize,
+    },
+    /// A shape with no body (a vehicle's wheel): its pose is set by `set_pose` before each
+    /// capture.
+    Posed {
+        kind: Kind,
+        colour: u8,
+        dims: [f32; 3],
+        pose: (Vec3, Quat),
         since: usize,
     },
 }
@@ -139,6 +151,25 @@ impl Recorder {
             fixed: Some((b.position().into(), b.rotation().into())),
             since: self.frames.len(),
         });
+    }
+
+    /// A shape with no body, posed by `set_pose`; returns the handle to pose it by.
+    pub fn posed(&mut self, kind: Kind, dims: [f32; 3], colour: u8) -> usize {
+        self.bodies.push(Tracked::Posed {
+            kind,
+            colour,
+            dims,
+            pose: (Vec3::ZERO, Quat::IDENTITY),
+            since: self.frames.len(),
+        });
+        self.bodies.len() - 1
+    }
+
+    /// Where a `posed` shape is for the next capture.
+    pub fn set_pose(&mut self, handle: usize, position: Vec3, rotation: Quat) {
+        if let Some(Tracked::Posed { pose, .. }) = self.bodies.get_mut(handle) {
+            *pose = (position, rotation);
+        }
     }
 
     /// A soft body whose vertices are recorded every frame; `faces` index them.
@@ -236,6 +267,17 @@ impl Recorder {
                         r(o.w),
                     ]);
                 }
+                Tracked::Posed { pose: (p, o), .. } => {
+                    frame.extend_from_slice(&[
+                        q(p.x),
+                        q(p.y),
+                        q(p.z),
+                        r(o.x),
+                        r(o.y),
+                        r(o.z),
+                        r(o.w),
+                    ]);
+                }
                 Tracked::Soft { id, vertices, .. } => {
                     let vs = world
                         .soft_body(*id)
@@ -295,6 +337,7 @@ impl Recorder {
                         Kind::Capsule => 1,
                         Kind::Sphere => 2,
                         Kind::Mesh(_) => 4,
+                        Kind::Cylinder => 5,
                     };
                     out.extend_from_slice(&[kind, *colour, fixed.is_some() as u8, 0]);
                     for d in dims {
@@ -304,6 +347,21 @@ impl Recorder {
                         for v in [p.x, p.y, p.z, r.x, r.y, r.z, r.w] {
                             out.extend_from_slice(&v.to_le_bytes());
                         }
+                    }
+                }
+                Tracked::Posed {
+                    kind, colour, dims, ..
+                } => {
+                    let kind = match kind {
+                        Kind::Box => 0u8,
+                        Kind::Capsule => 1,
+                        Kind::Sphere => 2,
+                        Kind::Mesh(_) => 4,
+                        Kind::Cylinder => 5,
+                    };
+                    out.extend_from_slice(&[kind, *colour, 0, 0]);
+                    for d in dims {
+                        out.extend_from_slice(&d.to_le_bytes());
                     }
                 }
                 Tracked::Soft {
@@ -331,7 +389,7 @@ impl Recorder {
             for body in &self.bodies {
                 let (since, count) = match body {
                     Tracked::Rigid { fixed: Some(_), .. } => continue,
-                    Tracked::Rigid { since, .. } => (*since, 7),
+                    Tracked::Rigid { since, .. } | Tracked::Posed { since, .. } => (*since, 7),
                     Tracked::Soft {
                         since, vertices, ..
                     } => (*since, vertices * 3),

@@ -44,7 +44,13 @@ radius = 0.3
 mass = 60
 velocity = [7, 0, 0]
 
-[[do]]                    # one verb each: shove, limp, turn, caption
+[[vehicle]]               # a vehicle from vehicles/<model>.toml, no input to start
+id = "j"
+model = "jeep"
+at = [0, 0, 0]            # the ground under its chassis's centre
+heading = 0
+
+[[do]]                    # one verb each: shove, limp, turn, drive, caption
 at = 2.0
 shove = "z"               # an impulse on a body's chest or a prop's centre
 impulse = [60, 0, 0]      # N·s
@@ -53,6 +59,14 @@ impulse = [60, 0, 0]      # N·s
 at = 3.0
 turn = "z"                # a walker's new heading
 heading = 90
+
+[[do]]
+at = 0.5
+drive = "j"               # a vehicle's controls; any left out keep their value
+throttle = 1              # -1 (reverse) to 1
+steer = 0                 # -1 full left to 1 full right
+brake = 0                 # 0 to 1
+hand_brake = 0            # 0 to 1
 
 [[expect]]
 that = "z.standing == 1 and z.travelled > 1.5"
@@ -84,3 +98,20 @@ things (a body's pelvis, a prop's centre).
 | `travelled` | metres along the floor from where it started |
 | `up` | its up's Y: 1 as placed, -1 upside down |
 | `turned` | degrees from how it started |
+
+| a vehicle's | |
+|---|---|
+| `x` `y` `z` | its chassis's centre, metres |
+| `speed` `kmh` | m/s, km/h |
+| `forward` | m/s along its nose (negative reversing) |
+| `travelled` | metres along the floor from where it started |
+| `up` | its up's Y: 1 upright, -1 on its roof |
+| `roll` | degrees its up is off the world's |
+| `turned` | degrees its heading is off the start's |
+| `panels` `lost` | panels still welded on, panels torn off |
+| `rpm` `gear` | the engine's, the gearbox's (negative is reverse) |
+| `wheels_down` | wheels touching something |
+
+The replay is captioned with the controls as they change, every panel torn off (with the
+weld's force and the speed just before), every body that goes down, and every check that
+fails, at the moment it fails.

@@ -1,7 +1,7 @@
 //! `gmat`: the kit's command line. Scenarios first (D-14): small worlds in text files, run
 //! headless, judged, and recorded for the lab page.
 //!
-//!     gmat check [FILE...]            # every problem in each file, nothing simulated
+//!     gmat check [FILE...]            # every problem in each file (scenario or vehicle)
 //!     gmat run [FILE...] [--publish]  # run, judge, record; all of scenarios/ when no file
 //!
 //! A run ends pass, fail or review (its checks held, and it asks a person a question). The
@@ -12,6 +12,7 @@
 mod expr;
 mod run;
 mod scenario;
+mod vehicle;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -69,12 +70,36 @@ fn shown(p: &Path) -> String {
 fn check(files: &[PathBuf]) -> ExitCode {
     let mut bad = 0;
     for f in files {
+        // A vehicle file is checked as one.
+        if std::fs::read_to_string(f).is_ok_and(|t| t.contains("[chassis]")) {
+            match vehicle::load(f) {
+                Ok(v) => {
+                    let mass = v.chassis.mass + v.panels.iter().map(|p| p.mass).sum::<f32>();
+                    println!(
+                        "{}: ok, {} ({mass:.0} kg, {} panels): {}",
+                        shown(f),
+                        v.name,
+                        v.panels.len(),
+                        v.about
+                    );
+                }
+                Err(errors) => {
+                    bad += 1;
+                    println!("{}: {} problem(s)", shown(f), errors.len());
+                    for e in errors {
+                        println!("  - {e}");
+                    }
+                }
+            }
+            continue;
+        }
         match scenario::load(f) {
             Ok(c) => println!(
-                "{}: ok ({} s, {} bodies, {} props, {} actions, {} checks{})",
+                "{}: ok ({} s, {} bodies, {} vehicles, {} props, {} actions, {} checks{})",
                 shown(f),
                 c.scenario.seconds,
                 c.scenario.bodies.len(),
+                c.scenario.vehicles.len(),
                 c.scenario.boxes.len() + c.scenario.balls.len(),
                 c.scenario.actions.len(),
                 c.expects.len(),

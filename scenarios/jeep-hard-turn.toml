@@ -1,0 +1,22 @@
+name = "the jeep turns hard at speed"
+about = "Full throttle for seven seconds, then full right lock with the throttle held."
+seconds = 12
+review = "Does it slide, lift two wheels or roll, and does that look believable for a tall 4x4?"
+
+[[vehicle]]
+id = "j"
+model = "jeep"
+
+[[do]]
+at = 0.5
+drive = "j"
+throttle = 1
+
+[[do]]
+at = 7.5
+drive = "j"
+steer = 1
+
+[[expect]]
+that = "j.turned > 60"
+when = "ever"

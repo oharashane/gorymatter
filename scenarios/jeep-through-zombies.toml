@@ -1,0 +1,57 @@
+name = "the jeep drives through a group of zombies"
+about = "Full throttle at six city zombies standing 25 m ahead."
+seconds = 9
+review = "Do the zombies go down and over like bodies hit by a car?"
+
+[[vehicle]]
+id = "j"
+model = "jeep"
+
+[[body]]
+id = "z1"
+model = "city-zombie"
+at = [-0.8, 0, 25]
+heading = 180
+
+[[body]]
+id = "z2"
+model = "city-zombie"
+at = [0.6, 0, 25.5]
+heading = 160
+
+[[body]]
+id = "z3"
+model = "city-zombie"
+at = [-0.2, 0, 27]
+heading = 200
+
+[[body]]
+id = "z4"
+model = "city-zombie"
+at = [1.4, 0, 27.5]
+heading = 180
+
+[[body]]
+id = "z5"
+model = "city-zombie"
+at = [-1.5, 0, 28]
+heading = 170
+
+[[body]]
+id = "z6"
+model = "city-zombie"
+at = [0.3, 0, 29.5]
+heading = 190
+
+[[do]]
+at = 0.5
+drive = "j"
+throttle = 1
+
+[[expect]]
+that = "z1.standing + z2.standing + z3.standing + z4.standing + z5.standing + z6.standing <= 2"
+when = "ever"
+
+[[expect]]
+that = "j.roll < 45"
+when = "always"

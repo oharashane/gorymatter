@@ -1,0 +1,22 @@
+name = "the jeep accelerates in a straight line"
+about = "Full throttle from rest for eight seconds on flat ground."
+seconds = 9
+
+[[vehicle]]
+id = "j"
+model = "jeep"
+
+[[do]]
+at = 0.5
+drive = "j"
+throttle = 1
+
+[[expect]]
+that = "j.kmh > 40"
+
+[[expect]]
+that = "j.roll < 6 and j.lost == 0"
+when = "always"
+
+[[expect]]
+that = "j.turned < 3"

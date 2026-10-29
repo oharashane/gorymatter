@@ -32,6 +32,8 @@ pub struct Scenario {
     pub balls: Vec<BallSpec>,
     #[serde(default, rename = "body")]
     pub bodies: Vec<BodySpec>,
+    #[serde(default, rename = "vehicle")]
+    pub vehicles: Vec<VehicleSpec>,
     #[serde(default, rename = "do")]
     pub actions: Vec<Action>,
     #[serde(default, rename = "expect")]
@@ -73,7 +75,7 @@ pub struct BallSpec {
 }
 
 /// A body from `bodies/<model>.gmbd`, standing at `at` facing `heading` (degrees, 0 is +Z,
-/// 90 is +X). `drive` is `limp` (motors off), `stand` (the hand-written standing
+/// 90 is +X, which is to the left of +Z). `drive` is `limp` (motors off), `stand` (the hand-written standing
 /// controller) or a policy in `policies/<model>/`, by name, which walks toward `walk`
 /// (degrees; the body's heading when left out).
 #[derive(Debug, Deserialize)]
@@ -89,6 +91,19 @@ pub struct BodySpec {
     pub heading: f32,
     #[serde(default)]
     pub walk: Option<f32>,
+}
+
+/// A vehicle from `vehicles/<model>.toml`, on the ground at `at` (the point under its
+/// chassis's centre), facing `heading` degrees as a body does. It starts with no input.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VehicleSpec {
+    pub id: String,
+    pub model: String,
+    #[serde(default)]
+    pub at: [f32; 3],
+    #[serde(default)]
+    pub heading: f32,
 }
 
 fn stand() -> String {
@@ -116,6 +131,19 @@ pub struct Action {
     /// A line on the replay.
     #[serde(default)]
     pub caption: Option<String>,
+    /// A vehicle's controls from now on: `throttle` -1 (reverse) to 1, `steer` -1 (full
+    /// left) to 1 (full right), `brake` and `hand_brake` 0 to 1; any left out keep their
+    /// value.
+    #[serde(default)]
+    pub drive: Option<String>,
+    #[serde(default)]
+    pub throttle: Option<f32>,
+    #[serde(default)]
+    pub steer: Option<f32>,
+    #[serde(default)]
+    pub brake: Option<f32>,
+    #[serde(default)]
+    pub hand_brake: Option<f32>,
 }
 
 /// A condition (`that`, see `expr`) and when it must hold (`when`: `end`, the default,
@@ -143,6 +171,7 @@ pub struct Camera {
 pub enum Thing {
     Body,
     Prop,
+    Vehicle,
 }
 
 /// A checked scenario and its expectations, parsed.
@@ -155,6 +184,8 @@ impl Scenario {
     pub fn thing(&self, id: &str) -> Option<Thing> {
         if self.bodies.iter().any(|b| b.id == id) {
             Some(Thing::Body)
+        } else if self.vehicles.iter().any(|v| v.id == id) {
+            Some(Thing::Vehicle)
         } else if self.boxes.iter().any(|b| b.id == id) || self.balls.iter().any(|b| b.id == id) {
             Some(Thing::Prop)
         } else {
@@ -202,6 +233,7 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
         .bodies
         .iter()
         .map(|b| (&b.id, "body"))
+        .chain(scenario.vehicles.iter().map(|v| (&v.id, "vehicle")))
         .chain(scenario.boxes.iter().map(|b| (&b.id, "box")))
         .chain(scenario.balls.iter().map(|b| (&b.id, "ball")));
     for (id, what) in all_ids {
@@ -248,6 +280,17 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
             }
         }
     }
+    for v in &scenario.vehicles {
+        let model = crate::vehicle::model_path(&v.model);
+        match crate::vehicle::load(&root.join(&model)) {
+            Ok(_) => {}
+            Err(problems) => {
+                for p in problems {
+                    errors.push(format!("vehicle {}: {p}", v.id));
+                }
+            }
+        }
+    }
     for (i, a) in scenario.actions.iter().enumerate() {
         let at = format!("do #{} (at {} s)", i + 1, a.at);
         if a.at < 0.0 || a.at > scenario.seconds {
@@ -258,13 +301,14 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
             a.limp.is_some(),
             a.turn.is_some(),
             a.caption.is_some(),
+            a.drive.is_some(),
         ]
         .iter()
         .filter(|v| **v)
         .count();
         if verbs != 1 {
             errors.push(format!(
-                "{at}: one of shove, limp, turn, caption (found {verbs})"
+                "{at}: one of shove, limp, turn, caption, drive (found {verbs})"
             ));
         }
         if let Some(id) = &a.shove {
@@ -295,6 +339,28 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
             }
         } else if a.heading.is_some() {
             errors.push(format!("{at}: heading without turn"));
+        }
+        let controls = [
+            ("throttle", a.throttle, -1.0),
+            ("steer", a.steer, -1.0),
+            ("brake", a.brake, 0.0),
+            ("hand_brake", a.hand_brake, 0.0),
+        ];
+        if let Some(id) = &a.drive {
+            if scenario.thing(id) != Some(Thing::Vehicle) {
+                errors.push(format!("{at}: drive {id:?}: no such vehicle"));
+            }
+            for (name, value, low) in controls {
+                if let Some(v) = value {
+                    if !(low..=1.0).contains(&v) {
+                        errors.push(format!("{at}: {name} {v} is outside {low} to 1"));
+                    }
+                }
+            }
+        } else if controls.iter().any(|(_, v, _)| v.is_some()) {
+            errors.push(format!(
+                "{at}: throttle, steer, brake, hand_brake go with drive"
+            ));
         }
     }
     let mut expects = Vec::new();

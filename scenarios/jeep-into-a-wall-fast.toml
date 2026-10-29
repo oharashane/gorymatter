@@ -1,0 +1,26 @@
+name = "the jeep drives into a wall at its top speed"
+about = "Full throttle at a concrete wall 130 m ahead."
+seconds = 20
+review = "Do the right pieces come off at this speed, and does the crash look like a crash?"
+
+[[vehicle]]
+id = "j"
+model = "jeep"
+at = [0, 0, -90]
+
+[[box]]
+id = "wall"
+at = [0, 1.5, 42]
+size = [8, 3, 1]
+
+[[do]]
+at = 0.5
+drive = "j"
+throttle = 1
+
+[[expect]]
+that = "j.kmh > 55"
+when = "ever"
+
+[[expect]]
+that = "j.lost >= 2"
