@@ -1,7 +1,7 @@
 //! A body's brain: which of its trained skills drives it now. A scenario asks for a mode
-//! (idle, walk or run) and the brain runs that skill's policy; when the body goes down it
-//! lets go (motors off, as the get-up was trained to start), waits for it to come to rest,
-//! hands it to the get-up policy, and once it has stood for a moment goes back to the mode
+//! (idle, walk or run) and the brain runs that skill's policy; as soon as the body starts to
+//! fall it lets go (motors off, as the get-up was trained to start), waits for it to come to
+//! rest, lies there a moment, hands it to the get-up policy, and once it has stood for a moment goes back to the mode
 //! it was asked for. Each switch starts the new skill fresh, as it was trained to start:
 //! the gaits from standing, warming up into their clip; the get-up from the floor.
 //!
@@ -21,15 +21,22 @@ use lab::world::DT;
 
 use crate::scenario::policy_path;
 
-/// Down: the head under this share of its standing height.
+/// Falling: the chest tipped past this `upright` (60° from vertical) for `TIP_FOR` seconds.
+/// Shoved 120 ways (2026-10-29), every fall passed it a median 0.35 s before its head was
+/// down, and none of the shoves it recovered from did (the lowest they reached was 0.62,
+/// the gaits alone 0.71).
+const TIP_UPRIGHT: f32 = 0.5;
+const TIP_FOR: f32 = 0.1;
+/// Or down: the head under this share of its standing height, for `DOWN_FOR` seconds.
 const DOWN_HEAD: f32 = 0.5;
-/// Down long enough to count as a fall, seconds (a deep stagger is not one).
 const DOWN_FOR: f32 = 0.3;
 /// At rest on the floor: the pelvis slower than this, m/s, for `REST_FOR` seconds; or
-/// `REST_MOST` seconds down regardless.
+/// `REST_MOST` seconds down regardless. Then it lies there `LIE_FOR` seconds more before
+/// it gets up (the owner's call: a fallen zombie lies a moment).
 const REST_SPEED: f32 = 0.3;
 const REST_FOR: f32 = 0.4;
 const REST_MOST: f32 = 2.5;
+const LIE_FOR: f32 = 1.5;
 /// Up: standing (`standing`) for this long, seconds.
 const UP_FOR: f32 = 0.5;
 /// A get-up that has not stood in this long, seconds, lets go and starts again.
@@ -135,6 +142,8 @@ pub struct Brain<'a> {
     /// Seconds in the present state, and seconds the state's exit condition has held.
     since: f32,
     held_for: f32,
+    /// Seconds the head has been down, while on its feet.
+    down_for: f32,
     pub falls: u32,
     pub ups: u32,
 }
@@ -152,6 +161,7 @@ impl<'a> Brain<'a> {
             ticks: 0,
             since: 0.0,
             held_for: 0.0,
+            down_for: 0.0,
             falls: 0,
             ups: 0,
         }
@@ -178,6 +188,7 @@ impl<'a> Brain<'a> {
         self.now = now;
         self.since = 0.0;
         self.held_for = 0.0;
+        self.down_for = 0.0;
         self.ticks = 0;
         let mode = match now {
             Now::Skill => Some(self.want),
@@ -219,12 +230,17 @@ impl<'a> Brain<'a> {
         let mut said = None;
         match self.now {
             Now::Skill => {
-                if state.pos[h::HEAD].y < DOWN_HEAD * head_up {
+                if state.upright() < TIP_UPRIGHT {
                     self.held_for += DT;
                 } else {
                     self.held_for = 0.0;
                 }
-                if self.held_for >= DOWN_FOR {
+                if state.pos[h::HEAD].y < DOWN_HEAD * head_up {
+                    self.down_for += DT;
+                } else {
+                    self.down_for = 0.0;
+                }
+                if self.held_for >= TIP_FOR || self.down_for >= DOWN_FOR {
                     self.falls += 1;
                     said = Some(format!("falls out of {}: lets go", self.want.word()));
                     self.let_go(world, body);
@@ -237,7 +253,7 @@ impl<'a> Brain<'a> {
                 } else {
                     self.held_for = 0.0;
                 }
-                if self.held_for >= REST_FOR || self.since >= REST_MOST {
+                if self.held_for >= REST_FOR + LIE_FOR || self.since >= REST_MOST + LIE_FOR {
                     // Lying on its front: the chest faces the floor.
                     let front = (state.rot[h::CHEST] * Vec3::Z).y < 0.0;
                     self.switch_lying(Now::GettingUp, front);

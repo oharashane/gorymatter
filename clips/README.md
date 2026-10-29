@@ -52,11 +52,16 @@ height and the up; the rotation lets training start an episode anywhere in the r
 | `getup-139_16.gmcl` | 139_16 | face down | 653 frames, 5.4 s |
 | `getup-139_17.gmcl` | 139_17 | face down | 719 frames, 6.0 s |
 | `getup-140_02.gmcl` | 140_02 | face down | 937 frames, 7.8 s |
+| `getup-139_18.gmcl` | 139_18 | on its side | 854 frames, 7.1 s |
+| `getup-140_04.gmcl` | 140_04 | on its side | 1103 frames, 9.2 s |
+| `getup-140_03.gmcl` | 140_03 | on its other side | 1023 frames, 8.5 s |
 
 Which way each starts is read from the lie's turned axes (2026-10-29): the pelvis's
 forward points 0.96 down for 140_01, 140_02, 139_16 and 139_17 (CMU: get up face down), 0.97
 up for 140_08 (on its back: the brain's get-up rises from the back, never from the front),
-and 111_06 starts with its pelvis's up pointing nearly straight down.
+111_06 starts with its pelvis's up pointing nearly straight down, and the pelvis's
+sideways axis points 1.00 down for 139_18 and 140_04 and 0.98 up for 140_03 (on one side,
+then the other).
 
 Trials worth retargeting next, from the same index: `13_35`..`13_38` and `14_21`..`14_23`
 (climb 3 steps), `83_27`..`83_32` (walk forward stepping up stairs), `83_03` (large step to a
