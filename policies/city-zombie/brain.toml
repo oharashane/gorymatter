@@ -1,8 +1,10 @@
 # The city zombie's skills, one policy for each mode its brain switches between
-# (crates/gmat/src/brain.rs). Each was the best of its training round:
-# idle: stood 20 of 20 fresh episodes; walk: the 16_15 zombie gait; run: 17 m in 10 s,
-# 20 of 20 up; getup: up in 20 of 20 from the floor, mean 4.8 s.
-idle = "idle-city-zombie"
-walk = "walk-16_15"
-run = "run-city-zombie-ladder"
+# (crates/gmat/src/brain.rs). Each was the best of its training round.
+# The gaits were trained taking over from the others mid-stride (LAB_FROM): handed over
+# from another gait in every episode, idle stood 12 of 20, walk 19 of 20, run 20 of 20
+# (against 1, 9 and 13 before). getup: up in 20 of 20 from the floor, mean 4.8 s; it is a
+# get-up from the back.
+idle = "idle-city-zombie-ho"
+walk = "walk-16_15-ho"
+run = "run-city-zombie-ho"
 getup = "getup-140_08"
