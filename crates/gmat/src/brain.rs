@@ -86,12 +86,16 @@ pub struct BrainFile {
     pub walk: String,
     pub run: String,
     pub getup: String,
+    /// The get-up for a body lying on its front, when it has one of its own.
+    #[serde(default)]
+    pub getup_front: Option<String>,
 }
 
 impl BrainFile {
-    /// Idle, walk, run, get-up.
-    pub fn skills(&self) -> [&str; 4] {
-        [&self.idle, &self.walk, &self.run, &self.getup]
+    /// Idle, walk, run, get-up, get-up from the front.
+    pub fn skills(&self) -> [&str; 5] {
+        let front = self.getup_front.as_deref().unwrap_or(&self.getup);
+        [&self.idle, &self.walk, &self.run, &self.getup, front]
     }
 }
 
@@ -104,7 +108,7 @@ pub fn brain_path(model: &str) -> String {
 }
 
 /// Reads a model's brain file and the policy files it names, relative to `root`.
-pub fn load(root: &Path, model: &str) -> Result<(BrainFile, [PathBuf; 4]), String> {
+pub fn load(root: &Path, model: &str) -> Result<(BrainFile, [PathBuf; 5]), String> {
     let path = brain_path(model);
     let text = std::fs::read_to_string(root.join(&path)).map_err(|e| format!("{path}: {e}"))?;
     let file: BrainFile = toml::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
@@ -118,8 +122,8 @@ pub fn load(root: &Path, model: &str) -> Result<(BrainFile, [PathBuf; 4]), Strin
 }
 
 pub struct Brain<'a> {
-    /// Idle, walk, run, get-up.
-    skills: [&'a Policy; 4],
+    /// Idle, walk, run, get-up, get-up from the front.
+    skills: [&'a Policy; 5],
     pub want: Mode,
     pub now: Now,
     /// Where a gait walks, in the world (the walkers were trained toward +Z).
@@ -136,8 +140,8 @@ pub struct Brain<'a> {
 }
 
 impl<'a> Brain<'a> {
-    pub fn new(skills: [&'a Policy; 4], want: Mode, wish: Vec3) -> Self {
-        let pilot = Self::pilot_for(skills, Some(want));
+    pub fn new(skills: [&'a Policy; 5], want: Mode, wish: Vec3) -> Self {
+        let pilot = Self::pilot_for(skills, Some(want), false);
         Self {
             skills,
             want,
@@ -153,18 +157,24 @@ impl<'a> Brain<'a> {
         }
     }
 
-    /// A fresh pilot for a mode, or for the get-up when `None`.
-    fn pilot_for(skills: [&'a Policy; 4], mode: Option<Mode>) -> Pilot<'a> {
+    /// A fresh pilot for a mode, or for the get-up when `None` (from the front when
+    /// `front`).
+    fn pilot_for(skills: [&'a Policy; 5], mode: Option<Mode>, front: bool) -> Pilot<'a> {
         let (k, task) = match mode {
             Some(Mode::Idle) => (0, Task::Walk),
             Some(Mode::Walk) => (1, Task::Walk),
             Some(Mode::Run) => (2, Task::Walk),
+            None if front => (4, Task::GetUp),
             None => (3, Task::GetUp),
         };
         Pilot::for_task(skills[k], 1.0, task)
     }
 
     fn switch(&mut self, now: Now) {
+        self.switch_lying(now, false);
+    }
+
+    fn switch_lying(&mut self, now: Now, front: bool) {
         self.now = now;
         self.since = 0.0;
         self.held_for = 0.0;
@@ -174,7 +184,7 @@ impl<'a> Brain<'a> {
             Now::GettingUp => None,
             Now::Down => return,
         };
-        self.pilot = Self::pilot_for(self.skills, mode);
+        self.pilot = Self::pilot_for(self.skills, mode, front);
         self.held = vec![0.0; self.pilot.policy.act_len];
     }
 
@@ -228,8 +238,11 @@ impl<'a> Brain<'a> {
                     self.held_for = 0.0;
                 }
                 if self.held_for >= REST_FOR || self.since >= REST_MOST {
-                    self.switch(Now::GettingUp);
-                    said = Some("at rest: getting up".to_string());
+                    // Lying on its front: the chest faces the floor.
+                    let front = (state.rot[h::CHEST] * Vec3::Z).y < 0.0;
+                    self.switch_lying(Now::GettingUp, front);
+                    let side = if front { "front" } else { "back" };
+                    said = Some(format!("at rest on its {side}: getting up"));
                 } else {
                     return Ok(None);
                 }

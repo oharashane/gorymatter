@@ -23,6 +23,7 @@ pub const BODY_QUANTITIES: &[&str] = &[
     "speed",
     "travelled",
     "standing",
+    "belly",
     "mode",
     "falls",
     "ups",

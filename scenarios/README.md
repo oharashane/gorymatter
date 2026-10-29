@@ -112,6 +112,7 @@ things (a body's pelvis, a prop's centre).
 | `x` `y` `z` | its pelvis, metres |
 | `height` | the pelvis over the floor as a share of standing |
 | `upright` | the chest's up: 1 upright, 0 on its side, -1 upside down |
+| `belly` | where the chest faces: 1 straight up (lying on its back), -1 down (on its front) |
 | `head` | the head's height, metres |
 | `speed` | the pelvis's, m/s |
 | `travelled` | metres along the floor from where it started |
@@ -172,3 +173,7 @@ until it is at rest, hands it to the get-up, and once it has stood for half a se
 back to the mode it was asked for. A get-up that has not stood in 12 s lets go and tries
 again. Each skill starts fresh as it was trained to: the gaits warming up into their clip,
 the get-up from the floor. The replay is captioned at every switch.
+
+A get-up is trained from one way of lying. `getup_front` in the brain file names a second
+one for a body on its front (the chest facing the floor when it comes to rest); without it
+the one get-up takes both.

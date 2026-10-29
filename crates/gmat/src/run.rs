@@ -135,6 +135,7 @@ impl Measure for World<'_> {
                 "z" => p.z,
                 "height" => p.y / a.body.spec.pelvis_height,
                 "upright" => s.upright(),
+                "belly" => (s.rot[h::CHEST] * Vec3::Z).y,
                 "head" => s.pos[h::HEAD].y,
                 "speed" => s.vel[h::PELVIS].length(),
                 "travelled" => (p - a.start).with_y(0.0).length(),
@@ -269,7 +270,7 @@ pub fn run(
     // A brain's skills, each policy file loaded once however many bodies share it.
     let mut skill_files: Vec<std::path::PathBuf> = Vec::new();
     let mut skill_policies: Vec<Policy> = Vec::new();
-    let mut brain_skills: Vec<[usize; 4]> = Vec::new();
+    let mut brain_skills: Vec<[usize; 5]> = Vec::new();
     for b in sc.bodies.iter().filter(|b| b.drive == "brain") {
         let (_, paths) = brain::load(&root, &b.model)?;
         brain_skills.push(paths.map(|p| {
