@@ -1140,6 +1140,7 @@ mod tests {
             lie: Some(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
             root: None,
             turn: None,
+            travel: None,
         }));
         let mut env = Env::new(11, Task::GetUp, 2);
         env.set_mode(Mode::Track);

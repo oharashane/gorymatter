@@ -56,6 +56,9 @@ pub struct DataClip {
     /// How the capture's pelvis was turned in the world, frame by frame (`root 2`), for
     /// training to start an episode anywhere in the rise posed as the capture was then.
     pub turn: Option<Vec<Quat>>,
+    /// Where the capture's pelvis went over the floor, metres (x, z) from its first frame
+    /// (`root 3`), in the same world as `turn`: a crawl's travel, for a preview.
+    pub travel: Option<Vec<[f32; 2]>>,
 }
 
 impl PartialEq for DataClip {
@@ -120,17 +123,19 @@ impl DataClip {
             None => None,
         };
         // `root 1`: two numbers more a frame, the pelvis's height and up; `root 2`: those
-        // and its rotation's quaternion.
+        // and its rotation's quaternion; `root 3`: those and its travel, x and z.
         let extra = match field("root") {
             Ok("1") => 2,
             Ok("2") => 6,
-            Ok(_) => return Err("root is 1 or 2".into()),
+            Ok("3") => 8,
+            Ok(_) => return Err("root is 1, 2 or 3".into()),
             Err(_) => 0,
         };
         let has_root = extra > 0;
         let width = ACT_LEN + extra;
         let mut root = Vec::new();
         let mut turn = Vec::new();
+        let mut travel = Vec::new();
         let bounds = axis_bounds();
         let mut frames = Vec::with_capacity(count);
         for line in lines {
@@ -147,9 +152,12 @@ impl DataClip {
             if has_root {
                 root.push([radians[ACT_LEN], radians[ACT_LEN + 1]]);
             }
-            if extra == 6 {
-                let q = &radians[ACT_LEN + 2..];
+            if extra >= 6 {
+                let q = &radians[ACT_LEN + 2..ACT_LEN + 6];
                 turn.push(Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize());
+            }
+            if extra == 8 {
+                travel.push([radians[ACT_LEN + 6], radians[ACT_LEN + 7]]);
             }
             frames.push(
                 radians[..ACT_LEN]
@@ -173,7 +181,8 @@ impl DataClip {
             cyclic,
             lie,
             root: has_root.then_some(root),
-            turn: (extra == 6).then_some(turn),
+            turn: (extra >= 6).then_some(turn),
+            travel: (extra == 8).then_some(travel),
         })
     }
 
@@ -197,6 +206,16 @@ impl DataClip {
         let turn = self.turn.as_ref()?;
         let (i, j, f) = self.span(phase);
         Some(turn[i].slerp(turn[j], f))
+    }
+
+    /// Where the capture's pelvis had gone over the floor at `phase`, metres (x, z).
+    pub fn travel_at(&self, phase: f32) -> Option<[f32; 2]> {
+        let travel = self.travel.as_ref()?;
+        let (i, j, f) = self.span(phase);
+        Some([
+            travel[i][0] + (travel[j][0] - travel[i][0]) * f,
+            travel[i][1] + (travel[j][1] - travel[i][1]) * f,
+        ])
     }
 
     /// The two frames either side of `phase` and how far between them.
@@ -366,6 +385,14 @@ impl Clip {
     pub fn turn_at(&self, phase: f32) -> Option<Quat> {
         match self {
             Clip::Data(d) => d.turn_at(phase),
+            _ => None,
+        }
+    }
+
+    /// Where the pelvis had gone over the floor at `phase`, for a clip that carries it.
+    pub fn travel_at(&self, phase: f32) -> Option<[f32; 2]> {
+        match self {
+            Clip::Data(d) => d.travel_at(phase),
             _ => None,
         }
     }
@@ -685,6 +712,7 @@ mod tests {
                 lie: None,
                 root: None,
                 turn: None,
+                travel: None,
             })),
             _ => unreachable!(),
         };

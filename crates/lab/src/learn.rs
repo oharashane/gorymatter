@@ -216,11 +216,17 @@ pub fn posed(spec: &h::Spec, root: Vec3, root_rot: Quat, action: &[f32]) -> Skel
 /// `posed` with the body lifted so its lowest part is `clearance` over the floor at y = 0,
 /// whichever way it lies, the pelvis over the origin.
 pub fn laid(spec: &h::Spec, root_rot: Quat, action: &[f32], clearance: f32) -> SkeletonPose {
+    grounded(spec, Vec3::new(0.0, clearance, 0.0), root_rot, action)
+}
+
+/// `posed` with the root over `at`'s x and z and the body's lowest part `at.y` over the
+/// floor at y = 0.
+pub fn grounded(spec: &h::Spec, at: Vec3, root_rot: Quat, action: &[f32]) -> SkeletonPose {
     let (centre, _) = placed(spec, Vec3::ZERO, root_rot, action);
     let low = (0..h::PART_COUNT)
         .map(|i| centre[i].y - part_reach(spec, i))
         .fold(f32::INFINITY, f32::min);
-    posed(spec, Vec3::new(0.0, clearance - low, 0.0), root_rot, action)
+    posed(spec, Vec3::new(at.x, at.y - low, at.z), root_rot, action)
 }
 
 /// Every part's centre and orientation for `posed`.

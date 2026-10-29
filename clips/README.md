@@ -101,3 +101,30 @@ frames a second (`--rate 10`, whatever rate the `.blend` was saved at), with the
 rest export faced `-x` (with `-x` his knees bend backward and his feet walk him in reverse).
 The sequences were placed by Quake's frame order and checked on the hips' flexion: a walk
 alternates the two hips, a stand holds them. Each clip is the one cycle, `--loop`.
+
+## Candidates (`candidates/`)
+
+Captures retargeted for the owner to pick from before anything is trained on them
+(2026-10-29): `lab demo` records a preview of each on the city zombie, posed frame by frame
+with no physics (`preview-…`). All are CMU trials, retargeted with `--root` (the pelvis's
+lie, turn and travel, `root 3`); subjects 79 and 80 with `--rate 60`.
+
+| file | trial | what |
+|---|---|---|
+| `fours-54_02` | 54_02, 5.0–17.5 s | "bear": on hands and feet, knees up, in two stretches |
+| `fours-54_14` | 54_14 | "monkey": a lope, a hand down now and then |
+| `crawl-111_03` | 111_03 | crawling on hands and knees, slow |
+| `crawl-133_01` | 133_01 | walk, crawl on hands and knees, walk |
+| `drag-91_25` | 91_25 | dragging a bad leg (on the spot) |
+| `wounded-139_19` | 139_19 | walking on a wounded leg |
+| `carry-111_36` | 111_36 | walking, carrying something in both hands |
+| `carry-70_05` | 70_05 | walking with a suitcase |
+| `chop-80_71` | 80_71 | chopping wood, overhead two-handed swings |
+| `dig-80_05` | 80_05 | digging a hole, two-handed |
+| `swing-124_07` | 124_07 | a baseball swing |
+| `aim-80_03` | 80_03 | raising a gun two-handed and shooting |
+| `aim-79_96` | 79_96 | raising a gun and shooting |
+
+No open capture has an all-fours run (CMU's animal pantomimes are acted upright), nor
+anyone dragging themselves by the arms; ACCAD's military crawl (CC BY 3.0, BVH) is the
+nearest to the last.

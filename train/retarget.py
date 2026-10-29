@@ -21,7 +21,12 @@ The feet take the shin's correction: their bone frames carry the shin's rest rol
 --cycle cuts one gait cycle, left heel strike to left heel strike, found from the left hip's
 flexion, resampled to a whole number of frames, and writes the forward speed as the root's
 mean speed along its own heading over that cycle. Without it the whole trial is written,
-not cyclic. Lengths are CMU units × 2.54 / 45 metres; frames are 120 a second.
+not cyclic. Lengths are CMU units × 2.54 / 45 metres; frames are 120 a second unless
+--rate says otherwise (CMU's subjects 77 to 86 are 60).
+
+--root writes how the pelvis lies, turns and travels (`lie`, `root 3`), for a clip that starts
+upright too: a crawl or an all-fours gait whose pelvis tips over, previewed or tracked
+turned and moving as the capture was.
 """
 import argparse
 import math
@@ -306,7 +311,11 @@ def main():
     ap.add_argument("--start", type=int, default=0, help="first frame to use")
     ap.add_argument("--end", type=int, default=None, help="frame after the last to use")
     ap.add_argument("--name", default=None)
+    ap.add_argument("--rate", type=float, default=120.0, help="the capture's frames a second")
+    ap.add_argument("--root", action="store_true", help="write the pelvis's lie and turns though it starts upright")
     args = ap.parse_args()
+    global RATE
+    RATE = args.rate
 
     bones = read_asf(args.asf)
     frames = read_amc(args.amc)[args.start : args.end]
@@ -316,7 +325,7 @@ def main():
         rot, pos = forward(bones, f)
         rows.append(retarget_frame(bones, rot))
         roots.append((pos["root"][1], (rot["root"] @ np.array([0.0, 1.0, 0.0]))[1],
-                      *to_quaternion(rot["root"])))
+                      *to_quaternion(rot["root"]), pos["root"][0], pos["root"][2]))
     rows = np.array(rows)
     roots = np.array(roots)
     # The left hip's flexion is action axis 17 (thigh_l's X).
@@ -341,12 +350,15 @@ def main():
     # an episode anywhere in the rise with the body posed and turned as the capture is.
     lie = ""
     extra = None
-    if not cyclic:
+    if not cyclic or args.root:
         root0 = forward(bones, frames[0])[0]["root"]
-        if (root0 @ np.array([0.0, 1.0, 0.0]))[1] < 0.5:
+        if (root0 @ np.array([0.0, 1.0, 0.0]))[1] < 0.5 or args.root:
             x, y, z, w = to_quaternion(root0)
-            lie = f" lie {x:.4f} {y:.4f} {z:.4f} {w:.4f} root 2"
-            extra = np.concatenate([roots[:, :1] / roots[-1, 0], roots[:, 1:]], axis=1)
+            lie = f" lie {x:.4f} {y:.4f} {z:.4f} {w:.4f} root {3 if args.root else 2}"
+            extra = np.concatenate([roots[:, :1] / roots[-1, 0], roots[:, 1:6]], axis=1)
+            if args.root:
+                # `root 3`: where the pelvis went over the floor, metres from its first frame.
+                extra = np.concatenate([extra, roots[:, 6:8] - roots[0, 6:8]], axis=1)
             print(f"starts on the floor: lie {x:.4f} {y:.4f} {z:.4f} {w:.4f}; pelvis from "
                   f"{extra[0, 0]:.2f} to {extra[-1, 0]:.2f} of its end height", file=sys.stderr)
     with open(args.out, "w") as f:
