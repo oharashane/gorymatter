@@ -87,7 +87,10 @@ pub struct Recorder {
     meshes: Vec<(String, usize, h::Mesh, h::Mesh)>,
     bodies: Vec<Tracked>,
     /// Per frame, the values of the bodies that existed then, in body order.
-    frames: Vec<Vec<i16>>,
+    frames: Vec<Vec<f32>>,
+    /// The farthest any recorded position has been from the origin on an axis, metres: the
+    /// scale is widened to cover it when the replay is encoded.
+    extent: f32,
     captions: Vec<(f32, String)>,
 }
 
@@ -117,6 +120,7 @@ impl Recorder {
             meshes: Vec::new(),
             bodies: Vec::new(),
             frames: Vec::new(),
+            extent: 0.0,
             captions: Vec::new(),
         }
     }
@@ -246,9 +250,12 @@ impl Recorder {
 
     /// Appends a frame from the world's current poses.
     pub fn capture(&mut self, world: &PhysicsWorld) {
-        let scale = 1.0 / self.pos_scale;
-        let q = |v: f32| (v * scale).round().clamp(-32767.0, 32767.0) as i16;
-        let r = |v: f32| (v * 32767.0).round().clamp(-32767.0, 32767.0) as i16;
+        let mut extent = self.extent;
+        let mut q = |v: f32| {
+            extent = extent.max(v.abs());
+            v
+        };
+        let r = |v: f32| v;
         let mut frame = Vec::new();
         for body in &self.bodies {
             match body {
@@ -292,6 +299,14 @@ impl Recorder {
             }
         }
         self.frames.push(frame);
+        self.extent = extent;
+    }
+
+    /// Metres per position unit as encoded: `pos_scale`, or coarser when something went
+    /// farther than 32767 of those units (2026-10-28: a jeep 70 m out was pinned at 65 m and
+    /// came apart on the page).
+    pub fn scale(&self) -> f32 {
+        self.pos_scale.max(self.extent * 1.001 / 32767.0)
     }
 
     /// Bytes of the replay in format v2.
@@ -302,7 +317,8 @@ impl Recorder {
         out.extend_from_slice(&self.dt.to_le_bytes());
         out.extend_from_slice(&(self.frames.len() as u32).to_le_bytes());
         out.extend_from_slice(&(self.bodies.len() as u32).to_le_bytes());
-        out.extend_from_slice(&self.pos_scale.to_le_bytes());
+        let scale = self.scale();
+        out.extend_from_slice(&scale.to_le_bytes());
         out.extend_from_slice(&(self.meshes.len() as u32).to_le_bytes());
         let write_mesh = |out: &mut Vec<u8>, mesh: &h::Mesh| {
             out.extend_from_slice(&(mesh.vertices.len() as u32).to_le_bytes());
@@ -406,8 +422,16 @@ impl Recorder {
                         out.extend_from_slice(&v.to_le_bytes());
                     }
                 } else {
-                    for v in &frame[cursor..cursor + count] {
-                        out.extend_from_slice(&v.to_le_bytes());
+                    for (i, v) in frame[cursor..cursor + count].iter().enumerate() {
+                        // A rigid body's seven are a position and a quaternion; a soft
+                        // body's are all positions.
+                        let unit = if count == 7 && i >= 3 {
+                            1.0 / 32767.0
+                        } else {
+                            scale
+                        };
+                        let q = (v / unit).round().clamp(-32767.0, 32767.0) as i16;
+                        out.extend_from_slice(&q.to_le_bytes());
                     }
                     cursor += count;
                 }

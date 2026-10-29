@@ -226,61 +226,6 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
     if sc.floor {
         ground.push(floor(&mut world)?);
     }
-    let mut props = Vec::new();
-    for b in &sc.boxes {
-        let rot = Quat::from_rotation_y(b.turn.to_radians());
-        let pos = RVec3::new(b.at[0], b.at[1], b.at[2]);
-        let half = [b.size[0] / 2.0, b.size[1] / 2.0, b.size[2] / 2.0];
-        let settings = if b.mass > 0.0 {
-            BodySettings::new_dynamic()
-                .mass(b.mass)
-                .linear_velocity(Vec3::from(b.velocity).into())
-        } else {
-            BodySettings::new_static()
-        };
-        let id = world.create_body(
-            &shape_box(b.size),
-            &settings.position(pos).rotation(rot.into()).friction(0.8),
-        )?;
-        if b.mass > 0.0 {
-            rec.rigid(id, Kind::Box, half, colour::BLOCK);
-        } else {
-            rec.fixed(&world, id, Kind::Box, half, colour::CONCRETE);
-            ground.push(id);
-        }
-        props.push(Prop {
-            id: b.id.clone(),
-            body: id,
-            start: Vec3::from(b.at),
-            start_rot: rot,
-        });
-    }
-    for b in &sc.balls {
-        let pos = RVec3::new(b.at[0], b.at[1], b.at[2]);
-        let settings = if b.mass > 0.0 {
-            BodySettings::new_dynamic()
-                .mass(b.mass)
-                .linear_velocity(Vec3::from(b.velocity).into())
-        } else {
-            BodySettings::new_static()
-        };
-        let id = world.create_body(
-            &Shape::new_sphere(b.radius)?,
-            &settings.position(pos).friction(0.8),
-        )?;
-        let dims = [b.radius, 0.0, 0.0];
-        if b.mass > 0.0 {
-            rec.rigid(id, Kind::Sphere, dims, colour::RUST);
-        } else {
-            rec.fixed(&world, id, Kind::Sphere, dims, colour::RUST);
-        }
-        props.push(Prop {
-            id: b.id.clone(),
-            body: id,
-            start: Vec3::from(b.at),
-            start_rot: Quat::IDENTITY,
-        });
-    }
     // Vehicles, each its own collision group so its panels and chassis ignore each other.
     let mut vehicles: Vec<(String, vehicle::Built)> = Vec::new();
     for (i, v) in sc.vehicles.iter().enumerate() {
@@ -341,6 +286,63 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
             start: at,
             head_up,
             was_standing: true,
+        });
+    }
+    // Props after the vehicles and bodies: the page's camera follows the first thing
+    // recorded.
+    let mut props = Vec::new();
+    for b in &sc.boxes {
+        let rot = Quat::from_rotation_y(b.turn.to_radians());
+        let pos = RVec3::new(b.at[0], b.at[1], b.at[2]);
+        let half = [b.size[0] / 2.0, b.size[1] / 2.0, b.size[2] / 2.0];
+        let settings = if b.mass > 0.0 {
+            BodySettings::new_dynamic()
+                .mass(b.mass)
+                .linear_velocity(Vec3::from(b.velocity).into())
+        } else {
+            BodySettings::new_static()
+        };
+        let id = world.create_body(
+            &shape_box(b.size),
+            &settings.position(pos).rotation(rot.into()).friction(0.8),
+        )?;
+        if b.mass > 0.0 {
+            rec.rigid(id, Kind::Box, half, colour::BLOCK);
+        } else {
+            rec.fixed(&world, id, Kind::Box, half, colour::CONCRETE);
+            ground.push(id);
+        }
+        props.push(Prop {
+            id: b.id.clone(),
+            body: id,
+            start: Vec3::from(b.at),
+            start_rot: rot,
+        });
+    }
+    for b in &sc.balls {
+        let pos = RVec3::new(b.at[0], b.at[1], b.at[2]);
+        let settings = if b.mass > 0.0 {
+            BodySettings::new_dynamic()
+                .mass(b.mass)
+                .linear_velocity(Vec3::from(b.velocity).into())
+        } else {
+            BodySettings::new_static()
+        };
+        let id = world.create_body(
+            &Shape::new_sphere(b.radius)?,
+            &settings.position(pos).friction(0.8),
+        )?;
+        let dims = [b.radius, 0.0, 0.0];
+        if b.mass > 0.0 {
+            rec.rigid(id, Kind::Sphere, dims, colour::RUST);
+        } else {
+            rec.fixed(&world, id, Kind::Sphere, dims, colour::RUST);
+        }
+        props.push(Prop {
+            id: b.id.clone(),
+            body: id,
+            start: Vec3::from(b.at),
+            start_rot: Quat::IDENTITY,
         });
     }
     // Settle: every body but the limp ones on the standing controller, then time 0.
@@ -626,8 +628,15 @@ pub fn run(checked: &Checked) -> Result<Outcome, Box<dyn std::error::Error>> {
                 .iter()
                 .map(|p| p.distance(mid))
                 .fold(0.0f32, f32::max);
-            let follow = actors.len() + vehicles.len() == 1 && props.is_empty();
-            ([mid.x, 0.9, mid.z], (spread * 2.2).max(5.0), 2.0, follow)
+            // One thing that moves: followed, from close by, wherever it goes.
+            let mover = actors
+                .first()
+                .map(|a| a.start)
+                .or(vehicles.first().map(|(_, v)| v.start));
+            match mover {
+                Some(m) if actors.len() + vehicles.len() == 1 => ([m.x, 0.9, m.z], 7.0, 2.5, true),
+                _ => ([mid.x, 0.9, mid.z], (spread * 2.2).max(5.0), 2.0, false),
+            }
         }
     };
     Ok(Outcome {

@@ -288,6 +288,9 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
 
 pub struct PanelBody {
     pub id: String,
+    pub body: BodyId,
+    /// Where the weld holds it: its centre in the chassis's frame.
+    pub at: Vec3,
     /// The weld's last forces and torques, newest last, `window` long.
     recent: std::collections::VecDeque<(f32, f32)>,
     window: usize,
@@ -429,6 +432,8 @@ pub fn spawn(
         rec.rigid(body, Kind::Box, half.into(), colour(&p.colour));
         panels.push(PanelBody {
             id: p.id.clone(),
+            body,
+            at: Vec3::from(p.at),
             recent: std::collections::VecDeque::new(),
             window: ((file.weld_window / DT).round() as usize).max(1),
             weld: Some(weld),
@@ -533,6 +538,15 @@ impl Built {
                     .to_degrees()
             }
             "panels" => self.panels.iter().filter(|p| p.weld.is_some()).count() as f32,
+            "drift" => self
+                .panels
+                .iter()
+                .filter(|p| p.weld.is_some())
+                .filter_map(|p| world.body(p.body).ok().map(|b| (p, b)))
+                .map(|(p, b)| {
+                    (Vec3::from(b.position()) - (pos_of(world, self.chassis) + rot * p.at)).length()
+                })
+                .fold(0.0, f32::max),
             "lost" => self.panels.iter().filter(|p| p.weld.is_none()).count() as f32,
             "rpm" => world
                 .vehicle(self.vehicle)
@@ -551,6 +565,13 @@ impl Built {
     }
 }
 
+fn pos_of(world: &PhysicsWorld, id: BodyId) -> Vec3 {
+    world
+        .body(id)
+        .map(|b| Vec3::from(b.position()))
+        .unwrap_or(Vec3::NAN)
+}
+
 pub const VEHICLE_QUANTITIES: &[&str] = &[
     "x",
     "y",
@@ -563,6 +584,7 @@ pub const VEHICLE_QUANTITIES: &[&str] = &[
     "roll",
     "turned",
     "panels",
+    "drift",
     "lost",
     "rpm",
     "gear",

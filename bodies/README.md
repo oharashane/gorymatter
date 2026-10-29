@@ -13,7 +13,7 @@ and a cyborg; the rest of that set is recorded below.
 
 ```text
 gmbd 1 name NAME mass KG pelvis_height M
-part ROLE capsule HALF_HEIGHT RADIUS | box HX HY HZ  centre X Y Z  joint X Y Z  mass FRACTION  colour C  vertices NV faces NF
+part ROLE capsule HALF_HEIGHT RADIUS | box HX HY HZ  centre X Y Z  joint X Y Z  mass FRACTION  colour C  [strength S]  vertices NV faces NF
 v X Y Z R G B      (NV lines, the part's own frame, metres and 0..255)
 f A B C            (NF lines)
 ```
@@ -21,6 +21,7 @@ f A B C            (NF lines)
 | body | model | author, licence | height, mass | faces | cut with |
 |---|---|---|---|---|---|
 | `city-zombie` | Male City Zombie | Rikindle3D, CC0 | 1.80 m, 80 kg | 24,046 | `--texture Body1_BaseColor.png` (the file has one material for skin and clothes; the skin texture on everything gives the flayed look) |
+| `city-zombie-strong` | the city zombie's file with stronger muscles (`strength`: arms 1.6, forearms 1.8, abdomen and chest 1.25), its own body so the city zombie's policies stay as they are | as `city-zombie` | 1.80 m, 80 kg | 24,046 | copied from `city-zombie.gmbd` (2026-10-28, the owner: "let's try a stronger zombie model as a new model so we can still keep some the existing stuff") |
 | `evil-cyborg` | Evil Cyborg, `CyborgLowPoly.fbx` (ASCII FBX 6.1) | Irondust, CC0 | 1.90 m, 94 kg | 2,062 | `--height 1.9` |
 | `lq-zombie` | LibreQuake `zombie.mdl.blend`, exported to glTF by `train/blend2glb.py` | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 426 | `--forward=+x --drop IK --drop Torso_bot.00 --texture zombie.mdl.0.png` |
 | `quake-zombie` | Quake's own `progs/zombie.mdl` (1996), read from the shareware's `pak0.pak` by `train/body.py` itself | id Software, the shareware licence: **for the lab and the demo only, never shipped** | 1.80 m, 80 kg | 347 | `--palette gfx/palette.lmp --rest-frame 0` (the stand's first frame) |
@@ -90,3 +91,7 @@ train/blend2glb.py -- FILE.glb`, Blender 4.5) and cut from the glTF; every cut's
 command is in `bodies/cuts.sh`. A rig whose bone names place nothing (the grunt's are
 `Bone.N`) gets its bones listed by height when the cut stops for want of a hips bone, which
 is what the `--map` lists were written from.
+
+`strength S` on a part line scales the torque of the joint that part hangs from (1 when
+left out): the muscle table in `humanoid::muscle` is one human's, and a body can be a
+stronger one without a table of its own.

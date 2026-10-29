@@ -230,6 +230,7 @@ pub fn stiffness_scale() -> f32 {
 /// mass against the capsule man's, so a lighter body is a lighter person, not a weaker one.
 fn motor(spec: &Spec, part: usize, scale: f32) -> MotorSettings {
     let muscle = muscle(part);
+    let scale = scale * spec.parts[part].strength;
     let k = stiffness_scale();
     let m = spec.mass / MASS;
     MotorSettings::default()
@@ -827,6 +828,9 @@ pub struct PartSpec {
     pub joint: Vec3,
     pub colour: u8,
     pub mesh: Option<Mesh>,
+    /// A scale on the torque of the joint this part hangs from (its muscle in `muscle`):
+    /// 1 for the muscle table as it is; a stronger body's arms say more.
+    pub strength: f32,
 }
 
 /// A body's build: `PART_COUNT` parts in role order (`PARTS`), the whole mass in kg, and
@@ -834,7 +838,7 @@ pub struct PartSpec {
 ///
 /// ```text
 /// gmbd 1 name NAME mass KG pelvis_height M
-/// part ROLE capsule HALF_HEIGHT RADIUS | box HX HY HZ  centre X Y Z  joint X Y Z  mass FRACTION  colour C  vertices NV faces NF
+/// part ROLE capsule HALF_HEIGHT RADIUS | box HX HY HZ  centre X Y Z  joint X Y Z  mass FRACTION  colour C  [strength S]  vertices NV faces NF
 /// v X Y Z R G B      (NV lines)
 /// f A B C            (NF lines)
 /// ```
@@ -886,6 +890,7 @@ impl Spec {
                         _ => colour::JACKET,
                     },
                     mesh: None,
+                    strength: 1.0,
                 })
                 .collect(),
         }
@@ -941,8 +946,13 @@ impl Spec {
                 .mesh
                 .as_ref()
                 .map_or((0, 0), |m| (m.vertices.len(), m.faces.len()));
+            let strength = if p.strength != 1.0 {
+                format!(" strength {}", p.strength)
+            } else {
+                String::new()
+            };
             out += &format!(
-                "part {} {shape} centre {} {} {} joint {} {} {} mass {} colour {} vertices {nv} faces {nf}\n",
+                "part {} {shape} centre {} {} {} joint {} {} {} mass {} colour {}{strength} vertices {nv} faces {nf}\n",
                 PARTS[i].name,
                 p.centre.x,
                 p.centre.y,
@@ -1084,6 +1094,15 @@ impl Spec {
                 joint: vec("joint")?,
                 colour: nums_after("colour", 1)?[0] as u8,
                 mesh,
+                strength: if line.contains(&"strength") {
+                    let s = nums_after("strength", 1)?[0];
+                    if !(s > 0.0) {
+                        return Err(format!("part {}: strength must be positive", PARTS[i].name));
+                    }
+                    s
+                } else {
+                    1.0
+                },
             });
         }
         if !(spec.mass > 0.0 && spec.pelvis_height > 0.0) {

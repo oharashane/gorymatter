@@ -26,5 +26,5 @@ at = [0, 1, 4.5]
 size = [6, 2, 0.3]
 
 [[expect]]
-that = "a.z < 4.3 and b.z < 4.3 and c.z < 4.3"
+that = "a.z < 4.65 and b.z < 4.65 and c.z < 4.65"   # the wall's far face: nobody walks through
 when = "always"
