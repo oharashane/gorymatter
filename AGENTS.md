@@ -160,6 +160,14 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   the capture's. From the floor alone the policy meets only the rise's first half and
   learns to sit up (2026-10-28: three hour-long runs, pelvis at most 0.33 of standing).
   Never set it for `lab policy` or `select.py`: every number is from the floor.
+- `LAB_TOPPLE` starts that share of a floor get-up's episodes from a real fall instead
+  (standing, motors off, shoved over, left to rest), for training and measuring alike: a
+  brain hands its get-up a body that fell (2026-10-29: getup-140_08 stood in 20 of 20 laid
+  down, 14 of 20 toppled). `LAB_FROM` (policies on the same body, comma-separated) with
+  `LAB_FROM_SHARE` (0.5 by default) has one of them drive the first 1 to 4 s of that share
+  of stand and walk episodes, so a skill learns to take over from another's stride
+  (measured from hand-overs: idle 1 of 20, walk 9, run 13). Set both for `select.py` to
+  rank on what is being taught.
 - `LAB_CLIP` (the trainer's `--motion`) is the reference for every task, the stand, climb
   and get-up included (`motion::given_clip`); until 2026-10-28 those three tracked
   `Clip::Stand` whatever was given, and two "idle" standers were the same run twice. The

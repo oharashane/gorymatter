@@ -16,6 +16,7 @@ use lab::policy::Policy;
 use lab::replay::{Kind, Recorder, colour};
 use lab::world::{DT, floor};
 
+use crate::brain::{self, Brain, Mode, standing};
 use crate::expr::{Expr, Measure, When};
 use crate::rope::{Anchor, Rope};
 use crate::scenario::{Checked, model_path, policy_path};
@@ -64,16 +65,17 @@ pub struct Outcome {
     pub step_ms: f32,
 }
 
-enum Drive {
+enum Drive<'a> {
     Limp,
     Stand(Target),
     Walk { pilot: usize, wish: Vec3 },
+    Brain(Box<Brain<'a>>),
 }
 
-struct Actor {
+struct Actor<'a> {
     id: String,
     body: Body,
-    drive: Drive,
+    drive: Drive<'a>,
     start: Vec3,
     head_up: f32,
     was_standing: bool,
@@ -88,7 +90,7 @@ struct Prop {
 
 struct World<'a> {
     world: &'a PhysicsWorld,
-    actors: &'a [Actor],
+    actors: &'a [Actor<'a>],
     props: &'a [Prop],
     vehicles: &'a [(String, vehicle::Built)],
     ropes: &'a [Rope],
@@ -118,10 +120,6 @@ impl World<'_> {
     }
 }
 
-fn standing(state: &State, head_up: f32) -> bool {
-    state.upright() > 0.85 && state.pos[h::HEAD].y > 0.8 * head_up
-}
-
 impl Measure for World<'_> {
     fn time(&self) -> f32 {
         self.time
@@ -141,6 +139,14 @@ impl Measure for World<'_> {
                 "speed" => s.vel[h::PELVIS].length(),
                 "travelled" => (p - a.start).with_y(0.0).length(),
                 "standing" => standing(&s, a.head_up) as u8 as f32,
+                "mode" | "falls" | "ups" => match &a.drive {
+                    Drive::Brain(b) => match q {
+                        "mode" => b.code(),
+                        "falls" => b.falls as f32,
+                        _ => b.ups as f32,
+                    },
+                    _ => f32::NAN,
+                },
                 _ => f32::NAN,
             };
         }
@@ -256,10 +262,27 @@ pub fn run(
     // Policies first, so the pilots can borrow them for the run.
     let mut policies: Vec<Policy> = Vec::new();
     for b in &sc.bodies {
-        if b.drive != "limp" && b.drive != "stand" {
+        if b.drive != "limp" && b.drive != "stand" && b.drive != "brain" {
             policies.push(Policy::load(&root.join(policy_path(&b.model, &b.drive)))?);
         }
     }
+    // A brain's skills, each policy file loaded once however many bodies share it.
+    let mut skill_files: Vec<std::path::PathBuf> = Vec::new();
+    let mut skill_policies: Vec<Policy> = Vec::new();
+    let mut brain_skills: Vec<[usize; 4]> = Vec::new();
+    for b in sc.bodies.iter().filter(|b| b.drive == "brain") {
+        let (_, paths) = brain::load(&root, &b.model)?;
+        brain_skills.push(paths.map(|p| {
+            skill_files.iter().position(|f| *f == p).unwrap_or_else(|| {
+                skill_files.push(p);
+                skill_files.len() - 1
+            })
+        }));
+    }
+    for f in &skill_files {
+        skill_policies.push(Policy::load(f)?);
+    }
+    let mut next_brain = 0;
     let mut pilots: Vec<Pilot<'_>> = policies
         .iter()
         .map(|p| Pilot::for_task(p, 1.0, Task::Walk))
@@ -280,6 +303,22 @@ pub fn run(
         let drive = match b.drive.as_str() {
             "limp" => Drive::Limp,
             "stand" => Drive::Stand(stand),
+            "brain" => {
+                let w = b.walk.unwrap_or(b.heading).to_radians();
+                let mode = b
+                    .mode
+                    .as_deref()
+                    .and_then(Mode::parse)
+                    .unwrap_or(Mode::Idle);
+                let skills = brain_skills[next_brain].map(|k| &skill_policies[k]);
+                next_brain += 1;
+                rec.caption(0.0, format!("{}: {}", b.id, mode.word()));
+                Drive::Brain(Box::new(Brain::new(
+                    skills,
+                    mode,
+                    Vec3::new(w.sin(), 0.0, w.cos()),
+                )))
+            }
             _ => {
                 let w = b.walk.unwrap_or(b.heading).to_radians();
                 next_pilot += 1;
@@ -479,12 +518,22 @@ pub fn run(
             }
             if let (Some(id), Some(heading)) = (&a.turn, a.heading) {
                 if let Some(x) = actors.iter_mut().find(|x| &x.id == id) {
-                    if let Drive::Walk { wish, .. } = &mut x.drive {
-                        let w = heading.to_radians();
-                        *wish = Vec3::new(w.sin(), 0.0, w.cos());
+                    let w = heading.to_radians();
+                    match &mut x.drive {
+                        Drive::Walk { wish, .. } => *wish = Vec3::new(w.sin(), 0.0, w.cos()),
+                        Drive::Brain(b) => b.wish = Vec3::new(w.sin(), 0.0, w.cos()),
+                        _ => {}
                     }
                 }
                 rec.caption(t, format!("{id} turns to {heading:.0}°"));
+            }
+            if let (Some(id), Some(mode)) = (&a.switch, a.to.as_deref().and_then(Mode::parse)) {
+                if let Some(x) = actors.iter_mut().find(|x| &x.id == id) {
+                    if let Drive::Brain(b) = &mut x.drive {
+                        b.ask(mode);
+                    }
+                }
+                rec.caption(t, format!("{id}: asked to {}", mode.word()));
             }
             if let Some(id) = &a.drive {
                 if let Some((_, v)) = vehicles.iter_mut().find(|(v, _)| v == id) {
@@ -605,6 +654,11 @@ pub fn run(
                         held[*pilot] = p.decide(&obs).to_vec();
                     }
                     learn::act(p.policy.mode, &mut world, &a.body, &state, &held[*pilot])?;
+                }
+                Drive::Brain(b) => {
+                    if let Some(said) = b.tick(&mut world, &a.body, &state, &ground, a.head_up)? {
+                        rec.caption(t, format!("{}: {said}", a.id));
+                    }
                 }
             }
         }

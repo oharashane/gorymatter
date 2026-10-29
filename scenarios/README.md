@@ -25,11 +25,12 @@ floor = true                                 # a flat floor at y = 0 (the defaul
 [[body]]                  # a body from bodies/<model>.gmbd
 id = "z"                  # letters, digits, _; used in the checks
 model = "city-zombie"
-drive = "walk-16_15"      # limp, stand (the hand-written controller), or a policy in
-                          # policies/<model>/ by name
+drive = "walk-16_15"      # limp, stand (the hand-written controller), a policy in
+                          # policies/<model>/ by name, or brain (below)
 at = [0, 0, 0]            # where its feet are, metres (x, y up, z)
 heading = 0               # degrees: 0 faces +z, 90 faces +x
 walk = 0                  # a walker's heading, degrees (its heading when left out)
+mode = "idle"             # a brain's first mode: idle (the default), walk or run
 
 [[box]]                   # size is the full extent; mass 0 (the default) is static
 id = "wall"
@@ -63,7 +64,7 @@ length = 5.5              # its span at time 0 when left out
 breaks = 12000            # N of tension it snaps at (never, when left out)
 pull = 20000              # N its winch pulls at most (the default); past that it stalls
 
-[[do]]                    # one verb each: shove, limp, turn, drive, winch, caption
+[[do]]                    # one verb each: shove, limp, turn, switch, drive, winch, caption
 at = 2.0
 shove = "z"               # an impulse on a body's chest, a prop's or a vehicle's centre
 impulse = [60, 0, 0]      # N·s
@@ -73,6 +74,11 @@ point = [0, 1, 0]         # where, in the thing's own frame (its centre when lef
 at = 3.0
 turn = "z"                # a walker's new heading
 heading = 90
+
+[[do]]
+at = 4.0
+switch = "z"              # a brain's new mode: idle, walk or run
+to = "run"
 
 [[do]]
 at = 0.5
@@ -110,6 +116,8 @@ things (a body's pelvis, a prop's centre).
 | `speed` | the pelvis's, m/s |
 | `travelled` | metres along the floor from where it started |
 | `standing` | 1 when upright with its head at four fifths of standing height, else 0 |
+| `mode` | a brain's: 0 idle, 1 walk, 2 run, 3 down, 4 getting up |
+| `falls` `ups` | how many times a brain has gone down, and got back up |
 
 | a prop's | |
 |---|---|
@@ -153,3 +161,14 @@ The replay is captioned with the controls and winches as they change, every rope
 snaps, every panel torn off (with the
 weld's force and the speed just before), every body that goes down, and every check that
 fails, at the moment it fails.
+
+## Brains
+
+`drive = "brain"` gives a body the skills named in `policies/<model>/brain.toml`, one
+trained policy each for idle, walk, run and getting up (`crates/gmat/src/brain.rs`). It runs
+the mode it was asked for (`mode`, then `switch`) until its head is under half its standing
+height for 0.3 s; then it lets go (motors off, as the get-up was trained to start), waits
+until it is at rest, hands it to the get-up, and once it has stood for half a second goes
+back to the mode it was asked for. A get-up that has not stood in 12 s lets go and tries
+again. Each skill starts fresh as it was trained to: the gaits warming up into their clip,
+the get-up from the floor. The replay is captioned at every switch.

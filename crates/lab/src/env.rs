@@ -300,6 +300,54 @@ pub fn rsi_share() -> f32 {
     })
 }
 
+/// The share of get-up episodes, from a clip that starts on the floor, that start instead
+/// from a real fall: standing, motors off, toppled by a shove and left to come to rest
+/// however it lands (`LAB_TOPPLE`, 0 to 1; none by default). A brain hands its get-up a
+/// body that fell, not one laid down in the capture's first frame.
+pub fn topple_share() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_TOPPLE")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0.0)
+    })
+}
+
+/// Hand-overs: policies (`LAB_FROM`, comma-separated paths under the repo, on the same
+/// body) one of which drives a share of episodes (`LAB_FROM_SHARE`, 0.5 by default) for
+/// `HANDOVER_MIN` to `HANDOVER_MAX` seconds before the policy in training takes over: a
+/// gait learns to start from another's stride, as a brain switching skills hands it one.
+pub fn handover_policies() -> &'static [crate::policy::Policy] {
+    static P: std::sync::OnceLock<Vec<crate::policy::Policy>> = std::sync::OnceLock::new();
+    P.get_or_init(|| {
+        let Ok(list) = std::env::var("LAB_FROM") else {
+            return Vec::new();
+        };
+        list.split(',')
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| {
+                let path = motion::repo_root().join(s.trim());
+                crate::policy::Policy::load(&path)
+                    .unwrap_or_else(|e| panic!("LAB_FROM {}: {e}", path.display()))
+            })
+            .collect()
+    })
+}
+
+pub fn handover_share() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_FROM_SHARE")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0.5)
+    })
+}
+
+const HANDOVER_MIN: f32 = 1.0;
+const HANDOVER_MAX: f32 = 4.0;
+
 /// Training shoves grow to full size over this many episodes per env (`LAB_SHOVE_RAMP`),
 /// so a policy that cannot yet take 20 N·s is pushed with something it can and learns the
 /// catch by degrees. 0 when unset: full size from the first episode, which is how every
@@ -390,8 +438,10 @@ impl Env {
         let clip = clip.or(own.as_ref());
         // In training, a share of them start anywhere in the capture instead (`rsi_share`).
         let mut start_phase = 0.0;
+        let topple = topple_share();
+        let toppled = task == Task::GetUp && topple > 0.0 && xorshift(&mut rng) < topple;
         let laid = match (task, clip) {
-            (Task::GetUp, Some(c)) => c.lie().map(|lie| {
+            (Task::GetUp, Some(c)) if !toppled => c.lie().map(|lie| {
                 let yaw = Quat::from_rotation_y(xorshift(&mut rng) * std::f32::consts::TAU);
                 let share = rsi_share();
                 if share > 0.0 && xorshift(&mut rng) < share {
@@ -488,6 +538,9 @@ impl Env {
         let a = env.next_f32() * std::f32::consts::TAU;
         let n = NUDGE_MIN + env.next_f32() * (NUDGE_MAX - NUDGE_MIN);
         env.shove(Vec3::new(a.cos(), 0.0, a.sin()) * n);
+        if matches!(task, Task::Stand | Task::Walk) {
+            env.hand_over();
+        }
         if task == Task::GetUp {
             // Toppled: the motors off and a shove any way, then left to come to rest. The
             // policy's first drive turns the motors back on, from wherever it lies.
@@ -500,8 +553,35 @@ impl Env {
             for _ in 0..TOPPLE_TICKS {
                 let _ = env.world.step(DT).expect("a step");
             }
+            if let Some(secs) = clip.and_then(Clip::seconds) {
+                env.episode_ticks = EPISODE_TICKS.max(((secs + GETUP_AFTER) / DT).ceil() as u32);
+            }
         }
         env
+    }
+
+    /// For a share of episodes, another policy drives first (`handover_policies`), walking
+    /// along +Z as the walk task does; the policy in training takes over from its stride.
+    fn hand_over(&mut self) {
+        let from = handover_policies();
+        if from.is_empty() || self.next_f32() >= handover_share() {
+            return;
+        }
+        let k = ((self.next_f32() * from.len() as f32) as usize).min(from.len() - 1);
+        let policy = &from[k];
+        let secs = HANDOVER_MIN + self.next_f32() * (HANDOVER_MAX - HANDOVER_MIN);
+        let mut pilot = learn::Pilot::for_task(policy, 1.0, Task::Walk);
+        let repeat = policy.repeat.max(1);
+        let mut held = vec![0.0; policy.act_len];
+        for tick in 0..(secs / DT).round() as u32 {
+            let state = State::read(&self.world, &self.body);
+            if tick % repeat == 0 {
+                let obs = learn::observe(&self.world, &self.body, &state, &self.ground, Vec3::Z);
+                held = pilot.decide(&obs).to_vec();
+            }
+            let _ = learn::act(policy.mode, &mut self.world, &self.body, &state, &held);
+            let _ = self.world.step(DT).expect("a step");
+        }
     }
 
     /// Getting up: the seconds it took to reach its feet this episode, if it has.

@@ -78,8 +78,9 @@ pub struct BallSpec {
 
 /// A body from `bodies/<model>.gmbd`, standing at `at` facing `heading` (degrees, 0 is +Z,
 /// 90 is +X, which is to the left of +Z). `drive` is `limp` (motors off), `stand` (the hand-written standing
-/// controller) or a policy in `policies/<model>/`, by name, which walks toward `walk`
-/// (degrees; the body's heading when left out).
+/// controller), a policy in `policies/<model>/`, by name, which walks toward `walk`
+/// (degrees; the body's heading when left out), or `brain` (`brain`: the model's skills,
+/// switched between, starting in `mode`, idle when left out).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BodySpec {
@@ -93,6 +94,8 @@ pub struct BodySpec {
     pub heading: f32,
     #[serde(default)]
     pub walk: Option<f32>,
+    #[serde(default)]
+    pub mode: Option<String>,
 }
 
 /// A vehicle from `vehicles/<model>.toml`, on the ground at `at` (the point under its
@@ -162,6 +165,11 @@ pub struct Action {
     pub turn: Option<String>,
     #[serde(default)]
     pub heading: Option<f32>,
+    /// A brain's new mode (idle, walk or run), by `to`.
+    #[serde(default)]
+    pub switch: Option<String>,
+    #[serde(default)]
+    pub to: Option<String>,
     /// A line on the replay.
     #[serde(default)]
     pub caption: Option<String>,
@@ -317,11 +325,25 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
         if !root.join(&model).exists() {
             errors.push(format!("body {}: no body file {model}", b.id));
         }
-        if b.drive != "limp" && b.drive != "stand" {
+        if b.drive == "brain" {
+            if let Err(e) = crate::brain::load(&root, &b.model) {
+                errors.push(format!("body {}: {e}", b.id));
+            }
+            if let Some(m) = &b.mode {
+                if crate::brain::Mode::parse(m).is_none() {
+                    errors.push(format!(
+                        "body {}: mode {m:?} is not idle, walk or run",
+                        b.id
+                    ));
+                }
+            }
+        } else if b.mode.is_some() {
+            errors.push(format!("body {}: mode is for drive = \"brain\"", b.id));
+        } else if b.drive != "limp" && b.drive != "stand" {
             let policy = policy_path(&b.model, &b.drive);
             if !root.join(&policy).exists() {
                 errors.push(format!(
-                    "body {}: drive {:?} is not limp, stand, or a policy ({policy} is missing)",
+                    "body {}: drive {:?} is not limp, stand, brain, or a policy ({policy} is missing)",
                     b.id, b.drive
                 ));
             }
@@ -377,13 +399,14 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
             a.caption.is_some(),
             a.drive.is_some(),
             a.winch.is_some(),
+            a.switch.is_some(),
         ]
         .iter()
         .filter(|v| **v)
         .count();
         if verbs != 1 {
             errors.push(format!(
-                "{at}: one of shove, limp, turn, caption, drive, winch (found {verbs})"
+                "{at}: one of shove, limp, turn, caption, drive, winch, switch (found {verbs})"
             ));
         }
         if let Some(id) = &a.shove {
@@ -414,6 +437,23 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
             }
         } else if a.heading.is_some() {
             errors.push(format!("{at}: heading without turn"));
+        }
+        if let Some(id) = &a.switch {
+            match scenario.bodies.iter().find(|b| &b.id == id) {
+                Some(b) if b.drive != "brain" => errors.push(format!(
+                    "{at}: switch {id:?}: only a body with drive = \"brain\""
+                )),
+                Some(_) => {}
+                None => errors.push(format!("{at}: switch {id:?}: no such body")),
+            }
+            match a.to.as_deref().map(crate::brain::Mode::parse) {
+                Some(Some(_)) => {}
+                _ => errors.push(format!(
+                    "{at}: switch wants to = \"idle\", \"walk\" or \"run\""
+                )),
+            }
+        } else if a.to.is_some() {
+            errors.push(format!("{at}: to without switch"));
         }
         if let Some(id) = &a.winch {
             if scenario.thing(id) != Some(Thing::Rope) {

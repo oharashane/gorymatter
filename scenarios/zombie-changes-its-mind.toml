@@ -1,0 +1,44 @@
+name = "a zombie changes its mind"
+about = "The city zombie's brain: still, then walking, then running, knocked down, back up and running on."
+seconds = 30
+review = "Does each switch look like the same zombie changing its mind?"
+
+[[body]]
+id = "z"
+model = "city-zombie"
+drive = "brain"
+mode = "idle"
+
+[[do]]
+at = 3.0
+switch = "z"
+to = "walk"
+
+[[do]]
+at = 8.0
+switch = "z"
+to = "run"
+
+[[do]]
+at = 12.0
+shove = "z"
+impulse = [250, 40, 0]
+
+[[expect]]
+that = "z.mode == 1"
+when = "at 7"
+
+[[expect]]
+that = "z.mode == 2"
+when = "at 11"
+
+[[expect]]
+that = "z.falls >= 1"
+when = "by 14"
+
+[[expect]]
+that = "z.ups >= 1"
+when = "by 26"
+
+[[expect]]
+that = "z.standing == 1"
