@@ -355,6 +355,15 @@ pub fn crawl_face_down() -> bool {
     *S.get_or_init(|| std::env::var("LAB_CRAWL_FACE").is_ok_and(|s| s.trim() == "down"))
 }
 
+/// The share of crawl episodes toppled from behind, so they start on the front
+/// (`LAB_CRAWL_PRONE`, none when unset): toppled any way, the legless body mostly landed on
+/// its back and in an hour face down had not learned to turn over (2026-10-30), so never
+/// learned what crawling face down was worth. Written into no policy.
+pub fn crawl_prone() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| crawl_knob("LAB_CRAWL_PRONE").unwrap_or(0.0))
+}
+
 /// What lying face up costs a tick in a face-down crawl: half the most speed pays.
 const FACE_COST: f32 = 0.5;
 
@@ -680,7 +689,15 @@ impl Env {
             if let Ok(mut r) = env.world.ragdoll_mut(env.body.id) {
                 r.stop_motors();
             }
-            env.shove(Vec3::new(a.cos(), 0.2, a.sin()) * n);
+            // A share of crawls are shoved from behind, onto the front (`crawl_prone`).
+            let prone =
+                task == Task::Crawl && crawl_prone() > 0.0 && env.next_f32() < crawl_prone();
+            let way = if prone {
+                Vec3::Z
+            } else {
+                Vec3::new(a.cos(), 0.0, a.sin())
+            };
+            env.shove((way + Vec3::new(0.0, 0.2, 0.0)) * n);
             for _ in 0..TOPPLE_TICKS {
                 let _ = env.world.step(DT).expect("a step");
             }
