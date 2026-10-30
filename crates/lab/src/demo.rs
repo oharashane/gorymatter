@@ -1149,7 +1149,12 @@ fn learned_crawl(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
         id: Box::leak(format!("learned-{}-{}", slug(&body_name), slug(stem)).into_boxed_str()),
         title: Box::leak(
             format!(
-                "{body_name}: crawling, learned with no capture, {:.2} m in 10 s",
+                "{body_name}: {}, learned with no capture, {:.2} m in 10 s",
+                if stem.contains("fours") {
+                    "on all fours"
+                } else {
+                    "crawling"
+                },
                 fresh.distance
             )
             .into_boxed_str(),
