@@ -384,6 +384,16 @@ pub fn crawl_turn() -> bool {
     *S.get_or_init(|| std::env::var("LAB_CRAWL_TURN").is_ok_and(|s| s.trim() == "1"))
 }
 
+/// The crawl head first (`LAB_CRAWL_HEAD=first`): speed pays only as far as the body
+/// points along +Z, the head ahead of the pelvis on the floor's plane. Paid for speed alone,
+/// most crawlers went feet first (the owner, 2026-10-30: "it's moving backwards"; the head
+/// behind the pelvis in 3 of 5 starts for the whole body and in 14 of 15 for one leg, one
+/// arm and no arms). Written into no policy.
+pub fn crawl_head_first() -> bool {
+    static S: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *S.get_or_init(|| std::env::var("LAB_CRAWL_HEAD").is_ok_and(|s| s.trim() == "first"))
+}
+
 /// What lying face up costs a tick in a face-down crawl: half the most speed pays.
 const FACE_COST: f32 = 0.5;
 
@@ -1102,10 +1112,17 @@ impl Env {
             let s = crawl_speed();
             let over = crawl_low().map_or(0.0, |low| (state.pos[h::HEAD].y - low).max(0.0));
             let belly = (state.rot[h::CHEST] * Vec3::Z).y;
-            let (paid, face) = if crawl_face_down() {
+            let (down, face) = if crawl_face_down() {
                 ((-belly).clamp(0.0, 1.0), FACE_COST * (1.0 + belly) / 2.0)
             } else {
                 (1.0, 0.0)
+            };
+            let paid = if crawl_head_first() {
+                let along = state.pos[h::HEAD] - state.pos[h::PELVIS];
+                let flat = Vec3::new(along.x, 0.0, along.z).normalize_or_zero();
+                down * flat.z.max(0.0)
+            } else {
+                down
             };
             let waist = (state.ang[h::ABDOMEN] - state.ang[h::PELVIS]).length()
                 + (state.ang[h::CHEST] - state.ang[h::ABDOMEN]).length();
@@ -1132,7 +1149,7 @@ impl Env {
             return paid * toward / s
                 - face
                 - crawl_calm() * moving / joints
-                - crawl_waist() * waist * if crawl_face_down() { paid } else { 1.0 }
+                - crawl_waist() * waist * if crawl_face_down() { down } else { 1.0 }
                 - SIDEWAYS * v.x.abs()
                 - LOW_COST * over
                 - effort

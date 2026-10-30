@@ -30,7 +30,7 @@ drive = "walk-16_15"      # limp, stand (the hand-written controller), a policy 
 at = [0, 0, 0]            # where its feet are, metres (x, y up, z)
 heading = 0               # degrees: 0 faces +z, 90 faces +x
 walk = 0                  # a walker's heading, degrees (its heading when left out)
-mode = "idle"             # a brain's first mode: idle (the default), walk or run
+mode = "idle"             # a brain's first mode: idle (the default), walk, run or crawl
 
 [[box]]                   # size is the full extent; mass 0 (the default) is static
 id = "wall"
@@ -77,7 +77,7 @@ heading = 90
 
 [[do]]
 at = 4.0
-switch = "z"              # a brain's new mode: idle, walk or run
+switch = "z"              # a brain's new mode: idle, walk, run or crawl
 to = "run"
 
 [[do]]
@@ -118,7 +118,7 @@ things (a body's pelvis, a prop's centre).
 | `speed` | the pelvis's, m/s |
 | `travelled` | metres along the floor from where it started |
 | `standing` | 1 when upright with its head at four fifths of standing height, else 0 |
-| `mode` | a brain's: 0 idle, 1 walk, 2 run, 3 down, 4 getting up |
+| `mode` | a brain's: 0 idle, 1 walk, 2 run, 3 down, 4 getting up, 5 crawling |
 | `falls` `ups` | how many times a brain has gone down, and got back up |
 | `lay` | which get-up a brain last handed its body to: 0 the back's, 1 the front's, 2 the side's |
 
@@ -175,6 +175,17 @@ until it is at rest, hands it to the get-up, and once it has stood for half a se
 back to the mode it was asked for. A get-up that has not stood in 12 s lets go and tries
 again. Each skill starts fresh as it was trained to: the gaits warming up into their clip,
 the get-up from the floor. The replay is captioned at every switch.
+
+`crawl` in the brain file names a crawl policy. Asked to crawl, a body on its feet lets go
+and crawls once at rest, toward the body's `walk` heading (`turn` steers it); nothing it
+does while crawling is a fall. Asked for a gait again, it lets go and gets up. A brain file
+with only `crawl` (`policies/city-zombie-no-legs/brain.toml`) is a body that only crawls:
+it starts on the floor, motors off, and crawls once at rest.
+
+`cut = "z"` with `into = "<model>"` takes parts off a body mid-run: `into` must be the
+body's model with more parts cut (`gmbd-cut`). The body is rebuilt as `into` in the pose it
+is in, moving as it was; each piece cut off falls free as a ragdoll of its own, joints and
+all; a brain takes up the new model's skills from the floor.
 
 A get-up is trained from one way of lying. `getup_front` in the brain file names a second
 one for a body on its front (the chest facing the floor when it comes to rest); without it

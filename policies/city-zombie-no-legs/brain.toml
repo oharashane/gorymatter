@@ -1,0 +1,4 @@
+# The legless city zombie's skills: it only crawls (crates/gmat/src/brain.rs). crawl, from
+# crawl7 (2026-10-30): trained to turn over first, then to crawl face down from there; from
+# 15 starts it ended face down in 15, crawling 0.8-1.8 m in 10 s in 10 of them.
+crawl = "crawl"

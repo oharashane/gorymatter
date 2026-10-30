@@ -1,0 +1,30 @@
+name = "a legless zombie crawls"
+about = "The legless city zombie's brain, which only crawls: it falls, turns over onto its front, crawls toward +Z, and at 12 s is sent to its right."
+seconds = 24
+review = "Does it pull itself along with its arms, slowly, and turn where it is sent?"
+
+[[body]]
+id = "z"
+model = "city-zombie-no-legs"
+drive = "brain"
+
+[[do]]
+at = 12.0
+turn = "z"
+heading = 90
+
+[[expect]]
+that = "z.mode == 5"
+when = "by 3"
+
+[[expect]]
+that = "z.belly < -0.5"
+when = "at 6"
+
+[[expect]]
+that = "z.z > 0.5"
+when = "by 12"
+
+[[expect]]
+that = "z.x > 0.5"
+when = "by 24"

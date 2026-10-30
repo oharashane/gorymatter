@@ -273,33 +273,43 @@ pub fn run(
     // A brain's skills, each policy file loaded once however many bodies share it.
     let mut skill_files: Vec<std::path::PathBuf> = Vec::new();
     let mut skill_policies: Vec<Policy> = Vec::new();
-    let mut brain_skills: Vec<([usize; 5], Option<usize>)> = Vec::new();
-    for b in sc.bodies.iter().filter(|b| b.drive == "brain") {
-        let (_, (paths, side)) = brain::load(&root, &b.model)?;
-        let mut index = |p: std::path::PathBuf| {
+    // The bodies' brains in order, then the brain each cut of a brain's body takes up.
+    let mut brain_skills: Vec<brain::Skills<usize>> = Vec::new();
+    let brained = |id: &str| sc.bodies.iter().any(|b| b.id == id && b.drive == "brain");
+    let models = sc
+        .bodies
+        .iter()
+        .filter(|b| b.drive == "brain")
+        .map(|b| b.model.as_str())
+        .chain(sc.actions.iter().filter_map(|a| match (&a.cut, &a.into) {
+            (Some(id), Some(into)) if brained(id) => Some(into.as_str()),
+            _ => None,
+        }));
+    for model in models {
+        let (_, paths) = brain::load(&root, model)?;
+        brain_skills.push(paths.map(|p| {
             skill_files.iter().position(|f| *f == p).unwrap_or_else(|| {
                 skill_files.push(p);
                 skill_files.len() - 1
             })
-        };
-        let skills = paths.map(&mut index);
-        let side = side.map(&mut index);
-        brain_skills.push((skills, side));
+        }));
     }
     for f in &skill_files {
         skill_policies.push(Policy::load(f)?);
     }
     let sides: Vec<Option<brain::Side<'_>>> = brain_skills
         .iter()
-        .map(|(k, side)| {
-            side.map(|s| {
-                brain::Side::new(
-                    &skill_policies[s],
-                    &skill_policies[k[3]],
-                    &skill_policies[k[4]],
-                )
-            })
-            .transpose()
+        .map(|k| {
+            k.side
+                .zip(k.feet)
+                .map(|(s, f)| {
+                    brain::Side::new(
+                        &skill_policies[s],
+                        &skill_policies[f[3]],
+                        &skill_policies[f[4]],
+                    )
+                })
+                .transpose()
         })
         .collect::<Result<_, _>>()?;
     let mut next_brain = 0;
@@ -325,12 +335,12 @@ pub fn run(
             "stand" => Drive::Stand(stand),
             "brain" => {
                 let w = b.walk.unwrap_or(b.heading).to_radians();
+                let skills = brain_skills[next_brain].map(|k| &skill_policies[k]);
                 let mode = b
                     .mode
                     .as_deref()
                     .and_then(Mode::parse)
-                    .unwrap_or(Mode::Idle);
-                let skills = brain_skills[next_brain].0.map(|k| &skill_policies[k]);
+                    .unwrap_or(skills.first());
                 let side = sides[next_brain].as_ref();
                 next_brain += 1;
                 rec.caption(0.0, format!("{}: {}", b.id, mode.word()));
@@ -427,8 +437,14 @@ pub fn run(
             t
         })
         .collect();
+    // Limp, and a brain that starts crawling: it starts on the floor, motors off.
+    let lying = |d: &Drive| match d {
+        Drive::Limp => true,
+        Drive::Brain(b) => b.want == Mode::Crawl,
+        _ => false,
+    };
     for a in &actors {
-        if matches!(a.drive, Drive::Limp) {
+        if lying(&a.drive) {
             if let Ok(mut r) = world.ragdoll_mut(a.body.id) {
                 r.stop_motors();
             }
@@ -436,7 +452,7 @@ pub fn run(
     }
     for _ in 0..SETTLE_TICKS {
         for (a, t) in actors.iter().zip(stands.iter_mut()) {
-            if !matches!(a.drive, Drive::Limp) {
+            if !lying(&a.drive) {
                 let state = control::tick(&mut world, &a.body, t);
                 t.support = control::feet_centre(&state, true, true);
             }
@@ -486,6 +502,8 @@ pub fn run(
         })
         .collect();
     let mut done_actions = vec![false; sc.actions.len()];
+    // Parts cut off, fallen free.
+    let mut pieces: Vec<Body> = Vec::new();
     let mut held: Vec<Vec<f32>> = vec![vec![0.0; ACT_LEN]; pilots.len()];
     let ticks = (sc.seconds / DT).round() as usize;
     let started = std::time::Instant::now();
@@ -549,13 +567,65 @@ pub fn run(
                 }
                 rec.caption(t, format!("{id} turns to {heading:.0}°"));
             }
+            if let (Some(id), Some(into)) = (&a.cut, &a.into) {
+                let model = &sc
+                    .bodies
+                    .iter()
+                    .find(|b| &b.id == id)
+                    .expect("a checked cut")
+                    .model;
+                let lost = crate::scenario::cut_into(&root, model, into)?;
+                let x = actors
+                    .iter_mut()
+                    .find(|x| &x.id == id)
+                    .expect("a checked cut");
+                let (body, fallen) = cut(&mut world, &mut rec, &x.body, into, &lost)?;
+                pieces.extend(fallen);
+                x.body = body;
+                match &mut x.drive {
+                    Drive::Brain(b) => {
+                        let skills = brain_skills[next_brain].map(|k| &skill_policies[k]);
+                        let side = sides[next_brain].as_ref();
+                        next_brain += 1;
+                        let want = if skills.has(b.want) {
+                            b.want
+                        } else {
+                            skills.first()
+                        };
+                        let mut next = Brain::new(skills, side, want, b.wish);
+                        next.falls = b.falls;
+                        next.ups = b.ups;
+                        next.down();
+                        **b = next;
+                    }
+                    d => *d = Drive::Limp,
+                }
+                let names: Vec<&str> = lost
+                    .iter()
+                    .filter(|&&i| {
+                        h::PARTS[i]
+                            .parent
+                            .is_none_or(|p| !lost.contains(&(p as usize)))
+                    })
+                    .map(|&i| h::PARTS[i].name)
+                    .collect();
+                rec.caption(t, format!("{id} loses its {}", names.join(" and ")));
+            }
             if let (Some(id), Some(mode)) = (&a.switch, a.to.as_deref().and_then(Mode::parse)) {
+                let mut taken = true;
                 if let Some(x) = actors.iter_mut().find(|x| &x.id == id) {
                     if let Drive::Brain(b) = &mut x.drive {
-                        b.ask(mode);
+                        taken = b.ask(mode);
                     }
                 }
-                rec.caption(t, format!("{id}: asked to {}", mode.word()));
+                rec.caption(
+                    t,
+                    if taken {
+                        format!("{id}: asked to {}", mode.word())
+                    } else {
+                        format!("{id}: asked to {}, cannot", mode.word())
+                    },
+                );
             }
             if let Some(id) = &a.drive {
                 if let Some((_, v)) = vehicles.iter_mut().find(|(v, _)| v == id) {
@@ -767,4 +837,79 @@ pub fn run(
         camera,
         step_ms: stepping.as_secs_f32() * 1000.0 / ticks.max(1) as f32,
     })
+}
+
+/// A body cut into the model `into` (`lost` its newly cut parts): rebuilt in the pose it is
+/// in, moving as it moved, motors off; each piece cut off (a lost part whose parent stays,
+/// with the lost parts below it) falls free as a ragdoll of its own, the rest of its skeleton
+/// there but cut as a cut part is (no mesh, colliding with nothing, a hundredth the mass), so
+/// a leg keeps its knee. The recording carries on with the new bodies.
+fn cut(
+    world: &mut PhysicsWorld,
+    rec: &mut Recorder,
+    old: &Body,
+    into: &str,
+    lost: &[usize],
+) -> Result<(Body, Vec<Body>), Box<dyn std::error::Error>> {
+    let pose = world.ragdoll(old.id)?.pose();
+    let mut moving = Vec::with_capacity(old.parts.len());
+    for &p in &old.parts {
+        let b = world.body(p)?;
+        moving.push((
+            Vec3::from(b.linear_velocity()),
+            Vec3::from(b.angular_velocity()),
+        ));
+    }
+    world.remove_ragdoll(old.id)?;
+    let set_moving = |world: &mut PhysicsWorld, body: &Body| {
+        for (&p, (v, w)) in body.parts.iter().zip(&moving) {
+            if let Ok(mut b) = world.body_mut(p) {
+                let _ = b.set_linear_velocity((*v).into());
+                let _ = b.set_angular_velocity((*w).into());
+            }
+        }
+    };
+    let spec = h::Spec::from_name(&model_path(into))?;
+    let settings = h::settings_for(&spec, 1.0, true);
+    let body = h::spawn_posed(world, spec, &settings, &pose)?;
+    set_moving(world, &body);
+    let parent = |i: usize| h::PARTS[i].parent.map(|p| p as usize);
+    let below = |mut i: usize, top: usize| loop {
+        if i == top {
+            return true;
+        }
+        match parent(i) {
+            Some(p) => i = p,
+            None => return false,
+        }
+    };
+    let mut fallen = Vec::new();
+    for &top in lost
+        .iter()
+        .filter(|&&i| parent(i).is_none_or(|p| !lost.contains(&p)))
+    {
+        let piece: Vec<usize> = lost.iter().copied().filter(|&i| below(i, top)).collect();
+        let mut rest = (*old.spec).clone();
+        for (i, p) in rest.parts.iter_mut().enumerate() {
+            if !piece.contains(&i) && !p.cut {
+                p.cut = true;
+                p.mesh = None;
+                p.mass_fraction *= h::CUT_SHARE;
+                p.strength *= h::CUT_SHARE;
+            }
+        }
+        let settings = h::settings_for(&rest, 1.0, true);
+        let b = h::spawn_posed(world, Arc::new(rest), &settings, &pose)?;
+        set_moving(world, &b);
+        for &i in &piece {
+            rec.rebind(old.parts[i], b.parts[i]);
+        }
+        fallen.push(b);
+    }
+    for (i, (&from, &to)) in old.parts.iter().zip(&body.parts).enumerate() {
+        if !lost.contains(&i) {
+            rec.rebind(from, to);
+        }
+    }
+    Ok((body, fallen))
 }

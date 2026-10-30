@@ -3,7 +3,11 @@
 //! fall it lets go (motors off, as the get-up was trained to start), waits for it to come to
 //! rest, lies there a moment, hands it to the get-up policy, and once it has stood for a moment goes back to the mode
 //! it was asked for. Each switch starts the new skill fresh, as it was trained to start:
-//! the gaits from standing, warming up into their clip; the get-up from the floor.
+//! the gaits from standing, warming up into their clip; the get-up from the floor; the
+//! crawl from the floor, motors off, as it was toppled in training. Asked to crawl, a body
+//! on its feet lets go and crawls once at rest, and nothing it does while crawling is a
+//! fall (the crawler turns over by itself); asked to stand again, it lets go and gets up.
+//! A body with only a crawl (no legs) crawls from the start.
 //!
 //! The skills a model has are named in `policies/<model>/brain.toml`.
 
@@ -53,6 +57,7 @@ pub enum Mode {
     Idle,
     Walk,
     Run,
+    Crawl,
 }
 
 impl Mode {
@@ -61,6 +66,7 @@ impl Mode {
             "idle" => Some(Mode::Idle),
             "walk" => Some(Mode::Walk),
             "run" => Some(Mode::Run),
+            "crawl" => Some(Mode::Crawl),
             _ => None,
         }
     }
@@ -70,7 +76,13 @@ impl Mode {
             Mode::Idle => "idle",
             Mode::Walk => "walk",
             Mode::Run => "run",
+            Mode::Crawl => "crawl",
         }
+    }
+
+    /// On its feet: every mode but the crawl.
+    fn on_feet(self) -> bool {
+        self != Mode::Crawl
     }
 }
 
@@ -85,27 +97,90 @@ pub enum Now {
     GettingUp,
 }
 
-/// `policies/<model>/brain.toml`: the policy for each mode, by name.
+/// `policies/<model>/brain.toml`: the policy for each mode, by name. A body that stands
+/// names idle, walk, run and getup; one that crawls names crawl; a body may do both.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BrainFile {
-    pub idle: String,
-    pub walk: String,
-    pub run: String,
-    pub getup: String,
+    #[serde(default)]
+    pub idle: Option<String>,
+    #[serde(default)]
+    pub walk: Option<String>,
+    #[serde(default)]
+    pub run: Option<String>,
+    #[serde(default)]
+    pub getup: Option<String>,
     /// The get-up for a body lying on its front, when it has one of its own.
     #[serde(default)]
     pub getup_front: Option<String>,
     /// The get-up for a body lying on its side (`SIDE_DOWN`), when it has one.
     #[serde(default)]
     pub getup_side: Option<String>,
+    /// Along the floor toward where it is sent (a crawl policy, `Task::Crawl`).
+    #[serde(default)]
+    pub crawl: Option<String>,
+}
+
+/// A brain's skills: on its feet (idle, walk, run, get-up, get-up from the front), the
+/// get-up from the side, and the crawl, each when it has them.
+#[derive(Clone, Copy, Debug)]
+pub struct Skills<T> {
+    pub feet: Option<[T; 5]>,
+    pub side: Option<T>,
+    pub crawl: Option<T>,
+}
+
+impl<T> Skills<T> {
+    pub fn map<U>(self, mut f: impl FnMut(T) -> U) -> Skills<U> {
+        Skills {
+            feet: self.feet.map(|k| k.map(&mut f)),
+            side: self.side.map(&mut f),
+            crawl: self.crawl.map(&mut f),
+        }
+    }
+
+    /// Whether it can be asked for `mode`.
+    pub fn has(&self, mode: Mode) -> bool {
+        if mode.on_feet() {
+            self.feet.is_some()
+        } else {
+            self.crawl.is_some()
+        }
+    }
+
+    /// The mode it starts in when a scenario names none: idle, or the crawl for a body
+    /// that only crawls.
+    pub fn first(&self) -> Mode {
+        if self.feet.is_some() {
+            Mode::Idle
+        } else {
+            Mode::Crawl
+        }
+    }
 }
 
 impl BrainFile {
-    /// Idle, walk, run, get-up, get-up from the front.
-    pub fn skills(&self) -> [&str; 5] {
-        let front = self.getup_front.as_deref().unwrap_or(&self.getup);
-        [&self.idle, &self.walk, &self.run, &self.getup, front]
+    /// The skills it names, or what is wrong with it.
+    pub fn skills(&self) -> Result<Skills<&str>, String> {
+        let feet = match (&self.idle, &self.walk, &self.run, &self.getup) {
+            (Some(i), Some(w), Some(r), Some(g)) => {
+                let front = self.getup_front.as_deref().unwrap_or(g);
+                Some([i.as_str(), w, r, g, front])
+            }
+            (None, None, None, None) => None,
+            _ => return Err("names some of idle, walk, run and getup but not all".into()),
+        };
+        if feet.is_none() && (self.getup_front.is_some() || self.getup_side.is_some()) {
+            return Err("names a get-up but not idle, walk, run and getup".into());
+        }
+        if feet.is_none() && self.crawl.is_none() {
+            return Err("names no skills".into());
+        }
+        Ok(Skills {
+            feet,
+            side: self.getup_side.as_deref(),
+            crawl: self.crawl.as_deref(),
+        })
     }
 }
 
@@ -117,25 +192,27 @@ pub fn brain_path(model: &str) -> String {
     format!("policies/{stem}/brain.toml")
 }
 
-/// The policy files a brain file names: its five skills, and its side get-up if it has one.
-pub type SkillPaths = ([PathBuf; 5], Option<PathBuf>);
-
 /// Reads a model's brain file and the policy files it names, relative to `root`.
-pub fn load(root: &Path, model: &str) -> Result<(BrainFile, SkillPaths), String> {
+pub fn load(root: &Path, model: &str) -> Result<(BrainFile, Skills<PathBuf>), String> {
     let path = brain_path(model);
     let text = std::fs::read_to_string(root.join(&path)).map_err(|e| format!("{path}: {e}"))?;
     let file: BrainFile = toml::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
-    let paths = file.skills().map(|s| root.join(policy_path(model, s)));
-    let side = file
-        .getup_side
-        .as_deref()
+    let paths = file
+        .skills()
+        .map_err(|e| format!("{path}: {e}"))?
         .map(|s| root.join(policy_path(model, s)));
-    for p in paths.iter().chain(&side) {
+    let all = paths
+        .feet
+        .iter()
+        .flatten()
+        .chain(&paths.side)
+        .chain(&paths.crawl);
+    for p in all {
         if !p.exists() {
             return Err(format!("{path}: no policy {}", p.display()));
         }
     }
-    Ok((file, (paths, side)))
+    Ok((file, paths))
 }
 
 /// Which way a fallen body lies, for the get-up to hand it to.
@@ -187,12 +264,15 @@ impl<'a> Side<'a> {
 }
 
 pub struct Brain<'a> {
-    /// Idle, walk, run, get-up, get-up from the front.
-    skills: [&'a Policy; 5],
+    /// On its feet (idle, walk, run, get-up, get-up from the front) and the crawl, each
+    /// when it has them.
+    skills: Skills<&'a Policy>,
     /// The get-up from the side, when the model has one.
     side: Option<&'a Side<'a>>,
     pub want: Mode,
     pub now: Now,
+    /// The mode the skill at the controls is for (`Now::Skill`).
+    driving: Mode,
     /// Where a gait walks, in the world (the walkers were trained toward +Z).
     pub wish: Vec3,
     pilot: Pilot<'a>,
@@ -211,18 +291,26 @@ pub struct Brain<'a> {
 }
 
 impl<'a> Brain<'a> {
+    /// A brain asked for `want` (one it has): on its feet, or for the crawl lying on the
+    /// floor with its motors off (`Now::Down`; the caller lets it fall), crawling once at rest.
     pub fn new(
-        skills: [&'a Policy; 5],
+        skills: Skills<&'a Policy>,
         side: Option<&'a Side<'a>>,
         want: Mode,
         wish: Vec3,
     ) -> Self {
+        assert!(skills.has(want), "a brain asked for a mode it has");
         let pilot = Self::pilot_for(skills, side, Some(want), Lie::Back);
         Self {
             skills,
             side,
             want,
-            now: Now::Skill,
+            now: if want.on_feet() {
+                Now::Skill
+            } else {
+                Now::Down
+            },
+            driving: want,
             wish,
             held: vec![0.0; pilot.policy.act_len],
             pilot,
@@ -236,21 +324,27 @@ impl<'a> Brain<'a> {
         }
     }
 
-    /// A fresh pilot for a mode, or for the get-up from the way it lies when `None`.
+    /// A fresh pilot for a mode, or for the get-up from the way it lies when `None` (a mode
+    /// it has; a get-up only when it has feet).
     fn pilot_for(
-        skills: [&'a Policy; 5],
+        skills: Skills<&'a Policy>,
         side: Option<&'a Side<'a>>,
         mode: Option<Mode>,
         lie: Lie,
     ) -> Pilot<'a> {
+        if mode == Some(Mode::Crawl) {
+            let crawl = skills.crawl.expect("a crawl");
+            return Pilot::for_task(crawl, 1.0, Task::Crawl);
+        }
+        let feet = skills.feet.expect("skills on its feet");
         let (policy, task) = match mode {
-            Some(Mode::Idle) => (skills[0], Task::Walk),
-            Some(Mode::Walk) => (skills[1], Task::Walk),
-            Some(Mode::Run) => (skills[2], Task::Walk),
+            Some(Mode::Idle) => (feet[0], Task::Walk),
+            Some(Mode::Walk) => (feet[1], Task::Walk),
+            Some(Mode::Run) | Some(Mode::Crawl) => (feet[2], Task::Walk),
             None => match lie {
-                Lie::Back => (skills[3], Task::GetUp),
-                Lie::Front => (skills[4], Task::GetUp),
-                Lie::Side => (side.map_or(skills[3], |s| s.getup), Task::GetUp),
+                Lie::Back => (feet[3], Task::GetUp),
+                Lie::Front => (feet[4], Task::GetUp),
+                Lie::Side => (side.map_or(feet[3], |s| s.getup), Task::GetUp),
             },
         };
         Pilot::for_task(policy, 1.0, task)
@@ -287,7 +381,10 @@ impl<'a> Brain<'a> {
         self.down_for = 0.0;
         self.ticks = 0;
         let mode = match now {
-            Now::Skill => Some(self.want),
+            Now::Skill => {
+                self.driving = self.want;
+                Some(self.want)
+            }
             Now::GettingUp => None,
             Now::Down => return,
         };
@@ -295,19 +392,27 @@ impl<'a> Brain<'a> {
         self.held = vec![0.0; self.pilot.policy.act_len];
     }
 
-    /// Asks for a mode: taken up at once when on its feet, after the get-up when not.
-    pub fn ask(&mut self, mode: Mode) {
+    /// Asks for a mode, false when it has no such skill: a gait taken up at once from
+    /// another, after the get-up when down; between the feet and the crawl it lets go first
+    /// (`tick`).
+    pub fn ask(&mut self, mode: Mode) -> bool {
+        if !self.skills.has(mode) {
+            return false;
+        }
         let changed = mode != self.want;
         self.want = mode;
-        if changed && self.now == Now::Skill {
+        if changed && self.now == Now::Skill && self.driving.on_feet() && mode.on_feet() {
             self.switch(Now::Skill);
         }
+        true
     }
 
-    /// The mode as a number for `that`: idle 0, walk 1, run 2, down 3, getting up 4.
+    /// The mode as a number for `that`: idle 0, walk 1, run 2, down 3, getting up 4,
+    /// crawling 5.
     pub fn code(&self) -> f32 {
         match self.now {
-            Now::Skill => self.want as u8 as f32,
+            Now::Skill if self.driving == Mode::Crawl => 5.0,
+            Now::Skill => self.driving as u8 as f32,
             Now::Down => 3.0,
             Now::GettingUp => 4.0,
         }
@@ -324,7 +429,23 @@ impl<'a> Brain<'a> {
     ) -> Result<Option<String>, Box<dyn std::error::Error>> {
         self.since += DT;
         let mut said = None;
+        // Between the feet and the crawl: let go, and take up the new one from the floor.
+        let crossing = match self.now {
+            Now::Skill => self.driving.on_feet() != self.want.on_feet(),
+            Now::GettingUp => !self.want.on_feet(),
+            Now::Down => false,
+        };
+        if crossing {
+            said = Some(if self.want.on_feet() {
+                "stops crawling: lets go".to_string()
+            } else {
+                "drops to crawl: lets go".to_string()
+            });
+            self.let_go(world, body);
+            return Ok(said);
+        }
         match self.now {
+            Now::Skill if self.driving == Mode::Crawl => {}
             Now::Skill => {
                 if state.upright() < TIP_UPRIGHT {
                     self.held_for += DT;
@@ -349,11 +470,18 @@ impl<'a> Brain<'a> {
                 } else {
                     self.held_for = 0.0;
                 }
-                if self.held_for >= REST_FOR + LIE_FOR || self.since >= REST_MOST + LIE_FOR {
+                // A crawl starts as soon as it is at rest; a get-up after it has lain a moment.
+                let lie_for = if self.want.on_feet() { LIE_FOR } else { 0.0 };
+                if self.held_for >= REST_FOR + lie_for || self.since >= REST_MOST + lie_for {
                     let lie = self.lie(state);
-                    self.lay = Some(lie);
-                    self.switch_lying(Now::GettingUp, lie);
-                    said = Some(format!("at rest on its {}: getting up", lie.word()));
+                    if self.want.on_feet() {
+                        self.lay = Some(lie);
+                        self.switch_lying(Now::GettingUp, lie);
+                        said = Some(format!("at rest on its {}: getting up", lie.word()));
+                    } else {
+                        self.switch(Now::Skill);
+                        said = Some(format!("at rest on its {}: crawls", lie.word()));
+                    }
                 } else {
                     return Ok(None);
                 }
@@ -388,6 +516,12 @@ impl<'a> Brain<'a> {
         self.ticks += 1;
         learn::act(self.pilot.policy.mode, world, body, state, &self.held)?;
         Ok(said)
+    }
+
+    /// Down already, motors off (a body rebuilt after a cut): it lies until at rest, then
+    /// crawls or gets up as it was asked.
+    pub fn down(&mut self) {
+        self.switch(Now::Down);
     }
 
     fn let_go(&mut self, world: &mut PhysicsWorld, body: &Body) {

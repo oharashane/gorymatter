@@ -235,6 +235,18 @@ impl Recorder {
         }
     }
 
+    /// A recorded body's track carried on by another body from now on (a body rebuilt,
+    /// a part fallen free): same shape, same colour.
+    pub fn rebind(&mut self, from: BodyId, to: BodyId) {
+        for body in &mut self.bodies {
+            if let Tracked::Rigid { id, .. } | Tracked::Soft { id, .. } = body {
+                if *id == from {
+                    *id = to;
+                }
+            }
+        }
+    }
+
     pub fn caption(&mut self, t: f32, text: impl Into<String>) {
         self.captions.push((t, text.into()));
     }

@@ -1,0 +1,15 @@
+name = "a zombie loses its legs"
+about = "The city zombie walking; at 4 s its legs come off at the hips and fall free. Its brain takes up the legless zombie's skills: at rest, it turns onto its front and crawls on."
+seconds = 24
+review = "Do the legs fall like legs, and does it carry on crawling like the legless zombie?"
+
+[[body]]
+id = "z"
+model = "city-zombie"
+drive = "brain"
+mode = "walk"
+
+[[do]]
+at = 4.0
+cut = "z"
+into = "city-zombie-no-legs"

@@ -165,7 +165,14 @@ pub struct Action {
     pub turn: Option<String>,
     #[serde(default)]
     pub heading: Option<f32>,
-    /// A brain's new mode (idle, walk or run), by `to`.
+    /// A body loses parts: it becomes the body `into` (a model cut from its own, with more
+    /// parts cut off), in the pose it is in, and the parts it lost fall free. A brain takes
+    /// up the new model's skills, from the floor.
+    #[serde(default)]
+    pub cut: Option<String>,
+    #[serde(default)]
+    pub into: Option<String>,
+    /// A brain's new mode (idle, walk, run or crawl), by `to`.
     #[serde(default)]
     pub switch: Option<String>,
     #[serde(default)]
@@ -248,6 +255,27 @@ impl Scenario {
     }
 }
 
+/// The parts a body of `model` loses becoming `into`: `into` must be `model` with more parts
+/// cut off (every part it has cut, and its parts' shapes, the same).
+pub fn cut_into(root: &Path, model: &str, into: &str) -> Result<Vec<usize>, String> {
+    let load =
+        |m: &str| lab::humanoid::Spec::load(&root.join(model_path(m))).map_err(|e| e.to_string());
+    let (from, to) = (load(model)?, load(into)?);
+    let mut lost = Vec::new();
+    for (i, (a, b)) in from.parts.iter().zip(&to.parts).enumerate() {
+        if a.geometry != b.geometry || (a.cut && !b.cut) {
+            return Err(format!("{into} is not {model} with parts cut off"));
+        }
+        if b.cut && !a.cut {
+            lost.push(i);
+        }
+    }
+    if lost.is_empty() {
+        return Err(format!("{into} has no part cut that {model} has"));
+    }
+    Ok(lost)
+}
+
 /// The body file a model names: `bodies/<model>.gmbd`, or the path itself if it is one.
 pub fn model_path(model: &str) -> String {
     if model.ends_with(".gmbd") {
@@ -326,15 +354,23 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
             errors.push(format!("body {}: no body file {model}", b.id));
         }
         if b.drive == "brain" {
-            if let Err(e) = crate::brain::load(&root, &b.model) {
-                errors.push(format!("body {}: {e}", b.id));
-            }
+            let skills = match crate::brain::load(&root, &b.model) {
+                Ok((file, _)) => file.skills().ok().map(|k| k.map(|_| ())),
+                Err(e) => {
+                    errors.push(format!("body {}: {e}", b.id));
+                    None
+                }
+            };
             if let Some(m) = &b.mode {
-                if crate::brain::Mode::parse(m).is_none() {
-                    errors.push(format!(
-                        "body {}: mode {m:?} is not idle, walk or run",
+                match crate::brain::Mode::parse(m) {
+                    None => errors.push(format!(
+                        "body {}: mode {m:?} is not idle, walk, run or crawl",
                         b.id
-                    ));
+                    )),
+                    Some(mode) if skills.is_some_and(|k| !k.has(mode)) => {
+                        errors.push(format!("body {}: its brain has no {m}", b.id))
+                    }
+                    Some(_) => {}
                 }
             }
         } else if b.mode.is_some() {
@@ -400,13 +436,14 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
             a.drive.is_some(),
             a.winch.is_some(),
             a.switch.is_some(),
+            a.cut.is_some(),
         ]
         .iter()
         .filter(|v| **v)
         .count();
         if verbs != 1 {
             errors.push(format!(
-                "{at}: one of shove, limp, turn, caption, drive, winch, switch (found {verbs})"
+                "{at}: one of shove, limp, turn, caption, drive, winch, switch, cut (found {verbs})"
             ));
         }
         if let Some(id) = &a.shove {
@@ -438,6 +475,27 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
         } else if a.heading.is_some() {
             errors.push(format!("{at}: heading without turn"));
         }
+        if let Some(id) = &a.cut {
+            match (scenario.bodies.iter().find(|b| &b.id == id), &a.into) {
+                (None, _) => errors.push(format!("{at}: cut {id:?}: no such body")),
+                (Some(_), None) => errors.push(format!("{at}: cut wants into = \"<model>\"")),
+                (Some(b), Some(into)) => {
+                    if let Err(e) = cut_into(&root, &b.model, into) {
+                        errors.push(format!("{at}: cut {id:?} into {into:?}: {e}"));
+                    }
+                    if b.drive == "brain" {
+                        if let Err(e) = crate::brain::load(&root, into) {
+                            errors.push(format!("{at}: cut {id:?}: {e}"));
+                        }
+                    }
+                    if scenario.ropes.iter().any(|r| &r.from == id || &r.to == id) {
+                        errors.push(format!("{at}: cut {id:?}: it is tied to a rope"));
+                    }
+                }
+            }
+        } else if a.into.is_some() {
+            errors.push(format!("{at}: into without cut"));
+        }
         if let Some(id) = &a.switch {
             match scenario.bodies.iter().find(|b| &b.id == id) {
                 Some(b) if b.drive != "brain" => errors.push(format!(
@@ -449,7 +507,7 @@ pub fn load(path: &Path) -> Result<Checked, Vec<String>> {
             match a.to.as_deref().map(crate::brain::Mode::parse) {
                 Some(Some(_)) => {}
                 _ => errors.push(format!(
-                    "{at}: switch wants to = \"idle\", \"walk\" or \"run\""
+                    "{at}: switch wants to = \"idle\", \"walk\", \"run\" or \"crawl\""
                 )),
             }
         } else if a.to.is_some() {

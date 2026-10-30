@@ -1,0 +1,39 @@
+name = "a zombie drops to crawl"
+about = "The city zombie's brain: walking, then asked to crawl (it lets go, and crawls once at rest), then asked to walk again (it lets go, gets up and walks)."
+seconds = 32
+review = "Does dropping to the floor and getting back up look like the same zombie?"
+
+[[body]]
+id = "z"
+model = "city-zombie"
+drive = "brain"
+mode = "walk"
+
+[[do]]
+at = 3.0
+switch = "z"
+to = "crawl"
+
+[[do]]
+at = 16.0
+switch = "z"
+to = "walk"
+
+[[expect]]
+that = "z.mode == 5"
+when = "by 7"
+
+[[expect]]
+that = "z.belly < -0.5"
+when = "at 12"
+
+[[expect]]
+that = "z.ups >= 1"
+when = "by 28"
+
+[[expect]]
+that = "z.mode == 1"
+when = "at 32"
+
+[[expect]]
+that = "z.standing == 1"

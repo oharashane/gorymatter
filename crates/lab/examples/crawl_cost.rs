@@ -20,6 +20,7 @@ fn main() {
     let mut obs = env.observe();
     let mut turned: Option<f32> = None;
     let mut last;
+    let mut lead = 0.0f32;
     let (mut n, mut js, mut waist, mut belly, mut arms) = (0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32);
     loop {
         let a = pilot.decide(&obs).to_vec();
@@ -36,6 +37,7 @@ fn main() {
             / 4.0;
         last = (st.rot[h::CHEST] * Vec3::Z).y;
         belly += last;
+        lead += st.pos[h::HEAD].z - st.pos[h::PELVIS].z;
         if turned.is_none() && last < -0.7 {
             turned = Some(n * policy.repeat as f32 / 60.0);
         }
@@ -45,13 +47,14 @@ fn main() {
         obs = s.obs;
     }
     println!(
-        "{path}: mean joint speed {:.2} rad/s, waist {:.2}, arm joints {:.2}, chest-front.y {:+.2} (end {:+.2}, face down from {}), went {:.2} m",
+        "{path}: mean joint speed {:.2} rad/s, waist {:.2}, arm joints {:.2}, chest-front.y {:+.2} (end {:+.2}, face down from {}), went {:.2} m, head ahead of the pelvis {:+.2} m",
         js / n,
         waist / n,
         arms / n,
         belly / n,
         last,
         turned.map_or("never".into(), |t| format!("{t:.1} s")),
-        env.went()
+        env.went(),
+        lead / n
     );
 }
