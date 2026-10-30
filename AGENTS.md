@@ -179,7 +179,13 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - The crawl task (`--task crawl`, targets mode) has no capture: the body starts toppled
   and is paid for its speed toward +Z up to `LAB_CRAWL_SPEED` (0.5 m/s), less sideways
   speed, effort, jerk (a tenth of the standing price) and, with `LAB_CRAWL_LOW`, every
-  metre of head over that height; nothing ends an episode early. A cut body
+  metre of head over that height; nothing ends an episode early. `LAB_CRAWL_FACE=down`
+  pays speed only as far as the chest faces the floor and costs lying face up,
+  `LAB_CRAWL_CALM` costs each rad/s of the joints' mean speed (cut parts left out) and
+  `LAB_CRAWL_WAIST` each rad/s the waist turns: the owner wants a crawler on its stomach,
+  pulling with its arms, slowly (2026-10-29). `lab policy X crawl` prints what a policy is
+  paid under the knobs set, and `select.py crawl` ranks on that, so run it with the
+  training's knobs. A cut body
   (`bodies/*.gmbd` starting `gmbd-cut 1 base FILE without PART ...`, `Spec::cut`) keeps
   all fourteen parts in its skeleton, so the policy's numbers are the same, but a cut part
   is a sensor (touches nothing), keeps 1% of its mass and muscle, is not drawn, and costs

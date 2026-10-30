@@ -618,6 +618,9 @@ pub struct Episodes {
     /// Getting up: how many reached their feet, and their mean seconds to do it.
     pub stood: u32,
     pub stood_secs: f32,
+    /// The task's reward a decision, on average: what the training was paid, under the
+    /// process's `LAB_*` knobs.
+    pub pay: f32,
 }
 
 /// Who decides in `episodes`: a policy, or nobody (the zero action: the clip alone in
@@ -671,6 +674,7 @@ pub fn episodes_with(
     let mut steer_turn = 0.0;
     let mut stood = 0;
     let mut stood_secs = 0.0;
+    let mut pay = 0.0;
     for i in 0..n {
         let seed = 10_000 + i as u64;
         let mut env = match task {
@@ -702,6 +706,7 @@ pub fn episodes_with(
         // upright chest with the pelvis 0.85 high (a get-up's feet are both together).
         let (mut tall_upright, mut up_tall) = (0.0f32, -1.0f32);
         let mut end: (f32, f32);
+        let mut paid = 0.0;
         loop {
             let action = match pilot.as_mut() {
                 Some(p) => p.decide(&obs).to_vec(),
@@ -709,6 +714,7 @@ pub fn episodes_with(
             };
             let s = env.step(&action);
             decisions += 1;
+            paid += s.reward;
             err += env.pose_error();
             let (tall, up) = env.posture_now();
             top_tall = top_tall.max(tall);
@@ -743,6 +749,7 @@ pub fn episodes_with(
         total += secs;
         distance += went;
         pose += err / decisions.max(1) as f32;
+        pay += paid / decisions.max(1) as f32;
         let (se, te) = env.steer_errors();
         steer_speed += se;
         steer_turn += te;
@@ -767,6 +774,7 @@ pub fn episodes_with(
         steer_turn_error: steer_turn / n as f32,
         stood,
         stood_secs: stood_secs / stood.max(1) as f32,
+        pay: pay / n as f32,
     }
 }
 

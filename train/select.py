@@ -37,6 +37,7 @@ def measure(path, task):
     steer = re.search(r"speed off the command by ([\d.]+) m/s, facing off by ([\d.]+) rad", out)
     getup = re.search(r"(\d+) of 20 got to their feet, mean ([\d.]+) s to stand", out)
     crawled = re.search(r"(-?[\d.]+) m toward \+Z", out)
+    paid = re.search(r"paid (-?[\d.]+) a decision", out)
     wanted = re.search(r"tracking .*?([\d.]+) m/s\)", out)
     global WANTED
     WANTED = float(wanted.group(1)) * 10.0 if wanted else 10.0
@@ -44,7 +45,9 @@ def measure(path, task):
     if task == "walk":
         first = float(walked.group(1)) if walked else None
     elif task == "crawl":
-        first = float(crawled.group(1)) if crawled else None
+        # Crawling: what the training was paid (under the same LAB_CRAWL_* knobs), then
+        # the distance.
+        first = (float(paid.group(1)), float(crawled.group(1))) if paid and crawled else None
     elif task == "steer":
         # The steer task's first number: the speed error plus the facing error, as one.
         first = round(float(steer.group(1)) + 0.5 * float(steer.group(2)), 3) if steer else None
@@ -65,7 +68,7 @@ def measure(path, task):
 def main():
     run_dir = sys.argv[1] if len(sys.argv) > 1 else "."
     task = sys.argv[2] if len(sys.argv) > 2 else "stand"
-    first_name = {"stand": "ladder", "climb": "climbed", "walk": "metres", "steer": "off", "getup": "stood", "crawl": "metres"}.get(task, "first")
+    first_name = {"stand": "ladder", "climb": "climbed", "walk": "metres", "steer": "off", "getup": "stood", "crawl": "paid, metres"}.get(task, "first")
     files = sorted(glob.glob(os.path.join(run_dir, "*.gmpl")))
     rows = []
     for f in files:
@@ -88,8 +91,9 @@ def main():
             went = first if first is not None else -99.0
             key = (full or 0, int(went >= 0.5 * WANTED), -(pose or 9.0), -abs(went - WANTED))
         elif task == "crawl":
-            # The furthest toward +Z.
-            key = (first if first is not None else -99.0,)
+            # The best paid: with no knobs that is the furthest toward +Z up to the crawl's
+            # speed; face down, slow and calm when those were asked for.
+            key = first if first is not None else (-99.0, -99.0)
         else:
             key = (first or -1, full or 0)
         rows.append((key, mean or 0.0, os.path.basename(f), first, full, still, pose))
@@ -108,7 +112,7 @@ def main():
         "walk": "on their feet, then at least half the clip's distance, then pose error, then distance nearest the clip's",
         "steer": "on their feet, then least off the command (speed error + half the facing error), then pose error",
         "getup": "most on their feet, then quickest to stand, then most up at the end",
-        "crawl": "the furthest toward +Z in 10 s",
+        "crawl": "the best paid, then the furthest toward +Z in 10 s",
     }.get(task, "")
     print(f"\nbest ({order}):")
     for key, mean, name, first, full, still, pose in rows[:6]:

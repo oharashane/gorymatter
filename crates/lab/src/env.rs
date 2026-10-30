@@ -339,6 +339,40 @@ const CRAWL_RATE: f32 = 0.06;
 /// What a metre of head over the crawl's ceiling costs a tick: twice the most speed pays.
 const LOW_COST: f32 = 2.0;
 
+/// A crawl knob read from the environment, none when unset.
+fn crawl_knob(name: &str) -> Option<f32> {
+    std::env::var(name).ok().and_then(|s| s.trim().parse().ok())
+}
+
+/// The crawl face down (`LAB_CRAWL_FACE=down`): speed pays only as far as the chest faces
+/// the floor, and lying face up costs up to `FACE_COST` a tick, so a body that lands on its
+/// back turns over first. The owner's call for the legless crawler (2026-10-29): on its
+/// stomach, crawling with its arms. Written into no policy.
+pub fn crawl_face_down() -> bool {
+    static S: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *S.get_or_init(|| std::env::var("LAB_CRAWL_FACE").is_ok_and(|s| s.trim() == "down"))
+}
+
+/// What lying face up costs a tick in a face-down crawl: half the most speed pays.
+const FACE_COST: f32 = 0.5;
+
+/// The crawl's price a tick on each rad/s of the joints' mean speed, each part against its
+/// parent, a cut part's left out (`LAB_CRAWL_CALM`, none when unset): a calm crawl, not
+/// limbs flailing (the first legless crawler's averaged 12.5 rad/s, 2026-10-29). Written
+/// into no policy.
+pub fn crawl_calm() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| crawl_knob("LAB_CRAWL_CALM").unwrap_or(0.0))
+}
+
+/// The crawl's price a tick on each rad/s the waist turns, abdomen on pelvis and chest on
+/// abdomen (`LAB_CRAWL_WAIST`, none when unset): the arms do the work, not the trunk.
+/// Written into no policy.
+pub fn crawl_waist() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| crawl_knob("LAB_CRAWL_WAIST").unwrap_or(0.0))
+}
+
 /// The share of a floor get-up's training episodes that start partway through the capture
 /// (`LAB_RSI`, 0 when unset): the body posed and turned as the capture is at a phase drawn
 /// for the episode, the tracker starting there (DeepMimic's reference state initialisation;
@@ -1023,7 +1057,26 @@ impl Env {
             let v = state.com_velocity();
             let s = crawl_speed();
             let over = crawl_low().map_or(0.0, |low| (state.pos[h::HEAD].y - low).max(0.0));
-            return v.z.clamp(-s, s) / s
+            let belly = (state.rot[h::CHEST] * Vec3::Z).y;
+            let (paid, face) = if crawl_face_down() {
+                ((-belly).clamp(0.0, 1.0), FACE_COST * (1.0 + belly) / 2.0)
+            } else {
+                (1.0, 0.0)
+            };
+            let waist = (state.ang[h::ABDOMEN] - state.ang[h::PELVIS]).length()
+                + (state.ang[h::CHEST] - state.ang[h::ABDOMEN]).length();
+            let (mut moving, mut joints) = (0.0, 0.0);
+            for (i, part) in self.spec.parts.iter().enumerate().skip(1) {
+                if !part.cut {
+                    let parent = h::PARTS[i].parent.expect("a part with a parent") as usize;
+                    moving += (state.ang[i] - state.ang[parent]).length();
+                    joints += 1.0;
+                }
+            }
+            return paid * v.z.clamp(-s, s) / s
+                - face
+                - crawl_calm() * moving / joints
+                - crawl_waist() * waist
                 - SIDEWAYS * v.x.abs()
                 - LOW_COST * over
                 - effort
