@@ -1107,10 +1107,21 @@ fn learned_crawl(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
         env.set_clip(clip);
     }
     env.set_share(policy.share);
-    let cut: Vec<&str> = (0..h::PART_COUNT)
-        .filter(|&i| body.parts[i].cut)
-        .map(|i| h::PARTS[i].name)
-        .collect();
+    // The limbs it has lost, by the part each was cut at.
+    let lost = |a: usize, b: usize| (body.parts[a].cut, body.parts[b].cut);
+    let mut cut: Vec<&str> = Vec::new();
+    match lost(h::THIGH_L, h::THIGH_R) {
+        (true, true) => cut.push("legs"),
+        (true, false) => cut.push("left leg"),
+        (false, true) => cut.push("right leg"),
+        _ => {}
+    }
+    match lost(h::UPPER_ARM_L, h::UPPER_ARM_R) {
+        (true, true) => cut.push("arms"),
+        (true, false) => cut.push("left arm"),
+        (false, true) => cut.push("right arm"),
+        _ => {}
+    }
     let mut rec = Recorder::new(DT, 0.001);
     rec.humanoid(&env.body, colour::JACKET);
     rec.caption(
@@ -1135,7 +1146,7 @@ fn learned_crawl(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
     let without = if cut.is_empty() {
         "the whole body".to_string()
     } else {
-        format!("no {}", cut.join(", ").replace('_', " "))
+        format!("no {}", cut.join(" and no "))
     };
     Ok(Scene {
         meta: Meta {
