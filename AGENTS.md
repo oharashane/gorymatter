@@ -177,7 +177,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   rounds): an idle or a sleep is the walk task on a clip that goes nowhere
   (`policies/<body>/idle-*.gmpl`, `sleep-*.gmpl`, scenes of their own kind).
 - The crawl task (`--task crawl`, targets mode) has no capture: the body starts toppled
-  and is paid for its speed toward +Z up to `LAB_CRAWL_SPEED` (0.5 m/s), less sideways
+  and is paid for its speed toward +Z up to `LAB_CRAWL_SPEED` (0.5 m/s; faster pays less,
+  nothing at twice it), less sideways
   speed, effort, jerk (a tenth of the standing price) and, with `LAB_CRAWL_LOW`, every
   metre of head over that height; nothing ends an episode early. `LAB_CRAWL_FACE=down`
   pays speed only as far as the chest faces the floor and costs lying face up,

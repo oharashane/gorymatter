@@ -307,7 +307,9 @@ pub fn rate_weight() -> f32 {
 }
 
 /// The crawl's speed toward +Z worth the whole reward, m/s (`LAB_CRAWL_SPEED`, 0.5 when
-/// unset): faster earns no more. Written into no policy: it shapes the training only.
+/// unset): faster earns less, nothing at twice it (with faster only unpaid, crawlers asked
+/// for 0.3 went 0.6 to 0.8, 2026-10-29). Written into no policy: it shapes the training
+/// only.
 pub fn crawl_speed() -> f32 {
     static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     *S.get_or_init(|| {
@@ -1073,7 +1075,12 @@ impl Env {
                     joints += 1.0;
                 }
             }
-            return paid * v.z.clamp(-s, s) / s
+            let toward = if v.z > s {
+                (2.0 * s - v.z).max(0.0)
+            } else {
+                v.z.max(-s)
+            };
+            return paid * toward / s
                 - face
                 - crawl_calm() * moving / joints
                 - crawl_waist() * waist
