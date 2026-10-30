@@ -184,7 +184,13 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   pays speed only as far as the chest faces the floor and costs lying face up,
   `LAB_CRAWL_CALM` costs each rad/s of the joints' mean speed (cut parts left out) and
   `LAB_CRAWL_WAIST` each rad/s the waist turns, `LAB_CRAWL_PRONE` topples that share of
-  episodes from behind (onto the front, 14 of 20 for the legless body against 7 any way): the owner wants a crawler on its stomach,
+  episodes from behind (onto the front, 14 of 20 for the legless body against 7 any way),
+  `LAB_CRAWL_SUPINE` that share from the front (onto the back), and `LAB_CRAWL_TURN=1` pays
+  only for the chest facing down (a turn-over skill). In a face-down crawl the waist is
+  charged only as far as the chest faces down. The legless crawler that turns over was
+  trained to turn first (`TURN`, all starts on its back), then to crawl from there with
+  half its starts on its back (2026-10-30): paid to crawl from the start, it settled on its
+  back or its side and stayed. `examples/crawl_cost` measures a crawler from one start. The owner wants a crawler on its stomach,
   pulling with its arms, slowly (2026-10-29). `lab policy X crawl` prints what a policy is
   paid under the knobs set, and `select.py crawl` ranks on that, so run it with the
   training's knobs. A cut body

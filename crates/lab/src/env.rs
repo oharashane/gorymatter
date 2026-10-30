@@ -364,6 +364,26 @@ pub fn crawl_prone() -> f32 {
     *S.get_or_init(|| crawl_knob("LAB_CRAWL_PRONE").unwrap_or(0.0))
 }
 
+/// The share of crawl episodes toppled from the front, so they start on the back
+/// (`LAB_CRAWL_SUPINE`, none when unset), drawn after `crawl_prone`'s: with the face-down
+/// crawl learned from the prone starts, the back starts are where turning over is learned
+/// (toppled any way, the legless body still lay on its back, 2026-10-30). Written into no
+/// policy.
+pub fn crawl_supine() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| crawl_knob("LAB_CRAWL_SUPINE").unwrap_or(0.0))
+}
+
+/// Turning over in place of crawling (`LAB_CRAWL_TURN=1`): the crawl's reward is how far
+/// the chest faces the floor, -1 face up to 1 face down, less the crawl's costs other than
+/// the waist's, with no pay for going anywhere. A skill to hand over to the crawl from the
+/// back: the legless crawler, paid for crawling face down, settled on its back or half
+/// turned on its side and stayed (2026-10-30). Written into no policy.
+pub fn crawl_turn() -> bool {
+    static S: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *S.get_or_init(|| std::env::var("LAB_CRAWL_TURN").is_ok_and(|s| s.trim() == "1"))
+}
+
 /// What lying face up costs a tick in a face-down crawl: half the most speed pays.
 const FACE_COST: f32 = 0.5;
 
@@ -377,8 +397,10 @@ pub fn crawl_calm() -> f32 {
 }
 
 /// The crawl's price a tick on each rad/s the waist turns, abdomen on pelvis and chest on
-/// abdomen (`LAB_CRAWL_WAIST`, none when unset): the arms do the work, not the trunk.
-/// Written into no policy.
+/// abdomen (`LAB_CRAWL_WAIST`, none when unset): the arms do the work, not the trunk. In a
+/// face-down crawl it is charged only as far as the chest faces the floor, so turning over
+/// from the back, which needs the trunk, is free of it (with it charged throughout, the
+/// legless body lay still on its back in 9 of 10 starts, 2026-10-30). Written into no policy.
 pub fn crawl_waist() -> f32 {
     static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     *S.get_or_init(|| crawl_knob("LAB_CRAWL_WAIST").unwrap_or(0.0))
@@ -689,11 +711,14 @@ impl Env {
             if let Ok(mut r) = env.world.ragdoll_mut(env.body.id) {
                 r.stop_motors();
             }
-            // A share of crawls are shoved from behind, onto the front (`crawl_prone`).
-            let prone =
-                task == Task::Crawl && crawl_prone() > 0.0 && env.next_f32() < crawl_prone();
-            let way = if prone {
+            // A share of crawls are shoved from behind, onto the front (`crawl_prone`), and
+            // a share from the front, onto the back (`crawl_supine`).
+            let held = task == Task::Crawl && crawl_prone() + crawl_supine() > 0.0;
+            let r = if held { env.next_f32() } else { 1.0 };
+            let way = if r < crawl_prone() {
                 Vec3::Z
+            } else if r < crawl_prone() + crawl_supine() {
+                -Vec3::Z
             } else {
                 Vec3::new(a.cos(), 0.0, a.sin())
             };
@@ -1092,6 +1117,13 @@ impl Env {
                     joints += 1.0;
                 }
             }
+            if crawl_turn() {
+                return -belly
+                    - crawl_calm() * moving / joints
+                    - effort
+                    - press
+                    - CRAWL_RATE * rate;
+            }
             let toward = if v.z > s {
                 (2.0 * s - v.z).max(0.0)
             } else {
@@ -1100,7 +1132,7 @@ impl Env {
             return paid * toward / s
                 - face
                 - crawl_calm() * moving / joints
-                - crawl_waist() * waist
+                - crawl_waist() * waist * if crawl_face_down() { paid } else { 1.0 }
                 - SIDEWAYS * v.x.abs()
                 - LOW_COST * over
                 - effort
