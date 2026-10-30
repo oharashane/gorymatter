@@ -24,9 +24,11 @@ pub const BODY_QUANTITIES: &[&str] = &[
     "travelled",
     "standing",
     "belly",
+    "side",
     "mode",
     "falls",
     "ups",
+    "lay",
 ];
 pub const PROP_QUANTITIES: &[&str] = &["x", "y", "z", "speed", "travelled", "up", "turned"];
 

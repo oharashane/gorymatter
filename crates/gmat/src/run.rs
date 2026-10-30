@@ -136,14 +136,17 @@ impl Measure for World<'_> {
                 "height" => p.y / a.body.spec.pelvis_height,
                 "upright" => s.upright(),
                 "belly" => (s.rot[h::CHEST] * Vec3::Z).y,
+                "side" => (s.rot[h::PELVIS] * Vec3::X).y,
                 "head" => s.pos[h::HEAD].y,
                 "speed" => s.vel[h::PELVIS].length(),
                 "travelled" => (p - a.start).with_y(0.0).length(),
                 "standing" => standing(&s, a.head_up) as u8 as f32,
-                "mode" | "falls" | "ups" => match &a.drive {
+                "mode" | "falls" | "ups" | "lay" => match &a.drive {
                     Drive::Brain(b) => match q {
                         "mode" => b.code(),
                         "falls" => b.falls as f32,
+                        // Back 0, front 1, side 2; none before its first get-up.
+                        "lay" => b.lay.map_or(f32::NAN, |l| l as u8 as f32),
                         _ => b.ups as f32,
                     },
                     _ => f32::NAN,
@@ -270,19 +273,35 @@ pub fn run(
     // A brain's skills, each policy file loaded once however many bodies share it.
     let mut skill_files: Vec<std::path::PathBuf> = Vec::new();
     let mut skill_policies: Vec<Policy> = Vec::new();
-    let mut brain_skills: Vec<[usize; 5]> = Vec::new();
+    let mut brain_skills: Vec<([usize; 5], Option<usize>)> = Vec::new();
     for b in sc.bodies.iter().filter(|b| b.drive == "brain") {
-        let (_, paths) = brain::load(&root, &b.model)?;
-        brain_skills.push(paths.map(|p| {
+        let (_, (paths, side)) = brain::load(&root, &b.model)?;
+        let mut index = |p: std::path::PathBuf| {
             skill_files.iter().position(|f| *f == p).unwrap_or_else(|| {
                 skill_files.push(p);
                 skill_files.len() - 1
             })
-        }));
+        };
+        let skills = paths.map(&mut index);
+        let side = side.map(&mut index);
+        brain_skills.push((skills, side));
     }
     for f in &skill_files {
         skill_policies.push(Policy::load(f)?);
     }
+    let sides: Vec<Option<brain::Side<'_>>> = brain_skills
+        .iter()
+        .map(|(k, side)| {
+            side.map(|s| {
+                brain::Side::new(
+                    &skill_policies[s],
+                    &skill_policies[k[3]],
+                    &skill_policies[k[4]],
+                )
+            })
+            .transpose()
+        })
+        .collect::<Result<_, _>>()?;
     let mut next_brain = 0;
     let mut pilots: Vec<Pilot<'_>> = policies
         .iter()
@@ -311,11 +330,13 @@ pub fn run(
                     .as_deref()
                     .and_then(Mode::parse)
                     .unwrap_or(Mode::Idle);
-                let skills = brain_skills[next_brain].map(|k| &skill_policies[k]);
+                let skills = brain_skills[next_brain].0.map(|k| &skill_policies[k]);
+                let side = sides[next_brain].as_ref();
                 next_brain += 1;
                 rec.caption(0.0, format!("{}: {}", b.id, mode.word()));
                 Drive::Brain(Box::new(Brain::new(
                     skills,
+                    side,
                     mode,
                     Vec3::new(w.sin(), 0.0, w.cos()),
                 )))

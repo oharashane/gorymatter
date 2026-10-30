@@ -9,22 +9,28 @@ model = "city-zombie"
 drive = "brain"
 
 [[do]]
-at = 1.0
+at = 2.0
 shove = "z"
-# 350 N·s: with the -fl idle gait (2026-10-29) the first 250 landed it on its back.
-impulse = [0, 40, 350]
+# 300 N·s at 2 s: with the -fl idle gait and the side get-up (2026-10-29), 350 at 1 s rolled
+# it onto its side as it came to rest, and the side get-up took it (the 250 before that
+# landed it on its back). Shoved this way it lies on its front.
+impulse = [0, 40, 300]
 
 [[expect]]
 that = "z.falls >= 1"
-when = "by 3"
+when = "by 4"
 
 [[expect]]
 that = "z.belly < 0"
-when = "at 3"
+when = "at 4"
+
+[[expect]]
+that = "z.lay == 1"
+when = "at 8"
 
 [[expect]]
 that = "z.ups >= 1"
-when = "by 12"
+when = "by 13"
 
 [[expect]]
 that = "z.standing == 1"

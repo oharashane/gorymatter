@@ -1263,6 +1263,20 @@ impl State {
         (self.rot[CHEST] * Vec3::Y).y
     }
 
+    /// Which way the body lies: how far up each axis of the chest, then of the pelvis,
+    /// points (sideways, up, forward).
+    pub fn lie(&self) -> [f32; 6] {
+        let up = |p: usize, v: Vec3| (self.rot[p] * v).y;
+        [
+            up(CHEST, Vec3::X),
+            up(CHEST, Vec3::Y),
+            up(CHEST, Vec3::Z),
+            up(PELVIS, Vec3::X),
+            up(PELVIS, Vec3::Y),
+            up(PELVIS, Vec3::Z),
+        ]
+    }
+
     /// How much the joints are moving: the mean over the thirteen joints of the angular
     /// speed of the child against its parent, radians a second. Zero is a statue.
     pub fn joint_speed(&self) -> f32 {

@@ -1,0 +1,30 @@
+name = "a zombie falls on its side"
+about = "The city zombie's brain, standing, shoved from its right: it lands on its side, lets go, and gets up with its side get-up (139_18)."
+review = "Does it get up from its side the way a person would, and still look like the same zombie?"
+seconds = 16
+
+[[body]]
+id = "z"
+model = "city-zombie"
+drive = "brain"
+
+[[do]]
+at = 2.0
+shove = "z"
+# 200 N·s across at 2 s: one of the 48 shoves (2026-10-29) that left it on its side.
+impulse = [200, 40, 0]
+
+[[expect]]
+that = "z.falls >= 1"
+when = "by 4"
+
+[[expect]]
+that = "z.lay == 2"
+when = "at 8"
+
+[[expect]]
+that = "z.ups >= 1"
+when = "by 13"
+
+[[expect]]
+that = "z.standing == 1"

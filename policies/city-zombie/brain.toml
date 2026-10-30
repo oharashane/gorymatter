@@ -13,8 +13,14 @@
 # against 140 with the -ho gaits, on its feet at the end in 47 against 34. Switching gaits
 # mid-stride (8 phases each): idle to walk 8/8, idle to run 8/8, walk to run 8/8, run to
 # walk 4/8, walk to idle 7/8, run to idle 5/8 (the -ho gaits: 8, 8, 8, 6, 4, 1).
+# getup_side, from CMU's 139_18 (on its side): up in 20 of 20 from the capture's first
+# frame. Handed the falls that lie nearer as it starts than as the back's and front's
+# captures do, the same 48 shoves: 69 falls, up from 63 of 69 get-ups (10 of 13 from the
+# side), on its feet at the end in 48 (without it 69, 62 and 47: about the same). 140_04,
+# up in 20 of 20 too, did no better (72 falls, 65 of 72, side 8 of 12 taking 7.0 s).
 idle = "idle-city-zombie-fl"
 walk = "walk-16_15-fl"
 run = "run-city-zombie-fl"
 getup = "getup-140_08"
 getup_front = "getup-140_02"
+getup_side = "getup-139_18"

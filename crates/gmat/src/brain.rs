@@ -13,7 +13,7 @@ use glam::Vec3;
 use oxijolt::{BodyId, PhysicsWorld};
 use serde::Deserialize;
 
-use lab::env::Task;
+use lab::env::{Env, Task};
 use lab::humanoid::{self as h, Body, State};
 use lab::learn::{self, Pilot};
 use lab::policy::Policy;
@@ -96,6 +96,9 @@ pub struct BrainFile {
     /// The get-up for a body lying on its front, when it has one of its own.
     #[serde(default)]
     pub getup_front: Option<String>,
+    /// The get-up for a body lying on its side (`SIDE_DOWN`), when it has one.
+    #[serde(default)]
+    pub getup_side: Option<String>,
 }
 
 impl BrainFile {
@@ -114,23 +117,80 @@ pub fn brain_path(model: &str) -> String {
     format!("policies/{stem}/brain.toml")
 }
 
+/// The policy files a brain file names: its five skills, and its side get-up if it has one.
+pub type SkillPaths = ([PathBuf; 5], Option<PathBuf>);
+
 /// Reads a model's brain file and the policy files it names, relative to `root`.
-pub fn load(root: &Path, model: &str) -> Result<(BrainFile, [PathBuf; 5]), String> {
+pub fn load(root: &Path, model: &str) -> Result<(BrainFile, SkillPaths), String> {
     let path = brain_path(model);
     let text = std::fs::read_to_string(root.join(&path)).map_err(|e| format!("{path}: {e}"))?;
     let file: BrainFile = toml::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
     let paths = file.skills().map(|s| root.join(policy_path(model, s)));
-    for p in &paths {
+    let side = file
+        .getup_side
+        .as_deref()
+        .map(|s| root.join(policy_path(model, s)));
+    for p in paths.iter().chain(&side) {
         if !p.exists() {
             return Err(format!("{path}: no policy {}", p.display()));
         }
     }
-    Ok((file, paths))
+    Ok((file, (paths, side)))
+}
+
+/// Which way a fallen body lies, for the get-up to hand it to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Lie {
+    Back,
+    Front,
+    Side,
+}
+
+impl Lie {
+    pub fn word(self) -> &'static str {
+        match self {
+            Lie::Back => "back",
+            Lie::Front => "front",
+            Lie::Side => "side",
+        }
+    }
+}
+
+/// How a get-up's capture starts lying (`State::lie`): the body laid in its first frame.
+pub fn starting_lie(getup: &Policy) -> Result<[f32; 6], String> {
+    let mut env = Env::new(0, Task::GetUp, getup.repeat);
+    env.set_body(getup.body_handle()?);
+    if let Some(clip) = getup.clip_handle()? {
+        env.set_clip(clip);
+    }
+    Ok(State::read(&env.world, &env.body).lie())
+}
+
+/// A get-up from the side, and how its capture and the back's and front's start lying.
+pub struct Side<'a> {
+    pub getup: &'a Policy,
+    /// Back, front, side.
+    pub lies: [[f32; 6]; 3],
+}
+
+impl<'a> Side<'a> {
+    pub fn new(getup: &'a Policy, back: &Policy, front: &Policy) -> Result<Self, String> {
+        Ok(Self {
+            getup,
+            lies: [
+                starting_lie(back)?,
+                starting_lie(front)?,
+                starting_lie(getup)?,
+            ],
+        })
+    }
 }
 
 pub struct Brain<'a> {
     /// Idle, walk, run, get-up, get-up from the front.
     skills: [&'a Policy; 5],
+    /// The get-up from the side, when the model has one.
+    side: Option<&'a Side<'a>>,
     pub want: Mode,
     pub now: Now,
     /// Where a gait walks, in the world (the walkers were trained toward +Z).
@@ -146,13 +206,21 @@ pub struct Brain<'a> {
     down_for: f32,
     pub falls: u32,
     pub ups: u32,
+    /// Which way it lay when its last get-up began.
+    pub lay: Option<Lie>,
 }
 
 impl<'a> Brain<'a> {
-    pub fn new(skills: [&'a Policy; 5], want: Mode, wish: Vec3) -> Self {
-        let pilot = Self::pilot_for(skills, Some(want), false);
+    pub fn new(
+        skills: [&'a Policy; 5],
+        side: Option<&'a Side<'a>>,
+        want: Mode,
+        wish: Vec3,
+    ) -> Self {
+        let pilot = Self::pilot_for(skills, side, Some(want), Lie::Back);
         Self {
             skills,
+            side,
             want,
             now: Now::Skill,
             wish,
@@ -164,27 +232,55 @@ impl<'a> Brain<'a> {
             down_for: 0.0,
             falls: 0,
             ups: 0,
+            lay: None,
         }
     }
 
-    /// A fresh pilot for a mode, or for the get-up when `None` (from the front when
-    /// `front`).
-    fn pilot_for(skills: [&'a Policy; 5], mode: Option<Mode>, front: bool) -> Pilot<'a> {
-        let (k, task) = match mode {
-            Some(Mode::Idle) => (0, Task::Walk),
-            Some(Mode::Walk) => (1, Task::Walk),
-            Some(Mode::Run) => (2, Task::Walk),
-            None if front => (4, Task::GetUp),
-            None => (3, Task::GetUp),
+    /// A fresh pilot for a mode, or for the get-up from the way it lies when `None`.
+    fn pilot_for(
+        skills: [&'a Policy; 5],
+        side: Option<&'a Side<'a>>,
+        mode: Option<Mode>,
+        lie: Lie,
+    ) -> Pilot<'a> {
+        let (policy, task) = match mode {
+            Some(Mode::Idle) => (skills[0], Task::Walk),
+            Some(Mode::Walk) => (skills[1], Task::Walk),
+            Some(Mode::Run) => (skills[2], Task::Walk),
+            None => match lie {
+                Lie::Back => (skills[3], Task::GetUp),
+                Lie::Front => (skills[4], Task::GetUp),
+                Lie::Side => (side.map_or(skills[3], |s| s.getup), Task::GetUp),
+            },
         };
-        Pilot::for_task(skills[k], 1.0, task)
+        Pilot::for_task(policy, 1.0, task)
+    }
+
+    /// Which way a body lies: on its side when the model has a get-up from the side and
+    /// the body lies nearer as that capture starts than as the back's or the front's do
+    /// (a face-down body's pelvis tips sideways too: by its pelvis alone, 2026-10-29, the
+    /// side get-up was handed bodies face down and the brain fell more), else on its front
+    /// when the chest faces the floor, else on its back.
+    pub fn lie(&self, state: &State) -> Lie {
+        let now = state.lie();
+        let far = |l: &[f32; 6]| -> f32 { l.iter().zip(now).map(|(a, b)| (a - b).powi(2)).sum() };
+        if self
+            .side
+            .is_some_and(|s| far(&s.lies[2]) < far(&s.lies[0]).min(far(&s.lies[1])))
+        {
+            Lie::Side
+        } else if (state.rot[h::CHEST] * Vec3::Z).y < 0.0 {
+            Lie::Front
+        } else {
+            Lie::Back
+        }
     }
 
     fn switch(&mut self, now: Now) {
-        self.switch_lying(now, false);
+        self.switch_lying(now, Lie::Back);
     }
 
-    fn switch_lying(&mut self, now: Now, front: bool) {
+    fn switch_lying(&mut self, now: Now, lie: Lie) {
         self.now = now;
         self.since = 0.0;
         self.held_for = 0.0;
@@ -195,7 +291,7 @@ impl<'a> Brain<'a> {
             Now::GettingUp => None,
             Now::Down => return,
         };
-        self.pilot = Self::pilot_for(self.skills, mode, front);
+        self.pilot = Self::pilot_for(self.skills, self.side, mode, lie);
         self.held = vec![0.0; self.pilot.policy.act_len];
     }
 
@@ -254,11 +350,10 @@ impl<'a> Brain<'a> {
                     self.held_for = 0.0;
                 }
                 if self.held_for >= REST_FOR + LIE_FOR || self.since >= REST_MOST + LIE_FOR {
-                    // Lying on its front: the chest faces the floor.
-                    let front = (state.rot[h::CHEST] * Vec3::Z).y < 0.0;
-                    self.switch_lying(Now::GettingUp, front);
-                    let side = if front { "front" } else { "back" };
-                    said = Some(format!("at rest on its {side}: getting up"));
+                    let lie = self.lie(state);
+                    self.lay = Some(lie);
+                    self.switch_lying(Now::GettingUp, lie);
+                    said = Some(format!("at rest on its {}: getting up", lie.word()));
                 } else {
                     return Ok(None);
                 }

@@ -113,12 +113,14 @@ things (a body's pelvis, a prop's centre).
 | `height` | the pelvis over the floor as a share of standing |
 | `upright` | the chest's up: 1 upright, 0 on its side, -1 upside down |
 | `belly` | where the chest faces: 1 straight up (lying on its back), -1 down (on its front) |
+| `side` | where the pelvis's sideways axis points: 1 straight up, -1 straight down |
 | `head` | the head's height, metres |
 | `speed` | the pelvis's, m/s |
 | `travelled` | metres along the floor from where it started |
 | `standing` | 1 when upright with its head at four fifths of standing height, else 0 |
 | `mode` | a brain's: 0 idle, 1 walk, 2 run, 3 down, 4 getting up |
 | `falls` `ups` | how many times a brain has gone down, and got back up |
+| `lay` | which get-up a brain last handed its body to: 0 the back's, 1 the front's, 2 the side's |
 
 | a prop's | |
 |---|---|
@@ -176,4 +178,7 @@ the get-up from the floor. The replay is captioned at every switch.
 
 A get-up is trained from one way of lying. `getup_front` in the brain file names a second
 one for a body on its front (the chest facing the floor when it comes to rest); without it
-the one get-up takes both.
+the one get-up takes both. `getup_side` names a third, for a body on its side: it takes a
+fall when the body lies nearer as that get-up's capture starts (each axis of the chest and
+pelvis, how far up it points) than as the back's and the front's start. A face-down body's
+pelvis tips sideways too, so the pelvis alone does not tell the side from the front.
