@@ -406,98 +406,6 @@ fn record_walk(
     Ok((rec, t, went, up))
 }
 
-/// The body candidate captures are previewed on.
-const PREVIEW_BODY: &str = "bodies/city-zombie.gmbd";
-
-/// A preview of every candidate capture in `clips/candidates/` (the owner picks what is
-/// trained from them, 2026-10-29).
-fn preview_builders() -> Vec<(String, Build)> {
-    let dir = repo_root().join("clips/candidates");
-    let mut paths: Vec<_> = std::fs::read_dir(&dir)
-        .map(|d| {
-            d.filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|p| p.extension().is_some_and(|x| x == "gmcl"))
-                .collect()
-        })
-        .unwrap_or_default();
-    paths.sort();
-    paths
-        .into_iter()
-        .map(|p| {
-            let stem = p
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("clip")
-                .to_string();
-            let id = format!("preview-{}", slug(&stem));
-            let name = id.clone();
-            let b: Build = Box::new(move || {
-                let clip = Clip::Data(Arc::new(crate::motion::DataClip::load(&p)?));
-                let spec = Arc::new(h::Spec::load(&repo_root().join(PREVIEW_BODY))?);
-                clip_preview(spec, clip, id.clone(), &stem)
-            });
-            (name, b)
-        })
-        .collect()
-}
-
-/// A capture played on a body as it is, nothing simulated: every tick the body is posed as
-/// the clip says, turned and moved over the floor as the capture's pelvis was, its lowest
-/// point on the floor. What the motion looks like on this body before anything is trained
-/// to do it.
-fn clip_preview(
-    spec: Arc<h::Spec>,
-    clip: Clip,
-    id: String,
-    stem: &str,
-) -> Result<Scene, Box<dyn std::error::Error>> {
-    let mut world = new_world(1)?;
-    let settings = h::settings_for(&spec, 1.0, true);
-    let body = h::spawn_with(&mut world, spec.clone(), &settings, Vec3::ZERO, 0.0)?;
-    let secs = clip.seconds().unwrap_or(5.0);
-    let mut rec = Recorder::new(DT, 0.001);
-    rec.humanoid(&body, colour::JACKET);
-    let what = format!(
-        "No physics: the capture {stem} played on the city zombie's body as it is, posed frame by frame and moved as the person moved. What it would be trained to do."
-    );
-    rec.caption(0.0, what.clone());
-    let start = clip.travel_at(0.0).unwrap_or([0.0, 0.0]);
-    let ticks = (secs / DT).round() as u32;
-    for tick in 0..=ticks {
-        let phase = (tick as f32 * DT / secs).min(1.0);
-        let turn = clip.turn_at(phase).unwrap_or(glam::Quat::IDENTITY);
-        let [x, z] = clip.travel_at(phase).unwrap_or(start);
-        let pose = learn::grounded(
-            &spec,
-            Vec3::new(x - start[0], 0.0, z - start[1]),
-            turn,
-            &clip.pose(phase, 1.0),
-        );
-        if let Ok(mut r) = world.ragdoll_mut(body.id) {
-            r.set_pose(&pose)?;
-        }
-        rec.capture(&world);
-    }
-    Ok(Scene {
-        meta: Meta {
-            body: body_stem(&spec),
-            kind: "preview",
-            clip: stem.to_string(),
-            reach: None,
-            clip_speed: Some(clip.speed()),
-            speed: None,
-        },
-        id: Box::leak(id.into_boxed_str()),
-        title: Box::leak(format!("preview: {stem}").into_boxed_str()),
-        blurb: format!("{what} {secs:.1} s of capture."),
-        target: [0.0, 0.9, 0.0],
-        distance: 4.0,
-        height: 1.6,
-        follow: true,
-        recorder: rec,
-    })
-}
-
 /// A clip fed straight to the motors, nobody balancing: what animation alone does to a
 /// body that is fully physical.
 fn clip_alone(clip: Clip, id: String, title: String) -> Result<Scene, Box<dyn std::error::Error>> {
@@ -1564,7 +1472,6 @@ fn body_builders() -> Vec<(String, Build)> {
         );
     }
     builders.extend(floats);
-    builders.extend(preview_builders());
     builders
 }
 

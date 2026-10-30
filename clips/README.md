@@ -105,8 +105,8 @@ alternates the two hips, a stand holds them. Each clip is the one cycle, `--loop
 ## Candidates (`candidates/`)
 
 Captures retargeted for the owner to pick from before anything is trained on them
-(2026-10-29): `lab demo` records a preview of each on the city zombie, posed frame by frame
-with no physics (`preview-…`). All are CMU trials, retargeted with `--root` (the pelvis's
+(2026-10-29). Previews of them posed with no physics were on the lab page for a day; the
+owner took them off (the demo shows only physics-driven policies). All are CMU trials, retargeted with `--root` (the pelvis's
 lie, turn and travel, `root 3`); subjects 79 and 80 with `--rate 60`.
 
 | file | trial | what |
