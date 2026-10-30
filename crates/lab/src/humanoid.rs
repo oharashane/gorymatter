@@ -232,7 +232,7 @@ fn motor(spec: &Spec, part: usize, scale: f32) -> MotorSettings {
     let muscle = muscle(part);
     let scale = scale * spec.parts[part].strength;
     let k = stiffness_scale();
-    let m = spec.mass / MASS;
+    let m = spec.mass / MASS * if spec.parts[part].cut { CUT_SHARE } else { 1.0 };
     MotorSettings::default()
         .spring(SpringSettings::StiffnessAndDamping {
             stiffness: muscle.stiffness * k * m,
@@ -540,8 +540,10 @@ pub fn settings_for_with(
     let parts: Vec<RagdollPart<'_>> = (0..PART_COUNT)
         .map(|i| {
             let part = &spec.parts[i];
-            let swept = sweep_legs && matches!(i, SHIN_L | SHIN_R | FOOT_L | FOOT_R);
+            // A sensor collides with nothing; Jolt sweeps no sensor.
+            let swept = sweep_legs && matches!(i, SHIN_L | SHIN_R | FOOT_L | FOOT_R) && !part.cut;
             let body = BodySettings::new_dynamic()
+                .sensor(part.cut)
                 .position(part.centre.into())
                 .rotation(bind_rotation(i).into())
                 .mass(spec.mass * part.mass_fraction)
@@ -831,7 +833,15 @@ pub struct PartSpec {
     /// A scale on the torque of the joint this part hangs from (its muscle in `muscle`):
     /// 1 for the muscle table as it is; a stronger body's arms say more.
     pub strength: f32,
+    /// Cut off (`Spec::cut`): the part is still in the skeleton, so every policy sees and
+    /// drives the same fourteen, but it touches nothing, weighs next to nothing, has next to
+    /// no muscle and is not drawn.
+    pub cut: bool,
 }
+
+/// What is left of a cut part: this share of its mass and of its muscle (so its motor's
+/// spring, sized for the whole limb, does not ring on the stub).
+pub const CUT_SHARE: f32 = 0.01;
 
 /// A body's build: `PART_COUNT` parts in role order (`PARTS`), the whole mass in kg, and
 /// the pelvis origin's height over the soles. The file form is GMBD text:
@@ -891,6 +901,7 @@ impl Spec {
                     },
                     mesh: None,
                     strength: 1.0,
+                    cut: false,
                 })
                 .collect(),
         }
@@ -915,7 +926,28 @@ impl Spec {
     pub fn load(path: &std::path::Path) -> Result<Spec, Box<dyn std::error::Error>> {
         let text = std::fs::read_to_string(path)
             .map_err(|e| format!("reading body {}: {e}", path.display()))?;
-        let mut spec = Spec::parse(&text).map_err(|e| format!("body {}: {e}", path.display()))?;
+        let mut spec = match text.strip_prefix("gmbd-cut 1 ") {
+            // Another body with parts cut off: `gmbd-cut 1 base FILE without PART PART ...`,
+            // the base beside this file.
+            Some(rest) => {
+                let words: Vec<&str> = rest.split_whitespace().collect();
+                let (Some(&"base"), Some(base), Some(&"without")) =
+                    (words.first(), words.get(1), words.get(2))
+                else {
+                    return Err(format!(
+                        "body {}: not `gmbd-cut 1 base FILE without PART ...`",
+                        path.display()
+                    )
+                    .into());
+                };
+                let dir = path.parent().unwrap_or(std::path::Path::new("."));
+                let mut spec = Spec::load(&dir.join(base))?;
+                spec.cut(&words[3..])
+                    .map_err(|e| format!("body {}: {e}", path.display()))?;
+                spec
+            }
+            None => Spec::parse(&text).map_err(|e| format!("body {}: {e}", path.display()))?,
+        };
         let root = crate::motion::repo_root();
         spec.name = match path.canonicalize().ok().and_then(|p| {
             p.strip_prefix(root.canonicalize().ok()?)
@@ -926,6 +958,29 @@ impl Spec {
             None => path.to_string_lossy().into_owned(),
         };
         Ok(spec)
+    }
+
+    /// Cuts off the parts named (`PARTS` names): an amputee. A cut part keeps its place in
+    /// the skeleton but loses its mesh, collides with nothing, and keeps `CUT_SHARE` of its
+    /// mass and muscle; the body is that much lighter.
+    pub fn cut(&mut self, names: &[&str]) -> Result<(), String> {
+        for name in names {
+            let i = PARTS
+                .iter()
+                .position(|p| p.name == *name)
+                .ok_or_else(|| format!("no part {name}"))?;
+            if i == PELVIS {
+                return Err("the pelvis cannot be cut off".into());
+            }
+            let part = &mut self.parts[i];
+            if !part.cut {
+                part.cut = true;
+                part.mesh = None;
+                part.mass_fraction *= CUT_SHARE;
+                part.strength *= CUT_SHARE;
+            }
+        }
+        Ok(())
     }
 
     /// The file's text.
@@ -951,8 +1006,9 @@ impl Spec {
             } else {
                 String::new()
             };
+            let cut = if p.cut { " cut" } else { "" };
             out += &format!(
-                "part {} {shape} centre {} {} {} joint {} {} {} mass {} colour {}{strength} vertices {nv} faces {nf}\n",
+                "part {} {shape} centre {} {} {} joint {} {} {} mass {} colour {}{strength}{cut} vertices {nv} faces {nf}\n",
                 PARTS[i].name,
                 p.centre.x,
                 p.centre.y,
@@ -1103,6 +1159,7 @@ impl Spec {
                 } else {
                     1.0
                 },
+                cut: line.contains(&"cut"),
             });
         }
         if !(spec.mass > 0.0 && spec.pelvis_height > 0.0) {
@@ -1236,6 +1293,13 @@ mod tests {
         let text = spec.to_text();
         let back = Spec::parse(&text).expect("a parse");
         assert_eq!(back, spec);
+        // Cut parts round trip too, lighter and weaker; the pelvis and unknown parts refuse.
+        let mut cut = spec.clone();
+        cut.cut(&["forearm_r", "head"]).unwrap();
+        assert!(cut.parts[HEAD].cut && cut.parts[HEAD].mesh.is_none());
+        assert!((cut.parts[FOREARM_R].strength - CUT_SHARE).abs() < 1e-6);
+        assert_eq!(Spec::parse(&cut.to_text()).expect("a parse"), cut);
+        assert!(cut.cut(&["pelvis"]).is_err() && cut.cut(&["tail"]).is_err());
         assert!(
             (spec.sole_depth() - PELVIS_HEIGHT).abs() < 1e-6,
             "{}",

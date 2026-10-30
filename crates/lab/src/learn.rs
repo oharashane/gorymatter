@@ -726,7 +726,12 @@ pub fn episodes_with(
             obs = s.obs;
         }
         let secs = decisions as f32 * repeat as f32 * DT;
-        let went = env.pelvis().z;
+        // A crawl starts wherever the topple left it.
+        let went = if task == crate::env::Task::Crawl {
+            env.went()
+        } else {
+            env.pelvis().z
+        };
         if std::env::var_os("LAB_TRACE").is_some() {
             eprintln!(
                 "episode {i} (seed {seed}): {secs:.1} s, {went:.2} m, highest {top_tall:.2} of standing, most upright {top_up:.2}; highest while upright {tall_upright:.2}, most upright while high {up_tall:.2}; at the end {:.2} and {:.2}{}",

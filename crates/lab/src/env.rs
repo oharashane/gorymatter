@@ -36,6 +36,13 @@ pub enum Task {
     /// fell; rising pays by the pelvis's height and the chest's uprightness, standing pays
     /// as standing does with a bonus the first time, and a fall after that ends it.
     GetUp,
+    /// Getting along the floor toward the world's +Z with no capture to follow (the owner,
+    /// 2026-10-29: "giving them goals and parameters ... and just see what it comes up
+    /// with"): the episode starts toppled as the get-up's does, the reward is the body's
+    /// speed toward +Z up to `crawl_speed` less what sideways speed, effort and jerk cost
+    /// (and the head over `crawl_low`, when set), and nothing ends it early. How it goes is the policy's own; on a cut body
+    /// (`Spec::cut`) it has only what is left.
+    Crawl,
 }
 
 /// A steering command: where to go and how fast, as a share of the clip's own speed.
@@ -74,6 +81,7 @@ impl Task {
             2 => Some(Task::Walk),
             3 => Some(Task::Steer),
             4 => Some(Task::GetUp),
+            5 => Some(Task::Crawl),
             _ => None,
         }
     }
@@ -85,6 +93,7 @@ impl Task {
             "walk" => Some(Task::Walk),
             "steer" => Some(Task::Steer),
             "getup" => Some(Task::GetUp),
+            "crawl" => Some(Task::Crawl),
             _ => None,
         }
     }
@@ -96,7 +105,9 @@ impl Task {
             // A clip given to the process (an idle, a get-up) is the reference here too;
             // the stand otherwise. Before 2026-10-28 these tasks tracked the stand whatever
             // `LAB_CLIP` said: two idle standers trained one night were the same run twice.
-            Task::Stand | Task::Climb | Task::GetUp => motion::given_clip().unwrap_or(Clip::Stand),
+            Task::Stand | Task::Climb | Task::GetUp | Task::Crawl => {
+                motion::given_clip().unwrap_or(Clip::Stand)
+            }
         }
     }
 }
@@ -190,8 +201,18 @@ const SIDEWAYS: f32 = 0.2;
 /// How far the joints are past their limits, radians summed over every joint axis
 /// (`humanoid::joint_kind`, the child against its parent, bind zero).
 pub fn limit_press(state: &State) -> f32 {
+    limit_press_of(state, None)
+}
+
+/// `limit_press` on `spec`'s live parts only: a cut part (`Spec::cut`) hangs on its stops
+/// with next to no muscle, which no policy can help (on the legless city zombie its legs
+/// cost 0.3 a tick against 0.01 on the whole one, 2026-10-29).
+pub fn limit_press_of(state: &State, spec: Option<&h::Spec>) -> f32 {
     let mut sum = 0.0;
     for i in 1..h::PART_COUNT {
+        if spec.is_some_and(|s| s.parts[i].cut) {
+            continue;
+        }
         let p = h::PARTS[i].parent.expect("a part with a parent") as usize;
         let bind = h::bind_rotation(p).inverse() * h::bind_rotation(i);
         let rel = state.rot[p].inverse() * state.rot[i] * bind.inverse();
@@ -267,6 +288,8 @@ pub struct Env {
     episode_ticks: u32,
     /// Where in a once-through clip the tracker starts: 0, or a floor get-up's drawn start.
     start_phase: f32,
+    /// The pelvis's Z when the policy took over: where the crawl's distance counts from.
+    start_z: f32,
 }
 
 /// What the rate penalty is multiplied by (`LAB_RATE`, 1 when unset): a heavier, slower
@@ -282,6 +305,39 @@ pub fn rate_weight() -> f32 {
             .unwrap_or(1.0)
     })
 }
+
+/// The crawl's speed toward +Z worth the whole reward, m/s (`LAB_CRAWL_SPEED`, 0.5 when
+/// unset): faster earns no more. Written into no policy: it shapes the training only.
+pub fn crawl_speed() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_CRAWL_SPEED")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .filter(|v: &f32| *v > 0.0)
+            .unwrap_or(0.5)
+    })
+}
+
+/// The crawl's ceiling, metres (`LAB_CRAWL_LOW`, none when unset): every metre the head is
+/// over it costs `LOW_COST` a tick, so a body that could stand and walk keeps down (on all
+/// fours, on its belly) and finds another way. Written into no policy.
+pub fn crawl_low() -> Option<f32> {
+    static S: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_CRAWL_LOW")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+    })
+}
+
+/// The crawl's price on jerk, against `RATE` standing: at `RATE` a policy exploring at its
+/// first spread (0.6) paid 0.8 a tick for it against at most 1 for speed, and lying still
+/// paid 0; at a tenth the speed is most of the signal (2026-10-29).
+const CRAWL_RATE: f32 = 0.06;
+
+/// What a metre of head over the crawl's ceiling costs a tick: twice the most speed pays.
+const LOW_COST: f32 = 2.0;
 
 /// The share of a floor get-up's training episodes that start partway through the capture
 /// (`LAB_RSI`, 0 when unset): the body posed and turned as the capture is at a phase drawn
@@ -451,7 +507,7 @@ impl Env {
         let mut world = env_world().expect("a world");
         let mut ground = vec![floor(&mut world).expect("a floor")];
         let step_height = match (task, fixed_step) {
-            (Task::Stand | Task::Walk | Task::Steer | Task::GetUp, _) => 0.0,
+            (Task::Stand | Task::Walk | Task::Steer | Task::GetUp | Task::Crawl, _) => 0.0,
             (Task::Climb, Some(height)) => height,
             (Task::Climb, None) => STEP_MIN + xorshift(&mut rng) * (STEP_HEIGHT - STEP_MIN),
         };
@@ -536,6 +592,7 @@ impl Env {
             got_up_at: 0,
             episode_ticks: EPISODE_TICKS,
             start_phase,
+            start_z: 0.0,
         };
         if task == Task::Steer {
             // The first command faces the body's own way, give or take, so the policy
@@ -579,7 +636,7 @@ impl Env {
         if matches!(task, Task::Stand | Task::Walk) && !env.rise_first() {
             env.hand_over();
         }
-        if task == Task::GetUp {
+        if matches!(task, Task::GetUp | Task::Crawl) {
             // Toppled: the motors off and a shove any way, then left to come to rest. The
             // policy's first drive turns the motors back on, from wherever it lies.
             let a = env.next_f32() * std::f32::consts::TAU;
@@ -591,10 +648,11 @@ impl Env {
             for _ in 0..TOPPLE_TICKS {
                 let _ = env.world.step(DT).expect("a step");
             }
-            if let Some(secs) = clip.and_then(Clip::seconds) {
+            if let Some(secs) = clip.filter(|_| task == Task::GetUp).and_then(Clip::seconds) {
                 env.episode_ticks = EPISODE_TICKS.max(((secs + GETUP_AFTER) / DT).ceil() as u32);
             }
         }
+        env.start_z = env.pelvis().z;
         env
     }
 
@@ -754,6 +812,11 @@ impl Env {
         State::read(&self.world, &self.body).pos[h::PELVIS]
     }
 
+    /// How far the pelvis has gone toward +Z since the policy took over, metres.
+    pub fn went(&self) -> f32 {
+        self.pelvis().z - self.start_z
+    }
+
     /// The mean squared pose error against the clip now, radians squared; 0 when no clip.
     pub fn pose_error(&self) -> f32 {
         match &self.tracker {
@@ -774,7 +837,7 @@ impl Env {
         match self.task {
             Task::Stand | Task::GetUp => Vec3::ZERO,
             Task::Climb if self.climbed => Vec3::ZERO,
-            Task::Climb | Task::Walk => Vec3::Z,
+            Task::Climb | Task::Walk | Task::Crawl => Vec3::Z,
             Task::Steer => self.command.dir * self.command.speed,
         }
     }
@@ -877,7 +940,7 @@ impl Env {
     fn reward(&mut self, state: &State, action: &[f32]) -> f32 {
         let (tall, up) = self.posture(state);
         let effort: f32 = action.iter().map(|a| a * a).sum::<f32>() * EFFORT;
-        let press = LIMIT * limit_press(state);
+        let press = LIMIT * limit_press_of(state, Some(&self.spec));
         let rate: f32 = action
             .iter()
             .zip(&self.last_action)
@@ -954,6 +1017,18 @@ impl Env {
             let speed = (-VEL_K * (v.z - wanted) * (v.z - wanted)).exp();
             let task = 0.8 * speed + 0.2 * up.max(0.0);
             return with_pose(task) - SIDEWAYS * v.x.abs() - effort - press - RATE * rate;
+        }
+        if self.task == Task::Crawl {
+            // Toward +Z, however it gets there.
+            let v = state.com_velocity();
+            let s = crawl_speed();
+            let over = crawl_low().map_or(0.0, |low| (state.pos[h::HEAD].y - low).max(0.0));
+            return v.z.clamp(-s, s) / s
+                - SIDEWAYS * v.x.abs()
+                - LOW_COST * over
+                - effort
+                - press
+                - CRAWL_RATE * rate;
         }
         if self.task == Task::Steer {
             // The walk's terms turned to the command: speed along it, nothing across it,
@@ -1048,6 +1123,7 @@ impl Env {
             let (tall, up) = self.posture(&state);
             // Getting up starts fallen: only a fall after reaching the feet is one.
             let fallen = (tall < FALLEN_HEIGHT || up < FALLEN_UP)
+                && self.task != Task::Crawl
                 && (self.task != Task::GetUp || (self.got_up && self.tick > self.got_up_at + 30));
             if fallen {
                 reward -= FALL;
@@ -1109,6 +1185,39 @@ impl Env {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A crawl on a body with no legs: it starts on the floor, lying still on what is left
+    /// (the cut legs touch nothing, so nothing holds the hips up), and lying there is no
+    /// fall: the episode runs its ten seconds.
+    #[test]
+    fn a_legless_crawl_lies_on_what_is_left_and_runs_its_time() {
+        let mut spec = h::Spec::capsule();
+        spec.cut(&["thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r"])
+            .unwrap();
+        let mut env = Env::new(3, Task::Crawl, 2);
+        env.set_body(std::sync::Arc::new(spec));
+        let zero = vec![0.0; ACT_LEN];
+        let mut ticks = 0;
+        loop {
+            let s = env.step(&zero);
+            ticks += 2;
+            assert!(s.reward.is_finite());
+            if s.done {
+                break;
+            }
+        }
+        assert_eq!(ticks, EPISODE_TICKS);
+        let state = State::read(&env.world, &env.body);
+        let pelvis = state.pos[h::PELVIS];
+        assert!(pelvis.is_finite());
+        // The pelvis capsule's radius is 0.12: resting on it, or on the torso beside it.
+        assert!(pelvis.y < 0.3, "pelvis at {pelvis}");
+        assert!(
+            env.went().abs() < 0.5,
+            "slid {} m doing nothing",
+            env.went()
+        );
+    }
 
     /// Getting up starts toppled: the pelvis low or the chest over, and nothing counted as
     /// on their feet; a fall there does not end the episode.

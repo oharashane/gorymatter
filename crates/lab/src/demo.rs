@@ -833,6 +833,30 @@ fn body_stem(spec: &h::Spec) -> String {
         .to_string()
 }
 
+/// The crawling policies of a body: `policies/<body>/crawl*.gmpl`, in name order.
+fn crawl_policies_for(body: &str) -> Vec<std::path::PathBuf> {
+    let dir = repo_root().join("policies").join(body);
+    let mut out: Vec<_> = std::fs::read_dir(&dir)
+        .map(|d| {
+            d.filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| {
+                    p.extension().is_some_and(|x| x == "gmpl")
+                        && p.file_stem()
+                            .and_then(|s| s.to_str())
+                            .is_some_and(|s| s.starts_with("crawl"))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort();
+    out
+}
+
+/// Whether a body file is another body with parts cut off (`gmbd-cut`).
+fn is_cut(path: &Path) -> bool {
+    std::fs::read(path).is_ok_and(|b| b.starts_with(b"gmbd-cut"))
+}
+
 /// The walking policies of a body: `policies/<body>/walk*.gmpl`, in name order.
 fn walk_policies_for(body: &str) -> Vec<std::path::PathBuf> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1061,6 +1085,82 @@ fn learned_getup(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
         target: [0.0, 0.6, 0.0],
         distance: 3.4,
         height: 1.1,
+        follow: true,
+        recorder: rec,
+    })
+}
+
+/// A crawling policy (`Task::Crawl`): the body toppled with its motors off, then the policy
+/// from wherever it lies, paid only for getting along the floor; the twenty measured
+/// episodes' distance in the blurb.
+fn learned_crawl(path: &Path) -> Result<Scene, Box<dyn std::error::Error>> {
+    use crate::env::{Env, Task};
+    let policy = Policy::load(path)?;
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("crawl");
+    let body = policy.body_handle()?;
+    let body_name = body_stem(&body);
+    let fresh = learn::episodes(&policy, 1.0, Task::Crawl, 20);
+    let mut env = Env::new(10_004, Task::Crawl, policy.repeat);
+    env.set_body(body.clone());
+    env.set_mode(policy.mode);
+    if let Some(clip) = policy.clip_handle()? {
+        env.set_clip(clip);
+    }
+    env.set_share(policy.share);
+    let cut: Vec<&str> = (0..h::PART_COUNT)
+        .filter(|&i| body.parts[i].cut)
+        .map(|i| h::PARTS[i].name)
+        .collect();
+    let mut rec = Recorder::new(DT, 0.001);
+    rec.humanoid(&env.body, colour::JACKET);
+    rec.caption(
+        0.0,
+        "Toppled with the motors off and left to lie. The policy takes over here; it was never shown how to move, only paid for getting along the floor one way.",
+    );
+    let mut pilot = learn::Pilot::for_env(&policy, 1.0);
+    let mut obs = env.observe();
+    let mut t = 0.0f32;
+    loop {
+        let action = pilot.decide(&obs).to_vec();
+        let s = env.step_recording(&action, &mut rec);
+        t += policy.repeat as f32 * DT;
+        if s.done {
+            break;
+        }
+        obs = s.obs;
+    }
+    let went = env.went();
+    let verdict = format!("{went:.2} m in {t:.1} s.");
+    rec.caption(t - 0.05, verdict.clone());
+    let without = if cut.is_empty() {
+        "the whole body".to_string()
+    } else {
+        format!("no {}", cut.join(", ").replace('_', " "))
+    };
+    Ok(Scene {
+        meta: Meta {
+            body: body_name.clone(),
+            kind: "crawl",
+            clip: String::new(),
+            reach: None,
+            clip_speed: None,
+            speed: Some(fresh.distance / (crate::env::EPISODE_TICKS as f32 * DT)),
+        },
+        id: Box::leak(format!("learned-{}-{}", slug(&body_name), slug(stem)).into_boxed_str()),
+        title: Box::leak(
+            format!(
+                "{body_name}: crawling, learned with no capture, {:.2} m in 10 s",
+                fresh.distance
+            )
+            .into_boxed_str(),
+        ),
+        blurb: format!(
+            "A policy trained from nothing on {body_name} ({without}): no capture to follow, only paid for its speed along the floor one way, less what effort and jerk cost. It found this way by itself. {verdict} Over twenty fresh episodes from the floor: {:.2} m in 10 s on average.",
+            fresh.distance
+        ),
+        target: [0.0, 0.3, 0.0],
+        distance: 3.4,
+        height: 1.4,
         follow: true,
         recorder: rec,
     })
@@ -1379,6 +1479,21 @@ fn body_builders() -> Vec<(String, Build)> {
             .and_then(|s| s.to_str())
             .unwrap_or("body")
             .to_string();
+        for p in crawl_policies_for(&stem) {
+            let pstem = p
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("crawl")
+                .to_string();
+            builders.push((
+                format!("learned-{}-{}", slug(&stem), slug(&pstem)),
+                Box::new(move || learned_crawl(&p)),
+            ));
+        }
+        // A cut body shows what it learned and nothing else: no floating, no crowd.
+        if is_cut(&path) {
+            continue;
+        }
         let policies = walk_policies_for(&stem);
         let mut own: Vec<(String, Build)> = Vec::new();
         for (kind, clip) in own_clips(&stem) {

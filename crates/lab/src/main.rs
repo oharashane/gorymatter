@@ -113,6 +113,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             e.stood, e.stood_secs, e.full, e.mean_secs
                         );
                     }
+                    env::Task::Crawl => {
+                        let e = learn::episodes(&policy, smooth, task, 20);
+                        println!(
+                            "crawl, 20 fresh episodes from the floor on {}: {:.2} m toward +Z in 10 s on average",
+                            policy.body_handle()?.name,
+                            e.distance
+                        );
+                    }
                 }
                 if policy.mode == policy::Mode::Track {
                     let e = learn::episodes(&policy, smooth, task, 20);

@@ -31,7 +31,7 @@ import torch.nn as nn
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_BIN = os.path.join(ROOT, "target", "release", "env")
 LAB_BIN = os.path.join(ROOT, "target", "release", "lab")
-TASKS = {"stand": 0, "climb": 1, "walk": 2, "steer": 3, "getup": 4}
+TASKS = {"stand": 0, "climb": 1, "walk": 2, "steer": 3, "getup": 4, "crawl": 5}
 MODES = {"targets": 0, "residual": 1, "track": 2}
 
 

@@ -176,6 +176,14 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   stand task in track mode has never learned the catch (`docs/learned-motion.md`, four
   rounds): an idle or a sleep is the walk task on a clip that goes nowhere
   (`policies/<body>/idle-*.gmpl`, `sleep-*.gmpl`, scenes of their own kind).
+- The crawl task (`--task crawl`, targets mode) has no capture: the body starts toppled
+  and is paid for its speed toward +Z up to `LAB_CRAWL_SPEED` (0.5 m/s), less sideways
+  speed, effort, jerk (a tenth of the standing price) and, with `LAB_CRAWL_LOW`, every
+  metre of head over that height; nothing ends an episode early. A cut body
+  (`bodies/*.gmbd` starting `gmbd-cut 1 base FILE without PART ...`, `Spec::cut`) keeps
+  all fourteen parts in its skeleton, so the policy's numbers are the same, but a cut part
+  is a sensor (touches nothing), keeps 1% of its mass and muscle, is not drawn, and costs
+  nothing at its stops. `lab demo` shows a cut body only by its `crawl*` policies.
 - `LAB_RATE` multiplies the rate penalty (the targets' change between decisions) for a
   training run: 3 for the cyborg's heavy gaits, so it moves deliberately or not at all.
 - `train/select.py` picks a walker by on their feet, then at least half the clip's distance,

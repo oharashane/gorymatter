@@ -26,6 +26,20 @@ f A B C            (NF lines)
 | `lq-zombie` | LibreQuake `zombie.mdl.blend`, exported to glTF by `train/blend2glb.py` | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 426 | `--forward=+x --drop IK --drop Torso_bot.00 --texture zombie.mdl.0.png` |
 | `quake-zombie` | Quake's own `progs/zombie.mdl` (1996), read from the shareware's `pak0.pak` by `train/body.py` itself | id Software, the shareware licence: **for the lab and the demo only, never shipped** | 1.80 m, 80 kg | 347 | `--palette gfx/palette.lmp --rest-frame 0` (the stand's first frame) |
 
+Cut bodies (2026-10-29, the owner: crawling "with one leg, and with no legs, or with one
+arm or no arms ... giving them goals and parameters ... and just see what it comes up
+with"): a two-line file names a base body and the parts cut off it (`gmbd-cut 1 base FILE
+without PART ...`, `humanoid::Spec::cut`), so no mesh is copied. The cut parts stay in the
+skeleton with 1% of their mass and muscle, touch nothing and are not drawn; the stump is
+the open end of the part above.
+
+| body | base | cut off |
+|---|---|---|
+| `city-zombie-one-leg` | `city-zombie` | the left leg at the hip |
+| `city-zombie-no-legs` | `city-zombie` | both legs at the hip |
+| `city-zombie-one-arm` | `city-zombie` | the right arm at the shoulder |
+| `city-zombie-no-arms` | `city-zombie` | both arms at the shoulder |
+
 The Quake model is the owner's comparison piece (2026-10-27, "i want to see the actual
 quake zombie model and animation, even if we're never use it"). A Quake `.mdl` has no
 skeleton, every frame is the mesh again, so `train/idpo.py` sorts the rest frame's 177
