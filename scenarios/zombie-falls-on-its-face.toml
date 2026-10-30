@@ -11,7 +11,8 @@ drive = "brain"
 [[do]]
 at = 1.0
 shove = "z"
-impulse = [0, 40, 250]
+# 350 N·s: with the -fl idle gait (2026-10-29) the first 250 landed it on its back.
+impulse = [0, 40, 350]
 
 [[expect]]
 that = "z.falls >= 1"

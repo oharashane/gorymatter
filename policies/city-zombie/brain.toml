@@ -7,8 +7,14 @@
 # capture's first frame. Shoved 48 ways (eight directions, two strengths, idle, walking
 # and running) the brain stood from 18 of 18 falls onto the front (0 of 18 without it) and
 # 30 of 30 onto the back.
-idle = "idle-city-zombie-ho"
-walk = "walk-16_15-ho"
-run = "run-city-zombie-ho"
+# Then (2026-10-29, -fl) each gait trained two hours more with 40% of its episodes taking
+# over from a toppled body the get-ups raised (LAB_FROM_FLOOR): from the floor, idle stood
+# 17 of 20, walk 19, run 19 (against 4, 6 and 7). The same 48 shoves, 40 s each: 69 falls
+# against 140 with the -ho gaits, on its feet at the end in 47 against 34. Switching gaits
+# mid-stride (8 phases each): idle to walk 8/8, idle to run 8/8, walk to run 8/8, run to
+# walk 4/8, walk to idle 7/8, run to idle 5/8 (the -ho gaits: 8, 8, 8, 6, 4, 1).
+idle = "idle-city-zombie-fl"
+walk = "walk-16_15-fl"
+run = "run-city-zombie-fl"
 getup = "getup-140_08"
 getup_front = "getup-140_02"
