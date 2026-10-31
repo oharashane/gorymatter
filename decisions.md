@@ -336,3 +336,37 @@ server-authoritative on the tailnet first, the public site later.
 
 The kit's command and shorthand is `gmat` ("i'd like the short hand to be gmat, like a play
 on gmod", 2026-10-28): `gmat check`, `gmat run`.
+
+### D-15 · The game: a first-person physics sandbox in a ruined late-80s city at permanent night · owner's answers, 2026-10-30
+
+Zombie and character training paused ("let's put a pin in the zombie and character model
+training and demos and get back to the rest of the game"). Asked before the design was
+written, the owner answered:
+
+- **World:** start with one dense district and decide bounded or endless later; GTA-like and
+  invented ("real city isn't a goal, but could supply useful data"); streets wide enough to
+  drive; inside and outside of buildings; mostly destructible, big buildings on very strong
+  frames. The city died in the late 80s / 90s.
+- **Look:** low poly is a guiding principle; simple texture-less walls for now; coloured
+  lighting, "and lots of it". The colour treatment (grey, grey with dead neon, faded 90s) is
+  picked by looking.
+- **Night:** permanent night, "but a moon that goes up and down only, so there is some
+  occasional light source and also pitch darkness". This replaces gib.exe's moonlight floor
+  ("visibility is never zero"). Pressure: "the moon sets, it gets bad".
+- **Player:** first person only; free body hopping into any human at any time, "matrix agent
+  style", maybe zombies; spiders only for the owner, to train them.
+- **Power:** "power is unlimited and free" (replacing "power is taken"); scarce handheld guns;
+  mechs with guns that can be stolen; wands with spells; zombies and huge spiders.
+- **Players:** mostly co-op, betrayal possible.
+- **Minecraft aspects:** spawning and building with planks and panels, not blocks; breaking;
+  some inventory; digging undecided. Worlds persist until their creator starts fresh, and
+  each new world is a new experience.
+- **Generation:** agents assemble and configure prebuilt sections rather than drawing maps,
+  with a generator; agents also change worlds live and take requests.
+- **Review:** all of a fly-through, a map with pins, A/B picks and a daily digest, from the
+  phone.
+
+The design draft, with the old rules that change and the open questions, is the owner's doc
+"Gory Matter game design". The first prototype is `demo/prototypes/moonset-block.html`: a
+browser look test of one generated block (178 lights at seed 1987), throwaway code, no
+physics.

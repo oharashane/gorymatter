@@ -1,0 +1,1250 @@
+<title>Moonset Block</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: the night city fills the screen; a thin 90s control strip sits on the bottom edge, the name tag top left */
+  --void: #000000;
+  --panel: rgba(9, 8, 15, 0.84);
+  --line: #3b3448;
+  --ink: #e8e0cf;
+  --dim: #9b937f;
+  --neon: #ff3fa4;
+  --ice: #38f2ff;
+  --sodium: #ff9a45;
+  --pixel: "VT323", ui-monospace, "Lucida Console", "Courier New", monospace;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; background: var(--void); color: var(--ink); overflow: hidden; overscroll-behavior: none; }
+body { font: 18px/1.1 var(--pixel); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; background: var(--void); }
+.tag {
+  position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; pointer-events: none;
+  text-shadow: 0 0 6px #000, 0 0 2px #000;
+}
+.tag .name { color: var(--neon); letter-spacing: 0.08em; text-transform: uppercase; font-size: 24px; }
+.tag .meta { color: var(--dim); font-size: 18px; font-variant-numeric: tabular-nums; }
+.tag .phase { color: var(--ice); font-size: 20px; }
+.hud {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 8px calc(env(safe-area-inset-bottom, 0px) + 8px);
+  background: var(--panel); border-top: 1px solid var(--line);
+  display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center;
+}
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.lab { color: var(--dim); text-transform: uppercase; letter-spacing: 0.12em; font-size: 15px; margin-right: 2px; }
+button {
+  font: inherit; font-size: 19px; line-height: 1; color: var(--ink); background: transparent;
+  border: 1px solid var(--line); padding: 5px 10px; border-radius: 0; cursor: pointer; min-height: 32px;
+}
+button:hover { border-color: var(--dim); }
+button[aria-pressed="true"] { color: #000; background: var(--sodium); border-color: var(--sodium); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--ice); outline-offset: 1px; }
+input[type="range"] { width: min(40vw, 240px); accent-color: var(--sodium); }
+.bake {
+  position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%);
+  padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); color: var(--ice); font-size: 22px;
+  pointer-events: none; white-space: nowrap;
+}
+.hint {
+  position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 46px);
+  color: var(--dim); font-size: 18px; text-shadow: 0 0 6px #000; pointer-events: none; white-space: nowrap;
+}
+.show {
+  position: fixed; right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); background: var(--panel);
+}
+.err {
+  position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px));
+  top: 30%; padding: 12px 14px; background: #2a0710; border: 1px solid #ff3a3a; color: #ffd6d6; font-size: 19px;
+}
+</style>
+
+<canvas id="view" aria-label="A ruined city block at night, lit by neon, fires and street lamps"></canvas>
+<header class="tag">
+  <span class="name">Moonset Block</span>
+  <span class="phase" id="phase">Moonset</span>
+  <span class="meta" id="meta">seed 1987</span>
+  <span class="meta" id="fps"></span>
+</header>
+<div class="hint" id="hint" hidden>Drag the left side to walk, the right side to look</div>
+<div class="bake" id="bake">Lighting the block <span id="bakepct">0%</span></div>
+<nav class="hud" id="hud" aria-label="Prototype controls">
+  <div class="row" role="group" aria-label="View">
+    <span class="lab">View</span>
+    <button id="v-tour" type="button" aria-pressed="true">Tour</button>
+    <button id="v-walk" type="button" aria-pressed="false">Walk</button>
+    <button id="v-over" type="button" aria-pressed="false">Overview</button>
+  </div>
+  <div class="row" role="group" aria-label="Moon">
+    <span class="lab">Moon</span>
+    <button id="m-play" type="button" aria-pressed="true">Moving</button>
+    <input id="m-t" type="range" min="0" max="1000" value="520" aria-label="Where the moon is in its cycle">
+    <button id="m-fast" type="button" aria-pressed="false">Fast</button>
+  </div>
+  <div class="row" role="group" aria-label="Colour treatment">
+    <span class="lab">Colour</span>
+    <button id="c-a" type="button" aria-pressed="false">Grey</button>
+    <button id="c-b" type="button" aria-pressed="true">Dead neon</button>
+    <button id="c-c" type="button" aria-pressed="false">Faded 90s</button>
+  </div>
+  <div class="row" role="group" aria-label="Display">
+    <button id="o-voodoo" type="button" aria-pressed="true">16-bit</button>
+    <button id="o-diag" type="button" aria-pressed="false">Full-bright</button>
+    <button id="o-new" type="button">New block</button>
+    <button id="o-hide" type="button">Hide</button>
+  </div>
+</nav>
+<button id="show" class="show" type="button" hidden>Controls</button>
+<div id="err" class="err" role="alert" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = (id) => document.getElementById(id);
+function fail(msg) { const e = $('err'); e.hidden = false; e.textContent = 'The prototype stopped: ' + msg; }
+window.addEventListener('error', (ev) => fail(ev.message || String(ev)));
+if (!window.THREE) { fail('the 3D library did not load. Check the connection and reload.'); return; }
+const T = window.THREE;
+
+// ---------------------------------------------------------------- helpers
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const hex = (h) => { const c = new T.Color(h); return [c.r, c.g, c.b]; };
+const mul3 = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+const col = (v) => (Array.isArray(v) ? v : hex(v));
+const hash1 = (x) => { const s = Math.sin(x * 12.9898) * 43758.5453; return s - Math.floor(s); };
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const smooth = (x) => x * x * (3 - 2 * x);
+const Y = new T.Vector3(0, 1, 0);
+
+// Light channels: each is baked separately and scaled every frame, so fires flicker,
+// sirens alternate and broken neon buzzes without any per-light cost.
+// every light's strength is scaled by this; tuned by eye on the test shots
+const LIGHT_GAIN = 1.9;
+const CH = { steady: 0, fireA: 1, fireB: 2, buzz: 3, sirenR: 4, sirenB: 5, magic: 6, blink: 7 };
+const NCH = 8;
+
+// ---------------------------------------------------------------- colour slots
+// Every surface names a slot; a slot has a colour per treatment: A grey, B dead neon, C faded 90s.
+const slots = [];
+const slotIndex = new Map();
+function defSlot(name, a, b = a, c = b) { slotIndex.set(name, slots.length); slots.push([col(a), col(b), col(c)]); }
+function S(name) { const i = slotIndex.get(name); if (i === undefined) throw new Error('no colour slot ' + name); return i; }
+const FA = ['#8a857a', '#767069', '#9b9182', '#6e675e', '#a39c8c', '#5f5a53', '#8c7b66', '#b0a58f'];
+const FC = ['#c9a19b', '#93b8ad', '#d6bf9b', '#a3abc6', '#c9c993', '#b39684', '#ddd2bf', '#8aa194'];
+FA.forEach((a, i) => {
+  defSlot('facade' + i, a, a, FC[i]);
+  defSlot('trim' + i, mul3(hex(a), 0.78), mul3(hex(a), 0.78), mul3(hex(FC[i]), 0.78));
+});
+defSlot('roof', '#55524d', '#55524d', '#6a655d');
+defSlot('glass', '#15171b');
+defSlot('asphalt', '#3a3a3d');
+defSlot('lot', '#414144');
+defSlot('sidewalk', '#6a675f', '#6a675f', '#7a756a');
+defSlot('paint', '#6e6d66', '#7e7247', '#a8914a');
+defSlot('stripe', '#76746d', '#76746d', '#9c9a90');
+defSlot('dirt', '#3e362b');
+defSlot('tree', '#3a3128');
+defSlot('rubble', '#6f6a62', '#6f6a62', '#8f877a');
+defSlot('char', '#1d1b19');
+defSlot('rust', '#5e3d26');
+defSlot('metal', '#3b3c3e');
+defSlot('awning0', '#5a5650', '#6e4440', '#b8483f');
+defSlot('awning1', '#4f4d49', '#405a5c', '#3f8f8a');
+defSlot('signboard', '#3c3a37', '#3c3a37', '#4a4640');
+defSlot('mech', '#6a6c6a', '#676b55', '#7d8a52');
+defSlot('pump', '#8a877f', '#8f5048', '#c4413a');
+defSlot('phone', '#4c4b48', '#4f5f6a', '#2f5f9f');
+defSlot('tyre', '#151515');
+defSlot('copwhite', '#cfcfcf');
+defSlot('copblack', '#1e1e1e');
+const CA = ['#55534f', '#6c6a64', '#3e3d3a', '#7d776c', '#4b4945'];
+const CB = ['#6f4a45', '#4f5f6a', '#7a7350', '#5a6e58', '#7b5f72'];
+const CC = ['#a33a3a', '#2f6f8f', '#d4b13a', '#e8e0d0', '#4c7a4c'];
+CA.forEach((a, i) => defSlot('car' + i, a, CB[i], CC[i]));
+
+const NEON = ['#ff3fa4', '#38f2ff', '#55ff6a', '#ff3a3a', '#b45cff', '#ffe14a', '#ff8a2a', '#cfe8ff'];
+const WORDS = ['MOTEL', 'LIQUOR', 'PAWN', 'VIDEO', 'DINER', 'ARCADE', 'BAR', 'HOTEL', 'GUNS', 'DRUGS',
+  'LAUNDRY', 'TATTOO', 'PIZZA', 'DONUTS', 'RADIO', 'TV + VCR', 'CAFE', 'BOWL', 'DISCO', 'CHECKS',
+  'OPEN 24', 'KARAOKE', 'GARAGE', 'RECORDS'];
+
+// ---------------------------------------------------------------- the generator
+function generate(seed) {
+  const R = mulberry(seed);
+  const rr = (a, b) => a + (b - a) * R();
+  const ri = (a, b) => Math.floor(rr(a, b + 1));
+  const pick = (arr) => arr[Math.floor(R() * arr.length) % arr.length];
+  const chance = (p) => R() < p;
+
+  const W = {
+    parts: [], lights: [], occ: [], foot: [], signs: [], crystal: null,
+    emis: Array.from({ length: NCH }, () => ({ p: [], c: [], w: [] })),
+    halos: Array.from({ length: NCH }, () => ({ p: [], c: [], s: [] })),
+    tour: null, spawn: null, windows: 0, gas: false, mech: false, tvs: 0, park: null,
+  };
+  const N = 3, B = 60, ST = 22, SW = 3, P = B + ST, total = N * B + (N + 1) * ST, half = total / 2;
+  W.half = half;
+  const streets = [];
+  for (let i = 0; i <= N; i++) streets.push(-half + ST / 2 + i * P);
+  W.streets = streets;
+
+  // geometry descriptors, emitted once every light is known
+  const box = (x0, y0, z0, x1, y1, z1, s, o = {}) => {
+    W.parts.push({ k: 'box', b: [x0, y0, z0, x1, y1, z1], s, cell: o.cell || 3, bottom: !!o.bottom });
+    if (o.occ) W.occ.push([x0, y0, z0, x1, y1, z1]);
+    if (o.foot) W.foot.push([x0, z0, x1, z1]);
+  };
+  const rbox = (c, h, q, s) => W.parts.push({ k: 'rbox', c, h, q, s });
+  const quad = (p0, u, v, n, s, cell) => W.parts.push({ k: 'quad', p0, u, v, n, s, cell: cell || 3 });
+  const cyl = (x, y, z, r, h, sides, s, cap = true) => W.parts.push({ k: 'cyl', x, y, z, r, h, sides, s, cap });
+  const cone = (x, y, z, r, h, sides, s) => W.parts.push({ k: 'cone', x, y, z, r, h, sides, s });
+  const flat = (x0, z0, x1, z1, y, s, cell) => quad([x0, y, z0], [0, 0, z1 - z0], [x1 - x0, 0, 0], [0, 1, 0], s, cell);
+
+  const halo = (x, y, z, c, size, ch) => { const h = W.halos[ch]; h.p.push(x, y, z); h.c.push(c[0], c[1], c[2]); h.s.push(size); };
+  const light = (x, y, z, color, I, Rr, ch, o = {}) => {
+    const c = hex(color);
+    const L = { x, y, z, r: c[0], g: c[1], b: c[2], I: I * LIGHT_GAIN, R: Rr * 1.15, K: Rr * 0.62, ch, dir: o.dir || null, co: o.co || 0, ci: o.ci || 0, occ: null };
+    W.lights.push(L);
+    if (o.halo !== 0) halo(x + (o.hx || 0), y + (o.hy || 0), z + (o.hz || 0), c, o.halo || 3, ch);
+    return L;
+  };
+
+  // emissive (unlit) shapes
+  const eTri = (ch, a, b, c, ca, cb, cc, wa = 0, wb = 0, wc = 0) => {
+    const e = W.emis[ch];
+    e.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    e.c.push(ca[0], ca[1], ca[2], cb[0], cb[1], cb[2], cc[0], cc[1], cc[2]);
+    e.w.push(wa, wb, wc);
+  };
+  const eQuad = (ch, ctr, u, v, color) => {
+    const c = col(color);
+    const p = (su, sv) => [ctr[0] + u[0] * su + v[0] * sv, ctr[1] + u[1] * su + v[1] * sv, ctr[2] + u[2] * su + v[2] * sv];
+    const a = p(-1, -1), b = p(1, -1), cc = p(1, 1), d = p(-1, 1);
+    eTri(ch, a, b, cc, c, c, c); eTri(ch, a, cc, d, c, c, c);
+  };
+  const eBox = (ch, x0, y0, z0, x1, y1, z1, color) => {
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2, hx = (x1 - x0) / 2, hy = (y1 - y0) / 2, hz = (z1 - z0) / 2;
+    eQuad(ch, [cx + hx, cy, cz], [0, 0, hz], [0, hy, 0], color);
+    eQuad(ch, [cx - hx, cy, cz], [0, 0, hz], [0, hy, 0], color);
+    eQuad(ch, [cx, cy, cz + hz], [hx, 0, 0], [0, hy, 0], color);
+    eQuad(ch, [cx, cy, cz - hz], [hx, 0, 0], [0, hy, 0], color);
+    eQuad(ch, [cx, cy + hy, cz], [hx, 0, 0], [0, 0, hz], color);
+    eQuad(ch, [cx, cy - hy, cz], [hx, 0, 0], [0, 0, hz], color);
+  };
+  const eFlame = (ch, x, y, z, r, h) => {
+    const base = hex('#ff4410'), tip = hex('#ffd27a'), mid = hex('#ff8a20');
+    const a0 = R() * Math.PI;
+    for (const [rs, hs, cb] of [[1, 1, base], [0.55, 0.7, mid]]) {
+      const pts = [];
+      for (let k = 0; k < 4; k++) { const a = a0 + k * Math.PI / 2; pts.push([x + Math.cos(a) * r * rs, y, z + Math.sin(a) * r * rs]); }
+      const apex = [x, y + h * hs, z];
+      for (let k = 0; k < 4; k++) eTri(ch, pts[k], pts[(k + 1) % 4], apex, cb, cb, tip, 0.25, 0.25, 1);
+    }
+  };
+  const eRing = (ch, x, y, z, r0, r1, seg, color) => {
+    const c = col(color);
+    for (let k = 0; k < seg; k++) {
+      const a0 = (k / seg) * Math.PI * 2, a1 = ((k + 1) / seg) * Math.PI * 2;
+      const p = (r, a) => [x + Math.cos(a) * r, y, z + Math.sin(a) * r];
+      eTri(ch, p(r0, a0), p(r1, a0), p(r1, a1), c, c, c);
+      eTri(ch, p(r0, a0), p(r1, a1), p(r0, a1), c, c, c);
+    }
+  };
+
+  // a face of a footprint, for things placed along a wall: start point, along-wall unit u, outward unit n
+  const faceOf = (x0, z0, x1, z1, side) => {
+    if (side === '-z') return { sx: x0, sz: z0, ux: 1, uz: 0, nx: 0, nz: -1, len: x1 - x0 };
+    if (side === '+z') return { sx: x1, sz: z1, ux: -1, uz: 0, nx: 0, nz: 1, len: x1 - x0 };
+    if (side === '-x') return { sx: x0, sz: z1, ux: 0, uz: -1, nx: -1, nz: 0, len: z1 - z0 };
+    return { sx: x1, sz: z0, ux: 0, uz: 1, nx: 1, nz: 0, len: z1 - z0 };
+  };
+  const at = (F, a, off) => [F.sx + F.ux * a + F.nx * off, F.sz + F.uz * a + F.nz * off];
+  const fbox = (F, a0, a1, o0, o1, y0, y1, s, o) => {
+    const p = at(F, a0, o0), q = at(F, a1, o1);
+    box(Math.min(p[0], q[0]), y0, Math.min(p[1], q[1]), Math.max(p[0], q[0]), y1, Math.max(p[1], q[1]), s, o);
+  };
+  const feQuad = (ch, F, a, y, off, wa, hy, color) => {
+    const p = at(F, a, off);
+    eQuad(ch, [p[0], y, p[1]], [F.ux * wa, 0, F.uz * wa], [0, hy, 0], color);
+  };
+  const lv = (v, q) => new T.Vector3(v[0], v[1], v[2]).applyQuaternion(q);
+
+  // ---------------------------------------------------------------- props
+  const rubble = (cx, cz, spread, n, big = 1) => {
+    for (let k = 0; k < n; k++) {
+      const hx = rr(0.3, 1.3) * big, hy = rr(0.2, 0.7) * big, hz = rr(0.3, 1.1) * big;
+      const q = new T.Quaternion().setFromEuler(new T.Euler(rr(-0.6, 0.6), rr(0, Math.PI), rr(-0.6, 0.6)));
+      rbox([cx + rr(-spread, spread), 0.1 + hy * 0.7 + rr(0, 0.6) * big, cz + rr(-spread, spread)], [hx, hy, hz], q, S('rubble'));
+    }
+  };
+  const barrel = (x, z, y = 0.15) => {
+    cyl(x, y, z, 0.36, 0.9, 8, S('rust'));
+    const ch = chance(0.5) ? CH.fireA : CH.fireB;
+    eFlame(ch, x, y + 0.9, z, 0.32, rr(0.8, 1.2));
+    light(x, y + 1.5, z, '#ff7424', 2.0, 15, ch, { halo: 4.5 });
+  };
+  const car = (x, z, yaw, o = {}) => {
+    const q = new T.Quaternion().setFromAxisAngle(Y, yaw);
+    const w = (v) => { const r = lv(v, q); return [x + r.x, (o.y || 0) + r.y, z + r.z]; };
+    const s = o.burnt ? S('char') : (o.s !== undefined ? o.s : S('car' + ri(0, 4)));
+    rbox(w([0, 0.66, 0]), [2.2, 0.32, 0.9], q, s);
+    rbox(w([-0.25, 1.24, 0]), [1.15, 0.27, 0.82], q, o.cop ? S('copwhite') : (o.burnt ? S('char') : S('glass')));
+    for (const [wx, wz] of [[1.4, 0.82], [1.4, -0.82], [-1.4, 0.82], [-1.4, -0.82]]) rbox(w([wx, 0.32, wz]), [0.34, 0.32, 0.17], q, S('tyre'));
+    if (o.burnt) {
+      for (let k = 0; k < 3; k++) { const p = w([rr(-1.6, 1.6), 1.0, rr(-0.5, 0.5)]); eFlame(CH.fireB, p[0], p[1], p[2], rr(0.4, 0.7), rr(1.2, 2.2)); }
+      const p = w([0, 2.0, 0]);
+      light(p[0], p[1], p[2], '#ff6a1a', 2.8, 21, CH.fireB, { halo: 7 });
+      return;
+    }
+    // tail lights, dim red
+    for (const tz of [0.62, -0.62]) { const p = w([-2.21, 0.76, tz]); const u = lv([0, 0, 0.14], q), v = [0, 0.08, 0]; eQuad(CH.steady, p, [u.x, u.y, u.z], v, '#7a1210'); }
+    if (o.lights) {
+      for (const hz of [0.6, -0.6]) { const p = w([2.21, 0.74, hz]); const u = lv([0, 0, 0.16], q); eQuad(CH.steady, p, [u.x, u.y, u.z], [0, 0.09, 0], '#fff3d0'); }
+      const p = w([2.6, 0.8, 0]); const d = lv([1, -0.09, 0], q).normalize();
+      light(p[0], p[1], p[2], '#fff0c8', 2.4, 27, CH.steady, { dir: [d.x, d.y, d.z], co: 0.9, ci: 0.975, halo: 2.4 });
+    }
+    if (o.cop) {
+      const pr = w([-0.25, 1.6, 0.36]), pb = w([-0.25, 1.6, -0.36]);
+      eBox(CH.sirenR, pr[0] - 0.2, 1.52, pr[2] - 0.15, pr[0] + 0.2, 1.68, pr[2] + 0.15, '#ff2424');
+      eBox(CH.sirenB, pb[0] - 0.2, 1.52, pb[2] - 0.15, pb[0] + 0.2, 1.68, pb[2] + 0.15, '#2a5aff');
+      light(pr[0], 2.0, pr[2], '#ff2a2a', 2.0, 17, CH.sirenR, { halo: 3.5 });
+      light(pb[0], 2.0, pb[2], '#3060ff', 2.2, 17, CH.sirenB, { halo: 3.5 });
+    }
+  };
+  const tree = (x, z) => {
+    const h = rr(3, 5.5);
+    box(x - 0.18, 0.15, z - 0.18, x + 0.18, 0.15 + h, z + 0.18, S('tree'));
+    for (let k = 0; k < 3; k++) {
+      const len = rr(1.0, 2.0), a = rr(0, Math.PI * 2), tilt = rr(0.5, 1.0);
+      const q = new T.Quaternion().setFromEuler(new T.Euler(0, a, tilt, 'YXZ'));
+      const off = lv([len * 0.5, 0, 0], q);
+      rbox([x + off.x, 0.15 + h * rr(0.55, 0.95) + off.y, z + off.z], [len * 0.5, 0.07, 0.07], q, S('tree'));
+    }
+  };
+  const mech = (x, z, yaw) => {
+    const q = new T.Quaternion().setFromAxisAngle(Y, yaw);
+    const w = (v) => { const r = lv(v, q); return [x + r.x, 0.15 + r.y, z + r.z]; };
+    const s = S('mech');
+    for (const side of [1.15, -1.15]) {
+      rbox(w([0.35, 0.25, side]), [0.95, 0.25, 0.5], q, s);
+      rbox(w([0, 1.3, side]), [0.36, 0.8, 0.36], q, s);
+      rbox(w([0.12, 2.75, side]), [0.48, 0.7, 0.46], q, s);
+      rbox(w([0.7, 4.35, side * 1.7]), [1.7, 0.24, 0.24], q, S('metal'));
+      rbox(w([-0.25, 5.55, side * 1.05]), [0.6, 0.34, 0.4], q, s);
+    }
+    rbox(w([0, 3.55, 0]), [0.6, 0.35, 1.3], q, s);
+    rbox(w([0.1, 4.6, 0]), [1.2, 0.9, 1.4], q, s);
+    rbox(w([0.55, 5.7, 0]), [0.42, 0.24, 0.5], q, s);
+    const cp = w([1.32, 4.75, 0]); const u = lv([0, 0, 0.75], q);
+    eQuad(CH.steady, cp, [u.x, u.y, u.z], [0, 0.32, 0], '#2bd4e6');
+    light(...w([2.0, 4.7, 0]), '#38f2ff', 0.8, 8, CH.steady, { halo: 2 });
+    const ep = w([0.98, 5.72, 0]); const ue = lv([0, 0, 0.22], q);
+    eQuad(CH.steady, ep, [ue.x, ue.y, ue.z], [0, 0.07, 0], '#ff2020');
+    light(...w([1.5, 5.7, 0]), '#ff2a2a', 0.9, 9, CH.steady, { halo: 1.6 });
+    W.foot.push([x - 2.2, z - 2.2, x + 2.2, z + 2.2]);
+  };
+  const litWindows = (F, base, floors, count) => {
+    for (let k = 0; k < count && W.windows < 46; k++) {
+      if (F.len < 4 || floors < 2) return;
+      const a = rr(1.5, F.len - 1.5), f = ri(0, floors - 1), y = base + f * 3.2 + 1.7;
+      const r = R();
+      const [color, ch, I] = r < 0.6 ? ['#ffbd6a', CH.steady, 0.8] : (r < 0.85 ? ['#7fb4ff', CH.buzz, 0.7] : ['#d6ffe6', CH.steady, 0.7]);
+      feQuad(ch, F, a, y, 0.05, 0.6, 0.7, color);
+      const p = at(F, a, 0.7);
+      light(p[0], y, p[1], color, I, 9, ch, { halo: 1.8 });
+      W.windows++;
+    }
+  };
+  const sign = (F, a, y, color, state) => {
+    const p = at(F, a, 0.29);
+    const ch = state === 'buzz' ? CH.buzz : CH.steady;
+    W.signs.push({ x: p[0], y, z: p[1], nx: F.nx, nz: F.nz, w: 5.0, h: 1.25, text: pick(WORDS), color, state, ch });
+    if (state !== 'dead') { const l = at(F, a, 1.2); light(l[0], y, l[1], color, 1.6, 15, ch, { halo: 0 }); halo(p[0], y, p[1], hex(color), 6.5, ch); }
+  };
+
+  // ---------------------------------------------------------------- lots
+  const frontage = (lot, blk) => {
+    const out = [];
+    if (Math.abs(lot[1] - blk[1]) < 0.01) out.push('-z');
+    if (Math.abs(lot[3] - blk[3]) < 0.01) out.push('+z');
+    if (Math.abs(lot[0] - blk[0]) < 0.01) out.push('-x');
+    if (Math.abs(lot[2] - blk[2]) < 0.01) out.push('+x');
+    return out;
+  };
+  const split = (r, depth) => {
+    const w = r[2] - r[0], d = r[3] - r[1];
+    if ((w < 26 && d < 26) || depth >= 3 || (depth >= 1 && chance(0.22))) return [r];
+    if (w >= d) { const sx = r[0] + w * rr(0.36, 0.64); return [...split([r[0], r[1], sx, r[3]], depth + 1), ...split([sx, r[1], r[2], r[3]], depth + 1)]; }
+    const sz = r[1] + d * rr(0.36, 0.64);
+    return [...split([r[0], r[1], r[2], sz], depth + 1), ...split([r[0], sz, r[2], r[3]], depth + 1)];
+  };
+  const ruinTop = (x0, z0, x1, z1, cut, top, s) => {
+    const cols = 3, w = (x1 - x0) / cols;
+    for (let k = 0; k < cols; k++) {
+      if (chance(0.3)) continue;
+      const h = cut + rr(1.5, Math.max(2, (top - cut) * 0.7));
+      const thin = chance(0.5);
+      if (thin) { box(x0 + k * w, cut, z0, x0 + (k + 1) * w, h, z0 + 0.6, s, { occ: true }); box(x0 + k * w, cut, z1 - 0.6, x0 + (k + 1) * w, h * 0.92, z1, s, { occ: true }); }
+      else box(x0 + k * w, cut, z0, x0 + (k + 1) * w, h, z1, s, { occ: true });
+    }
+  };
+  const roofStuff = (x0, z0, x1, z1, y, tall) => {
+    const n = ri(1, 3);
+    for (let k = 0; k < n; k++) {
+      const cx = rr(x0 + 2, x1 - 2), cz = rr(z0 + 2, z1 - 2);
+      box(cx - 0.9, y, cz - 0.7, cx + 0.9, y + rr(0.8, 1.4), cz + 0.7, S('roof'));
+    }
+    if (tall) {
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, h = rr(5, 9);
+      box(cx - 0.1, y, cz - 0.1, cx + 0.1, y + h, cz + 0.1, S('metal'));
+      eBox(CH.blink, cx - 0.22, y + h, cz - 0.22, cx + 0.22, y + h + 0.36, cz + 0.22, '#ff2020');
+      light(cx, y + h + 0.6, cz, '#ff2020', 0.9, 12, CH.blink, { halo: 3.2 });
+    } else if (chance(0.4)) {
+      const cx = rr(x0 + 3, x1 - 3), cz = rr(z0 + 3, z1 - 3);
+      for (const [lx, lz] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) box(cx + lx - 0.1, y, cz + lz - 0.1, cx + lx + 0.1, y + 2.4, cz + lz + 0.1, S('metal'));
+      cyl(cx, y + 2.4, cz, 1.9, 3.0, 8, S('rust'), false);
+      cone(cx, y + 5.4, cz, 2.1, 1.2, 8, S('rust'));
+    }
+  };
+  const building = (lot, fr, floorsLo, floorsHi, tower) => {
+    const ins = 1;
+    const x0 = lot[0] + ins, z0 = lot[1] + ins, x1 = lot[2] - ins, z1 = lot[3] - ins;
+    if (x1 - x0 < 6 || z1 - z0 < 6) return;
+    const floors = ri(floorsLo, floorsHi), H = 0.15 + floors * 3.2, fi = ri(0, 7);
+    const fs = S('facade' + fi), ts = S('trim' + fi);
+    const ruined = chance(tower ? 0.3 : 0.22);
+    const cut = ruined ? 0.15 + Math.max(2, Math.floor(floors * rr(0.3, 0.6))) * 3.2 : H;
+    const segs = [];
+    if (tower) {
+      const h1 = 0.15 + Math.floor(floors * rr(0.35, 0.5)) * 3.2, h2 = 0.15 + Math.floor(floors * rr(0.65, 0.82)) * 3.2;
+      segs.push([x0, z0, x1, z1, 0.15, h1]);
+      if (x1 - x0 > 12 && z1 - z0 > 12) { segs.push([x0 + 2, z0 + 2, x1 - 2, z1 - 2, h1, h2]); segs.push([x0 + 4, z0 + 4, x1 - 4, z1 - 4, h2, H]); }
+      else segs.push([x0, z0, x1, z1, h1, H]);
+    } else segs.push([x0, z0, x1, z1, 0.15, H]);
+    let topSeg = segs[0];
+    segs.forEach((g, i) => {
+      if (g[4] >= cut) return;
+      const ytop = Math.min(g[5], cut);
+      box(g[0], g[4], g[1], g[2], ytop, g[3], fs, { occ: true, foot: i === 0 });
+      const every = tower ? 2 : 1;
+      for (let f = every; ; f += every) {
+        const y = 0.15 + f * 3.2;
+        if (y <= g[4] + 0.5) continue;
+        if (y >= ytop - 0.4) break;
+        box(g[0] - 0.14, y - 0.15, g[1] - 0.14, g[2] + 0.14, y + 0.15, g[3] + 0.14, ts);
+      }
+      topSeg = [g[0], g[1], g[2], g[3], g[4], ytop];
+    });
+    if (ruined) {
+      ruinTop(topSeg[0], topSeg[1], topSeg[2], topSeg[3], cut, H, fs);
+      const side = pick(fr.length ? fr : ['-z']);
+      const F = faceOf(x0, z0, x1, z1, side);
+      const p = at(F, F.len * rr(0.3, 0.7), 3.5);
+      rubble(p[0], p[1], 4, ri(14, 24), 1.2);
+    } else roofStuff(topSeg[0], topSeg[1], topSeg[2], topSeg[3], topSeg[5], tower);
+    for (const side of fr) litWindows(faceOf(x0, z0, x1, z1, side), 0.15, Math.floor((Math.min(cut, segs[0][5]) - 0.15) / 3.2), ri(0, tower ? 3 : 2));
+    if (!tower && !ruined && fr.length && chance(0.3)) {
+      const F = faceOf(x0, z0, x1, z1, fr[0]);
+      const p = at(F, 0.4, 0.5);
+      const color = pick(NEON), hgt = Math.min(H - 1, 9);
+      if (hgt > 4) {
+        box(p[0] - 0.35, 3.2, p[1] - 0.35, p[0] + 0.35, 3.2 + hgt - 2, p[1] + 0.35, S('signboard'));
+        const st = chance(0.6) ? 'lit' : (chance(0.5) ? 'buzz' : 'dead');
+        if (st !== 'dead') {
+          const ch = st === 'buzz' ? CH.buzz : CH.steady;
+          for (const [ox, oz] of [[0.36, 0], [-0.36, 0], [0, 0.36], [0, -0.36]]) eBox(ch, p[0] + ox - 0.04, 3.4, p[1] + oz - 0.04, p[0] + ox + 0.04, 1.2 + hgt, p[1] + oz + 0.04, color);
+          light(p[0] + F.nx * 1.2, 3.2 + hgt / 2, p[1] + F.nz * 1.2, color, 1.5, 15, ch, { halo: 5 });
+        }
+      }
+    }
+  };
+  const shops = (lot, fr) => {
+    const ins = 1;
+    const x0 = lot[0] + ins, z0 = lot[1] + ins, x1 = lot[2] - ins, z1 = lot[3] - ins;
+    if (x1 - x0 < 6 || z1 - z0 < 6) return;
+    const H = rr(4.8, 7.5), fi = ri(0, 7);
+    box(x0, 0.15, z0, x1, H, z1, S('facade' + fi), { occ: true, foot: true });
+    box(x0 - 0.12, H - 0.4, z0 - 0.12, x1 + 0.12, H, z1 + 0.12, S('trim' + fi));
+    if (chance(0.5)) roofStuff(x0, z0, x1, z1, H, false);
+    const F = faceOf(x0, z0, x1, z1, fr[0]);
+    const n = clamp(Math.floor(F.len / 9), 1, 3), sw = F.len / n;
+    for (let k = 0; k < n; k++) {
+      const a0 = k * sw + 0.6, a1 = (k + 1) * sw - 0.6, mid = (a0 + a1) / 2;
+      fbox(F, a0, a1, 0, 0.07, 0.6, 3.0, S('glass'));
+      const awn = chance(0.5) ? S('awning0') : S('awning1');
+      if (chance(0.75)) {
+        const ux = F.ux, uz = F.uz, cr = uz * F.nx - ux * F.nz;
+        const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(ux, 0, uz), -Math.sign(cr || 1) * 0.38);
+        const c = at(F, mid, 0.85);
+        const half = [Math.abs(ux) * (a1 - a0) / 2 + Math.abs(F.nx) * 0.9, 0.05, Math.abs(uz) * (a1 - a0) / 2 + Math.abs(F.nz) * 0.9];
+        rbox([c[0], 3.35, c[1]], half, q, awn);
+      }
+      fbox(F, mid - 2.6, mid + 2.6, 0, 0.26, 3.85, 5.15, S('signboard'));
+      const r = R();
+      sign(F, mid, 4.5, pick(NEON), r < 0.55 ? 'lit' : (r < 0.72 ? 'buzz' : 'dead'));
+      if (W.tvs < 2 && chance(0.25)) {
+        W.tvs++;
+        for (let t = 0; t < 3; t++) feQuad(CH.buzz, F, a0 + 1 + t * 1.1, 1.6 + (t % 2) * 0.5, 0.09, 0.4, 0.3, '#a9ccff');
+        const l = at(F, a0 + 2.1, 0.9);
+        light(l[0], 1.6, l[1], '#7fb4ff', 1.0, 9, CH.buzz, { halo: 2.5 });
+      }
+    }
+  };
+  const parking = (lot, fr) => {
+    const x0 = lot[0] + 0.5, z0 = lot[1] + 0.5, x1 = lot[2] - 0.5, z1 = lot[3] - 0.5;
+    flat(x0, z0, x1, z1, 0.17, S('lot'), 3);
+    const alongX = x1 - x0 > z1 - z0;
+    const len = alongX ? x1 - x0 : z1 - z0;
+    for (let s = 2; s < len - 2; s += 3) {
+      if (alongX) flat(x0 + s, z0 + 0.6, x0 + s + 0.12, z0 + 5.4, 0.19, S('stripe'), 9);
+      else flat(x0 + 0.6, z0 + s, x0 + 5.4, z0 + s + 0.12, 0.19, S('stripe'), 9);
+    }
+    const cars = ri(1, 4);
+    for (let k = 0; k < cars; k++) {
+      const s = rr(3, len - 3);
+      if (alongX) car(x0 + s, z0 + 3, Math.PI / 2 + rr(-0.15, 0.15) + (chance(0.5) ? Math.PI : 0), { lights: chance(0.12), y: 0.17 });
+      else car(x0 + 3, z0 + s, rr(-0.15, 0.15) + (chance(0.5) ? Math.PI : 0), { lights: chance(0.12), y: 0.17 });
+    }
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    if (!W.mech && Math.min(x1 - x0, z1 - z0) > 12) { W.mech = true; mech(cx + rr(-2, 2), cz + rr(-2, 2) + (alongX ? 3 : 0), rr(0, Math.PI * 2)); }
+    else if (chance(0.5)) barrel(cx + rr(-3, 3), cz + rr(-3, 3), 0.17);
+    if (chance(0.6)) {
+      const lx = x1 - 1, lz = z1 - 1;
+      box(lx - 0.12, 0.15, lz - 0.12, lx + 0.12, 9, lz + 0.12, S('metal'));
+      if (chance(0.6)) { eBox(CH.steady, lx - 0.5, 8.8, lz - 0.3, lx + 0.5, 9.05, lz + 0.3, '#ffcf8a'); light(lx, 8.6, lz, '#ff9a45', 2.0, 24, CH.steady, { dir: [0, -1, 0], co: 0.2, ci: 0.7, halo: 5 }); }
+    }
+  };
+  const collapsed = (lot) => {
+    const x0 = lot[0] + 1, z0 = lot[1] + 1, x1 = lot[2] - 1, z1 = lot[3] - 1;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, sp = Math.min(x1 - x0, z1 - z0) / 2.4;
+    rubble(cx, cz, sp, ri(30, 46), 1.7);
+    rubble(cx, cz, sp * 0.5, ri(10, 16), 2.4);
+    const s = S('facade' + ri(0, 7)), h = rr(6, 14);
+    box(x0, 0.15, z0, x0 + rr(5, 9), h, z0 + 0.7, s, { occ: true });
+    box(x0, 0.15, z0, x0 + 0.7, h * rr(0.6, 1), z0 + rr(5, 9), s, { occ: true });
+    if (chance(0.6)) barrel(cx + rr(-4, 4), cz + rr(-4, 4));
+  };
+  const park = (lot) => {
+    const x0 = lot[0] + 0.5, z0 = lot[1] + 0.5, x1 = lot[2] - 0.5, z1 = lot[3] - 0.5;
+    flat(x0, z0, x1, z1, 0.17, S('dirt'), 3);
+    const n = ri(3, 6);
+    for (let k = 0; k < n; k++) tree(rr(x0 + 2, x1 - 2), rr(z0 + 2, z1 - 2));
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    W.park = [cx, cz];
+    for (let k = 0; k < 2; k++) box(cx + 3 + k * 0.6, 0.15, cz - 1.2, cx + 3.4 + k * 0.6, 0.9, cz + 1.2, S('tree'));
+  };
+  const gas = (lot, fr) => {
+    W.gas = true;
+    const x0 = lot[0] + 1, z0 = lot[1] + 1, x1 = lot[2] - 1, z1 = lot[3] - 1;
+    const F = faceOf(x0, z0, x1, z1, fr[0]);
+    flat(x0, z0, x1, z1, 0.17, S('lot'), 3);
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, hw = Math.min(8, (x1 - x0) / 2 - 1), hd = Math.min(5, (z1 - z0) / 2 - 1);
+    box(cx - hw, 5.2, cz - hd, cx + hw, 5.7, cz + hd, S('pump'), { occ: true });
+    for (const [px, pz] of [[-hw + 0.5, -hd + 0.5], [hw - 0.5, -hd + 0.5], [-hw + 0.5, hd - 0.5], [hw - 0.5, hd - 0.5]]) box(cx + px - 0.2, 0.15, cz + pz - 0.2, cx + px + 0.2, 5.2, cz + pz + 0.2, S('metal'));
+    for (let k = -1; k <= 1; k++) box(cx + k * 4 - 0.4, 0.15, cz - 0.6, cx + k * 4 + 0.4, 1.7, cz + 0.6, S('pump'));
+    for (const lx of [-hw / 2, hw / 2]) {
+      eQuad(CH.steady, [cx + lx, 5.18, cz], [1.6, 0, 0], [0, 0, 0.25], '#e6fbff');
+      light(cx + lx, 4.9, cz, '#d8f2ff', 1.6, 15, lx < 0 ? CH.steady : CH.buzz, { halo: 3 });
+    }
+    if (chance(0.6)) car(cx + rr(-hw, hw) * 0.6, cz + (chance(0.5) ? -1 : 1) * (hd + 2.6), rr(0, Math.PI * 2), { burnt: true, y: 0.17 });
+  };
+  const buildLot = (lot, blk) => {
+    const fr = frontage(lot, blk);
+    const minDim = Math.min(lot[2] - lot[0], lot[3] - lot[1]);
+    const r = R();
+    if (!fr.length) { if (r < 0.45 && minDim > 14) building(lot, fr, 12, 22, true); else if (r < 0.75) parking(lot, fr); else collapsed(lot); return; }
+    if (minDim >= 17 && r < 0.2) building(lot, fr, 11, 22, true);
+    else if (r < 0.46) building(lot, fr, 4, 8, false);
+    else if (r < 0.7) shops(lot, fr);
+    else if (r < 0.8) parking(lot, fr);
+    else if (r < 0.88) collapsed(lot);
+    else if (r < 0.94 || W.gas) park(lot);
+    else gas(lot, fr);
+  };
+
+  // ---------------------------------------------------------------- the street grid
+  flat(-half - 50, -half - 50, half + 50, half + 50, 0, S('asphalt'), 3);
+  for (let bi = 0; bi < N; bi++) for (let bj = 0; bj < N; bj++) {
+    const bx0 = -half + ST + bi * P, bz0 = -half + ST + bj * P, bx1 = bx0 + B, bz1 = bz0 + B;
+    box(bx0 - SW, 0, bz0 - SW, bx1 + SW, 0.15, bz1 + SW, S('sidewalk'), { cell: 3 });
+    // street lamps on the block's sidewalk, one every 20 m
+    for (const side of ['-z', '+z', '-x', '+x']) {
+      const F = faceOf(bx0, bz0, bx1, bz1, side);
+      for (let a = 10; a < B; a += 20) {
+        const r = R();
+        const p = at(F, a, SW - 0.6), hd = at(F, a, SW + 0.9);
+        box(p[0] - 0.1, 0.15, p[1] - 0.1, p[0] + 0.1, 7.2, p[1] + 0.1, S('metal'));
+        box(Math.min(p[0], hd[0]) - 0.06, 7.0, Math.min(p[1], hd[1]) - 0.06, Math.max(p[0], hd[0]) + 0.06, 7.12, Math.max(p[1], hd[1]) + 0.06, S('metal'));
+        if (r < 0.62) {
+          const ch = r < 0.48 ? CH.steady : CH.buzz;
+          eBox(ch, hd[0] - 0.28, 6.86, hd[1] - 0.28, hd[0] + 0.28, 7.0, hd[1] + 0.28, '#ffd9a0');
+          light(hd[0], 6.7, hd[1], '#ff9a45', 2.0, 22, ch, { dir: [0, -1, 0], co: 0.22, ci: 0.72, halo: 4.5 });
+        } else box(hd[0] - 0.28, 6.86, hd[1] - 0.28, hd[0] + 0.28, 7.0, hd[1] + 0.28, S('metal'));
+      }
+      if (chance(0.25)) { // payphone
+        const p = at(F, rr(5, B - 5), SW - 1.4);
+        box(p[0] - 0.45, 0.15, p[1] - 0.45, p[0] + 0.45, 2.3, p[1] + 0.45, S('phone'));
+        const ch = chance(0.5) ? CH.buzz : CH.steady;
+        eBox(ch, p[0] - 0.47, 2.0, p[1] - 0.47, p[0] + 0.47, 2.15, p[1] + 0.47, '#e2fff0');
+        light(p[0] + F.nx * 0.9, 2.2, p[1] + F.nz * 0.9, '#d8ffe8', 0.9, 7, ch, { halo: 1.8 });
+      }
+      if (chance(0.3)) { const p = at(F, rr(6, B - 6), SW - 1.6); barrel(p[0], p[1]); }
+    }
+    for (const lot of split([bx0, bz0, bx1, bz1], 0)) buildLot(lot, [bx0, bz0, bx1, bz1]);
+  }
+  // lane dashes and crosswalks
+  const inX = (v) => streets.some((s) => Math.abs(v - s) < ST / 2 + 0.5);
+  for (const sc of streets) {
+    for (let v = -half; v < half; v += 6) {
+      if (!inX(v) && !inX(v + 3)) {
+        flat(v, sc - 0.08, v + 3, sc + 0.08, 0.03, S('paint'), 9);
+        flat(sc - 0.08, v, sc + 0.08, v + 3, 0.03, S('paint'), 9);
+      }
+    }
+    for (const sx of streets) {
+      for (let k = -3; k <= 3; k++) {
+        flat(sx + ST / 2 + 0.4, sc + k * 1.1 - 0.3, sx + ST / 2 + 2.6, sc + k * 1.1 + 0.3, 0.03, S('stripe'), 9);
+        flat(sx - ST / 2 - 2.6, sc + k * 1.1 - 0.3, sx - ST / 2 - 0.4, sc + k * 1.1 + 0.3, 0.03, S('stripe'), 9);
+        flat(sc + k * 1.1 - 0.3, sx + ST / 2 + 0.4, sc + k * 1.1 + 0.3, sx + ST / 2 + 2.6, 0.03, S('stripe'), 9);
+        flat(sc + k * 1.1 - 0.3, sx - ST / 2 - 2.6, sc + k * 1.1 + 0.3, sx - ST / 2 - 0.4, 0.03, S('stripe'), 9);
+      }
+      // a traffic signal on one corner
+      if (chance(0.7)) {
+        const cx = sx + ST / 2 + 1.2, cz = sc + ST / 2 + 1.2;
+        box(cx - 0.1, 0.15, cz - 0.1, cx + 0.1, 4.8, cz + 0.1, S('metal'));
+        box(cx - 0.22, 4.0, cz - 0.22, cx + 0.22, 5.1, cz + 0.22, S('metal'));
+        if (chance(0.65)) { eBox(CH.blink, cx - 0.24, 4.45, cz - 0.24, cx + 0.24, 4.68, cz + 0.24, '#ffb020'); light(cx, 4.55, cz - 1, '#ffae1a', 1.1, 11, CH.blink, { halo: 2.6, hz: 1 }); }
+      }
+    }
+  }
+  // cars along the streets
+  for (let i = 0; i < streets.length; i++) for (let k = 0; k < N; k++) {
+    const sc = streets[i], m = -half + ST + k * P + B / 2;
+    const n = ri(0, 2);
+    for (let c = 0; c < n; c++) {
+      const along = m + rr(-B / 2 + 4, B / 2 - 4);
+      const parked = chance(0.45), lane = parked ? (chance(0.5) ? 6.9 : -6.9) : (chance(0.5) ? 3.6 : -3.6);
+      const burnt = chance(0.12), lights = !burnt && chance(0.18), jitter = parked ? rr(-0.05, 0.05) : rr(-0.5, 0.5);
+      if (chance(0.5)) car(along, sc + lane, (lane > 0 ? Math.PI : 0) + jitter, { burnt, lights });
+      else car(sc + lane, along, (lane > 0 ? Math.PI / 2 : -Math.PI / 2) + jitter, { burnt, lights });
+    }
+  }
+  // the police car at an intersection, sirens still turning
+  car(streets[1] + 2, streets[1] - 1, 0.55, { cop: true, s: S('copblack'), lights: true });
+  barrel(streets[2] - ST / 2 - 1.6, streets[1] - ST / 2 - 1.6);
+  // a spell circle, burning purple
+  const mc = W.park || [streets[2], streets[2]];
+  eRing(CH.magic, mc[0], 0.2, mc[1], 2.6, 3.0, 32, '#c06aff');
+  eRing(CH.magic, mc[0], 0.2, mc[1], 1.35, 1.55, 24, '#c06aff');
+  for (let k = 0; k < 6; k++) {
+    const a = k * Math.PI / 3, ca = Math.cos(a), sa = Math.sin(a);
+    eQuad(CH.magic, [mc[0] + ca * 2.05, 0.2, mc[1] + sa * 2.05], [ca * 0.55, 0, sa * 0.55], [-sa * 0.07, 0, ca * 0.07], '#c06aff');
+  }
+  light(mc[0], 0.8, mc[1], '#b45cff', 2.4, 19, CH.magic, { halo: 8 });
+  light(mc[0], 2.6, mc[1], '#c890ff', 1.2, 12, CH.magic, { halo: 3 });
+  W.crystal = [mc[0], 2.6, mc[1]];
+
+  // the tour: a loop around the middle block, in the right-hand lane, at eye height
+  W.tour = { a: streets[2] - streets[1], c: [(streets[1] + streets[2]) / 2, (streets[1] + streets[2]) / 2] };
+  W.spawn = [streets[1] + 3.6, streets[1] + 12];
+  return W;
+}
+
+// ---------------------------------------------------------------- emission and baking
+const CELL = 16;
+const ckey = (cx, cz) => (cx + 2048) * 4096 + (cz + 2048);
+function lightGrid(lights, occ) {
+  const grid = new Map();
+  lights.forEach((L, i) => {
+    for (let cx = Math.floor((L.x - L.R) / CELL); cx <= Math.floor((L.x + L.R) / CELL); cx++)
+      for (let cz = Math.floor((L.z - L.R) / CELL); cz <= Math.floor((L.z + L.R) / CELL); cz++) {
+        const k = ckey(cx, cz);
+        let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(i);
+      }
+    L.occ = occ.filter((b) => b[0] < L.x + L.R && b[3] > L.x - L.R && b[1] < L.y + L.R && b[4] > L.y - L.R && b[2] < L.z + L.R && b[5] > L.z - L.R);
+  });
+  return grid;
+}
+function emitStatic(W, grid) {
+  const P = [], Nn = [], Sl = [];
+  const tri = (a, b, c, n, s) => {
+    P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    for (let k = 0; k < 3; k++) { Nn.push(n[0], n[1], n[2]); Sl.push(s); }
+  };
+  const touches = (lo, hi) => {
+    for (let cx = Math.floor(lo[0] / CELL); cx <= Math.floor(hi[0] / CELL); cx++)
+      for (let cz = Math.floor(lo[2] / CELL); cz <= Math.floor(hi[2] / CELL); cz++) {
+        const a = grid.get(ckey(cx, cz)); if (!a) continue;
+        for (const i of a) {
+          const L = W.lights[i];
+          const dx = Math.max(lo[0] - L.x, 0, L.x - hi[0]), dy = Math.max(lo[1] - L.y, 0, L.y - hi[1]), dz = Math.max(lo[2] - L.z, 0, L.z - hi[2]);
+          if (dx * dx + dy * dy + dz * dz < L.R * L.R) return true;
+        }
+      }
+    return false;
+  };
+  const grid2 = (p0, u, v, n, s, nu, nv) => {
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const c = (a, b) => [p0[0] + u[0] * a / nu + v[0] * b / nv, p0[1] + u[1] * a / nu + v[1] * b / nv, p0[2] + u[2] * a / nu + v[2] * b / nv];
+      const c00 = c(i, j), c10 = c(i + 1, j), c11 = c(i + 1, j + 1), c01 = c(i, j + 1);
+      tri(c00, c10, c11, n, s); tri(c00, c11, c01, n, s);
+    }
+  };
+  const len = (v) => Math.hypot(v[0], v[1], v[2]);
+  const face = (p0, u, v, n, s, cell) => {
+    const tu = Math.max(1, Math.ceil(len(u) / 12)), tv = Math.max(1, Math.ceil(len(v) / 12));
+    const uu = [u[0] / tu, u[1] / tu, u[2] / tu], vv = [v[0] / tv, v[1] / tv, v[2] / tv];
+    for (let i = 0; i < tu; i++) for (let j = 0; j < tv; j++) {
+      const q0 = [p0[0] + uu[0] * i + vv[0] * j, p0[1] + uu[1] * i + vv[1] * j, p0[2] + uu[2] * i + vv[2] * j];
+      const q1 = [q0[0] + uu[0] + vv[0], q0[1] + uu[1] + vv[1], q0[2] + uu[2] + vv[2]];
+      const lo = [Math.min(q0[0], q1[0], q0[0] + uu[0], q0[0] + vv[0]), Math.min(q0[1], q1[1], q0[1] + uu[1], q0[1] + vv[1]), Math.min(q0[2], q1[2], q0[2] + uu[2], q0[2] + vv[2])];
+      const hi = [Math.max(q0[0], q1[0], q0[0] + uu[0], q0[0] + vv[0]), Math.max(q0[1], q1[1], q0[1] + uu[1], q0[1] + vv[1]), Math.max(q0[2], q1[2], q0[2] + uu[2], q0[2] + vv[2])];
+      const lit = touches(lo, hi);
+      const nu = lit ? Math.max(1, Math.ceil(len(uu) / cell)) : 1, nv = lit ? Math.max(1, Math.ceil(len(vv) / cell)) : 1;
+      grid2(q0, uu, vv, n, s, nu, nv);
+    }
+  };
+  // the six faces of a box from its centre and half sizes, each as (corner, u, v, normal) with u x v = normal
+  const boxFaces = (hx, hy, hz) => [
+    [[hx, -hy, hz], [0, 0, -2 * hz], [0, 2 * hy, 0], [1, 0, 0]],
+    [[-hx, -hy, -hz], [0, 0, 2 * hz], [0, 2 * hy, 0], [-1, 0, 0]],
+    [[-hx, -hy, hz], [2 * hx, 0, 0], [0, 2 * hy, 0], [0, 0, 1]],
+    [[hx, -hy, -hz], [-2 * hx, 0, 0], [0, 2 * hy, 0], [0, 0, -1]],
+    [[-hx, hy, -hz], [0, 0, 2 * hz], [2 * hx, 0, 0], [0, 1, 0]],
+    [[-hx, -hy, -hz], [2 * hx, 0, 0], [0, 0, 2 * hz], [0, -1, 0]],
+  ];
+  const tmp = new T.Vector3();
+  const rot = (v, q) => { tmp.set(v[0], v[1], v[2]).applyQuaternion(q); return [tmp.x, tmp.y, tmp.z]; };
+  for (const p of W.parts) {
+    if (p.k === 'box') {
+      const [x0, y0, z0, x1, y1, z1] = p.b;
+      const c = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
+      boxFaces((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).forEach((f, i) => {
+        if (i === 5 && !p.bottom) return;
+        face([c[0] + f[0][0], c[1] + f[0][1], c[2] + f[0][2]], f[1], f[2], f[3], p.s, p.cell);
+      });
+    } else if (p.k === 'rbox') {
+      boxFaces(p.h[0], p.h[1], p.h[2]).forEach((f) => {
+        const o = rot(f[0], p.q);
+        face([p.c[0] + o[0], p.c[1] + o[1], p.c[2] + o[2]], rot(f[1], p.q), rot(f[2], p.q), rot(f[3], p.q), p.s, 3);
+      });
+    } else if (p.k === 'quad') {
+      face(p.p0, p.u, p.v, p.n, p.s, p.cell);
+    } else if (p.k === 'cyl' || p.k === 'cone') {
+      const pt = (a, r, y) => [p.x + Math.cos(a) * r, y, p.z + Math.sin(a) * r];
+      for (let k = 0; k < p.sides; k++) {
+        const a0 = (k / p.sides) * Math.PI * 2, a1 = ((k + 1) / p.sides) * Math.PI * 2, am = (a0 + a1) / 2;
+        if (p.k === 'cyl') {
+          const b1 = pt(a1, p.r, p.y), b0 = pt(a0, p.r, p.y);
+          grid2(b1, [b0[0] - b1[0], 0, b0[2] - b1[2]], [0, p.h, 0], [Math.cos(am), 0, Math.sin(am)], p.s, 1, 1);
+          if (p.cap) tri([p.x, p.y + p.h, p.z], pt(a1, p.r, p.y + p.h), pt(a0, p.r, p.y + p.h), [0, 1, 0], p.s);
+        } else {
+          const apex = [p.x, p.y + p.h, p.z], b0 = pt(a0, p.r, p.y), b1 = pt(a1, p.r, p.y);
+          const sl = Math.atan2(p.r, p.h), n = [Math.cos(am) * Math.cos(sl), Math.sin(sl), Math.sin(am) * Math.cos(sl)];
+          tri(b1, b0, apex, n, p.s);
+        }
+      }
+    }
+  }
+  return { pos: new Float32Array(P), nrm: new Float32Array(Nn), slot: Uint16Array.from(Sl) };
+}
+function bakeChunk(pos, nrm, out, lights, grid, from, to) {
+  for (let i = from; i < to; i++) {
+    const i3 = i * 3;
+    const px = pos[i3], py = pos[i3 + 1], pz = pos[i3 + 2];
+    const list = grid.get(ckey(Math.floor(px / CELL), Math.floor(pz / CELL)));
+    if (!list) continue;
+    const nx = nrm[i3], ny = nrm[i3 + 1], nz = nrm[i3 + 2];
+    const ox = px + nx * 0.06, oy = py + ny * 0.06, oz = pz + nz * 0.06;
+    for (let m = 0; m < list.length; m++) {
+      const L = lights[list[m]];
+      let dx = L.x - px, dy = L.y - py, dz = L.z - pz;
+      const d2 = dx * dx + dy * dy + dz * dz, R2 = L.R * L.R;
+      if (d2 >= R2) continue;
+      const d = Math.sqrt(d2) + 1e-6;
+      dx /= d; dy /= d; dz /= d;
+      let ndl = nx * dx + ny * dy + nz * dz;
+      if (ndl <= -0.1) continue;
+      ndl = (ndl + 0.1) / 1.1;
+      const q = 1 - d2 / R2;
+      let w = L.I * ndl * q * q / (1 + d2 / (L.K * L.K));
+      if (L.dir) {
+        const c = -(dx * L.dir[0] + dy * L.dir[1] + dz * L.dir[2]);
+        if (c <= L.co) continue;
+        if (c < L.ci) w *= smooth((c - L.co) / (L.ci - L.co));
+      }
+      if (w < 0.004) continue;
+      // hard shadow: the segment from the surface to the light against every box near the light
+      let hit = false;
+      const sx = L.x - ox, sy = L.y - oy, sz = L.z - oz;
+      for (let b = 0; b < L.occ.length && !hit; b++) {
+        const o = L.occ[b];
+        let t0 = 0, t1 = 1, ta, tb, tt;
+        if (Math.abs(sx) < 1e-9) { if (ox < o[0] || ox > o[3]) continue; } else { ta = (o[0] - ox) / sx; tb = (o[3] - ox) / sx; if (ta > tb) { tt = ta; ta = tb; tb = tt; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
+        if (Math.abs(sy) < 1e-9) { if (oy < o[1] || oy > o[4]) continue; } else { ta = (o[1] - oy) / sy; tb = (o[4] - oy) / sy; if (ta > tb) { tt = ta; ta = tb; tb = tt; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
+        if (Math.abs(sz) < 1e-9) { if (oz < o[2] || oz > o[5]) continue; } else { ta = (o[2] - oz) / sz; tb = (o[5] - oz) / sz; if (ta > tb) { tt = ta; ta = tb; tb = tt; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
+        if (t1 > 0.002 && t0 < 0.995) hit = true;
+      }
+      if (hit) continue;
+      const a = out[L.ch];
+      a[i3] += L.r * w; a[i3 + 1] += L.g * w; a[i3 + 2] += L.b * w;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the renderer
+const canvas = $('view');
+const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.BasicShadowMap;
+const scene = new T.Scene();
+scene.background = new T.Color(0x000000);
+const FOG = 0.0034;
+scene.fog = new T.FogExp2(0x000000, FOG);
+const camera = new T.PerspectiveCamera(72, 1, 0.25, 1400);
+camera.rotation.order = 'YXZ';
+const moon = new T.DirectionalLight(0xb8c8ff, 0);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+Object.assign(moon.shadow.camera, { left: -175, right: 175, top: 175, bottom: -175, near: 10, far: 1000 });
+moon.shadow.bias = -0.0007;
+scene.add(moon, moon.target);
+const ambient = new T.AmbientLight(0xffffff, 0);
+scene.add(ambient);
+const U = { time: { value: 0 }, ch: { value: new Array(NCH).fill(1) } };
+
+const litMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+litMat.onBeforeCompile = (sh) => {
+  sh.uniforms.uCh = U.ch;
+  const attrs = Array.from({ length: NCH }, (_, k) => `attribute vec3 b${k};`).join('\n');
+  const sum = Array.from({ length: NCH }, (_, k) => `b${k} * uCh[${k}]`).join(' + ');
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', `#include <common>\n${attrs}\nuniform float uCh[${NCH}];\nvarying vec3 vBaked;`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>\nvBaked = ${sum};`);
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vBaked;')
+    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += vBaked * diffuseColor.rgb;');
+};
+const emisMats = Array.from({ length: NCH }, () => {
+  const m = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = U.time;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float wob;\nuniform float uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+transformed += wob * vec3(sin(uTime * 11.0 + position.x * 7.0 + position.z * 3.0) * 0.1,
+                          sin(uTime * 8.0 + position.z * 5.0 + position.x) * 0.3,
+                          cos(uTime * 13.0 + position.y * 3.0 + position.x) * 0.1);`);
+  };
+  return m;
+});
+function radialTex(size, stops) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'); const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  stops.forEach(([o, s]) => gr.addColorStop(o, s));
+  g.fillStyle = gr; g.fillRect(0, 0, size, size);
+  return new T.CanvasTexture(c);
+}
+const haloTex = radialTex(64, [[0, 'rgba(255,255,255,1)'], [0.18, 'rgba(255,255,255,0.55)'], [0.5, 'rgba(255,255,255,0.12)'], [1, 'rgba(255,255,255,0)']]);
+const haloMats = Array.from({ length: NCH }, () => new T.ShaderMaterial({
+  uniforms: { map: { value: haloTex }, uK: { value: 1 }, uScale: { value: 500 }, uFog: { value: FOG } },
+  vertexShader: `attribute float size; attribute vec3 hcol; uniform float uScale; uniform float uK; uniform float uFog; varying vec3 vC;
+void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); float z = max(-mv.z, 0.1);
+  vC = hcol * uK * 0.9 * exp(-uFog * uFog * z * z); gl_PointSize = clamp(size * 1.3 * uScale / z, 0.0, 480.0); gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `uniform sampler2D map; varying vec3 vC; void main() { float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(vC * a, 1.0); }`,
+  blending: T.AdditiveBlending, depthWrite: false, transparent: true,
+}));
+
+// sky: a moon disc that follows the camera, and stars for when it is down
+const moonTex = (() => {
+  const s = 128, c = document.createElement('canvas'); c.width = c.height = s;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(s / 2, s / 2, s * 0.2, s / 2, s / 2, s / 2);
+  gr.addColorStop(0, 'rgba(255,255,255,0.18)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, s, s);
+  g.fillStyle = '#f2f0e6'; g.beginPath();
+  for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; g.lineTo(s / 2 + Math.cos(a) * s * 0.26, s / 2 + Math.sin(a) * s * 0.26); }
+  g.fill();
+  g.fillStyle = 'rgba(150,148,140,0.55)';
+  for (const [x, y, r] of [[0.44, 0.42, 0.06], [0.56, 0.55, 0.045], [0.47, 0.6, 0.035], [0.58, 0.4, 0.03]]) { g.beginPath(); g.arc(x * s, y * s, r * s, 0, Math.PI * 2); g.fill(); }
+  return new T.CanvasTexture(c);
+})();
+const moonSprite = new T.Sprite(new T.SpriteMaterial({ map: moonTex, fog: false, depthWrite: false, transparent: true }));
+moonSprite.scale.setScalar(110);
+scene.add(moonSprite);
+const stars = (() => {
+  const R = mulberry(7), p = [];
+  for (let k = 0; k < 700; k++) {
+    const a = R() * Math.PI * 2, y = 0.08 + R() * 0.92, r = Math.sqrt(1 - y * y);
+    p.push(Math.cos(a) * r * 900, y * 900, Math.sin(a) * r * 900);
+  }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  return new T.Points(g, new T.PointsMaterial({ color: 0xffffff, size: 1.4, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.8, depthWrite: false }));
+})();
+scene.add(stars);
+
+// the 16-bit look: render small, then dither down to 5-6-5 bits per pixel
+const lowRT = new T.WebGLRenderTarget(320, 240, { minFilter: T.NearestFilter, magFilter: T.NearestFilter });
+const post = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
+  uniforms: { tDiffuse: { value: lowRT.texture }, uRes: { value: new T.Vector2(320, 240) } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uRes; varying vec2 vUv;
+float b2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+float b4(vec2 a) { return b2(0.5 * a) * 0.25 + b2(a); }
+void main() {
+  vec3 c = texture2D(tDiffuse, vUv).rgb;
+  float d = b4(vUv * uRes) - 0.5;
+  vec3 lv = vec3(31.0, 63.0, 31.0);
+  c = floor(c * lv + 0.5 + d) / lv;
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+}`,
+  depthTest: false, depthWrite: false,
+}));
+const postScene = new T.Scene(); postScene.add(post);
+const postCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+// ---------------------------------------------------------------- the block, built and lit
+let world = null, built = [], signMeshes = [], crystal = null, colorMode = 1, bakeToken = 0;
+const signCanvas = (s, lit) => {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  g.font = 'bold 80px "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  let size = 80; while (g.measureText(s.text).width > 470 && size > 30) { size -= 6; g.font = `bold ${size}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`; }
+  g.lineJoin = 'round';
+  if (lit) {
+    g.shadowColor = s.color; g.shadowBlur = 22; g.strokeStyle = s.color; g.lineWidth = 11; g.strokeText(s.text, 256, 66);
+    g.shadowBlur = 0; g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 3.5; g.strokeText(s.text, 256, 66);
+  } else {
+    const c3 = hex(s.color), k = colorMode === 0 ? 0 : (colorMode === 1 ? 0.42 : 0.55);
+    const grey = colorMode === 0 ? 'rgb(92,90,85)' : `rgb(${Math.round((c3[0] * k + 0.18 * (1 - k)) * 255)},${Math.round((c3[1] * k + 0.18 * (1 - k)) * 255)},${Math.round((c3[2] * k + 0.18 * (1 - k)) * 255)})`;
+    g.strokeStyle = grey; g.lineWidth = 8; g.strokeText(s.text, 256, 66);
+  }
+  const t = new T.CanvasTexture(c); t.anisotropy = 2;
+  return t;
+};
+function fillColors(geo, slot) {
+  const a = geo.getAttribute('color'), arr = a.array;
+  for (let i = 0; i < slot.length; i++) { const c = slots[slot[i]][colorMode]; arr[i * 3] = c[0]; arr[i * 3 + 1] = c[1]; arr[i * 3 + 2] = c[2]; }
+  a.needsUpdate = true;
+}
+function clearWorld() {
+  for (const m of built) { scene.remove(m); m.geometry.dispose(); if (m.userData.ownMat) { m.material.map && m.material.map.dispose(); m.material.dispose(); } }
+  built = []; signMeshes = []; crystal = null;
+}
+function buildWorld(seed) {
+  clearWorld();
+  const token = ++bakeToken;
+  const W = generate(seed);
+  world = W;
+  const grid = lightGrid(W.lights, W.occ);
+  const st = emitStatic(W, grid);
+  const nv = st.pos.length / 3;
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(st.pos, 3));
+  geo.setAttribute('normal', new T.BufferAttribute(st.nrm, 3));
+  geo.setAttribute('color', new T.BufferAttribute(new Float32Array(nv * 3), 3));
+  const baked = [];
+  for (let k = 0; k < NCH; k++) { const arr = new Float32Array(nv * 3); baked.push(arr); geo.setAttribute('b' + k, new T.BufferAttribute(arr, 3)); }
+  geo.userData.slot = st.slot;
+  fillColors(geo, st.slot);
+  const mesh = new T.Mesh(geo, litMat);
+  mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+  scene.add(mesh); built.push(mesh);
+  W.staticMesh = mesh;
+  // emissive geometry, one mesh per channel
+  W.emis.forEach((e, k) => {
+    if (!e.p.length) return;
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(e.p, 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(e.c, 3));
+    g.setAttribute('wob', new T.Float32BufferAttribute(e.w, 1));
+    const m = new T.Mesh(g, emisMats[k]); m.frustumCulled = false;
+    scene.add(m); built.push(m);
+  });
+  W.halos.forEach((h, k) => {
+    if (!h.p.length) return;
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(h.p, 3));
+    g.setAttribute('hcol', new T.Float32BufferAttribute(h.c, 3));
+    g.setAttribute('size', new T.Float32BufferAttribute(h.s, 1));
+    const m = new T.Points(g, haloMats[k]); m.frustumCulled = false; m.renderOrder = 2;
+    scene.add(m); built.push(m);
+  });
+  for (const s of W.signs) {
+    const lit = s.state !== 'dead';
+    const mat = new T.MeshBasicMaterial({ map: signCanvas(s, lit), transparent: true, depthWrite: false, blending: lit ? T.AdditiveBlending : T.NormalBlending, side: T.DoubleSide });
+    const m = new T.Mesh(new T.PlaneGeometry(s.w, s.h), mat);
+    m.position.set(s.x, s.y, s.z); m.rotation.y = Math.atan2(s.nx, s.nz);
+    m.userData.ownMat = true; m.userData.sign = s; m.renderOrder = 1;
+    scene.add(m); built.push(m); signMeshes.push(m);
+  }
+  if (W.crystal) {
+    crystal = new T.Mesh(new T.OctahedronGeometry(0.55), new T.MeshBasicMaterial({ color: 0xd8a8ff }));
+    crystal.position.set(...W.crystal); crystal.userData.ownMat = true;
+    scene.add(crystal); built.push(crystal);
+  }
+  $('meta').textContent = `seed ${seed} · ${W.lights.length} lights · ${Math.round(nv / 3 / 1000)}k triangles`;
+  // bake the light in slices so the page stays responsive; the moon lights the block meanwhile
+  const bk = $('bake'), pct = $('bakepct');
+  bk.hidden = false;
+  let i = 0;
+  const started = performance.now();
+  const step = () => {
+    if (token !== bakeToken) return;
+    const t0 = performance.now();
+    while (i < nv && performance.now() - t0 < 30) { const to = Math.min(nv, i + 4000); bakeChunk(st.pos, st.nrm, baked, W.lights, grid, i, to); i = to; }
+    pct.textContent = Math.round((i / nv) * 100) + '%';
+    if (i < nv) { setTimeout(step, 0); return; }
+    for (let k = 0; k < NCH; k++) geo.getAttribute('b' + k).needsUpdate = true;
+    bk.hidden = true;
+    W.bakeMs = Math.round(performance.now() - started);
+    window.__moonset = { lights: W.lights.length, triangles: Math.round(nv / 3), bakeMs: W.bakeMs };
+  };
+  setTimeout(step, 30);
+}
+function setColorMode(m) {
+  colorMode = m;
+  ['c-a', 'c-b', 'c-c'].forEach((id, k) => $(id).setAttribute('aria-pressed', String(k === m)));
+  if (!world) return;
+  fillColors(world.staticMesh.geometry, world.staticMesh.geometry.userData.slot);
+  for (const m2 of signMeshes) {
+    const s = m2.userData.sign;
+    if (s.state === 'dead') { m2.material.map.dispose(); m2.material.map = signCanvas(s, false); m2.material.needsUpdate = true; }
+  }
+}
+
+// ---------------------------------------------------------------- the moon
+// One cycle: the moon is up for 60% of it, rising in the east and setting in the west; then dark.
+const UP_SHARE = 0.6;
+let moonT = 0.52, moonPlaying = true, moonFast = false;
+const lowMoon = new T.Color('#ffb27a'), highMoon = new T.Color('#b9c9ff'), skyUp = new T.Color('#0a1022'), black = new T.Color(0, 0, 0), tmpC = new T.Color();
+function phaseName(t) { return t < 0.06 ? 'Moonrise' : t < UP_SHARE - 0.08 ? 'Moon up' : t < UP_SHARE ? 'Moonset' : 'Dark'; }
+function updateMoon() {
+  let elev, az;
+  if (moonT < UP_SHARE) { const s = moonT / UP_SHARE; elev = Math.sin(Math.PI * s) * 1.0; az = Math.PI * (0.1 + 0.8 * s); }
+  else { elev = -0.4; az = Math.PI; }
+  const se = Math.sin(elev);
+  const up = T.MathUtils.smoothstep(se, -0.02, 0.22);
+  const dir = new T.Vector3(Math.cos(elev) * Math.cos(az), se, Math.cos(elev) * Math.sin(az));
+  moon.position.copy(dir).multiplyScalar(400);
+  moon.target.position.set(0, 0, 0);
+  moon.color.lerpColors(lowMoon, highMoon, T.MathUtils.smoothstep(se, 0.02, 0.45));
+  moon.intensity = diag ? 0 : 0.8 * up;
+  ambient.color.set(diag ? 0xffffff : 0x8fa0d0);
+  ambient.intensity = diag ? 0.95 : 0.06 * up;
+  tmpC.lerpColors(black, skyUp, up * 0.9);
+  scene.background.copy(tmpC);
+  scene.fog.color.copy(tmpC);
+  scene.fog.density = diag ? 0.0012 : FOG;
+  moonSprite.visible = se > -0.06;
+  moonSprite.position.copy(camera.position).addScaledVector(dir, 800);
+  moonSprite.material.color.copy(moon.color).lerp(new T.Color(1, 1, 1), 0.5);
+  stars.position.copy(camera.position);
+  stars.material.opacity = 0.25 + 0.6 * (1 - up);
+  $('phase').textContent = phaseName(moonT);
+}
+
+// ---------------------------------------------------------------- the light channels, every frame
+function channels(t) {
+  const n = (a, b) => Math.sin(t * a + b);
+  const fireA = 0.78 + 0.13 * n(9.1, 0) + 0.08 * n(23.7, 1.3) + 0.05 * n(51.3, 2.1);
+  const fireB = 0.78 + 0.13 * n(8.3, 2) + 0.08 * n(19.1, 0.4) + 0.05 * n(47.9, 1.7);
+  const h = hash1(Math.floor(t * 13)), h2 = hash1(Math.floor(t * 3.1) + 77);
+  const buzz = h2 < 0.25 ? (h < 0.5 ? 0.06 : 1) : (h < 0.08 ? 0.1 : 1);
+  const ph = (t * 1.6) % 1;
+  return [1, fireA, fireB, buzz, ph < 0.5 ? 1 : 0.04, ph >= 0.5 ? 1 : 0.04, 0.62 + 0.38 * Math.sin(t * 2.2), (t % 1.4) < 0.7 ? 1 : 0.04];
+}
+
+// ---------------------------------------------------------------- views and controls
+let view = 'tour', voodoo = true, diag = false;
+const cam = { x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 };
+const orbit = { th: 0.7, r: 165, h: 95, idle: 0 };
+let tourS = 0;
+const keys = new Set();
+const pointers = new Map();
+let joy = null;
+function tourAt(s) {
+  const { a, c } = world.tour, rc = 9, side = a - 2 * rc, per = 4 * side + 2 * Math.PI * rc, h = a / 2;
+  s = ((s % per) + per) % per;
+  // corners (counter-clockwise from above): straight along +x on the near side first
+  const segs = [];
+  let x = -h + rc, z = -h, heading = 0;
+  for (let k = 0; k < 4; k++) {
+    segs.push({ type: 'line', x, z, heading, len: side });
+    const fx = Math.cos(heading), fz = Math.sin(heading);
+    x += fx * side; z += fz * side;
+    segs.push({ type: 'arc', x, z, heading, len: Math.PI / 2 * rc });
+    const lx = -fz, lz = fx;
+    const ccx = x + lx * rc, ccz = z + lz * rc;
+    heading += Math.PI / 2;
+    x = ccx + Math.cos(heading - Math.PI / 2) * rc; z = ccz + Math.sin(heading - Math.PI / 2) * rc;
+  }
+  for (const g of segs) {
+    if (s <= g.len) {
+      if (g.type === 'line') return { x: c[0] + g.x + Math.cos(g.heading) * s, z: c[1] + g.z + Math.sin(g.heading) * s, heading: g.heading };
+      const fx = Math.cos(g.heading), fz = Math.sin(g.heading), lx = -fz, lz = fx;
+      const ccx = g.x + lx * rc, ccz = g.z + lz * rc, ang = s / rc;
+      const hd = g.heading + ang;
+      return { x: c[0] + ccx + Math.cos(hd - Math.PI / 2) * rc, z: c[1] + ccz + Math.sin(hd - Math.PI / 2) * rc, heading: hd };
+    }
+    s -= g.len;
+  }
+  return { x: c[0], z: c[1], heading: 0 };
+}
+function setView(v) {
+  view = v;
+  ['tour', 'walk', 'over'].forEach((k) => $('v-' + k).setAttribute('aria-pressed', String(k === v)));
+  $('hint').hidden = v !== 'walk';
+  if (v === 'walk' && world && cam.y > 3) { cam.x = world.spawn[0]; cam.z = world.spawn[1]; cam.y = 1.7; cam.yaw = 0; cam.pitch = 0; }
+}
+function collide() {
+  if (!world) return;
+  for (const f of world.foot) {
+    const x0 = f[0] - 0.4, z0 = f[1] - 0.4, x1 = f[2] + 0.4, z1 = f[3] + 0.4;
+    if (cam.x > x0 && cam.x < x1 && cam.z > z0 && cam.z < z1) {
+      const dl = cam.x - x0, dr = x1 - cam.x, dn = cam.z - z0, df = z1 - cam.z, m = Math.min(dl, dr, dn, df);
+      if (m === dl) cam.x = x0; else if (m === dr) cam.x = x1; else if (m === dn) cam.z = z0; else cam.z = z1;
+    }
+  }
+}
+function updateCamera(dt) {
+  if (!world) return;
+  if (view === 'tour') {
+    tourS += dt * 5.5;
+    const p = tourAt(tourS), q = tourAt(tourS + 7);
+    const hx = Math.cos(p.heading), hz = Math.sin(p.heading);
+    cam.x = p.x + hz * 3.4; cam.z = p.z - hx * 3.4;
+    cam.y = 1.7 + Math.sin(tourS * 1.9) * 0.04;
+    const tx = q.x + Math.sin(q.heading) * 3.4 - cam.x, tz = q.z - Math.cos(q.heading) * 3.4 - cam.z;
+    cam.yaw = Math.atan2(-tx, -tz) + Math.sin(tourS * 0.13) * 0.35;
+    cam.pitch = 0.12 + Math.sin(tourS * 0.07) * 0.08;
+  } else if (view === 'walk') {
+    let f = 0, s = 0;
+    if (keys.has('w') || keys.has('arrowup')) f += 1;
+    if (keys.has('s') || keys.has('arrowdown')) f -= 1;
+    if (keys.has('a') || keys.has('arrowleft')) s -= 1;
+    if (keys.has('d') || keys.has('arrowright')) s += 1;
+    if (joy) { f -= clamp(joy.dy / 60, -1, 1); s += clamp(joy.dx / 60, -1, 1); }
+    const speed = keys.has('shift') ? 9 : 4.5;
+    const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
+    cam.x += (fx * f + -fz * s) * speed * dt;
+    cam.z += (fz * f + fx * s) * speed * dt;
+    cam.y = 1.7;
+    collide();
+  } else {
+    orbit.idle += dt;
+    if (orbit.idle > 2) orbit.th += dt * 0.05;
+    cam.x = Math.cos(orbit.th) * orbit.r; cam.z = Math.sin(orbit.th) * orbit.r; cam.y = orbit.h;
+    cam.yaw = Math.atan2(cam.x, cam.z); cam.pitch = -Math.atan2(orbit.h - 10, orbit.r);
+  }
+  camera.position.set(cam.x, cam.y, cam.z);
+  camera.rotation.set(cam.pitch, cam.yaw, 0);
+}
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, touch: e.pointerType !== 'mouse', left: e.clientX < innerWidth / 2 });
+  orbit.idle = 0;
+});
+canvas.addEventListener('pointermove', (e) => {
+  const p = pointers.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  if (view === 'walk') {
+    if (p.touch && p.left) joy = { dx: e.clientX - p.sx, dy: e.clientY - p.sy };
+    else { cam.yaw -= dx * 0.005; cam.pitch = clamp(cam.pitch - dy * 0.005, -1.3, 1.3); }
+  } else if (view === 'over') {
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (p.pd) orbit.r = clamp(orbit.r * p.pd / d, 40, 420);
+      for (const q of pointers.values()) q.pd = d;
+    } else { orbit.th += dx * 0.006; orbit.h = clamp(orbit.h + dy * 0.4, 8, 320); }
+    orbit.idle = 0;
+  }
+});
+const endPointer = (e) => { const p = pointers.get(e.pointerId); if (p && p.touch && p.left) joy = null; pointers.delete(e.pointerId); for (const q of pointers.values()) q.pd = 0; };
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', (e) => { if (view === 'over') { orbit.r = clamp(orbit.r * (1 + Math.sign(e.deltaY) * 0.08), 40, 420); orbit.idle = 0; e.preventDefault(); } }, { passive: false });
+addEventListener('keydown', (e) => { keys.add(e.key.toLowerCase()); });
+addEventListener('keyup', (e) => { keys.delete(e.key.toLowerCase()); });
+addEventListener('blur', () => keys.clear());
+
+$('v-tour').onclick = () => setView('tour');
+$('v-walk').onclick = () => setView('walk');
+$('v-over').onclick = () => setView('over');
+$('m-play').onclick = () => { moonPlaying = !moonPlaying; $('m-play').setAttribute('aria-pressed', String(moonPlaying)); $('m-play').textContent = moonPlaying ? 'Moving' : 'Held'; };
+$('m-fast').onclick = () => { moonFast = !moonFast; $('m-fast').setAttribute('aria-pressed', String(moonFast)); };
+$('m-t').addEventListener('input', (e) => { moonT = Number(e.target.value) / 1000; });
+$('c-a').onclick = () => setColorMode(0);
+$('c-b').onclick = () => setColorMode(1);
+$('c-c').onclick = () => setColorMode(2);
+$('o-voodoo').onclick = () => { voodoo = !voodoo; $('o-voodoo').setAttribute('aria-pressed', String(voodoo)); resize(); };
+$('o-diag').onclick = () => { diag = !diag; $('o-diag').setAttribute('aria-pressed', String(diag)); };
+$('o-new').onclick = () => buildWorld(Math.floor(Math.random() * 1e6));
+$('o-hide').onclick = () => { $('hud').hidden = true; $('show').hidden = false; };
+$('show').onclick = () => { $('hud').hidden = false; $('show').hidden = true; };
+
+let renderH = 480;
+function resize() {
+  const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (voodoo) {
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false);
+    const lh = Math.min(400, Math.round(h * dpr)), lw = Math.max(1, Math.round(lh * w / h));
+    lowRT.setSize(lw, lh); post.material.uniforms.uRes.value.set(lw, lh);
+    renderH = lh;
+  } else {
+    renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
+    renderH = Math.round(h * dpr);
+  }
+  const scaleK = (renderH / 2) / Math.tan(T.MathUtils.degToRad(camera.fov / 2));
+  haloMats.forEach((m) => { m.uniforms.uScale.value = scaleK; });
+}
+addEventListener('resize', resize);
+
+// ---------------------------------------------------------------- the loop
+const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (reduced) { moonPlaying = false; $('m-play').setAttribute('aria-pressed', 'false'); $('m-play').textContent = 'Held'; }
+let last = performance.now(), fpsAcc = 0, fpsN = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  U.time.value += dt;
+  if (moonPlaying) { moonT = (moonT + dt / (moonFast ? 40 : 160)) % 1; $('m-t').value = String(Math.round(moonT * 1000)); }
+  updateCamera(reduced && view === 'tour' ? dt * 0.3 : dt);
+  updateMoon();
+  const v = channels(U.time.value);
+  for (let k = 0; k < NCH; k++) { U.ch.value[k] = v[k]; emisMats[k].color.setScalar(v[k]); haloMats[k].uniforms.uK.value = v[k]; haloMats[k].uniforms.uFog.value = scene.fog.density; }
+  for (const m of signMeshes) m.material.color.setScalar(v[m.userData.sign.ch]);
+  if (crystal) { crystal.rotation.y += dt * 1.3; crystal.position.y = world.crystal[1] + Math.sin(U.time.value * 1.7) * 0.25; }
+  if (voodoo) {
+    renderer.setRenderTarget(lowRT); renderer.render(scene, camera);
+    renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+  } else renderer.render(scene, camera);
+  fpsAcc += dt; fpsN++;
+  if (fpsAcc > 1) { $('fps').textContent = Math.round(fpsN / fpsAcc) + ' fps'; fpsAcc = 0; fpsN = 0; }
+  requestAnimationFrame(frame);
+}
+resize();
+buildWorld(1987);
+updateCamera(0);
+requestAnimationFrame(frame);
+})();
+</script>
