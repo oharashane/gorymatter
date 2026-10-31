@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 
 use glam::{Quat, Vec3};
 use oxijolt::{
-    BodyId, BodySettings, CharacterId, DriverInput, CharacterSettings, CollisionGroup, CompoundChild,
-    ConstraintId, ExtendedUpdateSettings, FixedConstraint, FixedConstraintSettings,
+    BodyId, BodySettings, CharacterId, CharacterSettings, CollisionGroup, CompoundChild,
+    ConstraintId, DriverInput, ExtendedUpdateSettings, FixedConstraint, FixedConstraintSettings,
     GroupFilterTableBuilder, MotionType, PhysicsWorld, QueryFilter, RVec3, Shape,
 };
 use serde::Deserialize;
@@ -123,8 +123,15 @@ struct Seat {
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Walk,
-    Drive { veh: usize },
-    Thrown { obj: usize, body: BodyId, still: f32, t: f32 },
+    Drive {
+        veh: usize,
+    },
+    Thrown {
+        obj: usize,
+        body: BodyId,
+        still: f32,
+        t: f32,
+    },
 }
 
 struct Player {
@@ -183,7 +190,11 @@ impl Game {
                 city::Part::Box { b, .. } => {
                     let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
                     let c = Vec3::new(b[0] + b[3], b[1] + b[4], b[2] + b[5]) / 2.0;
-                    Some((Shape::new_box(half.max(Vec3::splat(0.02)).into())?, c, Quat::IDENTITY))
+                    Some((
+                        Shape::new_box(half.max(Vec3::splat(0.02)).into())?,
+                        c,
+                        Quat::IDENTITY,
+                    ))
                 }
                 city::Part::Rbox { c, h, q, .. } => Some((
                     Shape::new_box(Vec3::from(*h).max(Vec3::splat(0.02)).into())?,
@@ -230,13 +241,17 @@ impl Game {
                     .mass(30.0)
                     .friction(0.8),
             )?;
-            game.add_obj(Some(body), None, vec![Vis {
-                kind: "box",
-                dims: [0.5, 0.5, 0.5],
-                at: Vec3::ZERO,
-                rot: Quat::IDENTITY,
-                colour: json!({"s": "crate"}),
-            }]);
+            game.add_obj(
+                Some(body),
+                None,
+                vec![Vis {
+                    kind: "box",
+                    dims: [0.5, 0.5, 0.5],
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour: json!({"s": "crate"}),
+                }],
+            );
         }
         // Abandoned cars: a body, a cabin and four wheels in one rigid compound, 1,150 kg.
         let car_parts: [([f32; 3], [f32; 3], &str); 6] = [
@@ -309,8 +324,18 @@ impl Game {
         Ok(game)
     }
 
-    fn add_obj(&mut self, body: Option<BodyId>, wheel: Option<(usize, usize)>, parts: Vec<Vis>) -> usize {
-        self.objs.push(Obj { body, wheel, parts, alive: true });
+    fn add_obj(
+        &mut self,
+        body: Option<BodyId>,
+        wheel: Option<(usize, usize)>,
+        parts: Vec<Vis>,
+    ) -> usize {
+        self.objs.push(Obj {
+            body,
+            wheel,
+            parts,
+            alive: true,
+        });
         let id = self.objs.len() - 1;
         self.added.push(id);
         id
@@ -345,7 +370,12 @@ impl Game {
         let mut objs = Vec::new();
         let mut by_body = HashMap::new();
         // A windscreen is glass, whatever colour its frame is.
-        let glass: Vec<BodyId> = built.panels.iter().filter(|p| p.id.contains("windscreen")).map(|p| p.body).collect();
+        let glass: Vec<BodyId> = built
+            .panels
+            .iter()
+            .filter(|p| p.id.contains("windscreen"))
+            .map(|p| p.body)
+            .collect();
         for (handle, t) in rec.tracked().into_iter().enumerate() {
             let (kind, dims) = match t.kind {
                 Kind::Cylinder => ("cyl", t.dims),
@@ -356,7 +386,13 @@ impl Game {
             } else {
                 json!({"p": t.colour})
             };
-            let vis = vec![Vis { kind, dims, at: Vec3::ZERO, rot: Quat::IDENTITY, colour }];
+            let vis = vec![Vis {
+                kind,
+                dims,
+                at: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+                colour,
+            }];
             let id = match t.body {
                 Some(b) => {
                     let id = self.add_obj(Some(b), None, vis);
@@ -367,7 +403,17 @@ impl Game {
             };
             objs.push(id);
         }
-        let veh = Veh { model, file, group, built, rec, objs, by_body, driver: None, seat: None };
+        let veh = Veh {
+            model,
+            file,
+            group,
+            built,
+            rec,
+            objs,
+            by_body,
+            driver: None,
+            seat: None,
+        };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
         } else {
@@ -396,7 +442,10 @@ impl Game {
     }
 
     fn welcome(&self, you: u32) -> String {
-        let objs: Vec<Value> = (0..self.objs.len()).filter(|&i| self.objs[i].alive).map(|i| self.obj_json(i)).collect();
+        let objs: Vec<Value> = (0..self.objs.len())
+            .filter(|&i| self.objs[i].alive)
+            .map(|i| self.obj_json(i))
+            .collect();
         let vehicles: Vec<Value> = self
             .vehs
             .iter()
@@ -447,7 +496,9 @@ impl Game {
     }
 
     fn leave(&mut self, id: u32) {
-        let Some(k) = self.players.iter().position(|p| p.id == id) else { return };
+        let Some(k) = self.players.iter().position(|p| p.id == id) else {
+            return;
+        };
         self.exit_vehicle(k);
         let p = self.players.remove(k);
         if let Some(c) = p.character {
@@ -460,9 +511,17 @@ impl Game {
     }
 
     fn make_character(&mut self, feet: Vec3) -> Option<CharacterId> {
-        let settings = CharacterSettings::humanoid(HEIGHT, RADIUS).ok()?.mass(75.0).max_strength(400.0);
-        let id = self.world.create_character(&settings, v3(feet), Quat::IDENTITY.into()).ok()?;
-        let _ = self.world.refresh_character_contacts(id, &QueryFilter::new());
+        let settings = CharacterSettings::humanoid(HEIGHT, RADIUS)
+            .ok()?
+            .mass(75.0)
+            .max_strength(400.0);
+        let id = self
+            .world
+            .create_character(&settings, v3(feet), Quat::IDENTITY.into())
+            .ok()?;
+        let _ = self
+            .world
+            .refresh_character_contacts(id, &QueryFilter::new());
         Some(id)
     }
 
@@ -500,7 +559,9 @@ impl Game {
     fn walk(&mut self, k: usize) {
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
-        let Ok(c) = self.world.character(cid) else { return };
+        let Ok(c) = self.world.character(cid) else {
+            return;
+        };
         let supported = c.ground_state().is_supported();
         let input = p.input;
         let fwd = Vec3::new(-input.yaw.sin(), 0.0, -input.yaw.cos());
@@ -514,11 +575,21 @@ impl Game {
         if supported && vel.y <= 0.0 {
             p.flying = false;
         }
-        let accel = if p.flying { 0.0 } else if supported { 40.0 } else { 6.0 };
+        let accel = if p.flying {
+            0.0
+        } else if supported {
+            40.0
+        } else {
+            6.0
+        };
         let mut h = vel.with_y(0.0);
         let dv = wish - h;
         let most = accel * DT;
-        h += if dv.length() > most { dv.normalize() * most } else { dv };
+        h += if dv.length() > most {
+            dv.normalize() * most
+        } else {
+            dv
+        };
         vel.x = h.x;
         vel.z = h.z;
         if supported && vel.y <= 0.0 {
@@ -540,7 +611,9 @@ impl Game {
             &ExtendedUpdateSettings::default(),
             &QueryFilter::new(),
         );
-        let Ok(c) = self.world.character(cid) else { return };
+        let Ok(c) = self.world.character(cid) else {
+            return;
+        };
         let mut after = Vec3::from(c.linear_velocity());
         // Hit by something moving fast toward you (a jeep): knocked flying.
         for contact in c.active_contacts() {
@@ -561,11 +634,20 @@ impl Game {
         let input = self.players[k].input;
         let v = &mut self.vehs[slot];
         let speed = pose(&self.world, v.built.chassis)
-            .zip(self.world.body(v.built.chassis).ok().map(|b| Vec3::from(b.linear_velocity())))
+            .zip(
+                self.world
+                    .body(v.built.chassis)
+                    .ok()
+                    .map(|b| Vec3::from(b.linear_velocity())),
+            )
             .map(|((_, r), vel)| vel.dot(r * Vec3::Z))
             .unwrap_or(0.0);
         let f = input.f.clamp(-1.0, 1.0);
-        let (forward, brake) = if f < 0.0 && speed > 1.0 { (0.0, -f) } else { (f, 0.0) };
+        let (forward, brake) = if f < 0.0 && speed > 1.0 {
+            (0.0, -f)
+        } else {
+            (f, 0.0)
+        };
         let drive = DriverInput {
             forward,
             right: input.s.clamp(-1.0, 1.0),
@@ -583,12 +665,19 @@ impl Game {
         match self.players[k].mode {
             Mode::Drive { .. } => self.exit_vehicle(k),
             Mode::Walk => {
-                let Some(cid) = self.players[k].character else { return };
-                let Ok(c) = self.world.character(cid) else { return };
+                let Some(cid) = self.players[k].character else {
+                    return;
+                };
+                let Ok(c) = self.world.character(cid) else {
+                    return;
+                };
                 let at = Vec3::from(c.position()) + Vec3::Y * 0.9;
                 let near = (0..self.vehs.len())
                     .filter(|&s| self.vehs[s].driver.is_none())
-                    .filter_map(|s| pose(&self.world, self.vehs[s].built.chassis).map(|(p, _)| (s, p.distance(at))))
+                    .filter_map(|s| {
+                        pose(&self.world, self.vehs[s].built.chassis)
+                            .map(|(p, _)| (s, p.distance(at)))
+                    })
                     .filter(|(_, d)| *d < REACH)
                     .min_by(|a, b| a.1.total_cmp(&b.1));
                 if let Some((slot, _)) = near {
@@ -610,7 +699,8 @@ impl Game {
             let fwd = r * Vec3::Z;
             let heading = fwd.x.atan2(fwd.z).to_degrees();
             let (model, group) = (self.vehs[slot].model, self.vehs[slot].group);
-            let file = vehicle::load(&repo_root().join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
+            let file = vehicle::load(&repo_root().join(vehicle::model_path(model)))
+                .map_err(|e| e.join("; "))?;
             self.despawn_vehicle(slot);
             self.spawn_vehicle(model, file, group, Vec3::new(p.x, 0.0, p.z), heading, true)?;
             let head = self.panel_obj(slot, "rider_head");
@@ -637,14 +727,23 @@ impl Game {
                 body,
                 &FixedConstraintSettings::new(v3(at), (cr * Vec3::X).into(), (cr * Vec3::Y).into()),
             )?;
-            let obj = self.add_obj(Some(body), None, vec![Vis {
-                kind: "box",
-                dims: DRIVER_HALF,
-                at: Vec3::ZERO,
-                rot: Quat::IDENTITY,
-                colour: json!({"p": 11 + (id % 6) as u8}),
-            }]);
-            self.vehs[slot].seat = Some(Seat { body, obj, weld, recent: VecDeque::new() });
+            let obj = self.add_obj(
+                Some(body),
+                None,
+                vec![Vis {
+                    kind: "box",
+                    dims: DRIVER_HALF,
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour: json!({"p": 11 + (id % 6) as u8}),
+                }],
+            );
+            self.vehs[slot].seat = Some(Seat {
+                body,
+                obj,
+                weld,
+                recent: VecDeque::new(),
+            });
             self.players[k].eye = Some(obj);
         }
         if let Some(c) = self.players[k].character.take() {
@@ -666,13 +765,25 @@ impl Game {
 
     /// Out of the vehicle, on your feet beside it (its left, Jolt's +X).
     fn exit_vehicle(&mut self, k: usize) {
-        let Mode::Drive { veh: slot } = self.players[k].mode else { return };
-        let side = if self.vehs[slot].model == "motorbike" { 1.0 } else { 1.6 };
+        let Mode::Drive { veh: slot } = self.players[k].mode else {
+            return;
+        };
+        let side = if self.vehs[slot].model == "motorbike" {
+            1.0
+        } else {
+            1.6
+        };
         let beside = pose(&self.world, self.vehs[slot].built.chassis)
             .map(|(p, r)| (p + r * Vec3::new(side, 0.0, 0.0)).with_y(0.2));
         self.unseat(slot);
         let v = &mut self.vehs[slot];
-        v.built.set_input(&mut self.world, DriverInput { hand_brake: 1.0, ..DriverInput::default() });
+        v.built.set_input(
+            &mut self.world,
+            DriverInput {
+                hand_brake: 1.0,
+                ..DriverInput::default()
+            },
+        );
         v.driver = None;
         let feet = beside.unwrap_or(Vec3::from(self.city.spawn));
         self.players[k].character = self.make_character(feet);
@@ -688,9 +799,19 @@ impl Game {
             self.remove_obj(seat.obj);
         }
         if self.vehs[slot].model == "motorbike" && self.vehs[slot].built.rider.is_some() {
-            let rider: Vec<String> = self.vehs[slot].file.rider.as_ref().map(|r| r.panels.clone()).unwrap_or_default();
+            let rider: Vec<String> = self.vehs[slot]
+                .file
+                .rider
+                .as_ref()
+                .map(|r| r.panels.clone())
+                .unwrap_or_default();
             let mut gone = Vec::new();
-            for p in self.vehs[slot].built.panels.iter_mut().filter(|p| rider.contains(&p.id)) {
+            for p in self.vehs[slot]
+                .built
+                .panels
+                .iter_mut()
+                .filter(|p| rider.contains(&p.id))
+            {
                 if let Some(m) = p.weld.take() {
                     let _ = match m {
                         Mount::Weld(c) => self.world.remove_constraint(c),
@@ -710,8 +831,12 @@ impl Game {
 
     /// Tears the jeep driver off the seat when the weld carries more than it holds.
     fn check_seat(&mut self, slot: usize) {
-        let Some(seat) = self.vehs[slot].seat.as_mut() else { return };
-        let Ok(c) = self.world.constraint(seat.weld) else { return };
+        let Some(seat) = self.vehs[slot].seat.as_mut() else {
+            return;
+        };
+        let Ok(c) = self.world.constraint(seat.weld) else {
+            return;
+        };
         let now = (
             Vec3::from(c.total_lambda_position()).length() / DT,
             Vec3::from(c.total_lambda_rotation()).length() / DT,
@@ -725,11 +850,24 @@ impl Game {
         let torque = seat.recent.iter().map(|r| r.1).sum::<f32>() / n;
         if force > SEAT_BREAKS || torque > SEAT_TWIST {
             let _ = self.world.remove_constraint(seat.weld);
-            println!("play: driver thrown from the jeep ({:.1} kN, {:.1} kN·m)", force / 1000.0, torque / 1000.0);
+            println!(
+                "play: driver thrown from the jeep ({:.1} kN, {:.1} kN·m)",
+                force / 1000.0,
+                torque / 1000.0
+            );
             let (body, obj) = (seat.body, seat.obj);
             self.vehs[slot].seat = None;
-            if let Some(k) = self.players.iter().position(|p| p.mode == Mode::Drive { veh: slot }) {
-                self.players[k].mode = Mode::Thrown { obj, body, still: 0.0, t: 0.0 };
+            if let Some(k) = self
+                .players
+                .iter()
+                .position(|p| p.mode == Mode::Drive { veh: slot })
+            {
+                self.players[k].mode = Mode::Thrown {
+                    obj,
+                    body,
+                    still: 0.0,
+                    t: 0.0,
+                };
                 self.vehs[slot].driver = None;
                 let v = &mut self.vehs[slot];
                 v.built.set_input(&mut self.world, DriverInput::default());
@@ -739,20 +877,39 @@ impl Game {
 
     /// A rider whose weld broke is off the bike: thrown.
     fn check_driver(&mut self, k: usize) {
-        let Mode::Drive { veh: slot } = self.players[k].mode else { return };
+        let Mode::Drive { veh: slot } = self.players[k].mode else {
+            return;
+        };
         if self.vehs[slot].model != "motorbike" || self.vehs[slot].built.ridden() {
             return;
         }
-        let Some(obj) = self.panel_obj(slot, "rider") else { return };
-        let Some(body) = self.objs[obj].body else { return };
+        let Some(obj) = self.panel_obj(slot, "rider") else {
+            return;
+        };
+        let Some(body) = self.objs[obj].body else {
+            return;
+        };
         println!("play: rider thrown from the motorbike");
-        self.players[k].mode = Mode::Thrown { obj, body, still: 0.0, t: 0.0 };
+        self.players[k].mode = Mode::Thrown {
+            obj,
+            body,
+            still: 0.0,
+            t: 0.0,
+        };
         self.vehs[slot].driver = None;
     }
 
     /// Thrown: once the body has come to rest, you get up where it lies.
     fn check_thrown(&mut self, k: usize) {
-        let Mode::Thrown { obj, body, still, t } = self.players[k].mode else { return };
+        let Mode::Thrown {
+            obj,
+            body,
+            still,
+            t,
+        } = self.players[k].mode
+        else {
+            return;
+        };
         let Ok(b) = self.world.body(body) else {
             self.players[k].mode = Mode::Walk;
             return;
@@ -762,7 +919,12 @@ impl Game {
         let still = if speed < STILL { still + DT } else { 0.0 };
         let t = t + DT;
         if still < STILL_FOR && t < THROWN_MOST {
-            self.players[k].mode = Mode::Thrown { obj, body, still, t };
+            self.players[k].mode = Mode::Thrown {
+                obj,
+                body,
+                still,
+                t,
+            };
             return;
         }
         // The bike's rider is three panels; the rest go with the one the camera rode.
@@ -791,12 +953,16 @@ impl Game {
             .collect();
         let mut out = Vec::with_capacity(16 + self.objs.len() * 30);
         out.extend((self.tick as u32).to_le_bytes());
-        let live: Vec<usize> = (0..self.objs.len()).filter(|&i| self.objs[i].alive).collect();
+        let live: Vec<usize> = (0..self.objs.len())
+            .filter(|&i| self.objs[i].alive)
+            .collect();
         out.extend((live.len() as u16).to_le_bytes());
         for i in live {
             let o = &self.objs[i];
             let (p, r) = match (o.body, o.wheel) {
-                (Some(b), _) => pose(&self.world, b).unwrap_or((Vec3::splat(f32::NAN), Quat::IDENTITY)),
+                (Some(b), _) => {
+                    pose(&self.world, b).unwrap_or((Vec3::splat(f32::NAN), Quat::IDENTITY))
+                }
                 (None, Some((slot, h))) => posed
                     .get(slot)
                     .and_then(|v| v.get(h).copied().flatten())
@@ -821,7 +987,12 @@ impl Game {
             };
             let feet = p
                 .character
-                .and_then(|c| self.world.character(c).ok().map(|c| Vec3::from(c.position())))
+                .and_then(|c| {
+                    self.world
+                        .character(c)
+                        .ok()
+                        .map(|c| Vec3::from(c.position()))
+                })
                 .unwrap_or(Vec3::splat(f32::NAN));
             let kmh = match p.mode {
                 Mode::Drive { veh } => self
@@ -883,7 +1054,11 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
     let (status, body, kind) = if path == "/" || path.starts_with("/?") {
         match std::fs::read(page) {
             Ok(b) => ("200 OK", b, "text/html; charset=utf-8"),
-            Err(e) => ("500 Internal Server Error", e.to_string().into_bytes(), "text/plain"),
+            Err(e) => (
+                "500 Internal Server Error",
+                e.to_string().into_bytes(),
+                "text/plain",
+            ),
         }
     } else {
         ("404 Not Found", b"not here".to_vec(), "text/plain")
@@ -897,14 +1072,18 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
 }
 
 fn session(stream: TcpStream, cmds: Sender<Cmd>) {
-    let Ok(mut ws) = tungstenite::accept(stream) else { return };
+    let Ok(mut ws) = tungstenite::accept(stream) else {
+        return;
+    };
     let (tx, rx) = mpsc::channel::<Out>();
     let (rtx, rrx) = mpsc::channel();
     if cmds.send(Cmd::Join { tx, reply: rtx }).is_err() {
         return;
     }
     let Ok(id) = rrx.recv() else { return };
-    let _ = ws.get_ref().set_read_timeout(Some(Duration::from_millis(3)));
+    let _ = ws
+        .get_ref()
+        .set_read_timeout(Some(Duration::from_millis(3)));
     'live: loop {
         loop {
             let sent = match rx.try_recv() {
@@ -926,7 +1105,10 @@ fn session(stream: TcpStream, cmds: Sender<Cmd>) {
             Ok(tungstenite::Message::Close(_)) => break,
             Ok(_) => {}
             Err(tungstenite::Error::Io(e))
-                if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) => {}
             Err(_) => break,
         }
     }
@@ -964,7 +1146,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let (tx, page) = (cmd_tx.clone(), page.clone());
         std::thread::spawn(move || serve(listener, tx, page));
     }
-    println!("play: listening on {} address(es), port {}", binds.len(), binds[0].rsplit(':').next().unwrap_or("?"));
+    println!(
+        "play: listening on {} address(es), port {}",
+        binds.len(),
+        binds[0].rsplit(':').next().unwrap_or("?")
+    );
     let mut next = Instant::now();
     let dt = Duration::from_secs_f32(DT);
     loop {

@@ -184,8 +184,8 @@ const NEON: [&str; 8] = [
 ];
 const WORDS: [&str; 24] = [
     "MOTEL", "LIQUOR", "PAWN", "VIDEO", "DINER", "ARCADE", "BAR", "HOTEL", "GUNS", "DRUGS",
-    "LAUNDRY", "TATTOO", "PIZZA", "DONUTS", "RADIO", "TV + VCR", "CAFE", "BOWL", "DISCO",
-    "CHECKS", "OPEN 24", "KARAOKE", "GARAGE", "RECORDS",
+    "LAUNDRY", "TATTOO", "PIZZA", "DONUTS", "RADIO", "TV + VCR", "CAFE", "BOWL", "DISCO", "CHECKS",
+    "OPEN 24", "KARAOKE", "GARAGE", "RECORDS",
 ];
 
 /// A face of a footprint, for things along a wall: start point, along-wall unit, outward unit.
@@ -202,10 +202,42 @@ struct Face {
 
 fn face_of(x0: f32, z0: f32, x1: f32, z1: f32, side: &str) -> Face {
     match side {
-        "-z" => Face { sx: x0, sz: z0, ux: 1.0, uz: 0.0, nx: 0.0, nz: -1.0, len: x1 - x0 },
-        "+z" => Face { sx: x1, sz: z1, ux: -1.0, uz: 0.0, nx: 0.0, nz: 1.0, len: x1 - x0 },
-        "-x" => Face { sx: x0, sz: z1, ux: 0.0, uz: -1.0, nx: -1.0, nz: 0.0, len: z1 - z0 },
-        _ => Face { sx: x1, sz: z0, ux: 0.0, uz: 1.0, nx: 1.0, nz: 0.0, len: z1 - z0 },
+        "-z" => Face {
+            sx: x0,
+            sz: z0,
+            ux: 1.0,
+            uz: 0.0,
+            nx: 0.0,
+            nz: -1.0,
+            len: x1 - x0,
+        },
+        "+z" => Face {
+            sx: x1,
+            sz: z1,
+            ux: -1.0,
+            uz: 0.0,
+            nx: 0.0,
+            nz: 1.0,
+            len: x1 - x0,
+        },
+        "-x" => Face {
+            sx: x0,
+            sz: z1,
+            ux: 0.0,
+            uz: -1.0,
+            nx: -1.0,
+            nz: 0.0,
+            len: z1 - z0,
+        },
+        _ => Face {
+            sx: x1,
+            sz: z0,
+            ux: 0.0,
+            uz: 1.0,
+            nx: 1.0,
+            nz: 0.0,
+            len: z1 - z0,
+        },
     }
 }
 
@@ -293,11 +325,28 @@ impl Gen {
     }
     #[allow(clippy::too_many_arguments)]
     fn cyl(&mut self, x: f32, y: f32, z: f32, r: f32, h: f32, sides: u32, s: &str, cap: bool) {
-        self.c.parts.push(Part::Cyl { x, y, z, r, h, sides, s: s.into(), cap });
+        self.c.parts.push(Part::Cyl {
+            x,
+            y,
+            z,
+            r,
+            h,
+            sides,
+            s: s.into(),
+            cap,
+        });
     }
     #[allow(clippy::too_many_arguments)]
     fn cone(&mut self, x: f32, y: f32, z: f32, r: f32, h: f32, sides: u32, s: &str) {
-        self.c.parts.push(Part::Cone { x, y, z, r, h, sides, s: s.into() });
+        self.c.parts.push(Part::Cone {
+            x,
+            y,
+            z,
+            r,
+            h,
+            sides,
+            s: s.into(),
+        });
     }
 
     // ------------------------------------------------------------ light
@@ -323,11 +372,28 @@ impl Gen {
         });
         let size = o.halo.unwrap_or(3.0);
         if size != 0.0 {
-            self.halo(x + o.hoff[0], y + o.hoff[1], z + o.hoff[2], rgb(color), size, ch);
+            self.halo(
+                x + o.hoff[0],
+                y + o.hoff[1],
+                z + o.hoff[2],
+                rgb(color),
+                size,
+                ch,
+            );
         }
     }
     #[allow(clippy::too_many_arguments)]
-    fn e_tri(&mut self, ch: u8, a: [f32; 3], b: [f32; 3], c: [f32; 3], ca: [f32; 3], cb: [f32; 3], cc: [f32; 3], w: [f32; 3]) {
+    fn e_tri(
+        &mut self,
+        ch: u8,
+        a: [f32; 3],
+        b: [f32; 3],
+        c: [f32; 3],
+        ca: [f32; 3],
+        cb: [f32; 3],
+        cc: [f32; 3],
+        w: [f32; 3],
+    ) {
         let e = &mut self.c.emis[ch as usize];
         e.p.extend(a);
         e.p.extend(b);
@@ -373,7 +439,16 @@ impl Gen {
                 .collect();
             let apex = [x, y + h * hs, z];
             for k in 0..4 {
-                self.e_tri(ch, pts[k], pts[(k + 1) % 4], apex, cb, cb, tip, [0.25, 0.25, 1.0]);
+                self.e_tri(
+                    ch,
+                    pts[k],
+                    pts[(k + 1) % 4],
+                    apex,
+                    cb,
+                    cb,
+                    tip,
+                    [0.25, 0.25, 1.0],
+                );
             }
         }
     }
@@ -391,12 +466,37 @@ impl Gen {
     #[allow(clippy::too_many_arguments)]
     fn fbox(&mut self, f: &Face, a0: f32, a1: f32, o0: f32, o1: f32, y0: f32, y1: f32, s: &str) {
         let (p, q) = (at(f, a0, o0), at(f, a1, o1));
-        self.bx(p[0].min(q[0]), y0, p[1].min(q[1]), p[0].max(q[0]), y1, p[1].max(q[1]), s, 3.0);
+        self.bx(
+            p[0].min(q[0]),
+            y0,
+            p[1].min(q[1]),
+            p[0].max(q[0]),
+            y1,
+            p[1].max(q[1]),
+            s,
+            3.0,
+        );
     }
     #[allow(clippy::too_many_arguments)]
-    fn fe_quad(&mut self, ch: u8, f: &Face, a: f32, y: f32, off: f32, wa: f32, hy: f32, color: &str) {
+    fn fe_quad(
+        &mut self,
+        ch: u8,
+        f: &Face,
+        a: f32,
+        y: f32,
+        off: f32,
+        wa: f32,
+        hy: f32,
+        color: &str,
+    ) {
         let p = at(f, a, off);
-        self.e_quad(ch, [p[0], y, p[1]], [f.ux * wa, 0.0, f.uz * wa], [0.0, hy, 0.0], color);
+        self.e_quad(
+            ch,
+            [p[0], y, p[1]],
+            [f.ux * wa, 0.0, f.uz * wa],
+            [0.0, hy, 0.0],
+            color,
+        );
     }
 
     // ------------------------------------------------------------ props
@@ -405,7 +505,11 @@ impl Gen {
             let hx = self.rf(0.3, 1.3) * big;
             let hy = self.rf(0.2, 0.7) * big;
             let hz = self.rf(0.3, 1.1) * big;
-            let (ex, ey, ez) = (self.rf(-0.6, 0.6), self.rf(0.0, std::f32::consts::PI), self.rf(-0.6, 0.6));
+            let (ex, ey, ez) = (
+                self.rf(-0.6, 0.6),
+                self.rf(0.0, std::f32::consts::PI),
+                self.rf(-0.6, 0.6),
+            );
             let q = Quat::from_euler(EulerRot::XYZ, ex, ey, ez);
             let x = cx + self.rf(-spread, spread);
             let y = 0.1 + hy * 0.7 + self.rf(0.0, 0.6) * big;
@@ -418,11 +522,33 @@ impl Gen {
         let ch = if self.chance(0.5) { FIRE_A } else { FIRE_B };
         let h = self.rf(0.8, 1.2);
         self.e_flame(ch, x, y + 0.9, z, 0.32, h);
-        self.light(x, y + 1.5, z, "#ff7424", 2.0, 15.0, ch, Lo { halo: Some(4.5), ..Lo::default() });
+        self.light(
+            x,
+            y + 1.5,
+            z,
+            "#ff7424",
+            2.0,
+            15.0,
+            ch,
+            Lo {
+                halo: Some(4.5),
+                ..Lo::default()
+            },
+        );
     }
     /// A car on the street or a lot. A plain one is a prop the physics can push; a burnt-out,
     /// lit or police one stays where it is, its fire and lights baked into the city.
-    fn car(&mut self, x: f32, z: f32, yaw: f32, burnt: bool, lights: bool, cop: bool, y: f32, slot: Option<&str>) {
+    fn car(
+        &mut self,
+        x: f32,
+        z: f32,
+        yaw: f32,
+        burnt: bool,
+        lights: bool,
+        cop: bool,
+        y: f32,
+        slot: Option<&str>,
+    ) {
         let q = Quat::from_rotation_y(yaw);
         let w = |v: [f32; 3]| {
             let r = q * Vec3::from(v);
@@ -436,12 +562,27 @@ impl Gen {
             format!("car{}", self.ri(0, 4))
         };
         if !burnt && !lights && !cop {
-            self.c.cars.push(CarProp { at: Vec3::new(x, y, z), yaw, slot: s });
+            self.c.cars.push(CarProp {
+                at: Vec3::new(x, y, z),
+                yaw,
+                slot: s,
+            });
             return;
         }
         self.rbox(Vec3::from(w([0.0, 0.66, 0.0])), [2.2, 0.32, 0.9], q, &s);
-        let cabin = if cop { "copwhite" } else if burnt { "char" } else { "glass" };
-        self.rbox(Vec3::from(w([-0.25, 1.24, 0.0])), [1.15, 0.27, 0.82], q, cabin);
+        let cabin = if cop {
+            "copwhite"
+        } else if burnt {
+            "char"
+        } else {
+            "glass"
+        };
+        self.rbox(
+            Vec3::from(w([-0.25, 1.24, 0.0])),
+            [1.15, 0.27, 0.82],
+            q,
+            cabin,
+        );
         for (wx, wz) in [(1.4, 0.82), (1.4, -0.82), (-1.4, 0.82), (-1.4, -0.82)] {
             self.rbox(Vec3::from(w([wx, 0.32, wz])), [0.34, 0.32, 0.17], q, "tyre");
         }
@@ -453,7 +594,19 @@ impl Gen {
                 self.e_flame(FIRE_B, p[0], p[1], p[2], fr, fh);
             }
             let p = w([0.0, 2.0, 0.0]);
-            self.light(p[0], p[1], p[2], "#ff6a1a", 2.8, 21.0, FIRE_B, Lo { halo: Some(7.0), ..Lo::default() });
+            self.light(
+                p[0],
+                p[1],
+                p[2],
+                "#ff6a1a",
+                2.8,
+                21.0,
+                FIRE_B,
+                Lo {
+                    halo: Some(7.0),
+                    ..Lo::default()
+                },
+            );
             return;
         }
         for tz in [0.62, -0.62] {
@@ -469,25 +622,100 @@ impl Gen {
             }
             let p = w([2.6, 0.8, 0.0]);
             let d = (q * Vec3::new(1.0, -0.09, 0.0)).normalize();
-            self.light(p[0], p[1], p[2], "#fff0c8", 2.4, 27.0, STEADY, Lo { dir: Some(d.into()), co: 0.9, ci: 0.975, halo: Some(2.4), ..Lo::default() });
+            self.light(
+                p[0],
+                p[1],
+                p[2],
+                "#fff0c8",
+                2.4,
+                27.0,
+                STEADY,
+                Lo {
+                    dir: Some(d.into()),
+                    co: 0.9,
+                    ci: 0.975,
+                    halo: Some(2.4),
+                    ..Lo::default()
+                },
+            );
         }
         if cop {
             let (pr, pb) = (w([-0.25, 1.6, 0.36]), w([-0.25, 1.6, -0.36]));
-            self.e_box(SIREN_R, pr[0] - 0.2, 1.52, pr[2] - 0.15, pr[0] + 0.2, 1.68, pr[2] + 0.15, "#ff2424");
-            self.e_box(SIREN_B, pb[0] - 0.2, 1.52, pb[2] - 0.15, pb[0] + 0.2, 1.68, pb[2] + 0.15, "#2a5aff");
-            self.light(pr[0], 2.0, pr[2], "#ff2a2a", 2.0, 17.0, SIREN_R, Lo { halo: Some(3.5), ..Lo::default() });
-            self.light(pb[0], 2.0, pb[2], "#3060ff", 2.2, 17.0, SIREN_B, Lo { halo: Some(3.5), ..Lo::default() });
+            self.e_box(
+                SIREN_R,
+                pr[0] - 0.2,
+                1.52,
+                pr[2] - 0.15,
+                pr[0] + 0.2,
+                1.68,
+                pr[2] + 0.15,
+                "#ff2424",
+            );
+            self.e_box(
+                SIREN_B,
+                pb[0] - 0.2,
+                1.52,
+                pb[2] - 0.15,
+                pb[0] + 0.2,
+                1.68,
+                pb[2] + 0.15,
+                "#2a5aff",
+            );
+            self.light(
+                pr[0],
+                2.0,
+                pr[2],
+                "#ff2a2a",
+                2.0,
+                17.0,
+                SIREN_R,
+                Lo {
+                    halo: Some(3.5),
+                    ..Lo::default()
+                },
+            );
+            self.light(
+                pb[0],
+                2.0,
+                pb[2],
+                "#3060ff",
+                2.2,
+                17.0,
+                SIREN_B,
+                Lo {
+                    halo: Some(3.5),
+                    ..Lo::default()
+                },
+            );
         }
     }
     fn tree(&mut self, x: f32, z: f32) {
         let h = self.rf(3.0, 5.5);
-        self.bx(x - 0.18, 0.15, z - 0.18, x + 0.18, 0.15 + h, z + 0.18, "tree", 3.0);
+        self.bx(
+            x - 0.18,
+            0.15,
+            z - 0.18,
+            x + 0.18,
+            0.15 + h,
+            z + 0.18,
+            "tree",
+            3.0,
+        );
         for _ in 0..3 {
-            let (len, a, tilt) = (self.rf(1.0, 2.0), self.rf(0.0, std::f32::consts::TAU), self.rf(0.5, 1.0));
+            let (len, a, tilt) = (
+                self.rf(1.0, 2.0),
+                self.rf(0.0, std::f32::consts::TAU),
+                self.rf(0.5, 1.0),
+            );
             let q = Quat::from_euler(EulerRot::YXZ, a, 0.0, tilt);
             let off = q * Vec3::new(len * 0.5, 0.0, 0.0);
             let hy = 0.15 + h * self.rf(0.55, 0.95);
-            self.rbox(Vec3::new(x + off.x, hy + off.y, z + off.z), [len * 0.5, 0.07, 0.07], q, "tree");
+            self.rbox(
+                Vec3::new(x + off.x, hy + off.y, z + off.z),
+                [len * 0.5, 0.07, 0.07],
+                q,
+                "tree",
+            );
         }
     }
     fn mech(&mut self, x: f32, z: f32, yaw: f32) {
@@ -510,12 +738,36 @@ impl Gen {
         let u = q * Vec3::new(0.0, 0.0, 0.75);
         self.e_quad(STEADY, cp.into(), u.into(), [0.0, 0.32, 0.0], "#2bd4e6");
         let l = w([2.0, 4.7, 0.0]);
-        self.light(l.x, l.y, l.z, "#38f2ff", 0.8, 8.0, STEADY, Lo { halo: Some(2.0), ..Lo::default() });
+        self.light(
+            l.x,
+            l.y,
+            l.z,
+            "#38f2ff",
+            0.8,
+            8.0,
+            STEADY,
+            Lo {
+                halo: Some(2.0),
+                ..Lo::default()
+            },
+        );
         let ep = w([0.98, 5.72, 0.0]);
         let ue = q * Vec3::new(0.0, 0.0, 0.22);
         self.e_quad(STEADY, ep.into(), ue.into(), [0.0, 0.07, 0.0], "#ff2020");
         let l = w([1.5, 5.7, 0.0]);
-        self.light(l.x, l.y, l.z, "#ff2a2a", 0.9, 9.0, STEADY, Lo { halo: Some(1.6), ..Lo::default() });
+        self.light(
+            l.x,
+            l.y,
+            l.z,
+            "#ff2a2a",
+            0.9,
+            9.0,
+            STEADY,
+            Lo {
+                halo: Some(1.6),
+                ..Lo::default()
+            },
+        );
         self.c.foot.push([x - 2.2, z - 2.2, x + 2.2, z + 2.2]);
     }
     fn lit_windows(&mut self, f: &Face, base: f32, floors: i32, count: i32) {
@@ -537,7 +789,19 @@ impl Gen {
             };
             self.fe_quad(ch, f, a, y, 0.05, 0.6, 0.7, color);
             let p = at(f, a, 0.7);
-            self.light(p[0], y, p[1], color, i, 9.0, ch, Lo { halo: Some(1.8), ..Lo::default() });
+            self.light(
+                p[0],
+                y,
+                p[1],
+                color,
+                i,
+                9.0,
+                ch,
+                Lo {
+                    halo: Some(1.8),
+                    ..Lo::default()
+                },
+            );
             self.windows += 1;
             k += 1;
         }
@@ -561,7 +825,19 @@ impl Gen {
         });
         if state != "dead" {
             let l = at(f, a, 1.2);
-            self.light(l[0], y, l[1], color, 1.6, 15.0, ch, Lo { halo: Some(0.0), ..Lo::default() });
+            self.light(
+                l[0],
+                y,
+                l[1],
+                color,
+                1.6,
+                15.0,
+                ch,
+                Lo {
+                    halo: Some(0.0),
+                    ..Lo::default()
+                },
+            );
             self.halo(p[0], y, p[1], rgb(color), 6.5, ch);
         }
     }
@@ -606,17 +882,65 @@ impl Gen {
         for _ in 0..n {
             let (cx, cz) = (self.rf(x0 + 2.0, x1 - 2.0), self.rf(z0 + 2.0, z1 - 2.0));
             let h = self.rf(0.8, 1.4);
-            self.bx(cx - 0.9, y, cz - 0.7, cx + 0.9, y + h, cz + 0.7, "roof", 3.0);
+            self.bx(
+                cx - 0.9,
+                y,
+                cz - 0.7,
+                cx + 0.9,
+                y + h,
+                cz + 0.7,
+                "roof",
+                3.0,
+            );
         }
         if tall {
             let (cx, cz, h) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0, self.rf(5.0, 9.0));
-            self.bx(cx - 0.1, y, cz - 0.1, cx + 0.1, y + h, cz + 0.1, "metal", 3.0);
-            self.e_box(BLINK, cx - 0.22, y + h, cz - 0.22, cx + 0.22, y + h + 0.36, cz + 0.22, "#ff2020");
-            self.light(cx, y + h + 0.6, cz, "#ff2020", 0.9, 12.0, BLINK, Lo { halo: Some(3.2), ..Lo::default() });
+            self.bx(
+                cx - 0.1,
+                y,
+                cz - 0.1,
+                cx + 0.1,
+                y + h,
+                cz + 0.1,
+                "metal",
+                3.0,
+            );
+            self.e_box(
+                BLINK,
+                cx - 0.22,
+                y + h,
+                cz - 0.22,
+                cx + 0.22,
+                y + h + 0.36,
+                cz + 0.22,
+                "#ff2020",
+            );
+            self.light(
+                cx,
+                y + h + 0.6,
+                cz,
+                "#ff2020",
+                0.9,
+                12.0,
+                BLINK,
+                Lo {
+                    halo: Some(3.2),
+                    ..Lo::default()
+                },
+            );
         } else if self.chance(0.4) {
             let (cx, cz) = (self.rf(x0 + 3.0, x1 - 3.0), self.rf(z0 + 3.0, z1 - 3.0));
             for (lx, lz) in [(-1.2, -1.2), (1.2, -1.2), (-1.2, 1.2), (1.2, 1.2)] {
-                self.bx(cx + lx - 0.1, y, cz + lz - 0.1, cx + lx + 0.1, y + 2.4, cz + lz + 0.1, "metal", 3.0);
+                self.bx(
+                    cx + lx - 0.1,
+                    y,
+                    cz + lz - 0.1,
+                    cx + lx + 0.1,
+                    y + 2.4,
+                    cz + lz + 0.1,
+                    "metal",
+                    3.0,
+                );
             }
             self.cyl(cx, y + 2.4, cz, 1.9, 3.0, 8, "rust", false);
             self.cone(cx, y + 5.4, cz, 2.1, 1.2, 8, "rust");
@@ -671,13 +995,26 @@ impl Gen {
                 if y >= ytop - 0.4 {
                     break;
                 }
-                self.bx(g[0] - 0.14, y - 0.15, g[1] - 0.14, g[2] + 0.14, y + 0.15, g[3] + 0.14, &ts, 3.0);
+                self.bx(
+                    g[0] - 0.14,
+                    y - 0.15,
+                    g[1] - 0.14,
+                    g[2] + 0.14,
+                    y + 0.15,
+                    g[3] + 0.14,
+                    &ts,
+                    3.0,
+                );
             }
             top = [g[0], g[1], g[2], g[3], g[4], ytop];
         }
         if ruined {
             self.ruin_top(top[0], top[1], top[2], top[3], cut, hh, &fs);
-            let side = if fr.is_empty() { self.pick(&["-z"]) } else { self.pick(fr) };
+            let side = if fr.is_empty() {
+                self.pick(&["-z"])
+            } else {
+                self.pick(fr)
+            };
             let f = face_of(x0, z0, x1, z1, side);
             let a = f.len * self.rf(0.3, 0.7);
             let p = at(&f, a, 3.5);
@@ -698,7 +1035,16 @@ impl Gen {
             let color = self.pick(&NEON);
             let hgt = (hh - 1.0).min(9.0);
             if hgt > 4.0 {
-                self.bx(p[0] - 0.35, 3.2, p[1] - 0.35, p[0] + 0.35, 3.2 + hgt - 2.0, p[1] + 0.35, "signboard", 3.0);
+                self.bx(
+                    p[0] - 0.35,
+                    3.2,
+                    p[1] - 0.35,
+                    p[0] + 0.35,
+                    3.2 + hgt - 2.0,
+                    p[1] + 0.35,
+                    "signboard",
+                    3.0,
+                );
                 let st = if self.chance(0.6) {
                     "lit"
                 } else if self.chance(0.5) {
@@ -709,9 +1055,30 @@ impl Gen {
                 if st != "dead" {
                     let ch = if st == "buzz" { BUZZ } else { STEADY };
                     for (ox, oz) in [(0.36, 0.0), (-0.36, 0.0), (0.0, 0.36), (0.0, -0.36)] {
-                        self.e_box(ch, p[0] + ox - 0.04, 3.4, p[1] + oz - 0.04, p[0] + ox + 0.04, 1.2 + hgt, p[1] + oz + 0.04, color);
+                        self.e_box(
+                            ch,
+                            p[0] + ox - 0.04,
+                            3.4,
+                            p[1] + oz - 0.04,
+                            p[0] + ox + 0.04,
+                            1.2 + hgt,
+                            p[1] + oz + 0.04,
+                            color,
+                        );
                     }
-                    self.light(p[0] + f.nx * 1.2, 3.2 + hgt / 2.0, p[1] + f.nz * 1.2, color, 1.5, 15.0, ch, Lo { halo: Some(5.0), ..Lo::default() });
+                    self.light(
+                        p[0] + f.nx * 1.2,
+                        3.2 + hgt / 2.0,
+                        p[1] + f.nz * 1.2,
+                        color,
+                        1.5,
+                        15.0,
+                        ch,
+                        Lo {
+                            halo: Some(5.0),
+                            ..Lo::default()
+                        },
+                    );
                 }
             }
         }
@@ -725,7 +1092,16 @@ impl Gen {
         let hh = self.rf(4.8, 7.5);
         let fi = self.ri(0, 7);
         self.solid(x0, 0.15, z0, x1, hh, z1, &format!("facade{fi}"), true);
-        self.bx(x0 - 0.12, hh - 0.4, z0 - 0.12, x1 + 0.12, hh, z1 + 0.12, &format!("trim{fi}"), 3.0);
+        self.bx(
+            x0 - 0.12,
+            hh - 0.4,
+            z0 - 0.12,
+            x1 + 0.12,
+            hh,
+            z1 + 0.12,
+            &format!("trim{fi}"),
+            3.0,
+        );
         if self.chance(0.5) {
             self.roof_stuff(x0, z0, x1, z1, hh, false);
         }
@@ -736,7 +1112,11 @@ impl Gen {
             let (a0, a1) = (k as f32 * sw + 0.6, (k + 1) as f32 * sw - 0.6);
             let mid = (a0 + a1) / 2.0;
             self.fbox(&f, a0, a1, 0.0, 0.07, 0.6, 3.0, "glass");
-            let awn = if self.chance(0.5) { "awning0" } else { "awning1" };
+            let awn = if self.chance(0.5) {
+                "awning0"
+            } else {
+                "awning1"
+            };
             if self.chance(0.75) {
                 let cr = f.uz * f.nx - f.ux * f.nz;
                 let sgn = if cr == 0.0 { 1.0 } else { cr.signum() };
@@ -752,15 +1132,42 @@ impl Gen {
             self.fbox(&f, mid - 2.6, mid + 2.6, 0.0, 0.26, 3.85, 5.15, "signboard");
             let r = self.rnd();
             let color = self.pick(&NEON);
-            let state = if r < 0.55 { "lit" } else if r < 0.72 { "buzz" } else { "dead" };
+            let state = if r < 0.55 {
+                "lit"
+            } else if r < 0.72 {
+                "buzz"
+            } else {
+                "dead"
+            };
             self.sign(&f, mid, 4.5, color, state);
             if self.tvs < 2 && self.chance(0.25) {
                 self.tvs += 1;
                 for t in 0..3 {
-                    self.fe_quad(BUZZ, &f, a0 + 1.0 + t as f32 * 1.1, 1.6 + (t % 2) as f32 * 0.5, 0.09, 0.4, 0.3, "#a9ccff");
+                    self.fe_quad(
+                        BUZZ,
+                        &f,
+                        a0 + 1.0 + t as f32 * 1.1,
+                        1.6 + (t % 2) as f32 * 0.5,
+                        0.09,
+                        0.4,
+                        0.3,
+                        "#a9ccff",
+                    );
                 }
                 let l = at(&f, a0 + 2.1, 0.9);
-                self.light(l[0], 1.6, l[1], "#7fb4ff", 1.0, 9.0, BUZZ, Lo { halo: Some(2.5), ..Lo::default() });
+                self.light(
+                    l[0],
+                    1.6,
+                    l[1],
+                    "#7fb4ff",
+                    1.0,
+                    9.0,
+                    BUZZ,
+                    Lo {
+                        halo: Some(2.5),
+                        ..Lo::default()
+                    },
+                );
             }
         }
     }
@@ -772,9 +1179,25 @@ impl Gen {
         let mut s = 2.0;
         while s < len - 2.0 {
             if along_x {
-                self.flat(x0 + s, z0 + 0.6, x0 + s + 0.12, z0 + 5.4, 0.19, "stripe", 9.0);
+                self.flat(
+                    x0 + s,
+                    z0 + 0.6,
+                    x0 + s + 0.12,
+                    z0 + 5.4,
+                    0.19,
+                    "stripe",
+                    9.0,
+                );
             } else {
-                self.flat(x0 + 0.6, z0 + s, x0 + 5.4, z0 + s + 0.12, 0.19, "stripe", 9.0);
+                self.flat(
+                    x0 + 0.6,
+                    z0 + s,
+                    x0 + 5.4,
+                    z0 + s + 0.12,
+                    0.19,
+                    "stripe",
+                    9.0,
+                );
             }
             s += 3.0;
         }
@@ -783,11 +1206,22 @@ impl Gen {
             let s = self.rf(3.0, len - 3.0);
             let lights = |g: &mut Gen| g.chance(0.12);
             if along_x {
-                let yaw = std::f32::consts::FRAC_PI_2 + self.rf(-0.15, 0.15) + if self.chance(0.5) { std::f32::consts::PI } else { 0.0 };
+                let yaw = std::f32::consts::FRAC_PI_2
+                    + self.rf(-0.15, 0.15)
+                    + if self.chance(0.5) {
+                        std::f32::consts::PI
+                    } else {
+                        0.0
+                    };
                 let l = lights(self);
                 self.car(x0 + s, z0 + 3.0, yaw, false, l, false, 0.17, None);
             } else {
-                let yaw = self.rf(-0.15, 0.15) + if self.chance(0.5) { std::f32::consts::PI } else { 0.0 };
+                let yaw = self.rf(-0.15, 0.15)
+                    + if self.chance(0.5) {
+                        std::f32::consts::PI
+                    } else {
+                        0.0
+                    };
                 let l = lights(self);
                 self.car(x0 + 3.0, z0 + s, yaw, false, l, false, 0.17, None);
             }
@@ -805,10 +1239,43 @@ impl Gen {
         }
         if self.chance(0.6) {
             let (lx, lz) = (x1 - 1.0, z1 - 1.0);
-            self.bx(lx - 0.12, 0.15, lz - 0.12, lx + 0.12, 9.0, lz + 0.12, "metal", 3.0);
+            self.bx(
+                lx - 0.12,
+                0.15,
+                lz - 0.12,
+                lx + 0.12,
+                9.0,
+                lz + 0.12,
+                "metal",
+                3.0,
+            );
             if self.chance(0.6) {
-                self.e_box(STEADY, lx - 0.5, 8.8, lz - 0.3, lx + 0.5, 9.05, lz + 0.3, "#ffcf8a");
-                self.light(lx, 8.6, lz, "#ff9a45", 2.0, 24.0, STEADY, Lo { dir: Some([0.0, -1.0, 0.0]), co: 0.2, ci: 0.7, halo: Some(5.0), ..Lo::default() });
+                self.e_box(
+                    STEADY,
+                    lx - 0.5,
+                    8.8,
+                    lz - 0.3,
+                    lx + 0.5,
+                    9.05,
+                    lz + 0.3,
+                    "#ffcf8a",
+                );
+                self.light(
+                    lx,
+                    8.6,
+                    lz,
+                    "#ff9a45",
+                    2.0,
+                    24.0,
+                    STEADY,
+                    Lo {
+                        dir: Some([0.0, -1.0, 0.0]),
+                        co: 0.2,
+                        ci: 0.7,
+                        halo: Some(5.0),
+                        ..Lo::default()
+                    },
+                );
             }
         }
     }
@@ -843,7 +1310,16 @@ impl Gen {
         self.park = Some([cx, cz]);
         for k in 0..2 {
             let k = k as f32;
-            self.bx(cx + 3.0 + k * 0.6, 0.15, cz - 1.2, cx + 3.4 + k * 0.6, 0.9, cz + 1.2, "tree", 3.0);
+            self.bx(
+                cx + 3.0 + k * 0.6,
+                0.15,
+                cz - 1.2,
+                cx + 3.4 + k * 0.6,
+                0.9,
+                cz + 1.2,
+                "tree",
+                3.0,
+            );
         }
     }
     fn gas(&mut self, lot: [f32; 4]) {
@@ -854,17 +1330,58 @@ impl Gen {
         let hw = 8f32.min((x1 - x0) / 2.0 - 1.0);
         let hd = 5f32.min((z1 - z0) / 2.0 - 1.0);
         self.bx(cx - hw, 5.2, cz - hd, cx + hw, 5.7, cz + hd, "pump", 3.0);
-        for (px, pz) in [(-hw + 0.5, -hd + 0.5), (hw - 0.5, -hd + 0.5), (-hw + 0.5, hd - 0.5), (hw - 0.5, hd - 0.5)] {
-            self.bx(cx + px - 0.2, 0.15, cz + pz - 0.2, cx + px + 0.2, 5.2, cz + pz + 0.2, "metal", 3.0);
+        for (px, pz) in [
+            (-hw + 0.5, -hd + 0.5),
+            (hw - 0.5, -hd + 0.5),
+            (-hw + 0.5, hd - 0.5),
+            (hw - 0.5, hd - 0.5),
+        ] {
+            self.bx(
+                cx + px - 0.2,
+                0.15,
+                cz + pz - 0.2,
+                cx + px + 0.2,
+                5.2,
+                cz + pz + 0.2,
+                "metal",
+                3.0,
+            );
         }
         for k in -1..=1 {
             let k = k as f32;
-            self.bx(cx + k * 4.0 - 0.4, 0.15, cz - 0.6, cx + k * 4.0 + 0.4, 1.7, cz + 0.6, "pump", 3.0);
+            self.bx(
+                cx + k * 4.0 - 0.4,
+                0.15,
+                cz - 0.6,
+                cx + k * 4.0 + 0.4,
+                1.7,
+                cz + 0.6,
+                "pump",
+                3.0,
+            );
         }
         for lx in [-hw / 2.0, hw / 2.0] {
-            self.e_quad(STEADY, [cx + lx, 5.18, cz], [1.6, 0.0, 0.0], [0.0, 0.0, 0.25], "#e6fbff");
+            self.e_quad(
+                STEADY,
+                [cx + lx, 5.18, cz],
+                [1.6, 0.0, 0.0],
+                [0.0, 0.0, 0.25],
+                "#e6fbff",
+            );
             let ch = if lx < 0.0 { STEADY } else { BUZZ };
-            self.light(cx + lx, 4.9, cz, "#d8f2ff", 1.6, 15.0, ch, Lo { halo: Some(3.0), ..Lo::default() });
+            self.light(
+                cx + lx,
+                4.9,
+                cz,
+                "#d8f2ff",
+                1.6,
+                15.0,
+                ch,
+                Lo {
+                    halo: Some(3.0),
+                    ..Lo::default()
+                },
+            );
         }
         if self.chance(0.6) {
             let ox = self.rf(-hw, hw) * 0.6;
@@ -944,37 +1461,135 @@ pub fn generate(seed: u32) -> City {
     let streets: Vec<f32> = (0..=N).map(|i| -half + ST / 2.0 + i as f32 * p).collect();
     g.c.streets = streets.clone();
 
-    g.flat(-half - 50.0, -half - 50.0, half + 50.0, half + 50.0, 0.0, "asphalt", 3.0);
+    g.flat(
+        -half - 50.0,
+        -half - 50.0,
+        half + 50.0,
+        half + 50.0,
+        0.0,
+        "asphalt",
+        3.0,
+    );
     for bi in 0..N {
         for bj in 0..N {
             let bx0 = -half + ST + bi as f32 * p;
             let bz0 = -half + ST + bj as f32 * p;
             let (bx1, bz1) = (bx0 + B, bz0 + B);
-            g.bx(bx0 - SW, 0.0, bz0 - SW, bx1 + SW, 0.15, bz1 + SW, "sidewalk", 3.0);
+            g.bx(
+                bx0 - SW,
+                0.0,
+                bz0 - SW,
+                bx1 + SW,
+                0.15,
+                bz1 + SW,
+                "sidewalk",
+                3.0,
+            );
             for side in ["-z", "+z", "-x", "+x"] {
                 let f = face_of(bx0, bz0, bx1, bz1, side);
                 let mut a = 10.0;
                 while a < B {
                     let r = g.rnd();
                     let (pp, hd) = (at(&f, a, SW - 0.6), at(&f, a, SW + 0.9));
-                    g.bx(pp[0] - 0.1, 0.15, pp[1] - 0.1, pp[0] + 0.1, 7.2, pp[1] + 0.1, "metal", 3.0);
-                    g.bx(pp[0].min(hd[0]) - 0.06, 7.0, pp[1].min(hd[1]) - 0.06, pp[0].max(hd[0]) + 0.06, 7.12, pp[1].max(hd[1]) + 0.06, "metal", 3.0);
+                    g.bx(
+                        pp[0] - 0.1,
+                        0.15,
+                        pp[1] - 0.1,
+                        pp[0] + 0.1,
+                        7.2,
+                        pp[1] + 0.1,
+                        "metal",
+                        3.0,
+                    );
+                    g.bx(
+                        pp[0].min(hd[0]) - 0.06,
+                        7.0,
+                        pp[1].min(hd[1]) - 0.06,
+                        pp[0].max(hd[0]) + 0.06,
+                        7.12,
+                        pp[1].max(hd[1]) + 0.06,
+                        "metal",
+                        3.0,
+                    );
                     if r < 0.62 {
                         let ch = if r < 0.48 { STEADY } else { BUZZ };
-                        g.e_box(ch, hd[0] - 0.28, 6.86, hd[1] - 0.28, hd[0] + 0.28, 7.0, hd[1] + 0.28, "#ffd9a0");
-                        g.light(hd[0], 6.7, hd[1], "#ff9a45", 2.0, 22.0, ch, Lo { dir: Some([0.0, -1.0, 0.0]), co: 0.22, ci: 0.72, halo: Some(4.5), ..Lo::default() });
+                        g.e_box(
+                            ch,
+                            hd[0] - 0.28,
+                            6.86,
+                            hd[1] - 0.28,
+                            hd[0] + 0.28,
+                            7.0,
+                            hd[1] + 0.28,
+                            "#ffd9a0",
+                        );
+                        g.light(
+                            hd[0],
+                            6.7,
+                            hd[1],
+                            "#ff9a45",
+                            2.0,
+                            22.0,
+                            ch,
+                            Lo {
+                                dir: Some([0.0, -1.0, 0.0]),
+                                co: 0.22,
+                                ci: 0.72,
+                                halo: Some(4.5),
+                                ..Lo::default()
+                            },
+                        );
                     } else {
-                        g.bx(hd[0] - 0.28, 6.86, hd[1] - 0.28, hd[0] + 0.28, 7.0, hd[1] + 0.28, "metal", 3.0);
+                        g.bx(
+                            hd[0] - 0.28,
+                            6.86,
+                            hd[1] - 0.28,
+                            hd[0] + 0.28,
+                            7.0,
+                            hd[1] + 0.28,
+                            "metal",
+                            3.0,
+                        );
                     }
                     a += 20.0;
                 }
                 if g.chance(0.25) {
                     let a = g.rf(5.0, B - 5.0);
                     let pp = at(&f, a, SW - 1.4);
-                    g.bx(pp[0] - 0.45, 0.15, pp[1] - 0.45, pp[0] + 0.45, 2.3, pp[1] + 0.45, "phone", 3.0);
+                    g.bx(
+                        pp[0] - 0.45,
+                        0.15,
+                        pp[1] - 0.45,
+                        pp[0] + 0.45,
+                        2.3,
+                        pp[1] + 0.45,
+                        "phone",
+                        3.0,
+                    );
                     let ch = if g.chance(0.5) { BUZZ } else { STEADY };
-                    g.e_box(ch, pp[0] - 0.47, 2.0, pp[1] - 0.47, pp[0] + 0.47, 2.15, pp[1] + 0.47, "#e2fff0");
-                    g.light(pp[0] + f.nx * 0.9, 2.2, pp[1] + f.nz * 0.9, "#d8ffe8", 0.9, 7.0, ch, Lo { halo: Some(1.8), ..Lo::default() });
+                    g.e_box(
+                        ch,
+                        pp[0] - 0.47,
+                        2.0,
+                        pp[1] - 0.47,
+                        pp[0] + 0.47,
+                        2.15,
+                        pp[1] + 0.47,
+                        "#e2fff0",
+                    );
+                    g.light(
+                        pp[0] + f.nx * 0.9,
+                        2.2,
+                        pp[1] + f.nz * 0.9,
+                        "#d8ffe8",
+                        0.9,
+                        7.0,
+                        ch,
+                        Lo {
+                            halo: Some(1.8),
+                            ..Lo::default()
+                        },
+                    );
                 }
                 if g.chance(0.3) {
                     let a = g.rf(6.0, B - 6.0);
@@ -1002,18 +1617,90 @@ pub fn generate(seed: u32) -> City {
         for &sx in &streets {
             for k in -3..=3 {
                 let k = k as f32;
-                g.flat(sx + ST / 2.0 + 0.4, sc + k * 1.1 - 0.3, sx + ST / 2.0 + 2.6, sc + k * 1.1 + 0.3, 0.03, "stripe", 9.0);
-                g.flat(sx - ST / 2.0 - 2.6, sc + k * 1.1 - 0.3, sx - ST / 2.0 - 0.4, sc + k * 1.1 + 0.3, 0.03, "stripe", 9.0);
-                g.flat(sc + k * 1.1 - 0.3, sx + ST / 2.0 + 0.4, sc + k * 1.1 + 0.3, sx + ST / 2.0 + 2.6, 0.03, "stripe", 9.0);
-                g.flat(sc + k * 1.1 - 0.3, sx - ST / 2.0 - 2.6, sc + k * 1.1 + 0.3, sx - ST / 2.0 - 0.4, 0.03, "stripe", 9.0);
+                g.flat(
+                    sx + ST / 2.0 + 0.4,
+                    sc + k * 1.1 - 0.3,
+                    sx + ST / 2.0 + 2.6,
+                    sc + k * 1.1 + 0.3,
+                    0.03,
+                    "stripe",
+                    9.0,
+                );
+                g.flat(
+                    sx - ST / 2.0 - 2.6,
+                    sc + k * 1.1 - 0.3,
+                    sx - ST / 2.0 - 0.4,
+                    sc + k * 1.1 + 0.3,
+                    0.03,
+                    "stripe",
+                    9.0,
+                );
+                g.flat(
+                    sc + k * 1.1 - 0.3,
+                    sx + ST / 2.0 + 0.4,
+                    sc + k * 1.1 + 0.3,
+                    sx + ST / 2.0 + 2.6,
+                    0.03,
+                    "stripe",
+                    9.0,
+                );
+                g.flat(
+                    sc + k * 1.1 - 0.3,
+                    sx - ST / 2.0 - 2.6,
+                    sc + k * 1.1 + 0.3,
+                    sx - ST / 2.0 - 0.4,
+                    0.03,
+                    "stripe",
+                    9.0,
+                );
             }
             if g.chance(0.7) {
                 let (cx, cz) = (sx + ST / 2.0 + 1.2, sc + ST / 2.0 + 1.2);
-                g.bx(cx - 0.1, 0.15, cz - 0.1, cx + 0.1, 4.8, cz + 0.1, "metal", 3.0);
-                g.bx(cx - 0.22, 4.0, cz - 0.22, cx + 0.22, 5.1, cz + 0.22, "metal", 3.0);
+                g.bx(
+                    cx - 0.1,
+                    0.15,
+                    cz - 0.1,
+                    cx + 0.1,
+                    4.8,
+                    cz + 0.1,
+                    "metal",
+                    3.0,
+                );
+                g.bx(
+                    cx - 0.22,
+                    4.0,
+                    cz - 0.22,
+                    cx + 0.22,
+                    5.1,
+                    cz + 0.22,
+                    "metal",
+                    3.0,
+                );
                 if g.chance(0.65) {
-                    g.e_box(BLINK, cx - 0.24, 4.45, cz - 0.24, cx + 0.24, 4.68, cz + 0.24, "#ffb020");
-                    g.light(cx, 4.55, cz - 1.0, "#ffae1a", 1.1, 11.0, BLINK, Lo { halo: Some(2.6), hoff: [0.0, 0.0, 1.0], ..Lo::default() });
+                    g.e_box(
+                        BLINK,
+                        cx - 0.24,
+                        4.45,
+                        cz - 0.24,
+                        cx + 0.24,
+                        4.68,
+                        cz + 0.24,
+                        "#ffb020",
+                    );
+                    g.light(
+                        cx,
+                        4.55,
+                        cz - 1.0,
+                        "#ffae1a",
+                        1.1,
+                        11.0,
+                        BLINK,
+                        Lo {
+                            halo: Some(2.6),
+                            hoff: [0.0, 0.0, 1.0],
+                            ..Lo::default()
+                        },
+                    );
                 }
             }
         }
@@ -1035,20 +1722,45 @@ pub fn generate(seed: u32) -> City {
                 };
                 let burnt = g.chance(0.12);
                 let lights = !burnt && g.chance(0.18);
-                let jitter = if parked { g.rf(-0.05, 0.05) } else { g.rf(-0.5, 0.5) };
+                let jitter = if parked {
+                    g.rf(-0.05, 0.05)
+                } else {
+                    g.rf(-0.5, 0.5)
+                };
                 if g.chance(0.5) {
-                    let yaw = if lane > 0.0 { std::f32::consts::PI } else { 0.0 } + jitter;
+                    let yaw = if lane > 0.0 {
+                        std::f32::consts::PI
+                    } else {
+                        0.0
+                    } + jitter;
                     g.car(along, sc + lane, yaw, burnt, lights, false, 0.0, None);
                 } else {
-                    let yaw = if lane > 0.0 { std::f32::consts::FRAC_PI_2 } else { -std::f32::consts::FRAC_PI_2 } + jitter;
+                    let yaw = if lane > 0.0 {
+                        std::f32::consts::FRAC_PI_2
+                    } else {
+                        -std::f32::consts::FRAC_PI_2
+                    } + jitter;
                     g.car(sc + lane, along, yaw, burnt, lights, false, 0.0, None);
                 }
             }
         }
     }
     // the police car at an intersection, sirens still turning
-    g.car(streets[1] + 2.0, streets[1] - 1.0, 0.55, false, true, true, 0.0, Some("copblack"));
-    g.barrel(streets[2] - ST / 2.0 - 1.6, streets[1] - ST / 2.0 - 1.6, 0.15);
+    g.car(
+        streets[1] + 2.0,
+        streets[1] - 1.0,
+        0.55,
+        false,
+        true,
+        true,
+        0.0,
+        Some("copblack"),
+    );
+    g.barrel(
+        streets[2] - ST / 2.0 - 1.6,
+        streets[1] - ST / 2.0 - 1.6,
+        0.15,
+    );
     // a spell circle, burning purple
     let mc = g.park.unwrap_or([streets[2], streets[2]]);
     g.e_ring(MAGIC, mc[0], 0.2, mc[1], 2.6, 3.0, 32, "#c06aff");
@@ -1056,14 +1768,47 @@ pub fn generate(seed: u32) -> City {
     for k in 0..6 {
         let a = k as f32 * std::f32::consts::PI / 3.0;
         let (ca, sa) = (a.cos(), a.sin());
-        g.e_quad(MAGIC, [mc[0] + ca * 2.05, 0.2, mc[1] + sa * 2.05], [ca * 0.55, 0.0, sa * 0.55], [-sa * 0.07, 0.0, ca * 0.07], "#c06aff");
+        g.e_quad(
+            MAGIC,
+            [mc[0] + ca * 2.05, 0.2, mc[1] + sa * 2.05],
+            [ca * 0.55, 0.0, sa * 0.55],
+            [-sa * 0.07, 0.0, ca * 0.07],
+            "#c06aff",
+        );
     }
-    g.light(mc[0], 0.8, mc[1], "#b45cff", 2.4, 19.0, MAGIC, Lo { halo: Some(8.0), ..Lo::default() });
-    g.light(mc[0], 2.6, mc[1], "#c890ff", 1.2, 12.0, MAGIC, Lo { halo: Some(3.0), ..Lo::default() });
+    g.light(
+        mc[0],
+        0.8,
+        mc[1],
+        "#b45cff",
+        2.4,
+        19.0,
+        MAGIC,
+        Lo {
+            halo: Some(8.0),
+            ..Lo::default()
+        },
+    );
+    g.light(
+        mc[0],
+        2.6,
+        mc[1],
+        "#c890ff",
+        1.2,
+        12.0,
+        MAGIC,
+        Lo {
+            halo: Some(3.0),
+            ..Lo::default()
+        },
+    );
     g.c.crystal = Some([mc[0], 2.6, mc[1]]);
     g.c.tour = Some(Tour {
         a: streets[2] - streets[1],
-        c: [(streets[1] + streets[2]) / 2.0, (streets[1] + streets[2]) / 2.0],
+        c: [
+            (streets[1] + streets[2]) / 2.0,
+            (streets[1] + streets[2]) / 2.0,
+        ],
     });
 
     // The play: the player in the road north of the middle block's south-west intersection,
@@ -1074,17 +1819,37 @@ pub fn generate(seed: u32) -> City {
     g.c.spawn = [sx + 2.0, 0.0, sz + ST / 2.0 + 4.0];
     let kerb = curb - 1.6;
     g.c.parked = vec![
-        Parked { model: "jeep", at: Vec3::new(kerb, 0.0, sz + ST / 2.0 + 10.0), heading: 0.0 },
-        Parked { model: "jeep", at: Vec3::new(kerb, 0.0, sz + ST / 2.0 + 18.0), heading: 0.0 },
-        Parked { model: "motorbike", at: Vec3::new(kerb + 0.3, 0.0, sz + ST / 2.0 + 25.0), heading: 0.0 },
-        Parked { model: "motorbike", at: Vec3::new(kerb + 0.3, 0.0, sz + ST / 2.0 + 28.0), heading: 0.0 },
+        Parked {
+            model: "jeep",
+            at: Vec3::new(kerb, 0.0, sz + ST / 2.0 + 10.0),
+            heading: 0.0,
+        },
+        Parked {
+            model: "jeep",
+            at: Vec3::new(kerb, 0.0, sz + ST / 2.0 + 18.0),
+            heading: 0.0,
+        },
+        Parked {
+            model: "motorbike",
+            at: Vec3::new(kerb + 0.3, 0.0, sz + ST / 2.0 + 25.0),
+            heading: 0.0,
+        },
+        Parked {
+            model: "motorbike",
+            at: Vec3::new(kerb + 0.3, 0.0, sz + ST / 2.0 + 28.0),
+            heading: 0.0,
+        },
     ];
     let mut crates = Vec::new();
     let (cx, cz) = (curb + 1.5, sz + ST / 2.0 + 14.0);
     for (layer, n) in [4, 3, 2, 1].into_iter().enumerate() {
         for k in 0..n {
             let off = k as f32 - (n as f32 - 1.0) / 2.0;
-            crates.push(Vec3::new(cx, 0.15 + 0.5 + layer as f32 * 1.0, cz + off * 1.02));
+            crates.push(Vec3::new(
+                cx,
+                0.15 + 0.5 + layer as f32 * 1.0,
+                cz + off * 1.02,
+            ));
         }
     }
     let mut r2 = Rng(seed ^ 0x9E37_79B9);
@@ -1096,8 +1861,14 @@ pub fn generate(seed: u32) -> City {
     g.c.crates = crates;
     // Abandoned cars where the vehicles park, or on the crates, would start inside them.
     let clear = |at: Vec3| {
-        let near_parked = g.c.parked.iter().any(|p| (p.at - at).with_y(0.0).length() < 4.0);
-        let near_crates = g.c.crates.iter().any(|c| (*c - at).with_y(0.0).length() < 3.5);
+        let near_parked =
+            g.c.parked
+                .iter()
+                .any(|p| (p.at - at).with_y(0.0).length() < 4.0);
+        let near_crates =
+            g.c.crates
+                .iter()
+                .any(|c| (*c - at).with_y(0.0).length() < 3.5);
         !near_parked && !near_crates
     };
     let cars: Vec<CarProp> = g.c.cars.iter().filter(|c| clear(c.at)).cloned().collect();
