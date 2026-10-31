@@ -370,3 +370,27 @@ The design draft, with the old rules that change and the open questions, is the 
 "Gory Matter game design". The first prototype is `demo/prototypes/moonset-block.html`: a
 browser look test of one generated block (178 lights at seed 1987), throwaway code, no
 physics.
+
+### D-16 · The first playable: a capsule body, hop-in vehicles, the desktop browser first · owner's answers, 2026-10-31
+
+"i want to play this game, physics first everything! let's give it some crates and a couple
+jeeps and motorcycles ... i do want to feel driving around and walking around soon, that's
+the ultimate test." Asked how, the owner chose:
+
+- **The body: a capsule now, a ragdoll later.** You walk as Jolt's character capsule; it
+  pushes crates and is knocked flying by a fast vehicle. A capsule is moved by setting its
+  speed, not by muscles: the measured exception D-03 asks for, approved here for the first
+  playable only. A ragdoll riding the capsule comes next.
+- **Vehicles: hop in, thrown out in crashes.** E within reach puts your body in the jeep's
+  left seat (a 75 kg body welded on, torn off above 9 kN or 3 kN·m) or on the motorbike (the
+  bike file's rider, welded as before); a broken weld throws you, and you stand up where the
+  body comes to rest. Getting on a fallen motorbike stands it up with you on it where it lay:
+  the one shortcut, until a player can lift a bike.
+- **The desktop browser first:** keyboard and mouse over the tailnet; phone controls next.
+
+What shipped: `crates/play`, a server that steps the generated city (`city.rs`, the
+prototype's generator ported call for call: seed 1987 gives the same 178 lights) in Jolt at
+60 Hz, with 24 crates, 19 abandoned cars as pushable 1,150 kg compounds, two jeeps and two
+motorbikes; browsers join over a WebSocket, are sent the city once and poses 30 times a
+second, and send keys and where they look. A headless browser walked to a jeep, got in,
+drove it to 25 km/h and got out; rode a motorbike to 52 km/h and was thrown when it crashed.

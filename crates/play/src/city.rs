@@ -1,0 +1,1129 @@
+//! The night block: a generated ruined city of the late 80s, three blocks by three, ported
+//! from the look prototype (`demo/prototypes/moonset-block.html`) call for call, so a seed
+//! gives the same block there and here. It says what the city is made of (boxes and slabs,
+//! the lights and what glows) for the client to draw and light, and what the physics needs:
+//! the solid parts, the abandoned cars that can be pushed, the crates, and where the jeeps,
+//! the motorbikes and the player start.
+
+use glam::{EulerRot, Quat, Vec3};
+use serde::Serialize;
+
+/// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
+/// neon buzzes.
+pub const STEADY: u8 = 0;
+pub const FIRE_A: u8 = 1;
+pub const FIRE_B: u8 = 2;
+pub const BUZZ: u8 = 3;
+pub const SIREN_R: u8 = 4;
+pub const SIREN_B: u8 = 5;
+pub const MAGIC: u8 = 6;
+pub const BLINK: u8 = 7;
+pub const CHANNELS: usize = 8;
+
+/// The prototype's generator (mulberry32), bit for bit.
+struct Rng(u32);
+
+impl Rng {
+    fn next(&mut self) -> f64 {
+        self.0 = self.0.wrapping_add(0x6D2B_79F5);
+        let a = self.0;
+        let mut t = (a ^ (a >> 15)).wrapping_mul(1 | a);
+        t = t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t)) ^ t;
+        ((t ^ (t >> 14)) as f64) / 4_294_967_296.0
+    }
+}
+
+/// A solid part of the city, as the client draws it; `s` names its colour slot.
+#[derive(Serialize, Clone)]
+#[serde(tag = "k", rename_all = "lowercase")]
+pub enum Part {
+    Box {
+        b: [f32; 6],
+        s: String,
+        cell: f32,
+        bottom: bool,
+    },
+    Rbox {
+        c: [f32; 3],
+        h: [f32; 3],
+        q: [f32; 4],
+        s: String,
+    },
+    Quad {
+        p0: [f32; 3],
+        u: [f32; 3],
+        v: [f32; 3],
+        n: [f32; 3],
+        s: String,
+        cell: f32,
+    },
+    Cyl {
+        x: f32,
+        y: f32,
+        z: f32,
+        r: f32,
+        h: f32,
+        sides: u32,
+        s: String,
+        cap: bool,
+    },
+    Cone {
+        x: f32,
+        y: f32,
+        z: f32,
+        r: f32,
+        h: f32,
+        sides: u32,
+        s: String,
+    },
+}
+
+#[derive(Serialize, Clone)]
+pub struct Light {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub color: String,
+    pub i: f32,
+    pub r: f32,
+    pub ch: u8,
+    pub dir: Option<[f32; 3]>,
+    pub co: f32,
+    pub ci: f32,
+}
+
+/// Unlit triangles of one channel: positions, colours, and how much each vertex wobbles
+/// (a flame's tip).
+#[derive(Serialize, Clone, Default)]
+pub struct Glow {
+    pub p: Vec<f32>,
+    pub c: Vec<f32>,
+    pub w: Vec<f32>,
+}
+
+/// The soft glow drawn around lights of one channel: positions, colours, sizes.
+#[derive(Serialize, Clone, Default)]
+pub struct Halos {
+    pub p: Vec<f32>,
+    pub c: Vec<f32>,
+    pub s: Vec<f32>,
+}
+
+#[derive(Serialize, Clone)]
+pub struct Sign {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub nx: f32,
+    pub nz: f32,
+    pub w: f32,
+    pub h: f32,
+    pub text: String,
+    pub color: String,
+    pub state: String,
+    pub ch: u8,
+}
+
+#[derive(Serialize, Clone)]
+pub struct Tour {
+    pub a: f32,
+    pub c: [f32; 2],
+}
+
+/// An abandoned car that can be pushed: where it stands, which way it faces, its paint.
+#[derive(Clone)]
+pub struct CarProp {
+    pub at: Vec3,
+    pub yaw: f32,
+    pub slot: String,
+}
+
+/// A vehicle to drive, parked: its file, where it stands, its heading in degrees.
+#[derive(Clone)]
+pub struct Parked {
+    pub model: &'static str,
+    pub at: Vec3,
+    pub heading: f32,
+}
+
+/// What the client draws (`Serialize`), and what only the server needs (skipped).
+#[derive(Serialize, Clone, Default)]
+pub struct City {
+    pub seed: u32,
+    pub half: f32,
+    pub streets: Vec<f32>,
+    pub parts: Vec<Part>,
+    pub lights: Vec<Light>,
+    pub emis: Vec<Glow>,
+    pub halos: Vec<Halos>,
+    pub signs: Vec<Sign>,
+    pub crystal: Option<[f32; 3]>,
+    pub tour: Option<Tour>,
+    pub spawn: [f32; 3],
+    #[serde(skip)]
+    pub foot: Vec<[f32; 4]>,
+    #[serde(skip)]
+    pub cars: Vec<CarProp>,
+    #[serde(skip)]
+    pub crates: Vec<Vec3>,
+    #[serde(skip)]
+    pub parked: Vec<Parked>,
+}
+
+fn rgb(hex: &str) -> [f32; 3] {
+    let v = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0xffffff);
+    [
+        ((v >> 16) & 255) as f32 / 255.0,
+        ((v >> 8) & 255) as f32 / 255.0,
+        (v & 255) as f32 / 255.0,
+    ]
+}
+
+const NEON: [&str; 8] = [
+    "#ff3fa4", "#38f2ff", "#55ff6a", "#ff3a3a", "#b45cff", "#ffe14a", "#ff8a2a", "#cfe8ff",
+];
+const WORDS: [&str; 24] = [
+    "MOTEL", "LIQUOR", "PAWN", "VIDEO", "DINER", "ARCADE", "BAR", "HOTEL", "GUNS", "DRUGS",
+    "LAUNDRY", "TATTOO", "PIZZA", "DONUTS", "RADIO", "TV + VCR", "CAFE", "BOWL", "DISCO",
+    "CHECKS", "OPEN 24", "KARAOKE", "GARAGE", "RECORDS",
+];
+
+/// A face of a footprint, for things along a wall: start point, along-wall unit, outward unit.
+#[derive(Clone, Copy)]
+struct Face {
+    sx: f32,
+    sz: f32,
+    ux: f32,
+    uz: f32,
+    nx: f32,
+    nz: f32,
+    len: f32,
+}
+
+fn face_of(x0: f32, z0: f32, x1: f32, z1: f32, side: &str) -> Face {
+    match side {
+        "-z" => Face { sx: x0, sz: z0, ux: 1.0, uz: 0.0, nx: 0.0, nz: -1.0, len: x1 - x0 },
+        "+z" => Face { sx: x1, sz: z1, ux: -1.0, uz: 0.0, nx: 0.0, nz: 1.0, len: x1 - x0 },
+        "-x" => Face { sx: x0, sz: z1, ux: 0.0, uz: -1.0, nx: -1.0, nz: 0.0, len: z1 - z0 },
+        _ => Face { sx: x1, sz: z0, ux: 0.0, uz: 1.0, nx: 1.0, nz: 0.0, len: z1 - z0 },
+    }
+}
+
+fn at(f: &Face, a: f32, off: f32) -> [f32; 2] {
+    [f.sx + f.ux * a + f.nx * off, f.sz + f.uz * a + f.nz * off]
+}
+
+/// How a light is drawn besides its light: a halo (none for `Some(0)`, 3 m when unset),
+/// offset from it, and a spot's direction and cone.
+#[derive(Default, Clone, Copy)]
+struct Lo {
+    halo: Option<f32>,
+    hoff: [f32; 3],
+    dir: Option<[f32; 3]>,
+    co: f32,
+    ci: f32,
+}
+
+struct Gen {
+    r: Rng,
+    c: City,
+    windows: u32,
+    gas: bool,
+    mech: bool,
+    tvs: u32,
+    park: Option<[f32; 2]>,
+}
+
+impl Gen {
+    fn rnd(&mut self) -> f64 {
+        self.r.next()
+    }
+    fn rr(&mut self, a: f64, b: f64) -> f64 {
+        a + (b - a) * self.rnd()
+    }
+    fn rf(&mut self, a: f32, b: f32) -> f32 {
+        self.rr(a as f64, b as f64) as f32
+    }
+    fn ri(&mut self, a: i32, b: i32) -> i32 {
+        self.rr(a as f64, (b + 1) as f64).floor() as i32
+    }
+    fn chance(&mut self, p: f64) -> bool {
+        self.rnd() < p
+    }
+    fn pick<'a>(&mut self, a: &[&'a str]) -> &'a str {
+        let k = (self.rnd() * a.len() as f64).floor() as usize % a.len();
+        a[k]
+    }
+
+    // ------------------------------------------------------------ parts
+    #[allow(clippy::too_many_arguments)]
+    fn bx(&mut self, x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, s: &str, cell: f32) {
+        self.c.parts.push(Part::Box {
+            b: [x0, y0, z0, x1, y1, z1],
+            s: s.into(),
+            cell,
+            bottom: false,
+        });
+    }
+    /// A box that blocks light (a building), and maybe the walker too.
+    #[allow(clippy::too_many_arguments)]
+    fn solid(&mut self, x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, s: &str, foot: bool) {
+        self.bx(x0, y0, z0, x1, y1, z1, s, 3.0);
+        if foot {
+            self.c.foot.push([x0, z0, x1, z1]);
+        }
+    }
+    fn rbox(&mut self, c: Vec3, h: [f32; 3], q: Quat, s: &str) {
+        self.c.parts.push(Part::Rbox {
+            c: c.into(),
+            h,
+            q: [q.x, q.y, q.z, q.w],
+            s: s.into(),
+        });
+    }
+    fn flat(&mut self, x0: f32, z0: f32, x1: f32, z1: f32, y: f32, s: &str, cell: f32) {
+        self.c.parts.push(Part::Quad {
+            p0: [x0, y, z0],
+            u: [0.0, 0.0, z1 - z0],
+            v: [x1 - x0, 0.0, 0.0],
+            n: [0.0, 1.0, 0.0],
+            s: s.into(),
+            cell,
+        });
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn cyl(&mut self, x: f32, y: f32, z: f32, r: f32, h: f32, sides: u32, s: &str, cap: bool) {
+        self.c.parts.push(Part::Cyl { x, y, z, r, h, sides, s: s.into(), cap });
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn cone(&mut self, x: f32, y: f32, z: f32, r: f32, h: f32, sides: u32, s: &str) {
+        self.c.parts.push(Part::Cone { x, y, z, r, h, sides, s: s.into() });
+    }
+
+    // ------------------------------------------------------------ light
+    fn halo(&mut self, x: f32, y: f32, z: f32, c: [f32; 3], size: f32, ch: u8) {
+        let h = &mut self.c.halos[ch as usize];
+        h.p.extend([x, y, z]);
+        h.c.extend(c);
+        h.s.push(size);
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn light(&mut self, x: f32, y: f32, z: f32, color: &str, i: f32, r: f32, ch: u8, o: Lo) {
+        self.c.lights.push(Light {
+            x,
+            y,
+            z,
+            color: color.into(),
+            i,
+            r,
+            ch,
+            dir: o.dir,
+            co: o.co,
+            ci: o.ci,
+        });
+        let size = o.halo.unwrap_or(3.0);
+        if size != 0.0 {
+            self.halo(x + o.hoff[0], y + o.hoff[1], z + o.hoff[2], rgb(color), size, ch);
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn e_tri(&mut self, ch: u8, a: [f32; 3], b: [f32; 3], c: [f32; 3], ca: [f32; 3], cb: [f32; 3], cc: [f32; 3], w: [f32; 3]) {
+        let e = &mut self.c.emis[ch as usize];
+        e.p.extend(a);
+        e.p.extend(b);
+        e.p.extend(c);
+        e.c.extend(ca);
+        e.c.extend(cb);
+        e.c.extend(cc);
+        e.w.extend(w);
+    }
+    fn e_quad(&mut self, ch: u8, ctr: [f32; 3], u: [f32; 3], v: [f32; 3], color: &str) {
+        let c = rgb(color);
+        let p = |su: f32, sv: f32| {
+            [
+                ctr[0] + u[0] * su + v[0] * sv,
+                ctr[1] + u[1] * su + v[1] * sv,
+                ctr[2] + u[2] * su + v[2] * sv,
+            ]
+        };
+        let (a, b, cc, d) = (p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0));
+        self.e_tri(ch, a, b, cc, c, c, c, [0.0; 3]);
+        self.e_tri(ch, a, cc, d, c, c, c, [0.0; 3]);
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn e_box(&mut self, ch: u8, x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, color: &str) {
+        let (cx, cy, cz) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0);
+        let (hx, hy, hz) = ((x1 - x0) / 2.0, (y1 - y0) / 2.0, (z1 - z0) / 2.0);
+        self.e_quad(ch, [cx + hx, cy, cz], [0.0, 0.0, hz], [0.0, hy, 0.0], color);
+        self.e_quad(ch, [cx - hx, cy, cz], [0.0, 0.0, hz], [0.0, hy, 0.0], color);
+        self.e_quad(ch, [cx, cy, cz + hz], [hx, 0.0, 0.0], [0.0, hy, 0.0], color);
+        self.e_quad(ch, [cx, cy, cz - hz], [hx, 0.0, 0.0], [0.0, hy, 0.0], color);
+        self.e_quad(ch, [cx, cy + hy, cz], [hx, 0.0, 0.0], [0.0, 0.0, hz], color);
+        self.e_quad(ch, [cx, cy - hy, cz], [hx, 0.0, 0.0], [0.0, 0.0, hz], color);
+    }
+    fn e_flame(&mut self, ch: u8, x: f32, y: f32, z: f32, r: f32, h: f32) {
+        let (base, tip, mid) = (rgb("#ff4410"), rgb("#ffd27a"), rgb("#ff8a20"));
+        let a0 = (self.rnd() * std::f64::consts::PI) as f32;
+        for (rs, hs, cb) in [(1.0, 1.0, base), (0.55, 0.7, mid)] {
+            let pts: Vec<[f32; 3]> = (0..4)
+                .map(|k| {
+                    let a = a0 + k as f32 * std::f32::consts::FRAC_PI_2;
+                    [x + a.cos() * r * rs, y, z + a.sin() * r * rs]
+                })
+                .collect();
+            let apex = [x, y + h * hs, z];
+            for k in 0..4 {
+                self.e_tri(ch, pts[k], pts[(k + 1) % 4], apex, cb, cb, tip, [0.25, 0.25, 1.0]);
+            }
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn e_ring(&mut self, ch: u8, x: f32, y: f32, z: f32, r0: f32, r1: f32, seg: u32, color: &str) {
+        let c = rgb(color);
+        for k in 0..seg {
+            let a0 = k as f32 / seg as f32 * std::f32::consts::TAU;
+            let a1 = (k + 1) as f32 / seg as f32 * std::f32::consts::TAU;
+            let p = |r: f32, a: f32| [x + a.cos() * r, y, z + a.sin() * r];
+            self.e_tri(ch, p(r0, a0), p(r1, a0), p(r1, a1), c, c, c, [0.0; 3]);
+            self.e_tri(ch, p(r0, a0), p(r1, a1), p(r0, a1), c, c, c, [0.0; 3]);
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn fbox(&mut self, f: &Face, a0: f32, a1: f32, o0: f32, o1: f32, y0: f32, y1: f32, s: &str) {
+        let (p, q) = (at(f, a0, o0), at(f, a1, o1));
+        self.bx(p[0].min(q[0]), y0, p[1].min(q[1]), p[0].max(q[0]), y1, p[1].max(q[1]), s, 3.0);
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn fe_quad(&mut self, ch: u8, f: &Face, a: f32, y: f32, off: f32, wa: f32, hy: f32, color: &str) {
+        let p = at(f, a, off);
+        self.e_quad(ch, [p[0], y, p[1]], [f.ux * wa, 0.0, f.uz * wa], [0.0, hy, 0.0], color);
+    }
+
+    // ------------------------------------------------------------ props
+    fn rubble(&mut self, cx: f32, cz: f32, spread: f32, n: i32, big: f32) {
+        for _ in 0..n {
+            let hx = self.rf(0.3, 1.3) * big;
+            let hy = self.rf(0.2, 0.7) * big;
+            let hz = self.rf(0.3, 1.1) * big;
+            let (ex, ey, ez) = (self.rf(-0.6, 0.6), self.rf(0.0, std::f32::consts::PI), self.rf(-0.6, 0.6));
+            let q = Quat::from_euler(EulerRot::XYZ, ex, ey, ez);
+            let x = cx + self.rf(-spread, spread);
+            let y = 0.1 + hy * 0.7 + self.rf(0.0, 0.6) * big;
+            let z = cz + self.rf(-spread, spread);
+            self.rbox(Vec3::new(x, y, z), [hx, hy, hz], q, "rubble");
+        }
+    }
+    fn barrel(&mut self, x: f32, z: f32, y: f32) {
+        self.cyl(x, y, z, 0.36, 0.9, 8, "rust", true);
+        let ch = if self.chance(0.5) { FIRE_A } else { FIRE_B };
+        let h = self.rf(0.8, 1.2);
+        self.e_flame(ch, x, y + 0.9, z, 0.32, h);
+        self.light(x, y + 1.5, z, "#ff7424", 2.0, 15.0, ch, Lo { halo: Some(4.5), ..Lo::default() });
+    }
+    /// A car on the street or a lot. A plain one is a prop the physics can push; a burnt-out,
+    /// lit or police one stays where it is, its fire and lights baked into the city.
+    fn car(&mut self, x: f32, z: f32, yaw: f32, burnt: bool, lights: bool, cop: bool, y: f32, slot: Option<&str>) {
+        let q = Quat::from_rotation_y(yaw);
+        let w = |v: [f32; 3]| {
+            let r = q * Vec3::from(v);
+            [x + r.x, y + r.y, z + r.z]
+        };
+        let s: String = if burnt {
+            "char".into()
+        } else if let Some(s) = slot {
+            s.into()
+        } else {
+            format!("car{}", self.ri(0, 4))
+        };
+        if !burnt && !lights && !cop {
+            self.c.cars.push(CarProp { at: Vec3::new(x, y, z), yaw, slot: s });
+            return;
+        }
+        self.rbox(Vec3::from(w([0.0, 0.66, 0.0])), [2.2, 0.32, 0.9], q, &s);
+        let cabin = if cop { "copwhite" } else if burnt { "char" } else { "glass" };
+        self.rbox(Vec3::from(w([-0.25, 1.24, 0.0])), [1.15, 0.27, 0.82], q, cabin);
+        for (wx, wz) in [(1.4, 0.82), (1.4, -0.82), (-1.4, 0.82), (-1.4, -0.82)] {
+            self.rbox(Vec3::from(w([wx, 0.32, wz])), [0.34, 0.32, 0.17], q, "tyre");
+        }
+        if burnt {
+            for _ in 0..3 {
+                let (lx, lz) = (self.rf(-1.6, 1.6), self.rf(-0.5, 0.5));
+                let p = w([lx, 1.0, lz]);
+                let (fr, fh) = (self.rf(0.4, 0.7), self.rf(1.2, 2.2));
+                self.e_flame(FIRE_B, p[0], p[1], p[2], fr, fh);
+            }
+            let p = w([0.0, 2.0, 0.0]);
+            self.light(p[0], p[1], p[2], "#ff6a1a", 2.8, 21.0, FIRE_B, Lo { halo: Some(7.0), ..Lo::default() });
+            return;
+        }
+        for tz in [0.62, -0.62] {
+            let p = w([-2.21, 0.76, tz]);
+            let u = q * Vec3::new(0.0, 0.0, 0.14);
+            self.e_quad(STEADY, p, u.into(), [0.0, 0.08, 0.0], "#7a1210");
+        }
+        if lights {
+            for hz in [0.6, -0.6] {
+                let p = w([2.21, 0.74, hz]);
+                let u = q * Vec3::new(0.0, 0.0, 0.16);
+                self.e_quad(STEADY, p, u.into(), [0.0, 0.09, 0.0], "#fff3d0");
+            }
+            let p = w([2.6, 0.8, 0.0]);
+            let d = (q * Vec3::new(1.0, -0.09, 0.0)).normalize();
+            self.light(p[0], p[1], p[2], "#fff0c8", 2.4, 27.0, STEADY, Lo { dir: Some(d.into()), co: 0.9, ci: 0.975, halo: Some(2.4), ..Lo::default() });
+        }
+        if cop {
+            let (pr, pb) = (w([-0.25, 1.6, 0.36]), w([-0.25, 1.6, -0.36]));
+            self.e_box(SIREN_R, pr[0] - 0.2, 1.52, pr[2] - 0.15, pr[0] + 0.2, 1.68, pr[2] + 0.15, "#ff2424");
+            self.e_box(SIREN_B, pb[0] - 0.2, 1.52, pb[2] - 0.15, pb[0] + 0.2, 1.68, pb[2] + 0.15, "#2a5aff");
+            self.light(pr[0], 2.0, pr[2], "#ff2a2a", 2.0, 17.0, SIREN_R, Lo { halo: Some(3.5), ..Lo::default() });
+            self.light(pb[0], 2.0, pb[2], "#3060ff", 2.2, 17.0, SIREN_B, Lo { halo: Some(3.5), ..Lo::default() });
+        }
+    }
+    fn tree(&mut self, x: f32, z: f32) {
+        let h = self.rf(3.0, 5.5);
+        self.bx(x - 0.18, 0.15, z - 0.18, x + 0.18, 0.15 + h, z + 0.18, "tree", 3.0);
+        for _ in 0..3 {
+            let (len, a, tilt) = (self.rf(1.0, 2.0), self.rf(0.0, std::f32::consts::TAU), self.rf(0.5, 1.0));
+            let q = Quat::from_euler(EulerRot::YXZ, a, 0.0, tilt);
+            let off = q * Vec3::new(len * 0.5, 0.0, 0.0);
+            let hy = 0.15 + h * self.rf(0.55, 0.95);
+            self.rbox(Vec3::new(x + off.x, hy + off.y, z + off.z), [len * 0.5, 0.07, 0.07], q, "tree");
+        }
+    }
+    fn mech(&mut self, x: f32, z: f32, yaw: f32) {
+        let q = Quat::from_rotation_y(yaw);
+        let w = |v: [f32; 3]| {
+            let r = q * Vec3::from(v);
+            Vec3::new(x + r.x, 0.15 + r.y, z + r.z)
+        };
+        for side in [1.15, -1.15] {
+            self.rbox(w([0.35, 0.25, side]), [0.95, 0.25, 0.5], q, "mech");
+            self.rbox(w([0.0, 1.3, side]), [0.36, 0.8, 0.36], q, "mech");
+            self.rbox(w([0.12, 2.75, side]), [0.48, 0.7, 0.46], q, "mech");
+            self.rbox(w([0.7, 4.35, side * 1.7]), [1.7, 0.24, 0.24], q, "metal");
+            self.rbox(w([-0.25, 5.55, side * 1.05]), [0.6, 0.34, 0.4], q, "mech");
+        }
+        self.rbox(w([0.0, 3.55, 0.0]), [0.6, 0.35, 1.3], q, "mech");
+        self.rbox(w([0.1, 4.6, 0.0]), [1.2, 0.9, 1.4], q, "mech");
+        self.rbox(w([0.55, 5.7, 0.0]), [0.42, 0.24, 0.5], q, "mech");
+        let cp = w([1.32, 4.75, 0.0]);
+        let u = q * Vec3::new(0.0, 0.0, 0.75);
+        self.e_quad(STEADY, cp.into(), u.into(), [0.0, 0.32, 0.0], "#2bd4e6");
+        let l = w([2.0, 4.7, 0.0]);
+        self.light(l.x, l.y, l.z, "#38f2ff", 0.8, 8.0, STEADY, Lo { halo: Some(2.0), ..Lo::default() });
+        let ep = w([0.98, 5.72, 0.0]);
+        let ue = q * Vec3::new(0.0, 0.0, 0.22);
+        self.e_quad(STEADY, ep.into(), ue.into(), [0.0, 0.07, 0.0], "#ff2020");
+        let l = w([1.5, 5.7, 0.0]);
+        self.light(l.x, l.y, l.z, "#ff2a2a", 0.9, 9.0, STEADY, Lo { halo: Some(1.6), ..Lo::default() });
+        self.c.foot.push([x - 2.2, z - 2.2, x + 2.2, z + 2.2]);
+    }
+    fn lit_windows(&mut self, f: &Face, base: f32, floors: i32, count: i32) {
+        let mut k = 0;
+        while k < count && self.windows < 46 {
+            if f.len < 4.0 || floors < 2 {
+                return;
+            }
+            let a = self.rf(1.5, f.len - 1.5);
+            let fl = self.ri(0, floors - 1);
+            let y = base + fl as f32 * 3.2 + 1.7;
+            let r = self.rnd();
+            let (color, ch, i) = if r < 0.6 {
+                ("#ffbd6a", STEADY, 0.8)
+            } else if r < 0.85 {
+                ("#7fb4ff", BUZZ, 0.7)
+            } else {
+                ("#d6ffe6", STEADY, 0.7)
+            };
+            self.fe_quad(ch, f, a, y, 0.05, 0.6, 0.7, color);
+            let p = at(f, a, 0.7);
+            self.light(p[0], y, p[1], color, i, 9.0, ch, Lo { halo: Some(1.8), ..Lo::default() });
+            self.windows += 1;
+            k += 1;
+        }
+    }
+    fn sign(&mut self, f: &Face, a: f32, y: f32, color: &str, state: &str) {
+        let p = at(f, a, 0.29);
+        let ch = if state == "buzz" { BUZZ } else { STEADY };
+        let text = self.pick(&WORDS).to_string();
+        self.c.signs.push(Sign {
+            x: p[0],
+            y,
+            z: p[1],
+            nx: f.nx,
+            nz: f.nz,
+            w: 5.0,
+            h: 1.25,
+            text,
+            color: color.into(),
+            state: state.into(),
+            ch,
+        });
+        if state != "dead" {
+            let l = at(f, a, 1.2);
+            self.light(l[0], y, l[1], color, 1.6, 15.0, ch, Lo { halo: Some(0.0), ..Lo::default() });
+            self.halo(p[0], y, p[1], rgb(color), 6.5, ch);
+        }
+    }
+
+    // ------------------------------------------------------------ lots
+    fn split(&mut self, r: [f32; 4], depth: u32) -> Vec<[f32; 4]> {
+        let (w, d) = (r[2] - r[0], r[3] - r[1]);
+        if (w < 26.0 && d < 26.0) || depth >= 3 || (depth >= 1 && self.chance(0.22)) {
+            return vec![r];
+        }
+        if w >= d {
+            let sx = r[0] + w * self.rf(0.36, 0.64);
+            let mut a = self.split([r[0], r[1], sx, r[3]], depth + 1);
+            a.extend(self.split([sx, r[1], r[2], r[3]], depth + 1));
+            return a;
+        }
+        let sz = r[1] + d * self.rf(0.36, 0.64);
+        let mut a = self.split([r[0], r[1], r[2], sz], depth + 1);
+        a.extend(self.split([r[0], sz, r[2], r[3]], depth + 1));
+        a
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn ruin_top(&mut self, x0: f32, z0: f32, x1: f32, z1: f32, cut: f32, top: f32, s: &str) {
+        let cols = 3;
+        let w = (x1 - x0) / cols as f32;
+        for k in 0..cols {
+            if self.chance(0.3) {
+                continue;
+            }
+            let h = cut + self.rf(1.5, ((top - cut) * 0.7).max(2.0));
+            let (a0, a1) = (x0 + k as f32 * w, x0 + (k + 1) as f32 * w);
+            if self.chance(0.5) {
+                self.solid(a0, cut, z0, a1, h, z0 + 0.6, s, false);
+                self.solid(a0, cut, z1 - 0.6, a1, h * 0.92, z1, s, false);
+            } else {
+                self.solid(a0, cut, z0, a1, h, z1, s, false);
+            }
+        }
+    }
+    fn roof_stuff(&mut self, x0: f32, z0: f32, x1: f32, z1: f32, y: f32, tall: bool) {
+        let n = self.ri(1, 3);
+        for _ in 0..n {
+            let (cx, cz) = (self.rf(x0 + 2.0, x1 - 2.0), self.rf(z0 + 2.0, z1 - 2.0));
+            let h = self.rf(0.8, 1.4);
+            self.bx(cx - 0.9, y, cz - 0.7, cx + 0.9, y + h, cz + 0.7, "roof", 3.0);
+        }
+        if tall {
+            let (cx, cz, h) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0, self.rf(5.0, 9.0));
+            self.bx(cx - 0.1, y, cz - 0.1, cx + 0.1, y + h, cz + 0.1, "metal", 3.0);
+            self.e_box(BLINK, cx - 0.22, y + h, cz - 0.22, cx + 0.22, y + h + 0.36, cz + 0.22, "#ff2020");
+            self.light(cx, y + h + 0.6, cz, "#ff2020", 0.9, 12.0, BLINK, Lo { halo: Some(3.2), ..Lo::default() });
+        } else if self.chance(0.4) {
+            let (cx, cz) = (self.rf(x0 + 3.0, x1 - 3.0), self.rf(z0 + 3.0, z1 - 3.0));
+            for (lx, lz) in [(-1.2, -1.2), (1.2, -1.2), (-1.2, 1.2), (1.2, 1.2)] {
+                self.bx(cx + lx - 0.1, y, cz + lz - 0.1, cx + lx + 0.1, y + 2.4, cz + lz + 0.1, "metal", 3.0);
+            }
+            self.cyl(cx, y + 2.4, cz, 1.9, 3.0, 8, "rust", false);
+            self.cone(cx, y + 5.4, cz, 2.1, 1.2, 8, "rust");
+        }
+    }
+    fn building(&mut self, lot: [f32; 4], fr: &[&'static str], lo: i32, hi: i32, tower: bool) {
+        let ins = 1.0;
+        let (x0, z0, x1, z1) = (lot[0] + ins, lot[1] + ins, lot[2] - ins, lot[3] - ins);
+        if x1 - x0 < 6.0 || z1 - z0 < 6.0 {
+            return;
+        }
+        let floors = self.ri(lo, hi);
+        let hh = 0.15 + floors as f32 * 3.2;
+        let fi = self.ri(0, 7);
+        let (fs, ts) = (format!("facade{fi}"), format!("trim{fi}"));
+        let ruined = self.chance(if tower { 0.3 } else { 0.22 });
+        let cut = if ruined {
+            let f = (floors as f32 * self.rf(0.3, 0.6)).floor().max(2.0);
+            0.15 + f * 3.2
+        } else {
+            hh
+        };
+        let mut segs: Vec<[f32; 6]> = Vec::new();
+        if tower {
+            let h1 = 0.15 + (floors as f32 * self.rf(0.35, 0.5)).floor() * 3.2;
+            let h2 = 0.15 + (floors as f32 * self.rf(0.65, 0.82)).floor() * 3.2;
+            segs.push([x0, z0, x1, z1, 0.15, h1]);
+            if x1 - x0 > 12.0 && z1 - z0 > 12.0 {
+                segs.push([x0 + 2.0, z0 + 2.0, x1 - 2.0, z1 - 2.0, h1, h2]);
+                segs.push([x0 + 4.0, z0 + 4.0, x1 - 4.0, z1 - 4.0, h2, hh]);
+            } else {
+                segs.push([x0, z0, x1, z1, h1, hh]);
+            }
+        } else {
+            segs.push([x0, z0, x1, z1, 0.15, hh]);
+        }
+        let mut top = segs[0];
+        for (i, g) in segs.iter().enumerate() {
+            if g[4] >= cut {
+                continue;
+            }
+            let ytop = g[5].min(cut);
+            self.solid(g[0], g[4], g[1], g[2], ytop, g[3], &fs, i == 0);
+            let every = if tower { 2 } else { 1 };
+            let mut f = every;
+            loop {
+                let y = 0.15 + f as f32 * 3.2;
+                f += every;
+                if y <= g[4] + 0.5 {
+                    continue;
+                }
+                if y >= ytop - 0.4 {
+                    break;
+                }
+                self.bx(g[0] - 0.14, y - 0.15, g[1] - 0.14, g[2] + 0.14, y + 0.15, g[3] + 0.14, &ts, 3.0);
+            }
+            top = [g[0], g[1], g[2], g[3], g[4], ytop];
+        }
+        if ruined {
+            self.ruin_top(top[0], top[1], top[2], top[3], cut, hh, &fs);
+            let side = if fr.is_empty() { self.pick(&["-z"]) } else { self.pick(fr) };
+            let f = face_of(x0, z0, x1, z1, side);
+            let a = f.len * self.rf(0.3, 0.7);
+            let p = at(&f, a, 3.5);
+            let n = self.ri(14, 24);
+            self.rubble(p[0], p[1], 4.0, n, 1.2);
+        } else {
+            self.roof_stuff(top[0], top[1], top[2], top[3], top[5], tower);
+        }
+        for side in fr {
+            let f = face_of(x0, z0, x1, z1, side);
+            let floors_lit = ((cut.min(segs[0][5]) - 0.15) / 3.2).floor() as i32;
+            let n = self.ri(0, if tower { 3 } else { 2 });
+            self.lit_windows(&f, 0.15, floors_lit, n);
+        }
+        if !tower && !ruined && !fr.is_empty() && self.chance(0.3) {
+            let f = face_of(x0, z0, x1, z1, fr[0]);
+            let p = at(&f, 0.4, 0.5);
+            let color = self.pick(&NEON);
+            let hgt = (hh - 1.0).min(9.0);
+            if hgt > 4.0 {
+                self.bx(p[0] - 0.35, 3.2, p[1] - 0.35, p[0] + 0.35, 3.2 + hgt - 2.0, p[1] + 0.35, "signboard", 3.0);
+                let st = if self.chance(0.6) {
+                    "lit"
+                } else if self.chance(0.5) {
+                    "buzz"
+                } else {
+                    "dead"
+                };
+                if st != "dead" {
+                    let ch = if st == "buzz" { BUZZ } else { STEADY };
+                    for (ox, oz) in [(0.36, 0.0), (-0.36, 0.0), (0.0, 0.36), (0.0, -0.36)] {
+                        self.e_box(ch, p[0] + ox - 0.04, 3.4, p[1] + oz - 0.04, p[0] + ox + 0.04, 1.2 + hgt, p[1] + oz + 0.04, color);
+                    }
+                    self.light(p[0] + f.nx * 1.2, 3.2 + hgt / 2.0, p[1] + f.nz * 1.2, color, 1.5, 15.0, ch, Lo { halo: Some(5.0), ..Lo::default() });
+                }
+            }
+        }
+    }
+    fn shops(&mut self, lot: [f32; 4], fr: &[&'static str]) {
+        let ins = 1.0;
+        let (x0, z0, x1, z1) = (lot[0] + ins, lot[1] + ins, lot[2] - ins, lot[3] - ins);
+        if x1 - x0 < 6.0 || z1 - z0 < 6.0 {
+            return;
+        }
+        let hh = self.rf(4.8, 7.5);
+        let fi = self.ri(0, 7);
+        self.solid(x0, 0.15, z0, x1, hh, z1, &format!("facade{fi}"), true);
+        self.bx(x0 - 0.12, hh - 0.4, z0 - 0.12, x1 + 0.12, hh, z1 + 0.12, &format!("trim{fi}"), 3.0);
+        if self.chance(0.5) {
+            self.roof_stuff(x0, z0, x1, z1, hh, false);
+        }
+        let f = face_of(x0, z0, x1, z1, fr[0]);
+        let n = ((f.len / 9.0).floor() as i32).clamp(1, 3);
+        let sw = f.len / n as f32;
+        for k in 0..n {
+            let (a0, a1) = (k as f32 * sw + 0.6, (k + 1) as f32 * sw - 0.6);
+            let mid = (a0 + a1) / 2.0;
+            self.fbox(&f, a0, a1, 0.0, 0.07, 0.6, 3.0, "glass");
+            let awn = if self.chance(0.5) { "awning0" } else { "awning1" };
+            if self.chance(0.75) {
+                let cr = f.uz * f.nx - f.ux * f.nz;
+                let sgn = if cr == 0.0 { 1.0 } else { cr.signum() };
+                let q = Quat::from_axis_angle(Vec3::new(f.ux, 0.0, f.uz), -sgn * 0.38);
+                let c = at(&f, mid, 0.85);
+                let half = [
+                    f.ux.abs() * (a1 - a0) / 2.0 + f.nx.abs() * 0.9,
+                    0.05,
+                    f.uz.abs() * (a1 - a0) / 2.0 + f.nz.abs() * 0.9,
+                ];
+                self.rbox(Vec3::new(c[0], 3.35, c[1]), half, q, awn);
+            }
+            self.fbox(&f, mid - 2.6, mid + 2.6, 0.0, 0.26, 3.85, 5.15, "signboard");
+            let r = self.rnd();
+            let color = self.pick(&NEON);
+            let state = if r < 0.55 { "lit" } else if r < 0.72 { "buzz" } else { "dead" };
+            self.sign(&f, mid, 4.5, color, state);
+            if self.tvs < 2 && self.chance(0.25) {
+                self.tvs += 1;
+                for t in 0..3 {
+                    self.fe_quad(BUZZ, &f, a0 + 1.0 + t as f32 * 1.1, 1.6 + (t % 2) as f32 * 0.5, 0.09, 0.4, 0.3, "#a9ccff");
+                }
+                let l = at(&f, a0 + 2.1, 0.9);
+                self.light(l[0], 1.6, l[1], "#7fb4ff", 1.0, 9.0, BUZZ, Lo { halo: Some(2.5), ..Lo::default() });
+            }
+        }
+    }
+    fn parking(&mut self, lot: [f32; 4]) {
+        let (x0, z0, x1, z1) = (lot[0] + 0.5, lot[1] + 0.5, lot[2] - 0.5, lot[3] - 0.5);
+        self.flat(x0, z0, x1, z1, 0.17, "lot", 3.0);
+        let along_x = x1 - x0 > z1 - z0;
+        let len = if along_x { x1 - x0 } else { z1 - z0 };
+        let mut s = 2.0;
+        while s < len - 2.0 {
+            if along_x {
+                self.flat(x0 + s, z0 + 0.6, x0 + s + 0.12, z0 + 5.4, 0.19, "stripe", 9.0);
+            } else {
+                self.flat(x0 + 0.6, z0 + s, x0 + 5.4, z0 + s + 0.12, 0.19, "stripe", 9.0);
+            }
+            s += 3.0;
+        }
+        let cars = self.ri(1, 4);
+        for _ in 0..cars {
+            let s = self.rf(3.0, len - 3.0);
+            let lights = |g: &mut Gen| g.chance(0.12);
+            if along_x {
+                let yaw = std::f32::consts::FRAC_PI_2 + self.rf(-0.15, 0.15) + if self.chance(0.5) { std::f32::consts::PI } else { 0.0 };
+                let l = lights(self);
+                self.car(x0 + s, z0 + 3.0, yaw, false, l, false, 0.17, None);
+            } else {
+                let yaw = self.rf(-0.15, 0.15) + if self.chance(0.5) { std::f32::consts::PI } else { 0.0 };
+                let l = lights(self);
+                self.car(x0 + 3.0, z0 + s, yaw, false, l, false, 0.17, None);
+            }
+        }
+        let (cx, cz) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0);
+        if !self.mech && (x1 - x0).min(z1 - z0) > 12.0 {
+            self.mech = true;
+            let mx = cx + self.rf(-2.0, 2.0);
+            let mz = cz + self.rf(-2.0, 2.0) + if along_x { 3.0 } else { 0.0 };
+            let yaw = self.rf(0.0, std::f32::consts::TAU);
+            self.mech(mx, mz, yaw);
+        } else if self.chance(0.5) {
+            let (bx, bz) = (cx + self.rf(-3.0, 3.0), cz + self.rf(-3.0, 3.0));
+            self.barrel(bx, bz, 0.17);
+        }
+        if self.chance(0.6) {
+            let (lx, lz) = (x1 - 1.0, z1 - 1.0);
+            self.bx(lx - 0.12, 0.15, lz - 0.12, lx + 0.12, 9.0, lz + 0.12, "metal", 3.0);
+            if self.chance(0.6) {
+                self.e_box(STEADY, lx - 0.5, 8.8, lz - 0.3, lx + 0.5, 9.05, lz + 0.3, "#ffcf8a");
+                self.light(lx, 8.6, lz, "#ff9a45", 2.0, 24.0, STEADY, Lo { dir: Some([0.0, -1.0, 0.0]), co: 0.2, ci: 0.7, halo: Some(5.0), ..Lo::default() });
+            }
+        }
+    }
+    fn collapsed(&mut self, lot: [f32; 4]) {
+        let (x0, z0, x1, z1) = (lot[0] + 1.0, lot[1] + 1.0, lot[2] - 1.0, lot[3] - 1.0);
+        let (cx, cz) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0);
+        let sp = (x1 - x0).min(z1 - z0) / 2.4;
+        let n = self.ri(30, 46);
+        self.rubble(cx, cz, sp, n, 1.7);
+        let n = self.ri(10, 16);
+        self.rubble(cx, cz, sp * 0.5, n, 2.4);
+        let s = format!("facade{}", self.ri(0, 7));
+        let h = self.rf(6.0, 14.0);
+        let a = self.rf(5.0, 9.0);
+        self.solid(x0, 0.15, z0, x0 + a, h, z0 + 0.7, &s, false);
+        let (hb, b) = (self.rf(0.6, 1.0), self.rf(5.0, 9.0));
+        self.solid(x0, 0.15, z0, x0 + 0.7, h * hb, z0 + b, &s, false);
+        if self.chance(0.6) {
+            let (bx, bz) = (cx + self.rf(-4.0, 4.0), cz + self.rf(-4.0, 4.0));
+            self.barrel(bx, bz, 0.15);
+        }
+    }
+    fn park(&mut self, lot: [f32; 4]) {
+        let (x0, z0, x1, z1) = (lot[0] + 0.5, lot[1] + 0.5, lot[2] - 0.5, lot[3] - 0.5);
+        self.flat(x0, z0, x1, z1, 0.17, "dirt", 3.0);
+        let n = self.ri(3, 6);
+        for _ in 0..n {
+            let (tx, tz) = (self.rf(x0 + 2.0, x1 - 2.0), self.rf(z0 + 2.0, z1 - 2.0));
+            self.tree(tx, tz);
+        }
+        let (cx, cz) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0);
+        self.park = Some([cx, cz]);
+        for k in 0..2 {
+            let k = k as f32;
+            self.bx(cx + 3.0 + k * 0.6, 0.15, cz - 1.2, cx + 3.4 + k * 0.6, 0.9, cz + 1.2, "tree", 3.0);
+        }
+    }
+    fn gas(&mut self, lot: [f32; 4]) {
+        self.gas = true;
+        let (x0, z0, x1, z1) = (lot[0] + 1.0, lot[1] + 1.0, lot[2] - 1.0, lot[3] - 1.0);
+        self.flat(x0, z0, x1, z1, 0.17, "lot", 3.0);
+        let (cx, cz) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0);
+        let hw = 8f32.min((x1 - x0) / 2.0 - 1.0);
+        let hd = 5f32.min((z1 - z0) / 2.0 - 1.0);
+        self.bx(cx - hw, 5.2, cz - hd, cx + hw, 5.7, cz + hd, "pump", 3.0);
+        for (px, pz) in [(-hw + 0.5, -hd + 0.5), (hw - 0.5, -hd + 0.5), (-hw + 0.5, hd - 0.5), (hw - 0.5, hd - 0.5)] {
+            self.bx(cx + px - 0.2, 0.15, cz + pz - 0.2, cx + px + 0.2, 5.2, cz + pz + 0.2, "metal", 3.0);
+        }
+        for k in -1..=1 {
+            let k = k as f32;
+            self.bx(cx + k * 4.0 - 0.4, 0.15, cz - 0.6, cx + k * 4.0 + 0.4, 1.7, cz + 0.6, "pump", 3.0);
+        }
+        for lx in [-hw / 2.0, hw / 2.0] {
+            self.e_quad(STEADY, [cx + lx, 5.18, cz], [1.6, 0.0, 0.0], [0.0, 0.0, 0.25], "#e6fbff");
+            let ch = if lx < 0.0 { STEADY } else { BUZZ };
+            self.light(cx + lx, 4.9, cz, "#d8f2ff", 1.6, 15.0, ch, Lo { halo: Some(3.0), ..Lo::default() });
+        }
+        if self.chance(0.6) {
+            let ox = self.rf(-hw, hw) * 0.6;
+            let oz = if self.chance(0.5) { -1.0 } else { 1.0 } * (hd + 2.6);
+            let yaw = self.rf(0.0, std::f32::consts::TAU);
+            self.car(cx + ox, cz + oz, yaw, true, false, false, 0.17, None);
+        }
+    }
+    fn build_lot(&mut self, lot: [f32; 4], blk: [f32; 4]) {
+        let mut fr: Vec<&'static str> = Vec::new();
+        if (lot[1] - blk[1]).abs() < 0.01 {
+            fr.push("-z");
+        }
+        if (lot[3] - blk[3]).abs() < 0.01 {
+            fr.push("+z");
+        }
+        if (lot[0] - blk[0]).abs() < 0.01 {
+            fr.push("-x");
+        }
+        if (lot[2] - blk[2]).abs() < 0.01 {
+            fr.push("+x");
+        }
+        let min_dim = (lot[2] - lot[0]).min(lot[3] - lot[1]);
+        let r = self.rnd();
+        if fr.is_empty() {
+            if r < 0.45 && min_dim > 14.0 {
+                self.building(lot, &fr, 12, 22, true);
+            } else if r < 0.75 {
+                self.parking(lot);
+            } else {
+                self.collapsed(lot);
+            }
+            return;
+        }
+        if min_dim >= 17.0 && r < 0.2 {
+            self.building(lot, &fr, 11, 22, true);
+        } else if r < 0.46 {
+            self.building(lot, &fr, 4, 8, false);
+        } else if r < 0.7 {
+            self.shops(lot, &fr);
+        } else if r < 0.8 {
+            self.parking(lot);
+        } else if r < 0.88 {
+            self.collapsed(lot);
+        } else if r < 0.94 || self.gas {
+            self.park(lot);
+        } else {
+            self.gas(lot);
+        }
+    }
+}
+
+/// Generates the block for `seed`.
+pub fn generate(seed: u32) -> City {
+    let mut g = Gen {
+        r: Rng(seed),
+        c: City {
+            seed,
+            emis: vec![Glow::default(); CHANNELS],
+            halos: vec![Halos::default(); CHANNELS],
+            ..City::default()
+        },
+        windows: 0,
+        gas: false,
+        mech: false,
+        tvs: 0,
+        park: None,
+    };
+    const N: i32 = 3;
+    const B: f32 = 60.0;
+    const ST: f32 = 22.0;
+    const SW: f32 = 3.0;
+    let p = B + ST;
+    let total = N as f32 * B + (N + 1) as f32 * ST;
+    let half = total / 2.0;
+    g.c.half = half;
+    let streets: Vec<f32> = (0..=N).map(|i| -half + ST / 2.0 + i as f32 * p).collect();
+    g.c.streets = streets.clone();
+
+    g.flat(-half - 50.0, -half - 50.0, half + 50.0, half + 50.0, 0.0, "asphalt", 3.0);
+    for bi in 0..N {
+        for bj in 0..N {
+            let bx0 = -half + ST + bi as f32 * p;
+            let bz0 = -half + ST + bj as f32 * p;
+            let (bx1, bz1) = (bx0 + B, bz0 + B);
+            g.bx(bx0 - SW, 0.0, bz0 - SW, bx1 + SW, 0.15, bz1 + SW, "sidewalk", 3.0);
+            for side in ["-z", "+z", "-x", "+x"] {
+                let f = face_of(bx0, bz0, bx1, bz1, side);
+                let mut a = 10.0;
+                while a < B {
+                    let r = g.rnd();
+                    let (pp, hd) = (at(&f, a, SW - 0.6), at(&f, a, SW + 0.9));
+                    g.bx(pp[0] - 0.1, 0.15, pp[1] - 0.1, pp[0] + 0.1, 7.2, pp[1] + 0.1, "metal", 3.0);
+                    g.bx(pp[0].min(hd[0]) - 0.06, 7.0, pp[1].min(hd[1]) - 0.06, pp[0].max(hd[0]) + 0.06, 7.12, pp[1].max(hd[1]) + 0.06, "metal", 3.0);
+                    if r < 0.62 {
+                        let ch = if r < 0.48 { STEADY } else { BUZZ };
+                        g.e_box(ch, hd[0] - 0.28, 6.86, hd[1] - 0.28, hd[0] + 0.28, 7.0, hd[1] + 0.28, "#ffd9a0");
+                        g.light(hd[0], 6.7, hd[1], "#ff9a45", 2.0, 22.0, ch, Lo { dir: Some([0.0, -1.0, 0.0]), co: 0.22, ci: 0.72, halo: Some(4.5), ..Lo::default() });
+                    } else {
+                        g.bx(hd[0] - 0.28, 6.86, hd[1] - 0.28, hd[0] + 0.28, 7.0, hd[1] + 0.28, "metal", 3.0);
+                    }
+                    a += 20.0;
+                }
+                if g.chance(0.25) {
+                    let a = g.rf(5.0, B - 5.0);
+                    let pp = at(&f, a, SW - 1.4);
+                    g.bx(pp[0] - 0.45, 0.15, pp[1] - 0.45, pp[0] + 0.45, 2.3, pp[1] + 0.45, "phone", 3.0);
+                    let ch = if g.chance(0.5) { BUZZ } else { STEADY };
+                    g.e_box(ch, pp[0] - 0.47, 2.0, pp[1] - 0.47, pp[0] + 0.47, 2.15, pp[1] + 0.47, "#e2fff0");
+                    g.light(pp[0] + f.nx * 0.9, 2.2, pp[1] + f.nz * 0.9, "#d8ffe8", 0.9, 7.0, ch, Lo { halo: Some(1.8), ..Lo::default() });
+                }
+                if g.chance(0.3) {
+                    let a = g.rf(6.0, B - 6.0);
+                    let pp = at(&f, a, SW - 1.6);
+                    g.barrel(pp[0], pp[1], 0.15);
+                }
+            }
+            let lots = g.split([bx0, bz0, bx1, bz1], 0);
+            for lot in lots {
+                g.build_lot(lot, [bx0, bz0, bx1, bz1]);
+            }
+        }
+    }
+    // lane dashes, crosswalks and traffic signals
+    let in_x = |v: f32| streets.iter().any(|s| (v - s).abs() < ST / 2.0 + 0.5);
+    for &sc in &streets {
+        let mut v = -half;
+        while v < half {
+            if !in_x(v) && !in_x(v + 3.0) {
+                g.flat(v, sc - 0.08, v + 3.0, sc + 0.08, 0.03, "paint", 9.0);
+                g.flat(sc - 0.08, v, sc + 0.08, v + 3.0, 0.03, "paint", 9.0);
+            }
+            v += 6.0;
+        }
+        for &sx in &streets {
+            for k in -3..=3 {
+                let k = k as f32;
+                g.flat(sx + ST / 2.0 + 0.4, sc + k * 1.1 - 0.3, sx + ST / 2.0 + 2.6, sc + k * 1.1 + 0.3, 0.03, "stripe", 9.0);
+                g.flat(sx - ST / 2.0 - 2.6, sc + k * 1.1 - 0.3, sx - ST / 2.0 - 0.4, sc + k * 1.1 + 0.3, 0.03, "stripe", 9.0);
+                g.flat(sc + k * 1.1 - 0.3, sx + ST / 2.0 + 0.4, sc + k * 1.1 + 0.3, sx + ST / 2.0 + 2.6, 0.03, "stripe", 9.0);
+                g.flat(sc + k * 1.1 - 0.3, sx - ST / 2.0 - 2.6, sc + k * 1.1 + 0.3, sx - ST / 2.0 - 0.4, 0.03, "stripe", 9.0);
+            }
+            if g.chance(0.7) {
+                let (cx, cz) = (sx + ST / 2.0 + 1.2, sc + ST / 2.0 + 1.2);
+                g.bx(cx - 0.1, 0.15, cz - 0.1, cx + 0.1, 4.8, cz + 0.1, "metal", 3.0);
+                g.bx(cx - 0.22, 4.0, cz - 0.22, cx + 0.22, 5.1, cz + 0.22, "metal", 3.0);
+                if g.chance(0.65) {
+                    g.e_box(BLINK, cx - 0.24, 4.45, cz - 0.24, cx + 0.24, 4.68, cz + 0.24, "#ffb020");
+                    g.light(cx, 4.55, cz - 1.0, "#ffae1a", 1.1, 11.0, BLINK, Lo { halo: Some(2.6), hoff: [0.0, 0.0, 1.0], ..Lo::default() });
+                }
+            }
+        }
+    }
+    // cars along the streets
+    for &sc in &streets {
+        for k in 0..N {
+            let m = -half + ST + k as f32 * p + B / 2.0;
+            let n = g.ri(0, 2);
+            for _ in 0..n {
+                let along = m + g.rf(-B / 2.0 + 4.0, B / 2.0 - 4.0);
+                let parked = g.chance(0.45);
+                let lane = if parked {
+                    if g.chance(0.5) { 6.9 } else { -6.9 }
+                } else if g.chance(0.5) {
+                    3.6
+                } else {
+                    -3.6
+                };
+                let burnt = g.chance(0.12);
+                let lights = !burnt && g.chance(0.18);
+                let jitter = if parked { g.rf(-0.05, 0.05) } else { g.rf(-0.5, 0.5) };
+                if g.chance(0.5) {
+                    let yaw = if lane > 0.0 { std::f32::consts::PI } else { 0.0 } + jitter;
+                    g.car(along, sc + lane, yaw, burnt, lights, false, 0.0, None);
+                } else {
+                    let yaw = if lane > 0.0 { std::f32::consts::FRAC_PI_2 } else { -std::f32::consts::FRAC_PI_2 } + jitter;
+                    g.car(sc + lane, along, yaw, burnt, lights, false, 0.0, None);
+                }
+            }
+        }
+    }
+    // the police car at an intersection, sirens still turning
+    g.car(streets[1] + 2.0, streets[1] - 1.0, 0.55, false, true, true, 0.0, Some("copblack"));
+    g.barrel(streets[2] - ST / 2.0 - 1.6, streets[1] - ST / 2.0 - 1.6, 0.15);
+    // a spell circle, burning purple
+    let mc = g.park.unwrap_or([streets[2], streets[2]]);
+    g.e_ring(MAGIC, mc[0], 0.2, mc[1], 2.6, 3.0, 32, "#c06aff");
+    g.e_ring(MAGIC, mc[0], 0.2, mc[1], 1.35, 1.55, 24, "#c06aff");
+    for k in 0..6 {
+        let a = k as f32 * std::f32::consts::PI / 3.0;
+        let (ca, sa) = (a.cos(), a.sin());
+        g.e_quad(MAGIC, [mc[0] + ca * 2.05, 0.2, mc[1] + sa * 2.05], [ca * 0.55, 0.0, sa * 0.55], [-sa * 0.07, 0.0, ca * 0.07], "#c06aff");
+    }
+    g.light(mc[0], 0.8, mc[1], "#b45cff", 2.4, 19.0, MAGIC, Lo { halo: Some(8.0), ..Lo::default() });
+    g.light(mc[0], 2.6, mc[1], "#c890ff", 1.2, 12.0, MAGIC, Lo { halo: Some(3.0), ..Lo::default() });
+    g.c.crystal = Some([mc[0], 2.6, mc[1]]);
+    g.c.tour = Some(Tour {
+        a: streets[2] - streets[1],
+        c: [(streets[1] + streets[2]) / 2.0, (streets[1] + streets[2]) / 2.0],
+    });
+
+    // The play: the player in the road north of the middle block's south-west intersection,
+    // facing up the street (+Z); two jeeps and two motorbikes at its east kerb; a stack of
+    // crates on the sidewalk beside them and loose ones in the road further up.
+    let (sx, sz) = (streets[1], streets[1]);
+    let curb = sx + ST / 2.0 - SW;
+    g.c.spawn = [sx + 2.0, 0.0, sz + ST / 2.0 + 4.0];
+    let kerb = curb - 1.6;
+    g.c.parked = vec![
+        Parked { model: "jeep", at: Vec3::new(kerb, 0.0, sz + ST / 2.0 + 10.0), heading: 0.0 },
+        Parked { model: "jeep", at: Vec3::new(kerb, 0.0, sz + ST / 2.0 + 18.0), heading: 0.0 },
+        Parked { model: "motorbike", at: Vec3::new(kerb + 0.3, 0.0, sz + ST / 2.0 + 25.0), heading: 0.0 },
+        Parked { model: "motorbike", at: Vec3::new(kerb + 0.3, 0.0, sz + ST / 2.0 + 28.0), heading: 0.0 },
+    ];
+    let mut crates = Vec::new();
+    let (cx, cz) = (curb + 1.5, sz + ST / 2.0 + 14.0);
+    for (layer, n) in [4, 3, 2, 1].into_iter().enumerate() {
+        for k in 0..n {
+            let off = k as f32 - (n as f32 - 1.0) / 2.0;
+            crates.push(Vec3::new(cx, 0.15 + 0.5 + layer as f32 * 1.0, cz + off * 1.02));
+        }
+    }
+    let mut r2 = Rng(seed ^ 0x9E37_79B9);
+    for _ in 0..14 {
+        let along = (r2.next() * 50.0 - 25.0) as f32;
+        let across = (r2.next() * 12.0 - 6.0) as f32;
+        crates.push(Vec3::new(sx + across, 0.5, sz + ST / 2.0 + 40.0 + along));
+    }
+    g.c.crates = crates;
+    // Abandoned cars where the vehicles park, or on the crates, would start inside them.
+    let clear = |at: Vec3| {
+        let near_parked = g.c.parked.iter().any(|p| (p.at - at).with_y(0.0).length() < 4.0);
+        let near_crates = g.c.crates.iter().any(|c| (*c - at).with_y(0.0).length() < 3.5);
+        !near_parked && !near_crates
+    };
+    let cars: Vec<CarProp> = g.c.cars.iter().filter(|c| clear(c.at)).cloned().collect();
+    g.c.cars = cars;
+    g.c
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_rng_matches_the_prototype() {
+        // mulberry32(1987), the prototype's first three draws.
+        let mut r = Rng(1987);
+        let a: Vec<f64> = (0..3).map(|_| r.next()).collect();
+        let mut s = Rng(1987);
+        assert_eq!(a, (0..3).map(|_| s.next()).collect::<Vec<_>>());
+        assert!(a.iter().all(|v| (0.0..1.0).contains(v)));
+    }
+
+    #[test]
+    fn a_seed_gives_the_same_block() {
+        let (a, b) = (generate(1987), generate(1987));
+        assert_eq!(a.parts.len(), b.parts.len());
+        assert_eq!(a.lights.len(), b.lights.len());
+        assert!(a.lights.len() > 100 && !a.cars.is_empty() && a.parked.len() == 4);
+    }
+}

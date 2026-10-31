@@ -1,0 +1,1009 @@
+//! `play`: the night block, live (D-16). The generated city (`city.rs`) as a Jolt world: its
+//! solid parts static, abandoned cars and crates loose, two jeeps and two motorbikes parked.
+//! It steps at 60 Hz; browsers connect over a WebSocket, walk it as a capsule and drive.
+//!
+//!     cargo run --release -p play -- [--bind ADDR:PORT ...] [--seed N]
+//!
+//! The page is `crates/play/web/index.html`, read from disk on every request. The server owns
+//! the physics: a client sends its keys and where it looks, and draws what the server sends.
+
+mod city;
+
+use std::collections::{HashMap, VecDeque};
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::time::{Duration, Instant};
+
+use glam::{Quat, Vec3};
+use oxijolt::{
+    BodyId, BodySettings, CharacterId, DriverInput, CharacterSettings, CollisionGroup, CompoundChild,
+    ConstraintId, ExtendedUpdateSettings, FixedConstraint, FixedConstraintSettings,
+    GroupFilterTableBuilder, MotionType, PhysicsWorld, QueryFilter, RVec3, Shape,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use gmat::vehicle::{self, Built, Mount, Ride, VehicleFile};
+use lab::motion::repo_root;
+use lab::replay::{Kind, Recorder};
+use lab::world::DT;
+
+/// Snapshots go out every other tick: 30 a second.
+const SNAPSHOT_EVERY: u64 = 2;
+/// The capsule: 1.8 m tall, 0.3 m round, 75 kg, pushing with up to 400 N.
+const HEIGHT: f32 = 1.8;
+const RADIUS: f32 = 0.3;
+const WALK: f32 = 4.5;
+const RUN: f32 = 8.0;
+const JUMP: f32 = 5.2;
+const GRAVITY: f32 = 9.81;
+/// How near a vehicle's chassis you must be to get in, metres.
+const REACH: f32 = 4.0;
+/// The jeep driver: a body on the left seat, welded on until a crash tears it off.
+const SEAT: [f32; 3] = [0.27, 0.73, -0.3];
+const DRIVER_HALF: [f32; 3] = [0.2, 0.35, 0.15];
+const DRIVER_MASS: f32 = 75.0;
+const SEAT_BREAKS: f32 = 9000.0;
+const SEAT_TWIST: f32 = 3000.0;
+/// Thrown: back on your feet once the body has been slower than this for `STILL_FOR` s.
+const STILL: f32 = 1.2;
+const STILL_FOR: f32 = 0.6;
+const THROWN_MOST: f32 = 6.0;
+
+/// What a client sends: its keys and where it looks. `jump` and `act` count presses, so a
+/// press is never lost between snapshots.
+#[derive(Deserialize, Default, Clone, Copy)]
+struct Input {
+    #[serde(default)]
+    f: f32,
+    #[serde(default)]
+    s: f32,
+    #[serde(default)]
+    yaw: f32,
+    #[serde(default)]
+    run: bool,
+    #[serde(default)]
+    hb: bool,
+    #[serde(default)]
+    jump: u32,
+    #[serde(default)]
+    act: u32,
+}
+
+enum Out {
+    Text(String),
+    Bin(Vec<u8>),
+}
+
+enum Cmd {
+    Join { tx: Sender<Out>, reply: Sender<u32> },
+    Input { id: u32, input: Input },
+    Leave { id: u32 },
+}
+
+/// A drawn part of an object, in the body's frame.
+struct Vis {
+    kind: &'static str,
+    dims: [f32; 3],
+    at: Vec3,
+    rot: Quat,
+    colour: Value,
+}
+
+/// Something that moves: a body, or a vehicle's wheel posed from the vehicle.
+struct Obj {
+    body: Option<BodyId>,
+    wheel: Option<(usize, usize)>,
+    parts: Vec<Vis>,
+    alive: bool,
+}
+
+struct Veh {
+    model: &'static str,
+    file: VehicleFile,
+    group: u32,
+    built: Built,
+    rec: Recorder,
+    objs: Vec<usize>,
+    by_body: HashMap<BodyId, usize>,
+    driver: Option<u32>,
+    seat: Option<Seat>,
+}
+
+/// The jeep driver's body and its weld.
+struct Seat {
+    body: BodyId,
+    obj: usize,
+    weld: ConstraintId<FixedConstraint>,
+    recent: VecDeque<(f32, f32)>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Walk,
+    Drive { veh: usize },
+    Thrown { obj: usize, body: BodyId, still: f32, t: f32 },
+}
+
+struct Player {
+    id: u32,
+    tx: Sender<Out>,
+    input: Input,
+    acts: u32,
+    jumps: u32,
+    mode: Mode,
+    character: Option<CharacterId>,
+    vel: Vec3,
+    flying: bool,
+    eye: Option<usize>,
+}
+
+struct Game {
+    world: PhysicsWorld,
+    city: city::City,
+    city_json: String,
+    objs: Vec<Obj>,
+    vehs: Vec<Veh>,
+    players: Vec<Player>,
+    next_id: u32,
+    tick: u64,
+    added: Vec<usize>,
+    removed: Vec<usize>,
+}
+
+fn v3(v: Vec3) -> RVec3 {
+    RVec3::new(v.x, v.y, v.z)
+}
+
+fn pose(world: &PhysicsWorld, body: BodyId) -> Option<(Vec3, Quat)> {
+    world
+        .body(body)
+        .ok()
+        .map(|b| (Vec3::from(b.position()), Quat::from(b.rotation())))
+}
+
+impl Game {
+    fn new(seed: u32, root: &Path) -> Result<Self, Box<dyn std::error::Error>> {
+        let mut world = vehicle::new_world(4)?;
+        let city = city::generate(seed);
+        let city_json = serde_json::to_string(&city)?;
+        // The ground, under everything, and the city's solid parts, static.
+        let ext = city.half + 60.0;
+        world.create_body(
+            &Shape::new_box(oxijolt::Vec3::new(ext, 1.0, ext))?,
+            &BodySettings::new_static()
+                .position(RVec3::new(0.0, -1.0, 0.0))
+                .friction(0.9),
+        )?;
+        let mut solid = 0;
+        for p in &city.parts {
+            let made = match p {
+                city::Part::Box { b, .. } => {
+                    let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
+                    let c = Vec3::new(b[0] + b[3], b[1] + b[4], b[2] + b[5]) / 2.0;
+                    Some((Shape::new_box(half.max(Vec3::splat(0.02)).into())?, c, Quat::IDENTITY))
+                }
+                city::Part::Rbox { c, h, q, .. } => Some((
+                    Shape::new_box(Vec3::from(*h).max(Vec3::splat(0.02)).into())?,
+                    Vec3::from(*c),
+                    Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize(),
+                )),
+                city::Part::Cyl { x, y, z, r, h, .. } => Some((
+                    Shape::new_cylinder(h / 2.0, *r)?,
+                    Vec3::new(*x, y + h / 2.0, *z),
+                    Quat::IDENTITY,
+                )),
+                _ => None,
+            };
+            if let Some((shape, c, q)) = made {
+                world.create_body(
+                    &shape,
+                    &BodySettings::new_static()
+                        .position(v3(c))
+                        .rotation(q.into())
+                        .friction(0.8),
+                )?;
+                solid += 1;
+            }
+        }
+        let mut game = Game {
+            world,
+            city,
+            city_json,
+            objs: Vec::new(),
+            vehs: Vec::new(),
+            players: Vec::new(),
+            next_id: 1,
+            tick: 0,
+            added: Vec::new(),
+            removed: Vec::new(),
+        };
+        // Crates: a metre on a side, 30 kg.
+        let crate_shape = Shape::new_box(oxijolt::Vec3::new(0.5, 0.5, 0.5))?;
+        for at in game.city.crates.clone() {
+            let body = game.world.create_body(
+                &crate_shape,
+                &BodySettings::new_dynamic()
+                    .position(v3(at))
+                    .mass(30.0)
+                    .friction(0.8),
+            )?;
+            game.add_obj(Some(body), None, vec![Vis {
+                kind: "box",
+                dims: [0.5, 0.5, 0.5],
+                at: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+                colour: json!({"s": "crate"}),
+            }]);
+        }
+        // Abandoned cars: a body, a cabin and four wheels in one rigid compound, 1,150 kg.
+        let car_parts: [([f32; 3], [f32; 3], &str); 6] = [
+            ([0.0, 0.66, 0.0], [2.2, 0.32, 0.9], ""),
+            ([-0.25, 1.24, 0.0], [1.15, 0.27, 0.82], "glass"),
+            ([1.4, 0.32, 0.82], [0.34, 0.32, 0.17], "tyre"),
+            ([1.4, 0.32, -0.82], [0.34, 0.32, 0.17], "tyre"),
+            ([-1.4, 0.32, 0.82], [0.34, 0.32, 0.17], "tyre"),
+            ([-1.4, 0.32, -0.82], [0.34, 0.32, 0.17], "tyre"),
+        ];
+        let shapes: Vec<Shape> = car_parts
+            .iter()
+            .map(|(_, h, _)| Shape::new_box(Vec3::from(*h).into()))
+            .collect::<Result<_, _>>()?;
+        let children: Vec<CompoundChild> = car_parts
+            .iter()
+            .zip(&shapes)
+            .map(|((at, _, _), shape)| CompoundChild {
+                shape,
+                position: Vec3::from(*at).into(),
+                rotation: Quat::IDENTITY.into(),
+                user_data: 0,
+            })
+            .collect();
+        let car_shape = Shape::new_compound(&children)?;
+        for car in game.city.cars.clone() {
+            let rot = Quat::from_rotation_y(car.yaw);
+            let body = game.world.create_body(
+                &car_shape,
+                &BodySettings::new_dynamic()
+                    .position(v3(car.at))
+                    .rotation(rot.into())
+                    .mass(1150.0)
+                    .friction(0.7),
+            )?;
+            // Jolt puts a compound's body at its centre of mass: the parts are drawn from
+            // where the body really is.
+            let (bp, br) = pose(&game.world, body).ok_or("a car body")?;
+            let parts = car_parts
+                .iter()
+                .map(|(at, h, s)| {
+                    let world_at = car.at + rot * Vec3::from(*at);
+                    let slot = if s.is_empty() { car.slot.as_str() } else { s };
+                    Vis {
+                        kind: "box",
+                        dims: *h,
+                        at: br.inverse() * (world_at - bp),
+                        rot: br.inverse() * rot,
+                        colour: json!({"s": slot}),
+                    }
+                })
+                .collect();
+            game.add_obj(Some(body), None, parts);
+        }
+        // The jeeps and the motorbikes, parked; a bike with no rider falls over.
+        for p in game.city.parked.clone() {
+            let file = vehicle::load(&root.join(vehicle::model_path(p.model)))
+                .map_err(|e| e.join("; "))?;
+            let group = 1 + game.vehs.len() as u32;
+            game.spawn_vehicle(p.model, file, group, p.at, p.heading, false)?;
+        }
+        println!(
+            "play: seed {seed}, {} solid parts, {} lights, {} crates, {} cars, {} vehicles",
+            solid,
+            game.city.lights.len(),
+            game.city.crates.len(),
+            game.city.cars.len(),
+            game.vehs.len()
+        );
+        Ok(game)
+    }
+
+    fn add_obj(&mut self, body: Option<BodyId>, wheel: Option<(usize, usize)>, parts: Vec<Vis>) -> usize {
+        self.objs.push(Obj { body, wheel, parts, alive: true });
+        let id = self.objs.len() - 1;
+        self.added.push(id);
+        id
+    }
+
+    fn remove_obj(&mut self, id: usize) {
+        if let Some(o) = self.objs.get_mut(id) {
+            if o.alive {
+                o.alive = false;
+                if let Some(b) = o.body {
+                    let _ = self.world.remove_body(b);
+                }
+                self.removed.push(id);
+            }
+        }
+    }
+
+    /// Spawns a vehicle into slot `group - 1` (a new one, or in place of the one there).
+    #[allow(clippy::too_many_arguments)]
+    fn spawn_vehicle(
+        &mut self,
+        model: &'static str,
+        file: VehicleFile,
+        group: u32,
+        at: Vec3,
+        heading: f32,
+        rider: bool,
+    ) -> Result<usize, Box<dyn std::error::Error>> {
+        let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
+        let built = vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
+        let slot = (group - 1) as usize;
+        let mut objs = Vec::new();
+        let mut by_body = HashMap::new();
+        // A windscreen is glass, whatever colour its frame is.
+        let glass: Vec<BodyId> = built.panels.iter().filter(|p| p.id.contains("windscreen")).map(|p| p.body).collect();
+        for (handle, t) in rec.tracked().into_iter().enumerate() {
+            let (kind, dims) = match t.kind {
+                Kind::Cylinder => ("cyl", t.dims),
+                _ => ("box", t.dims),
+            };
+            let colour = if t.body.is_some_and(|b| glass.contains(&b)) {
+                json!({"p": t.colour, "glass": true})
+            } else {
+                json!({"p": t.colour})
+            };
+            let vis = vec![Vis { kind, dims, at: Vec3::ZERO, rot: Quat::IDENTITY, colour }];
+            let id = match t.body {
+                Some(b) => {
+                    let id = self.add_obj(Some(b), None, vis);
+                    by_body.insert(b, id);
+                    id
+                }
+                None => self.add_obj(None, Some((slot, handle)), vis),
+            };
+            objs.push(id);
+        }
+        let veh = Veh { model, file, group, built, rec, objs, by_body, driver: None, seat: None };
+        if slot < self.vehs.len() {
+            self.vehs[slot] = veh;
+        } else {
+            self.vehs.push(veh);
+        }
+        Ok(slot)
+    }
+
+    /// Takes a vehicle out of the world: its constraints, its panels, its chassis.
+    fn despawn_vehicle(&mut self, slot: usize) {
+        let v = &self.vehs[slot];
+        let _ = match v.built.vehicle {
+            Ride::Car(id) => self.world.remove_vehicle(id),
+            Ride::Bike(id) => self.world.remove_vehicle(id),
+        };
+        let mounts: Vec<Mount> = v.built.panels.iter().filter_map(|p| p.weld).collect();
+        for m in mounts {
+            let _ = match m {
+                Mount::Weld(c) => self.world.remove_constraint(c),
+                Mount::Crush(c) => self.world.remove_constraint(c),
+            };
+        }
+        for id in self.vehs[slot].objs.clone() {
+            self.remove_obj(id);
+        }
+    }
+
+    fn welcome(&self, you: u32) -> String {
+        let objs: Vec<Value> = (0..self.objs.len()).filter(|&i| self.objs[i].alive).map(|i| self.obj_json(i)).collect();
+        let vehicles: Vec<Value> = self
+            .vehs
+            .iter()
+            .map(|v| json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis)}))
+            .collect();
+        format!(
+            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{}}}",
+            self.city_json,
+            serde_json::to_string(&objs).unwrap_or_default(),
+            serde_json::to_string(&vehicles).unwrap_or_default()
+        )
+    }
+
+    fn obj_json(&self, i: usize) -> Value {
+        let o = &self.objs[i];
+        let parts: Vec<Value> = o
+            .parts
+            .iter()
+            .map(|p| {
+                json!({"k": p.kind, "d": p.dims, "at": [p.at.x, p.at.y, p.at.z],
+                       "q": [p.rot.x, p.rot.y, p.rot.z, p.rot.w], "c": p.colour})
+            })
+            .collect();
+        json!({"id": i, "parts": parts})
+    }
+
+    fn join(&mut self, tx: Sender<Out>) -> u32 {
+        let id = self.next_id;
+        self.next_id += 1;
+        let _ = tx.send(Out::Text(self.welcome(id)));
+        let s = self.city.spawn;
+        let at = Vec3::new(s[0] + (id as f32 % 4.0) * 0.9, s[1] + 0.05, s[2]);
+        let character = self.make_character(at);
+        self.players.push(Player {
+            id,
+            tx,
+            input: Input::default(),
+            acts: 0,
+            jumps: 0,
+            mode: Mode::Walk,
+            character,
+            vel: Vec3::ZERO,
+            flying: false,
+            eye: None,
+        });
+        println!("play: player {id} joined ({} in)", self.players.len());
+        id
+    }
+
+    fn leave(&mut self, id: u32) {
+        let Some(k) = self.players.iter().position(|p| p.id == id) else { return };
+        self.exit_vehicle(k);
+        let p = self.players.remove(k);
+        if let Some(c) = p.character {
+            let _ = self.world.remove_character(c);
+        }
+        if let Mode::Thrown { obj, .. } = p.mode {
+            self.remove_obj(obj);
+        }
+        println!("play: player {id} left ({} in)", self.players.len());
+    }
+
+    fn make_character(&mut self, feet: Vec3) -> Option<CharacterId> {
+        let settings = CharacterSettings::humanoid(HEIGHT, RADIUS).ok()?.mass(75.0).max_strength(400.0);
+        let id = self.world.create_character(&settings, v3(feet), Quat::IDENTITY.into()).ok()?;
+        let _ = self.world.refresh_character_contacts(id, &QueryFilter::new());
+        Some(id)
+    }
+
+    // ------------------------------------------------------------ one tick
+    fn step(&mut self) {
+        self.tick += 1;
+        for k in 0..self.players.len() {
+            let input = self.players[k].input;
+            if input.act != self.players[k].acts {
+                self.players[k].acts = input.act;
+                self.act(k);
+            }
+            match self.players[k].mode {
+                Mode::Walk => self.walk(k),
+                Mode::Drive { veh } => self.drive(k, veh),
+                Mode::Thrown { .. } => {}
+            }
+        }
+        for v in self.vehs.iter_mut() {
+            v.built.ride(&mut self.world);
+        }
+        if let Err(e) = self.world.step(DT) {
+            eprintln!("play: step: {e}");
+        }
+        for slot in 0..self.vehs.len() {
+            let _torn = self.vehs[slot].built.break_welds(&mut self.world);
+            self.check_seat(slot);
+        }
+        for k in 0..self.players.len() {
+            self.check_driver(k);
+            self.check_thrown(k);
+        }
+    }
+
+    fn walk(&mut self, k: usize) {
+        let p = &mut self.players[k];
+        let Some(cid) = p.character else { return };
+        let Ok(c) = self.world.character(cid) else { return };
+        let supported = c.ground_state().is_supported();
+        let input = p.input;
+        let fwd = Vec3::new(-input.yaw.sin(), 0.0, -input.yaw.cos());
+        let right = Vec3::new(-fwd.z, 0.0, fwd.x);
+        let mut wish = fwd * input.f.clamp(-1.0, 1.0) + right * input.s.clamp(-1.0, 1.0);
+        if wish.length() > 1.0 {
+            wish = wish.normalize();
+        }
+        wish *= if input.run { RUN } else { WALK };
+        let mut vel = p.vel;
+        if supported && vel.y <= 0.0 {
+            p.flying = false;
+        }
+        let accel = if p.flying { 0.0 } else if supported { 40.0 } else { 6.0 };
+        let mut h = vel.with_y(0.0);
+        let dv = wish - h;
+        let most = accel * DT;
+        h += if dv.length() > most { dv.normalize() * most } else { dv };
+        vel.x = h.x;
+        vel.z = h.z;
+        if supported && vel.y <= 0.0 {
+            vel.y = 0.0;
+            if input.jump != p.jumps {
+                vel.y = JUMP;
+            }
+        } else {
+            vel.y -= GRAVITY * DT;
+        }
+        p.jumps = input.jump;
+        if let Ok(mut cm) = self.world.character_mut(cid) {
+            let _ = cm.set_linear_velocity(vel.into());
+        }
+        let _ = self.world.update_character(
+            cid,
+            DT,
+            oxijolt::Vec3::new(0.0, -GRAVITY, 0.0),
+            &ExtendedUpdateSettings::default(),
+            &QueryFilter::new(),
+        );
+        let Ok(c) = self.world.character(cid) else { return };
+        let mut after = Vec3::from(c.linear_velocity());
+        // Hit by something moving fast toward you (a jeep): knocked flying.
+        for contact in c.active_contacts() {
+            if contact.motion_type != MotionType::Dynamic {
+                continue;
+            }
+            let v = Vec3::from(contact.linear_velocity);
+            let n = Vec3::from(contact.contact_normal);
+            if v.dot(n) > 3.0 && (v - after).length() > 3.0 {
+                after = v * 1.1 + Vec3::Y * (2.0 + 0.15 * v.length());
+                self.players[k].flying = true;
+            }
+        }
+        self.players[k].vel = after;
+    }
+
+    fn drive(&mut self, k: usize, slot: usize) {
+        let input = self.players[k].input;
+        let v = &mut self.vehs[slot];
+        let speed = pose(&self.world, v.built.chassis)
+            .zip(self.world.body(v.built.chassis).ok().map(|b| Vec3::from(b.linear_velocity())))
+            .map(|((_, r), vel)| vel.dot(r * Vec3::Z))
+            .unwrap_or(0.0);
+        let f = input.f.clamp(-1.0, 1.0);
+        let (forward, brake) = if f < 0.0 && speed > 1.0 { (0.0, -f) } else { (f, 0.0) };
+        let drive = DriverInput {
+            forward,
+            right: input.s.clamp(-1.0, 1.0),
+            brake,
+            hand_brake: if input.hb { 1.0 } else { 0.0 },
+        };
+        if v.model == "motorbike" && !v.built.ridden() {
+            return;
+        }
+        v.built.set_input(&mut self.world, drive);
+    }
+
+    /// E: get in the nearest free vehicle in reach, or out of the one you are in.
+    fn act(&mut self, k: usize) {
+        match self.players[k].mode {
+            Mode::Drive { .. } => self.exit_vehicle(k),
+            Mode::Walk => {
+                let Some(cid) = self.players[k].character else { return };
+                let Ok(c) = self.world.character(cid) else { return };
+                let at = Vec3::from(c.position()) + Vec3::Y * 0.9;
+                let near = (0..self.vehs.len())
+                    .filter(|&s| self.vehs[s].driver.is_none())
+                    .filter_map(|s| pose(&self.world, self.vehs[s].built.chassis).map(|(p, _)| (s, p.distance(at))))
+                    .filter(|(_, d)| *d < REACH)
+                    .min_by(|a, b| a.1.total_cmp(&b.1));
+                if let Some((slot, _)) = near {
+                    if let Err(e) = self.enter_vehicle(k, slot) {
+                        eprintln!("play: getting in: {e}");
+                    }
+                }
+            }
+            Mode::Thrown { .. } => {}
+        }
+    }
+
+    fn enter_vehicle(&mut self, k: usize, slot: usize) -> Result<(), Box<dyn std::error::Error>> {
+        let id = self.players[k].id;
+        if self.vehs[slot].model == "motorbike" {
+            // A riderless bike lies where it fell: getting on stands it up with you on it,
+            // where it lay, facing the way it faced (the one shortcut here, D-16).
+            let (p, r) = pose(&self.world, self.vehs[slot].built.chassis).ok_or("no bike")?;
+            let fwd = r * Vec3::Z;
+            let heading = fwd.x.atan2(fwd.z).to_degrees();
+            let (model, group) = (self.vehs[slot].model, self.vehs[slot].group);
+            let file = vehicle::load(&repo_root().join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
+            self.despawn_vehicle(slot);
+            self.spawn_vehicle(model, file, group, Vec3::new(p.x, 0.0, p.z), heading, true)?;
+            let head = self.panel_obj(slot, "rider_head");
+            self.players[k].eye = head;
+        } else {
+            let v = &self.vehs[slot];
+            let (cp, cr) = pose(&self.world, v.built.chassis).ok_or("no chassis")?;
+            let at = cp + cr * Vec3::from(SEAT);
+            let table = GroupFilterTableBuilder::new(1)?.build();
+            let collision = CollisionGroup::new(&table, v.group, 0)?;
+            let body = self.world.create_body(
+                &Shape::new_box(Vec3::from(DRIVER_HALF).into())?,
+                &BodySettings::new_dynamic()
+                    .position(v3(at))
+                    .rotation(cr.into())
+                    .mass(DRIVER_MASS)
+                    .friction(0.6)
+                    .allow_sleeping(false)
+                    .collision_group(collision),
+            )?;
+            let chassis = v.built.chassis;
+            let weld = self.world.create_constraint(
+                chassis,
+                body,
+                &FixedConstraintSettings::new(v3(at), (cr * Vec3::X).into(), (cr * Vec3::Y).into()),
+            )?;
+            let obj = self.add_obj(Some(body), None, vec![Vis {
+                kind: "box",
+                dims: DRIVER_HALF,
+                at: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+                colour: json!({"p": 11 + (id % 6) as u8}),
+            }]);
+            self.vehs[slot].seat = Some(Seat { body, obj, weld, recent: VecDeque::new() });
+            self.players[k].eye = Some(obj);
+        }
+        if let Some(c) = self.players[k].character.take() {
+            let _ = self.world.remove_character(c);
+        }
+        self.vehs[slot].driver = Some(id);
+        self.players[k].mode = Mode::Drive { veh: slot };
+        Ok(())
+    }
+
+    fn panel_obj(&self, slot: usize, id: &str) -> Option<usize> {
+        let v = &self.vehs[slot];
+        v.built
+            .panels
+            .iter()
+            .find(|p| p.id == id)
+            .and_then(|p| v.by_body.get(&p.body).copied())
+    }
+
+    /// Out of the vehicle, on your feet beside it (its left, Jolt's +X).
+    fn exit_vehicle(&mut self, k: usize) {
+        let Mode::Drive { veh: slot } = self.players[k].mode else { return };
+        let side = if self.vehs[slot].model == "motorbike" { 1.0 } else { 1.6 };
+        let beside = pose(&self.world, self.vehs[slot].built.chassis)
+            .map(|(p, r)| (p + r * Vec3::new(side, 0.0, 0.0)).with_y(0.2));
+        self.unseat(slot);
+        let v = &mut self.vehs[slot];
+        v.built.set_input(&mut self.world, DriverInput { hand_brake: 1.0, ..DriverInput::default() });
+        v.driver = None;
+        let feet = beside.unwrap_or(Vec3::from(self.city.spawn));
+        self.players[k].character = self.make_character(feet);
+        self.players[k].vel = Vec3::ZERO;
+        self.players[k].mode = Mode::Walk;
+        self.players[k].eye = None;
+    }
+
+    /// Takes the driver's body out of a vehicle: the jeep's seat body, or the bike's rider.
+    fn unseat(&mut self, slot: usize) {
+        if let Some(seat) = self.vehs[slot].seat.take() {
+            let _ = self.world.remove_constraint(seat.weld);
+            self.remove_obj(seat.obj);
+        }
+        if self.vehs[slot].model == "motorbike" && self.vehs[slot].built.rider.is_some() {
+            let rider: Vec<String> = self.vehs[slot].file.rider.as_ref().map(|r| r.panels.clone()).unwrap_or_default();
+            let mut gone = Vec::new();
+            for p in self.vehs[slot].built.panels.iter_mut().filter(|p| rider.contains(&p.id)) {
+                if let Some(m) = p.weld.take() {
+                    let _ = match m {
+                        Mount::Weld(c) => self.world.remove_constraint(c),
+                        Mount::Crush(c) => self.world.remove_constraint(c),
+                    };
+                }
+                gone.push(p.body);
+            }
+            for b in gone {
+                if let Some(&obj) = self.vehs[slot].by_body.get(&b) {
+                    self.remove_obj(obj);
+                }
+            }
+            self.vehs[slot].built.rider = None;
+        }
+    }
+
+    /// Tears the jeep driver off the seat when the weld carries more than it holds.
+    fn check_seat(&mut self, slot: usize) {
+        let Some(seat) = self.vehs[slot].seat.as_mut() else { return };
+        let Ok(c) = self.world.constraint(seat.weld) else { return };
+        let now = (
+            Vec3::from(c.total_lambda_position()).length() / DT,
+            Vec3::from(c.total_lambda_rotation()).length() / DT,
+        );
+        seat.recent.push_back(now);
+        if seat.recent.len() > 3 {
+            seat.recent.pop_front();
+        }
+        let n = seat.recent.len() as f32;
+        let force = seat.recent.iter().map(|r| r.0).sum::<f32>() / n;
+        let torque = seat.recent.iter().map(|r| r.1).sum::<f32>() / n;
+        if force > SEAT_BREAKS || torque > SEAT_TWIST {
+            let _ = self.world.remove_constraint(seat.weld);
+            println!("play: driver thrown from the jeep ({:.1} kN, {:.1} kN·m)", force / 1000.0, torque / 1000.0);
+            let (body, obj) = (seat.body, seat.obj);
+            self.vehs[slot].seat = None;
+            if let Some(k) = self.players.iter().position(|p| p.mode == Mode::Drive { veh: slot }) {
+                self.players[k].mode = Mode::Thrown { obj, body, still: 0.0, t: 0.0 };
+                self.vehs[slot].driver = None;
+                let v = &mut self.vehs[slot];
+                v.built.set_input(&mut self.world, DriverInput::default());
+            }
+        }
+    }
+
+    /// A rider whose weld broke is off the bike: thrown.
+    fn check_driver(&mut self, k: usize) {
+        let Mode::Drive { veh: slot } = self.players[k].mode else { return };
+        if self.vehs[slot].model != "motorbike" || self.vehs[slot].built.ridden() {
+            return;
+        }
+        let Some(obj) = self.panel_obj(slot, "rider") else { return };
+        let Some(body) = self.objs[obj].body else { return };
+        println!("play: rider thrown from the motorbike");
+        self.players[k].mode = Mode::Thrown { obj, body, still: 0.0, t: 0.0 };
+        self.vehs[slot].driver = None;
+    }
+
+    /// Thrown: once the body has come to rest, you get up where it lies.
+    fn check_thrown(&mut self, k: usize) {
+        let Mode::Thrown { obj, body, still, t } = self.players[k].mode else { return };
+        let Ok(b) = self.world.body(body) else {
+            self.players[k].mode = Mode::Walk;
+            return;
+        };
+        let speed = Vec3::from(b.linear_velocity()).length();
+        let at = Vec3::from(b.position());
+        let still = if speed < STILL { still + DT } else { 0.0 };
+        let t = t + DT;
+        if still < STILL_FOR && t < THROWN_MOST {
+            self.players[k].mode = Mode::Thrown { obj, body, still, t };
+            return;
+        }
+        // The bike's rider is three panels; the rest go with the one the camera rode.
+        for slot in 0..self.vehs.len() {
+            if self.vehs[slot].by_body.values().any(|&o| o == obj) {
+                self.unseat(slot);
+            }
+        }
+        self.remove_obj(obj);
+        self.players[k].character = self.make_character(at.with_y(at.y.max(0.3) - 0.3));
+        self.players[k].vel = Vec3::ZERO;
+        self.players[k].mode = Mode::Walk;
+        self.players[k].eye = None;
+    }
+
+    // ------------------------------------------------------------ what clients see
+    fn snapshot(&mut self) -> Vec<u8> {
+        for slot in 0..self.vehs.len() {
+            let v = &mut self.vehs[slot];
+            v.built.pose_wheels(&self.world, &mut v.rec);
+        }
+        let posed: Vec<Vec<Option<(Vec3, Quat)>>> = self
+            .vehs
+            .iter()
+            .map(|v| v.rec.tracked().into_iter().map(|t| t.pose).collect())
+            .collect();
+        let mut out = Vec::with_capacity(16 + self.objs.len() * 30);
+        out.extend((self.tick as u32).to_le_bytes());
+        let live: Vec<usize> = (0..self.objs.len()).filter(|&i| self.objs[i].alive).collect();
+        out.extend((live.len() as u16).to_le_bytes());
+        for i in live {
+            let o = &self.objs[i];
+            let (p, r) = match (o.body, o.wheel) {
+                (Some(b), _) => pose(&self.world, b).unwrap_or((Vec3::splat(f32::NAN), Quat::IDENTITY)),
+                (None, Some((slot, h))) => posed
+                    .get(slot)
+                    .and_then(|v| v.get(h).copied().flatten())
+                    .unwrap_or((Vec3::splat(f32::NAN), Quat::IDENTITY)),
+                _ => (Vec3::splat(f32::NAN), Quat::IDENTITY),
+            };
+            out.extend((i as u16).to_le_bytes());
+            for f in [p.x, p.y, p.z, r.x, r.y, r.z, r.w] {
+                out.extend(f.to_le_bytes());
+            }
+        }
+        out.push(self.players.len() as u8);
+        for p in &self.players {
+            let (mode, veh) = match p.mode {
+                Mode::Walk => (0u8, u16::MAX),
+                Mode::Drive { veh } => (1, veh as u16),
+                Mode::Thrown { .. } => (2, u16::MAX),
+            };
+            let eye = match p.mode {
+                Mode::Thrown { obj, .. } => obj as u16,
+                _ => p.eye.map_or(u16::MAX, |e| e as u16),
+            };
+            let feet = p
+                .character
+                .and_then(|c| self.world.character(c).ok().map(|c| Vec3::from(c.position())))
+                .unwrap_or(Vec3::splat(f32::NAN));
+            let kmh = match p.mode {
+                Mode::Drive { veh } => self
+                    .world
+                    .body(self.vehs[veh].built.chassis)
+                    .map(|b| Vec3::from(b.linear_velocity()).length() * 3.6)
+                    .unwrap_or(0.0),
+                _ => p.vel.length() * 3.6,
+            };
+            out.extend((p.id as u16).to_le_bytes());
+            out.push(mode);
+            out.extend(veh.to_le_bytes());
+            out.extend(eye.to_le_bytes());
+            for f in [feet.x, feet.y, feet.z, p.input.yaw, kmh] {
+                out.extend(f.to_le_bytes());
+            }
+        }
+        out
+    }
+
+    /// Objects added or removed since the last call, as one message, or none.
+    fn changes(&mut self) -> Option<String> {
+        if self.added.is_empty() && self.removed.is_empty() {
+            return None;
+        }
+        let added: Vec<Value> = self
+            .added
+            .drain(..)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .filter(|&i| self.objs[i].alive)
+            .map(|i| self.obj_json(i))
+            .collect();
+        let removed: Vec<usize> = self.removed.drain(..).collect();
+        Some(json!({"t": "objs", "add": added, "remove": removed}).to_string())
+    }
+}
+
+// ---------------------------------------------------------------- the network
+fn serve(listener: TcpListener, cmds: Sender<Cmd>, page: PathBuf) {
+    for stream in listener.incoming() {
+        let Ok(stream) = stream else { continue };
+        let (cmds, page) = (cmds.clone(), page.clone());
+        std::thread::spawn(move || connection(stream, cmds, &page));
+    }
+}
+
+fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
+    let _ = stream.set_nodelay(true);
+    let mut buf = [0u8; 4096];
+    let n = stream.peek(&mut buf).unwrap_or(0);
+    let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+    if head.contains("upgrade: websocket") {
+        session(stream, cmds);
+        return;
+    }
+    let _ = stream.read(&mut buf);
+    let path = head.split_whitespace().nth(1).unwrap_or("/");
+    let (status, body, kind) = if path == "/" || path.starts_with("/?") {
+        match std::fs::read(page) {
+            Ok(b) => ("200 OK", b, "text/html; charset=utf-8"),
+            Err(e) => ("500 Internal Server Error", e.to_string().into_bytes(), "text/plain"),
+        }
+    } else {
+        ("404 Not Found", b"not here".to_vec(), "text/plain")
+    };
+    let _ = write!(
+        stream,
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(&body);
+}
+
+fn session(stream: TcpStream, cmds: Sender<Cmd>) {
+    let Ok(mut ws) = tungstenite::accept(stream) else { return };
+    let (tx, rx) = mpsc::channel::<Out>();
+    let (rtx, rrx) = mpsc::channel();
+    if cmds.send(Cmd::Join { tx, reply: rtx }).is_err() {
+        return;
+    }
+    let Ok(id) = rrx.recv() else { return };
+    let _ = ws.get_ref().set_read_timeout(Some(Duration::from_millis(3)));
+    'live: loop {
+        loop {
+            let sent = match rx.try_recv() {
+                Ok(Out::Text(s)) => ws.send(tungstenite::Message::Text(s.into())),
+                Ok(Out::Bin(b)) => ws.send(tungstenite::Message::Binary(b.into())),
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => break 'live,
+            };
+            if sent.is_err() {
+                break 'live;
+            }
+        }
+        match ws.read() {
+            Ok(tungstenite::Message::Text(t)) => {
+                if let Ok(input) = serde_json::from_str::<Input>(&t) {
+                    let _ = cmds.send(Cmd::Input { id, input });
+                }
+            }
+            Ok(tungstenite::Message::Close(_)) => break,
+            Ok(_) => {}
+            Err(tungstenite::Error::Io(e))
+                if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(_) => break,
+        }
+    }
+    let _ = cmds.send(Cmd::Leave { id });
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut binds = Vec::new();
+    let mut seed = 1987u32;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--bind" if i + 1 < args.len() => {
+                binds.push(args[i + 1].clone());
+                i += 1;
+            }
+            "--seed" if i + 1 < args.len() => {
+                seed = args[i + 1].parse()?;
+                i += 1;
+            }
+            other => return Err(format!("play: unknown argument {other:?}").into()),
+        }
+        i += 1;
+    }
+    if binds.is_empty() {
+        binds.push("127.0.0.1:8090".into());
+    }
+    let root = repo_root();
+    let page = root.join("crates/play/web/index.html");
+    let mut game = Game::new(seed, &root)?;
+    let (cmd_tx, cmd_rx): (Sender<Cmd>, Receiver<Cmd>) = mpsc::channel();
+    for b in &binds {
+        let listener = TcpListener::bind(b)?;
+        let (tx, page) = (cmd_tx.clone(), page.clone());
+        std::thread::spawn(move || serve(listener, tx, page));
+    }
+    println!("play: listening on {} address(es), port {}", binds.len(), binds[0].rsplit(':').next().unwrap_or("?"));
+    let mut next = Instant::now();
+    let dt = Duration::from_secs_f32(DT);
+    loop {
+        loop {
+            match cmd_rx.try_recv() {
+                Ok(Cmd::Join { tx, reply }) => {
+                    let id = game.join(tx);
+                    let _ = reply.send(id);
+                }
+                Ok(Cmd::Input { id, input }) => {
+                    if let Some(p) = game.players.iter_mut().find(|p| p.id == id) {
+                        p.input = input;
+                    }
+                }
+                Ok(Cmd::Leave { id }) => game.leave(id),
+                Err(_) => break,
+            }
+        }
+        game.step();
+        if game.tick % SNAPSHOT_EVERY == 0 && !game.players.is_empty() {
+            let changes = game.changes();
+            let snap = game.snapshot();
+            // A player whose connection has gone is taken out by its Leave.
+            for p in &game.players {
+                if let Some(c) = &changes {
+                    let _ = p.tx.send(Out::Text(c.clone()));
+                }
+                let _ = p.tx.send(Out::Bin(snap.clone()));
+            }
+        } else if game.players.is_empty() {
+            game.added.clear();
+            game.removed.clear();
+        }
+        next += dt;
+        let now = Instant::now();
+        if next > now {
+            std::thread::sleep(next - now);
+        } else if now - next > Duration::from_millis(250) {
+            next = now;
+        }
+    }
+}

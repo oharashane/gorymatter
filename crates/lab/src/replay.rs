@@ -42,6 +42,15 @@ pub enum Kind {
     Cylinder,
 }
 
+/// One thing a recorder tracks (`Recorder::tracked`).
+pub struct TrackedInfo {
+    pub body: Option<BodyId>,
+    pub kind: Kind,
+    pub dims: [f32; 3],
+    pub colour: u8,
+    pub pose: Option<(Vec3, Quat)>,
+}
+
 enum Tracked {
     Rigid {
         id: BodyId,
@@ -233,6 +242,50 @@ impl Recorder {
             };
             self.rigid(body.parts[i], kind, dims, colour);
         }
+    }
+
+    /// What the recorder tracks, in order, for a live client that draws the same things: each
+    /// body's handle (none for a posed or soft shape), shape, size and colour, and a posed
+    /// shape's pose as last set.
+    pub fn tracked(&self) -> Vec<TrackedInfo> {
+        self.bodies
+            .iter()
+            .map(|b| match b {
+                Tracked::Rigid {
+                    id,
+                    kind,
+                    colour,
+                    dims,
+                    ..
+                } => TrackedInfo {
+                    body: Some(*id),
+                    kind: *kind,
+                    dims: *dims,
+                    colour: *colour,
+                    pose: None,
+                },
+                Tracked::Posed {
+                    kind,
+                    colour,
+                    dims,
+                    pose,
+                    ..
+                } => TrackedInfo {
+                    body: None,
+                    kind: *kind,
+                    dims: *dims,
+                    colour: *colour,
+                    pose: Some(*pose),
+                },
+                Tracked::Soft { colour, .. } => TrackedInfo {
+                    body: None,
+                    kind: Kind::Box,
+                    dims: [0.0; 3],
+                    colour: *colour,
+                    pose: None,
+                },
+            })
+            .collect()
     }
 
     /// A recorded body's track carried on by another body from now on (a body rebuilt,

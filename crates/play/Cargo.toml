@@ -1,0 +1,15 @@
+[package]
+name = "play"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam.workspace = true
+oxijolt.workspace = true
+lab = { path = "../lab" }
+gmat = { path = "../gmat" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# The browser client's link to the server: a WebSocket, plain and synchronous, one thread
+# a connection. The only network dependency; HTTP for the page itself is a few lines here.
+tungstenite = "0.29"

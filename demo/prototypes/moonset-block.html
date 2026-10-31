@@ -96,8 +96,6 @@ input[type="range"] { width: min(40vw, 240px); accent-color: var(--sodium); }
     <button id="c-c" type="button" aria-pressed="false">Faded 90s</button>
   </div>
   <div class="row" role="group" aria-label="Display">
-    <button id="o-voodoo" type="button" aria-pressed="true">16-bit</button>
-    <button id="o-diag" type="button" aria-pressed="false">Full-bright</button>
     <button id="o-new" type="button">New block</button>
     <button id="o-hide" type="button">Hide</button>
   </div>
@@ -886,16 +884,16 @@ const moonTex = (() => {
   return new T.CanvasTexture(c);
 })();
 const moonSprite = new T.Sprite(new T.SpriteMaterial({ map: moonTex, fog: false, depthWrite: false, transparent: true }));
-moonSprite.scale.setScalar(110);
+moonSprite.scale.setScalar(150);
 scene.add(moonSprite);
 const stars = (() => {
   const R = mulberry(7), p = [];
-  for (let k = 0; k < 700; k++) {
+  for (let k = 0; k < 240; k++) {
     const a = R() * Math.PI * 2, y = 0.08 + R() * 0.92, r = Math.sqrt(1 - y * y);
     p.push(Math.cos(a) * r * 900, y * 900, Math.sin(a) * r * 900);
   }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
-  return new T.Points(g, new T.PointsMaterial({ color: 0xffffff, size: 1.4, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.8, depthWrite: false }));
+  return new T.Points(g, new T.PointsMaterial({ color: 0xffffff, size: 1.1, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.8, depthWrite: false }));
 })();
 scene.add(stars);
 
@@ -1032,16 +1030,20 @@ function setColorMode(m) {
 
 // ---------------------------------------------------------------- the moon
 // One cycle: the moon is up for 60% of it, rising in the east and setting in the west; then dark.
+// The moon goes up and down only (the owner, 2026-10-30), over the +z end of the streets.
 const UP_SHARE = 0.6;
+let moonAz = Math.PI / 2, moonUpNow = 0;
 let moonT = 0.52, moonPlaying = true, moonFast = false;
 const lowMoon = new T.Color('#ffb27a'), highMoon = new T.Color('#b9c9ff'), skyUp = new T.Color('#0a1022'), black = new T.Color(0, 0, 0), tmpC = new T.Color();
 function phaseName(t) { return t < 0.06 ? 'Moonrise' : t < UP_SHARE - 0.08 ? 'Moon up' : t < UP_SHARE ? 'Moonset' : 'Dark'; }
 function updateMoon() {
   let elev, az;
-  if (moonT < UP_SHARE) { const s = moonT / UP_SHARE; elev = Math.sin(Math.PI * s) * 1.0; az = Math.PI * (0.1 + 0.8 * s); }
+  if (moonT < UP_SHARE) { const s = moonT / UP_SHARE; elev = Math.sin(Math.PI * s) * 0.6; az = Math.PI * (0.47 + 0.06 * s); }
   else { elev = -0.4; az = Math.PI; }
   const se = Math.sin(elev);
+  moonAz = az;
   const up = T.MathUtils.smoothstep(se, -0.02, 0.22);
+  moonUpNow = up;
   const dir = new T.Vector3(Math.cos(elev) * Math.cos(az), se, Math.cos(elev) * Math.sin(az));
   moon.position.copy(dir).multiplyScalar(400);
   moon.target.position.set(0, 0, 0);
@@ -1057,7 +1059,7 @@ function updateMoon() {
   moonSprite.position.copy(camera.position).addScaledVector(dir, 800);
   moonSprite.material.color.copy(moon.color).lerp(new T.Color(1, 1, 1), 0.5);
   stars.position.copy(camera.position);
-  stars.material.opacity = 0.25 + 0.6 * (1 - up);
+  stars.material.opacity = 0.06 + 0.2 * (1 - up);
   $('phase').textContent = phaseName(moonT);
 }
 
@@ -1073,7 +1075,9 @@ function channels(t) {
 }
 
 // ---------------------------------------------------------------- views and controls
-let view = 'tour', voodoo = true, diag = false;
+// the owner dropped the 16-bit dither and the full-bright view (2026-10-31); both stay off
+let view = 'tour';
+const voodoo = false, diag = false;
 const cam = { x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0 };
 const orbit = { th: 0.7, r: 165, h: 95, idle: 0 };
 let tourS = 0;
@@ -1135,6 +1139,10 @@ function updateCamera(dt) {
     const tx = q.x + Math.sin(q.heading) * 3.4 - cam.x, tz = q.z - Math.cos(q.heading) * 3.4 - cam.z;
     cam.yaw = Math.atan2(-tx, -tz) + Math.sin(tourS * 0.13) * 0.35;
     cam.pitch = 0.12 + Math.sin(tourS * 0.07) * 0.08;
+    // glance at the moon when it is up and roughly ahead
+    const my = Math.atan2(-Math.cos(moonAz), -Math.sin(moonAz));
+    let dy = my - cam.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    if (Math.abs(dy) < 1.2) { cam.yaw += dy * 0.75 * moonUpNow; cam.pitch += 0.18 * moonUpNow * (1 - Math.abs(dy) / 1.2); }
   } else if (view === 'walk') {
     let f = 0, s = 0;
     if (keys.has('w') || keys.has('arrowup')) f += 1;
@@ -1196,8 +1204,6 @@ $('m-t').addEventListener('input', (e) => { moonT = Number(e.target.value) / 100
 $('c-a').onclick = () => setColorMode(0);
 $('c-b').onclick = () => setColorMode(1);
 $('c-c').onclick = () => setColorMode(2);
-$('o-voodoo').onclick = () => { voodoo = !voodoo; $('o-voodoo').setAttribute('aria-pressed', String(voodoo)); resize(); };
-$('o-diag').onclick = () => { diag = !diag; $('o-diag').setAttribute('aria-pressed', String(diag)); };
 $('o-new').onclick = () => buildWorld(Math.floor(Math.random() * 1e6));
 $('o-hide').onclick = () => { $('hud').hidden = true; $('show').hidden = false; };
 $('show').onclick = () => { $('hud').hidden = false; $('show').hidden = true; };

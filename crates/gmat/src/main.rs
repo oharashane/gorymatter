@@ -11,12 +11,7 @@
 //! kind "test"; `--publish` copies them to the darkoak lab page. The exit code is 1 when
 //! any scenario failed or would not load.
 
-mod brain;
-mod expr;
-mod rope;
-mod run;
-mod scenario;
-mod vehicle;
+use gmat::{expr, run, scenario, vehicle};
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
