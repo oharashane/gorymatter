@@ -739,6 +739,16 @@ impl Game {
                 solid += 1;
             }
         }
+        // the fence above the sound wall round the highway: it collides, and is never drawn
+        for (c, h, q) in &city.fences {
+            world.create_body(
+                &Shape::new_box(Vec3::from(*h).into())?,
+                &BodySettings::new_static()
+                    .position(v3(Vec3::from(*c)))
+                    .rotation(Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize().into())
+                    .friction(0.8),
+            )?;
+        }
         let mut game = Game {
             world,
             city,
@@ -5431,6 +5441,162 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// How far out from the middle `p` is, along the ring highway's rounded square (straight
+    /// out on a side, from the corner's centre on a corner).
+    fn ring_out(p: Vec3) -> f32 {
+        let c = city::HW_CORNER;
+        let (x, z) = (p.x.abs(), p.z.abs());
+        if x > c && z > c {
+            c + Vec3::new(x - c, 0.0, z - c).length()
+        } else {
+            x.max(z)
+        }
+    }
+
+    /// The sound wall's inner face, that far out.
+    fn wall_face(g: &Game) -> f32 {
+        g.city.half + city::HW_VERGE + city::HW_WIDTH + city::HW_BARRIER[0].0 + city::HW_WALL_GAP
+    }
+
+    /// A sedan sent from `at` at `kmh` along `heading` (degrees, 90 is +x): the furthest out
+    /// any piece of it got in 5 s (`ring_out`), and whether its chassis ended past the barrier.
+    fn at_the_wall(at: Vec3, heading: f32, kmh: f32) -> (f32, bool) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "sedan")
+            .expect("a sedan");
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle(model, file, group, at, heading, false, None)
+            .unwrap();
+        let dir = Vec3::new(heading.to_radians().sin(), 0.0, heading.to_radians().cos());
+        for _ in 0..20 {
+            g.step();
+        }
+        let bodies: Vec<BodyId> = std::iter::once(g.vehs[slot].built.chassis)
+            .chain(g.vehs[slot].built.panels.iter().map(|p| p.body))
+            .collect();
+        for &b in &bodies {
+            if let Ok(mut b) = g.world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity((dir * kmh / 3.6).into());
+            }
+        }
+        let mut most = 0.0f32;
+        for _ in 0..300 {
+            g.step();
+            for &b in &bodies {
+                if let Some((p, _)) = pose(&g.world, b) {
+                    most = most.max(ring_out(p));
+                }
+            }
+        }
+        let barrier = g.city.half + city::HW_VERGE + city::HW_WIDTH;
+        let over = pose(&g.world, g.vehs[slot].built.chassis)
+            .is_some_and(|(p, _)| ring_out(p) > barrier + city::HW_BARRIER[0].0);
+        (most, over)
+    }
+
+    #[test]
+    fn a_car_does_not_leave_the_world() {
+        let g = Game::new(1987, &repo_root()).expect("a game");
+        let (h0, face) = (g.city.half + city::HW_VERGE, wall_face(&g));
+        drop(g);
+        let d = std::f32::consts::FRAC_1_SQRT_2;
+        let c = city::HW_CORNER + (h0 + 8.0 - city::HW_CORNER) * d;
+        for (what, at, heading) in [
+            ("straight at the wall", Vec3::new(h0 + 8.0, 0.0, 0.0), 90.0),
+            (
+                "10 degrees into the barrier",
+                Vec3::new(h0 + 12.0, 0.0, -40.0),
+                10.0,
+            ),
+            ("into a corner", Vec3::new(c, 0.0, c), 45.0),
+        ] {
+            let (most, over) = at_the_wall(at, heading, 100.0);
+            eprintln!(
+                "WALL {what} at 100 km/h: furthest piece {most:.2} m out (wall face {face:.2}); chassis past the barrier {over}"
+            );
+            assert!(most < face, "{what}: {most} past {face}");
+        }
+    }
+
+    #[test]
+    fn a_crate_thrown_hard_stays_in() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let face = wall_face(&g);
+        let x = g.city.half + city::HW_VERGE + city::HW_WIDTH - 3.0;
+        let mut throws = Vec::new();
+        for (up, out) in [(30.0, 30.0), (40.0, 10.0), (12.0, 45.0)] {
+            let body = g
+                .world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(0.5, 0.5, 0.5)).unwrap(),
+                    &BodySettings::new_dynamic()
+                        .position(RVec3::new(x, 1.0, throws.len() as f32 * 6.0))
+                        .mass(30.0),
+                )
+                .unwrap();
+            let _ = g
+                .world
+                .body_mut(body)
+                .unwrap()
+                .set_linear_velocity(oxijolt::Vec3::new(out, up, 0.0));
+            throws.push((up, out, body, 0.0f32));
+        }
+        for _ in 0..600 {
+            g.step();
+            for t in throws.iter_mut() {
+                if let Some((p, _)) = pose(&g.world, t.2) {
+                    t.3 = t.3.max(ring_out(p));
+                }
+            }
+        }
+        for (up, out, _, most) in throws {
+            eprintln!("THROWN {up} m/s up, {out} out: furthest {most:.2} m (wall face {face:.2})");
+            assert!(most < face + 0.5, "{most}");
+        }
+    }
+
+    #[test]
+    fn you_cannot_walk_or_jump_out() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let face = wall_face(&g);
+        let start = g.city.half + city::HW_VERGE + city::HW_WIDTH - 1.0;
+        let cid = g.players[0].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(RVec3::new(start, 0.05, 20.0));
+        g.players[0].input.yaw = -std::f32::consts::FRAC_PI_2; // facing +x
+        g.players[0].input.f = 1.0;
+        g.players[0].input.run = true;
+        let mut most = 0.0f32;
+        for i in 0..900 {
+            if i % 30 == 0 {
+                g.players[0].input.jump += 1;
+            }
+            g.step();
+            if let Some(c) = g.players[0]
+                .character
+                .and_then(|c| g.world.character(c).ok())
+            {
+                most = most.max(ring_out(Vec3::from(c.position())));
+            }
+        }
+        eprintln!(
+            "WALKER: running and jumping at the wall for 15 s, furthest {most:.2} m (wall face {face:.2})"
+        );
+        assert!(most < face);
     }
 
     #[test]
