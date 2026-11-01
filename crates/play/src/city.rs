@@ -536,8 +536,8 @@ impl Gen {
             },
         );
     }
-    /// A car on the street or a lot. A plain one is a prop the physics can push; a burnt-out,
-    /// lit or police one stays where it is, its fire and lights baked into the city.
+    /// A car on the street or a lot. Any but a burnt-out or police one is a drivable car (the
+    /// game makes it a sedan); those stay where they are, their fire and lights baked in.
     fn car(
         &mut self,
         x: f32,
@@ -561,7 +561,7 @@ impl Gen {
         } else {
             format!("car{}", self.ri(0, 4))
         };
-        if !burnt && !lights && !cop {
+        if !burnt && !cop {
             self.c.cars.push(CarProp {
                 at: Vec3::new(x, y, z),
                 yaw,
@@ -1900,6 +1900,12 @@ pub fn generate(seed: u32) -> City {
     };
     let cars: Vec<CarProp> = g.c.cars.iter().filter(|c| clear(c.at)).cloned().collect();
     g.c.cars = cars;
+    // and one city car by the start, behind the bikes, facing up the street
+    g.c.cars.push(CarProp {
+        at: Vec3::new(kerb - 2.5, 0.0, sz + ST / 2.0 + 34.0),
+        yaw: -std::f32::consts::FRAC_PI_2,
+        slot: "car1".into(),
+    });
     g.c
 }
 

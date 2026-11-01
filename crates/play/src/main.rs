@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 
 use glam::{Quat, Vec3};
 use oxijolt::{
-    BodyId, BodySettings, CharacterId, CharacterSettings, CollisionGroup, CompoundChild,
-    ConstraintId, DriverInput, ExtendedUpdateSettings, FixedConstraint, FixedConstraintSettings,
+    BodyId, BodySettings, CharacterId, CharacterSettings, CollisionGroup, ConstraintId,
+    DriverInput, ExtendedUpdateSettings, FixedConstraint, FixedConstraintSettings,
     GroupFilterTableBuilder, MotionType, PhysicsWorld, QueryFilter, RVec3, Shape,
 };
 use serde::Deserialize;
@@ -47,6 +47,7 @@ const DRIVER_HALF: [f32; 3] = [0.2, 0.35, 0.15];
 const DRIVER_MASS: f32 = 75.0;
 const SEAT_BREAKS: f32 = 9000.0;
 const SEAT_TWIST: f32 = 3000.0;
+const SEAT_SETTLE: u32 = 30;
 /// Thrown: back on your feet once the body has been slower than this for `STILL_FOR` s.
 const STILL: f32 = 1.2;
 const STILL_FOR: f32 = 0.6;
@@ -134,6 +135,10 @@ struct Seat {
     obj: usize,
     weld: ConstraintId<FixedConstraint>,
     recent: VecDeque<(f32, f32)>,
+    /// Ticks since getting in: the weld is not judged for the first `SEAT_SETTLE`, while
+    /// the body settles into the seat (getting in while pressed against the car once read
+    /// 17 kN and threw the driver at once).
+    age: u32,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -269,59 +274,6 @@ impl Game {
                 }],
             );
         }
-        // Abandoned cars: a body, a cabin and four wheels in one rigid compound, 1,150 kg.
-        let car_parts: [([f32; 3], [f32; 3], &str); 6] = [
-            ([0.0, 0.66, 0.0], [2.2, 0.32, 0.9], ""),
-            ([-0.25, 1.24, 0.0], [1.15, 0.27, 0.82], "glass"),
-            ([1.4, 0.32, 0.82], [0.34, 0.32, 0.17], "tyre"),
-            ([1.4, 0.32, -0.82], [0.34, 0.32, 0.17], "tyre"),
-            ([-1.4, 0.32, 0.82], [0.34, 0.32, 0.17], "tyre"),
-            ([-1.4, 0.32, -0.82], [0.34, 0.32, 0.17], "tyre"),
-        ];
-        let shapes: Vec<Shape> = car_parts
-            .iter()
-            .map(|(_, h, _)| Shape::new_box(Vec3::from(*h).into()))
-            .collect::<Result<_, _>>()?;
-        let children: Vec<CompoundChild> = car_parts
-            .iter()
-            .zip(&shapes)
-            .map(|((at, _, _), shape)| CompoundChild {
-                shape,
-                position: Vec3::from(*at).into(),
-                rotation: Quat::IDENTITY.into(),
-                user_data: 0,
-            })
-            .collect();
-        let car_shape = Shape::new_compound(&children)?;
-        for car in game.city.cars.clone() {
-            let rot = Quat::from_rotation_y(car.yaw);
-            let body = game.world.create_body(
-                &car_shape,
-                &BodySettings::new_dynamic()
-                    .position(v3(car.at))
-                    .rotation(rot.into())
-                    .mass(1150.0)
-                    .friction(0.7),
-            )?;
-            // Jolt puts a compound's body at its centre of mass: the parts are drawn from
-            // where the body really is.
-            let (bp, br) = pose(&game.world, body).ok_or("a car body")?;
-            let parts = car_parts
-                .iter()
-                .map(|(at, h, s)| {
-                    let world_at = car.at + rot * Vec3::from(*at);
-                    let slot = if s.is_empty() { car.slot.as_str() } else { s };
-                    Vis {
-                        kind: "box",
-                        dims: *h,
-                        at: br.inverse() * (world_at - bp),
-                        rot: br.inverse() * rot,
-                        colour: json!({"s": slot}),
-                    }
-                })
-                .collect();
-            game.add_obj(Some(body), None, parts);
-        }
         // The jeeps and the motorbikes, parked; a bike with no rider falls over.
         for p in game.city.parked.clone() {
             let mut file = vehicle::load(&root.join(vehicle::model_path(p.model)))
@@ -330,7 +282,26 @@ impl Game {
                 file.engine.torque *= CAR_TORQUE;
             }
             let group = 1 + game.vehs.len() as u32;
-            game.spawn_vehicle(p.model, file, group, p.at, p.heading, false)?;
+            game.spawn_vehicle(p.model, file, group, p.at, p.heading, false, None)?;
+        }
+        // The city's abandoned cars, every one drivable (the owner, 2026-10-31): a sedan each,
+        // in the car's own paint, facing the way it was left.
+        for car in game.city.cars.clone() {
+            let mut file = vehicle::load(&root.join(vehicle::model_path("sedan")))
+                .map_err(|e| e.join("; "))?;
+            file.engine.torque *= CAR_TORQUE;
+            let fwd = Quat::from_rotation_y(car.yaw) * Vec3::X;
+            let heading = fwd.x.atan2(fwd.z).to_degrees();
+            let group = 1 + game.vehs.len() as u32;
+            game.spawn_vehicle(
+                "sedan",
+                file,
+                group,
+                car.at,
+                heading,
+                false,
+                Some(car.slot.clone()),
+            )?;
         }
         println!(
             "play: seed {seed}, {} solid parts, {} lights, {} crates, {} cars, {} vehicles",
@@ -382,6 +353,7 @@ impl Game {
         at: Vec3,
         heading: f32,
         rider: bool,
+        paint: Option<String>,
     ) -> Result<usize, Box<dyn std::error::Error>> {
         let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
         let built = vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
@@ -395,6 +367,14 @@ impl Game {
             .filter(|p| p.id.contains("windscreen"))
             .map(|p| p.body)
             .collect();
+        // A car's paint goes on its paint panels.
+        const PAINTED: [&str; 5] = ["side_l", "side_r", "hood", "trunk", "roof"];
+        let painted: Vec<BodyId> = built
+            .panels
+            .iter()
+            .filter(|p| PAINTED.contains(&p.id.as_str()))
+            .map(|p| p.body)
+            .collect();
         for (handle, t) in rec.tracked().into_iter().enumerate() {
             let (kind, dims) = match t.kind {
                 Kind::Cylinder => ("cyl", t.dims),
@@ -402,6 +382,8 @@ impl Game {
             };
             let colour = if t.body.is_some_and(|b| glass.contains(&b)) {
                 json!({"p": t.colour, "glass": true})
+            } else if let (Some(s), true) = (&paint, t.body.is_some_and(|b| painted.contains(&b))) {
+                json!({"s": s})
             } else {
                 json!({"p": t.colour})
             };
@@ -753,13 +735,29 @@ impl Game {
             let file = vehicle::load(&repo_root().join(vehicle::model_path(model)))
                 .map_err(|e| e.join("; "))?;
             self.despawn_vehicle(slot);
-            self.spawn_vehicle(model, file, group, Vec3::new(p.x, 0.0, p.z), heading, true)?;
+            self.spawn_vehicle(
+                model,
+                file,
+                group,
+                Vec3::new(p.x, 0.0, p.z),
+                heading,
+                true,
+                None,
+            )?;
             let head = self.panel_obj(slot, "rider_head");
             self.players[k].eye = head;
         } else {
             let v = &self.vehs[slot];
             let (cp, cr) = pose(&self.world, v.built.chassis).ok_or("no chassis")?;
-            let at = cp + cr * Vec3::from(SEAT);
+            // On the left seat (the file's `seat_l`), or where the jeep's is.
+            let seat = v
+                .file
+                .panels
+                .iter()
+                .find(|p| p.id == "seat_l")
+                .map(|p| Vec3::from(p.at) + Vec3::Y * (p.size[1] / 2.0 + DRIVER_HALF[1]))
+                .unwrap_or(Vec3::from(SEAT));
+            let at = cp + cr * seat;
             let table = GroupFilterTableBuilder::new(1)?.build();
             let collision = CollisionGroup::new(&table, v.group, 0)?;
             let body = self.world.create_body(
@@ -794,6 +792,7 @@ impl Game {
                 obj,
                 weld,
                 recent: VecDeque::new(),
+                age: 0,
             });
             self.players[k].eye = Some(obj);
         }
@@ -885,6 +884,10 @@ impl Game {
         let Some(seat) = self.vehs[slot].seat.as_mut() else {
             return;
         };
+        seat.age += 1;
+        if seat.age < SEAT_SETTLE {
+            return;
+        }
         let Ok(c) = self.world.constraint(seat.weld) else {
             return;
         };
@@ -1210,6 +1213,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         binds[0].rsplit(':').next().unwrap_or("?")
     );
     let mut next = Instant::now();
+    let mut stepping = Duration::ZERO;
     let dt = Duration::from_secs_f32(DT);
     loop {
         loop {
@@ -1227,7 +1231,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Err(_) => break,
             }
         }
+        let t0 = Instant::now();
         game.step();
+        stepping += t0.elapsed();
+        if game.tick % 1800 == 0 {
+            println!(
+                "play: {:.2} ms a step over the last 30 s, {} players",
+                stepping.as_secs_f64() * 1000.0 / 1800.0,
+                game.players.len()
+            );
+            stepping = Duration::ZERO;
+        }
         if game.tick % SNAPSHOT_EVERY == 0 && !game.players.is_empty() {
             let changes = game.changes();
             let snap = game.snapshot();
