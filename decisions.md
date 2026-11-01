@@ -483,3 +483,24 @@ main roads (moonlight, street lighting that carries further), with dark alleys k
 - **Zombies hit too hard:** "you go flying too far".
 - **Run over:** "hitting a zombie with a car going fast should basically gib the zombie".
 - **Zombies are all green,** a dim grey-green.
+
+### D-22 · Fifth playtest: cars, gears, steps, the tool switcher, the pistol; one service · owner's notes, 2026-11-01
+
+- **One service:** the lab, the game design and the game itself run as a service that stays
+  up through reboots and sessions (done: the gorymatter user service, `/hub`).
+- **Cars** do not feel heavy enough; tipping round corners is good but should not be easy;
+  crumple and damage, BeamNG-like soft body but not full replicas of real cars, not just
+  falling apart; shock absorbers that get up kerbs better.
+- **Mouse steering** stays tied to the mouse: it does not drift back to the middle.
+- **Braking** moving forward bites harder ("pressing D", taken to mean S, the brake key).
+- **Manual gears** for the motorbike and every car, paddle shifting with no clutch, with
+  matching sounds.
+- **Zombies and steps:** they fail to walk up the sidewalk's step, which makes a 4-inch step
+  too safe. Train them on steps; bring in all the kept models and trainings and randomize
+  them for variety.
+- **The tool switcher,** number keys: 1 hands, or a gun once one is picked up; 2 the sword
+  wand; 3 the gravity wand (grab at the point it touches, add to inventory); 4 the
+  contraption wand (several things selected and frozen together, templates); 5 the
+  connector wand (joints, rope); 6 dark magic; 7 world editing. You start with hands and the
+  wand on you; the pistol, with iron sights and limited ammo, is what lies on the spell
+  circle now.

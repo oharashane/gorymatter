@@ -106,6 +106,15 @@ const BLADE_SHRINK: f32 = 0.1;
 const TAP_TICKS: u32 = 15;
 const STRIKE_AGAIN: u64 = 20;
 const BLADE_KNOCK: f32 = 500.0;
+/// The pistol (D-22): `MAG` rounds a magazine and `SPARE` more, a shot at most every
+/// `FIRE_TICKS`, a reload `RELOAD_TICKS`; a bullet reaches `SHOT_REACH` m and pushes what it
+/// hits with `SHOT_PUSH` N·s.
+const MAG: u32 = 12;
+const SPARE: u32 = 24;
+const FIRE_TICKS: u64 = 9;
+const RELOAD_TICKS: u64 = 90;
+const SHOT_REACH: f32 = 120.0;
+const SHOT_PUSH: f32 = 45.0;
 /// Hits heard (D-21): a loose thing's speed changing by more than `HIT_DV` m/s in a tick and
 /// its momentum by more than `HIT_IMPULSE` N·s (a zombie's foot jolting as it walks is not
 /// heard; a body hitting the road is).
@@ -143,6 +152,7 @@ const BIKE_FAST_KMH: f32 = 90.0;
 /// Cars in the game pull harder than the lab's files (the owner, 2026-10-31: "the motorcycles
 /// and cars should be able to go faster"); the files stay as the lab measured them.
 const CAR_TORQUE: f32 = 1.8;
+const BRAKES: f32 = 2.5;
 /// A bike leaning further than this, radians, has fallen: E stands it up again.
 const FALLEN_LEAN: f32 = 0.9;
 const BIKE_LEAN: f32 = 0.7;
@@ -178,9 +188,13 @@ struct Input {
     /// Left clicks so far: the sword slashes once for each, however short the click.
     #[serde(default)]
     clicks: u32,
-    /// Tool switches asked for (Q).
+    /// The tool in hand by number key (D-22): 1 hands (or the pistol, once you have one),
+    /// 2 the wand's sword, 3 its gravity beam, 4 to 7 the wand's powers to come. 0: no change.
     #[serde(default)]
-    tool: u32,
+    slot: u8,
+    /// Reloads asked for (R).
+    #[serde(default)]
+    reloads: u32,
     /// The wheel since the last input, notches (positive pushes the beam's hold out).
     #[serde(default)]
     reel: f32,
@@ -283,7 +297,13 @@ struct Player {
     released: Option<(BodyId, u64)>,
     /// The wand, once found, and which of its powers is out.
     wand: Option<Tool>,
-    tools: u32,
+    /// The number key in hand, the pistol if you carry it, and its timing: when it may fire
+    /// next, when a reload ends (0: none), the reloads seen.
+    slot: u8,
+    gun: Option<Gun>,
+    fire_at: u64,
+    reload_at: u64,
+    reloads: u32,
     /// The beam's hold distance, metres.
     hold: f32,
     /// After a throw, nothing is grabbed until the grab is let go (else the button still held
@@ -327,6 +347,8 @@ struct Game {
     kit: Option<ZombieKit>,
     /// The wand where it lies, until someone picks it up.
     wand_obj: Option<usize>,
+    /// The rounds in the pistol lying in the world.
+    gun_lying: Gun,
     /// Limbs cut off, lying where they fell.
     pieces: Vec<h::Body>,
     /// Players' bodies where they died (they stay, D-18).
@@ -342,6 +364,13 @@ struct Game {
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
 /// long as the server, so the brains borrow them for good.
+/// A pistol's rounds: in the magazine and spare.
+#[derive(Clone, Copy)]
+struct Gun {
+    mag: u32,
+    spare: u32,
+}
+
 struct ZombieKit {
     skills: brain::Skills<&'static Policy>,
     side: Option<&'static brain::Side<'static>>,
@@ -550,6 +579,10 @@ impl Game {
             zrec: Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002),
             kit: None,
             wand_obj: None,
+            gun_lying: Gun {
+                mag: MAG,
+                spare: SPARE,
+            },
             pieces: Vec::new(),
             corpses: Vec::new(),
             events: Vec::new(),
@@ -583,9 +616,7 @@ impl Game {
         for p in game.city.parked.clone() {
             let mut file = vehicle::load(&root.join(vehicle::model_path(p.model)))
                 .map_err(|e| e.join("; "))?;
-            if file.kind != "bike" {
-                file.engine.torque *= CAR_TORQUE;
-            }
+            tune(&mut file);
             let group = 1 + game.vehs.len() as u32;
             game.spawn_vehicle(p.model, file, group, p.at, p.heading, false, None)?;
         }
@@ -594,7 +625,7 @@ impl Game {
         for car in game.city.cars.clone() {
             let mut file = vehicle::load(&root.join(vehicle::model_path("sedan")))
                 .map_err(|e| e.join("; "))?;
-            file.engine.torque *= CAR_TORQUE;
+            tune(&mut file);
             let fwd = Quat::from_rotation_y(car.yaw) * Vec3::X;
             let heading = fwd.x.atan2(fwd.z).to_degrees();
             let group = 1 + game.vehs.len() as u32;
@@ -642,10 +673,16 @@ impl Game {
     }
 
     fn place_wand(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        self.gun_lying = Gun {
+            mag: MAG,
+            spare: SPARE,
+        };
         self.place_wand_at(None)
     }
 
-    /// The wand lying at `at` (where its holder died), or on the spell circle.
+    /// The pistol lying at `at` (where its holder died), or on the spell circle (D-22: you
+    /// carry the wand from the start; the pistol is what is found). Its rounds are
+    /// `gun_lying`.
     fn place_wand_at(&mut self, at: Option<Vec3>) -> Result<(), Box<dyn std::error::Error>> {
         // PLAY_WAND_NEAR puts it beside the start, for tests.
         let c = if let Some(a) = at {
@@ -658,25 +695,26 @@ impl Game {
             self.city.crystal.unwrap_or(self.city.spawn)
         };
         let body = self.world.create_body(
-            &Shape::new_box(oxijolt::Vec3::new(0.025, 0.025, 0.24))?,
+            &Shape::new_box(oxijolt::Vec3::new(0.02, 0.07, 0.11))?,
             &BodySettings::new_dynamic()
                 .position(RVec3::new(c[0], 0.3, c[2] + 0.4))
-                .rotation(Quat::from_rotation_y(0.6).into())
-                .mass(0.5)
+                .rotation((Quat::from_rotation_y(0.6) * Quat::from_rotation_z(1.5)).into())
+                .mass(1.0)
                 .friction(0.8),
         )?;
         let id = self.add_obj(
             Some(body),
             None,
-            // drawn as the wand in the hand is, its crystal toward +z
+            // drawn as the pistol in the hand is, its muzzle toward -z
             vec![Vis {
                 kind: "box",
-                dims: [0.025, 0.025, 0.24],
+                dims: [0.02, 0.07, 0.11],
                 at: Vec3::ZERO,
                 rot: Quat::IDENTITY,
-                colour: json!({"p": 6, "wand": true}),
+                colour: json!({"p": 6, "gun": true}),
             }],
         );
+        self.objs[id].mat = "metal";
         self.wand_obj = Some(id);
         Ok(())
     }
@@ -978,8 +1016,11 @@ impl Game {
             }
         }
         self.corpses.push(body);
-        if self.players[k].wand.take().is_some() && self.wand_obj.is_none() {
-            let _ = self.place_wand_at(Some(feet + Vec3::Y * 0.3));
+        if let Some(gun) = self.players[k].gun.take() {
+            if self.wand_obj.is_none() {
+                self.gun_lying = gun;
+                let _ = self.place_wand_at(Some(feet + Vec3::Y * 0.3));
+            }
         }
         let p = &mut self.players[k];
         p.held = None;
@@ -1257,7 +1298,11 @@ impl Game {
             thrown: 0,
             released: None,
             wand: None,
-            tools: 0,
+            slot: 1,
+            gun: None,
+            fire_at: 0,
+            reload_at: 0,
+            reloads: 0,
             hold: 0.0,
             latched: false,
             ext: 0.0,
@@ -1280,7 +1325,7 @@ impl Game {
         };
         self.exit_vehicle(k);
         let p = self.players.remove(k);
-        if p.wand.is_some() && self.wand_obj.is_none() {
+        if p.gun.is_some() && self.wand_obj.is_none() {
             let _ = self.place_wand();
         }
         if let Some(c) = p.character {
@@ -1642,17 +1687,22 @@ impl Game {
             -yaw.cos() * pitch.cos(),
         );
         // Q switches the wand's power; the sword has its own code (`sword`).
-        if input.tool != self.players[k].tools {
-            self.players[k].tools = input.tool;
-            if let Some(t) = self.players[k].wand {
-                self.players[k].wand = Some(if t == Tool::Beam {
-                    Tool::Sword
-                } else {
-                    Tool::Beam
-                });
-                self.players[k].held = None;
-                self.players[k].released = None;
-            }
+        // the number keys (D-22): the wand's power follows the slot
+        if input.slot != 0 && input.slot != self.players[k].slot {
+            let p = &mut self.players[k];
+            p.slot = input.slot;
+            p.wand = match p.slot {
+                2 => Some(Tool::Sword),
+                3 => Some(Tool::Beam),
+                _ => None,
+            };
+            p.held = None;
+            p.released = None;
+            p.reload_at = 0;
+        }
+        if self.players[k].slot == 1 && self.players[k].gun.is_some() {
+            self.pistol(k, eye, look);
+            return;
         }
         if self.players[k].wand == Some(Tool::Sword) {
             self.sword(k, eye, look);
@@ -1757,6 +1807,132 @@ impl Game {
             bm.activate();
             let _ = bm.add_impulse(impulse.into());
             let _ = bm.set_angular_velocity((spin * 0.85).into());
+        }
+    }
+
+    /// The pistol in hand (D-22): a shot each click, at most every `FIRE_TICKS`, while the
+    /// magazine has rounds; R fills it from the spares over `RELOAD_TICKS`.
+    fn pistol(&mut self, k: usize, eye: Vec3, look: Vec3) {
+        let input = self.players[k].input;
+        let tick = self.tick;
+        let id = self.players[k].id;
+        let p = &mut self.players[k];
+        let mut gun = p.gun.expect("a pistol in hand");
+        let mut events: Vec<(&str, Value)> = Vec::new();
+        if input.reloads != p.reloads {
+            p.reloads = input.reloads;
+            if gun.mag < MAG && gun.spare > 0 && p.reload_at == 0 {
+                p.reload_at = tick + RELOAD_TICKS;
+                events.push(("reload", json!({"by": id})));
+            }
+        }
+        if p.reload_at != 0 && tick >= p.reload_at {
+            let n = (MAG - gun.mag).min(gun.spare);
+            gun.mag += n;
+            gun.spare -= n;
+            p.reload_at = 0;
+            events.push((
+                "reloaded",
+                json!({"by": id, "mag": gun.mag, "spare": gun.spare}),
+            ));
+        }
+        let mut shoot = false;
+        if input.clicks != p.clicks {
+            p.clicks = input.clicks;
+            if p.reload_at == 0 && tick >= p.fire_at {
+                if gun.mag == 0 {
+                    events.push(("dry", json!({"by": id})));
+                } else {
+                    gun.mag -= 1;
+                    p.fire_at = tick + FIRE_TICKS;
+                    shoot = true;
+                }
+            }
+        }
+        p.gun = Some(gun);
+        p.clicks = input.clicks;
+        for (kind, more) in events {
+            self.event(kind, eye, more);
+        }
+        if !shoot {
+            return;
+        }
+        let ray = oxijolt::RayCast::new(v3(eye), (look * SHOT_REACH).into());
+        let hit = self
+            .world
+            .cast_ray(&ray, &QueryFilter::new())
+            .ok()
+            .flatten();
+        let to = hit.map_or(eye + look * SHOT_REACH, |h| {
+            eye + look * SHOT_REACH * h.fraction
+        });
+        self.event(
+            "shot",
+            eye + look * 0.4,
+            json!({"by": id, "to": [to.x, to.y, to.z], "mag": gun.mag, "spare": gun.spare}),
+        );
+        if let Some(h) = hit {
+            self.shot_hit(h.body, to, look, id);
+        }
+    }
+
+    /// A bullet arrives at `at` on `body`, travelling along `dir`: a zombie's head comes off;
+    /// any other part of it, and anything loose, is knocked with `SHOT_PUSH` N·s; a
+    /// windscreen breaks; the rest only sparks.
+    fn shot_hit(&mut self, body: BodyId, at: Vec3, dir: Vec3, by: u32) {
+        let zombie = self.zombies.iter().enumerate().find_map(|(z, zb)| {
+            zb.body
+                .parts
+                .iter()
+                .position(|&p| p == body)
+                .map(|i| (z, i))
+        });
+        if let Some((z, part)) = zombie {
+            if self.zombies[z].body.spec.parts[part].cut {
+                return;
+            }
+            if part == h::HEAD {
+                self.event(
+                    "cut",
+                    at,
+                    json!({"part": "head", "dir": [dir.x, dir.y, dir.z], "by": by}),
+                );
+                if let Err(e) = self.cut_zombie(z, h::HEAD) {
+                    eprintln!("play: a head shot: {e}");
+                }
+                return;
+            }
+            self.event("strike", at, json!({"flesh": true, "by": by}));
+        } else {
+            let mut glass = None;
+            for v in self.vehs.iter_mut() {
+                if let Some(p) = v
+                    .built
+                    .panels
+                    .iter_mut()
+                    .find(|p| p.body == body && p.id.contains("windscreen"))
+                {
+                    if let Some(m) = p.weld.take() {
+                        let _ = match m {
+                            Mount::Weld(c) => self.world.remove_constraint(c),
+                            Mount::Crush(c) => self.world.remove_constraint(c),
+                        };
+                    }
+                    glass = Some(p.id.clone());
+                    break;
+                }
+            }
+            match glass {
+                Some(panel) => self.event("tear", at, json!({"panel": panel, "by": by})),
+                None => self.event("ricochet", at, json!({"by": by})),
+            }
+        }
+        if let Ok(mut b) = self.world.body_mut(body) {
+            if b.motion_type() == MotionType::Dynamic {
+                b.activate();
+                let _ =
+                    b.add_impulse_at_point((dir * SHOT_PUSH).into(), RVec3::new(at.x, at.y, at.z));
+            }
         }
     }
 
@@ -2059,8 +2235,15 @@ impl Game {
                     if lies.is_some_and(|p| p.distance(at) < WAND_REACH + 0.6) {
                         self.remove_obj(w);
                         self.wand_obj = None;
-                        self.players[k].wand = Some(Tool::Beam);
-                        println!("play: player {} has the wand", self.players[k].id);
+                        let gun = self.gun_lying;
+                        self.players[k].gun = Some(gun);
+                        println!("play: player {} has the pistol", self.players[k].id);
+                        let id = self.players[k].id;
+                        self.event(
+                            "gun",
+                            at,
+                            json!({"by": id, "mag": gun.mag, "spare": gun.spare}),
+                        );
                         return;
                     }
                 }
@@ -2091,8 +2274,9 @@ impl Game {
             let fwd = r * Vec3::Z;
             let heading = fwd.x.atan2(fwd.z).to_degrees();
             let (model, group) = (self.vehs[slot].model, self.vehs[slot].group);
-            let file = vehicle::load(&repo_root().join(vehicle::model_path(model)))
+            let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model)))
                 .map_err(|e| e.join("; "))?;
+            tune(&mut file);
             self.despawn_vehicle(slot);
             self.spawn_vehicle(
                 model,
@@ -2430,10 +2614,11 @@ impl Game {
                 out.extend(f.to_le_bytes());
             }
             // the wand (0 none, 1 beam, 2 sword) and what the hands or beam hold
-            out.push(match p.wand {
-                None => 0,
-                Some(Tool::Beam) => 1,
-                Some(Tool::Sword) => 2,
+            out.push(match (p.slot == 1 && p.gun.is_some(), p.wand) {
+                (true, _) => 3,
+                (_, None) => 0,
+                (_, Some(Tool::Beam)) => 1,
+                (_, Some(Tool::Sword)) => 2,
             });
             let held = p
                 .held
@@ -2532,7 +2717,12 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
     };
     let (status, body, kind, location): (&str, Vec<u8>, &str, Option<&str>) = match path {
         "/" => file(page.to_path_buf(), "text/html; charset=utf-8"),
-        "/hub" | "/hub/" => ("200 OK", HUB.as_bytes().to_vec(), "text/html; charset=utf-8", None),
+        "/hub" | "/hub/" => (
+            "200 OK",
+            HUB.as_bytes().to_vec(),
+            "text/html; charset=utf-8",
+            None,
+        ),
         "/design" | "/design/" => ("302 Found", Vec::new(), "text/plain", Some(DESIGN_URL)),
         "/lab" => ("302 Found", Vec::new(), "text/plain", Some("/lab/")),
         "/lab/" => file(demo.join("player/index.html"), "text/html; charset=utf-8"),
@@ -2686,6 +2876,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             next = now;
         }
     }
+}
+
+/// The game's own feel on a vehicle file: cars' engines stronger (the owner, 2026-10-31:
+/// faster), every vehicle's brakes `BRAKES` times stronger (D-22: braking moving forward
+/// should bite harder).
+fn tune(file: &mut VehicleFile) {
+    if file.kind != "bike" {
+        file.engine.torque *= CAR_TORQUE;
+    }
+    file.wheels.brake *= BRAKES;
 }
 
 /// What a vehicle is drawn with that its physics does not have: a sedan's side windows and the
@@ -2986,6 +3186,63 @@ mod tests {
         assert!(
             walking == 0 && wood >= 1,
             "{walking} hits heard from zombies walking; {wood} from a crate dropped 3 m"
+        );
+    }
+
+    #[test]
+    fn a_pistol_shot_to_the_head_takes_it() {
+        let mut g = face_to_face(4.0);
+        g.players[0].wand = None;
+        g.players[0].gun = Some(Gun {
+            mag: MAG,
+            spare: SPARE,
+        });
+        let z = State::read(&g.world, &g.zombies.last().expect("a zombie").body).pos[h::HEAD];
+        aim_at(&mut g, z);
+        g.events.clear();
+        g.players[0].input.clicks += 1;
+        g.step();
+        let heads = g
+            .events
+            .iter()
+            .filter(|e| e["k"] == "cut" && e["part"] == "head")
+            .count();
+        let shots = g.events.iter().filter(|e| e["k"] == "shot").count();
+        assert!(
+            shots == 1 && heads == 1,
+            "{shots} shots, {heads} heads; events: {:?}",
+            g.events
+        );
+    }
+
+    #[test]
+    fn a_magazine_runs_dry_and_r_fills_it() {
+        let mut g = face_to_face(20.0);
+        g.players[0].wand = None;
+        g.players[0].gun = Some(Gun {
+            mag: MAG,
+            spare: SPARE,
+        });
+        g.players[0].input.pitch = -0.5;
+        g.events.clear();
+        for _ in 0..14 {
+            g.players[0].input.clicks += 1;
+            for _ in 0..FIRE_TICKS {
+                g.step();
+            }
+        }
+        let shots = g.events.iter().filter(|e| e["k"] == "shot").count();
+        let dry = g.events.iter().filter(|e| e["k"] == "dry").count();
+        g.players[0].input.reloads += 1;
+        for _ in 0..RELOAD_TICKS + 2 {
+            g.step();
+        }
+        let gun = g.players[0].gun.expect("the pistol");
+        assert!(
+            shots == 12 && dry == 2 && gun.mag == MAG && gun.spare == SPARE - MAG,
+            "{shots} shots, {dry} dry clicks, then {} in the magazine, {} spare",
+            gun.mag,
+            gun.spare
         );
     }
 
