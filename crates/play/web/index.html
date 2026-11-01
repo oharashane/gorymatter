@@ -715,7 +715,7 @@ document.addEventListener('pointerlockchange', () => { lockEl.hidden = document.
 // the hands: hold the left button to grab what you look at; the right button hurls it (Shift: tosses)
 document.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) return;
-  if (e.button === 0) grabbing = true;
+  if (e.button === 0) { grabbing = true; if (myTool === 2 && performance.now() - slashAt > 260) slashAt = performance.now(); }
   if (e.button === 2) throws++;
 });
 document.addEventListener('mouseup', (e) => { if (e.button === 0) grabbing = false; });
@@ -792,6 +792,7 @@ const beamLine = new T.Line(beamGeo, new T.LineBasicMaterial({ color: 0x9fe8ff, 
 beamLine.frustumCulled = false; beamLine.visible = false;
 scene.add(beamLine);
 const tipW = new T.Vector3(), aimEnd = new T.Vector3(), fwd = new T.Vector3();
+let myTool = 0, slashAt = -1e9;
 const reach = new T.Raycaster(), centre = new T.Vector2(0, 0);
 const tmpP = new T.Vector3(), tmpQ = new T.Quaternion(), tmpE = new T.Euler(0, 0, 0, 'YXZ'), lookQ = new T.Quaternion(), offV = new T.Vector3();
 let frameN = 0;
@@ -849,6 +850,11 @@ function render(dt) {
   }
   // the wand: in view when you have it and are on foot; the beam's line shows where it points
   const hasWand = me && me.mode === 0 && me.tool > 0;
+  myTool = hasWand ? me.tool : 0;
+  // the slash, as the server swings it: right to left in a quarter second
+  const st = (performance.now() - slashAt) / 250;
+  wand.rotation.set(0.55, 0.15, 0);
+  if (myTool === 2 && st >= 0 && st <= 1) { wand.rotation.y = 0.15 + 1.2 - 2.4 * st; wand.rotation.x = 0.25; }
   wand.visible = !!hasWand;
   blade.visible = bladeGlow.visible = !!hasWand && me.tool === 2;
   tipLight.intensity = hasWand ? (me.tool === 2 ? 1.6 : 0.7) : 0;
@@ -947,7 +953,7 @@ camera.lookAt(0, 0, 0);
 resize();
 connect();
 requestAnimationFrame(frame);
-window.__play = { you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, moon: (t) => { moonT = t; }, tool: () => tools++, wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyE') acts++; if (code === 'Space') jumps++; } };
+window.__play = { you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { grabbing = true; slashAt = performance.now(); setTimeout(() => { grabbing = false; }, 120); }, tool: () => tools++, wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyE') acts++; if (code === 'Space') jumps++; } };
 
 })();
 </script>

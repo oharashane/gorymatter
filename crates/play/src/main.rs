@@ -85,6 +85,14 @@ const BEAM_FORCE: f32 = 20000.0;
 const FLING: f32 = 30.0;
 const FLING_MOST: f32 = 8000.0;
 const WAND_REACH: f32 = 2.5;
+/// The wand's sword (D-18: cutting is a wand spell): a left click slashes right to left over
+/// `SLASH_TICKS`, the blade from `BLADE_FROM` to `BLADE_TO` m out of the hand; what it sweeps
+/// through is cut (a zombie's limb, a vehicle panel's weld) or knocked along, at most
+/// `BLADE_KNOCK` N·s.
+const SLASH_TICKS: u32 = 15;
+const BLADE_FROM: f32 = 0.3;
+const BLADE_TO: f32 = 1.35;
+const BLADE_KNOCK: f32 = 500.0;
 /// The motorbike from the keyboard: W holds it at a city speed, and A/D build the lean up to
 /// a share of the rider's most, so a key press asks for a turn, not a fall. Full lean at full
 /// throttle laid the bike down at 74 km/h (2026-10-31); 60% at 45 km/h turned about 20° a
@@ -227,6 +235,12 @@ struct Player {
     /// After a throw, nothing is grabbed until the grab is let go (else the button still held
     /// catches what was just thrown).
     latched: bool,
+    /// The sword: ticks left in the slash, the blade's points last tick, what it has cut this
+    /// slash, and whether the button was down last tick.
+    slash: u32,
+    blade: Option<Vec<Vec3>>,
+    struck: Vec<BodyId>,
+    grab_was: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -253,6 +267,8 @@ struct Game {
     kit: Option<ZombieKit>,
     /// The wand where it lies, until someone picks it up.
     wand_obj: Option<usize>,
+    /// Limbs cut off, lying where they fell.
+    pieces: Vec<h::Body>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -266,10 +282,90 @@ struct ZombieKit {
 
 struct Zombie {
     body: h::Body,
-    brain: brain::Brain<'static>,
+    /// None once its head is off: it lies where it fell.
+    brain: Option<brain::Brain<'static>>,
     /// Ticks left on the standing controller after spawning, then the brain drives.
     settle: u32,
     stand: Target,
+}
+
+/// A cut zombie's crawl policy, loaded once per model and kept.
+fn crawl_policy(model: &str) -> Result<&'static Policy, Box<dyn std::error::Error>> {
+    use std::sync::{Mutex, OnceLock};
+    static LOADED: OnceLock<Mutex<HashMap<String, &'static Policy>>> = OnceLock::new();
+    let map = LOADED.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut map = map.lock().map_err(|_| "crawl policies poisoned")?;
+    if let Some(p) = map.get(model) {
+        return Ok(p);
+    }
+    let path = repo_root().join(format!("policies/{model}/crawl.gmpl"));
+    let policy: &'static Policy = Box::leak(Box::new(Policy::load(&path)?));
+    map.insert(model.to_string(), policy);
+    Ok(policy)
+}
+
+/// A body rebuilt as `spec` (`lost` its newly cut parts), in the pose it is in, moving as it
+/// moved, motors off; each piece cut off (a lost part whose parent stays, with the lost parts
+/// below it) falls as a ragdoll of its own, the rest of its skeleton there but cut, so a leg
+/// keeps its knee (gmat's `cut`, with the spec given rather than a model file's).
+fn cut_body(
+    world: &mut PhysicsWorld,
+    old: &h::Body,
+    spec: Arc<h::Spec>,
+    lost: &[usize],
+) -> Result<(h::Body, Vec<h::Body>), Box<dyn std::error::Error>> {
+    let pose = world.ragdoll(old.id)?.pose();
+    let mut moving = Vec::with_capacity(old.parts.len());
+    for &p in &old.parts {
+        let b = world.body(p)?;
+        moving.push((
+            Vec3::from(b.linear_velocity()),
+            Vec3::from(b.angular_velocity()),
+        ));
+    }
+    world.remove_ragdoll(old.id)?;
+    let set_moving = |world: &mut PhysicsWorld, body: &h::Body| {
+        for (&p, (v, w)) in body.parts.iter().zip(&moving) {
+            if let Ok(mut b) = world.body_mut(p) {
+                let _ = b.set_linear_velocity((*v).into());
+                let _ = b.set_angular_velocity((*w).into());
+            }
+        }
+    };
+    let settings = h::settings_for(&spec, 1.0, true);
+    let body = h::spawn_posed(world, spec, &settings, &pose)?;
+    set_moving(world, &body);
+    let parent = |i: usize| h::PARTS[i].parent.map(|p| p as usize);
+    let below = |mut i: usize, top: usize| loop {
+        if i == top {
+            return true;
+        }
+        match parent(i) {
+            Some(p) => i = p,
+            None => return false,
+        }
+    };
+    let mut fallen = Vec::new();
+    for &top in lost
+        .iter()
+        .filter(|&&i| parent(i).is_none_or(|p| !lost.contains(&p)))
+    {
+        let piece: Vec<usize> = lost.iter().copied().filter(|&i| below(i, top)).collect();
+        let mut rest = (*old.spec).clone();
+        for (i, p) in rest.parts.iter_mut().enumerate() {
+            if !piece.contains(&i) && !p.cut {
+                p.cut = true;
+                p.mesh = None;
+                p.mass_fraction *= h::CUT_SHARE;
+                p.strength *= h::CUT_SHARE;
+            }
+        }
+        let settings = h::settings_for(&rest, 1.0, true);
+        let b = h::spawn_posed(world, Arc::new(rest), &settings, &pose)?;
+        set_moving(world, &b);
+        fallen.push(b);
+    }
+    Ok((body, fallen))
 }
 
 fn zombie_kit(root: &Path) -> Result<ZombieKit, Box<dyn std::error::Error>> {
@@ -379,6 +475,7 @@ impl Game {
             zrec: Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002),
             kit: None,
             wand_obj: None,
+            pieces: Vec::new(),
         };
         // Crates: a metre on a side, 30 kg.
         let crate_shape = Shape::new_box(oxijolt::Vec3::new(0.5, 0.5, 0.5))?;
@@ -536,7 +633,7 @@ impl Game {
         stand.kd = 1.2;
         self.zombies.push(Zombie {
             body,
-            brain: brain::Brain::new(skills, side, Gait::Idle, Vec3::Z),
+            brain: Some(brain::Brain::new(skills, side, Gait::Idle, Vec3::Z)),
             settle: 45,
             stand,
         });
@@ -579,18 +676,24 @@ impl Game {
                 .iter()
                 .map(|t| (*t - at).with_y(0.0))
                 .min_by(|a, b| a.length().total_cmp(&b.length()));
-            match near {
-                Some(d) if d.length() < AGGRO && d.length() > 0.5 => {
-                    z.brain.wish = d.normalize();
-                    z.brain.ask(Gait::Walk);
-                }
-                _ => {
-                    z.brain.ask(Gait::Idle);
+            if let Some(br) = z.brain.as_mut().filter(|b| b.want != Gait::Crawl) {
+                match near {
+                    Some(d) if d.length() < AGGRO && d.length() > 0.5 => {
+                        br.wish = d.normalize();
+                        br.ask(Gait::Walk);
+                    }
+                    _ => {
+                        br.ask(Gait::Idle);
+                    }
                 }
             }
-            let _ = z
-                .brain
-                .tick(&mut self.world, &z.body, &state, &ground, head_up);
+            let Some(br) = z.brain.as_mut() else { continue };
+            if br.want == Gait::Crawl {
+                if let Some(d) = near.filter(|d| d.length() > 0.5) {
+                    br.wish = d.normalize();
+                }
+            }
+            let _ = br.tick(&mut self.world, &z.body, &state, &ground, head_up);
         }
     }
 
@@ -798,6 +901,10 @@ impl Game {
             tools: 0,
             hold: 0.0,
             latched: false,
+            slash: 0,
+            blade: None,
+            struck: Vec::new(),
+            grab_was: false,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         id
@@ -973,6 +1080,7 @@ impl Game {
             }
         }
         if self.players[k].wand == Some(Tool::Sword) {
+            self.sword(k, eye, look);
             return;
         }
         let beam = self.players[k].wand == Some(Tool::Beam);
@@ -1069,6 +1177,174 @@ impl Game {
             let _ = bm.add_impulse(impulse.into());
             let _ = bm.set_angular_velocity((spin * 0.85).into());
         }
+    }
+
+    /// The sword's slash: the blade swept right to left, and what it passes through.
+    fn sword(&mut self, k: usize, eye: Vec3, look: Vec3) {
+        let input = self.players[k].input;
+        let pressed = input.grab && !self.players[k].grab_was;
+        self.players[k].grab_was = input.grab;
+        if pressed && self.players[k].slash == 0 {
+            self.players[k].slash = SLASH_TICKS;
+            self.players[k].struck.clear();
+        }
+        if self.players[k].slash == 0 {
+            self.players[k].blade = None;
+            return;
+        }
+        let t = 1.0 - self.players[k].slash as f32 / SLASH_TICKS as f32;
+        let flat = look.with_y(0.0).normalize_or_zero();
+        let right = Vec3::new(-flat.z, 0.0, flat.x);
+        let hand = eye + right * 0.25 - Vec3::Y * 0.25 + flat * 0.3;
+        let dir = (Quat::from_rotation_y(1.2 - 2.4 * t) * look - Vec3::Y * 0.15).normalize();
+        let points: Vec<Vec3> = (0..=8)
+            .map(|i| hand + dir * (BLADE_FROM + (BLADE_TO - BLADE_FROM) * i as f32 / 8.0))
+            .collect();
+        let mut hits = Vec::new();
+        if let Some(prev) = &self.players[k].blade {
+            for (a, b) in prev.iter().zip(&points) {
+                let sweep = *b - *a;
+                if sweep.length() < 1e-3 {
+                    continue;
+                }
+                let ray = oxijolt::RayCast::new(v3(*a), sweep.into());
+                if let Ok(Some(hit)) = self.world.cast_ray(&ray, &QueryFilter::new()) {
+                    if !self.players[k].struck.contains(&hit.body)
+                        && !hits.iter().any(|(h, _)| *h == hit.body)
+                    {
+                        hits.push((hit.body, sweep.normalize()));
+                    }
+                }
+            }
+        }
+        self.players[k].blade = Some(points);
+        self.players[k].slash -= 1;
+        for (body, along) in hits {
+            self.players[k].struck.push(body);
+            self.strike(body, along);
+        }
+    }
+
+    /// The blade passes through `body`: a zombie loses the part, a vehicle the panel, and
+    /// anything else loose is knocked along the swing.
+    fn strike(&mut self, body: BodyId, along: Vec3) {
+        if let Some((z, part)) = self.zombies.iter().enumerate().find_map(|(z, zb)| {
+            zb.body
+                .parts
+                .iter()
+                .position(|&p| p == body)
+                .map(|i| (z, i))
+        }) {
+            if let Err(e) = self.cut_zombie(z, part) {
+                eprintln!("play: cutting a zombie: {e}");
+            }
+            return;
+        }
+        for v in self.vehs.iter_mut() {
+            if let Some(p) = v.built.panels.iter_mut().find(|p| p.body == body) {
+                if let Some(m) = p.weld.take() {
+                    let _ = match m {
+                        Mount::Weld(c) => self.world.remove_constraint(c),
+                        Mount::Crush(c) => self.world.remove_constraint(c),
+                    };
+                    println!("play: the sword cut {} off a {}", p.id, v.model);
+                }
+                return;
+            }
+        }
+        if let Ok(mut b) = self.world.body_mut(body) {
+            if b.motion_type() == MotionType::Dynamic {
+                let mass = b.mass().unwrap_or(1.0);
+                b.activate();
+                let _ = b.add_impulse((along * mass * 8.0).clamp_length_max(BLADE_KNOCK).into());
+            }
+        }
+    }
+
+    /// Cuts off part `part` of zombie `z` and what hangs from it. A head off kills it; a leg
+    /// off makes it a crawler (the one-leg or legless crawl policy); an arm off leaves it
+    /// walking on its skills. Undead, it lives without limbs (D-19).
+    fn cut_zombie(&mut self, z: usize, part: usize) -> Result<(), Box<dyn std::error::Error>> {
+        if matches!(part, h::PELVIS | h::ABDOMEN | h::CHEST) {
+            return Ok(());
+        }
+        let old_spec = self.zombies[z].body.spec.clone();
+        if old_spec.parts[part].cut {
+            return Ok(());
+        }
+        let below = |mut i: usize, top: usize| loop {
+            if i == top {
+                return true;
+            }
+            match h::PARTS[i].parent {
+                Some(p) => i = p as usize,
+                None => return false,
+            }
+        };
+        let lost: Vec<usize> = (0..h::PART_COUNT)
+            .filter(|&i| below(i, part) && !old_spec.parts[i].cut)
+            .collect();
+        let mut spec = (*old_spec).clone();
+        let names: Vec<&str> = lost.iter().map(|&i| h::PARTS[i].name).collect();
+        spec.cut(&names)?;
+        let old_parts = self.zombies[z].body.parts.clone();
+        let (body, fallen) = cut_body(
+            &mut self.world,
+            &self.zombies[z].body,
+            Arc::new(spec),
+            &lost,
+        )?;
+        // The drawn parts follow: what stays to the new body, what fell to its piece.
+        for (i, &from) in old_parts.iter().enumerate() {
+            let to = if lost.contains(&i) {
+                fallen
+                    .iter()
+                    .find(|f| !f.spec.parts[i].cut)
+                    .map(|f| f.parts[i])
+            } else {
+                Some(body.parts[i])
+            };
+            if let (Some(to), Some(o)) = (
+                to,
+                self.objs
+                    .iter_mut()
+                    .find(|o| o.alive && o.body == Some(from)),
+            ) {
+                o.body = Some(to);
+            }
+        }
+        let gone = |a: usize| body.spec.parts[a].cut;
+        let left = gone(h::THIGH_L) || gone(h::SHIN_L) || gone(h::FOOT_L);
+        let right = gone(h::THIGH_R) || gone(h::SHIN_R) || gone(h::FOOT_R);
+        let wish = self.zombies[z].brain.as_ref().map_or(Vec3::Z, |b| b.wish);
+        let brain = if part == h::HEAD {
+            println!("play: a zombie lost its head");
+            None
+        } else if left || right {
+            let crawl = crawl_policy(if left && right {
+                "city-zombie-no-legs"
+            } else {
+                "city-zombie-one-leg"
+            })?;
+            let skills = brain::Skills {
+                feet: None,
+                side: None,
+                crawl: Some(crawl),
+            };
+            println!("play: a zombie lost a leg and crawls");
+            Some(brain::Brain::new(skills, None, Gait::Crawl, wish))
+        } else {
+            let kit = self.kit.as_ref().ok_or("no zombie kit")?;
+            let mut b = brain::Brain::new(kit.skills, kit.side, Gait::Idle, wish);
+            b.down();
+            println!("play: a zombie lost an arm");
+            Some(b)
+        };
+        self.zombies[z].body = body;
+        self.zombies[z].brain = brain;
+        self.zombies[z].settle = 0;
+        self.pieces.extend(fallen);
+        Ok(())
     }
 
     fn drive(&mut self, k: usize, slot: usize) {
