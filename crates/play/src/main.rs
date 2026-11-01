@@ -74,6 +74,17 @@ const YEET_MOST: f32 = 900.0;
 const THROW_GRACE: u64 = 20;
 /// Zombies walk toward a player nearer than this, metres.
 const AGGRO: f32 = 80.0;
+/// The wand's gravity beam (D-18: the wand does what hands cannot): it takes what you look at
+/// within `BEAM_REACH` m, up to `BEAM_MOST` kg, holds it where it caught it (the wheel reels it
+/// between `BEAM_NEAR` and `BEAM_REACH` m) with at most `BEAM_FORCE` N, and flings it at
+/// `FLING` m/s, at most `FLING_MOST` N·s. Getting the wand: E within `WAND_REACH` m of it.
+const BEAM_REACH: f32 = 30.0;
+const BEAM_NEAR: f32 = 2.0;
+const BEAM_MOST: f32 = 1500.0;
+const BEAM_FORCE: f32 = 20000.0;
+const FLING: f32 = 30.0;
+const FLING_MOST: f32 = 8000.0;
+const WAND_REACH: f32 = 2.5;
 /// The motorbike from the keyboard: W holds it at a city speed, and A/D build the lean up to
 /// a share of the rider's most, so a key press asks for a turn, not a fall. Full lean at full
 /// throttle laid the bike down at 74 km/h (2026-10-31); 60% at 45 km/h turned about 20° a
@@ -116,6 +127,12 @@ struct Input {
     /// Throws asked for (right clicks); `run` held at the click makes it a yeet.
     #[serde(default)]
     throws: u32,
+    /// Tool switches asked for (Q).
+    #[serde(default)]
+    tool: u32,
+    /// The wheel since the last input, notches (positive pushes the beam's hold out).
+    #[serde(default)]
+    reel: f32,
 }
 
 enum Out {
@@ -202,6 +219,20 @@ struct Player {
     thrown: u32,
     /// What the hands let go of last, and the tick they did.
     released: Option<(BodyId, u64)>,
+    /// The wand, once found, and which of its powers is out.
+    wand: Option<Tool>,
+    tools: u32,
+    /// The beam's hold distance, metres.
+    hold: f32,
+    /// After a throw, nothing is grabbed until the grab is let go (else the button still held
+    /// catches what was just thrown).
+    latched: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Tool {
+    Beam,
+    Sword,
 }
 
 struct Game {
@@ -220,6 +251,8 @@ struct Game {
     /// What the zombies' bodies draw as: the recorder keeps their meshes.
     zrec: Recorder,
     kit: Option<ZombieKit>,
+    /// The wand where it lies, until someone picks it up.
+    wand_obj: Option<usize>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -345,6 +378,7 @@ impl Game {
             zombies: Vec::new(),
             zrec: Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002),
             kit: None,
+            wand_obj: None,
         };
         // Crates: a metre on a side, 30 kg.
         let crate_shape = Shape::new_box(oxijolt::Vec3::new(0.5, 0.5, 0.5))?;
@@ -397,6 +431,8 @@ impl Game {
                 Some(car.slot.clone()),
             )?;
         }
+        // The wand, lying on the spell circle.
+        game.place_wand()?;
         // The horde: city zombies up the street from where you start.
         game.kit = Some(zombie_kit(root)?);
         let (sx, sz) = (game.city.streets[1], game.city.streets[1]);
@@ -426,6 +462,46 @@ impl Game {
             game.zombies.len()
         );
         Ok(game)
+    }
+
+    fn place_wand(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        // PLAY_WAND_NEAR puts it beside the start, for tests.
+        let c = if std::env::var("PLAY_WAND_NEAR").is_ok() {
+            let s = self.city.spawn;
+            [s[0], s[1], s[2] + 2.0]
+        } else {
+            self.city.crystal.unwrap_or(self.city.spawn)
+        };
+        let body = self.world.create_body(
+            &Shape::new_box(oxijolt::Vec3::new(0.025, 0.025, 0.24))?,
+            &BodySettings::new_dynamic()
+                .position(RVec3::new(c[0], 0.3, c[2] + 0.4))
+                .rotation(Quat::from_rotation_y(0.6).into())
+                .mass(0.5)
+                .friction(0.8),
+        )?;
+        let id = self.add_obj(
+            Some(body),
+            None,
+            vec![
+                Vis {
+                    kind: "box",
+                    dims: [0.025, 0.025, 0.24],
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour: json!({"p": 6}),
+                },
+                Vis {
+                    kind: "box",
+                    dims: [0.035, 0.035, 0.035],
+                    at: Vec3::new(0.0, 0.0, 0.25),
+                    rot: Quat::IDENTITY,
+                    colour: json!({"p": 7, "glow": true}),
+                },
+            ],
+        );
+        self.wand_obj = Some(id);
+        Ok(())
     }
 
     fn spawn_zombie(&mut self, feet: Vec3, yaw: f32) -> Result<(), Box<dyn std::error::Error>> {
@@ -718,6 +794,10 @@ impl Game {
             held: None,
             thrown: 0,
             released: None,
+            wand: None,
+            tools: 0,
+            hold: 0.0,
+            latched: false,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         id
@@ -729,6 +809,9 @@ impl Game {
         };
         self.exit_vehicle(k);
         let p = self.players.remove(k);
+        if p.wand.is_some() && self.wand_obj.is_none() {
+            let _ = self.place_wand();
+        }
         if let Some(c) = p.character {
             let _ = self.world.remove_character(c);
         }
@@ -860,7 +943,7 @@ impl Game {
         self.hands(k);
     }
 
-    /// The hands: grab, carry, drop and throw light things near you.
+    /// The hands, or the wand's beam once you have it: grab, carry, drop and throw.
     fn hands(&mut self, k: usize) {
         let Some(cid) = self.players[k].character else {
             return;
@@ -876,10 +959,32 @@ impl Game {
             pitch.sin(),
             -yaw.cos() * pitch.cos(),
         );
+        // Q switches the wand's power; the sword has its own code (`sword`).
+        if input.tool != self.players[k].tools {
+            self.players[k].tools = input.tool;
+            if let Some(t) = self.players[k].wand {
+                self.players[k].wand = Some(if t == Tool::Beam {
+                    Tool::Sword
+                } else {
+                    Tool::Beam
+                });
+                self.players[k].held = None;
+                self.players[k].released = None;
+            }
+        }
+        if self.players[k].wand == Some(Tool::Sword) {
+            return;
+        }
+        let beam = self.players[k].wand == Some(Tool::Beam);
+        let (reach, most) = if beam {
+            (BEAM_REACH, BEAM_MOST)
+        } else {
+            (HAND_REACH, HAND_MOST)
+        };
         // A throw first, so it never matters whether the left button was let go before or
         // after the right click: what you hold, or let go of in the last `THROW_GRACE` ticks, is
         // thrown (the owner, 2026-10-31, as gmgof fixed it). A right click hurls (the yeet);
-        // with Shift it tosses (the chuck).
+        // with Shift it tosses (the chuck); the beam flings.
         let throw = input.throws != self.players[k].thrown;
         self.players[k].thrown = input.throws;
         let recent = self.players[k]
@@ -890,12 +995,13 @@ impl Game {
             if let Some(body) = self.players[k].held.or(recent) {
                 self.players[k].held = None;
                 self.players[k].released = None;
+                self.players[k].latched = true;
                 if let Ok(b) = self.world.body(body) {
                     let (vel, mass) = (Vec3::from(b.linear_velocity()), b.mass().unwrap_or(1.0));
-                    let (speed, most) = if input.run {
-                        (CHUCK, CHUCK_MOST)
-                    } else {
-                        (YEET, YEET_MOST)
+                    let (speed, most) = match (beam, input.run) {
+                        (true, _) => (FLING, FLING_MOST),
+                        (false, true) => (CHUCK, CHUCK_MOST),
+                        (false, false) => (YEET, YEET_MOST),
                     };
                     let impulse = ((look * speed - vel) * mass).clamp_length_max(most);
                     if let Ok(mut bm) = self.world.body_mut(body) {
@@ -907,18 +1013,19 @@ impl Game {
             }
         }
         if !input.grab {
+            self.players[k].latched = false;
             if let Some(b) = self.players[k].held.take() {
                 self.players[k].released = Some((b, self.tick));
             }
-        } else if self.players[k].held.is_none() {
-            let ray = oxijolt::RayCast::new(v3(eye), (look * HAND_REACH).into());
+        } else if self.players[k].held.is_none() && !self.players[k].latched {
+            let ray = oxijolt::RayCast::new(v3(eye), (look * reach).into());
             if let Ok(Some(hit)) = self.world.cast_ray(&ray, &QueryFilter::new()) {
                 let light = self.world.body(hit.body).ok().is_some_and(|b| {
-                    b.motion_type() == MotionType::Dynamic
-                        && b.mass().is_some_and(|m| m <= HAND_MOST)
+                    b.motion_type() == MotionType::Dynamic && b.mass().is_some_and(|m| m <= most)
                 });
                 if light {
                     self.players[k].held = Some(hit.body);
+                    self.players[k].hold = hit.distance.clamp(BEAM_NEAR, BEAM_REACH);
                 }
             }
         }
@@ -935,15 +1042,28 @@ impl Game {
             b.mass().unwrap_or(1.0),
         );
         let spin = Vec3::from(b.angular_velocity());
-        let target = eye + look * HAND_HOLD;
-        if pos.distance(target) > HAND_SNAG + HAND_HOLD {
+        // the beam holds where it caught, reeled by the wheel; hands hold close
+        let reel = std::mem::take(&mut self.players[k].input.reel);
+        let hold = if beam {
+            self.players[k].hold = (self.players[k].hold + reel * 0.6).clamp(BEAM_NEAR, BEAM_REACH);
+            self.players[k].hold
+        } else {
+            HAND_HOLD
+        };
+        let (snag, force, fastest, gain) = if beam {
+            (6.0, BEAM_FORCE, 25.0, 8.0)
+        } else {
+            (HAND_SNAG, HAND_FORCE, 10.0, 12.0)
+        };
+        let target = eye + look * hold;
+        if pos.distance(target) > snag + hold {
             self.players[k].held = None;
             return;
         }
-        // a servo toward the hold point, as strong as a person
-        let want = ((target - pos) * 12.0).clamp_length_max(10.0);
+        // a servo toward the hold point, as strong as a person, or as the wand
+        let want = ((target - pos) * gain).clamp_length_max(fastest);
         let impulse =
-            ((want - vel) * mass + Vec3::Y * GRAVITY * mass * DT).clamp_length_max(HAND_FORCE * DT);
+            ((want - vel) * mass + Vec3::Y * GRAVITY * mass * DT).clamp_length_max(force * DT);
         if let Ok(mut bm) = self.world.body_mut(held) {
             bm.activate();
             let _ = bm.add_impulse(impulse.into());
@@ -1024,6 +1144,19 @@ impl Game {
                     return;
                 };
                 let at = Vec3::from(c.position()) + Vec3::Y * 0.9;
+                if let Some(w) = self.wand_obj {
+                    let lies = self.objs[w]
+                        .body
+                        .and_then(|b| pose(&self.world, b))
+                        .map(|(p, _)| p);
+                    if lies.is_some_and(|p| p.distance(at) < WAND_REACH + 0.6) {
+                        self.remove_obj(w);
+                        self.wand_obj = None;
+                        self.players[k].wand = Some(Tool::Beam);
+                        println!("play: player {} has the wand", self.players[k].id);
+                        return;
+                    }
+                }
                 let near = (0..self.vehs.len())
                     .filter(|&s| self.vehs[s].driver.is_none())
                     .filter_map(|s| {
@@ -1383,6 +1516,17 @@ impl Game {
             for f in [feet.x, feet.y, feet.z, p.input.yaw, kmh] {
                 out.extend(f.to_le_bytes());
             }
+            // the wand (0 none, 1 beam, 2 sword) and what the hands or beam hold
+            out.push(match p.wand {
+                None => 0,
+                Some(Tool::Beam) => 1,
+                Some(Tool::Sword) => 2,
+            });
+            let held = p
+                .held
+                .and_then(|b| self.objs.iter().position(|o| o.alive && o.body == Some(b)))
+                .map_or(u16::MAX, |i| i as u16);
+            out.extend(held.to_le_bytes());
         }
         out
     }
