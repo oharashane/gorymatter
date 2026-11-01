@@ -93,6 +93,15 @@ const SLASH_TICKS: u32 = 15;
 const BLADE_FROM: f32 = 0.3;
 const BLADE_TO: f32 = 1.35;
 const BLADE_KNOCK: f32 = 500.0;
+/// Zombies grab and bite (D-18): one whose pelvis comes within `GRAB_RANGE` m of you holds
+/// you, slowing you to `GRABBED_PACE` of your pace and pulling you toward it; held for
+/// `BITE_AFTER` s it bites, and a bite kills (one hit to head or chest, D-19). You watch your
+/// body for `DEAD_FOR` s, then start again.
+const GRAB_RANGE: f32 = 0.9;
+const LET_GO: f32 = 1.5;
+const GRABBED_PACE: f32 = 0.35;
+const BITE_AFTER: f32 = 1.2;
+const DEAD_FOR: f32 = 4.0;
 /// The motorbike from the keyboard: W holds it at a city speed, and A/D build the lean up to
 /// a share of the rider's most, so a key press asks for a turn, not a fall. Full lean at full
 /// throttle laid the bike down at 74 km/h (2026-10-31); 60% at 45 km/h turned about 20° a
@@ -209,6 +218,12 @@ enum Mode {
         still: f32,
         t: f32,
     },
+    /// Bitten: your body lies where it fell (`obj` its head, for the camera) and you watch,
+    /// for `DEAD_FOR` s, then start again (D-19: "respawn for now").
+    Dead {
+        obj: usize,
+        t: f32,
+    },
 }
 
 struct Player {
@@ -241,6 +256,9 @@ struct Player {
     blade: Option<Vec<Vec3>>,
     struck: Vec<BodyId>,
     grab_was: bool,
+    /// Held by a zombie: how long, and where it holds you from.
+    grabbed: f32,
+    grabber: Option<Vec3>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -269,6 +287,8 @@ struct Game {
     wand_obj: Option<usize>,
     /// Limbs cut off, lying where they fell.
     pieces: Vec<h::Body>,
+    /// Players' bodies where they died (they stay, D-18).
+    corpses: Vec<h::Body>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -476,6 +496,7 @@ impl Game {
             kit: None,
             wand_obj: None,
             pieces: Vec::new(),
+            corpses: Vec::new(),
         };
         // Crates: a metre on a side, 30 kg.
         let crate_shape = Shape::new_box(oxijolt::Vec3::new(0.5, 0.5, 0.5))?;
@@ -562,8 +583,15 @@ impl Game {
     }
 
     fn place_wand(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        self.place_wand_at(None)
+    }
+
+    /// The wand lying at `at` (where its holder died), or on the spell circle.
+    fn place_wand_at(&mut self, at: Option<Vec3>) -> Result<(), Box<dyn std::error::Error>> {
         // PLAY_WAND_NEAR puts it beside the start, for tests.
-        let c = if std::env::var("PLAY_WAND_NEAR").is_ok() {
+        let c = if let Some(a) = at {
+            [a.x, a.y, a.z - 0.4]
+        } else if std::env::var("PLAY_WAND_NEAR").is_ok() {
             let s = self.city.spawn;
             [s[0], s[1], s[2] + 2.0]
         } else {
@@ -695,6 +723,154 @@ impl Game {
             }
             let _ = br.tick(&mut self.world, &z.body, &state, &ground, head_up);
         }
+    }
+
+    /// Zombies take hold of players they reach, and bite the ones they have held long enough.
+    fn bites(&mut self) {
+        let zombies: Vec<Vec3> = self
+            .zombies
+            .iter()
+            .filter(|z| z.settle == 0 && z.brain.is_some() && !z.body.spec.parts[h::HEAD].cut)
+            .map(|z| State::read(&self.world, &z.body).pos[h::PELVIS])
+            .collect();
+        let mut bitten = Vec::new();
+        for (k, p) in self.players.iter_mut().enumerate() {
+            let Some(c) = p.character.and_then(|c| self.world.character(c).ok()) else {
+                p.grabbed = 0.0;
+                p.grabber = None;
+                continue;
+            };
+            let feet = Vec3::from(c.position());
+            let near = zombies
+                .iter()
+                .filter(|z| (z.y - feet.y - 0.9).abs() < 1.5)
+                .map(|z| (*z, (*z - feet).with_y(0.0).length()))
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            match near {
+                Some((z, d)) if d < GRAB_RANGE || (p.grabber.is_some() && d < LET_GO) => {
+                    p.grabber = Some(z);
+                    p.grabbed += DT;
+                    if p.grabbed >= BITE_AFTER {
+                        bitten.push(k);
+                    }
+                }
+                _ => {
+                    p.grabber = None;
+                    p.grabbed = (p.grabbed - 2.0 * DT).max(0.0);
+                }
+            }
+        }
+        for k in bitten {
+            if let Err(e) = self.kill(k) {
+                eprintln!("play: a bite: {e}");
+            }
+        }
+    }
+
+    /// Bitten: the capsule goes, your body drops where you stood as a limp ragdoll, the wand
+    /// falls beside it, and you watch.
+    fn kill(&mut self, k: usize) -> Result<(), Box<dyn std::error::Error>> {
+        let Some(cid) = self.players[k].character.take() else {
+            return Ok(());
+        };
+        let (feet, vel) = {
+            let c = self.world.character(cid)?;
+            (Vec3::from(c.position()), Vec3::from(c.linear_velocity()))
+        };
+        let _ = self.world.remove_character(cid);
+        let spec = h::Spec::from_name("")?;
+        let settings = h::settings_for(&spec, 1.0, true);
+        let yaw = self.players[k].input.yaw;
+        let body = h::spawn_with(&mut self.world, spec, &settings, feet, yaw)?;
+        if let Ok(mut r) = self.world.ragdoll_mut(body.id) {
+            r.stop_motors();
+        }
+        // knocked back from the bite
+        let push = self.players[k].grabber.map_or(Vec3::ZERO, |z| {
+            (feet - z).with_y(0.0).normalize_or_zero() * 2.0
+        });
+        for &part in &body.parts {
+            if let Ok(mut b) = self.world.body_mut(part) {
+                let _ = b.set_linear_velocity((vel + push).into());
+            }
+        }
+        let before = self.zrec.tracked().len();
+        self.zrec
+            .humanoid(&body, colour::JACKETS + (self.players[k].id % 6) as u8);
+        let mut head = None;
+        for (i, t) in self.zrec.tracked().into_iter().skip(before).enumerate() {
+            let (kind, dims) = match t.kind {
+                Kind::Mesh(m) => ("mesh", [m as f32, 0.0, 0.0]),
+                Kind::Capsule => ("cap", t.dims),
+                Kind::Cylinder => ("cyl", t.dims),
+                _ => ("box", t.dims),
+            };
+            let id = self.add_obj(
+                t.body,
+                None,
+                vec![Vis {
+                    kind,
+                    dims,
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour: json!({"p": t.colour}),
+                }],
+            );
+            if i == h::HEAD {
+                head = Some(id);
+            }
+        }
+        self.corpses.push(body);
+        if self.players[k].wand.take().is_some() && self.wand_obj.is_none() {
+            let _ = self.place_wand_at(Some(feet + Vec3::Y * 0.3));
+        }
+        let p = &mut self.players[k];
+        p.held = None;
+        p.grabbed = 0.0;
+        p.grabber = None;
+        p.mode = Mode::Dead {
+            obj: head.unwrap_or(usize::MAX),
+            t: 0.0,
+        };
+        println!("play: player {} was bitten and died", p.id);
+        Ok(())
+    }
+
+    /// A fresh body at the start that is furthest from any zombie.
+    fn respawn(&mut self, k: usize) {
+        let s = self.city.streets.clone();
+        let st = 22.0;
+        let spots = [
+            Vec3::from(self.city.spawn),
+            Vec3::new(s[2] - 2.0, 0.0, s[1] + st / 2.0 + 4.0),
+            Vec3::new(s[1] + 2.0, 0.0, s[2] - st / 2.0 - 4.0),
+            Vec3::new(s[2] - 2.0, 0.0, s[2] - st / 2.0 - 4.0),
+        ];
+        let zombies: Vec<Vec3> = self
+            .zombies
+            .iter()
+            .filter(|z| z.brain.is_some())
+            .map(|z| State::read(&self.world, &z.body).pos[h::PELVIS])
+            .collect();
+        let far = |p: &Vec3| {
+            zombies
+                .iter()
+                .map(|z| (*z - *p).with_y(0.0).length())
+                .fold(f32::MAX, f32::min)
+        };
+        let at = spots
+            .iter()
+            .copied()
+            .max_by(|a, b| far(a).total_cmp(&far(b)))
+            .unwrap_or(spots[0]);
+        let character = self.make_character(at + Vec3::Y * 0.05);
+        let p = &mut self.players[k];
+        p.character = character;
+        p.vel = Vec3::ZERO;
+        p.flying = false;
+        p.mode = Mode::Walk;
+        p.eye = None;
+        println!("play: player {} starts again", p.id);
     }
 
     fn add_obj(
@@ -905,6 +1081,8 @@ impl Game {
             blade: None,
             struck: Vec::new(),
             grab_was: false,
+            grabbed: 0.0,
+            grabber: None,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         id
@@ -956,12 +1134,20 @@ impl Game {
                 Mode::Walk => self.walk(k),
                 Mode::Drive { veh } => self.drive(k, veh),
                 Mode::Thrown { .. } => {}
+                Mode::Dead { obj, t } => {
+                    if t + DT >= DEAD_FOR {
+                        self.respawn(k);
+                    } else {
+                        self.players[k].mode = Mode::Dead { obj, t: t + DT };
+                    }
+                }
             }
         }
         for v in self.vehs.iter_mut() {
             v.built.ride(&mut self.world);
         }
         self.zombies();
+        self.bites();
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
         }
@@ -990,6 +1176,14 @@ impl Game {
             wish = wish.normalize();
         }
         wish *= if input.run { RUN } else { WALK };
+        // held by a zombie: slowed, and pulled toward it
+        if let Some(z) = p.grabber {
+            wish *= GRABBED_PACE;
+            if let Ok(c) = self.world.character(cid) {
+                let to = (z - Vec3::from(c.position())).with_y(0.0);
+                wish += to.normalize_or_zero() * 1.2;
+            }
+        }
         let mut vel = p.vel;
         if supported && vel.y <= 0.0 {
             p.flying = false;
@@ -1447,7 +1641,7 @@ impl Game {
                     }
                 }
             }
-            Mode::Thrown { .. } => {}
+            Mode::Thrown { .. } | Mode::Dead { .. } => {}
         }
     }
 
@@ -1763,9 +1957,10 @@ impl Game {
                 Mode::Walk => (0u8, u16::MAX),
                 Mode::Drive { veh } => (1, veh as u16),
                 Mode::Thrown { .. } => (2, u16::MAX),
+                Mode::Dead { .. } => (3, u16::MAX),
             };
             let eye = match p.mode {
-                Mode::Thrown { obj, .. } => obj as u16,
+                Mode::Thrown { obj, .. } | Mode::Dead { obj, .. } => obj as u16,
                 _ => p.eye.map_or(u16::MAX, |e| e as u16),
             };
             let feet = p
@@ -1803,6 +1998,8 @@ impl Game {
                 .and_then(|b| self.objs.iter().position(|o| o.alive && o.body == Some(b)))
                 .map_or(u16::MAX, |i| i as u16);
             out.extend(held.to_le_bytes());
+            // held by a zombie, 0 to 1 of the way to its bite
+            out.push((p.grabbed / BITE_AFTER * 255.0).clamp(0.0, 255.0) as u8);
         }
         out
     }

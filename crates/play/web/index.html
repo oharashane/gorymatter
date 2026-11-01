@@ -39,6 +39,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .lock b { display: block; color: var(--neon); font-weight: normal; font-size: 30px; letter-spacing: 0.06em; margin-bottom: 6px; }
 .lock span { color: var(--dim); }
 .bake { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); color: var(--ice); font-size: 22px; pointer-events: none; white-space: nowrap; }
+.hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(120, 0, 0, 0) 35%, rgba(150, 0, 0, 0.85) 100%); }
 .err { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); top: 30%; padding: 12px 14px; background: #2a0710; border: 1px solid #ff3a3a; color: #ffd6d6; }
 </style>
 </head>
@@ -55,6 +56,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 <div class="speed dev" id="speed" hidden></div>
 <div class="bake" id="bake" hidden>Lighting the block <span id="bakepct">0%</span></div>
 <div class="lock" id="lock"><div><b>Click to play</b><span>Esc frees the mouse · H shows the help</span></div></div>
+<div class="hurt" id="hurt"></div>
 <div id="err" class="err" role="alert" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script>
@@ -284,8 +286,9 @@ function bakeChunk(pos, nrm, out, lights, grid, from, to) {
 // ---------------------------------------------------------------- the renderer
 const canvas = $('view');
 const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = T.BasicShadowMap;
+// No moon shadows (the owner, 2026-10-31): the lamps' baked shadows stay; nothing is drawn
+// into a shadow map each frame.
+renderer.shadowMap.enabled = false;
 const scene = new T.Scene();
 scene.background = new T.Color(0x000000);
 const FOG = 0.0034;
@@ -293,10 +296,7 @@ scene.fog = new T.FogExp2(0x000000, FOG);
 const camera = new T.PerspectiveCamera(72, 1, 0.25, 1400);
 camera.rotation.order = 'YXZ';
 const moon = new T.DirectionalLight(0xb8c8ff, 0);
-moon.castShadow = true;
-moon.shadow.mapSize.set(2048, 2048);
-Object.assign(moon.shadow.camera, { left: -175, right: 175, top: 175, bottom: -175, near: 10, far: 1000 });
-moon.shadow.bias = -0.0007;
+moon.castShadow = false;
 scene.add(moon, moon.target);
 const ambient = new T.AmbientLight(0xffffff, 0);
 scene.add(ambient);
@@ -630,7 +630,8 @@ function onSnapshot(buf) {
     for (let k = 0; k < 5; k++) { f.push(dv.getFloat32(o, true)); o += 4; }
     const tool = dv.getUint8(o); o += 1;
     const held = dv.getUint16(o, true); o += 2;
-    players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held });
+    const grabbed = dv.getUint8(o) / 255; o += 1;
+    players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed });
   }
   const t = tick * STEP;
   snaps.push({ t, poses, players });
@@ -792,7 +793,7 @@ const beamLine = new T.Line(beamGeo, new T.LineBasicMaterial({ color: 0x9fe8ff, 
 beamLine.frustumCulled = false; beamLine.visible = false;
 scene.add(beamLine);
 const tipW = new T.Vector3(), aimEnd = new T.Vector3(), fwd = new T.Vector3();
-let myTool = 0, slashAt = -1e9;
+let myTool = 0, slashAt = -1e9, deadT = 0, deadA = 0;
 const reach = new T.Raycaster(), centre = new T.Vector2(0, 0);
 const tmpP = new T.Vector3(), tmpQ = new T.Quaternion(), tmpE = new T.Euler(0, 0, 0, 'YXZ'), lookQ = new T.Quaternion(), offV = new T.Vector3();
 let frameN = 0;
@@ -899,6 +900,20 @@ function render(dt) {
     } else if (me.mode === 2 && poseAt(me.eye, tmpP, tmpQ)) {
       camera.position.set(tmpP.x, tmpP.y + 0.3, tmpP.z);
       camera.quaternion.setFromEuler(tmpE.set(pitch, yaw, 0, 'YXZ'));
+    } else if (me.mode === 3 && poseAt(me.eye, tmpP, tmpQ)) {
+      // dead: the camera rises from where you were and circles your body
+      deadT += dt;
+      const r = 2.5 + Math.min(deadT, 2) * 1.2, h = 1.2 + Math.min(deadT, 2) * 1.4, a = deadA + deadT * 0.35;
+      camera.position.set(tmpP.x + Math.sin(a) * r, tmpP.y + h, tmpP.z + Math.cos(a) * r);
+      camera.lookAt(tmpP);
+    }
+    if (me.mode !== 3) { deadT = 0; deadA = yaw + Math.PI; }
+    // held by a zombie: the world shakes and goes red at the edges, more as the bite comes
+    const hurt = me.mode === 3 ? Math.max(0, 0.9 - deadT * 0.25) : me.grabbed * 0.8;
+    $('hurt').style.opacity = hurt.toFixed(3);
+    if (me.mode === 0 && me.grabbed > 0) {
+      const k = 0.015 + me.grabbed * 0.03;
+      camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k;
     }
     // what E would do
     let text = '';
