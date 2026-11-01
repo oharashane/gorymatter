@@ -288,6 +288,16 @@ impl Recorder {
             .collect()
     }
 
+    /// The low-poly copy of mesh `index` (the one `Kind::Mesh(index)` draws), for a live client.
+    pub fn mesh(&self, index: usize) -> Option<&h::Mesh> {
+        self.meshes.get(index).map(|(_, _, _, low)| low)
+    }
+
+    /// How many meshes the recorder holds.
+    pub fn mesh_count(&self) -> usize {
+        self.meshes.len()
+    }
+
     /// A recorded body's track carried on by another body from now on (a body rebuilt,
     /// a part fallen free): same shape, same colour.
     pub fn rebind(&mut self, from: BodyId, to: BodyId) {

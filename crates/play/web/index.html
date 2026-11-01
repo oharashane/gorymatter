@@ -524,10 +524,24 @@ function addObj(o) {
   const mats = [];
   for (const p of o.parts) {
     const albedo = colourOf(p.c);
+    if (p.k === 'mesh') {
+      // a zombie's part: its own colours in its vertices
+      const geom = meshGeom(p.d[0]);
+      const mat = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 });
+      const m = new T.Mesh(geom, mat);
+      m.position.set(p.at[0], p.at[1], p.at[2]);
+      m.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
+      m.castShadow = true; m.receiveShadow = true;
+      group.add(m);
+      mats.push({ mat, albedo: new T.Color(0.75, 0.75, 0.75), c: p.c, mesh: true });
+      continue;
+    }
     const mat = p.c && p.c.glass
       ? new T.MeshLambertMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.16, depthWrite: false })
       : new T.MeshLambertMaterial({ color: albedo.clone() });
-    const geom = p.k === 'cyl' ? new T.CylinderGeometry(p.d[1], p.d[1], p.d[0] * 2, 10) : new T.BoxGeometry(p.d[0] * 2, p.d[1] * 2, p.d[2] * 2);
+    const geom = p.k === 'cyl' ? new T.CylinderGeometry(p.d[1], p.d[1], p.d[0] * 2, 10)
+      : p.k === 'cap' ? new T.CapsuleGeometry(p.d[1], p.d[0] * 2, 3, 8)
+      : new T.BoxGeometry(p.d[0] * 2, p.d[1] * 2, p.d[2] * 2);
     const m = new T.Mesh(geom, mat);
     m.position.set(p.at[0], p.at[1], p.at[2]);
     m.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
@@ -540,10 +554,26 @@ function addObj(o) {
   group.userData.objId = o.id;
   objs.set(o.id, { group, mats, lit: new T.Color(), n: o.id });
 }
+// the meshes the welcome sent, built once each and shared
+let meshDefs = [];
+const meshCache = new Map();
+function meshGeom(i) {
+  if (meshCache.has(i)) return meshCache.get(i);
+  const d = meshDefs[i] || { v: [], c: [], f: [] };
+  const g = new T.BufferGeometry();
+  const pos = new Float32Array(d.f.length * 3), colr = new Float32Array(d.f.length * 3);
+  d.f.forEach((vi, k) => { for (let a = 0; a < 3; a++) { pos[k * 3 + a] = d.v[vi * 3 + a]; colr[k * 3 + a] = d.c[vi * 3 + a]; } });
+  g.setAttribute('position', new T.BufferAttribute(pos, 3));
+  g.setAttribute('color', new T.BufferAttribute(colr, 3));
+  g.computeVertexNormals();
+  g.userData.shared = true;
+  meshCache.set(i, g);
+  return g;
+}
 function removeObj(id) {
   const o = objs.get(id); if (!o) return;
   scene.remove(o.group);
-  o.group.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } });
+  o.group.traverse((m) => { if (m.isMesh) { if (!m.geometry.userData.shared) m.geometry.dispose(); m.material.dispose(); } });
   objs.delete(id);
 }
 // The city's lights on a moving thing, sampled at its middle: its parts glow with what reaches it.
@@ -637,7 +667,7 @@ function connect() {
     if (typeof ev.data !== 'string') { onSnapshot(ev.data); return; }
     const m = JSON.parse(ev.data);
     if (m.t === 'welcome') {
-      you = m.you; vehicles = m.vehicles;
+      you = m.you; vehicles = m.vehicles; meshDefs = m.meshes || [];
       for (const id of [...objs.keys()]) removeObj(id);
       buildCity(m.city);
       for (const o of m.objs) addObj(o);
@@ -736,7 +766,7 @@ function render(dt) {
     if ((frameN + id) % 3 === 0) {
       lightAt(o.group.position.x, o.group.position.y + 0.5, o.group.position.z, o.lit).multiplyScalar(0.3);
       o.lit.r = Math.min(o.lit.r, 0.8); o.lit.g = Math.min(o.lit.g, 0.8); o.lit.b = Math.min(o.lit.b, 0.8);
-      for (const p of o.mats) { if (p.c && p.c.glass) continue; p.mat.color.copy(p.albedo); p.mat.emissive.copy(p.albedo).multiply(o.lit); if (o.aimed) p.mat.emissive.addScalar(0.08); }
+      for (const p of o.mats) { if (p.c && p.c.glass) continue; if (!p.mesh) p.mat.color.copy(p.albedo); p.mat.emissive.copy(p.albedo).multiply(o.lit); if (o.aimed) p.mat.emissive.addScalar(0.08); }
     }
   }
   const ps = playersAt();
@@ -854,7 +884,7 @@ camera.lookAt(0, 0, 0);
 resize();
 connect();
 requestAnimationFrame(frame);
-window.__play = { you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, moon: (t) => { moonT = t; }, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyE') acts++; if (code === 'Space') jumps++; } };
+window.__play = { you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, moon: (t) => { moonT = t; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyE') acts++; if (code === 'Space') jumps++; } };
 
 })();
 </script>

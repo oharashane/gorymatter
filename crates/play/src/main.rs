@@ -25,10 +25,15 @@ use oxijolt::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use gmat::brain::{self, Mode as Gait};
 use gmat::vehicle::{self, Built, Mount, Ride, VehicleFile};
+use lab::control::{self, Target};
+use lab::humanoid::{self as h, State};
 use lab::motion::repo_root;
-use lab::replay::{Kind, Recorder};
+use lab::policy::Policy;
+use lab::replay::{Kind, Recorder, colour};
 use lab::world::DT;
+use std::sync::Arc;
 
 /// Snapshots go out every other tick: 30 a second.
 const SNAPSHOT_EVERY: u64 = 2;
@@ -67,6 +72,8 @@ const CHUCK_MOST: f32 = 300.0;
 const YEET: f32 = 20.0;
 const YEET_MOST: f32 = 900.0;
 const THROW_GRACE: u64 = 20;
+/// Zombies walk toward a player nearer than this, metres.
+const AGGRO: f32 = 80.0;
 /// The motorbike from the keyboard: W holds it at a city speed, and A/D build the lean up to
 /// a share of the rider's most, so a key press asks for a turn, not a fall. Full lean at full
 /// throttle laid the bike down at 74 km/h (2026-10-31); 60% at 45 km/h turned about 20° a
@@ -208,6 +215,60 @@ struct Game {
     tick: u64,
     added: Vec<usize>,
     removed: Vec<usize>,
+    ground: BodyId,
+    zombies: Vec<Zombie>,
+    /// What the zombies' bodies draw as: the recorder keeps their meshes.
+    zrec: Recorder,
+    kit: Option<ZombieKit>,
+}
+
+/// The city zombie's skills and body, loaded once for the whole horde. The policies live as
+/// long as the server, so the brains borrow them for good.
+struct ZombieKit {
+    skills: brain::Skills<&'static Policy>,
+    side: Option<&'static brain::Side<'static>>,
+    spec: Arc<h::Spec>,
+    head_up: f32,
+}
+
+struct Zombie {
+    body: h::Body,
+    brain: brain::Brain<'static>,
+    /// Ticks left on the standing controller after spawning, then the brain drives.
+    settle: u32,
+    stand: Target,
+}
+
+fn zombie_kit(root: &Path) -> Result<ZombieKit, Box<dyn std::error::Error>> {
+    let (_, paths) = brain::load(root, "city-zombie")?;
+    let mut loaded: HashMap<PathBuf, &'static Policy> = HashMap::new();
+    let all: Vec<PathBuf> = paths
+        .feet
+        .iter()
+        .flatten()
+        .chain(&paths.side)
+        .chain(&paths.crawl)
+        .cloned()
+        .collect();
+    for p in all {
+        if !loaded.contains_key(&p) {
+            let policy: &'static Policy = Box::leak(Box::new(Policy::load(&p)?));
+            loaded.insert(p, policy);
+        }
+    }
+    let skills = paths.map(|p| loaded[&p]);
+    let side = match (skills.side, skills.feet) {
+        (Some(s), Some(f)) => Some(&*Box::leak(Box::new(brain::Side::new(s, f[3], f[4])?))),
+        _ => None,
+    };
+    let spec = h::Spec::from_name("bodies/city-zombie.gmbd")?;
+    let head_up = spec.parts[h::HEAD].centre.y + spec.pelvis_height;
+    Ok(ZombieKit {
+        skills,
+        side,
+        spec,
+        head_up,
+    })
 }
 
 fn v3(v: Vec3) -> RVec3 {
@@ -228,7 +289,7 @@ impl Game {
         let city_json = serde_json::to_string(&city)?;
         // The ground, under everything, and the city's solid parts, static.
         let ext = city.half + 60.0;
-        world.create_body(
+        let ground = world.create_body(
             &Shape::new_box(oxijolt::Vec3::new(ext, 1.0, ext))?,
             &BodySettings::new_static()
                 .position(RVec3::new(0.0, -1.0, 0.0))
@@ -280,6 +341,10 @@ impl Game {
             tick: 0,
             added: Vec::new(),
             removed: Vec::new(),
+            ground,
+            zombies: Vec::new(),
+            zrec: Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002),
+            kit: None,
         };
         // Crates: a metre on a side, 30 kg.
         let crate_shape = Shape::new_box(oxijolt::Vec3::new(0.5, 0.5, 0.5))?;
@@ -332,15 +397,125 @@ impl Game {
                 Some(car.slot.clone()),
             )?;
         }
+        // The horde: city zombies up the street from where you start.
+        game.kit = Some(zombie_kit(root)?);
+        let (sx, sz) = (game.city.streets[1], game.city.streets[1]);
+        for (i, (dx, dz)) in [
+            (-3.0, 55.0),
+            (2.0, 62.0),
+            (-5.0, 70.0),
+            (0.0, 78.0),
+            (4.0, 86.0),
+            (-2.0, 95.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            game.spawn_zombie(
+                Vec3::new(sx + dx, 0.0, sz + dz),
+                std::f32::consts::PI + i as f32 * 0.4,
+            )?;
+        }
         println!(
-            "play: seed {seed}, {} solid parts, {} lights, {} crates, {} cars, {} vehicles",
+            "play: seed {seed}, {} solid parts, {} lights, {} crates, {} cars, {} vehicles, {} zombies",
             solid,
             game.city.lights.len(),
             game.city.crates.len(),
             game.city.cars.len(),
-            game.vehs.len()
+            game.vehs.len(),
+            game.zombies.len()
         );
         Ok(game)
+    }
+
+    fn spawn_zombie(&mut self, feet: Vec3, yaw: f32) -> Result<(), Box<dyn std::error::Error>> {
+        let kit = self.kit.as_ref().ok_or("no zombie kit")?;
+        let (spec, skills, side) = (kit.spec.clone(), kit.skills, kit.side);
+        let settings = h::settings_for(&spec, 1.0, true);
+        let body = h::spawn_with(&mut self.world, spec, &settings, feet, yaw)?;
+        let before = self.zrec.tracked().len();
+        let jacket = colour::JACKETS + (self.zombies.len() as u8 % colour::JACKET_VARIANTS);
+        self.zrec.humanoid(&body, jacket);
+        for t in self.zrec.tracked().into_iter().skip(before) {
+            let (kind, dims) = match t.kind {
+                Kind::Mesh(m) => ("mesh", [m as f32, 0.0, 0.0]),
+                Kind::Capsule => ("cap", t.dims),
+                Kind::Cylinder => ("cyl", t.dims),
+                _ => ("box", t.dims),
+            };
+            self.add_obj(
+                t.body,
+                None,
+                vec![Vis {
+                    kind,
+                    dims,
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour: json!({"p": t.colour}),
+                }],
+            );
+        }
+        let mut stand = Target::standing(feet);
+        stand.kp = 3.0;
+        stand.kd = 1.2;
+        self.zombies.push(Zombie {
+            body,
+            brain: brain::Brain::new(skills, side, Gait::Idle, Vec3::Z),
+            settle: 45,
+            stand,
+        });
+        Ok(())
+    }
+
+    /// The zombies: each walks toward the nearest player within `AGGRO` m, or stands.
+    fn zombies(&mut self) {
+        let targets: Vec<Vec3> = self
+            .players
+            .iter()
+            .filter_map(|p| match (p.character, p.eye) {
+                (Some(c), _) => self
+                    .world
+                    .character(c)
+                    .ok()
+                    .map(|c| Vec3::from(c.position())),
+                (None, Some(e)) => self
+                    .objs
+                    .get(e)
+                    .and_then(|o| o.body)
+                    .and_then(|b| pose(&self.world, b))
+                    .map(|(p, _)| p),
+                _ => None,
+            })
+            .collect();
+        let Some(kit) = self.kit.as_ref() else { return };
+        let head_up = kit.head_up;
+        let ground = [self.ground];
+        for z in self.zombies.iter_mut() {
+            let state = State::read(&self.world, &z.body);
+            if z.settle > 0 {
+                z.settle -= 1;
+                let s = control::tick(&mut self.world, &z.body, &z.stand);
+                z.stand.support = control::feet_centre(&s, true, true);
+                continue;
+            }
+            let at = state.pos[h::PELVIS];
+            let near = targets
+                .iter()
+                .map(|t| (*t - at).with_y(0.0))
+                .min_by(|a, b| a.length().total_cmp(&b.length()));
+            match near {
+                Some(d) if d.length() < AGGRO && d.length() > 0.5 => {
+                    z.brain.wish = d.normalize();
+                    z.brain.ask(Gait::Walk);
+                }
+                _ => {
+                    z.brain.ask(Gait::Idle);
+                }
+            }
+            let _ = z
+                .brain
+                .tick(&mut self.world, &z.body, &state, &ground, head_up);
+        }
     }
 
     fn add_obj(
@@ -482,11 +657,30 @@ impl Game {
             .iter()
             .map(|v| json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis)}))
             .collect();
+        // The zombies' part meshes, low-poly, flat-shaded: positions, colours (0 to 1), faces.
+        let meshes: Vec<Value> = (0..self.zrec.mesh_count())
+            .filter_map(|i| self.zrec.mesh(i))
+            .map(|m| {
+                let v: Vec<f32> = m
+                    .vertices
+                    .iter()
+                    .flat_map(|(p, _)| [p.x, p.y, p.z])
+                    .collect();
+                let c: Vec<f32> = m
+                    .vertices
+                    .iter()
+                    .flat_map(|(_, c)| c.map(|x| (x as f32 / 255.0 * 1000.0).round() / 1000.0))
+                    .collect();
+                let f: Vec<u32> = m.faces.iter().flatten().copied().collect();
+                json!({"v": v, "c": c, "f": f})
+            })
+            .collect();
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{}}}",
             self.city_json,
             serde_json::to_string(&objs).unwrap_or_default(),
-            serde_json::to_string(&vehicles).unwrap_or_default()
+            serde_json::to_string(&vehicles).unwrap_or_default(),
+            serde_json::to_string(&meshes).unwrap_or_default()
         )
     }
 
@@ -577,6 +771,7 @@ impl Game {
         for v in self.vehs.iter_mut() {
             v.built.ride(&mut self.world);
         }
+        self.zombies();
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
         }
