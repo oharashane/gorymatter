@@ -197,6 +197,11 @@ struct Input {
     /// Reloads asked for (R).
     #[serde(default)]
     reloads: u32,
+    /// Gear changes asked for, up and down (D-22: paddle shifting, no clutch).
+    #[serde(default)]
+    ups: u32,
+    #[serde(default)]
+    downs: u32,
     /// The wheel since the last input, notches (positive pushes the beam's hold out).
     #[serde(default)]
     reel: f32,
@@ -248,6 +253,8 @@ struct Veh {
     last_vel: Vec3,
     /// The wheel's turn, eased toward the driver's.
     steer: f32,
+    /// The gear it is in (−1 reverse, 0 neutral, 1 first …), shifted by hand (D-22).
+    gear: i32,
     bang_cool: u32,
 }
 
@@ -308,6 +315,8 @@ struct Player {
     fire_at: u64,
     reload_at: u64,
     reloads: u32,
+    ups: u32,
+    downs: u32,
     /// The beam's hold distance, metres.
     hold: f32,
     /// After a throw, nothing is grabbed until the grab is let go (else the button still held
@@ -1119,6 +1128,12 @@ impl Game {
     ) -> Result<usize, Box<dyn std::error::Error>> {
         let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
         let built = vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
+        // a gearbox shifted by hand (D-22), left in neutral: in gear, the idling engine
+        // creeps a parked car into whatever is in front of it
+        let _ = match built.vehicle {
+            Ride::Car(id) => self.world.vehicle_mut(id).map(|mut c| c.set_gear(0, 1.0)),
+            Ride::Bike(id) => self.world.vehicle_mut(id).map(|mut c| c.set_gear(0, 1.0)),
+        };
         let slot = (group - 1) as usize;
         let mut objs = Vec::new();
         let mut by_body = HashMap::new();
@@ -1202,6 +1217,7 @@ impl Game {
             lean: 0.0,
             last_vel: Vec3::ZERO,
             steer: 0.0,
+            gear: 0,
             bang_cool: 0,
         };
         if slot < self.vehs.len() {
@@ -1308,6 +1324,8 @@ impl Game {
             fire_at: 0,
             reload_at: 0,
             reloads: 0,
+            ups: 0,
+            downs: 0,
             hold: 0.0,
             latched: false,
             ext: 0.0,
@@ -2161,6 +2179,38 @@ impl Game {
 
     fn drive(&mut self, k: usize, slot: usize) {
         let input = self.players[k].input;
+        let mut shifted = None;
+        self.drive_with(k, slot, input, &mut shifted);
+        if let Some((gear, up)) = shifted {
+            let at = pose(&self.world, self.vehs[slot].built.chassis).map_or(Vec3::ZERO, |p| p.0);
+            let id = self.players[k].id;
+            self.event("shift", at, json!({"by": id, "gear": gear, "up": up}));
+        }
+    }
+
+    /// Puts vehicle `slot` in `gear`.
+    fn set_gear(&mut self, slot: usize, gear: i32) {
+        let v = &mut self.vehs[slot];
+        v.gear = gear;
+        let _ = match v.built.vehicle {
+            Ride::Car(id) => self
+                .world
+                .vehicle_mut(id)
+                .map(|mut c| c.set_gear(gear, 1.0)),
+            Ride::Bike(id) => self
+                .world
+                .vehicle_mut(id)
+                .map(|mut c| c.set_gear(gear, 1.0)),
+        };
+    }
+
+    fn drive_with(
+        &mut self,
+        k: usize,
+        slot: usize,
+        input: Input,
+        shifted: &mut Option<(i32, bool)>,
+    ) {
         let v = &mut self.vehs[slot];
         let speed = pose(&self.world, v.built.chassis)
             .zip(
@@ -2172,10 +2222,46 @@ impl Game {
             .map(|((_, r), vel)| vel.dot(r * Vec3::Z))
             .unwrap_or(0.0);
         let f = input.f.clamp(-1.0, 1.0);
-        let (forward, brake) = if f < 0.0 && speed > 1.0 {
-            (0.0, -f)
+        // the paddles (D-22): up to the top gear, down through neutral to reverse; and for
+        // ease, held back at a standstill it goes into reverse, held forward out of it
+        let top = v.file.gearbox.ratios.len() as i32;
+        let was = v.gear;
+        let (ups, downs) = (input.ups, input.downs);
+        let p = &mut self.players[k];
+        if ups != p.ups {
+            v.gear = (v.gear + (ups.wrapping_sub(p.ups)) as i32).min(top);
+        }
+        if downs != p.downs {
+            v.gear = (v.gear - (downs.wrapping_sub(p.downs)) as i32).max(-1);
+        }
+        p.ups = ups;
+        p.downs = downs;
+        if speed.abs() < 0.8 {
+            if f < 0.0 && v.gear >= 0 {
+                v.gear = -1;
+            } else if f > 0.0 && v.gear <= 0 {
+                v.gear = 1;
+            }
+        }
+        if v.gear != was {
+            let _ = match v.built.vehicle {
+                Ride::Car(id) => self
+                    .world
+                    .vehicle_mut(id)
+                    .map(|mut c| c.set_gear(v.gear, 1.0)),
+                Ride::Bike(id) => self
+                    .world
+                    .vehicle_mut(id)
+                    .map(|mut c| c.set_gear(v.gear, 1.0)),
+            };
+            *shifted = Some((v.gear, v.gear > was));
+        }
+        // the throttle is the gear's to turn into forward or back; held against the way the
+        // car is moving, it brakes
+        let (forward, brake) = if (f < 0.0 && speed > 1.0) || (f > 0.0 && speed < -1.0) {
+            (0.0, f.abs())
         } else {
-            (f, 0.0)
+            (f.abs(), 0.0)
         };
         // the wheel turns over `STEER_TIME` rather than at once, and gives less lock the faster
         // you go (half at `STEER_FADE` m/s): a heavy car's steering (D-22)
@@ -2356,6 +2442,8 @@ impl Game {
         self.vehs[slot].driver = Some(id);
         self.players[k].held = None;
         self.players[k].mode = Mode::Drive { veh: slot };
+        // in first as you get in; out of gear as you leave (`unseat`)
+        self.set_gear(slot, 1);
         Ok(())
     }
 
@@ -2399,6 +2487,7 @@ impl Game {
 
     /// Takes the driver's body out of a vehicle: the jeep's seat body, or the bike's rider.
     fn unseat(&mut self, slot: usize) {
+        self.set_gear(slot, 0);
         if let Some(seat) = self.vehs[slot].seat.take() {
             let _ = self.world.remove_constraint(seat.weld);
             self.remove_obj(seat.obj);
@@ -2637,6 +2726,21 @@ impl Game {
             out.extend(held.to_le_bytes());
             // held by a zombie, 0 to 1 of the way to its bite
             out.push((p.grabbed / BITE_AFTER * 255.0).clamp(0.0, 255.0) as u8);
+            // driving: the engine's speed (rpm) and the gear (−1 reverse, 0 neutral), for its
+            // sound
+            let (rpm, gear) = match p.mode {
+                Mode::Drive { veh } => {
+                    let v = &self.vehs[veh];
+                    let rpm = match v.built.vehicle {
+                        Ride::Car(id) => self.world.vehicle(id).ok().map(|c| c.engine_rpm()),
+                        Ride::Bike(id) => self.world.vehicle(id).ok().map(|c| c.engine_rpm()),
+                    };
+                    (rpm.unwrap_or(0.0), v.gear)
+                }
+                _ => (0.0, 0),
+            };
+            out.extend((rpm.clamp(0.0, 65535.0) as u16).to_le_bytes());
+            out.push(gear as i8 as u8);
         }
         out
     }
@@ -3446,6 +3550,88 @@ mod tests {
             );
             assert!(kerb && !over && trip.is_none_or(|v| v >= 11.0), "{model}");
         }
+    }
+
+    /// A sedan on a floor held at full throttle for 6 s in `gear`, by hand: its speed, m/s.
+    fn top_in_gear(gear: i32) -> f32 {
+        let mut world = vehicle::new_world(1).expect("a world");
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).unwrap();
+        tune(&mut file);
+        let mut rec = Recorder::new(DT, 0.002);
+        let mut built = vehicle::spawn(
+            &mut world,
+            &mut rec,
+            &file,
+            1,
+            Vec3::new(0.0, 0.0, -300.0),
+            0.0,
+            false,
+        )
+        .unwrap();
+        if let Ride::Car(id) = built.vehicle {
+            world.vehicle_mut(id).unwrap().set_gear(gear, 1.0).unwrap();
+        }
+        for _ in 0..360 {
+            built.set_input(
+                &mut world,
+                DriverInput {
+                    forward: 1.0,
+                    right: 0.0,
+                    brake: 0.0,
+                    hand_brake: 0.0,
+                },
+            );
+            world.step(DT).unwrap();
+        }
+        Vec3::from(world.body(built.chassis).unwrap().linear_velocity()).length()
+    }
+
+    #[test]
+    fn a_gear_held_by_hand_holds() {
+        let (first, third) = (top_in_gear(1), top_in_gear(3));
+        eprintln!(
+            "GEARS: 6 s full throttle, first {:.0} km/h, third {:.0} km/h",
+            first * 3.6,
+            third * 3.6
+        );
+        assert!(
+            first < third * 0.85,
+            "first {first:.1} m/s, third {third:.1} m/s"
+        );
+    }
+
+    #[test]
+    fn the_paddles_shift() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "jeep")
+            .expect("a jeep");
+        g.enter_vehicle(0, slot).expect("in the jeep");
+        g.players[0].mode = Mode::Drive { veh: slot };
+        g.players[0].input.ups = 2;
+        g.step();
+        g.players[0].input.downs = 1;
+        g.step();
+        let gears: Vec<i64> = g
+            .events
+            .iter()
+            .filter(|e| e["k"] == "shift")
+            .filter_map(|e| e["gear"].as_i64())
+            .collect();
+        assert_eq!((gears, g.vehs[slot].gear), (vec![3, 2], 2));
     }
 
     /// A jeep with you in it, a zombie set in its path, the jeep sent at `speed` m/s: whether

@@ -673,7 +673,9 @@ function onSnapshot(buf) {
     const tool = dv.getUint8(o); o += 1;
     const held = dv.getUint16(o, true); o += 2;
     const grabbed = dv.getUint8(o) / 255; o += 1;
-    players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed });
+    const rpm = dv.getUint16(o, true); o += 2;
+    const gear = dv.getInt8(o); o += 1;
+    players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed, rpm, gear });
   }
   const t = tick * STEP;
   snaps.push({ t, poses, players });
@@ -777,6 +779,8 @@ const SOUNDS = {
     else { clank(out, t, k, 260 + Math.random() * 300); noise(out, t, 0.05, 'highpass', 2500, 1, 0.3 * k); }
   },
   groan: (out, t) => groanInto(out, t, 0.7),
+  // a gear change: the paddle's click and the box's clunk
+  shift: (out, t) => { noise(out, t, 0.03, 'highpass', 2500, 2, 0.25); noise(out, t + 0.02, 0.08, 'lowpass', 400, 2, 0.4); tone(out, t + 0.02, 0.07, 'square', 120, 80, 0.08); },
   shot: (out, t) => soundShot(out, t, 1),
   ricochet: (out, t) => { noise(out, t, 0.05, 'highpass', 2500, 1, 0.3); if (Math.random() < 0.5) tone(out, t, 0.35, 'sine', 2600 + Math.random() * 800, 800, 0.07); },
   dry: (out, t) => noise(out, t, 0.03, 'highpass', 3000, 2, 0.3),
@@ -901,13 +905,16 @@ function updateSound(me, dt) {
   loops.blade.o.frequency.setTargetAtTime(82 + Math.min(bladeSpeed, 20) * 4, t, 0.03);
   set(loops.beam.g, wand && me.tool === 1 && me.held !== 0xffff ? loops.beam.base : 0);
   if (wand && me.tool === 1 && me.held !== 0xffff) loops.beam.o.frequency.setTargetAtTime(300 + 60 * Math.sin(U.time.value * 6), t, 0.05);
-  // your engine, pitched by your speed
+  // your engine, by its own speed (D-22: gears you shift): a car's four cylinders fire at
+  // rpm/30 a second, the bike's twin at rpm/60; louder on the throttle, a dip as you shift
   const driving = me && me.mode === 1;
   const bike = driving && (vehicles[me.veh] || {}).model === 'motorbike';
-  const kmh = driving ? me.kmh : 0;
-  const base = bike ? 70 + kmh * 2.4 : 38 + kmh * 1.5;
-  loops.eng1.frequency.setTargetAtTime(base, t, 0.1); loops.eng2.frequency.setTargetAtTime(base * 0.5, t, 0.1);
-  set(loops.engG, driving ? 0.07 + Math.min(kmh, 90) / 900 : 0);
+  const rpm = driving ? Math.max(me.rpm, 700) : 700;
+  const base = bike ? rpm / 60 * 1.6 : rpm / 30;
+  loops.eng1.frequency.setTargetAtTime(base, t, 0.04); loops.eng2.frequency.setTargetAtTime(base * 0.5, t, 0.04);
+  const onThrottle = keys.has('KeyW') || keys.has('ArrowUp');
+  const dip = performance.now() < shiftDip ? 0.35 : 1;
+  set(loops.engG, driving ? (0.05 + Math.min(rpm, 7000) / 7000 * (onThrottle ? 0.14 : 0.07)) * dip : 0);
   // footsteps, from how far you walk
   // (strides lengthen with speed: about three steps a second walking or running)
   if (me && me.mode === 0 && !Number.isNaN(me.feet[0])) {
@@ -1010,6 +1017,7 @@ function onEvent(e) {
   evCount[e.k] = (evCount[e.k] || 0) + 1;
   if (e.k === 'hit') { const key = `hit:${e.m}:${e.p < 80 ? 'soft' : e.p < 200 ? 'mid' : 'hard'}`; evCount[key] = (evCount[key] || 0) + 1; }
   if (e.k === 'swish' && e.by === you) return; // yours was heard as you moved
+  if (e.k === 'shift' && e.by === you) { shiftDip = performance.now() + 90; flash(e.gear < 0 ? 'R' : e.gear === 0 ? 'N' : `gear ${e.gear}`); }
   if (e.k === 'gun' && e.by === you) { haveGun = true; gunMag = e.mag; gunSpare = e.spare; pick(1); }
   if ((e.k === 'shot' || e.k === 'reloaded') && e.by === you) { gunMag = e.mag; gunSpare = e.spare; }
   if (e.k === 'shot') tracer(e.at, e.to);
@@ -1142,6 +1150,7 @@ function flash(text) { const h = $('hint'); h.textContent = text; flashUntil = p
 let yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
 // The tool in hand by number key (D-22): 1 hands (the pistol once you have it), 2 the wand's
 // sword, 3 its gravity beam, 4 to 7 the wand's powers to come. Q steps through 1 to 3.
+let ups = 0, downs = 0, shiftDip = 0;
 let slot = 1, reloads = 0, aiming = false, haveGun = false, gunMag = 0, gunSpare = 0;
 const SLOTS = ['', 'hands', 'the sword', 'the gravity wand', 'the contraption wand (to come)', 'the connector wand (to come)', 'dark magic (to come)', 'world editing (to come)'];
 function pick(n) { slot = n; flash(`${n} · ${n === 1 && haveGun ? 'the pistol' : SLOTS[n]}`); }
@@ -1151,7 +1160,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space' && meMode === 0) jumps++;
   if (e.code === 'KeyE') acts++;
   if (e.code === 'KeyQ') pick(slot % 3 + 1);
-  if (e.code === 'KeyR') reloads++;
+  if (e.code === 'KeyR') { if (meMode === 1) ups++; else reloads++; }
+  if (e.code === 'KeyF' && meMode === 1) downs++;
   const digit = /^Digit([1-7])$/.exec(e.code);
   if (digit && !e.shiftKey) pick(Number(digit[1]));
   if (e.code === 'KeyM') { mouseSteer = !mouseSteer; steerX = 0; lookYaw = 0; lookPitch = 0; flash(mouseSteer ? 'mouse steers' : 'keys steer, the mouse looks'); }
@@ -1170,6 +1180,7 @@ document.addEventListener('pointerlockchange', () => { lockEl.hidden = document.
 // the hands: hold the left button to grab what you look at; the right button hurls it (Shift: tosses)
 document.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) return;
+  if (meMode === 1) { if (e.button === 0) ups++; if (e.button === 2) downs++; return; } // driving: the paddles
   if (e.button === 0) { grabbing = true; clicks++; if (myTool === 2) tapUntil = performance.now() + 250; if (myTool === 3) trigger(); }
   if (e.button === 2) { if (myTool === 3) aiming = true; else throws++; }
 });
@@ -1189,7 +1200,7 @@ function sendInput() {
   const f = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer) s = Math.round(steerX * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw, pitch, run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, throws, clicks, slot, reloads, reel }));
+  ws.send(JSON.stringify({ f, s, yaw, pitch, run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, throws, clicks, slot, reloads, ups, downs, reel }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -1508,7 +1519,7 @@ function render(dt) {
       speedEl.hidden = true;
     } else if (me.mode === 1) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
-      const steering = mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)';
+      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + ' · left click or R shift up, right click or F down';
       keysEl.textContent = bike ? `W ride · Shift faster · S brake · ${steering.replace('steer', 'lean')} · E get off` : `W throttle · S brake and reverse · ${steering} · Space hand brake · E get out`;
       speedEl.hidden = !devOn; speedEl.innerHTML = `${Math.round(me.kmh)} <small>km/h</small>`;
     } else {
