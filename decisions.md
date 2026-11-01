@@ -460,3 +460,14 @@ From playing the night block (same day): the jeep and the motorbike drive well; 
 motorbike must be stood up again (E on a fallen bike); every car drivable; cars and bikes
 faster; hand pick-up for light things soon, and the wand's physics powers; more light on the
 main roads (moonlight, street lighting that carries further), with dark alleys kept.
+
+### D-20 · The second and third playtests: throwing, more to play with, no moon shadows, polish · owner's notes and answers, 2026-10-31
+
+- **Throwing.** "tapping right click yeets", whether the left button was let go before or
+  after, as gmgof's fix did.
+- **More to play with:** zombies in the block, the wand, and an energy sword ("light saber
+  looking thing").
+- **Shadows.** No moon shadows ("they draw too slowly"); the lamps' baked shadows stay.
+- **Polish,** "it needs a lot more polish": sound, hits you can feel, and better-looking
+  things, in that order.
+- **Bodies to hop into** (humans) wait: you start again when you die, for now.
