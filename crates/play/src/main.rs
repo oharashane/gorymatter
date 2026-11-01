@@ -131,6 +131,10 @@ const SNARL_NEAR: f32 = 7.0;
 const SNARL_AGAIN: u64 = 360;
 /// A vehicle faster than `GIB_SPEED` m/s (30 km/h) that hits a zombie takes it apart (D-21).
 const GIB_SPEED: f32 = 30.0 / 3.6;
+/// A vehicle whose speed changes by more than `DENT_DV` m/s in a tick is dented,
+/// `DENT_DEPTH` m for each m/s over it (D-22).
+const DENT_DV: f32 = 0.6;
+const DENT_DEPTH: f32 = 0.025;
 const GIB_DV: f32 = 4.0;
 const GIB_NEAR: f32 = 3.5;
 /// Zombies grab and bite (D-18): one whose pelvis comes within `GRAB_RANGE` m of you holds
@@ -153,6 +157,7 @@ const BIKE_FAST_KMH: f32 = 90.0;
 /// and cars should be able to go faster"); the files stay as the lab measured them.
 const CAR_TORQUE: f32 = 1.8;
 const BRAKES: f32 = 2.5;
+const PANELS_HOLD: f32 = 1.5;
 const STEER_TIME: f32 = 0.4;
 const STEER_FADE: f32 = 25.0;
 /// A bike leaning further than this, radians, has fallen: E stands it up again.
@@ -1163,7 +1168,7 @@ impl Game {
                     .iter()
                     .any(|p| p.body == b && p.id == "headlight")
             });
-            let colour = if headlight {
+            let mut colour = if headlight {
                 json!({"lamp": "head", "veh": slot})
             } else if t.body.is_some_and(|b| glass.contains(&b)) {
                 json!({"p": t.colour, "glass": true})
@@ -1172,6 +1177,10 @@ impl Game {
             } else {
                 json!({"p": t.colour})
             };
+            // its boxes can be dented on the page (`dent`)
+            if kind == "box" {
+                colour["dent"] = json!(true);
+            }
             let mut vis = vec![Vis {
                 kind,
                 dims,
@@ -1423,13 +1432,19 @@ impl Game {
             let chassis = self.vehs[slot].built.chassis;
             if let Ok(b) = self.world.body(chassis) {
                 let (v, at) = (Vec3::from(b.linear_velocity()), Vec3::from(b.position()));
-                let dv = (v - self.vehs[slot].last_vel).length();
+                let rot = Quat::from(b.rotation());
+                let change = v - self.vehs[slot].last_vel;
+                let dv = change.length();
                 self.vehs[slot].last_vel = v;
                 if self.vehs[slot].bang_cool > 0 {
                     self.vehs[slot].bang_cool -= 1;
-                } else if dv > 1.2 {
+                } else if dv > DENT_DV {
+                    // a bump dents; a crash also sounds and throws sparks
                     self.vehs[slot].bang_cool = 20;
-                    self.event("crash", at, json!({"dv": dv}));
+                    if dv > 1.2 {
+                        self.event("crash", at, json!({"dv": dv}));
+                    }
+                    self.dent(slot, at, rot, change);
                 }
             }
             self.check_seat(slot);
@@ -1530,6 +1545,50 @@ impl Game {
         }
         self.players[k].vel = after;
         self.hands(k);
+    }
+
+    /// A crash dents the vehicle where it was hit (D-22: crumple, not only falling apart).
+    /// The side hit is the one its speed changed away from: a ray from the chassis's middle
+    /// against the change meets the body's box there. The panels near that point are told to
+    /// push in along the change, `DENT_DEPTH` m for each m/s over `DENT_DV`, within
+    /// a reach that grows with it; the page bends their surfaces.
+    fn dent(&mut self, slot: usize, centre: Vec3, rot: Quat, change: Vec3) {
+        let dv = change.length();
+        let push = change / dv;
+        let v = &self.vehs[slot];
+        let c = &v.file.chassis.size;
+        // the body's box, about as high as the cabin
+        let half = Vec3::new(c[0] / 2.0 + 0.1, 0.45, c[2] / 2.0 + 0.1);
+        let toward = rot.inverse() * -push;
+        let t = [
+            half.x / toward.x.abs(),
+            half.y / toward.y.abs(),
+            half.z / toward.z.abs(),
+        ]
+        .into_iter()
+        .fold(f32::MAX, f32::min);
+        let hit = centre + rot * (toward * t);
+        let depth = ((dv - DENT_DV) * DENT_DEPTH).clamp(0.015, 0.22);
+        let reach = (0.45 + dv * 0.07).min(1.2);
+        let ids: Vec<usize> = v
+            .objs
+            .iter()
+            .copied()
+            .filter(|&i| {
+                self.objs[i]
+                    .body
+                    .and_then(|b| pose(&self.world, b))
+                    .is_some_and(|(p, _)| p.distance(hit) < reach + 1.2)
+            })
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
+        self.event(
+            "dent",
+            hit,
+            json!({"ids": ids, "dir": [push.x, push.y, push.z], "r": reach, "depth": depth}),
+        );
     }
 
     /// Zombies hit by a vehicle going fast come apart (D-21): a part whose speed changes by
@@ -3006,6 +3065,11 @@ fn tune(file: &mut VehicleFile) {
     if file.kind == "bike" {
         return;
     }
+    // a car's panels hold half again as hard, so it dents (`dent`) before it comes apart
+    // (D-22; not the bike's, whose rider is welded on as panels and is thrown by them)
+    for p in &mut file.panels {
+        p.breaks *= PANELS_HOLD;
+    }
     file.engine.torque *= CAR_TORQUE;
     file.chassis.centre_of_mass[1] -= 0.2;
     file.wheels.anti_roll *= 1.5;
@@ -3632,6 +3696,128 @@ mod tests {
             .filter_map(|e| e["gear"].as_i64())
             .collect();
         assert_eq!((gears, g.vehs[slot].gear), (vec![3, 2], 2));
+    }
+
+    /// You on the sidewalk 3 m past its kerb, a zombie in the road 4 m short of it: how
+    /// near it gets in 30 s (m, pelvis to you, flat), and whether it took hold of you.
+    fn zombie_to_sidewalk(g: &mut Game, aside: f32) -> (f32, bool) {
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let cid = g.players[0].character.expect("the player stands");
+        let feet = Vec3::from(g.world.character(cid).unwrap().position());
+        // the kerb: the first rise of the ground going +x from the start
+        let height = |x: f32| {
+            let ray = oxijolt::RayCast::new(
+                RVec3::new(x, 2.0, feet.z),
+                oxijolt::Vec3::new(0.0, -3.0, 0.0),
+            );
+            g.world
+                .cast_ray(&ray, &QueryFilter::new())
+                .ok()
+                .flatten()
+                .map_or(0.0, |h| 2.0 - 3.0 * h.fraction)
+        };
+        let kerb = (0..400)
+            .map(|i| feet.x + i as f32 * 0.05)
+            .find(|&x| height(x) > 0.1)
+            .expect("a kerb");
+        let up = height(kerb + 3.0);
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(RVec3::new(kerb + 3.0, up + 0.05, feet.z))
+            .unwrap();
+        g.spawn_zombie(
+            Vec3::new(kerb - 4.0, 0.0, feet.z + aside),
+            std::f32::consts::FRAC_PI_2,
+        )
+        .expect("a zombie");
+        let z = g.zombies.len() - 1;
+        let mut nearest = f32::MAX;
+        let mut held = false;
+        for _ in 0..1800 {
+            g.step();
+            let me = Vec3::from(g.world.character(cid).unwrap().position());
+            let at = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+            nearest = nearest.min((at - me).with_y(0.0).length());
+            held |= g.players[0].grabbed > 0.0;
+            if held || !matches!(g.players[0].mode, Mode::Walk) {
+                break;
+            }
+        }
+        (nearest, held)
+    }
+
+    /// Zombies up the sidewalk's kerb to you (D-22), from eight places along the road (0 to
+    /// 7 m aside, so they meet it square on to slantwise): how many take hold of you.
+    fn kerb_count() -> usize {
+        let mut got = 0;
+        for i in 0..8 {
+            let mut g = Game::new(1987, &repo_root()).expect("a game");
+            let (nearest, held) = zombie_to_sidewalk(&mut g, i as f32);
+            eprintln!("KERB: {i} m aside: nearest {nearest:.1} m, held {held}");
+            got += held as usize;
+        }
+        got
+    }
+
+    #[test]
+    #[ignore = "slow: eight 30 s runs; cargo test kerb -- --ignored --nocapture"]
+    fn zombies_and_the_kerb() {
+        eprintln!("KERB: {} of 8 took hold", kerb_count());
+    }
+
+    #[test]
+    fn a_crash_dents() {
+        // the first jeep sent at 43 km/h into the one parked 8 m ahead of it
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "jeep")
+            .expect("a jeep");
+        let (_, r) = pose(&g.world, g.vehs[slot].built.chassis).expect("a chassis");
+        let fwd = (r * Vec3::Z).with_y(0.0).normalize();
+        for _ in 0..30 {
+            g.step();
+        }
+        g.events.clear();
+        let bodies: Vec<BodyId> = std::iter::once(g.vehs[slot].built.chassis)
+            .chain(
+                g.vehs[slot]
+                    .built
+                    .panels
+                    .iter()
+                    .filter(|p| p.weld.is_some())
+                    .map(|p| p.body),
+            )
+            .collect();
+        for b in bodies {
+            if let Ok(mut b) = g.world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity((fwd * 12.0).into());
+            }
+        }
+        for _ in 0..90 {
+            g.step();
+        }
+        let dents: Vec<&Value> = g.events.iter().filter(|e| e["k"] == "dent").collect();
+        let tears = g.events.iter().filter(|e| e["k"] == "tear").count();
+        eprintln!(
+            "DENT: {} dents, {} panels torn; first: {:?}",
+            dents.len(),
+            tears,
+            dents.first()
+        );
+        assert!(
+            dents
+                .iter()
+                .any(|e| e["ids"].as_array().is_some_and(|a| a.len() >= 3))
+        );
     }
 
     /// A jeep with you in it, a zombie set in its path, the jeep sent at `speed` m/s: whether

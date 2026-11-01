@@ -447,6 +447,20 @@ pub fn topple_share() -> f32 {
     })
 }
 
+/// Kerbs (D-22: zombies stalled at the sidewalk's step, which made a 4-inch step too
+/// safe): in a share of walking episodes (`LAB_KERBS`, 0 by default) a slab like a sidewalk
+/// lies across the way, its near edge 0.6 to 2.5 m ahead, 0.05 to 0.18 m high and 1.5 to
+/// 4 m deep, to be stepped up onto and walked off.
+pub fn kerb_share() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_KERBS")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0.0)
+    })
+}
+
 /// Hand-overs: policies (`LAB_FROM`, comma-separated paths under the repo, on the same
 /// body) one of which drives a share of episodes (`LAB_FROM_SHARE`, 0.5 by default) for
 /// `HANDOVER_MIN` to `HANDOVER_MAX` seconds before the policy in training takes over: a
@@ -588,6 +602,23 @@ impl Env {
             (Task::Climb, Some(height)) => height,
             (Task::Climb, None) => STEP_MIN + xorshift(&mut rng) * (STEP_HEIGHT - STEP_MIN),
         };
+        // a sidewalk across the way, in a share of walking episodes (no draw without it, so
+        // runs from before are drawn the same)
+        let kerbs = kerb_share();
+        if task == Task::Walk && kerbs > 0.0 && xorshift(&mut rng) < kerbs {
+            let near = 0.6 + xorshift(&mut rng) * 1.9;
+            let height = 0.05 + xorshift(&mut rng) * 0.13;
+            let depth = 1.5 + xorshift(&mut rng) * 2.5;
+            ground.push(
+                block(
+                    &mut world,
+                    Vec3::new(3.0, height / 2.0, depth / 2.0),
+                    0.0,
+                    near + depth / 2.0,
+                )
+                .expect("a kerb"),
+            );
+        }
         if task == Task::Climb {
             ground.push(
                 block(

@@ -581,9 +581,12 @@ function addObj(o) {
       : p.c && p.c.glass
       ? new T.MeshLambertMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.16, depthWrite: false })
       : new T.MeshLambertMaterial({ color: albedo.clone() });
+    // a vehicle's box is cut finer (a cell every 12 cm or so), so a crash can dent it
+    const seg = (half) => (p.c && p.c.dent ? Math.max(1, Math.min(10, Math.round(half * 2 / 0.12))) : 1);
     const geom = p.k === 'cyl' ? new T.CylinderGeometry(p.d[1], p.d[1], p.d[0] * 2, 10)
       : p.k === 'cap' ? new T.CapsuleGeometry(p.d[1], p.d[0] * 2, 3, 8)
-      : new T.BoxGeometry(p.d[0] * 2, p.d[1] * 2, p.d[2] * 2);
+      : new T.BoxGeometry(p.d[0] * 2, p.d[1] * 2, p.d[2] * 2, seg(p.d[0]), seg(p.d[1]), seg(p.d[2]));
+    if (p.c && p.c.dent) geom.userData.dentable = true;
     const m = new T.Mesh(geom, mat);
     m.position.set(p.at[0], p.at[1], p.at[2]);
     m.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
@@ -1035,6 +1038,7 @@ function onEvent(e) {
     burst(sparks, e.at, 25, 3, null, 1, [0.4, 0.85, 1], 0.25, 2, { size: 0.035 });
   }
   if (e.k === 'bite') burst(gore, e.at, 140, 3.5, [0, 1, 0], 1, BLOOD, 1.8, 9.8, { size: 0.05, stain: true });
+  if (e.k === 'dent') dent(e);
   if (e.k === 'gib') {
     // run over: a zombie comes apart, all of it, along the hit
     const s = Math.hypot(e.dir[0], e.dir[2]) || 1, d = [e.dir[0] / s, 0.5, e.dir[2] / s];
@@ -1061,6 +1065,37 @@ function onEvent(e) {
   if (e.k === 'thrown' && near < 6) shake = Math.max(shake, 0.35);
 }
 const tmpV = new T.Vector3();
+// A crash's dent (D-22): the surfaces of the vehicle's boxes within reach of where it was
+// hit pushed in along the hit, deepest at that point and fading out to the reach, adding
+// to the dents already there.
+const dentAt = new T.Vector3(), dentDir = new T.Vector3(), dentQ = new T.Quaternion(), dentV = new T.Vector3();
+function dent(e) {
+  for (const id of e.ids) {
+    const o = objs.get(id);
+    if (!o) continue;
+    o.group.updateMatrixWorld(true);
+    o.group.traverse((m) => {
+      if (!m.isMesh || !m.geometry.userData.dentable) return;
+      m.worldToLocal(dentAt.set(e.at[0], e.at[1], e.at[2]));
+      m.getWorldQuaternion(dentQ).invert();
+      dentDir.set(e.dir[0], e.dir[1], e.dir[2]).applyQuaternion(dentQ);
+      const pos = m.geometry.attributes.position;
+      let moved = false;
+      for (let i = 0; i < pos.count; i++) {
+        dentV.fromBufferAttribute(pos, i);
+        const d = dentV.distanceTo(dentAt);
+        if (d >= e.r) continue;
+        const k = 1 - d / e.r;
+        // (a little uneven, by place: copies of one corner on two faces move together)
+        const n = Math.sin(dentV.x * 12.9898 + dentV.y * 78.233 + dentV.z * 37.719) * 43758.5453;
+        dentV.addScaledVector(dentDir, e.depth * k * k * (0.8 + 0.4 * (n - Math.floor(n))));
+        pos.setXYZ(i, dentV.x, dentV.y, dentV.z);
+        moved = true;
+      }
+      if (moved) { pos.needsUpdate = true; m.geometry.computeVertexNormals(); }
+    });
+  }
+}
 let bladeFlash = 0;
 function updateParticles(dt) {
   for (const set of [sparks, gore]) {
