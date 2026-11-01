@@ -621,22 +621,14 @@ impl Game {
         let id = self.add_obj(
             Some(body),
             None,
-            vec![
-                Vis {
-                    kind: "box",
-                    dims: [0.025, 0.025, 0.24],
-                    at: Vec3::ZERO,
-                    rot: Quat::IDENTITY,
-                    colour: json!({"p": 6}),
-                },
-                Vis {
-                    kind: "box",
-                    dims: [0.035, 0.035, 0.035],
-                    at: Vec3::new(0.0, 0.0, 0.25),
-                    rot: Quat::IDENTITY,
-                    colour: json!({"p": 7, "glow": true}),
-                },
-            ],
+            // drawn as the wand in the hand is, its crystal toward +z
+            vec![Vis {
+                kind: "box",
+                dims: [0.025, 0.025, 0.24],
+                at: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+                colour: json!({"p": 6, "wand": true}),
+            }],
         );
         self.wand_obj = Some(id);
         Ok(())
@@ -976,20 +968,40 @@ impl Game {
                 Kind::Cylinder => ("cyl", t.dims),
                 _ => ("box", t.dims),
             };
-            let colour = if t.body.is_some_and(|b| glass.contains(&b)) {
+            let headlight = t.body.is_some_and(|b| {
+                built
+                    .panels
+                    .iter()
+                    .any(|p| p.body == b && p.id == "headlight")
+            });
+            let colour = if headlight {
+                json!({"lamp": "head", "veh": slot})
+            } else if t.body.is_some_and(|b| glass.contains(&b)) {
                 json!({"p": t.colour, "glass": true})
             } else if let (Some(s), true) = (&paint, t.body.is_some_and(|b| painted.contains(&b))) {
                 json!({"s": s})
             } else {
                 json!({"p": t.colour})
             };
-            let vis = vec![Vis {
+            let mut vis = vec![Vis {
                 kind,
                 dims,
                 at: Vec3::ZERO,
                 rot: Quat::IDENTITY,
                 colour,
             }];
+            let part = t.body.and_then(|b| {
+                if b == built.chassis {
+                    Some(("chassis", Vec3::ZERO))
+                } else {
+                    let id = &built.panels.iter().find(|p| p.body == b)?.id;
+                    let p = file.panels.iter().find(|q| &q.id == id)?;
+                    Some((p.id.as_str(), Vec3::from(p.at)))
+                }
+            });
+            if let Some((name, at)) = part {
+                vis.extend(dress(model, name, at, slot));
+            }
             let id = match t.body {
                 Some(b) => {
                     let id = self.add_obj(Some(b), None, vis);
@@ -2301,6 +2313,71 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else if now - next > Duration::from_millis(250) {
             next = now;
         }
+    }
+}
+
+/// What a vehicle is drawn with that its physics does not have: a sedan's side windows and the
+/// faces of its nose and tail, and the lamps (lit while it is driven). Each piece rides on the
+/// body it belongs to, `part` ("chassis" or a panel's id, whose centre is `centre` against the
+/// chassis's); positions here are against the chassis's centre, as in the vehicle files.
+fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
+    let piece = |kind: &'static str, at: [f32; 3], half: [f32; 3], rot: Quat, colour: Value| Vis {
+        kind,
+        dims: half,
+        at: Vec3::from(at) - centre,
+        rot,
+        colour,
+    };
+    let boxed = |at: [f32; 3], size: [f32; 3], colour: Value| {
+        piece(
+            "box",
+            at,
+            [size[0] / 2.0, size[1] / 2.0, size[2] / 2.0],
+            Quat::IDENTITY,
+            colour,
+        )
+    };
+    // a round lamp facing forward or back: a short cylinder on its side
+    let round = |at: [f32; 3], radius: f32, colour: Value| {
+        piece(
+            "cyl",
+            at,
+            [0.012, radius, 0.0],
+            Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+            colour,
+        )
+    };
+    let lamp = |kind: &str| json!({"lamp": kind, "veh": veh});
+    let black = || json!({"p": 6});
+    match (model, part) {
+        ("sedan", "chassis") => vec![
+            boxed([0.0, 0.21, 2.08], [1.5, 0.12, 0.04], black()),
+            boxed([0.0, 0.21, -2.08], [1.5, 0.12, 0.04], black()),
+            boxed([0.55, 0.21, 2.105], [0.34, 0.09, 0.02], lamp("head")),
+            boxed([-0.55, 0.21, 2.105], [0.34, 0.09, 0.02], lamp("head")),
+            boxed([0.58, 0.21, -2.105], [0.3, 0.08, 0.02], lamp("tail")),
+            boxed([-0.58, 0.21, -2.105], [0.3, 0.08, 0.02], lamp("tail")),
+        ],
+        ("sedan", "side_l") => vec![boxed(
+            [0.77, 0.548, -0.175],
+            [0.02, 0.5, 1.82],
+            json!({"p": 9, "glass": "tinted"}),
+        )],
+        ("sedan", "side_r") => vec![boxed(
+            [-0.77, 0.548, -0.175],
+            [0.02, 0.5, 1.82],
+            json!({"p": 9, "glass": "tinted"}),
+        )],
+        ("jeep", "grille") => vec![
+            round([0.36, 0.42, 1.62], 0.085, lamp("head")),
+            round([-0.36, 0.42, 1.62], 0.085, lamp("head")),
+        ],
+        ("jeep", "tailgate") => vec![
+            boxed([0.45, 0.5, -1.305], [0.1, 0.12, 0.02], lamp("tail")),
+            boxed([-0.45, 0.5, -1.305], [0.1, 0.12, 0.02], lamp("tail")),
+        ],
+        ("motorbike", "seat") => vec![boxed([0.0, 0.25, -0.56], [0.1, 0.05, 0.02], lamp("tail"))],
+        _ => Vec::new(),
     }
 }
 
