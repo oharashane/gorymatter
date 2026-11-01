@@ -113,6 +113,11 @@ const BLADE_KNOCK: f32 = 500.0;
 const MAG: u32 = 12;
 /// The connector wand reaches `CONNECT_REACH` m; its ropes snap over `ROPE_BREAKS` N.
 const CONNECT_REACH: f32 = 12.0;
+/// The contraption wand selects at most `SELECT_MOST` things, those within `TOUCH` m of
+/// each other, and carries them at most `CARRY_FASTEST` m/s.
+const SELECT_MOST: usize = 40;
+const TOUCH: f32 = 0.05;
+const CARRY_FASTEST: f32 = 15.0;
 const ROPE_BREAKS: f32 = 30000.0;
 /// How many things the gravity wand can put away (D-22: a Minecraft-like inventory, 9 by 3).
 const INVENTORY: usize = 27;
@@ -349,6 +354,9 @@ struct Player {
     /// welds (else ropes).
     first_end: Option<Anchor>,
     welds: bool,
+    /// The contraption wand: what is selected, and what is carried frozen.
+    selected: Vec<BodyId>,
+    carry: Option<Carry>,
     /// The beam's hold distance, metres.
     hold: f32,
     /// After a throw, nothing is grabbed until the grab is let go (else the button still held
@@ -374,6 +382,16 @@ enum Tool {
     Sword,
     /// The connector wand (D-22, 5): ropes and welds.
     Connect,
+    /// The contraption wand (D-23, 4): select what touches, carry it frozen, keep templates.
+    Contraption,
+}
+
+/// A selection carried frozen: each piece against the carry's middle, in the frame of the
+/// way you face, and how far ahead of your eye it is held.
+#[derive(Clone)]
+struct Carry {
+    pieces: Vec<(BodyId, Vec3, Quat)>,
+    dist: f32,
 }
 
 /// A connection the connector wand made: a rope (slack, pulls when taut, snaps over its
@@ -428,8 +446,23 @@ struct Game {
 #[derive(Clone)]
 struct Stored {
     name: String,
+    /// Its pieces, placed against its middle in the frame of the way you faced (one at the
+    /// middle for a thing put away).
+    pieces: Vec<Piece>,
+    /// The welds and ropes between its pieces: (piece, point on it, piece, point, rope length
+    /// or none for a weld).
+    ties: Vec<(usize, Vec3, usize, Vec3, Option<f32>)>,
+    /// A contraption's template: taking it out builds a copy, and it stays (D-23).
+    template: bool,
+}
+
+#[derive(Clone)]
+struct Piece {
     vis: Vis,
     mass: f32,
+    mat: &'static str,
+    at: Vec3,
+    rot: Quat,
 }
 
 /// A pistol's rounds: in the magazine and spare.
@@ -933,6 +966,14 @@ impl Game {
                 )
             })
             .collect();
+        // (carried by the contraption wand, its speed is set each tick: not hits)
+        let carried: std::collections::HashSet<BodyId> = self
+            .players
+            .iter()
+            .filter_map(|p| p.carry.as_ref())
+            .flat_map(|c| c.pieces.iter().map(|q| q.0))
+            .collect();
+        let held: std::collections::HashSet<BodyId> = held.union(&carried).copied().collect();
         self.heard.resize(self.objs.len(), (Vec3::ZERO, 0));
         let mut found = Vec::new();
         for (i, o) in self.objs.iter().enumerate() {
@@ -1393,6 +1434,8 @@ impl Game {
             takes: 0,
             first_end: None,
             welds: false,
+            selected: Vec::new(),
+            carry: None,
             hold: 0.0,
             latched: false,
             ext: 0.0,
@@ -1877,10 +1920,12 @@ impl Game {
             p.wand = match p.slot {
                 2 => Some(Tool::Sword),
                 3 => Some(Tool::Beam),
+                4 => Some(Tool::Contraption),
                 5 => Some(Tool::Connect),
                 _ => None,
             };
             p.first_end = None;
+            p.carry = None;
             p.held = None;
             p.released = None;
             p.reload_at = 0;
@@ -1903,8 +1948,14 @@ impl Game {
             self.connector(k, eye, look);
             return;
         }
-        // clicks with the hands or the beam are not taps saved for the sword
+        if self.players[k].wand == Some(Tool::Contraption) {
+            self.contraption(k, eye, look);
+            return;
+        }
+        // clicks with the hands or the beam are not taps saved for the sword, nor R a carry
+        // for the contraption wand
         self.players[k].clicks = input.clicks;
+        self.players[k].reloads = input.reloads;
         self.players[k].ext = 0.0;
         self.players[k].blade = None;
         let beam = self.players[k].wand == Some(Tool::Beam);
@@ -2131,6 +2182,265 @@ impl Game {
         self.send_links(at);
     }
 
+    /// The contraption wand (D-23, 4): a click selects what you look at and everything that
+    /// touches it, on and on (or lets go of it if it is selected); the right button lets go
+    /// of everything; R carries the selection frozen in front of you, and R again sets it
+    /// down; the wheel brings it nearer or sends it farther; G keeps it as a template in the
+    /// inventory.
+    fn contraption(&mut self, k: usize, eye: Vec3, look: Vec3) {
+        let input = self.players[k].input;
+        let p = &mut self.players[k];
+        let click = input.clicks != p.clicks;
+        p.clicks = input.clicks;
+        let clear = input.throws != p.thrown;
+        p.thrown = input.throws;
+        let carry = input.reloads != p.reloads;
+        p.reloads = input.reloads;
+        let keep = input.stows != p.stows;
+        p.stows = input.stows;
+        let reel = std::mem::take(&mut p.input.reel);
+        let mut changed = false;
+        if clear {
+            p.selected.clear();
+            p.carry = None;
+            changed = true;
+        }
+        if click {
+            let ray = oxijolt::RayCast::new(v3(eye), (look * CONNECT_REACH).into());
+            if let Some(h) = self
+                .world
+                .cast_ray(&ray, &QueryFilter::new())
+                .ok()
+                .flatten()
+            {
+                if self.selectable(h.body) {
+                    let group = self.touching(h.body);
+                    let p = &mut self.players[k];
+                    if p.selected.contains(&h.body) {
+                        p.selected.retain(|b| !group.contains(b));
+                    } else {
+                        for b in group {
+                            if !p.selected.contains(&b) && p.selected.len() < SELECT_MOST {
+                                p.selected.push(b);
+                            }
+                        }
+                    }
+                    changed = true;
+                }
+            }
+        }
+        // what is selected and gone (put away, torn into a vehicle) is not
+        let world = &self.world;
+        self.players[k].selected.retain(|b| world.body(*b).is_ok());
+        if carry {
+            let p = &self.players[k];
+            if p.carry.is_some() {
+                self.players[k].carry = None;
+            } else if !p.selected.is_empty() {
+                let yaw = Quat::from_rotation_y(p.input.yaw);
+                let poses: Vec<(BodyId, Vec3, Quat)> = p
+                    .selected
+                    .iter()
+                    .filter_map(|&b| pose(&self.world, b).map(|(x, r)| (b, x, r)))
+                    .collect();
+                let middle = poses.iter().map(|q| q.1).sum::<Vec3>() / poses.len() as f32;
+                let pieces = poses
+                    .iter()
+                    .map(|&(b, x, r)| (b, yaw.inverse() * (x - middle), yaw.inverse() * r))
+                    .collect();
+                let dist = middle.distance(eye).clamp(2.0, 8.0);
+                self.players[k].carry = Some(Carry { pieces, dist });
+            }
+            changed = true;
+        }
+        if keep
+            && !self.players[k].selected.is_empty()
+            && self.players[k].inventory.len() < INVENTORY
+        {
+            self.keep_template(k);
+        }
+        if let Some(c) = self.players[k].carry.as_mut() {
+            c.dist = (c.dist + reel * 0.5).clamp(1.5, 12.0);
+            let c = c.clone();
+            let yaw = Quat::from_rotation_y(self.players[k].input.yaw);
+            let middle = eye + look * c.dist;
+            for (b, at, rot) in c.pieces {
+                let Ok(body) = self.world.body(b) else {
+                    continue;
+                };
+                let (x, r) = (Vec3::from(body.position()), Quat::from(body.rotation()));
+                let want = ((middle + yaw * at - x) / DT).clamp_length_max(CARRY_FASTEST);
+                let turn = (yaw * rot) * r.inverse();
+                let (axis, angle) = turn.to_axis_angle();
+                let angle = if angle > std::f32::consts::PI {
+                    angle - std::f32::consts::TAU
+                } else {
+                    angle
+                };
+                let spin = (axis * angle / DT).clamp_length_max(12.0);
+                if let Ok(mut bm) = self.world.body_mut(b) {
+                    bm.activate();
+                    let _ = bm.set_linear_velocity(want.into());
+                    let _ = bm.set_angular_velocity(spin.into());
+                }
+            }
+        }
+        if changed {
+            self.send_selection(k);
+        }
+    }
+
+    /// What the contraption wand may take: a loose thing of one piece, as the gravity wand
+    /// puts away, or a torn panel; not a zombie, a person, a vehicle or the pistol.
+    fn selectable(&self, body: BodyId) -> bool {
+        let Some(i) = self
+            .objs
+            .iter()
+            .position(|o| o.alive && o.body == Some(body))
+        else {
+            return false;
+        };
+        let o = &self.objs[i];
+        let in_vehicle = self.vehs.iter().any(|v| {
+            v.built.chassis == body
+                || v.built
+                    .panels
+                    .iter()
+                    .any(|p| p.body == body && p.weld.is_some())
+        });
+        let dynamic = self
+            .world
+            .body(body)
+            .is_ok_and(|b| b.motion_type() == MotionType::Dynamic);
+        dynamic
+            && !in_vehicle
+            && o.parts.len() == 1
+            && matches!(o.parts[0].kind, "box" | "cyl")
+            && o.mat != "flesh"
+            && Some(i) != self.wand_obj
+    }
+
+    /// `start` and everything selectable that touches it (within `TOUCH` m), or is tied to it
+    /// by the connector, on and on, up to `SELECT_MOST` things.
+    fn touching(&self, start: BodyId) -> Vec<BodyId> {
+        let mut found = vec![start];
+        let mut i = 0;
+        while i < found.len() && found.len() < SELECT_MOST {
+            let b = found[i];
+            i += 1;
+            let mut near: Vec<BodyId> = self
+                .links
+                .iter()
+                .filter_map(|l| match l.ends {
+                    [Anchor::On(x, _), Anchor::On(y, _)] if x == b => Some(y),
+                    [Anchor::On(x, _), Anchor::On(y, _)] if y == b => Some(x),
+                    _ => None,
+                })
+                .collect();
+            if let (Some(o), Some((x, r))) = (
+                self.objs.iter().find(|o| o.alive && o.body == Some(b)),
+                pose(&self.world, b),
+            ) {
+                let v = &o.parts[0];
+                let shape = match v.kind {
+                    "cyl" => Shape::new_cylinder(v.dims[0], v.dims[1]),
+                    _ => Shape::new_box(oxijolt::Vec3::new(v.dims[0], v.dims[1], v.dims[2])),
+                };
+                if let Ok(shape) = shape {
+                    let q = oxijolt::CollideShape::new(&shape, v3(x), r.into())
+                        .max_separation_distance(TOUCH);
+                    if let Ok(hits) = self.world.collide_shape(&q, &QueryFilter::new()) {
+                        near.extend(hits.into_iter().map(|h| h.body));
+                    }
+                }
+            }
+            for n in near {
+                if !found.contains(&n) && self.selectable(n) {
+                    found.push(n);
+                }
+            }
+        }
+        found
+    }
+
+    /// The selection kept as a template (D-23): its pieces placed against their middle in the
+    /// frame of the way you face, and the connector's ties between them.
+    fn keep_template(&mut self, k: usize) {
+        let yaw = Quat::from_rotation_y(self.players[k].input.yaw);
+        let sel = self.players[k].selected.clone();
+        let mut pieces = Vec::new();
+        let mut bodies = Vec::new();
+        let poses: Vec<(BodyId, Vec3, Quat)> = sel
+            .iter()
+            .filter_map(|&b| pose(&self.world, b).map(|(x, r)| (b, x, r)))
+            .collect();
+        if poses.is_empty() {
+            return;
+        }
+        let middle = poses.iter().map(|q| q.1).sum::<Vec3>() / poses.len() as f32;
+        for &(b, x, r) in &poses {
+            let Some(o) = self.objs.iter().find(|o| o.alive && o.body == Some(b)) else {
+                continue;
+            };
+            let mass = self
+                .world
+                .body(b)
+                .ok()
+                .and_then(|bb| bb.mass())
+                .unwrap_or(10.0);
+            pieces.push(Piece {
+                vis: o.parts[0].clone(),
+                mass,
+                mat: o.mat,
+                at: yaw.inverse() * (x - middle),
+                rot: yaw.inverse() * r,
+            });
+            bodies.push(b);
+        }
+        let ties = self
+            .links
+            .iter()
+            .filter_map(|l| match l.ends {
+                [Anchor::On(a, pa), Anchor::On(b, pb)] => {
+                    let ia = bodies.iter().position(|x| *x == a)?;
+                    let ib = bodies.iter().position(|x| *x == b)?;
+                    Some((ia, pa, ib, pb, l.rope.as_ref().map(|r| r.length)))
+                }
+                _ => None,
+            })
+            .collect();
+        let n = self.players[k]
+            .inventory
+            .iter()
+            .filter(|s| s.template)
+            .count()
+            + 1;
+        let count = pieces.len();
+        self.players[k].inventory.push(Stored {
+            name: format!("contraption {n} ({count})"),
+            pieces,
+            ties,
+            template: true,
+        });
+        let at = middle;
+        self.send_inventory(k, at);
+    }
+
+    fn send_selection(&mut self, k: usize) {
+        let id = self.players[k].id;
+        let ids: Vec<usize> = self.players[k]
+            .selected
+            .iter()
+            .filter_map(|b| self.objs.iter().position(|o| o.alive && o.body == Some(*b)))
+            .collect();
+        let carried = self.players[k].carry.is_some();
+        self.event(
+            "selection",
+            Vec3::ZERO,
+            json!({"by": id, "ids": ids, "carried": carried}),
+        );
+    }
+
     /// Ties two anchors: a weld where both ends are bodies Jolt can join (not a ragdoll's
     /// part), else a rope rated `ROPE_BREAKS` N.
     fn link(&mut self, a: Anchor, b: Anchor, weld: bool) -> Result<(), Box<dyn std::error::Error>> {
@@ -2276,8 +2586,15 @@ impl Game {
             .unwrap_or(10.0);
         let stored = Stored {
             name,
-            vis: o.parts[0].clone(),
-            mass,
+            pieces: vec![Piece {
+                vis: o.parts[0].clone(),
+                mass,
+                mat: o.mat,
+                at: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+            }],
+            ties: Vec::new(),
+            template: false,
         };
         let at = self.body_at(body);
         self.players[k].held = None;
@@ -2307,38 +2624,54 @@ impl Game {
         if index >= self.players[k].inventory.len() {
             return;
         }
-        let item = self.players[k].inventory.remove(index);
-        let at = eye + look * 1.8;
-        let shape = match item.vis.kind {
-            "cyl" => Shape::new_cylinder(item.vis.dims[0], item.vis.dims[1]),
-            _ => Shape::new_box(oxijolt::Vec3::new(
-                item.vis.dims[0],
-                item.vis.dims[1],
-                item.vis.dims[2],
-            )),
-        };
-        let Ok(shape) = shape else { return };
-        let Ok(body) = self.world.create_body(
-            &shape,
-            &BodySettings::new_dynamic()
-                .position(v3(at))
-                .mass(item.mass)
-                .friction(0.8),
-        ) else {
-            return;
-        };
-        let mut vis = item.vis.clone();
-        vis.at = Vec3::ZERO;
-        vis.rot = Quat::IDENTITY;
-        let mat = if item.name == "crate" {
-            "wood"
+        let item = if self.players[k].inventory[index].template {
+            self.players[k].inventory[index].clone()
         } else {
-            "metal"
+            self.players[k].inventory.remove(index)
         };
-        let id = self.add_obj(Some(body), None, vec![vis]);
-        self.objs[id].mat = mat;
-        if beam {
-            self.players[k].held = Some(body);
+        let reach = if item.pieces.len() > 1 { 3.5 } else { 1.8 };
+        let at = eye + look * reach;
+        let yaw = Quat::from_rotation_y(self.players[k].input.yaw);
+        let mut bodies = Vec::new();
+        for piece in &item.pieces {
+            let shape = match piece.vis.kind {
+                "cyl" => Shape::new_cylinder(piece.vis.dims[0], piece.vis.dims[1]),
+                _ => Shape::new_box(oxijolt::Vec3::new(
+                    piece.vis.dims[0],
+                    piece.vis.dims[1],
+                    piece.vis.dims[2],
+                )),
+            };
+            let Ok(shape) = shape else { return };
+            let Ok(body) = self.world.create_body(
+                &shape,
+                &BodySettings::new_dynamic()
+                    .position(v3(at + yaw * piece.at))
+                    .rotation((yaw * piece.rot).into())
+                    .mass(piece.mass)
+                    .friction(0.8),
+            ) else {
+                return;
+            };
+            let mut vis = piece.vis.clone();
+            vis.at = Vec3::ZERO;
+            vis.rot = Quat::IDENTITY;
+            let id = self.add_obj(Some(body), None, vec![vis]);
+            self.objs[id].mat = piece.mat;
+            bodies.push(body);
+        }
+        for &(a, pa, b, pb, rope) in &item.ties {
+            let _ = self.link(
+                Anchor::On(bodies[a], pa),
+                Anchor::On(bodies[b], pb),
+                rope.is_none(),
+            );
+        }
+        if !item.ties.is_empty() {
+            self.send_links(at);
+        }
+        if beam && bodies.len() == 1 {
+            self.players[k].held = Some(bodies[0]);
             self.players[k].hold = 1.8;
             self.players[k].pinch = Vec3::ZERO;
         }
@@ -2350,7 +2683,7 @@ impl Game {
         let items: Vec<Value> = self.players[k]
             .inventory
             .iter()
-            .map(|s| json!({"name": s.name, "c": s.vis.colour}))
+            .map(|s| json!({"name": s.name, "c": s.pieces[0].vis.colour, "template": s.template, "n": s.pieces.len()}))
             .collect();
         self.event("inv", at, json!({"by": id, "items": items}));
     }
@@ -3241,6 +3574,7 @@ impl Game {
                 (_, Some(Tool::Beam)) => 1,
                 (_, Some(Tool::Sword)) => 2,
                 (_, Some(Tool::Connect)) => 4,
+                (_, Some(Tool::Contraption)) => 5,
             });
             let held = p
                 .held
@@ -4325,6 +4659,7 @@ mod tests {
             "stowed"
         );
         assert_eq!(g.players[0].inventory[0].name, "crate");
+        assert_eq!(g.players[0].inventory[0].pieces.len(), 1);
         g.players[0].input.take = 0;
         g.players[0].input.takes += 1;
         g.step();
@@ -4393,6 +4728,69 @@ mod tests {
         for _ in 0..60 {
             g.step();
         }
+    }
+
+    #[test]
+    fn the_contraption_wand_takes_a_stack_carries_it_and_keeps_it() {
+        let mut g = face_to_face(40.0);
+        g.players[0].wand = Some(Tool::Contraption);
+        g.players[0].slot = 4;
+        for _ in 0..60 {
+            g.step();
+        }
+        // the crate stack: the crate with the most others within 1.2 m
+        let crates: Vec<Vec3> = g
+            .objs
+            .iter()
+            .filter(|o| o.alive && o.mat == "wood")
+            .filter_map(|o| pose(&g.world, o.body?).map(|p| p.0))
+            .collect();
+        let a = *crates
+            .iter()
+            .max_by_key(|a| crates.iter().filter(|b| a.distance(**b) < 1.2).count())
+            .expect("crates");
+        let cid = g.players[0].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(RVec3::new(a.x - 4.0, 0.05, a.z))
+            .unwrap();
+        for _ in 0..5 {
+            g.step();
+        }
+        aim_at(&mut g, a);
+        g.players[0].input.clicks += 1;
+        g.step();
+        let n = g.players[0].selected.len();
+        assert!(n >= 2, "one click took {n} of the stack");
+        // carried up a metre and a half and held
+        let before = pose(&g.world, g.players[0].selected[0]).unwrap().0;
+        g.players[0].input.reloads += 1;
+        g.players[0].input.pitch += 0.35;
+        for _ in 0..60 {
+            g.step();
+        }
+        let after = pose(&g.world, g.players[0].selected[0]).unwrap().0;
+        assert!(after.y > before.y + 0.5, "carried: {before} to {after}");
+        // kept as a template, and a copy built from it
+        g.players[0].input.stows += 1;
+        g.step();
+        assert!(
+            g.players[0]
+                .inventory
+                .last()
+                .is_some_and(|s| s.template && s.pieces.len() == n)
+        );
+        let wood = g.objs.iter().filter(|o| o.alive && o.mat == "wood").count();
+        g.players[0].input.take = (g.players[0].inventory.len() - 1) as u32;
+        g.players[0].input.takes += 1;
+        g.step();
+        let more = g.objs.iter().filter(|o| o.alive && o.mat == "wood").count();
+        assert_eq!(more, wood + n, "a copy built");
+        assert!(
+            g.players[0].inventory.last().is_some_and(|s| s.template),
+            "the template stays"
+        );
     }
 
     /// A jeep with you in it, a zombie set in its path, the jeep sent at `speed` m/s: whether

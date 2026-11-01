@@ -504,3 +504,14 @@ main roads (moonlight, street lighting that carries further), with dark alleys k
   connector wand (joints, rope); 6 dark magic; 7 world editing. You start with hands and the
   wand on you; the pistol, with iron sights and limited ammo, is what lies on the spell
   circle now.
+
+### D-23 · The wand's powers, the owner's answers · 2026-11-01
+
+- **Inventory:** E opens it, as Minecraft's does.
+- **4, the contraption wand:** select several things, carry them frozen together, keep them
+  as templates; with some selection by itself, from what is touching.
+- **6, dark magic:** an LLM/MCP interface: point at something (a zombie), tell the agent what
+  to do with it, and the spell comes out of the wand and makes it happen. Needs more
+  thought; that is the idea.
+- **7, world editing:** something like a Doom level editor, panel based perhaps. Needs a lot
+  more thought.

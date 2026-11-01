@@ -67,7 +67,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 <div class="inv" id="inv" hidden><div class="inv-box">
   <div class="inv-head"><b>INVENTORY</b><span>E or Esc closes · click a thing to take it out</span></div>
   <div class="inv-label">CARRIED</div><div class="inv-row" id="inv-carried"></div>
-  <div class="inv-label">PUT AWAY BY THE GRAVITY WAND (3, then G)</div><div class="inv-grid" id="inv-grid"></div>
+  <div class="inv-label">PUT AWAY (3, then G) · CONTRAPTIONS KEPT (4, then G: taking one out builds a copy)</div><div class="inv-grid" id="inv-grid"></div>
 </div></div>
 <div class="lock" id="lock"><div><b>Click to play</b><span>Esc frees the mouse · H shows the help</span></div></div>
 <div class="hurt" id="hurt"></div>
@@ -920,7 +920,7 @@ function updateSound(me, dt) {
   const cp = camera.position;
   if (L.positionX && Number.isFinite(cp.x + cp.y + cp.z + f.x + f.y + f.z)) { L.positionX.value = camera.position.x; L.positionY.value = camera.position.y; L.positionZ.value = camera.position.z; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
   const set = (g, v) => g.gain.setTargetAtTime(v, t, 0.08);
-  const wand = me && me.mode === 0 && (me.tool === 1 || me.tool === 2 || me.tool === 4);
+  const wand = me && me.mode === 0 && (me.tool === 1 || me.tool === 2 || me.tool === 4 || me.tool === 5);
   set(loops.hum1.g, wand ? loops.hum1.base : 0); set(loops.hum2.g, wand ? loops.hum2.base : 0);
   // the blade's hum: as far out as it is, louder and higher as it moves
   set(loops.blade.g, wand && me.tool === 2 ? loops.blade.base * bladeExt * (1 + Math.min(bladeSpeed, 15) / 7) : 0);
@@ -1040,10 +1040,11 @@ function onEvent(e) {
   if (e.k === 'hit') { const key = `hit:${e.m}:${e.p < 80 ? 'soft' : e.p < 200 ? 'mid' : 'hard'}`; evCount[key] = (evCount[key] || 0) + 1; }
   if (e.k === 'swish' && e.by === you) return; // yours was heard as you moved
   if (e.k === 'links') links = e.links;
+  if (e.k === 'selection' && e.by === you) { if (e.carried !== carrying) flash(e.carried ? 'carrying it' : 'set down'); carrying = e.carried; selected = new Set(e.ids); }
   if (e.k === 'connect-start' && e.by === you) firstEnd = e.end;
   if ((e.k === 'linked' || e.k === 'unlinked') && e.by === you) firstEnd = null;
   if (e.k === 'connect-mode' && e.by === you) flash(e.weld ? 'the connector welds' : 'the connector ropes');
-  if (e.k === 'inv' && e.by === you) { invItems = e.items; if (invOpen) renderInventory(); flash(`${e.items.length} put away`); }
+  if (e.k === 'inv' && e.by === you) { invItems = e.items; if (invOpen) renderInventory(); flash(`${e.items.length} in the inventory`); }
   if (e.k === 'shift' && e.by === you) { shiftDip = performance.now() + 90; flash(e.gear < 0 ? 'R' : e.gear === 0 ? 'N' : `gear ${e.gear}`); }
   if (e.k === 'gun' && e.by === you) { haveGun = true; gunMag = e.mag; gunSpare = e.spare; pick(1); }
   if ((e.k === 'shot' || e.k === 'reloaded') && e.by === you) { gunMag = e.mag; gunSpare = e.spare; }
@@ -1093,6 +1094,9 @@ const tmpV = new T.Vector3();
 // sagging as far as it is slack; and, while a second end is being chosen, a line from the
 // wand to the first.
 let links = [], linkLines = new Map(), firstEnd = null;
+// the contraption wand's selection (D-23): a faint cyan glow on what it has taken
+let selected = new Set(), carrying = false;
+const SEL_GLOW = new T.Color(0.02, 0.14, 0.2);
 const ROPE_SEG = 12;
 const ropeMat = new T.LineBasicMaterial({ color: 0xe0b878 }), weldMat = new T.LineBasicMaterial({ color: 0x9fe8ff });
 const pendingLine = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineDashedMaterial({ color: 0x9fe8ff, dashSize: 0.15, gapSize: 0.1, transparent: true, opacity: 0.7 }));
@@ -1273,13 +1277,13 @@ function renderInventory() {
   let grid = '';
   for (let i = 0; i < 27; i++) {
     const it = invItems[i];
-    grid += it ? `<div class="inv-cell thing" data-i="${i}"><i style="background:#${colourOf(it.c).getHexString()}"></i>${it.name}</div>` : cell('', '', '', '');
+    grid += it ? `<div class="inv-cell thing" data-i="${i}"><i style="background:#${colourOf(it.c).getHexString()}${it.template ? ';outline:1px dashed #9fe8ff' : ''}"></i>${it.name}</div>` : cell('', '', '', '');
   }
   $('inv-grid').innerHTML = grid;
   for (const el of document.querySelectorAll('#inv-grid .thing')) el.addEventListener('click', () => { take = Number(el.dataset.i); takes++; });
 }
 let slot = 1, reloads = 0, aiming = false, haveGun = false, gunMag = 0, gunSpare = 0;
-const SLOTS = ['', 'hands', 'the sword', 'the gravity wand', 'the contraption wand (to come)', 'the connector wand (click, click: tie; right: rope or weld; wheel: reel; G: cut)', 'dark magic (to come)', 'world editing (to come)'];
+const SLOTS = ['', 'hands', 'the sword', 'the gravity wand', 'the contraption wand (click: take it and all it touches; right: let go; R: carry frozen; wheel: nearer, farther; G: keep a template)', 'the connector wand (click, click: tie; right: rope or weld; wheel: reel; G: cut)', 'dark magic (to come)', 'world editing (to come)'];
 function pick(n) { slot = n; firstEnd = null; flash(`${n} · ${n === 1 && haveGun ? 'the pistol' : SLOTS[n]}`); }
 addEventListener('keydown', (e) => {
   keys.add(e.code);
@@ -1481,7 +1485,7 @@ function render(dt) {
     if ((frameN + id) % 3 === 0) {
       lightAt(o.group.position.x, o.group.position.y + 0.5, o.group.position.z, o.lit).multiplyScalar(0.3);
       o.lit.r = Math.min(o.lit.r, 0.8); o.lit.g = Math.min(o.lit.g, 0.8); o.lit.b = Math.min(o.lit.b, 0.8);
-      for (const p of o.mats) { if ((p.c && p.c.glass) || p.glow) continue; if (!p.mesh) p.mat.color.copy(p.albedo); p.mat.emissive.copy(p.albedo).multiply(o.lit); if (o.aimed) p.mat.emissive.addScalar(0.08); }
+      for (const p of o.mats) { if ((p.c && p.c.glass) || p.glow) continue; if (!p.mesh) p.mat.color.copy(p.albedo); p.mat.emissive.copy(p.albedo).multiply(o.lit); if (o.aimed) p.mat.emissive.addScalar(0.08); if (selected.has(id)) p.mat.emissive.add(SEL_GLOW); }
     }
   }
   const ps = playersAt();
@@ -1525,13 +1529,13 @@ function render(dt) {
     const hit = reach.intersectObjects(groups, true)[0];
     if (hit) { let g = hit.object; while (g.parent && !g.userData.objId && g.parent !== scene) g = g.parent; aimed = g.userData.objId != null ? objs.get(g.userData.objId) : null; }
   }
-  for (const o of objs.values()) {
-    const on = o === aimed;
-    if (on || o.aimed) for (const p of o.mats) if (!(p.c && p.c.glass) && !p.glow) { p.mat.emissive.copy(p.albedo).multiply(o.lit); if (on) p.mat.emissive.addScalar(0.08); }
-    o.aimed = on;
+  for (const [id, o] of objs) {
+    const on = o === aimed, sel = selected.has(id);
+    if (on || o.aimed || sel !== !!o.sel) for (const p of o.mats) if (!(p.c && p.c.glass) && !p.glow) { p.mat.emissive.copy(p.albedo).multiply(o.lit); if (on) p.mat.emissive.addScalar(0.08); if (sel) p.mat.emissive.add(SEL_GLOW); }
+    o.aimed = on; o.sel = sel;
   }
   // the wand: in view when you have it and are on foot; the beam's line shows where it points
-  const hasWand = me && me.mode === 0 && (me.tool === 1 || me.tool === 2 || me.tool === 4);
+  const hasWand = me && me.mode === 0 && (me.tool === 1 || me.tool === 2 || me.tool === 4 || me.tool === 5);
   myTool = hasWand ? me.tool : 0;
   // the sword, held and waved
   const lit = myTool === 2 && (grabbing || performance.now() < tapUntil);
@@ -1646,7 +1650,7 @@ function render(dt) {
         if (d < 4.0 && (!best || d < best.d)) best = { d, v };
       });
       if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : 'jeep')}`;
-      keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump · left: grab / blade / fire · right: hurl / aim · G put away (wand) · R reload · Shift+1 2 3 colour';
+      keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump · left: grab / blade / fire · right: hurl / aim · G put away (wand) · R reload · Shift+1 2 3 colour';
       speedEl.hidden = true;
     } else if (me.mode === 1) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
