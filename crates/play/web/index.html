@@ -537,6 +537,7 @@ function addObj(o) {
   }
   group.visible = false;
   scene.add(group);
+  group.userData.objId = o.id;
   objs.set(o.id, { group, mats, lit: new T.Color(), n: o.id });
 }
 function removeObj(id) {
@@ -654,7 +655,7 @@ function connect() {
 const keys = new Set();
 // No HUD in the game (D-19): the overlay is for testing, shown with H.
 let devOn = false;
-let yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, meMode = -1;
+let yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, meMode = -1, grabbing = false, throws = 0;
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.repeat) return;
@@ -670,7 +671,15 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 const lockEl = $('lock');
 lockEl.addEventListener('click', () => { canvas.requestPointerLock && canvas.requestPointerLock(); });
-document.addEventListener('pointerlockchange', () => { lockEl.hidden = document.pointerLockElement === canvas; });
+document.addEventListener('pointerlockchange', () => { lockEl.hidden = document.pointerLockElement === canvas; if (!lockEl.hidden) grabbing = false; });
+// the hands: hold the left button to grab what you look at, right button to throw (Shift: hurl)
+document.addEventListener('mousedown', (e) => {
+  if (document.pointerLockElement !== canvas) return;
+  if (e.button === 0) grabbing = true;
+  if (e.button === 2) throws++;
+});
+document.addEventListener('mouseup', (e) => { if (e.button === 0) grabbing = false; });
+document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== canvas) return;
   if (meMode === 1) { lookYaw = clamp(lookYaw - e.movementX * 0.0022, -2.2, 2.2); lookPitch = clamp(lookPitch - e.movementY * 0.0022, -1.2, 1.2); }
@@ -681,7 +690,7 @@ function sendInput() {
   const k = (c) => keys.has(c);
   const f = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
   const s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
-  ws.send(JSON.stringify({ f, s, yaw, run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts }));
+  ws.send(JSON.stringify({ f, s, yaw, pitch, run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, throws }));
 }
 setInterval(sendInput, 33);
 
@@ -716,6 +725,7 @@ const spots = Array.from({ length: 4 }, () => {
   return s;
 });
 const others = new Map();
+const reach = new T.Raycaster(), centre = new T.Vector2(0, 0);
 const tmpP = new T.Vector3(), tmpQ = new T.Quaternion(), tmpE = new T.Euler(0, 0, 0, 'YXZ'), lookQ = new T.Quaternion(), offV = new T.Vector3();
 let frameN = 0;
 function render(dt) {
@@ -726,7 +736,7 @@ function render(dt) {
     if ((frameN + id) % 3 === 0) {
       lightAt(o.group.position.x, o.group.position.y + 0.5, o.group.position.z, o.lit).multiplyScalar(0.3);
       o.lit.r = Math.min(o.lit.r, 0.8); o.lit.g = Math.min(o.lit.g, 0.8); o.lit.b = Math.min(o.lit.b, 0.8);
-      for (const p of o.mats) { if (p.c && p.c.glass) continue; p.mat.color.copy(p.albedo); p.mat.emissive.copy(p.albedo).multiply(o.lit); }
+      for (const p of o.mats) { if (p.c && p.c.glass) continue; p.mat.color.copy(p.albedo); p.mat.emissive.copy(p.albedo).multiply(o.lit); if (o.aimed) p.mat.emissive.addScalar(0.08); }
     }
   }
   const ps = playersAt();
@@ -755,6 +765,21 @@ function render(dt) {
     }
   }
   for (; si < spots.length; si++) spots[si].intensity = 0;
+  // the hands' own aim (no crosshair, D-19): a light loose thing within reach that you look at glows faintly
+  let aimed = null;
+  if (me && me.mode === 0) {
+    reach.setFromCamera(centre, camera);
+    reach.far = 2.5;
+    const groups = [];
+    for (const o of objs.values()) if (o.group.visible) groups.push(o.group);
+    const hit = reach.intersectObjects(groups, true)[0];
+    if (hit) { let g = hit.object; while (g.parent && !g.userData.objId && g.parent !== scene) g = g.parent; aimed = g.userData.objId != null ? objs.get(g.userData.objId) : null; }
+  }
+  for (const o of objs.values()) {
+    const on = o === aimed;
+    if (on || o.aimed) for (const p of o.mats) if (!(p.c && p.c.glass)) { p.mat.emissive.copy(p.albedo).multiply(o.lit); if (on) p.mat.emissive.addScalar(0.08); }
+    o.aimed = on;
+  }
   // your eyes
   const hint = $('hint'), keysEl = $('keys'), speedEl = $('speed');
   if (me) {
@@ -786,7 +811,7 @@ function render(dt) {
         if (d < 4.0 && (!best || d < best.d)) best = { d, v };
       });
       if (best) text = `E · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : 'jeep')}`;
-      keysEl.textContent = 'WASD walk · mouse look · Shift run · Space jump · E get in · 1 2 3 colour';
+      keysEl.textContent = 'WASD walk · mouse look · Shift run · Space jump · E get in · hold left mouse grab · right click throw (Shift hurls) · 1 2 3 colour';
       speedEl.hidden = true;
     } else if (me.mode === 1) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
@@ -829,7 +854,7 @@ camera.lookAt(0, 0, 0);
 resize();
 connect();
 requestAnimationFrame(frame);
-window.__play = { you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, moon: (t) => { moonT = t; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyE') acts++; if (code === 'Space') jumps++; } };
+window.__play = { you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, moon: (t) => { moonT = t; }, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyE') acts++; if (code === 'Space') jumps++; } };
 
 })();
 </script>

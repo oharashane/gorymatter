@@ -52,6 +52,20 @@ const SEAT_SETTLE: u32 = 30;
 const STILL: f32 = 1.2;
 const STILL_FOR: f32 = 0.6;
 const THROWN_MOST: f32 = 6.0;
+/// Hands (D-18: they move things physically at close range): grab what you look at within
+/// `HAND_REACH` m, up to `HAND_MOST` kg; it is pulled to `HAND_HOLD` m in front of your eyes by
+/// a force of at most `HAND_FORCE` N (a person's strength, so a held crate still bumps into
+/// things), and let go when it snags more than `HAND_SNAG` m from there. A throw is the chuck
+/// (`CHUCK` m/s, at most `CHUCK_MOST` N·s) or, with run held, the yeet (`YEET`, `YEET_MOST`).
+const HAND_REACH: f32 = 2.5;
+const HAND_MOST: f32 = 80.0;
+const HAND_HOLD: f32 = 1.4;
+const HAND_FORCE: f32 = 1500.0;
+const HAND_SNAG: f32 = 1.5;
+const CHUCK: f32 = 7.0;
+const CHUCK_MOST: f32 = 300.0;
+const YEET: f32 = 20.0;
+const YEET_MOST: f32 = 900.0;
 /// The motorbike from the keyboard: W holds it at a city speed, and A/D build the lean up to
 /// a share of the rider's most, so a key press asks for a turn, not a fall. Full lean at full
 /// throttle laid the bike down at 74 km/h (2026-10-31); 60% at 45 km/h turned about 20° a
@@ -85,6 +99,15 @@ struct Input {
     jump: u32,
     #[serde(default)]
     act: u32,
+    /// Where you look up or down, radians.
+    #[serde(default)]
+    pitch: f32,
+    /// The grab held (the left button).
+    #[serde(default)]
+    grab: bool,
+    /// Throws asked for (right clicks); `run` held at the click makes it a yeet.
+    #[serde(default)]
+    throws: u32,
 }
 
 enum Out {
@@ -166,6 +189,9 @@ struct Player {
     vel: Vec3,
     flying: bool,
     eye: Option<usize>,
+    /// What your hands hold, and the throws seen.
+    held: Option<BodyId>,
+    thrown: u32,
 }
 
 struct Game {
@@ -492,6 +518,8 @@ impl Game {
             vel: Vec3::ZERO,
             flying: false,
             eye: None,
+            held: None,
+            thrown: 0,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         id
@@ -630,6 +658,80 @@ impl Game {
             }
         }
         self.players[k].vel = after;
+        self.hands(k);
+    }
+
+    /// The hands: grab, carry, drop and throw light things near you.
+    fn hands(&mut self, k: usize) {
+        let Some(cid) = self.players[k].character else {
+            return;
+        };
+        let Ok(c) = self.world.character(cid) else {
+            return;
+        };
+        let input = self.players[k].input;
+        let eye = Vec3::from(c.position()) + Vec3::Y * (HEIGHT - 0.18);
+        let (yaw, pitch) = (input.yaw, input.pitch.clamp(-1.5, 1.5));
+        let look = Vec3::new(
+            -yaw.sin() * pitch.cos(),
+            pitch.sin(),
+            -yaw.cos() * pitch.cos(),
+        );
+        if !input.grab {
+            self.players[k].held = None;
+        } else if self.players[k].held.is_none() {
+            let ray = oxijolt::RayCast::new(v3(eye), (look * HAND_REACH).into());
+            if let Ok(Some(hit)) = self.world.cast_ray(&ray, &QueryFilter::new()) {
+                let light = self.world.body(hit.body).ok().is_some_and(|b| {
+                    b.motion_type() == MotionType::Dynamic
+                        && b.mass().is_some_and(|m| m <= HAND_MOST)
+                });
+                if light {
+                    self.players[k].held = Some(hit.body);
+                }
+            }
+        }
+        let throw = input.throws != self.players[k].thrown;
+        self.players[k].thrown = input.throws;
+        let Some(held) = self.players[k].held else {
+            return;
+        };
+        let Ok(b) = self.world.body(held) else {
+            self.players[k].held = None;
+            return;
+        };
+        let (pos, vel, mass) = (
+            Vec3::from(b.position()),
+            Vec3::from(b.linear_velocity()),
+            b.mass().unwrap_or(1.0),
+        );
+        let spin = Vec3::from(b.angular_velocity());
+        let target = eye + look * HAND_HOLD;
+        if pos.distance(target) > HAND_SNAG + HAND_HOLD {
+            self.players[k].held = None;
+            return;
+        }
+        let impulse = if throw {
+            self.players[k].held = None;
+            let (speed, most) = if input.run {
+                (YEET, YEET_MOST)
+            } else {
+                (CHUCK, CHUCK_MOST)
+            };
+            let want = (look * speed - vel) * mass;
+            want.clamp_length_max(most)
+        } else {
+            // a servo toward the hold point, as strong as a person
+            let want = ((target - pos) * 12.0).clamp_length_max(10.0);
+            ((want - vel) * mass + Vec3::Y * GRAVITY * mass * DT).clamp_length_max(HAND_FORCE * DT)
+        };
+        if let Ok(mut bm) = self.world.body_mut(held) {
+            bm.activate();
+            let _ = bm.add_impulse(impulse.into());
+            if !throw {
+                let _ = bm.set_angular_velocity((spin * 0.85).into());
+            }
+        }
     }
 
     fn drive(&mut self, k: usize, slot: usize) {
@@ -800,6 +902,7 @@ impl Game {
             let _ = self.world.remove_character(c);
         }
         self.vehs[slot].driver = Some(id);
+        self.players[k].held = None;
         self.players[k].mode = Mode::Drive { veh: slot };
         Ok(())
     }
