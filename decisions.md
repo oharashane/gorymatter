@@ -394,3 +394,23 @@ prototype's generator ported call for call: seed 1987 gives the same 178 lights)
 motorbikes; browsers join over a WebSocket, are sent the city once and poses 30 times a
 second, and send keys and where they look. A headless browser walked to a jeep, got in,
 drove it to 25 km/h and got out; rode a motorbike to 52 km/h and was thrown when it crashed.
+
+### D-17 · What comes over from gmgof: eight things as they were, the rest rethought, later or dropped · owner's marks, 2026-10-31
+
+The owner marked the 39 rows of the design doc's "From gmgof" tab (nothing comes over
+unmarked): "naturally the answer to almost everything is 'rethink'".
+
+- **Bring over (8):** Quake movement (air acceleration, strafe-jumping, bunny hops), throwing
+  (the chuck and the yeet), no health bar (one hit kills), watching first (you arrive
+  watching; playing is a choice), physical creatures (cut, grab, yank; no instant gibbing
+  except big hits), spawn pads, materials and mass on everything, props and joints. Each is
+  still checked against physics first (D-03) as it is built.
+- **Rethink (23):** the gravity hand, grip and select, the wand, the sword, the flame, death and
+  respawn, your body, the zombie, minds as scripts, the spider, bacon, fire, blood and gore,
+  corpses into terrain, light, colour as a system, brush levels, authoring by conversation,
+  dark magic, the Director, the world log, shared custody, the HUD. Each becomes design
+  questions for the owner before any code.
+- **Later (6):** the flying horse, water, the press and the crevice, rooms, the cave, the invite
+  gate and feedback.
+- **Drop (2):** the movement tricks (grapple, teleport, view flip, orientation snap) and the
+  district.
