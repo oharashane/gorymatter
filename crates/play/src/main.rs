@@ -56,8 +56,13 @@ const THROWN_MOST: f32 = 6.0;
 /// throttle laid the bike down at 74 km/h (2026-10-31); 60% at 45 km/h turned about 20° a
 /// second both ways and stayed up, but at 47 km/h it turned too wide for a 16 m street and hit
 /// the far kerb; W holds 35 km/h for corners and Shift 70 for straights.
-const BIKE_TOP_KMH: f32 = 35.0;
-const BIKE_FAST_KMH: f32 = 70.0;
+const BIKE_TOP_KMH: f32 = 45.0;
+const BIKE_FAST_KMH: f32 = 90.0;
+/// Cars in the game pull harder than the lab's files (the owner, 2026-10-31: "the motorcycles
+/// and cars should be able to go faster"); the files stay as the lab measured them.
+const CAR_TORQUE: f32 = 1.8;
+/// A bike leaning further than this, radians, has fallen: E stands it up again.
+const FALLEN_LEAN: f32 = 0.9;
 const BIKE_LEAN: f32 = 0.7;
 const BIKE_LEAN_RATE: f32 = 1.2;
 
@@ -319,8 +324,11 @@ impl Game {
         }
         // The jeeps and the motorbikes, parked; a bike with no rider falls over.
         for p in game.city.parked.clone() {
-            let file = vehicle::load(&root.join(vehicle::model_path(p.model)))
+            let mut file = vehicle::load(&root.join(vehicle::model_path(p.model)))
                 .map_err(|e| e.join("; "))?;
+            if file.kind != "bike" {
+                file.engine.torque *= CAR_TORQUE;
+            }
             let group = 1 + game.vehs.len() as u32;
             game.spawn_vehicle(p.model, file, group, p.at, p.heading, false)?;
         }
@@ -694,7 +702,19 @@ impl Game {
     /// E: get in the nearest free vehicle in reach, or out of the one you are in.
     fn act(&mut self, k: usize) {
         match self.players[k].mode {
-            Mode::Drive { .. } => self.exit_vehicle(k),
+            Mode::Drive { veh } => {
+                let fallen = self.vehs[veh].model == "motorbike"
+                    && self.vehs[veh].built.lean(&self.world).0.abs() > FALLEN_LEAN;
+                if fallen {
+                    // Down with you still on it: stand it up again, you on it.
+                    self.vehs[veh].driver = None;
+                    if let Err(e) = self.enter_vehicle(k, veh) {
+                        eprintln!("play: standing the bike up: {e}");
+                    }
+                } else {
+                    self.exit_vehicle(k);
+                }
+            }
             Mode::Walk => {
                 let Some(cid) = self.players[k].character else {
                     return;

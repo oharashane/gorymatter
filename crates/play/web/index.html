@@ -44,18 +44,17 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 </head>
 <body>
 <canvas id="view" aria-label="The night block, live"></canvas>
-<header class="tag">
+<header class="tag dev" hidden>
   <span class="name">Gory Matter</span>
   <span class="phase" id="phase"></span>
   <span class="meta" id="meta">connecting</span>
   <span class="meta" id="fps"></span>
 </header>
-<div class="cross" id="cross"></div>
-<div class="hint" id="hint"></div>
-<div class="keys" id="keys">WASD walk · mouse look · Shift run · Space jump · E get in</div>
-<div class="speed" id="speed" hidden></div>
+<div class="hint dev" id="hint" hidden></div>
+<div class="keys dev" id="keys" hidden>WASD walk · mouse look · Shift run · Space jump · E get in</div>
+<div class="speed dev" id="speed" hidden></div>
 <div class="bake" id="bake" hidden>Lighting the block <span id="bakepct">0%</span></div>
-<div class="lock" id="lock"><div><b>Click to play</b><span>Esc frees the mouse</span></div></div>
+<div class="lock" id="lock"><div><b>Click to play</b><span>Esc frees the mouse · H shows the help</span></div></div>
 <div id="err" class="err" role="alert" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script>
@@ -653,12 +652,15 @@ function connect() {
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
+// No HUD in the game (D-19): the overlay is for testing, shown with H.
+let devOn = false;
 let yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, meMode = -1;
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.repeat) return;
   if (e.code === 'Space' && meMode === 0) jumps++;
   if (e.code === 'KeyE') acts++;
+  if (e.code === 'KeyH') { devOn = !devOn; for (const el of document.querySelectorAll('.dev')) el.hidden = !devOn; }
   if (e.code === 'Digit1') setColorMode(0);
   if (e.code === 'Digit2') setColorMode(1);
   if (e.code === 'Digit3') setColorMode(2);
@@ -696,8 +698,8 @@ function updateMoon() {
   moon.position.copy(camera.position).addScaledVector(dir, 400);
   moon.target.position.copy(camera.position).setY(0);
   moon.color.lerpColors(lowMoon, highMoon, T.MathUtils.smoothstep(se, 0.02, 0.45));
-  moon.intensity = 0.8 * up;
-  ambient.color.set(0x8fa0d0); ambient.intensity = 0.06 * up;
+  moon.intensity = 1.1 * up;
+  ambient.color.set(0x8fa0d0); ambient.intensity = 0.13 * up;
   tmpC.lerpColors(black, skyUp, up * 0.9);
   scene.background.copy(tmpC); scene.fog.color.copy(tmpC);
   moonSprite.visible = se > -0.06;
@@ -789,7 +791,7 @@ function render(dt) {
     } else if (me.mode === 1) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
       keysEl.textContent = bike ? 'W ride · Shift faster · S brake · A D lean · mouse look · E get off' : 'W throttle · S brake and reverse · A D steer · Space hand brake · E get out';
-      speedEl.hidden = false; speedEl.innerHTML = `${Math.round(me.kmh)} <small>km/h</small>`;
+      speedEl.hidden = !devOn; speedEl.innerHTML = `${Math.round(me.kmh)} <small>km/h</small>`;
     } else {
       text = 'Thrown!';
       speedEl.hidden = true;
@@ -827,7 +829,7 @@ camera.lookAt(0, 0, 0);
 resize();
 connect();
 requestAnimationFrame(frame);
-window.__play = { you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyE') acts++; if (code === 'Space') jumps++; } };
+window.__play = { you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, moon: (t) => { moonT = t; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyE') acts++; if (code === 'Space') jumps++; } };
 
 })();
 </script>

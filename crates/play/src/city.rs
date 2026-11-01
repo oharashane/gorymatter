@@ -1487,6 +1487,16 @@ pub fn generate(seed: u32) -> City {
             );
             for side in ["-z", "+z", "-x", "+x"] {
                 let f = face_of(bx0, bz0, bx1, bz1, side);
+                // The street this side fronts: the two in the middle are the main roads, lit
+                // (the owner, 2026-10-31: the main road needs light, dark alleys can stay).
+                let street = match side {
+                    "-z" => bj,
+                    "+z" => bj + 1,
+                    "-x" => bi,
+                    _ => bi + 1,
+                };
+                let main = street == 1 || street == 2;
+                let (works, steady) = if main { (0.9, 0.82) } else { (0.4, 0.3) };
                 let mut a = 10.0;
                 while a < B {
                     let r = g.rnd();
@@ -1511,8 +1521,8 @@ pub fn generate(seed: u32) -> City {
                         "metal",
                         3.0,
                     );
-                    if r < 0.62 {
-                        let ch = if r < 0.48 { STEADY } else { BUZZ };
+                    if r < works {
+                        let ch = if r < steady { STEADY } else { BUZZ };
                         g.e_box(
                             ch,
                             hd[0] - 0.28,
@@ -1539,6 +1549,22 @@ pub fn generate(seed: u32) -> City {
                                 ..Lo::default()
                             },
                         );
+                        if main {
+                            // a faint glow that carries far down the road
+                            g.light(
+                                hd[0],
+                                6.0,
+                                hd[1],
+                                "#ff9a45",
+                                0.22,
+                                46.0,
+                                ch,
+                                Lo {
+                                    halo: Some(0.0),
+                                    ..Lo::default()
+                                },
+                            );
+                        }
                     } else {
                         g.bx(
                             hd[0] - 0.28,
