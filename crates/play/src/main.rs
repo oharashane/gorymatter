@@ -153,6 +153,8 @@ const BIKE_FAST_KMH: f32 = 90.0;
 /// and cars should be able to go faster"); the files stay as the lab measured them.
 const CAR_TORQUE: f32 = 1.8;
 const BRAKES: f32 = 2.5;
+const STEER_TIME: f32 = 0.4;
+const STEER_FADE: f32 = 25.0;
 /// A bike leaning further than this, radians, has fallen: E stands it up again.
 const FALLEN_LEAN: f32 = 0.9;
 const BIKE_LEAN: f32 = 0.7;
@@ -244,6 +246,8 @@ struct Veh {
     lean: f32,
     /// The chassis's velocity last tick, and ticks until another crash counts.
     last_vel: Vec3,
+    /// The wheel's turn, eased toward the driver's.
+    steer: f32,
     bang_cool: u32,
 }
 
@@ -1197,6 +1201,7 @@ impl Game {
             seat: None,
             lean: 0.0,
             last_vel: Vec3::ZERO,
+            steer: 0.0,
             bang_cool: 0,
         };
         if slot < self.vehs.len() {
@@ -2172,9 +2177,14 @@ impl Game {
         } else {
             (f, 0.0)
         };
+        // the wheel turns over `STEER_TIME` rather than at once, and gives less lock the faster
+        // you go (half at `STEER_FADE` m/s): a heavy car's steering (D-22)
+        let target = input.s.clamp(-1.0, 1.0) / (1.0 + speed.abs() / STEER_FADE);
+        let most = DT / STEER_TIME;
+        v.steer += (target - v.steer).clamp(-most, most);
         let drive = DriverInput {
             forward,
-            right: input.s.clamp(-1.0, 1.0),
+            right: v.steer,
             brake,
             hand_brake: if input.hb { 1.0 } else { 0.0 },
         };
@@ -2881,11 +2891,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// The game's own feel on a vehicle file: cars' engines stronger (the owner, 2026-10-31:
 /// faster), every vehicle's brakes `BRAKES` times stronger (D-22: braking moving forward
 /// should bite harder).
+///
+/// Cars also sit heavier (D-22: they did not feel heavy, and tipped too easily): the mass
+/// lower by 0.2 m, anti-roll bars half again as stiff, springs softer (0.85 of the frequency)
+/// and better damped (at least 0.7) with 5 cm more travel for kerbs. Measured on a floor with
+/// a 15 cm kerb (`handling_now`): sliding sideways into it, the sedan rolled over from 12 m/s
+/// and no longer does up to 12; the jeep from 10, now 12; both still get up the kerb.
 fn tune(file: &mut VehicleFile) {
-    if file.kind != "bike" {
-        file.engine.torque *= CAR_TORQUE;
-    }
     file.wheels.brake *= BRAKES;
+    if file.kind == "bike" {
+        return;
+    }
+    file.engine.torque *= CAR_TORQUE;
+    file.chassis.centre_of_mass[1] -= 0.2;
+    file.wheels.anti_roll *= 1.5;
+    file.wheels.frequency *= 0.85;
+    file.wheels.damping = file.wheels.damping.max(0.7);
+    file.wheels.suspension[1] += 0.05;
 }
 
 /// What a vehicle is drawn with that its physics does not have: a sedan's side windows and the
@@ -3244,6 +3266,186 @@ mod tests {
             gun.mag,
             gun.spare
         );
+    }
+
+    /// A vehicle alone on a floor with a kerb (the sidewalk's 0.15 m) 40 m ahead, as the
+    /// game tunes it and then as `adjust` changes it: the most it rolls turning full lock at
+    /// 50 km/h for 3 s (degrees), whether it rolls over, and whether, driven at the kerb at
+    /// 11 km/h, it gets up onto it.
+    fn handling(model: &str, adjust: &dyn Fn(&mut VehicleFile)) -> (f32, bool, bool) {
+        handling_at(model, adjust, 50.0)
+    }
+
+    fn handling_at(model: &str, adjust: &dyn Fn(&mut VehicleFile), kmh: f32) -> (f32, bool, bool) {
+        let run = |turn: bool| -> (f32, bool, Vec3) {
+            let mut world = vehicle::new_world(1).expect("a world");
+            world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(100.0, 1.0, 100.0)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(0.0, -1.0, 0.0))
+                        .friction(0.9),
+                )
+                .unwrap();
+            world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(30.0, 0.075, 10.0)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(0.0, 0.075, 50.0))
+                        .friction(0.9),
+                )
+                .unwrap();
+            let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+            tune(&mut file);
+            adjust(&mut file);
+            let mut rec = Recorder::new(DT, 0.002);
+            let start = if turn {
+                Vec3::ZERO
+            } else {
+                Vec3::new(0.0, 0.0, 33.0)
+            };
+            let mut built =
+                vehicle::spawn(&mut world, &mut rec, &file, 1, start, 0.0, false).unwrap();
+            for _ in 0..30 {
+                built.ride(&mut world);
+                world.step(DT).unwrap();
+            }
+            let speed = if turn { kmh / 3.6 } else { 11.0 / 3.6 };
+            let bodies: Vec<BodyId> = std::iter::once(built.chassis)
+                .chain(
+                    built
+                        .panels
+                        .iter()
+                        .filter(|p| p.weld.is_some())
+                        .map(|p| p.body),
+                )
+                .collect();
+            for b in bodies {
+                if let Ok(mut b) = world.body_mut(b) {
+                    b.activate();
+                    let _ = b.set_linear_velocity((Vec3::Z * speed).into());
+                }
+            }
+            let (mut most, mut over) = (0.0f32, false);
+            for _ in 0..(if turn { 180 } else { 300 }) {
+                built.set_input(
+                    &mut world,
+                    DriverInput {
+                        forward: if turn { 1.0 } else { 0.5 },
+                        right: if turn { 1.0 } else { 0.0 },
+                        brake: 0.0,
+                        hand_brake: 0.0,
+                    },
+                );
+                built.ride(&mut world);
+                world.step(DT).unwrap();
+                built.break_welds(&mut world);
+                let (_, r) = pose(&world, built.chassis).unwrap();
+                let roll = (r * Vec3::Y).angle_between(Vec3::Y).to_degrees();
+                most = most.max(roll);
+                over |= roll > 75.0;
+            }
+            let (at, r) = pose(&world, built.chassis).unwrap();
+            if turn && std::env::var("HANDLING_DEBUG").is_ok() {
+                let f = r * Vec3::Z;
+                let v = Vec3::from(world.body(built.chassis).unwrap().linear_velocity());
+                eprintln!(
+                    "  {model} at {kmh}: heading now {:.0} degrees, at ({:.1}, {:.1}), speed {:.1} m/s",
+                    f.x.atan2(f.z).to_degrees(),
+                    at.x,
+                    at.z,
+                    v.length()
+                );
+            }
+            (most, over, at)
+        };
+        let (roll, over, _) = run(true);
+        let (_, _, at) = run(false);
+        (roll, over, at.z > 52.0 && at.y > 0.1)
+    }
+
+    /// The same car sliding sideways into the kerb at `speed` m/s: whether it rolls over.
+    fn trips(model: &str, adjust: &dyn Fn(&mut VehicleFile), speed: f32) -> bool {
+        let mut world = vehicle::new_world(1).expect("a world");
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(100.0, 1.0, 100.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(30.0, 0.075, 10.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, 0.075, 12.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        adjust(&mut file);
+        let mut rec = Recorder::new(DT, 0.002);
+        // facing along the kerb (+x), its side to it, 1.5 m off
+        let mut built = vehicle::spawn(
+            &mut world,
+            &mut rec,
+            &file,
+            1,
+            Vec3::new(0.0, 0.0, 0.5),
+            90.0,
+            false,
+        )
+        .unwrap();
+        for _ in 0..30 {
+            built.ride(&mut world);
+            world.step(DT).unwrap();
+        }
+        let bodies: Vec<BodyId> = std::iter::once(built.chassis)
+            .chain(
+                built
+                    .panels
+                    .iter()
+                    .filter(|p| p.weld.is_some())
+                    .map(|p| p.body),
+            )
+            .collect();
+        for b in bodies {
+            if let Ok(mut b) = world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity((Vec3::Z * speed).into());
+            }
+        }
+        let mut over = false;
+        for _ in 0..180 {
+            built.ride(&mut world);
+            world.step(DT).unwrap();
+            built.break_welds(&mut world);
+            let (_, r) = pose(&world, built.chassis).unwrap();
+            over |= (r * Vec3::Y).angle_between(Vec3::Y).to_degrees() > 75.0;
+        }
+        over
+    }
+
+    /// The slowest of 2 to 12 m/s sideways into the kerb that rolls it over (None: none do).
+    fn trip_speed(model: &str, adjust: &dyn Fn(&mut VehicleFile)) -> Option<f32> {
+        (2..=12)
+            .map(|v| v as f32)
+            .find(|&v| trips(model, adjust, v))
+    }
+
+    #[test]
+    fn cars_get_up_kerbs_and_do_not_tip_easily() {
+        // (`cargo test handling -- --nocapture` prints the numbers)
+        for model in ["sedan", "jeep"] {
+            let trip = trip_speed(model, &|_| {});
+            let (roll, over, kerb) = handling(model, &|_| {});
+            eprintln!(
+                "HANDLING {model}: sideways into the kerb rolls it over at {trip:?} m/s; full lock at 50 km/h rolls it {roll:.0} degrees, over {over}; up the kerb {kerb}"
+            );
+            assert!(kerb && !over && trip.is_none_or(|v| v >= 11.0), "{model}");
+        }
     }
 
     /// A jeep with you in it, a zombie set in its path, the jeep sent at `speed` m/s: whether
