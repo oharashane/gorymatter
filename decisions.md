@@ -471,3 +471,15 @@ main roads (moonlight, street lighting that carries further), with dark alleys k
 - **Polish,** "it needs a lot more polish": sound, hits you can feel, and better-looking
   things, in that order.
 - **Bodies to hop into** (humans) wait: you start again when you die, for now.
+
+### D-21 · The fourth playtest: a held sword, mouse steering to try, sounds, softer zombies, run-over gibs, green zombies · owner's notes, 2026-11-01
+
+- **The sword does not swing.** Cutting heads off was too hard with a sideways swipe: "what
+  if holding the left click just makes the beam extend, and you just wave the mouse around
+  in the direction you want".
+- **Mouse steering** for the motorbike and the cars, to try ("not sure if we keep it").
+- **More sounds:** "more things need sounds, hits, crashes, fire, zombies" (the sound so far
+  "is quite good").
+- **Zombies hit too hard:** "you go flying too far".
+- **Run over:** "hitting a zombie with a car going fast should basically gib the zombie".
+- **Zombies are all green,** a dim grey-green.

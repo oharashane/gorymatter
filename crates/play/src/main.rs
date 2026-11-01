@@ -43,6 +43,8 @@ const RADIUS: f32 = 0.3;
 const WALK: f32 = 4.5;
 const RUN: f32 = 8.0;
 const JUMP: f32 = 5.2;
+/// What a player weighs against what hits them, kg.
+const PLAYER_MASS: f32 = 80.0;
 const GRAVITY: f32 = 9.81;
 /// How near a vehicle's chassis you must be to get in, metres.
 const REACH: f32 = 4.0;
@@ -85,14 +87,43 @@ const BEAM_FORCE: f32 = 20000.0;
 const FLING: f32 = 30.0;
 const FLING_MOST: f32 = 8000.0;
 const WAND_REACH: f32 = 2.5;
-/// The wand's sword (D-18: cutting is a wand spell): a left click slashes right to left over
-/// `SLASH_TICKS`, the blade from `BLADE_FROM` to `BLADE_TO` m out of the hand; what it sweeps
-/// through is cut (a zombie's limb, a vehicle panel's weld) or knocked along, at most
-/// `BLADE_KNOCK` N·s.
-const SLASH_TICKS: u32 = 15;
+/// The wand's sword (D-18: cutting is a wand spell; D-21: no swing, it is held and waved):
+/// while the left button is held the blade of light grows out of the crystal over
+/// `BLADE_GROW` s, from `BLADE_FROM` to `BLADE_TO` m out of the hand, pointing at the spot
+/// `BLADE_AIM` m ahead on your line of sight (or at what you look at, within `AIM_REACH`), and goes out over `BLADE_SHRINK` s when it is let
+/// go; a tap lights it for `TAP_TICKS`. What it moves through is cut (a zombie's limb, a
+/// vehicle panel's weld) or knocked along, at most `BLADE_KNOCK` N·s, and is not struck
+/// again for `STRIKE_AGAIN` ticks.
 const BLADE_FROM: f32 = 0.3;
-const BLADE_TO: f32 = 1.35;
+const BLADE_TO: f32 = 1.5;
+const BLADE_AIM: f32 = 1.0;
+/// How far along your line of sight the blade looks for something to point at, m (far enough
+/// to find the ground when you look down), and the farthest it points.
+const AIM_REACH: f32 = 2.2;
+const AIM_MOST: f32 = 1.5;
+const BLADE_GROW: f32 = 0.12;
+const BLADE_SHRINK: f32 = 0.1;
+const TAP_TICKS: u32 = 15;
+const STRIKE_AGAIN: u64 = 20;
 const BLADE_KNOCK: f32 = 500.0;
+/// Hits heard (D-21): a loose thing's speed changing by more than `HIT_DV` m/s in a tick and
+/// its momentum by more than `HIT_IMPULSE` N·s (a zombie's foot jolting as it walks is not
+/// heard; a body hitting the road is).
+const HIT_DV: f32 = 2.0;
+const HIT_IMPULSE: f32 = 40.0;
+const HIT_AGAIN: u64 = 10;
+const HIT_MOST: usize = 6;
+/// Zombies' voices (D-21): a groan every `GROAN_EVERY` ticks or so while someone is within
+/// `VOICE_REACH` m, and a snarl, at most every `SNARL_AGAIN` ticks, at anyone within
+/// `SNARL_NEAR` m.
+const VOICE_REACH: f32 = 40.0;
+const GROAN_EVERY: (u64, u64) = (240, 600);
+const SNARL_NEAR: f32 = 7.0;
+const SNARL_AGAIN: u64 = 360;
+/// A vehicle faster than `GIB_SPEED` m/s (30 km/h) that hits a zombie takes it apart (D-21).
+const GIB_SPEED: f32 = 30.0 / 3.6;
+const GIB_DV: f32 = 4.0;
+const GIB_NEAR: f32 = 3.5;
 /// Zombies grab and bite (D-18): one whose pelvis comes within `GRAB_RANGE` m of you holds
 /// you, slowing you to `GRABBED_PACE` of your pace and pulling you toward it; held for
 /// `BITE_AFTER` s it bites, and a bite kills (one hit to head or chest, D-19). You watch your
@@ -181,6 +212,8 @@ struct Obj {
     wheel: Option<(usize, usize)>,
     parts: Vec<Vis>,
     alive: bool,
+    /// What it sounds like when it hits something: "metal", "wood", "glass" or "flesh".
+    mat: &'static str,
 }
 
 struct Veh {
@@ -256,14 +289,15 @@ struct Player {
     /// After a throw, nothing is grabbed until the grab is let go (else the button still held
     /// catches what was just thrown).
     latched: bool,
-    /// The sword: ticks left in the slash, the blade's points last tick, what it has cut this
-    /// slash, and whether the button was down last tick.
-    slash: u32,
+    /// The sword: how far out the blade is (0 to 1), the blade's points last tick, what it
+    /// struck and when, the clicks seen, ticks a tap keeps it lit, and when it last swished.
+    ext: f32,
+    aim: f32,
     blade: Option<Vec<Vec3>>,
-    struck: Vec<BodyId>,
+    struck: Vec<(BodyId, u64)>,
     clicks: u32,
-    /// A click during a swing, to swing again when it ends.
-    queued: bool,
+    tap: u32,
+    swished: u64,
     /// Held by a zombie: how long, and where it holds you from.
     grabbed: f32,
     grabber: Option<Vec3>,
@@ -300,6 +334,10 @@ struct Game {
     /// What happened since the last snapshot, for the clients' sounds and effects (D-14: every
     /// run leaves an event log).
     events: Vec<Value>,
+    /// Per object: its speed last tick and the tick it may next be heard hitting something.
+    heard: Vec<(Vec3, u64)>,
+    /// For the zombies' voices: when each groans is not the same for all.
+    rng: u32,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -318,6 +356,12 @@ struct Zombie {
     /// Ticks left on the standing controller after spawning, then the brain drives.
     settle: u32,
     stand: Target,
+    /// Its parts' velocities last tick (for a vehicle's hit), and whether it has come apart.
+    last: Vec<Vec3>,
+    gibbed: bool,
+    /// When it next groans, and when it last snarled at someone close.
+    groan_at: u64,
+    snarled: u64,
 }
 
 /// A cut zombie's crawl policy, loaded once per model and kept.
@@ -509,6 +553,8 @@ impl Game {
             pieces: Vec::new(),
             corpses: Vec::new(),
             events: Vec::new(),
+            heard: Vec::new(),
+            rng: seed ^ 0x2545_f491,
         };
         // Crates: a metre on a side, 30 kg.
         let crate_shape = Shape::new_box(oxijolt::Vec3::new(0.5, 0.5, 0.5))?;
@@ -520,7 +566,7 @@ impl Game {
                     .mass(30.0)
                     .friction(0.8),
             )?;
-            game.add_obj(
+            let id = game.add_obj(
                 Some(body),
                 None,
                 vec![Vis {
@@ -531,6 +577,7 @@ impl Game {
                     colour: json!({"s": "crate"}),
                 }],
             );
+            game.objs[id].mat = "wood";
         }
         // The jeeps and the motorbikes, parked; a bike with no rider falls over.
         for p in game.city.parked.clone() {
@@ -649,7 +696,7 @@ impl Game {
                 Kind::Cylinder => ("cyl", t.dims),
                 _ => ("box", t.dims),
             };
-            self.add_obj(
+            let id = self.add_obj(
                 t.body,
                 None,
                 vec![Vis {
@@ -660,6 +707,7 @@ impl Game {
                     colour: json!({"p": t.colour}),
                 }],
             );
+            self.objs[id].mat = "flesh";
         }
         let mut stand = Target::standing(feet);
         stand.kp = 3.0;
@@ -669,6 +717,10 @@ impl Game {
             brain: Some(brain::Brain::new(skills, side, Gait::Idle, Vec3::Z)),
             settle: 45,
             stand,
+            last: Vec::new(),
+            gibbed: false,
+            groan_at: 0,
+            snarled: 0,
         });
         Ok(())
     }
@@ -696,6 +748,7 @@ impl Game {
         let Some(kit) = self.kit.as_ref() else { return };
         let head_up = kit.head_up;
         let ground = [self.ground];
+        let mut voices: Vec<(&str, Vec3)> = Vec::new();
         for z in self.zombies.iter_mut() {
             let state = State::read(&self.world, &z.body);
             if z.settle > 0 {
@@ -709,6 +762,27 @@ impl Game {
                 .iter()
                 .map(|t| (*t - at).with_y(0.0))
                 .min_by(|a, b| a.length().total_cmp(&b.length()));
+            // its voice: a groan now and then while anyone is in earshot, a snarl at someone close
+            if z.brain.is_some() && !z.body.spec.parts[h::HEAD].cut {
+                let d = near.map_or(f32::MAX, |d| d.length());
+                let head = state.pos[h::HEAD];
+                if d < VOICE_REACH && self.tick >= z.groan_at {
+                    // (not all at once when someone first comes near: the first is put off)
+                    let first = z.groan_at == 0;
+                    self.rng ^= self.rng << 13;
+                    self.rng ^= self.rng >> 17;
+                    self.rng ^= self.rng << 5;
+                    let span = GROAN_EVERY.1 - GROAN_EVERY.0;
+                    z.groan_at = self.tick + GROAN_EVERY.0 + self.rng as u64 % span;
+                    if !first {
+                        voices.push(("groan", head));
+                    }
+                }
+                if d < SNARL_NEAR && self.tick >= z.snarled + SNARL_AGAIN {
+                    z.snarled = self.tick;
+                    voices.push(("snarl", head));
+                }
+            }
             if let Some(br) = z.brain.as_mut().filter(|b| b.want != Gait::Crawl) {
                 match near {
                     Some(d) if d.length() < AGGRO && d.length() > 0.5 => {
@@ -727,6 +801,59 @@ impl Game {
                 }
             }
             let _ = br.tick(&mut self.world, &z.body, &state, &ground, head_up);
+        }
+        for (kind, at) in voices {
+            self.event(kind, at, json!({}));
+        }
+    }
+
+    /// Things that hit something hard enough to hear (D-21): a loose body (not a vehicle's
+    /// chassis or a panel still on it) whose speed changes by more than `HIT_DV` m/s in a tick
+    /// and its momentum by more than `HIT_IMPULSE`; each heard at most once in `HIT_AGAIN`
+    /// ticks, and the hardest `HIT_MOST` in a tick.
+    fn impacts(&mut self) {
+        let held: std::collections::HashSet<BodyId> = self
+            .vehs
+            .iter()
+            .flat_map(|v| {
+                std::iter::once(v.built.chassis).chain(
+                    v.built
+                        .panels
+                        .iter()
+                        .filter(|p| p.weld.is_some())
+                        .map(|p| p.body),
+                )
+            })
+            .collect();
+        self.heard.resize(self.objs.len(), (Vec3::ZERO, 0));
+        let mut found = Vec::new();
+        for (i, o) in self.objs.iter().enumerate() {
+            let (true, Some(b)) = (o.alive, o.body) else {
+                continue;
+            };
+            let Ok(body) = self.world.body(b) else {
+                continue;
+            };
+            let v = Vec3::from(body.linear_velocity());
+            let (last, next) = self.heard[i];
+            self.heard[i].0 = v;
+            if held.contains(&b) || self.tick < next || self.tick < 2 {
+                continue;
+            }
+            let dv = (v - last).length();
+            if dv > HIT_DV {
+                // (by the momentum it loses or gains: a heavy thing's thud, not a foot's jolt)
+                let p = dv * body.mass().unwrap_or(1.0);
+                if p > HIT_IMPULSE {
+                    found.push((p, dv, i, Vec3::from(body.position())));
+                }
+            }
+        }
+        found.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (p, dv, i, at) in found.into_iter().take(HIT_MOST) {
+            self.heard[i].1 = self.tick + HIT_AGAIN;
+            let m = self.objs[i].mat;
+            self.event("hit", at, json!({"m": m, "dv": dv, "p": p}));
         }
     }
 
@@ -845,6 +972,7 @@ impl Game {
                     colour: json!({"p": t.colour}),
                 }],
             );
+            self.objs[id].mat = "flesh";
             if i == h::HEAD {
                 head = Some(id);
             }
@@ -913,6 +1041,7 @@ impl Game {
             wheel,
             parts,
             alive: true,
+            mat: "metal",
         });
         let id = self.objs.len() - 1;
         self.added.push(id);
@@ -1005,6 +1134,9 @@ impl Game {
             let id = match t.body {
                 Some(b) => {
                     let id = self.add_obj(Some(b), None, vis);
+                    if glass.contains(&b) {
+                        self.objs[id].mat = "glass";
+                    }
                     by_body.insert(b, id);
                     id
                 }
@@ -1128,11 +1260,13 @@ impl Game {
             tools: 0,
             hold: 0.0,
             latched: false,
-            slash: 0,
+            ext: 0.0,
+            aim: BLADE_AIM,
             blade: None,
             struck: Vec::new(),
             clicks: 0,
-            queued: false,
+            tap: 0,
+            swished: 0,
             grabbed: 0.0,
             grabber: None,
         });
@@ -1232,6 +1366,8 @@ impl Game {
             }
             self.check_seat(slot);
         }
+        self.run_over();
+        self.impacts();
         for k in 0..self.players.len() {
             self.check_driver(k);
             self.check_thrown(k);
@@ -1305,20 +1441,188 @@ impl Game {
             return;
         };
         let mut after = Vec3::from(c.linear_velocity());
-        // Hit by something moving fast toward you (a jeep): knocked flying.
+        // Hit by something moving fast toward you: pushed by the momentum it brings against
+        // your own `PLAYER_MASS` (a jeep sends you flying; a zombie's flailing arm barely
+        // moves you).
         for contact in c.active_contacts() {
             if contact.motion_type != MotionType::Dynamic {
                 continue;
             }
             let v = Vec3::from(contact.linear_velocity);
             let n = Vec3::from(contact.contact_normal);
-            if v.dot(n) > 3.0 && (v - after).length() > 3.0 {
-                after = v * 1.1 + Vec3::Y * (2.0 + 0.15 * v.length());
+            if v.dot(n) <= 3.0 {
+                continue;
+            }
+            let m = contact.body.map_or(1.0, |b| self.struck_mass(b));
+            let push = v * (m / (m + PLAYER_MASS));
+            if (push - after).length() > 3.0 {
+                after = push * 1.1 + Vec3::Y * (2.0 + 0.15 * push.length());
                 self.players[k].flying = true;
             }
         }
         self.players[k].vel = after;
         self.hands(k);
+    }
+
+    /// Zombies hit by a vehicle going fast come apart (D-21): a part whose speed changes by
+    /// more than `GIB_DV` m/s in a tick, with a vehicle faster than `GIB_SPEED` within
+    /// `GIB_NEAR` m of it.
+    fn run_over(&mut self) {
+        let fast: Vec<(Vec3, Vec3)> = self
+            .vehs
+            .iter()
+            .filter_map(|v| {
+                let b = self.world.body(v.built.chassis).ok()?;
+                let vel = Vec3::from(b.linear_velocity());
+                (vel.length() > GIB_SPEED).then(|| (Vec3::from(b.position()), vel))
+            })
+            .collect();
+        let mut gibs = Vec::new();
+        for (z, zb) in self.zombies.iter_mut().enumerate() {
+            let now: Vec<Vec3> = zb
+                .body
+                .parts
+                .iter()
+                .map(|&p| {
+                    self.world
+                        .body(p)
+                        .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()))
+                })
+                .collect();
+            if !zb.gibbed && !fast.is_empty() && zb.last.len() == now.len() {
+                let hit = (0..now.len())
+                    .filter(|&i| !zb.body.spec.parts[i].cut)
+                    .filter(|&i| (now[i] - zb.last[i]).length() > GIB_DV)
+                    .find_map(|i| {
+                        let at = pose(&self.world, zb.body.parts[i])?.0;
+                        fast.iter()
+                            .find(|(c, _)| c.distance(at) < GIB_NEAR)
+                            .map(|f| f.1)
+                    });
+                if let Some(vel) = hit {
+                    gibs.push((z, vel));
+                }
+            }
+            zb.last = now;
+        }
+        for (z, vel) in gibs {
+            if let Err(e) = self.gib_zombie(z, vel) {
+                eprintln!("play: a zombie run over: {e}");
+            }
+        }
+    }
+
+    /// A zombie comes apart: head, arms and legs off in one go, and every piece flung along
+    /// `along` (the vehicle's velocity), scattered.
+    fn gib_zombie(&mut self, z: usize, along: Vec3) -> Result<(), Box<dyn std::error::Error>> {
+        let old_spec = self.zombies[z].body.spec.clone();
+        let tops = [
+            h::HEAD,
+            h::UPPER_ARM_L,
+            h::UPPER_ARM_R,
+            h::THIGH_L,
+            h::THIGH_R,
+        ];
+        let below = |mut i: usize, top: usize| loop {
+            if i == top {
+                return true;
+            }
+            match h::PARTS[i].parent {
+                Some(p) => i = p as usize,
+                None => return false,
+            }
+        };
+        let lost: Vec<usize> = (0..h::PART_COUNT)
+            .filter(|&i| tops.iter().any(|&t| below(i, t)) && !old_spec.parts[i].cut)
+            .collect();
+        let at = State::read(&self.world, &self.zombies[z].body).pos[h::PELVIS];
+        let fallen = if lost.is_empty() {
+            Vec::new()
+        } else {
+            let mut spec = (*old_spec).clone();
+            let names: Vec<&str> = lost.iter().map(|&i| h::PARTS[i].name).collect();
+            spec.cut(&names)?;
+            let old_parts = self.zombies[z].body.parts.clone();
+            let (body, fallen) = cut_body(
+                &mut self.world,
+                &self.zombies[z].body,
+                Arc::new(spec),
+                &lost,
+            )?;
+            for (i, &from) in old_parts.iter().enumerate() {
+                let to = if lost.contains(&i) {
+                    fallen
+                        .iter()
+                        .find(|f| !f.spec.parts[i].cut)
+                        .map(|f| f.parts[i])
+                } else {
+                    Some(body.parts[i])
+                };
+                if let (Some(to), Some(o)) = (
+                    to,
+                    self.objs
+                        .iter_mut()
+                        .find(|o| o.alive && o.body == Some(from)),
+                ) {
+                    o.body = Some(to);
+                }
+            }
+            self.zombies[z].body = body;
+            fallen
+        };
+        // every piece its own way: mostly along the hit, up, and a little aside
+        let mut seed = self.tick as u32 ^ (z as u32).wrapping_mul(0x9e37_79b9);
+        let mut r = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            (seed % 1000) as f32 / 1000.0 - 0.5
+        };
+        for piece in fallen.iter().chain(std::iter::once(&self.zombies[z].body)) {
+            let fling = along * (0.7 + 0.5 * (r() + 0.5))
+                + Vec3::new(r(), 0.0, r()) * along.length() * 0.6
+                + Vec3::Y * (2.0 + 4.0 * (r() + 0.5));
+            for &p in &piece.parts {
+                if let Ok(mut b) = self.world.body_mut(p) {
+                    b.activate();
+                    let _ = b.set_linear_velocity(fling.into());
+                }
+            }
+        }
+        let zb = &mut self.zombies[z];
+        zb.brain = None;
+        zb.settle = 0;
+        zb.gibbed = true;
+        zb.last.clear();
+        self.pieces.extend(fallen);
+        println!("play: a zombie was run over and came apart");
+        self.event("gib", at, json!({"dir": [along.x, along.y, along.z]}));
+        Ok(())
+    }
+
+    /// How much mass a body brings when it hits you: a vehicle's whole (its chassis and the
+    /// panels still on it), anything else its own.
+    fn struck_mass(&self, b: BodyId) -> f32 {
+        let own = |b: BodyId| {
+            self.world
+                .body(b)
+                .ok()
+                .and_then(|b| b.mass())
+                .unwrap_or(1.0)
+        };
+        for v in &self.vehs {
+            let on = |p: &&vehicle::PanelBody| p.weld.is_some();
+            if b == v.built.chassis || v.built.panels.iter().filter(on).any(|p| p.body == b) {
+                return own(v.built.chassis)
+                    + v.built
+                        .panels
+                        .iter()
+                        .filter(on)
+                        .map(|p| own(p.body))
+                        .sum::<f32>();
+            }
+        }
+        own(b)
     }
 
     /// The hands, or the wand's beam once you have it: grab, carry, drop and throw.
@@ -1354,9 +1658,10 @@ impl Game {
             self.sword(k, eye, look);
             return;
         }
-        // clicks with the hands or the beam are not swings saved for the sword
+        // clicks with the hands or the beam are not taps saved for the sword
         self.players[k].clicks = input.clicks;
-        self.players[k].queued = false;
+        self.players[k].ext = 0.0;
+        self.players[k].blade = None;
         let beam = self.players[k].wand == Some(Tool::Beam);
         let (reach, most) = if beam {
             (BEAM_REACH, BEAM_MOST)
@@ -1455,36 +1760,48 @@ impl Game {
         }
     }
 
-    /// The sword's slash: the blade swept right to left, and what it passes through.
+    /// The sword, held: the blade points where you look, and cuts what it moves through.
     fn sword(&mut self, k: usize, eye: Vec3, look: Vec3) {
         let input = self.players[k].input;
-        // a click during a swing is kept, and swings as soon as this one ends
         if input.clicks != self.players[k].clicks {
             self.players[k].clicks = input.clicks;
-            self.players[k].queued = true;
+            self.players[k].tap = TAP_TICKS;
         }
-        if self.players[k].queued && self.players[k].slash == 0 {
-            self.players[k].queued = false;
-            self.players[k].slash = SLASH_TICKS;
-            self.players[k].struck.clear();
-            self.event("slash", eye, json!({"by": self.players[k].id}));
-        }
-        if self.players[k].slash == 0 {
-            self.players[k].blade = None;
+        let lit = input.grab || self.players[k].tap > 0;
+        let p = &mut self.players[k];
+        p.tap = p.tap.saturating_sub(1);
+        p.ext = if lit {
+            (p.ext + DT / BLADE_GROW).min(1.0)
+        } else {
+            (p.ext - DT / BLADE_SHRINK).max(0.0)
+        };
+        if p.ext <= 0.0 {
+            p.blade = None;
             return;
         }
-        let t = 1.0 - self.players[k].slash as f32 / SLASH_TICKS as f32;
-        // across the view, as the sword is drawn swinging: about the eye's own up (the pitch
-        // stops short of straight up or down, so `right` is never zero)
+        // out of the hand, low and to the right, toward a spot ahead on your line of sight
+        // (the pitch stops short of straight up or down, so `right` is never zero)
         let right = look.cross(Vec3::Y).normalize_or_zero();
         let up = right.cross(look);
         let hand = eye + right * 0.25 - up * 0.25 + look * 0.3;
-        let dir = (Quat::from_axis_angle(up, 1.2 - 2.4 * t) * look - up * 0.15).normalize();
+        // at what you look at, if it is within reach (so what you aim at is what you cut),
+        // else at the spot `BLADE_AIM` m ahead; eased, so it does not jump
+        let ray = oxijolt::RayCast::new(v3(eye), (look * AIM_REACH).into());
+        let target = match self.world.cast_ray(&ray, &QueryFilter::new()) {
+            Ok(Some(hit)) => (hit.fraction * AIM_REACH).clamp(0.6, AIM_MOST),
+            _ => BLADE_AIM,
+        };
+        p.aim += (target - p.aim) * 0.35;
+        let dir = (eye + look * p.aim - hand).normalize();
+        let to = BLADE_FROM + (BLADE_TO - BLADE_FROM) * p.ext;
         let points: Vec<Vec3> = (0..=8)
-            .map(|i| hand + dir * (BLADE_FROM + (BLADE_TO - BLADE_FROM) * i as f32 / 8.0))
+            .map(|i| hand + dir * (BLADE_FROM + (to - BLADE_FROM) * i as f32 / 8.0))
             .collect();
+        let tick = self.tick;
+        p.struck.retain(|&(_, t)| tick < t + STRIKE_AGAIN);
         let mut hits = Vec::new();
-        if let Some(prev) = &self.players[k].blade {
+        let mut swish = None;
+        if let Some(prev) = &p.blade {
             for (a, b) in prev.iter().zip(&points) {
                 let sweep = *b - *a;
                 if sweep.length() < 1e-3 {
@@ -1492,19 +1809,27 @@ impl Game {
                 }
                 let ray = oxijolt::RayCast::new(v3(*a), sweep.into());
                 if let Ok(Some(hit)) = self.world.cast_ray(&ray, &QueryFilter::new()) {
-                    if !self.players[k].struck.contains(&hit.body)
+                    if !p.struck.iter().any(|&(b, _)| b == hit.body)
                         && !hits.iter().any(|(h, _)| *h == hit.body)
                     {
                         hits.push((hit.body, sweep.normalize()));
                     }
                 }
             }
+            // the blade's tip moving fast swishes (input comes every other tick: over two)
+            let speed = (points[8] - prev[8]).length() / DT;
+            if speed > 6.0 && tick >= p.swished + 12 {
+                p.swished = tick;
+                swish = Some((points[8], speed));
+            }
         }
-        self.players[k].blade = Some(points);
-        self.players[k].slash -= 1;
+        p.blade = Some(points);
+        let by = p.id;
+        if let Some((at, speed)) = swish {
+            self.event("swish", at, json!({"by": by, "v": speed}));
+        }
         for (body, along) in hits {
-            self.players[k].struck.push(body);
-            let by = self.players[k].id;
+            self.players[k].struck.push((body, tick));
             self.strike(body, along, by);
         }
     }
@@ -1519,6 +1844,9 @@ impl Game {
                 .position(|&p| p == body)
                 .map(|i| (z, i))
         }) {
+            if self.zombies[z].body.spec.parts[part].cut {
+                return; // the stub where a part was cut away: nothing there to cut
+            }
             let at = self.body_at(body);
             if !matches!(part, h::PELVIS | h::ABDOMEN | h::CHEST) {
                 self.event(
@@ -1645,6 +1973,7 @@ impl Game {
         self.zombies[z].body = body;
         self.zombies[z].brain = brain;
         self.zombies[z].settle = 0;
+        self.zombies[z].last.clear();
         self.pieces.extend(fallen);
         Ok(())
     }
@@ -1817,6 +2146,7 @@ impl Game {
                     colour: json!({"p": 11 + (id % 6) as u8}),
                 }],
             );
+            self.objs[obj].mat = "flesh";
             self.vehs[slot].seat = Some(Seat {
                 body,
                 obj,
@@ -2408,51 +2738,300 @@ mod tests {
         g
     }
 
-    fn slash_until_hit(g: &mut Game, slashes: u32) -> Vec<String> {
-        for _ in 0..slashes {
-            g.players[0].input.clicks += 1;
-            for _ in 0..SLASH_TICKS + 3 {
-                g.step();
-            }
-            let hits: Vec<String> = g
-                .events
-                .iter()
-                .filter(|e| e["k"] == "cut" || e["k"] == "strike")
-                .map(|e| e.to_string())
-                .collect();
-            if !hits.is_empty() {
-                return hits;
-            }
+    /// Light the sword aside and wave it across `half` radians either side of where you look
+    /// over `ticks`, then let go.
+    fn wave(g: &mut Game, half: f32, ticks: u32) {
+        let yaw = g.players[0].input.yaw;
+        g.players[0].input.grab = true;
+        g.players[0].input.yaw = yaw - half;
+        for _ in 0..10 {
+            g.step();
         }
-        Vec::new()
+        for i in 0..=ticks {
+            g.players[0].input.yaw = yaw - half + 2.0 * half * i as f32 / ticks as f32;
+            g.step();
+        }
+        g.players[0].input.grab = false;
+        g.players[0].input.yaw = yaw;
+        for _ in 0..8 {
+            g.step();
+        }
+    }
+
+    fn hits(g: &Game) -> Vec<String> {
+        g.events
+            .iter()
+            .filter(|e| e["k"] == "cut" || e["k"] == "strike")
+            .map(|e| e.to_string())
+            .collect()
     }
 
     #[test]
-    fn a_slash_hits_a_zombie_in_front() {
+    fn a_wave_hits_a_zombie_in_front() {
         let mut g = face_to_face(0.9);
-        let hits = slash_until_hit(&mut g, 3);
+        wave(&mut g, 0.8, 20);
         assert!(
-            !hits.is_empty(),
-            "three slashes, no hit; events: {:?}",
+            !hits(&g).is_empty(),
+            "a wave, no hit; events: {:?}",
             g.events
+        );
+    }
+
+    #[test]
+    fn a_wave_at_the_head_takes_it() {
+        let mut g = face_to_face(1.0);
+        // look at its head, as you would
+        let z = State::read(&g.world, &g.zombies.last().expect("a zombie").body).pos[h::HEAD];
+        let eye = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()) + Vec3::Y * (HEIGHT - 0.18))
+            .expect("the player stands");
+        let d = z - eye;
+        g.players[0].input.yaw = (-d.x).atan2(-d.z);
+        g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
+        wave(&mut g, 0.8, 20);
+        let heads = g
+            .events
+            .iter()
+            .filter(|e| e["k"] == "cut" && e["part"] == "head")
+            .count();
+        assert!(
+            heads == 1,
+            "looking at its head, a wave: {heads} heads; events: {:?}",
+            hits(&g)
+        );
+    }
+
+    #[test]
+    fn the_blade_is_out_only_while_held() {
+        let mut g = face_to_face(3.0);
+        for _ in 0..10 {
+            g.step();
+        }
+        assert!(g.players[0].blade.is_none(), "out without the button");
+        g.players[0].input.grab = true;
+        for _ in 0..10 {
+            g.step();
+        }
+        assert!(
+            g.players[0].ext >= 1.0 && g.players[0].blade.is_some(),
+            "not out after 10 ticks held"
+        );
+        g.players[0].input.grab = false;
+        for _ in 0..8 {
+            g.step();
+        }
+        assert!(
+            g.players[0].blade.is_none(),
+            "still out 8 ticks after letting go"
+        );
+        // a tap lights it for a moment
+        g.players[0].input.clicks += 1;
+        g.step();
+        assert!(g.players[0].blade.is_some(), "a tap did not light it");
+    }
+
+    #[test]
+    fn a_zombie_holding_you_does_not_send_you_flying() {
+        // three zombies walk in and take hold; until the bite, you are never knocked flying
+        let mut g = face_to_face(1.6);
+        let feet = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .expect("the player stands");
+        g.spawn_zombie(feet + Vec3::new(1.4, 0.0, 0.6), 0.0)
+            .expect("a zombie");
+        g.spawn_zombie(feet + Vec3::new(-1.4, 0.0, 0.6), 0.0)
+            .expect("a zombie");
+        let (mut flew, mut fastest) = (0, 0.0f32);
+        for _ in 0..240 {
+            g.step();
+            if !matches!(g.players[0].mode, Mode::Walk) {
+                break;
+            }
+            if g.players[0].flying {
+                flew += 1;
+            }
+            fastest = fastest.max(g.players[0].vel.with_y(0.0).length());
+        }
+        assert!(
+            flew == 0 && fastest < 3.0,
+            "knocked flying {flew} ticks, at most {fastest:.1} m/s"
+        );
+    }
+
+    #[test]
+    fn a_jeep_still_sends_you_flying() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "jeep")
+            .expect("a jeep");
+        let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).expect("a chassis");
+        let fwd = (r * Vec3::Z).with_y(0.0).normalize();
+        let stand = c.with_y(0.0) + fwd * 4.0;
+        let cid = g.players[0].character.expect("the player stands");
+        g.world
+            .character_mut(cid)
+            .expect("a character")
+            .set_position(RVec3::new(stand.x, 0.05, stand.z))
+            .expect("moved");
+        for _ in 0..10 {
+            g.step();
+        }
+        let bodies: Vec<BodyId> = std::iter::once(g.vehs[slot].built.chassis)
+            .chain(
+                g.vehs[slot]
+                    .built
+                    .panels
+                    .iter()
+                    .filter(|p| p.weld.is_some())
+                    .map(|p| p.body),
+            )
+            .collect();
+        for b in bodies {
+            if let Ok(mut b) = g.world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity((fwd * 10.0).into());
+            }
+        }
+        let mut flew = false;
+        for _ in 0..60 {
+            g.step();
+            flew |= g.players[0].flying;
+        }
+        assert!(flew, "a jeep at 36 km/h did not send you flying");
+    }
+
+    #[test]
+    fn a_crate_dropped_is_heard_and_a_zombie_walking_is_not() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        // the zombies walk in for five seconds: no hits heard from them
+        for _ in 0..300 {
+            g.step();
+        }
+        let walking = g.events.iter().filter(|e| e["k"] == "hit").count();
+        g.events.clear();
+        let i = g
+            .objs
+            .iter()
+            .position(|o| o.mat == "wood")
+            .expect("a crate");
+        let b = g.objs[i].body.expect("a body");
+        let at = pose(&g.world, b).expect("a pose").0;
+        if let Ok(mut body) = g.world.body_mut(b) {
+            body.activate();
+            let _ = body.set_position(RVec3::new(at.x, 3.5, at.z), oxijolt::Activation::Activate);
+            let _ = body.set_linear_velocity(Vec3::ZERO.into());
+        }
+        for _ in 0..90 {
+            g.step();
+        }
+        let wood = g
+            .events
+            .iter()
+            .filter(|e| e["k"] == "hit" && e["m"] == "wood")
+            .count();
+        assert!(
+            walking == 0 && wood >= 1,
+            "{walking} hits heard from zombies walking; {wood} from a crate dropped 3 m"
+        );
+    }
+
+    /// A jeep with you in it, a zombie set in its path, the jeep sent at `speed` m/s: whether
+    /// the zombie came apart.
+    fn run_into_zombie(speed: f32) -> bool {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "jeep")
+            .expect("a jeep");
+        g.enter_vehicle(0, slot).expect("in the jeep");
+        let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).expect("a chassis");
+        let fwd = (r * Vec3::Z).with_y(0.0).normalize();
+        // (4.5 m ahead: the other jeep is parked 8 m on, and a zombie pinned against it is
+        // pushed, not hit)
+        g.spawn_zombie(c.with_y(0.0) + fwd * 4.5, 0.0)
+            .expect("a zombie");
+        for _ in 0..60 {
+            g.step();
+        }
+        g.events.clear();
+        let bodies: Vec<BodyId> = std::iter::once(g.vehs[slot].built.chassis)
+            .chain(
+                g.vehs[slot]
+                    .built
+                    .panels
+                    .iter()
+                    .filter(|p| p.weld.is_some())
+                    .map(|p| p.body),
+            )
+            .collect();
+        for b in bodies {
+            if let Ok(mut b) = g.world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity((fwd * speed).into());
+            }
+        }
+        g.players[0].input.f = if speed > 8.0 { 1.0 } else { 0.0 };
+        for _ in 0..120 {
+            g.step();
+            if g.events.iter().any(|e| e["k"] == "gib") {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn a_car_going_fast_takes_a_zombie_apart() {
+        assert!(
+            run_into_zombie(12.0),
+            "a jeep at 43 km/h into a zombie: it did not come apart"
+        );
+    }
+
+    #[test]
+    fn a_car_going_slowly_only_knocks_one_down() {
+        assert!(
+            !run_into_zombie(4.0),
+            "a jeep at 14 km/h took a zombie apart"
         );
     }
 
     /// Look at the newest zombie's middle.
     fn aim(g: &mut Game) {
         let z = State::read(&g.world, &g.zombies.last().expect("a zombie").body).pos[h::PELVIS];
+        aim_at(g, z + Vec3::Y * 0.15);
+    }
+
+    /// Look at `at`.
+    fn aim_at(g: &mut Game, at: Vec3) {
         let eye = g.players[0]
             .character
             .and_then(|c| g.world.character(c).ok())
             .map(|c| Vec3::from(c.position()) + Vec3::Y * (HEIGHT - 0.18))
             .expect("the player stands");
-        let d = z + Vec3::Y * 0.15 - eye;
+        let d = at - eye;
         g.players[0].input.yaw = (-d.x).atan2(-d.z);
         g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
     }
 
     #[test]
-    fn a_slash_looking_down_hits_a_crawler_at_your_feet() {
+    fn a_wave_looking_down_hits_a_crawler_at_your_feet() {
         let mut g = face_to_face(2.0);
         let z = g.zombies.len() - 1;
         g.cut_zombie(z, h::THIGH_L).expect("a cut");
@@ -2461,15 +3040,29 @@ mod tests {
         for _ in 0..120 {
             g.step();
         }
-        let at = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
         let ticks = 120;
+        // step up beside it, on the ground: 0.3 m past its farthest part
+        let parts: Vec<Vec3> = g.zombies[z]
+            .body
+            .parts
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| !g.zombies[z].body.spec.parts[i].cut)
+            .filter_map(|(_, &p)| pose(&g.world, p).map(|(q, _)| q))
+            .collect();
+        let middle = parts.iter().copied().sum::<Vec3>() / parts.len() as f32;
         let cid = g.players[0].character.expect("the player stands");
         let feet = Vec3::from(g.world.character(cid).expect("a character").position());
-        let stand = at + (feet - at).with_y(0.0).normalize() * 0.7;
+        let away = (feet - middle).with_y(0.0).normalize();
+        let clear = parts
+            .iter()
+            .map(|p| (*p - middle).with_y(0.0).dot(away))
+            .fold(0.0f32, f32::max);
+        let stand = middle.with_y(0.0) + away * (clear + 0.3);
         g.world
             .character_mut(cid)
             .expect("a character")
-            .set_position(RVec3::new(stand.x, feet.y, stand.z))
+            .set_position(RVec3::new(stand.x, 0.05, stand.z))
             .expect("moved");
         for _ in 0..10 {
             g.step();
@@ -2477,36 +3070,44 @@ mod tests {
         let now = Vec3::from(g.world.character(cid).expect("a character").position());
         let pelvis = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
         aim(&mut g);
+        let near = parts
+            .iter()
+            .map(|p| (*p - now).with_y(0.0).length())
+            .fold(f32::MAX, f32::min);
         assert!(
-            (pelvis - now).with_y(0.0).length() < 1.0,
-            "standing over it"
+            near < 1.2 && now.y < 0.2,
+            "beside it on the ground: {near:.2} m, feet at {:.2}",
+            now.y
         );
+        // look at its nearest part, as you would (its arms or head, reaching for you)
+        let nearest = parts
+            .iter()
+            .copied()
+            .min_by(|a, b| {
+                (*a - now)
+                    .with_y(0.0)
+                    .length()
+                    .total_cmp(&(*b - now).with_y(0.0).length())
+            })
+            .expect("parts");
+        aim_at(&mut g, nearest);
         assert!(
-            g.players[0].input.pitch < -0.8,
-            "looking down at it: pitch {}",
-            g.players[0].input.pitch
+            g.players[0].input.pitch < -0.7,
+            "looking down at it: pitch {}, {:.2} m from its pelvis",
+            g.players[0].input.pitch,
+            (pelvis - now).with_y(0.0).length()
         );
         g.events.clear();
-        for _ in 0..3 {
-            g.players[0].input.clicks += 1;
-            for _ in 0..SLASH_TICKS + 3 {
-                g.step();
-            }
-        }
-        let hits = g
-            .events
-            .iter()
-            .filter(|e| e["k"] == "cut" || e["k"] == "strike")
-            .count();
+        wave(&mut g, 0.8, 20);
         assert!(
-            hits > 0,
-            "crawled in after {ticks} ticks, pitch {:.2}; three slashes, no hit",
+            !hits(&g).is_empty(),
+            "crawled in after {ticks} ticks, pitch {:.2}; a wave, no hit",
             g.players[0].input.pitch
         );
     }
 
     #[test]
-    fn a_slash_hits_a_zombie_holding_you() {
+    fn a_wave_hits_a_zombie_holding_you() {
         let mut g = face_to_face(1.6);
         let mut ticks = 0;
         while g.players[0].grabbed <= 0.0 && ticks < 600 {
@@ -2516,21 +3117,11 @@ mod tests {
         }
         assert!(g.players[0].grabbed > 0.0, "the zombie never took hold");
         g.events.clear();
-        for _ in 0..3 {
-            g.players[0].input.clicks += 1;
-            for _ in 0..SLASH_TICKS + 3 {
-                aim(&mut g);
-                g.step();
-            }
-        }
-        let hits = g
-            .events
-            .iter()
-            .filter(|e| e["k"] == "cut" || e["k"] == "strike")
-            .count();
+        aim(&mut g);
+        wave(&mut g, 0.8, 20);
         assert!(
-            hits > 0,
-            "held after {ticks} ticks; three slashes, no hit; events: {:?}",
+            !hits(&g).is_empty(),
+            "held after {ticks} ticks; a wave, no hit; events: {:?}",
             g.events
         );
     }
