@@ -140,6 +140,14 @@ impl Rope {
         })
     }
 
+    /// Cuts it: it pulls no more.
+    pub fn cut(&mut self, world: &mut PhysicsWorld) {
+        if let Link::Solver(weld) = self.link {
+            let _ = world.remove_constraint(weld);
+        }
+        self.link = Link::Snapped;
+    }
+
     pub fn broken(&self) -> bool {
         matches!(self.link, Link::Snapped)
     }

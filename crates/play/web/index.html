@@ -796,6 +796,11 @@ const SOUNDS = {
     else { clank(out, t, k, 260 + Math.random() * 300); noise(out, t, 0.05, 'highpass', 2500, 1, 0.3 * k); }
   },
   groan: (out, t) => groanInto(out, t, 0.7),
+  // the connector: a rope pulled taut creaks, a weld zaps; a rope that snaps twangs
+  linked: (out, t, e) => { if (e.weld) { noise(out, t, 0.15, 'highpass', 3000, 1, 0.3); tone(out, t, 0.2, 'square', 900, 300, 0.06); } else { noise(out, t, 0.25, 'bandpass', 500, 6, 0.3, 300); tone(out, t, 0.25, 'triangle', 180, 120, 0.15); } },
+  unlinked: (out, t) => { noise(out, t, 0.08, 'highpass', 2000, 2, 0.3); },
+  snap: (out, t) => { noise(out, t, 0.05, 'highpass', 2000, 1, 0.6); tone(out, t, 0.6, 'sawtooth', 320, 70, 0.25); },
+  'connect-start': (out, t) => tone(out, t, 0.08, 'sine', 1400, 1800, 0.08),
   // a gear change: the paddle's click and the box's clunk
   shift: (out, t) => { noise(out, t, 0.03, 'highpass', 2500, 2, 0.25); noise(out, t + 0.02, 0.08, 'lowpass', 400, 2, 0.4); tone(out, t + 0.02, 0.07, 'square', 120, 80, 0.08); },
   shot: (out, t) => soundShot(out, t, 1),
@@ -915,7 +920,7 @@ function updateSound(me, dt) {
   const cp = camera.position;
   if (L.positionX && Number.isFinite(cp.x + cp.y + cp.z + f.x + f.y + f.z)) { L.positionX.value = camera.position.x; L.positionY.value = camera.position.y; L.positionZ.value = camera.position.z; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
   const set = (g, v) => g.gain.setTargetAtTime(v, t, 0.08);
-  const wand = me && me.mode === 0 && (me.tool === 1 || me.tool === 2);
+  const wand = me && me.mode === 0 && (me.tool === 1 || me.tool === 2 || me.tool === 4);
   set(loops.hum1.g, wand ? loops.hum1.base : 0); set(loops.hum2.g, wand ? loops.hum2.base : 0);
   // the blade's hum: as far out as it is, louder and higher as it moves
   set(loops.blade.g, wand && me.tool === 2 ? loops.blade.base * bladeExt * (1 + Math.min(bladeSpeed, 15) / 7) : 0);
@@ -1034,6 +1039,10 @@ function onEvent(e) {
   evCount[e.k] = (evCount[e.k] || 0) + 1;
   if (e.k === 'hit') { const key = `hit:${e.m}:${e.p < 80 ? 'soft' : e.p < 200 ? 'mid' : 'hard'}`; evCount[key] = (evCount[key] || 0) + 1; }
   if (e.k === 'swish' && e.by === you) return; // yours was heard as you moved
+  if (e.k === 'links') links = e.links;
+  if (e.k === 'connect-start' && e.by === you) firstEnd = e.end;
+  if ((e.k === 'linked' || e.k === 'unlinked') && e.by === you) firstEnd = null;
+  if (e.k === 'connect-mode' && e.by === you) flash(e.weld ? 'the connector welds' : 'the connector ropes');
   if (e.k === 'inv' && e.by === you) { invItems = e.items; if (invOpen) renderInventory(); flash(`${e.items.length} put away`); }
   if (e.k === 'shift' && e.by === you) { shiftDip = performance.now() + 90; flash(e.gear < 0 ? 'R' : e.gear === 0 ? 'N' : `gear ${e.gear}`); }
   if (e.k === 'gun' && e.by === you) { haveGun = true; gunMag = e.mag; gunSpare = e.spare; pick(1); }
@@ -1080,6 +1089,53 @@ function onEvent(e) {
   if (e.k === 'thrown' && near < 6) shake = Math.max(shake, 0.35);
 }
 const tmpV = new T.Vector3();
+// The connector wand's ropes and welds (D-22): drawn between their ends each frame, a rope
+// sagging as far as it is slack; and, while a second end is being chosen, a line from the
+// wand to the first.
+let links = [], linkLines = new Map(), firstEnd = null;
+const ROPE_SEG = 12;
+const ropeMat = new T.LineBasicMaterial({ color: 0xe0b878 }), weldMat = new T.LineBasicMaterial({ color: 0x9fe8ff });
+const pendingLine = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), new T.LineDashedMaterial({ color: 0x9fe8ff, dashSize: 0.15, gapSize: 0.1, transparent: true, opacity: 0.7 }));
+pendingLine.frustumCulled = false; pendingLine.visible = false; scene.add(pendingLine);
+function anchorPoint(e, out) {
+  if (e.w) return out.set(e.w[0], e.w[1], e.w[2]);
+  const o = objs.get(e.o);
+  if (!o) return null;
+  o.group.updateMatrixWorld();
+  return o.group.localToWorld(out.set(e.l[0], e.l[1], e.l[2]));
+}
+const lkA = new T.Vector3(), lkB = new T.Vector3(), lkP = new T.Vector3();
+function updateLinks() {
+  for (const [id, line] of linkLines) if (!links.some((l) => l.id === id)) { scene.remove(line); line.geometry.dispose(); linkLines.delete(id); }
+  for (const l of links) {
+    let line = linkLines.get(l.id);
+    if (!line) {
+      line = new T.Line(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array((ROPE_SEG + 1) * 3), 3)), l.weld ? weldMat : ropeMat);
+      line.frustumCulled = false; scene.add(line); linkLines.set(l.id, line);
+    }
+    const a = anchorPoint(l.a, lkA), b = anchorPoint(l.b, lkB);
+    line.visible = !!(a && b);
+    if (!a || !b) continue;
+    const span = a.distanceTo(b), sag = !l.weld && l.len ? Math.sqrt(Math.max(0, l.len * l.len - span * span)) / 2 : 0;
+    const pos = line.geometry.attributes.position;
+    for (let i = 0; i <= ROPE_SEG; i++) {
+      const t = i / ROPE_SEG;
+      lkP.lerpVectors(a, b, t); lkP.y -= sag * 4 * t * (1 - t);
+      pos.setXYZ(i, lkP.x, lkP.y, lkP.z);
+    }
+    pos.needsUpdate = true;
+  }
+  pendingLine.visible = false;
+  if (firstEnd && myTool === 4 && wand.visible) {
+    const a = anchorPoint(firstEnd, lkA);
+    if (a) {
+      tipM.getWorldPosition(lkB);
+      const pos = pendingLine.geometry.attributes.position;
+      pos.setXYZ(0, lkB.x, lkB.y, lkB.z); pos.setXYZ(1, a.x, a.y, a.z); pos.needsUpdate = true;
+      pendingLine.computeLineDistances(); pendingLine.visible = true;
+    }
+  }
+}
 // A crash's dent (D-22): the surfaces of the vehicle's boxes within reach of where it was
 // hit pushed in along the hit, deepest at that point and fading out to the reach, adding
 // to the dents already there.
@@ -1223,8 +1279,8 @@ function renderInventory() {
   for (const el of document.querySelectorAll('#inv-grid .thing')) el.addEventListener('click', () => { take = Number(el.dataset.i); takes++; });
 }
 let slot = 1, reloads = 0, aiming = false, haveGun = false, gunMag = 0, gunSpare = 0;
-const SLOTS = ['', 'hands', 'the sword', 'the gravity wand', 'the contraption wand (to come)', 'the connector wand (to come)', 'dark magic (to come)', 'world editing (to come)'];
-function pick(n) { slot = n; flash(`${n} · ${n === 1 && haveGun ? 'the pistol' : SLOTS[n]}`); }
+const SLOTS = ['', 'hands', 'the sword', 'the gravity wand', 'the contraption wand (to come)', 'the connector wand (click, click: tie; right: rope or weld; wheel: reel; G: cut)', 'dark magic (to come)', 'world editing (to come)'];
+function pick(n) { slot = n; firstEnd = null; flash(`${n} · ${n === 1 && haveGun ? 'the pistol' : SLOTS[n]}`); }
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.repeat) return;
@@ -1475,7 +1531,7 @@ function render(dt) {
     o.aimed = on;
   }
   // the wand: in view when you have it and are on foot; the beam's line shows where it points
-  const hasWand = me && me.mode === 0 && (me.tool === 1 || me.tool === 2);
+  const hasWand = me && me.mode === 0 && (me.tool === 1 || me.tool === 2 || me.tool === 4);
   myTool = hasWand ? me.tool : 0;
   // the sword, held and waved
   const lit = myTool === 2 && (grabbing || performance.now() < tapUntil);
@@ -1590,7 +1646,7 @@ function render(dt) {
         if (d < 4.0 && (!best || d < best.d)) best = { d, v };
       });
       if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : 'jeep')}`;
-      keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump · left: grab / blade / fire · right: hurl / aim · G put away (wand) · R reload · Shift+1 2 3 colour';
+      keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump · left: grab / blade / fire · right: hurl / aim · G put away (wand) · R reload · Shift+1 2 3 colour';
       speedEl.hidden = true;
     } else if (me.mode === 1) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
@@ -1607,6 +1663,7 @@ function render(dt) {
   if (camOverride) { camera.position.set(camOverride[0], camOverride[1], camOverride[2]); camera.lookAt(camOverride[3], camOverride[4], camOverride[5]); }
   updateSound(me, dt);
   updateParticles(dt);
+  updateLinks();
   updateTrail(blade.visible && bladeExt > 0.6);
   // how fast the blade's tip moves across your view (not with your walking): its hum and swish
   if (blade.visible) {
@@ -1657,7 +1714,7 @@ camera.lookAt(0, 0, 0);
 resize();
 connect();
 requestAnimationFrame(frame);
-window.__play = { steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; } };
+window.__play = { steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; } };
 
 })();
 </script>

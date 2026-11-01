@@ -26,6 +26,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use gmat::brain::{self, Mode as Gait};
+use gmat::rope::{Anchor, Rope};
 use gmat::vehicle::{self, Built, Mount, Ride, VehicleFile};
 use lab::control::{self, Target};
 use lab::humanoid::{self as h, State};
@@ -110,6 +111,9 @@ const BLADE_KNOCK: f32 = 500.0;
 /// `FIRE_TICKS`, a reload `RELOAD_TICKS`; a bullet reaches `SHOT_REACH` m and pushes what it
 /// hits with `SHOT_PUSH` N·s.
 const MAG: u32 = 12;
+/// The connector wand reaches `CONNECT_REACH` m; its ropes snap over `ROPE_BREAKS` N.
+const CONNECT_REACH: f32 = 12.0;
+const ROPE_BREAKS: f32 = 30000.0;
 /// How many things the gravity wand can put away (D-22: a Minecraft-like inventory, 9 by 3).
 const INVENTORY: usize = 27;
 const SPARE: u32 = 24;
@@ -341,6 +345,10 @@ struct Player {
     inventory: Vec<Stored>,
     stows: u32,
     takes: u32,
+    /// The connector wand: the first end chosen, waiting for the second, and whether it
+    /// welds (else ropes).
+    first_end: Option<Anchor>,
+    welds: bool,
     /// The beam's hold distance, metres.
     hold: f32,
     /// After a throw, nothing is grabbed until the grab is let go (else the button still held
@@ -364,6 +372,17 @@ struct Player {
 enum Tool {
     Beam,
     Sword,
+    /// The connector wand (D-22, 5): ropes and welds.
+    Connect,
+}
+
+/// A connection the connector wand made: a rope (slack, pulls when taut, snaps over its
+/// rating) or a weld (rigid), between two anchors.
+struct Link {
+    id: u32,
+    rope: Option<gmat::rope::Rope>,
+    weld: Option<ConstraintId<FixedConstraint>>,
+    ends: [gmat::rope::Anchor; 2],
 }
 
 struct Game {
@@ -397,6 +416,9 @@ struct Game {
     heard: Vec<(Vec3, u64)>,
     /// For the zombies' voices: when each groans is not the same for all.
     rng: u32,
+    /// The connector wand's ropes and welds, and the next one's number.
+    links: Vec<Link>,
+    next_link: u32,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -634,6 +656,8 @@ impl Game {
             events: Vec::new(),
             heard: Vec::new(),
             rng: seed ^ 0x2545_f491,
+            links: Vec::new(),
+            next_link: 1,
         };
         // Crates: a metre on a side, 30 kg.
         let crate_shape = Shape::new_box(oxijolt::Vec3::new(0.5, 0.5, 0.5))?;
@@ -1367,6 +1391,8 @@ impl Game {
             inventory: Vec::new(),
             stows: 0,
             takes: 0,
+            first_end: None,
+            welds: false,
             hold: 0.0,
             latched: false,
             ext: 0.0,
@@ -1443,8 +1469,51 @@ impl Game {
         }
         self.zombies();
         self.bites();
+        // a connection whose thing is gone (put away, or a zombie's part rebuilt) goes too
+        let gone: Vec<usize> = self
+            .links
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| {
+                l.ends
+                    .iter()
+                    .any(|e| matches!(e, Anchor::On(b, _) if self.world.body(*b).is_err()))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        for i in gone.iter().rev() {
+            let l = self.links.remove(*i);
+            self.unlink(l);
+        }
+        if !gone.is_empty() {
+            self.send_links(Vec3::ZERO);
+        }
+        for l in self.links.iter_mut() {
+            if let Some(r) = l.rope.as_mut() {
+                r.before_step(&mut self.world);
+            }
+        }
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
+        }
+        let mut snapped = Vec::new();
+        for (i, l) in self.links.iter_mut().enumerate() {
+            if let Some(r) = l.rope.as_mut() {
+                let lengthening = r.speed != 0.0;
+                if r.after_step(&mut self.world).is_some() {
+                    snapped.push(i);
+                }
+                if lengthening {
+                    r.speed = 0.0;
+                }
+            }
+        }
+        for i in snapped.into_iter().rev() {
+            let l = self.links.remove(i);
+            let at = l.ends[0].point(&self.world);
+            self.unlink(l);
+            self.event("snap", at, json!({}));
+            self.send_links(at);
         }
         for slot in 0..self.vehs.len() {
             let torn = self.vehs[slot].built.break_welds(&mut self.world);
@@ -1808,8 +1877,10 @@ impl Game {
             p.wand = match p.slot {
                 2 => Some(Tool::Sword),
                 3 => Some(Tool::Beam),
+                5 => Some(Tool::Connect),
                 _ => None,
             };
+            p.first_end = None;
             p.held = None;
             p.released = None;
             p.reload_at = 0;
@@ -1826,6 +1897,10 @@ impl Game {
         }
         if self.players[k].wand == Some(Tool::Sword) {
             self.sword(k, eye, look);
+            return;
+        }
+        if self.players[k].wand == Some(Tool::Connect) {
+            self.connector(k, eye, look);
             return;
         }
         // clicks with the hands or the beam are not taps saved for the sword
@@ -1959,6 +2034,194 @@ impl Game {
         }
     }
 
+    /// The connector wand (D-22, 5): a click picks where one end goes (what you look at within
+    /// `CONNECT_REACH`, a body or the world), a second click ties the other end there; the
+    /// right button switches ropes and welds; the wheel reels the newest rope in or out;
+    /// G cuts the connection with an end nearest where you look.
+    fn connector(&mut self, k: usize, eye: Vec3, look: Vec3) {
+        let input = self.players[k].input;
+        let id = self.players[k].id;
+        let ray = oxijolt::RayCast::new(v3(eye), (look * CONNECT_REACH).into());
+        let hit = self
+            .world
+            .cast_ray(&ray, &QueryFilter::new())
+            .ok()
+            .flatten();
+        let point = hit.map(|h| eye + look * CONNECT_REACH * h.fraction);
+        let p = &mut self.players[k];
+        let click = input.clicks != p.clicks;
+        p.clicks = input.clicks;
+        let switch = input.throws != p.thrown;
+        p.thrown = input.throws;
+        let cut = input.stows != p.stows;
+        p.stows = input.stows;
+        let reel = std::mem::take(&mut p.input.reel);
+        if switch {
+            p.welds = !p.welds;
+            let welds = p.welds;
+            self.event("connect-mode", eye, json!({"by": id, "weld": welds}));
+        }
+        if reel != 0.0 {
+            if let Some(rope) = self.links.iter_mut().rev().find_map(|l| l.rope.as_mut()) {
+                // a notch up reels in a third of a metre, down lets it out
+                rope.speed = -reel * 0.3 / DT;
+            }
+        }
+        if cut {
+            if let Some(at) = point {
+                let near = self
+                    .links
+                    .iter()
+                    .enumerate()
+                    .map(|(i, l)| {
+                        let d = l
+                            .ends
+                            .iter()
+                            .map(|e| e.point(&self.world).distance(at))
+                            .fold(f32::MAX, f32::min);
+                        (i, d)
+                    })
+                    .filter(|&(_, d)| d < 1.5)
+                    .min_by(|a, b| a.1.total_cmp(&b.1));
+                if let Some((i, _)) = near {
+                    let l = self.links.remove(i);
+                    self.unlink(l);
+                    self.event("unlinked", at, json!({"by": id}));
+                    self.send_links(at);
+                }
+            }
+        }
+        if !click {
+            return;
+        }
+        let (Some(h), Some(at)) = (hit, point) else {
+            return;
+        };
+        let fixed = self
+            .world
+            .body(h.body)
+            .is_ok_and(|b| b.motion_type() != MotionType::Dynamic);
+        let end = if fixed {
+            Anchor::World(at)
+        } else {
+            let local =
+                pose(&self.world, h.body).map_or(Vec3::ZERO, |(c, r)| r.inverse() * (at - c));
+            Anchor::On(h.body, local)
+        };
+        let Some(first) = self.players[k].first_end.take() else {
+            self.players[k].first_end = Some(end);
+            self.event(
+                "connect-start",
+                at,
+                json!({"by": id, "end": self.anchor_json(&end)}),
+            );
+            return;
+        };
+        let same = matches!((first, end), (Anchor::On(a, _), Anchor::On(b, _)) if a == b);
+        let both_world = matches!((first, end), (Anchor::World(_), Anchor::World(_)));
+        if same || both_world {
+            return;
+        }
+        let welds = self.players[k].welds;
+        if let Err(e) = self.link(first, end, welds) {
+            eprintln!("play: a connection: {e}");
+            return;
+        }
+        self.event("linked", at, json!({"by": id, "weld": welds}));
+        self.send_links(at);
+    }
+
+    /// Ties two anchors: a weld where both ends are bodies Jolt can join (not a ragdoll's
+    /// part), else a rope rated `ROPE_BREAKS` N.
+    fn link(&mut self, a: Anchor, b: Anchor, weld: bool) -> Result<(), Box<dyn std::error::Error>> {
+        let ragdoll = |e: &Anchor| matches!(e, Anchor::On(id, _) if self.world.ragdoll_of_body(*id).is_some());
+        let id = self.next_link;
+        self.next_link += 1;
+        if weld && !ragdoll(&a) && !ragdoll(&b) {
+            let pa = a.point(&self.world);
+            // a world end welds to the ground under everything
+            let body = |e: &Anchor, ground: BodyId| match e {
+                Anchor::On(b, _) => *b,
+                Anchor::World(_) => ground,
+            };
+            let (ba, bb) = (body(&a, self.ground), body(&b, self.ground));
+            let c = self.world.create_constraint(
+                ba,
+                bb,
+                &FixedConstraintSettings::new(
+                    v3(pa),
+                    oxijolt::Vec3::new(1.0, 0.0, 0.0),
+                    oxijolt::Vec3::new(0.0, 1.0, 0.0),
+                ),
+            )?;
+            for b in [ba, bb] {
+                if let Ok(mut bm) = self.world.body_mut(b) {
+                    bm.activate();
+                }
+            }
+            self.links.push(Link {
+                id,
+                rope: None,
+                weld: Some(c),
+                ends: [a, b],
+            });
+        } else {
+            let mut rec = Recorder::new(DT, 0.002);
+            let rope = Rope::tie(
+                &mut self.world,
+                &mut rec,
+                &format!("rope{id}"),
+                [a, b],
+                None,
+                Some(ROPE_BREAKS),
+                20000.0,
+            )?;
+            self.links.push(Link {
+                id,
+                rope: Some(rope),
+                weld: None,
+                ends: [a, b],
+            });
+        }
+        Ok(())
+    }
+
+    fn unlink(&mut self, l: Link) {
+        if let Some(c) = l.weld {
+            let _ = self.world.remove_constraint(c);
+        }
+        if let Some(mut rope) = l.rope {
+            rope.cut(&mut self.world);
+        }
+    }
+
+    /// An anchor for the page: an object's number and the point in its frame, or a point in
+    /// the world.
+    fn anchor_json(&self, e: &Anchor) -> Value {
+        match *e {
+            Anchor::World(p) => json!({"w": [p.x, p.y, p.z]}),
+            Anchor::On(b, l) => match self.objs.iter().position(|o| o.alive && o.body == Some(b)) {
+                Some(i) => json!({"o": i, "l": [l.x, l.y, l.z]}),
+                None => {
+                    let p = e.point(&self.world);
+                    json!({"w": [p.x, p.y, p.z]})
+                }
+            },
+        }
+    }
+
+    fn send_links(&mut self, at: Vec3) {
+        let links: Vec<Value> = self
+            .links
+            .iter()
+            .map(|l| {
+                json!({"id": l.id, "weld": l.weld.is_some(), "len": l.rope.as_ref().map(|r| r.length),
+                       "a": self.anchor_json(&l.ends[0]), "b": self.anchor_json(&l.ends[1])})
+            })
+            .collect();
+        self.event("links", at, json!({"links": links}));
+    }
+
     /// The gravity wand puts what it holds away (D-22): a loose thing of one piece (a crate,
     /// a panel torn off), not a zombie, a person, a vehicle or the pistol, while there is
     /// room (`INVENTORY` things).
@@ -2019,6 +2282,21 @@ impl Game {
         let at = self.body_at(body);
         self.players[k].held = None;
         self.players[k].inventory.push(stored);
+        let tied: Vec<usize> = self
+            .links
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| {
+                l.ends
+                    .iter()
+                    .any(|e| matches!(e, Anchor::On(b, _) if *b == body))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        for i in tied.into_iter().rev() {
+            let l = self.links.remove(i);
+            self.unlink(l);
+        }
         self.remove_obj(i);
         self.send_inventory(k, at);
     }
@@ -2962,6 +3240,7 @@ impl Game {
                 (_, None) => 0,
                 (_, Some(Tool::Beam)) => 1,
                 (_, Some(Tool::Sword)) => 2,
+                (_, Some(Tool::Connect)) => 4,
             });
             let held = p
                 .held
@@ -4060,6 +4339,60 @@ mod tests {
             "held by the wand as it comes out"
         );
         assert!(g.events.iter().filter(|e| e["k"] == "inv").count() == 2);
+    }
+
+    #[test]
+    fn the_connector_ropes_welds_and_cuts() {
+        let mut g = face_to_face(40.0);
+        g.players[0].wand = Some(Tool::Connect);
+        g.players[0].slot = 5;
+        let crates: Vec<Vec3> = g
+            .objs
+            .iter()
+            .filter(|o| o.alive && o.mat == "wood")
+            .filter_map(|o| pose(&g.world, o.body?).map(|p| p.0))
+            .collect();
+        // two crates near each other
+        let (a, b) = crates
+            .iter()
+            .flat_map(|a| crates.iter().map(move |b| (*a, *b)))
+            .filter(|(a, b)| a.distance(*b) > 0.5)
+            .min_by(|x, y| x.0.distance(x.1).total_cmp(&y.0.distance(y.1)))
+            .expect("two crates");
+        let cid = g.players[0].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(RVec3::new(a.x - 4.0, 0.05, a.z))
+            .unwrap();
+        for _ in 0..5 {
+            g.step();
+        }
+        let click = |g: &mut Game, at: Vec3| {
+            aim_at(g, at);
+            g.players[0].input.clicks += 1;
+            g.step();
+        };
+        // a rope: a crate to the ground beside it
+        click(&mut g, a);
+        click(&mut g, a + Vec3::new(-1.5, -a.y, 1.5));
+        assert_eq!(g.links.len(), 1, "a rope");
+        assert!(g.links[0].rope.is_some());
+        // a weld: the right button, then crate to crate
+        g.players[0].input.throws += 1;
+        g.step();
+        click(&mut g, b);
+        click(&mut g, a);
+        assert_eq!(g.links.len(), 2, "a weld too");
+        assert!(g.links[1].weld.is_some());
+        // G cuts the one nearest where you look
+        aim_at(&mut g, b);
+        g.players[0].input.stows += 1;
+        g.step();
+        assert_eq!(g.links.len(), 1, "cut");
+        for _ in 0..60 {
+            g.step();
+        }
     }
 
     /// A jeep with you in it, a zombie set in its path, the jeep sent at `speed` m/s: whether
