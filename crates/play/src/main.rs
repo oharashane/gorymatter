@@ -43,6 +43,12 @@ const HEIGHT: f32 = 1.8;
 const RADIUS: f32 = 0.3;
 const WALK: f32 = 4.5;
 const RUN: f32 = 8.0;
+/// Walking down the pistol's sights, m/s.
+const AIM_PACE: f32 = 1.8;
+/// The most the thing in hand swings off your look, radians; and the pistol's spread fired
+/// from the hip, radians either way.
+const SWAY_MOST: f32 = 0.6;
+const HIP_SPREAD: f32 = 0.035;
 const JUMP: f32 = 5.2;
 /// What a player weighs against what hits them, kg.
 const PLAYER_MASS: f32 = 80.0;
@@ -77,6 +83,19 @@ const YEET_MOST: f32 = 900.0;
 const THROW_GRACE: u64 = 20;
 /// Zombies walk toward a player nearer than this, metres.
 const AGGRO: f32 = 80.0;
+/// Where more zombies come from (the owner, 2026-11-01: "a zombie source so that more come
+/// after they die"): open manholes in the road, glowing. While fewer stand than the horde
+/// began with, one climbs out every `RISE_EVERY` ticks at a source nobody stands within
+/// `RISE_CLEAR` m of; risen ones hunt, coming for anyone within `HUNT` m.
+const RISE_EVERY: u64 = 300;
+const RISE_CLEAR: f32 = 5.0;
+const HUNT: f32 = 300.0;
+/// A zombie dead (headless or come apart) `DEAD_LIES` ticks is remains; past `REMAINS_MOST`
+/// bodies' remains lying about (a cut-off piece counts as one), the oldest nobody is within
+/// `REMAINS_NEAR` m of goes (else the oldest).
+const DEAD_LIES: u64 = 600;
+const REMAINS_MOST: usize = 30;
+const REMAINS_NEAR: f32 = 25.0;
 /// The wand's gravity beam (D-18: the wand does what hands cannot): it takes what you look at
 /// within `BEAM_REACH` m, up to `BEAM_MOST` kg, holds it where it caught it (the wheel reels it
 /// between `BEAM_NEAR` and `BEAM_REACH` m) with at most `BEAM_FORCE` N, and flings it at
@@ -157,13 +176,11 @@ const LET_GO: f32 = 1.5;
 const GRABBED_PACE: f32 = 0.35;
 const BITE_AFTER: f32 = 1.2;
 const DEAD_FOR: f32 = 4.0;
-/// The motorbike from the keyboard: W holds it at a city speed, and A/D build the lean up to
-/// a share of the rider's most, so a key press asks for a turn, not a fall. Full lean at full
-/// throttle laid the bike down at 74 km/h (2026-10-31); 60% at 45 km/h turned about 20° a
-/// second both ways and stayed up, but at 47 km/h it turned too wide for a 16 m street and hit
-/// the far kerb; W holds 35 km/h for corners and Shift 70 for straights.
-const BIKE_TOP_KMH: f32 = 45.0;
-const BIKE_FAST_KMH: f32 = 90.0;
+/// The motorbike: W holds it at this speed, and A/D build the lean up to a share of the
+/// rider's most, so a key press asks for a turn, not a fall. Full lean at full throttle laid
+/// the bike down at 74 km/h (2026-10-31); 60% at 45 km/h turned about 20° a second both ways
+/// and stayed up. It was 45, and 90 with Shift; the owner (2026-11-01): faster, and no Shift.
+const BIKE_TOP_KMH: f32 = 120.0;
 /// Cars in the game pull harder than the lab's files (the owner, 2026-10-31: "the motorcycles
 /// and cars should be able to go faster"); the files stay as the lab measured them.
 const CAR_TORQUE: f32 = 1.8;
@@ -171,6 +188,9 @@ const BRAKES: f32 = 2.5;
 const PANELS_HOLD: f32 = 1.5;
 const STEER_TIME: f32 = 0.4;
 const STEER_FADE: f32 = 25.0;
+/// The engine's drag with the throttle shut, at its top rpm, as a share of its most torque
+/// (in proportion below that).
+const ENGINE_DRAG: f32 = 0.5;
 /// A bike leaning further than this, radians, has fallen: E stands it up again.
 const FALLEN_LEAN: f32 = 0.9;
 const BIKE_LEAN: f32 = 0.7;
@@ -229,6 +249,13 @@ struct Input {
     /// The wheel since the last input, notches (positive pushes the beam's hold out).
     #[serde(default)]
     reel: f32,
+    /// The right button held with the pistol: down the sights, walking slowly.
+    #[serde(default)]
+    aim: bool,
+    /// Where the thing in hand points against where you look (yaw, pitch, radians): the
+    /// pistol and the sword swing after your look and overshoot it (the owner, 2026-11-01).
+    #[serde(default)]
+    sway: [f32; 2],
 }
 
 enum Out {
@@ -278,8 +305,10 @@ struct Veh {
     last_vel: Vec3,
     /// The wheel's turn, eased toward the driver's.
     steer: f32,
-    /// The gear it is in (−1 reverse, 0 neutral, 1 first …), shifted by hand (D-22).
+    /// The gear it is in (−1 reverse, 0 neutral, 1 first …), shifted by hand (D-22), and the
+    /// one asked for (a gear down waits until the engine would not over-rev in it).
     gear: i32,
+    want: i32,
     bang_cool: u32,
 }
 
@@ -437,6 +466,12 @@ struct Game {
     /// The connector wand's ropes and welds, and the next one's number.
     links: Vec<Link>,
     next_link: u32,
+    /// Where more zombies climb out, how many the horde began with, when one may next rise,
+    /// and which source is next.
+    sources: Vec<Vec3>,
+    horde: usize,
+    rise_at: u64,
+    next_source: usize,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -492,6 +527,9 @@ struct Zombie {
     /// When it next groans, and when it last snarled at someone close.
     groan_at: u64,
     snarled: u64,
+    /// Risen from a source: it hunts (`HUNT`). And the tick it died, 0 while it has not.
+    hunts: bool,
+    died: u64,
 }
 
 /// A cut zombie's crawl policy, loaded once per model and kept.
@@ -651,6 +689,33 @@ impl Game {
                     Vec3::new(*x, y + h / 2.0, *z),
                     Quat::IDENTITY,
                 )),
+                // the corner as drawn: the hull of its flat quarter disc and its slope's foot
+                city::Part::Corner {
+                    x,
+                    z,
+                    r,
+                    w,
+                    h,
+                    a0,
+                    sides,
+                    ..
+                } => {
+                    let mut pts = vec![
+                        oxijolt::Vec3::new(0.0, 0.0, 0.0),
+                        oxijolt::Vec3::new(0.0, *h, 0.0),
+                    ];
+                    for k in 0..=*sides {
+                        let a = a0 + k as f32 / *sides as f32 * std::f32::consts::FRAC_PI_2;
+                        let (sn, cs) = a.sin_cos();
+                        pts.push(oxijolt::Vec3::new(cs * (r - w), *h, sn * (r - w)));
+                        pts.push(oxijolt::Vec3::new(cs * r, 0.0, sn * r));
+                    }
+                    Some((
+                        Shape::new_convex_hull_with_convex_radius(&pts, 0.01)?,
+                        Vec3::new(*x, 0.0, *z),
+                        Quat::IDENTITY,
+                    ))
+                }
                 _ => None,
             };
             if let Some((shape, c, q)) = made {
@@ -691,6 +756,10 @@ impl Game {
             rng: seed ^ 0x2545_f491,
             links: Vec::new(),
             next_link: 1,
+            sources: Vec::new(),
+            horde: 0,
+            rise_at: 0,
+            next_source: 0,
         };
         // Crates: a metre on a side, 30 kg.
         let crate_shape = Shape::new_box(oxijolt::Vec3::new(0.5, 0.5, 0.5))?;
@@ -763,14 +832,35 @@ impl Game {
                 std::f32::consts::PI + i as f32 * 0.4,
             )?;
         }
+        game.horde = game.zombies.len();
+        // the sources: up the horde's street past it, and down the cross street west of the
+        // start; each moved along its road to where no car stands within 6 m
+        let cars: Vec<Vec3> = game
+            .vehs
+            .iter()
+            .filter_map(|v| pose(&game.world, v.built.chassis).map(|p| p.0))
+            .chain(game.city.wrecks.iter().map(|w| w.0))
+            .collect();
+        for (at, along) in [
+            (Vec3::new(sx, 0.0, sz + 100.0), Vec3::Z),
+            (Vec3::new(sx - 41.0, 0.0, sz), Vec3::X),
+        ] {
+            let clear = (0..20)
+                .map(|i| at + along * (if i % 2 == 0 { 1.0 } else { -1.0 }) * (i / 2) as f32 * 3.0)
+                .find(|p| cars.iter().all(|c| (*c - *p).with_y(0.0).length() > 6.0));
+            if let Some(p) = clear {
+                game.sources.push(p);
+            }
+        }
         println!(
-            "play: seed {seed}, {} solid parts, {} lights, {} crates, {} cars, {} vehicles, {} zombies",
+            "play: seed {seed}, {} solid parts, {} lights, {} crates, {} cars, {} vehicles, {} zombies, {} sources",
             solid,
             game.city.lights.len(),
             game.city.crates.len(),
             game.city.cars.len(),
             game.vehs.len(),
-            game.zombies.len()
+            game.zombies.len(),
+            game.sources.len()
         );
         Ok(game)
     }
@@ -862,8 +952,145 @@ impl Game {
             gibbed: false,
             groan_at: 0,
             snarled: 0,
+            hunts: false,
+            died: 0,
         });
         Ok(())
+    }
+
+    /// A zombie climbs out of a source, if fewer stand than the horde began with (see
+    /// `RISE_EVERY`), facing whoever is nearest.
+    fn rise(&mut self) {
+        if self.sources.is_empty() || self.kit.is_none() || self.tick < self.rise_at {
+            return;
+        }
+        self.rise_at = self.tick + RISE_EVERY;
+        let standing = self
+            .zombies
+            .iter()
+            .filter(|z| !z.gibbed && z.brain.as_ref().is_some_and(|b| b.want != Gait::Crawl))
+            .count();
+        if standing >= self.horde {
+            return;
+        }
+        let people: Vec<Vec3> = self
+            .players
+            .iter()
+            .filter_map(|p| p.character)
+            .filter_map(|c| {
+                self.world
+                    .character(c)
+                    .ok()
+                    .map(|c| Vec3::from(c.position()))
+            })
+            .collect();
+        let things: Vec<Vec3> = self
+            .vehs
+            .iter()
+            .filter_map(|v| pose(&self.world, v.built.chassis).map(|p| p.0))
+            .chain(
+                self.zombies
+                    .iter()
+                    .map(|z| State::read(&self.world, &z.body).pos[h::PELVIS]),
+            )
+            .collect();
+        let n = self.sources.len();
+        for i in 0..n {
+            let k = (self.next_source + i) % n;
+            let at = self.sources[k];
+            let flat = |p: &Vec3| (*p - at).with_y(0.0).length();
+            if people.iter().any(|p| flat(p) < RISE_CLEAR) || things.iter().any(|p| flat(p) < 2.5) {
+                continue;
+            }
+            self.next_source = (k + 1) % n;
+            let face = people
+                .iter()
+                .map(|p| (*p - at).with_y(0.0))
+                .min_by(|a, b| a.length().total_cmp(&b.length()))
+                .unwrap_or(Vec3::Z);
+            let yaw = face.x.atan2(face.z);
+            match self.spawn_zombie(at, yaw) {
+                Ok(()) => {
+                    if let Some(z) = self.zombies.last_mut() {
+                        z.hunts = true;
+                    }
+                    println!("play: a zombie climbed out at source {k}");
+                    self.event("rise", at + Vec3::Y * 0.2, json!({}));
+                }
+                Err(e) => eprintln!("play: a zombie rising: {e}"),
+            }
+            return;
+        }
+    }
+
+    /// Zombies dead long enough become remains, and past `REMAINS_MOST` the oldest go.
+    fn clear_remains(&mut self) {
+        let tick = self.tick;
+        let mut i = 0;
+        while i < self.zombies.len() {
+            let z = &mut self.zombies[i];
+            if z.brain.is_none() && z.died == 0 {
+                z.died = tick;
+            }
+            if z.died != 0 && tick > z.died + DEAD_LIES {
+                let z = self.zombies.remove(i);
+                self.pieces.push(z.body);
+            } else {
+                i += 1;
+            }
+        }
+        if self.pieces.len() <= REMAINS_MOST {
+            return;
+        }
+        let people: Vec<Vec3> = self
+            .players
+            .iter()
+            .filter_map(|p| p.character)
+            .filter_map(|c| {
+                self.world
+                    .character(c)
+                    .ok()
+                    .map(|c| Vec3::from(c.position()))
+            })
+            .collect();
+        // what somebody holds, carries or has picked out stays
+        let busy: std::collections::HashSet<BodyId> = self
+            .players
+            .iter()
+            .flat_map(|p| {
+                p.held
+                    .into_iter()
+                    .chain(p.selected.iter().copied())
+                    .chain(p.carry.iter().flat_map(|c| c.pieces.iter().map(|q| q.0)))
+            })
+            .collect();
+        while self.pieces.len() > REMAINS_MOST {
+            let free = |b: &h::Body| !b.parts.iter().any(|p| busy.contains(p));
+            let far = |b: &h::Body, w: &PhysicsWorld| {
+                let at = pose(w, b.parts[h::PELVIS]).map_or(Vec3::ZERO, |p| p.0);
+                people.iter().all(|p| p.distance(at) > REMAINS_NEAR)
+            };
+            let pick = self
+                .pieces
+                .iter()
+                .position(|b| free(b) && far(b, &self.world))
+                .or_else(|| self.pieces.iter().position(free));
+            let Some(i) = pick else { break };
+            let body = self.pieces.remove(i);
+            for &part in &body.parts {
+                if let Some(o) = self
+                    .objs
+                    .iter()
+                    .position(|o| o.alive && o.body == Some(part))
+                {
+                    self.objs[o].alive = false;
+                    self.removed.push(o);
+                }
+            }
+            if let Err(e) = self.world.remove_ragdoll(body.id) {
+                eprintln!("play: clearing remains: {e}");
+            }
+        }
     }
 
     /// The zombies: each walks toward the nearest player within `AGGRO` m, or stands.
@@ -924,9 +1151,10 @@ impl Game {
                     voices.push(("snarl", head));
                 }
             }
+            let reach = if z.hunts { HUNT } else { AGGRO };
             if let Some(br) = z.brain.as_mut().filter(|b| b.want != Gait::Crawl) {
                 match near {
-                    Some(d) if d.length() < AGGRO && d.length() > 0.5 => {
+                    Some(d) if d.length() < reach && d.length() > 0.5 => {
                         br.wish = d.normalize();
                         br.ask(Gait::Walk);
                     }
@@ -1320,6 +1548,7 @@ impl Game {
             last_vel: Vec3::ZERO,
             steer: 0.0,
             gear: 0,
+            want: 0,
             bang_cool: 0,
         };
         if slot < self.vehs.len() {
@@ -1357,7 +1586,16 @@ impl Game {
         let vehicles: Vec<Value> = self
             .vehs
             .iter()
-            .map(|v| json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis)}))
+            .map(|v| {
+                // (a bike's bars too, which the client turns as the rider steers)
+                let bars = v
+                    .built
+                    .panels
+                    .iter()
+                    .find(|p| p.id == "bars")
+                    .and_then(|p| v.by_body.get(&p.body));
+                json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars})
+            })
             .collect();
         // The zombies' part meshes, low-poly, flat-shaded: positions, colours (0 to 1), faces.
         let meshes: Vec<Value> = (0..self.zrec.mesh_count())
@@ -1378,11 +1616,17 @@ impl Game {
             })
             .collect();
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{}}}",
             self.city_json,
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
-            serde_json::to_string(&meshes).unwrap_or_default()
+            serde_json::to_string(&meshes).unwrap_or_default(),
+            json!(
+                self.sources
+                    .iter()
+                    .map(|p| [p.x, p.y, p.z])
+                    .collect::<Vec<_>>()
+            )
         )
     }
 
@@ -1511,6 +1755,8 @@ impl Game {
             v.built.ride(&mut self.world);
         }
         self.zombies();
+        self.rise();
+        self.clear_remains();
         self.bites();
         // a connection whose thing is gone (put away, or a zombie's part rebuilt) goes too
         let gone: Vec<usize> = self
@@ -1615,7 +1861,14 @@ impl Game {
         if wish.length() > 1.0 {
             wish = wish.normalize();
         }
-        wish *= if input.run { RUN } else { WALK };
+        let sights = input.aim && p.slot == 1 && p.gun.is_some();
+        wish *= if sights {
+            AIM_PACE
+        } else if input.run {
+            RUN
+        } else {
+            WALK
+        };
         // held by a zombie: slowed, and pulled toward it
         if let Some(z) = p.grabber {
             wish *= GRABBED_PACE;
@@ -1912,6 +2165,19 @@ impl Game {
             pitch.sin(),
             -yaw.cos() * pitch.cos(),
         );
+        // where the thing in hand points, swung off your look
+        let off = |v: f32| {
+            if v.is_finite() {
+                v.clamp(-SWAY_MOST, SWAY_MOST)
+            } else {
+                0.0
+            }
+        };
+        let (sy, sp) = (
+            yaw + off(input.sway[0]),
+            (pitch + off(input.sway[1])).clamp(-1.5, 1.5),
+        );
+        let swung = Vec3::new(-sy.sin() * sp.cos(), sp.sin(), -sy.cos() * sp.cos());
         // Q switches the wand's power; the sword has its own code (`sword`).
         // the number keys (D-22): the wand's power follows the slot
         if input.slot != 0 && input.slot != self.players[k].slot {
@@ -1937,11 +2203,11 @@ impl Game {
             self.take_out(k, input.take as usize, eye, look, beam);
         }
         if self.players[k].slot == 1 && self.players[k].gun.is_some() {
-            self.pistol(k, eye, look);
+            self.pistol(k, eye, swung);
             return;
         }
         if self.players[k].wand == Some(Tool::Sword) {
-            self.sword(k, eye, look);
+            self.sword(k, eye, look, swung);
             return;
         }
         if self.players[k].wand == Some(Tool::Connect) {
@@ -2699,15 +2965,14 @@ impl Game {
         let mut events: Vec<(&str, Value)> = Vec::new();
         if input.reloads != p.reloads {
             p.reloads = input.reloads;
-            if gun.mag < MAG && gun.spare > 0 && p.reload_at == 0 {
+            // (rounds without end for now, the owner 2026-11-01: a reload always fills it)
+            if gun.mag < MAG && p.reload_at == 0 {
                 p.reload_at = tick + RELOAD_TICKS;
                 events.push(("reload", json!({"by": id})));
             }
         }
         if p.reload_at != 0 && tick >= p.reload_at {
-            let n = (MAG - gun.mag).min(gun.spare);
-            gun.mag += n;
-            gun.spare -= n;
+            gun.mag = MAG;
             p.reload_at = 0;
             events.push((
                 "reloaded",
@@ -2735,6 +3000,22 @@ impl Game {
         if !shoot {
             return;
         }
+        // from the hip it goes where the swinging pistol points, and a little either way;
+        // down the sights, where they are
+        let look = if input.aim {
+            look
+        } else {
+            let mut r = || {
+                self.rng ^= self.rng << 13;
+                self.rng ^= self.rng >> 17;
+                self.rng ^= self.rng << 5;
+                (self.rng % 2001) as f32 / 1000.0 - 1.0
+            };
+            let (a, b) = (r() * HIP_SPREAD, r() * HIP_SPREAD);
+            let right = look.cross(Vec3::Y).normalize_or_zero();
+            let up = right.cross(look);
+            (look + right * a + up * b).normalize()
+        };
         let ray = oxijolt::RayCast::new(v3(eye), (look * SHOT_REACH).into());
         let hit = self
             .world
@@ -2814,8 +3095,9 @@ impl Game {
         }
     }
 
-    /// The sword, held: the blade points where you look, and cuts what it moves through.
-    fn sword(&mut self, k: usize, eye: Vec3, look: Vec3) {
+    /// The sword, held: the blade points where it swings after your look (`swung`), and cuts
+    /// what it moves through.
+    fn sword(&mut self, k: usize, eye: Vec3, look: Vec3, swung: Vec3) {
         let input = self.players[k].input;
         if input.clicks != self.players[k].clicks {
             self.players[k].clicks = input.clicks;
@@ -2838,15 +3120,15 @@ impl Game {
         let right = look.cross(Vec3::Y).normalize_or_zero();
         let up = right.cross(look);
         let hand = eye + right * 0.25 - up * 0.25 + look * 0.3;
-        // at what you look at, if it is within reach (so what you aim at is what you cut),
-        // else at the spot `BLADE_AIM` m ahead; eased, so it does not jump
-        let ray = oxijolt::RayCast::new(v3(eye), (look * AIM_REACH).into());
+        // at what it swings to, if that is within reach (so what you aim at is what you
+        // cut), else at the spot `BLADE_AIM` m ahead; eased, so it does not jump
+        let ray = oxijolt::RayCast::new(v3(eye), (swung * AIM_REACH).into());
         let target = match self.world.cast_ray(&ray, &QueryFilter::new()) {
             Ok(Some(hit)) => (hit.fraction * AIM_REACH).clamp(0.6, AIM_MOST),
             _ => BLADE_AIM,
         };
         p.aim += (target - p.aim) * 0.35;
-        let dir = (eye + look * p.aim - hand).normalize();
+        let dir = (eye + swung * p.aim - hand).normalize();
         let to = BLADE_FROM + (BLADE_TO - BLADE_FROM) * p.ext;
         let points: Vec<Vec3> = (0..=8)
             .map(|i| hand + dir * (BLADE_FROM + (to - BLADE_FROM) * i as f32 / 8.0))
@@ -3047,6 +3329,7 @@ impl Game {
     fn set_gear(&mut self, slot: usize, gear: i32) {
         let v = &mut self.vehs[slot];
         v.gear = gear;
+        v.want = gear;
         let _ = match v.built.vehicle {
             Ride::Car(id) => self
                 .world
@@ -3078,24 +3361,64 @@ impl Game {
             .unwrap_or(0.0);
         let f = input.f.clamp(-1.0, 1.0);
         // the paddles (D-22): up to the top gear, down through neutral to reverse; and for
-        // ease, held back at a standstill it goes into reverse, held forward out of it
+        // ease, held back at a standstill it goes into reverse, held forward out of it. A gear
+        // down is taken when the engine would not turn past its redline in it, so a second
+        // press at speed waits until the car has slowed enough (as a paddle box does: Jolt
+        // holds an engine at its redline, and the wheels it drives lock). The motorbike
+        // shifts itself (the owner, 2026-11-01: no keys to go fast).
         let top = v.file.gearbox.ratios.len() as i32;
         let was = v.gear;
         let (ups, downs) = (input.ups, input.downs);
         let p = &mut self.players[k];
-        if ups != p.ups {
-            v.gear = (v.gear + (ups.wrapping_sub(p.ups)) as i32).min(top);
-        }
-        if downs != p.downs {
-            v.gear = (v.gear - (downs.wrapping_sub(p.downs)) as i32).max(-1);
+        let bike = v.model == "motorbike";
+        if !bike {
+            if ups != p.ups {
+                v.want = (v.want.max(v.gear) + (ups.wrapping_sub(p.ups)) as i32).min(top);
+            }
+            if downs != p.downs {
+                v.want = (v.want.min(v.gear) - (downs.wrapping_sub(p.downs)) as i32).max(-1);
+            }
         }
         p.ups = ups;
         p.downs = downs;
-        if speed.abs() < 0.8 {
+        let (ratios, fin, radius) = (
+            v.file.gearbox.ratios.clone(),
+            v.file.gearbox.final_ratio,
+            v.file.wheels.radius,
+        );
+        let (redline, shift) = (v.file.engine.rpm[1], v.file.engine.shift);
+        let rpm_in = |gear: i32| {
+            speed.abs() / radius * ratios[(gear - 1) as usize] * fin * 60.0 / std::f32::consts::TAU
+        };
+        if bike {
+            let rpm = match v.built.vehicle {
+                Ride::Bike(id) => self.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+                Ride::Car(_) => 0.0,
+            };
+            v.want = v.gear.max(1);
+            if rpm > shift[0] && v.gear < top {
+                v.want = v.gear + 1;
+            } else if v.gear > 1 && rpm_in(v.gear - 1) < shift[0] * 0.8 && rpm < shift[1] {
+                v.want = v.gear - 1;
+            }
+        } else if speed.abs() < 0.8 {
             if f < 0.0 && v.gear >= 0 {
-                v.gear = -1;
+                v.want = -1;
             } else if f > 0.0 && v.gear <= 0 {
-                v.gear = 1;
+                v.want = 1;
+            }
+        }
+        if v.want > v.gear {
+            v.gear = v.want;
+        } else if v.want < v.gear {
+            let next = v.gear - 1;
+            let fits = match next {
+                n if n >= 1 => rpm_in(n) <= redline,
+                0 => true,
+                _ => speed.abs() < 2.0,
+            };
+            if fits {
+                v.gear = next;
             }
         }
         if v.gear != was {
@@ -3118,6 +3441,18 @@ impl Game {
         } else {
             (f.abs(), 0.0)
         };
+        // the throttle shut in a forward gear: the engine's own drag, more the faster it
+        // turns, on its shaft; the clutch hands it to the driven wheels, so the lower the
+        // gear the harder it brakes (the owner, 2026-11-01: a gear down is an engine brake)
+        if let (Ride::Car(id), true) =
+            (v.built.vehicle, forward == 0.0 && v.gear > 0 && speed > 1.0)
+        {
+            let rpm = self.world.vehicle(id).map_or(0.0, |c| c.engine_rpm());
+            let drag = ENGINE_DRAG * v.file.engine.torque * (rpm / v.file.engine.rpm[1]).min(1.2);
+            if let Ok(mut c) = self.world.vehicle_mut(id) {
+                let _ = c.engine_torque(-drag, DT);
+            }
+        }
         // the wheel turns over `STEER_TIME` rather than at once, and gives less lock the faster
         // you go (half at `STEER_FADE` m/s): a heavy car's steering (D-22)
         let target = input.s.clamp(-1.0, 1.0) / (1.0 + speed.abs() / STEER_FADE);
@@ -3136,12 +3471,7 @@ impl Game {
             let target = input.s.clamp(-1.0, 1.0) * BIKE_LEAN;
             let most = BIKE_LEAN_RATE * DT;
             v.lean += (target - v.lean).clamp(-most, most);
-            let top = if input.run {
-                BIKE_FAST_KMH
-            } else {
-                BIKE_TOP_KMH
-            };
-            v.built.cruise = (f > 0.0).then_some(top / 3.6);
+            v.built.cruise = (f > 0.0).then_some(BIKE_TOP_KMH / 3.6);
             let ride = DriverInput {
                 forward: 0.0,
                 right: v.lean,
@@ -3584,20 +3914,27 @@ impl Game {
             // held by a zombie, 0 to 1 of the way to its bite
             out.push((p.grabbed / BITE_AFTER * 255.0).clamp(0.0, 255.0) as u8);
             // driving: the engine's speed (rpm) and the gear (−1 reverse, 0 neutral), for its
-            // sound
-            let (rpm, gear) = match p.mode {
+            // sound; and the wheel's turn (-1 to 1 of its lock: a car's as eased, a bike's
+            // bars where the rider's hands have them), for the wheel or bars you see
+            let (rpm, gear, steer) = match p.mode {
                 Mode::Drive { veh } => {
                     let v = &self.vehs[veh];
                     let rpm = match v.built.vehicle {
                         Ride::Car(id) => self.world.vehicle(id).ok().map(|c| c.engine_rpm()),
                         Ride::Bike(id) => self.world.vehicle(id).ok().map(|c| c.engine_rpm()),
                     };
-                    (rpm.unwrap_or(0.0), v.gear)
+                    let steer = match &v.built.rider {
+                        Some(r) => r.bars(),
+                        None => v.steer,
+                    };
+                    (rpm.unwrap_or(0.0), v.gear, steer)
                 }
-                _ => (0.0, 0),
+                _ => (0.0, 0, 0.0),
             };
             out.extend((rpm.clamp(0.0, 65535.0) as u16).to_le_bytes());
             out.push(gear as i8 as u8);
+            let steer = if steer.is_finite() { steer } else { 0.0 };
+            out.push((steer.clamp(-1.0, 1.0) * 127.0).round() as i8 as u8);
         }
         out
     }
@@ -3619,7 +3956,16 @@ impl Game {
         let vehicles: Vec<Value> = self
             .vehs
             .iter()
-            .map(|v| json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis)}))
+            .map(|v| {
+                // (a bike's bars too, which the client turns as the rider steers)
+                let bars = v
+                    .built
+                    .panels
+                    .iter()
+                    .find(|p| p.id == "bars")
+                    .and_then(|p| v.by_body.get(&p.body));
+                json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars})
+            })
             .collect();
         Some(
             json!({"t": "objs", "add": added, "remove": removed, "vehicles": vehicles, "ev": std::mem::take(&mut self.events)}).to_string(),
@@ -4227,11 +4573,17 @@ mod tests {
         }
         let gun = g.players[0].gun.expect("the pistol");
         assert!(
-            shots == 12 && dry == 2 && gun.mag == MAG && gun.spare == SPARE - MAG,
-            "{shots} shots, {dry} dry clicks, then {} in the magazine, {} spare",
+            shots == 12 && dry == 2 && gun.mag == MAG,
+            "{shots} shots, {dry} dry clicks, then {} in the magazine",
             gun.mag,
-            gun.spare
         );
+        // rounds without end for now (the owner, 2026-11-01): with none spare R still fills it
+        g.players[0].gun = Some(Gun { mag: 0, spare: 0 });
+        g.players[0].input.reloads += 1;
+        for _ in 0..RELOAD_TICKS + 2 {
+            g.step();
+        }
+        assert_eq!(g.players[0].gun.expect("the pistol").mag, MAG);
     }
 
     /// A vehicle alone on a floor with a kerb (the sidewalk's 0.15 m) 40 m ahead, as the
@@ -4454,6 +4806,399 @@ mod tests {
             world.step(DT).unwrap();
         }
         Vec3::from(world.body(built.chassis).unwrap().linear_velocity()).length()
+    }
+
+    /// A sedan on a floor brought to `kmh` in third, then put in `gear` with the throttle
+    /// off for 3 s: its speed after (km/h) and the engine's rpm a second in.
+    fn coast(kmh: f32, gear: i32) -> (f32, f32) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "sedan")
+            .expect("a sedan");
+        // on its own, on a floor high above the city
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, 99.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle(
+            model,
+            file,
+            group,
+            Vec3::new(0.0, 100.0, -300.0),
+            0.0,
+            false,
+            None,
+        )
+        .unwrap();
+        g.enter_vehicle(0, slot).expect("in");
+        g.players[0].mode = Mode::Drive { veh: slot };
+        let speed = |g: &Game| {
+            Vec3::from(
+                g.world
+                    .body(g.vehs[slot].built.chassis)
+                    .unwrap()
+                    .linear_velocity(),
+            )
+            .length()
+        };
+        g.set_gear(slot, 3);
+        let mut input = Input {
+            f: 1.0,
+            ..Default::default()
+        };
+        for _ in 0..1200 {
+            if speed(&g) * 3.6 >= kmh {
+                break;
+            }
+            g.drive_with(0, slot, input, &mut None);
+            g.world.step(DT).unwrap();
+        }
+        let before = speed(&g) * 3.6;
+        g.set_gear(slot, gear);
+        input.f = 0.0;
+        let mut rpm = 0.0;
+        for i in 0..180 {
+            g.drive_with(0, slot, input, &mut None);
+            g.world.step(DT).unwrap();
+            if i == 60 {
+                if let Ride::Car(id) = g.vehs[slot].built.vehicle {
+                    rpm = g.world.vehicle(id).unwrap().engine_rpm();
+                }
+                let at = g
+                    .world
+                    .body(g.vehs[slot].built.chassis)
+                    .unwrap()
+                    .angular_velocity();
+                eprintln!(
+                    "  (at 1 s {:.1} km/h, yaw rate {:.2})",
+                    speed(&g) * 3.6,
+                    at.y
+                );
+            }
+        }
+        eprintln!("  (from {before:.1} km/h)");
+        (speed(&g) * 3.6, rpm)
+    }
+
+    /// The motorbike ridden on a floor of its own with W held for 12 s, straight, then
+    /// steering `steer` from 6 s: its speed every 2 s (km/h) with its gear, and its biggest
+    /// lean (degrees).
+    fn bike_run(steer: f32) -> (Vec<(f32, i32)>, f32) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "motorbike")
+            .expect("a bike");
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(1000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle(
+            model,
+            file,
+            group,
+            Vec3::new(1000.0, 0.0, -350.0),
+            0.0,
+            false,
+            None,
+        )
+        .unwrap();
+        g.enter_vehicle(0, slot).expect("on");
+        g.players[0].mode = Mode::Drive { veh: slot };
+        let mut out = Vec::new();
+        let mut most = 0.0f32;
+        for i in 1..=720 {
+            g.players[0].input.f = 1.0;
+            g.players[0].input.s = if i > 360 { steer } else { 0.0 };
+            g.step();
+            let lean = g.vehs[slot].built.lean(&g.world).0;
+            most = most.max(lean.abs().to_degrees());
+            if i % 120 == 0 {
+                let v = g
+                    .world
+                    .body(g.vehs[slot].built.chassis)
+                    .unwrap()
+                    .linear_velocity();
+                out.push((Vec3::from(v).length() * 3.6, g.vehs[slot].gear));
+            }
+        }
+        (out, most)
+    }
+
+    /// A car at `kmh` grazing a kerb `deg` degrees off its line, its edge a step 0.15 m high
+    /// or (`sloped`) the city's slope: the hardest roll and pitch rates (degrees a second)
+    /// and up-and-down jolt (m/s², the chassis's vertical speed changing in a tick) over 3 s,
+    /// and its heading after (degrees off the kerb's line).
+    fn graze(model: &str, kmh: f32, deg: f32, sloped: bool) -> (f32, f32, f32, f32) {
+        let mut world = vehicle::new_world(1).expect("a world");
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(200.0, 1.0, 200.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        // the kerb along +z, its edge at x = 3, the sidewalk beyond
+        let (h, w) = (city::KERB_HEIGHT, city::KERB_SLOPE);
+        let flat_from = if sloped { 3.0 + w } else { 3.0 };
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(10.0, h / 2.0, 150.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(flat_from + 10.0, h / 2.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        if sloped {
+            let (n, up) = (Vec3::X, Vec3::Y);
+            let theta = h.atan2(w);
+            let along = n * theta.cos() + up * theta.sin();
+            let normal = up * theta.cos() - n * theta.sin();
+            let q = Quat::from_mat3(&glam::Mat3::from_cols(along, normal, along.cross(normal)));
+            let mid = Vec3::new(3.0, 0.0, 0.0) + n * (w / 2.0) + up * (h / 2.0) - normal * 0.1;
+            world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(w.hypot(h) / 2.0, 0.1, 150.0)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(v3(mid))
+                        .rotation(q.into())
+                        .friction(0.9),
+                )
+                .unwrap();
+        }
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        let mut rec = Recorder::new(DT, 0.002);
+        let speed = kmh / 3.6;
+        let dir = Vec3::new(deg.to_radians().sin(), 0.0, deg.to_radians().cos());
+        // its right wheels a second short of the edge
+        let start = Vec3::new(3.0 - 0.8 - dir.x * speed, 0.0, -60.0);
+        let mut built = vehicle::spawn(&mut world, &mut rec, &file, 1, start, deg, false).unwrap();
+        for _ in 0..30 {
+            built.ride(&mut world);
+            world.step(DT).unwrap();
+        }
+        let bodies: Vec<BodyId> = std::iter::once(built.chassis)
+            .chain(
+                built
+                    .panels
+                    .iter()
+                    .filter(|p| p.weld.is_some())
+                    .map(|p| p.body),
+            )
+            .collect();
+        for b in bodies {
+            if let Ok(mut b) = world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity((dir * speed).into());
+            }
+        }
+        if let Ride::Car(id) = built.vehicle {
+            world.vehicle_mut(id).unwrap().set_gear(3, 1.0).unwrap();
+        }
+        let (mut roll, mut pitch, mut jolt) = (0.0f32, 0.0f32, 0.0f32);
+        let mut last_vy = 0.0;
+        for i in 0..180 {
+            built.set_input(
+                &mut world,
+                DriverInput {
+                    forward: 0.3,
+                    right: 0.0,
+                    brake: 0.0,
+                    hand_brake: 0.0,
+                },
+            );
+            built.ride(&mut world);
+            world.step(DT).unwrap();
+            built.break_welds(&mut world);
+            let b = world.body(built.chassis).unwrap();
+            let r = Quat::from(b.rotation());
+            let wv = Vec3::from(b.angular_velocity());
+            roll = roll.max(wv.dot(r * Vec3::Z).abs().to_degrees());
+            pitch = pitch.max(wv.dot(r * Vec3::X).abs().to_degrees());
+            let vy = Vec3::from(b.linear_velocity()).y;
+            if i > 0 {
+                jolt = jolt.max(((vy - last_vy) / DT).abs());
+            }
+            last_vy = vy;
+        }
+        let (_, r) = pose(&world, built.chassis).unwrap();
+        let f = r * Vec3::Z;
+        (roll, pitch, jolt, f.x.atan2(f.z).to_degrees())
+    }
+
+    #[test]
+    fn more_zombies_climb_out_when_the_horde_is_dead() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        assert_eq!((g.horde, g.sources.len()), (6, 2));
+        for z in g.zombies.iter_mut() {
+            z.brain = None;
+        }
+        let mut risen = 0;
+        let mut at = Vec::new();
+        for _ in 0..(RISE_EVERY * 3 + 10) {
+            g.step();
+            for e in g.events.drain(..) {
+                if e["k"] == "rise" {
+                    risen += 1;
+                    at.push(e["at"].clone());
+                }
+            }
+        }
+        let hunting = g
+            .zombies
+            .iter()
+            .filter(|z| z.hunts && z.brain.is_some())
+            .count();
+        eprintln!(
+            "RISE: {risen} rose in 15 s at {at:?}; {hunting} hunting; {} remains",
+            g.pieces.len()
+        );
+        assert!(
+            risen >= 3 && hunting == risen,
+            "{risen} rose, {hunting} hunting"
+        );
+        // the dead six became remains after `DEAD_LIES`
+        assert!(g.pieces.len() >= 6);
+        // the risen come for you
+        let you = Vec3::from(
+            g.world
+                .character(g.players[0].character.unwrap())
+                .unwrap()
+                .position(),
+        );
+        let before: Vec<f32> = g
+            .zombies
+            .iter()
+            .filter(|z| z.hunts)
+            .map(|z| {
+                (State::read(&g.world, &z.body).pos[h::PELVIS] - you)
+                    .with_y(0.0)
+                    .length()
+            })
+            .collect();
+        for _ in 0..600 {
+            g.step();
+        }
+        let after: Vec<f32> = g
+            .zombies
+            .iter()
+            .filter(|z| z.hunts)
+            .map(|z| {
+                (State::read(&g.world, &z.body).pos[h::PELVIS] - you)
+                    .with_y(0.0)
+                    .length()
+            })
+            .collect();
+        eprintln!("RISE: distances to you {before:?} m, 10 s later {after:?} m");
+        assert!(after.iter().zip(&before).all(|(a, b)| a < b));
+    }
+
+    #[test]
+    fn grazing_the_kerb() {
+        // (`cargo test grazing -- --nocapture` prints the numbers)
+        for model in ["sedan", "jeep"] {
+            for (kmh, deg) in [(40.0, 5.0), (60.0, 8.0)] {
+                for sloped in [false, true] {
+                    let (roll, pitch, jolt, heading) = graze(model, kmh, deg, sloped);
+                    eprintln!(
+                        "GRAZE {model} {kmh} km/h {deg} degrees, {}: roll rate {roll:.0} deg/s, pitch rate {pitch:.0} deg/s, jolt {jolt:.0} m/s2, heading after {heading:.0}",
+                        if sloped { "slope" } else { "step" }
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_kerb_slopes_and_its_corners_are_round() {
+        // the first block's sidewalk, felt for from above: on its flat, partway up its
+        // slope, at its corner's flat, partway up the corner's slope, and outside the corner
+        let g = Game::new(1987, &repo_root()).expect("a game");
+        let height = |x: f32, z: f32| {
+            let ray =
+                oxijolt::RayCast::new(RVec3::new(x, 2.0, z), oxijolt::Vec3::new(0.0, -3.0, 0.0));
+            g.world
+                .cast_ray(&ray, &QueryFilter::new())
+                .ok()
+                .flatten()
+                .map_or(f32::NAN, |h| 2.0 - 3.0 * h.fraction)
+        };
+        let (h, w) = (city::KERB_HEIGHT, city::KERB_SLOPE);
+        let x0 = -g.city.half + 22.0; // the block's corner (ST = 22)
+        let z0 = x0;
+        let mid = z0 + 30.0;
+        let d = std::f32::consts::FRAC_1_SQRT_2;
+        let felt = [
+            ("flat", height(x0 - 1.5, mid), h),
+            ("slope", height(x0 - 3.0 + w * 0.25, mid), h * 0.25),
+            ("corner flat", height(x0 - 1.5 * d, z0 - 1.5 * d), h),
+            (
+                "corner slope",
+                height(x0 - (3.0 - w * 0.25) * d, z0 - (3.0 - w * 0.25) * d),
+                h * 0.25,
+            ),
+            ("outside the corner", height(x0 - 2.9, z0 - 2.9), 0.0),
+            ("road", height(x0 - 3.3, mid), 0.0),
+        ];
+        for (what, got, want) in felt {
+            eprintln!("KERB {what}: {got:.3} m (want {want:.3})");
+            assert!((got - want).abs() < 0.02, "{what}: {got} against {want}");
+        }
+    }
+
+    #[test]
+    fn the_bike_at_full_throttle() {
+        // (`cargo test the_bike -- --nocapture` prints the numbers)
+        for steer in [0.0, 0.3] {
+            let (speeds, lean) = bike_run(steer);
+            let s: Vec<String> = speeds
+                .iter()
+                .map(|(v, gear)| format!("{v:.0} ({gear})"))
+                .collect();
+            eprintln!(
+                "BIKE W held, steer {steer} from 6 s: every 2 s {} km/h (gear); most lean {lean:.0} degrees",
+                s.join(", ")
+            );
+        }
+    }
+
+    #[test]
+    fn coasting_by_gear() {
+        // (`cargo test coasting -- --nocapture` prints the numbers)
+        for gear in [0, 3, 2, 1] {
+            let (after, rpm) = coast(80.0, gear);
+            eprintln!("COAST from 80 km/h in gear {gear}: {after:.1} km/h after 3 s, {rpm:.0} rpm");
+        }
     }
 
     #[test]

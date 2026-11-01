@@ -515,3 +515,40 @@ main roads (moonlight, street lighting that carries further), with dark alleys k
   thought; that is the idea.
 - **7, world editing:** something like a Doom level editor, panel based perhaps. Needs a lot
   more thought.
+
+### D-24 · Cars, the pistol, the sword, kerbs, a zombie source · 2026-11-01
+
+The owner, after a drive: "i love the cars! and the sound". Then:
+
+- **Motorbike:** faster, and no Shift to get there. W holds 120 km/h (was 45, 90 with Shift)
+  and it shifts itself. Measured on a floor: 76 km/h at 4 s, 113 km/h held in second gear.
+- **Wheel and bars in view,** turning as the server turns them (each driver's wheel position
+  goes in the snapshot). The bike's welded bars turn for other riders. The car's dials
+  (asked for after): rpm to 7,000 with a red line, speed in mph to 120, analog.
+- **Mouse steering** less sensitive: 0.0018 a pixel (was 0.004).
+- **Kerbs:** grazing one should not be so brutal, its corners not so square. The sidewalk's
+  edge is now a slope 0.4 m wide, and its corners round, 3 m about the block's corner.
+  Measured grazing at 40 and 60 km/h, 5 and 8 degrees: the jolt went from 30-67 m/s² on the
+  step to 3-14 on the slope, roll rate 71-126 deg/s to 13-31. The car climbs onto the
+  sidewalk on its line instead of being knocked off it. Zombies up the kerb: 1 of 8 took
+  hold on the slope, 2 of 8 on the step (one zombie's difference in eight).
+- **Engine braking:** a gear down at speed brakes. With the throttle shut in gear the engine
+  drags in proportion to its rpm (half its most torque at the redline), on its own shaft
+  through Jolt's clutch. From 80 km/h, 3 s: neutral 68, third 55 (was 67), second 46 (was
+  62). A gear down is taken only when the engine would not turn past its redline in it:
+  Jolt holds an engine at its redline, and the wheels it drives lock. A second press at
+  speed waits until the car has slowed enough.
+- **The pistol:** R reloads with rounds without end for now. Shot, empty click and reload
+  each have their own sound. Hold the right button to go down the sights and walk slowly
+  (1.8 m/s); click to fire. From the hip it fires where the swinging pistol points, give or
+  take 2 degrees. (The client had never counted the pistol as the tool in hand: right click
+  threw, and your own shots were silent.)
+- **Swinging:** the pistol and the sword swing after your look and overshoot it, as a
+  spring. The server cuts and shoots along the swung line.
+- **A zombie source,** so more come after they die. Two open manholes, glowing green. While
+  fewer stand than the six the horde began with, one climbs out every 5 s at a manhole
+  nobody is near, and hunts from anywhere in the city. The dead lie 10 s as zombies, then
+  as remains. Past 30 remains the oldest one nobody is near is cleared.
+- **Soft body (asked for after):** "the cars need even more collision mechanics ... front
+  end smashing, let's really explore what soft body physics we can add". A survey of the
+  options goes to the owner before anything is built.

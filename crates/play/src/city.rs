@@ -33,6 +33,10 @@ impl Rng {
     }
 }
 
+/// The sidewalk's height above the road, and the width of the slope its edge is.
+pub const KERB_HEIGHT: f32 = 0.15;
+pub const KERB_SLOPE: f32 = 0.4;
+
 /// A solid part of the city, as the client draws it; `s` names its colour slot.
 #[derive(Serialize, Clone)]
 #[serde(tag = "k", rename_all = "lowercase")]
@@ -73,6 +77,19 @@ pub enum Part {
         z: f32,
         r: f32,
         h: f32,
+        sides: u32,
+        s: String,
+    },
+    /// A sidewalk's round corner: a quarter of a disc of radius `r - w` at height `h` about
+    /// (x, z), sloping down to the road at radius `r`, from angle `a0` (from +x toward +z)
+    /// a quarter turn on, in `sides` straight pieces.
+    Corner {
+        x: f32,
+        z: f32,
+        r: f32,
+        w: f32,
+        h: f32,
+        a0: f32,
         sides: u32,
         s: String,
     },
@@ -341,6 +358,69 @@ impl Gen {
             s: s.into(),
             cell,
         });
+    }
+    /// A block's sidewalk, `sw` m wide around (x0, z0)–(x1, z1): 15 cm up, its edge a slope
+    /// `KERB_SLOPE` m wide rather than a step, and its corners round about the block's own
+    /// (the owner, 2026-11-01: a kerb grazed should not be so brutal, its corners not so
+    /// square). The flat top is three boxes that do not overlap (a cross), the slopes boxes
+    /// tilted along each side, the corners `Corner`s.
+    fn sidewalk(&mut self, x0: f32, z0: f32, x1: f32, z1: f32, sw: f32) {
+        let (h, w) = (KERB_HEIGHT, KERB_SLOPE);
+        let s = "sidewalk";
+        self.bx(x0 - sw + w, 0.0, z0, x1 + sw - w, h, z1, s, 3.0);
+        self.bx(x0, 0.0, z0 - sw + w, x1, h, z0, s, 3.0);
+        self.bx(x0, 0.0, z1, x1, h, z1 + sw - w, s, 3.0);
+        // each side's slope: its foot along the road from `a` to `b`, rising toward `n`
+        let mut ramp = |a: Vec3, b: Vec3, n: Vec3| {
+            let up = Vec3::Y;
+            let theta = h.atan2(w);
+            let along = n * theta.cos() + up * theta.sin();
+            let normal = up * theta.cos() - n * theta.sin();
+            let edge = along.cross(normal);
+            let q = Quat::from_mat3(&glam::Mat3::from_cols(along, normal, edge));
+            let t = 0.1;
+            let mid = (a + b) / 2.0 + n * (w / 2.0) + up * (h / 2.0) - normal * t;
+            let half = [w.hypot(h) / 2.0, t, (b - a).length() / 2.0];
+            self.rbox(mid, half, q, s);
+        };
+        ramp(
+            Vec3::new(x0 - sw, 0.0, z0),
+            Vec3::new(x0 - sw, 0.0, z1),
+            Vec3::X,
+        );
+        ramp(
+            Vec3::new(x1 + sw, 0.0, z0),
+            Vec3::new(x1 + sw, 0.0, z1),
+            -Vec3::X,
+        );
+        ramp(
+            Vec3::new(x0, 0.0, z0 - sw),
+            Vec3::new(x1, 0.0, z0 - sw),
+            Vec3::Z,
+        );
+        ramp(
+            Vec3::new(x0, 0.0, z1 + sw),
+            Vec3::new(x1, 0.0, z1 + sw),
+            -Vec3::Z,
+        );
+        use std::f32::consts::PI;
+        for (x, z, a0) in [
+            (x0, z0, PI),
+            (x1, z0, 1.5 * PI),
+            (x1, z1, 0.0),
+            (x0, z1, 0.5 * PI),
+        ] {
+            self.c.parts.push(Part::Corner {
+                x,
+                z,
+                r: sw,
+                w,
+                h,
+                a0,
+                sides: 8,
+                s: s.into(),
+            });
+        }
     }
     #[allow(clippy::too_many_arguments)]
     fn cyl(&mut self, x: f32, y: f32, z: f32, r: f32, h: f32, sides: u32, s: &str, cap: bool) {
@@ -1495,16 +1575,7 @@ pub fn generate(seed: u32) -> City {
             let bx0 = -half + ST + bi as f32 * p;
             let bz0 = -half + ST + bj as f32 * p;
             let (bx1, bz1) = (bx0 + B, bz0 + B);
-            g.bx(
-                bx0 - SW,
-                0.0,
-                bz0 - SW,
-                bx1 + SW,
-                0.15,
-                bz1 + SW,
-                "sidewalk",
-                3.0,
-            );
+            g.sidewalk(bx0, bz0, bx1, bz1, SW);
             for side in ["-z", "+z", "-x", "+x"] {
                 let f = face_of(bx0, bz0, bx1, bz1, side);
                 // The street this side fronts: the two in the middle are the main roads, lit

@@ -182,6 +182,21 @@ impl<K: VehicleKind> VehicleMut<'_, K> {
         Ok(())
     }
 
+    /// Turns the engine's shaft by `torque` N·m for `dt` seconds (Jolt
+    /// `VehicleEngine::ApplyTorque`): negative slows it, and the clutch passes that on to the
+    /// wheels in the next step, as an engine's own drag does. Added in gorymatter's vendored
+    /// copy, for engine braking.
+    pub fn engine_torque(&mut self, torque: f32, dt: f32) -> Result<(), VehicleError> {
+        if !(torque.is_finite() && dt.is_finite() && dt >= 0.0) {
+            return Err(VehicleError::InvalidValue("torque and dt must be finite, dt >= 0"));
+        }
+        let (engine, _) = engine_and_transmission(self.entry);
+        // SAFETY: the engine is a member of the controller, which the constraint owns and the
+        // world borrowed mutably through this view keeps alive.
+        unsafe { JPH_VehicleEngine_ApplyTorque(engine.cast_mut(), torque, dt) };
+        Ok(())
+    }
+
     /// Sets the largest pitch and roll angle, radians in `[0, π]`; π turns the limit off. See
     /// [`WheeledVehicleSettings::max_pitch_roll_angle`](crate::WheeledVehicleSettings::max_pitch_roll_angle).
     /// Not part of [`WorldState`](crate::WorldState):

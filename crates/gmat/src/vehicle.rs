@@ -446,6 +446,13 @@ pub struct Rider {
     max_steer: f32,
 }
 
+impl Rider {
+    /// Where its hands have the bars, -1 (fully left) to 1 (fully right) of the most steer.
+    pub fn bars(&self) -> f32 {
+        self.bars
+    }
+}
+
 /// How the rider steers (see `Built::ride`): the lean error's weight, the lean rate's, and
 /// how fast its hands move the bars, a time constant in seconds.
 const RIDER_LEAN: f32 = 1.5;
