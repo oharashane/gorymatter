@@ -110,6 +110,8 @@ const BLADE_KNOCK: f32 = 500.0;
 /// `FIRE_TICKS`, a reload `RELOAD_TICKS`; a bullet reaches `SHOT_REACH` m and pushes what it
 /// hits with `SHOT_PUSH` N·s.
 const MAG: u32 = 12;
+/// How many things the gravity wand can put away (D-22: a Minecraft-like inventory, 9 by 3).
+const INVENTORY: usize = 27;
 const SPARE: u32 = 24;
 const FIRE_TICKS: u64 = 9;
 const RELOAD_TICKS: u64 = 90;
@@ -202,6 +204,14 @@ struct Input {
     /// Reloads asked for (R).
     #[serde(default)]
     reloads: u32,
+    /// Stows asked for (G, the middle button): the gravity wand puts what it holds away.
+    #[serde(default)]
+    stows: u32,
+    /// Takings out asked for (a click in the inventory), and which item.
+    #[serde(default)]
+    takes: u32,
+    #[serde(default)]
+    take: u32,
     /// Gear changes asked for, up and down (D-22: paddle shifting, no clutch).
     #[serde(default)]
     ups: u32,
@@ -224,6 +234,7 @@ enum Cmd {
 }
 
 /// A drawn part of an object, in the body's frame.
+#[derive(Clone)]
 struct Vis {
     kind: &'static str,
     dims: [f32; 3],
@@ -322,6 +333,14 @@ struct Player {
     reloads: u32,
     ups: u32,
     downs: u32,
+    /// Where the beam caught what it holds, in that thing's own frame (D-22: the gravity
+    /// wand holds by the point it touched).
+    pinch: Vec3,
+    /// What the gravity wand has put away (D-22, looked at with E), and the stows and
+    /// takings out seen.
+    inventory: Vec<Stored>,
+    stows: u32,
+    takes: u32,
     /// The beam's hold distance, metres.
     hold: f32,
     /// After a throw, nothing is grabbed until the grab is let go (else the button still held
@@ -382,6 +401,15 @@ struct Game {
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
 /// long as the server, so the brains borrow them for good.
+/// A thing the gravity wand put away: what it is called, how it is drawn, its shape (half
+/// extents of a box, or a cylinder's half height and radius) and its mass.
+#[derive(Clone)]
+struct Stored {
+    name: String,
+    vis: Vis,
+    mass: f32,
+}
+
 /// A pistol's rounds: in the magazine and spare.
 #[derive(Clone, Copy)]
 struct Gun {
@@ -1335,6 +1363,10 @@ impl Game {
             reloads: 0,
             ups: 0,
             downs: 0,
+            pinch: Vec3::ZERO,
+            inventory: Vec::new(),
+            stows: 0,
+            takes: 0,
             hold: 0.0,
             latched: false,
             ext: 0.0,
@@ -1782,6 +1814,12 @@ impl Game {
             p.released = None;
             p.reload_at = 0;
         }
+        // a thing taken out of the inventory, whatever is in hand
+        if input.takes != self.players[k].takes {
+            self.players[k].takes = input.takes;
+            let beam = self.players[k].wand == Some(Tool::Beam);
+            self.take_out(k, input.take as usize, eye, look, beam);
+        }
         if self.players[k].slot == 1 && self.players[k].gun.is_some() {
             self.pistol(k, eye, look);
             return;
@@ -1833,6 +1871,13 @@ impl Game {
                 return;
             }
         }
+        // the gravity wand puts what it holds away (G), or takes a thing out (the inventory)
+        if input.stows != self.players[k].stows {
+            self.players[k].stows = input.stows;
+            if beam {
+                self.stow(k);
+            }
+        }
         if !input.grab {
             self.players[k].latched = false;
             if let Some(b) = self.players[k].held.take() {
@@ -1847,6 +1892,10 @@ impl Game {
                 if light {
                     self.players[k].held = Some(hit.body);
                     self.players[k].hold = hit.distance.clamp(BEAM_NEAR, BEAM_REACH);
+                    // where it caught, in the thing's own frame
+                    let caught = eye + look * hit.distance;
+                    self.players[k].pinch = pose(&self.world, hit.body)
+                        .map_or(Vec3::ZERO, |(p, r)| r.inverse() * (caught - p));
                 }
             }
         }
@@ -1881,7 +1930,25 @@ impl Game {
             self.players[k].held = None;
             return;
         }
-        // a servo toward the hold point, as strong as a person, or as the wand
+        // a servo toward the hold point, as strong as a person, or as the wand; the wand pulls
+        // on the point where it caught (so the thing hangs and swings from it), the hands on
+        // its middle
+        if beam {
+            let rot = Quat::from(b.rotation());
+            let r = rot * self.players[k].pinch;
+            let point = pos + r;
+            let point_vel = vel + spin.cross(r);
+            let want = ((target - point) * gain).clamp_length_max(fastest);
+            let impulse = ((want - point_vel) * mass + Vec3::Y * GRAVITY * mass * DT)
+                .clamp_length_max(force * DT);
+            if let Ok(mut bm) = self.world.body_mut(held) {
+                bm.activate();
+                let _ =
+                    bm.add_impulse_at_point(impulse.into(), RVec3::new(point.x, point.y, point.z));
+                let _ = bm.set_angular_velocity((spin * 0.97).into());
+            }
+            return;
+        }
         let want = ((target - pos) * gain).clamp_length_max(fastest);
         let impulse =
             ((want - vel) * mass + Vec3::Y * GRAVITY * mass * DT).clamp_length_max(force * DT);
@@ -1890,6 +1957,124 @@ impl Game {
             let _ = bm.add_impulse(impulse.into());
             let _ = bm.set_angular_velocity((spin * 0.85).into());
         }
+    }
+
+    /// The gravity wand puts what it holds away (D-22): a loose thing of one piece (a crate,
+    /// a panel torn off), not a zombie, a person, a vehicle or the pistol, while there is
+    /// room (`INVENTORY` things).
+    fn stow(&mut self, k: usize) {
+        let Some(body) = self.players[k].held else {
+            return;
+        };
+        if self.players[k].inventory.len() >= INVENTORY {
+            return;
+        }
+        let Some(i) = self
+            .objs
+            .iter()
+            .position(|o| o.alive && o.body == Some(body))
+        else {
+            return;
+        };
+        let o = &self.objs[i];
+        let in_vehicle = self.vehs.iter().any(|v| {
+            v.built.chassis == body
+                || v.built
+                    .panels
+                    .iter()
+                    .any(|p| p.body == body && p.weld.is_some())
+        });
+        let one = o.parts.len() == 1 && matches!(o.parts[0].kind, "box" | "cyl");
+        if in_vehicle || !one || o.mat == "flesh" || Some(i) == self.wand_obj {
+            return;
+        }
+        let name = self
+            .vehs
+            .iter()
+            .find_map(|v| {
+                v.built
+                    .panels
+                    .iter()
+                    .find(|p| p.body == body)
+                    .map(|p| p.id.replace('_', " "))
+            })
+            .unwrap_or_else(|| {
+                if o.mat == "wood" {
+                    "crate".into()
+                } else {
+                    "a thing".into()
+                }
+            });
+        let mass = self
+            .world
+            .body(body)
+            .ok()
+            .and_then(|b| b.mass())
+            .unwrap_or(10.0);
+        let stored = Stored {
+            name,
+            vis: o.parts[0].clone(),
+            mass,
+        };
+        let at = self.body_at(body);
+        self.players[k].held = None;
+        self.players[k].inventory.push(stored);
+        self.remove_obj(i);
+        self.send_inventory(k, at);
+    }
+
+    /// A thing taken out of the inventory: in front of you, and held by the wand when it is
+    /// the gravity wand in hand.
+    fn take_out(&mut self, k: usize, index: usize, eye: Vec3, look: Vec3, beam: bool) {
+        if index >= self.players[k].inventory.len() {
+            return;
+        }
+        let item = self.players[k].inventory.remove(index);
+        let at = eye + look * 1.8;
+        let shape = match item.vis.kind {
+            "cyl" => Shape::new_cylinder(item.vis.dims[0], item.vis.dims[1]),
+            _ => Shape::new_box(oxijolt::Vec3::new(
+                item.vis.dims[0],
+                item.vis.dims[1],
+                item.vis.dims[2],
+            )),
+        };
+        let Ok(shape) = shape else { return };
+        let Ok(body) = self.world.create_body(
+            &shape,
+            &BodySettings::new_dynamic()
+                .position(v3(at))
+                .mass(item.mass)
+                .friction(0.8),
+        ) else {
+            return;
+        };
+        let mut vis = item.vis.clone();
+        vis.at = Vec3::ZERO;
+        vis.rot = Quat::IDENTITY;
+        let mat = if item.name == "crate" {
+            "wood"
+        } else {
+            "metal"
+        };
+        let id = self.add_obj(Some(body), None, vec![vis]);
+        self.objs[id].mat = mat;
+        if beam {
+            self.players[k].held = Some(body);
+            self.players[k].hold = 1.8;
+            self.players[k].pinch = Vec3::ZERO;
+        }
+        self.send_inventory(k, at);
+    }
+
+    fn send_inventory(&mut self, k: usize, at: Vec3) {
+        let id = self.players[k].id;
+        let items: Vec<Value> = self.players[k]
+            .inventory
+            .iter()
+            .map(|s| json!({"name": s.name, "c": s.vis.colour}))
+            .collect();
+        self.event("inv", at, json!({"by": id, "items": items}));
     }
 
     /// The pistol in hand (D-22): a shot each click, at most every `FIRE_TICKS`, while the
@@ -3818,6 +4003,63 @@ mod tests {
                 .iter()
                 .any(|e| e["ids"].as_array().is_some_and(|a| a.len() >= 3))
         );
+    }
+
+    #[test]
+    fn the_gravity_wand_stows_a_crate_and_takes_it_out() {
+        let mut g = face_to_face(40.0);
+        g.players[0].wand = Some(Tool::Beam);
+        g.players[0].slot = 3;
+        let i = g
+            .objs
+            .iter()
+            .position(|o| o.alive && o.mat == "wood")
+            .expect("a crate");
+        let crate_at = pose(&g.world, g.objs[i].body.unwrap()).unwrap().0;
+        // stand 4 m from it
+        let cid = g.players[0].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(RVec3::new(crate_at.x - 4.0, 0.05, crate_at.z))
+            .unwrap();
+        for _ in 0..5 {
+            g.step();
+        }
+        aim_at(&mut g, crate_at);
+        g.players[0].input.grab = true;
+        for _ in 0..20 {
+            aim_at(&mut g, crate_at);
+            g.step();
+        }
+        assert!(
+            g.players[0].held.is_some(),
+            "the beam did not take the crate"
+        );
+        let crates = g.objs.iter().filter(|o| o.alive && o.mat == "wood").count();
+        g.players[0].input.stows += 1;
+        g.step();
+        let after = g.objs.iter().filter(|o| o.alive && o.mat == "wood").count();
+        assert_eq!(
+            (g.players[0].inventory.len(), after),
+            (1, crates - 1),
+            "stowed"
+        );
+        assert_eq!(g.players[0].inventory[0].name, "crate");
+        g.players[0].input.take = 0;
+        g.players[0].input.takes += 1;
+        g.step();
+        let back = g.objs.iter().filter(|o| o.alive && o.mat == "wood").count();
+        assert_eq!(
+            (g.players[0].inventory.len(), back),
+            (0, crates),
+            "taken out"
+        );
+        assert!(
+            g.players[0].held.is_some(),
+            "held by the wand as it comes out"
+        );
+        assert!(g.events.iter().filter(|e| e["k"] == "inv").count() == 2);
     }
 
     /// A jeep with you in it, a zombie set in its path, the jeep sent at `speed` m/s: whether

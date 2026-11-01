@@ -8,6 +8,15 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
 <style>
+.inv{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(2,3,6,.55);z-index:20}
+.inv-box{background:#0b0d14;border:1px solid #2a3350;box-shadow:0 0 0 1px #000,0 0 24px rgba(79,184,232,.18);padding:14px;font:12px/1.3 ui-monospace,Menlo,monospace;color:#cfd6e6;max-width:calc(100vw - 32px)}
+.inv-head{display:flex;justify-content:space-between;gap:16px;margin-bottom:10px}.inv-head b{color:#9fe8ff;letter-spacing:.12em}.inv-head span{color:#6d7690}
+.inv-label{color:#6d7690;letter-spacing:.08em;margin:8px 0 4px;font-size:10px}
+.inv-row,.inv-grid{display:grid;grid-template-columns:repeat(9,58px);gap:4px}
+.inv-cell{height:58px;background:#11141e;border:1px solid #232a3e;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:10px;color:#aab3c8;padding:2px;overflow:hidden}
+.inv-cell i{display:block;width:22px;height:22px;margin-bottom:3px;border:1px solid rgba(255,255,255,.15)}
+.inv-cell.thing{cursor:pointer}.inv-cell.thing:hover{border-color:#4fb8e8;color:#e8f6ff}
+.inv-cell small{color:#ffb050}
 :root {
   /* Layout: the city fills the screen; a name tag top left, a hint at the bottom, speed bottom right */
   --void: #000000;
@@ -55,6 +64,11 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 <div class="keys dev" id="keys" hidden>WASD walk · mouse look · Shift run · Space jump · E get in</div>
 <div class="speed dev" id="speed" hidden></div>
 <div class="bake" id="bake" hidden>Lighting the block <span id="bakepct">0%</span></div>
+<div class="inv" id="inv" hidden><div class="inv-box">
+  <div class="inv-head"><b>INVENTORY</b><span>E or Esc closes · click a thing to take it out</span></div>
+  <div class="inv-label">CARRIED</div><div class="inv-row" id="inv-carried"></div>
+  <div class="inv-label">PUT AWAY BY THE GRAVITY WAND (3, then G)</div><div class="inv-grid" id="inv-grid"></div>
+</div></div>
 <div class="lock" id="lock"><div><b>Click to play</b><span>Esc frees the mouse · H shows the help</span></div></div>
 <div class="hurt" id="hurt"></div>
 <div id="err" class="err" role="alert" hidden></div>
@@ -1020,6 +1034,7 @@ function onEvent(e) {
   evCount[e.k] = (evCount[e.k] || 0) + 1;
   if (e.k === 'hit') { const key = `hit:${e.m}:${e.p < 80 ? 'soft' : e.p < 200 ? 'mid' : 'hard'}`; evCount[key] = (evCount[key] || 0) + 1; }
   if (e.k === 'swish' && e.by === you) return; // yours was heard as you moved
+  if (e.k === 'inv' && e.by === you) { invItems = e.items; if (invOpen) renderInventory(); flash(`${e.items.length} put away`); }
   if (e.k === 'shift' && e.by === you) { shiftDip = performance.now() + 90; flash(e.gear < 0 ? 'R' : e.gear === 0 ? 'N' : `gear ${e.gear}`); }
   if (e.k === 'gun' && e.by === you) { haveGun = true; gunMag = e.mag; gunSpare = e.spare; pick(1); }
   if ((e.k === 'shot' || e.k === 'reloaded') && e.by === you) { gunMag = e.mag; gunSpare = e.spare; }
@@ -1185,7 +1200,28 @@ function flash(text) { const h = $('hint'); h.textContent = text; flashUntil = p
 let yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
 // The tool in hand by number key (D-22): 1 hands (the pistol once you have it), 2 the wand's
 // sword, 3 its gravity beam, 4 to 7 the wand's powers to come. Q steps through 1 to 3.
-let ups = 0, downs = 0, shiftDip = 0;
+let ups = 0, downs = 0, shiftDip = 0, stows = 0, takes = 0, take = 0, invOpen = false, invItems = [];
+// The inventory (D-22, Minecraft's E): what you carry, and what the gravity wand put away.
+function toggleInventory() {
+  invOpen = !invOpen;
+  $('inv').hidden = !invOpen;
+  if (invOpen) { keys.clear(); grabbing = false; aiming = false; renderInventory(); if (document.exitPointerLock) document.exitPointerLock(); }
+  else if (canvas.requestPointerLock) canvas.requestPointerLock();
+}
+function renderInventory() {
+  const cell = (cls, swatch, name, note) => `<div class="inv-cell ${cls}">${swatch ? `<i style="background:${swatch}"></i>` : ''}${name}${note ? `<small>${note}</small>` : ''}</div>`;
+  let carried = cell('', '#3a3d48', 'the wand', '2 · 3');
+  carried += haveGun ? cell('', '#55585f', 'the pistol', `${gunMag} | ${gunSpare}`) : cell('', '', '', '');
+  for (let i = 2; i < 9; i++) carried += cell('', '', '', '');
+  $('inv-carried').innerHTML = carried;
+  let grid = '';
+  for (let i = 0; i < 27; i++) {
+    const it = invItems[i];
+    grid += it ? `<div class="inv-cell thing" data-i="${i}"><i style="background:#${colourOf(it.c).getHexString()}"></i>${it.name}</div>` : cell('', '', '', '');
+  }
+  $('inv-grid').innerHTML = grid;
+  for (const el of document.querySelectorAll('#inv-grid .thing')) el.addEventListener('click', () => { take = Number(el.dataset.i); takes++; });
+}
 let slot = 1, reloads = 0, aiming = false, haveGun = false, gunMag = 0, gunSpare = 0;
 const SLOTS = ['', 'hands', 'the sword', 'the gravity wand', 'the contraption wand (to come)', 'the connector wand (to come)', 'dark magic (to come)', 'world editing (to come)'];
 function pick(n) { slot = n; flash(`${n} · ${n === 1 && haveGun ? 'the pistol' : SLOTS[n]}`); }
@@ -1193,10 +1229,13 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.repeat) return;
   if (e.code === 'Space' && meMode === 0) jumps++;
-  if (e.code === 'KeyE') acts++;
+  if (e.code === 'KeyF') acts++;
+  if (e.code === 'KeyE') toggleInventory();
+  if (e.code === 'Escape' && invOpen) toggleInventory();
+  if (e.code === 'KeyG') stows++;
   if (e.code === 'KeyQ') pick(slot % 3 + 1);
   if (e.code === 'KeyR') { if (meMode === 1) ups++; else reloads++; }
-  if (e.code === 'KeyF' && meMode === 1) downs++;
+  if (e.code === 'KeyC' && meMode === 1) downs++;
   const digit = /^Digit([1-7])$/.exec(e.code);
   if (digit && !e.shiftKey) pick(Number(digit[1]));
   if (e.code === 'KeyM') { mouseSteer = !mouseSteer; steerX = 0; lookYaw = 0; lookPitch = 0; flash(mouseSteer ? 'mouse steers' : 'keys steer, the mouse looks'); }
@@ -1211,11 +1250,12 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 const lockEl = $('lock');
 lockEl.addEventListener('click', () => { canvas.requestPointerLock && canvas.requestPointerLock(); startAudio(); });
-document.addEventListener('pointerlockchange', () => { lockEl.hidden = document.pointerLockElement === canvas; if (!lockEl.hidden) grabbing = false; });
+document.addEventListener('pointerlockchange', () => { lockEl.hidden = document.pointerLockElement === canvas || invOpen; if (!lockEl.hidden) grabbing = false; });
 // the hands: hold the left button to grab what you look at; the right button hurls it (Shift: tosses)
 document.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) return;
   if (meMode === 1) { if (e.button === 0) ups++; if (e.button === 2) downs++; return; } // driving: the paddles
+  if (e.button === 1) { stows++; e.preventDefault(); return; }
   if (e.button === 0) { grabbing = true; clicks++; if (myTool === 2) tapUntil = performance.now() + 250; if (myTool === 3) trigger(); }
   if (e.button === 2) { if (myTool === 3) aiming = true; else throws++; }
 });
@@ -1235,7 +1275,7 @@ function sendInput() {
   const f = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer) s = Math.round(steerX * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw, pitch, run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, throws, clicks, slot, reloads, ups, downs, reel }));
+  ws.send(JSON.stringify({ f, s, yaw, pitch, run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -1549,13 +1589,13 @@ function render(dt) {
         const d = Math.hypot(tmpP.x - me.feet[0], tmpP.y - me.feet[1] - 0.9, tmpP.z - me.feet[2]);
         if (d < 4.0 && (!best || d < best.d)) best = { d, v };
       });
-      if (best) text = `E · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : 'jeep')}`;
-      keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · Q next · WASD walk · Shift run · Space jump · E get in, pick up · left: grab / blade / fire · right: hurl / aim · R reload · Shift+1 2 3 colour';
+      if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : 'jeep')}`;
+      keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump · left: grab / blade / fire · right: hurl / aim · G put away (wand) · R reload · Shift+1 2 3 colour';
       speedEl.hidden = true;
     } else if (me.mode === 1) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
-      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + ' · left click or R shift up, right click or F down';
-      keysEl.textContent = bike ? `W ride · Shift faster · S brake · ${steering.replace('steer', 'lean')} · E get off` : `W throttle · S brake and reverse · ${steering} · Space hand brake · E get out`;
+      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + ' · left click or R shift up, right click or C down · F get out';
+      keysEl.textContent = bike ? `W ride · Shift faster · S brake · ${steering.replace('steer', 'lean')}` : `W throttle · S brake and reverse · ${steering} · Space hand brake`;
       speedEl.hidden = !devOn; speedEl.innerHTML = `${Math.round(me.kmh)} <small>km/h</small>`;
     } else {
       text = 'Thrown!';
@@ -1617,7 +1657,7 @@ camera.lookAt(0, 0, 0);
 resize();
 connect();
 requestAnimationFrame(frame);
-window.__play = { steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyE') acts++; if (code === 'Space') jumps++; } };
+window.__play = { steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; } };
 
 })();
 </script>
