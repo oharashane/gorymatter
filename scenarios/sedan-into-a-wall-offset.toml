@@ -1,0 +1,23 @@
+name = "the sedan drives into the corner of a wall"
+about = "Full throttle at a wall 45 m ahead that meets only its right side (D-25)."
+seconds = 9
+review = "Does one side of the nose crush, the bonnet fold, and does the car spin off?"
+
+[[vehicle]]
+id = "s"
+model = "sedan"
+at = [0, 0, -12]
+
+[[box]]
+id = "wall"
+at = [-4.2, 1.5, 34]
+size = [8, 3, 1]
+
+[[do]]
+at = 0.5
+drive = "s"
+throttle = 1
+
+[[expect]]
+that = "s.crushed > 0.2"
+when = "ever"

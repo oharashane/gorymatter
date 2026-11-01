@@ -710,6 +710,9 @@ function onSnapshot(buf) {
     const steer = dv.getInt8(o) / 127; o += 1;
     players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed, rpm, gear, steer });
   }
+  // (D-25: a snapshot has only what moved; the rest stand where the last one had them)
+  const before = snaps.length ? snaps[snaps.length - 1].poses : null;
+  if (before) for (const [id, a] of before) if (!poses.has(id) && objs.has(id)) poses.set(id, a);
   const t = tick * STEP;
   snaps.push({ t, poses, players });
   while (snaps.length > 40) snaps.shift();

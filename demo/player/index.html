@@ -329,24 +329,27 @@
   }
 
   // ---- replay decoding -----------------------------------------------------------
-  // Formats v1 and v2: see crates/lab/src/replay.rs. v2 adds a table of rigid meshes
-  // (kind 4 bodies point into it) between the header and the bodies.
+  // Formats v1 to v3: see crates/lab/src/replay.rs. v2 adds a table of rigid meshes
+  // (kind 4 bodies point into it) between the header and the bodies; v3 a low-poly copy
+  // after each mesh.
   function decode(buffer) {
     var view = new DataView(buffer);
     var magic = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
     if (magic !== 'GMRP') throw new Error('not a replay');
     var version = view.getUint32(4, true);
-    if (version !== 1 && version !== 2) throw new Error('replay version ' + version);
+    if (version < 1 || version > 3) throw new Error('replay version ' + version);
     var dt = view.getFloat32(8, true);
     var frames = view.getUint32(12, true);
     var count = view.getUint32(16, true);
     var posScale = view.getFloat32(20, true);
     var off = 24;
     var meshes = [];
-    if (version === 2) {
+    // v3 follows each mesh with its low-poly copy: read both, keep the full one
+    var copies = version === 3 ? 2 : 1;
+    if (version >= 2) {
       var meshCount = view.getUint32(off, true);
       off += 4;
-      for (var m = 0; m < meshCount; m++) {
+      for (var m = 0; m < meshCount * copies; m++) {
         var nv = view.getUint32(off, true), nf = view.getUint32(off + 4, true);
         off += 8;
         var vpos = new Float32Array(nv * 3), vcol = new Float32Array(nv * 3);
@@ -361,7 +364,7 @@
         }
         var idx = new Uint32Array(buffer.slice(off, off + nf * 12));
         off += nf * 12;
-        meshes.push({ positions: vpos, colours: vcol, index: idx });
+        if (m % copies === 0) meshes.push({ positions: vpos, colours: vcol, index: idx });
       }
     }
     var bodies = [];

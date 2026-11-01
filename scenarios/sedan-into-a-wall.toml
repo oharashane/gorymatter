@@ -1,0 +1,27 @@
+name = "the sedan drives into a wall"
+about = "Full throttle at a concrete wall 45 m ahead (D-25: the nose crumples, the bonnet folds)."
+seconds = 9
+review = "Does the nose crush and the bonnet fold up into a peak, and does it look like a crash?"
+
+[[vehicle]]
+id = "s"
+model = "sedan"
+at = [0, 0, -12]
+
+[[box]]
+id = "wall"
+at = [0, 1.5, 34]
+size = [8, 3, 1]
+
+[[do]]
+at = 0.5
+drive = "s"
+throttle = 1
+
+[[expect]]
+that = "s.z < 33.5"
+when = "always"
+
+[[expect]]
+that = "s.crushed > 0.2"
+when = "ever"

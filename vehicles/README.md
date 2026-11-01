@@ -26,6 +26,25 @@ travel has run out, along it. The jeep's frame ends 1.3 m ahead of its centre an
 (bumper, grille, engine, the bonnet's front half, the front fenders) stands ahead of that on
 crush mounts: into a wall at 29 km/h it crushes 0.37 m, at 59 km/h 0.40 m.
 
+A crush panel behind the vehicle's middle (`at` z below 0) gives forwards instead, toward the
+middle. The sedan's floor ends 1.65 m from its centre each way; its nose (bumper, grille,
+headlights, engine, front wings) and its tail (bumper, tail, rear quarters) stand beyond it on
+crush mounts (D-25).
+
+A panel can hang on a `hinge = { at, axis, limits, bends, latch, opens }` instead of a weld: a
+line through `at` (against the chassis's centre) along `axis`, to the chassis or the panel it
+is `on`. It turns no further than `limits` (degrees either way from where it starts) and only
+under more than `bends` N·m, and stays where it was turned (Jolt's hinge friction: sheet metal
+that folds and stays folded). With a `latch` (newtons) it is welded shut until the weld
+carries that much, its torque counted as a force at the panel's far edge, where a latch sits;
+then the weld goes and the hinge takes it (a door that swings open). `opens` is a spring of so
+many N·m toward its far limit (a boot lid's struts). `pin = { to, at, breaks }` holds a point
+of a panel to an earlier panel as well, closing a loop: the sedan's bonnet is two halves,
+crowned 4 cm at the fold (`tilt = [x, y, z]` turns a panel, degrees), hinged at the
+windscreen and in the middle, its front edge pinned to the grille, so the grille pushed back
+folds it up into a peak. Its boot lid folds the same way, pinned to the tail. Into a wall at
+30 km/h the bonnet rose 0.14 m, at 50 km/h 0.23 m, overlapping 40% of the car 0.42 m.
+
 `[engine]` takes `inertia`, the engine's turning parts in kg·m² (Jolt's 0.5 by default, a
 car's flywheel), and `shift = [up, down]`, the rpm the gearbox shifts at (Jolt's 4000 and
 2000). Through first gear the inertia weighs like hundreds of kilograms: at 0.5 the bike took
@@ -53,4 +72,5 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | file | what |
 |---|---|
 | `jeep.toml` | an open-top 4x4 in the Willys and CJ mould: 1,164 kg, 150 N·m, four gears, 22 panels, a crumple zone |
+| `sedan.toml` | a boxy late-80s sedan: 1,132 kg, 220 N·m, rear drive, five gears, 31 pieces, crumple zones front and back, a folding bonnet and boot lid, doors that swing |
 | `motorbike.toml` | a road bike, 246 kg with its rider (a mannequin of three boxes, thrown off by 6 kN), 80 N·m, six gears, 0 to 89 km/h in 5 s |

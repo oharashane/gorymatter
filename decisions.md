@@ -552,3 +552,29 @@ The owner, after a drive: "i love the cars! and the sound". Then:
 - **Soft body (asked for after):** "the cars need even more collision mechanics ... front
   end smashing, let's really explore what soft body physics we can add". A survey of the
   options goes to the owner before anything is built.
+
+### D-25 · Cars that crumple, a closed world · 2026-11-01
+
+The owner, on the soft-body survey: "dents i don't care about, but i am interested in 1 and 2
+and 4": the crumple zone, panels that bend, and wheel and engine damage. Jolt's own soft
+bodies stay out: they spring back (their rest lengths are fixed), and attaching one to a car
+would mean building Jolt from source.
+
+- **Crumple zone (1):** the sedan's floor ends 1.65 m from its centre each way (it ran to
+  2.1, and stopped its front bumper after 0.13 m). The nose (bumper, grille, headlights,
+  engine, front wings) and the tail (bumper, tail, rear quarters) stand beyond it on crush
+  mounts; a tail piece crushes forwards. Into a wall at 50 km/h (`the_sedan_into_a_wall`,
+  as the game tunes it): the nose crushed 0.3 to 0.5 m against 0.13, the hardest
+  deceleration 20 g against 27; at 30 km/h 13 g against 16.
+- **Bending panels (2):** hinges that turn only under a set torque and stay turned (Jolt's
+  hinge friction), latches (a weld swapped for the hinge when it gives), pins that close a
+  loop, struts. The bonnet folds into a peak: up 0.14 m at 30 km/h, 0.23 m at 50, 0.42 m
+  hitting 40% of the car's width. The boot lid folds the same way tail first; a side hit
+  breaks the door's latch and the door swings.
+- **Snapshots** send only what moved (2 mm, 0.004 rad) and a rolling refresh. A new player
+  gets one full snapshot. The city with the new sedans has 982 objects: every pose would be
+  885 kB/s per player, what moved is 120 kB/s.
+- **Wheel and engine damage (4):** next.
+- **The world closed (the owner):** "close the boundary ... a small highway loop that goes
+  around the town and then maybe a concrete barrier around that". Built as a two-lane-each-
+  way ring with a Jersey barrier and a 6 m sound wall (branch `highway`, merged with this).

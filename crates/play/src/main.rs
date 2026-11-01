@@ -27,7 +27,7 @@ use serde_json::{Value, json};
 
 use gmat::brain::{self, Mode as Gait};
 use gmat::rope::{Anchor, Rope};
-use gmat::vehicle::{self, Built, Mount, Ride, VehicleFile};
+use gmat::vehicle::{self, Built, Ride, VehicleFile};
 use lab::control::{self, Target};
 use lab::humanoid::{self as h, State};
 use lab::motion::repo_root;
@@ -38,6 +38,11 @@ use std::sync::Arc;
 
 /// Snapshots go out every other tick: 30 a second.
 const SNAPSHOT_EVERY: u64 = 2;
+/// A pose is sent again once it has moved this far (m) or turned this much (rad) since it
+/// was last sent, and anyway once in `REFRESH` snapshots (D-25).
+const SENT_MOVE: f32 = 0.002;
+const SENT_TURN: f32 = 0.004;
+const REFRESH: u64 = 60;
 /// The capsule: 1.8 m tall, 0.3 m round, 75 kg, pushing with up to 400 N.
 const HEIGHT: f32 = 1.8;
 const RADIUS: f32 = 0.3;
@@ -403,6 +408,8 @@ struct Player {
     /// Held by a zombie: how long, and where it holds you from.
     grabbed: f32,
     grabber: Option<Vec3>,
+    /// Whether it has had a snapshot with every pose in it (D-25: the rest send what moved).
+    posed: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -466,6 +473,9 @@ struct Game {
     /// The connector wand's ropes and welds, and the next one's number.
     links: Vec<Link>,
     next_link: u32,
+    /// Each object's pose as last sent, and the snapshot bytes sent since the last report.
+    sent: Vec<Option<(Vec3, Quat)>>,
+    bytes: u64,
     /// Where more zombies climb out, how many the horde began with, when one may next rise,
     /// and which source is next.
     sources: Vec<Vec3>,
@@ -756,6 +766,8 @@ impl Game {
             rng: seed ^ 0x2545_f491,
             links: Vec::new(),
             next_link: 1,
+            sent: Vec::new(),
+            bytes: 0,
             sources: Vec::new(),
             horde: 0,
             rise_at: 0,
@@ -1471,7 +1483,23 @@ impl Game {
             .map(|p| p.body)
             .collect();
         // A car's paint goes on its paint panels.
-        const PAINTED: [&str; 5] = ["side_l", "side_r", "hood", "trunk", "roof"];
+        const PAINTED: [&str; 15] = [
+            "side_l",
+            "side_r",
+            "door_l",
+            "door_r",
+            "wing_l",
+            "wing_r",
+            "quarter_l",
+            "quarter_r",
+            "bonnet_front",
+            "bonnet_rear",
+            "trunk_front",
+            "trunk_rear",
+            "hood",
+            "trunk",
+            "roof",
+        ];
         let painted: Vec<BodyId> = built
             .panels
             .iter()
@@ -1487,7 +1515,7 @@ impl Game {
                 built
                     .panels
                     .iter()
-                    .any(|p| p.body == b && p.id == "headlight")
+                    .any(|p| p.body == b && p.id.starts_with("headlight"))
             });
             let mut colour = if headlight {
                 json!({"lamp": "head", "veh": slot})
@@ -1566,12 +1594,9 @@ impl Game {
             Ride::Car(id) => self.world.remove_vehicle(id),
             Ride::Bike(id) => self.world.remove_vehicle(id),
         };
-        let mounts: Vec<Mount> = v.built.panels.iter().filter_map(|p| p.weld).collect();
-        for m in mounts {
-            let _ = match m {
-                Mount::Weld(c) => self.world.remove_constraint(c),
-                Mount::Crush(c) => self.world.remove_constraint(c),
-            };
+        let v = &mut self.vehs[slot];
+        for p in v.built.panels.iter_mut() {
+            p.detach(&mut self.world);
         }
         for id in self.vehs[slot].objs.clone() {
             self.remove_obj(id);
@@ -1691,6 +1716,7 @@ impl Game {
             swished: 0,
             grabbed: 0.0,
             grabber: None,
+            posed: false,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         id
@@ -3071,12 +3097,7 @@ impl Game {
                     .iter_mut()
                     .find(|p| p.body == body && p.id.contains("windscreen"))
                 {
-                    if let Some(m) = p.weld.take() {
-                        let _ = match m {
-                            Mount::Weld(c) => self.world.remove_constraint(c),
-                            Mount::Crush(c) => self.world.remove_constraint(c),
-                        };
-                    }
+                    p.detach(&mut self.world);
                     glass = Some(p.id.clone());
                     break;
                 }
@@ -3201,11 +3222,8 @@ impl Game {
         let mut cut_panel = None;
         for v in self.vehs.iter_mut() {
             if let Some(p) = v.built.panels.iter_mut().find(|p| p.body == body) {
-                if let Some(m) = p.weld.take() {
-                    let _ = match m {
-                        Mount::Weld(c) => self.world.remove_constraint(c),
-                        Mount::Crush(c) => self.world.remove_constraint(c),
-                    };
+                if p.weld.is_some() {
+                    p.detach(&mut self.world);
                     println!("play: the sword cut {} off a {}", p.id, v.model);
                 }
                 cut_panel = Some(p.id.clone());
@@ -3691,12 +3709,7 @@ impl Game {
                 .iter_mut()
                 .filter(|p| rider.contains(&p.id))
             {
-                if let Some(m) = p.weld.take() {
-                    let _ = match m {
-                        Mount::Weld(c) => self.world.remove_constraint(c),
-                        Mount::Crush(c) => self.world.remove_constraint(c),
-                    };
-                }
+                p.detach(&mut self.world);
                 gone.push(p.body);
             }
             for b in gone {
@@ -3828,7 +3841,11 @@ impl Game {
     }
 
     // ------------------------------------------------------------ what clients see
-    fn snapshot(&mut self) -> Vec<u8> {
+    /// The poses to send (D-25: only what moved): every live object when `full` (for someone
+    /// just joined), else those that moved more than `SENT_MOVE` m or turned more than
+    /// `SENT_TURN` rad since they were last sent, those never sent, and a rolling share of the
+    /// rest (each once in `REFRESH` snapshots), noting what was sent.
+    fn snapshot(&mut self, full: bool) -> Vec<u8> {
         for slot in 0..self.vehs.len() {
             let v = &mut self.vehs[slot];
             v.built.pose_wheels(&self.world, &mut v.rec);
@@ -3840,12 +3857,18 @@ impl Game {
             .collect();
         let mut out = Vec::with_capacity(16 + self.objs.len() * 30);
         out.extend((self.tick as u32).to_le_bytes());
-        let live: Vec<usize> = (0..self.objs.len())
-            .filter(|&i| self.objs[i].alive)
-            .collect();
-        out.extend((live.len() as u16).to_le_bytes());
-        for i in live {
+        let count_at = out.len();
+        out.extend(0u16.to_le_bytes());
+        self.sent.resize(self.objs.len(), None);
+        let turn = (SENT_TURN / 2.0).cos();
+        let round = self.tick / SNAPSHOT_EVERY;
+        let mut n = 0u16;
+        for i in 0..self.objs.len() {
             let o = &self.objs[i];
+            if !o.alive {
+                self.sent[i] = None;
+                continue;
+            }
             let (p, r) = match (o.body, o.wheel) {
                 (Some(b), _) => {
                     pose(&self.world, b).unwrap_or((Vec3::splat(f32::NAN), Quat::IDENTITY))
@@ -3856,11 +3879,23 @@ impl Game {
                     .unwrap_or((Vec3::splat(f32::NAN), Quat::IDENTITY)),
                 _ => (Vec3::splat(f32::NAN), Quat::IDENTITY),
             };
+            let moved = match self.sent[i] {
+                Some((q, s)) => q.distance(p) > SENT_MOVE || s.dot(r).abs() < turn || !(q.x == q.x),
+                None => true,
+            };
+            if !(full || moved || (i as u64 + round) % REFRESH == 0) {
+                continue;
+            }
+            if !full {
+                self.sent[i] = Some((p, r));
+            }
+            n += 1;
             out.extend((i as u16).to_le_bytes());
             for f in [p.x, p.y, p.z, r.x, r.y, r.z, r.w] {
                 out.extend(f.to_le_bytes());
             }
         }
+        out[count_at..count_at + 2].copy_from_slice(&n.to_le_bytes());
         out.push(self.players.len() as u8);
         for p in &self.players {
             let (mode, veh) = match p.mode {
@@ -4164,21 +4199,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         stepping += t0.elapsed();
         if game.tick % 1800 == 0 {
             println!(
-                "play: {:.2} ms a step over the last 30 s, {} players",
+                "play: {:.2} ms a step over the last 30 s, {} players, snapshots {:.1} kB/s each",
                 stepping.as_secs_f64() * 1000.0 / 1800.0,
-                game.players.len()
+                game.players.len(),
+                game.bytes as f64 / 30.0 / 1000.0
             );
             stepping = Duration::ZERO;
+            game.bytes = 0;
         }
         if game.tick % SNAPSHOT_EVERY == 0 && !game.players.is_empty() {
             let changes = game.changes();
-            let snap = game.snapshot();
+            // someone just joined has had nothing yet: everything, once
+            let full = game
+                .players
+                .iter()
+                .any(|p| !p.posed)
+                .then(|| game.snapshot(true));
+            let snap = game.snapshot(false);
+            game.bytes += snap.len() as u64;
             // A player whose connection has gone is taken out by its Leave.
-            for p in &game.players {
+            for p in game.players.iter_mut() {
                 if let Some(c) = &changes {
                     let _ = p.tx.send(Out::Text(c.clone()));
                 }
-                let _ = p.tx.send(Out::Bin(snap.clone()));
+                match (&full, p.posed) {
+                    (Some(f), false) => {
+                        let _ = p.tx.send(Out::Bin(f.clone()));
+                        p.posed = true;
+                    }
+                    _ => {
+                        let _ = p.tx.send(Out::Bin(snap.clone()));
+                    }
+                }
             }
         } else if game.players.is_empty() {
             game.added.clear();
@@ -4254,26 +4306,33 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         )
     };
     let lamp = |kind: &str| json!({"lamp": kind, "veh": veh});
-    let black = || json!({"p": 6});
     match (model, part) {
-        ("sedan", "chassis") => vec![
-            boxed([0.0, 0.21, 2.08], [1.5, 0.12, 0.04], black()),
-            boxed([0.0, 0.21, -2.08], [1.5, 0.12, 0.04], black()),
-            boxed([0.55, 0.21, 2.105], [0.34, 0.09, 0.02], lamp("head")),
-            boxed([-0.55, 0.21, 2.105], [0.34, 0.09, 0.02], lamp("head")),
-            boxed([0.58, 0.21, -2.105], [0.3, 0.08, 0.02], lamp("tail")),
-            boxed([-0.58, 0.21, -2.105], [0.3, 0.08, 0.02], lamp("tail")),
-        ],
+        // (D-25: the side windows go with the door and the side behind it; the tail lamps
+        // with the tail; the headlights are panels of their own)
         ("sedan", "side_l") => vec![boxed(
-            [0.77, 0.548, -0.175],
-            [0.02, 0.5, 1.82],
+            [0.77, 0.548, -0.505],
+            [0.02, 0.5, 1.16],
             json!({"p": 9, "glass": "tinted"}),
         )],
         ("sedan", "side_r") => vec![boxed(
-            [-0.77, 0.548, -0.175],
-            [0.02, 0.5, 1.82],
+            [-0.77, 0.548, -0.505],
+            [0.02, 0.5, 1.16],
             json!({"p": 9, "glass": "tinted"}),
         )],
+        ("sedan", "door_l") => vec![boxed(
+            [0.77, 0.548, 0.405],
+            [0.02, 0.5, 0.66],
+            json!({"p": 9, "glass": "tinted"}),
+        )],
+        ("sedan", "door_r") => vec![boxed(
+            [-0.77, 0.548, 0.405],
+            [0.02, 0.5, 0.66],
+            json!({"p": 9, "glass": "tinted"}),
+        )],
+        ("sedan", "tail") => vec![
+            boxed([0.58, 0.2, -2.145], [0.3, 0.08, 0.02], lamp("tail")),
+            boxed([-0.58, 0.2, -2.145], [0.3, 0.08, 0.02], lamp("tail")),
+        ],
         ("jeep", "grille") => vec![
             round([0.36, 0.42, 1.62], 0.085, lamp("head")),
             round([-0.36, 0.42, 1.62], 0.085, lamp("head")),
@@ -5054,6 +5113,33 @@ mod tests {
     }
 
     #[test]
+    fn snapshots_send_what_moved() {
+        // the city as it starts, the horde coming: every pose (as every snapshot was) against
+        // what moved, bytes a second at 30 snapshots a second, over 10 s
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let (mut full, mut moved, mut snaps) = (0usize, 0usize, 0usize);
+        for _ in 0..600 {
+            g.step();
+            if g.tick % SNAPSHOT_EVERY == 0 {
+                full += g.snapshot(true).len();
+                moved += g.snapshot(false).len();
+                snaps += 1;
+            }
+        }
+        let per_s = |b: usize| b as f32 / snaps as f32 * 30.0 / 1000.0;
+        eprintln!(
+            "SNAPSHOTS: {} objects; every pose {:.0} kB/s, what moved {:.0} kB/s",
+            g.objs.iter().filter(|o| o.alive).count(),
+            per_s(full),
+            per_s(moved)
+        );
+        assert!(moved * 3 < full);
+    }
+
+    #[test]
     fn more_zombies_climb_out_when_the_horde_is_dead() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
@@ -5121,6 +5207,214 @@ mod tests {
             .collect();
         eprintln!("RISE: distances to you {before:?} m, 10 s later {after:?} m");
         assert!(after.iter().zip(&before).all(|(a, b)| a < b));
+    }
+
+    /// What a crash did to a car: the hardest the chassis slowed (g, over 3 ticks), how far
+    /// each crush mount gave (m, the most of any), how high the bonnet rose above where it
+    /// sat (m), the most any hinged panel turned (degrees), and the pieces gone and latches
+    /// and pins let go.
+    struct Wrecked {
+        g: f32,
+        crushed: Vec<(String, f32)>,
+        bonnet: f32,
+        swung: Vec<(String, f32)>,
+        lost: Vec<String>,
+        released: Vec<String>,
+    }
+
+    /// The car in `path` (as the game tunes it) at `kmh` into a wall, facing `heading`
+    /// degrees from it (0 nose first, 180 tail first, 90 side on), square on or (`offset`, the
+    /// wall's edge across the car, m) overlapping part of its width; 2 s.
+    fn into_a_wall(path: &Path, kmh: f32, offset: f32, heading: f32) -> Wrecked {
+        let mut world = vehicle::new_world(1).expect("a world");
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(100.0, 1.0, 100.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        // the wall: 3 m high, its face at z = 0, from x = offset - 4 to offset + 4... or, set
+        // off, its edge at x = offset
+        let (wx, half) = if offset == 0.0 {
+            (0.0, 4.0)
+        } else {
+            (offset - 4.0, 4.0)
+        };
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(half, 1.5, 1.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(wx, 1.5, 1.0))
+                    .friction(0.8),
+            )
+            .unwrap();
+        let mut file = vehicle::load(path).unwrap();
+        tune(&mut file);
+        let mut rec = Recorder::new(DT, 0.002);
+        // (touching it in 0.15 s: a car sliding sideways stops on its tyres within metres)
+        let reach = if (heading - 90.0).abs() < 1.0 {
+            0.95
+        } else {
+            2.3
+        };
+        let start = Vec3::new(0.0, 0.0, -reach - (kmh / 3.6) * 0.15);
+        let mut built =
+            vehicle::spawn(&mut world, &mut rec, &file, 1, start, heading, false).unwrap();
+        for _ in 0..30 {
+            built.ride(&mut world);
+            world.step(DT).unwrap();
+        }
+        let bonnet_ids: Vec<usize> = (0..built.panels.len())
+            .filter(|&i| {
+                built.panels[i].id.contains("hood") || built.panels[i].id.contains("bonnet")
+            })
+            .collect();
+        let height = |world: &PhysicsWorld, built: &Built, i: usize| {
+            let (cp, cr) = pose(world, built.chassis).unwrap();
+            let (p, _) = pose(world, built.panels[i].body).unwrap();
+            (cr.inverse() * (p - cp)).y
+        };
+        let rest: Vec<f32> = bonnet_ids
+            .iter()
+            .map(|&i| height(&world, &built, i))
+            .collect();
+        let bodies: Vec<BodyId> = std::iter::once(built.chassis)
+            .chain(built.panels.iter().map(|p| p.body))
+            .collect();
+        for b in bodies {
+            if let Ok(mut b) = world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity((Vec3::Z * kmh / 3.6).into());
+            }
+        }
+        let mut w = Wrecked {
+            g: 0.0,
+            crushed: Vec::new(),
+            bonnet: 0.0,
+            swung: Vec::new(),
+            lost: Vec::new(),
+            released: Vec::new(),
+        };
+        let mut speeds = VecDeque::new();
+        let trace = std::env::var("BONNET_DEBUG").is_ok();
+        let local = |world: &PhysicsWorld, built: &Built, id: &str| {
+            let (cp, cr) = pose(world, built.chassis).unwrap();
+            built
+                .panels
+                .iter()
+                .find(|p| p.id == id)
+                .and_then(|p| pose(world, p.body))
+                .map_or(Vec3::NAN, |(p, _)| cr.inverse() * (p - cp))
+        };
+        for t in 0..120 {
+            if trace && t % 6 == 0 {
+                let a = |id: &str| {
+                    built
+                        .panels
+                        .iter()
+                        .find(|p| p.id == id)
+                        .map_or(f32::NAN, |p| p.turned(&world).to_degrees())
+                };
+                let (g, bf, br) = (
+                    local(&world, &built, "grille"),
+                    local(&world, &built, "bonnet_front"),
+                    local(&world, &built, "bonnet_rear"),
+                );
+                eprintln!(
+                    "  t {t}: grille z {:.3}; bonnet_front y {:.3} z {:.3} turned {:.1}; bonnet_rear y {:.3} z {:.3} turned {:.1}",
+                    g.z,
+                    bf.y,
+                    bf.z,
+                    a("bonnet_front"),
+                    br.y,
+                    br.z,
+                    a("bonnet_rear")
+                );
+            }
+            built.set_input(&mut world, DriverInput::default());
+            built.ride(&mut world);
+            world.step(DT).unwrap();
+            for (id, why) in built.break_welds(&mut world) {
+                let id = if trace {
+                    format!("{id} ({why}) at {t}")
+                } else {
+                    id
+                };
+                if id.contains(':') {
+                    w.released.push(id);
+                } else {
+                    w.lost.push(id);
+                }
+            }
+            let v = Vec3::from(world.body(built.chassis).unwrap().linear_velocity()).z;
+            speeds.push_back(v);
+            if speeds.len() > 4 {
+                speeds.pop_front();
+                w.g = w.g.max((speeds[0] - speeds[3]) / (3.0 * DT) / 9.81);
+            }
+            for p in &built.panels {
+                let c = p.crushed(&world);
+                if c > 0.0 {
+                    match w.crushed.iter_mut().find(|(id, _)| *id == p.id) {
+                        Some(e) => e.1 = e.1.max(c),
+                        None => w.crushed.push((p.id.clone(), c)),
+                    }
+                }
+                let t = p.turned(&world).abs().to_degrees();
+                if t > 0.5 {
+                    match w.swung.iter_mut().find(|(id, _)| *id == p.id) {
+                        Some(e) => e.1 = e.1.max(t),
+                        None => w.swung.push((p.id.clone(), t)),
+                    }
+                }
+            }
+            for (k, &i) in bonnet_ids.iter().enumerate() {
+                if built.panels[i].weld.is_some() {
+                    w.bonnet = w.bonnet.max(height(&world, &built, i) - rest[k]);
+                }
+            }
+        }
+        w
+    }
+
+    #[test]
+    fn the_sedan_into_a_wall() {
+        // (`cargo test the_sedan_into -- --nocapture` prints it; SEDAN=path compares another)
+        let path = std::env::var("SEDAN")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| repo_root().join(vehicle::model_path("sedan")));
+        for (kmh, offset, heading) in [
+            (30.0, 0.0, 0.0),
+            (50.0, 0.0, 0.0),
+            (50.0, -0.18, 0.0),
+            (30.0, 0.0, 180.0),
+            (30.0, 0.0, 90.0),
+        ] {
+            let w = into_a_wall(&path, kmh, offset, heading);
+            let f = |v: &[(String, f32)], scale: f32| {
+                v.iter()
+                    .map(|(id, x)| format!("{id} {:.2}", x * scale))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            eprintln!(
+                "WALL {kmh} km/h{}: {:.0} g; crushed [{}] m; bonnet up {:.2} m; swung [{}] deg; lost {:?}; let go {:?}",
+                match (heading as i32, offset != 0.0) {
+                    (180, _) => " tail first",
+                    (90, _) => " side on",
+                    (_, true) => " offset",
+                    _ => "",
+                },
+                w.g,
+                f(&w.crushed, 1.0),
+                w.bonnet,
+                f(&w.swung, 1.0),
+                w.lost,
+                w.released
+            );
+        }
     }
 
     #[test]

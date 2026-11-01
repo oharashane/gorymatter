@@ -14,11 +14,12 @@ use std::path::Path;
 use glam::{Quat, Vec3};
 use oxijolt::{
     BodyId, BodySettings, BroadPhaseLayer, CollisionGroup, CollisionLayers, ConstraintId,
-    DriverInput, FixedConstraint, FixedConstraintSettings, GroupFilterTableBuilder, Motorcycle,
-    MotorcycleSettings, ObjectLayer, PhysicsWorld, RVec3, Shape, SliderConstraint,
-    SliderConstraintSettings, SpringSettings, VehicleAntiRollBar, VehicleCollisionTester,
-    VehicleDifferentialSettings, VehicleEngineSettings, VehicleId, VehicleTransmissionSettings,
-    WheelSettings, WheeledVehicleSettings, WorldSettings,
+    DriverInput, FixedConstraint, FixedConstraintSettings, GroupFilterTableBuilder,
+    HingeConstraint, HingeConstraintSettings, MotorSettings, MotorState, Motorcycle,
+    MotorcycleSettings, ObjectLayer, PhysicsWorld, PointConstraint, PointConstraintSettings, RVec3,
+    Shape, SliderConstraint, SliderConstraintSettings, SpringSettings, VehicleAntiRollBar,
+    VehicleCollisionTester, VehicleDifferentialSettings, VehicleEngineSettings, VehicleId,
+    VehicleTransmissionSettings, WheelSettings, WheeledVehicleSettings, WorldSettings,
 };
 use serde::Deserialize;
 
@@ -190,8 +191,70 @@ pub struct Panel {
     pub crush: Option<[f32; 2]>,
     #[serde(default)]
     pub on: Option<String>,
+    /// Turned from the chassis's own frame, degrees about x, then y, then z (a crowned
+    /// bonnet's halves; 0 by default).
+    #[serde(default)]
+    pub tilt: [f32; 3],
+    /// Hung on a hinge instead of a weld (`Hinge`).
+    #[serde(default)]
+    pub hinge: Option<Hinge>,
+    /// A point of it pinned to an earlier panel as well, closing a loop (a bonnet's front
+    /// edge to the grille, so the grille pushed back folds the bonnet).
+    #[serde(default)]
+    pub pin: Option<Pin>,
     #[serde(default = "olive")]
     pub colour: String,
+}
+
+/// A panel's hinge: a line through `at` (against the chassis's centre, as a panel's `at`)
+/// along `axis`, to the chassis or the panel it is `on`. It turns no further than `limits`
+/// (degrees from where it starts, either way), and only under more than `bends` N·m, where
+/// it stays when the push stops (Jolt's hinge friction: sheet metal that folds and stays
+/// folded). A `latch` (newtons) holds it shut as a weld does until that much pulls on it;
+/// then it swings. The hinge itself tears off as a weld does, at the panel's `breaks` and
+/// `twist`.
+#[derive(Debug, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Hinge {
+    pub at: [f32; 3],
+    pub axis: [f32; 3],
+    pub limits: [f32; 2],
+    #[serde(default)]
+    pub bends: f32,
+    #[serde(default)]
+    pub latch: Option<f32>,
+    /// A spring pushing it open toward its far limit, N·m (a boot lid's gas struts; once
+    /// unlatched it lifts). 0 by default.
+    #[serde(default)]
+    pub opens: f32,
+}
+
+/// Turns a hinge's motor into a spring of `opens` N·m toward the limit that is not 0.
+fn spring_open(
+    world: &mut PhysicsWorld,
+    id: ConstraintId<HingeConstraint>,
+    limits: [f32; 2],
+    opens: f32,
+) {
+    if opens <= 0.0 {
+        return;
+    }
+    if let Ok(mut c) = world.constraint_mut(id) {
+        let _ = c.set_motor_settings(MotorSettings::default().torque_limits(-opens, opens));
+        let way = if limits[1] > 0.0 { 1.0 } else { -1.0 };
+        let _ = c.set_target_angular_velocity(way * 3.0);
+        c.set_motor_state(MotorState::Velocity);
+    }
+}
+
+/// A point `at` (against the chassis's centre) of a panel held to the earlier panel `to`,
+/// free to turn about it, until `breaks` newtons pull on it.
+#[derive(Debug, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Pin {
+    pub to: String,
+    pub at: [f32; 3],
+    pub breaks: f32,
 }
 
 fn car() -> String {
@@ -362,6 +425,40 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
                 ));
             }
         }
+        if let Some(h) = &p.hinge {
+            if p.crush.is_some() {
+                errors.push(format!("panel {}: a hinge or crush, not both", p.id));
+            }
+            if Vec3::from(h.axis).length() < 1e-3 {
+                errors.push(format!("panel {}.hinge.axis: a direction", p.id));
+            }
+            if !(h.limits[0] <= 0.0 && h.limits[1] >= 0.0 && h.limits[1] - h.limits[0] <= 360.0) {
+                errors.push(format!(
+                    "panel {}.hinge.limits: [at most 0, at least 0] degrees",
+                    p.id
+                ));
+            }
+            if !(h.bends >= 0.0) || h.latch.is_some_and(|l| !(l > 0.0)) {
+                errors.push(format!(
+                    "panel {}.hinge: bends at least 0, latch above 0",
+                    p.id
+                ));
+            }
+        }
+        if let Some(pin) = &p.pin {
+            let earlier = v.panels.iter().take_while(|q| q.id != p.id);
+            if !earlier.clone().any(|q| q.id == pin.to) {
+                errors.push(format!(
+                    "panel {}.pin.to {:?}: no panel of that id before it",
+                    p.id, pin.to
+                ));
+            }
+            positive(
+                &format!("panel {}.pin.breaks", p.id),
+                pin.breaks,
+                &mut errors,
+            );
+        }
         if let Some([travel, force]) = p.crush {
             if !(travel > 0.0 && travel <= 1.0 && force > 0.0) {
                 errors.push(format!(
@@ -398,6 +495,41 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
 pub enum Mount {
     Weld(ConstraintId<FixedConstraint>),
     Crush(ConstraintId<SliderConstraint>),
+    Hinge(ConstraintId<HingeConstraint>),
+}
+
+/// A hold besides a panel's mount (a hinge's latch, a pin), its rating and its last forces.
+pub struct Hold<C> {
+    pub joint: ConstraintId<C>,
+    breaks: f32,
+    recent: std::collections::VecDeque<f32>,
+}
+
+/// A latched panel: welded shut until the weld carries more than `breaks` (its pull, and the
+/// torque against it as a force at the panel's far edge, `reach` m from the hinge: where a
+/// latch sits); then the weld goes and the hinge, which was waiting, takes it.
+pub struct Latched {
+    breaks: f32,
+    reach: f32,
+    recent: std::collections::VecDeque<f32>,
+    base: BodyId,
+    /// The hinge's point and axis in `base`'s frame, its limits (radians) and friction.
+    at: Vec3,
+    axis: Vec3,
+    limits: [f32; 2],
+    bends: f32,
+    opens: f32,
+}
+
+impl<C> Hold<C> {
+    /// Averages `now` (N) in over `window` ticks; whether it has passed its rating.
+    fn gives(&mut self, now: f32, window: usize) -> bool {
+        self.recent.push_back(now);
+        if self.recent.len() > window {
+            self.recent.pop_front();
+        }
+        self.recent.iter().sum::<f32>() / window as f32 > self.breaks
+    }
 }
 
 pub struct PanelBody {
@@ -411,6 +543,44 @@ pub struct PanelBody {
     pub weld: Option<Mount>,
     pub breaks: f32,
     pub twist: f32,
+    /// A hinged panel's latch, while it holds (its mount a weld until then); a pin to
+    /// another panel, while it holds.
+    pub latch: Option<Latched>,
+    pub pin: Option<Hold<PointConstraint>>,
+}
+
+impl PanelBody {
+    /// Lets it go: its mount, latch and pin all come off.
+    pub fn detach(&mut self, world: &mut PhysicsWorld) {
+        let _ = match self.weld.take() {
+            Some(Mount::Weld(c)) => world.remove_constraint(c),
+            Some(Mount::Crush(c)) => world.remove_constraint(c),
+            Some(Mount::Hinge(c)) => world.remove_constraint(c),
+            None => Ok(()),
+        };
+        self.latch = None;
+        if let Some(p) = self.pin.take() {
+            let _ = world.remove_constraint(p.joint);
+        }
+    }
+
+    /// How far its crush mount has given, metres (0 for any other mount, or off).
+    pub fn crushed(&self, world: &PhysicsWorld) -> f32 {
+        match self.weld {
+            Some(Mount::Crush(c)) => world
+                .constraint(c)
+                .map_or(0.0, |c| c.current_position().abs()),
+            _ => 0.0,
+        }
+    }
+
+    /// How far its hinge has turned from where it started, radians (0 for any other mount).
+    pub fn turned(&self, world: &PhysicsWorld) -> f32 {
+        match self.weld {
+            Some(Mount::Hinge(c)) => world.constraint(c).map_or(0.0, |c| c.current_angle()),
+            _ => 0.0,
+        }
+    }
 }
 
 /// Jolt's handle on a vehicle of either kind.
@@ -628,11 +798,13 @@ pub fn spawn(
         }
         let half = Vec3::from(p.size) / 2.0;
         let pos = centre + rot * Vec3::from(p.at);
+        let [tx, ty, tz] = p.tilt.map(f32::to_radians);
+        let own = rot * Quat::from_euler(glam::EulerRot::XYZ, tx, ty, tz);
         let body = world.create_body(
             &Shape::new_box(half.into())?,
             &BodySettings::new_dynamic()
                 .position(RVec3::new(pos.x, pos.y, pos.z))
-                .rotation(rot.into())
+                .rotation(own.into())
                 .mass(p.mass)
                 .friction(0.6)
                 .object_layer(PANEL)
@@ -644,29 +816,101 @@ pub fn spawn(
             p.on.as_ref()
                 .and_then(|on| panels.iter().find(|q: &&PanelBody| &q.id == on))
                 .map_or(chassis, |q| q.body);
-        let weld = match p.crush {
-            None => Mount::Weld(world.create_constraint(
-                base,
-                body,
-                &FixedConstraintSettings::new(
-                    point,
-                    (rot * Vec3::X).into(),
-                    (rot * Vec3::Y).into(),
-                ),
-            )?),
-            Some([travel, force]) => Mount::Crush(
-                world.create_constraint(
-                    chassis,
+        let fixed =
+            || FixedConstraintSettings::new(point, (rot * Vec3::X).into(), (rot * Vec3::Y).into());
+        let latched = p.hinge.as_ref().is_some_and(|h| h.latch.is_some());
+        let weld = match (&p.hinge, p.crush) {
+            (Some(_), _) if latched => {
+                Mount::Weld(world.create_constraint(base, body, &fixed())?)
+            }
+            (Some(h), _) => {
+                let at = centre + rot * Vec3::from(h.at);
+                let axis = rot * Vec3::from(h.axis).normalize();
+                let limits = [h.limits[0].to_radians(), h.limits[1].to_radians()];
+                let id = world.create_constraint(
+                    base,
                     body,
-                    &SliderConstraintSettings::new(
-                        point,
-                        (rot * Vec3::Z).into(),
-                        (rot * Vec3::X).into(),
+                    &HingeConstraintSettings::new(
+                        RVec3::new(at.x, at.y, at.z),
+                        axis.into(),
+                        axis.any_orthonormal_vector().into(),
                     )
-                    .limits(-travel, 0.0)
-                    .max_friction_force(force),
-                )?,
-            ),
+                    .limits(limits[0], limits[1])
+                    .max_friction_torque(h.bends),
+                )?;
+                spring_open(world, id, limits, h.opens);
+                Mount::Hinge(id)
+            }
+            (None, None) => Mount::Weld(world.create_constraint(base, body, &fixed())?),
+            // A nose gives backwards, a tail forwards (toward the middle either way).
+            (None, Some([travel, force])) => {
+                let (lo, hi) = if p.at[2] >= 0.0 {
+                    (-travel, 0.0)
+                } else {
+                    (0.0, travel)
+                };
+                Mount::Crush(
+                    world.create_constraint(
+                        chassis,
+                        body,
+                        &SliderConstraintSettings::new(
+                            point,
+                            (rot * Vec3::Z).into(),
+                            (rot * Vec3::X).into(),
+                        )
+                        .limits(lo, hi)
+                        .max_friction_force(force),
+                    )?,
+                )
+            }
+        };
+        let latch = match &p.hinge {
+            Some(
+                h @ Hinge {
+                    latch: Some(rating),
+                    ..
+                },
+            ) => {
+                // the far edge: twice the panel's centre's distance from the hinge's line
+                let axis = Vec3::from(h.axis).normalize();
+                let off = Vec3::from(p.at) - Vec3::from(h.at);
+                let reach = (2.0 * (off - axis * off.dot(axis)).length()).max(0.1);
+                let (bp, br) = world
+                    .body(base)
+                    .map(|b| (Vec3::from(b.position()), Quat::from(b.rotation())))?;
+                let at = centre + rot * Vec3::from(h.at);
+                Some(Latched {
+                    breaks: *rating,
+                    reach,
+                    recent: std::collections::VecDeque::new(),
+                    base,
+                    at: br.inverse() * (at - bp),
+                    axis: br.inverse() * (rot * axis),
+                    limits: [h.limits[0].to_radians(), h.limits[1].to_radians()],
+                    bends: h.bends,
+                    opens: h.opens,
+                })
+            }
+            _ => None,
+        };
+        let pin = match &p.pin {
+            Some(pin) => {
+                let to = panels
+                    .iter()
+                    .find(|q: &&PanelBody| q.id == pin.to)
+                    .map_or(chassis, |q| q.body);
+                let at = centre + rot * Vec3::from(pin.at);
+                Some(Hold {
+                    joint: world.create_constraint(
+                        to,
+                        body,
+                        &PointConstraintSettings::new(RVec3::new(at.x, at.y, at.z)),
+                    )?,
+                    breaks: pin.breaks,
+                    recent: std::collections::VecDeque::new(),
+                })
+            }
+            None => None,
         };
         rec.rigid(body, Kind::Box, half.into(), colour(&p.colour));
         panels.push(PanelBody {
@@ -678,6 +922,8 @@ pub fn spawn(
             weld: Some(weld),
             breaks: p.breaks,
             twist: p.twist.unwrap_or(p.breaks / 3.0),
+            latch,
+            pin,
         });
     }
     let wheel_handles = (0..if bike { 2 } else { 4 })
@@ -801,6 +1047,62 @@ impl Built {
         let mut torn = Vec::new();
         for p in self.panels.iter_mut() {
             let Some(mount) = p.weld else { continue };
+            // a latch that gives lets its panel swing on the hinge that waited for it; a pin
+            // that gives lets its point go
+            if let (Some(l), Some(Mount::Weld(weld))) = (p.latch.as_mut(), p.weld) {
+                let now = world.constraint(weld).map_or(0.0, |c| {
+                    (glam::Vec3::from(c.total_lambda_position()).length()
+                        + glam::Vec3::from(c.total_lambda_rotation()).length() / l.reach)
+                        / DT
+                });
+                l.recent.push_back(now);
+                if l.recent.len() > p.window {
+                    l.recent.pop_front();
+                }
+                if l.recent.iter().sum::<f32>() / p.window as f32 > l.breaks {
+                    let hinge = world
+                        .body(l.base)
+                        .map(|b| (Vec3::from(b.position()), Quat::from(b.rotation())))
+                        .ok()
+                        .map(|(bp, br)| {
+                            let at = bp + br * l.at;
+                            let axis = br * l.axis;
+                            HingeConstraintSettings::new(
+                                RVec3::new(at.x, at.y, at.z),
+                                axis.into(),
+                                axis.any_orthonormal_vector().into(),
+                            )
+                            .limits(l.limits[0], l.limits[1])
+                            .max_friction_torque(l.bends)
+                        });
+                    let (base, limits, opens) = (l.base, l.limits, l.opens);
+                    let _ = world.remove_constraint(weld);
+                    p.weld = hinge
+                        .and_then(|h| world.create_constraint(base, p.body, &h).ok())
+                        .map(Mount::Hinge);
+                    if let Some(Mount::Hinge(h)) = p.weld {
+                        spring_open(world, h, limits, opens);
+                    }
+                    p.latch = None;
+                    p.recent.clear();
+                    torn.push((format!("{}:latch", p.id), format!("{:.1} kN", now / 1000.0)));
+                    if p.weld.is_none() {
+                        p.detach(world);
+                        torn.push((p.id.clone(), "its hinge".into()));
+                    }
+                    continue;
+                }
+            }
+            if let Some(h) = p.pin.as_mut() {
+                let now = world.constraint(h.joint).map_or(0.0, |c| {
+                    glam::Vec3::from(c.total_lambda_position()).length() / DT
+                });
+                if h.gives(now, p.window) {
+                    let _ = world.remove_constraint(h.joint);
+                    p.pin = None;
+                    torn.push((format!("{}:pin", p.id), format!("{:.1} kN", now / 1000.0)));
+                }
+            }
             let now = match mount {
                 Mount::Weld(weld) => match world.constraint(weld) {
                     Ok(c) => (
@@ -822,6 +1124,19 @@ impl Built {
                     }
                     Err(_) => continue,
                 },
+                // Across the hinge, and the torque against its two held turns and its stops;
+                // its turning under friction is the fold, not a load on the mount.
+                Mount::Hinge(hinge) => match world.constraint(hinge) {
+                    Ok(c) => {
+                        let [a, b] = c.total_lambda_rotation();
+                        let stop = c.total_lambda_rotation_limits();
+                        (
+                            glam::Vec3::from(c.total_lambda_position()).length() / DT,
+                            (a * a + b * b + stop * stop).sqrt() / DT,
+                        )
+                    }
+                    Err(_) => continue,
+                },
             };
             p.recent.push_back(now);
             if p.recent.len() > p.window {
@@ -832,11 +1147,7 @@ impl Built {
             let force = p.recent.iter().map(|r| r.0).sum::<f32>() / n;
             let torque = p.recent.iter().map(|r| r.1).sum::<f32>() / n;
             if force > p.breaks || torque > p.twist {
-                let _ = match mount {
-                    Mount::Weld(weld) => world.remove_constraint(weld),
-                    Mount::Crush(slider) => world.remove_constraint(slider),
-                };
-                p.weld = None;
+                p.detach(world);
                 let why = if force > p.breaks {
                     format!("{:.1} kN", force / 1000.0)
                 } else {

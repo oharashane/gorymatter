@@ -1,15 +1,20 @@
-# A boxy late-80s sedan, the city's abandoned cars made drivable: a floor pan (the chassis),
-# two side skins, a hood, a trunk lid, a roof on four pillars, glass front and rear, two seats
-# and two bumpers, every piece a body welded to the floor and torn off when the weld carries
-# more than its rating. The front bumper is a crash box. The paint panels (sides, hood, trunk,
-# roof) take each car's own colour in the game.
+# A boxy late-80s sedan, the city's abandoned cars made drivable (D-25: crumple zones). A floor
+# pan (the chassis) carries the cabin: the sides behind the doors, a roof on four pillars,
+# glass front and rear, two seats. The doors hang on hinges at their front edges, latched;
+# hit hard enough the latch lets go and the door swings. The nose stands ahead of the floor
+# and the tail behind it on crush mounts that give at a steady force and stay crushed: the
+# bumper, grille, headlights, engine and front wings; the rear bumper, tail and rear quarters.
+# The bonnet is two halves on hinges that bend and stay bent, its front edge pinned to the
+# grille, so the grille pushed back folds it up into a peak; the boot lid the same way at
+# the back. Every piece tears off when what holds it carries more than its rating. The paint
+# panels take each car's own colour in the game.
 name = "sedan"
 weld_window = 0.05
-about = "A late-80s sedan: about 1,050 kg, 220 N·m, rear drive, five gears, its body in 17 pieces."
+about = "A late-80s sedan: about 1,130 kg, 220 N·m, rear drive, five gears, its body in 31 pieces, crumple zones front and back."
 
 [chassis]
-size = [1.6, 0.3, 4.2]           # the floor pan, full extents, metres
-mass = 880
+size = [1.6, 0.3, 3.3]           # the floor pan, full extents, metres (the nose and tail beyond it)
+mass = 760
 centre_of_mass = [0, -0.1, 0]
 colour = "dark"
 
@@ -38,37 +43,44 @@ reverse = [-3.2]
 final = 3.9
 
 # Panels: centres against the floor pan's centre (its top is at y = 0.15, its ends at
-# z = ±2.1; +X is the car's left), sizes full extents.
+# z = ±1.65; +X is the car's left), sizes full extents. `crush = [travel, force]`: metres a
+# nose piece can be pushed back (a tail piece forward), at newtons. `hinge`: a line through
+# `at` along `axis`, turning within `limits` (degrees) only under more than `bends` N·m, held
+# shut by a `latch` (newtons) if it has one. `pin`: a point held to an earlier panel.
+
+# --- the cabin ---
 [[panel]]
 id = "side_l"
-at = [0.83, 0.07, 0]
-size = [0.06, 0.45, 4.3]
-mass = 30
+at = [0.83, 0.07, -0.575]
+size = [0.06, 0.45, 1.25]
+mass = 14
 breaks = 30000
 colour = "maroon"
 
 [[panel]]
 id = "side_r"
-at = [-0.83, 0.07, 0]
-size = [0.06, 0.45, 4.3]
-mass = 30
+at = [-0.83, 0.07, -0.575]
+size = [0.06, 0.45, 1.25]
+mass = 14
 breaks = 30000
 colour = "maroon"
 
 [[panel]]
-id = "hood"
-at = [0, 0.3, 1.5]
-size = [1.66, 0.05, 1.2]
-mass = 14
-breaks = 8000
+id = "door_l"
+at = [0.83, 0.07, 0.625]
+size = [0.06, 0.45, 1.1]
+mass = 20
+breaks = 22000
+hinge = { at = [0.83, 0.07, 1.18], axis = [0, 1, 0], limits = [-70, 0], bends = 6, latch = 7000 }
 colour = "maroon"
 
 [[panel]]
-id = "trunk"
-at = [0, 0.3, -1.65]
-size = [1.66, 0.05, 1.0]
-mass = 12
-breaks = 7000
+id = "door_r"
+at = [-0.83, 0.07, 0.625]
+size = [0.06, 0.45, 1.1]
+mass = 20
+breaks = 22000
+hinge = { at = [-0.83, 0.07, 1.18], axis = [0, 1, 0], limits = [0, 70], bends = 6, latch = 7000 }
 colour = "maroon"
 
 [[panel]]
@@ -128,23 +140,6 @@ breaks = 8000
 colour = "maroon"
 
 [[panel]]
-id = "front_bumper"
-at = [0, -0.05, 2.18]
-size = [1.75, 0.18, 0.12]
-mass = 20
-breaks = 50000
-crush = [0.35, 35000]
-colour = "steel"
-
-[[panel]]
-id = "rear_bumper"
-at = [0, -0.05, -2.18]
-size = [1.75, 0.18, 0.12]
-mass = 18
-breaks = 15000
-colour = "steel"
-
-[[panel]]
 id = "seat_l"
 at = [0.38, -0.045, -0.15]
 size = [0.5, 0.15, 0.5]
@@ -175,3 +170,150 @@ size = [0.5, 0.45, 0.08]
 mass = 6
 breaks = 12000
 colour = "black"
+
+# --- the nose ---
+[[panel]]
+id = "front_bumper"
+at = [0, -0.05, 2.18]
+size = [1.75, 0.18, 0.12]
+mass = 20
+breaks = 50000
+crush = [0.45, 30000]
+colour = "steel"
+
+[[panel]]
+id = "grille"
+at = [0, 0.13, 2.11]
+size = [1.4, 0.26, 0.05]
+mass = 5
+breaks = 9000
+crush = [0.5, 6000]
+colour = "black"
+
+[[panel]]
+id = "headlight_l"
+at = [0.55, 0.21, 2.12]
+size = [0.34, 0.09, 0.04]
+mass = 1.5
+breaks = 1200
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+at = [-0.55, 0.21, 2.12]
+size = [0.34, 0.09, 0.04]
+mass = 1.5
+breaks = 1200
+colour = "steel"
+
+[[panel]]
+id = "engine"
+at = [0, 0.1, 1.75]
+size = [0.7, 0.38, 0.6]
+mass = 110
+breaks = 90000
+crush = [0.35, 90000]
+colour = "dark"
+
+[[panel]]
+id = "wing_l"
+at = [0.83, 0.07, 1.68]
+size = [0.06, 0.45, 0.95]
+mass = 8
+breaks = 14000
+crush = [0.45, 9000]
+colour = "maroon"
+
+[[panel]]
+id = "wing_r"
+at = [-0.83, 0.07, 1.68]
+size = [0.06, 0.45, 0.95]
+mass = 8
+breaks = 14000
+crush = [0.45, 9000]
+colour = "maroon"
+
+[[panel]]
+id = "bonnet_rear"
+at = [0, 0.32, 1.235]
+size = [1.62, 0.05, 0.57]
+tilt = [-4.0, 0, 0]
+mass = 8
+breaks = 20000
+hinge = { at = [0, 0.3, 0.95], axis = [1, 0, 0], limits = [-70, 0], bends = 150 }
+colour = "maroon"
+
+# (crowned 4 cm at the fold, so a push along it turns it there; its front edge behind the
+# grille's face, pinned to the grille's top)
+[[panel]]
+id = "bonnet_front"
+at = [0, 0.315, 1.79]
+size = [1.62, 0.05, 0.54]
+tilt = [5.3, 0, 0]
+mass = 7
+breaks = 16000
+on = "bonnet_rear"
+hinge = { at = [0, 0.34, 1.52], axis = [1, 0, 0], limits = [0, 150], bends = 120 }
+pin = { to = "grille", at = [0, 0.29, 2.06], breaks = 9000 }
+colour = "maroon"
+
+# --- the tail ---
+[[panel]]
+id = "rear_bumper"
+at = [0, -0.05, -2.18]
+size = [1.75, 0.18, 0.12]
+mass = 18
+breaks = 40000
+crush = [0.35, 25000]
+colour = "steel"
+
+[[panel]]
+id = "tail"
+at = [0, 0.2, -2.12]
+size = [1.5, 0.14, 0.04]
+mass = 4
+breaks = 6000
+crush = [0.45, 5000]
+colour = "black"
+
+[[panel]]
+id = "quarter_l"
+at = [0.83, 0.07, -1.675]
+size = [0.06, 0.45, 0.95]
+mass = 8
+breaks = 14000
+crush = [0.45, 9000]
+colour = "maroon"
+
+[[panel]]
+id = "quarter_r"
+at = [-0.83, 0.07, -1.675]
+size = [0.06, 0.45, 0.95]
+mass = 8
+breaks = 14000
+crush = [0.45, 9000]
+colour = "maroon"
+
+# The boot lid folds as the bonnet does: two halves, crowned 3 cm, hinged at the rear window
+# and in the middle, its back edge pinned to the tail, so the tail pushed in folds it up.
+[[panel]]
+id = "trunk_front"
+at = [0, 0.315, -1.3825]
+size = [1.62, 0.05, 0.466]
+tilt = [3.7, 0, 0]
+mass = 6
+breaks = 20000
+hinge = { at = [0, 0.3, -1.15], axis = [1, 0, 0], limits = [0, 70], bends = 150 }
+colour = "maroon"
+
+[[panel]]
+id = "trunk_rear"
+at = [0, 0.31, -1.8475]
+size = [1.62, 0.05, 0.467]
+tilt = [-4.9, 0, 0]
+mass = 6
+breaks = 16000
+on = "trunk_front"
+hinge = { at = [0, 0.33, -1.615], axis = [1, 0, 0], limits = [-150, 0], bends = 120 }
+pin = { to = "tail", at = [0, 0.29, -2.06], breaks = 9000 }
+colour = "maroon"
