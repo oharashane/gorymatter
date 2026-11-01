@@ -414,3 +414,27 @@ unmarked): "naturally the answer to almost everything is 'rethink'".
   gate and feedback.
 - **Drop (2):** the movement tricks (grapple, teleport, view flip, orientation snap) and the
   district.
+
+### D-18 · Rethinks, rounds one to four: hands and wand, body and death, creatures, the world reacting · owner's answers, 2026-10-31
+
+The vibe, in the owner's words after first playing the night block: "80s/90s retro futurism
+mixed with dystopian techno horror".
+
+- **Hands and tools.** Hands first; the wand is found later. Hands move things physically at
+  close range; the wand does everything else: a gravity beam grabs at a distance, hands near;
+  cutting is a wand spell (gmgof's sword becomes it); fire comes from a wand spell and from
+  things in the world (torches, lighters, fuel, burning barrels).
+- **Body and death.** One hit kills (D-17); you watch your body fall, then go back to watching
+  and choose a body to hop into. Short of death you can lose limbs and keep going, burn, be
+  grabbed and carried, and be knocked down and get up. A body you hop out of gets its own
+  mind back.
+- **Creatures.** Zombies: slow shamblers, runners at moonset, crawlers, and they grab and bite.
+  Minds: try scripts driving learned bodies, learned deciding, and agents for special
+  characters, and keep what feels best. Huge spiders: car-sized hunters that climb anything,
+  hate light and string webs. Lures (bacon): eventually, pinned for now.
+- **The world reacting.** Colour: dead neon (grey buildings, faded colour on signs and cars).
+  Fire spreads by material and burns out to char; lights can be broken; moving lights light
+  the world; power can be switched, a generator feeding a block. Gore: slapstick. Corpses and
+  wreckage stay until the world is reset.
+
+Open: what counts as a killing hit, when limbs can be lost and knock-downs survived.
