@@ -2472,6 +2472,23 @@ impl Game {
 }
 
 // ---------------------------------------------------------------- the network
+/// The game design document (a Claude Docs artifact, private to the owner).
+const DESIGN_URL: &str = "https://claude.ai/artifact/8uwtiav1W8ZXpcdCnqCbx2";
+
+/// The way in to everything: the game, the lab, the design, the first prototype.
+const HUB: &str = r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gory Matter</title><style>
+:root{color-scheme:dark}body{margin:0;background:#07080c;color:#d8dce6;font:16px/1.45 system-ui,sans-serif;padding:32px 16px}
+main{max-width:560px;margin:0 auto}h1{font-size:28px;letter-spacing:.06em;margin:0 0 4px;color:#9fe8ff}p{color:#8a90a0;margin:0 0 24px}
+a{display:block;padding:16px 18px;margin:0 0 12px;border:1px solid #23283a;border-radius:10px;color:#e8ecf4;text-decoration:none;background:#0d1018}
+a:hover{border-color:#4fb8e8}a small{display:block;color:#8a90a0;margin-top:2px}
+</style></head><body><main><h1>GORY MATTER</h1><p>Moonset block, the lab, the design.</p>
+<a href="/">Play<small>The night block: drive, the wand, zombies (desktop browser)</small></a>
+<a href="/lab/">The lab<small>Recorded physics demos and learned motion, replayed</small></a>
+<a href="/design">The design<small>The game design document (Claude Docs)</small></a>
+<a href="/prototypes/moonset-block.html">The first prototype<small>Moonset block, lights only</small></a>
+</main></body></html>"#;
+
 fn serve(listener: TcpListener, cmds: Sender<Cmd>, page: PathBuf) {
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
@@ -2491,21 +2508,46 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
     }
     let _ = stream.read(&mut buf);
     let path = head.split_whitespace().nth(1).unwrap_or("/");
-    let (status, body, kind) = if path == "/" || path.starts_with("/?") {
-        match std::fs::read(page) {
-            Ok(b) => ("200 OK", b, "text/html; charset=utf-8"),
-            Err(e) => (
-                "500 Internal Server Error",
-                e.to_string().into_bytes(),
-                "text/plain",
-            ),
-        }
-    } else {
-        ("404 Not Found", b"not here".to_vec(), "text/plain")
+    let path = path.split('?').next().unwrap_or("/");
+    // Everything gorymatter shows, from one place (D-22): the game, the lab's replay player
+    // and its replays, the prototypes, and a way to the design document.
+    let demo = page
+        .ancestors()
+        .nth(4)
+        .map(|r| r.join("demo"))
+        .unwrap_or_default();
+    // a plain file name only: nothing that climbs out of its directory
+    let plain = |name: &str| {
+        !name.is_empty() && !name.contains("..") && !name.contains('/') && !name.starts_with('.')
     };
+    let kind_of = |name: &str| match name.rsplit('.').next() {
+        Some("html") => "text/html; charset=utf-8",
+        Some("json") => "application/json",
+        Some("jsonl") | Some("txt") => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    };
+    let file = |p: PathBuf, kind: &'static str| match std::fs::read(&p) {
+        Ok(b) => ("200 OK", b, kind, None),
+        Err(_) => ("404 Not Found", b"not here".to_vec(), "text/plain", None),
+    };
+    let (status, body, kind, location): (&str, Vec<u8>, &str, Option<&str>) = match path {
+        "/" => file(page.to_path_buf(), "text/html; charset=utf-8"),
+        "/hub" | "/hub/" => ("200 OK", HUB.as_bytes().to_vec(), "text/html; charset=utf-8", None),
+        "/design" | "/design/" => ("302 Found", Vec::new(), "text/plain", Some(DESIGN_URL)),
+        "/lab" => ("302 Found", Vec::new(), "text/plain", Some("/lab/")),
+        "/lab/" => file(demo.join("player/index.html"), "text/html; charset=utf-8"),
+        p if p.starts_with("/lab/") && plain(&p[5..]) => {
+            file(demo.join("replays").join(&p[5..]), kind_of(&p[5..]))
+        }
+        p if p.starts_with("/prototypes/") && plain(&p[12..]) => {
+            file(demo.join("prototypes").join(&p[12..]), kind_of(&p[12..]))
+        }
+        _ => ("404 Not Found", b"not here".to_vec(), "text/plain", None),
+    };
+    let location = location.map_or(String::new(), |l| format!("Location: {l}\r\n"));
     let _ = write!(
         stream,
-        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n{location}Cache-Control: no-store\r\nConnection: close\r\n\r\n",
         body.len()
     );
     let _ = stream.write_all(&body);
