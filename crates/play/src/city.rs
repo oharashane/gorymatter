@@ -33,6 +33,65 @@ impl Rng {
     }
 }
 
+/// The ring highway round the town (the owner, 2026-11-01: close the boundary, "a small
+/// highway loop that goes around the town and then maybe a concrete barrier around that"): a
+/// verge `HW_VERGE` m wide beyond the town's outer streets, then the road, `HW_WIDTH` m (a
+/// 2 m shoulder, two 3.5 m lanes, a 1 m median painted double yellow, two lanes, a 2.5 m
+/// shoulder), its corners round about points `HW_CORNER` m out along each diagonal (38 m at
+/// its inner edge), a Jersey barrier on its outer edge, and `HW_WALL_GAP` m beyond that a
+/// concrete sound wall `HW_WALL_HEIGHT` m high that closes the world; above the wall, unseen,
+/// a fence up to `HW_FENCE` m that nothing thrown gets over.
+pub const HW_VERGE: f32 = 14.0;
+pub const HW_WIDTH: f32 = 19.5;
+pub const HW_CORNER: f32 = 110.0;
+pub const HW_WALL_GAP: f32 = 5.0;
+pub const HW_WALL_HEIGHT: f32 = 6.0;
+pub const HW_FENCE: f32 = 40.0;
+/// The Jersey barrier: its foot and its upright, (width, top) each, metres.
+pub const HW_BARRIER: [(f32, f32); 2] = [(0.62, 0.32), (0.26, 0.92)];
+
+/// The ring `d` m out from the highway's inner edge (`h0` m from the middle), round
+/// anticlockwise seen from above from the +x side: each side's straight, then the corner
+/// after it, in pieces of about `straight` m and `arc` m. Each piece: its two ends and the
+/// outward direction at its middle.
+pub fn ring(h0: f32, d: f32, straight: f32, arc: f32) -> Vec<(Vec3, Vec3, Vec3)> {
+    use std::f32::consts::FRAC_PI_2;
+    let (c, l) = (HW_CORNER, h0 + d);
+    let r = l - c;
+    let mut out = Vec::new();
+    for k in 0..4 {
+        let (n, t) = side(k);
+        let m = ((2.0 * c) / straight).ceil().max(1.0) as usize;
+        for i in 0..m {
+            let s0 = -c + 2.0 * c * i as f32 / m as f32;
+            let s1 = -c + 2.0 * c * (i + 1) as f32 / m as f32;
+            out.push((n * l + t * s0, n * l + t * s1, n));
+        }
+        let centre = (n + t) * c;
+        let a0 = k as f32 * FRAC_PI_2;
+        let m = ((r * FRAC_PI_2) / arc).ceil().max(1.0) as usize;
+        let at = |b: f32| centre + Vec3::new(b.cos(), 0.0, b.sin()) * r;
+        for i in 0..m {
+            let b0 = a0 + FRAC_PI_2 * i as f32 / m as f32;
+            let b1 = a0 + FRAC_PI_2 * (i + 1) as f32 / m as f32;
+            let bm = (b0 + b1) / 2.0;
+            out.push((at(b0), at(b1), Vec3::new(bm.cos(), 0.0, bm.sin())));
+        }
+    }
+    out
+}
+
+/// Side `k` of the ring (0: +x, then anticlockwise): its outward direction and the way along
+/// it the ring runs, exactly.
+fn side(k: usize) -> (Vec3, Vec3) {
+    match k % 4 {
+        0 => (Vec3::X, Vec3::Z),
+        1 => (Vec3::Z, -Vec3::X),
+        2 => (-Vec3::X, -Vec3::Z),
+        _ => (-Vec3::Z, Vec3::X),
+    }
+}
+
 /// The sidewalk's height above the road, and the width of the slope its edge is.
 pub const KERB_HEIGHT: f32 = 0.15;
 pub const KERB_SLOPE: f32 = 0.4;
@@ -188,6 +247,16 @@ pub struct City {
     /// The burnt-out and police cars, which stay put: where each stands and its yaw.
     #[serde(skip)]
     pub wrecks: Vec<(Vec3, f32)>,
+    /// How many of `parts` and of `lights` are the town's (0: all of them); the rest are
+    /// the highway and the walls around it.
+    #[serde(skip)]
+    pub town_parts: usize,
+    #[serde(skip)]
+    pub town_lights: usize,
+    /// Boxes that only collide, never drawn: the fence above the sound wall (centre, half
+    /// sizes, rotation).
+    #[serde(skip)]
+    pub fences: Vec<([f32; 3], [f32; 3], [f32; 4])>,
 }
 
 /// Whether two cars' footprints overlap: rectangles 4.8 by 2 m (a car with a little room),
@@ -420,6 +489,227 @@ impl Gen {
                 sides: 8,
                 s: s.into(),
             });
+        }
+    }
+    /// A box along a piece `a`-`b` of the ring, `width` m across it, from `y0` to `y1` up,
+    /// its ends `over` m past the piece's (so a corner's pieces close up).
+    #[allow(clippy::too_many_arguments)]
+    fn along(&mut self, a: Vec3, b: Vec3, width: f32, y0: f32, y1: f32, over: f32, s: &str) {
+        let u = b - a;
+        let q = Quat::from_rotation_y((-u.z).atan2(u.x));
+        let mid = (a + b) / 2.0 + Vec3::Y * ((y0 + y1) / 2.0);
+        self.rbox(
+            mid,
+            [u.length() / 2.0 + over, (y1 - y0) / 2.0, width / 2.0],
+            q,
+            s,
+        );
+    }
+    /// A painted line `w` m wide on the road along a piece `a`-`b`.
+    fn line(&mut self, a: Vec3, b: Vec3, w: f32, s: &str) {
+        let u = b - a;
+        let v = Vec3::new(u.z, 0.0, -u.x).normalize_or_zero() * w;
+        let p0 = a - v / 2.0 + Vec3::Y * 0.03;
+        self.c.parts.push(Part::Quad {
+            p0: p0.into(),
+            u: u.into(),
+            v: v.into(),
+            n: [0.0, 1.0, 0.0],
+            s: s.into(),
+            cell: 9.0,
+        });
+    }
+    /// A solid line `d` m out from the highway's inner edge, `w` wide; with `breaks`, left
+    /// out where a street comes in. A straight's pieces are joined into one.
+    #[allow(clippy::too_many_arguments)]
+    fn ring_line(&mut self, h0: f32, d: f32, w: f32, s: &str, breaks: Option<(f32, &[f32], f32)>) {
+        let mouth = |m: Vec3| {
+            breaks.is_some_and(|(half, streets, st)| {
+                streets.iter().any(|&sv| {
+                    ((m.z - sv).abs() < st / 2.0 && m.x.abs() > half)
+                        || ((m.x - sv).abs() < st / 2.0 && m.z.abs() > half)
+                })
+            })
+        };
+        let mut run: Option<(Vec3, Vec3, Vec3)> = None;
+        for (a, b, n) in ring(h0, d, 1.0, 4.0) {
+            if mouth((a + b) / 2.0) {
+                if let Some((p, q, _)) = run.take() {
+                    self.line(p, q, w, s);
+                }
+                continue;
+            }
+            run = match run {
+                Some((p, q, rn)) if q.distance(a) < 1e-3 && rn == n => Some((p, b, n)),
+                Some((p, q, _)) => {
+                    self.line(p, q, w, s);
+                    Some((a, b, n))
+                }
+                None => Some((a, b, n)),
+            };
+        }
+        if let Some((p, q, _)) = run {
+            self.line(p, q, w, s);
+        }
+    }
+    /// The ring highway, its barrier, the sound wall and the fence above it (see `HW_WIDTH`),
+    /// round a town `half` m from its middle to the outer edge of its outer streets, which
+    /// (`streets`, `st` m wide) run on out to it as flat junctions. Built last, after the town,
+    /// so the town is as it was.
+    fn highway(&mut self, half: f32, streets: &[f32], st: f32) {
+        self.c.town_parts = self.c.parts.len();
+        self.c.town_lights = self.c.lights.len();
+        let h0 = half + HW_VERGE;
+        let c = HW_CORNER;
+        let r_in = h0 - c;
+        // the verge, dirt, along the straights, but for where the streets cross it
+        for k in 0..4 {
+            let (n, t) = side(k);
+            let mut cuts: Vec<f32> = vec![-c];
+            for &sv in streets.iter().filter(|sv| sv.abs() < c) {
+                cuts.push(sv - st / 2.0);
+                cuts.push(sv + st / 2.0);
+            }
+            cuts.push(c);
+            for pair in cuts.chunks(2) {
+                let (p, q) = (n * half + t * pair[0], n * h0 + t * pair[1]);
+                self.flat(
+                    p.x.min(q.x),
+                    p.z.min(q.z),
+                    p.x.max(q.x),
+                    p.z.max(q.z),
+                    0.02,
+                    "dirt",
+                    3.0,
+                );
+            }
+        }
+        // the streets run on out: their middle's dashes, and a line where they meet it
+        for &sv in streets {
+            let reach = if sv.abs() <= c {
+                h0
+            } else {
+                c + (r_in * r_in - (sv.abs() - c).powi(2)).max(0.0).sqrt()
+            };
+            for end in [-1.0f32, 1.0] {
+                let mut v = half;
+                while v + 3.0 < reach - 2.0 {
+                    let (a, b) = (end * v, end * (v + 3.0));
+                    self.flat(a.min(b), sv - 0.08, a.max(b), sv + 0.08, 0.03, "paint", 9.0);
+                    self.flat(sv - 0.08, a.min(b), sv + 0.08, a.max(b), 0.03, "paint", 9.0);
+                    v += 6.0;
+                }
+                let (a, b) = (end * (reach - 1.2), end * (reach - 0.7));
+                let w = st / 2.0 - 1.0;
+                self.flat(a.min(b), sv - w, a.max(b), sv + w, 0.03, "stripe", 9.0);
+                self.flat(sv - w, a.min(b), sv + w, a.max(b), 0.03, "stripe", 9.0);
+            }
+        }
+        // the lines: the edges (the inner one broken where streets come in), the median's
+        // double yellow, and dashes between the lanes
+        self.ring_line(h0, 2.0, 0.15, "stripe", Some((half, streets, st)));
+        self.ring_line(h0, HW_WIDTH - 2.5, 0.15, "stripe", None);
+        self.ring_line(h0, 9.15, 0.12, "paint", None);
+        self.ring_line(h0, 9.85, 0.12, "paint", None);
+        for d in [5.5, 13.5] {
+            for (i, (a, b, _)) in ring(h0, d, 3.0, 3.0).into_iter().enumerate() {
+                if i % 4 == 0 {
+                    self.line(a, b, 0.13, "stripe");
+                }
+            }
+        }
+        // the Jersey barrier on the outer edge: its foot and its upright
+        let foot = HW_BARRIER[0].0;
+        for (a, b, _) in ring(h0, HW_WIDTH + foot / 2.0, 2.0 * c, 3.5) {
+            self.along(a, b, foot, 0.0, HW_BARRIER[0].1, 0.04, "concrete");
+            self.along(
+                a,
+                b,
+                HW_BARRIER[1].0,
+                HW_BARRIER[0].1,
+                HW_BARRIER[1].1,
+                0.04,
+                "concrete",
+            );
+        }
+        // the sound wall beyond it, capped, on posts; and the fence above it
+        let wall_d = HW_WIDTH + foot + HW_WALL_GAP + 0.2;
+        for (a, b, _) in ring(h0, wall_d, 2.0 * c, 4.0) {
+            self.along(a, b, 0.4, 0.0, HW_WALL_HEIGHT, 0.06, "concrete");
+            self.along(
+                a,
+                b,
+                0.6,
+                HW_WALL_HEIGHT,
+                HW_WALL_HEIGHT + 0.15,
+                0.06,
+                "concrete",
+            );
+            let u = b - a;
+            let q = Quat::from_rotation_y((-u.z).atan2(u.x));
+            let mid = (a + b) / 2.0 + Vec3::Y * ((HW_WALL_HEIGHT + HW_FENCE) / 2.0);
+            self.c.fences.push((
+                mid.into(),
+                [
+                    u.length() / 2.0 + 0.06,
+                    (HW_FENCE - HW_WALL_HEIGHT) / 2.0,
+                    0.2,
+                ],
+                [q.x, q.y, q.z, q.w],
+            ));
+        }
+        for (a, _, _) in ring(h0, wall_d - 0.25, 12.0, 12.0) {
+            self.bx(
+                a.x - 0.25,
+                0.0,
+                a.z - 0.25,
+                a.x + 0.25,
+                HW_WALL_HEIGHT + 0.3,
+                a.z + 0.25,
+                "metal",
+                3.0,
+            );
+        }
+        // sodium lamps behind the barrier, their arms out over the road
+        for (a, _, n) in ring(h0, HW_WIDTH + foot + 1.0, 44.0, 44.0) {
+            self.bx(
+                a.x - 0.12,
+                0.0,
+                a.z - 0.12,
+                a.x + 0.12,
+                9.9,
+                a.z + 0.12,
+                "metal",
+                3.0,
+            );
+            let head = a - n * 2.8;
+            self.along(a, head, 0.12, 9.72, 9.86, 0.0, "metal");
+            self.e_box(
+                STEADY,
+                head.x - 0.3,
+                9.56,
+                head.z - 0.3,
+                head.x + 0.3,
+                9.7,
+                head.z + 0.3,
+                "#ffd9a0",
+            );
+            self.light(
+                head.x,
+                9.45,
+                head.z,
+                "#ff9a3c",
+                2.3,
+                26.0,
+                STEADY,
+                Lo {
+                    dir: Some([0.0, -1.0, 0.0]),
+                    co: 0.22,
+                    ci: 0.72,
+                    halo: Some(5.0),
+                    ..Lo::default()
+                },
+            );
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -2010,6 +2300,7 @@ pub fn generate(seed: u32) -> City {
     }
     cars.push(car1);
     g.c.cars = cars;
+    g.highway(half, &streets, ST);
     g.c
 }
 
@@ -2049,6 +2340,82 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A fingerprint of the town: its parts and lights (those before the highway), cars,
+    /// wrecks, crates, parked vehicles and spawn, FNV-1a over their JSON and debug text.
+    fn town_print(c: &City) -> u64 {
+        let np = if c.town_parts == 0 {
+            c.parts.len()
+        } else {
+            c.town_parts
+        };
+        let nl = if c.town_lights == 0 {
+            c.lights.len()
+        } else {
+            c.town_lights
+        };
+        let text = format!(
+            "{}{}{:?}{:?}{:?}{:?}{:?}",
+            serde_json::to_string(&c.parts[..np]).unwrap(),
+            serde_json::to_string(&c.lights[..nl]).unwrap(),
+            c.cars
+                .iter()
+                .map(|k| (k.at, k.yaw, &k.slot))
+                .collect::<Vec<_>>(),
+            c.wrecks,
+            c.crates,
+            c.parked
+                .iter()
+                .map(|p| (p.model, p.at, p.heading))
+                .collect::<Vec<_>>(),
+            c.spawn,
+        );
+        text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+            (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)
+        })
+    }
+
+    #[test]
+    fn the_town_is_as_it_was() {
+        // the prints of seeds 1987 and 7 before the highway was built round the town
+        for (seed, was) in [(1987, 0xe7bd_3e49_7ed6_c239u64), (7, 0xa700_9171_389c_a00a)] {
+            let c = generate(seed);
+            assert!(c.town_parts > 0 && c.parts.len() > c.town_parts);
+            assert_eq!(town_print(&c), was, "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn the_highway_rings_the_town_and_the_wall_closes_it() {
+        let c = generate(1987);
+        let h0 = c.half + HW_VERGE;
+        // the wall's inner face all the way round, never nearer the middle than the
+        // barrier's outer face, and the fence above it everywhere the wall is
+        let wall = ring(h0, HW_WIDTH + HW_BARRIER[0].0 + HW_WALL_GAP, 1.0, 1.0);
+        let r = |p: Vec3| {
+            // distance out from the rounded square through `p`'s side (or corner)
+            let (x, z) = (p.x.abs(), p.z.abs());
+            if x > HW_CORNER && z > HW_CORNER {
+                HW_CORNER + Vec3::new(x - HW_CORNER, 0.0, z - HW_CORNER).length()
+            } else {
+                x.max(z)
+            }
+        };
+        let want = h0 + HW_WIDTH + HW_BARRIER[0].0 + HW_WALL_GAP;
+        eprintln!(
+            "HIGHWAY: {} parts ({} the town's), {} lights ({} the town's), {} fence boxes; the wall's inner face {want:.2} m out",
+            c.parts.len(),
+            c.town_parts,
+            c.lights.len(),
+            c.town_lights,
+            c.fences.len()
+        );
+        assert!(wall.iter().all(|(a, _, _)| (r(*a) - want).abs() < 0.01));
+        let wall_d = HW_WIDTH + HW_BARRIER[0].0 + HW_WALL_GAP + 0.2;
+        assert_eq!(c.fences.len(), ring(h0, wall_d, 2.0 * HW_CORNER, 4.0).len());
+        // the ground the server lays (half + 60 each way) reaches past the wall
+        assert!(c.half + 60.0 > want + 0.4 + 10.0);
     }
 
     #[test]
