@@ -66,6 +66,7 @@ const CHUCK: f32 = 7.0;
 const CHUCK_MOST: f32 = 300.0;
 const YEET: f32 = 20.0;
 const YEET_MOST: f32 = 900.0;
+const THROW_GRACE: u64 = 20;
 /// The motorbike from the keyboard: W holds it at a city speed, and A/D build the lean up to
 /// a share of the rider's most, so a key press asks for a turn, not a fall. Full lean at full
 /// throttle laid the bike down at 74 km/h (2026-10-31); 60% at 45 km/h turned about 20° a
@@ -192,6 +193,8 @@ struct Player {
     /// What your hands hold, and the throws seen.
     held: Option<BodyId>,
     thrown: u32,
+    /// What the hands let go of last, and the tick they did.
+    released: Option<(BodyId, u64)>,
 }
 
 struct Game {
@@ -520,6 +523,7 @@ impl Game {
             eye: None,
             held: None,
             thrown: 0,
+            released: None,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         id
@@ -677,8 +681,40 @@ impl Game {
             pitch.sin(),
             -yaw.cos() * pitch.cos(),
         );
+        // A throw first, so it never matters whether the left button was let go before or
+        // after the right click: what you hold, or let go of in the last `THROW_GRACE` ticks, is
+        // thrown (the owner, 2026-10-31, as gmgof fixed it). A right click hurls (the yeet);
+        // with Shift it tosses (the chuck).
+        let throw = input.throws != self.players[k].thrown;
+        self.players[k].thrown = input.throws;
+        let recent = self.players[k]
+            .released
+            .filter(|(_, at)| self.tick.saturating_sub(*at) <= THROW_GRACE)
+            .map(|(b, _)| b);
+        if throw {
+            if let Some(body) = self.players[k].held.or(recent) {
+                self.players[k].held = None;
+                self.players[k].released = None;
+                if let Ok(b) = self.world.body(body) {
+                    let (vel, mass) = (Vec3::from(b.linear_velocity()), b.mass().unwrap_or(1.0));
+                    let (speed, most) = if input.run {
+                        (CHUCK, CHUCK_MOST)
+                    } else {
+                        (YEET, YEET_MOST)
+                    };
+                    let impulse = ((look * speed - vel) * mass).clamp_length_max(most);
+                    if let Ok(mut bm) = self.world.body_mut(body) {
+                        bm.activate();
+                        let _ = bm.add_impulse(impulse.into());
+                    }
+                }
+                return;
+            }
+        }
         if !input.grab {
-            self.players[k].held = None;
+            if let Some(b) = self.players[k].held.take() {
+                self.players[k].released = Some((b, self.tick));
+            }
         } else if self.players[k].held.is_none() {
             let ray = oxijolt::RayCast::new(v3(eye), (look * HAND_REACH).into());
             if let Ok(Some(hit)) = self.world.cast_ray(&ray, &QueryFilter::new()) {
@@ -691,8 +727,6 @@ impl Game {
                 }
             }
         }
-        let throw = input.throws != self.players[k].thrown;
-        self.players[k].thrown = input.throws;
         let Some(held) = self.players[k].held else {
             return;
         };
@@ -711,26 +745,14 @@ impl Game {
             self.players[k].held = None;
             return;
         }
-        let impulse = if throw {
-            self.players[k].held = None;
-            let (speed, most) = if input.run {
-                (YEET, YEET_MOST)
-            } else {
-                (CHUCK, CHUCK_MOST)
-            };
-            let want = (look * speed - vel) * mass;
-            want.clamp_length_max(most)
-        } else {
-            // a servo toward the hold point, as strong as a person
-            let want = ((target - pos) * 12.0).clamp_length_max(10.0);
-            ((want - vel) * mass + Vec3::Y * GRAVITY * mass * DT).clamp_length_max(HAND_FORCE * DT)
-        };
+        // a servo toward the hold point, as strong as a person
+        let want = ((target - pos) * 12.0).clamp_length_max(10.0);
+        let impulse =
+            ((want - vel) * mass + Vec3::Y * GRAVITY * mass * DT).clamp_length_max(HAND_FORCE * DT);
         if let Ok(mut bm) = self.world.body_mut(held) {
             bm.activate();
             let _ = bm.add_impulse(impulse.into());
-            if !throw {
-                let _ = bm.set_angular_velocity((spin * 0.85).into());
-            }
+            let _ = bm.set_angular_velocity((spin * 0.85).into());
         }
     }
 

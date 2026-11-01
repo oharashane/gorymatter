@@ -672,7 +672,7 @@ addEventListener('blur', () => keys.clear());
 const lockEl = $('lock');
 lockEl.addEventListener('click', () => { canvas.requestPointerLock && canvas.requestPointerLock(); });
 document.addEventListener('pointerlockchange', () => { lockEl.hidden = document.pointerLockElement === canvas; if (!lockEl.hidden) grabbing = false; });
-// the hands: hold the left button to grab what you look at, right button to throw (Shift: hurl)
+// the hands: hold the left button to grab what you look at; the right button hurls it (Shift: tosses)
 document.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) return;
   if (e.button === 0) grabbing = true;
@@ -811,7 +811,7 @@ function render(dt) {
         if (d < 4.0 && (!best || d < best.d)) best = { d, v };
       });
       if (best) text = `E · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : 'jeep')}`;
-      keysEl.textContent = 'WASD walk · mouse look · Shift run · Space jump · E get in · hold left mouse grab · right click throw (Shift hurls) · 1 2 3 colour';
+      keysEl.textContent = 'WASD walk · mouse look · Shift run · Space jump · E get in · hold left mouse grab · right click hurl (Shift tosses) · 1 2 3 colour';
       speedEl.hidden = true;
     } else if (me.mode === 1) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
