@@ -168,6 +168,25 @@ pub struct City {
     pub crates: Vec<Vec3>,
     #[serde(skip)]
     pub parked: Vec<Parked>,
+    /// The burnt-out and police cars, which stay put: where each stands and its yaw.
+    #[serde(skip)]
+    pub wrecks: Vec<(Vec3, f32)>,
+}
+
+/// Whether two cars' footprints overlap: rectangles 4.8 by 2 m (a car with a little room),
+/// long along the car's own x turned by its yaw, as the generator draws them.
+pub fn cars_touch(a: Vec3, a_yaw: f32, b: Vec3, b_yaw: f32) -> bool {
+    let axes = |yaw: f32| {
+        let (s, c) = yaw.sin_cos();
+        [Vec3::new(c, 0.0, -s), Vec3::new(s, 0.0, c)]
+    };
+    let (aa, ba) = (axes(a_yaw), axes(b_yaw));
+    let half = [2.4, 1.0];
+    let d = (b - a).with_y(0.0);
+    aa.iter().chain(ba.iter()).all(|n| {
+        let r = |ax: &[Vec3; 2]| half[0] * ax[0].dot(*n).abs() + half[1] * ax[1].dot(*n).abs();
+        d.dot(*n).abs() < r(&aa) + r(&ba)
+    })
 }
 
 fn rgb(hex: &str) -> [f32; 3] {
@@ -569,6 +588,7 @@ impl Gen {
             });
             return;
         }
+        self.c.wrecks.push((Vec3::new(x, y, z), yaw));
         self.rbox(Vec3::from(w([0.0, 0.66, 0.0])), [2.2, 0.32, 0.9], q, &s);
         let cabin = if cop {
             "copwhite"
@@ -1898,14 +1918,27 @@ pub fn generate(seed: u32) -> City {
                 .any(|c| (*c - at).with_y(0.0).length() < 3.5);
         !near_parked && !near_crates
     };
-    let cars: Vec<CarProp> = g.c.cars.iter().filter(|c| clear(c.at)).cloned().collect();
-    g.c.cars = cars;
-    // and one city car by the start, behind the bikes, facing up the street
-    g.c.cars.push(CarProp {
+    // One city car by the start, behind the bikes, facing up the street.
+    let car1 = CarProp {
         at: Vec3::new(kerb - 2.5, 0.0, sz + ST / 2.0 + 34.0),
         yaw: -std::f32::consts::FRAC_PI_2,
         slot: "car1".into(),
-    });
+    };
+    // The prototype drew its cars where they fell, two sometimes in one place; as bodies they
+    // would start inside each other and burst apart, so the later of two is left out.
+    let mut cars: Vec<CarProp> = Vec::new();
+    for c in &g.c.cars {
+        let touches = |o: &CarProp| cars_touch(c.at, c.yaw, o.at, o.yaw);
+        let on_wreck =
+            g.c.wrecks
+                .iter()
+                .any(|(w, y)| cars_touch(c.at, c.yaw, *w, *y));
+        if clear(c.at) && !touches(&car1) && !on_wreck && !cars.iter().any(touches) {
+            cars.push(c.clone());
+        }
+    }
+    cars.push(car1);
+    g.c.cars = cars;
     g.c
 }
 
@@ -1921,6 +1954,30 @@ mod tests {
         let mut s = Rng(1987);
         assert_eq!(a, (0..3).map(|_| s.next()).collect::<Vec<_>>());
         assert!(a.iter().all(|v| (0.0..1.0).contains(v)));
+    }
+
+    #[test]
+    fn no_car_starts_inside_another() {
+        for seed in [1987, 1, 2, 3, 42, 777, 2024] {
+            let c = generate(seed);
+            for (i, a) in c.cars.iter().enumerate() {
+                for b in &c.cars[i + 1..] {
+                    assert!(
+                        !cars_touch(a.at, a.yaw, b.at, b.yaw),
+                        "seed {seed}: cars at {} and {}",
+                        a.at,
+                        b.at
+                    );
+                }
+                for (w, y) in &c.wrecks {
+                    assert!(
+                        !cars_touch(a.at, a.yaw, *w, *y),
+                        "seed {seed}: car at {} on a wreck at {w}",
+                        a.at
+                    );
+                }
+            }
+        }
     }
 
     #[test]

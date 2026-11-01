@@ -667,6 +667,249 @@ function playersAt() {
   });
 }
 
+// ---------------------------------------------------------------- sound
+// All of it made live with Web Audio (no recordings): noise and oscillators through filters,
+// placed in the world with panners that follow the camera.
+let ac = null, master = null, noiseBuf = null;
+function startAudio() {
+  if (ac) { ac.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ac = new AC();
+  const comp = ac.createDynamicsCompressor();
+  master = ac.createGain(); master.gain.value = 0.7;
+  master.connect(comp); comp.connect(ac.destination);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  startLoops();
+}
+function panAt(at) {
+  const p = ac.createPanner();
+  p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 4; p.maxDistance = 120; p.rolloffFactor = 1.2;
+  p.positionX.value = at[0]; p.positionY.value = at[1]; p.positionZ.value = at[2];
+  p.connect(master);
+  setTimeout(() => p.disconnect(), 4000); // every sound placed with one is over by then
+  return p;
+}
+function noise(out, t0, dur, type, freq, q, gain, sweepTo) {
+  const src = ac.createBufferSource(); src.buffer = noiseBuf;
+  src.playbackRate.value = 0.8 + Math.random() * 0.4;
+  const f = ac.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t0); f.Q.value = q;
+  if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t0 + dur);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + Math.min(0.02, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f); f.connect(g); g.connect(out);
+  src.start(t0, Math.random() * 1.5); src.stop(t0 + dur + 0.05);
+}
+function tone(out, t0, dur, type, f0, f1, gain) {
+  const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t0);
+  if (f1) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+const SOUNDS = {
+  crash: (out, t, e) => { const k = Math.min(1, (e.dv || 2) / 8); noise(out, t, 0.6, 'lowpass', 900, 0.7, 0.9 * k + 0.2); tone(out, t, 0.5, 'sine', 70, 35, 0.8 * k + 0.2); noise(out, t + 0.02, 0.9, 'bandpass', 2400, 8, 0.25 * k); },
+  tear: (out, t) => { tone(out, t, 0.45, 'sawtooth', 1400, 260, 0.18); noise(out, t, 0.35, 'bandpass', 3000, 6, 0.35); tone(out, t + 0.05, 0.7, 'triangle', 620, 600, 0.12); },
+  cut: (out, t) => { noise(out, t, 0.22, 'bandpass', 900, 2, 0.6); noise(out, t + 0.03, 0.4, 'lowpass', 500, 1, 0.5); tone(out, t, 0.25, 'sine', 180, 60, 0.3); },
+  slash: (out, t) => { noise(out, t, 0.28, 'bandpass', 500, 3, 0.35, 2600); tone(out, t, 0.3, 'sawtooth', 220, 440, 0.05); },
+  strike: (out, t, e) => { noise(out, t, 0.18, 'lowpass', e.flesh ? 600 : 350, 1, 0.6); tone(out, t, 0.2, 'sine', 95, 50, 0.45); },
+  throw: (out, t, e) => { noise(out, t, e.hard ? 0.35 : 0.25, 'bandpass', 600, 2, e.hard ? 0.45 : 0.25, 1800); },
+  grab: (out, t) => { snarl(out, t, 1.0); },
+  bite: (out, t) => { for (let i = 0; i < 3; i++) noise(out, t + i * 0.07, 0.12, 'bandpass', 1400, 3, 0.7); tone(out, t, 1.2, 'sawtooth', 520, 180, 0.12); },
+  thrown: (out, t) => { noise(out, t, 0.3, 'lowpass', 400, 1, 0.7); tone(out, t, 0.3, 'sine', 80, 40, 0.5); },
+};
+function snarl(out, t, gain) {
+  const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(85 + Math.random() * 25, t);
+  const lfo = ac.createOscillator(); lfo.frequency.value = 7 + Math.random() * 5; const lg = ac.createGain(); lg.gain.value = 9; lfo.connect(lg); lg.connect(o.frequency);
+  const f1 = ac.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 650 + Math.random() * 200; f1.Q.value = 5;
+  const f2 = ac.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1150 + Math.random() * 200; f2.Q.value = 6;
+  const g = ac.createGain(); const dur = 0.9 + Math.random() * 0.8;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35 * gain, t + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(f1); o.connect(f2); f1.connect(g); f2.connect(g); g.connect(out);
+  o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+}
+function play(kind, e) {
+  if (!ac || !SOUNDS[kind]) return;
+  SOUNDS[kind](panAt(e.at), ac.currentTime + 0.01, e);
+}
+// the loops: the night's drone, the wand's hum, the beam's tone, your engine
+let loops = null;
+function startLoops() {
+  const loop = (type, freq, gain) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = freq; const g = ac.createGain(); g.gain.value = 0; o.connect(g); g.connect(master); o.start(); return { o, g, base: gain }; };
+  const wind = ac.createBufferSource(); wind.buffer = noiseBuf; wind.loop = true;
+  const wf = ac.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 280;
+  const wg = ac.createGain(); wg.gain.value = 0.05; wind.connect(wf); wf.connect(wg); wg.connect(master); wind.start();
+  const engF = ac.createBiquadFilter(); engF.type = 'lowpass'; engF.frequency.value = 900;
+  const engG = ac.createGain(); engG.gain.value = 0; engF.connect(engG); engG.connect(master);
+  const eng1 = ac.createOscillator(); eng1.type = 'sawtooth'; eng1.connect(engF); eng1.start();
+  const eng2 = ac.createOscillator(); eng2.type = 'square'; eng2.connect(engF); eng2.start();
+  loops = { wind: wg, hum1: loop('sine', 110, 0.05), hum2: loop('sine', 166, 0.03), blade: loop('sawtooth', 82, 0.03), beam: loop('sine', 330, 0.05), eng1, eng2, engG };
+}
+let stepDist = 0, lastFeet = null, groanAt = 0;
+function updateSound(me, dt) {
+  if (!ac || !loops) return;
+  const t = ac.currentTime, L = ac.listener;
+  const f = new T.Vector3(); camera.getWorldDirection(f);
+  const cp = camera.position;
+  if (L.positionX && Number.isFinite(cp.x + cp.y + cp.z + f.x + f.y + f.z)) { L.positionX.value = camera.position.x; L.positionY.value = camera.position.y; L.positionZ.value = camera.position.z; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
+  const set = (g, v) => g.gain.setTargetAtTime(v, t, 0.08);
+  const wand = me && me.mode === 0 && me.tool > 0;
+  set(loops.hum1.g, wand ? loops.hum1.base : 0); set(loops.hum2.g, wand ? loops.hum2.base : 0);
+  set(loops.blade.g, wand && me.tool === 2 ? loops.blade.base : 0);
+  set(loops.beam.g, wand && me.tool === 1 && me.held !== 0xffff ? loops.beam.base : 0);
+  if (wand && me.tool === 1 && me.held !== 0xffff) loops.beam.o.frequency.setTargetAtTime(300 + 60 * Math.sin(U.time.value * 6), t, 0.05);
+  // your engine, pitched by your speed
+  const driving = me && me.mode === 1;
+  const bike = driving && (vehicles[me.veh] || {}).model === 'motorbike';
+  const kmh = driving ? me.kmh : 0;
+  const base = bike ? 70 + kmh * 2.4 : 38 + kmh * 1.5;
+  loops.eng1.frequency.setTargetAtTime(base, t, 0.1); loops.eng2.frequency.setTargetAtTime(base * 0.5, t, 0.1);
+  set(loops.engG, driving ? 0.07 + Math.min(kmh, 90) / 900 : 0);
+  // footsteps, from how far you walk
+  // (strides lengthen with speed: about three steps a second walking or running)
+  if (me && me.mode === 0 && !Number.isNaN(me.feet[0])) {
+    let stride = 1.4;
+    if (lastFeet) { const d = Math.hypot(me.feet[0] - lastFeet[0], me.feet[2] - lastFeet[2]); if (d < 2) { stepDist += d; stride = Math.min(2.4, Math.max(0.8, 0.45 + 0.24 * d / Math.max(dt, 1e-3))); } }
+    lastFeet = me.feet.slice();
+    if (stepDist > stride) { stepDist = 0; const at = [me.feet[0], me.feet[1], me.feet[2]]; const out = panAt(at); noise(out, t, 0.09, 'lowpass', 500 + Math.random() * 300, 1, 0.22); noise(out, t, 0.04, 'highpass', 3000, 1, 0.04); }
+  } else lastFeet = null;
+  // now and then a zombie groans, from where one is
+  if (U.time.value > groanAt) {
+    groanAt = U.time.value + 2.5 + Math.random() * 5;
+    const near = [];
+    for (const o of objs.values()) if (o.mats[0] && o.mats[0].mesh && o.group.visible && camera.position.distanceTo(o.group.position) < 30) near.push(o.group.position);
+    if (near.length) { const p = near[Math.floor(Math.random() * near.length)]; snarl(panAt([p.x, p.y + 1.4, p.z]), t, 0.6); }
+  }
+}
+
+// ---------------------------------------------------------------- hits you can feel
+// Particles as small round drops, never bigger than a few pixels however close (sparks add
+// light; blood and dust do not), fogged like everything else; blood that lands leaves a stain;
+// the screen shakes for crashes and kicks for your own hits; the sword leaves a streak of light.
+const MAXP = 3000;
+const pointVS = `attribute vec3 pcol; attribute float psize; uniform float uScale, uFog; varying vec3 vC;
+void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+  float d = -mv.z; vC = pcol * exp(-uFog * uFog * d * d); gl_PointSize = clamp(psize * uScale / max(d, 0.01), 1.0, 9.0); }`;
+const pointFS = `varying vec3 vC; void main() { vec2 q = gl_PointCoord - 0.5; if (dot(q, q) > 0.25) discard; gl_FragColor = vec4(vC, 1.0); }`;
+function particleSet(additive) {
+  const g = new T.BufferGeometry();
+  const pos = new Float32Array(MAXP * 3), col = new Float32Array(MAXP * 3), size = new Float32Array(MAXP);
+  g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('pcol', new T.BufferAttribute(col, 3)); g.setAttribute('psize', new T.BufferAttribute(size, 1));
+  g.setDrawRange(0, 0);
+  const mat = new T.ShaderMaterial({ uniforms: { uScale: { value: 400 }, uFog: { value: FOG } }, vertexShader: pointVS, fragmentShader: pointFS, transparent: additive, depthWrite: !additive, blending: additive ? T.AdditiveBlending : T.NormalBlending });
+  const m = new T.Points(g, mat);
+  m.frustumCulled = false; scene.add(m);
+  return { m, g, pos, col, size, live: [] };
+}
+const sparks = particleSet(true), gore = particleSet(false);
+// opts: size (m), stain (leaves a mark where it lands), drag
+function burst(set, at, n, speed, dir, spread, color, life, grav, opts = {}) {
+  for (let i = 0; i < n && set.live.length < MAXP; i++) {
+    const v = new T.Vector3((Math.random() - 0.5) * 2, Math.random(), (Math.random() - 0.5) * 2).normalize().multiplyScalar(spread);
+    if (dir) v.add(new T.Vector3(dir[0], dir[1], dir[2]));
+    v.normalize().multiplyScalar(speed * (0.4 + Math.random() * 0.9));
+    const k = 0.75 + Math.random() * 0.5;
+    set.live.push({ p: new T.Vector3(at[0], at[1], at[2]), v, c: [color[0] * k, color[1] * k, color[2] * k], life: life * (0.6 + Math.random() * 0.6), age: 0, grav, size: (opts.size || 0.04) * (0.6 + Math.random() * 0.8), stain: opts.stain && Math.random() < 0.2, drag: opts.drag ?? 0.6 });
+  }
+}
+// stains: flat six-sided drops on the ground, lit once by the city's light where they land
+const MAXS = 600;
+const stains = new T.InstancedMesh(new T.CircleGeometry(1, 6), new T.MeshBasicMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), MAXS);
+// (the colours made before the first draw: three r149 does not rebuild the shader for them after)
+stains.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAXS * 3), 3);
+stains.count = 0; stains.frustumCulled = false; scene.add(stains);
+let stainN = 0;
+const stainO = new T.Object3D(), stainLit = new T.Color(), stainC = new T.Color();
+function stain(x, z, r) {
+  const i = stainN++ % MAXS;
+  stainO.position.set(x, 0.012, z); stainO.rotation.set(-Math.PI / 2, 0, Math.random() * 6.3); stainO.scale.set(r, r * (0.7 + Math.random() * 0.6), 1);
+  stainO.updateMatrix(); stains.setMatrixAt(i, stainO.matrix);
+  lightAt(x, 0.5, z, stainLit).multiplyScalar(0.3);
+  stainC.setRGB(0.32, 0.015, 0.015).multiply(stainLit.addScalar(0.12));
+  stains.setColorAt(i, stainC);
+  stains.count = Math.min(stainN, MAXS);
+  stains.instanceMatrix.needsUpdate = true; stains.instanceColor.needsUpdate = true;
+}
+let shake = 0;
+const evCount = {};
+const BLOOD = [0.62, 0.02, 0.02], BLOOD_DARK = [0.34, 0.0, 0.0], SPARK = [1, 0.72, 0.3], DUST = [0.3, 0.28, 0.26];
+function onEvent(e) {
+  evCount[e.k] = (evCount[e.k] || 0) + 1;
+  play(e.k, e);
+  const near = camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2]));
+  const mine = e.by != null && e.by === you;
+  if (e.k === 'cut') {
+    const d = e.dir ? [e.dir[0] * 0.7, 0.7, e.dir[2] * 0.7] : [0, 1, 0];
+    burst(gore, e.at, 110, 4.5, d, 0.8, BLOOD, 1.6, 9.8, { size: 0.045, stain: true });
+    burst(gore, e.at, 40, 1.6, null, 1, BLOOD_DARK, 2.2, 9.8, { size: 0.06, stain: true });
+    burst(sparks, e.at, 25, 3, null, 1, [0.4, 0.85, 1], 0.25, 2, { size: 0.035 });
+  }
+  if (e.k === 'bite') burst(gore, e.at, 140, 3.5, [0, 1, 0], 1, BLOOD, 1.8, 9.8, { size: 0.05, stain: true });
+  if (e.k === 'tear') burst(sparks, e.at, 60, 6.5, null, 1, SPARK, 0.6, 6, { size: 0.035 });
+  if (e.k === 'crash') {
+    burst(sparks, e.at, Math.min(90, 15 + e.dv * 8), 6, null, 1, SPARK, 0.5, 6, { size: 0.035 });
+    burst(gore, e.at, 30, 1.5, [0, 0.4, 0], 1, DUST, 1.4, 0.6, { size: 0.09, drag: 2 });
+    if (near < 6) shake = Math.max(shake, Math.min(0.5, e.dv * 0.06));
+  }
+  if (e.k === 'strike') {
+    if (e.flesh) burst(gore, e.at, 35, 2.5, null, 1, BLOOD, 1.0, 9.8, { size: 0.04, stain: true });
+    else burst(gore, e.at, 14, 2, null, 1, DUST, 0.9, 3, { size: 0.06, drag: 1.5 });
+    burst(sparks, e.at, 12, 2.5, null, 1, [0.4, 0.85, 1], 0.2, 2, { size: 0.035 });
+  }
+  if ((e.k === 'cut' || e.k === 'strike' || (e.k === 'tear' && e.sword)) && mine) { shake = Math.max(shake, 0.05); bladeFlash = 1; }
+  if (e.k === 'thrown' && near < 6) shake = Math.max(shake, 0.35);
+}
+const tmpV = new T.Vector3();
+let bladeFlash = 0;
+function updateParticles(dt) {
+  for (const set of [sparks, gore]) {
+    let n = 0;
+    set.live = set.live.filter((q) => (q.age += dt) < q.life);
+    for (const q of set.live) {
+      q.v.y -= q.grav * dt; q.v.multiplyScalar(Math.max(0, 1 - q.drag * dt)); q.p.addScaledVector(q.v, dt);
+      if (q.p.y < 0.03) {
+        q.p.y = 0.03;
+        if (q.stain) { stain(q.p.x, q.p.z, q.size * (1 + Math.random() * 1.5)); q.stain = false; q.age = q.life; }
+        q.v.set(q.v.x * 0.3, 0, q.v.z * 0.3);
+      }
+      const fade = 1 - q.age / q.life;
+      set.pos[n * 3] = q.p.x; set.pos[n * 3 + 1] = q.p.y; set.pos[n * 3 + 2] = q.p.z;
+      set.col[n * 3] = q.c[0] * fade; set.col[n * 3 + 1] = q.c[1] * fade; set.col[n * 3 + 2] = q.c[2] * fade;
+      set.size[n] = q.size;
+      n++;
+    }
+    set.g.setDrawRange(0, n);
+    set.g.attributes.position.needsUpdate = true; set.g.attributes.pcol.needsUpdate = true; set.g.attributes.psize.needsUpdate = true;
+  }
+}
+// the sword's trail: where the blade's outer half was over the last tenth of a second, a
+// ribbon of light fading with age and toward the hilt
+const TRAIL = 16, TRAIL_MS = 100;
+const trailGeo = new T.BufferGeometry();
+trailGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(TRAIL * 2 * 3), 3));
+trailGeo.setAttribute('color', new T.BufferAttribute(new Float32Array(TRAIL * 2 * 3), 3));
+const trailIdx = [];
+for (let i = 0; i < TRAIL - 1; i++) { const a = i * 2; trailIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+trailGeo.setIndex(trailIdx);
+const trail = new T.Mesh(trailGeo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
+trail.frustumCulled = false; scene.add(trail);
+const trailPts = [];
+function updateTrail(slashing) {
+  const now = performance.now();
+  if (slashing) trailPts.unshift({ t: now, a: blade.localToWorld(new T.Vector3(0, 0.05, 0)), b: blade.localToWorld(new T.Vector3(0, 0.55, 0)) });
+  while (trailPts.length && (now - trailPts[trailPts.length - 1].t > TRAIL_MS || trailPts.length > TRAIL)) trailPts.pop();
+  const pos = trailGeo.attributes.position, col = trailGeo.attributes.color;
+  for (let i = 0; i < TRAIL; i++) {
+    const q = trailPts[Math.min(i, trailPts.length - 1)];
+    const k = q && i < trailPts.length ? 0.55 * (1 - (now - q.t) / TRAIL_MS) : 0;
+    if (q) { pos.setXYZ(i * 2, q.a.x, q.a.y, q.a.z); pos.setXYZ(i * 2 + 1, q.b.x, q.b.y, q.b.z); }
+    col.setXYZ(i * 2, 0, 0, 0);
+    col.setXYZ(i * 2 + 1, 0.35 * k, 0.8 * k, 1.0 * k);
+  }
+  pos.needsUpdate = true; col.needsUpdate = true;
+  trail.visible = trailPts.length > 1;
+}
+
 // ---------------------------------------------------------------- the connection
 let ws = null;
 function connect() {
@@ -686,6 +929,7 @@ function connect() {
       for (const id of m.remove) removeObj(id);
       for (const o of m.add) addObj(o);
       if (m.vehicles) vehicles = m.vehicles;
+      if (m.ev) for (const e of m.ev) onEvent(e);
     }
   };
   ws.onclose = () => { $('meta').textContent = 'disconnected: reload to rejoin'; };
@@ -695,7 +939,7 @@ function connect() {
 const keys = new Set();
 // No HUD in the game (D-19): the overlay is for testing, shown with H.
 let devOn = false;
-let yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, meMode = -1, grabbing = false, throws = 0, tools = 0, reel = 0;
+let yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, tools = 0, reel = 0;
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.repeat) return;
@@ -711,12 +955,12 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 const lockEl = $('lock');
-lockEl.addEventListener('click', () => { canvas.requestPointerLock && canvas.requestPointerLock(); });
+lockEl.addEventListener('click', () => { canvas.requestPointerLock && canvas.requestPointerLock(); startAudio(); });
 document.addEventListener('pointerlockchange', () => { lockEl.hidden = document.pointerLockElement === canvas; if (!lockEl.hidden) grabbing = false; });
 // the hands: hold the left button to grab what you look at; the right button hurls it (Shift: tosses)
 document.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) return;
-  if (e.button === 0) { grabbing = true; if (myTool === 2 && performance.now() - slashAt > 260) slashAt = performance.now(); }
+  if (e.button === 0) { grabbing = true; clicks++; if (myTool === 2) swing(); }
   if (e.button === 2) throws++;
 });
 document.addEventListener('mouseup', (e) => { if (e.button === 0) grabbing = false; });
@@ -733,7 +977,7 @@ function sendInput() {
   const k = (c) => keys.has(c);
   const f = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
   const s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
-  ws.send(JSON.stringify({ f, s, yaw, pitch, run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, throws, tool: tools, reel }));
+  ws.send(JSON.stringify({ f, s, yaw, pitch, run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, throws, clicks, tool: tools, reel }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -793,7 +1037,13 @@ const beamLine = new T.Line(beamGeo, new T.LineBasicMaterial({ color: 0x9fe8ff, 
 beamLine.frustumCulled = false; beamLine.visible = false;
 scene.add(beamLine);
 const tipW = new T.Vector3(), aimEnd = new T.Vector3(), fwd = new T.Vector3();
-let myTool = 0, slashAt = -1e9, deadT = 0, deadA = 0;
+let myTool = 0, slashAt = -1e9, slashNext = 0, deadT = 0, deadA = 0;
+// the swing as the server makes it: a click mid-swing swings again as soon as this one ends
+function swing() {
+  const now = performance.now();
+  if (now - slashAt > 250 && !slashNext) slashAt = now;
+  else if (!slashNext) slashNext = slashAt + 250;
+}
 const reach = new T.Raycaster(), centre = new T.Vector2(0, 0);
 const tmpP = new T.Vector3(), tmpQ = new T.Quaternion(), tmpE = new T.Euler(0, 0, 0, 'YXZ'), lookQ = new T.Quaternion(), offV = new T.Vector3();
 let frameN = 0;
@@ -853,11 +1103,13 @@ function render(dt) {
   const hasWand = me && me.mode === 0 && me.tool > 0;
   myTool = hasWand ? me.tool : 0;
   // the slash, as the server swings it: right to left in a quarter second
+  if (slashNext && performance.now() >= slashNext) { slashAt = slashNext; slashNext = 0; }
   const st = (performance.now() - slashAt) / 250;
   wand.rotation.set(0.55, 0.15, 0);
   if (myTool === 2 && st >= 0 && st <= 1) { wand.rotation.y = 0.15 + 1.2 - 2.4 * st; wand.rotation.x = 0.25; }
   wand.visible = !!hasWand;
   blade.visible = bladeGlow.visible = !!hasWand && me.tool === 2;
+  bladeGlow.material.opacity = 0.35 + 0.5 * bladeFlash; bladeFlash = Math.max(0, bladeFlash - dt * 5);
   tipLight.intensity = hasWand ? (me.tool === 2 ? 1.6 : 0.7) : 0;
   beamLine.visible = false;
   if (hasWand) {
@@ -937,9 +1189,14 @@ function render(dt) {
     }
     hint.textContent = text;
   }
+  updateSound(me, dt);
+  updateParticles(dt);
+  updateTrail(myTool === 2 && st >= 0 && st <= 1);
+  if (shake > 0.001) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; camera.rotation.z += (Math.random() - 0.5) * shake * 0.1; shake *= Math.pow(0.02, dt); }
   updateMoon();
   const v = channels(U.time.value);
   for (let k = 0; k < NCH; k++) { U.ch.value[k] = v[k]; emisMats[k].color.setScalar(v[k]); haloMats[k].uniforms.uK.value = v[k]; haloMats[k].uniforms.uFog.value = scene.fog.density; }
+  for (const p of [sparks, gore]) p.m.material.uniforms.uFog.value = scene.fog.density;
   for (const m of signMeshes) m.material.color.setScalar(v[m.userData.sign.ch]);
   if (crystal) { crystal.rotation.y += dt * 1.3; crystal.position.y = crystalAt[1] + Math.sin(U.time.value * 1.7) * 0.25; }
   renderer.render(scene, camera);
@@ -951,24 +1208,25 @@ function resize() {
   renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
   const scaleK = (Math.round(h * dpr) / 2) / Math.tan(T.MathUtils.degToRad(camera.fov / 2));
   haloMats.forEach((m) => { m.uniforms.uScale.value = scaleK; });
+  for (const p of [sparks, gore]) p.m.material.uniforms.uScale.value = scaleK;
 }
 addEventListener('resize', resize);
 let last = performance.now(), fpsAcc = 0, fpsN = 0;
 function frame(now) {
+  requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   U.time.value += dt;
   moonT = (moonT + dt / 300) % 1;
   render(dt);
   fpsAcc += dt; fpsN++;
   if (fpsAcc > 1) { $('fps').textContent = Math.round(fpsN / fpsAcc) + ' fps'; fpsAcc = 0; fpsN = 0; }
-  requestAnimationFrame(frame);
 }
 camera.position.set(0, 40, 120);
 camera.lookAt(0, 0, 0);
 resize();
 connect();
 requestAnimationFrame(frame);
-window.__play = { you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { grabbing = true; slashAt = performance.now(); setTimeout(() => { grabbing = false; }, 120); }, tool: () => tools++, wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyE') acts++; if (code === 'Space') jumps++; } };
+window.__play = { fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; swing(); }, tool: () => tools++, wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyE') acts++; if (code === 'Space') jumps++; } };
 
 })();
 </script>

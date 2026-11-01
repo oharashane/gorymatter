@@ -144,6 +144,9 @@ struct Input {
     /// Throws asked for (right clicks); `run` held at the click makes it a yeet.
     #[serde(default)]
     throws: u32,
+    /// Left clicks so far: the sword slashes once for each, however short the click.
+    #[serde(default)]
+    clicks: u32,
     /// Tool switches asked for (Q).
     #[serde(default)]
     tool: u32,
@@ -192,6 +195,9 @@ struct Veh {
     seat: Option<Seat>,
     /// The bike's asked-for lean, built up from the keys.
     lean: f32,
+    /// The chassis's velocity last tick, and ticks until another crash counts.
+    last_vel: Vec3,
+    bang_cool: u32,
 }
 
 /// The jeep driver's body and its weld.
@@ -255,7 +261,9 @@ struct Player {
     slash: u32,
     blade: Option<Vec<Vec3>>,
     struck: Vec<BodyId>,
-    grab_was: bool,
+    clicks: u32,
+    /// A click during a swing, to swing again when it ends.
+    queued: bool,
     /// Held by a zombie: how long, and where it holds you from.
     grabbed: f32,
     grabber: Option<Vec3>,
@@ -289,6 +297,9 @@ struct Game {
     pieces: Vec<h::Body>,
     /// Players' bodies where they died (they stay, D-18).
     corpses: Vec<h::Body>,
+    /// What happened since the last snapshot, for the clients' sounds and effects (D-14: every
+    /// run leaves an event log).
+    events: Vec<Value>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -497,6 +508,7 @@ impl Game {
             wand_obj: None,
             pieces: Vec::new(),
             corpses: Vec::new(),
+            events: Vec::new(),
         };
         // Crates: a metre on a side, 30 kg.
         let crate_shape = Shape::new_box(oxijolt::Vec3::new(0.5, 0.5, 0.5))?;
@@ -592,8 +604,9 @@ impl Game {
         let c = if let Some(a) = at {
             [a.x, a.y, a.z - 0.4]
         } else if std::env::var("PLAY_WAND_NEAR").is_ok() {
+            // beside the middle of the four places players start
             let s = self.city.spawn;
-            [s[0], s[1], s[2] + 2.0]
+            [s[0] + 1.35, s[1], s[2] + 2.0]
         } else {
             self.city.crystal.unwrap_or(self.city.spawn)
         };
@@ -725,6 +738,18 @@ impl Game {
         }
     }
 
+    fn event(&mut self, kind: &str, at: Vec3, more: Value) {
+        let mut e = json!({"k": kind, "at": [at.x, at.y, at.z]});
+        if let (Some(e), Value::Object(m)) = (e.as_object_mut(), more) {
+            e.extend(m);
+        }
+        self.events.push(e);
+    }
+
+    fn body_at(&self, b: BodyId) -> Vec3 {
+        pose(&self.world, b).map_or(Vec3::ZERO, |(p, _)| p)
+    }
+
     /// Zombies take hold of players they reach, and bite the ones they have held long enough.
     fn bites(&mut self) {
         let zombies: Vec<Vec3> = self
@@ -734,6 +759,7 @@ impl Game {
             .map(|z| State::read(&self.world, &z.body).pos[h::PELVIS])
             .collect();
         let mut bitten = Vec::new();
+        let mut grabs = Vec::new();
         for (k, p) in self.players.iter_mut().enumerate() {
             let Some(c) = p.character.and_then(|c| self.world.character(c).ok()) else {
                 p.grabbed = 0.0;
@@ -748,6 +774,9 @@ impl Game {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             match near {
                 Some((z, d)) if d < GRAB_RANGE || (p.grabber.is_some() && d < LET_GO) => {
+                    if p.grabber.is_none() {
+                        grabs.push(feet + Vec3::Y * 1.2);
+                    }
                     p.grabber = Some(z);
                     p.grabbed += DT;
                     if p.grabbed >= BITE_AFTER {
@@ -759,6 +788,9 @@ impl Game {
                     p.grabbed = (p.grabbed - 2.0 * DT).max(0.0);
                 }
             }
+        }
+        for at in grabs {
+            self.event("grab", at, json!({}));
         }
         for k in bitten {
             if let Err(e) = self.kill(k) {
@@ -778,6 +810,11 @@ impl Game {
             (Vec3::from(c.position()), Vec3::from(c.linear_velocity()))
         };
         let _ = self.world.remove_character(cid);
+        self.event(
+            "bite",
+            feet + Vec3::Y * 1.5,
+            json!({"id": self.players[k].id}),
+        );
         let spec = h::Spec::from_name("")?;
         let settings = h::settings_for(&spec, 1.0, true);
         let yaw = self.players[k].input.yaw;
@@ -974,6 +1011,8 @@ impl Game {
             driver: None,
             seat: None,
             lean: 0.0,
+            last_vel: Vec3::ZERO,
+            bang_cool: 0,
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -1080,7 +1119,8 @@ impl Game {
             slash: 0,
             blade: None,
             struck: Vec::new(),
-            grab_was: false,
+            clicks: 0,
+            queued: false,
             grabbed: 0.0,
             grabber: None,
         });
@@ -1152,7 +1192,32 @@ impl Game {
             eprintln!("play: step: {e}");
         }
         for slot in 0..self.vehs.len() {
-            let _torn = self.vehs[slot].built.break_welds(&mut self.world);
+            let torn = self.vehs[slot].built.break_welds(&mut self.world);
+            for (panel, _) in torn {
+                if let Some(b) = self.vehs[slot]
+                    .built
+                    .panels
+                    .iter()
+                    .find(|p| p.id == panel)
+                    .map(|p| p.body)
+                {
+                    let at = self.body_at(b);
+                    self.event("tear", at, json!({"panel": panel}));
+                }
+            }
+            // a crash: the chassis's speed changing more in a tick than driving does
+            let chassis = self.vehs[slot].built.chassis;
+            if let Ok(b) = self.world.body(chassis) {
+                let (v, at) = (Vec3::from(b.linear_velocity()), Vec3::from(b.position()));
+                let dv = (v - self.vehs[slot].last_vel).length();
+                self.vehs[slot].last_vel = v;
+                if self.vehs[slot].bang_cool > 0 {
+                    self.vehs[slot].bang_cool -= 1;
+                } else if dv > 1.2 {
+                    self.vehs[slot].bang_cool = 20;
+                    self.event("crash", at, json!({"dv": dv}));
+                }
+            }
             self.check_seat(slot);
         }
         for k in 0..self.players.len() {
@@ -1277,6 +1342,9 @@ impl Game {
             self.sword(k, eye, look);
             return;
         }
+        // clicks with the hands or the beam are not swings saved for the sword
+        self.players[k].clicks = input.clicks;
+        self.players[k].queued = false;
         let beam = self.players[k].wand == Some(Tool::Beam);
         let (reach, most) = if beam {
             (BEAM_REACH, BEAM_MOST)
@@ -1298,6 +1366,8 @@ impl Game {
                 self.players[k].held = None;
                 self.players[k].released = None;
                 self.players[k].latched = true;
+                let at = self.body_at(body);
+                self.event("throw", at, json!({"hard": beam || !input.run}));
                 if let Ok(b) = self.world.body(body) {
                     let (vel, mass) = (Vec3::from(b.linear_velocity()), b.mass().unwrap_or(1.0));
                     let (speed, most) = match (beam, input.run) {
@@ -1376,21 +1446,28 @@ impl Game {
     /// The sword's slash: the blade swept right to left, and what it passes through.
     fn sword(&mut self, k: usize, eye: Vec3, look: Vec3) {
         let input = self.players[k].input;
-        let pressed = input.grab && !self.players[k].grab_was;
-        self.players[k].grab_was = input.grab;
-        if pressed && self.players[k].slash == 0 {
+        // a click during a swing is kept, and swings as soon as this one ends
+        if input.clicks != self.players[k].clicks {
+            self.players[k].clicks = input.clicks;
+            self.players[k].queued = true;
+        }
+        if self.players[k].queued && self.players[k].slash == 0 {
+            self.players[k].queued = false;
             self.players[k].slash = SLASH_TICKS;
             self.players[k].struck.clear();
+            self.event("slash", eye, json!({"by": self.players[k].id}));
         }
         if self.players[k].slash == 0 {
             self.players[k].blade = None;
             return;
         }
         let t = 1.0 - self.players[k].slash as f32 / SLASH_TICKS as f32;
-        let flat = look.with_y(0.0).normalize_or_zero();
-        let right = Vec3::new(-flat.z, 0.0, flat.x);
-        let hand = eye + right * 0.25 - Vec3::Y * 0.25 + flat * 0.3;
-        let dir = (Quat::from_rotation_y(1.2 - 2.4 * t) * look - Vec3::Y * 0.15).normalize();
+        // across the view, as the sword is drawn swinging: about the eye's own up (the pitch
+        // stops short of straight up or down, so `right` is never zero)
+        let right = look.cross(Vec3::Y).normalize_or_zero();
+        let up = right.cross(look);
+        let hand = eye + right * 0.25 - up * 0.25 + look * 0.3;
+        let dir = (Quat::from_axis_angle(up, 1.2 - 2.4 * t) * look - up * 0.15).normalize();
         let points: Vec<Vec3> = (0..=8)
             .map(|i| hand + dir * (BLADE_FROM + (BLADE_TO - BLADE_FROM) * i as f32 / 8.0))
             .collect();
@@ -1415,13 +1492,14 @@ impl Game {
         self.players[k].slash -= 1;
         for (body, along) in hits {
             self.players[k].struck.push(body);
-            self.strike(body, along);
+            let by = self.players[k].id;
+            self.strike(body, along, by);
         }
     }
 
     /// The blade passes through `body`: a zombie loses the part, a vehicle the panel, and
     /// anything else loose is knocked along the swing.
-    fn strike(&mut self, body: BodyId, along: Vec3) {
+    fn strike(&mut self, body: BodyId, along: Vec3, by: u32) {
         if let Some((z, part)) = self.zombies.iter().enumerate().find_map(|(z, zb)| {
             zb.body
                 .parts
@@ -1429,11 +1507,22 @@ impl Game {
                 .position(|&p| p == body)
                 .map(|i| (z, i))
         }) {
+            let at = self.body_at(body);
+            if !matches!(part, h::PELVIS | h::ABDOMEN | h::CHEST) {
+                self.event(
+                    "cut",
+                    at,
+                    json!({"part": h::PARTS[part].name, "dir": [along.x, along.y, along.z], "by": by}),
+                );
+            } else {
+                self.event("strike", at, json!({"flesh": true, "by": by}));
+            }
             if let Err(e) = self.cut_zombie(z, part) {
                 eprintln!("play: cutting a zombie: {e}");
             }
             return;
         }
+        let mut cut_panel = None;
         for v in self.vehs.iter_mut() {
             if let Some(p) = v.built.panels.iter_mut().find(|p| p.body == body) {
                 if let Some(m) = p.weld.take() {
@@ -1443,9 +1532,16 @@ impl Game {
                     };
                     println!("play: the sword cut {} off a {}", p.id, v.model);
                 }
-                return;
+                cut_panel = Some(p.id.clone());
+                break;
             }
         }
+        let at = self.body_at(body);
+        if let Some(panel) = cut_panel {
+            self.event("tear", at, json!({"panel": panel, "sword": true, "by": by}));
+            return;
+        }
+        self.event("strike", at, json!({"by": by}));
         if let Ok(mut b) = self.world.body_mut(body) {
             if b.motion_type() == MotionType::Dynamic {
                 let mass = b.mass().unwrap_or(1.0);
@@ -1834,6 +1930,8 @@ impl Game {
             );
             let (body, obj) = (seat.body, seat.obj);
             self.vehs[slot].seat = None;
+            let at = self.body_at(body);
+            self.event("thrown", at, json!({}));
             if let Some(k) = self
                 .players
                 .iter()
@@ -1867,6 +1965,8 @@ impl Game {
             return;
         };
         println!("play: rider thrown from the motorbike");
+        let at = self.body_at(body);
+        self.event("thrown", at, json!({}));
         self.players[k].mode = Mode::Thrown {
             obj,
             body,
@@ -2006,7 +2106,7 @@ impl Game {
 
     /// Objects added or removed since the last call, as one message, or none.
     fn changes(&mut self) -> Option<String> {
-        if self.added.is_empty() && self.removed.is_empty() {
+        if self.added.is_empty() && self.removed.is_empty() && self.events.is_empty() {
             return None;
         }
         let added: Vec<Value> = self
@@ -2024,7 +2124,7 @@ impl Game {
             .map(|v| json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis)}))
             .collect();
         Some(
-            json!({"t": "objs", "add": added, "remove": removed, "vehicles": vehicles}).to_string(),
+            json!({"t": "objs", "add": added, "remove": removed, "vehicles": vehicles, "ev": std::mem::take(&mut self.events)}).to_string(),
         )
     }
 }
@@ -2192,6 +2292,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else if game.players.is_empty() {
             game.added.clear();
             game.removed.clear();
+            game.events.clear();
         }
         next += dt;
         let now = Instant::now();
@@ -2200,5 +2301,160 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else if now - next > Duration::from_millis(250) {
             next = now;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
+    /// looking at the zombie's middle.
+    fn face_to_face(ahead: f32) -> Game {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        g.players[0].wand = Some(Tool::Sword);
+        let feet = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .expect("the player stands");
+        g.spawn_zombie(feet - Vec3::Z * ahead, 0.0)
+            .expect("a zombie");
+        g.players[0].input.yaw = 0.0;
+        g.players[0].input.pitch = (1.0f32 - (HEIGHT - 0.18)).atan2(ahead);
+        for _ in 0..60 {
+            g.step();
+        }
+        g
+    }
+
+    fn slash_until_hit(g: &mut Game, slashes: u32) -> Vec<String> {
+        for _ in 0..slashes {
+            g.players[0].input.clicks += 1;
+            for _ in 0..SLASH_TICKS + 3 {
+                g.step();
+            }
+            let hits: Vec<String> = g
+                .events
+                .iter()
+                .filter(|e| e["k"] == "cut" || e["k"] == "strike")
+                .map(|e| e.to_string())
+                .collect();
+            if !hits.is_empty() {
+                return hits;
+            }
+        }
+        Vec::new()
+    }
+
+    #[test]
+    fn a_slash_hits_a_zombie_in_front() {
+        let mut g = face_to_face(0.9);
+        let hits = slash_until_hit(&mut g, 3);
+        assert!(
+            !hits.is_empty(),
+            "three slashes, no hit; events: {:?}",
+            g.events
+        );
+    }
+
+    /// Look at the newest zombie's middle.
+    fn aim(g: &mut Game) {
+        let z = State::read(&g.world, &g.zombies.last().expect("a zombie").body).pos[h::PELVIS];
+        let eye = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()) + Vec3::Y * (HEIGHT - 0.18))
+            .expect("the player stands");
+        let d = z + Vec3::Y * 0.15 - eye;
+        g.players[0].input.yaw = (-d.x).atan2(-d.z);
+        g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
+    }
+
+    #[test]
+    fn a_slash_looking_down_hits_a_crawler_at_your_feet() {
+        let mut g = face_to_face(2.0);
+        let z = g.zombies.len() - 1;
+        g.cut_zombie(z, h::THIGH_L).expect("a cut");
+        g.cut_zombie(z, h::THIGH_R).expect("a cut");
+        // it falls (crawlers lie still for now: the crawl work is parked), and you step up to it
+        for _ in 0..120 {
+            g.step();
+        }
+        let at = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+        let ticks = 120;
+        let cid = g.players[0].character.expect("the player stands");
+        let feet = Vec3::from(g.world.character(cid).expect("a character").position());
+        let stand = at + (feet - at).with_y(0.0).normalize() * 0.7;
+        g.world
+            .character_mut(cid)
+            .expect("a character")
+            .set_position(RVec3::new(stand.x, feet.y, stand.z))
+            .expect("moved");
+        for _ in 0..10 {
+            g.step();
+        }
+        let now = Vec3::from(g.world.character(cid).expect("a character").position());
+        let pelvis = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+        aim(&mut g);
+        assert!(
+            (pelvis - now).with_y(0.0).length() < 1.0,
+            "standing over it"
+        );
+        assert!(
+            g.players[0].input.pitch < -0.8,
+            "looking down at it: pitch {}",
+            g.players[0].input.pitch
+        );
+        g.events.clear();
+        for _ in 0..3 {
+            g.players[0].input.clicks += 1;
+            for _ in 0..SLASH_TICKS + 3 {
+                g.step();
+            }
+        }
+        let hits = g
+            .events
+            .iter()
+            .filter(|e| e["k"] == "cut" || e["k"] == "strike")
+            .count();
+        assert!(
+            hits > 0,
+            "crawled in after {ticks} ticks, pitch {:.2}; three slashes, no hit",
+            g.players[0].input.pitch
+        );
+    }
+
+    #[test]
+    fn a_slash_hits_a_zombie_holding_you() {
+        let mut g = face_to_face(1.6);
+        let mut ticks = 0;
+        while g.players[0].grabbed <= 0.0 && ticks < 600 {
+            aim(&mut g);
+            g.step();
+            ticks += 1;
+        }
+        assert!(g.players[0].grabbed > 0.0, "the zombie never took hold");
+        g.events.clear();
+        for _ in 0..3 {
+            g.players[0].input.clicks += 1;
+            for _ in 0..SLASH_TICKS + 3 {
+                aim(&mut g);
+                g.step();
+            }
+        }
+        let hits = g
+            .events
+            .iter()
+            .filter(|e| e["k"] == "cut" || e["k"] == "strike")
+            .count();
+        assert!(
+            hits > 0,
+            "held after {ticks} ticks; three slashes, no hit; events: {:?}",
+            g.events
+        );
     }
 }
