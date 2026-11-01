@@ -1831,12 +1831,12 @@ pub fn generate(seed: u32) -> City {
         },
         Parked {
             model: "motorbike",
-            at: Vec3::new(kerb + 0.3, 0.0, sz + ST / 2.0 + 25.0),
+            at: Vec3::new(kerb - 1.2, 0.0, sz + ST / 2.0 + 25.0),
             heading: 0.0,
         },
         Parked {
             model: "motorbike",
-            at: Vec3::new(kerb + 0.3, 0.0, sz + ST / 2.0 + 28.0),
+            at: Vec3::new(kerb - 4.2, 0.0, sz + ST / 2.0 + 25.0),
             heading: 0.0,
         },
     ];
@@ -1855,7 +1855,8 @@ pub fn generate(seed: u32) -> City {
     let mut r2 = Rng(seed ^ 0x9E37_79B9);
     for _ in 0..14 {
         let along = (r2.next() * 50.0 - 25.0) as f32;
-        let across = (r2.next() * 12.0 - 6.0) as f32;
+        // on the far half of the road, so the kerb lane the vehicles start in is clear
+        let across = (r2.next() * 5.0 - 6.0) as f32;
         crates.push(Vec3::new(sx + across, 0.5, sz + ST / 2.0 + 40.0 + along));
     }
     g.c.crates = crates;

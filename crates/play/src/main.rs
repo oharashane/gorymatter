@@ -51,6 +51,15 @@ const SEAT_TWIST: f32 = 3000.0;
 const STILL: f32 = 1.2;
 const STILL_FOR: f32 = 0.6;
 const THROWN_MOST: f32 = 6.0;
+/// The motorbike from the keyboard: W holds it at a city speed, and A/D build the lean up to
+/// a share of the rider's most, so a key press asks for a turn, not a fall. Full lean at full
+/// throttle laid the bike down at 74 km/h (2026-10-31); 60% at 45 km/h turned about 20° a
+/// second both ways and stayed up, but at 47 km/h it turned too wide for a 16 m street and hit
+/// the far kerb; W holds 35 km/h for corners and Shift 70 for straights.
+const BIKE_TOP_KMH: f32 = 35.0;
+const BIKE_FAST_KMH: f32 = 70.0;
+const BIKE_LEAN: f32 = 0.7;
+const BIKE_LEAN_RATE: f32 = 1.2;
 
 /// What a client sends: its keys and where it looks. `jump` and `act` count presses, so a
 /// press is never lost between snapshots.
@@ -110,6 +119,8 @@ struct Veh {
     by_body: HashMap<BodyId, usize>,
     driver: Option<u32>,
     seat: Option<Seat>,
+    /// The bike's asked-for lean, built up from the keys.
+    lean: f32,
 }
 
 /// The jeep driver's body and its weld.
@@ -413,6 +424,7 @@ impl Game {
             by_body,
             driver: None,
             seat: None,
+            lean: 0.0,
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -654,7 +666,26 @@ impl Game {
             brake,
             hand_brake: if input.hb { 1.0 } else { 0.0 },
         };
-        if v.model == "motorbike" && !v.built.ridden() {
+        if v.model == "motorbike" {
+            if !v.built.ridden() {
+                return;
+            }
+            let target = input.s.clamp(-1.0, 1.0) * BIKE_LEAN;
+            let most = BIKE_LEAN_RATE * DT;
+            v.lean += (target - v.lean).clamp(-most, most);
+            let top = if input.run {
+                BIKE_FAST_KMH
+            } else {
+                BIKE_TOP_KMH
+            };
+            v.built.cruise = (f > 0.0).then_some(top / 3.6);
+            let ride = DriverInput {
+                forward: 0.0,
+                right: v.lean,
+                brake: (-f).max(0.0),
+                hand_brake: 0.0,
+            };
+            v.built.set_input(&mut self.world, ride);
             return;
         }
         v.built.set_input(&mut self.world, drive);
@@ -1027,7 +1058,14 @@ impl Game {
             .map(|i| self.obj_json(i))
             .collect();
         let removed: Vec<usize> = self.removed.drain(..).collect();
-        Some(json!({"t": "objs", "add": added, "remove": removed}).to_string())
+        let vehicles: Vec<Value> = self
+            .vehs
+            .iter()
+            .map(|v| json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis)}))
+            .collect();
+        Some(
+            json!({"t": "objs", "add": added, "remove": removed, "vehicles": vehicles}).to_string(),
+        )
     }
 }
 

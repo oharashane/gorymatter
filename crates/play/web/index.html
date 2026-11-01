@@ -403,13 +403,15 @@ function fillColors(geo, slot) {
 
 // E
 function channels(t) {
+  // Kept calm (the owner, 2026-10-31: "the flashing lights need to be reduced a lot"): fires
+  // flicker softly, broken neon dips now and then instead of strobing, sirens and signals pulse.
   const n = (a, b) => Math.sin(t * a + b);
-  const fireA = 0.78 + 0.13 * n(9.1, 0) + 0.08 * n(23.7, 1.3) + 0.05 * n(51.3, 2.1);
-  const fireB = 0.78 + 0.13 * n(8.3, 2) + 0.08 * n(19.1, 0.4) + 0.05 * n(47.9, 1.7);
-  const h = hash1(Math.floor(t * 13)), h2 = hash1(Math.floor(t * 3.1) + 77);
-  const buzz = h2 < 0.25 ? (h < 0.5 ? 0.06 : 1) : (h < 0.08 ? 0.1 : 1);
-  const ph = (t * 1.6) % 1;
-  return [1, fireA, fireB, buzz, ph < 0.5 ? 1 : 0.04, ph >= 0.5 ? 1 : 0.04, 0.62 + 0.38 * Math.sin(t * 2.2), (t % 1.4) < 0.7 ? 1 : 0.04];
+  const fireA = 0.85 + 0.08 * n(5.1, 0) + 0.05 * n(13.7, 1.3);
+  const fireB = 0.85 + 0.08 * n(4.3, 2) + 0.05 * n(11.1, 0.4);
+  const h = hash1(Math.floor(t * 4));
+  const buzz = h < 0.05 ? 0.55 + 0.35 * Math.sin(t * 20) : 1;
+  const ph = Math.sin(t * 2.6);
+  return [1, fireA, fireB, buzz, 0.55 + 0.45 * Math.max(0, ph), 0.55 + 0.45 * Math.max(0, -ph), 0.75 + 0.25 * Math.sin(t * 1.6), 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.2))];
 }
 
 
@@ -643,6 +645,7 @@ function connect() {
     } else if (m.t === 'objs') {
       for (const id of m.remove) removeObj(id);
       for (const o of m.add) addObj(o);
+      if (m.vehicles) vehicles = m.vehicles;
     }
   };
   ws.onclose = () => { $('meta').textContent = 'disconnected: reload to rejoin'; };
@@ -785,7 +788,7 @@ function render(dt) {
       speedEl.hidden = true;
     } else if (me.mode === 1) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
-      keysEl.textContent = bike ? 'W throttle · S brake · A D lean · mouse look · E get off' : 'W throttle · S brake and reverse · A D steer · Space hand brake · E get out';
+      keysEl.textContent = bike ? 'W ride · Shift faster · S brake · A D lean · mouse look · E get off' : 'W throttle · S brake and reverse · A D steer · Space hand brake · E get out';
       speedEl.hidden = false; speedEl.innerHTML = `${Math.round(me.kmh)} <small>km/h</small>`;
     } else {
       text = 'Thrown!';
@@ -824,7 +827,7 @@ camera.lookAt(0, 0, 0);
 resize();
 connect();
 requestAnimationFrame(frame);
-window.__play = { you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, press: (code) => { if (code === 'KeyE') acts++; if (code === 'Space') jumps++; } };
+window.__play = { you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, mode: () => meMode, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyE') acts++; if (code === 'Space') jumps++; } };
 
 })();
 </script>
