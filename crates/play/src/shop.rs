@@ -25,6 +25,21 @@ pub(crate) const SHOP_MODELS: [(&str, &str); 6] = [
 /// `REPAIR_STILL` m/s to begin, held there by its brakes while it is fixed.
 const REPAIR_TICKS: u32 = 150;
 const REPAIR_STILL: f32 = 0.6;
+/// A vehicle is fixed only when it is worn (`worn`), by what a knock leaves in it: a crush
+/// mount given more than `WORN_CRUSH` m, a frame's end bent more than `WORN_BEND` degrees, a
+/// hinged panel turned more than `WORN_FOLD` degrees. New ones of each kind standing in the
+/// bay (the test, 30 s, slower than `REPAIR_STILL`): crushed 0.0000 m, a frame's end at most
+/// 1.41° (jeep2's), a hinged panel at most 2.54° (the police car's boot lid, sagging). Not a
+/// welded piece's place: it springs on its weld as the car lands.
+const WORN_CRUSH: f32 = 0.01;
+const WORN_BEND: f32 = 3.0;
+const WORN_FOLD: f32 = 5.0;
+/// A beam car (D-39) is worn when its beams are bent from their lengths as made by more than
+/// this, summed (m), one is torn, or its engine is hurt. A new one standing in the bay 30 s
+/// (the test): bent 0.00000 m, none torn, its engine whole.
+pub(crate) const WORN_BENT: f32 = 0.01;
+/// Beam car `c` is `BEAM_KEY + c` in `repairing`, apart from the vehicles' slots.
+const BEAM_KEY: usize = 1 << 20;
 /// The most cars the terminal's built that are kept: building another takes away the oldest
 /// nobody is in.
 const BUILT_MOST: usize = 6;
@@ -136,8 +151,10 @@ impl Game {
     }
 
     // ------------------------------------------------------------ the repair bay
-    /// A vehicle standing still in the repair bay is made new after `REPAIR_TICKS`; its driver
-    /// is told how far along it is.
+    /// A worn vehicle standing still in the repair bay is made new after `REPAIR_TICKS`; its
+    /// driver is told how far along it is (a beam car, D-39, as `vehs.len() + car`, as the page
+    /// knows its driver). One that is not worn is left alone: before this asked, a car standing
+    /// in the bay was made new again and again, worn or not, for as long as it stood there.
     fn repair_bay(&mut self) {
         let Some(shop) = self.city.shop.clone() else {
             return;
@@ -152,8 +169,21 @@ impl Game {
             let speed = Vec3::from(b.linear_velocity()).length();
             let begun = self.repairing.contains_key(&slot);
             let still = speed < REPAIR_STILL || (begun && speed < 2.5 * REPAIR_STILL);
-            if Self::inside(shop.repair, at) && at.y < 2.5 && still {
+            if Self::inside(shop.repair, at) && at.y < 2.5 && still && (begun || self.worn(slot)) {
                 now.push(slot);
+            }
+        }
+        for (car, c) in self.beams.iter().enumerate() {
+            let at = c.body.frame().0;
+            let speed = c.body.velocity().length();
+            let begun = self.repairing.contains_key(&(BEAM_KEY + car));
+            let still = speed < REPAIR_STILL || (begun && speed < 2.5 * REPAIR_STILL);
+            if Self::inside(shop.repair, at)
+                && at.y < 2.5
+                && still
+                && (begun || self.beam_worn(car))
+            {
+                now.push(BEAM_KEY + car);
             }
         }
         self.repairing.retain(|s, _| now.contains(s));
@@ -165,14 +195,28 @@ impl Game {
                 *t
             };
             let k = (t as f32 / REPAIR_TICKS as f32).min(1.0);
-            let at = self.body_at(self.vehs[slot].built.chassis);
-            self.event("repair", at, json!({"veh": slot, "done": k}));
+            let (at, veh) = match slot.checked_sub(BEAM_KEY) {
+                Some(car) => (self.beams[car].body.frame().0, self.vehs.len() + car),
+                None => (self.body_at(self.vehs[slot].built.chassis), slot),
+            };
+            self.event("repair", at, json!({"veh": veh, "done": k}));
             if t >= REPAIR_TICKS {
                 done.push(slot);
             }
         }
         for slot in done {
             self.repairing.remove(&slot);
+            if let Some(car) = slot.checked_sub(BEAM_KEY) {
+                let at = self.beams[car].body.frame().0;
+                self.rebuild_beam(car);
+                println!(
+                    "play: the {} in the repair bay made new",
+                    self.beams[car].model
+                );
+                let veh = self.vehs.len() + car;
+                self.event("repaired", at, json!({"veh": veh}));
+                continue;
+            }
             let at = self.body_at(self.vehs[slot].built.chassis);
             match self.rebuild_vehicle(slot, None) {
                 Ok(()) => {
@@ -184,6 +228,82 @@ impl Game {
                 }
                 Err(e) => eprintln!("play: repairing slot {slot}: {e}"),
             }
+        }
+    }
+
+    /// Whether vehicle `slot` is worn: a piece off it, a latch or a pin holding a piece given, a
+    /// crush mount, a frame's end or a hinged panel given past its mark (`wear`), a sheet of it
+    /// set in a new shape, burning, or shot.
+    pub(crate) fn worn(&self, slot: usize) -> bool {
+        let v = &self.vehs[slot];
+        let given = v.built.panels.iter().any(|p| {
+            let made = v.file.panels.iter().find(|q| q.id == p.id);
+            let latched = made
+                .and_then(|q| q.hinge.as_ref())
+                .is_some_and(|h| h.latch.is_some());
+            let pinned = made.is_some_and(|q| q.pin.is_some());
+            p.weld.is_none() || (latched && p.latch.is_none()) || (pinned && p.pin.is_none())
+        });
+        let (crush, bend, fold) = self.wear(slot);
+        v.burning
+            || v.shots > 0
+            || given
+            || crush > WORN_CRUSH
+            || bend > WORN_BEND
+            || fold > WORN_FOLD
+            || v.built
+                .sheets
+                .iter()
+                .any(|s| s.sheet.as_ref().is_some_and(|sh| sh.sets > 0))
+    }
+
+    /// What vehicle `slot` keeps from its knocks: the most a crush mount has given (m), a
+    /// frame's end has bent (degrees) and a hinged panel has turned (degrees).
+    pub(crate) fn wear(&self, slot: usize) -> (f32, f32, f32) {
+        let v = &self.vehs[slot];
+        let (mut crush, mut bend, mut fold) = (0.0f32, 0.0f32, 0.0f32);
+        for p in &v.built.panels {
+            crush = crush.max(p.crushed(&self.world));
+            if p.bend_hold.is_some() {
+                if let Some(q) = p.bent(&self.world) {
+                    let a = q.to_axis_angle().1.to_degrees();
+                    bend = bend.max(a.min(360.0 - a));
+                }
+            }
+            if matches!(p.weld, Some(vehicle::Mount::Hinge(_))) {
+                fold = fold.max(p.turned(&self.world).abs().to_degrees());
+            }
+        }
+        (crush, bend, fold)
+    }
+
+    /// Whether beam car `car` is worn: bent more than `WORN_BENT`, a beam torn, or its engine
+    /// hurt.
+    pub(crate) fn beam_worn(&self, car: usize) -> bool {
+        let b = &self.beams[car].body;
+        b.bent() > WORN_BENT || b.broken > 0 || b.engine() < 1.0
+    }
+
+    /// Beam car `car` made again where it stands, new, facing the way it faces; whoever drove
+    /// it still in it.
+    fn rebuild_beam(&mut self, car: usize) {
+        let driver = self
+            .players
+            .iter()
+            .position(|p| p.mode == Mode::Beam { car });
+        if let Some(k) = driver {
+            self.exit_beam(k);
+        }
+        let (p, r) = self.beams[car].body.frame();
+        let fwd = r * Vec3::Z;
+        let heading = fwd.x.atan2(fwd.z);
+        // (its frame's middle against the point it is made at, facing +z)
+        let mid = gmat::beam::jeep3(Vec3::ZERO, 0.0).frame().0;
+        let at = p - Quat::from_rotation_y(heading) * mid;
+        let floor = self.floor_at(at.x, at.z, p.y + 1.0);
+        self.reset_beam(car, at.with_y(floor + 0.02), heading);
+        if let Some(k) = driver {
+            self.enter_beam(k, car);
         }
     }
 

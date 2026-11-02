@@ -12421,4 +12421,161 @@ mod tests {
         );
         assert!(made.y > 1.0 && lies.y > 1.0 && lies.y < 1.2);
     }
+
+    /// A vehicle of each kind set down whole in the auto shop's repair bay: left alone for 30 s
+    /// (the owner, 2026-11-02: "it seems to keep fixing it even after its already fixed");
+    /// with a piece knocked off: fixed once, then left alone.
+    #[test]
+    fn the_repair_bay_fixes_a_car_once_and_leaves_a_whole_one_alone() {
+        for model in ["sedan", "police", "jeep", "jeep2", "motorbike"] {
+            let mut g = Game::new(1987, &repo_root()).expect("a game");
+            let shop = g.city.shop.clone().expect("an auto shop");
+            let bay = Vec3::new(
+                (shop.repair[0] + shop.repair[2]) / 2.0,
+                0.15,
+                (shop.repair[1] + shop.repair[3]) / 2.0,
+            );
+            let slot = set_down(&mut g, model, bay, 90.0);
+            let count = |g: &Game, k: &str| g.events.iter().filter(|e| e["k"] == k).count();
+            // (what it keeps, the most while it stands still enough for the bay to look)
+            let (mut fixing, mut fixed, mut kept) = (0, 0, (0.0f32, 0.0f32, 0.0f32));
+            for _ in 0..1800 {
+                g.events.clear();
+                g.step();
+                fixing += count(&g, "repair");
+                fixed += count(&g, "repaired");
+                let chassis = g.world.body(g.vehs[slot].built.chassis).unwrap();
+                if Vec3::from(chassis.linear_velocity()).length() < 0.6 {
+                    let w = g.wear(slot);
+                    kept = (kept.0.max(w.0), kept.1.max(w.1), kept.2.max(w.2));
+                }
+            }
+            let whole = (fixing, fixed, g.worn(slot));
+            // a piece off it
+            let piece = g.vehs[slot]
+                .built
+                .panels
+                .iter()
+                .position(|p| p.id == "front_bumper" || p.id == "headlight")
+                .unwrap();
+            let name = g.vehs[slot].built.panels[piece].id.clone();
+            g.vehs[slot].built.panels[piece].detach(&mut g.world);
+            let (mut fixing, mut fixed) = (0, 0);
+            for _ in 0..900 {
+                g.events.clear();
+                g.step();
+                fixing += count(&g, "repair");
+                fixed += count(&g, "repaired");
+            }
+            let off = g.vehs[slot]
+                .built
+                .panels
+                .iter()
+                .filter(|p| p.weld.is_none())
+                .count();
+            eprintln!(
+                "BAY {model}: whole, 30 s: {} fixing, {} fixed, worn {}, standing crushed at most {:.4} m, a frame's end bent {:.2} degrees, a hinged panel turned {:.2}; its {name} off, 15 s: {fixing} fixing, {fixed} fixed, {off} pieces off after",
+                whole.0, whole.1, whole.2, kept.0, kept.1, kept.2
+            );
+            assert_eq!(whole, (0, 0, false), "a whole {model}");
+            assert!(fixed == 1 && off == 0, "a {model} with its {name} off");
+        }
+    }
+
+    /// A new v3 jeep standing in the repair bay: left alone. One bent against a wall, set down
+    /// in the bay with its bends: fixed, once (before, the bay saw only the other cars).
+    #[test]
+    fn the_repair_bay_fixes_a_bent_beam_car() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        g.join(tx);
+        let shop = g.city.shop.clone().expect("an auto shop");
+        let bay = Vec3::new(
+            (shop.repair[0] + shop.repair[2]) / 2.0,
+            0.0,
+            (shop.repair[1] + shop.repair[3]) / 2.0,
+        );
+        let floor = g.floor_at(bay.x, bay.z, 3.0);
+        {
+            let c = g.spawn_beam("jeep3", bay.with_y(floor + 0.02), shop.heading.to_radians());
+            let mut fixing = 0;
+            for _ in 0..1800 {
+                g.events.clear();
+                g.step();
+                fixing += g.events.iter().filter(|e| e["k"] == "repair").count();
+            }
+            let b = &g.beams[c].body;
+            eprintln!(
+                "BAY jeep3, new, 30 s: {fixing} fixing; bent {:.5} m, {} beams torn, its engine at {:.4}",
+                b.bent(),
+                b.broken,
+                b.engine()
+            );
+            assert!(fixing == 0 && !g.beam_worn(c));
+            // (out of the way again)
+            let away = Vec3::new(1990.0, 0.02, 30.0);
+            g.reset_beam(c, away, 0.0);
+        }
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(60.0, 1.0, 60.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(2000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(0.3, 1.0, 4.0)).unwrap(),
+                &BodySettings::new_static().position(RVec3::new(2006.0, 1.0, 0.0)),
+            )
+            .unwrap();
+        let c = g.spawn_beam(
+            "jeep3",
+            Vec3::new(2000.0, 0.02, 0.0),
+            std::f32::consts::FRAC_PI_2,
+        );
+        for _ in 0..30 {
+            g.step();
+        }
+        g.beams[c].coast_until = g.tick + 120;
+        for n in &mut g.beams[c].body.nodes {
+            n.v += Vec3::X * 40.0 / 3.6;
+        }
+        for _ in 0..150 {
+            g.step();
+        }
+        let bent = g.beams[c].body.bent();
+        // into the bay as it is
+        let (p, _) = g.beams[c].body.frame();
+        // (from the floor at 2000, its top at 0, to the bay's)
+        let shift = Vec3::new(bay.x - p.x, floor, bay.z - p.z);
+        for n in &mut g.beams[c].body.nodes {
+            n.x += shift;
+            n.v = Vec3::ZERO;
+        }
+        let worn = g.beam_worn(c);
+        // (someone in it)
+        g.enter_beam(0, c);
+        let (mut fixing, mut fixed) = (0, 0);
+        for _ in 0..900 {
+            g.events.clear();
+            g.step();
+            fixing += g.events.iter().filter(|e| e["k"] == "repair").count();
+            fixed += g.events.iter().filter(|e| e["k"] == "repaired").count();
+        }
+        let (q, _) = g.beams[c].body.frame();
+        eprintln!(
+            "BAY jeep3: into a wall at 40 km/h, bent {bent:.3} m, worn {worn}; 15 s in the bay with a driver: {fixing} fixing, {fixed} fixed, bent {:.4} m after, {:.2} m from where it stood, its driver in it {}",
+            g.beams[c].body.bent(),
+            q.with_y(0.0).distance(bay.with_y(0.0)),
+            g.players[0].mode == Mode::Beam { car: c }
+        );
+        assert!(bent > shop::WORN_BENT && worn);
+        assert!(fixed == 1 && g.beams[c].body.bent() < shop::WORN_BENT);
+        assert!(
+            g.players[0].mode == Mode::Beam { car: c },
+            "the driver was left out"
+        );
+    }
 }
