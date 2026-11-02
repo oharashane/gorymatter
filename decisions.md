@@ -717,5 +717,13 @@ sound". Then: "the motorcycle just cant turn enough, even at full tilt".
   those that climb out of the manholes. Known: switching gait mid-stride it fell and did
   not get up in the scenario (no side get-up, no hand-over rounds yet); legless it lies (no
   crawl). The thud of a zombie falling is heard, once a fall.
-- Being built on branches: lamp posts, fire barrels and the police car made movable and
-  breakable; the spider (its body and walking task built, three hours of training running).
+- **Props that move and break** (the owner: "the fire barrels and lamp posts and police car
+  should be destructible/movable ... find a way!"): 19 fire barrels (40 kg drums, their fire
+  riding on them, going out after 10 s lying tipped); 108 lamp posts (180 kg, welded at the
+  foot, giving above 30 kN or 40 kN·m: a sedan at 50 km/h knocks one down, running into it
+  does not) whose street light goes out when they fall (subtracted exactly from the baked
+  light, told to late joiners); the police car a real vehicle (the sedan and a light bar
+  that tears off at 2.5 kN), its bar flashing red and blue, L to toggle while driving it.
+  Live objects 1053 to 1218, snapshots 126 to 130 kB/s, step 1.48 to 1.51 ms.
+- Being built: the spider (its body and walking task built, three hours of training
+  running).
