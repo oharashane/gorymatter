@@ -574,7 +574,13 @@ would mean building Jolt from source.
 - **Snapshots** send only what moved (2 mm, 0.004 rad) and a rolling refresh. A new player
   gets one full snapshot. The city with the new sedans has 982 objects: every pose would be
   885 kB/s per player, what moved is 120 kB/s.
-- **Wheel and engine damage (4):** next.
+- **Wheel and engine damage (4):** a corner crushed in (its crush panel's give as a share of
+  its travel, torn off counts as all) takes its wheel back toward the middle (0.4 of the
+  crush) and toes it out (up to 7 degrees): Jolt reads each wheel's place and way every
+  step (vendored `set_wheel_geometry`). The engine's crush takes up to 85% of its power, all
+  of it torn out; a hurt engine smokes. Measured: whole, backed 4 s with the wheel straight,
+  it turned 0.2 degrees and reached 46 km/h; after 45 km/h into a wall at its left front
+  corner, 17.3 degrees and 25 km/h (engine at 34%).
 - **The world closed (the owner):** "close the boundary ... a small highway loop that goes
   around the town and then maybe a concrete barrier around that". Built as a two-lane-each-
   way ring with a Jersey barrier and a 6 m sound wall (branch `highway`, merged with this).

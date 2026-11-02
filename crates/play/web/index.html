@@ -1686,6 +1686,17 @@ function render(dt) {
     if (p.id === you) { o.group.visible = false; continue; }
     o.group.quaternion.multiply(barQ.setFromAxisAngle(BAR_OBJ_AXIS, -(p.steer || 0) * Math.PI / 6));
   }
+  // a hurt engine smokes (D-25): from under the bonnet's front, more the worse it is,
+  // black once it is nearly dead
+  for (const v of vehicles) {
+    if (!(v.engine < 0.75) || v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) continue;
+    const bad = 1 - v.engine;
+    if (Math.random() > dt * 14 * bad) continue;
+    const at = offV.set(0, v.model === 'jeep' ? 0.6 : 0.45, v.model === 'jeep' ? 1.15 : 1.6).applyQuaternion(tmpQ).add(tmpP);
+    const grey = v.engine < 0.25 ? 0.05 : 0.16;
+    burst(gore, [at.x, at.y, at.z], 1, 0.8, [0, 1, 0], 0.5, [grey, grey, grey * 1.05], 2.6, -0.5, { size: 0.16 + bad * 0.1, drag: 1.4 });
+    if (v.engine < 0.25 && Math.random() < 0.15) burst(sparks, [at.x, at.y, at.z], 3, 1.5, [0, 1, 0], 1, SPARK, 0.4, 3, { size: 0.03 });
+  }
   // headlights on every driven vehicle
   let si = 0;
   for (const p of ps) {

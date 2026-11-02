@@ -196,6 +196,12 @@ const STEER_FADE: f32 = 25.0;
 /// The engine's drag with the throttle shut, at its top rpm, as a share of its most torque
 /// (in proportion below that).
 const ENGINE_DRAG: f32 = 0.5;
+/// A crushed corner's wheel goes back toward the middle by this share of the crush, and
+/// toes out up to this many degrees; a crushed engine loses up to this share of its power
+/// (D-25).
+const WHEEL_SETBACK: f32 = 0.4;
+const WHEEL_TOE: f32 = 7.0;
+const ENGINE_LOSS: f32 = 0.85;
 /// A bike leaning further than this, radians, has fallen: E stands it up again.
 const FALLEN_LEAN: f32 = 0.9;
 const BIKE_LEAN: f32 = 0.7;
@@ -315,6 +321,11 @@ struct Veh {
     gear: i32,
     want: i32,
     bang_cool: u32,
+    /// Damage (D-25): each wheel's place and forward way as built, how crushed each corner
+    /// was when its wheel was last set (0 to 1), and the engine's health (1 whole, 0 dead).
+    wheels0: Vec<(Vec3, Vec3)>,
+    bent: [f32; 4],
+    engine: f32,
 }
 
 /// The jeep driver's body and its weld.
@@ -1202,6 +1213,70 @@ impl Game {
     /// chassis or a panel still on it) whose speed changes by more than `HIT_DV` m/s in a tick
     /// and its momentum by more than `HIT_IMPULSE`; each heard at most once in `HIT_AGAIN`
     /// ticks, and the hardest `HIT_MOST` in a tick.
+    /// What a crash did to how a car drives (D-25, the owner: wheel and engine damage): a
+    /// corner crushed in (its crush panel's give, as a share of its travel; torn off counts as
+    /// all of it) takes its wheel back toward the middle (`WHEEL_SETBACK` of the crush) and
+    /// toes it out (`WHEEL_TOE` at the most), so the tyres pull the car that way; the engine's
+    /// crush takes its power (`ENGINE_LOSS` of it at the most, all of it torn out).
+    fn damage(&mut self, slot: usize) {
+        let v = &mut self.vehs[slot];
+        let corners: [&str; 4] = match v.model {
+            "sedan" => ["wing_l", "wing_r", "quarter_l", "quarter_r"],
+            "jeep" => ["fender_fl", "fender_fr", "fender_rl", "fender_rr"],
+            _ => return,
+        };
+        let share = |id: &str, v: &Veh, world: &PhysicsWorld| -> (f32, f32) {
+            let Some(p) = v.built.panels.iter().find(|p| p.id == id) else {
+                return (0.0, 0.0);
+            };
+            let travel = v
+                .file
+                .panels
+                .iter()
+                .find(|q| q.id == id)
+                .and_then(|q| q.crush)
+                .map_or(0.3, |c| c[0]);
+            if p.weld.is_none() {
+                return (1.0, travel);
+            }
+            let c = p.crushed(world);
+            ((c / travel).clamp(0.0, 1.0), c)
+        };
+        let (health, _) = share("engine", v, &self.world);
+        v.engine = if v.built.panels.iter().any(|p| p.id == "engine") {
+            1.0 - ENGINE_LOSS * health
+        } else {
+            1.0
+        };
+        if health >= 1.0
+            && v.built
+                .panels
+                .iter()
+                .any(|p| p.id == "engine" && p.weld.is_none())
+        {
+            v.engine = 0.0;
+        }
+        let Ride::Car(id) = v.built.vehicle else {
+            return;
+        };
+        for (w, corner) in corners.iter().enumerate() {
+            let (bend, metres) = share(corner, v, &self.world);
+            if (bend - v.bent[w]).abs() < 0.03 || w >= v.wheels0.len() {
+                continue;
+            }
+            v.bent[w] = bend;
+            let (p0, f0) = v.wheels0[w];
+            let front = p0.z > 0.0;
+            let left = p0.x > 0.0;
+            let back = if front { -1.0 } else { 1.0 } * WHEEL_SETBACK * metres.min(0.5);
+            let toe = if left { 1.0 } else { -1.0 } * WHEEL_TOE.to_radians() * bend;
+            let f = Quat::from_rotation_y(toe) * f0;
+            if let Ok(mut c) = self.world.vehicle_mut(id) {
+                let _ = c.set_wheel_geometry(w as u32, (p0 + Vec3::Z * back).into(), f.into());
+            }
+        }
+    }
+
     fn impacts(&mut self) {
         let held: std::collections::HashSet<BodyId> = self
             .vehs
@@ -1572,6 +1647,20 @@ impl Game {
             };
             objs.push(id);
         }
+        let wheels0: Vec<(Vec3, Vec3)> = match built.vehicle {
+            Ride::Car(id) => self
+                .world
+                .vehicle_mut(id)
+                .ok()
+                .map(|c| {
+                    (0..4)
+                        .filter_map(|i| c.wheel_geometry(i))
+                        .map(|(p, f, _)| (Vec3::from(p), Vec3::from(f)))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            Ride::Bike(_) => Vec::new(),
+        };
         let veh = Veh {
             model,
             file,
@@ -1588,6 +1677,9 @@ impl Game {
             gear: 0,
             want: 0,
             bang_cool: 0,
+            wheels0,
+            bent: [0.0; 4],
+            engine: 1.0,
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -1629,7 +1721,8 @@ impl Game {
                     .iter()
                     .find(|p| p.id == "bars")
                     .and_then(|p| v.by_body.get(&p.body));
-                json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars})
+                json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
+                       "engine": (v.engine * 100.0).round() / 100.0})
             })
             .collect();
         // The zombies' part meshes, low-poly, flat-shaded: positions, colours (0 to 1), faces.
@@ -1877,6 +1970,11 @@ impl Game {
         }
         self.run_over();
         self.impacts();
+        if self.tick % 6 == 0 {
+            for slot in 0..self.vehs.len() {
+                self.damage(slot);
+            }
+        }
         for k in 0..self.players.len() {
             self.check_driver(k);
             self.check_thrown(k);
@@ -3469,6 +3567,8 @@ impl Game {
         } else {
             (f.abs(), 0.0)
         };
+        // a crushed engine gives less (D-25)
+        let forward = forward * v.engine;
         // the throttle shut in a forward gear: the engine's own drag, more the faster it
         // turns, on its shaft; the clutch hands it to the driven wheels, so the lower the
         // gear the harder it brakes (the owner, 2026-11-01: a gear down is an engine brake)
@@ -3733,6 +3833,7 @@ impl Game {
 
     /// Tears the jeep driver off the seat when the weld carries more than it holds.
     fn check_seat(&mut self, slot: usize) {
+        let model = self.vehs[slot].model;
         let Some(seat) = self.vehs[slot].seat.as_mut() else {
             return;
         };
@@ -3757,7 +3858,8 @@ impl Game {
         if force > SEAT_BREAKS || torque > SEAT_TWIST {
             let _ = self.world.remove_constraint(seat.weld);
             println!(
-                "play: driver thrown from the jeep ({:.1} kN, {:.1} kN·m)",
+                "play: driver thrown from the {} ({:.1} kN, {:.1} kN·m)",
+                model,
                 force / 1000.0,
                 torque / 1000.0
             );
@@ -4009,7 +4111,8 @@ impl Game {
                     .iter()
                     .find(|p| p.id == "bars")
                     .and_then(|p| v.by_body.get(&p.body));
-                json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars})
+                json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
+                       "engine": (v.engine * 100.0).round() / 100.0})
             })
             .collect();
         Some(
@@ -5387,6 +5490,117 @@ mod tests {
             }
         }
         w
+    }
+
+    /// A sedan in the game on a floor of its own: driven at `kmh` into a wall that catches
+    /// its left front corner (`wall`), or none, then backed away at full throttle with the
+    /// wheel straight for 4 s: how far it turned (degrees), its speed (km/h), its engine's
+    /// health and its corners' crush.
+    fn bent_and_backed(kmh: f32, wall: bool) -> (f32, f32, f32, [f32; 4]) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "sedan")
+            .expect("a sedan");
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(1000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        if wall {
+            // its edge 0.35 m left of the car's middle: only the left front corner meets it
+            g.world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(4.0, 1.5, 0.5)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(1000.35 + 4.0, 1.5, -300.0))
+                        .friction(0.8),
+                )
+                .unwrap();
+        }
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle(
+            model,
+            file,
+            group,
+            Vec3::new(1000.0, 0.0, -303.0 - 2.3 - kmh / 3.6 * 0.15),
+            0.0,
+            false,
+            None,
+        )
+        .unwrap();
+        g.enter_vehicle(0, slot).expect("in");
+        g.players[0].mode = Mode::Drive { veh: slot };
+        for _ in 0..20 {
+            g.step();
+        }
+        if wall {
+            let v = &g.vehs[slot];
+            let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
+                .chain(v.built.panels.iter().map(|p| p.body))
+                .collect();
+            for b in bodies {
+                if let Ok(mut b) = g.world.body_mut(b) {
+                    b.activate();
+                    let _ = b.set_linear_velocity((Vec3::Z * kmh / 3.6).into());
+                }
+            }
+            for _ in 0..120 {
+                g.step();
+            }
+            // (thrown from the seat by the crash: back in)
+            if !matches!(g.players[0].mode, Mode::Drive { .. }) {
+                eprintln!("  (the driver was thrown out; back in)");
+                g.players[0].mode = Mode::Walk;
+                if g.players[0].character.is_none() {
+                    let at = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0 + Vec3::X * 2.0;
+                    g.players[0].character = g.make_character(at);
+                }
+                g.enter_vehicle(0, slot).expect("back in");
+                g.players[0].mode = Mode::Drive { veh: slot };
+            }
+        }
+        let heading = |g: &Game| {
+            let (_, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+            let f = r * Vec3::Z;
+            f.x.atan2(f.z).to_degrees()
+        };
+        let h0 = heading(&g);
+        g.players[0].input.f = -1.0;
+        for _ in 0..240 {
+            g.step();
+        }
+        let speed = Vec3::from(
+            g.world
+                .body(g.vehs[slot].built.chassis)
+                .unwrap()
+                .linear_velocity(),
+        )
+        .length()
+            * 3.6;
+        let v = &g.vehs[slot];
+        (heading(&g) - h0, speed, v.engine, v.bent)
+    }
+
+    #[test]
+    fn a_bent_car_pulls_and_a_crushed_engine_is_weak() {
+        // (`cargo test a_bent -- --nocapture` prints it)
+        let (turned0, speed0, engine0, _) = bent_and_backed(0.0, false);
+        let (turned, speed, engine, bent) = bent_and_backed(45.0, true);
+        eprintln!(
+            "BENT: whole, backed 4 s: turned {turned0:.1} deg, {speed0:.0} km/h, engine {engine0:.2}; after 45 km/h into a wall at its left front corner: turned {turned:.1} deg, {speed:.0} km/h, engine {engine:.2}, corners {bent:.2?}"
+        );
+        assert!(bent[0] > 0.3 && turned.abs() > turned0.abs() + 5.0);
     }
 
     #[test]

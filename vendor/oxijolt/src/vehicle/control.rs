@@ -182,6 +182,58 @@ impl<K: VehicleKind> VehicleMut<'_, K> {
         Ok(())
     }
 
+    /// Wheel `index`'s attachment point, forward direction and steering axis in the vehicle
+    /// body's frame (Jolt's `WheelSettings`), `None` when there is no such wheel. Added in
+    /// gorymatter's vendored copy, for bent wheels.
+    pub fn wheel_geometry(&self, index: u32) -> Option<(Vec3, Vec3, Vec3)> {
+        if index as usize >= self.entry.wheels.len() {
+            return None;
+        }
+        // SAFETY: the world borrowed through this view owns the constraint; `index` is in
+        // range. The wheel and its settings live as long as the constraint; they are only
+        // read, into live locals.
+        unsafe {
+            let wheel = JPH_VehicleConstraint_GetWheel(self.ptr(), index);
+            let settings = JPH_Wheel_GetSettings(wheel);
+            let (mut p, mut f, mut a) = (
+                Vec3::ZERO.to_jph(),
+                Vec3::ZERO.to_jph(),
+                Vec3::ZERO.to_jph(),
+            );
+            JPH_WheelSettings_GetPosition(settings, &mut p);
+            JPH_WheelSettings_GetWheelForward(settings, &mut f);
+            JPH_WheelSettings_GetSteeringAxis(settings, &mut a);
+            Some((Vec3::from_jph(p), Vec3::from_jph(f), Vec3::from_jph(a)))
+        }
+    }
+
+    /// Moves wheel `index`'s attachment to `position` and turns its forward direction to
+    /// `forward` (unit, at right angles to its up), in the vehicle body's frame. Jolt reads
+    /// both every step. Added in gorymatter's vendored copy, for bent wheels.
+    pub fn set_wheel_geometry(
+        &mut self,
+        index: u32,
+        position: Vec3,
+        forward: Vec3,
+    ) -> Result<(), VehicleError> {
+        if index as usize >= self.entry.wheels.len() {
+            return Err(VehicleError::InvalidValue("no such wheel"));
+        }
+        if !(position.is_finite() && forward.is_finite()) {
+            return Err(VehicleError::InvalidValue("position and forward must be finite"));
+        }
+        let (p, f) = (position.to_jph(), forward.to_jph());
+        // SAFETY: as in `wheel_geometry`; the settings are the wheel's own (one per wheel),
+        // written while no step runs (the world is borrowed mutably through this view).
+        unsafe {
+            let wheel = JPH_VehicleConstraint_GetWheel(self.ptr(), index);
+            let settings = JPH_Wheel_GetSettings(wheel).cast_mut();
+            JPH_WheelSettings_SetPosition(settings, &p);
+            JPH_WheelSettings_SetWheelForward(settings, &f);
+        }
+        Ok(())
+    }
+
     /// Turns the engine's shaft by `torque` N·m for `dt` seconds (Jolt
     /// `VehicleEngine::ApplyTorque`): negative slows it, and the clutch passes that on to the
     /// wheels in the next step, as an engine's own drag does. Added in gorymatter's vendored
