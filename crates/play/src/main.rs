@@ -603,7 +603,9 @@ struct Game {
     pkit: Option<PlayerKit>,
     /// What the zombies' bodies draw as: the recorder keeps their meshes.
     zrec: Recorder,
-    kit: Option<ZombieKit>,
+    /// The zombies' bodies and skills, by kind (D-29, variety): the city zombie first, then the
+    /// Quake-style one.
+    kits: Vec<ZombieKit>,
     /// The wand where it lies, until someone picks it up.
     /// The pistols lying in the world (their objects and rounds), and when the spell circle
     /// next gets one (D-29: it keeps giving them, for more than one player; 0: none due).
@@ -694,6 +696,8 @@ struct Zombie {
     /// Risen from a source: it hunts (`HUNT`). And the tick it died, 0 while it has not.
     hunts: bool,
     died: u64,
+    /// Which of the kits it is (D-29).
+    kind: usize,
 }
 
 /// A cut zombie's crawl policy, loaded once per model and kept.
@@ -829,8 +833,8 @@ fn seated(stand: &[f32]) -> Vec<f32> {
     pose
 }
 
-fn zombie_kit(root: &Path) -> Result<ZombieKit, Box<dyn std::error::Error>> {
-    let (_, paths) = brain::load(root, "city-zombie")?;
+fn zombie_kit(root: &Path, model: &str) -> Result<ZombieKit, Box<dyn std::error::Error>> {
+    let (_, paths) = brain::load(root, model)?;
     let mut loaded: HashMap<PathBuf, &'static Policy> = HashMap::new();
     let all: Vec<PathBuf> = paths
         .feet
@@ -851,7 +855,7 @@ fn zombie_kit(root: &Path) -> Result<ZombieKit, Box<dyn std::error::Error>> {
         (Some(s), Some(f)) => Some(&*Box::leak(Box::new(brain::Side::new(s, f[3], f[4])?))),
         _ => None,
     };
-    let spec = h::Spec::from_name("bodies/city-zombie.gmbd")?;
+    let spec = h::Spec::from_name(&format!("bodies/{model}.gmbd"))?;
     let head_up = spec.parts[h::HEAD].centre.y + spec.pelvis_height;
     Ok(ZombieKit {
         skills,
@@ -1019,7 +1023,7 @@ impl Game {
             zombies: Vec::new(),
             pkit: None,
             zrec: Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002),
-            kit: None,
+            kits: Vec::new(),
             guns: Vec::new(),
             gun_due: 0,
             pieces: Vec::new(),
@@ -1099,7 +1103,17 @@ impl Game {
         // The wand, lying on the spell circle.
         game.place_wand()?;
         // The horde: city zombies up the street from where you start.
-        game.kit = Some(zombie_kit(root)?);
+        game.kits.push(zombie_kit(root, "city-zombie")?);
+        // the Quake-style zombie too, if its skills load (D-29); its meshes in every welcome
+        match zombie_kit(root, "lq-zombie") {
+            Ok(k) => {
+                for i in 0..h::PART_COUNT {
+                    game.zrec.mesh_index(&k.spec, i);
+                }
+                game.kits.push(k);
+            }
+            Err(e) => eprintln!("play: no Quake-style zombie: {e}"),
+        }
         // the players' body, its meshes in the table every welcome carries
         let spec = h::Spec::from_name("bodies/lq-player.gmbd")?;
         let walk = lab::motion::Clip::Data(Arc::new(lab::motion::DataClip::load(
@@ -1169,7 +1183,10 @@ impl Game {
         .into_iter()
         .enumerate()
         {
-            game.spawn_zombie(
+            // (two of the six the Quake-style zombie, D-29)
+            let kind = if i % 3 == 2 { game.kits.len() - 1 } else { 0 };
+            game.spawn_zombie_of(
+                kind,
                 Vec3::new(sx + dx, 0.0, sz + dz),
                 std::f32::consts::PI + i as f32 * 0.4,
             )?;
@@ -1292,8 +1309,19 @@ impl Game {
         Ok(())
     }
 
+    #[cfg(test)]
     fn spawn_zombie(&mut self, feet: Vec3, yaw: f32) -> Result<(), Box<dyn std::error::Error>> {
-        let kit = self.kit.as_ref().ok_or("no zombie kit")?;
+        self.spawn_zombie_of(0, feet, yaw)
+    }
+
+    /// A zombie of kind `kind` (an index into `kits`).
+    fn spawn_zombie_of(
+        &mut self,
+        kind: usize,
+        feet: Vec3,
+        yaw: f32,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let kit = self.kits.get(kind).ok_or("no zombie kit")?;
         let (spec, skills, side) = (kit.spec.clone(), kit.skills, kit.side);
         let settings = h::settings_for(&spec, 1.0, true);
         let body = h::spawn_with(&mut self.world, spec, &settings, feet, yaw)?;
@@ -1334,6 +1362,7 @@ impl Game {
             snarled: 0,
             hunts: false,
             died: 0,
+            kind,
         });
         Ok(())
     }
@@ -1341,7 +1370,7 @@ impl Game {
     /// A zombie climbs out of a source, if fewer stand than the horde began with (see
     /// `RISE_EVERY`), facing whoever is nearest.
     fn rise(&mut self) {
-        if self.sources.is_empty() || self.kit.is_none() || self.tick < self.rise_at {
+        if self.sources.is_empty() || self.kits.is_empty() || self.tick < self.rise_at {
             return;
         }
         self.rise_at = self.tick + RISE_EVERY;
@@ -1389,7 +1418,15 @@ impl Game {
                 .min_by(|a, b| a.length().total_cmp(&b.length()))
                 .unwrap_or(Vec3::Z);
             let yaw = face.x.atan2(face.z);
-            match self.spawn_zombie(at, yaw) {
+            self.rng ^= self.rng << 13;
+            self.rng ^= self.rng >> 17;
+            self.rng ^= self.rng << 5;
+            let kind = if self.kits.len() > 1 && self.rng % 4 == 0 {
+                1
+            } else {
+                0
+            };
+            match self.spawn_zombie_of(kind, at, yaw) {
                 Ok(()) => {
                     if let Some(z) = self.zombies.last_mut() {
                         z.hunts = true;
@@ -1596,8 +1633,10 @@ impl Game {
                 _ => None,
             })
             .collect();
-        let Some(kit) = self.kit.as_ref() else { return };
-        let head_up = kit.head_up;
+        if self.kits.is_empty() {
+            return;
+        }
+        let heads: Vec<f32> = self.kits.iter().map(|k| k.head_up).collect();
         let ground = [self.ground];
         let mut voices: Vec<(&str, Vec3)> = Vec::new();
         for z in self.zombies.iter_mut() {
@@ -1652,6 +1691,7 @@ impl Game {
                     br.wish = d.normalize();
                 }
             }
+            let head_up = heads.get(z.kind).copied().unwrap_or(heads[0]);
             let _ = br.tick(&mut self.world, &z.body, &state, &ground, head_up);
         }
         for (kind, at) in voices {
@@ -4170,6 +4210,10 @@ impl Game {
         let brain = if part == h::HEAD {
             println!("play: a zombie lost its head");
             None
+        } else if (left || right) && self.zombies[z].kind != 0 {
+            // (the Quake-style zombie has no crawl trained: legless, it lies)
+            println!("play: a Quake-style zombie lost a leg and lies");
+            None
         } else if left || right {
             let crawl = crawl_policy(if left && right {
                 "city-zombie-no-legs"
@@ -4184,7 +4228,7 @@ impl Game {
             println!("play: a zombie lost a leg and crawls");
             Some(brain::Brain::new(skills, None, Gait::Crawl, wish))
         } else {
-            let kit = self.kit.as_ref().ok_or("no zombie kit")?;
+            let kit = self.kits.get(self.zombies[z].kind).ok_or("no zombie kit")?;
             let mut b = brain::Brain::new(kit.skills, kit.side, Gait::Idle, wish);
             b.down();
             println!("play: a zombie lost an arm");
@@ -5469,6 +5513,12 @@ mod tests {
             g.step();
         }
         let walking = g.events.iter().filter(|e| e["k"] == "hit").count();
+        // (a zombie that falls thuds: that is heard, once a fall, D-29)
+        let falls: usize = g
+            .zombies
+            .iter()
+            .map(|z| z.brain.as_ref().map_or(0, |b| b.falls as usize))
+            .sum();
         g.events.clear();
         let i = g
             .objs
@@ -5491,8 +5541,8 @@ mod tests {
             .filter(|e| e["k"] == "hit" && e["m"] == "wood")
             .count();
         assert!(
-            walking == 0 && wood >= 1,
-            "{walking} hits heard from zombies walking; {wood} from a crate dropped 3 m"
+            walking <= falls && wood >= 1,
+            "{walking} hits heard from zombies walking ({falls} falls); {wood} from a crate dropped 3 m"
         );
     }
 

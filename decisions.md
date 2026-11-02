@@ -711,5 +711,11 @@ sound". Then: "the motorcycle just cant turn enough, even at full tilt".
   while it gains); your speed, its multiple of your pace, the gain; your speed in the corner.
 - **The overlay on by default** (the keys, the readouts; H hides it).
 - **The motorbike's mini speedometer and tachometer** on its bars.
+- **The Quake-style zombie joins the horde** (variety, D-22): its skills now a brain (walk
+  and run kept; trained here: getting up from the back, 20 of 20 from the floor; from the
+  front, 11 of 20; an idle, 13 of 20 stood 10 s). Two of the six in the horde, a quarter of
+  those that climb out of the manholes. Known: switching gait mid-stride it fell and did
+  not get up in the scenario (no side get-up, no hand-over rounds yet); legless it lies (no
+  crawl). The thud of a zombie falling is heard, once a fall.
 - Being built on branches: lamp posts, fire barrels and the police car made movable and
-  breakable; the spider, trained.
+  breakable; the spider (its body and walking task built, three hours of training running).

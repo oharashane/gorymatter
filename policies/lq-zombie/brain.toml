@@ -1,0 +1,11 @@
+# The Quake-style zombie's skills (D-29, variety), one policy for each mode its brain switches
+# between (crates/gmat/src/brain.rs). walk and run were kept from its first round. getup
+# (CMU 140_08, from the back): up in 20 of 20 from the floor, mean 4.9 s; getup_front (140_02,
+# face down): 11 of 20; idle (tracking the city zombie's idle): 13 of 20 stood the full 10 s.
+# 180 and 120 minutes each on the city zombie's recipes, 8 envs. No side get-up, no crawl,
+# and no hand-over rounds yet (the city zombie's gaits switched far better after theirs).
+idle = "idle-lq-zombie"
+walk = "walk-lq-zombie"
+run = "run-lq-zombie"
+getup = "getup-140_08"
+getup_front = "getup-140_02"
