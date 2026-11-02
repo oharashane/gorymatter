@@ -24,6 +24,10 @@ use oxijolt::{
     BodyId, CollideShape, MotionType, ObjectLayer, PhysicsWorld, QueryFilter, RVec3, RayCast, Shape,
 };
 
+/// The v4 jeep, built round a ladder frame (its own file).
+pub mod jeep4;
+pub use jeep4::jeep4;
+
 const G: Vec3 = Vec3::new(0.0, -9.81, 0.0);
 /// Substeps a tick: at 60 Hz, 2.4 kHz.
 pub const SUBSTEPS: u32 = 40;
@@ -194,6 +198,24 @@ pub struct Drivetrain {
     pub steer: f32,
 }
 
+/// How a car's engine is hurt, by car: what of its engine's points [`BeamBody::engine`] reads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EngineHurt {
+    /// Shoved back toward the firewall in its frame: whole until `ok` m, dead at `dead`
+    /// (the v3 jeep, D-40).
+    Shove { ok: f32, dead: f32 },
+    /// Shoved back, it falls from whole at `ok` m to `limp` of its power at `limp_at` and runs
+    /// on there; only its block crushed kills it: whole until one of the block's beams is
+    /// bent `crush_ok` of its length shorter, dead at `crush_dead` (the v4 jeep).
+    Limp {
+        ok: f32,
+        limp_at: f32,
+        limp: f32,
+        crush_ok: f32,
+        crush_dead: f32,
+    },
+}
+
 /// The driver's asks: throttle 0..1, brake 0..1, hand brake 0..1, steer -1 (right)..1 (left).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Controls {
@@ -257,6 +279,8 @@ pub struct BeamBody {
     /// Forces from outside on its points through the next tick's substeps, N (the gravity
     /// wand's hold, `BeamBody::pull`); let go of when the tick ends.
     pub pulls: Vec<(u32, Vec3)>,
+    /// How that damage is read.
+    pub engine_hurt: EngineHurt,
 }
 
 /// Builds a [`BeamBody`] by name.
@@ -488,6 +512,10 @@ impl Builder {
             rest_near: HashSet::new(),
             engine_nodes: self.engine,
             pulls: Vec::new(),
+            engine_hurt: EngineHurt::Shove {
+                ok: ENGINE_OK,
+                dead: ENGINE_DEAD,
+            },
         };
         body.govern(1.0 / 60.0);
         body.tris = body.faces.iter().map(|f| f.n).collect();
@@ -965,11 +993,39 @@ impl BeamBody {
         self.last_vel = v;
     }
 
-    /// How well its engine runs, 0..1: whole until it is shoved `ENGINE_OK` m back from where
-    /// it was built in its frame, dead at `ENGINE_DEAD` (shoved into the firewall).
+    /// How well its engine runs, 0..1, as its [`EngineHurt`] reads it: the v3 jeep's whole
+    /// until it is shoved `ENGINE_OK` m back from where it was built in its frame, dead at
+    /// `ENGINE_DEAD` (shoved into the firewall).
     pub fn engine(&self) -> f32 {
         if self.engine_nodes.is_empty() {
             return 1.0;
+        }
+        let smooth = |x: f32, a: f32, b: f32| {
+            let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        let shoved = self.engine_shoved();
+        match self.engine_hurt {
+            EngineHurt::Shove { ok, dead } => 1.0 - smooth(shoved, ok, dead),
+            EngineHurt::Limp {
+                ok,
+                limp_at,
+                limp,
+                crush_ok,
+                crush_dead,
+            } => {
+                let run = 1.0 - (1.0 - limp) * smooth(shoved, ok, limp_at);
+                run * (1.0 - smooth(self.engine_crushed(), crush_ok, crush_dead))
+            }
+        }
+    }
+
+    /// How far its engine's points are shoved back from where they were built in its frame,
+    /// on average, m (back toward the firewall only: dropped with its rails bent down, it
+    /// still runs).
+    pub fn engine_shoved(&self) -> f32 {
+        if self.engine_nodes.is_empty() {
+            return 0.0;
         }
         let pts = self.local_points();
         let n = self.engine_nodes.len() as f32;
@@ -985,10 +1041,17 @@ impl BeamBody {
             .map(|&i| self.shape[i as usize])
             .sum::<Vec3>()
             / n;
-        // (back toward the firewall: dropped with its rails bent down, it still runs)
-        let shoved = (built.z - now.z).max(0.0);
-        let t = ((shoved - ENGINE_OK) / (ENGINE_DEAD - ENGINE_OK)).clamp(0.0, 1.0);
-        1.0 - t * t * (3.0 - 2.0 * t)
+        (built.z - now.z).max(0.0)
+    }
+
+    /// How crushed its engine's block is: the most any beam between two of its points is bent
+    /// shorter than it was made, as a share of its length.
+    pub fn engine_crushed(&self) -> f32 {
+        self.beams
+            .iter()
+            .filter(|b| self.engine_nodes.contains(&b.a) && self.engine_nodes.contains(&b.b))
+            .map(|b| ((b.rest0 - b.rest) / b.rest0).max(0.0))
+            .fold(0.0, f32::max)
     }
 
     /// Its points' box (low and high corners), grown by `pad`.
