@@ -8,6 +8,7 @@
 //! the physics: a client sends its keys and where it looks, and draws what the server sends.
 
 mod beamcar;
+mod beamtools;
 mod city;
 mod lot;
 mod shop;
@@ -152,6 +153,18 @@ const BEAM_FORCE: f32 = 20000.0;
 const FLING: f32 = 30.0;
 const FLING_MOST: f32 = 8000.0;
 const WAND_REACH: f32 = 2.5;
+/// The beam's servo: it lets go of what is more than `BEAM_SNAG` m past the hold point, pulls
+/// the point it caught toward the hold point at `BEAM_GAIN` per second of the gap and at most
+/// `BEAM_FASTEST` m/s, and leaves what it holds `BEAM_SPIN_KEEP` of its spin each tick.
+const BEAM_SNAG: f32 = 6.0;
+const BEAM_GAIN: f32 = 8.0;
+const BEAM_FASTEST: f32 = 25.0;
+const BEAM_SPIN_KEEP: f32 = 0.97;
+/// A notch of the wheel reels the beam's hold in or out this far, m.
+const BEAM_REEL: f32 = 0.6;
+/// A beam car has no one point to pull on (D-43): the beam takes its points within
+/// `GRIP_REACH` m of where it caught, each by its mass and how near it is, and pulls on those.
+const GRIP_REACH: f32 = 0.7;
 /// The wand's sword (D-18: cutting is a wand spell; D-21: no swing, it is held and waved):
 /// while the left button is held the blade of light grows out of the crystal over
 /// `BLADE_GROW` s, from `BLADE_FROM` to `BLADE_TO` m out of the hand, pointing at the spot
@@ -172,6 +185,10 @@ const BLADE_SHRINK: f32 = 0.1;
 const TAP_TICKS: u32 = 15;
 const STRIKE_AGAIN: u64 = 20;
 const BLADE_KNOCK: f32 = 500.0;
+/// The blade through a beam car's beam (D-43) takes `BLADE_CUTS` N off the force it breaks at
+/// (and its bend in proportion): a panel's beams are weaker than that and part at one pass,
+/// the frame's take more than one; that beam is not cut again for `STRIKE_AGAIN` ticks.
+const BLADE_CUTS: f32 = 150.0e3;
 /// The pistol (D-22): `MAG` rounds a magazine and `SPARE` more, a shot at most every
 /// `FIRE_TICKS`, a reload `RELOAD_TICKS`; a bullet reaches `SHOT_REACH` m and pushes what it
 /// hits with `SHOT_PUSH` N·s.
@@ -591,6 +608,10 @@ struct Player {
     thrown: u32,
     /// What the hands let go of last, and the tick they did.
     released: Option<(BodyId, u64)>,
+    /// The beam car the gravity wand holds and where (D-43), and the one it let go of last
+    /// and when.
+    grip: Option<(usize, gmat::beamtools::Grip)>,
+    let_go: Option<(usize, u64)>,
     /// The wand, once found, and which of its powers is out.
     wand: Option<Tool>,
     /// The number key in hand, the pistol if you carry it, and its timing: when it may fire
@@ -628,6 +649,10 @@ struct Player {
     aim: f32,
     blade: Option<Vec<Vec3>>,
     struck: Vec<(BodyId, u64)>,
+    /// The beam cars' beams it cut into and when (car, beam, tick), and when a beam car
+    /// sounded under it (car, tick, torn rather than struck).
+    nicked: Vec<(usize, usize, u64)>,
+    heard: Vec<(usize, u64, bool)>,
     clicks: u32,
     tap: u32,
     swished: u64,
@@ -2970,6 +2995,7 @@ impl Game {
         }
         let p = &mut self.players[k];
         p.held = None;
+        p.grip = None;
         p.grabbed = 0.0;
         p.grabber = None;
         p.mode = Mode::Dead {
@@ -3516,6 +3542,8 @@ impl Game {
             held: None,
             thrown: 0,
             released: None,
+            grip: None,
+            let_go: None,
             wand: None,
             slot: 1,
             gun: None,
@@ -3538,6 +3566,8 @@ impl Game {
             aim: BLADE_AIM,
             blade: None,
             struck: Vec::new(),
+            nicked: Vec::new(),
+            heard: Vec::new(),
             clicks: 0,
             tap: 0,
             swished: 0,
@@ -4195,6 +4225,8 @@ impl Game {
             p.carry = None;
             p.held = None;
             p.released = None;
+            p.grip = None;
+            p.let_go = None;
             p.reload_at = 0;
         }
         // a thing taken out of the inventory, whatever is in hand
@@ -4262,6 +4294,8 @@ impl Game {
             .filter(|(_, at)| self.tick.saturating_sub(*at) <= THROW_GRACE)
             .map(|(b, _)| b);
         if throw {
+            // (what is held now first: a beam car held, not a thing let go of just before)
+            let recent = recent.filter(|_| self.players[k].grip.is_none());
             if let Some(body) = self.players[k].held.or(recent) {
                 self.players[k].held = None;
                 self.players[k].released = None;
@@ -4296,6 +4330,18 @@ impl Game {
                 }
                 return;
             }
+            // a beam car the wand holds, or let go of in the last `THROW_GRACE` ticks
+            let recent = self.players[k]
+                .let_go
+                .filter(|(_, at)| self.tick.saturating_sub(*at) <= THROW_GRACE)
+                .map(|(c, _)| c);
+            if let Some(car) = self.players[k].grip.as_ref().map(|g| g.0).or(recent) {
+                self.players[k].grip = None;
+                self.players[k].let_go = None;
+                self.players[k].latched = true;
+                self.fling_beam(car, look, input.charge);
+                return;
+            }
         }
         // the gravity wand puts what it holds away (G), or takes a thing out (the inventory)
         if input.stows != self.players[k].stows {
@@ -4309,9 +4355,30 @@ impl Game {
             if let Some(b) = self.players[k].held.take() {
                 self.players[k].released = Some((b, self.tick));
             }
-        } else if self.players[k].held.is_none() && !self.players[k].latched {
+            if let Some((car, _)) = self.players[k].grip.take() {
+                self.players[k].let_go = Some((car, self.tick));
+            }
+        } else if self.players[k].held.is_none()
+            && self.players[k].grip.is_none()
+            && !self.players[k].latched
+        {
             let ray = oxijolt::RayCast::new(v3(eye), (look * reach).into());
-            if let Ok(Some(hit)) = self.world.cast_ray(&ray, &QueryFilter::new()) {
+            let hit = self
+                .world
+                .cast_ray(&ray, &QueryFilter::new())
+                .ok()
+                .flatten();
+            // (Jolt's rays never meet a beam car, D-43: the wand looks for one along its line
+            // itself, and takes it if nearer than what the ray met)
+            let car = if beam {
+                beamtools::nearest_beam(&self.beams, eye, look * reach)
+                    .filter(|&(_, d, _)| hit.as_ref().is_none_or(|h| d < h.distance))
+            } else {
+                None
+            };
+            if let Some((car, d, at)) = car {
+                self.grab_beam(k, car, at, d);
+            } else if let Some(hit) = hit {
                 // the wand caught a car by a piece still on it: it holds the car (the owner,
                 // 2026-11-01: the physics wand should pick up a car), by the point it caught
                 let whole = if beam {
@@ -4342,6 +4409,10 @@ impl Game {
                 }
             }
         }
+        if self.players[k].grip.is_some() {
+            self.hold_beam(k, eye, look);
+            return;
+        }
         let Some(held) = self.players[k].held else {
             return;
         };
@@ -4359,13 +4430,14 @@ impl Game {
         // the beam holds where it caught, reeled by the wheel; hands hold close
         let reel = std::mem::take(&mut self.players[k].input.reel);
         let hold = if beam {
-            self.players[k].hold = (self.players[k].hold + reel * 0.6).clamp(BEAM_NEAR, BEAM_REACH);
+            self.players[k].hold =
+                (self.players[k].hold + reel * BEAM_REEL).clamp(BEAM_NEAR, BEAM_REACH);
             self.players[k].hold
         } else {
             HAND_HOLD
         };
         let (snag, force, fastest, gain) = if beam {
-            (6.0, BEAM_FORCE, 25.0, 8.0)
+            (BEAM_SNAG, BEAM_FORCE, BEAM_FASTEST, BEAM_GAIN)
         } else {
             (HAND_SNAG, HAND_FORCE, 10.0, 12.0)
         };
@@ -4389,7 +4461,7 @@ impl Game {
                 bm.activate();
                 let _ =
                     bm.add_impulse_at_point(impulse.into(), RVec3::new(point.x, point.y, point.z));
-                let _ = bm.set_angular_velocity((spin * 0.97).into());
+                let _ = bm.set_angular_velocity((spin * BEAM_SPIN_KEEP).into());
             }
             return;
         }
@@ -5210,9 +5282,17 @@ impl Game {
         // at what it swings to, if that is within reach (so what you aim at is what you
         // cut), else at the spot `BLADE_AIM` m ahead; eased, so it does not jump
         let ray = oxijolt::RayCast::new(v3(eye), (swung * AIM_REACH).into());
-        let target = match self.world.cast_ray(&ray, &QueryFilter::new()) {
-            Ok(Some(hit)) => (hit.fraction * AIM_REACH).clamp(0.6, AIM_MOST),
-            _ => BLADE_AIM,
+        let met = self
+            .world
+            .cast_ray(&ray, &QueryFilter::new())
+            .ok()
+            .flatten()
+            .map(|hit| hit.fraction * AIM_REACH);
+        // (a beam car too, which Jolt's ray does not meet)
+        let car = beamtools::nearest_beam(&self.beams, eye, swung * AIM_REACH).map(|c| c.1);
+        let target = match met.into_iter().chain(car).reduce(f32::min) {
+            Some(d) => d.clamp(0.6, AIM_MOST),
+            None => BLADE_AIM,
         };
         p.aim += (target - p.aim) * 0.35;
         let dir = (eye + swung * p.aim - hand).normalize();
@@ -5224,7 +5304,19 @@ impl Game {
         p.struck.retain(|&(_, t)| tick < t + STRIKE_AGAIN);
         let mut hits = Vec::new();
         let mut swish = None;
+        // the sheet the blade swept since last tick, for the beam cars (D-43), each of its
+        // points' sweeps, and the way its tip went
+        let mut sheet = Vec::new();
+        let mut sweeps = Vec::new();
+        let mut tip = Vec3::ZERO;
         if let Some(prev) = &p.blade {
+            for i in 0..8 {
+                let (a, b, c, d) = (prev[i], prev[i + 1], points[i + 1], points[i]);
+                sheet.push([a, b, c]);
+                sheet.push([a, c, d]);
+            }
+            sweeps = prev.iter().copied().zip(points.iter().copied()).collect();
+            tip = (points[8] - prev[8]).normalize_or_zero();
             for (a, b) in prev.iter().zip(&points) {
                 let sweep = *b - *a;
                 if sweep.length() < 1e-3 {
@@ -5254,6 +5346,9 @@ impl Game {
         for (body, along) in hits {
             self.players[k].struck.push((body, tick));
             self.strike(body, along, by);
+        }
+        if !sheet.is_empty() {
+            self.slash_beams(k, &sheet, &sweeps, tip, by);
         }
     }
 
@@ -5744,6 +5839,7 @@ impl Game {
         }
         self.vehs[slot].driver = Some(id);
         self.players[k].held = None;
+        self.players[k].grip = None;
         self.players[k].mode = Mode::Drive { veh: slot };
         // in first as you get in; out of gear as you leave (`unseat`)
         self.set_gear(slot, 1);
@@ -6066,9 +6162,16 @@ impl Game {
                 (_, Some(Tool::Connect)) => 4,
                 (_, Some(Tool::Contraption)) => 5,
             });
+            // (a beam car held: its mesh)
             let held = p
                 .held
                 .and_then(|b| self.objs.iter().position(|o| o.alive && o.body == Some(b)))
+                .or_else(|| {
+                    p.grip
+                        .as_ref()
+                        .and_then(|(c, _)| self.beams.get(*c))
+                        .map(|c| c.obj)
+                })
                 .map_or(u16::MAX, |i| i as u16);
             out.extend(held.to_le_bytes());
             // held by a zombie, 0 to 1 of the way to its bite
@@ -10185,6 +10288,430 @@ mod tests {
         );
         assert!(off < 0.8);
         assert_eq!(again, n0 + 1);
+    }
+
+    /// What the gravity wand did to a car (`wand_on`).
+    struct WandRun {
+        held: bool,
+        /// Its middle's rise after the view rose (m); the lowest tyre's bottom off the ground
+        /// then (m, a beam car's only).
+        rise: f32,
+        clear: f32,
+        /// The held point's rise (m) and how far the car is tilted then (degrees).
+        point: f32,
+        tilt: f32,
+        /// Its speed just after the fling (m/s), and how far along the ground it went in the
+        /// 4 s after it.
+        flung: f32,
+        went: f32,
+        /// Its mass (kg); a beam car's beams bent in all (m) and torn, while held and after the
+        /// landing.
+        mass: f32,
+        bent: (f32, f32),
+        torn: (u32, u32),
+    }
+
+    /// A car of `model` ("jeep3", or a Jolt car's) set down in the car lot's open north half,
+    /// facing north, you 6 m west of it on its right; the gravity wand takes it by its middle,
+    /// the view rises 0.35 rad and holds 2.5 s, then it is flung with `charge` (0 a click, 1
+    /// the whole charge).
+    fn wand_on(model: &'static str, charge: f32) -> WandRun {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        g.players[0].wand = Some(Tool::Beam);
+        g.players[0].slot = 3;
+        let spot = Vec3::new(-15.0, 0.0, 10.0);
+        let floor = g.floor_at(spot.x, spot.z, 2.0);
+        let car = if model == "jeep3" {
+            g.reset_beam(0, spot.with_y(floor + 0.02), 0.0);
+            None
+        } else {
+            let slot = g.vehs.len();
+            let mut file = vehicle::load(&g.root.join(vehicle::model_path(model)))
+                .map_err(|e| e.join("; "))
+                .expect("its file");
+            tune(&mut file);
+            let slot = g
+                .spawn_vehicle(
+                    model,
+                    file,
+                    slot as u32 + 1,
+                    spot.with_y(floor),
+                    0.0,
+                    false,
+                    None,
+                )
+                .expect("a car");
+            Some(slot)
+        };
+        let middle = |g: &Game| match car {
+            None => g.beams[0].body.centre(),
+            Some(s) => pose(&g.world, g.vehs[s].built.chassis).unwrap().0,
+        };
+        let held_at = |g: &Game| match car {
+            None => g.players[0]
+                .grip
+                .as_ref()
+                .map_or(Vec3::NAN, |gr| g.beams[0].body.grip_at(&gr.1).0),
+            Some(s) => pose(&g.world, g.vehs[s].built.chassis)
+                .map_or(Vec3::NAN, |(p, r)| p + r * g.players[0].pinch),
+        };
+        let up = |g: &Game| match car {
+            None => g.beams[0].body.frame().1 * Vec3::Y,
+            Some(s) => pose(&g.world, g.vehs[s].built.chassis).unwrap().1 * Vec3::Y,
+        };
+        let speed = |g: &Game| match car {
+            None => g.beams[0].body.mean_velocity().length(),
+            Some(s) => Vec3::from(
+                g.world
+                    .body(g.vehs[s].built.chassis)
+                    .unwrap()
+                    .linear_velocity(),
+            )
+            .length(),
+        };
+        let cid = g.players[0].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(Vec3::new(spot.x - 6.0, floor + 0.05, spot.z)))
+            .unwrap();
+        for _ in 0..30 {
+            g.step();
+        }
+        let c0 = middle(&g);
+        let aim = match car {
+            None => g.beams[0].body.frame().0 + Vec3::Y * 0.25,
+            Some(_) => c0 + Vec3::Y * 0.1,
+        };
+        aim_at(&mut g, aim);
+        g.players[0].input.grab = true;
+        for _ in 0..10 {
+            g.step();
+        }
+        let held = match car {
+            None => g.players[0].grip.as_ref().is_some_and(|gr| gr.0 == 0),
+            Some(s) => g.players[0].held == Some(g.vehs[s].built.chassis),
+        };
+        let p0 = held_at(&g);
+        g.players[0].input.pitch += 0.35;
+        for _ in 0..150 {
+            g.step();
+        }
+        let rise = middle(&g).y - c0.y;
+        let point = held_at(&g).y - p0.y;
+        let tilt = up(&g).angle_between(Vec3::Y).to_degrees();
+        let (clear, bent0, torn0) = match car {
+            None => {
+                let b = &g.beams[0].body;
+                let clear = (0..b.wheels.len())
+                    .map(|i| b.wheel_axes(i).0.y - b.wheels[i].radius - floor)
+                    .fold(f32::INFINITY, f32::min);
+                (clear, b.bent(), b.broken)
+            }
+            Some(_) => (f32::NAN, f32::NAN, 0),
+        };
+        g.players[0].input.charge = charge;
+        g.players[0].input.throws += 1;
+        g.step();
+        g.step();
+        let flung = speed(&g);
+        let from = middle(&g);
+        for _ in 0..240 {
+            g.step();
+        }
+        let went = (middle(&g) - from).with_y(0.0).length();
+        let (mass, bent, torn) = match car {
+            None => {
+                let b = &g.beams[0].body;
+                assert!(b.nodes.iter().all(|n| n.x.is_finite()));
+                (b.mass(), (bent0, b.bent()), (torn0, b.broken))
+            }
+            Some(s) => (
+                g.struck_mass(g.vehs[s].built.chassis),
+                (f32::NAN, f32::NAN),
+                (0, 0),
+            ),
+        };
+        WandRun {
+            held,
+            rise,
+            clear,
+            point,
+            tilt,
+            flung,
+            went,
+            mass,
+            bent,
+            torn,
+        }
+    }
+
+    #[test]
+    fn the_gravity_wand_lifts_and_flings_a_v3_jeep_as_a_v2() {
+        // "i cant pick it up with grav gun" (D-43): Jolt's rays never met the beam car. The
+        // wand takes it by the rules it takes a Jolt car by; the v2 jeep the same way, beside it.
+        for model in ["jeep3", "jeep2"] {
+            let click = wand_on(model, 0.0);
+            let full = wand_on(model, 1.0);
+            println!(
+                "WAND on a {model} ({:.0} kg): held {}; the view raised, the held point rose {:.2} m, its middle {:.2} m, tilted {:.0}° (its lowest tyre {:.2} m off the ground), bent {:.4} m, {} beams torn; flung at a click {:.1} m/s, {:.1} m along the ground in 4 s; the whole charge {:.1} m/s, {:.1} m; landed, bent {:.3} and {:.3} m, {} and {} beams torn",
+                full.mass,
+                full.held,
+                full.point,
+                full.rise,
+                full.tilt,
+                full.clear,
+                full.bent.0,
+                full.torn.0,
+                click.flung,
+                click.went,
+                full.flung,
+                full.went,
+                click.bent.1,
+                full.bent.1,
+                click.torn.1,
+                full.torn.1,
+            );
+            assert!(full.held && click.held, "the wand did not take the {model}");
+            assert!(full.rise > 1.0, "the {model} did not rise");
+            assert!(
+                full.flung > click.flung * 1.5,
+                "the {model} was not flung harder charged"
+            );
+            if model == "jeep3" {
+                assert!(full.clear > 0.0, "the v3 jeep's wheels stayed down");
+                assert_eq!(full.torn.0, 0, "held, the v3 jeep tore");
+            }
+        }
+    }
+
+    /// You with the sword `gap` m in front of the nose of the car in lot bay `bay`, looking down
+    /// at its bonnet, waving across it (`wave`, 0.8 rad either side over 20 ticks), `times`
+    /// times. The game after, and the events of the waves.
+    fn slash_nose(bay: usize, gap: f32, times: usize) -> (Game, Vec<Value>) {
+        // (the cars' noses stand about 1.9 m ahead of their middles)
+        slash_at(
+            bay,
+            Vec3::new(0.0, 0.0, 1.9 + gap),
+            Vec3::new(0.0, 1.1, 1.0),
+            times,
+        )
+    }
+
+    /// You with the sword standing at `stand` from the car in lot bay `bay` (in its frame, from
+    /// its middle on the ground), looking at `aim` and waving across it (`wave`, 0.8 rad
+    /// either side over 20 ticks), `times` times.
+    fn slash_at(bay: usize, stand: Vec3, aim: Vec3, times: usize) -> (Game, Vec<Value>) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        g.players[0].wand = Some(Tool::Sword);
+        g.players[0].slot = 2;
+        let lot = g.city.lot.clone().expect("the car lot");
+        let b = &lot.bays[bay];
+        let turn = Quat::from_rotation_y(b.heading.to_radians());
+        let at = Vec3::from(b.at);
+        let stand = at + turn * stand;
+        let floor = g.floor_at(stand.x, stand.z, stand.y + 1.5);
+        let cid = g.players[0].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(stand.with_y(floor + 0.05)))
+            .unwrap();
+        for _ in 0..30 {
+            g.step();
+        }
+        let aim = at + turn * aim;
+        let mut events = Vec::new();
+        for _ in 0..times {
+            aim_at(&mut g, aim);
+            g.events.clear();
+            wave(&mut g, 0.8, 20);
+            events.extend(g.events.drain(..));
+            for _ in 0..30 {
+                g.step();
+            }
+        }
+        (g, events)
+    }
+
+    /// Beam car `car`'s beams cut through and cut into, against a new one's, and where (its
+    /// points' names, a few).
+    fn cuts(g: &Game, car: usize) -> (usize, usize, Vec<String>) {
+        let b = &g.beams[car].body;
+        let new = gmat::beam::jeep3(Vec3::ZERO, 0.0);
+        let name = |i: u32| {
+            b.names
+                .iter()
+                .find(|(_, v)| **v == i)
+                .map_or("?".to_string(), |(n, _)| n.clone())
+        };
+        let (mut through, mut into, mut which) = (0, 0, Vec::new());
+        for (bm, was) in b.beams.iter().zip(&new.beams) {
+            if bm.broken {
+                through += 1;
+                which.push(format!("{}-{}", name(bm.a), name(bm.b)));
+            } else if bm.breaks < was.breaks {
+                into += 1;
+            }
+        }
+        (through, into, which)
+    }
+
+    #[test]
+    fn the_sword_cuts_a_v3_jeep() {
+        // "sword doesnt damage it" (D-43): Jolt's rays never met the beam car. A wave across its
+        // bonnet cuts the beams the blade passes through, with the sounds of a panel torn off;
+        // one that only reaches it strikes it. The jeep (v1) and the v2 jeep waved at the same
+        // way, beside it.
+        let car = 0;
+        let count = |ev: &[Value], k: &str| ev.iter().filter(|e| e["k"] == k).count();
+        let mut through_near = 0;
+        let mut felt_far = 0;
+        for gap in [0.6f32, 1.0] {
+            let (g, ev) = slash_nose(2, gap, 1);
+            assert!(matches!(g.lot[2], Some(lot::LotCar::Beam(0))));
+            let (through, into, which) = cuts(&g, car);
+            println!(
+                "SWORD on a jeep3 from {gap} m off its nose: a wave across its bonnet cut through {through} beams and into {into}; {} tears, {} strikes; cut through: {which:?}",
+                count(&ev, "tear"),
+                count(&ev, "strike"),
+            );
+            assert!(g.beams[car].body.nodes.iter().all(|n| n.x.is_finite()));
+            assert!(
+                ev.iter()
+                    .filter(|e| e["k"] == "tear")
+                    .all(|e| e["sword"] == true && e["by"] == g.players[0].id)
+            );
+            if gap < 1.0 {
+                through_near = through;
+                assert!(count(&ev, "tear") > 0, "no tear heard");
+            } else {
+                felt_far = count(&ev, "tear") + count(&ev, "strike");
+            }
+        }
+        let (g3, ev3) = slash_nose(2, 0.6, 3);
+        let (through3, into3, _) = cuts(&g3, car);
+        println!(
+            "SWORD on a jeep3 from 0.6 m, three waves: cut through {through3} beams and into {into3}; {} tears",
+            count(&ev3, "tear")
+        );
+        // its roll bar's legs, from behind it: their beams take more than one pass
+        let mut bar = Vec::new();
+        for times in [1, 2] {
+            let (g, ev) = slash_at(
+                2,
+                Vec3::new(0.0, 0.0, -2.3),
+                Vec3::new(0.0, 1.4, -0.62),
+                times,
+            );
+            let (through, into, which) = cuts(&g, car);
+            println!(
+                "SWORD on a jeep3's roll bar from behind it, {times} wave(s): cut through {through} beams and into {into}; {} tears, {} strikes; cut through: {which:?}",
+                count(&ev, "tear"),
+                count(&ev, "strike")
+            );
+            bar.push((through, into));
+        }
+        for bay in [0, 1] {
+            for gap in [0.6f32, 1.0] {
+                let (_, ev) = slash_nose(bay, gap, 1);
+                let torn: Vec<String> = ev
+                    .iter()
+                    .filter(|e| e["k"] == "tear")
+                    .map(|e| e["panel"].as_str().unwrap_or("?").to_string())
+                    .collect();
+                println!(
+                    "SWORD on the lot's {} from {gap} m off its nose: a wave across its bonnet tore off {torn:?}, {} strikes",
+                    ["jeep", "jeep2"][bay],
+                    count(&ev, "strike")
+                );
+            }
+        }
+        assert!(through_near > 0, "the wave cut nothing");
+        assert!(felt_far > 0, "a wave that touched it was not felt");
+        assert!(through3 > through_near, "waved again, nothing more cut");
+        assert!(bar[0].1 > 0, "the roll bar's beams were not cut into");
+    }
+
+    #[test]
+    fn a_v3_jeep_cut_by_the_sword_gives_when_driven() {
+        // the beams the sword cut show once the car is moved: the lot's first v3 jeep waved at
+        // across its bonnet from 0.6 m, then it and the second, not cut, are each driven 2 s
+        // and stopped
+        let (mut g, _) = slash_nose(2, 0.6, 1);
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let (cut, _, _) = cuts(&g, 0);
+        let (whole, _, _) = cuts(&g, 1);
+        assert!(cut > 0 && whole == 0);
+        let before: Vec<Vec<Vec3>> = (0..2).map(|c| g.beams[c].body.local_points()).collect();
+        let torn0: Vec<u32> = (0..2).map(|c| g.beams[c].body.broken).collect();
+        let from: Vec<Vec3> = (0..2).map(|c| g.beams[c].body.frame().0).collect();
+        g.enter_beam(0, 0);
+        g.enter_beam(1, 1);
+        for k in 0..2 {
+            g.players[k].input.f = 1.0;
+        }
+        for _ in 0..120 {
+            g.step();
+        }
+        for _ in 0..180 {
+            for k in 0..2 {
+                g.players[k].input.f = if g.beams[k].body.forward_speed() > 0.5 {
+                    -1.0
+                } else {
+                    0.0
+                };
+            }
+            g.step();
+        }
+        let mut moved = Vec::new();
+        for c in 0..2 {
+            let b = &g.beams[c].body;
+            assert!(b.nodes.iter().all(|n| n.x.is_finite()));
+            let now = b.local_points();
+            let (i, most) = now
+                .iter()
+                .zip(&before[c])
+                .map(|(a, b)| a.distance(*b))
+                .enumerate()
+                .fold((0, 0.0f32), |m, (i, d)| if d > m.1 { (i, d) } else { m });
+            let name = b
+                .names
+                .iter()
+                .find(|(_, v)| **v as usize == i)
+                .map_or("?", |(n, _)| n.as_str())
+                .to_string();
+            let ws = b.names["wsl"] as usize;
+            let screen = now[ws].distance(before[c][ws]);
+            let went = b.frame().0.distance(from[c]);
+            moved.push((most, screen, b.broken - torn0[c], name, went));
+        }
+        println!(
+            "SWORD then driven 2 s and stopped: the jeep3 cut ({cut} beams) went {:.1} m, moved a point ({}) {:.3} m in its frame, its windscreen's left top {:.3} m, {} more beams tore; the one not cut went {:.1} m, {:.3} m ({}), {:.3} m, {} tore",
+            moved[0].4,
+            moved[0].3,
+            moved[0].0,
+            moved[0].1,
+            moved[0].2,
+            moved[1].4,
+            moved[1].0,
+            moved[1].3,
+            moved[1].1,
+            moved[1].2
+        );
+        assert!(moved[0].4 > 5.0 && moved[1].4 > 5.0, "not driven");
+        assert!(
+            moved[0].0 > moved[1].0 * 2.0,
+            "cut, it held its shape as one whole"
+        );
     }
 
     #[test]

@@ -188,6 +188,15 @@ impl Game {
         self.beams[car].coast_until = 0;
         self.beams[car].bang_cool = BANG_COOL;
         self.pose_beam(car);
+        // (a wand's hold on the old one goes with it, D-43)
+        for p in &mut self.players {
+            if p.grip.as_ref().is_some_and(|g| g.0 == car) {
+                p.grip = None;
+            }
+            if p.let_go.is_some_and(|g| g.0 == car) {
+                p.let_go = None;
+            }
+        }
     }
 
     fn seat_pose(&self, car: usize) -> (Vec3, Quat) {
@@ -334,6 +343,7 @@ impl Game {
         self.beams[car].body.set_gear(1);
         self.beams[car].want = 1;
         self.players[k].held = None;
+        self.players[k].grip = None;
         self.players[k].eye = Some(self.beams[car].seat);
         self.players[k].mode = Mode::Beam { car };
     }

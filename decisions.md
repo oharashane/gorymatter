@@ -1159,3 +1159,58 @@ A/D lean with the pistol, but i think it should only lean now, not strafe at all
   first", "R · W backs up", "gear 3"), and the keys line reads "W gas · S brake".
 - **Down the sights, A and D only lean.** The feet no longer go sideways (they went at 0.15 of
   the aimed pace).
+
+## D-43 — The gravity wand and the sword reach the v3 jeep (2026-11-02)
+
+The owner: "i cant pick it up with grav gun, and sword doesnt damage it".
+
+- **Why.** A beam car has no body in Jolt's world (D-39), and the wand and the blade found what
+  they act on with Jolt's rays. A ray from 6 m ahead of a lot v3 jeep, aimed down through its
+  middle, met nothing.
+- **What the wand does to the Jolt cars**, unchanged: caught by its chassis or a panel still
+  welded on, it holds the whole car by the point it caught, if the car's mass is within
+  `BEAM_MOST` (1,500 kg), pulling with at most `BEAM_FORCE` (20 kN) and leaving it 0.97 of its
+  spin each tick; it flings it as charged (`FLING`, `FLING_MOST`). G does not put a car away,
+  and the contraption wand does not take one.
+- **The v3 jeep now.** The wand and the blade look along their lines for a beam car themselves
+  (`BeamBody::ray`: its faces and its rods, its box first) and take it when it is nearer than
+  what Jolt's ray met. The wand holds it by the Jolt cars' rules: the mass cap (the v3 jeep is
+  1,108 kg), the servo, the force cap, its spin calmed as a rigid car's is (its turning as a
+  whole taken off every point), the fling as an impulse on its whole mass. A beam car has no
+  one point to pull on: the pull is spread over its points within `GRIP_REACH` (0.7 m) of where
+  it caught, each by its mass and nearness, as a force through the tick's substeps
+  (`BeamBody::pulls`). The snapshot gives its body as the thing held, which the page draws
+  see-through with the beam to it (read in the page's code, not yet seen). The sword sees it
+  too: the blade's sweep each tick is a sheet, and each metal beam the sheet passes through
+  loses `BLADE_CUTS` (150 kN) of the force it breaks at, its bend going down in proportion; left
+  with none, it breaks. That is a panel's beams at one pass and the frame's in more (a rail
+  between the axles took four); the axles, the springs and the engine block are never cut. A
+  beam is cut at most once in 20 ticks. Beams cut through sound and spark as a panel torn off
+  (`tear`, `sword`), at most every 10 ticks; a sweep that only cuts into it or only reaches it
+  strikes it, with the knock a chassis gets.
+- **Measured** (`gmat` and `play` tests). Held by its side, its grille, its bonnet or its roll
+  bar and raised 2.5 m for 3 s: the point rose 2.44 to 2.47 m, no beam bent or torn; hung from
+  its side it tilted 70°, from its roll bar 58°. The same hold given as one blow a tick instead:
+  within 0.06 m of that, no beam bent either. In the game, 6 m off its right side, held by its
+  middle, the view raised 0.35 rad: the held point rose 1.75 m (a v2 jeep held the same way
+  1.84 m), its lowest tyre 0.28 m off the ground, tilted 69°, nothing bent. Flung at a click
+  4.6 m/s, 4.5 m along the ground in 4 s (the v2 5.0 m/s, 11.5 m); the whole charge 14.7 m/s,
+  23.9 m (the v2 16.7 m/s, 26.2 m). Landing from the whole charge bent it 2.04 m in all and tore
+  7 beams; from a click 0.94 m, none torn. One wave of the sword across its bonnet from 0.6 m
+  off its nose cut 30 beams through (the bonnet's back half and its hold on the cowl, the cowl's
+  top, the firewall's right edge, the left windscreen post and the screen's braces, the right
+  fender's back), heard as 2 tears; three waves, 34. From 1.0 m the blade only reaches it: one
+  strike. The jeep (v1) waved at the same way lost both bonnet panels from 0.6 m and its back one
+  from 1.0 m; the v2 its engine from 0.6 m, nothing from 1.0 m. At its roll bar from behind, one
+  wave cut 2 beams into (a strike), a second cut both through. Cut, then driven 2 s and stopped
+  (18.4 m): the bonnet's back middle point moved 1.01 m in its frame, the windscreen's top left
+  0.24 m; the lot's other v3 jeep, not cut, driven the same (18.5 m), 0.015 m at most and
+  0.000 m. The bonnet cut across in `gmat`, then into a wall at 30 km/h: its front middle went
+  0.18 m back in its frame, 0.16 m not cut. Its standing, driving and crash tests print as
+  before, line for line.
+- **For the owner to feel**: held, it hangs from where it caught and does not bend at the
+  wand's 20 kN; the blade has to pass into it to cut (a Jolt car loses a panel at a touch);
+  how hard a pass cuts (150 kN) and how far apart the pull is spread (0.7 m).
+- **Not yet.** Its faces are drawn whatever is cut, so a point cut loose drags its triangles out
+  with it (the bonnet's back middle, 1.01 m, above). The wheels and the seats are not see-through
+  while it is held.
