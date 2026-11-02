@@ -1,0 +1,8 @@
+{
+ "id": "car-lot-tour", "order": 5, "subject": "car lot",
+ "title": "the car lot, bay by bay",
+ "line": "The car lot (D-41) across the street from the auto shop: one of each model in its bay with a placard saying what it is, the v3 jeep twice, and the crash yard at the back. F at a placard brings a fresh one.",
+ "env": {},
+ "stage": "tour", "open": 3.5, "move": 1.4, "hold": 2.4,
+ "label": "the car lot", "poster_after": 9.0
+}

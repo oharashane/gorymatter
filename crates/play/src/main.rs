@@ -2403,8 +2403,9 @@ impl Game {
         near
     }
 
-    /// For pictures, `PLAY_SHEET_DEMO=<km/h>`: ten seconds in, a wall stands 9 m ahead of
-    /// jeep2 and the jeep is brought up to that speed over a third of a second, into it.
+    /// For pictures, `PLAY_SHEET_DEMO=<km/h>`: ten seconds in (`PLAY_SHEET_DEMO_AT`), a wall
+    /// stands 9 m ahead of jeep2 and the jeep is brought up to that speed over a third of a
+    /// second, into it.
     fn sheet_demo(&mut self) {
         let Some(kmh) = std::env::var("PLAY_SHEET_DEMO")
             .ok()
@@ -2415,12 +2416,18 @@ impl Game {
         let Some(slot) = self.vehs.iter().position(|v| v.model == "jeep2") else {
             return;
         };
-        const AT: u64 = 600;
+        // (`PLAY_SHEET_DEMO_AT`, seconds after the server starts: 10 unless set, later when
+        // someone is to be in the seat first)
+        let at_s = std::env::var("PLAY_SHEET_DEMO_AT")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .unwrap_or(10.0);
+        let at_tick = (at_s * 60.0) as u64;
         let Some((cp, cr)) = pose(&self.world, self.vehs[slot].built.chassis) else {
             return;
         };
         let fwd = (cr * Vec3::Z).with_y(0.0).normalize_or(Vec3::Z);
-        if self.tick == AT {
+        if self.tick == at_tick {
             let wall = cp + fwd * 9.0 + Vec3::Y * 1.0;
             if let Ok(shape) = Shape::new_box(oxijolt::Vec3::new(3.0, 1.5, 0.5)) {
                 if let Ok(body) = self.world.create_body(
@@ -2442,8 +2449,8 @@ impl Game {
             }
             println!("play: the sheet demo: jeep2 at {kmh} km/h into a wall 9 m ahead");
         }
-        if (AT..AT + 20).contains(&self.tick) {
-            let k = (self.tick - AT + 1) as f32 / 20.0;
+        if (at_tick..at_tick + 20).contains(&self.tick) {
+            let k = (self.tick - at_tick + 1) as f32 / 20.0;
             let v = fwd * kmh / 3.6 * k;
             let built = &self.vehs[slot].built;
             let bodies: Vec<BodyId> = std::iter::once(built.chassis)

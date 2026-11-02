@@ -1,0 +1,36 @@
+{
+ "id": "jeep3-wall-50-side",
+ "order": 12,
+ "subject": "jeep3",
+ "title": "jeep3 into a wall at 50 km/h, from the side",
+ "line": "The v3 jeep (points and beams, D-39; meeting itself, other cars, poles and people since D-40) sent from its bay at 50 km/h with its brakes off, into a wall 9 m ahead by the server's crash demo, then round the wreck.",
+ "env": {
+  "PLAY_BEAM_DEMO": "50",
+  "PLAY_BEAM_DEMO_AT": "13"
+ },
+ "stage": "crash",
+ "vehicle": "jeep3",
+ "event_at": 13,
+ "before": 1.5,
+ "after": 3.5,
+ "label": "50 km/h \u00b7 real time",
+ "camera": {
+  "from": [
+   6.5,
+   2.8,
+   -7.0
+  ],
+  "at": [
+   6.3,
+   0.6,
+   0
+  ]
+ },
+ "orbit": {
+  "secs": 7,
+  "r": 4.4,
+  "up": 2.4,
+  "from_deg": -50,
+  "to_deg": -112
+ }
+}

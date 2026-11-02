@@ -4,3 +4,4 @@ demo/replays/*.txt
 train/.venv/
 train/runs/
 __pycache__/
+demo/scenarios/out/
