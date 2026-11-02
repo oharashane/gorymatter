@@ -9,6 +9,7 @@
 
 mod city;
 mod shop;
+mod spider;
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
@@ -745,6 +746,8 @@ struct Game {
     repairing: HashMap<usize, u32>,
     built: Vec<(usize, u64)>,
     worker: Option<shop::Worker>,
+    /// The spiders (D-38).
+    spiders: Vec<spider::Hunter>,
     /// The props that move (D-29): the fire barrels and the lamps' posts, the city's lights
     /// put out (by a post falling, or a barrel moving its fire away), and the barrels whose
     /// fire has gone out.
@@ -1203,6 +1206,7 @@ impl Game {
             repairing: HashMap::new(),
             built: Vec::new(),
             worker: None,
+            spiders: Vec::new(),
             barrels: Vec::new(),
             posts: Vec::new(),
             demo_kick: 0,
@@ -1557,6 +1561,7 @@ impl Game {
             game.sources.len()
         );
         game.make_worker();
+        game.make_spiders();
         Ok(game)
     }
 
@@ -3563,12 +3568,14 @@ impl Game {
         self.sheet_objects();
         self.places();
         self.zombies();
+        self.spiders();
         self.rise();
         if self.tick % 30 == 0 {
             self.gun_circle();
         }
         self.clear_remains();
         self.bites();
+        self.spider_bites();
         // a connection whose thing is gone (put away, or a zombie's part rebuilt) goes too
         let gone: Vec<usize> = self
             .links
@@ -9885,6 +9892,82 @@ mod tests {
         eprintln!("DINER: {burgers} cheeseburger(s); said {said:?}");
         assert_eq!(burgers, 1, "served {burgers} times on one visit");
         assert!(said.len() >= 2);
+    }
+
+    #[test]
+    fn the_spider_walks_up_to_you_and_bites() {
+        // D-38: spider3's walk in the town, told the way to the nearest player. One stands
+        // still 20 m north of a spider in the crossroads: it closes in and bites.
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let feet = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .expect("the player stands");
+        // a clear 20 m from them: flat, nothing standing or lying within 4 m of the way
+        let clear = |g: &Game, to: Vec3| {
+            (0..=40).all(|i| {
+                let p = feet + (to - feet) * (i as f32 / 40.0);
+                [-3.0f32, 0.0, 3.0].iter().all(|&dx| {
+                    let side = (to - feet).cross(Vec3::Y).normalize() * dx;
+                    g.floor_at(p.x + side.x, p.z + side.z, 3.0) < 0.005
+                }) && g.objs.iter().all(|o| {
+                    !o.alive
+                        || o.body
+                            .and_then(|b| pose(&g.world, b))
+                            .is_none_or(|(q, _)| (q - p).with_y(0.0).length() > 4.0)
+                })
+            })
+        };
+        let at = (0..32)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::TAU / 32.0;
+                feet.with_y(0.0) + Vec3::new(a.sin(), 0.0, a.cos()) * 20.0
+            })
+            .find(|to| clear(&g, *to))
+            .expect("a clear way to the player");
+        let to = feet - at;
+        // the step's cost without it, then (below) with it hunting
+        let t0 = Instant::now();
+        for _ in 0..300 {
+            g.step();
+        }
+        let without = t0.elapsed().as_secs_f64() * 1000.0 / 300.0;
+        g.spawn_spider(at, to.x.atan2(to.z)).expect("a spider");
+        let t0 = Instant::now();
+        let mut steps = 0;
+        let gap = |g: &Game| {
+            let (p, _, _, _) = g.spiders[0].spider.torso_state(&g.world);
+            (p - feet).with_y(0.0).length()
+        };
+        let mut gaps = vec![gap(&g)];
+        let mut bitten_at = None;
+        for t in 1..=60 * 40 {
+            g.step();
+            steps += 1;
+            if t % 60 == 0 && bitten_at.is_none() {
+                gaps.push(gap(&g));
+            }
+            if bitten_at.is_none() && g.spiders[0].bitten > 0 {
+                bitten_at = Some(t as f32 / 60.0);
+                break;
+            }
+        }
+        let with = t0.elapsed().as_secs_f64() * 1000.0 / steps as f64;
+        eprintln!(
+            "SPIDER: gap each second {:.1?} m; bitten at {bitten_at:?} s; righted {}; a step \
+             {without:.2} ms without it, {with:.2} ms with it hunting",
+            gaps, g.spiders[0].righted
+        );
+        assert!(
+            gaps.len() > 5 && gaps[5] < gaps[0] - 3.0,
+            "it did not close in: {gaps:?}"
+        );
+        assert!(bitten_at.is_some(), "it never bit");
+        assert!(matches!(g.players[0].mode, Mode::Dead { .. }));
     }
 
     #[test]

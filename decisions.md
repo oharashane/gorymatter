@@ -963,3 +963,31 @@ burger place with theirs.)
   is still the one from before the highway.
 - 5135 solid parts (4609 with D-36 alone, 4540 before), 306 lights (287, 284); a step on the
   server still 1.62 ms idle.
+
+## D-38 — The spider in the town (2026-11-02)
+
+The owner: "let's keep pushing forward on the spider".
+
+- **spider3's walk drives it** (`policies/spider/walk.gmpl`, its best from training, D-29): its
+  body (`lab::spider`) in the town as built for training, every decision the policy seeing what
+  it saw there (one function now builds that for both; heights over the ground under it, the
+  training floor's 0) and setting every joint's target. Measured on its training course
+  (`lab spider-replay`): 1.29 m/s asked 1.5, 2.06 asked 3, about 1 m/s told a new way.
+- **Its mind**: the nearest player within 50 m (on foot, or their car) is the way it is told,
+  at its top speed from 10 m out, easing to 0.4 of it close; nobody near, it is told to stand.
+  A player on foot its cephalothorax touches, or within 0.6 m of its front, is bitten (dies, as
+  a zombie's bite kills). Cars hit it as they hit anything: it is Jolt bodies.
+- **Stood up again**: on its back or side (its back's up under 0.2) for 5 s, or fallen below
+  the world, every body is put back in its standing pose where it lay.
+- **Where**: one (`PLAY_SPIDERS`, 1 unless set), on open ground 35–50 m from the start: a disk
+  3.5 m across with nothing standing on it, off the road first (paved at kerb height), clear of
+  cars, zombies and other spiders. With seed 1987: 35.0 m from the start, south-west of the
+  first crossroads, so it hunts whoever starts as soon as they join.
+- **Measured** (play's test): a player standing 20 m away on a clear way, the gap each second
+  20.0, 19.0, 17.7, 15.3, 12.2, 9.4, 6.8, 4.0, 2.5 m; bitten 15.6 s in (it reached them at 8–10 s
+  and turned about them before its front came on). A step 1.53–1.55 ms without it, 1.63–1.64
+  with it hunting. On a bare floor in the game's world it went 1.77 m/s asked 1.5 and 1.96 asked
+  3 from standing, as in training; told 3 m/s into a car standing 4 m ahead it made 0.11.
+- **Drawn** as its bodies: the two body masses boxes, the legs capsules, near-black with rust at
+  the hips.
+- Not yet: hating light, webs, climbing anything, being killed.
