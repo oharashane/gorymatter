@@ -1127,3 +1127,54 @@ and trying".
 - The v3 jeep no longer parks beside the v2 on the street; the street's jeep, v2 and
   motorbikes are as they were. The middle of town is now the lot's open north half: a police
   car made after one is wrecked (D-31) stands there, at (0, 0).
+
+## D-42 — Loose things stay on the ground; the repair bay fixes only what is worn (2026-11-02)
+
+The owner: "picking up the gun with grav wand seemed to have placed the gun under the
+road/ground, but F was still able to pick it up. i like being able to pick it up, but i want to
+be careful things dont fall through the ground"; "fixing a damaged car works, but it seems to
+keep fixing it even after its already fixed, not sure if its just due to being spawned into the
+world inherently applies minor damage?"
+
+- **Why the pistol went under.** A block, a sidewalk or a park is a 15 cm slab on a ground 2 m
+  deep, and loose things were stepped tick by tick. A small fast one passes the slab's middle
+  in a tick; Jolt pushes it out of the slab's underside, and the ground under it holds it there,
+  near enough for F. Measured (play's tests): the spell circle's pistol, flung by the gravity
+  wand at the park's ground, came to rest with its middle at y 0.000 under the 0.15 m top at
+  three-quarter charge (wholly under 148 ticks, then the wand could not reach it); at a quarter
+  charge it was under 3 ticks. On a floor built as a block, dropped at 45 m/s, a box the pistol's
+  size ended under the slab and a crate went 0.50 m in before coming back. Held, swung into the
+  ground and let go, the pistol stayed on top: not the wand's hold.
+- **Two more ways in.** What comes out of the inventory was made 1.8 m along your look, under
+  the floor when looking down: a crate taken out looking straight down, its bottom 0.51 m in
+  after its first tick.
+  A dead player's pistol was made 0.3 m up wherever they stood: on a block a metre high, inside
+  it, and it came to lie under it at y 0.000.
+- **Fixed.** Everything loose the game makes is swept (Jolt's `LinearCast`: the pistol, crates,
+  barrels, what comes out of the inventory). Swept, the pistol-sized box and the crate at 45 m/s
+  went 0.005 and 0.020 m into the slab, and the flung pistol never went under at the three
+  charges; F picks it up. What comes out is made over the floor under it (by hand 0.02 m over; held by the
+  wand, pressed 0.10 m in through its first tick, then on it). A dropped pistol is made at its
+  holder's height (on the block: made at 1.30, lying at 1.07).
+- **A guard** (`back_on_top`, every 10 ticks): a loose thing wholly under the ground (its top
+  5 cm under 0, or under the blocks' top inside the solid there with its middle) is put back on
+  top where it is, and stopped; not flesh (jointed bodies), nor a vehicle or a piece on one,
+  nor one held. A pistol set under the park's block, a crate deep in the ground under the road
+  and one 30 m under it were all on top 30 ticks later, and F picked the pistol up. In all of
+  play's tests it moved one thing besides: a police car's bonnet_front blown off under the car
+  lot's ground (a vehicle's pieces are gmat's bodies, not swept).
+- **The repair bay** made new any vehicle standing still in it, worn or not, and the new one
+  still stood there: whole, a sedan, police car or motorbike was made new 11 times in 30 s, a
+  jeep or jeep2 10. Not spawn damage: a new one keeps nothing (crushed 0.0000 m). Now it fixes
+  only a worn one: a piece off, a latch or pin given, a crush mount given over 1 cm, a frame's
+  end bent over 3°, a hinged panel turned over 5°, a sheet set, burning or shot. New ones
+  standing 30 s: a frame's end at most 1.41° (jeep2's), a hinged panel 2.54° (the police car's
+  boot lid). Whole, all five are left alone 30 s; a bumper off (the bike's headlight), fixed
+  once in 15 s (5 times before).
+- **Beam cars** the bay did not see: a v3 jeep bent 2.225 m against a wall stood in it 15 s,
+  unfixed. Now one bent over 0.01 m (summed), a beam torn or its engine hurt is made new where
+  it stands, facing the same way, its driver still in it: bent 0.0000 m, fixed once. A new one
+  standing in the bay 30 s: bent 0.00000 m, left alone.
+- Found, not changed: oxijolt refuses an impulse at a point that would spin a body past its
+  limit, so the wand's pull on the light pistol is often refused and it is held in jerks; a
+  vehicle's torn pieces are still stepped tick by tick.
