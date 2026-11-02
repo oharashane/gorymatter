@@ -339,6 +339,8 @@ struct Vis {
 struct Obj {
     body: Option<BodyId>,
     wheel: Option<(usize, usize)>,
+    /// A part of a player's body (D-27), posed by hand: the player's id and the part.
+    puppet: Option<(u32, usize)>,
     parts: Vec<Vis>,
     alive: bool,
     /// What it sounds like when it hits something: "metal", "wood", "glass" or "flesh".
@@ -466,7 +468,76 @@ struct Player {
     grabber: Option<Vec3>,
     /// Whether it has had a snapshot with every pose in it (D-25: the rest send what moved).
     posed: bool,
+    /// Your body (D-27): its parts' objects, and how it is posed.
+    puppet: Vec<usize>,
+    stride: Stride,
 }
+
+/// A player's body as it is posed (D-27): where in its gait it is, where its feet were
+/// last tick, each part's centre and turn this tick (none: not drawn), and its run's share.
+#[derive(Default)]
+struct Stride {
+    phase: f32,
+    last: Option<Vec3>,
+    pose: Option<Vec<(Vec3, Quat)>>,
+}
+
+/// The players' body and its motion, loaded once: the LibreQuake Ranger (BSD-3), the walk
+/// (CMU 07_01), and its parts' meshes' places in the zombie recorder's table (which the
+/// welcome sends).
+struct PlayerKit {
+    spec: Arc<h::Spec>,
+    walk: lab::motion::Clip,
+    meshes: Vec<Option<u32>>,
+    /// For each of `SWINGS`: the ground a cycle (two steps) covers with the walk's swing
+    /// grown by it, and how much of it is covered by each point of the cycle (`GAIT_STEPS`
+    /// + 1 rising shares from 0 to 1), measured from the foot on the ground moving back
+    /// under the hips: a body carried on by the ground it covers keeps that foot put.
+    strides: Vec<(f32, Vec<f32>)>,
+}
+
+const GAIT_STEPS: usize = 256;
+
+impl PlayerKit {
+    /// The stride and the cycle's covered share at `phase` (0 to 1) for `swing`, blended
+    /// between the measured swings.
+    fn gait(&self, swing: f32) -> (f32, impl Fn(f32) -> f32 + '_, impl Fn(f32) -> f32 + '_) {
+        let at =
+            ((swing - SWINGS[0]) / (SWINGS[1] - SWINGS[0])).clamp(0.0, (SWINGS.len() - 1) as f32);
+        let i = (at.floor() as usize).min(SWINGS.len() - 2);
+        let t = at - i as f32;
+        let (a, b) = (&self.strides[i], &self.strides[i + 1]);
+        let stride = a.0 + (b.0 - a.0) * t;
+        let share = move |k: usize| a.1[k] + (b.1[k] - a.1[k]) * t;
+        let share2 = share.clone();
+        // phase to share, and back (the shares rise, so a search finds the phase)
+        let covered = move |phase: f32| {
+            let x = phase.rem_euclid(1.0) * GAIT_STEPS as f32;
+            let k = (x.floor() as usize).min(GAIT_STEPS - 1);
+            let f = x - k as f32;
+            share(k) + (share(k + 1) - share(k)) * f
+        };
+        let phase_of = move |c: f32| {
+            let c = c.rem_euclid(1.0);
+            let (mut lo, mut hi) = (0usize, GAIT_STEPS);
+            while hi - lo > 1 {
+                let mid = (lo + hi) / 2;
+                if share2(mid) <= c {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            let (s0, s1) = (share2(lo), share2(hi));
+            let f = if s1 > s0 { (c - s0) / (s1 - s0) } else { 0.0 };
+            (lo as f32 + f) / GAIT_STEPS as f32
+        };
+        (stride, covered, phase_of)
+    }
+}
+
+/// The swings a player's walk is grown by, from a walk to a sprint (D-27).
+const SWINGS: [f32; 5] = [1.0, 1.25, 1.5, 1.75, 2.0];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tool {
@@ -508,6 +579,8 @@ struct Game {
     removed: Vec<usize>,
     ground: BodyId,
     zombies: Vec<Zombie>,
+    /// The players' body (D-27).
+    pkit: Option<PlayerKit>,
     /// What the zombies' bodies draw as: the recorder keeps their meshes.
     zrec: Recorder,
     kit: Option<ZombieKit>,
@@ -677,6 +750,60 @@ fn cut_body(
         fallen.push(b);
     }
     Ok((body, fallen))
+}
+
+/// A player's body in the colours of the players' capsules before it (D-27), for the torso
+/// and arms.
+const PLAYER_TINTS: [&str; 6] = [
+    "#d9604c", "#4c8fd9", "#d9b84c", "#5fbf6a", "#b05fd9", "#4cc9c4",
+];
+
+/// `spec` posed by `action` (the clip's units) facing `facing`: on foot (`grounded`) its
+/// lowest part touching `at`'s height over `at`; else its hips at `at`. Each part's centre
+/// and turn.
+fn puppet_pose(
+    spec: &h::Spec,
+    at: Vec3,
+    facing: Quat,
+    action: &[f32],
+    grounded: bool,
+) -> Vec<(Vec3, Quat)> {
+    let sp = if grounded {
+        lab::learn::grounded(spec, at, facing, action)
+    } else {
+        lab::learn::posed(spec, at, facing, action)
+    };
+    let root = Vec3::from(sp.root_offset);
+    sp.joints
+        .iter()
+        .map(|j| (root + Vec3::from(j.translation), Quat::from(j.rotation)))
+        .collect()
+}
+
+/// The seated pose (D-27): hips and knees bent square, hands forward to the wheel; from the
+/// standing pose `stand`, in the clip's units.
+fn seated(stand: &[f32]) -> Vec<f32> {
+    use lab::motion::{slot, unspan};
+    let mut pose = stand.to_vec();
+    let mut set = |part: usize, axis: usize, radians: f32| {
+        let (at, kind) = slot(part);
+        let bounds = match kind {
+            h::JointKind::Hinge { min, max, .. } => (min, max),
+            h::JointKind::Free { bounds } => bounds[axis],
+        };
+        pose[at + axis] = unspan(radians, bounds);
+    };
+    for (thigh, shin) in [(h::THIGH_L, h::SHIN_L), (h::THIGH_R, h::SHIN_R)] {
+        set(thigh, 0, -1.45);
+        set(shin, 0, -1.5);
+    }
+    set(h::UPPER_ARM_L, 1, -1.0);
+    set(h::UPPER_ARM_R, 1, -1.0);
+    set(h::UPPER_ARM_L, 2, -0.3);
+    set(h::UPPER_ARM_R, 2, 0.3);
+    set(h::FOREARM_L, 0, -0.6);
+    set(h::FOREARM_R, 0, -0.6);
+    pose
 }
 
 fn zombie_kit(root: &Path) -> Result<ZombieKit, Box<dyn std::error::Error>> {
@@ -867,6 +994,7 @@ impl Game {
             removed: Vec::new(),
             ground,
             zombies: Vec::new(),
+            pkit: None,
             zrec: Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002),
             kit: None,
             wand_obj: None,
@@ -951,6 +1079,63 @@ impl Game {
         game.place_wand()?;
         // The horde: city zombies up the street from where you start.
         game.kit = Some(zombie_kit(root)?);
+        // the players' body, its meshes in the table every welcome carries
+        let spec = h::Spec::from_name("bodies/lq-player.gmbd")?;
+        let walk = lab::motion::Clip::Data(Arc::new(lab::motion::DataClip::load(
+            root.join("clips/walk-07_01.gmcl"),
+        )?));
+        let meshes = (0..h::PART_COUNT)
+            .map(|i| game.zrec.mesh_index(&spec, i))
+            .collect();
+        // the ground a cycle covers at each swing: over a cycle, how far the lower foot (the
+        // one on the ground) moves back under the hips, which is how far the hips go over
+        // it while it stays put; and how much of that each point of the cycle has covered
+        let stand = lab::motion::Clip::Stand.pose(0.0, 0.0);
+        let stride_at = |swing: f32| {
+            let mut covered = vec![0.0f32];
+            let mut travel = 0.0;
+            let mut last: Option<(usize, f32)> = None;
+            for i in 0..=GAIT_STEPS {
+                let action: Vec<f32> = walk
+                    .pose(i as f32 / GAIT_STEPS as f32, 1.0)
+                    .iter()
+                    .zip(&stand)
+                    .map(|(w, s)| (s + swing * (w - s)).clamp(-1.0, 1.0))
+                    .collect();
+                let pose = puppet_pose(&spec, Vec3::ZERO, Quat::IDENTITY, &action, false);
+                let low = if pose[h::FOOT_L].0.y < pose[h::FOOT_R].0.y {
+                    h::FOOT_L
+                } else {
+                    h::FOOT_R
+                };
+                let z = pose[low].0.z - pose[h::PELVIS].0.z;
+                if let Some((f, z0)) = last {
+                    if f == low {
+                        travel += (z0 - z).max(0.0);
+                    }
+                    covered.push(travel);
+                }
+                last = Some((low, z));
+            }
+            let n = GAIT_STEPS as f32;
+            let shares = covered
+                .iter()
+                .enumerate()
+                .map(|(k, c)| 0.97 * c / travel + 0.03 * k as f32 / n)
+                .collect();
+            (travel, shares)
+        };
+        let strides: Vec<(f32, Vec<f32>)> = SWINGS.iter().map(|&w| stride_at(w)).collect();
+        println!(
+            "play: the players' strides at swings {SWINGS:?}: {:.2?} m",
+            strides.iter().map(|s| s.0).collect::<Vec<_>>()
+        );
+        game.pkit = Some(PlayerKit {
+            spec,
+            walk,
+            meshes,
+            strides,
+        });
         let (sx, sz) = (game.city.streets[1], game.city.streets[1]);
         for (i, (dx, dz)) in [
             (-3.0, 55.0),
@@ -1758,6 +1943,7 @@ impl Game {
         self.objs.push(Obj {
             body,
             wheel,
+            puppet: None,
             parts,
             alive: true,
             mat: "metal",
@@ -1968,9 +2154,15 @@ impl Game {
             })
             .collect();
         // The zombies' part meshes, low-poly, flat-shaded: positions, colours (0 to 1), faces.
+        // (the players' body's meshes are drawn in their own colours, not a zombie's)
+        let human: Vec<u32> = self
+            .pkit
+            .as_ref()
+            .map(|k| k.meshes.iter().flatten().copied().collect())
+            .unwrap_or_default();
         let meshes: Vec<Value> = (0..self.zrec.mesh_count())
-            .filter_map(|i| self.zrec.mesh(i))
-            .map(|m| {
+            .filter_map(|i| self.zrec.mesh(i).map(|m| (i, m)))
+            .map(|(i, m)| {
                 let v: Vec<f32> = m
                     .vertices
                     .iter()
@@ -1982,7 +2174,7 @@ impl Game {
                     .flat_map(|(_, c)| c.map(|x| (x as f32 / 255.0 * 1000.0).round() / 1000.0))
                     .collect();
                 let f: Vec<u32> = m.faces.iter().flatten().copied().collect();
-                json!({"v": v, "c": c, "f": f})
+                json!({"v": v, "c": c, "f": f, "h": human.contains(&(i as u32))})
             })
             .collect();
         format!(
@@ -2011,6 +2203,136 @@ impl Game {
             })
             .collect();
         json!({"id": i, "parts": parts})
+    }
+
+    /// Player `k`'s body's parts as objects (D-27): each part's mesh, in the model's own
+    /// colours; its torso and arms tinted in the player's colour; the head marked so the
+    /// player's own camera leaves it out.
+    fn make_puppet(&mut self, k: usize) {
+        let Some(kit) = self.pkit.as_ref() else {
+            return;
+        };
+        let id = self.players[k].id;
+        let tint = PLAYER_TINTS[(id as usize) % PLAYER_TINTS.len()];
+        let parts: Vec<(usize, Option<u32>, f32, f32)> = (0..h::PART_COUNT)
+            .map(|i| match kit.spec.parts[i].geometry {
+                h::Geometry::Capsule {
+                    half_height,
+                    radius,
+                } => (i, kit.meshes[i], half_height, radius),
+                h::Geometry::Box(b) => (i, kit.meshes[i], b.y, b.x),
+            })
+            .collect();
+        let mut objs = Vec::new();
+        for (i, mesh, a, b) in parts {
+            let torso = matches!(i, h::CHEST | h::ABDOMEN | h::UPPER_ARM_L | h::UPPER_ARM_R);
+            let mut colour = json!({"p": 3, "human": true, "who": id, "part": h::PARTS[i].name});
+            if torso {
+                colour["tint"] = json!(tint);
+            }
+            let vis = match mesh {
+                Some(m) => Vis {
+                    kind: "mesh",
+                    dims: [m as f32, 0.0, 0.0],
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour,
+                },
+                None => Vis {
+                    kind: "cap",
+                    dims: [a, b, 0.0],
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour,
+                },
+            };
+            let o = self.add_obj(None, None, vec![vis]);
+            self.objs[o].puppet = Some((id, i));
+            self.objs[o].mat = "flesh";
+            objs.push(o);
+        }
+        self.players[k].puppet = objs;
+    }
+
+    /// Every player's body posed for this tick (D-27): on foot from the walk, its phase
+    /// carried on by the ground you cover (a stride that lengthens with speed, so the feet do
+    /// not slide), standing still when you do, its swing grown toward a run, a stride's leap
+    /// in the air; seated on the driver's seat in a car; not drawn on the bike (its rider is
+    /// the bike's own), thrown or dead.
+    fn pose_puppets(&mut self) {
+        let Some(kit) = self.pkit.as_ref() else {
+            return;
+        };
+        let stand = lab::motion::Clip::Stand.pose(0.0, 0.0);
+        for k in 0..self.players.len() {
+            let p = &self.players[k];
+            let pose = match p.mode {
+                Mode::Walk => {
+                    let Some(c) = p.character.and_then(|c| self.world.character(c).ok()) else {
+                        continue;
+                    };
+                    let feet = Vec3::from(c.position());
+                    let supported = c.ground_state().is_supported();
+                    let yaw = p.input.yaw;
+                    let facing = Quat::from_rotation_y(yaw + std::f32::consts::PI);
+                    let fwd = Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
+                    let moved = self.players[k]
+                        .stride
+                        .last
+                        .map_or(Vec3::ZERO, |l| (feet - l).with_y(0.0));
+                    let speed = moved.length() / DT;
+                    // the swing grows with speed (a walk's at 3 m/s and under, twice it at 6
+                    // and over); the cycle is carried on by the ground covered, as the
+                    // measured stride says, so the foot on the ground stays put
+                    let swing = (speed / 3.0).clamp(1.0, 2.0);
+                    let (long, covered, phase_of) = kit.gait(swing);
+                    let way = if moved.dot(fwd) < -0.3 * moved.length() {
+                        -1.0
+                    } else {
+                        1.0
+                    };
+                    let st = &mut self.players[k].stride;
+                    if moved.length() < 0.5 {
+                        let c = covered(st.phase) + way * moved.length() / long;
+                        st.phase = phase_of(c);
+                    }
+                    st.last = Some(feet);
+                    let walk = (speed / 1.5).clamp(0.0, 1.0);
+                    let (phase, amp, swing) = if supported {
+                        (st.phase, walk, swing)
+                    } else {
+                        (0.25, 1.0, 1.3)
+                    };
+                    let action: Vec<f32> = kit
+                        .walk
+                        .pose(phase, amp)
+                        .iter()
+                        .zip(&stand)
+                        .map(|(w, s)| (s + swing * (w - s)).clamp(-1.0, 1.0))
+                        .collect();
+                    // (a little behind the eye, as your eyes are at the front of your head)
+                    // (its lowest part at the capsule's foot, on the ground or in the air)
+                    let at = feet - fwd * 0.08;
+                    Some(puppet_pose(&kit.spec, at, facing, &action, true))
+                }
+                Mode::Drive { veh } => {
+                    self.players[k].stride.last = None;
+                    match self.vehs.get(veh).and_then(|v| v.seat.as_ref()) {
+                        Some(seat) => pose(&self.world, seat.body).map(|(c, r)| {
+                            // the hips on the seat's top, a little forward of the box's middle
+                            let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1], 0.05);
+                            puppet_pose(&kit.spec, hips, r, &seated(&stand), false)
+                        }),
+                        None => None,
+                    }
+                }
+                _ => {
+                    self.players[k].stride.last = None;
+                    None
+                }
+            };
+            self.players[k].stride.pose = pose;
+        }
     }
 
     fn join(&mut self, tx: Sender<Out>) -> u32 {
@@ -2062,8 +2384,12 @@ impl Game {
             grabbed: 0.0,
             grabber: None,
             posed: false,
+            puppet: Vec::new(),
+            stride: Stride::default(),
         });
         println!("play: player {id} joined ({} in)", self.players.len());
+        let k = self.players.len() - 1;
+        self.make_puppet(k);
         id
     }
 
@@ -2073,6 +2399,9 @@ impl Game {
         };
         self.exit_vehicle(k);
         let p = self.players.remove(k);
+        for &o in &p.puppet {
+            self.remove_obj(o);
+        }
         if p.gun.is_some() && self.wand_obj.is_none() {
             let _ = self.place_wand();
         }
@@ -2215,6 +2544,7 @@ impl Game {
             self.vehicle_noise();
         }
         self.impacts();
+        self.pose_puppets();
         if self.tick % 6 == 0 {
             for slot in 0..self.vehs.len() {
                 self.damage(slot);
@@ -4025,7 +4355,8 @@ impl Game {
                     dims: DRIVER_HALF,
                     at: Vec3::ZERO,
                     rot: Quat::IDENTITY,
-                    colour: json!({"p": 11 + (id % 6) as u8}),
+                    // (not drawn: the camera rides it, your body sits on it, D-27)
+                    colour: json!({"p": 11 + (id % 6) as u8, "hidden": true}),
                 }],
             );
             self.objs[obj].mat = "flesh";
@@ -4271,7 +4602,16 @@ impl Game {
                 self.sent[i] = None;
                 continue;
             }
+            let puppet = o.puppet.map(|(who, part)| {
+                self.players
+                    .iter()
+                    .find(|p| p.id == who)
+                    .and_then(|p| p.stride.pose.as_ref())
+                    .and_then(|q| q.get(part).copied())
+                    .unwrap_or((Vec3::splat(f32::NAN), Quat::IDENTITY))
+            });
             let (p, r) = match (o.body, o.wheel) {
+                _ if puppet.is_some() => puppet.unwrap_or((Vec3::NAN, Quat::IDENTITY)),
                 (Some(b), _) => {
                     pose(&self.world, b).unwrap_or((Vec3::splat(f32::NAN), Quat::IDENTITY))
                 }
@@ -7421,6 +7761,172 @@ mod tests {
             held == Some(g.vehs[slot].built.chassis)
         );
         assert!(held == Some(g.vehs[slot].built.chassis) && lifted > 1.0);
+    }
+
+    /// You on a floor of your own going forward (`run`: Shift held) for 4 s: the farthest
+    /// your body's pelvis got from your capsule across the ground (m), the most it faced away
+    /// from where you look (degrees), the most a planted foot slid in a step (m), and your
+    /// speed (m/s).
+    fn puppet_on_foot(run: bool) -> (f32, f32, f32, f32) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(1000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let cid = g.players[0].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(RVec3::new(1000.0, 0.05, 300.0))
+            .unwrap();
+        g.players[0].input.yaw = 0.7;
+        let (mut off, mut turned, mut slid) = (0.0f32, 0.0f32, 0.0f32);
+        // a planted foot: the lower of the two, where it was planted
+        let mut planted: Option<(usize, Vec3)> = None;
+        let mut speed = 0.0;
+        for i in 0..240 {
+            let p = &mut g.players[0];
+            p.input.f = 1.0;
+            p.input.run = run;
+            g.step();
+            if i < 60 {
+                continue;
+            }
+            let feet = Vec3::from(g.world.character(cid).unwrap().position());
+            let pose = g.players[0].stride.pose.clone().expect("posed");
+            let (pelvis, rot) = pose[h::PELVIS];
+            off = off.max((pelvis - feet).with_y(0.0).length());
+            let facing = Vec3::new(-0.7f32.sin(), 0.0, -0.7f32.cos());
+            turned = turned.max(
+                (rot * Vec3::Z)
+                    .with_y(0.0)
+                    .angle_between(facing)
+                    .to_degrees(),
+            );
+            let low = if pose[h::FOOT_L].0.y < pose[h::FOOT_R].0.y {
+                h::FOOT_L
+            } else {
+                h::FOOT_R
+            };
+            let at = pose[low].0;
+            if std::env::var("FOOT_TRACE").is_ok() && (120..160).contains(&i) {
+                eprintln!(
+                    "  t {i}: low {} at ({:.3}, {:.3}, {:.3}); feet ({:.3}, {:.3}); phase {:.3}; L y {:.3} R y {:.3}",
+                    if low == h::FOOT_L { "L" } else { "R" },
+                    pose[low].0.x,
+                    pose[low].0.y,
+                    pose[low].0.z,
+                    feet.x,
+                    feet.z,
+                    g.players[0].stride.phase,
+                    pose[h::FOOT_L].0.y,
+                    pose[h::FOOT_R].0.y
+                );
+            }
+            match planted {
+                Some((f, was)) if f == low => slid = slid.max((at - was).with_y(0.0).length()),
+                _ => planted = Some((low, at)),
+            }
+            speed = g.players[0].vel.with_y(0.0).length();
+        }
+        (off, turned, slid, speed)
+    }
+
+    #[test]
+    fn your_body_follows_you() {
+        // (`cargo test your_body -- --nocapture` prints it)
+        for run in [false, true] {
+            let (off, turned, slid, speed) = puppet_on_foot(run);
+            eprintln!(
+                "BODY {} at {speed:.1} m/s: pelvis at most {off:.2} m from the capsule across the ground, facing off by at most {turned:.0} deg, a planted foot slid at most {slid:.2} m",
+                if run { "running" } else { "walking" }
+            );
+            assert!(off < 0.25 && turned < 5.0, "off {off}, turned {turned}");
+        }
+    }
+
+    #[test]
+    fn what_a_walking_body_costs() {
+        // snapshot bytes a second (30 a second) over 5 s, standing against walking
+        let bytes = |walk: bool| {
+            let mut g = Game::new(1987, &repo_root()).expect("a game");
+            let (tx, _rx) = mpsc::channel();
+            std::mem::forget(_rx);
+            g.join(tx);
+            for _ in 0..60 {
+                g.step();
+                if g.tick % SNAPSHOT_EVERY == 0 {
+                    g.snapshot(false);
+                }
+            }
+            let (mut sum, mut n) = (0usize, 0usize);
+            for _ in 0..300 {
+                g.players[0].input.f = if walk { 1.0 } else { 0.0 };
+                g.players[0].input.yaw += if walk { 0.004 } else { 0.0 };
+                g.step();
+                if g.tick % SNAPSHOT_EVERY == 0 {
+                    sum += g.snapshot(false).len();
+                    n += 1;
+                }
+            }
+            sum as f32 / n as f32 * 30.0 / 1000.0
+        };
+        let (still, walking) = (bytes(false), bytes(true));
+        eprintln!(
+            "BODY snapshots: standing {still:.1} kB/s, walking {walking:.1} kB/s: a walking body {:.1} kB/s",
+            walking - still
+        );
+    }
+
+    #[test]
+    fn your_body_sits_in_the_car_and_is_gone_when_dead() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        g.step();
+        assert!(g.players[0].stride.pose.is_some(), "drawn on foot");
+        assert_eq!(g.players[0].puppet.len(), h::PART_COUNT);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "sedan")
+            .expect("a sedan");
+        g.enter_vehicle(0, slot).expect("in");
+        g.players[0].mode = Mode::Drive { veh: slot };
+        g.step();
+        let seat = pose(&g.world, g.vehs[slot].seat.as_ref().unwrap().body)
+            .unwrap()
+            .0;
+        let pelvis = g.players[0].stride.pose.as_ref().expect("seated").clone()[h::PELVIS].0;
+        eprintln!(
+            "BODY seated: pelvis {:.2} m from the seat box's middle",
+            pelvis.distance(seat)
+        );
+        assert!(pelvis.distance(seat) < 0.5);
+        let bike = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "motorbike")
+            .expect("a bike");
+        g.exit_vehicle(0);
+        g.step();
+        g.enter_vehicle(0, bike).expect("on");
+        g.players[0].mode = Mode::Drive { veh: bike };
+        g.step();
+        assert!(g.players[0].stride.pose.is_none(), "not drawn on the bike");
+        g.exit_vehicle(0);
+        g.step();
+        g.kill(0).expect("dead");
+        g.step();
+        assert!(g.players[0].stride.pose.is_none(), "not drawn dead");
     }
 
     #[test]

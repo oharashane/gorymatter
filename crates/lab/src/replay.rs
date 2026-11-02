@@ -244,6 +244,24 @@ impl Recorder {
         }
     }
 
+    /// The index of `spec`'s part `part`'s mesh in the table (added if it is not there yet),
+    /// for a client drawing a body the recorder does not track (a player's, posed by hand);
+    /// none for a part with no mesh.
+    pub fn mesh_index(&mut self, spec: &h::Spec, part: usize) -> Option<u32> {
+        let mesh = spec.parts.get(part)?.mesh.as_ref()?;
+        if let Some(at) = self
+            .meshes
+            .iter()
+            .position(|(name, p, _, _)| *name == spec.name && *p == part)
+        {
+            return Some(at as u32);
+        }
+        let low = mesh.simplified(LOW_POLY_FACES);
+        self.meshes
+            .push((spec.name.clone(), part, mesh.clone(), low));
+        Some((self.meshes.len() - 1) as u32)
+    }
+
     /// What the recorder tracks, in order, for a live client that draws the same things: each
     /// body's handle (none for a posed or soft shape), shape, size and colour, and a posed
     /// shape's pose as last set.
