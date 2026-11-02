@@ -1,0 +1,16 @@
+{
+ "id": "spider-hunts-chase",
+ "order": 1,
+ "subject": "spider",
+ "title": "the spider hunts you, from behind it",
+ "line": "The spider (its walk learned in the lab, D-38) goes for the nearest player within 50 m and bites what its front reaches. You walk toward it, stop 22 m off and wait.",
+ "env": {},
+ "stage": "spider",
+ "view": "chase",
+ "stand": 22,
+ "begin": 51,
+ "max": 30,
+ "after": 1.5,
+ "label": "real time",
+ "poster_after": -1.0
+}

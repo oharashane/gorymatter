@@ -1,0 +1,47 @@
+{
+ "id": "jeep3-wall-50-side",
+ "order": 12,
+ "subject": "jeep3",
+ "title": "jeep3 into a wall at 50 km/h, from the side",
+ "line": "The v3 jeep, you in the seat touching nothing, sent at 50 km/h into the same wall, then round the wreck. Watch the rails and the bonnet fold, and the front wheels pushed back.",
+ "env": {
+  "PLAY_BEAM_DEMO": "50",
+  "PLAY_BEAM_DEMO_AT": "13"
+ },
+ "stage": "crash",
+ "vehicle": "jeep3",
+ "event_at": 13,
+ "before": 2,
+ "after": 3.5,
+ "label": "50 km/h \u00b7 real time",
+ "camera": {
+  "from": [
+   4.5,
+   1.6,
+   -4.0
+  ],
+  "at": [
+   6.2,
+   0.6,
+   0
+  ]
+ },
+ "orbit": {
+  "secs": 7,
+  "r": 3.8,
+  "up": 2.4,
+  "from_deg": -62,
+  "to_deg": -150
+ },
+ "driver": true,
+ "walk": [
+  [
+   -12,
+   0.2
+  ],
+  [
+   -3.4,
+   0
+  ]
+ ]
+}

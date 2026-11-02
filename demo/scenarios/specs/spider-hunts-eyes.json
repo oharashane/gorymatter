@@ -1,0 +1,17 @@
+{
+ "id": "spider-hunts-eyes",
+ "order": 2,
+ "subject": "spider",
+ "title": "the spider hunts you, from your eyes",
+ "line": "The same hunt from where you stand: you walk toward it, stop 22 m off and wait for it.",
+ "env": {},
+ "stage": "spider",
+ "view": "eyes",
+ "hud": true,
+ "stand": 22,
+ "begin": 51,
+ "max": 30,
+ "after": 1.5,
+ "label": "real time",
+ "poster_after": -1.5
+}

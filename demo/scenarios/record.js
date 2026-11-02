@@ -1,0 +1,244 @@
+// Films one in-game scenario from the real game page (demo/scenarios/record.sh runs it, with a
+// play server started for it): the page loads in a headless Chromium on the GPU, the scene is
+// staged (a crash demo the server fires at a set time, or the player walking up to the spider),
+// a camera follows it, and every frame the page draws is kept with the time it was drawn
+// (Chrome's screencast). ffmpeg then lays the frames on those times, so the video runs at the
+// game's own speed whatever the capture rate was; the rate actually captured is written down.
+//
+//     node record.js <spec.json> <port> <t0 epoch ms: the server's first tick> <out dir>
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright');
+
+const [,, specPath, port, t0s, outDir] = process.argv;
+const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+const t0 = Number(t0s);
+const W = spec.width || 1280, H = spec.height || 720;
+const frames = path.resolve(outDir, 'frames-' + spec.id);
+fs.rmSync(frames, { recursive: true, force: true });
+fs.mkdirSync(frames, { recursive: true });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+const serverTime = () => (Date.now() - t0) / 1000;
+
+(async () => {
+  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const page = await browser.newPage({ viewport: { width: W, height: H } });
+  page.on('pageerror', (e) => console.log('page error:', e.message));
+  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.waitForFunction(() => window.__play && window.__play.baked && window.__play.snaps() > 10, null, { timeout: 120000 });
+  const renderer = await page.evaluate(() => { const c = document.createElement('canvas').getContext('webgl2'); const d = c && c.getExtension('WEBGL_debug_renderer_info'); return d ? c.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'unknown'; });
+  console.log(`ready at ${serverTime().toFixed(1)} s server time, ${renderer}`);
+  if (!/NVIDIA|AMD|Intel/.test(renderer)) console.log('warning: not on the GPU; the capture will be slow');
+  // the page as a player sees it, the click-to-play cover gone; a label in a corner
+  await page.evaluate((spec) => {
+    document.getElementById('lock').hidden = true;
+    window.__play.moon(spec.moon === undefined ? 0.3 : spec.moon);
+    const st = document.createElement('style');
+    st.textContent = '#rec-label{position:fixed;left:16px;top:12px;font:600 15px/1.3 ui-monospace,Menlo,monospace;color:#f2e8d8;background:rgba(14,12,20,.62);padding:5px 9px;border-left:3px solid #e0632a;pointer-events:none;z-index:99}' +
+      // (from your eyes the hints and the speed stay; the help and your name go)
+      (spec.hud ? '.tag,.keys{display:none!important}' : '.tag,.keys,.hint,.speed,.hop{display:none!important}');
+    document.head.appendChild(st);
+    const l = document.createElement('div'); l.id = 'rec-label'; l.hidden = true; document.body.appendChild(l);
+    window.__rec = { label: (t) => { l.textContent = t; l.hidden = !t; } };
+  }, spec);
+
+  // ---- the camera, run in the page every frame (no lag through the test driver) ----------
+  await page.evaluate(() => {
+    const R = window.__rec;
+    // a pose [x,y,z,qx,qy,qz,qw] turning a local [forward, up, left] offset into the world
+    R.rot = (q, v) => {
+      const [qx, qy, qz, qw] = q, [vx, vy, vz] = v;
+      const ix = qw * vx + qy * vz - qz * vy, iy = qw * vy + qz * vx - qx * vz, iz = qw * vz + qx * vy - qy * vx, iw = -qx * vx - qy * vy - qz * vz;
+      return [ix * qw + iw * -qx + iy * -qz - iz * -qy, iy * qw + iw * -qy + iz * -qx - ix * -qz, iz * qw + iw * -qz + ix * -qy - iy * -qx];
+    };
+    R.place = (p, off) => {
+      const f = R.rot(p.slice(3), [0, 0, 1]), l = R.rot(p.slice(3), [1, 0, 0]);
+      const fl = Math.hypot(f[0], f[2]) || 1, ll = Math.hypot(l[0], l[2]) || 1;
+      return [p[0] + f[0] / fl * off[0] + l[0] / ll * off[2], p[1] + off[1], p[2] + f[2] / fl * off[0] + l[2] / ll * off[2]];
+    };
+    R.cam = null; R.smooth = null;
+    const tick = () => {
+      if (R.cam) {
+        const c = R.cam();
+        if (c) {
+          if (R.smooth && R.smoothK) for (let i = 0; i < 6; i++) R.smooth[i] += (c[i] - R.smooth[i]) * R.smoothK;
+          else R.smooth = c.slice();
+          window.__play.cam(R.smooth);
+        }
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+
+  // ---- capture: the screencast, each frame kept with its time -----------------------------
+  const cdp = await page.context().newCDPSession(page);
+  const shots = [];
+  let capturing = false;
+  cdp.on('Page.screencastFrame', async (f) => {
+    try { await cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }); } catch (e) { /* closing */ }
+    if (!capturing) return;
+    const file = path.join(frames, String(shots.length).padStart(5, '0') + '.jpg');
+    fs.writeFileSync(file, Buffer.from(f.data, 'base64'));
+    shots.push({ file, t: f.metadata.timestamp });
+  });
+  const start = async () => { capturing = true; await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: W, maxHeight: H, everyNthFrame: 1 }); };
+  const stop = async () => { capturing = false; await cdp.send('Page.stopScreencast'); };
+  const marks = {};
+  const mark = (name) => { if (shots.length) marks[name] = shots[shots.length - 1].t - shots[0].t; };
+
+  // ---- the stagings ------------------------------------------------------------------------
+  if (spec.stage === 'crash') {
+    // a car the server sends into a wall at `event_at` s (PLAY_BEAM_DEMO / PLAY_SHEET_DEMO)
+    const v = await page.evaluate((m) => { const vs = window.__play.vehicles(); const i = vs.findIndex((x) => x.model === m); return i >= 0 ? vs[i].chassis : null; }, spec.vehicle);
+    if (v === null) throw new Error('no ' + spec.vehicle + ' in the town');
+    if (spec.driver) {
+      // in the driver's seat first: a car nobody drives stands on its brakes (a jeep3 sent at
+      // 30 km/h that way skids to a stop short of the wall); a driver touching nothing coasts
+      const ok = await page.evaluate(async ({ v, walk }) => {
+        const P = window.__play, R = window.__rec;
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        // round what is parked: by the spec's waypoints ([forward, left] of the car), then in
+        const p = P.pose(v), goals = walk.map((w) => R.place(p, [w[0], 0, w[1]])).concat([p]);
+        for (const goal of goals) {
+          for (let k = 0; k < 400; k++) {
+            const m = P.me(); if (!m) return 'no me';
+            const dx = goal[0] - m.feet[0], dz = goal[2] - m.feet[2];
+            if (Math.hypot(dx, dz) < (goal === p ? 1.6 : 0.6)) break;
+            if (k === 399) return 'stuck walking to ' + goal.slice(0, 3).map((x) => x.toFixed(1));
+            P.setYaw(Math.atan2(-dx, -dz)); P.keys.add('KeyW');
+            await sleep(30);
+          }
+          P.keys.delete('KeyW');
+        }
+        await sleep(300);
+        P.press('KeyF');
+        for (let k = 0; k < 40 && P.mode() !== 1; k++) await sleep(50);
+        return P.mode() === 1 ? 'in' : 'mode ' + P.mode();
+      }, { v, walk: spec.walk || [[-3.4, 0]] });
+      console.log(`driver: ${ok} at ${serverTime().toFixed(1)} s server time`);
+      if (ok !== 'in') throw new Error('could not get in: ' + ok);
+    }
+    const wait = (spec.event_at - spec.before) - serverTime();
+    if (wait < 0) throw new Error(`too late: the page was ready ${(-wait).toFixed(1)} s after the capture should have begun`);
+    await sleep(wait * 1000);
+    await page.evaluate(({ v, cam }) => {
+      const R = window.__rec, p0 = window.__play.pose(v);
+      const from = R.place(p0, cam.from), at = R.place(p0, cam.at);
+      R.smoothK = 0; R.cam = () => from.concat(at);
+    }, { v, cam: spec.camera });
+    await start();
+    if (spec.label) await page.evaluate((t) => window.__rec.label(t), spec.label);
+    await sleep((spec.event_at - serverTime()) * 1000);
+    mark('event');
+    await sleep(spec.after * 1000);
+    if (spec.orbit) {
+      // round the wreck, slowly, once it has stopped
+      mark('orbit');
+      await page.evaluate(({ v, o }) => {
+        const R = window.__rec, s = performance.now();
+        R.label(o.label || 'after: round the wreck');
+        R.smoothK = 0.12;
+        R.cam = () => {
+          const p = window.__play.pose(v); if (!p || !p.length) return null;
+          const k = Math.min(1, (performance.now() - s) / (o.secs * 1000));
+          const a = (o.from_deg + (o.to_deg - o.from_deg) * k) * Math.PI / 180;
+          const off = [Math.cos(a) * o.r, o.up, Math.sin(a) * o.r];
+          const c = R.place(p, off);
+          return c.concat([p[0], p[1] + 0.3, p[2]]);
+        };
+      }, { v, o: spec.orbit });
+      await sleep(spec.orbit.secs * 1000 + 400);
+    }
+    await stop();
+  } else if (spec.stage === 'spider') {
+    // the player walks toward the spider until `stand` m from it and waits, facing it; it
+    // hunts whoever is within 50 m
+    const at = spec.spider_at; // from the server's log
+    const parts = await page.evaluate((at) => {
+      const ids = [];
+      const n = window.__play.objs() * 3 + 2000;
+      for (let id = 0; id < n; id++) {
+        const p = window.__play.pose(id);
+        if (p && p.length >= 3 && Math.hypot(p[0] - at[0], p[2] - at[2]) < 2.5 && p[1] < 2.5) ids.push(id);
+      }
+      return ids;
+    }, at);
+    if (!parts.length) throw new Error('found no spider near ' + at);
+    console.log(`spider: ${parts.length} bodies`);
+    await page.evaluate(({ parts, spec }) => {
+      const R = window.__rec, P = window.__play;
+      R.spider = () => {
+        let x = 0, y = 0, z = 0, n = 0;
+        for (const id of parts) { const p = P.pose(id); if (p && p.length >= 3) { x += p[0]; y += p[1]; z += p[2]; n++; } }
+        return n ? [x / n, y / n, z / n] : null;
+      };
+      R.me = () => { const m = P.me(); return m ? m.feet : null; };
+      R.dist = () => { const s = R.spider(), m = R.me(); return s && m ? Math.hypot(s[0] - m[0], s[2] - m[2]) : 1e9; };
+      // walk toward it until `stand` m off, then stand; always facing it
+      const walk = () => {
+        const s = R.spider(), m = R.me();
+        if (s && m && P.mode() === 0) {
+          P.setYaw(Math.atan2(-(s[0] - m[0]), -(s[2] - m[2])));
+          P.look(spec.pitch === undefined ? -0.06 : spec.pitch);
+          if (Math.hypot(s[0] - m[0], s[2] - m[2]) > spec.stand) P.keys.add('KeyW'); else P.keys.delete('KeyW');
+        } else P.keys.delete('KeyW');
+        requestAnimationFrame(walk);
+      };
+      requestAnimationFrame(walk);
+      if (spec.view === 'chase') {
+        // behind it and above, looking past it at you
+        R.smoothK = 0.08;
+        R.cam = () => {
+          const s = R.spider(), m = R.me(); if (!s || !m) return null;
+          let dx = s[0] - m[0], dz = s[2] - m[2]; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+          const back = spec.back || 4.5, side = spec.side || 1.8;
+          return [s[0] + dx * back - dz * side, s[1] + (spec.up || 2.2), s[2] + dz * back + dx * side, s[0] - dx * 2.5, s[1] + 0.2, s[2] - dz * 2.5];
+        };
+      } else {
+        P.cam(null);
+      }
+    }, { parts, spec });
+    // the hunt begins inside 50 m: film from a little before
+    const t1 = Date.now();
+    while (await page.evaluate(() => window.__rec.dist()) > (spec.begin || 52)) {
+      if (Date.now() - t1 > 60000) throw new Error('never came within range');
+      await sleep(100);
+    }
+    await start();
+    if (spec.label) await page.evaluate((t) => window.__rec.label(t), spec.label);
+    const t2 = Date.now();
+    let bitten = null;
+    while (Date.now() - t2 < spec.max * 1000) {
+      const mode = await page.evaluate(() => window.__play.mode());
+      if (mode === 3 && bitten === null) { bitten = (Date.now() - t2) / 1000; mark('event'); console.log(`bitten ${bitten.toFixed(1)} s into the film`); }
+      if (bitten !== null && (Date.now() - t2) / 1000 > bitten + spec.after) break;
+      await sleep(50);
+    }
+    await stop();
+    marks.bitten = bitten;
+    marks.measured = bitten !== null ? `bitten ${bitten.toFixed(1)} s after the film begins` : `in this take it did not bite within ${spec.max} s`;
+  } else {
+    throw new Error('no staging called ' + spec.stage);
+  }
+  await browser.close();
+
+  // ---- the video: each frame for as long as it was on screen --------------------------------
+  if (shots.length < 10) throw new Error('only ' + shots.length + ' frames');
+  const span = shots[shots.length - 1].t - shots[0].t;
+  const fps = (shots.length - 1) / span;
+  const list = shots.map((s, i) => `file '${s.file}'\nduration ${((shots[i + 1] ? shots[i + 1].t : s.t + 1 / 30) - s.t).toFixed(5)}`).join('\n') + `\nfile '${shots[shots.length - 1].file}'\n`;
+  fs.writeFileSync(path.join(frames, 'list.txt'), list);
+  const mp4 = path.join(outDir, spec.id + '.mp4'), jpg = path.join(outDir, spec.id + '.jpg');
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(frames, 'list.txt'),
+    '-vf', `fps=30,scale=${W}:${H}:flags=lanczos,format=yuv420p`, '-c:v', 'libx264', '-preset', 'slow', '-crf', String(spec.crf || 26),
+    '-profile:v', 'high', '-level', '4.0', '-movflags', '+faststart', '-an', mp4]);
+  const posterAt = Math.max(0, Math.min(span - 0.1, (marks.event || 0) + (spec.poster_after === undefined ? 0.8 : spec.poster_after)));
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', posterAt.toFixed(2), '-i', mp4, '-frames:v', '1', '-vf', 'scale=960:-2', '-q:v', '4', jpg]);
+  const result = { id: spec.id, secs: +span.toFixed(2), frames: shots.length, fps_captured: +fps.toFixed(1), bytes: fs.statSync(mp4).size, marks };
+  fs.writeFileSync(path.join(outDir, spec.id + '.result.json'), JSON.stringify(result, null, 1));
+  fs.rmSync(frames, { recursive: true, force: true });
+  console.log(JSON.stringify(result));
+})().catch((e) => { console.error('record failed:', e.message); process.exit(1); });

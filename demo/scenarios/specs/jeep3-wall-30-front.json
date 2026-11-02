@@ -1,0 +1,47 @@
+{
+ "id": "jeep3-wall-30-front",
+ "order": 11,
+ "subject": "jeep3",
+ "title": "jeep3 into a wall at 30 km/h, from ahead",
+ "line": "The same 30 km/h crash seen from beside the wall, the nose coming at you as it meets it.",
+ "env": {
+  "PLAY_BEAM_DEMO": "30",
+  "PLAY_BEAM_DEMO_AT": "13"
+ },
+ "stage": "crash",
+ "vehicle": "jeep3",
+ "event_at": 13,
+ "before": 2,
+ "after": 3.5,
+ "label": "30 km/h \u00b7 real time",
+ "camera": {
+  "from": [
+   7.9,
+   1.4,
+   -2.4
+  ],
+  "at": [
+   5.0,
+   0.7,
+   0.2
+  ]
+ },
+ "orbit": {
+  "secs": 7,
+  "r": 3.8,
+  "up": 2.4,
+  "from_deg": -62,
+  "to_deg": -150
+ },
+ "driver": true,
+ "walk": [
+  [
+   -12,
+   0.2
+  ],
+  [
+   -3.4,
+   0
+  ]
+ ]
+}

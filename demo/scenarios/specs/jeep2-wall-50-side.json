@@ -1,0 +1,47 @@
+{
+ "id": "jeep2-wall-50-side",
+ "order": 20,
+ "subject": "jeep2",
+ "title": "jeep2 into a wall at 50 km/h, for comparison",
+ "line": "The v2 jeep (D-27: its tub and frame one rigid body, a nose that crumples, a bonnet that folds, lights and panels that come off), you in the seat touching nothing, brought to 50 km/h over a third of a second by the server's sheet demo, into a wall 9 m ahead. Compare with jeep3 at 50.",
+ "env": {
+  "PLAY_SHEET_DEMO": "50",
+  "PLAY_SHEET_DEMO_AT": "13"
+ },
+ "stage": "crash",
+ "vehicle": "jeep2",
+ "event_at": 13,
+ "before": 2,
+ "after": 3.5,
+ "label": "50 km/h \u00b7 real time",
+ "camera": {
+  "from": [
+   4.0,
+   2.0,
+   -6.0
+  ],
+  "at": [
+   6.0,
+   0.6,
+   0
+  ]
+ },
+ "orbit": {
+  "secs": 7,
+  "r": 4.2,
+  "up": 2.4,
+  "from_deg": -62,
+  "to_deg": -150
+ },
+ "driver": true,
+ "walk": [
+  [
+   -12,
+   -2.2
+  ],
+  [
+   -3.4,
+   -1.0
+  ]
+ ]
+}
