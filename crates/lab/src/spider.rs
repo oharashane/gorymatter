@@ -189,15 +189,15 @@ impl Spider {
                     parent,
                     seg,
                     &HingeConstraintSettings::new(v3(place(from)), axis.into(), normal.into())
-                    .limits(-limit, limit)
-                    .motor(
-                        MotorSettings::default()
-                            .spring(SpringSettings::StiffnessAndDamping {
-                                stiffness: STIFF[j],
-                                damping: DAMP[j],
-                            })
-                            .torque_limits(-TORQUES[j], TORQUES[j]),
-                    ),
+                        .limits(-limit, limit)
+                        .motor(
+                            MotorSettings::default()
+                                .spring(SpringSettings::StiffnessAndDamping {
+                                    stiffness: STIFF[j],
+                                    damping: DAMP[j],
+                                })
+                                .torque_limits(-TORQUES[j], TORQUES[j]),
+                        ),
                 )?;
                 if let Ok(mut c) = world.constraint_mut(id) {
                     c.set_motor_state(MotorState::Position);
@@ -540,6 +540,8 @@ pub fn replay(policy: &Policy, seed: u64) -> (Recorder, f32) {
         rec.caption(t, text);
         env.set_command(Quat::from_rotation_y(turn) * facing, speed);
         let steps = (secs / (DT * env.repeat as f32)) as usize;
+        let from = env.spider.torso_state(&env.world).0;
+        let leg_t = t;
         for _ in 0..steps {
             let act = policy.act(&obs);
             let s = env.step(&act);
@@ -555,6 +557,18 @@ pub fn replay(policy: &Policy, seed: u64) -> (Recorder, f32) {
                 env.decisions = 0;
             }
         }
+        // how fast it went the way it was told, for each leg of the course
+        let moved = (env.spider.torso_state(&env.world).0 - from).with_y(0.0);
+        let dir = (Quat::from_rotation_y(turn) * facing)
+            .with_y(0.0)
+            .normalize_or(Vec3::Z);
+        let secs = (t - leg_t).max(1e-3);
+        println!(
+            "spider-leg: {text:<34} asked {:.2} m/s, went {:.2} m/s its way, {:.2} across",
+            speed * TOP_SPEED,
+            moved.dot(dir) / secs,
+            (moved - dir * moved.dot(dir)).length() / secs
+        );
     }
     let end = env.spider.torso_state(&env.world).0;
     (rec, (end - start).with_y(0.0).length())
