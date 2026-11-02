@@ -81,8 +81,12 @@ a step.
 
 The v3 jeep (D-39) is not a file here: it is built in code (`gmat::beam::jeep3`), 159 points
 and 718 beams stepped by their own solver, 40 substeps a tick. Every part of it bends and keeps
-the bend: the frame's rails, the tub, the bonnet, the axles. Into a wall at 30 km/h its nose
-is left 0.32 m shorter, at 50 km/h 0.80 m. See D-39 for how it meets the world.
+the bend: the frame's rails, the tub, the bonnet, the axles. Its points are kept off its own
+faces and another beam car's, its faces' edges meet the world (a pole cannot pass between two
+points), players on foot are pushed out of it, and its engine weakens as it is shoved back
+(D-40). Into a wall at 30 km/h its nose is left 0.29 m shorter, at 50 km/h 0.51 m with the
+engine 0.13 m back. See D-39 and D-40 for how it meets the world. Two stand in the car lot
+(D-41), and the shop's terminal builds one.
 
 ## Bikes
 
