@@ -1081,3 +1081,49 @@ The owner: "haven't tested jeep3 yet but yes let's work on all those things" (D-
 - **Not yet.** Only points meet triangles: two edges crossing (a rail's end through a panel's
   middle) are not caught; a side hit at bumper height meets rails and wheels, not the tub's
   side; a player stood on it is not held as on the ground.
+
+## D-41 — The car lot: one of each, a placard by each, a fresh one at F; a crash yard (2026-11-02)
+
+The owner: "let's have a jeep car lot that has all of the models clearly marked for inspecting
+and trying".
+
+- **Where**: the middle block, across the street from the auto shop (its frontage on the
+  street you start in). Its lots that touch the block's south half are made into a city thrown
+  away, as the auto shop's block's are (D-36), so the town's random numbers run on and the rest
+  of the town is as it was (the test: everything placed outside the shop's block and the lot's
+  ground, and 2 m round them, where it was). For the town's seed, 1987, all four of the block's
+  lots touch it: the whole block is the lot's paved ground, its bays and its crash yard in the
+  south half. A park thrown away is not where the spell circle burns. The spider looks for open
+  ground outside the lot (paved and open, it had picked the lot's north half, 48 m from the
+  bays): it stands where it did, (-69, -78).
+- **The bays**: along the south edge, facing north across a 15 m aisle, the jeep (v1), the v2,
+  and the v3 twice (one to crash into the other, D-40); along the north
+  edge, facing south, the sedan, the police car, the motorbike. Painted lines, a wheel stop at
+  the back of each, six tall floodlights, a neon CAR LOT sign on a pylon at the street.
+- **Placards**: a board lit from inside at each bay's front corner, facing the aisle: the
+  name, big, and one line of what it is (a new sign style, `state: "board"`, with a second
+  line). Near one, the hint says "F · a fresh jeep v3 in this bay"; F takes the bay's car away
+  wherever it is and makes a new one in the bay (a v3 jeep is made again in place, the same
+  points and beams, so the page's mesh of it takes the new points with the next snapshot). Not
+  while someone is in it (it says so), nor while something else stands in the bay. The lot's
+  police car is the lot's: wrecked, it is not replaced in the middle of town (D-31) nor taken
+  for the one that is.
+- **The crash yard**, east of the bays: a hazard line across the aisle 27 m short of the wall; a
+  concrete wall 12 m across and 1.6 m high (drive at its north end for half on); four poles,
+  10, 20, 30 and 50 cm across, 2.4 m tall, 3.5 m apart; a board over each saying what it is.
+- **The terminal builds the v3 jeep too** ("jeep, v3 (beams)"), on the pad, in its own
+  colours. Two built at most: a third order makes the oldest nobody is in new on the pad; one
+  it built on the pad is made new there. A beam car on the pad waits to be driven off before
+  any other is built (it cannot be taken away).
+- **Measured** (play's tests): after 2 s each bay's car 0.00 m from its bay's middle (the v3
+  jeeps' frames 0.22 m: their middle is not the frame's), 0.0° off; the nearest zombie at the
+  start 26.9 m from a bay. A v3 jeep sent into the yard's wall at 40 km/h, bent 0.125 m; F at
+  its placard: bent 0.0000 m, back in its bay, its points sent again. The jeep driven 19.7 m
+  off; F at its placard: the old one gone, a new one 0.00 m from its bay's middle, in the same
+  slot. F at the placard of a v3 jeep someone drives: told so, still driven. The terminal's v3
+  jeep 0.22 m from the pad, facing 90°; ordered again, no third beam car. In the browser, at
+  the v3 jeep's placard the hint reads "F · a fresh jeep v3 in this bay", and F answers "A
+  fresh jeep v3 in the bay."
+- The v3 jeep no longer parks beside the v2 on the street; the street's jeep, v2 and
+  motorbikes are as they were. The middle of town is now the lot's open north half: a police
+  car made after one is wrecked (D-31) stands there, at (0, 0).

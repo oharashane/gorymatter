@@ -8,7 +8,9 @@
 use glam::{EulerRot, Quat, Vec3};
 use serde::Serialize;
 
+mod lot;
 mod places;
+pub use lot::{Bay, CarLot};
 pub use places::{AutoShop, Diner};
 
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
@@ -273,6 +275,10 @@ pub struct Sign {
     pub color: String,
     pub state: String,
     pub ch: u8,
+    /// A second, smaller line under the text (the car lot's placards, which are boards lit from
+    /// inside, `state` "board", not neon).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sub: String,
 }
 
 #[derive(Serialize, Clone)]
@@ -314,6 +320,8 @@ pub struct City {
     /// The auto shop and the burger place (D-36).
     pub shop: Option<AutoShop>,
     pub diner: Option<Diner>,
+    /// The car lot (the owner, 2026-11-02).
+    pub lot: Option<CarLot>,
     #[serde(skip)]
     pub foot: Vec<[f32; 4]>,
     #[serde(skip)]
@@ -1882,6 +1890,7 @@ impl Gen {
             color: color.into(),
             state: state.into(),
             ch,
+            sub: String::new(),
         });
         if state != "dead" {
             let l = at(f, a, 1.2);
@@ -2517,6 +2526,10 @@ pub fn generate_banked(seed: u32, bank: f32) -> City {
 #[cfg_attr(not(test), allow(dead_code))]
 pub const PLACES_BLOCK: [f32; 4] = [-112.0, -30.0, -52.0, 30.0];
 
+/// The car lot (the owner, 2026-11-02): the south half of the middle block, across the street
+/// from the auto shop: x0, z0, x1, z1. The lots of the block it touches are thrown away.
+pub const CAR_LOT: [f32; 4] = [-30.0, -30.0, 30.0, 0.0];
+
 /// The city of `seed`, its highway banked `bank` degrees, with the auto shop and the burger
 /// place and the shops' insides (`places`), or as it was before them.
 pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
@@ -2730,6 +2743,34 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                 let zm = (bz0 + bz1) / 2.0;
                 g.auto_shop([bx0, bz0, bx1, zm - 2.0]);
                 g.diner([bx0, zm, bx1, bz1]);
+            } else if places && (bi, bj) == (1, 1) {
+                // the car lot (the owner, 2026-11-02), across the street from the auto shop: the
+                // lots it covers are made into a city thrown away, as the auto shop's block's
+                // are, the rest for real; a park thrown away is not where the spell circle goes
+                let thrown = |l: &[f32; 4]| {
+                    l[0] < CAR_LOT[2] && l[2] > CAR_LOT[0] && l[1] < CAR_LOT[3] && l[3] > CAR_LOT[1]
+                };
+                let mut ground = Vec::new();
+                for lot in lots {
+                    if thrown(&lot) {
+                        let kept = std::mem::replace(
+                            &mut g.c,
+                            City {
+                                emis: vec![Glow::default(); CHANNELS],
+                                halos: vec![Halos::default(); CHANNELS],
+                                ..City::default()
+                            },
+                        );
+                        let park = g.park;
+                        g.build_lot(lot, [bx0, bz0, bx1, bz1]);
+                        g.park = park;
+                        g.c = kept;
+                        ground.push(lot);
+                    } else {
+                        g.build_lot(lot, [bx0, bz0, bx1, bz1]);
+                    }
+                }
+                g.car_lot(CAR_LOT, ground);
             } else {
                 for lot in lots {
                     g.build_lot(lot, [bx0, bz0, bx1, bz1]);
@@ -3158,21 +3199,29 @@ mod tests {
             );
             // and everything placed in it where it was (the cars, the wrecks, the crates, the
             // vehicles parked, where you start), but on the shop's block and 2 m round it (the
-            // lights of the old block's signs hung 1.2 m out over its sidewalk)
+            // lights of the old block's signs hung 1.2 m out over its sidewalk), and on the car
+            // lot and 2 m round it
             let [x0, z0, x1, z1] = PLACES_BLOCK;
             let round = [x0 - 2.0, z0 - 2.0, x1 + 2.0, z1 + 2.0];
+            let mut away = vec![round];
+            for [x0, z0, x1, z1] in &c.lot.as_ref().expect("the car lot").ground {
+                away.push([x0 - 2.0, z0 - 2.0, x1 + 2.0, z1 + 2.0]);
+            }
             assert_eq!(
-                placed_print_outside(&c, round),
-                placed_print_outside(&plain, round),
-                "seed {seed}: something placed outside the shop's block moved"
+                placed_print_outside(&c, &away),
+                placed_print_outside(&plain, &away),
+                "seed {seed}: something placed outside the shop's block and the car lot moved"
             );
         }
     }
 
     /// What is placed in the town (cars, wrecks, crates, vehicles parked, the start), leaving
-    /// out whatever stands inside `r` (x0, z0, x1, z1), as a print.
-    fn placed_print_outside(c: &City, r: [f32; 4]) -> u64 {
-        let out = |x: f32, z: f32| !(x > r[0] && x < r[2] && z > r[1] && z < r[3]);
+    /// out whatever stands inside any of `rs` (x0, z0, x1, z1), as a print.
+    fn placed_print_outside(c: &City, rs: &[[f32; 4]]) -> u64 {
+        let out = |x: f32, z: f32| {
+            !rs.iter()
+                .any(|r| x > r[0] && x < r[2] && z > r[1] && z < r[3])
+        };
         let text = format!(
             "{:?}{:?}{:?}{:?}{:?}",
             c.cars
@@ -3274,6 +3323,80 @@ mod tests {
                 .any(|p| matches!(p, Part::Surface { s, .. } if banked(s)))
         );
         assert_eq!(flat.road_y(mid_corner), 0.0);
+    }
+
+    #[test]
+    fn the_car_lot_has_one_of_each_and_nothing_of_the_town() {
+        // "a jeep car lot that has all of the models clearly marked for inspecting and trying"
+        for seed in [1987, 7, 42] {
+            let c = generate(seed);
+            let lot = c.lot.as_ref().expect("the car lot");
+            let models: Vec<&str> = lot.bays.iter().map(|b| b.model).collect();
+            assert_eq!(
+                models,
+                [
+                    "jeep",
+                    "jeep2",
+                    "jeep3",
+                    "jeep3",
+                    "sedan",
+                    "police",
+                    "motorbike"
+                ]
+            );
+            // a placard by each, lit from inside, its second line under the name
+            for b in &lot.bays {
+                assert!(
+                    c.signs.iter().any(|s| s.state == "board"
+                        && !s.sub.is_empty()
+                        && (s.x - b.placard[0]).abs() < 0.01
+                        && (s.z - b.placard[2]).abs() < 0.05),
+                    "seed {seed}: the {} bay's placard",
+                    b.model
+                );
+            }
+            let inside = |x: f32, z: f32| {
+                lot.ground
+                    .iter()
+                    .any(|r| x > r[0] && x < r[2] && z > r[1] && z < r[3])
+            };
+            // none of the town's cars, wrecks, buildings, trees or rubble in it
+            let cars: Vec<Vec3> = c
+                .cars
+                .iter()
+                .filter(|k| inside(k.at.x, k.at.z))
+                .map(|k| k.at)
+                .collect();
+            assert!(cars.is_empty(), "seed {seed}: cars {cars:?}");
+            assert!(
+                !c.wrecks.iter().any(|w| inside(w.0.x, w.0.z)),
+                "seed {seed}"
+            );
+            let town = [
+                "facade", "roof", "rubble", "tree", "dirt", "char", "mech", "trim",
+            ];
+            for p in &c.parts {
+                if let Part::Box { b, s, .. } = p {
+                    let (x, z) = ((b[0] + b[3]) / 2.0, (b[2] + b[5]) / 2.0);
+                    assert!(
+                        !(inside(x, z) && town.contains(&s.as_str())),
+                        "seed {seed}: a {s} box at ({x:.1}, {z:.1}) in the car lot"
+                    );
+                }
+            }
+            // the spell circle burns somewhere else
+            let magic = &c.emis[MAGIC as usize].p;
+            assert!(
+                !magic.chunks(3).any(|p| inside(p[0], p[2])),
+                "seed {seed}: the spell circle in the car lot"
+            );
+            println!(
+                "CAR LOT seed {seed}: on {:?}, {} bays, {} poles",
+                lot.ground,
+                lot.bays.len(),
+                lot.poles.len()
+            );
+        }
     }
 
     #[test]

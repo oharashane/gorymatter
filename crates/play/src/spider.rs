@@ -109,7 +109,7 @@ impl Game {
 
     /// Open ground for a spider: off the road if it can be (paved at kerb height, a car park),
     /// nothing standing within `CLEAR` m, no vehicle within 6 m nor zombie within 5, nor
-    /// another spider within 12.
+    /// another spider within 12, not in the car lot.
     fn spider_spot(&self, start: Vec3, taken: &[Vec3]) -> Option<Vec3> {
         let cars: Vec<Vec3> = self
             .vehs
@@ -123,8 +123,20 @@ impl Game {
             .map(|z| State::read(&self.world, &z.body).pos[h::PELVIS])
             .collect();
         let floor = |x: f32, z: f32| self.floor_at(x, z, 14.0);
+        // (not in the car lot, paved and open as it is: people stand there looking at cars)
+        let lot: Vec<[f32; 4]> = self
+            .city
+            .lot
+            .as_ref()
+            .map_or(Vec::new(), |l| l.ground.clone());
         let open = |c: Vec3, lo: f32, hi: f32| {
-            let mut ok = (lo..=hi).contains(&floor(c.x, c.z));
+            let mut ok = (lo..=hi).contains(&floor(c.x, c.z))
+                && !lot.iter().any(|r| {
+                    c.x > r[0] - CLEAR
+                        && c.x < r[2] + CLEAR
+                        && c.z > r[1] - CLEAR
+                        && c.z < r[3] + CLEAR
+                });
             for ring in [CLEAR * 0.5, CLEAR] {
                 for i in 0..12 {
                     let a = i as f32 * std::f32::consts::TAU / 12.0;

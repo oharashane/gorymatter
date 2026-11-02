@@ -13,9 +13,10 @@ use super::*;
 use std::collections::HashSet;
 
 /// What the terminal builds: the model and what the menu calls it.
-pub(crate) const SHOP_MODELS: [(&str, &str); 5] = [
+pub(crate) const SHOP_MODELS: [(&str, &str); 6] = [
     ("jeep", "jeep"),
     ("jeep2", "jeep, v2"),
+    ("jeep3", "jeep, v3 (beams)"),
     ("sedan", "sedan"),
     ("police", "police car"),
     ("motorbike", "motorbike"),
@@ -27,6 +28,9 @@ const REPAIR_STILL: f32 = 0.6;
 /// The most cars the terminal's built that are kept: building another takes away the oldest
 /// nobody is in.
 const BUILT_MOST: usize = 6;
+/// The most beam cars (D-39) the terminal's built that are kept: building another uses again
+/// the oldest nobody is in.
+const BUILT_BEAMS_MOST: usize = 2;
 /// The terminal answers within this far of it (m).
 const KIOSK_REACH: f32 = 2.2;
 /// A vehicle in the serving stretch slower than this (m/s) is served.
@@ -255,7 +259,7 @@ impl Game {
     }
 
     /// Says `text` to player `id` alone.
-    fn tell(&self, id: u32, text: &str) {
+    pub(crate) fn tell(&self, id: u32, text: &str) {
         if let Some(p) = self.players.iter().find(|p| p.id == id) {
             let _ =
                 p.tx.send(Out::Text(json!({"t": "said", "text": text}).to_string()));
@@ -307,7 +311,18 @@ impl Game {
                 else {
                     return;
                 };
+                if model == "jeep3" {
+                    return self.build_beam(id, name, &shop);
+                }
                 let pad = Vec3::from(shop.pad);
+                // (a beam car on the pad waits to be driven off: it cannot be taken away)
+                if self
+                    .beams
+                    .iter()
+                    .any(|c| (c.body.frame().0 - pad).with_y(0.0).length() < 3.0)
+                {
+                    return self.tell(id, "Something's on the pad: move it off first.");
+                }
                 // the pad clear: a car the terminal built and nobody is in is taken away; any
                 // other, and it waits
                 let on_pad: Vec<usize> = (0..self.vehs.len())
@@ -370,6 +385,69 @@ impl Game {
             }
             _ => {}
         }
+    }
+
+    /// A v3 jeep (D-39) built on the pad: the beam car the terminal built standing there made
+    /// new, else the oldest it built nobody is in once there are `BUILT_BEAMS_MOST`, else a new
+    /// one. A vehicle the terminal built on the pad, nobody in it, is taken away; anything else
+    /// there waits. It comes in its own colours.
+    fn build_beam(&mut self, id: u32, name: &str, shop: &city::AutoShop) {
+        let pad = Vec3::from(shop.pad);
+        let on = |p: Vec3| (p - pad).with_y(0.0).length() < 3.0;
+        let driven =
+            |g: &Game, s: usize| g.players.iter().any(|p| p.mode == Mode::Drive { veh: s });
+        let vehs_on: Vec<usize> = (0..self.vehs.len())
+            .filter(|&s| self.vehs[s].objs.iter().any(|&o| self.objs[o].alive))
+            .filter(|&s| pose(&self.world, self.vehs[s].built.chassis).is_some_and(|(p, _)| on(p)))
+            .collect();
+        for &s in &vehs_on {
+            if driven(self, s) || !self.built.iter().any(|b| b.0 == s) {
+                return self.tell(id, "Something's on the pad: move it off first.");
+            }
+        }
+        let beams_on: Vec<usize> = (0..self.beams.len())
+            .filter(|&c| on(self.beams[c].body.frame().0))
+            .collect();
+        for &c in &beams_on {
+            if self.beams[c].driver.is_some() || !self.built_beams.iter().any(|b| b.0 == c) {
+                return self.tell(id, "Something's on the pad: move it off first.");
+            }
+        }
+        let again = if let Some(&c) = beams_on.first() {
+            Some(c)
+        } else if self.built_beams.len() >= BUILT_BEAMS_MOST {
+            self.built_beams
+                .iter()
+                .map(|b| b.0)
+                .find(|&c| self.beams[c].driver.is_none())
+        } else {
+            None
+        };
+        if again.is_none() && self.built_beams.len() >= BUILT_BEAMS_MOST {
+            return self.tell(id, "Both v3 jeeps it built are being driven.");
+        }
+        for s in vehs_on {
+            self.despawn_vehicle(s);
+            self.built.retain(|b| b.0 != s);
+        }
+        let floor = self.floor_at(pad.x, pad.z, 3.0);
+        let at = Vec3::new(pad.x, floor + 0.02, pad.z);
+        let heading = shop.heading.to_radians();
+        let car = match again {
+            Some(c) => {
+                self.reset_beam(c, at, heading);
+                self.built_beams.retain(|b| b.0 != c);
+                c
+            }
+            None => self.spawn_beam("jeep3", at, heading),
+        };
+        self.built_beams.push((car, self.tick));
+        println!("play: player {id} built a jeep3 at the shop (beam car {car})");
+        self.event("built", pad, json!({"beam": car, "model": "jeep3"}));
+        self.tell(
+            id,
+            &format!("Your {name} is on the pad (in its own colours)."),
+        );
     }
 
     // ------------------------------------------------------------ the drive-through

@@ -134,7 +134,7 @@ impl Gen {
 
     /// A neon sign: `text` on a board facing (nx, nz), lit.
     #[allow(clippy::too_many_arguments)]
-    fn named(
+    pub(super) fn named(
         &mut self,
         x: f32,
         y: f32,
@@ -158,6 +158,7 @@ impl Gen {
             color: color.into(),
             state: "lit".into(),
             ch: STEADY,
+            sub: String::new(),
         });
         self.light(
             x + nx * 1.0,
@@ -940,6 +941,7 @@ impl Gen {
                 color: "#ffd23a".into(),
                 state: "lit".into(),
                 ch: STEADY,
+                sub: String::new(),
             });
         }
         for side in [-1.0f32, 1.0] {

@@ -1,0 +1,174 @@
+//! The car lot at work (the owner, 2026-11-02: "let's have a jeep car lot that has all of the
+//! models clearly marked for inspecting and trying"): one of each model in its bay
+//! (`city::CarLot`), and F at a bay's placard brings a fresh one into it, the one that was
+//! there taken away wherever it is (unless someone is in it).
+
+use super::*;
+
+/// F within this far of a placard's post (m, along the ground) brings a fresh one.
+pub(crate) const PLACARD_REACH: f32 = 1.8;
+
+/// What stands in a bay: a vehicle's slot, or a beam car's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum LotCar {
+    Veh(usize),
+    Beam(usize),
+}
+
+impl Game {
+    /// The vehicles of the lot's bays, Jolt's: made with the town's others, before the barrels
+    /// and the zombies find their places round them.
+    pub(crate) fn make_lot_vehicles(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        let Some(lot) = self.city.lot.clone() else {
+            return Ok(());
+        };
+        self.lot = vec![None; lot.bays.len()];
+        for (i, b) in lot.bays.iter().enumerate() {
+            if b.model == "jeep3" {
+                continue;
+            }
+            let slot = self.lot_vehicle(b, self.vehs.len())?;
+            self.lot[i] = Some(LotCar::Veh(slot));
+        }
+        Ok(())
+    }
+
+    /// The beam cars of the lot's bays (D-39).
+    pub(crate) fn make_lot_beams(&mut self) {
+        let Some(lot) = self.city.lot.clone() else {
+            return;
+        };
+        for (i, b) in lot.bays.iter().enumerate() {
+            if b.model == "jeep3" {
+                let (at, heading) = self.bay_pose(b);
+                let car = self.spawn_beam("jeep3", at, heading);
+                self.lot[i] = Some(LotCar::Beam(car));
+            }
+        }
+    }
+
+    /// Where a beam car stands in bay `b`, on the ground, and its heading (radians).
+    fn bay_pose(&self, b: &city::Bay) -> (Vec3, f32) {
+        let at = Vec3::from(b.at);
+        let floor = self.floor_at(at.x, at.z, at.y + 1.5);
+        (at.with_y(floor + 0.02), b.heading.to_radians())
+    }
+
+    /// A new vehicle of bay `b`'s model in its bay, in `slot`.
+    fn lot_vehicle(
+        &mut self,
+        b: &city::Bay,
+        slot: usize,
+    ) -> Result<usize, Box<dyn std::error::Error>> {
+        let model = b.model;
+        let mut file =
+            vehicle::load(&self.root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
+        tune(&mut file);
+        let at = Vec3::from(b.at);
+        let floor = self.floor_at(at.x, at.z, at.y + 1.5);
+        let paint = (model == "police").then(|| "copblack".to_string());
+        let slot = self.spawn_vehicle(
+            model,
+            file,
+            slot as u32 + 1,
+            at.with_y(floor),
+            b.heading,
+            false,
+            paint,
+        )?;
+        if model == "police" {
+            self.vehs[slot].siren = false;
+        }
+        Ok(slot)
+    }
+
+    /// The vehicles' slots standing in the lot's bays (not to be taken for anything else, as
+    /// a police car wrecked elsewhere is replaced, D-31).
+    pub(crate) fn lot_slots(&self) -> Vec<usize> {
+        self.lot
+            .iter()
+            .filter_map(|c| match c {
+                Some(LotCar::Veh(s)) => Some(*s),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// F at a placard: a fresh one in its bay. Whether `at` (the player's middle) was at one.
+    pub(crate) fn at_placard(&mut self, k: usize, at: Vec3) -> bool {
+        let Some(lot) = self.city.lot.clone() else {
+            return false;
+        };
+        let Some(i) = lot
+            .bays
+            .iter()
+            .position(|b| (Vec3::from(b.placard) - at).with_y(0.0).length() < PLACARD_REACH)
+        else {
+            return false;
+        };
+        let id = self.players[k].id;
+        let b = &lot.bays[i];
+        let here = Vec3::from(b.at);
+        // whoever is in the bay's own car keeps it
+        let driven = match self.lot.get(i).copied().flatten() {
+            Some(LotCar::Veh(s)) => self
+                .players
+                .iter()
+                .any(|p| p.mode == Mode::Drive { veh: s }),
+            Some(LotCar::Beam(c)) => self.beams[c].driver.is_some(),
+            None => false,
+        };
+        if driven {
+            self.tell(
+                id,
+                &format!(
+                    "Someone's in this bay's {}: wait for them to get out.",
+                    b.name
+                ),
+            );
+            return true;
+        }
+        // and anything else standing in the bay waits to be moved
+        let own = self.lot.get(i).copied().flatten();
+        let in_bay = |p: Vec3| (p - here).with_y(0.0).length() < 3.0;
+        let other_veh = (0..self.vehs.len()).any(|s| {
+            own != Some(LotCar::Veh(s))
+                && self.vehs[s].objs.iter().any(|&o| self.objs[o].alive)
+                && pose(&self.world, self.vehs[s].built.chassis).is_some_and(|(p, _)| in_bay(p))
+        });
+        let other_beam = (0..self.beams.len())
+            .any(|c| own != Some(LotCar::Beam(c)) && in_bay(self.beams[c].body.frame().0));
+        if other_veh || other_beam {
+            self.tell(id, "Something else is in the bay: move it out first.");
+            return true;
+        }
+        match own {
+            Some(LotCar::Beam(c)) => {
+                let (at, heading) = self.bay_pose(b);
+                self.reset_beam(c, at, heading);
+            }
+            Some(LotCar::Veh(s)) => {
+                self.despawn_vehicle(s);
+                // (the repair bay's count for it, if it was there, goes with it)
+                self.repairing.remove(&s);
+                match self.lot_vehicle(b, s) {
+                    Ok(s) => self.lot[i] = Some(LotCar::Veh(s)),
+                    Err(e) => {
+                        eprintln!("play: a fresh {} in the lot: {e}", b.model);
+                        return true;
+                    }
+                }
+            }
+            None => return true,
+        }
+        println!("play: player {id} took a fresh {} in the lot", b.model);
+        // (sparks and a clank where it stands, as a repair's)
+        self.event(
+            "repaired",
+            here + Vec3::Y * 0.8,
+            json!({"veh": null, "lot": i}),
+        );
+        self.tell(id, &format!("A fresh {} in the bay.", b.name));
+        true
+    }
+}
