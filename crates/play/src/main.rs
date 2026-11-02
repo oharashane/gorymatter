@@ -211,6 +211,17 @@ const GIB_THROWN_MASS: f32 = 15.0;
 /// the zombies within `BOOM_GIBS` of it, and tears the loose panels off cars near it.
 const BARREL_SHOTS: u32 = 6;
 const BARREL_BURST_DV: f32 = 10.0;
+/// A barrel thrown (the owner, 2026-11-01: "it should detonate on impact", not as it leaves
+/// your hand): the throw itself never counts, and for `ARMED_TICKS` after it the barrel
+/// bursts on any knock of `BARREL_ARMED_DV` m/s, the first thing it hits.
+const BARREL_ARMED_DV: f32 = 4.0;
+const ARMED_TICKS: u64 = 240;
+/// A police car badly damaged (the owner, 2026-11-01: "if the police car gets destroyed
+/// (badly damaged) a new one should spawn in the middle"): blown up, its engine dead, or
+/// `COP_LOST` of its panels off. Left so, with nobody in it, for `COP_AGAIN` ticks, a new one
+/// stands in the middle of the town; the wreck stays until the next one is wrecked.
+const COP_LOST: f32 = 0.4;
+const COP_AGAIN: u64 = 600;
 const ENGINE_SHOTS: u32 = 12;
 const RAM_FROM: f32 = 100.0 / 3.6;
 const RAM_LOSES: f32 = 0.5;
@@ -373,7 +384,27 @@ enum Out {
 enum Cmd {
     Join { tx: Sender<Out>, reply: Sender<u32> },
     Input { id: u32, input: Input },
+    Name { id: u32, name: String },
     Leave { id: u32 },
+}
+
+/// A client naming its player (the owner, 2026-11-01: "multiplayer names over heads").
+#[derive(Deserialize)]
+struct Hello {
+    name: String,
+}
+
+/// A name as shown over a head: letters, digits, spaces and a little punctuation, trimmed, at
+/// most `NAME_MOST` characters; none if nothing is left.
+const NAME_MOST: usize = 16;
+fn clean_name(raw: &str) -> Option<String> {
+    let kept: String = raw
+        .chars()
+        .filter(|c| c.is_alphanumeric() || " -_.'!?".contains(*c))
+        .take(NAME_MOST)
+        .collect();
+    let kept = kept.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!kept.is_empty()).then_some(kept)
 }
 
 /// A drawn part of an object, in the body's frame.
@@ -431,6 +462,9 @@ struct Veh {
     shots: u32,
     speeds: VecDeque<f32>,
     burning: bool,
+    /// A police car: the tick it was found wrecked, and whether another has replaced it.
+    wrecked: Option<u64>,
+    replaced: bool,
 }
 
 /// The jeep driver's body and its weld.
@@ -531,6 +565,8 @@ struct Player {
     /// Your body (D-27): its parts' objects, and how it is posed.
     puppet: Vec<usize>,
     stride: Stride,
+    /// Shown over your head to the others.
+    name: String,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -632,6 +668,8 @@ struct Game {
     city_json: String,
     objs: Vec<Obj>,
     vehs: Vec<Veh>,
+    /// The repository, for a vehicle's file when one is spawned later.
+    root: PathBuf,
     players: Vec<Player>,
     next_id: u32,
     tick: u64,
@@ -669,6 +707,8 @@ struct Game {
     next_link: u32,
     /// Heavy loose things thrown fast last tick (D-29: a thrown crate gibs a zombie).
     thrown_fast: Vec<(Vec3, Vec3, f32)>,
+    /// What was thrown, and the tick (a thrown barrel arms rather than bursts).
+    launched: HashMap<BodyId, u64>,
     /// The props that move (D-29): the fire barrels and the lamps' posts, the city's lights
     /// put out (by a post falling, or a barrel moving its fire away), and the barrels whose
     /// fire has gone out.
@@ -734,6 +774,8 @@ struct BarrelState {
     /// Rounds taken, and its velocity last tick (D-30: it bursts).
     shots: u32,
     last: Vec3,
+    /// Thrown: armed until this tick.
+    armed: u64,
 }
 
 /// A lamp's post (D-29): its object and body, its mount at the foot (a weld to the ground
@@ -1095,6 +1137,7 @@ impl Game {
             city_json,
             objs: Vec::new(),
             vehs: Vec::new(),
+            root: root.to_path_buf(),
             players: Vec::new(),
             next_id: 1,
             tick: 0,
@@ -1116,6 +1159,7 @@ impl Game {
             links: Vec::new(),
             next_link: 1,
             thrown_fast: Vec::new(),
+            launched: HashMap::new(),
             barrels: Vec::new(),
             posts: Vec::new(),
             demo_kick: 0,
@@ -1344,6 +1388,7 @@ impl Game {
                 tipped: 0,
                 shots: 0,
                 last: Vec3::ZERO,
+                armed: 0,
             });
         }
         // The wand, lying on the spell circle.
@@ -2162,20 +2207,129 @@ impl Game {
 
     /// Barrels that hit something hard enough burst (D-30): a yeeted one, one rammed.
     fn barrel_bursts(&mut self) {
+        let tick = self.tick;
+        self.launched.retain(|_, at| tick.saturating_sub(*at) <= 2);
+        // what someone holds is moved by the hold, not knocked
+        let held: Vec<BodyId> = self.players.iter().filter_map(|p| p.held).collect();
         let mut burst = Vec::new();
         for (i, b) in self.barrels.iter_mut().enumerate() {
             let Ok(body) = self.world.body(b.body) else {
                 continue;
             };
             let v = Vec3::from(body.linear_velocity());
-            if self.tick > 2 && (v - b.last).length() > BARREL_BURST_DV {
-                burst.push(i);
+            if self.launched.contains_key(&b.body) {
+                b.armed = tick + ARMED_TICKS;
+            } else if !held.contains(&b.body) && tick > 2 {
+                let limit = if tick < b.armed {
+                    BARREL_ARMED_DV
+                } else {
+                    BARREL_BURST_DV
+                };
+                if (v - b.last).length() > limit {
+                    burst.push(i);
+                }
             }
             b.last = v;
         }
         for i in burst.into_iter().rev() {
             self.burst_barrel(i, None);
         }
+    }
+
+    /// A police car wrecked and left (`COP_AGAIN`) is replaced by a new one in the middle of
+    /// the town, in the slot of the wreck before it if there is one (so two at most: the car
+    /// and its last wreck).
+    fn police_again(&mut self) {
+        let tick = self.tick;
+        let driven: Vec<usize> = self
+            .players
+            .iter()
+            .filter_map(|p| match p.mode {
+                Mode::Drive { veh } => Some(veh),
+                _ => None,
+            })
+            .collect();
+        let mut again = None;
+        for (slot, v) in self.vehs.iter_mut().enumerate() {
+            if v.model != "police" || v.replaced {
+                continue;
+            }
+            let lost = v.built.panels.iter().filter(|p| p.weld.is_none()).count() as f32;
+            let bad = v.burning
+                || v.engine <= 0.0
+                || lost >= COP_LOST * v.built.panels.len().max(1) as f32;
+            if !bad {
+                continue;
+            }
+            let since = *v.wrecked.get_or_insert(tick);
+            if tick.saturating_sub(since) >= COP_AGAIN && !driven.contains(&slot) {
+                v.replaced = true;
+                again = Some(slot);
+            }
+        }
+        let Some(wreck) = again else {
+            return;
+        };
+        let old = self
+            .vehs
+            .iter()
+            .enumerate()
+            .find(|(i, v)| *i != wreck && v.model == "police" && v.replaced)
+            .map(|(i, _)| i);
+        let at = self.car_spot(Vec3::ZERO);
+        let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path("police"))) else {
+            return;
+        };
+        tune(&mut file);
+        let slot = old.unwrap_or(self.vehs.len());
+        if old.is_some() {
+            self.despawn_vehicle(slot);
+        }
+        let paint = Some("copblack".to_string());
+        if let Ok(slot) = self.spawn_vehicle("police", file, slot as u32 + 1, at, 0.0, false, paint)
+        {
+            self.vehs[slot].siren = false;
+            println!("play: a new police car in the middle of town (slot {slot})");
+            self.event("police", at, json!({"slot": slot}));
+        }
+    }
+
+    /// Where a car can stand near `near`: on the street (not a roof), level under its four
+    /// corners, nothing in a car's box above it; in rings out every 2 m to 80 m.
+    fn car_spot(&self, near: Vec3) -> Vec3 {
+        let Ok(car) = Shape::new_box(oxijolt::Vec3::new(1.4, 0.9, 3.0)) else {
+            return near;
+        };
+        let spots = std::iter::once(near).chain((1..=40).flat_map(|r| {
+            let n = 6 * r;
+            (0..n).map(move |k| {
+                let a = k as f32 / n as f32 * std::f32::consts::TAU;
+                near + Vec3::new(a.cos(), 0.0, a.sin()) * (r as f32 * 2.0)
+            })
+        }));
+        for p in spots {
+            let floor = self.floor_at(p.x, p.z, 8.0);
+            if floor.abs() > 0.3 {
+                continue;
+            }
+            let level = [(1.2, 2.6), (-1.2, 2.6), (1.2, -2.6), (-1.2, -2.6)]
+                .iter()
+                .all(|(dx, dz)| (self.floor_at(p.x + dx, p.z + dz, 8.0) - floor).abs() < 0.05);
+            if !level {
+                continue;
+            }
+            let q =
+                oxijolt::CollideShape::new(&car, v3(p.with_y(floor + 1.0)), Quat::IDENTITY.into());
+            let open = self
+                .world
+                .collide_shape(&q, &QueryFilter::new())
+                .map(|h| h.is_empty())
+                .unwrap_or(false);
+            if open {
+                return p.with_y(floor);
+            }
+        }
+        near
     }
 
     /// Barrel `i` bursts: it is gone, its fire and light with it, and it blows up.
@@ -2806,6 +2960,8 @@ impl Game {
             speeds: VecDeque::new(),
             burning: false,
             siren: false,
+            wrecked: None,
+            replaced: false,
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -3094,11 +3250,39 @@ impl Game {
             sirens: 0,
             puppet: Vec::new(),
             stride: Stride::default(),
+            name: format!("player {id}"),
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
         self.make_puppet(k);
+        self.send_names();
         id
+    }
+
+    /// Player `id` names themselves; everyone is told.
+    fn set_name(&mut self, id: u32, raw: &str) {
+        let Some(name) = clean_name(raw) else {
+            return;
+        };
+        if let Some(p) = self.players.iter_mut().find(|p| p.id == id) {
+            if p.name != name {
+                p.name = name;
+                self.send_names();
+            }
+        }
+    }
+
+    /// Everyone's names, to everyone.
+    fn send_names(&self) {
+        let names: serde_json::Map<String, Value> = self
+            .players
+            .iter()
+            .map(|p| (p.id.to_string(), Value::from(p.name.clone())))
+            .collect();
+        let msg = json!({"t": "names", "names": names}).to_string();
+        for p in &self.players {
+            let _ = p.tx.send(Out::Text(msg.clone()));
+        }
     }
 
     fn leave(&mut self, id: u32) {
@@ -3117,6 +3301,7 @@ impl Game {
             self.remove_obj(obj);
         }
         println!("play: player {id} left ({} in)", self.players.len());
+        self.send_names();
     }
 
     fn make_character(&mut self, feet: Vec3) -> Option<CharacterId> {
@@ -3274,6 +3459,9 @@ impl Game {
         }
         self.run_over();
         self.barrel_bursts();
+        if self.tick % 30 == 0 {
+            self.police_again();
+        }
         if self.tick % 2 == 0 {
             self.vehicle_noise();
         }
@@ -3769,6 +3957,7 @@ impl Game {
                         (false, false) => (YEET, YEET_MOST),
                     };
                     let impulse = ((look * speed - vel) * mass).clamp_length_max(most);
+                    self.launched.insert(body, self.tick);
                     if let Ok(mut bm) = self.world.body_mut(body) {
                         bm.activate();
                         let _ = bm.add_impulse(impulse.into());
@@ -5702,7 +5891,12 @@ fn session(stream: TcpStream, cmds: Sender<Cmd>) {
         }
         match ws.read() {
             Ok(tungstenite::Message::Text(t)) => {
-                if let Ok(input) = serde_json::from_str::<Input>(&t) {
+                if let Ok(hello) = serde_json::from_str::<Hello>(&t) {
+                    let _ = cmds.send(Cmd::Name {
+                        id,
+                        name: hello.name,
+                    });
+                } else if let Ok(input) = serde_json::from_str::<Input>(&t) {
                     let _ = cmds.send(Cmd::Input { id, input });
                 }
             }
@@ -5770,6 +5964,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         p.input = input;
                     }
                 }
+                Ok(Cmd::Name { id, name }) => game.set_name(id, &name),
                 Ok(Cmd::Leave { id }) => game.leave(id),
                 Err(_) => break,
             }
@@ -8540,29 +8735,174 @@ mod tests {
         }
         let booms = g.events.iter().filter(|e| e["k"] == "boom").count();
         assert_eq!((booms, g.barrels.len()), (1, n - 1), "the sixth round");
-        // thrown: one sent at 20 m/s into a wall bursts on it
-        let body = g.barrels[0].body;
-        let at = pose(&g.world, body).unwrap().0;
+        let booms = g.events.iter().filter(|e| e["k"] == "boom").count();
+        assert_eq!(booms, 1);
+    }
+
+    #[test]
+    fn names_are_cleaned_and_told_to_everyone() {
+        assert_eq!(clean_name("  Shane  ").as_deref(), Some("Shane"));
+        assert_eq!(clean_name("<b>zed</b>").as_deref(), Some("bzedb"));
+        assert_eq!(clean_name("two   spaces").as_deref(), Some("two spaces"));
+        assert_eq!(
+            clean_name(&"x".repeat(40)).map(|n| n.len()),
+            Some(NAME_MOST)
+        );
+        assert_eq!(clean_name("<>/\\"), None);
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        let a = g.join(tx);
+        let (tx2, rx2) = mpsc::channel();
+        let _b = g.join(tx2);
+        g.set_name(a, "Shane");
+        let last = |rx: &mpsc::Receiver<Out>| {
+            rx.try_iter()
+                .filter_map(|o| match o {
+                    Out::Text(t) if t.contains("\"names\"") => Some(t),
+                    _ => None,
+                })
+                .last()
+        };
+        let (one, two) = (last(&rx).unwrap(), last(&rx2).unwrap());
+        eprintln!("NAMES: {two}");
+        assert!(one.contains("\"Shane\"") && two.contains("\"Shane\""));
+        assert!(two.contains("player 2"));
+    }
+
+    #[test]
+    fn a_wrecked_police_car_is_replaced_in_the_middle() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let cops = |g: &Game| -> Vec<usize> {
+            (0..g.vehs.len())
+                .filter(|&i| g.vehs[i].model == "police")
+                .collect()
+        };
+        let first = cops(&g)[0];
+        g.blow_up_vehicle(first, None);
+        for _ in 0..(COP_AGAIN as usize - 60) {
+            g.step();
+        }
+        assert_eq!(cops(&g).len(), 1, "replaced too soon");
+        for _ in 0..240 {
+            g.step();
+        }
+        let now = cops(&g);
+        assert_eq!(now.len(), 2, "no new police car");
+        let new = *now.iter().find(|&&i| i != first).unwrap();
+        let (at, rot) = pose(&g.world, g.vehs[new].built.chassis).unwrap();
+        let up = (rot * Vec3::Y).y;
+        let speed = Vec3::from(
+            g.world
+                .body(g.vehs[new].built.chassis)
+                .unwrap()
+                .linear_velocity(),
+        )
+        .length();
+        eprintln!(
+            "POLICE: a new one at ({:.1}, {:.2}, {:.1}), {:.0} m from the middle, upright {up:.3}, moving {speed:.2} m/s, {} panels on, siren {}",
+            at.x,
+            at.y,
+            at.z,
+            at.with_y(0.0).length(),
+            g.vehs[new]
+                .built
+                .panels
+                .iter()
+                .filter(|p| p.weld.is_some())
+                .count(),
+            g.vehs[new].siren
+        );
+        assert!(!g.vehs[new].burning && g.vehs[new].engine > 0.9);
+        assert!(up > 0.99 && speed < 0.3, "it did not stand still");
+        assert!(at.with_y(0.0).length() < 80.0);
+        // the new one wrecked too: the next takes the first wreck's slot, two at most
+        g.blow_up_vehicle(new, None);
+        for _ in 0..(COP_AGAIN as usize + 60) {
+            g.step();
+        }
+        let after = cops(&g);
+        eprintln!("POLICE: after the second, police slots {after:?} (first {first}, second {new})");
+        assert_eq!(after.len(), 2);
+        assert!(
+            !g.vehs[first].burning,
+            "the first wreck's slot holds the third car"
+        );
+    }
+
+    #[test]
+    fn a_thrown_barrel_goes_off_where_it_lands() {
+        // the owner, 2026-11-01: "the barrel shouldnt detonate on yeet, it should detonate on
+        // impact". On a floor of its own, a barrel 4 m ahead taken by the gravity wand, flung
+        // at a wall 12 m off: nothing as it leaves, a blast at the wall.
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        g.players[0].wand = Some(Tool::Beam);
+        g.players[0].slot = 3;
         g.world
             .create_body(
-                &Shape::new_box(oxijolt::Vec3::new(2.0, 2.0, 0.3)).unwrap(),
-                &BodySettings::new_static().position(v3(at + Vec3::new(0.0, 1.0, 3.0))),
+                &Shape::new_box(oxijolt::Vec3::new(60.0, 1.0, 60.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(2000.0, -1.0, 0.0))
+                    .friction(0.9),
             )
             .unwrap();
-        g.events.clear();
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(0.3, 3.0, 4.0)).unwrap(),
+                &BodySettings::new_static().position(RVec3::new(2012.0, 3.0, 0.0)),
+            )
+            .unwrap();
+        let body = g.barrels[0].body;
         if let Ok(mut b) = g.world.body_mut(body) {
-            let _ = b.set_position(v3(at + Vec3::Y * 0.6), oxijolt::Activation::Activate);
-            let _ = b.set_linear_velocity(oxijolt::Vec3::new(0.0, 0.0, 20.0));
+            let _ = b.set_position(RVec3::new(2000.0, 0.6, 0.0), oxijolt::Activation::Activate);
+            let _ = b.set_linear_velocity(oxijolt::Vec3::ZERO);
         }
+        let cid = g.players[0].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(RVec3::new(1996.0, 0.05, 0.0))
+            .unwrap();
         for _ in 0..30 {
             g.step();
         }
+        g.events.clear();
+        g.players[0].input.grab = true;
+        for _ in 0..30 {
+            let at = pose(&g.world, body).unwrap().0;
+            aim_at(&mut g, at);
+            g.step();
+        }
+        assert!(
+            g.players[0].held == Some(body),
+            "the beam did not take the barrel"
+        );
+        aim_at(&mut g, Vec3::new(2012.0, 1.6, 0.0));
+        g.players[0].input.charge = 0.5;
+        g.players[0].input.throws += 1;
+        let mut flight = Vec::new();
+        for _ in 0..120 {
+            g.step();
+            match pose(&g.world, body) {
+                Some(p) if g.barrels.iter().any(|b| b.body == body) => flight.push(p.0),
+                _ => break,
+            }
+        }
         let booms = g.events.iter().filter(|e| e["k"] == "boom").count();
+        let last = flight.last().copied().unwrap_or(Vec3::ZERO);
         eprintln!(
-            "BOOM: barrels {n} -> {}; the thrown one burst {booms}",
-            g.barrels.len()
+            "BARREL: thrown, in the air {} ticks, went off {booms} times, last seen at x {:.1} (the wall's face 2011.7)",
+            flight.len(),
+            last.x
         );
         assert_eq!(booms, 1, "the thrown barrel");
+        assert!(flight.len() >= 5, "it went off as it left");
+        assert!(last.x > 2009.0, "it went off short of the wall");
     }
 
     /// A sedan with you driving it, alone on a floor, sent at `kmh` into a wall: whether it

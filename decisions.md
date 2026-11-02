@@ -752,3 +752,30 @@ sound". Then: "the motorcycle just cant turn enough, even at full tilt".
   take a landing), averaged over 0.1 s, at 6.8 kN: on after jumps at 60, 90 and 120 km/h,
   thrown into a wall at 40 and 50. The bike scenarios pass.
 - **The strafe trainer** shows only from 8 m/s (the speed always).
+
+## D-31 — A barrel goes off where it lands; a new police car; the bike's dials turned up; names over heads (2026-11-01)
+
+The owner, after D-30: "the barrel shouldnt detonate on yeet, it should detonate on impact. /
+if the police car gets destroyed (badly damaged) a new one should spawn in the middle / the
+motor cycle guages arent visible / yes, multiplayer names over heads".
+
+- **A thrown barrel arms, and goes off on what it hits.** The throw's own jolt (from rest to
+  the fling's speed in a tick) was read as a knock over 10 m/s. Now a throw (hands or wand)
+  is marked; the barrel is armed for 4 s and bursts on any knock over 4 m/s, the first thing
+  it hits. What a hand or wand holds is moved by the hold and never counts. Measured: flung
+  at a wall 12 m off, it flew 19 ticks and went off at the wall's face.
+- **A police car badly damaged** (blown up, its engine dead, or 40% of its panels off) and
+  left with nobody in it for 10 s is replaced: a new one stands on the nearest clear, level
+  piece of street to the middle of the town (8 m from it on seed 1987), parked, lights off.
+  The wreck stays until the next one is wrecked, which takes its slot: two at most.
+- **The bike's dials** were turned down and away from the rider, seen edge-on as two amber
+  dashes on the lamp. Now up on the clamp, turned to the eye, 60% larger, in a cup; the
+  speedometer to 180 mph (the bike tops out near 260 km/h).
+- **Names over heads.** A name box on the start screen (kept in the browser); the server
+  keeps letters, digits, spaces and a little punctuation, 16 at most ("player N" until
+  named) and tells everyone. Each other player's name floats over their head, hidden by
+  walls, grown with distance from 6 m, faded out from 60 to 90 m.
+- **The spider** (the owner asked if it is ready): not yet. spider2 stood still for an hour
+  (return about 300 of 900, 3 m covered on the 23 s course): the reward's bell paid standing
+  nearly what trying did. The reward now also pays progress the way it is told in a straight
+  line; spider3 started afresh (100 min flat, 70 with bumps).

@@ -49,6 +49,8 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .lock div { padding: 14px 22px; background: var(--panel); border: 1px solid var(--line); text-align: center; }
 .lock b { display: block; color: var(--neon); font-weight: normal; font-size: 30px; letter-spacing: 0.06em; margin-bottom: 6px; }
 .lock span { color: var(--dim); }
+.lock .who { display: block; margin: 4px 0 10px; color: var(--dim); }
+.lock .who input { font: inherit; width: 11em; margin-left: 6px; padding: 3px 8px; background: rgba(0, 0, 0, 0.5); color: #fff; border: 1px solid var(--line); text-align: center; }
 .bake { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); color: var(--ice); font-size: 22px; pointer-events: none; white-space: nowrap; }
 .hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(120, 0, 0, 0) 35%, rgba(150, 0, 0, 0.85) 100%); }
 .err { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); top: 30%; padding: 12px 14px; background: #2a0710; border: 1px solid #ff3a3a; color: #ffd6d6; }
@@ -72,7 +74,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   <div class="inv-label">CARRIED</div><div class="inv-row" id="inv-carried"></div>
   <div class="inv-label">PUT AWAY (3, then G) · CONTRAPTIONS KEPT (4, then G: taking one out builds a copy)</div><div class="inv-grid" id="inv-grid"></div>
 </div></div>
-<div class="lock" id="lock"><div><b>Click to play</b><span>Esc frees the mouse · H shows the help</span></div></div>
+<div class="lock" id="lock"><div><b>Click to play</b><label class="who">your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="over your head"></label><span>Esc frees the mouse · H shows the help</span></div></div>
 <div class="hurt" id="hurt"></div>
 <div id="err" class="err" role="alert" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
@@ -503,6 +505,10 @@ const HEADLIGHTS = { jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0
 let colorMode = 1;
 let lights = [], grid = null, cityMesh = null, cityBuilt = [], signMeshes = [], crystal = null, crystalAt = null, bakeToken = 0;
 let you = 0, vehicles = [];
+// Names over heads (the owner, 2026-11-01): each player's name as the server has it, and
+// each player's head (the object id), for where to draw it.
+let names = new Map();
+const heads = new Map(), nameTags = new Map();
 const objs = new Map();
 const snaps = [];
 let renderT = null, newestT = 0;
@@ -608,6 +614,7 @@ function addObj(o) {
     const albedo = colourOf(p.c);
     if (p.c && p.c.hidden) continue; // (a driver's seat box: the camera rides it, the body sits on it)
     if (p.c && p.c.who != null) puppet = true;
+    if (p.c && p.c.who != null && p.c.part === 'head') heads.set(p.c.who, o.id);
     // your own head never in your eyes, nor your arms beside them (the wand or the pistol is
     // your hand); your trunk and legs there when you look down (D-27)
     if (p.c && p.c.who === you && OWN_HIDDEN.has(p.c.part)) continue;
@@ -1590,17 +1597,20 @@ let bikeSpeedNeedle = null, bikeTachNeedle = null;
   }
   const clamp2 = new T.Mesh(new T.BoxGeometry(0.22, 0.04, 0.07), dashDark); clamp2.position.y = -0.03; barsTurn.add(clamp2);
   // two little dials on the bars (the owner, 2026-11-01): your speed in mph and the engine's
-  // rpm with its red line
+  // rpm with its red line. Up on the clamp and turned to the rider's eye (0.4 m up and 0.42
+  // back from the bars: tilted 0.63 rad); they were turned down and away, seen edge-on as
+  // two amber dashes ("the motor cycle guages arent visible")
   const miniDial = (x, red) => {
-    const d = new T.Group(); d.add(new T.Mesh(new T.TorusGeometry(0.034, 0.003, 4, 16), amber));
-    const f = new T.Mesh(new T.CircleGeometry(0.032, 12), dashDark); f.position.z = -0.003; d.add(f);
-    ticks(d, 10, 0.031, red);
-    const n = new T.Group(); const nm = new T.Mesh(new T.BoxGeometry(0.003, 0.028, 0.002), needleMat); nm.position.y = 0.012; n.add(nm); n.position.z = 0.003; d.add(n);
-    d.position.set(x, 0.04, 0.05); d.rotation.set(-0.9, Math.PI, 0); barsTurn.add(d);
+    const d = new T.Group(); d.add(new T.Mesh(new T.TorusGeometry(0.055, 0.004, 4, 20), amber));
+    const f = new T.Mesh(new T.CircleGeometry(0.053, 16), dashDark); f.position.z = -0.003; d.add(f);
+    ticks(d, 10, 0.05, red);
+    const n = new T.Group(); const nm = new T.Mesh(new T.BoxGeometry(0.004, 0.045, 0.002), needleMat); nm.position.y = 0.02; n.add(nm); n.position.z = 0.004; d.add(n);
+    const cup = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 0.03, 16), dashDark); cup.rotation.x = Math.PI / 2; cup.position.z = -0.018; d.add(cup);
+    d.position.set(x, 0.07, 0.03); d.rotation.set(0.63, Math.PI, 0); barsTurn.add(d);
     return n;
   };
-  bikeSpeedNeedle = miniDial(0.045, 2);
-  bikeTachNeedle = miniDial(-0.045, 0.82);
+  bikeSpeedNeedle = miniDial(0.066, 2);
+  bikeTachNeedle = miniDial(-0.066, 0.82);
   const lamp = new T.Mesh(new T.CylinderGeometry(0.085, 0.07, 0.1, 8), dashDark); lamp.rotation.x = Math.PI / 2; lamp.position.set(0, -0.06, 0.16); barsTurn.add(lamp);
 }
 const barQ = new T.Quaternion(), BAR_OBJ_AXIS = new T.Vector3(0, Math.cos(0.44), -Math.sin(0.44));
@@ -1753,6 +1763,8 @@ function connect() {
       buildSources(m.sources || []);
       for (const o of m.objs) addObj(o);
       $('meta').textContent = `seed ${m.city.seed}`;
+    } else if (m.t === 'names') {
+      names = new Map(Object.entries(m.names || {}).map(([k, v]) => [Number(k), String(v)]));
     } else if (m.t === 'objs') {
       for (const id of m.remove) removeObj(id);
       for (const o of m.add) addObj(o);
@@ -1760,7 +1772,64 @@ function connect() {
       if (m.ev) for (const e of m.ev) onEvent(e);
     }
   };
+  ws.onopen = () => sendName();
   ws.onclose = () => { $('meta').textContent = 'disconnected: reload to rejoin'; };
+}
+// your name, typed on the start screen and kept in this browser
+const nameEl = $('name');
+try { nameEl.value = localStorage.getItem('gm-name') || ''; } catch (e) { /* none kept */ }
+function sendName() {
+  const name = nameEl.value.trim().slice(0, 16);
+  try { localStorage.setItem('gm-name', name); } catch (e) { /* not kept */ }
+  if (name && ws && ws.readyState === 1) ws.send(JSON.stringify({ name }));
+}
+nameEl.addEventListener('click', (e) => e.stopPropagation());
+nameEl.addEventListener('keyup', (e) => e.stopPropagation());
+nameEl.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Enter') { sendName(); nameEl.blur(); lockEl.click(); }
+});
+nameEl.addEventListener('change', sendName);
+// a name over each other player's head: drawn once to a canvas, a sprite that walls hide,
+// grown with distance from 6 m so it stays readable to about 30 m, faded out from 60 to 90 m
+function nameTag(text) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  g.font = 'bold 30px ui-monospace, Menlo, Consolas, monospace';
+  const w = Math.min(248, g.measureText(text).width + 24);
+  g.fillStyle = 'rgba(0, 0, 0, 0.45)'; g.fillRect(128 - w / 2, 10, w, 44);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 5; g.strokeStyle = 'rgba(0, 0, 0, 0.8)'; g.strokeText(text, 128, 33);
+  g.fillStyle = '#f2f2f2'; g.fillText(text, 128, 33);
+  const tex = new T.CanvasTexture(c);
+  const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.userData.text = text; sp.renderOrder = 5;
+  scene.add(sp);
+  return sp;
+}
+const tagAt = new T.Vector3();
+function updateNameTags() {
+  const seen = new Set();
+  for (const q of playersAt()) {
+    if (q.id === you || q.mode === 3) continue;
+    const text = names.get(q.id) || `player ${q.id}`;
+    const head = objs.get(heads.get(q.id));
+    if (head) tagAt.copy(head.group.position).y += 0.42;
+    else tagAt.set(q.feet[0], q.feet[1] + 2.05, q.feet[2]);
+    let sp = nameTags.get(q.id);
+    if (sp && sp.userData.text !== text) { scene.remove(sp); sp.material.map.dispose(); sp.material.dispose(); sp = null; }
+    if (!sp) { sp = nameTag(text); nameTags.set(q.id, sp); }
+    const d = camera.position.distanceTo(tagAt);
+    const k = 0.45 * Math.min(Math.max(d / 6, 1), 5);
+    sp.position.copy(tagAt); sp.scale.set(k * 4, k, 1);
+    sp.material.opacity = Math.min(1, Math.max(0, (90 - d) / 30));
+    sp.visible = d < 90;
+    seen.add(q.id);
+  }
+  for (const [id, sp] of nameTags) {
+    if (seen.has(id)) continue;
+    scene.remove(sp); sp.material.map.dispose(); sp.material.dispose(); nameTags.delete(id);
+  }
 }
 
 // ---------------------------------------------------------------- input
@@ -2395,7 +2464,7 @@ function render(dt) {
       if (bike) {
         bikeRig.position.set(0, -0.4, 0.42);
         barsTurn.quaternion.setFromAxisAngle(barsAxis, -(me.steer || 0) * Math.PI / 6);
-        bikeSpeedNeedle.rotation.z = needle(me.kmh / 1.609, 140);
+        bikeSpeedNeedle.rotation.z = needle(me.kmh / 1.609, 180);
         bikeTachNeedle.rotation.z = needle(me.rpm, 11000);
       } else {
         carRig.position.set(0, 0, 0);
@@ -2453,6 +2522,7 @@ function render(dt) {
   updateParticles(dt);
   updateBooms(dt);
   updateBurning(dt);
+  updateNameTags();
   updateSources(dt);
   updateProps(dt);
   updateLinks();
