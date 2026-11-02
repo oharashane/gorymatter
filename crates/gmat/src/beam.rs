@@ -2473,6 +2473,66 @@ mod tests {
         }
     }
 
+    /// Small knocks (the owner, 2026-11-02: "jeep3 stuck after a small crash"): into a wall at
+    /// 20 km/h at 30 degrees, glancing it at 60, a pole 0.5 m off its middle at 20; then
+    /// backed 3 s and driven 3 s on full lock, as `jeep3_after_a_crash_drives_off`.
+    #[test]
+    fn jeep3_small_knocks_then_drives_off() {
+        for (what, heading, pole_x) in [
+            ("wall at 30 degrees", 30.0f32, None),
+            ("wall glanced at 60 degrees", 60.0, None),
+            ("pole 0.5 m off its middle", 0.0, Some(0.5f32)),
+        ] {
+            let mut w = world();
+            let mut j = settled(&mut w, Vec3::new(0.0, 0.0, -1.0), heading.to_radians());
+            j.manual = true;
+            match pole_x {
+                Some(x) => pole(&mut w, x, 4.0, 0.12),
+                // (40 m long, so a slanted run meets it)
+                None => {
+                    let s = Shape::new_box(oxijolt::Vec3::new(20.0, 1.5, 0.5)).expect("a box");
+                    w.create_body(
+                        &s,
+                        &BodySettings::new_static().position(RVec3::new(0.0, 1.5, 5.0)),
+                    )
+                    .expect("a wall");
+                }
+            }
+            send(&mut j, 20.0);
+            for _ in 0..120 {
+                j.step(&mut w, DT);
+                let _ = w.step(DT).expect("a step");
+            }
+            let mut drive = |j: &mut BeamBody, gear: i32, steer: f32| {
+                j.set_gear(gear);
+                let from = j.frame().0;
+                for _ in 0..180 {
+                    j.set_controls(Controls {
+                        throttle: 1.0,
+                        steer,
+                        reverse: gear < 0,
+                        ..Default::default()
+                    });
+                    j.step(&mut w, DT);
+                    let _ = w.step(DT).expect("a step");
+                }
+                j.frame().0.distance(from)
+            };
+            let bent = j.bent();
+            let touching = j.frame().0;
+            let back = drive(&mut j, -1, 0.0);
+            let loads: Vec<f32> = j.wheels.iter().map(|w| w.load.round()).collect();
+            let fwd = drive(&mut j, 1, 1.0);
+            println!(
+                "JEEP3 KNOCK {what} at 20 km/h: stopped at z {:.2}, bent {bent:.2} m, {} torn, engine {:.0}%; backed 3 s {back:.1} m (wheels' loads {loads:?} N), then 3 s on full lock {fwd:.1} m",
+                touching.z,
+                j.broken,
+                j.engine() * 100.0
+            );
+            assert!(back > 3.0, "{what}: it backed only {back:.2} m");
+        }
+    }
+
     /// Into a lamppost 0.12 m across its radius, dead in the middle of its nose, where its
     /// bumper's points stand 0.84 m apart; and the same with its faces' edges left out.
     #[test]
