@@ -220,6 +220,54 @@ const serverTime = () => (Date.now() - t0) / 1000;
     await stop();
     marks.bitten = bitten;
     marks.measured = bitten !== null ? `bitten ${bitten.toFixed(1)} s after the film begins` : `in this take it did not bite within ${spec.max} s`;
+  } else if (spec.stage === 'tour') {
+    // the car lot: from the street, then along its bays (each car and its placard), then its
+    // crash yard; the camera eases from one stop to the next and holds
+    const n = await page.evaluate((spec) => {
+      const R = window.__rec, lot = window.__play.lot(); // (the lot the server sent)
+      if (!lot || !lot.bays || !lot.bays.length) return 0;
+      const keys = [];
+      let t = 0;
+      const xs = lot.bays.map((b) => b.at[0]), zs = lot.bays.map((b) => b.at[2]);
+      const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+      const x0 = Math.min(...xs);
+      keys.push({ t, from: [x0 - 14, 6.5, cz + 9], at: [cx, 0.5, cz] }); t += spec.open || 3.5;
+      keys.push({ t, from: [x0 - 14, 6.5, cz + 9], at: [cx, 0.5, cz] });
+      for (const b of lot.bays) {
+        const h = b.heading * Math.PI / 180, f = [Math.sin(h), Math.cos(h)];
+        const side = [b.placard[0] - b.at[0], b.placard[2] - b.at[2]];
+        const from = [b.at[0] + f[0] * 6.2 + side[0] * 0.35, 1.9, b.at[2] + f[1] * 6.2 + side[1] * 0.35];
+        const at = [b.at[0] * 0.55 + b.placard[0] * 0.45, 0.95, b.at[2] * 0.55 + b.placard[2] * 0.45];
+        t += spec.move || 1.4; keys.push({ t, from, at });
+        t += spec.hold || 2.4; keys.push({ t, from, at });
+      }
+      if (lot.wall) {
+        const w = lot.wall, wx = (w[0] + w[2]) / 2, wz = (w[1] + w[3]) / 2;
+        const from = [wx - 11, 3.2, wz + (cz > wz ? 6 : -6)];
+        t += (spec.move || 1.4) * 1.5; keys.push({ t, from, at: [wx, 0.8, wz] });
+        t += 3; keys.push({ t, from, at: [wx, 0.8, wz] });
+      }
+      const ease = (k) => k * k * (3 - 2 * k);
+      const s0 = performance.now();
+      R.smoothK = 0;
+      R.end = t;
+      R.cam = () => {
+        const now = (performance.now() - s0) / 1000;
+        let i = 0;
+        while (i < keys.length - 2 && keys[i + 1].t <= now) i++;
+        const a = keys[i], b = keys[i + 1] || a;
+        const k = b.t > a.t ? ease(Math.min(1, Math.max(0, (now - a.t) / (b.t - a.t)))) : 1;
+        const mix = (p, q) => p.map((v, j) => v + (q[j] - v) * k);
+        return mix(a.from, b.from).concat(mix(a.at, b.at));
+      };
+      return keys.length;
+    }, spec);
+    if (!n) throw new Error('no car lot in this town');
+    await start();
+    if (spec.label) await page.evaluate((t) => window.__rec.label(t), spec.label);
+    const end = await page.evaluate(() => window.__rec.end);
+    await sleep(end * 1000 + 300);
+    await stop();
   } else {
     throw new Error('no staging called ' + spec.stage);
   }
