@@ -2417,6 +2417,62 @@ mod tests {
         .expect("a pole");
     }
 
+    /// After a crash into a wall, can it be driven off? Backed out for 3 s in reverse, then
+    /// 3 s forward on full lock: how far each took it, its engine, its wheels' loads and
+    /// spins, and its points scraping the ground (`cargo test --release -p gmat
+    /// jeep3_after -- --nocapture`).
+    #[test]
+    fn jeep3_after_a_crash_drives_off() {
+        for kmh in [30.0, 50.0, 70.0] {
+            let mut w = world();
+            let mut j = settled(&mut w, Vec3::ZERO, 0.0);
+            j.manual = true;
+            wall(&mut w, 4.5);
+            send(&mut j, kmh);
+            for _ in 0..180 {
+                j.step(&mut w, DT);
+                let _ = w.step(DT).expect("a step");
+            }
+            let mut drive = |j: &mut BeamBody, gear: i32, steer: f32| {
+                j.set_gear(gear);
+                let from = j.frame().0;
+                let mut most = 0.0f32;
+                for _ in 0..180 {
+                    j.set_controls(Controls {
+                        throttle: 1.0,
+                        steer,
+                        reverse: gear < 0,
+                        ..Default::default()
+                    });
+                    j.step(&mut w, DT);
+                    let _ = w.step(DT).expect("a step");
+                    most = most.max(j.forward_speed().abs());
+                }
+                (j.frame().0.distance(from), most * 3.6)
+            };
+            let (back, back_kmh) = drive(&mut j, -1, 0.0);
+            let loads: Vec<f32> = j.wheels.iter().map(|w| w.load.round()).collect();
+            let slips: Vec<f32> = j
+                .wheels
+                .iter()
+                .map(|w| (w.slip * 100.0).round() / 100.0)
+                .collect();
+            let scraping = j
+                .nodes
+                .iter()
+                .filter(|n| n.r > 0.0 && n.x.y < n.r + 0.03)
+                .count();
+            let (fwd, fwd_kmh) = drive(&mut j, 1, 1.0);
+            println!(
+                "JEEP3 AFTER {kmh} km/h into the wall: bent {:.2} m, {} torn, engine {:.0}%; reversed 3 s: {back:.1} m, {back_kmh:.0} km/h at most, wheels' loads {loads:?} N, slips {slips:?}, {scraping} points on the ground; then 3 s forward on full lock: {fwd:.1} m, {fwd_kmh:.0} km/h",
+                j.bent(),
+                j.broken,
+                j.engine() * 100.0
+            );
+            assert!(j.nodes.iter().all(|n| n.x.is_finite()));
+        }
+    }
+
     /// Into a lamppost 0.12 m across its radius, dead in the middle of its nose, where its
     /// bumper's points stand 0.84 m apart; and the same with its faces' edges left out.
     #[test]
