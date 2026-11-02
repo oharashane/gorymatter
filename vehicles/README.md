@@ -77,6 +77,39 @@ The v2 jeep's bonnet is one, 11 by 10, held by the tub and the grille: into a wa
 it folds up 0.29 m and keeps 0.23; at 50 km/h 0.24, keeping 0.24. A sheet costs about 0.13 ms
 a step.
 
+## The air, and bonnets that blow off
+
+A panel with `air = <coefficient>` feels the air of its own motion (D-42): its broadest face is
+a plate, pushed square to itself by the dynamic pressure (half the air's density times the
+speed squared) times the coefficient (a flat plate's drag face on) times the share of its face
+square to the wind, at a quarter of its chord ahead of its middle as the wind runs along it, so a
+plate let go tumbles. A sheet with `air` feels it on each triangle. Torn off, it still does. Only
+the bonnets have it: nothing else gives the cars a drag, and air on every panel would change
+their top speeds.
+
+`sprung = [rise, newtons]` is a hold sprung by folding, on a panel (its mount), on a `pin` (a
+latch) or on a sheet (its holds; the sheet then needs `breaks`, what its holds carry in a crash
+before they let go, read from its free points' change of momentum less their weight). Once the
+panel has been folded up `rise` m above where it was built (read when it lies still against its
+car; a sheet's when it is set in a new shape), the air's pull on what hangs on the hold tears it
+past `newtons`; less folded, past a hold between that and its rating, the same share less for
+each centimetre. What hangs on a hold is all that would come away if it let go; a bonnet's hinge
+and its latch pin share the load in a loop, and each then feels the air on its own panel and the
+panels that carries. Its weight and a crash's blow stay on its full rating: whole, the sedan's
+bonnet hinges carry 334 to 485 N and its latch pin 342 to 453 N, against the bonnet's 15 kg,
+stress the hinges' friction locks into the loop and more than the air at 40 mph.
+
+The sedan's, the police car's and the jeep's bonnets are sprung from 0.18 m to 110 N, jeep2's
+sheet from 0.25 m. Measured (play's `a_crumpled_bonnet_comes_off_at_speed` and its three
+neighbours, and the `hoods_in_the_wind` diagnostic): into a wall at 25 km/h the sedan's bonnet
+is left 0.23 m up, its top edge 5.4° higher in the driver's view, and the air tears it off at
+66 km/h; the police car's at 35 km/h, 0.26 m and 6.5°, off at 63 km/h; jeep2's sheet at 15
+km/h, 0.30 m and 3.2°, off at 64 km/h. Whole, all three stay on at the most they reach (153, 188
+and 126 km/h), as do the sedan's bonnet knocked at 15 km/h (0.05 m up) and jeep2's at 10 km/h
+(0.21 m, 1.4°). The jeep's bonnet slides back flat in a crash and never rises, so it stays. A
+bonnet let go drops through its own car (torn pieces never meet it) to the road and tumbles
+away behind.
+
 ## Cars of points and beams
 
 The v3 jeep (D-39) is not a file here: it is built in code (`gmat::beam::jeep3`), 159 points

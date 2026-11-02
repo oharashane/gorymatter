@@ -3679,6 +3679,18 @@ impl Game {
                 {
                     let at = self.body_at(b);
                     self.event("tear", at, json!({"panel": panel}));
+                } else if let Some(pts) = self.vehs[slot]
+                    .built
+                    .sheets
+                    .iter()
+                    .find(|s| s.spec.id == panel)
+                    .and_then(|s| s.sheet.as_ref())
+                    .map(|sh| sh.points(&self.world))
+                    .filter(|p| !p.is_empty())
+                {
+                    // a sheet let go (D-42): heard where its middle is
+                    let at = pts.iter().copied().sum::<Vec3>() / pts.len() as f32;
+                    self.event("tear", at, json!({"panel": panel}));
                 }
             }
             // a crash: the chassis's speed changing more in a tick than driving does
@@ -8411,6 +8423,619 @@ mod tests {
                 f(&w.frame, 1.0),
                 w.lost,
                 w.released
+            );
+        }
+    }
+
+    /// Where your eyes are on the body you drive with, per model: the page's `EYE`, read from
+    /// the page so the two cannot disagree.
+    fn page_eye(model: &str) -> Vec3 {
+        let page = std::fs::read_to_string(repo_root().join("crates/play/web/index.html"))
+            .expect("the page");
+        let line = page
+            .lines()
+            .find(|l| l.starts_with("const EYE = {"))
+            .expect("the page's EYE");
+        let key = format!(" {model}: [");
+        let at = line.find(&key).expect("an eye for the model") + key.len();
+        let n: Vec<f32> = line[at..]
+            .split(']')
+            .next()
+            .unwrap()
+            .split(',')
+            .map(|s| s.trim().parse().unwrap())
+            .collect();
+        Vec3::new(n[0], n[1], n[2])
+    }
+
+    /// A hood's points in its chassis's frame: the corners of each bonnet panel still on, and
+    /// the points of each sheet still held.
+    fn hood_points(g: &Game, slot: usize) -> Vec<Vec3> {
+        let v = &g.vehs[slot];
+        let Some((cp, cr)) = pose(&g.world, v.built.chassis) else {
+            return Vec::new();
+        };
+        let inv = cr.inverse();
+        let mut out = Vec::new();
+        for (p, f) in v.built.panels.iter().zip(&v.file.panels) {
+            if !(p.id.contains("bonnet") || p.id.contains("hood")) || p.weld.is_none() {
+                continue;
+            }
+            let Some((pp, pr)) = pose(&g.world, p.body) else {
+                continue;
+            };
+            let h = Vec3::from(f.size) / 2.0;
+            for k in 0..8 {
+                let c = Vec3::new(
+                    if k & 1 == 0 { -h.x } else { h.x },
+                    if k & 2 == 0 { -h.y } else { h.y },
+                    if k & 4 == 0 { -h.z } else { h.z },
+                );
+                out.push(inv * (pp + pr * c - cp));
+            }
+        }
+        for s in &v.built.sheets {
+            if let Some(sh) = s.sheet.as_ref().filter(|sh| !sh.held.is_empty()) {
+                out.extend(sh.points(&g.world).iter().map(|&q| inv * (q - cp)));
+            }
+        }
+        out
+    }
+
+    /// The driver's eye in the chassis's frame: on the seat body (`enter_vehicle`), at the
+    /// page's `EYE` on it.
+    fn driver_eye(g: &Game, slot: usize) -> Vec3 {
+        let v = &g.vehs[slot];
+        let seat = v
+            .file
+            .panels
+            .iter()
+            .find(|p| p.id == "seat_l")
+            .map(|p| Vec3::from(p.at) + Vec3::Y * (p.size[1] / 2.0 + DRIVER_HALF[1]))
+            .unwrap_or(Vec3::from(SEAT));
+        seat + page_eye(v.model)
+    }
+
+    /// The highest any of `pts` stands in the driver's view: degrees above (or below, negative)
+    /// level from the eye, over the points ahead of it.
+    fn sightline(eye: Vec3, pts: &[Vec3]) -> f32 {
+        pts.iter()
+            .filter(|p| p.z > eye.z + 0.1)
+            .map(|p| (p.y - eye.y).atan2(p.z - eye.z).to_degrees())
+            .fold(f32::MIN, f32::max)
+    }
+
+    /// What a hood did in the wind (D-42).
+    #[derive(Debug, Default)]
+    struct HoodRun {
+        /// The grille's crush (m), the most any hood point stood above where it was built after
+        /// the crash (m), how far the model read it folded (m, the most of its pieces), and the
+        /// hood's top edge in the driver's view whole and after (degrees from level).
+        crush: f32,
+        rise: f32,
+        fold: f32,
+        view0: f32,
+        view: f32,
+        /// The driver's eye in the chassis's frame (m).
+        eye: Vec3,
+        /// What came off in the crash itself.
+        crash_lost: Vec<String>,
+        /// Each hood piece that came off its car driving, and the speed then (km/h).
+        off: Vec<(String, f32)>,
+        /// The fastest it went (km/h), and how much faster it got in the last 5 s of the drive.
+        top: f32,
+        gain: f32,
+        /// The tear events heard for hood pieces.
+        tears: Vec<String>,
+        /// Each piece off at the end: its lowest point's height (m), how far behind the car
+        /// (m), the fastest it turned (rad/s: a sheet's not read), its size across (m), and its
+        /// fastest point (m/s).
+        landed: Vec<(String, f32, f32, f32, f32, f32)>,
+        /// The air's pull on each hood piece's holds scaled to 40 mph (N: read from 30 to
+        /// 110 km/h by the square of the speed, the median).
+        pull40: Vec<(String, f32)>,
+    }
+
+    impl HoodRun {
+        /// The speed the last hood piece came off at (km/h), if any did.
+        fn came_off(&self) -> Option<f32> {
+            self.off.iter().map(|o| o.1).reduce(f32::max)
+        }
+
+        fn line(&self, model: &str, crash: f32) -> String {
+            let list = |v: &[(String, f32)], d: usize| {
+                v.iter()
+                    .map(|(id, x)| format!("{id} {x:.d$}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            format!(
+                "HOOD {model}{}: grille crushed {:.2} m, bonnet up {:.2} m (read folded {:.2}), its top edge {:+.1} deg in the view (whole {:.1} from the eye at {:.3}); the air at 40 mph [{}] N; top {:.0} km/h (+{:.1} in the last 5 s); {}; tears {:?}; landed {}{}",
+                if crash > 0.0 {
+                    format!(" into a wall at {crash:.0} km/h")
+                } else {
+                    " whole".into()
+                },
+                self.crush,
+                self.rise,
+                self.fold,
+                self.view - self.view0,
+                self.view0,
+                self.eye,
+                list(&self.pull40, 0),
+                self.top,
+                self.gain,
+                match self.came_off() {
+                    Some(k) => format!("came off at {k:.0} km/h ({:.0} mph)", k / 1.609),
+                    None => "stayed on".into(),
+                },
+                self.tears,
+                self.landed
+                    .iter()
+                    .map(|(id, low, behind, spin, size, fast)| format!(
+                        "{id}: lowest {low:.3} m up, {behind:.0} m behind, turned up to {spin:.0} rad/s, {size:.2} m across, fastest point {fast:.2} m/s"
+                    ))
+                    .collect::<Vec<_>>()
+                    .join("; "),
+                if self.crash_lost.is_empty() {
+                    String::new()
+                } else {
+                    format!("; off in the crash {:?}", self.crash_lost)
+                }
+            )
+        }
+    }
+
+    /// Hoods in the wind (D-42): a car of `model` in the game on a floor of its own, sent at
+    /// `crash` km/h square into a wall (none at 0), the wall taken away, then driven `secs` s
+    /// at full throttle, up a gear near the top of its revs (by hand, as a driver would).
+    /// (`HOOD_TRACE` prints the hood's loads, the air's pull and its holds every half second;
+    /// `HOOD_FLIGHT` where the pieces off are against the car.)
+    fn hood_in_the_wind(model: &'static str, crash: f32, secs: f32) -> HoodRun {
+        let hood = |id: &str| id.contains("bonnet") || id.contains("hood");
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == model)
+            .expect("the model in the town");
+        // a floor 3 km long well off the town, and a wall at its south end
+        let (x0, face) = (1000.0, -1400.5);
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 1500.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(x0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let wall = g
+            .world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(3.0, 1.5, 0.5)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(x0, 1.5, face + 0.5))
+                    .friction(0.8),
+            )
+            .unwrap();
+        let group = g.vehs[slot].group;
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        let reach = file
+            .panels
+            .iter()
+            .map(|p| p.at[2] + p.size[2] / 2.0)
+            .fold(file.chassis.size[2] / 2.0, f32::max);
+        let v = crash / 3.6;
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle(
+            model,
+            file,
+            group,
+            Vec3::new(x0, 0.0, face - reach - v * 0.325 - 1.0),
+            0.0,
+            false,
+            None,
+        )
+        .unwrap();
+        g.enter_vehicle(0, slot).expect("in");
+        g.players[0].mode = Mode::Drive { veh: slot };
+        // stood still long enough for a sheet to be made
+        for t in 0..vehicle::SHEET_LATEST + 60 {
+            g.step();
+            if t >= 90 && g.vehs[slot].built.sheets.iter().all(|s| s.sheet.is_some()) {
+                break;
+            }
+        }
+        let eye = driver_eye(&g, slot);
+        let whole = hood_points(&g, slot);
+        let mut run = HoodRun {
+            view0: sightline(eye, &whole),
+            eye,
+            ..Default::default()
+        };
+        // each hood piece, and whether it is still on its car
+        let pieces = |g: &Game| -> Vec<(String, bool)> {
+            let v = &g.vehs[slot];
+            v.built
+                .panels
+                .iter()
+                .zip(v.built.on_car())
+                .filter(|(p, _)| hood(&p.id))
+                .map(|(p, on)| (p.id.clone(), on))
+                .chain(v.built.sheets.iter().map(|s| {
+                    let on = s.sheet.as_ref().is_some_and(|sh| !sh.held.is_empty());
+                    (s.spec.id.clone(), on)
+                }))
+                .collect()
+        };
+        if crash > 0.0 {
+            // up to speed over 20 ticks (the whole car at once in one tick threw a sheet's
+            // points through the firewall), into the wall
+            let built = &g.vehs[slot].built;
+            let bodies: Vec<BodyId> = std::iter::once(built.chassis)
+                .chain(built.panels.iter().map(|p| p.body))
+                .collect();
+            for k in 1..=20 {
+                for &b in &bodies {
+                    if let Ok(mut b) = g.world.body_mut(b) {
+                        b.activate();
+                        let _ = b.set_linear_velocity((Vec3::Z * v * k as f32 / 20.0).into());
+                    }
+                }
+                for s in &g.vehs[slot].built.sheets {
+                    if let Some(sh) = &s.sheet {
+                        sh.push(&mut g.world, Vec3::Z * v / 20.0);
+                    }
+                }
+                g.step();
+            }
+            for _ in 0..150 {
+                g.step();
+            }
+            // (thrown from the seat by the crash: back in)
+            if !matches!(g.players[0].mode, Mode::Drive { .. }) {
+                g.players[0].mode = Mode::Walk;
+                if g.players[0].character.is_none() {
+                    let at = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0 + Vec3::X * 2.0;
+                    g.players[0].character = g.make_character(at);
+                }
+                g.enter_vehicle(0, slot).expect("back in");
+                g.players[0].mode = Mode::Drive { veh: slot };
+            }
+        }
+        let _ = g.world.remove_body(wall);
+        for _ in 0..30 {
+            g.step();
+        }
+        run.crash_lost = pieces(&g)
+            .into_iter()
+            .filter(|(_, on)| !on)
+            .map(|(id, _)| id)
+            .collect();
+        let built = &g.vehs[slot].built;
+        run.crush = built
+            .panels
+            .iter()
+            .filter(|p| p.id == "grille")
+            .map(|p| p.crushed(&g.world))
+            .fold(0.0, f32::max);
+        run.fold = built
+            .panels
+            .iter()
+            .filter(|p| hood(&p.id))
+            .map(|p| p.rise)
+            .chain(built.sheets.iter().map(|s| s.rise))
+            .fold(0.0, f32::max);
+        let now = hood_points(&g, slot);
+        run.view = sightline(eye, &now);
+        if now.len() == whole.len() {
+            run.rise = now
+                .iter()
+                .zip(&whole)
+                .map(|(a, b)| a.y - b.y)
+                .fold(0.0, f32::max);
+        }
+        g.events.clear();
+        // the air's pull on each hood piece still on
+        let pulls = |g: &Game| -> Vec<(String, f32)> {
+            let v = &g.vehs[slot];
+            v.built
+                .panels
+                .iter()
+                .zip(v.built.on_car())
+                .filter(|(p, on)| hood(&p.id) && *on)
+                .map(|(p, _)| (p.id.clone(), p.load().3))
+                .chain(v.built.sheets.iter().filter_map(|s| {
+                    s.sheet.as_ref().filter(|sh| !sh.held.is_empty())?;
+                    Some((s.spec.id.clone(), s.load().1))
+                }))
+                .collect()
+        };
+        let mut scaled: Vec<(String, Vec<f32>)> = Vec::new();
+        let mut spins: Vec<(String, f32)> = Vec::new();
+        let mut speeds = Vec::new();
+        // full throttle from first, up a gear near the top of the revs
+        let top_gear = g.vehs[slot].file.gearbox.ratios.len() as i32;
+        let redline = g.vehs[slot].file.engine.rpm[1];
+        g.set_gear(slot, 1);
+        g.players[0].input.f = 1.0;
+        let mut was = pieces(&g);
+        for t in 0..(secs / DT) as u32 {
+            g.step();
+            let built = &g.vehs[slot].built;
+            let (rpm, kmh) = (
+                built.get(&g.world, "rpm"),
+                built.get(&g.world, "forward") * 3.6,
+            );
+            speeds.push(kmh);
+            run.top = run.top.max(kmh);
+            if rpm > redline * 0.9 && g.vehs[slot].gear < top_gear {
+                let gear = g.vehs[slot].gear + 1;
+                g.set_gear(slot, gear);
+            }
+            let is = pieces(&g);
+            for ((id, on0), (_, on)) in was.iter().zip(&is) {
+                if *on0 && !*on {
+                    run.off.push((id.clone(), kmh));
+                }
+            }
+            was = is;
+            if (30.0..110.0).contains(&kmh) {
+                for (id, air) in pulls(&g) {
+                    let k = air * (64.37 / kmh).powi(2);
+                    match scaled.iter_mut().find(|e| e.0 == id) {
+                        Some(e) => e.1.push(k),
+                        None => scaled.push((id, vec![k])),
+                    }
+                }
+            }
+            // how fast the pieces off tumble, and (`HOOD_FLIGHT`) where they are
+            let built = &g.vehs[slot].built;
+            let (cp, cr) = pose(&g.world, built.chassis).unwrap();
+            for (p, _) in built
+                .panels
+                .iter()
+                .zip(built.on_car())
+                .filter(|(p, on)| hood(&p.id) && !on)
+            {
+                let Ok(b) = g.world.body(p.body) else {
+                    continue;
+                };
+                let w = Vec3::from(b.angular_velocity()).length();
+                match spins.iter_mut().find(|(id, _)| *id == p.id) {
+                    Some(e) => e.1 = e.1.max(w),
+                    None => spins.push((p.id.clone(), w)),
+                }
+                if std::env::var("HOOD_FLIGHT").is_ok() && t % 6 == 0 {
+                    let l = cr.inverse() * (Vec3::from(b.position()) - cp);
+                    eprintln!(
+                        "  flight {:.2} s: {} at y {:.2} z {:.2} in the car's frame",
+                        t as f32 * DT,
+                        p.id,
+                        l.y,
+                        l.z
+                    );
+                }
+            }
+            if std::env::var("HOOD_TRACE").is_ok() && t % 30 == 0 {
+                let on = built.on_car();
+                let loads: Vec<String> = built
+                    .panels
+                    .iter()
+                    .zip(on)
+                    .filter(|(p, _)| hood(&p.id))
+                    .map(|(p, on)| {
+                        let (f, m, pin, air) = p.load();
+                        let (hold, pin_hold) = p.sprung_holds();
+                        format!(
+                            "{}{}: mount {f:.0} N {m:.0} N·m, pin {pin:.0} N; the air {air:.0} N against {hold:.0} / {pin_hold:.0}; folded {:.3}",
+                            p.id,
+                            if on { "" } else { " (off)" },
+                            p.rise
+                        )
+                    })
+                    .chain(built.sheets.iter().map(|s| {
+                        let (carried, air) = s.load();
+                        let hold = s.spec.breaks.map_or(f32::INFINITY, |b| {
+                            vehicle::sprung_hold(b, s.spec.sprung, s.rise)
+                        });
+                        format!(
+                            "{}: holds carry {carried:.0} N; the air {air:.0} N against {hold:.0}; folded {:.3}",
+                            s.spec.id, s.rise
+                        )
+                    }))
+                    .collect();
+                eprintln!(
+                    "  {:.1} s: {kmh:.0} km/h, gear {}, {rpm:.0} rpm; {}",
+                    t as f32 * DT,
+                    g.vehs[slot].gear,
+                    loads.join("; ")
+                );
+            }
+        }
+        let last = speeds.len().saturating_sub((5.0 / DT) as usize);
+        run.gain = speeds.last().copied().unwrap_or(0.0) - speeds.get(last).copied().unwrap_or(0.0);
+        for (id, mut ks) in scaled {
+            ks.sort_by(f32::total_cmp);
+            run.pull40.push((id, ks[ks.len() / 2]));
+        }
+        run.tears = g
+            .events
+            .iter()
+            .filter(|e| e["k"] == "tear")
+            .filter_map(|e| e["panel"].as_str().map(String::from))
+            .filter(|id| hood(id))
+            .collect();
+        let built = &g.vehs[slot].built;
+        let (cp, _) = pose(&g.world, built.chassis).unwrap();
+        let file = &g.vehs[slot].file;
+        for ((p, f), _) in built
+            .panels
+            .iter()
+            .zip(&file.panels)
+            .zip(built.on_car())
+            .filter(|((p, _), on)| hood(&p.id) && !on)
+        {
+            let Ok(b) = g.world.body(p.body) else {
+                continue;
+            };
+            let (pp, pr) = (Vec3::from(b.position()), Quat::from(b.rotation()));
+            let half = Vec3::from(f.size) / 2.0;
+            let low = (0..8)
+                .map(|k| {
+                    let c = Vec3::new(
+                        if k & 1 == 0 { -half.x } else { half.x },
+                        if k & 2 == 0 { -half.y } else { half.y },
+                        if k & 4 == 0 { -half.z } else { half.z },
+                    );
+                    (pp + pr * c).y
+                })
+                .fold(f32::MAX, f32::min);
+            let spin = spins
+                .iter()
+                .find(|(id, _)| *id == p.id)
+                .map_or(0.0, |e| e.1);
+            let fast = Vec3::from(b.linear_velocity()).length();
+            run.landed.push((
+                p.id.clone(),
+                low,
+                cp.z - pp.z,
+                spin,
+                2.0 * half.length(),
+                fast,
+            ));
+        }
+        for s in &built.sheets {
+            let Some(sh) = s.sheet.as_ref().filter(|sh| sh.held.is_empty()) else {
+                continue;
+            };
+            let pts = sh.points(&g.world);
+            let low = pts.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+            let mid = pts.iter().copied().sum::<Vec3>() / pts.len().max(1) as f32;
+            let size = pts
+                .iter()
+                .flat_map(|a| pts.iter().map(move |b| a.distance(*b)))
+                .fold(0.0, f32::max);
+            let fast = g.world.soft_body(sh.body).map_or(f32::NAN, |b| {
+                b.vertices()
+                    .iter()
+                    .map(|v| Vec3::from(v.velocity).length())
+                    .fold(0.0, f32::max)
+            });
+            run.landed
+                .push((s.spec.id.clone(), low, cp.z - mid.z, f32::NAN, size, fast));
+        }
+        run
+    }
+
+    /// The checks every hood that came off answers: off between 30 and 60 mph, heard tearing,
+    /// left lying on the floor behind the car, in one piece and at rest or nearly.
+    fn hood_came_off_well(model: &str, r: &HoodRun) {
+        let off = r
+            .came_off()
+            .unwrap_or_else(|| panic!("{model}: it stayed on"));
+        assert!((48.0..97.0).contains(&off), "{model}: off at {off:.0} km/h");
+        assert!(!r.tears.is_empty(), "{model}: no tear heard");
+        assert!(!r.landed.is_empty(), "{model}: nothing off at the end");
+        for (id, low, behind, spin, size, fast) in &r.landed {
+            assert!(*low > -0.05, "{model}: {id} through the floor ({low:.3} m)");
+            assert!(
+                *behind > 5.0,
+                "{model}: {id} not left behind ({behind:.1} m)"
+            );
+            assert!(spin.is_nan() || *spin > 1.0, "{model}: {id} never turned");
+            assert!(*size < 3.0, "{model}: {id} came apart ({size:.2} m across)");
+            assert!(*fast < 15.0, "{model}: {id} still flying at {fast:.1} m/s");
+        }
+    }
+
+    #[test]
+    fn a_crumpled_bonnet_comes_off_at_speed() {
+        // (D-42; `cargo test a_crumpled_bonnet -- --nocapture` prints it) folded up into the
+        // driver's view by a crash, a bonnet's latch and hinges are sprung: driven fast, the air
+        // tears it off and it tumbles away
+        for (model, crash) in [("sedan", 25.0), ("police", 35.0)] {
+            let r = hood_in_the_wind(model, crash, 20.0);
+            eprintln!("{}", r.line(model, crash));
+            assert!(r.view - r.view0 > 3.0, "{model}: not folded into the view");
+            hood_came_off_well(model, &r);
+        }
+    }
+
+    #[test]
+    fn a_crumpled_sheet_bonnet_comes_off_at_speed() {
+        // (D-42) jeep2's bonnet, a sheet of metal (D-32), folded up by a knock into a wall:
+        // driven fast, its holds let go and it comes away whole
+        let r = hood_in_the_wind("jeep2", 15.0, 20.0);
+        eprintln!("{}", r.line("jeep2", 15.0));
+        assert!(
+            r.fold > 0.25,
+            "not folded enough to be sprung ({:.3} m)",
+            r.fold
+        );
+        hood_came_off_well("jeep2", &r);
+    }
+
+    #[test]
+    fn a_whole_bonnet_stays_on_at_top_speed() {
+        // (D-42) the air on a whole bonnet at the most the car can do
+        for model in ["sedan", "police", "jeep2"] {
+            let r = hood_in_the_wind(model, 0.0, 40.0);
+            eprintln!("{}", r.line(model, 0.0));
+            assert!(
+                r.gain < 3.0,
+                "{model}: still gaining speed, {:.1} km/h",
+                r.gain
+            );
+            assert!(r.off.is_empty(), "{model}: {:?}", r.off);
+        }
+    }
+
+    #[test]
+    fn a_dented_bonnet_stays_on_at_top_speed() {
+        // (D-42) knocked, but not into the driver's view (the jeep's bonnet slides back flat,
+        // and never rises): on at the most the car can do
+        for (model, crash) in [("sedan", 15.0), ("jeep2", 10.0), ("jeep", 30.0)] {
+            let r = hood_in_the_wind(model, crash, 40.0);
+            eprintln!("{}", r.line(model, crash));
+            assert!(r.view - r.view0 < 3.0, "{model}: folded into the view");
+            assert!(
+                r.gain < 3.0,
+                "{model}: still gaining speed, {:.1} km/h",
+                r.gain
+            );
+            assert!(r.off.is_empty(), "{model}: {:?}", r.off);
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn hoods_in_the_wind() {
+        // diagnostic (D-42): HOOD_MODEL (sedan by default) into a wall at each of HOOD_CRASH's
+        // speeds (km/h, comma-separated), then driven HOOD_SECS s (20)
+        let model: &'static str = match std::env::var("HOOD_MODEL").as_deref() {
+            Ok("police") => "police",
+            Ok("jeep") => "jeep",
+            Ok("jeep2") => "jeep2",
+            _ => "sedan",
+        };
+        let secs: f32 = std::env::var("HOOD_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(20.0);
+        let crashes: Vec<f32> = std::env::var("HOOD_CRASH")
+            .unwrap_or_else(|_| "0,15,20,25,30".into())
+            .split(',')
+            .filter_map(|v| v.trim().parse().ok())
+            .collect();
+        for crash in crashes {
+            eprintln!(
+                "{}",
+                hood_in_the_wind(model, crash, secs).line(model, crash)
             );
         }
     }

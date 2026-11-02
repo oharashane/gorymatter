@@ -50,12 +50,16 @@ mass = 70
 breaks = 80000
 crush = [0.3, 60000]
 
+# The air pushes on the bonnet and a fold up would spring its holds (D-42), as the other
+# cars' do; this one slides back flat in a crash and does not rise.
 [[panel]]
 id = "bonnet_rear"
 at = [0, 0.51, 0.8]
 size = [1.1, 0.05, 0.5]
 mass = 9
 breaks = 6000
+air = 1.2
+sprung = [0.18, 110]
 
 [[panel]]
 id = "bonnet_front"
@@ -64,6 +68,8 @@ size = [1.1, 0.05, 0.5]
 mass = 9
 breaks = 8000
 crush = [0.3, 5000]
+air = 1.2
+sprung = [0.18, 110]
 
 [[panel]]
 id = "grille"

@@ -1127,3 +1127,67 @@ and trying".
 - The v3 jeep no longer parks beside the v2 on the street; the street's jeep, v2 and
   motorbikes are as they were. The middle of town is now the lot's open north half: a police
   car made after one is wrecked (D-31) stands there, at (0, 0).
+
+## D-42 — A crumpled bonnet blows off at speed (2026-11-02)
+
+The owner: "if you have a damaged hood (crumpled blocking some of the view) then going over
+40mph should have the hood disconnect and fly away". Built physics first (D-03), with no speed
+in any rule: the air pushes on a bonnet, and a bonnet a crash has folded up into the driver's
+view has its latch and hinges sprung, so the wind it now catches can tear it off.
+
+- **The air** (`air`, a coefficient, on a panel or a sheet). A panel's broadest face is a plate
+  in the wind of its own motion through still air, pushed square to itself by the dynamic
+  pressure times the coefficient (the files give a flat plate's drag) times the share of its face
+  square to the wind, at a quarter of its chord ahead of its middle as the wind runs along it, so
+  one let go tumbles. jeep2's sheet: each triangle the same, shared among its points. On the car
+  or torn off. Only bonnets have it: the cars have no drag of their own, and air on every panel
+  would change their top speeds.
+- **How far a bonnet is folded**: how far its highest corner (the sheet's highest point) stands
+  above where it was built, in the car's frame, read once it has lain still against the car (the
+  sheet's when it is set in a new shape): what a crash left, not its flap. It only grows.
+- **Sprung holds** (`sprung = [rise, newtons]` on a mount, a `pin`, or a sheet with its new
+  `breaks`). Folded `rise` m or more, the air's pull on what hangs on the hold tears it past
+  `newtons`; less folded, past a hold between that and its rating, the same share less for each
+  centimetre. What hangs on a hold is all that would come away if it let go; a bonnet's hinge and
+  its latch pin share it in a loop, and each then feels the air on its own panel and what that
+  carries. Weight and crash loads stay on the full rating. The sedan's, the police car's and the
+  jeep's bonnets are sprung from 0.18 m to 110 N, jeep2's sheet from 0.25 m.
+- **Why the air's pull and not a lowered weld rating**: whole, standing and driving, the sedan's
+  bonnet mounts carry 334 to 485 N and its latch pin 342 to 453 N against a 15 kg bonnet, stress
+  locked into the loop by the hinges' friction; the air on a folded bonnet at 40 mph is 53 to 232
+  N. A lowered rating would have been torn by the loop, not the wind.
+- **Blocking the view, measured from the driver's eye** (on the seat body, at the page's `EYE`):
+  (0.38, 0.76, −0.09) m in the sedan's and the police car's frame, (0.27, 1.305, −0.24) in the
+  jeeps'. Whole, the bonnet's top edge stands 11.8° below level in the sedan and the police car,
+  22.4° in jeep2, 23.3° in the jeep (the page's camera is 72° tall, its middle dipped 3.4°).
+  jeep2's seat is high over its bonnet: folded 0.31 m, the edge rises only 3.5°.
+- **Measured** (square into a wall on a floor of their own, then full throttle up through the
+  gears; play's tests and the `hoods_in_the_wind` diagnostic). How far the crash left the bonnet
+  up, how much higher its top edge stands in the view, and where it came off:
+  - sedan (whole, on at 153 km/h): 13 km/h, 0.02 m, +0.0°, on to 141 km/h; 15 km/h, 0.05 m,
+    −0.2°, on at 150; 17 km/h, 0.15 m, +2.9°, off at 107 km/h (66 mph); 20, 0.18 m, +3.8°, 79
+    km/h (49 mph); 25, 0.23 m, +5.4°, 66 (41); 30, 0.32 m, +8.3°, 52 (33); 40, 0.34 m, +9.1°, 48
+    (30). After 50 km/h it reaches 19 km/h at most.
+  - police car (whole, on at 188 km/h): 20 km/h leaves nothing; 25, 0.17 m, +3.6°, off at 87 km/h
+    (54 mph); 30, 0.13 m, +2.3°, 136 (84); 35 and 40, 0.26 m, +6.5° and +6.3°, 63 (39); 50, 0.38
+    m, +10.4°, 45 (28).
+  - jeep2 (whole, on at 126 km/h): 8 km/h, 0.18 m, +0.7°, on to 119; 10, 0.21 m, +1.4°, on at
+    115; 12, 0.25 m, +2.0°, off at 81 km/h (50 mph); 15, 0.30 m, +3.2°, 64 (40); 20, 0.31 m,
+    +3.5°, 63 (39); 30, 0.25 m, +2.0°, 74 (46). At 40 km/h the sheet folded down onto the engine
+    (−5.0°) and stays; after 50 it reaches 53 km/h at most.
+  - jeep: its bonnet slides back flat and never rises (20, 30, 40 km/h: 0.00 m up); it stays.
+- **Coming off**: a tear event (shrieking metal) for the bonnet's rear half or the sheet; the
+  sedan's and police car's halves go together, still hinged to each other. In the tests they
+  turned at up to 35 rad/s and lay still on the floor behind the car at the end (one corner of
+  the sedan's rear half 0.020 m into it, the police car's 0.008 m). jeep2's sheet
+  comes away whole and lay still with its lowest point 0.025 m up (its points' radius), 1.27 m
+  across. jeep2's sheet's holds now have a rating (`breaks`, what they carry: its free points'
+  change of momentum less their weight); no crash from 8 to 50 km/h tore it off.
+- **Cost**: the town's 30 vehicles standing, their air and holds 0.124 to 0.130 ms a tick, against
+  master's 0.097 to 0.136 ms, timed alternately on a busy machine.
+- **Not yet**: torn pieces never meet their own car, so a bonnet let go drops through the engine
+  bay and floor to the road and tumbles away behind, rather than riding up the windscreen and
+  over the roof. Rebuilding the freed sheet in no collision group threw it 3 m up as its points
+  were pushed out of the crumpled nose, so that was left out. The v3 jeep (beam car) has none of
+  this: it would need the air on its bonnet's faces, the fold read from its bonnet's points, and
+  the beams from its bonnet to the cowl and grille broken when the pull passes a sprung hold.
