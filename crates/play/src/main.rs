@@ -13,7 +13,7 @@ mod lot;
 mod shop;
 mod spider;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -24,7 +24,7 @@ use glam::{Quat, Vec3};
 use oxijolt::{
     BodyId, BodySettings, CharacterId, CharacterSettings, CollisionGroup, ConstraintId,
     DriverInput, ExtendedUpdateSettings, FixedConstraint, FixedConstraintSettings,
-    GroupFilterTableBuilder, MotionType, PhysicsWorld, QueryFilter, RVec3, Shape,
+    GroupFilterTableBuilder, MotionQuality, MotionType, PhysicsWorld, QueryFilter, RVec3, Shape,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -198,6 +198,16 @@ const SHOT_PUSH: f32 = 45.0;
 const HIT_DV: f32 = 2.0;
 const HIT_IMPULSE: f32 = 40.0;
 const HIT_AGAIN: u64 = 10;
+/// A loose thing wholly under the ground (`back_on_top`) is looked for every `ON_TOP_EVERY`
+/// ticks: its top more than `ON_TOP_MARGIN` m under the surface (a thing lying on the ground
+/// sits a little into it). It is put back on the surface found going up out of the solid it
+/// is in, `ON_TOP_STEP` m at a time, at most `ON_TOP_SUNK` steps from inside a block's slab
+/// or `ON_TOP_SEARCH` from below the ground.
+const ON_TOP_EVERY: u64 = 10;
+const ON_TOP_MARGIN: f32 = 0.05;
+const ON_TOP_STEP: f32 = 0.25;
+const ON_TOP_SUNK: u32 = 2;
+const ON_TOP_SEARCH: u32 = 20;
 const HIT_MOST: usize = 6;
 /// Zombies' voices (D-21): a groan every `GROAN_EVERY` ticks or so while someone is within
 /// `VOICE_REACH` m, and a snarl, at most every `SNARL_AGAIN` ticks, at anyone within
@@ -438,6 +448,25 @@ struct Vis {
     at: Vec3,
     rot: Quat,
     colour: Value,
+}
+
+/// How far a drawn part turned `rot` reaches above and below its middle, m: a box by its half
+/// sizes, a cylinder or capsule (its axis Y) by its half length and radius.
+fn vis_reach(rot: Quat, v: &Vis) -> f32 {
+    let m = glam::Mat3::from_quat(rot);
+    match v.kind {
+        "box" => {
+            m.x_axis.y.abs() * v.dims[0]
+                + m.y_axis.y.abs() * v.dims[1]
+                + m.z_axis.y.abs() * v.dims[2]
+        }
+        "cyl" => {
+            let up = m.y_axis.y.abs().min(1.0);
+            up * v.dims[0] + (1.0 - up * up).sqrt() * v.dims[1]
+        }
+        "cap" => m.y_axis.y.abs() * v.dims[0] + v.dims[1],
+        _ => v.dims.iter().fold(0.0f32, |a, &d| a.max(d)),
+    }
 }
 
 /// Something that moves: a body, or a vehicle's wheel posed from the vehicle.
@@ -1236,7 +1265,9 @@ impl Game {
             rise_at: 0,
             next_source: 0,
         };
-        // Crates: a metre on a side, 30 kg.
+        // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
+        // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
+        // came to rest under it, and a crate went 0.5 m into it (`swept_things_stop_on_a_slab`).
         let crate_shape = Shape::new_box(oxijolt::Vec3::new(0.5, 0.5, 0.5))?;
         for at in game.city.crates.clone() {
             let body = game.world.create_body(
@@ -1244,7 +1275,8 @@ impl Game {
                 &BodySettings::new_dynamic()
                     .position(v3(at))
                     .mass(30.0)
-                    .friction(0.8),
+                    .friction(0.8)
+                    .motion_quality(MotionQuality::LinearCast),
             )?;
             let id = game.add_obj(
                 Some(body),
@@ -1431,6 +1463,7 @@ impl Game {
                     .position(v3(home))
                     .mass(BARREL_MASS)
                     .friction(0.6)
+                    .motion_quality(MotionQuality::LinearCast)
                     .activation(oxijolt::Activation::DontActivate),
             )?;
             let id = game.add_obj(
@@ -1640,17 +1673,21 @@ impl Game {
         } else if std::env::var("PLAY_WAND_NEAR").is_ok() {
             // beside the middle of the four places players start
             let s = self.city.spawn;
-            [s[0] + 1.35, s[1], s[2] + 2.0]
+            [s[0] + 1.35, 0.3, s[2] + 2.0]
         } else {
-            self.city.crystal.unwrap_or(self.city.spawn)
+            let c = self.city.crystal.unwrap_or(self.city.spawn);
+            [c[0], 0.3, c[2]]
         };
+        // (where its holder fell, at their height: made 0.3 m up wherever they stood, the pistol
+        // of one who died on a block a metre high was made inside it and came to lie under it)
         let body = self.world.create_body(
             &Shape::new_box(oxijolt::Vec3::new(0.02, 0.07, 0.11))?,
             &BodySettings::new_dynamic()
-                .position(RVec3::new(c[0], 0.3, c[2] + 0.4))
+                .position(RVec3::new(c[0], c[1], c[2] + 0.4))
                 .rotation((Quat::from_rotation_y(0.6) * Quat::from_rotation_z(1.5)).into())
                 .mass(1.0)
-                .friction(0.8),
+                .friction(0.8)
+                .motion_quality(MotionQuality::LinearCast),
         )?;
         let id = self.add_obj(
             Some(body),
@@ -2777,6 +2814,128 @@ impl Game {
         pose(&self.world, b).map_or(Vec3::ZERO, |(p, _)| p)
     }
 
+    /// Whether `at` is inside the town's solid ground or what stands on it.
+    fn in_solid(&self, at: Vec3) -> bool {
+        let layers = [oxijolt::ObjectLayer::NON_MOVING];
+        self.world
+            .collide_point(v3(at), &QueryFilter::new().object_layers(&layers))
+            .is_ok_and(|h| !h.is_empty())
+    }
+
+    /// A loose thing wholly under the ground is put back on top of it, where it is, and
+    /// stopped: its top more than `ON_TOP_MARGIN` below the ground's top (0), or below the
+    /// blocks' and sidewalks' top (`city::KERB_HEIGHT`) by that much, inside the solid there
+    /// with its middle (under a block's slab, where a pistol flung at one came to rest; not a
+    /// piece driven into a wall or a barrier, nor one under something low). Not one held, a
+    /// vehicle or a piece still on one, nor flesh (bodies are parts jointed together; one moved
+    /// alone would tear them). Every `ON_TOP_EVERY` ticks.
+    fn back_on_top(&mut self) {
+        let held: HashSet<BodyId> = self.players.iter().filter_map(|p| p.held).collect();
+        let on_vehicles: HashSet<BodyId> = self
+            .vehs
+            .iter()
+            .flat_map(|v| {
+                std::iter::once(v.built.chassis).chain(
+                    v.built
+                        .panels
+                        .iter()
+                        .filter(|p| p.weld.is_some())
+                        .map(|p| p.body),
+                )
+            })
+            .collect();
+        let mut under = Vec::new();
+        for (i, o) in self.objs.iter().enumerate() {
+            let Some(b) = o.body else { continue };
+            let loose = o.alive
+                && o.mat != "flesh"
+                && o.puppet.is_none()
+                && o.sheet.is_none()
+                && o.fixed.is_none()
+                && o.mesh.is_none()
+                && o.wheel.is_none()
+                && !held.contains(&b)
+                && !on_vehicles.contains(&b);
+            if !loose {
+                continue;
+            }
+            let Ok(body) = self.world.body(b) else {
+                continue;
+            };
+            if body.motion_type() != MotionType::Dynamic {
+                continue;
+            }
+            let (p, r) = (Vec3::from(body.position()), Quat::from(body.rotation()));
+            // its highest and lowest points against its middle
+            let (mut hi, mut lo) = (f32::MIN, f32::MAX);
+            for v in &o.parts {
+                let c = (r * v.at).y;
+                let reach = vis_reach(r * v.rot, v);
+                hi = hi.max(c + reach);
+                lo = lo.min(c - reach);
+            }
+            if o.parts.is_empty() {
+                continue;
+            }
+            let top = Vec3::new(p.x, p.y + hi, p.z);
+            let deep = top.y < -ON_TOP_MARGIN;
+            let in_slab = top.y + ON_TOP_MARGIN < city::KERB_HEIGHT
+                && self.in_solid(top + Vec3::Y * ON_TOP_MARGIN)
+                && self.in_solid(p);
+            if !deep && !in_slab {
+                continue;
+            }
+            // up out of what it is in (from just under the ground's top if it fell below it),
+            // then down onto that surface
+            let most = if deep { ON_TOP_SEARCH } else { ON_TOP_SUNK };
+            let mut from = top.with_y(top.y.max(-0.01));
+            let mut steps = 0;
+            while steps < most && self.in_solid(from) {
+                from.y += ON_TOP_STEP;
+                steps += 1;
+            }
+            if steps == 0 || self.in_solid(from) {
+                continue;
+            }
+            let ray =
+                oxijolt::RayCast::new(v3(from), oxijolt::Vec3::new(0.0, -ON_TOP_STEP * 2.0, 0.0));
+            let layers = [oxijolt::ObjectLayer::NON_MOVING];
+            let Ok(Some(hit)) = self
+                .world
+                .cast_ray(&ray, &QueryFilter::new().object_layers(&layers))
+            else {
+                continue;
+            };
+            let surface = from.y - ON_TOP_STEP * 2.0 * hit.fraction;
+            under.push((
+                i,
+                b,
+                Vec3::new(p.x, surface - lo + 0.02, p.z),
+                p.y - surface,
+            ));
+        }
+        for (i, b, at, deep) in under {
+            if let Ok(mut bm) = self.world.body_mut(b) {
+                let _ = bm.set_position(v3(at), oxijolt::Activation::Activate);
+                let _ = bm.set_linear_velocity(oxijolt::Vec3::ZERO);
+                let _ = bm.set_angular_velocity(oxijolt::Vec3::ZERO);
+            }
+            // (a piece off a vehicle by its name)
+            let what = self
+                .vehs
+                .iter()
+                .find_map(|v| {
+                    let p = v.built.panels.iter().find(|p| p.body == b)?;
+                    Some(format!("{} off a {}", p.id, v.model))
+                })
+                .unwrap_or_else(|| format!("object {i} ({})", self.objs[i].mat));
+            println!(
+                "play: {what} was {:.2} m under the ground, put back on top at ({:.1}, {:.2}, {:.1})",
+                -deep, at.x, at.y, at.z
+            );
+        }
+    }
+
     /// Zombies take hold of players they reach, and bite the ones they have held long enough.
     fn bites(&mut self) {
         // (by its head: a zombie is dangerous at its mouth, not at its feet, D-28)
@@ -3613,6 +3772,9 @@ impl Game {
         self.rise();
         if self.tick % 30 == 0 {
             self.gun_circle();
+        }
+        if self.tick % ON_TOP_EVERY == 0 {
+            self.back_on_top();
         }
         self.clear_remains();
         self.bites();
@@ -4910,8 +5072,17 @@ impl Game {
             self.players[k].inventory.remove(index)
         };
         let reach = if item.pieces.len() > 1 { 3.5 } else { 1.8 };
-        let at = eye + look * reach;
         let yaw = Quat::from_rotation_y(self.players[k].input.yaw);
+        // above the floor under it: looking down, that far along your look is under the floor
+        // (a crate taken out looking straight down had its bottom 0.51 m into it)
+        let mut at = eye + look * reach;
+        let low = item
+            .pieces
+            .iter()
+            .map(|p| p.at.y - vis_reach(yaw * p.rot, &p.vis))
+            .fold(0.0f32, f32::min);
+        let floor = self.floor_at(at.x, at.z, eye.y);
+        at.y = at.y.max(floor - low + 0.02);
         let mut bodies = Vec::new();
         for piece in &item.pieces {
             let shape = match piece.vis.kind {
@@ -4929,7 +5100,8 @@ impl Game {
                     .position(v3(at + yaw * piece.at))
                     .rotation((yaw * piece.rot).into())
                     .mass(piece.mass)
-                    .friction(0.8),
+                    .friction(0.8)
+                    .motion_quality(MotionQuality::LinearCast),
             ) else {
                 return;
             };
@@ -11806,5 +11978,447 @@ mod tests {
             "held after {ticks} ticks; a wave, no hit; events: {:?}",
             g.events
         );
+    }
+
+    /// How far the top of box `body` (half sizes `half`) stands above the solid floor under it
+    /// (below 0: wholly under the ground), its middle, and the floor's height.
+    fn top_over_floor(g: &Game, body: BodyId, half: Vec3) -> (f32, Vec3, f32) {
+        let (p, r) = pose(&g.world, body).expect("a body");
+        let m = glam::Mat3::from_quat(r);
+        let reach =
+            m.x_axis.y.abs() * half.x + m.y_axis.y.abs() * half.y + m.z_axis.y.abs() * half.z;
+        let top = p.y + reach;
+        let floor = g.floor_at(p.x, p.z, top + 0.1);
+        (top - floor, p, floor)
+    }
+
+    /// The lowest a thing's top came to the floor under it, and the ticks it was wholly under.
+    #[derive(Default)]
+    struct Low {
+        least: Option<f32>,
+        under: u32,
+    }
+
+    impl Low {
+        fn see(&mut self, g: &Game, body: BodyId, half: Vec3) {
+            let (over, _, _) = top_over_floor(g, body, half);
+            self.least = Some(self.least.map_or(over, |l| l.min(over)));
+            if over < 0.0 {
+                self.under += 1;
+            }
+        }
+    }
+
+    /// Stand player 0 `back` m west of `at`, on the floor there.
+    fn stand_west_of(g: &mut Game, at: Vec3, back: f32) {
+        let cid = g.players[0].character.expect("the player stands");
+        let feet = at - Vec3::X * back;
+        let floor = g.floor_at(feet.x, feet.z, feet.y + 2.0);
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(feet.with_y(floor + 0.05)))
+            .unwrap();
+    }
+
+    /// The gravity wand takes `body` and lifts it to 1.4 m, the look moving 2 cm a tick (as a
+    /// hand does, not in one jump), over `ticks`.
+    fn take_and_lift(g: &mut Game, body: BodyId, half: Vec3, low: &mut Low, ticks: u32) {
+        g.players[0].input.grab = true;
+        for _ in 0..10 {
+            let at = pose(&g.world, body).unwrap().0;
+            aim_at(g, at);
+            g.step();
+            low.see(g, body, half);
+        }
+        assert!(g.players[0].held == Some(body), "the wand did not take it");
+        let mut aim = pose(&g.world, body).unwrap().0;
+        let goal = aim.with_y(1.4);
+        for _ in 0..ticks {
+            aim += (goal - aim).clamp_length_max(0.02);
+            aim_at(g, aim);
+            g.step();
+            low.see(g, body, half);
+        }
+    }
+
+    /// The owner, 2026-11-02: "picking up the gun with grav wand seemed to have placed the gun
+    /// under the road/ground, but F was still able to pick it up. i like being able to pick it
+    /// up, but i want to be careful things dont fall through the ground". The spell circle's
+    /// pistol, on the park's block (a 15 cm slab on the ground), taken by the gravity wand,
+    /// held, swung into the ground, let go, flung at the ground at three charges, put away
+    /// (the wand keeps no pistol), and F picks it up: its top never under the floor under it.
+    #[test]
+    fn the_wand_never_puts_the_pistol_under_the_ground() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        g.players[0].wand = Some(Tool::Beam);
+        g.players[0].slot = 3;
+        g.players[0].input.slot = 3;
+        let body = g.objs[g.guns[0].0].body.unwrap();
+        let half = Vec3::new(0.02, 0.07, 0.11);
+        let at = pose(&g.world, body).unwrap().0;
+        stand_west_of(&mut g, at, 3.0);
+        for _ in 0..30 {
+            g.step();
+        }
+        let report = |g: &Game, phase: &str, low: &Low| {
+            let (over, p, floor) = top_over_floor(g, body, half);
+            eprintln!(
+                "PISTOL {phase}: at the end y {:.3} over a floor at {floor:.3} (its top {over:.3} over it); its top at least {:.3} over the floor, {} ticks wholly under",
+                p.y,
+                low.least.unwrap_or(f32::NAN),
+                low.under
+            );
+        };
+        let mut all = 0;
+        // taken and held
+        let mut low = Low::default();
+        take_and_lift(&mut g, body, half, &mut low, 70);
+        report(&g, "taken and held", &low);
+        all += low.under;
+        // swung into the ground: the look down past it, then swept about low
+        let mut low = Low::default();
+        let p0 = g.players[0].input.pitch;
+        for i in 0..30 {
+            g.players[0].input.pitch = p0 + (-1.3 - p0) * i as f32 / 29.0;
+            g.step();
+            low.see(&g, body, half);
+        }
+        let y0 = g.players[0].input.yaw;
+        for i in 0..120 {
+            let a = i as f32 * 0.25;
+            g.players[0].input.pitch = -0.4 - 0.9 * a.sin().abs();
+            g.players[0].input.yaw = y0 + 0.8 * (a * 0.7).sin();
+            g.step();
+            low.see(&g, body, half);
+        }
+        report(&g, "swung into the ground", &low);
+        all += low.under;
+        // let go
+        let mut low = Low::default();
+        g.players[0].input.grab = false;
+        for _ in 0..60 {
+            g.step();
+            low.see(&g, body, half);
+        }
+        report(&g, "let go", &low);
+        all += low.under;
+        // flung at the ground half a metre past it
+        for charge in [0.25, 0.75, 1.0] {
+            let mut low = Low::default();
+            let at = pose(&g.world, body).unwrap().0;
+            stand_west_of(&mut g, at, 3.0);
+            g.players[0].input.grab = false;
+            g.step();
+            take_and_lift(&mut g, body, half, &mut low, 70);
+            let at = pose(&g.world, body).unwrap().0;
+            let floor = g.floor_at(at.x + 0.5, at.z, at.y);
+            aim_at(&mut g, Vec3::new(at.x + 0.5, floor, at.z));
+            g.players[0].input.charge = charge;
+            g.players[0].input.throws += 1;
+            for _ in 0..150 {
+                g.step();
+                low.see(&g, body, half);
+            }
+            report(&g, &format!("flung, charge {charge}"), &low);
+            all += low.under;
+        }
+        // put away: the wand keeps no pistol
+        let at = pose(&g.world, body).unwrap().0;
+        stand_west_of(&mut g, at, 3.0);
+        g.players[0].input.grab = false;
+        g.step();
+        let mut low = Low::default();
+        take_and_lift(&mut g, body, half, &mut low, 30);
+        g.players[0].input.stows += 1;
+        g.step();
+        assert!(g.players[0].inventory.is_empty() && !g.guns.is_empty());
+        g.players[0].input.grab = false;
+        for _ in 0..60 {
+            g.step();
+            low.see(&g, body, half);
+        }
+        report(&g, "put away (kept out)", &low);
+        all += low.under;
+        // F picks it up
+        let at = pose(&g.world, body).unwrap().0;
+        stand_west_of(&mut g, at, 1.0);
+        g.step();
+        g.players[0].input.act += 1;
+        g.step();
+        assert!(g.players[0].gun.is_some(), "F did not pick it up");
+        assert_eq!(all, 0, "ticks with the pistol wholly under the ground");
+    }
+
+    /// A crate put away by the gravity wand and taken out again looking straight down (by the
+    /// wand, and by hand): it comes out on the floor, not in it.
+    #[test]
+    fn taken_out_looking_down_a_crate_comes_out_on_the_floor() {
+        for wand in [true, false] {
+            let mut g = Game::new(1987, &repo_root()).expect("a game");
+            let (tx, _rx) = mpsc::channel();
+            std::mem::forget(_rx);
+            g.join(tx);
+            g.players[0].wand = Some(Tool::Beam);
+            g.players[0].slot = 3;
+            g.players[0].input.slot = 3;
+            let i = g
+                .objs
+                .iter()
+                .position(|o| o.alive && o.mat == "wood")
+                .expect("a crate");
+            let crate_at = pose(&g.world, g.objs[i].body.unwrap()).unwrap().0;
+            stand_west_of(&mut g, crate_at, 3.0);
+            for _ in 0..10 {
+                g.step();
+            }
+            g.players[0].input.grab = true;
+            for _ in 0..10 {
+                aim_at(&mut g, crate_at);
+                g.step();
+            }
+            g.players[0].input.stows += 1;
+            g.step();
+            assert_eq!(g.players[0].inventory.len(), 1, "put away");
+            g.players[0].input.grab = wand;
+            if !wand {
+                g.players[0].input.slot = 1;
+            }
+            g.players[0].input.pitch = -1.45;
+            for _ in 0..5 {
+                g.step();
+            }
+            let n = g.objs.len();
+            g.players[0].input.take = 0;
+            g.players[0].input.takes += 1;
+            g.step();
+            let o = (n..g.objs.len())
+                .find(|&o| g.objs[o].alive && g.objs[o].mat == "wood")
+                .expect("taken out");
+            let body = g.objs[o].body.unwrap();
+            let half = Vec3::splat(0.5);
+            let (first, p, _) = top_over_floor(&g, body, half);
+            let mut low = Low::default();
+            for _ in 0..120 {
+                g.step();
+                low.see(&g, body, half);
+            }
+            g.players[0].input.grab = false;
+            for _ in 0..60 {
+                g.step();
+                low.see(&g, body, half);
+            }
+            let (end, q, _) = top_over_floor(&g, body, half);
+            eprintln!(
+                "TAKEN OUT looking down, {}: its bottom {:.2} over the floor after its first tick (middle y {:.2}); its top at least {:.3} over it, {} ticks wholly under; at rest its bottom {:.2} over it (middle y {:.2})",
+                if wand { "the wand" } else { "by hand" },
+                first - 1.0,
+                p.y,
+                low.least.unwrap(),
+                low.under,
+                end - 1.0,
+                q.y
+            );
+            // (by hand it is made 2 cm over the floor; the wand, holding it toward where you
+            // look, presses it in through its first tick)
+            assert!(first - 1.0 > -0.15, "made in the floor");
+            assert!(low.under == 0 && end - 1.0 > -0.05, "in the floor");
+        }
+    }
+
+    /// Why loose things are swept (`LinearCast`): on a floor built as the town's blocks are (the
+    /// ground 2 m deep, a 15 cm slab on it), a box the pistol's size and a crate dropped onto
+    /// it fast, stepped tick by tick and swept. Swept, neither goes into it.
+    #[test]
+    fn swept_things_stop_on_a_slab() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(100.0, 1.0, 100.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(3000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(90.0, 0.075, 90.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(3000.0, 0.075, 0.0))
+                    .friction(0.8),
+            )
+            .unwrap();
+        let mut drops = Vec::new();
+        for (name, half, mass) in [
+            ("pistol", Vec3::new(0.02, 0.07, 0.11), 1.0f32),
+            ("crate", Vec3::splat(0.5), 30.0),
+        ] {
+            for swept in [false, true] {
+                for speed in [30.0f32, 45.0, 60.0] {
+                    let at = Vec3::new(2950.0 + drops.len() as f32 * 5.0, 1.155 + half.y, 0.0);
+                    let quality = if swept {
+                        MotionQuality::LinearCast
+                    } else {
+                        MotionQuality::Discrete
+                    };
+                    let b = g
+                        .world
+                        .create_body(
+                            &Shape::new_box(half.into()).unwrap(),
+                            &BodySettings::new_dynamic()
+                                .position(v3(at))
+                                .mass(mass)
+                                .friction(0.8)
+                                .motion_quality(quality)
+                                .linear_velocity(oxijolt::Vec3::new(0.0, -speed, 0.0)),
+                        )
+                        .unwrap();
+                    drops.push((name, half, swept, speed, b, f32::MAX));
+                }
+            }
+        }
+        for _ in 0..60 {
+            g.step();
+            for d in &mut drops {
+                d.5 = d.5.min(pose(&g.world, d.4).unwrap().0.y - d.1.y - 0.15);
+            }
+        }
+        for &(name, half, swept, speed, b, deepest) in &drops {
+            let end = pose(&g.world, b).unwrap().0.y;
+            eprintln!(
+                "SLAB {name} {} at {speed} m/s from 1 m: its bottom at most {:.3} m into the slab; at rest its middle at y {end:.3} (on top: {:.3})",
+                if swept { "swept" } else { "stepped" },
+                -deepest,
+                0.15 + half.y
+            );
+            if swept {
+                assert!(deepest > -0.03 && end > 0.15, "a swept {name} at {speed}");
+            }
+        }
+    }
+
+    /// A loose thing that ends up under the ground is put back on top of it: a pistol under
+    /// the park's block (where one flung at it came to rest), a crate deep in the ground under
+    /// the road (below the ground's middle, where Jolt pushes it out of the bottom), a crate
+    /// fallen below the ground; F still picks the pistol up.
+    #[test]
+    fn a_loose_thing_under_the_ground_is_put_back_on_top() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let pistol = g.objs[g.guns[0].0].body.unwrap();
+        let crates: Vec<BodyId> = g
+            .objs
+            .iter()
+            .filter(|o| o.alive && o.mat == "wood")
+            .filter_map(|o| o.body)
+            .take(2)
+            .collect();
+        let at = pose(&g.world, pistol).unwrap().0;
+        let road = Vec3::from(g.city.spawn);
+        let put = [
+            (pistol, at.with_y(0.0), Vec3::new(0.02, 0.07, 0.11)),
+            (crates[0], road.with_y(-1.3), Vec3::splat(0.5)),
+            (
+                crates[1],
+                road.with_y(-30.0) + Vec3::X * 3.0,
+                Vec3::splat(0.5),
+            ),
+        ];
+        for (b, p, _) in put {
+            let mut bm = g.world.body_mut(b).unwrap();
+            let _ = bm.set_position(v3(p), oxijolt::Activation::Activate);
+            let _ = bm.set_rotation(Quat::IDENTITY.into(), oxijolt::Activation::Activate);
+            let _ = bm.set_linear_velocity(oxijolt::Vec3::ZERO);
+        }
+        g.step();
+        let before: Vec<f32> = put
+            .iter()
+            .map(|&(b, _, half)| top_over_floor(&g, b, half).0)
+            .collect();
+        for _ in 0..30 {
+            g.step();
+        }
+        let after: Vec<f32> = put
+            .iter()
+            .map(|&(b, _, half)| top_over_floor(&g, b, half).0)
+            .collect();
+        eprintln!(
+            "UNDER: tops over the floor, the pistol, the crate under the road, the one below the ground: before {before:.2?}, 30 ticks on {after:.2?}"
+        );
+        assert!(before.iter().all(|&o| o < 0.0));
+        // (each on top, lying on the floor: its top over it by no more than its longest side)
+        for (&o, &(_, _, half)) in after.iter().zip(&put) {
+            assert!(
+                o > 0.0 && o < 2.0 * half.max_element() + 0.05,
+                "not on top: {o:.3}"
+            );
+        }
+        let at = pose(&g.world, pistol).unwrap().0;
+        stand_west_of(&mut g, at, 1.0);
+        g.step();
+        g.players[0].input.act += 1;
+        g.step();
+        assert!(g.players[0].gun.is_some(), "F did not pick it up");
+    }
+
+    /// The pistol of one who dies standing up on something lies on it, not inside it (it was
+    /// made 0.3 m up wherever they stood).
+    #[test]
+    fn a_dead_players_pistol_lies_where_they_stood() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(60.0, 1.0, 60.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(2000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        // a block a metre high
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(2.0, 0.5, 2.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(2000.0, 0.5, 0.0))
+                    .friction(0.8),
+            )
+            .unwrap();
+        let cid = g.players[0].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(RVec3::new(2000.0, 1.05, 0.0))
+            .unwrap();
+        g.players[0].gun = Some(Gun {
+            mag: MAG,
+            spare: SPARE,
+        });
+        for _ in 0..30 {
+            g.step();
+        }
+        let guns = g.guns.len();
+        g.kill(0).expect("dead");
+        assert_eq!(g.guns.len(), guns + 1, "dropped");
+        let body = g.objs[g.guns.last().unwrap().0].body.unwrap();
+        let made = pose(&g.world, body).unwrap().0;
+        for _ in 0..90 {
+            g.step();
+        }
+        let lies = pose(&g.world, body).unwrap().0;
+        eprintln!(
+            "DROPPED on a block 1 m high: made at y {:.2}, lying at y {:.3} ({:.1} m from where they stood)",
+            made.y,
+            lies.y,
+            lies.with_y(0.0).distance(Vec3::new(2000.0, 0.0, 0.0))
+        );
+        assert!(made.y > 1.0 && lies.y > 1.0 && lies.y < 1.2);
     }
 }
