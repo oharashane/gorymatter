@@ -7,6 +7,7 @@
 //! The page is `crates/play/web/index.html`, read from disk on every request. The server owns
 //! the physics: a client sends its keys and where it looks, and draws what the server sends.
 
+mod beamcar;
 mod city;
 mod shop;
 
@@ -452,6 +453,8 @@ struct Obj {
     sheet: Option<(usize, usize)>,
     /// Posed by hand, where it is (the one at the drive-through's window, D-36).
     fixed: Option<(Vec3, Quat)>,
+    /// A beam car's mesh (D-38): the car; its points go with each snapshot as a sheet's do.
+    mesh: Option<usize>,
 }
 
 struct Veh {
@@ -511,6 +514,10 @@ enum Mode {
     Walk,
     Drive {
         veh: usize,
+    },
+    /// Driving a beam car (D-38).
+    Beam {
+        car: usize,
     },
     Thrown {
         obj: usize,
@@ -745,6 +752,8 @@ struct Game {
     repairing: HashMap<usize, u32>,
     built: Vec<(usize, u64)>,
     worker: Option<shop::Worker>,
+    /// The cars of points and beams (D-38).
+    beams: Vec<beamcar::BeamCar>,
     /// The props that move (D-29): the fire barrels and the lamps' posts, the city's lights
     /// put out (by a post falling, or a barrel moving its fire away), and the barrels whose
     /// fire has gone out.
@@ -1203,6 +1212,7 @@ impl Game {
             repairing: HashMap::new(),
             built: Vec::new(),
             worker: None,
+            beams: Vec::new(),
             barrels: Vec::new(),
             posts: Vec::new(),
             demo_kick: 0,
@@ -1557,6 +1567,7 @@ impl Game {
             game.sources.len()
         );
         game.make_worker();
+        game.make_beams();
         Ok(game)
     }
 
@@ -2959,6 +2970,7 @@ impl Game {
             mat: "metal",
             sheet: None,
             fixed: None,
+            mesh: None,
         });
         let id = self.objs.len() - 1;
         self.added.push(id);
@@ -3201,6 +3213,11 @@ impl Game {
                        "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
                        "burning": v.burning})
             })
+            .chain(
+                self.beams
+                    .iter()
+                    .map(|c| json!({"model": c.model, "chassis": c.obj, "engine": 1.0})),
+            )
             .collect();
         // The zombies' part meshes, low-poly, flat-shaded: positions, colours (0 to 1), faces.
         // (the players' body's meshes are drawn in their own colours, not a zombie's)
@@ -3402,6 +3419,12 @@ impl Game {
                         None => None,
                     }
                 }
+                Mode::Beam { car } => {
+                    self.players[k].stride.last = None;
+                    let (c, r) = self.beam_seat(car);
+                    let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1], 0.05);
+                    Some(puppet_pose(&kit.spec, hips, r, &seated(&stand), false))
+                }
                 _ => {
                     self.players[k].stride.last = None;
                     None
@@ -3505,6 +3528,7 @@ impl Game {
             return;
         };
         self.exit_vehicle(k);
+        self.exit_beam(k);
         let p = self.players.remove(k);
         for &o in &p.puppet {
             self.remove_obj(o);
@@ -3546,6 +3570,7 @@ impl Game {
             match self.players[k].mode {
                 Mode::Walk => self.walk(k),
                 Mode::Drive { veh } => self.drive(k, veh),
+                Mode::Beam { car } => self.drive_beam(k, car),
                 Mode::Thrown { .. } => {}
                 Mode::Dead { obj, t } => {
                     if t + DT >= DEAD_FOR {
@@ -3593,6 +3618,7 @@ impl Game {
                 r.before_step(&mut self.world);
             }
         }
+        self.step_beams();
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
         }
@@ -3678,6 +3704,7 @@ impl Game {
         self.run_over();
         self.barrel_bursts();
         self.sheet_demo();
+        self.beam_demo();
         if self.tick % 30 == 0 {
             self.police_again();
         }
@@ -5505,6 +5532,7 @@ impl Game {
                     self.exit_vehicle(k);
                 }
             }
+            Mode::Beam { .. } => self.exit_beam(k),
             Mode::Walk => {
                 let Some(cid) = self.players[k].character else {
                     return;
@@ -5550,6 +5578,13 @@ impl Game {
                     })
                     .filter(|(_, d)| *d < REACH)
                     .min_by(|a, b| a.1.total_cmp(&b.1));
+                // (or a beam car, D-38, if one is nearer)
+                if let Some((car, d)) = self.near_beam(at) {
+                    if near.is_none_or(|(_, n)| d < n) {
+                        self.enter_beam(k, car);
+                        return;
+                    }
+                }
                 if let Some((slot, _)) = near {
                     if let Err(e) = self.enter_vehicle(k, slot) {
                         eprintln!("play: getting in: {e}");
@@ -5924,6 +5959,7 @@ impl Game {
             let (mode, veh) = match p.mode {
                 Mode::Walk => (0u8, u16::MAX),
                 Mode::Drive { veh } => (1, veh as u16),
+                Mode::Beam { car } => (1, (self.vehs.len() + car) as u16),
                 Mode::Thrown { .. } => (2, u16::MAX),
                 Mode::Dead { .. } => (3, u16::MAX),
             };
@@ -5941,6 +5977,7 @@ impl Game {
                 })
                 .unwrap_or(Vec3::splat(f32::NAN));
             let kmh = match p.mode {
+                Mode::Beam { car } => self.beam_dials(car).0,
                 Mode::Drive { veh } => self
                     .world
                     .body(self.vehs[veh].built.chassis)
@@ -5987,6 +6024,10 @@ impl Game {
                     };
                     (rpm.unwrap_or(0.0), v.gear, steer)
                 }
+                Mode::Beam { car } => {
+                    let (_, rpm, gear, steer) = self.beam_dials(car);
+                    (rpm, gear, steer)
+                }
                 _ => (0.0, 0, 0.0),
             };
             out.extend((rpm.clamp(0.0, 65535.0) as u16).to_le_bytes());
@@ -6003,10 +6044,14 @@ impl Game {
         let mut sheets = Vec::new();
         for i in 0..self.objs.len() {
             let o = &self.objs[i];
-            let Some((slot, k)) = o.sheet.filter(|_| o.alive) else {
-                continue;
+            // (a beam car's points as a sheet's, D-38)
+            let pts = match (o.sheet, o.mesh) {
+                _ if !o.alive => None,
+                (Some((slot, k)), _) => self.sheet_pose(slot, k).map(|(_, p)| p),
+                (None, Some(car)) => self.beams.get(car).map(|c| c.body.local_points()),
+                _ => None,
             };
-            let Some((_, pts)) = self.sheet_pose(slot, k) else {
+            let Some(pts) = pts else {
                 continue;
             };
             let moved = self.sheets_sent.get(&i).is_none_or(|q| {
@@ -6074,6 +6119,11 @@ impl Game {
                        "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
                        "burning": v.burning})
             })
+            .chain(
+                self.beams
+                    .iter()
+                    .map(|c| json!({"model": c.model, "chassis": c.obj, "engine": 1.0})),
+            )
             .collect();
         Some(
             json!({"t": "objs", "add": added, "remove": removed, "vehicles": vehicles, "ev": std::mem::take(&mut self.events)}).to_string(),
@@ -9774,6 +9824,62 @@ mod tests {
             g.players[0].mode == Mode::Drive { veh: slot },
             "the driver was left out"
         );
+    }
+
+    #[test]
+    fn the_v3_jeep_is_driven_and_crumples() {
+        // "i want to keep pushing on this soft body jeep further ... maybe a simplified
+        // 10-20% of one" (D-38): the v3 jeep, points and beams, parked by the v2. F beside it
+        // gets you in; W drives it; into a wall it is left bent; F gets you out.
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        g.join(tx);
+        assert_eq!(g.beams.len(), 1, "the v3 jeep");
+        let (p, r) = g.beams[0].body.frame();
+        let cid = g.players[0].character.unwrap();
+        let beside = p + r * Vec3::new(1.6, 0.0, 0.0);
+        let floor = g.floor_at(beside.x, beside.z, beside.y + 1.5);
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(beside.with_y(floor + 0.05)))
+            .unwrap();
+        for _ in 0..30 {
+            g.step();
+        }
+        g.players[0].input.act += 1;
+        g.step();
+        assert!(g.players[0].mode == Mode::Beam { car: 0 }, "in the v3 jeep");
+        let start = g.beams[0].body.frame().0;
+        g.players[0].input.f = 1.0;
+        let mut fastest = 0.0f32;
+        for _ in 0..120 {
+            g.step();
+            fastest = fastest.max(g.beams[0].body.forward_speed());
+        }
+        let went = g.beams[0].body.frame().0.distance(start);
+        g.players[0].input.f = 0.0;
+        // stopped, then out
+        for _ in 0..240 {
+            g.players[0].input.f = if g.beams[0].body.forward_speed() > 0.5 {
+                -1.0
+            } else {
+                0.0
+            };
+            g.step();
+        }
+        g.players[0].input.f = 0.0;
+        g.players[0].input.act += 1;
+        g.step();
+        println!(
+            "V3 JEEP: 2 s of throttle took it {went:.1} m, to {:.0} km/h at most; out: {:?}; bent {:.3} m",
+            fastest * 3.6,
+            g.players[0].mode == Mode::Walk,
+            g.beams[0].body.bent()
+        );
+        assert!(fastest * 3.6 > 15.0);
+        assert!(g.players[0].mode == Mode::Walk);
+        assert!(g.beams[0].body.nodes.iter().all(|n| n.x.is_finite()));
     }
 
     #[test]

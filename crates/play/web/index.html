@@ -528,7 +528,7 @@ defSlot('crate', '#6d5a45', '#7a5a3a', '#9a6a3a');
 const PALETTE = { 1: 0x8d8780, 2: 0xa33d1c, 3: 0xd9b48f, 4: 0x3c6f6a, 5: 0x2a2a36, 6: 0x141317, 7: 0x3aa6b9, 8: 0xc9a227, 9: 0x5a5861, 10: 0x8c2f2f, 11: 0x3c6f6a, 12: 0x6b4a8a, 13: 0x8a5a2a, 14: 0x4a6a3a, 15: 0x6a3a3a, 16: 0x3a4a6a };
 const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head)
-const EYE = { jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], sedan: [0, 0.38, 0.06], police: [0, 0.38, 0.06], motorbike: [0, 0.06, 0.1] };
+const EYE = { jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], sedan: [0, 0.38, 0.06], police: [0, 0.38, 0.06], motorbike: [0, 0.06, 0.1] };
 // lamps on vehicles: unlit glass, and lit while driven
 const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) };
 const HEADLIGHTS = { jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], police: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], motorbike: [[0, 0.3, 0.74]] };
@@ -642,6 +642,17 @@ function colourOf(c) {
   if (c && c.s !== undefined) { const v = slots[S(c.s)][colorMode]; return new T.Color(v[0], v[1], v[2]); }
   return new T.Color(PALETTE[c && c.p] || 0x6a6a6a);
 }
+// a beam car's rods (D-38): a unit cylinder stretched between two of its points
+const rodGeom = new T.CylinderGeometry(1, 1, 1, 6);
+const rodA = new T.Vector3(), rodB = new T.Vector3(), rodUp = new T.Vector3(0, 1, 0);
+function placeRod(r, pts) {
+  rodA.set(pts[r.a * 3], pts[r.a * 3 + 1], pts[r.a * 3 + 2]);
+  rodB.set(pts[r.b * 3], pts[r.b * 3 + 1], pts[r.b * 3 + 2]);
+  const len = Math.max(rodA.distanceTo(rodB), 1e-3);
+  r.m.position.copy(rodA).add(rodB).multiplyScalar(0.5);
+  r.m.scale.set(r.r, len, r.r);
+  r.m.quaternion.setFromUnitVectors(rodUp, rodB.sub(rodA).normalize());
+}
 function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
@@ -681,6 +692,39 @@ function addObj(o) {
       group.add(w.g);
       continue;
     }
+    if (p.k === 'beam' || p.k === 'rods') {
+      // a beam car's body (D-38): its points as the server sends them, the triangles of one
+      // colour drawn flat over them; or its rods (the roll bar, the axles), stretched between
+      const n = p.d[0];
+      if (!sheet) sheet = { geoms: [], rods: [], n, at: -1 };
+      const pts = new Float32Array(n * 3);
+      pts.set((p.c.pts || []).slice(0, n * 3));
+      const glass = !!p.c.glass;
+      const mat = glass
+        ? new T.MeshLambertMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide })
+        : new T.MeshLambertMaterial({ color: albedo.clone(), side: T.DoubleSide, flatShading: true });
+      if (p.k === 'beam') {
+        const geom = new T.BufferGeometry();
+        geom.setAttribute('position', new T.BufferAttribute(pts, 3));
+        geom.setIndex(p.c.idx || []);
+        geom.computeVertexNormals(); geom.computeBoundingSphere();
+        const m = new T.Mesh(geom, mat);
+        m.castShadow = !glass; m.receiveShadow = true; m.frustumCulled = false;
+        group.add(m);
+        sheet.geoms.push(geom);
+      } else {
+        for (const r of p.c.rods || []) {
+          const m = new T.Mesh(rodGeom, mat);
+          m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+          group.add(m);
+          const rod = { m, a: r[0], b: r[1], r: r[2] };
+          placeRod(rod, pts);
+          sheet.rods.push(rod);
+        }
+      }
+      mats.push({ mat, albedo, c: p.c });
+      continue;
+    }
     if (p.k === 'sheet') {
       // a sheet of metal (D-32): a grid of points the server sends as they move, drawn as one
       // surface, shaded both sides
@@ -700,7 +744,7 @@ function addObj(o) {
       m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
       group.add(m);
       mats.push({ mat, albedo, c: p.c });
-      sheet = { geom, n: nu * nv, at: -1 };
+      sheet = { geoms: [geom], rods: [], n: nu * nv, at: -1 };
       continue;
     }
     if (p.c && p.c.wand) {
@@ -1225,6 +1269,7 @@ const ENGINES = {
   jeep: { div: 34, t1: 'square', t2: 'sawtooth', second: 0.5, cut: 480, perRpm: 0.09, lope: 0.45, lopeDiv: 4, gain: 1.15, red: 4200 },
   motorbike: { div: 37.5, t1: 'sawtooth', t2: 'square', second: 2.0, cut: 1700, perRpm: 0.11, lope: 0.15, lopeDiv: 2, gain: 0.9, red: 10000 },
 };
+ENGINES.jeep3 = ENGINES.jeep;
 const feetOf = new Map();
 let wasHolding = false;
 // a vehicle's tyres heard skidding (`skid` events, every 0.1 s while it slips): the loop it
@@ -1622,7 +1667,7 @@ function updateSources(dt) {
 // The wheel in front of you, and the bike's bars (the owner, 2026-11-01: see it, and see it
 // steer): drawn on the body you drive from, turned by the wheel's turn the server sends.
 const cockpit = new T.Group(); cockpit.visible = false; scene.add(cockpit);
-const VIEW_DIP = { jeep: -0.06, jeep2: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24 };
+const VIEW_DIP = { jeep: -0.06, jeep2: -0.06, jeep3: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24 };
 const carRig = new T.Group(), bikeRig = new T.Group();
 cockpit.add(carRig, bikeRig);
 const dashDark = new T.MeshBasicMaterial({ color: 0x24211e }), amber = new T.MeshBasicMaterial({ color: 0xffa040 }), needleMat = new T.MeshBasicMaterial({ color: 0xff5530 });
@@ -2457,9 +2502,12 @@ function render(dt) {
     if (o.sheet) {
       const s = sheetPts.get(id);
       if (s && s.seq !== o.sheet.at && s.pts.length === o.sheet.n * 3) {
-        o.sheet.geom.attributes.position.array.set(s.pts);
-        o.sheet.geom.attributes.position.needsUpdate = true;
-        o.sheet.geom.computeVertexNormals();
+        for (const g of o.sheet.geoms) {
+          g.attributes.position.array.set(s.pts);
+          g.attributes.position.needsUpdate = true;
+          g.computeVertexNormals();
+        }
+        for (const r of o.sheet.rods) placeRod(r, s.pts);
         o.sheet.at = s.seq;
       }
     }
@@ -2690,7 +2738,7 @@ function render(dt) {
         const d = Math.hypot(tmpP.x - me.feet[0], tmpP.y - me.feet[1] - 0.9, tmpP.z - me.feet[2]);
         if (d < 4.0 && (!best || d < best.d)) best = { d, v };
       });
-      if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'police' ? 'police car' : best.v.model === 'jeep2' ? 'new jeep' : 'jeep')}`;
+      if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'police' ? 'police car' : best.v.model === 'jeep2' ? 'new jeep' : best.v.model === 'jeep3' ? 'v3 jeep (beams)' : 'jeep')}`;
       if (shopAt && Math.hypot(shopAt.kiosk[0] - me.feet[0], shopAt.kiosk[2] - me.feet[2]) < 2.2) text = "F · the auto shop's terminal";
       keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire · right: hurl / down the sights (slow; A D lean out) / the gravity wand: hold to charge a fling · G put away (wand) · R reload · Shift+1 2 3 colour';
       hopTrainer(me, dt);

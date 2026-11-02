@@ -1,6 +1,7 @@
 //! The kit's library: scenarios, brains, vehicles and ropes, shared by the `gmat` command and
 //! the play server.
 
+pub mod beam;
 pub mod brain;
 pub mod expr;
 pub mod rope;
