@@ -219,7 +219,7 @@ const serverTime = () => (Date.now() - t0) / 1000;
     }
     await stop();
     marks.bitten = bitten;
-    marks.measured = bitten !== null ? `bitten ${bitten.toFixed(1)} s after the film begins` : `in this take it did not bite within ${spec.max} s`;
+    marks.measured = bitten !== null ? `bitten ${bitten.toFixed(1)} s after the film begins` : `it did not bite within ${spec.max} s`;
   } else if (spec.stage === 'headon') {
     // the lot's two v3 jeeps, set 14 m apart in its aisle off the first jeep3 bay and sent at
     // each other at `event_at` s (PLAY_BEAM_DEMO_MODE=headon): watched from beside the aisle
