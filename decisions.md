@@ -1059,20 +1059,21 @@ The owner: "haven't tested jeep3 yet but yes let's work on all those things" (D-
 - **Players on foot are pushed out of it**, a capsule against its triangles each tick; a person
   pushes it with at most 400 N; one it closes on faster than 3 m/s is thrown as the other cars
   throw you.
-- **Its engine is hurt by being shoved**: whole until it has moved 3 cm in the frame, dead at
-  15 cm; its torque goes with it, and the page smokes it as the other cars' engines.
+- **Its engine is hurt by being shoved back**: whole until it has moved 3 cm back toward the
+  firewall in its frame, dead at 20 cm (dropped with its rails bent down, it still runs); its
+  torque goes with it, and the page smokes it as the other cars' engines.
 - **Changed to suit**: once the nose's parts stacked against each other instead of passing
   through (the bumper had slid under the engine), the engine stood its ground on its mounts and
   the nose crushed only 0.28 m at 50 km/h. The engine mounts were halved (bend at 25 kN, tear at
   80 kN).
 - **Measured** (`gmat` and `play` tests). Into a wall at 30 km/h: the nose 0.29 m shorter, the
   engine 0.01 m back, stopped in 0.09 s (10 g on average); at 50 km/h: 0.51 m shorter, the engine
-  0.13 m back (it runs at 0.2 or less), the front wheels 0.08 and 0.04 m back, 0.08 s (18 g).
+  0.13 m back (it runs at 74%), the front wheels 0.08 and 0.04 m back, 0.08 s (18 g).
   40% of its front into a wall at 50 km/h: the left of its nose 0.78 m back, the left front wheel
-  0.42 m back, the front axle turned 4°, turned 10°, the engine dead, 9 beams torn. A 0.24 m pole
+  0.42 m back, the front axle turned 4°, turned 10°, the engine at 56%, 9 beams torn. A 0.24 m pole
   dead in the middle at 30 km/h stops 0.26 m into the nose (1.06 m, past the front axle, without
   the edges); at 50 km/h, 0.48 m. Two head on, each at 30 km/h: noses 0.19 and 0.18 m shorter; at
-  50 each, 0.52 and 0.43 m, both engines dead. One into the other's side at 40 km/h: its bumper
+  50 each, 0.52 and 0.43 m, the engines at 2% and 19%. One into the other's side at 40 km/h: its bumper
   meets the other's frame rails just under its tub, and shoves it sideways at 24 km/h without
   denting its side. A player walking into its side stops there (your middle 1.07 m from its,
   its side 0.78 out); driven into you at 32 km/h, you are thrown at 46 km/h. Standing, driving

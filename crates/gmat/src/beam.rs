@@ -42,7 +42,7 @@ const STEADY: f32 = 1.2;
 const HARDEN: f32 = 0.5;
 /// The engine runs whole until shoved this far in its frame (m), and dies at the second.
 const ENGINE_OK: f32 = 0.03;
-const ENGINE_DEAD: f32 = 0.15;
+const ENGINE_DEAD: f32 = 0.20;
 /// The most a person on foot pushes a body, N.
 const PERSON_PUSH: f32 = 400.0;
 
@@ -949,9 +949,8 @@ impl BeamBody {
         self.last_vel = v;
     }
 
-    /// How well its engine runs, 0..1: whole until it is shoved `ENGINE_OK` m from where it
-    /// was built in its frame, dead at `ENGINE_DEAD` (shoved into the firewall, its mounts
-    /// torn).
+    /// How well its engine runs, 0..1: whole until it is shoved `ENGINE_OK` m back from where
+    /// it was built in its frame, dead at `ENGINE_DEAD` (shoved into the firewall).
     pub fn engine(&self) -> f32 {
         if self.engine_nodes.is_empty() {
             return 1.0;
@@ -970,7 +969,8 @@ impl BeamBody {
             .map(|&i| self.shape[i as usize])
             .sum::<Vec3>()
             / n;
-        let shoved = now.distance(built);
+        // (back toward the firewall: dropped with its rails bent down, it still runs)
+        let shoved = (built.z - now.z).max(0.0);
         let t = ((shoved - ENGINE_OK) / (ENGINE_DEAD - ENGINE_OK)).clamp(0.0, 1.0);
         1.0 - t * t * (3.0 - 2.0 * t)
     }
