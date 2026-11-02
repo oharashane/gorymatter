@@ -215,11 +215,18 @@ const REAR_GRIP: f32 = 1.25;
 /// (D-25).
 const WHEEL_SETBACK: f32 = 0.4;
 const WHEEL_TOE: f32 = 7.0;
+/// A bent frame end turns its axle's wheels by this share of its bend side to side (D-27).
+const FRAME_TOE: f32 = 0.35;
 const ENGINE_LOSS: f32 = 0.85;
 /// A bike leaning further than this, radians, has fallen: E stands it up again.
 const FALLEN_LEAN: f32 = 0.9;
-const BIKE_LEAN: f32 = 0.7;
-const BIKE_LEAN_RATE: f32 = 1.2;
+/// (D-27: was 0.7 of a 40-degree lean, 28 degrees: at 110 km/h it turned on 195 m and could
+/// not get round the track's corners; full over is now the rider's whole lean, 50 degrees,
+/// on tyres gripping 1.3 times Jolt's curve)
+const BIKE_LEAN: f32 = 1.0;
+const BIKE_MAX_LEAN: f32 = 45.0;
+const BIKE_GRIP: f32 = 1.3;
+const BIKE_LEAN_RATE: f32 = 0.7;
 
 /// What a client sends: its keys and where it looks. `jump` and `act` count presses, so a
 /// press is never lost between snapshots.
@@ -879,12 +886,20 @@ impl Game {
             game.objs[id].mat = "wood";
         }
         // The jeeps and the motorbikes, parked; a bike with no rider falls over.
+        // (the second jeep is the v2, D-27: to feel the difference)
+        let mut jeeps = 0;
         for p in game.city.parked.clone() {
-            let mut file = vehicle::load(&root.join(vehicle::model_path(p.model)))
-                .map_err(|e| e.join("; "))?;
+            let model = if p.model == "jeep" {
+                jeeps += 1;
+                if jeeps == 2 { "jeep2" } else { "jeep" }
+            } else {
+                p.model
+            };
+            let mut file =
+                vehicle::load(&root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
             tune(&mut file);
             let group = 1 + game.vehs.len() as u32;
-            game.spawn_vehicle(p.model, file, group, p.at, p.heading, false, None)?;
+            game.spawn_vehicle(model, file, group, p.at, p.heading, false, None)?;
         }
         // The city's abandoned cars, every one drivable (the owner, 2026-10-31): a sedan each,
         // in the car's own paint, facing the way it was left.
@@ -1283,7 +1298,7 @@ impl Game {
         let v = &mut self.vehs[slot];
         let corners: [&str; 4] = match v.model {
             "sedan" => ["wing_l", "wing_r", "quarter_l", "quarter_r"],
-            "jeep" => ["fender_fl", "fender_fr", "fender_rl", "fender_rr"],
+            "jeep" | "jeep2" => ["fender_fl", "fender_fr", "fender_rl", "fender_rr"],
             _ => return,
         };
         let share = |id: &str, v: &Veh, world: &PhysicsWorld| -> (f32, f32) {
@@ -1320,17 +1335,37 @@ impl Game {
         let Ride::Car(id) = v.built.vehicle else {
             return;
         };
+        // a frame end bent side to side turns its axle's wheels with it, by `FRAME_TOE` of
+        // the bend (D-27): the car crabs and pulls
+        let frame_yaw = |id: &str, v: &Veh, world: &PhysicsWorld| {
+            v.built
+                .panels
+                .iter()
+                .find(|p| p.id == id)
+                .and_then(|p| p.bent(world))
+                .map_or(0.0, |q| q.to_euler(glam::EulerRot::YXZ).0)
+        };
+        let yaws = [
+            frame_yaw("frame_front", v, &self.world),
+            frame_yaw("frame_rear", v, &self.world),
+        ];
         for (w, corner) in corners.iter().enumerate() {
             let (bend, metres) = share(corner, v, &self.world);
-            if (bend - v.bent[w]).abs() < 0.03 || w >= v.wheels0.len() {
+            if w >= v.wheels0.len() {
                 continue;
             }
-            v.bent[w] = bend;
             let (p0, f0) = v.wheels0[w];
             let front = p0.z > 0.0;
+            let skew = yaws[if front { 0 } else { 1 }] * FRAME_TOE;
+            // (the change that moves it: the corner's crush, and the frame's bend, in one)
+            let now = bend + skew.abs() * 10.0;
+            if (now - v.bent[w]).abs() < 0.03 {
+                continue;
+            }
+            v.bent[w] = now;
             let left = p0.x > 0.0;
             let back = if front { -1.0 } else { 1.0 } * WHEEL_SETBACK * metres.min(0.5);
-            let toe = if left { 1.0 } else { -1.0 } * WHEEL_TOE.to_radians() * bend;
+            let toe = if left { 1.0 } else { -1.0 } * WHEEL_TOE.to_radians() * bend + skew;
             let f = Quat::from_rotation_y(toe) * f0;
             if let Ok(mut c) = self.world.vehicle_mut(id) {
                 let _ = c.set_wheel_geometry(w as u32, (p0 + Vec3::Z * back).into(), f.into());
@@ -4490,6 +4525,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn tune(file: &mut VehicleFile) {
     file.wheels.brake *= BRAKES;
     if file.kind == "bike" {
+        // (D-27: full over is the rider's whole lean, 50 degrees, which the tyres must hold)
+        file.wheels.grip = BIKE_GRIP;
+        if let Some(r) = file.rider.as_mut() {
+            r.max_lean = BIKE_MAX_LEAN;
+        }
         return;
     }
     // a car's panels hold half again as hard, so it dents (`dent`) before it comes apart
@@ -4573,10 +4613,28 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
             round([0.36, 0.42, 1.62], 0.085, lamp("head")),
             round([-0.36, 0.42, 1.62], 0.085, lamp("head")),
         ],
-        ("jeep", "tailgate") => vec![
+        ("jeep", "tailgate") | ("jeep2", "tailgate") => vec![
             boxed([0.45, 0.5, -1.305], [0.1, 0.12, 0.02], lamp("tail")),
             boxed([-0.45, 0.5, -1.305], [0.1, 0.12, 0.02], lamp("tail")),
         ],
+        // the v2's grille: seven slots between its round lamps (which are panels of their own)
+        ("jeep2", "grille") => (0..7)
+            .map(|i| {
+                boxed(
+                    [-0.18 + i as f32 * 0.06, 0.3, 1.612],
+                    [0.025, 0.26, 0.01],
+                    json!({"p": 6}),
+                )
+            })
+            .collect(),
+        // its spare: a tyre, round, on the box that is its body
+        ("jeep2", "spare") => vec![piece(
+            "cyl",
+            [0.0, 0.5, -1.41],
+            [0.1, 0.31, 0.0],
+            Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+            json!({"p": 6}),
+        )],
         ("motorbike", "seat") => vec![boxed([0.0, 0.25, -0.56], [0.1, 0.05, 0.02], lamp("tail"))],
         _ => Vec::new(),
     }
@@ -5464,6 +5522,8 @@ mod tests {
         swung: Vec<(String, f32)>,
         lost: Vec<String>,
         released: Vec<String>,
+        /// The most each frame end bent (degrees).
+        frame: Vec<(String, f32)>,
     }
 
     /// The car in `path` (as the game tunes it) at `kmh` into a wall, facing `heading`
@@ -5540,6 +5600,7 @@ mod tests {
             swung: Vec::new(),
             lost: Vec::new(),
             released: Vec::new(),
+            frame: Vec::new(),
         };
         let mut speeds = VecDeque::new();
         let trace = std::env::var("BONNET_DEBUG").is_ok();
@@ -5606,6 +5667,15 @@ mod tests {
                         None => w.crushed.push((p.id.clone(), c)),
                     }
                 }
+                if p.id.starts_with("frame") {
+                    let a = p
+                        .bent(&world)
+                        .map_or(0.0, |q| q.angle_between(Quat::IDENTITY).to_degrees());
+                    match w.frame.iter_mut().find(|(id, _)| *id == p.id) {
+                        Some(e) => e.1 = e.1.max(a),
+                        None => w.frame.push((p.id.clone(), a)),
+                    }
+                }
                 let t = p.turned(&world).abs().to_degrees();
                 if t > 0.5 {
                     match w.swung.iter_mut().find(|(id, _)| *id == p.id) {
@@ -5614,11 +5684,31 @@ mod tests {
                     }
                 }
             }
+            if std::env::var("FRAME_TRACE").is_ok() && t % 10 == 0 {
+                for p in built.panels.iter().filter(|p| p.id.starts_with("frame")) {
+                    let q = p.bent(&world).unwrap_or(Quat::IDENTITY);
+                    let (y, x, z) = q.to_euler(glam::EulerRot::YXZ);
+                    eprintln!(
+                        "  t {t} {}: yaw {:.1} pitch {:.1} roll {:.1}",
+                        p.id,
+                        y.to_degrees(),
+                        x.to_degrees(),
+                        z.to_degrees()
+                    );
+                }
+            }
             for (k, &i) in bonnet_ids.iter().enumerate() {
                 if built.panels[i].weld.is_some() {
                     w.bonnet = w.bonnet.max(height(&world, &built, i) - rest[k]);
                 }
             }
+        }
+        // the frame's ends as they were left (the most above counts the impact's moment)
+        for p in built.panels.iter().filter(|p| p.id.starts_with("frame")) {
+            let a = p
+                .bent(&world)
+                .map_or(f32::NAN, |q| q.angle_between(Quat::IDENTITY).to_degrees());
+            w.frame.push((format!("{} left", p.id), a));
         }
         w
     }
@@ -5755,7 +5845,7 @@ mod tests {
                     .join(", ")
             };
             eprintln!(
-                "WALL {kmh} km/h{}: {:.0} g; crushed [{}] m; bonnet up {:.2} m; swung [{}] deg; lost {:?}; let go {:?}",
+                "WALL {kmh} km/h{}: {:.0} g; crushed [{}] m; bonnet up {:.2} m; swung [{}] deg; frame bent [{}] deg; lost {:?}; let go {:?}",
                 match (heading as i32, offset != 0.0) {
                     (180, _) => " tail first",
                     (90, _) => " side on",
@@ -5766,6 +5856,7 @@ mod tests {
                 f(&w.crushed, 1.0),
                 w.bonnet,
                 f(&w.swung, 1.0),
+                f(&w.frame, 1.0),
                 w.lost,
                 w.released
             );
@@ -6451,6 +6542,123 @@ mod tests {
         for (what, got, want) in felt {
             eprintln!("KERB {what}: {got:.3} m (want {want:.3})");
             assert!((got - want).abs() < 0.02, "{what}: {got} against {want}");
+        }
+    }
+
+    /// The motorbike on a floor of its own brought to `kmh`, then steered full over (the keys'
+    /// or the mouse's whole lean) for 5 s holding that speed: the radius it turned on (m),
+    /// the deepest it leaned (degrees), and whether it fell.
+    fn bike_turn(kmh: f32) -> (f32, f32, bool) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "motorbike")
+            .expect("a bike");
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(1000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle(
+            model,
+            file,
+            group,
+            Vec3::new(1000.0, 0.0, -350.0),
+            0.0,
+            false,
+            None,
+        )
+        .unwrap();
+        g.enter_vehicle(0, slot).expect("on");
+        g.players[0].mode = Mode::Drive { veh: slot };
+        let speed = |g: &Game| {
+            Vec3::from(
+                g.world
+                    .body(g.vehs[slot].built.chassis)
+                    .unwrap()
+                    .linear_velocity(),
+            )
+            .with_y(0.0)
+            .length()
+        };
+        let heading = |g: &Game| {
+            let (_, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+            let f = r * Vec3::Z;
+            f.x.atan2(f.z)
+        };
+        for _ in 0..1200 {
+            if speed(&g) * 3.6 >= kmh {
+                break;
+            }
+            let rpm = match g.vehs[slot].built.vehicle {
+                Ride::Bike(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+                Ride::Car(_) => 0.0,
+            };
+            if rpm > g.vehs[slot].file.engine.shift[0] && g.vehs[slot].gear == g.vehs[slot].want {
+                g.players[0].input.ups += 1;
+            }
+            g.players[0].input.f = 1.0;
+            g.step();
+        }
+        let (mut most, mut fell, mut turned, mut last) = (0.0f32, false, 0.0f32, heading(&g));
+        let mut travelled = 0.0;
+        for _ in 0..300 {
+            let slow = speed(&g) * 3.6 < kmh;
+            let p = &mut g.players[0];
+            p.input.s = 1.0;
+            p.input.f = if slow { 1.0 } else { 0.0 };
+            g.step();
+            let lean = g.vehs[slot].built.lean(&g.world).0;
+            most = most.max(lean.abs().to_degrees());
+            fell |= lean.abs() > FALLEN_LEAN;
+            let h = heading(&g);
+            if std::env::var("BIKE_TRACE").is_ok() && g.tick % 15 == 0 {
+                let bars = g.vehs[slot].built.rider.as_ref().map_or(0.0, |r| r.bars());
+                let w = g
+                    .world
+                    .body(g.vehs[slot].built.chassis)
+                    .unwrap()
+                    .angular_velocity();
+                eprintln!(
+                    "  {kmh}: lean {:.1} deg, bars {bars:.3}, yaw rate {:.1} deg/s, {:.0} km/h",
+                    lean.to_degrees(),
+                    w.y.to_degrees(),
+                    speed(&g) * 3.6
+                );
+            }
+            let mut d = h - last;
+            if d > std::f32::consts::PI {
+                d -= std::f32::consts::TAU;
+            }
+            if d < -std::f32::consts::PI {
+                d += std::f32::consts::TAU;
+            }
+            turned += d.abs();
+            last = h;
+            travelled += speed(&g) * DT;
+        }
+        (travelled / turned.max(1e-3), most, fell)
+    }
+
+    #[test]
+    fn the_bike_turns() {
+        // (`cargo test the_bike_turns -- --nocapture` prints it)
+        for kmh in [50.0, 80.0, 110.0, 140.0] {
+            let (radius, lean, fell) = bike_turn(kmh);
+            eprintln!(
+                "BIKE TURN at {kmh} km/h, full over: radius {radius:.0} m, leaned {lean:.0} degrees, fell {fell}"
+            );
         }
     }
 

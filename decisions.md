@@ -632,3 +632,32 @@ The owner, after driving the highway:
   1.3 m at the lip) on the main streets: 0.53 s in the air at 60 km/h, 0.88 s and 20 m at
   90, on its wheels. With this handling, the banked corner holds its line at 140 km/h,
   level it goes 5 m wide.
+
+### D-27 · The frame, the v2 jeep, the bike that turns · 2026-11-01
+
+The owner: "bodies for other players and for your own body yes; no more vehicles yet, let's
+continue the soft body physics on existing cars, like the frame; maybe we can create a new v2
+jeep with much more physics and detail to see how it feels; also interested in more/better
+sound". Then: "the motorcycle just cant turn enough, even at full tilt".
+
+- **The frame:** a new mount, `bend`: a six-axis joint that does not slide but turns (side
+  to side, up and down, twisting) only under a set torque, and stays bent (Jolt's friction
+  per axis). The sedan's frame ends are such joints (25 kN·m in front, 22 behind, up to 15
+  degrees side to side) and its nose and tail ride on them. Into a wall at 50 km/h
+  overlapping 40% of its width, the front end was left bent 14 degrees (square on, under 2),
+  and a bent end turns its axle's wheels by 0.35 of the bend: after a 45 km/h corner hit,
+  backed 4 s with the wheel straight, it turned 55 degrees (17 before the frame).
+- **The v2 jeep** (`vehicles/jeep2.toml`, the second jeep at the start): a bending frame, a
+  crumpling nose (engine, radiator, grille, round headlights that smash off, bumper, front
+  fenders), the crowned bonnet that folds, a windscreen that folds down when its latch is
+  knocked loose (mirrors that snap off), a three-bar roll cage, running boards, a tailgate
+  that drops (the spare and a jerry can on it), five gears, longer softer springs. Into a
+  wall at 30 km/h: the bonnet up 0.15 m, the headlights off; at 50 the windscreen folded 87
+  degrees and the tailgate dropped. The old jeep's bonnet never rose in the same tests.
+- **The motorbike turns:** full over was 0.7 of a 40-degree lean (28): at 110 km/h it turned
+  on 195 m, too wide for the track's corners. Full over is now the rider's whole lean, 45
+  degrees, built up more gently (0.7 a second), on tyres gripping 1.3 times Jolt's curve, and
+  the rider damps the lean's rate more at speed (it weaved and fell at 110 km/h): full over
+  at 50 km/h it turns on 29 m, 80 on 74, 110 on 137, 140 on 216 (were 45, 112, 207, 292),
+  and never fell. The bike scenarios pass.
+- Being built on branches: players' bodies; the sound pass.

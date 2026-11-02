@@ -462,10 +462,10 @@ defSlot('crate', '#6d5a45', '#7a5a3a', '#9a6a3a');
 const PALETTE = { 1: 0x8d8780, 2: 0xa33d1c, 3: 0xd9b48f, 4: 0x3c6f6a, 5: 0x2a2a36, 6: 0x141317, 7: 0x3aa6b9, 8: 0xc9a227, 9: 0x5a5861, 10: 0x8c2f2f, 11: 0x3c6f6a, 12: 0x6b4a8a, 13: 0x8a5a2a, 14: 0x4a6a3a, 15: 0x6a3a3a, 16: 0x3a4a6a };
 const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head)
-const EYE = { jeep: [0, 0.62, 0.06], sedan: [0, 0.38, 0.06], motorbike: [0, 0.06, 0.1] };
+const EYE = { jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], sedan: [0, 0.38, 0.06], motorbike: [0, 0.06, 0.1] };
 // lamps on vehicles: unlit glass, and lit while driven
 const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) };
-const HEADLIGHTS = { jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], sedan: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], motorbike: [[0, 0.3, 0.74]] };
+const HEADLIGHTS = { jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], motorbike: [[0, 0.3, 0.74]] };
 let colorMode = 1;
 let lights = [], grid = null, cityMesh = null, cityBuilt = [], signMeshes = [], crystal = null, crystalAt = null, bakeToken = 0;
 let you = 0, vehicles = [];
@@ -1184,7 +1184,7 @@ function updateSources(dt) {
 // The wheel in front of you, and the bike's bars (the owner, 2026-11-01: see it, and see it
 // steer): drawn on the body you drive from, turned by the wheel's turn the server sends.
 const cockpit = new T.Group(); cockpit.visible = false; scene.add(cockpit);
-const VIEW_DIP = { jeep: -0.06, sedan: -0.06, motorbike: -0.24 };
+const VIEW_DIP = { jeep: -0.06, jeep2: -0.06, sedan: -0.06, motorbike: -0.24 };
 const carRig = new T.Group(), bikeRig = new T.Group();
 cockpit.add(carRig, bikeRig);
 const dashDark = new T.MeshBasicMaterial({ color: 0x24211e }), amber = new T.MeshBasicMaterial({ color: 0xffa040 }), needleMat = new T.MeshBasicMaterial({ color: 0xff5530 });
@@ -1712,7 +1712,8 @@ function render(dt) {
     if (!(v.engine < 0.75) || v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) continue;
     const bad = 1 - v.engine;
     if (Math.random() > dt * 14 * bad) continue;
-    const at = offV.set(0, v.model === 'jeep' ? 0.6 : 0.45, v.model === 'jeep' ? 1.15 : 1.6).applyQuaternion(tmpQ).add(tmpP);
+    const jeepy = v.model === 'jeep' || v.model === 'jeep2';
+    const at = offV.set(0, jeepy ? 0.6 : 0.45, jeepy ? 1.15 : 1.6).applyQuaternion(tmpQ).add(tmpP);
     const grey = v.engine < 0.25 ? 0.05 : 0.16;
     burst(gore, [at.x, at.y, at.z], 1, 0.8, [0, 1, 0], 0.5, [grey, grey, grey * 1.05], 2.6, -0.5, { size: 0.16 + bad * 0.1, drag: 1.4 });
     if (v.engine < 0.25 && Math.random() < 0.15) burst(sparks, [at.x, at.y, at.z], 3, 1.5, [0, 1, 0], 1, SPARK, 0.4, 3, { size: 0.03 });
@@ -1892,7 +1893,7 @@ function render(dt) {
         const d = Math.hypot(tmpP.x - me.feet[0], tmpP.y - me.feet[1] - 0.9, tmpP.z - me.feet[2]);
         if (d < 4.0 && (!best || d < best.d)) best = { d, v };
       });
-      if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : 'jeep')}`;
+      if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'jeep2' ? 'new jeep' : 'jeep')}`;
       keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire · right: hurl / down the sights (slow) · G put away (wand) · R reload · Shift+1 2 3 colour';
       speedEl.hidden = true;
     } else if (me.mode === 1) {

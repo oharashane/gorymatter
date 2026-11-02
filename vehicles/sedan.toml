@@ -10,7 +10,7 @@
 # panels take each car's own colour in the game.
 name = "sedan"
 weld_window = 0.05
-about = "A late-80s sedan: about 1,130 kg, 220 N·m, rear drive, five gears, its body in 31 pieces, crumple zones front and back."
+about = "A late-80s sedan: about 1,130 kg, 220 N·m, rear drive, five gears, its body in 33 pieces, crumple zones front and back."
 
 [chassis]
 size = [1.6, 0.3, 3.3]           # the floor pan, full extents, metres (the nose and tail beyond it)
@@ -171,9 +171,23 @@ mass = 6
 breaks = 12000
 colour = "black"
 
-# --- the nose ---
+# --- the nose: on the frame's front end, which bends (D-27) ---
+# The frame's ends: a short subframe under the engine and one under the boot (behind the crush
+# zones, so a wall meets the crushing pieces first), each held to the floor
+# by a joint that turns (side to side up to 15 degrees, up and down 10, twisting 5) only under
+# 25 kN·m (22 the back) and stays bent. The nose and the tail ride on them, crushing against them.
+[[panel]]
+id = "frame_front"
+at = [0, -0.12, 1.72]
+size = [1.1, 0.1, 0.3]
+mass = 40
+breaks = 400000
+bend = { at = [0, -0.1, 1.6], limits = [5, 10, 15], bends = 25000 }
+colour = "dark"
+
 [[panel]]
 id = "front_bumper"
+on = "frame_front"
 at = [0, -0.05, 2.18]
 size = [1.75, 0.18, 0.12]
 mass = 20
@@ -183,6 +197,7 @@ colour = "steel"
 
 [[panel]]
 id = "grille"
+on = "frame_front"
 at = [0, 0.13, 2.11]
 size = [1.4, 0.26, 0.05]
 mass = 5
@@ -192,6 +207,7 @@ colour = "black"
 
 [[panel]]
 id = "headlight_l"
+on = "frame_front"
 at = [0.55, 0.21, 2.12]
 size = [0.34, 0.09, 0.04]
 mass = 1.5
@@ -200,6 +216,7 @@ colour = "steel"
 
 [[panel]]
 id = "headlight_r"
+on = "frame_front"
 at = [-0.55, 0.21, 2.12]
 size = [0.34, 0.09, 0.04]
 mass = 1.5
@@ -208,6 +225,7 @@ colour = "steel"
 
 [[panel]]
 id = "engine"
+on = "frame_front"
 at = [0, 0.1, 1.75]
 size = [0.7, 0.38, 0.6]
 mass = 110
@@ -217,6 +235,7 @@ colour = "dark"
 
 [[panel]]
 id = "wing_l"
+on = "frame_front"
 at = [0.83, 0.07, 1.68]
 size = [0.06, 0.45, 0.95]
 mass = 8
@@ -226,6 +245,7 @@ colour = "maroon"
 
 [[panel]]
 id = "wing_r"
+on = "frame_front"
 at = [-0.83, 0.07, 1.68]
 size = [0.06, 0.45, 0.95]
 mass = 8
@@ -257,9 +277,19 @@ hinge = { at = [0, 0.34, 1.52], axis = [1, 0, 0], limits = [0, 150], bends = 120
 pin = { to = "grille", at = [0, 0.29, 2.06], breaks = 9000 }
 colour = "maroon"
 
-# --- the tail ---
+# --- the tail: on the frame's back end ---
+[[panel]]
+id = "frame_rear"
+at = [0, -0.12, -1.72]
+size = [1.1, 0.1, 0.3]
+mass = 35
+breaks = 400000
+bend = { at = [0, -0.1, -1.6], limits = [5, 10, 15], bends = 22000 }
+colour = "dark"
+
 [[panel]]
 id = "rear_bumper"
+on = "frame_rear"
 at = [0, -0.05, -2.18]
 size = [1.75, 0.18, 0.12]
 mass = 18
@@ -269,6 +299,7 @@ colour = "steel"
 
 [[panel]]
 id = "tail"
+on = "frame_rear"
 at = [0, 0.2, -2.12]
 size = [1.5, 0.14, 0.04]
 mass = 4
@@ -278,6 +309,7 @@ colour = "black"
 
 [[panel]]
 id = "quarter_l"
+on = "frame_rear"
 at = [0.83, 0.07, -1.675]
 size = [0.06, 0.45, 0.95]
 mass = 8
@@ -287,6 +319,7 @@ colour = "maroon"
 
 [[panel]]
 id = "quarter_r"
+on = "frame_rear"
 at = [-0.83, 0.07, -1.675]
 size = [0.06, 0.45, 0.95]
 mass = 8

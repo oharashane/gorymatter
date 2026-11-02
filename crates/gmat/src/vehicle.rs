@@ -17,7 +17,8 @@ use oxijolt::{
     DriverInput, FixedConstraint, FixedConstraintSettings, GroupFilterTableBuilder,
     HingeConstraint, HingeConstraintSettings, MotorSettings, MotorState, Motorcycle,
     MotorcycleSettings, ObjectLayer, PhysicsWorld, PointConstraint, PointConstraintSettings, RVec3,
-    Shape, SliderConstraint, SliderConstraintSettings, SpringSettings, VehicleAntiRollBar,
+    Shape, SixDofAxis, SixDofConstraint, SixDofConstraintAxis, SixDofConstraintSettings,
+    SliderConstraint, SliderConstraintSettings, SpringSettings, VehicleAntiRollBar,
     VehicleCollisionTester, VehicleDifferentialSettings, VehicleEngineSettings, VehicleId,
     VehicleTransmissionSettings, WheelSettings, WheeledVehicleSettings, WorldSettings,
 };
@@ -148,6 +149,10 @@ pub struct Wheels {
     /// stepped out when it slowed in a turn (D-26).
     #[serde(default = "one")]
     pub rear_grip: f32,
+    /// Every tyre's grip across as a share of Jolt's curve (1 by default; the rear's is this
+    /// times `rear_grip`): a motorbike's leaned tyres grip more (D-27).
+    #[serde(default = "one")]
+    pub grip: f32,
     /// The anti-roll bars' stiffness, N·m/rad (0 for none).
     #[serde(default = "anti_roll")]
     pub anti_roll: f32,
@@ -211,6 +216,9 @@ pub struct Panel {
     /// edge to the grille, so the grille pushed back folds the bonnet).
     #[serde(default)]
     pub pin: Option<Pin>,
+    /// Held by a joint that bends instead of a weld (`Bend`): a frame's end.
+    #[serde(default)]
+    pub bend: Option<Bend>,
     #[serde(default = "olive")]
     pub colour: String,
 }
@@ -254,6 +262,19 @@ fn spring_open(
         let _ = c.set_target_angular_velocity(way * 3.0);
         c.set_motor_state(MotorState::Velocity);
     }
+}
+
+/// A panel held at `at` (against the chassis's centre) to the chassis or the panel it is `on`
+/// by a joint that does not slide but turns, about the vehicle's length (`limits[0]`, degrees
+/// either way), up and down (`limits[1]`) and side to side (`limits[2]`), each only under more
+/// than `bends` N·m, and stays where it was turned (Jolt's friction on a six-axis joint): a
+/// frame rail that bends in a crash and stays bent (D-27). It tears off as a weld does.
+#[derive(Debug, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Bend {
+    pub at: [f32; 3],
+    pub limits: [f32; 3],
+    pub bends: f32,
 }
 
 /// A point `at` (against the chassis's centre) of a panel held to the earlier panel `to`,
@@ -430,12 +451,7 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
                     p.id
                 ));
             }
-            if p.crush.is_some() {
-                errors.push(format!(
-                    "panel {}: on another panel or crush, not both",
-                    p.id
-                ));
-            }
+            let _ = on;
         }
         if let Some(h) = &p.hinge {
             if p.crush.is_some() {
@@ -453,6 +469,17 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
             if !(h.bends >= 0.0) || h.latch.is_some_and(|l| !(l > 0.0)) {
                 errors.push(format!(
                     "panel {}.hinge: bends at least 0, latch above 0",
+                    p.id
+                ));
+            }
+        }
+        if let Some(b) = &p.bend {
+            if p.hinge.is_some() || p.crush.is_some() {
+                errors.push(format!("panel {}: a bend, hinge or crush, one only", p.id));
+            }
+            if b.limits.iter().any(|l| !(*l >= 0.0 && *l <= 90.0)) || !(b.bends >= 0.0) {
+                errors.push(format!(
+                    "panel {}.bend: limits 0 to 90 degrees each, bends at least 0",
                     p.id
                 ));
             }
@@ -508,6 +535,7 @@ pub enum Mount {
     Weld(ConstraintId<FixedConstraint>),
     Crush(ConstraintId<SliderConstraint>),
     Hinge(ConstraintId<HingeConstraint>),
+    Bend(ConstraintId<SixDofConstraint>),
 }
 
 /// A hold besides a panel's mount (a hinge's latch, a pin), its rating and its last forces.
@@ -555,6 +583,9 @@ pub struct PanelBody {
     pub weld: Option<Mount>,
     pub breaks: f32,
     pub twist: f32,
+    /// What it is held to (the chassis or a panel) and how it sat against it when built.
+    pub base: BodyId,
+    pub rest: Quat,
     /// A hinged panel's latch, while it holds (its mount a weld until then); a pin to
     /// another panel, while it holds.
     pub latch: Option<Latched>,
@@ -568,6 +599,7 @@ impl PanelBody {
             Some(Mount::Weld(c)) => world.remove_constraint(c),
             Some(Mount::Crush(c)) => world.remove_constraint(c),
             Some(Mount::Hinge(c)) => world.remove_constraint(c),
+            Some(Mount::Bend(c)) => world.remove_constraint(c),
             None => Ok(()),
         };
         self.latch = None;
@@ -584,6 +616,15 @@ impl PanelBody {
                 .map_or(0.0, |c| c.current_position().abs()),
             _ => 0.0,
         }
+    }
+
+    /// How it has turned against what holds it since it was built, in that thing's frame
+    /// (none once it is off).
+    pub fn bent(&self, world: &PhysicsWorld) -> Option<Quat> {
+        self.weld?;
+        let base = Quat::from(world.body(self.base).ok()?.rotation());
+        let own = Quat::from(world.body(self.body).ok()?.rotation());
+        Some(base.inverse() * own * self.rest.inverse())
     }
 
     /// How far its hinge has turned from where it started, radians (0 for any other mount).
@@ -638,7 +679,8 @@ impl Rider {
 /// How the rider steers (see `Built::ride`): the lean error's weight, the lean rate's, and
 /// how fast its hands move the bars, a time constant in seconds.
 const RIDER_LEAN: f32 = 1.5;
-const RIDER_RATE: f32 = 0.5;
+const RIDER_RATE: f32 = 1.0;
+const RIDER_RATE_AT: f32 = 25.0;
 const RIDER_HANDS: f32 = 0.06;
 /// How fast it makes up a lean it keeps missing (per second), and the most it makes up.
 const RIDER_TRIM: f32 = 1.0;
@@ -723,7 +765,7 @@ pub fn spawn(
             .lateral_friction(
                 WheelSettings::DEFAULT_LATERAL_FRICTION
                     .iter()
-                    .map(|&(a, f)| (a, if front { f } else { f * w.rear_grip }))
+                    .map(|&(a, f)| (a, w.grip * if front { f } else { f * w.rear_grip }))
                     .collect(),
             )
             .max_hand_brake_torque(if front { 0.0 } else { w.hand_brake })
@@ -842,6 +884,41 @@ pub fn spawn(
             || FixedConstraintSettings::new(point, (rot * Vec3::X).into(), (rot * Vec3::Y).into());
         let latched = p.hinge.as_ref().is_some_and(|h| h.latch.is_some());
         let weld = match (&p.hinge, p.crush) {
+            _ if p.bend.is_some() => {
+                let b = p.bend.as_ref().expect("a bend");
+                let at = centre + rot * Vec3::from(b.at);
+                let [t, u, w] = b.limits.map(f32::to_radians);
+                let mut j = SixDofConstraintSettings::new(
+                    RVec3::new(at.x, at.y, at.z),
+                    (rot * Vec3::Z).into(),
+                    (rot * Vec3::Y).into(),
+                );
+                for a in [
+                    SixDofConstraintAxis::TranslationX,
+                    SixDofConstraintAxis::TranslationY,
+                    SixDofConstraintAxis::TranslationZ,
+                ] {
+                    j = j.axis(a, SixDofAxis::Fixed);
+                }
+                // twist about the length, swing about up (side to side), about across (up and
+                // down)
+                for (a, lim) in [
+                    (SixDofConstraintAxis::RotationX, t),
+                    (SixDofConstraintAxis::RotationY, w),
+                    (SixDofConstraintAxis::RotationZ, u),
+                ] {
+                    j = j
+                        .axis(
+                            a,
+                            SixDofAxis::Limited {
+                                min: -lim.max(1e-3),
+                                max: lim.max(1e-3),
+                            },
+                        )
+                        .max_friction(a, b.bends);
+                }
+                Mount::Bend(world.create_constraint(base, body, &j)?)
+            }
             (Some(_), _) if latched => {
                 Mount::Weld(world.create_constraint(base, body, &fixed())?)
             }
@@ -873,7 +950,7 @@ pub fn spawn(
                 };
                 Mount::Crush(
                     world.create_constraint(
-                        chassis,
+                        base,
                         body,
                         &SliderConstraintSettings::new(
                             point,
@@ -944,6 +1021,11 @@ pub fn spawn(
             weld: Some(weld),
             breaks: p.breaks,
             twist: p.twist.unwrap_or(p.breaks / 3.0),
+            base,
+            rest: world
+                .body(base)
+                .map(|b| Quat::from(b.rotation()).inverse() * own)
+                .unwrap_or(Quat::IDENTITY),
             latch,
             pin,
         });
@@ -1053,7 +1135,10 @@ impl Built {
         let want = r.wish * r.max_lean;
         r.trim =
             (r.trim + RIDER_TRIM * (lean - want) * DT).clamp(-RIDER_TRIM_MOST, RIDER_TRIM_MOST);
-        let pull = 9.81 * (lean.tan() + RIDER_LEAN * (lean - want) + RIDER_RATE * rate + r.trim);
+        // (the lean rate's weight grows with speed to `RIDER_RATE` at `RIDER_RATE_AT` m/s: at
+        // 110 km/h on the old half of it a bike held full over weaved and fell, D-27)
+        let damp = RIDER_RATE * (0.5 + 0.5 * (speed.abs() / RIDER_RATE_AT).min(1.0));
+        let pull = 9.81 * (lean.tan() + RIDER_LEAN * (lean - want) + damp * rate + r.trim);
         let v = speed.max(1.0);
         let steer = (pull * r.wheelbase / (v * v)).atan();
         let target = (steer / r.max_steer).clamp(-1.0, 1.0);
@@ -1144,6 +1229,15 @@ impl Built {
                             glam::Vec3::from(c.total_lambda_rotation()).length() / DT,
                         )
                     }
+                    Err(_) => continue,
+                },
+                // The bend: the force across its held translations, the torque at its stops
+                // (its turning under friction is the bending, not a load on it).
+                Mount::Bend(joint) => match world.constraint(joint) {
+                    Ok(c) => (
+                        glam::Vec3::from(c.total_lambda_position()).length() / DT,
+                        glam::Vec3::from(c.total_lambda_rotation()).length() / DT,
+                    ),
                     Err(_) => continue,
                 },
                 // Across the hinge, and the torque against its two held turns and its stops;

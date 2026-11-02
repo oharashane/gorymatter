@@ -45,6 +45,14 @@ windscreen and in the middle, its front edge pinned to the grille, so the grille
 folds it up into a peak. Its boot lid folds the same way, pinned to the tail. Into a wall at
 30 km/h the bonnet rose 0.14 m, at 50 km/h 0.23 m, overlapping 40% of the car 0.42 m.
 
+A panel can be held by a `bend = { at, limits, bends }` joint instead (D-27): it does not
+slide, but turns about the vehicle's length (`limits[0]`, degrees either way), up and down
+(`limits[1]`) and side to side (`limits[2]`), each only under more than `bends` N·m, and stays
+where it was turned: a frame's end. The sedan's and the v2 jeep's noses and tails ride on
+such ends (crush mounts `on` a panel give against it). Into a wall at 50 km/h overlapping 40%
+of its width the sedan's front end was left bent 14 degrees; square on, under 2. `grip` and
+`rear_grip` in `[wheels]` scale the tyres' grip across; `rear_brake` the rear brakes.
+
 `[engine]` takes `inertia`, the engine's turning parts in kg·m² (Jolt's 0.5 by default, a
 car's flywheel), and `shift = [up, down]`, the rpm the gearbox shifts at (Jolt's 4000 and
 2000). Through first gear the inertia weighs like hundreds of kilograms: at 0.5 the bike took
@@ -73,4 +81,5 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 |---|---|
 | `jeep.toml` | an open-top 4x4 in the Willys and CJ mould: 1,164 kg, 150 N·m, four gears, 22 panels, a crumple zone |
 | `sedan.toml` | a boxy late-80s sedan: 1,132 kg, 220 N·m, rear drive, five gears, 31 pieces, crumple zones front and back, a folding bonnet and boot lid, doors that swing |
+| `jeep2.toml` | the jeep rebuilt (D-27): 1,134 kg, 170 N·m, five gears, 34 pieces: a bending frame, a crumpling nose, a folding bonnet, a fold-down windscreen, a drop tailgate |
 | `motorbike.toml` | a road bike, 246 kg with its rider (a mannequin of three boxes, thrown off by 6 kN), 80 N·m, six gears, 0 to 89 km/h in 5 s |
