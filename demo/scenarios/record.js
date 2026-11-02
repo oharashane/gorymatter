@@ -220,6 +220,50 @@ const serverTime = () => (Date.now() - t0) / 1000;
     await stop();
     marks.bitten = bitten;
     marks.measured = bitten !== null ? `bitten ${bitten.toFixed(1)} s after the film begins` : `in this take it did not bite within ${spec.max} s`;
+  } else if (spec.stage === 'headon') {
+    // the lot's two v3 jeeps, set 14 m apart in its aisle off the first jeep3 bay and sent at
+    // each other at `event_at` s (PLAY_BEAM_DEMO_MODE=headon): watched from beside the aisle
+    const where = await page.evaluate((spec) => {
+      const R = window.__rec, lot = window.__play.lot();
+      const bay = lot && lot.bays.find((b) => b.model === 'jeep3');
+      if (!bay) return null;
+      const h = bay.heading * Math.PI / 180, f = [Math.sin(h), 0, Math.cos(h)], side = [f[2], 0, -f[0]];
+      const c = [bay.at[0] + f[0] * 7.5, bay.at[1], bay.at[2] + f[2] * 7.5];
+      R.hf = f; R.hside = side; R.hc = c;
+      const cam = spec.camera;
+      const from = [c[0] + f[0] * cam.out + side[0] * cam.along, c[1] + cam.up, c[2] + f[2] * cam.out + side[2] * cam.along];
+      R.smoothK = 0; R.cam = () => from.concat([c[0], c[1] + 0.6, c[2]]);
+      return c;
+    }, spec);
+    if (!where) throw new Error('no jeep3 bay in the lot');
+    const wait = (spec.event_at - spec.before) - serverTime();
+    if (wait < 0) throw new Error(`too late by ${(-wait).toFixed(1)} s`);
+    await sleep(wait * 1000);
+    await start();
+    if (spec.label) await page.evaluate((t) => window.__rec.label(t), spec.label);
+    await sleep((spec.event_at - serverTime()) * 1000);
+    mark('event');
+    await sleep(spec.after * 1000);
+    if (spec.orbit) {
+      mark('orbit');
+      await page.evaluate((o) => {
+        const R = window.__rec, P = window.__play, s0 = performance.now();
+        R.label(o.label || 'after: round the wrecks');
+        // round the middle of the two, as they lie now
+        const ids = P.vehicles().filter((v) => v.model === 'jeep3').map((v) => v.chassis);
+        const ps = ids.map((id) => P.pose(id)).filter((p) => p && p.length);
+        const m = ps.length ? [0, 1, 2].map((j) => ps.reduce((a, p) => a + p[j], 0) / ps.length) : R.hc;
+        R.smoothK = 0.12;
+        R.cam = () => {
+          const k = Math.min(1, (performance.now() - s0) / (o.secs * 1000));
+          const a = (o.from_deg + (o.to_deg - o.from_deg) * k) * Math.PI / 180;
+          const f = R.hf, sd = R.hside;
+          return [m[0] + (f[0] * Math.cos(a) + sd[0] * Math.sin(a)) * o.r, m[1] + o.up, m[2] + (f[2] * Math.cos(a) + sd[2] * Math.sin(a)) * o.r, m[0], m[1] + 0.3, m[2]];
+        };
+      }, spec.orbit);
+      await sleep(spec.orbit.secs * 1000 + 400);
+    }
+    await stop();
   } else if (spec.stage === 'tour') {
     // the car lot: from the street, then along its bays (each car and its placard), then its
     // crash yard; the camera eases from one stop to the next and holds

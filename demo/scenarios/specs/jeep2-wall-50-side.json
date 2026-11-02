@@ -16,22 +16,22 @@
  "label": "50 km/h \u00b7 real time",
  "camera": {
   "from": [
-   4.0,
-   2.0,
-   -6.0
+   5.0,
+   2.6,
+   5.2
   ],
   "at": [
-   6.0,
-   0.6,
+   6.5,
+   0.5,
    0
   ]
  },
  "orbit": {
   "secs": 7,
-  "r": 4.2,
-  "up": 2.4,
-  "from_deg": -62,
-  "to_deg": -150
+  "r": 4.4,
+  "up": 2.6,
+  "from_deg": 62,
+  "to_deg": 140
  },
  "driver": true,
  "walk": [

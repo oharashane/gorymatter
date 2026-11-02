@@ -1,0 +1,30 @@
+{
+ "id": "jeep3-headon-50",
+ "order": 9,
+ "subject": "jeep3",
+ "title": "two jeep3s head on, each at 50 km/h",
+ "line": "The lot's two v3 jeeps, set 14 m apart in its aisle by the server's demo and sent at each other at 50 km/h each with their brakes off (D-40: beam cars meet each other now), then round the wrecks.",
+ "env": {
+  "PLAY_BEAM_DEMO": "50",
+  "PLAY_BEAM_DEMO_AT": "13",
+  "PLAY_BEAM_DEMO_MODE": "headon"
+ },
+ "stage": "headon",
+ "event_at": 13,
+ "before": 1.5,
+ "after": 3.5,
+ "label": "50 km/h each \u00b7 real time",
+ "camera": {
+  "out": 6.0,
+  "along": 0.0,
+  "up": 1.9
+ },
+ "orbit": {
+  "secs": 8,
+  "r": 5.0,
+  "up": 2.4,
+  "from_deg": 0,
+  "to_deg": 160
+ },
+ "poster_after": 0.7
+}

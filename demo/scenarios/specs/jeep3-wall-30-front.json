@@ -11,7 +11,7 @@
  "stage": "crash",
  "vehicle": "jeep3",
  "event_at": 13,
- "before": 2,
+ "before": 1.5,
  "after": 3.5,
  "label": "30 km/h \u00b7 real time",
  "camera": {
@@ -28,20 +28,9 @@
  },
  "orbit": {
   "secs": 7,
-  "r": 3.8,
+  "r": 4.4,
   "up": 2.4,
-  "from_deg": -62,
-  "to_deg": -150
- },
- "driver": true,
- "walk": [
-  [
-   -12,
-   0.2
-  ],
-  [
-   -3.4,
-   0
-  ]
- ]
+  "from_deg": -50,
+  "to_deg": -112
+ }
 }

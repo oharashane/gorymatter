@@ -52,10 +52,15 @@ PY
   wait $srv 2>/dev/null || true
   rm -f "$run"
   [ $ok = 1 ] || { echo "recording $id failed" >&2; exit 1; }
-  python3 - "$spec" "$OUT/$id.result.json" "$commit" <<'PY'
-import json, sys, datetime
+  python3 - "$spec" "$OUT/$id.result.json" "$commit" "$log" <<'PY'
+import json, re, sys, datetime
 s, r = json.load(open(sys.argv[1])), json.load(open(sys.argv[2]))
 r.update(recorded=datetime.datetime.now().astimezone().isoformat(timespec="minutes"), commit=sys.argv[3])
+# the server's own word on what a crash did (beamcar.rs logs it 4 s after a beam demo)
+said = re.findall(r"the beam demo's (\S+) \(car (\d+)\) after 4 s: (.*)", open(sys.argv[4]).read())
+if said:
+    parts = [f"car {c}: {t}" if len(said) > 1 else t for _, c, t in said]
+    r.setdefault("marks", {})["measured"] = "4 s after, by the server's count: " + "; ".join(parts)
 json.dump(r, open(sys.argv[2], "w"), indent=1)
 PY
 done
