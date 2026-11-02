@@ -254,6 +254,9 @@ pub struct BeamBody {
     /// The engine's points: how far they are shoved from where they were built is the
     /// engine's damage.
     pub engine_nodes: Vec<u32>,
+    /// Forces from outside on its points through the next tick's substeps, N (the gravity
+    /// wand's hold, `BeamBody::pull`); let go of when the tick ends.
+    pub pulls: Vec<(u32, Vec3)>,
 }
 
 /// Builds a [`BeamBody`] by name.
@@ -484,6 +487,7 @@ impl Builder {
             links: Vec::new(),
             rest_near: HashSet::new(),
             engine_nodes: self.engine,
+            pulls: Vec::new(),
         };
         body.govern(1.0 / 60.0);
         body.tris = body.faces.iter().map(|f| f.n).collect();
@@ -935,6 +939,7 @@ impl BeamBody {
 
     /// The tick's end: what it pushed given back to the world's bodies.
     fn end(&mut self, world: &mut PhysicsWorld, dt: f32) {
+        self.pulls.clear();
         for t in &self.touches {
             if t.at.dynamic && t.imp.length_squared() > 0.0 {
                 if let Ok(mut b) = world.body_mut(t.at.body) {
@@ -1156,6 +1161,11 @@ impl BeamBody {
         let hand = self.controls.hand.clamp(0.0, 1.0) * self.drive.hand_brake;
         for n in &mut self.nodes {
             n.f = G * n.m - n.v * n.v.length() * AIR * (n.m / total);
+        }
+        for &(i, f) in &self.pulls {
+            if let Some(n) = self.nodes.get_mut(i as usize) {
+                n.f += f;
+            }
         }
         let nodes = &mut self.nodes;
         let mut broke = 0;
