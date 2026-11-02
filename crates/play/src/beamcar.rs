@@ -1,6 +1,7 @@
-//! The v3 jeep in the game (D-39): a car of points and beams (`gmat::beam`), stepped by its own
-//! solver before Jolt's step each tick, drawn on the page as one mesh whose points go with each
-//! snapshot (as a sheet's do, D-32), its wheels and the seat the camera rides posed by hand.
+//! The beam cars in the game, the v3 jeep (D-39) and the v4 (D-44): cars of points and beams
+//! (`gmat::beam`), stepped by their own solver before Jolt's step each tick, drawn on the page
+//! as one mesh whose points go with each snapshot (as a sheet's do, D-32), their wheels and the
+//! seat the camera rides posed by hand.
 
 use glam::{Quat, Vec3};
 use gmat::beam::{self, BeamBody, Controls};
@@ -46,6 +47,20 @@ pub(crate) struct BeamCar {
     pub want: i32,
 }
 
+/// The beam cars' models, by the name the lot, the shop and the page know them by.
+pub(crate) const BEAM_MODELS: [&str; 2] = ["jeep3", "jeep4"];
+
+/// A beam car of `model` at `at` facing `heading` (radians), shifted by hand as the other cars
+/// are (the v3 jeep for a name it does not know).
+pub(crate) fn build_beam(model: &str, at: Vec3, heading: f32) -> BeamBody {
+    let mut body = match model {
+        "jeep4" => beam::jeep4(at, heading),
+        _ => beam::jeep3(at, heading),
+    };
+    body.manual = true;
+    body
+}
+
 fn colour_of(name: &str) -> Value {
     match name {
         "glass" => json!({"p": vehicle::colour("glass"), "glass": true}),
@@ -55,9 +70,8 @@ fn colour_of(name: &str) -> Value {
 
 impl Game {
     pub(crate) fn spawn_beam(&mut self, model: &'static str, at: Vec3, heading: f32) -> usize {
-        let mut body = beam::jeep3(at, heading);
-        // shifted by hand, as the other cars are, and left in neutral
-        body.manual = true;
+        // (left in neutral)
+        let body = build_beam(model, at, heading);
         let pts: Vec<f32> = body
             .shape
             .iter()
@@ -174,13 +188,11 @@ impl Game {
         car
     }
 
-    /// Beam car `car` made again, new, at `at` facing `heading` (radians): the same points and
-    /// beams, so the page's mesh of it stays as it is and takes the new points with the next
-    /// snapshot. Not while someone drives it (the caller sees to that).
+    /// Beam car `car` made again, new, at `at` facing `heading` (radians): the same model, so
+    /// the same points and beams, and the page's mesh of it stays as it is and takes the new
+    /// points with the next snapshot. Not while someone drives it (the caller sees to that).
     pub(crate) fn reset_beam(&mut self, car: usize, at: Vec3, heading: f32) {
-        // (the v3 jeep the only one so far)
-        self.beams[car].body = beam::jeep3(at, heading);
-        self.beams[car].body.manual = true;
+        self.beams[car].body = build_beam(self.beams[car].model, at, heading);
         self.beams[car].want = 0;
         self.beams[car].steer = 0.0;
         // (its jump to the bay is not a crash)
@@ -469,7 +481,11 @@ impl Game {
                 }
                 self.beams[car].coast_until = self.tick + 240;
             }
-            println!("play: the beam demo: the two v3 jeeps head on, each at {kmh} km/h");
+            // (since D-44 the lot's second beam car is its v4 jeep)
+            println!(
+                "play: the beam demo: the lot's {} and {} head on, each at {kmh} km/h",
+                self.beams[0].model, self.beams[1].model
+            );
             return;
         }
         let (p, r) = self.beams[0].body.frame();

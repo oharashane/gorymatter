@@ -4,6 +4,7 @@
 //! there taken away wherever it is (unless someone is in it).
 
 use super::*;
+use crate::beamcar::BEAM_MODELS;
 
 /// F within this far of a placard's post (m, along the ground) brings a fresh one.
 pub(crate) const PLACARD_REACH: f32 = 1.8;
@@ -24,7 +25,7 @@ impl Game {
         };
         self.lot = vec![None; lot.bays.len()];
         for (i, b) in lot.bays.iter().enumerate() {
-            if b.model == "jeep3" {
+            if BEAM_MODELS.contains(&b.model) {
                 continue;
             }
             let slot = self.lot_vehicle(b, self.vehs.len())?;
@@ -33,15 +34,15 @@ impl Game {
         Ok(())
     }
 
-    /// The beam cars of the lot's bays (D-39).
+    /// The beam cars of the lot's bays (D-39, D-44).
     pub(crate) fn make_lot_beams(&mut self) {
         let Some(lot) = self.city.lot.clone() else {
             return;
         };
         for (i, b) in lot.bays.iter().enumerate() {
-            if b.model == "jeep3" {
+            if BEAM_MODELS.contains(&b.model) {
                 let (at, heading) = self.bay_pose(b);
-                let car = self.spawn_beam("jeep3", at, heading);
+                let car = self.spawn_beam(b.model, at, heading);
                 self.lot[i] = Some(LotCar::Beam(car));
             }
         }

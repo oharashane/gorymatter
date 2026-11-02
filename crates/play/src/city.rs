@@ -3338,7 +3338,7 @@ mod tests {
                     "jeep",
                     "jeep2",
                     "jeep3",
-                    "jeep3",
+                    "jeep4",
                     "sedan",
                     "police",
                     "motorbike"
