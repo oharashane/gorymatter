@@ -660,4 +660,16 @@ sound". Then: "the motorcycle just cant turn enough, even at full tilt".
   the rider damps the lean's rate more at speed (it weaved and fell at 110 km/h): full over
   at 50 km/h it turns on 29 m, 80 on 74, 110 on 137, 140 on 216 (were 45, 112, 207, 292),
   and never fell. The bike scenarios pass.
-- Being built on branches: players' bodies; the sound pass.
+- **Players' bodies:** the LibreQuake Ranger (bodies/lq-player.gmbd, BSD-3, brought back),
+  not physical while alive: posed each tick from CMU's 07_01 walk, its stride growing with
+  speed and advanced by the ground covered, a leap in the air, seated in a car, not drawn on
+  the bike or dead; others see it instead of a capsule, you see your legs looking down (your
+  head, chest, abdomen, pelvis and arms not drawn for you). 12.5 kB/s a walking body, none
+  standing. Known: a planted foot slides up to 0.19 m walking, 0.21 running.
+- **Sound pass:** tyre squeal and skid from each wheel's slip (`skid` events), bending
+  metal from crush and fold (`crunch`), a landing thud and spring (`land`), an engine with
+  its own character per model and gear whine, wind with speed, footsteps and landings, the
+  wand's whoosh, a night-city bed (gusting wind, a low drone, a far siren, dogs, a scream or
+  a bang every 25-70 s), the manholes bubbling; a limiter and a 72-voice cap. Measured:
+  cruising 0 skids, a hand-brake turn at 60 km/h 24; a 45 km/h wall 1 crunch; the first
+  ramp at 70 km/h 1 landing at 4.4 m/s.
