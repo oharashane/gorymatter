@@ -1,7 +1,8 @@
 //! The environment server for the trainer: N learned bodies in N headless worlds, stepped
 //! side by side across the cores, spoken to over stdin and stdout in little-endian binary.
 //!
-//! The trainer writes a header — `u32` envs, `u32` task (0 stand, 1 climb, 2 walk), `u32`
+//! The trainer writes a header — `u32` envs, `u32` task (0 stand, 1 climb, 2 walk, 3 steer,
+//! 4 getup, 5 crawl, 6 the spider's walk, `lab::spider`), `u32`
 //! repeat (physics ticks per decision), `u32` mode (0 targets, 1 residual, 2 track), `u64`
 //! seed — and reads `u32` obs_len, `u32` act_len, then
 //! `envs × obs_len` f32: the first observations. Then, per round, it writes one `u8`
@@ -19,8 +20,71 @@
 use std::io::{Read, Write};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use lab::env::{Env, Task};
+use lab::env::{Env, Step, Task};
 use lab::policy::Mode;
+use lab::spider::SpiderEnv;
+
+/// What a worker steps: the humanoid on one of its tasks, or the spider (D-29).
+#[derive(Clone, Copy, Debug)]
+enum Which {
+    Human(Task),
+    Spider,
+}
+
+impl Which {
+    fn from_code(code: u32) -> Option<Self> {
+        match code {
+            6 => Some(Which::Spider),
+            c => Task::from_code(c).map(Which::Human),
+        }
+    }
+
+    fn act_len(self) -> usize {
+        match self {
+            Which::Human(_) => lab::learn::ACT_LEN,
+            Which::Spider => lab::spider::ACT_LEN,
+        }
+    }
+}
+
+enum Gym {
+    Human(Env),
+    Spider(SpiderEnv),
+}
+
+impl Gym {
+    fn new(seed: u64, which: Which, repeat: u32, mode: Mode) -> Self {
+        match which {
+            Which::Human(task) => {
+                let mut e = Env::new(seed, task, repeat);
+                e.set_mode(mode);
+                Gym::Human(e)
+            }
+            Which::Spider => Gym::Spider(SpiderEnv::new(seed, repeat)),
+        }
+    }
+
+    fn observe(&self) -> Vec<f32> {
+        match self {
+            Gym::Human(e) => e.observe(),
+            Gym::Spider(e) => e.observe(),
+        }
+    }
+
+    fn step(&mut self, act: &[f32]) -> Step {
+        match self {
+            Gym::Human(e) => e.step(act),
+            Gym::Spider(e) => e.step(act),
+        }
+    }
+
+    fn reset(&mut self, seed: u64) -> Vec<f32> {
+        match self {
+            Gym::Human(e) => e.reset(seed),
+            Gym::Spider(e) => e.reset(seed),
+        }
+    }
+}
 
 enum Cmd {
     /// Targets for this worker's envs, in its own order.
@@ -40,7 +104,7 @@ struct Worker {
 fn spawn_workers(
     n: usize,
     threads: usize,
-    task: Task,
+    task: Which,
     repeat: u32,
     mode: Mode,
     seed: u64,
@@ -52,13 +116,9 @@ fn spawn_workers(
             let (reply, from) = channel::<Vec<Vec<f32>>>();
             let ids = mine.clone();
             std::thread::spawn(move || {
-                let mut envs: Vec<Env> = ids
+                let mut envs: Vec<Gym> = ids
                     .iter()
-                    .map(|i| {
-                        let mut e = Env::new(seed + *i as u64, task, repeat);
-                        e.set_mode(mode);
-                        e
-                    })
+                    .map(|i| Gym::new(seed + *i as u64, task, repeat, mode))
                     .collect();
                 let mut seeds: Vec<u64> = ids.iter().map(|i| seed + *i as u64).collect();
                 let _ = reply.send(envs.iter().map(|e| e.observe()).collect());
@@ -139,13 +199,13 @@ fn threads_for(n: usize) -> usize {
         .min(n.max(1))
 }
 
-fn bench(secs: f32, task: Task, repeat: u32) {
+fn bench(secs: f32, task: Which, repeat: u32) {
     let threads = threads_for(usize::MAX);
     let n = threads * 2;
     let workers = spawn_workers(n, threads, task, repeat, Mode::Targets, 100);
     let first = gather(&workers, n);
     let obs_len = first[0].len();
-    let act_len = lab::learn::ACT_LEN;
+    let act_len = task.act_len();
     let start = std::time::Instant::now();
     let mut decisions = 0u64;
     let mut episodes = 0u64;
@@ -206,14 +266,14 @@ fn write_rows(out: &mut impl Write, rows: &[Vec<f32>]) {
 
 fn serve() {
     let n = read_u32().expect("header: envs") as usize;
-    let task = Task::from_code(read_u32().expect("header: task")).expect("a task of 0 to 5");
+    let task = Which::from_code(read_u32().expect("header: task")).expect("a task of 0 to 6");
     let repeat = read_u32().expect("header: repeat").clamp(1, 60);
     let mode = Mode::from_code(read_u32().expect("header: mode")).expect("a mode of 0 to 2");
     let seed = read_exact(8)
         .map(|b| u64::from_le_bytes(b.try_into().unwrap()))
         .expect("header: seed");
     let threads = threads_for(n);
-    let act_len = lab::learn::ACT_LEN;
+    let act_len = task.act_len();
     let workers = spawn_workers(n, threads, task, repeat, mode, seed);
     let first = gather(&workers, n);
     let obs_len = first[0].len();
@@ -249,10 +309,15 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if let Some(at) = args.iter().position(|a| a == "--bench") {
         let secs = args.get(at + 1).and_then(|s| s.parse().ok()).unwrap_or(5.0);
-        let task = args
-            .iter()
-            .find_map(|a| Task::parse(a))
-            .unwrap_or(Task::Stand);
+        let task = if args.iter().any(|a| a == "spider") {
+            Which::Spider
+        } else {
+            Which::Human(
+                args.iter()
+                    .find_map(|a| Task::parse(a))
+                    .unwrap_or(Task::Stand),
+            )
+        };
         let repeat = args
             .iter()
             .position(|a| a == "--repeat")
