@@ -85,8 +85,22 @@ the bend: the frame's rails, the tub, the bonnet, the axles. Its points are kept
 faces and another beam car's, its faces' edges meet the world (a pole cannot pass between two
 points), players on foot are pushed out of it, and its engine weakens as it is shoved back
 (D-40). Into a wall at 30 km/h its nose is left 0.29 m shorter, at 50 km/h 0.51 m with the
-engine 0.13 m back. See D-39 and D-40 for how it meets the world. Two stand in the car lot
-(D-41), and the shop's terminal builds one.
+engine 0.13 m back. See D-39 and D-40 for how it meets the world. It stands in the car lot
+(D-41), and the shop's terminal builds it.
+
+The v4 jeep (D-44, `gmat::beam::jeep4`, in `beam/jeep4.rs`) is the same kind of car built round
+a ladder frame: 169 points and 795 beams, 1,322 kg. Two rails the whole length, braced across,
+carry the engine and the axles; ahead of the front crossmember the crumple zone (the bumper on
+two crush cans, then the rails' last stretch) takes a crash, and the bonnet, fenders and grille
+over it fold with it. The tub's sides come down to a sill at bumper height, a skid plate covers
+the engine's underside, and it stands higher on bigger wheels and stiffer springs. Its engine
+limps rather than dies (`EngineHurt::Limp`): shoved back on the frame it falls to 35% and runs
+on; only its block crushed stops it. Into a wall at 30, 50 and 70 km/h its nose is left 0.15,
+0.40 and 0.46 m shorter, the engine whole each time and the car backed 23 m or more in 3 s
+after; at 90 km/h 0.60 m, the engine at 74%. A beam car's points must be heavy enough for the
+solver to leave its stiff beams stiff (`govern`): a light point among stiff beams softens them
+all, a spring's too. It stands beside the v3 in the car lot. `cargo test --release -p gmat
+jeep4 -- --nocapture --test-threads=1` runs every case on both, side by side.
 
 ## Bikes
 
