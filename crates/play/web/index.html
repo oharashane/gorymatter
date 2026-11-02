@@ -483,7 +483,34 @@ scene.add(stars);
 
 
 // D
+// a placard lit from inside (the car lot's): a dark board, a band in its colour, the name big
+// and a line under it, wrapped to two if it must be
+const boardCanvas = (s) => {
+  const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * s.h / s.w);
+  const g = c.getContext('2d'), W = c.width, H = c.height, face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+  g.fillStyle = '#12151c'; g.fillRect(0, 0, W, H);
+  g.fillStyle = s.color; g.fillRect(0, 0, W, Math.round(H * 0.07)); g.fillRect(0, H - Math.round(H * 0.035), W, Math.round(H * 0.035));
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  let size = Math.round(H * 0.36); g.font = `bold ${size}px ${face}`;
+  while (g.measureText(s.text).width > W * 0.9 && size > 20) { size -= 4; g.font = `bold ${size}px ${face}`; }
+  g.fillStyle = '#ffffff'; g.fillText(s.text, W / 2, H * 0.36);
+  if (s.sub) {
+    let sz = Math.round(H * 0.13); g.font = `${sz}px ${face}`;
+    const words = s.sub.split(' '); let lines = [s.sub];
+    if (g.measureText(s.sub).width > W * 0.92) {
+      let best = 1, worst = Infinity;
+      for (let k = 1; k < words.length; k++) { const a = g.measureText(words.slice(0, k).join(' ')).width, b = g.measureText(words.slice(k).join(' ')).width; if (Math.max(a, b) < worst) { worst = Math.max(a, b); best = k; } }
+      lines = [words.slice(0, best).join(' '), words.slice(best).join(' ')];
+      while (Math.max(...lines.map((l) => g.measureText(l).width)) > W * 0.92 && sz > 12) { sz -= 2; g.font = `${sz}px ${face}`; }
+    }
+    g.fillStyle = '#c9d2e3';
+    lines.forEach((l, i) => g.fillText(l, W / 2, H * (lines.length === 1 ? 0.72 : 0.66 + i * 0.17)));
+  }
+  const t = new T.CanvasTexture(c); t.anisotropy = 4;
+  return t;
+};
 const signCanvas = (s, lit) => {
+  if (s.state === 'board') return boardCanvas(s);
   const c = document.createElement('canvas'); c.width = 512; c.height = 128;
   const g = c.getContext('2d');
   g.font = 'bold 80px "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -597,8 +624,9 @@ function buildCity(C) {
     scene.add(m); cityBuilt.push(m);
   });
   for (const s of C.signs) {
-    const lit = s.state !== 'dead';
-    const mat = new T.MeshBasicMaterial({ map: signCanvas(s, lit), transparent: true, depthWrite: false, blending: lit ? T.AdditiveBlending : T.NormalBlending, side: T.DoubleSide });
+    const lit = s.state !== 'dead', board = s.state === 'board';
+    const mat = board ? new T.MeshBasicMaterial({ map: signCanvas(s, lit), side: T.DoubleSide })
+      : new T.MeshBasicMaterial({ map: signCanvas(s, lit), transparent: true, depthWrite: false, blending: lit ? T.AdditiveBlending : T.NormalBlending, side: T.DoubleSide });
     const m = new T.Mesh(new T.PlaneGeometry(s.w, s.h), mat);
     m.position.set(s.x, s.y, s.z); m.rotation.y = Math.atan2(s.nx, s.nz);
     m.userData.ownMat = true; m.userData.sign = s; m.renderOrder = 1;
@@ -1886,7 +1914,7 @@ function connect() {
       buildSources(m.sources || []);
       for (const o of m.objs) addObj(o);
       build = m.build || '';
-      shopAt = m.city.shop || null; dinerAt = m.city.diner || null;
+      shopAt = m.city.shop || null; dinerAt = m.city.diner || null; lotAt = m.city.lot || null;
       $('meta').textContent = `seed ${m.city.seed}` + (build ? ` · build ${build}` : '');
     } else if (m.t === 'newer') {
       // a newer build is up (blue-green, D-33): N (or a click on the notice) switches to it
@@ -2012,7 +2040,9 @@ function renderInventory() {
 // the pad, or paint the car standing in the repair bay. Driving into the bay and stopping
 // fixes the car by itself.
 const SHOP_PAINTS = ['#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#e8e8e8', '#7a7f87', '#202020'];
-let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null;
+// (as the server's PLACARD_REACH)
+const PLACARD_REACH = 1.8;
+let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null, lotAt = null;
 function openShop(m) {
   shopOpen = true; $('shop').hidden = false;
   keys.clear(); grabbing = false; aiming = false;
@@ -2740,6 +2770,8 @@ function render(dt) {
       });
       if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'police' ? 'police car' : best.v.model === 'jeep2' ? 'new jeep' : best.v.model === 'jeep3' ? 'v3 jeep (beams)' : 'jeep')}`;
       if (shopAt && Math.hypot(shopAt.kiosk[0] - me.feet[0], shopAt.kiosk[2] - me.feet[2]) < 2.2) text = "F · the auto shop's terminal";
+      // the car lot's placards: F brings a fresh one into the bay
+      if (lotAt) for (const b of lotAt.bays) if (Math.hypot(b.placard[0] - me.feet[0], b.placard[2] - me.feet[2]) < PLACARD_REACH) text = `F · a fresh ${b.name} in this bay`;
       keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire · right: hurl / down the sights (slow; A D lean out) / the gravity wand: hold to charge a fling · G put away (wand) · R reload · Shift+1 2 3 colour';
       hopTrainer(me, dt);
     } else if (me.mode === 1) {

@@ -8,7 +8,7 @@ use gmat::vehicle;
 use oxijolt::{BodySettings, Shape};
 use serde_json::{Value, json};
 
-use crate::{DT, Game, Input, Mode, REACH, STEER_FADE, STEER_TIME, Vis, pose, v3};
+use crate::{DT, Game, Input, Mode, REACH, STEER_FADE, STEER_TIME, Vis, v3};
 
 /// Where the seat's anchor (the camera's, and your hips') stands above the left seat's point:
 /// as the jeep's seat body stands, its middle 0.35 m over the cushion.
@@ -33,22 +33,6 @@ fn colour_of(name: &str) -> Value {
 }
 
 impl Game {
-    /// The v3 jeep, parked beside the v2.
-    pub(crate) fn make_beams(&mut self) {
-        let Some(slot) = self.vehs.iter().position(|v| v.model == "jeep2") else {
-            return;
-        };
-        let Some((p, r)) = pose(&self.world, self.vehs[slot].built.chassis) else {
-            return;
-        };
-        let fwd = (r * Vec3::Z).with_y(0.0).normalize_or(Vec3::Z);
-        let side = Vec3::Y.cross(fwd);
-        let at = p + side * 3.4;
-        let floor = self.floor_at(at.x, at.z, at.y + 1.5);
-        let heading = fwd.x.atan2(fwd.z);
-        self.spawn_beam("jeep3", at.with_y(floor + 0.02), heading);
-    }
-
     pub(crate) fn spawn_beam(&mut self, model: &'static str, at: Vec3, heading: f32) -> usize {
         let body = beam::jeep3(at, heading);
         let pts: Vec<f32> = body
@@ -141,6 +125,16 @@ impl Game {
         });
         self.pose_beam(car);
         car
+    }
+
+    /// Beam car `car` made again, new, at `at` facing `heading` (radians): the same points and
+    /// beams, so the page's mesh of it stays as it is and takes the new points with the next
+    /// snapshot. Not while someone drives it (the caller sees to that).
+    pub(crate) fn reset_beam(&mut self, car: usize, at: Vec3, heading: f32) {
+        // (the v3 jeep the only one so far)
+        self.beams[car].body = beam::jeep3(at, heading);
+        self.beams[car].steer = 0.0;
+        self.pose_beam(car);
     }
 
     fn seat_pose(&self, car: usize) -> (Vec3, Quat) {
