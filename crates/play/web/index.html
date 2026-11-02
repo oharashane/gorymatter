@@ -2778,8 +2778,10 @@ function render(dt) {
     } else if (me.mode === 1) {
       $('hop').hidden = true;
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
-      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + ' · left click or R shift up, right click or C down · F get out';
-      keysEl.textContent = bike ? `W ride · S brake · ${steering.replace('steer', 'lean')}` : `W throttle · S brake and reverse · ${steering} · Space hand brake${(vehicles[me.veh] || {}).model === 'police' ? ' · L siren' : ''}`;
+      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + ` · left click or R shift up, right click or C down (from first: neutral${bike ? '' : ', then reverse'}) · F get out`;
+      keysEl.textContent = `W gas · S brake · ${bike ? steering.replace('steer', 'lean') : steering}${bike ? '' : ' · Space hand brake'}${(vehicles[me.veh] || {}).model === 'police' ? ' · L siren' : ''}`;
+      // the gear you are in, always shown (W is the gas: in neutral it only revs, D-22)
+      text = me.gear < 0 ? 'R · W backs up' : me.gear === 0 ? 'N · W only revs: R or left click for first' : `gear ${me.gear}`;
       speedEl.hidden = !devOn; speedEl.innerHTML = `${Math.round(me.kmh / 1.609)} <small>mph</small>`;
     } else {
       text = 'Thrown!';

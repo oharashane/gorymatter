@@ -42,6 +42,9 @@ const STEADY: f32 = 1.2;
 const HARDEN: f32 = 0.5;
 /// The engine runs whole until shoved this far in its frame (m), and dies at the second.
 const ENGINE_OK: f32 = 0.03;
+/// How long a free engine (in neutral) takes to run most of the way to what the throttle
+/// asks, s.
+const REV_TIME: f32 = 0.35;
 const ENGINE_DEAD: f32 = 0.20;
 /// The most a person on foot pushes a body, N.
 const PERSON_PUSH: f32 = 400.0;
@@ -220,6 +223,9 @@ pub struct BeamBody {
     /// The gear in (-1 reverse, 0 neutral, 1.. forward) and the engine's speed, rpm.
     pub gear: i32,
     pub rpm: f32,
+    /// Shifted by hand (`set_gear`): the gearbox neither shifts itself nor goes to reverse
+    /// or first for the driver's asks.
+    pub manual: bool,
     /// The steer the front wheels are at, radians (left positive).
     pub steered: f32,
     touches: Vec<Touch>,
@@ -461,6 +467,7 @@ impl Builder {
             drive,
             controls: Controls::default(),
             gear: 0,
+            manual: false,
             rpm: 0.0,
             steered: 0.0,
             touches: Vec::new(),
@@ -741,9 +748,13 @@ impl BeamBody {
         self.velocity().dot(r * Vec3::Z)
     }
 
-    /// Sets the driver's asks; the gearbox goes to reverse or first when stopped.
+    /// Sets the driver's asks; the gearbox goes to reverse or first when stopped (unless it
+    /// is shifted by hand).
     pub fn set_controls(&mut self, c: Controls) {
         self.controls = c;
+        if self.manual {
+            return;
+        }
         let v = self.forward_speed();
         if c.reverse && self.gear > 0 && v < 0.5 {
             self.gear = -1;
@@ -918,7 +929,7 @@ impl BeamBody {
         let want = self.controls.steer.clamp(-1.0, 1.0) * self.drive.steer;
         let ease = (dt / 0.2).min(1.0);
         self.steered += (want - self.steered) * ease;
-        self.shift();
+        self.shift(dt);
         (0..self.wheels.len()).map(|i| self.wheel_axes(i)).collect()
     }
 
@@ -1065,20 +1076,41 @@ impl BeamBody {
         })
     }
 
-    /// The gearbox: the engine's speed from the driven wheels', and a shift past its points.
-    fn shift(&mut self) {
+    /// Puts it in `gear` (-1 reverse, 0 neutral, 1.. forward), as far as it has gears.
+    pub fn set_gear(&mut self, gear: i32) {
+        self.gear = gear.clamp(-1, self.drive.ratios.len() as i32);
+    }
+
+    /// How fast the engine would turn in `gear` at the driven wheels' speed now, rpm.
+    pub fn rpm_in(&self, gear: i32) -> f32 {
+        (self.spin() * self.ratio_of(gear)).abs() * 60.0 / std::f32::consts::TAU
+    }
+
+    /// The driven wheels' mean spin, radians a second.
+    fn spin(&self) -> f32 {
         let driven: Vec<f32> = self
             .wheels
             .iter()
             .filter(|w| w.driven)
             .map(|w| w.spin)
             .collect();
-        let spin = driven.iter().sum::<f32>() / driven.len().max(1) as f32;
-        let ratio = self.ratio();
-        let rpm = (spin * ratio).abs() * 60.0 / std::f32::consts::TAU;
+        driven.iter().sum::<f32>() / driven.len().max(1) as f32
+    }
+
+    /// The gearbox: the engine's speed from the driven wheels', and a shift past its points.
+    /// In neutral the engine turns free: the throttle runs it up toward its redline over
+    /// `REV_TIME`, and shut it falls back to idle as fast.
+    fn shift(&mut self, dt: f32) {
+        let rpm = self.rpm_in(self.gear);
+        if self.gear == 0 {
+            let d = &self.drive;
+            let want = d.idle + self.controls.throttle.clamp(0.0, 1.0) * (d.redline - d.idle);
+            self.rpm += (want - self.rpm) * (dt / REV_TIME).min(1.0);
+            return;
+        }
         self.rpm = rpm.max(self.drive.idle);
         let top = self.drive.ratios.len() as i32;
-        if self.gear > 0 {
+        if self.gear > 0 && !self.manual {
             if rpm > self.drive.shift[0] && self.gear < top {
                 self.gear += 1;
             } else if rpm < self.drive.shift[1] && self.gear > 1 {
@@ -1088,8 +1120,17 @@ impl BeamBody {
     }
 
     fn ratio(&self) -> f32 {
-        let g = match self.gear {
-            n if n > 0 => self.drive.ratios[(n - 1) as usize],
+        self.ratio_of(self.gear)
+    }
+
+    fn ratio_of(&self, gear: i32) -> f32 {
+        let g = match gear {
+            n if n > 0 => self
+                .drive
+                .ratios
+                .get((n - 1) as usize)
+                .copied()
+                .unwrap_or(0.0),
             n if n < 0 => self.drive.reverse,
             _ => 0.0,
         };
@@ -2138,6 +2179,44 @@ mod tests {
         assert!(j.stiffest(DT) < 1.5);
         assert!(fastest < 0.05);
         assert!(j.bent() < 0.01);
+    }
+
+    #[test]
+    fn jeep3_reverses() {
+        let mut w = world();
+        let mut j = jeep3(Vec3::ZERO, 0.0);
+        for _ in 0..60 {
+            j.step(&mut w, DT);
+            let _ = w.step(DT).expect("a step");
+        }
+        let mut at = Vec::new();
+        for t in 0..300 {
+            // as the game asks it: every tick
+            j.set_controls(Controls {
+                throttle: 1.0,
+                reverse: true,
+                ..Default::default()
+            });
+            j.step(&mut w, DT);
+            let _ = w.step(DT).expect("a step");
+            if t % 60 == 59 {
+                at.push((
+                    (j.forward_speed() * 3.6 * 10.0).round() / 10.0,
+                    j.gear,
+                    j.rpm.round(),
+                ));
+            }
+        }
+        let (o, _) = j.frame();
+        println!(
+            "JEEP3 reverse 5 s: (km/h, gear, rpm) each second {at:?}, at z {:+.2}",
+            o.z
+        );
+        assert!(
+            j.forward_speed() < -2.0,
+            "it went {:.2} m/s",
+            j.forward_speed()
+        );
     }
 
     #[test]

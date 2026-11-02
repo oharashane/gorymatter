@@ -9,7 +9,8 @@ use oxijolt::{BodySettings, Shape};
 use serde_json::{Value, json};
 
 use crate::{
-    DT, Game, HEIGHT, Input, Mode, PLAYER_MASS, RADIUS, REACH, STEER_FADE, STEER_TIME, Vis, v3,
+    DT, Game, HEIGHT, Input, Mode, PLAYER_MASS, RADIUS, REACH, REVERSE_BELOW, STEER_FADE,
+    STEER_TIME, Vis, paddle, presses, v3,
 };
 
 /// A crash sounds when its frame's speed changes by more than this in a tick (m/s), and not
@@ -41,6 +42,8 @@ pub(crate) struct BeamCar {
     pub bang_cool: u32,
     /// Sent off by a demo: nobody in it, its brakes stay off until this tick.
     pub coast_until: u64,
+    /// The gear its driver's paddles ask for (D-22).
+    pub want: i32,
 }
 
 fn colour_of(name: &str) -> Value {
@@ -52,7 +55,9 @@ fn colour_of(name: &str) -> Value {
 
 impl Game {
     pub(crate) fn spawn_beam(&mut self, model: &'static str, at: Vec3, heading: f32) -> usize {
-        let body = beam::jeep3(at, heading);
+        let mut body = beam::jeep3(at, heading);
+        // shifted by hand, as the other cars are, and left in neutral
+        body.manual = true;
         let pts: Vec<f32> = body
             .shape
             .iter()
@@ -163,6 +168,7 @@ impl Game {
             last_vel,
             bang_cool: 0,
             coast_until: 0,
+            want: 0,
         });
         self.pose_beam(car);
         car
@@ -174,6 +180,8 @@ impl Game {
     pub(crate) fn reset_beam(&mut self, car: usize, at: Vec3, heading: f32) {
         // (the v3 jeep the only one so far)
         self.beams[car].body = beam::jeep3(at, heading);
+        self.beams[car].body.manual = true;
+        self.beams[car].want = 0;
         self.beams[car].steer = 0.0;
         // (its jump to the bay is not a crash)
         self.beams[car].last_vel = self.beams[car].body.velocity();
@@ -322,6 +330,9 @@ impl Game {
         let id = self.players[k].id;
         self.beams[car].driver = Some(id);
         self.beams[car].steer = 0.0;
+        // in first as you get in, out of gear as you leave, as the other cars
+        self.beams[car].body.set_gear(1);
+        self.beams[car].want = 1;
         self.players[k].held = None;
         self.players[k].eye = Some(self.beams[car].seat);
         self.players[k].mode = Mode::Beam { car };
@@ -336,30 +347,35 @@ impl Game {
         let b = p + r * Vec3::new(1.5, 0.0, 0.0);
         let feet = b.with_y(self.floor_at(b.x, b.z, b.y + 1.5) + 0.2);
         self.beams[car].driver = None;
+        self.beams[car].body.set_gear(0);
+        self.beams[car].want = 0;
         self.players[k].character = self.make_character(feet);
         self.players[k].vel = Vec3::ZERO;
         self.players[k].mode = Mode::Walk;
         self.players[k].eye = None;
     }
 
-    /// The driver's keys to its throttle, brakes and wheel: the throttle held against the way
-    /// it moves brakes, held back stopped it reverses; the wheel turns over `STEER_TIME`, less
-    /// the faster it goes, as the other cars' do (D-22).
+    /// The driver's keys, as the other cars': W the gas and S the brake, the paddles the gear
+    /// (neutral revs, reverse backs); the wheel turns over `STEER_TIME`, less the faster it
+    /// goes (D-22).
     pub(crate) fn drive_beam(&mut self, k: usize, car: usize) {
         let input: Input = self.players[k].input;
+        let (ups, downs) = presses(&mut self.players[k], input);
         let c = &mut self.beams[car];
         let speed = c.body.forward_speed();
         let f = input.f.clamp(-1.0, 1.0);
-        let (throttle, brake) = if (f < 0.0 && speed > 1.0) || (f > 0.0 && speed < -1.0) {
-            (0.0, f.abs())
-        } else {
-            (f.abs(), 0.0)
-        };
-        let reverse = if speed.abs() < 0.8 {
-            f < 0.0
-        } else {
-            c.body.gear < 0
-        };
+        let (throttle, brake) = (f.max(0.0), (-f).max(0.0));
+        let was = c.body.gear;
+        let top = c.body.drive.ratios.len() as i32;
+        let redline = c.body.drive.redline;
+        let body = &c.body;
+        let gear = paddle(&mut c.want, was, ups, downs, top, -1, |n| match n {
+            n if n >= 1 => body.rpm_in(n) <= redline,
+            0 => true,
+            _ => speed.abs() < REVERSE_BELOW,
+        });
+        c.body.set_gear(gear);
+        let reverse = gear < 0;
         let target = input.s.clamp(-1.0, 1.0) / (1.0 + speed.abs() / STEER_FADE);
         let most = DT / STEER_TIME;
         c.steer += (target - c.steer).clamp(-most, most);
@@ -371,6 +387,15 @@ impl Game {
             steer: -c.steer,
             reverse,
         });
+        if gear != was {
+            let at = c.body.frame().0;
+            let id = self.players[k].id;
+            self.event(
+                "shift",
+                at,
+                json!({"by": id, "gear": gear, "up": gear > was}),
+            );
+        }
     }
 
     /// For the snapshot: the speed, engine and wheel of the beam car player `k` drives.

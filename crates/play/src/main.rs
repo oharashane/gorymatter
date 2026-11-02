@@ -79,13 +79,12 @@ const AIM_PACE: f32 = 1.8;
 /// keys to move only slightly, but more lean to that side, like rainbow six games peaking
 /// around a corner"): A and D lean you out up to `LEAN_REACH` m at the eye, the body tipped
 /// from the hips `LEAN_TIP` radians and shifted `LEAN_SHIFT` m, the eye dropping `LEAN_DROP`
-/// m; your feet go sideways at `LEAN_STEP` of the aimed pace. A wall stops the lean
-/// `LEAN_CLEAR` m short of it.
+/// m; your feet stay put (the owner, 2026-11-02: "it should only lean now, not strafe at
+/// all"). A wall stops the lean `LEAN_CLEAR` m short of it.
 const LEAN_REACH: f32 = 0.42;
 const LEAN_TIP: f32 = 0.45;
 const LEAN_SHIFT: f32 = 0.1;
 const LEAN_DROP: f32 = 0.06;
-const LEAN_STEP: f32 = 0.15;
 const LEAN_CLEAR: f32 = 0.15;
 /// The most the thing in hand swings off your look, radians; and the pistol's spread fired
 /// from the hip, radians either way.
@@ -273,6 +272,10 @@ const CAR_TORQUE: f32 = 1.8;
 const BRAKES: f32 = 2.5;
 const PANELS_HOLD: f32 = 1.5;
 const STEER_TIME: f32 = 0.4;
+/// The clutch slips with the gas shut below this share over idle (fully slipping at idle).
+const CLUTCH_SLIP: f32 = 0.5;
+/// Reverse goes in only below this speed, m/s.
+const REVERSE_BELOW: f32 = 2.0;
 const STEER_FADE: f32 = 25.0;
 /// The engine's drag with the throttle shut, at its top rpm, as a share of its most torque
 /// (in proportion below that).
@@ -420,6 +423,43 @@ struct Hello {
 /// A name as shown over a head: letters, digits, spaces and a little punctuation, trimmed, at
 /// most `NAME_MOST` characters; none if nothing is left.
 const NAME_MOST: usize = 16;
+/// Paddle presses since the last tick (up, down), and remembered for the next.
+fn presses(p: &mut Player, input: Input) -> (u32, u32) {
+    let ups = input.ups.wrapping_sub(p.ups).min(8);
+    let downs = input.downs.wrapping_sub(p.downs).min(8);
+    p.ups = input.ups;
+    p.downs = input.downs;
+    (ups, downs)
+}
+
+/// One tick of a gearbox shifted by hand (D-22): the paddles pressed move the gear asked for,
+/// up to `top` and down to `lowest`; a gear up is taken at once, a gear down once `fits` says
+/// it may be (the engine would not turn past its redline in it), so a second press at speed
+/// waits until the car has slowed enough, as a paddle box does. Returns the gear to be in.
+fn paddle(
+    want: &mut i32,
+    gear: i32,
+    ups: u32,
+    downs: u32,
+    top: i32,
+    lowest: i32,
+    fits: impl Fn(i32) -> bool,
+) -> i32 {
+    if ups > 0 {
+        *want = ((*want).max(gear) + ups as i32).min(top);
+    }
+    if downs > 0 {
+        *want = ((*want).min(gear) - downs as i32).max(lowest);
+    }
+    if *want > gear {
+        *want
+    } else if *want < gear && fits(gear - 1) {
+        gear - 1
+    } else {
+        gear
+    }
+}
+
 fn clean_name(raw: &str) -> Option<String> {
     let kept: String = raw
         .chars()
@@ -3759,8 +3799,8 @@ impl Game {
         let fwd = Vec3::new(-input.yaw.sin(), 0.0, -input.yaw.cos());
         let right = Vec3::new(-fwd.z, 0.0, fwd.x);
         let sights = input.aim && p.slot == 1 && p.gun.is_some();
-        // (down the sights A and D lean you out, your feet barely going)
-        let side = if sights { LEAN_STEP } else { 1.0 };
+        // (down the sights A and D only lean you out: your feet do not go sideways)
+        let side = if sights { 0.0 } else { 1.0 };
         let mut wish = fwd * input.f.clamp(-1.0, 1.0) + right * input.s.clamp(-1.0, 1.0) * side;
         if wish.length() > 1.0 {
             wish = wish.normalize();
@@ -5403,9 +5443,14 @@ impl Game {
         input: Input,
         shifted: &mut Option<(i32, bool)>,
     ) {
+        // W is the gas and S the brake, whatever the gear (the owner, 2026-11-02: "in neutral,
+        // W should rev and go no where. and you have to gear into reverse for W to go
+        // backwards")
+        let f = input.f.clamp(-1.0, 1.0);
+        let (gas, pedal) = (f.max(0.0), (-f).max(0.0));
         // (stopped in the auto shop's repair bay, it is held there while it is fixed, D-36:
         // in gear it would creep out)
-        let held = self.repairing.contains_key(&slot) && input.f <= 0.0;
+        let held = self.repairing.contains_key(&slot) && gas <= 0.0;
         let v = &mut self.vehs[slot];
         let speed = pose(&self.world, v.built.chassis)
             .zip(
@@ -5416,28 +5461,16 @@ impl Game {
             )
             .map(|((_, r), vel)| vel.dot(r * Vec3::Z))
             .unwrap_or(0.0);
-        let f = input.f.clamp(-1.0, 1.0);
-        // the paddles (D-22): up to the top gear, down through neutral to reverse; and for
-        // ease, held back at a standstill it goes into reverse, held forward out of it. A gear
-        // down is taken when the engine would not turn past its redline in it, so a second
-        // press at speed waits until the car has slowed enough (as a paddle box does: Jolt
-        // holds an engine at its redline, and the wheels it drives lock). The motorbike
-        // has the paddles too (the owner, 2026-11-01: "the motorcycle needs gears"), first
-        // to its top, no neutral or reverse while ridden.
+        // the paddles (D-22): up to the top gear, down through neutral to reverse (Jolt holds
+        // an engine at its redline, and the wheels it drives lock, so a gear down waits until
+        // it fits). The motorbike has them too (the owner, 2026-11-01: "the motorcycle needs
+        // gears"), down to neutral: no reverse.
         let top = v.file.gearbox.ratios.len() as i32;
         let was = v.gear;
-        let (ups, downs) = (input.ups, input.downs);
         let p = &mut self.players[k];
+        let (ups, downs) = presses(p, input);
         let bike = v.model == "motorbike";
-        if ups != p.ups {
-            v.want = (v.want.max(v.gear) + (ups.wrapping_sub(p.ups)) as i32).min(top);
-        }
-        if downs != p.downs {
-            let lowest = if bike { 1 } else { -1 };
-            v.want = (v.want.min(v.gear) - (downs.wrapping_sub(p.downs)) as i32).max(lowest);
-        }
-        p.ups = ups;
-        p.downs = downs;
+        let lowest = if bike { 0 } else { -1 };
         let (ratios, fin, radius) = (
             v.file.gearbox.ratios.clone(),
             v.file.gearbox.final_ratio,
@@ -5447,28 +5480,11 @@ impl Game {
         let rpm_in = |gear: i32| {
             speed.abs() / radius * ratios[(gear - 1) as usize] * fin * 60.0 / std::f32::consts::TAU
         };
-        if bike {
-            v.want = v.want.max(1);
-        } else if speed.abs() < 0.8 {
-            if f < 0.0 && v.gear >= 0 {
-                v.want = -1;
-            } else if f > 0.0 && v.gear <= 0 {
-                v.want = 1;
-            }
-        }
-        if v.want > v.gear {
-            v.gear = v.want;
-        } else if v.want < v.gear {
-            let next = v.gear - 1;
-            let fits = match next {
-                n if n >= 1 => rpm_in(n) <= redline,
-                0 => true,
-                _ => speed.abs() < 2.0,
-            };
-            if fits {
-                v.gear = next;
-            }
-        }
+        v.gear = paddle(&mut v.want, v.gear, ups, downs, top, lowest, |n| match n {
+            n if n >= 1 => rpm_in(n) <= redline,
+            0 => true,
+            _ => speed.abs() < REVERSE_BELOW,
+        });
         if v.gear != was {
             let _ = match v.built.vehicle {
                 Ride::Car(id) => self
@@ -5482,15 +5498,37 @@ impl Game {
             };
             *shifted = Some((v.gear, v.gear > was));
         }
-        // the throttle is the gear's to turn into forward or back; held against the way the
-        // car is moving, it brakes
-        let (forward, brake) = if (f < 0.0 && speed > 1.0) || (f > 0.0 && speed < -1.0) {
-            (0.0, f.abs())
-        } else {
-            (f.abs(), 0.0)
+        // the clutch slips with the gas shut and the engine near idle, as an automatic one
+        // does: held fast, the idling engine pushed a braked bike on at a walk; and out of
+        // gear the engine's own drag (as in gear, below) brings its revs back down (Jolt's
+        // damping alone took 5500 rpm to 4500 in a second)
+        let idle = v.file.engine.rpm[0];
+        let shaft = |w: &PhysicsWorld| match v.built.vehicle {
+            Ride::Car(id) => w.vehicle(id).map_or(idle, |c| c.engine_rpm()),
+            Ride::Bike(id) => w.vehicle(id).map_or(idle, |c| c.engine_rpm()),
         };
-        // a crushed engine gives less (D-25)
-        let forward = forward * v.engine;
+        let rpm = shaft(&self.world);
+        let clutch = if gas > 0.0 {
+            1.0
+        } else {
+            ((rpm - idle) / (CLUTCH_SLIP * idle)).clamp(0.0, 1.0)
+        };
+        let drag = (v.gear == 0 && gas <= 0.0 && rpm > idle)
+            .then(|| ENGINE_DRAG * v.file.engine.torque * (rpm / v.file.engine.rpm[1]).min(1.2));
+        let _ = match v.built.vehicle {
+            Ride::Car(id) => self.world.vehicle_mut(id).map(|mut c| {
+                let _ = c.set_gear(v.gear, clutch);
+                drag.map(|d| c.engine_torque(-d, DT))
+            }),
+            Ride::Bike(id) => self.world.vehicle_mut(id).map(|mut c| {
+                let _ = c.set_gear(v.gear, clutch);
+                drag.map(|d| c.engine_torque(-d, DT))
+            }),
+        };
+        // the gas turns the engine, the gear sends it forward or back (or nowhere, in
+        // neutral); a crushed engine gives less (D-25)
+        let forward = gas * v.engine;
+        let brake = pedal;
         // the throttle shut in a forward gear: the engine's own drag, more the faster it
         // turns, times the gear's ratio, so the lower the gear the harder it brakes (the owner,
         // 2026-11-01: a gear down is an engine brake). It brakes all four wheels evenly: put
@@ -5526,11 +5564,11 @@ impl Game {
             let target = input.s.clamp(-1.0, 1.0) * BIKE_LEAN;
             let most = BIKE_LEAN_RATE * DT;
             v.lean += (target - v.lean).clamp(-most, most);
-            v.built.cruise = (f > 0.0).then_some(BIKE_TOP_KMH / 3.6);
+            v.built.cruise = (gas > 0.0).then_some(BIKE_TOP_KMH / 3.6);
             let ride = DriverInput {
                 forward: 0.0,
                 right: v.lean,
-                brake: if held { 1.0 } else { (-f).max(0.0) },
+                brake: if held { 1.0 } else { pedal },
                 hand_brake: 0.0,
             };
             v.built.set_input(&mut self.world, ride);
@@ -8349,7 +8387,9 @@ mod tests {
             f.x.atan2(f.z).to_degrees()
         };
         let h0 = heading(&g);
-        g.players[0].input.f = -1.0;
+        // into reverse (two paddles down, through neutral) and W: S is only the brake now
+        g.players[0].input.downs += 2;
+        g.players[0].input.f = 1.0;
         for _ in 0..240 {
             g.step();
         }
@@ -10815,6 +10855,117 @@ mod tests {
             first < third * 0.85,
             "first {first:.1} m/s, third {third:.1} m/s"
         );
+    }
+
+    /// The speed along its nose (m/s) and the engine's rpm of vehicle `slot`.
+    fn speed_and_rpm(g: &Game, slot: usize) -> (f32, f32) {
+        let v = &g.vehs[slot];
+        let speed = pose(&g.world, v.built.chassis)
+            .zip(g.world.body(v.built.chassis).ok())
+            .map_or(0.0, |((_, r), b)| {
+                Vec3::from(b.linear_velocity()).dot(r * Vec3::Z)
+            });
+        let rpm = match v.built.vehicle {
+            Ride::Car(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+            Ride::Bike(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+        };
+        (speed, rpm)
+    }
+
+    /// Holds `f` for `ticks` (W 1, S -1); the speed at the end and the most rpm on the way.
+    fn hold(g: &mut Game, f: f32, ticks: usize, read: &dyn Fn(&Game) -> (f32, f32)) -> (f32, f32) {
+        g.players[0].input.f = f;
+        let mut most = 0.0f32;
+        for _ in 0..ticks {
+            g.step();
+            most = most.max(read(g).1);
+        }
+        g.players[0].input.f = 0.0;
+        (read(g).0, most)
+    }
+
+    /// The owner, 2026-11-02: "W should be the gas key, not the forward key. and S should be
+    /// the brake key not the backwards key. so in neutral, W should rev and go no where. and
+    /// you have to gear into reverse for W to go backwards." In first as you get in: W goes;
+    /// S stops it and holds it, never backing; a paddle down, neutral: W revs and it stays;
+    /// another, reverse: W backs it. The bike goes down to neutral and no further.
+    fn gas_brake_and_gears(model: &str) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        for _ in 0..60 {
+            g.step();
+        }
+        let read: Box<dyn Fn(&Game) -> (f32, f32)> = if model == "jeep3" {
+            g.enter_beam(0, 0);
+            Box::new(|g: &Game| (g.beams[0].body.forward_speed(), g.beams[0].body.rpm))
+        } else {
+            let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
+            g.enter_vehicle(0, slot).expect("in it");
+            let slot = match g.players[0].mode {
+                Mode::Drive { veh } => veh,
+                _ => panic!("not driving"),
+            };
+            Box::new(move |g: &Game| speed_and_rpm(g, slot))
+        };
+        let idle = read(&g).1;
+        let (first, _) = hold(&mut g, 1.0, 90, &*read);
+        let mut slowing = Vec::new();
+        for _ in 0..6 {
+            slowing.push((hold(&mut g, -1.0, 60, &*read).0 * 36.0).round() / 10.0);
+        }
+        let braked = read(&g).0;
+        g.players[0].input.downs += 1;
+        g.step();
+        let (neutral, revs) = hold(&mut g, 1.0, 90, &*read);
+        hold(&mut g, 0.0, 60, &*read);
+        let after = read(&g).1;
+        g.players[0].input.downs += 1;
+        g.step();
+        let (reverse, _) = hold(&mut g, 1.0, 120, &*read);
+        let gear = match g.players[0].mode {
+            Mode::Drive { veh } => g.vehs[veh].gear,
+            Mode::Beam { car } => g.beams[car].body.gear,
+            _ => 99,
+        };
+        println!(
+            "GAS {model}: first, 1.5 s of W: {:.1} km/h; S held, km/h each second {slowing:?}, {:.2} km/h; neutral, 1.5 s of W: {:.2} km/h, the engine {idle:.0} rpm idling, up to {revs:.0}, {after:.0} 1 s after; two paddles down, gear {gear}, 2 s of W: {:.1} km/h",
+            first * 3.6,
+            braked * 3.6,
+            neutral * 3.6,
+            reverse * 3.6
+        );
+        assert!(first * 3.6 > 10.0, "W in first goes");
+        assert!(
+            braked.abs() < 0.3,
+            "S stops it and holds it, it does not back"
+        );
+        assert!(neutral.abs() < 0.3, "W in neutral goes nowhere");
+        assert!(revs > idle.max(600.0) * 2.0, "W in neutral revs it");
+        assert!(after < revs * 0.7, "and it falls back");
+        if model == "motorbike" {
+            assert_eq!(gear, 0, "a bike has no reverse");
+            assert!(reverse.abs() < 0.3);
+        } else {
+            assert_eq!(gear, -1);
+            assert!(reverse * 3.6 < -4.0, "W in reverse backs it");
+        }
+    }
+
+    #[test]
+    fn gas_brake_and_gears_sedan() {
+        gas_brake_and_gears("sedan");
+    }
+
+    #[test]
+    fn gas_brake_and_gears_motorbike() {
+        gas_brake_and_gears("motorbike");
+    }
+
+    #[test]
+    fn gas_brake_and_gears_v3_jeep() {
+        gas_brake_and_gears("jeep3");
     }
 
     #[test]

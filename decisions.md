@@ -1127,3 +1127,35 @@ and trying".
 - The v3 jeep no longer parks beside the v2 on the street; the street's jeep, v2 and
   motorbikes are as they were. The middle of town is now the lot's open north half: a police
   car made after one is wrecked (D-31) stands there, at (0, 0).
+
+## D-42 — W is the gas, S the brake; gears by hand, neutral revs; leaning without a step (2026-11-02)
+
+The owner: "i think W should be the gas key, not the forward key. and S should be the brake key
+not the backwards key. so in neutral, W should rev and go no where. and you have to gear into
+reverse for W to go backwards. maybe a little wild, but i want to try it." And: "i like the
+A/D lean with the pistol, but i think it should only lean now, not strafe at all."
+
+- **Every car, the motorbike and the v3 jeep:** W is the gas and S the brake, whatever the
+  gear. The paddles (R or the left button up, C or the right button down) are the only way
+  between gears. You are in first as you get in; one down is neutral, a second is reverse
+  (taken below 2 m/s); the motorbike stops at neutral. Gone: S held at a standstill putting it
+  in reverse and W putting it back in first. That rule had a gap: between 0.8 and 1 m/s
+  forward, S was neither brake nor reverse but throttle in first, so a car crept on at about
+  1 m/s and never reversed (the owner: "reverse doesnt seem to work" in the v3 jeep).
+- **Neutral revs.** The Jolt cars' engines turn free out of gear: 1.5 s of W took the sedan
+  from 800 rpm to 5500 and the motorbike from 1000 to 9765, neither moving (0.00 km/h). Jolt's
+  own engine damping took 5500 rpm only to 4500 in the second after; the engine's drag (as in
+  gear, `ENGINE_DRAG`) is now put on the shaft out of gear with the gas shut, through the
+  vendored `engine_torque`: 2254 rpm a second after (the bike 5448). The v3 jeep's gearbox
+  (`gmat::beam`, now `manual` and `set_gear`) runs a free engine toward its redline over
+  `REV_TIME` 0.35 s: 750 to 4750 rpm, back to 964 a second after.
+- **An automatic clutch.** With the gas shut the clutch slips below 1.5 times idle
+  (`CLUTCH_SLIP`). Held fast, the idling engine pushed a fully braked motorbike on in first at
+  2 to 6 km/h for 6 s; it now stops in under 2 s and stays at 0.0.
+- Measured each (`gas_brake_and_gears_*`): first, 1.5 s of W: sedan 19.7 km/h, bike 31.2, v3
+  jeep 32.8; S then stops each and holds it (never backs); reverse, 2 s of W: sedan -24.0
+  km/h, v3 jeep -35.0.
+- The page shows the gear you are in all the time ("N · W only revs: R or left click for
+  first", "R · W backs up", "gear 3"), and the keys line reads "W gas · S brake".
+- **Down the sights, A and D only lean.** The feet no longer go sideways (they went at 0.15 of
+  the aimed pace).
