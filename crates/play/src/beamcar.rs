@@ -39,6 +39,8 @@ pub(crate) struct BeamCar {
     /// The frame's velocity last tick and the ticks until a crash sounds again.
     pub last_vel: Vec3,
     pub bang_cool: u32,
+    /// Sent off by a demo: nobody in it, its brakes stay off until this tick.
+    pub coast_until: u64,
 }
 
 fn colour_of(name: &str) -> Value {
@@ -160,6 +162,7 @@ impl Game {
             seats,
             last_vel,
             bang_cool: 0,
+            coast_until: 0,
         });
         self.pose_beam(car);
         car
@@ -174,6 +177,7 @@ impl Game {
         self.beams[car].steer = 0.0;
         // (its jump to the bay is not a crash)
         self.beams[car].last_vel = self.beams[car].body.velocity();
+        self.beams[car].coast_until = 0;
         self.beams[car].bang_cool = BANG_COOL;
         self.pose_beam(car);
     }
@@ -203,18 +207,23 @@ impl Game {
     }
 
     /// Every beam car's tick together, before Jolt's (so they crumple into each other):
-    /// parked ones with their brakes on. A crash sounds; players on foot are pushed out of
+    /// parked ones with their brakes on (unless a demo has just sent them off). A crash sounds; players on foot are pushed out of
     /// them, and thrown by one that hits them.
     pub(crate) fn step_beams(&mut self) {
         if self.beams.is_empty() {
             return;
         }
+        let tick = self.tick;
         for c in &mut self.beams {
             if c.driver.is_none() {
-                c.body.set_controls(Controls {
-                    brake: 1.0,
-                    hand: 1.0,
-                    ..Default::default()
+                c.body.set_controls(if tick >= c.coast_until {
+                    Controls {
+                        brake: 1.0,
+                        hand: 1.0,
+                        ..Default::default()
+                    }
+                } else {
+                    Controls::default()
                 });
             }
         }
@@ -224,6 +233,16 @@ impl Game {
             beam::step_all(&mut bodies, &mut self.world, DT);
         }
         for car in 0..self.beams.len() {
+            if self.beams[car].coast_until == self.tick {
+                let b = &self.beams[car].body;
+                println!(
+                    "play: the beam demo's {} (car {car}) after 4 s: bent {:.2} m, {} beams torn, its engine at {:.0}%",
+                    self.beams[car].model,
+                    b.bent(),
+                    b.broken,
+                    b.engine() * 100.0
+                );
+            }
             self.pose_beam(car);
             let c = &mut self.beams[car];
             let v = c.body.velocity();
@@ -386,6 +405,38 @@ impl Game {
         if self.beams.is_empty() || self.tick != (at * 60.0) as u64 {
             return;
         }
+        // `PLAY_BEAM_DEMO_MODE=headon`: the lot's two v3 jeeps lined up in its aisle 14 m
+        // apart, facing each other, each sent at that speed
+        if std::env::var("PLAY_BEAM_DEMO_MODE").is_ok_and(|m| m == "headon")
+            && self.beams.len() >= 2
+        {
+            let Some(bay) = self
+                .city
+                .lot
+                .as_ref()
+                .and_then(|l| l.bays.iter().find(|b| b.model == "jeep3").cloned())
+            else {
+                return;
+            };
+            let fwd = Quat::from_rotation_y(bay.heading.to_radians()) * Vec3::Z;
+            let c = Vec3::from(bay.at) + fwd * 7.5;
+            let side = Vec3::Y.cross(fwd);
+            for (car, d) in [(0usize, -side), (1, side)] {
+                let at = c - d * 7.0;
+                let floor = self.floor_at(at.x, at.z, at.y + 1.5);
+                self.reset_beam(car, at.with_y(floor + 0.02), d.x.atan2(d.z));
+                let b = &mut self.beams[car].body;
+                for n in &mut b.nodes {
+                    n.v += d * kmh / 3.6;
+                }
+                for w in &mut b.wheels {
+                    w.spin = kmh / 3.6 / w.radius;
+                }
+                self.beams[car].coast_until = self.tick + 240;
+            }
+            println!("play: the beam demo: the two v3 jeeps head on, each at {kmh} km/h");
+            return;
+        }
         let (p, r) = self.beams[0].body.frame();
         let fwd = (r * Vec3::Z).with_y(0.0).normalize_or(Vec3::Z);
         let wall = p + fwd * 9.0 + Vec3::Y * 0.9;
@@ -414,6 +465,7 @@ impl Game {
         for w in &mut b.wheels {
             w.spin = kmh / 3.6 / w.radius;
         }
+        self.beams[0].coast_until = self.tick + 240;
         println!("play: the beam demo: the v3 jeep at {kmh} km/h into a wall 9 m ahead");
     }
 }
