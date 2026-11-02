@@ -40,6 +40,11 @@ const SHORTEST: f32 = 0.3;
 const STEADY: f32 = 1.2;
 /// Work hardening: a beam's give rises by this share for each length it bends.
 const HARDEN: f32 = 0.5;
+/// The engine runs whole until shoved this far in its frame (m), and dies at the second.
+const ENGINE_OK: f32 = 0.03;
+const ENGINE_DEAD: f32 = 0.15;
+/// The most a person on foot pushes a body, N.
+const PERSON_PUSH: f32 = 400.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
@@ -114,10 +119,37 @@ struct Surface {
     dynamic: bool,
 }
 
+/// A point, or a point along one of its faces' edges (`t` of the way from `a` to `b`), on a
+/// surface of the world for the tick; `r` kept off it.
 struct Touch {
-    node: u32,
+    a: u32,
+    b: u32,
+    t: f32,
+    r: f32,
+    mu: f32,
     at: Surface,
     imp: Vec3,
+}
+
+/// A point of one body near a triangle of another, or of its own, found once a tick: kept
+/// `gap` off the side of it it was on (`side`) for the tick's substeps.
+struct Pinch {
+    pa: usize,
+    node: u32,
+    pb: usize,
+    tri: [u32; 3],
+    side: f32,
+    gap: f32,
+    mu: f32,
+}
+
+/// What [`BeamBody::shove`] did to a capsule (a player on foot): how far it was pushed out
+/// of the body, its velocity after, and how fast the body itself closed on it.
+#[derive(Clone, Copy, Debug)]
+pub struct Shove {
+    pub push: Vec3,
+    pub vel: Vec3,
+    pub closing: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -204,6 +236,18 @@ pub struct BeamBody {
     /// Solid blocks of it the rest of it cannot pass into (the engine): eight points each, the
     /// i-th at side i / 4 (+x first), height (i / 2) % 2 (low first), length i % 2 (back first).
     pub solids: Vec<[u32; 8]>,
+    /// The edges of its faces that meet the world as capsules, so a pole cannot pass between
+    /// two points.
+    pub edges: Vec<(u32, u32)>,
+    capsules: HashMap<(u32, u32), Shape>,
+    /// Its faces as triangles; what each point is beamed to; the pairs of a point and a
+    /// triangle of its own that touch as built (never pushed apart).
+    tris: Vec<[u32; 3]>,
+    links: Vec<Vec<u32>>,
+    rest_near: HashSet<(u32, u32)>,
+    /// The engine's points: how far they are shoved from where they were built is the
+    /// engine's damage.
+    pub engine_nodes: Vec<u32>,
 }
 
 /// Builds a [`BeamBody`] by name.
@@ -217,6 +261,7 @@ pub struct Builder {
     pairs: HashSet<(u32, u32)>,
     wheels: Vec<Wheel>,
     solids: Vec<[u32; 8]>,
+    engine: Vec<u32>,
 }
 
 impl Default for Builder {
@@ -237,6 +282,7 @@ impl Builder {
             pairs: HashSet::new(),
             wheels: Vec::new(),
             solids: Vec::new(),
+            engine: Vec::new(),
         }
     }
 
@@ -388,6 +434,11 @@ impl Builder {
         self.solids.push(ids);
     }
 
+    /// The engine's points (its damage is how far they are shoved).
+    pub fn engine(&mut self, ids: &[u32]) {
+        self.engine = ids.to_vec();
+    }
+
     pub fn set_mu(&mut self, id: u32, mu: f32) {
         self.nodes[id as usize].mu = mu;
     }
@@ -420,8 +471,50 @@ impl Builder {
             peak_g: 0.0,
             broken: 0,
             solids: self.solids,
+            edges: Vec::new(),
+            capsules: HashMap::new(),
+            tris: Vec::new(),
+            links: Vec::new(),
+            rest_near: HashSet::new(),
+            engine_nodes: self.engine,
         };
         body.govern(1.0 / 60.0);
+        body.tris = body.faces.iter().map(|f| f.n).collect();
+        body.links = vec![Vec::new(); body.nodes.len()];
+        for b in &body.beams {
+            body.links[b.a as usize].push(b.b);
+            body.links[b.b as usize].push(b.a);
+        }
+        // the edges: each once, between two points that collide, longer than their spheres
+        // reach across
+        let mut seen = HashSet::new();
+        for t in &body.tris {
+            for k in 0..3 {
+                let (a, c) = (t[k], t[(k + 1) % 3]);
+                let key = (a.min(c), a.max(c));
+                let (na, nc) = (body.nodes[a as usize], body.nodes[c as usize]);
+                if na.r <= 0.0 || nc.r <= 0.0 || !seen.insert(key) {
+                    continue;
+                }
+                if na.x.distance(nc.x) > (na.r + nc.r) * 1.2 {
+                    body.edges.push(key);
+                }
+            }
+        }
+        // a point already against a triangle of its own as built is left be with it
+        for i in 0..body.nodes.len() {
+            let n = body.nodes[i];
+            if n.r <= 0.0 {
+                continue;
+            }
+            for (k, t) in body.tris.iter().enumerate() {
+                if let Some((d, _, _)) = tri_near(n.x, t.map(|j| body.nodes[j as usize].x))
+                    && d.abs() < n.r + 0.01
+                {
+                    body.rest_near.insert((i as u32, k as u32));
+                }
+            }
+        }
         let place = Quat::from_rotation_y(heading);
         for n in &mut body.nodes {
             n.x = at + place * n.x;
@@ -439,6 +532,75 @@ fn g(r: RVec3) -> Vec3 {
 
 fn rv(v: Vec3) -> RVec3 {
     RVec3::new(v.x.into(), v.y.into(), v.z.into())
+}
+
+/// How far `p` stands off triangle `t` along its normal ((b - a) × (c - a), unit), and where
+/// it falls on it (barycentric), if it falls within it (a little past its edges allowed).
+fn tri_near(p: Vec3, t: [Vec3; 3]) -> Option<(f32, [f32; 3], Vec3)> {
+    let (e1, e2) = (t[1] - t[0], t[2] - t[0]);
+    let nrm = e1.cross(e2);
+    let area = nrm.length();
+    if area < 1e-8 || !area.is_finite() {
+        return None;
+    }
+    let n = nrm / area;
+    let d = p - t[0];
+    let dist = d.dot(n);
+    let q = d - n * dist;
+    let (d00, d01, d11) = (e1.dot(e1), e1.dot(e2), e2.dot(e2));
+    let (d20, d21) = (q.dot(e1), q.dot(e2));
+    let den = d00 * d11 - d01 * d01;
+    if den.abs() < 1e-12 {
+        return None;
+    }
+    let v = (d11 * d20 - d01 * d21) / den;
+    let w = (d00 * d21 - d01 * d20) / den;
+    let u = 1.0 - v - w;
+    const PAST: f32 = 0.02;
+    if u < -PAST || v < -PAST || w < -PAST {
+        return None;
+    }
+    let (u, v, w) = (u.max(0.0), v.max(0.0), w.max(0.0));
+    let sum = u + v + w;
+    Some((dist, [u / sum, v / sum, w / sum], n))
+}
+
+/// The point of triangle `t` nearest `p` (Ericson's), and its barycentric weights.
+fn tri_closest(p: Vec3, t: [Vec3; 3]) -> (Vec3, [f32; 3]) {
+    let (a, b, c) = (t[0], t[1], t[2]);
+    let (ab, ac, ap) = (b - a, c - a, p - a);
+    let (d1, d2) = (ab.dot(ap), ac.dot(ap));
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return (a, [1.0, 0.0, 0.0]);
+    }
+    let bp = p - b;
+    let (d3, d4) = (ab.dot(bp), ac.dot(bp));
+    if d3 >= 0.0 && d4 <= d3 {
+        return (b, [0.0, 1.0, 0.0]);
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        let v = d1 / (d1 - d3);
+        return (a + ab * v, [1.0 - v, v, 0.0]);
+    }
+    let cp = p - c;
+    let (d5, d6) = (ab.dot(cp), ac.dot(cp));
+    if d6 >= 0.0 && d5 <= d6 {
+        return (c, [0.0, 0.0, 1.0]);
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        let w = d2 / (d2 - d6);
+        return (a + ac * w, [1.0 - w, 0.0, w]);
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+        let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        return (b + (c - b) * w, [0.0, 1.0 - w, w]);
+    }
+    let den = 1.0 / (va + vb + vc);
+    let (v, w) = (vb * den, vc * den);
+    (a + ab * v + ac * w, [1.0 - v - w, v, w])
 }
 
 /// A body's velocity at a point, and whether it is moved by what pushes it.
@@ -632,7 +794,76 @@ impl BeamBody {
                 let p = g(h.point_on_body);
                 let (vb, dynamic) = body_at(world, h.body, p);
                 found.push(Touch {
-                    node: i as u32,
+                    a: i as u32,
+                    b: i as u32,
+                    t: 0.0,
+                    r: n.r,
+                    mu: n.mu,
+                    at: Surface {
+                        body: h.body,
+                        p,
+                        n: Vec3::from(h.normal).normalize(),
+                        vb,
+                        dynamic,
+                    },
+                    imp: Vec3::ZERO,
+                });
+            }
+        }
+        // the faces' edges, each a capsule: what lies between their points (a pole), the
+        // touch shared between the two by how near each it is
+        for k in 0..self.edges.len() {
+            let (ia, ib) = self.edges[k];
+            let (na, nb) = (self.nodes[ia as usize], self.nodes[ib as usize]);
+            let d = nb.x - na.x;
+            let len = d.length();
+            if len < 1e-3 || !len.is_finite() {
+                continue;
+            }
+            let u = d / len;
+            let r = na.r.min(nb.r);
+            let half = ((len * 0.5 * 50.0).round() / 50.0).max(0.02);
+            let key = ((half * 1000.0) as u32, (r * 1000.0).round() as u32);
+            if !self.capsules.contains_key(&key) {
+                let Ok(c) = Shape::new_capsule(half, r) else {
+                    continue;
+                };
+                self.capsules.insert(key, c);
+            }
+            let Some(shape) = self.capsules.get(&key) else {
+                continue;
+            };
+            let reach = (na.v.length().max(nb.v.length()) * dt * 1.5 + 0.03).min(3.0);
+            let q = CollideShape::new(
+                shape,
+                rv((na.x + nb.x) * 0.5),
+                Quat::from_rotation_arc(Vec3::Y, u).into(),
+            )
+            .max_separation_distance(reach);
+            let filter = if layers.is_empty() {
+                QueryFilter::new()
+            } else {
+                QueryFilter::new().object_layers(&layers)
+            };
+            let Ok(mut hits) = world.collide_shape(&q, &filter) else {
+                continue;
+            };
+            hits.retain(|h| !ignore.contains(&h.body) && Vec3::from(h.normal).length() > 0.5);
+            hits.sort_by(|a, b| b.penetration_depth.total_cmp(&a.penetration_depth));
+            for h in hits.into_iter().take(2) {
+                let p = g(h.point_on_body);
+                let t = ((p - na.x).dot(u) / len).clamp(0.0, 1.0);
+                // (at its ends its points' own spheres have it)
+                if t * len < r || (1.0 - t) * len < r {
+                    continue;
+                }
+                let (vb, dynamic) = body_at(world, h.body, p);
+                found.push(Touch {
+                    a: ia,
+                    b: ib,
+                    t,
+                    r,
+                    mu: na.mu.min(nb.mu),
                     at: Surface {
                         body: h.body,
                         p,
@@ -674,21 +905,25 @@ impl BeamBody {
         }
     }
 
-    /// One tick of `dt`: what it touches found, then [`SUBSTEPS`] substeps, then what it
-    /// pushed given back.
+    /// One tick of `dt` of this body alone (see [`step_all`]).
     pub fn step(&mut self, world: &mut PhysicsWorld, dt: f32) {
+        step_all(&mut [self], world, dt);
+    }
+
+    /// The tick's start: what it touches found, the wheel eased, the gear chosen; the
+    /// wheels' axes for the substeps.
+    fn begin(&mut self, world: &PhysicsWorld, dt: f32) -> Vec<(Vec3, Vec3, Vec3)> {
         self.find(world, dt);
         // steering eases to the ask in about a fifth of a second
         let want = self.controls.steer.clamp(-1.0, 1.0) * self.drive.steer;
         let ease = (dt / 0.2).min(1.0);
         self.steered += (want - self.steered) * ease;
         self.shift();
-        let h = dt / SUBSTEPS as f32;
-        let axes: Vec<(Vec3, Vec3, Vec3)> =
-            (0..self.wheels.len()).map(|i| self.wheel_axes(i)).collect();
-        for s in 0..SUBSTEPS {
-            self.substep(h, (s + 1) as f32 * h, &axes);
-        }
+        (0..self.wheels.len()).map(|i| self.wheel_axes(i)).collect()
+    }
+
+    /// The tick's end: what it pushed given back to the world's bodies.
+    fn end(&mut self, world: &mut PhysicsWorld, dt: f32) {
         for t in &self.touches {
             if t.at.dynamic && t.imp.length_squared() > 0.0 {
                 if let Ok(mut b) = world.body_mut(t.at.body) {
@@ -712,6 +947,122 @@ impl BeamBody {
             self.peak_g = self.peak_g.max(gs);
         }
         self.last_vel = v;
+    }
+
+    /// How well its engine runs, 0..1: whole until it is shoved `ENGINE_OK` m from where it
+    /// was built in its frame, dead at `ENGINE_DEAD` (shoved into the firewall, its mounts
+    /// torn).
+    pub fn engine(&self) -> f32 {
+        if self.engine_nodes.is_empty() {
+            return 1.0;
+        }
+        let pts = self.local_points();
+        let n = self.engine_nodes.len() as f32;
+        let now: Vec3 = self
+            .engine_nodes
+            .iter()
+            .map(|&i| pts[i as usize])
+            .sum::<Vec3>()
+            / n;
+        let built: Vec3 = self
+            .engine_nodes
+            .iter()
+            .map(|&i| self.shape[i as usize])
+            .sum::<Vec3>()
+            / n;
+        let shoved = now.distance(built);
+        let t = ((shoved - ENGINE_OK) / (ENGINE_DEAD - ENGINE_OK)).clamp(0.0, 1.0);
+        1.0 - t * t * (3.0 - 2.0 * t)
+    }
+
+    /// Its points' box (low and high corners), grown by `pad`.
+    pub fn bounds(&self, pad: f32) -> (Vec3, Vec3) {
+        let mut lo = Vec3::splat(f32::INFINITY);
+        let mut hi = Vec3::splat(f32::NEG_INFINITY);
+        for n in &self.nodes {
+            if n.x.is_finite() {
+                lo = lo.min(n.x - Vec3::splat(n.r));
+                hi = hi.max(n.x + Vec3::splat(n.r));
+            }
+        }
+        (lo - Vec3::splat(pad), hi + Vec3::splat(pad))
+    }
+
+    /// A capsule from `a` to `b`, radius `r` (a player on foot, of mass `m`, moving at `v`),
+    /// pushed out of its faces; what it closed on it with given to it, and as much given
+    /// back to the body's points. None if it does not touch.
+    pub fn shove(&mut self, a: Vec3, b: Vec3, r: f32, m: f32, v: Vec3, dt: f32) -> Option<Shove> {
+        let (lo, hi) = self.bounds(r);
+        let (clo, chi) = (a.min(b), a.max(b));
+        if chi.cmplt(lo).any() || clo.cmpgt(hi).any() {
+            return None;
+        }
+        let len = a.distance(b);
+        let samples = ((len / (r * 0.75)).ceil() as usize).max(1);
+        let mut push = Vec3::ZERO;
+        let mut deepest: Option<(f32, Vec3, usize, [f32; 3])> = None;
+        // a few passes: pushed out of one face into another, out of that too
+        for _ in 0..3 {
+            let mut moved = false;
+            for (k, t) in self.tris.iter().enumerate() {
+                let x = t.map(|j| self.nodes[j as usize].x);
+                for s in 0..=samples {
+                    let p = a + push + (b - a) * (s as f32 / samples as f32);
+                    let (q, w) = tri_closest(p, x);
+                    let d = p - q;
+                    let dist = d.length();
+                    if dist >= r {
+                        continue;
+                    }
+                    let n = if dist > 1e-4 {
+                        d / dist
+                    } else {
+                        let f = (x[1] - x[0]).cross(x[2] - x[0]).normalize_or(Vec3::Y);
+                        let mid = (a + b) * 0.5 + push;
+                        f * (mid - q).dot(f).signum()
+                    };
+                    let pen = r - dist;
+                    push += n * pen;
+                    moved = true;
+                    if deepest.is_none_or(|(dp, ..)| pen > dp) {
+                        deepest = Some((pen, n, k, w));
+                    }
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+        let (_, n, k, w) = deepest?;
+        let t = self.tris[k];
+        let vs: Vec3 = (0..3).map(|i| self.nodes[t[i] as usize].v * w[i]).sum();
+        let closing = (vs - v).dot(n);
+        let mut vel = v;
+        if closing > 0.0 {
+            // the body's points and the capsule share the push as their masses do; what the
+            // capsule brings by its own walking given the body as a person can push (no more
+            // than `PERSON_PUSH` N), what the body brings taken whole
+            let ms: f32 = 1.0
+                / (0..3)
+                    .map(|i| w[i] * w[i] / self.nodes[t[i] as usize].m)
+                    .sum::<f32>();
+            let share = (m * ms) / (m + ms);
+            let j = closing * share;
+            vel += n * (j / m);
+            let by_body = vs.dot(n).clamp(0.0, closing) * share;
+            let by_capsule = (j - by_body).min(PERSON_PUSH * dt);
+            let jb = by_body + by_capsule;
+            for i in 0..3 {
+                let node = &mut self.nodes[t[i] as usize];
+                node.v -= n * (jb * w[i] / node.m);
+            }
+        }
+        Some(Shove {
+            push,
+            vel,
+            // (what the body brings: walking into it is not being hit by it)
+            closing: (vs.dot(n) - v.dot(n).max(0.0)).clamp(0.0, closing.max(0.0)),
+        })
     }
 
     /// The gearbox: the engine's speed from the driven wheels', and a shift past its points.
@@ -755,9 +1106,9 @@ impl BeamBody {
         d.torque * (0.75 + 0.25 * (t * std::f32::consts::PI).sin())
     }
 
-    fn substep(&mut self, h: f32, since: f32, axes: &[(Vec3, Vec3, Vec3)]) {
+    fn substep(&mut self, h: f32, since: f32, axes: &[(Vec3, Vec3, Vec3)], engine: f32) {
         let total: f32 = self.mass();
-        let torque = self.torque() * self.controls.throttle.clamp(0.0, 1.0);
+        let torque = self.torque() * self.controls.throttle.clamp(0.0, 1.0) * engine;
         let ratio = self.ratio();
         let driven = self.wheels.iter().filter(|w| w.driven).count().max(1) as f32;
         let brake = self.controls.brake.clamp(0.0, 1.0) * self.drive.brake;
@@ -870,29 +1221,48 @@ impl BeamBody {
         }
         // what they touch: a plane each, moving with its body
         for t in &mut self.touches {
-            let n = &mut nodes[t.node as usize];
+            let (ia, ib) = (t.a as usize, t.b as usize);
+            let (wa, wb) = if ia == ib {
+                (1.0, 0.0)
+            } else {
+                (1.0 - t.t, t.t)
+            };
+            let (ma, mb) = (nodes[ia].m, nodes[ib].m);
+            let x = nodes[ia].x * wa + nodes[ib].x * wb;
             let p = t.at.p + t.at.vb * since;
-            let s = (n.x - p).dot(t.at.n) - n.r;
+            let n = t.at.n;
+            let s = (x - p).dot(n) - t.r;
             if s >= 0.0 {
                 continue;
             }
-            n.x += t.at.n * -s;
-            let rel = n.v - t.at.vb;
-            let un = rel.dot(t.at.n);
+            // (the share each point takes of it: what a push at that place moves it)
+            let k = wa * wa / ma + if ia == ib { 0.0 } else { wb * wb / mb };
+            let lam = -s / k;
+            nodes[ia].x += n * (lam * wa / ma);
+            if ia != ib {
+                nodes[ib].x += n * (lam * wb / mb);
+            }
+            let v = nodes[ia].v * wa + nodes[ib].v * wb;
+            let rel = v - t.at.vb;
+            let un = rel.dot(n);
             if un >= 0.0 {
                 continue;
             }
-            let ut = rel - t.at.n * un;
+            let j = -un / k;
+            let ut = rel - n * un;
             let utl = ut.length();
-            let dvt = (n.mu * -un).min(utl);
-            let dv = t.at.n * -un
+            let jt = (t.mu * j).min(utl / k);
+            let imp = n * j
                 - if utl > 1e-6 {
-                    ut / utl * dvt
+                    ut / utl * jt
                 } else {
                     Vec3::ZERO
                 };
-            n.v += dv;
-            t.imp += dv * n.m;
+            nodes[ia].v += imp * (wa / ma);
+            if ia != ib {
+                nodes[ib].v += imp * (wb / mb);
+            }
+            t.imp += imp;
         }
         self.solid_push();
     }
@@ -969,6 +1339,159 @@ impl BeamBody {
     }
 }
 
+/// One tick of `dt` for every beam body together: each finds what of the world it touches,
+/// then each point near a triangle of another body, or of its own, is found; then
+/// [`SUBSTEPS`] substeps, each body's own, then those points kept off those triangles; then
+/// what each pushed given back to the world.
+pub fn step_all(bodies: &mut [&mut BeamBody], world: &mut PhysicsWorld, dt: f32) {
+    let axes: Vec<Vec<(Vec3, Vec3, Vec3)>> =
+        bodies.iter_mut().map(|b| b.begin(world, dt)).collect();
+    let engines: Vec<f32> = bodies.iter().map(|b| b.engine()).collect();
+    let pinches = pinches(bodies, dt);
+    let h = dt / SUBSTEPS as f32;
+    for s in 0..SUBSTEPS {
+        for (i, b) in bodies.iter_mut().enumerate() {
+            b.substep(h, (s + 1) as f32 * h, &axes[i], engines[i]);
+        }
+        for p in &pinches {
+            pinch(bodies, p);
+        }
+    }
+    for b in bodies.iter_mut() {
+        b.end(world, dt);
+    }
+}
+
+/// Every point near a triangle it may not pass: of another body, or of its own not beamed
+/// to it nor touching it as built.
+fn pinches(bodies: &[&mut BeamBody], dt: f32) -> Vec<Pinch> {
+    let mut out = Vec::new();
+    let boxes: Vec<(Vec3, Vec3)> = bodies.iter().map(|b| b.bounds(0.5)).collect();
+    for pb in 0..bodies.len() {
+        let tb = &bodies[pb];
+        // each triangle's box this tick, and its points' mean velocity
+        let tris: Vec<([Vec3; 3], Vec3, Vec3, Vec3)> = tb
+            .tris
+            .iter()
+            .map(|t| {
+                let x = t.map(|j| tb.nodes[j as usize].x);
+                let v = t.iter().map(|&j| tb.nodes[j as usize].v).sum::<Vec3>() / 3.0;
+                (x, x[0].min(x[1]).min(x[2]), x[0].max(x[1]).max(x[2]), v)
+            })
+            .collect();
+        for pa in 0..bodies.len() {
+            let (alo, ahi) = boxes[pa];
+            let (blo, bhi) = boxes[pb];
+            if pa != pb && (ahi.cmplt(blo).any() || alo.cmpgt(bhi).any()) {
+                continue;
+            }
+            let na = &bodies[pa];
+            for i in 0..na.nodes.len() {
+                let n = na.nodes[i];
+                if n.r <= 0.0 || !n.x.is_finite() {
+                    continue;
+                }
+                for (k, &(x, lo, hi, vt)) in tris.iter().enumerate() {
+                    let reach = n.r + (n.v - vt).length() * dt * 1.5 + 0.02;
+                    if (n.x + Vec3::splat(reach)).cmplt(lo).any()
+                        || (n.x - Vec3::splat(reach)).cmpgt(hi).any()
+                    {
+                        continue;
+                    }
+                    let t = tb.tris[k];
+                    if pa == pb {
+                        let iu = i as u32;
+                        if t.contains(&iu)
+                            || t.iter().any(|j| na.links[i].contains(j))
+                            || na.rest_near.contains(&(iu, k as u32))
+                        {
+                            continue;
+                        }
+                    }
+                    let Some((d, _, nrm)) = tri_near(n.x, x) else {
+                        continue;
+                    };
+                    if d.abs() > reach {
+                        continue;
+                    }
+                    let side = if d.abs() > 1e-4 {
+                        d.signum()
+                    } else {
+                        -(n.v - vt).dot(nrm).signum()
+                    };
+                    out.push(Pinch {
+                        pa,
+                        node: i as u32,
+                        pb,
+                        tri: t,
+                        side,
+                        gap: n.r,
+                        mu: n.mu,
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A point kept `gap` off its triangle's side, the push shared between it and the
+/// triangle's three points as their masses and where it touches say.
+fn pinch(bodies: &mut [&mut BeamBody], p: &Pinch) -> bool {
+    let get = |b: &BeamBody, i: u32| {
+        let n = &b.nodes[i as usize];
+        (n.x, n.v, n.m)
+    };
+    let (xp, vp, mp) = get(bodies[p.pa], p.node);
+    let tv: [(Vec3, Vec3, f32); 3] = p.tri.map(|j| get(bodies[p.pb], j));
+    let Some((d, w, nrm)) = tri_near(xp, tv.map(|t| t.0)) else {
+        return false;
+    };
+    let n = nrm * p.side;
+    let dist = d * p.side;
+    // (through it by more than its gap and more: it is lost, not yanked back)
+    if dist >= p.gap || dist < -(p.gap + 0.15) {
+        return false;
+    }
+    let k = 1.0 / mp + (0..3).map(|i| w[i] * w[i] / tv[i].2).sum::<f32>();
+    let lam = (p.gap - dist) / k;
+    let mut dx = [Vec3::ZERO; 4];
+    let mut dv = [Vec3::ZERO; 4];
+    dx[0] = n * (lam / mp);
+    for i in 0..3 {
+        dx[i + 1] = -n * (lam * w[i] / tv[i].2);
+    }
+    let vt: Vec3 = (0..3).map(|i| tv[i].1 * w[i]).sum();
+    let rel = vp - vt;
+    let un = rel.dot(n);
+    if un < 0.0 {
+        let j = -un / k;
+        let ut = rel - n * un;
+        let utl = ut.length();
+        let jt = (p.mu * j).min(utl / k);
+        let imp = n * j
+            - if utl > 1e-6 {
+                ut / utl * jt
+            } else {
+                Vec3::ZERO
+            };
+        dv[0] = imp / mp;
+        for i in 0..3 {
+            dv[i + 1] = -imp * (w[i] / tv[i].2);
+        }
+    }
+    let mut apply = |b: usize, i: u32, k: usize| {
+        let node = &mut bodies[b].nodes[i as usize];
+        node.x += dx[k];
+        node.v += dv[k];
+    };
+    apply(p.pa, p.node, 0);
+    for i in 0..3 {
+        apply(p.pb, p.tri[i], i + 1);
+    }
+    true
+}
+
 /// The materials of the v3 jeep, by part.
 pub mod stuff {
     use super::Stuff;
@@ -991,7 +1514,9 @@ pub mod stuff {
     pub const GRILLE: Stuff = s(1.0e6, 250.0, 12.0e3, 60.0e3);
     pub const BUMPER: Stuff = s(3.0e6, 400.0, 40.0e3, 250.0e3);
     pub const ENGINE: Stuff = s(6.0e6, 2500.0, f32::INFINITY, f32::INFINITY);
-    pub const ENGINE_MOUNT: Stuff = s(2.0e6, 500.0, 50.0e3, 160.0e3);
+    /// (half what they were once the nose's parts stacked against each other instead of
+    /// passing through: the engine stood its ground and the nose crushed 0.28 m at 50 km/h)
+    pub const ENGINE_MOUNT: Stuff = s(2.0e6, 500.0, 25.0e3, 80.0e3);
     pub const AXLE: Stuff = s(6.0e6, 2500.0, 250.0e3, f32::INFINITY);
     pub const LINK: Stuff = s(4.0e6, 2000.0, 70.0e3, 220.0e3);
     pub const CAGE: Stuff = s(3.0e6, 400.0, 60.0e3, 300.0e3);
@@ -1370,6 +1895,7 @@ pub fn jeep3(at: Vec3, heading: f32) -> BeamBody {
         }
     }
     b.block(&eng, ENGINE);
+    b.engine(&eng);
     // (and solid: the bonnet folded down through it, the engine standing up out of the fold)
     b.solid([
         eng[0], eng[1], eng[2], eng[3], eng[4], eng[5], eng[6], eng[7],
@@ -1754,7 +2280,302 @@ mod tests {
             j.bent(),
             j.broken,
         );
+        let zs: Vec<String> = [
+            "bf1lo", "bf1lb", "gll", "ghl", "e001", "e000", "tfl0", "rtl0", "rtl1", "rtl2", "rtl3",
+            "hofl", "h21",
+        ]
+        .iter()
+        .map(|n| {
+            format!(
+                "{n} {:.2}/{:.2}",
+                local(&j, n).z,
+                j.shape[j.names[*n] as usize].z
+            )
+        })
+        .collect();
+        println!(
+            "JEEP3 {kmh} km/h, z now/built: {}; engine runs {:.2}",
+            zs.join(", "),
+            j.engine()
+        );
         assert!(j.nodes.iter().all(|n| n.x.is_finite()));
+    }
+
+    /// A jeep3 stood a second, then sent at `kmh` along its forward.
+    fn settled(w: &mut PhysicsWorld, at: Vec3, heading: f32) -> BeamBody {
+        let mut j = jeep3(at, heading);
+        j.set_controls(Controls {
+            brake: 1.0,
+            hand: 1.0,
+            ..Default::default()
+        });
+        for _ in 0..60 {
+            j.step(w, DT);
+            let _ = w.step(DT).expect("a step");
+        }
+        j.set_controls(Controls::default());
+        j
+    }
+
+    fn send(j: &mut BeamBody, kmh: f32) {
+        let (_, r) = j.frame();
+        let v = (r * Vec3::Z).with_y(0.0).normalize() * kmh / 3.6;
+        for n in &mut j.nodes {
+            n.v += v;
+        }
+        for wh in &mut j.wheels {
+            wh.spin = kmh / 3.6 / wh.radius;
+        }
+        j.peak_g = 0.0;
+    }
+
+    fn pole(w: &mut PhysicsWorld, x: f32, z: f32, r: f32) {
+        let s = Shape::new_cylinder(2.0, r).expect("a cylinder");
+        w.create_body(
+            &s,
+            &BodySettings::new_static().position(RVec3::new(x.into(), 2.0, z.into())),
+        )
+        .expect("a pole");
+    }
+
+    /// Into a lamppost 0.12 m across its radius, dead in the middle of its nose, where its
+    /// bumper's points stand 0.84 m apart; and the same with its faces' edges left out.
+    #[test]
+    fn jeep3_into_a_pole() {
+        for (kmh, edges) in [(30.0, true), (30.0, false), (50.0, true)] {
+            let mut w = world();
+            let mut j = settled(&mut w, Vec3::ZERO, 0.0);
+            if !edges {
+                j.edges.clear();
+            }
+            pole(&mut w, 0.0, 4.5, 0.12);
+            let bumper0 = (local(&j, "bf1lo") + local(&j, "bf2lo")) * 0.5;
+            send(&mut j, kmh);
+            let mut stopped = None;
+            let mut deepest = f32::MIN;
+            for t in 0..240 {
+                j.step(&mut w, DT);
+                let _ = w.step(DT).expect("a step");
+                if stopped.is_none() && j.forward_speed() < 0.5 {
+                    stopped = Some(t as f32 * DT);
+                }
+                // the pole in its frame: how far behind where its bumper was built
+                let (o, r) = j.frame();
+                let pole_in = r.inverse() * (Vec3::new(0.0, 0.5, 4.5) - o);
+                deepest = deepest.max(bumper0.z - pole_in.z + 0.12);
+            }
+            println!(
+                "JEEP3 into a pole at {kmh} km/h, edges {edges}: the pole's face {:.2} m into it at most (from the bumper's front as built; the engine's front is {:.2} m in, the front axle {:.2}), {:.1} km/h after, stopped {}, engine runs {:.2}, bent {:.2} m, {} beams broken",
+                deepest,
+                bumper0.z - j.shape[j.names["e001"] as usize].z,
+                bumper0.z - j.shape[j.names["daf"] as usize].z,
+                j.forward_speed() * 3.6,
+                stopped.map_or("no".to_string(), |s| format!("{s:.2} s in")),
+                j.engine(),
+                j.bent(),
+                j.broken
+            );
+            assert!(j.nodes.iter().all(|n| n.x.is_finite()));
+            if edges {
+                assert!(j.forward_speed() < 2.0, "it went through the pole");
+            }
+        }
+    }
+
+    /// Into a wall that meets only its left 40% at 50 km/h.
+    #[test]
+    fn jeep3_offset_into_a_wall_at_50() {
+        let mut w = world();
+        let mut j = settled(&mut w, Vec3::ZERO, 0.0);
+        let s = Shape::new_box(oxijolt::Vec3::new(1.5, 1.5, 0.5)).expect("a box");
+        // (its left side is +x, 0.88 m out: 40% of its 1.76 m)
+        w.create_body(
+            &s,
+            &BodySettings::new_static().position(RVec3::new(0.18 + 1.5, 1.5, 5.0)),
+        )
+        .expect("a wall");
+        let (_, r0) = j.frame();
+        send(&mut j, 50.0);
+        for _ in 0..240 {
+            j.step(&mut w, DT);
+            let _ = w.step(DT).expect("a step");
+        }
+        let (_, r) = j.frame();
+        let yaw = (r0 * Vec3::Z)
+            .with_y(0.0)
+            .angle_between((r * Vec3::Z).with_y(0.0))
+            .to_degrees();
+        let wb = |s: &str| j.at(&format!("hof{s}")).distance(j.at(&format!("hor{s}")));
+        let toe = (r.inverse() * (j.at("hofl") - j.at("hofr")))
+            .with_y(0.0)
+            .angle_between(Vec3::X)
+            .to_degrees();
+        println!(
+            "JEEP3 offset 40% into a wall at 50 km/h: left nose {:.2} m back, right {:.2} m, turned {yaw:.0}°, wheelbase left {:.3} right {:.3} m (2.10 built), front axle turned {toe:.1}°, engine runs {:.2}, bent {:.2} m, {} beams broken",
+            -moved(&j, "bf0lo").z,
+            -moved(&j, "bf3lo").z,
+            wb("l"),
+            wb("r"),
+            j.engine(),
+            j.bent(),
+            j.broken
+        );
+        assert!(j.nodes.iter().all(|n| n.x.is_finite()));
+    }
+
+    /// Two of them head on, each at `kmh`.
+    #[test]
+    fn two_jeep3s_head_on() {
+        for kmh in [30.0f32, 50.0] {
+            let mut w = world();
+            let mut a = settled(&mut w, Vec3::ZERO, 0.0);
+            let mut b = settled(&mut w, Vec3::new(0.0, 0.0, 8.0), std::f32::consts::PI);
+            let (na, nb) = (
+                (local(&a, "bf1lo") + local(&a, "bf2lo")) * 0.5,
+                (local(&b, "bf1lo") + local(&b, "bf2lo")) * 0.5,
+            );
+            send(&mut a, kmh);
+            send(&mut b, kmh);
+            let t0 = Instant::now();
+            let mut deepest = 0.0f32;
+            for _ in 0..240 {
+                step_all(&mut [&mut a, &mut b], &mut w, DT);
+                let _ = w.step(DT).expect("a step");
+                // how far a's frontmost point is past b's frontmost, along the road
+                let fa = a.nodes.iter().map(|n| n.x.z).fold(f32::MIN, f32::max);
+                let fb = b.nodes.iter().map(|n| n.x.z).fold(f32::MAX, f32::min);
+                deepest = deepest.max(fa - fb);
+            }
+            let ms = t0.elapsed().as_secs_f32() * 1000.0 / 240.0;
+            let crush =
+                |j: &BeamBody, n0: Vec3| n0.z - ((local(j, "bf1lo") + local(j, "bf2lo")) * 0.5).z;
+            println!(
+                "JEEP3 x2 head on, each at {kmh} km/h: noses {:.2} and {:.2} m shorter, engines run {:.2} {:.2}, speeds after {:.1} {:.1} km/h, fronts overlapped {deepest:.2} m at most, peak {:.0} {:.0} g, bent {:.2} {:.2} m, {} {} broken, {ms:.3} ms a tick for both",
+                crush(&a, na),
+                crush(&b, nb),
+                a.engine(),
+                b.engine(),
+                a.forward_speed() * 3.6,
+                b.forward_speed() * 3.6,
+                a.peak_g,
+                b.peak_g,
+                a.bent(),
+                b.bent(),
+                a.broken,
+                b.broken
+            );
+            assert!(a.nodes.iter().chain(&b.nodes).all(|n| n.x.is_finite()));
+            assert!(deepest < 1.0, "one went through the other");
+        }
+    }
+
+    /// One at 40 km/h into the other's side, standing broadside.
+    #[test]
+    fn jeep3_t_bone() {
+        let mut w = world();
+        let mut a = settled(&mut w, Vec3::ZERO, 0.0);
+        // b's middle 5 m ahead, facing +x: its right side toward a
+        let mut b = settled(
+            &mut w,
+            Vec3::new(0.0, 0.0, 5.0),
+            std::f32::consts::FRAC_PI_2,
+        );
+        // (facing +x, b's left, +x in its frame, is toward a)
+        let side0: Vec<f32> = ["tfl1", "tfl2", "ttl1", "ttl2"]
+            .iter()
+            .map(|n| local(&b, n).x)
+            .collect();
+        send(&mut a, 40.0);
+        let mut through = false;
+        for t in 0..240 {
+            step_all(&mut [&mut a, &mut b], &mut w, DT);
+            let _ = w.step(DT).expect("a step");
+            // a's nose past b's right (far) side
+            let (ob, rb) = b.frame();
+            let far = a.nodes.iter().any(|n| (rb.inverse() * (n.x - ob)).x < -0.9);
+            through |= far;
+            if t % 6 == 0 && t < 60 {
+                println!(
+                    "TBONE t {t}: a {:.1} km/h at z {:.2}, b {:.1} km/h, a's front z {:.2}",
+                    a.forward_speed() * 3.6,
+                    a.frame().0.z,
+                    b.velocity().length() * 3.6,
+                    a.nodes.iter().map(|n| n.x.z).fold(f32::MIN, f32::max)
+                );
+            }
+        }
+        let intrusion: Vec<String> = ["tfl1", "tfl2", "ttl1", "ttl2"]
+            .iter()
+            .zip(&side0)
+            .map(|(n, x0)| format!("{n} {:.2}", x0 - local(&b, n).x))
+            .collect();
+        let vb = b.velocity();
+        println!(
+            "JEEP3 T-bone at 40 km/h: the struck side in by {} m, the striker's nose {:.2} m shorter, the struck one moving {:.1} km/h after, through it {through}, bent {:.2} / {:.2} m",
+            intrusion.join(", "),
+            -moved(&a, "bf1lo").z,
+            vb.length() * 3.6,
+            a.bent(),
+            b.bent()
+        );
+        assert!(!through);
+    }
+
+    /// A player on foot (a capsule 1.8 m tall, 0.3 m round, 75 kg) stood in its way at 20
+    /// km/h; then one walking into it parked.
+    #[test]
+    fn jeep3_shoves_a_player() {
+        let mut w = world();
+        let mut j = settled(&mut w, Vec3::ZERO, 0.0);
+        let (r, h, m) = (0.3f32, 1.8f32, 75.0f32);
+        let mut feet = Vec3::new(0.0, 0.0, 4.0);
+        let mut v = Vec3::ZERO;
+        send(&mut j, 20.0);
+        let mut hit = 0.0f32;
+        let mut inside = 0.0f32;
+        for _ in 0..120 {
+            j.step(&mut w, DT);
+            let _ = w.step(DT).expect("a step");
+            feet += v * DT;
+            v.y = 0.0;
+            let (a, b) = (feet + Vec3::Y * r, feet + Vec3::Y * (h - r));
+            if let Some(s) = j.shove(a, b, r, m, v, DT) {
+                hit = hit.max(s.closing);
+                feet += s.push;
+                v = s.vel;
+                inside = inside.max(s.push.length());
+            }
+        }
+        println!(
+            "JEEP3 hit a player at 20 km/h: closing {hit:.1} m/s, the player going {:.1} km/h after, the jeep {:.1} km/h, deepest push out {inside:.2} m in a tick",
+            v.length() * 3.6,
+            j.forward_speed() * 3.6
+        );
+        assert!(hit > 4.0);
+        assert!(v.z * 3.6 > 15.0);
+        // walking into it parked, at 1.5 m/s for 3 s from beside its door
+        let mut w = world();
+        let mut j = settled(&mut w, Vec3::ZERO, 0.0);
+        let (o, _) = j.frame();
+        let mut feet = Vec3::new(o.x + 2.0, 0.0, o.z);
+        let mut closest = f32::MAX;
+        for _ in 0..180 {
+            j.step(&mut w, DT);
+            let _ = w.step(DT).expect("a step");
+            let v = Vec3::new(-1.5, 0.0, 0.0);
+            feet += v * DT;
+            let (a, b) = (feet + Vec3::Y * r, feet + Vec3::Y * (h - r));
+            if let Some(s) = j.shove(a, b, r, m, v, DT) {
+                feet += s.push;
+            }
+            closest = closest.min(feet.x - o.x);
+        }
+        let (o2, _) = j.frame();
+        println!(
+            "JEEP3 walked into parked: the player's middle came within {closest:.2} m of its middle (its side 0.78 out), it moved {:.3} m",
+            o2.distance(o)
+        );
+        assert!(closest > 0.78);
     }
 
     #[test]

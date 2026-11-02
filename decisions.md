@@ -1043,3 +1043,40 @@ further, trying different things. the goal isn't a full beamng car, but maybe a 
   beam cars meet yet; nothing of it but the engine is solid to the rest of it; its engine does
   not lose power when crushed; the shop's terminal cannot build one.
 
+
+## D-40 — The v3 jeep meets itself, other beam cars, poles and people (2026-11-02)
+
+The owner: "haven't tested jeep3 yet but yes let's work on all those things" (D-39's not yet).
+
+- **Its faces meet its own points and another beam car's.** Once a tick each point that
+  collides finds the triangles near it, of another beam car or of its own (not one it is beamed
+  to, nor one it lay against as built); for the tick's substeps it is kept its radius off the
+  side it was on, the push shared between it and the triangle's three points by their masses
+  and where on the triangle it presses, with friction. Beam cars are stepped together
+  (`beam::step_all`), so two crumple into each other.
+- **Its faces' edges meet the world** as capsules (once a tick, as its points do as spheres), so
+  a pole cannot pass between two points: the bumper's middle points stand 0.84 m apart.
+- **Players on foot are pushed out of it**, a capsule against its triangles each tick; a person
+  pushes it with at most 400 N; one it closes on faster than 3 m/s is thrown as the other cars
+  throw you.
+- **Its engine is hurt by being shoved**: whole until it has moved 3 cm in the frame, dead at
+  15 cm; its torque goes with it, and the page smokes it as the other cars' engines.
+- **Changed to suit**: once the nose's parts stacked against each other instead of passing
+  through (the bumper had slid under the engine), the engine stood its ground on its mounts and
+  the nose crushed only 0.28 m at 50 km/h. The engine mounts were halved (bend at 25 kN, tear at
+  80 kN).
+- **Measured** (`gmat` and `play` tests). Into a wall at 30 km/h: the nose 0.29 m shorter, the
+  engine 0.01 m back, stopped in 0.09 s (10 g on average); at 50 km/h: 0.51 m shorter, the engine
+  0.13 m back (it runs at 0.2 or less), the front wheels 0.08 and 0.04 m back, 0.08 s (18 g).
+  40% of its front into a wall at 50 km/h: the left of its nose 0.78 m back, the left front wheel
+  0.42 m back, the front axle turned 4°, turned 10°, the engine dead, 9 beams torn. A 0.24 m pole
+  dead in the middle at 30 km/h stops 0.26 m into the nose (1.06 m, past the front axle, without
+  the edges); at 50 km/h, 0.48 m. Two head on, each at 30 km/h: noses 0.19 and 0.18 m shorter; at
+  50 each, 0.52 and 0.43 m, both engines dead. One into the other's side at 40 km/h: its bumper
+  meets the other's frame rails just under its tub, and shoves it sideways at 24 km/h without
+  denting its side. A player walking into its side stops there (your middle 1.07 m from its,
+  its side 0.78 out); driven into you at 32 km/h, you are thrown at 46 km/h. Standing, driving
+  and steering are as in D-39. A tick 0.35–0.50 ms for one, 1.05 ms for two touching.
+- **Not yet.** Only points meet triangles: two edges crossing (a rail's end through a panel's
+  middle) are not caught; a side hit at bumper height meets rails and wheels, not the tub's
+  side; a player stood on it is not held as on the ground.

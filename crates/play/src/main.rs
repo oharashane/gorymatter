@@ -3218,11 +3218,10 @@ impl Game {
                        "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
                        "burning": v.burning})
             })
-            .chain(
-                self.beams
-                    .iter()
-                    .map(|c| json!({"model": c.model, "chassis": c.obj, "engine": 1.0})),
-            )
+            .chain((0..self.beams.len()).map(|c| {
+                json!({"model": self.beams[c].model, "chassis": self.beams[c].obj,
+                       "engine": self.beam_engine(c)})
+            }))
             .collect();
         // The zombies' part meshes, low-poly, flat-shaded: positions, colours (0 to 1), faces.
         // (the players' body's meshes are drawn in their own colours, not a zombie's)
@@ -6126,11 +6125,10 @@ impl Game {
                        "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
                        "burning": v.burning})
             })
-            .chain(
-                self.beams
-                    .iter()
-                    .map(|c| json!({"model": c.model, "chassis": c.obj, "engine": 1.0})),
-            )
+            .chain((0..self.beams.len()).map(|c| {
+                json!({"model": self.beams[c].model, "chassis": self.beams[c].obj,
+                       "engine": self.beam_engine(c)})
+            }))
             .collect();
         Some(
             json!({"t": "objs", "add": added, "remove": removed, "vehicles": vehicles, "ev": std::mem::take(&mut self.events)}).to_string(),
@@ -9887,6 +9885,77 @@ mod tests {
         assert!(fastest * 3.6 > 15.0);
         assert!(g.players[0].mode == Mode::Walk);
         assert!(g.beams[0].body.nodes.iter().all(|n| n.x.is_finite()));
+    }
+
+    #[test]
+    fn the_v3_jeep_is_solid_to_players_and_throws_them() {
+        // "you can walk through it, and it drives through you" (D-39's not yet): walked into
+        // from its side you stop at its side; driven into someone standing, it throws them.
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        g.join(tx);
+        let (tx2, _rx2) = mpsc::channel();
+        g.join(tx2);
+        let (p, r) = g.beams[0].body.frame();
+        let put = |g: &mut Game, k: usize, at: Vec3| {
+            let cid = g.players[k].character.unwrap();
+            let floor = g.floor_at(at.x, at.z, at.y + 1.5);
+            g.world
+                .character_mut(cid)
+                .unwrap()
+                .set_position(v3(at.with_y(floor + 0.05)))
+                .unwrap();
+            g.players[k].vel = Vec3::ZERO;
+        };
+        let feet = |g: &Game, k: usize| {
+            Vec3::from(
+                g.world
+                    .character(g.players[k].character.unwrap())
+                    .unwrap()
+                    .position(),
+            )
+        };
+        // walking into its left side for 3 s
+        put(&mut g, 0, p + r * Vec3::new(2.2, 0.0, 0.0));
+        put(&mut g, 1, p + r * Vec3::new(-12.0, 0.0, 0.0));
+        let toward = r * Vec3::NEG_X;
+        g.players[0].input.yaw = (-toward.x).atan2(-toward.z);
+        g.players[0].input.f = 1.0;
+        let mut nearest = f32::MAX;
+        for _ in 0..180 {
+            g.step();
+            let (o, rr) = g.beams[0].body.frame();
+            nearest = nearest.min((rr.inverse() * (feet(&g, 0) - o)).x);
+        }
+        g.players[0].input.f = 0.0;
+        // then the other gets in and drives it at the first, stood 9 m ahead of it
+        let (p, r) = g.beams[0].body.frame();
+        put(&mut g, 1, p + r * Vec3::new(1.6, 0.0, 0.0));
+        for _ in 0..20 {
+            g.step();
+        }
+        g.players[1].input.act += 1;
+        g.step();
+        assert!(g.players[1].mode == Mode::Beam { car: 0 }, "in the v3 jeep");
+        let (p, r) = g.beams[0].body.frame();
+        put(&mut g, 0, p + r * Vec3::new(0.0, 0.0, 9.0));
+        g.players[1].input.f = 1.0;
+        let mut thrown = 0.0f32;
+        let mut hit_at = 0.0;
+        for _ in 0..180 {
+            g.step();
+            let v = g.players[0].vel.length();
+            if v > thrown {
+                thrown = v;
+                hit_at = g.beams[0].body.forward_speed() * 3.6;
+            }
+        }
+        println!(
+            "V3 JEEP SOLID: walked into its side, your middle came to {nearest:.2} m from its middle (its side 0.78 m out, you 0.30 round); driven into you at {hit_at:.0} km/h, you were thrown at {:.1} km/h",
+            thrown * 3.6
+        );
+        assert!(nearest > 0.95);
+        assert!(thrown * 3.6 > 10.0);
     }
 
     #[test]
