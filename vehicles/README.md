@@ -77,6 +77,13 @@ The v2 jeep's bonnet is one, 11 by 10, held by the tub and the grille: into a wa
 it folds up 0.29 m and keeps 0.23; at 50 km/h 0.24, keeping 0.24. A sheet costs about 0.13 ms
 a step.
 
+## Cars of points and beams
+
+The v3 jeep (D-39) is not a file here: it is built in code (`gmat::beam::jeep3`), 159 points
+and 718 beams stepped by their own solver, 40 substeps a tick. Every part of it bends and keeps
+the bend: the frame's rails, the tub, the bonnet, the axles. Into a wall at 30 km/h its nose
+is left 0.32 m shorter, at 50 km/h 0.80 m. See D-39 for how it meets the world.
+
 ## Bikes
 
 `kind = "bike"` makes Jolt's motorcycle with everything that would hold it up switched off:

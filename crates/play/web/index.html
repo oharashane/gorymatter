@@ -642,7 +642,7 @@ function colourOf(c) {
   if (c && c.s !== undefined) { const v = slots[S(c.s)][colorMode]; return new T.Color(v[0], v[1], v[2]); }
   return new T.Color(PALETTE[c && c.p] || 0x6a6a6a);
 }
-// a beam car's rods (D-38): a unit cylinder stretched between two of its points
+// a beam car's rods (D-39): a unit cylinder stretched between two of its points
 const rodGeom = new T.CylinderGeometry(1, 1, 1, 6);
 const rodA = new T.Vector3(), rodB = new T.Vector3(), rodUp = new T.Vector3(0, 1, 0);
 function placeRod(r, pts) {
@@ -693,7 +693,7 @@ function addObj(o) {
       continue;
     }
     if (p.k === 'beam' || p.k === 'rods') {
-      // a beam car's body (D-38): its points as the server sends them, the triangles of one
+      // a beam car's body (D-39): its points as the server sends them, the triangles of one
       // colour drawn flat over them; or its rods (the roll bar, the axles), stretched between
       const n = p.d[0];
       if (!sheet) sheet = { geoms: [], rods: [], n, at: -1 };

@@ -1,4 +1,4 @@
-//! Node-and-beam bodies (D-38; the owner, 2026-11-02: "the goal isn't a full beamng car, but
+//! Node-and-beam bodies (D-39; the owner, 2026-11-02: "the goal isn't a full beamng car, but
 //! maybe a simplified 10-20% of one, right now we're are 0-1%"). A car built the way BeamNG
 //! builds one: points with mass joined by beams, each a stiff spring that bends past a force and
 //! stays bent, and tears past another. The whole car is the structure: its frame rails, its tub,
@@ -999,7 +999,7 @@ pub mod stuff {
     pub const GLASS: Stuff = s(2.0e5, 80.0, 3.0e3, 8.0e3);
 }
 
-/// The v3 jeep (D-38): the open-top 4x4 again, every part of it points and beams. Its points
+/// The v3 jeep (D-39): the open-top 4x4 again, every part of it points and beams. Its points
 /// are placed against the ground under its middle (y up, z forward, x to its left), standing
 /// at its ride height.
 pub fn jeep3(at: Vec3, heading: f32) -> BeamBody {

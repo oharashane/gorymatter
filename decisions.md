@@ -963,3 +963,83 @@ burger place with theirs.)
   is still the one from before the highway.
 - 5135 solid parts (4609 with D-36 alone, 4540 before), 306 lights (287, 284); a step on the
   server still 1.62 ms idle.
+
+## D-38 — The spider in the town (2026-11-02)
+
+The owner: "let's keep pushing forward on the spider".
+
+- **spider3's walk drives it** (`policies/spider/walk.gmpl`, its best from training, D-29): its
+  body (`lab::spider`) in the town as built for training, every decision the policy seeing what
+  it saw there (one function now builds that for both; heights over the ground under it, the
+  training floor's 0) and setting every joint's target. Measured on its training course
+  (`lab spider-replay`): 1.29 m/s asked 1.5, 2.06 asked 3, about 1 m/s told a new way.
+- **Its mind**: the nearest player within 50 m (on foot, or their car) is the way it is told,
+  at its top speed from 10 m out, easing to 0.4 of it close; nobody near, it is told to stand.
+  A player on foot its cephalothorax touches, or within 0.6 m of its front, is bitten (dies, as
+  a zombie's bite kills). Cars hit it as they hit anything: it is Jolt bodies.
+- **Stood up again**: on its back or side (its back's up under 0.2) for 5 s, or fallen below
+  the world, every body is put back in its standing pose where it lay.
+- **Where**: one (`PLAY_SPIDERS`, 1 unless set), on open ground 60–80 m from the start: a disk
+  3.5 m across with nothing standing on it, off the road first (paved at kerb height), clear of
+  cars, zombies and other spiders. With seed 1987: 60.0 m from the start, at (-69.0, -78.0),
+  beyond its 50 m reach, so it hunts only who goes toward it. (First placed 35–50 m out, it
+  hunted whoever started as soon as they joined.)
+- **Measured** (play's test): a player standing 20 m away on a clear way, the gap each second
+  20.0, 19.0, 17.7, 15.3, 12.2, 9.4, 6.8, 4.0, 2.5 m; bitten 15.6 s in (it reached them at 8–10 s
+  and turned about them before its front came on). A step 1.53–1.55 ms without it, 1.63–1.64
+  with it hunting. On a bare floor in the game's world it went 1.77 m/s asked 1.5 and 1.96 asked
+  3 from standing, as in training; told 3 m/s into a car standing 4 m ahead it made 0.11.
+- **Drawn** as its bodies: the two body masses boxes, the legs capsules, near-black with rust at
+  the hips.
+- Not yet: hating light, webs, climbing anything, being killed.
+
+## D-39 — The v3 jeep: a car of points and beams, on its own solver (2026-11-02)
+
+The owner: "the v2 jeep doesn't feel any different, head on collisions feel the same. could it
+be the frame/underbody as one hard piece? i want to keep pushing on this soft body jeep
+further, trying different things. the goal isn't a full beamng car, but maybe a simplified
+10-20% of one".
+
+- **Why the v2 felt the same.** Its tub and frame are one rigid body of 640 kg carrying the
+  wheels, the seats and over half its mass. Square on, the frame's ends carry no bend (their
+  joints give to a twist or a turn, D-32); only the nose's pieces slide back on their rails.
+- **The v3 is built the way BeamNG builds a car**, about a tenth of one: 159 points and 718
+  beams, 1,108 kg (`gmat::beam`, `jeep3`). A ladder frame of two trussed rails (weaker ahead of
+  the front axle and behind the rear: the crumple zones), the tub on body mounts, a bonnet
+  two layers deep, fenders, a grille, bumpers two rows deep, a windscreen frame and a roll bar;
+  the engine a block of eight points on four mounts; solid axles on two lower links and two
+  upper links in a V, coil springs with stops. A beam is a spring with damping that bends past
+  its force and keeps the bend (its length as made moves; it hardens half its length again for
+  each length it bends) and tears past another.
+- **Its own solver, not Jolt's.** Jolt's soft bodies cannot hold a wheel or keep a bend (D-32).
+  It is stepped 40 times a tick (2.4 kHz, semi-implicit Euler), 0.26–0.32 ms a tick measured.
+  A beam too stiff for its points' masses to be stepped that often is softened when built
+  (each point's ω·h kept to 1.2): short beams on light points behind the rear bumper rang at
+  44 m/s.
+- **The world through Jolt's queries.** Once a tick each point that collides asks what is near
+  (a sphere of its radius, reaching as far as it can move in the tick); the surface found stands
+  for the tick as a plane it cannot pass, moving with its body; what it gave a moving body is
+  given back to it at the tick's end. Each wheel finds the ground with a ray and presses on it
+  with a tyre's spring (240 kN/m), its grip a curve of slip, its spin turned by the engine,
+  the brakes and the road; a five-speed box that shifts itself.
+- **The engine is solid**: no point of the car passes into it (the bonnet folded down through
+  it at first, the engine standing out of the fold).
+- **Found on the way.** The axles' links level with the hubs or above them steered the axle
+  into a turn as the body rolled: on a straight line at full throttle it wound round 80° in 10 s.
+  From brackets below the hubs, 0.00 m off its line. One cross rod holding each axle twisted it
+  0.1° standing (21 m off in 10 s); two upper links in a V hold it square. Its wheels left free
+  standing, it rocked 2.5 mm at 3 Hz; parked, its brakes are on.
+- **Measured** (`gmat` tests): standing 10 s, its frame 0.579 m up (built at 0.60), its fastest
+  point 0.013 m/s. Full throttle: 21, 38, 52, 61, 70, 77, 83, 89, 95, 100 km/h each second.
+  Full left at 30 km/h: 145° in 3 s. Into a wall at 30 km/h: the nose 0.32 m shorter, the rails'
+  front ends 0.28 m down, stopped in 0.12 s (7 g on average); at 50 km/h: 0.80 m shorter, the
+  engine 0.09 m back, both front wheels 0.05 m back, 0.08 s (18 g); no beam torn.
+- **In the game**: parked beside the v2 jeep; F gets in, the same keys drive it. Drawn as one
+  mesh over its points, flat, a colour to a part, the roll bar and axles as rods; its points go
+  with each snapshot as a sheet's do. Play's test: 2 s of throttle, 11.5 m and 37 km/h.
+  `PLAY_BEAM_DEMO=<km/h>` (and `PLAY_BEAM_DEMO_AT`, s) sends it into a wall, for pictures.
+- **Not yet.** Other things meet it at its points only (a pole between two points passes into
+  it); players on foot are Jolt characters, which neither see it nor are seen by it; no two
+  beam cars meet yet; nothing of it but the engine is solid to the rest of it; its engine does
+  not lose power when crushed; the shop's terminal cannot build one.
+

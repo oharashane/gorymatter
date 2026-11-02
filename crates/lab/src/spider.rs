@@ -36,7 +36,7 @@ pub const ACT_LEN: usize = JOINTS;
 /// height; the last decision.
 pub const OBS_LEN: usize = 1 + 3 + 3 + 3 + JOINTS + JOINTS + 3 + LEGS + JOINTS;
 
-const CEPH_HALF: Vec3 = Vec3::new(0.33, 0.16, 0.38);
+pub const CEPH_HALF: Vec3 = Vec3::new(0.33, 0.16, 0.38);
 const CEPH_MASS: f32 = 40.0;
 const ABD_HALF: Vec3 = Vec3::new(0.38, 0.28, 0.48);
 const ABD_AT: Vec3 = Vec3::new(0.0, 0.08, -0.86);
@@ -406,33 +406,14 @@ impl SpiderEnv {
     }
 
     pub fn observe(&self) -> Vec<f32> {
-        let (pos, rot, vel, spin) = self.spider.torso_state(&self.world);
-        let inv = rot.inverse();
-        let mut o = Vec::with_capacity(OBS_LEN);
-        o.push(pos.y);
-        o.extend((inv * Vec3::NEG_Y).to_array());
-        o.extend((inv * vel).to_array());
-        o.extend((inv * spin * 0.25).to_array());
-        let joints = self.spider.joints(&self.world);
-        o.extend(joints.iter().map(|j| j.0));
-        o.extend(joints.iter().map(|j| (j.1 * 0.1).clamp(-5.0, 5.0)));
-        let d = inv * self.dir;
-        o.push(d.x);
-        o.push(d.z);
-        o.push(self.speed);
-        o.extend(
-            self.spider
-                .feet(&self.world)
-                .iter()
-                .map(|f| f.y.clamp(-0.5, 1.5)),
-        );
-        o.extend(self.last.iter().copied());
-        for x in o.iter_mut() {
-            if !x.is_finite() {
-                *x = 0.0;
-            }
-        }
-        o
+        observation(
+            &self.world,
+            &self.spider,
+            self.dir,
+            self.speed,
+            &self.last,
+            0.0,
+        )
     }
 
     pub fn step(&mut self, act: &[f32]) -> Step {
@@ -502,6 +483,47 @@ impl SpiderEnv {
             done,
         }
     }
+}
+
+/// What a spider's policy sees: its height, gravity, velocity and spin in its frame, each
+/// joint's angle and speed, the command (`dir` in its frame, `speed` a share of `TOP_SPEED`),
+/// each foot's height and its last decision. Heights are over `ground` (0 in its training
+/// world, whose floor is at 0; in the game, the ground under it).
+pub fn observation(
+    world: &PhysicsWorld,
+    spider: &Spider,
+    dir: Vec3,
+    speed: f32,
+    last: &[f32],
+    ground: f32,
+) -> Vec<f32> {
+    let (pos, rot, vel, spin) = spider.torso_state(world);
+    let inv = rot.inverse();
+    let mut o = Vec::with_capacity(OBS_LEN);
+    o.push(pos.y - ground);
+    o.extend((inv * Vec3::NEG_Y).to_array());
+    o.extend((inv * vel).to_array());
+    o.extend((inv * spin * 0.25).to_array());
+    let joints = spider.joints(world);
+    o.extend(joints.iter().map(|j| j.0));
+    o.extend(joints.iter().map(|j| (j.1 * 0.1).clamp(-5.0, 5.0)));
+    let d = inv * dir;
+    o.push(d.x);
+    o.push(d.z);
+    o.push(speed);
+    o.extend(
+        spider
+            .feet(world)
+            .iter()
+            .map(|f| (f.y - ground).clamp(-0.5, 1.5)),
+    );
+    o.extend(last.iter().copied());
+    for x in o.iter_mut() {
+        if !x.is_finite() {
+            *x = 0.0;
+        }
+    }
+    o
 }
 
 fn unit(rng: &mut u64) -> f32 {

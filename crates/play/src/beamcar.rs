@@ -1,4 +1,4 @@
-//! The v3 jeep in the game (D-38): a car of points and beams (`gmat::beam`), stepped by its own
+//! The v3 jeep in the game (D-39): a car of points and beams (`gmat::beam`), stepped by its own
 //! solver before Jolt's step each tick, drawn on the page as one mesh whose points go with each
 //! snapshot (as a sheet's do, D-32), its wheels and the seat the camera rides posed by hand.
 
