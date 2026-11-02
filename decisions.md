@@ -590,3 +590,37 @@ would mean building Jolt from source.
   corners banked 7 degrees (the outer edge 2.4 m up), easing in over 70 m. Round the first
   corner on the middle of the outer lanes: at 120 km/h the banked corner held its line (0.1 m
   wide, 116 km/h at its slowest) where the level one went 4.9 m wide and slowed to 85.
+
+### D-26 · Handling, gears, hopping, the wand lifts cars · 2026-11-01
+
+The owner, after driving the highway:
+
+- **Cars lost control in third and fourth after any turning.** Measured (`turning_in_third_
+  and_fourth`): a gentle turn with the throttle shut stepped the sedan's tail out 47 degrees
+  in third at 90 km/h and 48 in fourth at 110 (2 with the throttle held). The engine braking
+  (D-24) went through the clutch to the rear wheels alone; off, 5 and 14. Engine braking now
+  brakes all four wheels evenly at the strength the drag would give, the rear brakes are half
+  the front's (`REAR_BRAKE`), and the rear tyres grip across 1.25 times Jolt's curve
+  (`REAR_GRIP`), so a turn ends in the front running wide, as cars are set up. Every case
+  of that test now 2 degrees or less. Downshifting still brakes: 3 s from 80 km/h, third 58,
+  second 48, neutral 68.
+- **Second gear barely above first:** the sedan's ratios spread to 3.6, 1.9, 1.35, 1.05,
+  0.85 (were 3.0, 1.8, 1.3, 1.0, 0.8): first holds 48 km/h, second 88, third 121, fourth 151.
+- **The motorbike needs gears and a higher top speed:** the paddles, as the cars have them,
+  first to sixth; W is the whole throttle. Shifting up at its shift rpm: 76 km/h at 5 s,
+  165 km/h at 17.5 s in fourth and still gaining (it held 113 before).
+- **Stuck under the banked corner after crashing the bike:** getting back on a fallen bike
+  stood it up at the ground's height, inside a banked corner; getting out of a car put your
+  feet at the ground's height too. Both now find the floor under them.
+- **Bunny hopping (Quake and Half-Life, as gmgof had it):** ground friction and acceleration,
+  Half-Life's capped air acceleration above your pace, Space held hops the tick you land
+  with no friction that tick, a 20 m/s ceiling. Measured: running 8.0 m/s; Space held
+  running straight 8.0; hopping and strafing with the view turning, 16.7 m/s after 8 s.
+- **The physics wand picks up a car:** caught by a piece still on it, the wand holds the car
+  by that point and pushes with its whole mass. A parked sedan, caught by its side and the
+  view raised, rose 2.14 m.
+- **A held thing is see-through** (hands, the wand, the contraption wand's carry), to see
+  where it will be thrown. **More ambient light:** 0.23 with the moon up (was 0.13), 0.08
+  with it down (was none).
+- Being built on a branch: rounder corners banked more and longer, the barrier without its
+  step, the banks solid underneath, jump ramps in the city.

@@ -48,6 +48,15 @@ const HEIGHT: f32 = 1.8;
 const RADIUS: f32 = 0.3;
 const WALK: f32 = 4.5;
 const RUN: f32 = 8.0;
+/// Movement (D-26, Quake's and Half-Life's, as gmgof had it): ground acceleration (times
+/// your pace, a second), friction (a second) and the speed below which it stops you as if
+/// at that speed; air acceleration and Half-Life's air cap (m/s); the hopping ceiling (m/s).
+const GROUND_ACCEL: f32 = 10.0;
+const FRICTION: f32 = 6.0;
+const STOP_SPEED: f32 = 3.0;
+const AIR_ACCEL: f32 = 10.0;
+const AIR_CAP: f32 = 0.8;
+const HOP_TOP: f32 = 20.0;
 /// Walking down the pistol's sights, m/s.
 const AIM_PACE: f32 = 1.8;
 /// The most the thing in hand swings off your look, radians; and the pistol's spread fired
@@ -184,8 +193,9 @@ const DEAD_FOR: f32 = 4.0;
 /// The motorbike: W holds it at this speed, and A/D build the lean up to a share of the
 /// rider's most, so a key press asks for a turn, not a fall. Full lean at full throttle laid
 /// the bike down at 74 km/h (2026-10-31); 60% at 45 km/h turned about 20° a second both ways
-/// and stayed up. It was 45, and 90 with Shift; the owner (2026-11-01): faster, and no Shift.
-const BIKE_TOP_KMH: f32 = 120.0;
+/// and stayed up. It was 45, and 90 with Shift; the owner (2026-11-01): faster, and no Shift;
+/// then gears and a higher top speed: W is the whole throttle now, the gear its limit.
+const BIKE_TOP_KMH: f32 = 260.0;
 /// Cars in the game pull harder than the lab's files (the owner, 2026-10-31: "the motorcycles
 /// and cars should be able to go faster"); the files stay as the lab measured them.
 const CAR_TORQUE: f32 = 1.8;
@@ -196,6 +206,10 @@ const STEER_FADE: f32 = 25.0;
 /// The engine's drag with the throttle shut, at its top rpm, as a share of its most torque
 /// (in proportion below that).
 const ENGINE_DRAG: f32 = 0.5;
+/// The cars' rear brakes as a share of their front ones (D-26: braked evenly, the rear
+/// wheels locked first in a turn and the tail stepped out).
+const REAR_BRAKE: f32 = 0.5;
+const REAR_GRIP: f32 = 1.25;
 /// A crushed corner's wheel goes back toward the middle by this share of the crush, and
 /// toes out up to this many degrees; a crushed engine loses up to this share of its power
 /// (D-25).
@@ -1355,6 +1369,22 @@ impl Game {
         self.events.push(e);
     }
 
+    /// The height of the solid ground or city under (x, z), looking down from `from` m up:
+    /// static bodies only (nothing loose, no vehicle, no one).
+    fn floor_at(&self, x: f32, z: f32, from: f32) -> f32 {
+        let ray = oxijolt::RayCast::new(
+            RVec3::new(x, from, z),
+            oxijolt::Vec3::new(0.0, -(from + 5.0), 0.0),
+        );
+        let layers = [oxijolt::ObjectLayer::NON_MOVING];
+        self.world
+            .cast_ray(&ray, &QueryFilter::new().object_layers(&layers))
+            .ok()
+            .flatten()
+            .map_or(0.0, |h| from - (from + 5.0) * h.fraction)
+            .max(0.0)
+    }
+
     fn body_at(&self, b: BodyId) -> Vec3 {
         pose(&self.world, b).map_or(Vec3::ZERO, |(p, _)| p)
     }
@@ -2031,28 +2061,51 @@ impl Game {
         if supported && vel.y <= 0.0 {
             p.flying = false;
         }
-        let accel = if p.flying {
-            0.0
-        } else if supported {
-            40.0
-        } else {
-            6.0
-        };
+        // Quake's and Half-Life's movement (the owner, 2026-11-01: bunny hopping, as gmgof
+        // had it): on the ground, friction and an acceleration toward where you push; in the
+        // air, Half-Life's: the speed you push for is capped at `AIR_CAP` for the "already
+        // going that way" test while the step scales with your whole pace, so a strafe with
+        // the mouse turning gains speed. Space held hops again the tick you land, and that
+        // tick has no friction: hopping keeps what it gained. `HOP_TOP` is the ceiling.
+        let jump = supported && vel.y <= 0.1 && (input.jump != p.jumps || input.hb);
+        let (pace, way) = (wish.length(), wish.normalize_or_zero());
         let mut h = vel.with_y(0.0);
-        let dv = wish - h;
-        let most = accel * DT;
-        h += if dv.length() > most {
-            dv.normalize() * most
-        } else {
-            dv
-        };
+        if !p.flying {
+            if supported && !jump {
+                let speed = h.length();
+                if speed > 1e-4 {
+                    let stop = if pace > 0.0 {
+                        STOP_SPEED.min(pace)
+                    } else {
+                        STOP_SPEED
+                    };
+                    let drop = speed.max(stop) * FRICTION * DT;
+                    h *= (speed - drop).max(0.0) / speed;
+                }
+            }
+            if pace > 0.0 {
+                // (slower than your pace, the air lets you get up to it: held from a
+                // standstill Space alone left you hopping in place at 0.8 m/s)
+                let (target, accel) = if supported && !jump {
+                    (pace, GROUND_ACCEL)
+                } else if h.length() < pace {
+                    (pace, AIR_ACCEL)
+                } else {
+                    (pace.min(AIR_CAP), AIR_ACCEL)
+                };
+                let add = target - h.dot(way);
+                if add > 0.0 {
+                    h += way * (accel * pace * DT).min(add);
+                }
+            }
+            if h.length() > HOP_TOP {
+                h *= HOP_TOP / h.length();
+            }
+        }
         vel.x = h.x;
         vel.z = h.z;
         if supported && vel.y <= 0.0 {
-            vel.y = 0.0;
-            if input.jump != p.jumps {
-                vel.y = JUMP;
-            }
+            vel.y = if jump { JUMP } else { 0.0 };
         } else {
             vel.y -= GRAVITY * DT;
         }
@@ -2428,15 +2481,32 @@ impl Game {
         } else if self.players[k].held.is_none() && !self.players[k].latched {
             let ray = oxijolt::RayCast::new(v3(eye), (look * reach).into());
             if let Ok(Some(hit)) = self.world.cast_ray(&ray, &QueryFilter::new()) {
-                let light = self.world.body(hit.body).ok().is_some_and(|b| {
-                    b.motion_type() == MotionType::Dynamic && b.mass().is_some_and(|m| m <= most)
+                // the wand caught a car by a piece still on it: it holds the car (the owner,
+                // 2026-11-01: the physics wand should pick up a car), by the point it caught
+                let whole = if beam {
+                    self.vehs
+                        .iter()
+                        .find(|v| {
+                            v.built.chassis == hit.body
+                                || v.built
+                                    .panels
+                                    .iter()
+                                    .any(|p| p.body == hit.body && p.weld.is_some())
+                        })
+                        .map(|v| v.built.chassis)
+                } else {
+                    None
+                };
+                let body = whole.unwrap_or(hit.body);
+                let light = self.world.body(body).ok().is_some_and(|b| {
+                    b.motion_type() == MotionType::Dynamic && self.struck_mass(body) <= most
                 });
                 if light {
-                    self.players[k].held = Some(hit.body);
+                    self.players[k].held = Some(body);
                     self.players[k].hold = hit.distance.clamp(BEAM_NEAR, BEAM_REACH);
                     // where it caught, in the thing's own frame
                     let caught = eye + look * hit.distance;
-                    self.players[k].pinch = pose(&self.world, hit.body)
+                    self.players[k].pinch = pose(&self.world, body)
                         .map_or(Vec3::ZERO, |(p, r)| r.inverse() * (caught - p));
                 }
             }
@@ -2448,11 +2518,12 @@ impl Game {
             self.players[k].held = None;
             return;
         };
-        let (pos, vel, mass) = (
-            Vec3::from(b.position()),
-            Vec3::from(b.linear_velocity()),
-            b.mass().unwrap_or(1.0),
-        );
+        let (pos, vel) = (Vec3::from(b.position()), Vec3::from(b.linear_velocity()));
+        // (a car's whole mass: its chassis and the panels still on it)
+        let mass = self.struck_mass(held);
+        let Ok(b) = self.world.body(held) else {
+            return;
+        };
         let spin = Vec3::from(b.angular_velocity());
         // the beam holds where it caught, reeled by the wheel; hands hold close
         let reel = std::mem::take(&mut self.players[k].input.reel);
@@ -3507,19 +3578,19 @@ impl Game {
         // down is taken when the engine would not turn past its redline in it, so a second
         // press at speed waits until the car has slowed enough (as a paddle box does: Jolt
         // holds an engine at its redline, and the wheels it drives lock). The motorbike
-        // shifts itself (the owner, 2026-11-01: no keys to go fast).
+        // has the paddles too (the owner, 2026-11-01: "the motorcycle needs gears"), first
+        // to its top, no neutral or reverse while ridden.
         let top = v.file.gearbox.ratios.len() as i32;
         let was = v.gear;
         let (ups, downs) = (input.ups, input.downs);
         let p = &mut self.players[k];
         let bike = v.model == "motorbike";
-        if !bike {
-            if ups != p.ups {
-                v.want = (v.want.max(v.gear) + (ups.wrapping_sub(p.ups)) as i32).min(top);
-            }
-            if downs != p.downs {
-                v.want = (v.want.min(v.gear) - (downs.wrapping_sub(p.downs)) as i32).max(-1);
-            }
+        if ups != p.ups {
+            v.want = (v.want.max(v.gear) + (ups.wrapping_sub(p.ups)) as i32).min(top);
+        }
+        if downs != p.downs {
+            let lowest = if bike { 1 } else { -1 };
+            v.want = (v.want.min(v.gear) - (downs.wrapping_sub(p.downs)) as i32).max(lowest);
         }
         p.ups = ups;
         p.downs = downs;
@@ -3528,21 +3599,12 @@ impl Game {
             v.file.gearbox.final_ratio,
             v.file.wheels.radius,
         );
-        let (redline, shift) = (v.file.engine.rpm[1], v.file.engine.shift);
+        let redline = v.file.engine.rpm[1];
         let rpm_in = |gear: i32| {
             speed.abs() / radius * ratios[(gear - 1) as usize] * fin * 60.0 / std::f32::consts::TAU
         };
         if bike {
-            let rpm = match v.built.vehicle {
-                Ride::Bike(id) => self.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
-                Ride::Car(_) => 0.0,
-            };
-            v.want = v.gear.max(1);
-            if rpm > shift[0] && v.gear < top {
-                v.want = v.gear + 1;
-            } else if v.gear > 1 && rpm_in(v.gear - 1) < shift[0] * 0.8 && rpm < shift[1] {
-                v.want = v.gear - 1;
-            }
+            v.want = v.want.max(1);
         } else if speed.abs() < 0.8 {
             if f < 0.0 && v.gear >= 0 {
                 v.want = -1;
@@ -3586,17 +3648,22 @@ impl Game {
         // a crushed engine gives less (D-25)
         let forward = forward * v.engine;
         // the throttle shut in a forward gear: the engine's own drag, more the faster it
-        // turns, on its shaft; the clutch hands it to the driven wheels, so the lower the
-        // gear the harder it brakes (the owner, 2026-11-01: a gear down is an engine brake)
-        if let (Ride::Car(id), true) =
-            (v.built.vehicle, forward == 0.0 && v.gear > 0 && speed > 1.0)
-        {
-            let rpm = self.world.vehicle(id).map_or(0.0, |c| c.engine_rpm());
-            let drag = ENGINE_DRAG * v.file.engine.torque * (rpm / v.file.engine.rpm[1]).min(1.2);
-            if let Ok(mut c) = self.world.vehicle_mut(id) {
-                let _ = c.engine_torque(-drag, DT);
+        // turns, times the gear's ratio, so the lower the gear the harder it brakes (the owner,
+        // 2026-11-01: a gear down is an engine brake). It brakes all four wheels evenly: put
+        // through the clutch to the rear wheels alone (as an engine does), it stepped the
+        // sedan's tail out 47 degrees when the throttle shut in a gentle turn in third (5
+        // without it) and the owner lost control turning in third and fourth (D-26).
+        let brake = match (v.built.vehicle, forward == 0.0 && v.gear > 0 && speed > 1.0) {
+            (Ride::Car(id), true) => {
+                let rpm = self.world.vehicle(id).map_or(0.0, |c| c.engine_rpm());
+                let drag =
+                    ENGINE_DRAG * v.file.engine.torque * (rpm / v.file.engine.rpm[1]).min(1.2);
+                let ratio =
+                    v.file.gearbox.ratios[(v.gear - 1) as usize] * v.file.gearbox.final_ratio;
+                brake.max((drag * ratio / (4.0 * v.file.wheels.brake)).min(1.0))
             }
-        }
+            _ => brake,
+        };
         // the wheel turns over `STEER_TIME` rather than at once, and gives less lock the faster
         // you go (half at `STEER_FADE` m/s): a heavy car's steering (D-22)
         let target = input.s.clamp(-1.0, 1.0) / (1.0 + speed.abs() / STEER_FADE);
@@ -3703,11 +3770,14 @@ impl Game {
                 .map_err(|e| e.join("; "))?;
             tune(&mut file);
             self.despawn_vehicle(slot);
+            // on whatever it lay on (a banked corner stands 2 m up: at the ground's 0 it was
+            // stood up inside it, the owner's bike stuck under the bank)
+            let floor = self.floor_at(p.x, p.z, p.y + 1.5);
             self.spawn_vehicle(
                 model,
                 file,
                 group,
-                Vec3::new(p.x, 0.0, p.z),
+                Vec3::new(p.x, floor, p.z),
                 heading,
                 true,
                 None,
@@ -3796,7 +3866,8 @@ impl Game {
             1.6
         };
         let beside = pose(&self.world, self.vehs[slot].built.chassis)
-            .map(|(p, r)| (p + r * Vec3::new(side, 0.0, 0.0)).with_y(0.2));
+            .map(|(p, r)| p + r * Vec3::new(side, 0.0, 0.0))
+            .map(|b| b.with_y(self.floor_at(b.x, b.z, b.y + 1.5) + 0.2));
         self.unseat(slot);
         let v = &mut self.vehs[slot];
         v.built.set_input(
@@ -4395,6 +4466,11 @@ fn tune(file: &mut VehicleFile) {
     for p in &mut file.panels {
         p.breaks *= PANELS_HOLD;
     }
+    // brakes biased to the front, as a car's are (D-26)
+    file.wheels.rear_brake = REAR_BRAKE;
+    // and the rear tyres gripping a little more than the front, so a turn ends in the front
+    // running wide rather than the tail coming round (D-26)
+    file.wheels.rear_grip = REAR_GRIP;
     file.engine.torque *= CAR_TORQUE;
     file.chassis.centre_of_mass[1] -= 0.2;
     file.wheels.anti_roll *= 1.5;
@@ -5120,9 +5196,17 @@ mod tests {
         g.players[0].mode = Mode::Drive { veh: slot };
         let mut out = Vec::new();
         let mut most = 0.0f32;
-        for i in 1..=720 {
+        for i in 1..=900 {
             g.players[0].input.f = 1.0;
-            g.players[0].input.s = if i > 360 { steer } else { 0.0 };
+            g.players[0].input.s = if i > 600 { steer } else { 0.0 };
+            // the rider shifts up near the redline (the bike's own shift-up rpm)
+            let rpm = match g.vehs[slot].built.vehicle {
+                Ride::Bike(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+                Ride::Car(_) => 0.0,
+            };
+            if rpm > g.vehs[slot].file.engine.shift[0] && g.vehs[slot].gear == g.vehs[slot].want {
+                g.players[0].input.ups += 1;
+            }
             g.step();
             let lean = g.vehs[slot].built.lean(&g.world).0;
             most = most.max(lean.abs().to_degrees());
@@ -6055,7 +6139,7 @@ mod tests {
                 .map(|(v, gear)| format!("{v:.0} ({gear})"))
                 .collect();
             eprintln!(
-                "BIKE W held, steer {steer} from 6 s: every 2 s {} km/h (gear); most lean {lean:.0} degrees",
+                "BIKE W held, shifting up at its shift rpm, steer {steer} from 10 s: every 2.5 s {} km/h (gear); most lean {lean:.0} degrees",
                 s.join(", ")
             );
         }
@@ -6067,6 +6151,165 @@ mod tests {
         for gear in [0, 3, 2, 1] {
             let (after, rpm) = coast(80.0, gear);
             eprintln!("COAST from 80 km/h in gear {gear}: {after:.1} km/h after 3 s, {rpm:.0} rpm");
+        }
+    }
+
+    /// A sedan held at full throttle in `gear` for `secs`: (speed after, km/h; rpm then).
+    fn in_gear_for(gear: i32, secs: f32) -> (f32, f32) {
+        let mut world = vehicle::new_world(1).expect("a world");
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(800.0, 1.0, 800.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).unwrap();
+        tune(&mut file);
+        let mut rec = Recorder::new(DT, 0.002);
+        let mut built = vehicle::spawn(
+            &mut world,
+            &mut rec,
+            &file,
+            1,
+            Vec3::new(0.0, 0.0, -700.0),
+            0.0,
+            false,
+        )
+        .unwrap();
+        let id = match built.vehicle {
+            Ride::Car(id) => id,
+            Ride::Bike(_) => unreachable!(),
+        };
+        world.vehicle_mut(id).unwrap().set_gear(gear, 1.0).unwrap();
+        for _ in 0..(secs / DT) as usize {
+            built.set_input(
+                &mut world,
+                DriverInput {
+                    forward: 1.0,
+                    ..Default::default()
+                },
+            );
+            world.step(DT).unwrap();
+        }
+        let v = Vec3::from(world.body(built.chassis).unwrap().linear_velocity()).length() * 3.6;
+        (v, world.vehicle(id).unwrap().engine_rpm())
+    }
+
+    /// A sedan in the game brought to `kmh` in `gear`, then steered `steer` (the keys' or
+    /// mouse's share) for 1.5 s and straightened, the throttle held (`lift` false) or shut
+    /// from the turn on, 4 s in all: the most its tail stepped out (degrees between where it
+    /// points and where it goes), and whether it spun (more than 60 degrees).
+    fn turn_and_straighten(gear: i32, kmh: f32, steer: f32, lift: bool) -> (f32, bool) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "sedan")
+            .expect("a sedan");
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(1000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle(
+            model,
+            file,
+            group,
+            Vec3::new(1000.0, 0.0, -350.0),
+            0.0,
+            false,
+            None,
+        )
+        .unwrap();
+        g.enter_vehicle(0, slot).expect("in");
+        g.players[0].mode = Mode::Drive { veh: slot };
+        let v = &g.vehs[slot];
+        let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
+            .chain(v.built.panels.iter().map(|p| p.body))
+            .collect();
+        for _ in 0..20 {
+            g.step();
+        }
+        for b in bodies {
+            if let Ok(mut b) = g.world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity((Vec3::Z * kmh / 3.6).into());
+            }
+        }
+        g.set_gear(slot, gear);
+        let mut most = 0.0f32;
+        let mut spun = false;
+        for i in 0..240 {
+            let p = &mut g.players[0];
+            p.input.f = if lift && i >= 30 { 0.0 } else { 1.0 };
+            p.input.s = if (30..120).contains(&i) { steer } else { 0.0 };
+            g.step();
+            let b = g.world.body(g.vehs[slot].built.chassis).unwrap();
+            let (r, vel) = (
+                Quat::from(b.rotation()),
+                Vec3::from(b.linear_velocity()).with_y(0.0),
+            );
+            if vel.length() > 3.0 {
+                let slip = (r * Vec3::Z).with_y(0.0).angle_between(vel).to_degrees();
+                most = most.max(slip);
+                spun |= slip > 60.0;
+                if std::env::var("TURN_TRACE").is_ok() && i % 15 == 0 {
+                    let w = Vec3::from(b.angular_velocity()).y.to_degrees();
+                    let v = &g.vehs[slot];
+                    eprintln!(
+                        "  t {:.2}: {:.0} km/h, slip {slip:.1}, yaw {w:.0} deg/s, steer {:.2}, gear {}",
+                        i as f32 * DT,
+                        vel.length() * 3.6,
+                        v.steer,
+                        v.gear
+                    );
+                }
+            }
+        }
+        (most, spun)
+    }
+
+    #[test]
+    fn turning_in_third_and_fourth() {
+        // (`cargo test turning_in -- --nocapture` prints it)
+        for (gear, kmh) in [(3, 90.0), (4, 110.0)] {
+            for steer in [0.3, 0.6, 1.0] {
+                for lift in [false, true] {
+                    let (slip, spun) = turn_and_straighten(gear, kmh, steer, lift);
+                    eprintln!(
+                        "TURN gear {gear} at {kmh} km/h, steer {steer}, {}: tail out {slip:.0} deg, spun {spun}",
+                        if lift {
+                            "throttle shut"
+                        } else {
+                            "throttle held"
+                        }
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_each_gear_reaches() {
+        // (`cargo test what_each_gear -- --nocapture` prints it)
+        for gear in 1..=5 {
+            let (v6, _) = in_gear_for(gear, 6.0);
+            let (v, rpm) = in_gear_for(gear, 25.0);
+            eprintln!(
+                "GEAR {gear}: {v6:.0} km/h after 6 s, {v:.0} km/h after 25 s at {rpm:.0} rpm"
+            );
         }
     }
 
@@ -6231,6 +6474,155 @@ mod tests {
                 .iter()
                 .any(|e| e["ids"].as_array().is_some_and(|a| a.len() >= 3))
         );
+    }
+
+    /// You on a floor of your own for `secs`: running (Shift and W), with Space held or not,
+    /// and either straight ahead or strafing (D only) with the view turned each tick to keep
+    /// the strafe a little short of square to where you are going, as a bunny hopper swings
+    /// the mouse; your speed at the end (m/s) and the most it reached.
+    fn hop(secs: f32, space: bool, strafe: bool) -> (f32, f32) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(1000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let cid = g.players[0].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(RVec3::new(1000.0, 0.05, 300.0))
+            .unwrap();
+        g.players[0].input.yaw = 0.0; // facing -z
+        let mut most = 0.0f32;
+        for i in 0..(secs / DT) as usize {
+            let v = g.players[0].vel.with_y(0.0);
+            let p = &mut g.players[0];
+            p.input.run = true;
+            p.input.hb = space;
+            if strafe && i > 30 {
+                // the strafe (your right) a little short of square to your way
+                p.input.f = 0.0;
+                p.input.s = 1.0;
+                let d = v.normalize_or_zero();
+                let a = (AIR_CAP * 0.5 / v.length().max(1.0))
+                    .clamp(-1.0, 1.0)
+                    .acos();
+                let w = Quat::from_rotation_y(-a) * d;
+                p.input.yaw = (-w.z).atan2(w.x);
+            } else {
+                p.input.f = 1.0;
+                p.input.s = 0.0;
+            }
+            g.step();
+            most = most.max(g.players[0].vel.with_y(0.0).length());
+        }
+        (g.players[0].vel.with_y(0.0).length(), most)
+    }
+
+    #[test]
+    fn bunny_hopping_gains_speed() {
+        // (`cargo test bunny -- --nocapture` prints it)
+        let (run, _) = hop(6.0, false, false);
+        let (hold, _) = hop(6.0, true, false);
+        let (strafe, most) = hop(8.0, true, true);
+        eprintln!(
+            "HOP: running {run:.1} m/s; running with Space held {hold:.1}; hopping and strafing 8 s {strafe:.1} (most {most:.1}); ceiling {HOP_TOP}"
+        );
+        assert!(strafe > run * 1.4 && hold < run * 1.15);
+    }
+
+    #[test]
+    fn the_gravity_wand_lifts_a_car() {
+        // 6 m beside a parked sedan, the wand on its door, then looking up: the car rises
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        g.players[0].wand = Some(Tool::Beam);
+        g.players[0].slot = 3;
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "sedan")
+            .expect("a sedan");
+        let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        // from whichever side, front or back has a clear line to it
+        let clear = |d: Vec3| {
+            let from = c.with_y(0.0) + d * 6.0 + Vec3::Y * (c.y.max(0.0) - 0.3 + HEIGHT);
+            let ray = oxijolt::RayCast::new(v3(from), ((c - from) * 1.2).into());
+            g.world
+                .cast_ray(&ray, &QueryFilter::new())
+                .ok()
+                .flatten()
+                .is_some_and(|h| {
+                    h.body == g.vehs[slot].built.chassis
+                        || g.vehs[slot].built.panels.iter().any(|p| p.body == h.body)
+                })
+        };
+        let side = [r * Vec3::X, r * -Vec3::X, r * Vec3::Z, r * -Vec3::Z]
+            .into_iter()
+            .map(|d| d.with_y(0.0).normalize())
+            .find(|&d| clear(d))
+            .expect("a clear side");
+        let stand = c.with_y(0.0) + side * 6.0;
+        let cid = g.players[0].character.expect("the player stands");
+        g.world
+            .character_mut(cid)
+            .expect("a character")
+            .set_position(RVec3::new(stand.x, c.y.max(0.0) - 0.3, stand.z))
+            .expect("moved");
+        for _ in 0..10 {
+            g.step();
+        }
+        let eye =
+            Vec3::from(g.world.character(cid).unwrap().position()) + Vec3::Y * (HEIGHT - 0.18);
+        let to = c + Vec3::Y * 0.1 - eye;
+        let p = &mut g.players[0];
+        p.input.yaw = (-to.x).atan2(-to.z);
+        p.input.pitch = to.y.atan2(to.with_y(0.0).length());
+        p.input.grab = true;
+        for _ in 0..10 {
+            g.step();
+        }
+        let held = g.players[0].held;
+        {
+            let look = to.normalize();
+            let ray = oxijolt::RayCast::new(v3(eye), (look * 30.0).into());
+            let hit = g.world.cast_ray(&ray, &QueryFilter::new()).ok().flatten();
+            let what = hit.map(|h| {
+                let v = &g.vehs[slot];
+                if h.body == v.built.chassis {
+                    "chassis".to_string()
+                } else if let Some(p) = v.built.panels.iter().find(|p| p.body == h.body) {
+                    format!("panel {}", p.id)
+                } else {
+                    let o = g.objs.iter().find(|o| o.body == Some(h.body));
+                    format!(
+                        "something else at {:.1} m: {:?}",
+                        h.fraction * 30.0,
+                        o.map(|o| o.parts.first().map(|p| p.colour.to_string()))
+                    )
+                }
+            });
+            eprintln!("WAND: eye {eye:?}, car at {c:?}, the ray hits {what:?}; held {held:?}");
+        }
+        g.players[0].input.pitch += 0.35;
+        for _ in 0..150 {
+            g.step();
+        }
+        let lifted = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0.y - c.y;
+        eprintln!(
+            "WAND: holding the car's chassis {}; it rose {lifted:.2} m",
+            held == Some(g.vehs[slot].built.chassis)
+        );
+        assert!(held == Some(g.vehs[slot].built.chassis) && lifted > 1.0);
     }
 
     #[test]

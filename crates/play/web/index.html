@@ -1510,7 +1510,7 @@ function updateMoon() {
   moon.target.position.copy(camera.position).setY(0);
   moon.color.lerpColors(lowMoon, highMoon, T.MathUtils.smoothstep(se, 0.02, 0.45));
   moon.intensity = 1.1 * up;
-  ambient.color.set(0x8fa0d0); ambient.intensity = 0.13 * up;
+  ambient.color.set(0x8fa0d0); ambient.intensity = 0.08 + 0.15 * up; // (D-26: more, and some with the moon down)
   tmpC.lerpColors(black, skyUp, up * 0.9);
   scene.background.copy(tmpC); scene.fog.color.copy(tmpC);
   moonSprite.visible = se > -0.06;
@@ -1660,6 +1660,15 @@ let tipKnown = false;
 const reach = new T.Raycaster(), centre = new T.Vector2(0, 0);
 const tmpP = new T.Vector3(), tmpQ = new T.Quaternion(), tmpE = new T.Euler(0, 0, 0, 'YXZ'), lookQ = new T.Quaternion(), offV = new T.Vector3();
 let frameN = 0;
+let ghosts = new Set();
+function ghost(id, on) {
+  const o = objs.get(id);
+  if (!o) return;
+  for (const p of o.mats) {
+    if (!p.mat || (p.c && p.c.glass)) continue;
+    p.mat.transparent = on; p.mat.opacity = on ? 0.38 : 1; p.mat.depthWrite = !on; p.mat.needsUpdate = true;
+  }
+}
 function render(dt) {
   if (renderT !== null) { renderT += dt; const target = newestT - 0.1; renderT += (target - renderT) * 0.05; }
   for (const [id, o] of objs) {
@@ -1737,6 +1746,16 @@ function render(dt) {
     if (on || o.aimed || sel !== !!o.sel) for (const p of o.mats) if (!(p.c && p.c.glass) && !p.glow) { p.mat.emissive.copy(p.albedo).multiply(o.lit); if (on) p.mat.emissive.addScalar(0.08); if (sel) p.mat.emissive.add(SEL_GLOW); }
     o.aimed = on; o.sel = sel;
   }
+  // what you hold (hands or the gravity wand) or carry (the contraption wand) is see-through
+  // (the owner, 2026-11-01: so you can see where you are throwing it)
+  const ghostNow = new Set();
+  if (me && me.mode === 0) {
+    if (me.held !== 0xffff) ghostNow.add(me.held);
+    if (carrying) for (const id of selected) ghostNow.add(id);
+  }
+  for (const id of ghosts) if (!ghostNow.has(id)) ghost(id, false);
+  for (const id of ghostNow) if (!ghosts.has(id)) ghost(id, true);
+  ghosts = ghostNow;
   // the wand: in view when you have it and are on foot; the beam's line shows where it points
   const hasWand = me && me.mode === 0 && (me.tool === 1 || me.tool === 2 || me.tool === 4 || me.tool === 5);
   myTool = me && me.mode === 0 ? me.tool : 0;
@@ -1873,12 +1892,12 @@ function render(dt) {
         if (d < 4.0 && (!best || d < best.d)) best = { d, v };
       });
       if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : 'jeep')}`;
-      keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump · left: grab / blade / fire · right: hurl / down the sights (slow) · G put away (wand) · R reload · Shift+1 2 3 colour';
+      keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire · right: hurl / down the sights (slow) · G put away (wand) · R reload · Shift+1 2 3 colour';
       speedEl.hidden = true;
     } else if (me.mode === 1) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
       const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + ' · left click or R shift up, right click or C down · F get out';
-      keysEl.textContent = bike ? `W ride (it shifts itself) · S brake · ${steering.replace('steer', 'lean')}` : `W throttle · S brake and reverse · ${steering} · Space hand brake`;
+      keysEl.textContent = bike ? `W ride · S brake · ${steering.replace('steer', 'lean')}` : `W throttle · S brake and reverse · ${steering} · Space hand brake`;
       speedEl.hidden = !devOn; speedEl.innerHTML = `${Math.round(me.kmh / 1.609)} <small>mph</small>`;
     } else {
       text = 'Thrown!';

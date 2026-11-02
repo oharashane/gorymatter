@@ -139,6 +139,15 @@ pub struct Wheels {
     /// Each wheel's brake, N·m; the hand brake, on the rear wheels.
     pub brake: f32,
     pub hand_brake: f32,
+    /// The rear wheels' brakes as a share of the front's (1 by default: the same). Under
+    /// braking the weight goes forward and rear wheels braked as hard lock first.
+    #[serde(default = "one")]
+    pub rear_brake: f32,
+    /// The rear tyres' grip across as a share of Jolt's curve (1 by default). Above 1 the
+    /// front lets go first in a turn (understeer), as cars are set up; at 1 a sedan's tail
+    /// stepped out when it slowed in a turn (D-26).
+    #[serde(default = "one")]
+    pub rear_grip: f32,
     /// The anti-roll bars' stiffness, N·m/rad (0 for none).
     #[serde(default = "anti_roll")]
     pub anti_roll: f32,
@@ -259,6 +268,9 @@ pub struct Pin {
 
 fn car() -> String {
     "car".into()
+}
+fn one() -> f32 {
+    1.0
 }
 fn engine_inertia() -> f32 {
     0.5
@@ -703,7 +715,17 @@ pub fn spawn(
             .suspension_max_length(w.suspension[1])
             .suspension_spring(spring)
             .max_steer_angle(if front { w.steer.to_radians() } else { 0.0 })
-            .max_brake_torque(w.brake)
+            .max_brake_torque(if front {
+                w.brake
+            } else {
+                w.brake * w.rear_brake
+            })
+            .lateral_friction(
+                WheelSettings::DEFAULT_LATERAL_FRICTION
+                    .iter()
+                    .map(|&(a, f)| (a, if front { f } else { f * w.rear_grip }))
+                    .collect(),
+            )
             .max_hand_brake_torque(if front { 0.0 } else { w.hand_brake })
     };
     let wheels = if bike {

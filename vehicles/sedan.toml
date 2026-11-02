@@ -38,7 +38,7 @@ torque = 220
 rpm = [800, 5500]
 
 [gearbox]
-ratios = [3.0, 1.8, 1.3, 1.0, 0.8]
+ratios = [3.6, 1.9, 1.35, 1.05, 0.85]   # (D-26: spread, the owner found 2nd barely above 1st at 3.0, 1.8)
 reverse = [-3.2]
 final = 3.9
 
