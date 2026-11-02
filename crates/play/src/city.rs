@@ -37,13 +37,25 @@ impl Rng {
 /// highway loop that goes around the town and then maybe a concrete barrier around that"): a
 /// verge `HW_VERGE` m wide beyond the town's outer streets, then the road, `HW_WIDTH` m (a
 /// 2 m shoulder, two 3.5 m lanes, a 1 m median painted double yellow, two lanes, a 2.5 m
-/// shoulder), its corners round about points `HW_CORNER` m out along each diagonal (38 m at
-/// its inner edge), a Jersey barrier on its outer edge, and `HW_WALL_GAP` m beyond that a
+/// shoulder), its corners round about points `HW_CORNER` m out along each diagonal (75 m at
+/// its inner edge, the owner 2026-11-01: "more rounded at the corners"; 38 m before, with a
+/// 14 m verge), a Jersey barrier on its outer edge, and `HW_WALL_GAP` m beyond that a
 /// concrete sound wall `HW_WALL_HEIGHT` m high that closes the world; above the wall, unseen,
-/// a fence up to `HW_FENCE` m that nothing thrown gets over.
-pub const HW_VERGE: f32 = 14.0;
+/// a fence up to `HW_FENCE` m that nothing thrown gets over. The corners are banked
+/// `HW_BANK` degrees, the outer edge higher ("like race car tracks"): the road rises outward
+/// from its inner edge, which stays on the ground, and beyond its outer edge stays level out
+/// past the wall; the slant comes in from flat over the last `HW_EASE` m of the straight and
+/// the first `HW_EASE_IN` m round the corner (at its inner edge, radius `HW_RADIUS`), and
+/// goes the same way out. The server lays its ground `GROUND_PAST` m past the town's edge
+/// each way.
+pub const HW_VERGE: f32 = 28.0;
 pub const HW_WIDTH: f32 = 19.5;
-pub const HW_CORNER: f32 = 110.0;
+pub const HW_CORNER: f32 = 87.0;
+pub const HW_BANK: f32 = 7.0;
+pub const HW_EASE: f32 = 40.0;
+pub const HW_EASE_IN: f32 = 30.0;
+pub const HW_RADIUS: f32 = 75.0;
+pub const GROUND_PAST: f32 = 80.0;
 pub const HW_WALL_GAP: f32 = 5.0;
 pub const HW_WALL_HEIGHT: f32 = 6.0;
 pub const HW_FENCE: f32 = 40.0;
@@ -81,6 +93,40 @@ pub fn ring(h0: f32, d: f32, straight: f32, arc: f32) -> Vec<(Vec3, Vec3, Vec3)>
     out
 }
 
+/// How far out of the highway's inner edge (`h0` m from the middle) `p` is, along the ring's
+/// rounded square (straight out on a side, from the corner's centre on a corner).
+pub fn out_of(p: Vec3, h0: f32) -> f32 {
+    let c = HW_CORNER;
+    let (x, z) = (p.x.abs(), p.z.abs());
+    let r = if x > c && z > c {
+        c + ((x - c).powi(2) + (z - c).powi(2)).sqrt()
+    } else {
+        x.max(z)
+    };
+    r - h0
+}
+
+/// The highway's slant at `p`, radians, for corners banked `bank` radians: all of it round
+/// the middle of a corner, coming in from flat over the last `HW_EASE` m of each straight
+/// and the first `HW_EASE_IN` m round, smoothly (a smootherstep, its rise and its bending
+/// starting and ending at nothing: a straight-line ease over 35 m made the outer lanes rise
+/// at a steady pitch and stop rising at the corner, a crest that jolted a car 42 m/s² at
+/// 100 km/h; 40 m on the straight alone, 12.9 m/s² at 120 km/h as a snapshot sees it).
+pub fn bank_at(p: Vec3, bank: f32) -> f32 {
+    use std::f32::consts::FRAC_PI_2;
+    let c = HW_CORNER;
+    let (x, z) = (p.x.abs(), p.z.abs());
+    // how far round the corner from its nearer end (negative: short of it, on a straight)
+    let past = if x > c && z > c {
+        let b = (z - c).atan2(x - c);
+        b.min(FRAC_PI_2 - b) * HW_RADIUS
+    } else {
+        x.min(z) - c
+    };
+    let u = ((past + HW_EASE) / (HW_EASE + HW_EASE_IN)).clamp(0.0, 1.0);
+    bank * u * u * u * (u * (6.0 * u - 15.0) + 10.0)
+}
+
 /// Side `k` of the ring (0: +x, then anticlockwise): its outward direction and the way along
 /// it the ring runs, exactly.
 fn side(k: usize) -> (Vec3, Vec3) {
@@ -90,6 +136,15 @@ fn side(k: usize) -> (Vec3, Vec3) {
         2 => (-Vec3::X, -Vec3::Z),
         _ => (-Vec3::Z, Vec3::X),
     }
+}
+
+/// The frame of an upright box along `a`-`b`: along it, its rotation, and its up (square to
+/// it, in the vertical plane through it).
+fn upright(a: Vec3, b: Vec3) -> (Vec3, Quat, Vec3) {
+    let x = (b - a).normalize_or_zero();
+    let up = (Vec3::Y - x * x.dot(Vec3::Y)).normalize_or_zero();
+    let z = x.cross(up);
+    (x, Quat::from_mat3(&glam::Mat3::from_cols(x, up, z)), up)
 }
 
 /// The sidewalk's height above the road, and the width of the slope its edge is.
@@ -137,6 +192,14 @@ pub enum Part {
         r: f32,
         h: f32,
         sides: u32,
+        s: String,
+    },
+    /// A surface of triangles (`t`, indices into `v`), drawn `lift` m above where it collides
+    /// (the banked highway's corners, which come down to the ground).
+    Surface {
+        v: Vec<[f32; 3]>,
+        t: Vec<[u32; 3]>,
+        lift: f32,
         s: String,
     },
     /// A sidewalk's round corner: a quarter of a disc of radius `r - w` at height `h` about
@@ -257,6 +320,37 @@ pub struct City {
     /// sizes, rotation).
     #[serde(skip)]
     pub fences: Vec<([f32; 3], [f32; 3], [f32; 4])>,
+    /// The highway's corners' slant, radians (`HW_BANK`).
+    #[serde(skip)]
+    pub bank: f32,
+}
+
+impl City {
+    /// The ground's height at `p` (x and z): the banked highway's surface where it is
+    /// raised (out to the wall), else 0.
+    pub fn road_y(&self, p: Vec3) -> f32 {
+        let h0 = self.half + HW_VERGE;
+        out_of(p, h0).clamp(0.0, HW_WIDTH) * bank_at(p, self.bank).tan()
+    }
+}
+
+/// The pieces of the ring `d` m out from the highway's inner edge, about `len` m long, a
+/// straight's level pieces joined into one: each piece's two ends on the ground (x, z).
+pub fn ring_pieces(c: &City, d: f32, len: f32) -> Vec<(Vec3, Vec3)> {
+    let h0 = c.half + HW_VERGE;
+    let level = |p: Vec3| bank_at(p, c.bank) == 0.0;
+    let mut out: Vec<(Vec3, Vec3)> = Vec::new();
+    let mut last_n = Vec3::ZERO;
+    for (a, b, n) in ring(h0, d, len, len) {
+        match out.last_mut() {
+            Some((p, q)) if q.distance(a) < 1e-3 && n == last_n && level(*p) && level(b) => {
+                *q = b;
+            }
+            _ => out.push((a, b)),
+        }
+        last_n = n;
+    }
+    out
 }
 
 /// Whether two cars' footprints overlap: rectangles 4.8 by 2 m (a car with a little room),
@@ -505,18 +599,121 @@ impl Gen {
             s,
         );
     }
-    /// A painted line `w` m wide on the road along a piece `a`-`b`.
+    /// A box along `a`-`b` (points with heights: on a banked corner's raised edge, or rising
+    /// with it), `width` m across, from `y0` to `y1` above them, its ends `over` m past the
+    /// piece's; upright, pitched as the piece is.
+    #[allow(clippy::too_many_arguments)]
+    fn along3(&mut self, a: Vec3, b: Vec3, width: f32, y0: f32, y1: f32, over: f32, s: &str) {
+        let (x, q, up) = upright(a, b);
+        let mid = (a + b) / 2.0 + up * ((y0 + y1) / 2.0);
+        let _ = x;
+        self.rbox(
+            mid,
+            [(b - a).length() / 2.0 + over, (y1 - y0) / 2.0, width / 2.0],
+            q,
+            s,
+        );
+    }
+    /// A painted line `w` m wide on the road along a piece `a`-`b` (on the ground), lying on
+    /// the road as it is there, banked or level.
     fn line(&mut self, a: Vec3, b: Vec3, w: f32, s: &str) {
         let u = b - a;
         let v = Vec3::new(u.z, 0.0, -u.x).normalize_or_zero() * w;
-        let p0 = a - v / 2.0 + Vec3::Y * 0.03;
+        // (a banked stretch is drawn a little above where it collides: the paint above that)
+        let lift = if bank_at((a + b) / 2.0, self.c.bank) > 0.0 {
+            0.055
+        } else {
+            0.03
+        };
+        let on = |p: Vec3, c: &City| p + Vec3::Y * (c.road_y(p) + lift);
+        let p0 = on(a - v / 2.0, &self.c);
+        let pu = on(b - v / 2.0, &self.c) - p0;
+        let pv = on(a + v / 2.0, &self.c) - p0;
         self.c.parts.push(Part::Quad {
             p0: p0.into(),
-            u: u.into(),
-            v: v.into(),
-            n: [0.0, 1.0, 0.0],
+            u: pu.into(),
+            v: pv.into(),
+            n: pu.cross(pv).normalize_or_zero().into(),
             s: s.into(),
             cell: 9.0,
+        });
+    }
+    /// The banked surface of corner `k` (after side `k`) of the ring, from the inner edge
+    /// `h0` m out: the end of side `k` where the slant comes in, the corner, the start of
+    /// the next side where it goes; across, the road rising outward in eight strips, then
+    /// level out to `shelf` m (past the wall); a row about every metre along the inner edge
+    /// (where the slant changes, every row bends the rise a little, and a car feels it).
+    fn banked_corner(&mut self, k: usize, h0: f32, shelf: f32) {
+        use std::f32::consts::FRAC_PI_2;
+        let (c, bank) = (HW_CORNER, self.c.bank);
+        let r_in = h0 - c;
+        let ((n0, t0), (n1, t1)) = (side(k), side(k + 1));
+        let steps = HW_EASE.ceil() as usize;
+        let mut rows: Vec<(Vec3, Vec3, f32)> = (0..steps)
+            .map(|i| {
+                let p = n0 * h0 + t0 * (c - HW_EASE + HW_EASE * i as f32 / steps as f32);
+                (p, n0, bank_at(p, bank))
+            })
+            .collect();
+        let centre = (n0 + t0) * c;
+        let a0 = k as f32 * FRAC_PI_2;
+        let m = (r_in * FRAC_PI_2).ceil() as usize;
+        rows.extend((0..=m).map(|i| {
+            let b = a0 + FRAC_PI_2 * i as f32 / m as f32;
+            let o = Vec3::new(b.cos(), 0.0, b.sin());
+            // (the slant from the middle of the road, off the corner's exact ends)
+            (
+                centre + o * r_in,
+                o,
+                bank_at(centre + o * (r_in + 0.5 * HW_WIDTH), bank),
+            )
+        }));
+        rows.extend((1..=steps).map(|i| {
+            let p = n1 * h0 + t1 * (-c + HW_EASE * i as f32 / steps as f32);
+            (p, n1, bank_at(p, bank))
+        }));
+        let ds: Vec<f32> = (0..=8).map(|j| HW_WIDTH * j as f32 / 8.0).collect();
+        self.banked_grid(&rows, &ds, shelf);
+    }
+
+    /// A banked stretch's surface: rows `along` (a point on the inner edge, outward, the slant
+    /// there), across at `ds` m out to the road's outer edge (asphalt), then level out to
+    /// `shelf` m (gravel).
+    fn banked_grid(&mut self, along: &[(Vec3, Vec3, f32)], ds: &[f32], shelf: f32) {
+        let mut ds = ds.to_vec();
+        ds.dedup();
+        let road = ds.len() as u32 - 1;
+        ds.push(shelf);
+        let w = ds.len() as u32;
+        let v: Vec<[f32; 3]> = along
+            .iter()
+            .flat_map(|(p, o, th)| {
+                ds.iter()
+                    .map(move |&d| (*p + *o * d + Vec3::Y * (d.min(HW_WIDTH) * th.tan())).into())
+            })
+            .collect();
+        let strips = |from: u32, to: u32| {
+            let mut t = Vec::new();
+            for i in 0..along.len() as u32 - 1 {
+                for j in from..to {
+                    let (p00, p10) = (i * w + j, (i + 1) * w + j);
+                    t.push([p00, p10, p10 + 1]);
+                    t.push([p00, p10 + 1, p00 + 1]);
+                }
+            }
+            t
+        };
+        self.c.parts.push(Part::Surface {
+            v: v.clone(),
+            t: strips(0, road),
+            lift: 0.025,
+            s: "asphalt".into(),
+        });
+        self.c.parts.push(Part::Surface {
+            v,
+            t: strips(road, road + 1),
+            lift: 0.025,
+            s: "dirt".into(),
         });
     }
     /// A solid line `d` m out from the highway's inner edge, `w` wide; with `breaks`, left
@@ -531,8 +728,10 @@ impl Gen {
                 })
             })
         };
+        let bank = self.c.bank;
+        let level = |p: Vec3| bank_at(p, bank) == 0.0;
         let mut run: Option<(Vec3, Vec3, Vec3)> = None;
-        for (a, b, n) in ring(h0, d, 1.0, 4.0) {
+        for (a, b, n) in ring(h0, d, 3.0, 3.0) {
             if mouth((a + b) / 2.0) {
                 if let Some((p, q, _)) = run.take() {
                     self.line(p, q, w, s);
@@ -540,7 +739,9 @@ impl Gen {
                 continue;
             }
             run = match run {
-                Some((p, q, rn)) if q.distance(a) < 1e-3 && rn == n => Some((p, b, n)),
+                Some((p, q, rn)) if q.distance(a) < 1e-3 && rn == n && level(p) && level(b) => {
+                    Some((p, b, n))
+                }
                 Some((p, q, _)) => {
                     self.line(p, q, w, s);
                     Some((a, b, n))
@@ -605,6 +806,20 @@ impl Gen {
                 self.flat(sv - w, a.min(b), sv + w, a.max(b), 0.03, "stripe", 9.0);
             }
         }
+        // the ground past the town's out beyond the wall, gravel behind the barrier
+        let foot = HW_BARRIER[0].0;
+        let wall_d = HW_WIDTH + foot + HW_WALL_GAP + 0.2;
+        let (near, far) = (h0 + HW_WIDTH + foot, h0 + wall_d + 14.0);
+        self.flat(near, -far, far, far, 0.01, "dirt", 3.0);
+        self.flat(-far, -far, -near, far, 0.01, "dirt", 3.0);
+        self.flat(-near, near, near, far, 0.01, "dirt", 3.0);
+        self.flat(-near, -far, near, -near, 0.01, "dirt", 3.0);
+        // the banked corners
+        if self.c.bank > 0.0 {
+            for k in 0..4 {
+                self.banked_corner(k, h0, wall_d + 0.6);
+            }
+        }
         // the lines: the edges (the inner one broken where streets come in), the median's
         // double yellow, and dashes between the lanes
         self.ring_line(h0, 2.0, 0.15, "stripe", Some((half, streets, st)));
@@ -618,11 +833,13 @@ impl Gen {
                 }
             }
         }
-        // the Jersey barrier on the outer edge: its foot and its upright
-        let foot = HW_BARRIER[0].0;
-        for (a, b, _) in ring(h0, HW_WIDTH + foot / 2.0, 2.0 * c, 3.5) {
-            self.along(a, b, foot, 0.0, HW_BARRIER[0].1, 0.04, "concrete");
-            self.along(
+        // the Jersey barrier on the outer edge, standing on it (raised round the corners):
+        // its foot and its upright
+        let raised = |p: Vec3, c: &City| p + Vec3::Y * c.road_y(p);
+        for (a, b) in ring_pieces(&self.c, HW_WIDTH + foot / 2.0, 3.5) {
+            let (a, b) = (raised(a, &self.c), raised(b, &self.c));
+            self.along3(a, b, foot, 0.0, HW_BARRIER[0].1, 0.04, "concrete");
+            self.along3(
                 a,
                 b,
                 HW_BARRIER[1].0,
@@ -633,10 +850,10 @@ impl Gen {
             );
         }
         // the sound wall beyond it, capped, on posts; and the fence above it
-        let wall_d = HW_WIDTH + foot + HW_WALL_GAP + 0.2;
-        for (a, b, _) in ring(h0, wall_d, 2.0 * c, 4.0) {
-            self.along(a, b, 0.4, 0.0, HW_WALL_HEIGHT, 0.06, "concrete");
-            self.along(
+        for (a, b) in ring_pieces(&self.c, wall_d, 4.0) {
+            let (a, b) = (raised(a, &self.c), raised(b, &self.c));
+            self.along3(a, b, 0.4, 0.0, HW_WALL_HEIGHT, 0.06, "concrete");
+            self.along3(
                 a,
                 b,
                 0.6,
@@ -645,13 +862,12 @@ impl Gen {
                 0.06,
                 "concrete",
             );
-            let u = b - a;
-            let q = Quat::from_rotation_y((-u.z).atan2(u.x));
-            let mid = (a + b) / 2.0 + Vec3::Y * ((HW_WALL_HEIGHT + HW_FENCE) / 2.0);
+            let (_, q, up) = upright(a, b);
+            let mid = (a + b) / 2.0 + up * ((HW_WALL_HEIGHT + HW_FENCE) / 2.0);
             self.c.fences.push((
                 mid.into(),
                 [
-                    u.length() / 2.0 + 0.06,
+                    (b - a).length() / 2.0 + 0.06,
                     (HW_FENCE - HW_WALL_HEIGHT) / 2.0,
                     0.2,
                 ],
@@ -659,12 +875,13 @@ impl Gen {
             ));
         }
         for (a, _, _) in ring(h0, wall_d - 0.25, 12.0, 12.0) {
+            let y = self.c.road_y(a);
             self.bx(
                 a.x - 0.25,
-                0.0,
+                y,
                 a.z - 0.25,
                 a.x + 0.25,
-                HW_WALL_HEIGHT + 0.3,
+                y + HW_WALL_HEIGHT + 0.3,
                 a.z + 0.25,
                 "metal",
                 3.0,
@@ -672,31 +889,32 @@ impl Gen {
         }
         // sodium lamps behind the barrier, their arms out over the road
         for (a, _, n) in ring(h0, HW_WIDTH + foot + 1.0, 44.0, 44.0) {
+            let y = self.c.road_y(a);
             self.bx(
                 a.x - 0.12,
-                0.0,
+                y,
                 a.z - 0.12,
                 a.x + 0.12,
-                9.9,
+                y + 9.9,
                 a.z + 0.12,
                 "metal",
                 3.0,
             );
             let head = a - n * 2.8;
-            self.along(a, head, 0.12, 9.72, 9.86, 0.0, "metal");
+            self.along(a, head, 0.12, y + 9.72, y + 9.86, 0.0, "metal");
             self.e_box(
                 STEADY,
                 head.x - 0.3,
-                9.56,
+                y + 9.56,
                 head.z - 0.3,
                 head.x + 0.3,
-                9.7,
+                y + 9.7,
                 head.z + 0.3,
                 "#ffd9a0",
             );
             self.light(
                 head.x,
-                9.45,
+                y + 9.45,
                 head.z,
                 "#ff9a3c",
                 2.3,
@@ -1826,10 +2044,16 @@ impl Gen {
 
 /// Generates the block for `seed`.
 pub fn generate(seed: u32) -> City {
+    generate_banked(seed, HW_BANK)
+}
+
+/// The city of `seed` with the highway's corners banked `bank` degrees (0: level).
+pub fn generate_banked(seed: u32, bank: f32) -> City {
     let mut g = Gen {
         r: Rng(seed),
         c: City {
             seed,
+            bank: bank.to_radians(),
             emis: vec![Glow::default(); CHANNELS],
             halos: vec![Halos::default(); CHANNELS],
             ..City::default()
@@ -2413,9 +2637,48 @@ mod tests {
         );
         assert!(wall.iter().all(|(a, _, _)| (r(*a) - want).abs() < 0.01));
         let wall_d = HW_WIDTH + HW_BARRIER[0].0 + HW_WALL_GAP + 0.2;
-        assert_eq!(c.fences.len(), ring(h0, wall_d, 2.0 * HW_CORNER, 4.0).len());
-        // the ground the server lays (half + 60 each way) reaches past the wall
-        assert!(c.half + 60.0 > want + 0.4 + 10.0);
+        assert_eq!(c.fences.len(), ring_pieces(&c, wall_d, 4.0).len());
+        // the ground the server lays reaches past the wall
+        assert!(c.half + GROUND_PAST > want + 0.4 + 10.0);
+    }
+
+    #[test]
+    fn the_corners_are_round_and_banked() {
+        let c = generate(1987);
+        let h0 = c.half + HW_VERGE;
+        // the inner edge's corner radius, and how far it keeps from the town's corner
+        let r_in = h0 - HW_CORNER;
+        let clear =
+            r_in - (Vec3::new(c.half, 0.0, c.half) - Vec3::new(HW_CORNER, 0.0, HW_CORNER)).length();
+        // the slant round a corner, at its outer edge; level mid-straight; halfway in
+        let d = std::f32::consts::FRAC_1_SQRT_2;
+        let mid_corner =
+            Vec3::new(HW_CORNER, 0.0, HW_CORNER) + Vec3::new(d, 0.0, d) * (r_in + HW_WIDTH);
+        let edge = c.road_y(mid_corner);
+        let straight = c.road_y(Vec3::new(h0 + HW_WIDTH, 0.0, 0.0));
+        let half_in = c.road_y(Vec3::new(h0 + HW_WIDTH, 0.0, HW_CORNER));
+        let inner = c.road_y(Vec3::new(HW_CORNER, 0.0, HW_CORNER) + Vec3::new(d, 0.0, d) * r_in);
+        eprintln!(
+            "BANK: inner corner radius {r_in:.1} m, {clear:.1} m clear of the town's corner; the outer edge {edge:.2} m up round a corner, {half_in:.2} m where the corner begins, {straight:.2} m mid-straight; the inner edge {inner:.2} m"
+        );
+        assert!((r_in - HW_RADIUS).abs() < 1e-3 && clear >= 8.0);
+        assert!((edge - HW_WIDTH * HW_BANK.to_radians().tan()).abs() < 0.01);
+        assert!(
+            straight == 0.0 && inner.abs() < 1e-3 && half_in > 0.2 * edge && half_in < 0.8 * edge
+        );
+        // the drawn surface's triangles face up
+        for p in &c.parts {
+            if let Part::Surface { v, t, .. } = p {
+                for tri in t {
+                    let [a, b, cc] = tri.map(|i| Vec3::from(v[i as usize]));
+                    assert!((b - a).cross(cc - a).y > 0.0);
+                }
+            }
+        }
+        // level, the same city has no surface
+        let flat = generate_banked(1987, 0.0);
+        assert!(!flat.parts.iter().any(|p| matches!(p, Part::Surface { .. })));
+        assert_eq!(flat.road_y(mid_corner), 0.0);
     }
 
     #[test]

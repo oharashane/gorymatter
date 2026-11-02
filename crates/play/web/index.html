@@ -234,6 +234,16 @@ function emitStatic(W, grid) {
       });
     } else if (p.k === 'quad') {
       face(p.p0, p.u, p.v, p.n, p.s, p.cell);
+    } else if (p.k === 'surface') {
+      // the banked highway's corners: triangles, drawn a little above where they collide
+      const V = p.v.map((q) => [q[0], q[1] + p.lift, q[2]]);
+      for (const t of p.t) {
+        const a = V[t[0]], b = V[t[1]], c = V[t[2]];
+        const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+        const l = Math.hypot(n[0], n[1], n[2]) || 1;
+        tri(a, b, c, [n[0] / l, n[1] / l, n[2] / l], p.s);
+      }
     } else if (p.k === 'corner') {
       // a sidewalk's round corner: its flat in rings (so the light lands on it), then its slope
       const pt = (a, r, y) => [p.x + Math.cos(a) * r, y, p.z + Math.sin(a) * r];
