@@ -692,3 +692,24 @@ sound". Then: "the motorcycle just cant turn enough, even at full tilt".
 - **The gravity wand's right button charges:** held, a fling charges over 1.5 s (the wand's
   tip brightening, a hum rising) and is thrown when let go: a click flung a crate at 13 m/s,
   the whole charge 46.
+
+### D-29 · Thrown things gib, pistols keep coming, the strafe trainer · 2026-11-01
+
+- **A yeeted crate gibs a zombie:** a loose thing of 15 kg or more moving faster than 12 m/s
+  (this tick or the last: the hit slows it) that jolts a zombie's part within 1.4 m takes it
+  apart, as a fast car does. A crate at 20 m/s into a chest: apart; at 6 m/s: not.
+- **The spell circle keeps giving pistols** (for more than one player): any number may lie
+  about; 20 s after none lies on the circle, one does; a dead player's drops where they died;
+  you carry one at most. Tested with two players.
+- **Bunny hopping, again:** the owner still could not hop. In the air the rule is now Quake's,
+  uncapped, gmgof's default (it was Half-Life's capped one); under it the owner reached
+  three times his pace in gmgof strafing Half-Life's way (strafe keys and the mouse), and
+  Quake's way (forward and a strafe key) gains too. The ceiling three times the running pace,
+  24 m/s. Both ways, played ideally, reach it within 8 s.
+- **The strafe trainer** (gmgof's D-106): a bar ±120 degrees about where you are going with
+  the stretch where your push gains speed, the best angle, and where you push now (green
+  while it gains); your speed, its multiple of your pace, the gain; your speed in the corner.
+- **The overlay on by default** (the keys, the readouts; H hides it).
+- **The motorbike's mini speedometer and tachometer** on its bars.
+- Being built on branches: lamp posts, fire barrels and the police car made movable and
+  breakable; the spider, trained.

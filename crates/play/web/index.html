@@ -43,6 +43,8 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .keys { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); color: var(--dim); font-size: 17px; text-shadow: 0 0 6px #000; pointer-events: none; }
 .speed { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); color: var(--sodium); font-size: 40px; font-variant-numeric: tabular-nums; text-shadow: 0 0 8px #000; pointer-events: none; }
 .speed small { font-size: 20px; color: var(--dim); }
+.hop { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 120px); text-align: center; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; text-shadow: 0 0 6px #000; pointer-events: none; max-width: calc(100vw - 32px); }
+.hop canvas { display: block; margin: 0 auto 4px; width: min(360px, calc(100vw - 32px)); height: 26px; }
 .lock { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.45); cursor: pointer; }
 .lock div { padding: 14px 22px; background: var(--panel); border: 1px solid var(--line); text-align: center; }
 .lock b { display: block; color: var(--neon); font-weight: normal; font-size: 30px; letter-spacing: 0.06em; margin-bottom: 6px; }
@@ -63,6 +65,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 <div class="hint dev" id="hint" hidden></div>
 <div class="keys dev" id="keys" hidden>WASD walk · mouse look · Shift run · Space jump · E get in</div>
 <div class="speed dev" id="speed" hidden></div>
+<div class="hop dev" id="hop" hidden><canvas id="hopbar" width="360" height="26"></canvas><div id="hopread"></div></div>
 <div class="bake" id="bake" hidden>Lighting the block <span id="bakepct">0%</span></div>
 <div class="inv" id="inv" hidden><div class="inv-box">
   <div class="inv-head"><b>INVENTORY</b><span>E or Esc closes · click a thing to take it out</span></div>
@@ -1429,6 +1432,7 @@ const binnacle = new T.Mesh(new T.BoxGeometry(0.27, 0.13, 0.08), dashDark); binn
 // the bars on the raked fork (25 degrees), turning about it
 const barsAxis = new T.Vector3(0, Math.cos(0.44), -Math.sin(0.44));
 const barsTurn = new T.Group(); bikeRig.add(barsTurn);
+let bikeSpeedNeedle = null, bikeTachNeedle = null;
 {
   const bar = new T.Mesh(new T.CylinderGeometry(0.011, 0.011, 0.62, 6), chrome); bar.rotation.z = Math.PI / 2; barsTurn.add(bar);
   for (const sx of [-1, 1]) {
@@ -1438,14 +1442,20 @@ const barsTurn = new T.Group(); bikeRig.add(barsTurn);
     const fork = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.5, 6), chrome); fork.position.set(sx * 0.09, -0.24, 0.11); fork.rotation.x = -0.44; barsTurn.add(fork);
   }
   const clamp2 = new T.Mesh(new T.BoxGeometry(0.22, 0.04, 0.07), dashDark); clamp2.position.y = -0.03; barsTurn.add(clamp2);
-  const speedo = new T.Group(); speedo.add(new T.Mesh(new T.TorusGeometry(0.045, 0.004, 4, 18), amber));
-  const sface = new T.Mesh(new T.CircleGeometry(0.043, 14), dashDark); sface.position.z = -0.003; speedo.add(sface);
-  ticks(speedo, 14, 0.041, 2);
-  speedo.position.set(0, 0.04, 0.05); speedo.rotation.set(-0.9, Math.PI, 0); barsTurn.add(speedo);
+  // two little dials on the bars (the owner, 2026-11-01): your speed in mph and the engine's
+  // rpm with its red line
+  const miniDial = (x, red) => {
+    const d = new T.Group(); d.add(new T.Mesh(new T.TorusGeometry(0.034, 0.003, 4, 16), amber));
+    const f = new T.Mesh(new T.CircleGeometry(0.032, 12), dashDark); f.position.z = -0.003; d.add(f);
+    ticks(d, 10, 0.031, red);
+    const n = new T.Group(); const nm = new T.Mesh(new T.BoxGeometry(0.003, 0.028, 0.002), needleMat); nm.position.y = 0.012; n.add(nm); n.position.z = 0.003; d.add(n);
+    d.position.set(x, 0.04, 0.05); d.rotation.set(-0.9, Math.PI, 0); barsTurn.add(d);
+    return n;
+  };
+  bikeSpeedNeedle = miniDial(0.045, 2);
+  bikeTachNeedle = miniDial(-0.045, 0.82);
   const lamp = new T.Mesh(new T.CylinderGeometry(0.085, 0.07, 0.1, 8), dashDark); lamp.rotation.x = Math.PI / 2; lamp.position.set(0, -0.06, 0.16); barsTurn.add(lamp);
 }
-const bikeNeedle = new T.Group(); { const n = new T.Mesh(new T.BoxGeometry(0.004, 0.036, 0.002), needleMat); n.position.y = 0.016; bikeNeedle.add(n); bikeNeedle.position.z = 0.003; }
-barsTurn.children.find((c) => c.type === 'Group').add(bikeNeedle);
 const barQ = new T.Quaternion(), BAR_OBJ_AXIS = new T.Vector3(0, Math.cos(0.44), -Math.sin(0.44));
 // The connector wand's ropes and welds (D-22): drawn between their ends each frame, a rope
 // sagging as far as it is slack; and, while a second end is being chosen, a line from the
@@ -1607,7 +1617,9 @@ function connect() {
 // ---------------------------------------------------------------- input
 const keys = new Set();
 // No HUD in the game (D-19): the overlay is for testing, shown with H.
-let devOn = false;
+// (on by default now, the owner 2026-11-01: the help and the readouts showing; H hides them)
+let devOn = true;
+for (const el of document.querySelectorAll('.dev')) el.hidden = !devOn;
 // Mouse steering (the owner, 2026-11-01, to try): driving, the mouse turns a wheel that
 // stays where the mouse puts it (D-22: it does not come back by itself); A and D still steer
 // over it; M goes back to keys steering and the mouse looking about.
@@ -1871,6 +1883,67 @@ let tipKnown = false;
 const reach = new T.Raycaster(), centre = new T.Vector2(0, 0);
 const tmpP = new T.Vector3(), tmpQ = new T.Quaternion(), tmpE = new T.Euler(0, 0, 0, 'YXZ'), lookQ = new T.Quaternion(), offV = new T.Vector3();
 let frameN = 0;
+// The strafe trainer (D-29, as gmgof's D-106): a bar ±120 degrees about where you are going,
+// the stretch where pushing that way gains speed (from acos(pace/speed) out), the angle that
+// gains most in a tick, and where you push now (green while it gains); with your speed, its
+// multiple of your running pace, and the gain. The server's rule: Quake's air acceleration.
+const HOP_ACCEL = 1.0, HOP_RUN = 8.0, HOP_WALK = 4.5, HOP_TOP = 24.0, HOP_SPAN = 120 * Math.PI / 180;
+let hopVel = null, hopBest = 0;
+function hopTrainer(me, dt) {
+  const el = $('hop');
+  if (!devOn || Number.isNaN(me.feet[0])) { el.hidden = true; return; }
+  el.hidden = false;
+  // your velocity across the ground from the server's own snapshots, about 0.1 s apart (the
+  // drawn position between them is smoothed, and frame to frame it lied)
+  const n = snaps.length;
+  if (n >= 4) {
+    const a = snaps[n - 4].players.find((q) => q.id === you), b = snaps[n - 1].players.find((q) => q.id === you);
+    const span = snaps[n - 1].t - snaps[n - 4].t;
+    if (a && b && span > 0 && !Number.isNaN(a.feet[0]) && !Number.isNaN(b.feet[0])) {
+      const vv = new T.Vector3((b.feet[0] - a.feet[0]) / span, 0, (b.feet[2] - a.feet[2]) / span);
+      hopVel = hopVel ? hopVel.lerp(vv, 1 - Math.exp(-dt / 0.06)) : vv;
+    }
+  }
+  const v = hopVel || new T.Vector3();
+  const speed = v.length();
+  const k = (c) => keys.has(c);
+  const fw = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
+  const sd = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
+  const pace = k('ShiftLeft') || k('ShiftRight') ? HOP_RUN : HOP_WALK;
+  const fwd = new T.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), right = new T.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  const wish = fwd.multiplyScalar(fw).add(right.multiplyScalar(sd));
+  const pushing = wish.lengthSq() > 1e-6;
+  if (pushing) wish.normalize();
+  // the push's angle from your way, signed (positive to your right)
+  let th = 0;
+  if (pushing && speed > 0.3) {
+    const d = v.clone().divideScalar(speed);
+    th = Math.atan2(d.x * wish.z - d.z * wish.x, d.dot(wish));
+    th = -th;
+  }
+  const step = HOP_ACCEL * pace * (1 / 60);
+  const paysFrom = speed > pace ? Math.acos(Math.min(1, pace / speed)) : 0;
+  const best = speed > pace - step ? Math.acos(Math.max(-1, Math.min(1, (pace - step) / speed))) : 0;
+  let gain = 0;
+  if (pushing) {
+    const add = pace - speed * Math.cos(th);
+    if (add > 0) { const st = Math.min(step, add); gain = Math.sqrt(speed * speed + st * st + 2 * speed * st * Math.cos(th)) - speed; }
+  }
+  const cv = $('hopbar'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const x = (a) => W / 2 + (Math.max(-HOP_SPAN, Math.min(HOP_SPAN, a)) / HOP_SPAN) * (W / 2);
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = 'rgba(10,12,20,0.6)'; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(80,220,120,0.28)';
+  g.fillRect(x(paysFrom), 0, x(HOP_SPAN) - x(paysFrom), H);
+  g.fillRect(x(-HOP_SPAN), 0, x(-paysFrom) - x(-HOP_SPAN), H);
+  g.fillStyle = '#9aa3b8'; g.fillRect(W / 2 - 1, 0, 2, H);
+  g.fillStyle = '#ffffff'; for (const a of [best, -best]) g.fillRect(x(a) - 1.5, 2, 3, H - 4);
+  if (pushing) { g.fillStyle = gain > 1e-4 ? '#5cff7a' : '#ffb050'; g.fillRect(x(th) - 3, 0, 6, H); }
+  hopBest = Math.max(hopBest * Math.exp(-dt / 6), speed);
+  const deg = (a) => Math.round(a * 180 / Math.PI);
+  $('hopread').innerHTML = `${speed.toFixed(1)} m/s · ${(speed / HOP_RUN).toFixed(2)}× · push ${deg(Math.abs(th))}° · gains past ${deg(paysFrom)}° · best ${deg(best)}° · ${gain > 0 ? '+' : ''}${(gain * 60).toFixed(1)} m/s²<br><small>hold Space; A or D, with W or without, the mouse turning that way</small>`;
+  const sp = $('speed'); sp.hidden = !devOn; sp.innerHTML = `${speed.toFixed(1)} <small>m/s</small>`;
+}
 let ghosts = new Set();
 function ghost(id, on) {
   const o = objs.get(id);
@@ -2061,7 +2134,8 @@ function render(dt) {
       if (bike) {
         bikeRig.position.set(0, -0.4, 0.42);
         barsTurn.quaternion.setFromAxisAngle(barsAxis, -(me.steer || 0) * Math.PI / 6);
-        bikeNeedle.rotation.z = needle(me.kmh / 1.609, 140);
+        bikeSpeedNeedle.rotation.z = needle(me.kmh / 1.609, 140);
+        bikeTachNeedle.rotation.z = needle(me.rpm, 11000);
       } else {
         carRig.position.set(0, 0, 0);
         wheelTilt.position.set(0, -0.4, 0.48);
@@ -2099,8 +2173,9 @@ function render(dt) {
       });
       if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'jeep2' ? 'new jeep' : 'jeep')}`;
       keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire · right: hurl / down the sights (slow) / the gravity wand: hold to charge a fling · G put away (wand) · R reload · Shift+1 2 3 colour';
-      speedEl.hidden = true;
+      hopTrainer(me, dt);
     } else if (me.mode === 1) {
+      $('hop').hidden = true;
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
       const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + ' · left click or R shift up, right click or C down · F get out';
       keysEl.textContent = bike ? `W ride · S brake · ${steering.replace('steer', 'lean')}` : `W throttle · S brake and reverse · ${steering} · Space hand brake`;

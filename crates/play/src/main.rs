@@ -54,9 +54,12 @@ const RUN: f32 = 8.0;
 const GROUND_ACCEL: f32 = 10.0;
 const FRICTION: f32 = 6.0;
 const STOP_SPEED: f32 = 3.0;
-const AIR_ACCEL: f32 = 10.0;
-const AIR_CAP: f32 = 0.8;
-const HOP_TOP: f32 = 20.0;
+/// (Quake III's sv_airaccelerate, gmgof's default: weak steering in the air, a gain on every
+/// hop when you turn as you strafe, D-29; it was Half-Life's 10 with a 0.8 m/s cap, a ceiling
+/// of about 2.4 times your pace by gmgof's measure, D-105)
+const AIR_ACCEL: f32 = 1.0;
+/// (three times your running pace, gmgof's ceiling, D-29)
+const HOP_TOP: f32 = 24.0;
 /// Walking down the pistol's sights, m/s.
 const AIM_PACE: f32 = 1.8;
 /// The most the thing in hand swings off your look, radians; and the pistol's spread fired
@@ -186,6 +189,13 @@ const DENT_DV: f32 = 0.6;
 const DENT_DEPTH: f32 = 0.025;
 const GIB_DV: f32 = 4.0;
 const GIB_NEAR: f32 = 3.5;
+/// A thrown thing gibs a zombie it hits (D-29): at least this heavy (kg), this fast (m/s),
+/// within this of the part it jolted (m).
+const GIB_THROWN_MASS: f32 = 15.0;
+/// Seconds after the spell circle's pistol is taken before another lies there (D-29).
+const GUN_AGAIN: f32 = 20.0;
+const GIB_THROWN_SPEED: f32 = 12.0;
+const GIB_THROWN_NEAR: f32 = 1.4;
 /// Zombies grab and bite (D-18): one whose head comes within `GRAB_RANGE` m of you holds
 /// you, slowing you to `GRABBED_PACE` of your pace and pulling you toward it; held for
 /// `BITE_AFTER` s it bites, and a bite kills (one hit to head or chest, D-19). You watch your
@@ -595,9 +605,10 @@ struct Game {
     zrec: Recorder,
     kit: Option<ZombieKit>,
     /// The wand where it lies, until someone picks it up.
-    wand_obj: Option<usize>,
-    /// The rounds in the pistol lying in the world.
-    gun_lying: Gun,
+    /// The pistols lying in the world (their objects and rounds), and when the spell circle
+    /// next gets one (D-29: it keeps giving them, for more than one player; 0: none due).
+    guns: Vec<(usize, Gun)>,
+    gun_due: u64,
     /// Limbs cut off, lying where they fell.
     pieces: Vec<h::Body>,
     /// Players' bodies where they died (they stay, D-18).
@@ -614,6 +625,8 @@ struct Game {
     /// The connector wand's ropes and welds, and the next one's number.
     links: Vec<Link>,
     next_link: u32,
+    /// Heavy loose things thrown fast last tick (D-29: a thrown crate gibs a zombie).
+    thrown_fast: Vec<(Vec3, Vec3, f32)>,
     /// Each object's pose as last sent, and the snapshot bytes sent since the last report.
     sent: Vec<Option<(Vec3, Quat)>>,
     bytes: u64,
@@ -1007,11 +1020,8 @@ impl Game {
             pkit: None,
             zrec: Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002),
             kit: None,
-            wand_obj: None,
-            gun_lying: Gun {
-                mag: MAG,
-                spare: SPARE,
-            },
+            guns: Vec::new(),
+            gun_due: 0,
             pieces: Vec::new(),
             corpses: Vec::new(),
             events: Vec::new(),
@@ -1020,6 +1030,7 @@ impl Game {
             rng: seed ^ 0x2545_f491,
             links: Vec::new(),
             next_link: 1,
+            thrown_fast: Vec::new(),
             sent: Vec::new(),
             bytes: 0,
             sources: Vec::new(),
@@ -1197,17 +1208,55 @@ impl Game {
     }
 
     fn place_wand(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        self.gun_lying = Gun {
-            mag: MAG,
-            spare: SPARE,
-        };
-        self.place_wand_at(None)
+        self.place_wand_at(
+            None,
+            Gun {
+                mag: MAG,
+                spare: SPARE,
+            },
+        )
     }
 
-    /// The pistol lying at `at` (where its holder died), or on the spell circle (D-22: you
-    /// carry the wand from the start; the pistol is what is found). Its rounds are
-    /// `gun_lying`.
-    fn place_wand_at(&mut self, at: Option<Vec3>) -> Result<(), Box<dyn std::error::Error>> {
+    /// Where the spell circle's pistol lies.
+    fn gun_spot(&self) -> Vec3 {
+        let c = if std::env::var("PLAY_WAND_NEAR").is_ok() {
+            let s = self.city.spawn;
+            [s[0] + 1.35, s[1], s[2] + 2.0]
+        } else {
+            self.city.crystal.unwrap_or(self.city.spawn)
+        };
+        Vec3::new(c[0], 0.3, c[2] + 0.4)
+    }
+
+    /// The spell circle keeps giving pistols (D-29): `GUN_AGAIN` s after none lies on it, a
+    /// new one does.
+    fn gun_circle(&mut self) {
+        let spot = self.gun_spot();
+        let lies = self.guns.iter().any(|(o, _)| {
+            self.objs[*o]
+                .body
+                .and_then(|b| pose(&self.world, b))
+                .is_some_and(|(p, _)| p.with_y(0.0).distance(spot.with_y(0.0)) < 3.0)
+        });
+        if lies {
+            self.gun_due = 0;
+        } else if self.gun_due == 0 {
+            self.gun_due = self.tick + (GUN_AGAIN / DT) as u64;
+        } else if self.tick >= self.gun_due {
+            self.gun_due = 0;
+            if let Err(e) = self.place_wand() {
+                eprintln!("play: a pistol on the circle: {e}");
+            }
+        }
+    }
+
+    /// A pistol with `gun`'s rounds lying at `at` (where its holder died), or on the spell
+    /// circle (D-22: you carry the wand from the start; the pistol is what is found).
+    fn place_wand_at(
+        &mut self,
+        at: Option<Vec3>,
+        gun: Gun,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         // PLAY_WAND_NEAR puts it beside the start, for tests.
         let c = if let Some(a) = at {
             [a.x, a.y, a.z - 0.4]
@@ -1239,7 +1288,7 @@ impl Game {
             }],
         );
         self.objs[id].mat = "metal";
-        self.wand_obj = Some(id);
+        self.guns.push((id, gun));
         Ok(())
     }
 
@@ -1929,10 +1978,7 @@ impl Game {
         }
         self.corpses.push(body);
         if let Some(gun) = self.players[k].gun.take() {
-            if self.wand_obj.is_none() {
-                self.gun_lying = gun;
-                let _ = self.place_wand_at(Some(feet + Vec3::Y * 0.3));
-            }
+            let _ = self.place_wand_at(Some(feet + Vec3::Y * 0.3), gun);
         }
         let p = &mut self.players[k];
         p.held = None;
@@ -2451,9 +2497,6 @@ impl Game {
         for &o in &p.puppet {
             self.remove_obj(o);
         }
-        if p.gun.is_some() && self.wand_obj.is_none() {
-            let _ = self.place_wand();
-        }
         if let Some(c) = p.character {
             let _ = self.world.remove_character(c);
         }
@@ -2505,6 +2548,9 @@ impl Game {
         }
         self.zombies();
         self.rise();
+        if self.tick % 30 == 0 {
+            self.gun_circle();
+        }
         self.clear_remains();
         self.bites();
         // a connection whose thing is gone (put away, or a zombie's part rebuilt) goes too
@@ -2641,10 +2687,10 @@ impl Game {
         }
         // Quake's and Half-Life's movement (the owner, 2026-11-01: bunny hopping, as gmgof
         // had it): on the ground, friction and an acceleration toward where you push; in the
-        // air, Half-Life's: the speed you push for is capped at `AIR_CAP` for the "already
-        // going that way" test while the step scales with your whole pace, so a strafe with
-        // the mouse turning gains speed. Space held hops again the tick you land, and that
-        // tick has no friction: hopping keeps what it gained. `HOP_TOP` is the ceiling.
+        // air, Quake's: the step is budgeted against the speed already going the way you
+        // push, so a strafe with the mouse turning gains speed. Space held hops again the tick
+        // you land, and that tick has no friction: hopping keeps what it gained. `HOP_TOP` is
+        // the ceiling.
         let jump = supported && vel.y <= 0.1 && (input.jump != p.jumps || input.hb);
         let (pace, way) = (wish.length(), wish.normalize_or_zero());
         let mut h = vel.with_y(0.0);
@@ -2662,14 +2708,13 @@ impl Game {
                 }
             }
             if pace > 0.0 {
-                // (slower than your pace, the air lets you get up to it: held from a
-                // standstill Space alone left you hopping in place at 0.8 m/s)
+                // in the air Quake's rule, uncapped, as gmgof's default was: under it the owner
+                // reached three times his pace there strafing Half-Life's way (strafe keys and
+                // the mouse), and Quake's (forward and a strafe key) gains under it too (D-29)
                 let (target, accel) = if supported && !jump {
                     (pace, GROUND_ACCEL)
-                } else if h.length() < pace {
-                    (pace, AIR_ACCEL)
                 } else {
-                    (pace.min(AIR_CAP), AIR_ACCEL)
+                    (pace, AIR_ACCEL)
                 };
                 let add = target - h.dot(way);
                 if add > 0.0 {
@@ -2773,15 +2818,51 @@ impl Game {
     /// more than `GIB_DV` m/s in a tick, with a vehicle faster than `GIB_SPEED` within
     /// `GIB_NEAR` m of it.
     fn run_over(&mut self) {
-        let fast: Vec<(Vec3, Vec3)> = self
+        let mut fast: Vec<(Vec3, Vec3, f32)> = self
             .vehs
             .iter()
             .filter_map(|v| {
                 let b = self.world.body(v.built.chassis).ok()?;
                 let vel = Vec3::from(b.linear_velocity());
-                (vel.length() > GIB_SPEED).then(|| (Vec3::from(b.position()), vel))
+                (vel.length() > GIB_SPEED).then(|| (Vec3::from(b.position()), vel, GIB_NEAR))
             })
             .collect();
+        // and a heavy thing thrown hard (the owner, 2026-11-01: a yeeted crate should gib a
+        // zombie): loose, at least `GIB_THROWN_MASS` kg, faster than `GIB_THROWN_SPEED`
+        let theirs: std::collections::HashSet<BodyId> = self
+            .vehs
+            .iter()
+            .flat_map(|v| {
+                std::iter::once(v.built.chassis).chain(v.built.panels.iter().map(|p| p.body))
+            })
+            .chain(
+                self.zombies
+                    .iter()
+                    .flat_map(|z| z.body.parts.iter().copied()),
+            )
+            .collect();
+        // (and those fast the tick before: the hit has already slowed the thing that made it)
+        fast.extend(self.thrown_fast.iter().copied());
+        let mut thrown = Vec::new();
+        for o in self.objs.iter().filter(|o| o.alive && o.puppet.is_none()) {
+            let Some(b) = o.body.filter(|b| !theirs.contains(b)) else {
+                continue;
+            };
+            let Ok(body) = self.world.body(b) else {
+                continue;
+            };
+            if body.motion_type() != MotionType::Dynamic
+                || body.mass().is_none_or(|m| m < GIB_THROWN_MASS)
+            {
+                continue;
+            }
+            let vel = Vec3::from(body.linear_velocity());
+            if vel.length() > GIB_THROWN_SPEED {
+                thrown.push((Vec3::from(body.position()), vel, GIB_THROWN_NEAR));
+            }
+        }
+        fast.extend(thrown.iter().copied());
+        self.thrown_fast = thrown;
         let mut gibs = Vec::new();
         for (z, zb) in self.zombies.iter_mut().enumerate() {
             let now: Vec<Vec3> = zb
@@ -2801,7 +2882,7 @@ impl Game {
                     .find_map(|i| {
                         let at = pose(&self.world, zb.body.parts[i])?.0;
                         fast.iter()
-                            .find(|(c, _)| c.distance(at) < GIB_NEAR)
+                            .find(|(c, _, near)| c.distance(at) < *near)
                             .map(|f| f.1)
                     });
                 if let Some(vel) = hit {
@@ -3394,7 +3475,7 @@ impl Game {
             && o.parts.len() == 1
             && matches!(o.parts[0].kind, "box" | "cyl")
             && o.mat != "flesh"
-            && Some(i) != self.wand_obj
+            && !self.guns.iter().any(|g| g.0 == i)
     }
 
     /// `start` and everything selectable that touches it (within `TOUCH` m), or is tied to it
@@ -3635,7 +3716,7 @@ impl Game {
                     .any(|p| p.body == body && p.weld.is_some())
         });
         let one = o.parts.len() == 1 && matches!(o.parts[0].kind, "box" | "cyl");
-        if in_vehicle || !one || o.mat == "flesh" || Some(i) == self.wand_obj {
+        if in_vehicle || !one || o.mat == "flesh" || self.guns.iter().any(|g| g.0 == i) {
             return;
         }
         let name = self
@@ -4309,15 +4390,20 @@ impl Game {
                     return;
                 };
                 let at = Vec3::from(c.position()) + Vec3::Y * 0.9;
-                if let Some(w) = self.wand_obj {
-                    let lies = self.objs[w]
-                        .body
-                        .and_then(|b| pose(&self.world, b))
-                        .map(|(p, _)| p);
-                    if lies.is_some_and(|p| p.distance(at) < WAND_REACH + 0.6) {
+                // the nearest pistol in reach, if your hands are free of one
+                let near_gun = (0..self.guns.len())
+                    .filter(|_| self.players[k].gun.is_none())
+                    .filter_map(|i| {
+                        let o = self.guns[i].0;
+                        let p = self.objs[o].body.and_then(|b| pose(&self.world, b))?.0;
+                        Some((i, p.distance(at)))
+                    })
+                    .filter(|(_, d)| *d < WAND_REACH + 0.6)
+                    .min_by(|a, b| a.1.total_cmp(&b.1));
+                {
+                    if let Some((i, _)) = near_gun {
+                        let (w, gun) = self.guns.remove(i);
                         self.remove_obj(w);
-                        self.wand_obj = None;
-                        let gun = self.gun_lying;
                         self.players[k].gun = Some(gun);
                         println!("play: player {} has the pistol", self.players[k].id);
                         let id = self.players[k].id;
@@ -5434,6 +5520,54 @@ mod tests {
             "{shots} shots, {heads} heads; events: {:?}",
             g.events
         );
+    }
+
+    #[test]
+    fn the_spell_circle_keeps_giving_pistols() {
+        // two players; the first takes the circle's pistol; 20 s on another lies there for
+        // the second
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        for _ in 0..2 {
+            let (tx, rx) = mpsc::channel();
+            std::mem::forget(rx);
+            g.join(tx);
+        }
+        assert_eq!(g.guns.len(), 1, "one on the circle to start");
+        let spot = g.gun_spot();
+        let stand = |g: &mut Game, k: usize| {
+            let cid = g.players[k].character.unwrap();
+            g.world
+                .character_mut(cid)
+                .unwrap()
+                .set_position(RVec3::new(spot.x + 0.8, 0.05, spot.z))
+                .unwrap();
+        };
+        stand(&mut g, 0);
+        for _ in 0..5 {
+            g.step();
+        }
+        g.players[0].input.act += 1;
+        g.step();
+        assert!(
+            g.players[0].gun.is_some() && g.guns.is_empty(),
+            "the first has it"
+        );
+        for _ in 0..((GUN_AGAIN + 1.5) / DT) as usize {
+            g.step();
+        }
+        assert_eq!(g.guns.len(), 1, "another on the circle");
+        stand(&mut g, 1);
+        for _ in 0..5 {
+            g.step();
+        }
+        g.players[1].input.act += 1;
+        g.step();
+        eprintln!(
+            "GUNS: the first has one {}, the second {}",
+            g.players[0].gun.is_some(),
+            g.players[1].gun.is_some()
+        );
+        assert!(g.players[1].gun.is_some());
     }
 
     #[test]
@@ -7676,6 +7810,11 @@ mod tests {
     /// the strafe a little short of square to where you are going, as a bunny hopper swings
     /// the mouse; your speed at the end (m/s) and the most it reached.
     fn hop(secs: f32, space: bool, strafe: bool) -> (f32, f32) {
+        hop_with(secs, space, strafe, true)
+    }
+
+    /// As `hop`, strafing with W and D (`forward`, Quake's way) or D alone (Half-Life's).
+    fn hop_with(secs: f32, space: bool, strafe: bool, forward: bool) -> (f32, f32) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
@@ -7702,15 +7841,24 @@ mod tests {
             p.input.run = true;
             p.input.hb = space;
             if strafe && i > 30 {
-                // the strafe (your right) a little short of square to your way
-                p.input.f = 0.0;
+                // Quake's strafe jump: W and D, the view turned each tick so the push (45
+                // degrees right of the view) stands at the angle that gains most
+                p.input.f = if forward { 1.0 } else { 0.0 };
                 p.input.s = 1.0;
                 let d = v.normalize_or_zero();
-                let a = (AIR_CAP * 0.5 / v.length().max(1.0))
-                    .clamp(-1.0, 1.0)
-                    .acos();
+                let speed = v.length().max(1.0);
+                let step = AIR_ACCEL * RUN * DT;
+                let a = ((RUN - step) / speed).clamp(-1.0, 1.0).acos();
                 let w = Quat::from_rotation_y(-a) * d;
-                p.input.yaw = (-w.z).atan2(w.x);
+                // the push is 45 degrees right of where you look (90 with D alone): look that
+                // far left of it
+                let off = if forward {
+                    std::f32::consts::FRAC_PI_4
+                } else {
+                    std::f32::consts::FRAC_PI_2
+                };
+                let look = Quat::from_rotation_y(off) * w;
+                p.input.yaw = (-look.x).atan2(-look.z);
             } else {
                 p.input.f = 1.0;
                 p.input.s = 0.0;
@@ -7727,10 +7875,11 @@ mod tests {
         let (run, _) = hop(6.0, false, false);
         let (hold, _) = hop(6.0, true, false);
         let (strafe, most) = hop(8.0, true, true);
+        let (hl, _) = hop_with(8.0, true, true, false);
         eprintln!(
-            "HOP: running {run:.1} m/s; running with Space held {hold:.1}; hopping and strafing 8 s {strafe:.1} (most {most:.1}); ceiling {HOP_TOP}"
+            "HOP: running {run:.1} m/s; running with Space held {hold:.1}; hopping and strafing 8 s, W and D {strafe:.1} (most {most:.1}), D alone {hl:.1}; ceiling {HOP_TOP}"
         );
-        assert!(strafe > run * 1.4 && hold < run * 1.15);
+        assert!(strafe > run * 1.4 && hl > run * 1.4 && hold < run * 1.15);
     }
 
     #[test]
@@ -8022,6 +8171,42 @@ mod tests {
         g.step();
         g.step();
         Vec3::from(g.world.body(body).unwrap().linear_velocity()).length()
+    }
+
+    /// A crate sent at `speed` m/s into the chest of a zombie standing 4 m ahead: whether
+    /// it came apart.
+    fn crate_into_zombie(speed: f32) -> bool {
+        let mut g = face_to_face(4.0);
+        let z = g.zombies.len() - 1;
+        for _ in 0..30 {
+            g.step();
+        }
+        let chest = State::read(&g.world, &g.zombies[z].body).pos[h::CHEST];
+        let i = g
+            .objs
+            .iter()
+            .position(|o| o.alive && o.mat == "wood")
+            .expect("a crate");
+        let body = g.objs[i].body.unwrap();
+        let cid = g.players[0].character.unwrap();
+        let you = Vec3::from(g.world.character(cid).unwrap().position());
+        let from = chest + (you - chest).with_y(0.0).normalize() * 2.0;
+        if let Ok(mut b) = g.world.body_mut(body) {
+            let _ = b.set_position(v3(from), oxijolt::Activation::Activate);
+            let _ = b.set_linear_velocity(((chest - from).normalize() * speed).into());
+        }
+        g.events.clear();
+        for _ in 0..30 {
+            g.step();
+        }
+        g.events.iter().any(|e| e["k"] == "gib")
+    }
+
+    #[test]
+    fn a_thrown_crate_gibs_a_zombie() {
+        let (hard, soft) = (crate_into_zombie(20.0), crate_into_zombie(6.0));
+        eprintln!("CRATE: at 20 m/s it came apart {hard}; at 6 m/s {soft}");
+        assert!(hard && !soft);
     }
 
     #[test]
