@@ -5966,23 +5966,24 @@ mod tests {
         (nearest, held)
     }
 
-    /// Zombies up the sidewalk's kerb to you (D-22), from eight places along the road (0 to
-    /// 7 m aside, so they meet it square on to slantwise): how many take hold of you.
+    /// Zombies up the sidewalk's kerb to you (D-22), from sixteen places along the road (0 to
+    /// 7.5 m aside, so they meet it square on to slantwise): how many take hold of you.
     fn kerb_count() -> usize {
         let mut got = 0;
-        for i in 0..8 {
+        for i in 0..16 {
+            let aside = i as f32 * 0.5;
             let mut g = Game::new(1987, &repo_root()).expect("a game");
-            let (nearest, held) = zombie_to_sidewalk(&mut g, i as f32);
-            eprintln!("KERB: {i} m aside: nearest {nearest:.1} m, held {held}");
+            let (nearest, held) = zombie_to_sidewalk(&mut g, aside);
+            eprintln!("KERB: {aside} m aside: nearest {nearest:.1} m, held {held}");
             got += held as usize;
         }
         got
     }
 
     #[test]
-    #[ignore = "slow: eight 30 s runs; cargo test kerb -- --ignored --nocapture"]
+    #[ignore = "slow: sixteen 30 s runs; cargo test kerb -- --ignored --nocapture"]
     fn zombies_and_the_kerb() {
-        eprintln!("KERB: {} of 8 took hold", kerb_count());
+        eprintln!("KERB: {} of 16 took hold", kerb_count());
     }
 
     #[test]

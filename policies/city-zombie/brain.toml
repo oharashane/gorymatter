@@ -20,8 +20,15 @@
 # up in 20 of 20 too, did no better (72 falls, 65 of 72, side 8 of 12 taking 7.0 s).
 # crawl: along the floor face down, asked for 0.3 m/s (crawl3; retraining head first).
 idle = "idle-city-zombie-fl"
-walk = "walk-16_15-fl"
-run = "run-city-zombie-fl"
+# Then (2026-11-01, D-24, -kerb) walk and run each trained two hours more with a sidewalk's
+# step across the way in 60% of episodes (LAB_KERBS: 5 to 18 cm high), keeping the -fl
+# hand-overs. Up the city's sloped kerb to someone on the sidewalk, from 16 places along the
+# road (kerb_count): 13 of 16 took hold, against 2 of 16 with the -fl gaits (6 of 16 with the
+# rounds' best by the push ladder, kept as -kerb-ladder). The brain's scenarios (a shove, a
+# fall on the face, on the side) came out the same; "changes its mind" missed one check with
+# either (the -fl: not running at 11 s; the -kerb: down at 30 s after getting up at 20).
+walk = "walk-16_15-kerb"
+run = "run-city-zombie-kerb"
 getup = "getup-140_08"
 getup_front = "getup-140_02"
 getup_side = "getup-139_18"
