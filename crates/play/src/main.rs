@@ -9,6 +9,7 @@
 
 mod beamcar;
 mod city;
+mod lot;
 mod shop;
 mod spider;
 
@@ -753,8 +754,11 @@ struct Game {
     repairing: HashMap<usize, u32>,
     built: Vec<(usize, u64)>,
     worker: Option<shop::Worker>,
-    /// The cars of points and beams (D-39).
+    /// The cars of points and beams (D-39), and those the terminal built (car, tick).
     beams: Vec<beamcar::BeamCar>,
+    built_beams: Vec<(usize, u64)>,
+    /// What stands in each of the car lot's bays.
+    lot: Vec<Option<lot::LotCar>>,
     /// The spiders (D-38).
     spiders: Vec<spider::Hunter>,
     /// The props that move (D-29): the fire barrels and the lamps' posts, the city's lights
@@ -1216,6 +1220,8 @@ impl Game {
             built: Vec::new(),
             worker: None,
             beams: Vec::new(),
+            built_beams: Vec::new(),
+            lot: Vec::new(),
             spiders: Vec::new(),
             barrels: Vec::new(),
             posts: Vec::new(),
@@ -1375,6 +1381,8 @@ impl Game {
             // (its lights come on when someone drives it, D-30, not parked)
             game.vehs[slot].siren = false;
         }
+        // The car lot's (the owner, 2026-11-02): one of each, in its bay
+        game.make_lot_vehicles()?;
         // The fire barrels (D-29): steel drums, 40 kg, burning; their fire rides on them
         let drum = Shape::new_cylinder(0.45, 0.36)?;
         // (a few were drawn into a wall or a rubble pile, which a drum that stays put never
@@ -1571,7 +1579,7 @@ impl Game {
             game.sources.len()
         );
         game.make_worker();
-        game.make_beams();
+        game.make_lot_beams();
         game.make_spiders();
         Ok(game)
     }
@@ -2311,8 +2319,10 @@ impl Game {
             })
             .collect();
         let mut again = None;
+        // (the car lot's police car stays the lot's: F at its placard gets a fresh one)
+        let lot = self.lot_slots();
         for (slot, v) in self.vehs.iter_mut().enumerate() {
-            if v.model != "police" || v.replaced {
+            if v.model != "police" || v.replaced || lot.contains(&slot) {
                 continue;
             }
             let lost = v.built.panels.iter().filter(|p| p.weld.is_none()).count() as f32;
@@ -2335,7 +2345,7 @@ impl Game {
             .vehs
             .iter()
             .enumerate()
-            .find(|(i, v)| *i != wreck && v.model == "police" && v.replaced)
+            .find(|(i, v)| *i != wreck && v.model == "police" && v.replaced && !lot.contains(i))
             .map(|(i, _)| i);
         let at = self.car_spot(Vec3::ZERO);
         let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path("police"))) else {
@@ -3225,11 +3235,10 @@ impl Game {
                        "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
                        "burning": v.burning})
             })
-            .chain(
-                self.beams
-                    .iter()
-                    .map(|c| json!({"model": c.model, "chassis": c.obj, "engine": 1.0})),
-            )
+            .chain((0..self.beams.len()).map(|c| {
+                json!({"model": self.beams[c].model, "chassis": self.beams[c].obj,
+                       "engine": self.beam_engine(c)})
+            }))
             .collect();
         // The zombies' part meshes, low-poly, flat-shaded: positions, colours (0 to 1), faces.
         // (the players' body's meshes are drawn in their own colours, not a zombie's)
@@ -5559,6 +5568,10 @@ impl Game {
                 if self.at_kiosk(k, at) {
                     return;
                 }
+                // a placard in the car lot: a fresh one in its bay
+                if self.at_placard(k, at) {
+                    return;
+                }
                 // the nearest pistol in reach, if your hands are free of one
                 let near_gun = (0..self.guns.len())
                     .filter(|_| self.players[k].gun.is_none())
@@ -6133,11 +6146,10 @@ impl Game {
                        "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
                        "burning": v.burning})
             })
-            .chain(
-                self.beams
-                    .iter()
-                    .map(|c| json!({"model": c.model, "chassis": c.obj, "engine": 1.0})),
-            )
+            .chain((0..self.beams.len()).map(|c| {
+                json!({"model": self.beams[c].model, "chassis": self.beams[c].obj,
+                       "engine": self.beam_engine(c)})
+            }))
             .collect();
         Some(
             json!({"t": "objs", "add": added, "remove": removed, "vehicles": vehicles, "ev": std::mem::take(&mut self.events)}).to_string(),
@@ -9484,9 +9496,11 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
+        // (the car lot's police car stays the lot's, apart from this)
         let cops = |g: &Game| -> Vec<usize> {
+            let lot = g.lot_slots();
             (0..g.vehs.len())
-                .filter(|&i| g.vehs[i].model == "police")
+                .filter(|&i| g.vehs[i].model == "police" && !lot.contains(&i))
                 .collect()
         };
         let first = cops(&g)[0];
@@ -9848,7 +9862,7 @@ mod tests {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
         g.join(tx);
-        assert_eq!(g.beams.len(), 1, "the v3 jeep");
+        assert_eq!(g.beams.len(), 2, "the v3 jeeps in the car lot");
         let (p, r) = g.beams[0].body.frame();
         let cid = g.players[0].character.unwrap();
         let beside = p + r * Vec3::new(1.6, 0.0, 0.0);
@@ -9894,6 +9908,314 @@ mod tests {
         assert!(fastest * 3.6 > 15.0);
         assert!(g.players[0].mode == Mode::Walk);
         assert!(g.beams[0].body.nodes.iter().all(|n| n.x.is_finite()));
+    }
+
+    #[test]
+    fn the_car_lot_has_one_of_each_in_its_bay() {
+        // "let's have a jeep car lot that has all of the models clearly marked for inspecting
+        // and trying": each bay's model stands in it, facing out across the aisle, after 2 s.
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let lot = g.city.lot.clone().expect("the car lot");
+        for _ in 0..120 {
+            g.step();
+        }
+        for (i, b) in lot.bays.iter().enumerate() {
+            let (p, r, model) = match g.lot[i].expect("a car in the bay") {
+                lot::LotCar::Veh(s) => {
+                    let (p, r) = pose(&g.world, g.vehs[s].built.chassis).unwrap();
+                    (p, r, g.vehs[s].model)
+                }
+                lot::LotCar::Beam(c) => {
+                    let (p, r) = g.beams[c].body.frame();
+                    (p, r, g.beams[c].model)
+                }
+            };
+            let off = (p - Vec3::from(b.at)).with_y(0.0).length();
+            let f = r * Vec3::Z;
+            let heading = f.x.atan2(f.z).to_degrees();
+            let turned = ((heading - b.heading + 540.0) % 360.0 - 180.0).abs();
+            // (no zombie starts in a bay)
+            let zombie = g
+                .zombies
+                .iter()
+                .map(|z| State::read(&g.world, &z.body).pos[h::HEAD])
+                .map(|q| (q - Vec3::from(b.at)).with_y(0.0).length())
+                .fold(f32::MAX, f32::min);
+            println!(
+                "LOT: bay {i} {model}: {off:.2} m from its middle, {turned:.1} degrees off, the nearest zombie {zombie:.1} m"
+            );
+            assert_eq!(model, b.model);
+            assert!(off < 0.6 && turned < 5.0);
+        }
+    }
+
+    #[test]
+    fn a_fresh_one_at_the_placard() {
+        // F at a bay's placard brings a fresh one into it: a v3 jeep bent against the crash
+        // yard's wall comes back unbent in its bay, its new points in the next snapshot; a jeep
+        // driven off comes back in its bay, the one driven off gone; while someone is in a
+        // bay's car, F at its placard only says so.
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        g.join(tx);
+        let (tx2, rx2) = mpsc::channel();
+        g.join(tx2);
+        let lot = g.city.lot.clone().expect("the car lot");
+        let place = |g: &mut Game, k: usize, at: Vec3| {
+            let cid = g.players[k].character.unwrap();
+            let floor = g.floor_at(at.x, at.z, at.y + 1.5);
+            g.world
+                .character_mut(cid)
+                .unwrap()
+                .set_position(v3(at.with_y(floor + 0.05)))
+                .unwrap();
+        };
+        // (each player out of the way, by the street)
+        place(&mut g, 0, Vec3::new(-36.0, 0.2, -10.0));
+        place(&mut g, 1, Vec3::new(-36.0, 0.2, -6.0));
+        for _ in 0..10 {
+            g.step();
+        }
+        // the first v3 jeep into the wall at 40 km/h
+        let Some(lot::LotCar::Beam(c)) = g.lot[2] else {
+            panic!("bay 2 is a v3 jeep's");
+        };
+        let w = lot.wall;
+        // (4 m short: parked, nobody in it, its brakes are on)
+        let run = Vec3::new(w[0] - 4.0, 0.0, (w[1] + w[3]) / 2.0);
+        let floor = g.floor_at(run.x, run.z, 2.0);
+        g.reset_beam(c, run.with_y(floor + 0.02), std::f32::consts::FRAC_PI_2);
+        for n in &mut g.beams[c].body.nodes {
+            n.v += Vec3::X * 40.0 / 3.6;
+        }
+        for wh in &mut g.beams[c].body.wheels {
+            wh.spin = 40.0 / 3.6 / wh.radius;
+        }
+        for _ in 0..150 {
+            g.step();
+        }
+        let bent = g.beams[c].body.bent();
+        let _ = g.snapshot(false);
+        let obj = g.beams[c].obj;
+        let sent_bent = g.sheets_sent.get(&obj).cloned().expect("its points sent");
+        // F at its placard
+        let b = &lot.bays[2];
+        let toward = if b.heading == 0.0 { 1.0 } else { -1.0 };
+        place(&mut g, 0, Vec3::from(b.placard) + Vec3::Z * toward * 0.6);
+        for _ in 0..10 {
+            g.step();
+        }
+        g.players[0].input.act += 1;
+        g.step();
+        let fresh = g.beams[c].body.bent();
+        let back = (g.beams[c].body.frame().0 - Vec3::from(b.at))
+            .with_y(0.0)
+            .length();
+        let _ = g.snapshot(false);
+        let sent = g.sheets_sent.get(&obj).cloned().unwrap();
+        let moved = sent
+            .iter()
+            .zip(&sent_bent)
+            .map(|(a, b)| a.distance(*b))
+            .fold(0.0f32, f32::max);
+        let told = std::iter::from_fn(|| rx.try_recv().ok()).any(|m| match m {
+            Out::Text(t) => t.contains("A fresh jeep v3"),
+            _ => false,
+        });
+        println!(
+            "LOT: the v3 jeep into the wall at 40 km/h bent {bent:.3} m; F at its placard: bent {fresh:.4} m, {back:.2} m from its bay's middle, told {told}; its points sent again (the most one moved {moved:.3} m)"
+        );
+        assert!(bent > 0.1, "the wall bent it");
+        assert!(fresh < 0.01 && back < 0.6 && told);
+        assert!(moved > 0.05, "the new points not sent");
+        // the jeep (v1) driven off, then a fresh one in its bay
+        let Some(lot::LotCar::Veh(s)) = g.lot[0] else {
+            panic!("bay 0 is a jeep's");
+        };
+        let old = g.vehs[s].built.chassis;
+        g.enter_vehicle(0, s).unwrap();
+        g.players[0].input.f = 1.0;
+        for _ in 0..120 {
+            g.step();
+        }
+        g.players[0].input.f = 0.0;
+        for _ in 0..120 {
+            g.step();
+        }
+        let away = (g.body_at(old) - Vec3::from(lot.bays[0].at))
+            .with_y(0.0)
+            .length();
+        g.players[0].input.act += 1;
+        g.step();
+        assert!(g.players[0].mode == Mode::Walk);
+        let b0 = &lot.bays[0];
+        let toward = if b0.heading == 0.0 { 1.0 } else { -1.0 };
+        place(&mut g, 0, Vec3::from(b0.placard) + Vec3::Z * toward * 0.6);
+        for _ in 0..10 {
+            g.step();
+        }
+        g.players[0].input.act += 1;
+        g.step();
+        for _ in 0..60 {
+            g.step();
+        }
+        let gone = g.world.body(old).is_err();
+        let new = g.vehs[s].built.chassis;
+        let home = (g.body_at(new) - Vec3::from(b0.at)).with_y(0.0).length();
+        println!(
+            "LOT: the jeep driven {away:.1} m off; F at its placard: the old one gone {gone}, a {} {home:.2} m from its bay's middle, in slot {s} still: {}",
+            g.vehs[s].model,
+            g.lot[0] == Some(lot::LotCar::Veh(s))
+        );
+        assert!(away > 4.0 && gone && home < 0.6 && g.vehs[s].model == "jeep");
+        assert_eq!(g.lot[0], Some(lot::LotCar::Veh(s)));
+        // while the second v3 jeep is driven, F at its placard only says so
+        let Some(lot::LotCar::Beam(c2)) = g.lot[3] else {
+            panic!("bay 3 is a v3 jeep's");
+        };
+        g.enter_beam(0, c2);
+        let b3 = &lot.bays[3];
+        let toward = if b3.heading == 0.0 { 1.0 } else { -1.0 };
+        place(&mut g, 1, Vec3::from(b3.placard) + Vec3::Z * toward * 0.6);
+        for _ in 0..10 {
+            g.step();
+        }
+        while rx2.try_recv().is_ok() {}
+        g.players[1].input.act += 1;
+        g.step();
+        let refused = std::iter::from_fn(|| rx2.try_recv().ok()).any(|m| match m {
+            Out::Text(t) => t.contains("Someone's in"),
+            _ => false,
+        });
+        println!(
+            "LOT: F at the placard of a v3 jeep being driven: told so {refused}, still driven {}",
+            g.beams[c2].driver.is_some()
+        );
+        assert!(refused && g.players[0].mode == Mode::Beam { car: c2 });
+    }
+
+    #[test]
+    fn the_terminal_builds_a_v3_jeep() {
+        // the terminal builds the v3 jeep (D-39) too: on the pad; built again, the same one
+        // made new on the pad; no more than two kept.
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        g.join(tx);
+        let id = g.players[0].id;
+        let shop = g.city.shop.clone().expect("an auto shop");
+        let cid = g.players[0].character.unwrap();
+        let near = Vec3::new(shop.kiosk[0], 0.2, shop.kiosk[2] - 1.0);
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(near))
+            .unwrap();
+        g.step();
+        let n0 = g.beams.len();
+        let order = || shop::Order {
+            order: "build".into(),
+            model: Some("jeep3".into()),
+            paint: None,
+        };
+        g.order(id, order());
+        for _ in 0..60 {
+            g.step();
+        }
+        let pad = Vec3::from(shop.pad);
+        assert_eq!(g.beams.len(), n0 + 1, "no v3 jeep built");
+        let (p, r) = g.beams[n0].body.frame();
+        let f = r * Vec3::Z;
+        let off = (p - pad).with_y(0.0).length();
+        // again: the one on the pad made new, no new one
+        g.order(id, order());
+        g.step();
+        let again = g.beams.len();
+        let said: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(|m| match m {
+                Out::Text(t) if t.contains("\"said\"") => Some(t),
+                _ => None,
+            })
+            .collect();
+        println!(
+            "SHOP: a v3 jeep {off:.2} m from the pad, facing {:.0} degrees, still {:.3} m/s; built again: {} beam cars (was {}); said {said:?}",
+            f.x.atan2(f.z).to_degrees(),
+            g.beams[n0].body.velocity().length(),
+            again,
+            n0 + 1
+        );
+        assert!(off < 0.8);
+        assert_eq!(again, n0 + 1);
+    }
+
+    #[test]
+    fn the_v3_jeep_is_solid_to_players_and_throws_them() {
+        // "you can walk through it, and it drives through you" (D-39's not yet): walked into
+        // from its side you stop at its side; driven into someone standing, it throws them.
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        g.join(tx);
+        let (tx2, _rx2) = mpsc::channel();
+        g.join(tx2);
+        let (p, r) = g.beams[0].body.frame();
+        let put = |g: &mut Game, k: usize, at: Vec3| {
+            let cid = g.players[k].character.unwrap();
+            let floor = g.floor_at(at.x, at.z, at.y + 1.5);
+            g.world
+                .character_mut(cid)
+                .unwrap()
+                .set_position(v3(at.with_y(floor + 0.05)))
+                .unwrap();
+            g.players[k].vel = Vec3::ZERO;
+        };
+        let feet = |g: &Game, k: usize| {
+            Vec3::from(
+                g.world
+                    .character(g.players[k].character.unwrap())
+                    .unwrap()
+                    .position(),
+            )
+        };
+        // walking into its left side for 3 s
+        put(&mut g, 0, p + r * Vec3::new(2.2, 0.0, 0.0));
+        put(&mut g, 1, p + r * Vec3::new(-12.0, 0.0, 0.0));
+        let toward = r * Vec3::NEG_X;
+        g.players[0].input.yaw = (-toward.x).atan2(-toward.z);
+        g.players[0].input.f = 1.0;
+        let mut nearest = f32::MAX;
+        for _ in 0..180 {
+            g.step();
+            let (o, rr) = g.beams[0].body.frame();
+            nearest = nearest.min((rr.inverse() * (feet(&g, 0) - o)).x);
+        }
+        g.players[0].input.f = 0.0;
+        // then the other gets in and drives it at the first, stood 9 m ahead of it
+        let (p, r) = g.beams[0].body.frame();
+        put(&mut g, 1, p + r * Vec3::new(1.6, 0.0, 0.0));
+        for _ in 0..20 {
+            g.step();
+        }
+        g.players[1].input.act += 1;
+        g.step();
+        assert!(g.players[1].mode == Mode::Beam { car: 0 }, "in the v3 jeep");
+        let (p, r) = g.beams[0].body.frame();
+        put(&mut g, 0, p + r * Vec3::new(0.0, 0.0, 9.0));
+        g.players[1].input.f = 1.0;
+        let mut thrown = 0.0f32;
+        let mut hit_at = 0.0;
+        for _ in 0..180 {
+            g.step();
+            let v = g.players[0].vel.length();
+            if v > thrown {
+                thrown = v;
+                hit_at = g.beams[0].body.forward_speed() * 3.6;
+            }
+        }
+        println!(
+            "V3 JEEP SOLID: walked into its side, your middle came to {nearest:.2} m from its middle (its side 0.78 m out, you 0.30 round); driven into you at {hit_at:.0} km/h, you were thrown at {:.1} km/h",
+            thrown * 3.6
+        );
+        assert!(nearest > 0.95);
+        assert!(thrown * 3.6 > 10.0);
     }
 
     #[test]

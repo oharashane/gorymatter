@@ -8,7 +8,18 @@ use gmat::vehicle;
 use oxijolt::{BodySettings, Shape};
 use serde_json::{Value, json};
 
-use crate::{DT, Game, Input, Mode, REACH, STEER_FADE, STEER_TIME, Vis, pose, v3};
+use crate::{
+    DT, Game, HEIGHT, Input, Mode, PLAYER_MASS, RADIUS, REACH, STEER_FADE, STEER_TIME, Vis, v3,
+};
+
+/// A crash sounds when its frame's speed changes by more than this in a tick (m/s), and not
+/// again for `BANG_COOL` ticks (as the other cars' do).
+const BANG: f32 = 1.2;
+const BANG_COOL: u32 = 20;
+/// Its seats as drawn, in its frame from each seat's point: the cushion and the back (middle,
+/// half sizes).
+const CUSHION: (Vec3, Vec3) = (Vec3::new(0.0, -0.15, 0.0), Vec3::new(0.22, 0.05, 0.22));
+const SEAT_BACK: (Vec3, Vec3) = (Vec3::new(0.0, 0.14, -0.22), Vec3::new(0.22, 0.26, 0.04));
 
 /// Where the seat's anchor (the camera's, and your hips') stands above the left seat's point:
 /// as the jeep's seat body stands, its middle 0.35 m over the cushion.
@@ -23,6 +34,11 @@ pub(crate) struct BeamCar {
     pub seat: usize,
     pub driver: Option<u32>,
     pub steer: f32,
+    /// Its seats drawn (an object each, posed on its seat's point), and the points.
+    pub seats: Vec<(usize, u32)>,
+    /// The frame's velocity last tick and the ticks until a crash sounds again.
+    pub last_vel: Vec3,
+    pub bang_cool: u32,
 }
 
 fn colour_of(name: &str) -> Value {
@@ -33,22 +49,6 @@ fn colour_of(name: &str) -> Value {
 }
 
 impl Game {
-    /// The v3 jeep, parked beside the v2.
-    pub(crate) fn make_beams(&mut self) {
-        let Some(slot) = self.vehs.iter().position(|v| v.model == "jeep2") else {
-            return;
-        };
-        let Some((p, r)) = pose(&self.world, self.vehs[slot].built.chassis) else {
-            return;
-        };
-        let fwd = (r * Vec3::Z).with_y(0.0).normalize_or(Vec3::Z);
-        let side = Vec3::Y.cross(fwd);
-        let at = p + side * 3.4;
-        let floor = self.floor_at(at.x, at.z, at.y + 1.5);
-        let heading = fwd.x.atan2(fwd.z);
-        self.spawn_beam("jeep3", at.with_y(floor + 0.02), heading);
-    }
-
     pub(crate) fn spawn_beam(&mut self, model: &'static str, at: Vec3, heading: f32) -> usize {
         let body = beam::jeep3(at, heading);
         let pts: Vec<f32> = body
@@ -130,6 +130,25 @@ impl Game {
                 colour: json!({"p": 11, "hidden": true}),
             }],
         );
+        let mut seats = Vec::new();
+        for name in ["seatl", "seatr"] {
+            let Some(&node) = body.names.get(name) else {
+                continue;
+            };
+            let parts = [CUSHION, SEAT_BACK]
+                .iter()
+                .map(|&(at, half)| Vis {
+                    kind: "box",
+                    dims: half.into(),
+                    at,
+                    rot: Quat::IDENTITY,
+                    colour: colour_of("dark"),
+                })
+                .collect();
+            let id = self.add_obj(None, None, parts);
+            seats.push((id, node));
+        }
+        let last_vel = body.velocity();
         self.beams.push(BeamCar {
             body,
             model,
@@ -138,9 +157,25 @@ impl Game {
             seat,
             driver: None,
             steer: 0.0,
+            seats,
+            last_vel,
+            bang_cool: 0,
         });
         self.pose_beam(car);
         car
+    }
+
+    /// Beam car `car` made again, new, at `at` facing `heading` (radians): the same points and
+    /// beams, so the page's mesh of it stays as it is and takes the new points with the next
+    /// snapshot. Not while someone drives it (the caller sees to that).
+    pub(crate) fn reset_beam(&mut self, car: usize, at: Vec3, heading: f32) {
+        // (the v3 jeep the only one so far)
+        self.beams[car].body = beam::jeep3(at, heading);
+        self.beams[car].steer = 0.0;
+        // (its jump to the bay is not a crash)
+        self.beams[car].last_vel = self.beams[car].body.velocity();
+        self.beams[car].bang_cool = BANG_COOL;
+        self.pose_beam(car);
     }
 
     fn seat_pose(&self, car: usize) -> (Vec3, Quat) {
@@ -159,21 +194,97 @@ impl Game {
         }
         let seat = self.beams[car].seat;
         self.objs[seat].fixed = Some(self.seat_pose(car));
+        let (_, r) = frame;
+        for k in 0..self.beams[car].seats.len() {
+            let (id, node) = self.beams[car].seats[k];
+            let at = self.beams[car].body.nodes[node as usize].x;
+            self.objs[id].fixed = Some((at, r));
+        }
     }
 
-    /// Each beam car's tick, before Jolt's: parked ones with their brakes on.
+    /// Every beam car's tick together, before Jolt's (so they crumple into each other):
+    /// parked ones with their brakes on. A crash sounds; players on foot are pushed out of
+    /// them, and thrown by one that hits them.
     pub(crate) fn step_beams(&mut self) {
-        for car in 0..self.beams.len() {
-            if self.beams[car].driver.is_none() {
-                self.beams[car].body.set_controls(Controls {
+        if self.beams.is_empty() {
+            return;
+        }
+        for c in &mut self.beams {
+            if c.driver.is_none() {
+                c.body.set_controls(Controls {
                     brake: 1.0,
                     hand: 1.0,
                     ..Default::default()
                 });
             }
-            self.beams[car].body.step(&mut self.world, DT);
-            self.pose_beam(car);
         }
+        {
+            let mut bodies: Vec<&mut BeamBody> =
+                self.beams.iter_mut().map(|c| &mut c.body).collect();
+            beam::step_all(&mut bodies, &mut self.world, DT);
+        }
+        for car in 0..self.beams.len() {
+            self.pose_beam(car);
+            let c = &mut self.beams[car];
+            let v = c.body.velocity();
+            let dv = (v - c.last_vel).length();
+            c.last_vel = v;
+            c.bang_cool = c.bang_cool.saturating_sub(1);
+            if dv > BANG && dv.is_finite() && c.bang_cool == 0 {
+                c.bang_cool = BANG_COOL;
+                let at = c.body.frame().0;
+                self.event("crash", at, json!({"dv": dv}));
+            }
+        }
+        self.shove_walkers();
+    }
+
+    /// Players on foot pushed out of the beam cars; one a car closes on fast thrown, as the
+    /// other cars throw you.
+    fn shove_walkers(&mut self) {
+        for k in 0..self.players.len() {
+            if self.players[k].mode != Mode::Walk {
+                continue;
+            }
+            let Some(cid) = self.players[k].character else {
+                continue;
+            };
+            let Ok(c) = self.world.character(cid) else {
+                continue;
+            };
+            let feet = Vec3::from(c.position());
+            let mut push = Vec3::ZERO;
+            let mut vel = self.players[k].vel;
+            let mut thrown = false;
+            for car in &mut self.beams {
+                let (a, b) = (
+                    feet + push + Vec3::Y * RADIUS,
+                    feet + push + Vec3::Y * (HEIGHT - RADIUS),
+                );
+                if let Some(s) = car.body.shove(a, b, RADIUS, PLAYER_MASS, vel, DT) {
+                    push += s.push;
+                    vel = s.vel;
+                    thrown |= s.closing > 3.0;
+                }
+            }
+            if push == Vec3::ZERO {
+                continue;
+            }
+            if thrown {
+                vel = vel * 1.1 + Vec3::Y * (2.0 + 0.15 * vel.length());
+                self.players[k].flying = true;
+            }
+            self.players[k].vel = vel;
+            if let Ok(mut cm) = self.world.character_mut(cid) {
+                let _ = cm.set_position(v3(feet + push));
+                let _ = cm.set_linear_velocity(vel.into());
+            }
+        }
+    }
+
+    /// How well a beam car's engine runs, for the page (its smoke).
+    pub(crate) fn beam_engine(&self, car: usize) -> f32 {
+        (self.beams[car].body.engine() * 100.0).round() / 100.0
     }
 
     /// The nearest free beam car within reach of `at`, and how far.
