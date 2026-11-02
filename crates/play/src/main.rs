@@ -732,14 +732,17 @@ impl Game {
                     Vec3::new(*x, y + h / 2.0, *z),
                     Quat::IDENTITY,
                 )),
-                // the banked highway's corners: the surface as drawn, a mesh about its middle
-                city::Part::Surface { v, t, .. } => {
+                // the banked road: the surface as drawn, a mesh about its middle (smooth to
+                // drive on; the city's `solids` fill under it, so nothing gets beneath); a
+                // ramp's surfaces are only drawn (its solid is one hull)
+                city::Part::Surface { v, t, s, .. } if s == "asphalt" || s == "dirt" => {
                     let o = v.iter().fold(Vec3::ZERO, |a, p| a + Vec3::from(*p)) / v.len() as f32;
                     let pts: Vec<oxijolt::Vec3> =
                         v.iter().map(|p| (Vec3::from(*p) - o).into()).collect();
                     let (shape, _dropped) = Shape::new_mesh(&pts, t)?;
                     Some((shape, o, Quat::IDENTITY))
                 }
+                city::Part::Surface { .. } => None,
                 // the corner as drawn: the hull of its flat quarter disc and its slope's foot
                 city::Part::Corner {
                     x,
@@ -779,6 +782,34 @@ impl Game {
                 )?;
                 solid += 1;
             }
+        }
+        // the banked road filled down to below the ground, and the ramps: convex hulls, 64 to
+        // a static compound
+        for chunk in city.solids.chunks(64) {
+            let mut hulls = Vec::with_capacity(chunk.len());
+            for pts in chunk {
+                let o = pts.iter().fold(Vec3::ZERO, |a, p| a + Vec3::from(*p)) / pts.len() as f32;
+                let local: Vec<oxijolt::Vec3> =
+                    pts.iter().map(|p| (Vec3::from(*p) - o).into()).collect();
+                hulls.push((Shape::new_convex_hull_with_convex_radius(&local, 0.02)?, o));
+            }
+            let centre = hulls.iter().fold(Vec3::ZERO, |a, h| a + h.1) / hulls.len() as f32;
+            let children: Vec<oxijolt::CompoundChild> = hulls
+                .iter()
+                .map(|(shape, o)| oxijolt::CompoundChild {
+                    shape,
+                    position: (*o - centre).into(),
+                    rotation: Quat::IDENTITY.into(),
+                    user_data: 0,
+                })
+                .collect();
+            world.create_body(
+                &Shape::new_compound(&children)?,
+                &BodySettings::new_static()
+                    .position(v3(centre))
+                    .friction(0.8),
+            )?;
+            solid += chunk.len();
         }
         // the fence above the sound wall round the highway: it collides, and is never drawn
         for (c, h, q) in &city.fences {
@@ -5771,7 +5802,7 @@ mod tests {
 
     /// The sound wall's inner face, that far out.
     fn wall_face(g: &Game) -> f32 {
-        g.city.half + city::HW_VERGE + city::HW_WIDTH + city::HW_BARRIER[0].0 + city::HW_WALL_GAP
+        g.city.half + city::HW_VERGE + city::HW_WIDTH + city::HW_BARRIER.0 + city::HW_WALL_GAP
     }
 
     /// A sedan sent from `at` at `kmh` along `heading` (degrees, 90 is +x): the furthest out
@@ -5813,7 +5844,7 @@ mod tests {
         }
         let barrier = g.city.half + city::HW_VERGE + city::HW_WIDTH;
         let over = pose(&g.world, g.vehs[slot].built.chassis)
-            .is_some_and(|(p, _)| ring_out(p) > barrier + city::HW_BARRIER[0].0);
+            .is_some_and(|(p, _)| ring_out(p) > barrier + city::HW_BARRIER.0);
         (most, over)
     }
 
@@ -5970,6 +6001,300 @@ mod tests {
             }
         }
         lap
+    }
+
+    /// A point on the ring's first corner, round to its middle, `d` m out of the road's inner
+    /// edge, on the ground (x, z).
+    fn mid_corner(g: &Game, d: f32) -> Vec3 {
+        let h0 = g.city.half + city::HW_VERGE;
+        let r = h0 - city::HW_CORNER + d;
+        let q = std::f32::consts::FRAC_1_SQRT_2;
+        Vec3::new(city::HW_CORNER + r * q, 0.0, city::HW_CORNER + r * q)
+    }
+
+    #[test]
+    fn nothing_ends_up_under_the_banked_corner() {
+        // things thrown at the banked road's middle hard (down onto it, along it uphill and
+        // downhill just above it, and some put in under its surface as if they had gone
+        // through it, and at the ground under it): 3 s later, where each is against the
+        // surface there
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let out = Vec3::new(1.0, 0.0, 1.0).normalize();
+        let mut things = Vec::new();
+        let shapes = [
+            (
+                "rider",
+                Shape::new_box(oxijolt::Vec3::new(0.19, 0.3, 0.12)).unwrap(),
+                45.0,
+            ),
+            ("zombie", Shape::new_capsule(0.6, 0.25).unwrap(), 70.0),
+        ];
+        for (k, (name, shape, mass)) in shapes.iter().enumerate() {
+            for (how, d, dy, vel) in [
+                ("dropped onto it", 6.0, 1.5, Vec3::Y * -15.0),
+                ("sliding up it", 4.0, 0.5, out * 20.0),
+                ("sliding down it", 16.0, 0.5, -out * 20.0),
+                ("put 0.3 m under its surface", 10.0, -0.3, Vec3::ZERO),
+                ("put in at the ground", 14.0, f32::NAN, Vec3::ZERO),
+            ] {
+                let p = mid_corner(&g, d) + Vec3::new(k as f32 * 3.0, 0.0, -(k as f32) * 3.0);
+                let y = if dy.is_nan() {
+                    0.5
+                } else {
+                    g.city.road_y(p) + dy + 0.6
+                };
+                let b = g
+                    .world
+                    .create_body(
+                        shape,
+                        &BodySettings::new_dynamic()
+                            .position(RVec3::new(p.x, y, p.z))
+                            .mass(*mass)
+                            .friction(0.6)
+                            .linear_velocity(vel.into()),
+                    )
+                    .unwrap();
+                things.push((format!("{name} {how}"), b));
+            }
+        }
+        for _ in 0..180 {
+            g.world.step(DT).unwrap();
+        }
+        let mut under = Vec::new();
+        for (what, b) in &things {
+            let p = Vec3::from(g.world.body(*b).unwrap().position());
+            let above = p.y - g.city.road_y(p);
+            eprintln!("UNDER: {what}: {above:+.2} m against the surface");
+            // (one started at the ground, metres inside the fill, is reported, not held to:
+            // Jolt pushes it out through the nearest face of the 1 m slice of fill it is in,
+            // which is the slice's side, into the next; nothing gets there but by being put
+            // there, as getting back on a fallen bike once did)
+            if above < 0.0 && !what.contains("at the ground") {
+                under.push(what.clone());
+            }
+        }
+        assert!(under.is_empty(), "under the road: {under:?}");
+    }
+
+    #[test]
+    fn a_bike_crashed_on_the_banked_corner_stays_on_top() {
+        // a riderless motorbike at 80 km/h across the banked corner's middle, down it and up
+        // it, and one put in under its surface: 4 s later, its chassis against the surface
+        for (how, dir, dy) in [
+            ("down it", -1.0, 0.0),
+            ("up it", 1.0, 0.0),
+            ("under it", 0.0, -0.6),
+        ] {
+            let mut g = Game::new(1987, &repo_root()).expect("a game");
+            let slot = g.vehs.iter().position(|v| v.model == "motorbike").unwrap();
+            let p = mid_corner(&g, 10.0);
+            let out = Vec3::new(1.0, 0.0, 1.0).normalize();
+            let heading = if dir > 0.0 {
+                45.0
+            } else if dir < 0.0 {
+                225.0
+            } else {
+                135.0
+            };
+            let mut file =
+                vehicle::load(&repo_root().join(vehicle::model_path("motorbike"))).unwrap();
+            tune(&mut file);
+            let group = g.vehs[slot].group;
+            g.despawn_vehicle(slot);
+            let at = p + Vec3::Y * (g.city.road_y(p) + dy + 0.4);
+            g.spawn_vehicle("motorbike", file, group, at, heading, false, None)
+                .unwrap();
+            let v = &g.vehs[slot];
+            let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
+                .chain(v.built.panels.iter().map(|p| p.body))
+                .collect();
+            for b in bodies {
+                if let Ok(mut b) = g.world.body_mut(b) {
+                    b.activate();
+                    let _ = b.set_linear_velocity((out * dir * 80.0 / 3.6).into());
+                }
+            }
+            for _ in 0..240 {
+                g.step();
+            }
+            let c = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0;
+            let above = c.y - g.city.road_y(c);
+            eprintln!("BIKE ON THE BANK: {how}: chassis {above:+.2} m against the surface");
+            assert!(above > 0.0, "{how}");
+        }
+    }
+
+    /// A sedan at 100 km/h `deg` degrees into a barrier on a floor of its own: a plain wall
+    /// (0.4 by 1.0 m) or, `stepped`, the Jersey barrier it replaced (a 0.62 by 0.32 m foot
+    /// under a 0.26 by 0.92 m upright): the most it rolled (degrees), whether it went over
+    /// (rolled past 75 degrees) or over the barrier.
+    fn into_the_barrier(deg: f32, stepped: bool) -> (f32, bool, bool) {
+        let mut world = vehicle::new_world(1).expect("a world");
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(200.0, 1.0, 200.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        // the barrier along +z, its road face at x = 5
+        let boxes: Vec<(f32, f32, f32)> = if stepped {
+            vec![(0.62, 0.0, 0.32), (0.26, 0.32, 0.92)]
+        } else {
+            vec![(city::HW_BARRIER.0, 0.0, city::HW_BARRIER.1)]
+        };
+        for (w, y0, y1) in boxes {
+            // (each centred on the foot's middle, as the city lays them)
+            let mid_x = 5.0 + 0.31;
+            world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(w / 2.0, (y1 - y0) / 2.0, 150.0)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(mid_x, (y0 + y1) / 2.0, 0.0))
+                        .friction(0.8),
+                )
+                .unwrap();
+        }
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).unwrap();
+        tune(&mut file);
+        let mut rec = Recorder::new(DT, 0.002);
+        let speed = 100.0 / 3.6;
+        let dir = Vec3::new(deg.to_radians().sin(), 0.0, deg.to_radians().cos());
+        let start = Vec3::new(5.0 - 1.2 - dir.x * speed * 0.3, 0.0, -80.0);
+        let mut built = vehicle::spawn(&mut world, &mut rec, &file, 1, start, deg, false).unwrap();
+        for _ in 0..30 {
+            built.ride(&mut world);
+            world.step(DT).unwrap();
+        }
+        let bodies: Vec<BodyId> = std::iter::once(built.chassis)
+            .chain(built.panels.iter().map(|p| p.body))
+            .collect();
+        for b in bodies {
+            if let Ok(mut b) = world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity((dir * speed).into());
+            }
+        }
+        let (mut roll, mut over, mut beyond) = (0.0f32, false, false);
+        for _ in 0..180 {
+            built.set_input(&mut world, DriverInput::default());
+            built.ride(&mut world);
+            world.step(DT).unwrap();
+            built.break_welds(&mut world);
+            let (p, r) = pose(&world, built.chassis).unwrap();
+            let rl = (r * Vec3::Y).angle_between(Vec3::Y).to_degrees();
+            roll = roll.max(rl);
+            over |= rl > 75.0;
+            beyond |= p.x > 5.0 + 0.62;
+        }
+        (roll, over, beyond)
+    }
+
+    #[test]
+    fn the_barrier_glances_a_car_off() {
+        // (`cargo test the_barrier -- --nocapture` prints it)
+        for deg in [10.0, 25.0] {
+            let (roll, over, beyond) = into_the_barrier(deg, false);
+            let (roll0, over0, beyond0) = into_the_barrier(deg, true);
+            eprintln!(
+                "BARRIER 100 km/h at {deg} degrees: the plain wall rolled it {roll:.0} deg (over {over}, over the barrier {beyond}); the stepped barrier {roll0:.0} deg (over {over0}, over the barrier {beyond0})"
+            );
+            assert!(!over && !beyond, "{deg} degrees");
+        }
+    }
+
+    #[test]
+    fn a_car_flies_off_a_ramp() {
+        // a sedan at 60 and 90 km/h up one of the town's ramps, on a floor of its own with only
+        // the ramp on it: how long it is in the air, how far from the lip it lands, and
+        // whether it lands on its wheels
+        let c = city::generate(1987);
+        eprintln!(
+            "RAMPS: {} at {:?}",
+            c.ramps.len(),
+            c.ramps
+                .iter()
+                .map(|(p, w)| ([p.x.round(), p.z.round()], [w.x, w.z]))
+                .collect::<Vec<_>>()
+        );
+        assert!(c.ramps.len() >= 2);
+        let (at, way) = c.ramps[0];
+        let hull: Vec<oxijolt::Vec3> = c.solids[c.solids.len() - c.ramps.len()]
+            .iter()
+            .map(|p| (Vec3::from(*p) - at).into())
+            .collect();
+        for kmh in [60.0, 90.0] {
+            let mut world = vehicle::new_world(1).expect("a world");
+            world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(300.0, 1.0, 300.0)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(at.x, -1.0, at.z))
+                        .friction(0.9),
+                )
+                .unwrap();
+            world
+                .create_body(
+                    &Shape::new_convex_hull_with_convex_radius(&hull, 0.02).unwrap(),
+                    &BodySettings::new_static().position(v3(at)).friction(0.8),
+                )
+                .unwrap();
+            let mut file = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).unwrap();
+            tune(&mut file);
+            let mut rec = Recorder::new(DT, 0.002);
+            let heading = way.x.atan2(way.z).to_degrees();
+            let start = at - way * 30.0;
+            let mut built =
+                vehicle::spawn(&mut world, &mut rec, &file, 1, start, heading, false).unwrap();
+            for _ in 0..20 {
+                built.ride(&mut world);
+                world.step(DT).unwrap();
+            }
+            let bodies: Vec<BodyId> = std::iter::once(built.chassis)
+                .chain(built.panels.iter().map(|p| p.body))
+                .collect();
+            for b in bodies {
+                if let Ok(mut b) = world.body_mut(b) {
+                    b.activate();
+                    let _ = b.set_linear_velocity((way * kmh / 3.6).into());
+                }
+            }
+            let lip = at + way * (city::RAMP[0] / 2.0);
+            let id = match built.vehicle {
+                Ride::Car(id) => id,
+                Ride::Bike(_) => unreachable!(),
+            };
+            let touching = |world: &PhysicsWorld| {
+                let v = world.vehicle(id).unwrap();
+                (0..4).any(|i| v.wheel(i).is_some_and(|w| w.contact.is_some()))
+            };
+            let (mut left, mut landed): (Option<usize>, Option<(usize, Vec3)>) = (None, None);
+            for t in 0..360 {
+                built.set_input(&mut world, DriverInput::default());
+                built.ride(&mut world);
+                world.step(DT).unwrap();
+                built.break_welds(&mut world);
+                let (p, _) = pose(&world, built.chassis).unwrap();
+                let past = (p - lip).dot(way);
+                if left.is_none() && past > 0.0 && !touching(&world) {
+                    left = Some(t);
+                }
+                if left.is_some() && landed.is_none() && touching(&world) {
+                    landed = Some((t, p));
+                }
+            }
+            let (_, r) = pose(&world, built.chassis).unwrap();
+            let upright = (r * Vec3::Y).y > 0.7;
+            let (air, far) = match (left, landed) {
+                (Some(a), Some((b, p))) => ((b - a) as f32 * DT, (p - lip).dot(way)),
+                _ => (0.0, 0.0),
+            };
+            eprintln!(
+                "RAMP {kmh} km/h: {air:.2} s in the air, landed {far:.1} m past the lip, on its wheels after {upright}"
+            );
+            assert!(air > 0.3, "{kmh} km/h");
+        }
     }
 
     #[test]

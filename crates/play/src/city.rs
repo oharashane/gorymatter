@@ -37,30 +37,39 @@ impl Rng {
 /// highway loop that goes around the town and then maybe a concrete barrier around that"): a
 /// verge `HW_VERGE` m wide beyond the town's outer streets, then the road, `HW_WIDTH` m (a
 /// 2 m shoulder, two 3.5 m lanes, a 1 m median painted double yellow, two lanes, a 2.5 m
-/// shoulder), its corners round about points `HW_CORNER` m out along each diagonal (75 m at
-/// its inner edge, the owner 2026-11-01: "more rounded at the corners"; 38 m before, with a
-/// 14 m verge), a Jersey barrier on its outer edge, and `HW_WALL_GAP` m beyond that a
+/// shoulder), its corners round about points `HW_CORNER` m out along each diagonal (110 m at
+/// its inner edge, the owner 2026-11-01: "more, and longer, and still rounder turns"; 75 m
+/// before, with a 28 m verge, and 38 m with a 14 m verge before that), a plain concrete
+/// barrier on its outer edge (a Jersey barrier's foot launched cars), and `HW_WALL_GAP` m
+/// beyond that a
 /// concrete sound wall `HW_WALL_HEIGHT` m high that closes the world; above the wall, unseen,
 /// a fence up to `HW_FENCE` m that nothing thrown gets over. The corners are banked
 /// `HW_BANK` degrees, the outer edge higher ("like race car tracks"): the road rises outward
 /// from its inner edge, which stays on the ground, and beyond its outer edge stays level out
-/// past the wall; the slant comes in from flat over the last `HW_EASE` m of the straight and
-/// the first `HW_EASE_IN` m round the corner (at its inner edge, radius `HW_RADIUS`), and
-/// goes the same way out. The server lays its ground `GROUND_PAST` m past the town's edge
-/// each way.
-pub const HW_VERGE: f32 = 28.0;
+/// past the wall, solid all the way down (nothing gets under it); the slant comes in from
+/// flat over the last `HW_EASE` m of the straight and the first `HW_EASE_IN` m round the
+/// corner (at its inner edge, radius `HW_RADIUS`), and goes the same way out. The server
+/// lays its ground `GROUND_PAST` m past the town's edge each way.
+pub const HW_VERGE: f32 = 39.0;
 pub const HW_WIDTH: f32 = 19.5;
-pub const HW_CORNER: f32 = 87.0;
-pub const HW_BANK: f32 = 7.0;
-pub const HW_EASE: f32 = 40.0;
-pub const HW_EASE_IN: f32 = 30.0;
-pub const HW_RADIUS: f32 = 75.0;
-pub const GROUND_PAST: f32 = 80.0;
+pub const HW_CORNER: f32 = 63.0;
+pub const HW_BANK: f32 = 12.0;
+pub const HW_EASE: f32 = 60.0;
+pub const HW_EASE_IN: f32 = 40.0;
+pub const HW_RADIUS: f32 = 110.0;
+pub const GROUND_PAST: f32 = 95.0;
 pub const HW_WALL_GAP: f32 = 5.0;
 pub const HW_WALL_HEIGHT: f32 = 6.0;
 pub const HW_FENCE: f32 = 40.0;
-/// The Jersey barrier: its foot and its upright, (width, top) each, metres.
-pub const HW_BARRIER: [(f32, f32); 2] = [(0.62, 0.32), (0.26, 0.92)];
+/// The barrier: a plain concrete wall, (width, height), metres, its road side straight up
+/// (the owner, 2026-11-01: the Jersey barrier's first step was "too easy to hit that and go
+/// flying").
+pub const HW_BARRIER: (f32, f32) = (0.4, 1.0);
+/// The jump ramps in the town (the owner, 2026-11-01: "a couple ramps in the middle of the
+/// city to intentionally go flying"): length, width and the height of the lip, metres.
+pub const RAMP: [f32; 3] = [7.0, 4.0, 1.3];
+/// How far under the banked road's surface its solid fill's top is, metres.
+pub const SOLID_UNDER: f32 = 0.04;
 
 /// The ring `d` m out from the highway's inner edge (`h0` m from the middle), round
 /// anticlockwise seen from above from the +x side: each side's straight, then the corner
@@ -320,6 +329,13 @@ pub struct City {
     /// sizes, rotation).
     #[serde(skip)]
     pub fences: Vec<([f32; 3], [f32; 3], [f32; 4])>,
+    /// Solids that collide as drawn elsewhere (by `Surface`s): convex hulls of points in the
+    /// world, the banked road and its shelf filled down to below the ground, and the ramps.
+    #[serde(skip)]
+    pub solids: Vec<Vec<[f32; 3]>>,
+    /// The jump ramps: each one's middle on the ground and the way up it.
+    #[serde(skip)]
+    pub ramps: Vec<(Vec3, Vec3)>,
     /// The highway's corners' slant, radians (`HW_BANK`).
     #[serde(skip)]
     pub bank: f32,
@@ -703,6 +719,29 @@ impl Gen {
             }
             t
         };
+        // solid down to below the ground under the surface (which is what is driven on): a
+        // hull across the road and one across the shelf for every row, its top `SOLID_UNDER`
+        // m under the surface (a hull's flat top over a stretch where the slant changes
+        // stands above the surface's bend in places: under it, the wheels never meet it),
+        // so anything that goes through the surface is put back on top, never under
+        let at = |i: usize, d: f32| {
+            let (p, o, th) = along[i];
+            p + o * d + Vec3::Y * (d.min(HW_WIDTH) * th.tan() - SOLID_UNDER)
+        };
+        // (down to 8 m below: a body that finds itself inside, even at the ground, is nearer
+        // the top than the bottom, so it is put out on top)
+        let below = Vec3::Y * -8.0;
+        for i in 0..along.len() - 1 {
+            for (d0, d1) in [(0.0, HW_WIDTH), (HW_WIDTH, shelf)] {
+                let tops = [at(i, d0), at(i, d1), at(i + 1, d0), at(i + 1, d1)];
+                let mut pts: Vec<[f32; 3]> = tops.iter().map(|t| (*t).into()).collect();
+                pts.extend(
+                    tops.iter()
+                        .map(|t| -> [f32; 3] { (t.with_y(0.0) + below).into() }),
+                );
+                self.c.solids.push(pts);
+            }
+        }
         self.c.parts.push(Part::Surface {
             v: v.clone(),
             t: strips(0, road),
@@ -757,6 +796,142 @@ impl Gen {
     /// round a town `half` m from its middle to the outer edge of its outer streets, which
     /// (`streets`, `st` m wide) run on out to it as flat junctions. Built last, after the town,
     /// so the town is as it was.
+    /// The jump ramps (`RAMP`), after the highway (so the town's own parts stay as they
+    /// were): on the main streets, mid-block, in the middle of the road, rising away from the
+    /// start, where nothing stands within 12 m (no car, wreck, crate or parked vehicle), the
+    /// start and the zombies' first places are 25 m off, and the zombie sources 15 m (as the
+    /// server puts them: up the start's street 100 m, and down the cross street 41 m). Each a
+    /// wedge, solid as drawn: hazard stripes up its slope, concrete sides and back.
+    fn ramps(&mut self, streets: &[f32], st: f32) {
+        let _ = st;
+        let (sx, sz) = (streets[1], streets[1]);
+        let spawn = Vec3::from(self.c.spawn);
+        let mut taken: Vec<Vec3> = self
+            .c
+            .cars
+            .iter()
+            .map(|c| c.at)
+            .chain(self.c.wrecks.iter().map(|w| w.0))
+            .chain(self.c.crates.iter().copied())
+            .chain(self.c.parked.iter().map(|p| p.at))
+            .collect();
+        let keep_off = [
+            (spawn, 25.0),
+            (Vec3::new(sx, 0.0, sz + 75.0), 30.0),
+            (Vec3::new(sx, 0.0, sz + 100.0), 15.0),
+            (Vec3::new(sx - 41.0, 0.0, sz), 15.0),
+        ];
+        let mids: Vec<f32> = streets.windows(2).map(|w| (w[0] + w[1]) / 2.0).collect();
+        let mut picks = Vec::new();
+        // (the main streets, alternately along x and along z)
+        for &main in &[streets[1], streets[2]] {
+            for along_z in [true, false] {
+                for &m in &mids {
+                    let at = if along_z {
+                        Vec3::new(main, 0.0, m)
+                    } else {
+                        Vec3::new(m, 0.0, main)
+                    };
+                    let flat = |p: Vec3| (p - at).with_y(0.0).length();
+                    if taken.iter().any(|p| flat(*p) < 12.0)
+                        || keep_off.iter().any(|(p, r)| flat(*p) < *r)
+                        || picks.iter().any(|(p, _): &(Vec3, Vec3)| flat(*p) < 60.0)
+                    {
+                        continue;
+                    }
+                    let way = if along_z { Vec3::Z } else { Vec3::X };
+                    let way = if (at - spawn).dot(way) < 0.0 {
+                        -way
+                    } else {
+                        way
+                    };
+                    picks.push((at, way));
+                    taken.push(at);
+                }
+            }
+        }
+        picks.truncate(3);
+        for (at, way) in picks {
+            self.ramp(at, way);
+        }
+    }
+
+    /// A ramp centred at `at`, rising along `way`.
+    fn ramp(&mut self, at: Vec3, way: Vec3) {
+        let [len, wide, lip] = RAMP;
+        let side = Vec3::new(-way.z, 0.0, way.x) * (wide / 2.0);
+        let (foot, top) = (at - way * (len / 2.0), at + way * (len / 2.0));
+        let up = Vec3::Y * lip;
+        let (fl, fr) = (foot - side, foot + side);
+        let (tl, tr) = (top - side + up, top + side + up);
+        let (bl, br) = (top - side, top + side);
+        let below = Vec3::Y * -0.3;
+        self.c.solids.push(
+            [
+                fl,
+                fr,
+                tl,
+                tr,
+                bl + below,
+                br + below,
+                fl + below,
+                fr + below,
+            ]
+            .iter()
+            .map(|p| (*p).into())
+            .collect(),
+        );
+        self.c.ramps.push((at, way));
+        let mid = (fl + fr + tl + tr + bl + br) / 6.0;
+        // a triangle facing out of the wedge, whichever way its points come
+        let out = |a: Vec3, b: Vec3, c: Vec3| {
+            if (b - a).cross(c - a).dot(a - mid) < 0.0 {
+                [a, c, b]
+            } else {
+                [a, b, c]
+            }
+        };
+        let mut surface = |tris: Vec<[Vec3; 3]>, s: &str| {
+            let v: Vec<[f32; 3]> = tris.iter().flatten().map(|p| (*p).into()).collect();
+            let t: Vec<[u32; 3]> = (0..tris.len() as u32)
+                .map(|i| [3 * i, 3 * i + 1, 3 * i + 2])
+                .collect();
+            self.c.parts.push(Part::Surface {
+                v,
+                t,
+                lift: 0.0,
+                s: s.into(),
+            });
+        };
+        // up the slope: stripes across, hazard and black in turn
+        let n = 8;
+        let (mut hazard, mut black) = (Vec::new(), Vec::new());
+        for k in 0..n {
+            let (a, b) = (k as f32 / n as f32, (k + 1) as f32 / n as f32);
+            let l0 = fl.lerp(tl, a) + Vec3::Y * 0.01;
+            let r0 = fr.lerp(tr, a) + Vec3::Y * 0.01;
+            let l1 = fl.lerp(tl, b) + Vec3::Y * 0.01;
+            let r1 = fr.lerp(tr, b) + Vec3::Y * 0.01;
+            let pair = vec![out(l0, r0, r1), out(l0, r1, l1)];
+            if k % 2 == 0 {
+                hazard.extend(pair);
+            } else {
+                black.extend(pair);
+            }
+        }
+        surface(hazard, "hazard");
+        surface(black, "char");
+        surface(
+            vec![
+                out(fl, tl, bl),
+                out(fr, br, tr),
+                out(bl, tl, tr),
+                out(bl, tr, br),
+            ],
+            "concrete",
+        );
+    }
+
     fn highway(&mut self, half: f32, streets: &[f32], st: f32) {
         self.c.town_parts = self.c.parts.len();
         self.c.town_lights = self.c.lights.len();
@@ -807,13 +982,28 @@ impl Gen {
             }
         }
         // the ground past the town's out beyond the wall, gravel behind the barrier
-        let foot = HW_BARRIER[0].0;
+        let foot = HW_BARRIER.0;
         let wall_d = HW_WIDTH + foot + HW_WALL_GAP + 0.2;
         let (near, far) = (h0 + HW_WIDTH + foot, h0 + wall_d + 14.0);
         self.flat(near, -far, far, far, 0.01, "dirt", 3.0);
         self.flat(-far, -far, -near, far, 0.01, "dirt", 3.0);
         self.flat(-near, near, near, far, 0.01, "dirt", 3.0);
         self.flat(-near, -far, near, -near, 0.01, "dirt", 3.0);
+        // the road along each straight, on the ground (round the corners and where the slant
+        // comes in, the banked surface covers it; the town's ground stops short of it)
+        for k in 0..4 {
+            let (n, t) = side(k);
+            let (p, q) = (n * h0 + t * -c, n * (h0 + HW_WIDTH + foot) + t * c);
+            self.flat(
+                p.x.min(q.x),
+                p.z.min(q.z),
+                p.x.max(q.x),
+                p.z.max(q.z),
+                0.004,
+                "asphalt",
+                3.0,
+            );
+        }
         // the banked corners
         if self.c.bank > 0.0 {
             for k in 0..4 {
@@ -833,21 +1023,12 @@ impl Gen {
                 }
             }
         }
-        // the Jersey barrier on the outer edge, standing on it (raised round the corners):
-        // its foot and its upright
+        // the barrier on the outer edge, standing on it (raised round the corners): a plain
+        // wall, its road side straight up
         let raised = |p: Vec3, c: &City| p + Vec3::Y * c.road_y(p);
         for (a, b) in ring_pieces(&self.c, HW_WIDTH + foot / 2.0, 3.5) {
             let (a, b) = (raised(a, &self.c), raised(b, &self.c));
-            self.along3(a, b, foot, 0.0, HW_BARRIER[0].1, 0.04, "concrete");
-            self.along3(
-                a,
-                b,
-                HW_BARRIER[1].0,
-                HW_BARRIER[0].1,
-                HW_BARRIER[1].1,
-                0.04,
-                "concrete",
-            );
+            self.along3(a, b, foot, -0.2, HW_BARRIER.1, 0.04, "concrete");
         }
         // the sound wall beyond it, capped, on posts; and the fence above it
         for (a, b) in ring_pieces(&self.c, wall_d, 4.0) {
@@ -2525,6 +2706,7 @@ pub fn generate_banked(seed: u32, bank: f32) -> City {
     cars.push(car1);
     g.c.cars = cars;
     g.highway(half, &streets, ST);
+    g.ramps(&streets, ST);
     g.c
 }
 
@@ -2616,7 +2798,7 @@ mod tests {
         let h0 = c.half + HW_VERGE;
         // the wall's inner face all the way round, never nearer the middle than the
         // barrier's outer face, and the fence above it everywhere the wall is
-        let wall = ring(h0, HW_WIDTH + HW_BARRIER[0].0 + HW_WALL_GAP, 1.0, 1.0);
+        let wall = ring(h0, HW_WIDTH + HW_BARRIER.0 + HW_WALL_GAP, 1.0, 1.0);
         let r = |p: Vec3| {
             // distance out from the rounded square through `p`'s side (or corner)
             let (x, z) = (p.x.abs(), p.z.abs());
@@ -2626,7 +2808,7 @@ mod tests {
                 x.max(z)
             }
         };
-        let want = h0 + HW_WIDTH + HW_BARRIER[0].0 + HW_WALL_GAP;
+        let want = h0 + HW_WIDTH + HW_BARRIER.0 + HW_WALL_GAP;
         eprintln!(
             "HIGHWAY: {} parts ({} the town's), {} lights ({} the town's), {} fence boxes; the wall's inner face {want:.2} m out",
             c.parts.len(),
@@ -2636,7 +2818,7 @@ mod tests {
             c.fences.len()
         );
         assert!(wall.iter().all(|(a, _, _)| (r(*a) - want).abs() < 0.01));
-        let wall_d = HW_WIDTH + HW_BARRIER[0].0 + HW_WALL_GAP + 0.2;
+        let wall_d = HW_WIDTH + HW_BARRIER.0 + HW_WALL_GAP + 0.2;
         assert_eq!(c.fences.len(), ring_pieces(&c, wall_d, 4.0).len());
         // the ground the server lays reaches past the wall
         assert!(c.half + GROUND_PAST > want + 0.4 + 10.0);
@@ -2666,9 +2848,13 @@ mod tests {
         assert!(
             straight == 0.0 && inner.abs() < 1e-3 && half_in > 0.2 * edge && half_in < 0.8 * edge
         );
-        // the drawn surface's triangles face up
+        // the banked road's drawn triangles face up (the ramps' sides do not)
+        let banked = |s: &str| s == "asphalt" || s == "dirt";
         for p in &c.parts {
-            if let Part::Surface { v, t, .. } = p {
+            if let Part::Surface { v, t, s, .. } = p {
+                if !banked(s) {
+                    continue;
+                }
                 for tri in t {
                     let [a, b, cc] = tri.map(|i| Vec3::from(v[i as usize]));
                     assert!((b - a).cross(cc - a).y > 0.0);
@@ -2677,7 +2863,12 @@ mod tests {
         }
         // level, the same city has no surface
         let flat = generate_banked(1987, 0.0);
-        assert!(!flat.parts.iter().any(|p| matches!(p, Part::Surface { .. })));
+        assert!(
+            !flat
+                .parts
+                .iter()
+                .any(|p| matches!(p, Part::Surface { s, .. } if banked(s)))
+        );
         assert_eq!(flat.road_y(mid_corner), 0.0);
     }
 
