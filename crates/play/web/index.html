@@ -768,7 +768,9 @@ function startAudio() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ac = new AC();
+  // (D-27) a limiter at the end, so a pile-up does not clip
   const comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -10; comp.knee.value = 4; comp.ratio.value = 20; comp.attack.value = 0.002; comp.release.value = 0.25;
   master = ac.createGain(); master.gain.value = 0.7;
   master.connect(comp); comp.connect(ac.destination);
   noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
@@ -779,13 +781,31 @@ function startAudio() {
 function panAt(at) {
   const p = ac.createPanner();
   p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 4; p.maxDistance = 120; p.rolloffFactor = 1.2;
-  p.positionX.value = at[0]; p.positionY.value = at[1]; p.positionZ.value = at[2];
+  // (an unknown place is heard where you are)
+  const ok = at && Number.isFinite(at[0] + at[1] + at[2]);
+  p.positionX.value = ok ? at[0] : camera.position.x; p.positionY.value = ok ? at[1] : camera.position.y; p.positionZ.value = ok ? at[2] : camera.position.z;
   p.connect(master);
   setTimeout(() => p.disconnect(), 4000); // every sound placed with one is over by then
   return p;
 }
+// A cap on the sounds playing at once (D-27): at it a quiet new one is not made and a loud
+// one stops the oldest, so a pile-up cannot flood the audio graph.
+const VOICE_MAX = 72;
+let voiceList = [], voicePeak = 0;
+function admit(gain) {
+  if (voiceList.length < VOICE_MAX) return true;
+  if (gain < 0.25) return false;
+  const old = voiceList.shift();
+  try { old.stop(); } catch (e) { /* already over */ }
+  return true;
+}
+function register(src) {
+  voiceList.push(src); voicePeak = Math.max(voicePeak, voiceList.length);
+  src.addEventListener('ended', () => { const i = voiceList.indexOf(src); if (i >= 0) voiceList.splice(i, 1); });
+}
 function noise(out, t0, dur, type, freq, q, gain, sweepTo) {
-  const src = ac.createBufferSource(); src.buffer = noiseBuf;
+  if (!Number.isFinite(gain + freq + dur) || !admit(gain)) return;
+  const src = ac.createBufferSource(); src.buffer = noiseBuf; register(src);
   src.playbackRate.value = 0.8 + Math.random() * 0.4;
   const f = ac.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t0); f.Q.value = q;
   if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t0 + dur);
@@ -794,7 +814,8 @@ function noise(out, t0, dur, type, freq, q, gain, sweepTo) {
   src.start(t0, Math.random() * 1.5); src.stop(t0 + dur + 0.05);
 }
 function tone(out, t0, dur, type, f0, f1, gain) {
-  const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t0);
+  if (!Number.isFinite(gain + f0 + dur) || !admit(gain)) return;
+  const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t0); register(o);
   if (f1) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
   const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + dur + 0.05);
@@ -843,7 +864,26 @@ const SOUNDS = {
   snarl: (out, t) => snarl(out, t, 1.1),
   swish: (out, t, e) => swishInto(out, t, e.v || 8),
   strike: (out, t, e) => { noise(out, t, 0.18, 'lowpass', e.flesh ? 600 : 350, 1, 0.6); tone(out, t, 0.2, 'sine', 95, 50, 0.45); },
-  throw: (out, t, e) => { noise(out, t, e.hard ? 0.35 : 0.25, 'bandpass', 600, 2, e.hard ? 0.45 : 0.25, 1800); },
+  // a throw; the gravity wand's fling a whoosh falling away (D-27)
+  throw: (out, t, e) => {
+    if (e.beam) { noise(out, t, 0.45, 'bandpass', 2400, 1.5, 0.5, 300); tone(out, t, 0.4, 'sine', 900, 180, 0.12); return; }
+    noise(out, t, e.hard ? 0.35 : 0.25, 'bandpass', 600, 2, e.hard ? 0.45 : 0.25, 1800);
+  },
+  // metal bending (D-27): a crush mount giving or a hinge folding: a low groan of steel
+  // sliding down, a grinding band, and cracks of it giving, more the further it went
+  crunch: (out, t, e) => {
+    const k = Math.min(1, (Number.isFinite(e.m) ? e.m : 0.05) / 0.4);
+    tone(out, t, 0.35 + 0.3 * k, 'sawtooth', 240 + Math.random() * 60, 90, 0.18 * k + 0.06);
+    noise(out, t, 0.3 + 0.3 * k, 'bandpass', 900, 5, 0.35 * k + 0.1, 400);
+    for (let i = 0; i < 3 + Math.round(5 * k); i++) noise(out, t + Math.random() * 0.35, 0.03, 'bandpass', 2500 + Math.random() * 3000, 4, 0.25 * k + 0.08);
+  },
+  // landing after airtime (D-27): the thud of the suspension bottoming, the springs, a clank
+  land: (out, t, e) => {
+    const k = Math.min(1, (Number.isFinite(e.dv) ? e.dv : 2) / 7);
+    tone(out, t, 0.3, 'sine', 65, 32, 0.9 * k + 0.15); noise(out, t, 0.25, 'lowpass', 260, 1, 0.7 * k + 0.1);
+    tone(out, t + 0.02, 0.35, 'triangle', 170, 120, 0.12 * k + 0.03);
+    clank(out, t + 0.01, 0.35 * k + 0.1, 140);
+  },
   grab: (out, t) => { snarl(out, t, 1.0); },
   bite: (out, t) => { for (let i = 0; i < 3; i++) noise(out, t + i * 0.07, 0.12, 'bandpass', 1400, 3, 0.7); tone(out, t, 1.2, 'sawtooth', 520, 180, 0.12); },
   thrown: (out, t) => { noise(out, t, 0.3, 'lowpass', 400, 1, 0.7); tone(out, t, 0.3, 'sine', 80, 40, 0.5); },
@@ -869,8 +909,9 @@ function shatter(out, t, k) {
 }
 // a zombie's long low groan: a hoarse voice sliding down
 function groanInto(out, t, gain) {
+  if (!admit(gain * 0.3)) return;
   const dur = 1.2 + Math.random() * 1.1, f0 = 70 + Math.random() * 30;
-  const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0 * 1.15, t); o.frequency.linearRampToValueAtTime(f0, t + dur * 0.4); o.frequency.linearRampToValueAtTime(f0 * 0.8, t + dur);
+  const o = ac.createOscillator(); register(o); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0 * 1.15, t); o.frequency.linearRampToValueAtTime(f0, t + dur * 0.4); o.frequency.linearRampToValueAtTime(f0 * 0.8, t + dur);
   const lfo = ac.createOscillator(); lfo.frequency.value = 4 + Math.random() * 3; const lg = ac.createGain(); lg.gain.value = 4; lfo.connect(lg); lg.connect(o.frequency);
   const f1 = ac.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 450 + Math.random() * 150; f1.Q.value = 4;
   const f2 = ac.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 900 + Math.random() * 200; f2.Q.value = 5;
@@ -881,14 +922,16 @@ function groanInto(out, t, gain) {
 }
 // cut: a howl that rises and breaks
 function howl(out, t, gain) {
-  const o = ac.createOscillator(); o.type = 'sawtooth'; const f0 = 160 + Math.random() * 60;
+  if (!admit(gain * 0.3)) return;
+  const o = ac.createOscillator(); register(o); o.type = 'sawtooth'; const f0 = 160 + Math.random() * 60;
   o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 2.2, t + 0.25); o.frequency.exponentialRampToValueAtTime(f0 * 0.9, t + 0.7);
   const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 3;
   const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3 * gain, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.75);
   o.connect(f); f.connect(g); g.connect(out); o.start(t); o.stop(t + 0.8);
 }
 function snarl(out, t, gain) {
-  const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(85 + Math.random() * 25, t);
+  if (!admit(gain * 0.35)) return;
+  const o = ac.createOscillator(); register(o); o.type = 'sawtooth'; o.frequency.setValueAtTime(85 + Math.random() * 25, t);
   const lfo = ac.createOscillator(); lfo.frequency.value = 7 + Math.random() * 5; const lg = ac.createGain(); lg.gain.value = 9; lfo.connect(lg); lg.connect(o.frequency);
   const f1 = ac.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 650 + Math.random() * 200; f1.Q.value = 5;
   const f2 = ac.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1150 + Math.random() * 200; f2.Q.value = 6;
@@ -953,13 +996,114 @@ function startLoops() {
   const wind = ac.createBufferSource(); wind.buffer = noiseBuf; wind.loop = true;
   const wf = ac.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 280;
   const wg = ac.createGain(); wg.gain.value = 0.05; wind.connect(wf); wf.connect(wg); wg.connect(master); wind.start();
+  // the wind gusts (D-27): its loudness and colour wander slowly
+  const gust = ac.createOscillator(); gust.frequency.value = 0.08; const gustD = ac.createGain(); gustD.gain.value = 0.03; gust.connect(gustD); gustD.connect(wg.gain); gust.start();
+  const gust2 = ac.createOscillator(); gust2.frequency.value = 0.031; const gust2D = ac.createGain(); gust2D.gain.value = 120; gust2.connect(gust2D); gust2D.connect(wf.frequency); gust2.start();
+  // the engine (D-27: each model its own): two oscillators through a low pass, a lope (the
+  // loudness swinging at a fraction of the firing rate) for a rough one
   const engF = ac.createBiquadFilter(); engF.type = 'lowpass'; engF.frequency.value = 900;
-  const engG = ac.createGain(); engG.gain.value = 0; engF.connect(engG); engG.connect(master);
+  const lopeG = ac.createGain(); lopeG.gain.value = 1;
+  const engG = ac.createGain(); engG.gain.value = 0; engF.connect(lopeG); lopeG.connect(engG); engG.connect(master);
   const eng1 = ac.createOscillator(); eng1.type = 'sawtooth'; eng1.connect(engF); eng1.start();
   const eng2 = ac.createOscillator(); eng2.type = 'square'; eng2.connect(engF); eng2.start();
-  loops = { wind: wg, hum1: loop('sine', 110, 0.05), hum2: loop('sine', 166, 0.03), blade: loop('sawtooth', 82, 0.03), beam: loop('sine', 330, 0.05), eng1, eng2, engG };
+  const lope = ac.createOscillator(); lope.frequency.value = 10; const lopeD = ac.createGain(); lopeD.gain.value = 0; lope.connect(lopeD); lopeD.connect(lopeG.gain); lope.start();
+  // the gearbox's whine, high in the revs
+  const whine = loop('sine', 800, 0.025);
+  // air rushing past, with speed (driving, or moving fast on foot)
+  const rushS = ac.createBufferSource(); rushS.buffer = noiseBuf; rushS.loop = true;
+  const rushF = ac.createBiquadFilter(); rushF.type = 'bandpass'; rushF.Q.value = 0.7; rushF.frequency.value = 400;
+  const rushG = ac.createGain(); rushG.gain.value = 0; rushS.connect(rushF); rushF.connect(rushG); rushG.connect(master); rushS.start();
+  // the dark city's bed: a low drone, its colour breathing
+  const droneF = ac.createBiquadFilter(); droneF.type = 'lowpass'; droneF.frequency.value = 180;
+  const droneG = ac.createGain(); droneG.gain.value = 0.02; droneF.connect(droneG); droneG.connect(master);
+  for (const f of [55, 55.7, 82.5]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(droneF); o.start(); }
+  const dl = ac.createOscillator(); dl.frequency.value = 0.05; const dlD = ac.createGain(); dlD.gain.value = 60; dl.connect(dlD); dlD.connect(droneF.frequency); dl.start();
+  // far off: sirens, dogs, screams, through a low pass, a pan and an echo off the buildings
+  const farIn = ac.createGain(); farIn.gain.value = 1;
+  const farF = ac.createBiquadFilter(); farF.type = 'lowpass'; farF.frequency.value = 1400;
+  const farPan = ac.createStereoPanner();
+  const echo = ac.createDelay(1); echo.delayTime.value = 0.31; const fb = ac.createGain(); fb.gain.value = 0.3; const wet = ac.createGain(); wet.gain.value = 0.35;
+  farIn.connect(farF); farF.connect(farPan); farPan.connect(master); farPan.connect(echo); echo.connect(fb); fb.connect(echo); echo.connect(wet); wet.connect(master);
+  // tyres: three squeal loops, given to whichever vehicles are skidding
+  const skids = [];
+  for (let k = 0; k < 3; k++) {
+    const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 700;
+    const vib = ac.createOscillator(); vib.frequency.value = 9 + k * 2; const vibD = ac.createGain(); vibD.gain.value = 25; vib.connect(vibD); vibD.connect(o.frequency); vib.start();
+    const of = ac.createBiquadFilter(); of.type = 'bandpass'; of.frequency.value = 1100; of.Q.value = 4;
+    const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    const nf = ac.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 2400; nf.Q.value = 3;
+    const g = ac.createGain(); g.gain.value = 0;
+    const p = ac.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 5; p.maxDistance = 120; p.rolloffFactor = 1.2;
+    o.connect(of); of.connect(g); n.connect(nf); nf.connect(g); g.connect(p); p.connect(master);
+    o.start(); n.start(0, Math.random());
+    skids.push({ o, g, p, veh: null, at: 0 });
+  }
+  loops = { wind: wg, hum1: loop('sine', 110, 0.05), hum2: loop('sine', 166, 0.03), blade: loop('sawtooth', 82, 0.03), beam: loop('sine', 330, 0.05), eng1, eng2, engF, engG, lope, lopeD, whine, rushF, rushG, farIn, farPan, skids, sources: null };
 }
-let stepDist = 0, lastFeet = null;
+// each model's engine (D-27): firing rate as rpm over `div`, the two oscillators' shapes and
+// the second's ratio, the low pass and how it opens with rpm, the lope's depth and rate, its
+// loudness, and its redline (for the whine)
+const ENGINES = {
+  sedan: { div: 30, t1: 'sawtooth', t2: 'sine', second: 0.5, cut: 850, perRpm: 0.12, lope: 0.0, lopeDiv: 4, gain: 1.0, red: 5500 },
+  jeep: { div: 34, t1: 'square', t2: 'sawtooth', second: 0.5, cut: 480, perRpm: 0.09, lope: 0.45, lopeDiv: 4, gain: 1.15, red: 4200 },
+  motorbike: { div: 37.5, t1: 'sawtooth', t2: 'square', second: 2.0, cut: 1700, perRpm: 0.11, lope: 0.15, lopeDiv: 2, gain: 0.9, red: 10000 },
+};
+const feetOf = new Map();
+let wasHolding = false;
+// a vehicle's tyres heard skidding (`skid` events, every 0.1 s while it slips): the loop it
+// has, or the free one heard longest ago, put where it is
+function skidAt(e) {
+  if (!ac || !loops || !e.at || !Number.isFinite(e.at[0] + e.at[1] + e.at[2] + e.s)) return;
+  const now = performance.now(), t = ac.currentTime;
+  let k = loops.skids.find((q) => q.veh === e.veh) || loops.skids.find((q) => q.veh === null) || loops.skids.reduce((a, b) => (a.at < b.at ? a : b));
+  k.veh = e.veh; k.at = now;
+  k.p.positionX.value = e.at[0]; k.p.positionY.value = e.at[1]; k.p.positionZ.value = e.at[2];
+  k.o.frequency.setTargetAtTime(620 + 320 * e.s + Math.random() * 40, t, 0.05);
+  k.g.gain.setTargetAtTime(0.22 * e.s + 0.04, t, 0.04);
+}
+// the far city (D-27): now and then, quietly, off to one side: a siren, dogs, a scream, a
+// bang of metal, echoing
+let nextFar = 0;
+function updateFar(t) {
+  if (!nextFar) nextFar = t + 12 + Math.random() * 20;
+  if (t < nextFar) return;
+  nextFar = t + 25 + Math.random() * 45;
+  loops.farPan.pan.setValueAtTime(Math.random() * 1.8 - 0.9, t);
+  const out = loops.farIn, r = Math.random();
+  if (r < 0.3) {
+    const o = ac.createOscillator(); o.type = 'sine'; const g = ac.createGain();
+    o.frequency.setValueAtTime(600, t);
+    for (let i = 0; i < 3; i++) { o.frequency.linearRampToValueAtTime(950, t + i * 1.6 + 0.8); o.frequency.linearRampToValueAtTime(600, t + i * 1.6 + 1.6); }
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 1); g.gain.exponentialRampToValueAtTime(0.0001, t + 5);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + 5.1);
+  } else if (r < 0.55) {
+    const n = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) { const b = t + i * (0.28 + Math.random() * 0.12); tone(out, b, 0.13, 'sawtooth', 520 + Math.random() * 60, 330, 0.05); noise(out, b, 0.1, 'bandpass', 900, 2, 0.05); }
+  } else if (r < 0.8) {
+    const o = ac.createOscillator(); o.type = 'sawtooth'; const g = ac.createGain();
+    const vib = ac.createOscillator(); vib.frequency.value = 7; const vd = ac.createGain(); vd.gain.value = 30; vib.connect(vd); vd.connect(o.frequency);
+    o.frequency.setValueAtTime(1100, t); o.frequency.exponentialRampToValueAtTime(600, t + 1.2);
+    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1200; f.Q.value = 2;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.045, t + 0.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.3);
+    o.connect(f); f.connect(g); g.connect(out); o.start(t); vib.start(t); o.stop(t + 1.35); vib.stop(t + 1.35);
+  } else { clank(out, t, 0.35, 120 + Math.random() * 60); noise(out, t, 0.4, 'lowpass', 500, 1, 0.12); }
+}
+// the zombie sources hum (D-27): a sick bubbling from each manhole, heard near it
+function updateSourceHums(t) {
+  if (loops.sources || !sourceMeshes.length) return;
+  loops.sources = sourceMeshes.map((m, k) => {
+    const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 160; f.Q.value = 3;
+    const bub = ac.createOscillator(); bub.frequency.value = 4 + k * 1.3 + Math.random(); const bubD = ac.createGain(); bubD.gain.value = 70; bub.connect(bubD); bubD.connect(f.frequency);
+    const low = ac.createOscillator(); low.frequency.value = 47 + k * 3; const lowG = ac.createGain(); lowG.gain.value = 0.25;
+    const g = ac.createGain(); g.gain.value = 0.45;
+    const p = ac.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 2; p.maxDistance = 60; p.rolloffFactor = 1.5;
+    p.positionX.value = m.position.x; p.positionY.value = 0.3; p.positionZ.value = m.position.z;
+    n.connect(f); f.connect(g); low.connect(lowG); lowG.connect(g); g.connect(p); p.connect(master);
+    n.start(0, Math.random()); bub.start(); low.start();
+    return p;
+  });
+}
 function updateSound(me, dt) {
   if (!ac || !loops) return;
   const t = ac.currentTime, L = ac.listener;
@@ -977,21 +1121,63 @@ function updateSound(me, dt) {
   // your engine, by its own speed (D-22: gears you shift): a car's four cylinders fire at
   // rpm/30 a second, the bike's twin at rpm/60; louder on the throttle, a dip as you shift
   const driving = me && me.mode === 1;
-  const bike = driving && (vehicles[me.veh] || {}).model === 'motorbike';
+  const model = driving ? (vehicles[me.veh] || {}).model || 'jeep' : 'sedan';
+  const E = ENGINES[model] || ENGINES.sedan;
   const rpm = driving ? Math.max(me.rpm, 700) : 700;
-  const base = bike ? rpm / 60 * 1.6 : rpm / 30;
-  loops.eng1.frequency.setTargetAtTime(base, t, 0.04); loops.eng2.frequency.setTargetAtTime(base * 0.5, t, 0.04);
+  const base = rpm / E.div;
+  if (loops.eng1.type !== E.t1) { loops.eng1.type = E.t1; loops.eng2.type = E.t2; }
+  loops.eng1.frequency.setTargetAtTime(base, t, 0.04); loops.eng2.frequency.setTargetAtTime(base * E.second, t, 0.04);
+  loops.engF.frequency.setTargetAtTime(E.cut + rpm * E.perRpm, t, 0.05);
+  loops.lope.frequency.setTargetAtTime(base / E.lopeDiv, t, 0.05); loops.lopeD.gain.setTargetAtTime(driving ? E.lope : 0, t, 0.1);
   const onThrottle = keys.has('KeyW') || keys.has('ArrowUp');
   const dip = performance.now() < shiftDip ? 0.35 : 1;
-  set(loops.engG, driving ? (0.05 + Math.min(rpm, 7000) / 7000 * (onThrottle ? 0.14 : 0.07)) * dip : 0);
-  // footsteps, from how far you walk
-  // (strides lengthen with speed: about three steps a second walking or running)
-  if (me && me.mode === 0 && !Number.isNaN(me.feet[0])) {
-    let stride = 1.4;
-    if (lastFeet) { const d = Math.hypot(me.feet[0] - lastFeet[0], me.feet[2] - lastFeet[2]); if (d < 2) { stepDist += d; stride = Math.min(2.4, Math.max(0.8, 0.45 + 0.24 * d / Math.max(dt, 1e-3))); } }
-    lastFeet = me.feet.slice();
-    if (stepDist > stride) { stepDist = 0; const at = [me.feet[0], me.feet[1], me.feet[2]]; const out = panAt(at); noise(out, t, 0.09, 'lowpass', 500 + Math.random() * 300, 1, 0.22); noise(out, t, 0.04, 'highpass', 3000, 1, 0.04); }
-  } else lastFeet = null;
+  set(loops.engG, driving ? E.gain * (0.05 + Math.min(rpm, 7000) / 7000 * (onThrottle ? 0.14 : 0.07)) * dip : 0);
+  // the gearbox whines high in the revs, higher in the low gears
+  const high = driving ? T.MathUtils.smoothstep(rpm / E.red, 0.55, 1.0) : 0;
+  loops.whine.o.frequency.setTargetAtTime(clamp(rpm / 60 * 16 / Math.sqrt(Math.max(me ? me.gear : 1, 1)), 200, 4000), t, 0.05);
+  set(loops.whine.g, loops.whine.base * high);
+  // air rushing past with speed: loud and bright fast, nothing slow
+  const speed = me && (me.mode === 0 || me.mode === 1) ? (me.kmh || 0) / 3.6 : 0;
+  loops.rushF.frequency.setTargetAtTime(300 + speed * 25, t, 0.2);
+  set(loops.rushG, Math.min(0.35, Math.pow(speed / 40, 2) * 0.35));
+  // tyres: a loop that has heard nothing for a fifth of a second fades and is free again
+  const nowMs = performance.now();
+  for (const k of loops.skids) if (k.veh !== null && nowMs - k.at > 220) { k.veh = null; k.g.gain.setTargetAtTime(0, t, 0.06); }
+  // the gravity wand catching something: a whoosh rising
+  const holdingNow = me && me.mode === 0 && me.tool === 1 && me.held !== 0xffff;
+  if (holdingNow && !wasHolding) { noise(master, t, 0.3, 'bandpass', 300, 1.5, 0.3, 2000); tone(master, t, 0.3, 'sine', 220, 660, 0.08); }
+  wasHolding = holdingNow;
+  updateFar(t);
+  updateSourceHums(t);
+  // footsteps, yours and everyone's on foot, from how far they walk (strides lengthen with
+  // speed: about three steps a second), on asphalt or the sidewalk's concrete; none in the
+  // air; and a thud landing from a fall or a jump (D-27)
+  for (const p of playersAt()) {
+    if (p.mode !== 0 || Number.isNaN(p.feet[0])) { feetOf.delete(p.id); continue; }
+    let st = feetOf.get(p.id);
+    if (!st) { st = { feet: p.feet.slice(), dist: 0, vy: 0, fall: 0 }; feetOf.set(p.id, st); continue; }
+    const d = Math.hypot(p.feet[0] - st.feet[0], p.feet[2] - st.feet[2]);
+    const vy = (p.feet[1] - st.feet[1]) / Math.max(dt, 1e-3);
+    const airborne = Math.abs(vy) > 1.2;
+    const mine = p.id === you;
+    if (st.fall < -3.5 && vy > -0.8) {
+      const k = Math.min(1, -st.fall / 9), at = [p.feet[0], p.feet[1], p.feet[2]], out = mine ? master : panAt(at);
+      noise(out, t, 0.18, 'lowpass', 300, 1, 0.45 * k + 0.1); tone(out, t, 0.2, 'sine', 95, 50, 0.4 * k + 0.08);
+    }
+    st.fall = vy < -1 ? Math.min(st.fall, vy) : (vy > -0.8 ? 0 : st.fall);
+    if (d < 2 && !airborne) {
+      st.dist += d;
+      const stride = Math.min(2.4, Math.max(0.8, 0.45 + 0.24 * d / Math.max(dt, 1e-3)));
+      if (st.dist > stride) {
+        st.dist = 0;
+        const at = [p.feet[0], p.feet[1], p.feet[2]], out = panAt(at), g = mine ? 1 : 0.8;
+        if (p.feet[1] > 0.08) { noise(out, t, 0.06, 'bandpass', 1700 + Math.random() * 400, 1.5, 0.14 * g); noise(out, t, 0.07, 'lowpass', 650, 1, 0.16 * g); }
+        else { noise(out, t, 0.09, 'lowpass', 450 + Math.random() * 250, 1, 0.22 * g); noise(out, t, 0.04, 'highpass', 3000, 1, 0.05 * g); }
+      }
+    }
+    st.feet = p.feet.slice(); st.vy = vy;
+  }
+  for (const id of feetOf.keys()) if (!playersAt().some((q) => q.id === id)) feetOf.delete(id);
   updateFires(t);
 }
 
@@ -1084,6 +1270,8 @@ const evCount = {};
 const BLOOD = [0.62, 0.02, 0.02], BLOOD_DARK = [0.34, 0.0, 0.0], SPARK = [1, 0.72, 0.3], DUST = [0.3, 0.28, 0.26];
 function onEvent(e) {
   evCount[e.k] = (evCount[e.k] || 0) + 1;
+  if (e.k === 'skid') { skidAt(e); return; }
+  if (e.k === 'land') burst(gore, e.at, 24, 2.5, [0, 0.3, 0], 1, DUST, 1.2, 1, { size: 0.09, drag: 2 });
   if (e.k === 'hit') { const key = `hit:${e.m}:${e.p < 80 ? 'soft' : e.p < 200 ? 'mid' : 'hard'}`; evCount[key] = (evCount[key] || 0) + 1; }
   if (e.k === 'swish' && e.by === you) return; // yours was heard as you moved
   if (e.k === 'links') links = e.links;
@@ -1963,7 +2151,7 @@ camera.lookAt(0, 0, 0);
 resize();
 connect();
 requestAnimationFrame(frame);
-window.__play = { steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), cockpit: () => cockpit.visible };
+window.__play = { steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), cockpit: () => cockpit.visible, voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z] };
 
 })();
 </script>

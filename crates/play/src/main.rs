@@ -228,6 +228,30 @@ const BIKE_MAX_LEAN: f32 = 45.0;
 const BIKE_GRIP: f32 = 1.3;
 const BIKE_LEAN_RATE: f32 = 0.7;
 
+/// What a vehicle's sounds remember between looks (D-27): when it may next be heard
+/// skidding and crunching, its panels' give and turn when last heard, its chassis's
+/// vertical speed, and how long its wheels have all been off the ground (looks, 30 a second).
+#[derive(Default)]
+struct VehNoise {
+    skid_at: u64,
+    crunch_at: u64,
+    crushed: Vec<f32>,
+    turned: Vec<f32>,
+    vy: f32,
+    air: u32,
+}
+
+/// Tyres heard slipping from this much slip at a contact (m/s, rolling and sideways
+/// together), fully at `SKID_FULL` more; a crunch from this much give (m, a hinge's turn
+/// counted at `CRUNCH_PER_RAD` m a radian); a landing after `LAND_AIR` looks with no wheel
+/// down, falling faster than `LAND_DV` m/s as the wheels touch.
+const SKID_FROM: f32 = 1.5;
+const SKID_FULL: f32 = 6.0;
+const CRUNCH_FROM: f32 = 0.02;
+const CRUNCH_PER_RAD: f32 = 0.3;
+const LAND_AIR: u32 = 8;
+const LAND_DV: f32 = 1.5;
+
 /// What a client sends: its keys and where it looks. `jump` and `act` count presses, so a
 /// press is never lost between snapshots.
 #[derive(Deserialize, Default, Clone, Copy)]
@@ -500,6 +524,8 @@ struct Game {
     events: Vec<Value>,
     /// Per object: its speed last tick and the tick it may next be heard hitting something.
     heard: Vec<(Vec3, u64)>,
+    /// Per vehicle, what its sounds remember (D-27, `vehicle_noise`).
+    noise: Vec<VehNoise>,
     /// For the zombies' voices: when each groans is not the same for all.
     rng: u32,
     /// The connector wand's ropes and welds, and the next one's number.
@@ -852,6 +878,7 @@ impl Game {
             corpses: Vec::new(),
             events: Vec::new(),
             heard: Vec::new(),
+            noise: Vec::new(),
             rng: seed ^ 0x2545_f491,
             links: Vec::new(),
             next_link: 1,
@@ -1129,6 +1156,109 @@ impl Game {
                 Err(e) => eprintln!("play: a zombie rising: {e}"),
             }
             return;
+        }
+    }
+
+    /// What the vehicles sound like (D-27, the owner: more and better sound), looked at 30
+    /// times a second: tyres slipping (each wheel's contact, its rolling speed against the
+    /// ground's and the chassis's sideways speed there) send `skid` every 0.1 s while they
+    /// slip, with how hard (0 to 1); crush mounts giving and hinges folding send `crunch`
+    /// with how far (m), at most every 0.12 s; landing after airtime sends `land` with how
+    /// hard (m/s).
+    fn vehicle_noise(&mut self) {
+        self.noise.resize_with(self.vehs.len(), VehNoise::default);
+        let tick = self.tick;
+        let mut out: Vec<(&str, Vec3, Value)> = Vec::new();
+        for slot in 0..self.vehs.len() {
+            let v = &self.vehs[slot];
+            let Ok(b) = self.world.body(v.built.chassis) else {
+                continue;
+            };
+            let (at, vel, spin) = (
+                Vec3::from(b.position()),
+                Vec3::from(b.linear_velocity()),
+                Vec3::from(b.angular_velocity()),
+            );
+            let com = at; // (its box's middle: within 0.3 m of its centre of mass)
+            let radius = v.file.wheels.radius;
+            let wheels: Vec<_> = match v.built.vehicle {
+                Ride::Car(id) => self.world.vehicle(id).map_or(Vec::new(), |c| {
+                    (0..c.wheel_count()).filter_map(|i| c.wheel(i)).collect()
+                }),
+                Ride::Bike(id) => self.world.vehicle(id).map_or(Vec::new(), |c| {
+                    (0..c.wheel_count()).filter_map(|i| c.wheel(i)).collect()
+                }),
+            };
+            let mut down = 0;
+            let mut slip = 0.0f32;
+            for w in &wheels {
+                let Some(c) = &w.contact else { continue };
+                down += 1;
+                let p = Vec3::new(
+                    c.position.x as f32,
+                    c.position.y as f32,
+                    c.position.z as f32,
+                );
+                let here = vel + spin.cross(p - com) - Vec3::from(c.point_velocity);
+                let rolling = w.angular_velocity * radius - here.dot(Vec3::from(c.longitudinal));
+                let sideways = here.dot(Vec3::from(c.lateral));
+                slip = slip.max(rolling.hypot(sideways));
+            }
+            let n = &mut self.noise[slot];
+            let skid = ((slip - SKID_FROM) / SKID_FULL).clamp(0.0, 1.0);
+            if skid > 0.0 && down > 0 && tick >= n.skid_at {
+                n.skid_at = tick + 6;
+                out.push((
+                    "skid",
+                    at,
+                    json!({"veh": slot, "s": (skid * 100.0).round() / 100.0}),
+                ));
+            }
+            // landing: all wheels up a while, then down with the fall stopped hard
+            // (heard as the wheels touch: the falling speed then is how hard it lands)
+            if down == 0 {
+                n.air += 1;
+            } else {
+                if n.air >= LAND_AIR && -n.vy > LAND_DV {
+                    out.push((
+                        "land",
+                        at,
+                        json!({"veh": slot, "dv": (-n.vy * 10.0).round() / 10.0}),
+                    ));
+                }
+                n.air = 0;
+            }
+            n.vy = vel.y;
+            // bending: how far the crush mounts gave and the hinges turned since last heard
+            let k = v.built.panels.len();
+            n.crushed.resize(k, 0.0);
+            n.turned.resize(k, 0.0);
+            let mut moved = 0.0f32;
+            let mut near = at;
+            for (i, p) in v.built.panels.iter().enumerate() {
+                if p.weld.is_none() {
+                    continue;
+                }
+                let (c, a) = (p.crushed(&self.world), p.turned(&self.world).abs());
+                let m = (c - n.crushed[i]).max(0.0) + (a - n.turned[i]).max(0.0) * CRUNCH_PER_RAD;
+                if m > moved {
+                    near = pose(&self.world, p.body).map_or(at, |q| q.0);
+                }
+                moved += m;
+                n.crushed[i] = n.crushed[i].max(c);
+                n.turned[i] = n.turned[i].max(a);
+            }
+            if moved > CRUNCH_FROM && tick >= n.crunch_at {
+                n.crunch_at = tick + 7;
+                out.push((
+                    "crunch",
+                    near,
+                    json!({"veh": slot, "m": (moved * 100.0).round() / 100.0}),
+                ));
+            }
+        }
+        for (kind, at, more) in out {
+            self.event(kind, at, more);
         }
     }
 
@@ -2081,6 +2211,9 @@ impl Game {
             self.check_seat(slot);
         }
         self.run_over();
+        if self.tick % 2 == 0 {
+            self.vehicle_noise();
+        }
         self.impacts();
         if self.tick % 6 == 0 {
             for slot in 0..self.vehs.len() {
@@ -2515,7 +2648,11 @@ impl Game {
                 self.players[k].released = None;
                 self.players[k].latched = true;
                 let at = self.body_at(body);
-                self.event("throw", at, json!({"hard": beam || !input.run}));
+                self.event(
+                    "throw",
+                    at,
+                    json!({"hard": beam || !input.run, "beam": beam}),
+                );
                 if let Ok(b) = self.world.body(body) {
                     let (vel, mass) = (Vec3::from(b.linear_velocity()), b.mass().unwrap_or(1.0));
                     let (speed, most) = match (beam, input.run) {
@@ -6293,6 +6430,134 @@ mod tests {
             );
             assert!(!over && !beyond, "{deg} degrees");
         }
+    }
+
+    /// A sedan in the game, driven by a player, put at `at` facing `way` at `kmh` (on the
+    /// city as it is, or on a floor of its own far off with a wall `wall` m ahead), the
+    /// player's keys each tick from `keys` (tick → f, s, hand brake), for `ticks`: the events
+    /// it made.
+    fn sedan_events(
+        at: Option<(Vec3, Vec3)>,
+        wall: Option<f32>,
+        kmh: f32,
+        ticks: usize,
+        keys: &dyn Fn(usize) -> (f32, f32, bool),
+    ) -> Vec<Value> {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "sedan")
+            .expect("a sedan");
+        let (start, way) = at.unwrap_or_else(|| {
+            g.world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(1000.0, -1.0, 0.0))
+                        .friction(0.9),
+                )
+                .unwrap();
+            (Vec3::new(1000.0, 0.0, -300.0), Vec3::Z)
+        });
+        if let Some(ahead) = wall {
+            let c = start + way * (ahead + 2.3 + 0.5);
+            g.world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(4.0, 1.5, 0.5)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(c.x, 1.5, c.z))
+                        .friction(0.8),
+                )
+                .unwrap();
+        }
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        let heading = way.x.atan2(way.z).to_degrees();
+        g.spawn_vehicle(model, file, group, start, heading, false, None)
+            .unwrap();
+        g.enter_vehicle(0, slot).expect("in");
+        g.players[0].mode = Mode::Drive { veh: slot };
+        for _ in 0..20 {
+            g.step();
+        }
+        let v = &g.vehs[slot];
+        let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
+            .chain(v.built.panels.iter().map(|p| p.body))
+            .collect();
+        for b in bodies {
+            if let Ok(mut b) = g.world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity((way * kmh / 3.6).into());
+            }
+        }
+        g.set_gear(slot, 3);
+        g.events.clear();
+        let mut out = Vec::new();
+        for i in 0..ticks {
+            let (f, s, hb) = keys(i);
+            let p = &mut g.players[0];
+            p.input.f = f;
+            p.input.s = s;
+            p.input.hb = hb;
+            g.step();
+            // (the first half second the wheels are spinning up to the speed it was given)
+            if i < 30 {
+                g.events.clear();
+            }
+            out.extend(g.events.drain(..));
+        }
+        out
+    }
+
+    #[test]
+    fn cars_make_their_sounds() {
+        // (D-27; `cargo test cars_make -- --nocapture` prints it)
+        let count = |ev: &[Value], k: &str| ev.iter().filter(|e| e["k"] == k).count();
+        let most = |ev: &[Value], k: &str, f: &str| {
+            ev.iter()
+                .filter(|e| e["k"] == k)
+                .filter_map(|e| e[f].as_f64())
+                .fold(0.0f64, f64::max)
+        };
+        // cruising straight at 70 km/h: nothing slips
+        let cruise = sedan_events(None, None, 70.0, 180, &|_| (0.3, 0.0, false));
+        // the hand brake and the wheel hard over at 60 km/h
+        let handbrake = sedan_events(None, None, 60.0, 180, &|i| {
+            if i > 40 {
+                (0.0, 1.0, true)
+            } else {
+                (0.3, 0.0, false)
+            }
+        });
+        // into a wall at 45 km/h
+        let wall = sedan_events(None, Some(10.0), 45.0, 150, &|_| (0.0, 0.0, false));
+        // off the town's first ramp at 70 km/h
+        let c = city::generate(1987);
+        let (ramp, way) = c.ramps[0];
+        let jump = sedan_events(Some((ramp - way * 25.0, way)), None, 70.0, 240, &|_| {
+            (0.3, 0.0, false)
+        });
+        eprintln!(
+            "SOUNDS: cruising {} skids; hand brake turn {} skids (hardest {:.2}); wall at 45 km/h {} crunches (most {:.2} m), {} crashes; off the ramp at 70 km/h {} landings (hardest {:.1} m/s)",
+            count(&cruise, "skid"),
+            count(&handbrake, "skid"),
+            most(&handbrake, "skid", "s"),
+            count(&wall, "crunch"),
+            most(&wall, "crunch", "m"),
+            count(&wall, "crash"),
+            count(&jump, "land"),
+            most(&jump, "land", "dv")
+        );
+        assert_eq!(count(&cruise, "skid"), 0);
+        assert!(count(&handbrake, "skid") >= 5 && most(&handbrake, "skid", "s") > 0.3);
+        assert!(count(&wall, "crunch") >= 1);
+        assert!(count(&jump, "land") >= 1);
     }
 
     #[test]
