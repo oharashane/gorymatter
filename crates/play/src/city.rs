@@ -339,6 +339,226 @@ pub struct City {
     /// The highway's corners' slant, radians (`HW_BANK`).
     #[serde(skip)]
     pub bank: f32,
+    /// What the fire barrels, the street lamps' posts and the police car were built of
+    /// (D-29), for `take_props` to lift out of the city and the game to make things that
+    /// move. Recording them changes nothing generated.
+    #[serde(skip)]
+    pub barrels: Vec<BarrelMark>,
+    #[serde(skip)]
+    pub posts: Vec<PostMark>,
+    #[serde(skip)]
+    pub cops: Vec<CopMark>,
+}
+
+/// The pieces of the city one prop added: its parts, each channel's emissive triangles and
+/// halos, and its lights (start and end of each).
+#[derive(Clone, Default, Debug)]
+pub struct Made {
+    pub parts: (usize, usize),
+    pub emis: Vec<(usize, usize)>,
+    pub halos: Vec<(usize, usize)>,
+    pub lights: (usize, usize),
+}
+
+#[derive(Clone, Debug)]
+pub struct BarrelMark {
+    /// Its foot's middle.
+    pub at: Vec3,
+    pub ch: u8,
+    pub made: Made,
+}
+
+#[derive(Clone, Debug)]
+pub struct PostMark {
+    /// Its foot's middle on the sidewalk, and its lamp's middle (the head's underside).
+    pub base: Vec3,
+    pub head: Vec3,
+    /// Its light's channel, if its lamp works.
+    pub lit: Option<u8>,
+    pub made: Made,
+}
+
+#[derive(Clone, Debug)]
+pub struct CopMark {
+    pub at: Vec3,
+    pub yaw: f32,
+    pub made: Made,
+}
+
+/// The props lifted out of the city (D-29): where each is and which of the city's lights
+/// (indices after the lifting) it carries.
+#[derive(Clone, Debug, Default)]
+pub struct Props {
+    pub barrels: Vec<Barrel>,
+    pub posts: Vec<Post>,
+    /// The police car: where it stood and its yaw (as the abandoned cars' are given).
+    pub cops: Vec<(Vec3, f32)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Barrel {
+    pub at: Vec3,
+    pub ch: u8,
+    /// Its fire's light, baked in the city until the barrel moves.
+    pub light: Option<usize>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Post {
+    pub base: Vec3,
+    #[allow(dead_code)] // (its light's place is checked against it)
+    pub head: Vec3,
+    pub lit: Option<u8>,
+    /// Its boxes as drawn (x0, y0, z0, x1, y1, z1), the lamp's head among them.
+    pub boxes: Vec<[f32; 6]>,
+    /// Its lights, baked in the city until it falls.
+    pub lights: Vec<usize>,
+}
+
+/// Lifts the props out of the city (D-29): the barrels' drums and fires, the posts' poles,
+/// arms and lamps (their glow and halos with them; their lights stay baked, to be put out
+/// when they move), and the police car whole, its lights too (they ride on it now). The
+/// game makes each a thing that moves.
+pub fn take_props(c: &mut City) -> Props {
+    let mut gone_parts = vec![false; c.parts.len()];
+    let mut gone_tris: Vec<Vec<bool>> = c.emis.iter().map(|e| vec![false; e.w.len() / 3]).collect();
+    let mut gone_halos: Vec<Vec<bool>> = c.halos.iter().map(|h| vec![false; h.s.len()]).collect();
+    let mut gone_lights = vec![false; c.lights.len()];
+    let mut drop = |m: &Made, lights: bool| {
+        for i in m.parts.0..m.parts.1 {
+            gone_parts[i] = true;
+        }
+        for (ch, &(a, b)) in m.emis.iter().enumerate() {
+            for i in a..b {
+                gone_tris[ch][i] = true;
+            }
+        }
+        for (ch, &(a, b)) in m.halos.iter().enumerate() {
+            for i in a..b {
+                gone_halos[ch][i] = true;
+            }
+        }
+        if lights {
+            for i in m.lights.0..m.lights.1 {
+                gone_lights[i] = true;
+            }
+        }
+    };
+    let mut posts_boxes = Vec::new();
+    for p in &c.posts {
+        let boxes: Vec<[f32; 6]> = (p.made.parts.0..p.made.parts.1)
+            .filter_map(|i| match &c.parts[i] {
+                Part::Box { b, .. } => Some(*b),
+                _ => None,
+            })
+            .chain(p.lit.map(|_| {
+                [
+                    p.head.x - 0.28,
+                    p.head.y,
+                    p.head.z - 0.28,
+                    p.head.x + 0.28,
+                    p.head.y + 0.14,
+                    p.head.z + 0.28,
+                ]
+            }))
+            .collect();
+        posts_boxes.push(boxes);
+        drop(&p.made, false);
+    }
+    for b in &c.barrels {
+        drop(&b.made, false);
+    }
+    for k in &c.cops {
+        drop(&k.made, true);
+    }
+    // the lights' new places
+    let mut map = vec![None; c.lights.len()];
+    let mut n = 0;
+    for (i, g) in gone_lights.iter().enumerate() {
+        if !g {
+            map[i] = Some(n);
+            n += 1;
+        }
+    }
+    let town_parts = gone_parts.iter().take(c.town_parts).filter(|g| **g).count();
+    let town_lights = gone_lights
+        .iter()
+        .take(c.town_lights)
+        .filter(|g| **g)
+        .count();
+    let mut i = 0;
+    c.parts.retain(|_| {
+        i += 1;
+        !gone_parts[i - 1]
+    });
+    let mut i = 0;
+    c.lights.retain(|_| {
+        i += 1;
+        !gone_lights[i - 1]
+    });
+    if c.town_parts > 0 {
+        c.town_parts -= town_parts;
+    }
+    if c.town_lights > 0 {
+        c.town_lights -= town_lights;
+    }
+    for (ch, e) in c.emis.iter_mut().enumerate() {
+        let keep = |t: usize| !gone_tris[ch][t];
+        let (mut p, mut col, mut w) = (Vec::new(), Vec::new(), Vec::new());
+        for t in 0..e.w.len() / 3 {
+            if keep(t) {
+                p.extend_from_slice(&e.p[t * 9..t * 9 + 9]);
+                col.extend_from_slice(&e.c[t * 9..t * 9 + 9]);
+                w.extend_from_slice(&e.w[t * 3..t * 3 + 3]);
+            }
+        }
+        (e.p, e.c, e.w) = (p, col, w);
+    }
+    for (ch, h) in c.halos.iter_mut().enumerate() {
+        let (mut p, mut col, mut sz) = (Vec::new(), Vec::new(), Vec::new());
+        for k in 0..h.s.len() {
+            if !gone_halos[ch][k] {
+                p.extend_from_slice(&h.p[k * 3..k * 3 + 3]);
+                col.extend_from_slice(&h.c[k * 3..k * 3 + 3]);
+                sz.push(h.s[k]);
+            }
+        }
+        (h.p, h.c, h.s) = (p, col, sz);
+    }
+    let lights_of =
+        |m: &Made| -> Vec<usize> { (m.lights.0..m.lights.1).filter_map(|i| map[i]).collect() };
+    let props = Props {
+        barrels: c
+            .barrels
+            .iter()
+            .map(|b| Barrel {
+                at: b.at,
+                ch: b.ch,
+                light: lights_of(&b.made).first().copied(),
+            })
+            .collect(),
+        posts: c
+            .posts
+            .iter()
+            .zip(posts_boxes)
+            .map(|(p, boxes)| Post {
+                base: p.base,
+                head: p.head,
+                lit: p.lit,
+                boxes,
+                lights: lights_of(&p.made),
+            })
+            .collect(),
+        cops: c.cops.iter().map(|k| (k.at, k.yaw)).collect(),
+    };
+    // (the police car is not a wreck that stays put any more)
+    let cops: Vec<Vec3> = c.cops.iter().map(|k| k.at).collect();
+    c.wrecks
+        .retain(|w| !cops.iter().any(|k| k.distance(w.0) < 0.01));
+    c.barrels.clear();
+    c.posts.clear();
+    c.cops.clear();
+    props
 }
 
 impl City {
@@ -1288,6 +1508,26 @@ impl Gen {
     }
 
     // ------------------------------------------------------------ props
+    /// Where the city's pieces stand now, to mark what a prop adds (D-29).
+    fn mark(&self) -> Made {
+        Made {
+            parts: (self.c.parts.len(), 0),
+            emis: self.c.emis.iter().map(|e| (e.w.len() / 3, 0)).collect(),
+            halos: self.c.halos.iter().map(|h| (h.s.len(), 0)).collect(),
+            lights: (self.c.lights.len(), 0),
+        }
+    }
+    fn marked(&self, mut m: Made) -> Made {
+        m.parts.1 = self.c.parts.len();
+        for (e, r) in self.c.emis.iter().zip(m.emis.iter_mut()) {
+            r.1 = e.w.len() / 3;
+        }
+        for (h, r) in self.c.halos.iter().zip(m.halos.iter_mut()) {
+            r.1 = h.s.len();
+        }
+        m.lights.1 = self.c.lights.len();
+        m
+    }
     fn rubble(&mut self, cx: f32, cz: f32, spread: f32, n: i32, big: f32) {
         for _ in 0..n {
             let hx = self.rf(0.3, 1.3) * big;
@@ -1306,6 +1546,17 @@ impl Gen {
         }
     }
     fn barrel(&mut self, x: f32, z: f32, y: f32) {
+        let start = self.mark();
+        self.barrel_made(x, z, y);
+        let made = self.marked(start);
+        let ch = self.c.lights.last().map_or(FIRE_A, |l| l.ch);
+        self.c.barrels.push(BarrelMark {
+            at: Vec3::new(x, y, z),
+            ch,
+            made,
+        });
+    }
+    fn barrel_made(&mut self, x: f32, z: f32, y: f32) {
         self.cyl(x, y, z, 0.36, 0.9, 8, "rust", true);
         let ch = if self.chance(0.5) { FIRE_A } else { FIRE_B };
         let h = self.rf(0.8, 1.2);
@@ -1337,6 +1588,7 @@ impl Gen {
         y: f32,
         slot: Option<&str>,
     ) {
+        let start = self.mark();
         let q = Quat::from_rotation_y(yaw);
         let w = |v: [f32; 3]| {
             let r = q * Vec3::from(v);
@@ -1476,6 +1728,12 @@ impl Gen {
                     ..Lo::default()
                 },
             );
+            let made = self.marked(start);
+            self.c.cops.push(CopMark {
+                at: Vec3::new(x, y, z),
+                yaw,
+                made,
+            });
         }
     }
     fn tree(&mut self, x: f32, z: f32) {
@@ -2287,6 +2545,7 @@ pub fn generate_banked(seed: u32, bank: f32) -> City {
                 while a < B {
                     let r = g.rnd();
                     let (pp, hd) = (at(&f, a, SW - 0.6), at(&f, a, SW + 0.9));
+                    let start = g.mark();
                     g.bx(
                         pp[0] - 0.1,
                         0.15,
@@ -2363,6 +2622,14 @@ pub fn generate_banked(seed: u32, bank: f32) -> City {
                             3.0,
                         );
                     }
+                    let made = g.marked(start);
+                    let lit = (r < works).then(|| if r < steady { STEADY } else { BUZZ });
+                    g.c.posts.push(PostMark {
+                        base: Vec3::new(pp[0], 0.15, pp[1]),
+                        head: Vec3::new(hd[0], 6.86, hd[1]),
+                        lit,
+                        made,
+                    });
                     a += 20.0;
                 }
                 if g.chance(0.25) {
@@ -2780,6 +3047,40 @@ mod tests {
         text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
             (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)
         })
+    }
+
+    #[test]
+    fn the_props_lift_out() {
+        // what the barrels, posts and police car were made of goes, and nothing else
+        let mut c = generate(1987);
+        let (parts, lights) = (c.parts.len(), c.lights.len());
+        let tris: usize = c.emis.iter().map(|e| e.w.len() / 3).sum();
+        let halos: usize = c.halos.iter().map(|h| h.s.len()).sum();
+        let lit = c.posts.iter().filter(|p| p.lit.is_some()).count();
+        let props = take_props(&mut c);
+        let tris_after: usize = c.emis.iter().map(|e| e.w.len() / 3).sum();
+        let halos_after: usize = c.halos.iter().map(|h| h.s.len()).sum();
+        eprintln!(
+            "PROPS: {} barrels, {} posts ({lit} lit), {} police cars; parts {parts} -> {}, lights {lights} -> {}, glow triangles {tris} -> {tris_after}, halos {halos} -> {halos_after}",
+            props.barrels.len(),
+            props.posts.len(),
+            props.cops.len(),
+            c.parts.len(),
+            c.lights.len()
+        );
+        assert_eq!(props.cops.len(), 1);
+        assert!(props.barrels.iter().all(|b| b.light.is_some()));
+        assert!(props.posts.iter().all(|p| p.boxes.len() >= 3));
+        // every barrel and lit post still lights the city until it moves: its light's
+        // place is where it stood
+        for b in &props.barrels {
+            let l = &c.lights[b.light.unwrap()];
+            assert!((Vec3::new(l.x, 0.0, l.z) - b.at.with_y(0.0)).length() < 0.01);
+        }
+        for p in props.posts.iter().filter(|p| p.lit.is_some()) {
+            let l = &c.lights[p.lights[0]];
+            assert!((Vec3::new(l.x, 0.0, l.z) - p.head.with_y(0.0)).length() < 0.01);
+        }
     }
 
     #[test]

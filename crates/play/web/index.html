@@ -278,6 +278,38 @@ function emitStatic(W, grid) {
   }
   return { pos: new Float32Array(P), nrm: new Float32Array(Nn), slot: Uint16Array.from(Sl) };
 }
+// A light's share at a surface point (its normal n): what the bake adds, and what putting
+// the light out takes away again, to the bit (D-29)
+function lightShare(L, px, py, pz, nx, ny, nz) {
+  let dx = L.x - px, dy = L.y - py, dz = L.z - pz;
+  const d2 = dx * dx + dy * dy + dz * dz, R2 = L.R * L.R;
+  if (d2 >= R2) return 0;
+  const d = Math.sqrt(d2) + 1e-6;
+  dx /= d; dy /= d; dz /= d;
+  let ndl = nx * dx + ny * dy + nz * dz;
+  if (ndl <= -0.1) return 0;
+  ndl = (ndl + 0.1) / 1.1;
+  const q = 1 - d2 / R2;
+  let w = L.I * ndl * q * q / (1 + d2 / (L.K * L.K));
+  if (L.dir) {
+    const c = -(dx * L.dir[0] + dy * L.dir[1] + dz * L.dir[2]);
+    if (c <= L.co) return 0;
+    if (c < L.ci) w *= smooth((c - L.co) / (L.ci - L.co));
+  }
+  if (w < 0.004) return 0;
+  // hard shadow: the segment from the surface to the light against every box near the light
+  const ox = px + nx * 0.06, oy = py + ny * 0.06, oz = pz + nz * 0.06;
+  const sx = L.x - ox, sy = L.y - oy, sz = L.z - oz;
+  for (let b = 0; b < L.occ.length; b++) {
+    const o = L.occ[b];
+    let t0 = 0, t1 = 1, ta, tb, tt;
+    if (Math.abs(sx) < 1e-9) { if (ox < o[0] || ox > o[3]) continue; } else { ta = (o[0] - ox) / sx; tb = (o[3] - ox) / sx; if (ta > tb) { tt = ta; ta = tb; tb = tt; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
+    if (Math.abs(sy) < 1e-9) { if (oy < o[1] || oy > o[4]) continue; } else { ta = (o[1] - oy) / sy; tb = (o[4] - oy) / sy; if (ta > tb) { tt = ta; ta = tb; tb = tt; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
+    if (Math.abs(sz) < 1e-9) { if (oz < o[2] || oz > o[5]) continue; } else { ta = (o[2] - oz) / sz; tb = (o[5] - oz) / sz; if (ta > tb) { tt = ta; ta = tb; tb = tt; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
+    if (t1 > 0.002 && t0 < 0.995) return 0;
+  }
+  return w;
+}
 function bakeChunk(pos, nrm, out, lights, grid, from, to) {
   for (let i = from; i < to; i++) {
     const i3 = i * 3;
@@ -285,41 +317,40 @@ function bakeChunk(pos, nrm, out, lights, grid, from, to) {
     const list = grid.get(ckey(Math.floor(px / CELL), Math.floor(pz / CELL)));
     if (!list) continue;
     const nx = nrm[i3], ny = nrm[i3 + 1], nz = nrm[i3 + 2];
-    const ox = px + nx * 0.06, oy = py + ny * 0.06, oz = pz + nz * 0.06;
     for (let m = 0; m < list.length; m++) {
       const L = lights[list[m]];
-      let dx = L.x - px, dy = L.y - py, dz = L.z - pz;
-      const d2 = dx * dx + dy * dy + dz * dz, R2 = L.R * L.R;
-      if (d2 >= R2) continue;
-      const d = Math.sqrt(d2) + 1e-6;
-      dx /= d; dy /= d; dz /= d;
-      let ndl = nx * dx + ny * dy + nz * dz;
-      if (ndl <= -0.1) continue;
-      ndl = (ndl + 0.1) / 1.1;
-      const q = 1 - d2 / R2;
-      let w = L.I * ndl * q * q / (1 + d2 / (L.K * L.K));
-      if (L.dir) {
-        const c = -(dx * L.dir[0] + dy * L.dir[1] + dz * L.dir[2]);
-        if (c <= L.co) continue;
-        if (c < L.ci) w *= smooth((c - L.co) / (L.ci - L.co));
-      }
-      if (w < 0.004) continue;
-      // hard shadow: the segment from the surface to the light against every box near the light
-      let hit = false;
-      const sx = L.x - ox, sy = L.y - oy, sz = L.z - oz;
-      for (let b = 0; b < L.occ.length && !hit; b++) {
-        const o = L.occ[b];
-        let t0 = 0, t1 = 1, ta, tb, tt;
-        if (Math.abs(sx) < 1e-9) { if (ox < o[0] || ox > o[3]) continue; } else { ta = (o[0] - ox) / sx; tb = (o[3] - ox) / sx; if (ta > tb) { tt = ta; ta = tb; tb = tt; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
-        if (Math.abs(sy) < 1e-9) { if (oy < o[1] || oy > o[4]) continue; } else { ta = (o[1] - oy) / sy; tb = (o[4] - oy) / sy; if (ta > tb) { tt = ta; ta = tb; tb = tt; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
-        if (Math.abs(sz) < 1e-9) { if (oz < o[2] || oz > o[5]) continue; } else { ta = (o[2] - oz) / sz; tb = (o[5] - oz) / sz; if (ta > tb) { tt = ta; ta = tb; tb = tt; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
-        if (t1 > 0.002 && t0 < 0.995) hit = true;
-      }
-      if (hit) continue;
+      if (L.dead) continue;
+      const w = lightShare(L, px, py, pz, nx, ny, nz);
+      if (!w) continue;
       const a = out[L.ch];
       a[i3] += L.r * w; a[i3 + 1] += L.g * w; a[i3 + 2] += L.b * w;
     }
   }
+}
+// The city's lights put out (D-29: a lamp's post that fell, a fire barrel moved from where it
+// stood): taken out of the baking, exactly what they put in, once the bake is done
+const deadLights = new Set();
+let cityBake = null, bakeDone = false;
+const killQueue = [];
+function killLight(i) {
+  if (deadLights.has(i)) return;
+  deadLights.add(i);
+  if (!bakeDone || !cityBake) { killQueue.push(i); return; }
+  unbake(i);
+}
+function unbake(i) {
+  const L = lights[i];
+  if (!L || L.dead || !cityBake) return;
+  const { pos, nrm, baked, geo } = cityBake;
+  const a = baked[L.ch], nv = pos.length / 3;
+  for (let v = 0; v < nv; v++) {
+    const v3 = v * 3;
+    const w = lightShare(L, pos[v3], pos[v3 + 1], pos[v3 + 2], nrm[v3], nrm[v3 + 1], nrm[v3 + 2]);
+    if (!w) continue;
+    a[v3] -= L.r * w; a[v3 + 1] -= L.g * w; a[v3 + 2] -= L.b * w;
+  }
+  L.dead = true;
+  geo.getAttribute('b' + L.ch).needsUpdate = true;
 }
 
 
@@ -462,10 +493,10 @@ defSlot('crate', '#6d5a45', '#7a5a3a', '#9a6a3a');
 const PALETTE = { 1: 0x8d8780, 2: 0xa33d1c, 3: 0xd9b48f, 4: 0x3c6f6a, 5: 0x2a2a36, 6: 0x141317, 7: 0x3aa6b9, 8: 0xc9a227, 9: 0x5a5861, 10: 0x8c2f2f, 11: 0x3c6f6a, 12: 0x6b4a8a, 13: 0x8a5a2a, 14: 0x4a6a3a, 15: 0x6a3a3a, 16: 0x3a4a6a };
 const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head)
-const EYE = { jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], sedan: [0, 0.38, 0.06], motorbike: [0, 0.06, 0.1] };
+const EYE = { jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], sedan: [0, 0.38, 0.06], police: [0, 0.38, 0.06], motorbike: [0, 0.06, 0.1] };
 // lamps on vehicles: unlit glass, and lit while driven
 const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) };
-const HEADLIGHTS = { jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], motorbike: [[0, 0.3, 0.74]] };
+const HEADLIGHTS = { jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], police: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], motorbike: [[0, 0.3, 0.74]] };
 let colorMode = 1;
 let lights = [], grid = null, cityMesh = null, cityBuilt = [], signMeshes = [], crystal = null, crystalAt = null, bakeToken = 0;
 let you = 0, vehicles = [];
@@ -482,7 +513,8 @@ function buildCity(C) {
   clearCity();
   const token = ++bakeToken;
   const parts = C.parts.map((p) => Object.assign({}, p, { s: S(p.s), q: p.q ? new T.Quaternion(p.q[0], p.q[1], p.q[2], p.q[3]) : null }));
-  lights = C.lights.map((l) => { const c = hex(l.color); return { x: l.x, y: l.y, z: l.z, r: c[0], g: c[1], b: c[2], I: l.i * LIGHT_GAIN, R: l.r * 1.15, K: l.r * 0.62, ch: l.ch, dir: l.dir, co: l.co, ci: l.ci, occ: null }; });
+  lights = C.lights.map((l, i) => { const c = hex(l.color); return { x: l.x, y: l.y, z: l.z, r: c[0], g: c[1], b: c[2], I: l.i * LIGHT_GAIN, R: l.r * 1.15, K: l.r * 0.62, ch: l.ch, dir: l.dir, co: l.co, ci: l.ci, occ: null, dead: deadLights.has(i) }; });
+  bakeDone = false; killQueue.length = 0;
   // what casts the city lights' shadows: the walls and buildings
   const occ = [];
   for (const p of C.parts) if (p.k === 'box') { const b = p.b; if (b[4] - b[1] >= 3 && Math.min(b[3] - b[0], b[5] - b[2]) >= 0.5) occ.push(b); }
@@ -497,6 +529,7 @@ function buildCity(C) {
   for (let k = 0; k < NCH; k++) { const arr = new Float32Array(nv * 3); baked.push(arr); geo.setAttribute('b' + k, new T.BufferAttribute(arr, 3)); }
   geo.userData.slot = st.slot;
   fillColors(geo, st.slot);
+  cityBake = { pos: st.pos, nrm: st.nrm, baked, geo };
   const mesh = new T.Mesh(geo, litMat);
   mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
   scene.add(mesh); cityBuilt.push(mesh); cityMesh = mesh;
@@ -541,6 +574,8 @@ function buildCity(C) {
     pct.textContent = Math.round((i / nv) * 100) + '%';
     if (i < nv) { setTimeout(step, 0); return; }
     for (let k = 0; k < NCH; k++) geo.getAttribute('b' + k).needsUpdate = true;
+    bakeDone = true;
+    for (const k of killQueue.splice(0)) unbake(k);
     bk.hidden = true;
     window.__play = Object.assign(window.__play || {}, { lights: lights.length, triangles: Math.round(nv / 3), baked: true });
   };
@@ -564,8 +599,8 @@ function colourOf(c) {
 function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
-  const mats = [], lamps = [];
-  let puppet = false;
+  const mats = [], lamps = [], flashers = [];
+  let puppet = false, post = null, fire = null;
   for (const p of o.parts) {
     const albedo = colourOf(p.c);
     if (p.c && p.c.hidden) continue; // (a driver's seat box: the camera rides it, the body sits on it)
@@ -618,6 +653,23 @@ function addObj(o) {
       mats.push({ mat: m.material, albedo: new T.Color(0, 0, 0), c: p.c, glow: true });
       continue;
     }
+    if (p.c && p.c.lamppost != null) {
+      // a lamp's head (D-29): lit until its post falls and its light goes out
+      const m = new T.Mesh(new T.BoxGeometry(p.d[0] * 2, p.d[1] * 2, p.d[2] * 2), new T.MeshBasicMaterial({ color: 0xffd9a0 }));
+      m.position.set(p.at[0], p.at[1], p.at[2]);
+      group.add(m);
+      post = { mat: m.material, ch: p.c.lamppost, lights: p.c.lights || [], at: new T.Vector3(p.at[0], p.at[1] - p.d[1] - 0.15, p.at[2]) };
+      continue;
+    }
+    if (p.c && p.c.flasher) {
+      // a police car's light bar lamp (D-29): red or blue, flashing while its siren is on
+      const m = new T.Mesh(new T.BoxGeometry(p.d[0] * 2, p.d[1] * 2, p.d[2] * 2), new T.MeshBasicMaterial({ color: 0x111111 }));
+      m.position.set(p.at[0], p.at[1], p.at[2]);
+      group.add(m);
+      flashers.push({ mat: m.material, kind: p.c.flasher, veh: p.c.veh, at: new T.Vector3(p.at[0], p.at[1], p.at[2]) });
+      continue;
+    }
+    if (p.c && p.c.fire != null) fire = { ch: p.c.fire, light: p.c.light, top: p.d[0] };
     if (p.c && p.c.glow) {
       const m = new T.Mesh(new T.BoxGeometry(p.d[0] * 2, p.d[1] * 2, p.d[2] * 2), new T.MeshBasicMaterial({ color: 0x9fe8ff }));
       m.position.set(p.at[0], p.at[1], p.at[2]);
@@ -647,7 +699,11 @@ function addObj(o) {
   group.visible = false;
   scene.add(group);
   group.userData.objId = o.id;
-  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet });
+  // a barrel's flames (D-29): the city's flame, two pyramids flickering on its fire's channel,
+  // standing up out of its open end however the barrel lies
+  let flame = null;
+  if (fire) { flame = new T.Mesh(flameGeom(), emisMats[fire.ch]); flame.frustumCulled = false; flame.visible = false; scene.add(flame); }
+  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame });
 }
 const OWN_HIDDEN = new Set(['head', 'chest', 'abdomen', 'pelvis', 'upper_arm_l', 'upper_arm_r', 'forearm_l', 'forearm_r']); // (the chest, abdomen and pelvis too: right under the eye, looking down they showed as slivers)
 // the meshes the welcome sent, built once each and shared
@@ -677,6 +733,7 @@ function meshGeom(i) {
 function removeObj(id) {
   const o = objs.get(id); if (!o) return;
   scene.remove(o.group);
+  if (o.flame) { scene.remove(o.flame); o.flame.geometry.dispose(); }
   o.group.traverse((m) => { if (m.isMesh) { if (!m.geometry.userData.shared) m.geometry.dispose(); m.material.dispose(); } });
   objs.delete(id);
 }
@@ -689,6 +746,7 @@ function lightAt(x, y, z, out) {
   if (!list) return out;
   for (const i of list) {
     const L = lights[i];
+    if (L.dead || deadLights.has(i)) continue;
     const dx = L.x - x, dy = L.y - y, dz = L.z - z, d2 = dx * dx + dy * dy + dz * dz, R2 = L.R * L.R;
     if (d2 >= R2) continue;
     const q = 1 - d2 / R2;
@@ -871,6 +929,9 @@ const SOUNDS = {
   dry: (out, t) => dryInto(out, t),
   reload: (out, t) => reloadInto(out, t),
   // a zombie climbing out of a source: the cover's clank, a wet heave, its groan
+  // a lamp's post down: its glass popping, a crackle of its wiring, the pole ringing
+  post_down: (out, t) => { noise(out, t, 0.04, 'highpass', 3500, 1, 0.8); tone(out, t, 0.15, 'square', 1800, 300, 0.08); noise(out, t + 0.03, 0.4, 'bandpass', 5000, 2, 0.25, 2500); clank(out, t + 0.05, 0.9, 120); },
+  fire_out: (out, t) => noise(out, t, 0.8, 'highpass', 1800, 0.7, 0.18, 4000),
   rise: (out, t) => { clank(out, t, 0.7, 170); noise(out, t, 0.5, 'lowpass', 320, 1, 0.6); groanInto(out, t + 0.25, 1.0); },
   snarl: (out, t) => snarl(out, t, 1.1),
   swish: (out, t, e) => swishInto(out, t, e.v || 8),
@@ -1313,6 +1374,11 @@ function onEvent(e) {
     burst(sparks, e.at, 25, 3, null, 1, [0.4, 0.85, 1], 0.25, 2, { size: 0.035 });
   }
   if (e.k === 'bite') burst(gore, e.at, 140, 3.5, [0, 1, 0], 1, BLOOD, 1.8, 9.8, { size: 0.05, stain: true });
+  // a lamp's post down (D-29): its lights out, sparks from its head; a barrel moved, its light
+  // with it; a barrel's fire out
+  if (e.k === 'post_down' || e.k === 'light_off') for (const i of e.lights || []) killLight(i);
+  if (e.k === 'post_down') { burst(sparks, [e.at[0], e.at[1] + 4, e.at[2]], 70, 5, [0, 1, 0], 1, [1, 0.85, 0.5], 0.8, 9.8, { size: 0.03 }); if (near < 8) shake = Math.max(shake, 0.12); }
+  if (e.k === 'fire_out') { firesOut.add(e.obj); burst(gore, [e.at[0], e.at[1] + 0.5, e.at[2]], 25, 1, [0, 1, 0], 0.6, [0.12, 0.12, 0.12], 2, -0.4, { size: 0.15, drag: 1.4 }); }
   if (e.k === 'rise') {
     burst(sparks, e.at, 80, 3.5, [0, 1, 0], 0.5, [0.3, 1, 0.4], 1.3, -0.4, { size: 0.05, drag: 1 });
     burst(gore, e.at, 30, 2, [0, 1, 0], 1, [0.1, 0.14, 0.1], 1.5, 4, { size: 0.08, drag: 1.5 });
@@ -1387,7 +1453,7 @@ function updateSources(dt) {
 // The wheel in front of you, and the bike's bars (the owner, 2026-11-01: see it, and see it
 // steer): drawn on the body you drive from, turned by the wheel's turn the server sends.
 const cockpit = new T.Group(); cockpit.visible = false; scene.add(cockpit);
-const VIEW_DIP = { jeep: -0.06, jeep2: -0.06, sedan: -0.06, motorbike: -0.24 };
+const VIEW_DIP = { jeep: -0.06, jeep2: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24 };
 const carRig = new T.Group(), bikeRig = new T.Group();
 cockpit.add(carRig, bikeRig);
 const dashDark = new T.MeshBasicMaterial({ color: 0x24211e }), amber = new T.MeshBasicMaterial({ color: 0xffa040 }), needleMat = new T.MeshBasicMaterial({ color: 0xff5530 });
@@ -1589,6 +1655,8 @@ function connect() {
     const m = JSON.parse(ev.data);
     if (m.t === 'welcome') {
       you = m.you; vehicles = m.vehicles; meshDefs = m.meshes || [];
+      deadLights.clear(); for (const i of m.dead_lights || []) deadLights.add(i);
+      firesOut.clear(); for (const o of m.fires_out || []) firesOut.add(o);
       for (const id of [...objs.keys()]) removeObj(id);
       buildCity(m.city);
       buildSources(m.sources || []);
@@ -1657,6 +1725,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' && meMode === 1) downs++;
   const digit = /^Digit([1-7])$/.exec(e.code);
   if (digit && !e.shiftKey) pick(Number(digit[1]));
+  if (e.code === 'KeyL') sirens++; // a police car's siren, while you drive it (D-29)
   if (e.code === 'KeyM') { mouseSteer = !mouseSteer; steerX = 0; lookYaw = 0; lookPitch = 0; flash(mouseSteer ? 'mouse steers' : 'keys steer, the mouse looks'); }
   if (e.code === 'KeyH') { devOn = !devOn; for (const el of document.querySelectorAll('.dev')) el.hidden = !devOn; }
   // the colour treatments (a test of looks, D-15), now with Shift: the numbers pick tools
@@ -1683,7 +1752,7 @@ document.addEventListener('mouseup', (e) => {
   if (e.button === 0) grabbing = false;
   if (e.button === 2) { aiming = false; if (chargeFrom !== null) { charge = chargeNow(); chargeFrom = null; throws++; } }
 });
-let chargeFrom = null, charge = 0;
+let chargeFrom = null, charge = 0, sirens = 0;
 const CHARGE_TIME = 1500;
 function chargeNow() { return chargeFrom === null ? 0 : Math.min(1, (performance.now() - chargeFrom) / CHARGE_TIME); }
 document.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1702,7 +1771,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer) s = Math.round(steerX * 1000) / 1000;
     const sk = myTool === 3 ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw, pitch, run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && myTool === 3, sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge) }));
+  ws.send(JSON.stringify({ f, s, yaw, pitch, run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && myTool === 3, sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -1732,6 +1801,114 @@ function updateMoon() {
   $('phase').textContent = moonT < 0.06 ? 'Moonrise' : moonT < UP_SHARE - 0.08 ? 'Moon up' : moonT < UP_SHARE ? 'Moonset' : 'Dark';
 }
 // headlights: a fixed set of spots, so the shaders never change; those not in use are off
+// The props' moving lights (D-29): a few fire lights for barrels moved from where they
+// stood (their baked light gone), and a red and a blue for a police car's light bar; made
+// once, so the shaders never change, and off when not in use
+const firePool = Array.from({ length: 4 }, () => { const l = new T.PointLight(0xff7424, 0, 15, 1.8); scene.add(l); return l; });
+const sirenPool = [new T.PointLight(0xff2a2a, 0, 17, 1.8), new T.PointLight(0x3060ff, 0, 17, 1.8)];
+for (const l of sirenPool) scene.add(l);
+// their halos, per light channel, filled each frame
+const PROP_HALOS = 160;
+const propHalos = Array.from({ length: NCH }, (_, k) => {
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array(PROP_HALOS * 3), 3));
+  g.setAttribute('hcol', new T.BufferAttribute(new Float32Array(PROP_HALOS * 3), 3));
+  g.setAttribute('size', new T.BufferAttribute(new Float32Array(PROP_HALOS), 1));
+  g.setDrawRange(0, 0);
+  const m = new T.Points(g, haloMats[k]); m.frustumCulled = false; m.renderOrder = 2;
+  scene.add(m);
+  return { g, n: 0 };
+});
+function propHalo(ch, at, c, size) {
+  const h = propHalos[ch];
+  if (h.n >= PROP_HALOS) return;
+  h.g.attributes.position.setXYZ(h.n, at.x, at.y, at.z);
+  h.g.attributes.hcol.setXYZ(h.n, c[0], c[1], c[2]);
+  h.g.attributes.size.setX(h.n, size);
+  h.n++;
+}
+const firesOut = new Set();
+// a flame as the city draws one (`e_flame`), about its own foot: r 0.32 m, 1 m tall
+function flameGeom() {
+  const P = [], C = [], W = [];
+  const base = [1, 0.267, 0.063], tip = [1, 0.824, 0.478], mid = [1, 0.541, 0.125];
+  const a0 = Math.random() * Math.PI;
+  for (const [rs, hs, cb] of [[1, 1, base], [0.55, 0.7, mid]]) {
+    const pts = [0, 1, 2, 3].map((k) => { const a = a0 + k * Math.PI / 2; return [Math.cos(a) * 0.32 * rs, 0, Math.sin(a) * 0.32 * rs]; });
+    for (let k = 0; k < 4; k++) {
+      P.push(...pts[k], ...pts[(k + 1) % 4], 0, 1.0 * hs, 0);
+      C.push(...cb, ...cb, ...tip);
+      W.push(0.25, 0.25, 1.0);
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+  g.setAttribute('wob', new T.Float32BufferAttribute(W, 1));
+  return g;
+}
+const FIRE_HALO = [1, 0.455, 0.141], LAMP_HALO = [1, 0.604, 0.271], SIREN_HALO = { r: [1, 0.165, 0.165], b: [0.188, 0.376, 1] };
+const LAMP_LIT = new T.Color(0xffd9a0), LAMP_DEAD = new T.Color(0x2a2620), FLASH = { r: new T.Color(0xff2424), b: new T.Color(0x2a5aff) }, FLASH_OFF = new T.Color(0x1a1a1a);
+const propV = new T.Vector3(), propQ = new T.Quaternion(), propUp = new T.Vector3();
+function updateProps(dt) {
+  for (const h of propHalos) h.n = 0;
+  const fires = [];
+  let siren = null, sirenD = 1e9;
+  for (const [id, o] of objs) {
+    if (o.flame) o.flame.visible = false;
+    if (!o.group.visible) continue;
+    if (o.post) {
+      // a lamp lit while its post stands (its light not put out)
+      const lit = o.post.lights.length && !deadLights.has(o.post.lights[0]);
+      const k = U.ch.value[o.post.ch];
+      o.post.mat.color.copy(lit ? LAMP_LIT : LAMP_DEAD);
+      if (lit) {
+        o.post.mat.color.multiplyScalar(k);
+        propHalo(o.post.ch, propV.copy(o.post.at).applyQuaternion(o.group.quaternion).add(o.group.position), LAMP_HALO, 4.5);
+      }
+    }
+    if (o.fire && !firesOut.has(id)) {
+      // its fire burns at its open end, upward whatever way it lies
+      propUp.set(0, 1, 0).applyQuaternion(o.group.quaternion);
+      const top = propV.copy(o.group.position).addScaledVector(propUp, o.fire.top);
+      const lying = propUp.y < 0.5;
+      propHalo(o.fire.ch, top.clone().add(new T.Vector3(0, 0.6, 0)), FIRE_HALO, lying ? 3 : 4.5);
+      if (o.flame) { o.flame.visible = true; o.flame.position.copy(top); o.flame.scale.set(1, lying ? 0.55 : 1, 1); }
+      const d = top.distanceTo(camera.position);
+      if (d < 70 && Math.random() < dt * (lying ? 30 : 45)) {
+        burst(sparks, [top.x + (Math.random() - 0.5) * 0.4, top.y + 0.1, top.z + (Math.random() - 0.5) * 0.4], 1, 1.3, [0, 1, 0], 0.35, [1, 0.45 + Math.random() * 0.3, 0.1], 0.55, -1.5, { size: 0.12, drag: 1.2 });
+        if (Math.random() < 0.15) burst(sparks, [top.x, top.y + 0.3, top.z], 1, 2.5, [0, 1, 0], 0.6, SPARK, 1.2, -0.6, { size: 0.03 });
+      }
+      // moved from where it stood, its light goes with it
+      if (o.fire.light == null || deadLights.has(o.fire.light)) fires.push({ at: top.clone(), d, ch: o.fire.ch });
+    }
+    for (const f of o.flashers) {
+      const v = vehicles[f.veh];
+      const on = !!(v && v.siren);
+      const k = U.ch.value[f.kind === 'r' ? 4 : 5];
+      f.mat.color.copy(on ? FLASH[f.kind] : FLASH_OFF);
+      if (!on) continue;
+      f.mat.color.multiplyScalar(k);
+      const at = propV.copy(f.at).applyQuaternion(o.group.quaternion).add(o.group.position);
+      propHalo(f.kind === 'r' ? 4 : 5, at, SIREN_HALO[f.kind], 3.5);
+      const d = at.distanceTo(camera.position);
+      if (f.kind === 'r' && d < sirenD) { sirenD = d; siren = o; }
+    }
+  }
+  for (const h of propHalos) { h.g.setDrawRange(0, h.n); h.g.attributes.position.needsUpdate = true; h.g.attributes.hcol.needsUpdate = true; h.g.attributes.size.needsUpdate = true; }
+  fires.sort((a, b) => a.d - b.d);
+  firePool.forEach((l, i) => {
+    const f = fires[i];
+    l.intensity = f ? 2.2 * U.ch.value[f.ch] : 0;
+    if (f) l.position.copy(f.at).add(propUp.set(0, 0.6, 0));
+  });
+  // the nearest flashing police car lends its lamps a red light and a blue
+  sirenPool.forEach((l, i) => {
+    const f = siren && siren.flashers.find((x) => x.kind === (i ? 'b' : 'r'));
+    l.intensity = f ? 2.4 * U.ch.value[i ? 5 : 4] : 0;
+    if (f) l.position.copy(f.at).applyQuaternion(siren.group.quaternion).add(siren.group.position).add(propUp.set(0, 0.3, 0));
+  });
+}
 const spots = Array.from({ length: 4 }, () => {
   const s = new T.SpotLight(0xfff0c8, 0, 48, 0.5, 0.55, 1.2);
   scene.add(s, s.target);
@@ -2097,13 +2274,13 @@ function render(dt) {
         const d = Math.hypot(tmpP.x - me.feet[0], tmpP.y - me.feet[1] - 0.9, tmpP.z - me.feet[2]);
         if (d < 4.0 && (!best || d < best.d)) best = { d, v };
       });
-      if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'jeep2' ? 'new jeep' : 'jeep')}`;
+      if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'police' ? 'police car' : best.v.model === 'jeep2' ? 'new jeep' : 'jeep')}`;
       keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire · right: hurl / down the sights (slow) / the gravity wand: hold to charge a fling · G put away (wand) · R reload · Shift+1 2 3 colour';
       speedEl.hidden = true;
     } else if (me.mode === 1) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
       const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + ' · left click or R shift up, right click or C down · F get out';
-      keysEl.textContent = bike ? `W ride · S brake · ${steering.replace('steer', 'lean')}` : `W throttle · S brake and reverse · ${steering} · Space hand brake`;
+      keysEl.textContent = bike ? `W ride · S brake · ${steering.replace('steer', 'lean')}` : `W throttle · S brake and reverse · ${steering} · Space hand brake${(vehicles[me.veh] || {}).model === 'police' ? ' · L siren' : ''}`;
       speedEl.hidden = !devOn; speedEl.innerHTML = `${Math.round(me.kmh / 1.609)} <small>mph</small>`;
     } else {
       text = 'Thrown!';
@@ -2116,6 +2293,7 @@ function render(dt) {
   updateSound(me, dt);
   updateParticles(dt);
   updateSources(dt);
+  updateProps(dt);
   updateLinks();
   updateTrail(blade.visible && bladeExt > 0.6);
   // how fast the blade's tip moves across your view (not with your walking): its hum and swish
@@ -2167,7 +2345,7 @@ camera.lookAt(0, 0, 0);
 resize();
 connect();
 requestAnimationFrame(frame);
-window.__play = { steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), cockpit: () => cockpit.visible, voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt() };
+window.__play = { steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), cockpit: () => cockpit.visible, voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights] };
 
 })();
 </script>
