@@ -22,6 +22,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "diag2" => diag2::run(),
             "learn" => learn_check(),
             "wiggle" => wiggle::run(args.get(1).map(String::as_str)),
+            // D-29: a learned spider walking a set course, into a replay for the lab's page
+            // (`lab spider-replay POLICY.gmpl [DIR]`; DIR demo/replays by default)
+            "spider-replay" => {
+                let file = args
+                    .get(1)
+                    .ok_or("spider-replay: which policy? `spider-replay <file.gmpl> [dir]`")?;
+                let policy = policy::Policy::load(std::path::Path::new(file))?;
+                let dir = args
+                    .get(2)
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| lab::motion::repo_root().join("demo/replays"));
+                let (rec, went) = lab::spider::replay(&policy, 5);
+                let name = "spider-walk";
+                let path = dir.join(format!("{name}.bin"));
+                let bytes = rec.write(&path)?;
+                let entry = serde_json::json!({
+                    "id": name, "base": name, "run": 1, "title": "The spider walks (learned)",
+                    "file": format!("{name}.bin"), "bytes": bytes, "frames": rec.frames(),
+                    "blurb": format!("The car-sized spider (D-29), learned from scratch: told where to go and how fast, it walks a set course; it covered {went:.1} m."),
+                    "body": "spider", "kind": "learned",
+                    "camera": {"target": [0.0, 0.6, 0.0], "distance": 9.0, "height": 4.0, "follow": true},
+                    "captions": serde_json::from_str::<serde_json::Value>(&rec.captions_json())?,
+                });
+                let mut scenes = lab::runs::scenes(&dir);
+                match scenes.iter().position(|s| lab::runs::base_of(s) == name) {
+                    Some(at) => scenes[at] = entry,
+                    None => scenes.push(entry),
+                }
+                lab::runs::write_manifest(&dir, &scenes)?;
+                println!(
+                    "{name}: {} frames, {} KB, {went:.1} m covered -> {}",
+                    rec.frames(),
+                    bytes / 1024,
+                    path.display()
+                );
+                Ok(())
+            }
             "policy" => {
                 let file = args
                     .get(1)

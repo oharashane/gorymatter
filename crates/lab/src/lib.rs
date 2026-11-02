@@ -20,6 +20,7 @@ pub mod replay;
 pub mod report;
 pub mod runs;
 pub mod soft;
+pub mod spider;
 pub mod stand;
 pub mod step;
 pub mod wiggle;

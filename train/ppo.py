@@ -31,7 +31,10 @@ import torch.nn as nn
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_BIN = os.path.join(ROOT, "target", "release", "env")
 LAB_BIN = os.path.join(ROOT, "target", "release", "lab")
-TASKS = {"stand": 0, "climb": 1, "walk": 2, "steer": 3, "getup": 4, "crawl": 5}
+TASKS = {"stand": 0, "climb": 1, "walk": 2, "steer": 3, "getup": 4, "crawl": 5, "spider": 6}
+# Tasks of bodies other than the humanoid: no shove ladder for them (`lab policy` tests the
+# humanoid), and the policy names its body (D-29: the spider, `lab::spider`).
+NOT_HUMAN = {"spider"}
 MODES = {"targets": 0, "residual": 1, "track": 2}
 
 
@@ -222,10 +225,14 @@ def main():
             sys.exit(f"{args.motion} is not under the repo")
         os.environ["LAB_CLIP"] = os.path.join(ROOT, args.motion)
     os.environ["LAB_SHARE"] = str(args.share)
-    if args.body:
+    if args.body and args.task not in NOT_HUMAN:
         if not os.path.exists(os.path.join(ROOT, args.body)):
             sys.exit(f"{args.body} is not under the repo")
         os.environ["LAB_BODY"] = os.path.join(ROOT, args.body)
+    if args.task in NOT_HUMAN:
+        args.eval_every = 0
+        if not args.body:
+            args.body = args.task
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -273,6 +280,9 @@ def main():
     disc_ret = np.zeros(n)
     finished_ret, finished_len = [], []
     best_ladder = -1.0
+    # (a body without the ladder keeps its best by its episodes' return, averaged over the
+    # last 10 iterations)
+    recent_ret, best_ret = [], -float("inf")
     log_path = os.path.join(run_dir, "log.csv")
     new_log = not os.path.exists(log_path)
     log = open(log_path, "a", newline="")
@@ -386,6 +396,12 @@ def main():
             os.path.join(run_dir, "checkpoint.pt"),
         )
         survived = ""
+        if args.task in NOT_HUMAN and finished_ret:
+            recent_ret.append(float(np.mean(finished_ret)))
+            recent_ret[:] = recent_ret[-10:]
+            if len(recent_ret) == 10 and np.mean(recent_ret) > best_ret:
+                best_ret = float(np.mean(recent_ret))
+                export_gmpl(agent, obs_rms, args.repeat, args.mode, best_path, args.share, args.motion, args.body)
         if args.eval_every and it % args.eval_every == 0:
             got, _ = ladder(latest)
             survived = got
@@ -412,6 +428,9 @@ def main():
             flush=True,
         )
     env.close()
+    if args.task in NOT_HUMAN:
+        print(f"done: {it} iterations, {samples/1e6:.2f}M samples, latest {latest}")
+        return
     got, out = ladder(latest, args.task)
     print(out)
     print(f"done: {it} iterations, {samples/1e6:.2f}M samples, latest {latest}; ladder {got:.0f} N·s, best seen {best_ladder:.0f} N·s")
