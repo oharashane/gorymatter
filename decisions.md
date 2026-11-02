@@ -673,3 +673,22 @@ sound". Then: "the motorcycle just cant turn enough, even at full tilt".
   a bang every 25-70 s), the manholes bubbling; a limiter and a 72-voice cap. Measured:
   cruising 0 skids, a hand-brake turn at 60 km/h 24; a 45 km/h wall 1 crunch; the first
   ramp at 70 km/h 1 landing at 4.4 m/s.
+
+### D-28 · Owner's playtest fixes · 2026-11-01
+
+- **The dead body matches the player's:** your corpse is the Ranger in your colours, falling
+  from the pose your body was in (it was the default body in a jacket).
+- **Zombies are dangerous at their head, not their feet:** a grab is measured from the
+  zombie's head to the nearest point of you (a line from your shins to your head), within
+  0.75 m (it was from its hips, across the ground, within 0.9). Up the kerb from 16 places it
+  took hold 11 times (13 before).
+- **The sword reaches the ground:** the blade 2.0 m from the hand (was 1.5), aiming at what
+  it swings at within 3.0 m, up to 2.6 (was 2.2 and 1.5). A new test waves at a zombie lying a
+  step further off than at your feet: it fails with the old blade, passes with the new.
+- **Jumps:** you fall as Quake's players do (20 m/s², `JUMP` 6.8 m/s): a jump is 0.68 s and
+  1.16 m (was 1.06 s and 1.38 m). Hopping and strafing still reaches 16.7 m/s in 8 s.
+- **The wind:** the city's gusting wind off; the rush with speed a third as loud, starting
+  later.
+- **The gravity wand's right button charges:** held, a fling charges over 1.5 s (the wand's
+  tip brightening, a hum rising) and is thrown when let go: a click flung a crate at 13 m/s,
+  the whole charge 46.

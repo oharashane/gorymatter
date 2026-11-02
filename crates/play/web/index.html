@@ -1006,9 +1006,10 @@ function startLoops() {
   const loop = (type, freq, gain) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = freq; const g = ac.createGain(); g.gain.value = 0; o.connect(g); g.connect(master); o.start(); return { o, g, base: gain }; };
   const wind = ac.createBufferSource(); wind.buffer = noiseBuf; wind.loop = true;
   const wf = ac.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 280;
-  const wg = ac.createGain(); wg.gain.value = 0.05; wind.connect(wf); wf.connect(wg); wg.connect(master); wind.start();
+  // (the wind off, D-28: the owner was not sure of it; the loop kept, silent, for its node)
+  const wg = ac.createGain(); wg.gain.value = 0; wind.connect(wf); wf.connect(wg); wg.connect(master); wind.start();
   // the wind gusts (D-27): its loudness and colour wander slowly
-  const gust = ac.createOscillator(); gust.frequency.value = 0.08; const gustD = ac.createGain(); gustD.gain.value = 0.03; gust.connect(gustD); gustD.connect(wg.gain); gust.start();
+  const gust = ac.createOscillator(); gust.frequency.value = 0.08; const gustD = ac.createGain(); gustD.gain.value = 0; gust.connect(gustD); gustD.connect(wg.gain); gust.start();
   const gust2 = ac.createOscillator(); gust2.frequency.value = 0.031; const gust2D = ac.createGain(); gust2D.gain.value = 120; gust2.connect(gust2D); gust2D.connect(wf.frequency); gust2.start();
   // the engine (D-27: each model its own): two oscillators through a low pass, a lope (the
   // loudness swinging at a fraction of the firing rate) for a rough one
@@ -1127,8 +1128,11 @@ function updateSound(me, dt) {
   // the blade's hum: as far out as it is, louder and higher as it moves
   set(loops.blade.g, wand && me.tool === 2 ? loops.blade.base * bladeExt * (1 + Math.min(bladeSpeed, 15) / 7) : 0);
   loops.blade.o.frequency.setTargetAtTime(82 + Math.min(bladeSpeed, 20) * 4, t, 0.03);
-  set(loops.beam.g, wand && me.tool === 1 && me.held !== 0xffff ? loops.beam.base : 0);
-  if (wand && me.tool === 1 && me.held !== 0xffff) loops.beam.o.frequency.setTargetAtTime(300 + 60 * Math.sin(U.time.value * 6), t, 0.05);
+  // (charging a fling: a hum rising with the charge, D-28)
+  const charged = wand && me.tool === 1 ? chargeNow() : 0;
+  set(loops.beam.g, charged > 0 ? 0.03 + 0.07 * charged : wand && me.tool === 1 && me.held !== 0xffff ? loops.beam.base : 0);
+  if (charged > 0) loops.beam.o.frequency.setTargetAtTime(330 + 700 * charged, t, 0.05);
+  else if (wand && me.tool === 1 && me.held !== 0xffff) loops.beam.o.frequency.setTargetAtTime(300 + 60 * Math.sin(U.time.value * 6), t, 0.05);
   // your engine, by its own speed (D-22: gears you shift): a car's four cylinders fire at
   // rpm/30 a second, the bike's twin at rpm/60; louder on the throttle, a dip as you shift
   const driving = me && me.mode === 1;
@@ -1150,7 +1154,7 @@ function updateSound(me, dt) {
   // air rushing past with speed: loud and bright fast, nothing slow
   const speed = me && (me.mode === 0 || me.mode === 1) ? (me.kmh || 0) / 3.6 : 0;
   loops.rushF.frequency.setTargetAtTime(300 + speed * 25, t, 0.2);
-  set(loops.rushG, Math.min(0.35, Math.pow(speed / 40, 2) * 0.35));
+  set(loops.rushG, Math.min(0.12, Math.pow(speed / 45, 2) * 0.12)); // (a third of it, D-28)
   // tyres: a loop that has heard nothing for a fifth of a second fades and is free again
   const nowMs = performance.now();
   for (const k of loops.skids) if (k.veh !== null && nowMs - k.at > 220) { k.veh = null; k.g.gain.setTargetAtTime(0, t, 0.06); }
@@ -1560,7 +1564,7 @@ trail.frustumCulled = false; scene.add(trail);
 const trailPts = [];
 function updateTrail(slashing) {
   const now = performance.now();
-  if (slashing) trailPts.unshift({ t: now, a: blade.localToWorld(new T.Vector3(0, -0.05, 0)), b: blade.localToWorld(new T.Vector3(0, -0.6, 0)) });
+  if (slashing) trailPts.unshift({ t: now, a: blade.localToWorld(new T.Vector3(0, -0.05, 0)), b: blade.localToWorld(new T.Vector3(0, -0.85, 0)) });
   while (trailPts.length && (now - trailPts[trailPts.length - 1].t > TRAIL_MS || trailPts.length > TRAIL)) trailPts.pop();
   const pos = trailGeo.attributes.position, col = trailGeo.attributes.color;
   for (let i = 0; i < TRAIL; i++) {
@@ -1672,9 +1676,16 @@ document.addEventListener('mousedown', (e) => {
   if (meMode === 1) { if (e.button === 0) ups++; if (e.button === 2) downs++; return; } // driving: the paddles
   if (e.button === 1) { stows++; e.preventDefault(); return; }
   if (e.button === 0) { grabbing = true; clicks++; if (myTool === 2) tapUntil = performance.now() + 250; if (myTool === 3) trigger(); }
-  if (e.button === 2) { if (myTool === 3) aiming = true; else throws++; }
+  // the gravity wand's right button charges a fling, thrown when let go (D-28)
+  if (e.button === 2) { if (myTool === 3) aiming = true; else if (myTool === 1) chargeFrom = performance.now(); else throws++; }
 });
-document.addEventListener('mouseup', (e) => { if (e.button === 0) grabbing = false; if (e.button === 2) aiming = false; });
+document.addEventListener('mouseup', (e) => {
+  if (e.button === 0) grabbing = false;
+  if (e.button === 2) { aiming = false; if (chargeFrom !== null) { charge = chargeNow(); chargeFrom = null; throws++; } }
+});
+let chargeFrom = null, charge = 0;
+const CHARGE_TIME = 1500;
+function chargeNow() { return chargeFrom === null ? 0 : Math.min(1, (performance.now() - chargeFrom) / CHARGE_TIME); }
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 // the wheel reels the beam's hold in and out
 document.addEventListener('wheel', (e) => { if (document.pointerLockElement === canvas) reel += e.deltaY < 0 ? 1 : -1; }, { passive: true });
@@ -1691,7 +1702,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer) s = Math.round(steerX * 1000) / 1000;
     const sk = myTool === 3 ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw, pitch, run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && myTool === 3, sway: [r3(swY * sk), r3(swP * sk)] }));
+  ws.send(JSON.stringify({ f, s, yaw, pitch, run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && myTool === 3, sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge) }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -1803,10 +1814,10 @@ function tracer(a, b) {
   l.frustumCulled = false; scene.add(l); tracers.push({ l, t: performance.now() });
 }
 const tipM = wandParts.crystal;
-const blade = new T.Mesh(new T.CylinderGeometry(0.018, 0.022, 1.2, 8), new T.MeshBasicMaterial({ color: 0xe8fbff }));
-blade.rotation.x = Math.PI / 2; blade.position.z = -0.82;
-const bladeGlow = new T.Mesh(new T.CylinderGeometry(0.05, 0.06, 1.25, 8), new T.MeshBasicMaterial({ color: 0x38c8ff, transparent: true, opacity: 0.35, blending: T.AdditiveBlending, depthWrite: false }));
-bladeGlow.rotation.x = Math.PI / 2; bladeGlow.position.z = -0.82;
+const blade = new T.Mesh(new T.CylinderGeometry(0.018, 0.022, 1.7, 8), new T.MeshBasicMaterial({ color: 0xe8fbff }));
+blade.rotation.x = Math.PI / 2; blade.position.z = -1.15;
+const bladeGlow = new T.Mesh(new T.CylinderGeometry(0.05, 0.06, 1.75, 8), new T.MeshBasicMaterial({ color: 0x38c8ff, transparent: true, opacity: 0.35, blending: T.AdditiveBlending, depthWrite: false }));
+bladeGlow.rotation.x = Math.PI / 2; bladeGlow.position.z = -1.15;
 wand.add(wandParts.g, blade, bladeGlow);
 wand.visible = false;
 camera.add(wand);
@@ -1962,19 +1973,19 @@ function render(dt) {
   if (myTool !== 2) bladeExt = 0;
   if (myTool === 2) {
     swungDir();
-    reach.set(camera.position, swW); reach.far = 2.2;
+    reach.set(camera.position, swW); reach.far = 3.0;
     const groups = []; for (const o of objs.values()) if (o.group.visible && !o.puppet) groups.push(o.group);
     const hit = bladeExt > 0 ? reach.intersectObjects(groups, true)[0] : null;
     let d = hit ? hit.distance : Infinity;
     if (swW.y < -0.05) d = Math.min(d, camera.position.y / -swW.y);
-    const target = d <= 2.2 ? Math.min(1.5, Math.max(0.6, d)) : 1.0;
+    const target = d <= 3.0 ? Math.min(2.6, Math.max(0.6, d)) : 1.0;
     bladeAim += (target - bladeAim) * (1 - Math.exp(-26 * dt));
     WAND_LIT_Q.setFromUnitVectors(tmpV.set(0, 0, -1), litDir.copy(swL).multiplyScalar(bladeAim).sub(WAND_LIT_P).normalize());
   }
   wand.position.lerpVectors(WAND_REST_P, WAND_LIT_P, bladeExt);
   wand.quaternion.slerpQuaternions(WAND_REST_Q, WAND_LIT_Q, bladeExt);
   blade.scale.y = bladeGlow.scale.y = Math.max(bladeExt, 0.001);
-  blade.position.z = bladeGlow.position.z = -(0.3 + 0.6 * bladeExt);
+  blade.position.z = bladeGlow.position.z = -(0.3 + 0.85 * bladeExt);
   wand.visible = !!hasWand;
   const gunUp = !!(me && me.mode === 0 && me.tool === 3);
   pistol.visible = gunUp;
@@ -1999,7 +2010,9 @@ function render(dt) {
   for (let i = tracers.length - 1; i >= 0; i--) { const q = tracers[i], a = (performance.now() - q.t) / 80; if (a >= 1) { scene.remove(q.l); q.l.geometry.dispose(); q.l.material.dispose(); tracers.splice(i, 1); } else q.l.material.opacity = 0.7 * (1 - a); }
   blade.visible = bladeGlow.visible = !!hasWand && me.tool === 2 && bladeExt > 0;
   bladeGlow.material.opacity = 0.35 + 0.5 * bladeFlash; bladeFlash = Math.max(0, bladeFlash - dt * 5);
-  tipLight.intensity = hasWand ? (me.tool === 2 ? 1.6 : 0.7) : 0;
+  const charging = chargeFrom !== null && myTool === 1 ? chargeNow() : 0;
+  tipLight.intensity = hasWand ? (me.tool === 2 ? 1.6 : 0.7 + 4 * charging * (0.8 + 0.2 * Math.sin(performance.now() / 40))) : 0;
+
   beamLine.visible = false;
   if (hasWand) {
     camera.updateMatrixWorld();
@@ -2085,7 +2098,7 @@ function render(dt) {
         if (d < 4.0 && (!best || d < best.d)) best = { d, v };
       });
       if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'jeep2' ? 'new jeep' : 'jeep')}`;
-      keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire · right: hurl / down the sights (slow) · G put away (wand) · R reload · Shift+1 2 3 colour';
+      keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire · right: hurl / down the sights (slow) / the gravity wand: hold to charge a fling · G put away (wand) · R reload · Shift+1 2 3 colour';
       speedEl.hidden = true;
     } else if (me.mode === 1) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
@@ -2108,7 +2121,7 @@ function render(dt) {
   // how fast the blade's tip moves across your view (not with your walking): its hum and swish
   if (blade.visible) {
     camera.updateMatrixWorld();
-    blade.localToWorld(tipNow.set(0, -0.6, 0)).sub(camera.position);
+    blade.localToWorld(tipNow.set(0, -0.85, 0)).sub(camera.position);
     bladeSpeed = tipKnown ? tipNow.distanceTo(tipWas) / Math.max(dt, 1e-3) : 0;
     tipWas.copy(tipNow); tipKnown = true;
     if (bladeSpeed > 5 && performance.now() > swishAt) { swishAt = performance.now() + 150; soundSwish(bladeSpeed); }

@@ -63,10 +63,14 @@ const AIM_PACE: f32 = 1.8;
 /// from the hip, radians either way.
 const SWAY_MOST: f32 = 0.6;
 const HIP_SPREAD: f32 = 0.035;
-const JUMP: f32 = 5.2;
+const JUMP: f32 = 6.8;
 /// What a player weighs against what hits them, kg.
 const PLAYER_MASS: f32 = 80.0;
 const GRAVITY: f32 = 9.81;
+/// You fall as Quake's players do, about twice as hard as things (D-28, the owner: you hung in
+/// the air too long to hop): with `JUMP` at 6.8 m/s a jump is 1.16 m high and 0.68 s long
+/// (it was 1.38 m and 1.06 s at 5.2 m/s and the world's gravity).
+const PLAYER_GRAVITY: f32 = 20.0;
 /// How near a vehicle's chassis you must be to get in, metres.
 const REACH: f32 = 4.0;
 /// The jeep driver: a body on the left seat, welded on until a crash tears it off.
@@ -129,12 +133,13 @@ const WAND_REACH: f32 = 2.5;
 /// vehicle panel's weld) or knocked along, at most `BLADE_KNOCK` N·s, and is not struck
 /// again for `STRIKE_AGAIN` ticks.
 const BLADE_FROM: f32 = 0.3;
-const BLADE_TO: f32 = 1.5;
+/// (2.0 m and aiming up to 2.6, D-28: at 1.5 it did not reach a zombie on the ground)
+const BLADE_TO: f32 = 2.0;
 const BLADE_AIM: f32 = 1.0;
 /// How far along your line of sight the blade looks for something to point at, m (far enough
 /// to find the ground when you look down), and the farthest it points.
-const AIM_REACH: f32 = 2.2;
-const AIM_MOST: f32 = 1.5;
+const AIM_REACH: f32 = 3.0;
+const AIM_MOST: f32 = 2.6;
 const BLADE_GROW: f32 = 0.12;
 const BLADE_SHRINK: f32 = 0.1;
 const TAP_TICKS: u32 = 15;
@@ -181,11 +186,12 @@ const DENT_DV: f32 = 0.6;
 const DENT_DEPTH: f32 = 0.025;
 const GIB_DV: f32 = 4.0;
 const GIB_NEAR: f32 = 3.5;
-/// Zombies grab and bite (D-18): one whose pelvis comes within `GRAB_RANGE` m of you holds
+/// Zombies grab and bite (D-18): one whose head comes within `GRAB_RANGE` m of you holds
 /// you, slowing you to `GRABBED_PACE` of your pace and pulling you toward it; held for
 /// `BITE_AFTER` s it bites, and a bite kills (one hit to head or chest, D-19). You watch your
 /// body for `DEAD_FOR` s, then start again.
-const GRAB_RANGE: f32 = 0.9;
+/// (from its head to the nearest of you, D-28: it was from its hips, across the ground)
+const GRAB_RANGE: f32 = 0.75;
 const LET_GO: f32 = 1.5;
 const GRABBED_PACE: f32 = 0.35;
 const BITE_AFTER: f32 = 1.2;
@@ -312,6 +318,10 @@ struct Input {
     /// pistol and the sword swing after your look and overshoot it (the owner, 2026-11-01).
     #[serde(default)]
     sway: [f32; 2],
+    /// How charged the gravity wand's fling was when the right button was let go, 0 to 1
+    /// (D-28: held, it charges a bigger fling).
+    #[serde(default)]
+    charge: f32,
 }
 
 enum Out {
@@ -1772,11 +1782,12 @@ impl Game {
 
     /// Zombies take hold of players they reach, and bite the ones they have held long enough.
     fn bites(&mut self) {
+        // (by its head: a zombie is dangerous at its mouth, not at its feet, D-28)
         let zombies: Vec<Vec3> = self
             .zombies
             .iter()
             .filter(|z| z.settle == 0 && z.brain.is_some() && !z.body.spec.parts[h::HEAD].cut)
-            .map(|z| State::read(&self.world, &z.body).pos[h::PELVIS])
+            .map(|z| State::read(&self.world, &z.body).pos[h::HEAD])
             .collect();
         let mut bitten = Vec::new();
         let mut grabs = Vec::new();
@@ -1787,10 +1798,15 @@ impl Game {
                 continue;
             };
             let feet = Vec3::from(c.position());
+            // from its head to the nearest point of you (a line from your shins to your
+            // head)
+            let reach = |z: &Vec3| {
+                let y = z.y.clamp(feet.y + 0.3, feet.y + HEIGHT - 0.1);
+                z.distance(feet.with_y(y))
+            };
             let near = zombies
                 .iter()
-                .filter(|z| (z.y - feet.y - 0.9).abs() < 1.5)
-                .map(|z| (*z, (*z - feet).with_y(0.0).length()))
+                .map(|z| (*z, reach(z)))
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             match near {
                 Some((z, d)) if d < GRAB_RANGE || (p.grabber.is_some() && d < LET_GO) => {
@@ -1835,10 +1851,25 @@ impl Game {
             feet + Vec3::Y * 1.5,
             json!({"id": self.players[k].id}),
         );
-        let spec = h::Spec::from_name("")?;
+        // your own body falls (D-27, the owner: the dead body did not match the player's):
+        // the Ranger, in your colours, from the pose it was in
+        let (spec, meshes) = match self.pkit.as_ref() {
+            Some(kit) => (kit.spec.clone(), kit.meshes.clone()),
+            None => (h::Spec::from_name("")?, Vec::new()),
+        };
         let settings = h::settings_for(&spec, 1.0, true);
         let yaw = self.players[k].input.yaw;
-        let body = h::spawn_with(&mut self.world, spec, &settings, feet, yaw)?;
+        let body = h::spawn_with(&mut self.world, spec.clone(), &settings, feet, yaw)?;
+        if let Some(posed) = self.players[k].stride.pose.clone() {
+            for (&part, (at, rot)) in body.parts.iter().zip(posed) {
+                if at.is_finite() {
+                    if let Ok(mut b) = self.world.body_mut(part) {
+                        let _ = b.set_position(v3(at), oxijolt::Activation::Activate);
+                        let _ = b.set_rotation(rot.into(), oxijolt::Activation::Activate);
+                    }
+                }
+            }
+        }
         if let Ok(mut r) = self.world.ragdoll_mut(body.id) {
             r.stop_motors();
         }
@@ -1851,31 +1882,49 @@ impl Game {
                 let _ = b.set_linear_velocity((vel + push).into());
             }
         }
-        let before = self.zrec.tracked().len();
-        self.zrec
-            .humanoid(&body, colour::JACKETS + (self.players[k].id % 6) as u8);
+        let id = self.players[k].id;
+        let tint = PLAYER_TINTS[(id as usize) % PLAYER_TINTS.len()];
         let mut head = None;
-        for (i, t) in self.zrec.tracked().into_iter().skip(before).enumerate() {
-            let (kind, dims) = match t.kind {
-                Kind::Mesh(m) => ("mesh", [m as f32, 0.0, 0.0]),
-                Kind::Capsule => ("cap", t.dims),
-                Kind::Cylinder => ("cyl", t.dims),
-                _ => ("box", t.dims),
-            };
-            let id = self.add_obj(
-                t.body,
-                None,
-                vec![Vis {
-                    kind,
-                    dims,
+        for (i, &part) in body.parts.iter().enumerate() {
+            let torso = matches!(i, h::CHEST | h::ABDOMEN | h::UPPER_ARM_L | h::UPPER_ARM_R);
+            // (not `who`: your own corpse is drawn whole for you, its head too)
+            let mut colour = json!({"p": 3, "human": true, "part": h::PARTS[i].name});
+            if torso {
+                colour["tint"] = json!(tint);
+            }
+            let vis = match (meshes.get(i).copied().flatten(), spec.parts[i].geometry) {
+                (Some(m), _) => Vis {
+                    kind: "mesh",
+                    dims: [m as f32, 0.0, 0.0],
                     at: Vec3::ZERO,
                     rot: Quat::IDENTITY,
-                    colour: json!({"p": t.colour}),
-                }],
-            );
-            self.objs[id].mat = "flesh";
+                    colour,
+                },
+                (
+                    None,
+                    h::Geometry::Capsule {
+                        half_height,
+                        radius,
+                    },
+                ) => Vis {
+                    kind: "cap",
+                    dims: [half_height, radius, 0.0],
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour,
+                },
+                (None, h::Geometry::Box(b)) => Vis {
+                    kind: "box",
+                    dims: [b.x, b.y, b.z],
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour,
+                },
+            };
+            let o = self.add_obj(Some(part), None, vec![vis]);
+            self.objs[o].mat = "flesh";
             if i == h::HEAD {
-                head = Some(id);
+                head = Some(o);
             }
         }
         self.corpses.push(body);
@@ -2636,7 +2685,7 @@ impl Game {
         if supported && vel.y <= 0.0 {
             vel.y = if jump { JUMP } else { 0.0 };
         } else {
-            vel.y -= GRAVITY * DT;
+            vel.y -= PLAYER_GRAVITY * DT;
         }
         p.jumps = input.jump;
         if let Ok(mut cm) = self.world.character_mut(cid) {
@@ -2645,7 +2694,7 @@ impl Game {
         let _ = self.world.update_character(
             cid,
             DT,
-            oxijolt::Vec3::new(0.0, -GRAVITY, 0.0),
+            oxijolt::Vec3::new(0.0, -PLAYER_GRAVITY, 0.0),
             &ExtendedUpdateSettings::default(),
             &QueryFilter::new(),
         );
@@ -2985,8 +3034,16 @@ impl Game {
                 );
                 if let Ok(b) = self.world.body(body) {
                     let (vel, mass) = (Vec3::from(b.linear_velocity()), b.mass().unwrap_or(1.0));
+                    // the wand's fling as charged: 0.6 of its old one at a click, twice it held
+                    // `CHARGE_TIME` (D-28)
+                    let c = if input.charge.is_finite() {
+                        input.charge.clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    let k = 0.6 + 1.4 * c;
                     let (speed, most) = match (beam, input.run) {
-                        (true, _) => (FLING, FLING_MOST),
+                        (true, _) => (FLING * k, FLING_MOST * k),
                         (false, true) => (CHUCK, CHUCK_MOST),
                         (false, false) => (YEET, YEET_MOST),
                     };
@@ -7929,6 +7986,51 @@ mod tests {
         assert!(g.players[0].stride.pose.is_none(), "not drawn dead");
     }
 
+    /// A crate caught by the gravity wand 4 m off and flung with the fling charged `charge`
+    /// (0 a click, 1 held the whole charge): its speed just after (m/s).
+    fn fling(charge: f32) -> f32 {
+        let mut g = face_to_face(40.0);
+        g.players[0].wand = Some(Tool::Beam);
+        g.players[0].slot = 3;
+        let i = g
+            .objs
+            .iter()
+            .position(|o| o.alive && o.mat == "wood")
+            .expect("a crate");
+        let body = g.objs[i].body.unwrap();
+        let crate_at = pose(&g.world, body).unwrap().0;
+        let cid = g.players[0].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(RVec3::new(crate_at.x - 4.0, 0.05, crate_at.z))
+            .unwrap();
+        for _ in 0..5 {
+            g.step();
+        }
+        g.players[0].input.grab = true;
+        for _ in 0..20 {
+            aim_at(&mut g, crate_at);
+            g.step();
+        }
+        assert!(
+            g.players[0].held.is_some(),
+            "the beam did not take the crate"
+        );
+        g.players[0].input.charge = charge;
+        g.players[0].input.throws += 1;
+        g.step();
+        g.step();
+        Vec3::from(g.world.body(body).unwrap().linear_velocity()).length()
+    }
+
+    #[test]
+    fn the_gravity_wand_flings_harder_charged() {
+        let (click, held) = (fling(0.0), fling(1.0));
+        eprintln!("FLING: a click {click:.1} m/s, the whole charge {held:.1} m/s");
+        assert!(held > click * 2.0);
+    }
+
     #[test]
     fn the_gravity_wand_stows_a_crate_and_takes_it_out() {
         let mut g = face_to_face(40.0);
@@ -8250,6 +8352,83 @@ mod tests {
         aim_at(&mut g, nearest);
         assert!(
             g.players[0].input.pitch < -0.7,
+            "looking down at it: pitch {}, {:.2} m from its pelvis",
+            g.players[0].input.pitch,
+            (pelvis - now).with_y(0.0).length()
+        );
+        g.events.clear();
+        wave(&mut g, 0.8, 20);
+        assert!(
+            !hits(&g).is_empty(),
+            "crawled in after {ticks} ticks, pitch {:.2}; a wave, no hit",
+            g.players[0].input.pitch
+        );
+    }
+
+    #[test]
+    fn a_wave_reaches_a_zombie_on_the_ground_a_step_off() {
+        let mut g = face_to_face(2.0);
+        let z = g.zombies.len() - 1;
+        g.cut_zombie(z, h::THIGH_L).expect("a cut");
+        g.cut_zombie(z, h::THIGH_R).expect("a cut");
+        // it falls (crawlers lie still for now: the crawl work is parked), and you step up to it
+        for _ in 0..120 {
+            g.step();
+        }
+        let ticks = 120;
+        // step up beside it, on the ground: 0.3 m past its farthest part
+        let parts: Vec<Vec3> = g.zombies[z]
+            .body
+            .parts
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| !g.zombies[z].body.spec.parts[i].cut)
+            .filter_map(|(_, &p)| pose(&g.world, p).map(|(q, _)| q))
+            .collect();
+        let middle = parts.iter().copied().sum::<Vec3>() / parts.len() as f32;
+        let cid = g.players[0].character.expect("the player stands");
+        let feet = Vec3::from(g.world.character(cid).expect("a character").position());
+        let away = (feet - middle).with_y(0.0).normalize();
+        let clear = parts
+            .iter()
+            .map(|p| (*p - middle).with_y(0.0).dot(away))
+            .fold(0.0f32, f32::max);
+        // (a step further off than at your feet: D-28, the owner's blade did not reach)
+        let stand = middle.with_y(0.0) + away * (clear + 1.2);
+        g.world
+            .character_mut(cid)
+            .expect("a character")
+            .set_position(RVec3::new(stand.x, 0.05, stand.z))
+            .expect("moved");
+        for _ in 0..10 {
+            g.step();
+        }
+        let now = Vec3::from(g.world.character(cid).expect("a character").position());
+        let pelvis = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+        aim(&mut g);
+        let near = parts
+            .iter()
+            .map(|p| (*p - now).with_y(0.0).length())
+            .fold(f32::MAX, f32::min);
+        assert!(
+            near < 2.1 && now.y < 0.2,
+            "beside it on the ground: {near:.2} m, feet at {:.2}",
+            now.y
+        );
+        // look at its nearest part, as you would (its arms or head, reaching for you)
+        let nearest = parts
+            .iter()
+            .copied()
+            .min_by(|a, b| {
+                (*a - now)
+                    .with_y(0.0)
+                    .length()
+                    .total_cmp(&(*b - now).with_y(0.0).length())
+            })
+            .expect("parts");
+        aim_at(&mut g, nearest);
+        assert!(
+            g.players[0].input.pitch < -0.45,
             "looking down at it: pitch {}, {:.2} m from its pelvis",
             g.players[0].input.pitch,
             (pelvis - now).with_y(0.0).length()
