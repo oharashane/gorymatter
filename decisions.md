@@ -622,5 +622,13 @@ The owner, after driving the highway:
 - **A held thing is see-through** (hands, the wand, the contraption wand's carry), to see
   where it will be thrown. **More ambient light:** 0.23 with the moon up (was 0.13), 0.08
   with it down (was none).
-- Being built on a branch: rounder corners banked more and longer, the barrier without its
-  step, the banks solid underneath, jump ramps in the city.
+- **The track (the owner: more banking, longer, rounder; the barrier's step too easy to hit;
+  ramps to go flying):** corners 110 m round (inner edge), banked 12 degrees (the outer
+  edge 4.1 m up), easing in over 100 m; solid hulls under the driven surface (a rider, a
+  zombie, a crashed bike dropped, slid or set just under it all end on top; set at the
+  ground's level, 2.2 m inside, they stay: only a teleport puts anything there, and the bike
+  and the getting-out now find the floor). The barrier a plain 1 m wall: at 100 km/h and 25
+  degrees it rolled a sedan 4 degrees, the stepped one 166 (over it). Three jump ramps (7 m,
+  1.3 m at the lip) on the main streets: 0.53 s in the air at 60 km/h, 0.88 s and 20 m at
+  90, on its wheels. With this handling, the banked corner holds its line at 140 km/h,
+  level it goes 5 m wide.
