@@ -448,7 +448,17 @@ impl SpiderEnv {
         let (pos, rot, vel, spin) = self.spider.torso_state(&self.world);
         let want = self.dir * self.speed * TOP_SPEED;
         let flat = vel.with_y(0.0);
-        let track = (-(flat - want).length_squared() / 0.6).exp();
+        let track = (-(flat - want).length_squared() / 1.5).exp();
+        // progress the way it was told, paid in a straight line up to the speed asked (the
+        // bell above alone gave standing nearly what trying did, and spider2 learned to stand)
+        let target = self.speed * TOP_SPEED;
+        let along = flat.dot(self.dir);
+        let side = (flat - self.dir * along).length();
+        let pace = if target > 0.1 {
+            (along / target).clamp(-0.5, 1.0)
+        } else {
+            -flat.length().min(1.0)
+        };
         let up = (rot * Vec3::Y).y;
         let face = if self.speed > 0.15 {
             (rot * Vec3::Z)
@@ -478,7 +488,7 @@ impl SpiderEnv {
             / n;
         let wobble = spin.x * spin.x + spin.z * spin.z;
         let low = if pos.y < 0.35 { 0.3 } else { 0.0 };
-        let reward = track + 0.25 * up + 0.15 * face + 0.1
+        let reward = track + 0.8 * pace - 0.2 * side.min(2.0) + 0.25 * up + 0.15 * face + 0.1
             - 0.02 * effort
             - 0.05 * jerk
             - 0.01 * wobble
