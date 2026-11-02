@@ -4,7 +4,7 @@
 # lights) until it tears off. Black and white in the game.
 name = "police"
 weld_window = 0.05
-about = "The sedan as a police car: its light bar on the roof, torn off at 2.5 kN; 34 pieces."
+about = "The sedan as a police car, built heavier: 320 N·m, grippier and stiffer, crush mounts twice as stiff and everything held 1.6 times as hard; its light bar on the roof, torn off at 2.5 kN; 34 pieces."
 
 [chassis]
 size = [1.6, 0.3, 3.3]           # the floor pan, full extents, metres (the nose and tail beyond it)
@@ -19,22 +19,23 @@ track = 1.48
 wheelbase = 2.7
 attach = 0.0
 suspension = [0.08, 0.22]
-frequency = 1.6
+frequency = 1.9
 damping = 0.5
 steer = 34
 drive = "rear"
-brake = 1500
+brake = 1800
 hand_brake = 2500
-anti_roll = 1000
+anti_roll = 1500
+grip = 1.15
 
 [engine]
-torque = 220
+torque = 320                     # (D-30: the owner: faster, handles better, stronger than the others)
 rpm = [800, 5500]
 
 [gearbox]
 ratios = [3.6, 1.9, 1.35, 1.05, 0.85]   # (D-26: spread, the owner found 2nd barely above 1st at 3.0, 1.8)
 reverse = [-3.2]
-final = 3.9
+final = 3.6
 
 # Panels: centres against the floor pan's centre (its top is at y = 0.15, its ends at
 # z = ±1.65; +X is the car's left), sizes full extents. `crush = [travel, force]`: metres a
@@ -48,7 +49,7 @@ id = "side_l"
 at = [0.83, 0.07, -0.575]
 size = [0.06, 0.45, 1.25]
 mass = 14
-breaks = 30000
+breaks = 48000
 colour = "maroon"
 
 [[panel]]
@@ -56,7 +57,7 @@ id = "side_r"
 at = [-0.83, 0.07, -0.575]
 size = [0.06, 0.45, 1.25]
 mass = 14
-breaks = 30000
+breaks = 48000
 colour = "maroon"
 
 [[panel]]
@@ -64,7 +65,7 @@ id = "door_l"
 at = [0.83, 0.07, 0.625]
 size = [0.06, 0.45, 1.1]
 mass = 20
-breaks = 22000
+breaks = 35200
 hinge = { at = [0.83, 0.07, 1.18], axis = [0, 1, 0], limits = [-70, 0], bends = 6, latch = 7000 }
 colour = "maroon"
 
@@ -73,7 +74,7 @@ id = "door_r"
 at = [-0.83, 0.07, 0.625]
 size = [0.06, 0.45, 1.1]
 mass = 20
-breaks = 22000
+breaks = 35200
 hinge = { at = [-0.83, 0.07, 1.18], axis = [0, 1, 0], limits = [0, 70], bends = 6, latch = 7000 }
 colour = "maroon"
 
@@ -82,7 +83,7 @@ id = "windscreen"
 at = [0, 0.56, 0.75]
 size = [1.5, 0.48, 0.04]
 mass = 10
-breaks = 3000
+breaks = 4800
 colour = "steel"
 
 [[panel]]
@@ -90,7 +91,7 @@ id = "rear_windscreen"
 at = [0, 0.56, -1.1]
 size = [1.5, 0.48, 0.04]
 mass = 8
-breaks = 3000
+breaks = 4800
 colour = "steel"
 
 [[panel]]
@@ -98,7 +99,7 @@ id = "pillar_fl"
 at = [0.76, 0.56, 0.75]
 size = [0.07, 0.48, 0.07]
 mass = 4
-breaks = 9000
+breaks = 14400
 colour = "black"
 
 [[panel]]
@@ -106,7 +107,7 @@ id = "pillar_fr"
 at = [-0.76, 0.56, 0.75]
 size = [0.07, 0.48, 0.07]
 mass = 4
-breaks = 9000
+breaks = 14400
 colour = "black"
 
 [[panel]]
@@ -114,7 +115,7 @@ id = "pillar_rl"
 at = [0.76, 0.56, -1.1]
 size = [0.07, 0.48, 0.07]
 mass = 4
-breaks = 9000
+breaks = 14400
 colour = "black"
 
 [[panel]]
@@ -122,7 +123,7 @@ id = "pillar_rr"
 at = [-0.76, 0.56, -1.1]
 size = [0.07, 0.48, 0.07]
 mass = 4
-breaks = 9000
+breaks = 14400
 colour = "black"
 
 [[panel]]
@@ -130,7 +131,7 @@ id = "roof"
 at = [0, 0.83, -0.18]
 size = [1.56, 0.06, 1.9]
 mass = 15
-breaks = 8000
+breaks = 12800
 colour = "maroon"
 
 [[panel]]
@@ -138,7 +139,7 @@ id = "seat_l"
 at = [0.38, -0.045, -0.15]
 size = [0.5, 0.15, 0.5]
 mass = 12
-breaks = 20000
+breaks = 32000
 colour = "black"
 
 [[panel]]
@@ -146,7 +147,7 @@ id = "seat_r"
 at = [-0.38, -0.045, -0.15]
 size = [0.5, 0.15, 0.5]
 mass = 12
-breaks = 20000
+breaks = 32000
 colour = "black"
 
 [[panel]]
@@ -154,7 +155,7 @@ id = "seatback_l"
 at = [0.38, 0.25, -0.42]
 size = [0.5, 0.45, 0.08]
 mass = 6
-breaks = 12000
+breaks = 19200
 colour = "black"
 
 [[panel]]
@@ -162,7 +163,7 @@ id = "seatback_r"
 at = [-0.38, 0.25, -0.42]
 size = [0.5, 0.45, 0.08]
 mass = 6
-breaks = 12000
+breaks = 19200
 colour = "black"
 
 # --- the nose: on the frame's front end, which bends (D-27) ---
@@ -175,8 +176,8 @@ id = "frame_front"
 at = [0, -0.12, 1.72]
 size = [1.1, 0.1, 0.3]
 mass = 40
-breaks = 400000
-bend = { at = [0, -0.1, 1.6], limits = [5, 10, 15], bends = 25000 }
+breaks = 640000
+bend = { at = [0, -0.1, 1.6], limits = [5, 10, 15], bends = 40000 }
 colour = "dark"
 
 [[panel]]
@@ -185,8 +186,8 @@ on = "frame_front"
 at = [0, -0.05, 2.18]
 size = [1.75, 0.18, 0.12]
 mass = 20
-breaks = 50000
-crush = [0.45, 30000]
+breaks = 80000
+crush = [0.45, 66000]
 colour = "steel"
 
 [[panel]]
@@ -195,8 +196,8 @@ on = "frame_front"
 at = [0, 0.13, 2.11]
 size = [1.4, 0.26, 0.05]
 mass = 5
-breaks = 9000
-crush = [0.5, 6000]
+breaks = 14400
+crush = [0.5, 13200]
 colour = "black"
 
 [[panel]]
@@ -223,8 +224,8 @@ on = "frame_front"
 at = [0, 0.1, 1.75]
 size = [0.7, 0.38, 0.6]
 mass = 110
-breaks = 90000
-crush = [0.35, 90000]
+breaks = 144000
+crush = [0.35, 198000]
 colour = "dark"
 
 [[panel]]
@@ -233,8 +234,8 @@ on = "frame_front"
 at = [0.83, 0.07, 1.68]
 size = [0.06, 0.45, 0.95]
 mass = 8
-breaks = 14000
-crush = [0.45, 9000]
+breaks = 22400
+crush = [0.45, 19800]
 colour = "maroon"
 
 [[panel]]
@@ -243,8 +244,8 @@ on = "frame_front"
 at = [-0.83, 0.07, 1.68]
 size = [0.06, 0.45, 0.95]
 mass = 8
-breaks = 14000
-crush = [0.45, 9000]
+breaks = 22400
+crush = [0.45, 19800]
 colour = "maroon"
 
 [[panel]]
@@ -253,7 +254,7 @@ at = [0, 0.32, 1.235]
 size = [1.62, 0.05, 0.57]
 tilt = [-4.0, 0, 0]
 mass = 8
-breaks = 20000
+breaks = 32000
 hinge = { at = [0, 0.3, 0.95], axis = [1, 0, 0], limits = [-70, 0], bends = 150 }
 colour = "maroon"
 
@@ -265,7 +266,7 @@ at = [0, 0.315, 1.79]
 size = [1.62, 0.05, 0.54]
 tilt = [5.3, 0, 0]
 mass = 7
-breaks = 16000
+breaks = 25600
 on = "bonnet_rear"
 hinge = { at = [0, 0.34, 1.52], axis = [1, 0, 0], limits = [0, 150], bends = 120 }
 pin = { to = "grille", at = [0, 0.29, 2.06], breaks = 9000 }
@@ -277,8 +278,8 @@ id = "frame_rear"
 at = [0, -0.12, -1.72]
 size = [1.1, 0.1, 0.3]
 mass = 35
-breaks = 400000
-bend = { at = [0, -0.1, -1.6], limits = [5, 10, 15], bends = 22000 }
+breaks = 640000
+bend = { at = [0, -0.1, -1.6], limits = [5, 10, 15], bends = 35200 }
 colour = "dark"
 
 [[panel]]
@@ -287,8 +288,8 @@ on = "frame_rear"
 at = [0, -0.05, -2.18]
 size = [1.75, 0.18, 0.12]
 mass = 18
-breaks = 40000
-crush = [0.35, 25000]
+breaks = 64000
+crush = [0.35, 55000]
 colour = "steel"
 
 [[panel]]
@@ -297,8 +298,8 @@ on = "frame_rear"
 at = [0, 0.2, -2.12]
 size = [1.5, 0.14, 0.04]
 mass = 4
-breaks = 6000
-crush = [0.45, 5000]
+breaks = 9600
+crush = [0.45, 11000]
 colour = "black"
 
 [[panel]]
@@ -307,8 +308,8 @@ on = "frame_rear"
 at = [0.83, 0.07, -1.675]
 size = [0.06, 0.45, 0.95]
 mass = 8
-breaks = 14000
-crush = [0.45, 9000]
+breaks = 22400
+crush = [0.45, 19800]
 colour = "maroon"
 
 [[panel]]
@@ -317,8 +318,8 @@ on = "frame_rear"
 at = [-0.83, 0.07, -1.675]
 size = [0.06, 0.45, 0.95]
 mass = 8
-breaks = 14000
-crush = [0.45, 9000]
+breaks = 22400
+crush = [0.45, 19800]
 colour = "maroon"
 
 # The boot lid folds as the bonnet does: two halves, crowned 3 cm, hinged at the rear window
@@ -329,7 +330,7 @@ at = [0, 0.315, -1.3825]
 size = [1.62, 0.05, 0.466]
 tilt = [3.7, 0, 0]
 mass = 6
-breaks = 20000
+breaks = 32000
 hinge = { at = [0, 0.3, -1.15], axis = [1, 0, 0], limits = [0, 70], bends = 150 }
 colour = "maroon"
 
@@ -339,7 +340,7 @@ at = [0, 0.31, -1.8475]
 size = [1.62, 0.05, 0.467]
 tilt = [-4.9, 0, 0]
 mass = 6
-breaks = 16000
+breaks = 25600
 on = "trunk_front"
 hinge = { at = [0, 0.33, -1.615], axis = [1, 0, 0], limits = [-150, 0], bends = 120 }
 pin = { to = "tail", at = [0, 0.29, -2.06], breaks = 9000 }

@@ -219,6 +219,10 @@ pub struct Panel {
     /// Held by a joint that bends instead of a weld (`Bend`): a frame's end.
     #[serde(default)]
     pub bend: Option<Bend>,
+    /// The share of the force along the vehicle's up that its mount does not count (0 by
+    /// default): a rider's legs take a landing, so it is thrown by a crash, not a jump (D-30).
+    #[serde(default)]
+    pub soak: f32,
     #[serde(default = "olive")]
     pub colour: String,
 }
@@ -583,6 +587,7 @@ pub struct PanelBody {
     pub weld: Option<Mount>,
     pub breaks: f32,
     pub twist: f32,
+    soak: f32,
     /// What it is held to (the chassis or a panel) and how it sat against it when built.
     pub base: BodyId,
     pub rest: Quat,
@@ -1021,6 +1026,7 @@ pub fn spawn(
             weld: Some(weld),
             breaks: p.breaks,
             twist: p.twist.unwrap_or(p.breaks / 3.0),
+            soak: p.soak.clamp(0.0, 1.0),
             base,
             rest: world
                 .body(base)
@@ -1152,6 +1158,9 @@ impl Built {
     /// returns each torn panel's id and the force or torque that did it.
     pub fn break_welds(&mut self, world: &mut PhysicsWorld) -> Vec<(String, String)> {
         let mut torn = Vec::new();
+        let up = world
+            .body(self.chassis)
+            .map_or(Vec3::Y, |b| Quat::from(b.rotation()) * Vec3::Y);
         for p in self.panels.iter_mut() {
             let Some(mount) = p.weld else { continue };
             // a latch that gives lets its panel swing on the hinge that waited for it; a pin
@@ -1212,10 +1221,14 @@ impl Built {
             }
             let now = match mount {
                 Mount::Weld(weld) => match world.constraint(weld) {
-                    Ok(c) => (
-                        glam::Vec3::from(c.total_lambda_position()).length() / DT,
-                        glam::Vec3::from(c.total_lambda_rotation()).length() / DT,
-                    ),
+                    Ok(c) => {
+                        let f = glam::Vec3::from(c.total_lambda_position());
+                        let f = f - up * f.dot(up) * p.soak;
+                        (
+                            f.length() / DT,
+                            glam::Vec3::from(c.total_lambda_rotation()).length() / DT,
+                        )
+                    }
                     Err(_) => continue,
                 },
                 // Across the slider, and along it once it has run out of travel; its giving

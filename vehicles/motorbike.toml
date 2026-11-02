@@ -6,7 +6,7 @@ steers into a fall to stay up, and leans it into turns. A rider is welded on lik
 any panel, so a crash can throw it off, and then nobody is steering.
 """
 kind = "bike"
-weld_window = 0.05
+weld_window = 0.1
 
 [chassis]
 # Frame and engine.
@@ -78,13 +78,17 @@ breaks = 3000
 colour = "yellow"
 
 # The rider: torso, and on it legs astride the tank and a head. Thrown off, as one, by
-# 6 kN on the torso's seat.
+# 6.8 kN across the torso's seat (D-30).
 [[panel]]
 id = "rider"
 at = [0, 0.62, -0.15]
 size = [0.38, 0.6, 0.24]
 mass = 45
-breaks = 6000
+breaks = 6800
+# (its legs take a landing: the force up and down not counted, averaged over 0.1 s; a
+# crash's forward force still throws it. D-30: thrown landing every jump at 6 kN and 0.05 s;
+# now on after 60, 90 and 120 km/h jumps, off into a wall at 50)
+soak = 1.0
 colour = "navy"
 
 [[panel]]

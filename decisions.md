@@ -727,3 +727,28 @@ sound". Then: "the motorcycle just cant turn enough, even at full tilt".
   Live objects 1053 to 1218, snapshots 126 to 130 kB/s, step 1.48 to 1.51 ms.
 - Being built: the spider (its body and walking task built, three hours of training
   running).
+
+### D-30 · Explosions, a tougher police car, landing the bike · 2026-11-01
+
+- **Barrels and car engines blow up** (the owner): a barrel at its 6th pistol round, or when
+  its speed changes by more than 10 m/s in a tick (yeeted into something, rammed); a car at
+  its 12th round in its nose; a car that loses more than half a speed over 100 km/h within a
+  quarter second (rammed at near its top speed: braking takes seconds) blows up and whoever
+  drives it dies (thrown from it by the same crash, too). A blast (9 m for a barrel, 11 for
+  a car) kills those within 0.45 of its reach, throws those further, takes apart the zombies
+  within 0.6 of it, tears the loose panels off cars near it, and throws everything loose
+  outward and up (24 m/s at the middle falling with the square of the distance; heavy things
+  less). A blown-up car burns, its loose panels gone, its engine dead. Measured: a sedan into
+  a wall at 60 km/h did not blow up, at 130 it did and its driver died; 12 rounds into its
+  engine: up, 19 panels off; a barrel thrown at 20 m/s into a wall burst.
+- **The police car faster, handling better, stronger:** 320 N·m (the sedan's 220), a
+  taller final drive, tyres gripping 1.15 times, stiffer springs and anti-roll bars, its
+  crush mounts twice as stiff and everything held 1.6 times as hard (its light bar as it
+  was). Into a wall at 30 km/h its bumper crushed 0.29 m, the sedan's 0.38.
+- **The siren:** the police car's lights and a wailing siren come on as you set off in it
+  and go off when you leave it (not parked); L turns them off and on.
+- **Landing the bike:** thrown landing every jump (its rider's mount gave at 6 kN averaged
+  over 0.05 s). The force up and down through the seat no longer counts (a rider's legs
+  take a landing), averaged over 0.1 s, at 6.8 kN: on after jumps at 60, 90 and 120 km/h,
+  thrown into a wall at 40 and 50. The bike scenarios pass.
+- **The strafe trainer** shows only from 8 m/s (the speed always).

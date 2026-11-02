@@ -201,6 +201,25 @@ const GIB_NEAR: f32 = 3.5;
 /// A thrown thing gibs a zombie it hits (D-29): at least this heavy (kg), this fast (m/s),
 /// within this of the part it jolted (m).
 const GIB_THROWN_MASS: f32 = 15.0;
+/// Explosions (D-30, the owner: barrels that blow after enough shots, or thrown hard; car
+/// engines the same; a car rammed at near its top speed): a barrel bursts at its
+/// `BARREL_SHOTS`th pistol round, or when its speed changes by more than `BARREL_BURST_DV`
+/// m/s in a tick; a car at its `ENGINE_SHOTS`th round in its nose, or when it loses more
+/// than `RAM_LOSES` of a speed over `RAM_FROM` m/s within `RAM_TICKS`. A blast throws what
+/// is within its reach outward (up to `BOOM_KICK` m/s at its middle, falling off with the
+/// square of the distance), kills whoever is within `BOOM_DEADLY` of its reach, takes apart
+/// the zombies within `BOOM_GIBS` of it, and tears the loose panels off cars near it.
+const BARREL_SHOTS: u32 = 6;
+const BARREL_BURST_DV: f32 = 10.0;
+const ENGINE_SHOTS: u32 = 12;
+const RAM_FROM: f32 = 100.0 / 3.6;
+const RAM_LOSES: f32 = 0.5;
+const RAM_TICKS: usize = 15;
+const BOOM_KICK: f32 = 24.0;
+const BOOM_DEADLY: f32 = 0.45;
+const BOOM_GIBS: f32 = 0.6;
+const BARREL_BOOM: f32 = 9.0;
+const CAR_BOOM: f32 = 11.0;
 /// Seconds after the spell circle's pistol is taken before another lies there (D-29).
 const GUN_AGAIN: f32 = 20.0;
 const GIB_THROWN_SPEED: f32 = 12.0;
@@ -407,6 +426,11 @@ struct Veh {
     engine: f32,
     /// A police car's light bar flashing (D-29: L while driving it; dark once torn off).
     siren: bool,
+    /// Rounds taken in its nose, its speed over the last `RAM_TICKS`, and whether it has blown
+    /// up and burns (D-30).
+    shots: u32,
+    speeds: VecDeque<f32>,
+    burning: bool,
 }
 
 /// The jeep driver's body and its weld.
@@ -707,6 +731,9 @@ struct BarrelState {
     light: Option<usize>,
     burning: bool,
     tipped: u32,
+    /// Rounds taken, and its velocity last tick (D-30: it bursts).
+    shots: u32,
+    last: Vec3,
 }
 
 /// A lamp's post (D-29): its object and body, its mount at the foot (a weld to the ground
@@ -1243,7 +1270,8 @@ impl Game {
                 false,
                 Some("copblack".into()),
             )?;
-            game.vehs[slot].siren = true;
+            // (its lights come on when someone drives it, D-30, not parked)
+            game.vehs[slot].siren = false;
         }
         // The fire barrels (D-29): steel drums, 40 kg, burning; their fire rides on them
         let drum = Shape::new_cylinder(0.45, 0.36)?;
@@ -1314,6 +1342,8 @@ impl Game {
                 light: b.light,
                 burning: true,
                 tipped: 0,
+                shots: 0,
+                last: Vec3::ZERO,
             });
         }
         // The wand, lying on the spell circle.
@@ -2130,6 +2160,183 @@ impl Game {
         }
     }
 
+    /// Barrels that hit something hard enough burst (D-30): a yeeted one, one rammed.
+    fn barrel_bursts(&mut self) {
+        let mut burst = Vec::new();
+        for (i, b) in self.barrels.iter_mut().enumerate() {
+            let Ok(body) = self.world.body(b.body) else {
+                continue;
+            };
+            let v = Vec3::from(body.linear_velocity());
+            if self.tick > 2 && (v - b.last).length() > BARREL_BURST_DV {
+                burst.push(i);
+            }
+            b.last = v;
+        }
+        for i in burst.into_iter().rev() {
+            self.burst_barrel(i, None);
+        }
+    }
+
+    /// Barrel `i` bursts: it is gone, its fire and light with it, and it blows up.
+    fn burst_barrel(&mut self, i: usize, by: Option<u32>) {
+        let b = self.barrels.remove(i);
+        let at = pose(&self.world, b.body).map_or(b.home, |p| p.0);
+        if let Some(light) = b.light {
+            self.dead_lights.push(light);
+            self.event("light_off", at, json!({"lights": [light]}));
+        }
+        self.remove_obj(b.obj);
+        println!("play: a barrel blew up");
+        self.explode(at, BARREL_BOOM, by);
+    }
+
+    /// Vehicle `slot` blows up (D-30): whoever drives it dies, its loose panels fly, its
+    /// engine is dead, it burns.
+    fn blow_up_vehicle(&mut self, slot: usize, by: Option<u32>) {
+        if self.vehs[slot].burning {
+            return;
+        }
+        let v = &mut self.vehs[slot];
+        v.burning = true;
+        v.engine = 0.0;
+        v.siren = false;
+        let at = v
+            .built
+            .panels
+            .iter()
+            .find(|p| p.id == "engine" && p.weld.is_some())
+            .and_then(|p| pose(&self.world, p.body))
+            .or_else(|| pose(&self.world, v.built.chassis))
+            .map_or(Vec3::ZERO, |p| p.0);
+        // the driver
+        if let Some(k) = self
+            .players
+            .iter()
+            .position(|p| p.mode == Mode::Drive { veh: slot })
+        {
+            self.exit_vehicle(k);
+            if let Err(e) = self.kill(k) {
+                eprintln!("play: a driver blown up: {e}");
+            }
+        }
+        // what is loose on it comes off: everything but its frame, floor-bound sides and seats
+        let keep = [
+            "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider",
+        ];
+        let v = &mut self.vehs[slot];
+        for p in v.built.panels.iter_mut() {
+            if p.weld.is_some() && !keep.iter().any(|k| p.id.starts_with(k)) {
+                p.detach(&mut self.world);
+            }
+        }
+        println!("play: a {} blew up", self.vehs[slot].model);
+        self.explode(at, CAR_BOOM, by);
+    }
+
+    /// An explosion at `at` reaching `reach` m (D-30): the living near it die and those
+    /// further are thrown; the zombies near it come apart; everything loose within it is
+    /// thrown outward and up; the loose panels of cars near it tear off.
+    fn explode(&mut self, at: Vec3, reach: f32, by: Option<u32>) {
+        self.event("boom", at, json!({"r": reach, "by": by}));
+        let fall = |d: f32| (1.0 - d / reach).max(0.0).powi(2);
+        // players
+        let mut dead = Vec::new();
+        for k in 0..self.players.len() {
+            let p = &self.players[k];
+            let me = match p.mode {
+                Mode::Walk => p
+                    .character
+                    .and_then(|c| self.world.character(c).ok())
+                    .map(|c| Vec3::from(c.position()) + Vec3::Y * 0.9),
+                Mode::Drive { veh } => pose(&self.world, self.vehs[veh].built.chassis).map(|p| p.0),
+                // (thrown from a car, by a crash that blew it up a moment after)
+                Mode::Thrown { body, .. } => pose(&self.world, body).map(|p| p.0),
+                _ => None,
+            };
+            let Some(me) = me else { continue };
+            let d = me.distance(at);
+            if d < reach * BOOM_DEADLY {
+                dead.push(k);
+            } else if d < reach && matches!(p.mode, Mode::Walk) {
+                let away = (me - at).normalize_or_zero();
+                let p = &mut self.players[k];
+                p.vel = (away + Vec3::Y * 0.5).normalize() * BOOM_KICK * fall(d) * 1.4;
+                p.flying = true;
+            }
+        }
+        for k in dead {
+            match self.players[k].mode {
+                Mode::Drive { .. } => self.exit_vehicle(k),
+                Mode::Thrown { obj, body, .. } => {
+                    // on your feet where your body lies, to fall as the dead do
+                    let at = pose(&self.world, body).map_or(at, |p| p.0);
+                    self.remove_obj(obj);
+                    let floor = self.floor_at(at.x, at.z, at.y + 1.0);
+                    self.players[k].character = self.make_character(at.with_y(floor + 0.05));
+                    self.players[k].mode = Mode::Walk;
+                }
+                _ => {}
+            }
+            if let Err(e) = self.kill(k) {
+                eprintln!("play: blown up: {e}");
+            }
+        }
+        // zombies near it come apart
+        let gibs: Vec<(usize, Vec3)> = self
+            .zombies
+            .iter()
+            .enumerate()
+            .filter(|(_, z)| !z.gibbed)
+            .filter_map(|(i, z)| {
+                let p = State::read(&self.world, &z.body).pos[h::PELVIS];
+                let d = p.distance(at);
+                (d < reach * BOOM_GIBS)
+                    .then(|| (i, (p - at).normalize_or_zero() * BOOM_KICK * fall(d)))
+            })
+            .collect();
+        for (z, along) in gibs {
+            if let Err(e) = self.gib_zombie(z, along + Vec3::Y * 6.0) {
+                eprintln!("play: a zombie blown apart: {e}");
+            }
+        }
+        // the loose panels of cars near it
+        for v in self.vehs.iter_mut() {
+            let keep = [
+                "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider",
+            ];
+            for p in v.built.panels.iter_mut() {
+                if p.weld.is_none() || keep.iter().any(|k| p.id.starts_with(k)) {
+                    continue;
+                }
+                if pose(&self.world, p.body).is_some_and(|(q, _)| q.distance(at) < reach * 0.35) {
+                    p.detach(&mut self.world);
+                }
+            }
+        }
+        // everything loose within it, outward and up
+        for o in self.objs.iter().filter(|o| o.alive) {
+            let Some(b) = o.body else { continue };
+            let Ok(mut body) = self.world.body_mut(b) else {
+                continue;
+            };
+            if body.motion_type() != MotionType::Dynamic {
+                continue;
+            }
+            let p = Vec3::from(body.position());
+            let d = p.distance(at);
+            if d >= reach {
+                continue;
+            }
+            let away = ((p - at).normalize_or_zero() + Vec3::Y * 0.6).normalize();
+            let m = body.mass().unwrap_or(1.0);
+            // light things fly at the full kick, heavy ones less (a car a third of it)
+            let kick = BOOM_KICK * fall(d) * (400.0 / (400.0 + m)).max(0.3).min(1.0);
+            body.activate();
+            let _ = body.add_impulse((away * kick * m).into());
+        }
+    }
+
     fn impacts(&mut self) {
         let held: std::collections::HashSet<BodyId> = self
             .vehs
@@ -2595,6 +2802,9 @@ impl Game {
             wheels0,
             bent: [0.0; 4],
             engine: 1.0,
+            shots: 0,
+            speeds: VecDeque::new(),
+            burning: false,
             siren: false,
         };
         if slot < self.vehs.len() {
@@ -2644,7 +2854,8 @@ impl Game {
                         .iter()
                         .any(|p| p.id == "lightbar" && p.weld.is_some());
                 json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
-                       "engine": (v.engine * 100.0).round() / 100.0, "siren": siren})
+                       "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
+                       "burning": v.burning})
             })
             .collect();
         // The zombies' part meshes, low-poly, flat-shaded: positions, colours (0 to 1), faces.
@@ -3003,7 +3214,10 @@ impl Game {
         }
         for slot in 0..self.vehs.len() {
             let torn = self.vehs[slot].built.break_welds(&mut self.world);
-            for (panel, _) in torn {
+            for (panel, why) in torn {
+                if panel == "rider" {
+                    println!("play: the rider's mount gave: {why}");
+                }
                 if let Some(b) = self.vehs[slot]
                     .built
                     .panels
@@ -3023,6 +3237,28 @@ impl Game {
                 let change = v - self.vehs[slot].last_vel;
                 let dv = change.length();
                 self.vehs[slot].last_vel = v;
+                // rammed at near its top speed: it loses most of a speed over `RAM_FROM` in a
+                // quarter second (braking takes seconds), and blows up (D-30)
+                let flat = v.with_y(0.0).length();
+                let sp = &mut self.vehs[slot].speeds;
+                sp.push_back(flat);
+                if sp.len() > RAM_TICKS {
+                    sp.pop_front();
+                }
+                let was = sp.iter().copied().fold(0.0, f32::max);
+                if was > RAM_FROM
+                    && flat < was * (1.0 - RAM_LOSES)
+                    && self.vehs[slot].model != "motorbike"
+                    && !self.vehs[slot].burning
+                {
+                    println!(
+                        "play: a {} rammed at {:.0} km/h",
+                        self.vehs[slot].model,
+                        was * 3.6
+                    );
+                    self.blow_up_vehicle(slot, None);
+                    continue;
+                }
                 if self.vehs[slot].bang_cool > 0 {
                     self.vehs[slot].bang_cool -= 1;
                 } else if dv > DENT_DV {
@@ -3037,6 +3273,7 @@ impl Game {
             self.check_seat(slot);
         }
         self.run_over();
+        self.barrel_bursts();
         if self.tick % 2 == 0 {
             self.vehicle_noise();
         }
@@ -4334,6 +4571,37 @@ impl Game {
     /// any other part of it, and anything loose, is knocked with `SHOT_PUSH` N·s; a
     /// windscreen breaks; the rest only sparks.
     fn shot_hit(&mut self, body: BodyId, at: Vec3, dir: Vec3, by: u32) {
+        // a barrel takes the round; enough of them and it bursts (D-30)
+        if let Some(i) = self.barrels.iter().position(|b| b.body == body) {
+            self.barrels[i].shots += 1;
+            if self.barrels[i].shots >= BARREL_SHOTS {
+                self.burst_barrel(i, Some(by));
+                return;
+            }
+        }
+        // a car's nose (its engine and what is in front of it, or its chassis) takes it too
+        if let Some(slot) = self.vehs.iter().position(|v| {
+            v.model != "motorbike"
+                && (v.built.chassis == body
+                    || v.built.panels.iter().any(|p| {
+                        p.body == body
+                            && [
+                                "engine",
+                                "bonnet",
+                                "grille",
+                                "radiator",
+                                "front_bumper",
+                                "wing",
+                            ]
+                            .iter()
+                            .any(|n| p.id.starts_with(n))
+                    }))
+        }) {
+            self.vehs[slot].shots += 1;
+            if self.vehs[slot].shots >= ENGINE_SHOTS && !self.vehs[slot].burning {
+                self.blow_up_vehicle(slot, Some(by));
+            }
+        }
         let zombie = self.zombies.iter().enumerate().find_map(|(z, zb)| {
             zb.body
                 .parts
@@ -4933,6 +5201,10 @@ impl Game {
         self.players[k].mode = Mode::Drive { veh: slot };
         // in first as you get in; out of gear as you leave (`unseat`)
         self.set_gear(slot, 1);
+        // a police car's lights and siren come on as you set off in it (D-30); L turns them off
+        if self.vehs[slot].model == "police" {
+            self.vehs[slot].siren = true;
+        }
         Ok(())
     }
 
@@ -4978,6 +5250,8 @@ impl Game {
     /// Takes the driver's body out of a vehicle: the jeep's seat body, or the bike's rider.
     fn unseat(&mut self, slot: usize) {
         self.set_gear(slot, 0);
+        // the police car's lights off with nobody in it (D-30)
+        self.vehs[slot].siren = false;
         if let Some(seat) = self.vehs[slot].seat.take() {
             let _ = self.world.remove_constraint(seat.weld);
             self.remove_obj(seat.obj);
@@ -5304,7 +5578,8 @@ impl Game {
                         .iter()
                         .any(|p| p.id == "lightbar" && p.weld.is_some());
                 json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
-                       "engine": (v.engine * 100.0).round() / 100.0, "siren": siren})
+                       "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
+                       "burning": v.burning})
             })
             .collect();
         Some(
@@ -8139,6 +8414,285 @@ mod tests {
             travelled += speed(&g) * DT;
         }
         (travelled / turned.max(1e-3), most, fell)
+    }
+
+    /// The motorbike in the game brought to `kmh` on a floor of its own and ridden up a copy
+    /// of the town's first ramp (or, `wall`, into a wall): whether its rider is still on 3 s
+    /// after the lip (or the wall), and whether the bike is upright.
+    fn bike_jump(kmh: f32, wall: bool) -> (bool, bool) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "motorbike")
+            .expect("a bike");
+        let base = Vec3::new(1000.0, 0.0, 0.0);
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(base.x, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let c = city::generate(1987);
+        let (at, way) = c.ramps[0];
+        let hull: Vec<oxijolt::Vec3> = c.solids[c.solids.len() - c.ramps.len()]
+            .iter()
+            .map(|p| (Vec3::from(*p) - at).into())
+            .collect();
+        // the ramp (or a wall) 200 m along +z from the start, turned to face +z
+        let face = Quat::from_rotation_arc(way.with_y(0.0).normalize(), Vec3::Z);
+        let hull: Vec<oxijolt::Vec3> = hull
+            .iter()
+            .map(|p| (face * Vec3::from(*p)).into())
+            .collect();
+        let obstacle = base + Vec3::Z * 50.0;
+        if wall {
+            g.world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(4.0, 1.5, 0.5)).unwrap(),
+                    &BodySettings::new_static().position(v3(obstacle + Vec3::Y * 1.5)),
+                )
+                .unwrap();
+        } else {
+            g.world
+                .create_body(
+                    &Shape::new_convex_hull_with_convex_radius(&hull, 0.02).unwrap(),
+                    &BodySettings::new_static()
+                        .position(v3(obstacle))
+                        .friction(0.8),
+                )
+                .unwrap();
+        }
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle(model, file, group, base - Vec3::Z * 250.0, 0.0, false, None)
+            .unwrap();
+        g.enter_vehicle(0, slot).expect("on");
+        g.players[0].mode = Mode::Drive { veh: slot };
+        let z = |g: &Game| pose(&g.world, g.vehs[slot].built.chassis).unwrap().0.z;
+        let mut after = None;
+        for t in 0..3000 {
+            let speed = Vec3::from(
+                g.world
+                    .body(g.vehs[slot].built.chassis)
+                    .unwrap()
+                    .linear_velocity(),
+            )
+            .length();
+            let rpm = match g.vehs[slot].built.vehicle {
+                Ride::Bike(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+                Ride::Car(_) => 0.0,
+            };
+            if rpm > g.vehs[slot].file.engine.shift[0] && g.vehs[slot].gear == g.vehs[slot].want {
+                g.players[0].input.ups += 1;
+            }
+            g.players[0].input.f = if speed * 3.6 < kmh { 1.0 } else { 0.0 };
+            let was = g.vehs[slot].built.ridden();
+            g.step();
+            if was && !g.vehs[slot].built.ridden() {
+                let v = Vec3::from(
+                    g.world
+                        .body(g.vehs[slot].built.chassis)
+                        .unwrap()
+                        .linear_velocity(),
+                );
+                eprintln!(
+                    "  thrown {:.1} m from the ramp's foot, going {:.1} m/s, vertical {:.1}",
+                    z(&g) - (obstacle.z - 3.5),
+                    v.length(),
+                    v.y
+                );
+            }
+            if after.is_none() && z(&g) > obstacle.z - 1.0 {
+                after = Some(t);
+            }
+            if after.is_some_and(|a| t > a + 180) {
+                break;
+            }
+        }
+        let (_, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        (g.vehs[slot].built.ridden(), (r * Vec3::Y).y > 0.7)
+    }
+
+    #[test]
+    fn barrels_blow_up_shot_or_thrown() {
+        // shot: five rounds roll it, the sixth blows it up
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let n = g.barrels.len();
+        let body = g.barrels[0].body;
+        let at = pose(&g.world, body).unwrap().0;
+        g.events.clear();
+        for i in 0..BARREL_SHOTS {
+            let still = g.barrels.iter().any(|b| b.body == body);
+            assert!(still, "gone after {i} rounds");
+            g.shot_hit(body, at, Vec3::X, 1);
+            g.step();
+        }
+        let booms = g.events.iter().filter(|e| e["k"] == "boom").count();
+        assert_eq!((booms, g.barrels.len()), (1, n - 1), "the sixth round");
+        // thrown: one sent at 20 m/s into a wall bursts on it
+        let body = g.barrels[0].body;
+        let at = pose(&g.world, body).unwrap().0;
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(2.0, 2.0, 0.3)).unwrap(),
+                &BodySettings::new_static().position(v3(at + Vec3::new(0.0, 1.0, 3.0))),
+            )
+            .unwrap();
+        g.events.clear();
+        if let Ok(mut b) = g.world.body_mut(body) {
+            let _ = b.set_position(v3(at + Vec3::Y * 0.6), oxijolt::Activation::Activate);
+            let _ = b.set_linear_velocity(oxijolt::Vec3::new(0.0, 0.0, 20.0));
+        }
+        for _ in 0..30 {
+            g.step();
+        }
+        let booms = g.events.iter().filter(|e| e["k"] == "boom").count();
+        eprintln!(
+            "BOOM: barrels {n} -> {}; the thrown one burst {booms}",
+            g.barrels.len()
+        );
+        assert_eq!(booms, 1, "the thrown barrel");
+    }
+
+    /// A sedan with you driving it, alone on a floor, sent at `kmh` into a wall: whether it
+    /// blew up and whether you are dead.
+    fn ram(kmh: f32) -> (bool, bool) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "sedan")
+            .expect("a sedan");
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(1000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(4.0, 1.5, 0.5)).unwrap(),
+                &BodySettings::new_static().position(RVec3::new(1000.0, 1.5, -300.0)),
+            )
+            .unwrap();
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle(
+            model,
+            file,
+            group,
+            Vec3::new(1000.0, 0.0, -310.0),
+            0.0,
+            false,
+            None,
+        )
+        .unwrap();
+        g.enter_vehicle(0, slot).expect("in");
+        g.players[0].mode = Mode::Drive { veh: slot };
+        for _ in 0..20 {
+            g.step();
+        }
+        let v = &g.vehs[slot];
+        let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
+            .chain(v.built.panels.iter().map(|p| p.body))
+            .collect();
+        for b in bodies {
+            if let Ok(mut b) = g.world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity((Vec3::Z * kmh / 3.6).into());
+            }
+        }
+        for _ in 0..90 {
+            g.step();
+        }
+        (
+            g.vehs[slot].burning,
+            matches!(g.players[0].mode, Mode::Dead { .. }),
+        )
+    }
+
+    #[test]
+    fn a_car_rammed_at_speed_blows_up_and_kills_its_driver() {
+        let (slow, slow_dead) = ram(60.0);
+        let (fast, fast_dead) = ram(130.0);
+        eprintln!(
+            "RAM: at 60 km/h blew up {slow}, driver dead {slow_dead}; at 130 blew up {fast}, dead {fast_dead}"
+        );
+        assert!(!slow && fast && fast_dead);
+    }
+
+    #[test]
+    fn a_car_shot_enough_blows_up() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "sedan")
+            .expect("a sedan");
+        let engine = g.vehs[slot]
+            .built
+            .panels
+            .iter()
+            .find(|p| p.id == "engine")
+            .map(|p| p.body)
+            .expect("an engine");
+        let at = pose(&g.world, engine).unwrap().0;
+        for _ in 0..ENGINE_SHOTS - 1 {
+            g.shot_hit(engine, at, Vec3::X, 1);
+        }
+        let before = g.vehs[slot].burning;
+        g.events.clear();
+        g.shot_hit(engine, at, Vec3::X, 1);
+        g.step();
+        let booms = g.events.iter().filter(|e| e["k"] == "boom").count();
+        let off = g.vehs[slot]
+            .built
+            .panels
+            .iter()
+            .filter(|p| p.weld.is_none())
+            .count();
+        eprintln!(
+            "ENGINE: after {} rounds burning {before}; after one more burning {}, {booms} boom, {off} panels off",
+            ENGINE_SHOTS - 1,
+            g.vehs[slot].burning
+        );
+        assert!(!before && g.vehs[slot].burning && booms == 1 && off > 5);
+    }
+
+    #[test]
+    fn the_bike_lands_a_jump_and_a_wall_still_throws() {
+        // (`cargo test the_bike_lands -- --nocapture` prints it)
+        for kmh in [60.0, 90.0, 120.0] {
+            let (on, up) = bike_jump(kmh, false);
+            eprintln!("BIKE JUMP at {kmh} km/h: rider on after {on}, upright {up}");
+            assert!(on, "thrown landing a jump at {kmh} km/h");
+        }
+        for kmh in [40.0, 50.0] {
+            let (on, _) = bike_jump(kmh, true);
+            eprintln!("BIKE WALL at {kmh} km/h: rider on after {on}");
+            assert!(!on, "not thrown into a wall at {kmh} km/h");
+        }
     }
 
     #[test]
