@@ -388,6 +388,9 @@ enum Cmd {
     Leave { id: u32 },
 }
 
+/// A release no longer current, with nobody on it this many ticks, stops (D-33).
+const RETIRE_EMPTY: u64 = 3600;
+
 /// A client naming its player (the owner, 2026-11-01: "multiplayer names over heads").
 #[derive(Deserialize)]
 struct Hello {
@@ -3167,7 +3170,7 @@ impl Game {
             })
             .collect();
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"dead_lights\":{},\"fires_out\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{}}}",
             self.city_json,
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
@@ -3179,7 +3182,9 @@ impl Game {
                     .collect::<Vec<_>>()
             ),
             json!(self.dead_lights),
-            json!(self.fires_out)
+            json!(self.fires_out),
+            // (which release this is, D-33: none run from the repo)
+            json!(std::env::var("GORYMATTER_BUILD").unwrap_or_default())
         )
     }
 
@@ -6122,10 +6127,51 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         binds.len(),
         binds[0].rsplit(':').next().unwrap_or("?")
     );
+    // A release among others (blue-green, D-33): its build, and where the router keeps the
+    // current one ("<port> <build>" in `current`)
+    let release = match (
+        std::env::var("GORYMATTER_BUILD"),
+        std::env::var("GORYMATTER_STATE"),
+    ) {
+        (Ok(b), Ok(s)) if !b.is_empty() && !s.is_empty() => Some((b, PathBuf::from(s))),
+        _ => None,
+    };
+    if let Some((b, _)) = &release {
+        println!("play: build {b}");
+    }
+    let mut told: Vec<u32> = Vec::new();
+    let mut empty_since: Option<u64> = None;
     let mut next = Instant::now();
     let mut stepping = Duration::ZERO;
     let dt = Duration::from_secs_f32(DT);
     loop {
+        // not the current build any more: its players are told a newer one is up, once each;
+        // with nobody left for `RETIRE_EMPTY` ticks it stops
+        if let (Some((build, state)), 0) = (&release, game.tick % 60) {
+            let current = std::fs::read_to_string(state.join("current"))
+                .ok()
+                .and_then(|t| t.split_whitespace().nth(1).map(str::to_string));
+            if let Some(cur) = current.filter(|c| c != build) {
+                let msg = json!({"t": "newer", "build": cur}).to_string();
+                for p in &game.players {
+                    if !told.contains(&p.id) {
+                        told.push(p.id);
+                        let _ = p.tx.send(Out::Text(msg.clone()));
+                    }
+                }
+                if game.players.is_empty() {
+                    let since = *empty_since.get_or_insert(game.tick);
+                    if game.tick - since >= RETIRE_EMPTY {
+                        println!(
+                            "play: build {build} retired: {cur} is current and nobody is left"
+                        );
+                        return Ok(());
+                    }
+                } else {
+                    empty_since = None;
+                }
+            }
+        }
         loop {
             match cmd_rx.try_recv() {
                 Ok(Cmd::Join { tx, reply }) => {

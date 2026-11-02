@@ -313,7 +313,11 @@ pub fn default_share() -> f32 {
 
 /// Where the repo's files are, for clip names that are paths.
 pub fn repo_root() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    // (a release runs from its own copy of the files it reads: `GORYMATTER_ROOT`, D-33)
+    match std::env::var_os("GORYMATTER_ROOT") {
+        Some(root) if !root.is_empty() => std::path::PathBuf::from(root),
+        _ => std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+    }
 }
 /// Seconds over which a gait scales in from standing.
 pub const WARMUP: f32 = 1.0;

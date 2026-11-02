@@ -820,3 +820,36 @@ these cars (without a custom engine, although it is a consideration)".
 - **On the page** a sheet is one object drawn as a surface, its points sent with each snapshot
   in its object's frame (mm, when a point has moved 3 mm). `PLAY_SHEET_DEMO=<km/h>` sends jeep2
   into a drawn wall 10 s in, for pictures.
+
+## D-33 — Blue-green releases: a router on 8090, each build its own server (2026-11-01)
+
+The owner: "is it possible to implement something like blue green deployment for gorymatter?
+like start the new build along side the old one, new joiners join the new one, players on old
+server are notified that a new build is up and can switch to it (when it's ready!!) and when
+everyone is off the old server, then kill it, or if it's two build ago?"
+
+- **The router** (`crates/router`) listens where the game did (8090, localhost and the tailnet)
+  and hands each connection, whole, to the release current when it arrives (the port in
+  `~/.local/share/gorymatter/current`, "<port> <build>"). A game in progress stays on its
+  build. The current one not answering, the previous takes the connection; neither, a 503.
+  It copies bytes; it knows nothing of HTTP or WebSockets.
+- **A release** is its own copy of what the server reads (the binary, the page, vehicles,
+  policies, clips, bodies; the lab's replays linked to the repo's), run as its own user unit
+  (`gorymatter-<build>`, restarted if it fails) on a port from 8100. `GORYMATTER_ROOT` points
+  the server at its copy (`repo_root()` reads it first).
+- **`scripts/deploy.sh`** builds, makes the release, starts it, and makes it current only once
+  it answers; one that does not come up is stopped and the current build stays. A release two
+  builds behind is stopped there and then.
+- **The old build tells its players** ("A new build is up · press N to switch"; a click works
+  too); N reloads into the current one. It stops itself a minute after its last player leaves.
+  Stopped for being two behind, its players' pages reload into the current one. The page shows
+  its build beside the seed.
+- **After a boot** the service starts the current release again on its port (or makes one), then
+  the router.
+- Tried on spare ports, in a folder and unit names of its own, with two browsers: a player on A
+  through a deploy stayed on A and was told; a new player got B; N took the first to B; A stopped
+  itself 46 s after it emptied; two more deploys stopped B and both players were moved to the
+  newest. Inside a systemd unit as the service runs, and after a simulated reboot, the same.
+  (The trial caught the clean-up stopping the router's own unit: only units named for a build
+  are touched now.)
+- **Deploying is now `scripts/deploy.sh`**, never a restart of the service.
