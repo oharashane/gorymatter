@@ -175,6 +175,160 @@ impl Gen {
         self.halo(x, y, z, rgb(color), w * 1.1, STEADY);
     }
 
+    /// A row of shops' insides (D-37), in place of the solid block they were: `n` shops `sw`
+    /// m wide along the front `f`, each a door between two windows, a counter, shelves, a
+    /// light (or none: some are dark), clutter; the upper floors solid over a ceiling at
+    /// 3.4 m. What is inside draws from its own random numbers (from where it stands), not
+    /// the town's, so nothing else in the town moves.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn shop_insides(
+        &mut self,
+        b: [f32; 4],
+        hh: f32,
+        facade: &str,
+        f: &Face,
+        n: i32,
+        sw: f32,
+    ) {
+        let [x0, z0, x1, z1] = b;
+        let g = 3.4;
+        // (a shop 9 m deep at most: behind it the back rooms, shut)
+        let full = if f.nx != 0.0 { x1 - x0 } else { z1 - z0 };
+        let depth = full.min(9.0);
+        self.bx(x0, g + 0.3, z0, x1, hh, z1, facade, 3.0);
+        self.bx(x0, g, z0, x1, g + 0.3, z1, "ceiling", 3.0);
+        if full - depth > 0.05 {
+            self.fbox(f, 0.0, f.len, -full, -depth, 0.15, g, facade);
+        }
+        self.fbox(f, 0.0, f.len, -depth, -depth + WALL, 0.15, g, facade);
+        self.fbox(f, 0.0, WALL, -depth + WALL, -WALL, 0.15, g, facade);
+        self.fbox(
+            f,
+            f.len - WALL,
+            f.len,
+            -depth + WALL,
+            -WALL,
+            0.15,
+            g,
+            facade,
+        );
+        // the front: each shop's door between its two windows
+        let mut holes = Vec::new();
+        for k in 0..n {
+            let (a0, a1) = (k as f32 * sw + 0.6, (k + 1) as f32 * sw - 0.6);
+            let mid = (a0 + a1) / 2.0;
+            holes.push((a0, mid - 0.85, 0.6, 3.0, true));
+            holes.push((mid - 0.65, mid + 0.65, 0.15, 2.4, false));
+            holes.push((mid + 0.85, a1, 0.6, 3.0, true));
+        }
+        let mut from = 0.0;
+        for (h0, h1, y0, y1, glass) in holes {
+            self.fbox(f, from, h0, -WALL, 0.0, 0.15, g, facade);
+            if y0 > 0.16 {
+                self.fbox(f, h0, h1, -WALL, 0.0, 0.15, y0, facade);
+            }
+            self.fbox(f, h0, h1, -WALL, 0.0, y1, g, facade);
+            if glass {
+                self.fbox(f, h0, h1, -0.28, -0.22, y0, y1, "glass");
+            }
+            from = h1;
+        }
+        self.fbox(f, from, f.len, -WALL, 0.0, 0.15, g, facade);
+        for k in 1..n {
+            let a = k as f32 * sw;
+            self.fbox(f, a - 0.08, a + 0.08, -depth + WALL, -WALL, 0.15, g, facade);
+        }
+        // each one inside
+        let (o0, o1) = (-depth + WALL, -WALL);
+        for k in 0..n {
+            let mut r = Rng(((x0 * 73.0) as i32 as u32)
+                ^ ((z0 * 151.0) as i32 as u32).rotate_left(16)
+                ^ (k as u32).wrapping_mul(0x9E37_79B9));
+            let s0 = k as f32 * sw + if k == 0 { WALL } else { 0.08 };
+            let s1 = (k + 1) as f32 * sw - if k == n - 1 { WALL } else { 0.08 };
+            let (p, q) = (at(f, s0, o0), at(f, s1, o1));
+            let floor = if r.next() < 0.5 { "tile" } else { "shopfloor" };
+            self.flat(
+                p[0].min(q[0]),
+                p[1].min(q[1]),
+                p[0].max(q[0]),
+                p[1].max(q[1]),
+                FLOOR,
+                floor,
+                1.5,
+            );
+            // a counter across the back, shelves down one side with things on them
+            let w = s1 - s0;
+            let c0 = s0 + 0.5 + r.next() as f32 * 0.3 * w;
+            self.fbox(
+                f,
+                c0,
+                c0 + 0.45 * w,
+                o0 + 1.0,
+                o0 + 1.65,
+                0.15,
+                1.0,
+                "counter",
+            );
+            let side = r.next() < 0.5;
+            let (h0, h1) = if side {
+                (s0 + 0.05, s0 + 0.55)
+            } else {
+                (s1 - 0.55, s1 - 0.05)
+            };
+            self.fbox(f, h0, h1, o0 + 0.4, o1 - 1.4, 0.15, 2.1, "steel");
+            let along = (o1 - 1.4) - (o0 + 0.4);
+            let m = (along / 0.7) as i32;
+            for i in 0..m {
+                if r.next() < 0.35 {
+                    continue;
+                }
+                let o = o0 + 0.6 + i as f32 * 0.7;
+                let y = if r.next() < 0.5 { 1.05 } else { 1.65 };
+                self.fbox(
+                    f,
+                    h0 + 0.08,
+                    h1 - 0.08,
+                    o,
+                    o + 0.35 + r.next() as f32 * 0.2,
+                    y,
+                    y + 0.22 + r.next() as f32 * 0.15,
+                    "crate",
+                );
+            }
+            // clutter on the floor
+            for _ in 0..(r.next() * 4.0) as i32 {
+                let a = s0 + 0.8 + r.next() as f32 * (w - 1.6);
+                let o = o0 + 2.0 + r.next() as f32 * (depth - 3.5).max(0.1);
+                let sz = 0.25 + r.next() as f32 * 0.25;
+                self.fbox(f, a, a + sz, o, o + sz, 0.15, 0.15 + sz, "crate");
+            }
+            // a light, or none (some have been dark a long time)
+            if r.next() < 0.7 {
+                let colors = ["#ffe9c8", "#e8f0ff", "#d8ffe8"];
+                let color = colors[(r.next() * 3.0) as usize % 3];
+                let ch = if r.next() < 0.3 { BUZZ } else { STEADY };
+                let mid = at(f, (s0 + s1) / 2.0, (o0 + o1) / 2.0);
+                let u = [f.ux * 0.9, 0.0, f.uz * 0.9];
+                let v = [f.nx * 0.08, 0.0, f.nz * 0.08];
+                self.e_quad(ch, [mid[0], g - 0.02, mid[1]], u, v, color);
+                self.light(
+                    mid[0],
+                    g - 0.35,
+                    mid[1],
+                    color,
+                    0.7,
+                    8.0,
+                    ch,
+                    Lo {
+                        halo: Some(1.0),
+                        ..Lo::default()
+                    },
+                );
+            }
+        }
+    }
+
     /// The auto shop, in `lot` (x0, z0, x1, z1), its door to the street on the +x side.
     pub(super) fn auto_shop(&mut self, lot: [f32; 4]) {
         let e = lot[2];

@@ -354,6 +354,10 @@ pub struct City {
     pub posts: Vec<PostMark>,
     #[serde(skip)]
     pub cops: Vec<CopMark>,
+    /// Where the town's random numbers ended: the same with or without the shops' insides and
+    /// the auto shop's block (D-36, D-37), which draw none of them.
+    #[serde(skip)]
+    pub rng_end: u32,
 }
 
 /// The pieces of the city one prop added: its parts, each channel's emissive triangles and
@@ -705,6 +709,9 @@ struct Gen {
     mech: bool,
     tvs: u32,
     park: Option<[f32; 2]>,
+    /// The auto shop and the burger place (D-36), and the shops' insides (D-37); without
+    /// them, the town as it was before.
+    insides: bool,
 }
 
 impl Gen {
@@ -2144,7 +2151,9 @@ impl Gen {
         }
         let hh = self.rf(4.8, 7.5);
         let fi = self.ri(0, 7);
-        self.solid(x0, 0.15, z0, x1, hh, z1, &format!("facade{fi}"), true);
+        if !self.insides {
+            self.solid(x0, 0.15, z0, x1, hh, z1, &format!("facade{fi}"), true);
+        }
         self.bx(
             x0 - 0.12,
             hh - 0.4,
@@ -2161,10 +2170,15 @@ impl Gen {
         let f = face_of(x0, z0, x1, z1, fr[0]);
         let n = ((f.len / 9.0).floor() as i32).clamp(1, 3);
         let sw = f.len / n as f32;
+        if self.insides {
+            self.shop_insides([x0, z0, x1, z1], hh, &format!("facade{fi}"), &f, n, sw);
+        }
         for k in 0..n {
             let (a0, a1) = (k as f32 * sw + 0.6, (k + 1) as f32 * sw - 0.6);
             let mid = (a0 + a1) / 2.0;
-            self.fbox(&f, a0, a1, 0.0, 0.07, 0.6, 3.0, "glass");
+            if !self.insides {
+                self.fbox(&f, a0, a1, 0.0, 0.07, 0.6, 3.0, "glass");
+            }
             let awn = if self.chance(0.5) {
                 "awning0"
             } else {
@@ -2195,19 +2209,21 @@ impl Gen {
             self.sign(&f, mid, 4.5, color, state);
             if self.tvs < 2 && self.chance(0.25) {
                 self.tvs += 1;
+                // (behind the glass, with the shops' insides)
+                let tv = if self.insides { -0.45 } else { 0.09 };
                 for t in 0..3 {
                     self.fe_quad(
                         BUZZ,
                         &f,
                         a0 + 1.0 + t as f32 * 1.1,
                         1.6 + (t % 2) as f32 * 0.5,
-                        0.09,
+                        tv,
                         0.4,
                         0.3,
                         "#a9ccff",
                     );
                 }
-                let l = at(&f, a0 + 2.1, 0.9);
+                let l = at(&f, a0 + 2.1, if self.insides { -1.2 } else { 0.9 });
                 self.light(
                     l[0],
                     1.6,
@@ -2502,7 +2518,7 @@ pub fn generate_banked(seed: u32, bank: f32) -> City {
 pub const PLACES_BLOCK: [f32; 4] = [-112.0, -30.0, -52.0, 30.0];
 
 /// The city of `seed`, its highway banked `bank` degrees, with the auto shop and the burger
-/// place (`places`) or with the lots their block had before them.
+/// place and the shops' insides (`places`), or as it was before them.
 pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     let mut g = Gen {
         r: Rng(seed),
@@ -2518,6 +2534,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         mech: false,
         tvs: 0,
         park: None,
+        insides: places,
     };
     const N: i32 = 3;
     const B: f32 = 60.0;
@@ -3012,6 +3029,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     g.c.cars = cars;
     g.highway(half, &streets, ST);
     g.ramps(&streets, ST);
+    g.c.rng_end = g.r.0;
     g.c
 }
 
@@ -3132,50 +3150,31 @@ mod tests {
             assert_eq!(town_print(&plain), was, "seed {seed}");
             let c = generate(seed);
             assert!(c.shop.is_some() && c.diner.is_some());
-            // (and 2 m round it: the lights of the old block's signs hung 1.2 m out over its
-            // sidewalk)
+            // (the shops' insides and the shop's block draw none of the town's numbers: the
+            // lots, cars and lights everywhere are made from the same ones)
+            assert_eq!(
+                c.rng_end, plain.rng_end,
+                "seed {seed}: the town's numbers ran on differently"
+            );
+            // and everything placed in it where it was (the cars, the wrecks, the crates, the
+            // vehicles parked, where you start), but on the shop's block and 2 m round it (the
+            // lights of the old block's signs hung 1.2 m out over its sidewalk)
             let [x0, z0, x1, z1] = PLACES_BLOCK;
             let round = [x0 - 2.0, z0 - 2.0, x1 + 2.0, z1 + 2.0];
             assert_eq!(
-                town_print_outside(&c, round),
-                town_print_outside(&plain, round),
-                "seed {seed}: a block other than the shop's changed"
+                placed_print_outside(&c, round),
+                placed_print_outside(&plain, round),
+                "seed {seed}: something placed outside the shop's block moved"
             );
         }
     }
 
-    /// The town's print, leaving out whatever stands inside `r` (x0, z0, x1, z1).
-    fn town_print_outside(c: &City, r: [f32; 4]) -> u64 {
+    /// What is placed in the town (cars, wrecks, crates, vehicles parked, the start), leaving
+    /// out whatever stands inside `r` (x0, z0, x1, z1), as a print.
+    fn placed_print_outside(c: &City, r: [f32; 4]) -> u64 {
         let out = |x: f32, z: f32| !(x > r[0] && x < r[2] && z > r[1] && z < r[3]);
-        let np = if c.town_parts == 0 {
-            c.parts.len()
-        } else {
-            c.town_parts
-        };
-        let nl = if c.town_lights == 0 {
-            c.lights.len()
-        } else {
-            c.town_lights
-        };
-        let parts: Vec<&Part> = c.parts[..np]
-            .iter()
-            .filter(|p| match p {
-                Part::Box { b, .. } => out((b[0] + b[3]) / 2.0, (b[2] + b[5]) / 2.0),
-                Part::Rbox { c, .. } => out(c[0], c[2]),
-                Part::Quad { p0, u, v, .. } => {
-                    out(p0[0] + (u[0] + v[0]) / 2.0, p0[2] + (u[2] + v[2]) / 2.0)
-                }
-                Part::Cyl { x, z, .. } | Part::Cone { x, z, .. } | Part::Corner { x, z, .. } => {
-                    out(*x, *z)
-                }
-                Part::Surface { v, .. } => v.first().is_none_or(|p| out(p[0], p[2])),
-            })
-            .collect();
-        let lights: Vec<&Light> = c.lights[..nl].iter().filter(|l| out(l.x, l.z)).collect();
         let text = format!(
-            "{}{}{:?}{:?}{:?}{:?}{:?}",
-            serde_json::to_string(&parts).unwrap(),
-            serde_json::to_string(&lights).unwrap(),
+            "{:?}{:?}{:?}{:?}{:?}",
             c.cars
                 .iter()
                 .filter(|k| out(k.at.x, k.at.z))

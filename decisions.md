@@ -942,3 +942,24 @@ handing you a cheeseburger as you drive thru"; "can were work on some building i
   whole at 1.8 s with its driver still in; an order at the terminal: a sedan 0.00 m from the
   pad, facing out, 13 pieces in the paint; from across the shop, nothing; a jeep stopped at the
   window: greeted, one cheeseburger in 400 ticks.
+
+## D-37 — The town's shops have insides (2026-11-02)
+
+The owner: "can were work on some building interiors too?" (D-36 built the auto shop and the
+burger place with theirs.)
+
+- **The low shop rows** (one storey of shops under one or two of something else, their signs
+  and awnings out front) are no longer solid: each shop is a room behind a door between two
+  glazed windows, 9 m deep at most (behind it the back rooms, shut), its ceiling at 3.4 m (the
+  `ceiling` the page throws lamp shadows with) under the solid floors above; walls 0.5 m thick,
+  thin walls between neighbours. Inside: a tiled or concrete floor, a counter across the back,
+  shelves down one side with things on them, crates about; a light (warm, cool or green, some
+  buzzing), or none: three in ten have been dark a long time. The TVs in a window are behind its
+  glass now, their glow inside.
+- **Nothing else in the town moves**: what is inside each shop draws from random numbers of its
+  own (seeded from where it stands), not the town's; the test checks the town's numbers end
+  where they did, and everything placed (cars, wrecks, crates, the vehicles parked, the start)
+  is where it was outside the auto shop's block. Made without D-36 and D-37 the town's print
+  is still the one from before the highway.
+- 5135 solid parts (4609 with D-36 alone, 4540 before), 306 lights (287, 284); a step on the
+  server still 1.62 ms idle.
