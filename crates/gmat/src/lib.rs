@@ -6,4 +6,5 @@ pub mod expr;
 pub mod rope;
 pub mod run;
 pub mod scenario;
+pub mod sheet;
 pub mod vehicle;

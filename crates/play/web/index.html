@@ -505,6 +505,9 @@ const HEADLIGHTS = { jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0
 let colorMode = 1;
 let lights = [], grid = null, cityMesh = null, cityBuilt = [], signMeshes = [], crystal = null, crystalAt = null, bakeToken = 0;
 let you = 0, vehicles = [];
+// each sheet of metal's newest points as sent (D-32), and a count to tell new ones by
+const sheetPts = new Map();
+let sheetSeq = 0;
 // Names over heads (the owner, 2026-11-01): each player's name as the server has it, and
 // each player's head (the object id), for where to draw it.
 let names = new Map();
@@ -609,7 +612,7 @@ function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
   const mats = [], lamps = [], flashers = [];
-  let puppet = false, post = null, fire = null;
+  let puppet = false, post = null, fire = null, sheet = null;
   for (const p of o.parts) {
     const albedo = colourOf(p.c);
     if (p.c && p.c.hidden) continue; // (a driver's seat box: the camera rides it, the body sits on it)
@@ -642,6 +645,28 @@ function addObj(o) {
       const w = pistolModel();
       w.g.position.set(p.at[0], p.at[1] + 0.02, p.at[2] + 0.09);
       group.add(w.g);
+      continue;
+    }
+    if (p.k === 'sheet') {
+      // a sheet of metal (D-32): a grid of points the server sends as they move, drawn as one
+      // surface, shaded both sides
+      const nu = p.d[0], nv = p.d[1];
+      const geom = new T.BufferGeometry();
+      const pos = new Float32Array(nu * nv * 3);
+      pos.set((p.c.pts || []).slice(0, nu * nv * 3));
+      geom.setAttribute('position', new T.BufferAttribute(pos, 3));
+      const idx = [];
+      for (let j = 0; j < nv - 1; j++) for (let i = 0; i < nu - 1; i++) {
+        const a = j * nu + i, b = a + 1, c = a + nu, d = c + 1;
+        if ((i + j) % 2 === 0) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b);
+      }
+      geom.setIndex(idx); geom.computeVertexNormals(); geom.computeBoundingSphere();
+      const mat = new T.MeshLambertMaterial({ color: albedo.clone(), side: T.DoubleSide });
+      const m = new T.Mesh(geom, mat);
+      m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+      group.add(m);
+      mats.push({ mat, albedo, c: p.c });
+      sheet = { geom, n: nu * nv, at: -1 };
       continue;
     }
     if (p.c && p.c.wand) {
@@ -713,7 +738,7 @@ function addObj(o) {
   // standing up out of its open end however the barrel lies
   let flame = null;
   if (fire) { flame = new T.Mesh(flameGeom(), emisMats[fire.ch]); flame.frustumCulled = false; flame.visible = false; scene.add(flame); }
-  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame });
+  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet });
 }
 const OWN_HIDDEN = new Set(['head', 'chest', 'abdomen', 'pelvis', 'upper_arm_l', 'upper_arm_r', 'forearm_l', 'forearm_r']); // (the chest, abdomen and pelvis too: right under the eye, looking down they showed as slivers)
 // the meshes the welcome sent, built once each and shared
@@ -746,6 +771,7 @@ function removeObj(id) {
   if (o.flame) { scene.remove(o.flame); o.flame.geometry.dispose(); }
   o.group.traverse((m) => { if (m.isMesh) { if (!m.geometry.userData.shared) m.geometry.dispose(); m.material.dispose(); } });
   objs.delete(id);
+  sheetPts.delete(id);
 }
 // The city's lights on a moving thing, sampled at its middle: its parts glow with what reaches it.
 const sampleC = new T.Color();
@@ -800,6 +826,17 @@ function onSnapshot(buf) {
     const gear = dv.getInt8(o); o += 1;
     const steer = dv.getInt8(o) / 127; o += 1;
     players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed, rpm, gear, steer });
+  }
+  // the sheets of metal that moved (D-32): each one's points in its object's frame, mm
+  if (o < dv.byteLength) {
+    const ns = dv.getUint8(o); o += 1;
+    for (let i = 0; i < ns && o + 4 <= dv.byteLength; i++) {
+      const id = dv.getUint16(o, true); o += 2;
+      const n = dv.getUint16(o, true); o += 2;
+      const pts = new Float32Array(n * 3);
+      for (let k = 0; k < n * 3; k++) { pts[k] = dv.getInt16(o, true) / 1000; o += 2; }
+      sheetPts.set(id, { pts, seq: ++sheetSeq });
+    }
   }
   // (D-25: a snapshot has only what moved; the rest stand where the last one had them)
   const before = snaps.length ? snaps[snaps.length - 1].poses : null;
@@ -2287,6 +2324,15 @@ function render(dt) {
   if (renderT !== null) { renderT += dt; const target = newestT - 0.1; renderT += (target - renderT) * 0.05; }
   for (const [id, o] of objs) {
     if (!poseAt(id, o.group.position, o.group.quaternion)) { o.group.visible = false; continue; }
+    if (o.sheet) {
+      const s = sheetPts.get(id);
+      if (s && s.seq !== o.sheet.at && s.pts.length === o.sheet.n * 3) {
+        o.sheet.geom.attributes.position.array.set(s.pts);
+        o.sheet.geom.attributes.position.needsUpdate = true;
+        o.sheet.geom.computeVertexNormals();
+        o.sheet.at = s.seq;
+      }
+    }
     o.group.visible = true;
     if ((frameN + id) % 3 === 0) {
       lightAt(o.group.position.x, o.group.position.y + 0.5, o.group.position.z, o.lit).multiplyScalar(0.3);

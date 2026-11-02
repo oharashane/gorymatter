@@ -85,7 +85,62 @@ pub struct VehicleFile {
     pub panels: Vec<Panel>,
     #[serde(default)]
     pub rider: Option<RiderSpec>,
+    #[serde(default, rename = "sheet")]
+    pub sheets: Vec<SheetSpec>,
 }
+
+/// A panel of sheet metal (D-32, `sheet.rs`): a grid of `points` (across, along) over `x`
+/// across and `z` along at height `y` (against the chassis's centre, as a panel's `at`),
+/// crowned `crown` (across, along) m at its middle, `mass` kg. Its back edge (at `z[0]`) is
+/// held by `back` and its front edge (at `z[1]`) by `front`: a panel's id, or "chassis";
+/// either edge free if not given, and let go when the panel holding it comes off. `bend`,
+/// how easily it folds (Jolt's dihedral compliance; 0 the stiffest).
+#[derive(Debug, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct SheetSpec {
+    pub id: String,
+    pub x: [f32; 2],
+    pub z: [f32; 2],
+    pub y: f32,
+    #[serde(default)]
+    pub crown: [f32; 2],
+    pub points: [usize; 2],
+    pub mass: f32,
+    #[serde(default)]
+    pub back: Option<String>,
+    #[serde(default)]
+    pub front: Option<String>,
+    #[serde(default)]
+    pub bend: f32,
+    /// Its ribs' give (m/N), as a bonnet's inner frame: none if not given.
+    #[serde(default)]
+    pub rib: Option<f32>,
+    #[serde(default = "olive")]
+    pub colour: String,
+}
+
+/// A vehicle's sheet: made once the vehicle has settled (`SHEET_AFTER` ticks: a nose that
+/// a rigid bonnet pressed back moves about 16 mm when it is gone, enough to pull a crowned
+/// sheet flat), then tended each tick.
+pub struct SheetBody {
+    pub spec: SheetSpec,
+    pub sheet: Option<crate::sheet::Sheet>,
+    made: bool,
+}
+
+/// Its sheets are made once it has stood still (chassis slower than 0.05 m/s and 0.05 rad/s)
+/// for `SHEET_AFTER` ticks running: made as it landed from its spawn, the grille's bounce
+/// flapped them. (By `SHEET_LATEST` ticks old whatever it is doing.)
+pub const SHEET_AFTER: u32 = 30;
+pub const SHEET_LATEST: u32 = 600;
+/// A sheet bent out of its shape by more than this (m), the same at two looks, and moving
+/// against the car slower than `SHEET_STILL` m/s is set in the shape it lies in (5 cm: jeep2
+/// landing at 3 m/s bottoms its springs, 17 g in a tick, and crushes its grille 2.7 cm,
+/// leaving the sheet 3.5 cm off, a buckle held by the crushed nose, not a fold); one further off than `SHEET_LOST`
+/// has come apart from its car in a way metal does not, and is put back as it was.
+pub const SHEET_YIELD: f32 = 0.05;
+pub const SHEET_STILL: f32 = 0.4;
+pub const SHEET_LOST: f32 = 2.5;
 
 /// A bike's rider: the panels that are its body (welded on like any panel, so a crash can
 /// throw it off), and the most it leans the bike into a turn, degrees. It steers while the
@@ -344,7 +399,7 @@ pub const COLOURS: &[(&str, u8)] = &[
     ("navy", 16),
 ];
 
-fn colour(name: &str) -> u8 {
+pub fn colour(name: &str) -> u8 {
     COLOURS
         .iter()
         .find(|(n, _)| *n == name)
@@ -595,7 +650,95 @@ pub struct PanelBody {
     /// another panel, while it holds.
     pub latch: Option<Latched>,
     pub pin: Option<Hold<PointConstraint>>,
+    /// A crush mount (D-32: crushed metal stays crushed): its slider's limits now, its way
+    /// and its normal in the frame of what holds it, its friction, and how far it had crushed
+    /// when its slider was last set again where the piece then stood.
+    pub crush_limits: (f32, f32),
+    pub crush_axis: Vec3,
+    pub crush_normal: Vec3,
+    pub crush_force: f32,
+    pub crush_base: f32,
+    /// A bending mount (a frame's end): welded until the torque on it passes its rating,
+    /// then bending under friction, welded again where it stopped (D-32).
+    pub bend_hold: Option<BendHold>,
 }
+
+/// A bend held rigid between bends. Held only by its friction, a frame's end crept with
+/// every knock (Jolt's friction holds against speed, not the solver's corrections of
+/// position): jeep2's front end bent 3.5 degrees settling onto its wheels and 9 landing a
+/// jump at 3 m/s, where it was rated to bend only under 32 kN·m.
+#[derive(Clone, Copy, Debug)]
+pub struct BendHold {
+    /// The joint's place and its way along and up, in the frame of what holds it.
+    at: Vec3,
+    along: Vec3,
+    up: Vec3,
+    /// Its limits as built (radians: twist, side to side, up and down) and its rating.
+    limits: [f32; 3],
+    bends: f32,
+    /// Ticks it has been still while bending.
+    still: u32,
+}
+
+/// Bending, still (slower than this against what holds it, rad/s) for `BEND_SETTLES`
+/// ticks: welded where it is.
+const BEND_STILL: f32 = 0.05;
+const BEND_SETTLES: u32 = 10;
+
+/// The friction joint a bend bends on, at the pose it is in now, its limits what is left of
+/// them from where it was built.
+fn bend_joint(
+    world: &PhysicsWorld,
+    base: BodyId,
+    body: BodyId,
+    rest: Quat,
+    h: &BendHold,
+) -> Option<SixDofConstraintSettings> {
+    let b = world.body(base).ok()?;
+    let (bp, br) = (Vec3::from(b.position()), Quat::from(b.rotation()));
+    let own = Quat::from(world.body(body).ok()?.rotation());
+    let bent = (br.inverse() * own * rest.inverse()).to_scaled_axis();
+    let across = h.along.cross(h.up);
+    let now = [bent.dot(h.along), bent.dot(h.up), bent.dot(across)];
+    let at = bp + br * h.at;
+    let mut j = SixDofConstraintSettings::new(
+        RVec3::new(at.x, at.y, at.z),
+        (br * h.along).into(),
+        (br * h.up).into(),
+    );
+    for a in [
+        SixDofConstraintAxis::TranslationX,
+        SixDofConstraintAxis::TranslationY,
+        SixDofConstraintAxis::TranslationZ,
+    ] {
+        j = j.axis(a, SixDofAxis::Fixed);
+    }
+    // twist about the length, swing about up (side to side), about across (up and down)
+    for (a, lim, cur) in [
+        (SixDofConstraintAxis::RotationX, h.limits[0], now[0]),
+        (SixDofConstraintAxis::RotationY, h.limits[2], now[1]),
+        (SixDofConstraintAxis::RotationZ, h.limits[1], now[2]),
+    ] {
+        j = j
+            .axis(
+                a,
+                SixDofAxis::Limited {
+                    min: (-lim - cur).min(-1e-3),
+                    max: (lim - cur).max(1e-3),
+                },
+            )
+            .max_friction(a, h.bends);
+    }
+    Some(j)
+}
+
+/// A piece crushed this far past where its slider was last set (m), and moving along it
+/// slower than `CRUSH_STOPPED` m/s, has its slider set again where it stands, with the
+/// travel left: it cannot come back out. The slider's friction alone let a piece slide back
+/// as freely as in: jeep2's grille, landing from a jump, crushed 3.5 cm and came back out 3,
+/// over and over for a second, flapping the sheet bonnet held on it.
+pub const CRUSH_GIVE: f32 = 0.003;
+pub const CRUSH_STOPPED: f32 = 0.1;
 
 impl PanelBody {
     /// Lets it go: its mount, latch and pin all come off.
@@ -616,9 +759,12 @@ impl PanelBody {
     /// How far its crush mount has given, metres (0 for any other mount, or off).
     pub fn crushed(&self, world: &PhysicsWorld) -> f32 {
         match self.weld {
-            Some(Mount::Crush(c)) => world
-                .constraint(c)
-                .map_or(0.0, |c| c.current_position().abs()),
+            Some(Mount::Crush(c)) => {
+                self.crush_base
+                    + world
+                        .constraint(c)
+                        .map_or(0.0, |c| c.current_position().abs())
+            }
             _ => 0.0,
         }
     }
@@ -704,6 +850,11 @@ pub struct Built {
     pub cruise: Option<f32>,
     pub start: Vec3,
     pub start_rot: Quat,
+    /// Its sheets of metal (D-32), its collision group (the sheets' too), its age in ticks.
+    pub sheets: Vec<SheetBody>,
+    pub collision: CollisionGroup,
+    pub age: u32,
+    pub still: u32,
 }
 
 /// Puts the vehicle on the ground at `at` (the point under the chassis's centre), facing
@@ -889,41 +1040,8 @@ pub fn spawn(
             || FixedConstraintSettings::new(point, (rot * Vec3::X).into(), (rot * Vec3::Y).into());
         let latched = p.hinge.as_ref().is_some_and(|h| h.latch.is_some());
         let weld = match (&p.hinge, p.crush) {
-            _ if p.bend.is_some() => {
-                let b = p.bend.as_ref().expect("a bend");
-                let at = centre + rot * Vec3::from(b.at);
-                let [t, u, w] = b.limits.map(f32::to_radians);
-                let mut j = SixDofConstraintSettings::new(
-                    RVec3::new(at.x, at.y, at.z),
-                    (rot * Vec3::Z).into(),
-                    (rot * Vec3::Y).into(),
-                );
-                for a in [
-                    SixDofConstraintAxis::TranslationX,
-                    SixDofConstraintAxis::TranslationY,
-                    SixDofConstraintAxis::TranslationZ,
-                ] {
-                    j = j.axis(a, SixDofAxis::Fixed);
-                }
-                // twist about the length, swing about up (side to side), about across (up and
-                // down)
-                for (a, lim) in [
-                    (SixDofConstraintAxis::RotationX, t),
-                    (SixDofConstraintAxis::RotationY, w),
-                    (SixDofConstraintAxis::RotationZ, u),
-                ] {
-                    j = j
-                        .axis(
-                            a,
-                            SixDofAxis::Limited {
-                                min: -lim.max(1e-3),
-                                max: lim.max(1e-3),
-                            },
-                        )
-                        .max_friction(a, b.bends);
-                }
-                Mount::Bend(world.create_constraint(base, body, &j)?)
-            }
+            // a bend: welded until it bends (see `BendHold`)
+            _ if p.bend.is_some() => Mount::Weld(world.create_constraint(base, body, &fixed())?),
             (Some(_), _) if latched => {
                 Mount::Weld(world.create_constraint(base, body, &fixed())?)
             }
@@ -1034,6 +1152,34 @@ pub fn spawn(
                 .unwrap_or(Quat::IDENTITY),
             latch,
             pin,
+            crush_limits: match p.crush {
+                Some([travel, _]) if p.at[2] >= 0.0 => (-travel, 0.0),
+                Some([travel, _]) => (0.0, travel),
+                None => (0.0, 0.0),
+            },
+            crush_axis: world
+                .body(base)
+                .map(|b| Quat::from(b.rotation()).inverse() * (rot * Vec3::Z))
+                .unwrap_or(Vec3::Z),
+            crush_normal: world
+                .body(base)
+                .map(|b| Quat::from(b.rotation()).inverse() * (rot * Vec3::X))
+                .unwrap_or(Vec3::X),
+            crush_force: p.crush.map_or(0.0, |c| c[1]),
+            crush_base: 0.0,
+            bend_hold: p.bend.as_ref().and_then(|b| {
+                let br = Quat::from(world.body(base).ok()?.rotation());
+                let bp = Vec3::from(world.body(base).ok()?.position());
+                let at = centre + rot * Vec3::from(b.at);
+                Some(BendHold {
+                    at: br.inverse() * (at - bp),
+                    along: br.inverse() * (rot * Vec3::Z),
+                    up: br.inverse() * (rot * Vec3::Y),
+                    limits: b.limits.map(|d| d.to_radians().max(1e-3)),
+                    bends: b.bends,
+                    still: 0,
+                })
+            }),
         });
     }
     let wheel_handles = (0..if bike { 2 } else { 4 })
@@ -1061,10 +1207,161 @@ pub fn spawn(
         cruise: None,
         start: centre,
         start_rot: rot,
+        sheets: file
+            .sheets
+            .iter()
+            .map(|spec| SheetBody {
+                spec: spec.clone(),
+                sheet: None,
+                made: false,
+            })
+            .collect(),
+        collision,
+        age: 0,
+        still: 0,
     })
 }
 
 impl Built {
+    /// Its sheets, each tick before the step: made once it has settled; each edge let go
+    /// when the panel holding it has come off; held points moved with their bodies; every
+    /// tenth tick, set in the shape it is bent to, or put back if it has come apart.
+    pub fn tend_sheets(&mut self, world: &mut PhysicsWorld, dt: f32) {
+        self.age = self.age.saturating_add(1);
+        if self.sheets.is_empty() {
+            return;
+        }
+        let calm = world.body(self.chassis).is_ok_and(|b| {
+            Vec3::from(b.linear_velocity()).length() < 0.05
+                && Vec3::from(b.angular_velocity()).length() < 0.05
+        });
+        self.still = if calm { self.still + 1 } else { 0 };
+        let due = self.still >= SHEET_AFTER || self.age >= SHEET_LATEST;
+        if due && self.sheets.iter().any(|s| s.sheet.is_none() && !s.made) {
+            for s in self.sheets.iter_mut() {
+                s.made = true;
+            }
+            let made: Vec<Option<crate::sheet::Sheet>> = self
+                .sheets
+                .iter()
+                .map(|s| self.make_sheet(world, &s.spec))
+                .collect();
+            for (s, m) in self.sheets.iter_mut().zip(made) {
+                s.sheet = m;
+            }
+        }
+        let gone: Vec<BodyId> = self
+            .panels
+            .iter()
+            .filter(|p| p.weld.is_none())
+            .map(|p| p.body)
+            .collect();
+        let tick = self.age;
+        for s in self.sheets.iter_mut() {
+            let Some(sheet) = s.sheet.as_mut() else {
+                continue;
+            };
+            for &b in &gone {
+                sheet.release(world, b);
+            }
+            sheet.follow(world, dt);
+            if tick % 10 == 0 && !sheet.held.is_empty() {
+                let (off, _) = sheet.strain(world);
+                if !off.is_finite() || off > SHEET_LOST {
+                    sheet.reset(world);
+                } else {
+                    sheet.settle(world, SHEET_YIELD, SHEET_STILL);
+                }
+            }
+        }
+    }
+
+    fn make_sheet(
+        &self,
+        world: &mut PhysicsWorld,
+        spec: &SheetSpec,
+    ) -> Option<crate::sheet::Sheet> {
+        let (cp, cr) = {
+            let b = world.body(self.chassis).ok()?;
+            (Vec3::from(b.position()), Quat::from(b.rotation()))
+        };
+        let [nu, nv] = spec.points;
+        if nu < 2 || nv < 2 {
+            return None;
+        }
+        let mut pts = Vec::with_capacity(nu * nv);
+        for j in 0..nv {
+            for i in 0..nu {
+                let (u, v) = (i as f32 / (nu - 1) as f32, j as f32 / (nv - 1) as f32);
+                let crown = spec.crown[0] * (1.0 - (2.0 * u - 1.0).powi(2))
+                    + spec.crown[1] * (1.0 - (2.0 * v - 1.0).powi(2));
+                let local = Vec3::new(
+                    spec.x[0] + (spec.x[1] - spec.x[0]) * u,
+                    spec.y + crown,
+                    spec.z[0] + (spec.z[1] - spec.z[0]) * v,
+                );
+                pts.push(cp + cr * local);
+            }
+        }
+        let body_of = |name: &Option<String>| -> Option<BodyId> {
+            match name.as_deref()? {
+                "chassis" => Some(self.chassis),
+                id => self
+                    .panels
+                    .iter()
+                    .find(|p| p.id == id && p.weld.is_some())
+                    .map(|p| p.body),
+            }
+        };
+        let mut holds = Vec::new();
+        if let Some(b) = body_of(&spec.back) {
+            holds.extend((0..nu).map(|i| (i as u32, b)));
+        }
+        if let Some(b) = body_of(&spec.front) {
+            holds.extend((0..nu).map(|i| (((nv - 1) * nu + i) as u32, b)));
+        }
+        crate::sheet::Sheet::new(
+            world,
+            &pts,
+            nu,
+            nv,
+            &holds,
+            spec.mass,
+            crate::sheet::Stiffness {
+                edge: 1e-7,
+                shear: 1e-7,
+                bend: spec.bend,
+                rib: spec.rib.unwrap_or(f32::INFINITY),
+            },
+            Some(self.collision.clone()),
+            PANEL,
+        )
+        .ok()
+    }
+
+    /// Takes its sheets out of the world.
+    pub fn remove_sheets(&mut self, world: &mut PhysicsWorld) {
+        for s in self.sheets.iter_mut() {
+            if let Some(sheet) = s.sheet.take() {
+                sheet.remove(world);
+            }
+        }
+    }
+
+    /// Lets every sheet go of its car (it blew up): they fall where they are.
+    pub fn free_sheets(&mut self, world: &mut PhysicsWorld) {
+        let holders: Vec<BodyId> = std::iter::once(self.chassis)
+            .chain(self.panels.iter().map(|p| p.body))
+            .collect();
+        for s in self.sheets.iter_mut() {
+            if let Some(sheet) = s.sheet.as_mut() {
+                for &b in &holders {
+                    sheet.release(world, b);
+                }
+            }
+        }
+    }
+
     /// The driver's controls from now on. A rider takes the steering as the lean it is asked
     /// for, and steers itself.
     pub fn set_input(&mut self, world: &mut PhysicsWorld, input: DriverInput) {
@@ -1157,6 +1454,53 @@ impl Built {
     /// Tears off every panel whose weld carried more than it is rated for in the last step;
     /// returns each torn panel's id and the force or torque that did it.
     pub fn break_welds(&mut self, world: &mut PhysicsWorld) -> Vec<(String, String)> {
+        // crushed metal stays crushed: a piece that has crushed and stopped has its slider set
+        // again where it stands, with the travel it has left
+        for p in self.panels.iter_mut() {
+            let Some(Mount::Crush(c)) = p.weld else {
+                continue;
+            };
+            let Ok(pos) = world.constraint(c).map(|c| c.current_position()) else {
+                continue;
+            };
+            // (only crushed in: a nose's slider runs negative, a tail's positive)
+            let inward = if p.crush_limits.0 < 0.0 { -pos } else { pos };
+            if inward < CRUSH_GIVE {
+                continue;
+            }
+            let (Ok(base), Ok(own)) = (world.body(p.base), world.body(p.body)) else {
+                continue;
+            };
+            let br = Quat::from(base.rotation());
+            let axis = br * p.crush_axis;
+            let along =
+                (Vec3::from(own.linear_velocity()) - Vec3::from(base.linear_velocity())).dot(axis);
+            if along.abs() > CRUSH_STOPPED {
+                continue;
+            }
+            let at = Vec3::from(own.position());
+            let (lo, hi) = p.crush_limits;
+            let (nlo, nhi) = if lo < 0.0 {
+                ((lo - pos).min(-0.001), 0.0)
+            } else {
+                (0.0, (hi - pos).max(0.001))
+            };
+            let settings = SliderConstraintSettings::new(
+                RVec3::new(at.x, at.y, at.z),
+                axis.into(),
+                (br * p.crush_normal).into(),
+            )
+            .limits(nlo, nhi)
+            .max_friction_force(p.crush_force);
+            let Ok(fresh) = world.create_constraint(p.base, p.body, &settings) else {
+                continue;
+            };
+            let _ = world.remove_constraint(c);
+            p.weld = Some(Mount::Crush(fresh));
+            p.crush_base += inward;
+            p.crush_limits = (nlo, nhi);
+            p.recent.clear();
+        }
         let mut torn = Vec::new();
         let up = world
             .body(self.chassis)
@@ -1275,6 +1619,55 @@ impl Built {
             let n = p.window as f32;
             let force = p.recent.iter().map(|r| r.0).sum::<f32>() / n;
             let torque = p.recent.iter().map(|r| r.1).sum::<f32>() / n;
+            // a bend welded between bends: past its rating it gives, and bends on its friction
+            // joint; bending and still, it is welded again where it is
+            if let Some(h) = p.bend_hold.as_mut() {
+                match mount {
+                    Mount::Weld(weld) if torque > h.bends && force <= p.breaks => {
+                        if let Some(j) = bend_joint(world, p.base, p.body, p.rest, h) {
+                            if let Ok(bend) = world.create_constraint(p.base, p.body, &j) {
+                                let _ = world.remove_constraint(weld);
+                                p.weld = Some(Mount::Bend(bend));
+                                h.still = 0;
+                                p.recent.clear();
+                                continue;
+                            }
+                        }
+                    }
+                    Mount::Bend(joint) => {
+                        let spin = match (world.body(p.base), world.body(p.body)) {
+                            (Ok(a), Ok(b)) => (Vec3::from(b.angular_velocity())
+                                - Vec3::from(a.angular_velocity()))
+                            .length(),
+                            _ => f32::MAX,
+                        };
+                        h.still = if spin < BEND_STILL { h.still + 1 } else { 0 };
+                        if h.still >= BEND_SETTLES {
+                            let at = world
+                                .body(p.base)
+                                .map(|b| Vec3::from(b.position()) + Quat::from(b.rotation()) * h.at)
+                                .unwrap_or(Vec3::ZERO);
+                            let br = world
+                                .body(p.base)
+                                .map(|b| Quat::from(b.rotation()))
+                                .unwrap_or(Quat::IDENTITY);
+                            let w = FixedConstraintSettings::new(
+                                RVec3::new(at.x, at.y, at.z),
+                                (br * h.along.cross(h.up)).into(),
+                                (br * h.up).into(),
+                            );
+                            if let Ok(weld) = world.create_constraint(p.base, p.body, &w) {
+                                let _ = world.remove_constraint(joint);
+                                p.weld = Some(Mount::Weld(weld));
+                                h.still = 0;
+                                p.recent.clear();
+                                continue;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
             if force > p.breaks || torque > p.twist {
                 p.detach(world);
                 let why = if force > p.breaks {

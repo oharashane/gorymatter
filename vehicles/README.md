@@ -49,7 +49,9 @@ A panel can be held by a `bend = { at, limits, bends }` joint instead (D-27): it
 slide, but turns about the vehicle's length (`limits[0]`, degrees either way), up and down
 (`limits[1]`) and side to side (`limits[2]`), each only under more than `bends` N·m, and stays
 where it was turned: a frame's end. The sedan's and the v2 jeep's noses and tails ride on
-such ends (crush mounts `on` a panel give against it). Into a wall at 50 km/h overlapping 40%
+such ends (crush mounts `on` a panel give against it). Between bends it is welded (D-32): held
+by its friction alone it crept with every knock. A crushed piece's slider is set again where
+it stopped, so it cannot slide back out. Into a wall at 50 km/h overlapping 40%
 of its width the sedan's front end was left bent 14 degrees; square on, under 2. `grip` and
 `rear_grip` in `[wheels]` scale the tyres' grip across; `rear_brake` the rear brakes.
 
@@ -58,6 +60,21 @@ car's flywheel), and `shift = [up, down]`, the rpm the gearbox shifts at (Jolt's
 2000). Through first gear the inertia weighs like hundreds of kilograms: at 0.5 the bike took
 8 s to 50 km/h, at its own 0.1 it takes 3. A panel can sit `on = "<id>"` another panel
 (an earlier one) instead of the chassis; it is welded to that one and leaves with it.
+
+## Sheets of metal
+
+A `[[sheet]]` is a panel of sheet metal, not a rigid box (D-32): a grid of `points = [across,
+along]` over `x` (across) and `z` (along) at height `y`, against the chassis's centre as a
+panel's `at`, crowned `crown = [across, along]` m at its middle, `mass` kg in all. Its back edge
+(at `z[0]`) is held by `back` and its front edge (at `z[1]`) by `front`, a panel's id or
+`"chassis"`; an edge comes free when the panel holding it comes off. It is one of Jolt's soft
+bodies: it bends, buckles and folds; it is set in the shape it is bent to when it lies 5 cm
+out of its shape at two looks a sixth of a second apart (Jolt's soft bodies spring back). It is
+made once the vehicle has stood still for half a second, and does not collide with its own
+vehicle. `bend` is how easily it folds (0 the stiffest), `rib` a stiffening frame's give.
+The v2 jeep's bonnet is one, 11 by 10, held by the tub and the grille: into a wall at 30 km/h
+it folds up 0.29 m and keeps 0.23; at 50 km/h 0.24, keeping 0.24. A sheet costs about 0.13 ms
+a step.
 
 ## Bikes
 

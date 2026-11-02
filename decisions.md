@@ -779,3 +779,44 @@ motor cycle guages arent visible / yes, multiplayer names over heads".
   (return about 300 of 900, 3 m covered on the 23 s course): the reward's bell paid standing
   nearly what trying did. The reward now also pays progress the way it is told in a straight
   line; spider3 started afresh (100 min flat, 70 with bumps).
+
+## D-32 — Sheet metal: the v2 jeep's bonnet a soft body; crush that stays crushed; frames welded between bends (2026-11-01)
+
+The owner: "the current jeep is great but not very soft physics yet, the hood crumples like
+the other cars, but thats it. i still want to see how far we can push the soft body physics in
+these cars (without a custom engine, although it is a consideration)".
+
+- **Jolt has soft bodies, and the vendored oxijolt binds them.** `gmat::sheet::Sheet` is a panel
+  of sheet metal: a grid of points (a soft body, edges, shear and dihedral bends), some held
+  by rigid bodies it follows (moved each tick to where the body's point will be after the
+  step: aimed at where it was, a held edge trailed its car by a step, 14 cm at 30 km/h), the
+  rest free and colliding with the world.
+- **Plastic by rebuilding.** Jolt's soft bodies spring back and their shape cannot change once
+  built. A sheet lying more than 5 cm from its shape, the same at two looks 10 ticks apart and
+  still against its car, is rebuilt where it lies: the fold it took is the shape it keeps. (One
+  look caught a flap at its turn and set it.)
+- **The v2 jeep's bonnet** is one sheet (11 × 10, 16 kg, crowned 3 and 3.5 cm), held by the
+  tub at the cowl and the grille at the front, made once the jeep has stood still for half a
+  second (made as it landed from its spawn, the grille's bounce flapped it). Standing it sags
+  under a millimetre. Into a wall at 30 km/h its middle rises 0.29 m and is left 0.23 up; at
+  50 km/h 0.24, left 0.24. A sheet costs about 0.13 ms a step (the jeep alone 0.09).
+- **Not yet: a sheet colliding with its own car.** In a group of its own it lay on its engine
+  standing and at 30 km/h, but at 50 km/h its points went through the firewall and the solve
+  ran away (to millions of metres), at 12 iterations or 60. It shares its car's group; it can
+  pass through its own engine if pushed down onto it.
+- **Crushed metal stays crushed (all cars).** A crush slider's friction let a piece slide back
+  out as freely as it went in: jeep2's grille, landing at 3 m/s, crushed 3.5 cm and came back
+  out 3 over and over. A piece crushed 3 mm and stopped now has its slider set again where it
+  stands with the travel left (Jolt's slider limits must straddle zero, so it is rebuilt).
+- **Frames welded between bends (all cars).** A frame end held only by friction crept with every
+  knock (friction holds against speed, not the solver's corrections): jeep2's front end bent
+  3.5° settling on its wheels at spawn and 9° landing at 3 m/s, rated to bend only under
+  32 kN·m. Now welded until the torque passes its rating, then bending on its friction joint,
+  welded again where it stops: 0.55° at rest, 1.3° after the landing. The sedan into a wall at
+  50 km/h: its front end left 3.6° bent.
+- **jeep2's springs bottom out** from about 1.4 m/s of fall (1.3 Hz, 17 cm of travel left
+  standing): landing at 3 m/s the chassis stops 17 g in a tick and the grille crushes 2.7 cm,
+  leaving the bonnet buckled 3.5 cm. Stiffer springs would change its feel; left for the owner.
+- **On the page** a sheet is one object drawn as a surface, its points sent with each snapshot
+  in its object's frame (mm, when a point has moved 3 mm). `PLAY_SHEET_DEMO=<km/h>` sends jeep2
+  into a drawn wall 10 s in, for pictures.

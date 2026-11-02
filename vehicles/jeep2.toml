@@ -2,14 +2,14 @@
 # to see how it feels"). The same open-top 4x4 in the Willys and CJ mould, built the way the
 # sedan learned to crumple and more: a tub (the chassis) on a frame whose ends bend in a crash
 # and stay bent; on the front end the nose crushes (engine, radiator, grille with its round
-# headlights, bumper, front fenders) and the bonnet, crowned, folds up when the grille is
-# pushed back; on the back end the rear fenders and bumper crush. The windscreen folds down on
+# headlights, bumper, front fenders) and the bonnet, a sheet of metal (D-32), folds up when
+# the grille is pushed back; on the back end the rear fenders and bumper crush. The windscreen folds down on
 # its hinge when its latch is knocked loose, its mirrors snap off; the roll cage is three bars;
 # the running boards tear off; the tailgate drops when its latch goes, the spare and a jerry
 # can on it. Longer, softer springs for the ramps, and five gears.
 name = "open-top jeep, v2"
 weld_window = 0.05
-about = "The open-top 4x4 rebuilt: a bending frame, a crumpling nose, a folding bonnet and windscreen, a drop tailgate; 34 pieces, five gears."
+about = "The open-top 4x4 rebuilt: a bending frame, a crumpling nose, a bonnet of sheet metal, a folding windscreen, a drop tailgate; 32 pieces and a sheet, five gears."
 
 [chassis]
 # The tub's floor: its ends at z = ±1.0, the frame's ends beyond.
@@ -142,27 +142,20 @@ breaks = 6000
 on = "frame_front"
 crush = [0.35, 4000]
 
-# the bonnet: two halves crowned 4 cm at the fold, hinged at the cowl and in the middle, its
-# front edge pinned to the grille, so the grille pushed back folds it up
-[[panel]]
-id = "bonnet_rear"
-at = [0, 0.53, 0.8]
-size = [1.1, 0.05, 0.5]
-tilt = [-4.6, 0, 0]
-mass = 8
-breaks = 16000
-hinge = { at = [0, 0.51, 0.55], axis = [1, 0, 0], limits = [-70, 0], bends = 120 }
-
-[[panel]]
-id = "bonnet_front"
-at = [0, 0.525, 1.29]
-size = [1.1, 0.05, 0.48]
-tilt = [5.9, 0, 0]
-mass = 8
-breaks = 14000
-on = "bonnet_rear"
-hinge = { at = [0, 0.55, 1.05], axis = [1, 0, 0], limits = [0, 150], bends = 100 }
-pin = { to = "grille", at = [0, 0.5, 1.53], breaks = 9000 }
+# the bonnet: one sheet of metal (D-32) rather than two rigid halves, 11 points across and 10
+# along, crowned 3 cm across and 3.5 along; held along its back edge by the tub (the cowl)
+# and along its front by the grille. The grille pushed back folds it up, and it keeps the
+# fold it took.
+[[sheet]]
+id = "bonnet"
+x = [-0.55, 0.55]
+z = [0.56, 1.53]
+y = 0.545
+crown = [0.03, 0.035]
+points = [11, 10]
+mass = 16
+back = "chassis"
+front = "grille"
 
 # --- the tub ---
 [[panel]]
