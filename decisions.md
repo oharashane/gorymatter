@@ -584,3 +584,9 @@ would mean building Jolt from source.
 - **The world closed (the owner):** "close the boundary ... a small highway loop that goes
   around the town and then maybe a concrete barrier around that". Built as a two-lane-each-
   way ring with a Jersey barrier and a 6 m sound wall (branch `highway`, merged with this).
+- **Rounder, banked corners (the owner):** "more rounded at the corners, and maybe even on a
+  slight slant (higher on the outsides, lower on the insides, like race car tracks)". The
+  corners' inner edge 75 m round (was 38), the ring moved 14 m out to clear the town, the
+  corners banked 7 degrees (the outer edge 2.4 m up), easing in over 70 m. Round the first
+  corner on the middle of the outer lanes: at 120 km/h the banked corner held its line (0.1 m
+  wide, 116 km/h at its slowest) where the level one went 4.9 m wide and slowed to 85.
