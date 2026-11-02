@@ -853,3 +853,29 @@ everyone is off the old server, then kill it, or if it's two build ago?"
   (The trial caught the clean-up stopping the router's own unit: only units named for a build
   are touched now.)
 - **Deploying is now `scripts/deploy.sh`**, never a restart of the service.
+
+## D-34 — A parked car's nose stays where it is (2026-11-02)
+
+The owner, of jeep2 on the first blue-green build: "it seems the jeep was already damaged so i
+couldn't drive it much". Left alone in the town it had crushed itself: a crush piece on a slider
+held by friction alone creeps under the solver's position corrections, and D-32's lock (a slider
+set again wherever the piece stopped, 3 mm in) kept every millimetre. Parked 5 minutes in the
+town its radiator was 8.1 cm in and its engine's health 0.87; standing on a floor of its own,
+1.8 cm with no lock, 3.2 cm with it. The sheet bonnet played no part (the same without it).
+
+- **A crush piece is welded while its car stands** (slower than 1 m/s along the ground) and
+  still; when the car moves, or a blow pushes the piece along its way past its rating, it goes
+  onto its slider from where it is, with the travel it has left.
+- **Welded always, between crushes, was tried first** and made the cars stiff: the first tick of
+  a crash, still welded, carried the blow into the car before the piece could give (jeep2's
+  bumper 112 kN into a wall at 30 km/h, against its 35 kN), and the nose crushed a third as far
+  (the police car 0.28 m at 50 km/h against 0.46).
+- **Locked where it stopped only after a crush**: a slider is set again where its piece stopped
+  only if it came in faster than 0.5 m/s (at 0.2, starting off and turning locked in a
+  centimetre of shaking).
+- Measured: parked 3 minutes on a floor, nothing crushed (jeep2 and the sedan); driven round at
+  40 km/h for 2 minutes, 5.5 mm (jeep2's engine) and 4.5 mm (the sedan's grille), not growing;
+  10 minutes in the town, jeep2 untouched and its engine whole. Into a wall the police car still
+  crushes 0.46 m at 50 km/h (26 g); jeep2's grille 0.26 m at 30 and 0.37 m at 50, its bonnet
+  folded and left 0.24 and 0.26 m up.
+

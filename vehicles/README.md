@@ -51,7 +51,8 @@ slide, but turns about the vehicle's length (`limits[0]`, degrees either way), u
 where it was turned: a frame's end. The sedan's and the v2 jeep's noses and tails ride on
 such ends (crush mounts `on` a panel give against it). Between bends it is welded (D-32): held
 by its friction alone it crept with every knock. A crushed piece's slider is set again where
-it stopped, so it cannot slide back out. Into a wall at 50 km/h overlapping 40%
+it stopped, so it cannot slide back out; and a crush piece is welded whenever its car stands
+still (under 1 m/s along the ground), so a parked car's nose does not creep in (D-34). Into a wall at 50 km/h overlapping 40%
 of its width the sedan's front end was left bent 14 degrees; square on, under 2. `grip` and
 `rear_grip` in `[wheels]` scale the tyres' grip across; `rear_brake` the rear brakes.
 

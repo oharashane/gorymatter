@@ -650,14 +650,21 @@ pub struct PanelBody {
     /// another panel, while it holds.
     pub latch: Option<Latched>,
     pub pin: Option<Hold<PointConstraint>>,
-    /// A crush mount (D-32: crushed metal stays crushed): its slider's limits now, its way
-    /// and its normal in the frame of what holds it, its friction, and how far it had crushed
-    /// when its slider was last set again where the piece then stood.
+    /// A crush mount (D-32: crushed metal stays crushed), welded while its car is parked: when
+    /// the car moves (`CRUSH_MOVING`) or a blow pushes it past its rating (`crush_force`, N
+    /// along `crush_axis`), the weld gives way to a slider with the travel it has left
+    /// (`crush_limits`, from where it was last set), and parked again and still it is welded
+    /// where it stopped. Its way and normal are in the frame of what holds it;
+    /// `crush_base` is how far it had crushed when last welded, and `crush_still` the ticks
+    /// it has been still while sliding.
     pub crush_limits: (f32, f32),
     pub crush_axis: Vec3,
     pub crush_normal: Vec3,
     pub crush_force: f32,
     pub crush_base: f32,
+    pub crush_still: u32,
+    /// Crushed in fast since its slider was last set (a crash, not a creep).
+    pub crush_fast: bool,
     /// A bending mount (a frame's end): welded until the torque on it passes its rating,
     /// then bending under friction, welded again where it stopped (D-32).
     pub bend_hold: Option<BendHold>,
@@ -732,13 +739,39 @@ fn bend_joint(
     Some(j)
 }
 
-/// A piece crushed this far past where its slider was last set (m), and moving along it
-/// slower than `CRUSH_STOPPED` m/s, has its slider set again where it stands, with the
-/// travel left: it cannot come back out. The slider's friction alone let a piece slide back
-/// as freely as in: jeep2's grille, landing from a jump, crushed 3.5 cm and came back out 3,
-/// over and over for a second, flapping the sheet bonnet held on it.
+/// A crushing piece moving along its slider slower than `CRUSH_STILL` m/s for
+/// `CRUSH_SETTLES` ticks is welded again where it stands, with the travel left: it cannot come
+/// back out, nor creep. The slider's friction alone let a piece slide back as freely as in
+/// (jeep2's grille, landing from a jump, crushed 3.5 cm and came back out 3, flapping the
+/// sheet bonnet held on it), and let a parked car's nose creep in under the solver's position
+/// corrections (jeep2's radiator 1.8 cm in 5 minutes standing on a floor; ratcheted where it
+/// crept, 3.2 cm, and in the town 8 cm, its engine's health falling with it).
+pub const CRUSH_STILL: f32 = 0.05;
+pub const CRUSH_SETTLES: u32 = 10;
+/// A car faster than this along the ground (m/s) has its crush pieces on their sliders: welded, the first
+/// tick of a crash carried the whole blow into the car before the piece could give (jeep2's
+/// bumper 112 kN into a wall at 30 km/h, against its 35 kN), and the nose crushed a third as
+/// far. Sliding, a piece that crushed in faster than `CRUSH_FAST` m/s, more than `CRUSH_GIVE`
+/// m, and has stopped (slower than `CRUSH_STOPPED`) is locked where it is, its slider set
+/// again with the travel left; slower creep is not locked in.
+pub const CRUSH_MOVING: f32 = 1.0;
+pub const CRUSH_FAST: f32 = 0.5;
 pub const CRUSH_GIVE: f32 = 0.003;
 pub const CRUSH_STOPPED: f32 = 0.1;
+
+/// A crush piece's slider from where it stands now, with the travel it has left.
+fn crush_slider(world: &mut PhysicsWorld, p: &PanelBody) -> Option<ConstraintId<SliderConstraint>> {
+    let br = Quat::from(world.body(p.base).ok()?.rotation());
+    let at = Vec3::from(world.body(p.body).ok()?.position());
+    let settings = SliderConstraintSettings::new(
+        RVec3::new(at.x, at.y, at.z),
+        (br * p.crush_axis).into(),
+        (br * p.crush_normal).into(),
+    )
+    .limits(p.crush_limits.0, p.crush_limits.1)
+    .max_friction_force(p.crush_force);
+    world.create_constraint(p.base, p.body, &settings).ok()
+}
 
 impl PanelBody {
     /// Lets it go: its mount, latch and pin all come off.
@@ -765,6 +798,7 @@ impl PanelBody {
                         .constraint(c)
                         .map_or(0.0, |c| c.current_position().abs())
             }
+            Some(Mount::Weld(_)) if self.crush_force > 0.0 => self.crush_base,
             _ => 0.0,
         }
     }
@@ -1064,27 +1098,9 @@ pub fn spawn(
                 Mount::Hinge(id)
             }
             (None, None) => Mount::Weld(world.create_constraint(base, body, &fixed())?),
-            // A nose gives backwards, a tail forwards (toward the middle either way).
-            (None, Some([travel, force])) => {
-                let (lo, hi) = if p.at[2] >= 0.0 {
-                    (-travel, 0.0)
-                } else {
-                    (0.0, travel)
-                };
-                Mount::Crush(
-                    world.create_constraint(
-                        base,
-                        body,
-                        &SliderConstraintSettings::new(
-                            point,
-                            (rot * Vec3::Z).into(),
-                            (rot * Vec3::X).into(),
-                        )
-                        .limits(lo, hi)
-                        .max_friction_force(force),
-                    )?,
-                )
-            }
+            // A nose gives backwards, a tail forwards (toward the middle either way): welded
+            // until a crash pushes it past its rating, then sliding (see `crush_limits`).
+            (None, Some(_)) => Mount::Weld(world.create_constraint(base, body, &fixed())?),
         };
         let latch = match &p.hinge {
             Some(
@@ -1167,6 +1183,8 @@ pub fn spawn(
                 .unwrap_or(Vec3::X),
             crush_force: p.crush.map_or(0.0, |c| c[1]),
             crush_base: 0.0,
+            crush_still: 0,
+            crush_fast: false,
             bend_hold: p.bend.as_ref().and_then(|b| {
                 let br = Quat::from(world.body(base).ok()?.rotation());
                 let bp = Vec3::from(world.body(base).ok()?.position());
@@ -1454,52 +1472,105 @@ impl Built {
     /// Tears off every panel whose weld carried more than it is rated for in the last step;
     /// returns each torn panel's id and the force or torque that did it.
     pub fn break_welds(&mut self, world: &mut PhysicsWorld) -> Vec<(String, String)> {
-        // crushed metal stays crushed: a piece that has crushed and stopped has its slider set
-        // again where it stands, with the travel it has left
+        // crushed metal stays crushed, and a parked car's does not creep: a crush piece slides
+        // on its slider while its car moves, locked where it stopped after each crush; once
+        // the car has stopped and the piece is still it is welded where it stands
+        // (along the ground: a car dropped onto its wheels where it spawns is not moving)
+        let moving = world
+            .body(self.chassis)
+            .is_ok_and(|b| Vec3::from(b.linear_velocity()).with_y(0.0).length() > CRUSH_MOVING);
         for p in self.panels.iter_mut() {
-            let Some(Mount::Crush(c)) = p.weld else {
-                continue;
-            };
-            let Ok(pos) = world.constraint(c).map(|c| c.current_position()) else {
-                continue;
-            };
-            // (only crushed in: a nose's slider runs negative, a tail's positive)
-            let inward = if p.crush_limits.0 < 0.0 { -pos } else { pos };
-            if inward < CRUSH_GIVE {
+            if p.crush_force <= 0.0 {
                 continue;
             }
-            let (Ok(base), Ok(own)) = (world.body(p.base), world.body(p.body)) else {
-                continue;
-            };
-            let br = Quat::from(base.rotation());
-            let axis = br * p.crush_axis;
-            let along =
-                (Vec3::from(own.linear_velocity()) - Vec3::from(base.linear_velocity())).dot(axis);
-            if along.abs() > CRUSH_STOPPED {
-                continue;
+            match p.weld {
+                Some(Mount::Weld(weld)) if moving => {
+                    if let Some(c) = crush_slider(world, p) {
+                        let _ = world.remove_constraint(weld);
+                        p.weld = Some(Mount::Crush(c));
+                        p.crush_still = 0;
+                        p.crush_fast = false;
+                        p.recent.clear();
+                    }
+                }
+                Some(Mount::Crush(c)) => {
+                    let Ok(pos) = world.constraint(c).map(|c| c.current_position()) else {
+                        continue;
+                    };
+                    let (Ok(base), Ok(own)) = (world.body(p.base), world.body(p.body)) else {
+                        continue;
+                    };
+                    let br = Quat::from(base.rotation());
+                    let along = (Vec3::from(own.linear_velocity())
+                        - Vec3::from(base.linear_velocity()))
+                    .dot(br * p.crush_axis);
+                    // (only crushed in: a nose's slider runs negative, a tail's positive)
+                    let nose = p.crush_limits.0 < 0.0;
+                    let (inward, speed_in) = if nose { (-pos, -along) } else { (pos, along) };
+                    if speed_in > CRUSH_FAST {
+                        if std::env::var("CRUSH_TRACE").is_ok() && !p.crush_fast {
+                            eprintln!("  crush {} fast in {:.2} m/s at {:.4}", p.id, speed_in, pos);
+                        }
+                        p.crush_fast = true;
+                    }
+                    p.crush_still = if along.abs() < CRUSH_STILL {
+                        p.crush_still + 1
+                    } else {
+                        0
+                    };
+                    let settle = !moving && p.crush_still >= CRUSH_SETTLES;
+                    let lock = p.crush_fast && inward > CRUSH_GIVE && along.abs() < CRUSH_STOPPED;
+                    if !settle && !lock {
+                        continue;
+                    }
+                    let mount = if settle {
+                        let at = Vec3::from(own.position());
+                        world
+                            .create_constraint(
+                                p.base,
+                                p.body,
+                                &FixedConstraintSettings::new(
+                                    RVec3::new(at.x, at.y, at.z),
+                                    (br * p.crush_normal).into(),
+                                    (br * p.crush_axis.cross(p.crush_normal)).into(),
+                                ),
+                            )
+                            .ok()
+                            .map(Mount::Weld)
+                    } else {
+                        None
+                    };
+                    let (lo, hi) = p.crush_limits;
+                    let left = if nose {
+                        ((lo - pos).min(-0.001), 0.0)
+                    } else {
+                        (0.0, (hi - pos).max(0.001))
+                    };
+                    let was = (p.crush_limits, p.crush_base);
+                    p.crush_limits = left;
+                    p.crush_base += inward.max(0.0);
+                    let mount = mount.or_else(|| crush_slider(world, p).map(Mount::Crush));
+                    let Some(mount) = mount else {
+                        (p.crush_limits, p.crush_base) = was;
+                        continue;
+                    };
+                    if std::env::var("CRUSH_TRACE").is_ok() {
+                        eprintln!(
+                            "  crush {} {} at {:.3} (base {:.3})",
+                            p.id,
+                            if settle { "welds" } else { "locks" },
+                            pos,
+                            p.crush_base
+                        );
+                    }
+                    let _ = world.remove_constraint(c);
+                    p.weld = Some(mount);
+                    p.crush_still = 0;
+                    p.crush_fast = false;
+                    p.recent.clear();
+                }
+                _ => {}
             }
-            let at = Vec3::from(own.position());
-            let (lo, hi) = p.crush_limits;
-            let (nlo, nhi) = if lo < 0.0 {
-                ((lo - pos).min(-0.001), 0.0)
-            } else {
-                (0.0, (hi - pos).max(0.001))
-            };
-            let settings = SliderConstraintSettings::new(
-                RVec3::new(at.x, at.y, at.z),
-                axis.into(),
-                (br * p.crush_normal).into(),
-            )
-            .limits(nlo, nhi)
-            .max_friction_force(p.crush_force);
-            let Ok(fresh) = world.create_constraint(p.base, p.body, &settings) else {
-                continue;
-            };
-            let _ = world.remove_constraint(c);
-            p.weld = Some(Mount::Crush(fresh));
-            p.crush_base += inward;
-            p.crush_limits = (nlo, nhi);
-            p.recent.clear();
         }
         let mut torn = Vec::new();
         let up = world
@@ -1563,11 +1634,44 @@ impl Built {
                     torn.push((format!("{}:pin", p.id), format!("{:.1} kN", now / 1000.0)));
                 }
             }
+            // a crush piece welded between crushes: pushed along its way past its rating, it
+            // slides from where it is, on the travel it has left
+            if let (Mount::Weld(weld), true) = (mount, p.crush_force > 0.0) {
+                let axis = world
+                    .body(p.base)
+                    .map_or(Vec3::Z, |b| Quat::from(b.rotation()) * p.crush_axis);
+                let along = world.constraint(weld).map_or(0.0, |c| {
+                    glam::Vec3::from(c.total_lambda_position()).dot(axis).abs() / DT
+                });
+                let travel = p.crush_limits.1 - p.crush_limits.0;
+                if along > p.crush_force && travel > 0.0015 {
+                    if let Some(c) = crush_slider(world, p) {
+                        let _ = world.remove_constraint(weld);
+                        p.weld = Some(Mount::Crush(c));
+                        p.crush_still = 0;
+                        p.crush_fast = false;
+                        p.recent.clear();
+                        continue;
+                    }
+                }
+            }
             let now = match mount {
                 Mount::Weld(weld) => match world.constraint(weld) {
                     Ok(c) => {
                         let f = glam::Vec3::from(c.total_lambda_position());
                         let f = f - up * f.dot(up) * p.soak;
+                        // (a crush piece's push along its way is its crush, not a load on
+                        // the weld, while it has travel left)
+                        let f = if p.crush_force > 0.0
+                            && p.crush_limits.1 - p.crush_limits.0 > 0.0015
+                        {
+                            let axis = world
+                                .body(p.base)
+                                .map_or(Vec3::Z, |b| Quat::from(b.rotation()) * p.crush_axis);
+                            f - axis * f.dot(axis)
+                        } else {
+                            f
+                        };
                         (
                             f.length() / DT,
                             glam::Vec3::from(c.total_lambda_rotation()).length() / DT,
@@ -1722,17 +1826,12 @@ impl Built {
             "crushed" => self
                 .panels
                 .iter()
-                .filter_map(|p| match p.weld {
-                    Some(Mount::Crush(c)) => {
-                        world.constraint(c).ok().map(|c| -c.current_position())
-                    }
-                    _ => None,
-                })
+                .map(|p| p.crushed(world))
                 .fold(0.0, f32::max),
             "drift" => self
                 .panels
                 .iter()
-                .filter(|p| matches!(p.weld, Some(Mount::Weld(_))))
+                .filter(|p| matches!(p.weld, Some(Mount::Weld(_))) && p.crush_base == 0.0)
                 .filter_map(|p| world.body(p.body).ok().map(|b| (p, b)))
                 .map(|(p, b)| {
                     (Vec3::from(b.position()) - (pos_of(world, self.chassis) + rot * p.at)).length()

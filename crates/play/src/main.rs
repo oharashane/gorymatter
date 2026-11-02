@@ -9348,6 +9348,160 @@ mod tests {
         );
     }
 
+    /// One vehicle on a floor of its own for `mins` minutes, parked or driven round at about
+    /// 40 km/h: how far each crush piece has crushed, each minute.
+    fn creep(model: &str, mins: usize, drive: bool) -> Vec<Vec<(String, f32)>> {
+        let mut world = vehicle::new_world(1).expect("a world");
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(100.0, 1.0, 100.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        let mut rec = Recorder::new(DT, 0.002);
+        let mut built =
+            vehicle::spawn(&mut world, &mut rec, &file, 1, Vec3::ZERO, 0.0, false).unwrap();
+        let mut out = Vec::new();
+        for m in 0..=mins {
+            if m > 0 {
+                if drive {
+                    if let Ride::Car(id) = built.vehicle {
+                        let _ = world.vehicle_mut(id).map(|mut c| c.set_gear(2, 1.0));
+                    }
+                    built.cruise = Some(11.0);
+                    let input = oxijolt::DriverInput {
+                        forward: 0.5,
+                        right: 0.4,
+                        ..Default::default()
+                    };
+                    built.set_input(&mut world, input);
+                }
+                for _ in 0..3600 {
+                    built.tend_sheets(&mut world, DT);
+                    built.ride(&mut world);
+                    world.step(DT).unwrap();
+                    built.break_welds(&mut world);
+                }
+            }
+            out.push(
+                built
+                    .panels
+                    .iter()
+                    .filter(|p| p.crush_force > 0.0)
+                    .map(|p| (p.id.clone(), p.crushed(&world)))
+                    .collect(),
+            );
+        }
+        out
+    }
+
+    #[test]
+    fn a_parked_car_does_not_crush_itself() {
+        // Shane, 2026-11-02, of jeep2 on the first build with its sheet bonnet: "it seems the
+        // jeep was already damaged so i couldn't drive it much". Parked, its nose had been
+        // creeping in under the solver's corrections (the radiator 8 cm in 5 minutes in the
+        // town, its engine's health falling with it). Parked 3 minutes and driven round 2:
+        // nothing crushes standing, and less than a centimetre driving.
+        for model in ["jeep2", "sedan"] {
+            let parked = creep(model, 3, false);
+            let driven = creep(model, 2, true);
+            let most = |r: &Vec<Vec<(String, f32)>>| {
+                r.last()
+                    .unwrap()
+                    .iter()
+                    .cloned()
+                    .fold(
+                        (String::new(), 0.0f32),
+                        |a, b| if b.1 > a.1 { b } else { a },
+                    )
+            };
+            let (p, d) = (most(&parked), most(&driven));
+            eprintln!(
+                "CREEP {model}: parked 3 min, most crushed {} {:.4} m; driven 2 min, {} {:.4} m",
+                p.0, p.1, d.0, d.1
+            );
+            assert!(p.1 < 0.001, "{model} crushed itself parked");
+            assert!(d.1 < 0.01, "{model} crushed itself driving");
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn jeep2_left_alone() {
+        // diagnostic: the town with no one in it for JEEP2_MIN minutes; jeep2 each minute
+        let mins: usize = std::env::var("JEEP2_MIN")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(10);
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let slot = g.vehs.iter().position(|v| v.model == "jeep2").unwrap();
+        let (p0, _) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        for m in 0..=mins {
+            if m > 0 {
+                for _ in 0..3600 {
+                    g.step();
+                }
+            }
+            let v = &g.vehs[slot];
+            let (p, r) = pose(&g.world, v.built.chassis).unwrap();
+            let off: Vec<&str> = v
+                .built
+                .panels
+                .iter()
+                .filter(|p| p.weld.is_none())
+                .map(|p| p.id.as_str())
+                .collect();
+            let crushed: Vec<String> = v
+                .built
+                .panels
+                .iter()
+                .filter_map(|p| {
+                    let c = p.crushed(&g.world);
+                    (c > 0.005).then(|| format!("{} {:.3}", p.id, c))
+                })
+                .collect();
+            let bends: Vec<&str> = v
+                .built
+                .panels
+                .iter()
+                .filter(|p| matches!(p.weld, Some(vehicle::Mount::Bend(_))))
+                .map(|p| p.id.as_str())
+                .collect();
+            let sheet = v
+                .built
+                .sheets
+                .first()
+                .and_then(|s| s.sheet.as_ref())
+                .map(|s| {
+                    let (o, f) = s.strain(&g.world);
+                    format!("sets {} off {:.3} fast {:.2}", s.sets, o, f)
+                });
+            let near: Vec<String> = g
+                .zombies
+                .iter()
+                .map(|z| State::read(&g.world, &z.body).pos[h::HEAD])
+                .filter(|z| (*z - p).length() < 8.0)
+                .map(|z| format!("{:.1}", (z - p).length()))
+                .collect();
+            eprintln!(
+                "JEEP2 {m:>2} min: moved {:.2} m, up {:.3}, engine {:.2}, bent {:?}, off {:?}, crushed {:?}, bending {:?}, sheet {:?}, near {:?}",
+                (p - p0).length(),
+                (r * Vec3::Y).y,
+                v.engine,
+                v.bent,
+                off,
+                crushed,
+                bends,
+                sheet,
+                near
+            );
+        }
+    }
+
     #[test]
     fn a_thrown_barrel_goes_off_where_it_lands() {
         // the owner, 2026-11-01: "the barrel shouldnt detonate on yeet, it should detonate on
