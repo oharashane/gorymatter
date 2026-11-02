@@ -142,8 +142,8 @@ impl Spider {
             abdomen,
             &FixedConstraintSettings::new(
                 v3(weld),
-                (turn * Vec3::X).into(),
-                (turn * Vec3::Y).into(),
+                (turn * Vec3::X).normalize().into(),
+                (turn * Vec3::Y).normalize().into(),
             ),
         )?;
         let mut segments = Vec::with_capacity(JOINTS);
@@ -179,16 +179,16 @@ impl Spider {
                 // the hip's swing about the vertical, then the lift and the knee about the
                 // leg's across
                 let axis_body = if j == 0 { Vec3::Y } else { across };
-                let axis = turn * axis_body;
+                // (normalised: turned by a random heading in f32 an axis came out a hair off
+                // unit for some seeds, and Jolt refused the joint, ending a training run)
+                let axis = (turn * axis_body).normalize();
+                let normal = (turn * out).normalize();
+                let normal = (normal - axis * normal.dot(axis)).normalize();
                 let limit = LIMITS[j].to_radians();
                 let id = world.create_constraint(
                     parent,
                     seg,
-                    &HingeConstraintSettings::new(
-                        v3(place(from)),
-                        axis.into(),
-                        (turn * out).into(),
-                    )
+                    &HingeConstraintSettings::new(v3(place(from)), axis.into(), normal.into())
                     .limits(-limit, limit)
                     .motor(
                         MotorSettings::default()
