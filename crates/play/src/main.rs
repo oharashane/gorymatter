@@ -677,11 +677,19 @@ fn pose(world: &PhysicsWorld, body: BodyId) -> Option<(Vec3, Quat)> {
 
 impl Game {
     fn new(seed: u32, root: &Path) -> Result<Self, Box<dyn std::error::Error>> {
+        Self::with_city(seed, root, city::generate(seed))
+    }
+
+    /// The game in `city` (the city of `seed`, made some other way: a test's level corners).
+    fn with_city(
+        seed: u32,
+        root: &Path,
+        city: city::City,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         let mut world = vehicle::new_world(4)?;
-        let city = city::generate(seed);
         let city_json = serde_json::to_string(&city)?;
         // The ground, under everything, and the city's solid parts, static.
-        let ext = city.half + 60.0;
+        let ext = city.half + city::GROUND_PAST;
         let ground = world.create_body(
             &Shape::new_box(oxijolt::Vec3::new(ext, 1.0, ext))?,
             &BodySettings::new_static()
@@ -710,6 +718,14 @@ impl Game {
                     Vec3::new(*x, y + h / 2.0, *z),
                     Quat::IDENTITY,
                 )),
+                // the banked highway's corners: the surface as drawn, a mesh about its middle
+                city::Part::Surface { v, t, .. } => {
+                    let o = v.iter().fold(Vec3::ZERO, |a, p| a + Vec3::from(*p)) / v.len() as f32;
+                    let pts: Vec<oxijolt::Vec3> =
+                        v.iter().map(|p| (Vec3::from(*p) - o).into()).collect();
+                    let (shape, _dropped) = Shape::new_mesh(&pts, t)?;
+                    Some((shape, o, Quat::IDENTITY))
+                }
                 // the corner as drawn: the hull of its flat quarter disc and its slope's foot
                 city::Part::Corner {
                     x,
@@ -5717,6 +5733,183 @@ mod tests {
         (most, over)
     }
 
+    /// What a lap of one corner did: the hardest up-and-down jolt (m/s², the chassis's
+    /// vertical speed changing in a tick), the most it rolled (degrees), how far it ran wide
+    /// of its line and inside it (m), its slowest speed (km/h), and whether it stayed on the
+    /// road (between the inner edge and the barrier) and upright.
+    struct Lap {
+        jolt: f32,
+        /// The same over two ticks, as a snapshot sees it (30 a second): Jolt moves a
+        /// climbing car up on every other tick.
+        jolt30: f32,
+        roll: f32,
+        wide: f32,
+        inside: f32,
+        slowest: f32,
+        kept: bool,
+    }
+
+    /// A sedan (as the game tunes it) driven round the ring's first corner, from the middle of
+    /// side +x round to side +z, held to the middle of the outer lanes (13.5 m out of the
+    /// inner edge) at `kmh` in fourth by a steering controller (aiming at its line 0.8 s
+    /// ahead) and a throttle that holds the speed, the corners banked `bank` degrees.
+    fn round_the_corner(bank: f32, kmh: f32) -> Lap {
+        use std::f32::consts::FRAC_PI_2;
+        let mut g =
+            Game::with_city(1987, &repo_root(), city::generate_banked(1987, bank)).expect("a game");
+        let (c, h0) = (city::HW_CORNER, g.city.half + city::HW_VERGE);
+        let line = 13.5;
+        let r = h0 - c + line;
+        // the line, by distance along it: up side +x, round the corner, along side +z
+        let path = |s: f32| -> Vec3 {
+            if s < c {
+                Vec3::new(h0 + line, 0.0, s)
+            } else if s < c + r * FRAC_PI_2 {
+                let b = (s - c) / r;
+                Vec3::new(c + r * b.cos(), 0.0, c + r * b.sin())
+            } else {
+                Vec3::new(c - (s - c - r * FRAC_PI_2), 0.0, h0 + line)
+            }
+        };
+        let along = |p: Vec3| -> f32 {
+            if p.z < c {
+                p.z
+            } else if p.x > c {
+                c + (p.z - c).atan2(p.x - c) * r
+            } else {
+                c + r * FRAC_PI_2 + (c - p.x)
+            }
+        };
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "sedan")
+            .expect("a sedan");
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle(model, file, group, path(-20.0), 0.0, false, None)
+            .unwrap();
+        g.set_gear(slot, 4);
+        for _ in 0..20 {
+            g.vehs[slot].built.ride(&mut g.world);
+            g.world.step(DT).unwrap();
+        }
+        let bodies: Vec<BodyId> = std::iter::once(g.vehs[slot].built.chassis)
+            .chain(g.vehs[slot].built.panels.iter().map(|p| p.body))
+            .collect();
+        for &b in &bodies {
+            if let Ok(mut b) = g.world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity((Vec3::Z * kmh / 3.6).into());
+            }
+        }
+        let mut lap = Lap {
+            jolt: 0.0,
+            jolt30: 0.0,
+            roll: 0.0,
+            wide: 0.0,
+            inside: 0.0,
+            slowest: f32::MAX,
+            kept: true,
+        };
+        let (from, to) = (
+            c - city::HW_EASE - 10.0,
+            c + r * FRAC_PI_2 + city::HW_EASE + 10.0,
+        );
+        let mut last_vy: Option<f32> = None;
+        let mut before: VecDeque<f32> = VecDeque::new();
+        for _ in 0..1200 {
+            let ch = g.vehs[slot].built.chassis;
+            let (p, rot) = pose(&g.world, ch).unwrap();
+            let vel = Vec3::from(g.world.body(ch).unwrap().linear_velocity());
+            let s = along(p);
+            if s > to {
+                break;
+            }
+            // steer at the line `0.8 s` ahead
+            let ahead = path(s + (vel.length() * 0.8).max(10.0));
+            let f = (rot * Vec3::Z).with_y(0.0).normalize_or_zero();
+            let want = (ahead - p).with_y(0.0).normalize_or_zero();
+            let err = f.cross(want).y.atan2(f.dot(want));
+            // (Jolt's right is +: a turn to the left, toward +y's cross, is negative)
+            let right = (-err / 0.4).clamp(-1.0, 1.0);
+            let speed = vel.length() * 3.6;
+            let under = kmh - speed;
+            g.vehs[slot].built.set_input(
+                &mut g.world,
+                DriverInput {
+                    forward: (0.4 + 0.1 * under).clamp(0.0, 1.0),
+                    right,
+                    brake: (-0.1 * (under + 3.0)).clamp(0.0, 1.0),
+                    hand_brake: 0.0,
+                },
+            );
+            g.vehs[slot].built.ride(&mut g.world);
+            g.world.step(DT).unwrap();
+            g.vehs[slot].built.break_welds(&mut g.world);
+            if s < from {
+                last_vy = None;
+                before.clear();
+                continue;
+            }
+            before.push_back(vel.y);
+            if before.len() > 3 {
+                before.pop_front();
+                lap.jolt30 = lap.jolt30.max(((before[2] - before[0]) / (2.0 * DT)).abs());
+            }
+            if let Some(v0) = last_vy {
+                let j = ((vel.y - v0) / DT).abs();
+                lap.jolt = lap.jolt.max(j);
+                if j > 8.0 && std::env::var("CORNER_DEBUG").is_ok() {
+                    eprintln!(
+                        "  jolt {j:.1} at s {:.1} (corner from {c:.1} to {:.1}), {:.1} m out, y {:.2}, road {:.2}",
+                        s,
+                        c + r * FRAC_PI_2,
+                        city::out_of(p, h0),
+                        p.y,
+                        g.city.road_y(p)
+                    );
+                }
+            }
+            last_vy = Some(vel.y);
+            let d = city::out_of(p, h0);
+            lap.wide = lap.wide.max(d - line);
+            lap.inside = lap.inside.max(line - d);
+            lap.slowest = lap.slowest.min(speed);
+            lap.roll = lap
+                .roll
+                .max((rot * Vec3::Y).angle_between(Vec3::Y).to_degrees());
+            if d < 0.0 || d > city::HW_WIDTH - 0.9 || (rot * Vec3::Y).y < 0.5 {
+                lap.kept = false;
+            }
+        }
+        lap
+    }
+
+    #[test]
+    fn round_a_banked_corner() {
+        // (`cargo test round_a_banked -- --nocapture` prints it)
+        let mut kept = Vec::new();
+        for kmh in [100.0, 120.0, 140.0] {
+            for bank in [city::HW_BANK, 0.0] {
+                let l = round_the_corner(bank, kmh);
+                eprintln!(
+                    "CORNER {kmh} km/h, banked {bank} degrees: jolt {:.1} m/s2 a tick, {:.1} over two; rolled {:.1} deg, wide {:.1} m, inside {:.1} m, slowest {:.0} km/h, kept on the road {}",
+                    l.jolt, l.jolt30, l.roll, l.wide, l.inside, l.slowest, l.kept
+                );
+                kept.push((kmh, bank, l));
+            }
+        }
+        // banked, the corner is taken at 100 and 120 km/h on the line, without leaving the road
+        // or a hard jolt as a snapshot sees it
+        for i in [0, 2] {
+            let (kmh, _, l) = &kept[i];
+            assert!(l.kept && l.wide < 1.0 && l.jolt30 < 12.0, "{kmh} km/h");
+        }
+    }
+
     #[test]
     fn a_car_does_not_leave_the_world() {
         let g = Game::new(1987, &repo_root()).expect("a game");
@@ -5724,6 +5917,8 @@ mod tests {
         drop(g);
         let d = std::f32::consts::FRAC_1_SQRT_2;
         let c = city::HW_CORNER + (h0 + 8.0 - city::HW_CORNER) * d;
+        let road = city::generate(1987);
+        let on_road = |p: Vec3| p + Vec3::Y * road.road_y(p);
         for (what, at, heading) in [
             ("straight at the wall", Vec3::new(h0 + 8.0, 0.0, 0.0), 90.0),
             (
@@ -5731,7 +5926,7 @@ mod tests {
                 Vec3::new(h0 + 12.0, 0.0, -40.0),
                 10.0,
             ),
-            ("into a corner", Vec3::new(c, 0.0, c), 45.0),
+            ("into a corner", on_road(Vec3::new(c, 0.0, c)), 45.0),
         ] {
             let (most, over) = at_the_wall(at, heading, 100.0);
             eprintln!(
