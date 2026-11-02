@@ -879,3 +879,22 @@ town its radiator was 8.1 cm in and its engine's health 0.87; standing on a floo
   crushes 0.46 m at 50 km/h (26 g); jeep2's grille 0.26 m at 30 and 0.37 m at 50, its bonnet
   folded and left 0.24 and 0.26 m up.
 
+
+## D-35 — Down the sights A and D lean you out; the pistol kicks (2026-11-02)
+
+The owner: "for the pistol, when in aiming mode, i want A and D keys to move only slightly, but
+more lean to that side, like rainbow six games peaking around a corner. also the pistol should
+have some kick back".
+
+- **Leaning**: down the sights (the right button, the pistol in hand), A and D lean you out up
+  to 0.42 m at the eye, the eye 6 cm lower, your view rolled 0.22 rad; your feet go sideways at
+  0.15 of the aimed pace (0.27 m/s; 5 cm in 2 s of A then D in the test). Others see the body
+  above your hips tip 0.45 rad and shift 0.1 m that way.
+- **The server holds the lean**: the page sends how far it has eased the lean; the server casts
+  each way from your eye and stops it 0.15 m short of anything (a wall 0.35 m off: 0.48 of the
+  way), and the round leaves from the leaned eye. The room each way goes to your page with the
+  snapshot, so your view stops where the server does.
+- **The kick**: a round throws your view up 0.05 rad (±15%) and up to 0.012 aside; 30% stays
+  (the muzzle climbs), the rest eases back over about 0.2 s. Where you look is sent with the
+  kick in it, so a quick second round goes where the view was thrown. The gun jumps 7 cm back
+  and up in the hand and its slide comes back 3 cm.

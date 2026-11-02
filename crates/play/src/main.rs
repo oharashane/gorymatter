@@ -71,6 +71,18 @@ const AIR_ACCEL: f32 = 1.0;
 const HOP_TOP: f32 = 24.0;
 /// Walking down the pistol's sights, m/s.
 const AIM_PACE: f32 = 1.8;
+/// Leaning out down the sights (the owner, 2026-11-02: "when in aiming mode, i want A and D
+/// keys to move only slightly, but more lean to that side, like rainbow six games peaking
+/// around a corner"): A and D lean you out up to `LEAN_REACH` m at the eye, the body tipped
+/// from the hips `LEAN_TIP` radians and shifted `LEAN_SHIFT` m, the eye dropping `LEAN_DROP`
+/// m; your feet go sideways at `LEAN_STEP` of the aimed pace. A wall stops the lean
+/// `LEAN_CLEAR` m short of it.
+const LEAN_REACH: f32 = 0.42;
+const LEAN_TIP: f32 = 0.45;
+const LEAN_SHIFT: f32 = 0.1;
+const LEAN_DROP: f32 = 0.06;
+const LEAN_STEP: f32 = 0.15;
+const LEAN_CLEAR: f32 = 0.15;
 /// The most the thing in hand swings off your look, radians; and the pistol's spread fired
 /// from the hip, radians either way.
 const SWAY_MOST: f32 = 0.6;
@@ -374,6 +386,9 @@ struct Input {
     /// Presses of L: a police car's siren on or off, while you drive it (D-29).
     #[serde(default)]
     siren: u32,
+    /// Leaning out down the sights, −1 (left) to 1 (right), as the page eases it.
+    #[serde(default)]
+    lean: f32,
 }
 
 enum Out {
@@ -573,6 +588,10 @@ struct Player {
     stride: Stride,
     /// Shown over your head to the others.
     name: String,
+    /// How far you lean out (−1 left to 1 right), what the walls leave of it; and the room
+    /// each way (0 to 1 of `LEAN_REACH`).
+    lean: f32,
+    room: [f32; 2],
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -3309,7 +3328,30 @@ impl Game {
                     // (a little behind the eye, as your eyes are at the front of your head)
                     // (its lowest part at the capsule's foot, on the ground or in the air)
                     let at = feet - fwd * 0.08;
-                    Some(puppet_pose(&kit.spec, at, facing, &action, true))
+                    let mut posed = puppet_pose(&kit.spec, at, facing, &action, true);
+                    // leaning out: the body above the hips tipped and shifted that way
+                    let lean = self.players[k].lean;
+                    if lean != 0.0 && posed.len() > h::FOREARM_R {
+                        let right = Vec3::new(-fwd.z, 0.0, fwd.x);
+                        let tip = Quat::from_axis_angle(fwd, lean * LEAN_TIP);
+                        let pivot = posed[h::PELVIS].0;
+                        for part in [
+                            h::ABDOMEN,
+                            h::CHEST,
+                            h::HEAD,
+                            h::UPPER_ARM_L,
+                            h::FOREARM_L,
+                            h::UPPER_ARM_R,
+                            h::FOREARM_R,
+                        ] {
+                            let (c, r) = posed[part];
+                            posed[part] = (
+                                pivot + tip * (c - pivot) + right * (lean * LEAN_SHIFT),
+                                tip * r,
+                            );
+                        }
+                    }
+                    Some(posed)
                 }
                 Mode::Drive { veh } => {
                     self.players[k].stride.last = None;
@@ -3384,6 +3426,8 @@ impl Game {
             puppet: Vec::new(),
             stride: Stride::default(),
             name: format!("player {id}"),
+            lean: 0.0,
+            room: [1.0, 1.0],
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -3625,11 +3669,13 @@ impl Game {
         let input = p.input;
         let fwd = Vec3::new(-input.yaw.sin(), 0.0, -input.yaw.cos());
         let right = Vec3::new(-fwd.z, 0.0, fwd.x);
-        let mut wish = fwd * input.f.clamp(-1.0, 1.0) + right * input.s.clamp(-1.0, 1.0);
+        let sights = input.aim && p.slot == 1 && p.gun.is_some();
+        // (down the sights A and D lean you out, your feet barely going)
+        let side = if sights { LEAN_STEP } else { 1.0 };
+        let mut wish = fwd * input.f.clamp(-1.0, 1.0) + right * input.s.clamp(-1.0, 1.0) * side;
         if wish.length() > 1.0 {
             wish = wish.normalize();
         }
-        let sights = input.aim && p.slot == 1 && p.gun.is_some();
         wish *= if sights {
             AIM_PACE
         } else if input.run {
@@ -4028,7 +4074,27 @@ impl Game {
             let beam = self.players[k].wand == Some(Tool::Beam);
             self.take_out(k, input.take as usize, eye, look, beam);
         }
+        // leaning out down the sights: as far as the walls leave room
+        let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+        let room = [-1.0f32, 1.0].map(|way| {
+            let reach = LEAN_REACH + LEAN_CLEAR;
+            let ray = oxijolt::RayCast::new(v3(eye), (right * way * reach).into());
+            match self.world.cast_ray(&ray, &QueryFilter::new()) {
+                Ok(Some(hit)) => ((hit.fraction * reach - LEAN_CLEAR) / LEAN_REACH).clamp(0.0, 1.0),
+                _ => 1.0,
+            }
+        });
+        let sights = input.aim && self.players[k].slot == 1 && self.players[k].gun.is_some();
+        let want = if sights && input.lean.is_finite() {
+            input.lean.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let lean = want.clamp(-room[0], room[1]);
+        self.players[k].lean = lean;
+        self.players[k].room = room;
         if self.players[k].slot == 1 && self.players[k].gun.is_some() {
+            let eye = eye + right * (lean * LEAN_REACH) - Vec3::Y * (lean.abs() * LEAN_DROP);
             self.pistol(k, eye, swung);
             return;
         }
@@ -5871,6 +5937,10 @@ impl Game {
             out.push(gear as i8 as u8);
             let steer = if steer.is_finite() { steer } else { 0.0 };
             out.push((steer.clamp(-1.0, 1.0) * 127.0).round() as i8 as u8);
+            // the room to lean out each way, for your view
+            for r in p.room {
+                out.push((r.clamp(0.0, 1.0) * 255.0).round() as u8);
+            }
         }
         // the sheets of metal (D-32): each moved since last sent (a point 3 mm), its points in
         // its object's frame, millimetres
@@ -9500,6 +9570,78 @@ mod tests {
                 near
             );
         }
+    }
+
+    #[test]
+    fn down_the_sights_you_lean_out_as_far_as_the_wall_lets_you() {
+        // the owner, 2026-11-02: "when in aiming mode, i want A and D keys to move only
+        // slightly, but more lean to that side, like rainbow six games peaking around a
+        // corner". On a floor of its own facing -z, a wall 0.35 m off to the right: leaning
+        // left goes all the way out, leaning right stops short of the wall, and the round
+        // leaves from the leaned eye.
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(60.0, 1.0, 60.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(2000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(0.1, 2.0, 2.0)).unwrap(),
+                &BodySettings::new_static().position(RVec3::new(2000.45, 2.0, 0.0)),
+            )
+            .unwrap();
+        let cid = g.players[0].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(RVec3::new(2000.0, 0.05, 0.0))
+            .unwrap();
+        g.players[0].gun = Some(Gun { mag: 12, spare: 24 });
+        g.players[0].slot = 1;
+        g.players[0].wand = None;
+        let start = Vec3::from(g.world.character(cid).unwrap().position());
+        let mut lean = |g: &mut Game, way: f32| {
+            g.players[0].input = Input {
+                aim: true,
+                slot: 1,
+                lean: way,
+                s: way,
+                ..Default::default()
+            };
+            for _ in 0..60 {
+                g.step();
+            }
+            g.players[0].lean
+        };
+        let left = lean(&mut g, -1.0);
+        let right = lean(&mut g, 1.0);
+        let moved = (Vec3::from(g.world.character(cid).unwrap().position()) - start).length();
+        // a round down the sights, leaned right
+        g.events.clear();
+        g.players[0].input.clicks += 1;
+        g.step();
+        let shot = g
+            .events
+            .iter()
+            .find(|e| e["k"] == "shot")
+            .map(|e| e["at"][0].as_f64().unwrap() as f32);
+        eprintln!(
+            "LEAN: left {left:.2}, right {right:.2} (room {:?}); moved {moved:.2} m in 2 s of A and D; the round from x {shot:?}",
+            g.players[0].room
+        );
+        assert!(left < -0.99, "the open side did not lean all the way");
+        let want = (0.35 - LEAN_CLEAR) / LEAN_REACH;
+        assert!((right - want).abs() < 0.05, "the wall side leaned {right}, not {want}");
+        assert!(moved < 0.6, "the feet went {moved} m");
+        let x = shot.expect("no round");
+        assert!(x > 2000.0 + 0.8 * right * LEAN_REACH && x < 2000.35);
     }
 
     #[test]
