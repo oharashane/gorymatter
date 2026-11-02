@@ -8,6 +8,7 @@
 //! the physics: a client sends its keys and where it looks, and draws what the server sends.
 
 mod city;
+mod shop;
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
@@ -400,6 +401,7 @@ enum Cmd {
     Join { tx: Sender<Out>, reply: Sender<u32> },
     Input { id: u32, input: Input },
     Name { id: u32, name: String },
+    Order { id: u32, order: shop::Order },
     Leave { id: u32 },
 }
 
@@ -448,6 +450,8 @@ struct Obj {
     /// A vehicle's sheet of metal (D-32): the vehicle's slot and the sheet's index; its
     /// points go with each snapshot, in the frame of the body its pose is.
     sheet: Option<(usize, usize)>,
+    /// Posed by hand, where it is (the one at the drive-through's window, D-36).
+    fixed: Option<(Vec3, Quat)>,
 }
 
 struct Veh {
@@ -486,6 +490,8 @@ struct Veh {
     /// A police car: the tick it was found wrecked, and whether another has replaced it.
     wrecked: Option<u64>,
     replaced: bool,
+    /// Its paint: a colour slot's name, or a colour of its own ("#rrggbb", D-36).
+    paint: Option<String>,
 }
 
 /// The jeep driver's body and its weld.
@@ -734,6 +740,11 @@ struct Game {
     thrown_fast: Vec<(Vec3, Vec3, f32)>,
     /// What was thrown, and the tick (a thrown barrel arms rather than bursts).
     launched: HashMap<BodyId, u64>,
+    /// The auto shop (D-36): ticks each vehicle has stood in the repair bay; the cars the
+    /// terminal built (slot, tick); the one at the drive-through's window.
+    repairing: HashMap<usize, u32>,
+    built: Vec<(usize, u64)>,
+    worker: Option<shop::Worker>,
     /// The props that move (D-29): the fire barrels and the lamps' posts, the city's lights
     /// put out (by a post falling, or a barrel moving its fire away), and the barrels whose
     /// fire has gone out.
@@ -780,6 +791,8 @@ struct Piece {
     mat: &'static str,
     at: Vec3,
     rot: Quat,
+    /// More drawn on the same body (a cheeseburger's patty, cheese and top, D-36).
+    dress: Vec<Vis>,
 }
 
 /// A pistol's rounds: in the magazine and spare.
@@ -1187,6 +1200,9 @@ impl Game {
             next_link: 1,
             thrown_fast: Vec::new(),
             launched: HashMap::new(),
+            repairing: HashMap::new(),
+            built: Vec::new(),
+            worker: None,
             barrels: Vec::new(),
             posts: Vec::new(),
             demo_kick: 0,
@@ -1540,6 +1556,7 @@ impl Game {
             game.zombies.len(),
             game.sources.len()
         );
+        game.make_worker();
         Ok(game)
     }
 
@@ -2434,7 +2451,10 @@ impl Game {
                     .iter()
                     .any(|&o| self.objs[o].sheet == Some((slot, i)));
                 if !have {
-                    let colour = vehicle::colour(&s.spec.colour);
+                    let colour = match v.paint.as_deref().and_then(shop::clean_paint) {
+                        Some(h) => json!({ "hex": h }),
+                        None => json!({ "p": vehicle::colour(&s.spec.colour) }),
+                    };
                     new.push((slot, i, sheet.nu, sheet.nv, sheet.shape.clone(), colour));
                 }
             }
@@ -2450,7 +2470,11 @@ impl Game {
                 dims: [nu as f32, nv as f32, 0.0],
                 at: Vec3::ZERO,
                 rot: Quat::IDENTITY,
-                colour: json!({"p": colour, "pts": pts}),
+                colour: {
+                    let mut c = colour;
+                    c["pts"] = json!(pts);
+                    c
+                },
             };
             let id = self.add_obj(None, None, vec![vis]);
             self.objs[id].sheet = Some((slot, i));
@@ -2934,6 +2958,7 @@ impl Game {
             alive: true,
             mat: "metal",
             sheet: None,
+            fixed: None,
         });
         let id = self.objs.len() - 1;
         self.added.push(id);
@@ -3000,10 +3025,20 @@ impl Game {
             "trunk",
             "roof",
         ];
+        // (a paint of its own, D-36, goes on what is in the body's colour too: a jeep's olive,
+        // a bike's maroon)
+        let own = paint.as_deref().and_then(shop::clean_paint);
         let painted: Vec<BodyId> = built
             .panels
             .iter()
-            .filter(|p| PAINTED.contains(&p.id.as_str()))
+            .filter(|p| {
+                PAINTED.contains(&p.id.as_str())
+                    || (own.is_some()
+                        && file
+                            .panels
+                            .iter()
+                            .any(|q| q.id == p.id && (q.colour == "olive" || q.colour == "maroon")))
+            })
             .map(|p| p.body)
             .collect();
         // (a police car black, its doors and roof white, D-29)
@@ -3030,6 +3065,8 @@ impl Game {
                 json!({"p": t.colour, "glass": true})
             } else if t.body.is_some_and(|b| white.contains(&b)) {
                 json!({"s": "copwhite"})
+            } else if let (Some(h), true) = (&own, t.body.is_some_and(|b| painted.contains(&b))) {
+                json!({"hex": h})
             } else if let (Some(s), true) = (&paint, t.body.is_some_and(|b| painted.contains(&b))) {
                 json!({"s": s})
             } else {
@@ -3110,6 +3147,7 @@ impl Game {
             siren: false,
             wrecked: None,
             replaced: false,
+            paint: paint.clone(),
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -3523,6 +3561,7 @@ impl Game {
             v.built.tend_sheets(&mut self.world, DT);
         }
         self.sheet_objects();
+        self.places();
         self.zombies();
         self.rise();
         if self.tick % 30 == 0 {
@@ -4583,6 +4622,7 @@ impl Game {
                 mat: o.mat,
                 at: yaw.inverse() * (x - middle),
                 rot: yaw.inverse() * r,
+                dress: Vec::new(),
             });
             bodies.push(b);
         }
@@ -4781,6 +4821,7 @@ impl Game {
                 mat: o.mat,
                 at: Vec3::ZERO,
                 rot: Quat::IDENTITY,
+                dress: Vec::new(),
             }],
             ties: Vec::new(),
             template: false,
@@ -4845,7 +4886,14 @@ impl Game {
             let mut vis = piece.vis.clone();
             vis.at = Vec3::ZERO;
             vis.rot = Quat::IDENTITY;
-            let id = self.add_obj(Some(body), None, vec![vis]);
+            // (what is drawn besides, where it sits against the first)
+            let base = piece.vis.at;
+            let mut vis = vec![vis];
+            vis.extend(piece.dress.iter().cloned().map(|mut d| {
+                d.at -= base;
+                d
+            }));
+            let id = self.add_obj(Some(body), None, vis);
             self.objs[id].mat = piece.mat;
             bodies.push(body);
         }
@@ -5305,6 +5353,9 @@ impl Game {
         input: Input,
         shifted: &mut Option<(i32, bool)>,
     ) {
+        // (stopped in the auto shop's repair bay, it is held there while it is fixed, D-36:
+        // in gear it would creep out)
+        let held = self.repairing.contains_key(&slot) && input.f <= 0.0;
         let v = &mut self.vehs[slot];
         let speed = pose(&self.world, v.built.chassis)
             .zip(
@@ -5413,10 +5464,10 @@ impl Game {
         let most = DT / STEER_TIME;
         v.steer += (target - v.steer).clamp(-most, most);
         let drive = DriverInput {
-            forward,
+            forward: if held { 0.0 } else { forward },
             right: v.steer,
             brake,
-            hand_brake: if input.hb { 1.0 } else { 0.0 },
+            hand_brake: if input.hb || held { 1.0 } else { 0.0 },
         };
         if v.model == "motorbike" {
             if !v.built.ridden() {
@@ -5429,7 +5480,7 @@ impl Game {
             let ride = DriverInput {
                 forward: 0.0,
                 right: v.lean,
-                brake: (-f).max(0.0),
+                brake: if held { 1.0 } else { (-f).max(0.0) },
                 hand_brake: 0.0,
             };
             v.built.set_input(&mut self.world, ride);
@@ -5462,6 +5513,10 @@ impl Game {
                     return;
                 };
                 let at = Vec3::from(c.position()) + Vec3::Y * 0.9;
+                // the auto shop's terminal (D-36)
+                if self.at_kiosk(k, at) {
+                    return;
+                }
                 // the nearest pistol in reach, if your hands are free of one
                 let near_gun = (0..self.guns.len())
                     .filter(|_| self.players[k].gun.is_none())
@@ -5835,6 +5890,7 @@ impl Game {
                 .sheet
                 .and_then(|(slot, k)| self.sheet_pose(slot, k).map(|(f, _)| f));
             let (p, r) = match (o.body, o.wheel) {
+                _ if o.fixed.is_some() => o.fixed.unwrap_or((Vec3::NAN, Quat::IDENTITY)),
                 _ if puppet.is_some() => puppet.unwrap_or((Vec3::NAN, Quat::IDENTITY)),
                 _ if o.sheet.is_some() => sheet.unwrap_or((Vec3::NAN, Quat::IDENTITY)),
                 (Some(b), _) => {
@@ -6144,6 +6200,8 @@ fn session(stream: TcpStream, cmds: Sender<Cmd>) {
                         id,
                         name: hello.name,
                     });
+                } else if let Ok(order) = serde_json::from_str::<shop::Order>(&t) {
+                    let _ = cmds.send(Cmd::Order { id, order });
                 } else if let Ok(input) = serde_json::from_str::<Input>(&t) {
                     let _ = cmds.send(Cmd::Input { id, input });
                 }
@@ -6254,6 +6312,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 Ok(Cmd::Name { id, name }) => game.set_name(id, &name),
+                Ok(Cmd::Order { id, order }) => game.order(id, order),
                 Ok(Cmd::Leave { id }) => game.leave(id),
                 Err(_) => break,
             }
@@ -9638,10 +9697,194 @@ mod tests {
         );
         assert!(left < -0.99, "the open side did not lean all the way");
         let want = (0.35 - LEAN_CLEAR) / LEAN_REACH;
-        assert!((right - want).abs() < 0.05, "the wall side leaned {right}, not {want}");
+        assert!(
+            (right - want).abs() < 0.05,
+            "the wall side leaned {right}, not {want}"
+        );
         assert!(moved < 0.6, "the feet went {moved} m");
         let x = shot.expect("no round");
         assert!(x > 2000.0 + 0.8 * right * LEAN_REACH && x < 2000.35);
+    }
+
+    /// A vehicle of `model` set down at `at` facing `heading`, in a slot of its own.
+    fn set_down(g: &mut Game, model: &'static str, at: Vec3, heading: f32) -> usize {
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        let slot = g.vehs.len();
+        g.spawn_vehicle(model, file, slot as u32 + 1, at, heading, false, None)
+            .unwrap()
+    }
+
+    #[test]
+    fn the_auto_shop_fixes_a_car_left_in_its_bay() {
+        // the owner, 2026-11-02: "an auto shop building, where we can drive in a car to get
+        // fixed". A jeep2 with its nose torn off, set down in the repair bay: within
+        // `REPAIR_TICKS` and a little it is whole again, and a driver in it still is.
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let shop = g.city.shop.clone().expect("an auto shop");
+        let bay = Vec3::new(
+            (shop.repair[0] + shop.repair[2]) / 2.0,
+            0.15,
+            (shop.repair[1] + shop.repair[3]) / 2.0,
+        );
+        let slot = set_down(&mut g, "jeep2", bay, 90.0);
+        for _ in 0..60 {
+            g.step();
+        }
+        for id in ["grille", "front_bumper", "headlight_l"] {
+            let p = g.vehs[slot]
+                .built
+                .panels
+                .iter_mut()
+                .find(|p| p.id == id)
+                .unwrap();
+            p.detach(&mut g.world);
+        }
+        g.vehs[slot].engine = 0.2;
+        g.enter_vehicle(0, slot).unwrap();
+        let lost = |g: &Game| {
+            g.vehs[slot]
+                .built
+                .panels
+                .iter()
+                .filter(|p| p.weld.is_none())
+                .count()
+        };
+        let before = lost(&g);
+        g.events.clear();
+        let mut fixed_at = None;
+        for t in 0..400 {
+            g.step();
+            if fixed_at.is_none() && g.events.iter().any(|e| e["k"] == "repaired") {
+                fixed_at = Some(t);
+            }
+        }
+        let after = lost(&g);
+        eprintln!(
+            "SHOP: {before} pieces off before, {after} after, fixed at tick {fixed_at:?}; engine {:.2}; driving {}",
+            g.vehs[slot].engine,
+            g.players[0].mode == Mode::Drive { veh: slot }
+        );
+        assert!(before >= 3 && after == 0, "not made new");
+        assert!(g.vehs[slot].engine > 0.99);
+        assert!(
+            g.players[0].mode == Mode::Drive { veh: slot },
+            "the driver was left out"
+        );
+    }
+
+    #[test]
+    fn the_terminal_builds_a_car_in_the_paint_you_pick() {
+        // "have a little computer or buttons or something to just have it build a new car /
+        // could be cool to customize colors as well". F by the terminal opens its menu; an
+        // order builds a sedan on the pad in the paint asked for; asked from across the shop,
+        // nothing.
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        g.join(tx);
+        let id = g.players[0].id;
+        let shop = g.city.shop.clone().expect("an auto shop");
+        let cid = g.players[0].character.unwrap();
+        let far = Vec3::new(shop.kiosk[0] - 8.0, 0.2, shop.kiosk[2] - 8.0);
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(far))
+            .unwrap();
+        g.step();
+        let n0 = g.vehs.len();
+        let order = |model: &str| shop::Order {
+            order: "build".into(),
+            model: Some(model.into()),
+            paint: Some("#1F5FBF".into()),
+        };
+        g.order(id, order("sedan"));
+        assert_eq!(g.vehs.len(), n0, "built from across the shop");
+        let near = Vec3::new(shop.kiosk[0], 0.2, shop.kiosk[2] - 1.0);
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(near))
+            .unwrap();
+        g.step();
+        while rx.try_recv().is_ok() {}
+        g.players[0].input.act += 1;
+        g.step();
+        let menu = std::iter::from_fn(|| rx.try_recv().ok()).any(|m| match m {
+            Out::Text(t) => t.contains("\"t\":\"shop\""),
+            _ => false,
+        });
+        g.order(id, order("sedan"));
+        for _ in 0..120 {
+            g.step();
+        }
+        assert_eq!(g.vehs.len(), n0 + 1, "no car built");
+        let v = &g.vehs[n0];
+        let (at, rot) = pose(&g.world, v.built.chassis).unwrap();
+        let pad = Vec3::from(shop.pad);
+        let painted = v
+            .objs
+            .iter()
+            .filter(|&&o| g.objs[o].parts[0].colour["hex"] == "#1f5fbf")
+            .count();
+        eprintln!(
+            "SHOP: menu {menu}; a {} {:.2} m from the pad, facing {:.0} degrees, upright {:.3}, {painted} pieces in the paint",
+            v.model,
+            (at - pad).with_y(0.0).length(),
+            (rot * Vec3::Z).x.atan2((rot * Vec3::Z).z).to_degrees(),
+            (rot * Vec3::Y).y
+        );
+        assert!(menu, "F by the terminal opened nothing");
+        assert!(v.model == "sedan" && painted >= 6);
+        assert!((at - pad).with_y(0.0).length() < 0.6 && (rot * Vec3::Y).y > 0.99);
+        // the pad holds the one just built: another order takes its place
+        g.order(id, order("jeep2"));
+        g.step();
+        assert_eq!(g.vehs.len(), n0 + 1);
+        assert_eq!(g.vehs[n0].model, "jeep2");
+    }
+
+    #[test]
+    fn the_drive_through_hands_you_a_cheeseburger() {
+        // "a mcdonalds restaurant with a drive thru, and have a character ... operating the
+        // drive thru and handing you a cheeseburger as you drive thru". A jeep stopped at
+        // the window, its driver in it: greeted, handed a cheeseburger (in their things), once
+        // a visit.
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let d = g.city.diner.clone().expect("a burger place");
+        let at = Vec3::new(
+            (d.serve[0] + d.serve[2]) / 2.0,
+            0.15,
+            (d.serve[1] + d.serve[3]) / 2.0,
+        );
+        let slot = set_down(&mut g, "jeep", at, 0.0);
+        for _ in 0..30 {
+            g.step();
+        }
+        g.enter_vehicle(0, slot).unwrap();
+        g.players[0].input.hb = true;
+        let mut said = Vec::new();
+        for _ in 0..400 {
+            g.step();
+            for e in g.events.iter().filter(|e| e["k"] == "say") {
+                said.push(e["text"].as_str().unwrap_or("").to_string());
+            }
+            g.events.clear();
+        }
+        let burgers = g.players[0]
+            .inventory
+            .iter()
+            .filter(|s| s.name == "cheeseburger")
+            .count();
+        eprintln!("DINER: {burgers} cheeseburger(s); said {said:?}");
+        assert_eq!(burgers, 1, "served {burgers} times on one visit");
+        assert!(said.len() >= 2);
     }
 
     #[test]

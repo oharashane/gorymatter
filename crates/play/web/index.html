@@ -17,6 +17,13 @@
 .inv-cell i{display:block;width:22px;height:22px;margin-bottom:3px;border:1px solid rgba(255,255,255,.15)}
 .inv-cell.thing{cursor:pointer}.inv-cell.thing:hover{border-color:#4fb8e8;color:#e8f6ff}
 .inv-cell small{color:#ffb050}
+.shop-models{display:flex;flex-wrap:wrap;gap:6px}.shop-models button,.shop-acts button{font:13px ui-monospace,Menlo,monospace;background:#11141e;color:#cfd6e6;border:1px solid #2a3350;padding:8px 12px;cursor:pointer}
+.shop-models button.on{border-color:#4fd8ff;color:#e8f6ff;background:#13283a}
+.shop-paints{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.shop-paints i{display:block;width:28px;height:28px;border:2px solid #232a3e;cursor:pointer}.shop-paints i.on{border-color:#fff}
+.shop-paints i.factory{background:repeating-linear-gradient(45deg,#2a2d38 0 6px,#3a3d48 6px 12px)}
+.shop-paints input{width:40px;height:32px;padding:0;border:0;background:none;cursor:pointer}
+.shop-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.shop-acts button:hover,.shop-models button:hover{border-color:#4fb8e8}
+.shop-acts button[disabled]{opacity:.4;cursor:default}
 :root {
   /* Layout: the city fills the screen; a name tag top left, a hint at the bottom, speed bottom right */
   --void: #000000;
@@ -75,6 +82,13 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   <div class="inv-head"><b>INVENTORY</b><span>E or Esc closes · click a thing to take it out</span></div>
   <div class="inv-label">CARRIED</div><div class="inv-row" id="inv-carried"></div>
   <div class="inv-label">PUT AWAY (3, then G) · CONTRAPTIONS KEPT (4, then G: taking one out builds a copy)</div><div class="inv-grid" id="inv-grid"></div>
+</div></div>
+<div class="inv" id="shop" hidden><div class="inv-box">
+  <div class="inv-head"><b>AUTO SHOP</b><span>F or Esc closes</span></div>
+  <div class="inv-label">A NEW ONE, BUILT ON THE PAD BY THE DOOR</div><div class="shop-models" id="shop-models"></div>
+  <div class="inv-label">ITS PAINT</div><div class="shop-paints" id="shop-paints"></div>
+  <div class="shop-acts"><button id="shop-build">Build it</button><button id="shop-paint">Paint the car in the repair bay</button></div>
+  <div class="inv-label" id="shop-bay"></div>
 </div></div>
 <div class="lock" id="lock"><div><b>Click to play</b><label class="who">your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="over your head"></label><span>Esc frees the mouse · H shows the help</span></div></div>
 <div class="hurt" id="hurt"></div>
@@ -152,6 +166,19 @@ defSlot('tyre', '#151515');
 defSlot('copwhite', '#cfcfcf');
 defSlot('copblack', '#1e1e1e');
 defSlot('hazard', '#8a8470', '#9a8a3a', '#d8a82a');
+// the auto shop and the burger place (D-36)
+defSlot('ceiling', '#4a4844', '#4a4844', '#5c5852');
+defSlot('shopwall', '#6e6c66', '#62665f', '#8a9488');
+defSlot('shopfloor', '#5f5d58', '#5f5d58', '#77736a');
+defSlot('tile', '#77736b', '#857c6a', '#c4bba4');
+defSlot('brick', '#6a4c42', '#7a4a3c', '#a05a44');
+defSlot('mcred', '#6a3c38', '#8e2a24', '#c8302a');
+defSlot('mcyellow', '#8a8262', '#a88a2a', '#e8b828');
+defSlot('counter', '#5a5650', '#6a5a48', '#9a7a58');
+defSlot('steel', '#6c6e72', '#6c6e72', '#9aa0a6');
+defSlot('booth', '#5a3c38', '#7a2e2a', '#b03a30');
+defSlot('tool', '#2e3034', '#2e3034', '#3a4048');
+defSlot('lift', '#8a7c40', '#9a7a2a', '#d0a428');
 const CA = ['#55534f', '#6c6a64', '#3e3d3a', '#7d776c', '#4b4945'];
 const CB = ['#6f4a45', '#4f5f6a', '#7a7350', '#5a6e58', '#7b5f72'];
 const CC = ['#a33a3a', '#2f6f8f', '#d4b13a', '#e8e0d0', '#4c7a4c'];
@@ -534,7 +561,8 @@ function buildCity(C) {
   bakeDone = false; killQueue.length = 0;
   // what casts the city lights' shadows: the walls and buildings
   const occ = [];
-  for (const p of C.parts) if (p.k === 'box') { const b = p.b; if (b[4] - b[1] >= 3 && Math.min(b[3] - b[0], b[5] - b[2]) >= 0.5) occ.push(b); }
+  // (and a ceiling, however thin: indoors the street lamps stay outside, D-36)
+  for (const p of C.parts) if (p.k === 'box') { const b = p.b; if ((b[4] - b[1] >= 3 && Math.min(b[3] - b[0], b[5] - b[2]) >= 0.5) || p.s === 'ceiling') occ.push(b); }
   grid = lightGrid(lights, occ);
   const st = emitStatic({ parts, lights }, grid);
   const nv = st.pos.length / 3;
@@ -610,6 +638,7 @@ function setColorMode(m) {
 
 // ---------------------------------------------------------------- things that move
 function colourOf(c) {
+  if (c && typeof c.hex === 'string' && /^#[0-9a-f]{6}$/i.test(c.hex)) return new T.Color(c.hex);
   if (c && c.s !== undefined) { const v = slots[S(c.s)][colorMode]; return new T.Color(v[0], v[1], v[2]); }
   return new T.Color(PALETTE[c && c.p] || 0x6a6a6a);
 }
@@ -1448,6 +1477,12 @@ function onEvent(e) {
   if (e.k === 'gun' && e.by === you) { haveGun = true; gunMag = e.mag; gunSpare = e.spare; pick(1); }
   if ((e.k === 'shot' || e.k === 'reloaded') && e.by === you) { gunMag = e.mag; gunSpare = e.spare; }
   if (e.k === 'shot') tracer(e.at, e.to);
+  // the auto shop and the drive-through (D-36)
+  const inIt = (veh) => { const q = playersAt().find((p) => p.id === you); return !!q && q.mode === 1 && q.veh === veh; };
+  if (e.k === 'repair' && inIt(e.veh)) flash(`fixing it… ${Math.round((e.done || 0) * 100)}%`);
+  if (e.k === 'repaired') { burst(sparks, e.at, 40, 3.5, [0, 1.5, 0], 1, SPARK, 0.5, 6, { size: 0.03 }); soundReload(); if (inIt(e.veh)) { flash('good as new'); flashUntil = performance.now() + 2500; } }
+  if (e.k === 'say') say(e.text, e.at);
+  if (e.k === 'burger' && e.by === you) { flash('a cheeseburger! it is in your things (E)'); flashUntil = performance.now() + 3500; }
   if (e.k === 'shot' && e.by === you) return; // heard at the click
   if (e.k === 'reload' && e.by === you) { reloadUntil = performance.now() + 1500; }
   if ((e.k === 'dry' || e.k === 'reload') && e.by === you) { if (e.k === 'reload') soundReload(); return; }
@@ -1806,10 +1841,15 @@ function connect() {
       buildSources(m.sources || []);
       for (const o of m.objs) addObj(o);
       build = m.build || '';
+      shopAt = m.city.shop || null; dinerAt = m.city.diner || null;
       $('meta').textContent = `seed ${m.city.seed}` + (build ? ` · build ${build}` : '');
     } else if (m.t === 'newer') {
       // a newer build is up (blue-green, D-33): N (or a click on the notice) switches to it
       newerBuild = m.build; $('newer').hidden = false;
+    } else if (m.t === 'shop') {
+      openShop(m);
+    } else if (m.t === 'said') {
+      flash(m.text); flashUntil = performance.now() + 3500;
     } else if (m.t === 'names') {
       names = new Map(Object.entries(m.names || {}).map(([k, v]) => [Number(k), String(v)]));
     } else if (m.t === 'objs') {
@@ -1923,6 +1963,65 @@ function renderInventory() {
   $('inv-grid').innerHTML = grid;
   for (const el of document.querySelectorAll('#inv-grid .thing')) el.addEventListener('click', () => { take = Number(el.dataset.i); takes++; });
 }
+// The auto shop's terminal (D-36): F at it opens this; pick a model and a paint, build it on
+// the pad, or paint the car standing in the repair bay. Driving into the bay and stopping
+// fixes the car by itself.
+const SHOP_PAINTS = ['#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#e8e8e8', '#7a7f87', '#202020'];
+let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null;
+function openShop(m) {
+  shopOpen = true; $('shop').hidden = false;
+  keys.clear(); grabbing = false; aiming = false;
+  if (document.exitPointerLock) document.exitPointerLock();
+  const models = m.models || [];
+  if (!models.some((x) => x[0] === shopModel) && models.length) shopModel = models[0][0];
+  $('shop-models').innerHTML = models.map(([id, name]) => `<button data-m="${id}" class="${id === shopModel ? 'on' : ''}">${name}</button>`).join('');
+  for (const b of document.querySelectorAll('#shop-models button')) b.addEventListener('click', () => { shopModel = b.dataset.m; for (const o of document.querySelectorAll('#shop-models button')) o.classList.toggle('on', o === b); });
+  const sw = (c) => `<i data-c="${c || ''}" class="${c ? '' : 'factory'}${c === shopPaint ? ' on' : ''}" title="${c || 'as it comes'}" style="${c ? `background:${c}` : ''}"></i>`;
+  $('shop-paints').innerHTML = sw(null) + SHOP_PAINTS.map(sw).join('') + `<input type="color" id="shop-own" value="${shopPaint || '#3fa0ff'}" title="a colour of your own">`;
+  const mark = () => { for (const o of document.querySelectorAll('#shop-paints i')) o.classList.toggle('on', (o.dataset.c || null) === shopPaint); };
+  for (const i of document.querySelectorAll('#shop-paints i')) i.addEventListener('click', () => { shopPaint = i.dataset.c || null; mark(); });
+  $('shop-own').addEventListener('input', (e) => { shopPaint = e.target.value; mark(); });
+  mark();
+  $('shop-paint').disabled = !m.bay;
+  $('shop-bay').textContent = m.bay ? `IN THE REPAIR BAY: THE ${String(m.bay).toUpperCase()}` : 'NOTHING IN THE REPAIR BAY: DRIVE IN AND STOP TO HAVE IT FIXED';
+}
+function closeShop() {
+  shopOpen = false; $('shop').hidden = true;
+  if (canvas.requestPointerLock) canvas.requestPointerLock();
+}
+function order(kind) {
+  if (!ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ order: kind, model: shopModel, paint: shopPaint }));
+  closeShop();
+}
+$('shop-build').addEventListener('click', () => order('build'));
+$('shop-paint').addEventListener('click', () => order('paint'));
+// What the one at the drive-through window says: a bubble over his head for a few seconds.
+const bubbles = [];
+function say(text, at) {
+  const c = document.createElement('canvas'); c.width = 768; c.height = 112;
+  const g = c.getContext('2d');
+  g.font = 'bold 34px ui-monospace, Menlo, Consolas, monospace';
+  const w = Math.min(752, g.measureText(text).width + 40);
+  g.fillStyle = 'rgba(250, 248, 240, 0.94)'; g.strokeStyle = '#111'; g.lineWidth = 4;
+  g.beginPath(); g.roundRect ? g.roundRect(384 - w / 2, 8, w, 76, 18) : g.rect(384 - w / 2, 8, w, 76); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(370, 82); g.lineTo(384, 106); g.lineTo(398, 82); g.closePath(); g.fill();
+  g.fillStyle = '#16181d'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 384, 47);
+  const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, depthTest: false }));
+  sp.renderOrder = 6; sp.position.set(at[0], at[1] + 0.45, at[2]);
+  scene.add(sp);
+  for (const b of bubbles.splice(0)) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); }
+  bubbles.push({ sp, until: performance.now() + 4000 });
+}
+function updateBubbles() {
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i];
+    if (performance.now() > b.until) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); bubbles.splice(i, 1); continue; }
+    const d = camera.position.distanceTo(b.sp.position);
+    const k = 0.32 * Math.min(Math.max(d / 5, 1), 6);
+    b.sp.scale.set(k * 6.9, k, 1);
+  }
+}
 let slot = 1, reloads = 0, aiming = false, haveGun = false, gunMag = 0, gunSpare = 0;
 const SLOTS = ['', 'hands', 'the sword', 'the gravity wand', 'the contraption wand (click: take it and all it touches; right: let go; R: carry frozen; wheel: nearer, farther; G: keep a template)', 'the connector wand (click, click: tie; right: rope or weld; wheel: reel; G: cut)', 'dark magic (to come)', 'world editing (to come)'];
 function pick(n) { slot = n; firstEnd = null; flash(`${n} · ${n === 1 && haveGun ? 'the pistol' : SLOTS[n]}`); }
@@ -1931,6 +2030,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyN' && newerBuild) { location.reload(); return; }
   if (e.code === 'Space' && meMode === 0) jumps++;
+  if (shopOpen) { if (e.code === 'KeyF' || e.code === 'Escape') closeShop(); keys.clear(); return; }
   if (e.code === 'KeyF') acts++;
   if (e.code === 'KeyE') toggleInventory();
   if (e.code === 'Escape' && invOpen) toggleInventory();
@@ -2591,6 +2691,7 @@ function render(dt) {
         if (d < 4.0 && (!best || d < best.d)) best = { d, v };
       });
       if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'police' ? 'police car' : best.v.model === 'jeep2' ? 'new jeep' : 'jeep')}`;
+      if (shopAt && Math.hypot(shopAt.kiosk[0] - me.feet[0], shopAt.kiosk[2] - me.feet[2]) < 2.2) text = "F · the auto shop's terminal";
       keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire · right: hurl / down the sights (slow; A D lean out) / the gravity wand: hold to charge a fling · G put away (wand) · R reload · Shift+1 2 3 colour';
       hopTrainer(me, dt);
     } else if (me.mode === 1) {
@@ -2608,6 +2709,7 @@ function render(dt) {
   // a camera placed by a test, for pictures of things up close
   if (camOverride) { camera.position.set(camOverride[0], camOverride[1], camOverride[2]); camera.lookAt(camOverride[3], camOverride[4], camOverride[5]); }
   updateSound(me, dt);
+  updateBubbles();
   updateParticles(dt);
   updateBooms(dt);
   updateBurning(dt);
@@ -2665,7 +2767,7 @@ camera.lookAt(0, 0, 0);
 resize();
 connect();
 requestAnimationFrame(frame);
-window.__play = { lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), cockpit: () => cockpit.visible, voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights] };
+window.__play = { shopOpen: () => shopOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), cockpit: () => cockpit.visible, voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights] };
 
 })();
 </script>

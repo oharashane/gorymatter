@@ -8,6 +8,9 @@
 use glam::{EulerRot, Quat, Vec3};
 use serde::Serialize;
 
+mod places;
+pub use places::{AutoShop, Diner};
+
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
 /// neon buzzes.
 pub const STEADY: u8 = 0;
@@ -308,6 +311,9 @@ pub struct City {
     pub crystal: Option<[f32; 3]>,
     pub tour: Option<Tour>,
     pub spawn: [f32; 3],
+    /// The auto shop and the burger place (D-36).
+    pub shop: Option<AutoShop>,
+    pub diner: Option<Diner>,
     #[serde(skip)]
     pub foot: Vec<[f32; 4]>,
     #[serde(skip)]
@@ -2488,6 +2494,16 @@ pub fn generate(seed: u32) -> City {
 
 /// The city of `seed` with the highway's corners banked `bank` degrees (0: level).
 pub fn generate_banked(seed: u32, bank: f32) -> City {
+    generate_with(seed, bank, true)
+}
+
+/// The block the auto shop and the burger place stand on (D-36): x0, z0, x1, z1.
+#[cfg_attr(not(test), allow(dead_code))]
+pub const PLACES_BLOCK: [f32; 4] = [-112.0, -30.0, -52.0, 30.0];
+
+/// The city of `seed`, its highway banked `bank` degrees, with the auto shop and the burger
+/// place (`places`) or with the lots their block had before them.
+pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     let mut g = Gen {
         r: Rng(seed),
         c: City {
@@ -2677,8 +2693,30 @@ pub fn generate_banked(seed: u32, bank: f32) -> City {
                 }
             }
             let lots = g.split([bx0, bz0, bx1, bz1], 0);
-            for lot in lots {
-                g.build_lot(lot, [bx0, bz0, bx1, bz1]);
+            if places && (bi, bj) == (0, 1) {
+                // the auto shop and the burger place (D-36), west across the street from
+                // where you start: the block's lots are still made, into a city thrown away,
+                // so the town's random numbers run on as they did and every other block is
+                // as it was
+                let kept = std::mem::replace(
+                    &mut g.c,
+                    City {
+                        emis: vec![Glow::default(); CHANNELS],
+                        halos: vec![Halos::default(); CHANNELS],
+                        ..City::default()
+                    },
+                );
+                for lot in lots {
+                    g.build_lot(lot, [bx0, bz0, bx1, bz1]);
+                }
+                g.c = kept;
+                let zm = (bz0 + bz1) / 2.0;
+                g.auto_shop([bx0, bz0, bx1, zm - 2.0]);
+                g.diner([bx0, zm, bx1, bz1]);
+            } else {
+                for lot in lots {
+                    g.build_lot(lot, [bx0, bz0, bx1, bz1]);
+                }
             }
         }
     }
@@ -3085,12 +3123,78 @@ mod tests {
 
     #[test]
     fn the_town_is_as_it_was() {
-        // the prints of seeds 1987 and 7 before the highway was built round the town
+        // the prints of seeds 1987 and 7 before the highway was built round the town: made
+        // without the auto shop and the burger place, exactly; with them, every block but
+        // theirs (D-36)
         for (seed, was) in [(1987, 0xe7bd_3e49_7ed6_c239u64), (7, 0xa700_9171_389c_a00a)] {
+            let plain = generate_with(seed, HW_BANK, false);
+            assert!(plain.town_parts > 0 && plain.parts.len() > plain.town_parts);
+            assert_eq!(town_print(&plain), was, "seed {seed}");
             let c = generate(seed);
-            assert!(c.town_parts > 0 && c.parts.len() > c.town_parts);
-            assert_eq!(town_print(&c), was, "seed {seed}");
+            assert!(c.shop.is_some() && c.diner.is_some());
+            // (and 2 m round it: the lights of the old block's signs hung 1.2 m out over its
+            // sidewalk)
+            let [x0, z0, x1, z1] = PLACES_BLOCK;
+            let round = [x0 - 2.0, z0 - 2.0, x1 + 2.0, z1 + 2.0];
+            assert_eq!(
+                town_print_outside(&c, round),
+                town_print_outside(&plain, round),
+                "seed {seed}: a block other than the shop's changed"
+            );
         }
+    }
+
+    /// The town's print, leaving out whatever stands inside `r` (x0, z0, x1, z1).
+    fn town_print_outside(c: &City, r: [f32; 4]) -> u64 {
+        let out = |x: f32, z: f32| !(x > r[0] && x < r[2] && z > r[1] && z < r[3]);
+        let np = if c.town_parts == 0 {
+            c.parts.len()
+        } else {
+            c.town_parts
+        };
+        let nl = if c.town_lights == 0 {
+            c.lights.len()
+        } else {
+            c.town_lights
+        };
+        let parts: Vec<&Part> = c.parts[..np]
+            .iter()
+            .filter(|p| match p {
+                Part::Box { b, .. } => out((b[0] + b[3]) / 2.0, (b[2] + b[5]) / 2.0),
+                Part::Rbox { c, .. } => out(c[0], c[2]),
+                Part::Quad { p0, u, v, .. } => {
+                    out(p0[0] + (u[0] + v[0]) / 2.0, p0[2] + (u[2] + v[2]) / 2.0)
+                }
+                Part::Cyl { x, z, .. } | Part::Cone { x, z, .. } | Part::Corner { x, z, .. } => {
+                    out(*x, *z)
+                }
+                Part::Surface { v, .. } => v.first().is_none_or(|p| out(p[0], p[2])),
+            })
+            .collect();
+        let lights: Vec<&Light> = c.lights[..nl].iter().filter(|l| out(l.x, l.z)).collect();
+        let text = format!(
+            "{}{}{:?}{:?}{:?}{:?}{:?}",
+            serde_json::to_string(&parts).unwrap(),
+            serde_json::to_string(&lights).unwrap(),
+            c.cars
+                .iter()
+                .filter(|k| out(k.at.x, k.at.z))
+                .map(|k| (k.at, k.yaw, &k.slot))
+                .collect::<Vec<_>>(),
+            c.wrecks
+                .iter()
+                .filter(|w| out(w.0.x, w.0.z))
+                .collect::<Vec<_>>(),
+            c.crates,
+            c.parked
+                .iter()
+                .map(|p| (p.model, p.at, p.heading))
+                .collect::<Vec<_>>(),
+            c.spawn,
+        );
+        text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+            (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)
+        })
     }
 
     #[test]

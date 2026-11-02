@@ -898,3 +898,47 @@ have some kick back".
   (the muzzle climbs), the rest eases back over about 0.2 s. Where you look is sent with the
   kick in it, so a quick second round goes where the view was thrown. The gun jumps 7 cm back
   and up in the hand and its slide comes back 3 cm.
+
+## D-36 — An auto shop and a burger place with a drive-through, west across from the start (2026-11-02)
+
+The owner: "i feel like we need an auto shop building, where we can drive in a car to get
+fixed, and also have a little computer or buttons or something to just have it build a new
+car / could be cool to customize colors as well"; "can we also add a mcdonalds restaurant with
+a drive thru, and have a character that looks like donald trump operating the drive thru and
+handing you a cheeseburger as you drive thru"; "can were work on some building interiors too?"
+
+- **Where**: the block west across the street from where you start (x −112 to −52, z −30 to
+  30): the auto shop on its south half, the burger place on its north, both facing the street.
+  The block's lots are still made, into a city thrown away, so the town's random numbers run on
+  and every other block is as it was (the test: made without them, the town's print as before;
+  with them, the same outside that block and 2 m round it).
+- **Real insides**: walls 0.5 m thick with real openings (doors, glazed windows, the
+  drive-through's open window), a ceiling the page throws lamp shadows with (`ceiling`), lights
+  inside. The auto shop: a big door to the street, two bays (repair, striped yellow; the pad,
+  white), a lift's posts, a workbench under a tool board, drums, tyres, a fenced yard. The burger
+  place: brick under a red band and a yellow line, a tiled floor, a counter with tills under
+  lit menus, a kitchen behind (a glowing grill and fryer, a fridge), tables and stools, the
+  name on the front and over the drive-through, the arches on a post by the street.
+- **The repair bay**: a vehicle stopped in it (under 0.6 m/s) is held by its brakes and made
+  new after 2.5 s, its driver still in it, the pieces it lost back on, its fire out. "fixing
+  it… n%" on the driver's screen.
+- **The terminal** by the door: F opens its menu (to you alone): a model (jeep, the v2 jeep, the
+  sedan, the police car, the motorbike), a paint (eleven, "as it comes", or any colour of your
+  own), "Build it" builds it on the pad facing out of the door; "Paint the car in the repair bay"
+  repaints (and fixes) the one standing there. A car the terminal built still on the pad is
+  taken away for the next; six built at most (the oldest nobody is in goes). A paint of your
+  own is `#rrggbb`, checked on the server, and goes on a car's paint panels and on whatever is
+  in the body's own colour (a jeep's olive, a bike's maroon) and its sheet bonnet.
+- **The drive-through**: the lane runs in from the street, round the building's back past the
+  window and out, the building on the driver's left (the window at the driver's elbow). A car
+  slower than 4 m/s at the window with someone driving is greeted, and handed a cheeseburger
+  (a bun, a patty, cheese and a top on one body) into the driver's things (E), once a visit;
+  his words over his head in a bubble.
+- **The one at the window** is a caricature drawn of boxes: a big man in a dark suit, a long red
+  tie, a swoop of yellow hair. He is posed by hand (`Obj.fixed`), not a body: bullets, cars
+  and the wand pass through him and nothing hurts him; he is not something to shoot. What he
+  says is about cheeseburgers, never politics.
+- Measured in tests: a jeep2 with three pieces torn off, its driver in it, stopped in the bay:
+  whole at 1.8 s with its driver still in; an order at the terminal: a sedan 0.00 m from the
+  pad, facing out, 13 pieces in the paint; from across the shop, nothing; a jeep stopped at the
+  window: greeted, one cheeseburger in 400 ticks.
