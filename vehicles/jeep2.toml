@@ -145,7 +145,8 @@ crush = [0.35, 4000]
 # the bonnet: one sheet of metal (D-32) rather than two rigid halves, 11 points across and 10
 # along, crowned 3 cm across and 3.5 along; held along its back edge by the tub (the cowl)
 # and along its front by the grille. The grille pushed back folds it up, and it keeps the
-# fold it took.
+# fold it took. The air pushes on it (D-45); folded up far enough, its holds are sprung and
+# the wind tears it away whole (`breaks`: what its holds carry in a crash).
 [[sheet]]
 id = "bonnet"
 x = [-0.55, 0.55]
@@ -156,6 +157,9 @@ points = [11, 10]
 mass = 16
 back = "chassis"
 front = "grille"
+air = 1.2
+breaks = 20000
+sprung = [0.25, 110]
 
 # --- the tub ---
 [[panel]]

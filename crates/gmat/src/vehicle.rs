@@ -115,6 +115,17 @@ pub struct SheetSpec {
     /// Its ribs' give (m/N), as a bonnet's inner frame: none if not given.
     #[serde(default)]
     pub rib: Option<f32>,
+    /// The air on it (D-45): each triangle of it a plate in the wind, as a panel's `air`.
+    #[serde(default)]
+    pub air: f32,
+    /// What its holds carry before they let go, N (D-45), as a panel's `breaks`: held until
+    /// the panels holding it come off if not given. Judged on the force they carry, averaged
+    /// over the vehicle's `weld_window`.
+    #[serde(default)]
+    pub breaks: Option<f32>,
+    /// Its holds once it has been folded up, as a panel's `sprung` (D-45).
+    #[serde(default)]
+    pub sprung: Option<[f32; 2]>,
     #[serde(default = "olive")]
     pub colour: String,
 }
@@ -126,6 +137,116 @@ pub struct SheetBody {
     pub spec: SheetSpec,
     pub sheet: Option<crate::sheet::Sheet>,
     made: bool,
+    /// Its points as made, in the chassis's frame, and how far it has been folded up from
+    /// that (m: the most any point of the shape it was last set in stands above where it was
+    /// made), which weakens its holds (`spec.sprung`).
+    built: Vec<Vec3>,
+    pub rise: f32,
+    /// Its free points' momentum just before the step (kg·m/s) and their mass, to read what
+    /// its holds carried through the step; the last forces read, newest last.
+    before: Option<(Vec3, f32)>,
+    recent: std::collections::VecDeque<f32>,
+    window: usize,
+    /// The air's push on its free points this step (N), and the last pulls on its holds.
+    pub air_now: Vec3,
+    pulls: std::collections::VecDeque<f32>,
+}
+
+impl SheetBody {
+    /// What its holds carried over the last weld window, averaged (N), and the air's pull on
+    /// them (N, D-45).
+    pub fn load(&self) -> (f32, f32) {
+        let n = self.window.max(1) as f32;
+        (
+            self.recent.iter().sum::<f32>() / n,
+            self.pulls.iter().sum::<f32>() / n,
+        )
+    }
+}
+
+/// Air's density at sea level, kg/m³.
+pub const AIR: f32 = 1.225;
+
+/// A hold's rating once its panel has been folded up `rise` m (D-45): `breaks` whole;
+/// `sprung = [at, held]` from `at` m up; between, falling by the same share for each
+/// centimetre (geometrically from `breaks` to `held`).
+pub fn sprung_hold(breaks: f32, sprung: Option<[f32; 2]>, rise: f32) -> f32 {
+    match sprung {
+        Some([at, held]) if rise > 0.0 && at > 0.0 && held < breaks => {
+            breaks * (held / breaks).powf((rise / at).min(1.0))
+        }
+        _ => breaks,
+    }
+}
+
+/// The air on a plate (D-45): `area` m² square to `normal` (unit), moving at `vel` m/s
+/// through still air, pushed square to itself by the dynamic pressure times `cd` times the
+/// share of its face square to the wind (N).
+pub fn plate_force(normal: Vec3, area: f32, vel: Vec3, cd: f32) -> Vec3 {
+    let wind = -vel;
+    let speed = wind.length();
+    if speed < 1e-3 {
+        return Vec3::ZERO;
+    }
+    0.5 * AIR * cd * area * speed * normal.dot(wind) * normal
+}
+
+/// The air on a sheet (D-45): each triangle a plate in the wind of its points' motion, its
+/// push shared among its three points; a held point's share is its holder's, not added.
+fn blow_sheet(world: &mut PhysicsWorld, sheet: &crate::sheet::Sheet, cd: f32, dt: f32) -> Vec3 {
+    let Ok(sb) = world.soft_body(sheet.body) else {
+        return Vec3::ZERO;
+    };
+    let vs = sb.vertices();
+    drop(sb);
+    let at = |i: u32| {
+        let p = vs[i as usize].position;
+        Vec3::new(p.x as f32, p.y as f32, p.z as f32)
+    };
+    let mut dv = vec![Vec3::ZERO; vs.len()];
+    let mut on_free = Vec3::ZERO;
+    for f in &sheet.faces {
+        let (a, b, c) = (at(f[0]), at(f[1]), at(f[2]));
+        let cross = (b - a).cross(c - a);
+        let area = 0.5 * cross.length();
+        if area < 1e-6 {
+            continue;
+        }
+        let vel = f
+            .iter()
+            .map(|&i| Vec3::from(vs[i as usize].velocity))
+            .sum::<Vec3>()
+            / 3.0;
+        let push = plate_force(cross / (2.0 * area), area, vel, cd) / 3.0;
+        for &i in f {
+            dv[i as usize] += push * vs[i as usize].inverse_mass * dt;
+            if vs[i as usize].inverse_mass > 0.0 {
+                on_free += push;
+            }
+        }
+    }
+    if let Ok(mut sm) = world.soft_body_mut(sheet.body) {
+        for (i, (d, v)) in dv.iter().zip(&vs).enumerate() {
+            if v.inverse_mass > 0.0 && *d != Vec3::ZERO {
+                let _ = sm.set_vertex_velocity(i as u32, (Vec3::from(v.velocity) + *d).into());
+            }
+        }
+    }
+    on_free
+}
+
+/// A sheet's free points' momentum (kg·m/s) and mass (kg); none when nothing holds it.
+fn free_momentum(world: &PhysicsWorld, sheet: &crate::sheet::Sheet) -> Option<(Vec3, f32)> {
+    if sheet.held.is_empty() {
+        return None;
+    }
+    let sb = world.soft_body(sheet.body).ok()?;
+    let (mut p, mut m) = (Vec3::ZERO, 0.0);
+    for v in sb.vertices().iter().filter(|v| v.inverse_mass > 0.0) {
+        p += Vec3::from(v.velocity) / v.inverse_mass;
+        m += 1.0 / v.inverse_mass;
+    }
+    Some((p, m))
 }
 
 /// Its sheets are made once it has stood still (chassis slower than 0.05 m/s and 0.05 rad/s)
@@ -278,6 +399,21 @@ pub struct Panel {
     /// default): a rider's legs take a landing, so it is thrown by a crash, not a jump (D-30).
     #[serde(default)]
     pub soak: f32,
+    /// The air on it (D-45): its broadest face a plate in the wind of its own motion, pushed
+    /// square to itself by the dynamic pressure times this coefficient (a flat plate's drag
+    /// face on) times the share of its face square to the wind, at a quarter of its chord
+    /// ahead of its middle when the wind runs along it. On or torn off. None if 0 (the
+    /// default).
+    #[serde(default)]
+    pub air: f32,
+    /// Its hold once folded up (D-45): `[rise, newtons]`. Folded up `rise` m or more above
+    /// where it was built (its latch sprung, its hinges bent), the air's pull on what hangs
+    /// on its mount tears it off past `newtons`; less folded, past a hold between that and its
+    /// `breaks`, the same share less for each centimetre. Its weight and a crash's blow are
+    /// judged against its `breaks` as before. The fold is read when it lies still against its
+    /// car. None by default.
+    #[serde(default)]
+    pub sprung: Option<[f32; 2]>,
     #[serde(default = "olive")]
     pub colour: String,
 }
@@ -337,13 +473,16 @@ pub struct Bend {
 }
 
 /// A point `at` (against the chassis's centre) of a panel held to the earlier panel `to`,
-/// free to turn about it, until `breaks` newtons pull on it.
+/// free to turn about it, until `breaks` newtons pull on it; `sprung` as a panel's, by how far
+/// its panel has been folded up (a bonnet's latch).
 #[derive(Debug, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Pin {
     pub to: String,
     pub at: [f32; 3],
     pub breaks: f32,
+    #[serde(default)]
+    pub sprung: Option<[f32; 2]>,
 }
 
 fn car() -> String {
@@ -557,6 +696,27 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
                 &mut errors,
             );
         }
+        if !(p.air >= 0.0 && p.air <= 3.0) {
+            errors.push(format!("panel {}.air: a coefficient, 0 to 3", p.id));
+        }
+        let sprung = |what: &str, s: Option<[f32; 2]>, breaks: f32, errors: &mut Vec<String>| {
+            if let Some([rise, held]) = s {
+                if !(rise > 0.0 && rise <= 1.0 && held > 0.0 && held < breaks) {
+                    errors.push(format!(
+                        "{what}.sprung: [rise 0 to 1 m, newtons above 0 and below its breaks]"
+                    ));
+                }
+            }
+        };
+        sprung(&format!("panel {}", p.id), p.sprung, p.breaks, &mut errors);
+        if let Some(pin) = &p.pin {
+            sprung(
+                &format!("panel {}.pin", p.id),
+                pin.sprung,
+                pin.breaks,
+                &mut errors,
+            );
+        }
         if let Some([travel, force]) = p.crush {
             if !(travel > 0.0 && travel <= 1.0 && force > 0.0) {
                 errors.push(format!(
@@ -578,6 +738,28 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
             ));
         }
     }
+    for sh in &v.sheets {
+        if !(sh.air >= 0.0 && sh.air <= 3.0) {
+            errors.push(format!("sheet {}.air: a coefficient, 0 to 3", sh.id));
+        }
+        match (sh.breaks, sh.sprung) {
+            (Some(b), _) if !(b > 0.0) => {
+                errors.push(format!("sheet {}.breaks must be positive", sh.id));
+            }
+            (None, Some(_)) => {
+                errors.push(format!("sheet {}.sprung: needs its breaks", sh.id));
+            }
+            (Some(b), Some([rise, held]))
+                if !(rise > 0.0 && rise <= 1.0 && held > 0.0 && held < b) =>
+            {
+                errors.push(format!(
+                    "sheet {}.sprung: [rise 0 to 1 m, newtons above 0 and below its breaks]",
+                    sh.id
+                ));
+            }
+            _ => {}
+        }
+    }
     if errors.is_empty() {
         Ok(v)
     } else {
@@ -597,9 +779,11 @@ pub enum Mount {
     Bend(ConstraintId<SixDofConstraint>),
 }
 
-/// A hold besides a panel's mount (a hinge's latch, a pin), its rating and its last forces.
+/// A hold besides a panel's mount (a hinge's latch, a pin), what it holds the panel to, its
+/// rating and its last forces.
 pub struct Hold<C> {
     pub joint: ConstraintId<C>,
+    pub to: BodyId,
     breaks: f32,
     recent: std::collections::VecDeque<f32>,
 }
@@ -668,6 +852,51 @@ pub struct PanelBody {
     /// A bending mount (a frame's end): welded until the torque on it passes its rating,
     /// then bending under friction, welded again where it stopped (D-32).
     pub bend_hold: Option<BendHold>,
+    /// Its box's half extents, and the air on it (D-45): its `air`, and its broadest face in
+    /// its own frame (the normal, the two ways along it, their half lengths).
+    pub half: Vec3,
+    pub air: f32,
+    plate: (Vec3, [Vec3; 2], [f32; 2]),
+    /// How far it has been folded up (m: the most a corner stands above where it was built,
+    /// in the chassis's frame, read once it has lain still against its car for `FOLD_SETTLES`
+    /// ticks; it only grows), its corners as built in that frame, and its mount's and pin's
+    /// holds once sprung (D-45). Empty corners when it has no sprung hold.
+    pub rise: f32,
+    built: Vec<Vec3>,
+    rise_still: u32,
+    sprung: Option<[f32; 2]>,
+    pin_sprung: Option<[f32; 2]>,
+    /// The air's push on it this step (N), and the air's pull on its mount's and its pin's
+    /// sprung holds over the weld window, newest last (D-45).
+    pub air_now: Vec3,
+    pulls: std::collections::VecDeque<f32>,
+    pin_pulls: std::collections::VecDeque<f32>,
+}
+
+/// A panel with a sprung hold (D-45) moving against its car slower than this (m/s, and rad/s
+/// turning) for `FOLD_SETTLES` ticks has its fold read: what a crash left, not a flap.
+const FOLD_STILL: f32 = 0.05;
+const FOLD_SETTLES: u32 = 10;
+
+/// A box's eight corners about its middle.
+fn corners(half: Vec3) -> [Vec3; 8] {
+    std::array::from_fn(|k| {
+        Vec3::new(
+            if k & 1 == 0 { -half.x } else { half.x },
+            if k & 2 == 0 { -half.y } else { half.y },
+            if k & 4 == 0 { -half.z } else { half.z },
+        )
+    })
+}
+
+/// A box's broadest face: its normal (the box's thinnest way), the two ways along it and their
+/// half lengths.
+fn plate_of(half: Vec3) -> (Vec3, [Vec3; 2], [f32; 2]) {
+    let axes = [Vec3::X, Vec3::Y, Vec3::Z];
+    let h = half.to_array();
+    let thin = (0..3).min_by(|&a, &b| h[a].total_cmp(&h[b])).unwrap_or(1);
+    let (a, b) = ((thin + 1) % 3, (thin + 2) % 3);
+    (axes[thin], [axes[a], axes[b]], [h[a], h[b]])
 }
 
 /// A bend held rigid between bends. Held only by its friction, a frame's end crept with
@@ -812,6 +1041,32 @@ impl PanelBody {
         Some(base.inverse() * own * self.rest.inverse())
     }
 
+    /// What its mount carried over the last weld window, averaged (force N, torque N·m), its
+    /// pin's force (N), and the air's pull on its sprung holds (N, the more pulled of its
+    /// mount and pin), as `break_welds` judges them.
+    pub fn load(&self) -> (f32, f32, f32, f32) {
+        let n = self.window.max(1) as f32;
+        (
+            self.recent.iter().map(|r| r.0).sum::<f32>() / n,
+            self.recent.iter().map(|r| r.1).sum::<f32>() / n,
+            self.pin
+                .as_ref()
+                .map_or(0.0, |h| h.recent.iter().sum::<f32>() / n),
+            (self.pulls.iter().sum::<f32>() / n).max(self.pin_pulls.iter().sum::<f32>() / n),
+        )
+    }
+
+    /// What its mount (and its pin) hold against the air's pull now, by how far it has been
+    /// folded (N, D-45; its `breaks` when it has no sprung hold).
+    pub fn sprung_holds(&self) -> (f32, f32) {
+        (
+            sprung_hold(self.breaks, self.sprung, self.rise),
+            self.pin.as_ref().map_or(f32::INFINITY, |h| {
+                sprung_hold(h.breaks, self.pin_sprung, self.rise)
+            }),
+        )
+    }
+
     /// How far its hinge has turned from where it started, radians (0 for any other mount).
     pub fn turned(&self, world: &PhysicsWorld) -> f32 {
         match self.weld {
@@ -889,6 +1144,10 @@ pub struct Built {
     pub collision: CollisionGroup,
     pub age: u32,
     pub still: u32,
+    /// Each sprung hold (a panel, and whether its pin) and the panels that would come away
+    /// if it let go, worked out for the links its panels had then (D-45): again when they
+    /// change.
+    hanging: (Vec<(usize, bool)>, Vec<((usize, bool), Vec<usize>)>),
 }
 
 /// Puts the vehicle on the ground at `at` (the point under the chassis's centre), facing
@@ -1144,6 +1403,7 @@ pub fn spawn(
                         body,
                         &PointConstraintSettings::new(RVec3::new(at.x, at.y, at.z)),
                     )?,
+                    to,
                     breaks: pin.breaks,
                     recent: std::collections::VecDeque::new(),
                 })
@@ -1198,6 +1458,25 @@ pub fn spawn(
                     still: 0,
                 })
             }),
+            half,
+            air: p.air,
+            plate: plate_of(half),
+            rise: 0.0,
+            built: if p.sprung.is_some() || p.pin.as_ref().is_some_and(|q| q.sprung.is_some()) {
+                let tilt = Quat::from_euler(glam::EulerRot::XYZ, tx, ty, tz);
+                corners(half)
+                    .iter()
+                    .map(|&c| Vec3::from(p.at) + tilt * c)
+                    .collect()
+            } else {
+                Vec::new()
+            },
+            rise_still: 0,
+            sprung: p.sprung,
+            pin_sprung: p.pin.as_ref().and_then(|q| q.sprung),
+            air_now: Vec3::ZERO,
+            pulls: std::collections::VecDeque::new(),
+            pin_pulls: std::collections::VecDeque::new(),
         });
     }
     let wheel_handles = (0..if bike { 2 } else { 4 })
@@ -1232,11 +1511,19 @@ pub fn spawn(
                 spec: spec.clone(),
                 sheet: None,
                 made: false,
+                built: Vec::new(),
+                rise: 0.0,
+                before: None,
+                recent: std::collections::VecDeque::new(),
+                window: ((file.weld_window / DT).round() as usize).max(1),
+                air_now: Vec3::ZERO,
+                pulls: std::collections::VecDeque::new(),
             })
             .collect(),
         collision,
         age: 0,
         still: 0,
+        hanging: (Vec::new(), Vec::new()),
     })
 }
 
@@ -1264,7 +1551,17 @@ impl Built {
                 .iter()
                 .map(|s| self.make_sheet(world, &s.spec))
                 .collect();
+            let frame = world
+                .body(self.chassis)
+                .map(|b| (Vec3::from(b.position()), Quat::from(b.rotation())));
             for (s, m) in self.sheets.iter_mut().zip(made) {
+                if let (Some(sh), Ok((cp, cr))) = (&m, frame) {
+                    s.built = sh
+                        .points(world)
+                        .iter()
+                        .map(|&q| cr.inverse() * (q - cp))
+                        .collect();
+                }
                 s.sheet = m;
             }
         }
@@ -1275,6 +1572,10 @@ impl Built {
             .map(|p| p.body)
             .collect();
         let tick = self.age;
+        let frame = world
+            .body(self.chassis)
+            .map(|b| (Vec3::from(b.position()), Quat::from(b.rotation())))
+            .ok();
         for s in self.sheets.iter_mut() {
             let Some(sheet) = s.sheet.as_mut() else {
                 continue;
@@ -1287,8 +1588,68 @@ impl Built {
                 let (off, _) = sheet.strain(world);
                 if !off.is_finite() || off > SHEET_LOST {
                     sheet.reset(world);
-                } else {
-                    sheet.settle(world, SHEET_YIELD, SHEET_STILL);
+                } else if sheet.settle(world, SHEET_YIELD, SHEET_STILL) {
+                    // set in a new shape: how far that stands above the shape it was made in
+                    if let Some((cp, cr)) = frame {
+                        let pts = sheet.points(world);
+                        if pts.len() == s.built.len() {
+                            let up = pts
+                                .iter()
+                                .zip(&s.built)
+                                .map(|(&q, b)| (cr.inverse() * (q - cp)).y - b.y)
+                                .fold(0.0, f32::max);
+                            s.rise = s.rise.max(up);
+                        }
+                    }
+                }
+            }
+            s.air_now = if s.spec.air > 0.0 {
+                blow_sheet(world, sheet, s.spec.air, dt)
+            } else {
+                Vec3::ZERO
+            };
+            s.before = free_momentum(world, sheet);
+        }
+    }
+
+    /// The air on the panels that feel it (D-45), before a step: each one's broadest face a
+    /// plate in the wind of its own motion through still air, pushed square to itself at a
+    /// quarter of its chord ahead of its middle as far as the wind runs along it (so a plate
+    /// let go tumbles, as a flat thing thrown does), by the wind there.
+    pub fn blow(&mut self, world: &mut PhysicsWorld) {
+        for p in self.panels.iter_mut().filter(|p| p.air > 0.0) {
+            p.air_now = Vec3::ZERO;
+            let Ok(b) = world.body(p.body) else {
+                continue;
+            };
+            let (pos, rot) = (Vec3::from(b.position()), Quat::from(b.rotation()));
+            let (v, w) = (
+                Vec3::from(b.linear_velocity()),
+                Vec3::from(b.angular_velocity()),
+            );
+            let speed = v.length();
+            if speed < 0.5 {
+                continue;
+            }
+            let (n, ways, halves) = p.plate;
+            let n = rot * n;
+            let along = -v - n * n.dot(-v);
+            let lead = if along.length() > 1e-3 * speed {
+                let e = -along.normalize();
+                let chord = 2.0
+                    * (e.dot(rot * ways[0]).abs() * halves[0]
+                        + e.dot(rot * ways[1]).abs() * halves[1]);
+                e * 0.25 * chord * (along.length() / speed)
+            } else {
+                Vec3::ZERO
+            };
+            let f = plate_force(n, 4.0 * halves[0] * halves[1], v + w.cross(lead), p.air);
+            let at = pos + lead;
+            if let Ok(mut b) = world.body_mut(p.body) {
+                if b.add_force_at_point(f.into(), RVec3::new(at.x, at.y, at.z))
+                    .is_ok()
+                {
+                    p.air_now = f;
                 }
             }
         }
@@ -1357,6 +1718,99 @@ impl Built {
         .ok()
     }
 
+    /// Which of its panels are still held to it: joined to the chassis through mounts and
+    /// pins, either way along each (a bonnet half whose hinge tore, still hinged to the other
+    /// half and that pinned to the grille, is on; both halves loose together are off).
+    pub fn on_car(&self) -> Vec<bool> {
+        let held = self.reach(None);
+        self.panels.iter().map(|p| held.contains(&p.body)).collect()
+    }
+
+    /// Its panels' links to what holds them: (panel, a pin rather than its mount, the two
+    /// bodies).
+    fn links(&self) -> Vec<(usize, bool, BodyId, BodyId)> {
+        self.panels
+            .iter()
+            .enumerate()
+            .flat_map(|(i, p)| {
+                let mount = p.weld.map(|_| (i, false, p.body, p.base));
+                let pin = p.pin.as_ref().map(|h| (i, true, p.body, h.to));
+                mount.into_iter().chain(pin)
+            })
+            .collect()
+    }
+
+    /// The bodies joined to the chassis through its panels' links, either way along each,
+    /// leaving out the link `skip` (a panel and whether its pin).
+    fn reach(&self, skip: Option<(usize, bool)>) -> Vec<BodyId> {
+        let links: Vec<(BodyId, BodyId)> = self
+            .links()
+            .into_iter()
+            .filter(|&(i, pin, ..)| skip != Some((i, pin)))
+            .map(|(.., a, b)| (a, b))
+            .collect();
+        let mut held = vec![self.chassis];
+        loop {
+            let more: Vec<BodyId> = links
+                .iter()
+                .filter_map(|&(a, b)| match (held.contains(&a), held.contains(&b)) {
+                    (true, false) => Some(b),
+                    (false, true) => Some(a),
+                    _ => None,
+                })
+                .collect();
+            if more.is_empty() {
+                break;
+            }
+            held.extend(more);
+        }
+        held
+    }
+
+    /// The air on panel `i` and on the panels still on it, and on theirs (N, D-45).
+    fn carried(&self, i: usize) -> Vec3 {
+        let body = self.panels[i].body;
+        self.panels[i].air_now
+            + (i + 1..self.panels.len())
+                .filter(|&j| self.panels[j].weld.is_some() && self.panels[j].base == body)
+                .map(|j| self.carried(j))
+                .sum::<Vec3>()
+    }
+
+    /// What hangs on each sprung hold (D-45): the panels that would come away if it let go,
+    /// worked out again only when its panels' links have changed.
+    fn hanging(&mut self) -> &[((usize, bool), Vec<usize>)] {
+        let present: Vec<(usize, bool)> =
+            self.links().iter().map(|&(i, pin, ..)| (i, pin)).collect();
+        if present != self.hanging.0 {
+            let on = self.reach(None);
+            let sets = present
+                .iter()
+                .copied()
+                .filter(|&(i, pin)| {
+                    let p = &self.panels[i];
+                    if pin {
+                        p.pin_sprung.is_some()
+                    } else {
+                        p.sprung.is_some()
+                    }
+                })
+                .map(|hold| {
+                    let without = self.reach(Some(hold));
+                    let off = (0..self.panels.len())
+                        .filter(|&j| {
+                            let b = self.panels[j].body;
+                            on.contains(&b) && !without.contains(&b)
+                        })
+                        .collect();
+                    (hold, off)
+                })
+                .collect();
+            self.hanging = (present, sets);
+        }
+        &self.hanging.1
+    }
+
     /// Takes its sheets out of the world.
     pub fn remove_sheets(&mut self, world: &mut PhysicsWorld) {
         for s in self.sheets.iter_mut() {
@@ -1421,8 +1875,8 @@ impl Built {
         )
     }
 
-    /// Before a step: the driver holds its speed, if it was given one, and a bike's rider
-    /// steers. The speed by throttle in proportion to how far under it the vehicle is, and
+    /// Before a step: the air on its panels (`blow`, D-45); the driver holds its speed, if
+    /// it was given one, and a bike's rider steers. The speed by throttle in proportion to how far under it the vehicle is, and
     /// by brake once it is well over. The steering into the lean, as much as holds the bike up in a
     /// turn at that lean (the sideways pull of the turn, v²/R, against gravity's g·tan lean),
     /// plus more for leaning past the lean it wants and for falling further, and less for
@@ -1431,6 +1885,8 @@ impl Built {
     /// missing it makes up over a second or so, as a rider feels the bike out. Its hands
     /// move the bars in a few hundredths of a second, no faster.
     pub fn ride(&mut self, world: &mut PhysicsWorld) {
+        // (the air on its panels, D-45: before every step, as this is)
+        self.blow(world);
         if self.rider.is_some() && !self.ridden() {
             // Thrown off: its hands are off the bars and the throttle snaps shut.
             self.send(world, DriverInput::default());
@@ -1572,12 +2028,89 @@ impl Built {
                 _ => {}
             }
         }
+        // how far each panel with a sprung hold has been folded up (D-45), read while it lies
+        // still against its car: what a crash left, not the crash's own flap
+        if let Ok(c) = world.body(self.chassis) {
+            let (cp, cr) = (Vec3::from(c.position()), Quat::from(c.rotation()));
+            let (cv, cw) = (
+                Vec3::from(c.linear_velocity()),
+                Vec3::from(c.angular_velocity()),
+            );
+            for p in self
+                .panels
+                .iter_mut()
+                .filter(|p| !p.built.is_empty() && p.weld.is_some())
+            {
+                let Ok(b) = world.body(p.body) else {
+                    continue;
+                };
+                let (pp, pr) = (Vec3::from(b.position()), Quat::from(b.rotation()));
+                let slide = Vec3::from(b.linear_velocity()) - (cv + cw.cross(pp - cp));
+                let spin = Vec3::from(b.angular_velocity()) - cw;
+                p.rise_still = if slide.length() < FOLD_STILL && spin.length() < FOLD_STILL {
+                    p.rise_still + 1
+                } else {
+                    0
+                };
+                if p.rise_still >= FOLD_SETTLES {
+                    let up = corners(p.half)
+                        .iter()
+                        .zip(&p.built)
+                        .map(|(&k, b)| (cr.inverse() * (pp + pr * k - cp)).y - b.y)
+                        .fold(0.0, f32::max);
+                    p.rise = p.rise.max(up);
+                }
+            }
+        }
+        // the air's pull on each sprung hold, its mount's and its pin's (D-45): on all that
+        // would come away if it let go; when nothing would (a bonnet's hinge and its latch
+        // share its load in a loop), on its panel and the panels that carries
+        let mut pulls = vec![(0.0f32, 0.0f32); self.panels.len()];
+        if self.panels.iter().any(|p| p.air_now != Vec3::ZERO) {
+            let hanging = self.hanging().to_vec();
+            for ((i, pin), off) in hanging {
+                let pull = if off.is_empty() {
+                    self.carried(i).length()
+                } else {
+                    off.iter()
+                        .map(|&j| self.panels[j].air_now)
+                        .sum::<Vec3>()
+                        .length()
+                };
+                if pin {
+                    pulls[i].1 = pull;
+                } else {
+                    pulls[i].0 = pull;
+                }
+            }
+        }
         let mut torn = Vec::new();
         let up = world
             .body(self.chassis)
             .map_or(Vec3::Y, |b| Quat::from(b.rotation()) * Vec3::Y);
-        for p in self.panels.iter_mut() {
+        for (i, p) in self.panels.iter_mut().enumerate() {
             let Some(mount) = p.weld else { continue };
+            // folded up, its latch sprung and its hinges bent (D-45): they hold what the
+            // panel weighs and what a crash puts through them as before (its `breaks`), but
+            // the wind getting under it pulls it away once its pull, averaged over the window,
+            // passes what they still hold
+            let average = |recent: &mut std::collections::VecDeque<f32>, now: f32| {
+                recent.push_back(now);
+                if recent.len() > p.window {
+                    recent.pop_front();
+                }
+                recent.iter().sum::<f32>() / p.window as f32
+            };
+            let pulled = if p.sprung.is_some() {
+                average(&mut p.pulls, pulls[i].0)
+            } else {
+                0.0
+            };
+            let pin_pulled = if p.pin_sprung.is_some() {
+                average(&mut p.pin_pulls, pulls[i].1)
+            } else {
+                0.0
+            };
             // a latch that gives lets its panel swing on the hinge that waited for it; a pin
             // that gives lets its point go
             if let (Some(l), Some(Mount::Weld(weld))) = (p.latch.as_mut(), p.weld) {
@@ -1628,10 +2161,17 @@ impl Built {
                 let now = world.constraint(h.joint).map_or(0.0, |c| {
                     glam::Vec3::from(c.total_lambda_position()).length() / DT
                 });
-                if h.gives(now, p.window) {
+                let blown = p.pin_sprung.is_some()
+                    && pin_pulled > sprung_hold(h.breaks, p.pin_sprung, p.rise);
+                if h.gives(now, p.window) || blown {
                     let _ = world.remove_constraint(h.joint);
                     p.pin = None;
-                    torn.push((format!("{}:pin", p.id), format!("{:.1} kN", now / 1000.0)));
+                    let why = if blown {
+                        format!("the air's {pin_pulled:.0} N, sprung")
+                    } else {
+                        format!("{:.1} kN", now / 1000.0)
+                    };
+                    torn.push((format!("{}:pin", p.id), why));
                 }
             }
             // a crush piece welded between crushes: pushed along its way past its rating, it
@@ -1772,6 +2312,11 @@ impl Built {
                     _ => {}
                 }
             }
+            if p.sprung.is_some() && pulled > sprung_hold(p.breaks, p.sprung, p.rise) {
+                p.detach(world);
+                torn.push((p.id.clone(), format!("the air's {pulled:.0} N, sprung")));
+                continue;
+            }
             if force > p.breaks || torque > p.twist {
                 p.detach(world);
                 let why = if force > p.breaks {
@@ -1780,6 +2325,47 @@ impl Built {
                     format!("{:.1} kN·m", torque / 1000.0)
                 };
                 torn.push((p.id.clone(), why));
+            }
+        }
+        // a sheet's holds (D-45): what they carried through the step is its free points'
+        // change of momentum less their weight; past their hold, averaged over the window,
+        // they let go and it comes away whole
+        let gravity = Vec3::from(world.gravity());
+        for s in self.sheets.iter_mut() {
+            let (Some(sheet), Some(breaks)) = (s.sheet.as_mut(), s.spec.breaks) else {
+                continue;
+            };
+            let Some((p0, m)) = s.before.take() else {
+                continue;
+            };
+            let Some((p1, _)) = free_momentum(world, sheet) else {
+                continue;
+            };
+            let carried = ((p1 - p0) / DT - gravity * m).length();
+            s.recent.push_back(carried);
+            if s.recent.len() > s.window {
+                s.recent.pop_front();
+            }
+            let force = s.recent.iter().sum::<f32>() / s.window as f32;
+            s.pulls.push_back(s.air_now.length());
+            if s.pulls.len() > s.window {
+                s.pulls.pop_front();
+            }
+            let pulled = s.pulls.iter().sum::<f32>() / s.window as f32;
+            let blown =
+                s.spec.sprung.is_some() && pulled > sprung_hold(breaks, s.spec.sprung, s.rise);
+            if force > breaks || blown {
+                let holders: Vec<BodyId> = sheet.held.iter().map(|h| h.body).collect();
+                for b in holders {
+                    sheet.release(world, b);
+                }
+                s.recent.clear();
+                let why = if blown {
+                    format!("the air's {pulled:.0} N, sprung")
+                } else {
+                    format!("{:.1} kN", force / 1000.0)
+                };
+                torn.push((s.spec.id.clone(), why));
             }
         }
         torn
@@ -1888,3 +2474,41 @@ pub const VEHICLE_QUANTITIES: &[&str] = &[
     "steer",
     "ridden",
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_air_on_a_plate() {
+        // (D-45) face on, the dynamic pressure times the coefficient times the area, pushed
+        // back; edge on, nothing; turned partway, square to itself by the share facing the wind
+        let v = 40.0 * 0.44704;
+        let q = 0.5 * AIR * v * v;
+        let face = plate_force(Vec3::Z, 2.0, Vec3::Z * v, 1.2);
+        assert!((face.length() - q * 1.2 * 2.0).abs() < 1e-3 * q, "{face}");
+        assert!(face.z < 0.0 && face.x == 0.0 && face.y == 0.0);
+        assert!(plate_force(Vec3::Y, 2.0, Vec3::Z * v, 1.2).length() < 1e-3);
+        let n = Quat::from_rotation_x(0.3) * Vec3::Y;
+        let tilted = plate_force(n, 2.0, Vec3::Z * v, 1.2);
+        let share = n.dot(Vec3::Z).abs();
+        assert!((tilted.length() - q * 1.2 * 2.0 * share).abs() < 1e-3 * q);
+        assert!(
+            tilted.normalize().cross(n).length() < 1e-4,
+            "not square to the plate"
+        );
+        assert_eq!(plate_force(Vec3::Z, 2.0, Vec3::ZERO, 1.2), Vec3::ZERO);
+    }
+
+    #[test]
+    fn a_hold_sprung_by_folding() {
+        // (D-45) whole, its rating; folded its `rise` or more, what it is left; between, the
+        // same share for each centimetre
+        let s = Some([0.2, 100.0]);
+        assert_eq!(sprung_hold(10_000.0, s, 0.0), 10_000.0);
+        assert!((sprung_hold(10_000.0, s, 0.2) - 100.0).abs() < 0.01);
+        assert!((sprung_hold(10_000.0, s, 0.5) - 100.0).abs() < 0.01);
+        assert!((sprung_hold(10_000.0, s, 0.1) - 1000.0).abs() < 0.5);
+        assert_eq!(sprung_hold(10_000.0, None, 0.3), 10_000.0);
+    }
+}

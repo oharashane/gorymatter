@@ -253,13 +253,18 @@ breaks = 14000
 crush = [0.45, 9000]
 colour = "maroon"
 
+# The air pushes on both halves (`air`, D-45). Folded up into the driver's view by a crash,
+# the hinge at the windscreen and the latch at the grille are sprung (`sprung`): driven fast,
+# the wind tears the bonnet off.
 [[panel]]
 id = "bonnet_rear"
 at = [0, 0.32, 1.235]
 size = [1.62, 0.05, 0.57]
 tilt = [-4.0, 0, 0]
 mass = 8
+air = 1.2
 breaks = 20000
+sprung = [0.18, 110]
 hinge = { at = [0, 0.3, 0.95], axis = [1, 0, 0], limits = [-70, 0], bends = 150 }
 colour = "maroon"
 
@@ -271,10 +276,11 @@ at = [0, 0.315, 1.79]
 size = [1.62, 0.05, 0.54]
 tilt = [5.3, 0, 0]
 mass = 7
+air = 1.2
 breaks = 16000
 on = "bonnet_rear"
 hinge = { at = [0, 0.34, 1.52], axis = [1, 0, 0], limits = [0, 150], bends = 120 }
-pin = { to = "grille", at = [0, 0.29, 2.06], breaks = 9000 }
+pin = { to = "grille", at = [0, 0.29, 2.06], breaks = 9000, sprung = [0.18, 110] }
 colour = "maroon"
 
 # --- the tail: on the frame's back end ---
