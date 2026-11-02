@@ -374,13 +374,14 @@ impl Game {
 
     // ------------------------------------------------------------ the drive-through
     /// The one at the window, drawn: a big man in a dark suit, a long red tie, a swoop of
-    /// yellow hair.
+    /// yellow hair, an orange face pale round the eyes.
     pub(crate) fn make_worker(&mut self) {
         let Some(d) = self.city.diner.clone() else {
             return;
         };
         let navy = "#1f2638";
         let skin = "#e3a06a";
+        let face = "#ff7a1c";
         let hair = "#e9c766";
         // (centre in his frame, half sizes, colour, what moves it, a turn about z)
         let parts: Vec<(Vec3, [f32; 3], &str, Limb)> = vec![
@@ -435,7 +436,7 @@ impl Game {
             (
                 Vec3::new(0.0, 1.5, 0.0),
                 [0.07, 0.05, 0.07],
-                skin,
+                face,
                 Limb::Body,
             ),
             (
@@ -460,7 +461,7 @@ impl Game {
             (
                 Vec3::new(0.0, 0.19, 0.0),
                 [0.12, 0.15, 0.13],
-                skin,
+                face,
                 Limb::Head,
             ),
             (
@@ -481,15 +482,28 @@ impl Game {
                 hair,
                 Limb::Head,
             ),
+            // pale round the eyes, where the tan stops
             (
-                Vec3::new(-0.05, 0.21, -0.131),
-                [0.02, 0.01, 0.005],
+                Vec3::new(-0.05, 0.21, -0.132),
+                [0.034, 0.02, 0.003],
+                "#f3dcc0",
+                Limb::Head,
+            ),
+            (
+                Vec3::new(0.05, 0.21, -0.132),
+                [0.034, 0.02, 0.003],
+                "#f3dcc0",
+                Limb::Head,
+            ),
+            (
+                Vec3::new(-0.05, 0.21, -0.136),
+                [0.02, 0.01, 0.003],
                 "#2a2a2a",
                 Limb::Head,
             ),
             (
-                Vec3::new(0.05, 0.21, -0.131),
-                [0.02, 0.01, 0.005],
+                Vec3::new(0.05, 0.21, -0.136),
+                [0.02, 0.01, 0.003],
                 "#2a2a2a",
                 Limb::Head,
             ),
