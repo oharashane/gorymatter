@@ -565,13 +565,21 @@ function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
   const mats = [], lamps = [];
+  let puppet = false;
   for (const p of o.parts) {
     const albedo = colourOf(p.c);
+    if (p.c && p.c.hidden) continue; // (a driver's seat box: the camera rides it, the body sits on it)
+    if (p.c && p.c.who != null) puppet = true;
+    // your own head never in your eyes, nor your arms beside them (the wand or the pistol is
+    // your hand); your trunk and legs there when you look down (D-27)
+    if (p.c && p.c.who === you && OWN_HIDDEN.has(p.c.part)) continue;
     if (p.k === 'mesh') {
       // a zombie's part: its own colours in its vertices, and the city's light on it taken
-      // through them (a flat glow would paint the whole body the lamp's colour)
+      // through them (a flat glow would paint the whole body the lamp's colour); a player's
+      // body in its model's own colours, its torso tinted the player's colour (D-27)
       const geom = meshGeom(p.d[0]);
       const mat = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 });
+      if (p.c && p.c.tint) mat.color.set(p.c.tint).lerp(new T.Color(1, 1, 1), 0.35);
       mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor;'); };
       mat.customProgramCacheKey = () => 'glow-through-vertex-colours';
       const m = new T.Mesh(geom, mat);
@@ -580,7 +588,8 @@ function addObj(o) {
       m.castShadow = true; m.receiveShadow = true;
       group.add(m);
       // (the grey-green is dark, about a quarter: the glow is scaled to make up for it)
-      mats.push({ mat, albedo: new T.Color(1.6, 1.6, 1.6), c: p.c, mesh: true });
+      const glow = p.c && p.c.human ? 1.0 : 1.6;
+      mats.push({ mat, albedo: new T.Color(glow, glow, glow), c: p.c, mesh: true });
       continue;
     }
     if (p.c && p.c.gun) {
@@ -638,8 +647,9 @@ function addObj(o) {
   group.visible = false;
   scene.add(group);
   group.userData.objId = o.id;
-  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id });
+  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet });
 }
+const OWN_HIDDEN = new Set(['head', 'upper_arm_l', 'upper_arm_r', 'forearm_l', 'forearm_r']);
 // the meshes the welcome sent, built once each and shared
 let meshDefs = [];
 const ZOMBIE_GREEN = [0.25, 0.3, 0.24];
@@ -654,7 +664,8 @@ function meshGeom(i) {
   d.f.forEach((vi, k) => {
     const l = 0.3 * d.c[vi * 3] + 0.59 * d.c[vi * 3 + 1] + 0.11 * d.c[vi * 3 + 2];
     const shade = Math.min(1.35, Math.max(0.55, l / 0.13));
-    for (let a = 0; a < 3; a++) { pos[k * 3 + a] = d.v[vi * 3 + a]; colr[k * 3 + a] = ZOMBIE_GREEN[a] * shade; }
+    // (a player's body keeps its model's colours, D-27)
+    for (let a = 0; a < 3; a++) { pos[k * 3 + a] = d.v[vi * 3 + a]; colr[k * 3 + a] = d.h ? d.c[vi * 3 + a] : ZOMBIE_GREEN[a] * shade; }
   });
   g.setAttribute('position', new T.BufferAttribute(pos, 3));
   g.setAttribute('color', new T.BufferAttribute(colr, 3));
@@ -1683,15 +1694,7 @@ function render(dt) {
   }
   const ps = playersAt();
   const me = ps.find((p) => p.id === you);
-  // the others, as capsules where they stand
-  for (const p of ps) {
-    if (p.id === you) continue;
-    let m = others.get(p.id);
-    if (!m) { m = new T.Mesh(new T.CapsuleGeometry(0.3, 1.2, 4, 8), new T.MeshLambertMaterial({ color: PALETTE[11 + (p.id % 6)] })); m.castShadow = true; scene.add(m); others.set(p.id, m); }
-    m.visible = p.mode === 0 && !Number.isNaN(p.feet[0]);
-    if (m.visible) m.position.set(p.feet[0], p.feet[1] + 0.9, p.feet[2]);
-  }
-  for (const [id, m] of others) if (!ps.find((p) => p.id === id)) { scene.remove(m); others.delete(id); }
+  // (the others are their bodies now, D-27: objects the server poses, as everything else)
   // lamps lit on every driven vehicle
   const driven = new Set(ps.filter((p) => p.mode === 1).map((p) => p.veh));
   for (const o of objs.values()) for (const l of o.lamps) {
@@ -1738,7 +1741,7 @@ function render(dt) {
     reach.setFromCamera(centre, camera);
     reach.far = 2.5;
     const groups = [];
-    for (const o of objs.values()) if (o.group.visible) groups.push(o.group);
+    for (const o of objs.values()) if (o.group.visible && !o.puppet) groups.push(o.group);
     const hit = reach.intersectObjects(groups, true)[0];
     if (hit) { let g = hit.object; while (g.parent && !g.userData.objId && g.parent !== scene) g = g.parent; aimed = g.userData.objId != null ? objs.get(g.userData.objId) : null; }
   }
@@ -1771,7 +1774,7 @@ function render(dt) {
   if (myTool === 2) {
     swungDir();
     reach.set(camera.position, swW); reach.far = 2.2;
-    const groups = []; for (const o of objs.values()) if (o.group.visible) groups.push(o.group);
+    const groups = []; for (const o of objs.values()) if (o.group.visible && !o.puppet) groups.push(o.group);
     const hit = bladeExt > 0 ? reach.intersectObjects(groups, true)[0] : null;
     let d = hit ? hit.distance : Infinity;
     if (swW.y < -0.05) d = Math.min(d, camera.position.y / -swW.y);
@@ -1819,7 +1822,7 @@ function render(dt) {
       else {
         camera.getWorldDirection(fwd);
         reach.setFromCamera(centre, camera); reach.far = 30;
-        const groups = []; for (const o of objs.values()) if (o.group.visible) groups.push(o.group);
+        const groups = []; for (const o of objs.values()) if (o.group.visible && !o.puppet) groups.push(o.group);
         const hit = reach.intersectObjects(groups, true)[0];
         aimEnd.copy(hit ? hit.point : camera.position.clone().addScaledVector(fwd, 30));
         beamLine.material.opacity = 0.18;
@@ -1962,7 +1965,7 @@ camera.lookAt(0, 0, 0);
 resize();
 connect();
 requestAnimationFrame(frame);
-window.__play = { steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), cockpit: () => cockpit.visible };
+window.__play = { steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), cockpit: () => cockpit.visible, players: () => playersAt() };
 
 })();
 </script>

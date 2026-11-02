@@ -26,6 +26,11 @@ f A B C            (NF lines)
 | `lq-zombie` | LibreQuake `zombie.mdl.blend`, exported to glTF by `train/blend2glb.py` | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 426 | `--forward=+x --drop IK --drop Torso_bot.00 --texture zombie.mdl.0.png` |
 | `quake-zombie` | Quake's own `progs/zombie.mdl` (1996), read from the shareware's `pak0.pak` by `train/body.py` itself | id Software, the shareware licence: **for the lab and the demo only, never shipped** | 1.80 m, 80 kg | 347 | `--palette gfx/palette.lmp --rest-frame 0` (the stand's first frame) |
 
+The players' body (D-27, 2026-11-01, the owner: "bodies for other players and for your own
+body yes"): `lq-player.gmbd`, the LibreQuake Ranger (BSD-3), cut 2026-10-27 and dropped as
+a walker then (see below), brought back from the history unchanged as a human, not a
+zombie, for the game to pose by hand from the clips (no policy, no physics while alive).
+
 Cut bodies (2026-10-29, the owner: crawling "with one leg, and with no legs, or with one
 arm or no arms ... giving them goals and parameters ... and just see what it comes up
 with"): a two-line file names a base body and the parts cut off it (`gmbd-cut 1 base FILE
