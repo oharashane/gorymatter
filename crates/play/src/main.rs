@@ -1534,21 +1534,20 @@ impl Game {
         // its foot by a mount that gives
         for post in &props.posts {
             let origin = post.base + Vec3::Y * 0.01;
-            let shapes: Vec<(Shape, Vec3, Vec3)> = post
+            let shapes: Vec<(Shape, Vec3, Vec3, Quat)> = post
                 .boxes
                 .iter()
-                .map(|b| {
-                    let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
-                    let c = Vec3::new(b[0] + b[3], b[1] + b[4], b[2] + b[5]) / 2.0 - origin;
-                    Shape::new_box(half.max(Vec3::splat(0.02)).into()).map(|s| (s, c, half))
+                .map(|&(c, half, q)| {
+                    Shape::new_box(half.max(Vec3::splat(0.02)).into())
+                        .map(|s| (s, c - origin, half, q))
                 })
                 .collect::<Result<_, _>>()?;
             let children: Vec<oxijolt::CompoundChild> = shapes
                 .iter()
-                .map(|(s, c, _)| oxijolt::CompoundChild {
+                .map(|(s, c, _, q)| oxijolt::CompoundChild {
                     shape: s,
                     position: (*c).into(),
-                    rotation: Quat::IDENTITY.into(),
+                    rotation: (*q).into(),
                     user_data: 0,
                 })
                 .collect();
@@ -1572,11 +1571,11 @@ impl Game {
             let vis: Vec<Vis> = shapes
                 .iter()
                 .enumerate()
-                .map(|(i, (_, c, half))| Vis {
+                .map(|(i, (_, c, half, q))| Vis {
                     kind: "box",
                     dims: (*half).into(),
                     at: *c,
-                    rot: Quat::IDENTITY,
+                    rot: *q,
                     colour: match (head == Some(i), post.lit) {
                         (true, Some(ch)) => {
                             json!({"lamppost": ch, "lights": post.lights, "glow": "#ffd9a0"})
@@ -8403,6 +8402,141 @@ mod tests {
             "POST: a sedan at 50 km/h: its mount gave {gave}, {downs} post_down, {out} lights out; you running into it: gave {pushed}"
         );
         assert!(gave && downs == 1 && out >= 1 && !pushed);
+    }
+
+    #[test]
+    fn a_car_knocks_down_a_lamp_in_the_outskirts() {
+        // (the owner, 2026-11-03: "it seems like some lamp posts arent breakable by cars, i
+        // think they all should be"): the outskirts' lamps on poles and the highway's sodium
+        // lamps are posts as the town's; a sedan at 50 km/h from 4 m into each of the
+        // outskirts' poles with a clear run at it
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        // (the outskirts' lamps stand straight up, no arm; the car lot's arms reach 1.2 m, the
+        // town's 1.5, the highway's 2.8)
+        let poles: Vec<usize> = (0..g.posts.len())
+            .filter(|&i| g.posts[i].reach.length() < 0.01)
+            .collect();
+        let lot: Vec<usize> = (0..g.posts.len())
+            .filter(|&i| (g.posts[i].reach.length() - 1.2).abs() < 0.05)
+            .collect();
+        let raised = (0..g.posts.len())
+            .filter(|&i| pose(&g.world, g.posts[i].body).is_some_and(|p| p.0.y > 1.0))
+            .count();
+        let welded = g.posts.iter().filter(|p| p.weld.is_some()).count();
+        println!(
+            "POSTS: {} in all, {welded} welded; {} lamps on poles, {} in the car lot; {raised} standing over 1 m up",
+            g.posts.len(),
+            poles.len(),
+            lot.len()
+        );
+        assert!(poles.len() >= 4, "the outskirts' lamps are not posts");
+        assert_eq!(lot.len(), 6, "the car lot's lamps are not posts");
+        assert_eq!(welded, g.posts.len());
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "sedan")
+            .expect("a sedan");
+        let mut knocked = 0;
+        let mut tried = 0;
+        for &i in poles.iter().chain(&lot) {
+            let base = pose(&g.world, g.posts[i].body).unwrap().0;
+            // a way in with nothing between: level ground all the way, and nothing but the
+            // post in the 4 m it starts from
+            let way = (0..16)
+                .map(|k| k as f32 * std::f32::consts::TAU / 16.0)
+                .find_map(|a| {
+                    let out = Vec3::new(a.sin(), 0.0, a.cos());
+                    let from = base.with_y(0.0) + out * 4.0;
+                    let floor = g.floor_at(from.x, from.z, 2.5);
+                    let level = (1..4).all(|m| {
+                        let p = base + out * m as f32;
+                        (g.floor_at(p.x, p.z, 2.5) - floor).abs() < 0.1
+                    });
+                    if !level {
+                        return None;
+                    }
+                    // (a car's width: rays down its middle and 1 m either side, low and high;
+                    // nothing but the post in the 4 m it starts from)
+                    let side = Vec3::new(out.z, 0.0, -out.x);
+                    let clear = [-1.0f32, 0.0, 1.0].iter().all(|&k| {
+                        [0.4f32, 1.2].iter().all(|&up| {
+                            let eye = (from + side * k).with_y(floor + up);
+                            let to = -out * 4.0;
+                            let ray = oxijolt::RayCast::new(v3(eye), to.into());
+                            match g.world.cast_ray(&ray, &QueryFilter::new()) {
+                                Ok(Some(hit)) => hit.body == g.posts[i].body,
+                                _ => true,
+                            }
+                        })
+                    });
+                    clear.then_some((out, floor))
+                });
+            let Some((out, floor)) = way else { continue };
+            tried += 1;
+            let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+            let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+            tune(&mut file);
+            g.despawn_vehicle(slot);
+            let dir = -out;
+            let start = (base + out * 4.0).with_y(floor + 0.02);
+            g.spawn_vehicle(
+                model,
+                file,
+                group,
+                start,
+                dir.x.atan2(dir.z).to_degrees(),
+                false,
+                None,
+            )
+            .unwrap();
+            for _ in 0..10 {
+                g.step();
+            }
+            let v = &g.vehs[slot];
+            let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
+                .chain(v.built.panels.iter().map(|p| p.body))
+                .collect();
+            for b in bodies {
+                if let Ok(mut b) = g.world.body_mut(b) {
+                    b.activate();
+                    let _ = b.set_linear_velocity((dir * 50.0 / 3.6).into());
+                }
+            }
+            let mut downs = 0;
+            let mut nearest = f32::MAX;
+            let mut fastest_near = 0.0f32;
+            for _ in 0..120 {
+                g.step();
+                downs += g.events.iter().filter(|e| e["k"] == "post_down").count();
+                g.events.clear();
+                if let Some((c, _)) = pose(&g.world, g.vehs[slot].built.chassis) {
+                    let d = (c - base).with_y(0.0).length();
+                    if d < nearest {
+                        nearest = d;
+                        fastest_near = g
+                            .world
+                            .body(g.vehs[slot].built.chassis)
+                            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length() * 3.6);
+                    }
+                }
+            }
+            let gave = g.posts[i].weld.is_none();
+            println!(
+                "POST: the lamp at ({:.0}, {:.0}), a sedan at 50 from {:.0} degrees: gave {gave}, {downs} post_down; its middle came within {nearest:.2} m, then at {fastest_near:.1} km/h",
+                base.x,
+                base.z,
+                out.x.atan2(out.z).to_degrees()
+            );
+            if gave && downs >= 1 {
+                knocked += 1;
+            }
+        }
+        assert!(tried >= 1, "no clear run at any lamp on a pole");
+        assert_eq!(knocked, tried, "{knocked} of {tried} knocked down");
     }
 
     #[test]

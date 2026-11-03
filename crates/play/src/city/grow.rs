@@ -596,8 +596,11 @@ impl Gen {
         });
     }
 
-    /// A lamp on a pole, `y` m up, lighting down.
+    /// A lamp on a pole, `y` m up, lighting down; a post a car knocks down, as the town's
+    /// street lamps' (D-29; the owner, 2026-11-03: "it seems like some lamp posts arent
+    /// breakable by cars, i think they all should be").
     fn pole_lamp(&mut self, x: f32, z: f32, y: f32, color: &str, i: f32, r: f32) {
+        let start = self.mark();
         self.bx(
             x - 0.12,
             0.0,
@@ -634,6 +637,13 @@ impl Gen {
                 ..Lo::default()
             },
         );
+        let made = self.marked(start);
+        self.c.posts.push(PostMark {
+            base: Vec3::new(x, 0.0, z),
+            head: Vec3::new(x, y, z),
+            lit: Some(STEADY),
+            made,
+        });
     }
 
     /// A wedge, solid as drawn: its foot's middle `foot` on the ground, rising `rise` m over
