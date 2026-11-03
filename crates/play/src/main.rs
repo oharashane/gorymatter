@@ -5700,6 +5700,10 @@ impl Game {
             }
             return;
         }
+        // (a spider's leg is cut through, D-57)
+        if self.blade_on_spider(body, along, by) {
+            return;
+        }
         let mut cut_panel = None;
         for v in self.vehs.iter_mut() {
             if let Some(p) = v.built.panels.iter_mut().find(|p| p.body == body) {
