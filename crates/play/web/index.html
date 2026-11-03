@@ -1012,7 +1012,9 @@ function playersAt() {
   return b.players.map((p) => {
     const q = a.players.find((x) => x.id === p.id) || p;
     const feet = Number.isNaN(q.feet[0]) ? p.feet : [q.feet[0] + (p.feet[0] - q.feet[0]) * k, q.feet[1] + (p.feet[1] - q.feet[1]) * k, q.feet[2] + (p.feet[2] - q.feet[2]) * k];
-    return Object.assign({}, p, { feet });
+    // (a line's point goes as what it holds goes, D-56: between the two snapshots as the bodies are)
+    const line = p.line && q.line ? [q.line[0] + (p.line[0] - q.line[0]) * k, q.line[1] + (p.line[1] - q.line[1]) * k, q.line[2] + (p.line[2] - q.line[2]) * k] : p.line;
+    return Object.assign({}, p, { feet, line });
   });
 }
 

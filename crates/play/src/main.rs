@@ -12,6 +12,8 @@ mod beamtools;
 mod city;
 mod cyber;
 mod electric;
+#[cfg(test)]
+mod footing;
 mod grapple;
 mod grow;
 mod lot;
@@ -3664,7 +3666,7 @@ impl Game {
                         continue;
                     };
                     let feet = Vec3::from(c.position());
-                    let supported = c.ground_state().is_supported();
+                    let supported = c.ground_state() == oxijolt::GroundState::OnGround;
                     let yaw = p.input.yaw;
                     let facing = Quat::from_rotation_y(yaw + std::f32::consts::PI);
                     let fwd = Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
@@ -4077,6 +4079,8 @@ impl Game {
     }
 
     fn walk(&mut self, k: usize) {
+        // (the wand's line on a thing goes where it goes, D-56)
+        self.follow_line(k);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
@@ -4086,9 +4090,9 @@ impl Game {
         if !p.input.grab || (p.input.slot != 0 && p.input.slot != p.slot) {
             p.line = None;
         }
-        // (on the wand's line, a wall you are pressed against is not ground, D-50)
-        let steep = c.ground_state() == oxijolt::GroundState::OnSteepGround;
-        let supported = c.ground_state().is_supported() && !(steep && p.line.is_some());
+        // (a wall, or a face too steep to stand on, is not ground: Jolt's steep ground holds
+        // no one up, on the wand's line or off it, D-50, D-56)
+        let supported = c.ground_state() == oxijolt::GroundState::OnGround;
         let hand = Vec3::from(c.position()) + Vec3::Y * (HEIGHT - 0.18);
         let input = p.input;
         let fwd = Vec3::new(-input.yaw.sin(), 0.0, -input.yaw.cos());
@@ -4174,16 +4178,24 @@ impl Game {
         }
         p.jumps = input.jump;
         // the gravity wand's line (D-50): the wheel reels it as it reels a held thing; a rod
-        // from your hand, and the keys steer a little in the air
+        // from your hand, and the keys steer a little in the air; on a thing, what pulls you
+        // pulls it back (D-56)
+        let mut tug = None;
         if let Some(mut line) = p.line {
             line.reel(std::mem::take(&mut p.input.reel) * BEAM_REEL, BEAM_REACH);
             p.line = line.holds(hand, vel, BEAM_SNAG).then_some(line);
             if p.line.is_some() {
+                tug = line.tug(hand, vel, PLAYER_MASS);
                 vel = line.pull(hand, vel, way, !supported, DT);
             }
         }
         if let Ok(mut cm) = self.world.character_mut(cid) {
             let _ = cm.set_linear_velocity(vel.into());
+        }
+        if let Some((body, at, impulse)) = tug
+            && let Ok(mut b) = self.world.body_mut(body)
+        {
+            let _ = b.add_impulse_at_point(impulse.into(), v3(at));
         }
         let _ = self.world.update_character(
             cid,
@@ -4701,7 +4713,7 @@ impl Game {
                 };
                 let body = whole.unwrap_or(hit.body);
                 let light = self.world.body(body).ok().is_some_and(|b| {
-                    b.motion_type() == MotionType::Dynamic && self.struck_mass(body) <= most
+                    b.motion_type() == MotionType::Dynamic && self.lift_mass(body) <= most
                 });
                 if light {
                     self.players[k].held = Some(body);
@@ -4710,12 +4722,15 @@ impl Game {
                     let caught = eye + look * hit.distance;
                     self.players[k].pinch = pose(&self.world, body)
                         .map_or(Vec3::ZERO, |(p, r)| r.inverse() * (caught - p));
-                } else if beam && pressed && self.anchors(&hit, eye + look * hit.distance, look) {
-                    // nothing to take, the world itself: the wand's line (D-50)
-                    let line = grapple::Line::new(eye, eye + look * hit.distance, BEAM_REACH);
-                    self.players[k].line = Some(line);
-                    let id = self.players[k].id;
-                    self.event("grapple", line.at, json!({"by": id}));
+                } else if beam && pressed {
+                    // nothing to take: the world itself (D-50), or a thing too heavy to lift
+                    // (D-56): the wand's line
+                    let at = eye + look * hit.distance;
+                    if let Some(line) = self.line_to(&hit, body, eye, at, look, PLAYER_MASS) {
+                        self.players[k].line = Some(line);
+                        let id = self.players[k].id;
+                        self.event("grapple", line.at, json!({"by": id}));
+                    }
                 }
             }
         }
@@ -6620,7 +6635,7 @@ impl Game {
             .players
             .iter()
             .filter(|p| p.mode == Mode::Walk)
-            .filter_map(|p| p.line.map(|l| (p.id, l.at)))
+            .filter_map(|p| p.line.map(|l| (p.id, l.point(&self.world))))
             .take(255)
             .collect();
         out.push(lines.len() as u8);
