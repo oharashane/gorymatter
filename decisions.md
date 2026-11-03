@@ -2124,3 +2124,104 @@ but create one big warehouse with an open interior".
   The trailhead's jeep is a v1 (a Jolt car; a beam car standing costs every tick); the v4 is in
   the lot. A zombie's learned body counts only the town's ground body as ground, as it does
   every kerb and the highway (unchanged).
+
+## D-56 — A wall never holds you up; the wand's line catches what it cannot lift, and drags you (2026-11-03)
+
+The owner, asked about getting stuck partway up a wall (D-50's "Found, not changed"): "yes let's
+fix getting stuck in the wall, i saw that while playing a few times". Asked what a press at a car
+too heavy for the wand to lift should do (D-50's "Not on a car"): "yes, if you can't lift the
+car, then it should catch and drag you".
+
+- **A wall is not ground.** Jolt's character reports steep ground when what it touches is
+  steeper than its 50 degree slope (a wall, a steep face), and the walk counted that as standing:
+  friction, no fall, and a jump off it. D-50 made it air on the wand's line; now it is air for
+  everyone. Only ground you could stand on (Jolt's `OnGround`) holds you; the body's pose on
+  the page goes by the same rule. Measured (`crates/play/src/footing.rs`, the open spot south of
+  the car lot, static walls and faces set there):
+
+  | | before | after |
+  |---|---|---|
+  | let go 3 m up, 5 cm off a wall, W held into it, 2 s | 2.98 m up at the end, still for 1.95 s | on the floor at 0.57 s (W not held: 0.57 s) |
+  | the same from 6 m up | 5.98 m up, still for 1.95 s | on the floor at 0.78 s (0.78 s) |
+  | a running jump into a wall 5.3 m off, W held, 4 s | held 1.21 m up for 3.05 s | back on the floor; at most 1.21 m up |
+  | the same with Space held (a hop the tick you land) | climbed the 15 m wall to 11.57 m | at most 1.21 m up |
+  | let go on a 55 degree face, 3 s, W held up it or not | stood on it 4.06 m up (W held: 4.07), still for 2.98 s | on the floor at 0.78 s |
+  | a 70 degree face | stood on it 4.54 m up | on the floor at 0.73 s |
+  | a 40 degree face (you can stand on it) | stood on it 3.74 m up | the same |
+
+  Nothing else moved, every number to the printed digit before and after (walking; running):
+  up the town's kerb (0.15 m) square on 1.32 s; 0.77 s, at 30 degrees 1.52; 0.87, down it 1.30;
+  0.75; up a jump ramp and off its lip 3.13; 1.78 (rising 1.30 m); up the warehouse dock's ramp
+  onto the dock (1.20 m) 6.00; 3.40; up the mesa's north face 4.57; 2.58 (8.04 m); through the
+  rock garden 6.48; 3.70; the track's first 23 m 5.15; 2.92; across the rough ground off the
+  track 9.57; 5.40; a step of 0.15, 0.3, 0.4 or 0.45 m 1.08; 0.63, and eight 0.18 m stairs
+  1.55; 0.88 (the town has no stairs: these are boxes); none slowed under 0.3 m/s. Set down on
+  each of the outskirts' 48 rocks, all 48 held you 3 s (18 of 18 under 0.5 m); walked at each
+  from 2 m off, 12 had you on top after 2 s. On a sedan's roof and on a crate, still 3 s: moved
+  0.000 m. At a ledge 1.2 m up, standing with your middle 0 or 0.1 m past its edge you stay, 0.2
+  m or more you fall; walked at it with W let go 1 m short, you stop 0.52 m short. The bunny hop
+  the same (running 8.0 m/s, hopping and strafing 24.0, its ceiling), and D-50's line tests
+  print what they did, figure for figure.
+- **What the wand cannot lift catches its line.** The wand lifts at most 1,500 kg
+  (`BEAM_MOST`). What it would lift, measured (a car's chassis and the panels still on it): the
+  motorbike 170 kg, the v3 jeep 1,108, the v2 1,118, the jeep 1,164, the sedan 1,207, the police
+  car 1,213, the v4 1,322; the spider 2,000, the cyber truck 3,100, the dually 4,059. Both beam
+  cars are under the lift (a test fails if one goes over). A press of the wand at a dynamic thing
+  heavier than that latches the line to a point fixed on it, in its own frame, at any face (no
+  floor rule: you aimed at it). The spider counts whole (its legs are jointed to it): before
+  this the wand took the part it caught (its body alone is 600 kg, under the lift); now it is a
+  line. The rest is D-50's line: only a press, a full hand takes none, the wheel reels it.
+- **The rod on a thing that moves.** Where it holds goes with the thing every tick. The rod's
+  numbers are gmgof's, unchanged, but counted against that point: your speed along the line is
+  yours less the point's (on the world, a still point, exactly as before). The snag (6 m past
+  its length) lets go only while you go away from the point faster than 1 m/s, not from where it
+  was. And what pulls you pulls the thing back: the rod's change to your speed times your 80 kg,
+  the other way, at the point. Your share of each pull is the thing's mass over both (the
+  dually 0.981, the cyber truck 0.975), the rest moves it. On the dually standing in neutral
+  without its brake, 10 notches in on a line to its tail: it rolled 1.278 m toward you in 3 s,
+  at most 0.620 m/s (left alone, 0.000 m); you went 5.53 m toward it.
+- **Driving off** (`grapple::in_game::heavy`; a floor of its own 300 m up, a driver flooring it
+  from rest to the speed and holding it 4 s, up a gear near the red line; you on a line to its
+  tail from 6 m behind; at most 40 s):
+
+  | | the dually | the cyber truck |
+  |---|---|---|
+  | alone: to 30, 60, 100 km/h | 1.9 s, 5.0 s, never (96.3 km/h at most, this driver) | 1.2 s, 2.4 s, 4.7 s |
+  | you standing on its line: to 30 | 2.2 s, stretched 0.13 m | 1.3 s, 0.14 m |
+  | to 60 | never: 56.3 km/h at most, 0.25 m | 3.2 s, 0.27 m |
+  | to 100 | never: 57.2 at most, 0.25 m | never: 95.3 at most, 0.43 m |
+
+  In all 18 runs (standing, running after it with W and Shift, and let go 3 m up behind it with
+  the line taken in the air) the line held, you ended going within 0.1 km/h of the truck, on
+  the ground 86 to 100% of the time it moved, your feet never off the floor (bar the 3 m start):
+  dragged, not flung, never snapped. The comparison D-03 asks for, the same rod counted against
+  the ground instead of the point: behind the dually (never past 57.2 km/h) and the cyber truck
+  at 30 and 60 it held, stretched 1.51 to 3.02 m; at 100 the cyber truck outran its 22 m/s and
+  it let go at 4.32 to 4.58 s, the truck at 79.6 to 79.8 km/h, stretched up to 5.67 m. Against
+  the point is chosen: a rod's pull goes by how its ends move against each other, and the owner
+  asked to be dragged.
+- **Found, not changed: your feet brake the truck.** Dragged along the ground you are still a
+  walker, and the walk's friction (D-26, Quake's: 6 a second of your speed) is what the rod pulls
+  against, so the truck pays it: the dually dragging you tops out at 57.2 km/h (96.3 alone), the
+  cyber truck at 95.3 (101.0). Measured, not shipped: dragged faster than you run (8 m/s), your
+  feet sliding at half your weight instead (10 m/s² at the walk's 20): the dually reached 60 in
+  5.6 s and 88.1 at most, the cyber truck 60 in 2.6 s and 96.0 at most, the line held in all 18.
+  For the owner.
+- **Let go** as any line: the button, another tool, getting into a car (each measured on a truck),
+  dying and being thrown (D-50's). The thing taken out of the world drops it (a despawned dually,
+  the tick after), and so does the thing put somewhere else: where it holds jumping more than
+  1 m in a tick beyond what its speed carries it (`JUMPED`; the spider put 50 m off, as its
+  respawn does).
+- **On every page.** Each snapshot sends where the line holds from the thing's pose after the
+  step: driven 1 s, the dually's point and the snapshot's agreed to the printed digit, 2.12 m
+  from where it took hold. The page puts that point between snapshots as it puts the bodies
+  (read in the page's code and its script checked, not seen in a browser). No new HUD, no new
+  keys.
+- **For the owner to feel**: sliding down a wall instead of sticking (no more wall-hop climbing,
+  no standing on a face steeper than 50 degrees); a press at the dually, the cyber truck or the
+  spider; being dragged on your feet at the end of a rod that holds its length (you go exactly as
+  fast as the truck); how much you slow a truck (above); the spider no longer lifted by its
+  parts.
+- **Not yet.** Dragged at speed you stay on your feet and nothing hurts. The line passes through
+  what comes between. The line as a rope rather than a rod is not explored here. The hands
+  catch nothing heavy.
