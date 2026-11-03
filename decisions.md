@@ -3447,3 +3447,61 @@ maybe that is something to look at?)"
   fewer particles setting: none measured as a cost here. Auto is off by default. The server
   sends everyone everything that moved (no interest by distance) and the whole welcome on
   every join.
+
+## D-72 — Deaths by name: creature, car, gun, other; a board on the pause screen and on Tab (2026-11-03)
+
+The owner: "do multi players see each other names? let's add player stats, but at the moment i
+only want to track deaths (most =best): creature, car, gun, other".
+
+- **Names: yes, since D-31.** The server tells every page every player's name on each join, leave
+  and new name (`send_names`); the page draws each other player's over their head. Checked with
+  two players in headless Chromium on a server of this branch: each page was told
+  `{"1":"Alpha","2":"Bravo"}`, and Alpha's view of Bravo showed "Bravo" over his head.
+- **One place, one cause.** Every death goes through `kill(k, cause)`, which counts it
+  (`stats.rs`); the cause is an argument, so a new way to die does not build without one. Every
+  kill path in this build:
+
+  | path | how | cause |
+  |---|---|---|
+  | `bites` | a zombie of any kind holds you 1.2 s (`BITE_AFTER`) | creature |
+  | `spider_bites` | the spider's body or jaws reach you | creature |
+  | `blow_up_vehicle`, its driver | a Jolt car blown up: rammed at speed (D-30), over-revved (D-47, D-49), its nose shot (`ENGINE_SHOTS`) | car |
+  | `blow_up_beam`, its driver | a beam car's engine over-revved | car |
+  | `explode`, those near | the cause its caller passes: a car's blast (`blow_up_vehicle`, `blow_up_beam`, a fuse burnt out with nobody in it in `burn_fuses`) | car |
+  | `explode`, those near | a barrel's blast (`burst_barrel`: knocked, thrown onto something, or shot `BARREL_SHOTS` times) | other |
+
+  A car or a barrel set off by gunfire counts as its blast (car, other), not as a gun. **Gun has
+  no path yet**: `round_hits` strikes barrels, cars' noses, glass, the range's steel and zombies,
+  never a player; a round that kills one will pass `Cause::Gun`. Not deaths in this build, so not
+  counted: being run over (a car shoves you by your 80 kg against its mass), a crash (thrown, you
+  get up), a fall, the stuck rule (D-61: creatures only).
+- **Kept by name, across sessions and builds**, in `stats.json` in the releases' state folder
+  (`GORYMATTER_STATE`, D-33; `GORYMATTER_STATS` names another file). With neither set (the
+  tests, a plain `cargo run`) counts are kept in memory only. A missing file is an empty board;
+  one that does not read is renamed `stats.json.bad` at the next death and the board starts
+  again. Names read from the file are cleaned as typed ones are (`clean_name`: 16 characters,
+  letters, digits, spaces and a little punctuation); the page sets them as text, never markup.
+  A player who never named themselves ("player N", the connection's number, not a person) is
+  counted on that server's board only, never in the file.
+- **Two releases at once (a deploy's overlap).** Each death is written at once: under a lock
+  (`stats.json.lock`) the file is read again, this server's new deaths added, a temp file written
+  and renamed over it, so neither build overwrites what the other added; each server reads the
+  file again when it has changed (looked at every 5 s), so both boards agree. Two writers in one
+  test, 100 deaths each at once: 200 in the file. On the test server, a write renamed into the
+  file as the other build would make it was on the page's board 1.8 s later.
+- **The board**: every name in the file and everyone on the server now (0 until they die), most
+  deaths first (then by name), with creature, car, gun, other and the total; your own row marked
+  ▸ and in pink. Under the resolution setting on the pause screen (Escape), and while Tab is held
+  in the game (the browser's Tab is kept from moving the focus: it stayed on the page's body).
+  Sent when it changes (a death, a join, a leave, a new name, the other build's write), not with
+  the snapshots: the first page got 4 boards by the time both had joined and named themselves,
+  and none in the 6 s after. Alpha walked toward the spider, was bitten 6.1 s later, and both
+  pages' boards showed him with 1 creature; the file had it.
+- **Tests** (`stats::tests`): causes by name through the real paths (a zombie's bite, a sedan
+  blown up with its driver in it, a barrel's blast beside a named and an unnamed player; the
+  board sent then, and not in 120 quiet ticks after); the file outliving a restart, two servers
+  on one file, cleaned names, a bad and a missing file; two writers at once. Play's tests on
+  this commit: 190 passed, 45 ignored, none hung.
+- **For the owner**: whether a car blown up by someone's gunfire should count as gun; whether
+  unnamed players belong in the file. **Not yet**: gun deaths (the guns' work, when players can
+  shoot each other).

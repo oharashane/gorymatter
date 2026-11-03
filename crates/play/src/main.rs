@@ -20,6 +20,7 @@ mod lot;
 mod range;
 mod shop;
 mod spider;
+mod stats;
 mod stuck;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -50,6 +51,7 @@ use lab::world::DT;
 use std::sync::Arc;
 
 use guns::Gun;
+use stats::Cause;
 
 /// Snapshots go out every other tick: 30 a second.
 const SNAPSHOT_EVERY: u64 = 2;
@@ -979,6 +981,8 @@ struct Game {
     run_near: f32,
     run_far: f32,
     next_source: usize,
+    /// Deaths by name and cause (D-72).
+    stats: stats::Stats,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1532,6 +1536,7 @@ impl Game {
             run_near: RUN_NEAR,
             run_far: RUN_FAR,
             next_source: 0,
+            stats: stats::Stats::default(),
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
         // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
@@ -2923,7 +2928,7 @@ impl Game {
         }
         self.remove_obj(b.obj);
         println!("play: a barrel blew up");
-        self.explode(at, BARREL_BOOM, by);
+        self.explode(at, BARREL_BOOM, by, Cause::Other);
     }
 
     /// Vehicle `slot` blows up (D-30): whoever drives it dies, its loose panels fly, its
@@ -2975,7 +2980,7 @@ impl Game {
             };
             println!("play: a {}'s engine blew, its fuse burnt", c.model);
             self.event("blown", at, json!({"fuse": true}));
-            self.explode(at, CAR_BOOM, None);
+            self.explode(at, CAR_BOOM, None, Cause::Car);
         }
     }
 
@@ -3002,7 +3007,7 @@ impl Game {
             .position(|p| p.mode == Mode::Drive { veh: slot })
         {
             self.exit_vehicle(k);
-            if let Err(e) = self.kill(k) {
+            if let Err(e) = self.kill(k, Cause::Car) {
                 eprintln!("play: a driver blown up: {e}");
             }
         }
@@ -3018,13 +3023,14 @@ impl Game {
         }
         v.built.free_sheets(&mut self.world);
         println!("play: a {} blew up", self.vehs[slot].model);
-        self.explode(at, CAR_BOOM, by);
+        self.explode(at, CAR_BOOM, by, Cause::Car);
     }
 
     /// An explosion at `at` reaching `reach` m (D-30): the living near it die and those
     /// further are thrown; the zombies near it come apart; everything loose within it is
-    /// thrown outward and up; the loose panels of cars near it tear off.
-    fn explode(&mut self, at: Vec3, reach: f32, by: Option<u32>) {
+    /// thrown outward and up; the loose panels of cars near it tear off. `cause`: what the
+    /// dead died of (D-72: a car's blast is a car's, a barrel's other).
+    fn explode(&mut self, at: Vec3, reach: f32, by: Option<u32>, cause: Cause) {
         self.event("boom", at, json!({"r": reach, "by": by}));
         let fall = |d: f32| (1.0 - d / reach).max(0.0).powi(2);
         // players
@@ -3069,7 +3075,7 @@ impl Game {
                 }
                 _ => {}
             }
-            if let Err(e) = self.kill(k) {
+            if let Err(e) = self.kill(k, cause) {
                 eprintln!("play: blown up: {e}");
             }
         }
@@ -3381,18 +3387,20 @@ impl Game {
             self.event("grab", at, json!({}));
         }
         for k in bitten {
-            if let Err(e) = self.kill(k) {
+            if let Err(e) = self.kill(k, Cause::Creature) {
                 eprintln!("play: a bite: {e}");
             }
         }
     }
 
     /// Bitten: the capsule goes, your body drops where you stood as a limp ragdoll, the wand
-    /// falls beside it, and you watch.
-    fn kill(&mut self, k: usize) -> Result<(), Box<dyn std::error::Error>> {
+    /// falls beside it, and you watch. Every death comes here, counted under its `cause`
+    /// (D-72); one already dead is not killed or counted again.
+    fn kill(&mut self, k: usize, cause: Cause) -> Result<(), Box<dyn std::error::Error>> {
         let Some(cid) = self.players[k].character.take() else {
             return Ok(());
         };
+        self.count_death(k, cause);
         let (feet, vel) = {
             let c = self.world.character(cid)?;
             (Vec3::from(c.position()), Vec3::from(c.linear_velocity()))
@@ -3490,7 +3498,7 @@ impl Game {
             obj: head.unwrap_or(usize::MAX),
             t: 0.0,
         };
-        println!("play: player {} was bitten and died", p.id);
+        println!("play: player {} died ({})", p.id, cause.word());
         Ok(())
     }
 
@@ -4112,6 +4120,7 @@ impl Game {
         self.make_puppet(k);
         self.test_guns(k);
         self.send_names();
+        self.stats.dirty = true;
         id
     }
 
@@ -4124,6 +4133,7 @@ impl Game {
             if p.name != name {
                 p.name = name;
                 self.send_names();
+                self.stats.dirty = true;
             }
         }
     }
@@ -4159,6 +4169,7 @@ impl Game {
         }
         println!("play: player {id} left ({} in)", self.players.len());
         self.send_names();
+        self.stats.dirty = true;
     }
 
     fn make_character(&mut self, feet: Vec3) -> Option<CharacterId> {
@@ -4224,6 +4235,7 @@ impl Game {
         self.clear_remains();
         self.bites();
         self.spider_bites();
+        self.tend_stats();
         // a connection whose thing is gone (put away, or a zombie's part rebuilt) goes too
         let gone: Vec<usize> = self
             .links
@@ -7035,6 +7047,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = repo_root();
     let page = root.join("crates/play/web/index.html");
     let mut game = Game::new(seed, &root)?;
+    // deaths by name, kept across sessions and builds (D-72)
+    game.stats = stats::Stats::open(stats::path_from_env());
     let (cmd_tx, cmd_rx): (Sender<Cmd>, Receiver<Cmd>) = mpsc::channel();
     for b in &binds {
         let listener = TcpListener::bind(b)?;
@@ -14252,7 +14266,7 @@ mod tests {
         assert!(g.players[0].stride.pose.is_none(), "not drawn on the bike");
         g.exit_vehicle(0);
         g.step();
-        g.kill(0).expect("dead");
+        g.kill(0, Cause::Other).expect("dead");
         g.step();
         assert!(g.players[0].stride.pose.is_none(), "not drawn dead");
     }
@@ -15488,7 +15502,7 @@ mod tests {
             g.step();
         }
         let guns = g.guns.len();
-        g.kill(0).expect("dead");
+        g.kill(0, Cause::Other).expect("dead");
         assert_eq!(g.guns.len(), guns + 1, "dropped");
         let body = g.objs[g.guns.last().unwrap().0].body.unwrap();
         let made = pose(&g.world, body).unwrap().0;
