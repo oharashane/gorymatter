@@ -213,7 +213,7 @@ def main():
     ap.add_argument("--snapshot-every", type=int, default=0, help="keep it<N>.gmpl every N iterations, for selection afterwards")
     ap.add_argument("--motion", default="", help="track mode: the clip to track, a GMCL path under the repo (default: the task's own, the procedural walk); written into the policy")
     ap.add_argument("--share", type=float, default=0.5, help="track mode: how far a correction may reach, as a share of each joint's range; written into the policy")
-    ap.add_argument("--body", default="", help="the body to train, a GMBD path under the repo (default: the capsule man); written into the policy")
+    ap.add_argument("--body", default="", help="the body to train, a GMBD path under the repo (default: the capsule man), or for the spider its build's name (default `spider`, spider3's); written into the policy")
     ap.add_argument("--resume", default=None, help="a checkpoint .pt to continue from")
     ap.add_argument("--run", default=None, help="run directory (default: a new one)")
     args = ap.parse_args()
@@ -233,6 +233,10 @@ def main():
         args.eval_every = 0
         if not args.body:
             args.body = args.task
+        # (the spider's build by name, `lab::spider::Build::from_name`: `spider` is spider3's,
+        # `spider-gait` the one gmgof's walk runs on, D-43; in track mode the policy corrects
+        # that walk by --share of each joint's travel)
+        os.environ["LAB_SPIDER_BODY"] = args.body
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

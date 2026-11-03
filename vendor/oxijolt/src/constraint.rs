@@ -61,6 +61,17 @@ pub(crate) fn constraint_base() -> JPH_ConstraintSettings {
     }
 }
 
+/// `constraint_base` with the solver's iterations for this constraint's island raised to at
+/// least `velocity` and `position` (Jolt's `mNumVelocityStepsOverride` and
+/// `mNumPositionStepsOverride`; 0 keeps the world's). A gorymatter addition (D-43).
+pub(crate) fn constraint_base_steps(velocity: u32, position: u32) -> JPH_ConstraintSettings {
+    JPH_ConstraintSettings {
+        numVelocityStepsOverride: velocity,
+        numPositionStepsOverride: position,
+        ..constraint_base()
+    }
+}
+
 /// The space a constraint's frames are given in (Jolt `EConstraintSpace`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ConstraintSpace {
@@ -564,6 +575,7 @@ pub struct HingeConstraintSettings {
     limits_spring: SpringSettings,
     max_friction_torque: f32,
     motor: MotorSettings,
+    steps: (u32, u32),
 }
 
 impl Default for HingeConstraintSettings {
@@ -593,7 +605,17 @@ impl HingeConstraintSettings {
             limits_spring: SpringSettings::default(),
             max_friction_torque: 0.0,
             motor: MotorSettings::default(),
+            steps: (0, 0),
         }
+    }
+
+    /// The solver's velocity and position iterations for this hinge's island, at least
+    /// (Jolt's per-constraint overrides; the island runs the most any of its constraints asks
+    /// for, 0 the world's). Default 0 and 0. A gorymatter addition (D-43).
+    #[must_use]
+    pub fn solver_steps(mut self, velocity: u32, position: u32) -> Self {
+        self.steps = (velocity, position);
+        self
     }
 
     /// The space the frames are given in. Default [`ConstraintSpace::WorldSpace`].
@@ -669,7 +691,7 @@ impl HingeConstraintSettings {
 
     pub(crate) fn to_jph(&self) -> JPH_HingeConstraintSettings {
         JPH_HingeConstraintSettings {
-            base: constraint_base(),
+            base: constraint_base_steps(self.steps.0, self.steps.1),
             space: self.space.to_jph(),
             point1: self.point1.to_jph(),
             hingeAxis1: self.hinge_axis1.to_jph(),

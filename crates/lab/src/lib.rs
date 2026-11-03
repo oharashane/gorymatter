@@ -21,6 +21,7 @@ pub mod report;
 pub mod runs;
 pub mod soft;
 pub mod spider;
+pub mod spider_gait;
 pub mod stand;
 pub mod step;
 pub mod wiggle;

@@ -10369,10 +10369,10 @@ mod tests {
         assert!(said.len() >= 2);
     }
 
-    #[test]
-    fn the_spider_walks_up_to_you_and_bites() {
-        // D-38: spider3's walk in the town, told the way to the nearest player. One stands
-        // still 20 m north of a spider in the crossroads: it closes in and bites.
+    /// D-38: a spider in the town told the way to the nearest player. One stands still 20 m
+    /// from a spider in the crossroads; each second's gap, when it bit (s), how often it was
+    /// stood up again, and the step's cost without it and with it hunting (ms).
+    fn spider_hunt(walker: Option<spider::Walker>) -> (Vec<f32>, Option<f32>, u32, f64, f64) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
@@ -10411,7 +10411,11 @@ mod tests {
             g.step();
         }
         let without = t0.elapsed().as_secs_f64() * 1000.0 / 300.0;
-        g.spawn_spider(at, to.x.atan2(to.z)).expect("a spider");
+        match walker {
+            Some(w) => g.spawn_spider_walked(at, to.x.atan2(to.z), w),
+            None => g.spawn_spider(at, to.x.atan2(to.z)),
+        }
+        .expect("a spider");
         let t0 = Instant::now();
         let mut steps = 0;
         let gap = |g: &Game| {
@@ -10432,17 +10436,44 @@ mod tests {
             }
         }
         let with = t0.elapsed().as_secs_f64() * 1000.0 / steps as f64;
+        if bitten_at.is_some() {
+            assert!(matches!(g.players[0].mode, Mode::Dead { .. }));
+        }
+        (gaps, bitten_at, g.spiders[0].righted, without, with)
+    }
+
+    #[test]
+    fn the_spider_walks_up_to_you_and_bites() {
+        // the town's spider (D-43: gmgof's walk with its learned correction)
+        let (gaps, bitten_at, righted, without, with) = spider_hunt(None);
         eprintln!(
-            "SPIDER: gap each second {:.1?} m; bitten at {bitten_at:?} s; righted {}; a step \
-             {without:.2} ms without it, {with:.2} ms with it hunting",
-            gaps, g.spiders[0].righted
+            "SPIDER: gap each second {gaps:.1?} m; bitten at {bitten_at:?} s; righted {righted}; \
+             a step {without:.2} ms without it, {with:.2} ms with it hunting"
         );
         assert!(
             gaps.len() > 5 && gaps[5] < gaps[0] - 3.0,
             "it did not close in: {gaps:?}"
         );
         assert!(bitten_at.is_some(), "it never bit");
-        assert!(matches!(g.players[0].mode, Mode::Dead { .. }));
+    }
+
+    #[test]
+    fn the_spider_hunts_on_the_walk_alone_and_as_spider3() {
+        // the same hunt walked by gmgof's walk with nothing learned (D-43), and by spider3's
+        // scramble (D-38), which stays for comparison
+        for name in ["gait", "policies/spider/walk.gmpl"] {
+            let w = spider::Walker::named(name).expect("a walker");
+            let (gaps, bitten_at, righted, without, with) = spider_hunt(Some(w));
+            eprintln!(
+                "SPIDER ({name}): gap each second {gaps:.1?} m; bitten at {bitten_at:?} s; \
+                 righted {righted}; a step {without:.2} ms without it, {with:.2} ms with it"
+            );
+            assert!(
+                gaps.len() > 5 && gaps[5] < gaps[0] - 3.0,
+                "{name}: it did not close in: {gaps:?}"
+            );
+            assert!(bitten_at.is_some(), "{name}: it never bit");
+        }
     }
 
     #[test]

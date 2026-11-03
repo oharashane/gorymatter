@@ -1159,3 +1159,94 @@ A/D lean with the pistol, but i think it should only lean now, not strafe at all
   first", "R · W backs up", "gear 3"), and the keys line reads "W gas · S brake".
 - **Down the sights, A and D only lean.** The feet no longer go sideways (they went at 0.15 of
   the aimed pace).
+
+## D-43 — The spider walks gmgof's walk on real legs (2026-11-02)
+
+The owner on spider3: "i am torn on the spider walk. its interesting and decent scramble when
+trying to chase something physically, but it lacks the beautiful walk of the old gmgof spider.
+we need a plan to something close to that again. maybe by tightening/restricting what the
+spider legs are capable of doing, so that they have to stay up right and only walk in that
+specific motion?" The plan he took ("yes proceed"): gmgof's walk as what each leg's motors aim
+for, first with nothing learned; the joints narrowed to that walk and the weight moved off the
+legs; a small learned correction on top (D-10's `reference + share × delta`, the share being
+how tight); compared with spider3 on its course and filmed.
+
+- **The walk** (`lab::spider_gait`) is gmgof's `push_spider`, gait 0, the hunter's rig: the
+  alternating tetrapod (L1 R2 L3 R4, then R1 L2 R3 L4); the stride clock at
+  `0.9 + 2.1 × effort` with the throw at the root of the effort, its rate set by the stroke so
+  the clock times the stroke is the speed asked (0.56 cycles a second standing to 1.85 at
+  3 m/s on these legs); the lift `0.13 × 1.45 × (0.4 + 0.6 √effort)` m, the foot rising 1.1
+  times it; the fan (0.85 rad ahead of straight out, 0.72 rad more behind each rank) as each
+  leg's middle; the stance the build's rest shape, knee high; the body level. It eases in and
+  out over 0.4 s. Turning: the strokes also turn about the feet's middle, the turn full at
+  0.8 rad off the way told, forward effort falling with the square of that angle's cosine and
+  nothing forward past a right angle. The env and the game drive it through `spider::drive`.
+- **One change from the drawing, measured.** gmgof turned a fixed-shape leg about its hip, so
+  its foot ran on an arc, mostly sideways on the front (49 degrees) and back (-75) legs: no one
+  motion of the body fits four such feet. On stiff legs with Jolt at 80/16 iterations the arc
+  went 0.23 m/s asked 1.5 and 0.74 asked 3; each foot stroking straight the way the body goes
+  (0.405 m either way, gmgof's average foot travel), the hip still turning to follow it and the
+  reach taking up the rest, the same legs went 1.83 and 3.23.
+- **Step zero, before** (the walk alone on spider3's body, `lab spider-trial gait:spider`, two
+  seeds a speed): 0.04 to 0.16 m/s asked 0.75 to 3, the body sinking from 0.64 m standing to
+  0.36 to 0.56 m, legs bent 10 to 29 degrees off their hinges, no falls. The literal arc port
+  on the same body went -0.09 to 0.06 m/s. The springs sag: with one set of four feet told to rise 0.2 m the
+  body sank from 0.635 to 0.534 m and those feet rose 0 to 0.044 m.
+- **Restricted and rebalanced: `Build::GAIT`** (`spider-gait`; spider3 keeps `Build::SPIDER3`,
+  bit for bit: its course numbers did not move). Hips splayed to the fan; 10 kg a leg (coxa 3,
+  femur 4.5, tibia 2.5) under a 120 kg body, 200 kg in all (spider3: 20 a leg under 80, 240);
+  hinges narrowed from ±40, ±45, ±50 to swing ±22, lift -22 to 20 and knee -34 to 30 degrees
+  (the walk uses ±14.2, -13.8 to 12.1 and -25.9 to 21.3 over every phase, effort and turn);
+  springs 30,000, 30,000 and 20,000 N·m/rad (spider3 3,000, 9,000, 6,000), damping 500, 1,500,
+  1,000, torque 1,000, 3,000, 2,000 N·m.
+- **Jolt's iterations.** At the world's 20/4 the stiff legs bent 44 to 85 degrees off their
+  hinges and went -0.07 to 0.03 m/s; the light build fell. With the narrowed build: 60/12 went 1.11 m/s asked 1.5 and
+  2.29 asked 3, 80/16 1.22 and 2.51, 100/20 1.43 and 2.86, 120/24 1.79 and 3.28. So the
+  build's hinges ask Jolt for 120/24 on the spider's island alone: a vendored oxijolt addition,
+  `HingeConstraintSettings::solver_steps` (Jolt's per-constraint override), which measured
+  identical to raising the whole world's. Its cost: one spider's world walking took 0.331 ms a
+  tick against spider3's 0.090 (best of three, a loaded machine); in the town a hunting spider
+  added 0.28 ms to a step (2.57 to 2.85) against spider3's 0.14.
+- **Step zero, after** (`lab spider-trial gait`): 0.78, 1.78 to 1.79, 2.53 to 2.58 and 3.27
+  to 3.28 m/s asked 0.75, 1.5, 2.25 and 3; the body at 0.62 to 0.65 m (least 0.59), tilted 0.3
+  to 0.4 degrees (most 0.9); feet in stance sliding 0.09 to 0.57 m/s; bent at most 7.4 degrees
+  off their hinges; joints 0.031 to 0.096 rad from the walk; no falls. On spider3's course it
+  went 1.56, 3.05, 1.70, 1.65, -0.14 and 2.04 m/s (asked 1.5, 3, 2.1, 2.1, 0, 3).
+- **The learned correction** (`SpiderEnv` in `Mode::Track`): the observation adds the walk's
+  clock (sine, cosine), how much of it shows, its forward effort and turn (98 numbers); the
+  targets are the walk's pose plus `share` of the decision, the walk recomputed every tick.
+  Pay: nearness to the walk's pose (`exp(-40 × mean squared error)`, 0.6), the command (as
+  spider3's), the body level (a bell on its tilt 0.05 rad wide, 0.3) and at the walk's height
+  (a bell 0.06 m wide about 0.65 m, 0.3), less its bob and its feet sliding. Told to move,
+  pushing toward the stand earned 1.36 a decision against the walk alone's 2.30. Trained from
+  scratch with `ppo.py --task spider --mode track --share S --body spider-gait`, 4 envs, bumps
+  in half the episodes, 120 minutes a run.
+  - Round one (share 0.25; the level paid only as `0.2 × cos tilt`, the height a bell 0.15 m
+    wide about 0.69, no slip charge), 20.5M samples: its best on the course carried the body
+    at 0.73 m, tilted 3.2 degrees (most 7.6), its feet in stance sliding 0.96 m/s, bent 20
+    degrees, 0.104 rad from the walk, standing on 4.7 feet tilted 4.5. Under the reward above
+    it earned 1.64 a decision against the walk alone's 2.31.
+  - Round two, side by side, share 0.25 and 0.12, 18.8M and 18.7M samples. At 0.25 the best
+    course scores came 0.09 to 0.10 rad from the walk; at 0.12, about 0.07.
+  - Selected: no fall on the course on four seeds flat and four on bumps; no further from the
+    walk than the walk alone (0.070 rad); then the least mean speed error plus half the drift
+    across. `policies/spider/tetrapod.gmpl` is share 0.12, snapshot 4,800 (4.9M samples):
+    score 0.251 flat and bumps together (the walk alone 0.551, spider3 1.121, round one's pick
+    0.231 at 0.102 rad from the walk). Walking it carries the body at 0.66 m, tilted 2.0
+    degrees (most 4.3), stance feet sliding 0.42 m/s as the walk alone's do, bent 8.8, 0.068
+    rad from the walk; standing, tilted 1.3 on 5 feet. It earns 2.28 a decision on the flat
+    (the walk alone 2.31) and 2.12 on bumps (2.02).
+- **spider3's course** (seed 5): asked 1.5, 3, 2.1, 2.1, 0, 3 m/s; tetrapod went 1.52, 3.05,
+  2.03, 2.06, -0.13, 2.22; the walk alone 1.56, 3.05, 1.70, 1.65, -0.14, 2.04; spider3 1.29,
+  2.06, 0.99, 0.81, 0.02, 1.60.
+- **In the town** (`crates/play/src/spider.rs`): the walk runs every tick, the policy's
+  correction every other; `PLAY_SPIDER_WALK` picks another walker (a policy file, or `gait`).
+  The hunt test (a player standing 20 m off): tetrapod closed to 2.5 m in 7 s and bit at 7.7 s;
+  the walk alone bit at 7.1 s; spider3 at 15.6 s.
+- **Filmed** (`demo/scenarios`): `spider6-hunts-chase`, `spider6-hunts-side` (a new view,
+  beside it) and `spider6-hunts-eyes`, the walk alone in `spider-gait-hunts-side`; spider3's two
+  takes kept and retitled as spider3's, their specs now naming its policy.
+- For the owner's eye: whether this is the walk he remembers; the learned spider's 2-degree
+  tilt (the walk alone holds 0.4) and its stand on five feet; the back legs, which on the fan
+  point nearly straight back and stroke mostly by reaching; the walk alone against the learned
+  one. Not yet: hating light, webs, climbing, being killed.
