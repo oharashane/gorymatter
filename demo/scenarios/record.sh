@@ -39,11 +39,14 @@ for id in "${ids[@]}"; do
   [ -n "$t0" ] || { echo "the server never listened" >&2; kill $srv; exit 1; }
   # the spider's place, from the server's own word on it
   spider=$(grep -oE 'a spider at \([^)]*\)' "$log" | head -1 | grep -oE '[-0-9.]+' | paste -sd, -)
+  # and the first of the horde's (D-55)
+  zombie=$(grep -oE 'a zombie \([^)]*\) at \([^)]*\)' "$log" | head -1 | sed 's/.* at //' | grep -oE '[-0-9.]+' | paste -sd, -)
   run=$OUT/$id.run.json
-  python3 - "$spec" "$run" "$spider" <<'PY'
+  python3 - "$spec" "$run" "$spider" "$zombie" <<'PY'
 import json, sys
 s = json.load(open(sys.argv[1]))
 if sys.argv[3]: s["spider_at"] = [float(v) for v in sys.argv[3].split(",")]
+if sys.argv[4]: s["zombie_at"] = [float(v) for v in sys.argv[4].split(",")]
 json.dump(s, open(sys.argv[2], "w"))
 PY
   ok=0

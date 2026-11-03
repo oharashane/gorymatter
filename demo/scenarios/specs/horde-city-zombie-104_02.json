@@ -1,0 +1,20 @@
+{
+ "id": "horde-city-zombie-104_02",
+ "order": 32,
+ "subject": "horde",
+ "title": "The city zombie's third walk (CMU 104_02, reach 1.0), dealt in turn with the other two",
+ "line": "The 104_02 walker you kept on 2026-10-29, given the kerb and hand-over rounds today: at the town's kerb it took hold 8 times of 16 (0 before; the 16_15 walk 10), and it gets up and walks on as the others do (D-55). You walk toward it and stop 5 m off.",
+ "env": {
+  "PLAY_HORDE": "-,-,-,-,-,city-zombie:walk-104_02-r100-kerb"
+ },
+ "stage": "zombie",
+ "view": "side",
+ "stand": 5,
+ "begin": 25,
+ "max": 30,
+ "after": 1.5,
+ "side": 3.0,
+ "up": 1.2,
+ "label": "real time",
+ "poster_after": -2.0
+}

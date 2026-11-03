@@ -2249,7 +2249,17 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 const lockEl = $('lock');
 lockEl.addEventListener('click', () => { canvas.requestPointerLock && canvas.requestPointerLock(); startAudio(); });
-document.addEventListener('pointerlockchange', () => { lockEl.hidden = document.pointerLockElement === canvas || invOpen; if (!lockEl.hidden) grabbing = false; });
+document.addEventListener('pointerlockchange', () => { lockEl.hidden = document.pointerLockElement === canvas || invOpen; if (!lockEl.hidden) grabbing = false; hush(); });
+// paused (the click-to-play screen up, or the tab hidden) the sound stops; at the terminal and
+// in the inventory it plays on (the owner, 2026-11-03: "escaping/pausing the game should
+// silence the audio")
+function hush() {
+  if (!ac) return;
+  const paused = (!lockEl.hidden && !shopOpen) || document.hidden;
+  if (paused && ac.state === 'running') ac.suspend();
+  else if (!paused && ac.state === 'suspended') ac.resume();
+}
+document.addEventListener('visibilitychange', hush);
 // the hands: hold the left button to grab what you look at; the right button hurls it (Shift: tosses)
 document.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) return;

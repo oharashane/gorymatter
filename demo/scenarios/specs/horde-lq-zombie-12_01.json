@@ -1,0 +1,20 @@
+{
+ "id": "horde-lq-zombie-12_01",
+ "order": 34,
+ "subject": "horde",
+ "title": "The Quake-style zombie's second walk (CMU 12_01), now dealt to every other one",
+ "line": "Trained on this body on 2026-10-27 and unused until now. In its brain it fell less than its own walk under the same shoves (49 falls against 67) and climbs the kerb no worse (neither does); it walks 0.70 m/s against its own 0.17 (D-55). You walk toward it and stop 5 m off.",
+ "env": {
+  "PLAY_HORDE": "-,-,-,-,-,lq-zombie:walk-12_01"
+ },
+ "stage": "zombie",
+ "view": "side",
+ "stand": 5,
+ "begin": 25,
+ "max": 30,
+ "after": 1.5,
+ "side": 3.0,
+ "up": 1.2,
+ "label": "real time",
+ "poster_after": -2.0
+}

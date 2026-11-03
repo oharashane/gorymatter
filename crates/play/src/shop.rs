@@ -13,14 +13,17 @@ use super::*;
 use std::collections::HashSet;
 
 /// What the terminal builds: the model and what the menu calls it.
-pub(crate) const SHOP_MODELS: [(&str, &str); 7] = [
+/// (The owner, 2026-11-03: "i want to build the dualie in the auto shop too", "and jeep4".)
+pub(crate) const SHOP_MODELS: [(&str, &str); 9] = [
     ("jeep", "jeep"),
     ("jeep2", "jeep, v2"),
     ("jeep3", "jeep, v3 (beams)"),
+    ("jeep4", "jeep, v4 (beams)"),
     ("sedan", "sedan"),
     ("police", "police car"),
     ("motorbike", "motorbike"),
     ("cyber", "cyber truck"),
+    ("dually", "dually"),
 ];
 /// A vehicle still in the repair bay this long is made new (ticks); still: slower than
 /// `REPAIR_STILL` m/s to begin, held there by its brakes while it is fixed.
@@ -434,8 +437,8 @@ impl Game {
                 else {
                     return;
                 };
-                if model == "jeep3" {
-                    return self.build_beam(id, name, &shop);
+                if crate::beamcar::BEAM_MODELS.contains(&model) {
+                    return self.build_beam(id, model, name, &shop);
                 }
                 let pad = Vec3::from(shop.pad);
                 // (a beam car on the pad waits to be driven off: it cannot be taken away)
@@ -514,7 +517,9 @@ impl Game {
     /// new, else the oldest it built nobody is in once there are `BUILT_BEAMS_MOST`, else a new
     /// one. A vehicle the terminal built on the pad, nobody in it, is taken away; anything else
     /// there waits. It comes in its own colours.
-    fn build_beam(&mut self, id: u32, name: &str, shop: &city::AutoShop) {
+    /// A beam car of `model` on the pad: one the terminal built of the same model is used
+    /// again (each its own slot, `BUILT_BEAMS_MOST` of each model kept).
+    fn build_beam(&mut self, id: u32, model: &'static str, name: &str, shop: &city::AutoShop) {
         let pad = Vec3::from(shop.pad);
         let on = |p: Vec3| (p - pad).with_y(0.0).length() < 3.0;
         let driven =
@@ -536,18 +541,28 @@ impl Game {
                 return self.tell(id, "Something's on the pad: move it off first.");
             }
         }
+        // (one of another model on the pad stays where it is: it waits to be driven off)
+        if beams_on.iter().any(|&c| self.beams[c].model != model) {
+            return self.tell(id, "Something's on the pad: move it off first.");
+        }
+        let built_of: Vec<usize> = self
+            .built_beams
+            .iter()
+            .map(|b| b.0)
+            .filter(|&c| self.beams[c].model == model)
+            .collect();
         let again = if let Some(&c) = beams_on.first() {
             Some(c)
-        } else if self.built_beams.len() >= BUILT_BEAMS_MOST {
-            self.built_beams
+        } else if built_of.len() >= BUILT_BEAMS_MOST {
+            built_of
                 .iter()
-                .map(|b| b.0)
+                .copied()
                 .find(|&c| self.beams[c].driver.is_none())
         } else {
             None
         };
-        if again.is_none() && self.built_beams.len() >= BUILT_BEAMS_MOST {
-            return self.tell(id, "Both v3 jeeps it built are being driven.");
+        if again.is_none() && built_of.len() >= BUILT_BEAMS_MOST {
+            return self.tell(id, &format!("Both {name}s it built are being driven."));
         }
         for s in vehs_on {
             self.despawn_vehicle(s);
@@ -562,11 +577,11 @@ impl Game {
                 self.built_beams.retain(|b| b.0 != c);
                 c
             }
-            None => self.spawn_beam("jeep3", at, heading),
+            None => self.spawn_beam(model, at, heading),
         };
         self.built_beams.push((car, self.tick));
-        println!("play: player {id} built a jeep3 at the shop (beam car {car})");
-        self.event("built", pad, json!({"beam": car, "model": "jeep3"}));
+        println!("play: player {id} built a {model} at the shop (beam car {car})");
+        self.event("built", pad, json!({"beam": car, "model": model}));
         self.tell(
             id,
             &format!("Your {name} is on the pad (in its own colours)."),
