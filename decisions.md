@@ -1699,8 +1699,10 @@ records (`policies/city-zombie/brain.toml`).
   end in 16; switches 8, 7, 6 and 7 of 8; 0.80 m/s. In the whole brain the 48 shoves came
   out 50 falls, up from 50 of 52, on its feet at the end in 34 (with `walk-16_15-kerb`: 49,
   49 of 52, 34). It joins: city zombies are dealt the two walks in turn. The own walk came
-  out of the same round at 0 of 16 at the kerb (from the floor 19 of 20, 12 falls) and has
-  a second kerb round (80% of episodes).
+  out of the same round at 0 of 16 at the kerb (from the floor 19 of 20, 12 falls), and of a
+  second kerb round (kerbs in 80% of episodes) at 0 of 16 again (from the floor 19 of 20, 13
+  falls, idle to walk 8 of 8, back 5; a snapshot midway came no nearer than 2.4 to 4.0 m to
+  you, standing 3 m past the kerb, in 13 of 16): it does not join.
 - **Two kinds join: the strong zombie and the evil cyborg.** Each skill a brain lacked was
   trained on the body from the city zombie's own on the same recipe (two hours, two cores
   each); the cyborg's walk from its own servo walk. A new kind joins if its brain does no
@@ -1711,7 +1713,7 @@ records (`policies/city-zombie/brain.toml`).
   |---|---|---|---|---|---|
   | city zombie (`walk-16_15-kerb`) | 49 | 49 of 52 | 34 | 8, 6 | 10 |
   | Quake-style zombie | 185 | 149 of 178 | 10 | 8, 0 | 0 |
-  | strong zombie | 45 | 43 of 51 | 44 | 8, 8 | 9 |
+  | strong zombie | 44 | 43 of 50 | 38 | 8, 8 | 9 |
   | evil cyborg | 99 | 82 of 103 | 31 | 7, 8 | 5 |
 
   The strong zombie: idle (18 of 20 under its training's hand-overs), front get-up (20 of 20
@@ -1719,10 +1721,13 @@ records (`policies/city-zombie/brain.toml`).
   16, its first walker 0; from the floor 14 of 20). The cyborg: idle (20 of 20 fresh), get-ups
   from the back (20 of 20; 15 of 20 from a real fall) and the front (20 of 20), and
   `walk-16_15-servo-kerb` (kerb 5 of 16, 0 before; 16 walking shoves 28 falls, 39 before;
-  from the floor 7 of 20). Its get-ups stood 80% of the time, the Quake-style zombie's 84%,
-  the city zombie's 94%. Neither has a run of its own yet (the game never asks a zombie to
-  run): the strong zombie's run is its walk, the cyborg's its 07_01 walk at reach 1.0, until
-  theirs are measured. The six the horde starts with are two city zombies, two Quake-style,
+  from the floor 7 of 20). Its 07_01 robot walk given the same round (with its heavy gaits'
+  rate penalty) came out at 1 of 16 at the kerb, 37 walking-shove falls (39 before), walk to
+  idle 4 of 8: not dealt. Its get-ups stood 80% of the time, the Quake-style zombie's 84%,
+  the city zombie's 94%. The strong zombie's run, from the city zombie's run-kerb on the
+  same knobs: 20 of 20 fresh, 18.33 m in 10 s (the strong zombie's row is with it). The
+  cyborg has no run of its own: its brain's run is its 07_01 walk at reach 1.0 (the game
+  never asks a zombie to run). The six the horde starts with are two city zombies, two Quake-style,
   one strong, one cyborg; of those that rise, half city zombies, a quarter Quake-style (as
   D-29), an eighth each of the others. The cyborg is drawn in its model's colours, not the
   zombies' grey-green (`OWN_COLOURS`): it is a machine. Legless, either lies.
@@ -1768,11 +1773,12 @@ records (`policies/city-zombie/brain.toml`).
   body (D-08). In the town (tests): an arm off 5.32 m from you, it was 0.83 m from you 20 s
   later; the right leg off 5.87 m from you, 1.10 m. The owner removed those crawls' lab
   scenes on 2026-10-31; the in-game films are for his eye. Both legs off is as it was (3
-  of 8). Other kinds that lose a limb lie, as the Quake-style zombie did.
+  of 8). Other kinds that lose a leg lie, as the Quake-style zombie did; one that loses an
+  arm lets go on its own skills, as before (not measured).
 - **For the owner to feel** (the lab page's Scenarios, filmed in the town by a new staging,
   `zombie`: the first of the horde comes for you down its street, the camera beside it):
   `horde-city-zombie-16_15`, the walk every city zombie walks today, as the reference;
-  `horde-city-zombie-one-arm`, a city zombie that has lost its right arm crawling to you; and
+  `horde-city-zombie-one-arm`, a city zombie that has lost its right arm crawling to you;
   `horde-city-zombie-right-leg`, one without its right leg on the mirrored one-leg crawl;
   `horde-lq-zombie-12_01`, the Quake-style zombie's second walk; `horde-city-zombie-12_01`,
   the city zombie's; `horde-city-zombie-strong`; and `horde-evil-cyborg`, its servo walk in
