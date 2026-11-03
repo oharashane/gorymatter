@@ -1,4 +1,4 @@
-//! Stuck, or short of legs, a zombie or a spider dies (D-59; the owner, 2026-11-03: "let's make
+//! Stuck, or short of legs, a zombie or a spider dies (D-61; the owner, 2026-11-03: "let's make
 //! it so zombies or spiders who are stuck, or missing over half of their legs, haven't moved in
 //! 10s, die"; then "let's bump the stuck creatures rule from 10s to 30s" and "rework the leg
 //! rule: any leg missing for a zombie, and 4+ for spider").
@@ -418,7 +418,7 @@ pub(crate) mod tests {
     #[test]
     fn a_spider_that_cannot_walk_dies_and_one_that_can_lives() {
         // "zombies or spiders who are stuck, or missing over half of their legs, haven't moved
-        // in 10s, die", the window 30 s and the legs four (D-59). In D-38's hunt: the front
+        // in 10s, die", the window 30 s and the legs four (D-61). In D-38's hunt: the front
         // four off, all four of its left and five off it dies; every other leg off (L1 L3 R2
         // R4), which walks, it lives while it hunts and bites (and, four off, dies once it has
         // stood 30 s with nobody to hunt); three off its left side, which creeps (D-57), it

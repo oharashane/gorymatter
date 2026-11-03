@@ -906,7 +906,7 @@ struct Game {
     lot: Vec<Option<lot::LotCar>>,
     /// The spiders (D-38).
     spiders: Vec<spider::Hunter>,
-    /// Who has not moved, for the rule that kills the stuck (D-59).
+    /// Who has not moved, for the rule that kills the stuck (D-61).
     watch: stuck::Watch,
     /// The props that move (D-29): the fire barrels and the lamps' posts, the city's lights
     /// put out (by a post falling, or a barrel moving its fire away), and the barrels whose

@@ -2367,7 +2367,7 @@ Legs here: L1 to L4 its left side front to back (`lab::spider` legs 0 to 3), R1 
   only wound); the beam car's refused presses (D-51), which now cost the v4 jeep its side kill;
   a living spider's cut legs lie until it dies and goes (nothing else clears them).
 
-## D-59 — A zombie or a spider stuck 30 s dies, and one short of legs that has not moved in 30 s (2026-11-03)
+## D-61 — A zombie or a spider stuck 30 s dies, and one short of legs that has not moved in 30 s (2026-11-03)
 
 The owner, asked about the spider that cannot stand on what D-57 leaves it: "let's make it so
 zombies or spiders who are stuck, or missing over half of their legs, haven't moved in 10s,

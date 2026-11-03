@@ -1016,7 +1016,7 @@ impl Game {
     }
 
     /// Spider `i` dies (D-51; a car's doing at `kmh` along `along` by `by`, or the stuck rule's,
-    /// D-59, at 0 km/h by nobody): its motors off, it lies where it falls for `AGAIN_AFTER` s;
+    /// D-61, at 0 km/h by nobody): its motors off, it lies where it falls for `AGAIN_AFTER` s;
     /// the page hears and sees it ("splat").
     pub(crate) fn spider_dies(&mut self, i: usize, along: Vec3, kmh: f32, by: Value) {
         let s = &mut self.spiders[i];
