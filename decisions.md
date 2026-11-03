@@ -2672,12 +2672,14 @@ it should jump even higher (but away from the wall somewhat)".
 - **Not yet.** A limit on climbing between two walls (above: the owner's call). Jumping off
   things that move.
 
-## D-61 — A zombie or a spider stuck 30 s dies, and one short of legs that has not moved in 30 s (2026-11-03)
+## D-61 — A zombie or a spider stuck 30 s while it hunts dies, whatever legs it has; idle, it lives (2026-11-03)
 
 The owner, asked about the spider that cannot stand on what D-57 leaves it: "let's make it so
 zombies or spiders who are stuck, or missing over half of their legs, haven't moved in 10s,
 die"; then "let's bump the stuck creatures rule from 10s to 30s" and "rework the leg rule: any
-leg missing for a zombie, and 4+ for spider".
+leg missing for a zombie, and 4+ for spider"; and, told a spider four legs short that walks well
+died idle 30 s after its hunt: "idle spiders can just stay idle, so yea i guess only while
+hunting but motionless".
 
 - **The rule** (`play::stuck`, after every step; one hook in `step`, a field on `Game`): each
   zombie and spider alive has a clock, where its middle (a zombie's pelvis, a spider's
@@ -2685,12 +2687,17 @@ leg missing for a zombie, and 4+ for spider".
   after nobody, or its middle has gone 3 m (`MOVE`) across the ground from there. It runs while
   it is after someone and more than 2 m (`NEAR`, its middle to their feet) from them: a zombie
   its brain asked to walk, run or crawl toward a player in its reach (any kind: the rule reads
-  the brain, not the kind), a spider told to move. It runs too, after anyone or not, while it is
-  short of legs: a zombie with either leg off (at the thigh, shin or foot), a spider with 4 of 8
-  off (`SPIDER_LEGS`). At 30 s (`STILL_FOR`) it dies its own death: a zombie its motors off and
-  its brain gone, as a headless one lies (remains 10 s on, the sources making up the horde as
-  before); a spider as a car kills it (D-51: limp, the splat, its corpse 60 s, then a new one
-  at least 60 m off, whole, D-57), at 0 km/h by nobody. Nothing new on the page or the HUD.
+  the brain, not the kind), a spider told to move. At 30 s (`STILL_FOR`) it dies its own death:
+  a zombie its motors off and its brain gone, as a headless one lies (remains 10 s on, the
+  sources making up the horde as before); a spider as a car kills it (D-51: limp, the splat, its
+  corpse 60 s, then a new one at least 60 m off, whole, D-57), at 0 km/h by nobody. Nothing new
+  on the page or the HUD.
+- **Short of legs is the same rule.** Only while hunting and motionless, the leg rule kept
+  nothing of its own: the same clock, the same 30 s and 3 m, the same 2 m (one short of legs at
+  you is attacking, not stuck) and the same grace getting up (a legless zombie is let fall to
+  crawl and lies at most 2.5 s first, by its brain's own limit). So there is one rule, whatever
+  a zombie or a spider has lost; what it has lost is only written beside each death
+  (`Verdict::maimed`).
 - **Getting up is not cut short.** A zombie down or getting up for less than 16 s (its brain's
   first try: at most 4 s lying, then 12 s trying) does not die then; the first time it stands
   again its clock starts again, once, so one that falls and stands again in one place still
@@ -2698,29 +2705,32 @@ leg missing for a zombie, and 4+ for spider".
 - **The distance, measured.** At 1 m a zombie walled off from you never died in 70 s: traced
   (`walled_trace`), it walked into the wall, fell, got up and wandered along it, 1 to 2 m every
   few seconds, and in 90 s (6 falls, 5 get-ups) stayed within about 3 m of where it first met
-  the wall. At 3 m it died at 45.7 s.
-- **What dies** (play's `stuck` tests; the spider in D-38's hunt, 20 m from a player standing in
-  the town, its legs off at the hip as it stood there first; the zombies on the far floor, a
-  player 8 m off, put back where they stood each time they were bitten; times from the start):
+  the wall. At 3 m it died at 45.7 s (42.7 s with D-55's horde merged).
+- **What dies** (play's `stuck` tests on master with D-55; the spider in D-38's hunt, 20 m from
+  a player standing in the town, its legs off at the hip as it stood there first, 75 s; the
+  zombies on the far floor, a player 8 m off, put back where they stood each time they were
+  bitten, 70 s; times from the start):
 
-  | | dies at | why | its middle went, while alive |
-  |---|---|---|---|
-  | spider without L1 L2 L3 (one side) | 30.0 s | stuck | 2.4 m |
-  | spider without L1 L2 R1 R2 (the front four) | 30.0 s | short of legs | 1.1 m |
-  | spider without L1 to L4 | 30.0 s | short of legs | 0.7 m |
-  | spider without five (L1 L2 L3 R1 R2) | 30.0 s | short of legs | 0.1 m |
-  | spider without exactly four, every other (L1 L3 R2 R4) | bit at 14.0 s; died at 42.6 s, standing with nobody left to hunt | short of legs | 20.0 m |
-  | zombie behind a wall 20 m across | 45.7 s | stuck | 2.5 m (3.7 at most) |
-  | zombie with no legs | 30.0 s | short of legs | 0.9 m |
-  | zombie with one leg off | lived 70 s: crawled to you and bit 5 times | | 9.0 m at most |
-  | zombie knocked flat, a sedan dropped on it | 28.25 s after the drop | stuck | 0.1 m |
+  | | dies at | its middle went, while alive |
+  |---|---|---|
+  | spider without L1 L2 L3 (one side) | 30.0 s | 2.4 m |
+  | spider without L1 L2 R1 R2 (the front four) | 30.0 s | 1.1 m |
+  | spider without L1 to L4 | 30.0 s | 0.7 m |
+  | spider without five (L1 L2 L3 R1 R2) | 30.0 s | 0.1 m |
+  | spider without exactly four, every other (L1 L3 R2 R4) | lived: bit at 14.0 s, then stood with nobody left to hunt (it died there at 42.6 s under the leg rule before) | 20.0 m |
+  | zombie behind a wall 20 m across | 42.7 s | 3.3 m (4.2 at most) |
+  | zombie with no legs | 30.0 s | 0.8 m |
+  | zombie with one leg off | lived: crawled to you and bit 4 times | 9.3 m at most |
+  | zombie knocked flat, a sedan dropped on it | 28.25 s after the drop | 0.1 m |
 
-  Lived 70 s: a zombie that walks up to you and bites (3 times); one with nobody in its reach
-  (you 150 m off); one shoved over (200 N·s at its chest), which got up and bit 4 times.
-- **The town, false positives** (play's `stuck_town_table`: seed 1987, its horde of six and
-  those that climb out after, the spider put 20 m from you; 180 s, so 150 s after the window
-  first fills; each place run twice, live, and dry: nobody dies and each that would have is
-  watched 20 s on, "moved on" if it went 2 m or came within 2 m of someone):
+  Lived 70 s: a zombie that walks up to you and bites (4 times); one with nobody in its reach
+  (you 150 m off); one with no legs and nobody in its reach (it lay still); one shoved over (200
+  N·s at its chest), which got up and bit 3 times.
+- **The town, false positives** (measured before D-55's horde merged; play's `stuck_town_table`:
+  seed 1987, its horde of six and those that climb out after, the spider put 20 m from you; 180
+  s, so 150 s after the window first fills; each place run twice, live, and dry: nobody dies and
+  each that would have is watched 20 s on, "moved on" if it went 2 m or came within 2 m of
+  someone):
 
   | where you are | live: deaths | dry: would have died | of those, moved on |
   |---|---|---|---|
@@ -2732,19 +2742,18 @@ leg missing for a zombie, and 4+ for spider".
   The spider walking about: traced from 90 to 132 s it stood within 1.5 m of one place, told
   full speed, facing you, a static upright 7.6 m tall and under 2 m across about 1 m beyond it
   (`probe_town`): it walks straight at you, as every hunter here does, and the pole was in the
-  way. The two zombies under the roof are the ones the owner's rule kills for being out of
-  reach of you on a roof; the rest stood still 30 s on their way to you, five of them 30 m or
-  more off (what stopped each zombie was not looked into).
+  way. The two zombies under the roof are the ones the owner's rule kills for being out of reach
+  of you on a roof; the rest stood still 30 s on their way to you, five of them 30 m or more off
+  (what stopped each zombie was not looked into). Again on the roof with D-55's horde and the
+  rule as it is now: 5 deaths live, every one a zombie stopped on its way, 13.7 to 58.8 m from
+  you, none under the roof; dry, 8 would have died and 1 moved on (42.8 m off).
 - **Cost**: `stuck` 1.85 and 1.93 µs a tick on average, 32.2 and 175.6 µs at the most (the
-  standing and the shop runs alone of this work, the machine at a load of 18).
-- **The leg rule's window.** Being after anyone or not, the four-legged spider that walks well
-  bit at 14.0 s and died at 42.6 s, 30 s after it last went 3 m: standing with nobody to hunt.
-  By the rule, any spider four short or zombie a leg short dies 30 s after it stops, wherever it
-  is; for the owner whether that is the rule, or the leg rule only while it hunts.
+  standing and the shop runs alone of this work, the machine at a load of 18); on the roof
+  again, 3.61 and 4.33 µs on average, 128.1 and 3,369.1 at the most (two runs at once).
 - **For the owner to feel**: the 3 m in 30 s (a crawler going 2.4 m in 30 s dies); zombies and
   the spider dying on their way to you, held by what stands between (they walk straight at you:
-  the spider by a pole); the corpses under a roof you stand on; the four-legged spider dying
-  idle.
+  the spider by a pole); the corpses under a roof you stand on; a maimed spider or zombie
+  standing idle for good.
 - **Not yet**: finding a way round (nothing here does: what stands between it and you is what
   kills it); counting progress toward you rather than ground covered; the rule for anything but
   zombies and spiders.
