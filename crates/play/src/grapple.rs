@@ -88,6 +88,14 @@ impl Kind {
     }
 }
 
+/// A heavy thing held (D-62): up and down the wand works on it as a spring this stiff (N a
+/// metre between where it holds it and where it wants it, whatever it weighs), this share of
+/// critically damped; and you walk slower by up to this share as it nears the wand's whole
+/// strength (`Game::heft`).
+pub const HEFT_SPRING: f32 = 40_000.0;
+pub const HEFT_DAMP: f32 = 0.7;
+pub const HEFT_PACE: f32 = 0.5;
+
 /// Dragged along the ground by a thing too heavy to lift faster than you run, your feet slide
 /// instead of braking as a walker's do (D-58; the owner: "i think getting pulled by a truck
 /// means slight slow down"): the ground holds back this share of your weight.
@@ -363,9 +371,10 @@ impl Game {
     /// weights? i want to be able to upright the cybertruck without picking it up and
     /// launching it, so maybe it just feels heavy?"), the point it caught pulled toward
     /// `target` as a light thing's is. Up and down the wand works on its own, as it does on
-    /// whatever it holds: the point's speed toward what the gap asks, with the thing's whole
-    /// mass, at most the wand's `BEAM_FORCE` (its weight carried only as far as that goes,
-    /// so it does not rise whole). Sideways the wand has nothing to push from but you: your
+    /// whatever it holds: a damped spring as stiff whatever the thing weighs (`HEFT_SPRING`),
+    /// at most the wand's `BEAM_FORCE`, its weight not carried first, so the heavier it is the
+    /// slower it follows and the lower it hangs, and a truck never rises whole. Sideways the
+    /// wand has nothing to push from but you: your
     /// speed and the point's against each other taken `TAKE` of the way toward what the gap
     /// asks, the impulse shared by your masses, on it at the point and the other way on you,
     /// so you are pulled to it, or dragged after it, far more than it is to you. Let go
@@ -398,7 +407,10 @@ impl Game {
         }
         let want = (gap * BEAM_GAIN).clamp_length_max(BEAM_FASTEST);
         let most = BEAM_FORCE * DT;
-        let up = ((want.y - point_vel.y) * mass).clamp(-most, most);
+        // (a spring as stiff as `HEFT_SPRING` whatever it weighs, damped: the heavier, the
+        // slower it follows and the lower it hangs, D-62)
+        let damp = 2.0 * HEFT_DAMP * (HEFT_SPRING * mass).sqrt();
+        let up = ((HEFT_SPRING * gap.y - damp * point_vel.y) * DT).clamp(-most, most);
         let you = self.players[k].vel;
         let shared = mass * PLAYER_MASS / (mass + PLAYER_MASS);
         let side =
@@ -408,6 +420,21 @@ impl Game {
             let _ = bm.add_impulse_at_point((side + Vec3::Y * up).into(), crate::v3(point));
         }
         self.players[k].vel -= side / PLAYER_MASS;
+    }
+
+    /// How heavy what player `k` holds with the wand is, against its strength (D-62): 0 up to
+    /// its 1,500 kg lift (light things are as they were), 1 at its whole strength (`BEAM_FORCE`
+    /// holds up 2,039 kg) and more.
+    pub(crate) fn heft(&self, k: usize) -> f32 {
+        let p = &self.players[k];
+        if p.wand != Some(crate::Tool::Beam) {
+            return 0.0;
+        }
+        p.held.map_or(0.0, |b| {
+            let weight = self.lift_mass(b) * crate::GRAVITY;
+            let lift = BEAM_MOST * crate::GRAVITY;
+            ((weight - lift) / (BEAM_FORCE - lift)).clamp(0.0, 1.0)
+        })
     }
 
     /// Whether player `k` holds a thing too heavy to lift with the wand (D-62).
@@ -1174,6 +1201,15 @@ mod in_game {
             kmh_now
         }
 
+        /// How fast you go: your character's own speed (the walk's `vel` also carries what a
+        /// hold gives you for the coming tick).
+        fn your_speed(g: &Game) -> Vec3 {
+            g.players[0]
+                .character
+                .and_then(|c| g.world.character(c).ok())
+                .map_or(Vec3::ZERO, |c| Vec3::from(c.linear_velocity()))
+        }
+
         /// How you started as the truck set off.
         #[derive(Clone, Copy, Debug, PartialEq)]
         enum Start {
@@ -1203,6 +1239,11 @@ mod in_game {
             top: f32,
             on_foot: bool,
             fastest: f32,
+            /// Over the last 4 s: how far your speed along its way went either side of its
+            /// (the most ahead and the most behind, km/h), and how far you went from side to
+            /// side behind it (m).
+            swing_along: (f32, f32),
+            swing_side: f32,
         }
 
         /// `model` floored from rest to `kmh` and held there 4 s (at most 40 s in all), you
@@ -1228,6 +1269,8 @@ mod in_game {
             let (mut to_speed, mut held_for, mut let_go) = (None, 0usize, None);
             let (mut gap, mut moving, mut grounded, mut top) = (0.0f32, 0usize, 0usize, 0.0f32);
             let (mut truck, mut fastest) = (0.0, 0.0f32);
+            let mut last: std::collections::VecDeque<(f32, f32)> = Default::default();
+            let chassis = g.vehs[slot].built.chassis;
             for t in 0..(40.0 / DT) as usize {
                 truck = drive(&mut g, slot, kmh);
                 fastest = fastest.max(truck);
@@ -1256,6 +1299,15 @@ mod in_game {
                 }
                 let f = feet(&g);
                 top = top.max(f.y - 300.0);
+                if let (Some((tp, tr)), Ok(tb)) = (pose(&g.world, chassis), g.world.body(chassis)) {
+                    let way = (tr * Vec3::Z).with_y(0.0).normalize_or_zero();
+                    let across = Vec3::new(way.z, 0.0, -way.x);
+                    let rel = (your_speed(&g) - Vec3::from(tb.linear_velocity())).dot(way);
+                    last.push_back((rel * 3.6, (f - tp).dot(across)));
+                    if last.len() > 240 {
+                        last.pop_front();
+                    }
+                }
                 match g.players[0].held {
                     Some(b) => {
                         let p = &g.players[0];
@@ -1283,7 +1335,7 @@ mod in_game {
                 }
             }
             let you = match g.players[0].mode {
-                Mode::Walk => g.players[0].vel.with_y(0.0).length() * 3.6,
+                Mode::Walk => your_speed(&g).with_y(0.0).length() * 3.6,
                 _ => f32::NAN,
             };
             Off {
@@ -1296,12 +1348,17 @@ mod in_game {
                 top,
                 on_foot: matches!(g.players[0].mode, Mode::Walk),
                 fastest,
+                swing_along: last.iter().fold((f32::MIN, f32::MAX), |(hi, lo), e| {
+                    (hi.max(e.0), lo.min(e.0))
+                }),
+                swing_side: last.iter().map(|e| e.1).fold(f32::MIN, f32::max)
+                    - last.iter().map(|e| e.1).fold(f32::MAX, f32::min),
             }
         }
 
         fn said_off(model: &str, kmh: f32, start: Option<Start>, r: &Off) -> String {
             format!(
-                "HEAVY drive-off {model} to {kmh} km/h, you {start:?}: there in {} (at most {:.1} km/h); the wand {}; at the end you {:.1} km/h, it {:.1}; its point at most {:.2} m from where the wand wanted it; on the ground {:.0}% of the time it moved; your feet at most {:.2} m up; on foot {}",
+                "HEAVY drive-off {model} to {kmh} km/h, you {start:?}: there in {} (at most {:.1} km/h); the wand {}; at the end you {:.1} km/h, it {:.1}; its point at most {:.2} m from where the wand wanted it; on the ground {:.0}% of the time it moved; your feet at most {:.2} m up; on foot {}{}",
                 r.to_speed
                     .map_or("never (40 s)".into(), |t| format!("{t:.1} s")),
                 r.fastest,
@@ -1313,7 +1370,15 @@ mod in_game {
                 r.gap,
                 r.ground * 100.0,
                 r.top,
-                r.on_foot
+                r.on_foot,
+                if r.swing_side.is_finite() {
+                    format!(
+                        "; the last 4 s your speed along its way from {:.1} to {:.1} km/h against its, {:.2} m side to side",
+                        r.swing_along.1, r.swing_along.0, r.swing_side
+                    )
+                } else {
+                    String::new()
+                }
             )
         }
 
@@ -1334,6 +1399,20 @@ mod in_game {
             ] {
                 let r = drive_off(model, kmh, start);
                 eprintln!("{}", said_off(model, kmh, start, &r));
+            }
+        }
+
+        #[test]
+        #[ignore = "slow: four drives of up to 40 s; cargo test the_swing -- --ignored --nocapture"]
+        fn the_swing_behind_a_truck() {
+            for (model, kmh) in [
+                ("cyber", 60.0),
+                ("cyber", 100.0),
+                ("dually", 60.0),
+                ("dually", 100.0),
+            ] {
+                let r = drive_off(model, kmh, Some(Start::Standing));
+                eprintln!("{}", said_off(model, kmh, Some(Start::Standing), &r));
             }
         }
 
@@ -1786,6 +1865,145 @@ mod in_game {
                 "HEAVY under the lift: held by its side and the view raised 0.35 rad: the sedan's point rose {sedan:.3} m, the jeep4's {jeep4:.3} m"
             );
             assert!(sedan > 1.0 && jeep4 > 1.0, "not lifted");
+        }
+
+        /// How a held thing feels (D-62): how fast it follows the view raised 0.35 rad over
+        /// 0.5 s (the held point's rise at 0.5 s and 1 s, when it first came within 10% of
+        /// the rise the wand asks, and how far under where the wand wants it it hangs after 3
+        /// s), and your pace held to the side 2 s while you hold it (m/s).
+        #[derive(Debug)]
+        struct Feel {
+            rise_half: f32,
+            rise_one: f32,
+            within: Option<f32>,
+            sag: f32,
+            pace: f32,
+        }
+
+        /// `what` (a crate, the sedan, the v4 jeep, the spider) set 6 m south of you, held by
+        /// the wand at its middle.
+        fn feel(what: &str) -> Feel {
+            let (mut g, floor) = wand_world(&[]);
+            let at = floor + Vec3::new(0.0, 0.02, 6.0);
+            let middle_at = match what {
+                "crate" => {
+                    let i = g
+                        .objs
+                        .iter()
+                        .position(|o| o.alive && o.mat == "wood")
+                        .expect("a crate");
+                    let body = g.objs[i].body.expect("its body");
+                    if let Ok(mut b) = g.world.body_mut(body) {
+                        let _ =
+                            b.set_position(v3(at + Vec3::Y * 0.5), oxijolt::Activation::Activate);
+                    }
+                    for _ in 0..60 {
+                        g.step();
+                    }
+                    pose(&g.world, body).expect("the crate").0
+                }
+                "spider" => {
+                    g.spawn_spider(at, std::f32::consts::PI).expect("a spider");
+                    g.spiders[0].told = Some((Vec3::NEG_Z, 0.0));
+                    for _ in 0..60 {
+                        g.step();
+                    }
+                    pose(&g.world, g.spiders[0].spider.torso).expect("it").0
+                }
+                "jeep4" => {
+                    let c = g
+                        .beams
+                        .iter()
+                        .position(|b| b.model == "jeep4")
+                        .expect("one");
+                    g.reset_beam(c, at, std::f32::consts::FRAC_PI_2);
+                    for _ in 0..60 {
+                        g.step();
+                    }
+                    g.beams[c].body.frame().0 + Vec3::Y * 0.4
+                }
+                model => {
+                    let slot = place(&mut g, model, at, 90.0);
+                    for _ in 0..60 {
+                        g.step();
+                    }
+                    middle(&g, slot) + Vec3::Y * 0.2
+                }
+            };
+            let (_, held, _) = press_at(&mut g, middle_at);
+            assert!(
+                held.is_some() || g.players[0].grip.is_some(),
+                "{what} not held"
+            );
+            for _ in 0..30 {
+                g.step();
+            }
+            let point = |g: &Game| -> Option<Vec3> {
+                if let Some((c, grip)) = g.players[0].grip.clone() {
+                    return Some(g.beams[c].body.grip_at(&grip).0);
+                }
+                let b = g.players[0].held?;
+                let (p, r) = pose(&g.world, b)?;
+                Some(p + r * g.players[0].pinch)
+            };
+            let target = |g: &Game| {
+                let p = &g.players[0];
+                let eye = feet(g) + Vec3::Y * (crate::HEIGHT - 0.18);
+                let (yaw, pitch) = (p.input.yaw, p.input.pitch);
+                eye + Vec3::new(
+                    -yaw.sin() * pitch.cos(),
+                    pitch.sin(),
+                    -yaw.cos() * pitch.cos(),
+                ) * p.hold
+            };
+            let (p0, t0) = (point(&g).expect("held"), target(&g));
+            let mut f = Feel {
+                rise_half: 0.0,
+                rise_one: 0.0,
+                within: None,
+                sag: 0.0,
+                pace: 0.0,
+            };
+            for t in 0..180 {
+                if t < 30 {
+                    g.players[0].input.pitch += 0.35 / 30.0;
+                }
+                g.step();
+                let (p, tg) = (point(&g).unwrap_or(p0), target(&g));
+                let (rise, asked) = (p.y - p0.y, tg.y - t0.y);
+                if t == 29 {
+                    f.rise_half = rise;
+                }
+                if t == 59 {
+                    f.rise_one = rise;
+                }
+                if f.within.is_none() && t >= 29 && rise >= 0.9 * asked {
+                    f.within = Some((t + 1) as f32 * DT);
+                }
+                f.sag = tg.y - p.y;
+            }
+            // to the side 2 s, still holding it
+            for _ in 0..120 {
+                g.players[0].input.s = 1.0;
+                g.step();
+            }
+            f.pace = g.players[0].vel.with_y(0.0).length();
+            g.players[0].input.s = 0.0;
+            f
+        }
+
+        #[test]
+        fn how_a_held_thing_feels() {
+            let mut all = Vec::new();
+            for what in ["crate", "sedan", "jeep4", "spider"] {
+                let f = feel(what);
+                eprintln!("HEAVY feel, {what}: {f:?}");
+                all.push(f);
+            }
+            assert!(
+                all.iter().take(3).all(|f| f.within.is_some()),
+                "a light thing did not follow"
+            );
         }
 
         /// The spider (2,000 kg) held by its body, the view raised 0.4 rad a second for 1.5 s,

@@ -4352,8 +4352,9 @@ impl Game {
         self.follow_line(k);
         // (a wall beside you as you press jump: a wall jump, D-59)
         let wall = self.wall_kick(k);
-        // (a heavy thing held drags you, D-62)
+        // (a heavy thing held drags you, and slows you as it nears the wand's strength, D-62)
         let dragged = self.holds_heavy(k);
+        let heft = self.heft(k);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
@@ -4383,7 +4384,7 @@ impl Game {
             RUN
         } else {
             WALK
-        };
+        } * (1.0 - grapple::HEFT_PACE * heft);
         // held by a zombie: slowed, and pulled toward it
         if let Some(z) = p.grabber {
             wish *= GRABBED_PACE;
@@ -4423,6 +4424,9 @@ impl Game {
                     h *= (speed - drop).max(0.0) / speed;
                 }
             }
+            // (the ceiling is on what the walk adds: speed something else gives you, a truck
+            // you hold dragging you, is not cut, D-62)
+            let ceiling = HOP_TOP.max(h.length());
             if pace > 0.0 {
                 // in the air Quake's rule, uncapped, as gmgof's default was: under it the owner
                 // reached three times his pace there strafing Half-Life's way (strafe keys and
@@ -4437,8 +4441,8 @@ impl Game {
                     h += way * (accel * pace * DT).min(add);
                 }
             }
-            if h.length() > HOP_TOP {
-                h *= HOP_TOP / h.length();
+            if h.length() > ceiling {
+                h *= ceiling / h.length();
             }
         }
         vel.x = h.x;
