@@ -12,7 +12,6 @@ mod beamtools;
 mod city;
 mod cyber;
 mod electric;
-#[cfg(test)]
 mod footing;
 mod grapple;
 mod grow;
@@ -4084,6 +4083,8 @@ impl Game {
     fn walk(&mut self, k: usize) {
         // (the wand's line on a thing goes where it goes, D-56)
         self.follow_line(k);
+        // (a wall beside you as you press jump: a wall jump, D-59)
+        let wall = self.wall_kick(k);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
@@ -4183,6 +4184,9 @@ impl Game {
                 PLAYER_GRAVITY
             };
             vel.y -= fall * DT;
+        }
+        if let Some(n) = wall {
+            vel = footing::kick(vel, n);
         }
         p.jumps = input.jump;
         // the gravity wand's line (D-50): the wheel reels it as it reels a held thing; a rod

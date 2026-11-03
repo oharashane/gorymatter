@@ -2449,3 +2449,46 @@ the others. No new keys, no new HUD.
 - **Not yet.** A rope's bends round things that move; its stretch to where it holds bending
   when the thing it holds moves behind something; the rope does not lose its bob (nothing
   damps it when it goes slack); bends seen on a page.
+
+## D-59 — A wall jump: beside a wall, on the ground or in the air, a jump goes higher and away (2026-11-03)
+
+The owner: "let's add wall jump, if you are alongside a wall, even above ground, and hit jump,
+it should jump even higher (but away from the wall somewhat)".
+
+- **The rule** (`crates/play/src/footing.rs`). A press of jump (not jump held: the hop Space
+  held gives, D-26, is not a wall jump) with a wall beside you, on the ground or in the air,
+  sends you up at 9 m/s (`WALL_JUMP`; a jump is 6.8) and away from the wall at 4 m/s
+  (`WALL_PUSH`), at least: what you already have up or away is kept, not added to, so presses
+  do not stack. A wall is a face of the static world steeper than 50 degrees (the steep ground
+  D-56 counts as air), its face within 0.3 m of your side (`WALL_REACH`), found by 16 rays round
+  you at 0.5 and 1.3 m up, cast only on the tick you press. Cars, the spider and anything else
+  that moves are not walls. On the wand's line the walk's own rules hold: the line's lighter
+  fall and its pull act on the kick as on any speed.
+- **Measured** (the wall south of the car lot, as D-56's; your feet over the floor):
+
+  | | at most up | out from the wall then; landed |
+  |---|---|---|
+  | a jump in the open | 1.21 m | down at 0.70 s |
+  | beside the wall on the ground, its face 0.05 m from your side | 2.10 m | 1.85 m; 3.72 m out at 0.92 s |
+  | the same, 0.25 m from your side | 2.10 m | 2.05 m; 3.92 m out |
+  | the same, 0.35 m: out of reach, a plain jump | 1.21 m | |
+  | falling past 3 m up 0.05 m off it, pressed then | 5.04 m | 1.85 m; back at 3 m 3.72 m out |
+
+- **Climbing.** One wall, W held into it, jump pressed ten times a second for 5 s: at most
+  3.29 m up, and back on the floor between (the push takes you out of reach). An alley of two walls 2 m apart, the same without keys: up to the walls'
+  top, 30 m, in 5 s (29.99 m); 3 m apart, 16.54 m in 5 s. Between two walls it climbs for as
+  long as the walls go. A limit, proposed for the owner and not built: each wall jump before
+  you land again kicks up less than the last (say 0.7 of it), or at most two before you land.
+- **In the town.** At the warehouse dock's outside face (1.20 m high) from the truck court, W
+  held into it, one press: 2.10 m up but 1.36 m out, landing 1.81 m out on the court, not on
+  the dock (the kick is away from the wall). On the dock beside the warehouse's wall, W held,
+  ten presses a second for 5 s: at most 3.29 m over the dock, as the wall south of the lot.
+- **On the line.** On D-50's wall swing (the hybrid, the game's line), a press at 2 s took the
+  feet to 10.00 m in the next 2 s, against 2.40 m left alone: the kick goes up into the rope's
+  slack and the lighter fall carries it; the line held.
+- **For the owner to feel**: the height (2.10 m from the ground, a jump's 1.21) and the push
+  out (1.85 m by the top); that on the ground beside a building a press of jump is a wall jump,
+  higher and out into the street, not a hop along it (likely to get in the way walking along
+  buildings: say if it should be the air only); alleys climbed to the top; the reach (0.3 m).
+- **Not yet.** A limit on climbing between two walls (above: the owner's call). Jumping off
+  things that move.
