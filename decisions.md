@@ -1651,15 +1651,23 @@ models". So no body is cut for this; the Quake zombie (id's licence) stays in th
 kind and gait joins the horde only once it has passed the checks the city zombie's brain
 records (`policies/city-zombie/brain.toml`).
 
+- **What joined the horde.** City zombies are dealt three walks in turn (16_15, and now
+  12_01 and 104_02 at reach 1.0, after their kerb and hand-over rounds); the Quake-style
+  zombie two (its own and its 12_01 walker); two kinds, the strong zombie and the evil
+  cyborg, each with a brain of its own trained this morning; a city zombie that loses an arm
+  crawls on the one-arm or armless crawl, and a crawl trained without one side's limb drives
+  the other side's cut as its mirror image. Not: the city zombie's other walks as they were,
+  its own walk after two kerb rounds, the other face-down get-ups, the steer walkers, the
+  cyborg's robot walk after one round (all below).
 - **The checks, now a tool.** `cargo run --release -p gmat --example brain_trials -- MODEL
   [walk=NAME ...] shoves[=walk] switches[=walk] cuts[=crawl|walk|crawl-mirror]`: the model's
   brain on a bare floor with any skill swapped. Shoves: eight directions at 100 and 250 N·s
   on the chest (with 40 up) 4 s in, 40 s each; counted are the brain's falls, the get-ups
   begun and stood, and on its feet at the end. Switches: from one gait to another at eight
   points of a second, did it fall in the 10 s after. Cuts: below. The kerb (`kerb_count`,
-  sixteen 30 s runs in the town up the sloped kerb to you) takes `KERB_WALK=NAME`; hand-overs
-  are `lab policy` with `LAB_FROM` (the idle and the run) or `LAB_FROM_FLOOR` (the back's
-  and front's get-ups) at share 1.
+  sixteen 30 s runs in the town up the sloped kerb to you) takes `KERB_WALK=NAME`;
+  hand-overs are `lab policy` with `LAB_FROM` (the idle and the run) or `LAB_FROM_FLOOR`
+  (the back's and front's get-ups) at share 1.
 - **Every city zombie walk against the one it walks now** (`walk-16_15-kerb`). The kerb
   count is 10 of 16 today (13 in D-24, in the town as it was then).
 
@@ -1682,27 +1690,32 @@ records (`policies/city-zombie/brain.toml`).
   | `walk-city-zombie-r100` | 20, 3.34 m | 0.185 | 10 | 9 | 23, 6 | 8, 8, 8, 0 | |
 
   None joins as it is: every one never trained to take over falls again after each get-up
-  (23 to 62 falls against 16), none takes a stride from the run (0 to 3 of 8 against 7),
-  and none of the five measured up the kerb took hold more than twice. The steer walkers
-  stand still as a walk (0.42 and 0.30 m in 10 s; on their own task `steer-16_15` is 0.58
-  m/s off the command). So the walks the owner kept or asked more of get the two rounds
+  (23 to 62 falls against 16), none takes a stride from the run (0 to 3 of 8 against 7), and
+  none of the five measured up the kerb took hold more than twice. The steer walkers stand
+  still as a walk (0.42 and 0.30 m in 10 s; on their own task `steer-16_15` is 0.58 m/s off
+  the command). So the walks the owner kept or asked more of get the two rounds
   `walk-16_15-kerb` had, in one (below).
-- **The city zombie's second walk: 12_01.** A walk joins the city zombie's only if it takes
-  hold at the kerb at least half as often as `walk-16_15-kerb` (10 of 16), stands from the
-  floor in 15 or more of 20, falls no more than half again as often under the 16 walking
-  shoves (16), and goes from the idle to it and back 6 of 8 or better. 12_01 and the pack's
-  own walk were given the -fl and -kerb rounds in one (two hours, two cores, from their
-  2026-10-27 walkers: kerbs in 60% of episodes, 40% raised from the floor by the get-ups,
-  half the rest handed over from the idle and the run). `walk-12_01-kerb` (snapshot 8,600,
-  the best of the round's under its own knobs, then of two by every check): kerb 7 of 16;
-  from the floor 18 of 20, handed over 16; 16 walking shoves, 17 falls, on its feet at the
-  end in 16; switches 8, 7, 6 and 7 of 8; 0.80 m/s. In the whole brain the 48 shoves came
-  out 50 falls, up from 50 of 52, on its feet at the end in 34 (with `walk-16_15-kerb`: 49,
-  49 of 52, 34). It joins: city zombies are dealt the two walks in turn. The own walk came
-  out of the same round at 0 of 16 at the kerb (from the floor 19 of 20, 12 falls), and of a
-  second kerb round (kerbs in 80% of episodes) at 0 of 16 again (from the floor 19 of 20, 13
-  falls, idle to walk 8 of 8, back 5; a snapshot midway came no nearer than 2.4 to 4.0 m to
-  you, standing 3 m past the kerb, in 13 of 16): it does not join.
+- **The city zombie's second and third walks: 12_01 and 104_02.** A walk joins the city
+  zombie's only if it takes hold at the kerb at least half as often as `walk-16_15-kerb` (10
+  of 16), stands from the floor in 15 or more of 20, falls no more than half again as often
+  under the 16 walking shoves (16), and goes from the idle to it and back 6 of 8 or better.
+  12_01 and the pack's own walk were given the -fl and -kerb rounds in one (two hours, two
+  cores, from their 2026-10-27 walkers: kerbs in 60% of episodes, 40% raised from the floor
+  by the get-ups, half the rest handed over from the idle and the run). `walk-12_01-kerb`
+  (snapshot 8,600, the best of the round's under its own knobs, then of two by every check):
+  kerb 7 of 16; from the floor 18 of 20, handed over 16; 16 walking shoves, 17 falls, on its
+  feet at the end in 16; switches 8, 7, 6 and 7 of 8; 0.80 m/s. In the whole brain the 48
+  shoves came out 50 falls, up from 50 of 52, on its feet at the end in 34 (with
+  `walk-16_15-kerb`: 49, 49 of 52, 34). It joins. So does `walk-104_02-r100-kerb` (104_02 at
+  reach 1.0, which the owner kept on 2026-10-29, given the same round in the last: snapshot
+  8,200): kerb 8 of 16 (0 before); from the floor 18 of 20, handed over 19; 16 walking
+  shoves, 11 falls, on its feet at the end in 16; switches 8, 8, 6 and 6; 0.86 m/s; the
+  whole brain 44 falls, up from 44 of 46, on its feet at the end in 34. City zombies are
+  dealt the three walks in turn. The own walk came out of 12_01's round at 0 of 16 at the
+  kerb (from the floor 19 of 20, 12 falls), and of a second kerb round (kerbs in 80% of
+  episodes) at 0 of 16 again (from the floor 19 of 20, 13 falls, idle to walk 8 of 8, back
+  5; a snapshot midway came no nearer than 2.4 to 4.0 m to you, standing 3 m past the kerb,
+  in 13 of 16): it does not join.
 - **Two kinds join: the strong zombie and the evil cyborg.** Each skill a brain lacked was
   trained on the body from the city zombie's own on the same recipe (two hours, two cores
   each); the cyborg's walk from its own servo walk. A new kind joins if its brain does no
@@ -1714,23 +1727,27 @@ records (`policies/city-zombie/brain.toml`).
   | city zombie (`walk-16_15-kerb`) | 49 | 49 of 52 | 34 | 8, 6 | 10 |
   | Quake-style zombie | 185 | 149 of 178 | 10 | 8, 0 | 0 |
   | strong zombie | 44 | 43 of 50 | 38 | 8, 8 | 9 |
-  | evil cyborg | 99 | 82 of 103 | 31 | 7, 8 | 5 |
+  | evil cyborg | 112 | 98 of 115 | 32 | 7, 8 | 5 |
 
   The strong zombie: idle (18 of 20 under its training's hand-overs), front get-up (20 of 20
   from the capture's first frame), and `walk-16_15-kerb` from the city zombie's (kerb 9 of
-  16, its first walker 0; from the floor 14 of 20). The cyborg: idle (20 of 20 fresh), get-ups
-  from the back (20 of 20; 15 of 20 from a real fall) and the front (20 of 20), and
-  `walk-16_15-servo-kerb` (kerb 5 of 16, 0 before; 16 walking shoves 28 falls, 39 before;
-  from the floor 7 of 20). Its 07_01 robot walk given the same round (with its heavy gaits'
-  rate penalty) came out at 1 of 16 at the kerb, 37 walking-shove falls (39 before), walk to
-  idle 4 of 8: not dealt. Its get-ups stood 80% of the time, the Quake-style zombie's 84%,
-  the city zombie's 94%. The strong zombie's run, from the city zombie's run-kerb on the
-  same knobs: 20 of 20 fresh, 18.33 m in 10 s (the strong zombie's row is with it). The
-  cyborg has no run of its own: its brain's run is its 07_01 walk at reach 1.0 (the game
-  never asks a zombie to run). The six the horde starts with are two city zombies, two Quake-style,
-  one strong, one cyborg; of those that rise, half city zombies, a quarter Quake-style (as
-  D-29), an eighth each of the others. The cyborg is drawn in its model's colours, not the
-  zombies' grey-green (`OWN_COLOURS`): it is a machine. Legless, either lies.
+  16, its first walker 0; from the floor 14 of 20). The cyborg: idle (20 of 20 fresh),
+  get-ups from the back (20 of 20; 15 of 20 from a real fall) and the front (20 of 20 laid
+  in the capture's first frame; given a last round with half its starts from a real fall,
+  measured the same way it stood 16 of 20 against 14, and from the front in its brain 30 of
+  40 against 23 of 37; with it the row above, which before it was 99 falls, 82 of 103, 31),
+  and `walk-16_15-servo-kerb` (kerb 5 of 16, 0 before; 16 walking shoves 28 falls, 39
+  before; from the floor 7 of 20). Its 07_01 robot walk given the same round (with its heavy
+  gaits' rate penalty) came out at 1 of 16 at the kerb, 37 walking-shove falls (39 before),
+  walk to idle 4 of 8: not dealt. Its get-ups stood 80% of the time, the Quake-style
+  zombie's 84%, the city zombie's 94%. The strong zombie's run, from the city zombie's
+  run-kerb on the same knobs: 20 of 20 fresh, 18.33 m in 10 s (the strong zombie's row is
+  with it). The cyborg has no run of its own: its brain's run is its 07_01 walk at reach 1.0
+  (the game never asks a zombie to run). The six the horde starts with are two city zombies,
+  two Quake-style, one strong, one cyborg; of those that rise, half city zombies, a quarter
+  Quake-style (as D-29), an eighth each of the others. The cyborg is drawn in its model's
+  colours, not the zombies' grey-green (`OWN_COLOURS`): it is a machine. Legless, either
+  lies.
 - **The Quake-style zombie's other walk.** Its 12_01 walker (trained 2026-10-27, unused) in
   its brain against its own walk: 16 walking shoves, 49 falls and on its feet at the end in
   3, against 67 and 1; idle to walk 8 of 8 and walk to idle 0 of 8, both; up the kerb 0 of
@@ -1742,10 +1759,11 @@ records (`policies/city-zombie/brain.toml`).
   brain in 140_02's place, the 48 shoves came out 48 and 50 falls, up from the front in 14
   of 18 and 15 of 19, against 49 falls and 21 of 21. Not dealt.
 - **The game deals walks.** A brain file may list `walks` beside `walk`; each zombie of the
-  kind is given the next of them in turn, its brain built with that walk, kept through a cut.
-  The horde's kinds are a table (`KINDS`: the model, how many of the first six, its share of
-  risers); with the city and Quake-style zombies alone it deals as D-29 did. `PLAY_HORDE`
-  (for a scene) lists the horde instead: `model[:walk][!part]` a place, `-` for none.
+  kind is given the next of them in turn, its brain built with that walk, kept through a
+  cut. The horde's kinds are a table (`KINDS`: the model, how many of the first six, its
+  share of risers); with the city and Quake-style zombies alone it deals as D-29 did.
+  `PLAY_HORDE` (for a scene) lists the horde instead: `model[:walk][!part]` a place, `-` for
+  none.
 - **Lost limbs** (`brain_trials cuts`, eight cuts each 4 s into a walk, 30 s after):
 
   | cut off | given now | metres the way it was sent (mean) | over 1 m | face down | on its feet at the end |
@@ -1767,23 +1785,38 @@ records (`policies/city-zombie/brain.toml`).
   drives the other side's cut as its mirror image (`learn::mirror_observation` and
   `mirror_action`, `Brain::mirrored`): it reads what the body feels reflected left for right
   and the body gets its decision reflected back; a position turns its X, a rotation its Y
-  and Z, a joint read in an arm's frame its X and Z (both arms' frames turn the same way).
-  A test poses a body and its mirror and finds each reads the other's observation reflected
+  and Z, a joint read in an arm's frame its X and Z (both arms' frames turn the same way). A
+  test poses a body and its mirror and finds each reads the other's observation reflected
   (98 numbers within 0.002). Nothing is filtered: it is the same controller on the mirrored
   body (D-08). In the town (tests): an arm off 5.32 m from you, it was 0.83 m from you 20 s
   later; the right leg off 5.87 m from you, 1.10 m. The owner removed those crawls' lab
-  scenes on 2026-10-31; the in-game films are for his eye. Both legs off is as it was (3
-  of 8). Other kinds that lose a leg lie, as the Quake-style zombie did; one that loses an
-  arm lets go on its own skills, as before (not measured).
+  scenes on 2026-10-31; the in-game films are for his eye. Both legs off is as it was (3 of
+  8). Other kinds that lose a leg lie, as the Quake-style zombie did; one that loses an arm
+  lets go on its own skills, as before (not measured).
 - **For the owner to feel** (the lab page's Scenarios, filmed in the town by a new staging,
   `zombie`: the first of the horde comes for you down its street, the camera beside it):
-  `horde-city-zombie-16_15`, the walk every city zombie walks today, as the reference;
+  `horde-city-zombie-16_15`, the walk every city zombie walked until now, as the reference;
   `horde-city-zombie-one-arm`, a city zombie that has lost its right arm crawling to you;
   `horde-city-zombie-right-leg`, one without its right leg on the mirrored one-leg crawl;
-  `horde-lq-zombie-12_01`, the Quake-style zombie's second walk; `horde-city-zombie-12_01`,
-  the city zombie's; `horde-city-zombie-strong`; and `horde-evil-cyborg`, its servo walk in
-  its own colours (the robot and servo walks are its character: say which to keep).
-- **Being trained** (six cores, two a run, two-hour rounds, `train/runs/round*.sh`): the
-  evil cyborg's get-ups from the back and the front and an idle, the strong zombie's idle,
-  run, front get-up and a kerb walk, and the city zombie's 12_01 walk and its own walk given
-  the kerb and hand-over rounds. What passes joins, and is added here.
+  `horde-lq-zombie-12_01`, the Quake-style zombie's second walk; `horde-city-zombie-12_01`
+  and `horde-city-zombie-104_02`, the city zombie's; `horde-city-zombie-strong`; and
+  `horde-evil-cyborg`, its servo walk in its own colours (the robot and servo walks are its
+  character: say which to keep).
+- **Trained** (2026-11-03, 00:37 to 10:57; six cores, two a run, two-hour rounds of 16 envs,
+  the trainer on the CPU; `train/runs/round1.sh` to `round5.sh`, gitignored): round 1, the
+  cyborg's back get-up and idle and the strong zombie's idle; round 2, the cyborg's front
+  get-up and the city zombie's 12_01 and own walks' kerb and hand-over round; round 3, the
+  cyborg's servo walk's round, the strong zombie's kerb walk and front get-up; round 4, the
+  cyborg's robot walk's round, the strong zombie's run, the own walk's second kerb round;
+  round 5, the cyborg's idle given the floor round and its front get-up half from real
+  falls, and 104_02 at reach 1.0 its kerb and hand-over round. Nothing is queued.
+- **Not yet.** The cyborg's idle after the floor round stood 12 of 20 under those knobs
+  (against 9) but in its brain did no better (100 falls, walk to idle 5 of 8 against 8): not
+  shipped. The city zombie's own walk at the kerb (0 of 16 after two rounds); 07_01 and its
+  other reaches never had the rounds. The cyborg: a run of its own, a side get-up, a crawl
+  (legless, it lies), the robot walks (07_01 robot after one round 1 of 16 at the kerb);
+  which of its robot and servo walks is its character is the owner's pick. The strong
+  zombie: a side get-up and a crawl; it looks like a city zombie. Both legs off: the legless
+  crawl (3 of 8 went over 1 m, D-15's parked work). Another kind losing an arm: not measured. The
+  Quake-style zombie: 0 of 16 at the kerb on either walk, no hand-over rounds. No zombie
+  runs in the game: whether some should is the owner's call.

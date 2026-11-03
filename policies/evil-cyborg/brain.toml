@@ -5,14 +5,17 @@
 # episodes handed over from four of its robot and servo walks: 20 of 20 stood fresh, 18 of 20
 # under those knobs.
 # getup (CMU 140_08, from the back): 20 of 20 from the floor, mean 4.9 s; 15 of 20 from a real
-# fall (LAB_TOPPLE). getup_front (140_02): 20 of 20 from the capture's first frame, 4.7 s.
+# fall (LAB_TOPPLE). getup_front (140_02): 20 of 20 from the capture's first frame, 4.7 s;
+# given a last round with half its starts from a real fall (LAB_TOPPLE 0.5), measured so it
+# stood 16 of 20 against 14, and in its brain rose from the front 30 of 40 falls against 23 of
+# 37.
 # walk: the 16_15 servo walk (the capture with its arms at a tenth, its trunk at 0.4, each pose
 # held 0.1 s; 2026-10-27) given the -fl and -kerb rounds in one: up the town's kerb 5 of 16 (0 before); from the floor 7 of 20, handed over
 # 17; 16 walking shoves 28 falls (39 before), on its feet at the end in 11; idle to walk 7 of
 # 8, back 8 of 8.
 # run: the 07_01 walk at reach 1.0 (11.85 m in 10 s), a stand-in; the game never asks for it.
-# The whole brain, 48 shoves: 99 falls, up from 82 of 103 get-ups, on its feet at the end in
-# 31 (the Quake-style zombie's: 185, 149 of 178, 10). No side get-up, no crawl: legless, it
+# The whole brain, 48 shoves: 112 falls, up from 98 of 115 get-ups, on its feet at the end in
+# 32 (the Quake-style zombie's: 185, 149 of 178, 10). No side get-up, no crawl: legless, it
 # lies.
 idle = "idle-evil-cyborg"
 walk = "walk-16_15-servo-kerb"
