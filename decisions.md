@@ -3120,3 +3120,195 @@ The owner: "jeep4 missing headlights!", and "and all cars need headlights."
 - **Not yet**: a torn-off Jolt headlamp still glows while its car is driven (only its spot goes
   out); a beam car's spots stay fixed in its frame while its nose crumples back under them;
   four spots in all, as before, so with three cars driven the third's are dark.
+
+## D-65 — The pistol's rounds go where its sights are (2026-11-03)
+
+The owner: "i think the aiming is off on the pistol, the shots seem ti fire quite a bit above
+the hard sights".
+
+- **Measured, before.** Down the sights, standing, level, at the warehouse's north wall (flat,
+  vertical) through the yard's north gate, the view put back on the same point before each round
+  as a player puts the sights back, five rounds at each distance, fired by the page's own mouse
+  events in headless Chromium against a server on 127.0.0.1 (`demo/scenarios/guns.js aim`):
+  where each round hit against where the front sight's orange dot was on the screen at the click.
+
+  | | 10 m | 25 m | 50 m |
+  |---|---|---|---|
+  | before: over the dot, mean (least to most) | 42.4 cm (35.1 to 56.7) | 135.2 cm (88.8 to 163.9) | 240.8 cm (185.6 to 320.7) |
+  | before: right of it (least to most) | −6.1 to 8.3 cm | −28.2 to 29.6 cm | −27.9 to 17.0 cm |
+  | before: the group, across | 23.3 cm | 78.0 cm | 135.5 cm |
+  | now: over the dot, right of it, the group | 0.0, 0.0, 0.0 cm | 0.0, 0.0, 0.0 cm | 0.0, 0.0, 0.0 cm |
+
+- **Why they went high: two things.** The kick (D-35) is thrown into your view at the click,
+  0.05 rad up (±15%) and up to 0.012 aside, and the page sends where you look every 33 ms with
+  the click counted in it: the message that carried the click carried that round's own kick, and
+  the server fired along it. And the sights were drawn under the eye: the dot sat 6 mm under it
+  at 0.637 m, 7 px under the middle of a 720 px view in the screenshot, while the round went
+  along the middle of the view.
+- **What changed.** The page sends, beside the click, where the gun pointed at the click before
+  its kick (`aimed`: your yaw and pitch, the swing from the hip in them), and the server fires
+  there; a page that does not send it fires along the look as before. The pistol is raised 6 mm
+  in the sight picture, so the eye is on the line through the rear notch and the dot, and the
+  notch's sides 0.65 mm lower so their tops are level with the post's from the eye. A quick
+  second round still goes where the first one threw the view (D-35): its click is sent with the
+  view as it then is, the first kick in it.
+- **The zero.** A round is a ray from the eye along the line through the dot: on the dot at every
+  range, no drop and no parallax. 10, 25 and 50 m measured (above). Down the sights the pistol
+  has no spread (from the hip it has D-24's), so a player standing still puts five rounds
+  through one hole.
+- **For the owner to feel**: the sight picture (the dot on the target, the post's top level with
+  the notch's); a quick second round going higher, as D-35 has it.
+- **Not yet**: rounds that fall or take time to arrive.
+
+## D-66 — A scoped rifle, a pump shotgun, three guns on 1; a shooting range in the east band, indoors and out (2026-11-03)
+
+The owner: "we need a shooting range, and a new rifle gun (still semi automatic, more kick back,
+better scope). and a shotgun (manual reload each shot, most kick back)"; then "the shooting
+range should have short range indoor and long range outdoor, both well lit / the rifle should
+shoot more powerful bullets and have more per round, but be heavier, walk more slowly, no running
+at all / shotgun should insta gib a zombie close up".
+
+- **Three guns on 1** (`crates/play/src/guns.rs`). You carry one of each at most. Slot 1 is the
+  gun in hand, as the pistol was (D-22); 1 pressed again with a gun in hand takes out the next
+  one you carry (it fires 0.3 s after). F by a gun lying about takes it into your hand, the one
+  there slung; F by one of a kind you carry takes its rounds into your spares (not a pistol's:
+  its rounds are without end, D-24, and it stays). Dead, everything you carry falls where you
+  died. The help line and the inventory (E) list them.
+- **The rifle**: semi-automatic, a shot a click at most every 0.25 s; 10 in the magazine, 30
+  spare, R fills it from the spares in 2.5 s; a round reaches 500 m and carries 160 N·s (the
+  pistol's 45). Down the sights the eye goes to the scope and the view is the scope's: four
+  times magnified (20.6 degrees against the 72 you see with; the pistol's sights 50, 1.56
+  times), the eyepiece's rim shading off round it, and in it a reticle etched in the glass:
+  heavy posts in from the rim, fine lines through the middle with marks along them. It is there
+  only through the scope, no crosshair otherwise (D-19). The mouse turns the view in proportion
+  to the zoom, as down the pistol's sights. Heavier: with it in hand you walk at 3.2 m/s, Shift
+  does nothing, 1.3 down the scope.
+- **The shotgun**: pump action, 6 shells in the tube and 18 spare, one chambered as found. A
+  click fires it; R then pumps it (0.45 s: the forend racked back, the hull out, slammed home).
+  With the tube not full and nothing to pump, R loads shells one at a time, 0.5 s each, until
+  the tube is full (R again, or a click, stops it). No new key: R works the gun, as it reloads
+  the pistol. A shell is 12 pellets of 20 N·s spread evenly over a cone 0.03 rad round where it
+  points.
+- **What a shot does is the momentum it brings.** Each round or pellet pushes what it strikes
+  where it strikes; a zombie takes what one shot brought it all together: its head comes off at
+  a pistol round's 45 N·s (as before), a limb at 120 (a rifle round takes one, a pistol round
+  does not), and all of it comes apart at 180, the momentum of D-29's thrown crate that gibs one
+  (15 kg at 12 m/s), through the run-over's path (`gib_zombie`, its pieces flung along the shot
+  at the shot's momentum over the zombie's mass): 9 of a shell's 12 pellets. Nothing is decided
+  by distance; the pattern opening with it is what stops a shell gibbing far off. A barrel
+  counts a rifle round as 3 of its 6 shots and a shell as 2 (D-30), a car's nose the same.
+- **The kick**, physics first: the view climbs as the pistol's does (D-35), more for each gun,
+  and you are pushed back by what the rounds carry over your 80 kg (new for the pistol too).
+  Measured (the view at the click in headless Chromium, its easing back frame by frame; the
+  rest in play's `guns` tests, `-- --ignored`):
+
+  | | pistol | rifle | shotgun |
+  |---|---|---|---|
+  | the view thrown up at the shot (one shot, ±15% by D-35) | 0.0489 rad | 0.1146 rad | 0.1700 rad |
+  | of it, kept (the muzzle's climb) | 0.0147 rad | 0.0401 rad | 0.0595 rad |
+  | the rest eased back to a tenth | 0.224 s | 0.267 s | 0.378 s |
+  | down the sights | 50.0 degrees, 1.56 times | 20.6, 4.00 times (the scope) | 58.0, 1.31 times |
+  | standing, pushed back; its speed at most | 0.004 m; 0.56 m/s | 0.095 m; 2.00 m/s | 0.225 m; 3.00 m/s |
+  | in the air, the speed it gives you | 0.56 m/s | 2.00 m/s | 3.00 m/s |
+  | clicking as fast as it fires (3 s) | 9 ticks apart, 6.67 a second; 12 then dry | 15, 4.00 a second; 10 then dry | 30, 2.00 a second with R between; 6 |
+  | your pace: walking, run held, down the sights | 4.50, 8.00, 1.80 m/s | 3.20, 3.20, 1.30 | 4.50, 8.00, 1.80 |
+
+  Empty hands: 4.50 walking, 8.00 run held. Down the scope the rifle's rounds land on the
+  reticle's middle: 0.0 cm off at 25 m, five rounds (as D-65's `aim`, the warehouse wall); a
+  shell's pellets centre on the bead: their middle 3.7 cm over it and 1.5 cm left on average
+  over six shells at 25 m, 20.6 cm the furthest.
+- **On a zombie**, one shot down the sights from 4 m (`what_a_shot_does_to_a_zombie`):
+
+  | | at its head | its chest | a thigh |
+  |---|---|---|---|
+  | pistol | the head off | knocked, its pelvis 0.41 m/s | knocked, 0.72 m/s |
+  | rifle | the head off | knocked, 1.41 m/s | the thigh off, and the leg below |
+  | shotgun | apart | apart | apart |
+
+  The shotgun's reach for that (`how_far_the_shotgun_gibs`: five zombies standing in a fan down
+  the middle lane at each distance, a shell at each one's chest): 5 of 5 apart at every distance
+  from 2 to 7 m, 4 of 5 at 8 m, 3 of 5 at 10, 1 of 5 at 12. Its pattern on the warehouse's flat
+  wall, five shells each: at 10 m the pellets 0.20 m from the point aimed at on average, 0.30 m
+  at most, the widest shell 0.55 m across; at 25 m 0.50, 0.75 and 1.38 m. A crate (a metre on a
+  side, 30 kg) 6 m off: the pistol sends it at 0.88 m/s (turning 1.24 rad/s), the rifle 3.34
+  (4.72), a shell 5.52 (7.81).
+- **The range** (`city/range.rs`, `range.rs`), in the east band between the two streets that run
+  out north of the off-road ground (z 41 and 123), open in D-54 (the north and west sides kept for
+  the suburb): from the start, north up your street to the cross street at z 41, then east 180 m.
+  A board by the street, EAST END RANGE, indoor 5 to 25 m, outdoor 10 to 100 m.
+  - Outdoors: a firing shed (a slab, a roof on posts between the lanes, a table at each of five
+    lanes), shooting east; a line painted across the lanes at each distance; earth berms along
+    both sides (2.5 m high) and a high one (6 m) behind the 100 m targets. Lane 1, 10 m: a plate rack, five
+    poppers 18 cm square on a beam. Lane 2, 25 m: two gongs on a frame and a popper before them;
+    lane 3, 50 m, the same; lane 4, 100 m, two big gongs. Lane 5: paper on wooden posts at 25 and
+    50 m. The gun rack at the shed's north end: a rifle, a shotgun, a pistol.
+  - Indoors: a brick hall north of it (38 by 14 m outside, a door at the west end of its south
+    side), a ceiling under the roof, four booths with shelves and partitions, paper hung from the
+    ceiling at 5, 10, 15 and 25 m (a lane each), a popper in each of the first three lanes at
+    23 m, and an angled steel backstop.
+  - The steel is bodies on hinges (`HingeConstraint`, to the ground body as the lamps' posts
+    are welded to it): a gong hangs on a hinge along its top edge and swings; a popper stands on
+    one along its foot, held up by the hinge's motor with no more torque than its own weight
+    brings to bear tipped 0.12 rad, so a hit that tips it further lets its weight win and it
+    falls back onto its stop; lying 5 s, the motor raises it with 1.6 times the most its weight
+    brings to bear, and then holds it as before. Nothing is set or moved but by those torques.
+    A plate struck rings (the page: a tone by its size, heard when the sound gets there at 343
+    m/s); a popper falling clanks. Paper is not solid: a round passes through and holes it (a
+    dark spot on the face, the page's) and goes on to the berm or the backstop.
+  - The rack's guns come back as the spell circle's pistol does (D-29): 20 s after none of that
+    kind lies at its spot, a full one does (`the_rack_gives_three_guns_and_more_come`).
+  - Lit: two lamps under the shed, eight floods on the side berms' crests (one each side at each
+    distance, aimed at the targets; a car cannot climb a berm's 45 degrees to the posts), four
+    strip lights along the hall: 14 lights, baked as the city's are.
+- **The targets struck** (`the_range_targets_struck`: from the line in each one's lane, one round
+  each down the sights, each plate left to rest between):
+
+  | | pistol | rifle |
+  |---|---|---|
+  | 10 m, the plate rack's five poppers (18 cm, 2.5 kg) | each down at once, up again 5.43 s on | down at once, up 5.42 s on |
+  | 25 m, the gongs (40 by 60 cm, 37.7 kg) | swung 0.60 rad | 1.53 rad (their stops at 1.5) |
+  | 25 m, the popper (30 by 45 cm, 10.6 kg) | down 0.07 s on, up 5.50 s on | down at once, up 5.43 s on |
+  | 50 m, the gongs (45 by 60 cm, 42.4 kg) | 0.53 rad | 1.52 rad |
+  | 50 m, the popper | down 0.07 s on, up 5.50 s on | down at once, up 5.43 s on |
+  | 100 m, the gongs (60 by 60 cm, 45.2 kg) | 0.50 rad | 1.54 rad |
+  | indoors, 23 m, the poppers (20 by 30 cm, 4.7 kg) | down at once, up 5.40 s on | down at once, up 5.38 s on |
+
+  Every one rang, once a shot. Three pistol rounds at each paper (25 and 50 m outdoors; 5, 10,
+  15 and 25 m indoors): three holes in each. (At first the 50 m sheet stood behind the 25 m one
+  and a round holed both; it stands 2.4 m aside now.)
+- **What it costs the page** (headless Chromium on the RTX 3090, against this build and D-65's, the
+  same views; the machine shared with test runs, its load 40 to 65):
+
+  | | without the range | with it |
+  |---|---|---|
+  | lights | 348 | 362 |
+  | the city's triangles (one mesh, as before) | 263,684 | 270,674 |
+  | things in the world (each a draw call in view) | 1,584 | 1,603 (16 plates, 3 guns on the rack) |
+  | draw calls: from the firing line down the lanes | 127 | 142 |
+  | from above the range | 138 | 158 |
+  | in the hall (open ground before) | 129 | 139 |
+  | from the start, looking toward it | 950 | 970 |
+  | the city's light baked, s after the page started | 8.3 (2.6 to 5.0 in three earlier runs) | 9.0 (4.1 to 4.5 in three earlier runs, before the undersides of the hall's ceiling and the shed's roof) |
+
+  The board is one mesh more, the paper's holes one more (instanced, at most 400), a gun lying
+  about one (its model merged, lit as things are); the scope's view one more while you look
+  through it. The bake times swing with the machine's load more than with the range.
+- **The server**: the range's solids are made after everything else's and its steel asleep until
+  struck, so the town's bodies are made as they were. Play's tests on D-65's commit: 174 passed,
+  1 failed (`the_dually_plows_a_street`, "the driver lived"; it fails the same alone on 0edc5fa,
+  before any of this); with this: 177 passed, none failed.
+- **Checked by eye** (headless Chromium, screenshots): the range from the line, from above and
+  from the street (the board); the hall lit from a booth; the scope's view at 50 and 100 m; the
+  rifle and the shotgun from the hip; the pistol's sight picture (D-65). Only by numbers: the
+  sounds (none heard), the muzzle flashes, the brass and the pump's forend (screenshots missed
+  them: 50 ms and 0.45 s), the kick's feel.
+- **For the owner to feel**: how far each gun throws your view and how long it takes to settle;
+  the shove (a shell pushes you back 0.225 m standing and 3 m/s in the air, so shooting down from
+  a jump lifts you); the rifle's slowness and no running; the scope's four times and its reticle;
+  R to pump, R to load shells; 1 again to change guns; how close the shotgun has to be to gib
+  (always at 7 m, rarely at 12); the plates' swing and ring, the poppers' 5 s; whether the range
+  is lit enough; the board's name.
+- **Not yet**: rounds that fall or take time to arrive; other players do not see the gun in your
+  hands (the pistol never was); no sway or breath through the scope; paper holes are the page's
+  own (not seen by late joiners, at most 400); no lane numbers; nothing but the rack sells or
+  hands out rounds (F by a gun of your kind takes its rounds; the rack's comes back 20 s on).

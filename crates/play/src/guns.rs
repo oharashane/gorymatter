@@ -1,0 +1,1441 @@
+//! The guns: the pistol (D-22, D-35; its aim, D-65), the rifle and the shotgun (D-66).
+//!
+//! The owner, 2026-11-03: "a new rifle gun (still semi automatic, more kick back, better
+//! scope). and a shotgun (manual reload each shot, most kick back)"; then "the rifle should
+//! shoot more powerful bullets and have more per round, but be heavier, walk more slowly, no
+//! running at all", and "shotgun should insta gib a zombie close up".
+//!
+//! Each is a `Spec`: its rounds, its timing, what a round carries and how far, how you walk
+//! with it. You carry one of each at most; the one in hand is slot 1's (D-22: "1 hands, or a
+//! gun once one is picked up"), and 1 pressed again with a gun in hand takes out the next one
+//! you carry. The shotgun is pumped by hand: R works it (a pump when its chamber is empty and
+//! its tube is not, else a shell at a time into the tube until it is full or you press R or
+//! fire).
+//!
+//! What a round does is decided by the momentum one shot brings each thing it strikes (its
+//! rounds or pellets that struck, each `push`): a zombie's head comes off at a pistol round's
+//! (`SHOT_PUSH`), a limb at `LIMB_MOMENTUM`, and the whole zombie comes apart at
+//! `GIB_MOMENTUM`, the momentum of the thrown crate that gibs one (D-29: 15 kg at 12 m/s).
+//! Whatever is struck is pushed by each round where it struck, and the shooter is pushed back
+//! by all of it (`PLAYER_MASS`): what the rounds carry away, the gun gives you.
+//!
+//! Test hooks, for a server started by hand to measure the guns from the page:
+//! `PLAY_START=x,z` starts each player who joins there (else at the start), and
+//! `PLAY_GUNS=pistol,rifle,shotgun` gives them those guns, the first in hand.
+
+use super::*;
+
+/// Which gun.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Kind {
+    Pistol,
+    Rifle,
+    Shotgun,
+}
+
+/// What a gun is.
+pub(crate) struct Spec {
+    pub(crate) name: &'static str,
+    /// The snapshot's code for it in hand (the page draws by it).
+    pub(crate) tool: u8,
+    /// Rounds a magazine (the shotgun's tube) holds, and the spares a found one comes with; a
+    /// reload needs no spares when `endless` (the pistol, D-24: "rounds without end for now").
+    pub(crate) mag: u32,
+    pub(crate) spare: u32,
+    pub(crate) endless: bool,
+    /// Least ticks between rounds; a reload (the shotgun's: one shell into the tube); a pump.
+    pub(crate) fire: u64,
+    pub(crate) reload: u64,
+    pub(crate) pump: u64,
+    /// How far a round reaches (m), the momentum it carries (N·s; a pellet's), the pellets a
+    /// shot, the half angle of their cone (rad), the spread from the hip (rad either way).
+    pub(crate) reach: f32,
+    pub(crate) push: f32,
+    pub(crate) pellets: u32,
+    pub(crate) cone: f32,
+    pub(crate) hip: f32,
+    /// What a shot counts toward a barrel's `BARREL_SHOTS` and a car's nose's `ENGINE_SHOTS`.
+    pub(crate) counts: u32,
+    /// Your pace with it in hand, m/s: walking, with run held, down the sights.
+    pub(crate) walk: f32,
+    pub(crate) run: f32,
+    pub(crate) aim: f32,
+    /// Lying about: its box's half sizes (its length along z, its muzzle toward -z) and mass.
+    pub(crate) lies: [f32; 3],
+    pub(crate) mass: f32,
+}
+
+pub(crate) const PISTOL: Spec = Spec {
+    name: "pistol",
+    tool: 3,
+    mag: MAG,
+    spare: SPARE,
+    endless: true,
+    fire: FIRE_TICKS,
+    reload: RELOAD_TICKS,
+    pump: 0,
+    reach: SHOT_REACH,
+    push: SHOT_PUSH,
+    pellets: 1,
+    cone: 0.0,
+    hip: HIP_SPREAD,
+    counts: 1,
+    walk: WALK,
+    run: RUN,
+    aim: AIM_PACE,
+    lies: [0.02, 0.07, 0.11],
+    mass: 1.0,
+};
+
+/// Heavier rounds that reach further; a heavier gun: no running with it.
+pub(crate) const RIFLE: Spec = Spec {
+    name: "rifle",
+    tool: 13,
+    mag: 10,
+    spare: 30,
+    endless: false,
+    fire: 15,
+    reload: 150,
+    pump: 0,
+    reach: 500.0,
+    push: 160.0,
+    pellets: 1,
+    cone: 0.0,
+    hip: 0.05,
+    counts: 3,
+    walk: 3.2,
+    run: 3.2,
+    aim: 1.3,
+    lies: [0.035, 0.09, 0.56],
+    mass: 4.5,
+};
+
+/// Twelve pellets a shell in a cone; pumped by hand.
+pub(crate) const SHOTGUN: Spec = Spec {
+    name: "shotgun",
+    tool: 14,
+    mag: 6,
+    spare: 18,
+    endless: false,
+    fire: 6,
+    reload: 30,
+    pump: 27,
+    reach: 80.0,
+    push: 20.0,
+    pellets: 12,
+    cone: 0.03,
+    hip: 0.03,
+    counts: 2,
+    walk: WALK,
+    run: RUN,
+    aim: AIM_PACE,
+    lies: [0.035, 0.08, 0.52],
+    mass: 3.6,
+};
+
+/// The momentum one shot must bring a zombie's limb to take it off (a rifle round does; a
+/// pistol round, 45, does not), N·s.
+pub(crate) const LIMB_MOMENTUM: f32 = 120.0;
+/// ... and the whole zombie to take it apart: the thrown crate's that gibs one (D-29).
+pub(crate) const GIB_MOMENTUM: f32 = GIB_THROWN_MASS * GIB_THROWN_SPEED;
+/// Ticks to take out the next gun with 1, before it fires.
+const SWAP_TICKS: u64 = 18;
+
+impl Kind {
+    pub(crate) const ALL: [Kind; 3] = [Kind::Pistol, Kind::Rifle, Kind::Shotgun];
+
+    pub(crate) fn spec(self) -> &'static Spec {
+        match self {
+            Kind::Pistol => &PISTOL,
+            Kind::Rifle => &RIFLE,
+            Kind::Shotgun => &SHOTGUN,
+        }
+    }
+
+    pub(crate) fn named(name: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|k| k.spec().name == name)
+    }
+}
+
+/// A gun's rounds: in the magazine (the shotgun's tube) and spare; the shotgun's chamber, a
+/// shell ready in it, or the hull of the last one fired.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Gun {
+    pub(crate) kind: Kind,
+    pub(crate) mag: u32,
+    pub(crate) spare: u32,
+    pub(crate) ready: bool,
+    pub(crate) spent: bool,
+}
+
+impl Gun {
+    /// One as found: full, a shell in the shotgun's chamber.
+    pub(crate) fn full(kind: Kind) -> Gun {
+        let s = kind.spec();
+        Gun {
+            kind,
+            mag: s.mag,
+            spare: s.spare,
+            ready: true,
+            spent: false,
+        }
+    }
+
+    pub(crate) fn pistol() -> Gun {
+        Gun::full(Kind::Pistol)
+    }
+}
+
+/// What a player carries besides the gun in hand, and the shotgun's working.
+#[derive(Default)]
+pub(crate) struct Arms {
+    /// The other guns carried, next first.
+    pub(crate) slung: Vec<Gun>,
+    /// Presses of 1 seen.
+    pub(crate) swaps: u32,
+    /// When a pump ends (0: none); whether shells go on into the tube one after another.
+    pub(crate) pump_at: u64,
+    pub(crate) loading: bool,
+}
+
+/// Your pace with what is in hand: walking, running, down the sights (m/s).
+pub(crate) fn paces(slot: u8, gun: Option<Gun>) -> (f32, f32, f32) {
+    match gun.filter(|_| slot == 1) {
+        Some(g) => {
+            let s = g.kind.spec();
+            (s.walk, s.run, s.aim)
+        }
+        None => (WALK, RUN, AIM_PACE),
+    }
+}
+
+/// Where the gun pointed at the click that fired, as the page saw it (D-65): it sends the
+/// look with the kick of that click's own round already thrown into it, and the round went
+/// there (42 cm over the front sight at 10 m, 135 cm at 25 m). `None` when the page did not
+/// say (it fires along the look sent).
+pub(crate) fn at_the_click(input: &Input) -> Option<Vec3> {
+    let [yaw, pitch] = input.aimed?;
+    if !(yaw.is_finite() && pitch.is_finite()) {
+        return None;
+    }
+    let pitch = pitch.clamp(-1.5, 1.5);
+    Some(Vec3::new(
+        -yaw.sin() * pitch.cos(),
+        pitch.sin(),
+        -yaw.cos() * pitch.cos(),
+    ))
+}
+
+/// The two directions across `look`: right, and up (the pitch stops short of straight up or
+/// down, so neither is zero).
+fn across(look: Vec3) -> (Vec3, Vec3) {
+    let right = look.cross(Vec3::Y).normalize_or_zero();
+    (right, right.cross(look))
+}
+
+/// A part of a zombie that a round can take off as a limb: not its head, not its trunk.
+fn limb(part: usize) -> bool {
+    !matches!(part, h::HEAD | h::PELVIS | h::ABDOMEN | h::CHEST)
+}
+
+impl Game {
+    /// A number from -1 to 1 off the game's own generator.
+    fn draw(&mut self) -> f32 {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 17;
+        self.rng ^= self.rng << 5;
+        (self.rng % 2001) as f32 / 1000.0 - 1.0
+    }
+
+    /// What player `k`'s page is told of the gun in hand: its kind and rounds, and the kinds
+    /// carried.
+    fn gun_news(&self, k: usize) -> Value {
+        let p = &self.players[k];
+        let carried: Vec<&str> = p
+            .gun
+            .iter()
+            .chain(p.arms.slung.iter())
+            .map(|g| g.kind.spec().name)
+            .collect();
+        match p.gun {
+            Some(g) => {
+                json!({"by": p.id, "kind": g.kind.spec().name, "mag": g.mag, "spare": g.spare, "ready": g.ready, "carried": carried})
+            }
+            None => json!({"by": p.id, "kind": Value::Null, "carried": carried}),
+        }
+    }
+
+    /// The gun in hand (slot 1): 1 again takes out the next one carried; R reloads (the
+    /// shotgun: a pump, or shells into the tube); a click fires one shot, at most every
+    /// `fire` ticks, if there is a round to fire.
+    pub(crate) fn gun_in_hand(&mut self, k: usize, eye: Vec3, swung: Vec3) {
+        let input = self.players[k].input;
+        let tick = self.tick;
+        let id = self.players[k].id;
+        let mut events: Vec<(&str, Value)> = Vec::new();
+        if input.swaps != self.players[k].arms.swaps {
+            self.players[k].arms.swaps = input.swaps;
+            let p = &mut self.players[k];
+            if let (false, Some(held)) = (p.arms.slung.is_empty(), p.gun) {
+                p.arms.slung.push(held);
+                p.gun = Some(p.arms.slung.remove(0));
+                p.reload_at = 0;
+                p.arms.pump_at = 0;
+                p.arms.loading = false;
+                p.fire_at = p.fire_at.max(tick + SWAP_TICKS);
+                events.push(("gun", self.gun_news(k)));
+            }
+        }
+        let p = &mut self.players[k];
+        let Some(mut gun) = p.gun else {
+            return;
+        };
+        let spec = gun.kind.spec();
+        let shotgun = gun.kind == Kind::Shotgun;
+        let state = |g: &Gun| json!({"by": id, "mag": g.mag, "spare": g.spare, "ready": g.ready});
+        if input.reloads != p.reloads {
+            p.reloads = input.reloads;
+            if shotgun {
+                if p.arms.loading {
+                    // (R again: the shell in hand goes in, and no more)
+                    p.arms.loading = false;
+                } else if p.arms.pump_at == 0 && p.reload_at == 0 {
+                    if !gun.ready && gun.mag > 0 {
+                        p.arms.pump_at = tick + spec.pump;
+                        events.push(("pump", json!({"by": id, "hull": gun.spent})));
+                        gun.spent = false;
+                    } else if gun.mag < spec.mag && gun.spare > 0 {
+                        p.arms.loading = true;
+                        p.reload_at = tick + spec.reload;
+                        events.push(("load", json!({"by": id})));
+                    } else if gun.spent {
+                        p.arms.pump_at = tick + spec.pump;
+                        events.push(("pump", json!({"by": id, "hull": true})));
+                        gun.spent = false;
+                    }
+                }
+            } else if gun.mag < spec.mag && p.reload_at == 0 && (spec.endless || gun.spare > 0) {
+                p.reload_at = tick + spec.reload;
+                events.push(("reload", json!({"by": id, "kind": spec.name})));
+            }
+        }
+        if p.arms.pump_at != 0 && tick >= p.arms.pump_at {
+            p.arms.pump_at = 0;
+            if gun.mag > 0 && !gun.ready {
+                gun.mag -= 1;
+                gun.ready = true;
+            }
+            events.push(("pumped", state(&gun)));
+        }
+        if p.reload_at != 0 && tick >= p.reload_at {
+            p.reload_at = 0;
+            if shotgun {
+                gun.mag += 1;
+                gun.spare -= 1;
+                if p.arms.loading && gun.mag < spec.mag && gun.spare > 0 {
+                    p.reload_at = tick + spec.reload;
+                    events.push(("load", json!({"by": id})));
+                } else {
+                    p.arms.loading = false;
+                }
+                events.push(("loaded", state(&gun)));
+            } else {
+                if spec.endless {
+                    gun.mag = spec.mag;
+                } else {
+                    let n = (spec.mag - gun.mag).min(gun.spare);
+                    gun.mag += n;
+                    gun.spare -= n;
+                }
+                events.push(("reloaded", state(&gun)));
+            }
+        }
+        let mut shoot = false;
+        if input.clicks != p.clicks {
+            p.clicks = input.clicks;
+            // (a click while shells go in stops the loading; the one in hand is not in)
+            if shotgun && p.reload_at != 0 {
+                p.reload_at = 0;
+                p.arms.loading = false;
+            }
+            if p.reload_at == 0 && p.arms.pump_at == 0 && tick >= p.fire_at {
+                let has = if shotgun { gun.ready } else { gun.mag > 0 };
+                if !has {
+                    events.push(("dry", json!({"by": id})));
+                } else {
+                    if shotgun {
+                        gun.ready = false;
+                        gun.spent = true;
+                    } else {
+                        gun.mag -= 1;
+                    }
+                    p.fire_at = tick + spec.fire;
+                    shoot = true;
+                }
+            }
+        }
+        p.gun = Some(gun);
+        for (kind, more) in events {
+            self.event(kind, eye, more);
+        }
+        if shoot {
+            self.fire(k, eye, swung, gun);
+        }
+    }
+
+    /// One shot of `gun` from `eye`: its rounds (pellets) along where it pointed at the
+    /// click, cast to what they meet; the paper they pass through holed; what they strike
+    /// struck (`round_hits`); the shooter pushed back by what they carry.
+    fn fire(&mut self, k: usize, eye: Vec3, swung: Vec3, gun: Gun) {
+        let input = self.players[k].input;
+        let id = self.players[k].id;
+        let spec = gun.kind.spec();
+        // where the gun pointed at the click, not where its kick has thrown your view since
+        // (D-65); from the hip, a little either way; down the sights, there
+        let look = at_the_click(&input).unwrap_or(swung);
+        let look = if input.aim {
+            look
+        } else {
+            let (a, b) = (self.draw() * spec.hip, self.draw() * spec.hip);
+            let (right, up) = across(look);
+            (look + right * a + up * b).normalize()
+        };
+        let (right, up) = across(look);
+        let mut ends = Vec::with_capacity(spec.pellets as usize);
+        let mut hits = Vec::new();
+        for _ in 0..spec.pellets {
+            // (pellets spread evenly over the cone's disc)
+            let dir = if spec.cone > 0.0 {
+                let r = spec.cone * ((self.draw() + 1.0) / 2.0).sqrt();
+                let a = (self.draw() + 1.0) * std::f32::consts::PI;
+                (look + right * (r * a.cos()) + up * (r * a.sin())).normalize()
+            } else {
+                look
+            };
+            let ray = oxijolt::RayCast::new(v3(eye), (dir * spec.reach).into());
+            let hit = self
+                .world
+                .cast_ray(&ray, &QueryFilter::new())
+                .ok()
+                .flatten();
+            let to = hit.map_or(eye + dir * spec.reach, |h| {
+                eye + dir * spec.reach * h.fraction
+            });
+            self.paper_holes(eye, to);
+            ends.push(to);
+            if let Some(h) = hit {
+                hits.push((h.body, to, dir));
+            }
+        }
+        let r = |v: Vec3| vec![v.x, v.y, v.z];
+        let mut news = json!({"by": id, "kind": spec.name, "to": r(ends[0]), "mag": gun.mag, "spare": gun.spare, "ready": gun.ready});
+        if ends.len() > 1 {
+            news["tos"] = Value::from(ends.iter().map(|e| Value::from(r(*e))).collect::<Vec<_>>());
+        }
+        self.event("shot", eye + look * 0.4, news);
+        self.round_hits(&hits, id, gun.kind);
+        // the kick: what the rounds carry away, the gun gives you
+        let shove = look * (spec.push * spec.pellets as f32) / PLAYER_MASS;
+        self.players[k].vel -= shove;
+    }
+
+    /// One shot's rounds arriving: (the body struck, where, along what). A barrel counts the
+    /// shot and bursts at enough (D-30), as a car's nose does; a windscreen breaks; a steel
+    /// plate at the range rings; a zombie takes what the shot brought it all together (its
+    /// head off, a limb off, or all of it apart: the module's note); everything that moves is
+    /// pushed by each round where it struck.
+    pub(crate) fn round_hits(&mut self, hits: &[(BodyId, Vec3, Vec3)], by: u32, kind: Kind) {
+        let spec = kind.spec();
+        let mut seen: Vec<BodyId> = Vec::new();
+        let mut burst: Vec<BodyId> = Vec::new();
+        let mut struck: Vec<(usize, Vec<(usize, Vec3, Vec3)>)> = Vec::new();
+        let mut sparks: Vec<Vec3> = Vec::new();
+        for &(body, at, dir) in hits {
+            if burst.contains(&body) {
+                continue;
+            }
+            let first = !seen.contains(&body);
+            if first {
+                seen.push(body);
+                // a barrel takes the shot; enough of them and it bursts (D-30)
+                if let Some(i) = self.barrels.iter().position(|b| b.body == body) {
+                    self.barrels[i].shots += spec.counts;
+                    if self.barrels[i].shots >= BARREL_SHOTS {
+                        self.burst_barrel(i, Some(by));
+                        burst.push(body);
+                        continue;
+                    }
+                }
+                // a car's nose (its engine and what is in front of it, or its chassis) too
+                if let Some(slot) = self.vehs.iter().position(|v| {
+                    v.model != "motorbike"
+                        && (v.built.chassis == body
+                            || v.built.panels.iter().any(|p| {
+                                p.body == body
+                                    && [
+                                        "engine",
+                                        "bonnet",
+                                        "grille",
+                                        "radiator",
+                                        "front_bumper",
+                                        "wing",
+                                    ]
+                                    .iter()
+                                    .any(|n| p.id.starts_with(n))
+                            }))
+                }) {
+                    self.vehs[slot].shots += spec.counts;
+                    if self.vehs[slot].shots >= ENGINE_SHOTS && !self.vehs[slot].burning {
+                        self.blow_up_vehicle(slot, Some(by));
+                    }
+                }
+            }
+            let zombie = self.zombies.iter().enumerate().find_map(|(z, zb)| {
+                zb.body
+                    .parts
+                    .iter()
+                    .position(|&p| p == body)
+                    .map(|i| (z, i))
+            });
+            if let Some((z, part)) = zombie {
+                if self.zombies[z].body.spec.parts[part].cut {
+                    continue;
+                }
+                match struck.iter_mut().find(|s| s.0 == z) {
+                    Some(s) => s.1.push((part, at, dir)),
+                    None => struck.push((z, vec![(part, at, dir)])),
+                }
+                continue;
+            }
+            if first {
+                let mut glass = None;
+                for v in self.vehs.iter_mut() {
+                    if let Some(p) = v
+                        .built
+                        .panels
+                        .iter_mut()
+                        .find(|p| p.body == body && p.id.contains("windscreen"))
+                    {
+                        p.detach(&mut self.world);
+                        glass = Some(p.id.clone());
+                        break;
+                    }
+                }
+                if let Some(panel) = glass {
+                    self.event("tear", at, json!({"panel": panel, "by": by}));
+                } else if let Some(size) = self.plate_size(body) {
+                    self.event("ring", at, json!({"by": by, "size": size}));
+                } else {
+                    sparks.push(at);
+                }
+            } else if self.plate_size(body).is_none() {
+                sparks.push(at);
+            }
+            self.knock(body, at, dir * spec.push);
+        }
+        if let Some((&first, more)) = sparks.split_first() {
+            let more: Vec<Value> = more
+                .iter()
+                .map(|p| Value::from(vec![p.x, p.y, p.z]))
+                .collect();
+            let mut e = json!({"by": by});
+            if !more.is_empty() {
+                e["more"] = Value::from(more);
+            }
+            self.event("ricochet", first, e);
+        }
+        for (z, parts) in struck {
+            self.zombie_struck(z, &parts, by, spec);
+        }
+    }
+
+    /// Pushes `body`, if it moves, with `impulse` at `at`.
+    fn knock(&mut self, body: BodyId, at: Vec3, impulse: Vec3) {
+        if let Ok(mut b) = self.world.body_mut(body) {
+            if b.motion_type() == MotionType::Dynamic {
+                b.activate();
+                let _ = b.add_impulse_at_point(impulse.into(), RVec3::new(at.x, at.y, at.z));
+            }
+        }
+    }
+
+    /// What one shot's rounds (`parts`: the part each struck, where, along what) do to zombie
+    /// `z`, by the momentum they bring together.
+    fn zombie_struck(&mut self, z: usize, parts: &[(usize, Vec3, Vec3)], by: u32, spec: &Spec) {
+        if self.zombies[z].gibbed {
+            return;
+        }
+        let total = parts.len() as f32 * spec.push;
+        if total >= GIB_MOMENTUM {
+            // all of it apart, each piece flung as the shot's momentum over its mass would
+            // send it, along the shot
+            let along = parts
+                .iter()
+                .fold(Vec3::ZERO, |a, p| a + p.2)
+                .normalize_or_zero();
+            let mass: f32 = self.zombies[z]
+                .body
+                .parts
+                .iter()
+                .filter_map(|&b| self.world.body(b).ok().and_then(|b| b.mass()))
+                .sum();
+            let fling = along * (total / mass.max(1.0));
+            println!(
+                "play: a {} shot took a zombie apart ({total:.0} N·s, {} rounds struck)",
+                spec.name,
+                parts.len()
+            );
+            if let Err(e) = self.gib_zombie(z, fling) {
+                eprintln!("play: a {} shot: {e}", spec.name);
+            }
+            return;
+        }
+        // by part, what each took
+        let mut by_part: Vec<(usize, usize, Vec3, Vec3)> = Vec::new();
+        for &(part, at, dir) in parts {
+            match by_part.iter_mut().find(|q| q.0 == part) {
+                Some(q) => q.1 += 1,
+                None => by_part.push((part, 1, at, dir)),
+            }
+        }
+        let mut off = Vec::new();
+        let mut struck = false;
+        for &(part, n, at, dir) in &by_part {
+            let m = n as f32 * spec.push;
+            if (part == h::HEAD && m >= SHOT_PUSH) || (limb(part) && m >= LIMB_MOMENTUM) {
+                self.event(
+                    "cut",
+                    at,
+                    json!({"part": h::PARTS[part].name, "dir": [dir.x, dir.y, dir.z], "by": by}),
+                );
+                off.push(part);
+                continue;
+            }
+            if !struck {
+                struck = true;
+                self.event("strike", at, json!({"flesh": true, "by": by}));
+            }
+            for &(p, at, dir) in parts.iter().filter(|q| q.0 == part) {
+                let body = self.zombies[z].body.parts[p];
+                self.knock(body, at, dir * spec.push);
+            }
+        }
+        // (the head first, then the limbs from the trunk out: a thigh takes its shin with it)
+        off.sort_by_key(|&p| {
+            (
+                p != h::HEAD,
+                h::PARTS[p].parent.is_some_and(|q| limb(q as usize)),
+            )
+        });
+        for part in off {
+            if self.zombies[z].body.spec.parts[part].cut {
+                continue;
+            }
+            if let Err(e) = self.cut_zombie(z, part) {
+                eprintln!("play: a {} shot: {e}", spec.name);
+            }
+        }
+    }
+
+    /// The paper targets at the range a round from `eye` to `to` passes through, holed.
+    fn paper_holes(&mut self, eye: Vec3, to: Vec3) {
+        let d = to - eye;
+        if d.x.abs() < 1e-6 {
+            return;
+        }
+        let mut holes = Vec::new();
+        for p in &self.range.papers {
+            let t = (p.at.x - eye.x) / d.x;
+            if !(0.0..=1.0).contains(&t) {
+                continue;
+            }
+            let at = eye + d * t;
+            if (at.z - p.at.z).abs() <= p.half[0] && (at.y - p.at.y).abs() <= p.half[1] {
+                holes.push(at);
+            }
+        }
+        for at in holes {
+            self.event("hole", at, json!({}));
+        }
+    }
+
+    /// Lying guns: a gun with `gun`'s rounds lying at `at` (where its holder died), or the
+    /// pistol on the spell circle (D-22: you carry the wand from the start; the pistol is what
+    /// is found).
+    pub(crate) fn place_wand_at(
+        &mut self,
+        at: Option<Vec3>,
+        gun: Gun,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        // PLAY_WAND_NEAR puts it beside the start, for tests.
+        let c = if let Some(a) = at {
+            a
+        } else if std::env::var("PLAY_WAND_NEAR").is_ok() {
+            // beside the middle of the four places players start
+            let s = self.city.spawn;
+            Vec3::new(s[0] + 1.35, 0.3, s[2] + 2.4)
+        } else {
+            let c = self.city.crystal.unwrap_or(self.city.spawn);
+            Vec3::new(c[0], 0.3, c[2] + 0.4)
+        };
+        // (where its holder fell, at their height: made 0.3 m up wherever they stood, the pistol
+        // of one who died on a block a metre high was made inside it and came to lie under it)
+        self.lay_gun(
+            c,
+            Quat::from_rotation_y(0.6) * Quat::from_rotation_z(1.5),
+            gun,
+            true,
+        )
+    }
+
+    /// A gun lying at `at`, turned `rot` (its muzzle toward -z unturned), awake or asleep
+    /// until touched.
+    pub(crate) fn lay_gun(
+        &mut self,
+        at: Vec3,
+        rot: Quat,
+        gun: Gun,
+        awake: bool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let s = gun.kind.spec();
+        let body = self.world.create_body(
+            &Shape::new_box(oxijolt::Vec3::from(s.lies))?,
+            &BodySettings::new_dynamic()
+                .position(v3(at))
+                .rotation(rot.into())
+                .mass(s.mass)
+                .friction(0.8)
+                .motion_quality(MotionQuality::LinearCast)
+                .activation(if awake {
+                    oxijolt::Activation::Activate
+                } else {
+                    oxijolt::Activation::DontActivate
+                }),
+        )?;
+        let id = self.add_obj(
+            Some(body),
+            None,
+            // drawn as the one in the hand is, its muzzle toward -z
+            vec![Vis {
+                kind: "box",
+                dims: s.lies,
+                at: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+                colour: json!({"p": 6, "gun": true, "kind": s.name}),
+            }],
+        );
+        self.objs[id].mat = "metal";
+        self.guns.push((id, gun));
+        Ok(())
+    }
+
+    /// F by guns lying about (within reach of `at`, your middle): the nearest you can take.
+    /// One of a kind you do not carry comes into your hand (the one there is slung); one of a
+    /// kind you carry gives you its rounds and is gone, but a pistol (its rounds are without
+    /// end). Whether one was taken.
+    pub(crate) fn take_gun(&mut self, k: usize, at: Vec3) -> bool {
+        let carried: Vec<Kind> = {
+            let p = &self.players[k];
+            p.gun
+                .iter()
+                .chain(p.arms.slung.iter())
+                .map(|g| g.kind)
+                .collect()
+        };
+        let near = (0..self.guns.len())
+            .filter(|&i| {
+                let g = self.guns[i].1;
+                !carried.contains(&g.kind) || !g.kind.spec().endless
+            })
+            .filter_map(|i| {
+                let o = self.guns[i].0;
+                let p = self.objs[o].body.and_then(|b| pose(&self.world, b))?.0;
+                Some((i, p.distance(at)))
+            })
+            .filter(|(_, d)| *d < WAND_REACH + 0.6)
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let Some((i, _)) = near else {
+            return false;
+        };
+        let (w, found) = self.guns.remove(i);
+        self.remove_obj(w);
+        let p = &mut self.players[k];
+        let name = found.kind.spec().name;
+        if carried.contains(&found.kind) {
+            if let Some(mine) = p
+                .gun
+                .iter_mut()
+                .chain(p.arms.slung.iter_mut())
+                .find(|g| g.kind == found.kind)
+            {
+                let chambered = u32::from(found.ready && found.kind == Kind::Shotgun);
+                mine.spare += found.mag + found.spare + chambered;
+            }
+            println!("play: player {} took a {name}'s rounds", p.id);
+        } else {
+            if let Some(held) = p.gun.take() {
+                p.arms.slung.insert(0, held);
+            }
+            p.gun = Some(found);
+            p.slot = 1;
+            p.wand = None;
+            p.reload_at = 0;
+            p.arms.pump_at = 0;
+            p.arms.loading = false;
+            println!("play: player {} has the {name}", p.id);
+        }
+        let news = self.gun_news(k);
+        self.event("gun", at, news);
+        true
+    }
+
+    /// Everything player `k` carries falls where they died (`feet`).
+    pub(crate) fn drop_guns(&mut self, k: usize, feet: Vec3) {
+        let p = &mut self.players[k];
+        let guns: Vec<Gun> = p
+            .gun
+            .take()
+            .into_iter()
+            .chain(p.arms.slung.drain(..))
+            .collect();
+        p.arms.pump_at = 0;
+        p.arms.loading = false;
+        for (i, gun) in guns.into_iter().enumerate() {
+            let at = feet + Vec3::new(0.0, 0.3, 0.45 * i as f32 - 0.4);
+            let _ = self.place_wand_at(Some(at), gun);
+        }
+    }
+
+    /// Where `PLAY_START` starts a player who joins, if it is set.
+    pub(crate) fn test_start(&self) -> Option<Vec3> {
+        let v = std::env::var("PLAY_START").ok()?;
+        let mut it = v.split(',').map(|s| s.trim().parse::<f32>());
+        let (Some(Ok(x)), Some(Ok(z))) = (it.next(), it.next()) else {
+            eprintln!("play: PLAY_START is x,z, not {v:?}");
+            return None;
+        };
+        // (from 2.5 m: under a roof, the floor under it)
+        Some(Vec3::new(x, self.floor_at(x, z, 2.5) + 0.05, z))
+    }
+
+    /// `PLAY_GUNS`: the guns a player who joins carries, the first in hand.
+    pub(crate) fn test_guns(&mut self, k: usize) {
+        let Ok(v) = std::env::var("PLAY_GUNS") else {
+            return;
+        };
+        let guns: Vec<Gun> = v
+            .split(',')
+            .filter_map(|s| Kind::named(s.trim()))
+            .map(Gun::full)
+            .collect();
+        let Some((&first, rest)) = guns.split_first() else {
+            return;
+        };
+        let p = &mut self.players[k];
+        p.gun = Some(first);
+        p.arms.slung = rest.to_vec();
+        p.slot = 1;
+        let at = Vec3::from(self.city.spawn);
+        let news = self.gun_news(k);
+        self.event("gun", at, news);
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// A game with one player holding `gun` (in hand, slot 1) and a zombie set down `ahead` m in
+    /// front of them (-z), a second on.
+    pub(crate) fn armed(gun: Gun, ahead: f32) -> Game {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+        g.players[0].gun = Some(gun);
+        g.players[0].slot = 1;
+        let feet = feet(&g);
+        g.spawn_zombie(feet - Vec3::Z * ahead, 0.0)
+            .expect("a zombie");
+        g.players[0].input.yaw = 0.0;
+        g.players[0].input.pitch = 0.0;
+        for _ in 0..60 {
+            g.step();
+        }
+        g
+    }
+
+    pub(crate) fn feet(g: &Game) -> Vec3 {
+        g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .expect("the player stands")
+    }
+
+    /// The yaw and pitch from player 0's eye to `at`.
+    pub(crate) fn look_at(g: &Game, at: Vec3) -> [f32; 2] {
+        let d = at - (feet(g) + Vec3::Y * (HEIGHT - 0.18));
+        [(-d.x).atan2(-d.z), d.y.atan2(d.with_y(0.0).length())]
+    }
+
+    fn heads(g: &Game) -> usize {
+        g.events
+            .iter()
+            .filter(|e| e["k"] == "cut" && e["part"] == "head")
+            .count()
+    }
+
+    /// D-65: the page sends the look with the click's own kick already in it (0.05 rad up, the
+    /// pistol's); the round goes where the sights were at the click, which it sends beside it.
+    #[test]
+    fn the_round_goes_where_the_sights_were_at_the_click() {
+        let shoot = |aimed: bool| {
+            let mut g = armed(Gun::pistol(), 6.0);
+            let z = g.zombies.len() - 1;
+            let head = State::read(&g.world, &g.zombies[z].body).pos[h::HEAD];
+            let [yaw, pitch] = look_at(&g, head);
+            let input = &mut g.players[0].input;
+            input.aim = true;
+            input.yaw = yaw;
+            input.pitch = pitch + 0.05;
+            input.aimed = aimed.then_some([yaw, pitch]);
+            input.clicks += 1;
+            g.events.clear();
+            g.step();
+            heads(&g)
+        };
+        let (with, without) = (shoot(true), shoot(false));
+        assert!(
+            with == 1 && without == 0,
+            "the sights on its head at the click: {with} heads with the click's aim sent, {without} without"
+        );
+    }
+
+    /// Player 0 put at `at` (on the floor there), still.
+    pub(crate) fn put(g: &mut Game, at: Vec3) {
+        let cid = g.players[0].character.expect("the player stands");
+        // (from 2.5 m: the firing shed's roof is 3 m up)
+        let y = g.floor_at(at.x, at.z, 2.5);
+        g.world
+            .character_mut(cid)
+            .expect("a character")
+            .set_position(RVec3::new(at.x, y + 0.05, at.z))
+            .expect("moved");
+        g.players[0].vel = Vec3::ZERO;
+    }
+
+    /// A game with one player standing at (x, z) looking along `yaw` (0: -z, -pi/2: +x),
+    /// carrying `guns` (the first in hand), half a second on.
+    pub(crate) fn standing(x: f32, z: f32, yaw: f32, guns: &[Kind]) -> Game {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+        put(&mut g, Vec3::new(x, 0.0, z));
+        let list: Vec<Gun> = guns.iter().map(|&k| Gun::full(k)).collect();
+        if let Some((&first, rest)) = list.split_first() {
+            g.players[0].gun = Some(first);
+            g.players[0].arms.slung = rest.to_vec();
+            g.players[0].slot = 1;
+        }
+        g.players[0].input.yaw = yaw;
+        for _ in 0..30 {
+            g.step();
+        }
+        g
+    }
+
+    /// One shot down the sights at `at`, the click's aim sent as the page sends it; the gun
+    /// made ready for it (a round in, no wait).
+    pub(crate) fn shoot_at(g: &mut Game, at: Vec3) {
+        if let Some(gun) = g.players[0].gun.as_mut() {
+            gun.ready = true;
+            gun.mag = gun.mag.max(1);
+        }
+        g.players[0].fire_at = 0;
+        g.players[0].reload_at = 0;
+        g.players[0].arms.pump_at = 0;
+        let [yaw, pitch] = look_at(g, at);
+        let i = &mut g.players[0].input;
+        i.aim = true;
+        i.yaw = yaw;
+        i.pitch = pitch;
+        i.aimed = Some([yaw, pitch]);
+        i.clicks += 1;
+        g.step();
+    }
+
+    fn count(g: &Game, k: &str) -> usize {
+        g.events.iter().filter(|e| e["k"] == k).count()
+    }
+
+    /// D-66: what one shot of each gun, down the sights from 4 m, does to a zombie struck in
+    /// the head, the chest and a thigh: the head comes off at a pistol round's momentum, a
+    /// limb at a rifle round's, all of it apart at the shotgun's close up.
+    #[test]
+    fn what_a_shot_does_to_a_zombie() {
+        let mut rows = Vec::new();
+        for kind in Kind::ALL {
+            for (name, part) in [
+                ("head", h::HEAD),
+                ("chest", h::CHEST),
+                ("thigh", h::THIGH_L),
+            ] {
+                let mut g = armed(Gun::full(kind), 4.0);
+                let z = g.zombies.len() - 1;
+                let at = State::read(&g.world, &g.zombies[z].body).pos[part];
+                let before = State::read(&g.world, &g.zombies[z].body).vel[h::PELVIS];
+                g.events.clear();
+                shoot_at(&mut g, at);
+                let cuts: Vec<String> = g
+                    .events
+                    .iter()
+                    .filter(|e| e["k"] == "cut")
+                    .map(|e| e["part"].as_str().unwrap_or("?").to_string())
+                    .collect();
+                let gib = count(&g, "gib");
+                let after = State::read(&g.world, &g.zombies[z].body).vel[h::PELVIS];
+                eprintln!(
+                    "ZOMBIE {} at its {name}: off {:?}, apart {gib}, its pelvis's speed changed {:.2} m/s",
+                    kind.spec().name,
+                    cuts,
+                    (after - before).length()
+                );
+                rows.push((kind, name, cuts, gib));
+            }
+        }
+        let find = |k: Kind, n: &str| rows.iter().find(|r| r.0 == k && r.1 == n).expect("a row");
+        assert!(find(Kind::Pistol, "head").2.contains(&"head".to_string()));
+        assert!(find(Kind::Pistol, "chest").3 == 0 && find(Kind::Pistol, "thigh").2.is_empty());
+        assert!(
+            find(Kind::Rifle, "thigh")
+                .2
+                .contains(&"thigh_l".to_string())
+                || !find(Kind::Rifle, "thigh").2.is_empty()
+        );
+        assert!(find(Kind::Rifle, "chest").3 == 0);
+        assert_eq!(
+            find(Kind::Shotgun, "chest").3,
+            1,
+            "the shotgun at 4 m, the chest"
+        );
+    }
+
+    /// The outdoor range's firing line, in the middle lane, looking down it (+x).
+    fn at_the_line(guns: &[Kind]) -> Game {
+        let lay = city::range_layout();
+        standing(lay.line.x, lay.line.z, -std::f32::consts::FRAC_PI_2, guns)
+    }
+
+    /// D-66: how far out one shell takes a zombie apart: five zombies in a fan at each
+    /// distance down the middle lane, one shell down the sights at each one's chest.
+    #[test]
+    #[ignore = "slow: nine games; cargo test shotgun_gibs -- --ignored --nocapture"]
+    fn how_far_the_shotgun_gibs() {
+        let mut table = Vec::new();
+        for d in [2.0f32, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0, 12.0] {
+            let mut g = at_the_line(&[Kind::Shotgun]);
+            let eye = feet(&g) + Vec3::Y * (HEIGHT - 0.18);
+            let first = g.zombies.len();
+            for i in 0..5 {
+                let a = (i as f32 - 2.0) * 0.35;
+                let at = eye.with_y(0.0) + Vec3::new(a.cos(), 0.0, a.sin()) * d;
+                g.spawn_zombie(at, 0.0).expect("a zombie");
+            }
+            for _ in 0..20 {
+                g.step();
+            }
+            g.events.clear();
+            let mut struck = Vec::new();
+            for z in first..first + 5 {
+                let chest = State::read(&g.world, &g.zombies[z].body).pos[h::CHEST];
+                let parts: Vec<BodyId> = g.zombies[z].body.parts.clone();
+                shoot_at(&mut g, chest);
+                let shot = g.events.iter().rev().find(|e| e["k"] == "shot").cloned();
+                if std::env::var("GUNS_DEBUG").is_ok() && !g.zombies[z].gibbed {
+                    let tos = shot.as_ref().map(|s| s["tos"].clone());
+                    eprintln!(
+                        "  zombie {z}: chest {chest:.2}, {} parts, the pellets {}",
+                        parts.len(),
+                        tos.map_or(String::new(), |t| t.to_string())
+                    );
+                }
+                struck.push(g.zombies[z].gibbed);
+            }
+            let gibbed = struck.iter().filter(|&&b| b).count();
+            eprintln!("SHOTGUN at {d} m: {gibbed} of 5 apart");
+            table.push((d, gibbed));
+        }
+        assert!(
+            table.iter().take(6).all(|r| r.1 == 5),
+            "every zombie apart out to 7 m: {table:?}"
+        );
+    }
+
+    /// D-66: the shotgun's pellets on the warehouse's flat north wall (as `aim` measures the
+    /// pistol, D-65) from 10 and 25 m, five shells each down the sights at one point: how
+    /// far they land from it, and across.
+    #[test]
+    #[ignore = "measures; cargo test shotgun_pattern -- --ignored --nocapture"]
+    fn the_shotgun_pattern() {
+        for d in [10.0f32, 25.0] {
+            let mut g = standing(-45.0, -186.0 + d, 0.0, &[Kind::Shotgun]);
+            let eye = feet(&g) + Vec3::Y * (HEIGHT - 0.18);
+            let aim = Vec3::new(eye.x, eye.y, -186.0);
+            let (mut mean, mut most, mut across, mut on) = (0.0f32, 0.0f32, 0.0f32, 0usize);
+            let start = feet(&g);
+            for _ in 0..5 {
+                // (back where it stood: each shell shoves you back)
+                put(&mut g, start);
+                for _ in 0..10 {
+                    g.step();
+                }
+                g.events.clear();
+                shoot_at(&mut g, aim);
+                let shot = g.events.iter().find(|e| e["k"] == "shot").expect("a shot");
+                let tos: Vec<Vec3> = shot["tos"]
+                    .as_array()
+                    .expect("pellets")
+                    .iter()
+                    .map(|t| {
+                        Vec3::new(
+                            t[0].as_f64().unwrap() as f32,
+                            t[1].as_f64().unwrap() as f32,
+                            t[2].as_f64().unwrap() as f32,
+                        )
+                    })
+                    .collect();
+                for t in &tos {
+                    if (t.z + 186.0).abs() < 0.05 {
+                        on += 1;
+                    }
+                    let r = (*t - aim).with_z(0.0).length();
+                    mean += r / (5.0 * tos.len() as f32);
+                    most = most.max(r);
+                }
+                for a in &tos {
+                    for b in &tos {
+                        across = across.max((*a - *b).with_z(0.0).length());
+                    }
+                }
+            }
+            eprintln!(
+                "PATTERN at {d} m: pellets {mean:.3} m from the point on average, {most:.3} m at most, {across:.3} m across the widest shell; {on} of 60 on the wall"
+            );
+            assert!(on == 60 && most <= d * SHOTGUN.cone * 1.01);
+        }
+    }
+
+    /// D-66: each gun's kick on you, standing down the sights and in the air (what the rounds
+    /// carry, over your mass), how fast it fires as fast as you can click (the shotgun with R
+    /// between), and your pace with each in hand against your empty hands.
+    #[test]
+    #[ignore = "measures; cargo test gun_in_hand -- --ignored --nocapture"]
+    fn each_gun_in_hand() {
+        // the pace: walking and with run held, 3 s down the range's middle lane
+        let lane = city::range_layout().line.z;
+        for kind in [
+            None,
+            Some(Kind::Pistol),
+            Some(Kind::Rifle),
+            Some(Kind::Shotgun),
+        ] {
+            let mut speeds = Vec::new();
+            for (run, aim) in [(false, false), (true, false), (false, true)] {
+                let mut g = standing(
+                    149.0,
+                    lane,
+                    -std::f32::consts::FRAC_PI_2,
+                    &kind.map_or(vec![], |k| vec![k]),
+                );
+                g.players[0].input.f = 1.0;
+                g.players[0].input.run = run;
+                g.players[0].input.aim = aim;
+                let mut at = feet(&g);
+                let mut v = 0.0;
+                for t in 0..180 {
+                    g.step();
+                    if t >= 120 {
+                        let now = feet(&g);
+                        v += (now - at).with_y(0.0).length() / DT / 60.0;
+                        at = now;
+                    } else {
+                        at = feet(&g);
+                    }
+                }
+                speeds.push(v);
+            }
+            eprintln!(
+                "PACE {}: walking {:.2} m/s, run held {:.2} m/s, down the sights {:.2} m/s",
+                kind.map_or("hands", |k| k.spec().name),
+                speeds[0],
+                speeds[1],
+                speeds[2]
+            );
+        }
+        for kind in Kind::ALL {
+            // the shove standing: how far back, how fast at most
+            let mut g = at_the_line(&[kind]);
+            let start = feet(&g);
+            let ahead = start + Vec3::new(20.0, 1.6, 0.0);
+            shoot_at(&mut g, ahead);
+            let mut fastest = g.players[0].vel.with_y(0.0).length();
+            for _ in 0..60 {
+                g.step();
+                fastest = fastest.max(g.players[0].vel.with_y(0.0).length());
+            }
+            let back = (feet(&g) - start).with_y(0.0).length();
+            // in the air: the speed it gives you
+            let mut g = at_the_line(&[kind]);
+            g.players[0].input.jump += 1;
+            g.step();
+            for _ in 0..8 {
+                g.step();
+            }
+            let before = g.players[0].vel;
+            let ahead = feet(&g) + Vec3::new(20.0, 1.6, 0.0);
+            shoot_at(&mut g, ahead);
+            let air = (g.players[0].vel - before).with_y(0.0).length();
+            // as fast as you can click for 3 s (the shotgun pumped between)
+            let mut g = at_the_line(&[kind]);
+            g.players[0].input.yaw = -std::f32::consts::FRAC_PI_2;
+            g.players[0].input.aimed = None;
+            let mut shots = Vec::new();
+            for t in 0..180 {
+                let p = &mut g.players[0];
+                let gun = p.gun.expect("a gun");
+                if kind == Kind::Shotgun && !gun.ready {
+                    if t % 2 == 0 {
+                        p.input.reloads += 1;
+                    }
+                } else {
+                    p.input.clicks += 1;
+                }
+                g.events.clear();
+                g.step();
+                if count(&g, "shot") > 0 {
+                    shots.push(t);
+                }
+            }
+            let least = shots.windows(2).map(|w| w[1] - w[0]).min().unwrap_or(0);
+            eprintln!(
+                "KICK {}: standing, pushed back {:.3} m, at most {:.2} m/s; in the air, {:.2} m/s; clicking as fast as it fires: {} shots in 3 s (the magazine {}), {} ticks apart at least ({:.2} a second)",
+                kind.spec().name,
+                back,
+                fastest,
+                air,
+                shots.len(),
+                kind.spec().mag,
+                least,
+                60.0 / least.max(1) as f32
+            );
+        }
+    }
+
+    /// D-66: the range's steel and paper struck from the line, a lane at a time (the outdoor
+    /// line, then the indoor booths): how far a gong swings, a popper going down and being
+    /// raised again, the paper holed; and a crate struck by each gun.
+    #[test]
+    #[ignore = "measures; cargo test range_targets -- --ignored --nocapture"]
+    fn the_range_targets_struck() {
+        let lay = city::range_layout();
+        let mut g = at_the_line(&[Kind::Pistol, Kind::Rifle]);
+        for i in 0..g.range.plates.len() {
+            let body = g.range.plates[i].body;
+            let at = pose(&g.world, body).expect("a plate").0;
+            let indoor = at.z > city::RANGE_HALL[1];
+            let line = if indoor { lay.booth.x } else { lay.line.x };
+            put(&mut g, Vec3::new(line, 0.0, at.z));
+            for _ in 0..20 {
+                g.step();
+            }
+            for kind in [Kind::Pistol, Kind::Rifle] {
+                if g.players[0].gun.map(|g| g.kind) != Some(kind) {
+                    g.players[0].input.swaps += 1;
+                    for _ in 0..30 {
+                        g.step();
+                    }
+                }
+                let hinge = g.range.plates[i].hinge;
+                let angle = |g: &Game| g.world.constraint(hinge).map_or(0.0, |c| c.current_angle());
+                g.events.clear();
+                shoot_at(&mut g, at);
+                let rung = count(&g, "ring");
+                let mut most = 0.0f32;
+                let mut fell = None;
+                for t in 0..120 {
+                    g.step();
+                    most = most.max(angle(&g).abs());
+                    if fell.is_none() && g.range.plates[i].down.is_some() {
+                        fell = Some(t);
+                    }
+                }
+                let mut up = None;
+                if fell.is_some() {
+                    for t in 0..900 {
+                        g.step();
+                        if g.range.plates[i].down.is_none() {
+                            up = Some(t + 120);
+                            break;
+                        }
+                    }
+                }
+                eprintln!(
+                    "PLATE {i} ({} at {:.0} m{}, {:.1} kg) by the {}: rang {rung}, swung {:.2} rad at most{}{}",
+                    if g.range.plates[i].hangs {
+                        "gong"
+                    } else {
+                        "popper"
+                    },
+                    at.x - line,
+                    if indoor { ", indoors" } else { "" },
+                    g.world
+                        .body(body)
+                        .ok()
+                        .and_then(|b| b.mass())
+                        .unwrap_or(0.0),
+                    kind.spec().name,
+                    most,
+                    fell.map_or(String::new(), |t| format!(
+                        ", down {:.2} s after",
+                        t as f32 * DT
+                    )),
+                    up.map_or(String::new(), |t| format!(
+                        ", up again {:.2} s after",
+                        t as f32 * DT
+                    )),
+                );
+                // (back at rest before the next)
+                for _ in 0..240 {
+                    g.step();
+                }
+            }
+        }
+        // the paper: three pistol rounds at each
+        if g.players[0].gun.map(|g| g.kind) != Some(Kind::Pistol) {
+            g.players[0].input.swaps += 1;
+            for _ in 0..30 {
+                g.step();
+            }
+        }
+        for p in &lay.papers {
+            let indoor = p.at.z > city::RANGE_HALL[1];
+            let line = if indoor { lay.booth.x } else { lay.line.x };
+            put(&mut g, Vec3::new(line, 0.0, p.at.z));
+            for _ in 0..20 {
+                g.step();
+            }
+            g.events.clear();
+            for k in 0..3 {
+                shoot_at(
+                    &mut g,
+                    p.at + Vec3::new(0.0, 0.05 * k as f32, 0.04 * k as f32),
+                );
+            }
+            eprintln!(
+                "PAPER at {:.0} m{}: 3 rounds, {} holes",
+                p.at.x - line,
+                if indoor { ", indoors" } else { "" },
+                count(&g, "hole")
+            );
+        }
+        // a crate (a metre on a side, 30 kg, as the town's) 5 m down the middle lane
+        for kind in Kind::ALL {
+            let mut g = at_the_line(&[kind]);
+            let at = Vec3::new(lay.line.x + 6.0, 0.5, lay.line.z);
+            let body = g
+                .world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(0.5, 0.5, 0.5)).expect("a box"),
+                    &BodySettings::new_dynamic()
+                        .position(v3(at))
+                        .mass(30.0)
+                        .friction(0.8)
+                        .motion_quality(MotionQuality::LinearCast),
+                )
+                .expect("a crate");
+            for _ in 0..30 {
+                g.step();
+            }
+            shoot_at(&mut g, at + Vec3::Y * 0.2);
+            let v = g
+                .world
+                .body(body)
+                .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+            let w = g
+                .world
+                .body(body)
+                .map_or(Vec3::ZERO, |b| Vec3::from(b.angular_velocity()));
+            eprintln!(
+                "CRATE by the {}: {:.2} m/s, turning {:.2} rad/s",
+                kind.spec().name,
+                v.length(),
+                w.length()
+            );
+        }
+    }
+
+    /// D-66: the range's rack: F three times there takes the rifle, the shotgun and the
+    /// pistol, each into your hand; 1 again goes round them; 20 s on the rack has them all
+    /// again, and F by one takes its rounds; dead, you drop all three.
+    #[test]
+    fn the_rack_gives_three_guns_and_more_come() {
+        let lay = city::range_layout();
+        let mut g = standing(141.8, 85.9, std::f32::consts::FRAC_PI_2, &[]);
+        let racked = |g: &Game| {
+            g.guns
+                .iter()
+                .filter(|(o, _)| {
+                    g.objs[*o]
+                        .body
+                        .and_then(|b| pose(&g.world, b))
+                        .is_some_and(|(p, _)| lay.rack.iter().any(|r| r.0.distance(p) < 1.0))
+                })
+                .count()
+        };
+        assert_eq!(racked(&g), 3, "three on the rack");
+        let mut took = Vec::new();
+        for _ in 0..3 {
+            g.players[0].input.act += 1;
+            g.step();
+            took.push(g.players[0].gun.map(|g| g.kind));
+        }
+        let carried: Vec<Kind> = g.players[0].arms.slung.iter().map(|g| g.kind).collect();
+        eprintln!("RACK: took {took:?}, slung {carried:?}");
+        assert!(took.iter().all(|k| k.is_some()) && carried.len() == 2 && racked(&g) == 0);
+        let first = g.players[0].gun.map(|g| g.kind);
+        let mut round = Vec::new();
+        for _ in 0..3 {
+            g.players[0].input.swaps += 1;
+            g.step();
+            round.push(g.players[0].gun.map(|g| g.kind));
+        }
+        assert_eq!(round[2], first, "1 three times goes round: {round:?}");
+        assert!(round[0] != first && round[1] != first && round[0] != round[1]);
+        for _ in 0..((GUN_AGAIN + 1.0) / DT) as usize {
+            g.step();
+        }
+        assert_eq!(racked(&g), 3, "all three back on the rack");
+        let rifle_spare = |g: &Game| {
+            g.players[0]
+                .gun
+                .iter()
+                .chain(g.players[0].arms.slung.iter())
+                .find(|g| g.kind == Kind::Rifle)
+                .map_or(0, |g| g.spare)
+        };
+        let before = rifle_spare(&g);
+        for _ in 0..3 {
+            g.players[0].input.act += 1;
+            g.step();
+        }
+        // (the pistol's rounds are without end: it stays)
+        assert_eq!(racked(&g), 1, "two taken for their rounds");
+        assert_eq!(rifle_spare(&g), before + RIFLE.mag + RIFLE.spare);
+        let guns = g.guns.len();
+        let feet = feet(&g);
+        g.drop_guns(0, feet);
+        assert_eq!(g.guns.len(), guns + 3, "dead, all three fall");
+    }
+}
