@@ -12,7 +12,6 @@ mod beamtools;
 mod city;
 mod cyber;
 mod electric;
-#[cfg(test)]
 mod footing;
 mod grapple;
 mod grow;
@@ -857,6 +856,8 @@ struct Game {
     players: Vec<Player>,
     next_id: u32,
     tick: u64,
+    /// What the gravity wand's line is (D-58: `PLAY_LINE`, the hybrid unless set).
+    line_kind: grapple::Kind,
     added: Vec<usize>,
     removed: Vec<usize>,
     ground: BodyId,
@@ -1341,6 +1342,7 @@ impl Game {
             players: Vec::new(),
             next_id: 1,
             tick: 0,
+            line_kind: grapple::Kind::from_env(),
             added: Vec::new(),
             removed: Vec::new(),
             ground,
@@ -4081,6 +4083,8 @@ impl Game {
     fn walk(&mut self, k: usize) {
         // (the wand's line on a thing goes where it goes, D-56)
         self.follow_line(k);
+        // (a wall beside you as you press jump: a wall jump, D-59)
+        let wall = self.wall_kick(k);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
@@ -4141,7 +4145,12 @@ impl Game {
                     } else {
                         STOP_SPEED
                     };
-                    let drop = speed.max(stop) * FRICTION * DT;
+                    let mut drop = speed.max(stop) * FRICTION * DT;
+                    // (dragged by a thing on the wand's line faster than you run, your feet
+                    // slide, D-58)
+                    if let Some(slide) = grapple::sliding(p.line, speed, RUN, PLAYER_GRAVITY, DT) {
+                        drop = slide;
+                    }
                     h *= (speed - drop).max(0.0) / speed;
                 }
             }
@@ -4175,6 +4184,9 @@ impl Game {
                 PLAYER_GRAVITY
             };
             vel.y -= fall * DT;
+        }
+        if let Some(n) = wall {
+            vel = footing::kick(vel, n);
         }
         p.jumps = input.jump;
         // the gravity wand's line (D-50): the wheel reels it as it reels a held thing; a rod
@@ -6645,6 +6657,8 @@ impl Game {
                 out.extend(f.to_le_bytes());
             }
         }
+        // what each line is and where it bends (D-58), its length last
+        out.extend(self.line_shapes());
         out
     }
 

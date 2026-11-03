@@ -25,9 +25,20 @@
 //! put somewhere else (its point jumped further in a tick than its speed carries it,
 //! `JUMPED`), the line lets go.
 
-use crate::{BEAM_MOST, Game, pose};
+//!
+//! What the line is, the server's setting (D-58; `PLAY_LINE`, the hybrid unless set): the rod,
+//! a rope or the hybrid. A rope pulls only when it is taut (stretched to its length), never
+//! pushes, and goes slack closer than its length; it wraps round the world's corners: where
+//! the static world comes between where it last bent (or where it holds) and your hand, it
+//! bends at that corner (found between your hand last tick and now), and it unbends when you
+//! swing back past straight and nothing is between. The rope's length runs along its bends;
+//! the pull acts along its last stretch. The hybrid is the rope, but while the wheel reels it
+//! out (and `PUSH_TICKS` after the last notch out) on a line with no bends, it pushes as the
+//! rod does: the floor still launches you.
+
+use crate::{BEAM_MOST, Game, HEIGHT, pose};
 use glam::{Quat, Vec3};
-use oxijolt::{BodyId, MotionType, PhysicsWorld};
+use oxijolt::{BodyId, MotionType, ObjectLayer, PhysicsWorld, QueryFilter, RayCast};
 
 /// Your fall while on a line and off the ground, m/s² (gmgof's 7 against its 22; yours is
 /// 20 off a line).
@@ -51,18 +62,78 @@ pub const SNAG_AWAY: f32 = 1.0;
 /// Where a line holds on a thing jumping further than this in a tick beyond what its speed
 /// carries it (m): the thing was put somewhere else, and the line lets go.
 pub const JUMPED: f32 = 1.0;
+/// The most corners a rope bends round at once (more, and it passes through).
+pub const MAX_BENDS: usize = 8;
+/// A bend sits this far off the face it bends round, and a line on the world looks for what
+/// comes between from this far off the face it holds (m).
+pub const BEND_OFF: f32 = 0.05;
+/// The hybrid pushes for this many ticks after the wheel's last notch out.
+pub const PUSH_TICKS: u8 = 15;
+/// Halvings of the hand's last tick that find where the world first came between.
+const SEARCH: usize = 10;
+
+/// What a line is (D-58).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Kind {
+    /// D-50's: it seeks its length from both sides.
+    Rod,
+    /// Pulls only taut, never pushes, bends round the world's corners.
+    Rope,
+    /// The rope, pushing as the rod while the wheel reels it out straight (the owner: "yes i
+    /// love the idea of the rope that goes stiff when reeling it out!").
+    #[default]
+    Hybrid,
+}
+
+impl Kind {
+    /// The server's: `PLAY_LINE` (rod, rope or hybrid), the hybrid unless set.
+    pub fn from_env() -> Kind {
+        match std::env::var("PLAY_LINE").as_deref() {
+            Ok("rod") => Kind::Rod,
+            Ok("rope") => Kind::Rope,
+            _ => Kind::Hybrid,
+        }
+    }
+}
+
+/// Dragged along the ground by a thing on the wand's line faster than you run, your feet slide
+/// instead of braking as a walker's do (D-58; the owner: "i think getting pulled by a truck
+/// means slight slow down"): the ground holds back this share of your weight.
+pub const SLIDE: f32 = 0.5;
+
+/// What the ground takes off your speed this tick when the line drags you over it at `speed`
+/// (m/s, flat) faster than `run`, at `gravity` (none otherwise: the walk's own friction).
+pub fn sliding(line: Option<Line>, speed: f32, run: f32, gravity: f32, dt: f32) -> Option<f32> {
+    line.filter(|l| l.on.is_some() && speed > run)
+        .map(|_| SLIDE * gravity * dt)
+}
 
 /// A line latched to the world, or to a thing too heavy to lift.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Line {
     /// Where it holds.
     pub at: Vec3,
-    /// Its length, m.
+    /// Its length, m (along its bends).
     pub len: f32,
     /// How fast where it holds is going, m/s (none on the world).
     pub moving: Vec3,
     /// What it holds, when that is a thing (D-56).
     pub on: Option<On>,
+    /// What it is (D-58).
+    pub kind: Kind,
+    /// The face it holds on the world faces this way (none on a thing).
+    pub out: Vec3,
+    /// Where it bends, from where it holds toward your hand, and for each the way it went
+    /// round (to know when it lies straight again); how many.
+    pub bends: [Vec3; MAX_BENDS],
+    pub sides: [Vec3; MAX_BENDS],
+    pub nb: usize,
+    /// Its length from where it holds to its last bend, m.
+    pub fixed: f32,
+    /// Ticks the hybrid still pushes after the wheel's last notch out.
+    pub pushing: u8,
+    /// Your hand last tick.
+    pub hand_was: Vec3,
 }
 
 /// The thing a line holds (D-56).
@@ -84,46 +155,109 @@ pub fn takes(normal: Vec3, look: Vec3) -> bool {
 }
 
 impl Line {
-    /// A line from a hand at `hand` to `at` on the world, as long as it is.
+    /// A rod from a hand at `hand` to `at` on the world, as long as it is.
     pub fn new(hand: Vec3, at: Vec3, longest: f32) -> Self {
         Line {
             at,
             len: hand.distance(at).clamp(SHORTEST, longest),
             moving: Vec3::ZERO,
             on: None,
+            kind: Kind::Rod,
+            out: Vec3::ZERO,
+            bends: [Vec3::ZERO; MAX_BENDS],
+            sides: [Vec3::ZERO; MAX_BENDS],
+            nb: 0,
+            fixed: 0.0,
+            pushing: 0,
+            hand_was: hand,
         }
     }
 
-    /// Reels it `by` m (out positive), between `SHORTEST` and `longest`.
+    /// Where its last stretch, the one to your hand, starts: its last bend, or where it holds.
+    pub fn pivot(&self) -> Vec3 {
+        if self.nb > 0 {
+            self.bends[self.nb - 1]
+        } else {
+            self.at
+        }
+    }
+
+    /// How fast that point goes (a bend is on the static world).
+    fn pivot_moving(&self) -> Vec3 {
+        if self.nb > 0 { Vec3::ZERO } else { self.moving }
+    }
+
+    /// What is left of its length for the last stretch, m.
+    pub fn free(&self) -> f32 {
+        self.len - self.fixed
+    }
+
+    /// The length from where it holds along its bends to the last, from where they are now.
+    fn measure(&mut self) {
+        let mut from = self.at;
+        self.fixed = 0.0;
+        for b in &self.bends[..self.nb] {
+            self.fixed += from.distance(*b);
+            from = *b;
+        }
+    }
+
+    /// Reels it `by` m (out positive), between `SHORTEST` (past its bends) and `longest`; a
+    /// notch out keeps the hybrid pushing `PUSH_TICKS` more.
     pub fn reel(&mut self, by: f32, longest: f32) {
-        self.len = (self.len + by).clamp(SHORTEST, longest);
+        self.len = (self.len + by).clamp(SHORTEST + self.fixed, longest.max(SHORTEST + self.fixed));
+        self.pushing = if by > 0.0 {
+            PUSH_TICKS
+        } else {
+            self.pushing.saturating_sub(1)
+        };
     }
 
     /// Whether it still holds with the hand at `hand` going at `vel`: not stretched more than
     /// `snag` past its length, or not going away from where it holds faster than `SNAG_AWAY`
     /// (against that point: a truck driving off with you is not you flying off).
     pub fn holds(&self, hand: Vec3, vel: Vec3, snag: f32) -> bool {
-        let to = self.at - hand;
-        to.length() <= self.len + snag
-            || (vel - self.moving).dot(to.normalize_or_zero()) >= -SNAG_AWAY
+        let to = self.pivot() - hand;
+        to.length() <= self.free() + snag
+            || (vel - self.pivot_moving()).dot(to.normalize_or_zero()) >= -SNAG_AWAY
     }
 
-    /// The rod's change to your velocity `vel` this tick, the hand at `hand`: your speed
-    /// against where it holds, along it, taken `TAKE` of the way toward what the gap asks, and
-    /// of that your share.
+    /// Whether it pushes this tick as the rod does: the rod always; the hybrid while the wheel
+    /// reels it out with no bends; the rope never.
+    fn pushes(&self) -> bool {
+        match self.kind {
+            Kind::Rod => true,
+            Kind::Hybrid => self.pushing > 0 && self.nb == 0,
+            Kind::Rope => false,
+        }
+    }
+
+    /// The line's change to your velocity `vel` this tick, the hand at `hand`: your speed
+    /// against its last stretch's start, along it, taken `TAKE` of the way toward what the gap
+    /// asks, and of that your share. A rope (and the hybrid not pushing) only pulls, and only
+    /// taut.
     pub fn rod(&self, hand: Vec3, vel: Vec3) -> Vec3 {
-        let to = self.at - hand;
+        let to = self.pivot() - hand;
         let dist = to.length();
         if dist <= 0.01 {
             return Vec3::ZERO;
         }
         let dir = to / dist;
-        let want = ((dist - self.len) * SEEK).clamp(-PUSH_MOST, PULL_MOST);
+        let gap = dist - self.free();
+        let along = (vel - self.pivot_moving()).dot(dir);
         let yours = self.on.map_or(1.0, |o| o.yours);
-        dir * ((want - (vel - self.moving).dot(dir)) * TAKE * yours)
+        if self.pushes() {
+            let want = (gap * SEEK).clamp(-PUSH_MOST, PULL_MOST);
+            return dir * ((want - along) * TAKE * yours);
+        }
+        if gap <= 0.0 {
+            return Vec3::ZERO;
+        }
+        let want = (gap * SEEK).min(PULL_MOST);
+        dir * ((want - along).max(0.0) * TAKE * yours)
     }
 
-    /// Your velocity `vel` after the rod's pull for a tick of `dt`, the hand at `hand`; `wish`
+    /// Your velocity `vel` after the line's pull for a tick of `dt`, the hand at `hand`; `wish`
     /// (horizontal, at most 1 long) is the way the keys push, felt only `airborne`.
     pub fn pull(&self, hand: Vec3, vel: Vec3, wish: Vec3, airborne: bool, dt: f32) -> Vec3 {
         let mut vel = vel + self.rod(hand, vel);
@@ -133,11 +267,18 @@ impl Line {
         vel
     }
 
-    /// What the rod's pull on you (`mass` kg, at `vel`) does to the thing it holds: the
-    /// opposite impulse, at where it holds (N·s). None on the world.
+    /// What the line's pull on you (`mass` kg, at `vel`) does to the thing it holds: the
+    /// opposite impulse, at where it holds (N·s), along its first stretch. None on the world.
     pub fn tug(&self, hand: Vec3, vel: Vec3, mass: f32) -> Option<(BodyId, Vec3, Vec3)> {
-        self.on
-            .map(|o| (o.body, self.at, -self.rod(hand, vel) * mass))
+        let rod = self.rod(hand, vel);
+        self.on.map(|o| {
+            let back = if self.nb > 0 {
+                (self.bends[0] - self.at).normalize_or_zero() * rod.length() * mass
+            } else {
+                -rod * mass
+            };
+            (o.body, self.at, back)
+        })
     }
 
     /// Where it holds now, from the thing's pose in `world` if it holds one (the snapshot's
@@ -147,12 +288,85 @@ impl Line {
             .and_then(|o| pose(world, o.body).map(|(p, r)| p + r * o.local))
             .unwrap_or(self.at)
     }
+
+    /// Where its first stretch starts looking for what comes between: off the face it holds
+    /// on the world, or on the thing it holds (a thing is not the static world).
+    fn start(&self) -> Vec3 {
+        self.at + self.out * BEND_OFF
+    }
+
+    /// A rope round the static world's corners in `world`, your hand now at `hand` (D-58):
+    /// unbent where it would lie straight with nothing between, bent where the world comes
+    /// between its last bend and your hand. The rod never bends.
+    pub fn wrap(&mut self, world: &PhysicsWorld, hand: Vec3) {
+        if self.kind == Kind::Rod {
+            return;
+        }
+        let layers = [ObjectLayer::NON_MOVING];
+        let filter = QueryFilter::new().object_layers(&layers);
+        let between = |a: Vec3, b: Vec3| {
+            let ray = RayCast::new(crate::v3(a), (b - a).into());
+            world.cast_ray(&ray, &filter).ok().flatten()
+        };
+        // unbent: past straight at the last bend, and nothing between the one before and you
+        while self.nb > 0 {
+            let b = self.bends[self.nb - 1];
+            let before = if self.nb > 1 {
+                self.bends[self.nb - 2]
+            } else {
+                self.start()
+            };
+            let side = (b - before).cross(hand - b).dot(self.sides[self.nb - 1]);
+            if side < 0.0 && between(before, hand).is_none() {
+                self.nb -= 1;
+            } else {
+                break;
+            }
+        }
+        // bent: where the world first came between, over your hand's last tick
+        let from = if self.nb > 0 {
+            self.pivot()
+        } else {
+            self.start()
+        };
+        if self.nb < MAX_BENDS
+            && let Some(hit) = between(from, hand)
+        {
+            let was = self.hand_was;
+            let mut met = (hit, hand);
+            if between(from, was).is_none() {
+                let (mut lo, mut hi) = (0.0f32, 1.0f32);
+                for _ in 0..SEARCH {
+                    let mid = (lo + hi) / 2.0;
+                    let h = was.lerp(hand, mid);
+                    match between(from, h) {
+                        Some(m) => {
+                            hi = mid;
+                            met = (m, h);
+                        }
+                        None => lo = mid,
+                    }
+                }
+            }
+            let (m, h) = met;
+            let point = from + (h - from) * m.fraction + Vec3::from(m.normal) * BEND_OFF;
+            let side = (point - from).cross(hand - point).normalize_or_zero();
+            if side != Vec3::ZERO {
+                self.bends[self.nb] = point;
+                self.sides[self.nb] = side;
+                self.nb += 1;
+            }
+        }
+        self.measure();
+        self.hand_was = hand;
+    }
 }
 
 impl Game {
     /// The mass the wand lifts taking `body` (D-56): a vehicle's whole (`struck_mass`: its
-    /// chassis and the panels still on it), a spider's whole (every part of it, its legs
-    /// jointed to its body), anything else its own.
+    /// chassis and the panels still on it), a spider's whole (every part of it still on it,
+    /// its legs jointed to its body; a leg off, D-57, only what came off), anything else its
+    /// own.
     pub(crate) fn lift_mass(&self, body: BodyId) -> f32 {
         let own = |b: BodyId| {
             self.world
@@ -168,9 +382,20 @@ impl Game {
                     .into_iter()
                     .chain(s.segments.iter().copied())
             };
-            if parts().any(|b| b == body) {
-                return parts().map(own).sum();
+            if !parts().any(|b| b == body) {
+                continue;
             }
+            if let Some(j) = s.segments.iter().position(|&b| b == body)
+                && s.is_off(body)
+            {
+                let leg = j / 3 * 3;
+                return s.segments[leg..leg + 3]
+                    .iter()
+                    .filter(|&&b| s.is_off(b))
+                    .map(|&b| own(b))
+                    .sum();
+            }
+            return parts().filter(|&b| !s.is_off(b)).map(own).sum();
         }
         self.struck_mass(body)
     }
@@ -178,7 +403,7 @@ impl Game {
     /// The line a press latches where the wand's ray met `hit` at `at`, looking along `look`
     /// from `eye`, nothing there it could take (`body` is what it met, a vehicle's chassis for
     /// any piece still on it): the world, as D-50 says, or a thing too heavy to lift (D-56),
-    /// held at that point in its own frame.
+    /// held at that point in its own frame; of the server's kind (D-58).
     pub(crate) fn line_to(
         &self,
         hit: &oxijolt::RayCastHit,
@@ -188,12 +413,14 @@ impl Game {
         look: Vec3,
         mass: f32,
     ) -> Option<Line> {
-        let line = Line::new(eye, at, crate::BEAM_REACH);
+        let mut line = Line::new(eye, at, crate::BEAM_REACH);
+        line.kind = self.line_kind;
         let dynamic = self
             .world
             .body(body)
             .is_ok_and(|b| b.motion_type() == MotionType::Dynamic);
         if !dynamic {
+            line.out = Vec3::from(hit.normal);
             return self.anchors(hit, at, look).then_some(line);
         }
         let heavy = self.lift_mass(body);
@@ -207,7 +434,6 @@ impl Game {
             .find(|v| v.built.chassis == body)
             .map_or(Vec3::ZERO, |v| Vec3::from(v.file.chassis.centre_of_mass));
         let local = rot.inverse() * (at - pos);
-        let mut line = line;
         line.moving = self.point_speed(body, at, com, pos, rot);
         line.on = Some(On {
             body,
@@ -227,28 +453,69 @@ impl Game {
         })
     }
 
-    /// Player `k`'s line on a thing (D-56), before it pulls: where it holds now and how fast
-    /// that point goes; let go if the thing is gone, or was put somewhere else (`JUMPED`).
+    /// Player `k`'s line before it pulls: on a thing (D-56), where it holds now and how fast
+    /// that point goes, let go if the thing is gone or was put somewhere else (`JUMPED`); a
+    /// rope bent and unbent round the world's corners (D-58).
     pub(crate) fn follow_line(&mut self, k: usize) {
         let Some(mut line) = self.players[k].line else {
             return;
         };
-        let Some(on) = line.on else {
-            return;
-        };
-        let Some((pos, rot)) = pose(&self.world, on.body) else {
-            self.players[k].line = None;
-            return;
-        };
-        let at = pos + rot * on.local;
-        let moving = self.point_speed(on.body, at, on.com, pos, rot);
-        if (at - line.at - moving * crate::DT).length() > JUMPED {
-            self.players[k].line = None;
-            return;
+        if let Some(on) = line.on {
+            let Some((pos, rot)) = pose(&self.world, on.body) else {
+                self.players[k].line = None;
+                return;
+            };
+            let at = pos + rot * on.local;
+            let moving = self.point_speed(on.body, at, on.com, pos, rot);
+            if (at - line.at - moving * crate::DT).length() > JUMPED {
+                self.players[k].line = None;
+                return;
+            }
+            line.at = at;
+            line.moving = moving;
         }
-        line.at = at;
-        line.moving = moving;
+        if line.kind != Kind::Rod
+            && let Some(c) = self.players[k]
+                .character
+                .and_then(|c| self.world.character(c).ok())
+        {
+            let hand = Vec3::from(c.position()) + Vec3::Y * (HEIGHT - 0.18);
+            line.wrap(&self.world, hand);
+        }
         self.players[k].line = Some(line);
+    }
+
+    /// The snapshot's section after the lines (D-58): for each line of a player on foot, its
+    /// player, what it is (0 the rod, 1 a rope, 2 the hybrid), its length and its bends from
+    /// where it holds; then this section's length in bytes (u16), so a page that reads only
+    /// as far as the lines reads the snapshot as before.
+    pub(crate) fn line_shapes(&self) -> Vec<u8> {
+        let lines: Vec<(u32, Line)> = self
+            .players
+            .iter()
+            .filter(|p| p.mode == crate::Mode::Walk)
+            .filter_map(|p| p.line.map(|l| (p.id, l)))
+            .take(255)
+            .collect();
+        let mut out = vec![lines.len() as u8];
+        for (id, l) in lines {
+            out.extend((id as u16).to_le_bytes());
+            out.push(match l.kind {
+                Kind::Rod => 0,
+                Kind::Rope => 1,
+                Kind::Hybrid => 2,
+            });
+            out.extend(l.len.to_le_bytes());
+            out.push(l.nb as u8);
+            for b in &l.bends[..l.nb] {
+                for f in [b.x, b.y, b.z] {
+                    out.extend(f.to_le_bytes());
+                }
+            }
+        }
+        let n = out.len() as u16;
+        out.extend(n.to_le_bytes());
+        out
     }
 }
 
@@ -365,7 +632,7 @@ mod tests {
 /// button (D-50).
 #[cfg(test)]
 mod in_game {
-    use super::{GRAVITY, Line};
+    use super::{GRAVITY, Kind, Line};
     use crate::{BEAM_REACH, Game, HEIGHT, PLAYER_GRAVITY, Tool, pose, v3};
     use glam::Vec3;
     use lab::motion::repo_root;
@@ -377,7 +644,13 @@ mod in_game {
     /// nothing within 60 m south or east at eye height), static boxes added there (each its
     /// least and most corners from the player's feet); and the floor under the feet.
     fn wand_world(boxes: &[(Vec3, Vec3)]) -> (Game, Vec3) {
+        wand_world_as(boxes, Kind::Rod)
+    }
+
+    /// The same, the server's line `kind` (D-58).
+    fn wand_world_as(boxes: &[(Vec3, Vec3)], kind: Kind) -> (Game, Vec3) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
+        g.line_kind = kind;
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
@@ -441,10 +714,17 @@ mod in_game {
         g.players[0].line
     }
 
-    /// A snapshot's one line (its last section: a count, then the player and where it holds,
+    /// Where a snapshot's lines section ends: before the shapes section (D-58), whose length
+    /// is the snapshot's last two bytes, and those two.
+    fn lines_end(snap: &[u8]) -> usize {
+        let n = snap.len();
+        n - 2 - u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize
+    }
+
+    /// A snapshot's one line (its lines section: a count, then the player and where it holds,
     /// 14 bytes each), if it has one.
     fn line_sent(snap: &[u8]) -> Option<(u16, Vec3)> {
-        let at = snap.len().checked_sub(14)?;
+        let at = lines_end(snap).checked_sub(14)?;
         (snap[at - 1] == 1).then(|| {
             let f = |o: usize| f32::from_le_bytes(snap[o..o + 4].try_into().unwrap());
             (
@@ -454,9 +734,44 @@ mod in_game {
         })
     }
 
-    #[test]
-    fn a_line_to_the_floor_reeled_out_launches_you() {
-        let (mut g, floor) = wand_world(&[]);
+    /// A snapshot's shapes section (D-58): each line's player, kind, length and bends.
+    fn shapes_sent(snap: &[u8]) -> Vec<(u16, u8, f32, Vec<Vec3>)> {
+        let mut o = lines_end(snap);
+        let f = |o: usize| f32::from_le_bytes(snap[o..o + 4].try_into().unwrap());
+        let n = snap[o];
+        o += 1;
+        (0..n)
+            .map(|_| {
+                let (id, kind, len, nb) = (
+                    u16::from_le_bytes([snap[o], snap[o + 1]]),
+                    snap[o + 2],
+                    f(o + 3),
+                    snap[o + 7] as usize,
+                );
+                o += 8;
+                let bends = (0..nb)
+                    .map(|b| Vec3::new(f(o + 12 * b), f(o + 12 * b + 4), f(o + 12 * b + 8)))
+                    .collect();
+                o += 12 * nb;
+                (id, kind, len, bends)
+            })
+            .collect()
+    }
+
+    /// What a line to the floor below did, reeled out 10 notches (one every 4 ticks), 6 s:
+    /// its length at the press and after, the feet's height at 1 s, their highest and when
+    /// (s), and how long they were over 1 m up (s).
+    struct Launch {
+        len0: f32,
+        len: f32,
+        at_1s: f32,
+        top: f32,
+        top_t: f32,
+        up_for: f32,
+    }
+
+    fn floor_launch(kind: Kind) -> Launch {
+        let (mut g, floor) = wand_world_as(&[], kind);
         let yaw = g.players[0].input.yaw;
         let len0 = press(&mut g, yaw, -1.5)
             .expect("a line to the floor below")
@@ -479,27 +794,42 @@ mod in_game {
                 at_1s = h;
             }
         }
-        let len = g.players[0].line.map_or(f32::NAN, |l| l.len);
+        Launch {
+            len0,
+            len: g.players[0].line.map_or(f32::NAN, |l| l.len),
+            at_1s,
+            top,
+            top_t: top_t as f32 * DT,
+            up_for: up_for as f32 * DT,
+        }
+    }
+
+    #[test]
+    fn a_line_to_the_floor_reeled_out_launches_you() {
+        let l = floor_launch(Kind::Rod);
         eprintln!(
-            "LINE floor: {len0:.2} m, 10 notches out over 0.67 s to {len:.2} m: the feet {at_1s:.2} m up at 1 s, at most {top:.2} m at {:.2} s; over 1 m up {:.2} s of 6",
-            top_t as f32 * DT,
-            up_for as f32 * DT
+            "LINE floor: {:.2} m, 10 notches out over 0.67 s to {:.2} m: the feet {:.2} m up at 1 s, at most {:.2} m at {:.2} s; over 1 m up {:.2} s of 6",
+            l.len0, l.len, l.at_1s, l.top, l.top_t, l.up_for
         );
-        assert!(top > 4.0, "the floor line lifted you {top:.2} m");
+        assert!(l.top > 4.0, "the floor line lifted you {:.2} m", l.top);
     }
 
     /// Under a ceiling 7 m up, a line latched straight up and reeled in 6 notches (one every 4
-    /// ticks), then held 4 s: (the line's length at the press, the feet's height when they
-    /// first passed 3 m and when, the feet's height at the end); the game, and the floor.
-    fn ceiling_hang() -> ((f32, f32, f32, f32), Game, Vec3) {
+    /// ticks), then held 4 s: (the line's length at the press, how far the feet went up and
+    /// down in the last second, when they first passed 3 m up, their height at the end); the
+    /// game, and the floor.
+    fn ceiling_hang(kind: Kind) -> ((f32, f32, f32, f32), Game, Vec3) {
         let ceiling = 7.0;
-        let (mut g, floor) = wand_world(&[(
-            Vec3::new(-6.0, ceiling, -6.0),
-            Vec3::new(6.0, ceiling + 0.3, 6.0),
-        )]);
+        let (mut g, floor) = wand_world_as(
+            &[(
+                Vec3::new(-6.0, ceiling, -6.0),
+                Vec3::new(6.0, ceiling + 0.3, 6.0),
+            )],
+            kind,
+        );
         let yaw = g.players[0].input.yaw;
         let len0 = press(&mut g, yaw, 1.5).expect("a line to the ceiling").len;
-        let mut first = None;
+        let (mut first, mut lo, mut hi) = (None, f32::MAX, f32::MIN);
         for t in 0..240 {
             if t < 24 && t % 4 == 0 {
                 g.players[0].input.reel = -1.0;
@@ -509,15 +839,18 @@ mod in_game {
             if first.is_none() && h > 3.0 {
                 first = Some((t + 1) as f32 * DT);
             }
+            if t >= 180 {
+                (lo, hi) = (lo.min(h), hi.max(h));
+            }
         }
         let hang = feet(&g).y - floor.y;
         let first = first.unwrap_or(f32::NAN);
-        ((len0, 3.0, first, hang), g, floor)
+        ((len0, hi - lo, first, hang), g, floor)
     }
 
     #[test]
     fn a_line_to_a_ceiling_reeled_in_lifts_you() {
-        let ((len0, _, first, hang), g, _) = ceiling_hang();
+        let ((len0, _, first, hang), g, _) = ceiling_hang(Kind::Rod);
         let len = g.players[0].line.map_or(f32::NAN, |l| l.len);
         eprintln!(
             "LINE ceiling 7 m up: {len0:.2} m, 6 notches in over 0.4 s to {len:.2} m: the feet 3 m up at {first:.2} s, hanging {hang:.2} m up after 4 s"
@@ -527,7 +860,7 @@ mod in_game {
 
     #[test]
     fn letting_go_mid_air_drops_the_line_at_once() {
-        let ((_, _, _, h0), mut g, floor) = ceiling_hang();
+        let ((_, _, _, h0), mut g, floor) = ceiling_hang(Kind::Rod);
         let id = g.players[0].id as u16;
         let line = g.players[0].line.expect("the line");
         assert_eq!(
@@ -538,7 +871,8 @@ mod in_game {
         g.players[0].input.grab = false;
         g.step();
         assert!(g.players[0].line.is_none(), "the line held a tick after");
-        assert_eq!(g.snapshot(true).last(), Some(&0), "still sent");
+        let snap = g.snapshot(true);
+        assert_eq!(snap[lines_end(&snap) - 1], 0, "still sent");
         let mut t = 1;
         while feet(&g).y - floor.y > 0.02 && t < 300 {
             g.step();
@@ -576,9 +910,11 @@ mod in_game {
     /// A wall 15 m high, its face 2.3 m south of you and 50 m along; a line latched on it 12 m
     /// up and 8 m to your right (west, facing it), reeled in 6 notches and left 10 s, the keys
     /// pushing the way you swing when `pump`.
-    fn wall_swing(pump: bool) -> Swing {
-        let (mut g, floor) =
-            wand_world(&[(Vec3::new(-25.0, 0.0, 2.3), Vec3::new(25.0, 15.0, 2.6))]);
+    fn wall_swing(pump: bool, kind: Kind) -> Swing {
+        let (mut g, floor) = wand_world_as(
+            &[(Vec3::new(-25.0, 0.0, 2.3), Vec3::new(25.0, 15.0, 2.6))],
+            kind,
+        );
         let anchor = floor + Vec3::new(-8.0, 12.0, 2.3);
         g.players[0].input.grab = false;
         g.step();
@@ -634,7 +970,7 @@ mod in_game {
 
     #[test]
     fn a_line_on_a_wall_swings_you_and_the_keys_pump_it() {
-        let (free, pumped) = (wall_swing(false), wall_swing(true));
+        let (free, pumped) = (wall_swing(false, Kind::Rod), wall_swing(true, Kind::Rod));
         eprintln!(
             "LINE wall 12 m up, 8 m along, reeled to {:.2} m: left alone it swung {:.2} m either side, turning back every {:.2?} s (fastest {:.2} m/s, the feet at least {:.2} m up, over the line's point at {:?} s); pumped with A and D: over the line's point at {:.2?} s (fastest {:.2} m/s, the feet at least {:.2} m up)",
             free.len,
@@ -883,6 +1219,14 @@ mod in_game {
                 "the spider: taken {took}, a line {} m long on it {on_spider}",
                 line.map_or(f32::NAN, |l| l.len)
             ));
+            // a leg off it (D-57): the leg is what came off, the spider what is left
+            let_go(&mut g);
+            assert!(g.sever_leg(0, 0, 0, Vec3::ZERO, None), "no leg off");
+            let off = g.spiders[0].spider.segments[0];
+            let (leg, rest) = (g.lift_mass(off), g.lift_mass(torso));
+            said.push(format!(
+                "a leg off it: the leg {leg:.0} kg, the spider {rest:.0} kg"
+            ));
             eprintln!("LINE heavy, a press at each: {}", said.join("; "));
             assert!(
                 beam_cars_light,
@@ -896,13 +1240,24 @@ mod in_game {
                     .all(|c| !c.1 && c.2)
             );
             assert!(on_spider && !took);
+            assert!(leg < BEAM_MOST && rest > BEAM_MOST && leg + rest > 1990.0);
         }
 
         /// A long floor of its own 300 m up (40 m across, 2 km along z), `model` on it at its
         /// south end facing north, player 1 at its wheel and player 0 on foot with the wand out
         /// `behind` m behind its tail: (the game, its slot, where its tail is).
         fn truck_world(model: &str, behind: f32) -> (Game, usize, Vec3) {
+            truck_world_as(model, behind, super::Kind::default())
+        }
+
+        /// The same, the server's line `kind` (D-58).
+        pub(super) fn truck_world_as(
+            model: &str,
+            behind: f32,
+            kind: super::Kind,
+        ) -> (Game, usize, Vec3) {
             let mut g = Game::new(1987, &repo_root()).expect("a game");
+            g.line_kind = kind;
             for _ in 0..2 {
                 let (tx, _rx) = mpsc::channel();
                 std::mem::forget(_rx);
@@ -982,7 +1337,7 @@ mod in_game {
 
         /// How you started on the line as the truck set off.
         #[derive(Clone, Copy, Debug, PartialEq)]
-        enum Start {
+        pub(super) enum Start {
             /// Still, no keys.
             Standing,
             /// Running after it, W and Shift held.
@@ -992,29 +1347,39 @@ mod in_game {
         }
 
         /// What a drive-off did.
-        struct Off {
+        pub(super) struct Off {
             /// Seconds to `kmh` from setting off (none if never).
-            to_speed: Option<f32>,
+            pub(super) to_speed: Option<f32>,
             /// Whether the line held to the end; if not, when it let go (s) and the truck's
             /// speed then (km/h).
-            let_go: Option<(f32, f32)>,
+            pub(super) let_go: Option<(f32, f32)>,
             /// Your speed and the truck's at the end (km/h), the most the line stretched past
             /// its length (m), the share of the time on the ground once it was moving, your
             /// feet's highest over the floor (m), and whether you were still on foot.
-            you: f32,
-            truck: f32,
-            stretch: f32,
-            ground: f32,
-            top: f32,
-            on_foot: bool,
+            pub(super) you: f32,
+            pub(super) truck: f32,
+            pub(super) stretch: f32,
+            pub(super) ground: f32,
+            pub(super) top: f32,
+            pub(super) on_foot: bool,
             /// The truck's fastest (km/h).
-            fastest: f32,
+            pub(super) fastest: f32,
         }
 
         /// `model` floored from rest to `kmh` and held there 4 s (at most 40 s in all), you
         /// on its line from `start` (none: the truck alone).
         fn drive_off(model: &str, kmh: f32, start: Option<Start>) -> Off {
-            let (mut g, slot, tail) = truck_world(model, 6.0);
+            drive_off_as(model, kmh, start, super::Kind::default())
+        }
+
+        /// The same, the server's line `kind` (D-58).
+        pub(super) fn drive_off_as(
+            model: &str,
+            kmh: f32,
+            start: Option<Start>,
+            kind: super::Kind,
+        ) -> Off {
+            let (mut g, slot, tail) = truck_world_as(model, 6.0, kind);
             if start == Some(Start::Air) {
                 let cid = g.players[0].character.expect("on foot");
                 let f = feet(&g);
@@ -1313,6 +1678,332 @@ mod in_game {
                     .join(", ")
             );
             assert!(gone.iter().all(|g| g.1), "{gone:?}");
+        }
+    }
+
+    /// The line as a rope or the hybrid against the rod (D-58).
+    mod kinds {
+        use super::heavy::{Start, drive_off_as};
+        use super::{
+            Kind, Launch, Swing, aim, ceiling_hang, feet, floor_launch, wall_swing, wand_world_as,
+        };
+        use crate::{Game, HEIGHT};
+        use glam::Vec3;
+        use lab::world::DT;
+        use std::time::Instant;
+
+        /// Hanging under the ceiling 7 m up (`ceiling_hang`), then 6 notches out (one every 4
+        /// ticks), 2 s: the feet's height before, 0.5 s and 1 s on, the lowest, and how long
+        /// the line was slack (your hand nearer where it holds than its length by 5 cm), s.
+        fn slack_under_a_ceiling(kind: Kind) -> [f32; 5] {
+            let ((_, _, _, h0), mut g, floor) = ceiling_hang(kind);
+            let (mut half, mut one, mut low, mut slack) = (0.0, 0.0, f32::MAX, 0usize);
+            for t in 0..120 {
+                if t < 24 && t % 4 == 0 {
+                    g.players[0].input.reel = 1.0;
+                }
+                g.step();
+                let f = feet(&g);
+                let h = f.y - floor.y;
+                low = low.min(h);
+                if t == 29 {
+                    half = h;
+                }
+                if t == 59 {
+                    one = h;
+                }
+                if let Some(l) = g.players[0].line {
+                    let hand = f + Vec3::Y * (HEIGHT - 0.18);
+                    slack += (hand.distance(l.pivot()) < l.free() - 0.05) as usize;
+                }
+            }
+            [h0, half, one, low, slack as f32 * DT]
+        }
+
+        /// W held toward `to` (flat), the button held, until within 0.3 m or `secs`.
+        fn walk_to(g: &mut Game, to: Vec3, secs: f32, each: &mut impl FnMut(&mut Game)) {
+            for _ in 0..(secs / DT) as usize {
+                let d = (to - feet(g)).with_y(0.0);
+                if d.length() < 0.3 {
+                    break;
+                }
+                let p = &mut g.players[0];
+                p.input.yaw = (-d.x).atan2(-d.z);
+                p.input.pitch = 0.0;
+                p.input.f = 1.0;
+                p.input.grab = true;
+                g.step();
+                each(g);
+            }
+            g.players[0].input.f = 0.0;
+        }
+
+        /// What going round a corner did.
+        struct Corner {
+            /// The most bends it had; the first bend's distance from the corner's edge (flat,
+            /// m) and its height over the floor; how far round the corner the line went (the
+            /// turn between its stretches, degrees); the most its length along its bends and
+            /// your hand fell short of or ran past its length while it was slack (m).
+            most: usize,
+            off_edge: f32,
+            bend_up: f32,
+            round: f32,
+            /// After walking back: its bends, and where you were when it last unbent (west of
+            /// the edge, and south of the face it holds: m).
+            after: usize,
+            unbent_at: Option<(f32, f32)>,
+            /// What the snapshot sent while it was bent: its kind, length and bends.
+            sent: Option<(u8, f32, Vec<Vec3>)>,
+            /// Its length along the bends against what is left for the last stretch, at the
+            /// farthest round (m): the bends' share and the whole.
+            fixed: f32,
+            len: f32,
+            /// The wrap's cost: one tick's look with no bend and with one (µs), and a tick
+            /// that bends it (µs); a whole game tick, for scale (µs).
+            look: f32,
+            look_bent: f32,
+            bending: f32,
+            tick: f32,
+        }
+
+        /// A building 10 by 10 m and 15 m high whose north face is 2 m south of you and whose
+        /// west edge is in line with you; a line latched on that face 4 m east of the edge at
+        /// hand height and given 14 m; you walk west past the edge, then south behind the
+        /// building's face, then back the way you came.
+        fn round_a_corner(kind: Kind) -> Corner {
+            let (mut g, floor) = wand_world_as(
+                &[(Vec3::new(0.0, 0.0, 2.0), Vec3::new(10.0, 15.0, 12.0))],
+                kind,
+            );
+            let anchor = floor + Vec3::new(4.0, HEIGHT - 0.18, 2.0);
+            g.players[0].input.grab = false;
+            g.step();
+            aim(&mut g, anchor);
+            g.players[0].input.grab = true;
+            g.step();
+            let line = g.players[0].line.expect("a line on the face");
+            assert!(line.at.distance(anchor) < 0.05, "held at {}", line.at);
+            if let Some(l) = g.players[0].line.as_mut() {
+                l.len = 14.0;
+            }
+            let edge = floor + Vec3::new(0.0, 0.0, 2.0);
+            let (mut most, mut off_edge, mut bend_up, mut round) = (0, f32::NAN, f32::NAN, 0.0f32);
+            let (mut fixed, mut len) = (0.0, 0.0);
+            let mut before: Option<(super::Line, Vec3)> = None;
+            let mut first_bend: Option<(super::Line, Vec3)> = None;
+            let (mut ticks, mut spent) = (0u32, 0.0f64);
+            let mut watch = |g: &mut Game| {
+                let Some(l) = g.players[0].line else { return };
+                let hand = feet(g) + Vec3::Y * (HEIGHT - 0.18);
+                if l.nb > 0 && first_bend.is_none() {
+                    first_bend = before;
+                }
+                before = Some((l, hand));
+                if l.nb > most {
+                    most = l.nb;
+                }
+                if l.nb > 0 {
+                    let b = l.bends[0];
+                    off_edge = (b - edge).with_y(0.0).length();
+                    bend_up = b.y - floor.y;
+                    let a = (b - l.at).with_y(0.0).normalize_or_zero();
+                    let c = (hand - b).with_y(0.0).normalize_or_zero();
+                    let turn = a.dot(c).clamp(-1.0, 1.0).acos().to_degrees();
+                    if turn > round {
+                        round = turn;
+                        fixed = l.fixed;
+                        len = l.len;
+                    }
+                }
+            };
+            let mut sent = None;
+            let t0 = Instant::now();
+            let path = [
+                floor + Vec3::new(-2.0, 0.0, 0.0),
+                floor + Vec3::new(-2.0, 0.0, 6.0),
+                floor + Vec3::new(-2.0, 0.0, 10.0),
+            ];
+            for p in path {
+                walk_to(&mut g, p, 4.0, &mut |g| {
+                    ticks += 1;
+                    watch(g)
+                });
+            }
+            if g.players[0].line.is_some_and(|l| l.nb > 0) {
+                sent = super::shapes_sent(&g.snapshot(true))
+                    .into_iter()
+                    .next()
+                    .map(|s| (s.1, s.2, s.3));
+            }
+            spent += t0.elapsed().as_secs_f64();
+            let mut unbent_at = None;
+            let mut was = most;
+            let back = [
+                floor + Vec3::new(-2.0, 0.0, 6.0),
+                floor + Vec3::new(-2.0, 0.0, 0.0),
+                floor + Vec3::new(3.0, 0.0, 0.0),
+            ];
+            for p in back {
+                walk_to(&mut g, p, 4.0, &mut |g| {
+                    let nb = g.players[0].line.map_or(0, |l| l.nb);
+                    if nb < was {
+                        let f = feet(g);
+                        unbent_at = Some((edge.x - f.x, f.z - edge.z));
+                    }
+                    was = nb;
+                });
+            }
+            let after = g.players[0].line.map_or(usize::MAX, |l| l.nb);
+            // the wrap's cost: a look from where you stand now (no bend, or one), and the tick
+            // that first bent it, each done again on a copy
+            let hand = feet(&g) + Vec3::Y * (HEIGHT - 0.18);
+            let time = |g: &Game, l: super::Line, hand: Vec3| {
+                let n = 2000;
+                let t = Instant::now();
+                for _ in 0..n {
+                    let mut c = l;
+                    c.wrap(&g.world, hand);
+                    std::hint::black_box(c);
+                }
+                t.elapsed().as_secs_f64() * 1e6 / n as f64
+            };
+            let line_now = g.players[0].line.expect("still held");
+            let look = time(&g, line_now, hand) as f32;
+            let (look_bent, bending) = match first_bend {
+                Some((l, h)) => {
+                    let mut bent = l;
+                    bent.wrap(&g.world, h + Vec3::new(-0.3, 0.0, 0.3));
+                    let bent_hand = edge + Vec3::new(-1.5, HEIGHT - 0.18 + floor.y - edge.y, 3.0);
+                    (
+                        time(&g, bent, bent_hand) as f32,
+                        time(&g, l, h + Vec3::new(-0.3, 0.0, 0.3)) as f32,
+                    )
+                }
+                None => (f32::NAN, f32::NAN),
+            };
+            Corner {
+                most,
+                off_edge,
+                bend_up,
+                round,
+                after,
+                unbent_at,
+                fixed,
+                len,
+                sent,
+                look,
+                look_bent,
+                bending,
+                tick: (spent * 1e6 / ticks.max(1) as f64) as f32,
+            }
+        }
+
+        fn said_corner(kind: Kind, c: &Corner) -> String {
+            format!(
+                "LINE {kind:?} round a corner: at most {} bend(s); the first {:.3} m from the edge, {:.2} m up; round it at most {:.1} degrees (its length {:.2} m, {:.2} along the bends); the snapshot sent {:?}; walked back: {} bend(s), it unbent with you (west of the edge, south of the face) {:?} m; the look a tick {:.1} us, bent {:.1} us, the tick it bends {:.1} us (a game tick {:.0} us)",
+                c.most,
+                c.off_edge,
+                c.bend_up,
+                c.round,
+                c.len,
+                c.fixed,
+                c.sent,
+                c.after,
+                c.unbent_at,
+                c.look,
+                c.look_bent,
+                c.bending,
+                c.tick
+            )
+        }
+
+        #[test]
+        fn a_rope_bends_round_a_corner_and_unbends_coming_back() {
+            let (rod, rope) = (round_a_corner(Kind::Rod), round_a_corner(Kind::Rope));
+            let hybrid = round_a_corner(Kind::Hybrid);
+            eprintln!("{}", said_corner(Kind::Rod, &rod));
+            eprintln!("{}", said_corner(Kind::Rope, &rope));
+            eprintln!("{}", said_corner(Kind::Hybrid, &hybrid));
+            assert_eq!(hybrid.most, rope.most, "the hybrid bent otherwise");
+            assert_eq!(rod.most, 0, "the rod bent");
+            assert!(
+                rope.most >= 1 && rope.off_edge < 0.15,
+                "the rope did not bend at the edge"
+            );
+            assert_eq!(rope.after, 0, "the rope did not unbend");
+            assert!(
+                rope.sent
+                    .as_ref()
+                    .is_some_and(|s| s.0 == 1 && s.2.len() == 1),
+                "the snapshot did not send the bend"
+            );
+        }
+
+        #[test]
+        fn a_rope_does_not_push_and_the_hybrid_still_launches() {
+            let launches = [Kind::Rod, Kind::Rope, Kind::Hybrid].map(floor_launch);
+            for (k, l) in [Kind::Rod, Kind::Rope, Kind::Hybrid].iter().zip(&launches) {
+                eprintln!("{}", said_launch(*k, l));
+            }
+            assert!(launches[1].top < 0.5, "the rope pushed");
+            assert!(launches[2].top > 3.0, "the hybrid did not launch");
+        }
+
+        fn said_launch(kind: Kind, l: &Launch) -> String {
+            format!(
+                "LINE {kind:?} floor: {:.2} m, 10 notches out to {:.2} m: the feet {:.2} m up at 1 s, at most {:.2} m at {:.2} s; over 1 m up {:.2} s of 6",
+                l.len0, l.len, l.at_1s, l.top, l.top_t, l.up_for
+            )
+        }
+
+        fn said_swing(kind: Kind, free: &Swing, pumped: &Swing) -> String {
+            format!(
+                "LINE {kind:?} wall: reeled to {:.2} m, left alone it swung {:.2} m either side, turning back every {:.2?} s (fastest {:.2} m/s, the feet at least {:.2} m up); pumped: over the line's point at {:.2?} s (fastest {:.2} m/s)",
+                free.len,
+                free.far,
+                free.half,
+                free.fastest,
+                free.lowest,
+                pumped.over,
+                pumped.fastest
+            )
+        }
+
+        /// D-50's table for each kind, the line slack under a ceiling, and a truck driving
+        /// off with you on it.
+        #[test]
+        #[ignore = "slow: D-50's scenes three times and four drives; cargo test three_ways -- --ignored --nocapture"]
+        fn the_line_three_ways() {
+            for kind in [Kind::Rod, Kind::Rope, Kind::Hybrid] {
+                let l = floor_launch(kind);
+                let ((len0, bob, first, hang), g, _) = ceiling_hang(kind);
+                let len = g.players[0].line.map_or(f32::NAN, |l| l.len);
+                drop(g);
+                let s = slack_under_a_ceiling(kind);
+                let (free, pumped) = (wall_swing(false, kind), wall_swing(true, kind));
+                eprintln!("{}", said_launch(kind, &l));
+                eprintln!(
+                    "LINE {kind:?} ceiling 7 m up: {len0:.2} m, 6 notches in to {len:.2} m: the feet 3 m up at {first:.2} s, hanging {hang:.2} m up after 4 s, up and down {bob:.2} m in its last second"
+                );
+                eprintln!(
+                    "LINE {kind:?} slack: hanging {:.2} m up, 6 notches out: {:.2} m up 0.5 s on, {:.2} m 1 s on, at least {:.2} m; slack {:.2} s of 2",
+                    s[0], s[1], s[2], s[3], s[4]
+                );
+                eprintln!("{}", said_swing(kind, &free, &pumped));
+                for model in ["cyber", "dually"] {
+                    let r = drive_off_as(model, 60.0, Some(Start::Standing), kind);
+                    eprintln!(
+                        "LINE {kind:?} {model} off to 60 km/h, you standing: there in {:?} s (at most {:.1} km/h); let go {:?}; at the end you {:.1} km/h, it {:.1}; stretched at most {:.2} m; on the ground {:.0}%",
+                        r.to_speed,
+                        r.fastest,
+                        r.let_go,
+                        r.you,
+                        r.truck,
+                        r.stretch,
+                        r.ground * 100.0
+                    );
+                }
+            }
         }
     }
 }

@@ -979,6 +979,18 @@ function onSnapshot(buf) {
       if (q) q.line = at;
     }
   }
+  // what each line is and where it bends (D-58): rod 0, rope 1, hybrid 2, its length, its bends
+  // from where it holds; then this section's length (u16)
+  if (o + 2 < dv.byteLength) {
+    const ns = dv.getUint8(o); o += 1;
+    for (let i = 0; i < ns && o + 8 <= dv.byteLength; i++) {
+      const id = dv.getUint16(o, true), kind = dv.getUint8(o + 2), len = dv.getFloat32(o + 3, true), nb = dv.getUint8(o + 7); o += 8;
+      const bends = [];
+      for (let b = 0; b < nb && o + 12 <= dv.byteLength; b++) { bends.push([dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)]); o += 12; }
+      const q = players.find((p) => p.id === id);
+      if (q) { q.lineKind = kind; q.lineLen = len; q.bends = bends; }
+    }
+  }
   // (D-25: a snapshot has only what moved; the rest stand where the last one had them)
   const before = snaps.length ? snaps[snaps.length - 1].poses : null;
   if (before) for (const [id, a] of before) if (!poses.has(id) && objs.has(id)) poses.set(id, a);
@@ -2512,10 +2524,10 @@ const beamLine = new T.Line(beamGeo, new T.LineBasicMaterial({ color: 0x9fe8ff, 
 beamLine.frustumCulled = false; beamLine.visible = false;
 scene.add(beamLine);
 const tipW = new T.Vector3(), aimEnd = new T.Vector3(), fwd = new T.Vector3();
-// The gravity wand's lines (D-50), everyone's: taut, from the hand (yours: the wand's tip) to
-// where each holds.
+// The gravity wand's lines (D-50), everyone's: from the hand (yours: the wand's tip) to where
+// each holds; a rope (D-58) along its bends, its last stretch sagging when it is slack.
 const grappleMat = new T.LineBasicMaterial({ color: 0xbff4ff, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false });
-const grappleLines = new Map(), glFrom = new T.Vector3();
+const grappleLines = new Map(), glFrom = new T.Vector3(), GL_SAG = 12, GL_MOST = GL_SAG + 10;
 function updateGrappleLines(ps, mine) {
   const seen = new Set();
   for (const q of ps) {
@@ -2528,9 +2540,26 @@ function updateGrappleLines(ps, mine) {
       glFrom.set(q.feet[0] + 0.4 * dx / d, q.feet[1] + 1.3, q.feet[2] + 0.4 * dz / d);
     }
     let line = grappleLines.get(q.id);
-    if (!line) { line = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), grappleMat); line.frustumCulled = false; scene.add(line); grappleLines.set(q.id, line); }
-    const a = line.geometry.attributes.position;
-    a.setXYZ(0, glFrom.x, glFrom.y, glFrom.z); a.setXYZ(1, q.line[0], q.line[1], q.line[2]); a.needsUpdate = true;
+    if (!line) {
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(GL_MOST * 3), 3));
+      line = new T.Line(g, grappleMat); line.frustumCulled = false; scene.add(line); grappleLines.set(q.id, line);
+    }
+    const bends = q.bends || [], pivot = bends.length ? bends[bends.length - 1] : q.line;
+    let fixed = 0, prev = q.line;
+    for (const b of bends) { fixed += Math.hypot(b[0] - prev[0], b[1] - prev[1], b[2] - prev[2]); prev = b; }
+    const chord = Math.hypot(pivot[0] - glFrom.x, pivot[1] - glFrom.y, pivot[2] - glFrom.z), free = (q.lineLen || 0) - fixed;
+    // (a parabola as long as what is left of it: its sag from its length over the chord)
+    const sag = q.lineKind && free > chord ? Math.min(Math.sqrt(3 * chord * (free - chord) / 8), free / 2) : 0;
+    // (and no lower than the ground under its holder: there it lies on the ground)
+    const a = line.geometry.attributes.position, steps = sag > 0.01 ? GL_SAG : 1, ground = q.feet[1] + 0.03;
+    let n = 0;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, y = glFrom.y + (pivot[1] - glFrom.y) * t - sag * 4 * t * (1 - t);
+      a.setXYZ(n++, glFrom.x + (pivot[0] - glFrom.x) * t, sag > 0.01 ? Math.max(y, Math.min(ground, glFrom.y, pivot[1])) : y, glFrom.z + (pivot[2] - glFrom.z) * t);
+    }
+    for (let i = bends.length - 2; i >= 0 && n < GL_MOST - 1; i--) a.setXYZ(n++, bends[i][0], bends[i][1], bends[i][2]);
+    if (bends.length) a.setXYZ(n++, q.line[0], q.line[1], q.line[2]);
+    a.needsUpdate = true; line.geometry.setDrawRange(0, n);
     line.visible = true;
     seen.add(q.id);
   }
