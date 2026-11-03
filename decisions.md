@@ -2366,3 +2366,86 @@ Legs here: L1 to L4 its left side front to back (`lab::spider` legs 0 to 3), R1 
 - **Not yet**: a walk trained for missing legs; hurting it short of killing (a leg off is the
   only wound); the beam car's refused presses (D-51), which now cost the v4 jeep its side kill;
   a living spider's cut legs lie until it dies and goes (nothing else clears them).
+
+## D-58 — The wand's line is a rope that goes stiff reeling out; dragged, your feet slide (2026-11-03)
+
+The owner: "can we look into making the line like a rope instead of a fixed straight line? that
+would mess up the grav wand for lifting and the ground boost though, so i'm not sure". Lifting
+with the wand is its own code and is untouched. The rod's push is what launches you off the
+floor (the ground boost), and a rope cannot push; so three lines, measured side by side below.
+Shown them, the owner: "yes i love the idea of the rope that goes stiff when reeling it out!
+let's give that a try!" The hybrid is the game's line; `PLAY_LINE=rod` or `rope` gives a server
+the others. No new keys, no new HUD.
+
+- **The rope** pulls only when taut (stretched to its length), never pushes, and goes slack
+  nearer than its length: no force at all. Taut it pulls as the rod does (the same 6, 22 and
+  0.35), but only ever toward where it holds. It bends round the static world's corners: when
+  the world comes between its last bend (or where it holds) and your hand, the bend goes where
+  it first came between over your hand's last tick (ten halvings of that tick), 5 cm off the
+  face it met (`BEND_OFF`); it unbends when you go back past straight at that bend and nothing
+  is between. Its length runs along its bends, its pull along its last stretch; on a thing
+  (D-56) the pull back on the thing is along its first stretch. At most 8 bends; it does not
+  bend round things that move (a truck, the spider).
+- **The hybrid** is the rope, except while the wheel reels it out (and a quarter second after
+  the last notch out, `PUSH_TICKS`) on a line with no bends: then it pushes as the rod does.
+- **The snapshot** gains a section after the lines: each line's player, what it is, its length
+  and its bends, then that section's length, so a page that reads only as far as the lines
+  reads it as before. The page draws a line along its bends to where it holds, and a slack
+  rope's last stretch sagging (a parabola as long as what is left of it, lying on the ground
+  under you where it would go lower).
+- **Measured** (`grapple::in_game::kinds`; D-50's scenes south of the car lot, the same code
+  with only the server's setting changed):
+
+  | | rod | rope | hybrid |
+  |---|---|---|---|
+  | floor below, 10 notches out (1.62 to 7.62 m): feet at 1 s; at most, when | 5.87 m; 5.91 m at 1.23 s | 0.00 m: no launch | 5.95 m; 5.99 m at 1.07 s |
+  | the same: of 6 s, over 1 m up | 3.67 s | 0 s | 2.03 s |
+  | ceiling 7 m up, 6 notches in (5.39 to 1.79 m): feet 3 m up at | 0.50 s | 0.47 s | 0.47 s |
+  | the same: hanging after 4 s; up and down in its last second | 3.55 m; 0.02 m | 3.92 m; 0.54 m | 3.92 m; 0.54 m |
+  | then 6 notches out: feet 0.5 s on; slack, of 2 s | 0.46 m; 0.68 s | 2.25 m; 0.83 s | 0.62 m; 0.63 s |
+  | wall, 12 m up and 8 m along, reeled to 9.71 m: either side, last 5 s; turning back every; fastest | 6.11 m; 3.82 s; 5.64 m/s | 5.57 m; 3.80 s; 8.66 m/s | the rope's |
+  | the same, pumped with A and D: over the top at; fastest | 7.30 s; 13.15 m/s | 7.05 s; 15.12 m/s | the rope's |
+  | the cyber truck off to 60 km/h, you standing on its line: there in; stretched at most | 3.18 s; 0.27 m | 3.20 s; 0.27 m | 3.20 s; 0.27 m |
+  | the dually the same: at most | 56.3 km/h | 56.3 km/h | 56.3 km/h |
+
+  The rope pushes nothing, so the floor gives no launch; the hybrid launches as the rod does
+  (higher, 5.99 m against 5.91) but then lets you fall where the rod held you up on it (over
+  1 m up 2.03 s against 3.67). Reeled in, a rope overshoots into slack and falls back: still
+  bobbing 0.54 m after 4 s where the rod hangs still. Its swings start faster (the reel-in is not
+  held back on the slack side). Dragged behind a truck it is taut throughout: the same as the
+  rod, the line held, you on the ground at the truck's speed.
+- **Round a corner** (a building 10 by 10 m and 15 m high, the line latched on its north face
+  4 m from its west edge at hand height and given 14 m; walked west past the edge, south
+  behind the face, then back): the rod passes through the building, as it always has. The rope
+  and the hybrid each bent once, 0.050 m from the edge at hand height, went 76.3 degrees round
+  it (4.00 m of the 14.00 along the bend), and the snapshot carried the bend; walked back, each
+  unbent with you 2.00 m west of the edge and 0.18 m in front of the face (it lies straight
+  0.05 m in front), and had no bend after.
+- **The cost**: the look for what comes between, a ray from the last bend to your hand, 0.6 us
+  a tick with no bend, 0.6 to 0.7 us with one, and 9.6 to
+  10.0 us the tick it bends (ten halvings); a whole game tick in the same test ran 3,446 to
+  3,890 us. The rod looks for nothing.
+- **On a page** (headless Chromium against a server of this build with `PLAY_LINE=rope`, port
+  8094): a line taken on the auto shop's wall 19.01 m off, then 8 notches out to 23.81 m; the
+  page read it as a rope and its lengths from the snapshots, with no page errors, and drew it
+  drooping to the ground and back up to the wall. A bend was not seen on the page (the walk
+  there found nothing to bend round); its bytes are checked in the test above.
+- **The spider with a leg off** (D-57): the wand counts what came off and what is left
+  separately: a leg off is 100 kg (the wand lifts it), the spider left 1,900 kg (a line).
+- **Dragged, your feet slide** (D-56's "your feet brake the truck"; the owner: "i think
+  getting pulled by a truck means slight slow down, but not 96->57. maybe 5-10%"). On a line to
+  a thing, dragged over the ground faster than you run (8 m/s), the ground takes half your
+  weight's worth off your speed (`SLIDE`, 10 m/s² at the walk's 20) instead of the walk's
+  friction; slower, or on the world, the walk is as it was. D-56's 18 drives again with the
+  hybrid and the slide: the line held in all; the dually dragging you tops out at 88.1 km/h
+  (96.3 alone, 8.5% off), the cyber truck at 95.9 to 96.0 (101.0 alone, 5.0% off); to 60 the
+  dually took 5.3 to 5.6 s (5.0 alone), the cyber truck 2.5 to 2.6 (2.4). You went at the
+  truck's speed at the end within 0.1 km/h, but for running after one at 30 km/h with the rope
+  slack (1.8 and 3.3 km/h behind), on the ground 93 to 100% of the time it moved.
+- **For the owner to feel**: the hybrid (the floor still launches you, but then lets you fall
+  where the rod held you up on it); the rope's slack and its bob when you hang from it; going
+  round a building's corner on a line; a slack line drawn sagging; being dragged by a truck
+  now that it barely slows (`PLAY_LINE=rod` or `rope` to compare).
+- **Not yet.** A rope's bends round things that move; its stretch to where it holds bending
+  when the thing it holds moves behind something; the rope does not lose its bob (nothing
+  damps it when it goes slack); bends seen on a page.
