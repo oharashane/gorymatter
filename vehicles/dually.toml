@@ -1,0 +1,501 @@
+# The dually (D-53, the owner: "a big lifted dualie with big tires and a snow plow attached that
+# can basically clear a road easily"; "let's actually make this one rigid body, yes v plow, no new
+# keys"): a lifted heavy-duty pickup, a crew cab and a long bed, on big tyres, two on each side
+# of the rear axle, all six driven with the front pair (4WD). A big diesel: high torque, a low
+# red line. On its nose a steel V-plow wider than the truck, fixed: its two wings meet in a
+# point ahead of the bumper and sweep back to either side, their faces leaning forward at the
+# top, so what it meets is pushed off to the side and a little down, not up and under.
+#
+# Rigid: nothing crumples. Its panels tear off as any car's do; the plow is welded on at 1.5 MN.
+# Most of its weight is in the chassis, its centre of mass forward with the engine and the plow:
+# Jolt springs each wheel for the chassis's own mass, so the weight the springs are set for is
+# most of the weight they carry.
+name = "lifted dually"
+about = "A lifted crew-cab dually: about 4,060 kg, a diesel of 560 N·m (1,008 in the game), red line 3,300 rpm, five gears, 4WD on six 0.5 m tyres, a steel V-plow 3 m across; rigid, 53 pieces."
+
+[chassis]
+size = [1.1, 0.3, 6.4]           # the frame, full extents, metres (its top at y = 0.15, its ends at z = ±3.2)
+mass = 2900
+centre_of_mass = [0, 0.0, 0.2]   # forward, with the engine and the plow
+colour = "dark"
+
+[wheels]
+radius = 0.5                     # 39 in tyres
+width = 0.32
+track = 1.85                     # the front, centre to centre
+rear_track = 1.42                # the inner rear pair
+dual = 0.36                      # the outer rear pair, this far outside the inner (6 tyres)
+wheelbase = 4.3
+attach = -0.05
+suspension = [0.1, 0.4]          # lifted: long travel
+frequency = 1.6
+front_frequency = 3.0            # heavy front springs for the plow's weight (the rear stands on four)
+damping = 0.5
+steer = 36
+drive = "all"
+brake = 2400
+hand_brake = 4000
+anti_roll = 5000
+inertia = 10                     # each big wheel and tyre, kg·m² (Jolt's 0.9, a car's, spun up under the diesel)
+
+[engine]
+torque = 560                     # a big diesel: 1,008 N·m as the game drives it (every car pulls 1.8 times its file)
+rpm = [650, 3300]                # and its low red line
+inertia = 1.2                    # a heavy flywheel
+shift = [2900, 1500]
+
+[gearbox]
+ratios = [3.2, 2.1, 1.5, 1.15, 0.95]
+reverse = [-3.4]
+final = 4.1
+clutch = 40                      # (Jolt's 10 slipped 950 rpm under the diesel's torque: on the limiter, not pulling)
+
+# Panels: centres against the frame's centre (its top at y = 0.15, its ends at z = ±3.2; the
+# ground 0.86 m below it, standing as the game tunes it), sizes full extents; +X is the truck's
+# left.
+
+# --- the plow: a push frame on the frame's nose, a ram to the point of the V, two wings ---
+# Each wing is 1.8 m long and 1 m tall, swept back 32 degrees from square across and leaning
+# forward 10 degrees at the top (turned about its own length, so its bottom edge stays level,
+# 0.18 m off the road standing, 0.09 m braking hard): its face looks forward, out to its side
+# and a little down. The point stands 1.2 m ahead of the bumper, the wings' ends 1.5 m out
+# either side, ahead of the front tyres.
+[[panel]]
+id = "plow_frame"
+at = [0, -0.32, 3.42]
+size = [1.4, 0.18, 0.45]
+mass = 60
+breaks = 1500000
+colour = "black"
+
+[[panel]]
+id = "plow_ram"
+at = [0, -0.25, 3.95]
+size = [0.2, 0.22, 0.65]
+mass = 20
+breaks = 1500000
+colour = "black"
+
+[[panel]]
+id = "plow_l"
+at = [0.75, -0.188, 3.93]
+size = [1.8, 1.0, 0.05]
+tilt = [11.75, 31.46, -6.19]     # swept back 32 degrees, leaning forward 10
+mass = 100
+breaks = 1500000
+friction = 0.3                   # slick steel: what it meets slides along it (a panel's 0.6 carried cars)
+colour = "yellow"
+
+[[panel]]
+id = "plow_r"
+at = [-0.75, -0.188, 3.93]
+size = [1.8, 1.0, 0.05]
+tilt = [11.75, -31.46, 6.19]
+mass = 100
+breaks = 1500000
+friction = 0.3
+colour = "yellow"
+
+# --- the nose ---
+[[panel]]
+id = "front_bumper"
+at = [0, -0.05, 3.22]
+size = [2.0, 0.25, 0.15]
+mass = 40
+breaks = 120000
+colour = "steel"
+
+[[panel]]
+id = "grille"
+at = [0, 0.42, 3.17]
+size = [1.75, 0.6, 0.08]
+mass = 12
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "headlight_l"
+at = [0.66, 0.58, 3.22]
+size = [0.3, 0.14, 0.04]
+mass = 1.5
+breaks = 1500
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+at = [-0.66, 0.58, 3.22]
+size = [0.3, 0.14, 0.04]
+mass = 1.5
+breaks = 1500
+colour = "steel"
+
+[[panel]]
+id = "engine"
+at = [0, 0.32, 2.3]
+size = [0.9, 0.75, 1.2]
+mass = 180
+breaks = 900000
+colour = "dark"
+
+[[panel]]
+id = "bonnet"
+at = [0, 0.78, 2.3]
+size = [1.95, 0.06, 1.72]
+mass = 28
+breaks = 60000
+colour = "maroon"
+
+[[panel]]
+id = "wing_l"
+at = [0.99, 0.53, 2.3]
+size = [0.07, 0.5, 1.72]
+mass = 14
+breaks = 40000
+colour = "maroon"
+
+[[panel]]
+id = "wing_r"
+at = [-0.99, 0.53, 2.3]
+size = [0.07, 0.5, 1.72]
+mass = 14
+breaks = 40000
+colour = "maroon"
+
+# (the flares over the front tyres, which stand out past the wings)
+[[panel]]
+id = "flare_l"
+at = [1.04, 0.29, 2.15]
+size = [0.18, 0.05, 1.15]
+mass = 4
+breaks = 8000
+colour = "black"
+
+[[panel]]
+id = "flare_r"
+at = [-1.04, 0.29, 2.15]
+size = [0.18, 0.05, 1.15]
+mass = 4
+breaks = 8000
+colour = "black"
+
+[[panel]]
+id = "firewall"
+at = [0, 0.45, 1.44]
+size = [1.85, 0.7, 0.06]
+mass = 25
+breaks = 60000
+colour = "dark"
+
+# --- the crew cab: four doors, each with its window, which swing open when a latch goes ---
+[[panel]]
+id = "door_l"
+at = [1.0, 0.45, 0.85]
+size = [0.07, 0.8, 1.14]
+mass = 30
+breaks = 50000
+hinge = { at = [1.0, 0.45, 1.42], axis = [0, 1, 0], limits = [-70, 0], bends = 8, latch = 9000 }
+colour = "maroon"
+
+[[panel]]
+id = "door_r"
+at = [-1.0, 0.45, 0.85]
+size = [0.07, 0.8, 1.14]
+mass = 30
+breaks = 50000
+hinge = { at = [-1.0, 0.45, 1.42], axis = [0, 1, 0], limits = [0, 70], bends = 8, latch = 9000 }
+colour = "maroon"
+
+[[panel]]
+id = "door_rl"
+at = [1.0, 0.45, -0.33]
+size = [0.07, 0.8, 1.14]
+mass = 30
+breaks = 50000
+hinge = { at = [1.0, 0.45, 0.24], axis = [0, 1, 0], limits = [-70, 0], bends = 8, latch = 9000 }
+colour = "maroon"
+
+[[panel]]
+id = "door_rr"
+at = [-1.0, 0.45, -0.33]
+size = [0.07, 0.8, 1.14]
+mass = 30
+breaks = 50000
+hinge = { at = [-1.0, 0.45, 0.24], axis = [0, 1, 0], limits = [0, 70], bends = 8, latch = 9000 }
+colour = "maroon"
+
+# (the side windows are glass, as a windscreen is, and ride on their doors)
+[[panel]]
+id = "windscreen_fl"
+on = "door_l"
+at = [1.0, 1.1, 0.85]
+size = [0.04, 0.5, 1.0]
+mass = 5
+breaks = 6000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_fr"
+on = "door_r"
+at = [-1.0, 1.1, 0.85]
+size = [0.04, 0.5, 1.0]
+mass = 5
+breaks = 6000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rl"
+on = "door_rl"
+at = [1.0, 1.1, -0.33]
+size = [0.04, 0.5, 1.0]
+mass = 5
+breaks = 6000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rr"
+on = "door_rr"
+at = [-1.0, 1.1, -0.33]
+size = [0.04, 0.5, 1.0]
+mass = 5
+breaks = 6000
+colour = "steel"
+
+[[panel]]
+id = "mirror_l"
+on = "door_l"
+at = [1.15, 0.95, 1.18]
+size = [0.22, 0.28, 0.06]
+mass = 2
+breaks = 900
+colour = "black"
+
+[[panel]]
+id = "mirror_r"
+on = "door_r"
+at = [-1.15, 0.95, 1.18]
+size = [0.22, 0.28, 0.06]
+mass = 2
+breaks = 900
+colour = "black"
+
+[[panel]]
+id = "windscreen"
+at = [0, 1.1, 1.32]
+size = [1.9, 0.56, 0.04]
+tilt = [-15, 0, 0]
+mass = 14
+breaks = 6000
+colour = "steel"
+
+[[panel]]
+id = "rear_windscreen"
+at = [0, 1.1, -0.93]
+size = [1.85, 0.5, 0.04]
+mass = 10
+breaks = 6000
+colour = "steel"
+
+[[panel]]
+id = "pillar_fl"
+at = [0.975, 1.1, 1.32]
+size = [0.08, 0.56, 0.08]
+tilt = [-15, 0, 0]
+mass = 4
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "pillar_fr"
+at = [-0.975, 1.1, 1.32]
+size = [0.08, 0.56, 0.08]
+tilt = [-15, 0, 0]
+mass = 4
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "pillar_bl"
+at = [0.975, 1.1, 0.26]
+size = [0.08, 0.5, 0.08]
+mass = 4
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "pillar_br"
+at = [-0.975, 1.1, 0.26]
+size = [0.08, 0.5, 0.08]
+mass = 4
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "pillar_rl"
+at = [0.975, 1.1, -0.91]
+size = [0.08, 0.5, 0.08]
+mass = 4
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "pillar_rr"
+at = [-0.975, 1.1, -0.91]
+size = [0.08, 0.5, 0.08]
+mass = 4
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "roof"
+at = [0, 1.41, 0.21]
+size = [1.99, 0.06, 2.32]
+mass = 30
+breaks = 30000
+colour = "maroon"
+
+[[panel]]
+id = "firewall_back"
+at = [0, 0.45, -0.93]
+size = [1.99, 0.8, 0.06]
+mass = 25
+breaks = 60000
+colour = "maroon"
+
+[[panel]]
+id = "cab_floor"
+at = [0, 0.17, 0.25]
+size = [1.95, 0.05, 2.32]
+mass = 30
+breaks = 60000
+colour = "dark"
+
+[[panel]]
+id = "seat_l"
+at = [0.45, 0.3, 0.75]
+size = [0.55, 0.15, 0.55]
+mass = 12
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.45, 0.3, 0.75]
+size = [0.55, 0.15, 0.55]
+mass = 12
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.45, 0.62, 0.45]
+size = [0.55, 0.5, 0.08]
+mass = 6
+breaks = 19200
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.45, 0.62, 0.45]
+size = [0.55, 0.5, 0.08]
+mass = 6
+breaks = 19200
+colour = "black"
+
+[[panel]]
+id = "seat_rear"
+at = [0, 0.3, -0.45]
+size = [1.75, 0.15, 0.5]
+mass = 15
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "seatback_rear"
+at = [0, 0.62, -0.83]
+size = [1.75, 0.5, 0.08]
+mass = 8
+breaks = 19200
+colour = "black"
+
+[[panel]]
+id = "step_l"
+at = [1.13, -0.08, 0.26]
+size = [0.22, 0.05, 2.1]
+mass = 10
+breaks = 12000
+colour = "black"
+
+[[panel]]
+id = "step_r"
+at = [-1.13, -0.08, 0.26]
+size = [0.22, 0.05, 2.1]
+mass = 10
+breaks = 12000
+colour = "black"
+
+# --- the long bed, its sides out over the duals ---
+[[panel]]
+id = "bed_floor"
+at = [0, 0.33, -2.18]
+size = [1.75, 0.06, 2.45]
+mass = 50
+breaks = 80000
+colour = "dark"
+
+[[panel]]
+id = "bed_front"
+at = [0, 0.6, -0.985]
+size = [2.36, 0.6, 0.05]
+mass = 12
+breaks = 40000
+colour = "maroon"
+
+[[panel]]
+id = "bed_l"
+at = [1.17, 0.6, -2.205]
+size = [0.07, 0.6, 2.45]
+mass = 35
+breaks = 50000
+colour = "maroon"
+
+[[panel]]
+id = "bed_r"
+at = [-1.17, 0.6, -2.205]
+size = [0.07, 0.6, 2.45]
+mass = 35
+breaks = 50000
+colour = "maroon"
+
+[[panel]]
+id = "fender_rl"
+at = [0.97, 0.33, -2.15]
+size = [0.4, 0.06, 1.25]
+mass = 6
+breaks = 8000
+colour = "black"
+
+[[panel]]
+id = "fender_rr"
+at = [-0.97, 0.33, -2.15]
+size = [0.4, 0.06, 1.25]
+mass = 6
+breaks = 8000
+colour = "black"
+
+# (the tailgate drops open, hinged at its foot, when its latch goes)
+[[panel]]
+id = "tailgate"
+at = [0, 0.6, -3.41]
+size = [2.27, 0.6, 0.06]
+mass = 25
+breaks = 40000
+hinge = { at = [0, 0.3, -3.41], axis = [1, 0, 0], limits = [-95, 0], bends = 10, latch = 9000 }
+colour = "maroon"
+
+[[panel]]
+id = "rear_bumper"
+at = [0, -0.05, -3.5]
+size = [2.2, 0.2, 0.15]
+mass = 30
+breaks = 80000
+colour = "steel"

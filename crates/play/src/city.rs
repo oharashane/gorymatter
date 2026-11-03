@@ -10,6 +10,7 @@ use serde::Serialize;
 
 mod lot;
 mod places;
+mod trucks;
 pub use lot::{Bay, CarLot};
 pub use places::{AutoShop, Diner};
 
@@ -3341,7 +3342,8 @@ mod tests {
                     "jeep4",
                     "sedan",
                     "police",
-                    "motorbike"
+                    "motorbike",
+                    "dually"
                 ]
             );
             // a placard by each, lit from inside, its second line under the name
