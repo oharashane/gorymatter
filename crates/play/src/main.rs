@@ -10,6 +10,7 @@
 mod beamcar;
 mod beamtools;
 mod city;
+mod grapple;
 mod lot;
 mod shop;
 mod spider;
@@ -741,6 +742,10 @@ struct Player {
     /// each way (0 to 1 of `LEAN_REACH`).
     lean: f32,
     room: [f32; 2],
+    /// The gravity wand's line to the world (D-50), and whether the grab was held last tick
+    /// (a line is latched only by a press).
+    line: Option<grapple::Line>,
+    grab_was: bool,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -3785,6 +3790,8 @@ impl Game {
             name: format!("player {id}"),
             lean: 0.0,
             room: [1.0, 1.0],
+            line: None,
+            grab_was: false,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -3862,6 +3869,11 @@ impl Game {
             if input.act != self.players[k].acts {
                 self.players[k].acts = input.act;
                 self.act(k);
+            }
+            // (the wand's line is a walker's: in a car, thrown or dead it lets go, D-50)
+            if self.players[k].mode != Mode::Walk {
+                self.players[k].line = None;
+                self.players[k].grab_was = self.players[k].input.grab;
             }
             match self.players[k].mode {
                 Mode::Walk => self.walk(k),
@@ -4044,7 +4056,14 @@ impl Game {
         let Ok(c) = self.world.character(cid) else {
             return;
         };
-        let supported = c.ground_state().is_supported();
+        // (the button let go or another tool taken: the wand's line lets go before it pulls)
+        if !p.input.grab || (p.input.slot != 0 && p.input.slot != p.slot) {
+            p.line = None;
+        }
+        // (on the wand's line, a wall you are pressed against is not ground, D-50)
+        let steep = c.ground_state() == oxijolt::GroundState::OnSteepGround;
+        let supported = c.ground_state().is_supported() && !(steep && p.line.is_some());
+        let hand = Vec3::from(c.position()) + Vec3::Y * (HEIGHT - 0.18);
         let input = p.input;
         let fwd = Vec3::new(-input.yaw.sin(), 0.0, -input.yaw.cos());
         let right = Vec3::new(-fwd.z, 0.0, fwd.x);
@@ -4119,9 +4138,24 @@ impl Game {
         if supported && vel.y <= 0.0 {
             vel.y = if jump { JUMP } else { 0.0 };
         } else {
-            vel.y -= PLAYER_GRAVITY * DT;
+            // (hanging on the wand's line, lighter, D-50)
+            let fall = if p.line.is_some() {
+                grapple::GRAVITY
+            } else {
+                PLAYER_GRAVITY
+            };
+            vel.y -= fall * DT;
         }
         p.jumps = input.jump;
+        // the gravity wand's line (D-50): the wheel reels it as it reels a held thing; a rod
+        // from your hand, and the keys steer a little in the air
+        if let Some(mut line) = p.line {
+            line.reel(std::mem::take(&mut p.input.reel) * BEAM_REEL, BEAM_REACH);
+            p.line = line.holds(hand, vel, BEAM_SNAG).then_some(line);
+            if p.line.is_some() {
+                vel = line.pull(hand, vel, way, !supported, DT);
+            }
+        }
         if let Ok(mut cm) = self.world.character_mut(cid) {
             let _ = cm.set_linear_velocity(vel.into());
         }
@@ -4400,6 +4434,23 @@ impl Game {
         own(b)
     }
 
+    /// Whether the wand's line takes hold at `at`, where `hit` met the world looking along
+    /// `look` (D-50): on what is static (the ground, the city's solid parts), not the fence
+    /// above the highway's sound wall (never drawn), and a floor only looked at nearly
+    /// straight down.
+    fn anchors(&self, hit: &oxijolt::RayCastHit, at: Vec3, look: Vec3) -> bool {
+        let fixed = self
+            .world
+            .body(hit.body)
+            .is_ok_and(|b| b.motion_type() == MotionType::Static);
+        let fence = self.city.fences.iter().any(|(c, h, q)| {
+            let q = Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize();
+            let local = q.inverse() * (at - Vec3::from(*c));
+            (local.abs() - Vec3::from(*h)).max_element() < 0.05
+        });
+        fixed && !fence && grapple::takes(hit.normal.into(), look)
+    }
+
     /// The hands, or the wand's beam once you have it: grab, carry, drop and throw.
     fn hands(&mut self, k: usize) {
         let Some(cid) = self.players[k].character else {
@@ -4447,8 +4498,12 @@ impl Game {
             p.released = None;
             p.grip = None;
             p.let_go = None;
+            p.line = None;
             p.reload_at = 0;
         }
+        // (a press: the grab down now and not the tick before)
+        let pressed = input.grab && !self.players[k].grab_was;
+        self.players[k].grab_was = input.grab;
         // a thing taken out of the inventory, whatever is in hand
         if input.takes != self.players[k].takes {
             self.players[k].takes = input.takes;
@@ -4578,8 +4633,11 @@ impl Game {
             if let Some((car, _)) = self.players[k].grip.take() {
                 self.players[k].let_go = Some((car, self.tick));
             }
+            // (and the line, at once)
+            self.players[k].line = None;
         } else if self.players[k].held.is_none()
             && self.players[k].grip.is_none()
+            && self.players[k].line.is_none()
             && !self.players[k].latched
         {
             let ray = oxijolt::RayCast::new(v3(eye), (look * reach).into());
@@ -4626,6 +4684,12 @@ impl Game {
                     let caught = eye + look * hit.distance;
                     self.players[k].pinch = pose(&self.world, body)
                         .map_or(Vec3::ZERO, |(p, r)| r.inverse() * (caught - p));
+                } else if beam && pressed && self.anchors(&hit, eye + look * hit.distance, look) {
+                    // nothing to take, the world itself: the wand's line (D-50)
+                    let line = grapple::Line::new(eye, eye + look * hit.distance, BEAM_REACH);
+                    self.players[k].line = Some(line);
+                    let id = self.players[k].id;
+                    self.event("grapple", line.at, json!({"by": id}));
                 }
             }
         }
@@ -6519,6 +6583,21 @@ impl Game {
                     };
                     out.extend((mm.clamp(-32767.0, 32767.0) as i16).to_le_bytes());
                 }
+            }
+        }
+        // the gravity wand's lines (D-50): whose, and where each holds
+        let lines: Vec<(u32, Vec3)> = self
+            .players
+            .iter()
+            .filter(|p| p.mode == Mode::Walk)
+            .filter_map(|p| p.line.map(|l| (p.id, l.at)))
+            .take(255)
+            .collect();
+        out.push(lines.len() as u8);
+        for (id, at) in lines {
+            out.extend((id as u16).to_le_bytes());
+            for f in [at.x, at.y, at.z] {
+                out.extend(f.to_le_bytes());
             }
         }
         out

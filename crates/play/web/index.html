@@ -945,6 +945,16 @@ function onSnapshot(buf) {
       sheetPts.set(id, { pts, seq: ++sheetSeq });
     }
   }
+  // the gravity wand's lines (D-50): whose, and where each holds
+  if (o < dv.byteLength) {
+    const nl = dv.getUint8(o); o += 1;
+    for (let i = 0; i < nl && o + 14 <= dv.byteLength; i++) {
+      const id = dv.getUint16(o, true);
+      const at = [dv.getFloat32(o + 2, true), dv.getFloat32(o + 6, true), dv.getFloat32(o + 10, true)]; o += 14;
+      const q = players.find((p) => p.id === id);
+      if (q) q.line = at;
+    }
+  }
   // (D-25: a snapshot has only what moved; the rest stand where the last one had them)
   const before = snaps.length ? snaps[snaps.length - 1].poses : null;
   if (before) for (const [id, a] of before) if (!poses.has(id) && objs.has(id)) poses.set(id, a);
@@ -1076,6 +1086,8 @@ const SOUNDS = {
   unlinked: (out, t) => { noise(out, t, 0.08, 'highpass', 2000, 2, 0.3); },
   snap: (out, t) => { noise(out, t, 0.05, 'highpass', 2000, 1, 0.6); tone(out, t, 0.6, 'sawtooth', 320, 70, 0.25); },
   'connect-start': (out, t) => tone(out, t, 0.08, 'sine', 1400, 1800, 0.08),
+  // the gravity wand's line taking hold (D-50): a thunk and a short zap
+  grapple: (out, t) => { noise(out, t, 0.06, 'lowpass', 700, 1, 0.5); tone(out, t, 0.12, 'square', 1500, 500, 0.05); },
   // a gear change: the paddle's click and the box's clunk
   shift: (out, t) => { noise(out, t, 0.03, 'highpass', 2500, 2, 0.25); noise(out, t + 0.02, 0.08, 'lowpass', 400, 2, 0.4); tone(out, t + 0.02, 0.07, 'square', 120, 80, 0.08); },
   shot: (out, t) => soundShot(out, t, 1),
@@ -1369,9 +1381,10 @@ function updateSound(me, dt) {
   loops.blade.o.frequency.setTargetAtTime(82 + Math.min(bladeSpeed, 20) * 4, t, 0.03);
   // (charging a fling: a hum rising with the charge, D-28)
   const charged = wand && me.tool === 1 ? chargeNow() : 0;
-  set(loops.beam.g, charged > 0 ? 0.03 + 0.07 * charged : wand && me.tool === 1 && me.held !== 0xffff ? loops.beam.base : 0);
+  const beamOn = wand && me.tool === 1 && (me.held !== 0xffff || !!me.line);
+  set(loops.beam.g, charged > 0 ? 0.03 + 0.07 * charged : beamOn ? loops.beam.base : 0);
   if (charged > 0) loops.beam.o.frequency.setTargetAtTime(330 + 700 * charged, t, 0.05);
-  else if (wand && me.tool === 1 && me.held !== 0xffff) loops.beam.o.frequency.setTargetAtTime(300 + 60 * Math.sin(U.time.value * 6), t, 0.05);
+  else if (beamOn) loops.beam.o.frequency.setTargetAtTime(300 + 60 * Math.sin(U.time.value * 6), t, 0.05);
   // your engine, by its own speed (D-22: gears you shift): a car's four cylinders fire at
   // rpm/30 a second, the bike's twin at rpm/60; louder on the throttle, a dip as you shift
   const driving = me && me.mode === 1;
@@ -1542,6 +1555,7 @@ function onEvent(e) {
   if (e.k === 'hit') { const key = `hit:${e.m}:${e.p < 80 ? 'soft' : e.p < 200 ? 'mid' : 'hard'}`; evCount[key] = (evCount[key] || 0) + 1; }
   if (e.k === 'swish' && e.by === you) return; // yours was heard as you moved
   if (e.k === 'links') links = e.links;
+  if (e.k === 'grapple') burst(sparks, e.at, 18, 2.5, null, 1, [0.55, 0.9, 1], 0.3, 4, { size: 0.03 });
   if (e.k === 'selection' && e.by === you) { if (e.carried !== carrying) flash(e.carried ? 'carrying it' : 'set down'); carrying = e.carried; selected = new Set(e.ids); }
   if (e.k === 'connect-start' && e.by === you) firstEnd = e.end;
   if ((e.k === 'linked' || e.k === 'unlinked') && e.by === you) firstEnd = null;
@@ -2100,7 +2114,7 @@ function updateBubbles() {
   }
 }
 let slot = 1, reloads = 0, aiming = false, haveGun = false, gunMag = 0, gunSpare = 0;
-const SLOTS = ['', 'hands', 'the sword', 'the gravity wand', 'the contraption wand (click: take it and all it touches; right: let go; R: carry frozen; wheel: nearer, farther; G: keep a template)', 'the connector wand (click, click: tie; right: rope or weld; wheel: reel; G: cut)', 'dark magic (to come)', 'world editing (to come)'];
+const SLOTS = ['', 'hands', 'the sword', 'the gravity wand (hold left: take it, or at a wall, a ceiling or the floor below you a line; wheel: farther, nearer; right: fling; G: put away)', 'the contraption wand (click: take it and all it touches; right: let go; R: carry frozen; wheel: nearer, farther; G: keep a template)', 'the connector wand (click, click: tie; right: rope or weld; wheel: reel; G: cut)', 'dark magic (to come)', 'world editing (to come)'];
 function pick(n) { slot = n; firstEnd = null; flash(`${n} · ${n === 1 && haveGun ? 'the pistol' : SLOTS[n]}`); }
 addEventListener('keydown', (e) => {
   keys.add(e.code);
@@ -2411,6 +2425,30 @@ const beamLine = new T.Line(beamGeo, new T.LineBasicMaterial({ color: 0x9fe8ff, 
 beamLine.frustumCulled = false; beamLine.visible = false;
 scene.add(beamLine);
 const tipW = new T.Vector3(), aimEnd = new T.Vector3(), fwd = new T.Vector3();
+// The gravity wand's lines (D-50), everyone's: taut, from the hand (yours: the wand's tip) to
+// where each holds.
+const grappleMat = new T.LineBasicMaterial({ color: 0xbff4ff, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false });
+const grappleLines = new Map(), glFrom = new T.Vector3();
+function updateGrappleLines(ps, mine) {
+  const seen = new Set();
+  for (const q of ps) {
+    if (!q.line || q.mode !== 0 || Number.isNaN(q.feet[0])) continue;
+    // (yours from the wand's tip where the camera is this frame)
+    if (q.id === you) { if (!mine) continue; camera.updateMatrixWorld(); tipM.getWorldPosition(glFrom); }
+    else {
+      // (another's: from about their hand, toward where it holds)
+      const dx = q.line[0] - q.feet[0], dz = q.line[2] - q.feet[2], d = Math.hypot(dx, dz) || 1;
+      glFrom.set(q.feet[0] + 0.4 * dx / d, q.feet[1] + 1.3, q.feet[2] + 0.4 * dz / d);
+    }
+    let line = grappleLines.get(q.id);
+    if (!line) { line = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]), grappleMat); line.frustumCulled = false; scene.add(line); grappleLines.set(q.id, line); }
+    const a = line.geometry.attributes.position;
+    a.setXYZ(0, glFrom.x, glFrom.y, glFrom.z); a.setXYZ(1, q.line[0], q.line[1], q.line[2]); a.needsUpdate = true;
+    line.visible = true;
+    seen.add(q.id);
+  }
+  for (const [id, line] of grappleLines) if (!seen.has(id)) { scene.remove(line); line.geometry.dispose(); grappleLines.delete(id); }
+}
 let camOverride = null;
 let myTool = 0, deadT = 0, deadA = 0;
 // The sword as the server holds it (D-21): lit while the left button is down (a tap: a
@@ -2689,7 +2727,7 @@ function render(dt) {
     camera.updateMatrixWorld();
     tipM.getWorldPosition(tipW);
     tipLight.position.copy(tipW);
-    if (me.tool === 1) {
+    if (me.tool === 1 && !me.line) {
       const held = me.held !== 0xffff ? objs.get(me.held) : null;
       if (held) { aimEnd.copy(held.group.position); beamLine.material.opacity = 0.85; }
       else {
@@ -2776,7 +2814,7 @@ function render(dt) {
       if (shopAt && Math.hypot(shopAt.kiosk[0] - me.feet[0], shopAt.kiosk[2] - me.feet[2]) < 2.2) text = "F · the auto shop's terminal";
       // the car lot's placards: F brings a fresh one into the bay
       if (lotAt) for (const b of lotAt.bays) if (Math.hypot(b.placard[0] - me.feet[0], b.placard[2] - me.feet[2]) < PLACARD_REACH) text = `F · a fresh ${b.name} in this bay`;
-      keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire · right: hurl / down the sights (slow; A D lean out) / the gravity wand: hold to charge a fling · G put away (wand) · R reload · Shift+1 2 3 colour';
+      keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire (the gravity wand at a wall, a ceiling or the floor below you: a line, the wheel reels it) · right: hurl / down the sights (slow; A D lean out) / the gravity wand: hold to charge a fling · G put away (wand) · R reload · Shift+1 2 3 colour';
       hopTrainer(me, dt);
     } else if (me.mode === 1) {
       $('hop').hidden = true;
@@ -2803,6 +2841,7 @@ function render(dt) {
   updateSources(dt);
   updateProps(dt);
   updateLinks();
+  updateGrappleLines(ps, !!(hasWand && me.tool === 1));
   updateTrail(blade.visible && bladeExt > 0.6);
   // how fast the blade's tip moves across your view (not with your walking): its hum and swish
   if (blade.visible) {
