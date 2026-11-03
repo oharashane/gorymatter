@@ -13,6 +13,8 @@ oxijolt = { version = "1.2.0", features = ["glam032"] }
 [profile.release]
 debug = 1
 
-# oxijolt with one addition (`VehicleMut::set_gear`, manual gears, D-22); see vendor/oxijolt.
+# oxijolt with additions (`VehicleMut::set_gear`, manual gears, D-22; a hinge's own solver
+# iterations, `HingeConstraintSettings::solver_steps`, for the spider's light legs, D-48); see
+# vendor/oxijolt.
 [patch.crates-io]
 oxijolt = { path = "vendor/oxijolt" }

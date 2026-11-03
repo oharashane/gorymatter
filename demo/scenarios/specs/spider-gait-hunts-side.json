@@ -1,0 +1,18 @@
+{
+ "id": "spider-gait-hunts-side",
+ "order": 1.3,
+ "subject": "spider",
+ "title": "gmgof's walk alone on real legs, nothing learned — from beside it",
+ "line": "The same body and the same walk with no correction at all (D-48's step zero, in the town): what the legs do on their own. You walk toward it, stop 22 m off and wait.",
+ "env": {
+  "PLAY_SPIDER_WALK": "gait"
+ },
+ "stage": "spider",
+ "view": "side",
+ "stand": 22,
+ "begin": 51,
+ "max": 30,
+ "after": 1.5,
+ "label": "real time",
+ "poster_after": -2.0
+}

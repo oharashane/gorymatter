@@ -1,6 +1,13 @@
 //! The spider in the town (D-38; the owner, 2026-11-02: "let's keep pushing forward on the
-//! spider"). spider3's learned walk (`lab::spider`, D-29) drives its body here as it did in
-//! training: every decision the policy sees what it saw there and sets every joint's target.
+//! spider"). Its walk drives its body here as it did in training: every decision the policy
+//! sees what it saw there. Since D-48 the walk is gmgof's tetrapod (`lab::spider_gait`) on the
+//! build made for it, a learned correction of at most 0.12 of each joint's travel on top
+//! (`policies/spider/tetrapod.gmpl`): every tick the walk is steered toward the way it is
+//! told and its pose plus the correction set as every joint's target, as `lab::spider::drive`
+//! does in training. `PLAY_SPIDER_WALK` picks another walker: a policy file under the repo
+//! (`policies/spider/walk.gmpl` is spider3's scramble, D-38, every joint's target outright),
+//! or `gait` for the walk alone, nothing learned.
+//!
 //! What it is told is the only new thing: the way to the nearest player within `HUNT_RANGE`,
 //! at its top speed from `FULL_FROM` out, easing to `CLOSE_SPEED` close; with nobody near it
 //! is told to stand. A player on foot its cephalothorax touches, or who is within
@@ -9,8 +16,11 @@
 //! Not yet: hating light, webs, climbing, being killed.
 
 use super::*;
-use lab::spider::{self as sp, Spider};
-use std::sync::OnceLock;
+use lab::spider::{self as sp, Build, Spider};
+use std::sync::{Mutex, OnceLock};
+
+/// The walker the town's spiders use unless `PLAY_SPIDER_WALK` says otherwise.
+const DEFAULT_WALK: &str = "policies/spider/tetrapod.gmpl";
 
 /// Spiders' collision groups from here (a vehicle's is its slot plus one): a spider's own parts
 /// never collide with each other, as in training.
@@ -34,13 +44,85 @@ const CLEAR: f32 = 3.5;
 const PLACE_FROM: f32 = 60.0;
 const PLACE_TO: f32 = 80.0;
 
+/// What walks a spider: a policy (spider3's targets outright, or a correction on gmgof's
+/// walk; its file says which, its share and its build), or the walk alone on its build.
+#[derive(Clone, Copy)]
+pub(crate) enum Walker {
+    Policy(&'static Policy),
+    Gait(Build),
+}
+
+impl Walker {
+    /// A walker by name: `gait`, or a policy file under the repo (loaded once and kept).
+    pub(crate) fn named(name: &str) -> Result<Self, Box<dyn std::error::Error>> {
+        if name == "gait" {
+            return Ok(Walker::Gait(Build::GAIT));
+        }
+        static LOADED: OnceLock<Mutex<HashMap<String, &'static Policy>>> = OnceLock::new();
+        let map = LOADED.get_or_init(|| Mutex::new(HashMap::new()));
+        let mut map = map.lock().map_err(|_| "spider walkers poisoned")?;
+        if let Some(p) = map.get(name) {
+            return Ok(Walker::Policy(p));
+        }
+        let policy: &'static Policy = Box::leak(Box::new(Policy::load(&repo_root().join(name))?));
+        if policy.act_len != sp::ACT_LEN {
+            return Err(format!("{name}: {} outputs, not a spider's", policy.act_len).into());
+        }
+        map.insert(name.to_string(), policy);
+        Ok(Walker::Policy(policy))
+    }
+
+    /// The town's: `PLAY_SPIDER_WALK`, or `DEFAULT_WALK`.
+    fn town() -> Result<Self, Box<dyn std::error::Error>> {
+        let name = std::env::var("PLAY_SPIDER_WALK").unwrap_or_else(|_| DEFAULT_WALK.into());
+        Self::named(name.trim())
+    }
+
+    /// The build it walks.
+    pub(crate) fn build(&self) -> Build {
+        match self {
+            Walker::Policy(p) => Build::from_name(&p.body).unwrap_or(Build::SPIDER3),
+            Walker::Gait(b) => *b,
+        }
+    }
+
+    /// Whether it walks gmgof's walk (a correction on it, or the walk alone).
+    fn tracks(&self) -> bool {
+        match self {
+            Walker::Policy(p) => p.mode == lab::policy::Mode::Track,
+            Walker::Gait(_) => true,
+        }
+    }
+
+    /// How far its correction reaches (`lab::spider::combine`).
+    fn share(&self) -> f32 {
+        match self {
+            Walker::Policy(p) => p.share,
+            Walker::Gait(_) => 0.0,
+        }
+    }
+
+    /// Physics ticks a decision is held for.
+    fn repeat(&self) -> u32 {
+        match self {
+            Walker::Policy(p) => p.repeat.max(1),
+            Walker::Gait(_) => 1,
+        }
+    }
+}
+
 pub(crate) struct Hunter {
     pub(crate) spider: Spider,
+    pub(crate) walker: Walker,
+    /// gmgof's walk in progress (for a walker that tracks it), and whether the world has stepped
+    /// since it was last set (it advances then).
+    gait: lab::spider_gait::Gait,
+    stepped: bool,
     /// Every body of it, and where it sits against the cephalothorax standing at rest (to stand
     /// it up again).
     rest: Vec<(BodyId, Vec3, Quat)>,
-    /// Its last decision, the way it is told to go and how fast (a share of its top speed),
-    /// and the ticks until it next decides.
+    /// Its last decision (targets, or the correction on the walk), the way it is told to go and
+    /// how fast (a share of its top speed), and the ticks until it next decides.
     last: Vec<f32>,
     pub(crate) dir: Vec3,
     pub(crate) speed: f32,
@@ -53,17 +135,6 @@ pub(crate) struct Hunter {
     /// How many it has bitten, and how many times it was stood up again.
     pub(crate) bitten: u32,
     pub(crate) righted: u32,
-}
-
-/// spider3's walk, loaded once.
-fn walk_policy() -> Result<&'static Policy, Box<dyn std::error::Error>> {
-    static LOADED: OnceLock<Result<Policy, String>> = OnceLock::new();
-    LOADED
-        .get_or_init(|| {
-            Policy::load(&repo_root().join("policies/spider/walk.gmpl")).map_err(|e| e.to_string())
-        })
-        .as_ref()
-        .map_err(|e| e.clone().into())
 }
 
 /// How many spiders the town has: `PLAY_SPIDERS`, 1 unless set (none in tests unless a test
@@ -165,15 +236,26 @@ impl Game {
         None
     }
 
-    /// A spider standing at `feet`, facing `yaw` (0 is +z), drawn as its bodies.
+    /// A spider standing at `feet`, facing `yaw` (0 is +z), drawn as its bodies, walked by the
+    /// town's walker.
     pub(crate) fn spawn_spider(
         &mut self,
         feet: Vec3,
         yaw: f32,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        walk_policy()?;
+        self.spawn_spider_walked(feet, yaw, Walker::town()?)
+    }
+
+    /// A spider standing at `feet`, facing `yaw`, walked by `walker`.
+    pub(crate) fn spawn_spider_walked(
+        &mut self,
+        feet: Vec3,
+        yaw: f32,
+        walker: Walker,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let group = GROUP + self.spiders.len() as u32;
-        let spider = Spider::spawn(&mut self.world, feet, yaw, group)?;
+        let build = walker.build();
+        let spider = Spider::spawn(&mut self.world, feet, yaw, group, &build)?;
         let mut rec = Recorder::new(DT, 0.002);
         spider.record(&mut rec);
         for t in rec.tracked() {
@@ -203,6 +285,9 @@ impl Game {
             .collect();
         self.spiders.push(Hunter {
             spider,
+            walker,
+            gait: lab::spider_gait::Gait::new(&build),
+            stepped: false,
             rest,
             last: vec![0.0; sp::ACT_LEN],
             dir: Quat::from_rotation_y(yaw) * Vec3::Z,
@@ -223,9 +308,6 @@ impl Game {
         if self.spiders.is_empty() {
             return;
         }
-        let Ok(policy) = walk_policy() else {
-            return;
-        };
         let targets: Vec<Vec3> = self
             .players
             .iter()
@@ -244,6 +326,12 @@ impl Game {
             })
             .collect();
         for i in 0..self.spiders.len() {
+            // the walk's clock runs with the world: once a step, before anything reads it
+            let s = &mut self.spiders[i];
+            if s.stepped && s.walker.tracks() {
+                s.gait.advance(DT);
+            }
+            s.stepped = true;
             let (pos, rot, _, _) = self.spiders[i].spider.torso_state(&self.world);
             let up = (rot * Vec3::Y).y;
             let lost = !pos.is_finite() || pos.y < -5.0;
@@ -262,6 +350,7 @@ impl Game {
             }
             if self.spiders[i].wait > 0 {
                 self.spiders[i].wait -= 1;
+                self.walk_spider(i);
                 continue;
             }
             // told: the way to the nearest player in range, or to stand
@@ -281,22 +370,51 @@ impl Game {
             }
             let ground = self.floor_at(pos.x, pos.z, pos.y);
             let s = &self.spiders[i];
-            let obs = sp::observation(&self.world, &s.spider, s.dir, s.speed, &s.last, ground);
-            let act: Vec<f32> = policy
-                .act(&obs)
-                .into_iter()
-                .map(|a| {
-                    if a.is_finite() {
-                        a.clamp(-1.0, 1.0)
-                    } else {
-                        0.0
+            let act: Vec<f32> = match s.walker {
+                Walker::Policy(policy) => {
+                    let mut obs =
+                        sp::observation(&self.world, &s.spider, s.dir, s.speed, &s.last, ground);
+                    if s.walker.tracks() {
+                        s.gait.extend(&mut obs);
                     }
-                })
-                .collect();
-            s.spider.set_targets(&mut self.world, &act);
+                    policy
+                        .act(&obs)
+                        .into_iter()
+                        .map(|a| {
+                            if a.is_finite() {
+                                a.clamp(-1.0, 1.0)
+                            } else {
+                                0.0
+                            }
+                        })
+                        .collect()
+                }
+                Walker::Gait(_) => vec![0.0; sp::ACT_LEN],
+            };
             let s = &mut self.spiders[i];
             s.last = act;
-            s.wait = policy.repeat.max(1) - 1;
+            s.wait = s.walker.repeat() - 1;
+            self.walk_spider(i);
+        }
+    }
+
+    /// Spider `i`'s targets this tick: its last decision outright (spider3's), or gmgof's walk
+    /// steered the way it is told with its last correction on it (`lab::spider::drive`).
+    fn walk_spider(&mut self, i: usize) {
+        let s = &mut self.spiders[i];
+        if s.walker.tracks() {
+            let share = s.walker.share();
+            sp::drive(
+                &mut self.world,
+                &s.spider,
+                &mut s.gait,
+                s.dir,
+                s.speed,
+                &s.last,
+                share,
+            );
+        } else {
+            s.spider.set_targets(&mut self.world, &s.last);
         }
     }
 
@@ -304,7 +422,11 @@ impl Game {
     /// `at` (on the ground there), facing `yaw`, still.
     fn right_spider(&mut self, i: usize, at: Vec3, yaw: f32) {
         let ground = self.floor_at(at.x, at.z, at.y.max(0.0) + 3.0);
-        let centre = Vec3::new(at.x, ground + sp::REST_HEIGHT + 0.05, at.z);
+        let centre = Vec3::new(
+            at.x,
+            ground + self.spiders[i].spider.build.rest_height + 0.05,
+            at.z,
+        );
         let turn = Quat::from_rotation_y(yaw);
         let s = &mut self.spiders[i];
         for &(b, p, q) in &s.rest {
@@ -318,8 +440,10 @@ impl Game {
                 let _ = body.set_angular_velocity(oxijolt::Vec3::ZERO);
             }
         }
+        s.gait = lab::spider_gait::Gait::new(&s.spider.build);
         s.last = vec![0.0; sp::ACT_LEN];
-        s.spider.set_targets(&mut self.world, &s.last);
+        let rest = s.spider.build.rest_pose();
+        s.spider.set_targets(&mut self.world, &rest);
         s.down = 0;
         s.wait = 0;
         s.righted += 1;

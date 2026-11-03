@@ -1,10 +1,12 @@
 {
  "id": "spider-hunts-chase",
- "order": 1,
+ "order": 2,
  "subject": "spider",
- "title": "the spider hunts you, from behind it",
- "line": "The spider (its walk learned in the lab, D-38) goes for the nearest player within 50 m and bites what its front reaches. You walk toward it, stop 22 m off and wait.",
- "env": {},
+ "title": "spider3 (its learned scramble, for comparison) hunts you, from behind it",
+ "line": "spider3 (D-38), its walk learned from scratch in the lab with no reference, goes for the nearest player within 50 m and bites what its front reaches. You walk toward it, stop 22 m off and wait.",
+ "env": {
+  "PLAY_SPIDER_WALK": "policies/spider/walk.gmpl"
+ },
  "stage": "spider",
  "view": "chase",
  "stand": 22,

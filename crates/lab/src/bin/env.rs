@@ -2,7 +2,8 @@
 //! side by side across the cores, spoken to over stdin and stdout in little-endian binary.
 //!
 //! The trainer writes a header — `u32` envs, `u32` task (0 stand, 1 climb, 2 walk, 3 steer,
-//! 4 getup, 5 crawl, 6 the spider's walk, `lab::spider`), `u32`
+//! 4 getup, 5 crawl, 6 the spider's walk, `lab::spider`: its build from `LAB_SPIDER_BODY`,
+//! in track mode a correction of `LAB_SHARE` on gmgof's walk), `u32`
 //! repeat (physics ticks per decision), `u32` mode (0 targets, 1 residual, 2 track), `u64`
 //! seed — and reads `u32` obs_len, `u32` act_len, then
 //! `envs × obs_len` f32: the first observations. Then, per round, it writes one `u8`
@@ -60,7 +61,13 @@ impl Gym {
                 e.set_mode(mode);
                 Gym::Human(e)
             }
-            Which::Spider => Gym::Spider(SpiderEnv::new(seed, repeat)),
+            Which::Spider => Gym::Spider(SpiderEnv::with(
+                seed,
+                repeat,
+                lab::spider::Build::from_env(),
+                mode,
+                lab::motion::default_share(),
+            )),
         }
     }
 

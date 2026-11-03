@@ -22,25 +22,59 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "diag2" => diag2::run(),
             "learn" => learn_check(),
             "wiggle" => wiggle::run(args.get(1).map(String::as_str)),
-            // D-29: a learned spider walking a set course, into a replay for the lab's page
-            // (`lab spider-replay POLICY.gmpl [DIR]`; DIR demo/replays by default)
+            // D-29: a spider walking a set course, into a replay for the lab's page
+            // (`lab spider-replay WALKER [DIR] [ID]`; WALKER a policy file, or `gait` /
+            // `gait:BUILD` for gmgof's walk alone, D-48; DIR demo/replays by default)
             "spider-replay" => {
-                let file = args
-                    .get(1)
-                    .ok_or("spider-replay: which policy? `spider-replay <file.gmpl> [dir]`")?;
-                let policy = policy::Policy::load(std::path::Path::new(file))?;
+                let what = args.get(1).ok_or(
+                    "spider-replay: which walker? `spider-replay <file.gmpl|gait[:build]> [dir] [id]`",
+                )?;
+                let loaded;
+                let walker = match spider_walker(what)? {
+                    Ok(w) => w,
+                    Err(p) => {
+                        loaded = p;
+                        lab::spider::Walker::Policy(&loaded)
+                    }
+                };
                 let dir = args
                     .get(2)
                     .map(std::path::PathBuf::from)
                     .unwrap_or_else(|| lab::motion::repo_root().join("demo/replays"));
-                let (rec, went) = lab::spider::replay(&policy, 5);
-                let name = "spider-walk";
+                std::fs::create_dir_all(&dir)?;
+                let (rec, went, _) = lab::spider::replay(walker, 5);
+                let (default_id, title, blurb) = match walker {
+                    lab::spider::Walker::Gait(b) => (
+                        "spider-gait-only",
+                        "gmgof's spider walk on real legs, no learning".to_string(),
+                        format!(
+                            "The car-sized spider ({}) driven by gmgof's tetrapod walk alone (D-48): its motors aim for the old drawing, steered toward the way it is told; nothing learned. It covered {went:.1} m.",
+                            b.name
+                        ),
+                    ),
+                    lab::spider::Walker::Policy(p) if p.mode == lab::policy::Mode::Track => (
+                        "spider-tetrapod",
+                        "The spider walks gmgof's walk (learned correction)".to_string(),
+                        format!(
+                            "The car-sized spider ({}) on gmgof's tetrapod walk with a learned correction of {:.2} of each joint's travel (D-48). It covered {went:.1} m.",
+                            p.body, p.share
+                        ),
+                    ),
+                    lab::spider::Walker::Policy(_) => (
+                        "spider-walk",
+                        "The spider walks (learned)".to_string(),
+                        format!(
+                            "The car-sized spider (D-29), learned from scratch: told where to go and how fast, it walks a set course; it covered {went:.1} m."
+                        ),
+                    ),
+                };
+                let name = args.get(3).map_or(default_id, String::as_str);
                 let path = dir.join(format!("{name}.bin"));
                 let bytes = rec.write(&path)?;
                 let entry = serde_json::json!({
-                    "id": name, "base": name, "run": 1, "title": "The spider walks (learned)",
+                    "id": name, "base": name, "run": 1, "title": title,
                     "file": format!("{name}.bin"), "bytes": bytes, "frames": rec.frames(),
-                    "blurb": format!("The car-sized spider (D-29), learned from scratch: told where to go and how fast, it walks a set course; it covered {went:.1} m."),
+                    "blurb": blurb,
                     "body": "spider", "kind": "learned",
                     "camera": {"target": [0.0, 0.6, 0.0], "distance": 9.0, "height": 4.0, "follow": true},
                     "captions": serde_json::from_str::<serde_json::Value>(&rec.captions_json())?,
@@ -57,6 +91,59 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     bytes / 1024,
                     path.display()
                 );
+                Ok(())
+            }
+            // D-48: a spider walker told each speed straight ahead on a bare floor: what it
+            // went, how high and level it held its body, how its feet slid, whether it fell
+            // (`lab spider-trial WALKER [SECS]`)
+            "spider-trial" => {
+                let what = args.get(1).ok_or(
+                    "spider-trial: which walker? `spider-trial <file.gmpl|gait[:build]> [secs]`",
+                )?;
+                let loaded;
+                let walker = match spider_walker(what)? {
+                    Ok(w) => w,
+                    Err(p) => {
+                        loaded = p;
+                        lab::spider::Walker::Policy(&loaded)
+                    }
+                };
+                let secs: f32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(10.0);
+                let build = walker.env(5).spider().build;
+                println!(
+                    "{what}: build {} ({:.0} kg: body {:.0}, legs {:.0}), 2 s to start, then {secs} s",
+                    build.name,
+                    build.mass(),
+                    build.ceph_mass + build.abd_mass,
+                    build.mass() - build.ceph_mass - build.abd_mass
+                );
+                println!(
+                    "  asked  went across | height  least | tilt  most | feet down  slip  >0.25 | pose err (swing lift knee) | bend | fell"
+                );
+                for speed in [0.0, 0.25, 0.5, 0.75, 1.0] {
+                    for seed in [5u64, 6] {
+                        let t = lab::spider::trial(walker, seed, speed, 2.0, secs);
+                        println!(
+                            "  {:5.2} {:5.2} {:6.2} | {:6.2} {:6.2} | {:4.1} {:5.1} | {:9.1} {:5.2} {:5.2} | {:7.3} ({:.3} {:.3} {:.3}) | {:4.1} | {}",
+                            t.asked,
+                            t.went,
+                            t.across,
+                            t.height,
+                            t.lowest,
+                            t.tilt,
+                            t.tilt_most,
+                            t.planted,
+                            t.slip,
+                            t.sliding,
+                            t.pose_err,
+                            t.pose_kind[0],
+                            t.pose_kind[1],
+                            t.pose_kind[2],
+                            t.bend,
+                            t.fell.map_or("no".to_string(), |s| format!("at {s:.1} s"))
+                        );
+                    }
+                }
                 Ok(())
             }
             "policy" => {
@@ -269,4 +356,18 @@ fn learn_check() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
     Ok(())
+}
+
+/// A spider walker named on the command line: `gait` or `gait:BUILD` for gmgof's walk alone
+/// (`Ok`), or a policy file to load (`Err` carries it, for the caller to borrow).
+fn spider_walker(
+    what: &str,
+) -> Result<Result<lab::spider::Walker<'static>, policy::Policy>, Box<dyn std::error::Error>> {
+    if let Some(rest) = what.strip_prefix("gait") {
+        let name = rest.strip_prefix(':').unwrap_or("spider-gait");
+        let build = lab::spider::Build::from_name(name)
+            .ok_or_else(|| format!("no spider build {name:?}"))?;
+        return Ok(Ok(lab::spider::Walker::Gait(build)));
+    }
+    Ok(Err(policy::Policy::load(std::path::Path::new(what))?))
 }

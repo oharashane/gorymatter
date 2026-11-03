@@ -213,4 +213,14 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - A replay (format v3) carries its rigid meshes once in a table, each with a low-poly
   copy planed to `LOW_POLY_FACES` a part (`h::Mesh::simplified`, the page's "low poly"
   toggle); a body with 24,000 faces is a megabyte and a half per scene as base64.
+- The spider has builds (`lab::spider::Build`), named by a policy file's body and, for
+  training, `LAB_SPIDER_BODY` (`ppo.py --body`): `spider` is spider3's (D-29, its scramble in
+  `policies/spider/walk.gmpl`), `spider-gait` the one gmgof's walk runs on (D-48,
+  `lab::spider_gait`). A spider policy in track mode (`--mode track --share S`) corrects that
+  walk by S of each joint's travel; the env and the game drive it through `spider::drive`. The
+  `spider-gait` build's hinges ask Jolt for 120/24 iterations on its island (the vendored
+  `HingeConstraintSettings::solver_steps`): at the world's 20/4 its light legs under a heavy
+  body bend off their hinges. `lab spider-trial WALKER` measures a walker told each speed
+  straight ahead, `lab spider-replay WALKER` films the course; WALKER is a policy file or
+  `gait` (the walk alone). `PLAY_SPIDER_WALK` picks the town's.
 - `cargo fmt` before committing.

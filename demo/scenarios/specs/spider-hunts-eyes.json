@@ -1,10 +1,12 @@
 {
  "id": "spider-hunts-eyes",
- "order": 2,
+ "order": 2.1,
  "subject": "spider",
- "title": "the spider hunts you, from your eyes",
+ "title": "spider3 (its learned scramble, for comparison) hunts you, from your eyes",
  "line": "The same hunt from where you stand: you walk toward it, stop 22 m off and wait for it.",
- "env": {},
+ "env": {
+  "PLAY_SPIDER_WALK": "policies/spider/walk.gmpl"
+ },
  "stage": "spider",
  "view": "eyes",
  "hud": true,
