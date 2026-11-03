@@ -2757,3 +2757,51 @@ hunting but motionless".
 - **Not yet**: finding a way round (nothing here does: what stands between it and you is what
   kills it); counting progress toward you rather than ground covered; the rule for anything but
   zombies and spiders.
+
+## D-64 — Every car's lamps: the beam jeeps get theirs on their skin, the spots sit at the lamps (2026-11-03)
+
+The owner: "jeep4 missing headlights!", and "and all cars need headlights."
+
+- **What there was** (play's `every_car_has_its_lamps_and_its_spots_at_them`: the lamps the
+  server sends the page for the lot's one of each, and the page's `HEADLIGHTS` read out of
+  index.html, in the frame each car is posed by; before this change): the jeep, the v2, the
+  motorbike, the cyber truck and the dually had their spots within 0.018 to 0.049 m of a
+  headlamp; the sedan's and the police car's sat 0.126 m off theirs (below and ahead); the v4's
+  0.224 m behind its grille's lamps' place, inside its nose (its frame's middle is 0.25 m behind
+  the build's, so z 1.92 in the frame is 1.67 built, the grille at 1.88); the v3 had no spots;
+  neither beam jeep had a lamp; the dually had no tail lamps. Every Jolt car's lamps were
+  tagged to light while it is driven.
+- **The beam jeeps' lamps** (`gmat::beam::marks`): drawn on their skin and never simulated.
+  Each corner of a lamp is a mark, a point held at a fixed place across one of the body's
+  quads (bilinear in its four points, 12 mm off it along its normal), so a lamp moves, tilts
+  and crumples with the panel it is on; nothing meets the marks and the solver never sees
+  them (its points, beams and faces are as they were; the lamps are their own triangles,
+  `decals`, out of `faces`, which are what meets the world). Two round headlamps (eight
+  sides, 0.17 m across) at the grille's ends and two tail lamps (0.12 by 0.15 m) at the
+  tailgate's top corners, on both the v3 and the v4: 24 marks and 16 triangles a car. The
+  server sends their marks after its points (`BeamBody::drawn_points`), 183 points a
+  snapshot for the v3 and 193 for the v4, and one part per lamp colour (`lamp_head`,
+  `lamp_tail`), so the page draws two more meshes a beam car, unlit (no shadows, no normals
+  recomputed), as a sedan's four lamps are four. Into a wall at 50 km/h (gmat's
+  `the_beam_jeeps_lamps_ride_their_panels`) the v4's grille's corners went back -0.005 to
+  0.173 m and its headlamps 0.072 and 0.067 m; the v3's 0.153 to 0.381 m and 0.347 and
+  0.225 m.
+- **A beam car's lamps light by its object**: the page knows a beam car's lamps by the object
+  it is posed by (its `vehicles` entry's `chassis`), not a slot number, so a Jolt car added
+  after it cannot move which vehicle lights them.
+- **Fixed**: the spots of the sedan and the police car (now 0.028 to 0.029 m from their
+  lamps), the v4 (0.045) and the v3 (new, 0.049), each a few cm ahead of its headlamp's
+  middle; the dually's tail lamps, tall, on its bed sides' back ends (drawn by `dress`). The
+  test now holds every car's spots within 0.1 m of a headlamp and every car to its lamps.
+- **A headlamp torn off takes its spot**: the page lights a car's spot only while one of its
+  headlamps (as drawn, on whatever body carries it) is within 0.35 m of it beyond the lamp's
+  own size. A beam car's never come off.
+- **In the browser** (headless Chromium, the real page, against a test server; walked to
+  each car and got in with F): in the v4, the v3, the sedan and the dually, both headlamps
+  and both tail lamps lit, two spots on, each 0.047, 0.051, 0.050 and 0.030 m from a
+  headlamp's middle as drawn; no other car's lamps lit; in the sedan with one headlamp's
+  place moved 50 m off (as a torn-off lamp's), one spot on. With every driver gone, no car's
+  lamps lit. No page errors.
+- **Not yet**: a torn-off Jolt headlamp still glows while its car is driven (only its spot goes
+  out); a beam car's spots stay fixed in its frame while its nose crumples back under them;
+  four spots in all, as before, so with three cars driven the third's are dark.
