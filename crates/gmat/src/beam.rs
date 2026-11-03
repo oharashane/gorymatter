@@ -15,7 +15,8 @@
 //!
 //! Its wheels are not points: each hangs between two points of its axle (inner and outer),
 //! finds the ground with a ray once a tick, and presses on it with a tyre's spring; its grip a
-//! curve of slip, its spin turned by the engine, the brakes and the road.
+//! curve of slip, less on ground that grips less (`ground_grip`), its spin turned by the
+//! engine, the brakes and the road.
 
 use std::collections::{HashMap, HashSet};
 
@@ -124,6 +125,26 @@ struct Surface {
     n: Vec3,
     vb: Vec3,
     dynamic: bool,
+    /// What it takes off a wheel's grip (`ground_grip`); 1 but for a wheel's ground.
+    grip: f32,
+}
+
+/// The friction of ground a wheel grips fully on: the town's (its ground 0.9, its kerbs and
+/// buildings 0.8).
+pub const FULL_GRIP: f32 = 0.8;
+
+/// A wheel's grip on `body`, as a share of its own: on ground (a static body) whose friction
+/// is under `FULL_GRIP`, the square root of the two's ratio, as Jolt's wheels
+/// combine a tyre's friction with the ground's (mud at 0.12 leaves 0.39 of it, D-54); on the
+/// town's ground and on anything that moves, all of it, as before.
+fn ground_grip(world: &PhysicsWorld, body: BodyId) -> f32 {
+    world.body(body).map_or(1.0, |b| {
+        if b.motion_type() == MotionType::Static {
+            (b.friction().clamp(0.0, FULL_GRIP) / FULL_GRIP).sqrt()
+        } else {
+            1.0
+        }
+    })
 }
 
 /// A point, or a point along one of its faces' edges (`t` of the way from `a` to `b`), on a
@@ -851,6 +872,7 @@ impl BeamBody {
                         n: Vec3::from(h.normal).normalize(),
                         vb,
                         dynamic,
+                        grip: 1.0,
                     },
                     imp: Vec3::ZERO,
                 });
@@ -916,6 +938,7 @@ impl BeamBody {
                         n: Vec3::from(h.normal).normalize(),
                         vb,
                         dynamic,
+                        grip: 1.0,
                     },
                     imp: Vec3::ZERO,
                 });
@@ -943,6 +966,7 @@ impl BeamBody {
                         n: Vec3::from(h.normal).normalize_or(Vec3::Y),
                         vb,
                         dynamic,
+                        grip: ground_grip(world, h.body),
                     })
                 }
                 _ => None,
@@ -994,6 +1018,17 @@ impl BeamBody {
             self.peak_g = self.peak_g.max(gs);
         }
         self.last_vel = v;
+    }
+
+    /// The bodies of the world its points and edges pressed on in the last tick (static ones
+    /// too) and the impulse each press handed back to that body (N·s; once for each place it
+    /// was pressed). Jolt refuses one that would spin a light body past its fastest, and it is
+    /// lost (D-51: the spider's legs).
+    pub fn pushed(&self) -> impl Iterator<Item = (BodyId, Vec3)> + '_ {
+        self.touches
+            .iter()
+            .filter(|t| t.imp.length_squared() > 0.0)
+            .map(|t| (t.at.body, -t.imp))
     }
 
     /// How well its engine runs, 0..1, as its [`EngineHurt`] reads it: the v3 jeep's whole
@@ -1333,7 +1368,7 @@ impl BeamBody {
                         fx /= both;
                         fy /= both;
                     }
-                    let mu = w.grip * load;
+                    let mu = w.grip * gr.grip * load;
                     let force = gr.n * load + along * (fx * mu) + side * (fy * mu);
                     nodes[ia].f += force * 0.5;
                     nodes[io].f += force * 0.5;

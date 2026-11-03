@@ -1,9 +1,10 @@
 //! The car lot (the owner, 2026-11-02: "let's have a jeep car lot that has all of the models
 //! clearly marked for inspecting and trying"): the south half of the middle block, across the
 //! street from the auto shop. One of each model stands in its own bay (the v3 and v4 jeeps
-//! side by side, to crash one into the other), a placard lit from inside beside each saying
-//! what it is; F at a placard brings a fresh one into its bay. At the back, a crash yard: a concrete wall to
-//! drive into square or half on, and a row of poles of four thicknesses.
+//! side by side, to crash one into the other; the cyber truck beside the motorbike, D-52), a
+//! placard lit from inside beside each saying what it is; F at a placard brings a fresh one
+//! into its bay. At the back, a crash yard: a concrete wall to drive into square or half on,
+//! and a row of poles of four thicknesses.
 //!
 //! Nothing here draws from the town's random numbers.
 
@@ -34,7 +35,7 @@ pub struct CarLot {
 }
 
 /// Each bay: the model, the hint's name, the placard's two lines, its colour.
-const BAYS: [(&str, &str, &str, &str, &str); 7] = [
+const BAYS: [(&str, &str, &str, &str, &str); 8] = [
     (
         "jeep",
         "jeep v1",
@@ -83,6 +84,14 @@ const BAYS: [(&str, &str, &str, &str, &str); 7] = [
         "MOTORBIKE",
         "you lean it into turns; a crash throws you off",
         "#ff6a5a",
+    ),
+    // (D-52: the north row's fourth, beside the motorbike)
+    (
+        "cyber",
+        "cyber truck",
+        "CYBER TRUCK",
+        "one steel body; electric, all four wheels",
+        "#5affc8",
     ),
 ];
 
@@ -190,6 +199,8 @@ impl Gen {
                 placard: [px, 0.15, pz],
             });
         }
+        // (and the dually's, D-53, a bay of its own past the others)
+        bays.push(self.truck_bay(lot, y));
         // the aisle's mouth on the street: two posts with the sign over the lot's front corner
         let (sx, sz) = (x0 + 1.2, z0 + 5.0);
         self.bx(

@@ -165,6 +165,7 @@ defSlot('phone', '#4c4b48', '#4f5f6a', '#2f5f9f');
 defSlot('tyre', '#151515');
 defSlot('copwhite', '#cfcfcf');
 defSlot('copblack', '#1e1e1e');
+defSlot('stainless', '#9fa3a7'); // the cyber truck's brushed steel (D-52)
 defSlot('hazard', '#8a8470', '#9a8a3a', '#d8a82a');
 // the auto shop and the burger place (D-36)
 defSlot('ceiling', '#4a4844', '#4a4844', '#5c5852');
@@ -179,6 +180,23 @@ defSlot('steel', '#6c6e72', '#6c6e72', '#9aa0a6');
 defSlot('booth', '#5a3c38', '#7a2e2a', '#b03a30');
 defSlot('tool', '#2e3034', '#2e3034', '#3a4048');
 defSlot('lift', '#8a7c40', '#9a7a2a', '#d0a428');
+// the outskirts (D-54): the freight yard, its warehouse, the off-road ground
+defSlot('cladding', '#5d6266', '#5a6466', '#7f949a');
+defSlot('rackpost', '#3c4652', '#2f4a6a', '#2f5fa0');
+defSlot('rackbeam', '#7a5a3a', '#a0602a', '#e07a20');
+defSlot('pallet', '#6a5a44', '#7a6444', '#a8875a');
+defSlot('carton', '#6e6250', '#82704e', '#b89868');
+defSlot('cont0', '#5a3c34', '#7a3a2c', '#a8452e');
+defSlot('cont1', '#3c4a56', '#2e4a66', '#2f62a0');
+defSlot('cont2', '#4a5444', '#3e5e3e', '#4c8a4a');
+defSlot('cont3', '#6a6a66', '#6e6e68', '#9a9a92');
+defSlot('cont4', '#6a5e40', '#8a6e2e', '#c89a2e');
+defSlot('earth', '#3a3226', '#3c3326', '#4d4130');
+defSlot('grass', '#33352a', '#363a28', '#4a5232');
+defSlot('loose', '#4a4132', '#4e4432', '#655640');
+defSlot('mud', '#241e18', '#261f17', '#30261c');
+defSlot('water', '#1c2a34', '#1a2e3c', '#26425c');
+defSlot('rock', '#55524c', '#57534b', '#6e695e');
 const CA = ['#55534f', '#6c6a64', '#3e3d3a', '#7d776c', '#4b4945'];
 const CB = ['#6f4a45', '#4f5f6a', '#7a7350', '#5a6e58', '#7b5f72'];
 const CC = ['#a33a3a', '#2f6f8f', '#d4b13a', '#e8e0d0', '#4c7a4c'];
@@ -555,10 +573,13 @@ defSlot('crate', '#6d5a45', '#7a5a3a', '#9a6a3a');
 const PALETTE = { 1: 0x8d8780, 2: 0xa33d1c, 3: 0xd9b48f, 4: 0x3c6f6a, 5: 0x2a2a36, 6: 0x141317, 7: 0x3aa6b9, 8: 0xc9a227, 9: 0x5a5861, 10: 0x8c2f2f, 11: 0x3c6f6a, 12: 0x6b4a8a, 13: 0x8a5a2a, 14: 0x4a6a3a, 15: 0x6a3a3a, 16: 0x3a4a6a };
 const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head)
-const EYE = { jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.38, 0.06], police: [0, 0.38, 0.06], motorbike: [0, 0.06, 0.1] };
+const EYE = { dually: [0, 0.4, 0.06], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.38, 0.06], police: [0, 0.38, 0.06], motorbike: [0, 0.06, 0.1], cyber: [0, 0.34, 0.06] };
 // lamps on vehicles: unlit glass, and lit while driven
 const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) };
-const HEADLIGHTS = { jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], police: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], motorbike: [[0, 0.3, 0.74]] };
+const HEADLIGHTS = { dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], police: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]] };
+// where a vehicle's engine bay is, against its chassis, for its smoke and its fire (the others'
+// are worked out where they are used)
+const ENGINE_AT = { dually: [0, 0.9, 2.4], cyber: [0, 1.2, 2.1] };
 let colorMode = 1;
 let lights = [], grid = null, cityMesh = null, cityBuilt = [], signMeshes = [], crystal = null, crystalAt = null, bakeToken = 0;
 let you = 0, vehicles = [];
@@ -720,18 +741,21 @@ function addObj(o) {
       group.add(w.g);
       continue;
     }
-    if (p.k === 'beam' || p.k === 'rods') {
+    if (p.k === 'beam' || p.k === 'rods' || p.k === 'poly') {
       // a beam car's body (D-39): its points as the server sends them, the triangles of one
-      // colour drawn flat over them; or its rods (the roll bar, the axles), stretched between
+      // colour drawn flat over them; or its rods (the roll bar, the axles), stretched between.
+      // A `poly` is flat faces fixed on their body, drawn the same way (the cyber truck, D-52)
       const n = p.d[0];
       if (!sheet) sheet = { geoms: [], rods: [], n, at: -1 };
       const pts = new Float32Array(n * 3);
       pts.set((p.c.pts || []).slice(0, n * 3));
       const glass = !!p.c.glass;
-      const mat = glass
+      const mat = p.c.glass === 'tinted'
+        ? new T.MeshLambertMaterial({ color: 0x5f7a8c, transparent: true, opacity: 0.5, depthWrite: false, side: T.DoubleSide })
+        : glass
         ? new T.MeshLambertMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide })
         : new T.MeshLambertMaterial({ color: albedo.clone(), side: T.DoubleSide, flatShading: true });
-      if (p.k === 'beam') {
+      if (p.k === 'beam' || p.k === 'poly') {
         const geom = new T.BufferGeometry();
         geom.setAttribute('position', new T.BufferAttribute(pts, 3));
         geom.setIndex(p.c.idx || []);
@@ -945,6 +969,28 @@ function onSnapshot(buf) {
       sheetPts.set(id, { pts, seq: ++sheetSeq });
     }
   }
+  // the gravity wand's lines (D-50): whose, and where each holds
+  if (o < dv.byteLength) {
+    const nl = dv.getUint8(o); o += 1;
+    for (let i = 0; i < nl && o + 14 <= dv.byteLength; i++) {
+      const id = dv.getUint16(o, true);
+      const at = [dv.getFloat32(o + 2, true), dv.getFloat32(o + 6, true), dv.getFloat32(o + 10, true)]; o += 14;
+      const q = players.find((p) => p.id === id);
+      if (q) q.line = at;
+    }
+  }
+  // what each line is and where it bends (D-58): rod 0, rope 1, hybrid 2, its length, its bends
+  // from where it holds; then this section's length (u16)
+  if (o + 2 < dv.byteLength) {
+    const ns = dv.getUint8(o); o += 1;
+    for (let i = 0; i < ns && o + 8 <= dv.byteLength; i++) {
+      const id = dv.getUint16(o, true), kind = dv.getUint8(o + 2), len = dv.getFloat32(o + 3, true), nb = dv.getUint8(o + 7); o += 8;
+      const bends = [];
+      for (let b = 0; b < nb && o + 12 <= dv.byteLength; b++) { bends.push([dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)]); o += 12; }
+      const q = players.find((p) => p.id === id);
+      if (q) { q.lineKind = kind; q.lineLen = len; q.bends = bends; }
+    }
+  }
   // (D-25: a snapshot has only what moved; the rest stand where the last one had them)
   const before = snaps.length ? snaps[snaps.length - 1].poses : null;
   if (before) for (const [id, a] of before) if (!poses.has(id) && objs.has(id)) poses.set(id, a);
@@ -978,7 +1024,9 @@ function playersAt() {
   return b.players.map((p) => {
     const q = a.players.find((x) => x.id === p.id) || p;
     const feet = Number.isNaN(q.feet[0]) ? p.feet : [q.feet[0] + (p.feet[0] - q.feet[0]) * k, q.feet[1] + (p.feet[1] - q.feet[1]) * k, q.feet[2] + (p.feet[2] - q.feet[2]) * k];
-    return Object.assign({}, p, { feet });
+    // (a line's point goes as what it holds goes, D-56: between the two snapshots as the bodies are)
+    const line = p.line && q.line ? [q.line[0] + (p.line[0] - q.line[0]) * k, q.line[1] + (p.line[1] - q.line[1]) * k, q.line[2] + (p.line[2] - q.line[2]) * k] : p.line;
+    return Object.assign({}, p, { feet, line });
   });
 }
 
@@ -1076,6 +1124,8 @@ const SOUNDS = {
   unlinked: (out, t) => { noise(out, t, 0.08, 'highpass', 2000, 2, 0.3); },
   snap: (out, t) => { noise(out, t, 0.05, 'highpass', 2000, 1, 0.6); tone(out, t, 0.6, 'sawtooth', 320, 70, 0.25); },
   'connect-start': (out, t) => tone(out, t, 0.08, 'sine', 1400, 1800, 0.08),
+  // the gravity wand's line taking hold (D-50): a thunk and a short zap
+  grapple: (out, t) => { noise(out, t, 0.06, 'lowpass', 700, 1, 0.5); tone(out, t, 0.12, 'square', 1500, 500, 0.05); },
   // a gear change: the paddle's click and the box's clunk
   shift: (out, t) => { noise(out, t, 0.03, 'highpass', 2500, 2, 0.25); noise(out, t + 0.02, 0.08, 'lowpass', 400, 2, 0.4); tone(out, t + 0.02, 0.07, 'square', 120, 80, 0.08); },
   shot: (out, t) => soundShot(out, t, 1),
@@ -1123,6 +1173,22 @@ const SOUNDS = {
   grab: (out, t) => { snarl(out, t, 1.0); },
   bite: (out, t) => { for (let i = 0; i < 3; i++) noise(out, t + i * 0.07, 0.12, 'bandpass', 1400, 3, 0.7); tone(out, t, 1.2, 'sawtooth', 520, 180, 0.12); },
   thrown: (out, t) => { noise(out, t, 0.3, 'lowpass', 400, 1, 0.7); tone(out, t, 0.3, 'sine', 80, 40, 0.5); },
+  // the spider run down (D-51): the thump of the hit, its shell cracking, a wet burst, and
+  // its shriek breaking off
+  splat: (out, t) => {
+    tone(out, t, 0.5, 'sine', 70, 28, 1.0);
+    noise(out, t, 0.6, 'lowpass', 600, 0.8, 0.9);
+    for (let i = 0; i < 9; i++) noise(out, t + 0.01 + i * 0.03 + Math.random() * 0.02, 0.04, 'bandpass', 2200 + Math.random() * 2500, 5, 0.45);
+    noise(out, t + 0.06, 1.0, 'bandpass', 420, 1.5, 0.4, 150);
+    tone(out, t + 0.03, 0.55, 'sawtooth', 1900, 600, 0.12);
+    tone(out, t + 0.05, 0.45, 'square', 2600, 900, 0.05);
+  },
+  // a spider's leg taken off (D-57): its shell cracking, a short wet spurt, a shriek
+  sever: (out, t) => {
+    for (let i = 0; i < 5; i++) noise(out, t + i * 0.025 + Math.random() * 0.015, 0.04, 'bandpass', 2200 + Math.random() * 2500, 5, 0.4);
+    noise(out, t + 0.04, 0.35, 'bandpass', 520, 1.5, 0.35, 200);
+    tone(out, t + 0.03, 0.35, 'sawtooth', 2100, 1400, 0.08);
+  },
   // run over: a wet burst, a crunch of bones, the thump of the hit
   gib: (out, t) => {
     tone(out, t, 0.35, 'sine', 90, 35, 0.9);
@@ -1244,6 +1310,11 @@ function startLoops() {
   const eng1 = ac.createOscillator(); eng1.type = 'sawtooth'; eng1.connect(engF); eng1.start();
   const eng2 = ac.createOscillator(); eng2.type = 'square'; eng2.connect(engF); eng2.start();
   const lope = ac.createOscillator(); lope.frequency.value = 10; const lopeD = ac.createGain(); lopeD.gain.value = 0; lope.connect(lopeD); lopeD.connect(lopeG.gain); lope.start();
+  // a diesel's clatter (D-53): noise through a band pass, pulsed at the firing rate
+  const clatN = ac.createBufferSource(); clatN.buffer = noiseBuf; clatN.loop = true;
+  const clatF = ac.createBiquadFilter(); clatF.type = 'bandpass'; clatF.frequency.value = 2200; clatF.Q.value = 1.5;
+  const clatG = ac.createGain(); clatG.gain.value = 0; clatN.connect(clatF); clatF.connect(clatG); clatG.connect(lopeG); clatN.start();
+  const clatO = ac.createOscillator(); clatO.type = 'square'; clatO.frequency.value = 40; const clatD = ac.createGain(); clatD.gain.value = 0; clatO.connect(clatD); clatD.connect(clatG.gain); clatO.start();
   // the gearbox's whine, high in the revs
   const whine = loop('sine', 800, 0.025);
   // air rushing past, with speed (driving, or moving fast on foot)
@@ -1287,7 +1358,7 @@ function startLoops() {
   const sirP = ac.createPanner(); sirP.panningModel = 'equalpower'; sirP.distanceModel = 'inverse'; sirP.refDistance = 8; sirP.maxDistance = 300; sirP.rolloffFactor = 1;
   sirO1.connect(sirF); sirO2.connect(sirF); sirF.connect(sirG); sirG.connect(sirP); sirP.connect(master);
   sirO1.start(); sirO2.start(); sirL.start();
-  loops = { siren: { g: sirG, p: sirP }, wind: wg, hum1: loop('sine', 110, 0.05), hum2: loop('sine', 166, 0.03), blade: loop('sawtooth', 82, 0.03), beam: loop('sine', 330, 0.05), eng1, eng2, engF, engG, lope, lopeD, whine, rushF, rushG, farIn, farPan, skids, sources: null };
+  loops = { siren: { g: sirG, p: sirP }, wind: wg, hum1: loop('sine', 110, 0.05), hum2: loop('sine', 166, 0.03), blade: loop('sawtooth', 82, 0.03), beam: loop('sine', 330, 0.05), eng1, eng2, engF, engG, lope, lopeD, clatG, clatO, clatD, whine, rushF, rushG, farIn, farPan, skids, sources: null };
 }
 // each model's engine (D-27): firing rate as rpm over `div`, the two oscillators' shapes and
 // the second's ratio, the low pass and how it opens with rpm, the lope's depth and rate, its
@@ -1296,9 +1367,17 @@ const ENGINES = {
   sedan: { div: 30, t1: 'sawtooth', t2: 'sine', second: 0.5, cut: 850, perRpm: 0.12, lope: 0.0, lopeDiv: 4, gain: 1.0, red: 5500 },
   jeep: { div: 34, t1: 'square', t2: 'sawtooth', second: 0.5, cut: 480, perRpm: 0.09, lope: 0.45, lopeDiv: 4, gain: 1.15, red: 4200 },
   motorbike: { div: 37.5, t1: 'sawtooth', t2: 'square', second: 2.0, cut: 1700, perRpm: 0.11, lope: 0.15, lopeDiv: 2, gain: 0.9, red: 10000 },
+  // (the dually's V8 diesel, D-53: eight cylinders fire at rpm/15, 43 a second at idle, 220 at
+  // its 3,300 red line; a rumble an octave under it, a dark low pass, a lumpy lope, louder for
+  // its low revs, and the clatter of its injection, a tick of noise each firing)
+  dually: { div: 15, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 320, perRpm: 0.1, lope: 0.3, lopeDiv: 2, gain: 1.7, red: 3300, clatter: 0.05 },
 };
 ENGINES.jeep3 = ENGINES.jeep;
 ENGINES.jeep4 = ENGINES.jeep;
+// the cyber truck's electric motor (D-52): no firing, no lope; a whine rising with the motor's
+// speed (`whine`: its fundamental as the motor's rpm over `div`, the whine at `whineX` of it),
+// louder pulling than coasting, and a soft hum under it
+ENGINES.cyber = { ev: true, div: 20, t1: 'sine', t2: 'triangle', second: 2.0, cut: 2400, perRpm: 0.2, lope: 0.0, lopeDiv: 4, gain: 0.45, red: 9800, whineX: 6 };
 const feetOf = new Map();
 let wasHolding = false;
 // a vehicle's tyres heard skidding (`skid` events, every 0.1 s while it slips): the loop it
@@ -1369,9 +1448,10 @@ function updateSound(me, dt) {
   loops.blade.o.frequency.setTargetAtTime(82 + Math.min(bladeSpeed, 20) * 4, t, 0.03);
   // (charging a fling: a hum rising with the charge, D-28)
   const charged = wand && me.tool === 1 ? chargeNow() : 0;
-  set(loops.beam.g, charged > 0 ? 0.03 + 0.07 * charged : wand && me.tool === 1 && me.held !== 0xffff ? loops.beam.base : 0);
+  const beamOn = wand && me.tool === 1 && (me.held !== 0xffff || !!me.line);
+  set(loops.beam.g, charged > 0 ? 0.03 + 0.07 * charged : beamOn ? loops.beam.base : 0);
   if (charged > 0) loops.beam.o.frequency.setTargetAtTime(330 + 700 * charged, t, 0.05);
-  else if (wand && me.tool === 1 && me.held !== 0xffff) loops.beam.o.frequency.setTargetAtTime(300 + 60 * Math.sin(U.time.value * 6), t, 0.05);
+  else if (beamOn) loops.beam.o.frequency.setTargetAtTime(300 + 60 * Math.sin(U.time.value * 6), t, 0.05);
   // your engine, by its own speed (D-22: gears you shift): a car's four cylinders fire at
   // rpm/30 a second, the bike's twin at rpm/60; louder on the throttle, a dip as you shift
   const driving = me && me.mode === 1;
@@ -1380,9 +1460,23 @@ function updateSound(me, dt) {
   const rpm = driving ? Math.max(me.rpm, 700) : 700;
   const base = rpm / E.div;
   if (loops.eng1.type !== E.t1) { loops.eng1.type = E.t1; loops.eng2.type = E.t2; }
+  if (driving && E.ev) {
+    // an electric motor: from silence at a standstill, a hum and a whine climbing with its speed
+    const spin = Math.max(me.rpm, 0), f0 = 30 + spin / E.div, pull = keys.has('KeyW') || keys.has('ArrowUp');
+    const k = Math.min(1, spin / 1500);
+    loops.eng1.frequency.setTargetAtTime(f0, t, 0.04); loops.eng2.frequency.setTargetAtTime(f0 * E.second, t, 0.04);
+    loops.engF.frequency.setTargetAtTime(E.cut + spin * E.perRpm, t, 0.05);
+    loops.lopeD.gain.setTargetAtTime(0, t, 0.1);
+    set(loops.engG, E.gain * k * (pull ? 0.09 : 0.035));
+    loops.whine.o.frequency.setTargetAtTime(clamp(f0 * E.whineX, 200, 6000), t, 0.05);
+    set(loops.whine.g, loops.whine.base * k * (pull ? 1.6 : 0.6));
+  } else {
   loops.eng1.frequency.setTargetAtTime(base, t, 0.04); loops.eng2.frequency.setTargetAtTime(base * E.second, t, 0.04);
   loops.engF.frequency.setTargetAtTime(E.cut + rpm * E.perRpm, t, 0.05);
   loops.lope.frequency.setTargetAtTime(base / E.lopeDiv, t, 0.05); loops.lopeD.gain.setTargetAtTime(driving ? E.lope : 0, t, 0.1);
+  // (the clatter pulses from nothing to twice its level, at the firing rate)
+  const clat = driving ? E.clatter || 0 : 0;
+  loops.clatO.frequency.setTargetAtTime(base, t, 0.04); loops.clatG.gain.setTargetAtTime(clat, t, 0.1); loops.clatD.gain.setTargetAtTime(clat, t, 0.1);
   const onThrottle = keys.has('KeyW') || keys.has('ArrowUp');
   const dip = performance.now() < shiftDip ? 0.35 : 1;
   set(loops.engG, driving ? E.gain * (0.05 + Math.min(rpm, 7000) / 7000 * (onThrottle ? 0.14 : 0.07)) * dip : 0);
@@ -1390,6 +1484,7 @@ function updateSound(me, dt) {
   const high = driving ? T.MathUtils.smoothstep(rpm / E.red, 0.55, 1.0) : 0;
   loops.whine.o.frequency.setTargetAtTime(clamp(rpm / 60 * 16 / Math.sqrt(Math.max(me ? me.gear : 1, 1)), 200, 4000), t, 0.05);
   set(loops.whine.g, loops.whine.base * high);
+  }
   // air rushing past with speed: loud and bright fast, nothing slow
   const speed = me && (me.mode === 0 || me.mode === 1) ? (me.kmh || 0) / 3.6 : 0;
   loops.rushF.frequency.setTargetAtTime(300 + speed * 25, t, 0.2);
@@ -1542,13 +1637,14 @@ function onEvent(e) {
   if (e.k === 'hit') { const key = `hit:${e.m}:${e.p < 80 ? 'soft' : e.p < 200 ? 'mid' : 'hard'}`; evCount[key] = (evCount[key] || 0) + 1; }
   if (e.k === 'swish' && e.by === you) return; // yours was heard as you moved
   if (e.k === 'links') links = e.links;
+  if (e.k === 'grapple') burst(sparks, e.at, 18, 2.5, null, 1, [0.55, 0.9, 1], 0.3, 4, { size: 0.03 });
   if (e.k === 'selection' && e.by === you) { if (e.carried !== carrying) flash(e.carried ? 'carrying it' : 'set down'); carrying = e.carried; selected = new Set(e.ids); }
   if (e.k === 'connect-start' && e.by === you) firstEnd = e.end;
   if ((e.k === 'linked' || e.k === 'unlinked') && e.by === you) firstEnd = null;
   if (e.k === 'connect-mode' && e.by === you) flash(e.weld ? 'the connector welds' : 'the connector ropes');
   if (e.k === 'inv' && e.by === you) { invItems = e.items; if (invOpen) renderInventory(); flash(`${e.items.length} in the inventory`); }
   if (e.k === 'blown' && e.by === you) flash('the engine blew: too long on the red line');
-  if (e.k === 'shift' && e.by === you) { shiftDip = performance.now() + 90; flash(e.gear < 0 ? 'R' : e.gear === 0 ? 'N' : `gear ${e.gear}`); }
+  if (e.k === 'shift' && e.by === you) { const mine = playersAt().find((q) => q.id === you), ev = !!mine && (vehicles[mine.veh] || {}).model === 'cyber'; shiftDip = performance.now() + 90; flash(e.gear < 0 ? 'R' : ev ? 'D' : e.gear === 0 ? 'N' : `gear ${e.gear}`); }
   if (e.k === 'gun' && e.by === you) { haveGun = true; gunMag = e.mag; gunSpare = e.spare; pick(1); }
   if ((e.k === 'shot' || e.k === 'reloaded') && e.by === you) { gunMag = e.mag; gunSpare = e.spare; }
   if (e.k === 'shot') tracer(e.at, e.to);
@@ -1591,6 +1687,23 @@ function onEvent(e) {
     burst(gore, e.at, 60, 4, [0, 1, 0], 1, [0.2, 0.26, 0.18], 1.6, 9.8, { size: 0.06 });
     if (near < 10) shake = Math.max(shake, 0.25);
   }
+  if (e.k === 'splat') {
+    // the spider run down (D-51): its ichor along the hit, bits of its shell, dust
+    const s = Math.hypot(e.dir[0], e.dir[2]) || 1, d = [e.dir[0] / s, 0.6, e.dir[2] / s];
+    burst(gore, e.at, 240, 6, d, 0.8, [0.42, 0.48, 0.08], 2.0, 9.8, { size: 0.06 });
+    burst(gore, e.at, 100, 2.5, null, 1, [0.2, 0.24, 0.03], 2.4, 9.8, { size: 0.08 });
+    burst(gore, e.at, 50, 4, [0, 1, 0], 1, [0.06, 0.05, 0.04], 1.6, 9.8, { size: 0.1 });
+    burst(gore, e.at, 30, 1.5, [0, 0.4, 0], 1, DUST, 1.4, 0.6, { size: 0.09, drag: 2 });
+    if (near < 12) shake = Math.max(shake, 0.35);
+  }
+  if (e.k === 'sever') {
+    // a spider's leg off (D-57): a spurt of its ichor along the cut, bits of its shell
+    const s = Math.hypot(e.dir[0], e.dir[2]) || 1, d = [e.dir[0] / s * 0.6, 0.8, e.dir[2] / s * 0.6];
+    burst(gore, e.at, 90, 3.5, d, 0.7, [0.42, 0.48, 0.08], 1.6, 9.8, { size: 0.05 });
+    burst(gore, e.at, 30, 1.5, null, 1, [0.2, 0.24, 0.03], 2.0, 9.8, { size: 0.07 });
+    burst(gore, e.at, 12, 2.5, [0, 1, 0], 1, [0.06, 0.05, 0.04], 1.4, 9.8, { size: 0.08 });
+    if (near < 6) shake = Math.max(shake, 0.12);
+  }
   if (e.k === 'tear' && e.panel && e.panel.includes('windscreen')) burst(sparks, e.at, 90, 4, null, 1, [0.55, 0.75, 0.85], 0.9, 9.8, { size: 0.03 });
   else if (e.k === 'tear') burst(sparks, e.at, 60, 6.5, null, 1, SPARK, 0.6, 6, { size: 0.035 });
   if (e.k === 'hit' && e.m === 'metal' && e.dv > 5) burst(sparks, e.at, 14, 4, null, 1, SPARK, 0.35, 6, { size: 0.03 });
@@ -1605,7 +1718,7 @@ function onEvent(e) {
     else burst(gore, e.at, 14, 2, null, 1, DUST, 0.9, 3, { size: 0.06, drag: 1.5 });
     burst(sparks, e.at, 12, 2.5, null, 1, [0.4, 0.85, 1], 0.2, 2, { size: 0.035 });
   }
-  if ((e.k === 'cut' || e.k === 'strike' || (e.k === 'tear' && e.sword)) && mine) { shake = Math.max(shake, 0.05); bladeFlash = 1; }
+  if ((e.k === 'cut' || e.k === 'strike' || (e.k === 'tear' && e.sword) || (e.k === 'sever' && !e.car)) && mine) { shake = Math.max(shake, 0.05); bladeFlash = 1; }
   if (e.k === 'thrown' && near < 6) shake = Math.max(shake, 0.35);
 }
 const tmpV = new T.Vector3();
@@ -1648,7 +1761,7 @@ function updateBurning(dt) {
     if (v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) return;
     const age = (now - burnSince.get(i)) / 1000;
     const jeepy = v.model === 'jeep' || v.model === 'jeep2';
-    const at = offV.set(0, jeepy ? 0.6 : 0.45, jeepy ? 1.0 : 1.4).applyQuaternion(tmpQ).add(tmpP);
+    const at = (ENGINE_AT[v.model] ? offV.fromArray(ENGINE_AT[v.model]) : offV.set(0, jeepy ? 0.6 : 0.45, jeepy ? 1.0 : 1.4)).applyQuaternion(tmpQ).add(tmpP);
     const fire = age < 45 ? 1 : 0, smoke = age < 75 ? 1 : 0;
     if (fire && Math.random() < dt * 40) burst(sparks, [at.x + (Math.random() - 0.5) * 0.8, at.y, at.z + (Math.random() - 0.5) * 0.8], 2, 2.2, [0, 1, 0], 0.4, [1, 0.5 + Math.random() * 0.3, 0.15], 0.7, -1.5, { size: 0.1, drag: 1.2 });
     if (smoke && Math.random() < dt * (fire ? 10 : 4)) burst(gore, [at.x, at.y + 0.6, at.z], 1, 1.2, [0, 1, 0], 0.4, [0.05, 0.05, 0.05], 3.5, -0.6, { size: 0.3, drag: 1.0 });
@@ -1697,7 +1810,7 @@ function updateSources(dt) {
 // The wheel in front of you, and the bike's bars (the owner, 2026-11-01: see it, and see it
 // steer): drawn on the body you drive from, turned by the wheel's turn the server sends.
 const cockpit = new T.Group(); cockpit.visible = false; scene.add(cockpit);
-const VIEW_DIP = { jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24 };
+const VIEW_DIP = { dually: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06 };
 const carRig = new T.Group(), bikeRig = new T.Group();
 cockpit.add(carRig, bikeRig);
 const dashDark = new T.MeshBasicMaterial({ color: 0x24211e }), amber = new T.MeshBasicMaterial({ color: 0xffa040 }), needleMat = new T.MeshBasicMaterial({ color: 0xff5530 });
@@ -2100,7 +2213,7 @@ function updateBubbles() {
   }
 }
 let slot = 1, reloads = 0, aiming = false, haveGun = false, gunMag = 0, gunSpare = 0;
-const SLOTS = ['', 'hands', 'the sword', 'the gravity wand', 'the contraption wand (click: take it and all it touches; right: let go; R: carry frozen; wheel: nearer, farther; G: keep a template)', 'the connector wand (click, click: tie; right: rope or weld; wheel: reel; G: cut)', 'dark magic (to come)', 'world editing (to come)'];
+const SLOTS = ['', 'hands', 'the sword', 'the gravity wand (hold left: take it, or at a wall, a ceiling or the floor below you a line; wheel: farther, nearer; right: fling; G: put away)', 'the contraption wand (click: take it and all it touches; right: let go; R: carry frozen; wheel: nearer, farther; G: keep a template)', 'the connector wand (click, click: tie; right: rope or weld; wheel: reel; G: cut)', 'dark magic (to come)', 'world editing (to come)'];
 function pick(n) { slot = n; firstEnd = null; flash(`${n} · ${n === 1 && haveGun ? 'the pistol' : SLOTS[n]}`); }
 addEventListener('keydown', (e) => {
   keys.add(e.code);
@@ -2411,6 +2524,47 @@ const beamLine = new T.Line(beamGeo, new T.LineBasicMaterial({ color: 0x9fe8ff, 
 beamLine.frustumCulled = false; beamLine.visible = false;
 scene.add(beamLine);
 const tipW = new T.Vector3(), aimEnd = new T.Vector3(), fwd = new T.Vector3();
+// The gravity wand's lines (D-50), everyone's: from the hand (yours: the wand's tip) to where
+// each holds; a rope (D-58) along its bends, its last stretch sagging when it is slack.
+const grappleMat = new T.LineBasicMaterial({ color: 0xbff4ff, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false });
+const grappleLines = new Map(), glFrom = new T.Vector3(), GL_SAG = 12, GL_MOST = GL_SAG + 10;
+function updateGrappleLines(ps, mine) {
+  const seen = new Set();
+  for (const q of ps) {
+    if (!q.line || q.mode !== 0 || Number.isNaN(q.feet[0])) continue;
+    // (yours from the wand's tip where the camera is this frame)
+    if (q.id === you) { if (!mine) continue; camera.updateMatrixWorld(); tipM.getWorldPosition(glFrom); }
+    else {
+      // (another's: from about their hand, toward where it holds)
+      const dx = q.line[0] - q.feet[0], dz = q.line[2] - q.feet[2], d = Math.hypot(dx, dz) || 1;
+      glFrom.set(q.feet[0] + 0.4 * dx / d, q.feet[1] + 1.3, q.feet[2] + 0.4 * dz / d);
+    }
+    let line = grappleLines.get(q.id);
+    if (!line) {
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(GL_MOST * 3), 3));
+      line = new T.Line(g, grappleMat); line.frustumCulled = false; scene.add(line); grappleLines.set(q.id, line);
+    }
+    const bends = q.bends || [], pivot = bends.length ? bends[bends.length - 1] : q.line;
+    let fixed = 0, prev = q.line;
+    for (const b of bends) { fixed += Math.hypot(b[0] - prev[0], b[1] - prev[1], b[2] - prev[2]); prev = b; }
+    const chord = Math.hypot(pivot[0] - glFrom.x, pivot[1] - glFrom.y, pivot[2] - glFrom.z), free = (q.lineLen || 0) - fixed;
+    // (a parabola as long as what is left of it: its sag from its length over the chord)
+    const sag = q.lineKind && free > chord ? Math.min(Math.sqrt(3 * chord * (free - chord) / 8), free / 2) : 0;
+    // (and no lower than the ground under its holder: there it lies on the ground)
+    const a = line.geometry.attributes.position, steps = sag > 0.01 ? GL_SAG : 1, ground = q.feet[1] + 0.03;
+    let n = 0;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, y = glFrom.y + (pivot[1] - glFrom.y) * t - sag * 4 * t * (1 - t);
+      a.setXYZ(n++, glFrom.x + (pivot[0] - glFrom.x) * t, sag > 0.01 ? Math.max(y, Math.min(ground, glFrom.y, pivot[1])) : y, glFrom.z + (pivot[2] - glFrom.z) * t);
+    }
+    for (let i = bends.length - 2; i >= 0 && n < GL_MOST - 1; i--) a.setXYZ(n++, bends[i][0], bends[i][1], bends[i][2]);
+    if (bends.length) a.setXYZ(n++, q.line[0], q.line[1], q.line[2]);
+    a.needsUpdate = true; line.geometry.setDrawRange(0, n);
+    line.visible = true;
+    seen.add(q.id);
+  }
+  for (const [id, line] of grappleLines) if (!seen.has(id)) { scene.remove(line); line.geometry.dispose(); grappleLines.delete(id); }
+}
 let camOverride = null;
 let myTool = 0, deadT = 0, deadA = 0;
 // The sword as the server holds it (D-21): lit while the left button is down (a tap: a
@@ -2576,7 +2730,7 @@ function render(dt) {
     const jeepy = v.model === 'jeep' || v.model === 'jeep2';
     // (the v3's pose is its frame's, mid-floor: its engine 1.2 to 1.7 m ahead of it; the v4's
     // its rails' top, mid-frame: its engine 1.2 to 1.7 m ahead, its bonnet 0.54 m up)
-    const at = (v.model === 'jeep3' ? offV.set(0, 0.45, 1.75) : v.model === 'jeep4' ? offV.set(0, 0.48, 1.75) : offV.set(0, jeepy ? 0.6 : 0.45, jeepy ? 1.15 : 1.6)).applyQuaternion(tmpQ).add(tmpP);
+    const at = (ENGINE_AT[v.model] ? offV.fromArray(ENGINE_AT[v.model]) : v.model === 'jeep3' ? offV.set(0, 0.45, 1.75) : v.model === 'jeep4' ? offV.set(0, 0.48, 1.75) : offV.set(0, jeepy ? 0.6 : 0.45, jeepy ? 1.15 : 1.6)).applyQuaternion(tmpQ).add(tmpP);
     const grey = v.engine < 0.25 ? 0.05 : 0.16;
     burst(gore, [at.x, at.y, at.z], 1, 0.8, [0, 1, 0], 0.5, [grey, grey, grey * 1.05], 2.6, -0.5, { size: 0.16 + bad * 0.1, drag: 1.4 });
     if (v.engine < 0.25 && Math.random() < 0.15) burst(sparks, [at.x, at.y, at.z], 3, 1.5, [0, 1, 0], 1, SPARK, 0.4, 3, { size: 0.03 });
@@ -2689,7 +2843,7 @@ function render(dt) {
     camera.updateMatrixWorld();
     tipM.getWorldPosition(tipW);
     tipLight.position.copy(tipW);
-    if (me.tool === 1) {
+    if (me.tool === 1 && !me.line) {
       const held = me.held !== 0xffff ? objs.get(me.held) : null;
       if (held) { aimEnd.copy(held.group.position); beamLine.material.opacity = 0.85; }
       else {
@@ -2743,6 +2897,8 @@ function render(dt) {
         wheelSpin.rotation.z = (me.steer || 0) * 2.4;
         rpmNeedle.rotation.z = needle(me.rpm, 7000);
         mphNeedle.rotation.z = needle(me.kmh / 1.609, 120);
+        // (an electric motor's speed means nothing to the driver: its dial is not there, D-52)
+        rpmNeedle.parent.visible = v.model !== 'cyber';
       }
     } else if (me.mode === 2 && poseAt(me.eye, tmpP, tmpQ)) {
       camera.position.set(tmpP.x, tmpP.y + 0.3, tmpP.z);
@@ -2772,19 +2928,21 @@ function render(dt) {
         const d = Math.hypot(tmpP.x - me.feet[0], tmpP.y - me.feet[1] - 0.9, tmpP.z - me.feet[2]);
         if (d < 4.0 && (!best || d < best.d)) best = { d, v };
       });
-      if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'police' ? 'police car' : best.v.model === 'jeep2' ? 'new jeep' : best.v.model === 'jeep3' ? 'v3 jeep (beams)' : best.v.model === 'jeep4' ? 'v4 jeep (beams)' : 'jeep')}`;
+      if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'police' ? 'police car' : best.v.model === 'jeep2' ? 'new jeep' : best.v.model === 'jeep3' ? 'v3 jeep (beams)' : best.v.model === 'jeep4' ? 'v4 jeep (beams)' : best.v.model === 'dually' ? 'dually' : best.v.model === 'cyber' ? 'cyber truck' : 'jeep')}`;
       if (shopAt && Math.hypot(shopAt.kiosk[0] - me.feet[0], shopAt.kiosk[2] - me.feet[2]) < 2.2) text = "F · the auto shop's terminal";
       // the car lot's placards: F brings a fresh one into the bay
       if (lotAt) for (const b of lotAt.bays) if (Math.hypot(b.placard[0] - me.feet[0], b.placard[2] - me.feet[2]) < PLACARD_REACH) text = `F · a fresh ${b.name} in this bay`;
-      keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire · right: hurl / down the sights (slow; A D lean out) / the gravity wand: hold to charge a fling · G put away (wand) · R reload · Shift+1 2 3 colour';
+      keysEl.textContent = '1 hands/pistol · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire (the gravity wand at a wall, a ceiling or the floor below you: a line, the wheel reels it) · right: hurl / down the sights (slow; A D lean out) / the gravity wand: hold to charge a fling · G put away (wand) · R reload · Shift+1 2 3 colour';
       hopTrainer(me, dt);
     } else if (me.mode === 1) {
       $('hop').hidden = true;
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
-      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + ` · left click or R shift up, right click or C down, at any revs: past the red line it brakes; 7 s on the red line blows it (from first: neutral${bike ? '' : ', then reverse'}) · F get out`;
+      // (an electric motor, D-52: no gears; the paddles pick drive or reverse)
+      const ev = (vehicles[me.veh] || {}).model === 'cyber';
+      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + (ev ? ' · left click or R drive, right click or C reverse (stopped) · off the gas it slows itself' : ` · left click or R shift up, right click or C down, at any revs: past the red line it brakes; 7 s on the red line blows it (from first: neutral${bike ? '' : ', then reverse'})`) + ' · F get out';
       keysEl.textContent = `W gas · S brake · ${bike ? steering.replace('steer', 'lean') : steering}${bike ? '' : ' · Space hand brake'}${(vehicles[me.veh] || {}).model === 'police' ? ' · L siren' : ''}`;
       // the gear you are in, always shown (W is the gas: in neutral it only revs, D-22)
-      text = me.gear < 0 ? 'R · W backs up' : me.gear === 0 ? 'N · W only revs: R or left click for first' : `gear ${me.gear}`;
+      text = me.gear < 0 ? 'R · W backs up' : ev ? 'D' : me.gear === 0 ? 'N · W only revs: R or left click for first' : `gear ${me.gear}`;
       speedEl.hidden = !devOn; speedEl.innerHTML = `${Math.round(me.kmh / 1.609)} <small>mph</small>`;
     } else {
       text = 'Thrown!';
@@ -2803,6 +2961,7 @@ function render(dt) {
   updateSources(dt);
   updateProps(dt);
   updateLinks();
+  updateGrappleLines(ps, !!(hasWand && me.tool === 1));
   updateTrail(blade.visible && bladeExt > 0.6);
   // how fast the blade's tip moves across your view (not with your walking): its hum and swish
   if (blade.visible) {

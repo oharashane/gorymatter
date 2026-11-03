@@ -1642,6 +1642,489 @@ faster because there is no gear".
   Still open on the v4: it comes back off a wall at 30 km/h at 14 km/h (D-46), two edges
   crossing, standing on it as ground.
 
+## D-50 — The gravity wand's line: hang from a wall, a ceiling or the floor, and swing (2026-11-03)
+
+The owner: "oh one thing we didn't bring over from gmgof was using the grav wand as a grappling
+hook or ninja rope to attach to a wall or ceiling or even floor and use it to lift yourself and
+fly around". (D-17 had dropped the grapple with gmgof's movement tricks; this brings it back.)
+gmgof's grapple (its D-92, D-94 #67, D-97 #90/#91) is the model: a rod, not a rope.
+
+- **Taking hold.** With the gravity wand out (3), a press of the left button at the world within
+  the beam's 30 m (`BEAM_REACH`), with nothing the wand could take under the crosshair, latches
+  a line there from your hand: the ground, a building, a box of the city, the highway's walls,
+  anything static. A light thing under the crosshair is taken as before. Walls and ceilings take
+  a line at once; a floor only looked at within 20° of straight down (`FLOOR_LOOK`, gmgof's rule:
+  a press at the ground ahead was a miss that pulled you over). Only the press latches: the held
+  button swept across a wall takes nothing, and a full hand takes no line (gmgof's D-103). The
+  unseen fence above the highway's sound wall takes none.
+- **Always off it.** Letting go of the button drops the line that tick, before it pulls; so do
+  switching tools, getting into a car, being thrown and dying. Nothing latches without the
+  button held (gmgof's tap-latch, its D-115, never took a line for this reason). A line also
+  lets go stretched more than 6 m past its length (`BEAM_SNAG`) while you go away from where it
+  holds faster than 1 m/s (`SNAG_AWAY`: a car hitting you), not when the wheel shortened it
+  faster than you came: 15 notches in at once from 20.28 m, it held and pulled you 9.26 m toward
+  the wall in 1 s; with the stretch alone as the rule it let go at once.
+- **The rod** (`crates/play/src/grapple.rs`): it seeks its length from both sides. Your speed
+  along it is taken 0.35 of the way each tick toward 6 m/s for each metre between where your
+  hand is and its length, at most 22 m/s in and 14 out (gmgof's numbers, both games at 60
+  ticks). The wheel reels it 0.6 m a notch as it reels a held thing (`BEAM_REEL`: up longer,
+  pushing you away from where it holds; down shorter), between 1.1 m and 30 m. Latched to the
+  floor below, out launches you; to a ceiling, in lifts you; to a wall, it walks you in and
+  out. In the air the keys add 2 m/s² the way they push (`STEER`) beyond the air's own
+  acceleration, and you fall at 7 m/s² (`grapple::GRAVITY`, gmgof's 7 against its 22) instead
+  of 20.
+- **A wall is not ground on a line.** Pressed against a wall, a player is on Jolt's steep
+  ground, which the walk counts as standing (friction, no fall): a swing along a wall stopped
+  dead against it 2 s after the line took hold and hung there, 0.18 m either side over its last
+  5 s. On a line, steep ground is air: the same swing kept 6.11 m.
+- **Measured** (`grapple::in_game`, south of the car lot, static boxes set there; the second
+  column is the same with your full weight on the line, the comparison D-03 asks for):
+
+  | | on the line, 7 m/s² | full weight, 20 m/s² |
+  |---|---|---|
+  | floor below, 10 notches out in 0.67 s (1.62 to 7.62 m): feet up at 1 s, most | 5.87, 5.91 m | 5.71, 5.72 m |
+  | the same: of 6 s, over 1 m up (a rod held from below topples) | 3.67 s | 2.03 s |
+  | ceiling 7 m up, 6 notches in over 0.4 s (5.39 to 1.79 m): feet 3 m up at | 0.50 s | 0.52 s |
+  | the same: hanging after 4 s, feet up | 3.55 m | 3.52 m |
+  | wall, 12 m up and 8 m along, reeled to 9.71 m: swing either side, last 5 s | 6.11 m | 6.43 m |
+  | the same: turning back every; fastest | 3.82 s; 5.64 m/s | 2.28 s; 9.91 m/s |
+  | the same, A and D pumped the way it swings: over the top of where it holds at | 7.30 s | 9.62 s |
+
+  Without the keys' 2 m/s² the pumped swing never went over the top in 10 s (fastest 10.50 m/s
+  against 13.15). Let go hanging 3.55 m up: the line went that tick and the feet were on the
+  floor 0.60 s later (0.60 s falling from rest at 20). No line from a wall 35 m off, from the
+  floor ahead looking 29° down, from the sky, or from the floor 27° off straight down; a line
+  from the floor 4° off (1.62 m long) and from the wall 20 m off (20.28 m). A crate on the floor
+  before a wall: taken, no line; held, the wall looked at 0.5 s: no line, still held; let go
+  and pressed at the wall: a line (6.28 m).
+- **On every page.** Each snapshot ends with each line's player and where it holds; the page
+  draws it taut from your wand's tip (another player's from about their hand), with a thunk, a
+  short zap and a few cyan sparks where it takes hold, and the beam's tone while it holds. The
+  page does not predict your movement (it shows the server's, a tenth of a second behind), so a
+  line has nothing to snap back. No new HUD: the slot's flash and the help line name it. Seen on
+  two pages against a server of this build (headless Chromium): one latched the floor below and
+  sent 8 notches out, its feet 4.57 m up 0.9 s after the last; the other page had its line and drew
+  it; let go, it was gone from both and the feet were back on the ground.
+- **Not on a car.** Every car is within the wand's 1,500 kg lift (`BEAM_MOST`; measured: the
+  motorbike 170 kg, the v3 jeep 1,108, the v2 1,118, the jeep 1,164, the sedan 1,207, the police
+  car 1,213, the v4 1,322), so a press at one lifts it (D-26, D-43). Hanging from a car to be
+  dragged needs a rule for when the wand hangs instead of lifting (a car somebody drives, say):
+  the owner's call. Not built.
+- **Found, not changed.** Off a line the same steep ground holds you to any wall you push into:
+  falling beside a wall with W held into it, a player stopped 2.63 m up and stayed there to the
+  end of the 2 s run; without W they fell to the floor. It is the walk's (D-26), not the line's.
+- **For the owner to feel**: the floaty hang (a swing on a 9.7 m line turns back every 3.8 s,
+  2.3 s at full weight); the rod pushing as well as pulling (a floor line is a pole you balance
+  on, and it topples in a few seconds); a floor only nearly straight down; the reach (30 m) and
+  0.6 m a notch; pumping a swing with the keys.
+- **Not yet.** The line passes through whatever comes between (it does not wrap round a corner);
+  the blade does not cut it; a line on something that moves.
+
+## D-51 — A car at speed kills the spider; bullets and crates do not; what hits it is wrecked (2026-11-03)
+
+The owner: "the spider needs to be killable with a car at high speed i think but shrugs off
+bullets and crates. and should damage the car significantly".
+
+- **Heavy, not scripted.** The town's spider is its build ten times as heavy, 2,000 kg (it was
+  200; the sedan is about 1,130, the v4 jeep 1,322), every motor ten times as strong
+  (`Build::heavier`, `HEAVY`): under gravity every acceleration of it is as before, so it walks
+  as trained. The hunt test (a player 20 m off) at both weights: the gap each second 20.0, 18.7,
+  15.8, 12.8, 9.8, 7.0, 4.6, 2.5 m and bitten at 7.68 s, the same to the printed digit. Nothing
+  is added to the cars: what hits it meets two tonnes, and their own crash damage does the rest.
+  The weight was picked by a sedan at 60 km/h (58.4 at the hit): into the spider at its old
+  weight its engine ran 99% after and it rolled on at 45.9 km/h; at five times, 43% and 25.7; at
+  ten, 15% and 13.5; at twenty, 15% and 1.8 with its driver thrown; into a pole 0.24 m across,
+  21% and stopped, its driver thrown.
+- **Killed by a vehicle closing at 50 km/h or faster** (`KILL_KMH`) on any part of it, a leg
+  too: Jolt's cars by a part of it within 0.15 m of the chassis, a panel still on or the driver;
+  the beam cars by what their points pressed on (`BeamBody::pushed`). The closing speed is the
+  vehicle's velocity less the spider's along the line between their middles, the most of the
+  last 8 ticks (the legs it meets first slow it); its walking toward you counts. Below it, it is
+  knocked about and walks on. Bullets, crates, the sword and anything else never kill it.
+- **Dead**, its motors go off and it folds where it is: on a floor, 10 s on, its body 0.22 m off
+  the ground and still. Struck square on by a sedan it came to rest on the car's nose, its
+  middle 2.16 m ahead of the car's and 0.53 m up. It lies `AGAIN_AFTER` 60 s; then it is gone
+  and a new one stands on open ground at least 60 m from every player (60 to 80 m from the start
+  as before, then out to 160 m; with nowhere open, tried again every 5 s; the same bodies, stood
+  up there, motors on). Measured: a tick before 60 s still lying where it fell; a tick after, a
+  new one 66.7 m from the player, who stood where the first spider in town would have gone; 2 s
+  on it stood 0.66 m up. The page hears and sees a kill ("splat": the thump, its shell cracking,
+  a wet burst, a shriek breaking off; yellow-green ichor along the hit, bits of shell, the
+  screen shaking within 12 m). No HUD.
+- **It hunts beam cars' drivers too** (D-38 knew only Jolt's cars).
+- **Measured** (play's tests and `spider_crash_table`: someone driving, in neutral, square into
+  it standing; the speed at the hit 38.9, 58.4, 78.1 km/h for the sedan and police car, 38.3,
+  57.8, 76.8 the bike, 39.1, 59.3, 79.4 the v4 jeep. Engine, crush (the most any crush mount
+  gave; the v4 jeep's nose shorter), pieces lost, the car's speed 1 s after the hit began
+  (negative: backed off it), the driver. The bike has no engine damage in any crash):
+
+  | | 40 km/h | 60 | 80 |
+  |---|---|---|---|
+  | sedan | lives; 58%, 0.42 m, both headlights and both bonnet halves, -0.1 km/h, in | dead; 15%, 0.48 m, the same four, 13.5, in | dead; 15%, 0.37 m, those and the grille, 21.5, thrown |
+  | sedan into the pole | 42%, 0.43 m, none, -5.5, thrown | 21%, 0.48 m, the grille, 0.0, thrown | 15%, 0.74 m, none, 0.0, thrown |
+  | police car | lives; 96%, 0.34 m, both headlights, 0.2, thrown | dead; 64%, 0.30 m, headlights and bonnet halves, 12.2, thrown | dead; 18%, 0.34 m, grille, headlights, front bonnet, 21.8, thrown |
+  | police car into the pole | 86%, 0.38 m, none, -10.0, thrown | 61%, 0.47 m, none, -9.9, thrown | 50%, 0.37 m, the grille, -0.3, thrown |
+  | motorbike | lives; the headlight, -1.1, the rider thrown, then bitten where they landed | dead; the headlight, -1.1, thrown | dead; tank, bars, headlight, -0.4, thrown |
+  | motorbike into the pole | -0.2, thrown | 4.0, thrown | 32.3, stayed on |
+  | v4 jeep | lives; 100%, 0.05 m, no beam torn, -4.6 | dead; 100%, 0.33 m, 2 torn, -4.0 | dead; 43%, 0.40 m, 2 torn, 9.1 |
+  | v4 jeep into the pole | 100%, 0.29 m, -7.2 | 99%, 0.43 m, -11.4 | 35%, 0.58 m, -12.3 |
+  | its body flung at (sedan, police, bike, v4) | 16, 17, 3, 2 km/h | 27, 29, 11, 11 | 34, 36, 10, 19 |
+
+  Faster: the sedan at 100 (97.6) left with 15%, its driver thrown; at 110 (107.4) it lost over
+  half its speed in a quarter second and blew up (D-30's ram), its driver thrown first and
+  living; the police car the same (16% at 100, blew up at 110); the v4 jeep 35% at 100, 0% and
+  13 beams torn at 110. Into its side: a sedan at 45 (44.1) left it alive (88%, the grille and a
+  headlight); at 60 killed it (82%, the grille, a headlight, a wing). The v4 jeep into its side
+  at 45 left it alive, at 60 killed it (100%, nose 0.32 m).
+- **Knocked, below 50**: a sedan at 40, the bike at 40, the v4 jeep at 40 square on and a sedan
+  at 45 into its side each left it alive and on its feet (none rolled it); told to walk, it
+  walked 4.3 to 4.4 m in 3 s. Shoved over (up at one side of its body) onto its back, it was
+  stood up again by D-38's righting (5 s on its back) and was upright 10 s after the shove.
+- **Shrugs off** (at 2,000 kg; at the old 200 in brackets): a magazine of 12 into its front
+  moved it 0.00 m, its body at most 0.11 m/s (0.00 m, 0.18 m/s); a 30 kg crate at 30 m/s, the
+  wand's full fling, 0.01 m and 0.42 m/s (0.69 m, 4.08 m/s); at 20 m/s, a yeet, 0.00 m and 0.29
+  m/s (0.44 m, 2.80); one dropped from 8 m onto its back 0.00 m and 0.27 m/s (0.03 m, 2.20).
+- **The sword, left as it is**: it cuts nothing off the spider (it is not a zombie or a car); a
+  strike knocks the part along the swing (its mass times 8 m/s, at most 500 N·s). Five across
+  its cephalothorax: 0.00 m, its body at most 0.26 m/s (2.05 m, 3.67 m/s before).
+- **spider3's scramble** (`PLAY_SPIDER_WALK`, kept for comparison) stays at its own weight: at
+  ten times it came within 2.0 m of the player and did not bite in 40 s.
+- **Found: a beam car meets its legs as a wall.** The v4 jeep at 60 flings it at 11 km/h where a
+  sedan flings it at 27, and backs off it at 4.0 km/h (off the pole, 11.4): of the 130 pushes
+  its points handed the spider, oxijolt refused 89 (27,591 of 35,740 N·s), each one that would
+  spin a light leg past Jolt's fastest, and the beam solver drops a refused push. Not changed
+  here: what to do with one changes how every beam car meets everything loose. Whether crates
+  and zombies a beam car hits lose their push the same way is not measured.
+- **A tick**: `spider_hits` (after the step) notes each vehicle's closing speed and asks Jolt
+  what touches its parts only with a vehicle near and fast enough to kill, on a tick a part
+  jolted (over 0.5 m/s). Most and mean a tick: nothing near 22.2 and 8.4 µs; a car parked
+  against it 86.8 and 12.7; a sedan into it at 60, 140.4 and 11.7 (the machine loaded: the hunt
+  test's step 9.30 ms without the spider, 12.25 with it hunting).
+- **For the owner to feel**: whether two tonnes feels heavy and hard (the sedan at 60 is left
+  with less engine than at a pole but rolls on at 13.5 km/h shoving the body, where the pole
+  stops it); the line at 50 km/h of closing speed, and that a leg counts; that even at 40 a
+  sedan's engine is left at 58%; that the bike throws its rider every time and at 40 they land
+  at its feet; that at 110 a sedan blows up on it; the body lying 60 s (two tonnes in the road)
+  and the new one 60 m off; the corpse's legs as they fall (motors off, nothing curls them); the
+  splat.
+- **Not yet**: a beam car's refused pushes (above); hurting it short of killing it; spider3's
+  scramble heavy; hating light, webs, climbing.
+
+## D-52 — The cyber truck: one steel body, an electric motor to all four wheels (2026-11-03)
+
+The owner: "and i want to add a tesla cyber truck (no soft body, just steel unibody, no gears,
+just pure electric power)", and "jeep and cyber truck should be 4wd" (the v4 jeep drives all
+four wheels already, D-46).
+
+- **What it is** (`vehicles/cyber.toml`; "cyber truck" on its placard and in the hints, no badge
+  or name on it): the angular stainless-steel wedge of a pickup, 5.68 m long and 2.0 m wide, one
+  straight line up the bonnet and the windscreen to its peak 1.79 m up over the front seats, one
+  straight line down the roof and the covered bed to the tail, 3,100 kg on 35-inch wheels.
+- **One steel body.** A chassis can now be one rigid body of a side view instead of a box
+  (`[chassis] hull`: a convex outline carried straight across its width, Jolt's convex hull, its
+  centre of mass put where the file says). Its only panels are its seats: nothing of it crumples
+  or comes off, and on the page nothing of it dents. Its frame's centre is on the ground as it
+  stands, so the file's heights are heights above the ground. The page draws it whole over that
+  one body (`play::cyber`, 192 flat faces drawn as a beam car's are, a `poly`): brushed steel,
+  the windscreen and the rear window clear, the side windows tinted, black flares round the
+  arches and along the sills, door seams, the bed cover's seams, small mirrors, a light bar
+  across the nose and one across the tail (lit while driven), a flat cover on each face of each
+  wheel. A paint from the shop goes on its steel.
+- **An electric motor** (`[engine] electric = true`, `power`): 1,250 N·m at the motor from a
+  standstill up to where that meets its 520 kW, the power held above, fading to nothing from
+  0.96 of its top 10,300 rpm; 9 to 1 straight to the wheels, one gear, Jolt's clutch made stiff
+  (`ELECTRIC_CLUTCH`). The game takes the file as it is (`tune`: no over-rev, none of
+  `CAR_TORQUE`). **All four wheels** are driven (`drive = "all"`, half to each axle).
+- **Driving it** (`play::electric`). W gas, S brake (D-42). The paddles pick the way: R or the
+  left button up is drive, at once; C or the right button down is reverse, taken below 2 m/s as
+  every car's reverse is (pressed faster, it waits, and goes in once slow). No neutral, nothing to
+  rev, no clutch, no strain: D-47 and D-49 are an engine's and do not apply. Off the gas it
+  regenerates: the brakes' share that slows it by 1.5 m/s² (`REGEN`), all four wheels evenly as
+  every car's engine braking (D-26), and it holds it once stopped. Reverse gives nothing past
+  30 km/h (`REVERSE_TOP`): with its whole torque backwards it had backed at 51.2 km/h after 2 s.
+  The hint shows "D", or "R · W backs up"; the keys line says what the paddles do.
+- **The page**: an electric motor's sound in place of an engine's, silent standing, a hum and a
+  whine climbing with the motor's speed, louder pulling. Less on the dash: its speed dial only,
+  no rev counter.
+- **Its wheels turn heavier** (`[wheels] inertia`, new, Jolt's 0.9 kg·m² by default, a car's
+  wheel). With a car's wheels the motor spun its wheels up and they caught again tick by tick: on
+  a floor of its own a rim ran up to 107.7 m/s ahead of the ground and 100 km/h took 6.02 s. At
+  5 kg·m², a 35-inch wheel and tyre's: 17.2 m/s at most, 4.43 s (`the_cyber_truck_s_big_wheels`).
+- **Wrecks, fire and explosions as every car's** (D-30, D-49): rammed (more than half a speed
+  over 100 km/h gone in a quarter second) it blows up and its driver dies; shot, its body is all
+  chassis, so a round anywhere on it counts as one in a car's nose, and the twelfth blows it.
+  Blown, it burns at its front motor, drives no more, and the blast kills those near it; its
+  seats stay on (nothing else is there to come off).
+- **Where**: the car lot's eighth bay, the north row's fourth beside the motorbike ("CYBER TRUCK",
+  "one steel body; electric, all four wheels"); F at its placard makes a fresh one; the shop's
+  terminal builds it ("cyber truck").
+- **Measured** (play's `electric` and `cyber` tests; on the 3 km test floor, friction 0.9, as the
+  other cars' figures; the walls are the car lot's crash yard's, someone driving):
+
+  | | cyber truck |
+  |---|---|
+  | W from a standstill: 100 km/h, 150 km/h | 4.55 s, 10.73 s |
+  | after 60 s of W | 182.3 km/h (the motor at most 10,120 rpm) |
+  | S held from 100 km/h | stopped in 2.82 s, 38.4 m |
+  | each wheel's push over the first second of W (front left, front right, rear left, rear right) | 5,348, 5,272, 6,221, 6,226 N (2,380, 2,346, 2,768, 2,771 N·m at the wheel) |
+  | the sedan the same way | -35, -35, 2,370, 2,464 N |
+  | off the gas at 60.1 km/h | 52.4 km/h 1 s later (2.15 m/s², with the damping every body has); stopped by itself 10.1 s after, then held (0.000 m/s 2 s on) |
+  | a paddle down at speed; once slow; 2 s of W; a paddle up, 2 s of W | still drive; reverse; -29.7 km/h; drive, 25.0 km/h |
+  | W 15 s in drive (166 km/h), 10 s more with the paddles mashed, 10 s against the hand brake, 6 s in reverse, 10 s mashed standing | the most strain 0, only ever drive or reverse, never blown |
+  | into the wall at 50 km/h (49.3 as it met it) | stopped in 1 tick, 28 g over three ticks, back off at 0.2 km/h, no piece off, its driver thrown, alive |
+  | the sedan the same (49.5) | stopped in 3 ticks, 29 g, back off at 7.1 km/h, both headlights off, its driver thrown, alive |
+  | into the wall at 130 km/h (129.6) | blew up, its driver dead, no piece off |
+  | 11 rounds into its side; the 12th | standing; blew up, someone 3 m off dead, its 4 seats on |
+  | in its bay after 2 s; F at its placard after it was driven 6.6 m off | 0.00 m from its middle, facing as the bay; the old one gone, the new 0.00 m from the middle |
+  | the terminal's | 0.02 m from the pad, 0.010 m/s, upright |
+
+  In the browser (headless Chromium, the real page, no errors): by it the hint read "F · get in
+  the cyber truck"; in it "D", the speed dial alone on the dash; C at speed left it in drive and
+  it went into reverse once S had it stopped ("R · W backs up"); R put it back in drive.
+- **The other cars are as they were.** On a floor of their own, every vehicle file drives
+  bit-for-bit as before the hull, the motor and the wheels' inertia went into the code (gmat's
+  `the_files_drive_as_they_did`: 4 s of W, 1.5 s braking, where they stand). Across play's tests,
+  53 of the 54 lines of existing cars' figures are the same; the one that moved is the
+  motorbike's roll in neutral after two paddles down, -0.6 km/h then -0.0 km/h now, in a town
+  with one more vehicle in it.
+- **For the owner to feel**: the pull (all its torque from a standstill, silent but for the
+  whine) and its top near 182; how strong the regeneration is off the gas (1.5 m/s²; it stops
+  itself from 60 km/h in about 10 s, and holds); the paddles as drive and reverse; reverse held
+  to 30 km/h; a rigid body against a wall stops dead in a tick, does not bounce, and throws its
+  driver at 50 km/h as the sedan does; that it never dents; with W held the hand brake (the rear
+  wheels' only, as every car's) does not hold it: its front wheels dragged it 119.0 m in 10 s.
+- **Not yet.** Its body meets the world as its outline carried straight across: the greenhouse's
+  slope inward is drawn, not felt. Nothing limits its wheels' spin pulling away (no traction
+  control). The page knows an electric car by its model's name ("cyber") for its sound, its
+  dash and its eye.
+
+## D-53 — The dually: a lifted diesel 4x4 on six tyres with a V-plow; parked cars hold their hand brake (2026-11-03)
+
+The owner: "ready to create some big trucks? i want a big lifted dualie with big tires and a snow
+plow attached that can basically clear a road easily"; asked soft or rigid: "dualie: let's
+actually make this one rigid body, yes v plow, no new keys". He wants his trucks 4WD.
+
+- **What it is** (`vehicles/dually.toml`, a Jolt vehicle like the sedan): a lifted crew-cab
+  pickup with a long bed, 4,059 kg, 53 pieces (a frame of 2,900 kg and 52 panels; the frame
+  carries most of the weight, its centre of mass forward with the engine and the plow,
+  because Jolt springs each wheel for the chassis's own mass). Six tyres of 0.5 m, two each side
+  of the rear axle, all six driven with the front pair (`drive = "all"`). A diesel of 560 N·m in
+  its file, 1,008 as the game drives it (every car pulls 1.8 times its file), idling at 650 rpm
+  and red-lined at 3,300, five gears by hand (D-42); D-47 and D-49 hold as for any car. Rigid:
+  nothing crumples and its engine loses nothing in a crash (`damage` knows only the sedans' and
+  jeeps' corners); its panels tear off as any car's, twelve rounds in its nose or a ram over
+  100 km/h blows it up, and a blast leaves its plow on (`plow` joins the frames and seats that
+  stay). No new keys, nothing new on the HUD.
+- **The plow**: two steel wings 1.8 m long and 1 m tall meeting in a point 1.2 m ahead of the
+  bumper, 3 m across at their ends, swept back 32° and leaning forward 10° at the top (turned
+  about their own length, so the bottom edge stays level): what it meets is pushed forward, out
+  to the side and a little down. Welded to the frame at 2.25 MN (as the game holds panels).
+- **New in the vehicle files** (`gmat::vehicle`; every earlier file is built as before, and
+  each drives as it did to the last digit, `the_files_drive_as_they_did`): `dual` (a second
+  wheel outside each rear one; Jolt's wheels 4 and 5, a differential of their own) and
+  `rear_track`; `front_frequency` (heavier front springs: sprung as the rear, 1.6 Hz, the front
+  springs bottomed and the nose sat 3.0° down, the frame's centre of mass then 0.2 m further
+  forward); `inertia` for the wheels (Jolt's 0.9
+  kg·m² is a car's: under the diesel the wheels spun at 67 km/h with the truck at 10.7, 8.8 kN at
+  the road; at 10, a big tyre on its rim, with the clutch below, 22.5 kN at 0.5 s and 44.3 km/h
+  after 3 s);
+  `clutch` in the gearbox (Jolt's 10 N·m per rad/s slipped the clutch hundreds of rpm and left
+  the engine on its limiter, not pulling); `friction` for a panel (0.6, every panel's, unless
+  given). The game's code reads the driven wheels and their number from the file
+  (`driven_wheels`, `wheel_count`), not from four.
+- **Parked cars hold their hand brake**, as a car a player leaves already did (`spawn_vehicle`).
+  A car broadside to the plow's point rolls along its length freely and rides on one wing: a
+  sedan parked across the truck's line, dead ahead, alone, at 40 km/h was still on the plow
+  after more than 150 m with its brake off; with it on, it went off 2.35 m to the left. Off, the
+  sedan and the police car drove from a standstill exactly as before
+  (`the_cars_drive_as_they_did`); on, each stands its first half second braked before it is
+  driven, and the sedan reached 100 km/h in 9.80 s (9.78 before), topped 154.6 km/h (153.9) and stopped
+  from 100 in 38.4 m (38.2); the police car 7.82 s (7.65), 188.3 km/h (188.3), 38.7 m (38.8).
+- **Measured** (play's tests and the measures beside them in `tests/dually.rs`, the floor 3 km
+  long). Standing it is level (0.02° nose down), its frame 0.86 m up, the plow 0.18 m off the
+  road; braking hard from full gas it dips 1.24° and the plow comes to 0.09 m. Full gas in first,
+  after 0.5 s, the torque at the road: 2,486 N·m each front tyre, 1,253 and 1,276 the inner rear,
+  924 and 732 the outer. 0 to 100 km/h in 20.4 s; 107.5 km/h at the most in 60 s (still in fourth,
+  gaining under 0.2 km/h a second); from 100 km/h S stops it in 44.2 m, 3.25 s. W in neutral: on
+  the red line at 0.37 s, blew 7.0 s later; in first, on it at 2.83 s, blew 7.0 s later; one gear
+  down from the red line, the strain at most 0.29 and back (0.45 after a second on it); two at
+  once, blew at once. Into a wall at 30 km/h, 3.3 g at the most; at 50, 15.8 g; nothing came off
+  either time. In the car lot, after 2 s, 0.05 m from its bay's middle, 0.0° off.
+- **The plow down a street** (`the_dually_plows_a_street`, `plow_options`): three sedans and a
+  police car parked across it 25 m apart (0, 0.7 m to the left, 0.7 m to the right, 0.3 m to the
+  left of the truck's line), then three crates, two barrels, three zombies; the gas held to the
+  speed, the wheel kept to the line. "Cleared" is off to a side of the truck's track when its
+  tail was 20 m past the last of them.
+
+  | | 30 km/h | 40 km/h | 50 km/h | 40, blade friction 0.6 |
+  |---|---|---|---|---|
+  | cars cleared (left, right) | 3 of 4 (2, 1; the police car still on the plow) | 4 of 4 (3, 1) | 4 of 4 (3, 1) | 4 of 4 (4, 0) |
+  | crates, barrels cleared | 1 of 3, 1 of 2 | 3, 2 | 3, 2 | 3, 2 |
+  | zombies aside, apart | 3, 0 | 2 (1 still on the plow), 2 | 2 (1 run over), 3 | 2 (1 run over), 3 |
+  | km/h meeting the first car, least, leaving | 29.4, 20.9, 26.1 | 39.1, 28.3, 39.1 | 48.8, 16.9, 48.6 | 39.1, 8.0, 28.9 |
+  | ticks a wheel stood on something | 0 | 2 (a zombie) | 28 (zombies, their pieces, one more loose thing) | 33 (a sedan, zombies, their pieces) |
+  | the frame's most rise, m | 0.01 | 0.04 | 0.37 | 0.29 |
+
+  No barrel went off and the driver lived in every run. Compared on the same street (D-03): a
+  blade as grippy as a panel (0.6) is the last column; at the 1,800 N·m a file torque of 1,000
+  gives, its wheels climbed onto a sedan at 30 and at 50 km/h. With the cars' brakes off, at 40
+  km/h: blades of friction 0 and 0.6 stopped against the first car and the next, 0.05 got
+  through and climbed onto the police car; and a sedan alone across the line, dead ahead, was
+  carried by every blade tried (frictions 0 to 0.6, upright, leaning back, swept back 45°, with
+  a restitution of 0.5). On Jolt's own wheel inertia and clutch, brakes off, every blade tried
+  stopped against the first car.
+- **On the page**: its own eye, headlights, smoke and fire from its engine bay, "F · get in the
+  dually", and a V8 diesel: eight cylinders firing at rpm/15 (43 a second idling), a rumble an
+  octave under it through a dark low pass, a lumpy lope and a tick of noise each firing.
+- **The car lot**: a bay of its own on the lot's north edge between the floodlights at x 4 and
+  16 (7 m across, 9 m deep, no wheel stop: it is 7.9 m from point to tail), a yellow placard,
+  "DUALLY", and F there brings a fresh one (D-41).
+- **For the owner to feel**: it is slow off the line and tops out near 107 km/h (heavy, and the
+  drag every car has here grows with speed); the plow slows it from 39 to 28 km/h through a car
+  at 40 and it picks up again; at 30 km/h things pile on the plow; zombies hit at 40 and over
+  come apart (the run-over rule, D-24) and their pieces land ahead of it, under its wheels.
+  Whether parked cars should hold their brakes is his call: it changes every parked car shoved
+  by a car, the wand or a blast.
+- **Not yet**: a car sitting exactly on the point with its brake off is carried; the sound and
+  the look have not been seen in a browser; it does not crumple and its engine is never hurt
+  short of blowing.
+
+## D-54 — The world grows round the town: a freight yard with one big warehouse, rough ground for four wheels (2026-11-03)
+
+Asked whether to make the town four copies (six blocks by six) or keep it as downtown and add
+different areas round it, the owner: "town: let's grow not copy. not sure about interiors yet,
+but create one big warehouse with an open interior".
+
+- **How it grew.** The ring highway's four straights are each 200 m longer and its corners
+  exactly as they were (110 m inside radius, 12 degrees, the same easing: every vertex of the
+  four banked surfaces within 0.1 mm of where it stood against its corner's middle). The
+  corners' middles are 163 m out (63), the road's inside edge 273 m from the middle of town
+  (173), the verge between the town and the road 139 m (39): the closed world grew on every
+  side at once, 546 m across inside the road (346). The town's streets run out across the band
+  to the highway as before, but where the outskirts stop them. Chosen over areas outside the
+  wall (ramps over it or an underpass would open the world D-25 closed, and cut the corners'
+  solid fill) and over stretching one side only (the ring keeps the shape every highway test
+  knows, and the north and west sides of the band are kept, bare, for the suburb).
+- **The town is as it was.** Made without the places its print is still the one from before
+  the highway; made with them, everything placed outside the auto shop's block, the car lot
+  and the outskirts is where it was. Its ground body is the size it was too: the band's ground
+  is four boxes round it (`TOWN_GROUND`). One ground the size of the grown world shifted every
+  contact in the town by rounding, and spider3's hunt, a twitchy learned walk, lost its prey
+  (it bit at 15.6 s before; with the big ground it came to 0.7 m and never bit); with the
+  town's ground as it was, its hunt is the same, gap for gap each second, the bite at 15.6 s.
+- **From where you start**: turn round. Your street runs 108 m south out of the town and ends
+  at Dock Road (14 m wide, from the first street to the third); across it, the north gate of a
+  fenced freight yard, the warehouse ahead and to the right, containers to the left. The first
+  and third streets run on south past the yard to the highway. The rough ground is the band's
+  south-east and east: the fourth street ends at its first trailhead (a lamp, and a jeep v1,
+  all four wheels driven, parked facing in), the two southern east streets at two more.
+- **The warehouse** (`city/grow.rs`): 60 by 40 m outside, walls half a metre thick up to the
+  roof deck 11 m up (concrete to 3 m, cladding over), seven steel trusses across it every
+  7.5 m with their bottom chords 8.6 m up, purlins over them, columns at their ends, and
+  nothing on the floor between the walls but the racks. Roll-up door openings 6 m wide and
+  5.5 m high, two on the north side, one east, one south (in at the north, out at the south is
+  a straight drive), hazard-striped frames, the rolled-up doors in their drums over them. Along
+  the south wall a loading dock 1.2 m high, outside (bumpers, three dock doors 3 by 3.2 m, a
+  ramp down to the truck court at its east end) and inside (a platform behind the dock doors,
+  a ramp down to the floor, a rail). Pallet racks along the west wall: five rows of eight bays,
+  beams at 1.7 and 3.4 m. Twelve skylights between the trusses; twelve high-bay lamps hung
+  from the trusses, 9 lit (one buzzing), the rest long dead; lamps on the walls over the doors;
+  a dead neon name over the north doors. The trusses, purlins, columns and racks are static
+  boxes, there to grapple.
+- **The yard**: a chain-link fence (posts every 3 m, rails, wires) with the north gate and an
+  east gate onto the third street by the truck court; paved; 19 shipping containers in three
+  rows east of the warehouse, some two high, a few three; two small sheds by the north gate;
+  three lamps on poles. 109 loose things, made asleep until something touches them: pallets in
+  the racks and stacked on the floor, crates and wrapped bundles of cartons on pallets, drums
+  by the dock's ramp, a few pallets about the court.
+- **The rough ground**: 42,452 m² of it, an L round the highway's south-east corner, in cells
+  of 2 m drawn low-poly and colliding as drawn (a mesh for each surface; at 3,000 places the
+  floor found from above was within 0.000 m of the ground drawn), and solid under it as the
+  banked corners are (prisms on cells of 4 m, each top under every point of the surface over
+  it), so nothing ends up beneath it. A level 1.6 m over the town's ground that it rises to
+  from its edges; hills up to 10 m; a mesa 8.5 m high whose north face is 27.6 degrees at its
+  steepest (8.2 m up over 16.7 m) and its south side 15.1; a creek cut down to 0.25 m with two
+  fords (the first's bed mud, the second's gravel) and dark water over it, drawn, not felt; a mud
+  hole on the track 1.4 m deep; 48 rocks (low ones in the track below the mesa's face, boulders
+  off it); and a dirt track looping through it all past the three trailheads: up the mesa's
+  gentle side and down its face, so the other way round the face is the climb. Elsewhere the
+  track is at most 18.8 degrees over 4 m.
+- **Grip**: the ground's own friction, which Jolt's wheels combine with the tyre's as the square
+  root of the two: packed earth 0.7, dry grass 0.55, the track's loose dirt 0.45, mud 0.12 (the
+  town's ground 0.9, its buildings and kerbs 0.8). The beam jeeps' wheels never read the
+  ground's friction; now on static ground below 0.8 their grip is cut by the square root of the
+  ratio (on mud, to 0.39 of it), and on the town, the highway and anything that moves it is as
+  it was (`gmat::beam::ground_grip`, which reads it through oxijolt's new `BodyRef::friction`).
+- **Measured, driving** (`grow.rs`; a driver held to the line a few metres ahead, holding the
+  speed, easing off the gas near the red line as a driver does when the wheels spin; stuck is
+  under a metre in 5 s):
+
+  | | sedan (rear wheels) | jeep v1 (all four) | jeep v4 (all four, beams) |
+  |---|---|---|---|
+  | up the mesa's 27.6-degree face from standing 3 m short of it, in first | 2.3 m up, slid back to the foot | over the top, 9.4 s | over the top, 8.8 s |
+  | out of the mud hole from standing in its middle | 0.8 m up its side, stuck | out, 11.9 s | out, 12.1 s |
+  | up the mesa's south side along the track | at the top, 12.9 s | | |
+  | a lap of the track at 22 km/h, the easy way round | all 21 marks, 112.4 s | all 21, 110.2 s | 12 of 21, 71.9 s: stopped with its left sill on a rock in the garden below the face |
+  | in at a north door, across the floor, out at the south door | through, 10.4 s | | through, 10.1 s |
+  | up the dock's ramp | onto the dock, 7.3 s | | |
+
+  The sedan makes the lap the easy way on its speed: down into the mud hole and out again,
+  down the face. Stopped in the mud, or facing up the face, it stays. The v4 jeep's sills come
+  down to bumper height (D-46): driven alone through the rock garden on a straight line it
+  stopped too, a rock's top 4 cm under its left sill, its left rear wheel spinning; the sedan's
+  line round the lap missed the rocks that stopped it.
+- **Who starts where**: the zombies, the spider, the parked vehicles and the abandoned cars all
+  start in the town as before (the zombies at most 54 m from its middle along either axis; the
+  spider at (-69, -78), where it stood); the trailhead's jeep is the only vehicle outside it.
+  Nothing else starts in the outskirts. The zombie sources are 165 and 267 m from the
+  warehouse's middle, 180 and 194 m from the nearest of the rough ground and 279 and 294 m from
+  its middle: risen zombies hunt within 300 m, so they can follow you anywhere out there; the
+  horde's 80 m does not reach it.
+- **Cost** (the machine shared with other agents' builds and runs, its load 30 to 60 on 12
+  cores; the server's step and the page's frame times swung with it):
+
+  | | before | grown |
+  |---|---|---|
+  | the server's step, one player in, 20 s: wall clock, least of three, interleaved | 11.73 ms | 10.30 ms |
+  | the same, CPU time of all its threads in the process (seven tries each, three of them with glibc's mmap threshold fixed) | 7.30 to 7.58 ms | 6.28 to 6.58 ms |
+  | and in the kernel | 1.38 to 1.82 ms | 0.23 to 0.53 ms |
+  | bodies in Jolt; awake, on average | 4,223; 968 | 5,243; 992 |
+  | live objects | 1,292 | 1,428 |
+  | solid parts made (the server's count, a hull each) | 5,065 | 11,095 |
+  | the city, sent once to each player | 2,032 kB | 2,976 kB |
+  | a full snapshot; then what moved, 10 s | 42.1 kB; 117.9 kB/s | 46.2 kB; 120.5 kB/s |
+  | lights | 309 | 348 |
+  | the page: the city's triangles | 190,568 | 266,362 |
+  | draw calls a frame, the whole town from above | 1,887 to 1,916 | 2,029 to 2,058 |
+  | draw calls in the warehouse (before: open ground there) | 96 to 97 | 205 to 211 |
+  | draw calls at the first trailhead | 96 to 97 | 111 to 112 |
+  | the frame's own time (CPU side), the whole town from above, least of three or four | 22.4 ms | 20.5 ms |
+
+  The step costs no more: the grown world has 1,020 more bodies, 24 more awake (the
+  trailhead's jeep never sleeps, as no car does), and its CPU per step came out lower, which is
+  not less work but Jolt's worker threads waiting less (in one traced run each, 74,960
+  `sched_yield` calls before against 19,218, the same number of futex calls); I did not find
+  why. Wall-clock times on this machine swung with its load (a build of the town as it was read
+  3.54 ms a step at 00:39, the load at 12), and so did the page's frame times (the grown page's same
+  view read 20.5 to 110 ms): neither can tell a difference this size. Measured headless in
+  Chromium on the RTX 3090; the page's frame on a player's machine was not measured.
+
+- **For the owner to feel**: the drive out from the start to the yard and to the trailhead,
+  and whether the band feels like more world or more empty ground (the north and west are bare
+  dirt with the streets running out to the highway, kept for the suburb); the warehouse's size
+  and its dark (nine lamps); driving in and out of its doors, and through the racks' aisles on
+  foot; the off-road: a sedan stalling on the mesa's face and in the mud hole where the jeeps
+  climb out, the fords, the track's length, how slippery mud and loose dirt are; whether the
+  highway's lap, now about 2 km round its inside edge, is too long or right.
+- **Not yet**: the suburb (the north and west of the band). The other buildings' insides. Mud
+  is only slippery: no sinking, no drag, no ruts left; water is drawn, not felt. The racks
+  are static: a car hitting one stops dead, and what is on it wakes only when touched itself.
+  The roll-up doors are openings, open for good. The v4 jeep hangs its sills on the rock
+  garden's taller rocks (it may want more clearance, or the garden lower rocks: for the owner).
+  The trailhead's jeep is a v1 (a Jolt car; a beam car standing costs every tick); the v4 is in
+  the lot. A zombie's learned body counts only the town's ground body as ground, as it does
+  every kerb and the highway (unchanged).
+
 ## D-55 — The horde's variety from what was already trained: every walk measured, a lost arm crawls (2026-11-03)
 
 The owner: "i want to be sure we include all those other interesting zombie trainings
@@ -1820,3 +2303,371 @@ records (`policies/city-zombie/brain.toml`).
   crawl (3 of 8 went over 1 m, D-15's parked work). Another kind losing an arm: not measured. The
   Quake-style zombie: 0 of 16 at the kerb on either walk, no hand-over rounds. No zombie
   runs in the game: whether some should is the owner's call.
+
+## D-56 — A wall never holds you up; the wand's line catches what it cannot lift, and drags you (2026-11-03)
+
+The owner, asked about getting stuck partway up a wall (D-50's "Found, not changed"): "yes let's
+fix getting stuck in the wall, i saw that while playing a few times". Asked what a press at a car
+too heavy for the wand to lift should do (D-50's "Not on a car"): "yes, if you can't lift the
+car, then it should catch and drag you".
+
+- **A wall is not ground.** Jolt's character reports steep ground when what it touches is
+  steeper than its 50 degree slope (a wall, a steep face), and the walk counted that as standing:
+  friction, no fall, and a jump off it. D-50 made it air on the wand's line; now it is air for
+  everyone. Only ground you could stand on (Jolt's `OnGround`) holds you; the body's pose on
+  the page goes by the same rule. Measured (`crates/play/src/footing.rs`, the open spot south of
+  the car lot, static walls and faces set there):
+
+  | | before | after |
+  |---|---|---|
+  | let go 3 m up, 5 cm off a wall, W held into it, 2 s | 2.98 m up at the end, still for 1.95 s | on the floor at 0.57 s (W not held: 0.57 s) |
+  | the same from 6 m up | 5.98 m up, still for 1.95 s | on the floor at 0.78 s (0.78 s) |
+  | a running jump into a wall 5.3 m off, W held, 4 s | held 1.21 m up for 3.05 s | back on the floor; at most 1.21 m up |
+  | the same with Space held (a hop the tick you land) | climbed the 15 m wall to 11.57 m | at most 1.21 m up |
+  | let go on a 55 degree face, 3 s, W held up it or not | stood on it 4.06 m up (W held: 4.07), still for 2.98 s | on the floor at 0.78 s |
+  | a 70 degree face | stood on it 4.54 m up | on the floor at 0.73 s |
+  | a 40 degree face (you can stand on it) | stood on it 3.74 m up | the same |
+
+  Nothing else moved, every number to the printed digit before and after (walking; running):
+  up the town's kerb (0.15 m) square on 1.32 s; 0.77 s, at 30 degrees 1.52; 0.87, down it 1.30;
+  0.75; up a jump ramp and off its lip 3.13; 1.78 (rising 1.30 m); up the warehouse dock's ramp
+  onto the dock (1.20 m) 6.00; 3.40; up the mesa's north face 4.57; 2.58 (8.04 m); through the
+  rock garden 6.48; 3.70; the track's first 23 m 5.15; 2.92; across the rough ground off the
+  track 9.57; 5.40; a step of 0.15, 0.3, 0.4 or 0.45 m 1.08; 0.63, and eight 0.18 m stairs
+  1.55; 0.88 (the town has no stairs: these are boxes); none slowed under 0.3 m/s. Set down on
+  each of the outskirts' 48 rocks, all 48 held you 3 s (18 of 18 under 0.5 m); walked at each
+  from 2 m off, 12 had you on top after 2 s. On a sedan's roof and on a crate, still 3 s: moved
+  0.000 m. At a ledge 1.2 m up, standing with your middle 0 or 0.1 m past its edge you stay, 0.2
+  m or more you fall; walked at it with W let go 1 m short, you stop 0.52 m short. The bunny hop
+  the same (running 8.0 m/s, hopping and strafing 24.0, its ceiling), and D-50's line tests
+  print what they did, figure for figure.
+- **What the wand cannot lift catches its line.** The wand lifts at most 1,500 kg
+  (`BEAM_MOST`). What it would lift, measured (a car's chassis and the panels still on it): the
+  motorbike 170 kg, the v3 jeep 1,108, the v2 1,118, the jeep 1,164, the sedan 1,207, the police
+  car 1,213, the v4 1,322; the spider 2,000, the cyber truck 3,100, the dually 4,059. Both beam
+  cars are under the lift (a test fails if one goes over). A press of the wand at a dynamic thing
+  heavier than that latches the line to a point fixed on it, in its own frame, at any face (no
+  floor rule: you aimed at it). The spider counts whole (its legs are jointed to it): before
+  this the wand took the part it caught (its body alone is 600 kg, under the lift); now it is a
+  line. The rest is D-50's line: only a press, a full hand takes none, the wheel reels it.
+- **The rod on a thing that moves.** Where it holds goes with the thing every tick. The rod's
+  numbers are gmgof's, unchanged, but counted against that point: your speed along the line is
+  yours less the point's (on the world, a still point, exactly as before). The snag (6 m past
+  its length) lets go only while you go away from the point faster than 1 m/s, not from where it
+  was. And what pulls you pulls the thing back: the rod's change to your speed times your 80 kg,
+  the other way, at the point. Your share of each pull is the thing's mass over both (the
+  dually 0.981, the cyber truck 0.975), the rest moves it. On the dually standing in neutral
+  without its brake, 10 notches in on a line to its tail: it rolled 1.278 m toward you in 3 s,
+  at most 0.620 m/s (left alone, 0.000 m); you went 5.53 m toward it.
+- **Driving off** (`grapple::in_game::heavy`; a floor of its own 300 m up, a driver flooring it
+  from rest to the speed and holding it 4 s, up a gear near the red line; you on a line to its
+  tail from 6 m behind; at most 40 s):
+
+  | | the dually | the cyber truck |
+  |---|---|---|
+  | alone: to 30, 60, 100 km/h | 1.9 s, 5.0 s, never (96.3 km/h at most, this driver) | 1.2 s, 2.4 s, 4.7 s |
+  | you standing on its line: to 30 | 2.2 s, stretched 0.13 m | 1.3 s, 0.14 m |
+  | to 60 | never: 56.3 km/h at most, 0.25 m | 3.2 s, 0.27 m |
+  | to 100 | never: 57.2 at most, 0.25 m | never: 95.3 at most, 0.43 m |
+
+  In all 18 runs (standing, running after it with W and Shift, and let go 3 m up behind it with
+  the line taken in the air) the line held, you ended going within 0.1 km/h of the truck, on
+  the ground 86 to 100% of the time it moved, your feet never off the floor (bar the 3 m start):
+  dragged, not flung, never snapped. The comparison D-03 asks for, the same rod counted against
+  the ground instead of the point: behind the dually (never past 57.2 km/h) and the cyber truck
+  at 30 and 60 it held, stretched 1.51 to 3.02 m; at 100 the cyber truck outran its 22 m/s and
+  it let go at 4.32 to 4.58 s, the truck at 79.6 to 79.8 km/h, stretched up to 5.67 m. Against
+  the point is chosen: a rod's pull goes by how its ends move against each other, and the owner
+  asked to be dragged.
+- **Found, not changed: your feet brake the truck.** Dragged along the ground you are still a
+  walker, and the walk's friction (D-26, Quake's: 6 a second of your speed) is what the rod pulls
+  against, so the truck pays it: the dually dragging you tops out at 57.2 km/h (96.3 alone), the
+  cyber truck at 95.3 (101.0). Measured, not shipped: dragged faster than you run (8 m/s), your
+  feet sliding at half your weight instead (10 m/s² at the walk's 20): the dually reached 60 in
+  5.6 s and 88.1 at most, the cyber truck 60 in 2.6 s and 96.0 at most, the line held in all 18.
+  For the owner.
+- **Let go** as any line: the button, another tool, getting into a car (each measured on a truck),
+  dying and being thrown (D-50's). The thing taken out of the world drops it (a despawned dually,
+  the tick after), and so does the thing put somewhere else: where it holds jumping more than
+  1 m in a tick beyond what its speed carries it (`JUMPED`; the spider put 50 m off, as its
+  respawn does).
+- **On every page.** Each snapshot sends where the line holds from the thing's pose after the
+  step: driven 1 s, the dually's point and the snapshot's agreed to the printed digit, 2.12 m
+  from where it took hold. The page puts that point between snapshots as it puts the bodies
+  (read in the page's code and its script checked, not seen in a browser). No new HUD, no new
+  keys.
+- **For the owner to feel**: sliding down a wall instead of sticking (no more wall-hop climbing,
+  no standing on a face steeper than 50 degrees); a press at the dually, the cyber truck or the
+  spider; being dragged on your feet at the end of a rod that holds its length (you go exactly as
+  fast as the truck); how much you slow a truck (above); the spider no longer lifted by its
+  parts.
+- **Not yet.** Dragged at speed you stay on your feet and nothing hurts. The line passes through
+  what comes between. The line as a rope rather than a rod is not explored here. The hands
+  catch nothing heavy.
+
+## D-57 — Only its body kills the spider; a car at speed or the sword takes off a leg, and it walks on what it has (2026-11-03)
+
+The owner: "for the spider, i don't think clipping a leg with the car should kill it, just the
+main body. but should it remove the leg? or just bonk the spider? i'm wondering if the sword
+should be able to take off a leg though". Recommended to him and built (the car's part a
+one-line switch in case he would rather it only bonk): a car takes a leg off only at the speed
+that kills, slower the leg is knocked about by the physics as before; the sword takes a leg off.
+Legs here: L1 to L4 its left side front to back (`lab::spider` legs 0 to 3), R1 to R4 its right.
+
+- **Only the body kills.** A vehicle closing at `KILL_KMH` (50 km/h, measured as D-51 has it:
+  its velocity less the spider's along the line between their middles, the most of the last 8
+  ticks) kills it only when what it meets is the cephalothorax or the abdomen.
+- **A car that fast takes off the leg it meets** (`CAR_TAKES_LEGS`; `false` and a car never
+  takes one), at the joint above the part it met nearest the body: that part and all below it
+  come off. Chosen over always at the hip: it is the sword's rule and a zombie's cut, and what
+  was met is what breaks. In the crash table below the cars took 77 legs, 66 at the hip (they
+  meet the coxae first) and 11 at the femur's root; the sedan passing beside it took knees too
+  (below). Slower, nothing comes off: a sedan at 40 and 45, the bike and the v4 jeep at 40 left
+  it whole and walking 4.3 to 4.4 m in 3 s after, as in D-51.
+- **The sword takes off the leg its blade passes through**, at that part, as it cuts a zombie's
+  (`blade_on_spider`, one hook in `strike`). It never kills it and does no more to its body than
+  before: five strikes across the cephalothorax moved it 0.00 m, its body at most 0.26 m/s.
+  Stood 0.75 m past a foot and waved at a femur or a tibia, each leg came off on the first wave,
+  five legs of five (a wave 0.3 rad either way at L1's femur, R2's tibia, L3's femur, R4's
+  tibia; a full one, 0.8, at L2's tibia); the wave at L3's femur took L4's femur with it. With
+  L1 to L4 and R2 and R4 cut so, it sat with its body 0.27 m up.
+- **A leg off is loose** (`lab::spider::Spider::sever`): its hinge to what it hung from is
+  removed and the joints below it go limp; it meets the world and cars but not its own spider
+  (one collision group, as its parts never met each other), and its own hinges' limits keep it
+  bent as a leg (lying, its femur and tibia stand clear of the ground). It lies where it fell
+  until the spider is gone: when a dead one goes, the same bodies are put back in its standing
+  pose and the hinges made again (`Spider::mend`), so the new one stands on all eight (a player
+  holding a leg lets go). Measured: run down into its side at 60 (L1 to L4 off), R2 and R3 then
+  cut from the corpse with the sword; 60 s on the new one, 2 s later, stood 0.66 m up, upright,
+  bent 0.7 degrees at most off its hinges, each foot within 0.184 m of its rest place, and
+  walked 4.7 m in 3 s when told. A zombie's cut pieces go oldest first past 30 (`REMAINS_MOST`);
+  a spider's are at most eight legs and go with it. The page hears and sees a leg come off
+  ("sever": its shell cracking, a short wet spurt, a shriek; a spurt of the yellow-green ichor
+  of D-51's splat along the cut with bits of shell, the screen shaken a little within 6 m, the
+  blade's flash for whoever cut it). No HUD.
+- **It walks on what it has.** Its policy runs as trained (D-08). For a leg that is gone, what
+  Jolt says of those bodies is a loose part's, so the policy is told something else for each
+  missing joint and foot (`StandIn`, `Spider::stand_in`): the middle of the joint's travel,
+  still, the foot on the ground (`Zeros`); the walk's own targets, moving as the walk moves, the
+  foot where the walk puts it against the body as it is (`Walk`); or the angles it had when it
+  came off, still (`Last`). The hunt (D-51's: the town, seed 1987, a player standing 20 m off,
+  40 s at most; the whole spider's gaps 20.0, 18.7, 15.8, 12.8, 9.8, 7.0, 4.6, 2.5 m and the
+  bite at 7.68 s, to the digit as in D-51, under each), legs off at the hip as it stood there
+  first:
+
+  | legs off | `Walk`: bitten at (body up, mean) | `Zeros` | `Last` |
+  |---|---|---|---|
+  | none | 7.68 s (0.65 m) | 7.68 s | 7.68 s |
+  | L1 | 7.53 s (0.64) | 7.10 s | 7.30 s |
+  | R3 | 7.20 s (0.65) | 7.23 s | 7.18 s |
+  | L1 L2 | 11.07 s (0.59) | 32.78 s (on its back once, stood up again) | no; 2.0 m at 40 s, on its back once |
+  | L1 R1 | 15.18 s (0.49) | 16.68 s | 27.82 s |
+  | L1 L2 L3 | no; 17.4 m at 40 s (0.27) | no; 17.7 m | no; 17.8 m |
+  | L1 L2 R1 | 34.0 s (0.31) | no; 10.7 m | no; 4.5 m |
+  | L1 L2 L3 L4 | no; 19.3 m (0.28) | no; 19.6 m | no; 20.0 m |
+  | L1 L2 R1 R2 | no; 20.9 m, backing off (0.27) | no; 21.8 m | no; 21.5 m |
+  | L1 L3 R2 R4 (half its tetrapod) | 14.0 s (0.63) | 13.8 s | 12.25 s |
+
+  `Walk` bit in 7 of 10, `Zeros` 6, `Last` 5, and with two off one side `Walk` alone kept it off
+  its back: the town's spider is told the walk's targets (`STAND_IN`). More with `Walk`: L4 R4
+  10.73 s; three of a tetrapod's halves, L1 L3 R2 11.42 s and L2 R1 R3 13.23 s; L1 R2 R3 12.62
+  s; L3 L4 R4 came within 1.4 m and did not bite in 40 s (its body 0.52 m up). Cut at the
+  femur's root instead of the hip (the coxa left on) and at the knee (coxa and femur left), with
+  `Walk`: L1 7.38 and 7.52 s; L1 L2 no (2.1 and 8.4 m at 40 s); L1 R1 20.1 s and no (1.6 m); L1
+  L2 R1 no (12.8, 10.2 m); L1 L2 L3 no (17.1, 16.9 m). Stumps did not help it walk: no stump set
+  bit where the same legs off at the hip did not; one off, they bit as soon (7.38 and 7.52 s
+  against 7.53), and the three sets of two or three that bit cut at the hip bit later or never.
+- **Where it cannot.** Three or four off on one side, or the front four, and its body is on the
+  ground (0.27 to 0.28 m up on average, the least 0.22 to 0.24) and it gains under 3 m in 40 s,
+  or backs off. One or two off it hunts, slower with two. Three off, it bit with L1 L3 R2, L2 R1
+  R3 or L1 R2 R3 off (11.42 to 13.23 s), slowly with L1 L2 R1 (34.0 s), not with L1 L2 L3 or L3
+  L4 R4. Four off, it bit only with one whole half of its tetrapod gone (L1 L3 R2 R4: carried on
+  the other four's strokes, its body 0.63 m up on average and 0.20 at the least). No death for
+  too few legs: it lives so until killed. A walk for those would need training: a round as
+  D-48's (two 120-minute runs side by side, about 19M samples each, then the selection on the
+  course), the environment cutting legs at random (it has `sever` and the stand-ins now; the
+  knob for it is not written), and a new comparison against these tables.
+- **Found, and changed: a beam car's presses were read only on a tick a leg jolted.** The v4
+  jeep into its side at 80 left it whole and alive (3 beams torn, backed off at 4.7 km/h): Jolt
+  refuses most of a beam car's presses on a leg (D-51's wall), so nothing jolted and nothing was
+  asked. A beam car's presses cost nothing to read, so they are read every tick it is near and
+  fast enough. Jolt's cars are still asked only on a jolt. After it, the v4 jeep into its side
+  at 60 and 80 takes L2 and L3 at the femur's root and stops against what is left of them, its
+  body flung at 1 km/h, alive: nothing of the jeep pressed its body that fast. Square on it
+  kills at 60 and 80.
+- **The crash table again** (play's `spider_crash_table`, `SPIDER_BOTH=1`; as D-51's: someone
+  driving, in neutral, square into it standing, or into its left side; engine, crush, pieces
+  lost (a rider's pieces left out), the car's speed 1 s after the hit began, the driver. The
+  dually and the cyber truck are rigid: neither crushes, loses a piece or its engine in any of
+  these. The speed at the hit, square on: 38.9, 58.4, 78.1 km/h the sedan and police car; 38.3,
+  57.8, 76.8 the bike; 39.1, 59.3, 79.4 the v4 jeep; 57.3, 77.4 the dually; 58.6, 78.1 the cyber
+  truck. Into its side, in that order: 39.2, 58.8, 78.3; 38.3, 57.8, 76.9; 39.7, 59.6, 79.4;
+  58.5, 77.6; 58.7, 78.3):
+
+  | square on | 40 km/h | 60 | 80 |
+  |---|---|---|---|
+  | sedan | lives, no leg off; 58%, 0.42 m, both headlights and bonnet halves, 0.0 km/h, in | dead; L1 L2 R1 R2 at the hip; 15%, 0.51 m, the same four, 13.8, in | dead; L1 R1 at the hip, L2 R2 at the femur; 15%, 0.50 m, those, the grille and a pillar, 26.8, in |
+  | police car | lives; 95%, 0.33 m, both headlights, 0.3, thrown | dead; L1 L2 R1 R2 at the hip; 61%, 0.30 m, headlights and bonnet halves, 7.8, thrown | dead; L1 R1 at the hip, L2 R2 at the femur; 18%, 0.34 m, grille, headlights, front bonnet, 22.3, thrown |
+  | motorbike | lives; the headlight, -1.1, the rider thrown and bitten | dead; L1 at the hip; the headlight, -0.2, thrown | dead; L1 L2 L3 at the hip; the tank, -0.1, thrown |
+  | v4 jeep | lives; 100%, 0.05 m, no beam torn, -4.6, in | dead; L1 R1 at the hip; 86%, 0.38 m, 14 torn, -4.8, in | dead; L1 R1 at the hip; 40%, 0.41 m, 13 torn, 12.7, in |
+  | dually | | dead; L1 R1 at the hip; 29.1, in | dead; L1 R1 at the hip; 42.1, thrown |
+  | cyber truck | | dead; L1 L2 R1 R2 at the hip; 25.8, thrown | dead; L1 R1 at the hip, L2 R2 at the femur; 34.7, thrown |
+
+  | into its side | 40 km/h | 60 | 80 |
+  |---|---|---|---|
+  | sedan | lives; 90%, 0.26 m, the grille and a headlight, 0.9, in | dead; L1 to L4 at the hip; 46%, 0.47 m, both headlights, 13.0, in | dead; L1 to L4 at the hip; 23%, 0.46 m, bumper, grille, both headlights, 16.1, thrown |
+  | police car | lives; 99%, 0.18 m, a headlight, 3.0, in | dead; L1 to L4 at the hip; 91%, 0.29 m, both headlights, 7.3, thrown | dead; L1 to L4 at the hip; 68%, 0.32 m, grille and both headlights, 17.6, thrown |
+  | motorbike | lives; the bars, -1.7, thrown | lives; L2 L3 at the hip; bars and headlight, 0.0, the rider thrown and bitten | dead; L2 L3 L4 at the hip; the headlight, 0.3, thrown |
+  | v4 jeep | lives; 100%, 0.18 m, -3.5, in | lives; L2 L3 at the femur; 100%, 0.30 m, none torn, -0.6, in | lives; L2 L3 at the femur; 100%, 0.35 m, 7 torn, -4.5, in |
+  | dually | | dead; L1 at the femur, L2 L3 L4 at the hip; 28.2, in | dead; L1 to L4 at the hip; 40.2, in |
+  | cyber truck | | dead; L1 to L4 at the hip; 19.5, in | dead; L1 to L4 at the hip; 36.4, thrown |
+
+  Its body flung at, square on at 60 and 80: the dually 42 and 56 km/h, the cyber truck 36 and
+  50, the sedan 29 and 32. ("Thrown": out of the seat at 3 s, on their feet or not.)
+- **How often square on at 60 reaches the body** (`spider_reach_table`): the sedan's line moved
+  across it from 2.5 m to its left to 2.5 m to its right by quarter metres, 21 runs: its body
+  met and it was killed on 11 (every line within 1.25 m of its middle), only legs on 10 (two or
+  three, on the side it passed: at 1.5 m L1 L2 L3 at the hip, past 2 m two tibiae at the knee).
+  Straight at its middle every car above at 60 and 80 met its body.
+- **Filmed** (`demo/scenarios`, on the lab page): `spider6-three-short-side`, L1 L3 R2 off
+  before it starts, from beside it as it hunts you (bitten 14.8 s after the film begins), and
+  `spider6-three-short-one-side`, L1 L2 L3 off (it did not bite within the film's 30 s). The
+  recorder takes for the spider only what stands over its ground (`parts_above`) and follows the
+  middle of what is within 1.8 m of it (`cluster`), so the legs it left lying are not counted
+  once it walks off them. `PLAY_SPIDER_LEGS_OFF` (legs by number) starts the town's spider
+  without them.
+- **For the owner to feel**: whether a leg off at 50 km/h is right where a slower car only
+  knocks it (`CAR_TAKES_LEGS`); a car passing a metre and a half off its middle at 60 leaving it
+  alive without three legs of one side, on which it cannot walk; the sword taking a leg on the
+  first wave, and a wave taking two; the sever's crack and spurt; a spider on five legs (the
+  films); its legs lying in the road until it is gone; the v4 jeep's side hit no longer killing
+  it.
+- **Not yet**: a walk trained for missing legs; hurting it short of killing (a leg off is the
+  only wound); the beam car's refused presses (D-51), which now cost the v4 jeep its side kill;
+  a living spider's cut legs lie until it dies and goes (nothing else clears them).
+
+## D-58 — The wand's line is a rope that goes stiff reeling out; dragged, your feet slide (2026-11-03)
+
+The owner: "can we look into making the line like a rope instead of a fixed straight line? that
+would mess up the grav wand for lifting and the ground boost though, so i'm not sure". Lifting
+with the wand is its own code and is untouched. The rod's push is what launches you off the
+floor (the ground boost), and a rope cannot push; so three lines, measured side by side below.
+Shown them, the owner: "yes i love the idea of the rope that goes stiff when reeling it out!
+let's give that a try!" The hybrid is the game's line; `PLAY_LINE=rod` or `rope` gives a server
+the others. No new keys, no new HUD.
+
+- **The rope** pulls only when taut (stretched to its length), never pushes, and goes slack
+  nearer than its length: no force at all. Taut it pulls as the rod does (the same 6, 22 and
+  0.35), but only ever toward where it holds. It bends round the static world's corners: when
+  the world comes between its last bend (or where it holds) and your hand, the bend goes where
+  it first came between over your hand's last tick (ten halvings of that tick), 5 cm off the
+  face it met (`BEND_OFF`); it unbends when you go back past straight at that bend and nothing
+  is between. Its length runs along its bends, its pull along its last stretch; on a thing
+  (D-56) the pull back on the thing is along its first stretch. At most 8 bends; it does not
+  bend round things that move (a truck, the spider).
+- **The hybrid** is the rope, except while the wheel reels it out (and a quarter second after
+  the last notch out, `PUSH_TICKS`) on a line with no bends: then it pushes as the rod does.
+- **The snapshot** gains a section after the lines: each line's player, what it is, its length
+  and its bends, then that section's length, so a page that reads only as far as the lines
+  reads it as before. The page draws a line along its bends to where it holds, and a slack
+  rope's last stretch sagging (a parabola as long as what is left of it, lying on the ground
+  under you where it would go lower).
+- **Measured** (`grapple::in_game::kinds`; D-50's scenes south of the car lot, the same code
+  with only the server's setting changed):
+
+  | | rod | rope | hybrid |
+  |---|---|---|---|
+  | floor below, 10 notches out (1.62 to 7.62 m): feet at 1 s; at most, when | 5.87 m; 5.91 m at 1.23 s | 0.00 m: no launch | 5.95 m; 5.99 m at 1.07 s |
+  | the same: of 6 s, over 1 m up | 3.67 s | 0 s | 2.03 s |
+  | ceiling 7 m up, 6 notches in (5.39 to 1.79 m): feet 3 m up at | 0.50 s | 0.47 s | 0.47 s |
+  | the same: hanging after 4 s; up and down in its last second | 3.55 m; 0.02 m | 3.92 m; 0.54 m | 3.92 m; 0.54 m |
+  | then 6 notches out: feet 0.5 s on; slack, of 2 s | 0.46 m; 0.68 s | 2.25 m; 0.83 s | 0.62 m; 0.63 s |
+  | wall, 12 m up and 8 m along, reeled to 9.71 m: either side, last 5 s; turning back every; fastest | 6.11 m; 3.82 s; 5.64 m/s | 5.57 m; 3.80 s; 8.66 m/s | the rope's |
+  | the same, pumped with A and D: over the top at; fastest | 7.30 s; 13.15 m/s | 7.05 s; 15.12 m/s | the rope's |
+  | the cyber truck off to 60 km/h, you standing on its line: there in; stretched at most | 3.18 s; 0.27 m | 3.20 s; 0.27 m | 3.20 s; 0.27 m |
+  | the dually the same: at most | 56.3 km/h | 56.3 km/h | 56.3 km/h |
+
+  The rope pushes nothing, so the floor gives no launch; the hybrid launches as the rod does
+  (higher, 5.99 m against 5.91) but then lets you fall where the rod held you up on it (over
+  1 m up 2.03 s against 3.67). Reeled in, a rope overshoots into slack and falls back: still
+  bobbing 0.54 m after 4 s where the rod hangs still. Its swings start faster (the reel-in is not
+  held back on the slack side). Dragged behind a truck it is taut throughout: the same as the
+  rod, the line held, you on the ground at the truck's speed.
+- **Round a corner** (a building 10 by 10 m and 15 m high, the line latched on its north face
+  4 m from its west edge at hand height and given 14 m; walked west past the edge, south
+  behind the face, then back): the rod passes through the building, as it always has. The rope
+  and the hybrid each bent once, 0.050 m from the edge at hand height, went 76.3 degrees round
+  it (4.00 m of the 14.00 along the bend), and the snapshot carried the bend; walked back, each
+  unbent with you 2.00 m west of the edge and 0.18 m in front of the face (it lies straight
+  0.05 m in front), and had no bend after.
+- **The cost**: the look for what comes between, a ray from the last bend to your hand, 0.6 us
+  a tick with no bend, 0.6 to 0.7 us with one, and 9.6 to
+  10.0 us the tick it bends (ten halvings); a whole game tick in the same test ran 3,446 to
+  3,890 us. The rod looks for nothing.
+- **On a page** (headless Chromium against a server of this build with `PLAY_LINE=rope`, port
+  8094): a line taken on the auto shop's wall 19.01 m off, then 8 notches out to 23.81 m; the
+  page read it as a rope and its lengths from the snapshots, with no page errors, and drew it
+  drooping to the ground and back up to the wall. A bend was not seen on the page (the walk
+  there found nothing to bend round); its bytes are checked in the test above.
+- **The spider with a leg off** (D-57): the wand counts what came off and what is left
+  separately: a leg off is 100 kg (the wand lifts it), the spider left 1,900 kg (a line).
+- **Dragged, your feet slide** (D-56's "your feet brake the truck"; the owner: "i think
+  getting pulled by a truck means slight slow down, but not 96->57. maybe 5-10%"). On a line to
+  a thing, dragged over the ground faster than you run (8 m/s), the ground takes half your
+  weight's worth off your speed (`SLIDE`, 10 m/s² at the walk's 20) instead of the walk's
+  friction; slower, or on the world, the walk is as it was. D-56's 18 drives again with the
+  hybrid and the slide: the line held in all; the dually dragging you tops out at 88.1 km/h
+  (96.3 alone, 8.5% off), the cyber truck at 95.9 to 96.0 (101.0 alone, 5.0% off); to 60 the
+  dually took 5.3 to 5.6 s (5.0 alone), the cyber truck 2.5 to 2.6 (2.4). You went at the
+  truck's speed at the end within 0.1 km/h, but for running after one at 30 km/h with the rope
+  slack (1.8 and 3.3 km/h behind), on the ground 93 to 100% of the time it moved.
+- **For the owner to feel**: the hybrid (the floor still launches you, but then lets you fall
+  where the rod held you up on it); the rope's slack and its bob when you hang from it; going
+  round a building's corner on a line; a slack line drawn sagging; being dragged by a truck
+  now that it barely slows (`PLAY_LINE=rod` or `rope` to compare).
+- **Not yet.** A rope's bends round things that move; its stretch to where it holds bending
+  when the thing it holds moves behind something; the rope does not lose its bob (nothing
+  damps it when it goes slack); bends seen on a page.
+
+## D-59 — A wall jump: beside a wall, on the ground or in the air, a jump goes higher and away (2026-11-03)
+
+The owner: "let's add wall jump, if you are alongside a wall, even above ground, and hit jump,
+it should jump even higher (but away from the wall somewhat)".
+
+- **The rule** (`crates/play/src/footing.rs`). A press of jump (not jump held: the hop Space
+  held gives, D-26, is not a wall jump) with a wall beside you, on the ground or in the air,
+  sends you up at 9 m/s (`WALL_JUMP`; a jump is 6.8) and away from the wall at 4 m/s
+  (`WALL_PUSH`), at least: what you already have up or away is kept, not added to, so presses
+  do not stack. A wall is a face of the static world steeper than 50 degrees (the steep ground
+  D-56 counts as air), its face within 0.3 m of your side (`WALL_REACH`), found by 16 rays round
+  you at 0.5 and 1.3 m up, cast only on the tick you press. Cars, the spider and anything else
+  that moves are not walls. On the wand's line the walk's own rules hold: the line's lighter
+  fall and its pull act on the kick as on any speed.
+- **Measured** (the wall south of the car lot, as D-56's; your feet over the floor):
+
+  | | at most up | out from the wall then; landed |
+  |---|---|---|
+  | a jump in the open | 1.21 m | down at 0.70 s |
+  | beside the wall on the ground, its face 0.05 m from your side | 2.10 m | 1.85 m; 3.72 m out at 0.92 s |
+  | the same, 0.25 m from your side | 2.10 m | 2.05 m; 3.92 m out |
+  | the same, 0.35 m: out of reach, a plain jump | 1.21 m | |
+  | falling past 3 m up 0.05 m off it, pressed then | 5.04 m | 1.85 m; back at 3 m 3.72 m out |
+
+- **Climbing.** One wall, W held into it, jump pressed ten times a second for 5 s: at most
+  3.29 m up, and back on the floor between (the push takes you out of reach). An alley of two walls 2 m apart, the same without keys: up to the walls'
+  top, 30 m, in 5 s (29.99 m); 3 m apart, 16.54 m in 5 s. Between two walls it climbs for as
+  long as the walls go. A limit, proposed for the owner and not built: each wall jump before
+  you land again kicks up less than the last (say 0.7 of it), or at most two before you land.
+- **In the town.** At the warehouse dock's outside face (1.20 m high) from the truck court, W
+  held into it, one press: 2.10 m up but 1.36 m out, landing 1.81 m out on the court, not on
+  the dock (the kick is away from the wall). On the dock beside the warehouse's wall, W held,
+  ten presses a second for 5 s: at most 3.29 m over the dock, as the wall south of the lot.
+- **On the line.** On D-50's wall swing (the hybrid, the game's line), a press at 2 s took the
+  feet to 10.00 m in the next 2 s, against 2.40 m left alone: the kick goes up into the rope's
+  slack and the lighter fall carries it; the line held.
+- **For the owner to feel**: the height (2.10 m from the ground, a jump's 1.21) and the push
+  out (1.85 m by the top); that on the ground beside a building a press of jump is a wall jump,
+  higher and out into the street, not a hop along it (likely to get in the way walking along
+  buildings: say if it should be the air only); alleys climbed to the top; the reach (0.3 m).
+- **Not yet.** A limit on climbing between two walls (above: the owner's call). Jumping off
+  things that move.

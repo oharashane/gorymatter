@@ -10,6 +10,11 @@
 mod beamcar;
 mod beamtools;
 mod city;
+mod cyber;
+mod electric;
+mod footing;
+mod grapple;
+mod grow;
 mod lot;
 mod shop;
 mod spider;
@@ -741,6 +746,10 @@ struct Player {
     /// each way (0 to 1 of `LEAN_REACH`).
     lean: f32,
     room: [f32; 2],
+    /// The gravity wand's line to the world (D-50), and whether the grab was held last tick
+    /// (a line is latched only by a press).
+    line: Option<grapple::Line>,
+    grab_was: bool,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -847,6 +856,8 @@ struct Game {
     players: Vec<Player>,
     next_id: u32,
     tick: u64,
+    /// What the gravity wand's line is (D-58: `PLAY_LINE`, the hybrid unless set).
+    line_kind: grapple::Kind,
     added: Vec<usize>,
     removed: Vec<usize>,
     ground: BodyId,
@@ -1300,7 +1311,7 @@ impl Game {
         let props = city::take_props(&mut city);
         let city_json = serde_json::to_string(&city)?;
         // The ground, under everything, and the city's solid parts, static.
-        let ext = city.half + city::GROUND_PAST;
+        let ext = city.half + city::TOWN_GROUND;
         let ground = world.create_body(
             &Shape::new_box(oxijolt::Vec3::new(ext, 1.0, ext))?,
             &BodySettings::new_static()
@@ -1428,6 +1439,7 @@ impl Game {
             players: Vec::new(),
             next_id: 1,
             tick: 0,
+            line_kind: grapple::Kind::from_env(),
             added: Vec::new(),
             removed: Vec::new(),
             ground,
@@ -1493,6 +1505,8 @@ impl Game {
             );
             game.objs[id].mat = "wood";
         }
+        // The outskirts' off-road ground and the freight yard's loose things (D-54)
+        game.make_outskirts()?;
         // The lamps' posts (D-29): 180 kg each, its boxes as drawn, welded to the ground at
         // its foot by a mount that gives
         for post in &props.posts {
@@ -2902,7 +2916,7 @@ impl Game {
         }
         // what is loose on it comes off: everything but its frame, floor-bound sides and seats
         let keep = [
-            "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider",
+            "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider", "plow",
         ];
         let v = &mut self.vehs[slot];
         for p in v.built.panels.iter_mut() {
@@ -2988,7 +3002,7 @@ impl Game {
         // the loose panels of cars near it
         for v in self.vehs.iter_mut() {
             let keep = [
-                "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider",
+                "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider", "plow",
             ];
             for p in v.built.panels.iter_mut() {
                 if p.weld.is_none() || keep.iter().any(|k| p.id.starts_with(k)) {
@@ -3474,13 +3488,23 @@ impl Game {
         paint: Option<String>,
     ) -> Result<usize, Box<dyn std::error::Error>> {
         let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
-        let built = vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
+        let mut built =
+            vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
         // a gearbox shifted by hand (D-22), left in neutral: in gear, the idling engine
         // creeps a parked car into whatever is in front of it
         let _ = match built.vehicle {
             Ride::Car(id) => self.world.vehicle_mut(id).map(|mut c| c.set_gear(0, 1.0)),
             Ride::Bike(id) => self.world.vehicle_mut(id).map(|mut c| c.set_gear(0, 1.0)),
         };
+        // and its hand brake on, as a car someone leaves has it (D-53): rolling free, a sedan
+        // parked across the dually's way, dead ahead of the plow's point, rode on it 150 m
+        built.set_input(
+            &mut self.world,
+            DriverInput {
+                hand_brake: 1.0,
+                ..DriverInput::default()
+            },
+        );
         let slot = (group - 1) as usize;
         let mut objs = Vec::new();
         let mut by_body = HashMap::new();
@@ -3543,7 +3567,11 @@ impl Game {
                     .iter()
                     .any(|p| p.body == b && p.id.starts_with("headlight"))
             });
-            let mut colour = if headlight {
+            // (a body of one piece is drawn by its `dress`, D-52)
+            let unibody = file.chassis.hull.is_some();
+            let mut colour = if unibody && t.body == Some(built.chassis) {
+                json!({"hidden": true})
+            } else if headlight {
                 json!({"lamp": "head", "veh": slot})
             } else if t.body.is_some_and(|b| glass.contains(&b)) {
                 json!({"p": t.colour, "glass": true})
@@ -3556,8 +3584,8 @@ impl Game {
             } else {
                 json!({"p": t.colour})
             };
-            // its boxes can be dented on the page (`dent`)
-            if kind == "box" {
+            // its boxes can be dented on the page (`dent`); not a steel unibody's
+            if kind == "box" && !unibody {
                 colour["dent"] = json!(true);
             }
             let mut vis = vec![Vis {
@@ -3567,7 +3595,7 @@ impl Game {
                 rot: Quat::IDENTITY,
                 colour,
             }];
-            let part = t.body.and_then(|b| {
+            let part = t.body.map_or(Some(("wheel", Vec3::ZERO)), |b| {
                 if b == built.chassis {
                     Some(("chassis", Vec3::ZERO))
                 } else {
@@ -3578,6 +3606,12 @@ impl Game {
             });
             if let Some((name, at)) = part {
                 vis.extend(dress(model, name, at, slot));
+            }
+            // (a paint of its own on the cyber truck's steel)
+            if let (Some(h), true) = (&own, unibody) {
+                for p in vis.iter_mut().filter(|p| p.colour["s"] == cyber::STEEL) {
+                    p.colour = json!({"hex": h, "pts": p.colour["pts"], "idx": p.colour["idx"]});
+                }
             }
             let id = match t.body {
                 Some(b) => {
@@ -3598,7 +3632,7 @@ impl Game {
                 .vehicle_mut(id)
                 .ok()
                 .map(|c| {
-                    (0..4)
+                    (0..file.wheel_count() as u32)
                         .filter_map(|i| c.wheel_geometry(i))
                         .map(|(p, f, _)| (Vec3::from(p), Vec3::from(f)))
                         .collect()
@@ -3824,7 +3858,7 @@ impl Game {
                         continue;
                     };
                     let feet = Vec3::from(c.position());
-                    let supported = c.ground_state().is_supported();
+                    let supported = c.ground_state() == oxijolt::GroundState::OnGround;
                     let yaw = p.input.yaw;
                     let facing = Quat::from_rotation_y(yaw + std::f32::consts::PI);
                     let fwd = Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
@@ -3975,6 +4009,8 @@ impl Game {
             name: format!("player {id}"),
             lean: 0.0,
             room: [1.0, 1.0],
+            line: None,
+            grab_was: false,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -4052,6 +4088,11 @@ impl Game {
             if input.act != self.players[k].acts {
                 self.players[k].acts = input.act;
                 self.act(k);
+            }
+            // (the wand's line is a walker's: in a car, thrown or dead it lets go, D-50)
+            if self.players[k].mode != Mode::Walk {
+                self.players[k].line = None;
+                self.players[k].grab_was = self.players[k].input.grab;
             }
             match self.players[k].mode {
                 Mode::Walk => self.walk(k),
@@ -4205,6 +4246,7 @@ impl Game {
             self.check_seat(slot);
         }
         self.run_over();
+        self.spider_hits();
         self.barrel_bursts();
         self.sheet_demo();
         self.beam_demo();
@@ -4229,12 +4271,23 @@ impl Game {
     }
 
     fn walk(&mut self, k: usize) {
+        // (the wand's line on a thing goes where it goes, D-56)
+        self.follow_line(k);
+        // (a wall beside you as you press jump: a wall jump, D-59)
+        let wall = self.wall_kick(k);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
             return;
         };
-        let supported = c.ground_state().is_supported();
+        // (the button let go or another tool taken: the wand's line lets go before it pulls)
+        if !p.input.grab || (p.input.slot != 0 && p.input.slot != p.slot) {
+            p.line = None;
+        }
+        // (a wall, or a face too steep to stand on, is not ground: Jolt's steep ground holds
+        // no one up, on the wand's line or off it, D-50, D-56)
+        let supported = c.ground_state() == oxijolt::GroundState::OnGround;
+        let hand = Vec3::from(c.position()) + Vec3::Y * (HEIGHT - 0.18);
         let input = p.input;
         let fwd = Vec3::new(-input.yaw.sin(), 0.0, -input.yaw.cos());
         let right = Vec3::new(-fwd.z, 0.0, fwd.x);
@@ -4282,7 +4335,12 @@ impl Game {
                     } else {
                         STOP_SPEED
                     };
-                    let drop = speed.max(stop) * FRICTION * DT;
+                    let mut drop = speed.max(stop) * FRICTION * DT;
+                    // (dragged by a thing on the wand's line faster than you run, your feet
+                    // slide, D-58)
+                    if let Some(slide) = grapple::sliding(p.line, speed, RUN, PLAYER_GRAVITY, DT) {
+                        drop = slide;
+                    }
                     h *= (speed - drop).max(0.0) / speed;
                 }
             }
@@ -4309,11 +4367,37 @@ impl Game {
         if supported && vel.y <= 0.0 {
             vel.y = if jump { JUMP } else { 0.0 };
         } else {
-            vel.y -= PLAYER_GRAVITY * DT;
+            // (hanging on the wand's line, lighter, D-50)
+            let fall = if p.line.is_some() {
+                grapple::GRAVITY
+            } else {
+                PLAYER_GRAVITY
+            };
+            vel.y -= fall * DT;
+        }
+        if let Some(n) = wall {
+            vel = footing::kick(vel, n);
         }
         p.jumps = input.jump;
+        // the gravity wand's line (D-50): the wheel reels it as it reels a held thing; a rod
+        // from your hand, and the keys steer a little in the air; on a thing, what pulls you
+        // pulls it back (D-56)
+        let mut tug = None;
+        if let Some(mut line) = p.line {
+            line.reel(std::mem::take(&mut p.input.reel) * BEAM_REEL, BEAM_REACH);
+            p.line = line.holds(hand, vel, BEAM_SNAG).then_some(line);
+            if p.line.is_some() {
+                tug = line.tug(hand, vel, PLAYER_MASS);
+                vel = line.pull(hand, vel, way, !supported, DT);
+            }
+        }
         if let Ok(mut cm) = self.world.character_mut(cid) {
             let _ = cm.set_linear_velocity(vel.into());
+        }
+        if let Some((body, at, impulse)) = tug
+            && let Ok(mut b) = self.world.body_mut(body)
+        {
+            let _ = b.add_impulse_at_point(impulse.into(), v3(at));
         }
         let _ = self.world.update_character(
             cid,
@@ -4590,6 +4674,23 @@ impl Game {
         own(b)
     }
 
+    /// Whether the wand's line takes hold at `at`, where `hit` met the world looking along
+    /// `look` (D-50): on what is static (the ground, the city's solid parts), not the fence
+    /// above the highway's sound wall (never drawn), and a floor only looked at nearly
+    /// straight down.
+    fn anchors(&self, hit: &oxijolt::RayCastHit, at: Vec3, look: Vec3) -> bool {
+        let fixed = self
+            .world
+            .body(hit.body)
+            .is_ok_and(|b| b.motion_type() == MotionType::Static);
+        let fence = self.city.fences.iter().any(|(c, h, q)| {
+            let q = Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize();
+            let local = q.inverse() * (at - Vec3::from(*c));
+            (local.abs() - Vec3::from(*h)).max_element() < 0.05
+        });
+        fixed && !fence && grapple::takes(hit.normal.into(), look)
+    }
+
     /// The hands, or the wand's beam once you have it: grab, carry, drop and throw.
     fn hands(&mut self, k: usize) {
         let Some(cid) = self.players[k].character else {
@@ -4637,8 +4738,12 @@ impl Game {
             p.released = None;
             p.grip = None;
             p.let_go = None;
+            p.line = None;
             p.reload_at = 0;
         }
+        // (a press: the grab down now and not the tick before)
+        let pressed = input.grab && !self.players[k].grab_was;
+        self.players[k].grab_was = input.grab;
         // a thing taken out of the inventory, whatever is in hand
         if input.takes != self.players[k].takes {
             self.players[k].takes = input.takes;
@@ -4768,8 +4873,11 @@ impl Game {
             if let Some((car, _)) = self.players[k].grip.take() {
                 self.players[k].let_go = Some((car, self.tick));
             }
+            // (and the line, at once)
+            self.players[k].line = None;
         } else if self.players[k].held.is_none()
             && self.players[k].grip.is_none()
+            && self.players[k].line.is_none()
             && !self.players[k].latched
         {
             let ray = oxijolt::RayCast::new(v3(eye), (look * reach).into());
@@ -4807,7 +4915,7 @@ impl Game {
                 };
                 let body = whole.unwrap_or(hit.body);
                 let light = self.world.body(body).ok().is_some_and(|b| {
-                    b.motion_type() == MotionType::Dynamic && self.struck_mass(body) <= most
+                    b.motion_type() == MotionType::Dynamic && self.lift_mass(body) <= most
                 });
                 if light {
                     self.players[k].held = Some(body);
@@ -4816,6 +4924,15 @@ impl Game {
                     let caught = eye + look * hit.distance;
                     self.players[k].pinch = pose(&self.world, body)
                         .map_or(Vec3::ZERO, |(p, r)| r.inverse() * (caught - p));
+                } else if beam && pressed {
+                    // nothing to take: the world itself (D-50), or a thing too heavy to lift
+                    // (D-56): the wand's line
+                    let at = eye + look * hit.distance;
+                    if let Some(line) = self.line_to(&hit, body, eye, at, look, PLAYER_MASS) {
+                        self.players[k].line = Some(line);
+                        let id = self.players[k].id;
+                        self.event("grapple", line.at, json!({"by": id}));
+                    }
                 }
             }
         }
@@ -5800,6 +5917,10 @@ impl Game {
             }
             return;
         }
+        // (a spider's leg is cut through, D-57)
+        if self.blade_on_spider(body, along, by) {
+            return;
+        }
         let mut cut_panel = None;
         for v in self.vehs.iter_mut() {
             if let Some(p) = v.built.panels.iter_mut().find(|p| p.body == body) {
@@ -5994,6 +6115,10 @@ impl Game {
         input: Input,
         shifted: &mut Option<(i32, bool)>,
     ) {
+        // (an electric motor has no gearbox, clutch or red line: its own drive, D-52)
+        if self.vehs[slot].file.engine.electric {
+            return self.drive_electric(k, slot, input, shifted);
+        }
         // W is the gas and S the brake, whatever the gear (the owner, 2026-11-02: "in neutral,
         // W should rev and go no where. and you have to gear into reverse for W to go
         // backwards")
@@ -6063,12 +6188,7 @@ impl Game {
         // can spin its engine past the redline (a sedan dropped from third to first at 107
         // km/h: its engine held 5,540 rpm with the road forcing 12,000, its rear tyres
         // skidding), so the over-rev, its braking, its strain and the dial read this.
-        let driven: &[u32] = match (bike, v.file.wheels.drive.as_str()) {
-            (true, _) => &[1],
-            (_, "front") => &[0, 1],
-            (_, "rear") => &[2, 3],
-            _ => &[0, 1, 2, 3],
-        };
+        let driven = v.file.driven_wheels();
         let grounded = match v.built.vehicle {
             Ride::Car(id) => self.world.vehicle(id).ok().map(|c| {
                 driven
@@ -6139,7 +6259,8 @@ impl Game {
                 let drag = ENGINE_DRAG * v.file.engine.torque * (rpm / redline).max(0.0);
                 let ratio =
                     v.file.gearbox.ratios[(v.gear - 1) as usize] * v.file.gearbox.final_ratio;
-                brake.max((drag * ratio / (4.0 * v.file.wheels.brake)).min(1.0))
+                let wheels = v.file.wheel_count() as f32;
+                brake.max((drag * ratio / (wheels * v.file.wheels.brake)).min(1.0))
             }
             _ => brake,
         };
@@ -6747,6 +6868,23 @@ impl Game {
                 }
             }
         }
+        // the gravity wand's lines (D-50): whose, and where each holds
+        let lines: Vec<(u32, Vec3)> = self
+            .players
+            .iter()
+            .filter(|p| p.mode == Mode::Walk)
+            .filter_map(|p| p.line.map(|l| (p.id, l.point(&self.world))))
+            .take(255)
+            .collect();
+        out.push(lines.len() as u8);
+        for (id, at) in lines {
+            out.extend((id as u16).to_le_bytes());
+            for f in [at.x, at.y, at.z] {
+                out.extend(f.to_le_bytes());
+            }
+        }
+        // what each line is and where it bends (D-58), its length last
+        out.extend(self.line_shapes());
         out
     }
 
@@ -7096,7 +7234,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// and no longer does up to 12; the jeep from 10, now 12; both still get up the kerb.
 fn tune(file: &mut VehicleFile) {
     file.wheels.brake *= BRAKES;
-    file.engine.over_rev = OVER_REV;
+    // (an electric motor has no redline to pass, and its file is already the game's, D-52)
+    let electric = file.engine.electric;
+    if !electric {
+        file.engine.over_rev = OVER_REV;
+    }
     if file.kind == "bike" {
         // (D-27: full over is the rider's whole lean, 50 degrees, which the tyres must hold)
         file.wheels.grip = BIKE_GRIP;
@@ -7115,10 +7257,15 @@ fn tune(file: &mut VehicleFile) {
     // and the rear tyres gripping a little more than the front, so a turn ends in the front
     // running wide rather than the tail coming round (D-26)
     file.wheels.rear_grip = REAR_GRIP;
-    file.engine.torque *= CAR_TORQUE;
+    if !electric {
+        file.engine.torque *= CAR_TORQUE;
+    }
     file.chassis.centre_of_mass[1] -= 0.2;
     file.wheels.anti_roll *= 1.5;
     file.wheels.frequency *= 0.85;
+    if let Some(f) = file.wheels.front_frequency.as_mut() {
+        *f *= 0.85;
+    }
     file.wheels.damping = file.wheels.damping.max(0.7);
     file.wheels.suspension[1] += 0.05;
 }
@@ -7155,6 +7302,10 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         )
     };
     let lamp = |kind: &str| json!({"lamp": kind, "veh": veh});
+    // (the cyber truck is drawn whole, over its one body, D-52)
+    if model == "cyber" {
+        return cyber::dress(part, veh);
+    }
     // the police car's light bar: a red lamp and a blue one, flashing while its siren is on
     // (D-29); otherwise it is dressed as the sedan it is built from
     if (model, part) == ("police", "lightbar") {
@@ -7233,6 +7384,8 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod dually;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
     /// looking at the zombie's middle.
@@ -8185,14 +8338,49 @@ mod tests {
         for _ in 0..120 {
             g.step();
         }
-        let t0 = Instant::now();
+        // (and the process's own CPU time, all its threads, its own and the kernel's for it, from
+        // /proc/self/stat in ticks of 10 ms: the machine is shared, and a step waiting for a CPU
+        // is not a step working)
+        let cpu = || {
+            std::fs::read_to_string("/proc/self/stat").map_or((0.0, 0.0), |s| {
+                let f: Vec<&str> = s
+                    .rsplit(')')
+                    .next()
+                    .unwrap_or("")
+                    .split_whitespace()
+                    .collect();
+                let tick = |i: usize| f.get(i).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+                (tick(11) * 10.0, tick(12) * 10.0)
+            })
+        };
+        let (t0, c0) = (Instant::now(), cpu());
         for _ in 0..1200 {
             g.step();
         }
         let ms = t0.elapsed().as_secs_f64() * 1000.0 / 1200.0;
+        let c1 = cpu();
+        let (user, sys) = ((c1.0 - c0.0) / 1200.0, (c1.1 - c0.1) / 1200.0);
+        // what a player is sent: the city once, a full snapshot once, then 10 s of what moved
+        let full = g.snapshot(true).len();
+        let mut sent = 0;
+        let mut awake = 0;
+        for _ in 0..600 {
+            g.step();
+            if g.tick % SNAPSHOT_EVERY == 0 {
+                sent += g.snapshot(false).len();
+            }
+            if g.tick % 60 == 0 {
+                awake += g.world.active_body_poses().len();
+            }
+        }
         eprintln!(
-            "STEP: {ms:.2} ms a step, {} objects",
-            g.objs.iter().filter(|o| o.alive).count()
+            "STEP: {ms:.2} ms a step ({user:.2} ms of CPU in the process, {sys:.2} in the kernel), {} objects, {} bodies, {} awake on average; the city {:.0} kB, a full snapshot {:.1} kB, then {:.1} kB/s",
+            g.objs.iter().filter(|o| o.alive).count(),
+            g.world.body_count(),
+            awake / 10,
+            g.city_json.len() as f64 / 1000.0,
+            full as f64 / 1000.0,
+            sent as f64 / 10.0 / 1000.0
         );
     }
 
@@ -13990,6 +14178,8 @@ mod tests {
             .iter()
             .filter(|o| o.alive && o.mat == "wood")
             .filter_map(|o| pose(&g.world, o.body?).map(|p| p.0))
+            // (the town's: not the freight yard's pallets in their racks, D-54)
+            .filter(|p| p.x.abs() < g.city.half && p.z.abs() < g.city.half)
             .collect();
         // two crates near each other
         let (a, b) = crates

@@ -1,0 +1,20 @@
+{
+ "id": "spider6-three-short-one-side",
+ "order": 1.16,
+ "subject": "spider",
+ "title": "spider6 three legs short, all on its left (first, second, third) — from beside it",
+ "line": "The town's spider with its first three left legs taken off at the hip before it starts, as a car clipping its side at speed leaves it (D-57). Its policy runs as trained, told the walk's own targets for the joints it lost. In the hunt test it could not carry its body on what was left. You walk toward it, stop 22 m off and wait.",
+ "env": {
+  "PLAY_SPIDER_LEGS_OFF": "0,1,2"
+ },
+ "stage": "spider",
+ "view": "side",
+ "stand": 22,
+ "begin": 51,
+ "max": 30,
+ "after": 1.5,
+ "label": "real time",
+ "poster_after": -2.0,
+ "parts_above": 0.3,
+ "cluster": 1.8
+}

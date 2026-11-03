@@ -157,23 +157,35 @@ const serverTime = () => (Date.now() - t0) / 1000;
     // the player walks toward the spider until `stand` m from it and waits, facing it; it
     // hunts whoever is within 50 m
     const at = spec.spider_at; // from the server's log
-    const parts = await page.evaluate((at) => {
+    // (`parts_above`: only what stands that far over its ground, so legs it lost lying there
+    // are not taken for it, D-57)
+    const parts = await page.evaluate(({ at, above }) => {
       const ids = [];
       const n = window.__play.objs() * 3 + 2000;
       for (let id = 0; id < n; id++) {
         const p = window.__play.pose(id);
-        if (p && p.length >= 3 && Math.hypot(p[0] - at[0], p[2] - at[2]) < 2.5 && p[1] < 2.5) ids.push(id);
+        if (p && p.length >= 3 && Math.hypot(p[0] - at[0], p[2] - at[2]) < 2.5 && p[1] < 2.5 && p[1] - at[1] > above) ids.push(id);
       }
       return ids;
-    }, at);
+    }, { at, above: spec.parts_above === undefined ? -1e9 : spec.parts_above });
     if (!parts.length) throw new Error('found no spider near ' + at);
     console.log(`spider: ${parts.length} bodies`);
     await page.evaluate(({ parts, spec }) => {
       const R = window.__rec, P = window.__play;
       R.spider = () => {
         let x = 0, y = 0, z = 0, n = 0;
-        for (const id of parts) { const p = P.pose(id); if (p && p.length >= 3) { x += p[0]; y += p[1]; z += p[2]; n++; } }
-        return n ? [x / n, y / n, z / n] : null;
+        const ps = parts.map((id) => P.pose(id)).filter((p) => p && p.length >= 3);
+        for (const p of ps) { x += p[0]; y += p[1]; z += p[2]; n++; }
+        if (!n) return null;
+        let c = [x / n, y / n, z / n];
+        // (`cluster`: the middle of what lies within that far of it, found again three times,
+        // so legs it lost, left where it stood, stop counting once it walks off them, D-57)
+        for (let k = 0; spec.cluster && k < 3; k++) {
+          let m = 0, cx = 0, cy = 0, cz = 0;
+          for (const p of ps) if (Math.hypot(p[0] - c[0], p[2] - c[2]) < spec.cluster) { cx += p[0]; cy += p[1]; cz += p[2]; m++; }
+          if (m) c = [cx / m, cy / m, cz / m];
+        }
+        return c;
       };
       R.me = () => { const m = P.me(); return m ? m.feet : null; };
       R.dist = () => { const s = R.spider(), m = R.me(); return s && m ? Math.hypot(s[0] - m[0], s[2] - m[2]) : 1e9; };

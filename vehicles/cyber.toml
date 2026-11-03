@@ -1,0 +1,95 @@
+# The cyber truck (D-52, the owner: "i want to add a tesla cyber truck (no soft body, just steel
+# unibody, no gears, just pure electric power)", "jeep and cyber truck should be 4wd"): the
+# angular stainless-steel wedge of a pickup. Its body is one rigid piece, its side view carried
+# across its width (`hull`): nothing crumples, nothing comes off. An electric motor drives all
+# four wheels through one fixed reduction: full torque from a standstill, its power held above
+# the speed where torque and power meet, nothing past its top rpm. The game drives it with no
+# gearbox, no clutch, no idle and no red line (play's `electric.rs`).
+#
+# Its frame's centre is on the ground under the middle of the truck as it stands (`attach`
+# puts the tops of the wheels' travel 0.64 m up), so every height here is above the ground.
+# It is drawn by play's `cyber.rs`, which follows the same outline. The game takes this file
+# as it is: `tune` gives an electric motor no over-rev and none of `CAR_TORQUE`.
+name = "cyber"
+weld_window = 0.1
+about = "A wedge of a pickup in stainless steel: one rigid body, 3,100 kg, nothing crumples or comes off; an electric motor to all four wheels, 1,250 N·m and 520 kW through one fixed reduction, no gears."
+
+[chassis]
+size = [2.0, 1.4, 5.68]           # its width (the hull's), and the box it fills, metres
+mass = 3068
+# (low: the battery is its floor; the game lowers it 0.2 m more, as every car's)
+centre_of_mass = [0, 0.75, 0]
+colour = "steel"
+# the side view, [along, up]: the underside 0.40 m up, rising to the nose's foot and its top
+# edge (where the light bar is), one straight line up the bonnet and the windscreen to the
+# peak over the front seats, one straight line down the roof and the covered bed to the tail
+hull = [
+  [2.50, 0.40],
+  [2.70, 0.50],
+  [2.84, 1.06],
+  [0.55, 1.79],
+  [-2.84, 1.22],
+  [-2.80, 0.60],
+  [-2.50, 0.40],
+]
+
+[wheels]
+radius = 0.445                    # (35-inch tyres)
+width = 0.29
+track = 1.75
+wheelbase = 3.81
+attach = 0.64
+suspension = [0.10, 0.30]
+frequency = 1.5
+damping = 0.6
+steer = 32
+drive = "all"                     # (the owner: "jeep and cyber truck should be 4wd")
+brake = 2000
+hand_brake = 3500
+anti_roll = 3000
+inertia = 5.0                     # each wheel and tyre's turning parts, kg·m² (a car's is 0.9)
+
+[engine]
+electric = true
+torque = 1250                     # N·m at the motor, through 9 to 1 at the wheels
+power = 520                       # kW, held above the speed where it meets the torque
+rpm = [0, 10300]                  # the motor's top
+inertia = 0.1
+
+[gearbox]
+ratios = [1.0]                    # one fixed reduction, all of it in the differentials
+reverse = [-1.0]
+final = 9.0
+
+# Panels: only the seats, inside (the driver sits on `seat_l`). Everything else is the hull.
+[[panel]]
+id = "seat_l"
+at = [0.42, 0.80, 0.39]
+size = [0.5, 0.12, 0.5]
+mass = 10
+breaks = 32000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.42, 0.80, 0.39]
+size = [0.5, 0.12, 0.5]
+mass = 10
+breaks = 32000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.42, 1.10, 0.10]
+size = [0.5, 0.5, 0.08]
+mass = 6
+breaks = 19200
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.42, 1.10, 0.10]
+size = [0.5, 0.5, 0.08]
+mass = 6
+breaks = 19200
+colour = "black"
