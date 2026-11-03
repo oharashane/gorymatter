@@ -2748,3 +2748,41 @@ leg missing for a zombie, and 4+ for spider".
 - **Not yet**: finding a way round (nothing here does: what stands between it and you is what
   kills it); counting progress toward you rather than ground covered; the rule for anything but
   zombies and spiders.
+
+## D-63 — One city zombie in ten runs at you when it is close (2026-11-03)
+
+The owner, asked whether any zombie should ever run (D-55): "i think a random 10% city
+zombies should suddenly run at you when they are close."
+
+- **Who runs.** As each city zombie is made or rises, one draw on a stream of the seed's own
+  (`runner_rng`, so every other draw in the game is as it was) makes it a runner one time in
+  ten (`RUNNER_ONE_IN`). Of the first 1,000 city zombies drawn in the towns of seeds 1987, 7
+  and 2026: 119, 95 and 78 runners. No other kind runs: the Quake-style zombie, the strong
+  zombie and the cyborg are never drawn. `PLAY_HORDE` marks one with `*` for a scene.
+- **When.** A runner walks its walk like the rest until whoever it is after is within
+  `RUN_NEAR` = 8 m, then asks its brain for the run (`run-city-zombie-kerb`), which the brain
+  takes over from the stride as it hands over any gait, and snarls once (the page's own
+  snarl; nothing on the HUD). It keeps running while they are within `RUN_FAR` = 14 m and
+  drops back to its walk beyond. Down or getting up, it rises into what it was last asked.
+- **Measured in the town** (a zombie made 20 m up the street from you standing still, six
+  places across it, each of the city zombie's three walks, walking and as a runner; 40 s):
+
+  | walk | walker: s to take hold of you | runner: s | walking m/s | running m/s |
+  |---|---|---|---|---|
+  | 16_15 | 17.6 to 18.6 (5 of 6) | 15.7 to 19.7 (5 of 6) | 1.13 to 1.22 | 1.64 to 2.01 |
+  | 12_01 | 23.5 to 24.2 (4 of 6) | 19.9 to 20.7 (4 of 6) | 0.95 to 0.98 | 1.83 to 1.85 |
+  | 104_02 at reach 1.0 | 21.2 to 23.0 (4 of 6) | 17.6 to 19.1 (4 of 6) | 0.94 to 1.01 | 1.77 to 1.86 |
+
+  Those that did not take hold fell walking, before any charge, at 3 and 6 m across the
+  street (walkers and runners alike; the brain got them up 0 to 2 times in the 40 s). Of 19
+  charges (these and runners from 6 and 10 m) none fell running. From 6 m the 16_15 runner
+  took hold in 16.5 to 16.7 s, from 10 m in 15.1 to 15.7. The stuck rule (D-61) said nothing
+  of any of the 44 (it counts a zombie asked to run as after someone, and one running moves).
+- **The brain's hand-overs** (`brain_trials city-zombie walk=W switches=walk phases=32`: the
+  switch at 32 points of a second, a fall in the 10 s after): walk to run 31, 25 and 26 of 32
+  did not fall (16_15, 12_01, 104_02 at reach 1.0); run to walk 25 of 32 each.
+- **For the owner to feel:** `horde-city-zombie-runner`, a runner on the 16_15 walk breaking
+  into its run 8 m from you.
+- **Not yet:** a runner that falls breaking into its run lies a moment and gets up as any
+  zombie does; the 12_01 and 104_02 walkers fall at that switch more often (7 and 6 in 32) than the
+  16_15 (1). Running is the city zombie's run on every walk.
