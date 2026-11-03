@@ -17,6 +17,7 @@ mod grapple;
 mod grow;
 mod guns;
 mod lot;
+mod range;
 mod shop;
 mod spider;
 mod stuck;
@@ -47,6 +48,8 @@ use lab::policy::Policy;
 use lab::replay::{Kind, Recorder, colour};
 use lab::world::DT;
 use std::sync::Arc;
+
+use guns::Gun;
 
 /// Snapshots go out every other tick: 30 a second.
 const SNAPSHOT_EVERY: u64 = 2;
@@ -459,6 +462,9 @@ struct Input {
     /// kick that click threw your view (D-65): the round goes there.
     #[serde(default)]
     aimed: Option<[f32; 2]>,
+    /// Presses of 1 with a gun already in hand: the next gun carried (D-66).
+    #[serde(default)]
+    swaps: u32,
 }
 
 enum Out {
@@ -717,6 +723,8 @@ struct Player {
     /// next, when a reload ends (0: none), the reloads seen.
     slot: u8,
     gun: Option<Gun>,
+    /// The other guns carried, and the shotgun's pump and loading (D-66).
+    arms: guns::Arms,
     fire_at: u64,
     reload_at: u64,
     reloads: u32,
@@ -898,6 +906,8 @@ struct Game {
     /// The pistols lying in the world (their objects and rounds), and when the spell circle
     /// next gets one (D-29: it keeps giving them, for more than one player; 0: none due).
     guns: Vec<(usize, Gun)>,
+    /// The shooting range's steel, paper and rack (D-66).
+    range: range::Range,
     gun_due: u64,
     /// Limbs cut off, lying where they fell.
     pieces: Vec<h::Body>,
@@ -981,13 +991,6 @@ struct Piece {
     rot: Quat,
     /// More drawn on the same body (a cheeseburger's patty, cheese and top, D-36).
     dress: Vec<Vis>,
-}
-
-/// A pistol's rounds: in the magazine and spare.
-#[derive(Clone, Copy)]
-struct Gun {
-    mag: u32,
-    spare: u32,
 }
 
 /// A fire barrel (D-29): its object and body, where it stood, its fire's light while it is
@@ -1346,7 +1349,8 @@ impl Game {
                 .friction(0.9),
         )?;
         let mut solid = 0;
-        for p in &city.parts {
+        // (the shooting range's are made after everything else's, `make_range`, D-66)
+        for p in &city.parts[..city.parts.len() - city.range_parts] {
             let made = match p {
                 city::Part::Box { b, .. } => {
                     let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
@@ -1475,6 +1479,7 @@ impl Game {
             zrec: Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002),
             kits: Vec::new(),
             guns: Vec::new(),
+            range: range::Range::default(),
             gun_due: 0,
             pieces: Vec::new(),
             corpses: Vec::new(),
@@ -1893,17 +1898,14 @@ impl Game {
         game.make_worker();
         game.make_lot_beams();
         game.make_spiders();
+        // The shooting range's steel and its rack's guns, last and asleep: the town's bodies
+        // are made as they were before it (D-66)
+        game.make_range()?;
         Ok(game)
     }
 
     fn place_wand(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        self.place_wand_at(
-            None,
-            Gun {
-                mag: MAG,
-                spare: SPARE,
-            },
-        )
+        self.place_wand_at(None, Gun::pistol())
     }
 
     /// Where the spell circle's pistol lies.
@@ -1937,52 +1939,6 @@ impl Game {
                 eprintln!("play: a pistol on the circle: {e}");
             }
         }
-    }
-
-    /// A pistol with `gun`'s rounds lying at `at` (where its holder died), or on the spell
-    /// circle (D-22: you carry the wand from the start; the pistol is what is found).
-    fn place_wand_at(
-        &mut self,
-        at: Option<Vec3>,
-        gun: Gun,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        // PLAY_WAND_NEAR puts it beside the start, for tests.
-        let c = if let Some(a) = at {
-            [a.x, a.y, a.z - 0.4]
-        } else if std::env::var("PLAY_WAND_NEAR").is_ok() {
-            // beside the middle of the four places players start
-            let s = self.city.spawn;
-            [s[0] + 1.35, 0.3, s[2] + 2.0]
-        } else {
-            let c = self.city.crystal.unwrap_or(self.city.spawn);
-            [c[0], 0.3, c[2]]
-        };
-        // (where its holder fell, at their height: made 0.3 m up wherever they stood, the pistol
-        // of one who died on a block a metre high was made inside it and came to lie under it)
-        let body = self.world.create_body(
-            &Shape::new_box(oxijolt::Vec3::new(0.02, 0.07, 0.11))?,
-            &BodySettings::new_dynamic()
-                .position(RVec3::new(c[0], c[1], c[2] + 0.4))
-                .rotation((Quat::from_rotation_y(0.6) * Quat::from_rotation_z(1.5)).into())
-                .mass(1.0)
-                .friction(0.8)
-                .motion_quality(MotionQuality::LinearCast),
-        )?;
-        let id = self.add_obj(
-            Some(body),
-            None,
-            // drawn as the pistol in the hand is, its muzzle toward -z
-            vec![Vis {
-                kind: "box",
-                dims: [0.02, 0.07, 0.11],
-                at: Vec3::ZERO,
-                rot: Quat::IDENTITY,
-                colour: json!({"p": 6, "gun": true}),
-            }],
-        );
-        self.objs[id].mat = "metal";
-        self.guns.push((id, gun));
-        Ok(())
     }
 
     /// The kit of `model`, loaded (its meshes in every welcome) if it is not yet.
@@ -3466,9 +3422,7 @@ impl Game {
             }
         }
         self.corpses.push(body);
-        if let Some(gun) = self.players[k].gun.take() {
-            let _ = self.place_wand_at(Some(feet + Vec3::Y * 0.3), gun);
-        }
+        self.drop_guns(k, feet);
         let p = &mut self.players[k];
         p.held = None;
         p.grip = None;
@@ -4058,6 +4012,7 @@ impl Game {
             wand: None,
             slot: 1,
             gun: None,
+            arms: guns::Arms::default(),
             fire_at: 0,
             reload_at: 0,
             reloads: 0,
@@ -4332,6 +4287,7 @@ impl Game {
         self.spider_hits();
         self.burn_fuses();
         self.stuck();
+        self.range_step();
         self.barrel_bursts();
         self.sheet_demo();
         self.beam_demo();
@@ -4383,12 +4339,14 @@ impl Game {
         if wish.length() > 1.0 {
             wish = wish.normalize();
         }
+        // (the gun in hand sets the pace: no running with the rifle, D-66)
+        let (walk, run, aim) = guns::paces(p.slot, p.gun);
         wish *= if sights {
-            AIM_PACE
+            aim
         } else if input.run {
-            RUN
+            run
         } else {
-            WALK
+            walk
         };
         // held by a zombie: slowed, and pulled toward it
         if let Some(z) = p.grabber {
@@ -4825,6 +4783,8 @@ impl Game {
             p.let_go = None;
             p.line = None;
             p.reload_at = 0;
+            p.arms.pump_at = 0;
+            p.arms.loading = false;
         }
         // (a press: the grab down now and not the tick before)
         let pressed = input.grab && !self.players[k].grab_was;
@@ -4856,7 +4816,7 @@ impl Game {
         self.players[k].room = room;
         if self.players[k].slot == 1 && self.players[k].gun.is_some() {
             let eye = eye + right * (lean * LEAN_REACH) - Vec3::Y * (lean.abs() * LEAN_DROP);
-            self.pistol(k, eye, swung);
+            self.gun_in_hand(k, eye, swung);
             return;
         }
         if self.players[k].wand == Some(Tool::Sword) {
@@ -5709,174 +5669,10 @@ impl Game {
         self.event("inv", at, json!({"by": id, "items": items}));
     }
 
-    /// The pistol in hand (D-22): a shot each click, at most every `FIRE_TICKS`, while the
-    /// magazine has rounds; R fills it from the spares over `RELOAD_TICKS`.
-    fn pistol(&mut self, k: usize, eye: Vec3, look: Vec3) {
-        let input = self.players[k].input;
-        let tick = self.tick;
-        let id = self.players[k].id;
-        let p = &mut self.players[k];
-        let mut gun = p.gun.expect("a pistol in hand");
-        let mut events: Vec<(&str, Value)> = Vec::new();
-        if input.reloads != p.reloads {
-            p.reloads = input.reloads;
-            // (rounds without end for now, the owner 2026-11-01: a reload always fills it)
-            if gun.mag < MAG && p.reload_at == 0 {
-                p.reload_at = tick + RELOAD_TICKS;
-                events.push(("reload", json!({"by": id})));
-            }
-        }
-        if p.reload_at != 0 && tick >= p.reload_at {
-            gun.mag = MAG;
-            p.reload_at = 0;
-            events.push((
-                "reloaded",
-                json!({"by": id, "mag": gun.mag, "spare": gun.spare}),
-            ));
-        }
-        let mut shoot = false;
-        if input.clicks != p.clicks {
-            p.clicks = input.clicks;
-            if p.reload_at == 0 && tick >= p.fire_at {
-                if gun.mag == 0 {
-                    events.push(("dry", json!({"by": id})));
-                } else {
-                    gun.mag -= 1;
-                    p.fire_at = tick + FIRE_TICKS;
-                    shoot = true;
-                }
-            }
-        }
-        p.gun = Some(gun);
-        p.clicks = input.clicks;
-        for (kind, more) in events {
-            self.event(kind, eye, more);
-        }
-        if !shoot {
-            return;
-        }
-        // where the gun pointed at the click, not where its kick has thrown your view since
-        // (D-65)
-        let look = guns::at_the_click(&input).unwrap_or(look);
-        // from the hip it goes where the swinging pistol points, and a little either way;
-        // down the sights, where they are
-        let look = if input.aim {
-            look
-        } else {
-            let mut r = || {
-                self.rng ^= self.rng << 13;
-                self.rng ^= self.rng >> 17;
-                self.rng ^= self.rng << 5;
-                (self.rng % 2001) as f32 / 1000.0 - 1.0
-            };
-            let (a, b) = (r() * HIP_SPREAD, r() * HIP_SPREAD);
-            let right = look.cross(Vec3::Y).normalize_or_zero();
-            let up = right.cross(look);
-            (look + right * a + up * b).normalize()
-        };
-        let ray = oxijolt::RayCast::new(v3(eye), (look * SHOT_REACH).into());
-        let hit = self
-            .world
-            .cast_ray(&ray, &QueryFilter::new())
-            .ok()
-            .flatten();
-        let to = hit.map_or(eye + look * SHOT_REACH, |h| {
-            eye + look * SHOT_REACH * h.fraction
-        });
-        self.event(
-            "shot",
-            eye + look * 0.4,
-            json!({"by": id, "to": [to.x, to.y, to.z], "mag": gun.mag, "spare": gun.spare}),
-        );
-        if let Some(h) = hit {
-            self.shot_hit(h.body, to, look, id);
-        }
-    }
-
-    /// A bullet arrives at `at` on `body`, travelling along `dir`: a zombie's head comes off;
-    /// any other part of it, and anything loose, is knocked with `SHOT_PUSH` N·s; a
-    /// windscreen breaks; the rest only sparks.
+    /// A pistol round arrives at `at` on `body`, travelling along `dir` (`guns::round_hits`).
+    #[cfg_attr(not(test), allow(dead_code))]
     fn shot_hit(&mut self, body: BodyId, at: Vec3, dir: Vec3, by: u32) {
-        // a barrel takes the round; enough of them and it bursts (D-30)
-        if let Some(i) = self.barrels.iter().position(|b| b.body == body) {
-            self.barrels[i].shots += 1;
-            if self.barrels[i].shots >= BARREL_SHOTS {
-                self.burst_barrel(i, Some(by));
-                return;
-            }
-        }
-        // a car's nose (its engine and what is in front of it, or its chassis) takes it too
-        if let Some(slot) = self.vehs.iter().position(|v| {
-            v.model != "motorbike"
-                && (v.built.chassis == body
-                    || v.built.panels.iter().any(|p| {
-                        p.body == body
-                            && [
-                                "engine",
-                                "bonnet",
-                                "grille",
-                                "radiator",
-                                "front_bumper",
-                                "wing",
-                            ]
-                            .iter()
-                            .any(|n| p.id.starts_with(n))
-                    }))
-        }) {
-            self.vehs[slot].shots += 1;
-            if self.vehs[slot].shots >= ENGINE_SHOTS && !self.vehs[slot].burning {
-                self.blow_up_vehicle(slot, Some(by));
-            }
-        }
-        let zombie = self.zombies.iter().enumerate().find_map(|(z, zb)| {
-            zb.body
-                .parts
-                .iter()
-                .position(|&p| p == body)
-                .map(|i| (z, i))
-        });
-        if let Some((z, part)) = zombie {
-            if self.zombies[z].body.spec.parts[part].cut {
-                return;
-            }
-            if part == h::HEAD {
-                self.event(
-                    "cut",
-                    at,
-                    json!({"part": "head", "dir": [dir.x, dir.y, dir.z], "by": by}),
-                );
-                if let Err(e) = self.cut_zombie(z, h::HEAD) {
-                    eprintln!("play: a head shot: {e}");
-                }
-                return;
-            }
-            self.event("strike", at, json!({"flesh": true, "by": by}));
-        } else {
-            let mut glass = None;
-            for v in self.vehs.iter_mut() {
-                if let Some(p) = v
-                    .built
-                    .panels
-                    .iter_mut()
-                    .find(|p| p.body == body && p.id.contains("windscreen"))
-                {
-                    p.detach(&mut self.world);
-                    glass = Some(p.id.clone());
-                    break;
-                }
-            }
-            match glass {
-                Some(panel) => self.event("tear", at, json!({"panel": panel, "by": by})),
-                None => self.event("ricochet", at, json!({"by": by})),
-            }
-        }
-        if let Ok(mut b) = self.world.body_mut(body) {
-            if b.motion_type() == MotionType::Dynamic {
-                b.activate();
-                let _ =
-                    b.add_impulse_at_point((dir * SHOT_PUSH).into(), RVec3::new(at.x, at.y, at.z));
-            }
-        }
+        self.round_hits(&[(body, at, dir)], by, guns::Kind::Pistol);
     }
 
     /// The sword, held: the blade points where it swings after your look (`swung`), and cuts
@@ -6417,30 +6213,9 @@ impl Game {
                 if self.at_placard(k, at) {
                     return;
                 }
-                // the nearest pistol in reach, if your hands are free of one
-                let near_gun = (0..self.guns.len())
-                    .filter(|_| self.players[k].gun.is_none())
-                    .filter_map(|i| {
-                        let o = self.guns[i].0;
-                        let p = self.objs[o].body.and_then(|b| pose(&self.world, b))?.0;
-                        Some((i, p.distance(at)))
-                    })
-                    .filter(|(_, d)| *d < WAND_REACH + 0.6)
-                    .min_by(|a, b| a.1.total_cmp(&b.1));
-                {
-                    if let Some((i, _)) = near_gun {
-                        let (w, gun) = self.guns.remove(i);
-                        self.remove_obj(w);
-                        self.players[k].gun = Some(gun);
-                        println!("play: player {} has the pistol", self.players[k].id);
-                        let id = self.players[k].id;
-                        self.event(
-                            "gun",
-                            at,
-                            json!({"by": id, "mag": gun.mag, "spare": gun.spare}),
-                        );
-                        return;
-                    }
+                // the nearest gun in reach you can take (D-66)
+                if self.take_gun(k, at) {
+                    return;
                 }
                 let near = (0..self.vehs.len())
                     .filter(|&s| self.vehs[s].driver.is_none())
@@ -6867,7 +6642,7 @@ impl Game {
             }
             // the wand (0 none, 1 beam, 2 sword) and what the hands or beam hold
             out.push(match (p.slot == 1 && p.gun.is_some(), p.wand) {
-                (true, _) => 3,
+                (true, _) => p.gun.map_or(3, |g| g.kind.spec().tool),
                 (_, None) => 0,
                 (_, Some(Tool::Beam)) => 1,
                 (_, Some(Tool::Sword)) => 2,
@@ -7718,10 +7493,7 @@ mod tests {
     fn a_pistol_shot_to_the_head_takes_it() {
         let mut g = face_to_face(4.0);
         g.players[0].wand = None;
-        g.players[0].gun = Some(Gun {
-            mag: MAG,
-            spare: SPARE,
-        });
+        g.players[0].gun = Some(Gun::pistol());
         let z = State::read(&g.world, &g.zombies.last().expect("a zombie").body).pos[h::HEAD];
         aim_at(&mut g, z);
         g.events.clear();
@@ -7750,8 +7522,20 @@ mod tests {
             std::mem::forget(rx);
             g.join(tx);
         }
-        assert_eq!(g.guns.len(), 1, "one on the circle to start");
+        // (the guns on the circle: the range's rack has its own, D-66)
         let spot = g.gun_spot();
+        let on_circle = |g: &Game| {
+            g.guns
+                .iter()
+                .filter(|(o, _)| {
+                    g.objs[*o]
+                        .body
+                        .and_then(|b| pose(&g.world, b))
+                        .is_some_and(|(p, _)| p.with_y(0.0).distance(spot.with_y(0.0)) < 3.0)
+                })
+                .count()
+        };
+        assert_eq!(on_circle(&g), 1, "one on the circle to start");
         let stand = |g: &mut Game, k: usize| {
             let cid = g.players[k].character.unwrap();
             g.world
@@ -7767,13 +7551,13 @@ mod tests {
         g.players[0].input.act += 1;
         g.step();
         assert!(
-            g.players[0].gun.is_some() && g.guns.is_empty(),
+            g.players[0].gun.is_some() && on_circle(&g) == 0,
             "the first has it"
         );
         for _ in 0..((GUN_AGAIN + 1.5) / DT) as usize {
             g.step();
         }
-        assert_eq!(g.guns.len(), 1, "another on the circle");
+        assert_eq!(on_circle(&g), 1, "another on the circle");
         stand(&mut g, 1);
         for _ in 0..5 {
             g.step();
@@ -7792,10 +7576,7 @@ mod tests {
     fn a_magazine_runs_dry_and_r_fills_it() {
         let mut g = face_to_face(20.0);
         g.players[0].wand = None;
-        g.players[0].gun = Some(Gun {
-            mag: MAG,
-            spare: SPARE,
-        });
+        g.players[0].gun = Some(Gun::pistol());
         g.players[0].input.pitch = -0.5;
         g.events.clear();
         for _ in 0..14 {
@@ -7817,7 +7598,11 @@ mod tests {
             gun.mag,
         );
         // rounds without end for now (the owner, 2026-11-01): with none spare R still fills it
-        g.players[0].gun = Some(Gun { mag: 0, spare: 0 });
+        g.players[0].gun = Some(Gun {
+            mag: 0,
+            spare: 0,
+            ..Gun::pistol()
+        });
         g.players[0].input.reloads += 1;
         for _ in 0..RELOAD_TICKS + 2 {
             g.step();
@@ -11410,7 +11195,7 @@ mod tests {
             .unwrap()
             .set_position(RVec3::new(2000.0, 0.05, 0.0))
             .unwrap();
-        g.players[0].gun = Some(Gun { mag: 12, spare: 24 });
+        g.players[0].gun = Some(Gun::pistol());
         g.players[0].slot = 1;
         g.players[0].wand = None;
         let start = Vec3::from(g.world.character(cid).unwrap().position());
@@ -15364,10 +15149,7 @@ mod tests {
             .unwrap()
             .set_position(RVec3::new(2000.0, 1.05, 0.0))
             .unwrap();
-        g.players[0].gun = Some(Gun {
-            mag: MAG,
-            spare: SPARE,
-        });
+        g.players[0].gun = Some(Gun::pistol());
         for _ in 0..30 {
             g.step();
         }
