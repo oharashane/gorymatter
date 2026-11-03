@@ -23,7 +23,9 @@
 //! `-no-arms`) and its brain is what the game gives it then: legless or one-legged, that
 //! body's crawl (`policies/<cut>/crawl.gmpl`) sent the way it walked; armless, its own
 //! skills, walking again once up (`cuts=crawl`: every cut body on its own crawl;
-//! `cuts=walk`: armless, walking on at once, never let go). `CUT_SECS`
+//! `cuts=walk`: armless, walking on at once, never let go; `cuts=crawl-other`: also the
+//! right leg off and the left arm off, each on the other side's crawl as it is;
+//! `cuts=crawl-mirror`: those two on the other side's crawl driven mirrored). `CUT_SECS`
 //! s after the cut: how far it went the way it
 //! was sent, the share of that time face down, and (armless) falls.
 //!
@@ -118,6 +120,7 @@ fn trial(
     let mut cut_from: Option<(f32, Vec3)> = None;
     let mut down_ticks = 0usize;
     let mut crawl_policy: Option<Policy> = None;
+    let mut mirror_crawl = false;
     let mut was = b.now;
     let ticks = (secs / DT).round() as usize;
     for tick in 0..ticks {
@@ -136,7 +139,9 @@ fn trial(
                 .iter()
                 .any(|&p| body.spec.parts[p].cut);
             let falls = b.falls;
+            let mirror = into.starts_with("train/runs") && cut_as.contains("mirror");
             if legs || cut_as.starts_with("crawl") {
+                mirror_crawl = mirror;
                 let path = repo_root().join(format!("policies/{crawler}/crawl.gmpl"));
                 crawl_policy = Some(Policy::load(&path).map_err(|x| e(&x))?);
             } else {
@@ -158,6 +163,9 @@ fn trial(
                 crawl: Some(cp),
             };
             b = Brain::new(crawl, None, Mode::Crawl, Vec3::Z);
+            if mirror_crawl {
+                b = b.mirrored();
+            }
         }
         if let Some((_, imp)) = shove.filter(|s| !shoved && t >= s.0) {
             if let Ok(mut c) = world.body_mut(body.parts[h::CHEST]) {
@@ -319,7 +327,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     if cuts {
-        let mirror = cut_as.contains("mirror");
+        let mirror = cut_as.contains("mirror") || cut_as.contains("other");
         for (into, crawler) in CUTS
             .iter()
             .chain(MIRRORED.iter().filter(|_| mirror))

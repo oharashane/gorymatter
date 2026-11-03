@@ -5808,8 +5808,9 @@ impl Game {
     /// Cuts off part `part` of zombie `z` and what hangs from it. A head off kills it; a leg
     /// off makes it a crawler (the one-leg or legless crawl policy); an arm off too, on the
     /// one-arm or armless crawl (D-55: let go on its own skills, a city zombie that lost an
-    /// arm got up from none of 32 tries, `brain_trials cuts`). Undead, it lives without
-    /// limbs (D-19).
+    /// arm got up from none of 32 tries, `brain_trials cuts`); a crawl trained without one
+    /// side's limb drives the other side's cut mirrored. Undead, it lives without limbs
+    /// (D-19).
     fn cut_zombie(&mut self, z: usize, part: usize) -> Result<(), Box<dyn std::error::Error>> {
         if matches!(part, h::PELVIS | h::ABDOMEN | h::CHEST) {
             return Ok(());
@@ -5890,14 +5891,18 @@ impl Game {
                 crawl: Some(crawl),
             };
             println!("play: a zombie lost a leg and crawls");
-            Some(brain::Brain::new(skills, None, Gait::Crawl, wish))
+            let b = brain::Brain::new(skills, None, Gait::Crawl, wish);
+            // (the one-leg crawl was trained without the left leg: without the right it
+            // drives the mirror image, D-55)
+            Some(if right && !left { b.mirrored() } else { b })
         } else if (arm_l || arm_r)
             && self
                 .kits
                 .get(self.zombies[z].kind)
                 .is_some_and(|k| k.model == "city-zombie")
         {
-            // (each crawl was trained on its own cut body: the one arm's is the right arm's)
+            // (each crawl was trained on its own cut body: the one arm's without the right
+            // arm, so without the left it drives the mirror image, D-55)
             let crawl = crawl_policy(if arm_l && arm_r {
                 "city-zombie-no-arms"
             } else {
@@ -5909,7 +5914,8 @@ impl Game {
                 crawl: Some(crawl),
             };
             println!("play: a zombie lost an arm and crawls");
-            Some(brain::Brain::new(skills, None, Gait::Crawl, wish))
+            let b = brain::Brain::new(skills, None, Gait::Crawl, wish);
+            Some(if arm_l && !arm_r { b.mirrored() } else { b })
         } else {
             let kit = self.kits.get(self.zombies[z].kind).ok_or("no zombie kit")?;
             let skills = kit.skills_walking(self.zombies[z].walk);
@@ -13348,7 +13354,7 @@ mod tests {
 
     /// You on the sidewalk 3 m past its kerb, a zombie in the road 4 m short of it: how
     /// near it gets in 30 s (m, pelvis to you, flat), and whether it took hold of you.
-    fn zombie_to_sidewalk(g: &mut Game, aside: f32) -> (f32, bool) {
+    fn zombie_to_sidewalk(g: &mut Game, aside: f32, kind: usize) -> (f32, bool) {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
@@ -13376,7 +13382,8 @@ mod tests {
             .unwrap()
             .set_position(RVec3::new(kerb + 3.0, up + 0.05, feet.z))
             .unwrap();
-        g.spawn_zombie(
+        g.spawn_zombie_of(
+            kind,
             Vec3::new(kerb - 4.0, 0.0, feet.z + aside),
             std::f32::consts::FRAC_PI_2,
         )
@@ -13399,11 +13406,12 @@ mod tests {
 
     /// Zombies up the sidewalk's kerb to you (D-22), from sixteen places along the road (0 to
     /// 7.5 m aside, so they meet it square on to slantwise): how many take hold of you.
-    /// The zombie walks the brain's walk, or with `KERB_WALK=NAME` the city zombie's
-    /// `policies/city-zombie/NAME.gmpl` (D-55: each walk measured before it joins).
+    /// A city zombie, or with `KERB_KIND=MODEL` that kind; it walks its brain's walk, or with
+    /// `KERB_WALK=NAME` its `policies/<model>/NAME.gmpl` (D-55: each measured before it joins).
     fn kerb_count() -> usize {
+        let model = std::env::var("KERB_KIND").unwrap_or_else(|_| "city-zombie".into());
         let walk: Option<(String, &'static Policy)> = std::env::var("KERB_WALK").ok().map(|w| {
-            let path = repo_root().join(format!("policies/city-zombie/{w}.gmpl"));
+            let path = repo_root().join(format!("policies/{model}/{w}.gmpl"));
             let p: &'static Policy =
                 Box::leak(Box::new(Policy::load(&path).expect("KERB_WALK's policy")));
             (w, p)
@@ -13412,11 +13420,12 @@ mod tests {
         for i in 0..16 {
             let aside = i as f32 * 0.5;
             let mut g = Game::new(1987, &repo_root()).expect("a game");
+            let kind = g.kit_for(&repo_root(), &model).expect("KERB_KIND's brain");
             if let Some(w) = &walk {
-                g.kits[0].walks = vec![w.clone()];
+                g.kits[kind].walks = vec![w.clone()];
             }
-            g.kits[0].next_walk = 0;
-            let (nearest, held) = zombie_to_sidewalk(&mut g, aside);
+            g.kits[kind].next_walk = 0;
+            let (nearest, held) = zombie_to_sidewalk(&mut g, aside, kind);
             eprintln!("KERB: {aside} m aside: nearest {nearest:.1} m, held {held}");
             got += held as usize;
         }
@@ -14183,6 +14192,38 @@ mod tests {
         }
         let now = away(&g);
         eprintln!("ARM: down {down:.2} m from you, {now:.2} m 20 s later");
+        assert!(
+            now < down - 1.0,
+            "it came a metre nearer: {down:.2} to {now:.2}"
+        );
+    }
+
+    /// D-55: a city zombie that loses its right leg crawls on toward you on the one-leg
+    /// crawl driven mirrored (trained without the left leg, as it was it lay where it fell).
+    #[test]
+    fn a_zombie_that_loses_its_right_leg_crawls_on() {
+        let mut g = face_to_face(6.0);
+        let z = g.zombies.len() - 1;
+        g.cut_zombie(z, h::THIGH_R).expect("a cut");
+        let me = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .expect("the player stands");
+        let away = |g: &Game| {
+            (State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS] - me)
+                .with_y(0.0)
+                .length()
+        };
+        for _ in 0..180 {
+            g.step();
+        }
+        let down = away(&g);
+        for _ in 0..1200 {
+            g.step();
+        }
+        let now = away(&g);
+        eprintln!("LEG: down {down:.2} m from you, {now:.2} m 20 s later");
         assert!(
             now < down - 1.0,
             "it came a metre nearer: {down:.2} to {now:.2}"

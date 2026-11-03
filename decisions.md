@@ -1704,16 +1704,26 @@ records (`policies/city-zombie/brain.toml`).
   | right arm | the one-arm crawl | 7.75 | 8 of 8 | 95% | — |
   | left arm | the one-arm crawl (trained without the right) | 2.32 | 6 of 8 | 80% | — |
   | both arms | the armless crawl | 8.02 | 8 of 8 | 93% | — |
+  | right leg | the one-leg crawl, mirrored | 7.05 | 8 of 8 | 85% | — |
+  | left arm | the one-arm crawl, mirrored | 7.51 | 8 of 8 | 94% | — |
 
   So a city zombie that loses an arm now crawls on the one-arm or armless crawl, trained on
-  those cut bodies on 2026-10-30 and never used (a test: in the town, an arm off 5.32 m from
-  you, it was 0.83 m from you 20 s later). The owner removed those crawls' lab scenes on
-  2026-10-31; the in-game film is for his eye. Losing a leg is as it was. Other kinds that
-  lose a limb lie, as the Quake-style zombie did.
+  those cut bodies on 2026-10-30 and never used. A crawl trained without one side's limb now
+  drives the other side's cut as its mirror image (`learn::mirror_observation` and
+  `mirror_action`, `Brain::mirrored`): it reads what the body feels reflected left for right
+  and the body gets its decision reflected back; a position turns its X, a rotation its Y
+  and Z, a joint read in an arm's frame its X and Z (both arms' frames turn the same way).
+  A test poses a body and its mirror and finds each reads the other's observation reflected
+  (98 numbers within 0.002). Nothing is filtered: it is the same controller on the mirrored
+  body (D-08). In the town (tests): an arm off 5.32 m from you, it was 0.83 m from you 20 s
+  later; the right leg off 5.87 m from you, 1.10 m. The owner removed those crawls' lab
+  scenes on 2026-10-31; the in-game films are for his eye. Both legs off is as it was (3
+  of 8). Other kinds that lose a limb lie, as the Quake-style zombie did.
 - **For the owner to feel** (the lab page's Scenarios, filmed in the town by a new staging,
   `zombie`: the first of the horde comes for you down its street, the camera beside it):
-  `horde-city-zombie-16_15`, the walk every city zombie walks today, as the reference; and
-  `horde-city-zombie-one-arm`, a city zombie that has lost its right arm crawling to you.
+  `horde-city-zombie-16_15`, the walk every city zombie walks today, as the reference;
+  `horde-city-zombie-one-arm`, a city zombie that has lost its right arm crawling to you; and
+  `horde-city-zombie-right-leg`, one without its right leg on the mirrored one-leg crawl.
 - **Being trained** (six cores, two a run, two-hour rounds, `train/runs/round*.sh`): the
   evil cyborg's get-ups from the back and the front and an idle, the strong zombie's idle,
   run, front get-up and a kerb walk, and the city zombie's 12_01 walk and its own walk given

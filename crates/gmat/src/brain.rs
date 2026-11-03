@@ -304,6 +304,8 @@ pub struct Brain<'a> {
     pub ups: u32,
     /// Which way it lay when its last get-up began.
     pub lay: Option<Lie>,
+    /// Driving the body's mirror image (D-55, `mirrored`).
+    mirror: bool,
 }
 
 impl<'a> Brain<'a> {
@@ -337,7 +339,18 @@ impl<'a> Brain<'a> {
             falls: 0,
             ups: 0,
             lay: None,
+            mirror: false,
         }
+    }
+
+    /// The brain driving the body's mirror image, left for right (D-55): its skills read the
+    /// mirror of what the body feels and the body gets the mirror of what they decide
+    /// (`learn::mirror_observation`, `learn::mirror_action`), so a crawl trained on a body cut
+    /// on one side crawls the body cut on the other. For skills that read the body alone (the
+    /// crawls, `Mode::Targets`); a tracking skill's clip is not mirrored.
+    pub fn mirrored(mut self) -> Self {
+        self.mirror = true;
+        self
     }
 
     /// A fresh pilot for a mode, or for the get-up from the way it lies when `None` (a mode
@@ -527,7 +540,12 @@ impl<'a> Brain<'a> {
         let repeat = self.pilot.policy.repeat.max(1) as usize;
         if self.ticks.is_multiple_of(repeat) {
             let obs = learn::observe(world, body, state, ground, wish);
-            self.held = self.pilot.decide(&obs).to_vec();
+            self.held = if self.mirror {
+                let held = self.pilot.decide(&learn::mirror_observation(&obs));
+                learn::mirror_action(held)
+            } else {
+                self.pilot.decide(&obs).to_vec()
+            };
         }
         self.ticks += 1;
         learn::act(self.pilot.policy.mode, world, body, state, &self.held)?;
