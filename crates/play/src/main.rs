@@ -238,6 +238,14 @@ const VOICE_REACH: f32 = 40.0;
 const GROAN_EVERY: (u64, u64) = (240, 600);
 const SNARL_NEAR: f32 = 7.0;
 const SNARL_AGAIN: u64 = 360;
+/// Runners (D-63; the owner, 2026-11-03: "i think a random 10% city zombies should suddenly
+/// run at you when they are close"): one city zombie in `RUNNER_ONE_IN`, drawn once as it is
+/// made or rises (`Game::runner_draw`), walks like the rest until whoever it is after is
+/// within `RUN_NEAR` m, then runs (its brain's run, taken up as the brain hands any gait over)
+/// with a snarl, and keeps running until they are more than `RUN_FAR` m off.
+const RUNNER_ONE_IN: u32 = 10;
+const RUN_NEAR: f32 = 8.0;
+const RUN_FAR: f32 = 14.0;
 /// A vehicle faster than `GIB_SPEED` m/s (30 km/h) that hits a zombie takes it apart (D-21).
 const GIB_SPEED: f32 = 30.0 / 3.6;
 /// A vehicle whose speed changes by more than `DENT_DV` m/s in a tick is dented,
@@ -909,6 +917,9 @@ struct Game {
     noise: Vec<VehNoise>,
     /// For the zombies' voices: when each groans is not the same for all.
     rng: u32,
+    /// Which city zombies are runners (D-63), drawn from the seed on a stream of its own so
+    /// the rest of the game's draws are as they were.
+    runner_rng: u32,
     /// The connector wand's ropes and welds, and the next one's number.
     links: Vec<Link>,
     next_link: u32,
@@ -949,6 +960,9 @@ struct Game {
     sources: Vec<Vec3>,
     horde: usize,
     rise_at: u64,
+    /// Where a runner starts and stops charging (`RUN_NEAR`, `RUN_FAR`; a test varies them).
+    run_near: f32,
+    run_far: f32,
     next_source: usize,
 }
 
@@ -1062,6 +1076,8 @@ struct Zombie {
     /// Which of the kits it is (D-29), and which of its kit's walks it walks (D-55).
     kind: usize,
     walk: usize,
+    /// A runner: it charges whoever it is after inside `RUN_NEAR` m (D-63).
+    runner: bool,
 }
 
 /// A cut zombie's crawl policy, loaded once per model and kept.
@@ -1197,8 +1213,8 @@ fn seated(stand: &[f32]) -> Vec<f32> {
     pose
 }
 
-/// A `PLAY_HORDE` entry: its kind, its walk, the part it has lost.
-type HordeEntry = (usize, Option<usize>, Option<usize>);
+/// A `PLAY_HORDE` entry: its kind, its walk, the part it has lost, whether it is a runner.
+type HordeEntry = (usize, Option<usize>, Option<usize>, bool);
 
 /// The horde's kinds (D-29, D-55), the city zombie first: each model, how many of the six
 /// it starts as (`horde_kind`), and its share of those that rise from the sources
@@ -1479,6 +1495,7 @@ impl Game {
             heard: Vec::new(),
             noise: Vec::new(),
             rng: seed ^ 0x2545_f491,
+            runner_rng: (seed ^ 0x6a09_e667).max(1),
             links: Vec::new(),
             next_link: 1,
             thrown_fast: Vec::new(),
@@ -1502,6 +1519,8 @@ impl Game {
             sources: Vec::new(),
             horde: 0,
             rise_at: 0,
+            run_near: RUN_NEAR,
+            run_far: RUN_FAR,
             next_source: 0,
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
@@ -1800,8 +1819,8 @@ impl Game {
         let (sx, sz) = (game.city.streets[1], game.city.streets[1]);
         // (`PLAY_HORDE`, for a scene: the horde as listed instead, `model` or `model:walk`
         // each, a walk named being given to that kind for the run, `!part` after it for one
-        // that has lost that part (and what hangs from it) as it starts, `-` for none at that
-        // place, D-55)
+        // that has lost that part (and what hangs from it) as it starts, `*` at the end for a
+        // runner (D-63; a listed one is a runner only so), `-` for none at that place, D-55)
         let listed: Vec<Option<HordeEntry>> = match std::env::var("PLAY_HORDE") {
             Ok(list) => list
                 .split(',')
@@ -1823,11 +1842,11 @@ impl Game {
         .into_iter()
         .enumerate()
         {
-            let (kind, walk, cut) = if listed.is_empty() {
-                (horde_kind(&game.kits, i), None, None)
+            let (kind, walk, cut, runner) = if listed.is_empty() {
+                (horde_kind(&game.kits, i), None, None, None)
             } else if let Some(&e) = listed.get(i) {
                 match e {
-                    Some(e) => e,
+                    Some((k, w, c, r)) => (k, w, c, Some(r)),
                     None => continue,
                 }
             } else {
@@ -1838,16 +1857,24 @@ impl Game {
             }
             let feet = Vec3::new(sx + dx, 0.0, sz + dz);
             game.spawn_zombie_of(kind, feet, std::f32::consts::PI + i as f32 * 0.4)?;
+            if let (Some(r), Some(z)) = (runner, game.zombies.last_mut()) {
+                z.runner = r;
+            }
             if let Some(part) = cut {
                 game.cut_zombie(game.zombies.len() - 1, part)?;
             }
             println!(
-                "play: a zombie ({} on {}) at ({:.1}, 0.00, {:.1})",
+                "play: a zombie ({} on {}{}) at ({:.1}, 0.00, {:.1})",
                 game.kits[kind].model,
                 game.zombies
                     .last()
                     .and_then(|z| game.kits[kind].walks.get(z.walk))
                     .map_or("?", |w| w.0.as_str()),
+                if game.zombies.last().is_some_and(|z| z.runner) {
+                    ", a runner"
+                } else {
+                    ""
+                },
                 feet.x,
                 feet.z
             );
@@ -1995,14 +2022,18 @@ impl Game {
         Ok(self.kits.len() - 1)
     }
 
-    /// One of `PLAY_HORDE`'s entries, `model[:walk][!part]`: its kind, the walk (an index
-    /// into its kit's walks, the policy added for the run when it is not one of them), and
-    /// the part it has lost.
+    /// One of `PLAY_HORDE`'s entries, `model[:walk][!part][*]`: its kind, the walk (an index
+    /// into its kit's walks, the policy added for the run when it is not one of them), the
+    /// part it has lost, and whether it is a runner.
     fn horde_entry(
         &mut self,
         root: &Path,
         entry: &str,
     ) -> Result<HordeEntry, Box<dyn std::error::Error>> {
+        let (entry, runner) = match entry.strip_suffix('*') {
+            Some(e) => (e, true),
+            None => (entry, false),
+        };
         let (entry, cut) = match entry.split_once('!') {
             Some((e, part)) => {
                 let i = h::PARTS
@@ -2019,16 +2050,16 @@ impl Game {
         };
         let kind = self.kit_for(root, model)?;
         let Some(walk) = walk else {
-            return Ok((kind, None, cut));
+            return Ok((kind, None, cut, runner));
         };
         let kit = &mut self.kits[kind];
         if let Some(i) = kit.walks.iter().position(|w| w.0 == walk) {
-            return Ok((kind, Some(i), cut));
+            return Ok((kind, Some(i), cut, runner));
         }
         let path = root.join(gmat::scenario::policy_path(model, walk));
         let policy: &'static Policy = Box::leak(Box::new(Policy::load(&path)?));
         kit.walks.push((walk.to_string(), policy));
-        Ok((kind, Some(kit.walks.len() - 1), cut))
+        Ok((kind, Some(kit.walks.len() - 1), cut, runner))
     }
 
     #[cfg(test)]
@@ -2043,6 +2074,11 @@ impl Game {
         feet: Vec3,
         yaw: f32,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        let runner = self
+            .kits
+            .get(kind)
+            .is_some_and(|k| k.model == "city-zombie")
+            && self.runner_draw();
         let kit = self.kits.get_mut(kind).ok_or("no zombie kit")?;
         let walk = kit.next_walk % kit.walks.len().max(1);
         kit.next_walk += 1;
@@ -2088,8 +2124,19 @@ impl Game {
             died: 0,
             kind,
             walk,
+            runner,
         });
         Ok(())
+    }
+
+    /// Whether the next city zombie made is a runner: one in `RUNNER_ONE_IN`, from the seed
+    /// (D-63).
+    fn runner_draw(&mut self) -> bool {
+        let r = &mut self.runner_rng;
+        *r ^= *r << 13;
+        *r ^= *r >> 17;
+        *r ^= *r << 5;
+        *r % RUNNER_ONE_IN == 0
     }
 
     /// A zombie climbs out of a source, if fewer stand than the horde began with (see
@@ -2399,7 +2446,16 @@ impl Game {
                 match near {
                     Some(d) if d.length() < reach && d.length() > 0.5 => {
                         br.wish = d.normalize();
-                        br.ask(Gait::Walk);
+                        // a runner charges inside `RUN_NEAR` m and keeps on to `RUN_FAR` (D-63)
+                        let gap = d.length();
+                        let charge = z.runner
+                            && (gap < self.run_near
+                                || (br.want == Gait::Run && gap < self.run_far));
+                        if charge && br.want != Gait::Run && !z.body.spec.parts[h::HEAD].cut {
+                            z.snarled = self.tick;
+                            voices.push(("snarl", state.pos[h::HEAD]));
+                        }
+                        br.ask(if charge { Gait::Run } else { Gait::Walk });
                     }
                     _ => {
                         br.ask(Gait::Idle);
@@ -14725,6 +14781,230 @@ mod tests {
         let d = at - eye;
         g.players[0].input.yaw = (-d.x).atan2(-d.z);
         g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
+    }
+
+    /// What one charge did (D-63): a city zombie on walk `walk` made `ahead` m up the street
+    /// from you and `aside` m across it, a runner or not, run up to `secs` s or until it takes hold
+    /// of you. Its seconds to take hold (none: it did not), its falls and get-ups, the share
+    /// of the time it ran, the snarls it gave starting to, and what the stuck rule said of it.
+    struct Charge {
+        took: Option<f32>,
+        falls: u32,
+        ups: u32,
+        ran: f32,
+        charges: u32,
+        stuck: usize,
+        /// Its mean speed across the ground walking and running, on its feet, m/s.
+        walking: f32,
+        running: f32,
+    }
+
+    fn charge(walk: usize, runner: bool, ahead: f32, aside: f32, near: f32, secs: f32) -> Charge {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        g.run_near = near;
+        g.watch.dry = true;
+        let feet = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .expect("the player stands");
+        g.kits[0].next_walk = walk;
+        // (up the street from where you start, toward the horde, facing you)
+        g.spawn_zombie(
+            feet + Vec3::Z * ahead + Vec3::X * aside,
+            std::f32::consts::PI,
+        )
+        .expect("a zombie");
+        let z = g.zombies.len() - 1;
+        g.zombies[z].runner = runner;
+        let pelvis = g.zombies[z].body.parts[h::PELVIS];
+        let mut c = Charge {
+            took: None,
+            falls: 0,
+            ups: 0,
+            ran: 0.0,
+            charges: 0,
+            stuck: 0,
+            walking: 0.0,
+            running: 0.0,
+        };
+        let (mut walked, mut walk_ticks, mut run_ticks) = (0.0f32, 0usize, 0usize);
+        let mut last = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+        let ticks = (secs / DT) as usize;
+        let mut running = false;
+        for t in 0..ticks {
+            g.step();
+            if std::env::var("CHARGE_TRACE").is_ok() && t % 60 == 0 {
+                let me = g.players[0]
+                    .character
+                    .and_then(|c| g.world.character(c).ok())
+                    .map(|c| Vec3::from(c.position()))
+                    .unwrap_or(Vec3::NAN);
+                let at = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+                eprintln!(
+                    "TRACE {:.0} s: you ({:.1}, {:.1}), it ({:.1}, {:.2}, {:.1}), {:.1} m, {:?} {:?}",
+                    t as f32 * DT,
+                    me.x,
+                    me.z,
+                    at.x,
+                    at.y,
+                    at.z,
+                    (at - me).with_y(0.0).length(),
+                    g.zombies[z].brain.as_ref().map(|b| b.want),
+                    g.zombies[z].brain.as_ref().map(|b| b.now)
+                );
+            }
+            let Some(br) = g.zombies[z].brain.as_ref() else {
+                break;
+            };
+            let now = br.want == Gait::Run;
+            if now && !running {
+                c.charges += 1;
+            }
+            running = now;
+            let at = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+            let step = (at - last).with_y(0.0).length();
+            last = at;
+            if br.now == brain::Now::Skill && br.want == Gait::Walk {
+                walked += step;
+                walk_ticks += 1;
+            }
+            if now && br.now == brain::Now::Skill {
+                c.ran += 1.0;
+                c.running += step;
+                run_ticks += 1;
+            }
+            c.falls = br.falls;
+            c.ups = br.ups;
+            // (held by this one, not another of the horde come down the street)
+            let head = State::read(&g.world, &g.zombies[z].body).pos[h::HEAD];
+            let by_it = g.players[0].grabber.is_some_and(|w| w.distance(head) < 0.3);
+            if c.took.is_none() && g.players[0].grabbed > 0.0 && by_it {
+                c.took = Some(t as f32 * DT);
+                break;
+            }
+        }
+        c.ran /= ticks as f32;
+        c.walking = walked / (walk_ticks.max(1) as f32 * DT);
+        c.running /= run_ticks.max(1) as f32 * DT;
+        c.stuck = g
+            .watch
+            .said
+            .iter()
+            .filter(|v| v.who == stuck::Who::Zombie(pelvis))
+            .count();
+        c
+    }
+
+    /// D-63: one city zombie in ten is a runner, drawn from the seed: of the next 1,000 made in
+    /// each of three towns, 70 to 130 run; no other kind does.
+    #[test]
+    fn about_one_city_zombie_in_ten_is_a_runner() {
+        for seed in [1987, 7, 2026] {
+            let mut g = Game::new(seed, &repo_root()).expect("a game");
+            let runners = (0..1000).filter(|_| g.runner_draw()).count();
+            eprintln!("RUNNERS: seed {seed}: {runners} of 1000");
+            assert!((70..=130).contains(&runners), "seed {seed}: {runners}");
+            for z in &g.zombies {
+                assert!(
+                    !z.runner || g.kits[z.kind].model == "city-zombie",
+                    "only city zombies run"
+                );
+            }
+        }
+    }
+
+    /// D-63: a runner made 20 m in front of you walks, charges inside `RUN_NEAR` and takes hold
+    /// of you sooner than the same zombie walking; it snarls once, starting to run; the stuck
+    /// rule says nothing of it.
+    #[test]
+    fn a_runner_charges_and_reaches_you_first() {
+        let walker = charge(0, false, 20.0, 0.0, RUN_NEAR, 40.0);
+        let runner = charge(0, true, 20.0, 0.0, RUN_NEAR, 40.0);
+        eprintln!(
+            "CHARGE: walker {:?} s, {} falls, {:.2} m/s; runner {:?} s, {} falls, ran {:.0}% of the time at {:.2} m/s",
+            walker.took,
+            walker.falls,
+            walker.walking,
+            runner.took,
+            runner.falls,
+            runner.ran * 100.0,
+            runner.running
+        );
+        let (Some(w), Some(r)) = (walker.took, runner.took) else {
+            panic!(
+                "both took hold: walker {:?}, runner {:?}",
+                walker.took, runner.took
+            );
+        };
+        assert!(r < w, "the runner first: {r:.1} s against {w:.1} s");
+        assert_eq!(walker.charges, 0, "a walker never runs");
+        assert_eq!(runner.charges, 1, "it charged once");
+        assert_eq!(
+            runner.stuck + walker.stuck,
+            0,
+            "the stuck rule left them alone"
+        );
+    }
+
+    /// D-63, measured: walkers and runners on each of the city zombie's walks from 20 m, at
+    /// six places across the street, and runners charging from 6 and 10 m.
+    #[test]
+    #[ignore = "slow: 44 charges of up to 40 s; cargo test --release charges -- --ignored --nocapture"]
+    fn charges_measured() {
+        let asides = [0.0, 1.5, -1.5, 3.0, -3.0, 6.0];
+        let mut runs: Vec<(String, usize, bool, f32, f32)> = Vec::new();
+        for walk in 0..3 {
+            for runner in [false, true] {
+                for &a in &asides {
+                    runs.push((format!("walk {walk}"), walk, runner, a, RUN_NEAR));
+                }
+            }
+        }
+        for near in [6.0, 10.0] {
+            for &a in &[0.0, 3.0, -3.0, 6.0] {
+                runs.push((format!("near {near}"), 0, true, a, near));
+            }
+        }
+        let next = std::sync::Mutex::new(0usize);
+        let out = std::sync::Mutex::new(Vec::new());
+        std::thread::scope(|sc| {
+            for _ in 0..4 {
+                sc.spawn(|| {
+                    loop {
+                        let i = {
+                            let mut n = next.lock().unwrap();
+                            *n += 1;
+                            *n - 1
+                        };
+                        let Some((label, walk, runner, a, near)) = runs.get(i).cloned() else {
+                            break;
+                        };
+                        let c = charge(walk, runner, 20.0, a, near, 40.0);
+                        out.lock().unwrap().push((i, label, runner, a, near, c));
+                    }
+                });
+            }
+        });
+        let mut out = out.into_inner().unwrap();
+        out.sort_by_key(|o| o.0);
+        for (_, label, runner, a, near, c) in &out {
+            eprintln!(
+                "CHARGES: {label} {} aside {a}: near {near}: took hold {:?} s, falls {}, ups {}, ran {:.0}%, charges {}, stuck {}, walking {:.2} m/s, running {:.2} m/s",
+                if *runner { "runner" } else { "walker" },
+                c.took.map(|t| (t * 10.0).round() / 10.0),
+                c.falls,
+                c.ups,
+                c.ran * 100.0,
+                c.charges,
+                c.stuck,
+                c.walking,
+                c.running
+            );
+        }
     }
 
     /// D-55: a city zombie that loses an arm crawls on toward you on the one-arm crawl (on
