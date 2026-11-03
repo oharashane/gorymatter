@@ -708,6 +708,25 @@ function placeRod(r, pts) {
   r.m.scale.set(r.r, len, r.r);
   r.m.quaternion.setFromUnitVectors(rodUp, rodB.sub(rodA).normalize());
 }
+// A beam car's triangle or rod pulled to more than this times its size as built is not drawn
+// (D-71): a point torn off is debris, and the faces it shared are not stretched after it.
+const STRETCH_HIDE = 2.5;
+const edgeA = new T.Vector3(), edgeB = new T.Vector3();
+function edgeOver(p, q, a, b) {
+  edgeA.set(p[a * 3], p[a * 3 + 1], p[a * 3 + 2]); edgeB.set(p[b * 3], p[b * 3 + 1], p[b * 3 + 2]);
+  const was = edgeA.distanceTo(edgeB);
+  edgeA.set(q[a * 3], q[a * 3 + 1], q[a * 3 + 2]); edgeB.set(q[b * 3], q[b * 3 + 1], q[b * 3 + 2]);
+  return edgeA.distanceTo(edgeB) > STRETCH_HIDE * was + 0.05;
+}
+function unstretched(g, pts) {
+  const b = g.userData.built, keep = [];
+  for (let i = 0; i + 2 < b.idx.length; i += 3) {
+    const [x, y, z] = [b.idx[i], b.idx[i + 1], b.idx[i + 2]];
+    if (edgeOver(b.pts, pts, x, y) || edgeOver(b.pts, pts, y, z) || edgeOver(b.pts, pts, z, x)) continue;
+    keep.push(x, y, z);
+  }
+  if (keep.length !== b.shown) { g.setIndex(keep); b.shown = keep.length; }
+}
 function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
@@ -771,6 +790,9 @@ function addObj(o) {
         geom.setAttribute('position', new T.BufferAttribute(pts, 3));
         geom.setIndex(p.c.idx || []);
         geom.computeVertexNormals(); geom.computeBoundingSphere();
+        // (a beam car's triangles as built, to leave out one pulled to more than
+        // `STRETCH_HIDE` its size: a torn-off point is debris, not a sheet to it, D-71)
+        if (p.k === 'beam') geom.userData.built = { pts: pts.slice(), idx: (p.c.idx || []).slice(), shown: (p.c.idx || []).length };
         const m = new T.Mesh(geom, mat);
         m.castShadow = !glass && !lamp; m.receiveShadow = !lamp; m.frustumCulled = false;
         group.add(m);
@@ -788,6 +810,7 @@ function addObj(o) {
           group.add(m);
           const rod = { m, a: r[0], b: r[1], r: r[2] };
           placeRod(rod, pts);
+          rod.built = rod.m.scale.y;
           sheet.rods.push(rod);
         }
       }
@@ -3197,9 +3220,10 @@ function render(dt) {
         for (const g of o.sheet.geoms) {
           g.attributes.position.array.set(s.pts);
           g.attributes.position.needsUpdate = true;
+          if (g.userData.built) unstretched(g, s.pts);
           if (!g.userData.unlit) g.computeVertexNormals();
         }
-        for (const r of o.sheet.rods) placeRod(r, s.pts);
+        for (const r of o.sheet.rods) { placeRod(r, s.pts); if (r.built) r.m.visible = r.m.scale.y < STRETCH_HIDE * r.built + 0.05; }
         o.sheet.at = s.seq;
       }
     }

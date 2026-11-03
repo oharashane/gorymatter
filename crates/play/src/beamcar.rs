@@ -275,6 +275,27 @@ impl Game {
                 });
             }
         }
+        // what meets a beam car as a wall for the tick though it moves (D-71): every part of a
+        // Jolt car (the rest of the car holds it) and a post held to the ground; anything
+        // else loose answers with its own mass
+        let mut held: std::collections::HashSet<oxijolt::BodyId> = self
+            .vehs
+            .iter()
+            .flat_map(|v| {
+                std::iter::once(v.built.chassis)
+                    .chain(v.built.panels.iter().map(|p| p.body))
+                    .chain(v.seat.as_ref().map(|s| s.body))
+            })
+            .collect();
+        held.extend(
+            self.posts
+                .iter()
+                .filter(|p| p.weld.is_some())
+                .map(|p| p.body),
+        );
+        for c in &mut self.beams {
+            c.body.held = held.clone();
+        }
         {
             let mut bodies: Vec<&mut BeamBody> =
                 self.beams.iter_mut().map(|c| &mut c.body).collect();

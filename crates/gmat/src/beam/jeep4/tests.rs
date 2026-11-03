@@ -1071,3 +1071,78 @@ fn jeep4_wheels_stand_straight() {
         }
     }
 }
+
+/// Hard crashes, looking for a blow-up (D-71): each jeep into a wall and into a pole 0.3 m
+/// across at 60 to 120 km/h, 3 s: the worst of [`BeamBody::worst`] over the run, beams torn.
+#[test]
+#[ignore]
+fn jeep4_look_hard_crashes() {
+    for (what, kmh) in [60.0f32, 80.0, 100.0, 120.0]
+        .iter()
+        .flat_map(|&k| [("wall", k), ("pole", k)])
+    {
+        for (tag, build) in BOTH {
+            let (mut w, _) = world();
+            let mut j = settled(build, &mut w, Vec3::ZERO, 0.0);
+            if what == "wall" {
+                wall(&mut w, 4.5);
+            } else {
+                pole(&mut w, 0.0, 4.5, 0.15);
+            }
+            send(&mut j, kmh);
+            let (mut fast, mut stretch, mut far, mut bad) = (0.0f32, 0.0f32, 0.0f32, 0usize);
+            for _ in 0..180 {
+                j.step(&mut w, DT);
+                let _ = w.step(DT).expect("a step");
+                let (a, b, c, d) = j.worst();
+                fast = fast.max(a);
+                stretch = stretch.max(b);
+                far = far.max(c);
+                bad = bad.max(d);
+            }
+            println!(
+                "HARD {tag} {what} {kmh} km/h: fastest point {fast:.1} m/s against its middle, a whole beam stretched {:.0}% at most, a point {far:.2} m from where it was built, {bad} not finite, {} torn",
+                stretch * 100.0,
+                j.broken
+            );
+        }
+    }
+}
+
+/// D-71's fail-safes: a point thrown 3 m out of the v4 tears every beam to it (none stretches
+/// past twice its length as made) and lies as debris (it meets the world); a point that is not
+/// finite is put back at the car's middle and its beams torn; no point is left faster than
+/// `FASTEST_POINT` against the middle.
+#[test]
+fn jeep4_fails_safe() {
+    let (mut w, _) = world();
+    let mut j = settled(jeep4, &mut w, Vec3::new(0.0, 0.0, 100.0), 0.0);
+    let thrown = j.names["bf1lo"] as usize;
+    let lost = j.names["hifl"] as usize;
+    j.nodes[thrown].x += Vec3::new(0.0, 1.0, 3.0);
+    j.nodes[thrown].v = Vec3::new(0.0, 0.0, 400.0);
+    j.nodes[lost].x = Vec3::NAN;
+    run(&mut j, &mut w, 30);
+    let whole_to = |i: usize| {
+        j.beams
+            .iter()
+            .filter(|b| !b.broken && (b.a as usize == i || b.b as usize == i))
+            .count()
+    };
+    let (fastest, stretch, _, bad) = j.worst();
+    println!(
+        "SAFE: the thrown point's whole beams {}, its radius {:.2}; the lost point's {}, put back {} time(s); fastest point {fastest:.1} m/s, a whole beam stretched {:.0}% at most, {bad} not finite, {} torn, {} held to the fastest",
+        whole_to(thrown),
+        j.nodes[thrown].r,
+        whole_to(lost),
+        j.rescued,
+        stretch * 100.0,
+        j.broken,
+        j.clamped
+    );
+    assert_eq!(bad, 0);
+    assert!(j.rescued >= 1 && whole_to(lost) == 0);
+    assert!(stretch <= 1.0 + 1e-3);
+    assert!(fastest <= 100.0 + 1e-3);
+    assert!(j.nodes[thrown].r > 0.0);
+}
