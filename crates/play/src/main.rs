@@ -10805,7 +10805,7 @@ mod tests {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
         g.join(tx);
-        assert_eq!(g.beams.len(), 2, "the v3 jeeps in the car lot");
+        assert_eq!(g.beams.len(), 2, "the v3 and v4 jeeps in the car lot");
         let (p, r) = g.beams[0].body.frame();
         let cid = g.players[0].character.unwrap();
         let beside = p + r * Vec3::new(1.6, 0.0, 0.0);
@@ -10851,6 +10851,120 @@ mod tests {
         assert!(fastest * 3.6 > 15.0);
         assert!(g.players[0].mode == Mode::Walk);
         assert!(g.beams[0].body.nodes.iter().all(|n| n.x.is_finite()));
+    }
+
+    #[test]
+    fn the_v4_jeep_is_driven_and_crumples() {
+        // "whats the plan for jeep4? i think the jeep3 too easily gets damage and stuck, but i
+        // still like the concept so far" (D-46): the lot's v4 jeep. F beside it gets you in, in
+        // first; W drives it; S stops it; F gets you out. Then set 6 m short of the crash
+        // yard's wall, you in it, and sent at it at 50 km/h: its nose is left crumpled; two
+        // paddles down (neutral, then reverse) and W backs it off the wall.
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        let lot = g.city.lot.clone().expect("the car lot");
+        let Some(lot::LotCar::Beam(c)) = g.lot[3] else {
+            panic!("bay 3 is the v4 jeep's");
+        };
+        assert_eq!(g.beams[c].model, "jeep4");
+        let (p, r) = g.beams[c].body.frame();
+        let cid = g.players[0].character.unwrap();
+        let beside = p + r * Vec3::new(1.6, 0.0, 0.0);
+        let floor = g.floor_at(beside.x, beside.z, beside.y + 1.5);
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(beside.with_y(floor + 0.05)))
+            .unwrap();
+        for _ in 0..30 {
+            g.step();
+        }
+        g.players[0].input.act += 1;
+        g.step();
+        assert!(g.players[0].mode == Mode::Beam { car: c }, "in the v4 jeep");
+        assert_eq!(g.beams[c].body.gear, 1, "in first as you get in");
+        let start = g.beams[c].body.frame().0;
+        g.players[0].input.f = 1.0;
+        let mut fastest = 0.0f32;
+        for _ in 0..120 {
+            g.step();
+            fastest = fastest.max(g.beams[c].body.forward_speed());
+        }
+        let went = g.beams[c].body.frame().0.distance(start);
+        for _ in 0..240 {
+            g.players[0].input.f = if g.beams[c].body.forward_speed() > 0.5 {
+                -1.0
+            } else {
+                0.0
+            };
+            g.step();
+        }
+        g.players[0].input.f = 0.0;
+        g.players[0].input.act += 1;
+        g.step();
+        assert!(g.players[0].mode == Mode::Walk, "out of it");
+        // into the yard's wall at 50 km/h, you in it
+        let w = lot.wall;
+        let run = Vec3::new(w[0] - 6.0, 0.0, (w[1] + w[3]) / 2.0);
+        let floor = g.floor_at(run.x, run.z, 2.0);
+        g.reset_beam(c, run.with_y(floor + 0.02), std::f32::consts::FRAC_PI_2);
+        g.enter_beam(0, c);
+        let nose = |b: &gmat::beam::BeamBody| {
+            let i = |n: &str| b.names[n] as usize;
+            let pts = b.local_points();
+            ((b.shape[i("bf1lo")] + b.shape[i("bf2lo")]) - (pts[i("bf1lo")] + pts[i("bf2lo")])).z
+                * 0.5
+        };
+        for n in &mut g.beams[c].body.nodes {
+            n.v += Vec3::X * 50.0 / 3.6;
+        }
+        for wh in &mut g.beams[c].body.wheels {
+            wh.spin = 50.0 / 3.6 / wh.radius;
+        }
+        for _ in 0..150 {
+            g.step();
+        }
+        let b = &g.beams[c].body;
+        let (crushed, engine, bent, torn) = (nose(b), b.engine(), b.bent(), b.broken);
+        // (it rolls back off the wall: S stops it before reverse is taken, below 2 m/s)
+        let rolling = b.forward_speed() * 3.6;
+        for _ in 0..180 {
+            g.players[0].input.f = if g.beams[c].body.forward_speed().abs() > 0.3 {
+                -1.0
+            } else {
+                0.0
+            };
+            g.step();
+        }
+        let hit = g.beams[c].body.frame().0;
+        g.players[0].input.downs += 2;
+        g.players[0].input.f = 1.0;
+        for _ in 0..180 {
+            g.step();
+        }
+        let gear = g.beams[c].body.gear;
+        let backed = g.beams[c].body.frame().0.distance(hit);
+        g.players[0].input.f = 0.0;
+        for _ in 0..60 {
+            g.step();
+        }
+        g.players[0].input.act += 1;
+        g.step();
+        println!(
+            "V4 JEEP: 2 s of W took it {went:.1} m, to {:.0} km/h at most; into the crash yard's wall at 50 km/h, you in it: the nose {crushed:.2} m shorter, bent {bent:.2} m, {torn} beams torn, its engine at {:.0}%, rolling {rolling:.1} km/h 2.5 s after; stopped with S, two paddles down (gear {gear}) and 3 s of W backed it {backed:.1} m; out: {:?}",
+            fastest * 3.6,
+            engine * 100.0,
+            g.players[0].mode == Mode::Walk
+        );
+        assert!(fastest * 3.6 > 15.0);
+        assert!(crushed > 0.15, "its nose did not crumple");
+        assert!(engine > 0.9, "its engine was hurt at 50");
+        assert_eq!(gear, -1);
+        assert!(backed > 5.0, "it did not back off the wall");
+        assert!(g.players[0].mode == Mode::Walk);
+        assert!(g.beams[c].body.nodes.iter().all(|n| n.x.is_finite()));
     }
 
     #[test]
@@ -11012,9 +11126,9 @@ mod tests {
         );
         assert!(away > 4.0 && gone && home < 0.6 && g.vehs[s].model == "jeep");
         assert_eq!(g.lot[0], Some(lot::LotCar::Veh(s)));
-        // while the second v3 jeep is driven, F at its placard only says so
+        // while the v4 jeep is driven, F at its placard only says so
         let Some(lot::LotCar::Beam(c2)) = g.lot[3] else {
-            panic!("bay 3 is a v3 jeep's");
+            panic!("bay 3 is the v4 jeep's");
         };
         g.enter_beam(0, c2);
         let b3 = &lot.bays[3];
@@ -11031,7 +11145,7 @@ mod tests {
             _ => false,
         });
         println!(
-            "LOT: F at the placard of a v3 jeep being driven: told so {refused}, still driven {}",
+            "LOT: F at the placard of the v4 jeep being driven: told so {refused}, still driven {}",
             g.beams[c2].driver.is_some()
         );
         assert!(refused && g.players[0].mode == Mode::Beam { car: c2 });
@@ -11340,11 +11454,11 @@ mod tests {
         (g, events)
     }
 
-    /// Beam car `car`'s beams cut through and cut into, against a new one's, and where (its
-    /// points' names, a few).
+    /// Beam car `car`'s beams cut through and cut into, against a new one's of its model, and
+    /// where (its points' names, a few).
     fn cuts(g: &Game, car: usize) -> (usize, usize, Vec<String>) {
         let b = &g.beams[car].body;
-        let new = gmat::beam::jeep3(Vec3::ZERO, 0.0);
+        let new = beamcar::build_beam(g.beams[car].model, Vec3::ZERO, 0.0);
         let name = |i: u32| {
             b.names
                 .iter()
@@ -11441,9 +11555,9 @@ mod tests {
 
     #[test]
     fn a_v3_jeep_cut_by_the_sword_gives_when_driven() {
-        // the beams the sword cut show once the car is moved: the lot's first v3 jeep waved at
-        // across its bonnet from 0.6 m, then it and the second, not cut, are each driven 2 s
-        // and stopped
+        // the beams the sword cut show once the car is moved: the lot's v3 jeep waved at across
+        // its bonnet from 0.6 m, then it and the lot's other beam car (the v4 jeep since D-46),
+        // not cut, are each driven 2 s and stopped
         let (mut g, _) = slash_nose(2, 0.6, 1);
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
@@ -12224,18 +12338,19 @@ mod tests {
         for _ in 0..60 {
             g.step();
         }
-        let read: Box<dyn Fn(&Game) -> (f32, f32)> = if model == "jeep3" {
-            g.enter_beam(0, 0);
-            Box::new(|g: &Game| (g.beams[0].body.forward_speed(), g.beams[0].body.rpm))
-        } else {
-            let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
-            g.enter_vehicle(0, slot).expect("in it");
-            let slot = match g.players[0].mode {
-                Mode::Drive { veh } => veh,
-                _ => panic!("not driving"),
+        let read: Box<dyn Fn(&Game) -> (f32, f32)> =
+            if let Some(c) = g.beams.iter().position(|b| b.model == model) {
+                g.enter_beam(0, c);
+                Box::new(move |g: &Game| (g.beams[c].body.forward_speed(), g.beams[c].body.rpm))
+            } else {
+                let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
+                g.enter_vehicle(0, slot).expect("in it");
+                let slot = match g.players[0].mode {
+                    Mode::Drive { veh } => veh,
+                    _ => panic!("not driving"),
+                };
+                Box::new(move |g: &Game| speed_and_rpm(g, slot))
             };
-            Box::new(move |g: &Game| speed_and_rpm(g, slot))
-        };
         let idle = read(&g).1;
         let (first, _) = hold(&mut g, 1.0, 90, &*read);
         let mut slowing = Vec::new();
@@ -12293,6 +12408,11 @@ mod tests {
     #[test]
     fn gas_brake_and_gears_v3_jeep() {
         gas_brake_and_gears("jeep3");
+    }
+
+    #[test]
+    fn gas_brake_and_gears_v4_jeep() {
+        gas_brake_and_gears("jeep4");
     }
 
     #[test]

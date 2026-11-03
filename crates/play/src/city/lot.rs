@@ -1,8 +1,8 @@
 //! The car lot (the owner, 2026-11-02: "let's have a jeep car lot that has all of the models
 //! clearly marked for inspecting and trying"): the south half of the middle block, across the
-//! street from the auto shop. One of each model stands in its own bay (the v3 jeep twice, to
-//! crash one into the other), a placard lit from inside beside each saying what it is; F at a
-//! placard brings a fresh one into its bay. At the back, a crash yard: a concrete wall to
+//! street from the auto shop. One of each model stands in its own bay (the v3 and v4 jeeps
+//! side by side, to crash one into the other), a placard lit from inside beside each saying
+//! what it is; F at a placard brings a fresh one into its bay. At the back, a crash yard: a concrete wall to
 //! drive into square or half on, and a row of poles of four thicknesses.
 //!
 //! Nothing here draws from the town's random numbers.
@@ -57,11 +57,11 @@ const BAYS: [(&str, &str, &str, &str, &str); 7] = [
         "#4fd8ff",
     ),
     (
-        "jeep3",
-        "jeep v3",
-        "JEEP v3",
-        "the same again: crash one into the other",
-        "#4fd8ff",
+        "jeep4",
+        "jeep v4",
+        "JEEP v4",
+        "a ladder frame: its nose crumples, it drives off",
+        "#c99bff",
     ),
     (
         "sedan",

@@ -1338,3 +1338,102 @@ view has its latch and hinges sprung, so the wind it now catches can tear it off
   were pushed out of the crumpled nose, so that was left out. The v3 jeep (beam car) has none of
   this: it would need the air on its bonnet's faces, the fold read from its bonnet's points, and
   the beams from its bonnet to the cowl and grille broken when the pull passes a sprung hold.
+
+## D-46 — The v4 jeep: a ladder frame, a crumple zone ahead of it, an engine that limps (2026-11-02)
+
+The owner: "the jeep3 is interesting and i like where its going ... whats the plan for jeep4? i
+think the jeep3 too easily gets damage and stuck, but i still like the concept so far". The plan
+he said yes to: a ladder frame with the crumple kept to the first 40 cm or so (bumper and grille)
+and the engine protected; an engine that weakens rather than dies unless its block is crushed;
+stronger suspension and wheels, more ground under it and a smooth underside; the v3's collision
+gaps closed, of which this is the tub's edge (side hits at bumper height). And: "jeep3 stuck
+after a small crash yes".
+
+- **What it is** (`gmat::beam::jeep4`, its own file `beam/jeep4.rs`): the v3's points and beams
+  round a ladder frame, 169 points and 795 beams, 1,322 kg (the v3 159, 718, 1,108). Two rails,
+  each a truss of a top and a bottom line, from a front crossmember at the engine's front back
+  to the rear bumper, braced square across at six stations and across underneath between them;
+  their beams bend at 160 kN (the v3's middle 140, its front 18). Ahead of the crossmember the
+  crumple zone: the bumper (25 kN), on two crush cans braced straight back to the rails' ends
+  (25 kN, many beams side by side), and the rails' last stretch (55 kN), which gives only once
+  the cans are spent. The bonnet, the fenders and the grille run out over the crumple zone, the
+  grille held to the bumper, so the bumper pushed back carries them with it. The engine on the
+  frame behind the crossmember, on its own mounts. Wheels 0.40 m (0.36), springs 42 kN/m with
+  0.12 m of bump and 0.14 of droop (32, 0.10, 0.12), the links and their brackets on the frame
+  twice as strong, the hubs 0.84 m out (0.80). A skid plate under the engine from the
+  crossmember to the firewall, its points and the rails' bottoms there sliding at 0.3 (the rest
+  0.5). The tub's sides go down to a sill at the rails' bottom (0.46 m up, the v3's tub 0.60),
+  between the wheels, on outriggers from the rails (12 kN).
+- **Its engine limps** (`EngineHurt::Limp`, a per-car field on `BeamBody`; the v3 keeps
+  `EngineHurt::Shove` and its numbers): shoved back on the frame it falls from whole at 3 cm to
+  35% at 12 cm and runs on there; only its block crushed (one of the block's beams bent 4% to
+  20% shorter: the block now bends, at 150 kN) stops it.
+- **Found on the way.** The solver softens a beam too stiff for its points' masses (`govern`);
+  the springs' perches at 2 kg had their springs softened to 30 kN/m (built 42) and its frame
+  stood 0.577 m up (built 0.620); with the perches and the links' brackets 5 kg, 0.598. A strong crumple zone of light
+  points is a spring: at 50 km/h with two-stage cans of 3 kg points, 49 kJ stood in its beams at
+  the deepest (the v3 17 kJ) and it came back off the wall at 24 km/h. Single-stage cans of many
+  weaker beams, the bumper weakest, the rails' points 10 to 12 kg and the soft beams that share
+  them (the tub's mounts, the outriggers, the skid plate, the engine's mounts) less stiff, and
+  from 50 and 70 km/h it came back at 11.5 and 15.9 km/h (the v3 15.2 and 16.9). With the bonnet ending short of the bumper, the bumper
+  went back under it and the nose looked whole. The engine is never reached at 70 km/h: only
+  points meet the engine's block, and the rails' ends (0.44 m out) pass beside it (0.28); a
+  radiator ahead of it and the engine's feet on the crossmember were each tried and neither moved
+  it more than 0.023 m at 70, so neither is in.
+- **Measured** (`gmat`, `jeep4_*`: each case runs the v3 and the v4 through the same code; the
+  v3's own tests print as before, line for line):
+
+  | | v3 | v4 |
+  |---|---|---|
+  | Wall 30 km/h: nose shorter, engine | 0.29 m, 100% | 0.15 m, 100% |
+  | Wall 50 | 0.52 m, 76% | 0.40 m, 100% |
+  | Wall 70 | 0.76 m, 0%, 14 beams torn | 0.46 m, 100%, none torn |
+  | Wall 90 | 0.98 m, 0%, 16 torn | 0.60 m, 74% (shoved 0.069 m), none torn |
+  | After each, backed 3 s in reverse | 21.7, 23.0, 0.0, 0.0 m | 25.8, 23.1, 26.0, 27.7 m |
+  | Back off the wall after 30, 50, 70 | 4.4, 15.2, 16.9 km/h | 14.0, 11.5, 15.9 km/h |
+  | Pole 30, 50, 70: into the nose, engine | 0.27, 0.48, 0.73 m; 100, 89, 0% | 0.18, 0.40, 0.56 m; 100, 100, 93% |
+  | 40% offset at 50: left nose back, left wheelbase (built 2.10, 2.20), engine; then backed | 0.78 m, 1.685 m, 56%; 0.3 m | 0.65 m, 2.210 m, 100%; 20.7 m |
+  | Two head on, each at 50: noses, engines | 0.52 / 0.43 m, 2% / 19% | 0.35 / 0.37 m, 100% / 100% |
+  | v3 into v4 head on at 50 | 0.49 m, 47% | 0.29 m, 100% |
+  | T-bone at 40 (one into the side of another of its kind) | side in 0.00 m | sill in 0.06 to 0.11 m, floor and top within 0.01 |
+  | v3 into a v4's side at 40 | | sill in 0.04 to 0.07 m |
+  | Standing 10 s: frame sag, fastest point, bent | 0.021 m, 0.013 m/s, 0 | 0.023 m, 0.004 m/s, 0 |
+  | Lowest point, lowest sprung point | 0.165, 0.188 m | 0.208, 0.255 m |
+  | Full throttle, km/h at 5 and 10 s | 70, 100 | 63, 89 |
+  | Full left from 30 km/h, 3 s | 145°, rolled 7.1° | 178°, rolled 2.6° |
+
+  The v3 after 70 into a wall, 70 into a pole and 50 offset is stuck: its rear wheels carry
+  nothing and its rear links' brackets lie on the ground. At 70 its tub's floor tore away at its
+  fourth station (-0.70 m), from the rails and from the rest of the floor (14 beams); the frame
+  behind folded down and aside (its rails there 0.23 to 0.30 m lower, 0.35 to 0.48 m aside in
+  the tub's frame) and the rear axle was turned, one hub 0.73 m forward of where it was built. The v4 tore no beam in any case.
+- **Small knocks** (`jeep4_small_knocks_then_drives_off`): into a wall at 15 km/h at 20°, 20 at
+  30°, 25 at 40°, glancing one at 60°, a pole 0.5 m off its middle at 20 and 0.7 m off at 25, up
+  the town's kerb (0.15 m on a 0.4 m slope) square and at 30°, and a square 0.15 m step at 15;
+  each then backed 3 s and driven 3 s on full lock with the gears by hand. Both backed 9.4 to
+  23.7 m from each, nothing of either pressed on anything but its wheels, no beam torn, engines
+  whole. Backing down the kerb at 30° the v4's two right wheels left the ground for a moment
+  (none of the v3's). Neither snags after a small knock in `gmat`.
+- **A tick** (least of three tries, the machine shared): standing 1.04 to 1.22 times the v3's,
+  driving 1.03 to 1.20, two head on 0.97 to 1.05.
+- **In the game**: the lot's second v3 bay is the v4's ("JEEP v4", "a ladder frame: its nose
+  crumples, it drives off"); `spawn_beam` and `reset_beam` build a beam car by its model
+  (`beamcar::build_beam`), and F at its placard makes a fresh v4. The page knows it (the eye,
+  the engine's sound, the smoke from under its bonnet, "F · get in the v4 jeep (beams)"). The
+  shop's terminal still builds only the v3: it makes its two built beam cars new in place, and a
+  beam car cannot change model in place (the page's mesh of it is fixed). `PLAY_BEAM_DEMO_MODE=
+  headon` now sends the lot's v3 and v4 at each other; the scenario recorder's head-on take looks
+  for two v3s and finds one. Measured (play's tests): after 2 s it stands 0.24 m from its bay's
+  middle (its middle is its rails'), 0.0° off. In first, 1.5 s of W: 29.0 km/h (the v3 32.8); S
+  holds it stopped; neutral revs it from 750 to 4750 rpm; reverse, 2 s of W: -33.6 km/h (the v3
+  -35.0). From its bay, 2 s of W took it 10.5 m, to 37 km/h. Into the crash yard's wall at
+  50 km/h with someone in it: the nose 0.39 m shorter, no beam torn, the engine at 100%, rolling
+  back off the wall at 7.6 km/h 2.5 s after; S stopped it, two paddles down put it in reverse and
+  3 s of W backed it 20.5 m. F at its placard while it is driven: told so, still driven.
+- **For the owner to feel**: it bounces back off a wall at 30 km/h at 14 km/h (the v3 4.4): a
+  stronger nose stores more before it gives. Its engine runs whole after 70 km/h into a wall,
+  stronger than the plan's "limping at 70"; it limps from about 90 (74%). Heavier and on bigger
+  wheels it is slower off the line, and it turns tighter and leans less.
+- **Not yet.** Two edges crossing are still not caught, and standing on it is still not ground
+  (both are solver and game work, D-40). Nothing ahead of its engine within the block's width
+  meets the block, so a wall reaches its engine only through the frame.

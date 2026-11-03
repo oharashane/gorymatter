@@ -298,7 +298,9 @@ impl Game {
         let fwd = r * Vec3::Z;
         let heading = fwd.x.atan2(fwd.z);
         // (its frame's middle against the point it is made at, facing +z)
-        let mid = gmat::beam::jeep3(Vec3::ZERO, 0.0).frame().0;
+        let mid = crate::beamcar::build_beam(self.beams[car].model, Vec3::ZERO, 0.0)
+            .frame()
+            .0;
         let at = p - Quat::from_rotation_y(heading) * mid;
         let floor = self.floor_at(at.x, at.z, p.y + 1.0);
         self.reset_beam(car, at.with_y(floor + 0.02), heading);
