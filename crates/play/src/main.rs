@@ -4111,6 +4111,7 @@ impl Game {
         let k = self.players.len() - 1;
         self.make_puppet(k);
         self.test_guns(k);
+        self.lanes_news();
         self.send_names();
         id
     }
@@ -6288,6 +6289,10 @@ impl Game {
                     return;
                 }
                 // the nearest gun in reach you can take (D-66)
+                // a lane's board at the range: its count cleared (D-70)
+                if self.at_lane_post(k, at) {
+                    return;
+                }
                 if self.take_gun(k, at) {
                     return;
                 }
