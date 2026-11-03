@@ -2144,6 +2144,9 @@ function connect() {
       flash(m.text); flashUntil = performance.now() + 3500;
     } else if (m.t === 'names') {
       names = new Map(Object.entries(m.names || {}).map(([k, v]) => [Number(k), String(v)]));
+      showStats(null);
+    } else if (m.t === 'stats') {
+      showStats(m.rows);
     } else if (m.t === 'objs') {
       for (const id of m.remove) removeObj(id);
       for (const o of m.add) addObj(o);
@@ -2658,6 +2661,61 @@ function perfFrame(dt) {
   mark();
   lockEl.firstElementChild.appendChild(box);
   fpsEl.hidden = !gfx.fps;
+})();
+
+// ---------------------------------------------------------------- deaths (D-72)
+// "let's add player stats, but at the moment i only want to track deaths (most =best):
+// creature, car, gun, other" (the owner, 2026-11-03). The server sends the board when it
+// changes: every name it keeps and everyone here now, most deaths first. Shown on the pause
+// screen and while Tab is held; your own row marked. Names are players' own text: set as
+// text, never as markup.
+let statsRows = [];
+const boards = [];
+function showStats(rows) {
+  if (Array.isArray(rows)) statsRows = rows.filter((r) => Array.isArray(r) && r.length >= 5);
+  const mine = names.get(you) || `player ${you}`;
+  for (const el of boards) {
+    const t = document.createElement('table');
+    const head = t.insertRow();
+    for (const h of ['deaths', 'creature', 'car', 'gun', 'other', 'total']) { const c = document.createElement('th'); c.textContent = h; head.appendChild(c); }
+    for (const r of statsRows) {
+      const n = r.slice(1, 5).map((v) => Math.max(0, Math.floor(Number(v) || 0)));
+      const tr = t.insertRow();
+      const me = String(r[0]) === mine;
+      if (me) tr.className = 'me';
+      tr.insertCell().textContent = (me ? '\u25b8 ' : '') + String(r[0]).slice(0, 16);
+      for (const v of n) tr.insertCell().textContent = String(v);
+      tr.insertCell().textContent = String(n.reduce((a, b) => a + b, 0));
+    }
+    el.replaceChildren(t);
+    el.dataset.rows = String(statsRows.length);
+  }
+  if (!statsRows.length) tabBoard.hidden = true;
+}
+const tabBoard = document.createElement('div');
+(() => {
+  const st = document.createElement('style');
+  st.textContent = '.board{margin-top:12px;font-size:17px;color:var(--dim)}.lock .board{padding:0;background:none;border:0;max-height:34vh;overflow-y:auto}'
+    + '.board table{border-collapse:collapse;margin:0 auto;font-variant-numeric:tabular-nums}'
+    + '.board th{font-weight:normal;color:var(--dim);padding:0 7px;text-align:right}.board td{padding:0 7px;text-align:right;color:var(--ink)}'
+    + '.board th:first-child,.board td:first-child{text-align:left;white-space:nowrap}.board td:last-child{color:#fff}'
+    + '.board tr.me td{color:var(--neon)}'
+    + '.board-tab{position:fixed;left:50%;top:16%;transform:translateX(-50%);margin:0;padding:10px 14px;background:rgba(9,8,15,.92);border:1px solid var(--line);pointer-events:none;z-index:6;max-height:64vh;overflow:hidden;max-width:calc(100vw - 32px)}';
+  document.head.appendChild(st);
+  const pause = document.createElement('div'); pause.className = 'board'; pause.id = 'board';
+  lockEl.firstElementChild.appendChild(pause);
+  tabBoard.className = 'board board-tab'; tabBoard.id = 'board-tab'; tabBoard.hidden = true;
+  document.body.appendChild(tabBoard);
+  boards.push(pause, tabBoard);
+  // Tab held in the game shows it (the browser's own Tab, moving the focus, is kept off)
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'Tab') return;
+    e.preventDefault();
+    if (lockEl.hidden && statsRows.length) tabBoard.hidden = false;
+  });
+  addEventListener('keyup', (e) => { if (e.code === 'Tab') tabBoard.hidden = true; });
+  addEventListener('blur', () => { tabBoard.hidden = true; });
+  document.addEventListener('pointerlockchange', () => { if (!lockEl.hidden) tabBoard.hidden = true; });
 })();
 
 // ---------------------------------------------------------------- the moon, the camera, the frame
@@ -3489,7 +3547,7 @@ function render(dt) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
       // (an electric motor, D-52: no gears; the paddles pick drive or reverse)
       const ev = (vehicles[me.veh] || {}).model === 'cyber';
-      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + (ev ? ' · left click or R drive, right click or C reverse (stopped) · off the gas it slows itself' : ` · left click or R shift up, right click or C down, at any revs: past the red line it brakes; 7 s on the red line blows it (from first: neutral${bike ? '' : ', then reverse'})`) + ' · F get out';
+      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + (ev ? ' · left click or R drive, right click or C reverse (stopped) · off the gas it slows itself' : ` · left click or R shift up, right click or C down, at any revs: past the red line it brakes; 7 s on the red line blows it (from first: neutral${bike ? '' : ', then reverse'})`) + ' · E get out';
       keysEl.textContent = `W gas · S brake · ${bike ? steering.replace('steer', 'lean') : steering}${bike ? '' : ' · Space hand brake'}${(vehicles[me.veh] || {}).model === 'police' ? ' · L siren' : ''}`;
       // the gear you are in, always shown (W is the gas: in neutral it only revs, D-22)
       text = me.gear < 0 ? 'R · W backs up' : ev ? 'D' : me.gear === 0 ? 'N · W only revs: R or left click for first' : `gear ${me.gear}`;

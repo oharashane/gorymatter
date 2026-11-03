@@ -1,0 +1,42 @@
+title: How we train
+nav: How we train
+order: 50
+summary: Motion capture, bodies cut from models, PPO on the CPU's environments and the GPU, and the checks a policy must pass before it joins the game.
+
+## What is learned, and what is not
+
+"What is learned is the controller: targets per joint axis, scaled to the joint's own limits" [D-07]. "The body, its motors and its limits do not change for the sake of training." [D-07] A policy picks where each joint should aim; the same torque-limited motors move the body. Nothing is learned that sets a position or plays an animation, and nothing learned is filtered afterwards: "filtering, thresholding or smoothing a policy's output at runtime" [D-08] is ruled out.
+
+## How it got here
+
+- **A stander that beat the hand-written one.** The first learned policy, the same day the trainer was installed: "115 minutes of training, survives 160 N·s on the ladder where the hand-written stander survives 30" [D-07].
+- **The wiggle (D-08).** The owner: "we need to tackle that wiggle while standing, maybe a threshold, maybe a stabilizer/balancer assistant" [D-08]. Stillness went into the reward, not a filter after it.
+- **Human joints (D-09).** "i think the model needs more human like joints like it shouldn't be able to bend joints backwards." [D-09] "The body's ranges are now human ones" [D-09], and a policy is charged for every radian it pushes past a limit.
+- **Reference motion (D-10).** The owner: "the flail is still ridiculous" [D-10], and his goal: "make the game inherently and fully physical, i want to be able to plow a car into a horde of zombies and have it feel real, damage the car, limbs/gibs flying everywhere" [D-10]. The diagnosis: "the learning worked; the reward never asked for human motion" [D-10]. So a walk is now a recorded walk the motors chase plus a learned correction, "Half of each tick's reward is nearness to the clip, half the task" [D-10].
+- **Recorded people.** "quirky but ok" [D-10], then "the human learning sounds worth trying, let's try a few things and see what works! proceed" [D-10]. "The reference clips are now recorded people: the CMU motion capture database (free for any use)" [D-10].
+- **Bodies of their own (D-11).** "i want more models loaded into the system, each with its own learning" [D-11]: every body is trained on its own, "a policy is trained per body and its file names the body" [D-11].
+
+## The pipeline
+
+- **Clips.** A capture from CMU is retargeted joint by joint onto the lab's skeleton by `train/retarget.py` into a clip in `clips/` ([[clips/README.md]]). A model's own animation becomes one by `train/anim.py`, and like any clip it is "a reference the policy corrects, never played" [D-12]. Clips can be edited too: the cyborg's stiff servo walks are human walks with the arms pinned and the poses held [D-13].
+- **Bodies.** A rigged model is "cut from a rigged model by train/body.py into the lab's bind pose" [D-11]: fourteen parts, each a capsule with its piece of the mesh. Quake's models need more: "A Quake model (.mdl beginning IDPO) has no skeleton" [file:AGENTS.md], so the animation itself sorts its vertices into parts. Every body's source and licence is on [[sources|where everything came from]].
+- **Environments on the CPU.** The physics runs in the lab's environment server: "N environments dealt over the cores, one thread each, spoken to over stdin and stdout in binary" [file:docs/learned-motion.md].
+- **The trainer on the GPU.** `train/ppo.py` "trains a policy on the GPU: observations in, joint targets out" [file:train/ppo.py], with "PyTorch 2.14 with CUDA 13 in train/.venv" [file:docs/learned-motion.md] and "PPO with the usual furniture, actor and critic of two 128-tanh layers" [file:docs/learned-motion.md]. "The trainer, not the physics, bounds the rate at present" [file:docs/learned-motion.md].
+- **The policy file.** A trained policy ships as a `GMPL` file the lab and the game read and run as "plain f32 loops" [file:docs/learned-motion.md]; it names its body and its clip.
+- **Rounds.** A walker is trained more in rounds aimed at what it failed: taking over from another skill mid-stride ("so a skill learns to take over from another's stride" [file:AGENTS.md]), getting up from a real fall, and the town's kerb: "walk and run each trained two hours more with a sidewalk's step across the way in 60% of episodes" [file:policies/city-zombie/brain.toml].
+- **The spider** is trained the same way on its own body, with gmgof's walk as its reference and "the share being how tight" [D-48] the learned correction may pull from it.
+
+## The checks before a policy joins
+
+Rule one is the comparison: "a policy is measured on the test the hand-written controller takes" [D-07], never on its reward.
+
+- **The shove ladder**: "settle three seconds, then 30, 60, 90, 120, 160, 200, 240 N·s at the chest, forward, backward, sideways in turn" [file:docs/learned-motion.md].
+- **The four numbers**: "the ladder, the fresh episodes, the stillness and lab wiggle's extremes are the four numbers every policy reports" [D-09].
+- **Picking a walker**: "a walker is selected by episodes on its feet, then pose error, then distance nearest the clip's own" [D-10] (`train/select.py`).
+- **Joining a brain**: "Each kind and gait joins the horde only once it has passed the checks the city zombie's brain records" [D-55]: shoves while walking, switching gaits mid-stride, getting up, and the town's kerb. A new walk "joins only taking hold at the town's kerb at least half as often as walk-16_15-kerb" [file:policies/city-zombie/brain.toml]. The tool is `brain_trials` in `crates/gmat/examples`.
+- **Crowds**: "A crowd (crowd::scene) is the policies trained one body at a time put in one world together" [D-12], and "what they do to each other is the measurement" [D-12].
+- **The owner's eye**: the numbers say what stands up; "which looks right is the owner's eye, by homework" [D-11]. He watches each on the [[replays]] page.
+
+Each body's page shows its brain and what its file says each skill passed: [[body/city-zombie]], [[body/city-zombie-strong]], [[body/lq-zombie]], [[body/evil-cyborg]], [[body/city-zombie-no-legs]]. The whole account, round by round, is [[docs/learned-motion.md]].
+
+{{decisions D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-48 D-55}}

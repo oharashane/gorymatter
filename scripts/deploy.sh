@@ -14,6 +14,11 @@ PREFIX=${GORYMATTER_PREFIX:-gorymatter}
 PORTS=${GORYMATTER_PORTS:-8100-8149}
 mkdir -p "$STATE/releases"
 [ "${1:-}" = "--no-build" ] || cargo build --release -p play -p router
+# the lab's wiki (D-73), made from the repo as it stands: demo/wiki/data.json, which every
+# release serves at /lab/ (their demo is this one, linked below); a wiki that fails to make
+# leaves the last one up and the deploy goes on
+[ "${1:-}" = "--no-build" ] || cargo run --release -q -p lab --bin wiki \
+  || echo "deploy: the wiki was not remade; /lab/ shows the last one" >&2
 dirty=""
 git diff --quiet HEAD -- crates vehicles policies clips bodies || dirty="-dirty"
 BUILD="$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)$dirty"

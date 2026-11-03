@@ -1,0 +1,28 @@
+title: The story so far
+nav: Story so far
+order: 70
+summary: The project's history from gmgof to gorymatter, and every decision in order, in the owner's own words.
+
+## Before gorymatter: gmgof
+
+"gmgof (~/Desktop/gmgof) is the previous game; it keeps serving gorymatter.com until this one replaces it, and its decisions.md is this project's history." [file:AGENTS.md] Its own record names it by its full title (gmgof's decisions.md, its first entry; that file is in the gmgof repo, not this one). This record begins where that one ended: "its D-215 is the handover" [file:decisions.md].
+
+## The new direction
+
+- **A new repo, native first.** The owner named it: "let's call the new project gorymatter" [D-01]. "An LLM-first creation kit for physics sandbox games and mini games" [D-01], on Jolt [D-02], with everything physical and anything scripted a measured exception the owner approves [D-03].
+- **Shown on his phone.** "i want to see something soon ... preferably on my phone" [D-05]: progress became replays with captions written from what was measured [D-04] [D-05].
+- **Learned motion.** Standing, then walking on recorded people, then bodies of their own. "i'm actually very impressed! some are decent human gait, some are excellent zombie gait!" [D-11] The lab page moved into darkoak for his verdicts: "The lab artifact ui is nice but i think it's time to move it into darkoak." [D-13]
+- **The platform.** "let's proceed with foundational platform work for a little bit first" [D-14]: text files for everything, scenarios as tests, the jeep, rope and winch. The kit's command got its name: "i'd like the short hand to be gmat, like a play on gmod" [D-14].
+- **The game.** "let's put a pin in the zombie and character model training and demos and get back to the rest of the game" [D-15], and the game was set down: a first-person physics sandbox in a ruined city at permanent night [D-15]. Then: "i want to play this game, physics first everything!" [D-16]
+- **Playtests.** From the first playable on, his notes after each session became decisions: throwing, the held sword, mouse steering, sounds, gears, the tool switcher [D-19] [D-20] [D-21] [D-22]. "i love the cars! and the sound" [D-24]
+- **Cars that crumple.** Crumple zones, bending frames, a sheet-metal bonnet, then cars of points and beams, four jeeps in all [D-25] [D-32] [D-39] [D-46].
+- **One service, then blue-green.** "is it possible to implement something like blue green deployment for gorymatter?" [D-33] Each release now starts beside the last and players move when they like.
+- **The town fills in.** Shops with insides, the auto shop and the burger place, the car lot, the freight yard and the rough ground, the range [D-36] [D-37] [D-41] [D-54] [D-66].
+- **The creatures come to town.** The spider walking gmgof's walk, killable only by its body; the horde dealt every walk that passed its checks; one zombie in ten a runner [D-38] [D-48] [D-55] [D-57] [D-63].
+- **Next.** "next i want to focus on multiplayer" [D-67].
+
+## Every decision
+
+Each one: who decided and when, the decision, why, and what it rules out. Filter by any word in their full text; open one for all of it.
+
+{{timeline}}

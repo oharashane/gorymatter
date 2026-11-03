@@ -511,10 +511,10 @@ impl Game {
         let fuse = self.beams[car].strain >= crate::FUSE;
         self.event("blown", at, json!({"by": id, "fuse": fuse}));
         self.exit_beam(k);
-        if let Err(e) = self.kill(k) {
+        if let Err(e) = self.kill(k, crate::stats::Cause::Car) {
             eprintln!("play: a beam car's driver blown up: {e}");
         }
-        self.explode(at, CAR_BOOM, Some(id));
+        self.explode(at, CAR_BOOM, Some(id), crate::stats::Cause::Car);
     }
 
     /// For the snapshot: the speed, engine and wheel of the beam car player `k` drives.

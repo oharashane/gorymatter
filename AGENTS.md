@@ -51,6 +51,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   lab and later the game read. `policies/<body>/` holds a body's shipped walkers,
   `policies/capsule/` the capsule man's.
 - `demo/player`: the replay player, a prototype viewer until the real client plays replays.
+- `demo/wiki`: the lab's wiki (D-73), what `/lab/` serves: `index.html` the shell,
+  `pages/*.wiki` the topic pages, `data.json` made from the repo by `cargo run --release -p lab
+  --bin wiki` (deploy runs it; not committed). The player is its Replays page, `/lab/player`.
 - `docs/`: findings and design notes. `docs/jolt-spike.md` is why the engine is Jolt.
 
 ## Gotchas
@@ -223,4 +226,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   body bend off their hinges. `lab spider-trial WALKER` measures a walker told each speed
   straight ahead, `lab spider-replay WALKER` films the course; WALKER is a policy file or
   `gait` (the walk alone). `PLAY_SPIDER_WALK` picks the town's.
+- The wiki's topic pages quote their sources and the generator checks them: `"words" [D-36]` or
+  `"words" [file:PATH]` must stand in that decision or file (whitespace, backticks, asterisks
+  and comment marks aside), `[[id]]` must be a page, and a number outside a quote is a problem.
+  Change a line a page quotes and `cargo test -p lab --bin wiki` names the page; `-- --check`
+  lists every problem.
 - `cargo fmt` before committing.

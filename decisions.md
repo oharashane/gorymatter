@@ -3447,3 +3447,122 @@ maybe that is something to look at?)"
   fewer particles setting: none measured as a cost here. Auto is off by default. The server
   sends everyone everything that moved (no interest by distance) and the whole welcome on
   every join.
+
+## D-72 — Deaths by name: creature, car, gun, other; a board on the pause screen and on Tab (2026-11-03)
+
+The owner: "do multi players see each other names? let's add player stats, but at the moment i
+only want to track deaths (most =best): creature, car, gun, other".
+
+- **Names: yes, since D-31.** The server tells every page every player's name on each join, leave
+  and new name (`send_names`); the page draws each other player's over their head. Checked with
+  two players in headless Chromium on a server of this branch: each page was told
+  `{"1":"Alpha","2":"Bravo"}`, and Alpha's view of Bravo showed "Bravo" over his head.
+- **One place, one cause.** Every death goes through `kill(k, cause)`, which counts it
+  (`stats.rs`); the cause is an argument, so a new way to die does not build without one. Every
+  kill path in this build:
+
+  | path | how | cause |
+  |---|---|---|
+  | `bites` | a zombie of any kind holds you 1.2 s (`BITE_AFTER`) | creature |
+  | `spider_bites` | the spider's body or jaws reach you | creature |
+  | `blow_up_vehicle`, its driver | a Jolt car blown up: rammed at speed (D-30), over-revved (D-47, D-49), its nose shot (`ENGINE_SHOTS`) | car |
+  | `blow_up_beam`, its driver | a beam car's engine over-revved | car |
+  | `explode`, those near | the cause its caller passes: a car's blast (`blow_up_vehicle`, `blow_up_beam`, a fuse burnt out with nobody in it in `burn_fuses`) | car |
+  | `explode`, those near | a barrel's blast (`burst_barrel`: knocked, thrown onto something, or shot `BARREL_SHOTS` times) | other |
+
+  A car or a barrel set off by gunfire counts as its blast (car, other), not as a gun. **Gun has
+  no path yet**: `round_hits` strikes barrels, cars' noses, glass, the range's steel and zombies,
+  never a player; a round that kills one will pass `Cause::Gun`. Not deaths in this build, so not
+  counted: being run over (a car shoves you by your 80 kg against its mass), a crash (thrown, you
+  get up), a fall, the stuck rule (D-61: creatures only).
+- **Kept by name, across sessions and builds**, in `stats.json` in the releases' state folder
+  (`GORYMATTER_STATE`, D-33; `GORYMATTER_STATS` names another file). With neither set (the
+  tests, a plain `cargo run`) counts are kept in memory only. A missing file is an empty board;
+  one that does not read is renamed `stats.json.bad` at the next death and the board starts
+  again. Names read from the file are cleaned as typed ones are (`clean_name`: 16 characters,
+  letters, digits, spaces and a little punctuation); the page sets them as text, never markup.
+  A player who never named themselves ("player N", the connection's number, not a person) is
+  counted on that server's board only, never in the file.
+- **Two releases at once (a deploy's overlap).** Each death is written at once: under a lock
+  (`stats.json.lock`) the file is read again, this server's new deaths added, a temp file written
+  and renamed over it, so neither build overwrites what the other added; each server reads the
+  file again when it has changed (looked at every 5 s), so both boards agree. Two writers in one
+  test, 100 deaths each at once: 200 in the file. On the test server, a write renamed into the
+  file as the other build would make it was on the page's board 1.8 s later.
+- **The board**: every name in the file and everyone on the server now (0 until they die), most
+  deaths first (then by name), with creature, car, gun, other and the total; your own row marked
+  ▸ and in pink. Under the resolution setting on the pause screen (Escape), and while Tab is held
+  in the game (the browser's Tab is kept from moving the focus: it stayed on the page's body).
+  Sent when it changes (a death, a join, a leave, a new name, the other build's write), not with
+  the snapshots: the first page got 4 boards by the time both had joined and named themselves,
+  and none in the 6 s after. Alpha walked toward the spider, was bitten 6.1 s later, and both
+  pages' boards showed him with 1 creature; the file had it.
+- **Tests** (`stats::tests`): causes by name through the real paths (a zombie's bite, a sedan
+  blown up with its driver in it, a barrel's blast beside a named and an unnamed player; the
+  board sent then, and not in 120 quiet ticks after); the file outliving a restart, two servers
+  on one file, cleaned names, a bad and a missing file; two writers at once. Play's tests on
+  this commit: 190 passed, 45 ignored, none hung.
+- **For the owner**: whether a car blown up by someone's gunfire should count as gun; whether
+  unnamed players belong in the file. **Not yet**: gun deaths (the guns' work, when players can
+  shoot each other).
+
+## D-73 — The lab is a wiki of the game, made from the repo; the replay player is one of its pages (2026-11-03)
+
+The owner: "also i want to grow the lab ui, to act as an interactive wikipedia and settings page
+for everything in the game / like where did err get all the models, how do's we train them, all
+the back story". This is the first phase, read-only; settings that change anything wait for his
+answer.
+
+- **What `/lab/` is now.** A wiki: a shell written by hand (`demo/wiki/index.html`: plain HTML,
+  CSS and script, nothing fetched from anywhere but the game server, light and dark, phone and
+  desktop) showing `demo/wiki/data.json`, which `cargo run --release -p lab --bin wiki` makes
+  from the repo. In it: every decision of this record as a page of its own, and all of them as a
+  timeline filtered by any word of their text; the READMEs and `docs/` as they are; a page for
+  each vehicle file (its keys, values and comments by section, and its panels); a page for each
+  body (its file, its row in `bodies/README.md`, its brain and what the brain's file says each
+  skill passed, its policies, its replays from the manifest); the game page's own help line and
+  tool names, read from the page; and twelve topic pages written in `demo/wiki/pages/*.wiki`:
+  the first page, the world, creatures, vehicles, weapons and tools, how we train, where
+  everything came from, the story so far, the back story, controls, settings and replays. A
+  search box looks through all of it. Each page lists the pages that link to it.
+- **True to the record by construction** (rule 6). On a topic page every quote names its
+  source, a decision or a file of the repo, and the generator checks the words stand there
+  (whitespace, backticks, asterisks and comment marks aside); every link must land on a page; a
+  number outside a quote is a problem. `-- --check` lists the problems and exits 1, and
+  `the_repo_s_wiki_has_no_problems` (`cargo test -p lab --bin wiki`) fails on any, so an edit to
+  a line a page quotes names the page to mend instead of leaving it stale. Decisions are linked
+  wherever a page or a source names one (not gmgof's: "gmgof D-209", "its D-92" stay text).
+- **Kept current.** `scripts/deploy.sh` makes it after the build, before the release; a failure
+  leaves the last one up and the deploy goes on. `data.json` is not committed. Every release's
+  `demo` is the repo's (D-33), so the build current serves the wiki of the last deploy.
+- **The replay player** is unchanged, at `/lab/player`; the wiki's Replays page shows it in a
+  frame, `#/replays/<scene>` opens a scene, and each body's page links its own. The server
+  serves `/lab/wiki/<file>` from `demo/wiki`, plain file names only, as everything else under
+  `/lab/`. The darkoak copy of the lab (`demo/publish-lab.sh`) is untouched. The hub's line for
+  the lab says what it is now.
+- **The back story.** Searched for: this record, the game page, the town's code, the first
+  prototype, the notes. There is a setting (D-15, D-18) and the names that came with places
+  (Dock Road, `KESSLER FREIGHT` over the warehouse, the East End Range, the shops' signs), and no
+  story: nothing says why the city died, why the dead walk, who anyone is, or what the town is
+  called. The page says so and lists three directions, marked as proposals and not canon, for
+  the owner to pick from or drop: the night the moon stopped; Kessler Freight; no written story.
+- **Settings**, read-only: what a player already has (the resolution on the pause screen, mouse
+  steering on M, the colour modes on Shift and a number, the name box, H), and the server's
+  tunables as their decisions give them, under "changing these from here: coming, needs
+  Shane". Nothing on the page changes the game. The game is reachable from outside, so whatever
+  phase two lets a page change must not be reachable from the public internet.
+- **Measured** (headless Chromium against a test server of this build on 127.0.0.1:8099):
+  108 pages, each drawn with its own title; 1,729 links on them, each to a page or to a scene
+  in the manifest; "cheeseburger" finds D-36 and Enter on "D-48" opens D-48; the timeline's
+  filter "spider" leaves 25 of 68; at 390 px wide no topic page is wider than the screen. The
+  wiki's own page asked nothing of any server but its own (the player in its frame still loads
+  Three.js and a font from the web, as it always has). The data is 751 kB (the server does not
+  compress it). This worktree has no replay binaries, so the player's frame drew its floor and
+  a 404 for the scene: the page, not the replays, was what was checked.
+- **Found, not changed**: the help line the game page shows while driving still says "F get
+  out"; since 3456f53 the page listens for E (the controls page says so).
+- **For the owner to feel**: whether the topics are the right ones and say enough; the
+  proposals on the back story page; which settings phase two should hold, and from where.
+- **Not yet**: settings that change anything; the filmed in-game scenarios (`demo/scenarios`,
+  on darkoak's lab page) are not in the wiki; the replay player's scenes are found from the
+  bodies' pages, not by the search.
