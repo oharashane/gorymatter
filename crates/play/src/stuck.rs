@@ -1,17 +1,17 @@
-//! Stuck, or short of legs, a zombie or a spider dies (D-61; the owner, 2026-11-03: "let's make
-//! it so zombies or spiders who are stuck, or missing over half of their legs, haven't moved in
-//! 10s, die"; then "let's bump the stuck creatures rule from 10s to 30s" and "rework the leg
-//! rule: any leg missing for a zombie, and 4+ for spider").
+//! A zombie or a spider stuck dies (D-61; the owner, 2026-11-03: "let's make it so zombies or
+//! spiders who are stuck, or missing over half of their legs, haven't moved in 10s, die"; then
+//! "let's bump the stuck creatures rule from 10s to 30s", "rework the leg rule: any leg missing
+//! for a zombie, and 4+ for spider", and "idle spiders can just stay idle, so yea i guess only
+//! while hunting but motionless"). Short of legs is the same rule as stuck: hunting and not
+//! moving, whatever it has lost; idle, it lives.
 //!
 //! Each one alive has a clock: where its body's middle (a zombie's pelvis, a spider's
 //! cephalothorax) was when the clock last started, and when. The clock starts again whenever it
 //! is not after anyone, or its middle has gone `MOVE` m across the ground from there; it runs
 //! while it is after someone (a zombie asked to walk, run or crawl toward a player, a spider
-//! told to move) and still more than `NEAR` m from them, and while it is short of legs (a
-//! zombie with a leg off, a spider with `SPIDER_LEGS` of eight off), after anyone or not. Run to
-//! `STILL_FOR` s, it dies its own death: a zombie's motors off and its brain gone (as a
-//! headless one lies), a spider as a car kills it (D-51: limp, its corpse `AGAIN_AFTER` s, a new
-//! one far off, whole).
+//! told to move) and still more than `NEAR` m from them. Run to `STILL_FOR` s, it dies its own
+//! death: a zombie's motors off and its brain gone (as a headless one lies), a spider as a car
+//! kills it (D-51: limp, its corpse `AGAIN_AFTER` s, a new one far off, whole).
 //!
 //! A zombie knocked down is not cut short getting up: while it is down or getting up, and has
 //! been for less than the brain's own first try (`DOWN_GRACE`), it does not die; and the first
@@ -22,8 +22,6 @@ use super::*;
 
 /// How long without moving, seconds.
 pub(crate) const STILL_FOR: f32 = 30.0;
-/// A spider with this many legs off (of eight) dies not moving, after anyone or not.
-pub(crate) const SPIDER_LEGS: usize = 4;
 /// How far its middle must go across the ground from where its clock started to count as
 /// moving, m. (At 1 m a zombie walking into a wall, falling, getting up and wandering along it
 /// never died: it went 1 to 2 m every few seconds, and stayed within 3 m of where it first met
@@ -35,15 +33,6 @@ pub(crate) const NEAR: f32 = 2.0;
 /// A zombie down or getting up this long (s) has had the brain's first try at getting up (it
 /// lies still at most 4 s, then tries for 12) and counts as stuck again.
 const DOWN_GRACE: f32 = 16.0;
-
-/// Why one dies.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Why {
-    /// After someone, out of reach, and not moving.
-    Stuck,
-    /// Short of legs (a zombie one, a spider `SPIDER_LEGS`), and not moving.
-    Legs,
-}
 
 /// Who: a zombie by its pelvis's body (a cut rebuilds it, and starts its clock again), or a
 /// spider by its place in the list.
@@ -82,7 +71,8 @@ impl Clock {
 pub(crate) struct Verdict {
     pub(crate) tick: u64,
     pub(crate) who: Who,
-    pub(crate) why: Why,
+    /// Whether it was short of a leg (any off).
+    pub(crate) maimed: bool,
     pub(crate) at: Vec3,
     /// How far it was from whoever it was after (m; infinite: nobody).
     pub(crate) gap: f32,
@@ -105,7 +95,7 @@ const SAID: usize = 256;
 
 impl Game {
     /// After the step: every zombie and spider that has not moved `MOVE` m in `STILL_FOR` s
-    /// while after someone out of reach, or while short of legs, dies.
+    /// while after someone out of reach dies.
     pub(crate) fn stuck(&mut self) {
         #[cfg(test)]
         let t0 = Instant::now();
@@ -137,7 +127,7 @@ impl Game {
                 .map(|p| p.distance(from))
                 .fold(f32::INFINITY, f32::min)
         };
-        let mut dies: Vec<(Who, Why, Vec3, f32, usize)> = Vec::new();
+        let mut dies: Vec<(Who, bool, Vec3, f32, usize)> = Vec::new();
         // zombies
         let mut kept: Vec<(BodyId, Clock)> = Vec::with_capacity(self.zombies.len());
         for z in &self.zombies {
@@ -146,13 +136,16 @@ impl Game {
             let Some((at, _)) = pose(&self.world, pelvis) else {
                 continue;
             };
-            let gone = |a: usize| z.body.spec.parts[a].cut;
-            let legless = gone(h::THIGH_L)
-                || gone(h::SHIN_L)
-                || gone(h::FOOT_L)
-                || gone(h::THIGH_R)
-                || gone(h::SHIN_R)
-                || gone(h::FOOT_R);
+            let maimed = [
+                h::THIGH_L,
+                h::SHIN_L,
+                h::FOOT_L,
+                h::THIGH_R,
+                h::SHIN_R,
+                h::FOOT_R,
+            ]
+            .iter()
+            .any(|&a| z.body.spec.parts[a].cut);
             let gap = nearest(at, &people);
             let after = match br.want {
                 brain::Mode::Walk | brain::Mode::Run => true,
@@ -166,7 +159,7 @@ impl Game {
                 .iter()
                 .find(|w| w.0 == pelvis)
                 .map_or(Clock::new(at, tick, br.ups), |w| w.1);
-            if !(trying || (legless && z.settle == 0)) || (at - c.at).with_y(0.0).length() > MOVE {
+            if !trying || (at - c.at).with_y(0.0).length() > MOVE {
                 c = Clock::new(at, tick, br.ups);
             }
             if br.now == brain::Now::Skill {
@@ -183,8 +176,7 @@ impl Game {
             }
             let getting_up = c.down.is_some_and(|d| tick < d + grace);
             if tick >= c.since + still && !getting_up {
-                let why = if legless { Why::Legs } else { Why::Stuck };
-                dies.push((Who::Zombie(pelvis), why, at, gap, z.kind));
+                dies.push((Who::Zombie(pelvis), maimed, at, gap, z.kind));
                 c = Clock::new(at, tick, br.ups);
             }
             kept.push((pelvis, c));
@@ -203,28 +195,27 @@ impl Game {
             if !at.is_finite() {
                 continue;
             }
-            let short = s.spider.legs_off().len() >= SPIDER_LEGS;
+            let maimed = !s.spider.legs_off().is_empty();
             let gap = nearest(at, &spots);
             let trying = s.speed > 0.0 && gap > NEAR;
             let mut c = self.watch.spiders[i].unwrap_or(Clock::new(at, tick, 0));
-            if !(trying || short) || (at - c.at).with_y(0.0).length() > MOVE {
+            if !trying || (at - c.at).with_y(0.0).length() > MOVE {
                 c = Clock::new(at, tick, 0);
             }
             if tick >= c.since + still {
-                let why = if short { Why::Legs } else { Why::Stuck };
-                dies.push((Who::Spider(i), why, at, gap, 0));
+                dies.push((Who::Spider(i), maimed, at, gap, 0));
                 c = Clock::new(at, tick, 0);
             }
             self.watch.spiders[i] = Some(c);
         }
-        for (who, why, at, gap, kind) in dies {
+        for (who, maimed, at, gap, kind) in dies {
             if self.watch.said.len() >= SAID {
                 self.watch.said.remove(0);
             }
             self.watch.said.push(Verdict {
                 tick,
                 who,
-                why,
+                maimed,
                 at,
                 gap,
                 kind,
@@ -246,22 +237,16 @@ impl Game {
                     }
                     self.zombies[z].brain = None;
                     println!(
-                        "play: a zombie died {} at ({:.1}, {:.1})",
-                        match why {
-                            Why::Stuck => "stuck",
-                            Why::Legs => "short of a leg",
-                        },
+                        "play: a zombie died stuck{} at ({:.1}, {:.1})",
+                        if maimed { ", short of a leg," } else { "" },
                         at.x,
                         at.z
                     );
                 }
                 Who::Spider(i) => {
                     println!(
-                        "play: a spider died {} at ({:.1}, {:.1})",
-                        match why {
-                            Why::Stuck => "stuck",
-                            Why::Legs => "short of legs",
-                        },
+                        "play: a spider died stuck{} at ({:.1}, {:.1})",
+                        if maimed { ", short of legs," } else { "" },
                         at.x,
                         at.z
                     );
@@ -320,12 +305,12 @@ pub(crate) mod tests {
             .map(|c| Vec3::from(c.position()))
     }
 
-    /// How one went: when it died (s from the start) and why, how many it bit, how far its
-    /// middle went from where it began and at most from there.
+    /// How one went: when it died (s from the start) and whether it was short of a leg then,
+    /// how many it bit, how far its middle went from where it began and at most from there.
     #[derive(Debug, Default)]
     struct Fate {
         died: Option<f32>,
-        why: Option<Why>,
+        maimed: Option<bool>,
         bites: u32,
         first_bite: Option<f32>,
         went: f32,
@@ -344,13 +329,13 @@ pub(crate) mod tests {
             let s = &g.spiders[0];
             if f.died.is_none() && s.dead.is_some() {
                 f.died = Some(t as f32 * DT);
-                f.why = g
+                f.maimed = g
                     .watch
                     .said
                     .iter()
                     .rev()
                     .find(|v| v.who == Who::Spider(0))
-                    .map(|v| v.why);
+                    .map(|v| v.maimed);
             }
             if f.died.is_none() {
                 let at = s.spider.torso_state(&g.world).0;
@@ -394,13 +379,13 @@ pub(crate) mod tests {
             if z0.brain.is_none() {
                 f.died = Some(t as f32 * DT);
                 let pelvis = z0.body.parts[h::PELVIS];
-                f.why = g
+                f.maimed = g
                     .watch
                     .said
                     .iter()
                     .rev()
                     .find(|v| v.who == Who::Zombie(pelvis))
-                    .map(|v| v.why);
+                    .map(|v| v.maimed);
             }
             if f.died.is_none() {
                 f.went = (at(&g) - start).with_y(0.0).length();
@@ -418,11 +403,10 @@ pub(crate) mod tests {
     #[test]
     fn a_spider_that_cannot_walk_dies_and_one_that_can_lives() {
         // "zombies or spiders who are stuck, or missing over half of their legs, haven't moved
-        // in 10s, die", the window 30 s and the legs four (D-61). In D-38's hunt: the front
-        // four off, all four of its left and five off it dies; every other leg off (L1 L3 R2
-        // R4), which walks, it lives while it hunts and bites (and, four off, dies once it has
-        // stood 30 s with nobody to hunt); three off its left side, which creeps (D-57), it
-        // dies stuck
+        // in 10s, die", the window 30 s, and "idle spiders can just stay idle" (D-61). In
+        // D-38's hunt: three off its left side (it creeps, D-57), all four of its left, the
+        // front four and five off it dies; every other leg off (L1 L3 R2 R4), which walks, it
+        // bites, and lives on with nobody left to hunt
         for (off, dies) in [
             (vec![0, 1, 4, 5], Some(true)),
             (vec![0, 1, 2, 4, 5], Some(true)),
@@ -430,18 +414,17 @@ pub(crate) mod tests {
             (vec![0, 1, 2], Some(true)),
             (vec![0, 1, 2, 3], Some(true)),
         ] {
-            let f = spider_fate(&off, 60.0);
+            let f = spider_fate(&off, 75.0);
             eprintln!(
-                "STUCK spider without {off:?}: died at {:?} s ({:?}); bit {} (first at {:?} s); \
-                 its body went {:.1} m (at most {:.1}) while alive",
-                f.died, f.why, f.bites, f.first_bite, f.went, f.farthest
+                "STUCK spider without {off:?}: died at {:?} s; bit {} (first at {:?} s); its \
+                 body went {:.1} m (at most {:.1}) while alive",
+                f.died, f.bites, f.first_bite, f.went, f.farthest
             );
             match dies {
                 Some(true) => assert!(f.died.is_some(), "{off:?} off it lives on"),
                 Some(false) => assert!(
-                    f.first_bite
-                        .is_some_and(|b| f.died.is_none_or(|d| d >= b + 20.0)),
-                    "{off:?} off it died hunting"
+                    f.first_bite.is_some() && f.died.is_none(),
+                    "{off:?} off it died"
                 ),
                 None => {}
             }
@@ -506,11 +489,11 @@ pub(crate) mod tests {
             eprintln!(
                 "STUCK zombie {name}: died at {:?} s ({:?}); bit {}; its pelvis went {:.1} m (at \
                  most {:.1}) while alive",
-                f.died, f.why, f.bites, f.went, f.farthest
+                f.died, f.maimed, f.bites, f.went, f.farthest
             );
         }
-        assert_eq!(walled.why, Some(Why::Stuck), "walled off it lives");
-        assert_eq!(legless.why, Some(Why::Legs), "legless it lives");
+        assert_eq!(walled.maimed, Some(false), "walled off it lives");
+        assert_eq!(legless.maimed, Some(true), "legless it lives");
         assert!(pinned.died.is_some(), "pinned it lives");
         assert!(one_leg.died.is_some() || one_leg.bites > 0);
     }
@@ -518,9 +501,18 @@ pub(crate) mod tests {
     #[test]
     fn a_zombie_at_you_idle_or_getting_up_lives() {
         // not stuck: one that walks up and bites, again and again (the player put back each
-        // time); one with nobody within its reach; one shoved over that gets up and comes on
+        // time); one with nobody within its reach, and one without its legs so (idle, it may
+        // stay idle); one shoved over that gets up and comes on
         let at_you = zombie_fate(AT, |_, _| {}, 70.0);
         let idle = zombie_fate(AT - Vec3::Z * 150.0, |_, _| {}, 70.0);
+        let idle_legless = zombie_fate(
+            AT - Vec3::Z * 150.0,
+            |g, z| {
+                g.cut_zombie(z, h::THIGH_L).unwrap();
+                g.cut_zombie(z, h::THIGH_R).unwrap();
+            },
+            70.0,
+        );
         let shoved = zombie_fate(
             AT,
             |g, z| {
@@ -534,6 +526,7 @@ pub(crate) mod tests {
         for (name, f) in [
             ("at you", &at_you),
             ("idle", &idle),
+            ("idle, legless", &idle_legless),
             ("shoved over", &shoved),
         ] {
             eprintln!(
@@ -543,7 +536,7 @@ pub(crate) mod tests {
             );
             assert!(f.died.is_none(), "the zombie {name} died");
         }
-        assert!(at_you.bites > 0 && shoved.bites > 0 && idle.bites == 0);
+        assert!(at_you.bites > 0 && shoved.bites > 0 && idle.bites == 0 && idle_legless.bites == 0);
     }
 
     /// A zombie behind a wall, second by second (`cargo test --release -p play walled_trace --
@@ -826,15 +819,15 @@ pub(crate) mod tests {
         }
         let (most, mean) = cost_taken();
         let spider_bites = g.spiders[0].bitten;
-        let count = |w: Why, z: bool| {
+        let count = |maimed: bool, z: bool| {
             judged
                 .iter()
-                .filter(|j| j.0.why == w && matches!(j.0.who, Who::Zombie(_)) == z)
+                .filter(|j| j.0.maimed == maimed && matches!(j.0.who, Who::Zombie(_)) == z)
                 .count()
         };
         eprintln!(
             "TOWN {stand:?} {} {secs} s: you at ({:.1}, {:.1}, {:.1}), the spider put {:.1} m off; \
-             {} deaths (zombies stuck {}, short of a leg {}; spiders stuck {}, short of legs {}); \
+             {} deaths (zombies whole {}, short of a leg {}; spiders whole {}, short of legs {}); \
              you bitten {bites} times ({spider_bites} by the spider); zombies at the end {}, alive \
              {}; stuck() a tick {most:.1} µs at most, {mean:.2} on average",
             if dry { "dry" } else { "live" },
@@ -843,19 +836,19 @@ pub(crate) mod tests {
             spot.z,
             (lair - spot).with_y(0.0).length(),
             judged.len(),
-            count(Why::Stuck, true),
-            count(Why::Legs, true),
-            count(Why::Stuck, false),
-            count(Why::Legs, false),
+            count(false, true),
+            count(true, true),
+            count(false, false),
+            count(true, false),
             g.zombies.len(),
             g.zombies.iter().filter(|z| z.brain.is_some()).count(),
         );
         for (v, j) in &judged {
             eprintln!(
-                "  {:.1} s {:?} {:?} kind {} at ({:.1}, {:.1}, {:.1}), {:.1} m from you: {j}",
+                "  {:.1} s {:?} maimed {} kind {} at ({:.1}, {:.1}, {:.1}), {:.1} m from you: {j}",
                 v.tick as f32 * DT,
                 v.who,
-                v.why,
+                v.maimed,
                 v.kind,
                 v.at.x,
                 v.at.y,
