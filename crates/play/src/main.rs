@@ -983,10 +983,27 @@ struct PostState {
 }
 
 struct ZombieKit {
+    /// Its model (`bodies/<model>.gmbd`, `policies/<model>/brain.toml`).
+    model: String,
     skills: brain::Skills<&'static Policy>,
     side: Option<&'static brain::Side<'static>>,
     spec: Arc<h::Spec>,
     head_up: f32,
+    /// The walks a zombie of this kind may have (D-55), by name: the brain's `walk`, then its
+    /// `walks`; they are dealt out in turn (`next_walk`).
+    walks: Vec<(String, &'static Policy)>,
+    next_walk: usize,
+}
+
+impl ZombieKit {
+    /// Its skills with walk `walk` (an index into `walks`) in the walk's place.
+    fn skills_walking(&self, walk: usize) -> brain::Skills<&'static Policy> {
+        let mut skills = self.skills;
+        if let (Some(feet), Some((_, w))) = (skills.feet.as_mut(), self.walks.get(walk)) {
+            feet[1] = w;
+        }
+        skills
+    }
 }
 
 struct Zombie {
@@ -1005,8 +1022,9 @@ struct Zombie {
     /// Risen from a source: it hunts (`HUNT`). And the tick it died, 0 while it has not.
     hunts: bool,
     died: u64,
-    /// Which of the kits it is (D-29).
+    /// Which of the kits it is (D-29), and which of its kit's walks it walks (D-55).
     kind: usize,
+    walk: usize,
 }
 
 /// A cut zombie's crawl policy, loaded once per model and kept.
@@ -1142,15 +1160,67 @@ fn seated(stand: &[f32]) -> Vec<f32> {
     pose
 }
 
+/// A `PLAY_HORDE` entry: its kind, its walk, the part it has lost.
+type HordeEntry = (usize, Option<usize>, Option<usize>);
+
+/// The horde's kinds (D-29, D-55), the city zombie first: each model, how many of the six
+/// it starts as (`horde_kind`), and its share of those that rise from the sources
+/// (`riser_kind`). A kind whose brain does not load is left out.
+const KINDS: [(&str, usize, u64); 2] = [("city-zombie", 4, 3), ("lq-zombie", 2, 1)];
+
+/// The kind of the horde's `i`th zombie: the kinds loaded, by `KINDS`, spread through the
+/// six (the city zombie's in the gaps); all city zombies when it is the only one.
+fn horde_kind(kits: &[ZombieKit], i: usize) -> usize {
+    let mut slots: Vec<usize> = Vec::new();
+    for (k, kit) in kits.iter().enumerate().skip(1) {
+        let n = KINDS.iter().find(|e| e.0 == kit.model).map_or(0, |e| e.1);
+        slots.extend(std::iter::repeat_n(k, n));
+    }
+    // (the others at the third and sixth places, then the fifth and second; D-29 had the
+    // Quake-style zombie third and sixth)
+    const PLACES: [usize; 5] = [2, 5, 4, 1, 3];
+    PLACES
+        .iter()
+        .position(|&p| p == i)
+        .and_then(|j| slots.get(j).copied())
+        .unwrap_or(0)
+}
+
+/// The kind of a zombie rising from a source, by `KINDS`' shares of those loaded, drawn by
+/// `r` (the city zombie and the Quake-style one alone: a quarter the Quake-style one, as
+/// D-29 had it).
+fn riser_kind(kits: &[ZombieKit], r: u64) -> usize {
+    let share = |kit: &ZombieKit| KINDS.iter().find(|e| e.0 == kit.model).map_or(0, |e| e.2);
+    let total: u64 = kits.iter().map(share).sum();
+    if total == 0 {
+        return 0;
+    }
+    // (the others' shares first, so a draw of 0 is the second kind's, as it was)
+    let mut pick = r % total;
+    for (k, kit) in kits.iter().enumerate().skip(1) {
+        if pick < share(kit) {
+            return k;
+        }
+        pick -= share(kit);
+    }
+    0
+}
+
 fn zombie_kit(root: &Path, model: &str) -> Result<ZombieKit, Box<dyn std::error::Error>> {
-    let (_, paths) = brain::load(root, model)?;
+    let (file, paths) = brain::load(root, model)?;
     let mut loaded: HashMap<PathBuf, &'static Policy> = HashMap::new();
+    let walk_paths: Vec<PathBuf> = file
+        .walks
+        .iter()
+        .map(|w| root.join(gmat::scenario::policy_path(model, w)))
+        .collect();
     let all: Vec<PathBuf> = paths
         .feet
         .iter()
         .flatten()
         .chain(&paths.side)
         .chain(&paths.crawl)
+        .chain(&walk_paths)
         .cloned()
         .collect();
     for p in all {
@@ -1160,6 +1230,18 @@ fn zombie_kit(root: &Path, model: &str) -> Result<ZombieKit, Box<dyn std::error:
         }
     }
     let skills = paths.map(|p| loaded[&p]);
+    let walks = file
+        .walk
+        .iter()
+        .cloned()
+        .zip(skills.feet.map(|f| f[1]))
+        .chain(
+            file.walks
+                .iter()
+                .cloned()
+                .zip(walk_paths.iter().map(|p| loaded[p])),
+        )
+        .collect();
     let side = match (skills.side, skills.feet) {
         (Some(s), Some(f)) => Some(&*Box::leak(Box::new(brain::Side::new(s, f[3], f[4])?))),
         _ => None,
@@ -1167,10 +1249,13 @@ fn zombie_kit(root: &Path, model: &str) -> Result<ZombieKit, Box<dyn std::error:
     let spec = h::Spec::from_name(&format!("bodies/{model}.gmbd"))?;
     let head_up = spec.parts[h::HEAD].centre.y + spec.pelvis_height;
     Ok(ZombieKit {
+        model: model.to_string(),
         skills,
         side,
         spec,
         head_up,
+        walks,
+        next_walk: 0,
     })
 }
 
@@ -1599,15 +1684,11 @@ impl Game {
         game.place_wand()?;
         // The horde: city zombies up the street from where you start.
         game.kits.push(zombie_kit(root, "city-zombie")?);
-        // the Quake-style zombie too, if its skills load (D-29); its meshes in every welcome
-        match zombie_kit(root, "lq-zombie") {
-            Ok(k) => {
-                for i in 0..h::PART_COUNT {
-                    game.zrec.mesh_index(&k.spec, i);
-                }
-                game.kits.push(k);
+        // the other kinds too, if their skills load (`KINDS`); their meshes in every welcome
+        for &(model, ..) in &KINDS[1..] {
+            if let Err(e) = game.kit_for(root, model) {
+                eprintln!("play: no {model} zombie: {e}");
             }
-            Err(e) => eprintln!("play: no Quake-style zombie: {e}"),
         }
         // the players' body, its meshes in the table every welcome carries
         let spec = h::Spec::from_name("bodies/lq-player.gmbd")?;
@@ -1667,6 +1748,20 @@ impl Game {
             strides,
         });
         let (sx, sz) = (game.city.streets[1], game.city.streets[1]);
+        // (`PLAY_HORDE`, for a scene: the horde as listed instead, `model` or `model:walk`
+        // each, a walk named being given to that kind for the run, `!part` after it for one
+        // that has lost that part (and what hangs from it) as it starts, `-` for none at that
+        // place, D-55)
+        let listed: Vec<Option<HordeEntry>> = match std::env::var("PLAY_HORDE") {
+            Ok(list) => list
+                .split(',')
+                .map(|e| match e.trim() {
+                    "-" | "" => Ok(None),
+                    e => game.horde_entry(root, e).map(Some),
+                })
+                .collect::<Result<_, _>>()?,
+            Err(_) => Vec::new(),
+        };
         for (i, (dx, dz)) in [
             (-3.0, 55.0),
             (2.0, 62.0),
@@ -1678,15 +1773,41 @@ impl Game {
         .into_iter()
         .enumerate()
         {
-            // (two of the six the Quake-style zombie, D-29)
-            let kind = if i % 3 == 2 { game.kits.len() - 1 } else { 0 };
-            game.spawn_zombie_of(
-                kind,
-                Vec3::new(sx + dx, 0.0, sz + dz),
-                std::f32::consts::PI + i as f32 * 0.4,
-            )?;
+            let (kind, walk, cut) = if listed.is_empty() {
+                (horde_kind(&game.kits, i), None, None)
+            } else if let Some(&e) = listed.get(i) {
+                match e {
+                    Some(e) => e,
+                    None => continue,
+                }
+            } else {
+                break;
+            };
+            if let Some(w) = walk {
+                game.kits[kind].next_walk = w;
+            }
+            let feet = Vec3::new(sx + dx, 0.0, sz + dz);
+            game.spawn_zombie_of(kind, feet, std::f32::consts::PI + i as f32 * 0.4)?;
+            if let Some(part) = cut {
+                game.cut_zombie(game.zombies.len() - 1, part)?;
+            }
+            println!(
+                "play: a zombie ({} on {}) at ({:.1}, 0.00, {:.1})",
+                game.kits[kind].model,
+                game.zombies
+                    .last()
+                    .and_then(|z| game.kits[kind].walks.get(z.walk))
+                    .map_or("?", |w| w.0.as_str()),
+                feet.x,
+                feet.z
+            );
         }
-        game.horde = game.zombies.len();
+        // (those that started crawling, `PLAY_HORDE`'s `!part`, are not replaced by risers)
+        game.horde = game
+            .zombies
+            .iter()
+            .filter(|z| z.brain.as_ref().is_some_and(|b| b.want != Gait::Crawl))
+            .count();
         // the sources: up the horde's street past it, and down the cross street west of the
         // start; each moved along its road to where no car stands within 6 m
         let cars: Vec<Vec3> = game
@@ -1811,6 +1932,55 @@ impl Game {
         Ok(())
     }
 
+    /// The kit of `model`, loaded (its meshes in every welcome) if it is not yet.
+    fn kit_for(&mut self, root: &Path, model: &str) -> Result<usize, Box<dyn std::error::Error>> {
+        if let Some(k) = self.kits.iter().position(|k| k.model == model) {
+            return Ok(k);
+        }
+        let k = zombie_kit(root, model)?;
+        for i in 0..h::PART_COUNT {
+            self.zrec.mesh_index(&k.spec, i);
+        }
+        self.kits.push(k);
+        Ok(self.kits.len() - 1)
+    }
+
+    /// One of `PLAY_HORDE`'s entries, `model[:walk][!part]`: its kind, the walk (an index
+    /// into its kit's walks, the policy added for the run when it is not one of them), and
+    /// the part it has lost.
+    fn horde_entry(
+        &mut self,
+        root: &Path,
+        entry: &str,
+    ) -> Result<HordeEntry, Box<dyn std::error::Error>> {
+        let (entry, cut) = match entry.split_once('!') {
+            Some((e, part)) => {
+                let i = h::PARTS
+                    .iter()
+                    .position(|p| p.name == part)
+                    .ok_or(format!("PLAY_HORDE: no part {part}"))?;
+                (e, Some(i))
+            }
+            None => (entry, None),
+        };
+        let (model, walk) = match entry.split_once(':') {
+            Some((m, w)) => (m, Some(w)),
+            None => (entry, None),
+        };
+        let kind = self.kit_for(root, model)?;
+        let Some(walk) = walk else {
+            return Ok((kind, None, cut));
+        };
+        let kit = &mut self.kits[kind];
+        if let Some(i) = kit.walks.iter().position(|w| w.0 == walk) {
+            return Ok((kind, Some(i), cut));
+        }
+        let path = root.join(gmat::scenario::policy_path(model, walk));
+        let policy: &'static Policy = Box::leak(Box::new(Policy::load(&path)?));
+        kit.walks.push((walk.to_string(), policy));
+        Ok((kind, Some(kit.walks.len() - 1), cut))
+    }
+
     #[cfg(test)]
     fn spawn_zombie(&mut self, feet: Vec3, yaw: f32) -> Result<(), Box<dyn std::error::Error>> {
         self.spawn_zombie_of(0, feet, yaw)
@@ -1823,8 +1993,10 @@ impl Game {
         feet: Vec3,
         yaw: f32,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let kit = self.kits.get(kind).ok_or("no zombie kit")?;
-        let (spec, skills, side) = (kit.spec.clone(), kit.skills, kit.side);
+        let kit = self.kits.get_mut(kind).ok_or("no zombie kit")?;
+        let walk = kit.next_walk % kit.walks.len().max(1);
+        kit.next_walk += 1;
+        let (spec, skills, side) = (kit.spec.clone(), kit.skills_walking(walk), kit.side);
         let settings = h::settings_for(&spec, 1.0, true);
         let body = h::spawn_with(&mut self.world, spec, &settings, feet, yaw)?;
         let before = self.zrec.tracked().len();
@@ -1865,6 +2037,7 @@ impl Game {
             hunts: false,
             died: 0,
             kind,
+            walk,
         });
         Ok(())
     }
@@ -1923,11 +2096,7 @@ impl Game {
             self.rng ^= self.rng << 13;
             self.rng ^= self.rng >> 17;
             self.rng ^= self.rng << 5;
-            let kind = if self.kits.len() > 1 && self.rng % 4 == 0 {
-                1
-            } else {
-                0
-            };
+            let kind = riser_kind(&self.kits, self.rng as u64);
             match self.spawn_zombie_of(kind, at, yaw) {
                 Ok(()) => {
                     if let Some(z) = self.zombies.last_mut() {
@@ -5637,8 +5806,10 @@ impl Game {
     }
 
     /// Cuts off part `part` of zombie `z` and what hangs from it. A head off kills it; a leg
-    /// off makes it a crawler (the one-leg or legless crawl policy); an arm off leaves it
-    /// walking on its skills. Undead, it lives without limbs (D-19).
+    /// off makes it a crawler (the one-leg or legless crawl policy); an arm off too, on the
+    /// one-arm or armless crawl (D-55: let go on its own skills, a city zombie that lost an
+    /// arm got up from none of 32 tries, `brain_trials cuts`). Undead, it lives without
+    /// limbs (D-19).
     fn cut_zombie(&mut self, z: usize, part: usize) -> Result<(), Box<dyn std::error::Error>> {
         if matches!(part, h::PELVIS | h::ABDOMEN | h::CHEST) {
             return Ok(());
@@ -5691,13 +5862,21 @@ impl Game {
         let gone = |a: usize| body.spec.parts[a].cut;
         let left = gone(h::THIGH_L) || gone(h::SHIN_L) || gone(h::FOOT_L);
         let right = gone(h::THIGH_R) || gone(h::SHIN_R) || gone(h::FOOT_R);
+        let arm_l = gone(h::UPPER_ARM_L) || gone(h::FOREARM_L);
+        let arm_r = gone(h::UPPER_ARM_R) || gone(h::FOREARM_R);
         let wish = self.zombies[z].brain.as_ref().map_or(Vec3::Z, |b| b.wish);
         let brain = if part == h::HEAD {
             println!("play: a zombie lost its head");
             None
-        } else if (left || right) && self.zombies[z].kind != 0 {
-            // (the Quake-style zombie has no crawl trained: legless, it lies)
-            println!("play: a Quake-style zombie lost a leg and lies");
+        } else if (left || right)
+            && self
+                .kits
+                .get(self.zombies[z].kind)
+                .is_none_or(|k| k.model != "city-zombie")
+        {
+            // (only the city zombie has crawls trained, on its own cut bodies: any other
+            // kind, legless, lies)
+            println!("play: a zombie that cannot crawl lost a leg and lies");
             None
         } else if left || right {
             let crawl = crawl_policy(if left && right {
@@ -5712,9 +5891,29 @@ impl Game {
             };
             println!("play: a zombie lost a leg and crawls");
             Some(brain::Brain::new(skills, None, Gait::Crawl, wish))
+        } else if (arm_l || arm_r)
+            && self
+                .kits
+                .get(self.zombies[z].kind)
+                .is_some_and(|k| k.model == "city-zombie")
+        {
+            // (each crawl was trained on its own cut body: the one arm's is the right arm's)
+            let crawl = crawl_policy(if arm_l && arm_r {
+                "city-zombie-no-arms"
+            } else {
+                "city-zombie-one-arm"
+            })?;
+            let skills = brain::Skills {
+                feet: None,
+                side: None,
+                crawl: Some(crawl),
+            };
+            println!("play: a zombie lost an arm and crawls");
+            Some(brain::Brain::new(skills, None, Gait::Crawl, wish))
         } else {
             let kit = self.kits.get(self.zombies[z].kind).ok_or("no zombie kit")?;
-            let mut b = brain::Brain::new(kit.skills, kit.side, Gait::Idle, wish);
+            let skills = kit.skills_walking(self.zombies[z].walk);
+            let mut b = brain::Brain::new(skills, kit.side, Gait::Idle, wish);
             b.down();
             println!("play: a zombie lost an arm");
             Some(b)
@@ -13200,11 +13399,23 @@ mod tests {
 
     /// Zombies up the sidewalk's kerb to you (D-22), from sixteen places along the road (0 to
     /// 7.5 m aside, so they meet it square on to slantwise): how many take hold of you.
+    /// The zombie walks the brain's walk, or with `KERB_WALK=NAME` the city zombie's
+    /// `policies/city-zombie/NAME.gmpl` (D-55: each walk measured before it joins).
     fn kerb_count() -> usize {
+        let walk: Option<(String, &'static Policy)> = std::env::var("KERB_WALK").ok().map(|w| {
+            let path = repo_root().join(format!("policies/city-zombie/{w}.gmpl"));
+            let p: &'static Policy =
+                Box::leak(Box::new(Policy::load(&path).expect("KERB_WALK's policy")));
+            (w, p)
+        });
         let mut got = 0;
         for i in 0..16 {
             let aside = i as f32 * 0.5;
             let mut g = Game::new(1987, &repo_root()).expect("a game");
+            if let Some(w) = &walk {
+                g.kits[0].walks = vec![w.clone()];
+            }
+            g.kits[0].next_walk = 0;
             let (nearest, held) = zombie_to_sidewalk(&mut g, aside);
             eprintln!("KERB: {aside} m aside: nearest {nearest:.1} m, held {held}");
             got += held as usize;
@@ -13937,6 +14148,45 @@ mod tests {
         let d = at - eye;
         g.players[0].input.yaw = (-d.x).atan2(-d.z);
         g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
+    }
+
+    /// D-55: a city zombie that loses an arm crawls on toward you on the one-arm crawl (on
+    /// its own skills it lay trying to get up); measured from where it lay once down.
+    #[test]
+    fn a_zombie_that_loses_an_arm_crawls_on() {
+        let mut g = face_to_face(6.0);
+        let z = g.zombies.len() - 1;
+        g.cut_zombie(z, h::UPPER_ARM_R).expect("a cut");
+        assert!(
+            g.zombies[z]
+                .brain
+                .as_ref()
+                .is_some_and(|b| b.want == Gait::Crawl),
+            "it crawls"
+        );
+        let me = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .expect("the player stands");
+        let away = |g: &Game| {
+            (State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS] - me)
+                .with_y(0.0)
+                .length()
+        };
+        for _ in 0..180 {
+            g.step();
+        }
+        let down = away(&g);
+        for _ in 0..1200 {
+            g.step();
+        }
+        let now = away(&g);
+        eprintln!("ARM: down {down:.2} m from you, {now:.2} m 20 s later");
+        assert!(
+            now < down - 1.0,
+            "it came a metre nearer: {down:.2} to {now:.2}"
+        );
     }
 
     #[test]

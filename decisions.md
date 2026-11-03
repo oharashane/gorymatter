@@ -1641,3 +1641,80 @@ faster because there is no gear".
 - **The v2 and v3 jeeps stay as they are**, for their history; nothing more is open on them.
   Still open on the v4: it comes back off a wall at 30 km/h at 14 km/h (D-46), two edges
   crossing, standing on it as ground.
+
+## D-55 — The horde's variety from what was already trained: every walk measured, a lost arm crawls (2026-11-03)
+
+The owner: "i want to be sure we include all those other interesting zombie trainings
+learnings gaits and models", and, on the list of what was trained but never used: "let's
+explore usage of those zombies and evil cyborg but hold off on all those other librequake
+models". So no body is cut for this; the Quake zombie (id's licence) stays in the lab. Each
+kind and gait joins the horde only once it has passed the checks the city zombie's brain
+records (`policies/city-zombie/brain.toml`).
+
+- **The checks, now a tool.** `cargo run --release -p gmat --example brain_trials -- MODEL
+  [walk=NAME ...] shoves[=walk] switches[=walk] cuts[=crawl|walk|crawl-mirror]`: the model's
+  brain on a bare floor with any skill swapped. Shoves: eight directions at 100 and 250 N·s
+  on the chest (with 40 up) 4 s in, 40 s each; counted are the brain's falls, the get-ups
+  begun and stood, and on its feet at the end. Switches: from one gait to another at eight
+  points of a second, did it fall in the 10 s after. Cuts: below. The kerb (`kerb_count`,
+  sixteen 30 s runs in the town up the sloped kerb to you) takes `KERB_WALK=NAME`; hand-overs
+  are `lab policy` with `LAB_FROM` (the idle and the run) or `LAB_FROM_FLOOR` (the back's
+  and front's get-ups) at share 1.
+- **Every city zombie walk against the one it walks now** (`walk-16_15-kerb`). The kerb
+  count is 10 of 16 today (13 in D-24, in the town as it was then).
+
+  | walk | fresh: up of 20, m in 10 s | pose (rad) | handed over: up of 20 | from the floor | 16 walking shoves: falls, on its feet at 40 s | switches unfallen of 8: idle→walk, walk→idle, walk→run, run→walk | kerb, of 16 |
+  |---|---|---|---|---|---|---|---|
+  | `walk-16_15-kerb` | 20, 10.74 m | 0.211 | 18 | 19 | 16, 16 | 8, 6, 8, 7 | 10 |
+  | `walk-16_15-fl` | 20, 10.12 m | 0.186 | 16 | 19 | 16, 15 | 8, 8, 8, 5 | |
+  | `walk-16_15` | 20, 8.43 m | 0.146 | 8 | 1 | 50, 7 | 8, 8, 8, 0 | |
+  | `walk-07_01` | 20, 9.04 m | 0.138 | 10 | 6 | 28, 13 | 8, 6, 7, 1 | 0 |
+  | `walk-07_01-r100` | 20, 11.80 m | 0.222 | 9 | 9 | 40, 7 | 8, 6, 5, 1 | 2 |
+  | `walk-104_02` | 20, 6.74 m | 0.136 | 9 | 2 | 50, 10 | 6, 8, 6, 1 | |
+  | `walk-104_02-r025` | 20, 6.67 m | 0.108 | 4 | 1 | 62, 6 | 3, 6, 5, 0 | |
+  | `walk-104_02-r100` | 20, 7.36 m | 0.222 | 11 | 10 | 28, 14 | 7, 7, 7, 0 | 0 |
+  | `walk-12_01` | 20, 7.39 m | 0.136 | 9 | 5 | 43, 8 | 8, 8, 6, 0 | 0 |
+  | `walk-12_01-r025` | 20, 6.41 m | 0.128 | 8 | 4 | 47, 13 | 6, 8, 5, 0 | |
+  | `walk-12_01-r100` | 20, 7.17 m | 0.212 | 9 | 5 | 44, 10 | 7, 8, 6, 3 | |
+  | `walk-city-zombie` | 20, 2.60 m | 0.131 | 10 | 6 | 38, 12 | 8, 7, 8, 0 | 0 |
+  | `walk-city-zombie-b` | 20, 1.69 m | 0.150 | 10 | 1 | 37, 11 | 8, 8, 8, 0 | |
+  | `walk-city-zombie-r025` | 20, 2.49 m | 0.097 | 8 | 4 | 44, 3 | 8, 8, 8, 0 | |
+  | `walk-city-zombie-r100` | 20, 3.34 m | 0.185 | 10 | 9 | 23, 6 | 8, 8, 8, 0 | |
+
+  None joins as it is: every one never trained to take over falls again after each get-up
+  (23 to 62 falls against 16), none takes a stride from the run (0 to 3 of 8 against 7),
+  and none of the five measured up the kerb took hold more than twice. The steer walkers
+  stand still as a walk (0.42 and 0.30 m in 10 s). So the walks the owner kept or asked
+  more of get the two rounds `walk-16_15-kerb` had, in one (below).
+- **The game deals walks.** A brain file may list `walks` beside `walk`; each zombie of the
+  kind is given the next of them in turn, its brain built with that walk, kept through a cut.
+  The horde's kinds are a table (`KINDS`: the model, how many of the first six, its share of
+  risers); with the city and Quake-style zombies alone it deals as D-29 did. `PLAY_HORDE`
+  (for a scene) lists the horde instead: `model[:walk][!part]` a place, `-` for none.
+- **Lost limbs** (`brain_trials cuts`, eight cuts each 4 s into a walk, 30 s after):
+
+  | cut off | given now | metres the way it was sent (mean) | over 1 m | face down | on its feet at the end |
+  |---|---|---|---|---|---|
+  | left leg | the one-leg crawl | 7.85 | 8 of 8 | 94% | — |
+  | right leg | the one-leg crawl (trained without the left) | 0.24 | 0 of 8 | 80% | — |
+  | both legs | the legless crawl | 2.09 | 3 of 8 | 71% | — |
+  | right arm | its own skills, let go to get up | 0.79 | 4 of 8 | 35% | 0 of 8 (no get-up of 16 stood) |
+  | both arms | its own skills | 0.23 | 2 of 8 | 32% | 0 of 8 (none of 16) |
+  | right arm, never let go | its own skills, walking on | 7.59 | 8 of 8 | 28% | 0 of 8 (9 falls, 1 of 15 get-ups stood) |
+  | right arm | the one-arm crawl | 7.75 | 8 of 8 | 95% | — |
+  | left arm | the one-arm crawl (trained without the right) | 2.32 | 6 of 8 | 80% | — |
+  | both arms | the armless crawl | 8.02 | 8 of 8 | 93% | — |
+
+  So a city zombie that loses an arm now crawls on the one-arm or armless crawl, trained on
+  those cut bodies on 2026-10-30 and never used (a test: in the town, an arm off 5.32 m from
+  you, it was 0.83 m from you 20 s later). The owner removed those crawls' lab scenes on
+  2026-10-31; the in-game film is for his eye. Losing a leg is as it was. Other kinds that
+  lose a limb lie, as the Quake-style zombie did.
+- **For the owner to feel** (the lab page's Scenarios, filmed in the town by a new staging,
+  `zombie`: the first of the horde comes for you down its street, the camera beside it):
+  `horde-city-zombie-16_15`, the walk every city zombie walks today, as the reference; and
+  `horde-city-zombie-one-arm`, a city zombie that has lost its right arm crawling to you.
+- **Being trained** (six cores, two a run, two-hour rounds, `train/runs/round*.sh`): the
+  evil cyborg's get-ups from the back and the front and an idle, the strong zombie's idle,
+  run, front get-up and a kerb walk, and the city zombie's 12_01 walk and its own walk given
+  the kerb and hand-over rounds. What passes joins, and is added here.

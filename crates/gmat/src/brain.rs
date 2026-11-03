@@ -119,6 +119,11 @@ pub struct BrainFile {
     /// Along the floor toward where it is sent (a crawl policy, `Task::Crawl`).
     #[serde(default)]
     pub crawl: Option<String>,
+    /// Other walks a body of this model may walk in `walk`'s place (D-55, the horde's
+    /// variety), each measured on `walk`'s checks before it is listed; the game gives each
+    /// zombie one of `walk` and these.
+    #[serde(default)]
+    pub walks: Vec<String>,
 }
 
 /// A brain's skills: on its feet (idle, walk, run, get-up, get-up from the front), the
@@ -201,12 +206,23 @@ pub fn load(root: &Path, model: &str) -> Result<(BrainFile, Skills<PathBuf>), St
         .skills()
         .map_err(|e| format!("{path}: {e}"))?
         .map(|s| root.join(policy_path(model, s)));
+    if !file.walks.is_empty() && paths.feet.is_none() {
+        return Err(format!(
+            "{path}: names walks but not idle, walk, run and getup"
+        ));
+    }
+    let walks: Vec<PathBuf> = file
+        .walks
+        .iter()
+        .map(|w| root.join(policy_path(model, w)))
+        .collect();
     let all = paths
         .feet
         .iter()
         .flatten()
         .chain(&paths.side)
-        .chain(&paths.crawl);
+        .chain(&paths.crawl)
+        .chain(&walks);
     for p in all {
         if !p.exists() {
             return Err(format!("{path}: no policy {}", p.display()));
