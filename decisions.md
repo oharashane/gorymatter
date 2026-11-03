@@ -2779,28 +2779,30 @@ On the first build: "picking up the spider isn't a big deal, but it should feel 
   the slower it follows and the lower it hangs, and a truck never rises whole, only the edge it
   is held by. Sideways the wand has nothing to push from but you: your speed and the point's
   against each other are taken 0.35 of the way a tick toward what the gap asks, the impulse
-  shared by your masses, on the thing at the point and the other way on you. And you walk slower
-  holding it, by up to half (`HEFT_PACE`), as its weight goes from the lift to the wand's whole
-  strength (`Game::heft`; nothing up to the lift). Light things and the line on the world are as
-  they were. On a heavy thing it is the hold, not D-56's line: the hold lifts an edge and drags
+  shared by your masses, on the thing at the point and the other way on you, so holding it
+  slows your walk by itself. A further slowing as its weight nears the wand's whole strength
+  (`HEFT_PACE`, `Game::heft`) is there and set to none: at half it pinned you holding the spider
+  (0.06 m/s to the side). Light things and the line on the world are as they were. On a heavy thing it is the hold, not D-56's line: the hold lifts an edge and drags
   you as the line did; a rope or a rod from your hand cannot lift an edge. The feet slide (D-58)
-  goes with the hold.
+  goes with the hold, now 1.2 of your weight (`SLIDE`, was 0.5): more than a body sliding on a
+  road, for the slow-down the owner asked ("maybe 5-10%").
 - **Why the lift is the wand's own.** Its reaction on you would be up to 20 kN on your 80 kg:
   standing, the ground takes it when you lift, but pushing a thing down, or lifting it in the
   air, would throw you. So lifting stays the wand's, as it is for every light thing; only the
-  sideways pull is shared, and that never took you off your feet below (on the ground 100% of
-  each righting from the side, 98.6% at worst from upside down).
+  sideways pull is shared, and that never took you off your feet below (on the ground 99.7% of
+  each righting from the side at worst, 98.6% from upside down).
 - **How it feels in the hand** (6 m off, held at its middle, the view raised 0.35 rad over 0.5
   s: the held point's rise at 0.5 s and 1 s, when it came within 10% of the rise asked, how far
-  under where the wand wants it it hangs after 3 s; then your pace held to the side 2 s):
+  under where the wand wants it it hangs after 3 s; then your pace walking 2 s to the side,
+  back, pulling it after you, and ahead):
 
-  | | rise at 0.5 s; 1 s | within 10% at | hangs under | your pace to the side |
+  | | rise at 0.5 s; 1 s | within 10% at | hangs under | your pace: side, back, ahead |
   |---|---|---|---|---|
-  | a crate (light) | 1.53 m; 1.94 m | 0.60 s | 0.00 m | 4.5 m/s |
-  | the sedan, 1,207 kg (light) | 0.96 m; 1.79 m | 0.73 s | 0.02 m | 4.5 m/s |
-  | the v4 jeep, 1,322 kg (light) | 1.20 m; 1.69 m | 0.67 s | 0.10 m | 4.5 m/s |
-  | the spider, 2,000 kg: first build | 0.85 m; 1.88 m | 0.85 s | 0.02 m | 1.94 m/s |
-  | the spider now | 0.52 m; 1.42 m | not in 3 s | 0.29 m | 0.06 m/s |
+  | a crate (light) | 1.53 m; 1.94 m | 0.60 s | 0.00 m | 4.5 m/s each |
+  | the sedan, 1,207 kg (light) | 0.96 m; 1.79 m | 0.73 s | 0.02 m | 4.5 m/s each |
+  | the v4 jeep, 1,322 kg (light) | 1.20 m; 1.69 m | 0.67 s | 0.10 m | 4.5 m/s each |
+  | the spider, 2,000 kg: first build | 0.85 m; 1.88 m | 0.85 s | 0.02 m | 1.94 m/s to the side |
+  | the spider now | 0.52 m; 1.42 m | not in 3 s | 0.29 m | 0.50, 1.27, 2.40 m/s |
 
   The three light ones measured the same before and after, figure for figure. Held by its body
   with the view raised 0.4 rad a second for 1.5 s, the spider's body rose at most 3.69 m (4.14
@@ -2810,9 +2812,9 @@ On the first build: "picking up the spider isn't a big deal, but it should feel 
 
   | | the cyber truck | the dually |
   |---|---|---|
-  | on its side, held 0.9 up its side: stood at; its up 2 s after letting go | 1.93 s; 1.00 | 2.43 s; 1.00 |
+  | on its side, held 0.9 up its side: stood at; its up 2 s after letting go | 1.93 s; 1.00 | 2.43 s; 0.95 |
   | the same: its middle rose at most; its fastest turn | 0.05 m; 74°/s | 0.15 m; 108°/s |
-  | the same, you: fastest; went toward it | 3.6 m/s; 4.04 m | 10.1 m/s; 4.89 m |
+  | the same, you: fastest; went toward it | 3.6 m/s; 4.04 m | 9.8 m/s; 4.84 m |
   | upside down, held 0.5, 0.75 or 0.95 up its side | each: the first lift rolls it onto its side (its middle 0.28 m up at most, at most 146°/s), the second stands it (at 1.70, 1.87, 1.90 s) | held 0.5 or 0.75 up: stood in one lift (4.02, 4.60 s; 0.35 m up at most, 120°/s); held 0.95: onto its side, then stood in a second lift (2.17 s) |
 
   Laid upside down, the dually lost 5 pieces first (the cyber truck none). Nothing flew. With
@@ -2821,20 +2823,24 @@ On the first build: "picking up the spider isn't a big deal, but it should feel 
   proposed) instead of 20, on that first build, the cyber truck upside down did not move at
   any of the three holds: 20 kN is kept.
 - **Moving each other.** The dually in neutral, no brake, held by its tail and 10 notches
-  reeled in: it rolled 0.463 m toward you in 3 s (0.000 left alone), you went 5.62 m toward
-  it, at most 9.70 m/s (on D-56's line: 1.278 m and 5.53 m).
+  reeled in: it rolled 0.646 m toward you in 3 s (0.000 left alone), you went 5.55 m toward
+  it, at most 9.58 m/s (on D-56's line: 1.278 m and 5.53 m).
 - **Driving off with you holding on** (D-56's floor 300 m up, you 6 m behind its tail,
   standing):
 
   | | alone | you holding its tail |
   |---|---|---|
-  | the dually to 60 km/h | 5.0 s | 5.6 s |
-  | the dually to 100 km/h: at most | 96.3 km/h | 95.6 km/h |
-  | the cyber truck to 60 | 2.4 s | 2.6 s |
-  | the cyber truck to 100 | 4.7 s, 101.0 at most | 5.1 s, 100.6 at most (running after it 5.0 s, the press in the air 5.0 s) |
+  | the dually to 60 km/h | 5.0 s | 6.4 s |
+  | the dually to 100 km/h: at most | 96.3 km/h | 90.4 km/h (6.1% under) |
+  | the cyber truck to 60 | 2.4 s | 2.7 s |
+  | the cyber truck to 100 | 4.7 s, 101.0 at most | 5.4 s, 100.1 at most (0.9% under; running after it 5.1 s, the press in the air 5.4 s) |
 
   The wand held in every run, you on the ground (99 to 100% of the time it moved), the point
-  at most 0.42 to 0.53 m from where the wand wanted it (2.90 m with the press in the air).
+  at most 0.42 to 0.61 m from where the wand wanted it (2.92 m with the press in the air). The
+  feet slide was tuned on the dually: at 0.5, 1.0, 1.2, 1.3 and 1.5 of your weight it topped
+  out at 95.6, 93.0, 90.4, 89.1 and 86.6 km/h. The cyber truck hardly feels it (100.4, 100.3,
+  100.1 at 0.8 to 1.2, and 98.5 at 3.5, where the dually made 72.0): no one slide gives both
+  trucks the owner's 5 to 10%.
 - **There was no swing.** On the first build I reported you swinging behind a truck at 100 km/h
   (97.7 km/h against its 86.4): that read the walk's own speed, which already holds what the
   hold gives you for the coming tick. Your body went at the truck's speed, and the truck at
@@ -2844,7 +2850,7 @@ On the first build: "picking up the spider isn't a big deal, but it should feel 
   itself adds; speed given you is not cut. Measured on your body behind them, the last 4 s of
   each (the cyber truck and the dually, at 60 and 100): your speed along their way within 0.5
   km/h of theirs before and after the change, side to side at most 0.01 m before and 0.00
-  after (0.02 m with the press in the air); nothing to damp, and nothing was added to damp it.
+  after; nothing to damp, and nothing was added to damp it.
 - **Unchanged.** Under the lift, held by the middle of its side 6 m off and the view raised
   0.35 rad: a parked sedan's point rose 1.827 m and the v4 jeep's 1.786 m, the same before and
   after. D-50's line tests and the bunny hop print as before.
@@ -2852,9 +2858,9 @@ On the first build: "picking up the spider isn't a big deal, but it should feel 
   truck taken out of the world, the spider put 50 m off (the point too far from where the wand
   wants it).
 - **For the owner to feel**: how heavy the trucks feel turning over; that where you hold
-  matters; being pulled toward one as it rights (the dually up to 10.1 m/s); the spider
-  following slowly and hanging low, and how stuck you are holding it (0.06 m/s to the side);
-  a truck dragging you barely slower than alone now (95.6 against 96.3 km/h).
+  matters; being pulled toward one as it rights (the dually up to 9.8 m/s); the spider
+  following slowly and hanging low, and trudging with it (1.27 m/s pulling it after you, 0.50
+  to the side); a truck slowed by you (the dually 6%, the cyber truck under 1%).
 - **Not yet.** No beam car is over the lift (both are under it), so none is held this way.
 
 ## D-63 — One city zombie in ten runs at you when it is close (2026-11-03)

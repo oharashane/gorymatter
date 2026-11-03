@@ -91,15 +91,18 @@ impl Kind {
 /// A heavy thing held (D-62): up and down the wand works on it as a spring this stiff (N a
 /// metre between where it holds it and where it wants it, whatever it weighs), this share of
 /// critically damped; and you walk slower by up to this share as it nears the wand's whole
-/// strength (`Game::heft`).
+/// strength (`Game::heft`). None: what you hold already slows you (the spider: 1.27 m/s
+/// walking back with it, 0.50 to the side), and at half it pinned you.
 pub const HEFT_SPRING: f32 = 40_000.0;
 pub const HEFT_DAMP: f32 = 0.7;
-pub const HEFT_PACE: f32 = 0.5;
+pub const HEFT_PACE: f32 = 0.0;
 
 /// Dragged along the ground by a thing too heavy to lift faster than you run, your feet slide
 /// instead of braking as a walker's do (D-58; the owner: "i think getting pulled by a truck
-/// means slight slow down"): the ground holds back this share of your weight.
-pub const SLIDE: f32 = 0.5;
+/// means slight slow down, but not 96->57. maybe 5-10%"): the ground holds back this share of
+/// your weight. More than a body sliding on a road would (about half), for the slow-down the
+/// owner asked: the dually dragging you tops out 6% under its own top speed (D-62).
+pub const SLIDE: f32 = 1.2;
 
 /// What the ground takes off your speed this tick when a heavy thing you hold drags you over
 /// it (`dragged`) at `speed` (m/s, flat) faster than `run`, at `gravity` (none otherwise: the
@@ -1870,7 +1873,8 @@ mod in_game {
         /// How a held thing feels (D-62): how fast it follows the view raised 0.35 rad over
         /// 0.5 s (the held point's rise at 0.5 s and 1 s, when it first came within 10% of
         /// the rise the wand asks, and how far under where the wand wants it it hangs after 3
-        /// s), and your pace held to the side 2 s while you hold it (m/s).
+        /// s), and your pace held to the side, back and ahead, 2 s each, while you hold it
+        /// (m/s).
         #[derive(Debug)]
         struct Feel {
             rise_half: f32,
@@ -1878,6 +1882,9 @@ mod in_game {
             within: Option<f32>,
             sag: f32,
             pace: f32,
+            /// Your pace held back (away from it, pulling it after you) and ahead, 2 s each.
+            back: f32,
+            ahead: f32,
         }
 
         /// `what` (a crate, the sedan, the v4 jeep, the spider) set 6 m south of you, held by
@@ -1963,6 +1970,8 @@ mod in_game {
                 within: None,
                 sag: 0.0,
                 pace: 0.0,
+                back: 0.0,
+                ahead: 0.0,
             };
             for t in 0..180 {
                 if t < 30 {
@@ -1989,6 +1998,19 @@ mod in_game {
             }
             f.pace = g.players[0].vel.with_y(0.0).length();
             g.players[0].input.s = 0.0;
+            for fw in [-1.0, 1.0] {
+                for _ in 0..120 {
+                    g.players[0].input.f = fw;
+                    g.step();
+                }
+                let v = g.players[0].vel.with_y(0.0).length();
+                if fw < 0.0 {
+                    f.back = v;
+                } else {
+                    f.ahead = v;
+                }
+            }
+            g.players[0].input.f = 0.0;
             f
         }
 
