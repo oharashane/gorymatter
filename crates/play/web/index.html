@@ -932,7 +932,9 @@ function onSnapshot(buf) {
     const gear = dv.getInt8(o); o += 1;
     const steer = dv.getInt8(o) / 127; o += 1;
     const room = [dv.getUint8(o) / 255, dv.getUint8(o + 1) / 255]; o += 2;
-    players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed, rpm, gear, steer, room });
+    // driving: how near the engine is to blowing, over its redline (D-47)
+    const strain = dv.getUint8(o) / 255; o += 1;
+    players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed, rpm, gear, steer, room, strain });
   }
   // the sheets of metal that moved (D-32): each one's points in its object's frame, mm
   if (o < dv.byteLength) {
@@ -1547,6 +1549,7 @@ function onEvent(e) {
   if ((e.k === 'linked' || e.k === 'unlinked') && e.by === you) firstEnd = null;
   if (e.k === 'connect-mode' && e.by === you) flash(e.weld ? 'the connector welds' : 'the connector ropes');
   if (e.k === 'inv' && e.by === you) { invItems = e.items; if (invOpen) renderInventory(); flash(`${e.items.length} in the inventory`); }
+  if (e.k === 'blown' && e.by === you) flash('the engine blew: too long past the redline');
   if (e.k === 'shift' && e.by === you) { shiftDip = performance.now() + 90; flash(e.gear < 0 ? 'R' : e.gear === 0 ? 'N' : `gear ${e.gear}`); }
   if (e.k === 'gun' && e.by === you) { haveGun = true; gunMag = e.mag; gunSpare = e.spare; pick(1); }
   if ((e.k === 'shot' || e.k === 'reloaded') && e.by === you) { gunMag = e.mag; gunSpare = e.spare; }
@@ -2780,16 +2783,19 @@ function render(dt) {
     } else if (me.mode === 1) {
       $('hop').hidden = true;
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
-      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + ` · left click or R shift up, right click or C down (from first: neutral${bike ? '' : ', then reverse'}) · F get out`;
+      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + ` · left click or R shift up, right click or C down, at any revs: past the red line it brakes, held there it blows (from first: neutral${bike ? '' : ', then reverse'}) · F get out`;
       keysEl.textContent = `W gas · S brake · ${bike ? steering.replace('steer', 'lean') : steering}${bike ? '' : ' · Space hand brake'}${(vehicles[me.veh] || {}).model === 'police' ? ' · L siren' : ''}`;
       // the gear you are in, always shown (W is the gas: in neutral it only revs, D-22)
       text = me.gear < 0 ? 'R · W backs up' : me.gear === 0 ? 'N · W only revs: R or left click for first' : `gear ${me.gear}`;
+      // past the redline the engine strains, and blows when full (D-47): how near, and the way out
+      if (me.strain > 0.02) text = `gear ${me.gear} · OVER-REVVING ${'▮'.repeat(Math.ceil(me.strain * 10))}${'▯'.repeat(10 - Math.ceil(me.strain * 10))} shift up`;
       speedEl.hidden = !devOn; speedEl.innerHTML = `${Math.round(me.kmh / 1.609)} <small>mph</small>`;
     } else {
       text = 'Thrown!';
       speedEl.hidden = true;
     }
-    if (performance.now() > flashUntil) hint.textContent = text;
+    // (the over-rev warning shows through a shift's flash: it is what the shift brought)
+    if (performance.now() > flashUntil || (me.mode === 1 && me.strain > 0.02)) hint.textContent = text;
   }
   // a camera placed by a test, for pictures of things up close
   if (camOverride) { camera.position.set(camOverride[0], camOverride[1], camOverride[2]); camera.lookAt(camOverride[3], camOverride[4], camOverride[5]); }

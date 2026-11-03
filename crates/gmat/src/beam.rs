@@ -281,6 +281,8 @@ pub struct BeamBody {
     pub pulls: Vec<(u32, Vec3)>,
     /// How that damage is read.
     pub engine_hurt: EngineHurt,
+    /// Its engine blew (turned too far past its redline, D-47): it runs no more.
+    pub blown: bool,
 }
 
 /// Builds a [`BeamBody`] by name.
@@ -516,6 +518,7 @@ impl Builder {
                 ok: ENGINE_OK,
                 dead: ENGINE_DEAD,
             },
+            blown: false,
         };
         body.govern(1.0 / 60.0);
         body.tris = body.faces.iter().map(|f| f.n).collect();
@@ -997,6 +1000,9 @@ impl BeamBody {
     /// until it is shoved `ENGINE_OK` m back from where it was built in its frame, dead at
     /// `ENGINE_DEAD` (shoved into the firewall).
     pub fn engine(&self) -> f32 {
+        if self.blown {
+            return 0.0;
+        }
         if self.engine_nodes.is_empty() {
             return 1.0;
         }
@@ -1191,7 +1197,8 @@ impl BeamBody {
         self.ratio_of(self.gear)
     }
 
-    fn ratio_of(&self, gear: i32) -> f32 {
+    /// Gear `gear`'s ratio through to the wheels (0 in neutral).
+    pub fn ratio_of(&self, gear: i32) -> f32 {
         let g = match gear {
             n if n > 0 => self
                 .drive

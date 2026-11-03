@@ -5,13 +5,13 @@
 
 use glam::{Quat, Vec3};
 use gmat::beam::{self, BeamBody, Controls};
-use gmat::vehicle;
+use gmat::vehicle::{self, LIMITER_BAND};
 use oxijolt::{BodySettings, Shape};
 use serde_json::{Value, json};
 
 use crate::{
-    DT, Game, HEIGHT, Input, Mode, PLAYER_MASS, RADIUS, REACH, REVERSE_BELOW, STEER_FADE,
-    STEER_TIME, Vis, paddle, presses, v3,
+    CAR_BOOM, DT, ENGINE_DRAG, Game, HEIGHT, Input, Mode, PLAYER_MASS, RADIUS, REACH,
+    REVERSE_BELOW, STEER_FADE, STEER_TIME, Vis, paddle, presses, strained, v3,
 };
 
 /// A crash sounds when its frame's speed changes by more than this in a tick (m/s), and not
@@ -45,6 +45,8 @@ pub(crate) struct BeamCar {
     pub coast_until: u64,
     /// The gear its driver's paddles ask for (D-22).
     pub want: i32,
+    /// How near its engine is to blowing from turning past its redline, 0 to 1 (D-47).
+    pub strain: f32,
 }
 
 /// The beam cars' models, by the name the lot, the shop and the page know them by.
@@ -183,6 +185,7 @@ impl Game {
             bang_cool: 0,
             coast_until: 0,
             want: 0,
+            strain: 0.0,
         });
         self.pose_beam(car);
         car
@@ -194,6 +197,7 @@ impl Game {
     pub(crate) fn reset_beam(&mut self, car: usize, at: Vec3, heading: f32) {
         self.beams[car].body = build_beam(self.beams[car].model, at, heading);
         self.beams[car].want = 0;
+        self.beams[car].strain = 0.0;
         self.beams[car].steer = 0.0;
         // (its jump to the bay is not a crash)
         self.beams[car].last_vel = self.beams[car].body.velocity();
@@ -390,14 +394,33 @@ impl Game {
         let was = c.body.gear;
         let top = c.body.drive.ratios.len() as i32;
         let redline = c.body.drive.redline;
-        let body = &c.body;
-        let gear = paddle(&mut c.want, was, ups, downs, top, -1, |n| match n {
-            n if n >= 1 => body.rpm_in(n) <= redline,
-            0 => true,
-            _ => speed.abs() < REVERSE_BELOW,
+        // (a gear down goes in whatever the revs, D-47, as in the other cars)
+        let gear = paddle(&mut c.want, was, ups, downs, top, -1, |n| {
+            n >= 0 || speed.abs() < REVERSE_BELOW
         });
         c.body.set_gear(gear);
         let reverse = gear < 0;
+        // the engine's speed in the gear it is in now (it turns with the wheels, past its
+        // redline too); in neutral as it revs free
+        let rpm = if gear == 0 {
+            c.body.rpm
+        } else {
+            c.body.rpm_in(gear).max(c.body.drive.idle)
+        };
+        // the limiter (D-47): the gas eased shut over the last `LIMITER_BAND` of the redline,
+        // as the other cars' (its driven wheels still spin past it and back, tick by tick,
+        // pulling away in first: up to 9% over, every other tick)
+        let throttle = throttle * ((redline - rpm) / (LIMITER_BAND * redline)).clamp(0.0, 1.0);
+        // the engine's own drag with the gas shut (or cut, past the redline), more the faster
+        // it turns, times the gear's ratio: braking all four wheels evenly, as the other cars'
+        // does (D-26; the owner, 2026-11-02: a gear down "should basically engine brake")
+        let brake = if gear != 0 && (throttle == 0.0 || rpm > redline) && speed.abs() > 1.0 {
+            let d = &c.body.drive;
+            let drag = ENGINE_DRAG * d.torque * rpm / redline;
+            brake.max((drag * c.body.ratio_of(gear).abs() / (4.0 * d.brake)).min(1.0))
+        } else {
+            brake
+        };
         let target = input.s.clamp(-1.0, 1.0) / (1.0 + speed.abs() / STEER_FADE);
         let most = DT / STEER_TIME;
         c.steer += (target - c.steer).clamp(-most, most);
@@ -409,6 +432,7 @@ impl Game {
             steer: -c.steer,
             reverse,
         });
+        let blown = strained(&mut c.strain, rpm, redline);
         if gear != was {
             let at = c.body.frame().0;
             let id = self.players[k].id;
@@ -418,6 +442,38 @@ impl Game {
                 json!({"by": id, "gear": gear, "up": gear > was}),
             );
         }
+        if blown {
+            self.blow_up_beam(k, car);
+        }
+    }
+
+    /// The engine of beam car `car`, driven by player `k`, blows from turning too long past
+    /// its redline (D-47; the owner: "maybe if you red line for too long, it explodes"): as
+    /// another car's blowing up does, it kills its driver and blows up where its engine is,
+    /// and it runs no more.
+    fn blow_up_beam(&mut self, k: usize, car: usize) {
+        let id = self.players[k].id;
+        let b = &mut self.beams[car].body;
+        b.blown = true;
+        let at = if b.engine_nodes.is_empty() {
+            b.frame().0
+        } else {
+            b.engine_nodes
+                .iter()
+                .map(|&i| b.nodes[i as usize].x)
+                .sum::<Vec3>()
+                / b.engine_nodes.len() as f32
+        };
+        println!(
+            "play: a {}'s engine blew, over-revved",
+            self.beams[car].model
+        );
+        self.event("blown", at, json!({"by": id}));
+        self.exit_beam(k);
+        if let Err(e) = self.kill(k) {
+            eprintln!("play: a beam car's driver blown up: {e}");
+        }
+        self.explode(at, CAR_BOOM, Some(id));
     }
 
     /// For the snapshot: the speed, engine and wheel of the beam car player `k` drives.

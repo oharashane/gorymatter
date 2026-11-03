@@ -59,7 +59,9 @@ of its width the sedan's front end was left bent 14 degrees; square on, under 2.
 `[engine]` takes `inertia`, the engine's turning parts in kg·m² (Jolt's 0.5 by default, a
 car's flywheel), and `shift = [up, down]`, the rpm the gearbox shifts at (Jolt's 4000 and
 2000). Through first gear the inertia weighs like hundreds of kilograms: at 0.5 the bike took
-8 s to 50 km/h, at its own 0.1 it takes 3. A panel can sit `on = "<id>"` another panel
+8 s to 50 km/h, at its own 0.1 it takes 3. `over_rev` (1 by default) lets the wheels turn the
+engine past its redline, to that share of it, with the gas eased shut over the last 3% as a
+limiter does; the game sets 1.5 (D-47: a gear down at any revs, and it blows past 1.5). A panel can sit `on = "<id>"` another panel
 (an earlier one) instead of the chassis; it is welded to that one and leaves with it.
 
 ## Sheets of metal

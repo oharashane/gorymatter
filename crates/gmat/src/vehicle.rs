@@ -348,6 +348,12 @@ pub struct Engine {
     /// Where the gearbox shifts up and down, rpm (Jolt's 4000 and 2000 by default).
     #[serde(default = "shift_rpm")]
     pub shift: [f32; 2],
+    /// How far past its redline the wheels can turn it, as a share of the redline (1: not at
+    /// all, Jolt holds it at the redline). Past 1 its throttle is cut at the redline, as a
+    /// limiter does, and Jolt holds it at this share instead: a gear down at speed over-revs
+    /// it (the game's, D-47; the files leave it at 1).
+    #[serde(default = "one")]
+    pub over_rev: f32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1125,6 +1131,9 @@ const RIDER_HANDS: f32 = 0.06;
 /// How fast it makes up a lean it keeps missing (per second), and the most it makes up.
 const RIDER_TRIM: f32 = 1.0;
 const RIDER_TRIM_MOST: f32 = 0.3;
+/// An engine that can turn past its redline has its throttle eased shut over this last
+/// share of it (D-47).
+pub const LIMITER_BAND: f32 = 0.03;
 
 /// A vehicle in a world.
 pub struct Built {
@@ -1137,6 +1146,8 @@ pub struct Built {
     pub input: DriverInput,
     /// A speed the driver holds, m/s, by the throttle and the brake.
     pub cruise: Option<f32>,
+    /// The redline its throttle is cut at, when its engine can turn past it (D-47).
+    pub limiter: Option<f32>,
     pub start: Vec3,
     pub start_rot: Quat,
     /// Its sheets of metal (D-32), its collision group (the sheets' too), its age in ticks.
@@ -1263,13 +1274,28 @@ pub fn spawn(
             convex_radius_fraction: if bike { 1.0 } else { 0.1 },
         },
     )
-    .engine(
-        VehicleEngineSettings::default()
-            .max_torque(file.engine.torque)
-            .min_rpm(file.engine.rpm[0])
-            .max_rpm(file.engine.rpm[1])
-            .inertia(file.engine.inertia),
-    )
+    .engine({
+        let e = &file.engine;
+        let engine = VehicleEngineSettings::default()
+            .max_torque(e.torque)
+            .min_rpm(e.rpm[0])
+            .max_rpm(e.rpm[1] * e.over_rev.max(1.0))
+            .inertia(e.inertia);
+        if e.over_rev > 1.0 {
+            // Jolt reads its torque curve over its top rpm: Jolt's own curve squeezed under
+            // the redline, so the engine pulls as it did below it, and flat past it (where
+            // the limiter has the throttle shut)
+            let s = 1.0 / e.over_rev;
+            let curve = VehicleEngineSettings::DEFAULT_NORMALIZED_TORQUE
+                .iter()
+                .map(|&(x, y)| (x * s, y))
+                .chain([(1.0, 0.8)])
+                .collect();
+            engine.normalized_torque(curve)
+        } else {
+            engine
+        }
+    })
     .transmission(
         VehicleTransmissionSettings::default()
             .gear_ratios(file.gearbox.ratios.clone())
@@ -1502,6 +1528,7 @@ pub fn spawn(
         wheels: wheel_handles,
         input: DriverInput::default(),
         cruise: None,
+        limiter: (file.engine.over_rev > 1.0).then_some(file.engine.rpm[1]),
         start: centre,
         start_rot: rot,
         sheets: file
@@ -1846,7 +1873,16 @@ impl Built {
         self.send(world, sent);
     }
 
-    fn send(&self, world: &mut PhysicsWorld, input: DriverInput) {
+    fn send(&self, world: &mut PhysicsWorld, mut input: DriverInput) {
+        // the limiter (D-47): the throttle eases shut over the last `LIMITER_BAND` of the
+        // redline, as Jolt's own hold at its top rpm did before the engine could pass it
+        if let Some(red) = self.limiter {
+            let rpm = match self.vehicle {
+                Ride::Car(id) => world.vehicle(id).map_or(0.0, |v| v.engine_rpm()),
+                Ride::Bike(id) => world.vehicle(id).map_or(0.0, |v| v.engine_rpm()),
+            };
+            input.forward *= ((red - rpm) / (LIMITER_BAND * red)).clamp(0.0, 1.0);
+        }
         let _ = match self.vehicle {
             Ride::Car(id) => world.vehicle_mut(id).map(|mut v| v.set_driver_input(input)),
             Ride::Bike(id) => world.vehicle_mut(id).map(|mut v| v.set_driver_input(input)),
@@ -1887,6 +1923,10 @@ impl Built {
     pub fn ride(&mut self, world: &mut PhysicsWorld) {
         // (the air on its panels, D-45: before every step, as this is)
         self.blow(world);
+        // (the limiter reads the engine every step: what it was last given, again)
+        if self.limiter.is_some() && self.rider.is_none() && self.cruise.is_none() {
+            self.send(world, self.input);
+        }
         if self.rider.is_some() && !self.ridden() {
             // Thrown off: its hands are off the bars and the throttle snaps shut.
             self.send(world, DriverInput::default());

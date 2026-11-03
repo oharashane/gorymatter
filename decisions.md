@@ -1437,3 +1437,57 @@ after a small crash yes".
 - **Not yet.** Two edges crossing are still not caught, and standing on it is still not ground
   (both are solver and game work, D-40). Nothing ahead of its engine within the block's width
   meets the block, so a wall reaches its engine only through the frame.
+
+## D-47 — A gear down at any revs: past the redline it brakes, held there it blows (2026-11-02)
+
+The owner: "i like manual shifting a lot / i want to be able to down shift at any time, even if
+it red lines, i want it to basically engine brake / although maybe if you red line for too
+long, it explodes :)". This replaces D-22's rule that a gear down waits until the engine would
+not turn past its redline in it.
+
+- **A gear down goes in at once**, in every car, the motorbike and both beam jeeps. Reverse
+  still goes in only below 2 m/s. Two presses at speed take two gears, one a tick.
+- **Past the redline.** The wheels can now turn the engine past its redline, up to
+  `OVER_REV` 1.5 times it, where it blows at once. The game's vehicle files get `over_rev`
+  1.5 (`tune`; the files and the lab keep 1). Jolt's top rpm is put there and its torque
+  curve squeezed under the redline, so the engine pulls as before below it. A limiter eases
+  the gas shut over the last 3% of the redline (`LIMITER_BAND`), in Jolt's cars and in the
+  beam jeeps.
+- **It brakes.** With the gas shut, or past the redline whatever W does, the engine's drag
+  (half its most torque at the redline, D-22) brakes all four wheels evenly (D-26). It now
+  grows past the redline in proportion: no cap at 1.2. The v3 and v4 jeeps had no engine
+  braking at all; they now have the same. In third at 85% of the redline, 1 s after the gas
+  shuts, coasting in third against a gear down to second: sedan 107 km/h to 96.8 against
+  88.1; police car 116 to 103.6 against 93.9; motorbike 164 to 153.0 against 146.3; v3 jeep 76
+  to 69.1 against 64.9; v4 jeep 78.5 to 72.2 against 67.9.
+- **It strains.** Over the redline (by more than the limiter's 1%) a strain fills, the faster
+  the further over: a share `x` over fills it in `STRAIN_K / x` s (`STRAIN_K` 0.4: 5% over in
+  8 s, 25% in 1.6). Under the redline it empties in `STRAIN_COOL` 4 s. Full, or at 1.5 times
+  the redline, the engine blows: as any car blowing up does (D-30), the driver dies, the loose
+  panels fly and it burns (a beam jeep blows up at its engine and runs no more, `blown`;
+  it does not burn). The page shows the strain filling as a bar beside the gear: "gear 2 ·
+  OVER-REVVING ▮▮▮▯▯▯▯▯▯▯ shift up", over a shift's flash. When it blows: "the engine blew: too
+  long past the redline". Sitting on the limiter does not count: W held 15 s in neutral and
+  10 s in first blew nothing (strain 0.00) in any of the five.
+- **What the revs are, in Jolt's cars.** A gear down too low skids Jolt's driven tyres before
+  they can spin its engine past the redline. The sedan dropped from third to first at 107
+  km/h: its engine held 5,540 rpm with the road forcing 12,000. This was measured with the
+  even engine brake taken off as well, its rear tyres skidding. So in Jolt's cars the revs
+  the engine reads are the gear's from the road speed (while the clutch holds and a driven
+  wheel is on the ground) when they are past the engine's own. The over-rev, its braking,
+  its strain, the dial and the engine's sound all read these. The beam jeeps' engines turn
+  with their wheels already.
+- **Measured** (`over_rev_*`, on a floor 3 km long). One gear down from third near the redline
+  over-revs it, and the engine brakes it back under before it blows. From 95%, the most revs
+  and strain: sedan 7,190 rpm (1.31 of its redline), 0.49; police car 7,179, 0.44; motorbike
+  11,849 (1.18), 0.33; v3 jeep 6,269 (1.31), 0.62; v4 jeep 6,245 (1.30), 0.71. Two gears down
+  at once from 85% blew each: the cars and the jeeps at once (past 1.5), the motorbike in 1.05
+  s (its gears are closer: 1.43). Up again a quarter second after a gear down, the strain went
+  no higher than 0.18 and emptied.
+- **In a turn** (`down_in_a_turn_*`: third at 70% of the redline, the wheel half over, then
+  1.5 s coasting or a gear down). Most slip of travel off the nose, coasting against down:
+  sedan 0.5 against 2.1 degrees, police car 0.7 against 1.9, v4 jeep 36.1 against 44.9 (the v4
+  jeep slides there either way).
+- **Not yet seen by the owner.** These are the starting numbers for the feel: how far past
+  the redline, how fast it fills, whether the limiter should count, whether a blown engine
+  should kill.
