@@ -2973,24 +2973,36 @@ tail a lot when getting fast"; then: "cyberstruck and duallie need lower centers
   | sliding sideways into the town's 15 cm kerb, the slowest of 2 to 12 m/s that rolls it | 10 → 9 m/s | 12 m/s → none |
   | held at 60 / 90 km/h, the wheel wound to full over 8 s: most g, a wheel off | 1.01 / 1.02 g, none → 1.00 / 1.02 g, none | 1.00 / 1.01 g, none → 1.00 / 1.01 g, none |
   | lane change 0.5 + 0.5 s at 60 / 90 km/h | 0.95 / 0.99 g, none → 0.94 / 0.99 g, none | 1.10 / 1.01 g, none → 1.09 / 1.03 g, none |
-  | D-53's plow street, cars cleared at 30 / 40 / 50 km/h | 3 / 4 / 4 of 4 → 3 / 4 / 4 of 4 | |
+  | D-53's plow street at 30 to 50 km/h by 2 (11 speeds, the town as master has it now): cleared, carried a car, climbed something, killed its driver, stopped dead | 2, 1, 3, 1, 4 → 2, 2, 2, 2, 3 | |
   | 0 to 100 km/h, top (D-52, D-53) | 20.37 s, 107.5 km/h → 20.37 s, 107.6 | 4.57 s, 182.2 km/h → 4.55 s, 182.1 |
 
   Neither rolls in a turn on the town's ground: its tyres give out near 1 g first, and its body
   leans 0.2° at most there (Jolt holds a car nearly flat on its springs, and one goes over as a
   block, at the tilt table's angle). On the tilt table both creep sideways on their tyres (0.5
-  m by 7.5° the dually, 14.2° the cyber truck). The dually could go lower only at its plow's
-  cost: at -0.2 (0.709 m up; tilt table 54.1°, no kerb roll up to 12 m/s) its plow, pushing
-  above its centre of mass then, lifted its nose (2.5° against 1.4°) and a front wheel climbed
-  onto a sedan at 40 km/h, failing D-53's street test; at -0.15, -0.25 and -0.3 it stopped
-  against the cars at 40; at -0.18 it cleared 40 and stopped against them at 50 (1 of 4). At
-  -0.1 every speed cleared as many as before. The kerb roll at 9 m/s against 10 is no better.
+  m by 7.5° the dually, 14.2° the cyber truck). The kerb roll at 9 m/s against 10 is no better.
+- **The plow's street is chaos, one speed one draw.** "Cleared" is every car off to a side
+  (D-53); "carried", a car still on the plow at the end; "climbed", a wheel on a car, a
+  barrel, a crate or something else; "stopped dead", under 2 km/h. Merging master (its lamp
+  posts that break, among the rest) turned D-53's 40 km/h clearance, as it was, into its
+  driver killed. Swept 30 to 50 km/h by 2 after the merge: as it was, cleared at 42 and 50; at
+  -0.1 (shipped), at 40 and 50, the driver killed at 34 and 42 (at 40 as it was); at -0.2
+  (0.709 m up: tilt table 54.1°, no kerb roll up to 12 m/s), cleared at none of the 11 and
+  climbed at 4. Lower than -0.1 the plow, pushing nearer and above its centre of mass, lifts
+  the nose: before the merge, at 40 km/h, -0.2 pitched 2.5° against 1.4° and a front
+  wheel climbed a sedan; -0.15, -0.25 and -0.3 stopped dead against the cars there; -0.18
+  cleared 40 and stopped at 50. D-53's single street test at 40 km/h passes at -0.1 (cleared,
+  4 of 4, 28.4 km/h at its least) and as it was would fail (its driver killed): a draw either
+  way. (play's `plow_options` takes `com` to try another centre of mass.) The wand's line test
+  (`a_thing_too_heavy_to_lift_catches_the_line`) pressed at the dually's centre of mass, now
+  under its frame's box, and missed it: it presses at that point kept within the box, and its
+  line takes (11.48 m long, your share 0.981).
 - **The old handling** is `GMAT_OLD_HANDLING=1` (read as each beam car is built: hubs unbraced,
   the tyre at 0.12, and no rear grip or brakes from the game).
 - **For the owner to feel**: the v4 and the v3 at speed (taps, lane changes, lifting or braking
   in a turn): they now turn in, hold the turn and come back; the v4 a little tighter at a walk,
   the v3 a little wider; both faster at the top. The trucks a little harder to tip, on slopes
-  and kerbs more than on the road; whether the dually's 0.1 is enough, or its plow is worth less.
+  and kerbs more than on the road; whether the dually's 0.1 is enough, or its plow is worth
+  less; the plow itself, which clears its street at 2 of 11 speeds from 30 to 50 km/h.
 - **Not yet.** A weave at speed remains, most in the v3: after a tap at 100 km/h the v4 swings
   twice and settles in 1.40 s, the v3 five times in 4.93 s, small (overshoot 12% and 15%); at
   140 km/h 33% and 44%. It is roll steer: each axle turns 0.2 to 0.3° for each degree its body

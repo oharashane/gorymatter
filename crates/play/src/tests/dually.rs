@@ -767,6 +767,10 @@ fn changed(f: &mut VehicleFile, options: &str) {
         if let Some(r) = num("over_rev") {
             f.engine.over_rev = r;
         }
+        // (its chassis's centre of mass this much higher than the file's, m, D-60)
+        if let Some(y) = num("com") {
+            f.chassis.centre_of_mass[1] += y;
+        }
         // (the wings swept back further, their ends where they were, the point further out)
         if let Some(sweep) = num("sweep") {
             let tip = 3.45 + 1.5 * sweep.to_radians().tan();
