@@ -101,12 +101,12 @@ stress the hinges' friction locks into the loop and more than the air at 40 mph.
 
 The sedan's, the police car's and the jeep's bonnets are sprung from 0.18 m to 110 N, jeep2's
 sheet from 0.25 m. Measured (play's `a_crumpled_bonnet_comes_off_at_speed` and its three
-neighbours, and the `hoods_in_the_wind` diagnostic): into a wall at 25 km/h the sedan's bonnet
-is left 0.23 m up, its top edge 5.4° higher in the driver's view, and the air tears it off at
-66 km/h; the police car's at 35 km/h, 0.26 m and 6.5°, off at 63 km/h; jeep2's sheet at 15
-km/h, 0.30 m and 3.2°, off at 64 km/h. Whole, all three stay on at the most they reach (153, 188
-and 126 km/h), as do the sedan's bonnet knocked at 15 km/h (0.05 m up) and jeep2's at 10 km/h
-(0.21 m, 1.4°). The jeep's bonnet slides back flat in a crash and never rises, so it stays. A
+neighbours, and the `hoods_in_the_wind` diagnostic, after D-42's clutch): into a wall at 25
+km/h the sedan's bonnet is left 0.21 m up, its top edge 4.9° higher in the driver's view, and
+the air tears it off at 70 km/h; the police car's at 40 km/h, 0.27 m and 6.8°, off at 59 km/h;
+jeep2's sheet at 30 km/h, 0.28 m and 2.8°, off at 68 km/h. Whole, all three stay on at the most
+they reach (153, 188 and 126 km/h), as do the sedan's bonnet knocked at 15 km/h (0.03 m up) and
+jeep2's at 20 km/h (its grille in 0.11 m, the bonnet not up). The jeep's bonnet slides back flat in a crash and never rises, so it stays. A
 bonnet let go drops through its own car (torn pieces never meet it) to the road and tumbles
 away behind.
 

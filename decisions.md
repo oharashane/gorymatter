@@ -1314,6 +1314,15 @@ view has its latch and hinges sprung, so the wind it now catches can tear it off
     +3.5°, 63 (39); 30, 0.25 m, +2.0°, 74 (46). At 40 km/h the sheet folded down onto the engine
     (−5.0°) and stays; after 50 it reaches 53 km/h at most.
   - jeep: its bonnet slides back flat and never rises (20, 30, 40 km/h: 0.00 m up); it stays.
+  - **Re-measured on master after D-42's clutch** (with the gas shut it slips at idle, so the
+    idling engine no longer pushes a crashed car on into the wall). The figures above had 2.5 s
+    of that push in them: jeep2's grille went in 0.36 m after 15 km/h with it, 0.05 m without.
+    Now: sedan 15 km/h, 0.03 m, on at 147; 25, 0.21 m, +4.9°, off at 70 km/h (43 mph). Police
+    car 35, 0.16 m, +3.1°, off at 100 (62 mph); 40, 0.27 m, +6.8°, 59 (37); 45, 0.34 m, +9.2°, 48
+    (30); 50, 0.34 m, 48 (30); 55, 0.36 m, 47 (29). jeep2 10 and 15, nothing up; 20, grille in
+    0.11 m, nothing up, on at 110; 25, 0.24 m, +1.8°, off at 85 (53 mph); 30, 0.28 m, +2.8°, 68
+    (42); 35, 0.27 m, +2.6°, 69 (43). The tests crash the police car at 40 and jeep2 at 30 (20
+    for the dent).
 - **Coming off**: a tear event (shrieking metal) for the bonnet's rear half or the sheet; the
   sedan's and police car's halves go together, still hinged to each other. In the tests they
   turned at up to 35 rad/s and lay still on the floor behind the car at the end (one corner of

@@ -9273,7 +9273,9 @@ mod tests {
         // (D-45; `cargo test a_crumpled_bonnet -- --nocapture` prints it) folded up into the
         // driver's view by a crash, a bonnet's latch and hinges are sprung: driven fast, the air
         // tears it off and it tumbles away
-        for (model, crash) in [("sedan", 25.0), ("police", 35.0)] {
+        // (since D-42's clutch the idling engine no longer pushes a crashed car on into the
+        // wall, so the fold is the crash's alone: the police car folds from 40)
+        for (model, crash) in [("sedan", 25.0), ("police", 40.0)] {
             let r = hood_in_the_wind(model, crash, 20.0);
             eprintln!("{}", r.line(model, crash));
             assert!(r.view - r.view0 > 3.0, "{model}: not folded into the view");
@@ -9285,8 +9287,9 @@ mod tests {
     fn a_crumpled_sheet_bonnet_comes_off_at_speed() {
         // (D-45) jeep2's bonnet, a sheet of metal (D-32), folded up by a knock into a wall:
         // driven fast, its holds let go and it comes away whole
-        let r = hood_in_the_wind("jeep2", 15.0, 20.0);
-        eprintln!("{}", r.line("jeep2", 15.0));
+        // (at 30: since D-42's clutch, 20 km/h and less leaves its bonnet flat)
+        let r = hood_in_the_wind("jeep2", 30.0, 20.0);
+        eprintln!("{}", r.line("jeep2", 30.0));
         assert!(
             r.fold > 0.25,
             "not folded enough to be sprung ({:.3} m)",
@@ -9314,7 +9317,7 @@ mod tests {
     fn a_dented_bonnet_stays_on_at_top_speed() {
         // (D-45) knocked, but not into the driver's view (the jeep's bonnet slides back flat,
         // and never rises): on at the most the car can do
-        for (model, crash) in [("sedan", 15.0), ("jeep2", 10.0), ("jeep", 30.0)] {
+        for (model, crash) in [("sedan", 15.0), ("jeep2", 20.0), ("jeep", 30.0)] {
             let r = hood_in_the_wind(model, crash, 40.0);
             eprintln!("{}", r.line(model, crash));
             assert!(r.view - r.view0 < 3.0, "{model}: folded into the view");
