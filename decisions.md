@@ -1641,3 +1641,139 @@ faster because there is no gear".
 - **The v2 and v3 jeeps stay as they are**, for their history; nothing more is open on them.
   Still open on the v4: it comes back off a wall at 30 km/h at 14 km/h (D-46), two edges
   crossing, standing on it as ground.
+
+## D-54 — The world grows round the town: a freight yard with one big warehouse, rough ground for four wheels (2026-11-03)
+
+Asked whether to make the town four copies (six blocks by six) or keep it as downtown and add
+different areas round it, the owner: "town: let's grow not copy. not sure about interiors yet,
+but create one big warehouse with an open interior".
+
+- **How it grew.** The ring highway's four straights are each 200 m longer and its corners
+  exactly as they were (110 m inside radius, 12 degrees, the same easing: every vertex of the
+  four banked surfaces within 0.1 mm of where it stood against its corner's middle). The
+  corners' middles are 163 m out (63), the road's inside edge 273 m from the middle of town
+  (173), the verge between the town and the road 139 m (39): the closed world grew on every
+  side at once, 546 m across inside the road (346). The town's streets run out across the band
+  to the highway as before, but where the outskirts stop them. Chosen over areas outside the
+  wall (ramps over it or an underpass would open the world D-25 closed, and cut the corners'
+  solid fill) and over stretching one side only (the ring keeps the shape every highway test
+  knows, and the north and west sides of the band are kept, bare, for the suburb).
+- **The town is as it was.** Made without the places its print is still the one from before
+  the highway; made with them, everything placed outside the auto shop's block, the car lot
+  and the outskirts is where it was. Its ground body is the size it was too: the band's ground
+  is four boxes round it (`TOWN_GROUND`). One ground the size of the grown world shifted every
+  contact in the town by rounding, and spider3's hunt, a twitchy learned walk, lost its prey
+  (it bit at 15.6 s before; with the big ground it came to 0.7 m and never bit); with the
+  town's ground as it was, its hunt is the same, gap for gap each second, the bite at 15.6 s.
+- **From where you start**: turn round. Your street runs 108 m south out of the town and ends
+  at Dock Road (14 m wide, from the first street to the third); across it, the north gate of a
+  fenced freight yard, the warehouse ahead and to the right, containers to the left. The first
+  and third streets run on south past the yard to the highway. The rough ground is the band's
+  south-east and east: the fourth street ends at its first trailhead (a lamp, and a jeep v1,
+  all four wheels driven, parked facing in), the two southern east streets at two more.
+- **The warehouse** (`city/grow.rs`): 60 by 40 m outside, walls half a metre thick up to the
+  roof deck 11 m up (concrete to 3 m, cladding over), seven steel trusses across it every
+  7.5 m with their bottom chords 8.6 m up, purlins over them, columns at their ends, and
+  nothing on the floor between the walls but the racks. Roll-up door openings 6 m wide and
+  5.5 m high, two on the north side, one east, one south (in at the north, out at the south is
+  a straight drive), hazard-striped frames, the rolled-up doors in their drums over them. Along
+  the south wall a loading dock 1.2 m high, outside (bumpers, three dock doors 3 by 3.2 m, a
+  ramp down to the truck court at its east end) and inside (a platform behind the dock doors,
+  a ramp down to the floor, a rail). Pallet racks along the west wall: five rows of eight bays,
+  beams at 1.7 and 3.4 m. Twelve skylights between the trusses; twelve high-bay lamps hung
+  from the trusses, 9 lit (one buzzing), the rest long dead; lamps on the walls over the doors;
+  a dead neon name over the north doors. The trusses, purlins, columns and racks are static
+  boxes, there to grapple.
+- **The yard**: a chain-link fence (posts every 3 m, rails, wires) with the north gate and an
+  east gate onto the third street by the truck court; paved; 19 shipping containers in three
+  rows east of the warehouse, some two high, a few three; two small sheds by the north gate;
+  three lamps on poles. 109 loose things, made asleep until something touches them: pallets in
+  the racks and stacked on the floor, crates and wrapped bundles of cartons on pallets, drums
+  by the dock's ramp, a few pallets about the court.
+- **The rough ground**: 42,452 m² of it, an L round the highway's south-east corner, in cells
+  of 2 m drawn low-poly and colliding as drawn (a mesh for each surface; at 3,000 places the
+  floor found from above was within 0.000 m of the ground drawn), and solid under it as the
+  banked corners are (prisms on cells of 4 m, each top under every point of the surface over
+  it), so nothing ends up beneath it. A level 1.6 m over the town's ground that it rises to
+  from its edges; hills up to 10 m; a mesa 8.5 m high whose north face is 27.6 degrees at its
+  steepest (8.2 m up over 16.7 m) and its south side 15.1; a creek cut down to 0.25 m with two
+  fords (the first's bed mud, the second's gravel) and dark water over it, drawn, not felt; a mud
+  hole on the track 1.4 m deep; 48 rocks (low ones in the track below the mesa's face, boulders
+  off it); and a dirt track looping through it all past the three trailheads: up the mesa's
+  gentle side and down its face, so the other way round the face is the climb. Elsewhere the
+  track is at most 18.8 degrees over 4 m.
+- **Grip**: the ground's own friction, which Jolt's wheels combine with the tyre's as the square
+  root of the two: packed earth 0.7, dry grass 0.55, the track's loose dirt 0.45, mud 0.12 (the
+  town's ground 0.9, its buildings and kerbs 0.8). The beam jeeps' wheels never read the
+  ground's friction; now on static ground below 0.8 their grip is cut by the square root of the
+  ratio (on mud, to 0.39 of it), and on the town, the highway and anything that moves it is as
+  it was (`gmat::beam::ground_grip`, which reads it through oxijolt's new `BodyRef::friction`).
+- **Measured, driving** (`grow.rs`; a driver held to the line a few metres ahead, holding the
+  speed, easing off the gas near the red line as a driver does when the wheels spin; stuck is
+  under a metre in 5 s):
+
+  | | sedan (rear wheels) | jeep v1 (all four) | jeep v4 (all four, beams) |
+  |---|---|---|---|
+  | up the mesa's 27.6-degree face from standing 3 m short of it, in first | 2.3 m up, slid back to the foot | over the top, 9.4 s | over the top, 8.8 s |
+  | out of the mud hole from standing in its middle | 0.8 m up its side, stuck | out, 11.9 s | out, 12.1 s |
+  | up the mesa's south side along the track | at the top, 12.9 s | | |
+  | a lap of the track at 22 km/h, the easy way round | all 21 marks, 112.4 s | all 21, 110.2 s | 12 of 21, 71.9 s: stopped with its left sill on a rock in the garden below the face |
+  | in at a north door, across the floor, out at the south door | through, 10.4 s | | through, 10.1 s |
+  | up the dock's ramp | onto the dock, 7.3 s | | |
+
+  The sedan makes the lap the easy way on its speed: down into the mud hole and out again,
+  down the face. Stopped in the mud, or facing up the face, it stays. The v4 jeep's sills come
+  down to bumper height (D-46): driven alone through the rock garden on a straight line it
+  stopped too, a rock's top 4 cm under its left sill, its left rear wheel spinning; the sedan's
+  line round the lap missed the rocks that stopped it.
+- **Who starts where**: the zombies, the spider, the parked vehicles and the abandoned cars all
+  start in the town as before (the zombies at most 54 m from its middle along either axis; the
+  spider at (-69, -78), where it stood); the trailhead's jeep is the only vehicle outside it.
+  Nothing else starts in the outskirts. The zombie sources are 165 and 267 m from the
+  warehouse's middle, 180 and 194 m from the nearest of the rough ground and 279 and 294 m from
+  its middle: risen zombies hunt within 300 m, so they can follow you anywhere out there; the
+  horde's 80 m does not reach it.
+- **Cost** (the machine shared with other agents' builds and runs, its load 30 to 60 on 12
+  cores; the server's step and the page's frame times swung with it):
+
+  | | before | grown |
+  |---|---|---|
+  | the server's step, one player in, 20 s: wall clock, least of three, interleaved | 11.73 ms | 10.30 ms |
+  | the same, CPU time of all its threads in the process (seven tries each, three of them with glibc's mmap threshold fixed) | 7.30 to 7.58 ms | 6.28 to 6.58 ms |
+  | and in the kernel | 1.38 to 1.82 ms | 0.23 to 0.53 ms |
+  | bodies in Jolt; awake, on average | 4,223; 968 | 5,243; 992 |
+  | live objects | 1,292 | 1,428 |
+  | solid parts made (the server's count, a hull each) | 5,065 | 11,095 |
+  | the city, sent once to each player | 2,032 kB | 2,976 kB |
+  | a full snapshot; then what moved, 10 s | 42.1 kB; 117.9 kB/s | 46.2 kB; 120.5 kB/s |
+  | lights | 309 | 348 |
+  | the page: the city's triangles | 190,568 | 266,362 |
+  | draw calls a frame, the whole town from above | 1,887 to 1,916 | 2,029 to 2,058 |
+  | draw calls in the warehouse (before: open ground there) | 96 to 97 | 205 to 211 |
+  | draw calls at the first trailhead | 96 to 97 | 111 to 112 |
+  | the frame's own time (CPU side), the whole town from above, least of three or four | 22.4 ms | 20.5 ms |
+
+  The step costs no more: the grown world has 1,020 more bodies, 24 more awake (the
+  trailhead's jeep never sleeps, as no car does), and its CPU per step came out lower, which is
+  not less work but Jolt's worker threads waiting less (in one traced run each, 74,960
+  `sched_yield` calls before against 19,218, the same number of futex calls); I did not find
+  why. Wall-clock times on this machine swung with its load (a build of the town as it was read
+  3.54 ms a step at 00:39, the load at 12), and so did the page's frame times (the grown page's same
+  view read 20.5 to 110 ms): neither can tell a difference this size. Measured headless in
+  Chromium on the RTX 3090; the page's frame on a player's machine was not measured.
+
+- **For the owner to feel**: the drive out from the start to the yard and to the trailhead,
+  and whether the band feels like more world or more empty ground (the north and west are bare
+  dirt with the streets running out to the highway, kept for the suburb); the warehouse's size
+  and its dark (nine lamps); driving in and out of its doors, and through the racks' aisles on
+  foot; the off-road: a sedan stalling on the mesa's face and in the mud hole where the jeeps
+  climb out, the fords, the track's length, how slippery mud and loose dirt are; whether the
+  highway's lap, now about 2 km round its inside edge, is too long or right.
+- **Not yet**: the suburb (the north and west of the band). The other buildings' insides. Mud
+  is only slippery: no sinking, no drag, no ruts left; water is drawn, not felt. The racks
+  are static: a car hitting one stops dead, and what is on it wakes only when touched itself.
+  The roll-up doors are openings, open for good. The v4 jeep hangs its sills on the rock
+  garden's taller rocks (it may want more clearance, or the garden lower rocks: for the owner).
+  The trailhead's jeep is a v1 (a Jolt car; a beam car standing costs every tick); the v4 is in
+  the lot. A zombie's learned body counts only the town's ground body as ground, as it does
+  every kerb and the highway (unchanged).

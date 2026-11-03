@@ -184,6 +184,18 @@ impl BodyRef<'_> {
         unsafe { JPH_BodyInterface_GetUserData(self.interface(), self.id.raw) }
     }
 
+    /// The body's friction, as created ([`BodySettings::friction`]); 0 for a body that is gone.
+    ///
+    /// [`BodySettings::friction`]: crate::BodySettings::friction
+    pub fn friction(&self) -> f32 {
+        with_read_locked_body(self.body_lock_interface, self.id, |body| {
+            // SAFETY: `body` is locked for reading for the duration of the closure; the getter
+            // only reads it.
+            unsafe { JPH_Body_GetFriction(body.as_ptr()) }
+        })
+        .unwrap_or(0.0)
+    }
+
     /// Whether the body is a soft body ([`PhysicsWorld::create_soft_body`]).
     pub fn is_soft_body(&self) -> bool {
         with_read_locked_body(self.body_lock_interface, self.id, |body| {
