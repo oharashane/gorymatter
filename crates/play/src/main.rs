@@ -15,6 +15,7 @@ mod electric;
 mod footing;
 mod grapple;
 mod grow;
+mod guns;
 mod lot;
 mod shop;
 mod spider;
@@ -454,6 +455,10 @@ struct Input {
     /// Leaning out down the sights, −1 (left) to 1 (right), as the page eases it.
     #[serde(default)]
     lean: f32,
+    /// Where the gun pointed at your last click (yaw, pitch, its swing in them), before the
+    /// kick that click threw your view (D-65): the round goes there.
+    #[serde(default)]
+    aimed: Option<[f32; 2]>,
 }
 
 enum Out {
@@ -4028,7 +4033,11 @@ impl Game {
         self.next_id += 1;
         let _ = tx.send(Out::Text(self.welcome(id)));
         let s = self.city.spawn;
-        let at = Vec3::new(s[0] + (id as f32 % 4.0) * 0.9, s[1] + 0.05, s[2]);
+        let at = self.test_start().unwrap_or(Vec3::new(
+            s[0] + (id as f32 % 4.0) * 0.9,
+            s[1] + 0.05,
+            s[2],
+        ));
         let character = self.make_character(at);
         self.players.push(Player {
             id,
@@ -4088,6 +4097,7 @@ impl Game {
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
         self.make_puppet(k);
+        self.test_guns(k);
         self.send_names();
         id
     }
@@ -5745,6 +5755,9 @@ impl Game {
         if !shoot {
             return;
         }
+        // where the gun pointed at the click, not where its kick has thrown your view since
+        // (D-65)
+        let look = guns::at_the_click(&input).unwrap_or(look);
         // from the hip it goes where the swinging pistol points, and a little either way;
         // down the sights, where they are
         let look = if input.aim {

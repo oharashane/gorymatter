@@ -2757,3 +2757,42 @@ hunting but motionless".
 - **Not yet**: finding a way round (nothing here does: what stands between it and you is what
   kills it); counting progress toward you rather than ground covered; the rule for anything but
   zombies and spiders.
+
+## D-65 — The pistol's rounds go where its sights are (2026-11-03)
+
+The owner: "i think the aiming is off on the pistol, the shots seem ti fire quite a bit above
+the hard sights".
+
+- **Measured, before.** Down the sights, standing, level, at the warehouse's north wall (flat,
+  vertical) through the yard's north gate, the view put back on the same point before each round
+  as a player puts the sights back, five rounds at each distance, fired by the page's own mouse
+  events in headless Chromium against a server on 127.0.0.1 (`demo/scenarios/guns.js aim`):
+  where each round hit against where the front sight's orange dot was on the screen at the click.
+
+  | | 10 m | 25 m | 50 m |
+  |---|---|---|---|
+  | before: over the dot, mean (least to most) | 42.4 cm (35.1 to 56.7) | 135.2 cm (88.8 to 163.9) | 240.8 cm (185.6 to 320.7) |
+  | before: right of it (least to most) | −6.1 to 8.3 cm | −28.2 to 29.6 cm | −27.9 to 17.0 cm |
+  | before: the group, across | 23.3 cm | 78.0 cm | 135.5 cm |
+  | now: over the dot, right of it, the group | 0.0, 0.0, 0.0 cm | 0.0, 0.0, 0.0 cm | 0.0, 0.0, 0.0 cm |
+
+- **Why they went high: two things.** The kick (D-35) is thrown into your view at the click,
+  0.05 rad up (±15%) and up to 0.012 aside, and the page sends where you look every 33 ms with
+  the click counted in it: the message that carried the click carried that round's own kick, and
+  the server fired along it. And the sights were drawn under the eye: the dot sat 6 mm under it
+  at 0.637 m, 7 px under the middle of a 720 px view in the screenshot, while the round went
+  along the middle of the view.
+- **What changed.** The page sends, beside the click, where the gun pointed at the click before
+  its kick (`aimed`: your yaw and pitch, the swing from the hip in them), and the server fires
+  there; a page that does not send it fires along the look as before. The pistol is raised 6 mm
+  in the sight picture, so the eye is on the line through the rear notch and the dot, and the
+  notch's sides 0.65 mm lower so their tops are level with the post's from the eye. A quick
+  second round still goes where the first one threw the view (D-35): its click is sent with the
+  view as it then is, the first kick in it.
+- **The zero.** A round is a ray from the eye along the line through the dot: on the dot at every
+  range, no drop and no parallax. 10, 25 and 50 m measured (above). Down the sights the pistol
+  has no spread (from the hip it has D-24's), so a player standing still puts five rounds
+  through one hole.
+- **For the owner to feel**: the sight picture (the dot on the target, the post's top level with
+  the notch's); a quick second round going higher, as D-35 has it.
+- **Not yet**: rounds that fall or take time to arrive.
