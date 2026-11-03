@@ -579,7 +579,10 @@ const STEP = 1 / 60;
 const EYE = { dually: [0, 0.4, 0.06], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.38, 0.06], police: [0, 0.38, 0.06], motorbike: [0, 0.06, 0.1], cyber: [0, 0.34, 0.06] };
 // lamps on vehicles: unlit glass, and lit while driven
 const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) };
-const HEADLIGHTS = { jeep4: [[0.36, 0.3, 1.92], [-0.36, 0.3, 1.92]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], police: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]] };
+// the spots, each a few cm ahead of a headlamp, in the frame the car is posed by (a beam car's
+// is its frame's, mid-floor: the v4's headlamps 2.14 m ahead of it, D-64); play's
+// `every_car_has_its_lamps_and_its_spots_at_them` holds each within 0.1 m of its lamp
+const HEADLIGHTS = { jeep3: [[0.32, 0.24, 2.03], [-0.32, 0.24, 2.03]], jeep4: [[0.32, 0.31, 2.19], [-0.32, 0.31, 2.19]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], police: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]] };
 // where a vehicle's engine bay is, against its chassis, for its smoke and its fire (the others'
 // are worked out where they are used)
 const ENGINE_AT = { dually: [0, 0.9, 2.4], cyber: [0, 1.2, 2.1] };
@@ -754,7 +757,11 @@ function addObj(o) {
       const pts = new Float32Array(n * 3);
       pts.set((p.c.pts || []).slice(0, n * 3));
       const glass = !!p.c.glass;
-      const mat = p.c.glass === 'tinted'
+      // (a beam car's lamps, D-64: drawn over its points, so they crumple with its nose; dark
+      // glass, lit while it is driven, as a Jolt car's)
+      const lamp = p.k === 'beam' && p.c.lamp;
+      const mat = lamp ? new T.MeshBasicMaterial({ color: LAMP_OFF[p.c.lamp] || 0x111111, side: T.DoubleSide })
+        : p.c.glass === 'tinted'
         ? new T.MeshLambertMaterial({ color: 0x5f7a8c, transparent: true, opacity: 0.5, depthWrite: false, side: T.DoubleSide })
         : glass
         ? new T.MeshLambertMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide })
@@ -765,9 +772,15 @@ function addObj(o) {
         geom.setIndex(p.c.idx || []);
         geom.computeVertexNormals(); geom.computeBoundingSphere();
         const m = new T.Mesh(geom, mat);
-        m.castShadow = !glass; m.receiveShadow = true; m.frustumCulled = false;
+        m.castShadow = !glass && !lamp; m.receiveShadow = !lamp; m.frustumCulled = false;
         group.add(m);
         sheet.geoms.push(geom);
+        if (lamp) {
+          geom.userData.unlit = true;
+          lamps.push({ mat, kind: p.c.lamp, obj: o.id });
+          mats.push({ mat, albedo: new T.Color(0, 0, 0), c: p.c, glow: true });
+          continue;
+        }
       } else {
         for (const r of p.c.rods || []) {
           const m = new T.Mesh(rodGeom, mat);
@@ -818,7 +831,7 @@ function addObj(o) {
       m.position.set(p.at[0], p.at[1], p.at[2]);
       m.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
       group.add(m);
-      lamps.push({ mat: m.material, kind: p.c.lamp, veh: p.c.veh });
+      lamps.push({ mat: m.material, kind: p.c.lamp, veh: p.c.veh, at: new T.Vector3(p.at[0], p.at[1], p.at[2]), reach: Math.max(p.d[0], p.d[1], p.d[2] || 0) });
       mats.push({ mat: m.material, albedo: new T.Color(0, 0, 0), c: p.c, glow: true });
       continue;
     }
@@ -2486,6 +2499,9 @@ function updateProps(dt) {
     if (f) l.position.copy(f.at).applyQuaternion(siren.group.quaternion).add(siren.group.position).add(propUp.set(0, 0.3, 0));
   });
 }
+// (a spot shines while a headlamp of its car is within SPOT_LAMP m of it, beyond the lamp's
+// own size: a lamp torn off takes its light with it, D-64)
+const headAt = new Map(), SPOT_LAMP = 0.35;
 const spots = Array.from({ length: 4 }, () => {
   const s = new T.SpotLight(0xfff0c8, 0, 48, 0.5, 0.55, 1.2);
   scene.add(s, s.target);
@@ -2910,7 +2926,7 @@ function render(dt) {
         for (const g of o.sheet.geoms) {
           g.attributes.position.array.set(s.pts);
           g.attributes.position.needsUpdate = true;
-          g.computeVertexNormals();
+          if (!g.userData.unlit) g.computeVertexNormals();
         }
         for (const r of o.sheet.rods) placeRod(r, s.pts);
         o.sheet.at = s.seq;
@@ -2926,10 +2942,20 @@ function render(dt) {
   const ps = playersAt();
   const me = ps.find((p) => p.id === you);
   // (the others are their bodies now, D-27: objects the server poses, as everything else)
-  // lamps lit on every driven vehicle
+  // lamps lit on every driven vehicle (a beam car's by the object it is posed by, D-64); and
+  // where each driven car's headlamps are now, so a spot goes out with its lamp torn off
   const driven = new Set(ps.filter((p) => p.mode === 1).map((p) => p.veh));
+  const drivenObj = new Set([...driven].map((i) => (vehicles[i] || {}).chassis));
+  headAt.clear();
   for (const o of objs.values()) for (const l of o.lamps) {
-    if (driven.has(l.veh)) l.mat.color.copy(LAMP_ON[l.kind]); else l.mat.color.setHex(LAMP_OFF[l.kind]);
+    const on = l.veh != null ? driven.has(l.veh) : drivenObj.has(l.obj);
+    if (on) l.mat.color.copy(LAMP_ON[l.kind]); else l.mat.color.setHex(LAMP_OFF[l.kind]);
+    if (!on || l.kind !== 'head') continue;
+    const key = l.veh != null ? (vehicles[l.veh] || {}).chassis : l.obj;
+    if (!headAt.has(key)) headAt.set(key, []);
+    // (a beam car's are drawn on its skin and never come off)
+    if (!l.at) headAt.get(key).push(null);
+    else if (o.group.visible) headAt.get(key).push({ p: l.at.clone().applyQuaternion(o.group.quaternion).add(o.group.position), r: l.reach });
   }
   // a ridden bike's bars turn as its rider steers; yours are drawn in front of you instead
   for (const p of ps) {
@@ -2960,10 +2986,13 @@ function render(dt) {
     if (p.mode !== 1 || !vehicles[p.veh]) continue;
     const v = vehicles[p.veh];
     if (v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) continue;
+    const heads = headAt.get(v.chassis) || [];
     for (const h of HEADLIGHTS[v.model] || []) {
       if (si >= spots.length) break;
+      offV.set(h[0], h[1], h[2]).applyQuaternion(tmpQ).add(tmpP);
+      if (!heads.some((q) => q === null || q.p.distanceTo(offV) < SPOT_LAMP + q.r)) continue;
       const s = spots[si++];
-      s.position.copy(offV.set(h[0], h[1], h[2]).applyQuaternion(tmpQ).add(tmpP));
+      s.position.copy(offV);
       s.target.position.copy(offV.set(h[0], h[1] - 1.2, h[2] + 12).applyQuaternion(tmpQ).add(tmpP));
       s.intensity = 2.6;
     }
@@ -3242,6 +3271,8 @@ window.__carried = () => carried;
 window.__play = { view: () => [yaw + kickY, pitch + kickP], render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; }, zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), cockpit: () => cockpit.visible, voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights] };
 // (the filmed scenarios find the car lot's bays and placards here: demo/scenarios/record.js)
 window.__play.lot = () => lotAt;
+// (for checks: the cars' lamps as drawn and the headlight spots, D-64)
+window.__play.lampView = () => ({ objs, spots, vehicles });
 
 })();
 </script>

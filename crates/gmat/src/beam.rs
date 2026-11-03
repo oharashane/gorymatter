@@ -28,6 +28,9 @@ use oxijolt::{
 /// The v4 jeep, built round a ladder frame (its own file).
 pub mod jeep4;
 pub use jeep4::jeep4;
+/// Lamps drawn on the skin, carried by its points (their own file).
+mod marks;
+pub use marks::Mark;
 
 const G: Vec3 = Vec3::new(0.0, -9.81, 0.0);
 /// Substeps a tick: at 60 Hz, 2.4 kHz.
@@ -76,6 +79,18 @@ pub struct Stuff {
     pub deform: f32,
     /// The force past which it breaks, N.
     pub breaks: f32,
+}
+
+/// How a solid axle's hubs are braced off its line ([`Builder::brace_axle`], D-60).
+#[derive(Clone, Copy, Debug)]
+pub struct Brace {
+    pub ahead: f32,
+    pub under: f32,
+    pub mass: f32,
+    pub outer: Stuff,
+    pub inner: Stuff,
+    pub tie: Stuff,
+    pub shift: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -127,6 +142,22 @@ struct Surface {
     dynamic: bool,
     /// What it takes off a wheel's grip (`ground_grip`); 1 but for a wheel's ground.
     grip: f32,
+}
+
+/// How far a tyre slips across, as a share of its speed along, for 0.71 of its grip across
+/// (`Wheel::corner`): its cornering stiffness is its grip over this, 16.7 of its load a
+/// radian. It was 0.12, 8.3 of its load a radian, half a road tyre's: a turn held at 100 km/h
+/// slid the v4 jeep 9.4° where 0.06 slides it 4.0° (D-60).
+pub const CORNER: f32 = 0.06;
+/// What it was before D-60.
+const CORNER_WAS: f32 = 0.12;
+
+/// The beam cars as they handled before D-60 (`GMAT_OLD_HANDLING=1`, read as each is built):
+/// their hubs not braced off their axles' lines (toed 5° by their own load), their tyres
+/// slipping across twice as far, and in the game neither D-26's rear grip nor its rear
+/// brakes.
+pub fn old_handling() -> bool {
+    std::env::var("GMAT_OLD_HANDLING").is_ok_and(|v| v == "1")
 }
 
 /// The friction of ground a wheel grips fully on: the town's (its ground 0.9, its kerbs and
@@ -193,6 +224,12 @@ pub struct Wheel {
     pub turned: f32,
     pub inertia: f32,
     pub grip: f32,
+    /// Its grip across as a share of `grip` (1 as built; the game's rear wheels grip more
+    /// across, D-26, D-60): a friction ellipse.
+    pub across: f32,
+    /// How far it slips across, as a share of its speed along, for 0.71 of its grip across
+    /// ([`CORNER`]).
+    pub corner: f32,
     /// The ground's push on it in the last substep (N) and its slip (m/s).
     pub load: f32,
     pub slip: f32,
@@ -215,6 +252,8 @@ pub struct Drivetrain {
     /// Brake and hand brake torque on each wheel, N·m.
     pub brake: f32,
     pub hand_brake: f32,
+    /// The rear brakes as a share of the front ones (1 as built; the game's 0.5, D-26, D-60).
+    pub rear_brake: f32,
     /// The front wheels' most steer, radians.
     pub steer: f32,
 }
@@ -304,6 +343,11 @@ pub struct BeamBody {
     pub engine_hurt: EngineHurt,
     /// Its engine blew (turned too far past its redline, D-47): it runs no more.
     pub blown: bool,
+    /// Points drawn but not simulated (its lamps' corners, [`Mark`]), after its own in
+    /// [`BeamBody::drawn`]; and the triangles drawn over them (indices into those points),
+    /// which nothing meets.
+    pub marks: Vec<Mark>,
+    pub decals: Vec<Face>,
 }
 
 /// Builds a [`BeamBody`] by name.
@@ -318,6 +362,8 @@ pub struct Builder {
     wheels: Vec<Wheel>,
     solids: Vec<[u32; 8]>,
     engine: Vec<u32>,
+    marks: Vec<Mark>,
+    decals: Vec<Face>,
 }
 
 impl Default for Builder {
@@ -339,6 +385,8 @@ impl Builder {
             wheels: Vec::new(),
             solids: Vec::new(),
             engine: Vec::new(),
+            marks: Vec::new(),
+            decals: Vec::new(),
         }
     }
 
@@ -421,6 +469,56 @@ impl Builder {
         self.beam(q[1], q[3], s);
     }
 
+    /// Braces a solid axle's hubs off its line (D-60). Its four hub points (each side's outer
+    /// and inner, `hubs`: side, outer, inner) lie on one line, and only its middle's two (`da`
+    /// low and ahead, `db` high and behind) stand off it, near the middle: an outer hub point
+    /// hung on beams nearly along their length, and its tyre's load lifted it and swung it
+    /// along the car (on the v4 jeep standing, 26 mm up and 22 to 26 mm along: its front wheels
+    /// toed in 5.4°, its rear out 4.8°). Each hub gets two points beside the middle of its
+    /// own two, `b.ahead` m along the car (behind, negative) and `b.under` m below, beamed to
+    /// its outer point (`b.outer`), its inner (`b.inner`) and each other (`b.outer`): with its
+    /// two points, a block. The axle's points off its line, the middle's two and the hubs'
+    /// four, are tied as a block of their own (`b.tie`): the middle's two alone, nearly
+    /// opposite across the line, could swing about it. The new points weigh `b.mass` each,
+    /// taken from the outer hub point, and `b.shift` kg goes from `da` to `db` (whose beams
+    /// the solver otherwise softens), so the axle weighs what it did. The new points are
+    /// `kh{axle}{side}` (along) and `kv{axle}{side}` (below).
+    pub fn brace_axle(
+        &mut self,
+        axle: &str,
+        hubs: [(&str, u32, u32); 2],
+        da: u32,
+        db: u32,
+        b: Brace,
+    ) {
+        let mut off = vec![da, db];
+        for (side, outer, inner) in hubs {
+            let mid = (self.nodes[outer as usize].x + self.nodes[inner as usize].x) * 0.5;
+            self.nodes[outer as usize].m -= 2.0 * b.mass;
+            let h = self.node(
+                &format!("kh{axle}{side}"),
+                (mid + Vec3::Z * b.ahead).into(),
+                b.mass,
+                0.0,
+            );
+            let v = self.node(
+                &format!("kv{axle}{side}"),
+                (mid - Vec3::Y * b.under).into(),
+                b.mass,
+                0.0,
+            );
+            for k in [h, v] {
+                self.beam(k, outer, b.outer);
+                self.beam(k, inner, b.inner);
+            }
+            self.beam(h, v, b.outer);
+            off.extend([h, v]);
+        }
+        self.block(&off, b.tie);
+        self.nodes[da as usize].m -= b.shift;
+        self.nodes[db as usize].m += b.shift;
+    }
+
     /// Every pair among `ids`: a block that does not bend.
     pub fn block(&mut self, ids: &[u32], s: Stuff) {
         for (i, &a) in ids.iter().enumerate() {
@@ -478,6 +576,8 @@ impl Builder {
             turned: 0.0,
             inertia: 1.4,
             grip,
+            across: 1.0,
+            corner: if old_handling() { CORNER_WAS } else { CORNER },
             load: 0.0,
             slip: 0.0,
             ground: None,
@@ -504,6 +604,7 @@ impl Builder {
     /// vertical.
     pub fn build(self, frame: [&str; 4], drive: Drivetrain, at: Vec3, heading: f32) -> BeamBody {
         let frame_nodes = frame.map(|n| self.n(n));
+        let own = self.nodes.len() as u32;
         let mut body = BeamBody {
             nodes: self.nodes,
             beams: self.beams,
@@ -540,6 +641,15 @@ impl Builder {
                 dead: ENGINE_DEAD,
             },
             blown: false,
+            decals: self
+                .decals
+                .iter()
+                .map(|f| Face {
+                    n: f.n.map(|k| k + own),
+                    colour: f.colour,
+                })
+                .collect(),
+            marks: self.marks,
         };
         body.govern(1.0 / 60.0);
         body.tris = body.faces.iter().map(|f| f.n).collect();
@@ -1360,7 +1470,7 @@ impl BeamBody {
                     let v_lat = rel.dot(side);
                     let slip = v_long - w.spin * w.radius;
                     let sl = (0.1 * v_long.abs()).max(0.4);
-                    let st = (0.12 * v_long.abs()).max(0.4);
+                    let st = (w.corner * v_long.abs()).max(0.4);
                     let sat = |x: f32| x / (1.0 + x * x).sqrt();
                     let (mut fx, mut fy) = (-sat(slip / sl), -sat(v_lat / st));
                     let both = (fx * fx + fy * fy).sqrt();
@@ -1369,7 +1479,7 @@ impl BeamBody {
                         fy /= both;
                     }
                     let mu = w.grip * gr.grip * load;
-                    let force = gr.n * load + along * (fx * mu) + side * (fy * mu);
+                    let force = gr.n * load + along * (fx * mu) + side * (fy * mu * w.across);
                     nodes[ia].f += force * 0.5;
                     nodes[io].f += force * 0.5;
                     w.imp += force * h;
@@ -1379,7 +1489,11 @@ impl BeamBody {
                 }
             }
             w.spin += (drive - road * w.radius) / w.inertia * h;
-            let held = brake + if w.steers { 0.0 } else { hand };
+            let held = if w.steers {
+                brake
+            } else {
+                brake * self.drive.rear_brake + hand
+            };
             let stop = held / w.inertia * h;
             w.spin = if w.spin.abs() <= stop {
                 0.0
@@ -1690,6 +1804,9 @@ pub mod stuff {
     /// passing through: the engine stood its ground and the nose crushed 0.28 m at 50 km/h)
     pub const ENGINE_MOUNT: Stuff = s(2.0e6, 500.0, 25.0e3, 80.0e3);
     pub const AXLE: Stuff = s(6.0e6, 2500.0, 250.0e3, f32::INFINITY);
+    /// What braces a hub's inner point and ties an axle's points off its line (D-60): softer
+    /// than the axle's own beams, which on these points' masses the solver would soften.
+    pub const HUB_BRACE: Stuff = s(2.0e6, 800.0, 250.0e3, f32::INFINITY);
     pub const LINK: Stuff = s(4.0e6, 2000.0, 70.0e3, 220.0e3);
     pub const CAGE: Stuff = s(3.0e6, 400.0, 60.0e3, 300.0e3);
     pub const POST: Stuff = s(1.0e6, 250.0, 12.0e3, 40.0e3);
@@ -1880,6 +1997,13 @@ pub fn jeep3(at: Vec3, heading: f32) -> BeamBody {
             b.quad([fl, fr, fr2, fl2], "dark");
         }
     }
+    // its tail lamps on the tailgate's top corners (D-64)
+    let last = tz.len() - 1;
+    let gate = ["tfl", "tfr", "ttr", "ttl"].map(|p| b.n(&format!("{p}{last}")));
+    for sx in [1.0f32, -1.0] {
+        let at = [sx * 0.64, 0.90, tz[last]];
+        b.lamp(gate, at, [0.06, 0.075], 4, [0.0, 0.0, -1.0], "lamp_tail");
+    }
     // the tub on the frame: each floor point to the rail's nearest stations
     for (s, _) in sides {
         for (i, &z) in tz.iter().enumerate() {
@@ -1941,6 +2065,18 @@ pub fn jeep3(at: Vec3, heading: f32) -> BeamBody {
     let (gll, glr, ghl, ghr) = (b.n("gll"), b.n("glr"), b.n("ghl"), b.n("ghr"));
     b.braced([gll, glr, ghr, ghl], GRILLE);
     b.quad([gll, glr, ghr, ghl], "dark");
+    // its headlamps, round, at the grille's ends, drawn on it (D-64): they go where it goes
+    for sx in [1.0f32, -1.0] {
+        let at = [sx * 0.32, 0.84, 1.74];
+        b.lamp(
+            [gll, glr, ghr, ghl],
+            at,
+            [0.085, 0.085],
+            8,
+            [0.0, 0.0, 1.0],
+            "lamp_head",
+        );
+    }
     for (s, lo, hi) in [("l", gll, ghl), ("r", glr, ghr)] {
         let (t0, t1) = (b.n(&format!("rt{s}0")), b.n(&format!("rt{s}1")));
         b.beam(lo, t0, MOUNT);
@@ -2134,6 +2270,24 @@ pub fn jeep3(at: Vec3, heading: f32) -> BeamBody {
         let (_, ol, il) = hubs[0];
         let (_, or, ir) = hubs[1];
         b.rod(ol, or, 0.05, "dark");
+        // each hub braced off the axle's line, as the v4's (D-60)
+        if !old_handling() {
+            b.brace_axle(
+                a,
+                [hubs[0], hubs[1]],
+                da,
+                db,
+                Brace {
+                    ahead: 0.16 * toward,
+                    under: 0.14,
+                    mass: 4.0,
+                    outer: AXLE,
+                    inner: stuff::HUB_BRACE,
+                    tie: stuff::HUB_BRACE,
+                    shift: 5.0,
+                },
+            );
+        }
         // the links
         // (each from a bracket below its rail: from the rail itself, level with the hub or
         // above it, an axle rising on the outside of a turn swung its wheel into the turn, and
@@ -2195,11 +2349,11 @@ pub fn jeep3(at: Vec3, heading: f32) -> BeamBody {
     let zc = b.nodes.iter().map(|n| n.m * n.x.z).sum::<f32>() / mass;
     let front_share = ((zc + 1.05) / 2.10).clamp(0.2, 0.8);
     let unsprung = |b: &Builder, a: &str| -> f32 {
-        ["hol", "hor", "hil", "hir"]
+        ["hol", "hor", "hil", "hir", "khl", "khr", "kvl", "kvr"]
             .iter()
             .map(|n| format!("{}{}{}", &n[..2], a, &n[2..]))
             .chain([format!("da{a}"), format!("db{a}")])
-            .map(|n| b.nodes[b.n(&n) as usize].m)
+            .filter_map(|n| b.names.get(&n).map(|&i| b.nodes[i as usize].m))
             .sum()
     };
     for (a, share) in [("f", front_share), ("r", 1.0 - front_share)] {
@@ -2226,6 +2380,7 @@ pub fn jeep3(at: Vec3, heading: f32) -> BeamBody {
         shift: [4000.0, 1900.0],
         brake: 1500.0,
         hand_brake: 3000.0,
+        rear_brake: 1.0,
         steer: 32f32.to_radians(),
     };
     b.build(["tfl1", "tfr1", "tfl3", "tfr3"], drive, at, heading)

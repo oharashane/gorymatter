@@ -15,16 +15,9 @@
 //! the beam's snag past its length while you fly off faster than `SNAG_AWAY` (a car hit you,
 //! say) lets go; one reeled in fast, you still coming, holds.
 //!
-//! A thing too heavy for the wand to lift catches the line instead (D-56; the owner: "if you
-//! can't lift the car, then it should catch and drag you"): a press at it latches the line to
-//! a point fixed on it, which goes where it goes. The rod then seeks its length in that
-//! point's frame (its speed along the line is yours less the point's), the snag judges how
-//! fast you go away from the point, not from where it was, and what pulls you pulls the thing
-//! back as hard at that point: your share of each pull is the thing's mass over both, the
-//! rest moves the thing. On the world, a still point of no give, it is the rod it was. The thing gone (taken out of the world), or
-//! put somewhere else (its point jumped further in a tick than its speed carries it,
-//! `JUMPED`), the line lets go.
-
+//! The line holds the static world only. A thing too heavy for the wand to lift (D-56) is held,
+//! not lined (D-62, `hold_heavy`): the wand carries it up and down with its own strength, and
+//! sideways you and it move each other by your masses.
 //!
 //! What the line is, the server's setting (D-58; `PLAY_LINE`, the hybrid unless set): the rod,
 //! a rope or the hybrid. A rope pulls only when it is taut (stretched to its length), never
@@ -36,9 +29,11 @@
 //! out (and `PUSH_TICKS` after the last notch out) on a line with no bends, it pushes as the
 //! rod does: the floor still launches you.
 
-use crate::{BEAM_MOST, Game, HEIGHT, pose};
-use glam::{Quat, Vec3};
-use oxijolt::{BodyId, MotionType, ObjectLayer, PhysicsWorld, QueryFilter, RayCast};
+use crate::{
+    BEAM_FASTEST, BEAM_FORCE, BEAM_GAIN, BEAM_MOST, BEAM_SNAG, DT, Game, HEIGHT, PLAYER_MASS, pose,
+};
+use glam::Vec3;
+use oxijolt::{BodyId, ObjectLayer, PhysicsWorld, QueryFilter, RayCast};
 
 /// Your fall while on a line and off the ground, m/s² (gmgof's 7 against its 22; yours is
 /// 20 off a line).
@@ -59,9 +54,6 @@ pub const FLOOR_LOOK: f32 = 20.0;
 /// Stretched past its snag, a line lets go only while you go away from where it holds faster
 /// than this, m/s.
 pub const SNAG_AWAY: f32 = 1.0;
-/// Where a line holds on a thing jumping further than this in a tick beyond what its speed
-/// carries it (m): the thing was put somewhere else, and the line lets go.
-pub const JUMPED: f32 = 1.0;
 /// The most corners a rope bends round at once (more, and it passes through).
 pub const MAX_BENDS: usize = 8;
 /// A bend sits this far off the face it bends round, and a line on the world looks for what
@@ -96,16 +88,27 @@ impl Kind {
     }
 }
 
-/// Dragged along the ground by a thing on the wand's line faster than you run, your feet slide
-/// instead of braking as a walker's do (D-58; the owner: "i think getting pulled by a truck
-/// means slight slow down"): the ground holds back this share of your weight.
-pub const SLIDE: f32 = 0.5;
+/// A heavy thing held (D-62): up and down the wand works on it as a spring this stiff (N a
+/// metre between where it holds it and where it wants it, whatever it weighs), this share of
+/// critically damped; and you walk slower by up to this share as it nears the wand's whole
+/// strength (`Game::heft`). None: what you hold already slows you (the spider: 1.27 m/s
+/// walking back with it, 0.50 to the side), and at half it pinned you.
+pub const HEFT_SPRING: f32 = 40_000.0;
+pub const HEFT_DAMP: f32 = 0.7;
+pub const HEFT_PACE: f32 = 0.0;
 
-/// What the ground takes off your speed this tick when the line drags you over it at `speed`
-/// (m/s, flat) faster than `run`, at `gravity` (none otherwise: the walk's own friction).
-pub fn sliding(line: Option<Line>, speed: f32, run: f32, gravity: f32, dt: f32) -> Option<f32> {
-    line.filter(|l| l.on.is_some() && speed > run)
-        .map(|_| SLIDE * gravity * dt)
+/// Dragged along the ground by a thing too heavy to lift faster than you run, your feet slide
+/// instead of braking as a walker's do (D-58; the owner: "i think getting pulled by a truck
+/// means slight slow down, but not 96->57. maybe 5-10%"): the ground holds back this share of
+/// your weight. More than a body sliding on a road would (about half), for the slow-down the
+/// owner asked: the dually dragging you tops out 6% under its own top speed (D-62).
+pub const SLIDE: f32 = 1.2;
+
+/// What the ground takes off your speed this tick when a heavy thing you hold drags you over
+/// it (`dragged`) at `speed` (m/s, flat) faster than `run`, at `gravity` (none otherwise: the
+/// walk's own friction).
+pub fn sliding(dragged: bool, speed: f32, run: f32, gravity: f32, dt: f32) -> Option<f32> {
+    (dragged && speed > run).then_some(SLIDE * gravity * dt)
 }
 
 /// A line latched to the world, or to a thing too heavy to lift.
@@ -115,10 +118,6 @@ pub struct Line {
     pub at: Vec3,
     /// Its length, m (along its bends).
     pub len: f32,
-    /// How fast where it holds is going, m/s (none on the world).
-    pub moving: Vec3,
-    /// What it holds, when that is a thing (D-56).
-    pub on: Option<On>,
     /// What it is (D-58).
     pub kind: Kind,
     /// The face it holds on the world faces this way (none on a thing).
@@ -136,17 +135,6 @@ pub struct Line {
     pub hand_was: Vec3,
 }
 
-/// The thing a line holds (D-56).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct On {
-    pub body: BodyId,
-    /// Where it holds and the body's centre of mass, in the body's own frame.
-    pub local: Vec3,
-    pub com: Vec3,
-    /// Your share of each pull of the rod: the thing's mass over both.
-    pub yours: f32,
-}
-
 /// Whether a press looking along `look` at a static surface facing `normal` takes a line:
 /// walls and ceilings do; a floor (facing more up than sideways) only looked at within
 /// `FLOOR_LOOK` of straight down.
@@ -160,8 +148,6 @@ impl Line {
         Line {
             at,
             len: hand.distance(at).clamp(SHORTEST, longest),
-            moving: Vec3::ZERO,
-            on: None,
             kind: Kind::Rod,
             out: Vec3::ZERO,
             bends: [Vec3::ZERO; MAX_BENDS],
@@ -180,11 +166,6 @@ impl Line {
         } else {
             self.at
         }
-    }
-
-    /// How fast that point goes (a bend is on the static world).
-    fn pivot_moving(&self) -> Vec3 {
-        if self.nb > 0 { Vec3::ZERO } else { self.moving }
     }
 
     /// What is left of its length for the last stretch, m.
@@ -214,12 +195,10 @@ impl Line {
     }
 
     /// Whether it still holds with the hand at `hand` going at `vel`: not stretched more than
-    /// `snag` past its length, or not going away from where it holds faster than `SNAG_AWAY`
-    /// (against that point: a truck driving off with you is not you flying off).
+    /// `snag` past its length, or not going away from where it holds faster than `SNAG_AWAY`.
     pub fn holds(&self, hand: Vec3, vel: Vec3, snag: f32) -> bool {
         let to = self.pivot() - hand;
-        to.length() <= self.free() + snag
-            || (vel - self.pivot_moving()).dot(to.normalize_or_zero()) >= -SNAG_AWAY
+        to.length() <= self.free() + snag || vel.dot(to.normalize_or_zero()) >= -SNAG_AWAY
     }
 
     /// Whether it pushes this tick as the rod does: the rod always; the hybrid while the wheel
@@ -233,9 +212,8 @@ impl Line {
     }
 
     /// The line's change to your velocity `vel` this tick, the hand at `hand`: your speed
-    /// against its last stretch's start, along it, taken `TAKE` of the way toward what the gap
-    /// asks, and of that your share. A rope (and the hybrid not pushing) only pulls, and only
-    /// taut.
+    /// along its last stretch, taken `TAKE` of the way toward what the gap asks. A rope (and
+    /// the hybrid not pushing) only pulls, and only taut.
     pub fn rod(&self, hand: Vec3, vel: Vec3) -> Vec3 {
         let to = self.pivot() - hand;
         let dist = to.length();
@@ -244,17 +222,16 @@ impl Line {
         }
         let dir = to / dist;
         let gap = dist - self.free();
-        let along = (vel - self.pivot_moving()).dot(dir);
-        let yours = self.on.map_or(1.0, |o| o.yours);
+        let along = vel.dot(dir);
         if self.pushes() {
             let want = (gap * SEEK).clamp(-PUSH_MOST, PULL_MOST);
-            return dir * ((want - along) * TAKE * yours);
+            return dir * ((want - along) * TAKE);
         }
         if gap <= 0.0 {
             return Vec3::ZERO;
         }
         let want = (gap * SEEK).min(PULL_MOST);
-        dir * ((want - along).max(0.0) * TAKE * yours)
+        dir * ((want - along).max(0.0) * TAKE)
     }
 
     /// Your velocity `vel` after the line's pull for a tick of `dt`, the hand at `hand`; `wish`
@@ -267,30 +244,7 @@ impl Line {
         vel
     }
 
-    /// What the line's pull on you (`mass` kg, at `vel`) does to the thing it holds: the
-    /// opposite impulse, at where it holds (N·s), along its first stretch. None on the world.
-    pub fn tug(&self, hand: Vec3, vel: Vec3, mass: f32) -> Option<(BodyId, Vec3, Vec3)> {
-        let rod = self.rod(hand, vel);
-        self.on.map(|o| {
-            let back = if self.nb > 0 {
-                (self.bends[0] - self.at).normalize_or_zero() * rod.length() * mass
-            } else {
-                -rod * mass
-            };
-            (o.body, self.at, back)
-        })
-    }
-
-    /// Where it holds now, from the thing's pose in `world` if it holds one (the snapshot's
-    /// point, after the step).
-    pub fn point(&self, world: &PhysicsWorld) -> Vec3 {
-        self.on
-            .and_then(|o| pose(world, o.body).map(|(p, r)| p + r * o.local))
-            .unwrap_or(self.at)
-    }
-
-    /// Where its first stretch starts looking for what comes between: off the face it holds
-    /// on the world, or on the thing it holds (a thing is not the static world).
+    /// Where its first stretch starts looking for what comes between: off the face it holds.
     fn start(&self) -> Vec3 {
         self.at + self.out * BEND_OFF
     }
@@ -400,80 +354,104 @@ impl Game {
         self.struck_mass(body)
     }
 
-    /// The line a press latches where the wand's ray met `hit` at `at`, looking along `look`
-    /// from `eye`, nothing there it could take (`body` is what it met, a vehicle's chassis for
-    /// any piece still on it): the world, as D-50 says, or a thing too heavy to lift (D-56),
-    /// held at that point in its own frame; of the server's kind (D-58).
+    /// The line a press latches where the wand's ray met `hit` at `at` on the static world,
+    /// looking along `look` from `eye` (D-50), of the server's kind (D-58).
     pub(crate) fn line_to(
         &self,
         hit: &oxijolt::RayCastHit,
-        body: BodyId,
         eye: Vec3,
         at: Vec3,
         look: Vec3,
-        mass: f32,
     ) -> Option<Line> {
         let mut line = Line::new(eye, at, crate::BEAM_REACH);
         line.kind = self.line_kind;
-        let dynamic = self
-            .world
-            .body(body)
-            .is_ok_and(|b| b.motion_type() == MotionType::Dynamic);
-        if !dynamic {
-            line.out = Vec3::from(hit.normal);
-            return self.anchors(hit, at, look).then_some(line);
-        }
-        let heavy = self.lift_mass(body);
-        if heavy <= BEAM_MOST {
-            return None;
-        }
-        let (pos, rot) = pose(&self.world, body)?;
+        line.out = Vec3::from(hit.normal);
+        self.anchors(hit, at, look).then_some(line)
+    }
+
+    /// Player `k`'s hold on `held`, a thing too heavy for the wand to lift (D-62; the owner:
+    /// "for cars there should be a little bit of moving each other? in relation to the
+    /// weights? i want to be able to upright the cybertruck without picking it up and
+    /// launching it, so maybe it just feels heavy?"), the point it caught pulled toward
+    /// `target` as a light thing's is. Up and down the wand works on its own, as it does on
+    /// whatever it holds: a damped spring as stiff whatever the thing weighs (`HEFT_SPRING`),
+    /// at most the wand's `BEAM_FORCE`, its weight not carried first, so the heavier it is the
+    /// slower it follows and the lower it hangs, and a truck never rises whole. Sideways the
+    /// wand has nothing to push from but you: your
+    /// speed and the point's against each other taken `TAKE` of the way toward what the gap
+    /// asks, the impulse shared by your masses, on it at the point and the other way on you,
+    /// so you are pulled to it, or dragged after it, far more than it is to you. Let go
+    /// when the point is more than `BEAM_SNAG` m from where the wand wants it.
+    pub(crate) fn hold_heavy(&mut self, k: usize, held: BodyId, target: Vec3) {
+        let Some((pos, rot)) = pose(&self.world, held) else {
+            self.players[k].held = None;
+            return;
+        };
+        let Ok(b) = self.world.body(held) else {
+            self.players[k].held = None;
+            return;
+        };
+        let (vel, spin) = (
+            Vec3::from(b.linear_velocity()),
+            Vec3::from(b.angular_velocity()),
+        );
+        let mass = self.lift_mass(held);
         let com = self
             .vehs
             .iter()
-            .find(|v| v.built.chassis == body)
+            .find(|v| v.built.chassis == held)
             .map_or(Vec3::ZERO, |v| Vec3::from(v.file.chassis.centre_of_mass));
-        let local = rot.inverse() * (at - pos);
-        line.moving = self.point_speed(body, at, com, pos, rot);
-        line.on = Some(On {
-            body,
-            local,
-            com,
-            yours: heavy / (heavy + mass),
-        });
-        Some(line)
+        let point = pos + rot * self.players[k].pinch;
+        let point_vel = vel + spin.cross(point - (pos + rot * com));
+        let gap = target - point;
+        if gap.length() > BEAM_SNAG {
+            self.players[k].held = None;
+            return;
+        }
+        let want = (gap * BEAM_GAIN).clamp_length_max(BEAM_FASTEST);
+        let most = BEAM_FORCE * DT;
+        // (a spring as stiff as `HEFT_SPRING` whatever it weighs, damped: the heavier, the
+        // slower it follows and the lower it hangs, D-62)
+        let damp = 2.0 * HEFT_DAMP * (HEFT_SPRING * mass).sqrt();
+        let up = ((HEFT_SPRING * gap.y - damp * point_vel.y) * DT).clamp(-most, most);
+        let you = self.players[k].vel;
+        let shared = mass * PLAYER_MASS / (mass + PLAYER_MASS);
+        let side =
+            ((want - (point_vel - you)).with_y(0.0) * (TAKE * shared)).clamp_length_max(most);
+        if let Ok(mut bm) = self.world.body_mut(held) {
+            bm.activate();
+            let _ = bm.add_impulse_at_point((side + Vec3::Y * up).into(), crate::v3(point));
+        }
+        self.players[k].vel -= side / PLAYER_MASS;
     }
 
-    /// How fast the point `at` of `body` goes (its centre of mass at `com` in its frame, its
-    /// pose `pos`, `rot`).
-    fn point_speed(&self, body: BodyId, at: Vec3, com: Vec3, pos: Vec3, rot: Quat) -> Vec3 {
-        self.world.body(body).map_or(Vec3::ZERO, |b| {
-            Vec3::from(b.linear_velocity())
-                + Vec3::from(b.angular_velocity()).cross(at - (pos + rot * com))
+    /// How heavy what player `k` holds with the wand is, against its strength (D-62): 0 up to
+    /// its 1,500 kg lift (light things are as they were), 1 at its whole strength (`BEAM_FORCE`
+    /// holds up 2,039 kg) and more.
+    pub(crate) fn heft(&self, k: usize) -> f32 {
+        let p = &self.players[k];
+        if p.wand != Some(crate::Tool::Beam) {
+            return 0.0;
+        }
+        p.held.map_or(0.0, |b| {
+            let weight = self.lift_mass(b) * crate::GRAVITY;
+            let lift = BEAM_MOST * crate::GRAVITY;
+            ((weight - lift) / (BEAM_FORCE - lift)).clamp(0.0, 1.0)
         })
     }
 
-    /// Player `k`'s line before it pulls: on a thing (D-56), where it holds now and how fast
-    /// that point goes, let go if the thing is gone or was put somewhere else (`JUMPED`); a
-    /// rope bent and unbent round the world's corners (D-58).
+    /// Whether player `k` holds a thing too heavy to lift with the wand (D-62).
+    pub(crate) fn holds_heavy(&self, k: usize) -> bool {
+        let p = &self.players[k];
+        p.wand == Some(crate::Tool::Beam) && p.held.is_some_and(|b| self.lift_mass(b) > BEAM_MOST)
+    }
+
+    /// Player `k`'s line before it pulls: a rope bent and unbent round the world's corners
+    /// (D-58).
     pub(crate) fn follow_line(&mut self, k: usize) {
         let Some(mut line) = self.players[k].line else {
             return;
         };
-        if let Some(on) = line.on {
-            let Some((pos, rot)) = pose(&self.world, on.body) else {
-                self.players[k].line = None;
-                return;
-            };
-            let at = pos + rot * on.local;
-            let moving = self.point_speed(on.body, at, on.com, pos, rot);
-            if (at - line.at - moving * crate::DT).length() > JUMPED {
-                self.players[k].line = None;
-                return;
-            }
-            line.at = at;
-            line.moving = moving;
-        }
         if line.kind != Kind::Rod
             && let Some(c) = self.players[k]
                 .character
@@ -574,57 +552,6 @@ mod tests {
         assert_eq!(l.len, SHORTEST);
         l.reel(100.0, 30.0);
         assert_eq!(l.len, 30.0);
-    }
-
-    #[test]
-    fn on_a_moving_thing_the_rod_and_the_snag_go_by_its_point() {
-        // where it holds going +x at 20 m/s, 3 m above a hand at its length
-        let line = Line {
-            len: 3.0,
-            moving: Vec3::X * 20.0,
-            ..Line::new(Vec3::ZERO, Vec3::new(0.0, 5.0, 0.0), 30.0)
-        };
-        let hand = Vec3::Y * 2.0;
-        // going with it: the rod does nothing; standing still: along the line, nothing either
-        // (the point's speed is across it)
-        assert!(line.rod(hand, Vec3::X * 20.0).length() < 1e-5);
-        assert!(line.rod(hand, Vec3::ZERO).length() < 1e-5);
-        // 11 m off and both going off the same way at 20 m/s: it holds; you at rest while it
-        // goes off: you go away from it at 20 m/s, and it lets go
-        let away = Line {
-            moving: Vec3::NEG_Y * 20.0,
-            ..line
-        };
-        let far = Vec3::new(0.0, 16.0, 0.0);
-        assert!(away.holds(far, Vec3::NEG_Y * 20.0, 6.0));
-        let off = Line {
-            moving: Vec3::Y * 20.0,
-            ..line
-        };
-        assert!(!off.holds(Vec3::new(0.0, -6.0, 0.0), Vec3::ZERO, 6.0));
-        // the thing's pull back: what the rod gives you, the other way, by your mass; your
-        // share of it is the thing's mass over both
-        let mut world = lab::world::new_world(1).expect("a world");
-        let body = world
-            .create_body(
-                &oxijolt::Shape::new_sphere(0.5).expect("a ball"),
-                &oxijolt::BodySettings::new_dynamic(),
-            )
-            .expect("a body");
-        let mut on = off;
-        on.on = Some(On {
-            body,
-            local: Vec3::ZERO,
-            com: Vec3::ZERO,
-            yours: 0.75,
-        });
-        let hand = Vec3::new(0.0, -6.0, 0.0);
-        let mine = on.rod(hand, Vec3::ZERO);
-        let whole = off.rod(hand, Vec3::ZERO);
-        assert!((mine - whole * 0.75).length() < 1e-5, "{mine} {whole}");
-        let (_, at, back) = on.tug(hand, Vec3::ZERO, 80.0).expect("a tug");
-        assert_eq!(at, on.at);
-        assert!((back + mine * 80.0).length() < 1e-4);
     }
 }
 
@@ -1087,15 +1014,16 @@ mod in_game {
         assert!(after.is_some());
     }
 
-    /// A thing too heavy for the wand to lift catches the line (D-56).
+    /// A thing too heavy for the wand to lift (D-56): held as far as the wand's strength goes,
+    /// you and it moving each other sideways by your masses (D-62).
     mod heavy {
-        use super::{aim, feet, line_sent, wand_world};
+        use super::{aim, feet, wand_world};
         use crate::{BEAM_MOST, Game, Mode, pose, tune, v3};
-        use glam::Vec3;
+        use glam::{Quat, Vec3};
         use gmat::vehicle;
         use lab::motion::repo_root;
         use lab::world::DT;
-        use oxijolt::{BodySettings, GroundState, Shape};
+        use oxijolt::{BodyId, BodySettings, GroundState, Shape};
         use std::sync::mpsc;
 
         /// `model` taken from the lot and set down new at `at` (on the ground), facing
@@ -1117,19 +1045,25 @@ mod in_game {
         /// Where vehicle `slot`'s centre of mass is.
         fn middle(g: &Game, slot: usize) -> Vec3 {
             let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).expect("it stands");
-            p + r * Vec3::from(g.vehs[slot].file.chassis.centre_of_mass)
+            // (its centre of mass, kept within its chassis's box: the dually's is below its
+            // frame since D-60, the axles' and wheels' mass in it)
+            let c = &g.vehs[slot].file.chassis;
+            let half = c.size[1] / 2.0 - 0.05;
+            let mut at = Vec3::from(c.centre_of_mass);
+            at.y = at.y.clamp(-half, half);
+            p + r * at
         }
 
-        /// A press at `at` (let go a tick first): the line it latched, and whether the wand
-        /// took something instead.
-        fn press_at(g: &mut Game, at: Vec3) -> (Option<super::Line>, bool) {
+        /// A press at `at` (let go a tick first): the line it latched, what the wand holds, and
+        /// whether that is too heavy to lift.
+        fn press_at(g: &mut Game, at: Vec3) -> (Option<super::Line>, Option<BodyId>, bool) {
             g.players[0].input.grab = false;
             g.step();
             aim(g, at);
             g.players[0].input.grab = true;
             g.step();
             let p = &g.players[0];
-            (p.line, p.held.is_some() || p.grip.is_some())
+            (p.line, p.held, g.holds_heavy(0))
         }
 
         fn let_go(g: &mut Game) {
@@ -1142,7 +1076,7 @@ mod in_game {
         /// The mass the wand would lift taking each vehicle of the lot (its chassis and the
         /// panels on it), each beam car, and a spider whole; and what a press at each does.
         #[test]
-        fn a_thing_too_heavy_to_lift_catches_the_line() {
+        fn a_thing_too_heavy_to_lift_is_held_as_far_as_the_wand_can() {
             let (mut g, floor) = wand_world(&[]);
             let mut masses: Vec<(&str, f32)> = Vec::new();
             for v in &g.vehs {
@@ -1155,22 +1089,8 @@ mod in_game {
                     masses.push((b.model, b.body.mass()));
                 }
             }
-            g.spawn_spider(
-                floor + Vec3::new(14.0, 0.0, 0.0),
-                -std::f32::consts::FRAC_PI_2,
-            )
-            .expect("a spider");
-            g.spiders[0].told = Some((Vec3::NEG_X, 0.0));
-            let torso = g.spiders[0].spider.torso;
-            masses.push(("spider", g.lift_mass(torso)));
-            let own = g
-                .world
-                .body(torso)
-                .ok()
-                .and_then(|b| b.mass())
-                .unwrap_or(0.0);
             eprintln!(
-                "LINE heavy: what the wand would lift (kg): {}; the spider's body alone {own:.0}",
+                "HEAVY: what the wand would lift (kg): {}",
                 masses
                     .iter()
                     .map(|(m, kg)| format!("{m} {kg:.0}"))
@@ -1179,7 +1099,6 @@ mod in_game {
             );
             let beam_cars_light = g.beams.iter().all(|b| b.body.mass() <= BEAM_MOST);
             // side on, 9 to 12 m south: a press at each one's middle
-            let mut said = Vec::new();
             let mut caught = Vec::new();
             for (model, x, z) in [
                 ("sedan", -8.0, 9.0),
@@ -1193,71 +1112,27 @@ mod in_game {
                 }
                 let chassis = g.vehs[slot].built.chassis;
                 let m = middle(&g, slot);
-                let (line, took) = press_at(&mut g, m);
-                let on = line.and_then(|l| l.on).map(|o| o.body == chassis);
-                said.push(format!(
-                    "{model}: taken {took}, a line {} m long on its chassis {on:?}, your share {:.3}",
-                    line.map_or(f32::NAN, |l| l.len),
-                    line.and_then(|l| l.on).map_or(f32::NAN, |o| o.yours)
-                ));
-                caught.push((model, took, on == Some(true)));
+                let (line, held, heavy) = press_at(&mut g, m);
+                caught.push((model, line.is_none() && held == Some(chassis), heavy));
                 let_go(&mut g);
             }
-            for _ in 0..30 {
-                g.step();
-            }
-            let (t, _) = pose(&g.world, torso).expect("the spider");
-            let (line, took) = press_at(&mut g, t);
-            let parts: Vec<_> = [g.spiders[0].spider.torso, g.spiders[0].spider.abdomen]
-                .into_iter()
-                .chain(g.spiders[0].spider.segments.iter().copied())
-                .collect();
-            let on_spider = line
-                .and_then(|l| l.on)
-                .is_some_and(|o| parts.contains(&o.body));
-            said.push(format!(
-                "the spider: taken {took}, a line {} m long on it {on_spider}",
-                line.map_or(f32::NAN, |l| l.len)
-            ));
-            // a leg off it (D-57): the leg is what came off, the spider what is left
-            let_go(&mut g);
-            assert!(g.sever_leg(0, 0, 0, Vec3::ZERO, None), "no leg off");
-            let off = g.spiders[0].spider.segments[0];
-            let (leg, rest) = (g.lift_mass(off), g.lift_mass(torso));
-            said.push(format!(
-                "a leg off it: the leg {leg:.0} kg, the spider {rest:.0} kg"
-            ));
-            eprintln!("LINE heavy, a press at each: {}", said.join("; "));
-            assert!(
-                beam_cars_light,
-                "a beam car over the wand's lift: give it a line"
+            eprintln!("HEAVY a press at each (held, too heavy): {caught:?}");
+            assert!(beam_cars_light, "a beam car over the wand's lift");
+            assert_eq!(
+                caught,
+                vec![
+                    ("sedan", true, false),
+                    ("dually", true, true),
+                    ("cyber", true, true)
+                ]
             );
-            assert!(caught.iter().any(|c| c.0 == "sedan" && c.1 && !c.2));
-            assert!(
-                caught
-                    .iter()
-                    .filter(|c| c.0 != "sedan")
-                    .all(|c| !c.1 && c.2)
-            );
-            assert!(on_spider && !took);
-            assert!(leg < BEAM_MOST && rest > BEAM_MOST && leg + rest > 1990.0);
         }
 
         /// A long floor of its own 300 m up (40 m across, 2 km along z), `model` on it at its
         /// south end facing north, player 1 at its wheel and player 0 on foot with the wand out
         /// `behind` m behind its tail: (the game, its slot, where its tail is).
         fn truck_world(model: &str, behind: f32) -> (Game, usize, Vec3) {
-            truck_world_as(model, behind, super::Kind::default())
-        }
-
-        /// The same, the server's line `kind` (D-58).
-        pub(super) fn truck_world_as(
-            model: &str,
-            behind: f32,
-            kind: super::Kind,
-        ) -> (Game, usize, Vec3) {
             let mut g = Game::new(1987, &repo_root()).expect("a game");
-            g.line_kind = kind;
             for _ in 0..2 {
                 let (tx, _rx) = mpsc::channel();
                 std::mem::forget(_rx);
@@ -1335,51 +1210,55 @@ mod in_game {
             kmh_now
         }
 
-        /// How you started on the line as the truck set off.
+        /// How fast you go: your character's own speed (the walk's `vel` also carries what a
+        /// hold gives you for the coming tick).
+        fn your_speed(g: &Game) -> Vec3 {
+            g.players[0]
+                .character
+                .and_then(|c| g.world.character(c).ok())
+                .map_or(Vec3::ZERO, |c| Vec3::from(c.linear_velocity()))
+        }
+
+        /// How you started as the truck set off.
         #[derive(Clone, Copy, Debug, PartialEq)]
-        pub(super) enum Start {
+        enum Start {
             /// Still, no keys.
             Standing,
             /// Running after it, W and Shift held.
             Running,
-            /// Let go 3 m up behind it, the line taken in the air.
+            /// Let go 3 m up behind it, the press made in the air.
             Air,
         }
 
         /// What a drive-off did.
-        pub(super) struct Off {
+        struct Off {
             /// Seconds to `kmh` from setting off (none if never).
-            pub(super) to_speed: Option<f32>,
-            /// Whether the line held to the end; if not, when it let go (s) and the truck's
+            to_speed: Option<f32>,
+            /// Whether the wand held to the end; if not, when it let go (s) and the truck's
             /// speed then (km/h).
-            pub(super) let_go: Option<(f32, f32)>,
-            /// Your speed and the truck's at the end (km/h), the most the line stretched past
-            /// its length (m), the share of the time on the ground once it was moving, your
-            /// feet's highest over the floor (m), and whether you were still on foot.
-            pub(super) you: f32,
-            pub(super) truck: f32,
-            pub(super) stretch: f32,
-            pub(super) ground: f32,
-            pub(super) top: f32,
-            pub(super) on_foot: bool,
-            /// The truck's fastest (km/h).
-            pub(super) fastest: f32,
+            let_go: Option<(f32, f32)>,
+            /// Your speed and the truck's at the end (km/h), the farthest the point it held
+            /// was from where the wand wanted it (m), the share of the time on the ground once
+            /// it was moving, your feet's highest over the floor (m), whether you were still on
+            /// foot, and the truck's fastest (km/h).
+            you: f32,
+            truck: f32,
+            gap: f32,
+            ground: f32,
+            top: f32,
+            on_foot: bool,
+            fastest: f32,
+            /// Over the last 4 s: how far your speed along its way went either side of its
+            /// (the most ahead and the most behind, km/h), and how far you went from side to
+            /// side behind it (m).
+            swing_along: (f32, f32),
+            swing_side: f32,
         }
 
         /// `model` floored from rest to `kmh` and held there 4 s (at most 40 s in all), you
-        /// on its line from `start` (none: the truck alone).
+        /// holding its tail with the wand from `start` (none: the truck alone).
         fn drive_off(model: &str, kmh: f32, start: Option<Start>) -> Off {
-            drive_off_as(model, kmh, start, super::Kind::default())
-        }
-
-        /// The same, the server's line `kind` (D-58).
-        pub(super) fn drive_off_as(
-            model: &str,
-            kmh: f32,
-            start: Option<Start>,
-            kind: super::Kind,
-        ) -> Off {
-            let (mut g, slot, tail) = truck_world_as(model, 6.0, kind);
+            let (mut g, slot, tail) = truck_world(model, 6.0);
             if start == Some(Start::Air) {
                 let cid = g.players[0].character.expect("on foot");
                 let f = feet(&g);
@@ -1390,15 +1269,17 @@ mod in_game {
                     .unwrap();
             }
             if start.is_some() {
-                let (line, _) = press_at(&mut g, tail);
-                assert!(line.and_then(|l| l.on).is_some(), "no line on the {model}");
+                let (_, held, heavy) = press_at(&mut g, tail);
+                assert!(held.is_some() && heavy, "the {model} not held");
             }
             if !g.vehs[slot].file.engine.electric || g.vehs[slot].gear == 0 {
                 g.set_gear(slot, 1);
             }
             let (mut to_speed, mut held_for, mut let_go) = (None, 0usize, None);
-            let (mut stretch, mut moving, mut grounded, mut top) = (0.0f32, 0usize, 0usize, 0.0f32);
+            let (mut gap, mut moving, mut grounded, mut top) = (0.0f32, 0usize, 0usize, 0.0f32);
             let (mut truck, mut fastest) = (0.0, 0.0f32);
+            let mut last: std::collections::VecDeque<(f32, f32)> = Default::default();
+            let chassis = g.vehs[slot].built.chassis;
             for t in 0..(40.0 / DT) as usize {
                 truck = drive(&mut g, slot, kmh);
                 fastest = fastest.max(truck);
@@ -1427,11 +1308,31 @@ mod in_game {
                 }
                 let f = feet(&g);
                 top = top.max(f.y - 300.0);
-                if let Some(l) = g.players[0].line {
-                    let hand = f + Vec3::Y * (crate::HEIGHT - 0.18);
-                    stretch = stretch.max(hand.distance(l.at) - l.len);
-                } else if let_go.is_none() {
-                    let_go = Some((secs, truck));
+                if let (Some((tp, tr)), Ok(tb)) = (pose(&g.world, chassis), g.world.body(chassis)) {
+                    let way = (tr * Vec3::Z).with_y(0.0).normalize_or_zero();
+                    let across = Vec3::new(way.z, 0.0, -way.x);
+                    let rel = (your_speed(&g) - Vec3::from(tb.linear_velocity())).dot(way);
+                    last.push_back((rel * 3.6, (f - tp).dot(across)));
+                    if last.len() > 240 {
+                        last.pop_front();
+                    }
+                }
+                match g.players[0].held {
+                    Some(b) => {
+                        let p = &g.players[0];
+                        let eye = f + Vec3::Y * (crate::HEIGHT - 0.18);
+                        let (yaw, pitch) = (p.input.yaw, p.input.pitch);
+                        let look = Vec3::new(
+                            -yaw.sin() * pitch.cos(),
+                            pitch.sin(),
+                            -yaw.cos() * pitch.cos(),
+                        );
+                        if let Some((bp, br)) = pose(&g.world, b) {
+                            gap = gap.max((bp + br * p.pinch).distance(eye + look * p.hold));
+                        }
+                    }
+                    None if let_go.is_none() => let_go = Some((secs, truck)),
+                    None => {}
                 }
                 if truck > 10.0 {
                     moving += 1;
@@ -1443,7 +1344,7 @@ mod in_game {
                 }
             }
             let you = match g.players[0].mode {
-                Mode::Walk => g.players[0].vel.with_y(0.0).length() * 3.6,
+                Mode::Walk => your_speed(&g).with_y(0.0).length() * 3.6,
                 _ => f32::NAN,
             };
             Off {
@@ -1451,82 +1352,94 @@ mod in_game {
                 let_go,
                 you,
                 truck,
-                stretch,
+                gap,
                 ground: grounded as f32 / moving.max(1) as f32,
                 top,
                 on_foot: matches!(g.players[0].mode, Mode::Walk),
                 fastest,
+                swing_along: last.iter().fold((f32::MIN, f32::MAX), |(hi, lo), e| {
+                    (hi.max(e.0), lo.min(e.0))
+                }),
+                swing_side: last.iter().map(|e| e.1).fold(f32::MIN, f32::max)
+                    - last.iter().map(|e| e.1).fold(f32::MAX, f32::min),
             }
         }
 
-        fn drive_offs(model: &str) {
-            let mut lines = Vec::new();
-            for kmh in [30.0, 60.0, 100.0] {
-                let alone = drive_off(model, kmh, None);
-                lines.push(format!(
-                    "LINE drive-off {model} to {kmh} km/h alone: there in {}, at most {:.1} km/h",
-                    alone
-                        .to_speed
-                        .map_or("never (40 s)".into(), |t| format!("{t:.1} s")),
-                    alone.fastest
-                ));
-                for start in [Start::Standing, Start::Running, Start::Air] {
-                    let r = drive_off(model, kmh, Some(start));
-                    lines.push(format!(
-                        "LINE drive-off {model} to {kmh} km/h, you {start:?}: it got there in {} (at most {:.1} km/h); the line {}; at the end you {:.1} km/h, it {:.1}; stretched at most {:.2} m past its length; on the ground {:.0}% of the time it moved; your feet at most {:.2} m up; on foot {}",
-                        r.to_speed.map_or("never (40 s)".into(), |t| format!("{t:.1} s")),
-                        r.fastest,
-                        r.let_go.map_or("held".into(), |(t, v)| format!(
-                            "let go at {t:.2} s, it at {v:.1} km/h"
-                        )),
-                        r.you,
-                        r.truck,
-                        r.stretch,
-                        r.ground * 100.0,
-                        r.top,
-                        r.on_foot
-                    ));
+        fn said_off(model: &str, kmh: f32, start: Option<Start>, r: &Off) -> String {
+            format!(
+                "HEAVY drive-off {model} to {kmh} km/h, you {start:?}: there in {} (at most {:.1} km/h); the wand {}; at the end you {:.1} km/h, it {:.1}; its point at most {:.2} m from where the wand wanted it; on the ground {:.0}% of the time it moved; your feet at most {:.2} m up; on foot {}{}",
+                r.to_speed
+                    .map_or("never (40 s)".into(), |t| format!("{t:.1} s")),
+                r.fastest,
+                r.let_go.map_or("held".into(), |(t, v)| format!(
+                    "let go at {t:.2} s, it at {v:.1} km/h"
+                )),
+                r.you,
+                r.truck,
+                r.gap,
+                r.ground * 100.0,
+                r.top,
+                r.on_foot,
+                if r.swing_side.is_finite() {
+                    format!(
+                        "; the last 4 s your speed along its way from {:.1} to {:.1} km/h against its, {:.2} m side to side",
+                        r.swing_along.1, r.swing_along.0, r.swing_side
+                    )
+                } else {
+                    String::new()
                 }
-            }
-            for l in &lines {
-                eprintln!("{l}");
+            )
+        }
+
+        #[test]
+        #[ignore = "slow: ten drives of up to 40 s; cargo test drives_off -- --ignored --nocapture"]
+        fn trucks_drive_off_with_you_holding_on() {
+            for (model, kmh, start) in [
+                ("dually", 60.0, None),
+                ("dually", 60.0, Some(Start::Standing)),
+                ("dually", 100.0, None),
+                ("dually", 100.0, Some(Start::Standing)),
+                ("cyber", 60.0, None),
+                ("cyber", 60.0, Some(Start::Standing)),
+                ("cyber", 100.0, None),
+                ("cyber", 100.0, Some(Start::Standing)),
+                ("cyber", 100.0, Some(Start::Running)),
+                ("cyber", 100.0, Some(Start::Air)),
+            ] {
+                let r = drive_off(model, kmh, start);
+                eprintln!("{}", said_off(model, kmh, start, &r));
             }
         }
 
         #[test]
-        #[ignore = "slow: twelve drives of up to 40 s; cargo test drives_off -- --ignored --nocapture"]
-        fn the_dually_drives_off_with_you_on_its_line() {
-            drive_offs("dually");
+        #[ignore = "slow: four drives of up to 40 s; cargo test the_swing -- --ignored --nocapture"]
+        fn the_swing_behind_a_truck() {
+            for (model, kmh) in [
+                ("cyber", 60.0),
+                ("cyber", 100.0),
+                ("dually", 60.0),
+                ("dually", 100.0),
+            ] {
+                let r = drive_off(model, kmh, Some(Start::Standing));
+                eprintln!("{}", said_off(model, kmh, Some(Start::Standing), &r));
+            }
         }
 
-        #[test]
-        #[ignore = "slow: twelve drives of up to 40 s; cargo test drives_off -- --ignored --nocapture"]
-        fn the_cyber_truck_drives_off_with_you_on_its_line() {
-            drive_offs("cyber");
-        }
-
-        /// The cyber truck driving off to 60 km/h with you standing on its line: it drags you
-        /// along the ground, going as fast as it goes.
+        /// The cyber truck driving off to 60 km/h with you holding its tail: it drags you along
+        /// the ground, going as fast as it goes.
         #[test]
         fn a_truck_driving_off_drags_you() {
             let r = drive_off("cyber", 60.0, Some(Start::Standing));
-            eprintln!(
-                "LINE the cyber truck off to 60 km/h, you standing: there in {:?} s; let go {:?}; at the end you {:.1} km/h, it {:.1}; on the ground {:.0}% of the time it moved",
-                r.to_speed,
-                r.let_go,
-                r.you,
-                r.truck,
-                r.ground * 100.0
-            );
+            eprintln!("{}", said_off("cyber", 60.0, Some(Start::Standing), &r));
             assert!(r.to_speed.is_some() && r.let_go.is_none() && r.on_foot);
             assert!((r.you - r.truck).abs() < 2.0 && r.ground > 0.9);
         }
 
-        /// Newton's third law: a line on the dually standing in neutral, no brake, reeled in
-        /// 10 notches over 0.67 s: how far it rolls toward you in 3 s, against the same left
-        /// alone.
+        /// Newton's third law sideways: the dually standing in neutral, no brake, held by its
+        /// tail and reeled in 10 notches over 0.67 s: how far it rolls toward you in 3 s,
+        /// against the same left alone, and how far you go toward it.
         #[test]
-        fn what_pulls_you_pulls_it_back() {
+        fn you_and_a_heavy_thing_move_each_other() {
             let mut rolled = Vec::new();
             for pull in [false, true] {
                 let (mut g, slot, tail) = truck_world("dually", 8.0);
@@ -1534,10 +1447,10 @@ mod in_game {
                 let chassis = g.vehs[slot].built.chassis;
                 let z0 = pose(&g.world, chassis).expect("it").0.z;
                 if pull {
-                    let (line, _) = press_at(&mut g, tail);
-                    assert!(line.is_some());
+                    let (_, held, _) = press_at(&mut g, tail);
+                    assert!(held.is_some());
                 }
-                let (mut fastest, mut you) = (0.0f32, 0.0f32);
+                let (mut fastest, mut you, mut quickest) = (0.0f32, 0.0f32, 0.0f32);
                 let f0 = feet(&g);
                 for t in 0..180 {
                     if pull && t < 40 && t % 4 == 0 {
@@ -1551,52 +1464,26 @@ mod in_game {
                         .map_or(0.0, |b| -b.linear_velocity().z);
                     fastest = fastest.max(v);
                     you = you.max((feet(&g) - f0).z);
+                    quickest = quickest.max(g.players[0].vel.length());
                 }
                 let z1 = pose(&g.world, chassis).expect("it").0.z;
-                rolled.push((z0 - z1, fastest, you));
+                rolled.push((z0 - z1, fastest, you, quickest));
             }
             eprintln!(
-                "LINE third law: the dually in neutral, 10 notches in on a line to its tail: it rolled {:.3} m toward you in 3 s, at most {:.3} m/s (left alone {:.3} m, {:.3} m/s); you went {:.2} m toward it",
-                rolled[1].0, rolled[1].1, rolled[0].0, rolled[0].1, rolled[1].2
+                "HEAVY moving each other: the dually in neutral held by its tail, 10 notches in: it rolled {:.3} m toward you in 3 s, at most {:.3} m/s (left alone {:.3} m); you went {:.2} m toward it, at most {:.2} m/s",
+                rolled[1].0, rolled[1].1, rolled[0].0, rolled[1].2, rolled[1].3
             );
             assert!(rolled[1].0 > rolled[0].0 + 0.01, "the truck felt nothing");
+            assert!(rolled[1].2 > rolled[1].0, "you moved less than it");
         }
 
-        /// A line on a truck lets go as any line does: the button, another tool, a car; and the
-        /// truck taken out of the world; on the spider, the spider put somewhere else. While it
-        /// holds, every snapshot has where it holds now.
+        /// The hold on a heavy thing lets go as any hold does: the button, another tool, a car;
+        /// the truck taken out of the world; the spider put somewhere else.
         #[test]
-        fn a_line_on_a_thing_lets_go_as_any_line_does() {
-            let (mut g, slot, tail) = truck_world("dually", 6.0);
+        fn a_heavy_hold_lets_go_as_any_hold_does() {
+            let (mut g, slot, _) = truck_world("dually", 6.0);
             let chassis = g.vehs[slot].built.chassis;
             let mut gone = Vec::new();
-            // the snapshot's point goes with the truck
-            let (line, _) = press_at(&mut g, tail);
-            let at0 = line.expect("a line").at;
-            g.set_gear(slot, 1);
-            for _ in 0..60 {
-                drive(&mut g, slot, 20.0);
-                g.step();
-            }
-            let id = g.players[0].id as u16;
-            let now = g.players[0].line.expect("held").point(&g.world);
-            let (pos, rot) = pose(&g.world, chassis).expect("it");
-            let local = g.players[0].line.and_then(|l| l.on).expect("on it").local;
-            let sent = line_sent(&g.snapshot(true));
-            eprintln!(
-                "LINE on a truck driven 1 s: the snapshot's point {:?}, the truck's point now {:?} ({:.2} m from where it took hold)",
-                sent.map(|s| s.1),
-                pos + rot * local,
-                now.distance(at0)
-            );
-            assert_eq!(sent.map(|s| s.0), Some(id));
-            assert!(sent.is_some_and(|s| s.1.distance(pos + rot * local) < 1e-3));
-            assert!(now.distance(at0) > 1.0, "the point stayed");
-            g.players[1].input.f = -1.0;
-            for _ in 0..120 {
-                g.step();
-            }
-            g.players[1].input.f = 0.0;
             let tail_now = |g: &Game| {
                 let (_, r) = pose(&g.world, chassis).expect("it");
                 middle(g, slot) - r * Vec3::Z * 2.0
@@ -1606,24 +1493,23 @@ mod in_game {
             press_at(&mut g, t);
             g.players[0].input.grab = false;
             g.step();
-            gone.push(("the button let go", g.players[0].line.is_none()));
+            gone.push(("the button let go", g.players[0].held.is_none()));
             // another tool
             let t = tail_now(&g);
             press_at(&mut g, t);
             g.players[0].input.slot = 1;
             g.step();
-            gone.push(("the hands taken", g.players[0].line.is_none()));
+            gone.push(("the hands taken", g.players[0].held.is_none()));
             g.players[0].input.slot = 3;
             g.step();
-            // the truck taken out of the world
+            // the truck taken out of the world (nobody in it)
             let t = tail_now(&g);
-            let held = press_at(&mut g, t).0.is_some();
-            // (out of it first: a car is taken out with nobody in it)
+            let held = press_at(&mut g, t).1.is_some();
             g.exit_vehicle(1);
             g.step();
             g.despawn_vehicle(slot);
             g.step();
-            gone.push(("the truck taken out", held && g.players[0].line.is_none()));
+            gone.push(("the truck taken out", held && g.players[0].held.is_none()));
             // the spider, put 50 m off
             let f = feet(&g);
             g.spawn_spider(f + Vec3::new(0.0, 0.0, 8.0), std::f32::consts::PI)
@@ -1635,11 +1521,11 @@ mod in_game {
             }
             let torso = g.spiders[i].spider.torso;
             let t = pose(&g.world, torso).expect("it").0;
-            let held = press_at(&mut g, t).0.is_some();
+            let held = press_at(&mut g, t).1.is_some();
             for _ in 0..30 {
                 g.step();
             }
-            let held_on = g.players[0].line.is_some();
+            let held_on = g.players[0].held.is_some();
             let parts: Vec<_> = [g.spiders[i].spider.torso, g.spiders[i].spider.abdomen]
                 .into_iter()
                 .chain(g.spiders[i].spider.segments.iter().copied())
@@ -1658,7 +1544,7 @@ mod in_game {
             g.step();
             gone.push((
                 "the spider put 50 m off",
-                held && held_on && g.players[0].line.is_none(),
+                held && held_on && g.players[0].held.is_none(),
             ));
             // into a car
             let car = place(&mut g, "cyber", f + Vec3::new(4.0, 0.0, 0.0), 0.0);
@@ -1666,12 +1552,13 @@ mod in_game {
                 g.step();
             }
             let c = middle(&g, car);
-            let held = press_at(&mut g, c).0.is_some();
+            let held = press_at(&mut g, c).1.is_some();
             g.enter_vehicle(0, car).expect("in");
             g.step();
-            gone.push(("getting into it", held && g.players[0].line.is_none()));
+            gone.push(("getting into it", held && g.players[0].held.is_none()));
+            // and a right click lets go of it without a fling
             eprintln!(
-                "LINE on a thing, let go by: {}",
+                "HEAVY a hold on a truck, let go by: {}",
                 gone.iter()
                     .map(|(w, ok)| format!("{w} {ok}"))
                     .collect::<Vec<_>>()
@@ -1679,11 +1566,509 @@ mod in_game {
             );
             assert!(gone.iter().all(|g| g.1), "{gone:?}");
         }
+
+        /// What righting a truck did: when it first stood (its up within 25 degrees of up), its
+        /// up at the end (1 is upright, -1 upside down), its middle's highest over where it
+        /// lay (m), its fastest turn (degrees a second), and you: your fastest (m/s), how far
+        /// you went toward it (m), the share of the time on the ground.
+        #[derive(Debug)]
+        struct Righting {
+            stood: Option<f32>,
+            up_end: f32,
+            /// Its up 2 s after you let go.
+            up_after: f32,
+            rose: f32,
+            spin: f32,
+            you_fastest: f32,
+            you_went: f32,
+            ground: f32,
+        }
+
+        /// The whole of vehicle `slot` (its chassis and the panels on it) turned by `q` about
+        /// its middle and set down at `at` (its middle), still.
+        fn set_turned(g: &mut Game, slot: usize, at: Vec3, q: Quat) {
+            let chassis = g.vehs[slot].built.chassis;
+            let (c, _) = pose(&g.world, chassis).expect("it");
+            let bodies: Vec<BodyId> = std::iter::once(chassis)
+                .chain(
+                    g.vehs[slot]
+                        .built
+                        .panels
+                        .iter()
+                        .filter(|p| p.weld.is_some())
+                        .map(|p| p.body),
+                )
+                .collect();
+            for b in bodies {
+                if let Some((p, r)) = pose(&g.world, b)
+                    && let Ok(mut m) = g.world.body_mut(b)
+                {
+                    let _ = m.set_position_and_rotation(
+                        v3(at + q * (p - c)),
+                        (q * r).into(),
+                        oxijolt::Activation::Activate,
+                    );
+                    let _ = m.set_linear_velocity(oxijolt::Vec3::ZERO);
+                    let _ = m.set_angular_velocity(oxijolt::Vec3::ZERO);
+                }
+            }
+        }
+
+        /// `model` laid at the open spot rolled `roll` degrees (90 on its side, 180 upside
+        /// down) and left 3 s; then up to `tries` times, while it does not stand: you 4 m off
+        /// its high side (the side its roof faces, or upside down its right), a press at the
+        /// point of that side a level look from there meets `grab` of the way up it (0 its
+        /// lowest, 1 its highest), the view
+        /// raised 0.4 rad a second for 1.5 s, held 4.5 s more, and let go.
+        fn right(model: &str, roll: f32, tries: usize, grab: f32) -> Vec<Righting> {
+            let (mut g, floor) = wand_world(&[]);
+            let slot = place(&mut g, model, floor + Vec3::new(0.0, 0.02, 30.0), 0.0);
+            for _ in 0..30 {
+                g.step();
+            }
+            set_turned(
+                &mut g,
+                slot,
+                floor + Vec3::new(0.0, 1.8, 12.0),
+                Quat::from_rotation_z(roll.to_radians()),
+            );
+            for _ in 0..180 {
+                g.step();
+            }
+            let chassis = g.vehs[slot].built.chassis;
+            let off = g.vehs[slot]
+                .built
+                .panels
+                .iter()
+                .filter(|p| p.weld.is_none())
+                .count();
+            eprintln!("HEAVY the {model} laid down rolled {roll} degrees: {off} pieces off it");
+            let mut all = Vec::new();
+            for _ in 0..tries {
+                let (_, r) = pose(&g.world, chassis).expect("it");
+                if (r * Vec3::Y).y > 25f32.to_radians().cos() {
+                    break;
+                }
+                let on_side = (r * Vec3::Y).y > -0.5;
+                let side = if on_side { r * Vec3::Y } else { r * Vec3::X };
+                let side = side.with_y(0.0).normalize_or_zero();
+                let mid = middle(&g, slot);
+                // its top over its high side
+                let ray = oxijolt::RayCast::new(
+                    v3(mid + side * 0.6 + Vec3::Y * 6.0),
+                    oxijolt::Vec3::new(0.0, -8.0, 0.0),
+                );
+                let top = g
+                    .world
+                    .cast_ray(&ray, &oxijolt::QueryFilter::new())
+                    .ok()
+                    .flatten()
+                    .map_or(mid.y + 1.0, |h| mid.y + 6.0 - 8.0 * h.fraction);
+                let stand = (mid + side * 4.0).with_y(floor.y);
+                let cid = g.players[0].character.expect("on foot");
+                g.world
+                    .character_mut(cid)
+                    .unwrap()
+                    .set_position(v3(stand + Vec3::Y * 0.05))
+                    .unwrap();
+                g.players[0].vel = Vec3::ZERO;
+                g.players[0].input.pitch = 0.0;
+                for _ in 0..20 {
+                    g.step();
+                }
+                // the highest point of its near side a level ray from you meets, from 0.3 m
+                // under its top down
+                let mine: Vec<BodyId> = std::iter::once(chassis)
+                    .chain(
+                        g.vehs[slot]
+                            .built
+                            .panels
+                            .iter()
+                            .filter(|p| p.weld.is_some())
+                            .map(|p| p.body),
+                    )
+                    .collect();
+                let high = (top - 0.3).max(mid.y + 1.6);
+                let met: Vec<Vec3> = (0..80)
+                    .map(|i| high - 0.05 * i as f32)
+                    .filter(|h| *h > floor.y + 0.3)
+                    .filter_map(|h| {
+                        let from = stand.with_y(h);
+                        let ray = oxijolt::RayCast::new(v3(from), (-side * 5.0).into());
+                        g.world
+                            .cast_ray(&ray, &oxijolt::QueryFilter::new())
+                            .ok()
+                            .flatten()
+                            .filter(|hit| mine.contains(&hit.body))
+                            .map(|hit| from - side * 5.0 * hit.fraction)
+                    })
+                    .collect();
+                let (lo, hi) = (met.last().expect("its side").y, met[0].y);
+                let want = lo + grab * (hi - lo);
+                let aim_at = *met.iter().find(|p| p.y <= want + 0.001).expect("its side");
+                let (_, held, heavy) = press_at(&mut g, aim_at);
+                assert!(
+                    held == Some(chassis) && heavy,
+                    "the {model} not held: {held:?} heavy {heavy}, aimed at {aim_at} from {} (top {top}), panels off {}",
+                    feet(&g),
+                    g.vehs[slot]
+                        .built
+                        .panels
+                        .iter()
+                        .filter(|p| p.weld.is_none())
+                        .count()
+                );
+                let (c0, _) = pose(&g.world, chassis).expect("it");
+                let f0 = feet(&g);
+                let mut out = Righting {
+                    stood: None,
+                    up_end: 0.0,
+                    up_after: 0.0,
+                    rose: 0.0,
+                    spin: 0.0,
+                    you_fastest: 0.0,
+                    you_went: 0.0,
+                    ground: 0.0,
+                };
+                let mut on = 0;
+                for t in 0..360 {
+                    if t < 90 {
+                        g.players[0].input.pitch += 0.4 * DT;
+                    }
+                    g.step();
+                    let (c, r) = pose(&g.world, chassis).expect("it");
+                    let up = (r * Vec3::Y).y;
+                    if out.stood.is_none() && up > 25f32.to_radians().cos() {
+                        out.stood = Some((t + 1) as f32 * DT);
+                    }
+                    out.up_end = up;
+                    out.rose = out.rose.max(c.y - c0.y);
+                    if let Ok(b) = g.world.body(chassis) {
+                        out.spin = out
+                            .spin
+                            .max(Vec3::from(b.angular_velocity()).length().to_degrees());
+                    }
+                    out.you_fastest = out.you_fastest.max(g.players[0].vel.length());
+                    out.you_went = out.you_went.max((f0 - feet(&g)).with_y(0.0).dot(side));
+                    let ground = g.players[0]
+                        .character
+                        .and_then(|c| g.world.character(c).ok())
+                        .is_some_and(|c| c.ground_state() == GroundState::OnGround);
+                    on += ground as usize;
+                }
+                out.ground = on as f32 / 360.0;
+                let_go(&mut g);
+                for _ in 0..120 {
+                    g.step();
+                }
+                out.up_after = pose(&g.world, chassis).map_or(f32::NAN, |(_, r)| (r * Vec3::Y).y);
+                all.push(out);
+            }
+            all
+        }
+
+        #[test]
+        fn righting_a_truck_on_its_side() {
+            let mut all = Vec::new();
+            for model in ["cyber", "dually"] {
+                let r = right(model, 90.0, 1, 0.9);
+                eprintln!("HEAVY righting the {model} from its side: {r:?}");
+                all.extend(r);
+            }
+            assert!(
+                all.iter().all(|r| r.stood.is_some() && r.up_after > 0.9),
+                "not righted"
+            );
+            assert!(all.iter().all(|r| r.rose < 2.0), "it flew");
+        }
+
+        #[test]
+        fn righting_a_truck_upside_down() {
+            for model in ["cyber", "dually"] {
+                for grab in [0.5, 0.75, 0.95] {
+                    let r = right(model, 180.0, 3, grab);
+                    eprintln!(
+                        "HEAVY righting the {model} from upside down, held {grab} of the way up its side: {r:?}"
+                    );
+                }
+            }
+        }
+
+        /// `model`, under the wand's lift, held by the middle of its side 6 m off, the view raised
+        /// 0.35 rad over 0.5 s, held 3 s: how far the held point rose (m).
+        fn lift(model: &str) -> f32 {
+            let mut g = Game::new(1987, &repo_root()).expect("a game");
+            let (tx, _rx) = mpsc::channel();
+            std::mem::forget(_rx);
+            g.join(tx);
+            g.players[0].wand = Some(crate::Tool::Beam);
+            g.players[0].slot = 3;
+            let spot = Vec3::new(-15.0, 0.0, 10.0);
+            let floor = spot.with_y(g.floor_at(spot.x, spot.z, 2.0));
+            let at = floor + Vec3::new(0.0, 0.02, 6.0);
+            let middle = if let Some(c) = g.beams.iter().position(|b| b.model == model) {
+                g.reset_beam(c, at, std::f32::consts::FRAC_PI_2);
+                for _ in 0..60 {
+                    g.step();
+                }
+                g.beams[c].body.frame().0 + Vec3::Y * 0.4
+            } else {
+                let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
+                let (m, group) = (g.vehs[slot].model, g.vehs[slot].group);
+                let mut file =
+                    gmat::vehicle::load(&repo_root().join(gmat::vehicle::model_path(m))).unwrap();
+                crate::tune(&mut file);
+                g.despawn_vehicle(slot);
+                let slot = g
+                    .spawn_vehicle(m, file, group, at, 90.0, false, None)
+                    .unwrap();
+                for _ in 0..60 {
+                    g.step();
+                }
+                let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+                p + r * Vec3::from(g.vehs[slot].file.chassis.centre_of_mass) + Vec3::Y * 0.2
+            };
+            let cid = g.players[0].character.unwrap();
+            g.world
+                .character_mut(cid)
+                .unwrap()
+                .set_position(v3(floor + Vec3::Y * 0.05))
+                .unwrap();
+            for _ in 0..20 {
+                g.step();
+            }
+            let eye = Vec3::from(g.world.character(cid).unwrap().position())
+                + Vec3::Y * (crate::HEIGHT - 0.18);
+            let d = middle - eye;
+            g.players[0].input.yaw = (-d.x).atan2(-d.z);
+            g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
+            g.step();
+            g.players[0].input.grab = true;
+            g.step();
+            let point = |g: &Game| -> Option<Vec3> {
+                if let Some((c, grip)) = g.players[0].grip.clone() {
+                    return Some(g.beams[c].body.grip_at(&grip).0);
+                }
+                let b = g.players[0].held?;
+                let (p, r) = pose(&g.world, b)?;
+                Some(p + r * g.players[0].pinch)
+            };
+            let p0 = point(&g).expect("held");
+            let mut top = 0.0f32;
+            for t in 0..210 {
+                if t < 30 {
+                    g.players[0].input.pitch += 0.35 / 30.0;
+                }
+                g.step();
+                if let Some(p) = point(&g) {
+                    top = top.max(p.y - p0.y);
+                }
+            }
+            top
+        }
+
+        #[test]
+        fn the_wand_on_cars_under_its_lift_is_as_it_was() {
+            let (sedan, jeep4) = (lift("sedan"), lift("jeep4"));
+            eprintln!(
+                "HEAVY under the lift: held by its side and the view raised 0.35 rad: the sedan's point rose {sedan:.3} m, the jeep4's {jeep4:.3} m"
+            );
+            assert!(sedan > 1.0 && jeep4 > 1.0, "not lifted");
+        }
+
+        /// How a held thing feels (D-62): how fast it follows the view raised 0.35 rad over
+        /// 0.5 s (the held point's rise at 0.5 s and 1 s, when it first came within 10% of
+        /// the rise the wand asks, and how far under where the wand wants it it hangs after 3
+        /// s), and your pace held to the side, back and ahead, 2 s each, while you hold it
+        /// (m/s).
+        #[derive(Debug)]
+        struct Feel {
+            rise_half: f32,
+            rise_one: f32,
+            within: Option<f32>,
+            sag: f32,
+            pace: f32,
+            /// Your pace held back (away from it, pulling it after you) and ahead, 2 s each.
+            back: f32,
+            ahead: f32,
+        }
+
+        /// `what` (a crate, the sedan, the v4 jeep, the spider) set 6 m south of you, held by
+        /// the wand at its middle.
+        fn feel(what: &str) -> Feel {
+            let (mut g, floor) = wand_world(&[]);
+            let at = floor + Vec3::new(0.0, 0.02, 6.0);
+            let middle_at = match what {
+                "crate" => {
+                    let i = g
+                        .objs
+                        .iter()
+                        .position(|o| o.alive && o.mat == "wood")
+                        .expect("a crate");
+                    let body = g.objs[i].body.expect("its body");
+                    if let Ok(mut b) = g.world.body_mut(body) {
+                        let _ =
+                            b.set_position(v3(at + Vec3::Y * 0.5), oxijolt::Activation::Activate);
+                    }
+                    for _ in 0..60 {
+                        g.step();
+                    }
+                    pose(&g.world, body).expect("the crate").0
+                }
+                "spider" => {
+                    g.spawn_spider(at, std::f32::consts::PI).expect("a spider");
+                    g.spiders[0].told = Some((Vec3::NEG_Z, 0.0));
+                    for _ in 0..60 {
+                        g.step();
+                    }
+                    pose(&g.world, g.spiders[0].spider.torso).expect("it").0
+                }
+                "jeep4" => {
+                    let c = g
+                        .beams
+                        .iter()
+                        .position(|b| b.model == "jeep4")
+                        .expect("one");
+                    g.reset_beam(c, at, std::f32::consts::FRAC_PI_2);
+                    for _ in 0..60 {
+                        g.step();
+                    }
+                    g.beams[c].body.frame().0 + Vec3::Y * 0.4
+                }
+                model => {
+                    let slot = place(&mut g, model, at, 90.0);
+                    for _ in 0..60 {
+                        g.step();
+                    }
+                    middle(&g, slot) + Vec3::Y * 0.2
+                }
+            };
+            let (_, held, _) = press_at(&mut g, middle_at);
+            assert!(
+                held.is_some() || g.players[0].grip.is_some(),
+                "{what} not held"
+            );
+            for _ in 0..30 {
+                g.step();
+            }
+            let point = |g: &Game| -> Option<Vec3> {
+                if let Some((c, grip)) = g.players[0].grip.clone() {
+                    return Some(g.beams[c].body.grip_at(&grip).0);
+                }
+                let b = g.players[0].held?;
+                let (p, r) = pose(&g.world, b)?;
+                Some(p + r * g.players[0].pinch)
+            };
+            let target = |g: &Game| {
+                let p = &g.players[0];
+                let eye = feet(g) + Vec3::Y * (crate::HEIGHT - 0.18);
+                let (yaw, pitch) = (p.input.yaw, p.input.pitch);
+                eye + Vec3::new(
+                    -yaw.sin() * pitch.cos(),
+                    pitch.sin(),
+                    -yaw.cos() * pitch.cos(),
+                ) * p.hold
+            };
+            let (p0, t0) = (point(&g).expect("held"), target(&g));
+            let mut f = Feel {
+                rise_half: 0.0,
+                rise_one: 0.0,
+                within: None,
+                sag: 0.0,
+                pace: 0.0,
+                back: 0.0,
+                ahead: 0.0,
+            };
+            for t in 0..180 {
+                if t < 30 {
+                    g.players[0].input.pitch += 0.35 / 30.0;
+                }
+                g.step();
+                let (p, tg) = (point(&g).unwrap_or(p0), target(&g));
+                let (rise, asked) = (p.y - p0.y, tg.y - t0.y);
+                if t == 29 {
+                    f.rise_half = rise;
+                }
+                if t == 59 {
+                    f.rise_one = rise;
+                }
+                if f.within.is_none() && t >= 29 && rise >= 0.9 * asked {
+                    f.within = Some((t + 1) as f32 * DT);
+                }
+                f.sag = tg.y - p.y;
+            }
+            // to the side 2 s, still holding it
+            for _ in 0..120 {
+                g.players[0].input.s = 1.0;
+                g.step();
+            }
+            f.pace = g.players[0].vel.with_y(0.0).length();
+            g.players[0].input.s = 0.0;
+            for fw in [-1.0, 1.0] {
+                for _ in 0..120 {
+                    g.players[0].input.f = fw;
+                    g.step();
+                }
+                let v = g.players[0].vel.with_y(0.0).length();
+                if fw < 0.0 {
+                    f.back = v;
+                } else {
+                    f.ahead = v;
+                }
+            }
+            g.players[0].input.f = 0.0;
+            f
+        }
+
+        #[test]
+        fn how_a_held_thing_feels() {
+            let mut all = Vec::new();
+            for what in ["crate", "sedan", "jeep4", "spider"] {
+                let f = feel(what);
+                eprintln!("HEAVY feel, {what}: {f:?}");
+                all.push(f);
+            }
+            assert!(
+                all.iter().take(3).all(|f| f.within.is_some()),
+                "a light thing did not follow"
+            );
+        }
+
+        /// The spider (2,000 kg) held by its body, the view raised 0.4 rad a second for 1.5 s,
+        /// held 3 s more: how high its body went.
+        #[test]
+        fn holding_the_spider() {
+            let (mut g, floor) = wand_world(&[]);
+            g.spawn_spider(floor + Vec3::new(0.0, 0.0, 8.0), std::f32::consts::PI)
+                .expect("a spider");
+            g.spiders[0].told = Some((Vec3::NEG_Z, 0.0));
+            for _ in 0..60 {
+                g.step();
+            }
+            let torso = g.spiders[0].spider.torso;
+            let t0 = pose(&g.world, torso).expect("it").0;
+            let (_, held, heavy) = press_at(&mut g, t0);
+            let f0 = feet(&g);
+            let (mut top, mut you) = (0.0f32, 0.0f32);
+            for t in 0..270 {
+                if t < 90 {
+                    g.players[0].input.pitch += 0.4 * DT;
+                }
+                g.step();
+                let p = pose(&g.world, torso).expect("it").0;
+                top = top.max(p.y - t0.y);
+                you = you.max((feet(&g) - f0).with_y(0.0).length());
+            }
+            eprintln!(
+                "HEAVY the spider held by its body (held {}, too heavy {heavy}), the view raised: its body rose at most {top:.2} m; you moved {you:.2} m; still held {}",
+                held == Some(torso),
+                g.players[0].held.is_some()
+            );
+        }
     }
 
     /// The line as a rope or the hybrid against the rod (D-58).
     mod kinds {
-        use super::heavy::{Start, drive_off_as};
         use super::{
             Kind, Launch, Swing, aim, ceiling_hang, feet, floor_launch, wall_swing, wand_world_as,
         };
@@ -1969,10 +2354,9 @@ mod in_game {
             )
         }
 
-        /// D-50's table for each kind, the line slack under a ceiling, and a truck driving
-        /// off with you on it.
+        /// D-50's table for each kind, and the line slack under a ceiling.
         #[test]
-        #[ignore = "slow: D-50's scenes three times and four drives; cargo test three_ways -- --ignored --nocapture"]
+        #[ignore = "slow: D-50's scenes three times; cargo test three_ways -- --ignored --nocapture"]
         fn the_line_three_ways() {
             for kind in [Kind::Rod, Kind::Rope, Kind::Hybrid] {
                 let l = floor_launch(kind);
@@ -1990,19 +2374,6 @@ mod in_game {
                     s[0], s[1], s[2], s[3], s[4]
                 );
                 eprintln!("{}", said_swing(kind, &free, &pumped));
-                for model in ["cyber", "dually"] {
-                    let r = drive_off_as(model, 60.0, Some(Start::Standing), kind);
-                    eprintln!(
-                        "LINE {kind:?} {model} off to 60 km/h, you standing: there in {:?} s (at most {:.1} km/h); let go {:?}; at the end you {:.1} km/h, it {:.1}; stretched at most {:.2} m; on the ground {:.0}%",
-                        r.to_speed,
-                        r.fastest,
-                        r.let_go,
-                        r.you,
-                        r.truck,
-                        r.stretch,
-                        r.ground * 100.0
-                    );
-                }
             }
         }
     }

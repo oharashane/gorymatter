@@ -1027,3 +1027,47 @@ fn jeep4_look_dump() {
     )
     .expect("written");
 }
+
+/// Each wheel's toe, degrees: its rolling direction against the frame's nose on the ground,
+/// positive toward the car's left (front left, front right, rear left, rear right).
+fn toe(j: &BeamBody) -> Vec<f32> {
+    let (_, r) = j.frame();
+    let nose = (r * Vec3::Z).with_y(0.0);
+    (0..j.wheels.len())
+        .map(|i| {
+            let (_, _, fwd) = j.wheel_axes(i);
+            let a = fwd.with_y(0.0);
+            nose.cross(a).y.atan2(nose.dot(a)).to_degrees()
+        })
+        .collect()
+}
+
+/// D-60: the hubs braced off their axles' lines. Hung on the line alone, a hub's outer point
+/// rose and swung along the car under its tyre's load, and both jeeps stood with their front
+/// wheels toed in about 5° and their rear out about 4.5°, scrubbing on a straight line and
+/// turning themselves at speed. Standing, and after 8 s of full throttle in a straight line,
+/// every wheel within a degree of straight.
+#[test]
+fn jeep4_wheels_stand_straight() {
+    for (tag, build) in BOTH {
+        let (mut w, _) = world();
+        let mut j = settled(build, &mut w, Vec3::new(0.0, 0.0, -250.0), 0.0);
+        let standing = toe(&j);
+        let mut kmh = 0.0f32;
+        for _ in 0..480 {
+            j.set_controls(Controls {
+                throttle: 1.0,
+                ..Default::default()
+            });
+            run(&mut j, &mut w, 1);
+            kmh = j.forward_speed() * 3.6;
+        }
+        let driving = toe(&j);
+        println!(
+            "{tag} toe standing {standing:.2?}, after 8 s of full throttle ({kmh:.0} km/h) {driving:.2?}"
+        );
+        for t in standing.iter().chain(&driving) {
+            assert!(t.abs() < 1.0, "{tag}: a wheel toed {t:.2}°");
+        }
+    }
+}

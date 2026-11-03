@@ -16,7 +16,14 @@ about = "A lifted crew-cab dually: about 4,060 kg, a diesel of 560 N·m (1,008 i
 [chassis]
 size = [1.1, 0.3, 6.4]           # the frame, full extents, metres (its top at y = 0.15, its ends at z = ±3.2)
 mass = 2900
-centre_of_mass = [0, 0.0, 0.2]   # forward, with the engine and the plow
+# forward, with the engine and the plow; and down, below the frame's middle (D-60, the owner:
+# "cyberstruck and duallie need lower centers of gravity"): the chassis's mass is the frame
+# and all that hangs from it, the axles, the six wheels, the transfer case, the tank, and
+# Jolt's wheels weigh nothing, so what hangs below the frame is here. It was [0, 0.0, 0.2]:
+# the whole truck's centre of mass 0.809 m up, standing; now 0.761. At -0.2 (0.709 m) the
+# plow's push, then above its centre of mass, lifted its nose and a front wheel climbed onto
+# a sedan down D-53's street at 40 km/h
+centre_of_mass = [0, -0.1, 0.2]
 colour = "dark"
 
 [wheels]
