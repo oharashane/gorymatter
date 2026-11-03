@@ -44,7 +44,7 @@ pub const OBS_LEN: usize = 1 + 3 + 3 + 3 + JOINTS + JOINTS + 3 + LEGS + JOINTS;
 pub const TRACK_OBS_LEN: usize = OBS_LEN + GAIT_OBS;
 
 pub const CEPH_HALF: Vec3 = Vec3::new(0.33, 0.16, 0.38);
-const ABD_HALF: Vec3 = Vec3::new(0.38, 0.28, 0.48);
+pub const ABD_HALF: Vec3 = Vec3::new(0.38, 0.28, 0.48);
 const ABD_AT: Vec3 = Vec3::new(0.0, 0.08, -0.86);
 const HIP_X: f32 = 0.33;
 const HIP_Z: [f32; 4] = [0.30, 0.12, -0.06, -0.24];
@@ -207,6 +207,24 @@ impl Build {
     /// Its whole mass, kg.
     pub fn mass(&self) -> f32 {
         self.ceph_mass + self.abd_mass + LEGS as f32 * (self.coxa.2 + self.femur.2 + self.tibia.2)
+    }
+
+    /// The same spider `k` times as heavy, every part of it, and every motor `k` times as
+    /// strong (its spring, its damping and its torque): under gravity every acceleration of it
+    /// is as before, so it walks as it did (a policy sees the same), and whatever meets it
+    /// meets `k` times the mass (D-51, the town's spider).
+    pub fn heavier(mut self, k: f32) -> Build {
+        self.ceph_mass *= k;
+        self.abd_mass *= k;
+        self.coxa.2 *= k;
+        self.femur.2 *= k;
+        self.tibia.2 *= k;
+        for j in 0..3 {
+            self.torques[j] *= k;
+            self.stiff[j] *= k;
+            self.damp[j] *= k;
+        }
+        self
     }
 }
 
@@ -394,6 +412,25 @@ impl Spider {
             };
             if let Ok(mut c) = world.constraint_mut(j.id) {
                 let _ = c.set_target_angle(j.mid + a * j.half);
+            }
+        }
+    }
+
+    /// Every motor off: the legs fold where its weight and what they lie on put them (dead,
+    /// D-51).
+    pub fn go_limp(&self, world: &mut PhysicsWorld) {
+        for j in &self.joints {
+            if let Ok(mut c) = world.constraint_mut(j.id) {
+                c.set_motor_state(MotorState::Off);
+            }
+        }
+    }
+
+    /// Every motor on again (after `go_limp`).
+    pub fn wake(&self, world: &mut PhysicsWorld) {
+        for j in &self.joints {
+            if let Ok(mut c) = world.constraint_mut(j.id) {
+                c.set_motor_state(MotorState::Position);
             }
         }
     }
@@ -1261,6 +1298,25 @@ mod tests {
             "{}",
             b.rest_height + foot
         );
+    }
+
+    #[test]
+    fn a_heavier_build_is_the_same_spider_scaled() {
+        // D-51: the town's spider, ten times the build gmgof's walk runs on, every motor as
+        // many times as strong; its shape and travel as they were
+        assert_eq!(Build::GAIT.heavier(1.0), Build::GAIT);
+        let (a, b) = (Build::GAIT, Build::GAIT.heavier(10.0));
+        assert!((b.mass() - 10.0 * a.mass()).abs() < 1e-3);
+        assert_eq!(
+            (b.name, b.limits, b.splay, b.steps),
+            (a.name, a.limits, a.splay, a.steps)
+        );
+        for j in 0..3 {
+            assert!((b.torques[j] - 10.0 * a.torques[j]).abs() < 1e-3);
+            assert!((b.stiff[j] - 10.0 * a.stiff[j]).abs() < 1e-2);
+            assert!((b.damp[j] - 10.0 * a.damp[j]).abs() < 1e-3);
+        }
+        assert_eq!(b.rest_foot(0), a.rest_foot(0));
     }
 
     #[test]

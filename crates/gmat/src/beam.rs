@@ -996,6 +996,17 @@ impl BeamBody {
         self.last_vel = v;
     }
 
+    /// The bodies of the world its points and edges pressed on in the last tick (static ones
+    /// too) and the impulse each press handed back to that body (N·s; once for each place it
+    /// was pressed). Jolt refuses one that would spin a light body past its fastest, and it is
+    /// lost (D-51: the spider's legs).
+    pub fn pushed(&self) -> impl Iterator<Item = (BodyId, Vec3)> + '_ {
+        self.touches
+            .iter()
+            .filter(|t| t.imp.length_squared() > 0.0)
+            .map(|t| (t.at.body, -t.imp))
+    }
+
     /// How well its engine runs, 0..1, as its [`EngineHurt`] reads it: the v3 jeep's whole
     /// until it is shoved `ENGINE_OK` m back from where it was built in its frame, dead at
     /// `ENGINE_DEAD` (shoved into the firewall).

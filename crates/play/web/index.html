@@ -1123,6 +1123,16 @@ const SOUNDS = {
   grab: (out, t) => { snarl(out, t, 1.0); },
   bite: (out, t) => { for (let i = 0; i < 3; i++) noise(out, t + i * 0.07, 0.12, 'bandpass', 1400, 3, 0.7); tone(out, t, 1.2, 'sawtooth', 520, 180, 0.12); },
   thrown: (out, t) => { noise(out, t, 0.3, 'lowpass', 400, 1, 0.7); tone(out, t, 0.3, 'sine', 80, 40, 0.5); },
+  // the spider run down (D-51): the thump of the hit, its shell cracking, a wet burst, and
+  // its shriek breaking off
+  splat: (out, t) => {
+    tone(out, t, 0.5, 'sine', 70, 28, 1.0);
+    noise(out, t, 0.6, 'lowpass', 600, 0.8, 0.9);
+    for (let i = 0; i < 9; i++) noise(out, t + 0.01 + i * 0.03 + Math.random() * 0.02, 0.04, 'bandpass', 2200 + Math.random() * 2500, 5, 0.45);
+    noise(out, t + 0.06, 1.0, 'bandpass', 420, 1.5, 0.4, 150);
+    tone(out, t + 0.03, 0.55, 'sawtooth', 1900, 600, 0.12);
+    tone(out, t + 0.05, 0.45, 'square', 2600, 900, 0.05);
+  },
   // run over: a wet burst, a crunch of bones, the thump of the hit
   gib: (out, t) => {
     tone(out, t, 0.35, 'sine', 90, 35, 0.9);
@@ -1590,6 +1600,15 @@ function onEvent(e) {
     burst(gore, e.at, 120, 3, null, 1, BLOOD_DARK, 2.4, 9.8, { size: 0.07, stain: true });
     burst(gore, e.at, 60, 4, [0, 1, 0], 1, [0.2, 0.26, 0.18], 1.6, 9.8, { size: 0.06 });
     if (near < 10) shake = Math.max(shake, 0.25);
+  }
+  if (e.k === 'splat') {
+    // the spider run down (D-51): its ichor along the hit, bits of its shell, dust
+    const s = Math.hypot(e.dir[0], e.dir[2]) || 1, d = [e.dir[0] / s, 0.6, e.dir[2] / s];
+    burst(gore, e.at, 240, 6, d, 0.8, [0.42, 0.48, 0.08], 2.0, 9.8, { size: 0.06 });
+    burst(gore, e.at, 100, 2.5, null, 1, [0.2, 0.24, 0.03], 2.4, 9.8, { size: 0.08 });
+    burst(gore, e.at, 50, 4, [0, 1, 0], 1, [0.06, 0.05, 0.04], 1.6, 9.8, { size: 0.1 });
+    burst(gore, e.at, 30, 1.5, [0, 0.4, 0], 1, DUST, 1.4, 0.6, { size: 0.09, drag: 2 });
+    if (near < 12) shake = Math.max(shake, 0.35);
   }
   if (e.k === 'tear' && e.panel && e.panel.includes('windscreen')) burst(sparks, e.at, 90, 4, null, 1, [0.55, 0.75, 0.85], 0.9, 9.8, { size: 0.03 });
   else if (e.k === 'tear') burst(sparks, e.at, 60, 6.5, null, 1, SPARK, 0.6, 6, { size: 0.035 });

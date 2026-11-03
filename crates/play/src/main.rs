@@ -4015,6 +4015,7 @@ impl Game {
             self.check_seat(slot);
         }
         self.run_over();
+        self.spider_hits();
         self.barrel_bursts();
         self.sheet_demo();
         self.beam_demo();
