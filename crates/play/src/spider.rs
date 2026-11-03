@@ -804,7 +804,7 @@ impl Game {
         for (k, i) in bitten {
             self.spiders[i].bitten += 1;
             println!("play: a spider bit player {}", self.players[k].id);
-            if let Err(e) = self.kill(k) {
+            if let Err(e) = self.kill(k, Cause::Creature) {
                 eprintln!("play: a spider's bite: {e}");
             }
         }
