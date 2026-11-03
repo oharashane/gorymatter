@@ -3505,3 +3505,64 @@ only want to track deaths (most =best): creature, car, gun, other".
 - **For the owner**: whether a car blown up by someone's gunfire should count as gun; whether
   unnamed players belong in the file. **Not yet**: gun deaths (the guns' work, when players can
   shoot each other).
+
+## D-73 — The lab is a wiki of the game, made from the repo; the replay player is one of its pages (2026-11-03)
+
+The owner: "also i want to grow the lab ui, to act as an interactive wikipedia and settings page
+for everything in the game / like where did err get all the models, how do's we train them, all
+the back story". This is the first phase, read-only; settings that change anything wait for his
+answer.
+
+- **What `/lab/` is now.** A wiki: a shell written by hand (`demo/wiki/index.html`: plain HTML,
+  CSS and script, nothing fetched from anywhere but the game server, light and dark, phone and
+  desktop) showing `demo/wiki/data.json`, which `cargo run --release -p lab --bin wiki` makes
+  from the repo. In it: every decision of this record as a page of its own, and all of them as a
+  timeline filtered by any word of their text; the READMEs and `docs/` as they are; a page for
+  each vehicle file (its keys, values and comments by section, and its panels); a page for each
+  body (its file, its row in `bodies/README.md`, its brain and what the brain's file says each
+  skill passed, its policies, its replays from the manifest); the game page's own help line and
+  tool names, read from the page; and twelve topic pages written in `demo/wiki/pages/*.wiki`:
+  the first page, the world, creatures, vehicles, weapons and tools, how we train, where
+  everything came from, the story so far, the back story, controls, settings and replays. A
+  search box looks through all of it. Each page lists the pages that link to it.
+- **True to the record by construction** (rule 6). On a topic page every quote names its
+  source, a decision or a file of the repo, and the generator checks the words stand there
+  (whitespace, backticks, asterisks and comment marks aside); every link must land on a page; a
+  number outside a quote is a problem. `-- --check` lists the problems and exits 1, and
+  `the_repo_s_wiki_has_no_problems` (`cargo test -p lab --bin wiki`) fails on any, so an edit to
+  a line a page quotes names the page to mend instead of leaving it stale. Decisions are linked
+  wherever a page or a source names one (not gmgof's: "gmgof D-209", "its D-92" stay text).
+- **Kept current.** `scripts/deploy.sh` makes it after the build, before the release; a failure
+  leaves the last one up and the deploy goes on. `data.json` is not committed. Every release's
+  `demo` is the repo's (D-33), so the build current serves the wiki of the last deploy.
+- **The replay player** is unchanged, at `/lab/player`; the wiki's Replays page shows it in a
+  frame, `#/replays/<scene>` opens a scene, and each body's page links its own. The server
+  serves `/lab/wiki/<file>` from `demo/wiki`, plain file names only, as everything else under
+  `/lab/`. The darkoak copy of the lab (`demo/publish-lab.sh`) is untouched. The hub's line for
+  the lab says what it is now.
+- **The back story.** Searched for: this record, the game page, the town's code, the first
+  prototype, the notes. There is a setting (D-15, D-18) and the names that came with places
+  (Dock Road, `KESSLER FREIGHT` over the warehouse, the East End Range, the shops' signs), and no
+  story: nothing says why the city died, why the dead walk, who anyone is, or what the town is
+  called. The page says so and lists three directions, marked as proposals and not canon, for
+  the owner to pick from or drop: the night the moon stopped; Kessler Freight; no written story.
+- **Settings**, read-only: what a player already has (the resolution on the pause screen, mouse
+  steering on M, the colour modes on Shift and a number, the name box, H), and the server's
+  tunables as their decisions give them, under "changing these from here: coming, needs
+  Shane". Nothing on the page changes the game. The game is reachable from outside, so whatever
+  phase two lets a page change must not be reachable from the public internet.
+- **Measured** (headless Chromium against a test server of this build on 127.0.0.1:8099):
+  108 pages, each drawn with its own title; 1,729 links on them, each to a page or to a scene
+  in the manifest; "cheeseburger" finds D-36 and Enter on "D-48" opens D-48; the timeline's
+  filter "spider" leaves 25 of 68; at 390 px wide no topic page is wider than the screen. The
+  wiki's own page asked nothing of any server but its own (the player in its frame still loads
+  Three.js and a font from the web, as it always has). The data is 751 kB (the server does not
+  compress it). This worktree has no replay binaries, so the player's frame drew its floor and
+  a 404 for the scene: the page, not the replays, was what was checked.
+- **Found, not changed**: the help line the game page shows while driving still says "F get
+  out"; since 3456f53 the page listens for E (the controls page says so).
+- **For the owner to feel**: whether the topics are the right ones and say enough; the
+  proposals on the back story page; which settings phase two should hold, and from where.
+- **Not yet**: settings that change anything; the filmed in-game scenarios (`demo/scenarios`,
+  on darkoak's lab page) are not in the wiki; the replay player's scenes are found from the
+  bodies' pages, not by the search.

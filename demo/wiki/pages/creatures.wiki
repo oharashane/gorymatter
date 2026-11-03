@@ -1,0 +1,62 @@
+title: Creatures
+nav: Creatures
+order: 20
+summary: Each zombie kind, the evil cyborg and the spider: their bodies, where the models came from, how they move, what trained them, how they die.
+
+## What a creature is
+
+Every creature is physics: "Characters are ragdolls on torque-limited motors" [file:AGENTS.md]. A humanoid is cut from an open model into the lab's fourteen parts, and "A body is fourteen rigid pieces, as the physics is: the model shows its joints when it bends" [D-11]. Torn off, the parts are the gibs.
+
+None of them plays an animation. Each walks by "reference motion with a learned correction" [D-10]: a recorded human walk is the target its motors chase, a policy trained on that one body corrects it, and "the legs that swing are the legs that carry the body" [D-10]. How that is trained is [[training|how we train]].
+
+A brain switches between skills, "one policy for each mode its brain switches between" [file:policies/city-zombie/brain.toml]: an idle, walks, a run, getting up from the back, the front or the side, and a crawl. Each body's page below shows its brain file and what each skill passed.
+
+The zombies as the owner first set them: "Zombies: slow shamblers, runners at moonset, crawlers, and they grab and bite." [D-18] And on losing limbs: "zombies can survive without limbs because they are undead, but humans can't, that makes more sense" [D-19].
+
+{{bodies}}
+
+## The city zombie
+
+[[body/city-zombie]]. The model is Male City Zombie by Rikindle3D, CC0 [file:bodies/README.md], cut with one texture over skin and clothes: "the skin texture on everything gives the flayed look" [file:bodies/README.md]. In the town it is drawn "a dim grey-green" [D-21].
+
+- **How it moves.** Its walks are recorded people from the CMU database, each given rounds of training up the town's kerb and taking over from its other skills. "City zombies are dealt three walks in turn" [D-55]. "One city zombie in ten runs at you when it is close" [D-63].
+- **How it hunts.** It is dangerous at its head: "a grab is measured from the zombie's head to the nearest point of you" [D-28], and its bite kills.
+- **Losing limbs.** "a city zombie that loses an arm crawls on the one-arm or armless crawl" [D-55]; one with no legs only crawls ([[body/city-zombie-no-legs]]).
+- **How it dies.** Run over: the owner asked that "hitting a zombie with a car going fast should basically gib the zombie" [D-21]. Thrown things: "A yeeted crate gibs a zombie" [D-29]. Shot: "its head comes off at a pistol round's 45 N·s (as before), a limb at 120 (a rifle round takes one, a pistol round does not), and all of it comes apart at 180" [D-66]. Stuck: "A zombie or a spider stuck 30 s while it hunts dies, whatever legs it has; idle, it lives" [D-61]. "The dead lie 10 s as zombies, then as remains." [D-24]
+
+## The strong zombie
+
+[[body/city-zombie-strong]]: the city zombie's file with stronger arms and trunk, its own body because the owner said "let's try a stronger zombie model as a new model so we can still keep some the existing stuff" [file:bodies/README.md]. It joined the horde in D-55: "two kinds, the strong zombie and the evil cyborg, each with a brain of its own" [D-55].
+
+## The Quake-style zombie
+
+[[body/lq-zombie]]: LibreQuake's zombie, BSD-3, exported from its Blender source by the owner and cut here [file:bodies/README.md]. "The Quake-style zombie joins the horde" [D-29]: "Two of the six in the horde, a quarter of those that climb out of the manholes." [D-29] Later it walks "two (its own and its 12_01 walker)" [D-55].
+
+## The evil cyborg
+
+[[body/evil-cyborg]]: Evil Cyborg by Irondust, CC0 [file:bodies/README.md], chosen when the owner asked for robots "something like terminator" [D-11]. He asked: "Let's see if we can add some robotic/mechanical gaits for the evil cyborg" [D-13], so its walk is a human capture edited stiff: "the 16_15 servo walk (the capture with its arms at a tenth, its trunk at 0.4, each pose held 0.1 s; 2026-10-27)" [file:policies/evil-cyborg/brain.toml]. Its brain has no crawl: "No side get-up, no crawl: legless, it lies." [file:policies/evil-cyborg/brain.toml]
+
+## The crawlers
+
+Cut bodies: the city zombie with parts removed, asked for by the owner "with one leg, and with no legs, or with one arm or no arms" [file:bodies/README.md]. A cut part stays in the skeleton, touches nothing and is not drawn. [[body/city-zombie-one-arm]], [[body/city-zombie-no-arms]], [[body/city-zombie-one-leg]] and [[body/city-zombie-no-legs]] each have a crawl of their own; the legless one's brain says "it only crawls" [file:policies/city-zombie-no-legs/brain.toml].
+
+## The spider
+
+[[body/spider]]. The design: "Huge spiders: car-sized hunters that climb anything, hate light and string webs." [D-18] It has no model: "Drawn as its bodies: the two body masses boxes, the legs capsules, near-black with rust at the hips." [D-38]
+
+- **How it walks.** Its first learned walk scrambled, and the owner missed gmgof's: "it lacks the beautiful walk of the old gmgof spider" [D-48]. So gmgof's walk is "what each leg's motors aim for" [D-48], "the alternating tetrapod (L1 R2 L3 R4, then R1 L2 R3 L4)" [D-48], with a small learned correction on top: "policies/spider/tetrapod.gmpl is share 0.12" [D-48].
+- **How it hunts.** "the nearest player within 50 m (on foot, or their car) is the way it is told" [D-38], and "A player on foot its cephalothorax touches, or within 0.6 m of its front, is bitten" [D-38].
+- **How heavy.** The owner: "the spider needs to be killable with a car at high speed i think but shrugs off bullets and crates. and should damage the car significantly" [D-51]. So "The town's spider is its build ten times as heavy, 2,000 kg" [D-51], every motor as much stronger, and it walks as trained.
+- **How it dies.** "Only its body kills the spider; a car at speed or the sword takes off a leg, and it walks on what it has" [D-57]: "Killed by a vehicle closing at 50 km/h or faster" [D-51] on its body. A kill shows "yellow-green ichor along the hit, bits of shell, the screen shaking within 12 m" [D-51]. "It lies AGAIN_AFTER 60 s; then it is gone and a new one stands on open ground at least 60 m from every player" [D-51]. Stuck, it dies as a zombie does [D-61].
+- **Not yet.** The record listed for it "hating light, webs, climbing" [D-48] as still to come.
+
+## You
+
+The players' body is "the LibreQuake Ranger (bodies/lq-player.gmbd, BSD-3, brought back), not physical while alive" [D-27] ([[body/lq-player]]). "One hit to the head or chest kills." [D-19] Hopping into other bodies waits: "Bodies to hop into (humans) wait: you start again when you die, for now." [D-20]
+
+## In the lab only
+
+- [[body/quake-zombie]]: id Software's own model from the Quake shareware, "for the lab and the demo only, never shipped" [file:bodies/README.md]. The owner: "i want to see the actual quake zombie model and animation, even if we're never use it" [file:bodies/README.md].
+- [[body/capsule]]: the lab's built-in humanoid, "the capsule man is the built-in default" [file:AGENTS.md]; his walkers are kept for reference.
+
+{{decisions D-10 D-11 D-13 D-18 D-19 D-24 D-28 D-29 D-38 D-48 D-51 D-55 D-57 D-61 D-63}}

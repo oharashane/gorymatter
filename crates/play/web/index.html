@@ -3523,7 +3523,7 @@ function render(dt) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
       // (an electric motor, D-52: no gears; the paddles pick drive or reverse)
       const ev = (vehicles[me.veh] || {}).model === 'cyber';
-      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + (ev ? ' · left click or R drive, right click or C reverse (stopped) · off the gas it slows itself' : ` · left click or R shift up, right click or C down, at any revs: past the red line it brakes; 7 s on the red line blows it (from first: neutral${bike ? '' : ', then reverse'})`) + ' · F get out';
+      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + (ev ? ' · left click or R drive, right click or C reverse (stopped) · off the gas it slows itself' : ` · left click or R shift up, right click or C down, at any revs: past the red line it brakes; 7 s on the red line blows it (from first: neutral${bike ? '' : ', then reverse'})`) + ' · E get out';
       keysEl.textContent = `W gas · S brake · ${bike ? steering.replace('steer', 'lean') : steering}${bike ? '' : ' · Space hand brake'}${(vehicles[me.veh] || {}).model === 'police' ? ' · L siren' : ''}`;
       // the gear you are in, always shown (W is the gas: in neutral it only revs, D-22)
       text = me.gear < 0 ? 'R · W backs up' : ev ? 'D' : me.gear === 0 ? 'N · W only revs: R or left click for first' : `gear ${me.gear}`;

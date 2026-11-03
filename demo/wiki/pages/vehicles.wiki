@@ -1,0 +1,45 @@
+title: Vehicles
+nav: Vehicles
+order: 30
+summary: Every car, truck and bike: its file's numbers, its quirks, and the two ways a car is built, rigid with crumpling panels or points and beams.
+
+"A vehicle is a text file: the chassis, four wheels on two axles (a bike's two, one behind the other; a dually's six), the engine and gearbox, and the panels." [file:vehicles/README.md] And "Nothing holds the vehicle upright or on course; it slides and rolls when the physics says so." [file:vehicles/README.md]
+
+## Two ways to build a car
+
+- **Rigid cars on Jolt.** Jolt's wheeled vehicle on a chassis, with panels as bodies of their own welded on: a weld tears when what it carries passes its rating, a crush mount gives at a steady force and stays crushed, a hinge bends and stays bent. Jolt's own soft bodies were left out: "they spring back (their rest lengths are fixed)" [D-25]. Each has a file in `vehicles/`, shown in full on its page.
+- **Beam cars.** The owner, on the v2 jeep: "the v2 jeep doesn't feel any different, head on collisions feel the same" [D-39], and "the goal isn't a full beamng car, but maybe a simplified 10-20% of one" [D-39]. So "The v3 is built the way BeamNG builds a car, about a tenth of one: 159 points and 718 beams, 1,108 kg" [D-39], on a solver of its own, and its beams bend past their force and keep the bend. The beam cars are code, not files: `gmat::beam`, the v4 in "its own file beam/jeep4.rs" [D-46].
+
+## In the car lot
+
+Each stands in a bay with a placard [D-41]; the placards' lines, from the lot's code:
+
+- **Jeep v1** [[vehicle/jeep]]: "one rigid body: its nose crushes, panels tear off" [file:crates/play/src/city/lot.rs]. The first vehicle file; the owner's word when it was proposed: "open top jeep sounds great" [D-14].
+- **Jeep v2** [[vehicle/jeep2]]: "a frame that bends, a sheet bonnet that folds" [file:crates/play/src/city/lot.rs]. Its bonnet is one sheet of metal points, a true soft body [D-32].
+- **Jeep v3**: "points and beams: it bends and stays bent" [file:crates/play/src/city/lot.rs]. The first beam car [D-39]; it meets itself, other beam cars, poles and people [D-40].
+- **Jeep v4**: "a ladder frame: its nose crumples, it drives off" [file:crates/play/src/city/lot.rs]. The plan the owner said yes to: "a ladder frame with the crumple kept to the first 40 cm or so (bumper and grille) and the engine protected" [D-46]. "The v4 tore no beam in any case." [D-46]
+- **Sedan** [[vehicle/sedan]]: "crumple zones front and back, doors that swing" [file:crates/play/src/city/lot.rs]. The town's abandoned cars made drivable; its bonnet folds into a peak when the grille is pushed back [D-25].
+- **Police car** [[vehicle/police]]: "the sedan, faster and tougher; L: its siren" [file:crates/play/src/city/lot.rs]. "320 N·m (the sedan's 220)" [D-30]; "the police car's lights and a wailing siren come on as you set off in it" [D-30]. The town's police car, wrecked and left, "is replaced: a new one stands on the nearest clear, level piece of street to the middle of the town" [D-31].
+- **Motorbike** [[vehicle/motorbike]]: "you lean it into turns; a crash throws you off" [file:crates/play/src/city/lot.rs]. The owner: "the motorcycle should be tippable, which is kinda crazy for a video game" [D-14]. Nothing holds it up: "only the rider (Built::ride, steering alone) keeps one up" [file:AGENTS.md].
+- **Cyber truck** [[vehicle/cyber]]: "one steel body; electric, all four wheels" [file:crates/play/src/city/lot.rs]. The owner asked for it with "no soft body, just steel unibody, no gears" [D-52].
+- **Dually** [[vehicle/dually]], in a bay of its own: "lifted diesel 4x4 on six tyres, a V-plow: clears a road" [file:crates/play/src/city/trucks.rs]. The owner: "i want a big lifted dualie with big tires" [D-53].
+
+The record keeps the older jeeps as they are: "The v2 and v3 jeeps stay as they are, for their history; nothing more is open on them." [D-49]
+
+## What happens to them
+
+- **Crumpling.** Noses and tails stand beyond the frame on crush mounts, so a wall shortens the car rather than stopping it dead [D-25]; the frame's ends bend and stay bent [D-27]; crushed metal stays crushed [D-32].
+- **Damage you can feel.** A crushed corner pushes its wheel back and toes it out, and a crushed engine loses power and smokes [D-25].
+- **A bonnet in the wind.** The owner: "if you have a damaged hood (crumpled blocking some of the view) then going over 40mph should have the hood disconnect and fly away" [D-45]. Built with the air's push on the folded bonnet, with no speed in any rule [D-45].
+- **Blowing up.** Rammed hard, or shot in the nose, a car blows up and its driver dies [D-30]. "Seven seconds on the red line blows the engine, and the blast kills those near it" [D-49]; the owner: "it should be easy to die in the game but easy to respawn as well" [D-49].
+- **Fixing.** The auto shop's repair bay makes a worn car new; its terminal builds a fresh one ([[world]]).
+
+## How they drive
+
+The owner's rule for every car: "W is the gas, S the brake; gears by hand, neutral revs" [D-42], so reverse is a gear you shift into ([[controls]]). Handling was set as cars are set up: "a turn ends in the front running wide, as cars are set up" [D-26]. The beam jeeps were made to "hold their line at speed" [D-60]. And "and all cars need headlights." [D-64]
+
+## The files
+
+{{vehicles}}
+
+{{decisions D-14 D-25 D-26 D-27 D-30 D-31 D-32 D-39 D-40 D-41 D-42 D-45 D-46 D-49 D-52 D-53 D-60 D-64}}
