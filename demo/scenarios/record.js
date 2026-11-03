@@ -241,6 +241,97 @@ const serverTime = () => (Date.now() - t0) / 1000;
     await stop();
     marks.bitten = bitten;
     marks.measured = bitten !== null ? `bitten ${bitten.toFixed(1)} s after the film begins` : `it did not bite within ${spec.max} s`;
+  } else if (spec.stage === 'zombie') {
+    // the first of the horde (PLAY_HORDE picks its kind and walk, D-55) comes for you down
+    // its street: you walk toward it until `stand` m off and wait, facing it; the camera
+    // beside it (or behind it, `chase`) from when it is `begin` m off for `max` s, or until
+    // it has been within reach of you for `after` s
+    const at = spec.zombie_at; // from the server's log
+    // (it has set off toward you while the page loaded: of the body parts within 8 m of where
+    // it stood, the largest set each within 0.6 m of another: a limb it lost lies apart)
+    const parts = await page.evaluate((at) => {
+      const flesh = [];
+      const n = window.__play.objs() * 3 + 2000;
+      for (let id = 0; id < n; id++) {
+        const p = window.__play.pose(id);
+        if (!p || p.length < 3 || p[1] > 2.5) continue;
+        const info = window.__play.objInfo(id);
+        if (info && info.includes('"p"')) flesh.push([id, p]);
+      }
+      const close = (a, b) => Math.hypot(a[1][0] - b[1][0], a[1][1] - b[1][1], a[1][2] - b[1][2]) < 0.6;
+      const here = flesh.filter((f) => Math.hypot(f[1][0] - at[0], f[1][2] - at[2]) < 8);
+      const seen = new Set();
+      let best = [];
+      for (const f of here) {
+        if (seen.has(f[0])) continue;
+        const set = [f];
+        seen.add(f[0]);
+        for (let k = 0; k < set.length; k++) {
+          for (const g of here) if (!seen.has(g[0]) && close(set[k], g)) { seen.add(g[0]); set.push(g); }
+        }
+        if (set.length > best.length) best = set;
+      }
+      return best.map((f) => f[0]);
+    }, at);
+    if (!parts.length) throw new Error('found no zombie near ' + at);
+    console.log(`zombie: ${parts.length} parts`);
+    await page.evaluate(({ parts, spec }) => {
+      const R = window.__rec, P = window.__play;
+      R.zombie = () => {
+        let x = 0, y = 0, z = 0, n = 0;
+        for (const id of parts) { const p = P.pose(id); if (p && p.length >= 3) { x += p[0]; y += p[1]; z += p[2]; n++; } }
+        return n ? [x / n, y / n, z / n] : null;
+      };
+      R.me = () => { const m = P.me(); return m ? m.feet : null; };
+      R.dist = () => { const s = R.zombie(), m = R.me(); return s && m ? Math.hypot(s[0] - m[0], s[2] - m[2]) : 1e9; };
+      const walk = () => {
+        const s = R.zombie(), m = R.me();
+        if (s && m && P.mode() === 0) {
+          P.setYaw(Math.atan2(-(s[0] - m[0]), -(s[2] - m[2])));
+          P.look(spec.pitch === undefined ? -0.1 : spec.pitch);
+          if (Math.hypot(s[0] - m[0], s[2] - m[2]) > (spec.stand || 0)) P.keys.add('KeyW'); else P.keys.delete('KeyW');
+        } else P.keys.delete('KeyW');
+        requestAnimationFrame(walk);
+      };
+      requestAnimationFrame(walk);
+      R.smoothK = 0.06;
+      if (spec.view === 'chase') {
+        R.cam = () => {
+          const s = R.zombie(), m = R.me(); if (!s || !m) return null;
+          let dx = s[0] - m[0], dz = s[2] - m[2]; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+          const back = spec.back || 3.0, side = spec.side || 1.2;
+          return [s[0] + dx * back - dz * side, s[1] + (spec.up || 1.2), s[2] + dz * back + dx * side, s[0] - dx * 2.0, s[1] - 0.1, s[2] - dz * 2.0];
+        };
+      } else {
+        // beside it, a little above its hips, looking at its legs as it comes toward you
+        R.cam = () => {
+          const s = R.zombie(), m = R.me(); if (!s || !m) return null;
+          let dx = s[0] - m[0], dz = s[2] - m[2]; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+          const side = spec.side || 3.2, back = spec.back || 0.6;
+          return [s[0] - dz * side + dx * back, s[1] + (spec.up || 0.5), s[2] + dx * side + dz * back, s[0], s[1] - 0.2, s[2]];
+        };
+      }
+    }, { parts, spec });
+    const t1 = Date.now();
+    while (await page.evaluate(() => window.__rec.dist()) > (spec.begin || 40)) {
+      if (Date.now() - t1 > 90000) throw new Error('it never came within range');
+      await sleep(100);
+    }
+    await start();
+    console.log('filming from: you at ' + JSON.stringify(await page.evaluate(() => [window.__rec.me(), window.__rec.zombie()])));
+    if (spec.label) await page.evaluate((t) => window.__rec.label(t), spec.label);
+    const t2 = Date.now();
+    let reached = null;
+    let said = 0;
+    while (Date.now() - t2 < spec.max * 1000) {
+      const d = await page.evaluate(() => window.__rec.dist());
+      if (Date.now() - t2 > said * 5000) { said++; console.log(`  ${((Date.now() - t2) / 1000).toFixed(0)} s: ${d.toFixed(1)} m from you, ` + JSON.stringify(await page.evaluate(() => [window.__rec.me(), window.__rec.zombie()].map((v) => v && v.map((x) => +x.toFixed(1)))))); }
+      if (d < (spec.reach || 1.2) && reached === null) { reached = (Date.now() - t2) / 1000; mark('event'); console.log(`within reach ${reached.toFixed(1)} s into the film`); }
+      if (reached !== null && (Date.now() - t2) / 1000 > reached + spec.after) break;
+      await sleep(50);
+    }
+    await stop();
+    marks.measured = reached !== null ? `within ${spec.reach || 1.2} m of you ${reached.toFixed(1)} s after the film begins` : `not within reach in ${spec.max} s`;
   } else if (spec.stage === 'headon') {
     // the lot's two v3 jeeps, set 14 m apart in its aisle off the first jeep3 bay and sent at
     // each other at `event_at` s (PLAY_BEAM_DEMO_MODE=headon): watched from beside the aisle

@@ -1,0 +1,21 @@
+{
+ "id": "horde-city-zombie-one-arm",
+ "order": 36,
+ "subject": "horde",
+ "title": "A city zombie that has lost an arm crawls to you",
+ "line": "Its right arm off as it starts (the sword's cut, staged). On its own skills a one-armed city zombie lay trying to get up (none of 32 tries stood); now it takes up the one-arm crawl, trained on that cut body in October and never used until now (D-55). You walk toward it and stop 9 m off.",
+ "env": {
+  "PLAY_HORDE": "-,-,-,-,-,city-zombie!upper_arm_r"
+ },
+ "stage": "zombie",
+ "view": "side",
+ "stand": 9,
+ "begin": 14,
+ "max": 30,
+ "reach": 1.4,
+ "after": 2.0,
+ "side": 2.6,
+ "up": 1.0,
+ "label": "real time",
+ "poster_after": -3.0
+}

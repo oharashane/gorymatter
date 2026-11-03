@@ -1,0 +1,20 @@
+{
+ "id": "horde-city-zombie-16_15",
+ "order": 30,
+ "subject": "horde",
+ "title": "The city zombie's walk now (16_15, kerb round) \u2014 from beside it",
+ "line": "Every city zombie in the game walks this one today (D-24): CMU's 16_15 capture with a learned correction, trained to take over from the idle, the run and the get-ups and to step up kerbs. The reference the other walks are measured against (D-55). You walk up the street toward it and stop 5 m off.",
+ "env": {
+  "PLAY_HORDE": "-,-,-,-,-,city-zombie:walk-16_15-kerb"
+ },
+ "stage": "zombie",
+ "view": "side",
+ "stand": 5,
+ "begin": 25,
+ "max": 30,
+ "after": 1.5,
+ "label": "real time",
+ "poster_after": -2.0,
+ "up": 1.2,
+ "side": 3.0
+}
