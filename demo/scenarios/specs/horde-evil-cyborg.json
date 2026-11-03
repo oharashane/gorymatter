@@ -1,0 +1,20 @@
+{
+ "id": "horde-evil-cyborg",
+ "order": 40,
+ "subject": "horde",
+ "title": "The evil cyborg joins the horde: its servo walk, in its own colours",
+ "line": "Its own kind now, one of the six and an eighth of those that rise (D-55): the 16_15 servo walk (arms at a tenth, poses held a tenth of a second) given the kerb and hand-over rounds, an idle, and get-ups from the back and the front trained on it this morning. Drawn in its model's colours, not the zombies' grey-green. You walk toward it and stop 5 m off.",
+ "env": {
+  "PLAY_HORDE": "-,-,-,-,-,evil-cyborg"
+ },
+ "stage": "zombie",
+ "view": "side",
+ "stand": 5,
+ "begin": 25,
+ "max": 30,
+ "after": 1.5,
+ "side": 3.2,
+ "up": 1.2,
+ "label": "real time",
+ "poster_after": -2.0
+}

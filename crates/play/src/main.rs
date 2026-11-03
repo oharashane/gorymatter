@@ -1167,8 +1167,14 @@ type HordeEntry = (usize, Option<usize>, Option<usize>);
 
 /// The horde's kinds (D-29, D-55), the city zombie first: each model, how many of the six
 /// it starts as (`horde_kind`), and its share of those that rise from the sources
-/// (`riser_kind`). A kind whose brain does not load is left out.
-const KINDS: [(&str, usize, u64); 2] = [("city-zombie", 4, 3), ("lq-zombie", 2, 1)];
+/// (`riser_kind`). A kind whose brain does not load is left out. The strong zombie and the
+/// evil cyborg joined with D-55, each measured against the kinds already in it.
+const KINDS: [(&str, usize, u64); 4] = [
+    ("city-zombie", 2, 4),
+    ("lq-zombie", 2, 2),
+    ("city-zombie-strong", 1, 1),
+    ("evil-cyborg", 1, 1),
+];
 
 /// The kinds drawn in their model's own colours, not the zombies' grey-green (D-21): the
 /// evil cyborg is a machine (D-55).
@@ -1183,7 +1189,7 @@ fn horde_kind(kits: &[ZombieKit], i: usize) -> usize {
         slots.extend(std::iter::repeat_n(k, n));
     }
     // (the others at the third and sixth places, then the fifth and second; D-29 had the
-    // Quake-style zombie third and sixth)
+    // Quake-style zombie third and sixth, D-55 the strong zombie fifth and the cyborg second)
     const PLACES: [usize; 5] = [2, 5, 4, 1, 3];
     PLACES
         .iter()
@@ -1193,8 +1199,7 @@ fn horde_kind(kits: &[ZombieKit], i: usize) -> usize {
 }
 
 /// The kind of a zombie rising from a source, by `KINDS`' shares of those loaded, drawn by
-/// `r` (the city zombie and the Quake-style one alone: a quarter the Quake-style one, as
-/// D-29 had it).
+/// `r` (a quarter the Quake-style one, as D-29 had it).
 fn riser_kind(kits: &[ZombieKit], r: u64) -> usize {
     let share = |kit: &ZombieKit| KINDS.iter().find(|e| e.0 == kit.model).map_or(0, |e| e.2);
     let total: u64 = kits.iter().map(share).sum();

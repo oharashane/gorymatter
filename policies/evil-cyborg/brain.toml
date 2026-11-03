@@ -1,0 +1,21 @@
+# The evil cyborg's skills (D-55), one policy for each mode its brain switches between
+# (crates/gmat/src/brain.rs), each trained on it from the city zombie's own skill on the same
+# recipe (its walks from its own), two hours on two cores.
+# idle: the city zombie's idle clip, its heavy gaits' rate penalty (LAB_RATE 3), half the
+# episodes handed over from four of its robot and servo walks: 20 of 20 stood fresh, 18 of 20
+# under those knobs.
+# getup (CMU 140_08, from the back): 20 of 20 from the floor, mean 4.9 s; 15 of 20 from a real
+# fall (LAB_TOPPLE). getup_front (140_02): 20 of 20 from the capture's first frame, 4.7 s.
+# walk: the 16_15 servo walk (the capture with its arms at a tenth, its trunk at 0.4, each pose
+# held 0.1 s; 2026-10-27) given the -fl and -kerb rounds in one: up the town's kerb 5 of 16 (0 before); from the floor 7 of 20, handed over
+# 17; 16 walking shoves 28 falls (39 before), on its feet at the end in 11; idle to walk 7 of
+# 8, back 8 of 8.
+# run: the 07_01 walk at reach 1.0 (11.85 m in 10 s), a stand-in; the game never asks for it.
+# The whole brain, 48 shoves: 99 falls, up from 82 of 103 get-ups, on its feet at the end in
+# 31 (the Quake-style zombie's: 185, 149 of 178, 10). No side get-up, no crawl: legless, it
+# lies.
+idle = "idle-evil-cyborg"
+walk = "walk-16_15-servo-kerb"
+run = "walk-07_01-r100"
+getup = "getup-140_08"
+getup_front = "getup-140_02"

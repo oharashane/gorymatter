@@ -1,0 +1,20 @@
+{
+ "id": "horde-city-zombie-strong",
+ "order": 38,
+ "subject": "horde",
+ "title": "The strong zombie joins the horde (stronger arms and trunk)",
+ "line": "The city zombie's build with stronger arms and trunk (2026-10-28), one of the six and an eighth of those that rise (D-55): its walk, idle and front get-up trained on it this morning from the city zombie's own; up the kerb 9 times of 16. It looks like a city zombie. You walk toward it and stop 5 m off.",
+ "env": {
+  "PLAY_HORDE": "-,-,-,-,-,city-zombie-strong"
+ },
+ "stage": "zombie",
+ "view": "side",
+ "stand": 5,
+ "begin": 25,
+ "max": 30,
+ "after": 1.5,
+ "side": 3.0,
+ "up": 1.2,
+ "label": "real time",
+ "poster_after": -2.0
+}
