@@ -6,6 +6,12 @@
 # and no hand-over rounds yet (the city zombie's gaits switched far better after theirs).
 idle = "idle-lq-zombie"
 walk = "walk-lq-zombie"
+# (2026-11-03, D-55) a second walk, dealt to every other one: CMU 12_01 on this body,
+# trained 2026-10-27 and unused until now. Against its own walk in its brain (brain_trials):
+# 16 walking shoves, 49 falls and on its feet at the end in 3, against 67 and 1; idle to walk
+# 8 of 8 and walk to idle 0 of 8, both; up the town's kerb 0 of 16, as its own walk
+# (kerb_count with KERB_KIND); 0.70 m/s against 0.17.
+walks = ["walk-12_01"]
 run = "run-lq-zombie"
 getup = "getup-140_08"
 getup_front = "getup-140_02"

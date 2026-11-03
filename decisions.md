@@ -1684,8 +1684,19 @@ records (`policies/city-zombie/brain.toml`).
   None joins as it is: every one never trained to take over falls again after each get-up
   (23 to 62 falls against 16), none takes a stride from the run (0 to 3 of 8 against 7),
   and none of the five measured up the kerb took hold more than twice. The steer walkers
-  stand still as a walk (0.42 and 0.30 m in 10 s). So the walks the owner kept or asked
-  more of get the two rounds `walk-16_15-kerb` had, in one (below).
+  stand still as a walk (0.42 and 0.30 m in 10 s; on their own task `steer-16_15` is 0.58
+  m/s off the command). So the walks the owner kept or asked more of get the two rounds
+  `walk-16_15-kerb` had, in one (below).
+- **The Quake-style zombie's other walk.** Its 12_01 walker (trained 2026-10-27, unused) in
+  its brain against its own walk: 16 walking shoves, 49 falls and on its feet at the end in
+  3, against 67 and 1; idle to walk 8 of 8 and walk to idle 0 of 8, both; up the kerb 0 of
+  16, as its own walk is (the Quake-style zombie has never taken hold there); 0.70 m/s
+  against 0.17. No worse on anything the game asks of it, so it is dealt to every other one.
+  Its 16_15 walker fell 61 times and is not.
+- **The other face-down get-ups** (CMU 139_16 and 139_17, trained 2026-10-29; the owner on
+  139_17: fast, "ok maybe for fast zombies, just not all zombies"): in the city zombie's
+  brain in 140_02's place, the 48 shoves came out 48 and 50 falls, up from the front in 14
+  of 18 and 15 of 19, against 49 falls and 21 of 21. Not dealt.
 - **The game deals walks.** A brain file may list `walks` beside `walk`; each zombie of the
   kind is given the next of them in turn, its brain built with that walk, kept through a cut.
   The horde's kinds are a table (`KINDS`: the model, how many of the first six, its share of
@@ -1723,7 +1734,8 @@ records (`policies/city-zombie/brain.toml`).
   `zombie`: the first of the horde comes for you down its street, the camera beside it):
   `horde-city-zombie-16_15`, the walk every city zombie walks today, as the reference;
   `horde-city-zombie-one-arm`, a city zombie that has lost its right arm crawling to you; and
-  `horde-city-zombie-right-leg`, one without its right leg on the mirrored one-leg crawl.
+  `horde-city-zombie-right-leg`, one without its right leg on the mirrored one-leg crawl;
+  `horde-lq-zombie-12_01`, the Quake-style zombie's second walk.
 - **Being trained** (six cores, two a run, two-hour rounds, `train/runs/round*.sh`): the
   evil cyborg's get-ups from the back and the front and an idle, the strong zombie's idle,
   run, front get-up and a kerb walk, and the city zombie's 12_01 walk and its own walk given

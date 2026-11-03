@@ -993,6 +993,8 @@ struct ZombieKit {
     /// `walks`; they are dealt out in turn (`next_walk`).
     walks: Vec<(String, &'static Policy)>,
     next_walk: usize,
+    /// Its parts' meshes in the table every welcome carries (a kind loaded by `kit_for`).
+    meshes: Vec<u32>,
 }
 
 impl ZombieKit {
@@ -1168,6 +1170,10 @@ type HordeEntry = (usize, Option<usize>, Option<usize>);
 /// (`riser_kind`). A kind whose brain does not load is left out.
 const KINDS: [(&str, usize, u64); 2] = [("city-zombie", 4, 3), ("lq-zombie", 2, 1)];
 
+/// The kinds drawn in their model's own colours, not the zombies' grey-green (D-21): the
+/// evil cyborg is a machine (D-55).
+const OWN_COLOURS: [&str; 1] = ["evil-cyborg"];
+
 /// The kind of the horde's `i`th zombie: the kinds loaded, by `KINDS`, spread through the
 /// six (the city zombie's in the gaps); all city zombies when it is the only one.
 fn horde_kind(kits: &[ZombieKit], i: usize) -> usize {
@@ -1256,6 +1262,7 @@ fn zombie_kit(root: &Path, model: &str) -> Result<ZombieKit, Box<dyn std::error:
         head_up,
         walks,
         next_walk: 0,
+        meshes: Vec::new(),
     })
 }
 
@@ -1937,10 +1944,10 @@ impl Game {
         if let Some(k) = self.kits.iter().position(|k| k.model == model) {
             return Ok(k);
         }
-        let k = zombie_kit(root, model)?;
-        for i in 0..h::PART_COUNT {
-            self.zrec.mesh_index(&k.spec, i);
-        }
+        let mut k = zombie_kit(root, model)?;
+        k.meshes = (0..h::PART_COUNT)
+            .filter_map(|i| self.zrec.mesh_index(&k.spec, i))
+            .collect();
         self.kits.push(k);
         Ok(self.kits.len() - 1)
     }
@@ -3682,11 +3689,20 @@ impl Game {
             .collect();
         // The zombies' part meshes, low-poly, flat-shaded: positions, colours (0 to 1), faces.
         // (the players' body's meshes are drawn in their own colours, not a zombie's)
+        // (and the kinds drawn in their model's own colours, `OWN_COLOURS`)
         let human: Vec<u32> = self
             .pkit
             .as_ref()
-            .map(|k| k.meshes.iter().flatten().copied().collect())
-            .unwrap_or_default();
+            .map(|k| k.meshes.iter().flatten().copied().collect::<Vec<u32>>())
+            .unwrap_or_default()
+            .into_iter()
+            .chain(
+                self.kits
+                    .iter()
+                    .filter(|k| OWN_COLOURS.contains(&k.model.as_str()))
+                    .flat_map(|k| k.meshes.iter().copied()),
+            )
+            .collect();
         let meshes: Vec<Value> = (0..self.zrec.mesh_count())
             .filter_map(|i| self.zrec.mesh(i).map(|m| (i, m)))
             .map(|(i, m)| {
