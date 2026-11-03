@@ -8,9 +8,10 @@
 //! Each is a `Spec`: its rounds, its timing, what a round carries and how far, how you walk
 //! with it. You carry one of each at most; the one in hand is slot 1's (D-22: "1 hands, or a
 //! gun once one is picked up"), and 1 pressed again with a gun in hand takes out the next one
-//! you carry. The shotgun is pumped by hand: R works it (a pump when its chamber is empty and
-//! its tube is not, else a shell at a time into the tube until it is full or you press R or
-//! fire).
+//! you carry. The shotgun is pumped by hand and the rifle's bolt worked by hand (D-70: "i think
+//! rifle might need manual bolt action reload after each fire as well"): R works the gun (a pump
+//! or the bolt when its chamber is empty or holds a spent case, else a shell at a time into
+//! the shotgun's tube until it is full or you press R or fire, or the rifle's magazine filled).
 //!
 //! What a round does is decided by the momentum one shot brings each thing it strikes (its
 //! rounds or pellets that struck, each `push`): a zombie's head comes off at a pistol round's
@@ -43,10 +44,11 @@ pub(crate) struct Spec {
     pub(crate) mag: u32,
     pub(crate) spare: u32,
     pub(crate) endless: bool,
-    /// Least ticks between rounds; a reload (the shotgun's: one shell into the tube); a pump.
+    /// Least ticks between rounds; a reload (the shotgun's: one shell into the tube); working
+    /// the action by hand after each shot, a pump or the bolt (0: it works itself).
     pub(crate) fire: u64,
     pub(crate) reload: u64,
-    pub(crate) pump: u64,
+    pub(crate) cycle: u64,
     /// How far a round reaches (m), the momentum it carries (N·s; a pellet's), the pellets a
     /// shot, the half angle of their cone (rad), the spread from the hip (rad either way).
     pub(crate) reach: f32,
@@ -73,7 +75,7 @@ pub(crate) const PISTOL: Spec = Spec {
     endless: true,
     fire: FIRE_TICKS,
     reload: RELOAD_TICKS,
-    pump: 0,
+    cycle: 0,
     reach: SHOT_REACH,
     push: SHOT_PUSH,
     pellets: 1,
@@ -87,7 +89,8 @@ pub(crate) const PISTOL: Spec = Spec {
     mass: 1.0,
 };
 
-/// Heavier rounds that reach further; a heavier gun: no running with it.
+/// Heavier rounds that reach further; a heavier gun: no running with it. A bolt action (D-70):
+/// up, back (the case out), forward, down, 0.7 s after each shot.
 pub(crate) const RIFLE: Spec = Spec {
     name: "rifle",
     tool: 13,
@@ -96,7 +99,7 @@ pub(crate) const RIFLE: Spec = Spec {
     endless: false,
     fire: 15,
     reload: 150,
-    pump: 0,
+    cycle: 42,
     reach: 500.0,
     push: 160.0,
     pellets: 1,
@@ -110,7 +113,9 @@ pub(crate) const RIFLE: Spec = Spec {
     mass: 4.5,
 };
 
-/// Twelve pellets a shell in a cone; pumped by hand.
+/// Twelve pellets a shell in a cone; pumped by hand, a heavy 0.55 s shuck, back and forward;
+/// a shell into the tube 0.55 s (D-70: "probably longer reload time too"; they were 0.45 and
+/// 0.5 s).
 pub(crate) const SHOTGUN: Spec = Spec {
     name: "shotgun",
     tool: 14,
@@ -118,8 +123,8 @@ pub(crate) const SHOTGUN: Spec = Spec {
     spare: 18,
     endless: false,
     fire: 6,
-    reload: 30,
-    pump: 27,
+    reload: 33,
+    cycle: 33,
     reach: 80.0,
     push: 20.0,
     pellets: 12,
@@ -292,26 +297,33 @@ impl Game {
         };
         let spec = gun.kind.spec();
         let shotgun = gun.kind == Kind::Shotgun;
+        // (worked by hand: the shotgun's pump, the rifle's bolt; the event the page hears)
+        let manual = spec.cycle > 0;
+        let work = if shotgun { "pump" } else { "bolt" };
         let state = |g: &Gun| json!({"by": id, "mag": g.mag, "spare": g.spare, "ready": g.ready});
         if input.reloads != p.reloads {
             p.reloads = input.reloads;
-            if shotgun {
+            if manual {
                 if p.arms.loading {
                     // (R again: the shell in hand goes in, and no more)
                     p.arms.loading = false;
                 } else if p.arms.pump_at == 0 && p.reload_at == 0 {
                     if !gun.ready && gun.mag > 0 {
-                        p.arms.pump_at = tick + spec.pump;
-                        events.push(("pump", json!({"by": id, "hull": gun.spent})));
+                        p.arms.pump_at = tick + spec.cycle;
+                        events.push((work, json!({"by": id, "hull": gun.spent})));
+                        gun.spent = false;
+                    } else if gun.spent {
+                        p.arms.pump_at = tick + spec.cycle;
+                        events.push((work, json!({"by": id, "hull": true})));
                         gun.spent = false;
                     } else if gun.mag < spec.mag && gun.spare > 0 {
-                        p.arms.loading = true;
                         p.reload_at = tick + spec.reload;
-                        events.push(("load", json!({"by": id})));
-                    } else if gun.spent {
-                        p.arms.pump_at = tick + spec.pump;
-                        events.push(("pump", json!({"by": id, "hull": true})));
-                        gun.spent = false;
+                        if shotgun {
+                            p.arms.loading = true;
+                            events.push(("load", json!({"by": id})));
+                        } else {
+                            events.push(("reload", json!({"by": id, "kind": spec.name})));
+                        }
                     }
                 }
             } else if gun.mag < spec.mag && p.reload_at == 0 && (spec.endless || gun.spare > 0) {
@@ -347,6 +359,11 @@ impl Game {
                     gun.mag += n;
                     gun.spare -= n;
                 }
+                // (the rifle: the bolt run home on a round as the magazine goes in)
+                if manual && !gun.ready && gun.mag > 0 {
+                    gun.mag -= 1;
+                    gun.ready = true;
+                }
                 events.push(("reloaded", state(&gun)));
             }
         }
@@ -359,11 +376,11 @@ impl Game {
                 p.arms.loading = false;
             }
             if p.reload_at == 0 && p.arms.pump_at == 0 && tick >= p.fire_at {
-                let has = if shotgun { gun.ready } else { gun.mag > 0 };
+                let has = if manual { gun.ready } else { gun.mag > 0 };
                 if !has {
                     events.push(("dry", json!({"by": id})));
                 } else {
-                    if shotgun {
+                    if manual {
                         gun.ready = false;
                         gun.spent = true;
                     } else {
@@ -401,6 +418,8 @@ impl Game {
             (look + right * a + up * b).normalize()
         };
         let (right, up) = across(look);
+        // (counted for the lane you stand on at the range, D-70)
+        self.tally_start(k, eye);
         let mut ends = Vec::with_capacity(spec.pellets as usize);
         let mut hits = Vec::new();
         for _ in 0..spec.pellets {
@@ -434,6 +453,7 @@ impl Game {
         }
         self.event("shot", eye + look * 0.4, news);
         self.round_hits(&hits, id, gun.kind);
+        self.tally_end();
         // the kick: what the rounds carry away, the gun gives you
         let shove = look * (spec.push * spec.pellets as f32) / PLAYER_MASS;
         self.players[k].vel -= shove;
@@ -531,6 +551,9 @@ impl Game {
             } else if self.plate_size(body).is_none() {
                 sparks.push(at);
             }
+            if let Some(i) = self.plate_of(body) {
+                self.tally_steel(i, at, first);
+            }
             self.knock(body, at, dir * spec.push);
         }
         if let Some((&first, more)) = sparks.split_first() {
@@ -549,12 +572,23 @@ impl Game {
         }
     }
 
-    /// Pushes `body`, if it moves, with `impulse` at `at`.
+    /// Pushes `body`, if it moves, with `impulse` at `at`. Oxijolt refuses an impulse that
+    /// would spin a body faster than twice Jolt's most (judged about its lightest axis): a rifle
+    /// round on a 5 kg plate was refused whole, and the plate never moved (D-70); such a one is
+    /// halved until it is taken, as Jolt would hold the spin to its most anyway.
     fn knock(&mut self, body: BodyId, at: Vec3, impulse: Vec3) {
         if let Ok(mut b) = self.world.body_mut(body) {
             if b.motion_type() == MotionType::Dynamic {
                 b.activate();
-                let _ = b.add_impulse_at_point(impulse.into(), RVec3::new(at.x, at.y, at.z));
+                let mut j = impulse;
+                for _ in 0..8 {
+                    if b.add_impulse_at_point(j.into(), RVec3::new(at.x, at.y, at.z))
+                        .is_ok()
+                    {
+                        break;
+                    }
+                    j *= 0.5;
+                }
             }
         }
     }
@@ -637,25 +671,28 @@ impl Game {
         }
     }
 
-    /// The paper targets at the range a round from `eye` to `to` passes through, holed.
+    /// The paper targets at the range a round from `eye` to `to` passes through, holed (each
+    /// hole's ring counted for its lane, D-70).
     fn paper_holes(&mut self, eye: Vec3, to: Vec3) {
         let d = to - eye;
         if d.x.abs() < 1e-6 {
             return;
         }
         let mut holes = Vec::new();
-        for p in &self.range.papers {
+        for (i, p) in self.range.papers.iter().enumerate() {
             let t = (p.at.x - eye.x) / d.x;
             if !(0.0..=1.0).contains(&t) {
                 continue;
             }
             let at = eye + d * t;
             if (at.z - p.at.z).abs() <= p.half[0] && (at.y - p.at.y).abs() <= p.half[1] {
-                holes.push(at);
+                holes.push((i, at));
             }
         }
-        for at in holes {
-            self.event("hole", at, json!({}));
+        for (i, at) in holes {
+            let ring = self.tally_paper(i, at);
+            let lane = self.range.papers[i].lane;
+            self.event("hole", at, json!({"lane": lane, "ring": ring}));
         }
     }
 
@@ -768,7 +805,7 @@ impl Game {
                 .chain(p.arms.slung.iter_mut())
                 .find(|g| g.kind == found.kind)
             {
-                let chambered = u32::from(found.ready && found.kind == Kind::Shotgun);
+                let chambered = u32::from(found.ready && found.kind.spec().cycle > 0);
                 mine.spare += found.mag + found.spare + chambered;
             }
             println!("play: player {} took a {name}'s rounds", p.id);
@@ -1133,8 +1170,7 @@ pub(crate) mod tests {
     #[test]
     #[ignore = "measures; cargo test gun_in_hand -- --ignored --nocapture"]
     fn each_gun_in_hand() {
-        // the pace: walking and with run held, 3 s down the range's middle lane
-        let lane = city::range_layout().line.z;
+        // the pace: walking and with run held, 3 s across the range's lanes before the line
         for kind in [
             None,
             Some(Kind::Pistol),
@@ -1145,8 +1181,8 @@ pub(crate) mod tests {
             for (run, aim) in [(false, false), (true, false), (false, true)] {
                 let mut g = standing(
                     149.0,
-                    lane,
-                    -std::f32::consts::FRAC_PI_2,
+                    59.0,
+                    std::f32::consts::PI,
                     &kind.map_or(vec![], |k| vec![k]),
                 );
                 g.players[0].input.f = 1.0;
@@ -1197,7 +1233,7 @@ pub(crate) mod tests {
             let ahead = feet(&g) + Vec3::new(20.0, 1.6, 0.0);
             shoot_at(&mut g, ahead);
             let air = (g.players[0].vel - before).with_y(0.0).length();
-            // as fast as you can click for 3 s (the shotgun pumped between)
+            // as fast as you can click for 3 s (the shotgun pumped, the rifle's bolt worked between)
             let mut g = at_the_line(&[kind]);
             g.players[0].input.yaw = -std::f32::consts::FRAC_PI_2;
             g.players[0].input.aimed = None;
@@ -1205,7 +1241,7 @@ pub(crate) mod tests {
             for t in 0..180 {
                 let p = &mut g.players[0];
                 let gun = p.gun.expect("a gun");
-                if kind == Kind::Shotgun && !gun.ready {
+                if kind.spec().cycle > 0 && !gun.ready {
                     if t % 2 == 0 {
                         p.input.reloads += 1;
                     }
@@ -1242,6 +1278,13 @@ pub(crate) mod tests {
         let lay = city::range_layout();
         let mut g = at_the_line(&[Kind::Pistol, Kind::Rifle]);
         for i in 0..g.range.plates.len() {
+            // (the movers and the one that pops up: `the_moving_targets_move`)
+            if matches!(
+                g.range.plates[i].mount,
+                city::Mount::Slides { .. } | city::Mount::PopsUp
+            ) {
+                continue;
+            }
             let body = g.range.plates[i].body;
             let at = pose(&g.world, body).expect("a plate").0;
             let indoor = at.z > city::RANGE_HALL[1];
@@ -1257,8 +1300,7 @@ pub(crate) mod tests {
                         g.step();
                     }
                 }
-                let hinge = g.range.plates[i].hinge;
-                let angle = |g: &Game| g.world.constraint(hinge).map_or(0.0, |c| c.current_angle());
+                let angle = |g: &Game| g.plate_angle(i);
                 g.events.clear();
                 shoot_at(&mut g, at);
                 let rung = count(&g, "ring");
@@ -1283,7 +1325,7 @@ pub(crate) mod tests {
                 }
                 eprintln!(
                     "PLATE {i} ({} at {:.0} m{}, {:.1} kg) by the {}: rang {rung}, swung {:.2} rad at most{}{}",
-                    if g.range.plates[i].hangs {
+                    if g.range.plates[i].hangs() {
                         "gong"
                     } else {
                         "popper"
@@ -1432,10 +1474,232 @@ pub(crate) mod tests {
         }
         // (the pistol's rounds are without end: it stays)
         assert_eq!(racked(&g), 1, "two taken for their rounds");
-        assert_eq!(rifle_spare(&g), before + RIFLE.mag + RIFLE.spare);
+        // (its magazine, its spares and the round in its chamber)
+        assert_eq!(rifle_spare(&g), before + RIFLE.mag + RIFLE.spare + 1);
         let guns = g.guns.len();
         let feet = feet(&g);
         g.drop_guns(0, feet);
         assert_eq!(g.guns.len(), guns + 3, "dead, all three fall");
+    }
+
+    /// Player 0 put on lane `i`'s stand, looking down it, a moment on.
+    fn on_lane(g: &mut Game, i: usize) {
+        let l = g.range.lanes[i].clone();
+        let at = Vec3::new(
+            (l.stand[0] + l.stand[2]) / 2.0 + 0.6,
+            0.0,
+            (l.stand[1] + l.stand[3]) / 2.0,
+        );
+        put(g, at);
+        g.players[0].input.yaw = -std::f32::consts::FRAC_PI_2;
+        for _ in 0..20 {
+            g.step();
+        }
+    }
+
+    /// D-70: a lane counts the shots of whoever stands on it: in booth 1 (paper at 5 m), three
+    /// pistol rounds at the bullseye's middle, one 9 cm off it, one off the paper: five shots,
+    /// four hits, the rings and the score as the paper has them, the group; E at the board clears
+    /// it; stepping off and on again starts it again; a round on a lane's steel is a hit.
+    #[test]
+    fn a_lane_counts_its_shooting() {
+        let mut g = standing(146.1, 70.5, 0.0, &[Kind::Pistol]);
+        let booth = g
+            .range
+            .lanes
+            .iter()
+            .position(|l| l.name == "booth 1")
+            .expect("booth 1");
+        on_lane(&mut g, booth);
+        let paper = g
+            .range
+            .papers
+            .iter()
+            .find(|p| p.lane == booth)
+            .cloned()
+            .expect("its paper");
+        let off = paper.at + Vec3::new(0.0, 0.09, 0.0);
+        for at in [
+            paper.at,
+            paper.at + Vec3::new(0.0, 0.004, 0.0),
+            paper.at + Vec3::new(0.0, 0.0, -0.004),
+            off,
+            paper.at + Vec3::new(0.0, 0.0, 0.6),
+        ] {
+            shoot_at(&mut g, at);
+            for _ in 0..10 {
+                g.step();
+            }
+        }
+        let c = g.range.counts[booth].clone();
+        let ring = paper.ring(off);
+        eprintln!(
+            "LANE booth 1: {} shots, {} hits, score {}, rings 10..0 {:?}, last {:?}, group {:?} m (the one 9 cm off: ring {ring})",
+            c.shots,
+            c.hits,
+            c.score,
+            (0..=10).rev().map(|r| c.rings[r]).collect::<Vec<_>>(),
+            c.last,
+            c.group()
+        );
+        assert_eq!((c.shots, c.hits), (5, 4));
+        assert_eq!(c.rings[10], 3);
+        assert_eq!(c.score, 30 + ring);
+        assert!(
+            c.group().is_some_and(|g| (g - 0.09).abs() < 0.01),
+            "{:?}",
+            c.group()
+        );
+        // E at its board
+        g.players[0].input.act += 1;
+        g.step();
+        let c = &g.range.counts[booth];
+        assert!(c.shots == 0 && c.hits == 0 && c.score == 0, "cleared");
+        assert!(g.events.iter().any(|e| e["k"] == "lane_clear"));
+        // a shot, off the lane and back on: from nothing again
+        shoot_at(&mut g, paper.at);
+        assert_eq!(g.range.counts[booth].shots, 1);
+        put(&mut g, Vec3::new(143.0, 0.0, 101.0));
+        for _ in 0..12 {
+            g.step();
+        }
+        on_lane(&mut g, booth);
+        assert_eq!(
+            g.range.counts[booth].shots, 0,
+            "stepping on again starts it again"
+        );
+        // steel: lane 2 (25 m), a round on a gong is a hit
+        let lane2 = 1;
+        on_lane(&mut g, lane2);
+        let gong = (0..g.range.plates.len())
+            .find(|&i| g.range.plates[i].lane == lane2 && g.range.plates[i].hangs())
+            .expect("a gong");
+        let at = pose(&g.world, g.range.plates[gong].body).expect("a gong").0;
+        shoot_at(&mut g, at);
+        let c = &g.range.counts[lane2];
+        assert_eq!((c.shots, c.hits, c.steel), (1, 1, 1));
+    }
+
+    /// D-70: the movers slide across their lanes, back and forth, and a round on one is a hit;
+    /// the one in the hall pops up and lies down by turns.
+    #[test]
+    fn the_moving_targets_move() {
+        let mut g = standing(146.1, 70.5, 0.0, &[Kind::Rifle]);
+        let movers: Vec<usize> = (0..g.range.plates.len())
+            .filter(|&i| matches!(g.range.plates[i].mount, city::Mount::Slides { .. }))
+            .collect();
+        let pop = (0..g.range.plates.len())
+            .find(|&i| g.range.plates[i].mount == city::Mount::PopsUp)
+            .expect("one that pops up");
+        // (along its rail: the least, the most, the fastest, times it turned back)
+        let mut span = vec![(f32::MAX, f32::MIN, 0.0f32, 0u32); movers.len()];
+        let mut last: Vec<(f32, f32)> = vec![(0.0, 0.0); movers.len()];
+        let (mut ups, mut downs, mut state) = (0u32, 0u32, None::<bool>);
+        for t in 0..600 {
+            g.step();
+            for (j, &i) in movers.iter().enumerate() {
+                let x = g.plate_angle(i);
+                let v = (x - last[j].0) / DT;
+                if t > 0 {
+                    span[j].0 = span[j].0.min(x);
+                    span[j].1 = span[j].1.max(x);
+                    span[j].2 = span[j].2.max(v.abs());
+                    if t > 1 && v * last[j].1 < 0.0 && v.abs() > 0.2 {
+                        span[j].3 += 1;
+                    }
+                }
+                last[j] = (x, if v.abs() > 0.2 { v } else { last[j].1 });
+            }
+            let a = g.plate_angle(pop);
+            let now = if a < 0.1 {
+                Some(true)
+            } else if a > 1.3 {
+                Some(false)
+            } else {
+                None
+            };
+            if now.is_some() && now != state {
+                match now {
+                    Some(true) => ups += 1,
+                    _ => downs += 1,
+                }
+                state = now;
+            }
+        }
+        for (j, &i) in movers.iter().enumerate() {
+            let lane = &g.range.lanes[g.range.plates[i].lane];
+            eprintln!(
+                "MOVER {} ({} m): from {:.2} to {:.2} m along its rail in 10 s, {:.2} m/s at most, turned back {} times",
+                lane.name, lane.dist, span[j].0, span[j].1, span[j].2, span[j].3
+            );
+            assert!(span[j].0 < -1.6 && span[j].1 > 1.6, "across its lane");
+        }
+        eprintln!("POP: up {ups} times, laid down {downs} times in 10 s");
+        assert!(ups >= 2 && downs >= 2);
+        // a round on the 25 m mover from its lane is a hit (aimed where it will be a tick on)
+        let i = movers[0];
+        let lane = g.range.plates[i].lane;
+        on_lane(&mut g, lane);
+        let at = pose(&g.world, g.range.plates[i].body).expect("a mover").0;
+        let v = g
+            .world
+            .body(g.range.plates[i].body)
+            .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+        shoot_at(&mut g, at + Vec3::new(0.0, 0.5, 0.0) + v * DT);
+        let c = &g.range.counts[lane];
+        eprintln!("MOVER struck: {} shots, {} hits", c.shots, c.hits);
+        assert_eq!((c.shots, c.hits), (1, 1));
+    }
+
+    /// D-70: the rifle's bolt is worked by hand after each shot (R), the shotgun pumped: a click
+    /// before then is dry. How long each takes.
+    #[test]
+    fn the_rifle_is_a_bolt_action() {
+        for kind in [Kind::Rifle, Kind::Shotgun] {
+            let mut g = at_the_line(&[kind]);
+            let ahead = feet(&g) + Vec3::new(20.0, 1.6, 0.0);
+            shoot_at(&mut g, ahead);
+            assert!(!g.players[0].gun.expect("a gun").ready);
+            for _ in 0..20 {
+                g.step();
+            }
+            g.events.clear();
+            g.players[0].input.clicks += 1;
+            g.step();
+            let dry = count(&g, "dry");
+            g.players[0].input.reloads += 1;
+            g.step();
+            let word = if kind == Kind::Rifle { "bolt" } else { "pump" };
+            let worked = g.events.iter().any(|e| e["k"] == word);
+            // (from the tick R was read)
+            let mut ticks = 0;
+            while !g.players[0].gun.expect("a gun").ready && ticks < 200 {
+                g.step();
+                ticks += 1;
+            }
+            // (the shotgun: a shell into its tube, from R to in)
+            let mut shell = 0;
+            if kind == Kind::Shotgun {
+                g.players[0].input.reloads += 1;
+                g.step();
+                while !g.events.iter().any(|e| e["k"] == "loaded") && shell < 200 {
+                    g.events.clear();
+                    g.step();
+                    shell += 1;
+                }
+            }
+            eprintln!(
+                "ACTION {}: a click before it is worked: {dry} dry; R worked it in {:.2} s{}",
+                kind.spec().name,
+                ticks as f32 * DT,
+                if shell > 0 {
+                    format!("; a shell in {:.2} s", shell as f32 * DT)
+                } else {
+                    String::new()
+                }
+            );
+            assert!(dry == 1 && worked && ticks == kind.spec().cycle as usize);
+            assert!(kind != Kind::Shotgun || shell == SHOTGUN.reload as usize);
+        }
     }
 }

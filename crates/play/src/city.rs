@@ -18,7 +18,9 @@ pub use grow::{DOCK, Loose, Outskirts, grip};
 pub use lot::{Bay, CarLot};
 pub use places::{AutoShop, Diner};
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use range::{HALL as RANGE_HALL, Paper, layout as range_layout};
+pub use range::{
+    Form, HALL as RANGE_HALL, Lane, Mount, Paper, Plate, RangeView, layout as range_layout,
+};
 
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
 /// neon buzzes.
@@ -403,6 +405,9 @@ pub struct City {
     pub range_parts: usize,
     #[serde(skip)]
     pub range_solids: Vec<Vec<[f32; 3]>>,
+    /// The range's paper faces and lanes' boards, which the page draws itself (D-70).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub range_view: Option<RangeView>,
 }
 
 /// The pieces of the city one prop added: its parts, each channel's emissive triangles and
