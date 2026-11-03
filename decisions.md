@@ -1719,3 +1719,93 @@ gmgof's grapple (its D-92, D-94 #67, D-97 #90/#91) is the model: a rod, not a ro
   0.6 m a notch; pumping a swing with the keys.
 - **Not yet.** The line passes through whatever comes between (it does not wrap round a corner);
   the blade does not cut it; a line on something that moves.
+
+## D-51 — A car at speed kills the spider; bullets and crates do not; what hits it is wrecked (2026-11-03)
+
+The owner: "the spider needs to be killable with a car at high speed i think but shrugs off
+bullets and crates. and should damage the car significantly".
+
+- **Heavy, not scripted.** The town's spider is its build ten times as heavy, 2,000 kg (it was
+  200; the sedan is about 1,130, the v4 jeep 1,322), every motor ten times as strong
+  (`Build::heavier`, `HEAVY`): under gravity every acceleration of it is as before, so it walks
+  as trained. The hunt test (a player 20 m off) at both weights: the gap each second 20.0, 18.7,
+  15.8, 12.8, 9.8, 7.0, 4.6, 2.5 m and bitten at 7.68 s, the same to the printed digit. Nothing
+  is added to the cars: what hits it meets two tonnes, and their own crash damage does the rest.
+  The weight was picked by a sedan at 60 km/h (58.4 at the hit): into the spider at its old
+  weight its engine ran 99% after and it rolled on at 45.9 km/h; at five times, 43% and 25.7; at
+  ten, 15% and 13.5; at twenty, 15% and 1.8 with its driver thrown; into a pole 0.24 m across,
+  21% and stopped, its driver thrown.
+- **Killed by a vehicle closing at 50 km/h or faster** (`KILL_KMH`) on any part of it, a leg
+  too: Jolt's cars by a part of it within 0.15 m of the chassis, a panel still on or the driver;
+  the beam cars by what their points pressed on (`BeamBody::pushed`). The closing speed is the
+  vehicle's velocity less the spider's along the line between their middles, the most of the
+  last 8 ticks (the legs it meets first slow it); its walking toward you counts. Below it, it is
+  knocked about and walks on. Bullets, crates, the sword and anything else never kill it.
+- **Dead**, its motors go off and it folds where it is: on a floor, 10 s on, its body 0.22 m off
+  the ground and still. Struck square on by a sedan it came to rest on the car's nose, its
+  middle 2.16 m ahead of the car's and 0.53 m up. It lies `AGAIN_AFTER` 60 s; then it is gone
+  and a new one stands on open ground at least 60 m from every player (60 to 80 m from the start
+  as before, then out to 160 m; with nowhere open, tried again every 5 s; the same bodies, stood
+  up there, motors on). Measured: a tick before 60 s still lying where it fell; a tick after, a
+  new one 66.7 m from the player, who stood where the first spider in town would have gone; 2 s
+  on it stood 0.66 m up. The page hears and sees a kill ("splat": the thump, its shell cracking,
+  a wet burst, a shriek breaking off; yellow-green ichor along the hit, bits of shell, the
+  screen shaking within 12 m). No HUD.
+- **It hunts beam cars' drivers too** (D-38 knew only Jolt's cars).
+- **Measured** (play's tests and `spider_crash_table`: someone driving, in neutral, square into
+  it standing; the speed at the hit 38.9, 58.4, 78.1 km/h for the sedan and police car, 38.3,
+  57.8, 76.8 the bike, 39.1, 59.3, 79.4 the v4 jeep. Engine, crush (the most any crush mount
+  gave; the v4 jeep's nose shorter), pieces lost, the car's speed 1 s after the hit began
+  (negative: backed off it), the driver. The bike has no engine damage in any crash):
+
+  | | 40 km/h | 60 | 80 |
+  |---|---|---|---|
+  | sedan | lives; 58%, 0.42 m, both headlights and both bonnet halves, -0.1 km/h, in | dead; 15%, 0.48 m, the same four, 13.5, in | dead; 15%, 0.37 m, those and the grille, 21.5, thrown |
+  | sedan into the pole | 42%, 0.43 m, none, -5.5, thrown | 21%, 0.48 m, the grille, 0.0, thrown | 15%, 0.74 m, none, 0.0, thrown |
+  | police car | lives; 96%, 0.34 m, both headlights, 0.2, thrown | dead; 64%, 0.30 m, headlights and bonnet halves, 12.2, thrown | dead; 18%, 0.34 m, grille, headlights, front bonnet, 21.8, thrown |
+  | police car into the pole | 86%, 0.38 m, none, -10.0, thrown | 61%, 0.47 m, none, -9.9, thrown | 50%, 0.37 m, the grille, -0.3, thrown |
+  | motorbike | lives; the headlight, -1.1, the rider thrown, then bitten where they landed | dead; the headlight, -1.1, thrown | dead; tank, bars, headlight, -0.4, thrown |
+  | motorbike into the pole | -0.2, thrown | 4.0, thrown | 32.3, stayed on |
+  | v4 jeep | lives; 100%, 0.05 m, no beam torn, -4.6 | dead; 100%, 0.33 m, 2 torn, -4.0 | dead; 43%, 0.40 m, 2 torn, 9.1 |
+  | v4 jeep into the pole | 100%, 0.29 m, -7.2 | 99%, 0.43 m, -11.4 | 35%, 0.58 m, -12.3 |
+  | its body flung at (sedan, police, bike, v4) | 16, 17, 3, 2 km/h | 27, 29, 11, 11 | 34, 36, 10, 19 |
+
+  Faster: the sedan at 100 (97.6) left with 15%, its driver thrown; at 110 (107.4) it lost over
+  half its speed in a quarter second and blew up (D-30's ram), its driver thrown first and
+  living; the police car the same (16% at 100, blew up at 110); the v4 jeep 35% at 100, 0% and
+  13 beams torn at 110. Into its side: a sedan at 45 (44.1) left it alive (88%, the grille and a
+  headlight); at 60 killed it (82%, the grille, a headlight, a wing). The v4 jeep into its side
+  at 45 left it alive, at 60 killed it (100%, nose 0.32 m).
+- **Knocked, below 50**: a sedan at 40, the bike at 40, the v4 jeep at 40 square on and a sedan
+  at 45 into its side each left it alive and on its feet (none rolled it); told to walk, it
+  walked 4.3 to 4.4 m in 3 s. Shoved over (up at one side of its body) onto its back, it was
+  stood up again by D-38's righting (5 s on its back) and was upright 10 s after the shove.
+- **Shrugs off** (at 2,000 kg; at the old 200 in brackets): a magazine of 12 into its front
+  moved it 0.00 m, its body at most 0.11 m/s (0.00 m, 0.18 m/s); a 30 kg crate at 30 m/s, the
+  wand's full fling, 0.01 m and 0.42 m/s (0.69 m, 4.08 m/s); at 20 m/s, a yeet, 0.00 m and 0.29
+  m/s (0.44 m, 2.80); one dropped from 8 m onto its back 0.00 m and 0.27 m/s (0.03 m, 2.20).
+- **The sword, left as it is**: it cuts nothing off the spider (it is not a zombie or a car); a
+  strike knocks the part along the swing (its mass times 8 m/s, at most 500 N·s). Five across
+  its cephalothorax: 0.00 m, its body at most 0.26 m/s (2.05 m, 3.67 m/s before).
+- **spider3's scramble** (`PLAY_SPIDER_WALK`, kept for comparison) stays at its own weight: at
+  ten times it came within 2.0 m of the player and did not bite in 40 s.
+- **Found: a beam car meets its legs as a wall.** The v4 jeep at 60 flings it at 11 km/h where a
+  sedan flings it at 27, and backs off it at 4.0 km/h (off the pole, 11.4): of the 130 pushes
+  its points handed the spider, oxijolt refused 89 (27,591 of 35,740 N·s), each one that would
+  spin a light leg past Jolt's fastest, and the beam solver drops a refused push. Not changed
+  here: what to do with one changes how every beam car meets everything loose. Whether crates
+  and zombies a beam car hits lose their push the same way is not measured.
+- **A tick**: `spider_hits` (after the step) notes each vehicle's closing speed and asks Jolt
+  what touches its parts only with a vehicle near and fast enough to kill, on a tick a part
+  jolted (over 0.5 m/s). Most and mean a tick: nothing near 22.2 and 8.4 µs; a car parked
+  against it 86.8 and 12.7; a sedan into it at 60, 140.4 and 11.7 (the machine loaded: the hunt
+  test's step 9.30 ms without the spider, 12.25 with it hunting).
+- **For the owner to feel**: whether two tonnes feels heavy and hard (the sedan at 60 is left
+  with less engine than at a pole but rolls on at 13.5 km/h shoving the body, where the pole
+  stops it); the line at 50 km/h of closing speed, and that a leg counts; that even at 40 a
+  sedan's engine is left at 58%; that the bike throws its rider every time and at 40 they land
+  at its feet; that at 110 a sedan blows up on it; the body lying 60 s (two tonnes in the road)
+  and the new one 60 m off; the corpse's legs as they fall (motors off, nothing curls them); the
+  splat.
+- **Not yet**: a beam car's refused pushes (above); hurting it short of killing it; spider3's
+  scramble heavy; hating light, webs, climbing.
