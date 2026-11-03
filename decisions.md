@@ -2757,3 +2757,138 @@ hunting but motionless".
 - **Not yet**: finding a way round (nothing here does: what stands between it and you is what
   kills it); counting progress toward you rather than ground covered; the rule for anything but
   zombies and spiders.
+
+## D-67 — The frame rate: the things that move drawn as instances; a resolution setting on the pause screen (2026-11-03)
+
+The owner: "next i want to focus on multiplayer / game runs beautifully on my nice imac, always
+60fps until very recently when you were doing some work it dipped to 50fps / my kids imacs aren't
+as powerful, so i want to get ahead of that and see if there is anything to optimize, or enable a
+higher fps mode (i think i only see fps drop when i have a large part of the city in view? so
+maybe that is something to look at?)"
+
+- **How it was measured.** The page in headless Chromium (Playwright's) on the RTX 3090 through
+  ANGLE on OpenGL (`--use-angle=gl`, the flags the scene recorder uses: it worked, so Vulkan and
+  EGL were not tried), against a server of this branch on 127.0.0.1:8099, at seven fixed camera
+  views: the start facing into town, down the street at x = -41 from the town's south edge, from
+  the tallest roof, from the east highway across the whole town, the freight yard from its north
+  gate, the car lot, and the whole town from above (D-54's). The machine was shared all along
+  (its load 17 to 87 on 12 cores, another process on the GPU), so a frame's wall time meant
+  little (the old page at the street view: 86 ms in one run, 135 in the next); what is compared is the page's main thread's own CPU
+  time in each animation frame, from Chrome's trace (median of 3 s of frames; two runs of each
+  page, alternating), and the draws and triangles from three's own count.
+- **What costs.** Every part of everything that moves (crates, pallets, the abandoned cars'
+  panels and glass, the lamp posts, the barrels, the vehicles, each zombie's fourteen parts) was
+  its own mesh with its own material: a draw each. The city itself is one draw (263,684
+  triangles), its glow and halos a few. Draws by what was hidden, 1280×720, the server about
+  16 minutes into its run:
+
+  | view | draws | posts | vehicles | zombies | loose things | barrels | signs | the city, its glow, its halos | all that moves |
+  |---|---|---|---|---|---|---|---|---|---|
+  | start | 1,156 | 135 | 156 | 70 | 710 | 24 | 25 | 11 | 1,098 |
+  | street | 1,833 | 273 | 201 | 112 | 1,105 | 34 | 61 | 11 | 1,731 |
+  | roof | 1,580 | 219 | 158 | 98 | 937 | 14 | 47 | | 1,488 |
+  | highway | 2,287 | 341 | 227 | 140 | 1,422 | 36 | 75 | 11 | 2,172 |
+  | yard | 224 | 31 | 62 | 0 | 88 | 18 | 2 | 11 | 199 |
+  | lot | 1,191 | 141 | 160 | 50 | 743 | 19 | 25 | | 1,129 |
+
+  With everything that moves hidden, the frame's draws fell to 25 to 115, and in the six views
+  with the town in sight its wall time (on the loaded machine) from 30 to 51 ms to 8 to 17.
+  Turning the thirteen moving lights out of the shaders, hiding the particles or the halos
+  changed nothing measurable here. So yes, "a large part of the city in view" is the cost: each
+  thing in view was its own draw.
+- **What grew lately.** The lamps commit (0edc5fa) made 62 more posts (76 before, 228 parts;
+  138 after, 410 parts; the server's welcome counted): on servers fresh from the start, 31 to 124
+  more draws a view (start 1,118 → 1,169, highway 2,117 → 2,230), the frame's CPU within the
+  runs' noise (start 14.1 → 14.1 ms, highway 22.4 → 23.1). More of it grows as you play: dead
+  zombies' remains lie about (up to 30 bodies, `REMAINS_MOST`), fourteen draws each, and since
+  D-61 stuck zombies die too. Zombie parts: 84 two minutes into a server's run, 112 at 13
+  minutes, 322 later in the same run (under an hour in); the old page's draws at the highway
+  view, 2,230 a minute into one run and 2,875 an hour into another, its frame's CPU 23.1 and
+  31.5 ms.
+- **What changed** (the page only; a marked section, "the frame rate (D-67)", before "the moon,
+  the camera, the frame", and one line each in `addObj`, `removeObj`, `render`, `resize` and
+  `resizeScales`, and a shortcut in `poseAt`):
+  - The plain parts of the things that move are drawn as instances: every plain box one draw (a
+    unit box, scaled per instance: a dentable box's finer cells are only needed once it is
+    bent), every plain cylinder another, each capsule's shape another, each zombie part's shape
+    another, lit, unlit and glass apart. Each part keeps its mesh and material: the game sets
+    their colour and glow there as before and the batch copies them; the hands' and the wand's
+    rays still hit the meshes. A part draws itself again while it is see-through (held), for
+    good once a dent bends it, and its slot is freed when its object goes. What is left drawn
+    one by one: the beam cars' rods and sheets, the pistol and the wand lying about, the
+    players' bodies.
+  - Per frame: a thing that lay still is not set again (`poseAt`), its matrix is not made again
+    (the scene's own matrix no longer remade each frame, which remade every matrix under it),
+    only the changed stretch of each batch goes to the GPU, and the hands' rays test only what
+    could be within their reach (each thing's size measured as it is batched; checked: the same
+    hit as before from beside 400 things).
+  - A moving light that is off costs no shader time: each pixel ran all thirteen (9 point
+    lights, 4 headlights) on or off; the loop now skips one whose colour is zero, which adds
+    nothing anyway. Not measurable on this GPU.
+- **Before and after**, 1920×1080 at two pixels a point (3840×2160 drawn, as a Retina iMac at
+  full resolution), the server an hour into its run; main thread CPU per frame, two runs each:
+
+  | view | draws before | after | CPU before (ms) | after (ms) |
+  |---|---|---|---|---|
+  | start | 1,223 / 1,240 | 225 | 18.5 / 18.1 | 7.8 / 8.2 |
+  | street | 2,449 / 2,448 | 279 | 27.5 / 26.9 | 8.5 / 8.0 |
+  | roof | 2,149 / 2,162 | 261 | 24.8 / 24.5 | 7.8 / 7.9 |
+  | highway | 2,875 / 2,889 | 292 | 31.5 / 31.0 | 7.9 / 8.1 |
+  | yard | 224 / 224 | 183 | 10.2 / 9.9 | 6.8 / 7.0 |
+  | lot | 1,679 / 1,693 | 231 | 21.3 / 21.3 | 7.5 / 7.5 |
+  | above | 2,895 / 2,909 | 292 | 31.7 / 29.8 | 7.8 / 7.9 |
+
+  On a server fresh from the start (one run each): start 14.1 → 6.3 ms, street 19.2 → 6.7,
+  highway 23.1 → 6.7, yard 6.7 → 6.0, lot 14.4 → 6.3, above 21.7 → 6.8. The frame now costs
+  about the same wherever you look. Triangles drawn: 361k to
+  365k in every view after (all instances drawn wherever they are, but a dentable box as 12
+  triangles until it is bent); 268k to 513k before. The look: pictures of three views before and
+  after differed where something moved, where a neon sign's flicker was at another point and
+  along a few edges of a parked car; side by side the zombies, the cars' glass and the lot
+  looked the same.
+- **GPU time was not measured cleanly.** The timer query works through ANGLE here, but with the
+  GPU shared the same view read from 0.5 to 5.5 ms at 3840×2160 after the change, and before it
+  the reading took in the GPU waiting on the CPU's draws (15 to 66 ms). Nothing here says what
+  a kids' iMac's GPU will do with the city's pixels; that is what the setting is for.
+- **The setting**, on the pause screen (the click-to-play box Escape brings up), under your
+  name: "resolution full · 75% · 50% · auto" and "frame rate shown", kept in this browser
+  (`gm-gfx` in localStorage). Full is as before (the device's pixels, at most two a point); 75%
+  draws 56% of the pixels, 50% a quarter, the browser scaling the picture up. The readout, when
+  shown, is top right: the frame rate, and the resolution when it is below full. Auto lowers the
+  resolution a step (85, 70, 60, 50%) after two seconds under 55 fps while you play, keeps the
+  step only if the next two seconds are at least 4% faster (else back, and no new try for 30 s,
+  doubling with each failed try up to 5 minutes), and steps back up after 8 s over 58.5 (that
+  wait doubling when a step up is undone within 15 s). Tried here for 70 s each, the street view
+  at 3840×2160: with a full-screen shader standing in for a slow GPU, a first try of 85% undone,
+  then 85, 70 and 60% kept and 50% undone, so it sat at 60%, the frame rate swinging 19 to 46
+  fps second to second with the machine's load; with only that load (21 to 60 fps) it went down
+  to 50%, the load happening to fall during its tries. **Not on by default**: its choices here
+  were swayed by the machine's noise; on a quiet Mac it should judge better, but it has not been
+  tried on one. Full stays the default, so the owner's iMac looks as it did.
+- **Multiplayer, the server** (report only; nothing changed): simulated players (Node clients)
+  joining the same server, each walking or running and turning about, 110 s at a time; the
+  server's own 30 s lines and its CPU time of all threads over those 1800 ticks; the windows
+  begun after all had joined:
+
+  | players | step, wall (ms) | CPU a step, all threads (ms) | snapshots a player (kB/s, the server's count) | at each client: snapshots, then the rest (kB/s) | load |
+  |---|---|---|---|---|---|
+  | 1 | 14.8, 13.3 | 8.1, 8.0 | 173.2, 158.4 | 161.3, 10.6 | 56 to 58 |
+  | 2 | 12.6, 9.8 | 7.9, 7.5 | 167.4, 170.7 | 168.2, 5.9 | 50 to 60 |
+  | 4 | 3.3, 3.3 | 6.8, 7.0 | 199.0, 183.1 | 195.5, 14.3 | 17 to 25 |
+  | 6 | 13.2, 14.3 | 8.3, 8.3 | 228.8, 221.8 | 225.8, 8.0 | 61 to 79 |
+
+  The step's wall time follows the machine's load, not the players (3.3 ms at a load of 17 to
+  25, 10 to 15 at 50 to 80); its CPU stayed 6.8 to 8.3 ms a step for one to six. Every player
+  gets the same snapshot, everything that moved (one built every second tick, about 30 a
+  second), so the server sends N times it: six players about 1.4 MB/s. Each join is sent the
+  welcome: 6.2 MB of JSON (the city, every object, the meshes). Nothing plainly broken.
+- **For the owner to feel**: the town from the highway and from a roof on his iMac (the frame
+  rate readout can be shown from the pause screen); that nothing looks different, held things
+  see-through, dents, the zombies; on a kids' iMac, full against 75% and auto, and whether 75%
+  looks too soft.
+- **Not yet**: GPU time on a real Mac. The city is one mesh of 790k vertices with eleven
+  attributes each, drawn whole every frame wherever you look (cut into tiles, the ones behind
+  you would not be drawn); the instances are all drawn too. No draw distance, fewer halos or
+  fewer particles setting: none measured as a cost here. Auto is off by default. The server
+  sends everyone everything that moved (no interest by distance) and the whole welcome on
+  every join.

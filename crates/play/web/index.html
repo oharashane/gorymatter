@@ -869,6 +869,7 @@ function addObj(o) {
   let flame = null;
   if (fire) { flame = new T.Mesh(flameGeom(), emisMats[fire.ch]); flame.frustumCulled = false; flame.visible = false; scene.add(flame); }
   objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet });
+  batchObj(objs.get(o.id)); // (drawn in batches, D-67)
 }
 const OWN_HIDDEN = new Set(['head', 'chest', 'abdomen', 'pelvis', 'upper_arm_l', 'upper_arm_r', 'forearm_l', 'forearm_r']); // (the chest, abdomen and pelvis too: right under the eye, looking down they showed as slivers)
 // the meshes the welcome sent, built once each and shared
@@ -897,6 +898,7 @@ function meshGeom(i) {
 }
 function removeObj(id) {
   const o = objs.get(id); if (!o) return;
+  unbatchObj(o); // (D-67)
   scene.remove(o.group);
   if (o.flame) { scene.remove(o.flame); o.flame.geometry.dispose(); }
   o.group.traverse((m) => { if (m.isMesh) { if (!m.geometry.userData.shared) m.geometry.dispose(); m.material.dispose(); } });
@@ -1009,6 +1011,13 @@ function poseAt(id, pos, quat) {
   if (!a) return false;
   const x = a.poses.get(id), y = b.poses.get(id) || x;
   if (!x || Number.isNaN(x[0])) return false;
+  // (the same pose in both: nothing to blend, and nothing set if it is already there; most of
+  // the things in the town lie still, and each turn set costs three a sum, D-67)
+  if (x === y) {
+    if (pos.x !== x[0] || pos.y !== x[1] || pos.z !== x[2]) pos.set(x[0], x[1], x[2]);
+    if (quat.x !== x[3] || quat.y !== x[4] || quat.z !== x[5] || quat.w !== x[6]) quat.set(x[3], x[4], x[5], x[6]);
+    return true;
+  }
   const k = b.t > a.t ? clamp((renderT - a.t) / (b.t - a.t), 0, 1) : 0;
   pA.set(x[0], x[1], x[2]); pB.set(y[0], y[1], y[2]);
   qA.set(x[3], x[4], x[5], x[6]); qB.set(y[3], y[4], y[5], y[6]);
@@ -2297,6 +2306,266 @@ function sendInput() {
 }
 setInterval(sendInput, 33);
 
+// ---------------------------------------------------------------- the frame rate (D-67)
+// "i think i only see fps drop when i have a large part of the city in view" (the owner,
+// 2026-11-03). Measured: the things that move were a draw each per part (1,800 to 2,900
+// draws with much of the town in view, more as zombies' remains pile up), and those draws were
+// most of the frame's time. Here:
+// 1. The plain parts of the things that move are drawn as instances: every plain box one draw
+//    (a unit box, scaled), every plain cylinder another, each capsule's shape another, lit and
+//    unlit apart. A part keeps its own mesh and material: the game sets its colour and glow
+//    there as before, and the hands' and the wand's rays still find it; only its drawing moves.
+//    It leaves its batch (and draws itself) while it is see-through (held), once a dent bends
+//    it, and for good when its object goes.
+// 2. A light that is off costs no shader time (each pixel looped over all thirteen of the
+//    moving lights, on or off).
+// 3. The picture's resolution, set on the pause screen and kept in this browser: full, 75%, 50%
+//    or auto (lowered while the frame rate stays under 55, and only if lowering it helps), and
+//    a frame-rate readout there too.
+(() => {
+  // (2) each moving light's turn in the shader only when it is lit; the result is the same
+  let s = T.ShaderChunk.lights_fragment_begin;
+  const RE = 'RE_Direct( directLight, geometry, material, reflectedLight );';
+  const wrap = (info, name) => {
+    const a = s.indexOf(info), r = a < 0 ? -1 : s.indexOf(RE, a);
+    if (r < 0) return false;
+    s = s.slice(0, a) + `if ( dot( ${name}.color, vec3( 1.0 ) ) > 0.0 ) {\n` + s.slice(a, r + RE.length) + '\n}' + s.slice(r + RE.length);
+    return true;
+  };
+  if (wrap('getPointLightInfo( pointLight, geometry, directLight );', 'pointLight') && wrap('getSpotLightInfo( spotLight, geometry, directLight );', 'spotLight')) T.ShaderChunk.lights_fragment_begin = s;
+})();
+// (1) the batches, by shape and by lit or unlit
+const batches = new Map();
+// (the scene itself never moves: its matrix is not made again each frame, which made every
+// matrix under it again too)
+scene.matrixAutoUpdate = false;
+const BAT_UNIT = { box: new T.BoxGeometry(1, 1, 1), cyl: new T.CylinderGeometry(1, 1, 1, 10) };
+const batM = new T.Matrix4(), batZero = new Float32Array(16), plainCompile = T.Material.prototype.onBeforeCompile;
+// kind: 'unlit', 'lit', 'zombie' (its colours in its vertices, its glow through them) or
+// 'glass' (see-through, as the parts' glass is)
+function batchMaterial(kind, like) {
+  if (kind === 'unlit') return new T.MeshBasicMaterial({ color: 0xffffff });
+  // (each part's glow, which the game sets as its material's emissive, per instance)
+  const m = kind === 'glass' ? new T.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: like.opacity, depthWrite: false })
+    : new T.MeshLambertMaterial({ color: 0xffffff, vertexColors: kind === 'zombie' });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 iEmis;\nvarying vec3 vIEmis;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvIEmis = iEmis;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vIEmis;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance = vIEmis${kind === 'zombie' ? ' * vColor' : ''};`);
+  };
+  m.customProgramCacheKey = () => 'batched-' + kind;
+  return m;
+}
+function batchGrow(b, cap) {
+  const old = b.mesh, geom = b.base.clone();
+  const mesh = new T.InstancedMesh(geom, b.mat, cap);
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(T.DynamicDrawUsage);
+  const emis = new T.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(T.DynamicDrawUsage);
+  if (old) {
+    mesh.instanceMatrix.array.set(old.instanceMatrix.array);
+    mesh.instanceColor.array.set(old.instanceColor.array);
+    emis.array.set(old.geometry.getAttribute('iEmis').array);
+    scene.remove(old); old.geometry.dispose(); old.dispose();
+  }
+  geom.setAttribute('iEmis', emis);
+  mesh.count = b.n; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
+  scene.add(mesh);
+  b.mesh = mesh; b.cap = cap; b.emis = emis;
+}
+function batchFor(key, base, kind, like) {
+  let b = batches.get(key);
+  if (!b) { b = { base, mat: batchMaterial(kind, like), basic: kind === 'unlit', mesh: null, emis: null, cap: 0, n: 0, free: [], m: [Infinity, -1], c: [Infinity, -1], e: [Infinity, -1] }; batchGrow(b, 128); batches.set(key, b); }
+  return b;
+}
+// an object's plain parts, each into the batch of its shape (called once it is built)
+function batchObj(o) {
+  o.bat = null;
+  if (!o || o.sheet) return;
+  for (const m of o.group.children) {
+    if (!m.isMesh) continue;
+    const mat = m.material, g = m.geometry, p = g.parameters || {};
+    if (!(mat.isMeshLambertMaterial || mat.isMeshBasicMaterial) || mat.map || mat.flatShading || mat.side !== T.FrontSide || !mat.depthTest || m.renderOrder) continue;
+    // a zombie's part: its shape shared with every zombie of its kind (a player's, tinted, not)
+    const zombie = !!(mat.vertexColors && !o.puppet && g.userData.shared && mat.customProgramCacheKey() === 'glow-through-vertex-colours');
+    // a part's glass, always see-through (as against a thing held, see-through for a while)
+    const glass = !!(!zombie && mat.isMeshLambertMaterial && mat.transparent && !mat.depthWrite && !mat.vertexColors && mat.onBeforeCompile === plainCompile);
+    if (!zombie && !glass && (mat.transparent || mat.vertexColors || !mat.depthWrite || mat.onBeforeCompile !== plainCompile || g.userData.shared)) continue;
+    let key, base = null, sx = 1, sy = 1, sz = 1;
+    if (zombie) { key = g.uuid; base = g; }
+    else if (g.type === 'BoxGeometry') { key = 'box'; base = BAT_UNIT.box; sx = p.width; sy = p.height; sz = p.depth; }
+    else if (g.type === 'CylinderGeometry' && p.radiusTop === p.radiusBottom && p.radialSegments === 10 && p.heightSegments === 1 && !p.openEnded && p.thetaStart === 0 && p.thetaLength === Math.PI * 2) { key = 'cyl'; base = BAT_UNIT.cyl; sx = sz = p.radiusTop; sy = p.height; }
+    else if (g.type === 'CapsuleGeometry') { key = 'cap ' + JSON.stringify(p); base = g; }
+    else continue;
+    const kind = zombie ? 'zombie' : glass ? 'glass' : mat.isMeshBasicMaterial ? 'unlit' : 'lit';
+    const b = batchFor(`${kind}${glass ? ' ' + mat.opacity : ''} ${key}`, base, kind, mat);
+    // (a part never moves on its body: its matrix made once)
+    m.updateMatrix(); m.matrixAutoUpdate = false;
+    const local = new T.Matrix4().multiplyMatrices(m.matrix, new T.Matrix4().makeScale(sx, sy, sz));
+    (o.bat || (o.bat = [])).push({ m, b, slot: -1, local, glass, ver: g.attributes.position.version, bent: false, c: [-1, -1, -1], e: [-1, -1, -1] });
+  }
+  if (o.bat) {
+    o.batP = new T.Vector3(NaN, NaN, NaN); o.batQ = new T.Quaternion();
+    // (its matrix made again only when it has moved: most lie still, and three made every
+    // one's every frame; with the scene's own fixed, below, the parts' world matrices then
+    // wait for their thing to move too)
+    const g = o.group, mp = new T.Vector3(NaN, NaN, NaN), mq = new T.Quaternion(), ms = new T.Vector3();
+    g.updateMatrix = function () {
+      const p = this.position, q = this.quaternion, sc = this.scale;
+      if (p.x === mp.x && p.y === mp.y && p.z === mp.z && q.x === mq.x && q.y === mq.y && q.z === mq.z && q.w === mq.w && sc.x === ms.x && sc.y === ms.y && sc.z === ms.z) return;
+      mp.copy(p); mq.copy(q); ms.copy(sc);
+      this.matrix.compose(p, q, sc);
+      this.matrixWorldNeedsUpdate = true;
+    };
+    // (how far its parts reach from its middle, for the rays: the group not yet posed)
+    const bb = new T.Box3().setFromObject(o.group), sq = (a, b) => Math.max(a * a, b * b);
+    o.group.userData.reachR = Math.sqrt(sq(bb.min.x, bb.max.x) + sq(bb.min.y, bb.max.y) + sq(bb.min.z, bb.max.z)) + 0.01;
+  }
+}
+function batchOut(e) {
+  if (e.slot < 0) return;
+  const b = e.b;
+  b.mesh.instanceMatrix.array.set(batZero, e.slot * 16); batMark(b, 'm', e.slot);
+  b.free.push(e.slot); e.slot = -1;
+  e.m.visible = true;
+}
+function unbatchObj(o) {
+  if (!o || !o.bat) return;
+  for (const e of o.bat) batchOut(e);
+  o.bat = null;
+}
+// each frame before the draw: where each batched part is, its colour and glow
+function updateBatches() {
+  for (const o of objs.values()) {
+    const E = o.bat;
+    if (!E) continue;
+    const vis = o.group.visible;
+    let moved = false;
+    if (vis && (!o.batP.equals(o.group.position) || !o.batQ.equals(o.group.quaternion))) {
+      o.group.updateMatrix(); o.batP.copy(o.group.position); o.batQ.copy(o.group.quaternion); moved = true;
+    }
+    for (const e of E) {
+      const mat = e.m.material;
+      if (!e.bent && e.m.geometry.attributes.position.version !== e.ver) e.bent = true;
+      if (!vis || mat.transparent !== e.glass || e.bent) { batchOut(e); continue; }
+      const b = e.b;
+      let fresh = false;
+      if (e.slot < 0) {
+        e.slot = b.free.length ? b.free.pop() : b.n++;
+        if (e.slot >= b.cap) batchGrow(b, b.cap * 2);
+        e.m.visible = false; fresh = true; e.c[0] = e.e[0] = -1;
+      }
+      if (moved || fresh) { batM.multiplyMatrices(o.group.matrix, e.local).toArray(b.mesh.instanceMatrix.array, e.slot * 16); batMark(b, 'm', e.slot); }
+      const c = mat.color;
+      if (c.r !== e.c[0] || c.g !== e.c[1] || c.b !== e.c[2]) { e.c[0] = c.r; e.c[1] = c.g; e.c[2] = c.b; b.mesh.instanceColor.array.set(e.c, e.slot * 3); batMark(b, 'c', e.slot); }
+      if (!b.basic) {
+        const k = mat.emissive;
+        if (k.r !== e.e[0] || k.g !== e.e[1] || k.b !== e.e[2]) { e.e[0] = k.r; e.e[1] = k.g; e.e[2] = k.b; b.emis.array.set(e.e, e.slot * 3); batMark(b, 'e', e.slot); }
+      }
+    }
+  }
+  // (only the stretch of each that changed goes to the GPU)
+  for (const b of batches.values()) {
+    b.mesh.count = b.n;
+    batSend(b.mesh.instanceMatrix, b.m, 16); batSend(b.mesh.instanceColor, b.c, 3); batSend(b.emis, b.e, 3);
+  }
+}
+function batMark(b, k, slot) { const r = b[k]; if (slot < r[0]) r[0] = slot; if (slot > r[1]) r[1] = slot; }
+function batSend(attr, r, size) {
+  if (r[1] < r[0]) return;
+  attr.updateRange.offset = r[0] * size; attr.updateRange.count = (r[1] - r[0] + 1) * size;
+  attr.needsUpdate = true;
+  r[0] = Infinity; r[1] = -1;
+}
+// (3) the picture's resolution: a share of the device's pixels (at most two a point, as before)
+const GFX_KEY = 'gm-gfx', AUTO_STEPS = [1, 0.85, 0.7, 0.6, 0.5];
+let gfx = { scale: '1', fps: false };
+try { Object.assign(gfx, JSON.parse(localStorage.getItem(GFX_KEY) || '{}')); } catch (e) { /* none kept */ }
+let autoI = 0;
+const renderShare = () => (gfx.scale === 'auto' ? AUTO_STEPS[autoI] : clamp(Number(gfx.scale) || 1, 0.25, 1));
+function renderRatio() { return Math.min(window.devicePixelRatio || 1, 2) * renderShare(); }
+// auto: each second's frame rate; under 55 two seconds running, a step down, kept only if it
+// bought at least 4% (the pixels may not be what costs: then back up, and no new try for 30 s,
+// doubling with each try that fails); over 58.5 for long enough, a step back up, the wait
+// doubling each time a step up has to be undone
+const auto = { acc: 0, n: 0, low: 0, lowSum: 0, high: 0, trial: null, upWait: 8, upAt: -1e9, t: 0, hold: 0, failWait: 30 };
+function autoScale(dt) {
+  auto.acc += dt; auto.n++; auto.t += dt;
+  if (auto.acc < 1) return;
+  const fps = auto.n / auto.acc;
+  auto.acc = 0; auto.n = 0;
+  // (only while you play: not while the city is lit at the start, nor paused)
+  if (gfx.scale !== 'auto' || document.hidden || !bakeDone || !lockEl.hidden) { auto.low = 0; auto.high = 0; auto.trial = null; return; }
+  if (auto.trial) {
+    // (the step's own second left out, then two)
+    if (++auto.trial.secs === 1) return;
+    auto.trial.sum += fps;
+    if (auto.trial.secs < 3) return;
+    if (auto.trial.sum / 2 < auto.trial.before * 1.04) { autoI = auto.trial.from; resize(); auto.hold = auto.t + auto.failWait; auto.failWait = Math.min(300, auto.failWait * 2); }
+    else auto.failWait = 30;
+    auto.trial = null; return;
+  }
+  if (fps < 55) { auto.low++; auto.lowSum = (auto.low > 1 ? auto.lowSum : 0) + fps; auto.high = 0; } else if (fps > 58.5) { auto.high++; auto.low = 0; } else { auto.low = 0; auto.high = 0; }
+  if (auto.low >= 2 && autoI < AUTO_STEPS.length - 1 && auto.t >= auto.hold) {
+    // (a step down soon after a step up: the next step up waits twice as long)
+    if (auto.t - auto.upAt < 15) auto.upWait = Math.min(120, auto.upWait * 2);
+    auto.trial = { from: autoI, before: auto.lowSum / auto.low, secs: 0, sum: 0 }; autoI++; resize(); auto.low = 0;
+  } else if (auto.high >= auto.upWait && autoI > 0) {
+    autoI--; resize(); auto.high = 0; auto.upAt = auto.t;
+  } else if (auto.high >= 60) auto.upWait = 8;
+}
+// the readout, top right, when chosen on the pause screen
+const fpsEl = document.createElement('div');
+fpsEl.style.cssText = 'position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:max(12px,env(safe-area-inset-right,0px));color:var(--dim);font-size:17px;text-shadow:0 0 6px #000;pointer-events:none;font-variant-numeric:tabular-nums';
+document.body.appendChild(fpsEl);
+const fpsRead = { acc: 0, n: 0 };
+// the hands' and the wand's rays test only the things that could be within their reach (by
+// each thing's size, worked out as it was batched; one never batched is always tested)
+let reachNear = null;
+function nearRay(objects) {
+  const o = reach.ray.origin, far = reach.far;
+  return objects.filter((g) => g.userData.reachR === undefined || g.position.distanceTo(o) <= far + g.userData.reachR);
+}
+function perfFrame(dt) {
+  if (!reachNear) { reachNear = reach.intersectObjects.bind(reach); reach.intersectObjects = (objects, recursive, out) => reachNear(nearRay(objects), recursive, out); }
+  updateBatches();
+  autoScale(dt);
+  fpsRead.acc += dt; fpsRead.n++;
+  if (fpsRead.acc >= 0.5) {
+    fpsEl.hidden = !gfx.fps;
+    if (gfx.fps) fpsEl.textContent = `${Math.round(fpsRead.n / fpsRead.acc)} fps${renderShare() < 1 ? ` · ${Math.round(renderShare() * 100)}%` : ''}`;
+    fpsRead.acc = 0; fpsRead.n = 0;
+  }
+}
+// the choices, on the pause screen under your name
+(() => {
+  const st = document.createElement('style');
+  st.textContent = '.lock .gfx{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:4px 6px;margin-top:10px;padding:0;background:none;border:0;color:var(--dim);font-size:17px}'
+    + '.gfx button{font:inherit;background:rgba(0,0,0,.45);color:var(--dim);border:1px solid var(--line);padding:1px 8px;cursor:pointer}'
+    + '.gfx button.on{color:#fff;border-color:var(--ice)}.gfx i{font-style:normal;margin-left:8px}';
+  document.head.appendChild(st);
+  const box = document.createElement('div'); box.className = 'gfx';
+  const opts = [['1', 'full'], ['0.75', '75%'], ['0.5', '50%'], ['auto', 'auto']];
+  box.innerHTML = 'resolution ' + opts.map(([v, t]) => `<button data-s="${v}">${t}</button>`).join('') + '<i>frame rate</i> <button data-f="1">shown</button>';
+  const mark = () => {
+    for (const b of box.querySelectorAll('[data-s]')) b.classList.toggle('on', b.dataset.s === gfx.scale);
+    box.querySelector('[data-f]').classList.toggle('on', !!gfx.fps);
+  };
+  box.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.s) { gfx.scale = b.dataset.s; autoI = 0; auto.trial = null; auto.hold = 0; auto.upWait = 8; auto.failWait = 30; resize(); }
+    if (b.dataset.f) gfx.fps = !gfx.fps;
+    try { localStorage.setItem(GFX_KEY, JSON.stringify(gfx)); } catch (err) { /* not kept */ }
+    mark();
+    fpsEl.hidden = !gfx.fps;
+  });
+  mark();
+  lockEl.firstElementChild.appendChild(box);
+  fpsEl.hidden = !gfx.fps;
+})();
+
 // ---------------------------------------------------------------- the moon, the camera, the frame
 const UP_SHARE = 0.6;
 let moonT = 0.45;
@@ -2995,17 +3264,18 @@ function render(dt) {
   for (const m of signMeshes) m.material.color.setScalar(v[m.userData.sign.ch]);
   tipM.rotation.z += dt * 1.6;
   if (crystal) { crystal.rotation.y += dt * 1.3; crystal.position.y = crystalAt[1] + Math.sin(U.time.value * 1.7) * 0.25; }
+  perfFrame(dt); // (the batches, the resolution, the readout: D-67)
   renderer.render(scene, camera);
   frameN++;
 }
 function resizeScales() {
-  const h = Math.max(1, canvas.clientHeight), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const h = Math.max(1, canvas.clientHeight), dpr = renderRatio();
   const scaleK = (Math.round(h * dpr) / 2) / Math.tan(T.MathUtils.degToRad(camera.fov / 2));
   haloMats.forEach((m) => { m.uniforms.uScale.value = scaleK; });
   for (const p of [sparks, gore]) p.m.material.uniforms.uScale.value = scaleK;
 }
 function resize() {
-  const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), dpr = renderRatio(); // (the resolution chosen, D-67)
   camera.aspect = w / h; camera.updateProjectionMatrix();
   renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
   const scaleK = (Math.round(h * dpr) / 2) / Math.tan(T.MathUtils.degToRad(camera.fov / 2));
