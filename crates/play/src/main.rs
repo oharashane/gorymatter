@@ -6912,7 +6912,7 @@ impl Game {
             let pts = match (o.sheet, o.mesh) {
                 _ if !o.alive => None,
                 (Some((slot, k)), _) => self.sheet_pose(slot, k).map(|(_, p)| p),
-                (None, Some(car)) => self.beams.get(car).map(|c| c.body.local_points()),
+                (None, Some(car)) => self.beams.get(car).map(|c| c.body.drawn_points()),
                 _ => None,
             };
             let Some(pts) = pts else {
@@ -7454,6 +7454,13 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
             json!({"p": 6}),
         )],
         ("motorbike", "seat") => vec![boxed([0.0, 0.25, -0.56], [0.1, 0.05, 0.02], lamp("tail"))],
+        // the dually's tail lamps, tall, on the bed sides' back ends (D-64)
+        ("dually", "bed_l") => vec![boxed([1.17, 0.68, -3.442], [0.1, 0.28, 0.02], lamp("tail"))],
+        ("dually", "bed_r") => vec![boxed(
+            [-1.17, 0.68, -3.442],
+            [0.1, 0.28, 0.02],
+            lamp("tail"),
+        )],
         _ => Vec::new(),
     }
 }
@@ -7463,6 +7470,7 @@ mod tests {
     use super::*;
 
     mod dually;
+    mod lamps;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
     /// looking at the zombie's middle.
