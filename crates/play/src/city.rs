@@ -11,6 +11,7 @@ use serde::Serialize;
 mod grow;
 mod lot;
 mod places;
+mod trucks;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use grow::{DOCK, Loose, Outskirts, grip};
 pub use lot::{Bay, CarLot};
@@ -3443,7 +3444,8 @@ mod tests {
                     "sedan",
                     "police",
                     "motorbike",
-                    "cyber"
+                    "cyber",
+                    "dually"
                 ]
             );
             // a placard by each, lit from inside, its second line under the name

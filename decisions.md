@@ -1898,6 +1898,97 @@ four wheels already, D-46).
   control). The page knows an electric car by its model's name ("cyber") for its sound, its
   dash and its eye.
 
+## D-53 — The dually: a lifted diesel 4x4 on six tyres with a V-plow; parked cars hold their hand brake (2026-11-03)
+
+The owner: "ready to create some big trucks? i want a big lifted dualie with big tires and a snow
+plow attached that can basically clear a road easily"; asked soft or rigid: "dualie: let's
+actually make this one rigid body, yes v plow, no new keys". He wants his trucks 4WD.
+
+- **What it is** (`vehicles/dually.toml`, a Jolt vehicle like the sedan): a lifted crew-cab
+  pickup with a long bed, 4,059 kg, 53 pieces (a frame of 2,900 kg and 52 panels; the frame
+  carries most of the weight, its centre of mass forward with the engine and the plow,
+  because Jolt springs each wheel for the chassis's own mass). Six tyres of 0.5 m, two each side
+  of the rear axle, all six driven with the front pair (`drive = "all"`). A diesel of 560 N·m in
+  its file, 1,008 as the game drives it (every car pulls 1.8 times its file), idling at 650 rpm
+  and red-lined at 3,300, five gears by hand (D-42); D-47 and D-49 hold as for any car. Rigid:
+  nothing crumples and its engine loses nothing in a crash (`damage` knows only the sedans' and
+  jeeps' corners); its panels tear off as any car's, twelve rounds in its nose or a ram over
+  100 km/h blows it up, and a blast leaves its plow on (`plow` joins the frames and seats that
+  stay). No new keys, nothing new on the HUD.
+- **The plow**: two steel wings 1.8 m long and 1 m tall meeting in a point 1.2 m ahead of the
+  bumper, 3 m across at their ends, swept back 32° and leaning forward 10° at the top (turned
+  about their own length, so the bottom edge stays level): what it meets is pushed forward, out
+  to the side and a little down. Welded to the frame at 2.25 MN (as the game holds panels).
+- **New in the vehicle files** (`gmat::vehicle`; every earlier file is built as before, and
+  each drives as it did to the last digit, `the_files_drive_as_they_did`): `dual` (a second
+  wheel outside each rear one; Jolt's wheels 4 and 5, a differential of their own) and
+  `rear_track`; `front_frequency` (heavier front springs: sprung as the rear, 1.6 Hz, the front
+  springs bottomed and the nose sat 3.0° down, the frame's centre of mass then 0.2 m further
+  forward); `inertia` for the wheels (Jolt's 0.9
+  kg·m² is a car's: under the diesel the wheels spun at 67 km/h with the truck at 10.7, 8.8 kN at
+  the road; at 10, a big tyre on its rim, with the clutch below, 22.5 kN at 0.5 s and 44.3 km/h
+  after 3 s);
+  `clutch` in the gearbox (Jolt's 10 N·m per rad/s slipped the clutch hundreds of rpm and left
+  the engine on its limiter, not pulling); `friction` for a panel (0.6, every panel's, unless
+  given). The game's code reads the driven wheels and their number from the file
+  (`driven_wheels`, `wheel_count`), not from four.
+- **Parked cars hold their hand brake**, as a car a player leaves already did (`spawn_vehicle`).
+  A car broadside to the plow's point rolls along its length freely and rides on one wing: a
+  sedan parked across the truck's line, dead ahead, alone, at 40 km/h was still on the plow
+  after more than 150 m with its brake off; with it on, it went off 2.35 m to the left. Off, the
+  sedan and the police car drove from a standstill exactly as before
+  (`the_cars_drive_as_they_did`); on, each stands its first half second braked before it is
+  driven, and the sedan reached 100 km/h in 9.80 s (9.78 before), topped 154.6 km/h (153.9) and stopped
+  from 100 in 38.4 m (38.2); the police car 7.82 s (7.65), 188.3 km/h (188.3), 38.7 m (38.8).
+- **Measured** (play's tests and the measures beside them in `tests/dually.rs`, the floor 3 km
+  long). Standing it is level (0.02° nose down), its frame 0.86 m up, the plow 0.18 m off the
+  road; braking hard from full gas it dips 1.24° and the plow comes to 0.09 m. Full gas in first,
+  after 0.5 s, the torque at the road: 2,486 N·m each front tyre, 1,253 and 1,276 the inner rear,
+  924 and 732 the outer. 0 to 100 km/h in 20.4 s; 107.5 km/h at the most in 60 s (still in fourth,
+  gaining under 0.2 km/h a second); from 100 km/h S stops it in 44.2 m, 3.25 s. W in neutral: on
+  the red line at 0.37 s, blew 7.0 s later; in first, on it at 2.83 s, blew 7.0 s later; one gear
+  down from the red line, the strain at most 0.29 and back (0.45 after a second on it); two at
+  once, blew at once. Into a wall at 30 km/h, 3.3 g at the most; at 50, 15.8 g; nothing came off
+  either time. In the car lot, after 2 s, 0.05 m from its bay's middle, 0.0° off.
+- **The plow down a street** (`the_dually_plows_a_street`, `plow_options`): three sedans and a
+  police car parked across it 25 m apart (0, 0.7 m to the left, 0.7 m to the right, 0.3 m to the
+  left of the truck's line), then three crates, two barrels, three zombies; the gas held to the
+  speed, the wheel kept to the line. "Cleared" is off to a side of the truck's track when its
+  tail was 20 m past the last of them.
+
+  | | 30 km/h | 40 km/h | 50 km/h | 40, blade friction 0.6 |
+  |---|---|---|---|---|
+  | cars cleared (left, right) | 3 of 4 (2, 1; the police car still on the plow) | 4 of 4 (3, 1) | 4 of 4 (3, 1) | 4 of 4 (4, 0) |
+  | crates, barrels cleared | 1 of 3, 1 of 2 | 3, 2 | 3, 2 | 3, 2 |
+  | zombies aside, apart | 3, 0 | 2 (1 still on the plow), 2 | 2 (1 run over), 3 | 2 (1 run over), 3 |
+  | km/h meeting the first car, least, leaving | 29.4, 20.9, 26.1 | 39.1, 28.3, 39.1 | 48.8, 16.9, 48.6 | 39.1, 8.0, 28.9 |
+  | ticks a wheel stood on something | 0 | 2 (a zombie) | 28 (zombies, their pieces, one more loose thing) | 33 (a sedan, zombies, their pieces) |
+  | the frame's most rise, m | 0.01 | 0.04 | 0.37 | 0.29 |
+
+  No barrel went off and the driver lived in every run. Compared on the same street (D-03): a
+  blade as grippy as a panel (0.6) is the last column; at the 1,800 N·m a file torque of 1,000
+  gives, its wheels climbed onto a sedan at 30 and at 50 km/h. With the cars' brakes off, at 40
+  km/h: blades of friction 0 and 0.6 stopped against the first car and the next, 0.05 got
+  through and climbed onto the police car; and a sedan alone across the line, dead ahead, was
+  carried by every blade tried (frictions 0 to 0.6, upright, leaning back, swept back 45°, with
+  a restitution of 0.5). On Jolt's own wheel inertia and clutch, brakes off, every blade tried
+  stopped against the first car.
+- **On the page**: its own eye, headlights, smoke and fire from its engine bay, "F · get in the
+  dually", and a V8 diesel: eight cylinders firing at rpm/15 (43 a second idling), a rumble an
+  octave under it through a dark low pass, a lumpy lope and a tick of noise each firing.
+- **The car lot**: a bay of its own on the lot's north edge between the floodlights at x 4 and
+  16 (7 m across, 9 m deep, no wheel stop: it is 7.9 m from point to tail), a yellow placard,
+  "DUALLY", and F there brings a fresh one (D-41).
+- **For the owner to feel**: it is slow off the line and tops out near 107 km/h (heavy, and the
+  drag every car has here grows with speed); the plow slows it from 39 to 28 km/h through a car
+  at 40 and it picks up again; at 30 km/h things pile on the plow; zombies hit at 40 and over
+  come apart (the run-over rule, D-24) and their pieces land ahead of it, under its wheels.
+  Whether parked cars should hold their brakes is his call: it changes every parked car shoved
+  by a car, the wand or a blast.
+- **Not yet**: a car sitting exactly on the point with its brake off is carried; the sound and
+  the look have not been seen in a browser; it does not crumple and its engine is never hurt
+  short of blowing.
+
 ## D-54 — The world grows round the town: a freight yard with one big warehouse, rough ground for four wheels (2026-11-03)
 
 Asked whether to make the town four copies (six blocks by six) or keep it as downtown and add

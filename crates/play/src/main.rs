@@ -2731,7 +2731,7 @@ impl Game {
         }
         // what is loose on it comes off: everything but its frame, floor-bound sides and seats
         let keep = [
-            "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider",
+            "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider", "plow",
         ];
         let v = &mut self.vehs[slot];
         for p in v.built.panels.iter_mut() {
@@ -2817,7 +2817,7 @@ impl Game {
         // the loose panels of cars near it
         for v in self.vehs.iter_mut() {
             let keep = [
-                "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider",
+                "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider", "plow",
             ];
             for p in v.built.panels.iter_mut() {
                 if p.weld.is_none() || keep.iter().any(|k| p.id.starts_with(k)) {
@@ -3303,13 +3303,23 @@ impl Game {
         paint: Option<String>,
     ) -> Result<usize, Box<dyn std::error::Error>> {
         let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
-        let built = vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
+        let mut built =
+            vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
         // a gearbox shifted by hand (D-22), left in neutral: in gear, the idling engine
         // creeps a parked car into whatever is in front of it
         let _ = match built.vehicle {
             Ride::Car(id) => self.world.vehicle_mut(id).map(|mut c| c.set_gear(0, 1.0)),
             Ride::Bike(id) => self.world.vehicle_mut(id).map(|mut c| c.set_gear(0, 1.0)),
         };
+        // and its hand brake on, as a car someone leaves has it (D-53): rolling free, a sedan
+        // parked across the dually's way, dead ahead of the plow's point, rode on it 150 m
+        built.set_input(
+            &mut self.world,
+            DriverInput {
+                hand_brake: 1.0,
+                ..DriverInput::default()
+            },
+        );
         let slot = (group - 1) as usize;
         let mut objs = Vec::new();
         let mut by_body = HashMap::new();
@@ -3437,7 +3447,7 @@ impl Game {
                 .vehicle_mut(id)
                 .ok()
                 .map(|c| {
-                    (0..4)
+                    (0..file.wheel_count() as u32)
                         .filter_map(|i| c.wheel_geometry(i))
                         .map(|(p, f, _)| (Vec3::from(p), Vec3::from(f)))
                         .collect()
@@ -5921,12 +5931,7 @@ impl Game {
         // can spin its engine past the redline (a sedan dropped from third to first at 107
         // km/h: its engine held 5,540 rpm with the road forcing 12,000, its rear tyres
         // skidding), so the over-rev, its braking, its strain and the dial read this.
-        let driven: &[u32] = match (bike, v.file.wheels.drive.as_str()) {
-            (true, _) => &[1],
-            (_, "front") => &[0, 1],
-            (_, "rear") => &[2, 3],
-            _ => &[0, 1, 2, 3],
-        };
+        let driven = v.file.driven_wheels();
         let grounded = match v.built.vehicle {
             Ride::Car(id) => self.world.vehicle(id).ok().map(|c| {
                 driven
@@ -5997,7 +6002,8 @@ impl Game {
                 let drag = ENGINE_DRAG * v.file.engine.torque * (rpm / redline).max(0.0);
                 let ratio =
                     v.file.gearbox.ratios[(v.gear - 1) as usize] * v.file.gearbox.final_ratio;
-                brake.max((drag * ratio / (4.0 * v.file.wheels.brake)).min(1.0))
+                let wheels = v.file.wheel_count() as f32;
+                brake.max((drag * ratio / (wheels * v.file.wheels.brake)).min(1.0))
             }
             _ => brake,
         };
@@ -6998,6 +7004,9 @@ fn tune(file: &mut VehicleFile) {
     file.chassis.centre_of_mass[1] -= 0.2;
     file.wheels.anti_roll *= 1.5;
     file.wheels.frequency *= 0.85;
+    if let Some(f) = file.wheels.front_frequency.as_mut() {
+        *f *= 0.85;
+    }
     file.wheels.damping = file.wheels.damping.max(0.7);
     file.wheels.suspension[1] += 0.05;
 }
@@ -7116,6 +7125,8 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod dually;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
     /// looking at the zombie's middle.

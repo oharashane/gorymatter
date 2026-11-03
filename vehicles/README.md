@@ -1,7 +1,7 @@
 # Vehicles
 
 A vehicle is a text file: the chassis, four wheels on two axles (a bike's two, one behind the
-other), the engine and gearbox, and the panels. `gmat check vehicles/<name>.toml` lists every problem in one; a scenario puts it
+other; a dually's six), the engine and gearbox, and the panels. `gmat check vehicles/<name>.toml` lists every problem in one; a scenario puts it
 in a world with `[[vehicle]]` and drives it with `[[do]] drive = ...` (`scenarios/README.md`).
 
 The drive is Jolt's wheeled vehicle: each wheel finds the ground with a cylinder cast, and
@@ -63,6 +63,20 @@ car's flywheel), and `shift = [up, down]`, the rpm the gearbox shifts at (Jolt's
 engine past its redline, to that share of it, with the gas eased shut over the last 3% as a
 limiter does; the game sets 1.5 (D-47: a gear down at any revs, and it blows past 1.5). A panel can sit `on = "<id>"` another panel
 (an earlier one) instead of the chassis; it is welded to that one and leaves with it.
+
+## Six wheels, and a truck's drivetrain
+
+`dual` in `[wheels]` puts a second wheel outside each rear one, its centre that far out (D-53):
+Jolt's wheels 4 (left) and 5 (right), sprung, braked and gripping as the rear ones, on a
+differential of their own (`drive = "rear"` splits the engine half and half between the inner
+and outer pair, `"all"` gives the front half and each rear pair a quarter), with an anti-roll bar
+of their own. `rear_track` sets the rear axle's track if it differs from the front's.
+`front_frequency` springs the front wheels apart from the rear (a plow truck's heavier front).
+`inertia` is each wheel's turning inertia (Jolt's 0.9 kg·m² if not given, a car's): under the
+dually's diesel such light wheels spun at 67 km/h with the truck at 10.7. `clutch` in
+`[gearbox]` is Jolt's clutch strength (10 N·m per rad/s if not given), which slipped the clutch
+hundreds of rpm under that torque and left the engine on its limiter. A panel's `friction` is
+its surface's (0.6 unless given): the dually's plow is 0.3, so what it meets slides along it.
 
 ## Sheets of metal
 
@@ -182,3 +196,4 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `jeep2.toml` | the jeep rebuilt (D-27): 1,134 kg, 170 N·m, five gears, 34 pieces: a bending frame, a crumpling nose, a folding bonnet, a fold-down windscreen, a drop tailgate |
 | `motorbike.toml` | a road bike, 246 kg with its rider (a mannequin of three boxes, thrown off by 6 kN), 80 N·m, six gears, 0 to 89 km/h in 5 s |
 | `cyber.toml` | the cyber truck (D-52): a stainless-steel wedge of a pickup, one rigid body, 3,100 kg; an electric motor to all four wheels, 1,250 N·m and 520 kW through 9 to 1, no gears |
+| `dually.toml` | a lifted crew-cab dually (D-53): 4,059 kg, 560 N·m diesel red-lined at 3,300 rpm, five gears, 4WD on six 0.5 m tyres, a steel V-plow 3 m across, rigid, 53 pieces; in the game 0 to 100 km/h in 20.4 s, and down a street at 40 km/h it put four cars parked across it off to the sides |

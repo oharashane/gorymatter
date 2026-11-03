@@ -199,6 +199,8 @@ impl Gen {
                 placard: [px, 0.15, pz],
             });
         }
+        // (and the dually's, D-53, a bay of its own past the others)
+        bays.push(self.truck_bay(lot, y));
         // the aisle's mouth on the street: two posts with the sign over the lot's front corner
         let (sx, sz) = (x0 + 1.2, z0 + 5.0);
         self.bx(

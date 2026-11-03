@@ -356,8 +356,9 @@ pub const ELECTRIC_FADE: f32 = 0.96;
 /// which the motor turned some 1,000 rpm ahead of its wheels pulling away).
 pub const ELECTRIC_CLUTCH: f32 = 50.0;
 
-/// Four wheels, two axles (a bike's two, one behind the other, have no `track`). `track` is
-/// centre to centre across, `wheelbase` front axle to rear, `attach` the height where the
+/// Four wheels, two axles (a bike's two, one behind the other, have no `track`; a dually's
+/// rear axle has two each side, six in all). `track` is centre to centre across (the rear's
+/// `rear_track` if it differs), `wheelbase` front axle to rear, `attach` the height where the
 /// suspension meets the chassis against the chassis box's centre, `suspension` its shortest
 /// and longest, metres; `rake` tilts a bike's fork back, degrees.
 #[derive(Debug, Deserialize)]
@@ -367,6 +368,14 @@ pub struct Wheels {
     pub width: f32,
     #[serde(default)]
     pub track: f32,
+    /// The rear axle's track, centre to centre across (`track` if not given).
+    #[serde(default)]
+    pub rear_track: Option<f32>,
+    /// Dual rear wheels (D-53): a second wheel outside each rear one, its centre this far out
+    /// from the first's, m (0, the default, for none). Jolt's wheels 4 and 5, steered, braked,
+    /// sprung and driven as the rear ones are.
+    #[serde(default)]
+    pub dual: f32,
     pub wheelbase: f32,
     #[serde(default)]
     pub rake: f32,
@@ -376,6 +385,10 @@ pub struct Wheels {
     /// The suspension's spring, Hz, and its damping ratio.
     #[serde(default = "spring_hz")]
     pub frequency: f32,
+    /// The front springs' Hz, when they differ (`frequency` if not given): a plow truck's
+    /// heavier front springs (D-53), under the plow's weight at the end of the nose.
+    #[serde(default)]
+    pub front_frequency: Option<f32>,
     #[serde(default = "half")]
     pub damping: f32,
     /// The front wheels' steering lock, degrees.
@@ -447,6 +460,11 @@ pub struct Gearbox {
     /// The differential's ratio.
     #[serde(rename = "final")]
     pub final_ratio: f32,
+    /// The clutch's strength, Jolt's: N·m it passes for each rad/s the engine turns faster
+    /// than the gearbox (Jolt's 10 by default). A big diesel's torque through Jolt's clutch
+    /// slips it hundreds of rpm, and the engine sits on its limiter instead of pulling (D-53).
+    #[serde(default = "clutch")]
+    pub clutch: f32,
 }
 
 /// A panel: a box at `at` (its centre against the chassis box's centre), welded to the
@@ -503,6 +521,10 @@ pub struct Panel {
     /// car. None by default.
     #[serde(default)]
     pub sprung: Option<[f32; 2]>,
+    /// Its surface's friction, Jolt's (0.6 by default, every panel's before D-53): a plow's
+    /// blade is slicker, so what it meets slides along it and off to the side.
+    #[serde(default = "panel_friction")]
+    pub friction: f32,
     #[serde(default = "olive")]
     pub colour: String,
 }
@@ -610,6 +632,43 @@ fn anti_roll() -> f32 {
 fn wheel_inertia() -> f32 {
     0.9
 }
+fn panel_friction() -> f32 {
+    0.6
+}
+fn clutch() -> f32 {
+    10.0
+}
+
+impl VehicleFile {
+    /// How many wheels it stands on: a bike's two, a car's four, a dually's six (D-53).
+    pub fn wheel_count(&self) -> usize {
+        if self.kind == "bike" {
+            2
+        } else if self.wheels.dual > 0.0 {
+            6
+        } else {
+            4
+        }
+    }
+
+    /// The wheels its engine drives, by Jolt's index: the front pair 0 and 1, the rear 2 and
+    /// 3, a dually's outer rear 4 and 5 (D-53); a bike's rear wheel is 1.
+    pub fn driven_wheels(&self) -> Vec<u32> {
+        if self.kind == "bike" {
+            return vec![1];
+        }
+        let rear: &[u32] = if self.wheels.dual > 0.0 {
+            &[2, 3, 4, 5]
+        } else {
+            &[2, 3]
+        };
+        match self.wheels.drive.as_str() {
+            "front" => vec![0, 1],
+            "rear" => rear.to_vec(),
+            _ => [0, 1].iter().chain(rear).copied().collect(),
+        }
+    }
+}
 
 /// The viewer's palette by name.
 pub const COLOURS: &[(&str, u8)] = &[
@@ -668,7 +727,21 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     positive("wheels.width", w.width, &mut errors);
     positive("wheels.inertia", w.inertia, &mut errors);
     match v.kind.as_str() {
-        "car" => positive("wheels.track", w.track, &mut errors),
+        "car" => {
+            positive("wheels.track", w.track, &mut errors);
+            if let Some(t) = w.rear_track {
+                positive("wheels.rear_track", t, &mut errors);
+            }
+            if let Some(f) = w.front_frequency {
+                positive("wheels.front_frequency", f, &mut errors);
+            }
+            if !(w.dual == 0.0 || (w.dual >= w.width && w.dual.is_finite())) {
+                errors.push("wheels.dual: 0 for none, or at least the wheels' width".into());
+            }
+        }
+        "bike" if w.dual != 0.0 || w.rear_track.is_some() => {
+            errors.push("a bike has no wheels.dual or wheels.rear_track".into());
+        }
         "bike" => {
             if w.drive != "rear" {
                 errors.push("a bike's wheels.drive is rear".into());
@@ -740,6 +813,7 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
         errors.push("gearbox.reverse: each negative".into());
     }
     positive("gearbox.final", v.gearbox.final_ratio, &mut errors);
+    positive("gearbox.clutch", v.gearbox.clutch, &mut errors);
     let mut ids = std::collections::HashSet::new();
     for p in &v.panels {
         if !ids.insert(&p.id) {
@@ -808,6 +882,10 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
         if !(p.air >= 0.0 && p.air <= 3.0) {
             errors.push(format!("panel {}.air: a coefficient, 0 to 3", p.id));
         }
+        if !(p.friction >= 0.0 && p.friction <= 2.0) {
+            errors.push(format!("panel {}.friction: 0 to 2", p.id));
+        }
+
         let sprung = |what: &str, s: Option<[f32; 2]>, breaks: f32, errors: &mut Vec<String>| {
             if let Some([rise, held]) = s {
                 if !(rise > 0.0 && rise <= 1.0 && held > 0.0 && held < breaks) {
@@ -1321,18 +1399,25 @@ pub fn spawn(
     );
     // Jolt's wheel order and sides: up +Y, forward +Z, left +X.
     let (x, z) = (w.track / 2.0, w.wheelbase / 2.0);
+    let rx = w.rear_track.unwrap_or(w.track) / 2.0;
+    let duals = !bike && w.dual > 0.0;
     let spring = SpringSettings::FrequencyAndDamping {
         frequency: w.frequency,
         damping: w.damping,
     };
+    let front_spring = SpringSettings::FrequencyAndDamping {
+        frequency: w.front_frequency.unwrap_or(w.frequency),
+        damping: w.damping,
+    };
     let wheel = |x: f32, z: f32, front: bool| {
-        WheelSettings::new(oxijolt::Vec3::new(x, w.attach, z))
+        let settings = WheelSettings::new(oxijolt::Vec3::new(x, w.attach, z));
+        settings
             .radius(w.radius)
             .width(w.width)
             .inertia(w.inertia)
             .suspension_min_length(w.suspension[0])
             .suspension_max_length(w.suspension[1])
-            .suspension_spring(spring)
+            .suspension_spring(if front { front_spring } else { spring })
             .max_steer_angle(if front { w.steer.to_radians() } else { 0.0 })
             .max_brake_torque(if front {
                 w.brake
@@ -1359,12 +1444,18 @@ pub fn spawn(
             wheel(0.0, -z, false),
         ]
     } else {
-        vec![
+        let mut four = vec![
             wheel(x, z, true),
             wheel(-x, z, true),
-            wheel(x, -z, false),
-            wheel(-x, -z, false),
-        ]
+            wheel(rx, -z, false),
+            wheel(-rx, -z, false),
+        ];
+        // (a dually's outer rear wheels, D-53: 4 on the left, 5 on the right)
+        if duals {
+            four.push(wheel(rx + w.dual, -z, false));
+            four.push(wheel(-rx - w.dual, -z, false));
+        }
+        four
     };
     let axle = |l: u32, r: u32, share: f32| {
         VehicleDifferentialSettings::new(Some(l), Some(r))
@@ -1377,7 +1468,10 @@ pub fn spawn(
                 .differential_ratio(file.gearbox.final_ratio),
         ],
         "front" => vec![axle(0, 1, 1.0)],
+        // (a dually's rear axle drives its inner and its outer pair alike, D-53)
+        "rear" if duals => vec![axle(2, 3, 0.5), axle(4, 5, 0.5)],
         "rear" => vec![axle(2, 3, 1.0)],
+        _ if duals => vec![axle(0, 1, 0.5), axle(2, 3, 0.25), axle(4, 5, 0.25)],
         _ => vec![axle(0, 1, 0.5), axle(2, 3, 0.5)],
     };
     let mut settings = WheeledVehicleSettings::new(
@@ -1420,18 +1514,23 @@ pub fn spawn(
             .gear_ratios(file.gearbox.ratios.clone())
             .reverse_gear_ratios(file.gearbox.reverse.clone())
             .shift_up_rpm(file.engine.shift[0])
-            .shift_down_rpm(file.engine.shift[1]);
-        if file.engine.electric {
-            t.clutch_strength(ELECTRIC_CLUTCH)
-        } else {
-            t
-        }
+            .shift_down_rpm(file.engine.shift[1])
+            .clutch_strength(if file.engine.electric {
+                ELECTRIC_CLUTCH
+            } else {
+                file.gearbox.clutch
+            });
+        t
     });
     if w.anti_roll > 0.0 && !bike {
-        settings = settings.anti_roll_bars(vec![
+        let mut bars = vec![
             VehicleAntiRollBar::new(0, 1).stiffness(w.anti_roll),
             VehicleAntiRollBar::new(2, 3).stiffness(w.anti_roll),
-        ]);
+        ];
+        if duals {
+            bars.push(VehicleAntiRollBar::new(4, 5).stiffness(w.anti_roll));
+        }
+        settings = settings.anti_roll_bars(bars);
     }
     let vehicle = if bike {
         // No lean controller, no lean spring, no steering limit by lean, and (the settings'
@@ -1469,7 +1568,7 @@ pub fn spawn(
                 .position(RVec3::new(pos.x, pos.y, pos.z))
                 .rotation(own.into())
                 .mass(p.mass)
-                .friction(0.6)
+                .friction(p.friction)
                 .object_layer(PANEL)
                 .allow_sleeping(false)
                 .collision_group(collision.clone()),
@@ -1629,7 +1728,7 @@ pub fn spawn(
             pin_pulls: std::collections::VecDeque::new(),
         });
     }
-    let wheel_handles = (0..if bike { 2 } else { 4 })
+    let wheel_handles = (0..file.wheel_count())
         .map(|_| rec.posed(Kind::Cylinder, [w.width / 2.0, w.radius, 0.0], 6))
         .collect();
     let rider = rider_spec.map(|r| Rider {
@@ -2838,5 +2937,216 @@ mod tests {
         assert!((sprung_hold(10_000.0, s, 0.5) - 100.0).abs() < 0.01);
         assert!((sprung_hold(10_000.0, s, 0.1) - 1000.0).abs() < 0.5);
         assert_eq!(sprung_hold(10_000.0, None, 0.3), 10_000.0);
+    }
+
+    /// A vehicle file as it is (not as the game tunes it) on a floor: full throttle through
+    /// Jolt's own gearbox for 8 s, then the brakes 3 s. The speed (m/s) after 4 s and 8 s, how
+    /// far it went (m), the speed after braking and how far it went braking, its rpm at 8 s.
+    fn drives(path: &str) -> [f32; 6] {
+        let mut world = new_world(1).unwrap();
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(50.0, 1.0, 1000.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let file = load(&lab::motion::repo_root().join(path)).unwrap();
+        let mut rec = Recorder::new(DT, 0.002);
+        let mut b = spawn(
+            &mut world,
+            &mut rec,
+            &file,
+            1,
+            Vec3::new(0.0, 0.0, -900.0),
+            0.0,
+            true,
+        )
+        .unwrap();
+        let z = |world: &PhysicsWorld, b: &Built| b.get(world, "z");
+        let tick = |world: &mut PhysicsWorld, b: &mut Built, input: DriverInput| {
+            b.set_input(world, input);
+            b.ride(world);
+            let _ = world.step(DT).unwrap();
+            b.break_welds(world);
+        };
+        for _ in 0..30 {
+            tick(&mut world, &mut b, DriverInput::default());
+        }
+        let z0 = z(&world, &b);
+        let gas = DriverInput {
+            forward: 1.0,
+            ..DriverInput::default()
+        };
+        for _ in 0..240 {
+            tick(&mut world, &mut b, gas);
+        }
+        let at4 = b.get(&world, "forward");
+        for _ in 0..240 {
+            tick(&mut world, &mut b, gas);
+        }
+        let (at8, rpm) = (b.get(&world, "forward"), b.get(&world, "rpm"));
+        let z8 = z(&world, &b);
+        let brake = DriverInput {
+            brake: 1.0,
+            ..DriverInput::default()
+        };
+        for _ in 0..180 {
+            tick(&mut world, &mut b, brake);
+        }
+        [
+            at4,
+            at8,
+            z8 - z0,
+            b.get(&world, "forward"),
+            z(&world, &b) - z8,
+            rpm,
+        ]
+    }
+
+    #[test]
+    fn the_files_drive_as_they_did_on_six_wheels_code() {
+        // (D-53: the dually's six wheels went into the code every vehicle is built by; each
+        // file's car drives exactly as it did before them, measured on 92441f5)
+        // (speed after 4 and 8 s, metres, speed after braking, metres braking, rpm at 8 s)
+        for (path, was) in [
+            (
+                "vehicles/jeep.toml",
+                [
+                    9.028044,
+                    14.292605,
+                    66.102844,
+                    -3.175709e-9,
+                    15.341309,
+                    3607.6714,
+                ],
+            ),
+            (
+                "vehicles/jeep2.toml",
+                [
+                    9.493065,
+                    15.504873,
+                    72.79541,
+                    -0.042203635,
+                    17.936218,
+                    3052.9026,
+                ],
+            ),
+            (
+                "vehicles/sedan.toml",
+                [
+                    10.05491,
+                    18.064835,
+                    77.298645,
+                    -2.5613002e-7,
+                    17.977966,
+                    4532.347,
+                ],
+            ),
+            (
+                "vehicles/police.toml",
+                [
+                    13.207279,
+                    22.338829,
+                    101.89575,
+                    0.0033662685,
+                    26.431824,
+                    3765.4585,
+                ],
+            ),
+            (
+                "vehicles/motorbike.toml",
+                [20.6705, 31.04745, 149.4679, 7.758654, 57.926025, 7838.837],
+            ),
+        ] {
+            let d = drives(path);
+            println!("DRIVES {path}: {d:?}");
+            for (now, then) in d.iter().zip(was) {
+                assert!(
+                    (now - then).abs() <= 1e-4 * then.abs().max(1.0),
+                    "{path}: {d:?}, was {was:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_dually_stands_on_six_wheels_and_drives_all_six() {
+        // D-53, the owner: "a big lifted dualie with big tires"; the owner wants his trucks
+        // 4WD. Two tyres each side of its rear axle, all six on the ground at rest, and full
+        // throttle in first puts the engine's torque through every one of them.
+        let file = load(&lab::motion::repo_root().join("vehicles/dually.toml")).unwrap();
+        assert_eq!(file.wheel_count(), 6);
+        assert_eq!(file.driven_wheels(), [0, 1, 2, 3, 4, 5]);
+        let sedan = load(&lab::motion::repo_root().join("vehicles/sedan.toml")).unwrap();
+        assert_eq!(
+            (sedan.wheel_count(), sedan.driven_wheels()),
+            (4, vec![2, 3])
+        );
+        let mut world = new_world(1).unwrap();
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(50.0, 1.0, 100.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let mut rec = Recorder::new(DT, 0.002);
+        let mut b = spawn(&mut world, &mut rec, &file, 1, Vec3::ZERO, 0.0, false).unwrap();
+        assert_eq!(b.wheels.len(), 6, "a wheel drawn for each");
+        for _ in 0..90 {
+            b.set_input(&mut world, DriverInput::default());
+            b.ride(&mut world);
+            let _ = world.step(DT).unwrap();
+        }
+        let down = b.get(&world, "wheels_down");
+        let (cp, cr) = (pos_of(&world, b.chassis), {
+            let q = world.body(b.chassis).unwrap().rotation();
+            Quat::from(q)
+        });
+        // where each wheel stands across the truck, m (+ left)
+        let across: Vec<f32> = (0..6)
+            .map(|i| {
+                read!(world, b.vehicle, |v| v.wheel_world_transform(i))
+                    .flatten()
+                    .map_or(f32::NAN, |(p, _)| {
+                        (cr.inverse() * (Vec3::new(p.x as f32, p.y as f32, p.z as f32) - cp)).x
+                    })
+            })
+            .collect();
+        let radius = file.wheels.radius;
+        let mut torque = [0.0f32; 6];
+        let gas = DriverInput {
+            forward: 1.0,
+            ..DriverInput::default()
+        };
+        for t in 0..30 {
+            b.set_input(&mut world, gas);
+            b.ride(&mut world);
+            let _ = world.step(DT).unwrap();
+            if t >= 20 {
+                let wheels = read!(world, b.vehicle, |v| v.wheels()).unwrap_or_default();
+                for (i, w) in wheels.iter().enumerate().take(6) {
+                    torque[i] += w.longitudinal_lambda / DT * radius / 10.0;
+                }
+            }
+        }
+        println!(
+            "DUALLY: {down} wheels down at rest, across {across:?} m; in first at full throttle, N·m at the road each wheel {:?}",
+            torque.map(|t| t.round())
+        );
+        assert_eq!(down, 6.0, "all six on the ground");
+        assert!(
+            (across[4] - across[2] - file.wheels.dual).abs() < 0.01
+                && (across[3] - across[5] - file.wheels.dual).abs() < 0.01,
+            "the outer pair outside the inner"
+        );
+        let most = torque.iter().copied().fold(0.0f32, f32::max);
+        assert!(
+            torque.iter().all(|t| *t > 0.2 * most),
+            "every wheel driven: {torque:?}"
+        );
     }
 }
