@@ -19,6 +19,7 @@ mod grow;
 mod lot;
 mod shop;
 mod spider;
+mod stuck;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
@@ -905,6 +906,8 @@ struct Game {
     lot: Vec<Option<lot::LotCar>>,
     /// The spiders (D-38).
     spiders: Vec<spider::Hunter>,
+    /// Who has not moved, for the rule that kills the stuck (D-59).
+    watch: stuck::Watch,
     /// The props that move (D-29): the fire barrels and the lamps' posts, the city's lights
     /// put out (by a post falling, or a barrel moving its fire away), and the barrels whose
     /// fire has gone out.
@@ -1367,6 +1370,7 @@ impl Game {
             built_beams: Vec::new(),
             lot: Vec::new(),
             spiders: Vec::new(),
+            watch: stuck::Watch::default(),
             barrels: Vec::new(),
             posts: Vec::new(),
             demo_kick: 0,
@@ -4055,6 +4059,7 @@ impl Game {
         }
         self.run_over();
         self.spider_hits();
+        self.stuck();
         self.barrel_bursts();
         self.sheet_demo();
         self.beam_demo();
