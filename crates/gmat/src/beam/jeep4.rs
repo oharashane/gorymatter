@@ -306,6 +306,13 @@ pub fn jeep4(at: Vec3, heading: f32) -> BeamBody {
             b.quad([fl, fr, fr2, fl2], "dark");
         }
     }
+    // its tail lamps on the tailgate's top corners (D-64)
+    let last = tz.len() - 1;
+    let gate = ["tfl", "tfr", "ttr", "ttl"].map(|p| b.n(&format!("{p}{last}")));
+    for sx in [1.0f32, -1.0] {
+        let at = [sx * 0.68, 0.98, tz[last]];
+        b.lamp(gate, at, [0.06, 0.075], 4, [0.0, 0.0, -1.0], "lamp_tail");
+    }
     // the tub on the frame: each floor point to the rail's two nearest stations
     for (s, _) in sides {
         for (i, &z) in tz.iter().enumerate() {
@@ -376,6 +383,18 @@ pub fn jeep4(at: Vec3, heading: f32) -> BeamBody {
     let (gll, glr, ghl, ghr) = (b.n("gll"), b.n("glr"), b.n("ghl"), b.n("ghr"));
     b.braced([gll, glr, ghr, ghl], GRILLE);
     b.quad([gll, glr, ghr, ghl], "dark");
+    // its headlamps, round, at the grille's ends, drawn on it (D-64): they go where it goes
+    for sx in [1.0f32, -1.0] {
+        let at = [sx * 0.32, 0.93, 1.88];
+        b.lamp(
+            [gll, glr, ghr, ghl],
+            at,
+            [0.085, 0.085],
+            8,
+            [0.0, 0.0, 1.0],
+            "lamp_head",
+        );
+    }
     for (s, lo, hi) in [("l", gll, ghl), ("r", glr, ghr)] {
         let (t0, t1) = (rt(&b, s, 0), rt(&b, s, 1));
         let j = if s == "l" { 1 } else { 2 };

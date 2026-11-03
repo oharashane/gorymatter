@@ -66,6 +66,9 @@ pub(crate) fn build_beam(model: &str, at: Vec3, heading: f32) -> BeamBody {
 fn colour_of(name: &str) -> Value {
     match name {
         "glass" => json!({"p": vehicle::colour("glass"), "glass": true}),
+        // (its lamps, D-64: lit while it is driven; the page knows whose by the object)
+        "lamp_head" => json!({"lamp": "head"}),
+        "lamp_tail" => json!({"lamp": "tail"}),
         n => json!({"p": vehicle::colour(n)}),
     }
 }
@@ -74,8 +77,9 @@ impl Game {
     pub(crate) fn spawn_beam(&mut self, model: &'static str, at: Vec3, heading: f32) -> usize {
         // (left in neutral)
         let body = build_beam(model, at, heading);
-        let pts: Vec<f32> = body
-            .shape
+        // (its own points and its lamps' after them, D-64)
+        let drawn = body.drawn(&body.shape);
+        let pts: Vec<f32> = drawn
             .iter()
             .flat_map(|p| [p.x, p.y, p.z])
             .map(|x| (x * 1000.0).round() / 1000.0)
@@ -86,6 +90,7 @@ impl Game {
             let idx: Vec<u32> = body
                 .faces
                 .iter()
+                .chain(&body.decals)
                 .filter(|f| f.colour as usize == c)
                 .flat_map(|f| f.n)
                 .collect();
@@ -101,7 +106,7 @@ impl Game {
                 colour["idx"] = json!(idx);
                 parts.push(Vis {
                     kind: "beam",
-                    dims: [body.nodes.len() as f32, 0.0, 0.0],
+                    dims: [drawn.len() as f32, 0.0, 0.0],
                     at: Vec3::ZERO,
                     rot: Quat::IDENTITY,
                     colour,
@@ -113,7 +118,7 @@ impl Game {
                 colour["rods"] = json!(rods);
                 parts.push(Vis {
                     kind: "rods",
-                    dims: [body.nodes.len() as f32, 0.0, 0.0],
+                    dims: [drawn.len() as f32, 0.0, 0.0],
                     at: Vec3::ZERO,
                     rot: Quat::IDENTITY,
                     colour,

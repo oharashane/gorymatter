@@ -15,8 +15,8 @@
 //!
 //! `switches`: from one gait to another (each ordered pair of idle, walk and run; `=walk`
 //! keeps the pairs with a walk in them) at eight points of a second (`SWITCH_AT` s plus
-//! eighths of a second, about one stride), each run `AFTER` s past the switch: how many did
-//! not fall.
+//! eighths of a second, about one stride; `phases=N` for N points across that second), each
+//! run `AFTER` s past the switch: how many did not fall.
 //!
 //! `cuts` (the city zombie): walking, at `SWITCH_AT` s plus eighths of a second it loses a
 //! leg, both legs, an arm or both arms (`city-zombie-one-leg`, `-no-legs`, `-one-arm`,
@@ -213,6 +213,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = repo_root();
     let (mut file, _) = brain::load(&root, &model)?;
     let mut threads = 3usize;
+    let mut phases = 8usize;
     let mut shoves: Option<Vec<Mode>> = None;
     let mut switches: Option<bool> = None;
     let mut cuts = false;
@@ -229,6 +230,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "getup_side" => set(&mut file.getup_side),
             "crawl" => set(&mut file.crawl),
             "threads" => threads = v.parse()?,
+            "phases" => phases = v.parse()?,
             "shoves" => {
                 shoves = Some(if v.is_empty() {
                     vec![Mode::Idle, Mode::Walk, Mode::Run]
@@ -311,8 +313,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if a == b || (walk_only && a != Mode::Walk && b != Mode::Walk) {
                     continue;
                 }
-                for k in 0..8 {
-                    let at = SWITCH_AT + k as f32 / 8.0;
+                for k in 0..phases {
+                    let at = SWITCH_AT + k as f32 / phases as f32;
                     runs.push((
                         format!("switch {} to {}", a.word(), b.word()),
                         format!("switch {} to {} at {at:.3}", a.word(), b.word()),
@@ -435,7 +437,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 v.len()
             );
         } else if g.starts_with("switch") {
-            println!("  {g:<24} did not fall in {unfallen} of {}", v.len());
+            println!(
+                "  {g:<24} did not fall in {unfallen} of {} (falls {falls})",
+                v.len()
+            );
         } else {
             println!(
                 "  {g:<24} {} runs: falls {falls}, got up {stood} of {began}, on its feet at the end {up}",

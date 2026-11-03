@@ -2856,3 +2856,89 @@ On the first build: "picking up the spider isn't a big deal, but it should feel 
   following slowly and hanging low, and how stuck you are holding it (0.06 m/s to the side);
   a truck dragging you barely slower than alone now (95.6 against 96.3 km/h).
 - **Not yet.** No beam car is over the lift (both are under it), so none is held this way.
+
+## D-63 — One city zombie in ten runs at you when it is close (2026-11-03)
+
+The owner, asked whether any zombie should ever run (D-55): "i think a random 10% city
+zombies should suddenly run at you when they are close."
+
+- **Who runs.** As each city zombie is made or rises, one draw on a stream of the seed's own
+  (`runner_rng`, so every other draw in the game is as it was) makes it a runner one time in
+  ten (`RUNNER_ONE_IN`). Of the first 1,000 city zombies drawn in the towns of seeds 1987, 7
+  and 2026: 119, 95 and 78 runners. No other kind runs: the Quake-style zombie, the strong
+  zombie and the cyborg are never drawn. `PLAY_HORDE` marks one with `*` for a scene.
+- **When.** A runner walks its walk like the rest until whoever it is after is within
+  `RUN_NEAR` = 8 m, then asks its brain for the run (`run-city-zombie-kerb`), which the brain
+  takes over from the stride as it hands over any gait, and snarls once (the page's own
+  snarl; nothing on the HUD). It keeps running while they are within `RUN_FAR` = 14 m and
+  drops back to its walk beyond. Down or getting up, it rises into what it was last asked.
+- **Measured in the town** (a zombie made 20 m up the street from you standing still, six
+  places across it, each of the city zombie's three walks, walking and as a runner; 40 s):
+
+  | walk | walker: s to take hold of you | runner: s | walking m/s | running m/s |
+  |---|---|---|---|---|
+  | 16_15 | 17.6 to 18.6 (5 of 6) | 15.7 to 19.7 (5 of 6) | 1.13 to 1.22 | 1.64 to 2.01 |
+  | 12_01 | 23.5 to 24.2 (4 of 6) | 19.9 to 20.7 (4 of 6) | 0.95 to 0.98 | 1.83 to 1.85 |
+  | 104_02 at reach 1.0 | 21.2 to 23.0 (4 of 6) | 17.6 to 19.1 (4 of 6) | 0.94 to 1.01 | 1.77 to 1.86 |
+
+  Those that did not take hold fell walking, before any charge, at 3 and 6 m across the
+  street (walkers and runners alike; the brain got them up 0 to 2 times in the 40 s). Of 19
+  charges (these and runners from 6 and 10 m) none fell running. From 6 m the 16_15 runner
+  took hold in 16.5 to 16.7 s, from 10 m in 15.1 to 15.7. The stuck rule (D-61) said nothing
+  of any of the 44 (it counts a zombie asked to run as after someone, and one running moves).
+- **The brain's hand-overs** (`brain_trials city-zombie walk=W switches=walk phases=32`: the
+  switch at 32 points of a second, a fall in the 10 s after): walk to run 31, 25 and 26 of 32
+  did not fall (16_15, 12_01, 104_02 at reach 1.0); run to walk 25 of 32 each.
+- **For the owner to feel:** `horde-city-zombie-runner`, a runner on the 16_15 walk breaking
+  into its run 8 m from you.
+- **Not yet:** a runner that falls breaking into its run lies a moment and gets up as any
+  zombie does; the 12_01 and 104_02 walkers fall at that switch more often (7 and 6 in 32) than the
+  16_15 (1). Running is the city zombie's run on every walk.
+
+## D-64 — Every car's lamps: the beam jeeps get theirs on their skin, the spots sit at the lamps (2026-11-03)
+
+The owner: "jeep4 missing headlights!", and "and all cars need headlights."
+
+- **What there was** (play's `every_car_has_its_lamps_and_its_spots_at_them`: the lamps the
+  server sends the page for the lot's one of each, and the page's `HEADLIGHTS` read out of
+  index.html, in the frame each car is posed by; before this change): the jeep, the v2, the
+  motorbike, the cyber truck and the dually had their spots within 0.018 to 0.049 m of a
+  headlamp; the sedan's and the police car's sat 0.126 m off theirs (below and ahead); the v4's
+  0.224 m behind its grille's lamps' place, inside its nose (its frame's middle is 0.25 m behind
+  the build's, so z 1.92 in the frame is 1.67 built, the grille at 1.88); the v3 had no spots;
+  neither beam jeep had a lamp; the dually had no tail lamps. Every Jolt car's lamps were
+  tagged to light while it is driven.
+- **The beam jeeps' lamps** (`gmat::beam::marks`): drawn on their skin and never simulated.
+  Each corner of a lamp is a mark, a point held at a fixed place across one of the body's
+  quads (bilinear in its four points, 12 mm off it along its normal), so a lamp moves, tilts
+  and crumples with the panel it is on; nothing meets the marks and the solver never sees
+  them (its points, beams and faces are as they were; the lamps are their own triangles,
+  `decals`, out of `faces`, which are what meets the world). Two round headlamps (eight
+  sides, 0.17 m across) at the grille's ends and two tail lamps (0.12 by 0.15 m) at the
+  tailgate's top corners, on both the v3 and the v4: 24 marks and 16 triangles a car. The
+  server sends their marks after its points (`BeamBody::drawn_points`), 183 points a
+  snapshot for the v3 and 193 for the v4, and one part per lamp colour (`lamp_head`,
+  `lamp_tail`), so the page draws two more meshes a beam car, unlit (no shadows, no normals
+  recomputed), as a sedan's four lamps are four. Into a wall at 50 km/h (gmat's
+  `the_beam_jeeps_lamps_ride_their_panels`) the v4's grille's corners went back -0.005 to
+  0.173 m and its headlamps 0.072 and 0.067 m; the v3's 0.153 to 0.381 m and 0.347 and
+  0.225 m.
+- **A beam car's lamps light by its object**: the page knows a beam car's lamps by the object
+  it is posed by (its `vehicles` entry's `chassis`), not a slot number, so a Jolt car added
+  after it cannot move which vehicle lights them.
+- **Fixed**: the spots of the sedan and the police car (now 0.028 to 0.029 m from their
+  lamps), the v4 (0.045) and the v3 (new, 0.049), each a few cm ahead of its headlamp's
+  middle; the dually's tail lamps, tall, on its bed sides' back ends (drawn by `dress`). The
+  test now holds every car's spots within 0.1 m of a headlamp and every car to its lamps.
+- **A headlamp torn off takes its spot**: the page lights a car's spot only while one of its
+  headlamps (as drawn, on whatever body carries it) is within 0.35 m of it beyond the lamp's
+  own size. A beam car's never come off.
+- **In the browser** (headless Chromium, the real page, against a test server; walked to
+  each car and got in with F): in the v4, the v3, the sedan and the dually, both headlamps
+  and both tail lamps lit, two spots on, each 0.047, 0.051, 0.050 and 0.030 m from a
+  headlamp's middle as drawn; no other car's lamps lit; in the sedan with one headlamp's
+  place moved 50 m off (as a torn-off lamp's), one spot on. With every driver gone, no car's
+  lamps lit. No page errors.
+- **Not yet**: a torn-off Jolt headlamp still glows while its car is driven (only its spot goes
+  out); a beam car's spots stay fixed in its frame while its nose crumples back under them;
+  four spots in all, as before, so with three cars driven the third's are dark.

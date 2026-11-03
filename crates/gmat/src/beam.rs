@@ -28,6 +28,9 @@ use oxijolt::{
 /// The v4 jeep, built round a ladder frame (its own file).
 pub mod jeep4;
 pub use jeep4::jeep4;
+/// Lamps drawn on the skin, carried by its points (their own file).
+mod marks;
+pub use marks::Mark;
 
 const G: Vec3 = Vec3::new(0.0, -9.81, 0.0);
 /// Substeps a tick: at 60 Hz, 2.4 kHz.
@@ -304,6 +307,11 @@ pub struct BeamBody {
     pub engine_hurt: EngineHurt,
     /// Its engine blew (turned too far past its redline, D-47): it runs no more.
     pub blown: bool,
+    /// Points drawn but not simulated (its lamps' corners, [`Mark`]), after its own in
+    /// [`BeamBody::drawn`]; and the triangles drawn over them (indices into those points),
+    /// which nothing meets.
+    pub marks: Vec<Mark>,
+    pub decals: Vec<Face>,
 }
 
 /// Builds a [`BeamBody`] by name.
@@ -318,6 +326,8 @@ pub struct Builder {
     wheels: Vec<Wheel>,
     solids: Vec<[u32; 8]>,
     engine: Vec<u32>,
+    marks: Vec<Mark>,
+    decals: Vec<Face>,
 }
 
 impl Default for Builder {
@@ -339,6 +349,8 @@ impl Builder {
             wheels: Vec::new(),
             solids: Vec::new(),
             engine: Vec::new(),
+            marks: Vec::new(),
+            decals: Vec::new(),
         }
     }
 
@@ -504,6 +516,7 @@ impl Builder {
     /// vertical.
     pub fn build(self, frame: [&str; 4], drive: Drivetrain, at: Vec3, heading: f32) -> BeamBody {
         let frame_nodes = frame.map(|n| self.n(n));
+        let own = self.nodes.len() as u32;
         let mut body = BeamBody {
             nodes: self.nodes,
             beams: self.beams,
@@ -540,6 +553,15 @@ impl Builder {
                 dead: ENGINE_DEAD,
             },
             blown: false,
+            decals: self
+                .decals
+                .iter()
+                .map(|f| Face {
+                    n: f.n.map(|k| k + own),
+                    colour: f.colour,
+                })
+                .collect(),
+            marks: self.marks,
         };
         body.govern(1.0 / 60.0);
         body.tris = body.faces.iter().map(|f| f.n).collect();
@@ -1880,6 +1902,13 @@ pub fn jeep3(at: Vec3, heading: f32) -> BeamBody {
             b.quad([fl, fr, fr2, fl2], "dark");
         }
     }
+    // its tail lamps on the tailgate's top corners (D-64)
+    let last = tz.len() - 1;
+    let gate = ["tfl", "tfr", "ttr", "ttl"].map(|p| b.n(&format!("{p}{last}")));
+    for sx in [1.0f32, -1.0] {
+        let at = [sx * 0.64, 0.90, tz[last]];
+        b.lamp(gate, at, [0.06, 0.075], 4, [0.0, 0.0, -1.0], "lamp_tail");
+    }
     // the tub on the frame: each floor point to the rail's nearest stations
     for (s, _) in sides {
         for (i, &z) in tz.iter().enumerate() {
@@ -1941,6 +1970,18 @@ pub fn jeep3(at: Vec3, heading: f32) -> BeamBody {
     let (gll, glr, ghl, ghr) = (b.n("gll"), b.n("glr"), b.n("ghl"), b.n("ghr"));
     b.braced([gll, glr, ghr, ghl], GRILLE);
     b.quad([gll, glr, ghr, ghl], "dark");
+    // its headlamps, round, at the grille's ends, drawn on it (D-64): they go where it goes
+    for sx in [1.0f32, -1.0] {
+        let at = [sx * 0.32, 0.84, 1.74];
+        b.lamp(
+            [gll, glr, ghr, ghl],
+            at,
+            [0.085, 0.085],
+            8,
+            [0.0, 0.0, 1.0],
+            "lamp_head",
+        );
+    }
     for (s, lo, hi) in [("l", gll, ghl), ("r", glr, ghr)] {
         let (t0, t1) = (b.n(&format!("rt{s}0")), b.n(&format!("rt{s}1")));
         b.beam(lo, t0, MOUNT);
