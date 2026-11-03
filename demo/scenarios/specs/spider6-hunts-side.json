@@ -1,0 +1,16 @@
+{
+ "id": "spider6-hunts-side",
+ "order": 1.1,
+ "subject": "spider",
+ "title": "spider6: the old walk, learned on real legs — from beside it",
+ "line": "gmgof's tetrapod walk is what its motors aim for, and a policy learned on top corrects it by at most 0.12 of each joint's travel (D-43): lighter legs, narrowed joints, real feet. The same hunt with the camera beside it, level with its legs.",
+ "env": {},
+ "stage": "spider",
+ "view": "side",
+ "stand": 22,
+ "begin": 51,
+ "max": 30,
+ "after": 1.5,
+ "label": "real time",
+ "poster_after": -2.0
+}

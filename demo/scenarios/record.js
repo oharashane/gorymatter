@@ -197,6 +197,15 @@ const serverTime = () => (Date.now() - t0) / 1000;
           const back = spec.back || 4.5, side = spec.side || 1.8;
           return [s[0] + dx * back - dz * side, s[1] + (spec.up || 2.2), s[2] + dz * back + dx * side, s[0] - dx * 2.5, s[1] + 0.2, s[2] - dz * 2.5];
         };
+      } else if (spec.view === 'side') {
+        // beside it, a little above, looking at its legs as it comes toward you
+        R.smoothK = 0.06;
+        R.cam = () => {
+          const s = R.spider(), m = R.me(); if (!s || !m) return null;
+          let dx = s[0] - m[0], dz = s[2] - m[2]; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+          const side = spec.side || 6.5, back = spec.back || 1.0;
+          return [s[0] - dz * side + dx * back, s[1] + (spec.up || 1.3), s[2] + dx * side + dz * back, s[0], s[1] - 0.2, s[2]];
+        };
       } else {
         P.cam(null);
       }
