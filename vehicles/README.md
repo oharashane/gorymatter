@@ -137,6 +137,26 @@ solver to leave its stiff beams stiff (`govern`): a light point among stiff beam
 all, a spring's too. It stands beside the v3 in the car lot. `cargo test --release -p gmat
 jeep4 -- --nocapture --test-threads=1` runs every case on both, side by side.
 
+## A body of one piece, an electric motor
+
+The cyber truck (D-52, `cyber.toml`) is the other way from the crumpling cars: a steel unibody.
+`[chassis] hull = [[along, up], ...]` makes its chassis one rigid body of that side view, a
+convex outline (z, y against the chassis's centre) carried straight across `size[0]`, Jolt's
+convex hull, its centre of mass put at `centre_of_mass` from the chassis's centre; it has no
+panels but its seats, so nothing of it crumples or comes off. Its frame's centre is on the
+ground as it stands (`attach` 0.64), so its heights are heights above the ground. Play draws
+it whole over that one body (`crates/play/src/cyber.rs`, flat faces the page draws as it draws
+a beam car's).
+
+`[engine] electric = true` makes the engine an electric motor: its `torque` (N·m at the motor)
+from a standstill up to where torque times speed reaches its `power` (kW), that power held
+above, fading to nothing from `ELECTRIC_FADE` (0.96) of its top rpm (`rpm = [0, top]`: it does
+not idle) to the top; no `over_rev`, and geared straight to its wheels (Jolt's clutch made stiff,
+`ELECTRIC_CLUTCH`). Play drives it without a gearbox (`crates/play/src/electric.rs`): W gas, S
+brake, the paddles drive or reverse, regeneration off the gas; nothing strains or blows from
+its revs. `[wheels] inertia` is each wheel's turning parts (kg·m², Jolt's 0.9 by default): at
+0.9 the truck's 35-inch wheels, under its motor, spun up and caught again tick by tick.
+
 ## Bikes
 
 `kind = "bike"` makes Jolt's motorcycle with everything that would hold it up switched off:
@@ -161,3 +181,4 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `sedan.toml` | a boxy late-80s sedan: 1,132 kg, 220 N·m, rear drive, five gears, 31 pieces, crumple zones front and back, a folding bonnet and boot lid, doors that swing |
 | `jeep2.toml` | the jeep rebuilt (D-27): 1,134 kg, 170 N·m, five gears, 34 pieces: a bending frame, a crumpling nose, a folding bonnet, a fold-down windscreen, a drop tailgate |
 | `motorbike.toml` | a road bike, 246 kg with its rider (a mannequin of three boxes, thrown off by 6 kN), 80 N·m, six gears, 0 to 89 km/h in 5 s |
+| `cyber.toml` | the cyber truck (D-52): a stainless-steel wedge of a pickup, one rigid body, 3,100 kg; an electric motor to all four wheels, 1,250 N·m and 520 kW through 9 to 1, no gears |

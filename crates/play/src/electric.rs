@@ -1,0 +1,591 @@
+//! Driving an electric vehicle (D-52, the owner: "no gears, just pure electric power"): the
+//! cyber truck's motor is geared straight to its wheels. W is the gas and S the brake, as in
+//! every car (D-42); the paddles pick the way it goes, up for drive and down for reverse
+//! (reverse taken, as every car's is, only below `REVERSE_BELOW`; asked for faster it waits).
+//! There is no gearbox, no clutch, no idle and no red line, so nothing here strains or blows
+//! from the revs (D-47 and D-49 are for engines). Off the gas it regenerates: the motor brakes
+//! it gently, all four wheels evenly as every car's engine braking does (D-26), and holds it
+//! once it has stopped.
+
+use super::*;
+
+/// Off the gas in drive or reverse the motor brakes the vehicle at this much, m/s² (mild: a
+/// gear down at speed brakes a sedan harder).
+pub(crate) const REGEN: f32 = 1.5;
+/// In reverse the motor gives no more above this speed, km/h, easing off over the last
+/// `REVERSE_EASE` (a motor's controller holds reverse slow; with its full torque backwards the
+/// truck backed at 51.2 km/h after 2 s).
+pub(crate) const REVERSE_TOP: f32 = 30.0;
+pub(crate) const REVERSE_EASE: f32 = 5.0;
+
+impl Game {
+    /// One tick of player `k` driving electric vehicle `slot`.
+    pub(crate) fn drive_electric(
+        &mut self,
+        k: usize,
+        slot: usize,
+        input: Input,
+        shifted: &mut Option<(i32, bool)>,
+    ) {
+        let f = input.f.clamp(-1.0, 1.0);
+        let (gas, pedal) = (f.max(0.0), (-f).max(0.0));
+        // (stopped in the auto shop's repair bay, it is held there while it is fixed, D-36)
+        let held = self.repairing.contains_key(&slot) && gas <= 0.0;
+        let (ups, downs) = presses(&mut self.players[k], input);
+        let v = &mut self.vehs[slot];
+        let speed = pose(&self.world, v.built.chassis)
+            .zip(
+                self.world
+                    .body(v.built.chassis)
+                    .ok()
+                    .map(|b| Vec3::from(b.linear_velocity())),
+            )
+            .map(|((_, r), vel)| vel.dot(r * Vec3::Z))
+            .unwrap_or(0.0);
+        // the paddles: up, drive (at once, whatever it is doing: the motor turns either way);
+        // down, reverse, once it is slow enough
+        if ups > 0 {
+            v.want = 1;
+        }
+        if downs > 0 {
+            v.want = -1;
+        }
+        let was = v.gear;
+        if v.want == 1 || (v.want == -1 && speed.abs() < REVERSE_BELOW) {
+            v.gear = v.want;
+        }
+        if v.gear != was {
+            *shifted = Some((v.gear, v.gear > was));
+        }
+        // geared straight to the wheels: the clutch always in, and nothing to strain
+        let (gear, id) = (v.gear, v.built.vehicle);
+        let motor = match id {
+            Ride::Car(c) => {
+                let _ = self.world.vehicle_mut(c).map(|mut c| c.set_gear(gear, 1.0));
+                self.world.vehicle(c).map_or(0.0, |c| c.engine_rpm())
+            }
+            Ride::Bike(c) => {
+                let _ = self.world.vehicle_mut(c).map(|mut c| c.set_gear(gear, 1.0));
+                self.world.vehicle(c).map_or(0.0, |c| c.engine_rpm())
+            }
+        };
+        v.revs = motor;
+        v.strain = 0.0;
+        // a blown one drives no more (`engine`, D-30); reverse held slow
+        let slow = if gear < 0 {
+            ((REVERSE_TOP + speed * 3.6) / REVERSE_EASE).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let forward = if held { 0.0 } else { gas * v.engine * slow };
+        // off the gas, the motor's regeneration: the brakes' share that slows it by `REGEN`
+        let w = &v.file.wheels;
+        let mass = v.file.chassis.mass + v.file.panels.iter().map(|p| p.mass).sum::<f32>();
+        let all_brakes = (2.0 + 2.0 * w.rear_brake) * w.brake;
+        let regen = if gas == 0.0 && gear != 0 && v.engine > 0.0 {
+            (REGEN * mass * w.radius / all_brakes).min(1.0)
+        } else {
+            0.0
+        };
+        let brake = pedal.max(regen);
+        // the wheel eased and lighter at speed, as every car's (D-22)
+        let target = input.s.clamp(-1.0, 1.0) / (1.0 + speed.abs() / STEER_FADE);
+        let most = DT / STEER_TIME;
+        v.steer += (target - v.steer).clamp(-most, most);
+        let drive = DriverInput {
+            forward,
+            right: v.steer,
+            brake,
+            hand_brake: if input.hb || held { 1.0 } else { 0.0 },
+        };
+        v.built.set_input(&mut self.world, drive);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A game with player 0 in a fresh `model` at one end of a floor 3 km long, facing along
+    /// it, settled; its slot.
+    fn on_the_floor(model: &'static str) -> (Game, usize) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(60.0, 1.0, 1500.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(1000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
+        let group = g.vehs[slot].group;
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle(
+            model,
+            file,
+            group,
+            Vec3::new(1000.0, 0.0, -1450.0),
+            0.0,
+            false,
+            None,
+        )
+        .unwrap();
+        for _ in 0..60 {
+            g.step();
+        }
+        g.enter_vehicle(0, slot).expect("in it");
+        for _ in 0..30 {
+            g.step();
+        }
+        (g, slot)
+    }
+
+    /// Vehicle `slot`'s speed along its nose, m/s.
+    fn forward(g: &Game, slot: usize) -> f32 {
+        let c = g.vehs[slot].built.chassis;
+        pose(&g.world, c)
+            .zip(g.world.body(c).ok())
+            .map_or(0.0, |((_, r), b)| {
+                Vec3::from(b.linear_velocity()).dot(r * Vec3::Z)
+            })
+    }
+
+    fn at(g: &Game, slot: usize) -> Vec3 {
+        pose(&g.world, g.vehs[slot].built.chassis).map_or(Vec3::NAN, |p| p.0)
+    }
+
+    /// The owner: "no gears, just pure electric power", 0 to 100 km/h in about 4 to 5 s and
+    /// about 180 km/h at the top. From a standstill, W held 60 s: seconds to 100 km/h and the
+    /// speed then; S held from there to a stop: seconds and metres.
+    #[test]
+    fn the_cyber_truck_pulls_away_and_stops() {
+        let (mut g, slot) = on_the_floor("cyber");
+        g.players[0].input.f = 1.0;
+        let (mut to100, mut to150, mut most_rpm) = (None, None, 0.0f32);
+        for i in 1..=3600 {
+            g.step();
+            let kmh = forward(&g, slot) * 3.6;
+            most_rpm = most_rpm.max(g.vehs[slot].revs);
+            if to100.is_none() && kmh >= 100.0 {
+                to100 = Some(i as f32 * DT);
+            }
+            if to150.is_none() && kmh >= 150.0 {
+                to150 = Some(i as f32 * DT);
+            }
+        }
+        let top = forward(&g, slot) * 3.6;
+        // braking from 100 km/h: up to it again on a fresh floor, then S
+        let (mut g, slot) = on_the_floor("cyber");
+        g.players[0].input.f = 1.0;
+        while forward(&g, slot) * 3.6 < 100.0 {
+            g.step();
+        }
+        let (from, start) = (forward(&g, slot) * 3.6, at(&g, slot));
+        g.players[0].input.f = -1.0;
+        let mut ticks = 0;
+        while forward(&g, slot) > 0.05 && ticks < 900 {
+            g.step();
+            ticks += 1;
+        }
+        let metres = (at(&g, slot) - start).with_y(0.0).length();
+        let secs = ticks as f32 * DT;
+        println!(
+            "CYBER: W from a standstill: 100 km/h in {:.2} s, 150 in {:.2} s, {top:.1} km/h after 60 s (the motor at most {most_rpm:.0} rpm); S from {from:.1} km/h: stopped in {secs:.2} s, {metres:.1} m",
+            to100.unwrap_or(f32::NAN),
+            to150.unwrap_or(f32::NAN)
+        );
+        let t = to100.expect("it reaches 100 km/h");
+        assert!(t > 3.5 && t < 5.0, "0 to 100 km/h in {t} s");
+        assert!(top > 170.0 && top < 190.0, "{top} km/h at the top");
+        assert!(
+            metres < 60.0 && secs < 5.0,
+            "100 to 0 in {metres} m, {secs} s"
+        );
+        assert!(!g.vehs[slot].burning);
+    }
+
+    /// D-47 and D-49 are an engine's: an electric motor never blows from its revs. W held in
+    /// drive from a standstill, against the hand brake, in reverse, with S, and with the
+    /// paddles mashed both ways (a press every few ticks) at speed and standing: the strain
+    /// stays 0 and it never blows; whatever is pressed, it is only ever in drive or reverse.
+    #[test]
+    fn the_cyber_truck_never_blows_from_revs() {
+        let (mut g, slot) = on_the_floor("cyber");
+        let mut gears = std::collections::BTreeSet::new();
+        let mut most_strain = 0.0f32;
+        let mut run = |g: &mut Game, f: f32, hb: bool, mash: u32, secs: f32| {
+            g.players[0].input.f = f;
+            g.players[0].input.hb = hb;
+            for i in 0..(secs / DT) as u32 {
+                if mash > 0 && i % mash == 0 {
+                    if (i / mash) % 2 == 0 {
+                        g.players[0].input.downs += 2;
+                    } else {
+                        g.players[0].input.ups += 1;
+                    }
+                }
+                g.step();
+                gears.insert(g.vehs[slot].gear);
+                most_strain = most_strain.max(g.vehs[slot].strain);
+                assert!(!g.vehs[slot].burning, "it blew");
+                assert!(g.players[0].mode == Mode::Drive { veh: slot }, "thrown out");
+            }
+        };
+        run(&mut g, 1.0, false, 0, 15.0); // W held in drive, to well over 100 km/h
+        let fast = forward(&g, slot) * 3.6;
+        run(&mut g, 1.0, false, 5, 10.0); // the paddles mashed at speed, W held
+        run(&mut g, -1.0, false, 0, 6.0); // S to a stop
+        let parked = at(&g, slot);
+        run(&mut g, 1.0, true, 0, 10.0); // W against the hand brake (the rear wheels')
+        let crept = (at(&g, slot) - parked).with_y(0.0).length();
+        run(&mut g, -1.0, false, 0, 6.0);
+        g.players[0].input.downs += 1;
+        run(&mut g, 1.0, false, 0, 6.0); // reverse, W held
+        let backing = forward(&g, slot) * 3.6;
+        run(&mut g, -1.0, false, 0, 3.0);
+        run(&mut g, 1.0, false, 3, 10.0); // the paddles mashed at a standstill, W held
+        run(&mut g, 0.0, false, 0, 3.0);
+        println!(
+            "CYBER: W held 15 s in drive ({fast:.0} km/h), 10 s more with the paddles mashed, 10 s against the hand brake (it went {crept:.1} m), 6 s in reverse ({backing:.1} km/h), 10 s mashed standing: the most strain {most_strain}, gears {gears:?}, burning {}",
+            g.vehs[slot].burning
+        );
+        assert_eq!(most_strain, 0.0);
+        assert!(gears.iter().all(|&n| n == 1 || n == -1), "{gears:?}");
+        assert!(gears.contains(&-1), "reverse was taken");
+        assert!(backing < -REVERSE_TOP + 1.0 && backing > -REVERSE_TOP - 2.0);
+    }
+
+    /// The owner: "jeep and cyber truck should be 4wd". Pulling away at full throttle, each
+    /// wheel's push on the road over the first second (its tyre's impulse along its way) and
+    /// the torque that is at the wheel (push times radius); the sedan, rear-driven, beside it.
+    #[test]
+    fn the_cyber_truck_drives_all_four_wheels() {
+        let mut out = Vec::new();
+        for model in ["cyber", "sedan"] {
+            let (mut g, slot) = on_the_floor(model);
+            g.players[0].input.f = 1.0;
+            let mut push = [0.0f32; 4];
+            for _ in 0..60 {
+                g.step();
+                let Ride::Car(id) = g.vehs[slot].built.vehicle else {
+                    panic!("a car");
+                };
+                let c = g.world.vehicle(id).unwrap();
+                for (k, p) in push.iter_mut().enumerate() {
+                    *p += c.wheel(k as u32).map_or(0.0, |w| w.longitudinal_lambda);
+                }
+            }
+            let r = g.vehs[slot].file.wheels.radius;
+            // (mean newtons over the second; N·m at the wheel)
+            let torque = push.map(|p| p * r);
+            println!(
+                "4WD {model}: each wheel's push over the first second, front left, front right, rear left, rear right: {:.0?} N, {:.0?} N·m at the wheel; {:.1} km/h after it",
+                push,
+                torque,
+                forward(&g, slot) * 3.6
+            );
+            out.push(push);
+        }
+        let (cyber, sedan) = (out[0], out[1]);
+        let most = cyber.iter().copied().fold(0.0f32, f32::max);
+        assert!(
+            cyber.iter().all(|&p| p > 0.5 * most),
+            "every wheel pulls: {cyber:?}"
+        );
+        assert!(sedan[0].abs() < 0.1 * sedan[2] && sedan[1].abs() < 0.1 * sedan[3]);
+    }
+
+    /// Off the gas it slows itself (mild regeneration, `REGEN`), and stops and stays stopped;
+    /// the paddles: down at speed waits, down slow is reverse, W backs it, up is drive again.
+    #[test]
+    fn the_cyber_truck_regenerates_and_reverses() {
+        let (mut g, slot) = on_the_floor("cyber");
+        g.players[0].input.f = 1.0;
+        while forward(&g, slot) * 3.6 < 60.0 {
+            g.step();
+        }
+        g.players[0].input.f = 0.0;
+        let from = forward(&g, slot);
+        for _ in 0..60 {
+            g.step();
+        }
+        let lost = from - forward(&g, slot);
+        // a paddle down at speed: it waits
+        g.players[0].input.downs += 1;
+        for _ in 0..30 {
+            g.step();
+        }
+        let waited = g.vehs[slot].gear;
+        let mut ticks = 90;
+        while forward(&g, slot) > 0.01 && ticks < 3600 {
+            g.step();
+            ticks += 1;
+        }
+        let stopped_in = ticks as f32 * DT;
+        let gear_slow = g.vehs[slot].gear;
+        for _ in 0..120 {
+            g.step();
+        }
+        let crept = forward(&g, slot);
+        g.players[0].input.f = 1.0;
+        for _ in 0..120 {
+            g.step();
+        }
+        let backing = forward(&g, slot) * 3.6;
+        g.players[0].input.f = 0.0;
+        g.players[0].input.ups += 1;
+        g.step();
+        let gear_up = g.vehs[slot].gear;
+        g.players[0].input.f = 1.0;
+        for _ in 0..120 {
+            g.step();
+        }
+        let going = forward(&g, slot) * 3.6;
+        println!(
+            "CYBER: off the gas at {:.1} km/h, 1 s later {:.1} km/h ({:.2} m/s²); a paddle down at speed, gear {waited}; stopped by itself {stopped_in:.1} s after the gas came off, then gear {gear_slow}, 2 s later moving {crept:.3} m/s; 2 s of W: {backing:.1} km/h; a paddle up, gear {gear_up}, 2 s of W: {going:.1} km/h",
+            from * 3.6,
+            (from - lost) * 3.6,
+            lost
+        );
+        assert!(
+            lost > 0.5 * REGEN && lost < 2.0 * REGEN,
+            "regeneration {lost} m/s²"
+        );
+        assert_eq!(waited, 1, "reverse waits at speed");
+        assert_eq!(gear_slow, -1, "and goes in slow");
+        assert!(crept.abs() < 0.05, "held where it stopped");
+        assert!(backing < -5.0, "W backs it in reverse");
+        assert_eq!(gear_up, 1);
+        assert!(going > 5.0);
+    }
+
+    /// The crash yard's wall at 50 km/h, someone in it: a steel unibody does not crumple or
+    /// shed a piece. How it stops: the hardest it slows (g, over three ticks), how fast it
+    /// comes back off the wall, whether its driver is thrown, whether it blows up (a car
+    /// rammed at more than 100 km/h does, D-30; at 130 km/h then, it does too).
+    #[test]
+    fn the_cyber_truck_into_a_wall() {
+        for (model, kmh) in [("cyber", 50.0f32), ("sedan", 50.0), ("cyber", 130.0)] {
+            let mut g = Game::new(1987, &repo_root()).expect("a game");
+            let (tx, rx) = mpsc::channel();
+            std::mem::forget(rx);
+            g.join(tx);
+            let lot = g.city.lot.clone().expect("the car lot");
+            let slot = g
+                .lot_slots()
+                .into_iter()
+                .find(|&s| g.vehs[s].model == model)
+                .unwrap();
+            let w = lot.wall;
+            let face = w[0];
+            let z = (w[1] + w[3]) / 2.0;
+            // (set going 1.2 m short of the wall: its nose 2.84 m ahead of its middle, the
+            // sedan's bumper 2.24)
+            let nose = if model == "cyber" { 2.84 } else { 2.24 };
+            let start = Vec3::new(face - nose - 1.2, 0.0, z);
+            let floor = g.floor_at(start.x, start.z, 2.0);
+            let group = g.vehs[slot].group;
+            let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+            tune(&mut file);
+            g.despawn_vehicle(slot);
+            g.spawn_vehicle(model, file, group, start.with_y(floor), 90.0, false, None)
+                .unwrap();
+            for _ in 0..60 {
+                g.step();
+            }
+            g.enter_vehicle(0, slot).expect("in it");
+            for _ in 0..30 {
+                g.step();
+            }
+            let bodies: Vec<BodyId> = std::iter::once(g.vehs[slot].built.chassis)
+                .chain(g.vehs[slot].built.panels.iter().map(|p| p.body))
+                .chain(g.vehs[slot].seat.as_ref().map(|s| s.body))
+                .collect();
+            for &b in &bodies {
+                if let Ok(mut b) = g.world.body_mut(b) {
+                    b.activate();
+                    let _ = b.set_linear_velocity((Vec3::X * kmh / 3.6).into());
+                }
+            }
+            let (mut hardest, mut back, mut hit) = (0.0f32, 0.0f32, f32::NAN);
+            let mut speeds = VecDeque::new();
+            let (mut thrown, mut blew) = (false, false);
+            let (mut met, mut stopped) = (None, None);
+            for t in 0..180 {
+                let before = forward(&g, slot);
+                g.step();
+                let now = forward(&g, slot);
+                if hit.is_nan() && before - now > 2.0 {
+                    hit = before * 3.6;
+                    met = Some(t);
+                }
+                if stopped.is_none() && met.is_some() && now < 0.1 {
+                    stopped = met.map(|m| t - m + 1);
+                }
+                speeds.push_back(now);
+                if speeds.len() > 4 {
+                    speeds.pop_front();
+                    hardest = hardest.max((speeds[0] - speeds[3]) / (3.0 * DT) / 9.81);
+                }
+                back = back.min(now);
+                thrown |= matches!(g.players[0].mode, Mode::Thrown { .. });
+                blew |= g.vehs[slot].burning;
+            }
+            let lost: Vec<&str> = g.vehs[slot]
+                .built
+                .panels
+                .iter()
+                .filter(|p| p.weld.is_none())
+                .map(|p| p.id.as_str())
+                .collect();
+            let dead = matches!(g.players[0].mode, Mode::Dead { .. });
+            println!(
+                "WALL {model}: into the crash yard's wall at {kmh} km/h (moving {hit:.1} km/h as it met it): stopped in {} ticks, the hardest {hardest:.0} g over three ticks, back off it at {:.1} km/h; pieces off {lost:?}; driver thrown {thrown}, dead {dead}; blew up {blew}",
+                stopped.map_or("no".into(), |n| n.to_string()),
+                -back * 3.6
+            );
+            if model != "cyber" {
+                continue;
+            }
+            assert!(lost.is_empty(), "nothing comes off: {lost:?}");
+            if kmh < 100.0 {
+                assert!(!blew);
+            } else {
+                assert!(blew, "rammed at {kmh} km/h it blows, as every car does");
+            }
+        }
+    }
+
+    /// Why its wheels are heavier than a car's (`wheels.inertia`): from a standstill at full
+    /// throttle in drive on a floor of its own, as the game tunes it, with its own wheels and
+    /// with a car's (Jolt's 0.9 kg·m²): seconds to 100 km/h, and the most any wheel's rim ran
+    /// ahead of the ground (m/s).
+    #[test]
+    fn the_cyber_truck_s_big_wheels() {
+        let launch = |inertia: Option<f32>| {
+            let mut file = vehicle::load(&repo_root().join(vehicle::model_path("cyber"))).unwrap();
+            tune(&mut file);
+            if let Some(i) = inertia {
+                file.wheels.inertia = i;
+            }
+            let mut world = vehicle::new_world(1).unwrap();
+            world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(60.0, 1.0, 500.0)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(0.0, -1.0, 0.0))
+                        .friction(0.9),
+                )
+                .unwrap();
+            let mut rec = Recorder::new(DT, 0.002);
+            let mut b = vehicle::spawn(
+                &mut world,
+                &mut rec,
+                &file,
+                1,
+                Vec3::new(0.0, 0.0, -450.0),
+                0.0,
+                false,
+            )
+            .unwrap();
+            let Ride::Car(id) = b.vehicle else {
+                panic!("a car");
+            };
+            let _ = world.vehicle_mut(id).map(|mut c| c.set_gear(1, 1.0));
+            for _ in 0..60 {
+                let _ = world.step(DT);
+            }
+            let (mut t100, mut worst) = (f32::NAN, 0.0f32);
+            for i in 0..600 {
+                b.set_input(
+                    &mut world,
+                    DriverInput {
+                        forward: 1.0,
+                        ..DriverInput::default()
+                    },
+                );
+                let _ = world.step(DT);
+                let v = Vec3::from(world.body(b.chassis).unwrap().linear_velocity()).z;
+                let c = world.vehicle(id).unwrap();
+                for k in 0..4 {
+                    let w = c.wheel(k).unwrap();
+                    worst = worst.max(w.angular_velocity * file.wheels.radius - v);
+                }
+                if t100.is_nan() && v * 3.6 >= 100.0 {
+                    t100 = (i + 1) as f32 * DT;
+                }
+            }
+            (t100, worst)
+        };
+        let (own, car) = (launch(None), launch(Some(0.9)));
+        println!(
+            "WHEELS: its own (5 kg·m²): 100 km/h in {:.2} s, a rim at most {:.1} m/s ahead of the ground; a car's (0.9): {:.2} s, {:.1} m/s",
+            own.0, own.1, car.0, car.1
+        );
+        assert!(own.0 < car.0 && own.1 < car.1 * 0.5);
+    }
+
+    /// Shot (D-30): its body is all chassis, so a round anywhere on it counts as one in a car's
+    /// nose; at the twelfth it blows up as any car does, and the blast kills someone standing
+    /// beside it (D-49). Eleven, it stands.
+    #[test]
+    fn the_cyber_truck_blows_up_as_any_car() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        for _ in 0..2 {
+            let (tx, rx) = mpsc::channel();
+            std::mem::forget(rx);
+            g.join(tx);
+        }
+        let slot = g
+            .lot_slots()
+            .into_iter()
+            .find(|&s| g.vehs[s].model == "cyber")
+            .unwrap();
+        for _ in 0..60 {
+            g.step();
+        }
+        let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        // the second player beside its door, 3 m from its middle
+        let by = p + r * Vec3::new(3.0, 0.0, 0.0);
+        let floor = g.floor_at(by.x, by.z, by.y + 1.5);
+        let cid = g.players[1].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(by.with_y(floor + 0.05)))
+            .unwrap();
+        for _ in 0..10 {
+            g.step();
+        }
+        let shooter = g.players[0].id;
+        let body = g.vehs[slot].built.chassis;
+        let at = p + r * Vec3::new(1.0, 1.0, -1.5);
+        for _ in 0..11 {
+            g.shot_hit(body, at, r * -Vec3::X, shooter);
+        }
+        g.step();
+        let after_11 = g.vehs[slot].burning;
+        g.shot_hit(body, at, r * -Vec3::X, shooter);
+        g.step();
+        let after_12 = g.vehs[slot].burning;
+        let dead = matches!(g.players[1].mode, Mode::Dead { .. });
+        let kept = g.vehs[slot]
+            .built
+            .panels
+            .iter()
+            .filter(|p| p.weld.is_some())
+            .count();
+        println!(
+            "CYBER: 11 rounds into its side, burning {after_11}; the 12th, burning {after_12}, someone 3 m off dead {dead}, its engine {}, {kept} of its {} panels (the seats) still on",
+            g.vehs[slot].engine,
+            g.vehs[slot].built.panels.len()
+        );
+        assert!(!after_11 && after_12 && dead && g.vehs[slot].engine == 0.0);
+    }
+}

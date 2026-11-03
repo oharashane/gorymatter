@@ -13,13 +13,14 @@ use super::*;
 use std::collections::HashSet;
 
 /// What the terminal builds: the model and what the menu calls it.
-pub(crate) const SHOP_MODELS: [(&str, &str); 6] = [
+pub(crate) const SHOP_MODELS: [(&str, &str); 7] = [
     ("jeep", "jeep"),
     ("jeep2", "jeep, v2"),
     ("jeep3", "jeep, v3 (beams)"),
     ("sedan", "sedan"),
     ("police", "police car"),
     ("motorbike", "motorbike"),
+    ("cyber", "cyber truck"),
 ];
 /// A vehicle still in the repair bay this long is made new (ticks); still: slower than
 /// `REPAIR_STILL` m/s to begin, held there by its brakes while it is fixed.
