@@ -1641,3 +1641,91 @@ faster because there is no gear".
 - **The v2 and v3 jeeps stay as they are**, for their history; nothing more is open on them.
   Still open on the v4: it comes back off a wall at 30 km/h at 14 km/h (D-46), two edges
   crossing, standing on it as ground.
+
+## D-52 — The cyber truck: one steel body, an electric motor to all four wheels (2026-11-03)
+
+The owner: "and i want to add a tesla cyber truck (no soft body, just steel unibody, no gears,
+just pure electric power)", and "jeep and cyber truck should be 4wd" (the v4 jeep drives all
+four wheels already, D-46).
+
+- **What it is** (`vehicles/cyber.toml`; "cyber truck" on its placard and in the hints, no badge
+  or name on it): the angular stainless-steel wedge of a pickup, 5.68 m long and 2.0 m wide, one
+  straight line up the bonnet and the windscreen to its peak 1.79 m up over the front seats, one
+  straight line down the roof and the covered bed to the tail, 3,100 kg on 35-inch wheels.
+- **One steel body.** A chassis can now be one rigid body of a side view instead of a box
+  (`[chassis] hull`: a convex outline carried straight across its width, Jolt's convex hull, its
+  centre of mass put where the file says). Its only panels are its seats: nothing of it crumples
+  or comes off, and on the page nothing of it dents. Its frame's centre is on the ground as it
+  stands, so the file's heights are heights above the ground. The page draws it whole over that
+  one body (`play::cyber`, 192 flat faces drawn as a beam car's are, a `poly`): brushed steel,
+  the windscreen and the rear window clear, the side windows tinted, black flares round the
+  arches and along the sills, door seams, the bed cover's seams, small mirrors, a light bar
+  across the nose and one across the tail (lit while driven), a flat cover on each face of each
+  wheel. A paint from the shop goes on its steel.
+- **An electric motor** (`[engine] electric = true`, `power`): 1,250 N·m at the motor from a
+  standstill up to where that meets its 520 kW, the power held above, fading to nothing from
+  0.96 of its top 10,300 rpm; 9 to 1 straight to the wheels, one gear, Jolt's clutch made stiff
+  (`ELECTRIC_CLUTCH`). The game takes the file as it is (`tune`: no over-rev, none of
+  `CAR_TORQUE`). **All four wheels** are driven (`drive = "all"`, half to each axle).
+- **Driving it** (`play::electric`). W gas, S brake (D-42). The paddles pick the way: R or the
+  left button up is drive, at once; C or the right button down is reverse, taken below 2 m/s as
+  every car's reverse is (pressed faster, it waits, and goes in once slow). No neutral, nothing to
+  rev, no clutch, no strain: D-47 and D-49 are an engine's and do not apply. Off the gas it
+  regenerates: the brakes' share that slows it by 1.5 m/s² (`REGEN`), all four wheels evenly as
+  every car's engine braking (D-26), and it holds it once stopped. Reverse gives nothing past
+  30 km/h (`REVERSE_TOP`): with its whole torque backwards it had backed at 51.2 km/h after 2 s.
+  The hint shows "D", or "R · W backs up"; the keys line says what the paddles do.
+- **The page**: an electric motor's sound in place of an engine's, silent standing, a hum and a
+  whine climbing with the motor's speed, louder pulling. Less on the dash: its speed dial only,
+  no rev counter.
+- **Its wheels turn heavier** (`[wheels] inertia`, new, Jolt's 0.9 kg·m² by default, a car's
+  wheel). With a car's wheels the motor spun its wheels up and they caught again tick by tick: on
+  a floor of its own a rim ran up to 107.7 m/s ahead of the ground and 100 km/h took 6.02 s. At
+  5 kg·m², a 35-inch wheel and tyre's: 17.2 m/s at most, 4.43 s (`the_cyber_truck_s_big_wheels`).
+- **Wrecks, fire and explosions as every car's** (D-30, D-49): rammed (more than half a speed
+  over 100 km/h gone in a quarter second) it blows up and its driver dies; shot, its body is all
+  chassis, so a round anywhere on it counts as one in a car's nose, and the twelfth blows it.
+  Blown, it burns at its front motor, drives no more, and the blast kills those near it; its
+  seats stay on (nothing else is there to come off).
+- **Where**: the car lot's eighth bay, the north row's fourth beside the motorbike ("CYBER TRUCK",
+  "one steel body; electric, all four wheels"); F at its placard makes a fresh one; the shop's
+  terminal builds it ("cyber truck").
+- **Measured** (play's `electric` and `cyber` tests; on the 3 km test floor, friction 0.9, as the
+  other cars' figures; the walls are the car lot's crash yard's, someone driving):
+
+  | | cyber truck |
+  |---|---|
+  | W from a standstill: 100 km/h, 150 km/h | 4.55 s, 10.73 s |
+  | after 60 s of W | 182.3 km/h (the motor at most 10,120 rpm) |
+  | S held from 100 km/h | stopped in 2.82 s, 38.4 m |
+  | each wheel's push over the first second of W (front left, front right, rear left, rear right) | 5,348, 5,272, 6,221, 6,226 N (2,380, 2,346, 2,768, 2,771 N·m at the wheel) |
+  | the sedan the same way | -35, -35, 2,370, 2,464 N |
+  | off the gas at 60.1 km/h | 52.4 km/h 1 s later (2.15 m/s², with the damping every body has); stopped by itself 10.1 s after, then held (0.000 m/s 2 s on) |
+  | a paddle down at speed; once slow; 2 s of W; a paddle up, 2 s of W | still drive; reverse; -29.7 km/h; drive, 25.0 km/h |
+  | W 15 s in drive (166 km/h), 10 s more with the paddles mashed, 10 s against the hand brake, 6 s in reverse, 10 s mashed standing | the most strain 0, only ever drive or reverse, never blown |
+  | into the wall at 50 km/h (49.3 as it met it) | stopped in 1 tick, 28 g over three ticks, back off at 0.2 km/h, no piece off, its driver thrown, alive |
+  | the sedan the same (49.5) | stopped in 3 ticks, 29 g, back off at 7.1 km/h, both headlights off, its driver thrown, alive |
+  | into the wall at 130 km/h (129.6) | blew up, its driver dead, no piece off |
+  | 11 rounds into its side; the 12th | standing; blew up, someone 3 m off dead, its 4 seats on |
+  | in its bay after 2 s; F at its placard after it was driven 6.6 m off | 0.00 m from its middle, facing as the bay; the old one gone, the new 0.00 m from the middle |
+  | the terminal's | 0.02 m from the pad, 0.010 m/s, upright |
+
+  In the browser (headless Chromium, the real page, no errors): by it the hint read "F · get in
+  the cyber truck"; in it "D", the speed dial alone on the dash; C at speed left it in drive and
+  it went into reverse once S had it stopped ("R · W backs up"); R put it back in drive.
+- **The other cars are as they were.** On a floor of their own, every vehicle file drives
+  bit-for-bit as before the hull, the motor and the wheels' inertia went into the code (gmat's
+  `the_files_drive_as_they_did`: 4 s of W, 1.5 s braking, where they stand). Across play's tests,
+  53 of the 54 lines of existing cars' figures are the same; the one that moved is the
+  motorbike's roll in neutral after two paddles down, -0.6 km/h then -0.0 km/h now, in a town
+  with one more vehicle in it.
+- **For the owner to feel**: the pull (all its torque from a standstill, silent but for the
+  whine) and its top near 182; how strong the regeneration is off the gas (1.5 m/s²; it stops
+  itself from 60 km/h in about 10 s, and holds); the paddles as drive and reverse; reverse held
+  to 30 km/h; a rigid body against a wall stops dead in a tick, does not bounce, and throws its
+  driver at 50 km/h as the sedan does; that it never dents; with W held the hand brake (the rear
+  wheels' only, as every car's) does not hold it: its front wheels dragged it 119.0 m in 10 s.
+- **Not yet.** Its body meets the world as its outline carried straight across: the greenhouse's
+  slope inward is drawn, not felt. Nothing limits its wheels' spin pulling away (no traction
+  control). The page knows an electric car by its model's name ("cyber") for its sound, its
+  dash and its eye.

@@ -10,6 +10,8 @@
 mod beamcar;
 mod beamtools;
 mod city;
+mod cyber;
+mod electric;
 mod lot;
 mod shop;
 mod spider;
@@ -3362,7 +3364,11 @@ impl Game {
                     .iter()
                     .any(|p| p.body == b && p.id.starts_with("headlight"))
             });
-            let mut colour = if headlight {
+            // (a body of one piece is drawn by its `dress`, D-52)
+            let unibody = file.chassis.hull.is_some();
+            let mut colour = if unibody && t.body == Some(built.chassis) {
+                json!({"hidden": true})
+            } else if headlight {
                 json!({"lamp": "head", "veh": slot})
             } else if t.body.is_some_and(|b| glass.contains(&b)) {
                 json!({"p": t.colour, "glass": true})
@@ -3375,8 +3381,8 @@ impl Game {
             } else {
                 json!({"p": t.colour})
             };
-            // its boxes can be dented on the page (`dent`)
-            if kind == "box" {
+            // its boxes can be dented on the page (`dent`); not a steel unibody's
+            if kind == "box" && !unibody {
                 colour["dent"] = json!(true);
             }
             let mut vis = vec![Vis {
@@ -3386,7 +3392,7 @@ impl Game {
                 rot: Quat::IDENTITY,
                 colour,
             }];
-            let part = t.body.and_then(|b| {
+            let part = t.body.map_or(Some(("wheel", Vec3::ZERO)), |b| {
                 if b == built.chassis {
                     Some(("chassis", Vec3::ZERO))
                 } else {
@@ -3397,6 +3403,12 @@ impl Game {
             });
             if let Some((name, at)) = part {
                 vis.extend(dress(model, name, at, slot));
+            }
+            // (a paint of its own on the cyber truck's steel)
+            if let (Some(h), true) = (&own, unibody) {
+                for p in vis.iter_mut().filter(|p| p.colour["s"] == cyber::STEEL) {
+                    p.colour = json!({"hex": h, "pts": p.colour["pts"], "idx": p.colour["idx"]});
+                }
             }
             let id = match t.body {
                 Some(b) => {
@@ -5768,6 +5780,10 @@ impl Game {
         input: Input,
         shifted: &mut Option<(i32, bool)>,
     ) {
+        // (an electric motor has no gearbox, clutch or red line: its own drive, D-52)
+        if self.vehs[slot].file.engine.electric {
+            return self.drive_electric(k, slot, input, shifted);
+        }
         // W is the gas and S the brake, whatever the gear (the owner, 2026-11-02: "in neutral,
         // W should rev and go no where. and you have to gear into reverse for W to go
         // backwards")
@@ -6870,7 +6886,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// and no longer does up to 12; the jeep from 10, now 12; both still get up the kerb.
 fn tune(file: &mut VehicleFile) {
     file.wheels.brake *= BRAKES;
-    file.engine.over_rev = OVER_REV;
+    // (an electric motor has no redline to pass, and its file is already the game's, D-52)
+    let electric = file.engine.electric;
+    if !electric {
+        file.engine.over_rev = OVER_REV;
+    }
     if file.kind == "bike" {
         // (D-27: full over is the rider's whole lean, 50 degrees, which the tyres must hold)
         file.wheels.grip = BIKE_GRIP;
@@ -6889,7 +6909,9 @@ fn tune(file: &mut VehicleFile) {
     // and the rear tyres gripping a little more than the front, so a turn ends in the front
     // running wide rather than the tail coming round (D-26)
     file.wheels.rear_grip = REAR_GRIP;
-    file.engine.torque *= CAR_TORQUE;
+    if !electric {
+        file.engine.torque *= CAR_TORQUE;
+    }
     file.chassis.centre_of_mass[1] -= 0.2;
     file.wheels.anti_roll *= 1.5;
     file.wheels.frequency *= 0.85;
@@ -6929,6 +6951,10 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         )
     };
     let lamp = |kind: &str| json!({"lamp": kind, "veh": veh});
+    // (the cyber truck is drawn whole, over its one body, D-52)
+    if model == "cyber" {
+        return cyber::dress(part, veh);
+    }
     // the police car's light bar: a red lamp and a blue one, flashing while its siren is on
     // (D-29); otherwise it is dressed as the sedan it is built from
     if (model, part) == ("police", "lightbar") {

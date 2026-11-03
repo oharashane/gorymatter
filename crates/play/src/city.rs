@@ -3341,7 +3341,8 @@ mod tests {
                     "jeep4",
                     "sedan",
                     "police",
-                    "motorbike"
+                    "motorbike",
+                    "cyber"
                 ]
             );
             // a placard by each, lit from inside, its second line under the name
