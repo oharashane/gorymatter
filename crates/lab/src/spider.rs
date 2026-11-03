@@ -19,6 +19,10 @@
 //! Two builds of it (`Build`): spider3's, the one it learned its scramble on
 //! (`Build::SPIDER3`), and the one gmgof's walk runs on (`Build::GAIT`, D-48: `spider_gait`),
 //! its joints narrowed to what that walk uses and its weight moved from the legs to the body.
+//!
+//! A leg can be cut through at any of its joints (`Spider::sever`, D-57: the game's sword and
+//! cars) and made whole again (`Spider::mend`); a policy is told of the joints it lost what
+//! `StandIn` says (`Spider::stand_in`).
 
 use glam::{Quat, Vec3};
 use oxijolt::{
@@ -204,6 +208,20 @@ impl Build {
         self.hip(leg) + Vec3::new(side * splay.cos() * reach, rise, splay.sin() * reach)
     }
 
+    /// Leg `leg`'s foot in the body's frame with its hinges at `q` (radians from rest: the
+    /// swing, the lift, the knee; `spider_gait::foot_angles` the other way).
+    pub fn foot_at(&self, leg: usize, q: [f32; 3]) -> Vec3 {
+        let side = if leg < 4 { 1.0 } else { -1.0 };
+        let splay = self.splay[leg % 4].to_radians();
+        let way = splay - side * q[0];
+        let out = Vec3::new(side * way.cos(), 0.0, way.sin());
+        let femur = self.femur_up.to_radians() - q[1];
+        let tibia = -self.tibia_down.to_radians() - q[1] - q[2];
+        let reach = self.coxa.0 + self.femur.0 * femur.cos() + self.tibia.0 * tibia.cos();
+        let rise = self.femur.0 * femur.sin() + self.tibia.0 * tibia.sin();
+        self.hip(leg) + out * reach + Vec3::Y * rise
+    }
+
     /// Its whole mass, kg.
     pub fn mass(&self) -> f32 {
         self.ceph_mass + self.abd_mass + LEGS as f32 * (self.coxa.2 + self.femur.2 + self.tibia.2)
@@ -238,7 +256,73 @@ struct Joint {
     child_axis: Vec3,
     mid: f32,
     half: f32,
+    /// Where the hinge is and its normal, in the parent's frame (to make it again, `mend`),
+    /// and whether it was cut through.
+    anchor: Vec3,
+    normal: Vec3,
+    gone: bool,
 }
+
+/// A hinge of kind `k` (swing, lift, knee) of `build` at `at` about `axis` (`normal` square to
+/// it), its motor holding its rest angle.
+#[allow(clippy::too_many_arguments)]
+fn hinge(
+    world: &mut PhysicsWorld,
+    build: &Build,
+    k: usize,
+    parent: BodyId,
+    child: BodyId,
+    at: Vec3,
+    axis: Vec3,
+    normal: Vec3,
+) -> Result<ConstraintId<HingeConstraint>, Box<dyn std::error::Error>> {
+    let (lo, hi) = (
+        build.limits[k].0.to_radians(),
+        build.limits[k].1.to_radians(),
+    );
+    let id = world.create_constraint(
+        parent,
+        child,
+        &HingeConstraintSettings::new(v3(at), axis.into(), normal.into())
+            .limits(lo, hi)
+            .solver_steps(build.steps.0, build.steps.1)
+            .motor(
+                MotorSettings::default()
+                    .spring(SpringSettings::StiffnessAndDamping {
+                        stiffness: build.stiff[k],
+                        damping: build.damp[k],
+                    })
+                    .torque_limits(-build.torques[k], build.torques[k]),
+            ),
+    )?;
+    if let Ok(mut c) = world.constraint_mut(id) {
+        c.set_motor_state(MotorState::Position);
+        let _ = c.set_target_angle(0.0);
+    }
+    Ok(id)
+}
+
+/// What a policy reads for the joints and the foot of a leg that is gone (D-57): Jolt's numbers
+/// there are a loose part's, not a leg's. The policy itself runs as trained (D-08); only what it
+/// is told about a leg it no longer has is chosen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StandIn {
+    /// Each joint at the middle of its travel and still, the foot on the ground.
+    Zeros,
+    /// Each joint where the walk asks it to be, moving as the walk moves it, the foot where the
+    /// walk puts it against the body as the body is (a correction on the walk only; otherwise
+    /// as `Zeros`).
+    Walk,
+    /// Each joint as it was when the leg came off and still, the foot where that leg would hold
+    /// it against the body as the body is.
+    Last,
+}
+
+/// Where in a spider's observation each joint's angle, each joint's speed and each foot's
+/// height begin (`observation`).
+const OBS_ANGLES: usize = 10;
+const OBS_SPEEDS: usize = OBS_ANGLES + JOINTS;
+const OBS_FEET: usize = OBS_SPEEDS + JOINTS + 3;
 
 pub struct Spider {
     pub torso: BodyId,
@@ -247,6 +331,11 @@ pub struct Spider {
     pub segments: Vec<BodyId>,
     pub build: Build,
     joints: Vec<Joint>,
+    /// Where each leg was cut through (D-57): the joint its hinge let go at (0 the hip's
+    /// swing, the coxa and all below it off; 1 the femur's root; 2 the knee, the tibia off),
+    /// none while it is whole; and each joint's angle (the action's units) as it came off.
+    pub cut: [Option<usize>; LEGS],
+    cut_pose: [f32; JOINTS],
 }
 
 fn v3(v: Vec3) -> RVec3 {
@@ -351,30 +440,13 @@ impl Spider {
                     build.limits[j].0.to_radians(),
                     build.limits[j].1.to_radians(),
                 );
-                let id = world.create_constraint(
-                    parent,
-                    seg,
-                    &HingeConstraintSettings::new(v3(place(from)), axis.into(), normal.into())
-                        .limits(lo, hi)
-                        .solver_steps(build.steps.0, build.steps.1)
-                        .motor(
-                            MotorSettings::default()
-                                .spring(SpringSettings::StiffnessAndDamping {
-                                    stiffness: build.stiff[j],
-                                    damping: build.damp[j],
-                                })
-                                .torque_limits(-build.torques[j], build.torques[j]),
-                        ),
-                )?;
-                if let Ok(mut c) = world.constraint_mut(id) {
-                    c.set_motor_state(MotorState::Position);
-                    let _ = c.set_target_angle(0.0);
-                }
+                let id = hinge(world, build, j, parent, seg, place(from), axis, normal)?;
                 // its axis in the parent's own frame, for the joint's speed later
-                let parent_rot = world
+                let parent_at = world
                     .body(parent)
-                    .map(|b| Quat::from(b.rotation()))
-                    .unwrap_or(Quat::IDENTITY);
+                    .map(|b| (Vec3::from(b.position()), Quat::from(b.rotation())))
+                    .unwrap_or((Vec3::ZERO, Quat::IDENTITY));
+                let parent_rot = parent_at.1;
                 let child_rot = world
                     .body(seg)
                     .map(|b| Quat::from(b.rotation()))
@@ -387,6 +459,9 @@ impl Spider {
                     child_axis: child_rot.inverse() * axis,
                     mid: (lo + hi) * 0.5,
                     half: (hi - lo) * 0.5,
+                    anchor: parent_rot.inverse() * (place(from) - parent_at.0),
+                    normal: parent_rot.inverse() * normal,
+                    gone: false,
                 });
                 segments.push(seg);
                 from += dir * *len;
@@ -399,6 +474,8 @@ impl Spider {
             segments,
             build: *build,
             joints,
+            cut: [None; LEGS],
+            cut_pose: [0.0; JOINTS],
         })
     }
 
@@ -432,6 +509,149 @@ impl Spider {
             if let Ok(mut c) = world.constraint_mut(j.id) {
                 c.set_motor_state(MotorState::Position);
             }
+        }
+    }
+
+    /// Leg `leg` cut through at joint `at` (0 the hip, 1 the femur's root, 2 the knee; D-57):
+    /// that hinge is gone and what hung from it is loose, its own joints limp. The bodies that
+    /// came off, none if the leg was already off there or nearer its root.
+    pub fn sever(&mut self, world: &mut PhysicsWorld, leg: usize, at: usize) -> Vec<BodyId> {
+        if leg >= LEGS || at > 2 || self.cut[leg].is_some_and(|c| c <= at) {
+            return Vec::new();
+        }
+        let first = leg * 3 + at;
+        let end = leg * 3 + self.cut[leg].unwrap_or(3);
+        let pose = self.joints(world);
+        for j in first..end {
+            self.cut_pose[j] = pose[j].0;
+        }
+        let _ = world.remove_constraint(self.joints[first].id);
+        self.joints[first].gone = true;
+        for j in first + 1..end {
+            if let Ok(mut c) = world.constraint_mut(self.joints[j].id) {
+                c.set_motor_state(MotorState::Off);
+            }
+        }
+        self.cut[leg] = Some(at);
+        self.segments[first..end].to_vec()
+    }
+
+    /// Whether joint `j` is there (its leg not cut at it or nearer its root).
+    pub fn has_joint(&self, j: usize) -> bool {
+        self.cut[j / 3].is_none_or(|c| j % 3 < c)
+    }
+
+    /// Whether `body` is a part of a leg that came off.
+    pub fn is_off(&self, body: BodyId) -> bool {
+        self.segments
+            .iter()
+            .position(|&b| b == body)
+            .is_some_and(|j| !self.has_joint(j))
+    }
+
+    /// The legs cut, as (leg, the joint it let go at).
+    pub fn legs_off(&self) -> Vec<(usize, usize)> {
+        (0..LEGS)
+            .filter_map(|l| self.cut[l].map(|c| (l, c)))
+            .collect()
+    }
+
+    /// Every leg whole again: each hinge that let go made again where it was against its
+    /// parent, its motor on. Its parts must first stand as they stood at rest against their
+    /// parents (the game puts every body back in its standing pose before this).
+    pub fn mend(&mut self, world: &mut PhysicsWorld) -> Result<(), Box<dyn std::error::Error>> {
+        for leg in 0..LEGS {
+            if self.cut[leg].is_none() {
+                continue;
+            }
+            for j in leg * 3..leg * 3 + 3 {
+                if self.joints[j].gone {
+                    let (p, q) = world
+                        .body(self.joints[j].parent)
+                        .map(|b| (Vec3::from(b.position()), Quat::from(b.rotation())))?;
+                    let joint = &self.joints[j];
+                    let axis = (q * joint.axis).normalize();
+                    let normal = q * joint.normal;
+                    let normal = (normal - axis * normal.dot(axis)).normalize();
+                    let id = hinge(
+                        world,
+                        &self.build,
+                        j % 3,
+                        joint.parent,
+                        joint.child,
+                        p + q * joint.anchor,
+                        axis,
+                        normal,
+                    )?;
+                    self.joints[j].id = id;
+                    self.joints[j].gone = false;
+                } else if let Ok(mut c) = world.constraint_mut(self.joints[j].id) {
+                    c.set_motor_state(MotorState::Position);
+                }
+            }
+            self.cut[leg] = None;
+        }
+        Ok(())
+    }
+
+    /// What a policy reads for the legs that are gone, put into `obs` (its `observation`, the
+    /// ground under it at `ground`) in place of what Jolt says of those parts: each missing
+    /// joint's angle and speed and each missing foot's height, as `how` says (`StandIn`).
+    /// `gait` is the walk it corrects, if it does.
+    pub fn stand_in(
+        &self,
+        world: &PhysicsWorld,
+        obs: &mut [f32],
+        how: StandIn,
+        gait: Option<&Gait>,
+        ground: f32,
+    ) {
+        if self.cut.iter().all(Option::is_none) || obs.len() < OBS_FEET + LEGS {
+            return;
+        }
+        let b = &self.build;
+        let how = match (how, gait) {
+            (StandIn::Walk, None) => StandIn::Zeros,
+            (h, _) => h,
+        };
+        let (pos, rot, _, _) = self.torso_state(world);
+        let walk = gait.map(|g| {
+            let mut next = g.clone();
+            next.advance(DT);
+            (g.angles(b), next.angles(b))
+        });
+        for leg in 0..LEGS {
+            let Some(at) = self.cut[leg] else { continue };
+            // each joint the leg has, its angle (radians from rest) for the foot
+            let mut q = [0.0f32; 3];
+            for k in 0..3 {
+                let j = leg * 3 + k;
+                if k < at {
+                    q[k] = b.angle_of(k, obs[OBS_ANGLES + j]);
+                    continue;
+                }
+                let (angle, speed) = match (how, walk) {
+                    (StandIn::Walk, Some((now, next))) => {
+                        (now[j], ((next[j] - now[j]) / DT * 0.1).clamp(-5.0, 5.0))
+                    }
+                    (StandIn::Last, _) => (b.angle_of(k, self.cut_pose[j]), 0.0),
+                    _ => (b.angle_of(k, 0.0), 0.0),
+                };
+                q[k] = angle;
+                obs[OBS_ANGLES + j] = b.share_of(k, angle);
+                obs[OBS_SPEEDS + j] = speed;
+            }
+            obs[OBS_FEET + leg] = match how {
+                StandIn::Zeros => 0.0,
+                _ => {
+                    let foot = pos + rot * b.foot_at(leg, q);
+                    if foot.is_finite() {
+                        (foot.y - ground).clamp(-0.5, 1.5)
+                    } else {
+                        0.0
+                    }
+                }
+            };
         }
     }
 
@@ -1317,6 +1537,116 @@ mod tests {
             assert!((b.damp[j] - 10.0 * a.damp[j]).abs() < 1e-3);
         }
         assert_eq!(b.rest_foot(0), a.rest_foot(0));
+    }
+
+    #[test]
+    fn a_legs_foot_from_its_angles() {
+        // D-57: `Build::foot_at` is `spider_gait::foot_angles` the other way: at rest the rest
+        // foot, and the walk's feet over two cycles back from their angles
+        let b = Build::GAIT;
+        for leg in 0..LEGS {
+            assert!((b.foot_at(leg, [0.0; 3]) - b.rest_foot(leg)).length() < 1e-4);
+        }
+        let mut g = Gait::new(&b);
+        g.command(1.0, 0.3);
+        let mut worst = 0.0f32;
+        for _ in 0..240 {
+            g.advance(DT);
+            for leg in 0..LEGS {
+                let p = g.foot(&b, leg);
+                let q = crate::spider_gait::foot_angles(&b, leg, p);
+                worst = worst.max((b.foot_at(leg, q) - p).length());
+            }
+        }
+        assert!(
+            worst < 1e-3,
+            "a foot {worst} m from where its angles put it"
+        );
+    }
+
+    #[test]
+    fn a_leg_cut_off_comes_away_and_mends() {
+        // D-57: the walk's build standing at rest; its first left leg cut at the knee, then at
+        // the hip: what came off falls away and it stands on seven; every part then put back
+        // where it stood against the body and mended, the leg holds again as it did
+        let b = Build::GAIT;
+        let mut env = SpiderEnv::with(7, 2, b, Mode::Targets, 0.0);
+        let rest = b.rest_pose();
+        for _ in 0..30 {
+            env.step(&rest);
+        }
+        let (c, r, _, _) = env.spider.torso_state(&env.world);
+        let all: Vec<BodyId> = [env.spider.torso, env.spider.abdomen]
+            .into_iter()
+            .chain(env.spider.segments.iter().copied())
+            .collect();
+        let placed: Vec<(Vec3, Quat)> = all
+            .iter()
+            .map(|&id| {
+                let body = env.world.body(id).unwrap();
+                let (p, q) = (Vec3::from(body.position()), Quat::from(body.rotation()));
+                (r.inverse() * (p - c), r.inverse() * q)
+            })
+            .collect();
+        let tibia = env.spider.sever(&mut env.world, 0, 2);
+        assert_eq!(tibia, vec![env.spider.segments[2]]);
+        assert!(
+            env.spider.sever(&mut env.world, 0, 2).is_empty(),
+            "cut twice"
+        );
+        let rest_of = env.spider.sever(&mut env.world, 0, 0);
+        assert_eq!(rest_of, env.spider.segments[0..2].to_vec());
+        assert_eq!(env.spider.legs_off(), vec![(0, 0)]);
+        assert!((0..3).all(|j| !env.spider.has_joint(j)) && env.spider.has_joint(3));
+        assert!(
+            env.spider.segments[..3]
+                .iter()
+                .all(|&s| env.spider.is_off(s))
+        );
+        for _ in 0..90 {
+            env.step(&rest);
+        }
+        let (c2, r2, _, _) = env.spider.torso_state(&env.world);
+        let coxa = Vec3::from(env.world.body(env.spider.segments[0]).unwrap().position());
+        let from_hip = (r2.inverse() * (coxa - c2) - b.hip(0)).length();
+        eprintln!(
+            "SEVER: on seven legs 3 s on, its body {:.2} m up, up {:.3}; the coxa that came off \
+             {from_hip:.2} m from its hip",
+            c2.y,
+            (r2 * Vec3::Y).y
+        );
+        assert!(
+            c2.y > 0.45 && (r2 * Vec3::Y).y > 0.95,
+            "it does not stand on seven"
+        );
+        assert!(from_hip > 0.3, "what came off is still at its hip");
+        // put back where each part stood against the body, mended
+        for (&id, &(p, q)) in all.iter().zip(&placed) {
+            let mut body = env.world.body_mut(id).unwrap();
+            body.set_position_and_rotation(
+                v3(c2 + r2 * p),
+                (r2 * q).into(),
+                oxijolt::Activation::Activate,
+            )
+            .unwrap();
+            body.set_linear_velocity(oxijolt::Vec3::ZERO).unwrap();
+            body.set_angular_velocity(oxijolt::Vec3::ZERO).unwrap();
+        }
+        env.spider.mend(&mut env.world).expect("mended");
+        assert!(env.spider.legs_off().is_empty() && (0..JOINTS).all(|j| env.spider.has_joint(j)));
+        for _ in 0..90 {
+            env.step(&rest);
+        }
+        let (c3, r3, _, _) = env.spider.torso_state(&env.world);
+        let foot = r3.inverse() * (env.spider.feet(&env.world)[0] - c3);
+        let off = (foot - b.rest_foot(0)).length();
+        let bend = env.spider.bend(&env.world);
+        eprintln!(
+            "MENDED: 3 s on its body {:.2} m up, the first left foot {off:.3} m from its rest \
+             place, bent {bend:.1} degrees at most",
+            c3.y
+        );
+        assert!(off < 0.15 && bend < 10.0, "the mended leg does not hold");
     }
 
     #[test]

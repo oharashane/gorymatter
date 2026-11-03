@@ -21,6 +21,16 @@
 //! kills it: its motors go off and it lies where it fell for `AGAIN_AFTER` s, then a new one
 //! stands on open ground away from every player. It hunts whoever drives a beam car too.
 //!
+//! Legs (D-57; the owner, 2026-11-03: "for the spider, i don't think clipping a leg with the car
+//! should kill it, just the main body ... i'm wondering if the sword should be able to take off
+//! a leg though"). Only a vehicle meeting its body (the cephalothorax or the abdomen) at
+//! `KILL_KMH` kills it; one meeting a leg that fast takes the leg off (`CAR_TAKES_LEGS`), and
+//! slower the leg is only knocked about. The sword takes off the leg it passes through, at the
+//! part it meets, as it cuts a zombie's; it never kills it. A leg off is loose: it lies where it
+//! fell until the spider is gone, and the new one stands on all eight (the same bodies, the
+//! hinges made again). A spider short of legs walks on what it has, its policy as trained, told
+//! of each missing joint what `STAND_IN` says.
+//!
 //! Not yet: hating light, webs, climbing.
 
 use super::*;
@@ -70,6 +80,12 @@ const BEAM_REACH: f32 = 3.0;
 /// player (tried again every `RETRY` s while there is none).
 const AGAIN_AFTER: f32 = 60.0;
 const RETRY: f32 = 5.0;
+/// A vehicle meeting a leg (not its body) closing at `KILL_KMH` or faster takes that leg off at
+/// the joint above the part it met (D-57). `false`: a car never takes a leg off, it only knocks
+/// it about.
+const CAR_TAKES_LEGS: bool = true;
+/// What its policy reads for a leg it has lost (`lab::spider::StandIn`, D-57).
+pub(crate) const STAND_IN: sp::StandIn = sp::StandIn::Walk;
 
 /// The most `who` closed on it over the closing speeds noted (m/s).
 fn fastest_of(closing: &VecDeque<(u64, Car, f32)>, who: Car) -> f32 {
@@ -78,6 +94,13 @@ fn fastest_of(closing: &VecDeque<(u64, Car, f32)>, who: Car) -> f32 {
         .filter(|e| e.1 == who)
         .map(|e| e.2)
         .fold(0.0, f32::max)
+}
+
+/// What took a spider's leg off: the sword (its player's id) or a vehicle.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Severed {
+    Sword(u32),
+    Car(Car),
 }
 
 /// A vehicle, of Jolt's (its slot) or a beam car.
@@ -201,6 +224,10 @@ pub(crate) struct Hunter {
     closing: VecDeque<(u64, Car, f32)>,
     /// Each part's velocity last tick, while a vehicle is near.
     last_v: Vec<Vec3>,
+    /// What its policy is told of a leg it has lost (`STAND_IN`), and the legs it has lost
+    /// all told (to the sword, to cars).
+    pub(crate) stand_in: sp::StandIn,
+    pub(crate) legs_lost: u32,
 }
 
 /// How many spiders the town has: `PLAY_SPIDERS`, 1 unless set (none in tests unless a test
@@ -235,6 +262,16 @@ impl Game {
                         to.length()
                     );
                     taken.push(at);
+                    // (`PLAY_SPIDER_LEGS_OFF`, legs by number, 0..3 its left side front to
+                    // back and 4..7 its right: it starts without them, for a scene)
+                    let i = self.spiders.len() - 1;
+                    for leg in std::env::var("PLAY_SPIDER_LEGS_OFF")
+                        .unwrap_or_default()
+                        .split(',')
+                        .filter_map(|l| l.trim().parse::<usize>().ok())
+                    {
+                        self.sever_leg(i, leg, 0, Vec3::ZERO, None);
+                    }
                 }
                 Err(e) => {
                     eprintln!("play: a spider: {e}");
@@ -398,16 +435,7 @@ impl Game {
             capsule(build.femur)?,
             capsule(build.tibia)?,
         ];
-        let parts = [(spider.torso, 0), (spider.abdomen, 1)]
-            .into_iter()
-            .chain(
-                spider
-                    .segments
-                    .iter()
-                    .enumerate()
-                    .map(|(i, &b)| (b, 2 + i % 3)),
-            )
-            .collect();
+        let parts = Self::spider_parts(&spider);
         self.spiders.push(Hunter {
             spider,
             walker,
@@ -429,8 +457,108 @@ impl Game {
             parts,
             closing: VecDeque::new(),
             last_v: Vec::new(),
+            stand_in: STAND_IN,
+            legs_lost: 0,
         });
         Ok(())
+    }
+
+    /// A spider's bodies with their shapes (`Hunter::shapes`) that a vehicle can meet: the
+    /// cephalothorax, the abdomen and every leg part still on.
+    fn spider_parts(spider: &Spider) -> Vec<(BodyId, usize)> {
+        [(spider.torso, 0), (spider.abdomen, 1)]
+            .into_iter()
+            .chain(
+                spider
+                    .segments
+                    .iter()
+                    .enumerate()
+                    .filter(|&(j, _)| spider.has_joint(j))
+                    .map(|(j, &b)| (b, 2 + j % 3)),
+            )
+            .collect()
+    }
+
+    /// Spider `i`'s leg `leg` off at joint `at` (0 the hip, 1 the femur's root, 2 the knee),
+    /// struck along `dir` by `by` (the sword's player, or a vehicle): what came off is loose. The
+    /// page hears and sees it ("sever": its shell cracking, a spurt of ichor). Whether anything
+    /// came off.
+    pub(crate) fn sever_leg(
+        &mut self,
+        i: usize,
+        leg: usize,
+        at: usize,
+        dir: Vec3,
+        by: Option<Severed>,
+    ) -> bool {
+        let s = &mut self.spiders[i];
+        let off = s.spider.sever(&mut self.world, leg, at);
+        if off.is_empty() {
+            return false;
+        }
+        s.legs_lost += 1;
+        s.parts.retain(|p| !off.contains(&p.0));
+        s.last_v.clear();
+        // where it let go: the root of the part that came off
+        let root = self
+            .world
+            .body(off[0])
+            .map(|b| {
+                let half = [
+                    s.spider.build.coxa,
+                    s.spider.build.femur,
+                    s.spider.build.tibia,
+                ][at]
+                    .0
+                    / 2.0;
+                Vec3::from(b.position()) - Quat::from(b.rotation()) * Vec3::Y * half
+            })
+            .unwrap_or(Vec3::ZERO);
+        let part = ["coxa", "femur", "tibia"][at];
+        let (who, car) = match by {
+            Some(Severed::Sword(p)) => (json!(p), Value::Null),
+            Some(Severed::Car(c)) => {
+                let (driver, model) = match c {
+                    Car::Jolt(slot) => (self.vehs[slot].driver, self.vehs[slot].model),
+                    Car::Beam(b) => (self.beams[b].driver, self.beams[b].model),
+                };
+                (json!(driver), json!(model))
+            }
+            None => (Value::Null, Value::Null),
+        };
+        println!(
+            "play: a spider lost leg {leg} at its {part}{}",
+            match car.as_str() {
+                Some(m) => format!(" to a {m}"),
+                None if who.is_null() => String::new(),
+                None => " to the sword".into(),
+            }
+        );
+        self.event(
+            "sever",
+            root,
+            json!({"leg": leg, "part": part, "dir": [dir.x, dir.y, dir.z], "by": who, "car": car}),
+        );
+        true
+    }
+
+    /// The sword's blade passing through `body` (D-57): a leg of a spider is cut through at
+    /// that part, as a zombie's limb is. Whether it was a leg's (cut, or already off and loose);
+    /// its body, or anything else, is the blade's to knock as before.
+    pub(crate) fn blade_on_spider(&mut self, body: BodyId, along: Vec3, by: u32) -> bool {
+        let Some((i, j)) = self.spiders.iter().enumerate().find_map(|(i, s)| {
+            s.spider
+                .segments
+                .iter()
+                .position(|&b| b == body)
+                .map(|j| (i, j))
+        }) else {
+            return false;
+        };
+        if self.spiders[i].spider.is_off(body) {
+            return false;
+        }
+        self.sever_leg(i, j / 3, j % 3, along, Some(Severed::Sword(by)))
     }
 
     /// Before the step: each spider, at each decision, told the way to the nearest player
@@ -499,6 +627,9 @@ impl Game {
                     if s.walker.tracks() {
                         s.gait.extend(&mut obs);
                     }
+                    let gait = s.walker.tracks().then_some(&s.gait);
+                    s.spider
+                        .stand_in(&self.world, &mut obs, s.stand_in, gait, ground);
                     policy
                         .act(&obs)
                         .into_iter()
@@ -543,7 +674,7 @@ impl Game {
     /// Spider `i` stood up where it lay: every body put back in its standing pose about
     /// `at` (on the ground there), facing `yaw`, still.
     fn right_spider(&mut self, i: usize, at: Vec3, yaw: f32) {
-        self.place_spider(i, at, yaw);
+        self.place_spider(i, at, yaw, false);
         self.spiders[i].righted += 1;
         println!(
             "play: a spider stood up again at ({:.1}, {:.1})",
@@ -566,8 +697,26 @@ impl Game {
             return;
         };
         let to = (start - at).with_y(0.0);
-        self.place_spider(i, at, to.x.atan2(to.z));
+        // its legs off come back with it, whole (let go first by whoever holds one)
+        let off: Vec<BodyId> = self.spiders[i]
+            .spider
+            .segments
+            .iter()
+            .copied()
+            .filter(|&b| self.spiders[i].spider.is_off(b))
+            .collect();
+        for p in self.players.iter_mut() {
+            if p.held.is_some_and(|b| off.contains(&b)) {
+                p.held = None;
+            }
+            p.selected.retain(|b| !off.contains(b));
+        }
+        self.place_spider(i, at, to.x.atan2(to.z), true);
         let s = &mut self.spiders[i];
+        if let Err(e) = s.spider.mend(&mut self.world) {
+            eprintln!("play: a spider's legs back on: {e}");
+        }
+        s.parts = Self::spider_parts(&s.spider);
         s.spider.wake(&mut self.world);
         s.dead = None;
         s.closing.clear();
@@ -584,8 +733,8 @@ impl Game {
     }
 
     /// Every body of spider `i` put in its standing pose about `at` (on the ground there),
-    /// facing `yaw`, still, its walk begun again.
-    fn place_spider(&mut self, i: usize, at: Vec3, yaw: f32) {
+    /// facing `yaw`, still, its walk begun again; its legs that came off too if `all`.
+    fn place_spider(&mut self, i: usize, at: Vec3, yaw: f32, all: bool) {
         let ground = self.floor_at(at.x, at.z, at.y.max(0.0) + 3.0);
         let centre = Vec3::new(
             at.x,
@@ -595,6 +744,9 @@ impl Game {
         let turn = Quat::from_rotation_y(yaw);
         let s = &mut self.spiders[i];
         for &(b, p, q) in &s.rest {
+            if !all && s.spider.is_off(b) {
+                continue;
+            }
             if let Ok(mut body) = self.world.body_mut(b) {
                 let _ = body.set_position_and_rotation(
                     v3(centre + turn * p),
@@ -658,10 +810,12 @@ impl Game {
         }
     }
 
-    /// After the step: a vehicle that met a living spider closing at `KILL_KMH` or faster kills
-    /// it (D-51). Each tick every vehicle near it has its closing speed noted; only one near and
-    /// fast enough to kill, on a tick some part of it jolted (its speed changing by more than
-    /// `JOLT` m/s), has its parts asked what they touch (a query costs up to 0.1 ms).
+    /// After the step: a vehicle that met a living spider's body closing at `KILL_KMH` or
+    /// faster kills it (D-51), and one that met a leg that fast takes the leg off (D-57). Each
+    /// tick every vehicle near it has its closing speed noted; only one near and fast enough,
+    /// on a tick some part of it jolted (its speed changing by more than `JOLT` m/s), has its
+    /// parts asked what they touch (a query costs up to 0.1 ms); a beam car's presses are read
+    /// every tick it is near and fast enough.
     pub(crate) fn spider_hits(&mut self) {
         #[cfg(test)]
         let t0 = Instant::now();
@@ -729,10 +883,44 @@ impl Game {
                     .any(|(a, b)| (*a - *b).length() > JOLT);
             s.last_v = now;
             near.retain(|n| fastest_of(&s.closing, n.0) * 3.6 >= KILL_KMH);
-            if near.is_empty() || !jolted {
+            // (Jolt's cars are asked only on a tick a part jolted; what a beam car pressed on
+            // costs nothing to read, and Jolt refuses most of its presses on a leg, so a leg it
+            // presses need not jolt: D-57)
+            if !jolted {
+                near.retain(|n| matches!(n.0, Car::Beam(_)));
+            }
+            if near.is_empty() {
                 continue;
             }
-            if let Some(who) = self.spider_struck(i, &near) {
+            let touched = self.spider_struck(i, &near);
+            let sp = &self.spiders[i].spider;
+            let body = touched
+                .iter()
+                .find(|t| t.1 == sp.torso || t.1 == sp.abdomen)
+                .map(|t| t.0);
+            // each leg met that fast: off at the joint above the part met nearest its root
+            let mut legs: Vec<(usize, usize, Car)> = Vec::new();
+            for &(who, b) in &touched {
+                let Some(j) = sp.segments.iter().position(|&x| x == b) else {
+                    continue;
+                };
+                match legs.iter_mut().find(|l| l.0 == j / 3) {
+                    Some(l) if j % 3 < l.1 => *l = (j / 3, j % 3, who),
+                    Some(_) => {}
+                    None => legs.push((j / 3, j % 3, who)),
+                }
+            }
+            if CAR_TAKES_LEGS {
+                for (leg, at, who) in legs {
+                    let along = cars
+                        .iter()
+                        .find(|c| c.3 == who)
+                        .map_or(Vec3::ZERO, |c| c.1.normalize_or_zero());
+                    self.sever_leg(i, leg, at, along, Some(Severed::Car(who)));
+                }
+            }
+            // only its body kills it
+            if let Some(who) = body {
                 let closing = fastest_of(&self.spiders[i].closing, who);
                 self.kill_spider(i, closing, who);
             }
@@ -741,19 +929,20 @@ impl Game {
         tests::cost(t0.elapsed().as_secs_f64() * 1e6);
     }
 
-    /// Which of the vehicles `near` (each with its middle and reach) touches spider `i` (any
-    /// part of it within their reach, within `STRUCK` m): a beam car by what its points pushed
-    /// this tick, one of Jolt's by its chassis, a panel still on it or its driver.
-    fn spider_struck(&self, i: usize, near: &[(Car, Vec3, f32)]) -> Option<Car> {
+    /// What of spider `i` the vehicles `near` (each with its middle and reach) touch, each
+    /// (vehicle, part) once (its parts within their reach, within `STRUCK` m): a beam car by
+    /// what its points pushed this tick, one of Jolt's by its chassis, a panel still on it or
+    /// its driver.
+    fn spider_struck(&self, i: usize, near: &[(Car, Vec3, f32)]) -> Vec<(Car, BodyId)> {
         let s = &self.spiders[i];
+        let mut touched: Vec<(Car, BodyId)> = Vec::new();
         for &(c, _, _) in near {
-            if let Car::Beam(b) = c
-                && self.beams[b]
-                    .body
-                    .pushed()
-                    .any(|(id, _)| s.parts.iter().any(|p| p.0 == id))
-            {
-                return Some(c);
+            if let Car::Beam(b) = c {
+                for (id, _) in self.beams[b].body.pushed() {
+                    if s.parts.iter().any(|p| p.0 == id) && !touched.contains(&(c, id)) {
+                        touched.push((c, id));
+                    }
+                }
             }
         }
         let ours = |slot: usize, b: BodyId| {
@@ -773,7 +962,7 @@ impl Game {
             })
             .collect();
         if jolt.is_empty() {
-            return None;
+            return touched;
         }
         // (moving things only: a leg on the ground costs more to ask)
         let layers = [oxijolt::ObjectLayer::MOVING, vehicle::PANEL];
@@ -791,15 +980,15 @@ impl Game {
             let Ok(hits) = self.world.collide_shape(&query, &filter) else {
                 continue;
             };
-            if let Some(slot) = jolt
-                .iter()
-                .map(|j| j.0)
-                .find(|&slot| hits.iter().any(|h| ours(slot, h.body)))
-            {
-                return Some(Car::Jolt(slot));
+            for slot in jolt.iter().map(|j| j.0) {
+                if hits.iter().any(|h| ours(slot, h.body))
+                    && !touched.contains(&(Car::Jolt(slot), b))
+                {
+                    touched.push((Car::Jolt(slot), b));
+                }
             }
         }
-        None
+        touched
     }
 
     /// Spider `i` killed by `who` closing at `closing` m/s: its motors off, it lies where it
@@ -929,19 +1118,28 @@ pub(crate) mod tests {
         driver: &'static str,
         bitten: u32,
         /// The spider: killed, the "splat"s heard, its body's fastest after the hit (km/h),
-        /// righted, and where it lies 3 s on: its middle's height, its back's up.
+        /// righted, and where it lies 3 s on: its middle's height, its back's up; the legs it
+        /// lost (leg, the joint it let go at: 0 the hip, 1 the femur's root, 2 the knee) and the
+        /// "sever"s heard.
         dead: bool,
         splats: usize,
         flung: f32,
         righted: u32,
         height: f32,
         up: f32,
+        legs: Vec<(usize, usize)>,
+        severs: usize,
     }
 
     /// `model` (as the game tunes it, someone driving it in neutral) sent at `kmh` square into
     /// `into`, its middle on the spider's (or the pole's) line; 3 s. The game is handed back
     /// for more.
     fn crash_in(model: &'static str, kmh: f32, into: Into) -> (Game, Crash) {
+        crash_off(model, kmh, into, 0.0)
+    }
+
+    /// As `crash_in`, its line `off` m to the side (+x) of the spider's middle.
+    fn crash_off(model: &'static str, kmh: f32, into: Into, off: f32) -> (Game, Crash) {
         let mut g = far_game();
         match into {
             Into::Spider(k) => spider_at(&mut g, std::f32::consts::PI, k),
@@ -959,9 +1157,22 @@ pub(crate) mod tests {
             }
         }
         let v = kmh / 3.6;
-        // its nose 0.6 s short of the spider's front feet (1.9 m ahead of its middle)
-        let start = AT - Vec3::Z * (1.9 + 2.4 + 0.6 * v);
         let beam = model.starts_with("jeep3") || model.starts_with("jeep4");
+        // its nose 0.6 s short of the spider's front feet (1.9 m ahead of its middle): 2.4 m
+        // ahead of its own middle (D-51's cars), or as far as its file reaches (the cyber
+        // truck's, the dually's plow)
+        let nose = if beam {
+            2.4
+        } else {
+            let f = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+            f.panels
+                .iter()
+                .map(|p| p.at[2] + p.size[2] * 0.5)
+                .chain(f.chassis.hull.iter().flatten().map(|h| h[0]))
+                .fold(f.chassis.size[2] * 0.5, f32::max)
+                .max(2.4)
+        };
+        let start = AT - Vec3::Z * (1.9 + nose + 0.6 * v) + Vec3::X * off;
         let mut slot = 0;
         let mut car = 0;
         if beam {
@@ -1114,6 +1325,11 @@ pub(crate) mod tests {
             .first()
             .map_or((false, 0, 0), |s| (s.dead.is_some(), s.righted, s.bitten));
         let splats = g.events.iter().filter(|e| e["k"] == "splat").count();
+        let severs = g.events.iter().filter(|e| e["k"] == "sever").count();
+        let legs = g
+            .spiders
+            .first()
+            .map_or(Vec::new(), |s| s.spider.legs_off());
         let c = Crash {
             before,
             after,
@@ -1130,6 +1346,8 @@ pub(crate) mod tests {
             righted,
             height,
             up,
+            legs,
+            severs,
         };
         (g, c)
     }
@@ -1149,10 +1367,10 @@ pub(crate) mod tests {
         ] {
             let (g, c) = crash_in(model, 60.0, into);
             eprintln!(
-                "KILLED: a {model} at {:.1} km/h into {into:?}: dead {}, {} splat, its body \
-                 flung at {:.1} km/h, lying 3 s on at {:.2} m, up {:.2}; the {model} left at \
-                 {:.1} km/h",
-                c.before, c.dead, c.splats, c.flung, c.height, c.up, c.after
+                "KILLED: a {model} at {:.1} km/h into {into:?}: dead {}, {} splat, legs off {:?}, \
+                 its body flung at {:.1} km/h, lying 3 s on at {:.2} m, up {:.2}; the {model} \
+                 left at {:.1} km/h",
+                c.before, c.dead, c.splats, c.legs, c.flung, c.height, c.up, c.after
             );
             assert!(c.dead && c.splats == 1, "{model} into {into:?}: not killed");
             assert!(g.spiders[0].deaths == 1);
@@ -1179,11 +1397,16 @@ pub(crate) mod tests {
             let (to, up, _) = how(&g);
             let walked = (to - from).with_y(0.0).length();
             eprintln!(
-                "KNOCKED: a {model} at {:.1} km/h into {into:?}: dead {}, its body flung at \
-                 {:.1} km/h, righted {}; told to walk, 3 s later {walked:.1} m on, up {up:.2}",
-                c.before, c.dead, c.flung, g.spiders[0].righted
+                "KNOCKED: a {model} at {:.1} km/h into {into:?}: dead {}, legs off {:?}, its \
+                 body flung at {:.1} km/h, righted {}; told to walk, 3 s later {walked:.1} m on, \
+                 up {up:.2}",
+                c.before, c.dead, c.legs, c.flung, g.spiders[0].righted
             );
             assert!(!c.dead && c.splats == 0, "{model} at {kmh} killed it");
+            assert!(
+                c.legs.is_empty() && c.severs == 0,
+                "{model} at {kmh} took a leg"
+            );
             assert!(c.flung > 1.0, "{model} at {kmh} did not move it");
             assert!(up > 0.9 && walked > 1.0, "it did not walk on after {model}");
         }
@@ -1402,6 +1625,366 @@ pub(crate) mod tests {
         assert!(stand > 0.5 && up > 0.9, "the new one does not stand");
     }
 
+    /// Player 0 looking at `at` (the yaw and pitch its input sends).
+    fn look_at(g: &mut Game, at: Vec3) {
+        let eye = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()) + Vec3::Y * (HEIGHT - 0.18))
+            .expect("the player stands");
+        let d = at - eye;
+        g.players[0].input.yaw = (-d.x).atan2(-d.z);
+        g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
+    }
+
+    /// A wave of the sword, as the game's own tests wave it: lit, swept `half` rad either side
+    /// of where you look over `ticks`, then let go.
+    fn swing(g: &mut Game, half: f32, ticks: u32) {
+        let yaw = g.players[0].input.yaw;
+        g.players[0].input.grab = true;
+        g.players[0].input.yaw = yaw - half;
+        for _ in 0..10 {
+            g.step();
+        }
+        for i in 0..=ticks {
+            g.players[0].input.yaw = yaw - half + 2.0 * half * i as f32 / ticks as f32;
+            g.step();
+        }
+        g.players[0].input.grab = false;
+        g.players[0].input.yaw = yaw;
+        for _ in 0..8 {
+            g.step();
+        }
+    }
+
+    /// Player 0, holding the sword, stood 2.6 m out from leg `leg`'s hip along the way it
+    /// points (0.75 m past its foot), looking at its part `part`'s middle; waved at it `half`
+    /// rad either side until it comes off, `most` waves at the most. The waves it took (None:
+    /// it did not come off), the legs that came off in them (each leg and the joint it let go
+    /// at) and the "sever"s heard.
+    fn wave_at_leg(
+        g: &mut Game,
+        leg: usize,
+        part: usize,
+        half: f32,
+        most: u32,
+    ) -> (Option<u32>, Vec<(usize, usize)>, usize) {
+        g.players[0].wand = Some(Tool::Sword);
+        g.players[0].slot = 2;
+        let s = &g.spiders[0].spider;
+        let (c, r, _, _) = s.torso_state(&g.world);
+        let hip = c + r * s.build.hip(leg);
+        let out = (r * (s.build.rest_foot(leg) - s.build.hip(leg)))
+            .with_y(0.0)
+            .normalize();
+        let stand = hip + out * 2.6;
+        let target = s.segments[leg * 3 + part];
+        let floor = g.floor_at(stand.x, stand.z, stand.y + 1.5);
+        let cid = g.players[0].character.expect("the player stands");
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(stand.with_y(floor + 0.05)))
+            .unwrap();
+        for _ in 0..20 {
+            g.step();
+        }
+        let severs = |g: &Game| g.events.iter().filter(|e| e["k"] == "sever").count();
+        let (heard, had) = (severs(g), g.spiders[0].spider.legs_off());
+        for n in 1..=most {
+            let at = pose(&g.world, target).map_or(hip, |p| p.0);
+            look_at(g, at);
+            swing(g, half, 20);
+            for _ in 0..12 {
+                g.step();
+            }
+            if g.spiders[0].spider.cut[leg].is_some() {
+                let now = g.spiders[0].spider.legs_off();
+                let new = now.into_iter().filter(|l| !had.contains(l)).collect();
+                return (Some(n), new, severs(g) - heard);
+            }
+        }
+        (None, Vec::new(), severs(g) - heard)
+    }
+
+    #[test]
+    fn the_sword_takes_off_a_leg() {
+        // "i'm wondering if the sword should be able to take off a leg though" (D-57): waved at
+        // a leg's femur, then another's tibia, from beyond its foot, it comes off at the part met
+        // and lies loose; the spider is not killed, and its body is not moved by it. A short
+        // wave (0.3 rad either way) at each of four legs in turn, then a full one (0.8, the
+        // game's tests' wave) at a fifth.
+        let mut g = far_game();
+        spider_at(&mut g, std::f32::consts::PI, HEAVY);
+        let start = how(&g).0;
+        let mut took = Vec::new();
+        for (leg, part, half) in [
+            (0, 1, 0.3),
+            (5, 2, 0.3),
+            (2, 1, 0.3),
+            (7, 2, 0.3),
+            (1, 2, 0.8),
+        ] {
+            let (waves, came, heard) = wave_at_leg(&mut g, leg, part, half, 6);
+            let off = g.spiders[0].spider.segments[leg * 3 + part];
+            let lies = pose(&g.world, off).map_or(0.0, |p| p.0.y);
+            let (p, up, _) = how(&g);
+            eprintln!(
+                "SWORD ({half} rad either way) at leg {leg}'s {}: off after {waves:?} wave(s); \
+                 came off then {came:?}, {heard} sever(s) heard; the part lies {lies:.2} m up; \
+                 the spider {:.2} m from where it stood, {:.2} m up, its back's up {up:.2}, dead {}",
+                ["coxa", "femur", "tibia"][part],
+                (p - start).with_y(0.0).length(),
+                p.y,
+                g.spiders[0].dead.is_some()
+            );
+            assert_eq!(
+                g.spiders[0].spider.cut[leg],
+                Some(part),
+                "leg {leg} not cut at its {part}"
+            );
+            assert_eq!(heard, came.len());
+            took.push(waves.unwrap());
+        }
+        let s = &g.spiders[0];
+        assert!(s.dead.is_none() && s.deaths == 0, "the sword killed it");
+        assert!(g.events.iter().all(|e| e["k"] != "splat"));
+        assert!(
+            (how(&g).0 - start).with_y(0.0).length() < 0.5,
+            "the sword moved it"
+        );
+        eprintln!(
+            "SWORD: waves to take each off {took:?}; legs off {:?}; {} parts left for a car",
+            s.spider.legs_off(),
+            s.parts.len()
+        );
+    }
+
+    #[test]
+    fn a_spider_short_of_legs_hunts_on() {
+        // D-57: its first left leg off at the hip it still walks up to you and bites; one off
+        // each side at the front, too (its policy as trained, told the walk's own targets for
+        // the joints it lost)
+        for off in [vec![(0, 0)], vec![(0, 0), (4, 0)]] {
+            let h = maimed_hunt(&off, STAND_IN);
+            eprintln!(
+                "MAIMED off {off:?}: gap each second {:.1?} m; bitten at {:?} s; righted {}; body \
+                 {:.2} m up on average",
+                h.gaps, h.bitten_at, h.righted, h.height
+            );
+            assert!(h.bitten_at.is_some(), "{off:?} off, it never bit");
+        }
+    }
+
+    /// How a hunt went (`maimed_hunt`): the gap each second (m), when it bit (s), how often it
+    /// was stood up again, its body's height over the ground (mean and least, m) and its
+    /// back's up at the least, while it hunted.
+    #[derive(Debug)]
+    pub(crate) struct Hunt {
+        pub(crate) gaps: Vec<f32>,
+        pub(crate) bitten_at: Option<f32>,
+        pub(crate) righted: u32,
+        pub(crate) height: f32,
+        pub(crate) lowest: f32,
+        pub(crate) least_up: f32,
+    }
+
+    /// The hunt D-38 and D-51 measure (`the_spider_walks_up_to_you_and_bites`: the town, seed
+    /// 1987, a player standing still 20 m from it on a clear way, 40 s at most), with the
+    /// spider's legs `off` taken off (each leg and the joint it lets go at: 0 the hip) as it
+    /// stands there first, and what its policy reads for them `how`.
+    pub(crate) fn maimed_hunt(off: &[(usize, usize)], how: sp::StandIn) -> Hunt {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+        let feet = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .expect("the player stands");
+        // a clear 20 m from them: flat, nothing standing or lying within 4 m of the way
+        let clear = |g: &Game, to: Vec3| {
+            (0..=40).all(|i| {
+                let p = feet + (to - feet) * (i as f32 / 40.0);
+                [-3.0f32, 0.0, 3.0].iter().all(|&dx| {
+                    let side = (to - feet).cross(Vec3::Y).normalize() * dx;
+                    g.floor_at(p.x + side.x, p.z + side.z, 3.0) < 0.005
+                }) && g.objs.iter().all(|o| {
+                    !o.alive
+                        || o.body
+                            .and_then(|b| pose(&g.world, b))
+                            .is_none_or(|(q, _)| (q - p).with_y(0.0).length() > 4.0)
+                })
+            })
+        };
+        let at = (0..32)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::TAU / 32.0;
+                feet.with_y(0.0) + Vec3::new(a.sin(), 0.0, a.cos()) * 20.0
+            })
+            .find(|to| clear(&g, *to))
+            .expect("a clear way to the player");
+        let to = feet - at;
+        for _ in 0..300 {
+            g.step();
+        }
+        g.spawn_spider(at, to.x.atan2(to.z)).expect("a spider");
+        g.spiders[0].stand_in = how;
+        for &(leg, at) in off {
+            assert!(g.sever_leg(0, leg, at, Vec3::ZERO, None));
+        }
+        let gap = |g: &Game| {
+            let (p, _, _, _) = g.spiders[0].spider.torso_state(&g.world);
+            (p - feet).with_y(0.0).length()
+        };
+        let mut gaps = vec![gap(&g)];
+        let mut bitten_at = None;
+        let (mut sum, mut n, mut lowest, mut least_up) = (0.0, 0, f32::MAX, 1.0f32);
+        for t in 1..=60 * 40 {
+            g.step();
+            if t % 60 == 0 && bitten_at.is_none() {
+                gaps.push(gap(&g));
+            }
+            let (p, r, _, _) = g.spiders[0].spider.torso_state(&g.world);
+            if t > 60 {
+                let h = p.y - g.floor_at(p.x, p.z, p.y + 1.0);
+                sum += h;
+                n += 1;
+                lowest = lowest.min(h);
+                least_up = least_up.min((r * Vec3::Y).y);
+            }
+            if bitten_at.is_none() && g.spiders[0].bitten > 0 {
+                bitten_at = Some(t as f32 / 60.0);
+                break;
+            }
+        }
+        Hunt {
+            gaps,
+            bitten_at,
+            righted: g.spiders[0].righted,
+            height: sum / n.max(1) as f32,
+            lowest,
+            least_up,
+        }
+    }
+
+    /// The hunt short of legs (`cargo test --release -p play maimed_hunt_table -- --ignored
+    /// --nocapture`; `SPIDER_STAND_IN` zeros, walk or last, all three unless set;
+    /// `SPIDER_OFF` sets of legs, `;` between sets, `,` between legs; `SPIDER_AT` the joint
+    /// they come off at, 0 the hip unless set): whole, and with one to four legs off, on one
+    /// side and on both.
+    #[test]
+    #[ignore]
+    fn maimed_hunt_table() {
+        let sets: Vec<Vec<usize>> = std::env::var("SPIDER_OFF")
+            .map(|s| {
+                s.split(';')
+                    .map(|l| l.split(',').filter_map(|x| x.trim().parse().ok()).collect())
+                    .collect()
+            })
+            .unwrap_or(vec![
+                vec![],
+                vec![0],
+                vec![6],
+                vec![0, 1],
+                vec![0, 4],
+                vec![0, 1, 2],
+                vec![0, 1, 4],
+                vec![0, 1, 2, 3],
+                vec![0, 1, 4, 5],
+                vec![0, 2, 5, 7],
+            ]);
+        let hows: Vec<sp::StandIn> = match std::env::var("SPIDER_STAND_IN").as_deref() {
+            Ok("zeros") => vec![sp::StandIn::Zeros],
+            Ok("walk") => vec![sp::StandIn::Walk],
+            Ok("last") => vec![sp::StandIn::Last],
+            _ => vec![sp::StandIn::Walk, sp::StandIn::Zeros, sp::StandIn::Last],
+        };
+        let at: usize = std::env::var("SPIDER_AT")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
+        for off in &sets {
+            let off: Vec<(usize, usize)> = off.iter().map(|&l| (l, at)).collect();
+            for &how in &hows {
+                let h = maimed_hunt(&off, how);
+                eprintln!(
+                    "HUNT off {off:?} {how:?}: gap each second {:.1?} m; bitten at {:?} s; \
+                     righted {}; body {:.2} m up on average, {:.2} at the least; its back's up \
+                     at the least {:.2}",
+                    h.gaps, h.bitten_at, h.righted, h.height, h.lowest, h.least_up
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_maimed_spider_comes_back_whole() {
+        // D-57: run down into its side at 60 km/h (what the car met of its legs off with it),
+        // then two more legs cut from the corpse with the sword; 60 s on the new one stands on
+        // all eight, the same bodies, every hinge holding, and walks when told
+        let (mut g, c) = crash_in("sedan", 60.0, Into::Side(HEAVY));
+        assert!(c.dead);
+        let bodies: Vec<BodyId> = g.spiders[0].spider.segments.clone();
+        let died = g.spiders[0].dead.unwrap();
+        for (leg, part) in [(5, 1), (6, 2)] {
+            let b = g.spiders[0].spider.segments[leg * 3 + part];
+            assert!(
+                g.blade_on_spider(b, Vec3::X, 1),
+                "the corpse's leg {leg} not cut"
+            );
+        }
+        let off = g.spiders[0].spider.legs_off();
+        let parts_dead = g.spiders[0].parts.len();
+        let again = died + (AGAIN_AFTER / DT).round() as u64;
+        while g.tick < again + 2 {
+            g.step();
+        }
+        let s = &g.spiders[0];
+        assert!(s.dead.is_none(), "no new spider");
+        assert!(
+            s.spider.legs_off().is_empty(),
+            "it came back short: {:?}",
+            s.spider.legs_off()
+        );
+        assert_eq!(s.spider.segments, bodies, "not the same bodies");
+        assert_eq!(s.parts.len(), 26);
+        g.spiders[0].told = Some((Vec3::Z, 0.0));
+        for _ in 0..120 {
+            g.step();
+        }
+        let (stood, up, _) = how(&g);
+        let ground = g.floor_at(stood.x, stood.z, stood.y + 1.0);
+        let bend = g.spiders[0].spider.bend(&g.world);
+        let (c0, r0, _, _) = g.spiders[0].spider.torso_state(&g.world);
+        let feet: Vec<f32> = g.spiders[0]
+            .spider
+            .feet(&g.world)
+            .iter()
+            .enumerate()
+            .map(|(k, f)| {
+                (r0.inverse() * (*f - c0) - g.spiders[0].spider.build.rest_foot(k)).length()
+            })
+            .collect();
+        let worst = feet.iter().copied().fold(0.0, f32::max);
+        let ahead = (r0 * Vec3::Z).with_y(0.0).normalize_or(Vec3::Z);
+        g.spiders[0].told = Some((ahead, 0.5));
+        for _ in 0..180 {
+            g.step();
+        }
+        let walked = (how(&g).0 - stood).with_y(0.0).length();
+        eprintln!(
+            "WHOLE AGAIN: dead with legs off {off:?} ({parts_dead} parts a car could meet); 60 s \
+             on a new one, 2 s later {:.2} m up, its back's up {up:.2}, bent {bend:.1} degrees \
+             at most, each foot within {worst:.3} m of its rest place; told to walk, {walked:.1} \
+             m in 3 s",
+            stood.y - ground
+        );
+        assert!(stood.y - ground > 0.5 && up > 0.9 && bend < 10.0 && worst < 0.2);
+        assert!(walked > 1.0, "the new one does not walk");
+    }
+
     /// What `spider_hits` costs a tick (`cargo test --release -p play spider_hits_cost --
     /// --ignored --nocapture`): hunting with nothing near, a car parked against its legs, and a
     /// sedan into it at 60 km/h; and a step with it hunting and dead.
@@ -1442,8 +2025,9 @@ pub(crate) mod tests {
     }
 
     /// The table (`cargo test --release -p play spider_crash_table -- --ignored --nocapture`;
-    /// `SPIDER_K`, `SPIDER_CARS`, `SPIDER_KMH`, `SPIDER_POLE`, `SPIDER_SIDE` to vary it): each
-    /// car at 40, 60 and 80 km/h into the spider.
+    /// `SPIDER_K`, `SPIDER_CARS`, `SPIDER_KMH`, `SPIDER_POLE`, `SPIDER_SIDE` (into its side
+    /// only), `SPIDER_BOTH` (square on, then into its side), `SPIDER_OFF` (its line that far
+    /// to the side, m) to vary it): each car at 40, 60 and 80 km/h into the spider.
     #[test]
     #[ignore]
     fn spider_crash_table() {
@@ -1462,16 +2046,38 @@ pub(crate) mod tests {
         let speeds: Vec<f32> = std::env::var("SPIDER_KMH")
             .map(|s| s.split(',').filter_map(|x| x.parse().ok()).collect())
             .unwrap_or(vec![40.0, 60.0, 80.0]);
-        let into = if std::env::var("SPIDER_SIDE").is_ok() {
-            Into::Side(k)
+        let off: f32 = std::env::var("SPIDER_OFF")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0.0);
+        let intos = if std::env::var("SPIDER_BOTH").is_ok() {
+            vec![Into::Spider(k), Into::Side(k)]
+        } else if std::env::var("SPIDER_SIDE").is_ok() {
+            vec![Into::Side(k)]
         } else {
-            Into::Spider(k)
+            vec![Into::Spider(k)]
         };
         for m in &models {
             let m: &'static str = Box::leak(m.clone().into_boxed_str());
-            for &kmh in &speeds {
-                let c = crash(m, kmh, into);
-                eprintln!("CRASH {m} {kmh} into {into:?}: {c:?}");
+            for &into in &intos {
+                for &kmh in &speeds {
+                    let c = crash_off(m, kmh, into, off).1;
+                    eprintln!("CRASH {m} {kmh} into {into:?} off {off}: {c:?}");
+                    eprintln!(
+                        "ROW | {m} | {into:?} | {kmh} ({:.1}) | {} | {:?} | {:.0}% | {:.2} m | \
+                         {:?} | torn {} | {:.1} km/h | {} | flung {:.0} |",
+                        c.before,
+                        if c.dead { "dead" } else { "lives" },
+                        c.legs,
+                        c.engine * 100.0,
+                        c.crush,
+                        c.lost,
+                        c.torn,
+                        c.after,
+                        c.driver,
+                        c.flung
+                    );
+                }
             }
             if std::env::var("SPIDER_POLE").is_ok() {
                 for &kmh in &speeds {
@@ -1479,6 +2085,51 @@ pub(crate) mod tests {
                     eprintln!("CRASH {m} {kmh} into a pole: {c:?}");
                 }
             }
+        }
+    }
+
+    /// Square on at 60 km/h, the car's line across the spider (`cargo test --release -p play
+    /// spider_reach_table -- --ignored --nocapture`; `SPIDER_CARS`, `SPIDER_KMH`): from 2.5 m
+    /// to its left to 2.5 m to its right by quarter metres, whether the car met its body (and
+    /// killed it), only its legs (which), or nothing.
+    #[test]
+    #[ignore]
+    fn spider_reach_table() {
+        let models: Vec<String> = std::env::var("SPIDER_CARS")
+            .map(|s| s.split(',').map(String::from).collect())
+            .unwrap_or(vec!["sedan".into()]);
+        let kmh: f32 = std::env::var("SPIDER_KMH")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(60.0);
+        for m in &models {
+            let m: &'static str = Box::leak(m.clone().into_boxed_str());
+            let (mut body, mut legs, mut none) = (0, 0, 0);
+            for i in -10..=10 {
+                let off = i as f32 * 0.25;
+                let c = crash_off(m, kmh, Into::Spider(HEAVY), off).1;
+                if c.dead {
+                    body += 1;
+                } else if !c.legs.is_empty() {
+                    legs += 1;
+                } else {
+                    none += 1;
+                }
+                eprintln!(
+                    "REACH {m} {kmh} off {off:+.2} m: dead {}, legs {:?}, at the hit {:.1} km/h, \
+                     1 s on {:.1}, engine {:.0}%, flung {:.0} km/h",
+                    c.dead,
+                    c.legs,
+                    c.before,
+                    c.after,
+                    c.engine * 100.0,
+                    c.flung
+                );
+            }
+            eprintln!(
+                "REACH {m} at {kmh} square on, 21 lines 2.5 m either side: its body met (dead) \
+                 {body}, only legs {legs}, nothing {none}"
+            );
         }
     }
 }

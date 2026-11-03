@@ -2124,3 +2124,144 @@ but create one big warehouse with an open interior".
   The trailhead's jeep is a v1 (a Jolt car; a beam car standing costs every tick); the v4 is in
   the lot. A zombie's learned body counts only the town's ground body as ground, as it does
   every kerb and the highway (unchanged).
+
+## D-57 — Only its body kills the spider; a car at speed or the sword takes off a leg, and it walks on what it has (2026-11-03)
+
+The owner: "for the spider, i don't think clipping a leg with the car should kill it, just the
+main body. but should it remove the leg? or just bonk the spider? i'm wondering if the sword
+should be able to take off a leg though". Recommended to him and built (the car's part a
+one-line switch in case he would rather it only bonk): a car takes a leg off only at the speed
+that kills, slower the leg is knocked about by the physics as before; the sword takes a leg off.
+Legs here: L1 to L4 its left side front to back (`lab::spider` legs 0 to 3), R1 to R4 its right.
+
+- **Only the body kills.** A vehicle closing at `KILL_KMH` (50 km/h, measured as D-51 has it:
+  its velocity less the spider's along the line between their middles, the most of the last 8
+  ticks) kills it only when what it meets is the cephalothorax or the abdomen.
+- **A car that fast takes off the leg it meets** (`CAR_TAKES_LEGS`; `false` and a car never
+  takes one), at the joint above the part it met nearest the body: that part and all below it
+  come off. Chosen over always at the hip: it is the sword's rule and a zombie's cut, and what
+  was met is what breaks. In the crash table below the cars took 77 legs, 66 at the hip (they
+  meet the coxae first) and 11 at the femur's root; the sedan passing beside it took knees too
+  (below). Slower, nothing comes off: a sedan at 40 and 45, the bike and the v4 jeep at 40 left
+  it whole and walking 4.3 to 4.4 m in 3 s after, as in D-51.
+- **The sword takes off the leg its blade passes through**, at that part, as it cuts a zombie's
+  (`blade_on_spider`, one hook in `strike`). It never kills it and does no more to its body than
+  before: five strikes across the cephalothorax moved it 0.00 m, its body at most 0.26 m/s.
+  Stood 0.75 m past a foot and waved at a femur or a tibia, each leg came off on the first wave,
+  five legs of five (a wave 0.3 rad either way at L1's femur, R2's tibia, L3's femur, R4's
+  tibia; a full one, 0.8, at L2's tibia); the wave at L3's femur took L4's femur with it. With
+  L1 to L4 and R2 and R4 cut so, it sat with its body 0.27 m up.
+- **A leg off is loose** (`lab::spider::Spider::sever`): its hinge to what it hung from is
+  removed and the joints below it go limp; it meets the world and cars but not its own spider
+  (one collision group, as its parts never met each other), and its own hinges' limits keep it
+  bent as a leg (lying, its femur and tibia stand clear of the ground). It lies where it fell
+  until the spider is gone: when a dead one goes, the same bodies are put back in its standing
+  pose and the hinges made again (`Spider::mend`), so the new one stands on all eight (a player
+  holding a leg lets go). Measured: run down into its side at 60 (L1 to L4 off), R2 and R3 then
+  cut from the corpse with the sword; 60 s on the new one, 2 s later, stood 0.66 m up, upright,
+  bent 0.7 degrees at most off its hinges, each foot within 0.184 m of its rest place, and
+  walked 4.7 m in 3 s when told. A zombie's cut pieces go oldest first past 30 (`REMAINS_MOST`);
+  a spider's are at most eight legs and go with it. The page hears and sees a leg come off
+  ("sever": its shell cracking, a short wet spurt, a shriek; a spurt of the yellow-green ichor
+  of D-51's splat along the cut with bits of shell, the screen shaken a little within 6 m, the
+  blade's flash for whoever cut it). No HUD.
+- **It walks on what it has.** Its policy runs as trained (D-08). For a leg that is gone, what
+  Jolt says of those bodies is a loose part's, so the policy is told something else for each
+  missing joint and foot (`StandIn`, `Spider::stand_in`): the middle of the joint's travel,
+  still, the foot on the ground (`Zeros`); the walk's own targets, moving as the walk moves, the
+  foot where the walk puts it against the body as it is (`Walk`); or the angles it had when it
+  came off, still (`Last`). The hunt (D-51's: the town, seed 1987, a player standing 20 m off,
+  40 s at most; the whole spider's gaps 20.0, 18.7, 15.8, 12.8, 9.8, 7.0, 4.6, 2.5 m and the
+  bite at 7.68 s, to the digit as in D-51, under each), legs off at the hip as it stood there
+  first:
+
+  | legs off | `Walk`: bitten at (body up, mean) | `Zeros` | `Last` |
+  |---|---|---|---|
+  | none | 7.68 s (0.65 m) | 7.68 s | 7.68 s |
+  | L1 | 7.53 s (0.64) | 7.10 s | 7.30 s |
+  | R3 | 7.20 s (0.65) | 7.23 s | 7.18 s |
+  | L1 L2 | 11.07 s (0.59) | 32.78 s (on its back once, stood up again) | no; 2.0 m at 40 s, on its back once |
+  | L1 R1 | 15.18 s (0.49) | 16.68 s | 27.82 s |
+  | L1 L2 L3 | no; 17.4 m at 40 s (0.27) | no; 17.7 m | no; 17.8 m |
+  | L1 L2 R1 | 34.0 s (0.31) | no; 10.7 m | no; 4.5 m |
+  | L1 L2 L3 L4 | no; 19.3 m (0.28) | no; 19.6 m | no; 20.0 m |
+  | L1 L2 R1 R2 | no; 20.9 m, backing off (0.27) | no; 21.8 m | no; 21.5 m |
+  | L1 L3 R2 R4 (half its tetrapod) | 14.0 s (0.63) | 13.8 s | 12.25 s |
+
+  `Walk` bit in 7 of 10, `Zeros` 6, `Last` 5, and with two off one side `Walk` alone kept it off
+  its back: the town's spider is told the walk's targets (`STAND_IN`). More with `Walk`: L4 R4
+  10.73 s; three of a tetrapod's halves, L1 L3 R2 11.42 s and L2 R1 R3 13.23 s; L1 R2 R3 12.62
+  s; L3 L4 R4 came within 1.4 m and did not bite in 40 s (its body 0.52 m up). Cut at the
+  femur's root instead of the hip (the coxa left on) and at the knee (coxa and femur left), with
+  `Walk`: L1 7.38 and 7.52 s; L1 L2 no (2.1 and 8.4 m at 40 s); L1 R1 20.1 s and no (1.6 m); L1
+  L2 R1 no (12.8, 10.2 m); L1 L2 L3 no (17.1, 16.9 m). Stumps did not help it walk: no stump set
+  bit where the same legs off at the hip did not; one off, they bit as soon (7.38 and 7.52 s
+  against 7.53), and the three sets of two or three that bit cut at the hip bit later or never.
+- **Where it cannot.** Three or four off on one side, or the front four, and its body is on the
+  ground (0.27 to 0.28 m up on average, the least 0.22 to 0.24) and it gains under 3 m in 40 s,
+  or backs off. One or two off it hunts, slower with two. Three off, it bit with L1 L3 R2, L2 R1
+  R3 or L1 R2 R3 off (11.42 to 13.23 s), slowly with L1 L2 R1 (34.0 s), not with L1 L2 L3 or L3
+  L4 R4. Four off, it bit only with one whole half of its tetrapod gone (L1 L3 R2 R4: carried on
+  the other four's strokes, its body 0.63 m up on average and 0.20 at the least). No death for
+  too few legs: it lives so until killed. A walk for those would need training: a round as
+  D-48's (two 120-minute runs side by side, about 19M samples each, then the selection on the
+  course), the environment cutting legs at random (it has `sever` and the stand-ins now; the
+  knob for it is not written), and a new comparison against these tables.
+- **Found, and changed: a beam car's presses were read only on a tick a leg jolted.** The v4
+  jeep into its side at 80 left it whole and alive (3 beams torn, backed off at 4.7 km/h): Jolt
+  refuses most of a beam car's presses on a leg (D-51's wall), so nothing jolted and nothing was
+  asked. A beam car's presses cost nothing to read, so they are read every tick it is near and
+  fast enough. Jolt's cars are still asked only on a jolt. After it, the v4 jeep into its side
+  at 60 and 80 takes L2 and L3 at the femur's root and stops against what is left of them, its
+  body flung at 1 km/h, alive: nothing of the jeep pressed its body that fast. Square on it
+  kills at 60 and 80.
+- **The crash table again** (play's `spider_crash_table`, `SPIDER_BOTH=1`; as D-51's: someone
+  driving, in neutral, square into it standing, or into its left side; engine, crush, pieces
+  lost (a rider's pieces left out), the car's speed 1 s after the hit began, the driver. The
+  dually and the cyber truck are rigid: neither crushes, loses a piece or its engine in any of
+  these. The speed at the hit, square on: 38.9, 58.4, 78.1 km/h the sedan and police car; 38.3,
+  57.8, 76.8 the bike; 39.1, 59.3, 79.4 the v4 jeep; 57.3, 77.4 the dually; 58.6, 78.1 the cyber
+  truck. Into its side, in that order: 39.2, 58.8, 78.3; 38.3, 57.8, 76.9; 39.7, 59.6, 79.4;
+  58.5, 77.6; 58.7, 78.3):
+
+  | square on | 40 km/h | 60 | 80 |
+  |---|---|---|---|
+  | sedan | lives, no leg off; 58%, 0.42 m, both headlights and bonnet halves, 0.0 km/h, in | dead; L1 L2 R1 R2 at the hip; 15%, 0.51 m, the same four, 13.8, in | dead; L1 R1 at the hip, L2 R2 at the femur; 15%, 0.50 m, those, the grille and a pillar, 26.8, in |
+  | police car | lives; 95%, 0.33 m, both headlights, 0.3, thrown | dead; L1 L2 R1 R2 at the hip; 61%, 0.30 m, headlights and bonnet halves, 7.8, thrown | dead; L1 R1 at the hip, L2 R2 at the femur; 18%, 0.34 m, grille, headlights, front bonnet, 22.3, thrown |
+  | motorbike | lives; the headlight, -1.1, the rider thrown and bitten | dead; L1 at the hip; the headlight, -0.2, thrown | dead; L1 L2 L3 at the hip; the tank, -0.1, thrown |
+  | v4 jeep | lives; 100%, 0.05 m, no beam torn, -4.6, in | dead; L1 R1 at the hip; 86%, 0.38 m, 14 torn, -4.8, in | dead; L1 R1 at the hip; 40%, 0.41 m, 13 torn, 12.7, in |
+  | dually | | dead; L1 R1 at the hip; 29.1, in | dead; L1 R1 at the hip; 42.1, thrown |
+  | cyber truck | | dead; L1 L2 R1 R2 at the hip; 25.8, thrown | dead; L1 R1 at the hip, L2 R2 at the femur; 34.7, thrown |
+
+  | into its side | 40 km/h | 60 | 80 |
+  |---|---|---|---|
+  | sedan | lives; 90%, 0.26 m, the grille and a headlight, 0.9, in | dead; L1 to L4 at the hip; 46%, 0.47 m, both headlights, 13.0, in | dead; L1 to L4 at the hip; 23%, 0.46 m, bumper, grille, both headlights, 16.1, thrown |
+  | police car | lives; 99%, 0.18 m, a headlight, 3.0, in | dead; L1 to L4 at the hip; 91%, 0.29 m, both headlights, 7.3, thrown | dead; L1 to L4 at the hip; 68%, 0.32 m, grille and both headlights, 17.6, thrown |
+  | motorbike | lives; the bars, -1.7, thrown | lives; L2 L3 at the hip; bars and headlight, 0.0, the rider thrown and bitten | dead; L2 L3 L4 at the hip; the headlight, 0.3, thrown |
+  | v4 jeep | lives; 100%, 0.18 m, -3.5, in | lives; L2 L3 at the femur; 100%, 0.30 m, none torn, -0.6, in | lives; L2 L3 at the femur; 100%, 0.35 m, 7 torn, -4.5, in |
+  | dually | | dead; L1 at the femur, L2 L3 L4 at the hip; 28.2, in | dead; L1 to L4 at the hip; 40.2, in |
+  | cyber truck | | dead; L1 to L4 at the hip; 19.5, in | dead; L1 to L4 at the hip; 36.4, thrown |
+
+  Its body flung at, square on at 60 and 80: the dually 42 and 56 km/h, the cyber truck 36 and
+  50, the sedan 29 and 32. ("Thrown": out of the seat at 3 s, on their feet or not.)
+- **How often square on at 60 reaches the body** (`spider_reach_table`): the sedan's line moved
+  across it from 2.5 m to its left to 2.5 m to its right by quarter metres, 21 runs: its body
+  met and it was killed on 11 (every line within 1.25 m of its middle), only legs on 10 (two or
+  three, on the side it passed: at 1.5 m L1 L2 L3 at the hip, past 2 m two tibiae at the knee).
+  Straight at its middle every car above at 60 and 80 met its body.
+- **Filmed** (`demo/scenarios`, on the lab page): `spider6-three-short-side`, L1 L3 R2 off
+  before it starts, from beside it as it hunts you (bitten 14.8 s after the film begins), and
+  `spider6-three-short-one-side`, L1 L2 L3 off (it did not bite within the film's 30 s). The
+  recorder takes for the spider only what stands over its ground (`parts_above`) and follows the
+  middle of what is within 1.8 m of it (`cluster`), so the legs it left lying are not counted
+  once it walks off them. `PLAY_SPIDER_LEGS_OFF` (legs by number) starts the town's spider
+  without them.
+- **For the owner to feel**: whether a leg off at 50 km/h is right where a slower car only
+  knocks it (`CAR_TAKES_LEGS`); a car passing a metre and a half off its middle at 60 leaving it
+  alive without three legs of one side, on which it cannot walk; the sword taking a leg on the
+  first wave, and a wave taking two; the sever's crack and spurt; a spider on five legs (the
+  films); its legs lying in the road until it is gone; the v4 jeep's side hit no longer killing
+  it.
+- **Not yet**: a walk trained for missing legs; hurting it short of killing (a leg off is the
+  only wound); the beam car's refused presses (D-51), which now cost the v4 jeep its side kill;
+  a living spider's cut legs lie until it dies and goes (nothing else clears them).

@@ -1,0 +1,20 @@
+{
+ "id": "spider6-three-short-side",
+ "order": 1.15,
+ "subject": "spider",
+ "title": "spider6 three legs short (first and third left, second right) hunts you — from beside it",
+ "line": "The town's spider with three legs taken off at the hip before it starts, as a car or the sword leaves them (D-57): its first and third legs on the left and its second on the right, three of one half of its tetrapod walk. Its policy runs as trained, told the walk's own targets for the joints it lost. The legs lie where it stood. You walk toward it, stop 22 m off and wait.",
+ "env": {
+  "PLAY_SPIDER_LEGS_OFF": "0,2,5"
+ },
+ "stage": "spider",
+ "view": "side",
+ "stand": 22,
+ "begin": 51,
+ "max": 45,
+ "after": 1.5,
+ "label": "real time",
+ "poster_after": -2.0,
+ "parts_above": 0.3,
+ "cluster": 1.8
+}

@@ -1169,6 +1169,12 @@ const SOUNDS = {
     tone(out, t + 0.03, 0.55, 'sawtooth', 1900, 600, 0.12);
     tone(out, t + 0.05, 0.45, 'square', 2600, 900, 0.05);
   },
+  // a spider's leg taken off (D-57): its shell cracking, a short wet spurt, a shriek
+  sever: (out, t) => {
+    for (let i = 0; i < 5; i++) noise(out, t + i * 0.025 + Math.random() * 0.015, 0.04, 'bandpass', 2200 + Math.random() * 2500, 5, 0.4);
+    noise(out, t + 0.04, 0.35, 'bandpass', 520, 1.5, 0.35, 200);
+    tone(out, t + 0.03, 0.35, 'sawtooth', 2100, 1400, 0.08);
+  },
   // run over: a wet burst, a crunch of bones, the thump of the hit
   gib: (out, t) => {
     tone(out, t, 0.35, 'sine', 90, 35, 0.9);
@@ -1676,6 +1682,14 @@ function onEvent(e) {
     burst(gore, e.at, 30, 1.5, [0, 0.4, 0], 1, DUST, 1.4, 0.6, { size: 0.09, drag: 2 });
     if (near < 12) shake = Math.max(shake, 0.35);
   }
+  if (e.k === 'sever') {
+    // a spider's leg off (D-57): a spurt of its ichor along the cut, bits of its shell
+    const s = Math.hypot(e.dir[0], e.dir[2]) || 1, d = [e.dir[0] / s * 0.6, 0.8, e.dir[2] / s * 0.6];
+    burst(gore, e.at, 90, 3.5, d, 0.7, [0.42, 0.48, 0.08], 1.6, 9.8, { size: 0.05 });
+    burst(gore, e.at, 30, 1.5, null, 1, [0.2, 0.24, 0.03], 2.0, 9.8, { size: 0.07 });
+    burst(gore, e.at, 12, 2.5, [0, 1, 0], 1, [0.06, 0.05, 0.04], 1.4, 9.8, { size: 0.08 });
+    if (near < 6) shake = Math.max(shake, 0.12);
+  }
   if (e.k === 'tear' && e.panel && e.panel.includes('windscreen')) burst(sparks, e.at, 90, 4, null, 1, [0.55, 0.75, 0.85], 0.9, 9.8, { size: 0.03 });
   else if (e.k === 'tear') burst(sparks, e.at, 60, 6.5, null, 1, SPARK, 0.6, 6, { size: 0.035 });
   if (e.k === 'hit' && e.m === 'metal' && e.dv > 5) burst(sparks, e.at, 14, 4, null, 1, SPARK, 0.35, 6, { size: 0.03 });
@@ -1690,7 +1704,7 @@ function onEvent(e) {
     else burst(gore, e.at, 14, 2, null, 1, DUST, 0.9, 3, { size: 0.06, drag: 1.5 });
     burst(sparks, e.at, 12, 2.5, null, 1, [0.4, 0.85, 1], 0.2, 2, { size: 0.035 });
   }
-  if ((e.k === 'cut' || e.k === 'strike' || (e.k === 'tear' && e.sword)) && mine) { shake = Math.max(shake, 0.05); bladeFlash = 1; }
+  if ((e.k === 'cut' || e.k === 'strike' || (e.k === 'tear' && e.sword) || (e.k === 'sever' && !e.car)) && mine) { shake = Math.max(shake, 0.05); bladeFlash = 1; }
   if (e.k === 'thrown' && near < 6) shake = Math.max(shake, 0.35);
 }
 const tmpV = new T.Vector3();
