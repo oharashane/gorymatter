@@ -1687,6 +1687,20 @@ records (`policies/city-zombie/brain.toml`).
   stand still as a walk (0.42 and 0.30 m in 10 s; on their own task `steer-16_15` is 0.58
   m/s off the command). So the walks the owner kept or asked more of get the two rounds
   `walk-16_15-kerb` had, in one (below).
+- **The city zombie's second walk: 12_01.** A walk joins the city zombie's only if it takes
+  hold at the kerb at least half as often as `walk-16_15-kerb` (10 of 16), stands from the
+  floor in 15 or more of 20, falls no more than half again as often under the 16 walking
+  shoves (16), and goes from the idle to it and back 6 of 8 or better. 12_01 and the pack's
+  own walk were given the -fl and -kerb rounds in one (two hours, two cores, from their
+  2026-10-27 walkers: kerbs in 60% of episodes, 40% raised from the floor by the get-ups,
+  half the rest handed over from the idle and the run). `walk-12_01-kerb` (snapshot 8,600,
+  the best of the round's under its own knobs, then of two by every check): kerb 7 of 16;
+  from the floor 18 of 20, handed over 16; 16 walking shoves, 17 falls, on its feet at the
+  end in 16; switches 8, 7, 6 and 7 of 8; 0.80 m/s. In the whole brain the 48 shoves came
+  out 50 falls, up from 50 of 52, on its feet at the end in 34 (with `walk-16_15-kerb`: 49,
+  49 of 52, 34). It joins: city zombies are dealt the two walks in turn. The own walk came
+  out of the same round at 0 of 16 at the kerb (from the floor 19 of 20, 12 falls) and has
+  a second kerb round (80% of episodes).
 - **The Quake-style zombie's other walk.** Its 12_01 walker (trained 2026-10-27, unused) in
   its brain against its own walk: 16 walking shoves, 49 falls and on its feet at the end in
   3, against 67 and 1; idle to walk 8 of 8 and walk to idle 0 of 8, both; up the kerb 0 of
