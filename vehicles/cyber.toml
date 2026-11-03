@@ -17,8 +17,11 @@ about = "A wedge of a pickup in stainless steel: one rigid body, 3,100 kg, nothi
 [chassis]
 size = [2.0, 1.4, 5.68]           # its width (the hull's), and the box it fills, metres
 mass = 3068
-# (low: the battery is its floor; the game lowers it 0.2 m more, as every car's)
-centre_of_mass = [0, 0.75, 0]
+# (low: the battery is its floor; the game lowers it 0.2 m more, as every car's; and lower
+# again, D-60, the owner: "cyberstruck and duallie need lower centers of gravity": its pack,
+# its motors and its 35-inch wheels are its weight, and Jolt's wheels weigh nothing. It was
+# 0.75: the truck's centre of mass 0.565 m up, standing; now 0.475)
+centre_of_mass = [0, 0.65, 0]
 colour = "steel"
 # the side view, [along, up]: the underside 0.40 m up, rising to the nose's foot and its top
 # edge (where the light bar is), one straight line up the bonnet and the windscreen to the
