@@ -79,12 +79,12 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 <div class="hop dev" id="hop" hidden><canvas id="hopbar" width="360" height="26"></canvas><div id="hopread"></div></div>
 <div class="bake" id="bake" hidden>Lighting the block <span id="bakepct">0%</span></div>
 <div class="inv" id="inv" hidden><div class="inv-box">
-  <div class="inv-head"><b>INVENTORY</b><span>E or Esc closes · click a thing to take it out</span></div>
+  <div class="inv-head"><b>INVENTORY</b><span>I or Esc closes · click a thing to take it out</span></div>
   <div class="inv-label">CARRIED</div><div class="inv-row" id="inv-carried"></div>
   <div class="inv-label">PUT AWAY (3, then G) · CONTRAPTIONS KEPT (4, then G: taking one out builds a copy)</div><div class="inv-grid" id="inv-grid"></div>
 </div></div>
 <div class="inv" id="shop" hidden><div class="inv-box">
-  <div class="inv-head"><b>AUTO SHOP</b><span>F or Esc closes</span></div>
+  <div class="inv-head"><b>AUTO SHOP</b><span>E or Esc closes</span></div>
   <div class="inv-label">A NEW ONE, BUILT ON THE PAD BY THE DOOR</div><div class="shop-models" id="shop-models"></div>
   <div class="inv-label">ITS PAINT</div><div class="shop-paints" id="shop-paints"></div>
   <div class="shop-acts"><button id="shop-build">Build it</button><button id="shop-paint">Paint the car in the repair bay</button></div>
@@ -1719,7 +1719,7 @@ function onEvent(e) {
   if (e.k === 'repair' && inIt(e.veh)) flash(`fixing it… ${Math.round((e.done || 0) * 100)}%`);
   if (e.k === 'repaired') { burst(sparks, e.at, 40, 3.5, [0, 1.5, 0], 1, SPARK, 0.5, 6, { size: 0.03 }); soundReload(); if (inIt(e.veh)) { flash('good as new'); flashUntil = performance.now() + 2500; } }
   if (e.k === 'say') say(e.text, e.at);
-  if (e.k === 'burger' && e.by === you) { flash('a cheeseburger! it is in your things (E)'); flashUntil = performance.now() + 3500; }
+  if (e.k === 'burger' && e.by === you) { flash('a cheeseburger! it is in your things (I)'); flashUntil = performance.now() + 3500; }
   if (e.k === 'shot' && e.by === you) return; // heard at the click
   if (e.k === 'reload' && e.by === you) { reloadFor = e.kind === 'rifle' ? 2500 : 1500; reloadUntil = performance.now() + reloadFor; }
   if ((e.k === 'dry' || e.k === 'reload') && e.by === you) { if (e.k === 'reload') soundReload(); return; }
@@ -2202,7 +2202,7 @@ let yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, m
 // The tool in hand by number key (D-22): 1 hands (the pistol once you have it), 2 the wand's
 // sword, 3 its gravity beam, 4 to 7 the wand's powers to come. Q steps through 1 to 3.
 let ups = 0, downs = 0, shiftDip = 0, stows = 0, takes = 0, take = 0, invOpen = false, invItems = [];
-// The inventory (D-22, Minecraft's E): what you carry, and what the gravity wand put away.
+// The inventory (D-22, Minecraft's E; I since 2026-11-03, E is use): what you carry, and what the gravity wand put away.
 function toggleInventory() {
   invOpen = !invOpen;
   $('inv').hidden = !invOpen;
@@ -2294,9 +2294,11 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyN' && newerBuild) { location.reload(); return; }
   if (e.code === 'Space' && meMode === 0) jumps++;
-  if (shopOpen) { if (e.code === 'KeyF' || e.code === 'Escape') closeShop(); keys.clear(); return; }
-  if (e.code === 'KeyF') acts++;
-  if (e.code === 'KeyE') toggleInventory();
+  // E uses: gets you in and out, picks up, the terminal, a placard; I is the inventory (the
+  // owner, 2026-11-03: "i don't like the F key, i want to use E for use")
+  if (shopOpen) { if (e.code === 'KeyE' || e.code === 'Escape') closeShop(); keys.clear(); return; }
+  if (e.code === 'KeyE') acts++;
+  if (e.code === 'KeyI') toggleInventory();
   if (e.code === 'Escape' && invOpen) toggleInventory();
   if (e.code === 'KeyG') stows++;
   if (e.code === 'KeyQ') pick(slot % 3 + 1);
@@ -3183,11 +3185,11 @@ function render(dt) {
         const d = Math.hypot(tmpP.x - me.feet[0], tmpP.y - me.feet[1] - 0.9, tmpP.z - me.feet[2]);
         if (d < 4.0 && (!best || d < best.d)) best = { d, v };
       });
-      if (best) text = `F · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'police' ? 'police car' : best.v.model === 'jeep2' ? 'new jeep' : best.v.model === 'jeep3' ? 'v3 jeep (beams)' : best.v.model === 'jeep4' ? 'v4 jeep (beams)' : best.v.model === 'dually' ? 'dually' : best.v.model === 'cyber' ? 'cyber truck' : 'jeep')}`;
-      if (shopAt && Math.hypot(shopAt.kiosk[0] - me.feet[0], shopAt.kiosk[2] - me.feet[2]) < 2.2) text = "F · the auto shop's terminal";
-      // the car lot's placards: F brings a fresh one into the bay
-      if (lotAt) for (const b of lotAt.bays) if (Math.hypot(b.placard[0] - me.feet[0], b.placard[2] - me.feet[2]) < PLACARD_REACH) text = `F · a fresh ${b.name} in this bay`;
-      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E inventory · F get in, pick up · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire (the gravity wand at a wall, a ceiling or the floor below you: a line, the wheel reels it) · right: hurl / down the sights (slow; A D lean out) / the gravity wand: hold to charge a fling · G put away (wand) · R reload (the shotgun: pump, or shells in) · Shift+1 2 3 colour';
+      if (best) text = `E · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'police' ? 'police car' : best.v.model === 'jeep2' ? 'new jeep' : best.v.model === 'jeep3' ? 'v3 jeep (beams)' : best.v.model === 'jeep4' ? 'v4 jeep (beams)' : best.v.model === 'dually' ? 'dually' : best.v.model === 'cyber' ? 'cyber truck' : 'jeep')}`;
+      if (shopAt && Math.hypot(shopAt.kiosk[0] - me.feet[0], shopAt.kiosk[2] - me.feet[2]) < 2.2) text = "E · the auto shop's terminal";
+      // the car lot's placards: E brings a fresh one into the bay
+      if (lotAt) for (const b of lotAt.bays) if (Math.hypot(b.placard[0] - me.feet[0], b.placard[2] - me.feet[2]) < PLACARD_REACH) text = `E · a fresh ${b.name} in this bay`;
+      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E get in, pick up, use · I inventory · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire (the gravity wand at a wall, a ceiling or the floor below you: a line, the wheel reels it) · right: hurl / down the sights (slow; A D lean out) / the gravity wand: hold to charge a fling · G put away (wand) · R reload (the shotgun: pump, or shells in) · Shift+1 2 3 colour';
       hopTrainer(me, dt);
     } else if (me.mode === 1) {
       $('hop').hidden = true;

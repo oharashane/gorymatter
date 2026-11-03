@@ -114,7 +114,7 @@ const serverTime = () => (Date.now() - t0) / 1000;
           P.keys.delete('KeyW');
         }
         await sleep(300);
-        P.press('KeyF');
+        P.press('KeyE');
         for (let k = 0; k < 40 && P.mode() !== 1; k++) await sleep(50);
         return P.mode() === 1 ? 'in' : 'mode ' + P.mode();
       }, { v, walk: spec.walk || [[-3.4, 0]] });
