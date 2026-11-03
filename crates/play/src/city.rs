@@ -8,8 +8,11 @@
 use glam::{EulerRot, Quat, Vec3};
 use serde::Serialize;
 
+mod grow;
 mod lot;
 mod places;
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use grow::{DOCK, Loose, Outskirts, grip};
 pub use lot::{Bay, CarLot};
 pub use places::{AutoShop, Diner};
 
@@ -55,14 +58,23 @@ impl Rng {
 /// flat over the last `HW_EASE` m of the straight and the first `HW_EASE_IN` m round the
 /// corner (at its inner edge, radius `HW_RADIUS`), and goes the same way out. The server
 /// lays its ground `GROUND_PAST` m past the town's edge each way.
-pub const HW_VERGE: f32 = 39.0;
+///
+/// The world grown (the owner, 2026-11-03: "town: let's grow not copy"): the verge 100 m
+/// wider (39 m before) and each straight 200 m longer (the corners' centres 63 m out before),
+/// the corners as they were, so the ring encloses a band round the town: the outskirts on
+/// its south and east sides (`grow.rs`), open ground on the others.
+pub const HW_VERGE: f32 = 139.0;
 pub const HW_WIDTH: f32 = 19.5;
-pub const HW_CORNER: f32 = 63.0;
+pub const HW_CORNER: f32 = 163.0;
 pub const HW_BANK: f32 = 12.0;
 pub const HW_EASE: f32 = 60.0;
 pub const HW_EASE_IN: f32 = 40.0;
 pub const HW_RADIUS: f32 = 110.0;
-pub const GROUND_PAST: f32 = 95.0;
+pub const GROUND_PAST: f32 = 195.0;
+/// How far past the town's edge its own ground body reaches, as it did before the world grew:
+/// the band's ground beyond is four boxes round it (`grow.rs`), for one ground body the size
+/// of the grown world shifted the town's every contact with it (spider3's hunt lost its prey).
+pub const TOWN_GROUND: f32 = 95.0;
 pub const HW_WALL_GAP: f32 = 5.0;
 pub const HW_WALL_HEIGHT: f32 = 6.0;
 pub const HW_FENCE: f32 = 40.0;
@@ -150,6 +162,12 @@ fn side(k: usize) -> (Vec3, Vec3) {
         2 => (-Vec3::X, -Vec3::Z),
         _ => (-Vec3::Z, Vec3::X),
     }
+}
+
+/// The world's axis along side `k` of the ring (+z along the sides facing ±x, +x along the
+/// others): where a street meets a side is its place on this axis.
+fn axis(k: usize) -> Vec3 {
+    if k % 2 == 0 { Vec3::Z } else { Vec3::X }
 }
 
 /// The frame of an upright box along `a`-`b`: along it, its rotation, and its up (square to
@@ -322,6 +340,14 @@ pub struct City {
     pub diner: Option<Diner>,
     /// The car lot (the owner, 2026-11-02).
     pub lot: Option<CarLot>,
+    /// The outskirts (D-54): the freight yard's warehouse and the off-road ground, for the
+    /// game and its tests.
+    #[serde(skip)]
+    pub outskirts: Option<Outskirts>,
+    /// Loose things the game makes that move, asleep until touched (pallets, crates, cartons,
+    /// drums in the freight yard).
+    #[serde(skip)]
+    pub loose: Vec<Loose>,
     #[serde(skip)]
     pub foot: Vec<[f32; 4]>,
     #[serde(skip)]
@@ -999,12 +1025,18 @@ impl Gen {
     /// A solid line `d` m out from the highway's inner edge, `w` wide; with `breaks`, left
     /// out where a street comes in. A straight's pieces are joined into one.
     #[allow(clippy::too_many_arguments)]
-    fn ring_line(&mut self, h0: f32, d: f32, w: f32, s: &str, breaks: Option<(f32, &[f32], f32)>) {
+    fn ring_line(
+        &mut self,
+        h0: f32,
+        d: f32,
+        w: f32,
+        s: &str,
+        breaks: Option<(f32, &[(usize, f32)], f32)>,
+    ) {
         let mouth = |m: Vec3| {
-            breaks.is_some_and(|(half, streets, st)| {
-                streets.iter().any(|&sv| {
-                    ((m.z - sv).abs() < st / 2.0 && m.x.abs() > half)
-                        || ((m.x - sv).abs() < st / 2.0 && m.z.abs() > half)
+            breaks.is_some_and(|(half, mouths, st)| {
+                mouths.iter().any(|&(k, sv)| {
+                    m.dot(side(k).0) > half && (m.dot(axis(k)) - sv).abs() < st / 2.0
                 })
             })
         };
@@ -1179,17 +1211,30 @@ impl Gen {
         let h0 = half + HW_VERGE;
         let c = HW_CORNER;
         let r_in = h0 - c;
-        // the verge, dirt, along the straights, but for where the streets cross it
+        let mouths = self.mouths(streets);
+        // the ground of the band between the town and the highway, where the town's own stops
+        // (it is laid 50 m past its edge), out to the road's inner edge
+        let town = half + 50.0;
+        self.flat(town, -h0, h0, h0, 0.0, "dirt", 3.0);
+        self.flat(-h0, -h0, -town, h0, 0.0, "dirt", 3.0);
+        self.flat(-town, town, town, h0, 0.0, "dirt", 3.0);
+        self.flat(-town, -h0, town, -town, 0.0, "dirt", 3.0);
+        // the verge, dirt, over the town's ground beside each side of it (and at its corners),
+        // but for where the streets cross it; on the sides the outskirts take (`grow.rs`),
+        // they lay their own
         for k in 0..4 {
-            let (n, t) = side(k);
-            let mut cuts: Vec<f32> = vec![-c];
-            for &sv in streets.iter().filter(|sv| sv.abs() < c) {
+            if self.outskirts_side(k) {
+                continue;
+            }
+            let (n, t) = (side(k).0, axis(k));
+            let mut cuts: Vec<f32> = vec![-half];
+            for &(_, sv) in mouths.iter().filter(|m| m.0 == k) {
                 cuts.push(sv - st / 2.0);
                 cuts.push(sv + st / 2.0);
             }
-            cuts.push(c);
+            cuts.push(half);
             for pair in cuts.chunks(2) {
-                let (p, q) = (n * half + t * pair[0], n * h0 + t * pair[1]);
+                let (p, q) = (n * half + t * pair[0], n * town + t * pair[1]);
                 self.flat(
                     p.x.min(q.x),
                     p.z.min(q.z),
@@ -1201,26 +1246,65 @@ impl Gen {
                 );
             }
         }
-        // the streets run on out: their middle's dashes, and a line where they meet it
-        for &sv in streets {
+        for (sx, sz) in [(1.0f32, 1.0f32), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
+            // (the corner between the outskirts' sides is theirs)
+            if self.outskirts_side(0) && self.outskirts_side(3) && (sx, sz) == (1.0, -1.0) {
+                continue;
+            }
+            let (a, b) = (
+                Vec3::new(sx * half, 0.0, sz * half),
+                Vec3::new(sx * town, 0.0, sz * town),
+            );
+            self.flat(
+                a.x.min(b.x),
+                a.z.min(b.z),
+                a.x.max(b.x),
+                a.z.max(b.z),
+                0.02,
+                "dirt",
+                3.0,
+            );
+        }
+        // the streets run on out to it: their middle's dashes, and a line where they meet it
+        for &(k, sv) in &mouths {
+            let (n, t) = (side(k).0, axis(k));
             let reach = if sv.abs() <= c {
                 h0
             } else {
                 c + (r_in * r_in - (sv.abs() - c).powi(2)).max(0.0).sqrt()
             };
-            for end in [-1.0f32, 1.0] {
-                let mut v = half;
-                while v + 3.0 < reach - 2.0 {
-                    let (a, b) = (end * v, end * (v + 3.0));
-                    self.flat(a.min(b), sv - 0.08, a.max(b), sv + 0.08, 0.03, "paint", 9.0);
-                    self.flat(sv - 0.08, a.min(b), sv + 0.08, a.max(b), 0.03, "paint", 9.0);
-                    v += 6.0;
-                }
-                let (a, b) = (end * (reach - 1.2), end * (reach - 0.7));
-                let w = st / 2.0 - 1.0;
-                self.flat(a.min(b), sv - w, a.max(b), sv + w, 0.03, "stripe", 9.0);
-                self.flat(sv - w, a.min(b), sv + w, a.max(b), 0.03, "stripe", 9.0);
+            let mut v = half;
+            let mark = |g: &mut Gen, d0: f32, d1: f32, w: f32, s: &str| {
+                let (p, q) = (n * d0 + t * (sv - w), n * d1 + t * (sv + w));
+                g.flat(
+                    p.x.min(q.x),
+                    p.z.min(q.z),
+                    p.x.max(q.x),
+                    p.z.max(q.z),
+                    0.03,
+                    s,
+                    9.0,
+                );
+            };
+            // (paved on past the town's own ground)
+            let (p, q) = (
+                n * town + t * (sv - st / 2.0),
+                n * reach + t * (sv + st / 2.0),
+            );
+            self.flat(
+                p.x.min(q.x),
+                p.z.min(q.z),
+                p.x.max(q.x),
+                p.z.max(q.z),
+                0.02,
+                "asphalt",
+                3.0,
+            );
+            while v + 3.0 < reach - 2.0 {
+                mark(self, v, v + 3.0, 0.08, "paint");
+                v += 6.0;
             }
+            mark(self, reach - 1.2, reach - 0.7, st / 2.0 - 1.0, "stripe");
         }
         // the ground past the town's out beyond the wall, gravel behind the barrier
         let foot = HW_BARRIER.0;
@@ -1253,7 +1337,7 @@ impl Gen {
         }
         // the lines: the edges (the inner one broken where streets come in), the median's
         // double yellow, and dashes between the lanes
-        self.ring_line(h0, 2.0, 0.15, "stripe", Some((half, streets, st)));
+        self.ring_line(h0, 2.0, 0.15, "stripe", Some((half, &mouths, st)));
         self.ring_line(h0, HW_WIDTH - 2.5, 0.15, "stripe", None);
         self.ring_line(h0, 9.15, 0.12, "paint", None);
         self.ring_line(h0, 9.85, 0.12, "paint", None);
@@ -2531,7 +2615,8 @@ pub const PLACES_BLOCK: [f32; 4] = [-112.0, -30.0, -52.0, 30.0];
 pub const CAR_LOT: [f32; 4] = [-30.0, -30.0, 30.0, 0.0];
 
 /// The city of `seed`, its highway banked `bank` degrees, with the auto shop and the burger
-/// place and the shops' insides (`places`), or as it was before them.
+/// place, the shops' insides, the car lot and the outskirts (`places`), or as it was before
+/// them.
 pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     let mut g = Gen {
         r: Rng(seed),
@@ -3069,6 +3154,10 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     cars.push(car1);
     g.c.cars = cars;
     g.highway(half, &streets, ST);
+    // (before the ramps, whose solids stay last)
+    if places {
+        g.outskirts(half, &streets, ST, half + HW_VERGE);
+    }
     g.ramps(&streets, ST);
     g.c.rng_end = g.r.0;
     g.c
@@ -3207,10 +3296,18 @@ mod tests {
             for [x0, z0, x1, z1] in &c.lot.as_ref().expect("the car lot").ground {
                 away.push([x0 - 2.0, z0 - 2.0, x1 + 2.0, z1 + 2.0]);
             }
+            // and the outskirts (D-54), all of them past the town's edge
+            let out = c.half + 0.01;
+            away.extend([
+                [-1e4, -1e4, 1e4, -out],
+                [out, -1e4, 1e4, 1e4],
+                [-1e4, out, 1e4, 1e4],
+                [-1e4, -1e4, -out, 1e4],
+            ]);
             assert_eq!(
                 placed_print_outside(&c, &away),
                 placed_print_outside(&plain, &away),
-                "seed {seed}: something placed outside the shop's block and the car lot moved"
+                "seed {seed}: something placed outside the shop's block, the car lot and the outskirts moved"
             );
         }
     }
@@ -3233,9 +3330,13 @@ mod tests {
                 .iter()
                 .filter(|w| out(w.0.x, w.0.z))
                 .collect::<Vec<_>>(),
-            c.crates,
+            c.crates
+                .iter()
+                .filter(|k| out(k.x, k.z))
+                .collect::<Vec<_>>(),
             c.parked
                 .iter()
+                .filter(|p| out(p.at.x, p.at.z))
                 .map(|p| (p.model, p.at, p.heading))
                 .collect::<Vec<_>>(),
             c.spawn,
@@ -3405,6 +3506,7 @@ mod tests {
         let (a, b) = (generate(1987), generate(1987));
         assert_eq!(a.parts.len(), b.parts.len());
         assert_eq!(a.lights.len(), b.lights.len());
-        assert!(a.lights.len() > 100 && !a.cars.is_empty() && a.parked.len() == 4);
+        // (the four by the start, and the jeep at the off-road ground's trailhead, D-54)
+        assert!(a.lights.len() > 100 && !a.cars.is_empty() && a.parked.len() == 5);
     }
 }

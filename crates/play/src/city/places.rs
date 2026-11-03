@@ -47,7 +47,7 @@ impl Gen {
     /// A wall along x (`along_x`) or z from `a0` to `a1`, `c0` to `c1` across it, `y0` to `y1`
     /// up, with holes (`[a0, a1, y0, y1]`), glazed where `glass` says.
     #[allow(clippy::too_many_arguments)]
-    fn wall(
+    pub(super) fn wall(
         &mut self,
         along_x: bool,
         a: [f32; 2],
@@ -95,7 +95,7 @@ impl Gen {
 
     /// A light under a ceiling, and its fitting drawn there: a strip `len` m along x or z.
     #[allow(clippy::too_many_arguments)]
-    fn ceiling_light(
+    pub(super) fn ceiling_light(
         &mut self,
         x: f32,
         y: f32,

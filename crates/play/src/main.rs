@@ -13,6 +13,7 @@ mod city;
 mod cyber;
 mod electric;
 mod grapple;
+mod grow;
 mod lot;
 mod shop;
 mod spider;
@@ -1210,7 +1211,7 @@ impl Game {
         let props = city::take_props(&mut city);
         let city_json = serde_json::to_string(&city)?;
         // The ground, under everything, and the city's solid parts, static.
-        let ext = city.half + city::GROUND_PAST;
+        let ext = city.half + city::TOWN_GROUND;
         let ground = world.create_body(
             &Shape::new_box(oxijolt::Vec3::new(ext, 1.0, ext))?,
             &BodySettings::new_static()
@@ -1403,6 +1404,8 @@ impl Game {
             );
             game.objs[id].mat = "wood";
         }
+        // The outskirts' off-road ground and the freight yard's loose things (D-54)
+        game.make_outskirts()?;
         // The lamps' posts (D-29): 180 kg each, its boxes as drawn, welded to the ground at
         // its foot by a mount that gives
         for post in &props.posts {
@@ -8065,14 +8068,49 @@ mod tests {
         for _ in 0..120 {
             g.step();
         }
-        let t0 = Instant::now();
+        // (and the process's own CPU time, all its threads, its own and the kernel's for it, from
+        // /proc/self/stat in ticks of 10 ms: the machine is shared, and a step waiting for a CPU
+        // is not a step working)
+        let cpu = || {
+            std::fs::read_to_string("/proc/self/stat").map_or((0.0, 0.0), |s| {
+                let f: Vec<&str> = s
+                    .rsplit(')')
+                    .next()
+                    .unwrap_or("")
+                    .split_whitespace()
+                    .collect();
+                let tick = |i: usize| f.get(i).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+                (tick(11) * 10.0, tick(12) * 10.0)
+            })
+        };
+        let (t0, c0) = (Instant::now(), cpu());
         for _ in 0..1200 {
             g.step();
         }
         let ms = t0.elapsed().as_secs_f64() * 1000.0 / 1200.0;
+        let c1 = cpu();
+        let (user, sys) = ((c1.0 - c0.0) / 1200.0, (c1.1 - c0.1) / 1200.0);
+        // what a player is sent: the city once, a full snapshot once, then 10 s of what moved
+        let full = g.snapshot(true).len();
+        let mut sent = 0;
+        let mut awake = 0;
+        for _ in 0..600 {
+            g.step();
+            if g.tick % SNAPSHOT_EVERY == 0 {
+                sent += g.snapshot(false).len();
+            }
+            if g.tick % 60 == 0 {
+                awake += g.world.active_body_poses().len();
+            }
+        }
         eprintln!(
-            "STEP: {ms:.2} ms a step, {} objects",
-            g.objs.iter().filter(|o| o.alive).count()
+            "STEP: {ms:.2} ms a step ({user:.2} ms of CPU in the process, {sys:.2} in the kernel), {} objects, {} bodies, {} awake on average; the city {:.0} kB, a full snapshot {:.1} kB, then {:.1} kB/s",
+            g.objs.iter().filter(|o| o.alive).count(),
+            g.world.body_count(),
+            awake / 10,
+            g.city_json.len() as f64 / 1000.0,
+            full as f64 / 1000.0,
+            sent as f64 / 10.0 / 1000.0
         );
     }
 
@@ -13855,6 +13893,8 @@ mod tests {
             .iter()
             .filter(|o| o.alive && o.mat == "wood")
             .filter_map(|o| pose(&g.world, o.body?).map(|p| p.0))
+            // (the town's: not the freight yard's pallets in their racks, D-54)
+            .filter(|p| p.x.abs() < g.city.half && p.z.abs() < g.city.half)
             .collect();
         // two crates near each other
         let (a, b) = crates
