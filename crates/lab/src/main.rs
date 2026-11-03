@@ -24,7 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "wiggle" => wiggle::run(args.get(1).map(String::as_str)),
             // D-29: a spider walking a set course, into a replay for the lab's page
             // (`lab spider-replay WALKER [DIR] [ID]`; WALKER a policy file, or `gait` /
-            // `gait:BUILD` for gmgof's walk alone, D-43; DIR demo/replays by default)
+            // `gait:BUILD` for gmgof's walk alone, D-48; DIR demo/replays by default)
             "spider-replay" => {
                 let what = args.get(1).ok_or(
                     "spider-replay: which walker? `spider-replay <file.gmpl|gait[:build]> [dir] [id]`",
@@ -48,7 +48,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "spider-gait-only",
                         "gmgof's spider walk on real legs, no learning".to_string(),
                         format!(
-                            "The car-sized spider ({}) driven by gmgof's tetrapod walk alone (D-43): its motors aim for the old drawing, steered toward the way it is told; nothing learned. It covered {went:.1} m.",
+                            "The car-sized spider ({}) driven by gmgof's tetrapod walk alone (D-48): its motors aim for the old drawing, steered toward the way it is told; nothing learned. It covered {went:.1} m.",
                             b.name
                         ),
                     ),
@@ -56,7 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "spider-tetrapod",
                         "The spider walks gmgof's walk (learned correction)".to_string(),
                         format!(
-                            "The car-sized spider ({}) on gmgof's tetrapod walk with a learned correction of {:.2} of each joint's travel (D-43). It covered {went:.1} m.",
+                            "The car-sized spider ({}) on gmgof's tetrapod walk with a learned correction of {:.2} of each joint's travel (D-48). It covered {went:.1} m.",
                             p.body, p.share
                         ),
                     ),
@@ -93,7 +93,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
                 Ok(())
             }
-            // D-43: a spider walker told each speed straight ahead on a bare floor: what it
+            // D-48: a spider walker told each speed straight ahead on a bare floor: what it
             // went, how high and level it held its body, how its feet slid, whether it fell
             // (`lab spider-trial WALKER [SECS]`)
             "spider-trial" => {

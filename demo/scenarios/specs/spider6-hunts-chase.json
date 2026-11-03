@@ -3,7 +3,7 @@
  "order": 1,
  "subject": "spider",
  "title": "spider6: the old walk, learned on real legs — it hunts you, from behind it",
- "line": "gmgof's tetrapod walk is what its motors aim for, and a policy learned on top corrects it by at most 0.12 of each joint's travel (D-43): lighter legs, narrowed joints, real feet. You walk toward it, stop 22 m off and wait.",
+ "line": "gmgof's tetrapod walk is what its motors aim for, and a policy learned on top corrects it by at most 0.12 of each joint's travel (D-48): lighter legs, narrowed joints, real feet. You walk toward it, stop 22 m off and wait.",
  "env": {},
  "stage": "spider",
  "view": "chase",

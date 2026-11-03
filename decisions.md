@@ -1160,7 +1160,7 @@ A/D lean with the pistol, but i think it should only lean now, not strafe at all
 - **Down the sights, A and D only lean.** The feet no longer go sideways (they went at 0.15 of
   the aimed pace).
 
-## D-43 — The spider walks gmgof's walk on real legs (2026-11-02)
+## D-48 — The spider walks gmgof's walk on real legs (2026-11-02)
 
 The owner on spider3: "i am torn on the spider walk. its interesting and decent scramble when
 trying to chase something physically, but it lacks the beautiful walk of the old gmgof spider.

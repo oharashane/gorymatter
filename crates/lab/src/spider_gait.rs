@@ -16,7 +16,7 @@
 //! Here the same walk is what each leg's three motors aim for, with one change the physics
 //! asks for. A fixed-shape leg turned about its hip moves its foot on an arc, and on the front
 //! and back legs that arc runs mostly sideways: no one body motion fits four such feet, and on
-//! stiff real legs the arc went 0.23 m/s asked 1.5 and 0.74 asked 3 (D-43). So each foot
+//! stiff real legs the arc went 0.23 m/s asked 1.5 and 0.74 asked 3 (D-48). So each foot
 //! strokes in a straight line the way the body goes, as far as gmgof's swing took a foot on
 //! average (`stroke`), its hip still turning about the vertical to follow it and its reach
 //! taking up the rest; it rises straight up by gmgof's lift on the way forward; the knee stays

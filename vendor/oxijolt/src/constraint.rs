@@ -63,7 +63,7 @@ pub(crate) fn constraint_base() -> JPH_ConstraintSettings {
 
 /// `constraint_base` with the solver's iterations for this constraint's island raised to at
 /// least `velocity` and `position` (Jolt's `mNumVelocityStepsOverride` and
-/// `mNumPositionStepsOverride`; 0 keeps the world's). A gorymatter addition (D-43).
+/// `mNumPositionStepsOverride`; 0 keeps the world's). A gorymatter addition (D-48).
 pub(crate) fn constraint_base_steps(velocity: u32, position: u32) -> JPH_ConstraintSettings {
     JPH_ConstraintSettings {
         numVelocityStepsOverride: velocity,
@@ -611,7 +611,7 @@ impl HingeConstraintSettings {
 
     /// The solver's velocity and position iterations for this hinge's island, at least
     /// (Jolt's per-constraint overrides; the island runs the most any of its constraints asks
-    /// for, 0 the world's). Default 0 and 0. A gorymatter addition (D-43).
+    /// for, 0 the world's). Default 0 and 0. A gorymatter addition (D-48).
     #[must_use]
     pub fn solver_steps(mut self, velocity: u32, position: u32) -> Self {
         self.steps = (velocity, position);

@@ -215,7 +215,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   toggle); a body with 24,000 faces is a megabyte and a half per scene as base64.
 - The spider has builds (`lab::spider::Build`), named by a policy file's body and, for
   training, `LAB_SPIDER_BODY` (`ppo.py --body`): `spider` is spider3's (D-29, its scramble in
-  `policies/spider/walk.gmpl`), `spider-gait` the one gmgof's walk runs on (D-43,
+  `policies/spider/walk.gmpl`), `spider-gait` the one gmgof's walk runs on (D-48,
   `lab::spider_gait`). A spider policy in track mode (`--mode track --share S`) corrects that
   walk by S of each joint's travel; the env and the game drive it through `spider::drive`. The
   `spider-gait` build's hinges ask Jolt for 120/24 iterations on its island (the vendored

@@ -10444,7 +10444,7 @@ mod tests {
 
     #[test]
     fn the_spider_walks_up_to_you_and_bites() {
-        // the town's spider (D-43: gmgof's walk with its learned correction)
+        // the town's spider (D-48: gmgof's walk with its learned correction)
         let (gaps, bitten_at, righted, without, with) = spider_hunt(None);
         eprintln!(
             "SPIDER: gap each second {gaps:.1?} m; bitten at {bitten_at:?} s; righted {righted}; \
@@ -10459,7 +10459,7 @@ mod tests {
 
     #[test]
     fn the_spider_hunts_on_the_walk_alone_and_as_spider3() {
-        // the same hunt walked by gmgof's walk with nothing learned (D-43), and by spider3's
+        // the same hunt walked by gmgof's walk with nothing learned (D-48), and by spider3's
         // scramble (D-38), which stays for comparison
         for name in ["gait", "policies/spider/walk.gmpl"] {
             let w = spider::Walker::named(name).expect("a walker");

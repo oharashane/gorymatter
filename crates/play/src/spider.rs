@@ -1,6 +1,6 @@
 //! The spider in the town (D-38; the owner, 2026-11-02: "let's keep pushing forward on the
 //! spider"). Its walk drives its body here as it did in training: every decision the policy
-//! sees what it saw there. Since D-43 the walk is gmgof's tetrapod (`lab::spider_gait`) on the
+//! sees what it saw there. Since D-48 the walk is gmgof's tetrapod (`lab::spider_gait`) on the
 //! build made for it, a learned correction of at most 0.12 of each joint's travel on top
 //! (`policies/spider/tetrapod.gmpl`): every tick the walk is steered toward the way it is
 //! told and its pose plus the correction set as every joint's target, as `lab::spider::drive`

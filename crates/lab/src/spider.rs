@@ -17,7 +17,7 @@
 //! out from the hips.
 
 //! Two builds of it (`Build`): spider3's, the one it learned its scramble on
-//! (`Build::SPIDER3`), and the one gmgof's walk runs on (`Build::GAIT`, D-43: `spider_gait`),
+//! (`Build::SPIDER3`), and the one gmgof's walk runs on (`Build::GAIT`, D-48: `spider_gait`),
 //! its joints narrowed to what that walk uses and its weight moved from the legs to the body.
 
 use glam::{Quat, Vec3};
@@ -117,7 +117,7 @@ impl Build {
         steps: (0, 0),
     };
 
-    /// The build gmgof's walk runs on (D-43): spider3's legs splayed to that walk's fan
+    /// The build gmgof's walk runs on (D-48): spider3's legs splayed to that walk's fan
     /// (`spider_gait::FAN`), 10 kg a leg under a 120 kg body (spider3's were 20 under 80), the
     /// lift and the knee narrowed to what the walk uses (its every phase, effort and turn:
     /// swing 14.2, lift -13.8 to 12.1 and knee -25.9 to 21.3 degrees) and about 8 more, the
@@ -548,7 +548,7 @@ pub fn combine(reference: &[f32], delta: &[f32], share: f32) -> Vec<f32> {
 /// `EPISODE` decisions.
 ///
 /// In `Mode::Targets` (spider3's) a decision is every joint's target outright. In
-/// `Mode::Track` (D-43) the targets are gmgof's walk (`spider_gait`), steered toward the way it
+/// `Mode::Track` (D-48) the targets are gmgof's walk (`spider_gait`), steered toward the way it
 /// is told, plus `share` of the decision (`combine`): the walk is recomputed every tick and the
 /// correction held for the decision's ticks. The observation adds the walk's clock, how much of
 /// it shows, and what it was told; half the pay is staying near the walk's pose.
@@ -1186,7 +1186,7 @@ mod tests {
 
     #[test]
     fn the_gait_build_stands_and_walks_gmgofs_walk_alone() {
-        // D-43: the build gmgof's walk runs on, standing 5 s on its motors at rest, then the
+        // D-48: the build gmgof's walk runs on, standing 5 s on its motors at rest, then the
         // walk alone (no correction) told 1.5 m/s straight ahead
         let b = Build::GAIT;
         let mut env = SpiderEnv::with(7, 2, b, Mode::Targets, 0.0);
@@ -1246,7 +1246,7 @@ mod tests {
 
     #[test]
     fn spider3s_build_is_its_own() {
-        // spider3's policy reads its build by its name and nothing about it moved (D-43)
+        // spider3's policy reads its build by its name and nothing about it moved (D-48)
         assert_eq!(Build::from_name("spider"), Some(Build::SPIDER3));
         assert_eq!(Build::from_name(""), Some(Build::SPIDER3));
         assert_eq!(Build::from_name("spider-gait"), Some(Build::GAIT));

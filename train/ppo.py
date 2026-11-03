@@ -234,7 +234,7 @@ def main():
         if not args.body:
             args.body = args.task
         # (the spider's build by name, `lab::spider::Build::from_name`: `spider` is spider3's,
-        # `spider-gait` the one gmgof's walk runs on, D-43; in track mode the policy corrects
+        # `spider-gait` the one gmgof's walk runs on, D-48; in track mode the policy corrects
         # that walk by --share of each joint's travel)
         os.environ["LAB_SPIDER_BODY"] = args.body
     torch.manual_seed(args.seed)
