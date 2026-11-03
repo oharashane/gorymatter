@@ -1,0 +1,21 @@
+{
+ "id": "horde-city-zombie-right-leg",
+ "order": 37,
+ "subject": "horde",
+ "title": "A city zombie without its right leg crawls to you, the one-leg crawl mirrored",
+ "line": "Its right leg off as it starts (staged). The one-leg crawl was trained on a body without the left leg; on this one it went nowhere (0.24 m in 30 s). Now the brain drives the mirror image: the crawl reads what the body feels left for right and the body gets its decision reflected back (D-55). You walk toward it and stop 9 m off.",
+ "env": {
+  "PLAY_HORDE": "-,-,-,-,-,city-zombie!thigh_r"
+ },
+ "stage": "zombie",
+ "view": "side",
+ "stand": 9,
+ "begin": 14,
+ "max": 30,
+ "reach": 1.4,
+ "after": 2.0,
+ "side": 2.6,
+ "up": 1.0,
+ "label": "real time",
+ "poster_after": -3.0
+}
