@@ -469,6 +469,8 @@ enum Cmd {
     Leave { id: u32 },
 }
 
+/// How long without a step finishing before the server stops itself (ms; a step takes 5 to 16).
+const STUCK_MS: u64 = 10_000;
 /// A release no longer current, with nobody on it this many ticks, stops (D-33).
 const RETIRE_EMPTY: u64 = 3600;
 
@@ -7201,6 +7203,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut next = Instant::now();
     let mut stepping = Duration::ZERO;
     let dt = Duration::from_secs_f32(DT);
+    // A step that never ends ends the server, which its unit then starts again (Restart=
+    // on-failure, 3 s): the live build of 2026-11-03 02:58 stepped last at 03:32:37 and sat
+    // seven hours with its stepping thread asleep in Jolt's barrier and its four workers idle
+    // (the same hang three test runs caught under gdb that day), using 15 min of CPU in 7.5 h.
+    let born = Instant::now();
+    let alive = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    {
+        let alive = alive.clone();
+        std::thread::Builder::new()
+            .name("watchdog".into())
+            .spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(1));
+                let quiet = (born.elapsed().as_millis() as u64)
+                    .saturating_sub(alive.load(std::sync::atomic::Ordering::Relaxed));
+                if quiet > STUCK_MS {
+                    eprintln!(
+                        "play: no step has finished for {:.1} s: the physics is stuck; stopping so the server starts again",
+                        quiet as f64 / 1000.0
+                    );
+                    std::process::abort();
+                }
+            })?;
+    }
     loop {
         // not the current build any more: its players are told a newer one is up, once each;
         // with nobody left for `RETIRE_EMPTY` ticks it stops
@@ -7249,6 +7274,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let t0 = Instant::now();
         game.step();
         stepping += t0.elapsed();
+        alive.store(
+            born.elapsed().as_millis() as u64,
+            std::sync::atomic::Ordering::Relaxed,
+        );
         if game.tick % 1800 == 0 {
             println!(
                 "play: {:.2} ms a step over the last 30 s, {} players, snapshots {:.1} kB/s each",
