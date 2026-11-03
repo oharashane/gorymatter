@@ -3969,9 +3969,11 @@ impl Game {
                 self.players[k].acts = input.act;
                 self.act(k);
             }
-            // (the wand's line is a walker's: in a car, thrown or dead it lets go, D-50)
+            // (the wand's line and its hold are a walker's: in a car, thrown or dead they let
+            // go, D-50, D-62)
             if self.players[k].mode != Mode::Walk {
                 self.players[k].line = None;
+                self.players[k].held = None;
                 self.players[k].grab_was = self.players[k].input.grab;
             }
             match self.players[k].mode {
@@ -4152,10 +4154,12 @@ impl Game {
     }
 
     fn walk(&mut self, k: usize) {
-        // (the wand's line on a thing goes where it goes, D-56)
+        // (a rope bends round the world's corners, D-58)
         self.follow_line(k);
         // (a wall beside you as you press jump: a wall jump, D-59)
         let wall = self.wall_kick(k);
+        // (a heavy thing held drags you, D-62)
+        let dragged = self.holds_heavy(k);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
@@ -4217,9 +4221,9 @@ impl Game {
                         STOP_SPEED
                     };
                     let mut drop = speed.max(stop) * FRICTION * DT;
-                    // (dragged by a thing on the wand's line faster than you run, your feet
-                    // slide, D-58)
-                    if let Some(slide) = grapple::sliding(p.line, speed, RUN, PLAYER_GRAVITY, DT) {
+                    // (dragged by a heavy thing the wand holds faster than you run, your
+                    // feet slide, D-58, D-62)
+                    if let Some(slide) = grapple::sliding(dragged, speed, RUN, PLAYER_GRAVITY, DT) {
                         drop = slide;
                     }
                     h *= (speed - drop).max(0.0) / speed;
@@ -4261,24 +4265,16 @@ impl Game {
         }
         p.jumps = input.jump;
         // the gravity wand's line (D-50): the wheel reels it as it reels a held thing; a rod
-        // from your hand, and the keys steer a little in the air; on a thing, what pulls you
-        // pulls it back (D-56)
-        let mut tug = None;
+        // from your hand, and the keys steer a little in the air
         if let Some(mut line) = p.line {
             line.reel(std::mem::take(&mut p.input.reel) * BEAM_REEL, BEAM_REACH);
             p.line = line.holds(hand, vel, BEAM_SNAG).then_some(line);
             if p.line.is_some() {
-                tug = line.tug(hand, vel, PLAYER_MASS);
                 vel = line.pull(hand, vel, way, !supported, DT);
             }
         }
         if let Ok(mut cm) = self.world.character_mut(cid) {
             let _ = cm.set_linear_velocity(vel.into());
-        }
-        if let Some((body, at, impulse)) = tug
-            && let Ok(mut b) = self.world.body_mut(body)
-        {
-            let _ = b.add_impulse_at_point(impulse.into(), v3(at));
         }
         let _ = self.world.update_character(
             cid,
@@ -4702,7 +4698,11 @@ impl Game {
                     at,
                     json!({"hard": beam || !input.run, "beam": beam}),
                 );
-                if let Ok(b) = self.world.body(body) {
+                // (what the wand cannot lift it cannot fling: let go, D-62)
+                let heavy = beam && self.lift_mass(body) > most;
+                if let Ok(b) = self.world.body(body)
+                    && !heavy
+                {
                     let (vel, mass) = (Vec3::from(b.linear_velocity()), b.mass().unwrap_or(1.0));
                     // the wand's fling as charged: 0.6 of its old one at a click, twice it held
                     // `CHARGE_TIME` (D-28)
@@ -4795,10 +4795,13 @@ impl Game {
                     None
                 };
                 let body = whole.unwrap_or(hit.body);
-                let light = self.world.body(body).ok().is_some_and(|b| {
-                    b.motion_type() == MotionType::Dynamic && self.lift_mass(body) <= most
-                });
-                if light {
+                let dynamic = self
+                    .world
+                    .body(body)
+                    .is_ok_and(|b| b.motion_type() == MotionType::Dynamic);
+                let light = dynamic && self.lift_mass(body) <= most;
+                // (too heavy to lift, the wand's press holds it all the same, D-62)
+                if light || (dynamic && beam && pressed) {
                     self.players[k].held = Some(body);
                     self.players[k].hold = hit.distance.clamp(BEAM_NEAR, BEAM_REACH);
                     // where it caught, in the thing's own frame
@@ -4806,10 +4809,9 @@ impl Game {
                     self.players[k].pinch = pose(&self.world, body)
                         .map_or(Vec3::ZERO, |(p, r)| r.inverse() * (caught - p));
                 } else if beam && pressed {
-                    // nothing to take: the world itself (D-50), or a thing too heavy to lift
-                    // (D-56): the wand's line
+                    // nothing to take, the world itself: the wand's line (D-50)
                     let at = eye + look * hit.distance;
-                    if let Some(line) = self.line_to(&hit, body, eye, at, look, PLAYER_MASS) {
+                    if let Some(line) = self.line_to(&hit, eye, at, look) {
                         self.players[k].line = Some(line);
                         let id = self.players[k].id;
                         self.event("grapple", line.at, json!({"by": id}));
@@ -4830,7 +4832,7 @@ impl Game {
         };
         let (pos, vel) = (Vec3::from(b.position()), Vec3::from(b.linear_velocity()));
         // (a car's whole mass: its chassis and the panels still on it)
-        let mass = self.struck_mass(held);
+        let mass = self.lift_mass(held);
         let Ok(b) = self.world.body(held) else {
             return;
         };
@@ -4850,6 +4852,11 @@ impl Game {
             (HAND_SNAG, HAND_FORCE, 10.0, 12.0)
         };
         let target = eye + look * hold;
+        // (too heavy to lift: the wand works on it as far as its strength goes, D-62)
+        if beam && mass > most {
+            self.hold_heavy(k, held, target);
+            return;
+        }
         if pos.distance(target) > snag + hold {
             self.players[k].held = None;
             return;
@@ -5357,7 +5364,12 @@ impl Game {
                     .any(|p| p.body == body && p.weld.is_some())
         });
         let one = o.parts.len() == 1 && matches!(o.parts[0].kind, "box" | "cyl");
-        if in_vehicle || !one || o.mat == "flesh" || self.guns.iter().any(|g| g.0 == i) {
+        if in_vehicle
+            || !one
+            || o.mat == "flesh"
+            || self.guns.iter().any(|g| g.0 == i)
+            || self.lift_mass(body) > BEAM_MOST
+        {
             return;
         }
         let name = self
@@ -6719,7 +6731,7 @@ impl Game {
             .players
             .iter()
             .filter(|p| p.mode == Mode::Walk)
-            .filter_map(|p| p.line.map(|l| (p.id, l.point(&self.world))))
+            .filter_map(|p| p.line.map(|l| (p.id, l.at)))
             .take(255)
             .collect();
         out.push(lines.len() as u8);
