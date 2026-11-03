@@ -11553,6 +11553,70 @@ mod tests {
         assert_eq!(again, n0 + 1);
     }
 
+    #[test]
+    fn the_terminal_builds_a_v4_jeep_and_a_dually() {
+        // (the owner, 2026-11-03: "i want to build the dualie in the auto shop too", "and
+        // jeep4"): each on the pad; a v3 ordered with the v4 on the pad waits
+        for model in ["jeep4", "dually"] {
+            let mut g = Game::new(1987, &repo_root()).expect("a game");
+            let (tx, rx) = mpsc::channel();
+            g.join(tx);
+            let id = g.players[0].id;
+            let shop = g.city.shop.clone().expect("an auto shop");
+            let cid = g.players[0].character.unwrap();
+            let near = Vec3::new(shop.kiosk[0], 0.2, shop.kiosk[2] - 1.0);
+            g.world
+                .character_mut(cid)
+                .unwrap()
+                .set_position(v3(near))
+                .unwrap();
+            g.step();
+            let (b0, v0) = (g.beams.len(), g.vehs.len());
+            let order = |m: &str| shop::Order {
+                order: "build".into(),
+                model: Some(m.into()),
+                paint: None,
+            };
+            g.order(id, order(model));
+            for _ in 0..60 {
+                g.step();
+            }
+            let pad = Vec3::from(shop.pad);
+            let (p, r) = if model == "jeep4" {
+                assert_eq!(g.beams.len(), b0 + 1, "no v4 jeep built");
+                assert_eq!(g.beams[b0].model, "jeep4");
+                g.beams[b0].body.frame()
+            } else {
+                let slot = (0..g.vehs.len())
+                    .rev()
+                    .find(|&s| g.vehs[s].model == "dually")
+                    .expect("a dually");
+                assert!(g.vehs.len() >= v0, "a car went missing");
+                pose(&g.world, g.vehs[slot].built.chassis).expect("its chassis")
+            };
+            let off = (p - pad).with_y(0.0).length();
+            let f = r * Vec3::Z;
+            let mut more = String::new();
+            if model == "jeep4" {
+                g.order(id, order("jeep3"));
+                g.step();
+                more = format!("; a v3 ordered then: {} beam cars", g.beams.len());
+                assert_eq!(g.beams.len(), b0 + 1, "a v3 built with the v4 on the pad");
+            }
+            let said: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok())
+                .filter_map(|m| match m {
+                    Out::Text(t) if t.contains("\"said\"") => Some(t),
+                    _ => None,
+                })
+                .collect();
+            println!(
+                "SHOP: a {model} {off:.2} m from the pad, facing {:.0} degrees{more}; said {said:?}",
+                f.x.atan2(f.z).to_degrees()
+            );
+            assert!(off < 1.0, "{model} {off:.2} m off the pad");
+        }
+    }
+
     /// What the gravity wand did to a car (`wand_on`).
     struct WandRun {
         held: bool,
