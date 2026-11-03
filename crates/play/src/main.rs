@@ -304,15 +304,21 @@ const CLUTCH_SLIP: f32 = 0.5;
 /// Reverse goes in only below this speed, m/s.
 const REVERSE_BELOW: f32 = 2.0;
 /// A gear down goes in whatever the revs (D-47): the wheels can turn the engine past its
-/// redline, up to this share of it, where it blows at once. Over the redline it strains,
-/// the faster the further over: a share `x` over fills it in `STRAIN_K / x` seconds (5% over
-/// in 8 s, 25% in 1.6), and it blows when full; under the redline it empties in
-/// `STRAIN_COOL` seconds.
+/// redline, up to this share of it, where it blows at once.
 pub(crate) const OVER_REV: f32 = 1.5;
-pub(crate) const STRAIN_K: f32 = 0.4;
+/// On its red line (from where the limiter starts easing the gas, `LIMITER_BAND` under it)
+/// or past it for `RED_FOR` seconds all told, an engine blows, in gear or out of it (D-49; the
+/// owner, 2026-11-02: "i'd rather it just be after a certain time, few seconds", then "more
+/// like 7 seconds", "neutral should be 7 too, i just mean neutral should reach red line faster
+/// because there is no gear", which it does). Under it, the time runs back out in
+/// `STRAIN_COOL` seconds.
+pub(crate) const RED_FOR: f32 = 7.0;
 pub(crate) const STRAIN_COOL: f32 = 4.0;
-/// (what the limiter lets through past the redline is not over it)
-const LIMIT_OVER: f32 = 0.01;
+/// In gear, the time runs only while the road also turns the engine within this share of
+/// its redline: pulling away at full gas the needle sits on the limiter from well below it,
+/// the tyres spinning and Jolt's clutch slipping (a sedan's from 17 km/h in first, the road
+/// reaching 90% of the redline at 42).
+pub(crate) const RED_ROAD: f32 = 0.9;
 const STEER_FADE: f32 = 25.0;
 /// The engine's drag with the throttle shut, at its top rpm, as a share of its most torque
 /// (in proportion below that).
@@ -497,17 +503,19 @@ fn paddle(
     }
 }
 
-/// One tick of an engine's strain (D-47) at `rpm` against its `redline`: over it, it fills
-/// by the share over in `STRAIN_K` seconds; under it, it empties in `STRAIN_COOL`. Whether
-/// it blows: full, or at `OVER_REV` (where Jolt holds it).
-fn strained(strain: &mut f32, rpm: f32, redline: f32) -> bool {
-    let over = rpm / redline - 1.0;
-    if over > LIMIT_OVER {
-        *strain += over / STRAIN_K * DT;
+/// One tick of an engine's strain (D-49) against its `redline`: `needle` the revs its dial
+/// shows, `road` the revs its speed turns the engine at through its gear (`None` out of
+/// gear). On its red line (and in gear the road near it, `RED_ROAD`) it fills in `RED_FOR`
+/// seconds; otherwise it empties in `STRAIN_COOL`. Whether it blows: full, or at `OVER_REV` (where Jolt holds it).
+fn strained(strain: &mut f32, needle: f32, road: Option<f32>, redline: f32) -> bool {
+    let on = needle >= redline * (1.0 - gmat::vehicle::LIMITER_BAND)
+        && road.is_none_or(|r| r >= redline * RED_ROAD);
+    if on {
+        *strain += DT / RED_FOR;
     } else {
         *strain = (*strain - DT / STRAIN_COOL).max(0.0);
     }
-    *strain >= 1.0 || rpm >= redline * (OVER_REV - LIMIT_OVER)
+    *strain >= 1.0 || needle.max(road.unwrap_or(0.0)) >= redline * (OVER_REV - 0.01)
 }
 
 /// Where a body is, or the origin.
@@ -2742,6 +2750,9 @@ impl Game {
                     .and_then(|c| self.world.character(c).ok())
                     .map(|c| Vec3::from(c.position()) + Vec3::Y * 0.9),
                 Mode::Drive { veh } => pose(&self.world, self.vehs[veh].built.chassis).map(|p| p.0),
+                // (in a beam car, D-49: the owner, "blowing the engine should kill you and
+                // anyone around you")
+                Mode::Beam { car } => Some(self.beams[car].body.frame().0),
                 // (thrown from a car, by a crash that blew it up a moment after)
                 Mode::Thrown { body, .. } => pose(&self.world, body).map(|p| p.0),
                 _ => None,
@@ -2760,6 +2771,7 @@ impl Game {
         for k in dead {
             match self.players[k].mode {
                 Mode::Drive { .. } => self.exit_vehicle(k),
+                Mode::Beam { .. } => self.exit_beam(k),
                 Mode::Thrown { obj, body, .. } => {
                     // on your feet where your body lies, to fall as the dead do
                     let at = pose(&self.world, body).map_or(at, |p| p.0);
@@ -5844,15 +5856,19 @@ impl Game {
             }),
         }
         .unwrap_or(false);
-        let forced = match v.gear {
-            n if n > 0 && clutch >= 0.5 && grounded => {
-                speed.abs() / v.file.wheels.radius
-                    * v.file.gearbox.ratios[(n - 1) as usize]
-                    * v.file.gearbox.final_ratio
-                    * 60.0
-                    / std::f32::consts::TAU
-            }
+        let road = match v.gear {
+            n if n > 0 => v.file.gearbox.ratios[(n - 1) as usize],
+            n if n < 0 => v.file.gearbox.reverse.first().copied().unwrap_or(0.0),
             _ => 0.0,
+        } * v.file.gearbox.final_ratio
+            * speed.abs()
+            / v.file.wheels.radius
+            * 60.0
+            / std::f32::consts::TAU;
+        let forced = if v.gear > 0 && clutch >= 0.5 && grounded {
+            road
+        } else {
+            0.0
         };
         let rpm = rpm.max(forced);
         v.revs = rpm;
@@ -5868,9 +5884,9 @@ impl Game {
                 drag.map(|d| c.engine_torque(-d, DT))
             }),
         };
-        // turned past its redline (D-47; the owner: "maybe if you red line for too long, it
-        // explodes"): it strains, and blows when full or at Jolt's hold
-        if strained(&mut v.strain, rpm, redline) {
+        // on its red line too long, or far past it (D-47, D-49; the owner: "maybe if you red
+        // line for too long, it explodes"), it blows
+        if strained(&mut v.strain, rpm, (v.gear != 0).then_some(road), redline) {
             println!("play: a {}'s engine blew, over-revved", v.model);
             let at = at_of(&self.world, v.built.chassis);
             self.event("blown", at, json!({"by": id}));
@@ -6439,20 +6455,20 @@ impl Game {
             // driving: the engine's speed (rpm) and the gear (−1 reverse, 0 neutral), for its
             // sound; and the wheel's turn (-1 to 1 of its lock: a car's as eased, a bike's
             // bars where the rider's hands have them), for the wheel or bars you see
-            let (rpm, gear, steer, strain) = match p.mode {
+            let (rpm, gear, steer) = match p.mode {
                 Mode::Drive { veh } => {
                     let v = &self.vehs[veh];
                     let steer = match &v.built.rider {
                         Some(r) => r.bars(),
                         None => v.steer,
                     };
-                    (v.revs, v.gear, steer, v.strain)
+                    (v.revs, v.gear, steer)
                 }
                 Mode::Beam { car } => {
                     let (_, rpm, gear, steer) = self.beam_dials(car);
-                    (rpm, gear, steer, self.beams[car].strain)
+                    (rpm, gear, steer)
                 }
-                _ => (0.0, 0, 0.0, 0.0),
+                _ => (0.0, 0, 0.0),
             };
             out.extend((rpm.clamp(0.0, 65535.0) as u16).to_le_bytes());
             out.push(gear as i8 as u8);
@@ -6462,8 +6478,6 @@ impl Game {
             for r in p.room {
                 out.push((r.clamp(0.0, 1.0) * 255.0).round() as u8);
             }
-            // driving: how near the engine is to blowing, over its redline (D-47)
-            out.push((strain.clamp(0.0, 1.0) * 255.0).round() as u8);
         }
         // the sheets of metal (D-32): each moved since last sent (a point 3 mm), its points in
         // its object's frame, millimetres
@@ -12621,7 +12635,7 @@ mod tests {
                     } else {
                         b.body.rpm_in(b.body.gear).max(b.body.drive.idle)
                     },
-                    road: b.body.rpm_in(b.body.gear),
+                    road: b.body.road_rpm(b.body.gear),
                     wheel: b.body.rpm_in(b.body.gear),
                     gear: b.body.gear,
                     strain: b.strain,
@@ -12706,6 +12720,35 @@ mod tests {
         g.players[0].input.f = 0.0;
     }
 
+    /// Full gas from first, a paddle up at 90% of the redline, until in `gear` with the
+    /// strain's time running (`on_red_line`), then `hold` s more on the gas.
+    fn to_red(g: &mut Game, read: &dyn Fn(&Game) -> Dash, redline: f32, gear: i32, hold: f32) {
+        g.players[0].input.f = 1.0;
+        let mut wait = 0u32;
+        for _ in 0..3600 {
+            g.step();
+            let d = read(g);
+            if d.gear == gear && on_red_line(&d, redline) {
+                break;
+            }
+            wait = wait.saturating_sub(1);
+            if d.road > 0.9 * redline && d.gear < gear && wait == 0 {
+                g.players[0].input.ups += 1;
+                wait = 30;
+            }
+        }
+        for _ in 0..(hold / DT).round() as u32 {
+            g.step();
+        }
+        g.players[0].input.f = 0.0;
+    }
+
+    /// Whether the strain's time runs (`strained`), as a `Dash` reads it.
+    fn on_red_line(d: &Dash, redline: f32) -> bool {
+        d.rpm.max(d.road) >= redline * (1.0 - gmat::vehicle::LIMITER_BAND)
+            && (d.gear == 0 || d.road >= redline * RED_ROAD)
+    }
+
     fn redline_of(g: &Game, model: &str) -> f32 {
         g.beams
             .iter()
@@ -12722,10 +12765,12 @@ mod tests {
 
     /// The owner, 2026-11-02: "i want to be able to down shift at any time, even if it red
     /// lines, i want it to basically engine brake / although maybe if you red line for too
-    /// long, it explodes". In third at 85% of the redline, the gas shut: coasting in third,
-    /// or a paddle down to second (over the redline, it brakes and strains), or down and up
-    /// again half a second later; and three paddles down to reverse's side of first at once
-    /// (far over, it blows). Then 15 s of W in neutral and 10 s in first on the limiter.
+    /// long, it explodes"; then (D-49) "after a certain time, few seconds", "revving in
+    /// neutral should be even more dangerous", "downshifting two gears after already red
+    /// lining should blow it". In third at 85% of the redline, the gas shut: coasting in
+    /// third, or a paddle down to second (over the redline, it brakes), or from 95% down and
+    /// up again a quarter second later; from the red line, one paddle down, or two at once
+    /// (far over, it blows). Then W in neutral, and W in first from a standstill.
     fn over_rev(model: &str) {
         let (mut g, read) = in_a(model);
         let redline = redline_of(&g, model);
@@ -12762,9 +12807,10 @@ mod tests {
                 break;
             }
         }
-        // from 95% of the redline: down and held there, or up again a quarter second later
+        // from the red line, the moment its time starts: down and held there, or up again a
+        // quarter second later
         let (mut g, read) = in_a(model);
-        up_to(&mut g, &*read, redline, from, 0.95);
+        to_red(&mut g, &*read, redline, from, 0.0);
         let d95 = read(&g);
         g.players[0].input.downs += 1;
         let mut high = None;
@@ -12781,7 +12827,7 @@ mod tests {
             }
         }
         let (mut g, read) = in_a(model);
-        up_to(&mut g, &*read, redline, from, 0.95);
+        to_red(&mut g, &*read, redline, from, 0.0);
         g.players[0].input.downs += 1;
         let mut peak = 0.0f32;
         for t in 0..300 {
@@ -12792,10 +12838,26 @@ mod tests {
             peak = peak.max(read(&g).strain);
         }
         let saved = read(&g);
-        // three paddles down at once from third (to first: the bike's lowest is neutral, so
-        // two)
+        // a second on the red line, then one paddle down, held there with the gas shut
         let (mut g, read) = in_a(model);
-        up_to(&mut g, &*read, redline, from, 0.85);
+        to_red(&mut g, &*read, redline, from, 1.0);
+        let d_red = read(&g);
+        g.players[0].input.downs += 1;
+        let (mut one_blew, mut one_red, mut one_most) = (None, 0u32, 0.0f32);
+        for t in 0..600 {
+            g.step();
+            let d = read(&g);
+            one_most = one_most.max(d.strain);
+            one_red += on_red_line(&d, redline) as u32;
+            if d.blown {
+                one_blew = Some(t as f32 * DT);
+                break;
+            }
+        }
+        // from the red line, two paddles down at once (from third to first: the bike's lowest
+        // is neutral, so two)
+        let (mut g, read) = in_a(model);
+        to_red(&mut g, &*read, redline, from, 0.0);
         g.players[0].input.downs += 2;
         let mut money = None;
         let mut trace = Vec::new();
@@ -12817,31 +12879,35 @@ mod tests {
             }
         }
         println!("MONEY {model}: (rpm, road rpm, wheel rpm, km/h, strain) each 0.25 s {trace:?}");
-        // the limiter: W in neutral for 15 s, then in first for 10
-        let (mut g, read) = in_a(model);
-        g.players[0].input.downs += 1;
-        g.step();
-        g.players[0].input.f = 1.0;
-        let mut revs = 0.0f32;
-        for _ in 0..900 {
-            g.step();
-            revs = revs.max(read(&g).rpm);
-        }
-        let neutral = read(&g);
-        g.players[0].input.ups += 1;
-        let mut first = 0.0f32;
-        let mut first_strain = 0.0f32;
-        let mut over_ticks = 0;
-        for _ in 0..600 {
-            g.step();
-            let d = read(&g);
-            first = first.max(d.rpm);
-            first_strain = first_strain.max(d.strain);
-            over_ticks += (d.rpm > redline * 1.01) as u32;
-        }
-        let limited = read(&g);
+        // W held: in neutral, and in first from a standstill; from the press, when it first
+        // reached the red line and when it blew
+        let held = |neutral: bool| {
+            let (mut g, read) = in_a(model);
+            if neutral {
+                g.players[0].input.downs += 1;
+                g.step();
+            }
+            g.players[0].input.f = 1.0;
+            let (mut red_at, mut blew_at, mut most) = (None, None, 0.0f32);
+            for t in 1..=1500 {
+                g.step();
+                let d = read(&g);
+                most = most.max(d.rpm);
+                if red_at.is_none() && on_red_line(&d, redline) {
+                    red_at = Some(t as f32 * DT);
+                }
+                if d.blown {
+                    blew_at = Some(t as f32 * DT);
+                    break;
+                }
+            }
+            (red_at, blew_at, most)
+        };
+        let (n_red, n_blew, n_most) = held(true);
+        let (f_red, f_blew, f_most) = held(false);
+        let on = |red: Option<f32>, blew: Option<f32>| blew.zip(red).map(|(b, r)| b - r);
         println!(
-            "OVER-REV {model} (redline {redline:.0}): in {from} at {:.0} rpm, {:.1} km/h. Coasting 1 s: {:.1} km/h. Down to {to}: in {} at once, {:.0} rpm (most {most:.0}), 1 s on {:.1} km/h, strain each 0.5 s {strains:?}, blew {blew_at:?} s. From {:.0} rpm ({:.0} km/h), down: most {most95:.0} rpm, strain at most {strain95:.2}, blew {high:?} s; up again 0.25 s later: strain at most {peak:.2}, {:.2} 4.75 s on, blown {}. Two down at once: blew {money:?} s. W in neutral 15 s: up to {revs:.0} rpm, strain {:.2}, blown {}; then first 10 s: up to {first:.0} rpm ({over_ticks} ticks over), {:.0} km/h, strain {:.2} (at most {first_strain:.2}), blown {}",
+            "OVER-REV {model} (redline {redline:.0}): in {from} at {:.0} rpm, {:.1} km/h. Coasting 1 s: {:.1} km/h. Down to {to}: in {} at once, {:.0} rpm (most {most:.0}), 1 s on {:.1} km/h, strain each 0.5 s {strains:?}, blew {blew_at:?} s. From the red line ({:.0} road rpm, {:.0} km/h), down: most {most95:.0} rpm, strain at most {strain95:.2}, blew {high:?} s; up again 0.25 s later: strain at most {peak:.2}, {:.2} 4.75 s on, blown {}. After 1 s on it ({:.0} road rpm, {:.0} km/h, strain {:.2}), one down: {:.1} s on the red line, strain at most {one_most:.2}, blew {one_blew:?} s; two down at once: blew {money:?} s. W in neutral: on the red line at {n_red:?} s (most {n_most:.0} rpm), blew {n_blew:?} s, {:?} s on; in first: on the red line at {f_red:?} s (most {f_most:.0} rpm), blew {f_blew:?} s, {:?} s on",
             d0.road,
             d0.speed * 3.6,
             coast.speed * 3.6,
@@ -12852,11 +12918,12 @@ mod tests {
             d95.speed * 3.6,
             saved.strain,
             saved.blown,
-            neutral.strain,
-            neutral.blown,
-            limited.speed * 3.6,
-            limited.strain,
-            limited.blown,
+            d_red.road,
+            d_red.speed * 3.6,
+            d_red.strain,
+            one_red as f32 * DT,
+            on(n_red, n_blew),
+            on(f_red, f_blew),
         );
         assert_eq!(went.gear, to, "a gear down goes in over the redline");
         assert!(most > redline * 1.05, "the wheels turn it past its redline");
@@ -12872,20 +12939,19 @@ mod tests {
             !saved.blown && peak > 0.0 && saved.strain < peak,
             "up again, the strain eases"
         );
-        // (the bike's gears are closer: two down from third is 1.43 of its redline)
         assert!(
-            money.is_some_and(|t| t < 1.5),
-            "two gears down from near the redline blows it"
+            money.is_some_and(|t| t < 0.5),
+            "two gears down from the red line blows it"
         );
+        let near = |on: Option<f32>, secs: f32| on.is_some_and(|t| (t - secs).abs() < 0.75);
         assert!(
-            !neutral.blown && neutral.strain == 0.0,
-            "revving in neutral"
+            near(on(n_red, n_blew), RED_FOR),
+            "W held in neutral blows it in {RED_FOR} s on the red line"
         );
-        assert!(!limited.blown, "the limiter in first");
-        assert!(revs <= redline * 1.01, "held at the redline in neutral");
+        // (a beam car's driven wheels spin past the red line and back in first, tick by tick)
         assert!(
-            first_strain < 0.1,
-            "and in first (a beam car's wheels spin past it a moment, pulling away)"
+            on(f_red, f_blew).is_some_and(|t| t > RED_FOR - 0.5 && t < RED_FOR * 1.4),
+            "W held in first blows it in about {RED_FOR} s on the red line"
         );
     }
 
@@ -12957,29 +13023,110 @@ mod tests {
         );
     }
 
-    /// The strain (D-47): 10% over the redline fills it in `STRAIN_K / 0.1` s; at the
-    /// limiter it never fills; at `OVER_REV` it blows at once; it empties in `STRAIN_COOL`.
+    /// D-49, the owner: "blowing the engine should kill you and anyone around you". A sedan
+    /// revved in neutral until its engine blows, someone in a v4 jeep parked beside it,
+    /// someone standing by its nose and someone 20 m off: the first three die.
+    #[test]
+    fn a_blown_engine_kills_whoever_is_near() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        for _ in 0..4 {
+            let (tx, rx) = mpsc::channel();
+            std::mem::forget(rx);
+            g.join(tx);
+        }
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(60.0, 1.0, 60.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(1000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let at = Vec3::new(1000.0, 0.0, 0.0);
+        let slot = g.vehs.iter().position(|v| v.model == "sedan").expect("one");
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle(model, file, group, at, 0.0, false, None)
+            .unwrap();
+        let c = g
+            .beams
+            .iter()
+            .position(|b| b.model == "jeep4")
+            .expect("one");
+        g.reset_beam(c, at + Vec3::new(3.5, 0.0, 0.5), 0.0);
+        let put = |g: &mut Game, k: usize, to: Vec3| {
+            let cid = g.players[k].character.unwrap();
+            g.world
+                .character_mut(cid)
+                .unwrap()
+                .set_position(v3(to.with_y(0.05)))
+                .unwrap();
+            g.players[k].vel = Vec3::ZERO;
+        };
+        put(&mut g, 2, at + Vec3::new(-2.5, 0.0, 2.0));
+        put(&mut g, 3, at + Vec3::new(-20.0, 0.0, 0.0));
+        for _ in 0..30 {
+            g.step();
+        }
+        let slot = g.vehs.iter().position(|v| v.model == "sedan").expect("one");
+        g.enter_vehicle(0, slot).expect("in the sedan");
+        g.enter_beam(1, c);
+        assert!(g.players[1].mode == Mode::Beam { car: c }, "in the v4 jeep");
+        let slot = match g.players[0].mode {
+            Mode::Drive { veh } => veh,
+            _ => panic!("not driving"),
+        };
+        g.players[0].input.downs += 1;
+        g.step();
+        g.players[0].input.f = 1.0;
+        let mut blew = None;
+        for t in 0..600 {
+            g.step();
+            if g.vehs[slot].burning {
+                blew = Some(t as f32 * DT);
+                break;
+            }
+        }
+        let dead: Vec<bool> = (0..4)
+            .map(|k| matches!(g.players[k].mode, Mode::Dead { .. }))
+            .collect();
+        println!(
+            "BLOWN ENGINE: blew {blew:?} s after W in neutral; dead (driver, in the jeep beside, by its nose, 20 m off) {dead:?}"
+        );
+        assert!(blew.is_some(), "it never blew");
+        assert_eq!(dead, [true, true, true, false]);
+    }
+
+    /// The strain (D-49): on the red line, in gear or out, it blows in `RED_FOR` s; just under
+    /// it never; at `OVER_REV` at once; it empties in `STRAIN_COOL`.
     #[test]
     fn strain_fills_and_empties() {
         let red = 5500.0;
-        let ticks_to_blow = |rpm: f32| {
+        let ticks_to_blow = |rpm: f32, neutral: bool| {
             let mut s = 0.0;
-            (1..=6000).find(|_| strained(&mut s, rpm, red))
+            (1..=6000).find(|_| strained(&mut s, rpm, (!neutral).then_some(rpm), red))
         };
-        let ten = ticks_to_blow(red * 1.1).expect("10% over blows");
+        let near = |ticks: Option<u32>, secs: f32| {
+            ticks.is_some_and(|t| (t as f32 * DT - secs).abs() < 2.0 * DT)
+        };
+        assert!(near(ticks_to_blow(red, false), RED_FOR), "in gear");
         assert!(
-            (ten as f32 * DT - STRAIN_K / 0.1).abs() < 2.0 * DT,
-            "{ten} ticks"
+            near(ticks_to_blow(red * 1.2, false), RED_FOR),
+            "past it, the same time"
         );
-        assert_eq!(
-            ticks_to_blow(red * 1.005),
-            None,
-            "the limiter's overshoot is not over"
+        assert!(near(ticks_to_blow(red, true), RED_FOR), "in neutral");
+        assert_eq!(ticks_to_blow(red * 0.96, true), None, "under the red line");
+        assert_eq!(ticks_to_blow(red * OVER_REV, false), Some(1));
+        let mut s = 0.0;
+        assert!(
+            (0..6000).all(|_| !strained(&mut s, red, Some(red * 0.85), red)),
+            "on the limiter pulling away, the road still well under it"
         );
-        assert_eq!(ticks_to_blow(red * OVER_REV), Some(1));
         let mut s = 0.99;
         let cool = (1..=6000).find(|_| {
-            strained(&mut s, red * 0.9, red);
+            strained(&mut s, red * 0.9, Some(red * 0.9), red);
             s == 0.0
         });
         assert!(cool.is_some_and(|t| (t as f32 * DT - 0.99 * STRAIN_COOL).abs() < 2.0 * DT));

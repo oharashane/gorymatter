@@ -1160,6 +1160,22 @@ impl BeamBody {
         (self.spin() * self.ratio_of(gear)).abs() * 60.0 / std::f32::consts::TAU
     }
 
+    /// The revs gear `gear` turns its engine at from its speed over the ground (its driven
+    /// wheels rolling, not spinning), rpm.
+    pub fn road_rpm(&self, gear: i32) -> f32 {
+        let radii: Vec<f32> = self
+            .wheels
+            .iter()
+            .filter(|w| w.driven)
+            .map(|w| w.radius)
+            .collect();
+        let r = radii.iter().sum::<f32>() / radii.len().max(1) as f32;
+        if r <= 0.0 {
+            return 0.0;
+        }
+        (self.forward_speed() / r * self.ratio_of(gear)).abs() * 60.0 / std::f32::consts::TAU
+    }
+
     /// The driven wheels' mean spin, radians a second.
     fn spin(&self) -> f32 {
         let driven: Vec<f32> = self

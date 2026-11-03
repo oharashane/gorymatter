@@ -131,8 +131,8 @@ over it fold with it. The tub's sides come down to a sill at bumper height, a sk
 the engine's underside, and it stands higher on bigger wheels and stiffer springs. Its engine
 limps rather than dies (`EngineHurt::Limp`): shoved back on the frame it falls to 35% and runs
 on; only its block crushed stops it. Into a wall at 30, 50 and 70 km/h its nose is left 0.15,
-0.40 and 0.46 m shorter, the engine whole each time and the car backed 23 m or more in 3 s
-after; at 90 km/h 0.60 m, the engine at 74%. A beam car's points must be heavy enough for the
+0.40 and 0.46 m shorter, the engine whole after 30 and 50 and at 63% after 70 (D-49), and the
+car backed 22 m or more in 3 s after; at 90 km/h 0.60 m, the engine at 35%. A beam car's points must be heavy enough for the
 solver to leave its stiff beams stiff (`govern`): a light point among stiff beams softens them
 all, a spring's too. It stands beside the v3 in the car lot. `cargo test --release -p gmat
 jeep4 -- --nocapture --test-threads=1` runs every case on both, side by side.

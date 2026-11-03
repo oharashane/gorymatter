@@ -1582,3 +1582,62 @@ how tight); compared with spider3 on its course and filmed.
   tilt (the walk alone holds 0.4) and its stand on five feet; the back legs, which on the fan
   point nearly straight back and stroke mostly by reaching; the walk alone against the learned
   one. Not yet: hating light, webs, climbing, being killed.
+
+## D-49 — Seven seconds on the red line blows the engine, and the blast kills those near it (2026-11-02)
+
+The owner on D-47: "i want to minimize hud elements, so i don't really want that rev bar
+message, i'd rather it just be after a certain time, few seconds? and i think revving in
+neutral should be even more dangerous because there it's no gear to turn / downshifting two
+gears after already red lining should blow it / and blowing the engine should kill you and
+anyone around you / it should be easy to die in the game but easy to respawn as well / yes
+70km/h crash on jeep4 should cost it power / i don't care about older jeeps, keep them for
+historical purposes but no open items for them"; then "the redline blow should be more like 7
+seconds not 1.5" and "neutral should be 7 too, i just mean neutral should reach red line
+faster because there is no gear".
+
+- **No bar.** The OVER-REVVING line and the strain byte in the snapshot are gone; the dial and
+  the engine's sound are what warn. The gear shown and the flash when it blows stay.
+- **Time on the red line, not how far over** (`strained`, `RED_FOR` 7 s, in gear or out): on
+  the red line (the needle where the limiter starts easing the gas, 3% under the redline) or
+  past it, the time runs; under it, it runs back out in 4 s (`STRAIN_COOL`, as D-47). Sitting
+  on the limiter now counts. At 1.5 times the redline it still blows at once (D-47).
+- **Neutral reaches the red line sooner**, with nothing to turn: W held from idle put the
+  needle on it in 0.48 s (police car), 0.73 (sedan), 1.15 (both beam jeeps) and 1.5 (bike);
+  W held in first from a standstill, 3.2 s, 4.0, 1.6, 1.9 and 5.9 in the same order. A first try ran the
+  time twice as fast out of gear (1.5 s, then 3.5); the owner said no.
+- **In gear the road must be near it too** (`RED_ROAD` 0.9): at full gas the Jolt cars' needle
+  sits on the limiter well before the gear's top, the driven tyres spinning and Jolt's clutch
+  slipping: a sedan's from 17 km/h in first, its road reaching 90% of the redline at 42. Timed
+  by the needle alone (at 3 s), accelerating through the gears (a paddle up at 90%) blew the
+  sedan, the police car and the bike before third. The beam cars' needle is their driven
+  wheels' spin, which in first runs past the red line and back tick by tick; theirs is timed
+  by the larger of it and the road. Timed so, all five went from a standstill to third at 85%
+  of the redline without blowing.
+- **Measured** (`over_rev_*`; in third, the gas shut after each move):
+
+  | | sedan | police | bike | v3 jeep | v4 jeep |
+  |---|---|---|---|---|---|
+  | W in neutral: s on the red line till it blew | 7.0 | 7.0 | 7.0 | 7.0 | 7.0 |
+  | W in first: s on the red line till it blew | 7.0 | 7.0 | 7.0 | 7.4 | 8.0 |
+  | down one the moment it reached the red line: most strain | 0.20 | 0.18 | 0.27 | 0.32 | 0.35 |
+  | the same, up again 0.25 s later: most strain | 0.04 | 0.04 | 0.04 | 0.04 | 0.04 |
+  | 1 s more on the gas there (strain then), then down one: most strain | 0.14, 0.35 | 0.14, 0.33 | 0.00, 0.28 | 0.14, 0.49 | 0.14, 0.52 |
+  | two down at once from the red line | blew at once | at once | at once | at once | at once |
+
+  None of the one-down runs blew. (The bike's time did not run in its second more on the gas;
+  the beam jeeps brake back under the red line more slowly: one down, they stayed on it 2.4
+  and 2.7 s against the sedan's 1.5.)
+- **The blast reaches beam cars.** An explosion (D-30) killed the living within 0.45 of its
+  reach and threw those further, but skipped whoever was in a beam car; now they die or are
+  thrown with the rest. A sedan revved in neutral blew 7.7 s after W and killed its driver,
+  someone in a v4 jeep parked 3.5 m beside it and someone standing by its nose; someone 20 m
+  off lived (`a_blown_engine_kills_whoever_is_near`). The dead start again by themselves after
+  4 s (`DEAD_FOR`, unchanged).
+- **The v4 jeep's engine limps from a 70 km/h crash** (`jeep4::LIMP`: whole to 1 cm shoved, 35%
+  from 3.5 cm; it was 3 and 12 cm). Into a wall it ran 100% after 30 and 50 km/h, 63% after 70
+  (shoved 2.4 cm; it ran whole before) and 35% after 90 (74% before); into a pole at 70, 35%
+  (93% before). Offset at 50 and head-on at 50 it ran whole, as before; after every crash it
+  still backed off 22 m or more in 3 s.
+- **The v2 and v3 jeeps stay as they are**, for their history; nothing more is open on them.
+  Still open on the v4: it comes back off a wall at 30 km/h at 14 km/h (D-46), two edges
+  crossing, standing on it as ground.

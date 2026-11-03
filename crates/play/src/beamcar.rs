@@ -432,7 +432,11 @@ impl Game {
             steer: -c.steer,
             reverse,
         });
-        let blown = strained(&mut c.strain, rpm, redline);
+        // on its red line too long (D-49): its needle, or its speed over the ground through the
+        // gear (pulling away in first its driven wheels spin past the red line and back, tick
+        // by tick; the road between)
+        let road = (gear != 0).then(|| c.body.road_rpm(gear));
+        let blown = strained(&mut c.strain, rpm.max(road.unwrap_or(0.0)), road, redline);
         if gear != was {
             let at = c.body.frame().0;
             let id = self.players[k].id;
@@ -447,8 +451,8 @@ impl Game {
         }
     }
 
-    /// The engine of beam car `car`, driven by player `k`, blows from turning too long past
-    /// its redline (D-47; the owner: "maybe if you red line for too long, it explodes"): as
+    /// The engine of beam car `car`, driven by player `k`, blows from turning too long on its
+    /// red line (D-47, D-49; the owner: "maybe if you red line for too long, it explodes"): as
     /// another car's blowing up does, it kills its driver and blows up where its engine is,
     /// and it runs no more.
     fn blow_up_beam(&mut self, k: usize, car: usize) {

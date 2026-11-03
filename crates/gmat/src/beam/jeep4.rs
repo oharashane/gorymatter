@@ -49,11 +49,13 @@ pub const LINK4: Stuff = s(4.0e6, 2000.0, 140.0e3, 400.0e3);
 /// What holds the links and the springs to the frame.
 pub const BRACKET: Stuff = s(3.0e6, 1200.0, 90.0e3, 400.0e3);
 
-/// Its engine's damage: whole until shoved 3 cm back on the frame, limping at 35% from 12 cm
-/// on, and dead only with its block crushed (one of its beams bent 4% to 20% shorter).
+/// Its engine's damage: whole until shoved 1 cm back on the frame, limping at 35% from 3.5 cm
+/// on, and dead only with its block crushed (one of its beams bent 4% to 20% shorter). (It
+/// was 3 and 12 cm: 70 km/h into a wall shoved it 2.4 cm and it ran whole; the owner,
+/// 2026-11-02: "yes 70km/h crash on jeep4 should cost it power", D-49.)
 pub const LIMP: EngineHurt = EngineHurt::Limp {
-    ok: 0.03,
-    limp_at: 0.12,
+    ok: 0.01,
+    limp_at: 0.035,
     limp: 0.35,
     crush_ok: 0.04,
     crush_dead: 0.20,
