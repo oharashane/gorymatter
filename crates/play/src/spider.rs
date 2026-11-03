@@ -350,7 +350,7 @@ impl Game {
     }
 
     /// Where every player is: on foot, or the car they drive.
-    fn player_spots(&self) -> Vec<Vec3> {
+    pub(crate) fn player_spots(&self) -> Vec<Vec3> {
         self.players
             .iter()
             .filter_map(|p| match (p.character, &p.mode) {
@@ -1003,12 +1003,6 @@ impl Game {
             ),
             Car::Beam(c) => (self.beams[c].driver, self.beams[c].body.velocity()),
         };
-        let s = &mut self.spiders[i];
-        s.dead = Some(self.tick);
-        s.deaths += 1;
-        s.closing.clear();
-        s.spider.go_limp(&mut self.world);
-        let at = s.spider.torso_state(&self.world).0;
         let along = vel.with_y(0.0).normalize_or_zero();
         let model = match who {
             Car::Jolt(slot) => self.vehs[slot].model,
@@ -1018,10 +1012,23 @@ impl Game {
             "play: a spider was run down by a {model} closing at {:.0} km/h",
             closing * 3.6
         );
+        self.spider_dies(i, along, closing * 3.6, json!(driver));
+    }
+
+    /// Spider `i` dies (D-51; a car's doing at `kmh` along `along` by `by`, or the stuck rule's,
+    /// D-61, at 0 km/h by nobody): its motors off, it lies where it falls for `AGAIN_AFTER` s;
+    /// the page hears and sees it ("splat").
+    pub(crate) fn spider_dies(&mut self, i: usize, along: Vec3, kmh: f32, by: Value) {
+        let s = &mut self.spiders[i];
+        s.dead = Some(self.tick);
+        s.deaths += 1;
+        s.closing.clear();
+        s.spider.go_limp(&mut self.world);
+        let at = s.spider.torso_state(&self.world).0;
         self.event(
             "splat",
             at,
-            json!({"dir": [along.x, along.y, along.z], "kmh": (closing * 3.6).round(), "by": driver}),
+            json!({"dir": [along.x, along.y, along.z], "kmh": kmh.round(), "by": by}),
         );
     }
 }
@@ -1053,10 +1060,10 @@ pub(crate) mod tests {
 
     /// Where a crash is set: on a floor 800 m across far east of the town (its top at 0), so
     /// nothing of the town is met.
-    const AT: Vec3 = Vec3::new(1000.0, 0.0, -300.0);
+    pub(crate) const AT: Vec3 = Vec3::new(1000.0, 0.0, -300.0);
 
     /// A game with one player and the far floor.
-    fn far_game() -> Game {
+    pub(crate) fn far_game() -> Game {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
         std::mem::forget(rx);
@@ -1789,11 +1796,11 @@ pub(crate) mod tests {
         pub(crate) least_up: f32,
     }
 
-    /// The hunt D-38 and D-51 measure (`the_spider_walks_up_to_you_and_bites`: the town, seed
-    /// 1987, a player standing still 20 m from it on a clear way, 40 s at most), with the
-    /// spider's legs `off` taken off (each leg and the joint it lets go at: 0 the hip) as it
-    /// stands there first, and what its policy reads for them `how`.
-    pub(crate) fn maimed_hunt(off: &[(usize, usize)], how: sp::StandIn) -> Hunt {
+    /// The town (seed 1987) with one player and a spider standing 20 m from them on a clear
+    /// way, facing them, its legs `off` taken off (each leg and the joint it lets go at), told
+    /// of them `how`; 300 ticks stepped before it was put down, as D-38's hunt. The game, and
+    /// where the player stands.
+    pub(crate) fn hunt_set(off: &[(usize, usize)], how: sp::StandIn) -> (Game, Vec3) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
         std::mem::forget(rx);
@@ -1830,10 +1837,20 @@ pub(crate) mod tests {
             g.step();
         }
         g.spawn_spider(at, to.x.atan2(to.z)).expect("a spider");
-        g.spiders[0].stand_in = how;
+        let i = g.spiders.len() - 1;
+        g.spiders[i].stand_in = how;
         for &(leg, at) in off {
-            assert!(g.sever_leg(0, leg, at, Vec3::ZERO, None));
+            assert!(g.sever_leg(i, leg, at, Vec3::ZERO, None));
         }
+        (g, feet)
+    }
+
+    /// The hunt D-38 and D-51 measure (`the_spider_walks_up_to_you_and_bites`: the town, seed
+    /// 1987, a player standing still 20 m from it on a clear way, 40 s at most), with the
+    /// spider's legs `off` taken off (each leg and the joint it lets go at: 0 the hip) as it
+    /// stands there first, and what its policy reads for them `how`.
+    pub(crate) fn maimed_hunt(off: &[(usize, usize)], how: sp::StandIn) -> Hunt {
+        let (mut g, feet) = hunt_set(off, how);
         let gap = |g: &Game| {
             let (p, _, _, _) = g.spiders[0].spider.torso_state(&g.world);
             (p - feet).with_y(0.0).length()

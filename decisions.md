@@ -2125,6 +2125,185 @@ but create one big warehouse with an open interior".
   the lot. A zombie's learned body counts only the town's ground body as ground, as it does
   every kerb and the highway (unchanged).
 
+## D-55 — The horde's variety from what was already trained: every walk measured, a lost arm crawls (2026-11-03)
+
+The owner: "i want to be sure we include all those other interesting zombie trainings
+learnings gaits and models", and, on the list of what was trained but never used: "let's
+explore usage of those zombies and evil cyborg but hold off on all those other librequake
+models". So no body is cut for this; the Quake zombie (id's licence) stays in the lab. Each
+kind and gait joins the horde only once it has passed the checks the city zombie's brain
+records (`policies/city-zombie/brain.toml`).
+
+- **What joined the horde.** City zombies are dealt three walks in turn (16_15, and now
+  12_01 and 104_02 at reach 1.0, after their kerb and hand-over rounds); the Quake-style
+  zombie two (its own and its 12_01 walker); two kinds, the strong zombie and the evil
+  cyborg, each with a brain of its own trained this morning; a city zombie that loses an arm
+  crawls on the one-arm or armless crawl, and a crawl trained without one side's limb drives
+  the other side's cut as its mirror image. Not: the city zombie's other walks as they were,
+  its own walk after two kerb rounds, the other face-down get-ups, the steer walkers, the
+  cyborg's robot walk after one round (all below).
+- **The checks, now a tool.** `cargo run --release -p gmat --example brain_trials -- MODEL
+  [walk=NAME ...] shoves[=walk] switches[=walk] cuts[=crawl|walk|crawl-mirror]`: the model's
+  brain on a bare floor with any skill swapped. Shoves: eight directions at 100 and 250 N·s
+  on the chest (with 40 up) 4 s in, 40 s each; counted are the brain's falls, the get-ups
+  begun and stood, and on its feet at the end. Switches: from one gait to another at eight
+  points of a second, did it fall in the 10 s after. Cuts: below. The kerb (`kerb_count`,
+  sixteen 30 s runs in the town up the sloped kerb to you) takes `KERB_WALK=NAME`;
+  hand-overs are `lab policy` with `LAB_FROM` (the idle and the run) or `LAB_FROM_FLOOR`
+  (the back's and front's get-ups) at share 1.
+- **Every city zombie walk against the one it walks now** (`walk-16_15-kerb`). The kerb
+  count is 10 of 16 today (13 in D-24, in the town as it was then).
+
+  | walk | fresh: up of 20, m in 10 s | pose (rad) | handed over: up of 20 | from the floor | 16 walking shoves: falls, on its feet at 40 s | switches unfallen of 8: idle→walk, walk→idle, walk→run, run→walk | kerb, of 16 |
+  |---|---|---|---|---|---|---|---|
+  | `walk-16_15-kerb` | 20, 10.74 m | 0.211 | 18 | 19 | 16, 16 | 8, 6, 8, 7 | 10 |
+  | `walk-16_15-fl` | 20, 10.12 m | 0.186 | 16 | 19 | 16, 15 | 8, 8, 8, 5 | |
+  | `walk-16_15` | 20, 8.43 m | 0.146 | 8 | 1 | 50, 7 | 8, 8, 8, 0 | |
+  | `walk-07_01` | 20, 9.04 m | 0.138 | 10 | 6 | 28, 13 | 8, 6, 7, 1 | 0 |
+  | `walk-07_01-r100` | 20, 11.80 m | 0.222 | 9 | 9 | 40, 7 | 8, 6, 5, 1 | 2 |
+  | `walk-104_02` | 20, 6.74 m | 0.136 | 9 | 2 | 50, 10 | 6, 8, 6, 1 | |
+  | `walk-104_02-r025` | 20, 6.67 m | 0.108 | 4 | 1 | 62, 6 | 3, 6, 5, 0 | |
+  | `walk-104_02-r100` | 20, 7.36 m | 0.222 | 11 | 10 | 28, 14 | 7, 7, 7, 0 | 0 |
+  | `walk-12_01` | 20, 7.39 m | 0.136 | 9 | 5 | 43, 8 | 8, 8, 6, 0 | 0 |
+  | `walk-12_01-r025` | 20, 6.41 m | 0.128 | 8 | 4 | 47, 13 | 6, 8, 5, 0 | |
+  | `walk-12_01-r100` | 20, 7.17 m | 0.212 | 9 | 5 | 44, 10 | 7, 8, 6, 3 | |
+  | `walk-city-zombie` | 20, 2.60 m | 0.131 | 10 | 6 | 38, 12 | 8, 7, 8, 0 | 0 |
+  | `walk-city-zombie-b` | 20, 1.69 m | 0.150 | 10 | 1 | 37, 11 | 8, 8, 8, 0 | |
+  | `walk-city-zombie-r025` | 20, 2.49 m | 0.097 | 8 | 4 | 44, 3 | 8, 8, 8, 0 | |
+  | `walk-city-zombie-r100` | 20, 3.34 m | 0.185 | 10 | 9 | 23, 6 | 8, 8, 8, 0 | |
+
+  None joins as it is: every one never trained to take over falls again after each get-up
+  (23 to 62 falls against 16), none takes a stride from the run (0 to 3 of 8 against 7), and
+  none of the five measured up the kerb took hold more than twice. The steer walkers stand
+  still as a walk (0.42 and 0.30 m in 10 s; on their own task `steer-16_15` is 0.58 m/s off
+  the command). So the walks the owner kept or asked more of get the two rounds
+  `walk-16_15-kerb` had, in one (below).
+- **The city zombie's second and third walks: 12_01 and 104_02.** A walk joins the city
+  zombie's only if it takes hold at the kerb at least half as often as `walk-16_15-kerb` (10
+  of 16), stands from the floor in 15 or more of 20, falls no more than half again as often
+  under the 16 walking shoves (16), and goes from the idle to it and back 6 of 8 or better.
+  12_01 and the pack's own walk were given the -fl and -kerb rounds in one (two hours, two
+  cores, from their 2026-10-27 walkers: kerbs in 60% of episodes, 40% raised from the floor
+  by the get-ups, half the rest handed over from the idle and the run). `walk-12_01-kerb`
+  (snapshot 8,600, the best of the round's under its own knobs, then of two by every check):
+  kerb 7 of 16; from the floor 18 of 20, handed over 16; 16 walking shoves, 17 falls, on its
+  feet at the end in 16; switches 8, 7, 6 and 7 of 8; 0.80 m/s. In the whole brain the 48
+  shoves came out 50 falls, up from 50 of 52, on its feet at the end in 34 (with
+  `walk-16_15-kerb`: 49, 49 of 52, 34). It joins. So does `walk-104_02-r100-kerb` (104_02 at
+  reach 1.0, which the owner kept on 2026-10-29, given the same round in the last: snapshot
+  8,200): kerb 8 of 16 (0 before); from the floor 18 of 20, handed over 19; 16 walking
+  shoves, 11 falls, on its feet at the end in 16; switches 8, 8, 6 and 6; 0.86 m/s; the
+  whole brain 44 falls, up from 44 of 46, on its feet at the end in 34. City zombies are
+  dealt the three walks in turn. The own walk came out of 12_01's round at 0 of 16 at the
+  kerb (from the floor 19 of 20, 12 falls), and of a second kerb round (kerbs in 80% of
+  episodes) at 0 of 16 again (from the floor 19 of 20, 13 falls, idle to walk 8 of 8, back
+  5; a snapshot midway came no nearer than 2.4 to 4.0 m to you, standing 3 m past the kerb,
+  in 13 of 16): it does not join.
+- **Two kinds join: the strong zombie and the evil cyborg.** Each skill a brain lacked was
+  trained on the body from the city zombie's own on the same recipe (two hours, two cores
+  each); the cyborg's walk from its own servo walk. A new kind joins if its brain does no
+  worse than the Quake-style zombie's, already in the horde, on falls and on its feet at the
+  end of the 48 shoves, on going from the idle to the walk and back, and at the kerb:
+
+  | brain | 48 shoves: falls | get-ups that stood | on its feet at 40 s | idle→walk, walk→idle (of 8) | kerb (of 16) |
+  |---|---|---|---|---|---|
+  | city zombie (`walk-16_15-kerb`) | 49 | 49 of 52 | 34 | 8, 6 | 10 |
+  | Quake-style zombie | 185 | 149 of 178 | 10 | 8, 0 | 0 |
+  | strong zombie | 44 | 43 of 50 | 38 | 8, 8 | 9 |
+  | evil cyborg | 112 | 98 of 115 | 32 | 7, 8 | 5 |
+
+  The strong zombie: idle (18 of 20 under its training's hand-overs), front get-up (20 of 20
+  from the capture's first frame), and `walk-16_15-kerb` from the city zombie's (kerb 9 of
+  16, its first walker 0; from the floor 14 of 20). The cyborg: idle (20 of 20 fresh),
+  get-ups from the back (20 of 20; 15 of 20 from a real fall) and the front (20 of 20 laid
+  in the capture's first frame; given a last round with half its starts from a real fall,
+  measured the same way it stood 16 of 20 against 14, and from the front in its brain 30 of
+  40 against 23 of 37; with it the row above, which before it was 99 falls, 82 of 103, 31),
+  and `walk-16_15-servo-kerb` (kerb 5 of 16, 0 before; 16 walking shoves 28 falls, 39
+  before; from the floor 7 of 20). Its 07_01 robot walk given the same round (with its heavy
+  gaits' rate penalty) came out at 1 of 16 at the kerb, 37 walking-shove falls (39 before),
+  walk to idle 4 of 8: not dealt. Its get-ups stood 80% of the time, the Quake-style
+  zombie's 84%, the city zombie's 94%. The strong zombie's run, from the city zombie's
+  run-kerb on the same knobs: 20 of 20 fresh, 18.33 m in 10 s (the strong zombie's row is
+  with it). The cyborg has no run of its own: its brain's run is its 07_01 walk at reach 1.0
+  (the game never asks a zombie to run). The six the horde starts with are two city zombies,
+  two Quake-style, one strong, one cyborg; of those that rise, half city zombies, a quarter
+  Quake-style (as D-29), an eighth each of the others. The cyborg is drawn in its model's
+  colours, not the zombies' grey-green (`OWN_COLOURS`): it is a machine. Legless, either
+  lies.
+- **The Quake-style zombie's other walk.** Its 12_01 walker (trained 2026-10-27, unused) in
+  its brain against its own walk: 16 walking shoves, 49 falls and on its feet at the end in
+  3, against 67 and 1; idle to walk 8 of 8 and walk to idle 0 of 8, both; up the kerb 0 of
+  16, as its own walk is (the Quake-style zombie has never taken hold there); 0.70 m/s
+  against 0.17. No worse on anything the game asks of it, so it is dealt to every other one.
+  Its 16_15 walker fell 61 times and is not.
+- **The other face-down get-ups** (CMU 139_16 and 139_17, trained 2026-10-29; the owner on
+  139_17: fast, "ok maybe for fast zombies, just not all zombies"): in the city zombie's
+  brain in 140_02's place, the 48 shoves came out 48 and 50 falls, up from the front in 14
+  of 18 and 15 of 19, against 49 falls and 21 of 21. Not dealt.
+- **The game deals walks.** A brain file may list `walks` beside `walk`; each zombie of the
+  kind is given the next of them in turn, its brain built with that walk, kept through a
+  cut. The horde's kinds are a table (`KINDS`: the model, how many of the first six, its
+  share of risers); with the city and Quake-style zombies alone it deals as D-29 did.
+  `PLAY_HORDE` (for a scene) lists the horde instead: `model[:walk][!part]` a place, `-` for
+  none.
+- **Lost limbs** (`brain_trials cuts`, eight cuts each 4 s into a walk, 30 s after):
+
+  | cut off | given now | metres the way it was sent (mean) | over 1 m | face down | on its feet at the end |
+  |---|---|---|---|---|---|
+  | left leg | the one-leg crawl | 7.85 | 8 of 8 | 94% | — |
+  | right leg | the one-leg crawl (trained without the left) | 0.24 | 0 of 8 | 80% | — |
+  | both legs | the legless crawl | 2.09 | 3 of 8 | 71% | — |
+  | right arm | its own skills, let go to get up | 0.79 | 4 of 8 | 35% | 0 of 8 (no get-up of 16 stood) |
+  | both arms | its own skills | 0.23 | 2 of 8 | 32% | 0 of 8 (none of 16) |
+  | right arm, never let go | its own skills, walking on | 7.59 | 8 of 8 | 28% | 0 of 8 (9 falls, 1 of 15 get-ups stood) |
+  | right arm | the one-arm crawl | 7.75 | 8 of 8 | 95% | — |
+  | left arm | the one-arm crawl (trained without the right) | 2.32 | 6 of 8 | 80% | — |
+  | both arms | the armless crawl | 8.02 | 8 of 8 | 93% | — |
+  | right leg | the one-leg crawl, mirrored | 7.05 | 8 of 8 | 85% | — |
+  | left arm | the one-arm crawl, mirrored | 7.51 | 8 of 8 | 94% | — |
+
+  So a city zombie that loses an arm now crawls on the one-arm or armless crawl, trained on
+  those cut bodies on 2026-10-30 and never used. A crawl trained without one side's limb now
+  drives the other side's cut as its mirror image (`learn::mirror_observation` and
+  `mirror_action`, `Brain::mirrored`): it reads what the body feels reflected left for right
+  and the body gets its decision reflected back; a position turns its X, a rotation its Y
+  and Z, a joint read in an arm's frame its X and Z (both arms' frames turn the same way). A
+  test poses a body and its mirror and finds each reads the other's observation reflected
+  (98 numbers within 0.002). Nothing is filtered: it is the same controller on the mirrored
+  body (D-08). In the town (tests): an arm off 5.32 m from you, it was 0.83 m from you 20 s
+  later; the right leg off 5.87 m from you, 1.10 m. The owner removed those crawls' lab
+  scenes on 2026-10-31; the in-game films are for his eye. Both legs off is as it was (3 of
+  8). Other kinds that lose a leg lie, as the Quake-style zombie did; one that loses an arm
+  lets go on its own skills, as before (not measured).
+- **For the owner to feel** (the lab page's Scenarios, filmed in the town by a new staging,
+  `zombie`: the first of the horde comes for you down its street, the camera beside it):
+  `horde-city-zombie-16_15`, the walk every city zombie walked until now, as the reference;
+  `horde-city-zombie-one-arm`, a city zombie that has lost its right arm crawling to you;
+  `horde-city-zombie-right-leg`, one without its right leg on the mirrored one-leg crawl;
+  `horde-lq-zombie-12_01`, the Quake-style zombie's second walk; `horde-city-zombie-12_01`
+  and `horde-city-zombie-104_02`, the city zombie's; `horde-city-zombie-strong`; and
+  `horde-evil-cyborg`, its servo walk in its own colours (the robot and servo walks are its
+  character: say which to keep).
+- **Trained** (2026-11-03, 00:37 to 10:57; six cores, two a run, two-hour rounds of 16 envs,
+  the trainer on the CPU; `train/runs/round1.sh` to `round5.sh`, gitignored): round 1, the
+  cyborg's back get-up and idle and the strong zombie's idle; round 2, the cyborg's front
+  get-up and the city zombie's 12_01 and own walks' kerb and hand-over round; round 3, the
+  cyborg's servo walk's round, the strong zombie's kerb walk and front get-up; round 4, the
+  cyborg's robot walk's round, the strong zombie's run, the own walk's second kerb round;
+  round 5, the cyborg's idle given the floor round and its front get-up half from real
+  falls, and 104_02 at reach 1.0 its kerb and hand-over round. Nothing is queued.
+- **Not yet.** The cyborg's idle after the floor round stood 12 of 20 under those knobs
+  (against 9) but in its brain did no better (100 falls, walk to idle 5 of 8 against 8): not
+  shipped. The city zombie's own walk at the kerb (0 of 16 after two rounds); 07_01 and its
+  other reaches never had the rounds. The cyborg: a run of its own, a side get-up, a crawl
+  (legless, it lies), the robot walks (07_01 robot after one round 1 of 16 at the kerb);
+  which of its robot and servo walks is its character is the owner's pick. The strong
+  zombie: a side get-up and a crawl; it looks like a city zombie. Both legs off: the legless
+  crawl (3 of 8 went over 1 m, D-15's parked work). Another kind losing an arm: not measured. The
+  Quake-style zombie: 0 of 16 at the kerb on either walk, no hand-over rounds. No zombie
+  runs in the game: whether some should is the owner's call.
+
 ## D-56 — A wall never holds you up; the wand's line catches what it cannot lift, and drags you (2026-11-03)
 
 The owner, asked about getting stuck partway up a wall (D-50's "Found, not changed"): "yes let's
@@ -2366,6 +2545,304 @@ Legs here: L1 to L4 its left side front to back (`lab::spider` legs 0 to 3), R1 
 - **Not yet**: a walk trained for missing legs; hurting it short of killing (a leg off is the
   only wound); the beam car's refused presses (D-51), which now cost the v4 jeep its side kill;
   a living spider's cut legs lie until it dies and goes (nothing else clears them).
+
+## D-58 — The wand's line is a rope that goes stiff reeling out; dragged, your feet slide (2026-11-03)
+
+The owner: "can we look into making the line like a rope instead of a fixed straight line? that
+would mess up the grav wand for lifting and the ground boost though, so i'm not sure". Lifting
+with the wand is its own code and is untouched. The rod's push is what launches you off the
+floor (the ground boost), and a rope cannot push; so three lines, measured side by side below.
+Shown them, the owner: "yes i love the idea of the rope that goes stiff when reeling it out!
+let's give that a try!" The hybrid is the game's line; `PLAY_LINE=rod` or `rope` gives a server
+the others. No new keys, no new HUD.
+
+- **The rope** pulls only when taut (stretched to its length), never pushes, and goes slack
+  nearer than its length: no force at all. Taut it pulls as the rod does (the same 6, 22 and
+  0.35), but only ever toward where it holds. It bends round the static world's corners: when
+  the world comes between its last bend (or where it holds) and your hand, the bend goes where
+  it first came between over your hand's last tick (ten halvings of that tick), 5 cm off the
+  face it met (`BEND_OFF`); it unbends when you go back past straight at that bend and nothing
+  is between. Its length runs along its bends, its pull along its last stretch; on a thing
+  (D-56) the pull back on the thing is along its first stretch. At most 8 bends; it does not
+  bend round things that move (a truck, the spider).
+- **The hybrid** is the rope, except while the wheel reels it out (and a quarter second after
+  the last notch out, `PUSH_TICKS`) on a line with no bends: then it pushes as the rod does.
+- **The snapshot** gains a section after the lines: each line's player, what it is, its length
+  and its bends, then that section's length, so a page that reads only as far as the lines
+  reads it as before. The page draws a line along its bends to where it holds, and a slack
+  rope's last stretch sagging (a parabola as long as what is left of it, lying on the ground
+  under you where it would go lower).
+- **Measured** (`grapple::in_game::kinds`; D-50's scenes south of the car lot, the same code
+  with only the server's setting changed):
+
+  | | rod | rope | hybrid |
+  |---|---|---|---|
+  | floor below, 10 notches out (1.62 to 7.62 m): feet at 1 s; at most, when | 5.87 m; 5.91 m at 1.23 s | 0.00 m: no launch | 5.95 m; 5.99 m at 1.07 s |
+  | the same: of 6 s, over 1 m up | 3.67 s | 0 s | 2.03 s |
+  | ceiling 7 m up, 6 notches in (5.39 to 1.79 m): feet 3 m up at | 0.50 s | 0.47 s | 0.47 s |
+  | the same: hanging after 4 s; up and down in its last second | 3.55 m; 0.02 m | 3.92 m; 0.54 m | 3.92 m; 0.54 m |
+  | then 6 notches out: feet 0.5 s on; slack, of 2 s | 0.46 m; 0.68 s | 2.25 m; 0.83 s | 0.62 m; 0.63 s |
+  | wall, 12 m up and 8 m along, reeled to 9.71 m: either side, last 5 s; turning back every; fastest | 6.11 m; 3.82 s; 5.64 m/s | 5.57 m; 3.80 s; 8.66 m/s | the rope's |
+  | the same, pumped with A and D: over the top at; fastest | 7.30 s; 13.15 m/s | 7.05 s; 15.12 m/s | the rope's |
+  | the cyber truck off to 60 km/h, you standing on its line: there in; stretched at most | 3.18 s; 0.27 m | 3.20 s; 0.27 m | 3.20 s; 0.27 m |
+  | the dually the same: at most | 56.3 km/h | 56.3 km/h | 56.3 km/h |
+
+  The rope pushes nothing, so the floor gives no launch; the hybrid launches as the rod does
+  (higher, 5.99 m against 5.91) but then lets you fall where the rod held you up on it (over
+  1 m up 2.03 s against 3.67). Reeled in, a rope overshoots into slack and falls back: still
+  bobbing 0.54 m after 4 s where the rod hangs still. Its swings start faster (the reel-in is not
+  held back on the slack side). Dragged behind a truck it is taut throughout: the same as the
+  rod, the line held, you on the ground at the truck's speed.
+- **Round a corner** (a building 10 by 10 m and 15 m high, the line latched on its north face
+  4 m from its west edge at hand height and given 14 m; walked west past the edge, south
+  behind the face, then back): the rod passes through the building, as it always has. The rope
+  and the hybrid each bent once, 0.050 m from the edge at hand height, went 76.3 degrees round
+  it (4.00 m of the 14.00 along the bend), and the snapshot carried the bend; walked back, each
+  unbent with you 2.00 m west of the edge and 0.18 m in front of the face (it lies straight
+  0.05 m in front), and had no bend after.
+- **The cost**: the look for what comes between, a ray from the last bend to your hand, 0.6 us
+  a tick with no bend, 0.6 to 0.7 us with one, and 9.6 to
+  10.0 us the tick it bends (ten halvings); a whole game tick in the same test ran 3,446 to
+  3,890 us. The rod looks for nothing.
+- **On a page** (headless Chromium against a server of this build with `PLAY_LINE=rope`, port
+  8094): a line taken on the auto shop's wall 19.01 m off, then 8 notches out to 23.81 m; the
+  page read it as a rope and its lengths from the snapshots, with no page errors, and drew it
+  drooping to the ground and back up to the wall. A bend was not seen on the page (the walk
+  there found nothing to bend round); its bytes are checked in the test above.
+- **The spider with a leg off** (D-57): the wand counts what came off and what is left
+  separately: a leg off is 100 kg (the wand lifts it), the spider left 1,900 kg (a line).
+- **Dragged, your feet slide** (D-56's "your feet brake the truck"; the owner: "i think
+  getting pulled by a truck means slight slow down, but not 96->57. maybe 5-10%"). On a line to
+  a thing, dragged over the ground faster than you run (8 m/s), the ground takes half your
+  weight's worth off your speed (`SLIDE`, 10 m/s² at the walk's 20) instead of the walk's
+  friction; slower, or on the world, the walk is as it was. D-56's 18 drives again with the
+  hybrid and the slide: the line held in all; the dually dragging you tops out at 88.1 km/h
+  (96.3 alone, 8.5% off), the cyber truck at 95.9 to 96.0 (101.0 alone, 5.0% off); to 60 the
+  dually took 5.3 to 5.6 s (5.0 alone), the cyber truck 2.5 to 2.6 (2.4). You went at the
+  truck's speed at the end within 0.1 km/h, but for running after one at 30 km/h with the rope
+  slack (1.8 and 3.3 km/h behind), on the ground 93 to 100% of the time it moved.
+- **For the owner to feel**: the hybrid (the floor still launches you, but then lets you fall
+  where the rod held you up on it); the rope's slack and its bob when you hang from it; going
+  round a building's corner on a line; a slack line drawn sagging; being dragged by a truck
+  now that it barely slows (`PLAY_LINE=rod` or `rope` to compare).
+- **Not yet.** A rope's bends round things that move; its stretch to where it holds bending
+  when the thing it holds moves behind something; the rope does not lose its bob (nothing
+  damps it when it goes slack); bends seen on a page.
+
+## D-59 — A wall jump: beside a wall, on the ground or in the air, a jump goes higher and away (2026-11-03)
+
+The owner: "let's add wall jump, if you are alongside a wall, even above ground, and hit jump,
+it should jump even higher (but away from the wall somewhat)".
+
+- **The rule** (`crates/play/src/footing.rs`). A press of jump (not jump held: the hop Space
+  held gives, D-26, is not a wall jump) with a wall beside you, on the ground or in the air,
+  sends you up at 9 m/s (`WALL_JUMP`; a jump is 6.8) and away from the wall at 4 m/s
+  (`WALL_PUSH`), at least: what you already have up or away is kept, not added to, so presses
+  do not stack. A wall is a face of the static world steeper than 50 degrees (the steep ground
+  D-56 counts as air), its face within 0.3 m of your side (`WALL_REACH`), found by 16 rays round
+  you at 0.5 and 1.3 m up, cast only on the tick you press. Cars, the spider and anything else
+  that moves are not walls. On the wand's line the walk's own rules hold: the line's lighter
+  fall and its pull act on the kick as on any speed.
+- **Measured** (the wall south of the car lot, as D-56's; your feet over the floor):
+
+  | | at most up | out from the wall then; landed |
+  |---|---|---|
+  | a jump in the open | 1.21 m | down at 0.70 s |
+  | beside the wall on the ground, its face 0.05 m from your side | 2.10 m | 1.85 m; 3.72 m out at 0.92 s |
+  | the same, 0.25 m from your side | 2.10 m | 2.05 m; 3.92 m out |
+  | the same, 0.35 m: out of reach, a plain jump | 1.21 m | |
+  | falling past 3 m up 0.05 m off it, pressed then | 5.04 m | 1.85 m; back at 3 m 3.72 m out |
+
+- **Climbing.** One wall, W held into it, jump pressed ten times a second for 5 s: at most
+  3.29 m up, and back on the floor between (the push takes you out of reach). An alley of two walls 2 m apart, the same without keys: up to the walls'
+  top, 30 m, in 5 s (29.99 m); 3 m apart, 16.54 m in 5 s. Between two walls it climbs for as
+  long as the walls go. A limit, proposed for the owner and not built: each wall jump before
+  you land again kicks up less than the last (say 0.7 of it), or at most two before you land.
+- **In the town.** At the warehouse dock's outside face (1.20 m high) from the truck court, W
+  held into it, one press: 2.10 m up but 1.36 m out, landing 1.81 m out on the court, not on
+  the dock (the kick is away from the wall). On the dock beside the warehouse's wall, W held,
+  ten presses a second for 5 s: at most 3.29 m over the dock, as the wall south of the lot.
+- **On the line.** On D-50's wall swing (the hybrid, the game's line), a press at 2 s took the
+  feet to 10.00 m in the next 2 s, against 2.40 m left alone: the kick goes up into the rope's
+  slack and the lighter fall carries it; the line held.
+- **For the owner to feel**: the height (2.10 m from the ground, a jump's 1.21) and the push
+  out (1.85 m by the top); that on the ground beside a building a press of jump is a wall jump,
+  higher and out into the street, not a hop along it (likely to get in the way walking along
+  buildings: say if it should be the air only); alleys climbed to the top; the reach (0.3 m).
+- **Not yet.** A limit on climbing between two walls (above: the owner's call). Jumping off
+  things that move.
+
+## D-61 — A zombie or a spider stuck 30 s while it hunts dies, whatever legs it has; idle, it lives (2026-11-03)
+
+The owner, asked about the spider that cannot stand on what D-57 leaves it: "let's make it so
+zombies or spiders who are stuck, or missing over half of their legs, haven't moved in 10s,
+die"; then "let's bump the stuck creatures rule from 10s to 30s" and "rework the leg rule: any
+leg missing for a zombie, and 4+ for spider"; and, told a spider four legs short that walks well
+died idle 30 s after its hunt: "idle spiders can just stay idle, so yea i guess only while
+hunting but motionless".
+
+- **The rule** (`play::stuck`, after every step; one hook in `step`, a field on `Game`): each
+  zombie and spider alive has a clock, where its middle (a zombie's pelvis, a spider's
+  cephalothorax) was when the clock started and when. The clock starts again whenever it is
+  after nobody, or its middle has gone 3 m (`MOVE`) across the ground from there. It runs while
+  it is after someone and more than 2 m (`NEAR`, its middle to their feet) from them: a zombie
+  its brain asked to walk, run or crawl toward a player in its reach (any kind: the rule reads
+  the brain, not the kind), a spider told to move. At 30 s (`STILL_FOR`) it dies its own death:
+  a zombie its motors off and its brain gone, as a headless one lies (remains 10 s on, the
+  sources making up the horde as before); a spider as a car kills it (D-51: limp, the splat, its
+  corpse 60 s, then a new one at least 60 m off, whole, D-57), at 0 km/h by nobody. Nothing new
+  on the page or the HUD.
+- **Short of legs is the same rule.** Only while hunting and motionless, the leg rule kept
+  nothing of its own: the same clock, the same 30 s and 3 m, the same 2 m (one short of legs at
+  you is attacking, not stuck) and the same grace getting up (a legless zombie is let fall to
+  crawl and lies at most 2.5 s first, by its brain's own limit). So there is one rule, whatever
+  a zombie or a spider has lost; what it has lost is only written beside each death
+  (`Verdict::maimed`).
+- **Getting up is not cut short.** A zombie down or getting up for less than 16 s (its brain's
+  first try: at most 4 s lying, then 12 s trying) does not die then; the first time it stands
+  again its clock starts again, once, so one that falls and stands again in one place still
+  dies.
+- **The distance, measured.** At 1 m a zombie walled off from you never died in 70 s: traced
+  (`walled_trace`), it walked into the wall, fell, got up and wandered along it, 1 to 2 m every
+  few seconds, and in 90 s (6 falls, 5 get-ups) stayed within about 3 m of where it first met
+  the wall. At 3 m it died at 45.7 s (42.7 s with D-55's horde merged).
+- **What dies** (play's `stuck` tests on master with D-55; the spider in D-38's hunt, 20 m from
+  a player standing in the town, its legs off at the hip as it stood there first, 75 s; the
+  zombies on the far floor, a player 8 m off, put back where they stood each time they were
+  bitten, 70 s; times from the start):
+
+  | | dies at | its middle went, while alive |
+  |---|---|---|
+  | spider without L1 L2 L3 (one side) | 30.0 s | 2.4 m |
+  | spider without L1 L2 R1 R2 (the front four) | 30.0 s | 1.1 m |
+  | spider without L1 to L4 | 30.0 s | 0.7 m |
+  | spider without five (L1 L2 L3 R1 R2) | 30.0 s | 0.1 m |
+  | spider without exactly four, every other (L1 L3 R2 R4) | lived: bit at 14.0 s, then stood with nobody left to hunt (it died there at 42.6 s under the leg rule before) | 20.0 m |
+  | zombie behind a wall 20 m across | 42.7 s | 3.3 m (4.2 at most) |
+  | zombie with no legs | 30.0 s | 0.8 m |
+  | zombie with one leg off | lived: crawled to you and bit 4 times | 9.3 m at most |
+  | zombie knocked flat, a sedan dropped on it | 28.25 s after the drop | 0.1 m |
+
+  Lived 70 s: a zombie that walks up to you and bites (4 times); one with nobody in its reach
+  (you 150 m off); one with no legs and nobody in its reach (it lay still); one shoved over (200
+  N·s at its chest), which got up and bit 3 times.
+- **The town, false positives** (measured before D-55's horde merged; play's `stuck_town_table`:
+  seed 1987, its horde of six and those that climb out after, the spider put 20 m from you; 180
+  s, so 150 s after the window first fills; each place run twice, live, and dry: nobody dies and
+  each that would have is watched 20 s on, "moved on" if it went 2 m or came within 2 m of
+  someone):
+
+  | where you are | live: deaths | dry: would have died | of those, moved on |
+  |---|---|---|---|
+  | standing at the start | none (you bitten 34 times, 32 by the spider) | none | |
+  | walking about the start | 4: zombies 13.7, 23.7 and 57.4 m from you, the spider 9.9 m | 10 (8 zombies, the spider twice) | 3: two zombies 19 m off each still 60 s in one place, a Quake-style one 61 m off |
+  | on a flat roof 6.6 m up | 5 zombies: 2 under the roof 7 m from you, 3 on the way 78, 32 and 38 m off | 7 zombies | 2: the two 78 and 32 m off |
+  | in the shop nearest the start | 3: the spider 13.2 m off outside, zombies 15.4 and 40.3 m off (you bitten 4 times in the shop) | 6 (the spider 3 times, zombies 3) | none |
+
+  The spider walking about: traced from 90 to 132 s it stood within 1.5 m of one place, told
+  full speed, facing you, a static upright 7.6 m tall and under 2 m across about 1 m beyond it
+  (`probe_town`): it walks straight at you, as every hunter here does, and the pole was in the
+  way. The two zombies under the roof are the ones the owner's rule kills for being out of reach
+  of you on a roof; the rest stood still 30 s on their way to you, five of them 30 m or more off
+  (what stopped each zombie was not looked into). Again on the roof with D-55's horde and the
+  rule as it is now: 5 deaths live, every one a zombie stopped on its way, 13.7 to 58.8 m from
+  you, none under the roof; dry, 8 would have died and 1 moved on (42.8 m off).
+- **Cost**: `stuck` 1.85 and 1.93 µs a tick on average, 32.2 and 175.6 µs at the most (the
+  standing and the shop runs alone of this work, the machine at a load of 18); on the roof
+  again, 3.61 and 4.33 µs on average, 128.1 and 3,369.1 at the most (two runs at once).
+- **For the owner to feel**: the 3 m in 30 s (a crawler going 2.4 m in 30 s dies); zombies and
+  the spider dying on their way to you, held by what stands between (they walk straight at you:
+  the spider by a pole); the corpses under a roof you stand on; a maimed spider or zombie
+  standing idle for good.
+- **Not yet**: finding a way round (nothing here does: what stands between it and you is what
+  kills it); counting progress toward you rather than ground covered; the rule for anything but
+  zombies and spiders.
+
+## D-63 — One city zombie in ten runs at you when it is close (2026-11-03)
+
+The owner, asked whether any zombie should ever run (D-55): "i think a random 10% city
+zombies should suddenly run at you when they are close."
+
+- **Who runs.** As each city zombie is made or rises, one draw on a stream of the seed's own
+  (`runner_rng`, so every other draw in the game is as it was) makes it a runner one time in
+  ten (`RUNNER_ONE_IN`). Of the first 1,000 city zombies drawn in the towns of seeds 1987, 7
+  and 2026: 119, 95 and 78 runners. No other kind runs: the Quake-style zombie, the strong
+  zombie and the cyborg are never drawn. `PLAY_HORDE` marks one with `*` for a scene.
+- **When.** A runner walks its walk like the rest until whoever it is after is within
+  `RUN_NEAR` = 8 m, then asks its brain for the run (`run-city-zombie-kerb`), which the brain
+  takes over from the stride as it hands over any gait, and snarls once (the page's own
+  snarl; nothing on the HUD). It keeps running while they are within `RUN_FAR` = 14 m and
+  drops back to its walk beyond. Down or getting up, it rises into what it was last asked.
+- **Measured in the town** (a zombie made 20 m up the street from you standing still, six
+  places across it, each of the city zombie's three walks, walking and as a runner; 40 s):
+
+  | walk | walker: s to take hold of you | runner: s | walking m/s | running m/s |
+  |---|---|---|---|---|
+  | 16_15 | 17.6 to 18.6 (5 of 6) | 15.7 to 19.7 (5 of 6) | 1.13 to 1.22 | 1.64 to 2.01 |
+  | 12_01 | 23.5 to 24.2 (4 of 6) | 19.9 to 20.7 (4 of 6) | 0.95 to 0.98 | 1.83 to 1.85 |
+  | 104_02 at reach 1.0 | 21.2 to 23.0 (4 of 6) | 17.6 to 19.1 (4 of 6) | 0.94 to 1.01 | 1.77 to 1.86 |
+
+  Those that did not take hold fell walking, before any charge, at 3 and 6 m across the
+  street (walkers and runners alike; the brain got them up 0 to 2 times in the 40 s). Of 19
+  charges (these and runners from 6 and 10 m) none fell running. From 6 m the 16_15 runner
+  took hold in 16.5 to 16.7 s, from 10 m in 15.1 to 15.7. The stuck rule (D-61) said nothing
+  of any of the 44 (it counts a zombie asked to run as after someone, and one running moves).
+- **The brain's hand-overs** (`brain_trials city-zombie walk=W switches=walk phases=32`: the
+  switch at 32 points of a second, a fall in the 10 s after): walk to run 31, 25 and 26 of 32
+  did not fall (16_15, 12_01, 104_02 at reach 1.0); run to walk 25 of 32 each.
+- **For the owner to feel:** `horde-city-zombie-runner`, a runner on the 16_15 walk breaking
+  into its run 8 m from you.
+- **Not yet:** a runner that falls breaking into its run lies a moment and gets up as any
+  zombie does; the 12_01 and 104_02 walkers fall at that switch more often (7 and 6 in 32) than the
+  16_15 (1). Running is the city zombie's run on every walk.
+
+## D-64 — Every car's lamps: the beam jeeps get theirs on their skin, the spots sit at the lamps (2026-11-03)
+
+The owner: "jeep4 missing headlights!", and "and all cars need headlights."
+
+- **What there was** (play's `every_car_has_its_lamps_and_its_spots_at_them`: the lamps the
+  server sends the page for the lot's one of each, and the page's `HEADLIGHTS` read out of
+  index.html, in the frame each car is posed by; before this change): the jeep, the v2, the
+  motorbike, the cyber truck and the dually had their spots within 0.018 to 0.049 m of a
+  headlamp; the sedan's and the police car's sat 0.126 m off theirs (below and ahead); the v4's
+  0.224 m behind its grille's lamps' place, inside its nose (its frame's middle is 0.25 m behind
+  the build's, so z 1.92 in the frame is 1.67 built, the grille at 1.88); the v3 had no spots;
+  neither beam jeep had a lamp; the dually had no tail lamps. Every Jolt car's lamps were
+  tagged to light while it is driven.
+- **The beam jeeps' lamps** (`gmat::beam::marks`): drawn on their skin and never simulated.
+  Each corner of a lamp is a mark, a point held at a fixed place across one of the body's
+  quads (bilinear in its four points, 12 mm off it along its normal), so a lamp moves, tilts
+  and crumples with the panel it is on; nothing meets the marks and the solver never sees
+  them (its points, beams and faces are as they were; the lamps are their own triangles,
+  `decals`, out of `faces`, which are what meets the world). Two round headlamps (eight
+  sides, 0.17 m across) at the grille's ends and two tail lamps (0.12 by 0.15 m) at the
+  tailgate's top corners, on both the v3 and the v4: 24 marks and 16 triangles a car. The
+  server sends their marks after its points (`BeamBody::drawn_points`), 183 points a
+  snapshot for the v3 and 193 for the v4, and one part per lamp colour (`lamp_head`,
+  `lamp_tail`), so the page draws two more meshes a beam car, unlit (no shadows, no normals
+  recomputed), as a sedan's four lamps are four. Into a wall at 50 km/h (gmat's
+  `the_beam_jeeps_lamps_ride_their_panels`) the v4's grille's corners went back -0.005 to
+  0.173 m and its headlamps 0.072 and 0.067 m; the v3's 0.153 to 0.381 m and 0.347 and
+  0.225 m.
+- **A beam car's lamps light by its object**: the page knows a beam car's lamps by the object
+  it is posed by (its `vehicles` entry's `chassis`), not a slot number, so a Jolt car added
+  after it cannot move which vehicle lights them.
+- **Fixed**: the spots of the sedan and the police car (now 0.028 to 0.029 m from their
+  lamps), the v4 (0.045) and the v3 (new, 0.049), each a few cm ahead of its headlamp's
+  middle; the dually's tail lamps, tall, on its bed sides' back ends (drawn by `dress`). The
+  test now holds every car's spots within 0.1 m of a headlamp and every car to its lamps.
+- **A headlamp torn off takes its spot**: the page lights a car's spot only while one of its
+  headlamps (as drawn, on whatever body carries it) is within 0.35 m of it beyond the lamp's
+  own size. A beam car's never come off.
+- **In the browser** (headless Chromium, the real page, against a test server; walked to
+  each car and got in with F): in the v4, the v3, the sedan and the dually, both headlamps
+  and both tail lamps lit, two spots on, each 0.047, 0.051, 0.050 and 0.030 m from a
+  headlamp's middle as drawn; no other car's lamps lit; in the sedan with one headlamp's
+  place moved 50 m off (as a torn-off lamp's), one spot on. With every driver gone, no car's
+  lamps lit. No page errors.
+- **Not yet**: a torn-off Jolt headlamp still glows while its car is driven (only its spot goes
+  out); a beam car's spots stay fixed in its frame while its nose crumples back under them;
+  four spots in all, as before, so with three cars driven the third's are dark.
 
 ## D-60 — The beam jeeps hold their line at speed: hubs braced square, every car's rear grip and brakes, a road tyre's grip across; the trucks sit lower (2026-11-03)
 

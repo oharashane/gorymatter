@@ -844,7 +844,7 @@ pub fn run(
 /// with the lost parts below it) falls free as a ragdoll of its own, the rest of its skeleton
 /// there but cut as a cut part is (no mesh, colliding with nothing, a hundredth the mass), so
 /// a leg keeps its knee. The recording carries on with the new bodies.
-fn cut(
+pub fn cut(
     world: &mut PhysicsWorld,
     rec: &mut Recorder,
     old: &Body,

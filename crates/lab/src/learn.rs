@@ -107,6 +107,92 @@ pub fn observe(
     obs
 }
 
+/// The part on the other side of the body: left for right and right for left; a part in the
+/// middle is its own.
+pub fn other_side(part: usize) -> usize {
+    match part {
+        h::UPPER_ARM_L => h::UPPER_ARM_R,
+        h::UPPER_ARM_R => h::UPPER_ARM_L,
+        h::FOREARM_L => h::FOREARM_R,
+        h::FOREARM_R => h::FOREARM_L,
+        h::THIGH_L => h::THIGH_R,
+        h::THIGH_R => h::THIGH_L,
+        h::SHIN_L => h::SHIN_R,
+        h::SHIN_R => h::SHIN_L,
+        h::FOOT_L => h::FOOT_R,
+        h::FOOT_R => h::FOOT_L,
+        p => p,
+    }
+}
+
+/// What `observe` would read of the body's mirror image, left for right (D-55: a policy
+/// trained on a body cut on one side drives the body cut on the other, reading the mirror of
+/// what it feels and acting the mirror of what it decides). Across the body's YZ plane a
+/// position or a velocity turns its X; a rotation or a spin keeps its X and turns its Y
+/// and Z; a joint whose parent is an arm reads in that arm's frame, and both arms' frames
+/// turn the same way (`bind_rotation`), so the other arm's is this one's mirror turned half
+/// round about Z: X and Z turn. The base observation only (`OBS_LEN`), as a targets-mode
+/// policy reads it.
+pub fn mirror_observation(obs: &[f32]) -> Vec<f32> {
+    fn polar(v: &mut [f32]) {
+        v[0] = -v[0];
+    }
+    fn axial(v: &mut [f32]) {
+        v[1] = -v[1];
+        v[2] = -v[2];
+    }
+    fn in_arm(v: &mut [f32]) {
+        v[0] = -v[0];
+        v[2] = -v[2];
+    }
+    let mut out = obs.to_vec();
+    polar(&mut out[0..3]);
+    polar(&mut out[3..6]);
+    axial(&mut out[6..9]);
+    for i in 1..h::PART_COUNT {
+        let to = 10 + 6 * (i - 1);
+        let from = 10 + 6 * (other_side(i) - 1);
+        out[to..to + 6].copy_from_slice(&obs[from..from + 6]);
+        let parent = h::PARTS[i].parent.expect("a part with a parent") as usize;
+        let turn = if h::PARTS[parent].along_x {
+            in_arm
+        } else {
+            axial
+        };
+        turn(&mut out[to..to + 3]);
+        turn(&mut out[to + 3..to + 6]);
+    }
+    // the feet, touching and how high, left then right
+    let feet = 10 + 6 * JOINTS;
+    out[feet..feet + 2].copy_from_slice(&obs[feet + 2..feet + 4]);
+    out[feet + 2..feet + 4].copy_from_slice(&obs[feet..feet + 2]);
+    // (the probes ahead read the same) and the wish across
+    let wish = feet + 4 + PROBES.len();
+    out[wish] = -obs[wish];
+    out
+}
+
+/// The mirror of an action, left for right (`mirror_observation`): each joint's targets
+/// are its other side's, a free joint's turns about Y and Z reversed (the two sides'
+/// bounds are each other's reversed, so the action's units turn with them), a hinge's as
+/// they are.
+pub fn mirror_action(action: &[f32]) -> Vec<f32> {
+    let mut out = action.to_vec();
+    for i in 1..h::PART_COUNT {
+        let (to, kind) = crate::motion::slot(i);
+        let (from, _) = crate::motion::slot(other_side(i));
+        match kind {
+            JointKind::Hinge { .. } => out[to] = action[from],
+            JointKind::Free { .. } => {
+                out[to] = action[from];
+                out[to + 1] = -action[from + 1];
+                out[to + 2] = -action[from + 2];
+            }
+        }
+    }
+    out
+}
+
 /// The desired world rotation of every part for `action`: the pelvis as it is, each child
 /// its parent's turned by the target the action asks of its joint.
 pub fn desired(state: &State, action: &[f32]) -> Vec<Quat> {
@@ -822,6 +908,41 @@ mod tests {
             head.x.abs() > 0.5 && head.y.abs() < 0.2,
             "the head out to the side: {head}"
         );
+    }
+
+    /// D-55: the mirror of a body posed by an action reads as the mirror of its observation,
+    /// and mirroring twice changes nothing.
+    #[test]
+    fn a_mirrored_pose_reads_as_the_mirrored_observation() {
+        let spec = h::default_spec();
+        // an asymmetric pose, every axis of every joint somewhere off its middle
+        let action: Vec<f32> = (0..ACT_LEN)
+            .map(|k| ((k as f32 * 0.37 + 0.11).sin() * 0.8).clamp(-0.9, 0.9))
+            .collect();
+        let mirrored = mirror_action(&action);
+        assert_eq!(mirror_action(&mirrored), action);
+        let read = |action: &[f32]| {
+            let mut world = crate::world::env_world().expect("a world");
+            let ground = crate::world::floor(&mut world).expect("a floor");
+            let settings = h::settings_for(&spec, 1.0, true);
+            let pose = grounded(&spec, Vec3::new(0.0, 0.05, 0.0), Quat::IDENTITY, action);
+            let body = h::spawn_posed(&mut world, spec.clone(), &settings, &pose).expect("a body");
+            let state = State::read(&world, &body);
+            observe(&world, &body, &state, &[ground], Vec3::new(0.6, 0.0, 0.8))
+        };
+        let a = read(&action);
+        let mut b = read(&mirrored);
+        // (the wish is the world's, not the body's: mirror it as the other body would see it)
+        let wish = 10 + 6 * JOINTS + 4 + PROBES.len();
+        b[wish] = -b[wish];
+        let m = mirror_observation(&a);
+        assert_eq!(mirror_observation(&m), a);
+        for (k, (x, y)) in m.iter().zip(&b).enumerate() {
+            assert!(
+                (x - y).abs() < 2e-3,
+                "observation {k}: {x} mirrored, {y} read"
+            );
+        }
     }
 
     /// The zero action is the bind pose at every joint; the extremes are the bounds.

@@ -454,8 +454,9 @@ pub struct Post {
     #[allow(dead_code)] // (its light's place is checked against it)
     pub head: Vec3,
     pub lit: Option<u8>,
-    /// Its boxes as drawn (x0, y0, z0, x1, y1, z1), the lamp's head among them.
-    pub boxes: Vec<[f32; 6]>,
+    /// Its boxes as drawn (their middles, half sizes and turns; the highway's arms turn with
+    /// its corners), the lamp's head last.
+    pub boxes: Vec<(Vec3, Vec3, Quat)>,
     /// Its lights, baked in the city until it falls.
     pub lights: Vec<usize>,
 }
@@ -491,20 +492,32 @@ pub fn take_props(c: &mut City) -> Props {
     };
     let mut posts_boxes = Vec::new();
     for p in &c.posts {
-        let boxes: Vec<[f32; 6]> = (p.made.parts.0..p.made.parts.1)
+        let aligned = |b: [f32; 6]| {
+            (
+                Vec3::new(b[0] + b[3], b[1] + b[4], b[2] + b[5]) / 2.0,
+                Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0,
+                Quat::IDENTITY,
+            )
+        };
+        let boxes: Vec<(Vec3, Vec3, Quat)> = (p.made.parts.0..p.made.parts.1)
             .filter_map(|i| match &c.parts[i] {
-                Part::Box { b, .. } => Some(*b),
+                Part::Box { b, .. } => Some(aligned(*b)),
+                Part::Rbox { c, h, q, .. } => Some((
+                    Vec3::from(*c),
+                    Vec3::from(*h),
+                    Quat::from_xyzw(q[0], q[1], q[2], q[3]),
+                )),
                 _ => None,
             })
             .chain(p.lit.map(|_| {
-                [
+                aligned([
                     p.head.x - 0.28,
                     p.head.y,
                     p.head.z - 0.28,
                     p.head.x + 0.28,
                     p.head.y + 0.14,
                     p.head.z + 0.28,
-                ]
+                ])
             }))
             .collect();
         posts_boxes.push(boxes);
@@ -1394,9 +1407,11 @@ impl Gen {
                 3.0,
             );
         }
-        // sodium lamps behind the barrier, their arms out over the road
+        // sodium lamps behind the barrier, their arms out over the road; posts a car knocks
+        // down, as the town's (D-29)
         for (a, _, n) in ring(h0, HW_WIDTH + foot + 1.0, 44.0, 44.0) {
             let y = self.c.road_y(a);
+            let start = self.mark();
             self.bx(
                 a.x - 0.12,
                 y,
@@ -1435,6 +1450,13 @@ impl Gen {
                     ..Lo::default()
                 },
             );
+            let made = self.marked(start);
+            self.c.posts.push(PostMark {
+                base: Vec3::new(a.x, y, a.z),
+                head: Vec3::new(head.x, y + 9.56, head.z),
+                lit: Some(STEADY),
+                made,
+            });
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -3257,7 +3279,9 @@ mod tests {
         );
         assert_eq!(props.cops.len(), 1);
         assert!(props.barrels.iter().all(|b| b.light.is_some()));
-        assert!(props.posts.iter().all(|p| p.boxes.len() >= 3));
+        // (a town's post: pole, arm and head; the highway's the same; a lamp on a pole in the
+        // outskirts, pole and head)
+        assert!(props.posts.iter().all(|p| p.boxes.len() >= 2));
         // every barrel and lit post still lights the city until it moves: its light's
         // place is where it stood
         for b in &props.barrels {

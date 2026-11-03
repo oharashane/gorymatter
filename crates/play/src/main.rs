@@ -12,13 +12,13 @@ mod beamtools;
 mod city;
 mod cyber;
 mod electric;
-#[cfg(test)]
 mod footing;
 mod grapple;
 mod grow;
 mod lot;
 mod shop;
 mod spider;
+mod stuck;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
@@ -238,6 +238,14 @@ const VOICE_REACH: f32 = 40.0;
 const GROAN_EVERY: (u64, u64) = (240, 600);
 const SNARL_NEAR: f32 = 7.0;
 const SNARL_AGAIN: u64 = 360;
+/// Runners (D-63; the owner, 2026-11-03: "i think a random 10% city zombies should suddenly
+/// run at you when they are close"): one city zombie in `RUNNER_ONE_IN`, drawn once as it is
+/// made or rises (`Game::runner_draw`), walks like the rest until whoever it is after is
+/// within `RUN_NEAR` m, then runs (its brain's run, taken up as the brain hands any gait over)
+/// with a snarl, and keeps running until they are more than `RUN_FAR` m off.
+const RUNNER_ONE_IN: u32 = 10;
+const RUN_NEAR: f32 = 8.0;
+const RUN_FAR: f32 = 14.0;
 /// A vehicle faster than `GIB_SPEED` m/s (30 km/h) that hits a zombie takes it apart (D-21).
 const GIB_SPEED: f32 = 30.0 / 3.6;
 /// A vehicle whose speed changes by more than `DENT_DV` m/s in a tick is dented,
@@ -310,8 +318,17 @@ const CLUTCH_SLIP: f32 = 0.5;
 /// Reverse goes in only below this speed, m/s.
 const REVERSE_BELOW: f32 = 2.0;
 /// A gear down goes in whatever the revs (D-47): the wheels can turn the engine past its
-/// redline, up to this share of it, where it blows at once.
+/// redline, up to this share of it, where it blows in `OVER_FOR` seconds.
 pub(crate) const OVER_REV: f32 = 1.5;
+/// At `OVER_REV` (two gears down from the red line) a fuse is lit: the engine blows this many
+/// seconds later, whatever the revs do meanwhile (the owner, 2026-11-03: "the double-downshift
+/// redline shouldn't be absolutely instant, it should be a few seconds", "i mean the
+/// double-downshift boom"; D-47 and D-49 had blown it at once). Timed by the strain alone, the
+/// revs fell back under `OVER_REV` within the first seconds and nothing blew: a sedan two down
+/// from third at the red line, never in 12 s.
+pub(crate) const OVER_FOR: f32 = 3.0;
+/// A strain at or over this is the lit fuse; it blows a whole unit later.
+pub(crate) const FUSE: f32 = 2.0;
 /// On its red line (from where the limiter starts easing the gas, `LIMITER_BAND` under it)
 /// or past it for `RED_FOR` seconds all told, an engine blows, in gear or out of it (D-49; the
 /// owner, 2026-11-02: "i'd rather it just be after a certain time, few seconds", then "more
@@ -460,6 +477,8 @@ enum Cmd {
     Leave { id: u32 },
 }
 
+/// How long without a step finishing before the server stops itself (ms; a step takes 5 to 16).
+const STUCK_MS: u64 = 10_000;
 /// A release no longer current, with nobody on it this many ticks, stops (D-33).
 const RETIRE_EMPTY: u64 = 3600;
 
@@ -512,8 +531,18 @@ fn paddle(
 /// One tick of an engine's strain (D-49) against its `redline`: `needle` the revs its dial
 /// shows, `road` the revs its speed turns the engine at through its gear (`None` out of
 /// gear). On its red line (and in gear the road near it, `RED_ROAD`) it fills in `RED_FOR`
-/// seconds; otherwise it empties in `STRAIN_COOL`. Whether it blows: full, or at `OVER_REV` (where Jolt holds it).
+/// seconds; otherwise it empties in `STRAIN_COOL`. At `OVER_REV` (where Jolt holds it) it lights
+/// a fuse (`FUSE`) that burns down in `OVER_FOR` whatever the revs. Whether it blows: full, or
+/// the fuse burnt.
 fn strained(strain: &mut f32, needle: f32, road: Option<f32>, redline: f32) -> bool {
+    if *strain >= FUSE {
+        *strain += DT / OVER_FOR;
+        return *strain >= FUSE + 1.0;
+    }
+    if needle.max(road.unwrap_or(0.0)) >= redline * (OVER_REV - 0.01) {
+        *strain = FUSE;
+        return false;
+    }
     let on = needle >= redline * (1.0 - gmat::vehicle::LIMITER_BAND)
         && road.is_none_or(|r| r >= redline * RED_ROAD);
     if on {
@@ -521,7 +550,7 @@ fn strained(strain: &mut f32, needle: f32, road: Option<f32>, redline: f32) -> b
     } else {
         *strain = (*strain - DT / STRAIN_COOL).max(0.0);
     }
-    *strain >= 1.0 || needle.max(road.unwrap_or(0.0)) >= redline * (OVER_REV - 0.01)
+    *strain >= 1.0
 }
 
 /// Where a body is, or the origin.
@@ -857,6 +886,8 @@ struct Game {
     players: Vec<Player>,
     next_id: u32,
     tick: u64,
+    /// What the gravity wand's line is (D-58: `PLAY_LINE`, the hybrid unless set).
+    line_kind: grapple::Kind,
     added: Vec<usize>,
     removed: Vec<usize>,
     ground: BodyId,
@@ -886,6 +917,9 @@ struct Game {
     noise: Vec<VehNoise>,
     /// For the zombies' voices: when each groans is not the same for all.
     rng: u32,
+    /// Which city zombies are runners (D-63), drawn from the seed on a stream of its own so
+    /// the rest of the game's draws are as they were.
+    runner_rng: u32,
     /// The connector wand's ropes and welds, and the next one's number.
     links: Vec<Link>,
     next_link: u32,
@@ -905,6 +939,8 @@ struct Game {
     lot: Vec<Option<lot::LotCar>>,
     /// The spiders (D-38).
     spiders: Vec<spider::Hunter>,
+    /// Who has not moved, for the rule that kills the stuck (D-61).
+    watch: stuck::Watch,
     /// The props that move (D-29): the fire barrels and the lamps' posts, the city's lights
     /// put out (by a post falling, or a barrel moving its fire away), and the barrels whose
     /// fire has gone out.
@@ -924,6 +960,9 @@ struct Game {
     sources: Vec<Vec3>,
     horde: usize,
     rise_at: u64,
+    /// Where a runner starts and stops charging (`RUN_NEAR`, `RUN_FAR`; a test varies them).
+    run_near: f32,
+    run_far: f32,
     next_source: usize,
 }
 
@@ -993,10 +1032,29 @@ struct PostState {
 }
 
 struct ZombieKit {
+    /// Its model (`bodies/<model>.gmbd`, `policies/<model>/brain.toml`).
+    model: String,
     skills: brain::Skills<&'static Policy>,
     side: Option<&'static brain::Side<'static>>,
     spec: Arc<h::Spec>,
     head_up: f32,
+    /// The walks a zombie of this kind may have (D-55), by name: the brain's `walk`, then its
+    /// `walks`; they are dealt out in turn (`next_walk`).
+    walks: Vec<(String, &'static Policy)>,
+    next_walk: usize,
+    /// Its parts' meshes in the table every welcome carries (a kind loaded by `kit_for`).
+    meshes: Vec<u32>,
+}
+
+impl ZombieKit {
+    /// Its skills with walk `walk` (an index into `walks`) in the walk's place.
+    fn skills_walking(&self, walk: usize) -> brain::Skills<&'static Policy> {
+        let mut skills = self.skills;
+        if let (Some(feet), Some((_, w))) = (skills.feet.as_mut(), self.walks.get(walk)) {
+            feet[1] = w;
+        }
+        skills
+    }
 }
 
 struct Zombie {
@@ -1015,8 +1073,11 @@ struct Zombie {
     /// Risen from a source: it hunts (`HUNT`). And the tick it died, 0 while it has not.
     hunts: bool,
     died: u64,
-    /// Which of the kits it is (D-29).
+    /// Which of the kits it is (D-29), and which of its kit's walks it walks (D-55).
     kind: usize,
+    walk: usize,
+    /// A runner: it charges whoever it is after inside `RUN_NEAR` m (D-63).
+    runner: bool,
 }
 
 /// A cut zombie's crawl policy, loaded once per model and kept.
@@ -1152,15 +1213,76 @@ fn seated(stand: &[f32]) -> Vec<f32> {
     pose
 }
 
+/// A `PLAY_HORDE` entry: its kind, its walk, the part it has lost, whether it is a runner.
+type HordeEntry = (usize, Option<usize>, Option<usize>, bool);
+
+/// The horde's kinds (D-29, D-55), the city zombie first: each model, how many of the six
+/// it starts as (`horde_kind`), and its share of those that rise from the sources
+/// (`riser_kind`). A kind whose brain does not load is left out. The strong zombie and the
+/// evil cyborg joined with D-55, each measured against the kinds already in it.
+const KINDS: [(&str, usize, u64); 4] = [
+    ("city-zombie", 2, 4),
+    ("lq-zombie", 2, 2),
+    ("city-zombie-strong", 1, 1),
+    ("evil-cyborg", 1, 1),
+];
+
+/// The kinds drawn in their model's own colours, not the zombies' grey-green (D-21): the
+/// evil cyborg is a machine (D-55).
+const OWN_COLOURS: [&str; 1] = ["evil-cyborg"];
+
+/// The kind of the horde's `i`th zombie: the kinds loaded, by `KINDS`, spread through the
+/// six (the city zombie's in the gaps); all city zombies when it is the only one.
+fn horde_kind(kits: &[ZombieKit], i: usize) -> usize {
+    let mut slots: Vec<usize> = Vec::new();
+    for (k, kit) in kits.iter().enumerate().skip(1) {
+        let n = KINDS.iter().find(|e| e.0 == kit.model).map_or(0, |e| e.1);
+        slots.extend(std::iter::repeat_n(k, n));
+    }
+    // (the others at the third and sixth places, then the fifth and second; D-29 had the
+    // Quake-style zombie third and sixth, D-55 the strong zombie fifth and the cyborg second)
+    const PLACES: [usize; 5] = [2, 5, 4, 1, 3];
+    PLACES
+        .iter()
+        .position(|&p| p == i)
+        .and_then(|j| slots.get(j).copied())
+        .unwrap_or(0)
+}
+
+/// The kind of a zombie rising from a source, by `KINDS`' shares of those loaded, drawn by
+/// `r` (a quarter the Quake-style one, as D-29 had it).
+fn riser_kind(kits: &[ZombieKit], r: u64) -> usize {
+    let share = |kit: &ZombieKit| KINDS.iter().find(|e| e.0 == kit.model).map_or(0, |e| e.2);
+    let total: u64 = kits.iter().map(share).sum();
+    if total == 0 {
+        return 0;
+    }
+    // (the others' shares first, so a draw of 0 is the second kind's, as it was)
+    let mut pick = r % total;
+    for (k, kit) in kits.iter().enumerate().skip(1) {
+        if pick < share(kit) {
+            return k;
+        }
+        pick -= share(kit);
+    }
+    0
+}
+
 fn zombie_kit(root: &Path, model: &str) -> Result<ZombieKit, Box<dyn std::error::Error>> {
-    let (_, paths) = brain::load(root, model)?;
+    let (file, paths) = brain::load(root, model)?;
     let mut loaded: HashMap<PathBuf, &'static Policy> = HashMap::new();
+    let walk_paths: Vec<PathBuf> = file
+        .walks
+        .iter()
+        .map(|w| root.join(gmat::scenario::policy_path(model, w)))
+        .collect();
     let all: Vec<PathBuf> = paths
         .feet
         .iter()
         .flatten()
         .chain(&paths.side)
         .chain(&paths.crawl)
+        .chain(&walk_paths)
         .cloned()
         .collect();
     for p in all {
@@ -1170,6 +1292,18 @@ fn zombie_kit(root: &Path, model: &str) -> Result<ZombieKit, Box<dyn std::error:
         }
     }
     let skills = paths.map(|p| loaded[&p]);
+    let walks = file
+        .walk
+        .iter()
+        .cloned()
+        .zip(skills.feet.map(|f| f[1]))
+        .chain(
+            file.walks
+                .iter()
+                .cloned()
+                .zip(walk_paths.iter().map(|p| loaded[p])),
+        )
+        .collect();
     let side = match (skills.side, skills.feet) {
         (Some(s), Some(f)) => Some(&*Box::leak(Box::new(brain::Side::new(s, f[3], f[4])?))),
         _ => None,
@@ -1177,10 +1311,14 @@ fn zombie_kit(root: &Path, model: &str) -> Result<ZombieKit, Box<dyn std::error:
     let spec = h::Spec::from_name(&format!("bodies/{model}.gmbd"))?;
     let head_up = spec.parts[h::HEAD].centre.y + spec.pelvis_height;
     Ok(ZombieKit {
+        model: model.to_string(),
         skills,
         side,
         spec,
         head_up,
+        walks,
+        next_walk: 0,
+        meshes: Vec::new(),
     })
 }
 
@@ -1341,6 +1479,7 @@ impl Game {
             players: Vec::new(),
             next_id: 1,
             tick: 0,
+            line_kind: grapple::Kind::from_env(),
             added: Vec::new(),
             removed: Vec::new(),
             ground,
@@ -1356,6 +1495,7 @@ impl Game {
             heard: Vec::new(),
             noise: Vec::new(),
             rng: seed ^ 0x2545_f491,
+            runner_rng: (seed ^ 0x6a09_e667).max(1),
             links: Vec::new(),
             next_link: 1,
             thrown_fast: Vec::new(),
@@ -1367,6 +1507,7 @@ impl Game {
             built_beams: Vec::new(),
             lot: Vec::new(),
             spiders: Vec::new(),
+            watch: stuck::Watch::default(),
             barrels: Vec::new(),
             posts: Vec::new(),
             demo_kick: 0,
@@ -1378,6 +1519,8 @@ impl Game {
             sources: Vec::new(),
             horde: 0,
             rise_at: 0,
+            run_near: RUN_NEAR,
+            run_far: RUN_FAR,
             next_source: 0,
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
@@ -1412,21 +1555,20 @@ impl Game {
         // its foot by a mount that gives
         for post in &props.posts {
             let origin = post.base + Vec3::Y * 0.01;
-            let shapes: Vec<(Shape, Vec3, Vec3)> = post
+            let shapes: Vec<(Shape, Vec3, Vec3, Quat)> = post
                 .boxes
                 .iter()
-                .map(|b| {
-                    let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
-                    let c = Vec3::new(b[0] + b[3], b[1] + b[4], b[2] + b[5]) / 2.0 - origin;
-                    Shape::new_box(half.max(Vec3::splat(0.02)).into()).map(|s| (s, c, half))
+                .map(|&(c, half, q)| {
+                    Shape::new_box(half.max(Vec3::splat(0.02)).into())
+                        .map(|s| (s, c - origin, half, q))
                 })
                 .collect::<Result<_, _>>()?;
             let children: Vec<oxijolt::CompoundChild> = shapes
                 .iter()
-                .map(|(s, c, _)| oxijolt::CompoundChild {
+                .map(|(s, c, _, q)| oxijolt::CompoundChild {
                     shape: s,
                     position: (*c).into(),
-                    rotation: Quat::IDENTITY.into(),
+                    rotation: (*q).into(),
                     user_data: 0,
                 })
                 .collect();
@@ -1450,11 +1592,11 @@ impl Game {
             let vis: Vec<Vis> = shapes
                 .iter()
                 .enumerate()
-                .map(|(i, (_, c, half))| Vis {
+                .map(|(i, (_, c, half, q))| Vis {
                     kind: "box",
                     dims: (*half).into(),
                     at: *c,
-                    rot: Quat::IDENTITY,
+                    rot: *q,
                     colour: match (head == Some(i), post.lit) {
                         (true, Some(ch)) => {
                             json!({"lamppost": ch, "lights": post.lights, "glow": "#ffd9a0"})
@@ -1611,15 +1753,11 @@ impl Game {
         game.place_wand()?;
         // The horde: city zombies up the street from where you start.
         game.kits.push(zombie_kit(root, "city-zombie")?);
-        // the Quake-style zombie too, if its skills load (D-29); its meshes in every welcome
-        match zombie_kit(root, "lq-zombie") {
-            Ok(k) => {
-                for i in 0..h::PART_COUNT {
-                    game.zrec.mesh_index(&k.spec, i);
-                }
-                game.kits.push(k);
+        // the other kinds too, if their skills load (`KINDS`); their meshes in every welcome
+        for &(model, ..) in &KINDS[1..] {
+            if let Err(e) = game.kit_for(root, model) {
+                eprintln!("play: no {model} zombie: {e}");
             }
-            Err(e) => eprintln!("play: no Quake-style zombie: {e}"),
         }
         // the players' body, its meshes in the table every welcome carries
         let spec = h::Spec::from_name("bodies/lq-player.gmbd")?;
@@ -1679,6 +1817,20 @@ impl Game {
             strides,
         });
         let (sx, sz) = (game.city.streets[1], game.city.streets[1]);
+        // (`PLAY_HORDE`, for a scene: the horde as listed instead, `model` or `model:walk`
+        // each, a walk named being given to that kind for the run, `!part` after it for one
+        // that has lost that part (and what hangs from it) as it starts, `*` at the end for a
+        // runner (D-63; a listed one is a runner only so), `-` for none at that place, D-55)
+        let listed: Vec<Option<HordeEntry>> = match std::env::var("PLAY_HORDE") {
+            Ok(list) => list
+                .split(',')
+                .map(|e| match e.trim() {
+                    "-" | "" => Ok(None),
+                    e => game.horde_entry(root, e).map(Some),
+                })
+                .collect::<Result<_, _>>()?,
+            Err(_) => Vec::new(),
+        };
         for (i, (dx, dz)) in [
             (-3.0, 55.0),
             (2.0, 62.0),
@@ -1690,15 +1842,49 @@ impl Game {
         .into_iter()
         .enumerate()
         {
-            // (two of the six the Quake-style zombie, D-29)
-            let kind = if i % 3 == 2 { game.kits.len() - 1 } else { 0 };
-            game.spawn_zombie_of(
-                kind,
-                Vec3::new(sx + dx, 0.0, sz + dz),
-                std::f32::consts::PI + i as f32 * 0.4,
-            )?;
+            let (kind, walk, cut, runner) = if listed.is_empty() {
+                (horde_kind(&game.kits, i), None, None, None)
+            } else if let Some(&e) = listed.get(i) {
+                match e {
+                    Some((k, w, c, r)) => (k, w, c, Some(r)),
+                    None => continue,
+                }
+            } else {
+                break;
+            };
+            if let Some(w) = walk {
+                game.kits[kind].next_walk = w;
+            }
+            let feet = Vec3::new(sx + dx, 0.0, sz + dz);
+            game.spawn_zombie_of(kind, feet, std::f32::consts::PI + i as f32 * 0.4)?;
+            if let (Some(r), Some(z)) = (runner, game.zombies.last_mut()) {
+                z.runner = r;
+            }
+            if let Some(part) = cut {
+                game.cut_zombie(game.zombies.len() - 1, part)?;
+            }
+            println!(
+                "play: a zombie ({} on {}{}) at ({:.1}, 0.00, {:.1})",
+                game.kits[kind].model,
+                game.zombies
+                    .last()
+                    .and_then(|z| game.kits[kind].walks.get(z.walk))
+                    .map_or("?", |w| w.0.as_str()),
+                if game.zombies.last().is_some_and(|z| z.runner) {
+                    ", a runner"
+                } else {
+                    ""
+                },
+                feet.x,
+                feet.z
+            );
         }
-        game.horde = game.zombies.len();
+        // (those that started crawling, `PLAY_HORDE`'s `!part`, are not replaced by risers)
+        game.horde = game
+            .zombies
+            .iter()
+            .filter(|z| z.brain.as_ref().is_some_and(|b| b.want != Gait::Crawl))
+            .count();
         // the sources: up the horde's street past it, and down the cross street west of the
         // start; each moved along its road to where no car stands within 6 m
         let cars: Vec<Vec3> = game
@@ -1823,6 +2009,59 @@ impl Game {
         Ok(())
     }
 
+    /// The kit of `model`, loaded (its meshes in every welcome) if it is not yet.
+    fn kit_for(&mut self, root: &Path, model: &str) -> Result<usize, Box<dyn std::error::Error>> {
+        if let Some(k) = self.kits.iter().position(|k| k.model == model) {
+            return Ok(k);
+        }
+        let mut k = zombie_kit(root, model)?;
+        k.meshes = (0..h::PART_COUNT)
+            .filter_map(|i| self.zrec.mesh_index(&k.spec, i))
+            .collect();
+        self.kits.push(k);
+        Ok(self.kits.len() - 1)
+    }
+
+    /// One of `PLAY_HORDE`'s entries, `model[:walk][!part][*]`: its kind, the walk (an index
+    /// into its kit's walks, the policy added for the run when it is not one of them), the
+    /// part it has lost, and whether it is a runner.
+    fn horde_entry(
+        &mut self,
+        root: &Path,
+        entry: &str,
+    ) -> Result<HordeEntry, Box<dyn std::error::Error>> {
+        let (entry, runner) = match entry.strip_suffix('*') {
+            Some(e) => (e, true),
+            None => (entry, false),
+        };
+        let (entry, cut) = match entry.split_once('!') {
+            Some((e, part)) => {
+                let i = h::PARTS
+                    .iter()
+                    .position(|p| p.name == part)
+                    .ok_or(format!("PLAY_HORDE: no part {part}"))?;
+                (e, Some(i))
+            }
+            None => (entry, None),
+        };
+        let (model, walk) = match entry.split_once(':') {
+            Some((m, w)) => (m, Some(w)),
+            None => (entry, None),
+        };
+        let kind = self.kit_for(root, model)?;
+        let Some(walk) = walk else {
+            return Ok((kind, None, cut, runner));
+        };
+        let kit = &mut self.kits[kind];
+        if let Some(i) = kit.walks.iter().position(|w| w.0 == walk) {
+            return Ok((kind, Some(i), cut, runner));
+        }
+        let path = root.join(gmat::scenario::policy_path(model, walk));
+        let policy: &'static Policy = Box::leak(Box::new(Policy::load(&path)?));
+        kit.walks.push((walk.to_string(), policy));
+        Ok((kind, Some(kit.walks.len() - 1), cut, runner))
+    }
+
     #[cfg(test)]
     fn spawn_zombie(&mut self, feet: Vec3, yaw: f32) -> Result<(), Box<dyn std::error::Error>> {
         self.spawn_zombie_of(0, feet, yaw)
@@ -1835,8 +2074,15 @@ impl Game {
         feet: Vec3,
         yaw: f32,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let kit = self.kits.get(kind).ok_or("no zombie kit")?;
-        let (spec, skills, side) = (kit.spec.clone(), kit.skills, kit.side);
+        let runner = self
+            .kits
+            .get(kind)
+            .is_some_and(|k| k.model == "city-zombie")
+            && self.runner_draw();
+        let kit = self.kits.get_mut(kind).ok_or("no zombie kit")?;
+        let walk = kit.next_walk % kit.walks.len().max(1);
+        kit.next_walk += 1;
+        let (spec, skills, side) = (kit.spec.clone(), kit.skills_walking(walk), kit.side);
         let settings = h::settings_for(&spec, 1.0, true);
         let body = h::spawn_with(&mut self.world, spec, &settings, feet, yaw)?;
         let before = self.zrec.tracked().len();
@@ -1877,8 +2123,20 @@ impl Game {
             hunts: false,
             died: 0,
             kind,
+            walk,
+            runner,
         });
         Ok(())
+    }
+
+    /// Whether the next city zombie made is a runner: one in `RUNNER_ONE_IN`, from the seed
+    /// (D-63).
+    fn runner_draw(&mut self) -> bool {
+        let r = &mut self.runner_rng;
+        *r ^= *r << 13;
+        *r ^= *r >> 17;
+        *r ^= *r << 5;
+        *r % RUNNER_ONE_IN == 0
     }
 
     /// A zombie climbs out of a source, if fewer stand than the horde began with (see
@@ -1935,11 +2193,7 @@ impl Game {
             self.rng ^= self.rng << 13;
             self.rng ^= self.rng >> 17;
             self.rng ^= self.rng << 5;
-            let kind = if self.kits.len() > 1 && self.rng % 4 == 0 {
-                1
-            } else {
-                0
-            };
+            let kind = riser_kind(&self.kits, self.rng as u64);
             match self.spawn_zombie_of(kind, at, yaw) {
                 Ok(()) => {
                     if let Some(z) = self.zombies.last_mut() {
@@ -2192,7 +2446,16 @@ impl Game {
                 match near {
                     Some(d) if d.length() < reach && d.length() > 0.5 => {
                         br.wish = d.normalize();
-                        br.ask(Gait::Walk);
+                        // a runner charges inside `RUN_NEAR` m and keeps on to `RUN_FAR` (D-63)
+                        let gap = d.length();
+                        let charge = z.runner
+                            && (gap < self.run_near
+                                || (br.want == Gait::Run && gap < self.run_far));
+                        if charge && br.want != Gait::Run && !z.body.spec.parts[h::HEAD].cut {
+                            z.snarled = self.tick;
+                            voices.push(("snarl", state.pos[h::HEAD]));
+                        }
+                        br.ask(if charge { Gait::Run } else { Gait::Walk });
                     }
                     _ => {
                         br.ask(Gait::Idle);
@@ -2704,6 +2967,57 @@ impl Game {
 
     /// Vehicle `slot` blows up (D-30): whoever drives it dies, its loose panels fly, its
     /// engine is dead, it burns.
+    /// A lit fuse (`OVER_FOR`) burns down with nobody at the wheel too: getting out does not
+    /// save the engine, it only gets you away from the blast.
+    fn burn_fuses(&mut self) {
+        for slot in 0..self.vehs.len() {
+            let v = &self.vehs[slot];
+            if v.strain < FUSE
+                || v.burning
+                || self
+                    .players
+                    .iter()
+                    .any(|p| p.mode == Mode::Drive { veh: slot })
+            {
+                continue;
+            }
+            self.vehs[slot].strain += DT / OVER_FOR;
+            if self.vehs[slot].strain >= FUSE + 1.0 {
+                println!(
+                    "play: a {}'s engine blew, its fuse burnt",
+                    self.vehs[slot].model
+                );
+                let at = at_of(&self.world, self.vehs[slot].built.chassis);
+                self.event("blown", at, json!({"fuse": true}));
+                self.blow_up_vehicle(slot, None);
+            }
+        }
+        for car in 0..self.beams.len() {
+            let c = &mut self.beams[car];
+            if c.strain < FUSE || c.body.blown || c.driver.is_some() {
+                continue;
+            }
+            c.strain += DT / OVER_FOR;
+            if c.strain < FUSE + 1.0 {
+                continue;
+            }
+            c.body.blown = true;
+            let b = &c.body;
+            let at = if b.engine_nodes.is_empty() {
+                b.frame().0
+            } else {
+                b.engine_nodes
+                    .iter()
+                    .map(|&i| b.nodes[i as usize].x)
+                    .sum::<Vec3>()
+                    / b.engine_nodes.len() as f32
+            };
+            println!("play: a {}'s engine blew, its fuse burnt", c.model);
+            self.event("blown", at, json!({"fuse": true}));
+            self.explode(at, CAR_BOOM, None);
+        }
+    }
+
     fn blow_up_vehicle(&mut self, slot: usize, by: Option<u32>) {
         if self.vehs[slot].burning {
             return;
@@ -3545,11 +3859,20 @@ impl Game {
             .collect();
         // The zombies' part meshes, low-poly, flat-shaded: positions, colours (0 to 1), faces.
         // (the players' body's meshes are drawn in their own colours, not a zombie's)
+        // (and the kinds drawn in their model's own colours, `OWN_COLOURS`)
         let human: Vec<u32> = self
             .pkit
             .as_ref()
-            .map(|k| k.meshes.iter().flatten().copied().collect())
-            .unwrap_or_default();
+            .map(|k| k.meshes.iter().flatten().copied().collect::<Vec<u32>>())
+            .unwrap_or_default()
+            .into_iter()
+            .chain(
+                self.kits
+                    .iter()
+                    .filter(|k| OWN_COLOURS.contains(&k.model.as_str()))
+                    .flat_map(|k| k.meshes.iter().copied()),
+            )
+            .collect();
         let meshes: Vec<Value> = (0..self.zrec.mesh_count())
             .filter_map(|i| self.zrec.mesh(i).map(|m| (i, m)))
             .map(|(i, m)| {
@@ -4055,6 +4378,8 @@ impl Game {
         }
         self.run_over();
         self.spider_hits();
+        self.burn_fuses();
+        self.stuck();
         self.barrel_bursts();
         self.sheet_demo();
         self.beam_demo();
@@ -4081,6 +4406,8 @@ impl Game {
     fn walk(&mut self, k: usize) {
         // (the wand's line on a thing goes where it goes, D-56)
         self.follow_line(k);
+        // (a wall beside you as you press jump: a wall jump, D-59)
+        let wall = self.wall_kick(k);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
@@ -4141,7 +4468,12 @@ impl Game {
                     } else {
                         STOP_SPEED
                     };
-                    let drop = speed.max(stop) * FRICTION * DT;
+                    let mut drop = speed.max(stop) * FRICTION * DT;
+                    // (dragged by a thing on the wand's line faster than you run, your feet
+                    // slide, D-58)
+                    if let Some(slide) = grapple::sliding(p.line, speed, RUN, PLAYER_GRAVITY, DT) {
+                        drop = slide;
+                    }
                     h *= (speed - drop).max(0.0) / speed;
                 }
             }
@@ -4175,6 +4507,9 @@ impl Game {
                 PLAYER_GRAVITY
             };
             vel.y -= fall * DT;
+        }
+        if let Some(n) = wall {
+            vel = footing::kick(vel, n);
         }
         p.jumps = input.jump;
         // the gravity wand's line (D-50): the wheel reels it as it reels a held thing; a rod
@@ -5746,8 +6081,11 @@ impl Game {
     }
 
     /// Cuts off part `part` of zombie `z` and what hangs from it. A head off kills it; a leg
-    /// off makes it a crawler (the one-leg or legless crawl policy); an arm off leaves it
-    /// walking on its skills. Undead, it lives without limbs (D-19).
+    /// off makes it a crawler (the one-leg or legless crawl policy); an arm off too, on the
+    /// one-arm or armless crawl (D-55: let go on its own skills, a city zombie that lost an
+    /// arm got up from none of 32 tries, `brain_trials cuts`); a crawl trained without one
+    /// side's limb drives the other side's cut mirrored. Undead, it lives without limbs
+    /// (D-19).
     fn cut_zombie(&mut self, z: usize, part: usize) -> Result<(), Box<dyn std::error::Error>> {
         if matches!(part, h::PELVIS | h::ABDOMEN | h::CHEST) {
             return Ok(());
@@ -5800,13 +6138,21 @@ impl Game {
         let gone = |a: usize| body.spec.parts[a].cut;
         let left = gone(h::THIGH_L) || gone(h::SHIN_L) || gone(h::FOOT_L);
         let right = gone(h::THIGH_R) || gone(h::SHIN_R) || gone(h::FOOT_R);
+        let arm_l = gone(h::UPPER_ARM_L) || gone(h::FOREARM_L);
+        let arm_r = gone(h::UPPER_ARM_R) || gone(h::FOREARM_R);
         let wish = self.zombies[z].brain.as_ref().map_or(Vec3::Z, |b| b.wish);
         let brain = if part == h::HEAD {
             println!("play: a zombie lost its head");
             None
-        } else if (left || right) && self.zombies[z].kind != 0 {
-            // (the Quake-style zombie has no crawl trained: legless, it lies)
-            println!("play: a Quake-style zombie lost a leg and lies");
+        } else if (left || right)
+            && self
+                .kits
+                .get(self.zombies[z].kind)
+                .is_none_or(|k| k.model != "city-zombie")
+        {
+            // (only the city zombie has crawls trained, on its own cut bodies: any other
+            // kind, legless, lies)
+            println!("play: a zombie that cannot crawl lost a leg and lies");
             None
         } else if left || right {
             let crawl = crawl_policy(if left && right {
@@ -5820,10 +6166,35 @@ impl Game {
                 crawl: Some(crawl),
             };
             println!("play: a zombie lost a leg and crawls");
-            Some(brain::Brain::new(skills, None, Gait::Crawl, wish))
+            let b = brain::Brain::new(skills, None, Gait::Crawl, wish);
+            // (the one-leg crawl was trained without the left leg: without the right it
+            // drives the mirror image, D-55)
+            Some(if right && !left { b.mirrored() } else { b })
+        } else if (arm_l || arm_r)
+            && self
+                .kits
+                .get(self.zombies[z].kind)
+                .is_some_and(|k| k.model == "city-zombie")
+        {
+            // (each crawl was trained on its own cut body: the one arm's without the right
+            // arm, so without the left it drives the mirror image, D-55)
+            let crawl = crawl_policy(if arm_l && arm_r {
+                "city-zombie-no-arms"
+            } else {
+                "city-zombie-one-arm"
+            })?;
+            let skills = brain::Skills {
+                feet: None,
+                side: None,
+                crawl: Some(crawl),
+            };
+            println!("play: a zombie lost an arm and crawls");
+            let b = brain::Brain::new(skills, None, Gait::Crawl, wish);
+            Some(if arm_l && !arm_r { b.mirrored() } else { b })
         } else {
             let kit = self.kits.get(self.zombies[z].kind).ok_or("no zombie kit")?;
-            let mut b = brain::Brain::new(kit.skills, kit.side, Gait::Idle, wish);
+            let skills = kit.skills_walking(self.zombies[z].walk);
+            let mut b = brain::Brain::new(skills, kit.side, Gait::Idle, wish);
             b.down();
             println!("play: a zombie lost an arm");
             Some(b)
@@ -5996,8 +6367,9 @@ impl Game {
         // line for too long, it explodes"), it blows
         if strained(&mut v.strain, rpm, (v.gear != 0).then_some(road), redline) {
             println!("play: a {}'s engine blew, over-revved", v.model);
+            let fuse = v.strain >= FUSE;
             let at = at_of(&self.world, v.built.chassis);
-            self.event("blown", at, json!({"by": id}));
+            self.event("blown", at, json!({"by": id, "fuse": fuse}));
             self.blow_up_vehicle(slot, Some(id));
             return;
         }
@@ -6597,7 +6969,7 @@ impl Game {
             let pts = match (o.sheet, o.mesh) {
                 _ if !o.alive => None,
                 (Some((slot, k)), _) => self.sheet_pose(slot, k).map(|(_, p)| p),
-                (None, Some(car)) => self.beams.get(car).map(|c| c.body.local_points()),
+                (None, Some(car)) => self.beams.get(car).map(|c| c.body.drawn_points()),
                 _ => None,
             };
             let Some(pts) = pts else {
@@ -6645,6 +7017,8 @@ impl Game {
                 out.extend(f.to_le_bytes());
             }
         }
+        // what each line is and where it bends (D-58), its length last
+        out.extend(self.line_shapes());
         out
     }
 
@@ -6885,6 +7259,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut next = Instant::now();
     let mut stepping = Duration::ZERO;
     let dt = Duration::from_secs_f32(DT);
+    // A step that never ends ends the server, which its unit then starts again (Restart=
+    // on-failure, 3 s): the live build of 2026-11-03 02:58 stepped last at 03:32:37 and sat
+    // seven hours with its stepping thread asleep in Jolt's barrier and its four workers idle
+    // (the same hang three test runs caught under gdb that day), using 15 min of CPU in 7.5 h.
+    let born = Instant::now();
+    let alive = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    {
+        let alive = alive.clone();
+        std::thread::Builder::new()
+            .name("watchdog".into())
+            .spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(1));
+                let quiet = (born.elapsed().as_millis() as u64)
+                    .saturating_sub(alive.load(std::sync::atomic::Ordering::Relaxed));
+                if quiet > STUCK_MS {
+                    eprintln!(
+                        "play: no step has finished for {:.1} s: the physics is stuck; stopping so the server starts again",
+                        quiet as f64 / 1000.0
+                    );
+                    std::process::abort();
+                }
+            })?;
+    }
     loop {
         // not the current build any more: its players are told a newer one is up, once each;
         // with nobody left for `RETIRE_EMPTY` ticks it stops
@@ -6933,6 +7330,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let t0 = Instant::now();
         game.step();
         stepping += t0.elapsed();
+        alive.store(
+            born.elapsed().as_millis() as u64,
+            std::sync::atomic::Ordering::Relaxed,
+        );
         if game.tick % 1800 == 0 {
             println!(
                 "play: {:.2} ms a step over the last 30 s, {} players, snapshots {:.1} kB/s each",
@@ -7137,6 +7538,13 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
             json!({"p": 6}),
         )],
         ("motorbike", "seat") => vec![boxed([0.0, 0.25, -0.56], [0.1, 0.05, 0.02], lamp("tail"))],
+        // the dually's tail lamps, tall, on the bed sides' back ends (D-64)
+        ("dually", "bed_l") => vec![boxed([1.17, 0.68, -3.442], [0.1, 0.28, 0.02], lamp("tail"))],
+        ("dually", "bed_r") => vec![boxed(
+            [-1.17, 0.68, -3.442],
+            [0.1, 0.28, 0.02],
+            lamp("tail"),
+        )],
         _ => Vec::new(),
     }
 }
@@ -7147,6 +7555,7 @@ mod tests {
 
     mod dually;
     mod fishtail;
+    mod lamps;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
     /// looking at the zombie's middle.
@@ -8087,6 +8496,141 @@ mod tests {
             "POST: a sedan at 50 km/h: its mount gave {gave}, {downs} post_down, {out} lights out; you running into it: gave {pushed}"
         );
         assert!(gave && downs == 1 && out >= 1 && !pushed);
+    }
+
+    #[test]
+    fn a_car_knocks_down_a_lamp_in_the_outskirts() {
+        // (the owner, 2026-11-03: "it seems like some lamp posts arent breakable by cars, i
+        // think they all should be"): the outskirts' lamps on poles and the highway's sodium
+        // lamps are posts as the town's; a sedan at 50 km/h from 4 m into each of the
+        // outskirts' poles with a clear run at it
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        // (the outskirts' lamps stand straight up, no arm; the car lot's arms reach 1.2 m, the
+        // town's 1.5, the highway's 2.8)
+        let poles: Vec<usize> = (0..g.posts.len())
+            .filter(|&i| g.posts[i].reach.length() < 0.01)
+            .collect();
+        let lot: Vec<usize> = (0..g.posts.len())
+            .filter(|&i| (g.posts[i].reach.length() - 1.2).abs() < 0.05)
+            .collect();
+        let raised = (0..g.posts.len())
+            .filter(|&i| pose(&g.world, g.posts[i].body).is_some_and(|p| p.0.y > 1.0))
+            .count();
+        let welded = g.posts.iter().filter(|p| p.weld.is_some()).count();
+        println!(
+            "POSTS: {} in all, {welded} welded; {} lamps on poles, {} in the car lot; {raised} standing over 1 m up",
+            g.posts.len(),
+            poles.len(),
+            lot.len()
+        );
+        assert!(poles.len() >= 4, "the outskirts' lamps are not posts");
+        assert_eq!(lot.len(), 6, "the car lot's lamps are not posts");
+        assert_eq!(welded, g.posts.len());
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "sedan")
+            .expect("a sedan");
+        let mut knocked = 0;
+        let mut tried = 0;
+        for &i in poles.iter().chain(&lot) {
+            let base = pose(&g.world, g.posts[i].body).unwrap().0;
+            // a way in with nothing between: level ground all the way, and nothing but the
+            // post in the 4 m it starts from
+            let way = (0..16)
+                .map(|k| k as f32 * std::f32::consts::TAU / 16.0)
+                .find_map(|a| {
+                    let out = Vec3::new(a.sin(), 0.0, a.cos());
+                    let from = base.with_y(0.0) + out * 4.0;
+                    let floor = g.floor_at(from.x, from.z, 2.5);
+                    let level = (1..4).all(|m| {
+                        let p = base + out * m as f32;
+                        (g.floor_at(p.x, p.z, 2.5) - floor).abs() < 0.1
+                    });
+                    if !level {
+                        return None;
+                    }
+                    // (a car's width: rays down its middle and 1 m either side, low and high;
+                    // nothing but the post in the 4 m it starts from)
+                    let side = Vec3::new(out.z, 0.0, -out.x);
+                    let clear = [-1.0f32, 0.0, 1.0].iter().all(|&k| {
+                        [0.4f32, 1.2].iter().all(|&up| {
+                            let eye = (from + side * k).with_y(floor + up);
+                            let to = -out * 4.0;
+                            let ray = oxijolt::RayCast::new(v3(eye), to.into());
+                            match g.world.cast_ray(&ray, &QueryFilter::new()) {
+                                Ok(Some(hit)) => hit.body == g.posts[i].body,
+                                _ => true,
+                            }
+                        })
+                    });
+                    clear.then_some((out, floor))
+                });
+            let Some((out, floor)) = way else { continue };
+            tried += 1;
+            let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+            let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+            tune(&mut file);
+            g.despawn_vehicle(slot);
+            let dir = -out;
+            let start = (base + out * 4.0).with_y(floor + 0.02);
+            g.spawn_vehicle(
+                model,
+                file,
+                group,
+                start,
+                dir.x.atan2(dir.z).to_degrees(),
+                false,
+                None,
+            )
+            .unwrap();
+            for _ in 0..10 {
+                g.step();
+            }
+            let v = &g.vehs[slot];
+            let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
+                .chain(v.built.panels.iter().map(|p| p.body))
+                .collect();
+            for b in bodies {
+                if let Ok(mut b) = g.world.body_mut(b) {
+                    b.activate();
+                    let _ = b.set_linear_velocity((dir * 50.0 / 3.6).into());
+                }
+            }
+            let mut downs = 0;
+            let mut nearest = f32::MAX;
+            let mut fastest_near = 0.0f32;
+            for _ in 0..120 {
+                g.step();
+                downs += g.events.iter().filter(|e| e["k"] == "post_down").count();
+                g.events.clear();
+                if let Some((c, _)) = pose(&g.world, g.vehs[slot].built.chassis) {
+                    let d = (c - base).with_y(0.0).length();
+                    if d < nearest {
+                        nearest = d;
+                        fastest_near = g
+                            .world
+                            .body(g.vehs[slot].built.chassis)
+                            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length() * 3.6);
+                    }
+                }
+            }
+            let gave = g.posts[i].weld.is_none();
+            println!(
+                "POST: the lamp at ({:.0}, {:.0}), a sedan at 50 from {:.0} degrees: gave {gave}, {downs} post_down; its middle came within {nearest:.2} m, then at {fastest_near:.1} km/h",
+                base.x,
+                base.z,
+                out.x.atan2(out.z).to_degrees()
+            );
+            if gave && downs >= 1 {
+                knocked += 1;
+            }
+        }
+        assert!(tried >= 1, "no clear run at any lamp on a pole");
+        assert_eq!(knocked, tried, "{knocked} of {tried} knocked down");
     }
 
     #[test]
@@ -11468,6 +12012,70 @@ mod tests {
         assert_eq!(again, n0 + 1);
     }
 
+    #[test]
+    fn the_terminal_builds_a_v4_jeep_and_a_dually() {
+        // (the owner, 2026-11-03: "i want to build the dualie in the auto shop too", "and
+        // jeep4"): each on the pad; a v3 ordered with the v4 on the pad waits
+        for model in ["jeep4", "dually"] {
+            let mut g = Game::new(1987, &repo_root()).expect("a game");
+            let (tx, rx) = mpsc::channel();
+            g.join(tx);
+            let id = g.players[0].id;
+            let shop = g.city.shop.clone().expect("an auto shop");
+            let cid = g.players[0].character.unwrap();
+            let near = Vec3::new(shop.kiosk[0], 0.2, shop.kiosk[2] - 1.0);
+            g.world
+                .character_mut(cid)
+                .unwrap()
+                .set_position(v3(near))
+                .unwrap();
+            g.step();
+            let (b0, v0) = (g.beams.len(), g.vehs.len());
+            let order = |m: &str| shop::Order {
+                order: "build".into(),
+                model: Some(m.into()),
+                paint: None,
+            };
+            g.order(id, order(model));
+            for _ in 0..60 {
+                g.step();
+            }
+            let pad = Vec3::from(shop.pad);
+            let (p, r) = if model == "jeep4" {
+                assert_eq!(g.beams.len(), b0 + 1, "no v4 jeep built");
+                assert_eq!(g.beams[b0].model, "jeep4");
+                g.beams[b0].body.frame()
+            } else {
+                let slot = (0..g.vehs.len())
+                    .rev()
+                    .find(|&s| g.vehs[s].model == "dually")
+                    .expect("a dually");
+                assert!(g.vehs.len() >= v0, "a car went missing");
+                pose(&g.world, g.vehs[slot].built.chassis).expect("its chassis")
+            };
+            let off = (p - pad).with_y(0.0).length();
+            let f = r * Vec3::Z;
+            let mut more = String::new();
+            if model == "jeep4" {
+                g.order(id, order("jeep3"));
+                g.step();
+                more = format!("; a v3 ordered then: {} beam cars", g.beams.len());
+                assert_eq!(g.beams.len(), b0 + 1, "a v3 built with the v4 on the pad");
+            }
+            let said: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok())
+                .filter_map(|m| match m {
+                    Out::Text(t) if t.contains("\"said\"") => Some(t),
+                    _ => None,
+                })
+                .collect();
+            println!(
+                "SHOP: a {model} {off:.2} m from the pad, facing {:.0} degrees{more}; said {said:?}",
+                f.x.atan2(f.z).to_degrees()
+            );
+            assert!(off < 1.0, "{model} {off:.2} m off the pad");
+        }
+    }
+
     /// What the gravity wand did to a car (`wand_on`).
     struct WandRun {
         held: bool,
@@ -13036,7 +13644,7 @@ mod tests {
         g.players[0].input.downs += 2;
         let mut money = None;
         let mut trace = Vec::new();
-        for t in 0..180 {
+        for t in 0..720 {
             g.step();
             let d = read(&g);
             if t % 15 == 0 {
@@ -13115,8 +13723,8 @@ mod tests {
             "up again, the strain eases"
         );
         assert!(
-            money.is_some_and(|t| t < 0.5),
-            "two gears down from the red line blows it"
+            money.is_some_and(|t| t > OVER_FOR - 0.1 && t < RED_FOR),
+            "two gears down from the red line blows it in a few seconds, not at once"
         );
         let near = |on: Option<f32>, secs: f32| on.is_some_and(|t| (t - secs).abs() < 0.75);
         assert!(
@@ -13274,8 +13882,50 @@ mod tests {
         assert_eq!(dead, [true, true, true, false]);
     }
 
+    /// Two gears down from the red line lights a fuse (`OVER_FOR`); out of the car, it burns
+    /// down all the same: a Jolt car and a beam car, each left with the fuse lit.
+    #[test]
+    fn a_lit_fuse_burns_with_nobody_in() {
+        for model in ["sedan", "jeep4"] {
+            let (mut g, _read) = in_a(model);
+            let blown = |g: &Game| match g.players[0].mode {
+                Mode::Drive { veh } => Some(spider::Car::Jolt(veh)),
+                Mode::Beam { car } => Some(spider::Car::Beam(car)),
+                _ => None,
+            };
+            let car = blown(&g).expect("in it");
+            match car {
+                spider::Car::Jolt(slot) => {
+                    g.vehs[slot].strain = FUSE;
+                    g.exit_vehicle(0);
+                }
+                spider::Car::Beam(c) => {
+                    g.beams[c].strain = FUSE;
+                    g.exit_beam(0);
+                }
+            }
+            let mut blew = None;
+            for t in 1..=((OVER_FOR / DT) as u32 + 60) {
+                g.step();
+                let gone = match car {
+                    spider::Car::Jolt(slot) => g.vehs[slot].burning,
+                    spider::Car::Beam(c) => g.beams[c].body.blown,
+                };
+                if gone {
+                    blew = Some(t as f32 * DT);
+                    break;
+                }
+            }
+            println!("FUSE {model}: out of it, blew {blew:?} s after the fuse was lit");
+            assert!(
+                blew.is_some_and(|t| (t - OVER_FOR).abs() < 0.1),
+                "{model}: blew {blew:?}"
+            );
+        }
+    }
+
     /// The strain (D-49): on the red line, in gear or out, it blows in `RED_FOR` s; just under
-    /// it never; at `OVER_REV` at once; it empties in `STRAIN_COOL`.
+    /// it never; at `OVER_REV` in `OVER_FOR` s; it empties in `STRAIN_COOL`.
     #[test]
     fn strain_fills_and_empties() {
         let red = 5500.0;
@@ -13293,7 +13943,10 @@ mod tests {
         );
         assert!(near(ticks_to_blow(red, true), RED_FOR), "in neutral");
         assert_eq!(ticks_to_blow(red * 0.96, true), None, "under the red line");
-        assert_eq!(ticks_to_blow(red * OVER_REV, false), Some(1));
+        assert!(
+            near(ticks_to_blow(red * OVER_REV, false), OVER_FOR),
+            "at OVER_REV, in OVER_FOR"
+        );
         let mut s = 0.0;
         assert!(
             (0..6000).all(|_| !strained(&mut s, red, Some(red * 0.85), red)),
@@ -13324,7 +13977,7 @@ mod tests {
 
     /// You on the sidewalk 3 m past its kerb, a zombie in the road 4 m short of it: how
     /// near it gets in 30 s (m, pelvis to you, flat), and whether it took hold of you.
-    fn zombie_to_sidewalk(g: &mut Game, aside: f32) -> (f32, bool) {
+    fn zombie_to_sidewalk(g: &mut Game, aside: f32, kind: usize) -> (f32, bool) {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
@@ -13352,7 +14005,8 @@ mod tests {
             .unwrap()
             .set_position(RVec3::new(kerb + 3.0, up + 0.05, feet.z))
             .unwrap();
-        g.spawn_zombie(
+        g.spawn_zombie_of(
+            kind,
             Vec3::new(kerb - 4.0, 0.0, feet.z + aside),
             std::f32::consts::FRAC_PI_2,
         )
@@ -13375,12 +14029,26 @@ mod tests {
 
     /// Zombies up the sidewalk's kerb to you (D-22), from sixteen places along the road (0 to
     /// 7.5 m aside, so they meet it square on to slantwise): how many take hold of you.
+    /// A city zombie, or with `KERB_KIND=MODEL` that kind; it walks its brain's walk, or with
+    /// `KERB_WALK=NAME` its `policies/<model>/NAME.gmpl` (D-55: each measured before it joins).
     fn kerb_count() -> usize {
+        let model = std::env::var("KERB_KIND").unwrap_or_else(|_| "city-zombie".into());
+        let walk: Option<(String, &'static Policy)> = std::env::var("KERB_WALK").ok().map(|w| {
+            let path = repo_root().join(format!("policies/{model}/{w}.gmpl"));
+            let p: &'static Policy =
+                Box::leak(Box::new(Policy::load(&path).expect("KERB_WALK's policy")));
+            (w, p)
+        });
         let mut got = 0;
         for i in 0..16 {
             let aside = i as f32 * 0.5;
             let mut g = Game::new(1987, &repo_root()).expect("a game");
-            let (nearest, held) = zombie_to_sidewalk(&mut g, aside);
+            let kind = g.kit_for(&repo_root(), &model).expect("KERB_KIND's brain");
+            if let Some(w) = &walk {
+                g.kits[kind].walks = vec![w.clone()];
+            }
+            g.kits[kind].next_walk = 0;
+            let (nearest, held) = zombie_to_sidewalk(&mut g, aside, kind);
             eprintln!("KERB: {aside} m aside: nearest {nearest:.1} m, held {held}");
             got += held as usize;
         }
@@ -14114,6 +14782,301 @@ mod tests {
         let d = at - eye;
         g.players[0].input.yaw = (-d.x).atan2(-d.z);
         g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
+    }
+
+    /// What one charge did (D-63): a city zombie on walk `walk` made `ahead` m up the street
+    /// from you and `aside` m across it, a runner or not, run up to `secs` s or until it takes hold
+    /// of you. Its seconds to take hold (none: it did not), its falls and get-ups, the share
+    /// of the time it ran, the snarls it gave starting to, and what the stuck rule said of it.
+    struct Charge {
+        took: Option<f32>,
+        falls: u32,
+        ups: u32,
+        ran: f32,
+        charges: u32,
+        stuck: usize,
+        /// Its mean speed across the ground walking and running, on its feet, m/s.
+        walking: f32,
+        running: f32,
+    }
+
+    fn charge(walk: usize, runner: bool, ahead: f32, aside: f32, near: f32, secs: f32) -> Charge {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        g.run_near = near;
+        g.watch.dry = true;
+        let feet = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .expect("the player stands");
+        g.kits[0].next_walk = walk;
+        // (up the street from where you start, toward the horde, facing you)
+        g.spawn_zombie(
+            feet + Vec3::Z * ahead + Vec3::X * aside,
+            std::f32::consts::PI,
+        )
+        .expect("a zombie");
+        let z = g.zombies.len() - 1;
+        g.zombies[z].runner = runner;
+        let pelvis = g.zombies[z].body.parts[h::PELVIS];
+        let mut c = Charge {
+            took: None,
+            falls: 0,
+            ups: 0,
+            ran: 0.0,
+            charges: 0,
+            stuck: 0,
+            walking: 0.0,
+            running: 0.0,
+        };
+        let (mut walked, mut walk_ticks, mut run_ticks) = (0.0f32, 0usize, 0usize);
+        let mut last = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+        let ticks = (secs / DT) as usize;
+        let mut running = false;
+        for t in 0..ticks {
+            g.step();
+            if std::env::var("CHARGE_TRACE").is_ok() && t % 60 == 0 {
+                let me = g.players[0]
+                    .character
+                    .and_then(|c| g.world.character(c).ok())
+                    .map(|c| Vec3::from(c.position()))
+                    .unwrap_or(Vec3::NAN);
+                let at = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+                eprintln!(
+                    "TRACE {:.0} s: you ({:.1}, {:.1}), it ({:.1}, {:.2}, {:.1}), {:.1} m, {:?} {:?}",
+                    t as f32 * DT,
+                    me.x,
+                    me.z,
+                    at.x,
+                    at.y,
+                    at.z,
+                    (at - me).with_y(0.0).length(),
+                    g.zombies[z].brain.as_ref().map(|b| b.want),
+                    g.zombies[z].brain.as_ref().map(|b| b.now)
+                );
+            }
+            let Some(br) = g.zombies[z].brain.as_ref() else {
+                break;
+            };
+            let now = br.want == Gait::Run;
+            if now && !running {
+                c.charges += 1;
+            }
+            running = now;
+            let at = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+            let step = (at - last).with_y(0.0).length();
+            last = at;
+            if br.now == brain::Now::Skill && br.want == Gait::Walk {
+                walked += step;
+                walk_ticks += 1;
+            }
+            if now && br.now == brain::Now::Skill {
+                c.ran += 1.0;
+                c.running += step;
+                run_ticks += 1;
+            }
+            c.falls = br.falls;
+            c.ups = br.ups;
+            // (held by this one, not another of the horde come down the street)
+            let head = State::read(&g.world, &g.zombies[z].body).pos[h::HEAD];
+            let by_it = g.players[0].grabber.is_some_and(|w| w.distance(head) < 0.3);
+            if c.took.is_none() && g.players[0].grabbed > 0.0 && by_it {
+                c.took = Some(t as f32 * DT);
+                break;
+            }
+        }
+        c.ran /= ticks as f32;
+        c.walking = walked / (walk_ticks.max(1) as f32 * DT);
+        c.running /= run_ticks.max(1) as f32 * DT;
+        c.stuck = g
+            .watch
+            .said
+            .iter()
+            .filter(|v| v.who == stuck::Who::Zombie(pelvis))
+            .count();
+        c
+    }
+
+    /// D-63: one city zombie in ten is a runner, drawn from the seed: of the next 1,000 made in
+    /// each of three towns, 70 to 130 run; no other kind does.
+    #[test]
+    fn about_one_city_zombie_in_ten_is_a_runner() {
+        for seed in [1987, 7, 2026] {
+            let mut g = Game::new(seed, &repo_root()).expect("a game");
+            let runners = (0..1000).filter(|_| g.runner_draw()).count();
+            eprintln!("RUNNERS: seed {seed}: {runners} of 1000");
+            assert!((70..=130).contains(&runners), "seed {seed}: {runners}");
+            for z in &g.zombies {
+                assert!(
+                    !z.runner || g.kits[z.kind].model == "city-zombie",
+                    "only city zombies run"
+                );
+            }
+        }
+    }
+
+    /// D-63: a runner made 20 m in front of you walks, charges inside `RUN_NEAR` and takes hold
+    /// of you sooner than the same zombie walking; it snarls once, starting to run; the stuck
+    /// rule says nothing of it.
+    #[test]
+    fn a_runner_charges_and_reaches_you_first() {
+        let walker = charge(0, false, 20.0, 0.0, RUN_NEAR, 40.0);
+        let runner = charge(0, true, 20.0, 0.0, RUN_NEAR, 40.0);
+        eprintln!(
+            "CHARGE: walker {:?} s, {} falls, {:.2} m/s; runner {:?} s, {} falls, ran {:.0}% of the time at {:.2} m/s",
+            walker.took,
+            walker.falls,
+            walker.walking,
+            runner.took,
+            runner.falls,
+            runner.ran * 100.0,
+            runner.running
+        );
+        let (Some(w), Some(r)) = (walker.took, runner.took) else {
+            panic!(
+                "both took hold: walker {:?}, runner {:?}",
+                walker.took, runner.took
+            );
+        };
+        assert!(r < w, "the runner first: {r:.1} s against {w:.1} s");
+        assert_eq!(walker.charges, 0, "a walker never runs");
+        assert_eq!(runner.charges, 1, "it charged once");
+        assert_eq!(
+            runner.stuck + walker.stuck,
+            0,
+            "the stuck rule left them alone"
+        );
+    }
+
+    /// D-63, measured: walkers and runners on each of the city zombie's walks from 20 m, at
+    /// six places across the street, and runners charging from 6 and 10 m.
+    #[test]
+    #[ignore = "slow: 44 charges of up to 40 s; cargo test --release charges -- --ignored --nocapture"]
+    fn charges_measured() {
+        let asides = [0.0, 1.5, -1.5, 3.0, -3.0, 6.0];
+        let mut runs: Vec<(String, usize, bool, f32, f32)> = Vec::new();
+        for walk in 0..3 {
+            for runner in [false, true] {
+                for &a in &asides {
+                    runs.push((format!("walk {walk}"), walk, runner, a, RUN_NEAR));
+                }
+            }
+        }
+        for near in [6.0, 10.0] {
+            for &a in &[0.0, 3.0, -3.0, 6.0] {
+                runs.push((format!("near {near}"), 0, true, a, near));
+            }
+        }
+        let next = std::sync::Mutex::new(0usize);
+        let out = std::sync::Mutex::new(Vec::new());
+        std::thread::scope(|sc| {
+            for _ in 0..4 {
+                sc.spawn(|| {
+                    loop {
+                        let i = {
+                            let mut n = next.lock().unwrap();
+                            *n += 1;
+                            *n - 1
+                        };
+                        let Some((label, walk, runner, a, near)) = runs.get(i).cloned() else {
+                            break;
+                        };
+                        let c = charge(walk, runner, 20.0, a, near, 40.0);
+                        out.lock().unwrap().push((i, label, runner, a, near, c));
+                    }
+                });
+            }
+        });
+        let mut out = out.into_inner().unwrap();
+        out.sort_by_key(|o| o.0);
+        for (_, label, runner, a, near, c) in &out {
+            eprintln!(
+                "CHARGES: {label} {} aside {a}: near {near}: took hold {:?} s, falls {}, ups {}, ran {:.0}%, charges {}, stuck {}, walking {:.2} m/s, running {:.2} m/s",
+                if *runner { "runner" } else { "walker" },
+                c.took.map(|t| (t * 10.0).round() / 10.0),
+                c.falls,
+                c.ups,
+                c.ran * 100.0,
+                c.charges,
+                c.stuck,
+                c.walking,
+                c.running
+            );
+        }
+    }
+
+    /// D-55: a city zombie that loses an arm crawls on toward you on the one-arm crawl (on
+    /// its own skills it lay trying to get up); measured from where it lay once down.
+    #[test]
+    fn a_zombie_that_loses_an_arm_crawls_on() {
+        let mut g = face_to_face(6.0);
+        let z = g.zombies.len() - 1;
+        g.cut_zombie(z, h::UPPER_ARM_R).expect("a cut");
+        assert!(
+            g.zombies[z]
+                .brain
+                .as_ref()
+                .is_some_and(|b| b.want == Gait::Crawl),
+            "it crawls"
+        );
+        let me = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .expect("the player stands");
+        let away = |g: &Game| {
+            (State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS] - me)
+                .with_y(0.0)
+                .length()
+        };
+        for _ in 0..180 {
+            g.step();
+        }
+        let down = away(&g);
+        for _ in 0..1200 {
+            g.step();
+        }
+        let now = away(&g);
+        eprintln!("ARM: down {down:.2} m from you, {now:.2} m 20 s later");
+        assert!(
+            now < down - 1.0,
+            "it came a metre nearer: {down:.2} to {now:.2}"
+        );
+    }
+
+    /// D-55: a city zombie that loses its right leg crawls on toward you on the one-leg
+    /// crawl driven mirrored (trained without the left leg, as it was it lay where it fell).
+    #[test]
+    fn a_zombie_that_loses_its_right_leg_crawls_on() {
+        let mut g = face_to_face(6.0);
+        let z = g.zombies.len() - 1;
+        g.cut_zombie(z, h::THIGH_R).expect("a cut");
+        let me = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .expect("the player stands");
+        let away = |g: &Game| {
+            (State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS] - me)
+                .with_y(0.0)
+                .length()
+        };
+        for _ in 0..180 {
+            g.step();
+        }
+        let down = away(&g);
+        for _ in 0..1200 {
+            g.step();
+        }
+        let now = away(&g);
+        eprintln!("LEG: down {down:.2} m from you, {now:.2} m 20 s later");
+        assert!(
+            now < down - 1.0,
+            "it came a metre nearer: {down:.2} to {now:.2}"
+        );
     }
 
     #[test]

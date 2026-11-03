@@ -1,0 +1,21 @@
+# The strong zombie's skills (D-55), one policy for each mode its brain switches between
+# (crates/gmat/src/brain.rs): the city zombie's build with stronger arms and trunk, each skill
+# trained on it from the city zombie's own on the same recipe, two hours on two cores.
+# idle: from the city zombie's -fl idle, 40% of episodes raised from the floor by its get-up
+# and half the rest handed over from its walk: 18 of 20 stood under those knobs.
+# getup (2026-10-29, CMU 140_08, from the back). getup_front (140_02): up in 20 of 20 from
+# the capture's first frame, mean 4.6 s.
+# walk: from the city zombie's walk-16_15-kerb, kerbs in 60% of episodes, the -fl hand-overs:
+# up the town's kerb 9 of 16 (its first walker 0); from the floor 14 of 20, handed over from
+# the idle 18; 16 walking shoves 14 falls, on its feet at the end in 14; idle to walk and back
+# 8 of 8.
+# run: from the city zombie's run-kerb, the same knobs with its idle, walk and get-ups: 20 of
+# 20 fresh, 18.33 m in 10 s (the clip 1.93 m/s). The game never asks a zombie to run.
+# The whole brain, 48 shoves: 44 falls, up from 43 of 50 get-ups, on its feet at the end in
+# 38 (the city zombie's: 49, 49 of 52, 34); idle to walk and back 8 of 8, idle to run 8, walk
+# to run 5, run to walk 5. No side get-up, no crawl: legless, it lies.
+idle = "idle-city-zombie-strong"
+walk = "walk-16_15-kerb"
+run = "run-city-zombie-strong"
+getup = "getup-140_08"
+getup_front = "getup-140_02"

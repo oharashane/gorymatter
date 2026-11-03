@@ -236,7 +236,9 @@ impl Gen {
                 "#4fd8ff",
             );
         }
-        // the lights: tall poles along both edges, between the bays and over the yard
+        // the lights: tall poles along both edges, between the bays and over the yard; posts a
+        // car knocks down, as the town's (D-29; the owner, 2026-11-03: "some of the lamps by
+        // the car lot weren't breakable either")
         for (lx, lz, dz) in [
             (x0 + FRONT + PITCH * 2.0, z0 + 0.4, 1.0f32),
             (x0 + FRONT + PITCH * 4.5, z0 + 0.4, 1.0),
@@ -245,6 +247,7 @@ impl Gen {
             (x1 - 26.0, z1 - 0.9, -1.0),
             (x1 - 14.0, z1 - 0.9, -1.0),
         ] {
+            let start = self.mark();
             self.bx(
                 lx - 0.1,
                 0.15,
@@ -292,6 +295,13 @@ impl Gen {
                     ..Lo::default()
                 },
             );
+            let made = self.marked(start);
+            self.c.posts.push(PostMark {
+                base: Vec3::new(lx, 0.15, lz),
+                head: Vec3::new(lx, 6.86, hz),
+                lit: Some(STEADY),
+                made,
+            });
         }
         // the crash yard at the back: a start line across the aisle, the wall (12 m across
         // the aisle's south half), the poles beside it, a board over each
