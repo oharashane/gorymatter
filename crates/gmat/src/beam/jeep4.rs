@@ -15,7 +15,7 @@
 use glam::Vec3;
 
 use super::stuff::{CAGE, GLASS, GRILLE, POST, SKIN, TUB};
-use super::{BeamBody, Builder, Drivetrain, EngineHurt, Stuff};
+use super::{BeamBody, Brace, Builder, Drivetrain, EngineHurt, Stuff};
 
 const fn s(k: f32, c: f32, deform: f32, breaks: f32) -> Stuff {
     Stuff {
@@ -63,6 +63,9 @@ pub const LIMP: EngineHurt = EngineHurt::Limp {
 
 /// The wheels' radius, m.
 const WHEEL: f32 = 0.40;
+/// What braces a hub's inner point and ties the axle's points off its line (D-60): softer
+/// than the axle's own beams, which on these points' masses the solver would soften.
+const HUB_BRACE: Stuff = s(2.0e6, 800.0, 350.0e3, f32::INFINITY);
 
 /// The v4 jeep. Its points are placed against the ground under its middle (y up, z forward,
 /// x to its left), standing at its ride height; `heading` in radians.
@@ -584,6 +587,26 @@ pub fn jeep4(at: Vec3, heading: f32) -> BeamBody {
         let (_, ol, _) = hubs[0];
         let (_, or, _) = hubs[1];
         b.rod(ol, or, 0.05, "dark");
+        // each hub braced off the axle's line (D-60): hung on it alone, standing, the outer
+        // hub points rose 26 mm and swung 22 to 26 mm along the car, the front wheels toed in
+        // 5.4° and the rear out 4.8°
+        if !super::old_handling() {
+            b.brace_axle(
+                a,
+                [hubs[0], hubs[1]],
+                da,
+                db,
+                Brace {
+                    ahead: 0.16 * toward,
+                    under: 0.14,
+                    mass: 5.0,
+                    outer: AXLE4,
+                    inner: HUB_BRACE,
+                    tie: HUB_BRACE,
+                    shift: 5.0,
+                },
+            );
+        }
         for &(s, _, i) in &hubs {
             let sx = if s == "l" { 1.0 } else { -1.0 };
             let o = other(s);
@@ -635,11 +658,11 @@ pub fn jeep4(at: Vec3, heading: f32) -> BeamBody {
     let zc = b.nodes.iter().map(|n| n.m * n.x.z).sum::<f32>() / mass;
     let front_share = ((zc + 1.10) / 2.20).clamp(0.2, 0.8);
     let unsprung = |b: &Builder, a: &str| -> f32 {
-        ["ho", "hi"]
+        ["ho", "hi", "kh", "kv"]
             .iter()
             .flat_map(|h| ["l", "r"].map(|s| format!("{h}{a}{s}")))
             .chain([format!("da{a}"), format!("db{a}")])
-            .map(|n| b.nodes[b.n(&n) as usize].m)
+            .filter_map(|n| b.names.get(&n).map(|&i| b.nodes[i as usize].m))
             .sum()
     };
     for (a, share) in [("f", front_share), ("r", 1.0 - front_share)] {
@@ -676,6 +699,7 @@ pub fn jeep4(at: Vec3, heading: f32) -> BeamBody {
         shift: [4000.0, 1900.0],
         brake: 1700.0,
         hand_brake: 3200.0,
+        rear_brake: 1.0,
         steer: 32f32.to_radians(),
     };
     let mut body = b.build(["rtl4", "rtr4", "rtl6", "rtr6"], drive, at, heading);
