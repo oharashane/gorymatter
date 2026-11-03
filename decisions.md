@@ -1641,3 +1641,81 @@ faster because there is no gear".
 - **The v2 and v3 jeeps stay as they are**, for their history; nothing more is open on them.
   Still open on the v4: it comes back off a wall at 30 km/h at 14 km/h (D-46), two edges
   crossing, standing on it as ground.
+
+## D-50 — The gravity wand's line: hang from a wall, a ceiling or the floor, and swing (2026-11-03)
+
+The owner: "oh one thing we didn't bring over from gmgof was using the grav wand as a grappling
+hook or ninja rope to attach to a wall or ceiling or even floor and use it to lift yourself and
+fly around". (D-17 had dropped the grapple with gmgof's movement tricks; this brings it back.)
+gmgof's grapple (its D-92, D-94 #67, D-97 #90/#91) is the model: a rod, not a rope.
+
+- **Taking hold.** With the gravity wand out (3), a press of the left button at the world within
+  the beam's 30 m (`BEAM_REACH`), with nothing the wand could take under the crosshair, latches
+  a line there from your hand: the ground, a building, a box of the city, the highway's walls,
+  anything static. A light thing under the crosshair is taken as before. Walls and ceilings take
+  a line at once; a floor only looked at within 20° of straight down (`FLOOR_LOOK`, gmgof's rule:
+  a press at the ground ahead was a miss that pulled you over). Only the press latches: the held
+  button swept across a wall takes nothing, and a full hand takes no line (gmgof's D-103). The
+  unseen fence above the highway's sound wall takes none.
+- **Always off it.** Letting go of the button drops the line that tick, before it pulls; so do
+  switching tools, getting into a car, being thrown and dying. Nothing latches without the
+  button held (gmgof's tap-latch, its D-115, never took a line for this reason). A line also
+  lets go stretched more than 6 m past its length (`BEAM_SNAG`) while you go away from where it
+  holds faster than 1 m/s (`SNAG_AWAY`: a car hitting you), not when the wheel shortened it
+  faster than you came: 15 notches in at once from 20.28 m, it held and pulled you 9.26 m toward
+  the wall in 1 s; with the stretch alone as the rule it let go at once.
+- **The rod** (`crates/play/src/grapple.rs`): it seeks its length from both sides. Your speed
+  along it is taken 0.35 of the way each tick toward 6 m/s for each metre between where your
+  hand is and its length, at most 22 m/s in and 14 out (gmgof's numbers, both games at 60
+  ticks). The wheel reels it 0.6 m a notch as it reels a held thing (`BEAM_REEL`: up longer,
+  pushing you away from where it holds; down shorter), between 1.1 m and 30 m. Latched to the
+  floor below, out launches you; to a ceiling, in lifts you; to a wall, it walks you in and
+  out. In the air the keys add 2 m/s² the way they push (`STEER`) beyond the air's own
+  acceleration, and you fall at 7 m/s² (`grapple::GRAVITY`, gmgof's 7 against its 22) instead
+  of 20.
+- **A wall is not ground on a line.** Pressed against a wall, a player is on Jolt's steep
+  ground, which the walk counts as standing (friction, no fall): a swing along a wall stopped
+  dead against it 2 s after the line took hold and hung there, 0.18 m either side over its last
+  5 s. On a line, steep ground is air: the same swing kept 6.11 m.
+- **Measured** (`grapple::in_game`, south of the car lot, static boxes set there; the second
+  column is the same with your full weight on the line, the comparison D-03 asks for):
+
+  | | on the line, 7 m/s² | full weight, 20 m/s² |
+  |---|---|---|
+  | floor below, 10 notches out in 0.67 s (1.62 to 7.62 m): feet up at 1 s, most | 5.87, 5.91 m | 5.71, 5.72 m |
+  | the same: of 6 s, over 1 m up (a rod held from below topples) | 3.67 s | 2.03 s |
+  | ceiling 7 m up, 6 notches in over 0.4 s (5.39 to 1.79 m): feet 3 m up at | 0.50 s | 0.52 s |
+  | the same: hanging after 4 s, feet up | 3.55 m | 3.52 m |
+  | wall, 12 m up and 8 m along, reeled to 9.71 m: swing either side, last 5 s | 6.11 m | 6.43 m |
+  | the same: turning back every; fastest | 3.82 s; 5.64 m/s | 2.28 s; 9.91 m/s |
+  | the same, A and D pumped the way it swings: over the top of where it holds at | 7.30 s | 9.62 s |
+
+  Without the keys' 2 m/s² the pumped swing never went over the top in 10 s (fastest 10.50 m/s
+  against 13.15). Let go hanging 3.55 m up: the line went that tick and the feet were on the
+  floor 0.60 s later (0.60 s falling from rest at 20). No line from a wall 35 m off, from the
+  floor ahead looking 29° down, from the sky, or from the floor 27° off straight down; a line
+  from the floor 4° off (1.62 m long) and from the wall 20 m off (20.28 m). A crate on the floor
+  before a wall: taken, no line; held, the wall looked at 0.5 s: no line, still held; let go
+  and pressed at the wall: a line (6.28 m).
+- **On every page.** Each snapshot ends with each line's player and where it holds; the page
+  draws it taut from your wand's tip (another player's from about their hand), with a thunk, a
+  short zap and a few cyan sparks where it takes hold, and the beam's tone while it holds. The
+  page does not predict your movement (it shows the server's, a tenth of a second behind), so a
+  line has nothing to snap back. No new HUD: the slot's flash and the help line name it. Seen on
+  two pages against a server of this build (headless Chromium): one latched the floor below and
+  sent 8 notches out, its feet 4.57 m up 0.9 s after the last; the other page had its line and drew
+  it; let go, it was gone from both and the feet were back on the ground.
+- **Not on a car.** Every car is within the wand's 1,500 kg lift (`BEAM_MOST`; measured: the
+  motorbike 170 kg, the v3 jeep 1,108, the v2 1,118, the jeep 1,164, the sedan 1,207, the police
+  car 1,213, the v4 1,322), so a press at one lifts it (D-26, D-43). Hanging from a car to be
+  dragged needs a rule for when the wand hangs instead of lifting (a car somebody drives, say):
+  the owner's call. Not built.
+- **Found, not changed.** Off a line the same steep ground holds you to any wall you push into:
+  falling beside a wall with W held into it, a player stopped 2.63 m up and stayed there to the
+  end of the 2 s run; without W they fell to the floor. It is the walk's (D-26), not the line's.
+- **For the owner to feel**: the floaty hang (a swing on a 9.7 m line turns back every 3.8 s,
+  2.3 s at full weight); the rod pushing as well as pulling (a floor line is a pole you balance
+  on, and it topples in a few seconds); a floor only nearly straight down; the reach (30 m) and
+  0.6 m a notch; pumping a swing with the keys.
+- **Not yet.** The line passes through whatever comes between (it does not wrap round a corner);
+  the blade does not cut it; a line on something that moves.
