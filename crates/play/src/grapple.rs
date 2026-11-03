@@ -1045,7 +1045,13 @@ mod in_game {
         /// Where vehicle `slot`'s centre of mass is.
         fn middle(g: &Game, slot: usize) -> Vec3 {
             let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).expect("it stands");
-            p + r * Vec3::from(g.vehs[slot].file.chassis.centre_of_mass)
+            // (its centre of mass, kept within its chassis's box: the dually's is below its
+            // frame since D-60, the axles' and wheels' mass in it)
+            let c = &g.vehs[slot].file.chassis;
+            let half = c.size[1] / 2.0 - 0.05;
+            let mut at = Vec3::from(c.centre_of_mass);
+            at.y = at.y.clamp(-half, half);
+            p + r * at
         }
 
         /// A press at `at` (let go a tick first): the line it latched, what the wand holds, and

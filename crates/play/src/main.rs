@@ -7570,6 +7570,7 @@ mod tests {
     use super::*;
 
     mod dually;
+    mod fishtail;
     mod lamps;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,

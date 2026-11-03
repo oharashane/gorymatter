@@ -2672,6 +2672,178 @@ it should jump even higher (but away from the wall somewhat)".
 - **Not yet.** A limit on climbing between two walls (above: the owner's call). Jumping off
   things that move.
 
+## D-60 — The beam jeeps hold their line at speed: hubs braced square, every car's rear grip and brakes, a road tyre's grip across; the trucks sit lower (2026-11-03)
+
+The owner: "also it seems like driving cars, at least the jeep 4, maybe others, seem to fish
+tail a lot when getting fast"; then: "cyberstruck and duallie need lower centers of gravity."
+
+- **How it was measured** (play's `tests/fishtail.rs`; the measures are `--ignored`, one test
+  runs with the rest). Each car alone on a pad 3 km square of the town's ground (friction 0.9),
+  driven through player 0's keys as the page sends them: W whole or nothing, A and D -1, 0 or
+  +1 through D-22's ramp and fade, a paddle up at 90% of the red line. From its speed, W held:
+  straight 5 s; D tapped 0.1 or 0.25 s; a lane change, D then A, 0.25 s each or 0.5 s each; D
+  held 3 s; D held with W let go, or with S pressed, 1.5 s in. At 60, 100 and 90% of its top
+  (the sedan 140, the police car 170, the bike 175, the cyber truck 165, the v4 jeep 135 before
+  and 145 after, the v3 135 and 140; the jeep v1 and the dually top out near 108). Read each
+  tick: its yaw rate (a beam car's from its points' angular momentum about their middle: its
+  frame's four points shiver), its body slip (its travel against its nose, counted above 20
+  km/h), and after the keys let go its swings (the yaw rate's peaks past 2 deg/s, counted each
+  time they change side), its overshoot (the yaw rate past straight, a share of the most), the
+  seconds until it stays under 2 deg/s and 1° of slip ("settles"), and spun (slip past 45°).
+- **Who fishtails** (before, at 100 km/h; slip, and the seconds it took to settle):
+
+  | at 100 km/h | D 0.25 s | lane change 0.5 + 0.5 s | D held 3 s | W let go in the turn | S in the turn |
+  |---|---|---|---|---|---|
+  | sedan | 1.2°, 0.35 s | 1.4°, 0.35 s | 1.0° | 1.0° | 6.8° |
+  | police car | 1.7°, 0.42 s | 2.0°, 0.40 s | 1.5° | 1.3° | 6.3° |
+  | jeep v1 | 1.8°, 0.28 s | 2.1°, 0.28 s | 1.8° | 1.4° | 5.8° |
+  | dually | 0.7°, 0.32 s | 1.2°, 0.33 s | 0.7° | 1.3° | 13.8° |
+  | cyber truck | 0.8°, 0.27 s | 1.1°, 0.28 s | 0.9° | 1.2° | 4.8° |
+  | motorbike | 0.3°, 0.25 s | 0.3°, 0.27 s | 3.9° | 1.7° | 60.8°, down |
+  | jeep v3 (beams) | 18.6°, not in 5 s | 22.6°, not in 5 s | 70.1°, spun | 70.8°, spun | 70.4°, spun |
+  | jeep v4 (beams) | 15.7°, not in 5 s | 22.7°, not in 5 s | 40.5° | 56.2°, spun | 65.2°, spun |
+
+  The Jolt cars do not fishtail: no swing in any case at any speed but one (the police car's
+  quick lane change at 170, one swing, 0.90 s), every other settled within 0.50 s. The bike's
+  "spun" is braking hard leaned over, at 100 and 175, laying it down (D-14's bike is tippable).
+  Both beam jeeps do, from low speeds: the v4 after a 0.25 s tap at 30 km/h slid 3.9° and took
+  1.23 s; from 40 km/h a 0.5 s lane change left it turning past 5 s (13.4°), and from 80 km/h a
+  0.25 s tap did (12.2°). The v3, from 40 km/h a tap (7.6°).
+- **Cause 1: the hubs stood toed 5°** (the bug). A beam jeep's axle is a block of six points:
+  each hub's outer and inner point, all four on one line, and two in the middle (`da` low and
+  ahead, `db` high and behind). An outer hub point hangs on beams nearly along their length, so
+  its tyre's load moved it: standing, the v4's front outer points rose 25.8 mm and swung 25.7
+  mm forward against their inner, the rear 17.0 mm up and 22.4 mm back. Its wheels stood toed:
+  the front in 5.38° and 5.33°, the rear out 4.79° and 4.81° (the v3 4.78, 4.72 in, 4.32, 4.30
+  out); at 100 km/h 5.82 and 5.79 in, 4.01 and 3.96 out. On a straight line all four scrubbed
+  at 4 to 6° of slip; in a turn, loading the outer wheels, the toe steered it further in, and
+  it held a turn by itself: after a 0.25 s tap at 100 km/h it went on turning, 12 to 28 deg/s
+  at 9 to 16° of slip, from 1 s on to the end of the 5.25 s watched. Now each hub is
+  braced (`Builder::brace_axle`): a point 0.16 m ahead of (behind, at the rear) and one 0.14 m
+  under the middle of its two, a block with them, and the axle's points off its line a block of
+  their own (the middle's two alone, nearly opposite across the line, swung about 22° about it
+  once the hubs were braced). The new points' mass comes from the outer hub point (10 kg a hub
+  on the v4, 8 on the v3), and 5 kg goes from `da` to `db`, whose beams the solver softened.
+  Toe now: the v4 standing 0.19, 0.19, 0.14, 0.11°, driving up to 160 km/h 0.53° at most; the v3
+  0.16, 0.19, 0.08, 0.11°, driving 0.45° at most. A gmat test
+  holds every wheel within a degree standing and after 8 s of full throttle.
+- **Cause 2: matched axles, and none of D-26.** A beam tyre's grip is a share of its load on
+  one curve front and rear (the v4 standing on 4,095 N a front wheel and 2,387 a rear), so its
+  axles grip in proportion to what they carry: neither end lets go first. Every Jolt car's rear
+  tyres grip across 1.25 times their front's and its rear brakes are half its front's (D-26,
+  through `tune`); the beam cars never had either, and braking in a turn locked their rears
+  first. The game now sets both on a beam car as it builds one (`build_beam`: `Wheel::across`
+  1.25 on its rear wheels, a friction ellipse; `Drivetrain::rear_brake` 0.5).
+- **Cause 3: the tyre slipped across twice as far as a road tyre's.** It made 0.71 of its grip
+  across at a slip of 0.12 of its speed (`CORNER`), a cornering stiffness of 8.3 times its load
+  a radian; 0.06 makes it 16.7, a road tyre's. In a held turn at 100 km/h the v4's body slip was
+  9.4° on 0.12 and 4.0° on 0.06 (with causes 1 and 2 fixed).
+- **Fixes compared** on the v4 (each line measured; those marked * with switches since taken
+  out, the rear grip there on both ways, not across alone, and the bracing as first built):
+
+  | v4 jeep | 100 km/h: D 0.25 s (slip, overshoot, settles) | D held | W let go in it | 145: D 0.25 s | D held | W let go |
+  |---|---|---|---|---|---|---|
+  | as it was | 15.7°, 0%, not in 5 s | 40.5° | 56.2°, spun | 23.7°, not in 5 s (at 145*) | 48.6°, spun* | 67.3°, spun* |
+  | hubs braced* | 10.3°, 15%, 2.45 s | 32.8° | 52.9°, spun | 14.5°, 26%, 3.18 s | 41.3° | 64.4°, spun |
+  | and D-26's rear grip and brakes* | 5.9°, 22%, 1.48 s | 9.4° | 8.0° | 7.0°, 41%, 2.15 s | 10.9° | 9.5° |
+  | and the tyre at 0.06* | 3.6°, 13%, 1.05 s | 4.0° | 4.6° | 4.7°, 34%, 1.53 s | 5.4° | 5.9° |
+  | the same, the tyre at 0.08* | 4.6°, 17%, 1.52 s | 5.8° | 6.3° | 5.9°, 39%, 1.77 s | 7.5° | 7.5° |
+  | and no 0.2 s steering ease of its own* | 3.7°, 20%, 0.87 s | 4.3° | 4.8° | 4.6°, 37%, 1.50 s | 6.0° | 5.9° |
+  | and its springs' damping doubled* | 3.6°, 15%, 1.78 s | 4.1° | 4.7° | 4.9°, 41%, 1.70 s | 5.6° | 5.8° |
+  | (the axles' own turn ignored, a diagnosis)* | 4.8°, 3%, 0.92 s | 5.4° | 5.3° | 6.1°, 20%, 1.35 s | 7.0° | 6.6° |
+  | **shipped**: braced, D-26, 0.06 | 3.6°, 12%, 1.40 s | 4.1° | 4.8° | 4.9°, 35%, 2.03 s | 5.6° | 6.0° |
+
+  Not shipped: taking out the beam car's own steering ease (on top of D-22's ramp: the lane
+  change at 145 slid 18.3° without it, 13.9° with), the damping (no gain) and 0.08 (more slip).
+  No driver aid was needed or built.
+- **After** (the beam jeeps; before → after):
+
+  | | 60 km/h | 100 km/h | near the top |
+  |---|---|---|---|
+  | v4, D 0.25 s | 8.4°, 2.13 s → 1.8°, 0.87 s | 15.7°, not in 5 s → 3.6°, 1.40 s (2 swings) | 22.7°, not in 5 s → 4.9°, 2.03 s (3) |
+  | v4, lane change 0.5 + 0.5 s | 17.2°, not in 5 s → 2.7°, 4.05 s | 22.7° → 7.7°, 3.02 s (3) | 32.6° → 14.7°, 2.28 s (2) |
+  | v4, D held 3 s | 32.4° → 2.2° | 40.5° → 4.1° | 48.0°, spun → 5.6° |
+  | v4, W let go / S in the turn | 39.9° / 53.0°, spun → 3.3° / 2.9° | 56.2°, spun / 65.2°, spun → 4.8° / 2.3° | 66.1° / 72.2°, spun → 6.0° / 2.6° |
+  | v3, D 0.25 s | 10.2°, not in 5 s → 1.1°, 0.98 s | 18.6° → 2.8°, 4.93 s (5) | 25.1° → 3.9°, 2.45 s (4) |
+  | v3, lane change 0.5 + 0.5 s | 17.6° → 1.5°, 2.63 s (2) | 22.6° → 6.4°, 3.72 s (7) | 30.1° → 12.5°, not in 5 s (9) |
+  | v3, D held 3 s | 55.6°, spun → 1.4° | 70.1°, spun → 3.1° | 75.8°, spun → 4.4° |
+  | v3, W let go / S in the turn | 58.0° / 57.4°, spun → 3.8° / 2.7° | 70.8° / 70.4°, spun → 4.7° / 2.1° | 76.2° / 72.4°, spun → 5.7° / 2.6° |
+
+  Their tops went up with the scrub gone: the v4 147.9 → 161.5 km/h, the v3 152.5 → 157.1. The
+  Jolt cars drive exactly as they did (every number of the sedan's, the police car's, the jeep
+  v1's and the bike's tables the same; the dually's and the cyber truck's moved only with their
+  centres of mass, below). In play's own tests: the v4 down a gear in a turn (`DOWN IN A TURN`)
+  slid 38.3° and 48.0° before, 2.9° and 2.9° now; 1.5 s of W in first 29.0 → 30.9 km/h; the mesa's
+  face 8.8 → 8.6 s; out of the mud hole 12.1 → 11.8 s. gmat's v4: full left from 30 km/h for 3 s
+  turned 178° → 169°; 10 s of full throttle 89 → 99 km/h; into a wall at 30, 50, 70, 90 km/h the
+  nose 0.15, 0.40, 0.46, 0.60 → 0.16, 0.41, 0.46, 0.59 m shorter, its engine at 70 63% → 75%;
+  40% offset at 50, the left of its nose 0.65 → 0.45 m back; 169 points and 795 beams → 177 and
+  839. The v3: full left 145° → 169°, rolled 7.1° → 4.0°; into a wall at 50 0.52 → 0.44 m, at 70
+  14 → 11 beams torn, at 90 16 → 10; two head on at 50, engines at 2% and 19% → 75% and 79%; 159
+  points and 718 beams → 167 and 762.
+- **Low speed is not dulled.** The turning radius on full lock at about 10 km/h: the v4 5.24 →
+  4.53 m, the v3 4.17 → 4.39 m. A slalom at 30 km/h held by the gas (D and A 0.6 s each, five
+  times): the v4 swung across 30.31 → 27.32 m, its most yaw 58.1 → 56.4 deg/s, its most slip
+  6.9 → 3.8°; the v3 30.92 → 27.07 m, 58.8 → 55.3 deg/s, 7.7 → 4.2°.
+- **The trucks sit lower.** Measured standing (no one in), the centre of mass of the chassis
+  and every piece on it: the dually 0.809 m up, its widest track (the outer duals) over twice
+  that 1.32; the cyber truck 0.565 m, 1.55 (the sedan 0.253 m, 2.92; the jeep v1 0.448 m,
+  1.47). Jolt's wheels weigh nothing, so a truck's axles, wheels and (the cyber's) motors are in
+  its chassis's mass, and a battery pack in the floor and axles hung under a lifted frame put
+  that low; the files now say so: the dually's chassis 0.1 m lower (`[0, -0.1, 0.2]`), the cyber
+  truck's 0.1 m (`0.65`).
+
+  | | dually before → after | cyber truck before → after |
+  |---|---|---|
+  | centre of mass up, standing | 0.809 → 0.761 m | 0.565 → 0.475 m |
+  | its widest track over twice that | 1.32 → 1.41 | 1.55 → 1.84 |
+  | tilt table (gravity turned 0.5°/s on ground of friction 4): uphill wheels off, over | 50.2°, 50.7° → 51.1°, 51.6° | 57.6°, 58.2° → 61.0°, 61.6° |
+  | sliding sideways into the town's 15 cm kerb, the slowest of 2 to 12 m/s that rolls it | 10 → 9 m/s | 12 m/s → none |
+  | held at 60 / 90 km/h, the wheel wound to full over 8 s: most g, a wheel off | 1.01 / 1.02 g, none → 1.00 / 1.02 g, none | 1.00 / 1.01 g, none → 1.00 / 1.01 g, none |
+  | lane change 0.5 + 0.5 s at 60 / 90 km/h | 0.95 / 0.99 g, none → 0.94 / 0.99 g, none | 1.10 / 1.01 g, none → 1.09 / 1.03 g, none |
+  | D-53's plow street at 30 to 50 km/h by 2 (11 speeds, the town as master has it now): cleared, carried a car, climbed something, killed its driver, stopped dead | 2, 1, 3, 1, 4 → 2, 2, 2, 2, 3 | |
+  | 0 to 100 km/h, top (D-52, D-53) | 20.37 s, 107.5 km/h → 20.37 s, 107.6 | 4.57 s, 182.2 km/h → 4.55 s, 182.1 |
+
+  Neither rolls in a turn on the town's ground: its tyres give out near 1 g first, and its body
+  leans 0.2° at most there (Jolt holds a car nearly flat on its springs, and one goes over as a
+  block, at the tilt table's angle). On the tilt table both creep sideways on their tyres (0.5
+  m by 7.5° the dually, 14.2° the cyber truck). The kerb roll at 9 m/s against 10 is no better.
+- **The plow's street is chaos, one speed one draw.** "Cleared" is every car off to a side
+  (D-53); "carried", a car still on the plow at the end; "climbed", a wheel on a car, a
+  barrel, a crate or something else; "stopped dead", under 2 km/h. Merging master (its lamp
+  posts that break, among the rest) turned D-53's 40 km/h clearance, as it was, into its
+  driver killed. Swept 30 to 50 km/h by 2 after the merge: as it was, cleared at 42 and 50; at
+  -0.1 (shipped), at 40 and 50, the driver killed at 34 and 42 (at 40 as it was); at -0.2
+  (0.709 m up: tilt table 54.1°, no kerb roll up to 12 m/s), cleared at none of the 11 and
+  climbed at 4. Lower than -0.1 the plow, pushing nearer and above its centre of mass, lifts
+  the nose: before the merge, at 40 km/h, -0.2 pitched 2.5° against 1.4° and a front
+  wheel climbed a sedan; -0.15, -0.25 and -0.3 stopped dead against the cars there; -0.18
+  cleared 40 and stopped at 50. D-53's single street test at 40 km/h passes at -0.1 (cleared,
+  4 of 4, 28.4 km/h at its least) and as it was would fail (its driver killed): a draw either
+  way. (play's `plow_options` takes `com` to try another centre of mass.) The wand's line test
+  (`a_thing_too_heavy_to_lift_catches_the_line`) pressed at the dually's centre of mass, now
+  under its frame's box, and missed it: it presses at that point kept within the box, and its
+  line takes (11.48 m long, your share 0.981).
+- **The old handling** is `GMAT_OLD_HANDLING=1` (read as each beam car is built: hubs unbraced,
+  the tyre at 0.12, and no rear grip or brakes from the game).
+- **For the owner to feel**: the v4 and the v3 at speed (taps, lane changes, lifting or braking
+  in a turn): they now turn in, hold the turn and come back; the v4 a little tighter at a walk,
+  the v3 a little wider; both faster at the top. The trucks a little harder to tip, on slopes
+  and kerbs more than on the road; whether the dually's 0.1 is enough, or its plow is worth
+  less; the plow itself, which clears its street at 2 of 11 speeds from 30 to 50 km/h.
+- **Not yet.** A weave at speed remains, most in the v3: after a tap at 100 km/h the v4 swings
+  twice and settles in 1.40 s, the v3 five times in 4.93 s, small (overshoot 12% and 15%); at
+  140 km/h 33% and 44%. It is roll steer: each axle turns 0.2 to 0.3° for each degree its body
+  rolls (a tap at 145 km/h rolled the v4 2.8° with its axles turned 0.54° and 0.64°; at 140
+  the v3 4.4°, 1.21° and 1.30°), from the links' geometry, and the roll lags the turn. Ignoring the axles' turn (a diagnosis) took the
+  overshoot at 145 from 34% to 20%; the springs twice as stiff (a diagnosis) took a tap at 140
+  from 33% and 3 swings to 20% and 1 (the v4), 44% and 4 to 24% and 1 (the v3). An anti-roll bar
+  (the beam solver has none) or links that steer less with roll would do it without a harder
+  ride, but a bar takes from the axles' travel off road: for the owner. The sedan stands on its
+  bump stops (its four suspensions at their shortest, 0.080 m, at 60 km/h straight and through
+  a turn): Jolt springs a wheel for the chassis's own mass (D-53), its floor's 760 kg of its
+  1,207.
+
 ## D-61 — A zombie or a spider stuck 30 s while it hunts dies, whatever legs it has; idle, it lives (2026-11-03)
 
 The owner, asked about the spider that cannot stand on what D-57 leaves it: "let's make it so

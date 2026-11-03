@@ -10,8 +10,8 @@ use oxijolt::{BodySettings, Shape};
 use serde_json::{Value, json};
 
 use crate::{
-    CAR_BOOM, DT, ENGINE_DRAG, Game, HEIGHT, Input, Mode, PLAYER_MASS, RADIUS, REACH,
-    REVERSE_BELOW, STEER_FADE, STEER_TIME, Vis, paddle, presses, strained, v3,
+    CAR_BOOM, DT, ENGINE_DRAG, Game, HEIGHT, Input, Mode, PLAYER_MASS, RADIUS, REACH, REAR_BRAKE,
+    REAR_GRIP, REVERSE_BELOW, STEER_FADE, STEER_TIME, Vis, paddle, presses, strained, v3,
 };
 
 /// A crash sounds when its frame's speed changes by more than this in a tick (m/s), and not
@@ -53,13 +53,23 @@ pub(crate) struct BeamCar {
 pub(crate) const BEAM_MODELS: [&str; 2] = ["jeep3", "jeep4"];
 
 /// A beam car of `model` at `at` facing `heading` (radians), shifted by hand as the other cars
-/// are (the v3 jeep for a name it does not know).
+/// are (the v3 jeep for a name it does not know), and set up as every car in the game is
+/// (D-26, D-60): its rear tyres gripping across `REAR_GRIP` times its front ones and its rear
+/// brakes `REAR_BRAKE` of its front ones, so a turn ends in the front running wide. Without
+/// them its axles were matched (each tyre's grip a share of its load, the same curve front and
+/// rear): lifting off or braking in a turn at 100 km/h spun the v4 jeep.
 pub(crate) fn build_beam(model: &str, at: Vec3, heading: f32) -> BeamBody {
     let mut body = match model {
         "jeep4" => beam::jeep4(at, heading),
         _ => beam::jeep3(at, heading),
     };
     body.manual = true;
+    if !beam::old_handling() {
+        for w in body.wheels.iter_mut().filter(|w| !w.steers) {
+            w.across = REAR_GRIP;
+        }
+        body.drive.rear_brake = REAR_BRAKE;
+    }
     body
 }
 
