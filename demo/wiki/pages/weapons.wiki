@@ -16,8 +16,8 @@ The number keys pick the tool, as first set out: "The tool switcher, number keys
 Three guns share the first slot: "You carry one of each at most." [D-66] Pressing it again with a gun in hand takes out the next. A gun's sights are its own aiming, and "What a shot does is the momentum it brings." [D-66] "Nothing is decided by distance" [D-66]: a shotgun's pattern opening is what spares a far zombie.
 
 - **The pistol.** It lay on the spell circle from the start: "the pistol, with iron sights and limited ammo, is what lies on the spell circle now" [D-22], and the circle keeps giving them: "20 s after none lies on the circle, one does" [D-29]. "R reloads with rounds without end for now" [D-24]. Down the sights you lean out "like rainbow six games peaking around a corner" [D-35]; since D-42, "Down the sights, A and D only lean." [D-42] It kicks: "a round throws your view up 0.05 rad (±15%)" [D-35]. After the owner found it shooting high, "The pistol's rounds go where its sights are" [D-65].
-- **The rifle.** The owner: "a new rifle gun (still semi automatic, more kick back, better scope)" [D-66]. "10 in the magazine, 30 spare" [D-66]; "a round reaches 500 m and carries 160 N·s (the pistol's 45)" [D-66]; through its scope "four times magnified" [D-66]. It is heavy: "with it in hand you walk at 3.2 m/s, Shift does nothing" [D-66].
-- **The shotgun.** "pump action, 6 shells in the tube and 18 spare" [D-66]; "A shell is 12 pellets of 20 N·s" [D-66]. The owner's rule for it: "shotgun should insta gib a zombie close up" [D-66].
+- **The rifle.** The owner: "a new rifle gun (still semi automatic, more kick back, better scope)" [D-66]. "10 in the magazine, 30 spare" [D-66]; "a round reaches 500 m and carries 160 N·s (the pistol's 45)" [D-66]; through its scope "four times magnified" [D-66]. It is heavy: "with it in hand you walk at 3.2 m/s, Shift does nothing" [D-66]. Then the owner: "i think rifle might need manual bolt action reload after each fire as well" [D-70], and so "The rifle is a bolt action" [D-70]: "R works the bolt, 0.70 s" [D-70].
+- **The shotgun.** "pump action, 6 shells in the tube and 18 spare" [D-66]; "A shell is 12 pellets of 20 N·s" [D-66]. The owner's rule for it: "shotgun should insta gib a zombie close up" [D-66]. Its pump is "a two-part shuck" [D-70], and slower: "the pump 0.55 s (0.45 before), a shell 0.55 s (0.5)" [D-70].
 - **What a shot does to a zombie**: "its head comes off at a pistol round's 45 N·s (as before), a limb at 120 (a rifle round takes one, a pistol round does not), and all of it comes apart at 180" [D-66]. The spider shrugs off bullets [D-51].
 - **Practice** at the East End Range ([[world]]).
 
@@ -50,4 +50,4 @@ The wand does what hands cannot: "the wand does everything else: a gravity beam 
 - **World editing**: "something like a Doom level editor, panel based perhaps" [D-23].
 - The game still names both "(to come)" [file:crates/play/web/index.html].
 
-{{decisions D-18 D-19 D-20 D-21 D-22 D-23 D-24 D-26 D-28 D-29 D-30 D-31 D-35 D-43 D-50 D-56 D-58 D-59 D-62 D-65 D-66}}
+{{decisions D-18 D-19 D-20 D-21 D-22 D-23 D-24 D-26 D-28 D-29 D-30 D-31 D-35 D-43 D-50 D-56 D-58 D-59 D-62 D-65 D-66 D-70}}
