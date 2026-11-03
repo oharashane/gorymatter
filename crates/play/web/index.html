@@ -576,7 +576,7 @@ const STEP = 1 / 60;
 const EYE = { dually: [0, 0.4, 0.06], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.38, 0.06], police: [0, 0.38, 0.06], motorbike: [0, 0.06, 0.1], cyber: [0, 0.34, 0.06] };
 // lamps on vehicles: unlit glass, and lit while driven
 const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) };
-const HEADLIGHTS = { dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], police: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]] };
+const HEADLIGHTS = { jeep4: [[0.36, 0.3, 1.92], [-0.36, 0.3, 1.92]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], police: [[0.6, 0.1, 2.25], [-0.6, 0.1, 2.25]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]] };
 // where a vehicle's engine bay is, against its chassis, for its smoke and its fire (the others'
 // are worked out where they are used)
 const ENGINE_AT = { dually: [0, 0.9, 2.4], cyber: [0, 1.2, 2.1] };
@@ -1643,7 +1643,7 @@ function onEvent(e) {
   if ((e.k === 'linked' || e.k === 'unlinked') && e.by === you) firstEnd = null;
   if (e.k === 'connect-mode' && e.by === you) flash(e.weld ? 'the connector welds' : 'the connector ropes');
   if (e.k === 'inv' && e.by === you) { invItems = e.items; if (invOpen) renderInventory(); flash(`${e.items.length} in the inventory`); }
-  if (e.k === 'blown' && e.by === you) flash('the engine blew: too long on the red line');
+  if (e.k === 'blown' && e.by === you) flash(e.fuse ? 'the engine blew: over-revved' : 'the engine blew: too long on the red line');
   if (e.k === 'shift' && e.by === you) { const mine = playersAt().find((q) => q.id === you), ev = !!mine && (vehicles[mine.veh] || {}).model === 'cyber'; shiftDip = performance.now() + 90; flash(e.gear < 0 ? 'R' : ev ? 'D' : e.gear === 0 ? 'N' : `gear ${e.gear}`); }
   if (e.k === 'gun' && e.by === you) { haveGun = true; gunMag = e.mag; gunSpare = e.spare; pick(1); }
   if ((e.k === 'shot' || e.k === 'reloaded') && e.by === you) { gunMag = e.mag; gunSpare = e.spare; }
@@ -1825,8 +1825,8 @@ for (const a of [Math.PI / 2, Math.PI * 7 / 6, Math.PI * 11 / 6]) {
 const hub = new T.Mesh(new T.CylinderGeometry(0.055, 0.06, 0.04, 8), dashDark); hub.rotation.x = Math.PI / 2; wheelSpin.add(hub);
 const mark = new T.Mesh(new T.BoxGeometry(0.02, 0.03, 0.014), amber); mark.position.set(0, 0.18, -0.012); wheelSpin.add(mark);
 const column = new T.Mesh(new T.CylinderGeometry(0.03, 0.035, 0.3, 6), dashDark); column.rotation.x = Math.PI / 2; column.position.z = 0.17; wheelTilt.add(column);
-// the dials behind it (the owner, 2026-11-01): the engine's speed, to 7,000 rpm with its
-// red line, and yours in mph, to 120; amber, a needle sweeping 250 degrees clockwise
+// the dials behind it (the owner, 2026-11-01): the engine's speed, to 7/6 of its red line
+// with its red line, and yours in mph, to 120; amber, a needle sweeping 250 degrees clockwise
 const redTick = new T.MeshBasicMaterial({ color: 0xff2a18 });
 const DIAL_FROM = 2.2, DIAL_SWEEP = 4.4;
 function ticks(g, n, r, red) {
@@ -1847,6 +1847,12 @@ function dial(x, red) {
   return pivot;
 }
 const rpmNeedle = dial(0.075, 0.82), mphNeedle = dial(-0.075, 2);
+// each engine's red line (its file's, or its beam car's drive), so the needle reaches the
+// first red tick (the 12th of 14) at its red line: the dually's diesel at 3,300 sat under half
+// way on a 7,000 dial while its limiter cut in (the owner, 2026-11-03: "it seems to trigger
+// redline before it actually reaches redline")
+const RED_RPM = { sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300 };
+const rpmTop = (model) => (RED_RPM[model] || 6000) * 14 / 12;
 const needle = (v, most) => DIAL_FROM - Math.min(Math.max(v, 0), most) / most * DIAL_SWEEP;
 const binnacle = new T.Mesh(new T.BoxGeometry(0.27, 0.13, 0.08), dashDark); binnacle.position.set(0, -0.26, 0.77); binnacle.rotation.x = -0.3; carRig.add(binnacle);
 // the bars on the raked fork (25 degrees), turning about it
@@ -2895,7 +2901,7 @@ function render(dt) {
         carRig.position.set(0, 0, 0);
         wheelTilt.position.set(0, -0.4, 0.48);
         wheelSpin.rotation.z = (me.steer || 0) * 2.4;
-        rpmNeedle.rotation.z = needle(me.rpm, 7000);
+        rpmNeedle.rotation.z = needle(me.rpm, rpmTop(v.model));
         mphNeedle.rotation.z = needle(me.kmh / 1.609, 120);
         // (an electric motor's speed means nothing to the driver: its dial is not there, D-52)
         rpmNeedle.parent.visible = v.model !== 'cyber';

@@ -309,8 +309,17 @@ const CLUTCH_SLIP: f32 = 0.5;
 /// Reverse goes in only below this speed, m/s.
 const REVERSE_BELOW: f32 = 2.0;
 /// A gear down goes in whatever the revs (D-47): the wheels can turn the engine past its
-/// redline, up to this share of it, where it blows at once.
+/// redline, up to this share of it, where it blows in `OVER_FOR` seconds.
 pub(crate) const OVER_REV: f32 = 1.5;
+/// At `OVER_REV` (two gears down from the red line) a fuse is lit: the engine blows this many
+/// seconds later, whatever the revs do meanwhile (the owner, 2026-11-03: "the double-downshift
+/// redline shouldn't be absolutely instant, it should be a few seconds", "i mean the
+/// double-downshift boom"; D-47 and D-49 had blown it at once). Timed by the strain alone, the
+/// revs fell back under `OVER_REV` within the first seconds and nothing blew: a sedan two down
+/// from third at the red line, never in 12 s.
+pub(crate) const OVER_FOR: f32 = 3.0;
+/// A strain at or over this is the lit fuse; it blows a whole unit later.
+pub(crate) const FUSE: f32 = 2.0;
 /// On its red line (from where the limiter starts easing the gas, `LIMITER_BAND` under it)
 /// or past it for `RED_FOR` seconds all told, an engine blows, in gear or out of it (D-49; the
 /// owner, 2026-11-02: "i'd rather it just be after a certain time, few seconds", then "more
@@ -511,8 +520,18 @@ fn paddle(
 /// One tick of an engine's strain (D-49) against its `redline`: `needle` the revs its dial
 /// shows, `road` the revs its speed turns the engine at through its gear (`None` out of
 /// gear). On its red line (and in gear the road near it, `RED_ROAD`) it fills in `RED_FOR`
-/// seconds; otherwise it empties in `STRAIN_COOL`. Whether it blows: full, or at `OVER_REV` (where Jolt holds it).
+/// seconds; otherwise it empties in `STRAIN_COOL`. At `OVER_REV` (where Jolt holds it) it lights
+/// a fuse (`FUSE`) that burns down in `OVER_FOR` whatever the revs. Whether it blows: full, or
+/// the fuse burnt.
 fn strained(strain: &mut f32, needle: f32, road: Option<f32>, redline: f32) -> bool {
+    if *strain >= FUSE {
+        *strain += DT / OVER_FOR;
+        return *strain >= FUSE + 1.0;
+    }
+    if needle.max(road.unwrap_or(0.0)) >= redline * (OVER_REV - 0.01) {
+        *strain = FUSE;
+        return false;
+    }
     let on = needle >= redline * (1.0 - gmat::vehicle::LIMITER_BAND)
         && road.is_none_or(|r| r >= redline * RED_ROAD);
     if on {
@@ -520,7 +539,7 @@ fn strained(strain: &mut f32, needle: f32, road: Option<f32>, redline: f32) -> b
     } else {
         *strain = (*strain - DT / STRAIN_COOL).max(0.0);
     }
-    *strain >= 1.0 || needle.max(road.unwrap_or(0.0)) >= redline * (OVER_REV - 0.01)
+    *strain >= 1.0
 }
 
 /// Where a body is, or the origin.
@@ -2706,6 +2725,57 @@ impl Game {
 
     /// Vehicle `slot` blows up (D-30): whoever drives it dies, its loose panels fly, its
     /// engine is dead, it burns.
+    /// A lit fuse (`OVER_FOR`) burns down with nobody at the wheel too: getting out does not
+    /// save the engine, it only gets you away from the blast.
+    fn burn_fuses(&mut self) {
+        for slot in 0..self.vehs.len() {
+            let v = &self.vehs[slot];
+            if v.strain < FUSE
+                || v.burning
+                || self
+                    .players
+                    .iter()
+                    .any(|p| p.mode == Mode::Drive { veh: slot })
+            {
+                continue;
+            }
+            self.vehs[slot].strain += DT / OVER_FOR;
+            if self.vehs[slot].strain >= FUSE + 1.0 {
+                println!(
+                    "play: a {}'s engine blew, its fuse burnt",
+                    self.vehs[slot].model
+                );
+                let at = at_of(&self.world, self.vehs[slot].built.chassis);
+                self.event("blown", at, json!({"fuse": true}));
+                self.blow_up_vehicle(slot, None);
+            }
+        }
+        for car in 0..self.beams.len() {
+            let c = &mut self.beams[car];
+            if c.strain < FUSE || c.body.blown || c.driver.is_some() {
+                continue;
+            }
+            c.strain += DT / OVER_FOR;
+            if c.strain < FUSE + 1.0 {
+                continue;
+            }
+            c.body.blown = true;
+            let b = &c.body;
+            let at = if b.engine_nodes.is_empty() {
+                b.frame().0
+            } else {
+                b.engine_nodes
+                    .iter()
+                    .map(|&i| b.nodes[i as usize].x)
+                    .sum::<Vec3>()
+                    / b.engine_nodes.len() as f32
+            };
+            println!("play: a {}'s engine blew, its fuse burnt", c.model);
+            self.event("blown", at, json!({"fuse": true}));
+            self.explode(at, CAR_BOOM, None);
+        }
+    }
+
     fn blow_up_vehicle(&mut self, slot: usize, by: Option<u32>) {
         if self.vehs[slot].burning {
             return;
@@ -4057,6 +4127,7 @@ impl Game {
         }
         self.run_over();
         self.spider_hits();
+        self.burn_fuses();
         self.barrel_bursts();
         self.sheet_demo();
         self.beam_demo();
@@ -6008,8 +6079,9 @@ impl Game {
         // line for too long, it explodes"), it blows
         if strained(&mut v.strain, rpm, (v.gear != 0).then_some(road), redline) {
             println!("play: a {}'s engine blew, over-revved", v.model);
+            let fuse = v.strain >= FUSE;
             let at = at_of(&self.world, v.built.chassis);
-            self.event("blown", at, json!({"by": id}));
+            self.event("blown", at, json!({"by": id, "fuse": fuse}));
             self.blow_up_vehicle(slot, Some(id));
             return;
         }
@@ -13049,7 +13121,7 @@ mod tests {
         g.players[0].input.downs += 2;
         let mut money = None;
         let mut trace = Vec::new();
-        for t in 0..180 {
+        for t in 0..720 {
             g.step();
             let d = read(&g);
             if t % 15 == 0 {
@@ -13128,8 +13200,8 @@ mod tests {
             "up again, the strain eases"
         );
         assert!(
-            money.is_some_and(|t| t < 0.5),
-            "two gears down from the red line blows it"
+            money.is_some_and(|t| t > OVER_FOR - 0.1 && t < RED_FOR),
+            "two gears down from the red line blows it in a few seconds, not at once"
         );
         let near = |on: Option<f32>, secs: f32| on.is_some_and(|t| (t - secs).abs() < 0.75);
         assert!(
@@ -13287,8 +13359,50 @@ mod tests {
         assert_eq!(dead, [true, true, true, false]);
     }
 
+    /// Two gears down from the red line lights a fuse (`OVER_FOR`); out of the car, it burns
+    /// down all the same: a Jolt car and a beam car, each left with the fuse lit.
+    #[test]
+    fn a_lit_fuse_burns_with_nobody_in() {
+        for model in ["sedan", "jeep4"] {
+            let (mut g, _read) = in_a(model);
+            let blown = |g: &Game| match g.players[0].mode {
+                Mode::Drive { veh } => Some(spider::Car::Jolt(veh)),
+                Mode::Beam { car } => Some(spider::Car::Beam(car)),
+                _ => None,
+            };
+            let car = blown(&g).expect("in it");
+            match car {
+                spider::Car::Jolt(slot) => {
+                    g.vehs[slot].strain = FUSE;
+                    g.exit_vehicle(0);
+                }
+                spider::Car::Beam(c) => {
+                    g.beams[c].strain = FUSE;
+                    g.exit_beam(0);
+                }
+            }
+            let mut blew = None;
+            for t in 1..=((OVER_FOR / DT) as u32 + 60) {
+                g.step();
+                let gone = match car {
+                    spider::Car::Jolt(slot) => g.vehs[slot].burning,
+                    spider::Car::Beam(c) => g.beams[c].body.blown,
+                };
+                if gone {
+                    blew = Some(t as f32 * DT);
+                    break;
+                }
+            }
+            println!("FUSE {model}: out of it, blew {blew:?} s after the fuse was lit");
+            assert!(
+                blew.is_some_and(|t| (t - OVER_FOR).abs() < 0.1),
+                "{model}: blew {blew:?}"
+            );
+        }
+    }
+
     /// The strain (D-49): on the red line, in gear or out, it blows in `RED_FOR` s; just under
-    /// it never; at `OVER_REV` at once; it empties in `STRAIN_COOL`.
+    /// it never; at `OVER_REV` in `OVER_FOR` s; it empties in `STRAIN_COOL`.
     #[test]
     fn strain_fills_and_empties() {
         let red = 5500.0;
@@ -13306,7 +13420,10 @@ mod tests {
         );
         assert!(near(ticks_to_blow(red, true), RED_FOR), "in neutral");
         assert_eq!(ticks_to_blow(red * 0.96, true), None, "under the red line");
-        assert_eq!(ticks_to_blow(red * OVER_REV, false), Some(1));
+        assert!(
+            near(ticks_to_blow(red * OVER_REV, false), OVER_FOR),
+            "at OVER_REV, in OVER_FOR"
+        );
         let mut s = 0.0;
         assert!(
             (0..6000).all(|_| !strained(&mut s, red, Some(red * 0.85), red)),

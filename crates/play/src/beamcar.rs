@@ -472,7 +472,8 @@ impl Game {
             "play: a {}'s engine blew, over-revved",
             self.beams[car].model
         );
-        self.event("blown", at, json!({"by": id}));
+        let fuse = self.beams[car].strain >= crate::FUSE;
+        self.event("blown", at, json!({"by": id, "fuse": fuse}));
         self.exit_beam(k);
         if let Err(e) = self.kill(k) {
             eprintln!("play: a beam car's driver blown up: {e}");
