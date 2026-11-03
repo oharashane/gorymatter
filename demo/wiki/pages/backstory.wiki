@@ -1,0 +1,32 @@
+title: The back story
+nav: Back story
+order: 75
+summary: What the game says about its own world so far (a setting, not a story) and three directions for one, for the owner to pick from.
+
+## There is no story yet
+
+Searched for it: the record of decisions, the game page, the town's code, the first prototype and the notes. Nothing in the repo says why the city died, why the dead walk, who anyone is, or what the town is called. What is settled is a **setting**, and a handful of names that came with the places. The owner's design document, "the owner's doc" [D-15] kept outside this repo, was not read for this page.
+
+## What the world already says about itself
+
+- **When and what.** "The city died in the late 80s / 90s." [D-15] A town "GTA-like and invented" [D-15].
+- **The night.** Permanent, with "a moon that goes up and down only, so there is some occasional light source and also pitch darkness" [D-15]. "the moon sets, it gets bad" [D-15]; the zombies were planned as "slow shamblers, runners at moonset, crawlers" [D-18]. The first prototype was called "Moonset Block" [file:demo/prototypes/moonset-block.html].
+- **The feel.** "80s/90s retro futurism mixed with dystopian techno horror" [D-18], in "dead neon" [D-18].
+- **The dead.** "zombies can survive without limbs because they are undead" [D-19]. They climb out of "Two open manholes, glowing green." [D-24]
+- **The spiders.** "car-sized hunters that climb anything, hate light and string webs" [D-18].
+- **Magic.** A wand lies on "a spell circle, burning purple" [file:crates/play/src/city.rs]. "Dark magic: everyone has it, as a spell." [D-19] "power is unlimited and free" [D-15].
+- **You.** One hit kills; the plan is to hop between bodies, "matrix agent style" [D-15]. A body you hop out of "gets its own mind back" [D-18].
+- **Names in the world.** Dock Road [D-54]; the warehouse's dead neon, `KESSLER FREIGHT` [file:crates/play/src/city/grow.rs]; the `EAST END RANGE` [D-66]; the shop signs (`MOTEL`, `PAWN`, `ARCADE`, `DRUGS`, `GUNS` and more) [file:crates/play/src/city.rs]; and the burger place, whose man at the window talks only about cheeseburgers [D-36].
+- **The town's seed** is "seed 1987" [D-16]: a number for the generator, not a date anyone has given the city's death.
+
+## Three directions, for the owner to pick
+
+Not canon. None of this is in the game or the record; each is built only from what the world already has, and each can be dropped.
+
+> **Proposal A: the night the moon stopped.** Something in the late 80s pinned the city under a moon that rises and sets but never gives way to day. Whatever came up through the drains comes up harder as it sets; the spell circles are older than the city and are where the power that will not run out is drawn from. The wand is the only tool that works the way the old world does. Story told by the moon and the places, never by a cutscene.
+
+> **Proposal B: Kessler Freight.** A freight company on Dock Road moved something through the city in the late 80s. The green glow in the manholes is the leak, the spiders came out of its containers, and the cyborgs were its security, still on shift. Dystopian techno horror with a company to blame and a warehouse at its heart; the burger place and the shops are what was left running when everyone else stopped.
+
+> **Proposal C: no written story.** The world never explains itself. Every new world is "a new experience" [D-15], the agents that build it leave their marks (signs, wrecks, a name on a warehouse), and what happens in a world is its story, kept in its log. Lore stays a few names and dead neon, as now.
+
+Which, if any, is for the owner to say.

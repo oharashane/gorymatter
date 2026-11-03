@@ -1,0 +1,8 @@
+title: Replays
+nav: Replays
+order: 90
+summary: The lab's replay player: recorded physics demos, the learned walkers and crowds, and the scenario tests.
+
+"A replay records the pose of every body every frame plus captions" [D-04]: no physics runs here, the player only draws what was recorded, with "captions written from the run's measurements" [D-05]. Pick a scene from the row in the player; each body's page lists its own ([[creatures]]).
+
+{{player}}

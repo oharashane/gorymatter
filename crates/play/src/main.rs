@@ -6885,7 +6885,7 @@ a{display:block;padding:16px 18px;margin:0 0 12px;border:1px solid #23283a;borde
 a:hover{border-color:#4fb8e8}a small{display:block;color:#8a90a0;margin-top:2px}
 </style></head><body><main><h1>GORY MATTER</h1><p>Moonset block, the lab, the design.</p>
 <a href="/">Play<small>The night block: drive, the wand, zombies (desktop browser)</small></a>
-<a href="/lab/">The lab<small>Recorded physics demos and learned motion, replayed</small></a>
+<a href="/lab/">The lab<small>The game's wiki, made from its record: the world, the creatures, the cars, how they are trained; and the replays</small></a>
 <a href="/design">The design<small>The game design document (Claude Docs)</small></a>
 <a href="/prototypes/moonset-block.html">The first prototype<small>Moonset block, lights only</small></a>
 </main></body></html>"#;
@@ -6941,7 +6941,13 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
         ),
         "/design" | "/design/" => ("302 Found", Vec::new(), "text/plain", Some(DESIGN_URL)),
         "/lab" => ("302 Found", Vec::new(), "text/plain", Some("/lab/")),
-        "/lab/" => file(demo.join("player/index.html"), "text/html; charset=utf-8"),
+        // the lab is the wiki (D-73), its data made from the repo at deploy; the replay player
+        // is one of its pages, and its replays stay where they were
+        "/lab/" => file(demo.join("wiki/index.html"), "text/html; charset=utf-8"),
+        "/lab/player" => file(demo.join("player/index.html"), "text/html; charset=utf-8"),
+        p if p.starts_with("/lab/wiki/") && plain(&p[10..]) => {
+            file(demo.join("wiki").join(&p[10..]), kind_of(&p[10..]))
+        }
         p if p.starts_with("/lab/") && plain(&p[5..]) => {
             file(demo.join("replays").join(&p[5..]), kind_of(&p[5..]))
         }

@@ -1,0 +1,21 @@
+title: Gory Matter, the lab
+nav: Home
+order: 0
+summary: Everything in the game, from the repo's own words.
+
+Gory Matter is "a first-person physics sandbox in a ruined late-80s city at permanent night" [D-15], and everything in it moves by force and contact: "Characters are ragdolls on torque-limited motors; buildings are slabs on breakable welds; vehicles are rigid hulls carrying our own beam frames; weapons act through contact and material." [file:AGENTS.md]
+
+This is its wiki. Every page is made from the repo when the game is deployed: the record of decisions (`decisions.md`), the READMEs and notes, the vehicle files, the bodies and their brains. A chip like D-03 opens the decision a fact comes from, and a quote on a topic page is checked against that decision word for word when the wiki is made, so a page here cannot say what the record does not.
+
+{{topics}}
+
+## How to read it
+
+- **Search** (the box at the top, or the slash key) looks through every page: the topics, every decision in full, the notes, the files.
+- **A decision** is the owner's call and why, in his words and with what was measured; the decisions run in order on [[story|the story so far]].
+- **Replays** is the lab's replay player, as it was before the wiki: the recorded physics demos, the learned walkers and the scenario tests.
+- Anything not in the repo is not here. Where the record has not settled something, the page says so.
+
+## The rule above the others
+
+The owner, on the first day: "the ideal it's that everything is purely physics based, very little scripted animations. but i know that won't always be practical." [D-03] So "Nothing is scripted away without a measured comparison and the owner's yes" [file:AGENTS.md], and every page here comes back to that.
