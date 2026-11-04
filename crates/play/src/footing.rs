@@ -842,6 +842,7 @@ mod tests {
             by.push((gap, leap(&mut g, floor.y, Some(floor.z + 2.3), false, 3.0)));
         }
         // falling beside it from 4 m up, pressed as the feet pass 3 m
+        drop(g);
         let (mut g, floor) = wall_world();
         put(&mut g, floor + Vec3::new(0.0, 4.0, 2.3 - 0.3 - 0.05), SOUTH);
         while feet(&g).y - floor.y > 3.0 {

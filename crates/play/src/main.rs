@@ -13501,6 +13501,7 @@ mod tests {
         }
         let coast = read(&g);
         // a paddle down to second, held there
+        drop(g); // a shadowed game lives to the end, its world and job threads too
         let (mut g, read) = in_a(model);
         up_to(&mut g, &*read, redline, from, 0.85);
         g.players[0].input.downs += 1;
@@ -13527,6 +13528,7 @@ mod tests {
         }
         // from the red line, the moment its time starts: down and held there, or up again a
         // quarter second later
+        drop(g);
         let (mut g, read) = in_a(model);
         to_red(&mut g, &*read, redline, from, 0.0);
         let d95 = read(&g);
@@ -13544,6 +13546,7 @@ mod tests {
                 break;
             }
         }
+        drop(g);
         let (mut g, read) = in_a(model);
         to_red(&mut g, &*read, redline, from, 0.0);
         g.players[0].input.downs += 1;
@@ -13557,6 +13560,7 @@ mod tests {
         }
         let saved = read(&g);
         // a second on the red line, then one paddle down, held there with the gas shut
+        drop(g);
         let (mut g, read) = in_a(model);
         to_red(&mut g, &*read, redline, from, 1.0);
         let d_red = read(&g);
@@ -13574,6 +13578,7 @@ mod tests {
         }
         // from the red line, two paddles down at once (from third to first: the bike's lowest
         // is neutral, so two)
+        drop(g);
         let (mut g, read) = in_a(model);
         to_red(&mut g, &*read, redline, from, 0.0);
         g.players[0].input.downs += 2;
