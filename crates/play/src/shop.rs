@@ -147,6 +147,8 @@ impl Game {
         if self.tick % 2 == 0 {
             self.drive_through();
         }
+        // (and the charging posts, one here and one at the car lot, D-74)
+        self.chargers();
     }
 
     /// Whether `at` is on the floor of a box (x0, z0, x1, z1).
@@ -249,8 +251,11 @@ impl Game {
             p.weld.is_none() || (latched && p.latch.is_none()) || (pinned && p.pin.is_none())
         });
         let (crush, bend, fold) = self.wear(slot);
+        // (an electric motor's battery not full: the bay fills it, D-74)
+        let flat = v.file.engine.electric && v.battery.charge < 0.999;
         v.burning
             || v.shots > 0
+            || flat
             || given
             || crush > WORN_CRUSH
             || bend > WORN_BEND
