@@ -47,6 +47,19 @@ pub(crate) const REFILL: f32 = 6.0;
 const RAISE: f32 = 0.2;
 /// Your pace behind it, m/s.
 pub(crate) const PACE: f32 = 1.8;
+/// Players hurt (D-83, on D-77's budget, `pvp::SHOT_KILLS`): a zap's hurt (N·s, the pistol
+/// round's: four to the body, two to the head); the blade's, for each m/s it moves through them
+/// (`BLADE_HURT`, set from the measured swing and wave, `blade_speeds_measured`); the same
+/// blade strikes the same player again only once it has been out of them `BLADE_AGAIN` ticks
+/// (one pass through them, one stroke).
+pub(crate) const ZAP_HURT: f32 = pvp::SHOT_KILLS / 4.0;
+pub(crate) const BLADE_HURT: f32 = 36.0;
+const BLADE_AGAIN: u64 = 15;
+/// A real swing and a slow wave, degrees a second of your look (for the tests, D-83).
+#[cfg(test)]
+const SWING: f32 = 240.0;
+#[cfg(test)]
+const WAVE: f32 = 30.0;
 
 /// A player's right button with the sword: presses seen, when the button went down (0: up),
 /// when they may zap again, the shield's charge and whether it is up, and what it has jolted
@@ -64,6 +77,11 @@ pub(crate) struct Guard {
     started: bool,
     /// Emptied while held: down until the button is let go.
     spent: bool,
+    /// The blade the last two ticks it was lit (the tick, its points), for its speed through a
+    /// player (the page's input comes every other tick: the blade moves on every other one).
+    trail: VecDeque<(u64, Vec<Vec3>)>,
+    /// The players the blade has struck lately (id, tick).
+    cut: Vec<(u32, u64)>,
 }
 
 /// Where a segment from `a` to `b` crosses the disc at `c` facing `n`, radius `r`: the share of
@@ -82,6 +100,110 @@ pub(crate) fn through_disc(a: Vec3, b: Vec3, c: Vec3, n: Vec3, r: f32) -> Option
 }
 
 impl Game {
+    /// Player `k`'s lit blade through the players on foot (D-83; the owner, 2026-11-04: "light
+    /// saber should hurt/kill other players"): each point of it swept over the last two ticks
+    /// against each other player's body (`pvp::HIT_RADIUS` round, their height); one met is
+    /// hurt by `BLADE_HURT` for each m/s the fastest point meeting them moved, twice at the
+    /// head, unless the blade from the hand to them passes through their raised shield. Not
+    /// you, nor anyone in the car you are in (D-82).
+    pub(crate) fn blade_on_players(&mut self, k: usize) {
+        let tick = self.tick;
+        let Some(now) = self.players[k].blade.clone() else {
+            self.players[k].guard.trail.clear();
+            return;
+        };
+        let g = &mut self.players[k].guard;
+        // (the blade lit without a break: what it was up to two ticks ago)
+        if g.trail.back().is_some_and(|t| t.0 + 1 != tick) {
+            g.trail.clear();
+        }
+        let back = g.trail.front().cloned();
+        g.trail.push_back((tick, now.clone()));
+        while g.trail.len() > 2 {
+            g.trail.pop_front();
+        }
+        g.cut.retain(|&(_, t)| tick < t + BLADE_AGAIN);
+        let (from, was) = back.map_or((tick, now.clone()), |b| (b.0, b.1));
+        let dt = (tick - from).max(1) as f32 * DT;
+        let mut met = Vec::new();
+        for (j, p) in self.players.iter().enumerate() {
+            if j == k || p.mode != Mode::Walk || self.same_car(k, j) {
+                continue;
+            }
+            let Some(feet) = p
+                .character
+                .and_then(|c| self.world.character(c).ok())
+                .map(|c| Vec3::from(c.position()))
+            else {
+                continue;
+            };
+            let r = pvp::HIT_RADIUS;
+            let (a, b) = (feet + Vec3::Y * r, feet + Vec3::Y * (HEIGHT - r));
+            let touch = |p1: Vec3, q1: Vec3| {
+                let (s, t) = pvp::closest(p1, q1, a, b);
+                let on = p1 + (q1 - p1) * s;
+                (on.distance(a + (b - a) * t) <= r).then_some(on)
+            };
+            // the fastest point of the blade whose sweep meets them; or the blade in them
+            // between its points, as fast as it moves there
+            let speeds: Vec<f32> = was
+                .iter()
+                .zip(&now)
+                .map(|(w, n)| w.distance(*n) / dt)
+                .collect();
+            let mut best: Option<(f32, Vec3)> = None;
+            for (i, (w, n)) in was.iter().zip(&now).enumerate() {
+                if let Some(at) = touch(*w, *n) {
+                    if best.is_none_or(|q| speeds[i] > q.0) {
+                        best = Some((speeds[i], at));
+                    }
+                }
+            }
+            let last = now.len() - 1;
+            if best.is_none() {
+                if let Some(at) = touch(now[0], now[last]) {
+                    let f = pvp::closest(now[0], now[last], a, b).0 * last as f32;
+                    let (i, w) = ((f.floor() as usize).min(last - 1), f.fract());
+                    best = Some((speeds[i] + (speeds[i + 1] - speeds[i]) * w, at));
+                }
+            }
+            if let Some((v, at)) = best {
+                met.push((j, v, at, at.y - feet.y > pvp::HEAD_FROM));
+            }
+        }
+        let by = self.players[k].id;
+        let hand = now[0];
+        for (j, v, at, head) in met {
+            let who = self.players[j].id;
+            // (still in them since it struck: the same stroke, held on until it has been out
+            // of them `BLADE_AGAIN` ticks)
+            let cut = &mut self.players[k].guard.cut;
+            if let Some(c) = cut.iter_mut().find(|c| c.0 == who) {
+                c.1 = tick;
+                continue;
+            }
+            cut.push((who, tick));
+            self.event(
+                "blade_hit",
+                at,
+                json!({"by": by, "who": who, "v": v, "head": head}),
+            );
+            if let Some((s, _)) = self.shield_cut(Some(k), hand, at) {
+                let stop = hand + (at - hand) * s;
+                self.event("shield_hit", stop, json!({"by": by, "blade": true}));
+                println!("play: player {who}'s shield stopped player {by}'s blade ({v:.1} m/s)");
+                continue;
+            }
+            let m = BLADE_HURT * v * if head { pvp::HEAD_TIMES } else { 1.0 };
+            println!("play: player {by}'s blade through player {who} at {v:.1} m/s");
+            self.tally(Some(by), "sword_hits", 1.0);
+            if m > 0.0 {
+                let along = (at - hand).normalize_or_zero();
+                self.hurt_player(j, m, at, along * 0.5, 1, Some(by), Cause::Other);
+            }
+        }
+    }
+
     /// The snapshot's blades section: each lit sword's player, its hand and its tip, so the
     /// others see it, in its owner's colour; then the section's length in bytes (u16), as the
     /// lines' shapes have theirs (a page reading only as far as those reads as before).
@@ -300,26 +422,13 @@ impl Game {
         let hit = self.tool_ray(k, &ray);
         let mut t = hit.map_or(1.0, |h| h.fraction);
         let mut body = hit.map(|h| h.body);
-        // another player in its way, before what it met
+        // another player in its way, before what it met (as a round meets them, D-77: not
+        // you, nor anyone in the car you are in, nor anyone in a car)
         let mut struck = None;
-        for (j, p) in self.players.iter().enumerate() {
-            if j == k || p.mode != Mode::Walk {
-                continue;
-            }
-            let Some(feet) = p
-                .character
-                .and_then(|c| self.world.character(c).ok())
-                .map(|c| Vec3::from(c.position()))
-            else {
-                continue;
-            };
-            if let Some(s) = capsule_hit(eye, look * ZAP_REACH, feet, HEIGHT, RADIUS) {
-                if s < t {
-                    t = s;
-                    struck = Some(j);
-                    body = None;
-                }
-            }
+        if let Some((j, s, _, head)) = self.round_meets_player(k, eye, look * ZAP_REACH, t) {
+            t = s;
+            struck = Some((j, head));
+            body = None;
         }
         let mut to = eye + look * ZAP_REACH * t;
         // a shield in the way stops it
@@ -335,10 +444,15 @@ impl Game {
             hand,
             json!({"by": id, "from": r(hand), "to": r(to), "hit": body.is_some() || struck.is_some()}),
         );
-        if let Some(j) = struck {
+        if let Some((j, head)) = struck {
+            // hurt as a pistol round (D-83), shoved and their view flashed if they live
             let who = self.players[j].id;
-            self.players[j].vel += look * ZAP_SHOVE + Vec3::Y * 1.5;
-            self.event("zapped", to, json!({"by": id, "who": who}));
+            self.tally(Some(id), "sword_hits", 1.0);
+            let m = ZAP_HURT * if head { pvp::HEAD_TIMES } else { 1.0 };
+            let push = look * ZAP_SHOVE + Vec3::Y * 1.5;
+            if !self.hurt_player(j, m, to, push, 1, Some(id), Cause::Other) {
+                self.event("zapped", to, json!({"by": id, "who": who}));
+            }
             return;
         }
         let Some(body) = body else {
@@ -349,18 +463,6 @@ impl Game {
         }
         self.knock(body, to, look * ZAP_PUSH);
     }
-}
-
-/// Where a segment from `a` along `d` first meets an upright capsule standing at `feet`
-/// (`height` tall, `radius` round): the share of the way along.
-fn capsule_hit(a: Vec3, d: Vec3, feet: Vec3, height: f32, radius: f32) -> Option<f32> {
-    // (the segment's closest approach to the capsule's axis, sampled finely: it is short)
-    let n = 200;
-    (0..=n).map(|i| i as f32 / n as f32).find(|&s| {
-        let p = a + d * s;
-        let y = p.y.clamp(feet.y + radius, feet.y + height - radius);
-        (p - Vec3::new(feet.x, y, feet.z)).length() <= radius
-    })
 }
 
 #[cfg(test)]
@@ -763,5 +865,230 @@ mod tests {
             g.players[1].mode == Mode::Walk
         );
         assert!(zapped == 1 && g.players[1].mode == Mode::Walk);
+    }
+
+    // ------------------------------------------------------------ D-83: players hurt
+
+    /// Player `k` stood at (x, z), on the floor there.
+    fn put_k(g: &mut Game, k: usize, at: Vec3) {
+        let cid = g.players[k].character.expect("on foot");
+        let y = g.floor_at(at.x, at.z, 2.5);
+        g.world
+            .character_mut(cid)
+            .expect("a character")
+            .set_position(RVec3::new(at.x, y + 0.05, at.z))
+            .expect("moved");
+        g.players[k].vel = Vec3::ZERO;
+    }
+
+    fn feet_k(g: &Game, k: usize) -> Vec3 {
+        g.players[k]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .expect("on foot")
+    }
+
+    fn dead(g: &Game, k: usize) -> bool {
+        matches!(g.players[k].mode, Mode::Dead { .. })
+    }
+
+    fn hurt(g: &Game, k: usize) -> f32 {
+        g.pvp.get(&g.players[k].id).map_or(0.0, |h| h.hurt)
+    }
+
+    /// Two players in the open: player 0 at (0, 200) with the sword lit, named Ann; player 1,
+    /// Bo, `d` m before them (along -z).
+    fn duel(d: f32) -> Game {
+        let mut g = with_sword(2, 0.0, 200.0, 0.0);
+        for (k, name) in ["Ann", "Bo"].iter().enumerate() {
+            let id = g.players[k].id;
+            g.set_name(id, name, None);
+        }
+        put_k(&mut g, 1, Vec3::new(0.0, 0.0, 200.0 - d));
+        g.players[0].input.grab = true;
+        for _ in 0..30 {
+            g.step();
+        }
+        g
+    }
+
+    /// Player 0 swings the lit blade across player 1 at `rate` degrees a second, from `half`
+    /// degrees to their left to as far to their right, looking at their chest (1.2 m up), the
+    /// look changing every other tick as the page's input comes. The blade's speed through
+    /// them (m/s), if it met them, whether they died, and how often a shield stopped it.
+    fn swing(g: &mut Game, rate: f32, half: f32) -> (Option<f32>, bool, usize) {
+        let chest = feet_k(g, 1) + Vec3::Y * 1.2;
+        let [yaw0, pitch] = look_at(g, chest);
+        let i = &mut g.players[0].input;
+        i.yaw = yaw0 + half.to_radians();
+        i.pitch = pitch;
+        for _ in 0..20 {
+            g.step();
+        }
+        let ticks = (2.0 * half / rate / DT).ceil() as u64;
+        let (mut v, mut stopped) = (None, 0);
+        for t in 0..=ticks + 2 {
+            if t % 2 == 0 {
+                let a = (half - rate * (t.min(ticks) as f32) * DT).max(-half);
+                g.players[0].input.yaw = yaw0 + a.to_radians();
+            }
+            g.events.clear();
+            g.step();
+            if let Some(e) = g.events.iter().find(|e| e["k"] == "blade_hit") {
+                v = e["v"].as_f64().map(|x| x as f32);
+            }
+            stopped += count(g, "shield_hit");
+            if dead(g, 1) {
+                return (v, true, stopped);
+            }
+        }
+        (v, false, stopped)
+    }
+
+    /// D-83: how fast the blade moves through a player 1.5 m before you, swung across them at
+    /// a wave's pace to a flick's, and what each does to them.
+    #[test]
+    fn blade_speeds_measured() {
+        let mut rows = Vec::new();
+        for rate in [30.0, 60.0, 120.0, 240.0, 480.0, 960.0] {
+            let mut g = duel(1.5);
+            let (v, died, _) = swing(&mut g, rate, 70.0);
+            println!(
+                "BLADE swung across a player 1.5 m off at {rate} deg/s: through them at {} m/s; {}",
+                v.map_or("-".into(), |v| format!("{v:.1}")),
+                if died {
+                    "dead".to_string()
+                } else {
+                    format!("hurt {:.0} of {:.0} N·s", hurt(&g, 1), pvp::SHOT_KILLS)
+                }
+            );
+            rows.push((rate, v, died));
+        }
+        assert!(rows.iter().all(|r| r.1.is_some()), "every swing met them");
+        assert!(
+            rows.windows(2).all(|w| w[1].1 > w[0].1),
+            "faster swings, faster blades"
+        );
+    }
+
+    /// D-83: one real swing across a player kills them; their row counts a death by other, and
+    /// nothing is credited to the swinger but the stroke (D-77).
+    #[test]
+    fn one_swing_kills() {
+        let mut g = duel(1.5);
+        let (v, died, _) = swing(&mut g, SWING, 70.0);
+        let board = g.stats.board(&[]);
+        let deaths = |name: &str| {
+            board
+                .iter()
+                .find(|r| r.0 == name)
+                .map(|r| r.1)
+                .unwrap_or_default()
+        };
+        let (bo, ann) = (deaths("Bo"), deaths("Ann"));
+        let counts = g.stats.counts();
+        let struck = counts
+            .players
+            .get("Ann")
+            .and_then(|r| r.get("sword_hits").copied());
+        println!(
+            "BLADE one swing at {SWING} deg/s: through at {:.1} m/s, dead {died}; Bo's deaths {bo:?}, Ann's {ann:?}; Ann's players struck {struck:?}",
+            v.unwrap_or(0.0)
+        );
+        assert!(died);
+        assert_eq!((bo.other, bo.total(), ann.total()), (1, 1, 0));
+        assert_eq!(struck, Some(1.0));
+    }
+
+    /// D-83: the blade waved slowly through a player hurts them, and it heals as a round's
+    /// does (D-77).
+    #[test]
+    fn a_slow_touch_does_not_kill() {
+        let mut g = duel(1.5);
+        let (v, died, _) = swing(&mut g, WAVE, 70.0);
+        let after = hurt(&g, 1);
+        for _ in 0..((pvp::HEAL_AFTER + 2.0) / DT) as usize {
+            g.step();
+        }
+        let healed = hurt(&g, 1);
+        println!(
+            "BLADE waved at {WAVE} deg/s: through at {:.1} m/s, dead {died}, hurt {after:.0} N·s, {healed:.0} 5 s on",
+            v.unwrap_or(0.0)
+        );
+        assert!(!died && after > 0.0 && after < pvp::SHOT_KILLS && healed < after);
+    }
+
+    /// D-83: zaps to kill a player 8 m off: to the body (1.2 m up) and to the head (1.7 m).
+    #[test]
+    fn zaps_to_kill() {
+        let mut took = Vec::new();
+        for height in [1.2, 1.7] {
+            let mut g = duel(8.0);
+            g.players[0].input.grab = false;
+            let mut n = 0;
+            while n < 8 && !dead(&g, 1) {
+                let at = feet_k(&g, 1) + Vec3::Y * height;
+                let [yaw, pitch] = look_at(&g, at);
+                g.players[0].input.yaw = yaw;
+                g.players[0].input.pitch = pitch;
+                for _ in 0..ZAP_EVERY {
+                    g.step();
+                }
+                click(&mut g);
+                n += 1;
+            }
+            println!(
+                "ZAP to kill a player 8 m off at {height} m up: {} zaps, dead {}",
+                n,
+                dead(&g, 1)
+            );
+            took.push((n, dead(&g, 1)));
+        }
+        assert_eq!(took, vec![(4, true), (2, true)]);
+    }
+
+    /// D-83: a raised shield facing the swinger stops the blade and the zaps: its holder takes
+    /// nothing.
+    #[test]
+    fn a_shield_stops_the_blade_and_zaps() {
+        let mut g = duel(1.5);
+        // player 1 faces player 0 and holds the right button with the sword
+        g.players[1].slot = 2;
+        g.players[1].wand = Some(Tool::Sword);
+        let me = feet_k(&g, 0);
+        let them = feet_k(&g, 1);
+        let d = me - them;
+        g.players[1].input.yaw = (-d.x).atan2(-d.z);
+        g.players[1].input.pitch = -0.1;
+        g.players[1].input.guard = true;
+        for _ in 0..30 {
+            g.step();
+        }
+        let up = g.players[1].guard.up;
+        let (v, died, stopped) = swing(&mut g, SWING, 70.0);
+        let blade_hurt = hurt(&g, 1);
+        // and zaps at their chest from 1.5 m
+        g.players[0].input.grab = false;
+        let mut zap_stops = 0;
+        for _ in 0..3 {
+            let at = feet_k(&g, 1) + Vec3::Y * 1.2;
+            let [yaw, pitch] = look_at(&g, at);
+            g.players[0].input.yaw = yaw;
+            g.players[0].input.pitch = pitch;
+            for _ in 0..ZAP_EVERY {
+                g.step();
+            }
+            g.events.clear();
+            click(&mut g);
+            zap_stops += count(&g, "shield_hit");
+        }
+        println!(
+            "SHIELD up {up}: a swing at {SWING} deg/s ({} m/s at it), dead {died}, hurt {blade_hurt:.0}, stopped on it {stopped}; three zaps, stopped {zap_stops}, hurt after {:.0}",
+            v.map_or("-".into(), |v| format!("{v:.1}")),
+            hurt(&g, 1)
+        );
+        assert!(up && v.is_some() && !died && blade_hurt == 0.0 && hurt(&g, 1) == 0.0);
+        assert_eq!((stopped, zap_stops), (1, 3));
     }
 }

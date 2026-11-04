@@ -70,7 +70,7 @@ fn loss(speeds: &mut VecDeque<f32>, flat: f32) -> (f32, f32) {
 }
 
 /// The closest points of segments `p1 q1` and `p2 q2`: their parameters along each (0 to 1).
-fn closest(p1: Vec3, q1: Vec3, p2: Vec3, q2: Vec3) -> (f32, f32) {
+pub(crate) fn closest(p1: Vec3, q1: Vec3, p2: Vec3, q2: Vec3) -> (f32, f32) {
     let (d1, d2, r) = (q1 - p1, q2 - p2, p1 - p2);
     let (a, e, f) = (d1.dot(d1), d2.dot(d2), d2.dot(r));
     if a <= 1e-9 && e <= 1e-9 {
@@ -167,34 +167,52 @@ impl Game {
                 None => took.push((j, m, at, dir * m, 1)),
             }
         }
-        let tick = self.tick;
-        let mut dead = Vec::new();
         for (j, m, at, along, n) in took {
-            let id = self.players[j].id;
-            let h = self.pvp.entry(id).or_default();
-            h.hurt += m;
-            h.at = tick;
-            let hurt = h.hurt;
-            self.event("strike", at, json!({"flesh": true, "player": id, "n": n}));
-            println!(
-                "play: player {id} shot ({m:.0} N·s, {:.0} of {SHOT_KILLS:.0})",
-                hurt.min(SHOT_KILLS)
-            );
-            if hurt >= SHOT_KILLS {
-                dead.push(j);
-            } else {
-                self.players[j].vel += along / PLAYER_MASS;
-                // (yours alone: how near to death, and how it heals; the page reddens the
-                // view's edges by it, as it does held by a zombie, without the shake)
-                let msg = json!({"t": "hurt", "v": hurt / SHOT_KILLS, "after": HEAL_AFTER, "in": HEAL_IN});
-                let _ = self.players[j].tx.send(Out::Text(msg.to_string()));
-            }
+            self.hurt_player(j, m, at, along / PLAYER_MASS, n, None, Cause::Gun);
         }
-        for j in dead {
-            if let Err(e) = self.kill(j, Cause::Gun) {
-                eprintln!("play: shot dead: {e}");
-            }
+    }
+
+    /// Player `j` takes `m` N·s of hurt at `at` (`n` strokes, by player `by` if credited on
+    /// the page): dead once their hurt reaches `SHOT_KILLS`, by `cause`; else their speed
+    /// changes by `push` and they are told how near to death they are. Whether they died.
+    pub(crate) fn hurt_player(
+        &mut self,
+        j: usize,
+        m: f32,
+        at: Vec3,
+        push: Vec3,
+        n: u32,
+        by: Option<u32>,
+        cause: Cause,
+    ) -> bool {
+        let tick = self.tick;
+        let id = self.players[j].id;
+        let h = self.pvp.entry(id).or_default();
+        h.hurt += m;
+        h.at = tick;
+        let hurt = h.hurt;
+        let mut e = json!({"flesh": true, "player": id, "n": n});
+        if let Some(by) = by {
+            e["by"] = json!(by);
         }
+        self.event("strike", at, e);
+        println!(
+            "play: player {id} hurt ({}, {m:.0} N·s, {:.0} of {SHOT_KILLS:.0})",
+            cause.word(),
+            hurt.min(SHOT_KILLS)
+        );
+        if hurt >= SHOT_KILLS {
+            if let Err(e) = self.kill(j, cause) {
+                eprintln!("play: killed ({}): {e}", cause.word());
+            }
+            return true;
+        }
+        self.players[j].vel += push;
+        // (yours alone: how near to death, and how it heals; the page reddens the view's
+        // edges by it, as it does held by a zombie, without the shake)
+        let msg = json!({"t": "hurt", "v": hurt / SHOT_KILLS, "after": HEAL_AFTER, "in": HEAL_IN});
+        let _ = self.players[j].tx.send(Out::Text(msg.to_string()));
+        false
     }
 
     /// A vehicle closing on a player on foot faster than this kills them, m/s: as fast as one
@@ -546,7 +564,7 @@ mod tests {
         );
     }
 
-    const COUNTER_KEYS: [&str; 17] = [
+    const COUNTER_KEYS: [&str; 18] = [
         "zombies_car",
         "zombies_gun",
         "zombies_sword",
@@ -557,6 +575,7 @@ mod tests {
         "spider_legs",
         "shots",
         "hits",
+        "sword_hits",
         "walked_m",
         "driven_m",
         "played_s",

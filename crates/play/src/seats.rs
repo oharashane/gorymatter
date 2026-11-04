@@ -938,6 +938,56 @@ mod tests {
         assert!(outside, "the player outside shot dead");
     }
 
+    /// D-83 with D-82: from the passenger seat, the lit blade swung back and forth across the
+    /// driver and three zaps at his head never hurt him.
+    #[test]
+    fn a_rider_cannot_cut_or_zap_the_driver() {
+        let (mut g, car) = two_aboard("sedan");
+        let Car::Jolt(slot) = car else { unreachable!() };
+        press_e(&mut g, 1);
+        assert_eq!(g.riding(1), Some(car));
+        g.players[1].input.slot = 2;
+        for _ in 0..20 {
+            g.step();
+        }
+        let (p, r) = g.car_pose(car).unwrap();
+        g.players[1].input.grab = true;
+        let (mut hits, mut lit) = (0, 0);
+        for i in 0..240 {
+            // (back and forth across the driver's seat, about 1.3 s each way)
+            let s = ((i as f32) / 25.0).sin();
+            look(&mut g, 1, p + r * Vec3::new(1.2 * s, 0.4, 0.3));
+            g.events.clear();
+            g.step();
+            hits += g.events.iter().filter(|e| e["k"] == "blade_hit").count();
+            lit += g.players[1].blade.is_some() as u32;
+        }
+        g.players[1].input.grab = false;
+        let mut zapped = 0;
+        for _ in 0..3 {
+            let seat = g.vehs[slot].seat.as_ref().map(|s| g.body_at(s.body));
+            look(&mut g, 1, seat.expect("the driver seated") + Vec3::Y * 0.4);
+            for _ in 0..crate::saber::ZAP_EVERY {
+                g.step();
+            }
+            g.events.clear();
+            g.players[1].input.throws += 1;
+            g.step();
+            zapped += g.events.iter().filter(|e| e["k"] == "zap").count();
+        }
+        let id = g.players[0].id;
+        let hurt = g.pvp.get(&id).map_or(0.0, |h| h.hurt);
+        let driving = g.players[0].mode == Mode::Drive { veh: slot };
+        println!(
+            "SHOTGUN saber: the blade out {lit} of 240 ticks swung across the driver, strokes on him {hits}; {zapped} zaps at his head; his hurt {hurt:.0} N·s, still driving {driving}"
+        );
+        assert!(
+            lit > 200 && zapped == 3,
+            "the blade was out and the zaps went"
+        );
+        assert!(hits == 0 && hurt == 0.0 && driving);
+    }
+
     /// D-82: E at the passenger door of a car someone drives seats you there even with a lot's
     /// placard within reach (the placard would make a fresh car in its bay).
     #[test]
