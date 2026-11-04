@@ -48,6 +48,9 @@ const GROUP: u32 = 1000;
 const HUNT_RANGE: f32 = 50.0;
 const FULL_FROM: f32 = 10.0;
 const CLOSE_SPEED: f32 = 0.4;
+/// How fast it walks away from the hospital when someone it would be after is in its refuge (a
+/// share of its top speed, D-86).
+const LEAVE_SPEED: f32 = 0.5;
 /// Its bite reaches this far beyond the front of its cephalothorax (m); its cephalothorax
 /// touching you (within `TOUCH` m) bites too.
 const BITE_REACH: f32 = 0.6;
@@ -228,6 +231,9 @@ pub(crate) struct Hunter {
     /// all told (to the sword, to cars).
     pub(crate) stand_in: sp::StandIn,
     pub(crate) legs_lost: u32,
+    /// Walking away from the hospital until this tick, someone it would be after being in its
+    /// refuge (D-86); 0: not.
+    leave: u64,
 }
 
 /// How many spiders the town has: `PLAY_SPIDERS`, else the world's setting (`set`, D-75; none
@@ -462,6 +468,7 @@ impl Game {
             last_v: Vec::new(),
             stand_in: STAND_IN,
             legs_lost: 0,
+            leave: 0,
         });
         Ok(())
     }
@@ -625,12 +632,34 @@ impl Game {
                 .map(|t| (*t - pos).with_y(0.0))
                 .filter(|d| d.length() < HUNT_RANGE)
                 .min_by(|a, b| a.length().total_cmp(&b.length()));
+            // someone in range is in the refuge and nobody else is: it walks away from the
+            // hospital to `LEAVE_TO` m from it (`LEAVE_FOR` s at most), then stands (D-86)
+            let hid = near.is_none()
+                && targets.iter().any(|t| {
+                    refuge.is_some_and(|r| r.has(*t))
+                        && (*t - pos).with_y(0.0).length() < HUNT_RANGE
+                });
+            let tick = self.tick;
             let s = &mut self.spiders[i];
+            if !hid {
+                s.leave = 0;
+            } else if s.leave == 0 {
+                s.leave = tick + (crate::refuge::LEAVE_FOR / DT).round() as u64;
+            }
+            let leaving = hid
+                && tick < s.leave
+                && refuge.is_some_and(|r| r.off(pos) < crate::refuge::LEAVE_TO);
             match (s.told, near) {
                 (Some((dir, speed)), _) => (s.dir, s.speed) = (dir, speed),
                 (None, Some(d)) if d.length() > 0.05 => {
                     s.dir = d.normalize();
                     s.speed = CLOSE_SPEED + (1.0 - CLOSE_SPEED) * (d.length() / FULL_FROM).min(1.0);
+                }
+                (None, None) if leaving => {
+                    if let Some(r) = refuge {
+                        s.dir = r.away(pos);
+                        s.speed = LEAVE_SPEED;
+                    }
                 }
                 _ => s.speed = 0.0,
             }

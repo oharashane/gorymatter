@@ -16,6 +16,18 @@ use super::*;
 
 /// How near its edge a creature heading in turns aside or stops, m.
 pub(crate) const EDGE: f32 = 1.5;
+/// A creature that would be after someone in the refuge, and sees nobody else, walks away from
+/// it until it is `LEAVE_TO` m from it, or for `LEAVE_FOR` s at most, then stands (the owner,
+/// 2026-11-04: "i think players in hospital should basically be invisible to creatures, so they
+/// just ignore and walk away"). Timed alone at 12 s, a zombie turning about from the chase fell
+/// and spent most of it getting up: it ended 0.1 m farther off than it began. The cap is under
+/// the stuck rule's 30 s (`stuck::STILL_FOR`), so one walking into a wall is not killed for it.
+pub(crate) const LEAVE_TO: f32 = 20.0;
+/// See `LEAVE_TO` (s).
+pub(crate) const LEAVE_FOR: f32 = 25.0;
+/// How fast a zombie walking away turns from where it was going (rad/s): turned about at once,
+/// it fell.
+pub(crate) const LEAVE_TURN: f32 = 1.5;
 /// Turning along the edge needs this much of the way it wanted left (else it stops).
 const ALONG: f32 = 0.35;
 /// Right at the doors, for a car: this far out from them and either side, m.
@@ -60,6 +72,47 @@ impl Refuge {
     }
 
     /// What a creature at `at` wanting to go `wish` (flat) does by it.
+    /// How far `at` is from the refuge (m along the ground; 0 inside it).
+    pub(crate) fn off(&self, at: Vec3) -> f32 {
+        [self.lobby, self.apron]
+            .iter()
+            .map(|q| {
+                let c = Vec3::new(at.x.clamp(q[0], q[2]), 0.0, at.z.clamp(q[1], q[3]));
+                (at.with_y(0.0) - c).length()
+            })
+            .fold(f32::MAX, f32::min)
+    }
+
+    /// `from` turned toward `to` (both along the ground) by at most `most` radians.
+    pub(crate) fn turned(from: Vec3, to: Vec3, most: f32) -> Vec3 {
+        let (a, b) = (from.x.atan2(from.z), to.x.atan2(to.z));
+        let mut d = b - a;
+        while d > std::f32::consts::PI {
+            d -= std::f32::consts::TAU;
+        }
+        while d < -std::f32::consts::PI {
+            d += std::f32::consts::TAU;
+        }
+        let y = a + d.clamp(-most, most);
+        Vec3::new(y.sin(), 0.0, y.cos())
+    }
+
+    /// The way straight away from the refuge's middle, along the ground.
+    pub(crate) fn away(&self, at: Vec3) -> Vec3 {
+        let (l, a) = (self.lobby, self.apron);
+        let mid = Vec3::new(
+            (l[0].min(a[0]) + l[2].max(a[2])) * 0.5,
+            0.0,
+            (l[1].min(a[1]) + l[3].max(a[3])) * 0.5,
+        );
+        let d = (at - mid).with_y(0.0);
+        if d.length() > 1e-3 {
+            d.normalize()
+        } else {
+            Vec3::X
+        }
+    }
+
     pub(crate) fn steer(&self, at: Vec3, wish: Vec3) -> Steer {
         let flat = |v: Vec3| v.with_y(0.0).normalize_or_zero();
         if within(&self.lobby, at) {
@@ -171,8 +224,10 @@ mod tests {
 
     /// D-86: a zombie hunting a player on the street before the hospital; the player steps into
     /// the lobby: the zombie gives up at the refuge's edge. How near it came, and how long it
-    /// stayed within 3 m of it over 20 s. And a zombie set down in the lobby (as one thrown in
-    /// would lie): it walks out, through the doors, on its own feet.
+    /// stayed within 3 m of it over 20 s; once the player is in, it walks away (the owner: "they
+    /// just ignore and walk away"). And a zombie set down in the lobby (as one thrown in would
+    /// lie): it walks out, through the doors, on its own feet. And a spider before the doors with
+    /// the player in: it walks away too.
     #[test]
     fn zombies_keep_out_of_the_hospital() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
@@ -220,6 +275,7 @@ mod tests {
         g.players[0].input.yaw = -std::f32::consts::FRAC_PI_2;
         g.players[0].input.f = 1.0;
         let (mut nearest, mut linger, mut inside, mut gap) = (f32::MAX, 0, false, f32::MAX);
+        let mut entered = None;
         for _ in 0..1200 {
             if feet(&g).x > 22.5 {
                 g.players[0].input.f = 0.0;
@@ -229,10 +285,14 @@ mod tests {
             }
             g.step();
             let d = off(&r, pelvis(&g));
+            if entered.is_none() && r.has(feet(&g)) {
+                entered = Some(d);
+            }
             nearest = nearest.min(d);
             inside |= r.has(pelvis(&g));
             linger += (d < 3.0) as u32;
         }
+        let left = off(&r, pelvis(&g));
         // one set down in the lobby
         // (away from the player, who stands deeper in)
         let at = Vec3::new(19.0, 0.0, 12.5);
@@ -247,15 +307,32 @@ mod tests {
                 out = Some((t as f32 * DT, p));
             }
         }
+        // a spider on the street before the doors, the player still in the lobby
+        let at = Vec3::new(4.0, 0.0, 16.0);
+        let y = g.floor_at(at.x, at.z, 2.5);
+        g.spawn_spider(at.with_y(y), std::f32::consts::FRAC_PI_2)
+            .expect("a spider");
+        let si = g.spiders.len() - 1;
+        let spider = |g: &Game| g.spiders[si].spider.torso_state(&g.world).0;
+        let s0 = off(&r, spider(&g));
+        for _ in 0..900 {
+            g.step();
+        }
+        let s1 = off(&r, spider(&g));
         let sources = g.sources.iter().filter(|s| r.has(**s)).count();
         println!(
-            "REFUGE a zombie hunting a player on the street came within 4 m in {came:.1} s; the player walked for the doors and in, the zombie {gap:.2} m behind at the closest before they were in: it came {nearest:.2} m from the refuge at the nearest, inside it {inside}, within 3 m of it {:.1} s of 20, the player in the lobby {}; one set down in the lobby out of the refuge {:?}; sources in it {sources}",
+            "REFUGE a zombie hunting a player on the street came within 4 m in {came:.1} s; the player walked for the doors and in, the zombie {gap:.2} m behind at the closest before they were in: it came {nearest:.2} m from the refuge at the nearest, inside it {inside}, within 3 m of it {:.1} s of 20, the player in the lobby {}; it was {:.2} m from the refuge when they went in, {left:.2} m at the end; one set down in the lobby out of the refuge {:?}; a spider before the doors {s0:.2} m from it, 15 s on {s1:.2} m; sources in it {sources}",
             linger as f32 * DT,
             g.in_lobby(0),
+            entered.unwrap_or(f32::NAN),
             out.map(|(t, p)| format!("{t:.1} s on, at ({:.1}, {:.1})", p.x, p.z))
         );
         assert!(came < 20.0 && !inside && nearest > 0.0);
         assert!(out.is_some(), "it walked out");
+        // (measured: the zombie 8.96 m off when the player went in, 20.89 m at the end; the
+        // spider 6.50 m, then 20.43 m)
+        assert!(left > 15.0, "the zombie walked away: {left:.2} m");
+        assert!(s1 > 15.0, "the spider walked away: {s1:.2} m");
         assert_eq!(sources, 0);
     }
 
