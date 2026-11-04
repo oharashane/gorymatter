@@ -401,6 +401,101 @@ fs.mkdirSync(outDir, { recursive: true });
     await page.screenshot({ path: path.join(outDir, 'board-alpha.png') });
     await browserB.close();
   }
+  if (what === 'swing') {
+    // swing <port> <out dir> [label]: the sword lit; the look stepped 0.6 rad to the left and
+    // held; then figure-eights of the look (yaw 0.6 sin(2 pi f t), pitch 0.25 sin(4 pi f t))
+    // at 0.3, 0.7 and 1.2 Hz, 4 s each, driven each frame on the page as a mouse would; every
+    // frame's look, the blade's tip as drawn and as the server last told it, saved as JSON,
+    // with pictures mid-arc
+    const label = process.argv[5] || 'swing';
+    await page.evaluate(() => { window.__play.slot(2); window.__play.setYaw(0); window.__play.look(0); });
+    await sleep(1500);
+    await page.evaluate(() => window.__play.grab(true));
+    await sleep(1500);
+    const runs = {};
+    const drive = (kind, f, secs, shots) => page.evaluate(([kind, f, secs, shots]) => new Promise((done) => {
+      window.__swingRec = [];
+      const t0 = performance.now(), pics = [];
+      const step = () => {
+        const t = (performance.now() - t0) / 1000;
+        if (kind === 'step') { window.__play.setYaw(t < 0.5 ? 0 : 0.6); window.__play.look(0); }
+        else { window.__play.setYaw(0.6 * Math.sin(2 * Math.PI * f * t)); window.__play.look(0.25 * Math.sin(4 * Math.PI * f * t)); }
+        if (t < secs) requestAnimationFrame(step); else { const r = window.__swingRec; window.__swingRec = null; done(r); }
+      };
+      requestAnimationFrame(step);
+    }), [kind, f, secs, shots]);
+    runs.step = await drive('step', 0, 1.5);
+    await sleep(500);
+    for (const [name, f] of [['slow', 0.3], ['medium', 0.7], ['fast', 1.2]]) {
+      // (pictures where the look turns fastest: to the left at the start of a cycle, to the
+      // right half a cycle on)
+      const rec = drive('eight', f, Math.max(4, 3 / f));
+      await sleep(Math.round((2 / f) * 1000));
+      await page.screenshot({ path: path.join(outDir, `${label}-${name}-a.png`) });
+      await sleep(Math.round((0.5 / f) * 1000));
+      await page.screenshot({ path: path.join(outDir, `${label}-${name}-b.png`) });
+      runs[name] = await rec;
+      await sleep(500);
+    }
+    fs.writeFileSync(path.join(outDir, `${label}.json`), JSON.stringify(runs));
+    console.log(`SWING ${label}: frames recorded`, Object.fromEntries(Object.entries(runs).map(([k, v]) => [k, v.length])));
+  }
+  if (what === 'swingseen') {
+    // swingseen <port> <out dir>: a second page 4 m before the first (PLAY_START=a;b), facing
+    // it; the first lights the sword and draws medium figure-eights (0.7 Hz) for 5 s; the
+    // first's blade tip as it draws it and the second's drawing of it, each frame, by the clock
+    const browserB = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+    const pageB = await browserB.newPage({ viewport: { width: 1280, height: 720 } });
+    await pageB.addInitScript(() => { Object.defineProperty(document, 'pointerLockElement', { get: () => document.getElementById('view') }); });
+    await pageB.goto(`http://127.0.0.1:${port}/`);
+    await pageB.waitForFunction(() => window.__play && window.__play.snaps() > 10 && window.__play.me() && window.__play.baked, null, { timeout: 180000 });
+    await pageB.evaluate(() => { document.getElementById('lock').hidden = true; window.__play.setYaw(Math.PI); window.__play.look(0); });
+    await page.evaluate(() => { window.__play.slot(2); window.__play.setYaw(0); window.__play.look(0); });
+    await sleep(1500);
+    await page.evaluate(() => window.__play.grab(true));
+    await sleep(1500);
+    const seen = pageB.evaluate(() => new Promise((done) => {
+      const rec = [], t0 = performance.now();
+      const step = () => { const b = window.__otherBlades()[0]; if (b && b.tip) rec.push({ t: Date.now(), tip: b.tip }); if (performance.now() - t0 < 6500) requestAnimationFrame(step); else done(rec); };
+      requestAnimationFrame(step);
+    }));
+    const drawing = page.evaluate(() => new Promise((done) => {
+      window.__swingRec = [];
+      const t0 = performance.now();
+      const step = () => {
+        const t = (performance.now() - t0) / 1000;
+        window.__play.setYaw(0.6 * Math.sin(2 * Math.PI * 0.7 * t)); window.__play.look(0.25 * Math.sin(4 * Math.PI * 0.7 * t));
+        if (t < 5) requestAnimationFrame(step); else { const r = window.__swingRec; window.__swingRec = null; done(r); }
+      };
+      requestAnimationFrame(step);
+    }));
+    // (the other's view of it, mid-arc: two cycles and a half on, turning right fastest)
+    await sleep(Math.round(2.5 / 0.7 * 1000));
+    await pageB.screenshot({ path: path.join(outDir, 'seen-by-other.png') });
+    const drawn = await drawing, other = await seen;
+    fs.writeFileSync(path.join(outDir, 'seen.json'), JSON.stringify({ drawn, other }));
+    console.log(`SWINGSEEN frames: drawn ${drawn.length}, seen ${other.length}`);
+    await browserB.close();
+  }
+  if (what === 'poses') {
+    // poses <port> <out dir> [label]: the sword lit, the swing held at a row of angles (to the
+    // left, the right, up and down) and pictured, one contact sheet
+    const label = process.argv[5] || 'poses';
+    await page.evaluate(() => { window.__play.slot(2); window.__play.setYaw(0); window.__play.look(0); });
+    await sleep(1500);
+    await page.evaluate(() => window.__play.grab(true));
+    await sleep(1200);
+    const shots = [];
+    for (const [y, p] of [[0, 0], [30, 0], [60, 0], [90, 0], [115, 0], [-30, 0], [-60, 0], [-90, 0], [-115, 0], [0, 40], [0, -40], [60, 30]]) {
+      await page.evaluate(([y, p]) => { window.__swingHold = [y * Math.PI / 180, p * Math.PI / 180]; }, [y, p]);
+      await sleep(400);
+      const f = path.join(outDir, `${label}-${y}-${p}.png`);
+      await page.screenshot({ path: f });
+      shots.push(f);
+    }
+    await page.evaluate(() => { window.__swingHold = null; });
+    console.log('POSES', shots.length);
+  }
   if (what === 'look') {
     // look <port> <out dir> <name> <yaw> <pitch> [aim] [swaps]: a picture, and what the frame drew
     const [name, yawS, pitchS, aimS, swapS] = process.argv.slice(5);

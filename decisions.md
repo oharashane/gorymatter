@@ -4517,6 +4517,48 @@ what works best"; `crates/play/src/colours.rs`):
 - **For the owner to judge**: accent or tint (the pictures); the given colours; whether the
   others' blades want a light of their own at night.
 
+
+**The swing leads** (the owner, 2026-11-04: "i also think sword swing should swing more, like if
+you move the mouse in infinity symbol it will swing the sword to the side like jedi from star
+wars, i'm not sure how to explain this except that swinging should be more exaggerated and
+pronounced, not delayed/trailing"; `crates/play/src/swing.rs`):
+
+- **Where the lag was**: your own blade was drawn from your mouse at once, but on a spring that
+  trailed the look (its sway, the owner's of 2026-11-01: turn and it lags, stop and it swings past
+  and back), so the blade came behind your turn. Measured on the page (headless Chromium, 60 frames a second): the look
+  stepped 34 degrees, the blade's tip got half way after 151 ms (9 frames) and nine tenths after
+  216 ms (13), overshooting to 47 degrees; the look drawn in figure-eights (yaw 0.6 sin 2πft,
+  pitch 0.25 sin 4πft), the tip came 81, 104 and 219 ms behind the look at 0.3, 0.7 and 1.2 Hz,
+  and at 1.2 Hz swung 26 degrees each way to the look's 35. The server takes the swing from each
+  input (every other tick) and its blade was 20 to 70 ms behind the page's; others draw your blade
+  from the snapshots, and a page draws those a tenth of a second late (its interpolation).
+- **Now it leads**: the guard is as it was, but hand and blade together swing about a point
+  0.35 m under your eye toward where your view turns, 0.55 s times how fast it turns (rad/s),
+  eased toward 115 degrees to the side and 57 up or down (a `tanh`, so it never stops dead); the
+  turn's speed is eased over 0.05 s, so when the mouse stops the blade is back at its guard
+  within a fifth of a second. The page works it out each frame and draws your blade from it at
+  once; it sends the two angles with the input, and the server puts its blade, the one that cuts,
+  where they say (`swing::pose`, the same sums, held equal to the page's by a test). The guns
+  keep their spring.
+- **Measured** on the page, the same figure-eights: the tip now comes 387, 232 and 114 ms ahead
+  of the look, swinging 49, 85 and 124 degrees each way to the look's 33 to 35 (the tip off the view at
+  most 41, 91 and 124 degrees to the side); the look's 34 degree step moves it past half way in
+  the same frame (a step is the fastest turn there is: it flings the blade out 145 degrees and
+  back). Its tip went at 4.1, 15.0 and 32.5 m/s (median; 5.4, 22.5 and 52.1 at the 90th). Play's
+  `swing` tests, the same figures on the server: swung at most 34, 70 and 94 degrees to the side
+  and 27, 46 and 53 up or down; the tip at 4.1, 14.9 and 33.3 m/s (median), 5.5, 23.2 and 51.1
+  (90th). Turning a steady 1 and 3 rad/s it swings 31 and 78 degrees; 0.2 s after the turn
+  stops, under 2. However fast the turn, at most 114.6 and 57.3 degrees.
+- **Your blade on the server**: 40, 45 and 50 ms behind the page's at the three speeds (the
+  input every other tick and the snapshot on its way back), within 0.07, 0.22 and 0.40 m of it
+  on average after that; others see it 155 ms behind your drawing of it, within 0.19 m after
+  that (two pages, the medium figure). The blade still cuts by its own speed (D-83): a medium
+  figure-eight about a player 1.5 m off went through them at 12.8 m/s.
+- **To feel**: by 90 degrees the blade has left your own view, and at 60 it is at the edge (its
+  pictures held at each angle, `train/runs/swing/pivot-a-sheet.png`); you see it cross the
+  screen as your turn turns back. Its gain and its most are the owner's to judge; the swing makes a turn of the look move
+  the blade much faster than before, which D-83's line of 5 m/s meets sooner.
+
 ## D-79 — The gravity wand's two buttons: the left a rope, the right a charged rigid beam; the trucks on their sides come back up (2026-11-03)
 
 The owner: "i still can't upright cyber truck and plow truck with gravity wand". Then: "i want
