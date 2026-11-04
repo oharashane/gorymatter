@@ -1280,8 +1280,10 @@ fn seated(stand: &[f32]) -> Vec<f32> {
         set(thigh, 0, -1.45);
         set(shin, 0, -1.5);
     }
+    // (forward: the right shoulder's swing is the left's mirrored, its bounds -1.4 to 2.1
+    // against the left's -2.1 to 1.4; at -1.0 it swung back, behind the seat)
     set(h::UPPER_ARM_L, 1, -1.0);
-    set(h::UPPER_ARM_R, 1, -1.0);
+    set(h::UPPER_ARM_R, 1, 1.0);
     set(h::UPPER_ARM_L, 2, -0.3);
     set(h::UPPER_ARM_R, 2, 0.3);
     set(h::FOREARM_L, 0, -0.6);
@@ -4107,27 +4109,30 @@ impl Game {
                 Mode::Drive { veh } => {
                     self.players[k].stride.last = None;
                     match self.vehs.get(veh).and_then(|v| v.seat.as_ref()) {
-                        Some(seat) => pose(&self.world, seat.body).map(|(c, r)| {
-                            // the hips on the seat's top, a little forward of the box's middle
-                            let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1], 0.05);
-                            puppet_pose(&kit.spec, hips, r, &seated(&stand), false)
+                        // (sitting as the car is built for, `seats::sit`)
+                        Some(seat) => pose(&self.world, seat.body).map(|cr| {
+                            seats::seated_body(&kit.spec, &stand, cr, self.vehs[veh].model)
                         }),
                         None => None,
                     }
                 }
                 Mode::Beam { car } => {
                     self.players[k].stride.last = None;
-                    let (c, r) = self.beam_seat(car);
-                    let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1], 0.05);
-                    Some(puppet_pose(&kit.spec, hips, r, &seated(&stand), false))
+                    let cr = self.beam_seat(car);
+                    Some(seats::seated_body(
+                        &kit.spec,
+                        &stand,
+                        cr,
+                        self.beams[car].model,
+                    ))
                 }
                 // (riding shotgun, D-82: seated as a driver is, in the other seat)
                 Mode::Ride { .. } => {
                     self.players[k].stride.last = None;
-                    self.rider_seat(k).map(|(c, r)| {
-                        let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1], 0.05);
-                        puppet_pose(&kit.spec, hips, r, &seated(&stand), false)
-                    })
+                    let model = self.riding(k).map(|car| self.car_model(car));
+                    self.rider_seat(k)
+                        .zip(model)
+                        .map(|(cr, m)| seats::seated_body(&kit.spec, &stand, cr, m))
                 }
                 _ => {
                     self.players[k].stride.last = None;

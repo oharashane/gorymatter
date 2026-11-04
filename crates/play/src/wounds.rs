@@ -977,9 +977,9 @@ mod tests {
                 g.step();
             }
             let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
-            // (his abdomen, behind the glass: seated, his chest is at the roof's front edge and
-            // his head over it)
-            let driver_head = part_at(&g, 0, h::ABDOMEN);
+            // (his chest, behind the glass: seated under the roof since D-81's playtest fix, his
+            // abdomen is under the windscreen's foot, his chest and head behind it)
+            let driver_head = part_at(&g, 0, h::CHEST);
             let panel = |g: &Game, name: &str| {
                 g.vehs[slot]
                     .built
@@ -997,7 +997,7 @@ mod tests {
                 let out = (d - p).with_y(0.0).normalize();
                 (d + out * 5.0, d)
             } else {
-                // from ahead (+z), at his abdomen
+                // from ahead (+z), at his chest
                 (p + r * Vec3::new(0.0, 0.0, 8.0), driver_head)
             };
             put(&mut g, 1, from);

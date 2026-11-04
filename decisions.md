@@ -4891,6 +4891,52 @@ enough to the them, that's fine)".
   stood clear above the shelf, the gear window read N, the rev needle 2,831 rpm as the record
   did; the plow is out of sight below the bonnet. No page errors.
 
+- **After the owner's playtest (2026-11-04)**: "let's fix the head sticking out of the sedan"; "the
+  plow dually gauges are too high up and the steering wheel too low"; "cyber truck battery meter
+  doesn't need the battery word label".
+  - *Heads under the roofs.* D-27 seated the body with its hips 0.21 m over the cushion, upright,
+    shins hanging; in the closed cars the drawn head stood through the roof. Each now sits as its
+    car is built (`seats::sit`): lower on the seat (the hips 0.35 m lower in the sedan and the
+    police car, 0.18 in the dually, 0.28 in the cyber truck), leaning back (0.30, 0.10 and 0.20
+    rad), the hips forward (0.14, 0.08, 0.10 m) and the legs out under the dash (knees -0.2,
+    -0.5, -0.4 rad); the open cars sit as before. The right arm, which swung back behind the seat
+    (its shoulder's bounds are the left's mirrored), now reaches forward as the left does.
+    Measured (`heads_sit_under_the_roofs`: the top of the drawn head, its low-poly mesh as the
+    page draws it, against the roof panel's underside, the cyber truck's drawn top; driver and
+    passenger alike):
+
+    | | before | after |
+    |---|---|---|
+    | sedan, police car | 0.357 m through the roof | 0.027 m under it |
+    | dually | 0.122 m through | 0.059 m under |
+    | cyber truck | 0.216 m through | 0.055 m under |
+
+  - *The eyes at the faces.* Your eyes (the page's `EYE`, `seats::eye_on_seat`) were 0.40 m under
+    the drawn head's top in the sedan (0.38 in the dually, 0.44 in the cyber truck), at its chin;
+    now at its face, 0.077, 0.074 and 0.077 m under it: in the frame, the sedan's and the police
+    car's at 0.38, 0.696, -0.185 (were 0.76 high and -0.09), the dually's 0.45, 1.247, 0.831 (1.125
+    and 0.81), the cyber truck's 0.42, 1.618, 0.402 (1.55, 0.45); the page's camera stood there in
+    each, measured. Each dash faces the new eyes; the sedan's wheel 3 cm lower (0.31), and every
+    wheel's spokes at three, nine and six o'clock.
+  - *The dually's gauges and wheel.* In the picture from its driver's eyes the cluster stood up
+    over the bonnet in the middle of the view, the wheel out of sight but the mark on its rim; now
+    the cluster stands at 0.45, 1.069, 1.25 (0.26 m wide, on a housing from the shelf), lower in
+    the view from the new eyes, and the wheel up at 0.45, 0.875, 1.00 (was 0.72 high), leaning
+    0.55 rad (was 0.50), its rim across the bottom of the view under the cluster.
+  - *No word on the cyber truck's battery gauge*: its outline, its fill and its bolt.
+  - What a roof or a door shields follows the seats (D-84): seated lower, the sedan driver's
+    abdomen is under the windscreen's foot, so D-84's test of a round through the windscreen
+    aims at his chest (a rifle round from 8 m ahead: dead, the windscreen broken; into his door:
+    neither dead nor injured), and the seats' own tests aim at the driver's head where his seated
+    body has it.
+  - Checked in two headless Chromium pages on this build: from outside by the door, the driver's
+    head under the sedan's, the dually's and the cyber truck's roof, and the passenger's; from the
+    driver's eyes, each dash read (the sedan's rev needle at 3,721 rpm as its record, the police
+    car's at 3,862, the cyber truck at 32% on its post, D, the bolt, no word). No page errors.
+  - *Not yet*: the legs, as thick as the model makes them, still reach under the floor pans; the
+    hands reach out past the doors' glass at the sides (the arms set wide by their joints'
+    rest); the open cars' bodies still sit over their cushions as D-27 put them.
+
 ## D-82 — Riding shotgun: E by the passenger side of a car someone drives; your tools from the seat; out on your side; you die with the car (2026-11-03)
 
 The owner: "for multiplayer, if another player driving a car, you should be able to click E to
