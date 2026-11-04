@@ -6057,6 +6057,8 @@ impl Game {
         if !sheet.is_empty() {
             self.slash_beams(k, &sheet, &sweeps, tip, by);
         }
+        // and through the other players (D-83)
+        self.blade_on_players(k);
     }
 
     /// The blade passes through `body`: a zombie loses the part, a vehicle the panel, and

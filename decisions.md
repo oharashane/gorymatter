@@ -4958,3 +4958,50 @@ join riding shotgun, see the gauges to the left, smaller, and able to use your g
 - **Not yet**: a second passenger (the dually's bench, the cyber truck's back seat); the bike's
   pillion. When people come who are not players, E will pull one out and take the car (the
   owner's note, for later). Rounds still strike no one in a car (D-77).
+
+## D-83 — The sword hurts players: a real swing kills, a slow brush hurts and heals, a zap is a pistol round (2026-11-04)
+
+The owner, having played it with others: "light saber should hurt/kill other players".
+
+- **The blade** (`crates/play/src/saber.rs`, `blade_on_players`): each tick it is lit, each of
+  its nine points' sweep over the last two ticks (the page's input comes every other tick, so
+  the blade moves on every other one) is tried against every other player on foot, the body a
+  round meets (D-77: a capsule their height, 0.2 m round). One it meets takes D-77's hurt: 36
+  N·s for each m/s the fastest point meeting them moved (the blade lying in them between two
+  points, as fast as it moves there), twice at the head. One pass through them is one stroke:
+  it strikes the same player again only once it has been out of them 15 ticks. 180 N·s kills
+  (D-77), so the blade kills from 5 m/s; slower, it hurts, and the hurt heals as a round's
+  does. A death by the sword counts under other (D-72).
+- **What a swing is** (play's `blade_speeds_measured`: the look swept across a player 1.5 m off
+  at their chest, changing every other tick): at 30 degrees a second the blade went through
+  them at 0.8 m/s (hurt 27 of 180), 60 at 1.6 (57), 120 at 3.2 (115), 240 at 6.4 (dead), 480 at
+  12.7 (dead), 960 at 28.6 (dead). So a real swing, a quarter turn in under 0.4 s, kills in
+  one; a slow wave hurts a little: 30 degrees a second hurt 27 N·s, healed to 0 five seconds on.
+  The speed is the blade's where it meets them: the same turn of the look moves it faster the
+  farther out along it they stand. The blade growing out of the crystal moves too: lit while
+  pointing into someone, it goes into them as a thrust, at the speed it grows.
+- **The zap** hurts a player it reaches as a pistol round does: 45 N·s, twice at the head. It
+  finds players as a round does (D-77), so nobody in a car is struck. One that does not kill
+  still shoves and flashes (D-78). Measured: a player 8 m off died of 4 zaps to the body, 2 to
+  the head.
+- **The shield** stops both for its holder: a zap is cut at it (D-78), and a blade whose line
+  from the hand to where it meets them passes through their raised shield stops there with
+  sparks and hurts nothing. Measured: shield raised toward the swinger, a swing at 240 degrees a
+  second (6.4 m/s at them) stopped on it once, hurt 0; three zaps, 3 stopped, hurt 0.
+- **Nobody hurts themselves; a rider hurts nobody in their own car** (D-82's `same_car`; a
+  driver is not struck anyway, D-77). Measured from a sedan's passenger seat: the blade out 240
+  of 240 ticks swung across the driver, 0 strokes on him; 3 zaps at his head; his hurt 0, still
+  driving.
+- **Unrewarded** (D-77): the dead one's row counts a death under other, the swinger's nothing.
+  One counter more on the lab's stats page, "players struck" under "The sword" (`sword_hits`):
+  blade strokes and zaps that struck another player, as `hits` counts a gun's. Measured: one
+  swing killed Bo; Bo's row 1 under other, Ann's none; Ann's players struck 1.
+- **On the page**: the struck player's view reddens at its edges as when shot (D-77's hurt);
+  where the blade or the zap meets them, D-77's strike (blood, sparks and its thud), now
+  saying who struck, so the swinger's view gives the blade's small shake and flash.
+- **Two pages** in headless Chromium, 1.5 m apart: alpha lit the blade and swung it across
+  bravo, 140 degrees of the look in 0.6 s from the page; the server had it through bravo at 8.5
+  m/s (307 N·s), and bravo died. Both pages' boards showed bravo 1 under other, alpha none.
+- **For the owner to feel**: whether 5 m/s is the line (at 1.5 m, 240 degrees a second killed and
+  120 left 115 of 180); whether lighting the blade into someone should count as a thrust;
+  whether a zap should be a pistol round.

@@ -45,7 +45,7 @@ pub(crate) enum Cause {
     Car,
     /// Shot, by anyone (D-77: `rounds_on_players`).
     Gun,
-    /// Everything else: a barrel's blast.
+    /// Everything else: a barrel's blast, the sword (D-83).
     Other,
 }
 
@@ -176,6 +176,14 @@ pub(crate) const COUNTERS: &[(&str, &str, &str, &str, &str, bool)] = &[
         "Shooting",
         "hits",
         "shots that struck a zombie, a spider, a player or a range target",
+        "",
+        true,
+    ),
+    (
+        "sword_hits",
+        "The sword",
+        "players struck",
+        "blade strokes and zaps that struck another player (D-83)",
         "",
         true,
     ),

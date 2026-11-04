@@ -361,6 +361,46 @@ fs.mkdirSync(outDir, { recursive: true });
     await page.screenshot({ path: path.join(outDir, 'a-sees-b.png') });
     await browserB.close();
   }
+  if (what === 'pvp') {
+    // pvp <port> <out dir>: a second page joins 1.5 m before the first (PLAY_START=a;b); the
+    // first, alpha, lights the sword and swings it across the second, bravo, at about 230
+    // degrees a second; then whether bravo died, and the deaths board as each page shows it
+    const browserB = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+    const pageB = await browserB.newPage({ viewport: { width: 1280, height: 720 } });
+    pageB.on('pageerror', (e) => console.log('page B error:', e.message));
+    await pageB.addInitScript(() => { Object.defineProperty(document, 'pointerLockElement', { get: () => document.getElementById('view') }); });
+    await pageB.goto(`http://127.0.0.1:${port}/`);
+    await pageB.waitForFunction(() => window.__play && window.__play.snaps() > 10 && window.__play.me() && window.__play.baked, null, { timeout: 180000 });
+    await pageB.evaluate(() => { document.getElementById('lock').hidden = true; });
+    const named = (pg, n) => pg.evaluate((n) => { const nm = document.getElementById('name'); nm.value = n; nm.dispatchEvent(new Event('change')); }, n);
+    await named(page, 'alpha'); await named(pageB, 'bravo');
+    await page.evaluate(() => { window.__play.slot(2); window.__play.setYaw(0); window.__play.look(-0.27); });
+    await pageB.evaluate(() => { window.__play.setYaw(Math.PI); window.__play.look(0); });
+    await sleep(2000);
+    const until = async (pg, f, most) => { const t = Date.now(); while (Date.now() - t < most && !(await pg.evaluate(f))) await sleep(150); return Date.now() - t; };
+    console.log('PVP before', JSON.stringify(await pageB.evaluate(() => (({ id, mode, feet }) => ({ id, mode, feet }))(window.__play.me()))), 'alpha', JSON.stringify(await page.evaluate(() => (({ id, mode, tool, feet }) => ({ id, mode, tool, feet }))(window.__play.me()))));
+    // the blade out to the left of bravo, then across to the right in 0.6 s
+    await page.evaluate(() => { window.__play.setYaw(1.22); window.__play.grab(true); });
+    await sleep(1500);
+    await page.evaluate(async () => {
+      const t1 = performance.now();
+      while (performance.now() - t1 < 600) { window.__play.setYaw(1.22 - 2.44 * (performance.now() - t1) / 600); await new Promise((r) => setTimeout(r, 8)); }
+      window.__play.setYaw(-1.22);
+    });
+    const t = await until(pageB, () => window.__play.me() && window.__play.me().mode === 3, 8000);
+    const deadB = await pageB.evaluate(() => window.__play.me() && window.__play.me().mode === 3);
+    console.log(`PVP bravo dead ${deadB} (${t} ms after the swing)`);
+    await page.evaluate(() => window.__play.grab(false));
+    await pageB.screenshot({ path: path.join(outDir, 'bravo-dead.png') });
+    await sleep(1500);
+    const board = (pg) => pg.evaluate(() => [...document.querySelectorAll('#board tr')].map((tr) => [...tr.cells].map((c) => c.textContent).join(' | ')));
+    console.log('PVP board on alpha', JSON.stringify(await board(page)));
+    console.log('PVP board on bravo', JSON.stringify(await board(pageB)));
+    await page.evaluate(() => { document.getElementById('lock').hidden = false; });
+    await sleep(500);
+    await page.screenshot({ path: path.join(outDir, 'board-alpha.png') });
+    await browserB.close();
+  }
   if (what === 'look') {
     // look <port> <out dir> <name> <yaw> <pitch> [aim] [swaps]: a picture, and what the frame drew
     const [name, yawS, pitchS, aimS, swapS] = process.argv.slice(5);
