@@ -55,14 +55,14 @@ const ENGINE_OK: f32 = 0.03;
 const REV_TIME: f32 = 0.35;
 const ENGINE_DEAD: f32 = 0.20;
 /// A metal beam pulled out past this many times its length as made tears (D-71): bent past its
-/// force it yields and keeps the bend, and its give hardens as it goes, but a skin beam yielded
-/// to 4.1 times its length before it hardened to its tearing force (the v4 into a pole at 120).
+/// force it yields and keeps the bend, and its give hardens only slowly as it goes; a whole
+/// beam was found pulled out to 5.1 times its length (the v4 into a pole at 120 km/h).
 const TEAR_STRETCH: f32 = 2.0;
 /// No point moves faster than this against its body's middle, m/s (D-71): squeezed between a
-/// plow and the road, points of the v4 were thrown at 143 m/s and its beams tore round them.
+/// plow and the road, points of the v4 were thrown at 59 m/s and its beams tore round them.
 const FASTEST_POINT: f32 = 100.0;
 /// A point every beam of which has torn (debris) meets the world with at least this radius, m:
-/// one inside the car, which met nothing, fell through the ground for good (D-71).
+/// one inside the car meets nothing, and torn free would fall through the ground (D-71).
 const LOOSE_RADIUS: f32 = 0.03;
 /// The most a person on foot pushes a body, N.
 const PERSON_PUSH: f32 = 400.0;
