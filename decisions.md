@@ -3624,6 +3624,85 @@ go inside yet".
   the holes made before; no moving targets that turn edge-on (the indoor one lies down and rises);
   rounds still do not hurt players (D-72: Shane's call).
 
+## D-71 — A beam car meets loose things by their mass and runs zombies over; a wreck fails safe (2026-11-03)
+
+The owner, after playing the v4 jeep: "jeep4 can't seem to kill zombies, i think its too
+light", and "i had a funny error the jeep4 crumpled and turned nearly inside out, and vertexes
+came outside of the car stretching across everywhere, pretty funny".
+
+- **Measured** (play's `tests/beamfix.rs`, `beam_hits`): each car on the pad driven at a
+  standing zombie, a 30 kg crate and the spider, holding its speed. `GMAT_OLD_BEAMS=1` is
+  before:
+
+  | | zombie at 30 / 50 / 70 km/h | crate at 50: its fastest | spider at 50 / 70 |
+  |---|---|---|---|
+  | sedan | whole / apart / apart | 13.7 m/s | killed, 5 legs off / the same |
+  | police car | whole / apart / apart | 13.9 m/s | killed, 5 / killed, 5 |
+  | v4 before | down, whole at all three: 77, 103, 172 pushes refused, 32,433, 32,227, 72,461 N·s lost | 77.3 m/s | alive, 4 legs off / alive, 2 |
+  | v4 after | down, whole / apart / apart, none lost | 16.7 m/s | killed, 6 / killed, 6 |
+  | v3 before | down, whole at all three: 18,243 to 28,066 N·s lost | 48.9 m/s | alive, 4 / alive, 3 |
+  | v3 after | whole / apart / apart, none lost | 16.6 m/s | killed, 6 / killed, 5 |
+
+  Mass was not it (the v4 is 1,322 kg). Three things were: `run_over` (D-21's rule) asked only
+  Jolt's cars, never a beam car; a body a beam car's points met was a wall for the whole tick,
+  moving as it had been, so a light part soaked up every substep's push and was handed all of
+  it at once (a crate flung at 77.3 m/s by a car at 50 km/h); and Jolt refused most such
+  pushes on a zombie's or a spider's part (D-51's finding), which were dropped.
+- **Now.** A body that moves answers the points with its own mass within the tick: its surface
+  takes each push by its inverse mass and moves on with what it gained (`Mover`). A Jolt car's
+  parts and a post still held to the ground stay walls for the tick (what holds them is
+  heavier than they are; the game names them, `BeamBody::held`): with every moving body met by
+  its own mass, the plow's wings among them (100 kg each, welded to its frame), the v4 plowed at
+  40 km/h was left with a point 54.12 m from its place and 72 beams torn. Each body's pushes go to it all told (pushes from either side of a light part cancel in
+  it where each alone was more than Jolt takes); one Jolt still refuses at its point goes to the
+  body's middle with as much of its turn as Jolt takes, halved until it does. A wheel's press
+  on a loose thing under it is as before (the ground under the thing takes it). `run_over`
+  counts a beam car faster than 30 km/h.
+- **One push for both** (`gmat::push`): the guns met the same refusal from their side (D-70: a
+  rifle round left a 5 kg plate unmoved) and halved a refused round whole until it was taken.
+  Both now go through `push::push_at`: whole at its point if Jolt takes it, else whole at the
+  body's middle with as much of its turn as Jolt takes, halved until it does, so a refused push
+  keeps all its momentum. On the range (`the_range_targets_struck`) every plate rang and swung
+  as before but the indoor 5.2 kg poppers under the rifle: swung 1.54 → 1.63 rad at most, down
+  0.02 → 0.00 s after, up again 5.37 → 5.35 s after.
+- **The blow-up, reproduced** (`beam_blowups`: into a parked dually's and cyber truck's tail at
+  60, 90, 120 km/h; dropped flat from 10 and 20 m, nose first and on its roof from 10; sent
+  sideways at 60 to 120; held by the wand at its full 20 kN by the nose, the tub's side or a
+  rear hub for 3 s then flung; a fifth of its beams cut and driven weaving; plowed broadside by
+  the dually at 40 and 60; a gun's rounds do nothing to a beam car). Plowed at 60 km/h, the v4
+  was left with a point 19.46 m from its place, 64 beams torn, points thrown at 59.3 m/s, and
+  a triangle drawn with an edge 44.5 times its length; the v3 33.86 m, 59 torn, 69.4 times. The
+  points of the tub's side squeezed between the plow, a wall moving at 60 km/h, and the road
+  rang at 25 to 53 m/s against the car's middle tick after tick, tore free, and the faces they
+  shared stretched after them. Elsewhere whole beams were pulled out to 6.2 times their length
+  as made (into the dually at 60) and 5.1 (into a pole at 120, gmat): a beam past its force
+  yields and keeps the bend, and its give hardens only slowly as it goes.
+- **Fail-safes** (in the solver): a metal beam pulled past twice its length as made tears
+  (`TEAR_STRETCH`); no point moves faster than 100 m/s against its car's middle
+  (`FASTEST_POINT`); a point every beam of which has torn meets the world with a radius of at
+  least 0.03 m (a point inside the car meets nothing, and torn free would fall through the
+  ground); a point
+  not finite is put back at the car's middle moving with it, its beams torn (none was found in
+  any run). On the page, a beam car's triangle or rod pulled past 2.5 times its size as built
+  is not drawn (`STRETCH_HIDE`). After, plowed at 60: the v4 drew no edge past 2.7 times its
+  length (17 triangles left out at most), the v3 2.5 (2.01 m, 23 torn, 38.1 m/s at most). Every
+  other case drew no edge past 3.0 times its length, and none was not finite.
+- **What moved** (gmat's crash tests, all passing): the v4 into a pole at 50 km/h 0 → 1 beam
+  torn, at 70 1 → 4; the v3 into a pole at 50 0 → 2, at 70 10 → 13; the v3 into the v4 head on
+  at 50 0 → 5 torn on the v3; noses within 0.02 m, engines within 3 points.
+  `the_v4_jeep_takes_a_zombie_apart` (play) and `jeep4_fails_safe` (gmat) hold it.
+  `GMAT_OLD_BEAMS=1` builds the beam cars as before.
+- **For the owner to feel**: running zombies over in the v4 and the v3 (apart from 50 km/h, as
+  in the sedan); a crate knocked off at about the car's speed, no longer shot off; the spider
+  dying under a beam car at 50; heavy wrecks tearing more beams, and torn pieces lying by the
+  wreck instead of strung across the street.
+- **Not yet.** Plowed broadside at 60 km/h the v4 still tears 67 beams and throws points at up
+  to 54 m/s: what squeezes its side is solved as a plane per point per tick, and a point
+  pressed between the plow and the road rings; it no longer draws stretched, but the wreck is
+  worse than the crash. A body that moves is met by its own mass alone, not what is jointed to
+  it (a zombie's shin as 3 kg, not the zombie); a beam car parked on a loose thing may jitter on
+  it a centimetre or two.
+
 ## D-72 — Deaths by name: creature, car, gun, other; a board on the pause screen and on Tab (2026-11-03)
 
 The owner: "do multi players see each other names? let's add player stats, but at the moment i
@@ -4010,29 +4089,6 @@ just happened" button (gmgof had those)".
 - **Not yet**: playing a weird report back on the lab (its frames are the page's own format);
   the other counters (`stats.rs`, another change).
 
-  Each rang once a shot; three pistol rounds at each paper, three holes each. A rifle round on the
-  5 kg outline first did nothing at all: oxijolt refuses an impulse that would spin a body faster
-  than twice Jolt's most, judged about its lightest axis, and the refusal was not looked at. Now
-  a refused one is halved until it is taken (for every round, not only at the range).
-- **What it costs the page** (headless Chromium, c9b7c24's build and page against this one's, the
-  same views): draw calls 171 → 173 from the firing line, 175 → 177 from above, 217 → 219 from the
-  start; the city 270,674 → 271,058 triangles; 1,603 → 1,606 things (16 plates then, 19 now, each
-  in D-67's batches); 362 lights, as before. The two draws more are every paper face in one mesh
-  and every board in one.
-- **Checked by eye** (screenshots in headless Chromium): the lanes from the line, a board before
-  and after shooting, the bullseye close with its holes and numbers, the scope at 50 m on round
-  gongs and an outline, the hall from a booth; the pump, a shell going in and the bolt held at
-  points of their working. By numbers only: the sounds (none heard), the movers' and the pop-up's
-  motion on the page.
-- **For the owner to feel**: the pump's weight and sound, and the shell's click; whether 0.55 s a
-  shell is the right slowness; the bolt on R (and the scope leaving the eye while it is worked);
-  whether the bullseye and the outlines read; the boards (what they show, where they hang, E to
-  clear); the movers' speed; the indoor one popping up; whether a lane should count per player
-  instead of per lane.
-- **Not yet**: the boards are not kept across a restart, and a late joiner sees the counts but not
-  the holes made before; no moving targets that turn edge-on (the indoor one lies down and rises);
-  rounds still do not hurt players (D-72: Shane's call).
-
 ## D-78 — The sword's right button: a click zaps, held a shield (2026-11-03)
 
 The owner: "similarly for light saber, left click charges into a sword, right click should shoot
@@ -4139,3 +4195,123 @@ what works best"; `crates/play/src/colours.rs`):
   light #ffaa22 at 7.83) and its shield (#ffaa22); the first its own shield.
 - **For the owner to judge**: accent or tint (the pictures); the given colours; whether the
   others' blades want a light of their own at night.
+
+## D-79 — The gravity wand's two buttons: the left a rope, the right a charged rigid beam; the trucks on their sides come back up (2026-11-03)
+
+The owner: "i still can't upright cyber truck and plow truck with gravity wand". Then: "i want
+to be able to attach at a particular point, not just the center/end of the entity i'm pointing
+at, so basically ifa car is on its side, i want to grab the part sticking up and pull it back
+right". Then: "thinking about gravity wand, i think left click should be rope style, and items
+can move, and can't pick up heavy stuff. but right click should be a charged rigid beam, that
+keeps items in place/frozen (fixed to your pov, so the crate side facing you stays facing you
+after you turn) and can lift and pull heavy stuff and lift you off the ground, but is rigid".
+And: "right click should still fling as a release after a left click hold, vice versa could
+work too". This supersedes D-62's buttons; its hold of a heavy thing is the rigid beam's now.
+
+- **What stopped the righting.** Through the page (headless Chromium driven as a player,
+  `demo/scenarios/righting.sh`: walk up, 3, aim at the top of its side as the page draws it,
+  hold, look up), on D-62's build, four of six presses at the cyber truck and the dually (on
+  each side and upside down) took nothing, and the one that held the cyber truck by its
+  underside's side lifted it without righting it. The page draws the wheels and the edge of the
+  body; the server's ray met neither, for Jolt's wheels are casts, not bodies. Now a press meets
+  a wheel (its tyre's cylinder, `grapple::wheel_hit`) and holds its car, and one that misses a
+  thing by up to 0.035 rad (16 rays round the look, `near_miss`) takes it. (The page's runs
+  also met the horde: the runner starts with none.)
+- **The point it holds.** Every hold was by the point it caught, but the light hold set the
+  spin back each tick to what it was before the pull (`spin * BEAM_SPIN_KEEP`), undoing the
+  turn the pull gave: a thing held by its corner kept the way it was turned, as if held by its
+  middle. The hands' hold now moves the thing at its middle and carries its weight at the point,
+  keeping the spin that gives (0.97 of it a tick): it hangs from the point and turns about it.
+  The rope holds the exact point too; the rigid beam freezes the thing, so the point stays put.
+- **Left, the rope** (`wand::rope`). A press latches it to the point the look meets. On a thing
+  up to the wand's 1,500 kg it hangs and swings from that point, pulled only taut, you the
+  anchor (a crate 6 m off, 8 notches in, 4 s: rose at most 0.94 m, hung 1.80 m from the hand,
+  1.12 m under it, turning at most 384°/s). On a heavier thing it pulls you both by your masses
+  (D-56): the dually in neutral, no brake, by its tail, 10 notches in, rolled 1.247 m toward you
+  in 3 s, you went 4.04 m toward it (at most 8.32 m/s). On the world it is the line the left
+  button took before (D-58's, the rope that goes stiff reeled out, `PLAY_LINE`). The wheel
+  reels it; letting go drops it.
+- **Right, the rigid beam** (`wand::lock`, `hold_rigid`). Held, it charges 0.4 s (`CHARGE`:
+  the tip glows and the hum rises, then the held hum), then locks on what the look meets. A
+  thing up to 1,500 kg is frozen in your view, where it is and how it is turned: a crate 5 m off
+  with the view turned 90° turned 90°, 0.0° off, 5.12 m from the eye. The wheel brings it
+  nearer or farther. A heavier thing is held at its point as D-62 holds it (lifted first, up to
+  the wand's 20 kN, then pulled toward you while you stand your ground and it is slow, dragging
+  you once it runs) and now pushed away as well (the wheel out): it is not frozen, it turns
+  about the point as its weight and the ground turn it (measured below). A beam car is held by
+  D-43's grip. The world takes D-50's rod, which pushes as well as pulls (the floor launches
+  you). Letting go ends it; G puts away what it holds (light things); taken out of the
+  inventory, a thing comes out in the beam while the button is down.
+- **Flings.** A left click while the beam holds flings it, charged by how long the beam has
+  held it (0 to 1 over 1.5 s once locked); a right click while the rope holds a thing flings it
+  at a click's strength; one over the lift is let go, not flung. The crate 4 m off (the game's
+  own test, as on D-62's build, where a click gave 12.7 m/s and the whole charge 45.2): the
+  beam's click 12.7 m/s, its whole charge 45.2 m/s; the rope's right click 12.7 m/s.
+- **Every action, and where it went:**
+
+  | before | now |
+  |---|---|
+  | left at a light thing: held, frozen in its turn by the bug above | right: frozen in view; left: hangs on the rope |
+  | left at a heavy thing: D-62's hold | right: the same, pushing too; left: the rope, by your masses |
+  | left at the world: D-58's line | left: the same; right: D-50's rod |
+  | left at a beam car: D-43's grip | right: the same (the rope does not take them) |
+  | right held, let go: the fling, charged | left click while the beam holds; right click while the rope holds (a click's) |
+  | right click on a heavy thing: let go | left click while the beam holds it: let go |
+  | the wheel: reel | the same, on either |
+  | G: put the held light thing away | G: what the beam holds |
+  | taken out of the inventory: held | held by the beam while the right button is down |
+
+- **Righting with the rigid beam** (the game's own test: laid down rolled, 3 s, you 4 m off,
+  the beam charged at the point a level look meets 0.9 of the way up the side, then 1.5 s of the
+  gesture, held 4.5 s more, let go): stood (up within 25° of up) at; its up 2 s after letting go:
+
+  | on its side | the cyber truck | the dually |
+  |---|---|---|
+  | from its roof's side, looking up 0.4 rad/s | 1.92 s; 1.00 | 3.25 s; 1.00 |
+  | from its roof's side, 6 notches out | 1.82 s; 1.00 | 1.80 s; 1.00 |
+  | from its roof's side, looking down 1 rad/s | no; 0.00 | onto its roof; −0.97 |
+  | from its underside, 6 notches in | no (0.55 held); 1.00 once let go | 1.57 s; 0.99 |
+  | from its underside, looking up 1 rad/s | no; 0.00 | no; 0.04 |
+  | upside down, from its left, looking up | onto its side; −0.04 | onto its side; 0.05 |
+
+  Its middle rose at most 0.36 m. As it goes over you are pulled toward it (up to 16.95 m/s,
+  the dually from its roof's side looking up) or pushed back (up to 12.11 m/s, the cyber truck
+  pushed over).
+- **Why a heavy thing is not frozen.** Turned toward its turn against your view as well (as
+  far as 20 kN·m), the trucks on their sides stood from the underside looking up (1.25 and
+  1.20 s), but the turn fought the lift and the push everywhere else: from the roof's side,
+  looking up stood neither (the dually 0.98 after letting go), 6 notches out stood neither
+  while held, 6 notches in from the underside left the dually down, and upside down neither
+  turned over. At 40 kN·m the cyber truck stood from the roof's side looking down (3.43 s) and
+  the dually did not; turned about its own middle rather than your eye, the cyber truck did not
+  stand from its roof's side looking down at 20 kN·m nor at 40. Held at the
+  point alone, as in the table, the owner's two gestures both work: "aim at the top, hold, look
+  up" from the roof's side, and "grab the part sticking up and pull it back" from the underside.
+- **The push.** Without it (the pull toward you only, D-62; measured with the turn above), 6
+  notches out from the roof's side left both down (the cyber truck's up 0.01 after letting go,
+  the dually's 0.23); with it, both came up once let go (1.00, 1.00).
+- **Through the page** (the runner above, as a player; the machine at a load near 80, so the
+  page's seconds are not the game's and only where each ended is given, its up 2.5 s after
+  letting go). On its side, from its roof's side looking up: the cyber truck 0.98 and the dually
+  1.00 (1.00 and 1.00 before the merge of master); 6 notches out: the cyber truck 1.00 (before
+  the merge), the dually 1.00; from the underside, 6 notches in (before the merge): the cyber
+  truck came to 0.73, the dually to 0.54. Light cars: the sedan, its underside toward you, on
+  the rope 6 notches in, 1.00; the sedan in the beam from its roof's side looking down (frozen,
+  the roof turns up as the face toward you follows your view), 1.00; looking up instead (on
+  the beam's first build) it went over onto its roof, −1.00. On that first build (heavy things
+  turned with the view) both trucks stood from the underside looking up (1.00, 1.00).
+- **Light things in the beam** (6 m off, held at the middle, the view raised 0.35 rad over 0.5
+  s, as D-62 measured; before, after): the crate rose 1.53 m at 0.5 s and 1.94 at 1 s, both;
+  the sedan 0.96 and 1.79 m before, 0.75 and 1.78 now (within 10% at 0.73 s, now 0.78); the v4
+  jeep 1.20 and 1.69, now 1.21 and 1.69. The spider: 0.52 and 1.42 m, both; your pace with it
+  0.40, 0.97 and 2.20 m/s (side, back, ahead; D-62's 0.50, 1.27, 2.40). The beam held the crate
+  by its corner frozen: its middle 0.27 m under the corner after 3 s, turning 0.0°/s.
+- **Tests**: play's on the merge of master 85ef2bf (D-71's beam cars), 210 passed, 51 ignored,
+  none failed. In the beam, the v3 jeep (a beam car, D-43's grip under D-71's push) held, its
+  point rose 1.74 m with the view, 0 beams torn.
+- **For the owner to feel**: the 0.4 s charge (and whether it should take what you look at
+  when it locks, as now, or when pressed); the rope's swing; righting from the roof's side
+  (look up, or push) and from the underside (pull); being pulled or pushed as a truck goes over
+  (up to 17 m/s); a heavy thing in the beam not turning with your view.
+- **Not yet.** The rope does not take the beam cars (jeep3, jeep4): their grip is not a body.
+  Upside down, one lift puts a truck on its side; a second, from the side, stands it.

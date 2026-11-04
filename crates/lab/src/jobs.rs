@@ -149,3 +149,79 @@ impl Drop for Pool {
 pub fn pool(workers: u32) -> Arc<dyn JobSystem> {
     Arc::new(Pool::new(workers))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::{DT, floor};
+    use oxijolt::{BodySettings, PhysicsWorld, RVec3, Shape, WorldSettings};
+
+    /// The threads of this process named as a pool's.
+    fn pool_threads() -> usize {
+        std::fs::read_dir("/proc/self/task")
+            .map(|d| {
+                d.filter_map(|t| t.ok())
+                    .filter(|t| {
+                        std::fs::read_to_string(t.path().join("comm"))
+                            .is_ok_and(|c| c.starts_with("jobs "))
+                    })
+                    .count()
+            })
+            .unwrap_or(0)
+    }
+
+    /// A world on `pool` with boxes falling on a floor, stepped `steps` times.
+    fn stepped(pool: Arc<dyn JobSystem>, steps: u32) -> PhysicsWorld {
+        let mut world = PhysicsWorld::new(WorldSettings::default().job_system(pool)).unwrap();
+        floor(&mut world).unwrap();
+        let cube = Shape::new_box(oxijolt::Vec3::new(0.3, 0.3, 0.3)).unwrap();
+        for i in 0..40 {
+            world
+                .create_body(
+                    &cube,
+                    &BodySettings::new_dynamic().position(RVec3::new(
+                        (i % 5) as f32 * 0.5,
+                        1.0 + (i / 5) as f32 * 0.7,
+                        0.0,
+                    )),
+                )
+                .unwrap();
+        }
+        for _ in 0..steps {
+            let _ = world.step(DT).unwrap();
+        }
+        world
+    }
+
+    #[test]
+    fn a_dropped_world_stops_and_joins_its_pool() {
+        for _ in 0..5 {
+            let pool = Arc::new(Pool::new(4));
+            let shared = Arc::downgrade(&pool.shared);
+            let world = stepped(pool, 30);
+            assert!(shared.upgrade().is_some(), "the pool lives with its world");
+            drop(world);
+            // the pool's threads hold `shared` until they return; `Pool::drop` joins them
+            assert!(shared.upgrade().is_none(), "the pool outlived its world");
+        }
+    }
+
+    /// The pool threads in the process before and after making, stepping and dropping 50
+    /// worlds of 4 workers each. Run it alone: other tests' worlds count too.
+    #[test]
+    #[ignore = "a measure: cargo test --release -p lab pool_threads_after_worlds -- --ignored --nocapture --test-threads 1"]
+    fn pool_threads_after_worlds() {
+        let before = pool_threads();
+        let mut most = 0;
+        for _ in 0..50 {
+            let world = stepped(pool(4), 30);
+            most = most.max(pool_threads());
+            drop(world);
+        }
+        let after = pool_threads();
+        eprintln!(
+            "POOL THREADS: {before} before, {most} at most with a world alive, {after} after"
+        );
+        assert_eq!(after, before);
+    }
+}

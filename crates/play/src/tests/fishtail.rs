@@ -10,8 +10,8 @@ use super::*;
 /// One car on the pad, and what is read of it each tick.
 pub(super) struct Rig {
     pub g: Game,
-    beam: Option<usize>,
-    slot: usize,
+    pub beam: Option<usize>,
+    pub slot: usize,
     redline: f32,
     top_gear: i32,
     electric: bool,
