@@ -905,7 +905,7 @@ mod tests {
         g.lab.dir = Some(dir.clone());
         let (tx, rx) = mpsc::channel();
         let id = g.join(tx);
-        g.set_name(id, "kid");
+        g.set_name(id, "kid", None);
         let kid = By::Game { id, tailnet: false };
         let v = g.lab_cmd(Req::Feedback {
             from: kid.clone(),

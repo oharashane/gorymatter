@@ -982,8 +982,9 @@ mod in_game {
     /// Where a snapshot's lines section ends: before the shapes section (D-58), whose length
     /// is the snapshot's last two bytes, and those two.
     fn lines_end(snap: &[u8]) -> usize {
-        let n = snap.len();
-        n - 2 - u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize
+        // (back past the blades, D-78, then the shapes: each section's length last)
+        let back = |n: usize| n - 2 - u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
+        back(back(snap.len()))
     }
 
     /// A snapshot's one line (its lines section: a count, then the player and where it holds,

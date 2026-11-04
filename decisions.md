@@ -4089,6 +4089,113 @@ just happened" button (gmgof had those)".
 - **Not yet**: playing a weird report back on the lab (its frames are the page's own format);
   the other counters (`stats.rs`, another change).
 
+## D-78 — The sword's right button: a click zaps, held a shield (2026-11-03)
+
+The owner: "similarly for light saber, left click charges into a sword, right click should shoot
+out a small zap, hold down to create a little electric shield".
+
+- **Left is as it was**: held, the blade grows out of the crystal over 0.12 s and cuts what it
+  passes through (D-21, D-28, D-43, D-57).
+- **A click of the right button zaps** (`crates/play/src/saber.rs`; a click is the button let go
+  within 0.2 s): a bolt from the crystal along where you look, a jagged arc there an instant on
+  the page, and the first thing within 30 m it meets is struck: pushed with 60 N·s where it was
+  struck; a zombie's motors let go for 0.4 s, so it sags under its own weight and its brain
+  takes it up again after (nothing poses it); another player in its way is shoved, 4 m/s along
+  it and 1.5 up, and their view shakes and flashes. It never kills: the game has no health, and
+  a zap that kills (`kill(k, Cause::Gun)`) is the owner's call. One zap every 0.6 s at most. A
+  crack and a falling buzz.
+- **Held, a shield**: past 0.2 s held, a disc of crackling charge 0.6 m across its half, 0.9 m
+  before you and 0.45 m under your eye, facing where you look; faint and see-through from behind,
+  fainter as its charge runs down, flickering near empty; a hum while it is up. A round or a
+  pellet that would pass through it stops on it (the disc is a sensor the rounds' rays are cut
+  against; a zap too), with sparks and a fizzle. A zombie's part or a loose thing touching it is
+  jolted away along its face (4 m/s, at most 150 N·s, a zombie's motors let go 20 ticks), each
+  at most every 0.25 s. It runs on a charge: 4 s held empties it and it drops until you let go;
+  let go it comes back in 6 s, and can be raised again with a fifth of it. You walk at 1.8 m/s
+  behind it, run or not.
+- **Measured** (play's `saber` tests):
+
+  | | |
+  |---|---|
+  | its reach: at the warehouse's flat wall from 29 m | struck |
+  | from 31 m | nothing struck |
+  | clicked every tick for 3 s | 5 zaps, 36 ticks apart |
+  | a zombie 5 m off (open ground) | its chest's speed changed 2.09 m/s; it fell (its head under 0.6 m 0.37 s on, 0.05 m at the lowest), up again (its head over 1.3 m) 7.90 s on |
+  | a crate (a metre on a side, 30 kg) 6 m off | 1.51 m/s |
+  | a sedan's left door from 4 m | struck; its speed changed 0.00 m/s (the car's whole weight on its welds), still welded |
+  | another player 5 m off | their speed changed 3.64 m/s, pushed 0.61 m, still standing |
+  | another player's six pistol rounds at the shield from 10 m | 6 stopped on it |
+  | held: up after | 0.22 s; held up 4.02 s; let go after, it could be raised again 1.17 s after it fell, full 5.98 s after |
+  | a zombie set down 2.5 m before it, 4 s | 6 jolts (the first 2.55 s on), it came no nearer than 1.14 m, it never bit |
+  | walking behind it, run held | 1.80 m/s |
+
+  The zombie's motors let go so long without a push, from standing (the same zombie, the same
+  place): 0.2 s, down 0.92 s on, up again 7.12 s on; 0.4 s, down 1.00, up 8.27; 0.8 s, down 2.65, up 9.55. Every one of them fell: a zombie on its learned walk does not stand a moment
+  without its motors, so a zap is a knock-down, and up again is its own get-up's time.
+- **Sounds** (made offline in headless Chromium, their level each 5 ms): the zap peaks at 5 ms
+  and is heard (over a hundredth of its loudest) to 115 ms; a round on the shield to 110 ms; a
+  jolt to 90 ms. The shield's hum is a loop while it is up.
+- **What it costs the page**: draw calls 180 with the sword out, 183 with the shield up (its disc
+  and its crackle; a bolt is one line while it is there); nothing while neither is.
+- **Checked by eye** (headless Chromium): the bolt from the crystal to a plate on the range's rack
+  (the plate went down), the shield's disc and crackle from behind it. By numbers only: the sounds,
+  another player's shield seen by you.
+- **For the owner to feel**: a zap knocking a zombie flat (and its ~8 s getting up), the cooldown,
+  the reach, the bolt's look; the shield's size and place before you, how much of the view it
+  takes, 4 s held and 6 s back, walking slowly behind it; whether a zap should hurt a player more
+  than a shove.
+- **Not yet**: no health, so a zap only shoves a player; the shield jolts a thrown thing but does
+  not stop a car.
+
+**A zap is a light** (the owner, 2026-11-03: "the saber zaps should be colored light sources, and
+light up dark areas"):
+
+- Four point lights are kept for the sword (`sabreLights` on the page). A zap's head carries one,
+  in the zapper's colour, out from the crystal at 450 m/s with the bolt drawn behind it, at
+  intensity 8 over 18 m; where it strikes it flares to 12 and fades over 260 ms. It is held 0.5 m
+  back along the bolt and 0.6 m up from the head: on the surface it struck, it lit that surface
+  edge-on, which is not at all. A shield that is up glows faintly (over 5 m) on a light the zaps
+  leave free. An unlit light costs nothing in the shader (D-67).
+- **What it costs**: 285 draw calls with none in flight, 288 to 291 with three made every 250 ms
+  (their lines; the lights add none). The frame's own time could not be measured: the machine's
+  load was about 60, and the medians over four rounds swung from 27 to 593 ms, the slowest with
+  none in flight.
+
+**Each player's colour** (the owner, 2026-11-03: "oh in multiplayer, each light saber should glow
+in their own unique color (probably configurable next to their name) and match the color of their
+name above their head / or would also be cool to tint or glow their player model, but not sure
+what works best"; `crates/play/src/colours.rs`):
+
+- **Given on joining**: the hue farthest from those in use, of 48 round the wheel without 50 to
+  165 degrees (the zombies' grey-green and the spider's ichor), the first to join getting 198
+  (the blade's old blue); saturation 0.72, full brightness.
+- **Picked beside the name**: a colour box next to the name on the pause screen. It is sent with
+  the name (D-31's hello), kept bright (its value at least 0.85, its hue and saturation as
+  picked), kept for the player and for the name (the name brings it back on a later join, while
+  the server runs), and told to everyone with the names.
+- **What it colours**: your blade (its glow; its core nearer white), the crystal and the line of
+  light on your wand, the light at its tip, your zaps, their light and their sparks, your shield
+  and its glow, and your name over your head. The others' lit blades are now drawn: each
+  snapshot carries every lit blade's hand and tip (a section after the lines' shapes, its length
+  last), drawn as a core and a glow without a light of their own.
+- **The body: an accent, not a tint.** The model's own colours, a belt of light round the pelvis
+  and the hands glowing (the forearm's faces in its last 8.5 cm, 12 % bigger), in the player's
+  colour; D-27's tinted torso and upper arms go. A corpse is drawn as its player was. Tinted all
+  over, the colour multiplies the model's own dark colours: faint under the moon and gone in the
+  dark, where the accent still reads. Pictures of each, and D-27's torso tint, are in
+  `train/runs/colours/compare.png`; the owner chooses (the page's `__tintMode('full')` shows the
+  tint).
+- **Measured**: play's `colours` tests: six joining one after another were given hues 198, 17, 285,
+  331, 239 and 47 degrees in turn (46 apart at the least among the first four, 31 among all six;
+  none is moved when another joins); a dark pick (#200810) kept as #d9366c, and given back to its
+  name on a later join. The snapshot's blades are 3 bytes with none lit, 29 with one (play's `saber`
+  test: its hand and tip 1.70 m apart). Two pages in headless Chromium, face to face 3.5 m apart:
+  given #47c8ff and #ff7a47; the first picked #ffaa22 and both were told it; each drew the other's
+  name in the other's colour; the second drew the first's lit blade (#ffaa22), its zap (#ffaa22, its
+  light #ffaa22 at 7.83) and its shield (#ffaa22); the first its own shield.
+- **For the owner to judge**: accent or tint (the pictures); the given colours; whether the
+  others' blades want a light of their own at night.
+
 ## D-79 — The gravity wand's two buttons: the left a rope, the right a charged rigid beam; the trucks on their sides come back up (2026-11-03)
 
 The owner: "i still can't upright cyber truck and plow truck with gravity wand". Then: "i want

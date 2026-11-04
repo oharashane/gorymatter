@@ -484,7 +484,7 @@ mod tests {
         }
         for (k, name) in ["Ann", "Bo", "Cy"].iter().enumerate() {
             let id = g.players[k].id;
-            g.set_name(id, name);
+            g.set_name(id, name, None);
         }
         let unnamed = g.players[3].name.clone();
         assert_eq!(unnamed, format!("player {}", g.players[3].id));

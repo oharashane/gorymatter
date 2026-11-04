@@ -448,9 +448,16 @@ impl Game {
                 .cast_ray(&ray, &QueryFilter::new())
                 .ok()
                 .flatten();
-            let to = hit.map_or(eye + dir * spec.reach, |h| {
+            let mut to = hit.map_or(eye + dir * spec.reach, |h| {
                 eye + dir * spec.reach * h.fraction
             });
+            // (a sword's shield in the way stops it there, D-78)
+            let mut hit = hit;
+            if let Some((s, _)) = self.shield_cut(Some(k), eye, to) {
+                to = eye + (to - eye) * s;
+                hit = None;
+                self.event("shield_hit", to, json!({"by": id}));
+            }
             self.paper_holes(eye, to);
             ends.push(to);
             if let Some(h) = hit {
@@ -590,7 +597,7 @@ impl Game {
     /// round on a 5 kg plate was refused whole, and the plate never moved (D-70). Such a one goes
     /// whole to the body's middle with as much of its turn as Jolt takes (`gmat::push`, shared
     /// with the beam cars' pushes, D-71); it was halved whole until taken.
-    fn knock(&mut self, body: BodyId, at: Vec3, impulse: Vec3) {
+    pub(crate) fn knock(&mut self, body: BodyId, at: Vec3, impulse: Vec3) {
         let moves = self
             .world
             .body(body)
@@ -855,7 +862,10 @@ impl Game {
 
     /// Where `PLAY_START` starts a player who joins, if it is set.
     pub(crate) fn test_start(&self) -> Option<Vec3> {
-        let v = std::env::var("PLAY_START").ok()?;
+        let all = std::env::var("PLAY_START").ok()?;
+        // (one spot for each who joins, `;` between, the last for the rest: D-78's two pages)
+        let spots: Vec<&str> = all.split(';').collect();
+        let v = spots[self.players.len().min(spots.len() - 1)];
         let mut it = v.split(',').map(|s| s.trim().parse::<f32>());
         let (Some(Ok(x)), Some(Ok(z))) = (it.next(), it.next()) else {
             eprintln!("play: PLAY_START is x,z, not {v:?}");
