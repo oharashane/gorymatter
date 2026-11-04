@@ -1818,7 +1818,7 @@ function updateSound(me, dt) {
   // (the clatter pulses from nothing to twice its level, at the firing rate)
   const clat = driving ? E.clatter || 0 : 0;
   loops.clatO.frequency.setTargetAtTime(base, t, 0.04); loops.clatG.gain.setTargetAtTime(clat, t, 0.1); loops.clatD.gain.setTargetAtTime(clat, t, 0.1);
-  const onThrottle = me.mode === 1 && (keys.has('KeyW') || keys.has('ArrowUp'));
+  const onThrottle = !!me && me.mode === 1 && (keys.has('KeyW') || keys.has('ArrowUp'));
   const dip = performance.now() < shiftDip ? 0.35 : 1;
   set(loops.engG, driving ? E.gain * (0.05 + Math.min(rpm, 7000) / 7000 * (onThrottle ? 0.14 : 0.07)) * dip : 0);
   // the gearbox whines high in the revs, higher in the low gears
@@ -2695,7 +2695,7 @@ function updateNameTags() {
     if (sp && sp.userData.text !== text + colour) { scene.remove(sp); sp.material.map.dispose(); sp.material.dispose(); sp = null; }
     if (!sp) { sp = nameTag(text, colour); nameTags.set(q.id, sp); }
     const d = camera.position.distanceTo(tagAt);
-    const k = 0.45 * Math.min(Math.max(d / 6, 1), 5);
+    const k = 0.32 * Math.min(Math.max(d / 6, 1), 5);
     sp.position.copy(tagAt); sp.scale.set(k * 4, k, 1);
     sp.material.opacity = Math.min(1, Math.max(0, (90 - d) / 30));
     sp.visible = d < 90;
