@@ -1270,34 +1270,25 @@ impl BeamBody {
                 e.4 += 1;
             }
             for (body, imp, turn, c, _) in per {
-                let Ok(mut b) = world.body_mut(body) else {
-                    continue;
-                };
-                // at the point that gives the same turn about its middle, where there is one
+                // at the point that gives the same turn about its middle, where there is one;
+                // else the push at its middle and its turn (`push::push_turning`)
                 let along = imp.length_squared();
-                if along > 0.0 {
-                    let at = c + imp.cross(turn) / along;
-                    if (imp.cross(turn)).is_finite()
-                        && (at - c).cross(imp).distance(turn) <= 1e-3 * turn.length().max(1.0)
-                        && b.add_impulse_at_point(imp.into(), rv(at)).is_ok()
-                    {
-                        continue;
+                let at = c + imp.cross(turn) / along.max(1e-12);
+                let one = along > 0.0
+                    && at.is_finite()
+                    && (at - c).cross(imp).distance(turn) <= 1e-3 * turn.length().max(1.0);
+                let how = if one {
+                    crate::push::push_at(world, body, imp, at)
+                } else {
+                    crate::push::push_turning(world, body, imp, turn)
+                };
+                match how {
+                    crate::push::Pushed::Whole => {}
+                    crate::push::Pushed::Split => self.refused += 1,
+                    crate::push::Pushed::Lost => {
+                        self.refused += 1;
+                        self.lost += imp.length();
                     }
-                }
-                // Jolt refuses a push that would spin a light thing past its fastest (D-51, a
-                // spider's leg; a zombie's): the push at its middle, and as much of the turn
-                // as it takes, a half at a time (it holds a body's spin to its fastest anyway)
-                self.refused += 1;
-                if b.add_impulse(imp.into()).is_err() {
-                    self.lost += imp.length();
-                    continue;
-                }
-                let mut turn = turn;
-                for _ in 0..16 {
-                    if b.add_angular_impulse(turn.into()).is_ok() {
-                        break;
-                    }
-                    turn *= 0.5;
                 }
             }
         }

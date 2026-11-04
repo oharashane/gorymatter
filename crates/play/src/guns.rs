@@ -574,22 +574,19 @@ impl Game {
 
     /// Pushes `body`, if it moves, with `impulse` at `at`. Oxijolt refuses an impulse that
     /// would spin a body faster than twice Jolt's most (judged about its lightest axis): a rifle
-    /// round on a 5 kg plate was refused whole, and the plate never moved (D-70); such a one is
-    /// halved until it is taken, as Jolt would hold the spin to its most anyway.
+    /// round on a 5 kg plate was refused whole, and the plate never moved (D-70). Such a one goes
+    /// whole to the body's middle with as much of its turn as Jolt takes (`gmat::push`, shared
+    /// with the beam cars' pushes, D-71); it was halved whole until taken.
     fn knock(&mut self, body: BodyId, at: Vec3, impulse: Vec3) {
-        if let Ok(mut b) = self.world.body_mut(body) {
-            if b.motion_type() == MotionType::Dynamic {
+        let moves = self
+            .world
+            .body(body)
+            .is_ok_and(|b| b.motion_type() == MotionType::Dynamic);
+        if moves {
+            if let Ok(mut b) = self.world.body_mut(body) {
                 b.activate();
-                let mut j = impulse;
-                for _ in 0..8 {
-                    if b.add_impulse_at_point(j.into(), RVec3::new(at.x, at.y, at.z))
-                        .is_ok()
-                    {
-                        break;
-                    }
-                    j *= 0.5;
-                }
             }
+            gmat::push::push_at(&mut self.world, body, impulse, at);
         }
     }
 
