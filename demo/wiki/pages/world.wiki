@@ -1,7 +1,7 @@
 title: The world
 nav: World
 order: 10
-summary: The town at permanent night, the highway round it, the shops, the car lot, the freight yard, the rough ground and the range.
+summary: The town at permanent night, the highway round it, the shops, the hospital, the car lot, the freight yard, the rough ground and the range.
 
 ## The setting
 
@@ -32,6 +32,15 @@ West across the street from where you start [D-36].
 - **The burger place.** Brick under a red band, a tiled floor, tills under lit menus, a kitchen behind [D-36], and a drive-through: "A car slower than 4 m/s at the window with someone driving is greeted, and handed a cheeseburger" [D-36].
 - **The man at the window** is "a caricature drawn of boxes: a big man in a dark suit, a long red tie, a swoop of yellow hair" [D-36]. He is posed by hand, not a body, and nothing hurts him. "What he says is about cheeseburgers, never politics." [D-36]
 
+## The hospital
+
+Where the dead come back. The owner: "respawning dead players should exit a small hospital in downtown" [D-80]. It stands in the middle of town, on "the middle block's north-east, its front to the west across the open paving north of the car lot, toward the street you start in" [D-80], on lots of the block "made into a city thrown away" [D-80], so the rest of the town is as it was.
+
+- **What you see.** "A red cross lit on a box standing out from the front's south corner, on both faces, so from the south it is seen face on, and another on the roof over the doors" [D-80]; "HOSPITAL in pale blue neon over the doors on a dark board, buzzing" [D-80]; and over the glass doors "the ambulance bay's canopy" [D-80], with "EMERGENCY lit red on its fascia" [D-80].
+- **Inside.** "a lobby of lino under three light strips, the north one buzzing" [D-80], the desk facing the doors, chairs along both sides, a drinks machine glowing at the back, and two short corridors to shut doors. "Small: for walking out of, not a level." [D-80]
+- **Coming back.** After you have watched your body for the setting's time ([[settings]]), a fresh body stands in the lobby's first free place, "the nearest the doors first" [D-80], never inside another player, a car driven in or a body lying there. "It faces the doors" [D-80], and "the doors chime, a slide and two notes" [D-80]. With no room left in the lobby it is the old way: "the start furthest from any zombie" [D-80].
+- **New players** "still start in the street where they did" [D-80].
+
 ## The car lot
 
 The owner: "let's have a jeep car lot that has all of the models clearly marked for inspecting and trying" [D-41]. One of each vehicle stands in a bay with a lit placard; at a placard, use brings a fresh one into the bay. East of the bays is the crash yard: "a concrete wall 12 m across and 1.6 m high" [D-41] and "four poles, 10, 20, 30 and 50 cm across" [D-41]. The cars themselves are on [[vehicles]].
@@ -47,4 +56,4 @@ Asked whether to copy the town or grow round it, the owner: "let's grow not copy
 
 The north and west of that band are kept bare, for a suburb the record has not built yet [D-54].
 
-{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70}}
+{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80}}

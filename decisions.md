@@ -3747,3 +3747,120 @@ while it runs, shown and changed on the wiki's settings page.
   itself should be trusted after all (only if no tunnel can reach the tailnet listener).
 - **Not yet**: a setting that remakes the town (its seed, the shops); the spider's light, webs
   and climbing (D-48); per-player settings.
+
+## D-80 — The dead start again in a small hospital downtown, and walk out through its glass doors (2026-11-03)
+
+The owner: "respawning dead players should exit a small hospital in downtown".
+
+- **Where.** In the middle of town: the middle block's north-east, its front to the west across
+  the open paving north of the car lot, toward the street you start in (`city/hospital.rs`); its
+  doors 70.0 m north-east of the start. The block's lots that touch its ground (x 10 to 30, z 3
+  to 30, `HOSPITAL`) are made into a city thrown away, as D-36 did for the auto shop's block and
+  the car lot does for its own, so the town's random numbers run on as they did; nothing it
+  builds draws from them. Its parts come after everything but the range's, and the game makes its
+  solids last (after the range's, D-66), so every other body in the world is made as it was
+  before it. At seeds 1987 (the game's) and 7 that ground was the car lot's already, one lot of
+  the block thrown away and paved for it and empty north of the bays: nothing of the town went.
+  It was built first on the block's north-west, nearer the start (its doors 45.3 m from it, on
+  your left up your street), but that is the open spot the footing and wand tests build their
+  walls, steps and crates on (`footing.rs`, `grapple.rs`, the wand's car test), and three footing
+  tests failed there (a car's roof and a crate, a ledge's edge, climbing by wall jumps); here all
+  twelve pass. Moving it there means moving those tests' spot: for the owner.
+- **What it is.** 18 m along its front, 12 m deep, three storeys to a roof at 10.1 m and a
+  parapet; pale walls (a new colour, `hospital`) with a teal band at the ground floor's ceiling.
+  The front: glass doors, two leaves slid open behind the wall either side of a doorway 2.4 m
+  wide, a steel frame, a sensor's red eye over it, between two dark windows. Over them the
+  ambulance bay's canopy, a white slab 6.2 m out on two posts, EMERGENCY lit red on its fascia, two
+  lamps under it; the bay striped on the apron north of the doors, open to the paving; a
+  crossing to the doors between two bollards. A red cross lit on a box standing out from
+  the front's south corner, on both faces, so from the south it is seen face on, and another on
+  the roof over the doors; HOSPITAL in pale blue neon over the doors on a dark board, buzzing;
+  rows of windows on the floors above, eight of them lit. Inside, the ground floor only (the
+  floors above are solid, as the town's buildings are): a lobby of lino under three light strips,
+  the north one buzzing; the desk facing the doors, a monitor glowing green for whoever sat
+  behind it; five chairs on a rail along each side under a window; plants by the front windows;
+  a drinks machine glowing at the back; and two short corridors back from it, each with a line
+  on the floor to it, shut doors along them and at their ends, one lamp steady and one buzzing.
+  Small: for walking out of, not a level.
+- **Starting again** (`respawn`, now a few lines; `hospital.rs`). The city gives the lobby's
+  places, three rows of 15 just inside the doors, 0.9 m apart, the nearest the doors first; a body
+  starts again at the first where it fits: nobody standing within 0.7 m of it, and the body's
+  capsule there meets nothing (Jolt's shape query: a car driven in, a body lying there, a crate, a
+  zombie). It faces the doors: the server says so to the page ("reborn", with the way out) and the
+  page turns the view and the pitch level, and the doors chime, a slide and two notes, heard at
+  them by whoever is near. With no room in the lobby at all, it is the old way: the start
+  furthest from any zombie. How long you watch your body first is the setting it was (D-75,
+  `dead_for`).
+- **New players** still start in the street where they did. I would keep that: the first thing a
+  player sees is the town, the jeeps and the bikes at the kerb beside them; starting in the lobby
+  would put that behind walls, and the hospital then explains itself the first time you die. For
+  the owner to say otherwise.
+- **The town test** (`the_town_is_as_it_was`): the prints of the town made without the places
+  are unchanged for seeds 1987 and 7, and the town's numbers end where they did. It now leaves
+  the hospital's ground and 2 m round it out of the print of what is placed, as it does the car
+  lot's; for these two seeds that changes nothing, their hospital ground being the car lot's (its
+  test prints "0 of them not the car lot's" for both). Where it first stood, on the north-west,
+  seed 7 failed without it: a car park's three cars went with the lots.
+- **Measured** (`tests/hospital.rs` and `city/hospital.rs`'s tests, seed 1987):
+  - Six players killed at once in the street were all back 4.02 s later, at the six places
+    nearest the doors, (18.30, 16.00), (18.30, 15.10), (18.30, 16.90), (19.20, 16.00), (19.20,
+    15.10) and (19.20, 16.90), the nearest two 0.90 m apart, each standing in nothing
+    (the shape query empty); six "reborn" events, each with the way out, 1.5708 rad (−x). Told to
+    walk the way they faced, each was 1 m past the doors 0.65 s later (the first row) or 0.85 s
+    (the second).
+  - A jeep put in the lobby across the doors' first two rows blocked 11 of the 45 places; a
+    player killed at the nearest place left lay across 1 more and came back at place 10 (it died
+    at place 7); then a player killed in the street came back at place 13, (18.30, 13.30), the
+    nearest left (the one asked for just before), 3.24 m from the other, standing in nothing.
+  - With the lobby's only place taken (the rest taken away for the test), the old way: the start
+    furthest from any zombie.
+  - Every place, for seeds 1987, 7, 1, 2, 3, 42, 777 and 2024: in the lobby, 0.9 m or more from
+    the next, a body there meeting none of the city's boxes or cylinders; no car, wreck, crate or
+    parked vehicle on the hospital's ground; its doors in the middle block, north-east of the
+    start and under 80 m from it. Building it draws none of the town's random numbers.
+  - The play suite: 205 passed, 45 ignored. An earlier run of it hung in `the_bike_turns`, every
+    thread waiting and none using CPU (the Jolt hang being chased); killed, that test passed alone.
+- **What it costs.** It is 146 parts (94 boxes, 44 quads, 6 cylinders, 2 cones), 11 lights (3 of
+  them buzzing), 48 glowing triangles, 11 halos and 2 signs, all in the city as it is sent, so
+  they merge into the city's mesh and glow as everything static does (D-67). The page in headless
+  Chromium on the RTX 3090 (ANGLE on OpenGL, 1280×720), a server of the commit before and one of
+  this, the same eight views:
+
+  | | before | with the hospital |
+  |---|---|---|
+  | the city's lights | 362 | 373 |
+  | the city mesh's triangles | 271,058 | 273,470 |
+  | draw calls: from the start, up the street (it is at the view's left edge) | 215 | 219 |
+  | from the start, turned to it, across the car lot | 218 | 222 |
+  | across the paving from its front | 199 | 203 |
+  | the town from above, south-west of it | 217 | 221 |
+  | from the first place, looking out of the doors | 233 | 235 |
+  | at the doors, looking in | 191 | 193 |
+  | in the lobby | 193 | 193 |
+  | in a corridor | 191 | 191 |
+
+  The draws it adds are its two signs, two each in view (a lit sign is see-through and
+  two-sided, which three.js r149 draws in two passes). On the server it is 100 solid parts in 3
+  static bodies, made last. How many bodies turned two play tests, each on its own floor 1 km
+  from town and run alone: with one, the spider's corpse in
+  `a_dead_spider_lies_then_a_new_one_comes_away_from_players` came to rest 0.42 m up (it must be
+  under 0.4; 0.24 to 0.26 with two, three or a hundred); with two (64 and 36, or 50 and 50) or a
+  hundred, a barrel's blast killed the driver in `the_dually_plows_a_street`; with three both
+  pass. Those tests turn on how many bodies are made after the town, as D-66 found (the plow
+  test failed on 0edc5fa and passed once the range was added): a merge that adds bodies will turn
+  them again. Stepped 600 ticks each in turns, nobody in, the test alone, the town with its
+  solids and without them took 6.33 and 6.07 ms of CPU a step (all threads; with one body 6.47
+  and 6.38, with two 6.63 and 6.57, one run each), and after 10 s every object and zombie stood
+  exactly where it stood without them. The wall clock read 7.02 and 6.38 ms a step, under
+  `nice -n 19` with the machine's load at 20 on 12 cores. One run each: whether 0.06 to 0.26 ms
+  of CPU a step is the hospital or the machine, these runs cannot say.
+- **For the owner to feel**: whether it reads as a hospital at a glance (from the start, facing
+  up your street, it is at the left edge of the view, both crosses lit); whether it should stand
+  on the block's north-west instead, nearer the start, with the tests' open spot moved; the
+  lobby's white light against the town's dark; coming back facing the doors, out under the
+  canopy and across the paving to your street; the chime; whether new players should start
+  there too.
+- **Not yet**: no ambulance stands in the bay (a drivable one would be a vehicle of its own); the
+  doors stand open and do not slide; the floors above and the rooms behind are solid; the chime
+  rings when someone starts again, not whenever someone comes through; a zombie in the lobby
+  takes only the places it stands in, so you can start beside it.
