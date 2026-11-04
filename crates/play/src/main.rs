@@ -11,6 +11,7 @@ mod battery;
 mod beamcar;
 mod beamtools;
 mod city;
+mod colours;
 mod cyber;
 mod electric;
 mod footing;
@@ -21,6 +22,7 @@ mod lot;
 mod pvp;
 mod range;
 mod report;
+mod saber;
 mod settings;
 mod shop;
 mod spider;
@@ -485,6 +487,9 @@ struct Input {
     /// Presses of 1 with a gun already in hand: the next gun carried (D-66).
     #[serde(default)]
     swaps: u32,
+    /// The right button held with the sword out: a click zaps, held a shield (D-78).
+    #[serde(default)]
+    guard: bool,
 }
 
 enum Out {
@@ -494,11 +499,26 @@ enum Out {
 
 /// What the connections ask of the game loop (`Settings`: a settings page's read or change, D-75).
 enum Cmd {
-    Join { tx: Sender<Out>, reply: Sender<u32> },
-    Input { id: u32, input: Input },
-    Name { id: u32, name: String },
-    Order { id: u32, order: shop::Order },
-    Leave { id: u32 },
+    Join {
+        tx: Sender<Out>,
+        reply: Sender<u32>,
+    },
+    Input {
+        id: u32,
+        input: Input,
+    },
+    Name {
+        id: u32,
+        name: String,
+        colour: Option<String>,
+    },
+    Order {
+        id: u32,
+        order: shop::Order,
+    },
+    Leave {
+        id: u32,
+    },
     Settings(settings::Ask),
 }
 
@@ -507,10 +527,13 @@ const STUCK_MS: u64 = 10_000;
 /// A release no longer current, with nobody on it this many ticks, stops (D-33).
 const RETIRE_EMPTY: u64 = 3600;
 
-/// A client naming its player (the owner, 2026-11-01: "multiplayer names over heads").
+/// A client naming its player (the owner, 2026-11-01: "multiplayer names over heads"), and
+/// the colour they picked beside it (D-78).
 #[derive(Deserialize)]
 struct Hello {
     name: String,
+    #[serde(default)]
+    colour: Option<String>,
 }
 
 /// A name as shown over a head: letters, digits, spaces and a little punctuation, trimmed, at
@@ -751,6 +774,10 @@ struct Player {
     gun: Option<Gun>,
     /// The other guns carried, and the shotgun's pump and loading (D-66).
     arms: guns::Arms,
+    /// The sword's right button: its zaps and its shield (D-78).
+    guard: saber::Guard,
+    /// Their colour, #rrggbb: their blade, zaps, shield, name and accents (D-78).
+    colour: String,
     fire_at: u64,
     reload_at: u64,
     reloads: u32,
@@ -1003,6 +1030,8 @@ struct Game {
     next_source: usize,
     /// Deaths by name and cause (D-72).
     stats: stats::Stats,
+    /// The colour each name last had (D-78), given back when the name comes again.
+    colour_by_name: HashMap<String, String>,
     /// The world's settings and the night's clock (D-75).
     settings: settings::Live,
     /// Feedback, the last half minute kept for "something weird", the restart, the health (D-76).
@@ -1116,6 +1145,9 @@ struct Zombie {
     walk: usize,
     /// A runner: it charges whoever it is after inside `RUN_NEAR` m (D-63).
     runner: bool,
+    /// Stunned by the sword's zap or its shield until this tick: its motors let go, its brain
+    /// waits (D-78).
+    stunned: u64,
 }
 
 /// A cut zombie's crawl policy, loaded once per model and kept.
@@ -1196,12 +1228,6 @@ fn cut_body(
     }
     Ok((body, fallen))
 }
-
-/// A player's body in the colours of the players' capsules before it (D-27), for the torso
-/// and arms.
-const PLAYER_TINTS: [&str; 6] = [
-    "#d9604c", "#4c8fd9", "#d9b84c", "#5fbf6a", "#b05fd9", "#4cc9c4",
-];
 
 /// `spec` posed by `action` (the clip's units) facing `facing`: on foot (`grounded`) its
 /// lowest part touching `at`'s height over `at`; else its hips at `at`. Each part's centre
@@ -1570,6 +1596,7 @@ impl Game {
             run_far: RUN_FAR,
             next_source: 0,
             stats: stats::Stats::default(),
+            colour_by_name: HashMap::new(),
             settings: settings::Live::open(settings::path_from_env()),
             lab: report::Lab::open(report::dir_from_env()),
             pvp: Default::default(),
@@ -2139,6 +2166,7 @@ impl Game {
             kind,
             walk,
             runner,
+            stunned: 0,
         });
         Ok(())
     }
@@ -2458,6 +2486,10 @@ impl Game {
                     z.snarled = self.tick;
                     voices.push(("snarl", head));
                 }
+            }
+            // (stunned: its motors let go, its brain waits, D-78)
+            if self.tick < z.stunned {
+                continue;
             }
             let reach = if z.hunts { HUNT } else { aggro };
             if let Some(br) = z.brain.as_mut().filter(|b| b.want != Gait::Crawl) {
@@ -3494,16 +3526,12 @@ impl Game {
                 let _ = b.set_linear_velocity((vel + push).into());
             }
         }
-        let id = self.players[k].id;
-        let tint = PLAYER_TINTS[(id as usize) % PLAYER_TINTS.len()];
+        let tint = self.players[k].colour.clone();
         let mut head = None;
         for (i, &part) in body.parts.iter().enumerate() {
-            let torso = matches!(i, h::CHEST | h::ABDOMEN | h::UPPER_ARM_L | h::UPPER_ARM_R);
-            // (not `who`: your own corpse is drawn whole for you, its head too)
-            let mut colour = json!({"p": 3, "human": true, "part": h::PARTS[i].name});
-            if torso {
-                colour["tint"] = json!(tint);
-            }
+            // (not `who`: your own corpse is drawn whole for you, its head too; its colour,
+            // D-78, for the page to tint it as it does the living)
+            let colour = json!({"p": 3, "human": true, "part": h::PARTS[i].name, "tint": tint});
             let vis = match (meshes.get(i).copied().flatten(), spec.parts[i].geometry) {
                 (Some(m), _) => Vis {
                     kind: "mesh",
@@ -3943,14 +3971,13 @@ impl Game {
     }
 
     /// Player `k`'s body's parts as objects (D-27): each part's mesh, in the model's own
-    /// colours; its torso and arms tinted in the player's colour; the head marked so the
+    /// colours (the page adds the player's colour, D-78, from `who`); the head marked so the
     /// player's own camera leaves it out.
     fn make_puppet(&mut self, k: usize) {
         let Some(kit) = self.pkit.as_ref() else {
             return;
         };
         let id = self.players[k].id;
-        let tint = PLAYER_TINTS[(id as usize) % PLAYER_TINTS.len()];
         let parts: Vec<(usize, Option<u32>, f32, f32)> = (0..h::PART_COUNT)
             .map(|i| match kit.spec.parts[i].geometry {
                 h::Geometry::Capsule {
@@ -3962,11 +3989,7 @@ impl Game {
             .collect();
         let mut objs = Vec::new();
         for (i, mesh, a, b) in parts {
-            let torso = matches!(i, h::CHEST | h::ABDOMEN | h::UPPER_ARM_L | h::UPPER_ARM_R);
-            let mut colour = json!({"p": 3, "human": true, "who": id, "part": h::PARTS[i].name});
-            if torso {
-                colour["tint"] = json!(tint);
-            }
+            let colour = json!({"p": 3, "human": true, "who": id, "part": h::PARTS[i].name});
             let vis = match mesh {
                 Some(m) => Vis {
                     kind: "mesh",
@@ -4114,6 +4137,7 @@ impl Game {
             s[2],
         ));
         let character = self.make_character(at);
+        let colour = self.colour_for_joiner();
         self.players.push(Player {
             id,
             tx,
@@ -4134,6 +4158,8 @@ impl Game {
             slot: 1,
             gun: None,
             arms: guns::Arms::default(),
+            guard: saber::Guard::default(),
+            colour,
             fire_at: 0,
             reload_at: 0,
             reloads: 0,
@@ -4183,28 +4209,41 @@ impl Game {
         id
     }
 
-    /// Player `id` names themselves; everyone is told.
-    fn set_name(&mut self, id: u32, raw: &str) {
-        let Some(name) = clean_name(raw) else {
-            return;
-        };
-        if let Some(p) = self.players.iter_mut().find(|p| p.id == id) {
-            if p.name != name {
-                p.name = name;
-                self.send_names();
-                self.stats.dirty = true;
+    /// Player `id` names themselves, and picks a colour or gets back the one their name had
+    /// (D-78); everyone is told.
+    fn set_name(&mut self, id: u32, raw: &str, colour: Option<&str>) {
+        let mut told = false;
+        if let Some(name) = clean_name(raw) {
+            if let Some(p) = self.players.iter_mut().find(|p| p.id == id) {
+                if p.name != name {
+                    p.name = name;
+                    self.stats.dirty = true;
+                    told = true;
+                }
             }
+        }
+        // (a name given back its colour only if none is picked, and only a name chosen)
+        if colour.is_some() || told {
+            told |= self.set_colour(id, colour);
+        }
+        if told {
+            self.send_names();
         }
     }
 
-    /// Everyone's names, to everyone.
+    /// Everyone's names and colours (D-78), to everyone.
     fn send_names(&self) {
         let names: serde_json::Map<String, Value> = self
             .players
             .iter()
             .map(|p| (p.id.to_string(), Value::from(p.name.clone())))
             .collect();
-        let msg = json!({"t": "names", "names": names}).to_string();
+        let colours: serde_json::Map<String, Value> = self
+            .players
+            .iter()
+            .map(|p| (p.id.to_string(), Value::from(p.colour.clone())))
+            .collect();
+        let msg = json!({"t": "names", "names": names, "colours": colours}).to_string();
         for p in &self.players {
             let _ = p.tx.send(Out::Text(msg.clone()));
         }
@@ -4486,6 +4525,12 @@ impl Game {
         }
         // (the gun in hand sets the pace: no running with the rifle, D-66)
         let (walk, run, aim) = guns::paces(p.slot, p.gun, (foot.walk, foot.run));
+        // (behind the sword's shield, slowly, D-78)
+        let (walk, run) = if p.guard.up {
+            (saber::PACE, saber::PACE)
+        } else {
+            (walk, run)
+        };
         wish *= if sights {
             aim
         } else if input.run {
@@ -4977,6 +5022,8 @@ impl Game {
             p.reload_at = 0;
             p.arms.pump_at = 0;
             p.arms.loading = false;
+            p.guard.up = false;
+            p.guard.disc = None;
         }
         // (a press: the grab down now and not the tick before)
         let pressed = input.grab && !self.players[k].grab_was;
@@ -5012,6 +5059,8 @@ impl Game {
             return;
         }
         if self.players[k].wand == Some(Tool::Sword) {
+            // (its right button: a zap, or the shield held, D-78)
+            self.saber_right(k, eye, look);
             self.sword(k, eye, look, swung);
             return;
         }
@@ -6993,6 +7042,8 @@ impl Game {
         }
         // what each line is and where it bends (D-58), its length last
         out.extend(self.line_shapes());
+        // each lit blade (D-78), its length last
+        out.extend(self.blades_sent());
         out
     }
 
@@ -7179,6 +7230,7 @@ fn session(stream: TcpStream, cmds: Sender<Cmd>, tailnet: bool) {
                     let _ = cmds.send(Cmd::Name {
                         id,
                         name: hello.name,
+                        colour: hello.colour,
                     });
                 } else if let Ok(order) = serde_json::from_str::<shop::Order>(&t) {
                     let _ = cmds.send(Cmd::Order { id, order });
@@ -7328,7 +7380,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         p.input = input;
                     }
                 }
-                Ok(Cmd::Name { id, name }) => game.set_name(id, &name),
+                Ok(Cmd::Name { id, name, colour }) => game.set_name(id, &name, colour.as_deref()),
                 Ok(Cmd::Order { id, order }) => game.order(id, order),
                 Ok(Cmd::Leave { id }) => game.leave(id),
                 Ok(Cmd::Settings(ask)) => {
@@ -11257,7 +11309,7 @@ mod tests {
         let a = g.join(tx);
         let (tx2, rx2) = mpsc::channel();
         let _b = g.join(tx2);
-        g.set_name(a, "Shane");
+        g.set_name(a, "Shane", None);
         let last = |rx: &mpsc::Receiver<Out>| {
             rx.try_iter()
                 .filter_map(|o| match o {

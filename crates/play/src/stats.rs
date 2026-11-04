@@ -979,7 +979,7 @@ mod tests {
         }
         for (k, name) in ["Ann", "Bo", "Cy"].iter().enumerate() {
             let id = g.players[k].id;
-            g.set_name(id, name);
+            g.set_name(id, name, None);
         }
         let unnamed = g.players[3].name.clone();
         assert_eq!(unnamed, format!("player {}", g.players[3].id));
@@ -1164,7 +1164,7 @@ mod tests {
     fn the_counters_count_through_the_game() {
         let mut g = crate::guns::tests::armed(Gun::pistol(), 6.0);
         let id = g.players[0].id;
-        g.set_name(id, "Ann");
+        g.set_name(id, "Ann", None);
         let z = g.zombies.len() - 1;
         let head = State::read(&g.world, &g.zombies[z].body).pos[h::HEAD];
         crate::guns::tests::shoot_at(&mut g, head);

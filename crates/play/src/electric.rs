@@ -31,6 +31,8 @@ impl Game {
         let (gas, pedal) = (f.max(0.0), (-f).max(0.0));
         // (stopped in the auto shop's repair bay, it is held there while it is fixed, D-36)
         let held = self.repairing.contains_key(&slot) && gas <= 0.0;
+        // (its battery's size, the world's setting, D-74)
+        let capacity = self.settings.get(settings::K::Battery);
         let (ups, downs) = presses(&mut self.players[k], input);
         let v = &mut self.vehs[slot];
         let speed = pose(&self.world, v.built.chassis)
@@ -98,7 +100,7 @@ impl Game {
             0.0
         };
         let out = battery::motor_power(&v.file, forward, motor);
-        v.battery.tick(out, braking);
+        v.battery.tick(out, braking, capacity);
         // the wheel eased and lighter at speed, as every car's (D-22)
         let target = input.s.clamp(-1.0, 1.0) / (1.0 + speed.abs() / STEER_FADE);
         let most = DT / STEER_TIME;
@@ -124,6 +126,12 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         std::mem::forget(rx);
         g.join(tx);
+        // (these measure the motor, not its battery: the largest the setting allows, which
+        // flat out lasts minutes, D-74)
+        g.settings_cmd(Some(settings::Change::Set(vec![(
+            settings::K::Battery,
+            50.0,
+        )])));
         g.world
             .create_body(
                 &Shape::new_box(oxijolt::Vec3::new(60.0, 1.0, 1500.0)).unwrap(),

@@ -479,7 +479,7 @@ mod tests {
         let mut g = far(3);
         for (k, name) in ["Ann", "Bo", "Cy"].iter().enumerate() {
             let id = g.players[k].id;
-            g.set_name(id, name);
+            g.set_name(id, name, None);
         }
         put(&mut g, 0, Vec3::new(1000.0, 0.0, 0.0));
         put(&mut g, 1, Vec3::new(1000.0, 0.0, -10.0));

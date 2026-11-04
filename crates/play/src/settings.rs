@@ -104,8 +104,11 @@ pub(crate) enum K {
     BlastScale,
     GunAgain,
     Seed,
+    // (D-74: the cyber truck's battery)
+    Battery,
+    ChargeSecs,
 }
-pub(crate) const COUNT: usize = 48;
+pub(crate) const COUNT: usize = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -283,6 +286,13 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::Seed, "seed", "World", "the town's seed", "", Int, (1987.0, 1.0, 16_000_000.0, 1.0),
         "The town is made from this number: another number, another town (--seed, when the server is started with it, wins).",
         "D-16", Restart),
+    // (D-74)
+    row(K::Battery, "battery", "Vehicles", "the cyber truck's battery", "kWh", Num, (battery::CAPACITY, 1.0, 50.0, 0.5),
+        "What a full battery holds; applies to the cyber truck's capacity now (its charge stays the share of full it was). Flat out it limps at 5% left.",
+        "D-74", Now),
+    row(K::ChargeSecs, "charge_secs", "Vehicles", "a charging post fills it from empty in", "s", Num, (battery::CHARGE_SECS, 3.0, 300.0, 1.0),
+        "Parked by a CHARGE post (the car lot's, the auto shop's); the repair bay fills it whole.",
+        "D-74", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
@@ -1333,6 +1343,8 @@ mod tests {
         assert_eq!(d.0[K::Jump as usize], JUMP);
         assert_eq!(d.0[K::RiseEvery as usize], 5.0);
         assert_eq!(d.0[K::BeamForce as usize] * 1000.0, BEAM_FORCE);
+        assert_eq!(d.0[K::Battery as usize], battery::CAPACITY);
+        assert_eq!(d.0[K::ChargeSecs as usize], battery::CHARGE_SECS);
         // the wand's strength never down to what its lift holds up (`heft` divides by it)
         assert!(SPECS[K::BeamForce as usize].min * 1000.0 > BEAM_MOST * GRAVITY);
         assert_eq!(SPECS[K::Jump as usize].clamp(99.0), Some(12.0));
