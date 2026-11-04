@@ -56,6 +56,9 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .lock div { padding: 14px 22px; background: var(--panel); border: 1px solid var(--line); text-align: center; }
 .lock b { display: block; color: var(--neon); font-weight: normal; font-size: 30px; letter-spacing: 0.06em; margin-bottom: 6px; }
 .lock span { color: var(--dim); }
+.lock .links { display: block; margin-top: 10px; color: var(--dim); }
+.lock .links a { color: var(--neon); text-decoration: none; }
+.lock .links a:hover { text-decoration: underline; }
 .newer { position: fixed; top: calc(48px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); padding: 8px 16px; background: var(--panel); border: 1px solid var(--neon); color: #fff; font-size: 15px; letter-spacing: 0.02em; z-index: 5; pointer-events: auto; cursor: pointer; }
 .newer b { color: var(--neon); font-weight: normal; }
 .lock .who { display: block; margin: 4px 0 10px; color: var(--dim); }
@@ -91,7 +94,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   <div class="shop-acts"><button id="shop-build">Build it</button><button id="shop-paint">Paint the car in the repair bay</button></div>
   <div class="inv-label" id="shop-bay"></div>
 </div></div>
-<div class="lock" id="lock"><div><b>Click to play</b><label class="who">your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="over your head"><input id="colour" type="color" title="your colour: your blade, zaps, shield and name"></label><span>Esc frees the mouse · H shows the help</span></div></div>
+<div class="lock" id="lock"><div><b>Click to play</b><label class="who">your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="over your head"><input id="colour" type="color" title="your colour: your blade, zaps, shield and name"></label><span>Esc frees the mouse · H shows the help</span><nav class="links"><a href="/lab/#/" target="_blank" rel="noopener">the wiki</a> · <a href="/lab/#/stats" target="_blank" rel="noopener">stats</a> · <a href="/lab/#/settings" target="_blank" rel="noopener">world settings</a></nav></div></div>
 <div class="hurt" id="hurt"></div>
 <div class="newer" id="newer" hidden>A new build is up · press <b>N</b> to switch</div>
 <div id="err" class="err" role="alert" hidden></div>
@@ -2847,6 +2850,8 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 const lockEl = $('lock');
+// (the wiki's, stats' and settings' links open in a tab of their own, not the game's mouse)
+for (const a of lockEl.querySelectorAll('.links a')) a.addEventListener('click', (e) => e.stopPropagation());
 lockEl.addEventListener('click', () => { canvas.requestPointerLock && canvas.requestPointerLock(); startAudio(); });
 document.addEventListener('pointerlockchange', () => { lockEl.hidden = document.pointerLockElement === canvas || invOpen; if (!lockEl.hidden) grabbing = false; hush(); });
 // paused (the click-to-play screen up, or the tab hidden) the sound stops; at the terminal and
