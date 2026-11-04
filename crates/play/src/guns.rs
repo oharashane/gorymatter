@@ -433,6 +433,9 @@ impl Game {
         self.tally_start(k, eye);
         let mut ends = Vec::with_capacity(spec.pellets as usize);
         let mut hits = Vec::new();
+        // (rounds that met a player first, D-77; and whether any holed a range's paper)
+        let mut on_players = Vec::new();
+        let mut holed = false;
         for _ in 0..spec.pellets {
             // (pellets spread evenly over the cone's disc)
             let dir = if spec.cone > 0.0 {
@@ -448,17 +451,30 @@ impl Game {
                 .cast_ray(&ray, &QueryFilter::new())
                 .ok()
                 .flatten();
+            // (a sword's shield in the way stops it there, D-78; a player before the shield or
+            // the world takes it, D-77)
+            let mut hit = hit;
+            let upto = hit.map_or(1.0, |h| h.fraction);
+            let shield = self
+                .shield_cut(Some(k), eye, eye + dir * spec.reach * upto)
+                .map(|(s, _)| s * upto);
+            if let Some((j, f, at, head)) =
+                self.round_meets_player(k, eye, dir * spec.reach, shield.unwrap_or(upto))
+            {
+                holed |= self.paper_holes(eye, at);
+                ends.push(eye + dir * spec.reach * f);
+                on_players.push((j, at, dir, head));
+                continue;
+            }
             let mut to = hit.map_or(eye + dir * spec.reach, |h| {
                 eye + dir * spec.reach * h.fraction
             });
-            // (a sword's shield in the way stops it there, D-78)
-            let mut hit = hit;
-            if let Some((s, _)) = self.shield_cut(Some(k), eye, to) {
-                to = eye + (to - eye) * s;
+            if let Some(s) = shield {
+                to = eye + dir * spec.reach * s;
                 hit = None;
                 self.event("shield_hit", to, json!({"by": id}));
             }
-            self.paper_holes(eye, to);
+            holed |= self.paper_holes(eye, to);
             ends.push(to);
             if let Some(h) = hit {
                 hits.push((h.body, to, dir));
@@ -470,7 +486,16 @@ impl Game {
             news["tos"] = Value::from(ends.iter().map(|e| Value::from(r(*e))).collect::<Vec<_>>());
         }
         self.event("shot", eye + look * 0.4, news);
+        // (counted, D-77: a hit is a shot that struck a zombie, a spider, a player or a target)
+        let struck = holed
+            || !on_players.is_empty()
+            || hits.iter().any(|&(b, _, _)| self.alive_or_target(b));
+        self.tally(Some(id), "shots", 1.0);
+        if struck {
+            self.tally(Some(id), "hits", 1.0);
+        }
         self.round_hits(&hits, id, gun.kind);
+        self.rounds_on_players(&on_players, spec.push);
         self.tally_end();
         // the kick: what the rounds carry away, the gun gives you
         let shove = look * (spec.push * spec.pellets as f32) / PLAYER_MASS;
@@ -588,7 +613,9 @@ impl Game {
             self.event("ricochet", first, e);
         }
         for (z, parts) in struck {
+            let was = self.zombie_alive(z);
             self.zombie_struck(z, &parts, by, spec);
+            self.tally_zombie(z, was, "zombies_gun", Some(by));
         }
     }
 
@@ -690,10 +717,10 @@ impl Game {
 
     /// The paper targets at the range a round from `eye` to `to` passes through, holed (each
     /// hole's ring counted for its lane, D-70).
-    fn paper_holes(&mut self, eye: Vec3, to: Vec3) {
+    fn paper_holes(&mut self, eye: Vec3, to: Vec3) -> bool {
         let d = to - eye;
         if d.x.abs() < 1e-6 {
-            return;
+            return false;
         }
         let mut holes = Vec::new();
         for (i, p) in self.range.papers.iter().enumerate() {
@@ -706,11 +733,26 @@ impl Game {
                 holes.push((i, at));
             }
         }
+        let holed = !holes.is_empty();
         for (i, at) in holes {
             let ring = self.tally_paper(i, at);
             let lane = self.range.papers[i].lane;
             self.event("hole", at, json!({"lane": lane, "ring": ring}));
         }
+        holed
+    }
+
+    /// Whether `b` is a living zombie's part, a living spider's, or a range's steel (D-77's
+    /// hits).
+    fn alive_or_target(&self, b: BodyId) -> bool {
+        self.zombies
+            .iter()
+            .enumerate()
+            .any(|(z, zb)| zb.body.parts.contains(&b) && self.zombie_alive(z))
+            || self.spiders.iter().any(|s| {
+                s.dead.is_none() && (s.spider.torso == b || s.spider.segments.contains(&b))
+            })
+            || self.plate_size(b).is_some()
     }
 
     /// Lying guns: a gun with `gun`'s rounds lying at `at` (where its holder died), or the

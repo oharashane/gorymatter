@@ -19,6 +19,7 @@ mod grapple;
 mod grow;
 mod guns;
 mod lot;
+mod pvp;
 mod range;
 mod report;
 mod saber;
@@ -1035,6 +1036,8 @@ struct Game {
     settings: settings::Live,
     /// Feedback, the last half minute kept for "something weird", the restart, the health (D-76).
     lab: report::Lab,
+    /// What each player (by id) has taken from rounds and crashes (D-77).
+    pvp: std::collections::BTreeMap<u32, pvp::Harm>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1596,6 +1599,7 @@ impl Game {
             colour_by_name: HashMap::new(),
             settings: settings::Live::open(settings::path_from_env()),
             lab: report::Lab::open(report::dir_from_env()),
+            pvp: Default::default(),
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
         // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
@@ -2698,6 +2702,9 @@ impl Game {
                 torque / 1000.0
             );
             let obj = self.posts[i].obj;
+            // (to whoever drives the nearest vehicle within 6 m, D-77)
+            let by = self.driver_near(at, 6.0);
+            self.tally(by, "posts_down", 1.0);
             self.event(
                 "post_down",
                 at + Vec3::Y * 1.0,
@@ -3036,6 +3043,7 @@ impl Game {
                 );
                 let at = at_of(&self.world, self.vehs[slot].built.chassis);
                 self.event("blown", at, json!({"fuse": true}));
+                self.tally(None, "engines_blown", 1.0);
                 self.blow_up_vehicle(slot, None);
             }
         }
@@ -3061,6 +3069,8 @@ impl Game {
             };
             println!("play: a {}'s engine blew, its fuse burnt", c.model);
             self.event("blown", at, json!({"fuse": true}));
+            self.tally(None, "engines_blown", 1.0);
+            self.tally(None, "cars_wrecked", 1.0);
             self.explode(at, CAR_BOOM, None, Cause::Car);
         }
     }
@@ -3069,6 +3079,8 @@ impl Game {
         if self.vehs[slot].burning {
             return;
         }
+        // (whoever set it off, else whoever drives it, D-77)
+        self.tally(by.or(self.vehs[slot].driver), "cars_wrecked", 1.0);
         let v = &mut self.vehs[slot];
         v.burning = true;
         v.engine = 0.0;
@@ -3087,10 +3099,7 @@ impl Game {
             .iter()
             .position(|p| p.mode == Mode::Drive { veh: slot })
         {
-            self.exit_vehicle(k);
-            if let Err(e) = self.kill(k, Cause::Car) {
-                eprintln!("play: a driver blown up: {e}");
-            }
+            self.kill_aboard(k, Cause::Car);
         }
         // what is loose on it comes off: everything but its frame, floor-bound sides and seats
         let keep = [
@@ -3144,23 +3153,10 @@ impl Game {
                 p.flying = true;
             }
         }
+        // (out of a car first, or up where a thrown body lies, the body falling beside the car
+        // and not in its seat's pose inside it, D-77)
         for k in dead {
-            match self.players[k].mode {
-                Mode::Drive { .. } => self.exit_vehicle(k),
-                Mode::Beam { .. } => self.exit_beam(k),
-                Mode::Thrown { obj, body, .. } => {
-                    // on your feet where your body lies, to fall as the dead do
-                    let at = pose(&self.world, body).map_or(at, |p| p.0);
-                    self.remove_obj(obj);
-                    let floor = self.floor_at(at.x, at.z, at.y + 1.0);
-                    self.players[k].character = self.make_character(at.with_y(floor + 0.05));
-                    self.players[k].mode = Mode::Walk;
-                }
-                _ => {}
-            }
-            if let Err(e) = self.kill(k, cause) {
-                eprintln!("play: blown up: {e}");
-            }
+            self.kill_aboard(k, cause);
         }
         // zombies near it come apart
         let gibs: Vec<(usize, Vec3)> = self
@@ -3176,9 +3172,11 @@ impl Game {
             })
             .collect();
         for (z, along) in gibs {
+            let was = self.zombie_alive(z);
             if let Err(e) = self.gib_zombie(z, along + Vec3::Y * 6.0) {
                 eprintln!("play: a zombie blown apart: {e}");
             }
+            self.tally_zombie(z, was, "zombies_blast", by);
         }
         // the loose panels of cars near it
         for v in self.vehs.iter_mut() {
@@ -3486,6 +3484,7 @@ impl Game {
             return Ok(());
         };
         self.count_death(k, cause);
+        self.pvp.remove(&self.players[k].id);
         let (feet, vel) = {
             let c = self.world.character(cid)?;
             (Vec3::from(c.position()), Vec3::from(c.linear_velocity()))
@@ -4483,6 +4482,7 @@ impl Game {
             self.check_driver(k);
             self.check_thrown(k);
         }
+        self.harms();
     }
 
     fn walk(&mut self, k: usize) {
@@ -4651,7 +4651,8 @@ impl Game {
         let mut after = Vec3::from(c.linear_velocity());
         // Hit by something moving fast toward you: pushed by the momentum it brings against
         // your own `PLAYER_MASS` (a jeep sends you flying; a zombie's flailing arm barely
-        // moves you).
+        // moves you). A vehicle closing faster than `run_over_kills` kills you (D-77).
+        let mut run_down = None;
         for contact in c.active_contacts() {
             if contact.motion_type != MotionType::Dynamic {
                 continue;
@@ -4661,6 +4662,11 @@ impl Game {
             if v.dot(n) <= 3.0 {
                 continue;
             }
+            if v.dot(n) > self.run_over_kills()
+                && contact.body.is_some_and(|b| self.vehicle_body(b))
+            {
+                run_down = Some(v.dot(n));
+            }
             let m = contact.body.map_or(1.0, |b| self.struck_mass(b));
             let push = v * (m / (m + PLAYER_MASS));
             if (push - after).length() > 3.0 {
@@ -4669,6 +4675,17 @@ impl Game {
             }
         }
         self.players[k].vel = after;
+        if let Some(closing) = run_down {
+            println!(
+                "play: player {} run down at {:.0} km/h",
+                self.players[k].id,
+                closing * 3.6
+            );
+            if let Err(e) = self.kill(k, Cause::Car) {
+                eprintln!("play: run down: {e}");
+            }
+            return;
+        }
         self.hands(k);
     }
 
@@ -4802,9 +4819,23 @@ impl Game {
             zb.last = now;
         }
         for (z, vel) in gibs {
+            // (a vehicle's, by its velocity, and its driver; else a heavy thing thrown)
+            let jolt = self.vehs.iter().find(|v| {
+                self.world
+                    .body(v.built.chassis)
+                    .is_ok_and(|b| Vec3::from(b.linear_velocity()) == vel)
+            });
+            let beam = self.beams.iter().find(|c| c.body.velocity() == vel);
+            let (key, by) = match (jolt, beam) {
+                (Some(v), _) => ("zombies_car", v.driver),
+                (None, Some(c)) => ("zombies_car", c.driver),
+                _ => ("zombies_other", None),
+            };
+            let was = self.zombie_alive(z);
             if let Err(e) = self.gib_zombie(z, vel) {
                 eprintln!("play: a zombie run over: {e}");
             }
+            self.tally_zombie(z, was, key, by);
         }
     }
 
@@ -6042,9 +6073,11 @@ impl Game {
             } else {
                 self.event("strike", at, json!({"flesh": true, "by": by}));
             }
+            let was = self.zombie_alive(z);
             if let Err(e) = self.cut_zombie(z, part) {
                 eprintln!("play: cutting a zombie: {e}");
             }
+            self.tally_zombie(z, was, "zombies_sword", Some(by));
             return;
         }
         // (a spider's leg is cut through, D-57)
@@ -6367,6 +6400,7 @@ impl Game {
             let fuse = v.strain >= FUSE;
             let at = at_of(&self.world, v.built.chassis);
             self.event("blown", at, json!({"by": id, "fuse": fuse}));
+            self.tally(Some(id), "engines_blown", 1.0);
             self.blow_up_vehicle(slot, Some(id));
             return;
         }
@@ -7327,6 +7361,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         println!(
                             "play: build {build} retired: {cur} is current and nobody is left"
                         );
+                        game.save_stats();
                         return Ok(());
                     }
                 } else {
@@ -11786,6 +11821,12 @@ mod tests {
         let (crushed, engine, bent, torn) = (nose(b), b.engine(), b.bent(), b.broken);
         // (it rolls back off the wall: S stops it before reverse is taken, below 2 m/s)
         let rolling = b.forward_speed() * 3.6;
+        // (a wall at 50 km/h kills its driver, D-77: back at once, and in again to drive off)
+        let killed = matches!(g.players[0].mode, Mode::Dead { .. });
+        if killed {
+            g.respawn(0);
+            g.enter_beam(0, c);
+        }
         for _ in 0..180 {
             g.players[0].input.f = if g.beams[c].body.forward_speed().abs() > 0.3 {
                 -1.0
@@ -11809,7 +11850,7 @@ mod tests {
         g.players[0].input.act += 1;
         g.step();
         println!(
-            "V4 JEEP: 2 s of W took it {went:.1} m, to {:.0} km/h at most; into the crash yard's wall at 50 km/h, you in it: the nose {crushed:.2} m shorter, bent {bent:.2} m, {torn} beams torn, its engine at {:.0}%, rolling {rolling:.1} km/h 2.5 s after; stopped with S, two paddles down (gear {gear}) and 3 s of W backed it {backed:.1} m; out: {:?}",
+            "V4 JEEP: 2 s of W took it {went:.1} m, to {:.0} km/h at most; into the crash yard's wall at 50 km/h, you in it: the nose {crushed:.2} m shorter, bent {bent:.2} m, {torn} beams torn, its engine at {:.0}%, rolling {rolling:.1} km/h 2.5 s after, its driver killed {killed}; stopped with S, two paddles down (gear {gear}) and 3 s of W backed it {backed:.1} m; out: {:?}",
             fastest * 3.6,
             engine * 100.0,
             g.players[0].mode == Mode::Walk
@@ -11817,6 +11858,7 @@ mod tests {
         assert!(fastest * 3.6 > 15.0);
         assert!(crushed > 0.15, "its nose did not crumple");
         assert!(engine > 0.9, "its engine was hurt at 50");
+        assert!(killed, "a wall at 50 km/h kills its driver (D-77)");
         assert_eq!(gear, -1);
         assert!(backed > 5.0, "it did not back off the wall");
         assert!(g.players[0].mode == Mode::Walk);
@@ -12590,7 +12632,8 @@ mod tests {
             nearest = nearest.min((rr.inverse() * (feet(&g, 0) - o)).x);
         }
         g.players[0].input.f = 0.0;
-        // then the other gets in and drives it at the first, stood 9 m ahead of it
+        // then the other gets in and drives it at the first, stood 5 m ahead of it (9 m until
+        // D-77: it met them at 34 km/h, which runs a player down now)
         let (p, r) = g.beams[0].body.frame();
         put(&mut g, 1, p + r * Vec3::new(1.6, 0.0, 0.0));
         for _ in 0..20 {
@@ -12600,7 +12643,7 @@ mod tests {
         g.step();
         assert!(g.players[1].mode == Mode::Beam { car: 0 }, "in the v3 jeep");
         let (p, r) = g.beams[0].body.frame();
-        put(&mut g, 0, p + r * Vec3::new(0.0, 0.0, 9.0));
+        put(&mut g, 0, p + r * Vec3::new(0.0, 0.0, 5.0));
         g.players[1].input.f = 1.0;
         let mut thrown = 0.0f32;
         let mut hit_at = 0.0;
@@ -12618,6 +12661,10 @@ mod tests {
         );
         assert!(nearest > 0.95);
         assert!(thrown * 3.6 > 10.0);
+        assert!(
+            !matches!(g.players[0].mode, Mode::Dead { .. }),
+            "thrown, not run down"
+        );
     }
 
     #[test]

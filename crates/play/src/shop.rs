@@ -933,6 +933,7 @@ impl Game {
                         self.players[k].inventory.push(cheeseburger());
                         let at = d.window.into();
                         self.send_inventory(k, at);
+                        self.tally(Some(by), "cheeseburgers", 1.0);
                         println!("play: player {by} was handed a cheeseburger");
                         HAND[w.said % HAND.len()]
                     } else {
