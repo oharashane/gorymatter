@@ -22,6 +22,7 @@ mod hospital;
 mod lot;
 mod pvp;
 mod range;
+mod refuge;
 mod report;
 mod saber;
 mod seats;
@@ -2447,6 +2448,8 @@ impl Game {
     /// The zombies: each walks toward the nearest player within `AGGRO` m, or stands.
     fn zombies(&mut self) {
         let aggro = self.settings.get(settings::K::Aggro);
+        // (nobody in the hospital's refuge is hunted, D-85)
+        let refuge = self.refuge();
         let targets: Vec<Vec3> = self
             .players
             .iter()
@@ -2464,6 +2467,7 @@ impl Game {
                     .map(|(p, _)| p),
                 _ => None,
             })
+            .filter(|t| !refuge.is_some_and(|r| r.has(*t)))
             .collect();
         if self.kits.is_empty() {
             return;
@@ -2510,10 +2514,23 @@ impl Game {
                 continue;
             }
             let reach = if z.hunts { HUNT } else { aggro };
+            // (the hospital is a refuge, D-85: it turns along the refuge's edge or stops there
+            // rather than go in, and inside it walks out)
+            let inside = refuge.is_some_and(|r| r.has(at));
             if let Some(br) = z.brain.as_mut().filter(|b| b.want != Gait::Crawl) {
                 match near {
+                    Some(d)
+                        if d.length() < reach
+                            && d.length() > 0.5
+                            && refuge.is_some_and(|r| r.steer(at, d) == refuge::Steer::Stop) =>
+                    {
+                        br.ask(Gait::Idle);
+                    }
                     Some(d) if d.length() < reach && d.length() > 0.5 => {
-                        br.wish = d.normalize();
+                        br.wish = match refuge.map(|r| r.steer(at, d)) {
+                            Some(refuge::Steer::Way(w)) => w,
+                            _ => d.normalize(),
+                        };
                         // a runner charges inside `RUN_NEAR` m and keeps on to `RUN_FAR` (D-63)
                         let gap = d.length();
                         let charge = z.runner
@@ -2525,6 +2542,12 @@ impl Game {
                         }
                         br.ask(if charge { Gait::Run } else { Gait::Walk });
                     }
+                    _ if inside => {
+                        if let Some(refuge::Steer::Way(w)) = refuge.map(|r| r.steer(at, br.wish)) {
+                            br.wish = w;
+                        }
+                        br.ask(Gait::Walk);
+                    }
                     _ => {
                         br.ask(Gait::Idle);
                     }
@@ -2534,6 +2557,12 @@ impl Game {
             if br.want == Gait::Crawl {
                 if let Some(d) = near.filter(|d| d.length() > 0.5) {
                     br.wish = d.normalize();
+                }
+            }
+            // (a crawler too, D-85)
+            if br.want == Gait::Crawl {
+                if let Some(refuge::Steer::Way(w)) = refuge.map(|r| r.steer(at, br.wish)) {
+                    br.wish = w;
                 }
             }
             let head_up = heads.get(z.kind).copied().unwrap_or(heads[0]);
@@ -3454,13 +3483,19 @@ impl Game {
             .collect();
         let mut bitten = Vec::new();
         let mut grabs = Vec::new();
+        // (nobody in the hospital's refuge is taken hold of, D-85)
+        let refuge = self.refuge();
         for (k, p) in self.players.iter_mut().enumerate() {
-            let Some(c) = p.character.and_then(|c| self.world.character(c).ok()) else {
+            let feet = p
+                .character
+                .and_then(|c| self.world.character(c).ok())
+                .map(|c| Vec3::from(c.position()))
+                .filter(|f| !refuge.is_some_and(|r| r.has(*f)));
+            let Some(feet) = feet else {
                 p.grabbed = 0.0;
                 p.grabber = None;
                 continue;
             };
-            let feet = Vec3::from(c.position());
             // from its head to the nearest point of you (a line from your shins to your
             // head)
             let reach = |z: &Vec3| {

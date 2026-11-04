@@ -5142,3 +5142,46 @@ and D-83's blade by its speed.
 - **For the owner to feel**: ten seconds to the hospital; the lobby as a refuge from a bite;
   whether the abdomen is the chest and the hips the legs; the shotgun's close shot no longer
   taking a zombie apart.
+
+## D-85 — The hospital is a refuge; driving up to it heals; open vehicles are open to bites; the cyber truck's glass is bulletproof (2026-11-04)
+
+The owner, on D-84: "hospitals should be a refuge, zombies stay away" / "driving up into the
+hospital entrance should also heal you" / "jeep and motorcycle you are exposed and vulnerable to
+zombies and spiders" / "let's say cybertruck windows are bullet proof".
+
+- **The refuge** (`crates/play/src/refuge.rs`): the lobby and the forecourt before the doors
+  (the apron from the street under the canopy, the ambulance's bay on it, up to the doorway).
+  Zombies and spiders keep out of it by how they steer (D-03: nothing is put or taken away): a
+  player in it is nobody they hunt, and nobody in it is taken hold of; one heading in within
+  1.5 m of its edge turns along the edge, or stops if that leaves nowhere to go; one inside
+  (thrown in, carried in, or come out of a bite there) walks out, from the lobby to the doors and
+  from the forecourt out of its nearest open side. Nothing is made in it: a spider's new place
+  is found outside it, and a turned player's zombie stands just outside it. The zombies' places
+  to rise are outside it.
+- **Measured** (play's `refuge::tests`): a zombie hunting a player on the street came within 4 m
+  in 5.4 s; the player walked for the doors and in, the zombie 3.99 m behind at the closest:
+  it came 8.39 m from the refuge at the nearest, never in it, and stood there. A zombie set down
+  in the lobby walked out, through the doors and across the forecourt, out of the refuge 33.5 s
+  on, at its street edge. Two pages, a zombie set down 10 m off on the street: it bit both on
+  the street, they walked into the lobby (both healed); the zombie came 0.86 m from the
+  forecourt at the nearest, was within 3 m of it 8.8 s of 20, and ended 4.6 m out.
+- **Driving up heals**: a car (Jolt or beam) whose middle is in the ambulance's bay or within
+  3 m of the doors outside them heals everyone in it, driver and passengers, the red cleared and
+  the chime as on foot. Measured: a sedan in the bay, its driver injured by a round and its
+  passenger bitten: both healed the first tick, still aboard. Two pages: driving the dually from
+  the car lot (it stands facing away) up into the bay in an injury's 10 s was not done from the
+  page: backing up, it covered 11.5 m before the driver died; that heal is the test's.
+- **Open vehicles** (every jeep, the beam jeeps among them, and the motorbike): a zombie takes
+  hold of someone sitting in one as of someone on foot, from its head to the nearest of their
+  body as drawn, and bites (D-84's injury); a spider bites them as someone on foot (dead).
+  Closed cars (the sedan, the police car, the dually, the cyber truck) keep them out of reach,
+  a broken window too: a zombie's head does not come in through a window's frame. Measured: a
+  zombie set down beside a jeep2's driver bit him 1.93 s on; beside a sedan's, not in 10 s. A
+  spider set down at a motorbike's rider bit him dead, one death under creature.
+- **The cyber truck**: one steel body, its glass the body's (D-52), so a round stops on it with
+  sparks and breaks nothing; and its cabin is sealed: nothing from outside it, round or blade,
+  reaches anyone in it. Measured: a rifle round from 8 m ahead at its driver's chest: sparks,
+  nothing broken, the driver unhurt; none of his body within reach from outside.
+- **Tests**: play's 265 passed, 54 ignored, none failed; the wiki's 6 passed.
+- **For the owner to feel**: how big the refuge is (the forecourt too); a zombie standing at its
+  edge where it gave up; the bay's heal from a car.

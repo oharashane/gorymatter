@@ -249,6 +249,13 @@ impl Game {
                 return out;
             }
         }
+        // (the cyber truck's cabin is sealed, its glass bulletproof: nothing from outside it
+        // reaches anyone in it, D-85)
+        if let Some(Car::Jolt(slot)) = self.aboard(j) {
+            if self.vehs[slot].model == "cyber" && by.is_none_or(|k| !self.same_car(j, k)) {
+                return out;
+            }
+        }
         let shielded = self.legs_shielded(j, by);
         // the drawn pose
         if let (Some(posed), Some(kit)) = (p.stride.pose.as_ref(), self.pkit.as_ref()) {
@@ -512,6 +519,76 @@ impl Game {
         let _ = self.players[j].tx.send(Out::Text(msg.to_string()));
     }
 
+    /// Whether player `j` sits in an open vehicle (every jeep, the beam jeeps among them, and
+    /// the motorbike): within a zombie's or a spider's reach (D-85). A closed car (the sedan, the
+    /// police car, the dually, the cyber truck) keeps them out of it, a broken window too: a
+    /// zombie's head does not come in through a window's frame.
+    pub(crate) fn open_seat(&self, j: usize) -> bool {
+        match self.aboard(j) {
+            Some(Car::Jolt(slot)) => {
+                matches!(self.vehs[slot].model, "jeep" | "jeep2" | "motorbike")
+            }
+            Some(Car::Beam(c)) => self.beams[c].model.starts_with("jeep"),
+            None => false,
+        }
+    }
+
+    /// The middles of player `j`'s body as drawn (in a car: where it sits).
+    pub(crate) fn body_points(&self, j: usize) -> Vec<Vec3> {
+        self.body_of(j, None).iter().map(|p| p.at).collect()
+    }
+
+    /// Each tick: zombies take hold of those in open vehicles they reach, as they do those on
+    /// foot (D-18, from the head to the nearest of you), and bite them when held long enough
+    /// (D-84's bite).
+    pub(crate) fn open_bites(&mut self) {
+        let grab = self.settings.get(settings::K::GrabRange);
+        let after = self.settings.get(settings::K::BiteAfter);
+        let heads: Vec<Vec3> = self
+            .zombies
+            .iter()
+            .filter(|z| z.settle == 0 && z.brain.is_some() && !z.body.spec.parts[h::HEAD].cut)
+            .map(|z| State::read(&self.world, &z.body).pos[h::HEAD])
+            .collect();
+        let mut bitten = Vec::new();
+        for j in 0..self.players.len() {
+            let id = self.players[j].id;
+            // (nor in the hospital's refuge, D-85)
+            let refuge = self.refuge();
+            let sheltered = refuge.is_some_and(|r| r.has(self.body_at_feet(j)));
+            if !self.open_seat(j) || sheltered {
+                if let Some(h) = self.pvp.get_mut(&id) {
+                    h.held = 0.0;
+                }
+                continue;
+            }
+            let pts = self.body_points(j);
+            let near = heads
+                .iter()
+                .flat_map(|z| pts.iter().map(move |p| z.distance(*p)))
+                .fold(f32::MAX, f32::min);
+            let h = self.pvp.entry(id).or_default();
+            if near < grab {
+                h.held += DT;
+                if h.held >= after {
+                    h.held = 0.0;
+                    bitten.push(j);
+                }
+            } else {
+                h.held = (h.held - 2.0 * DT).max(0.0);
+            }
+        }
+        for j in bitten {
+            println!(
+                "play: player {} bitten in an open vehicle",
+                self.players[j].id
+            );
+            let at = self.body_at_feet(j) + Vec3::Y * 1.2;
+            self.event("grab", at, json!({}));
+            self.injure(j, Cause::Creature, true);
+        }
+    }
+
     /// Whether player `j` is injured.
     pub(crate) fn injured(&self, j: usize) -> bool {
         self.pvp
@@ -520,7 +597,7 @@ impl Game {
     }
 
     /// Whether player `j` stands in the hospital's lobby.
-    fn in_lobby(&self, j: usize) -> bool {
+    pub(crate) fn in_lobby(&self, j: usize) -> bool {
         let (Some(hosp), Some(feet)) = (
             self.city.hospital.as_ref(),
             self.players[j]
@@ -540,6 +617,7 @@ impl Game {
     /// down there the first tick someone is on.)
     pub(crate) fn tend_wounds(&mut self) {
         let tick = self.tick;
+        self.open_bites();
         if !self.players.is_empty() && !self.zombie_hook {
             self.zombie_hook = true;
             if let Some(at) = std::env::var("PLAY_ZOMBIE_AT").ok().and_then(|v| {
@@ -566,7 +644,7 @@ impl Game {
             };
             if matches!(self.players[j].mode, Mode::Dead { .. }) {
                 self.pvp.entry(id).or_default().injury = None;
-            } else if self.in_lobby(j) {
+            } else if self.in_lobby(j) || self.driven_in(j) {
                 healed.push(j);
             } else if tick >= injury.until {
                 ended.push((j, injury));
@@ -639,6 +717,8 @@ impl Game {
             if let Err(e) = self.world.remove_ragdoll(body.id) {
                 eprintln!("play: a turned body: {e}");
             }
+            // (not in the hospital's refuge: just outside it, D-85)
+            let at = self.outside_refuge(at);
             let floor = self.floor_at(at.x, at.z, at.y + 1.0);
             let stand = at.with_y(floor);
             println!(
@@ -1078,5 +1158,110 @@ mod tests {
         for (name, alive) in out {
             assert_eq!(alive, !name.ends_with("head"), "{name}");
         }
+    }
+
+    /// `model` set down at x = 1000 with player 0 at its wheel (a Jolt one).
+    fn at_wheel(g: &mut Game, model: &str, at: Vec3) -> usize {
+        let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        let slot = g
+            .spawn_vehicle(model, file, group, at, 0.0, false, None)
+            .unwrap();
+        for _ in 0..30 {
+            g.step();
+        }
+        g.enter_vehicle(0, slot).expect("in");
+        for _ in 0..10 {
+            g.step();
+        }
+        slot
+    }
+
+    /// D-85: a zombie set down beside the driver's seat of an open jeep bites him (injured, a
+    /// bite); beside a closed sedan's, it does not reach him in 10 s.
+    #[test]
+    fn zombies_bite_in_open_vehicles_not_closed() {
+        let mut out = Vec::new();
+        for model in ["jeep2", "sedan"] {
+            let mut g = far(1);
+            at_wheel(&mut g, model, Vec3::new(1000.0, 0.0, 0.0));
+            let chest = part_at(&g, 0, h::CHEST);
+            let (p, r) = g.car_pose(g.aboard(0).unwrap()).unwrap();
+            // (outside, on the driver's side, facing him)
+            let side = (chest - p).dot(r * Vec3::X).signum();
+            let at = chest.with_y(0.0) + r * Vec3::X * side * 0.9;
+            g.spawn_zombie(at, 0.0).expect("a zombie");
+            let mut bitten = None;
+            for t in 0..600 {
+                g.step();
+                if g.injured(0) {
+                    bitten = Some(t as f32 * DT);
+                    break;
+                }
+            }
+            println!("WOUND a zombie beside the driver of a {model}: bitten {bitten:?} s on");
+            out.push(bitten);
+        }
+        assert!(out[0].is_some() && out[1].is_none());
+    }
+
+    /// D-85: a spider beside a motorbike's rider bites him (dead, creature); the cyber truck's
+    /// driver is out of reach of a rifle round at his chest through its glass (it stops there),
+    /// and of the blade.
+    #[test]
+    fn a_spider_bites_a_rider_and_the_cyber_is_sealed() {
+        let mut g = far(1);
+        let id = g.players[0].id;
+        g.set_name(id, "Di", None);
+        at_wheel(&mut g, "motorbike", Vec3::new(1000.0, 0.0, 0.0));
+        let chest = g
+            .body_points(0)
+            .iter()
+            .copied()
+            .fold(Vec3::ZERO, |a, p| a + p)
+            / g.body_points(0).len().max(1) as f32;
+        g.spawn_spider(chest.with_y(0.0) + Vec3::Z * 1.2, std::f32::consts::PI)
+            .expect("a spider");
+        let mut died = None;
+        for t in 0..600 {
+            g.step();
+            if dead(&g, 0) {
+                died = Some(t as f32 * DT);
+                break;
+            }
+        }
+        let di = g
+            .stats
+            .board(&[])
+            .into_iter()
+            .find(|r| r.0 == "Di")
+            .map(|r| r.1)
+            .unwrap_or_default();
+        // the cyber truck
+        let mut c = far(2);
+        let slot = at_wheel(&mut c, "cyber", Vec3::new(1000.0, 0.0, 0.0));
+        let (p, r) = pose(&c.world, c.vehs[slot].built.chassis).unwrap();
+        let target = part_at(&c, 0, h::CHEST);
+        put(&mut c, 1, p + r * Vec3::new(0.0, 0.0, 8.0));
+        c.players[1].gun = Some(Gun::full(Kind::Rifle));
+        c.players[1].slot = 1;
+        for _ in 0..20 {
+            c.step();
+        }
+        c.events.clear();
+        shoot(&mut c, 1, target);
+        let sparks = c.events.iter().any(|e| e["k"] == "ricochet");
+        let tore = c.events.iter().any(|e| e["k"] == "tear");
+        let reach = c.body_of(0, Some(1)).len();
+        println!(
+            "WOUND a spider beside a motorbike's rider: dead {died:?} s on, Di's deaths {di:?}; a rifle round at a cyber truck's driver through its glass: his state dead {} injured {}, sparks {sparks}, glass broken {tore}; his body within reach from outside: {reach} pieces",
+            dead(&c, 0),
+            c.injured(0)
+        );
+        assert!(died.is_some() && di.creature == 1);
+        assert!(!dead(&c, 0) && !c.injured(0) && sparks && !tore && reach == 0);
     }
 }

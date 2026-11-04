@@ -40,6 +40,7 @@ Where the dead come back. The owner: "respawning dead players should exit a smal
 - **Inside.** "a lobby of lino under three light strips, the north one buzzing" [D-80], the desk facing the doors, chairs along both sides, a drinks machine glowing at the back, and two short corridors to shut doors. "Small: for walking out of, not a level." [D-80]
 - **Coming back.** After you have watched your body for the setting's time ([[settings]]), a fresh body stands in the lobby's first free place, "the nearest the doors first" [D-80], never inside another player, a car driven in or a body lying there. "It faces the doors" [D-80], and "the doors chime, a slide and two notes" [D-80]. With no room left in the lobby it is the old way: "the start furthest from any zombie" [D-80].
 - **New players** "still start in the street where they did" [D-80].
+- **A refuge.** The owner: "hospitals should be a refuge, zombies stay away" [D-85]. "Zombies and spiders keep out of it by how they steer" [D-85]: "a player in it is nobody they hunt, and nobody in it is taken hold of" [D-85], and one inside "walks out, from the lobby to the doors and from the forecourt out of its nearest open side" [D-85]. It heals: standing in the lobby heals an injury ([[weapons]]), and so does driving up: "a car (Jolt or beam) whose middle is in the ambulance's bay or within 3 m of the doors outside them heals everyone in it" [D-85].
 
 ## The car lot
 
@@ -56,4 +57,4 @@ Asked whether to copy the town or grow round it, the owner: "let's grow not copy
 
 The north and west of that band are kept bare, for a suburb the record has not built yet [D-54].
 
-{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80}}
+{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-85}}
