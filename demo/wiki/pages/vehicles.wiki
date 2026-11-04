@@ -21,7 +21,7 @@ Each stands in a bay with a placard [D-41]; the placards' lines, from the lot's 
 - **Sedan** [[vehicle/sedan]]: "crumple zones front and back, doors that swing" [file:crates/play/src/city/lot.rs]. The town's abandoned cars made drivable; its bonnet folds into a peak when the grille is pushed back [D-25].
 - **Police car** [[vehicle/police]]: "the sedan, faster and tougher; L: its siren" [file:crates/play/src/city/lot.rs]. "320 N·m (the sedan's 220)" [D-30]; "the police car's lights and a wailing siren come on as you set off in it" [D-30]. The town's police car, wrecked and left, "is replaced: a new one stands on the nearest clear, level piece of street to the middle of the town" [D-31].
 - **Motorbike** [[vehicle/motorbike]]: "you lean it into turns; a crash throws you off" [file:crates/play/src/city/lot.rs]. The owner: "the motorcycle should be tippable, which is kinda crazy for a video game" [D-14]. Nothing holds it up: "only the rider (Built::ride, steering alone) keeps one up" [file:AGENTS.md].
-- **Cyber truck** [[vehicle/cyber]]: "one steel body; electric, all four wheels" [file:crates/play/src/city/lot.rs]. The owner asked for it with "no soft body, just steel unibody, no gears" [D-52]. It runs on a battery whose icon goes red low; nearly flat, "the motor limps" [D-74], and at a charging post "it fills from empty in 40 s" [D-74].
+- **Cyber truck** [[vehicle/cyber]]: "one steel body; electric, all four wheels" [file:crates/play/src/city/lot.rs]. The owner asked for it with "no soft body, just steel unibody, no gears" [D-52]. It runs on a battery, and "The cyber truck's battery is on its dash" [D-81], red when low; nearly flat, "the motor limps" [D-74], and at a charging post "it fills from empty in 40 s" [D-74].
 - **Dually** [[vehicle/dually]], in a bay of its own: "lifted diesel 4x4 on six tyres, a V-plow: clears a road" [file:crates/play/src/city/trucks.rs]. The owner: "i want a big lifted dualie with big tires" [D-53].
 
 The record keeps the older jeeps as they are: "The v2 and v3 jeeps stay as they are, for their history; nothing more is open on them." [D-49]
@@ -34,6 +34,10 @@ The record keeps the older jeeps as they are: "The v2 and v3 jeeps stay as they 
 - **Blowing up.** Rammed hard, or shot in the nose, a car blows up and its driver dies [D-30]. "Seven seconds on the red line blows the engine, and the blast kills those near it" [D-49]; the owner: "it should be easy to die in the game but easy to respawn as well" [D-49].
 - **Fixing.** The auto shop's repair bay makes a worn car new; its terminal builds a fresh one ([[world]]).
 
+## The dash
+
+The owner wanted the instruments in the vehicles, not on the screen: "the gauges on the carts and bikes, the battery meter, even the gear selection and mph should be in the dash" [D-81]. So "Every vehicle carries its own dash, drawn in the world in its own frame" [D-81]: a speedometer, a rev counter to the engine's red line and "a lit window with the gear between them" [D-81], and a steering wheel "turned by the server's steer" [D-81]. The motorbike's ride on its bars and turn with them. "Lit while anyone is in it." [D-81]
+
 ## How they drive
 
 The owner's rule for every car: "W is the gas, S the brake; gears by hand, neutral revs" [D-42], so reverse is a gear you shift into ([[controls]]). Handling was set as cars are set up: "a turn ends in the front running wide, as cars are set up" [D-26]. The beam jeeps were made to "hold their line at speed" [D-60]. And "and all cars need headlights." [D-64]
@@ -42,4 +46,4 @@ The owner's rule for every car: "W is the gas, S the brake; gears by hand, neutr
 
 {{vehicles}}
 
-{{decisions D-14 D-25 D-26 D-27 D-30 D-31 D-32 D-39 D-40 D-41 D-42 D-45 D-46 D-49 D-52 D-53 D-60 D-64}}
+{{decisions D-14 D-25 D-26 D-27 D-30 D-31 D-32 D-39 D-40 D-41 D-42 D-45 D-46 D-49 D-52 D-53 D-60 D-64 D-74 D-81}}

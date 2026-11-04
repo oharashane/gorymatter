@@ -4009,3 +4009,93 @@ just happened" button (gmgof had those)".
   outside the tailnet (they can now, marked); whether 30 s is the right window.
 - **Not yet**: playing a weird report back on the lab (its frames are the page's own format);
   the other counters (`stats.rs`, another change).
+
+## D-81 — The instruments are in the vehicles: dials, gear and battery on each one's own dash, lit, for anyone near to read (2026-11-03)
+
+The owner: "i want to minimize the amount of client only stuff, everything should be physical as
+much as possible. like the gauges on the carts and bikes, the battery meter, even the gear
+selection and mph should be in the dash (some details likely only visible if you are close
+enough to the them, that's fine)".
+
+- **Every vehicle carries its own dash**, drawn in the world in its own frame (the page's
+  `DASH`; x its left, y up, z its nose, in the frame its body is posed by), so anyone near sees
+  it, a passenger beside the driver too (D-82): a cluster that faces the driver's eyes, with a
+  speedometer in mph (to 120; the motorbike's to 180), a rev counter to 7/6 of the engine's red
+  line with the red from the red line (the page's `RED_RPM`, as before; the motorbike's 10,000
+  is in it now: its dial ran to 11,000 with the red from the ninth of its ten ticks), and a lit
+  window with the gear between them (N, R, 1 to 6; the cyber truck's D or R); a housing behind
+  and a visor over it; a dark shelf across the cabin under the windscreen; the steering wheel
+  (rim, three spokes, hub, a mark at its top, its column), turned by the server's steer as the
+  wheel in front of you was (2.4 rad at full lock). Placed for each body:
+
+  | | your eyes (measured in the page, in the frame) | the cluster's middle, width | the wheel's middle |
+  |---|---|---|---|
+  | sedan, police car | 0.38, 0.76, -0.09 | 0.38, 0.52, 0.63; 0.30 m | 0.38, 0.34, 0.33 |
+  | jeep v1, v2 | 0.27, 1.305, -0.24 | 0.27, 0.96, 0.38, on a stand from the shelf; 0.30 m | 0.27, 0.80, 0.12 |
+  | v3 jeep | 0.38, 1.05, 0.135 | 0.38, 0.66, 0.86; 0.30 m | 0.38, 0.50, 0.50 |
+  | v4 jeep | 0.379, 1.129, 0.159 | 0.38, 0.76, 0.82; 0.30 m | 0.38, 0.57, 0.50 |
+  | dually | 0.457, 1.125, 0.81 | 0.45, 0.97, 1.24; 0.30 m | 0.45, 0.72, 1.00 |
+  | cyber truck | 0.42, 1.55, 0.45 | 0.42, 1.36, 1.15; 0.32 m | 0.42, 1.14, 0.88 |
+  | motorbike | 0, 1.12, -0.02 | on its bars, a stalk up from the clamp, 0, 0.60, 0.53; 0.20 m | (the bars) |
+
+  The jeeps' eyes are above their windscreens' top edge, so a cluster down on their dash sat at
+  the bottom edge of the view (the first picture of the v1's cut its gear window off): theirs
+  stand on a housing from the shelf in front of the glass's lower part. The motorbike's turns
+  with its bars (about the fork's rake, as the bars turn for everyone): the bars you ride are
+  its own now, not a copy drawn in front of you, with a clamp, grips and the dials on a stalk;
+  they sit low in the view, as a bike's do, and a look down reads them.
+- **The cyber truck's battery is on its dash**, in the rev counter's place (no rev counter on
+  an electric motor, D-52): D-74's phone battery, its outline and nub, a fill as long as the
+  charge (a sliver while anything is left), white, red under 20%, the bolt over it while a post
+  fills it, no numbers. The icon over the speed is gone.
+- **Lit while anyone is in it.** The faces, the glyphs and the needles are drawn at their own
+  light (the scene's lights do not touch them), full while someone drives or rides in it; with
+  nobody in it the faces are at a tenth, the needles at a quarter and down to nothing, the gear
+  window dark.
+- **The values** are those every player's record already carried for the vehicle they are in:
+  the speed (km/h), the rpm, the gear, the wheel's turn and D-74's battery byte, each player's
+  sent to everyone, not only to you. The page reads a vehicle's from its driver's record (a
+  passenger's when nobody drives, D-82). Nothing is added to the snapshot: the server is not
+  changed by this. The needles ease toward the value (18 a second), so a snapshot's step does not
+  twitch them.
+- **Gone from the screen**: the rig fixed to the camera (its wheel, its two dials and binnacle;
+  the bike's bars, grips, mirrors, fork, dials and lamp), the gear hint ("gear 3", "N · W only
+  revs: R or left click for first", "R · W backs up", "D"), the gear flashed at each shift (the
+  engine's dip as you shift stays), the mph readout while driving, and the battery icon. The
+  help line (H) is as it was.
+- **Draw calls** (three's count for the frame; one draw for every vehicle's faces and glyphs,
+  one for the needles, fills and dark parts, one for the wheels' rims, all instanced, D-67;
+  1280×720, the median of ten frames; before is this branch's base page on the same server):
+
+  | view | before | after |
+  |---|---|---|
+  | in the lot's sedan, from the driver's eye | 186 | 145 |
+  | the car lot from over its aisle | 172 | 175 |
+  | standing in the lot's aisle | 148 | 154 |
+
+  The dashes' own share, all of them hidden in the same frame from the sedan's seat: 145 with
+  them, 142 without, so 3 draws for every vehicle's (33 Jolt vehicles and two beam cars in
+  the town). The rig in front of you was its own meshes, a tick each; the sedan's view lost 41
+  draws. The two pages' aisle views were taken minutes apart, with other things in view
+  differing.
+- **Checked** (headless Chromium on the RTX 3090 through ANGLE, against a server of this branch
+  with no zombies or spiders, `PLAY_CHARGE=0.15`; the server, shared with the live game and
+  niced, stepped at 114 to 124 ms a tick, so these ran slow): got into each of the lot's cars and
+  the town's first jeep by E and pictured the dash from the driver's eye at night and from 0.3 m
+  in front of it. Every one readable from the eye; the jeeps' and the bike's at the lower part of
+  the view. The table's eyes are where the page's camera stood in each, measured. The dash read what
+  the record said: in neutral with W held, the rev needle of the v1 jeep at 3,610 rpm, the v3 at
+  4,660, the v4 at 2,754, the sedan at 4,967 (each the record's), the needle's angle easing
+  toward the value's (1.018 against 1.042, 1.453 against 1.461, -0.036 against -0.036, 1.115
+  against 1.206, a quarter second after W was let go); the motorbike's read 6,712 with its
+  record at 6,750 (the dash a frame behind); the gear window N, 1 or 2 as the record's gear; the
+  cyber truck at 16% on its post showed D, a red fill and the bolt. The dually's first picture
+  had the shelf's top across its gear window; raised 5 cm, seen again from its driver's eyes with
+  nobody in it (dark), the window stands clear above the shelf. No page errors.
+- **For the owner to feel**: whether the dials are big enough at a glance (0.30 m clusters,
+  about where the rig's were from your eyes in the sedan); the jeeps' clusters standing up in
+  the windscreen's lower part; the bike's low on its bars; whether the gear flashed at a shift
+  is missed.
+- **Not yet**: the dash lights nothing round it; its parts are drawn, not bodies: a crash does
+  not dent or tear them, and a beam car's stays in its frame while its nose crumples back; the
+  passenger's side of the shelf has nothing on it.
