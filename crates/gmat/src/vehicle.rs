@@ -450,6 +450,11 @@ pub struct Engine {
     /// An electric motor's power, kW.
     #[serde(default)]
     pub power: f32,
+    /// Its torque against its revs, `[share of the redline, share of torque]` points from 0 to
+    /// 1 (D-69: a turbo diesel's, little below its boost). Empty, the default: Jolt's own,
+    /// 0.8 at a standstill, all of it at two thirds of the redline, 0.8 there.
+    #[serde(default)]
+    pub curve: Vec<[f32; 2]>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -796,6 +801,19 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
         errors.push("engine.rpm: [idle, redline], redline above idle".into());
     } else if v.engine.power != 0.0 {
         errors.push("engine.power: an electric motor's (electric = true)".into());
+    }
+    let c = &v.engine.curve;
+    if !c.is_empty()
+        && (v.engine.electric
+            || c.len() < 2
+            || c[0][0] != 0.0
+            || c[c.len() - 1][0] != 1.0
+            || c.windows(2).any(|w| w[1][0] <= w[0][0])
+            || c.iter().any(|p| !(p[1] > 0.0 && p[1] <= 2.0)))
+    {
+        errors.push(
+            "engine.curve: [share of the redline, share of torque] from 0 to 1, rising, shares above 0 up to 2; not an electric motor's".into(),
+        );
     }
     if let Some(outline) = &v.chassis.hull {
         if !convex(outline) {
@@ -1494,15 +1512,21 @@ pub fn spawn(
             .inertia(e.inertia);
         if e.electric {
             engine.normalized_torque(electric_curve(e.torque, e.power, e.rpm[1]))
-        } else if e.over_rev > 1.0 {
-            // Jolt reads its torque curve over its top rpm: Jolt's own curve squeezed under
-            // the redline, so the engine pulls as it did below it, and flat past it (where
-            // the limiter has the throttle shut)
-            let s = 1.0 / e.over_rev;
-            let curve = VehicleEngineSettings::DEFAULT_NORMALIZED_TORQUE
+        } else if e.over_rev > 1.0 || !e.curve.is_empty() {
+            // Jolt reads its torque curve over its top rpm: the file's curve (or Jolt's own)
+            // squeezed under the redline, so the engine pulls as it did below it, and flat past
+            // it (where the limiter has the throttle shut)
+            let base: Vec<(f32, f32)> = if e.curve.is_empty() {
+                VehicleEngineSettings::DEFAULT_NORMALIZED_TORQUE.to_vec()
+            } else {
+                e.curve.iter().map(|&[x, y]| (x, y)).collect()
+            };
+            let s = 1.0 / e.over_rev.max(1.0);
+            let last = base.last().map_or(0.8, |p| p.1);
+            let curve = base
                 .iter()
                 .map(|&(x, y)| (x * s, y))
-                .chain([(1.0, 0.8)])
+                .chain((s < 1.0).then_some((1.0, last)))
                 .collect();
             engine.normalized_torque(curve)
         } else {

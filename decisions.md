@@ -3747,3 +3747,195 @@ while it runs, shown and changed on the wiki's settings page.
   itself should be trusted after all (only if no tunnel can reach the tailnet listener).
 - **Not yet**: a setting that remakes the town (its seed, the shops); the spider's light, webs
   and climbing (D-48); per-player settings.
+
+## D-69 — The dually's plow clears its street: wings swept back 50° and slick; a turbo diesel that pulls slowly off the line (2026-11-03)
+
+The owner, ordering the dually (D-53): "i want abig lifted dualie with big tires and a snow plow
+attached that can basically clear a road easily", then "dualie: let's actually make this one
+rigid body, yes v plow, no new keys"; and on this work: "the plow needs to accelerate more
+slowly". After D-60 its plow cleared D-53's street at 2 of 11 speeds from 30 to 50 km/h, and
+the one street test (40 km/h) passed or failed by the draw.
+
+- **How it is measured** (play's `tests/dually.rs`: `plow`, `Plowed::verdict`, the measure
+  `plow_options` with `PLOW_OPTIONS`, `PLOW_STREET`, `PLOW_SHIFT`, `PLOW_TRACE`). The dually as
+  the game drives it down the 3 km floor, the gas held to each speed from 30 to 50 km/h by 2
+  (first gear to 42, second above), the wheel kept to the line. A run is sorted by the first of:
+  **killed** (its driver no longer driving: blown up, or thrown from his seat), **stopped**
+  (under 2 km/h once it met the first thing), **climbed** (a wheel on a car, a crate, a barrel
+  or anything else but a zombie, its flesh or a piece knocked off a car), **carried** (a car on
+  the plow, or left on its line, when its tail is 20 m past the last thing), **cleared**. Sorted
+  so, D-60's eleven are 2, 2, 2, 2, 3 (cleared, carried, climbed, killed, stopped), as D-60
+  counted them by hand. The streets: D-53's (three sedans and the police car parked across it
+  25 m apart, hand brakes on, three crates, two barrels, three zombies); a sedan across the
+  truck's line on the point; the police car the same; two sedans 30 m apart at 60° and 120° to
+  the street; and once each, D-53's four cars 12 m apart, two sedans nose to tail across it
+  with the point between them, and three barrels and two crates. One run is one draw: the wings
+  rebuilt from the file's own geometry, rounded differently, moved D-53's street from 2, 2, 2,
+  2, 3 to 2, 1, 2, 2, 4. So a street is also laid 0.15 m left and 0.1 m right: 33 runs.
+- **What goes wrong, as it was** (traced on D-53's street; the town as on b4ae205):
+  - *Carried, then stopped.* The point meets a broadside car near its middle and turns it until
+    it lies flush against one wing (90° to 119–126° at 38 km/h), and there it stays: the
+    blade's 0.3 against a car's 0.6 is 0.42 at the contact (Jolt takes the square root of the
+    two), and that holds it against the push of its own locked rear tyres along the wing. At
+    30 km/h the police car rode on the left wing 0.35 m from the point for the rest of the run
+    (11 s and more, at 26 km/h). At 38 km/h the first sedan rode on the left wing, the second
+    piled onto it, the third onto the right wing, and the truck slowed from 37 to 0.1 km/h at full
+    gas with 20 to 33 kN at the road and its wheels turning at 5 to 9 km/h: the tyres' grip
+    gave out, not the engine or the clutch. With one car on the plow it held 32 to 35 km/h on
+    14 to 21 kN.
+  - *Climbed.* A car that does get off leaves the wing's end slowly, swings round it to lie
+    along the street, and its tail comes in behind the wing to the front wheel: at 36 km/h the
+    first two sedans went round the left wing's end and the left front wheel ran onto one
+    (the frame up 0.15 m), later onto the third (0.30 m).
+  - *Killed.* Barrels. At 42 km/h both met the wings at 40.7 km/h and went off in the same tick
+    (a knock over 10 m/s, D-31), 4.5 m ahead of the frame's middle, outside a blast's deadly
+    4.05 m; the two blasts threw the nose up 32° and the frame up 1.1 m, and the driver's seat
+    let go at 9.3 kN. At 34 km/h a barrel knocked 1.0 to 2.3 m left tumbled along the truck's
+    left flank, where the rear duals stand out 1.23 m (the wings' bottom edges end 1.47 m
+    out); a wheel ran onto it (the frame up 0.5 m) and it went off 2.1 m from the driver. On a
+    street of three barrels and two crates alone it lost its driver at 5 of the 11 speeds, each
+    time to a barrel under a wheel.
+  - Not the cause: the drive (full gas at each hit; stopped, the wheels spun), the nose (it
+    pitched up 1.7° at most until a wheel climbed something or a blast went off), or the
+    blade's edge riding up (on the streets of one or two cars, 110 runs, the frame rose 0.06 m
+    at most).
+- **Fixes compared** (D-03: the plow's own shape and surface, nothing scripted; b4ae205's town;
+  each cell cleared, carried, climbed, killed, stopped; a run counted "climbed" here when a
+  wheel stood on a piece knocked off a car, which these runs did not yet tell from the car):
+
+  | 33 runs a street | D-53's street | a sedan on the point | the police car on the point | two sedans at an angle |
+  |---|---|---|---|---|
+  | as it was: swept 32°, friction 0.3 (0.42 at a car) | 15, 3, 2, 7, 6 | 26, 7, 0, 0, 0 | 23, 10, 0, 0, 0 | 24, 9, 0, 0, 0 |
+  | friction 0.05 (0.17 at a car) | 26, 0, 2, 4, 1 | 30, 3, 0, 0, 0 | 31, 2, 0, 0, 0 | 19, 14, 0, 0, 0 |
+  | swept 40° | 16, 0, 7, 2, 8 | 15, 18, 0, 0, 0 | 21, 12, 0, 0, 0 | 18, 15, 0, 0, 0 |
+  | swept 40°, friction 0.05 | 30, 0, 1, 2, 0 | 29, 4, 0, 0, 0 | 27, 6, 0, 0, 0 | 27, 6, 0, 0, 0 |
+  | **swept 50°, friction 0.1 (0.24 at a car)** | **32, 0, 1, 0, 0** | **30, 3, 0, 0, 0** | **32, 1, 0, 0, 0** | **31, 2, 0, 0, 0** |
+
+  Others, the street as laid only (11 runs each; the same town and counting):
+
+  | | D-53's street | a sedan on the point | two at an angle |
+  |---|---|---|---|
+  | friction 0.1 | 7, 0, 2, 1, 1 | 7, 4, 0, 0, 0 | 11, 0, 0, 0, 0 |
+  | swept 38°, friction 0.05 | 9, 0, 1, 1, 0 | 11, 0, 0, 0, 0 | 11, 0, 0, 0, 0 |
+  | swept 40°, friction 0.03 | 9, 0, 2, 0, 0 | 11, 0, 0, 0, 0 | 11, 0, 0, 0, 0 |
+  | swept 40°, friction 0.1 | 9, 0, 2, 0, 0 | 8, 3, 0, 0, 0 | 11, 0, 0, 0, 0 |
+  | swept 42°, friction 0.05 | 10, 0, 0, 0, 1 | 10, 1, 0, 0, 0 | 9, 2, 0, 0, 0 |
+  | swept 45°, friction 0.05 | 9, 0, 0, 2, 0 | 9, 2, 0, 0, 0 | 8, 3, 0, 0, 0 |
+  | swept 45°, friction 0.1 | 6, 0, 3, 2, 0 | 9, 2, 0, 0, 0 | 11, 0, 0, 0, 0 |
+  | the point clean (32°, 0.3) | 5, 2, 0, 2, 2 | 9, 2, 0, 0, 0 | 4, 7, 0, 0, 0 |
+  | the point clean, friction 0.05 | 10, 0, 0, 1, 0 | 9, 2, 0, 0, 0 | 3, 4, 2, 0, 2 |
+  | the point clean, 40°, 0.05 | 10, 0, 1, 0, 0 | 9, 2, 0, 0, 0 | 8, 3, 0, 0, 0 |
+  | the point clean, 40°, 0.1 | 11, 0, 0, 0, 0 | 5, 6, 0, 0, 0 | 3, 8, 0, 0, 0 |
+  | wings' ends 1.6 m out, 40°, 0.05 | 9, 0, 0, 2, 0 | 9, 2, 0, 0, 0 | 9, 2, 0, 0, 0 |
+
+  "The point clean": as built each wing's bottom edge runs 5.9 cm past the middle, so each
+  wing's tip stands 4.9 cm proud of the other's face there (they part higher up, leaning), in
+  case a car's tail caught on it the wings were tried crossed only 1.3 to 1.6 cm, their faces
+  meeting clean at the bottom. It did not help.
+  Not finished (the machine was shared and they were dropped for the merges' runs): the wings
+  upright (D-53's street 5, 0, 1, 0, 2 at 8 of its speeds; a sedan on the point 8, 3, 0, 0,
+  0), leaning back, the plow 0.08 m lower or 0.1 m higher, a curl along its top, more
+  torque, more mass. A skid or wear bar answers an edge riding up, which no run showed.
+- **Slower off the line** (the owner: "the plow needs to accelerate more slowly"; play's
+  `dually_pull`, full gas from a standstill on the 3 km floor, a paddle up at 90% of the red
+  line; the 50° plow on, the merged town). As it was it pulled hardest at a standstill: Jolt's
+  torque curve gives 0.8 of the diesel's 1,008 N·m from idle, and first gear's 13.1 to 1 put
+  17.8 kN at the road at 0.5 s.
+
+  | | 0–30 km/h | 0–60 | 0–100 | km/h after 1 s | the most in 60 s |
+  |---|---|---|---|---|---|
+  | Jolt's own curve, as it was | 1.88 s | 4.70 s | 20.35 s | 16.0 | 107.5 km/h |
+  | torque 450 in the file (810 in the game) | 2.37 | 6.13 | not in 60 s | 13.4 | 93.3 |
+  | torque 400 (720) | 2.65 | 7.12 | not in 60 s | 12.5 | 91.6 |
+  | first gear 2.6 | 2.22 | 5.05 | 20.70 | 14.2 | 107.5 |
+  | first 2.4, second 1.8 | 2.37 | 5.27 | 20.73 | 13.6 | 107.6 |
+  | final drive 3.6 | 2.08 | 4.95 | 19.47 | 14.7 | 104.2 |
+  | clutch 20 | 1.92 | 4.93 | 30.92 | 15.5 | 104.5 |
+  | flywheel 3 kg·m² | 2.38 | 5.83 | not in 60 s | 13.8 | 99.8 |
+  | flywheel 5 | 2.98 | 7.52 | not in 60 s | 12.7 | 90.8 |
+  | turbo curve 0.35, 0.4 at a fifth, 0.85 at 0.45, 1 at two thirds, 0.8 | 2.52 | 5.33 | 21.00 | 10.6 | 107.4 |
+  | **turbo curve 0.3, 0.3 at a fifth, 0.8 at half, 1 at two thirds, 0.8 (shipped)** | **2.98** | **5.80** | **21.45** | **9.7** | **107.5** |
+  | the same and first 2.4, second 1.8 | 4.10 | 7.07 | 22.53 | 10.9 | 107.5 |
+  | turbo curves holding all of it to 0.8 of the red line (three tried) | 2.13 to 3.18 | 4.73 to 5.82 | 16.47 to 17.57 | 10.2 to 12.4 | 112.5 |
+
+  Less torque cost its top; so did a heavier flywheel (Jolt slows the engine by a set share of
+  its revs each step whatever its inertia, so a heavier one loses more torque to it, which a
+  real flywheel does not); taller gears took little off the launch and as much off the push in
+  first, where the plow works. A turbo diesel's own curve is the honest one: little below its
+  boost, all of it from 2,180 rpm, Jolt's own from two thirds of the red line up, so the top
+  stays and the plow's speeds above 33 km/h in first (48 in second) pull as before; slowed by
+  a car to 25 km/h in first it has 0.83 of its torque against Jolt's 0.96, at 15 km/h 0.49
+  against 0.90. `engine.curve` is new in the vehicle files (`gmat::vehicle`, checked by
+  `gmat check`); an empty one, every other file's, builds Jolt's own exactly as before.
+- **Shipped** (`vehicles/dually.toml`): the wings swept back 50° (from 32), 2.37 m long (from
+  1.8), still leaning 10° forward at the top, their bottom edges ending where they did, 1.47 m
+  out either side; the ram out to the point. The point stands 2.03 m ahead of the bumper (1.21
+  before), the truck 8.90 m from point to tail (8.08); in the car lot's truck bay its point
+  stands 0.3 m past the front line. The blade's friction 0.1 (0.24 against a car's paint) from
+  0.3 (`plow_panels` prints the pieces and these lengths). And the diesel's turbo curve above.
+- **Why it works**: a car turned flush against a wing is pushed out along it only by its own
+  locked rear tyres, and the blade's grip holds it there; at 0.24 it slides off. Sweeping the
+  wings further without that (40° at 0.3) left more cars on them, not fewer (the table); slick
+  and swept further, the push along the wing is the greater share and the car goes. The look:
+  a sharper, longer V, the same yellow, the same width.
+- **What else it changed** (ffe3ce1's town; before → after; play's `the_dually_drives`,
+  `the_dually_into_a_wall`, `dually_stance`, the D-60 measures): 0 to 100 km/h 20.37 → 21.45 s;
+  its top 107.6 → 107.5 km/h; from 100 km/h S stops it in 43.9 → 44.0 m (3.22 → 3.23 s); in
+  first at full gas, 8.1 → 6.5 km/h after 0.5 s. Into a wall at 30 km/h 3.4 → 4.0 g, both
+  headlights off now (nothing before); at 50 km/h 15.1 → 10.8 g, nothing off either way: the
+  longer plow meets the wall first. Standing, the plow 0.203 → 0.201 m off the road; braking
+  hard from full gas, 0.138 → 0.119 m at its lowest. Its centre of mass moved 0.491 → 0.514 m
+  ahead of the frame's middle, its yaw inertia 17,606 → 18,321 kg·m². D-60's fishtail table at
+  60 and 100 km/h: every yaw rate within 0.4 deg/s and every slip the same but braking mid-turn
+  (13.5 → 14.1° after at 60, 13.6 → 14.0° at 100); the quick lane change's overshoot 37 → 38%
+  at 60, 6 → 9% at 100; nothing swings. Tilt table, its uphill wheels off 51.1 → 50.4°, over
+  51.6 → 51.1°; sliding sideways into the 15 cm kerb it rolled from 9 m/s and now from none up
+  to 12; wound to full lock at 60 and 90 km/h and the lane changes, 1.00, 0.94, 1.02, 0.99 g as
+  before, no wheel off.
+- **The test** (play's `the_dually_plows_a_street`, in place of D-53's one run at 40 km/h, and
+  `the_plow_takes_a_car_off_its_point`): each sweeps all eleven speeds, each speed a game on a
+  thread of its own, and holds the plow to its record a little under the worst of nine draws
+  (each street as laid, 0.15 m left and 0.1 m right, on b4ae205's and 237c3d8's towns before
+  the turbo curve and on ffe3ce1's with it): on D-53's street it never stops, every car goes
+  off to a side at 6 of the 11 speeds at least (7 to 11 seen) and a wheel stands on a car at 3
+  at most (2 seen); a sedan on the point goes off to a side at 7 at least (8 to 11 seen), and
+  the truck never stops or climbs onto it. As it was the plow fails the first: it cleared 2 of
+  11 on b4ae205's town and stopped dead at 3, 3 on ffe3ce1's and stopped at 2. A wheel on a
+  piece knocked off a car, a zombie or its flesh is no longer counted as climbing; a car's own
+  pieces still are.
+- **For the owner to feel**: the new look, a sharper V 0.82 m longer (swept 40° at 0.05, a
+  shorter nose, cleared D-53's street at 30 of 33 runs on b4ae205's town against this one's
+  32, and the single cars less well); how cars now go off its wings at 30 to 50 km/h and how
+  much it slows through them; whether it is slow enough off the line now (2.98 s to 30 km/h
+  against 1.88, then as before above 33 km/h in first) or should be slower still (the curve
+  with taller first and second gears: 4.10 s to 30, 7.07 to 60, at a cost to the push in
+  first); and whether a barrel it knocks aside should be thrown clear of the rear duals.
+- **After the merges** (master to ffe3ce1: the range and guns change the town, and so every
+  draw; the file as shipped, its numbers rounded; play's `plow_options` with `GORYMATTER_ROOT`
+  pointing at each file):
+
+  | ffe3ce1's town | D-53's street, as laid | 0.15 m left | 0.1 m right | a sedan on the point, three draws |
+  |---|---|---|---|---|
+  | as it was | 3, 3, 2, 1, 2 | | | 10, 1, 0, 0, 0 (as laid only) |
+  | the plow, Jolt's torque curve | 8, 0, 2, 1, 0 | 11, 0, 0, 0, 0 | 10, 0, 1, 0, 0 | 32, 1, 0, 0, 0 |
+  | **the plow and the turbo curve (shipped)** | **7, 0, 0, 4, 0** | **11, 0, 0, 0, 0** | **10, 0, 0, 1, 0** | **33, 0, 0, 0, 0** |
+
+  Every driver the shipped plow lost there was to a barrel going off under a wheel (D-31). At
+  34 km/h the plow, at 33 km/h, knocked the right-hand barrel 2.1 m out; it fell and rolled
+  back in under the truck, where a rear wheel ran onto it.
+
+  **Does the slower pull help or hurt the plow?** Neither, measurably. With Jolt's own curve
+  the same plow on the same town cleared 29 of 33 (8, 11, 10), a wheel stood on a car in 3 runs
+  and a barrel cost the driver in 1; with the turbo curve, 28 (7, 11, 10), a wheel on a car in
+  1 (a run a barrel also lost) and barrels in 5. Its pull at the plow's speeds is the same
+  above 33 km/h in first, it never stopped either way, and in the barrel run traced it met the
+  barrels at its set speed; which runs a barrel loses moves with the draw (the same plow on
+  Jolt's curve lost 2 of 33 on 237c3d8's town, none on b4ae205's).
+- **Not yet**: barrels are now what loses the driver: one the plow knocks aside can fall and
+  roll back under the truck (5 of 33 runs of D-53's street on ffe3ce1's town; wings ending 1.6
+  m out, tried at 40°, did not help). Throwing them clear of the rear duals, or a plow's knock
+  counting as less than a throw's, is for the owner (D-31). A car that slides off can still
+  swing round a wing's end into a front wheel (2 of 11 at worst in the nine draws), and a car
+  dead on the point can still ride a wing to the end of a street (3 of 33 for the sedan and 1
+  for the police car on b4ae205's town). Not finished: the wings upright or leaning back, the
+  plow's height, a curl, more torque or mass (above). Its look has not been seen in a browser.

@@ -50,6 +50,12 @@ torque = 560                     # a big diesel: 1,008 N·m as the game drives i
 rpm = [650, 3300]                # and its low red line
 inertia = 1.2                    # a heavy flywheel
 shift = [2900, 1500]
+# A turbo diesel's torque against its revs (shares of the red line and of its torque): little
+# below its boost, 30% to a fifth of the red line, 80% at half, all of it from two thirds, 80%
+# at the red line (Jolt's own curve from two thirds up, so its top speed stays). D-69, the
+# owner: "the plow needs to accelerate more slowly". On Jolt's own curve (0.8 from a
+# standstill) it reached 30 km/h in 1.88 s and 60 in 4.70; on this, 2.98 and 5.80.
+curve = [[0, 0.3], [0.2, 0.3], [0.5, 0.8], [0.66, 1.0], [1, 0.8]]
 
 [gearbox]
 ratios = [3.2, 2.1, 1.5, 1.15, 0.95]
@@ -62,11 +68,14 @@ clutch = 40                      # (Jolt's 10 slipped 950 rpm under the diesel's
 # left.
 
 # --- the plow: a push frame on the frame's nose, a ram to the point of the V, two wings ---
-# Each wing is 1.8 m long and 1 m tall, swept back 32 degrees from square across and leaning
-# forward 10 degrees at the top (turned about its own length, so its bottom edge stays level,
-# 0.18 m off the road standing, 0.09 m braking hard): its face looks forward, out to its side
-# and a little down. The point stands 1.2 m ahead of the bumper, the wings' ends 1.5 m out
-# either side, ahead of the front tyres.
+# Each wing is 2.37 m long and 1 m tall, swept back 50 degrees from square across and leaning
+# forward 10 degrees at the top (turned about its own length, so its bottom edge stays level):
+# its face looks forward, out to its side and a little down. Their bottom edges end 1.47 m out
+# either side, ahead of the front tyres, as they did swept back 32 degrees (D-53); the point
+# is the further out. D-69: swept 32 and with a friction of 0.3 (0.42 against a car's 0.6:
+# Jolt takes the square root of the two), a car the point turned flush against a wing stayed
+# there and was carried, the next piled on, and three stopped the truck; swept 50 and at 0.1
+# (0.24 against a car's paint), a car slides off along the wing.
 [[panel]]
 id = "plow_frame"
 at = [0, -0.32, 3.42]
@@ -77,30 +86,30 @@ colour = "black"
 
 [[panel]]
 id = "plow_ram"
-at = [0, -0.25, 3.95]
-size = [0.2, 0.22, 0.65]
+at = [0, -0.25, 4.384]
+size = [0.2, 0.22, 1.518]
 mass = 20
 breaks = 1500000
 colour = "black"
 
 [[panel]]
 id = "plow_l"
-at = [0.75, -0.188, 3.93]
-size = [1.8, 1.0, 0.05]
-tilt = [11.75, 31.46, -6.19]     # swept back 32 degrees, leaning forward 10
+at = [0.771, -0.188, 4.344]
+size = [2.374, 1.0, 0.05]
+tilt = [15.34, 48.97, -11.69]    # swept back 50 degrees, leaning forward 10
 mass = 100
 breaks = 1500000
-friction = 0.3                   # slick steel: what it meets slides along it (a panel's 0.6 carried cars)
+friction = 0.1                   # polished steel: what it meets slides along it and off (D-69)
 colour = "yellow"
 
 [[panel]]
 id = "plow_r"
-at = [-0.75, -0.188, 3.93]
-size = [1.8, 1.0, 0.05]
-tilt = [11.75, -31.46, 6.19]
+at = [-0.771, -0.188, 4.344]
+size = [2.374, 1.0, 0.05]
+tilt = [15.34, -48.97, 11.69]
 mass = 100
 breaks = 1500000
-friction = 0.3
+friction = 0.1
 colour = "yellow"
 
 # --- the nose ---
