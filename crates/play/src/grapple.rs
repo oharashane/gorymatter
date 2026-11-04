@@ -94,6 +94,19 @@ impl Kind {
 /// strength (`Game::heft`). None: what you hold already slows you (the spider: 1.27 m/s
 /// walking back with it, 0.50 to the side), and at half it pinned you.
 pub const HEFT_SPRING: f32 = 40_000.0;
+/// While a heavy thing held is slow (its point under `SLOW` m/s) and you stand your ground
+/// (under `PLANTED` m/s, on it), the wand's spring pulls it toward you as a rope does, braced;
+/// else only up and down, and sideways you and it share (D-62).
+pub const SLOW: f32 = 1.5;
+pub const PLANTED: f32 = 1.0;
+/// Where a line holds on a thing jumping further than this in a tick beyond what its speed
+/// carries it (m): the thing was put somewhere else, and the line lets go (D-56).
+pub const JUMPED: f32 = 1.0;
+/// The rope on a thing the wand can lift takes this share of the way to the closing it asks
+/// a tick (D-79: pulled off its middle, a point moves more than the thing's mass says).
+pub const THING_TAKE: f32 = 0.2;
+/// A press of the wand that misses takes a thing within this of the look (radians, D-62).
+pub const NEAR_MISS: f32 = 0.035;
 pub const HEFT_DAMP: f32 = 0.7;
 pub const HEFT_PACE: f32 = 0.0;
 
@@ -133,6 +146,22 @@ pub struct Line {
     pub pushing: u8,
     /// Your hand last tick.
     pub hand_was: Vec3,
+    /// What it holds, when that is a thing (D-56, D-79), and how fast where it holds goes.
+    pub on: Option<On>,
+    pub moving: Vec3,
+}
+
+/// The thing a line holds (D-56, D-79).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct On {
+    pub body: BodyId,
+    /// Where it holds and the body's centre of mass, in the body's own frame.
+    pub local: Vec3,
+    pub com: Vec3,
+    /// Its mass (the wand's lift mass), and your share of each pull: none on a thing the
+    /// wand can lift (it moves, you are the anchor), its mass over both on one it cannot.
+    pub mass: f32,
+    pub yours: f32,
 }
 
 /// Whether a press looking along `look` at a static surface facing `normal` takes a line:
@@ -156,6 +185,8 @@ impl Line {
             fixed: 0.0,
             pushing: 0,
             hand_was: hand,
+            on: None,
+            moving: Vec3::ZERO,
         }
     }
 
@@ -198,7 +229,13 @@ impl Line {
     /// `snag` past its length, or not going away from where it holds faster than `SNAG_AWAY`.
     pub fn holds(&self, hand: Vec3, vel: Vec3, snag: f32) -> bool {
         let to = self.pivot() - hand;
-        to.length() <= self.free() + snag || vel.dot(to.normalize_or_zero()) >= -SNAG_AWAY
+        to.length() <= self.free() + snag
+            || (vel - self.pivot_moving()).dot(to.normalize_or_zero()) >= -SNAG_AWAY
+    }
+
+    /// How fast its last stretch's start goes (a bend is on the static world).
+    fn pivot_moving(&self) -> Vec3 {
+        if self.nb > 0 { Vec3::ZERO } else { self.moving }
     }
 
     /// Whether it pushes this tick as the rod does: the rod always; the hybrid while the wheel
@@ -215,6 +252,12 @@ impl Line {
     /// along its last stretch, taken `TAKE` of the way toward what the gap asks. A rope (and
     /// the hybrid not pushing) only pulls, and only taut.
     pub fn rod(&self, hand: Vec3, vel: Vec3) -> Vec3 {
+        self.closing(hand, vel) * self.on.map_or(1.0, |o| o.yours)
+    }
+
+    /// The change to your speed against where it holds the line asks this tick, all of it:
+    /// your share is yours (`rod`), the rest the thing's (`tug`).
+    fn closing(&self, hand: Vec3, vel: Vec3) -> Vec3 {
         let to = self.pivot() - hand;
         let dist = to.length();
         if dist <= 0.01 {
@@ -222,7 +265,7 @@ impl Line {
         }
         let dir = to / dist;
         let gap = dist - self.free();
-        let along = vel.dot(dir);
+        let along = (vel - self.pivot_moving()).dot(dir);
         if self.pushes() {
             let want = (gap * SEEK).clamp(-PUSH_MOST, PULL_MOST);
             return dir * ((want - along) * TAKE);
@@ -242,6 +285,35 @@ impl Line {
             vel += wish.with_y(0.0).clamp_length_max(1.0) * STEER * dt;
         }
         vel
+    }
+
+    /// What the line does to the thing it holds this tick (you `mass` kg at `vel`, the hand at
+    /// `hand`): the rest of the closing the line asks, at where it holds, as an impulse (N·s),
+    /// along its first stretch; on a thing the wand can lift all of it, taken `THING_TAKE` of
+    /// the way (an impulse off its middle moves that point more than its mass says). None on
+    /// the world.
+    pub fn tug(&self, hand: Vec3, vel: Vec3, mass: f32) -> Option<(BodyId, Vec3, Vec3)> {
+        let o = self.on?;
+        let c = self.closing(hand, vel);
+        let back = if o.yours > 0.0 {
+            // equal and opposite to what you got
+            -c * o.yours * mass
+        } else {
+            -c * (THING_TAKE / TAKE) * o.mass
+        };
+        let back = if self.nb > 0 {
+            (self.bends[0] - self.at).normalize_or_zero() * back.length()
+        } else {
+            back
+        };
+        Some((o.body, self.at, back))
+    }
+
+    /// Where it holds now, from the thing's pose in `world` if it holds one.
+    pub fn point(&self, world: &PhysicsWorld) -> Vec3 {
+        self.on
+            .and_then(|o| pose(world, o.body).map(|(p, r)| p + r * o.local))
+            .unwrap_or(self.at)
     }
 
     /// Where its first stretch starts looking for what comes between: off the face it holds.
@@ -362,9 +434,10 @@ impl Game {
         eye: Vec3,
         at: Vec3,
         look: Vec3,
+        kind: Kind,
     ) -> Option<Line> {
         let mut line = Line::new(eye, at, crate::BEAM_REACH);
-        line.kind = self.line_kind;
+        line.kind = kind;
         line.out = Vec3::from(hit.normal);
         self.anchors(hit, at, look).then_some(line)
     }
@@ -413,14 +486,51 @@ impl Game {
         // (a spring as stiff as `HEFT_SPRING` whatever it weighs, damped: the heavier, the
         // slower it follows and the lower it hangs, D-62)
         let damp = 2.0 * HEFT_DAMP * (HEFT_SPRING * mass).sqrt();
-        let up = ((HEFT_SPRING * gap.y - damp * point_vel.y) * DT).clamp(-most, most);
+        // (the wand's own spring, braced as it is for anything it holds: up and down first, so
+        // a truck on its side lifted by the top of its roof's side goes over onto its wheels;
+        // then, with what strength is left, toward you or away, while the thing is slow (its
+        // point under `SLOW` m/s) and you stand your ground (on it, under `PLANTED` m/s): the
+        // top of one whose underside faces you, pulled toward you, comes over too, and the top
+        // of one whose roof faces you, pushed away (the wheel out), D-62; the rigid beam pushes
+        // as it pulls, D-79)
         let you = self.players[k].vel;
+        let (you_at, on_ground) = self.players[k]
+            .character
+            .and_then(|c| self.world.character(c).ok())
+            .map_or((point, false), |c| {
+                (
+                    Vec3::from(c.position()),
+                    c.ground_state() == oxijolt::GroundState::OnGround,
+                )
+            });
+        let slow = point_vel.with_y(0.0).length() < SLOW
+            && on_ground
+            && you.with_y(0.0).length() < PLANTED;
+        let to_you = (you_at - point).with_y(0.0).normalize_or_zero();
+        let up = ((HEFT_SPRING * gap.y - damp * point_vel.y) * DT).clamp(-most, most);
+        let left = (most * most - up * up).max(0.0).sqrt();
+        let pull = if slow {
+            (HEFT_SPRING * gap.dot(to_you) - damp * point_vel.dot(to_you)) * DT
+        } else {
+            0.0
+        }
+        .clamp(-left, left);
+        // (the rest of sideways, and all of it once it runs off or you walk, you and it pull on
+        // each other by your masses: it drags you, you drag it)
         let shared = mass * PLAYER_MASS / (mass + PLAYER_MASS);
-        let side =
-            ((want - (point_vel - you)).with_y(0.0) * (TAKE * shared)).clamp_length_max(most);
+        let rel = (want - (point_vel - you)).with_y(0.0);
+        let rel = if slow {
+            rel - to_you * rel.dot(to_you)
+        } else {
+            rel
+        };
+        let side = (rel * (TAKE * shared)).clamp_length_max(most);
         if let Ok(mut bm) = self.world.body_mut(held) {
             bm.activate();
-            let _ = bm.add_impulse_at_point((side + Vec3::Y * up).into(), crate::v3(point));
+            let _ = bm.add_impulse_at_point(
+                (side + to_you * pull + Vec3::Y * up).into(),
+                crate::v3(point),
+            );
         }
         self.players[k].vel -= side / PLAYER_MASS;
     }
@@ -440,6 +550,196 @@ impl Game {
         })
     }
 
+    /// A test hook (D-62): `PLAY_TIPPED=cyber:90,dually:180` sets each named vehicle down
+    /// new on the open ground south of the car lot, rolled that many degrees about its length
+    /// (90 on its side, 180 on its roof), 10 m apart from (-15, 24) along +x, facing +z, one
+    /// second in.
+    pub(crate) fn tipped(&mut self) {
+        if self.tick != 60 {
+            return;
+        }
+        let Ok(v) = std::env::var("PLAY_TIPPED") else {
+            return;
+        };
+        for (i, item) in v.split(',').enumerate() {
+            let mut it = item.split(':').map(str::trim);
+            let (Some(model), Some(Ok(roll))) = (it.next(), it.next().map(str::parse::<f32>))
+            else {
+                eprintln!("play: PLAY_TIPPED is model:degrees,..., not {item:?}");
+                continue;
+            };
+            let (x, z) = (-15.0 + 10.0 * i as f32, 24.0);
+            let floor = self.floor_at(x, z, 3.0);
+            let q = glam::Quat::from_rotation_z(roll.to_radians());
+            let at = Vec3::new(x, floor + 1.8, z);
+            // (a beam car: its points turned about its middle)
+            if let Some(c) = self.beams.iter().position(|b| b.model == model) {
+                self.reset_beam(c, Vec3::new(x, floor + 0.02, z), 0.0);
+                let mid = self.beams[c].body.frame().0;
+                for n in self.beams[c].body.nodes.iter_mut() {
+                    n.x = at + q * (n.x - mid);
+                    n.v = Vec3::ZERO;
+                }
+                println!(
+                    "play: PLAY_TIPPED: the {model} at ({x:.0}, {z:.0}) rolled {roll} degrees"
+                );
+                continue;
+            }
+            let Some(slot) = self.vehs.iter().position(|v| v.model == model) else {
+                eprintln!("play: PLAY_TIPPED: no {model}");
+                continue;
+            };
+            let (m, group) = (self.vehs[slot].model, self.vehs[slot].group);
+            let Ok(mut file) = gmat::vehicle::load(&self.root.join(gmat::vehicle::model_path(m)))
+            else {
+                continue;
+            };
+            crate::tune(&mut file);
+            self.despawn_vehicle(slot);
+            let Ok(slot) = self.spawn_vehicle(
+                m,
+                file,
+                group,
+                Vec3::new(x, floor + 0.02, z),
+                0.0,
+                false,
+                None,
+            ) else {
+                continue;
+            };
+            let chassis = self.vehs[slot].built.chassis;
+            let Some((c, _)) = pose(&self.world, chassis) else {
+                continue;
+            };
+            let bodies: Vec<BodyId> = std::iter::once(chassis)
+                .chain(
+                    self.vehs[slot]
+                        .built
+                        .panels
+                        .iter()
+                        .filter(|p| p.weld.is_some())
+                        .map(|p| p.body),
+                )
+                .collect();
+            for b in bodies {
+                if let Some((p, r)) = pose(&self.world, b)
+                    && let Ok(mut body) = self.world.body_mut(b)
+                {
+                    let _ = body.set_position_and_rotation(
+                        crate::v3(at + q * (p - c)),
+                        (q * r).into(),
+                        oxijolt::Activation::Activate,
+                    );
+                    let _ = body.set_linear_velocity(oxijolt::Vec3::ZERO);
+                    let _ = body.set_angular_velocity(oxijolt::Vec3::ZERO);
+                }
+            }
+            println!("play: PLAY_TIPPED: the {m} at ({x:.0}, {z:.0}) rolled {roll} degrees");
+        }
+    }
+
+    /// Player `k` takes `body` by the point `caught`, `distance` m off: what it holds, how far,
+    /// and where in the thing's own frame.
+    pub(crate) fn hold_at(&mut self, k: usize, body: BodyId, caught: Vec3, distance: f32) {
+        let p = &mut self.players[k];
+        p.held = Some(body);
+        p.hold = distance.clamp(crate::BEAM_NEAR, crate::BEAM_REACH);
+        p.pinch = pose(&self.world, body).map_or(Vec3::ZERO, |(at, r)| r.inverse() * (caught - at));
+    }
+
+    /// The nearest wheel of a Jolt vehicle the ray from `from` along `ray` (its length the
+    /// reach) passes through (D-62: a wheel is a cast, not a body, so the world's rays miss
+    /// it): the vehicle's chassis and how far along. A wheel is its tyre's cylinder.
+    pub(crate) fn wheel_hit(&self, from: Vec3, ray: Vec3) -> Option<(BodyId, f32)> {
+        let reach = ray.length();
+        let dir = ray / reach.max(1e-6);
+        let mut best: Option<(BodyId, f32)> = None;
+        for v in &self.vehs {
+            let (r, hw) = (v.file.wheels.radius, v.file.wheels.width / 2.0);
+            for i in 0..v.file.wheel_count() {
+                let pose = match v.built.vehicle {
+                    gmat::vehicle::Ride::Car(id) => self
+                        .world
+                        .vehicle(id)
+                        .ok()
+                        .and_then(|w| w.wheel_world_transform(i as u32)),
+                    gmat::vehicle::Ride::Bike(id) => self
+                        .world
+                        .vehicle(id)
+                        .ok()
+                        .and_then(|w| w.wheel_world_transform(i as u32)),
+                };
+                let Some((at, q)) = pose else {
+                    continue;
+                };
+                let (at, q) = (Vec3::new(at.x, at.y, at.z), glam::Quat::from(q));
+                // the ray in the wheel's frame, its axle along y
+                let inv = q.inverse();
+                let (o, d) = (inv * (from - at), inv * dir);
+                let mut near = f32::INFINITY;
+                let a = d.x * d.x + d.z * d.z;
+                if a > 1e-9 {
+                    let b = o.x * d.x + o.z * d.z;
+                    let c = o.x * o.x + o.z * o.z - r * r;
+                    let disc = b * b - a * c;
+                    if disc >= 0.0 {
+                        for t in [(-b - disc.sqrt()) / a, (-b + disc.sqrt()) / a] {
+                            if t >= 0.0 && (o.y + t * d.y).abs() <= hw {
+                                near = near.min(t);
+                            }
+                        }
+                    }
+                }
+                if d.y.abs() > 1e-9 {
+                    for cap in [-hw, hw] {
+                        let t = (cap - o.y) / d.y;
+                        let (x, z) = (o.x + t * d.x, o.z + t * d.z);
+                        if t >= 0.0 && x * x + z * z <= r * r {
+                            near = near.min(t);
+                        }
+                    }
+                }
+                if near <= reach && best.is_none_or(|b| near < b.1) {
+                    best = Some((v.built.chassis, near));
+                }
+            }
+        }
+        best
+    }
+
+    /// A press of the wand that just missed a thing (D-62: a truck's outline as drawn stands a
+    /// little proud of what it is, its light bar, its mirrors): the nearest thing that moves
+    /// a ray within `NEAR_MISS` of the look meets (rings at half and all of it), and that
+    /// ray's way.
+    pub(crate) fn near_miss(
+        &self,
+        eye: Vec3,
+        look: Vec3,
+        reach: f32,
+    ) -> Option<(oxijolt::RayCastHit, Vec3)> {
+        let right = look.cross(Vec3::Y).normalize_or_zero();
+        let up = right.cross(look).normalize_or_zero();
+        let mut best: Option<(oxijolt::RayCastHit, Vec3)> = None;
+        for ring in [0.5, 1.0] {
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::TAU / 8.0;
+                let dir = (look + (right * a.cos() + up * a.sin()) * (NEAR_MISS * ring))
+                    .normalize_or_zero();
+                let ray = RayCast::new(crate::v3(eye), (dir * reach).into());
+                if let Ok(Some(h)) = self.world.cast_ray(&ray, &QueryFilter::new())
+                    && self
+                        .world
+                        .body(h.body)
+                        .is_ok_and(|b| b.motion_type() == oxijolt::MotionType::Dynamic)
+                    && best.as_ref().is_none_or(|b| h.distance < b.0.distance)
+                {
+                    best = Some((h, dir));
+                }
+            }
+        }
+        best
+    }
+
     /// Whether player `k` holds a thing too heavy to lift with the wand (D-62).
     pub(crate) fn holds_heavy(&self, k: usize) -> bool {
         let p = &self.players[k];
@@ -452,6 +752,25 @@ impl Game {
         let Some(mut line) = self.players[k].line else {
             return;
         };
+        // (on a thing, D-56: where it holds goes with it; gone, or put somewhere else, it
+        // lets go)
+        if let Some(on) = line.on {
+            let Some((pos, rot)) = pose(&self.world, on.body) else {
+                self.players[k].line = None;
+                return;
+            };
+            let at = pos + rot * on.local;
+            let moving = self.world.body(on.body).map_or(Vec3::ZERO, |b| {
+                Vec3::from(b.linear_velocity())
+                    + Vec3::from(b.angular_velocity()).cross(at - (pos + rot * on.com))
+            });
+            if (at - line.at - moving * DT).length() > JUMPED {
+                self.players[k].line = None;
+                return;
+            }
+            line.at = at;
+            line.moving = moving;
+        }
         if line.kind != Kind::Rod
             && let Some(c) = self.players[k]
                 .character
@@ -603,6 +922,7 @@ mod in_game {
     /// The button let go and the player set down at `feet`, standing still a half second.
     fn stand_at(g: &mut Game, feet: Vec3) {
         g.players[0].input.grab = false;
+        g.players[0].input.beam = false;
         let cid = g.players[0].character.expect("a character");
         g.world
             .character_mut(cid)
@@ -629,15 +949,33 @@ mod in_game {
         g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
     }
 
-    /// The left button let go a tick, then pressed looking at `yaw`, `pitch`: the line it
-    /// latched.
-    fn press(g: &mut Game, yaw: f32, pitch: f32) -> Option<Line> {
-        g.players[0].input.grab = false;
+    /// The wand's button for the line of `g.line_kind` (D-79: the rod is the right button's
+    /// rigid beam, a rope the left's) held or let go; held, the rigid beam's charge waited out.
+    fn button(g: &mut Game, on: bool) {
+        hold(g, on);
         g.step();
+        if on && g.line_kind == Kind::Rod {
+            for _ in 0..(crate::wand::CHARGE / DT).round() as usize {
+                g.step();
+            }
+        }
+    }
+
+    /// The same, set without stepping.
+    fn hold(g: &mut Game, on: bool) {
+        if g.line_kind == Kind::Rod {
+            g.players[0].input.beam = on;
+        } else {
+            g.players[0].input.grab = on;
+        }
+    }
+
+    /// The button let go a tick, then pressed looking at `yaw`, `pitch`: the line it latched.
+    fn press(g: &mut Game, yaw: f32, pitch: f32) -> Option<Line> {
+        button(g, false);
         g.players[0].input.yaw = yaw;
         g.players[0].input.pitch = pitch;
-        g.players[0].input.grab = true;
-        g.step();
+        button(g, true);
         g.players[0].line
     }
 
@@ -795,7 +1133,7 @@ mod in_game {
             Some((id, line.at)),
             "not sent"
         );
-        g.players[0].input.grab = false;
+        hold(&mut g, false);
         g.step();
         assert!(g.players[0].line.is_none(), "the line held a tick after");
         let snap = g.snapshot(true);
@@ -843,11 +1181,9 @@ mod in_game {
             kind,
         );
         let anchor = floor + Vec3::new(-8.0, 12.0, 2.3);
-        g.players[0].input.grab = false;
-        g.step();
+        button(&mut g, false);
         aim(&mut g, anchor);
-        g.players[0].input.grab = true;
-        g.step();
+        button(&mut g, true);
         let line = g.players[0].line.expect("a line to the wall");
         assert!(line.at.distance(anchor) < 0.05, "held at {}", line.at);
         // facing the wall: D pushes west (-x)
@@ -983,29 +1319,35 @@ mod in_game {
             g.step();
         }
         let at = pose(&g.world, body).expect("the crate").0;
-        g.players[0].input.grab = false;
+        // the rigid beam on the crate (D-79)
+        g.players[0].input.beam = false;
         g.step();
         aim(&mut g, at);
-        g.players[0].input.grab = true;
-        g.step();
+        g.players[0].input.beam = true;
+        for _ in 0..30 {
+            g.step();
+        }
         let (held, line) = (g.players[0].held == Some(body), g.players[0].line);
-        // holding it, the wall under the crosshair
+        // holding it, the wall under the crosshair and the left button pressed: no rope
         g.players[0].input.pitch = 0.3;
+        g.players[0].input.grab = true;
         let mut lined = false;
         for _ in 0..30 {
             g.step();
             lined |= g.players[0].line.is_some();
         }
         let still = g.players[0].held == Some(body);
-        // let go, the crate falls, and press at the wall over it
+        // let go, the crate falls, and the left pressed at the wall over it: the rope
         g.players[0].input.grab = false;
+        g.players[0].input.beam = false;
         for _ in 0..60 {
             g.step();
         }
+        g.line_kind = Kind::Rope;
         let yaw = g.players[0].input.yaw;
         let after = press(&mut g, yaw, 0.3);
         eprintln!(
-            "LINE a crate before a wall: taken {held}, a line {}; held and the wall looked at 0.5 s: a line {lined}, still held {still}; let go and pressed at the wall: a line {:?}",
+            "LINE a crate before a wall: the rigid beam took it {held}, a line {}; held and the left pressed at the wall 0.5 s: a line {lined}, still held {still}; let go and the left pressed at the wall: a rope {:?}",
             line.is_some(),
             after.map(|l| l.len)
         );
@@ -1057,17 +1399,19 @@ mod in_game {
         /// A press at `at` (let go a tick first): the line it latched, what the wand holds, and
         /// whether that is too heavy to lift.
         fn press_at(g: &mut Game, at: Vec3) -> (Option<super::Line>, Option<BodyId>, bool) {
-            g.players[0].input.grab = false;
+            g.players[0].input.beam = false;
             g.step();
             aim(g, at);
-            g.players[0].input.grab = true;
-            g.step();
+            g.players[0].input.beam = true;
+            for _ in 0..((crate::wand::CHARGE / DT).round() as usize + 1) {
+                g.step();
+            }
             let p = &g.players[0];
             (p.line, p.held, g.holds_heavy(0))
         }
 
         fn let_go(g: &mut Game) {
-            g.players[0].input.grab = false;
+            g.players[0].input.beam = false;
             for _ in 0..5 {
                 g.step();
             }
@@ -1437,23 +1781,31 @@ mod in_game {
 
         /// Newton's third law sideways: the dually standing in neutral, no brake, held by its
         /// tail and reeled in 10 notches over 0.67 s: how far it rolls toward you in 3 s,
-        /// against the same left alone, and how far you go toward it.
+        /// against the same left alone, and how far you go toward it. Held by the rigid beam
+        /// you stand your ground and it comes (D-62, D-79); on the rope you and it pull on each
+        /// other by your masses (D-56, D-79).
         #[test]
         fn you_and_a_heavy_thing_move_each_other() {
             let mut rolled = Vec::new();
-            for pull in [false, true] {
+            for how in ["alone", "rigid", "rope"] {
                 let (mut g, slot, tail) = truck_world("dually", 8.0);
                 g.set_gear(slot, 0);
                 let chassis = g.vehs[slot].built.chassis;
                 let z0 = pose(&g.world, chassis).expect("it").0.z;
-                if pull {
+                if how == "rigid" {
                     let (_, held, _) = press_at(&mut g, tail);
                     assert!(held.is_some());
+                }
+                if how == "rope" {
+                    aim(&mut g, tail);
+                    g.players[0].input.grab = true;
+                    g.step();
+                    assert!(g.players[0].line.is_some_and(|l| l.on.is_some()), "no rope");
                 }
                 let (mut fastest, mut you, mut quickest) = (0.0f32, 0.0f32, 0.0f32);
                 let f0 = feet(&g);
                 for t in 0..180 {
-                    if pull && t < 40 && t % 4 == 0 {
+                    if how != "alone" && t < 40 && t % 4 == 0 {
                         g.players[0].input.reel = -1.0;
                     }
                     g.players[1].input.f = 0.0;
@@ -1469,12 +1821,18 @@ mod in_game {
                 let z1 = pose(&g.world, chassis).expect("it").0.z;
                 rolled.push((z0 - z1, fastest, you, quickest));
             }
-            eprintln!(
-                "HEAVY moving each other: the dually in neutral held by its tail, 10 notches in: it rolled {:.3} m toward you in 3 s, at most {:.3} m/s (left alone {:.3} m); you went {:.2} m toward it, at most {:.2} m/s",
-                rolled[1].0, rolled[1].1, rolled[0].0, rolled[1].2, rolled[1].3
-            );
+            for (i, how) in [(1, "the rigid beam"), (2, "the rope")] {
+                eprintln!(
+                    "HEAVY moving each other: the dually in neutral held by its tail by {how}, 10 notches in: it rolled {:.3} m toward you in 3 s, at most {:.3} m/s (left alone {:.3} m); you went {:.2} m toward it, at most {:.2} m/s",
+                    rolled[i].0, rolled[i].1, rolled[0].0, rolled[i].2, rolled[i].3
+                );
+            }
             assert!(rolled[1].0 > rolled[0].0 + 0.01, "the truck felt nothing");
-            assert!(rolled[1].2 > rolled[1].0, "you moved less than it");
+            assert!(rolled[2].0 > rolled[0].0 + 0.01, "the truck felt nothing");
+            assert!(
+                rolled[2].2 > rolled[2].0,
+                "on the rope, you moved less than it"
+            );
         }
 
         /// The hold on a heavy thing lets go as any hold does: the button, another tool, a car;
@@ -1491,7 +1849,7 @@ mod in_game {
             // the button
             let t = tail_now(&g);
             press_at(&mut g, t);
-            g.players[0].input.grab = false;
+            g.players[0].input.beam = false;
             g.step();
             gone.push(("the button let go", g.players[0].held.is_none()));
             // another tool
@@ -1616,11 +1974,20 @@ mod in_game {
 
         /// `model` laid at the open spot rolled `roll` degrees (90 on its side, 180 upside
         /// down) and left 3 s; then up to `tries` times, while it does not stand: you 4 m off
-        /// its high side (the side its roof faces, or upside down its right), a press at the
-        /// point of that side a level look from there meets `grab` of the way up it (0 its
-        /// lowest, 1 its highest), the view
-        /// raised 0.4 rad a second for 1.5 s, held 4.5 s more, and let go.
-        fn right(model: &str, roll: f32, tries: usize, grab: f32) -> Vec<Righting> {
+        /// the side its roof faces (`roof`, upside down its right) or the other, the rigid beam
+        /// (D-79) charged at the point of that side a level look from there meets `grab` of
+        /// the way up it (0 its lowest, 1 its highest), the view turned up `rate` rad a second
+        /// (down if less than 0) and the wheel `reel` notches (out if more than 0) over 1.5 s,
+        /// held 4.5 s more, and let go.
+        fn right(
+            model: &str,
+            roll: f32,
+            tries: usize,
+            grab: f32,
+            roof: bool,
+            rate: f32,
+            reel: f32,
+        ) -> Vec<Righting> {
             let (mut g, floor) = wand_world(&[]);
             let slot = place(&mut g, model, floor + Vec3::new(0.0, 0.02, 30.0), 0.0);
             for _ in 0..30 {
@@ -1651,7 +2018,7 @@ mod in_game {
                 }
                 let on_side = (r * Vec3::Y).y > -0.5;
                 let side = if on_side { r * Vec3::Y } else { r * Vec3::X };
-                let side = side.with_y(0.0).normalize_or_zero();
+                let side = side.with_y(0.0).normalize_or_zero() * if roof { 1.0 } else { -1.0 };
                 let mid = middle(&g, slot);
                 // its top over its high side
                 let ray = oxijolt::RayCast::new(
@@ -1733,7 +2100,10 @@ mod in_game {
                 let mut on = 0;
                 for t in 0..360 {
                     if t < 90 {
-                        g.players[0].input.pitch += 0.4 * DT;
+                        g.players[0].input.pitch += rate * DT;
+                    }
+                    if t < 90 && t % 12 == 0 && (t / 12) < reel.abs() as usize {
+                        g.players[0].input.reel = reel.signum();
                     }
                     g.step();
                     let (c, r) = pose(&g.world, chassis).expect("it");
@@ -1767,31 +2137,78 @@ mod in_game {
             all
         }
 
+        /// The rigid beam (D-79) on a truck on its side: from its roof's side looking up (the
+        /// owner's "aim at the top, hold, look up"), reeled out and looking down; from its
+        /// underside's reeled in (the owner's "grab the part sticking up and pull it back") and
+        /// looking up. Upside down, one lift from its left.
         #[test]
-        fn righting_a_truck_on_its_side() {
+        fn righting_with_the_rigid_beam() {
             let mut all = Vec::new();
             for model in ["cyber", "dually"] {
-                let r = right(model, 90.0, 1, 0.9);
-                eprintln!("HEAVY righting the {model} from its side: {r:?}");
-                all.extend(r);
-            }
-            assert!(
-                all.iter().all(|r| r.stood.is_some() && r.up_after > 0.9),
-                "not righted"
-            );
-            assert!(all.iter().all(|r| r.rose < 2.0), "it flew");
-        }
-
-        #[test]
-        fn righting_a_truck_upside_down() {
-            for model in ["cyber", "dually"] {
-                for grab in [0.5, 0.75, 0.95] {
-                    let r = right(model, 180.0, 3, grab);
-                    eprintln!(
-                        "HEAVY righting the {model} from upside down, held {grab} of the way up its side: {r:?}"
-                    );
+                for (roll, roof, rate, reel, how) in [
+                    (
+                        90.0,
+                        true,
+                        0.4,
+                        0.0,
+                        "on its side, from its roof's side looking up",
+                    ),
+                    (
+                        90.0,
+                        true,
+                        0.0,
+                        6.0,
+                        "on its side, from its roof's side reeled out 6",
+                    ),
+                    (
+                        90.0,
+                        true,
+                        -1.0,
+                        0.0,
+                        "on its side, from its roof's side looking down",
+                    ),
+                    (
+                        90.0,
+                        false,
+                        0.0,
+                        -6.0,
+                        "on its side, from its underside reeled in 6",
+                    ),
+                    (
+                        90.0,
+                        false,
+                        1.0,
+                        0.0,
+                        "on its side, from its underside looking up",
+                    ),
+                    (
+                        180.0,
+                        false,
+                        1.0,
+                        0.0,
+                        "upside down, from its left looking up",
+                    ),
+                ] {
+                    let r = right(model, roll, 1, 0.9, roof, rate, reel);
+                    eprintln!("RIGID righting the {model} {how}: {r:?}");
+                    all.push((model, how, r));
                 }
             }
+            let up = |model: &str, how: &str| {
+                all.iter()
+                    .find(|(m, h, _)| *m == model && h.contains(how))
+                    .and_then(|(_, _, r)| r.last())
+                    .map_or(1.0, |r| r.up_after)
+            };
+            for model in ["cyber", "dually"] {
+                assert!(up(model, "roof's side looking up") > 0.9, "the {model}");
+                assert!(up(model, "reeled out") > 0.9, "the {model}");
+                assert!(up(model, "upside down") > -0.5, "the {model} upside down");
+            }
+            assert!(
+                all.iter().flat_map(|(_, _, r)| r).all(|r| r.rose < 2.0),
+                "it flew"
+            );
         }
 
         /// `model`, under the wand's lift, held by the middle of its side 6 m off, the view raised
@@ -1843,8 +2260,10 @@ mod in_game {
             g.players[0].input.yaw = (-d.x).atan2(-d.z);
             g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
             g.step();
-            g.players[0].input.grab = true;
-            g.step();
+            g.players[0].input.beam = true;
+            for _ in 0..((crate::wand::CHARGE / DT).round() as usize + 1) {
+                g.step();
+            }
             let point = |g: &Game| -> Option<Vec3> {
                 if let Some((c, grip)) = g.players[0].grip.clone() {
                     return Some(g.beams[c].body.grip_at(&grip).0);
@@ -2034,6 +2453,71 @@ mod in_game {
             );
         }
 
+        /// A crate held by the wand by a corner (D-62: the wand holds the point it caught), the
+        /// view raised 0.35 rad over 0.5 s, then held 3 s: how far its middle hangs under the
+        /// corner at the end (m, 0.87 is straight under a 1 m crate's corner), its fastest turn
+        /// in the last second (degrees a second), and how fast a click's fling sends it.
+        #[test]
+        fn a_crate_held_by_a_corner() {
+            let (mut g, floor) = wand_world(&[]);
+            let i = g
+                .objs
+                .iter()
+                .position(|o| o.alive && o.mat == "wood")
+                .expect("a crate");
+            let body = g.objs[i].body.expect("its body");
+            if let Ok(mut b) = g.world.body_mut(body) {
+                let _ = b.set_position(
+                    v3(floor + Vec3::new(0.0, 0.52, 5.0)),
+                    oxijolt::Activation::Activate,
+                );
+            }
+            for _ in 0..60 {
+                g.step();
+            }
+            let (c, r) = pose(&g.world, body).expect("the crate");
+            // its top corner nearest you
+            let corner = c + r * Vec3::new(0.45, 0.45, -0.45);
+            let (_, held, _) = press_at(&mut g, corner);
+            assert_eq!(held, Some(body), "not held");
+            let (mut spin, mut hang) = (0.0f32, 0.0f32);
+            for t in 0..210 {
+                if t < 30 {
+                    g.players[0].input.pitch += 0.35 / 30.0;
+                }
+                g.step();
+                let b = g.world.body(body).expect("it");
+                if t >= 150 {
+                    spin = spin.max(Vec3::from(b.angular_velocity()).length().to_degrees());
+                }
+                let (p, r) = pose(&g.world, body).expect("it");
+                let held_at = p + r * g.players[0].pinch;
+                hang = held_at.y - p.y;
+                if t % 30 == 0 && std::env::var("CRATE_DEBUG").is_ok() {
+                    eprintln!(
+                        "CRATE t {t} p {p} up {} pinch {} held {:?} w {}",
+                        r * Vec3::Y,
+                        g.players[0].pinch,
+                        g.players[0].held,
+                        Vec3::from(b.angular_velocity())
+                    );
+                }
+            }
+            g.players[0].input.throws += 1;
+            g.players[0].input.charge = 0.0;
+            g.step();
+            for _ in 0..3 {
+                g.step();
+            }
+            let fling = g
+                .world
+                .body(body)
+                .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+            eprintln!(
+                "HEAVY a crate held by its corner: its middle {hang:.2} m under the corner after 3 s, turning at most {spin:.1} degrees a second in the last second; a click flung it at {fling:.1} m/s"
+            );
+        }
+
         /// The spider (2,000 kg) held by its body, the view raised 0.4 rad a second for 1.5 s,
         /// held 3 s more: how high its body went.
         #[test]
@@ -2116,7 +2600,7 @@ mod in_game {
                 p.input.yaw = (-d.x).atan2(-d.z);
                 p.input.pitch = 0.0;
                 p.input.f = 1.0;
-                p.input.grab = true;
+                super::hold(g, true);
                 g.step();
                 each(g);
             }
@@ -2161,11 +2645,9 @@ mod in_game {
                 kind,
             );
             let anchor = floor + Vec3::new(4.0, HEIGHT - 0.18, 2.0);
-            g.players[0].input.grab = false;
-            g.step();
+            super::button(&mut g, false);
             aim(&mut g, anchor);
-            g.players[0].input.grab = true;
-            g.step();
+            super::button(&mut g, true);
             let line = g.players[0].line.expect("a line on the face");
             assert!(line.at.distance(anchor) < 0.05, "held at {}", line.at);
             if let Some(l) = g.players[0].line.as_mut() {

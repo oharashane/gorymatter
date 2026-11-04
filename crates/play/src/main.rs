@@ -22,6 +22,7 @@ mod shop;
 mod spider;
 mod stats;
 mod stuck;
+mod wand;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
@@ -167,7 +168,9 @@ const FLING_MOST: f32 = 8000.0;
 const WAND_REACH: f32 = 2.5;
 /// The beam's servo: it lets go of what is more than `BEAM_SNAG` m past the hold point, pulls
 /// the point it caught toward the hold point at `BEAM_GAIN` per second of the gap and at most
-/// `BEAM_FASTEST` m/s, and leaves what it holds `BEAM_SPIN_KEEP` of its spin each tick.
+/// `BEAM_FASTEST` m/s, its weight carried at that point so it turns about it, and leaves it
+/// `BEAM_SPIN_KEEP` of its spin each tick (D-62: until then of the spin it had before the pull,
+/// which undid any turn the pull gave it and held it the way it was).
 const BEAM_SNAG: f32 = 6.0;
 const BEAM_GAIN: f32 = 8.0;
 const BEAM_FASTEST: f32 = 25.0;
@@ -462,6 +465,9 @@ struct Input {
     /// (D-28: held, it charges a bigger fling).
     #[serde(default)]
     charge: f32,
+    /// The right button held with the gravity wand: its rigid beam (D-79).
+    #[serde(default)]
+    beam: bool,
     /// Presses of L: a police car's siren on or off, while you drive it (D-29).
     #[serde(default)]
     siren: u32,
@@ -795,6 +801,12 @@ struct Player {
     /// (a line is latched only by a press).
     line: Option<grapple::Line>,
     grab_was: bool,
+    /// The gravity wand's rigid beam (D-79): when the right button went down (it locks
+    /// `wand::CHARGE` s on), whether what it holds is its, and that thing's turn against your
+    /// view as it locked.
+    beam_from: Option<u64>,
+    rigid: bool,
+    turn: Quat,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -4114,6 +4126,9 @@ impl Game {
             room: [1.0, 1.0],
             line: None,
             grab_was: false,
+            beam_from: None,
+            rigid: false,
+            turn: Quat::IDENTITY,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -4371,6 +4386,7 @@ impl Game {
         }
         self.impacts();
         self.props();
+        self.tipped();
         self.pose_puppets();
         if self.tick % 6 == 0 {
             for slot in 0..self.vehs.len() {
@@ -4396,8 +4412,13 @@ impl Game {
         let Ok(c) = self.world.character(cid) else {
             return;
         };
-        // (the button let go or another tool taken: the wand's line lets go before it pulls)
-        if !p.input.grab || (p.input.slot != 0 && p.input.slot != p.slot) {
+        // (its button let go, the left's rope or the right's rod (D-79), or another tool taken:
+        // the wand's line lets go before it pulls)
+        let button = match p.line.map(|l| l.kind) {
+            Some(grapple::Kind::Rod) => p.input.beam,
+            _ => p.input.grab,
+        };
+        if !button || (p.input.slot != 0 && p.input.slot != p.slot) {
             p.line = None;
         }
         // (a wall, or a face too steep to stand on, is not ground: Jolt's steep ground holds
@@ -4501,16 +4522,25 @@ impl Game {
         }
         p.jumps = input.jump;
         // the gravity wand's line (D-50): the wheel reels it as it reels a held thing; a rod
-        // from your hand, and the keys steer a little in the air
+        // from your hand, and the keys steer a little in the air; on a thing, what pulls you
+        // pulls it back, and a thing the wand can lift it pulls alone (D-56, D-79)
+        let mut tug = None;
         if let Some(mut line) = p.line {
             line.reel(std::mem::take(&mut p.input.reel) * BEAM_REEL, BEAM_REACH);
             p.line = line.holds(hand, vel, BEAM_SNAG).then_some(line);
             if p.line.is_some() {
+                tug = line.tug(hand, vel, PLAYER_MASS);
                 vel = line.pull(hand, vel, way, !supported, DT);
             }
         }
         if let Ok(mut cm) = self.world.character_mut(cid) {
             let _ = cm.set_linear_velocity(vel.into());
+        }
+        if let Some((body, at, impulse)) = tug
+            && let Ok(mut b) = self.world.body_mut(body)
+        {
+            b.activate();
+            let _ = b.add_impulse_at_point(impulse.into(), v3(at));
         }
         let _ = self.world.update_character(
             cid,
@@ -4852,6 +4882,8 @@ impl Game {
             p.grip = None;
             p.let_go = None;
             p.line = None;
+            p.rigid = false;
+            p.beam_from = None;
             p.reload_at = 0;
             p.arms.pump_at = 0;
             p.arms.loading = false;
@@ -4908,6 +4940,11 @@ impl Game {
         self.players[k].ext = 0.0;
         self.players[k].blade = None;
         let beam = self.players[k].wand == Some(Tool::Beam);
+        // (the gravity wand: the rope on the left button, the rigid beam on the right, D-79)
+        if beam {
+            self.wand(k, eye, look, pressed);
+            return;
+        }
         let (reach, most) = if beam {
             (BEAM_REACH, BEAM_MOST)
         } else {
@@ -5040,16 +5077,11 @@ impl Game {
                 let light = dynamic && self.lift_mass(body) <= most;
                 // (too heavy to lift, the wand's press holds it all the same, D-62)
                 if light || (dynamic && beam && pressed) {
-                    self.players[k].held = Some(body);
-                    self.players[k].hold = hit.distance.clamp(BEAM_NEAR, BEAM_REACH);
-                    // where it caught, in the thing's own frame
-                    let caught = eye + look * hit.distance;
-                    self.players[k].pinch = pose(&self.world, body)
-                        .map_or(Vec3::ZERO, |(p, r)| r.inverse() * (caught - p));
+                    self.hold_at(k, body, eye + look * hit.distance, hit.distance);
                 } else if beam && pressed {
                     // nothing to take, the world itself: the wand's line (D-50)
                     let at = eye + look * hit.distance;
-                    if let Some(line) = self.line_to(&hit, eye, at, look) {
+                    if let Some(line) = self.line_to(&hit, eye, at, look, self.line_kind) {
                         self.players[k].line = Some(line);
                         let id = self.players[k].id;
                         self.event("grapple", line.at, json!({"by": id}));
@@ -5108,13 +5140,22 @@ impl Game {
             let point = pos + r;
             let point_vel = vel + spin.cross(r);
             let want = ((target - point) * gain).clamp_length_max(fastest);
-            let impulse = ((want - point_vel) * mass + Vec3::Y * GRAVITY * mass * DT)
-                .clamp_length_max(force * DT);
+            // (D-62: by the point it caught, the thing free to turn about it: the point's
+            // speed set by moving the whole thing, as before, but its weight carried at that
+            // point, so it hangs from it and turns as its weight turns it)
+            let carry = (want - point_vel) * mass;
+            let weight = Vec3::Y * GRAVITY * mass * DT;
+            let most = force * DT;
+            let k = ((carry + weight).length() / most).max(1.0);
             if let Ok(mut bm) = self.world.body_mut(held) {
                 bm.activate();
-                let _ =
-                    bm.add_impulse_at_point(impulse.into(), RVec3::new(point.x, point.y, point.z));
-                let _ = bm.set_angular_velocity((spin * BEAM_SPIN_KEEP).into());
+                let _ = bm.add_impulse((carry / k).into());
+                let _ = bm.add_impulse_at_point(
+                    (weight / k).into(),
+                    RVec3::new(point.x, point.y, point.z),
+                );
+                let w = Vec3::from(bm.angular_velocity());
+                let _ = bm.set_angular_velocity((w * BEAM_SPIN_KEEP).into());
             }
             return;
         }
@@ -5741,6 +5782,12 @@ impl Game {
             self.players[k].held = Some(bodies[0]);
             self.players[k].hold = 1.8;
             self.players[k].pinch = Vec3::ZERO;
+            // (in the rigid beam as it comes out, kept while the right button is down, D-79)
+            self.players[k].rigid = true;
+            if let Some((_, rot)) = pose(&self.world, bodies[0]) {
+                let i = self.players[k].input;
+                self.players[k].turn = wand::view(i.yaw, i.pitch.clamp(-1.5, 1.5)).inverse() * rot;
+            }
         }
         self.send_inventory(k, at);
     }
@@ -6823,7 +6870,7 @@ impl Game {
             .players
             .iter()
             .filter(|p| p.mode == Mode::Walk)
-            .filter_map(|p| p.line.map(|l| (p.id, l.at)))
+            .filter_map(|p| p.line.map(|l| (p.id, l.point(&self.world))))
             .take(255)
             .collect();
         out.push(lines.len() as u8);
@@ -12007,8 +12054,9 @@ mod tests {
             Some(_) => c0 + Vec3::Y * 0.1,
         };
         aim_at(&mut g, aim);
-        g.players[0].input.grab = true;
-        for _ in 0..10 {
+        // (the rigid beam, its charge waited out, D-79)
+        g.players[0].input.beam = true;
+        for _ in 0..35 {
             g.step();
         }
         let held = match car {
@@ -12663,8 +12711,8 @@ mod tests {
             g.step();
         }
         g.events.clear();
-        g.players[0].input.grab = true;
-        for _ in 0..30 {
+        g.players[0].input.beam = true;
+        for _ in 0..40 {
             let at = pose(&g.world, body).unwrap().0;
             aim_at(&mut g, at);
             g.step();
@@ -14073,8 +14121,8 @@ mod tests {
         let p = &mut g.players[0];
         p.input.yaw = (-to.x).atan2(-to.z);
         p.input.pitch = to.y.atan2(to.with_y(0.0).length());
-        p.input.grab = true;
-        for _ in 0..10 {
+        p.input.beam = true;
+        for _ in 0..35 {
             g.step();
         }
         let held = g.players[0].held;
@@ -14280,6 +14328,13 @@ mod tests {
     /// A crate caught by the gravity wand 4 m off and flung with the fling charged `charge`
     /// (0 a click, 1 held the whole charge): its speed just after (m/s).
     fn fling(charge: f32) -> f32 {
+        fling_by(charge, false)
+    }
+
+    /// The crate 4 m off flung: held by the rigid beam (D-79) and a left click charged
+    /// `charge`, or (`rope`) on the left button's rope and a right click (the page sends both
+    /// as a throw). Its speed just after (m/s).
+    fn fling_by(charge: f32, rope: bool) -> f32 {
         let mut g = face_to_face(40.0);
         g.players[0].wand = Some(Tool::Beam);
         g.players[0].slot = 3;
@@ -14299,13 +14354,17 @@ mod tests {
         for _ in 0..5 {
             g.step();
         }
-        g.players[0].input.grab = true;
-        for _ in 0..20 {
+        if rope {
+            g.players[0].input.grab = true;
+        } else {
+            g.players[0].input.beam = true;
+        }
+        for _ in 0..40 {
             aim_at(&mut g, crate_at);
             g.step();
         }
         assert!(
-            g.players[0].held.is_some(),
+            g.players[0].held.is_some() || g.players[0].line.is_some_and(|l| l.on.is_some()),
             "the beam did not take the crate"
         );
         g.players[0].input.charge = charge;
@@ -14354,8 +14413,12 @@ mod tests {
     #[test]
     fn the_gravity_wand_flings_harder_charged() {
         let (click, held) = (fling(0.0), fling(1.0));
-        eprintln!("FLING: a click {click:.1} m/s, the whole charge {held:.1} m/s");
+        let rope = fling_by(0.0, true);
+        eprintln!(
+            "FLING: the rigid beam's, a click {click:.1} m/s, the whole charge {held:.1} m/s; the rope's (a right click) {rope:.1} m/s"
+        );
         assert!(held > click * 2.0);
+        assert!(rope > click * 0.8, "the rope's fling");
     }
 
     #[test]
@@ -14380,8 +14443,8 @@ mod tests {
             g.step();
         }
         aim_at(&mut g, crate_at);
-        g.players[0].input.grab = true;
-        for _ in 0..20 {
+        g.players[0].input.beam = true;
+        for _ in 0..40 {
             aim_at(&mut g, crate_at);
             g.step();
         }
@@ -15130,8 +15193,8 @@ mod tests {
     /// The gravity wand takes `body` and lifts it to 1.4 m, the look moving 2 cm a tick (as a
     /// hand does, not in one jump), over `ticks`.
     fn take_and_lift(g: &mut Game, body: BodyId, half: Vec3, low: &mut Low, ticks: u32) {
-        g.players[0].input.grab = true;
-        for _ in 0..10 {
+        g.players[0].input.beam = true;
+        for _ in 0..35 {
             let at = pose(&g.world, body).unwrap().0;
             aim_at(g, at);
             g.step();
@@ -15205,7 +15268,7 @@ mod tests {
         all += low.under;
         // let go
         let mut low = Low::default();
-        g.players[0].input.grab = false;
+        g.players[0].input.beam = false;
         for _ in 0..60 {
             g.step();
             low.see(&g, body, half);
@@ -15217,7 +15280,7 @@ mod tests {
             let mut low = Low::default();
             let at = pose(&g.world, body).unwrap().0;
             stand_west_of(&mut g, at, 3.0);
-            g.players[0].input.grab = false;
+            g.players[0].input.beam = false;
             g.step();
             take_and_lift(&mut g, body, half, &mut low, 70);
             let at = pose(&g.world, body).unwrap().0;
@@ -15235,14 +15298,14 @@ mod tests {
         // put away: the wand keeps no pistol
         let at = pose(&g.world, body).unwrap().0;
         stand_west_of(&mut g, at, 3.0);
-        g.players[0].input.grab = false;
+        g.players[0].input.beam = false;
         g.step();
         let mut low = Low::default();
         take_and_lift(&mut g, body, half, &mut low, 30);
         g.players[0].input.stows += 1;
         g.step();
         assert!(g.players[0].inventory.is_empty() && !g.guns.is_empty());
-        g.players[0].input.grab = false;
+        g.players[0].input.beam = false;
         for _ in 0..60 {
             g.step();
             low.see(&g, body, half);
@@ -15281,15 +15344,15 @@ mod tests {
             for _ in 0..10 {
                 g.step();
             }
-            g.players[0].input.grab = true;
-            for _ in 0..10 {
+            g.players[0].input.beam = true;
+            for _ in 0..35 {
                 aim_at(&mut g, crate_at);
                 g.step();
             }
             g.players[0].input.stows += 1;
             g.step();
             assert_eq!(g.players[0].inventory.len(), 1, "put away");
-            g.players[0].input.grab = wand;
+            g.players[0].input.beam = wand;
             if !wand {
                 g.players[0].input.slot = 1;
             }
@@ -15312,7 +15375,7 @@ mod tests {
                 g.step();
                 low.see(&g, body, half);
             }
-            g.players[0].input.grab = false;
+            g.players[0].input.beam = false;
             for _ in 0..60 {
                 g.step();
                 low.see(&g, body, half);
