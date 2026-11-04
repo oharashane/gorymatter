@@ -710,7 +710,7 @@ mod tests {
     }
 
     /// D-82: a round from the passenger seat straight ahead goes out through the windscreen
-    /// without meeting it or anything of the car, the driver beside you included.
+    /// without meeting it or anything of the car; across, the driver beside you takes it (D-84).
     #[test]
     fn a_passengers_round_leaves_the_car() {
         let (mut g, car) = two_aboard("sedan");
@@ -767,7 +767,14 @@ mod tests {
             across.distance(eye)
         );
         assert!(ahead.distance(eye) > 3.0, "out of the car ahead");
-        assert!(across.distance(eye) > 2.0, "out of the car across it");
+        // (D-84, no one is safe: across, the driver takes it, killed or injured by where)
+        let struck = matches!(g.players[0].mode, Mode::Dead { .. }) || g.injured(0);
+        println!(
+            "SHOTGUN (D-84) the driver across: dead {}, injured {}",
+            matches!(g.players[0].mode, Mode::Dead { .. }),
+            g.injured(0)
+        );
+        assert!(struck, "the driver struck across the car");
         assert!(glass, "its windscreen untouched");
     }
 
@@ -876,19 +883,21 @@ mod tests {
         assert!(lit > 200, "the blade was out");
     }
 
-    /// D-82 with D-77: from the passenger seat your rounds strike a player outside the car and
-    /// never its driver beside you.
+    /// D-82 with D-84: from the passenger seat your rounds strike a player outside the car, and
+    /// its driver beside you too (no one is safe).
     #[test]
-    fn a_passenger_shoots_a_player_outside_and_not_the_driver() {
+    fn a_passenger_shoots_a_player_outside_and_the_driver() {
         let (mut g, car) = two_aboard("sedan");
         let Car::Jolt(slot) = car else { unreachable!() };
         let (tx, rx) = mpsc::channel();
         std::mem::forget(rx);
         g.join(tx);
-        let (p, r) = g.car_pose(car).unwrap();
-        put(&mut g, 2, p + r * Vec3::new(-7.0, 0.0, 0.0));
         press_e(&mut g, 1);
         assert_eq!(g.riding(1), Some(car));
+        // (outside on the passenger's side: on the driver's, the driver is in the way, D-84)
+        let (p, r) = g.car_pose(car).unwrap();
+        let side = (g.rider_seat(1).unwrap().0 - p).dot(r * Vec3::X).signum();
+        put(&mut g, 2, p + r * Vec3::new(7.0 * side, 0.0, 0.0));
         g.players[1].gun = Some(crate::guns::Gun::full(crate::guns::Kind::Rifle));
         g.players[1].slot = 1;
         g.players[1].input.slot = 1;
@@ -912,80 +921,66 @@ mod tests {
                 g.step();
             }
         };
-        let hurt = |g: &Game, k: usize| {
-            let id = g.players[k].id;
-            g.pvp.get(&id).map_or(0.0, |h| h.hurt)
-        };
-        // at the driver's head, twice
-        for _ in 0..2 {
-            let seat = g.vehs[slot].seat.as_ref().map(|s| g.body_at(s.body));
-            shoot(&mut g, seat.expect("the driver seated") + Vec3::Y * 0.4);
-        }
-        let driver = (hurt(&g, 0), g.players[0].mode == Mode::Drive { veh: slot });
-        // at the player outside, at the chest, until dead (two rifle rounds kill, D-77)
-        let mut shots = 0;
-        while shots < 4 && !matches!(g.players[2].mode, Mode::Dead { .. }) {
-            let chest = feet(&g, 2) + Vec3::Y * 1.2;
-            shoot(&mut g, chest);
-            shots += 1;
-        }
+        // (D-84: no one is safe) at the player outside, at the head: one rifle round kills (from
+        // their side, an arm would take one at the chest)
+        let head = g.players[2].stride.pose.as_ref().expect("a pose")[h::HEAD].0;
+        shoot(&mut g, head);
         let outside = matches!(g.players[2].mode, Mode::Dead { .. });
+        // and at the driver's head, from beside him
+        let seat = g.vehs[slot].seat.as_ref().map(|s| g.body_at(s.body));
+        shoot(&mut g, seat.expect("the driver seated") + Vec3::Y * 0.6);
+        let driver = matches!(g.players[0].mode, Mode::Dead { .. });
+        let board = g.stats.board(&[]);
         println!(
-            "SHOTGUN pvp: two rifle rounds at the driver's head from the passenger seat: his hurt {:.0} N·s, still driving {}; at a player 7 m outside: dead {outside} after {shots} rounds",
-            driver.0, driver.1
+            "SHOTGUN pvp: a rifle round from the passenger seat at the head of a player 7 m outside: dead {outside}; one at the driver's head beside: dead {driver}; deaths {:?}",
+            board
+                .iter()
+                .map(|r| (r.0.clone(), r.1.gun))
+                .collect::<Vec<_>>()
         );
-        assert!(driver.0 == 0.0 && driver.1, "the driver untouched");
-        assert!(outside, "the player outside shot dead");
+        assert!(outside && driver, "both shot dead");
     }
 
-    /// D-83 with D-82: from the passenger seat, the lit blade swung back and forth across the
-    /// driver and three zaps at his head never hurt him.
+    /// D-84 with D-82 (no one is safe): from the passenger seat, the lit blade swung across the
+    /// driver cuts him (he dies), and nobody else is struck.
     #[test]
-    fn a_rider_cannot_cut_or_zap_the_driver() {
+    fn a_rider_cuts_the_driver() {
         let (mut g, car) = two_aboard("sedan");
-        let Car::Jolt(slot) = car else { unreachable!() };
         press_e(&mut g, 1);
         assert_eq!(g.riding(1), Some(car));
         g.players[1].input.slot = 2;
         for _ in 0..20 {
             g.step();
         }
-        let (p, r) = g.car_pose(car).unwrap();
+        let (_, r) = g.car_pose(car).unwrap();
+        let chest = g.players[0].stride.pose.as_ref().expect("seated")[h::CHEST].0;
         g.players[1].input.grab = true;
-        let (mut hits, mut lit) = (0, 0);
+        let (mut hits, mut zone, mut at) = (0, None, None);
         for i in 0..240 {
-            // (back and forth across the driver's seat, about 1.3 s each way)
+            // (back and forth across the driver's chest, about 1.3 s each way)
             let s = ((i as f32) / 25.0).sin();
-            look(&mut g, 1, p + r * Vec3::new(1.2 * s, 0.4, 0.3));
+            look(&mut g, 1, chest + r * Vec3::new(0.8 * s, 0.0, 0.0));
             g.events.clear();
             g.step();
-            hits += g.events.iter().filter(|e| e["k"] == "blade_hit").count();
-            lit += g.players[1].blade.is_some() as u32;
-        }
-        g.players[1].input.grab = false;
-        let mut zapped = 0;
-        for _ in 0..3 {
-            let seat = g.vehs[slot].seat.as_ref().map(|s| g.body_at(s.body));
-            look(&mut g, 1, seat.expect("the driver seated") + Vec3::Y * 0.4);
-            for _ in 0..crate::saber::ZAP_EVERY {
-                g.step();
+            if let Some(e) = g.events.iter().find(|e| e["k"] == "blade_hit") {
+                hits += 1;
+                zone = e["zone"].as_str().map(str::to_string);
+                at.get_or_insert(i);
             }
-            g.events.clear();
-            g.players[1].input.throws += 1;
-            g.step();
-            zapped += g.events.iter().filter(|e| e["k"] == "zap").count();
+            if matches!(g.players[0].mode, Mode::Dead { .. }) {
+                break;
+            }
         }
-        let id = g.players[0].id;
-        let hurt = g.pvp.get(&id).map_or(0.0, |h| h.hurt);
-        let driving = g.players[0].mode == Mode::Drive { veh: slot };
+        let dead = matches!(g.players[0].mode, Mode::Dead { .. });
         println!(
-            "SHOTGUN saber: the blade out {lit} of 240 ticks swung across the driver, strokes on him {hits}; {zapped} zaps at his head; his hurt {hurt:.0} N·s, still driving {driving}"
+            "SHOTGUN saber: the blade swung across the driver from the passenger seat: strokes {hits}, the first at tick {at:?} in his {zone:?}; dead {dead}; the rider alive {}",
+            !matches!(g.players[1].mode, Mode::Dead { .. })
         );
+        assert!(hits >= 1 && dead);
         assert!(
-            lit > 200 && zapped == 3,
-            "the blade was out and the zaps went"
+            !matches!(g.players[1].mode, Mode::Dead { .. }),
+            "the rider untouched"
         );
-        assert!(hits == 0 && hurt == 0.0 && driving);
     }
 
     /// D-82: E at the passenger door of a car someone drives seats you there even with a lot's

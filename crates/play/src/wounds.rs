@@ -1,0 +1,1082 @@
+//! Where a blade or a round strikes a player, and what that does (D-84; the owner, 2026-11-04:
+//! "blade or bullet to the head or chest: instant death / blade or bullet to legs or arms:
+//! injury, slower and red for 10s and then death / zombie bite: injury and turn into zombie in
+//! 10s / zaps just knock back except to the head, which injure (10s to death) / if you get to
+//! the hospital while injured, you are healed"; and "in a real physical game, no one is safe, if
+//! you are hit then you are hit").
+//!
+//! - **The body is the one drawn** (`body_of`): each of its fourteen parts where the page draws
+//!   it this tick (D-27's pose: walking, or seated at a wheel or riding), its own capsule or box
+//!   from the body file. The head is the head; the chest and the abdomen are the chest; the
+//!   upper arms and forearms are the arms; the hips, thighs, shins and feet are the legs. The
+//!   motorbike's rider is its three panels (head, torso, legs; the torso's outer 7 cm a side its
+//!   arms). Without a pose, the capsule they walk in, cut by height.
+//! - **What it does** (`wound`): a round, a pellet or the lit blade (any speed) to the head or
+//!   the chest kills; to an arm or a leg injures. A zap knocks back, and injures at the head.
+//!   An injury is `INJURY_SECS` of being slow (no running) with the view's edges red, then death,
+//!   counted under what injured; another limb hit does not start it again, and the head or the
+//!   chest still kills. A zombie's bite injures too, and at its end the bitten one dies
+//!   (creature) and a city zombie stands up where they stood (`turn`).
+//! - **The hospital heals**: injured and in its lobby (`city::Hospital::lobby`, the floor
+//!   inside the glass doors), the injury is gone, the red clears and a chime plays.
+//! - **No one is safe**: a rider's rounds, blade and zaps reach the driver and the other riders.
+//!   Seated in a car you are struck as the round or the blade finds you: a round through a
+//!   vehicle's glass (its windscreen panels) breaks it and goes on into the car (`round_path`);
+//!   one into a door, a bonnet or the chassis stops there. In a car (not the motorbike) the legs
+//!   and hips are below the dash, shielded by its body from anyone outside it. The bodies that
+//!   stand for seated people (the seats, the bike's rider) are not things a round meets: the
+//!   drawn body is.
+
+use super::*;
+use crate::seats::Car;
+
+/// An injury's time to death, s.
+pub(crate) const INJURY_SECS: f32 = 10.0;
+/// How red the injured one's view is at its edges (the page's share, as held by a zombie).
+const INJURY_RED: f32 = 0.7;
+/// The motorbike's rider's torso: this much of each side is an arm, m.
+const BIKE_ARM: f32 = 0.07;
+/// The capsule's head and the chest's bottom, without a pose: heights over the feet, m.
+const HEAD_FROM: f32 = HEIGHT - 0.3;
+const CHEST_FROM: f32 = 0.95;
+
+/// Where on a body.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Zone {
+    Head,
+    Chest,
+    Arm,
+    Leg,
+}
+
+impl Zone {
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Zone::Head => "head",
+            Zone::Chest => "chest",
+            Zone::Arm => "arm",
+            Zone::Leg => "leg",
+        }
+    }
+}
+
+/// What struck.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Hit {
+    Round,
+    Blade,
+    Zap,
+}
+
+/// An injury: the tick it kills, what caused it, and whether it is a bite (it turns them).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Injury {
+    pub(crate) until: u64,
+    pub(crate) cause: Cause,
+    pub(crate) bite: bool,
+}
+
+/// A piece of a body: its zone, its middle and turn, its shape.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Piece {
+    pub(crate) zone: Zone,
+    at: Vec3,
+    rot: Quat,
+    shape: Form,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Form {
+    /// Along its Y axis, half its length between the ends' middles, its radius.
+    Capsule(f32, f32),
+    /// Half extents.
+    Box(Vec3),
+}
+
+/// The zone of a body part.
+pub(crate) fn part_zone(i: usize) -> Zone {
+    match i {
+        h::HEAD => Zone::Head,
+        h::CHEST | h::ABDOMEN => Zone::Chest,
+        h::UPPER_ARM_L | h::FOREARM_L | h::UPPER_ARM_R | h::FOREARM_R => Zone::Arm,
+        _ => Zone::Leg,
+    }
+}
+
+/// Where a box of half extents `b` at the origin is first met by a segment from `o` along `d`
+/// (all of it), as a share of it.
+fn slab(o: Vec3, d: Vec3, b: Vec3) -> Option<f32> {
+    let (mut t0, mut t1) = (0.0f32, 1.0f32);
+    for i in 0..3 {
+        let (oi, di, bi) = (o[i], d[i], b[i]);
+        if di.abs() < 1e-9 {
+            if oi.abs() > bi {
+                return None;
+            }
+            continue;
+        }
+        let (a, c) = ((-bi - oi) / di, (bi - oi) / di);
+        let (a, c) = if a > c { (c, a) } else { (a, c) };
+        t0 = t0.max(a);
+        t1 = t1.min(c);
+        if t0 > t1 {
+            return None;
+        }
+    }
+    Some(t0)
+}
+
+/// Where a segment from `p` along `d` first meets `piece`, as a share of it.
+fn meets(piece: &Piece, p: Vec3, d: Vec3) -> Option<f32> {
+    let inv = piece.rot.inverse();
+    let (o, dl) = (inv * (p - piece.at), inv * d);
+    match piece.shape {
+        Form::Capsule(half, r) => {
+            pvp::meets_capsule(o, dl, Vec3::Y * -half, Vec3::Y * half, r).map(|m| m.0)
+        }
+        Form::Box(b) => slab(o, dl, b),
+    }
+}
+
+/// The first of `body` a segment from `p` to `q` meets: the share along it, where, the zone.
+pub(crate) fn segment_meets(body: &[Piece], p: Vec3, q: Vec3) -> Option<(f32, Vec3, Zone)> {
+    body.iter()
+        .filter_map(|pc| meets(pc, p, q - p).map(|s| (s, pc.zone)))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(s, z)| (s, p + (q - p) * s, z))
+}
+
+/// The worst of `body` a segment from `p` to `q` passes through (the head, then the chest, an
+/// arm, a leg; a blade's sweep goes through an arm and on into the chest in one tick): the share
+/// along it where it meets that piece, where, the zone.
+pub(crate) fn segment_worst(body: &[Piece], p: Vec3, q: Vec3) -> Option<(f32, Vec3, Zone)> {
+    let rank = |z: Zone| match z {
+        Zone::Head => 0,
+        Zone::Chest => 1,
+        Zone::Arm => 2,
+        Zone::Leg => 3,
+    };
+    body.iter()
+        .filter_map(|pc| meets(pc, p, q - p).map(|s| (s, pc.zone)))
+        .min_by(|a, b| rank(a.1).cmp(&rank(b.1)).then(a.0.total_cmp(&b.0)))
+        .map(|(s, z)| (s, p + (q - p) * s, z))
+}
+
+/// How a round's way ended (`round_path`).
+pub(crate) enum End {
+    /// A player: who, the share of the reach, where, the zone.
+    Player(usize, f32, Vec3, Zone),
+    /// A sword's raised shield, at this share.
+    Shield(f32),
+    /// Something of the world, at this share.
+    Thing(BodyId, f32),
+    /// Nothing within reach.
+    Nothing,
+}
+
+impl Game {
+    /// Whether player `j` can be struck now: on foot, at a wheel or riding (not thrown or dead).
+    pub(crate) fn struck_able(&self, j: usize) -> bool {
+        matches!(
+            self.players[j].mode,
+            Mode::Walk | Mode::Drive { .. } | Mode::Beam { .. } | Mode::Ride { .. }
+        )
+    }
+
+    /// Whether player `j`'s legs are out of reach of player `by`: in a car (not on the
+    /// motorbike) that `by` is not in, below its dash and inside its body.
+    fn legs_shielded(&self, j: usize, by: Option<usize>) -> bool {
+        let Some(car) = self.aboard(j) else {
+            return false;
+        };
+        if let Car::Jolt(slot) = car {
+            if self.vehs[slot].model == "motorbike" {
+                return false;
+            }
+        }
+        by.is_none_or(|k| !self.same_car(j, k))
+    }
+
+    /// Player `j`'s body as a blade or round from player `by` meets it (the module's note).
+    pub(crate) fn body_of(&self, j: usize, by: Option<usize>) -> Vec<Piece> {
+        let p = &self.players[j];
+        let mut out = Vec::new();
+        // the motorbike's rider: its panels
+        if let Mode::Drive { veh } = p.mode {
+            let v = &self.vehs[veh];
+            if v.model == "motorbike" {
+                for panel in v.built.panels.iter().filter(|q| q.weld.is_some()) {
+                    let zone = match panel.id.as_str() {
+                        "rider_head" => Zone::Head,
+                        "rider" => Zone::Chest,
+                        "rider_legs" => Zone::Leg,
+                        _ => continue,
+                    };
+                    let (Some((at, rot)), Some(spec)) = (
+                        pose(&self.world, panel.body),
+                        v.file.panels.iter().find(|s| s.id == panel.id),
+                    ) else {
+                        continue;
+                    };
+                    let half = Vec3::from(spec.size) / 2.0;
+                    if zone == Zone::Chest {
+                        let side = half.x - BIKE_ARM / 2.0;
+                        let arm = Vec3::new(BIKE_ARM / 2.0, half.y, half.z);
+                        let chest = Vec3::new(half.x - BIKE_ARM, half.y, half.z);
+                        out.push(Piece {
+                            zone,
+                            at,
+                            rot,
+                            shape: Form::Box(chest),
+                        });
+                        for s in [-side, side] {
+                            out.push(Piece {
+                                zone: Zone::Arm,
+                                at: at + rot * Vec3::new(s, 0.0, 0.0),
+                                rot,
+                                shape: Form::Box(arm),
+                            });
+                        }
+                    } else {
+                        out.push(Piece {
+                            zone,
+                            at,
+                            rot,
+                            shape: Form::Box(half),
+                        });
+                    }
+                }
+                return out;
+            }
+        }
+        let shielded = self.legs_shielded(j, by);
+        // the drawn pose
+        if let (Some(posed), Some(kit)) = (p.stride.pose.as_ref(), self.pkit.as_ref()) {
+            for (i, &(at, rot)) in posed.iter().enumerate().take(h::PART_COUNT) {
+                let zone = part_zone(i);
+                if (shielded && zone == Zone::Leg) || !at.is_finite() || kit.spec.parts[i].cut {
+                    continue;
+                }
+                let shape = match kit.spec.parts[i].geometry {
+                    h::Geometry::Capsule {
+                        half_height,
+                        radius,
+                    } => Form::Capsule(half_height, radius),
+                    h::Geometry::Box(b) => Form::Box(b),
+                };
+                out.push(Piece {
+                    zone,
+                    at,
+                    rot,
+                    shape,
+                });
+            }
+            return out;
+        }
+        // the capsule they walk in, by height
+        let Some(feet) = p
+            .character
+            .and_then(|c| self.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+        else {
+            return out;
+        };
+        let r = pvp::HIT_RADIUS;
+        let seg = |zone, lo: f32, hi: f32, r: f32| Piece {
+            zone,
+            at: feet + Vec3::Y * (lo + hi) / 2.0,
+            rot: Quat::IDENTITY,
+            shape: Form::Capsule(((hi - lo) / 2.0 - r).max(0.0), r),
+        };
+        out.push(seg(Zone::Head, HEAD_FROM, HEIGHT, 0.15));
+        out.push(seg(Zone::Chest, CHEST_FROM, HEAD_FROM, 0.15));
+        // (the arms: either side of the chest)
+        for s in [-1.0f32, 1.0] {
+            let mut a = seg(Zone::Arm, CHEST_FROM, HEAD_FROM, 0.06);
+            a.at += Vec3::X * s * 0.21;
+            out.push(a);
+        }
+        if !shielded {
+            out.push(seg(Zone::Leg, 0.0, CHEST_FROM, r));
+        }
+        out
+    }
+
+    /// The nearest player (not `k`) a round from `eye` along `ray` (its whole reach) meets
+    /// before `upto` of it: them, the share of the reach, where, the zone.
+    pub(crate) fn round_meets_player(
+        &self,
+        k: usize,
+        eye: Vec3,
+        ray: Vec3,
+        upto: f32,
+    ) -> Option<(usize, f32, Vec3, Zone)> {
+        let end = eye + ray * upto;
+        (0..self.players.len())
+            .filter(|&j| j != k && self.struck_able(j))
+            .filter_map(|j| {
+                segment_meets(&self.body_of(j, Some(k)), eye, end)
+                    .map(|(s, at, zone)| (j, s * upto, at, zone))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// The bodies that stand for seated people (each car's driver's seat, each passenger's,
+    /// the motorbike's rider's panels): a round passes them and meets the drawn body instead.
+    fn sitters(&self) -> Vec<BodyId> {
+        let mut out: Vec<BodyId> = Vec::new();
+        for v in &self.vehs {
+            out.extend(v.seat.as_ref().map(|s| s.body));
+            out.extend(
+                v.built
+                    .panels
+                    .iter()
+                    .filter(|p| p.id.starts_with("rider"))
+                    .map(|p| p.body),
+            );
+        }
+        out.extend(
+            self.riders
+                .iter()
+                .filter_map(|r| r.seat.as_ref().map(|s| s.body)),
+        );
+        out
+    }
+
+    /// The vehicle and panel a body is the glass of (a windscreen panel still on).
+    fn glass_of(&self, b: BodyId) -> Option<(usize, usize)> {
+        self.vehs.iter().enumerate().find_map(|(slot, v)| {
+            v.built
+                .panels
+                .iter()
+                .position(|p| p.body == b && p.weld.is_some() && p.id.contains("windscreen"))
+                .map(|i| (slot, i))
+        })
+    }
+
+    /// A round's (or a zap's) way from player `k`'s `eye` along `ray` (its whole reach): out of
+    /// the car they sit in; past the bodies standing for seated people; through glass, which it
+    /// breaks, into the car behind it; to the first player it meets, a raised shield, or the
+    /// thing that stops it.
+    pub(crate) fn round_path(&mut self, k: usize, eye: Vec3, ray: Vec3) -> End {
+        let mut skip = self.own_bodies(k);
+        skip.extend(self.sitters());
+        let mut from = 0.0f32;
+        for _ in 0..4 {
+            let start = eye + ray * from;
+            let cast = oxijolt::RayCast::new(v3(start), (ray * (1.0 - from)).into());
+            let hit = self
+                .world
+                .cast_ray(&cast, &seats::tool_filter(&skip))
+                .ok()
+                .flatten();
+            let upto = hit.map_or(1.0, |h| from + (1.0 - from) * h.fraction);
+            let shield = self
+                .shield_cut(Some(k), eye, eye + ray * upto)
+                .map(|(s, _)| s * upto);
+            if let Some((j, s, at, zone)) =
+                self.round_meets_player(k, eye, ray, shield.unwrap_or(upto))
+            {
+                return End::Player(j, s, at, zone);
+            }
+            if let Some(s) = shield {
+                return End::Shield(s);
+            }
+            let Some(h) = hit else {
+                return End::Nothing;
+            };
+            let Some((slot, i)) = self.glass_of(h.body) else {
+                return End::Thing(h.body, upto);
+            };
+            // the glass breaks, and the round goes on into the car
+            let at = eye + ray * upto;
+            let v = &mut self.vehs[slot];
+            let id = v.built.panels[i].id.clone();
+            v.built.panels[i].detach(&mut self.world);
+            let by = self.players[k].id;
+            self.event("tear", at, json!({"panel": id, "by": by}));
+            let v = &self.vehs[slot];
+            skip.push(v.built.chassis);
+            skip.extend(v.built.panels.iter().map(|p| p.body));
+            from = upto;
+        }
+        End::Nothing
+    }
+
+    /// One shot's rounds that met players: (the player, where, along what, the zone), from the
+    /// player with id `by`, each round carrying `push` (N·s). Each player struck takes the worst
+    /// of what struck them (D-84): dead at the head or the chest, else injured; pushed by it all.
+    pub(crate) fn rounds_on_players(
+        &mut self,
+        hits: &[(usize, Vec3, Vec3, Zone)],
+        by: u32,
+        push: f32,
+    ) {
+        let rank = |z: Zone| match z {
+            Zone::Head => 0,
+            Zone::Chest => 1,
+            Zone::Arm => 2,
+            Zone::Leg => 3,
+        };
+        let mut took: Vec<(usize, Zone, Vec3, Vec3)> = Vec::new();
+        for &(j, at, dir, zone) in hits {
+            match took.iter_mut().find(|t| t.0 == j) {
+                Some(t) => {
+                    t.3 += dir * push;
+                    if rank(zone) < rank(t.1) {
+                        (t.1, t.2) = (zone, at);
+                    }
+                }
+                None => took.push((j, zone, at, dir * push)),
+            }
+        }
+        // (each by its id: one dying may move the others' places)
+        let took: Vec<(u32, Zone, Vec3, Vec3)> = took
+            .into_iter()
+            .map(|(j, z, at, m)| (self.players[j].id, z, at, m))
+            .collect();
+        for (id, zone, at, m) in took {
+            if let Some(j) = self.players.iter().position(|p| p.id == id) {
+                self.wound(
+                    j,
+                    zone,
+                    at,
+                    m / PLAYER_MASS,
+                    Some(by),
+                    Cause::Gun,
+                    Hit::Round,
+                );
+            }
+        }
+    }
+
+    /// Player `j` struck in `zone` by `hit` (from the player with id `by`, `cause` if it kills):
+    /// dead at the head or the chest, injured at an arm or a leg; a zap only knocks back, and
+    /// injures at the head. Pushed by `push` (m/s) if they live, on foot. Whether they died.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn wound(
+        &mut self,
+        j: usize,
+        zone: Zone,
+        at: Vec3,
+        push: Vec3,
+        by: Option<u32>,
+        cause: Cause,
+        hit: Hit,
+    ) -> bool {
+        let id = self.players[j].id;
+        let mut e = json!({"flesh": true, "player": id, "zone": zone.word()});
+        if let Some(by) = by {
+            e["by"] = json!(by);
+        }
+        self.event("strike", at, e);
+        let deadly = hit != Hit::Zap && matches!(zone, Zone::Head | Zone::Chest);
+        let injures = match hit {
+            Hit::Zap => zone == Zone::Head,
+            _ => matches!(zone, Zone::Arm | Zone::Leg),
+        };
+        println!(
+            "play: player {id} struck in the {} ({hit:?}, {})",
+            zone.word(),
+            cause.word()
+        );
+        if deadly {
+            self.kill_aboard(j, cause);
+            return true;
+        }
+        if self.players[j].mode == Mode::Walk {
+            self.players[j].vel += push;
+        }
+        if injures {
+            self.injure(j, cause, false);
+        }
+        false
+    }
+
+    /// Player `j` injured by `cause` (a bite if `bite`): dead (or turned) in `INJURY_SECS`
+    /// unless healed at the hospital; already injured, the clock runs on as it was.
+    pub(crate) fn injure(&mut self, j: usize, cause: Cause, bite: bool) {
+        let id = self.players[j].id;
+        let until = self.tick + (INJURY_SECS / DT).round() as u64;
+        let h = self.pvp.entry(id).or_default();
+        if h.injury.is_some() {
+            return;
+        }
+        h.injury = Some(Injury { until, cause, bite });
+        println!(
+            "play: player {id} injured ({}{}): {INJURY_SECS} s unless healed at the hospital",
+            cause.word(),
+            if bite { ", bitten" } else { "" }
+        );
+        let msg = json!({"t": "hurt", "v": INJURY_RED, "for": INJURY_SECS, "bite": bite});
+        let _ = self.players[j].tx.send(Out::Text(msg.to_string()));
+    }
+
+    /// Whether player `j` is injured.
+    pub(crate) fn injured(&self, j: usize) -> bool {
+        self.pvp
+            .get(&self.players[j].id)
+            .is_some_and(|h| h.injury.is_some())
+    }
+
+    /// Whether player `j` stands in the hospital's lobby.
+    fn in_lobby(&self, j: usize) -> bool {
+        let (Some(hosp), Some(feet)) = (
+            self.city.hospital.as_ref(),
+            self.players[j]
+                .character
+                .and_then(|c| self.world.character(c).ok())
+                .map(|c| Vec3::from(c.position())),
+        ) else {
+            return false;
+        };
+        let [x0, z0, x1, z1] = hosp.lobby;
+        let (lx, hx, lz, hz) = (x0.min(x1), x0.max(x1), z0.min(z1), z0.max(z1));
+        feet.x >= lx && feet.x <= hx && feet.z >= lz && feet.z <= hz && feet.y < 2.5
+    }
+
+    /// Each tick: the injured in the hospital's lobby healed; those whose time is up dead, the
+    /// bitten turned. (A test hook, as `PLAY_START`: `PLAY_ZOMBIE_AT=x,z` sets a city zombie
+    /// down there the first tick someone is on.)
+    pub(crate) fn tend_wounds(&mut self) {
+        let tick = self.tick;
+        if !self.players.is_empty() && !self.zombie_hook {
+            self.zombie_hook = true;
+            if let Some(at) = std::env::var("PLAY_ZOMBIE_AT").ok().and_then(|v| {
+                let mut it = v.split(',').map(|x| x.trim().parse::<f32>());
+                match (it.next(), it.next()) {
+                    (Some(Ok(x)), Some(Ok(z))) => Some((x, z)),
+                    _ => None,
+                }
+            }) {
+                let floor = self.floor_at(at.0, at.1, 2.5);
+                let _ = self.spawn_zombie_of(0, Vec3::new(at.0, floor, at.1), 0.0);
+                println!(
+                    "play: PLAY_ZOMBIE_AT: a zombie at ({:.1}, {:.1})",
+                    at.0, at.1
+                );
+            }
+        }
+        let mut healed = Vec::new();
+        let mut ended = Vec::new();
+        for j in 0..self.players.len() {
+            let id = self.players[j].id;
+            let Some(injury) = self.pvp.get(&id).and_then(|h| h.injury) else {
+                continue;
+            };
+            if matches!(self.players[j].mode, Mode::Dead { .. }) {
+                self.pvp.entry(id).or_default().injury = None;
+            } else if self.in_lobby(j) {
+                healed.push(j);
+            } else if tick >= injury.until {
+                ended.push((j, injury));
+            }
+        }
+        for j in healed {
+            let id = self.players[j].id;
+            self.pvp.entry(id).or_default().injury = None;
+            let at = self.body_at_feet(j);
+            println!("play: player {id} healed at the hospital");
+            self.event("healed", at + Vec3::Y * 1.2, json!({"by": id}));
+            let _ = self.players[j]
+                .tx
+                .send(Out::Text(json!({"t": "healed"}).to_string()));
+        }
+        for (j, injury) in ended {
+            self.pvp.entry(self.players[j].id).or_default().injury = None;
+            if injury.bite {
+                self.turn(j);
+            } else {
+                println!(
+                    "play: player {} died of an injury ({})",
+                    self.players[j].id,
+                    injury.cause.word()
+                );
+                self.kill_aboard(j, injury.cause);
+            }
+        }
+    }
+
+    /// Where player `j`'s feet are (their body's, in a car).
+    fn body_at_feet(&self, j: usize) -> Vec3 {
+        self.players[j]
+            .character
+            .and_then(|c| self.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .or_else(|| {
+                self.players[j]
+                    .stride
+                    .pose
+                    .as_ref()
+                    .map(|p| p[h::PELVIS].0 - Vec3::Y * 0.9)
+            })
+            .unwrap_or(Vec3::ZERO)
+    }
+
+    /// Player `j`'s bite has run its time: they die (creature) and, where they stood, a city
+    /// zombie stands up in their place (not their body: theirs is taken away).
+    pub(crate) fn turn(&mut self, j: usize) {
+        let id = self.players[j].id;
+        let yaw = self.players[j].input.yaw;
+        let feet = self.body_at_feet(j);
+        let bodies = self.corpses.len();
+        self.kill_aboard(j, Cause::Creature);
+        // (the body that fell: taken away, the zombie stands where it would have lain)
+        let fell = (self.corpses.len() > bodies)
+            .then(|| self.corpses.pop())
+            .flatten();
+        if let Some(body) = fell {
+            let at = State::read(&self.world, &body).pos[h::PELVIS];
+            for &part in &body.parts {
+                if let Some(o) = self
+                    .objs
+                    .iter()
+                    .position(|o| o.alive && o.body == Some(part))
+                {
+                    self.remove_obj(o);
+                }
+            }
+            if let Err(e) = self.world.remove_ragdoll(body.id) {
+                eprintln!("play: a turned body: {e}");
+            }
+            let floor = self.floor_at(at.x, at.z, at.y + 1.0);
+            let stand = at.with_y(floor);
+            println!(
+                "play: player {id} turned: a zombie stands at ({:.1}, {:.1})",
+                stand.x, stand.z
+            );
+            if let Err(e) = self.spawn_zombie_of(0, stand, yaw) {
+                eprintln!("play: a turned player's zombie: {e}");
+            }
+            self.event("turned", stand + Vec3::Y * 1.2, json!({"by": id}));
+        } else if let Err(e) = self.spawn_zombie_of(0, feet, yaw) {
+            eprintln!("play: a turned player's zombie: {e}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::guns::{Gun, Kind};
+
+    /// A game with `n` players on a floor of their own at x = 1000, away from the horde.
+    fn far(n: usize) -> Game {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        for _ in 0..n {
+            let (tx, rx) = mpsc::channel();
+            std::mem::forget(rx);
+            g.join(tx);
+        }
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(1000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        g
+    }
+
+    fn put(g: &mut Game, k: usize, at: Vec3) {
+        let cid = g.players[k].character.expect("on foot");
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(at.with_y(0.05)))
+            .unwrap();
+        g.players[k].vel = Vec3::ZERO;
+    }
+
+    fn feet_of(g: &Game, k: usize) -> Vec3 {
+        Vec3::from(
+            g.world
+                .character(g.players[k].character.expect("on foot"))
+                .unwrap()
+                .position(),
+        )
+    }
+
+    fn dead(g: &Game, k: usize) -> bool {
+        matches!(g.players[k].mode, Mode::Dead { .. })
+    }
+
+    /// Where player `k`'s part `part` is drawn now.
+    fn part_at(g: &Game, k: usize, part: usize) -> Vec3 {
+        g.players[k].stride.pose.as_ref().expect("a pose")[part].0
+    }
+
+    /// Player `k` fires their gun once, down the sights at `at` (ready, no wait).
+    fn shoot(g: &mut Game, k: usize, at: Vec3) {
+        if let Some(gun) = g.players[k].gun.as_mut() {
+            gun.ready = true;
+            gun.mag = gun.mag.max(1);
+        }
+        g.players[k].fire_at = 0;
+        g.players[k].reload_at = 0;
+        g.players[k].arms.pump_at = 0;
+        let eye = feet_of(g, k) + Vec3::Y * (HEIGHT - 0.18);
+        let d = at - eye;
+        let (yaw, pitch) = ((-d.x).atan2(-d.z), d.y.atan2(d.with_y(0.0).length()));
+        let i = &mut g.players[k].input;
+        i.aim = true;
+        i.yaw = yaw;
+        i.pitch = pitch;
+        i.aimed = Some([yaw, pitch]);
+        i.clicks += 1;
+        g.step();
+    }
+
+    const ZONES: [(&str, usize); 4] = [
+        ("head", h::HEAD),
+        ("chest", h::CHEST),
+        ("arm", h::UPPER_ARM_L),
+        ("leg", h::THIGH_L),
+    ];
+
+    /// D-84: each gun at each zone of a player standing `d` m off: the head and the chest kill,
+    /// an arm or a leg injures. Four players in a row, one a zone, each shot once at the middle
+    /// of that part as drawn.
+    #[test]
+    fn each_gun_at_each_zone_of_a_player() {
+        let mut out = Vec::new();
+        for (kind, d) in [
+            (Kind::Pistol, 8.0),
+            (Kind::Rifle, 30.0),
+            (Kind::Shotgun, 4.0),
+        ] {
+            let mut g = far(5);
+            put(&mut g, 0, Vec3::new(1000.0, 0.0, 0.0));
+            for k in 1..5 {
+                put(
+                    &mut g,
+                    k,
+                    Vec3::new(1000.0 + (k as f32 - 2.5) * 3.0, 0.0, -d),
+                );
+                g.players[k].input.yaw = std::f32::consts::PI;
+            }
+            g.players[0].gun = Some(Gun::full(kind));
+            g.players[0].slot = 1;
+            for _ in 0..30 {
+                g.step();
+            }
+            for (k, (name, part)) in ZONES.iter().enumerate() {
+                let k = k + 1;
+                g.events.clear();
+                let at = part_at(&g, k, *part);
+                shoot(&mut g, 0, at);
+                let zone = g
+                    .events
+                    .iter()
+                    .find(|e| e["k"] == "strike" && e["player"] == g.players[k].id)
+                    .and_then(|e| e["zone"].as_str().map(str::to_string));
+                let (died, hurt) = (dead(&g, k), g.injured(k));
+                println!(
+                    "WOUND the {} at {d} m, aimed at the {name}: struck in the {zone:?}; dead {died}, injured {hurt}",
+                    kind.spec().name
+                );
+                out.push((kind, *name, died, hurt));
+            }
+        }
+        for (kind, name, d, i) in out {
+            let deadly = name == "head" || name == "chest";
+            assert!(d == deadly && i == !deadly, "{kind:?} at the {name}");
+        }
+    }
+
+    /// D-84: shot in the leg, slower (no running) and dead 10 s on, counted under gun; a second
+    /// limb hit does not start the clock again.
+    #[test]
+    fn a_leg_shot_slows_and_kills_in_ten_seconds() {
+        let mut g = far(2);
+        let id = g.players[1].id;
+        g.set_name(id, "Bo", None);
+        put(&mut g, 0, Vec3::new(1000.0, 0.0, 0.0));
+        put(&mut g, 1, Vec3::new(1000.0, 0.0, -8.0));
+        g.players[0].gun = Some(Gun::full(Kind::Pistol));
+        g.players[0].slot = 1;
+        // Bo's pace running across (+x), before and after
+        let pace = |g: &mut Game| {
+            let i = &mut g.players[1].input;
+            (i.yaw, i.f, i.run) = (-std::f32::consts::FRAC_PI_2, 1.0, true);
+            for _ in 0..40 {
+                g.step();
+            }
+            let a = feet_of(g, 1);
+            for _ in 0..60 {
+                g.step();
+            }
+            let b = feet_of(g, 1);
+            g.players[1].input.f = 0.0;
+            for _ in 0..30 {
+                g.step();
+            }
+            put(g, 1, Vec3::new(1000.0, 0.0, -8.0));
+            for _ in 0..10 {
+                g.step();
+            }
+            (b - a).with_y(0.0).length()
+        };
+        let before = pace(&mut g);
+        let at = part_at(&g, 1, h::THIGH_L);
+        shoot(&mut g, 0, at);
+        let shot = g.tick;
+        assert!(g.injured(1) && !dead(&g, 1));
+        let after = pace(&mut g);
+        // another limb hit, 3 s on, does not start it again
+        for _ in 0..60 {
+            g.step();
+        }
+        let arm = part_at(&g, 1, h::UPPER_ARM_R);
+        shoot(&mut g, 0, arm);
+        let mut died = None;
+        while died.is_none() && g.tick < shot + 900 {
+            g.step();
+            if dead(&g, 1) {
+                died = Some((g.tick - shot) as f32 * DT);
+            }
+        }
+        let bo = g
+            .stats
+            .board(&[])
+            .into_iter()
+            .find(|r| r.0 == "Bo")
+            .map(|r| r.1)
+            .unwrap_or_default();
+        println!(
+            "WOUND a leg shot: running {before:.2} m/s before, {after:.2} m/s injured; an arm shot 3 s later; dead {died:?} s after the first; Bo's deaths {bo:?}"
+        );
+        assert!(after < before * 0.8);
+        let died = died.expect("dead");
+        assert!(
+            (died - INJURY_SECS).abs() < 0.1,
+            "dead at 10 s from the first"
+        );
+        assert_eq!((bo.gun, bo.total()), (1, 1));
+    }
+
+    /// D-84: injured, then in the hospital's lobby: healed (the red cleared on their page, a
+    /// chime), and alive past the 10 s.
+    #[test]
+    fn the_hospital_heals() {
+        let mut g = far(1);
+        let (tx, rx) = mpsc::channel();
+        g.players[0].tx = tx;
+        g.injure(0, Cause::Gun, false);
+        let spot = g.lobby_spot().expect("the lobby");
+        let cid = g.players[0].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(spot + Vec3::Y * 0.05))
+            .unwrap();
+        g.events.clear();
+        g.step();
+        let healed = !g.injured(0);
+        let chime = g.events.iter().any(|e| e["k"] == "healed");
+        let told: Vec<String> = rx
+            .try_iter()
+            .filter_map(|o| match o {
+                Out::Text(t) => Some(t),
+                Out::Bin(_) => None,
+            })
+            .filter(|t| t.contains("\"hurt\"") || t.contains("\"healed\""))
+            .collect();
+        for _ in 0..((INJURY_SECS + 1.0) / DT) as u32 {
+            g.step();
+        }
+        println!(
+            "WOUND injured, then in the lobby: healed {healed}, chime {chime}, told {told:?}; alive 11 s on {}",
+            !dead(&g, 0)
+        );
+        assert!(healed && chime && !dead(&g, 0));
+        assert!(told.len() == 2 && told[1].contains("healed"));
+    }
+
+    /// D-84: a zombie's bite injures; 10 s on the bitten one dies (creature), a city zombie
+    /// stands up where they stood, their body is not left, and they start again in the lobby.
+    #[test]
+    fn a_bite_turns_a_player() {
+        let mut g = far(1);
+        let id = g.players[0].id;
+        g.set_name(id, "Cy", None);
+        let at = Vec3::new(1000.0, 0.0, 0.0);
+        put(&mut g, 0, at);
+        g.spawn_zombie(at - Vec3::Z * 0.9, 0.0).expect("a zombie");
+        let mut bitten = None;
+        for t in 0..900 {
+            g.step();
+            if g.injured(0) {
+                bitten = Some(t);
+                break;
+            }
+        }
+        assert!(bitten.is_some(), "bitten in 15 s");
+        // away from it: it may hold you, it bites once
+        let zombies = g.zombies.len();
+        let corpses = g.corpses.len();
+        let (mut died, mut spot) = (None, Vec3::ZERO);
+        for t in 0..((INJURY_SECS + 1.0) / DT) as u32 {
+            if !dead(&g, 0) {
+                spot = feet_of(&g, 0);
+            }
+            g.step();
+            if died.is_none() && dead(&g, 0) {
+                died = Some(t as f32 * DT);
+            }
+        }
+        let new = g.zombies.len() == zombies + 1;
+        let standing = g
+            .zombies
+            .last()
+            .map(|z| State::read(&g.world, &z.body).pos[h::PELVIS])
+            .map_or(f32::MAX, |p| (p - spot).with_y(0.0).length());
+        let cy = g
+            .stats
+            .board(&[])
+            .into_iter()
+            .find(|r| r.0 == "Cy")
+            .map(|r| r.1)
+            .unwrap_or_default();
+        for _ in 0..((DEAD_FOR + 1.0) / DT) as u32 {
+            g.step();
+        }
+        let lobby = g.in_lobby(0);
+        println!(
+            "WOUND bitten {:.2} s in; dead {died:?} s later; a new zombie {new}, {standing:.2} m from where they stood; bodies left {} more; Cy's deaths {cy:?}; then in the lobby {lobby}",
+            bitten.unwrap() as f32 * DT,
+            g.corpses.len() as i64 - corpses as i64
+        );
+        assert!(died.is_some() && new && standing < 1.0 && g.corpses.len() == corpses);
+        assert_eq!((cy.creature, cy.total()), (1, 1));
+        assert!(lobby);
+    }
+
+    /// D-84 (no one is safe): a rifle round through a sedan's windscreen at its driver's abdomen
+    /// (the chest zone) breaks it and kills him; one into its door stops there and leaves him
+    /// driving.
+    #[test]
+    fn through_the_windscreen_not_the_door() {
+        let run = |door: bool| {
+            let mut g = far(2);
+            let slot = g.vehs.iter().position(|v| v.model == "sedan").expect("one");
+            let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+            let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+            tune(&mut file);
+            g.despawn_vehicle(slot);
+            let car = Vec3::new(1000.0, 0.0, 0.0);
+            let slot = g
+                .spawn_vehicle(model, file, group, car, 0.0, false, None)
+                .unwrap();
+            for _ in 0..30 {
+                g.step();
+            }
+            g.enter_vehicle(0, slot).expect("in");
+            for _ in 0..30 {
+                g.step();
+            }
+            let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+            // (his abdomen, behind the glass: seated, his chest is at the roof's front edge and
+            // his head over it)
+            let driver_head = part_at(&g, 0, h::ABDOMEN);
+            let panel = |g: &Game, name: &str| {
+                g.vehs[slot]
+                    .built
+                    .panels
+                    .iter()
+                    .filter(|q| q.id.contains(name) && q.weld.is_some())
+                    .map(|q| g.body_at(q.body))
+                    .min_by(|a, b| a.distance(driver_head).total_cmp(&b.distance(driver_head)))
+            };
+            let (from, aim) = if door {
+                // from the driver's side, at the door's middle
+                let d = panel(&g, "door")
+                    .or_else(|| panel(&g, "side"))
+                    .expect("a door");
+                let out = (d - p).with_y(0.0).normalize();
+                (d + out * 5.0, d)
+            } else {
+                // from ahead (+z), at his abdomen
+                (p + r * Vec3::new(0.0, 0.0, 8.0), driver_head)
+            };
+            put(&mut g, 1, from);
+            g.players[1].gun = Some(Gun::full(Kind::Rifle));
+            g.players[1].slot = 1;
+            for _ in 0..20 {
+                g.step();
+            }
+            g.events.clear();
+            shoot(&mut g, 1, aim);
+            let tore: Vec<String> = g
+                .events
+                .iter()
+                .filter(|e| e["k"] == "tear")
+                .filter_map(|e| e["panel"].as_str().map(str::to_string))
+                .collect();
+            (dead(&g, 0), g.injured(0), tore)
+        };
+        let (glass_dead, _, glass_tore) = run(false);
+        let (door_dead, door_hurt, door_tore) = run(true);
+        println!(
+            "WOUND a rifle round at a sedan's driver through its windscreen: dead {glass_dead}, glass broken {glass_tore:?}; into its door: dead {door_dead}, injured {door_hurt}, broken {door_tore:?}"
+        );
+        assert!(glass_dead && glass_tore.iter().any(|t| t.contains("windscreen")));
+        assert!(!door_dead && !door_hurt);
+    }
+
+    /// D-84: zombies by gun and blade: only the head kills. A pistol round to its chest or its
+    /// thigh, a rifle round to its thigh (the leg comes off), the shotgun close up at its legs
+    /// (torn off) and the blade through an arm (off) or its chest: it lives; a pellet or a round
+    /// to the head, or the blade through it: dead.
+    #[test]
+    fn only_the_head_kills_a_zombie() {
+        let mut out = Vec::new();
+        let cases: [(&str, Option<Kind>, usize); 9] = [
+            ("pistol, chest", Some(Kind::Pistol), h::CHEST),
+            ("pistol, thigh", Some(Kind::Pistol), h::THIGH_L),
+            ("pistol, head", Some(Kind::Pistol), h::HEAD),
+            ("rifle, thigh", Some(Kind::Rifle), h::THIGH_L),
+            ("rifle, head", Some(Kind::Rifle), h::HEAD),
+            ("shotgun, legs", Some(Kind::Shotgun), h::SHIN_L),
+            ("shotgun, chest", Some(Kind::Shotgun), h::CHEST),
+            ("blade, arm", None, h::UPPER_ARM_L),
+            ("blade, chest", None, h::CHEST),
+        ];
+        for (name, kind, part) in cases {
+            let mut g = crate::guns::tests::armed(Gun::full(kind.unwrap_or(Kind::Pistol)), 3.0);
+            let z = g.zombies.len() - 1;
+            let body = g.zombies[z].body.parts[part];
+            match kind {
+                Some(_) => {
+                    let at = State::read(&g.world, &g.zombies[z].body).pos[part];
+                    crate::guns::tests::shoot_at(&mut g, at);
+                }
+                None => {
+                    let by = g.players[0].id;
+                    g.strike(body, Vec3::X, by);
+                }
+            }
+            for _ in 0..5 {
+                g.step();
+            }
+            let off: Vec<&str> = (0..h::PART_COUNT)
+                .filter(|&i| g.zombies[z].body.spec.parts[i].cut)
+                .map(|i| h::PARTS[i].name)
+                .collect();
+            let alive = g.zombie_alive(z);
+            println!("WOUND zombie, {name}: alive {alive}, off {off:?}");
+            out.push((name, alive));
+        }
+        let mut g = crate::guns::tests::armed(Gun::pistol(), 3.0);
+        let z = g.zombies.len() - 1;
+        let by = g.players[0].id;
+        let head = g.zombies[z].body.parts[h::HEAD];
+        g.strike(head, Vec3::X, by);
+        println!("WOUND zombie, blade, head: alive {}", g.zombie_alive(z));
+        out.push(("blade, head", g.zombie_alive(z)));
+        for (name, alive) in out {
+            assert_eq!(alive, !name.ends_with("head"), "{name}");
+        }
+    }
+}

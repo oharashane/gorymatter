@@ -262,12 +262,16 @@ mod tests {
             .unwrap()
             .set_position(RVec3::new(0.0, y, 198.5))
             .unwrap();
+        g.events.clear();
         for _ in 0..10 {
             g.step();
         }
+        // (the lit blade standing in them as they are set down strikes them too, D-84)
+        let early: Vec<Value> = g.events.clone();
         let (_, _, events) = eight(&mut g, 0.7, 2.0, 0.0);
-        let strokes: Vec<f64> = events
+        let strokes: Vec<f64> = early
             .iter()
+            .chain(&events)
             .filter(|e| e["k"] == "blade_hit")
             .filter_map(|e| e["v"].as_f64())
             .collect();

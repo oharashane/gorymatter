@@ -13,11 +13,11 @@
 //! or the bolt when its chamber is empty or holds a spent case, else a shell at a time into
 //! the shotgun's tube until it is full or you press R or fire, or the rifle's magazine filled).
 //!
-//! What a round does is decided by the momentum one shot brings each thing it strikes (its
-//! rounds or pellets that struck, each `push`): a zombie's head comes off at a pistol round's
-//! (`SHOT_PUSH`), a limb at `LIMB_MOMENTUM`, and the whole zombie comes apart at
-//! `GIB_MOMENTUM`, the momentum of the thrown crate that gibs one (D-29: 15 kg at 12 m/s).
-//! Whatever is struck is pushed by each round where it struck, and the shooter is pushed back
+//! What a round does to a zombie (D-84): any round or pellet to its head takes the head off and
+//! kills it; nothing else kills it. A limb comes off at `LIMB_MOMENTUM` (a rifle round), and a
+//! shot of `GIB_MOMENTUM` or more (the shotgun close up; the thrown crate's momentum that gibs
+//! one, D-29) tears off every limb it strikes; the rest is knocked back. To a player, where it
+//! strikes (`wounds.rs`): the head or the chest kills, an arm or a leg injures. Whatever is struck is pushed by each round where it struck, and the shooter is pushed back
 //! by all of it (`PLAYER_MASS`): what the rounds carry away, the gun gives you.
 //!
 //! Test hooks, for a server started by hand to measure the guns from the page:
@@ -445,36 +445,27 @@ impl Game {
             } else {
                 look
             };
-            let ray = oxijolt::RayCast::new(v3(eye), (dir * spec.reach).into());
-            // (riding shotgun, out of the window: the car you are in is not met, D-82)
-            let hit = self.tool_ray(k, &ray);
-            // (a sword's shield in the way stops it there, D-78; a player before the shield or
-            // the world takes it, D-77)
-            let mut hit = hit;
-            let upto = hit.map_or(1.0, |h| h.fraction);
-            let shield = self
-                .shield_cut(Some(k), eye, eye + dir * spec.reach * upto)
-                .map(|(s, _)| s * upto);
-            if let Some((j, f, at, head)) =
-                self.round_meets_player(k, eye, dir * spec.reach, shield.unwrap_or(upto))
-            {
-                holed |= self.paper_holes(eye, at);
-                ends.push(eye + dir * spec.reach * f);
-                on_players.push((j, at, dir, head));
-                continue;
-            }
-            let mut to = hit.map_or(eye + dir * spec.reach, |h| {
-                eye + dir * spec.reach * h.fraction
-            });
-            if let Some(s) = shield {
-                to = eye + dir * spec.reach * s;
-                hit = None;
-                self.event("shield_hit", to, json!({"by": id}));
-            }
+            // (out of the car you sit in, D-82; through glass into a car, to a player, a sword's
+            // shield, D-78, or what stops it: D-84's `round_path`)
+            let (hit, to) = match self.round_path(k, eye, dir * spec.reach) {
+                wounds::End::Player(j, f, at, zone) => {
+                    holed |= self.paper_holes(eye, at);
+                    ends.push(eye + dir * spec.reach * f);
+                    on_players.push((j, at, dir, zone));
+                    continue;
+                }
+                wounds::End::Shield(s) => {
+                    let to = eye + dir * spec.reach * s;
+                    self.event("shield_hit", to, json!({"by": id}));
+                    (None, to)
+                }
+                wounds::End::Thing(b, f) => (Some(b), eye + dir * spec.reach * f),
+                wounds::End::Nothing => (None, eye + dir * spec.reach),
+            };
             holed |= self.paper_holes(eye, to);
             ends.push(to);
-            if let Some(h) = hit {
-                hits.push((h.body, to, dir));
+            if let Some(b) = hit {
+                hits.push((b, to, dir));
             }
         }
         let r = |v: Vec3| vec![v.x, v.y, v.z];
@@ -492,7 +483,7 @@ impl Game {
             self.tally(Some(id), "hits", 1.0);
         }
         self.round_hits(&hits, id, gun.kind);
-        self.rounds_on_players(&on_players, spec.push);
+        self.rounds_on_players(&on_players, id, spec.push);
         self.tally_end();
         // the kick: what the rounds carry away, the gun gives you
         let shove = look * (spec.push * spec.pellets as f32) / PLAYER_MASS;
@@ -640,30 +631,17 @@ impl Game {
         if self.zombies[z].gibbed {
             return;
         }
+        // (D-84, the owner: "blade or bullet to the head: instant death / chest or legs or arms:
+        // nothing, just knock back"; limbs still come off: a rifle round's, or the shotgun's
+        // close up, which tears off every limb its pellets strike, `GIB_MOMENTUM` and over)
         let total = parts.len() as f32 * spec.push;
-        if total >= GIB_MOMENTUM {
-            // all of it apart, each piece flung as the shot's momentum over its mass would
-            // send it, along the shot
-            let along = parts
-                .iter()
-                .fold(Vec3::ZERO, |a, p| a + p.2)
-                .normalize_or_zero();
-            let mass: f32 = self.zombies[z]
-                .body
-                .parts
-                .iter()
-                .filter_map(|&b| self.world.body(b).ok().and_then(|b| b.mass()))
-                .sum();
-            let fling = along * (total / mass.max(1.0));
+        let tear = total >= GIB_MOMENTUM;
+        if tear {
             println!(
-                "play: a {} shot took a zombie apart ({total:.0} N·s, {} rounds struck)",
+                "play: a {} shot tore into a zombie ({total:.0} N·s, {} rounds struck)",
                 spec.name,
                 parts.len()
             );
-            if let Err(e) = self.gib_zombie(z, fling) {
-                eprintln!("play: a {} shot: {e}", spec.name);
-            }
-            return;
         }
         // by part, what each took
         let mut by_part: Vec<(usize, usize, Vec3, Vec3)> = Vec::new();
@@ -677,7 +655,7 @@ impl Game {
         let mut struck = false;
         for &(part, n, at, dir) in &by_part {
             let m = n as f32 * spec.push;
-            if (part == h::HEAD && m >= SHOT_PUSH) || (limb(part) && m >= LIMB_MOMENTUM) {
+            if part == h::HEAD || (limb(part) && (tear || m >= LIMB_MOMENTUM)) {
                 self.event(
                     "cut",
                     at,
@@ -1111,9 +1089,11 @@ pub(crate) mod tests {
                 || !find(Kind::Rifle, "thigh").2.is_empty()
         );
         assert!(find(Kind::Rifle, "chest").3 == 0);
+        // (D-84: the shotgun close up tears off the limbs it strikes and no longer takes a
+        // zombie apart; at the chest, nothing comes off)
         assert_eq!(
             find(Kind::Shotgun, "chest").3,
-            1,
+            0,
             "the shotgun at 4 m, the chest"
         );
     }

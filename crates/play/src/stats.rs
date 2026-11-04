@@ -43,7 +43,7 @@ pub(crate) enum Cause {
     /// A vehicle: blown up in one or beside one (rammed, its engine over-revved or its fuse
     /// burnt, its nose shot), whatever set it off.
     Car,
-    /// Shot, by anyone (D-77: `rounds_on_players`).
+    /// Shot, by anyone (D-84: `wounds::rounds_on_players`; an injury by a round, at its end).
     Gun,
     /// Everything else: a barrel's blast, the sword (D-83).
     Other,

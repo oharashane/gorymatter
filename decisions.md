@@ -5047,3 +5047,98 @@ The owner, having played it with others: "light saber should hurt/kill other pla
 - **For the owner to feel**: whether 5 m/s is the line (at 1.5 m, 240 degrees a second killed and
   120 left 115 of 180); whether lighting the blade into someone should count as a thrust;
   whether a zap should be a pistol round.
+
+## D-84 — Where it strikes: the head or the chest kills, an arm or a leg injures for ten seconds; a bite turns you; the hospital heals; no one is safe (2026-11-04)
+
+The owner: "blade or bullet to the head or chest: instant death / blade or bullet to legs or
+arms: injury, slower and red for 10s and then death / zombie bite: injury and turn into zombie
+in 10s / zaps just knock back except to the head, which injure (10s to death) / if you get to
+the hospital while injured, you are healed"; for zombies "blade or bullet to the head: instant
+death / chest or legs or arms: nothing, just knock back"; and "in a real physical game, no one
+is safe, if you are hit then you are hit". It replaces D-77's budget of momentum, which healed,
+and D-83's blade by its speed.
+
+- **The body is the one drawn** (`crates/play/src/wounds.rs`, `body_of`): each of the fourteen
+  parts where the page draws it this tick (D-27's pose, walking or seated at a wheel or riding),
+  its own capsule or box from the body file. Zones by part: the head; the chest and the abdomen
+  are the chest; the upper arms and forearms are the arms; the hips, thighs, shins and feet are
+  the legs. So an arm is where an arm is drawn, swinging or held, and not a band of a capsule;
+  shot from the side, a player's arm takes a round meant for the chest. The motorbike's rider
+  is its three panels (head, torso, legs; the torso's outer 7 cm a side its arms). Without a
+  pose (no body file), the capsule they walk in cut by height.
+- **Players**: a round, a pellet or the lit blade at any speed to the head or the chest kills;
+  to an arm or a leg injures. A zap knocks back, and injures at the head. Injured, you cannot run
+  and your view's edges are red, then you die ten seconds after, counted under what injured you
+  (gun, or other for the sword); another limb hit does not start the ten seconds again, and the
+  head or the chest still kills. The blade's stroke (one pass through someone, D-83) strikes the
+  worst it passes through: across the chest it goes through an arm and on into the chest.
+- **A zombie's bite injures** (it held you `BITE_AFTER`, as before; until now it killed). At
+  the end of the ten seconds the bitten one dies (creature), their body is taken away, and an
+  ordinary city zombie stands up where they stood; they start again in the hospital's lobby.
+- **The hospital heals**: injured and standing in its lobby (inside the glass doors, the lobby's
+  floor), the injury is gone, the red clears and three notes chime. A bite is healed too.
+- **Measured** (play's `wounds::tests`, `saber::tests`, `seats::tests`):
+
+  | | head | chest | arm | leg |
+  |---|---|---|---|---|
+  | pistol, 8 m | dead | dead | injured | injured |
+  | rifle, 30 m | dead | dead | injured | injured |
+  | shotgun, 4 m | dead | dead | injured | injured (an arm: the hand by the thigh) |
+
+  Shot in the leg: running 8.00 m/s before, 4.50 m/s injured; an arm shot 3 s later; dead 10.0 s
+  after the first, one death under gun. Injured, then put in the lobby: healed, the chime, the
+  page told hurt and then healed, alive 11 s on. Bitten 2.35 s after a zombie was set down 0.9 m
+  off; dead 9.98 s later; a new zombie 0.15 m from where they stood, no body left; one death
+  under creature; then in the lobby. The blade swung across a player 1.5 m off at 30 to 960
+  degrees a second (0.7 to 22.5 m/s through them): dead every time. Zaps at a player 8 m off:
+  six at the body, not injured; one at the head, injured, dead 9.98 s after. A raised shield
+  stopped a swing once and three zaps, and its holder was not injured.
+- **No one is safe.** D-82's exemption is gone: a rider's rounds, blade and zaps reach the driver
+  and the other riders (yours do not start inside you). Seated people are struck from outside as
+  the round finds them (`round_path`): the bodies standing for them (each driver's seat, each
+  passenger's, the bike's rider) are not met as things, their drawn body is; a round into a
+  vehicle's glass (its windscreen panels) breaks it and goes on into the car; into a door, the
+  bonnet or the chassis it stops. In a car (not the motorbike) the legs and hips are below the
+  dash and shielded by its body from anyone outside it. The blade reaches a seated body over
+  the doors: the sedan and the police car have glass only front and back, so their sides are
+  open. Beam cars are points and beams, nothing a round meets (D-39): their occupants are
+  struck through them, head, chest and arms, the legs shielded as in any car. The motorbike's
+  rider is struck anywhere. Measured: from a sedan's passenger seat a rifle round killed a
+  player 7 m outside and one killed the driver beside; the blade swung across the driver
+  struck him once, in the chest, and he died. A rifle round from 8 m ahead at a sedan's driver's
+  abdomen broke the windscreen and killed him; one into the door stopped there, and he drove on
+  unhurt.
+- **Zombies**: only the head kills by gun or blade. Any round or pellet to the head takes it off
+  (a pellet did not before); a limb comes off at a rifle round's momentum, or to the shotgun
+  close up (every limb its pellets strike: it no longer takes a zombie apart); the rest knocks it
+  back. The blade cuts as before (D-21: a limb off, the head off). Zaps stun and knock, as
+  before. Cars, blasts, the thrown crate and the stuck rule are as they were; spiders as they
+  were. Measured: a pistol round to its chest or thigh, a rifle round to its thigh (the leg off),
+  the shotgun at 3 m at its legs (a shin and foot off) or its chest, the blade through an arm (it
+  off) or its chest: alive; a pistol or a rifle round to the head, or the blade through it:
+  dead.
+- **Stats**: the board's causes are as D-72's; nobody is credited (D-77). An injury's death counts
+  under what injured, a bite's turning under creature. Counters as before; "zombies killed with
+  a gun" now counts only heads (the shotgun close up took zombies apart and counted them).
+- **Two pages** in headless Chromium against a server of this branch on 127.0.0.1:8096, players
+  starting 5 m outside the hospital's doors. Bitten by a zombie set down 10 m off: the red at his
+  view's edges 0.56, then he walked into the lobby and was healed 2.7 s after turning for the
+  doors, the red 0.00, the chime's event sent. Without the zombie: a pistol round at his leg from
+  the doorway, struck in the leg, the red 0.56; he ran 6.28 m in a second fresh and 3.57
+  injured; dead 9.9 s after the shot, a death under gun. Started again in the lobby and out of
+  the doors, a round aimed at his eye from behind struck his chest: dead. (From behind, at the
+  eyes' height, the drawn body's shoulders are what a round meets.)
+- **Tests changed to these rules**: D-83's blade tests (a slow wave kills now; zaps knock back and
+  injure at the head; the shield stops a swing once a stroke), D-82's rider tests (a rider's
+  round and blade reach the driver: from the passenger seat a round aimed across at him struck
+  his arm and injured him), D-77's momentum test gone, D-66's shotgun at a zombie's chest (it
+  no longer comes apart), and the saber's figure-eight (lit in the player as they are set down,
+  the blade strikes them then). Measured again on the merge of master d3e8d32 (the saber's
+  swing): every number above the same; the two pages ran before it. Play's tests on that merge:
+  260 passed, 54 ignored, none failed; the wiki's, 6 passed.
+- **Found**: seated in a sedan the drawn body's chest is at the roof's front edge and its head
+  over the roof; a round at a driver's head from ahead passes over the windscreen. A zombie that
+  follows you into the lobby goes on biting there, and you go on being healed.
+- **For the owner to feel**: ten seconds to the hospital; the lobby as a refuge from a bite;
+  whether the abdomen is the chest and the hips the legs; the shotgun's close shot no longer
+  taking a zombie apart.
