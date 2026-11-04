@@ -82,6 +82,21 @@ impl Game {
         }
     }
 
+    /// The car player `k` is in, driving or riding.
+    pub(crate) fn aboard(&self, k: usize) -> Option<Car> {
+        match self.players.get(k)?.mode {
+            Mode::Drive { veh } => Some(Car::Jolt(veh)),
+            Mode::Beam { car } => Some(Car::Beam(car)),
+            Mode::Ride { car } => Some(car),
+            _ => None,
+        }
+    }
+
+    /// Whether players `a` and `b` are in the same car (driving or riding).
+    pub(crate) fn same_car(&self, a: usize, b: usize) -> bool {
+        self.aboard(a).is_some_and(|c| self.aboard(b) == Some(c))
+    }
+
     /// The vehicle's number as the page knows it (the snapshot's and the `vehicles` list's).
     pub(crate) fn car_index(&self, car: Car) -> usize {
         match car {
@@ -145,6 +160,27 @@ impl Game {
             .filter_map(|car| self.passenger_seat(car).map(|(p, _)| (car, p.distance(at))))
             .filter(|(_, d)| *d < SHOTGUN_REACH)
             .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// E on foot with your chest at `at`: into the passenger seat `shotgun_offer` finds, unless a
+    /// car you could drive yourself (a free one within `REACH`) is nearer. Whether it did.
+    pub(crate) fn ride_if_offered(&mut self, k: usize, at: Vec3) -> bool {
+        let Some((car, d)) = self.shotgun_offer(at) else {
+            return false;
+        };
+        let free = (0..self.vehs.len())
+            .filter(|&s| self.vehs[s].driver.is_none())
+            .filter_map(|s| pose(&self.world, self.vehs[s].built.chassis).map(|p| p.0.distance(at)))
+            .filter(|d| *d < REACH)
+            .chain(self.near_beam(at).map(|b| b.1))
+            .fold(f32::MAX, f32::min);
+        if d >= free {
+            return false;
+        }
+        if let Err(e) = self.ride_shotgun(k, car) {
+            eprintln!("play: riding shotgun: {e}");
+        }
+        true
     }
 
     /// Player `k` into the passenger seat of `car`.
@@ -278,10 +314,8 @@ impl Game {
     pub(crate) fn riders_die(&mut self, car: Car) {
         for k in 0..self.players.len() {
             if self.riding(k) == Some(car) {
-                self.leave_shotgun(k);
-                if let Err(e) = self.kill(k, crate::stats::Cause::Car) {
-                    eprintln!("play: a passenger blown up: {e}");
-                }
+                // (out on your side, then dead there, as a driver beside the car, D-77)
+                self.kill_aboard(k, crate::stats::Cause::Car);
             }
         }
     }
@@ -745,8 +779,8 @@ mod tests {
         i.pitch = d.y.atan2(d.with_y(0.0).length());
     }
 
-    /// D-82: the gravity wand from the passenger seat takes hold of a crate 5 m ahead of the car
-    /// through its windscreen, which it passes.
+    /// D-82: the gravity wand's rigid beam (D-79) from the passenger seat takes hold of a crate
+    /// 5 m ahead of the car through its windscreen, which it passes.
     #[test]
     fn the_wand_takes_hold_from_the_seat() {
         let (mut g, car) = two_aboard("sedan");
@@ -779,8 +813,9 @@ mod tests {
         }
         let crate_at = g.body_at(body);
         look(&mut g, 1, crate_at);
-        g.players[1].input.grab = true;
-        for _ in 0..10 {
+        // (the right button: the rigid beam, charged, locks on it, D-79)
+        g.players[1].input.beam = true;
+        for _ in 0..40 {
             g.step();
         }
         let held = g.players[1].held == Some(body);
@@ -839,6 +874,125 @@ mod tests {
         );
         assert_eq!((before, struck), (after, 0));
         assert!(lit > 200, "the blade was out");
+    }
+
+    /// D-82 with D-77: from the passenger seat your rounds strike a player outside the car and
+    /// never its driver beside you.
+    #[test]
+    fn a_passenger_shoots_a_player_outside_and_not_the_driver() {
+        let (mut g, car) = two_aboard("sedan");
+        let Car::Jolt(slot) = car else { unreachable!() };
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+        let (p, r) = g.car_pose(car).unwrap();
+        put(&mut g, 2, p + r * Vec3::new(-7.0, 0.0, 0.0));
+        press_e(&mut g, 1);
+        assert_eq!(g.riding(1), Some(car));
+        g.players[1].gun = Some(crate::guns::Gun::full(crate::guns::Kind::Rifle));
+        g.players[1].slot = 1;
+        g.players[1].input.slot = 1;
+        for _ in 0..30 {
+            g.step();
+        }
+        let shoot = |g: &mut Game, at: Vec3| {
+            if let Some(gun) = g.players[1].gun.as_mut() {
+                gun.ready = true;
+                gun.mag = gun.mag.max(1);
+            }
+            g.players[1].fire_at = 0;
+            g.players[1].reload_at = 0;
+            g.players[1].arms.pump_at = 0;
+            look(g, 1, at);
+            let i = &mut g.players[1].input;
+            i.aim = true;
+            i.aimed = Some([i.yaw, i.pitch]);
+            i.clicks += 1;
+            for _ in 0..20 {
+                g.step();
+            }
+        };
+        let hurt = |g: &Game, k: usize| {
+            let id = g.players[k].id;
+            g.pvp.get(&id).map_or(0.0, |h| h.hurt)
+        };
+        // at the driver's head, twice
+        for _ in 0..2 {
+            let seat = g.vehs[slot].seat.as_ref().map(|s| g.body_at(s.body));
+            shoot(&mut g, seat.expect("the driver seated") + Vec3::Y * 0.4);
+        }
+        let driver = (hurt(&g, 0), g.players[0].mode == Mode::Drive { veh: slot });
+        // at the player outside, at the chest, until dead (two rifle rounds kill, D-77)
+        let mut shots = 0;
+        while shots < 4 && !matches!(g.players[2].mode, Mode::Dead { .. }) {
+            let chest = feet(&g, 2) + Vec3::Y * 1.2;
+            shoot(&mut g, chest);
+            shots += 1;
+        }
+        let outside = matches!(g.players[2].mode, Mode::Dead { .. });
+        println!(
+            "SHOTGUN pvp: two rifle rounds at the driver's head from the passenger seat: his hurt {:.0} N·s, still driving {}; at a player 7 m outside: dead {outside} after {shots} rounds",
+            driver.0, driver.1
+        );
+        assert!(driver.0 == 0.0 && driver.1, "the driver untouched");
+        assert!(outside, "the player outside shot dead");
+    }
+
+    /// D-82: E at the passenger door of a car someone drives seats you there even with a lot's
+    /// placard within reach (the placard would make a fresh car in its bay).
+    #[test]
+    fn the_passenger_door_comes_before_a_placard() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        for _ in 0..2 {
+            let (tx, rx) = mpsc::channel();
+            std::mem::forget(rx);
+            g.join(tx);
+        }
+        let lot = g.city.lot.clone().expect("the car lot");
+        let slot = g
+            .lot_slots()
+            .into_iter()
+            .find(|&s| g.vehs[s].model == "sedan")
+            .unwrap();
+        for _ in 0..30 {
+            g.step();
+        }
+        g.enter_vehicle(0, slot).expect("in it");
+        let car = Car::Jolt(slot);
+        let (seat, _) = g.passenger_seat(car).unwrap();
+        // the placard nearest the passenger seat, and a spot between them within both reaches
+        let placard = lot
+            .bays
+            .iter()
+            .map(|b| Vec3::from(b.placard))
+            .min_by(|a, b| a.distance(seat).total_cmp(&b.distance(seat)))
+            .unwrap();
+        let floor = g.floor_at(seat.x, seat.z, seat.y);
+        let spot = (0..=200)
+            .map(|i| seat.lerp(placard, i as f32 / 200.0).with_y(floor))
+            .find(|q| {
+                (placard - *q).with_y(0.0).length() < crate::lot::PLACARD_REACH - 0.05
+                    && (*q + Vec3::Y * 0.95).distance(seat) < SHOTGUN_REACH - 0.05
+            });
+        let Some(spot) = spot else {
+            panic!(
+                "no spot within both reaches: placard {:.2} m from the seat",
+                placard.distance(seat)
+            );
+        };
+        put(&mut g, 1, spot);
+        for _ in 0..10 {
+            g.step();
+        }
+        let at = feet(&g, 1);
+        press_e(&mut g, 1);
+        println!(
+            "SHOTGUN placard: standing {:.2} m from a placard and {:.2} m from the seat, E seated you {}",
+            (placard - at).with_y(0.0).length(),
+            (at + Vec3::Y * 0.9).distance(seat),
+            g.riding(1) == Some(car)
+        );
+        assert_eq!(g.riding(1), Some(car));
     }
 
     /// D-82: into the crash yard's wall at 50 km/h, a passenger beside the driver: thrown as the
@@ -908,6 +1062,9 @@ mod tests {
             thrown[1].is_some(),
             "thrown as the driver is"
         );
+        // (D-77's crash rule: the car losing `CRASH_KILLS` in a quarter second kills its
+        // passenger as it kills its driver)
+        assert_eq!(dead[0], dead[1], "dead as the driver is");
     }
 
     /// D-82: the v4 jeep (a beam car) carries a passenger on its right seat, posed on it as it

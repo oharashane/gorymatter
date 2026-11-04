@@ -236,7 +236,9 @@ impl Game {
                     if let Ok(mut r) = self.world.ragdoll_mut(self.zombies[z].body.id) {
                         r.stop_motors();
                     }
+                    let was = self.zombie_alive(z);
                     self.zombies[z].brain = None;
+                    self.tally_zombie(z, was, "zombies_stuck", None);
                     println!(
                         "play: a zombie died stuck{} at ({:.1}, {:.1})",
                         if maimed { ", short of a leg," } else { "" },

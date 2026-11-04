@@ -1,8 +1,8 @@
-//! The car lot's truck bay (D-53): the dually, 7.9 m from its plow's point to its tail and 3 m
-//! across the plow, is too big for the lot's bays (6 m apart, 7 m deep), so it stands in one
-//! of its own on the lot's north edge, past the others, between the floodlights at x 4 and 16:
-//! 7 m across and 9 m deep, its lines painted as theirs are, no wheel stop, and a placard as
-//! theirs.
+//! The car lot's truck bay (D-53): the dually, 8.9 m from its plow's point to its tail since
+//! D-69 (7.9 before) and 3 m across the plow, is too big for the lot's bays (6 m apart, 7 m
+//! deep), so it stands in one of its own on the lot's north edge, past the others, between the
+//! floodlights at x 4 and 16: 7 m across and 9 m deep, its lines painted as theirs are, no
+//! wheel stop, and a placard as theirs. Its plow's point stands 0.3 m past the bay's front line.
 //!
 //! Nothing here draws from the town's random numbers.
 

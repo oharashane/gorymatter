@@ -29,6 +29,9 @@ fs.mkdirSync(outDir, { recursive: true });
     window.__got = [];
     window.WebSocket = function (u, p) {
       const ws = new W(u, p);
+      // (what the page last sent as its input, for the tests)
+      const send = ws.send.bind(ws);
+      ws.send = (d) => { if (typeof d === 'string' && d.includes('"throws"')) window.__lastSent = d; return send(d); };
       ws.addEventListener('message', (ev) => {
         if (typeof ev.data !== 'string') return;
         try { const m = JSON.parse(ev.data); if (m.ev) for (const e of m.ev) window.__got.push({ t: performance.now(), e }); } catch (err) { /* not ours */ }
@@ -44,7 +47,7 @@ fs.mkdirSync(outDir, { recursive: true });
   const renderer = await page.evaluate(() => { const c = document.createElement('canvas').getContext('webgl2'); const d = c && c.getExtension('WEBGL_debug_renderer_info'); return d ? c.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'unknown'; });
   console.log(`renderer ${renderer}`);
   await page.evaluate(() => { document.getElementById('lock').hidden = true; });
-  if (what !== 'cost') await page.waitForFunction(() => window.__play.gun().have && window.__play.baked, null, { timeout: 120000 });
+  if (what !== 'cost') await page.waitForFunction(() => (window.__play.gun().have || !window.__needGun) && window.__play.baked, null, { timeout: 120000 });
 
   const mine = async (k, since) => page.evaluate(([k, since]) => {
     const you = window.__play.me().id;
@@ -177,7 +180,8 @@ fs.mkdirSync(outDir, { recursive: true });
     // env <port> <out dir>: the sounds of working the guns, made offline: the level each 5 ms,
     // where it peaks (ms from its start, its share of the loudest), from when to when it is
     // above a hundredth of its loudest
-    for (const [name, secs, arg] of [['pump', 1.2, true], ['loaded', 0.4], ['bolt', 1.1, true], ['shotgun', 2.2, 1], ['rifle', 2.4, 1]]) {
+    const which = process.argv[5] ? process.argv[5].split(',') : null;
+    for (const [name, secs, arg] of [['pump', 1.2, true], ['loaded', 0.4], ['bolt', 1.1, true], ['shotgun', 2.2, 1], ['rifle', 2.4, 1], ['zap', 0.5], ['shield_hit', 0.5], ['jolt', 0.4]].filter((q) => !which || which.includes(q[0]))) {
       const e = await page.evaluate(([n, s, a]) => window.__envelope(n, s, a), [name, secs, arg]);
       console.log(`ENV ${name}: peaks ${JSON.stringify(e.peaks)}; heard from ${e.from} to ${e.to} ms; loudest ${e.top}`);
     }
@@ -230,6 +234,132 @@ fs.mkdirSync(outDir, { recursive: true });
     await page.evaluate(() => { window.__play.aim(false); window.__play.look(0.55); });
     await sleep(900);
     await page.screenshot({ path: path.join(outDir, 'board.png') });
+  }
+  if (what === 'saber') {
+    // saber <port> <out dir>: the sword out, a zap (a right click), then the shield held (the
+    // right button down), pictures of each and what the frame drew
+    const [yawS, pitchS] = process.argv.slice(5);
+    await page.evaluate(([y, p]) => { window.__play.slot(2); window.__play.setYaw(y); window.__play.look(p); }, [Number(yawS || Math.PI / 2), Number(pitchS || -0.02)]);
+    await sleep(1500);
+    const before = await page.evaluate(() => window.__play.render());
+    const right = (down) => page.evaluate((d) => document.dispatchEvent(new MouseEvent(d ? 'mousedown' : 'mouseup', { button: 2 })), down);
+    await page.evaluate(() => { window.__boltHold = true; });
+    await right(true); await right(false);
+    let zap = null;
+    for (let w = 0; w < 40 && !zap; w++) { await sleep(10); zap = await page.evaluate(() => { const g = window.__got.filter((q) => q.e.k === 'zap'); return g.length ? g[g.length - 1].e : null; }); }
+    await page.screenshot({ path: path.join(outDir, 'zap.png') });
+    console.log(`SABER zap: ${JSON.stringify(zap)}`);
+    await page.evaluate(() => { window.__boltHold = false; });
+    await sleep(1200);
+    await right(true);
+    await sleep(900);
+    await page.screenshot({ path: path.join(outDir, 'shield.png') });
+    const during = await page.evaluate(() => window.__play.render());
+    await sleep(1500);
+    await page.screenshot({ path: path.join(outDir, 'shield-late.png') });
+    await right(false);
+    const evs = await page.evaluate(() => { const n = {}; for (const g of window.__got) if (['zap', 'shield', 'shield_on', 'shield_off'].includes(g.e.k)) n[g.e.k] = (n[g.e.k] || 0) + 1; return n; });
+    console.log(`SABER events ${JSON.stringify(evs)}; draw calls ${before.calls} before, ${during.calls} with the shield up`);
+  }
+  if (what === 'zaplight') {
+    // zaplight <port> <out dir>: the sword out; pictures without and with a zap's light held
+    // where it struck; then the frame's own time with none in flight and with three at once
+    // (made on the page, a fresh three every 250 ms), 4 s each, twice, alternating
+    await page.evaluate(() => { window.__play.slot(2); window.__play.setYaw(0); window.__play.look(-0.12); });
+    await sleep(2500);
+    await page.screenshot({ path: path.join(outDir, 'dark.png') });
+    const right = (down) => page.evaluate((d) => document.dispatchEvent(new MouseEvent(d ? 'mousedown' : 'mouseup', { button: 2 })), down);
+    await page.evaluate(() => { window.__boltHold = true; });
+    await right(true); await right(false);
+    await sleep(700);
+    console.log('ZAPLIGHT zap', JSON.stringify(await page.evaluate(() => { const g = window.__got.filter((q) => q.e.k === 'zap'); return g.length ? g[g.length - 1].e : null; })), 'lights', JSON.stringify(await page.evaluate(() => window.__sabreLights())));
+    await page.screenshot({ path: path.join(outDir, 'lit.png') });
+    await page.evaluate(() => { window.__boltHold = false; });
+    await sleep(800);
+    const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+    const p90 = (a) => { const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length * 0.9)]; };
+    for (let round = 0; round < 2; round++) {
+      for (const n of [0, 3]) {
+        await page.evaluate(() => { window.__frameMs.length = 0; });
+        const t0 = Date.now(), calls = [];
+        while (Date.now() - t0 < 4000) {
+          if (n) await page.evaluate((n) => { const c = window.__play.camPos(); for (let i = 0; i < n; i++) { const a = -0.6 + 0.6 * i; window.__play.fx({ k: 'zap', by: 999, at: c, from: [c[0] + 0.3, c[1] - 0.3, c[2] - 0.3], to: [c[0] + 12 * Math.sin(a), 0.05, c[2] - 12 * Math.cos(a)], hit: true }); } }, n);
+          calls.push((await page.evaluate(() => window.__play.render())).calls);
+          await sleep(250);
+        }
+        const ms = await page.evaluate(() => window.__frameMs.slice());
+        console.log(`FRAME ${n} zaps every 250 ms: the frame's own time ${median(ms).toFixed(2)} ms median, ${p90(ms).toFixed(2)} at the 90th, over ${ms.length} frames; draw calls ${Math.min(...calls)} to ${Math.max(...calls)}`);
+      }
+    }
+  }
+  if (what === 'colours') {
+    // colours <port> <out dir>: a second page joins (PLAY_START=a;b puts them face to face);
+    // the first picks a colour beside a name, the second keeps the one given; each reads back
+    // what it was told and draws: the other's name tag, lit blade, zap and its light, shield;
+    // pictures of the first from the second, its body accented and tinted, moonlit and dark
+    // (its own browser: a second page in the first is a tab behind, its frames and inputs held back)
+    const browserB = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+    const pageB = await browserB.newPage({ viewport: { width: 1280, height: 720 } });
+    pageB.on('pageerror', (e) => console.log('page B error:', e.message));
+    await pageB.addInitScript(() => { Object.defineProperty(document, 'pointerLockElement', { get: () => document.getElementById('view') }); });
+    await pageB.goto(`http://127.0.0.1:${port}/`);
+    await pageB.waitForFunction(() => window.__play && window.__play.snaps() > 10 && window.__play.me() && window.__play.baked, null, { timeout: 180000 });
+    await pageB.evaluate(() => { document.getElementById('lock').hidden = true; });
+    const ids = [await page.evaluate(() => window.__play.you()), await pageB.evaluate(() => window.__play.you())];
+    console.log('COLOURS given', JSON.stringify(await page.evaluate(() => window.__colours().told)), 'ids', ids);
+    const pick = (pg, name, colour) => pg.evaluate(([n, c]) => {
+      const nm = document.getElementById('name'); nm.value = n; nm.dispatchEvent(new Event('change'));
+      if (c) { const el = document.getElementById('colour'); el.value = c; el.dispatchEvent(new Event('input')); }
+    }, [name, colour]);
+    await pick(page, 'alpha', '#ffaa22');
+    await pick(pageB, 'bravo', null);
+    await sleep(1500);
+    const a = await page.evaluate(() => window.__colours()), b = await pageB.evaluate(() => window.__colours());
+    console.log('COLOURS told A', JSON.stringify(a.told), 'B', JSON.stringify(b.told), 'A blade', a.blade, 'A picker', a.picker, 'B picker', b.picker);
+    // face to face: A at the first spot looking +z, B at the second looking -z
+    await page.evaluate(() => { window.__play.slot(2); window.__play.setYaw(Math.PI); window.__play.look(0); });
+    await pageB.evaluate(() => { window.__play.setYaw(0); window.__play.look(-0.08); });
+    await sleep(1500);
+    console.log('COLOURS B tags', JSON.stringify((await pageB.evaluate(() => window.__colours())).tags), 'A tags', JSON.stringify((await page.evaluate(() => window.__colours())).tags));
+    await page.evaluate(() => window.__play.grab(true));
+    // (until B is told of it: A's page and the server are slow under load)
+    const t0 = Date.now();
+    while (Date.now() - t0 < 10000 && !(await pageB.evaluate(() => window.__otherBlades().length))) await sleep(200);
+    console.log(`COLOURS B told of A's blade ${Date.now() - t0} ms after A held the button`);
+    console.log('COLOURS B sees blades', JSON.stringify(await pageB.evaluate(() => window.__otherBlades())), 'A holds', JSON.stringify(await page.evaluate(() => ({ tool: window.__play.guns().tool, blade: window.__play.blade(), players: window.__play.players().map((q) => [q.id, q.tool, q.mode, !!q.blade]) }))), 'B has', JSON.stringify(await pageB.evaluate(() => window.__play.players().map((q) => [q.id, q.tool, q.mode, !!q.blade]))));
+    for (const [moon, when] of [[0.3, 'moon'], [0.9, 'dark']]) {
+      await pageB.evaluate((t) => window.__play.moon(t), moon);
+      for (const mode of when === 'moon' ? ['accent', 'full', 'torso'] : ['accent', 'full']) {
+        await pageB.evaluate((m) => window.__tintMode(m), mode);
+        await sleep(700);
+        await pageB.screenshot({ path: path.join(outDir, `${mode}-${when}.png`) });
+      }
+    }
+    await pageB.evaluate(() => window.__tintMode('accent'));
+    await page.evaluate(() => window.__play.grab(false));
+    await sleep(800);
+    const right = (pg, down) => pg.evaluate((d) => document.dispatchEvent(new MouseEvent(d ? 'mousedown' : 'mouseup', { button: 2 })), down);
+    await pageB.evaluate(() => { window.__boltHold = true; });
+    // (A's zap aside, at the ground beside B, so B sees it go by and light the ground)
+    await page.evaluate(() => { window.__play.setYaw(Math.PI + 0.45); window.__play.look(-0.3); });
+    await sleep(600);
+    await right(page, true); await right(page, false);
+    const until = async (pg, f, most) => { const t = Date.now(); while (Date.now() - t < most && !(await pg.evaluate(f))) await sleep(150); return Date.now() - t; };
+    console.log(`COLOURS B told of A's zap ${await until(pageB, () => window.__colours().bolts.some((b) => b.light), 6000)} ms after the click`);
+    console.log('COLOURS A sent', await page.evaluate(() => { const j = JSON.parse(window.__lastSent || '{}'); return JSON.stringify({ throws: j.throws, guard: j.guard, slot: j.slot, grab: j.grab, me: (({ id, tool, mode }) => ({ id, tool, mode }))(window.__play.me()) }); }));
+    console.log('COLOURS B sees zap', JSON.stringify((await pageB.evaluate(() => window.__colours())).bolts), 'A was told of', JSON.stringify(await page.evaluate(() => window.__got.filter((g) => g.e.k === 'zap').map((g) => g.e.by))));
+    await pageB.screenshot({ path: path.join(outDir, 'zap-seen.png') });
+    await pageB.evaluate(() => { window.__boltHold = false; });
+    await sleep(1000);
+    await page.evaluate(() => { window.__play.setYaw(Math.PI); window.__play.look(-0.1); });
+    await right(page, true);
+    console.log(`COLOURS B shown A's shield ${await until(pageB, () => window.__colours().shields.length, 6000)} ms after A held the button; A its own ${await until(page, () => window.__colours().shields.length, 3000)} ms`);
+    const told = (pg) => pg.evaluate(() => { const n = {}; for (const g of window.__got || []) if (['shield', 'shield_on', 'shield_off', 'zapped'].includes(g.e.k)) n[g.e.k] = (n[g.e.k] || 0) + 1; return n; });
+    console.log('COLOURS B sees shield', JSON.stringify((await pageB.evaluate(() => window.__colours())).shields), 'A own shield', JSON.stringify((await page.evaluate(() => window.__colours())).shields), 'A told', JSON.stringify(await told(page)), 'accents', JSON.stringify((await pageB.evaluate(() => window.__colours())).accents));
+    await pageB.screenshot({ path: path.join(outDir, 'shield-seen.png') });
+    await right(page, false);
+    await page.screenshot({ path: path.join(outDir, 'a-sees-b.png') });
+    await browserB.close();
   }
   if (what === 'look') {
     // look <port> <out dir> <name> <yaw> <pitch> [aim] [swaps]: a picture, and what the frame drew

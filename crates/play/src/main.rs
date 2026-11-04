@@ -11,6 +11,7 @@ mod battery;
 mod beamcar;
 mod beamtools;
 mod city;
+mod colours;
 mod cyber;
 mod electric;
 mod footing;
@@ -18,14 +19,17 @@ mod grapple;
 mod grow;
 mod guns;
 mod lot;
+mod pvp;
 mod range;
 mod report;
+mod saber;
 mod seats;
 mod settings;
 mod shop;
 mod spider;
 mod stats;
 mod stuck;
+mod wand;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
@@ -171,7 +175,9 @@ const FLING_MOST: f32 = 8000.0;
 const WAND_REACH: f32 = 2.5;
 /// The beam's servo: it lets go of what is more than `BEAM_SNAG` m past the hold point, pulls
 /// the point it caught toward the hold point at `BEAM_GAIN` per second of the gap and at most
-/// `BEAM_FASTEST` m/s, and leaves what it holds `BEAM_SPIN_KEEP` of its spin each tick.
+/// `BEAM_FASTEST` m/s, its weight carried at that point so it turns about it, and leaves it
+/// `BEAM_SPIN_KEEP` of its spin each tick (D-62: until then of the spin it had before the pull,
+/// which undid any turn the pull gave it and held it the way it was).
 const BEAM_SNAG: f32 = 6.0;
 const BEAM_GAIN: f32 = 8.0;
 const BEAM_FASTEST: f32 = 25.0;
@@ -466,6 +472,9 @@ struct Input {
     /// (D-28: held, it charges a bigger fling).
     #[serde(default)]
     charge: f32,
+    /// The right button held with the gravity wand: its rigid beam (D-79).
+    #[serde(default)]
+    beam: bool,
     /// Presses of L: a police car's siren on or off, while you drive it (D-29).
     #[serde(default)]
     siren: u32,
@@ -479,6 +488,9 @@ struct Input {
     /// Presses of 1 with a gun already in hand: the next gun carried (D-66).
     #[serde(default)]
     swaps: u32,
+    /// The right button held with the sword out: a click zaps, held a shield (D-78).
+    #[serde(default)]
+    guard: bool,
 }
 
 enum Out {
@@ -488,11 +500,26 @@ enum Out {
 
 /// What the connections ask of the game loop (`Settings`: a settings page's read or change, D-75).
 enum Cmd {
-    Join { tx: Sender<Out>, reply: Sender<u32> },
-    Input { id: u32, input: Input },
-    Name { id: u32, name: String },
-    Order { id: u32, order: shop::Order },
-    Leave { id: u32 },
+    Join {
+        tx: Sender<Out>,
+        reply: Sender<u32>,
+    },
+    Input {
+        id: u32,
+        input: Input,
+    },
+    Name {
+        id: u32,
+        name: String,
+        colour: Option<String>,
+    },
+    Order {
+        id: u32,
+        order: shop::Order,
+    },
+    Leave {
+        id: u32,
+    },
     Settings(settings::Ask),
 }
 
@@ -501,10 +528,13 @@ const STUCK_MS: u64 = 10_000;
 /// A release no longer current, with nobody on it this many ticks, stops (D-33).
 const RETIRE_EMPTY: u64 = 3600;
 
-/// A client naming its player (the owner, 2026-11-01: "multiplayer names over heads").
+/// A client naming its player (the owner, 2026-11-01: "multiplayer names over heads"), and
+/// the colour they picked beside it (D-78).
 #[derive(Deserialize)]
 struct Hello {
     name: String,
+    #[serde(default)]
+    colour: Option<String>,
 }
 
 /// A name as shown over a head: letters, digits, spaces and a little punctuation, trimmed, at
@@ -749,6 +779,10 @@ struct Player {
     gun: Option<Gun>,
     /// The other guns carried, and the shotgun's pump and loading (D-66).
     arms: guns::Arms,
+    /// The sword's right button: its zaps and its shield (D-78).
+    guard: saber::Guard,
+    /// Their colour, #rrggbb: their blade, zaps, shield, name and accents (D-78).
+    colour: String,
     fire_at: u64,
     reload_at: u64,
     reloads: u32,
@@ -807,6 +841,12 @@ struct Player {
     /// (a line is latched only by a press).
     line: Option<grapple::Line>,
     grab_was: bool,
+    /// The gravity wand's rigid beam (D-79): when the right button went down (it locks
+    /// `wand::CHARGE` s on), whether what it holds is its, and that thing's turn against your
+    /// view as it locked.
+    beam_from: Option<u64>,
+    rigid: bool,
+    turn: Quat,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -995,10 +1035,14 @@ struct Game {
     next_source: usize,
     /// Deaths by name and cause (D-72).
     stats: stats::Stats,
+    /// The colour each name last had (D-78), given back when the name comes again.
+    colour_by_name: HashMap<String, String>,
     /// The world's settings and the night's clock (D-75).
     settings: settings::Live,
     /// Feedback, the last half minute kept for "something weird", the restart, the health (D-76).
     lab: report::Lab,
+    /// What each player (by id) has taken from rounds and crashes (D-77).
+    pvp: std::collections::BTreeMap<u32, pvp::Harm>,
     /// Who rides shotgun, and in which seat (D-82).
     riders: Vec<seats::Rider>,
 }
@@ -1108,6 +1152,9 @@ struct Zombie {
     walk: usize,
     /// A runner: it charges whoever it is after inside `RUN_NEAR` m (D-63).
     runner: bool,
+    /// Stunned by the sword's zap or its shield until this tick: its motors let go, its brain
+    /// waits (D-78).
+    stunned: u64,
 }
 
 /// A cut zombie's crawl policy, loaded once per model and kept.
@@ -1188,12 +1235,6 @@ fn cut_body(
     }
     Ok((body, fallen))
 }
-
-/// A player's body in the colours of the players' capsules before it (D-27), for the torso
-/// and arms.
-const PLAYER_TINTS: [&str; 6] = [
-    "#d9604c", "#4c8fd9", "#d9b84c", "#5fbf6a", "#b05fd9", "#4cc9c4",
-];
 
 /// `spec` posed by `action` (the clip's units) facing `facing`: on foot (`grounded`) its
 /// lowest part touching `at`'s height over `at`; else its hips at `at`. Each part's centre
@@ -1350,6 +1391,12 @@ fn zombie_kit(root: &Path, model: &str) -> Result<ZombieKit, Box<dyn std::error:
         next_walk: 0,
         meshes: Vec::new(),
     })
+}
+
+/// The beam cars as they were before D-71 (`GMAT_OLD_BEAMS=1`): read once.
+fn beam_old_push() -> bool {
+    static OLD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OLD.get_or_init(gmat::beam::old_beams)
 }
 
 fn v3(v: Vec3) -> RVec3 {
@@ -1556,8 +1603,10 @@ impl Game {
             run_far: RUN_FAR,
             next_source: 0,
             stats: stats::Stats::default(),
+            colour_by_name: HashMap::new(),
             settings: settings::Live::open(settings::path_from_env()),
             lab: report::Lab::open(report::dir_from_env()),
+            pvp: Default::default(),
             riders: Vec::new(),
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
@@ -2125,6 +2174,7 @@ impl Game {
             kind,
             walk,
             runner,
+            stunned: 0,
         });
         Ok(())
     }
@@ -2445,6 +2495,10 @@ impl Game {
                     voices.push(("snarl", head));
                 }
             }
+            // (stunned: its motors let go, its brain waits, D-78)
+            if self.tick < z.stunned {
+                continue;
+            }
             let reach = if z.hunts { HUNT } else { aggro };
             if let Some(br) = z.brain.as_mut().filter(|b| b.want != Gait::Crawl) {
                 match near {
@@ -2656,6 +2710,9 @@ impl Game {
                 torque / 1000.0
             );
             let obj = self.posts[i].obj;
+            // (to whoever drives the nearest vehicle within 6 m, D-77)
+            let by = self.driver_near(at, 6.0);
+            self.tally(by, "posts_down", 1.0);
             self.event(
                 "post_down",
                 at + Vec3::Y * 1.0,
@@ -2994,6 +3051,7 @@ impl Game {
                 );
                 let at = at_of(&self.world, self.vehs[slot].built.chassis);
                 self.event("blown", at, json!({"fuse": true}));
+                self.tally(None, "engines_blown", 1.0);
                 self.blow_up_vehicle(slot, None);
             }
         }
@@ -3019,6 +3077,8 @@ impl Game {
             };
             println!("play: a {}'s engine blew, its fuse burnt", c.model);
             self.event("blown", at, json!({"fuse": true}));
+            self.tally(None, "engines_blown", 1.0);
+            self.tally(None, "cars_wrecked", 1.0);
             self.explode(at, CAR_BOOM, None, Cause::Car);
         }
     }
@@ -3027,6 +3087,8 @@ impl Game {
         if self.vehs[slot].burning {
             return;
         }
+        // (whoever set it off, else whoever drives it, D-77)
+        self.tally(by.or(self.vehs[slot].driver), "cars_wrecked", 1.0);
         let v = &mut self.vehs[slot];
         v.burning = true;
         v.engine = 0.0;
@@ -3045,10 +3107,7 @@ impl Game {
             .iter()
             .position(|p| p.mode == Mode::Drive { veh: slot })
         {
-            self.exit_vehicle(k);
-            if let Err(e) = self.kill(k, Cause::Car) {
-                eprintln!("play: a driver blown up: {e}");
-            }
+            self.kill_aboard(k, Cause::Car);
         }
         // (and whoever rides in it, D-82)
         self.riders_die(seats::Car::Jolt(slot));
@@ -3106,24 +3165,10 @@ impl Game {
                 p.flying = true;
             }
         }
+        // (out of a car first, or up where a thrown body lies, the body falling beside the car
+        // and not in its seat's pose inside it, D-77)
         for k in dead {
-            match self.players[k].mode {
-                Mode::Drive { .. } => self.exit_vehicle(k),
-                Mode::Beam { .. } => self.exit_beam(k),
-                Mode::Ride { .. } => self.leave_shotgun(k),
-                Mode::Thrown { obj, body, .. } => {
-                    // on your feet where your body lies, to fall as the dead do
-                    let at = pose(&self.world, body).map_or(at, |p| p.0);
-                    self.remove_obj(obj);
-                    let floor = self.floor_at(at.x, at.z, at.y + 1.0);
-                    self.players[k].character = self.make_character(at.with_y(floor + 0.05));
-                    self.players[k].mode = Mode::Walk;
-                }
-                _ => {}
-            }
-            if let Err(e) = self.kill(k, cause) {
-                eprintln!("play: blown up: {e}");
-            }
+            self.kill_aboard(k, cause);
         }
         // zombies near it come apart
         let gibs: Vec<(usize, Vec3)> = self
@@ -3139,9 +3184,11 @@ impl Game {
             })
             .collect();
         for (z, along) in gibs {
+            let was = self.zombie_alive(z);
             if let Err(e) = self.gib_zombie(z, along + Vec3::Y * 6.0) {
                 eprintln!("play: a zombie blown apart: {e}");
             }
+            self.tally_zombie(z, was, "zombies_blast", by);
         }
         // the loose panels of cars near it
         for v in self.vehs.iter_mut() {
@@ -3449,6 +3496,7 @@ impl Game {
             return Ok(());
         };
         self.count_death(k, cause);
+        self.pvp.remove(&self.players[k].id);
         let (feet, vel) = {
             let c = self.world.character(cid)?;
             (Vec3::from(c.position()), Vec3::from(c.linear_velocity()))
@@ -3490,16 +3538,12 @@ impl Game {
                 let _ = b.set_linear_velocity((vel + push).into());
             }
         }
-        let id = self.players[k].id;
-        let tint = PLAYER_TINTS[(id as usize) % PLAYER_TINTS.len()];
+        let tint = self.players[k].colour.clone();
         let mut head = None;
         for (i, &part) in body.parts.iter().enumerate() {
-            let torso = matches!(i, h::CHEST | h::ABDOMEN | h::UPPER_ARM_L | h::UPPER_ARM_R);
-            // (not `who`: your own corpse is drawn whole for you, its head too)
-            let mut colour = json!({"p": 3, "human": true, "part": h::PARTS[i].name});
-            if torso {
-                colour["tint"] = json!(tint);
-            }
+            // (not `who`: your own corpse is drawn whole for you, its head too; its colour,
+            // D-78, for the page to tint it as it does the living)
+            let colour = json!({"p": 3, "human": true, "part": h::PARTS[i].name, "tint": tint});
             let vis = match (meshes.get(i).copied().flatten(), spec.parts[i].geometry) {
                 (Some(m), _) => Vis {
                     kind: "mesh",
@@ -3941,14 +3985,13 @@ impl Game {
     }
 
     /// Player `k`'s body's parts as objects (D-27): each part's mesh, in the model's own
-    /// colours; its torso and arms tinted in the player's colour; the head marked so the
+    /// colours (the page adds the player's colour, D-78, from `who`); the head marked so the
     /// player's own camera leaves it out.
     fn make_puppet(&mut self, k: usize) {
         let Some(kit) = self.pkit.as_ref() else {
             return;
         };
         let id = self.players[k].id;
-        let tint = PLAYER_TINTS[(id as usize) % PLAYER_TINTS.len()];
         let parts: Vec<(usize, Option<u32>, f32, f32)> = (0..h::PART_COUNT)
             .map(|i| match kit.spec.parts[i].geometry {
                 h::Geometry::Capsule {
@@ -3960,11 +4003,7 @@ impl Game {
             .collect();
         let mut objs = Vec::new();
         for (i, mesh, a, b) in parts {
-            let torso = matches!(i, h::CHEST | h::ABDOMEN | h::UPPER_ARM_L | h::UPPER_ARM_R);
-            let mut colour = json!({"p": 3, "human": true, "who": id, "part": h::PARTS[i].name});
-            if torso {
-                colour["tint"] = json!(tint);
-            }
+            let colour = json!({"p": 3, "human": true, "who": id, "part": h::PARTS[i].name});
             let vis = match mesh {
                 Some(m) => Vis {
                     kind: "mesh",
@@ -4120,6 +4159,7 @@ impl Game {
             s[2],
         ));
         let character = self.make_character(at);
+        let colour = self.colour_for_joiner();
         self.players.push(Player {
             id,
             tx,
@@ -4140,6 +4180,8 @@ impl Game {
             slot: 1,
             gun: None,
             arms: guns::Arms::default(),
+            guard: saber::Guard::default(),
+            colour,
             fire_at: 0,
             reload_at: 0,
             reloads: 0,
@@ -4175,6 +4217,9 @@ impl Game {
             room: [1.0, 1.0],
             line: None,
             grab_was: false,
+            beam_from: None,
+            rigid: false,
+            turn: Quat::IDENTITY,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -4186,28 +4231,41 @@ impl Game {
         id
     }
 
-    /// Player `id` names themselves; everyone is told.
-    fn set_name(&mut self, id: u32, raw: &str) {
-        let Some(name) = clean_name(raw) else {
-            return;
-        };
-        if let Some(p) = self.players.iter_mut().find(|p| p.id == id) {
-            if p.name != name {
-                p.name = name;
-                self.send_names();
-                self.stats.dirty = true;
+    /// Player `id` names themselves, and picks a colour or gets back the one their name had
+    /// (D-78); everyone is told.
+    fn set_name(&mut self, id: u32, raw: &str, colour: Option<&str>) {
+        let mut told = false;
+        if let Some(name) = clean_name(raw) {
+            if let Some(p) = self.players.iter_mut().find(|p| p.id == id) {
+                if p.name != name {
+                    p.name = name;
+                    self.stats.dirty = true;
+                    told = true;
+                }
             }
+        }
+        // (a name given back its colour only if none is picked, and only a name chosen)
+        if colour.is_some() || told {
+            told |= self.set_colour(id, colour);
+        }
+        if told {
+            self.send_names();
         }
     }
 
-    /// Everyone's names, to everyone.
+    /// Everyone's names and colours (D-78), to everyone.
     fn send_names(&self) {
         let names: serde_json::Map<String, Value> = self
             .players
             .iter()
             .map(|p| (p.id.to_string(), Value::from(p.name.clone())))
             .collect();
-        let msg = json!({"t": "names", "names": names}).to_string();
+        let colours: serde_json::Map<String, Value> = self
+            .players
+            .iter()
+            .map(|p| (p.id.to_string(), Value::from(p.colour.clone())))
+            .collect();
+        let msg = json!({"t": "names", "names": names, "colours": colours}).to_string();
         for p in &self.players {
             let _ = p.tx.send(Out::Text(msg.clone()));
         }
@@ -4439,6 +4497,7 @@ impl Game {
         }
         self.impacts();
         self.props();
+        self.tipped();
         self.pose_puppets();
         if self.tick % 6 == 0 {
             for slot in 0..self.vehs.len() {
@@ -4449,6 +4508,7 @@ impl Game {
             self.check_driver(k);
             self.check_thrown(k);
         }
+        self.harms();
     }
 
     fn walk(&mut self, k: usize) {
@@ -4466,8 +4526,13 @@ impl Game {
         let Ok(c) = self.world.character(cid) else {
             return;
         };
-        // (the button let go or another tool taken: the wand's line lets go before it pulls)
-        if !p.input.grab || (p.input.slot != 0 && p.input.slot != p.slot) {
+        // (its button let go, the left's rope or the right's rod (D-79), or another tool taken:
+        // the wand's line lets go before it pulls)
+        let button = match p.line.map(|l| l.kind) {
+            Some(grapple::Kind::Rod) => p.input.beam,
+            _ => p.input.grab,
+        };
+        if !button || (p.input.slot != 0 && p.input.slot != p.slot) {
             p.line = None;
         }
         // (a wall, or a face too steep to stand on, is not ground: Jolt's steep ground holds
@@ -4486,6 +4551,12 @@ impl Game {
         }
         // (the gun in hand sets the pace: no running with the rifle, D-66)
         let (walk, run, aim) = guns::paces(p.slot, p.gun, (foot.walk, foot.run));
+        // (behind the sword's shield, slowly, D-78)
+        let (walk, run) = if p.guard.up {
+            (saber::PACE, saber::PACE)
+        } else {
+            (walk, run)
+        };
         wish *= if sights {
             aim
         } else if input.run {
@@ -4573,16 +4644,25 @@ impl Game {
         }
         p.jumps = input.jump;
         // the gravity wand's line (D-50): the wheel reels it as it reels a held thing; a rod
-        // from your hand, and the keys steer a little in the air
+        // from your hand, and the keys steer a little in the air; on a thing, what pulls you
+        // pulls it back, and a thing the wand can lift it pulls alone (D-56, D-79)
+        let mut tug = None;
         if let Some(mut line) = p.line {
             line.reel(std::mem::take(&mut p.input.reel) * BEAM_REEL, foot.reach);
             p.line = line.holds(hand, vel, BEAM_SNAG).then_some(line);
             if p.line.is_some() {
+                tug = line.tug(hand, vel, PLAYER_MASS);
                 vel = line.pull(hand, vel, way, !supported, DT);
             }
         }
         if let Ok(mut cm) = self.world.character_mut(cid) {
             let _ = cm.set_linear_velocity(vel.into());
+        }
+        if let Some((body, at, impulse)) = tug
+            && let Ok(mut b) = self.world.body_mut(body)
+        {
+            b.activate();
+            let _ = b.add_impulse_at_point(impulse.into(), v3(at));
         }
         let _ = self.world.update_character(
             cid,
@@ -4597,7 +4677,8 @@ impl Game {
         let mut after = Vec3::from(c.linear_velocity());
         // Hit by something moving fast toward you: pushed by the momentum it brings against
         // your own `PLAYER_MASS` (a jeep sends you flying; a zombie's flailing arm barely
-        // moves you).
+        // moves you). A vehicle closing faster than `run_over_kills` kills you (D-77).
+        let mut run_down = None;
         for contact in c.active_contacts() {
             if contact.motion_type != MotionType::Dynamic {
                 continue;
@@ -4607,6 +4688,11 @@ impl Game {
             if v.dot(n) <= 3.0 {
                 continue;
             }
+            if v.dot(n) > self.run_over_kills()
+                && contact.body.is_some_and(|b| self.vehicle_body(b))
+            {
+                run_down = Some(v.dot(n));
+            }
             let m = contact.body.map_or(1.0, |b| self.struck_mass(b));
             let push = v * (m / (m + PLAYER_MASS));
             if (push - after).length() > 3.0 {
@@ -4615,6 +4701,17 @@ impl Game {
             }
         }
         self.players[k].vel = after;
+        if let Some(closing) = run_down {
+            println!(
+                "play: player {} run down at {:.0} km/h",
+                self.players[k].id,
+                closing * 3.6
+            );
+            if let Err(e) = self.kill(k, Cause::Car) {
+                eprintln!("play: run down: {e}");
+            }
+            return;
+        }
         self.hands(k);
     }
 
@@ -4676,6 +4773,13 @@ impl Game {
                 (vel.length() > gib_speed).then(|| (Vec3::from(b.position()), vel, GIB_NEAR))
             })
             .collect();
+        // and a beam car as fast (D-71: none was ever asked, and none ever took one apart)
+        if !beam_old_push() {
+            fast.extend(self.beams.iter().filter_map(|c| {
+                let vel = c.body.velocity();
+                (vel.length() > GIB_SPEED).then(|| (c.body.frame().0, vel, GIB_NEAR))
+            }));
+        }
         // and a heavy thing thrown hard (the owner, 2026-11-01: a yeeted crate should gib a
         // zombie): loose, at least `GIB_THROWN_MASS` kg, faster than `GIB_THROWN_SPEED`
         let theirs: std::collections::HashSet<BodyId> = self
@@ -4741,9 +4845,23 @@ impl Game {
             zb.last = now;
         }
         for (z, vel) in gibs {
+            // (a vehicle's, by its velocity, and its driver; else a heavy thing thrown)
+            let jolt = self.vehs.iter().find(|v| {
+                self.world
+                    .body(v.built.chassis)
+                    .is_ok_and(|b| Vec3::from(b.linear_velocity()) == vel)
+            });
+            let beam = self.beams.iter().find(|c| c.body.velocity() == vel);
+            let (key, by) = match (jolt, beam) {
+                (Some(v), _) => ("zombies_car", v.driver),
+                (None, Some(c)) => ("zombies_car", c.driver),
+                _ => ("zombies_other", None),
+            };
+            let was = self.zombie_alive(z);
             if let Err(e) = self.gib_zombie(z, vel) {
                 eprintln!("play: a zombie run over: {e}");
             }
+            self.tally_zombie(z, was, key, by);
         }
     }
 
@@ -4922,9 +5040,13 @@ impl Game {
             p.grip = None;
             p.let_go = None;
             p.line = None;
+            p.rigid = false;
+            p.beam_from = None;
             p.reload_at = 0;
             p.arms.pump_at = 0;
             p.arms.loading = false;
+            p.guard.up = false;
+            p.guard.disc = None;
         }
         // (a press: the grab down now and not the tick before)
         let pressed = input.grab && !self.players[k].grab_was;
@@ -4960,6 +5082,8 @@ impl Game {
             return;
         }
         if self.players[k].wand == Some(Tool::Sword) {
+            // (its right button: a zap, or the shield held, D-78)
+            self.saber_right(k, eye, look);
             self.sword(k, eye, look, swung);
             return;
         }
@@ -4978,6 +5102,11 @@ impl Game {
         self.players[k].ext = 0.0;
         self.players[k].blade = None;
         let beam = self.players[k].wand == Some(Tool::Beam);
+        // (the gravity wand: the rope on the left button, the rigid beam on the right, D-79)
+        if beam {
+            self.wand(k, eye, look, pressed);
+            return;
+        }
         let (reach, most) = if beam {
             (self.settings.get(settings::K::BeamReach), BEAM_MOST)
         } else {
@@ -5107,16 +5236,11 @@ impl Game {
                 let light = dynamic && self.lift_mass(body) <= most;
                 // (too heavy to lift, the wand's press holds it all the same, D-62)
                 if light || (dynamic && beam && pressed) {
-                    self.players[k].held = Some(body);
-                    self.players[k].hold = hit.distance.clamp(BEAM_NEAR, reach);
-                    // where it caught, in the thing's own frame
-                    let caught = eye + look * hit.distance;
-                    self.players[k].pinch = pose(&self.world, body)
-                        .map_or(Vec3::ZERO, |(p, r)| r.inverse() * (caught - p));
+                    self.hold_at(k, body, eye + look * hit.distance, hit.distance);
                 } else if beam && pressed {
                     // nothing to take, the world itself: the wand's line (D-50)
                     let at = eye + look * hit.distance;
-                    if let Some(line) = self.line_to(&hit, eye, at, look) {
+                    if let Some(line) = self.line_to(&hit, eye, at, look, self.line_kind) {
                         self.players[k].line = Some(line);
                         let id = self.players[k].id;
                         self.event("grapple", line.at, json!({"by": id}));
@@ -5180,13 +5304,22 @@ impl Game {
             let point = pos + r;
             let point_vel = vel + spin.cross(r);
             let want = ((target - point) * gain).clamp_length_max(fastest);
-            let impulse = ((want - point_vel) * mass + Vec3::Y * GRAVITY * mass * DT)
-                .clamp_length_max(force * DT);
+            // (D-62: by the point it caught, the thing free to turn about it: the point's
+            // speed set by moving the whole thing, as before, but its weight carried at that
+            // point, so it hangs from it and turns as its weight turns it)
+            let carry = (want - point_vel) * mass;
+            let weight = Vec3::Y * GRAVITY * mass * DT;
+            let most = force * DT;
+            let k = ((carry + weight).length() / most).max(1.0);
             if let Ok(mut bm) = self.world.body_mut(held) {
                 bm.activate();
-                let _ =
-                    bm.add_impulse_at_point(impulse.into(), RVec3::new(point.x, point.y, point.z));
-                let _ = bm.set_angular_velocity((spin * BEAM_SPIN_KEEP).into());
+                let _ = bm.add_impulse((carry / k).into());
+                let _ = bm.add_impulse_at_point(
+                    (weight / k).into(),
+                    RVec3::new(point.x, point.y, point.z),
+                );
+                let w = Vec3::from(bm.angular_velocity());
+                let _ = bm.set_angular_velocity((w * BEAM_SPIN_KEEP).into());
             }
             return;
         }
@@ -5813,6 +5946,12 @@ impl Game {
             self.players[k].held = Some(bodies[0]);
             self.players[k].hold = 1.8;
             self.players[k].pinch = Vec3::ZERO;
+            // (in the rigid beam as it comes out, kept while the right button is down, D-79)
+            self.players[k].rigid = true;
+            if let Some((_, rot)) = pose(&self.world, bodies[0]) {
+                let i = self.players[k].input;
+                self.players[k].turn = wand::view(i.yaw, i.pitch.clamp(-1.5, 1.5)).inverse() * rot;
+            }
         }
         self.send_inventory(k, at);
     }
@@ -5957,9 +6096,11 @@ impl Game {
             } else {
                 self.event("strike", at, json!({"flesh": true, "by": by}));
             }
+            let was = self.zombie_alive(z);
             if let Err(e) = self.cut_zombie(z, part) {
                 eprintln!("play: cutting a zombie: {e}");
             }
+            self.tally_zombie(z, was, "zombies_sword", Some(by));
             return;
         }
         // (a spider's leg is cut through, D-57)
@@ -6282,6 +6423,7 @@ impl Game {
             let fuse = v.strain >= FUSE;
             let at = at_of(&self.world, v.built.chassis);
             self.event("blown", at, json!({"by": id, "fuse": fuse}));
+            self.tally(Some(id), "engines_blown", 1.0);
             self.blow_up_vehicle(slot, Some(id));
             return;
         }
@@ -6367,6 +6509,11 @@ impl Game {
                     return;
                 };
                 let at = Vec3::from(c.position()) + Vec3::Y * 0.9;
+                // the passenger seat of a car someone else drives, unless a car you could
+                // drive is nearer: before a placard or anything else beside it (D-82)
+                if self.ride_if_offered(k, at) {
+                    return;
+                }
                 // the auto shop's terminal (D-36)
                 if self.at_kiosk(k, at) {
                     return;
@@ -6391,21 +6538,6 @@ impl Game {
                     })
                     .filter(|(_, d)| *d < REACH)
                     .min_by(|a, b| a.1.total_cmp(&b.1));
-                // (or the passenger seat of a car someone else drives, if that is nearer,
-                // D-82)
-                if let Some((car, d)) = self.shotgun_offer(at) {
-                    let free = near
-                        .map(|n| n.1)
-                        .into_iter()
-                        .chain(self.near_beam(at).map(|b| b.1))
-                        .fold(f32::MAX, f32::min);
-                    if d < free {
-                        if let Err(e) = self.ride_shotgun(k, car) {
-                            eprintln!("play: riding shotgun: {e}");
-                        }
-                        return;
-                    }
-                }
                 // (or a beam car, D-39, if one is nearer)
                 if let Some((car, d)) = self.near_beam(at) {
                     if near.is_none_or(|(_, n)| d < n) {
@@ -6936,7 +7068,7 @@ impl Game {
             .players
             .iter()
             .filter(|p| p.mode == Mode::Walk)
-            .filter_map(|p| p.line.map(|l| (p.id, l.at)))
+            .filter_map(|p| p.line.map(|l| (p.id, l.point(&self.world))))
             .take(255)
             .collect();
         out.push(lines.len() as u8);
@@ -6948,6 +7080,8 @@ impl Game {
         }
         // what each line is and where it bends (D-58), its length last
         out.extend(self.line_shapes());
+        // each lit blade (D-78), its length last
+        out.extend(self.blades_sent());
         out
     }
 
@@ -7134,6 +7268,7 @@ fn session(stream: TcpStream, cmds: Sender<Cmd>, tailnet: bool) {
                     let _ = cmds.send(Cmd::Name {
                         id,
                         name: hello.name,
+                        colour: hello.colour,
                     });
                 } else if let Ok(order) = serde_json::from_str::<shop::Order>(&t) {
                     let _ = cmds.send(Cmd::Order { id, order });
@@ -7264,6 +7399,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         println!(
                             "play: build {build} retired: {cur} is current and nobody is left"
                         );
+                        game.save_stats();
                         return Ok(());
                     }
                 } else {
@@ -7282,7 +7418,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         p.input = input;
                     }
                 }
-                Ok(Cmd::Name { id, name }) => game.set_name(id, &name),
+                Ok(Cmd::Name { id, name, colour }) => game.set_name(id, &name, colour.as_deref()),
                 Ok(Cmd::Order { id, order }) => game.order(id, order),
                 Ok(Cmd::Leave { id }) => game.leave(id),
                 Ok(Cmd::Settings(ask)) => {
@@ -7527,6 +7663,7 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
 mod tests {
     use super::*;
 
+    mod beamfix;
     mod dually;
     mod fishtail;
     mod lamps;
@@ -11210,7 +11347,7 @@ mod tests {
         let a = g.join(tx);
         let (tx2, rx2) = mpsc::channel();
         let _b = g.join(tx2);
-        g.set_name(a, "Shane");
+        g.set_name(a, "Shane", None);
         let last = |rx: &mpsc::Receiver<Out>| {
             rx.try_iter()
                 .filter_map(|o| match o {
@@ -11722,6 +11859,12 @@ mod tests {
         let (crushed, engine, bent, torn) = (nose(b), b.engine(), b.bent(), b.broken);
         // (it rolls back off the wall: S stops it before reverse is taken, below 2 m/s)
         let rolling = b.forward_speed() * 3.6;
+        // (a wall at 50 km/h kills its driver, D-77: back at once, and in again to drive off)
+        let killed = matches!(g.players[0].mode, Mode::Dead { .. });
+        if killed {
+            g.respawn(0);
+            g.enter_beam(0, c);
+        }
         for _ in 0..180 {
             g.players[0].input.f = if g.beams[c].body.forward_speed().abs() > 0.3 {
                 -1.0
@@ -11745,7 +11888,7 @@ mod tests {
         g.players[0].input.act += 1;
         g.step();
         println!(
-            "V4 JEEP: 2 s of W took it {went:.1} m, to {:.0} km/h at most; into the crash yard's wall at 50 km/h, you in it: the nose {crushed:.2} m shorter, bent {bent:.2} m, {torn} beams torn, its engine at {:.0}%, rolling {rolling:.1} km/h 2.5 s after; stopped with S, two paddles down (gear {gear}) and 3 s of W backed it {backed:.1} m; out: {:?}",
+            "V4 JEEP: 2 s of W took it {went:.1} m, to {:.0} km/h at most; into the crash yard's wall at 50 km/h, you in it: the nose {crushed:.2} m shorter, bent {bent:.2} m, {torn} beams torn, its engine at {:.0}%, rolling {rolling:.1} km/h 2.5 s after, its driver killed {killed}; stopped with S, two paddles down (gear {gear}) and 3 s of W backed it {backed:.1} m; out: {:?}",
             fastest * 3.6,
             engine * 100.0,
             g.players[0].mode == Mode::Walk
@@ -11753,6 +11896,7 @@ mod tests {
         assert!(fastest * 3.6 > 15.0);
         assert!(crushed > 0.15, "its nose did not crumple");
         assert!(engine > 0.9, "its engine was hurt at 50");
+        assert!(killed, "a wall at 50 km/h kills its driver (D-77)");
         assert_eq!(gear, -1);
         assert!(backed > 5.0, "it did not back off the wall");
         assert!(g.players[0].mode == Mode::Walk);
@@ -12157,8 +12301,9 @@ mod tests {
             Some(_) => c0 + Vec3::Y * 0.1,
         };
         aim_at(&mut g, aim);
-        g.players[0].input.grab = true;
-        for _ in 0..10 {
+        // (the rigid beam, its charge waited out, D-79)
+        g.players[0].input.beam = true;
+        for _ in 0..35 {
             g.step();
         }
         let held = match car {
@@ -12525,7 +12670,8 @@ mod tests {
             nearest = nearest.min((rr.inverse() * (feet(&g, 0) - o)).x);
         }
         g.players[0].input.f = 0.0;
-        // then the other gets in and drives it at the first, stood 9 m ahead of it
+        // then the other gets in and drives it at the first, stood 5 m ahead of it (9 m until
+        // D-77: it met them at 34 km/h, which runs a player down now)
         let (p, r) = g.beams[0].body.frame();
         put(&mut g, 1, p + r * Vec3::new(1.6, 0.0, 0.0));
         for _ in 0..20 {
@@ -12535,7 +12681,7 @@ mod tests {
         g.step();
         assert!(g.players[1].mode == Mode::Beam { car: 0 }, "in the v3 jeep");
         let (p, r) = g.beams[0].body.frame();
-        put(&mut g, 0, p + r * Vec3::new(0.0, 0.0, 9.0));
+        put(&mut g, 0, p + r * Vec3::new(0.0, 0.0, 5.0));
         g.players[1].input.f = 1.0;
         let mut thrown = 0.0f32;
         let mut hit_at = 0.0;
@@ -12553,6 +12699,10 @@ mod tests {
         );
         assert!(nearest > 0.95);
         assert!(thrown * 3.6 > 10.0);
+        assert!(
+            !matches!(g.players[0].mode, Mode::Dead { .. }),
+            "thrown, not run down"
+        );
     }
 
     #[test]
@@ -12813,8 +12963,8 @@ mod tests {
             g.step();
         }
         g.events.clear();
-        g.players[0].input.grab = true;
-        for _ in 0..30 {
+        g.players[0].input.beam = true;
+        for _ in 0..40 {
             let at = pose(&g.world, body).unwrap().0;
             aim_at(&mut g, at);
             g.step();
@@ -13550,6 +13700,7 @@ mod tests {
         }
         let coast = read(&g);
         // a paddle down to second, held there
+        drop(g); // a shadowed game lives to the end, its world and job threads too
         let (mut g, read) = in_a(model);
         up_to(&mut g, &*read, redline, from, 0.85);
         g.players[0].input.downs += 1;
@@ -13576,6 +13727,7 @@ mod tests {
         }
         // from the red line, the moment its time starts: down and held there, or up again a
         // quarter second later
+        drop(g);
         let (mut g, read) = in_a(model);
         to_red(&mut g, &*read, redline, from, 0.0);
         let d95 = read(&g);
@@ -13593,6 +13745,7 @@ mod tests {
                 break;
             }
         }
+        drop(g);
         let (mut g, read) = in_a(model);
         to_red(&mut g, &*read, redline, from, 0.0);
         g.players[0].input.downs += 1;
@@ -13606,6 +13759,7 @@ mod tests {
         }
         let saved = read(&g);
         // a second on the red line, then one paddle down, held there with the gas shut
+        drop(g);
         let (mut g, read) = in_a(model);
         to_red(&mut g, &*read, redline, from, 1.0);
         let d_red = read(&g);
@@ -13623,6 +13777,7 @@ mod tests {
         }
         // from the red line, two paddles down at once (from third to first: the bike's lowest
         // is neutral, so two)
+        drop(g);
         let (mut g, read) = in_a(model);
         to_red(&mut g, &*read, redline, from, 0.0);
         g.players[0].input.downs += 2;
@@ -14223,8 +14378,8 @@ mod tests {
         let p = &mut g.players[0];
         p.input.yaw = (-to.x).atan2(-to.z);
         p.input.pitch = to.y.atan2(to.with_y(0.0).length());
-        p.input.grab = true;
-        for _ in 0..10 {
+        p.input.beam = true;
+        for _ in 0..35 {
             g.step();
         }
         let held = g.players[0].held;
@@ -14430,6 +14585,13 @@ mod tests {
     /// A crate caught by the gravity wand 4 m off and flung with the fling charged `charge`
     /// (0 a click, 1 held the whole charge): its speed just after (m/s).
     fn fling(charge: f32) -> f32 {
+        fling_by(charge, false)
+    }
+
+    /// The crate 4 m off flung: held by the rigid beam (D-79) and a left click charged
+    /// `charge`, or (`rope`) on the left button's rope and a right click (the page sends both
+    /// as a throw). Its speed just after (m/s).
+    fn fling_by(charge: f32, rope: bool) -> f32 {
         let mut g = face_to_face(40.0);
         g.players[0].wand = Some(Tool::Beam);
         g.players[0].slot = 3;
@@ -14449,13 +14611,17 @@ mod tests {
         for _ in 0..5 {
             g.step();
         }
-        g.players[0].input.grab = true;
-        for _ in 0..20 {
+        if rope {
+            g.players[0].input.grab = true;
+        } else {
+            g.players[0].input.beam = true;
+        }
+        for _ in 0..40 {
             aim_at(&mut g, crate_at);
             g.step();
         }
         assert!(
-            g.players[0].held.is_some(),
+            g.players[0].held.is_some() || g.players[0].line.is_some_and(|l| l.on.is_some()),
             "the beam did not take the crate"
         );
         g.players[0].input.charge = charge;
@@ -14504,8 +14670,12 @@ mod tests {
     #[test]
     fn the_gravity_wand_flings_harder_charged() {
         let (click, held) = (fling(0.0), fling(1.0));
-        eprintln!("FLING: a click {click:.1} m/s, the whole charge {held:.1} m/s");
+        let rope = fling_by(0.0, true);
+        eprintln!(
+            "FLING: the rigid beam's, a click {click:.1} m/s, the whole charge {held:.1} m/s; the rope's (a right click) {rope:.1} m/s"
+        );
         assert!(held > click * 2.0);
+        assert!(rope > click * 0.8, "the rope's fling");
     }
 
     #[test]
@@ -14530,8 +14700,8 @@ mod tests {
             g.step();
         }
         aim_at(&mut g, crate_at);
-        g.players[0].input.grab = true;
-        for _ in 0..20 {
+        g.players[0].input.beam = true;
+        for _ in 0..40 {
             aim_at(&mut g, crate_at);
             g.step();
         }
@@ -15280,8 +15450,8 @@ mod tests {
     /// The gravity wand takes `body` and lifts it to 1.4 m, the look moving 2 cm a tick (as a
     /// hand does, not in one jump), over `ticks`.
     fn take_and_lift(g: &mut Game, body: BodyId, half: Vec3, low: &mut Low, ticks: u32) {
-        g.players[0].input.grab = true;
-        for _ in 0..10 {
+        g.players[0].input.beam = true;
+        for _ in 0..35 {
             let at = pose(&g.world, body).unwrap().0;
             aim_at(g, at);
             g.step();
@@ -15355,7 +15525,7 @@ mod tests {
         all += low.under;
         // let go
         let mut low = Low::default();
-        g.players[0].input.grab = false;
+        g.players[0].input.beam = false;
         for _ in 0..60 {
             g.step();
             low.see(&g, body, half);
@@ -15367,7 +15537,7 @@ mod tests {
             let mut low = Low::default();
             let at = pose(&g.world, body).unwrap().0;
             stand_west_of(&mut g, at, 3.0);
-            g.players[0].input.grab = false;
+            g.players[0].input.beam = false;
             g.step();
             take_and_lift(&mut g, body, half, &mut low, 70);
             let at = pose(&g.world, body).unwrap().0;
@@ -15385,14 +15555,14 @@ mod tests {
         // put away: the wand keeps no pistol
         let at = pose(&g.world, body).unwrap().0;
         stand_west_of(&mut g, at, 3.0);
-        g.players[0].input.grab = false;
+        g.players[0].input.beam = false;
         g.step();
         let mut low = Low::default();
         take_and_lift(&mut g, body, half, &mut low, 30);
         g.players[0].input.stows += 1;
         g.step();
         assert!(g.players[0].inventory.is_empty() && !g.guns.is_empty());
-        g.players[0].input.grab = false;
+        g.players[0].input.beam = false;
         for _ in 0..60 {
             g.step();
             low.see(&g, body, half);
@@ -15431,15 +15601,15 @@ mod tests {
             for _ in 0..10 {
                 g.step();
             }
-            g.players[0].input.grab = true;
-            for _ in 0..10 {
+            g.players[0].input.beam = true;
+            for _ in 0..35 {
                 aim_at(&mut g, crate_at);
                 g.step();
             }
             g.players[0].input.stows += 1;
             g.step();
             assert_eq!(g.players[0].inventory.len(), 1, "put away");
-            g.players[0].input.grab = wand;
+            g.players[0].input.beam = wand;
             if !wand {
                 g.players[0].input.slot = 1;
             }
@@ -15462,7 +15632,7 @@ mod tests {
                 g.step();
                 low.see(&g, body, half);
             }
-            g.players[0].input.grab = false;
+            g.players[0].input.beam = false;
             for _ in 0..60 {
                 g.step();
                 low.see(&g, body, half);
