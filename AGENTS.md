@@ -223,4 +223,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   body bend off their hinges. `lab spider-trial WALKER` measures a walker told each speed
   straight ahead, `lab spider-replay WALKER` films the course; WALKER is a policy file or
   `gait` (the walk alone). `PLAY_SPIDER_WALK` picks the town's.
+- World job threads are `lab::jobs::Pool` (D-68), not Jolt's `JobSystemThreadPool`: Jolt
+  5.6.0's barrier counts a job after it can finish, so with a soft body awake a step could
+  return early and a later one never; the pool holds back what a job queues until it returns.
+  `LAB_JOBS=jolt` (or `single`) for a comparison; `gmat`'s `examples/job_stress` steps many
+  worlds at once and watches for a stall.
 - `cargo fmt` before committing.
