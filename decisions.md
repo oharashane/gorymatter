@@ -3677,6 +3677,130 @@ answer.
   on darkoak's lab page) are not in the wiki; the replay player's scenes are found from the
   bodies' pages, not by the search.
 
+## D-74 — The cyber truck's battery: flat out it limps after two and a half minutes; two posts fill it in 40 s; a phone's battery icon; 0 to 60 mph in 3.2 s (2026-11-03)
+
+The owner, on "the cyber truck is amos too good. perfect fast, perfect control … let's brainstorm
+how to nerf it", took the battery: "for now let's do the battery idea, minimal hud, just a small
+phone-like battery icon that turns red when on low, and let's use power fairly quickly". Then:
+"the cyber truck actually might need to accelerate faster 0-60 in 3s?"
+
+- **Energy, as the motor uses it** (`play::battery`). The battery holds 23 kWh (`CAPACITY`).
+  Each tick the motor gives what Jolt's engine gives (the throttle times its torque at its speed
+  on D-52's `electric_curve`, times that speed) and the battery pays that over 0.9
+  (`EFFICIENCY`). Braking, by S or by D-52's regeneration off the gas, the motor's share (its
+  1.5 m/s² of the truck's mass, at its speed) comes back at 0.6 (`REGEN_BACK`). Standing still
+  nothing drains (no trickle). A wheel spinning on the road costs what it costs: the motor turns
+  as fast as the wheel does. Every vehicle carries a battery; only an electric motor uses it.
+- **Low.** Under 20% (`LOW`) the icon is red. Under 5% (`LIMP`) the motor limps: held to 13 kW
+  (`LIMP_POWER`; all its torque from a standstill until that power), until a post has it back
+  past 8% (`LIMP_UNTIL`, so what braking puts back cannot flick it in and out). At nothing it
+  still limps: never stranded. Why 13 kW and not 10–15% of its power: what holding a speed on
+  the flat takes (`holding_a_speed`; the speed held, then the motor's power): 14.9 km/h 3.2 kW,
+  19.8 km/h 5.7, 24.8 km/h 8.9, 29.7 km/h 12.9, 39.6 km/h 22.9, 59.4 km/h 51.5, 98.7 km/h 141.5,
+  147.2 km/h 314.6. A tenth of D-52's 520 kW is near what 60 km/h takes, which is not a limp.
+- **Faster off the line.** Its motor was 1,250 N·m and 520 kW; it is 2,000 N·m and 800 kW
+  (`vehicles/cyber.toml`), the curve D-52's. Options, each from a standstill on a floor of its
+  own as the game tunes it (`the_cyber_truck_s_motor_options`, Jolt alone, no game round it):
+
+  | motor | 60 mph | 100 km/h | after 40 s | a rim ahead of the road, most |
+  |---|---|---|---|---|
+  | 1,250 N·m, 520 kW (D-52) | 4.20 s | 4.43 s | 182.4 km/h | 16.7 m/s |
+  | 1,250 N·m, 700 kW | 3.87 s | 4.03 s | 184.4 km/h | 16.7 m/s |
+  | 1,500 N·m, 650 kW | 3.42 s | 3.60 s | 183.9 km/h | 19.4 m/s |
+  | 1,600 N·m, 700 kW | 3.32 s | 3.48 s | 184.4 km/h | 21.6 m/s |
+  | 1,800 N·m, 750 kW | 3.23 s | 3.40 s | 184.6 km/h | 24.0 m/s |
+  | **2,000 N·m, 800 kW** (shipped) | 3.18 s | 3.33 s | 184.8 km/h | 23.2 m/s |
+  | 2,200 N·m, 850 kW | 3.17 s | 3.30 s | 185.0 km/h | 25.0 m/s |
+  | 2,500 N·m, 900 kW | 3.13 s | 3.25 s | 185.0 km/h | 26.1 m/s |
+
+  Past 1,800 N·m the tyres are the limit: the wheels spin up (a rim 23 to 26 m/s ahead of the
+  road) and each step buys a few hundredths. Easing the throttle to hold the slip down (a slip
+  controller tried in the same test) made it slower, not faster: at 2,000 N·m and 800 kW, 60 mph
+  in 4.88 s holding the slip near 0.12 and 6.50 s near 0.08. Not shipped. 3.0 s needs more grip
+  than a tyre has on this ground. In the game (`the_cyber_truck_pulls_away_and_stops`, on a full
+  battery):
+
+  | | before | after |
+  |---|---|---|
+  | 60 mph | 4.32 s | 3.20 s |
+  | 100 km/h | 4.55 s | 3.35 s |
+  | 150 km/h | 10.72 s | 6.50 s |
+  | after 60 s of W | 182.1 km/h (the motor at most 10,112 rpm) | 184.7 km/h (10,278 rpm) |
+  | S from 100 km/h | 2.85 s, 38.5 m | 2.85 s, 38.8 m |
+
+  What else of D-52's moved with it (play's `electric` tests; before, D-52's motor in this
+  branch's first full run; after, this commit): each wheel's push over the first second, front left,
+  front right, rear left, rear right, 5,690, 5,289, 5,932, 6,301 N → 5,627, 5,540, 8,795, 8,841
+  N; with W held against the hand brake 10 s it went 118.9 m → 225.4 m; off the gas at 60 km/h,
+  2.17 → 1.93 m/s² over the first second; 2 s of W after a paddle up from reverse, 25.2 → 36.4
+  km/h; on a floor of its own, a rim at most 16.6 → 27.0 m/s ahead of the road
+  (`the_cyber_truck_s_big_wheels`). Into the wall at 50 and 130 km/h, the rounds that blow it,
+  reverse held to 30 km/h: as they were.
+
+- **Range** (on a floor of its own, steered along its middle; `the_battery_flat_out`,
+  `the_battery_in_town`):
+
+  | | 1,250 N·m, 520 kW | 2,000 N·m, 800 kW (shipped) |
+  |---|---|---|
+  | flat out (W held on a straight from a standstill): red, limping, empty | 126.7 s, 150.8 s, 436.9 s | 124.9 s, 149.9 s (7,495 m), 436.5 s (10,452 m) |
+  | in town briskly (W to 90 km/h, S to 30 for a corner, W to 90, S to a stop, 2 s standing): red, limping | 4.64 min, 5.57 min (26 stops, 4,111 m) | 2.92 min, 3.54 min (19 stops, 2,482 m) |
+  | in town gently (W to 50 km/h, off the gas to 30, W to 50, off to 30, S to a stop, 4 s standing): red, limping | | 8.36 min, 10.08 min (46 stops, 4,137 m; braking gave back 2.56 kWh of the 24.39 drawn) |
+
+  Flat out the stronger motor drains it as fast as the old (most of the time is at the top,
+  where the motor gives what holding 185 km/h takes); in town it drains faster, its wheels
+  spinning at every pull away. Limping, from flat out's top, it slows to a crawl and holds 29.9
+  km/h; from a standstill at nothing, 20 km/h in 5.7 s and 29.3 km/h after 30 s
+  (`the_battery_limps`).
+- **Charging posts** (`city::Charger`, solid as the town's boxes are): one at the car lot at the
+  back of the cyber truck's bay, on the side away from its placard, facing the aisle; one on the
+  auto shop's forecourt beside the big door, facing the street. A dark pillar on a plinth, a
+  green strip up its face, a holstered plug, a small lit board reading CHARGE. Parked (slower
+  than 0.5 m/s) with its body within 2 m of a post's middle, no key, it fills from empty in 40 s
+  (`CHARGE_SECS`). Measured (`the_battery_charges_at_the_posts`): the lot's truck as it stands in
+  its bay has its body 1.40 m from that post, so the bay's own truck stands on charge: emptied
+  there, full 40.17 s later; at the shop's post, its body 0.60 m off, 40.17 s; its body 3.97 m
+  off, 10 s parked, nothing. A worn battery (under 0.999) counts as wear in the repair bay
+  (D-44): standing there at 30%, made new at 2.50 s, full. Every truck is built with a full
+  battery (`spawn_vehicle`: the lot's F, the terminal, the repair bay); the lot's read 1 at the
+  start. The posts are built after the rest of the town and made solid after everything else,
+  as the shooting range is (D-66): put in among the lot's and the shop's parts, their ten solid
+  boxes moved every body made after them along, and the dually's plow street
+  (`the_dually_plows_a_street`, chaos at one speed, D-60) failed "the driver lived" in two runs
+  (a barrel's blast in each). Made last, the town's bodies are made as before them, and the plow
+  street passes.
+- **In the world.** While a vehicle charges at a post, its strip pulses green with a halo and a
+  cable hangs from its plug to the nearest point of the truck's side; full and still parked
+  there, the strip shines steady and the cable stays. The server says so by `charge` events,
+  every 0.5 s while it fills and every 2 s once full, each saying how long it holds on the page.
+- **The icon**: a phone's battery, 30 × 14 px, over the speed readout at the bottom right: its
+  outline, a fill as long as the charge, white, red under 20%, a small bolt while a post fills
+  it, no numbers. Shown only while you drive an electric motor; not one of the help's readouts
+  (H leaves it). The motor's whine and hum drop to 0.3 and the whine to 0.8 of its pitch while
+  it limps.
+- **The snapshot**: one byte more in each player's record, after the dials: driving an electric
+  motor, its charge in percent, 128 more while a post fills it; else 255. The page reads it as
+  `me.batt` (`level` 0 to 1, `filling`) beside `me.rpm` and `me.gear`, where the cockpit's dials
+  read theirs, so a gauge in the dash can take it from there (`battLimp` says whether it limps).
+- **Checked by eye** (headless Chromium on the RTX 3090 through ANGLE, a server of this branch,
+  `PLAY_CHARGE`, below): the lot's post with its strip lit and the cable hung from its plug to
+  the truck's rear quarter in its bay; the shop's post standing dim beside the big door; in the
+  truck at 15%, the icon red with a bolt; at 21%, white with the bolt; driven off, the bolt gone
+  and at 19% red again; out of it, no icon. On this branch before the motor changed (the same
+  13 kW limp): a second player on the motorbike, no icon; at 4% the page said it limped, and
+  the truck crawled off its post (8.3, 12.4, 15.2, 17.4 km/h a second apart) until the jeep
+  across the aisle stopped it.
+- **For looking**: `PLAY_CHARGE=share` sets an electric vehicle's charge to it as someone gets
+  in (a test server only; unset, nothing changes).
+- **Tests**: play's on this commit, 203 passed, 48 ignored, none hung (`the_battery_in_town`,
+  `holding_a_speed` and `the_cyber_truck_s_motor_options` are run by hand).
+- **For the owner to feel**: the pull (60 mph in 3.20 s, the tyres spinning for it); flat out it
+  limps after two and a half minutes, in town after three and a half to ten depending how it is
+  driven; whether 23 kWh is "fairly quickly"; the limp's 30 km/h crawl; whether a post filling
+  it in 40 s is quick enough to wait for; whether the bay's own truck should sit on charge.
+- **Not yet**: the gauge in the dash (another change moves the dials there); no traction control
+  (more grip, not more motor, would reach 3.0 s); the battery's numbers as D-75's settings; the
+  other cars burn nothing.
+
 ## D-75 — The world's settings, live on the lab's settings page, changed only from the owner's own tailnet devices; the night's clock is the server's (2026-11-03)
 
 The owner, on D-73's read-only settings page: "no i don't want current settings, i want server
