@@ -1,0 +1,17 @@
+title: Stats
+nav: Stats
+order: 84
+summary: What the game counts, live from the server: the death board and every other count it keeps, and the server's own health.
+
+The owner: "i'm very interested in the lab ui showing stats in the game, what ever it can record" [D-76]. Below is whatever the server counts now, drawn as it comes: a new count the game starts keeping shows up here with nothing changed on this page. It asks again every few seconds while the page is open.
+
+{{live-stats}}
+
+## What is counted
+
+- **Deaths by name**: every player's deaths by creature, car, gun and other, "most deaths first" [D-72], kept across deploys. A player who never named themselves is "counted on that server's board only, never in the file" [D-72].
+- **The server's health**: how long a step takes, who is playing, how much the snapshots send, how long it has been up, its build and seed, and what keeping the last half minute costs [D-76]: "4.48 MB for the last 30.0 s (966 frames), 7.0 µs a tick to keep" [D-76].
+
+The board is the same one the pause screen and Tab show in the game [D-72].
+
+{{decisions D-72 D-76}}
