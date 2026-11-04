@@ -585,6 +585,9 @@ impl Gen {
                 ..Lo::default()
             },
         );
+        // a charging post for the cyber truck (D-74) on the forecourt beside the big door,
+        // facing the street
+        self.charger(x1 + 0.9, door[0] - 1.2, 0.15, 1.0, 0.0);
         // the yard's fence
         let fx = lot[0] + 1.0;
         for (a, b) in [

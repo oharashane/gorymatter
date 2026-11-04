@@ -21,9 +21,10 @@ Read from the game page as it is now, so this part is never out of date:
 ## Driving
 
 - **Gas and brake.** "W is the gas and S the brake, whatever the gear." [D-42]
-- **Gears.** "The paddles (R or the left button up, C or the right button down) are the only way between gears." [D-42] "You are in first as you get in; one down is neutral, a second is reverse (taken below 2 m/s); the motorbike stops at neutral." [D-42] In neutral W only revs. A gear down goes in at any revs and brakes; held on the red line too long, the engine blows [D-47] [D-49]. The cyber truck has no gears: "left click or R drive, right click or C reverse (stopped)" [file:crates/play/web/index.html].
+- **Gears.** "The paddles (R or the left button up, C or the right button down) are the only way between gears." [D-42] "You are in first as you get in; one down is neutral, a second is reverse (taken below 2 m/s); the motorbike stops at neutral." [D-42] In neutral W only revs. A gear down goes in at any revs and brakes; held on the red line too long, the engine blows [D-47] [D-49]. The gear you are in is on the dash, with the speed and the revs, not on the screen: "Gone from the screen" [D-81] are the gear's hint and the speed's readout ([[vehicles]]). The cyber truck has no gears: "left click or R drive, right click or C reverse (stopped)" [file:crates/play/web/index.html].
 - **Steering.** By default the mouse steers: "the mouse steers (M: keys)" [file:crates/play/web/index.html]; press M for "A D steer, the mouse looks (M: mouse steers)" [file:crates/play/web/index.html]. "Mouse steering stays tied to the mouse: it does not drift back to the middle." [D-22]
 - **More.** "Space hand brake" [file:crates/play/web/index.html]; in the police car, "L siren" [file:crates/play/web/index.html].
+- **Riding shotgun.** The owner: "if another player driving a car, you should be able to click E to join riding shotgun, see the gauges to the left, smaller, and able to use your gun/wand" [D-82]. E by the passenger side of a car someone else drives seats you beside them; from the seat your tools work as on foot, and "Your tools reach out of the car you ride in and never meet it" [file:crates/play/src/seats.rs]. "E again and you are out on your side." [file:crates/play/src/seats.rs] "The motorbike carries nobody behind its rider" [file:crates/play/src/seats.rs].
 - **Getting out.** E, as getting in. The help line shown while driving reads "E get out" [file:crates/play/web/index.html]; the page listens for E: "if (e.code === 'KeyE') acts++;" [file:crates/play/web/index.html].
 
 ## Anywhere
@@ -32,4 +33,4 @@ Read from the game page as it is now, so this part is never out of date:
 - **A new build.** When a new release is up the page says "A new build is up · press N to switch" [D-33].
 - **The colours.** Shift with a number key: "the colour treatments (a test of looks, D-15), now with Shift: the numbers pick tools" [file:crates/play/web/index.html]. See [[settings]].
 
-{{decisions D-16 D-22 D-26 D-28 D-29 D-33 D-42 D-47 D-49 D-59}}
+{{decisions D-16 D-22 D-26 D-28 D-29 D-33 D-42 D-47 D-49 D-59 D-81 D-82}}

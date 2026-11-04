@@ -13,6 +13,7 @@ pub mod env;
 pub mod glue;
 pub mod horde;
 pub mod humanoid;
+pub mod jobs;
 pub mod learn;
 pub mod motion;
 pub mod policy;

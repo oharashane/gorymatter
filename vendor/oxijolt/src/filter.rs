@@ -43,6 +43,7 @@ pub struct QueryFilter<'a> {
     object_layers: Option<&'a [ObjectLayer]>,
     child_groups: Option<u32>,
     excluded_body: Option<BodyId>,
+    excluded_bodies: Option<&'a [BodyId]>,
 }
 
 impl<'a> QueryFilter<'a> {
@@ -52,6 +53,7 @@ impl<'a> QueryFilter<'a> {
             object_layers: None,
             child_groups: None,
             excluded_body: None,
+            excluded_bodies: None,
         }
     }
 
@@ -88,6 +90,15 @@ impl<'a> QueryFilter<'a> {
         self
     }
 
+    /// Skips every body in `bodies` (gorymatter's addition: a passenger's rounds pass out of the
+    /// car they ride in, its chassis, panels and seats all skipped by one query). Ids of bodies
+    /// that were removed are allowed and exclude nothing.
+    #[must_use]
+    pub fn exclude_bodies(mut self, bodies: &'a [BodyId]) -> Self {
+        self.excluded_bodies = Some(bodies);
+        self
+    }
+
     /// Checks the parts that refer to `world`.
     pub(crate) fn validate(&self, world: &PhysicsWorld) -> Result<(), QueryError> {
         let layers = self.object_layers.unwrap_or_default();
@@ -96,6 +107,14 @@ impl<'a> QueryFilter<'a> {
             .find(|layer| layer.get() >= world.object_layer_count)
         {
             return Err(QueryError::UnknownObjectLayer(layer));
+        }
+        if let Some(&body) = self
+            .excluded_bodies
+            .unwrap_or_default()
+            .iter()
+            .find(|b| b.world != world.tag)
+        {
+            return Err(QueryError::WrongWorld(body));
         }
         match self.excluded_body {
             Some(body) if body.world != world.tag => Err(QueryError::WrongWorld(body)),
@@ -115,10 +134,14 @@ impl<'a> QueryFilter<'a> {
             .is_none_or(|layers| layers.contains(&layer))
     }
 
-    /// Whether `body` is not the excluded body.
+    /// Whether `body` is not the excluded body, nor one of the excluded bodies.
     pub(crate) fn keeps_body(&self, body: BodyId) -> bool {
         self.excluded_body
             .is_none_or(|excluded| excluded.to_raw() != body.to_raw())
+            && self.excluded_bodies.is_none_or(|all| {
+                all.iter()
+                    .all(|excluded| excluded.to_raw() != body.to_raw())
+            })
     }
 }
 
@@ -340,7 +363,7 @@ pub(crate) fn with_query_filters<R>(
         // SAFETY: as above, for a body filter.
         let body = unsafe {
             create_filter(
-                filter.excluded_body.is_some(),
+                filter.excluded_body.is_some() || filter.excluded_bodies.is_some(),
                 JPH_BodyFilter_Create,
                 user_data,
             )

@@ -190,6 +190,24 @@ button:disabled { opacity: 0.45; cursor: default; }
 .ws-what { margin: 6px 0 0; font-size: 14px; color: var(--dim); }
 .ws-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; }
 .ws-acts .cap { margin-right: 4px; }
+/* the game's stats, live (D-76) */
+.st-health { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0 0 18px; }
+.st-tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.st-tile b { display: block; font: 600 20px var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+.st-tile small { color: var(--dim); font-size: 13px; }
+.st-when { font: 12px var(--mono); color: var(--dim); }
+table.st td.n, table.st th.n { text-align: right; font-variant-numeric: tabular-nums; }
+/* feedback and "something weird just happened" (D-76) */
+.rp-box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0 0 14px; }
+.rp-box textarea { width: 100%; min-height: 90px; font: 15px var(--sans); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; resize: vertical; }
+.rp-box button, .ws-restart button { font: 13px var(--mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; margin: 8px 8px 0 0; }
+.rp-box button:hover:not(:disabled), .ws-restart button:hover:not(:disabled) { border-color: var(--hover); }
+.rp-said { font: 13px var(--mono); color: var(--neon); margin: 8px 0 0; }
+.rp-list { list-style: none; padding: 0; }
+.rp-list li { border-bottom: 1px solid var(--line); padding: 8px 0; }
+.rp-list .rp-meta { font: 12px var(--mono); color: var(--dim); }
+.rp-list .rp-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; }
+.ws-restart { border: 1px solid var(--line); border-left: 4px solid var(--neon); border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; background: var(--panel); }
 footer { max-width: 780px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 28px) max(16px, env(safe-area-inset-left, 0px));
   color: var(--dim); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
 footer details { background: none; }
@@ -325,6 +343,8 @@ footer details { background: none; }
     pageEl.querySelectorAll('.timeline').forEach(timeline);
     pageEl.querySelectorAll('.player-slot').forEach(function (slot) { player(slot, scene); });
     pageEl.querySelectorAll('.world-settings').forEach(worldSettings);
+    pageEl.querySelectorAll('.live-stats').forEach(liveStats);
+    pageEl.querySelectorAll('.lab-reports').forEach(labReports);
     window.scrollTo(0, 0);
   }
 
@@ -381,6 +401,8 @@ footer details { background: none; }
     });
     h += '<div class="ws-acts"><button type="button" data-do="respawn-lot"' + off + '>Make the lot\'s cars fresh</button>' +
       '<button type="button" data-reset-all' + off + '>Every setting back to its default</button></div>';
+    h += '<div class="ws-restart"><b>Restart the world.</b> Everyone in the game is told, the server starts again, and the settings marked "after a restart" take hold; players come back to a fresh town.' +
+      '<div class="ws-restart-ask"><button type="button" data-restart' + off + '>Restart the world…</button></div></div>';
     el.innerHTML = h;
     if (!may) return;
     el.querySelectorAll('input[data-key]').forEach(function (inp) {
@@ -396,6 +418,25 @@ footer details { background: none; }
     if (all) all.addEventListener('click', function () { if (confirm('Every world setting back to its default?')) send(el, { reset: 'all' }); });
     var lot = el.querySelector('[data-do]');
     if (lot) lot.addEventListener('click', function () { send(el, { 'do': lot.dataset.do }); });
+    // the restart asks twice: the first press only offers it
+    var ask = el.querySelector('.ws-restart-ask');
+    ask.querySelector('[data-restart]').addEventListener('click', function () {
+      ask.innerHTML = '<b>Restart now?</b> Everyone playing is sent back to a fresh town. ' +
+        '<button type="button" data-yes>Yes, restart the world</button><button type="button" data-no>No</button>';
+      ask.querySelector('[data-no]').addEventListener('click', function () { drawSettings(el, v); });
+      ask.querySelector('[data-yes]').addEventListener('click', function () {
+        post('restart', {}, function (ok, j) {
+          ask.textContent = ok ? (j.said || 'Restarting.') : 'Not restarted. ' + (j.why || j.error || '');
+        });
+      });
+    });
+  }
+  // a POST from the lab's own pages: JSON, with the page's own header (D-75)
+  function post(path, body, done) {
+    fetch(path, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Gorymatter-Settings': '1' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (a) { done(a.ok, a.j); })
+      .catch(function () { done(false, { why: 'The game server did not answer.' }); });
   }
   function send(el, body) {
     fetch('settings', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Gorymatter-Settings': '1' }, body: JSON.stringify(body) })
@@ -406,6 +447,102 @@ footer details { background: none; }
         if (who) { who.className = 'ws-who no'; who.innerHTML = '<b>Not changed.</b> ' + esc(a.j.why || a.j.error || 'refused'); }
       })
       .catch(function () { var who = el.querySelector('.ws-who'); if (who) who.innerHTML = '<b>Not changed.</b> The game server did not answer.'; });
+  }
+
+  // ---- the game's stats, live (D-76): whatever the server counts, drawn as it comes (boards as
+  // tables, counters as a list), and the server's own health; again every five seconds
+  var statsTimer = 0;
+  function liveStats(el) {
+    clearTimeout(statsTimer);
+    var tick = function () {
+      if (!document.body.contains(el)) return;
+      fetch('stats.json', { cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (v) { drawStats(el, v); statsTimer = setTimeout(tick, 5000); })
+        .catch(function () { el.innerHTML = '<p class="empty">The game server did not answer with its stats.</p>'; });
+    };
+    el.innerHTML = '<p class="empty">Asking the game server…</p>';
+    tick();
+  }
+  function num(x) { return typeof x === 'number' ? (Number.isInteger(x) ? x.toLocaleString('en') : x.toLocaleString('en', { maximumFractionDigits: 2 })) : esc(String(x)); }
+  function drawStats(el, v) {
+    var h = '<p class="st-when">as of ' + esc(new Date().toLocaleTimeString()) + ', again every 5 s</p>';
+    h += '<h3>The server</h3><div class="st-health">' + (v.health || []).map(function (t) {
+      return '<div class="st-tile"><b>' + num(t.value) + (t.unit ? ' <small>' + esc(t.unit) + '</small>' : '') + '</b><small>' + esc(t.label) + '</small></div>';
+    }).join('') + '</div>';
+    var st = v.stats || {};
+    (st.boards || []).forEach(function (b) {
+      h += '<h3>' + esc(b.title) + '</h3>' + (b.note ? '<p class="cap">' + esc(b.note) + '</p>' : '');
+      if (!b.rows || !b.rows.length) { h += '<p class="empty">Nothing yet.</p>'; return; }
+      h += '<div class="tw"><table class="st"><thead><tr><th>' + esc(b.first || 'name') + '</th>' +
+        b.columns.map(function (c) { return '<th class="n">' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        b.rows.map(function (r) {
+          return '<tr><td>' + esc(String(r[0])) + '</td>' + r.slice(1).map(function (x) { return '<td class="n">' + num(x) + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table></div>';
+    });
+    var groups = [];
+    (st.counters || []).forEach(function (c) { var g = c.group || 'Counts'; if (groups.indexOf(g) < 0) groups.push(g); });
+    groups.forEach(function (g) {
+      h += '<h3>' + esc(g) + '</h3><div class="tw"><table class="kv st"><tbody>' + st.counters.filter(function (c) { return (c.group || 'Counts') === g; }).map(function (c) {
+        return '<tr><th>' + esc(c.label) + '</th><td class="n">' + num(c.value) + (c.unit ? ' ' + esc(c.unit) : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    });
+    el.innerHTML = h;
+  }
+
+  // ---- feedback and "something weird just happened" (D-76): sent from any tailnet device; the
+  // owner reads them here. Every word in them is someone's text: set as text, never as markup.
+  function labReports(el) {
+    el.innerHTML = '<div class="rp-box"><b>Feedback</b><p class="cap">Anything about the game, as long as you like (2,000 characters). It is kept on the server for the owner.</p>' +
+      '<textarea maxlength="2000" data-fb placeholder="what you think"></textarea><br><button type="button" data-send-fb>Send feedback</button><p class="rp-said" data-fb-said hidden></p></div>' +
+      '<div class="rp-box"><b>Something weird just happened</b><p class="cap">Saves the last half minute of the world as it was, for the owner to look at: press it straight away, and say what you saw if you like.</p>' +
+      '<textarea maxlength="500" data-wd placeholder="what you saw (not needed)"></textarea><br><button type="button" data-send-wd>Something weird just happened</button><p class="rp-said" data-wd-said hidden></p></div>' +
+      '<div data-owner></div>';
+    var say = function (sel, text) { var p = el.querySelector(sel); p.hidden = false; p.textContent = text; };
+    el.querySelector('[data-send-fb]').addEventListener('click', function () {
+      var ta = el.querySelector('[data-fb]');
+      if (!ta.value.trim()) { say('[data-fb-said]', 'Write something first.'); return; }
+      post('feedback', { text: ta.value }, function (ok, j) {
+        say('[data-fb-said]', ok ? (j.said || 'Sent.') : 'Not sent. ' + (j.why || j.error || ''));
+        if (ok) { ta.value = ''; ownerLists(el.querySelector('[data-owner]')); }
+      });
+    });
+    el.querySelector('[data-send-wd]').addEventListener('click', function () {
+      var ta = el.querySelector('[data-wd]');
+      post('weird', { note: ta.value, view: { from: 'the lab', screen: [screen.width, screen.height], ratio: devicePixelRatio } }, function (ok, j) {
+        say('[data-wd-said]', ok ? (j.said || 'Saved.') : 'Not saved. ' + (j.why || j.error || ''));
+        if (ok) { ta.value = ''; ownerLists(el.querySelector('[data-owner]')); }
+      });
+    });
+    ownerLists(el.querySelector('[data-owner]'));
+  }
+  function ownerLists(box) {
+    fetch('reports.json', { cache: 'no-store' })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (a) {
+        if (!a.ok) { box.innerHTML = '<p class="cap"></p>'; box.firstChild.textContent = a.j.why || 'What was sent is for the owner to read.'; return; }
+        var h = '<h3>Feedback, newest first</h3>';
+        var fb = a.j.feedback || [], wd = a.j.weird || [];
+        h += fb.length ? '<ul class="rp-list" data-fbl></ul>' : '<p class="empty">None yet.</p>';
+        h += '<h3>Something weird, newest first</h3>' + (wd.length ? '<ul class="rp-list" data-wdl></ul>' : '<p class="empty">None yet.</p>');
+        box.innerHTML = h;
+        // (text set as text: what people wrote is never markup)
+        var fill = function (ul, rows, meta, text) {
+          rows.forEach(function (r) {
+            var li = document.createElement('li'), m = document.createElement('div'), t = document.createElement('div');
+            m.className = 'rp-meta'; m.textContent = meta(r); t.className = 'rp-text'; t.textContent = text(r);
+            li.appendChild(m); li.appendChild(t); ul.appendChild(li);
+          });
+        };
+        var when = function (r) { return new Date(r.at).toLocaleString(); };
+        if (fb.length) fill(box.querySelector('[data-fbl]'), fb, function (r) {
+          return when(r) + ' · ' + (r.name || 'someone') + ' · ' + (r.via === 'game' ? 'from the game' : 'from the lab') + (r.tailnet ? ', on the tailnet' : ', from outside the tailnet') + (r.build ? ' · build ' + r.build : '');
+        }, function (r) { return r.text; });
+        if (wd.length) fill(box.querySelector('[data-wdl]'), wd, function (r) {
+          return '#' + r.id + ' · ' + when(r) + ' · ' + (r.name || 'someone') + ' · ' + (r.via === 'game' ? 'from the game' : 'from the lab') + ' · ' + r.seconds + ' s kept, ' + r.events + ' events, ' + r.kb + ' kB · ' + r.file;
+        }, function (r) { return r.note || '(no note)'; });
+      })
+      .catch(function () { box.innerHTML = ''; });
   }
 
   // ---- the timeline: filtered by every decision's whole text, either way round

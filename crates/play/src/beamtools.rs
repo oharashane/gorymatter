@@ -11,8 +11,7 @@ use crate::beamcar::BeamCar;
 use crate::settings::K;
 use crate::{
     BEAM_FASTEST, BEAM_GAIN, BEAM_MOST, BEAM_NEAR, BEAM_REEL, BEAM_SNAG, BEAM_SPIN_KEEP,
-    BLADE_CUTS, BLADE_KNOCK, DT, FLING, FLING_MOST, GRAVITY, GRIP_REACH, Game, HIT_AGAIN,
-    STRIKE_AGAIN,
+    BLADE_CUTS, BLADE_KNOCK, DT, FLING_MOST, GRAVITY, GRIP_REACH, Game, HIT_AGAIN, STRIKE_AGAIN,
 };
 
 /// The nearest beam car a ray from `from` along `d` meets: which, how far along it (m), and
@@ -85,7 +84,8 @@ impl Game {
         };
         let k = 0.6 + 1.4 * charge;
         let (vel, mass) = (c.body.mean_velocity(), c.body.mass());
-        let impulse = ((look * FLING * k - vel) * mass).clamp_length_max(FLING_MOST * k);
+        let fling = self.settings.get(K::Fling);
+        let impulse = ((look * fling * k - vel) * mass).clamp_length_max(FLING_MOST * k);
         c.body.push_all(impulse);
         let at = c.body.centre();
         self.event("throw", at, json!({"hard": true, "beam": true}));
@@ -114,6 +114,10 @@ impl Game {
             .heard
             .retain(|&(_, t, _)| tick < t + STRIKE_AGAIN);
         for car in 0..self.beams.len() {
+            // (not the car you ride in, D-82)
+            if self.own_beam(k) == Some(car) {
+                continue;
+            }
             let nicked = &self.players[k].nicked;
             let crossed: Vec<usize> = self.beams[car]
                 .body

@@ -235,7 +235,7 @@ fn the_hospital_costs_the_step_nothing_and_moves_nothing_else() {
     // and only alone: tests running beside it count in it (`-- the_hospital_costs --test-threads=1`)
     let with = Game::new(1987, &repo_root()).expect("a game");
     let mut c = city::generate(1987);
-    let end = c.parts.len() - c.range_parts;
+    let end = c.parts.len() - c.range_parts - c.charger_parts;
     c.parts.drain(end - c.hospital_parts..end);
     c.hospital_parts = 0;
     c.hospital = None;
@@ -278,4 +278,38 @@ fn the_hospital_costs_the_step_nothing_and_moves_nothing_else() {
         games[1].world.body_count(),
     );
     assert!(same, "the hospital moved something else in the world");
+}
+
+#[test]
+fn the_charging_posts_stand_clear_of_the_hospital() {
+    // the posts (D-74) were placed before the hospital (D-80) was: neither may stand in the
+    // other, on the towns the tests play
+    for seed in [1987, 7] {
+        let c = city::generate(seed);
+        let end = c.parts.len() - c.range_parts - c.charger_parts;
+        let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+        for p in &c.parts[end - c.hospital_parts..end] {
+            if let city::Part::Box { b, .. } = p {
+                lo = [lo[0].min(b[0]), lo[1].min(b[2])];
+                hi = [hi[0].max(b[3]), hi[1].max(b[5])];
+            }
+        }
+        assert!(
+            c.hospital_parts > 0 && lo[0] < hi[0],
+            "seed {seed}: no hospital"
+        );
+        assert!(!c.chargers.is_empty(), "seed {seed}: no posts");
+        for post in &c.chargers {
+            let [x, _, z] = post.at;
+            let inside = x > lo[0] - 1.0 && x < hi[0] + 1.0 && z > lo[1] - 1.0 && z < hi[1] + 1.0;
+            println!(
+                "seed {seed}: post at ({x:.1}, {z:.1}); hospital x {:.1}..{:.1}, z {:.1}..{:.1}",
+                lo[0], hi[0], lo[1], hi[1]
+            );
+            assert!(
+                !inside,
+                "seed {seed}: a charging post at ({x:.1}, {z:.1}) stands in the hospital"
+            );
+        }
+    }
 }
