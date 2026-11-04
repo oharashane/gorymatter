@@ -142,6 +142,11 @@ impl Rig {
         (p, nose.x.atan2(nose.z), v.with_y(0.0) + Vec3::Y * v.y)
     }
 
+    /// The beam car it drives, if it is one.
+    pub fn beam_index(&self) -> Option<usize> {
+        self.beam
+    }
+
     pub fn gear(&self) -> i32 {
         match self.beam {
             Some(c) => self.g.beams[c].body.gear,
@@ -178,6 +183,8 @@ impl Rig {
             && self.gear() < self.top_gear
             && self.road(kmh0) > 0.9 * self.redline
         {
+            // (off the gas for the shift, D-85)
+            self.g.players[0].input.f = f.min(0.0);
             self.g.players[0].input.ups += 1;
             self.wait = 30;
         }

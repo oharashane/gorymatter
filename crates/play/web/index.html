@@ -1447,6 +1447,12 @@ const SOUNDS = {
     noise(out, t, 0.3 + 0.3 * k, 'bandpass', 900, 5, 0.35 * k + 0.1, 400);
     for (let i = 0; i < 3 + Math.round(5 * k); i++) noise(out, t + Math.random() * 0.35, 0.03, 'bandpass', 2500 + Math.random() * 3000, 4, 0.25 * k + 0.08);
   },
+  // a gear refused, the gas still held (D-85): the teeth grinding, a rasp of steel on steel
+  grind: (out, t) => {
+    tone(out, t, 0.32, 'sawtooth', 210, 150, 0.16);
+    noise(out, t, 0.32, 'bandpass', 760, 3, 0.32, 520);
+    for (let i = 0; i < 9; i++) noise(out, t + i * 0.035, 0.03, 'bandpass', 1800 + Math.random() * 1600, 6, 0.3);
+  },
   // landing after airtime (D-27): the thud of the suspension bottoming, the springs, a clank
   land: (out, t, e) => {
     const k = Math.min(1, (Number.isFinite(e.dv) ? e.dv : 2) / 7);
@@ -4403,7 +4409,7 @@ function render(dt) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
       // (an electric motor, D-52: no gears; the paddles pick drive or reverse)
       const ev = (vehicles[me.veh] || {}).model === 'cyber';
-      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + (ev ? ' · left click or R drive, right click or C reverse (stopped) · off the gas it slows itself' : ` · left click or R shift up, right click or C down, at any revs: past the red line it brakes; 7 s on the red line blows it (from first: neutral${bike ? '' : ', then reverse'})`) + ' · E get out';
+      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + (ev ? ' · left click or R drive, right click or C reverse (stopped) · off the gas it slows itself' : ` · off the gas, left click or R shift up, right click or C down (on the gas the gears grind), at any revs: past the red line it brakes; 7 s on the red line blows it (from first: neutral${bike ? '' : ', then reverse'})`) + ' · E get out';
       keysEl.textContent = `W gas · S brake · ${bike ? steering.replace('steer', 'lean') : steering}${bike ? '' : ' · Space hand brake'}${(vehicles[me.veh] || {}).model === 'police' ? ' · L siren' : ''}`;
       // (the gear and the speed are on the dash, D-81: no hint, no readout)
       speedEl.hidden = true;
