@@ -2702,7 +2702,9 @@ impl Game {
                 && hidden
                     .iter()
                     .any(|t| (*t - at).with_y(0.0).length() < reach);
-            if !hid {
+            // (its clock starts outside: one set down in the lobby took 32 s to walk out, and
+            // stood at the refuge's edge with its time spent)
+            if !hid || inside {
                 z.leave = 0;
             } else if z.leave == 0 {
                 z.leave = self.tick + leave_for;
@@ -2738,8 +2740,10 @@ impl Game {
                         br.ask(if charge { Gait::Run } else { Gait::Walk });
                     }
                     _ if inside => {
+                        // (turned toward the way out at `LEAVE_TURN`: swung about at once in
+                        // the doorway, a 104_02 walker fell there again and again)
                         if let Some(refuge::Steer::Way(w)) = refuge.map(|r| r.steer(at, br.wish)) {
-                            br.wish = w;
+                            br.wish = refuge::Refuge::turned(br.wish, w, refuge::LEAVE_TURN * DT);
                         }
                         br.ask(Gait::Walk);
                     }

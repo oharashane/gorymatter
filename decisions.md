@@ -5309,6 +5309,18 @@ getting up, ending 0.1 m farther off (8.96 m to 9.09 m); with the distance and t
 when the player went in, 20.89 m at the end of the 20 s. A spider set down 6.50 m before the
 doors with the player in the lobby: 20.43 m off 15 s on.
 
+**And the way out of the lobby**, found when D-87 dealt the town 104_02's walk: the zombie set
+down in the lobby no longer walked out. Its way out aimed straight at the doors from across the
+lobby and met the front wall beside them; it fell in the doorway, again and again, and the stuck
+rule took it 46 s on. Turned toward the way out at 1.5 rad/s alone, it fell in the doorway still;
+lined up first by a switch between two aims, it swung past the line, back and forth, and fell.
+Now it heads for a point 1 m on along the doorway's middle line (`refuge::LOOK`), kept back from
+the front wall while it is more than 0.4 m off that line (`LINE_UP`), turning at 1.5 rad/s; on
+the forecourt it keeps straight out until 1.5 m clear of the doors, then makes for its nearest
+open side; and its 25 s of walking away start once it is out (it had spent them getting out, and
+stood at the edge). Measured: out 31.8 s on, at the forecourt's street edge; 21.31 m from the
+refuge 60 s on.
+
 ## D-87 — The town's zombies are city zombies, built several ways and dressed many; runners charge from 15 m (2026-11-04)
 
 The owner, after a playtest: "i really like the city zombie but the others just keep tumbling

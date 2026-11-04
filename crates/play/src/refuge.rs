@@ -25,6 +25,12 @@ pub(crate) const EDGE: f32 = 1.5;
 pub(crate) const LEAVE_TO: f32 = 20.0;
 /// See `LEAVE_TO` (s).
 pub(crate) const LEAVE_FOR: f32 = 25.0;
+/// One walking out of the lobby heads for a point this far on along the doorway's middle line
+/// (m); within `LINE_UP` of that line it may go straight out, past twice that it is kept 0.8 m
+/// back from the front wall till it is nearer (the doorway is 2.4 m wide).
+const LOOK: f32 = 1.0;
+/// See `LOOK` (m).
+const LINE_UP: f32 = 0.4;
 /// How fast a zombie walking away turns from where it was going (rad/s): turned about at once,
 /// it fell.
 pub(crate) const LEAVE_TURN: f32 = 1.5;
@@ -116,10 +122,23 @@ impl Refuge {
     pub(crate) fn steer(&self, at: Vec3, wish: Vec3) -> Steer {
         let flat = |v: Vec3| v.with_y(0.0).normalize_or_zero();
         if within(&self.lobby, at) {
-            // (to the doors, and out through them)
-            return Steer::Way(flat(self.doors - Vec3::X * 1.5 - at));
+            // (onto the doorway's middle line and out along it: toward a point `LOOK` m on along
+            // that line, kept back from the front wall while it is off to one side. Aimed at the
+            // doors from across the lobby, a zombie's way met the wall beside them; it fell in
+            // the doorway and lay there till the stuck rule took it. Lined up first by a switch
+            // between two aims, it swung past the line, back and forth, and fell)
+            let out = self.doors.x - 1.5;
+            let off = ((at.z - self.doors.z).abs() - LINE_UP) / LINE_UP;
+            let back = out + (self.lobby[0] + 0.8 - out) * off.clamp(0.0, 1.0);
+            let aim = Vec3::new((at.x - LOOK).max(back), at.y, self.doors.z);
+            return Steer::Way(flat(aim - at));
         }
         if within(&self.apron, at) {
+            // (straight on through the doorway and clear of the front wall first: turned for
+            // the forecourt's nearest side in the doorway, a zombie walked into its jamb)
+            if at.x > self.doors.x - 1.5 {
+                return Steer::Way(-Vec3::X);
+            }
             let a = &self.apron;
             let ways = [
                 (at.x - a[0], -Vec3::X),
@@ -307,6 +326,7 @@ mod tests {
                 out = Some((t as f32 * DT, p));
             }
         }
+        let walked_off = find(&g, wb).map(|p| off(&r, p));
         // a spider on the street before the doors, the player still in the lobby
         let at = Vec3::new(4.0, 0.0, 16.0);
         let y = g.floor_at(at.x, at.z, 2.5);
@@ -321,11 +341,12 @@ mod tests {
         let s1 = off(&r, spider(&g));
         let sources = g.sources.iter().filter(|s| r.has(**s)).count();
         println!(
-            "REFUGE a zombie hunting a player on the street came within 4 m in {came:.1} s; the player walked for the doors and in, the zombie {gap:.2} m behind at the closest before they were in: it came {nearest:.2} m from the refuge at the nearest, inside it {inside}, within 3 m of it {:.1} s of 20, the player in the lobby {}; it was {:.2} m from the refuge when they went in, {left:.2} m at the end; one set down in the lobby out of the refuge {:?}; a spider before the doors {s0:.2} m from it, 15 s on {s1:.2} m; sources in it {sources}",
+            "REFUGE a zombie hunting a player on the street came within 4 m in {came:.1} s; the player walked for the doors and in, the zombie {gap:.2} m behind at the closest before they were in: it came {nearest:.2} m from the refuge at the nearest, inside it {inside}, within 3 m of it {:.1} s of 20, the player in the lobby {}; it was {:.2} m from the refuge when they went in, {left:.2} m at the end; one set down in the lobby out of the refuge {:?}, {:?} m off it at 60 s; a spider before the doors {s0:.2} m from it, 15 s on {s1:.2} m; sources in it {sources}",
             linger as f32 * DT,
             g.in_lobby(0),
             entered.unwrap_or(f32::NAN),
-            out.map(|(t, p)| format!("{t:.1} s on, at ({:.1}, {:.1})", p.x, p.z))
+            out.map(|(t, p)| format!("{t:.1} s on, at ({:.1}, {:.1})", p.x, p.z)),
+            walked_off
         );
         assert!(came < 20.0 && !inside && nearest > 0.0);
         assert!(out.is_some(), "it walked out");
@@ -333,6 +354,11 @@ mod tests {
         // spider 6.50 m, then 20.43 m)
         assert!(left > 15.0, "the zombie walked away: {left:.2} m");
         assert!(s1 > 15.0, "the spider walked away: {s1:.2} m");
+        // (measured with 104_02's walk, D-87: out 31.8 s on, 21.31 m off it at 60 s)
+        assert!(
+            walked_off.is_some_and(|d| d > 15.0),
+            "the one set down in the lobby walked away: {walked_off:?}"
+        );
         assert_eq!(sources, 0);
     }
 
@@ -341,6 +367,15 @@ mod tests {
         let r = r();
         // inside the lobby: to the doors; on the apron: out of its nearest side
         assert!(matches!(r.steer(Vec3::new(20.0, 0.0, 20.0), Vec3::Z), Steer::Way(w) if w.x < 0.0));
+        // (onto the doorway's line first from across the lobby; on it, straight out)
+        assert!(matches!(r.steer(Vec3::new(19.0, 0.0, 12.5), Vec3::Z), Steer::Way(w) if w.z > 0.9));
+        assert!(
+            matches!(r.steer(Vec3::new(19.0, 0.0, 16.2), Vec3::Z), Steer::Way(w) if w.x < -0.95)
+        );
+        assert_eq!(
+            r.steer(Vec3::new(16.0, 0.0, 16.5), Vec3::Z),
+            Steer::Way(-Vec3::X)
+        );
         assert_eq!(
             r.steer(Vec3::new(11.0, 0.0, 16.0), Vec3::X),
             Steer::Way(-Vec3::X)
