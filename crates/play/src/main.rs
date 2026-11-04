@@ -32,6 +32,7 @@ mod stats;
 mod stuck;
 mod swing;
 mod wand;
+mod wounds;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
@@ -311,7 +312,7 @@ const GIB_THROWN_SPEED: f32 = 12.0;
 const GIB_THROWN_NEAR: f32 = 1.4;
 /// Zombies grab and bite (D-18): one whose head comes within `GRAB_RANGE` m of you holds
 /// you, slowing you to `GRABBED_PACE` of your pace and pulling you toward it; held for
-/// `BITE_AFTER` s it bites, and a bite kills (one hit to head or chest, D-19). You watch your
+/// `BITE_AFTER` s it bites, and a bite injures: turned in 10 s unless healed (D-84). You watch your
 /// body for `DEAD_FOR` s, then start again.
 /// (from its head to the nearest of you, D-28: it was from its hips, across the ground)
 const GRAB_RANGE: f32 = 0.75;
@@ -1043,8 +1044,10 @@ struct Game {
     settings: settings::Live,
     /// Feedback, the last half minute kept for "something weird", the restart, the health (D-76).
     lab: report::Lab,
-    /// What each player (by id) has taken from rounds and crashes (D-77).
+    /// What each player (by id) has taken from rounds and crashes (D-77), and whether
+    /// `PLAY_ZOMBIE_AT` has been seen to (D-84).
     pvp: std::collections::BTreeMap<u32, pvp::Harm>,
+    zombie_hook: bool,
     /// Who rides shotgun, and in which seat (D-82).
     riders: Vec<seats::Rider>,
 }
@@ -1611,6 +1614,7 @@ impl Game {
             settings: settings::Live::open(settings::path_from_env()),
             lab: report::Lab::open(report::dir_from_env()),
             pvp: Default::default(),
+            zombie_hook: false,
             riders: Vec::new(),
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
@@ -3487,10 +3491,11 @@ impl Game {
         for at in grabs {
             self.event("grab", at, json!({}));
         }
+        // (a bite injures, and turns them in `wounds::INJURY_SECS` unless healed, D-84)
         for k in bitten {
-            if let Err(e) = self.kill(k, Cause::Creature) {
-                eprintln!("play: a bite: {e}");
-            }
+            println!("play: player {} bitten", self.players[k].id);
+            self.players[k].grabbed = 0.0;
+            self.injure(k, Cause::Creature, true);
         }
     }
 
@@ -4508,6 +4513,7 @@ impl Game {
         // (a heavy thing held drags you, and slows you as it nears the wand's strength, D-62)
         let dragged = self.holds_heavy(k);
         let heft = self.heft(k);
+        let injured = self.injured(k);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
@@ -4544,6 +4550,8 @@ impl Game {
         } else {
             (walk, run)
         };
+        // (injured: no running, D-84)
+        let run = if injured { walk } else { run };
         wish *= if sights {
             aim
         } else if input.run {

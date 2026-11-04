@@ -1390,6 +1390,8 @@ const SOUNDS = {
   // the shotgun worked (D-66): a pump, a shell into the tube
   pump: (out, t, e) => pumpInto(out, t, e.hull),
   bolt: (out, t, e) => boltInto(out, t, e.hull),
+  // healed at the hospital (D-84): three notes rising
+  healed: (out, t) => { for (const [dt, f] of [[0, 784], [0.14, 1046.5], [0.28, 1568]]) { tone(out, t + dt, 0.9, 'sine', f, 0, 0.14); tone(out, t + dt, 0.5, 'triangle', f * 2, 0, 0.02); } },
   // the hospital's doors as the dead come back through them (D-80): a slide, a two-note chime
   reborn: (out, t) => { noise(out, t, 0.5, 'bandpass', 900, 1.5, 0.05, 400); for (const [dt, f] of [[0.08, 1318.5], [0.45, 1046.5]]) { tone(out, t + dt, 1.4, 'sine', f, 0, 0.16); tone(out, t + dt, 0.8, 'triangle', f * 2, 0, 0.025); } },
   load: (out, t) => loadInto(out, t),
@@ -2620,8 +2622,11 @@ function connect() {
       $('meta').textContent = 'the world is restarting: back in a moment';
       flash('The world is restarting: back in a moment'); flashUntil = performance.now() + 6000;
     } else if (m.t === 'hurt') {
-      // shot and still standing (D-77): how near to death, healing after a while
-      shotHurt = { v: Number(m.v) || 0, at: performance.now(), after: Number(m.after) || 0, heal: Number(m.in) || 1 };
+      // injured (D-84): red at the edges until healed at the hospital or dead, `for` s at most
+      shotHurt = { v: Number(m.v) || 0, until: performance.now() + (Number(m.for) || 0) * 1000 };
+    } else if (m.t === 'healed') {
+      // healed at the hospital (D-84): the red clears (the chime is the 'healed' event's)
+      shotHurt = null;
     } else if (m.t === 'objs') {
       for (const id of m.remove) removeObj(id);
       for (const o of m.add) addObj(o);
@@ -4354,7 +4359,7 @@ function render(dt) {
     if (me.mode !== 3) { deadT = 0; deadA = yaw + Math.PI; }
     // held by a zombie: the world shakes and goes red at the edges, more as the bite comes
     if (me.mode === 3) shotHurt = null;
-    const shotNow = shotHurt ? Math.max(0, shotHurt.v - Math.max(0, (performance.now() - shotHurt.at) / 1000 - shotHurt.after) / shotHurt.heal) : 0;
+    const shotNow = shotHurt && performance.now() < shotHurt.until ? shotHurt.v : 0;
     const hurt = me.mode === 3 ? Math.max(0, 0.9 - deadT * 0.25) : Math.max(me.grabbed, shotNow) * 0.8;
     $('hurt').style.opacity = hurt.toFixed(3);
     if (me.mode === 0 && me.grabbed > 0) {

@@ -1,13 +1,8 @@
 //! Players hurting players (D-77; the owner, 2026-11-03: "yes p2p (guns and cars) should be
 //! possible but not rewarded").
 //!
-//! - **Rounds strike players on foot.** A player is a capsule their height and `HIT_RADIUS`
-//!   round; a round or pellet that meets one before anything else stops there. What it brings is its
-//!   momentum, as on a zombie (guns.rs): a player dies once the rounds' momentum reaches
-//!   `SHOT_KILLS`, what takes a zombie apart (`GIB_MOMENTUM`), a round to the head counting
-//!   `HEAD_TIMES`. The hurt heals once no round has struck for `HEAL_AFTER` s. Your own rounds
-//!   start inside you and go out: they cannot strike you. A blast a round sets off (a barrel, a
-//!   car's nose) kills as that blast (D-72), not as a gun.
+//! - **Rounds, the blade and zaps**: where they strike and what that does, `wounds.rs` (D-84;
+//!   it replaced this file's budget of momentum, which healed).
 //! - **A vehicle closing on you faster than one takes a zombie apart kills you** (the world's
 //!   `GibSpeed` setting, D-75; 30 km/h unless changed); slower, it throws you as before (D-30,
 //!   D-40).
@@ -20,20 +15,9 @@
 
 use super::*;
 
-/// The rounds' momentum that kills a player, N·s: what takes a zombie apart (15 kg at 12 m/s,
-/// D-29). The pistol's 45 a round: four to the body, two to the head; the rifle's 160: two to
-/// the body, one to the head; the shotgun's twelve pellets of 20: nine of them at once.
-pub(crate) const SHOT_KILLS: f32 = guns::GIB_MOMENTUM;
-/// A round to the head counts this many times its momentum.
-pub(crate) const HEAD_TIMES: f32 = 2.0;
-/// The head: where a round meets you above this height over your feet, m.
-pub(crate) const HEAD_FROM: f32 = HEIGHT - 0.3;
-/// What a round meets: a capsule your height, this round (m), as wide as the body drawn
-/// (shoulders about 0.4 m), not the 0.3 m one you walk in, which is a little wider than you.
+/// The capsule a round meets when a body has no drawn pose (`wounds::body_of`), m: as wide as
+/// the body drawn, not the 0.3 m one you walk in.
 pub(crate) const HIT_RADIUS: f32 = 0.2;
-/// Hurt heals once no round has struck you for this long, s, all of `SHOT_KILLS` in `HEAL_IN` s.
-pub(crate) const HEAL_AFTER: f32 = 3.0;
-pub(crate) const HEAL_IN: f32 = 10.0;
 /// A driver whose vehicle (or whose body, thrown from it) loses this much flat speed within
 /// `RAM_TICKS` dies, m/s. Measured (`crashes_measured`): into a wall at 40 km/h every vehicle
 /// lost 32 to 38 in a quarter second, at 50 km/h 42 to 49; braking hard from 100, 8 to 12;
@@ -45,9 +29,8 @@ pub(crate) const DIE_AFTER: u64 = 30;
 /// What a player has taken (by their id).
 #[derive(Default)]
 pub(crate) struct Harm {
-    /// The rounds' momentum taken, healing (N·s), and the tick of the last.
-    pub(crate) hurt: f32,
-    at: u64,
+    /// An injury running (D-84).
+    pub(crate) injury: Option<wounds::Injury>,
     /// The flat speed of what they ride (or their body thrown from it), the last `RAM_TICKS`.
     speeds: VecDeque<f32>,
     /// A crash that will kill them: the tick it does, and the speed it began at (m/s).
@@ -103,7 +86,13 @@ pub(crate) fn closest(p1: Vec3, q1: Vec3, p2: Vec3, q2: Vec3) -> (f32, f32) {
 
 /// Where a round from `eye` along `ray` (its whole reach) first meets a capsule from `a` to `b`
 /// of `radius`: its share of the reach, and the point.
-fn meets_capsule(eye: Vec3, ray: Vec3, a: Vec3, b: Vec3, radius: f32) -> Option<(f32, Vec3)> {
+pub(crate) fn meets_capsule(
+    eye: Vec3,
+    ray: Vec3,
+    a: Vec3,
+    b: Vec3,
+    radius: f32,
+) -> Option<(f32, Vec3)> {
     let (s, t) = closest(eye, eye + ray, a, b);
     let on_ray = eye + ray * s;
     let d = on_ray.distance(a + (b - a) * t);
@@ -116,105 +105,6 @@ fn meets_capsule(eye: Vec3, ray: Vec3, a: Vec3, b: Vec3, radius: f32) -> Option<
 }
 
 impl Game {
-    /// The nearest player on foot other than `k` a round from `eye` along `ray` meets before
-    /// `upto` of its reach (where it meets the world): them, the share of the reach, the point
-    /// and whether it is their head.
-    pub(crate) fn round_meets_player(
-        &self,
-        k: usize,
-        eye: Vec3,
-        ray: Vec3,
-        upto: f32,
-    ) -> Option<(usize, f32, Vec3, bool)> {
-        let mut best: Option<(usize, f32, Vec3, bool)> = None;
-        for (j, p) in self.players.iter().enumerate() {
-            // (not anyone in the car the shooter rides in, D-82: a passenger's rounds go out of
-            // the window; a player in a car is not struck, D-77)
-            if j == k || p.mode != Mode::Walk || self.same_car(k, j) {
-                continue;
-            }
-            let Some(c) = p.character.and_then(|c| self.world.character(c).ok()) else {
-                continue;
-            };
-            let feet = Vec3::from(c.position());
-            let (a, b) = (
-                feet + Vec3::Y * HIT_RADIUS,
-                feet + Vec3::Y * (HEIGHT - HIT_RADIUS),
-            );
-            let Some((s, at)) = meets_capsule(eye, ray, a, b, HIT_RADIUS) else {
-                continue;
-            };
-            if s <= upto && best.is_none_or(|q| s < q.1) {
-                best = Some((j, s, at, at.y - feet.y > HEAD_FROM));
-            }
-        }
-        best
-    }
-
-    /// One shot's rounds that met players: (the player, where, along what, the head). Each
-    /// takes what struck them together; enough and they die (cause gun), else they are
-    /// pushed by it and bleed.
-    pub(crate) fn rounds_on_players(&mut self, hits: &[(usize, Vec3, Vec3, bool)], push: f32) {
-        let mut took: Vec<(usize, f32, Vec3, Vec3, u32)> = Vec::new();
-        for &(j, at, dir, head) in hits {
-            let m = push * if head { HEAD_TIMES } else { 1.0 };
-            match took.iter_mut().find(|t| t.0 == j) {
-                Some(t) => {
-                    t.1 += m;
-                    t.3 += dir * m;
-                    t.4 += 1;
-                }
-                None => took.push((j, m, at, dir * m, 1)),
-            }
-        }
-        for (j, m, at, along, n) in took {
-            self.hurt_player(j, m, at, along / PLAYER_MASS, n, None, Cause::Gun);
-        }
-    }
-
-    /// Player `j` takes `m` N·s of hurt at `at` (`n` strokes, by player `by` if credited on
-    /// the page): dead once their hurt reaches `SHOT_KILLS`, by `cause`; else their speed
-    /// changes by `push` and they are told how near to death they are. Whether they died.
-    pub(crate) fn hurt_player(
-        &mut self,
-        j: usize,
-        m: f32,
-        at: Vec3,
-        push: Vec3,
-        n: u32,
-        by: Option<u32>,
-        cause: Cause,
-    ) -> bool {
-        let tick = self.tick;
-        let id = self.players[j].id;
-        let h = self.pvp.entry(id).or_default();
-        h.hurt += m;
-        h.at = tick;
-        let hurt = h.hurt;
-        let mut e = json!({"flesh": true, "player": id, "n": n});
-        if let Some(by) = by {
-            e["by"] = json!(by);
-        }
-        self.event("strike", at, e);
-        println!(
-            "play: player {id} hurt ({}, {m:.0} N·s, {:.0} of {SHOT_KILLS:.0})",
-            cause.word(),
-            hurt.min(SHOT_KILLS)
-        );
-        if hurt >= SHOT_KILLS {
-            if let Err(e) = self.kill(j, cause) {
-                eprintln!("play: killed ({}): {e}", cause.word());
-            }
-            return true;
-        }
-        self.players[j].vel += push;
-        // (yours alone: how near to death, and how it heals; the page reddens the view's
-        // edges by it, as it does held by a zombie, without the shake)
-        let msg = json!({"t": "hurt", "v": hurt / SHOT_KILLS, "after": HEAL_AFTER, "in": HEAL_IN});
-        let _ = self.players[j].tx.send(Out::Text(msg.to_string()));
-        false
-    }
-
     /// A vehicle closing on a player on foot faster than this kills them, m/s: as fast as one
     /// that takes a zombie apart (the `GibSpeed` setting); slower, over 3 m/s, it throws them.
     pub(crate) fn run_over_kills(&self) -> f32 {
@@ -271,12 +161,8 @@ impl Game {
         let tick = self.tick;
         let ids: Vec<u32> = self.players.iter().map(|p| p.id).collect();
         self.pvp.retain(|id, _| ids.contains(id));
-        let heal = SHOT_KILLS * DT / HEAL_IN;
-        for h in self.pvp.values_mut() {
-            if (tick.saturating_sub(h.at)) as f32 * DT > HEAL_AFTER {
-                h.hurt = (h.hurt - heal).max(0.0);
-            }
-        }
+        // (injuries healed at the hospital, or run out, D-84)
+        self.tend_wounds();
         let mut crashed = Vec::new();
         for k in 0..self.players.len() {
             let speed = match self.players[k].mode {
@@ -417,94 +303,6 @@ mod tests {
         matches!(g.players[k].mode, Mode::Dead { .. })
     }
 
-    /// Player 0 with `kind` in hand shoots player 1, `d` m ahead, at `height` over their feet,
-    /// down the sights, a shot every 0.1 s, until they die (at most 12): the shots it took, and
-    /// the pellets of each that struck.
-    fn shots_to_kill(kind: Kind, d: f32, height: f32) -> (Option<u32>, Vec<usize>) {
-        let mut g = far(2);
-        put(&mut g, 0, Vec3::new(1000.0, 0.0, 0.0));
-        put(&mut g, 1, Vec3::new(1000.0, 0.0, -d));
-        g.players[0].gun = Some(Gun::full(kind));
-        g.players[0].slot = 1;
-        for _ in 0..30 {
-            g.step();
-        }
-        let mut struck = Vec::new();
-        for n in 1..=12 {
-            if let Some(gun) = g.players[0].gun.as_mut() {
-                gun.ready = true;
-                gun.mag = gun.mag.max(1);
-            }
-            g.players[0].fire_at = 0;
-            g.players[0].reload_at = 0;
-            g.players[0].arms.pump_at = 0;
-            let target = feet_of(&g, 1) + Vec3::Y * height;
-            let [yaw, pitch] = look_at(&g, target);
-            let i = &mut g.players[0].input;
-            i.aim = true;
-            i.yaw = yaw;
-            i.pitch = pitch;
-            i.aimed = Some([yaw, pitch]);
-            i.clicks += 1;
-            g.events.clear();
-            g.step();
-            struck.push(
-                g.events
-                    .iter()
-                    .filter(|e| e["k"] == "strike" && e["player"] == g.players[1].id)
-                    .filter_map(|e| e["n"].as_u64())
-                    .sum::<u64>() as usize,
-            );
-            if dead(&g, 1) {
-                return (Some(n), struck);
-            }
-            for _ in 0..5 {
-                g.step();
-            }
-        }
-        (None, struck)
-    }
-
-    /// D-77: what it takes each gun to kill a player, to the body (1.2 m up) and to the head
-    /// (1.65 m), at its own distances. Also: the dead one's row counts a gun death; the
-    /// shooter's row counts nothing for it.
-    #[test]
-    fn what_it_takes_to_shoot_a_player_dead() {
-        let mut rows = Vec::new();
-        for (kind, d) in [
-            (Kind::Pistol, 10.0),
-            (Kind::Rifle, 30.0),
-            (Kind::Shotgun, 3.0),
-            (Kind::Shotgun, 8.0),
-            (Kind::Shotgun, 15.0),
-            (Kind::Shotgun, 25.0),
-        ] {
-            for (part, height) in [("body", 1.2), ("head", 1.65)] {
-                if kind == Kind::Shotgun && part == "head" {
-                    continue;
-                }
-                let (n, struck) = shots_to_kill(kind, d, height);
-                println!(
-                    "PVP GUN: the {} at {d} m to the {part}: dead after {} shot(s); struck by each: {struck:?}",
-                    kind.spec().name,
-                    n.map_or("no".to_string(), |n| n.to_string())
-                );
-                rows.push((kind, d, part, n));
-            }
-        }
-        let took = |k: Kind, d: f32, part: &str| {
-            rows.iter()
-                .find(|r| r.0 == k && r.1 == d && r.2 == part)
-                .and_then(|r| r.3)
-        };
-        assert_eq!(took(Kind::Pistol, 10.0, "body"), Some(4));
-        assert_eq!(took(Kind::Pistol, 10.0, "head"), Some(2));
-        assert_eq!(took(Kind::Rifle, 30.0, "body"), Some(2));
-        assert_eq!(took(Kind::Rifle, 30.0, "head"), Some(1));
-        assert_eq!(took(Kind::Shotgun, 3.0, "body"), Some(1));
-        assert!(took(Kind::Shotgun, 25.0, "body").is_some_and(|n| n > 1));
-    }
-
     /// Shot dead, the dead one's row counts it under gun; nothing is credited to the shooter
     /// but the shots and hits (D-77: "possible but not rewarded"). A round meant for someone
     /// behind another stops in the one in front.
@@ -523,7 +321,7 @@ mod tests {
         for _ in 0..30 {
             g.step();
         }
-        for _ in 0..2 {
+        for _ in 0..1 {
             if let Some(gun) = g.players[0].gun.as_mut() {
                 gun.ready = true;
             }
@@ -542,7 +340,7 @@ mod tests {
                 g.step();
             }
         }
-        assert!(dead(&g, 1) && !dead(&g, 2), "Bo, in front, took both");
+        assert!(dead(&g, 1) && !dead(&g, 2), "Bo, in front, took it");
         let board = g.stats.board(&[]);
         let deaths = |name: &str| {
             board
@@ -555,7 +353,7 @@ mod tests {
         assert_eq!(deaths("Ann").total(), 0);
         let counts = g.stats.counts();
         let ann = &counts.players["Ann"];
-        assert_eq!((ann["shots"], ann["hits"]), (2.0, 2.0));
+        assert_eq!((ann["shots"], ann["hits"]), (1.0, 1.0));
         let keys: Vec<&str> = ann.keys().map(|k| k.as_str()).collect();
         println!("PVP CREDIT: the shooter's row after killing Bo: {keys:?}");
         assert!(
