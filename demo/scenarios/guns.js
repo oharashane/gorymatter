@@ -258,6 +258,37 @@ fs.mkdirSync(outDir, { recursive: true });
     const evs = await page.evaluate(() => { const n = {}; for (const g of window.__got) if (['zap', 'shield', 'shield_on', 'shield_off'].includes(g.e.k)) n[g.e.k] = (n[g.e.k] || 0) + 1; return n; });
     console.log(`SABER events ${JSON.stringify(evs)}; draw calls ${before.calls} before, ${during.calls} with the shield up`);
   }
+  if (what === 'zaplight') {
+    // zaplight <port> <out dir>: the sword out; pictures without and with a zap's light held
+    // where it struck; then the frame's own time with none in flight and with three at once
+    // (made on the page, a fresh three every 250 ms), 4 s each, twice, alternating
+    await page.evaluate(() => { window.__play.slot(2); window.__play.setYaw(0); window.__play.look(-0.12); });
+    await sleep(2500);
+    await page.screenshot({ path: path.join(outDir, 'dark.png') });
+    const right = (down) => page.evaluate((d) => document.dispatchEvent(new MouseEvent(d ? 'mousedown' : 'mouseup', { button: 2 })), down);
+    await page.evaluate(() => { window.__boltHold = true; });
+    await right(true); await right(false);
+    await sleep(700);
+    console.log('ZAPLIGHT zap', JSON.stringify(await page.evaluate(() => { const g = window.__got.filter((q) => q.e.k === 'zap'); return g.length ? g[g.length - 1].e : null; })), 'lights', JSON.stringify(await page.evaluate(() => window.__sabreLights())));
+    await page.screenshot({ path: path.join(outDir, 'lit.png') });
+    await page.evaluate(() => { window.__boltHold = false; });
+    await sleep(800);
+    const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+    const p90 = (a) => { const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length * 0.9)]; };
+    for (let round = 0; round < 2; round++) {
+      for (const n of [0, 3]) {
+        await page.evaluate(() => { window.__frameMs.length = 0; });
+        const t0 = Date.now(), calls = [];
+        while (Date.now() - t0 < 4000) {
+          if (n) await page.evaluate((n) => { const c = window.__play.camPos(); for (let i = 0; i < n; i++) { const a = -0.6 + 0.6 * i; window.__play.fx({ k: 'zap', by: 999, at: c, from: [c[0] + 0.3, c[1] - 0.3, c[2] - 0.3], to: [c[0] + 12 * Math.sin(a), 0.05, c[2] - 12 * Math.cos(a)], hit: true }); } }, n);
+          calls.push((await page.evaluate(() => window.__play.render())).calls);
+          await sleep(250);
+        }
+        const ms = await page.evaluate(() => window.__frameMs.slice());
+        console.log(`FRAME ${n} zaps every 250 ms: the frame's own time ${median(ms).toFixed(2)} ms median, ${p90(ms).toFixed(2)} at the 90th, over ${ms.length} frames; draw calls ${Math.min(...calls)} to ${Math.max(...calls)}`);
+      }
+    }
+  }
   if (what === 'look') {
     // look <port> <out dir> <name> <yaw> <pitch> [aim] [swaps]: a picture, and what the frame drew
     const [name, yawS, pitchS, aimS, swapS] = process.argv.slice(5);

@@ -3255,14 +3255,23 @@ function jagged(a, b, n, wander) {
   }
   return pts;
 }
+// A zap is a light while it flies (D-78, the owner: "the saber zaps should be colored light
+// sources, and light up dark areas"): its head runs out from the crystal at `ZAP_SPEED` m/s
+// carrying a light of the blade's colour, the bolt drawn behind it; where it ends the light
+// flares and fades over `ZAP_FADE` ms. A few lights are kept for it (`sabreLights`), the shields'
+// faint glow on what is left; one off costs nothing in the shader (D-67).
+const ZAP_SPEED = 450, ZAP_FADE = 260, ZAP_COLOUR = 0x8fdcff;
+const sabreLights = Array.from({ length: 4 }, () => { const l = new T.PointLight(ZAP_COLOUR, 0, 16, 1.4); scene.add(l); return l; });
 function zapBolt(e) {
-  const g = new T.BufferGeometry().setFromPoints(jagged(e.from, e.to, 18, 0.06));
+  const g = new T.BufferGeometry().setFromPoints(jagged(e.from, e.from, 2, 0));
   const l = new T.Line(g, BOLT_MAT.clone()); l.frustumCulled = false; scene.add(l);
-  bolts.push({ l, t: performance.now(), e });
-  if (e.hit) burst(sparks, e.to, 26, 4.5, null, 1, [0.6, 0.9, 1], 0.3, 3, { size: 0.03 });
-  if (e.by === you) { flashLight.position.set(e.from[0], e.from[1], e.from[2]); zapFlash = performance.now(); }
+  const len = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1], e.to[2] - e.from[2]);
+  bolts.push({ l, t: performance.now(), e, fly: Math.max(25, len / ZAP_SPEED * 1000), sparked: false });
 }
 let zapFlash = -1e9;
+// (the tests: each frame's own time in `render`, kept for the last 400 frames)
+window.__frameMs = [];
+window.__sabreLights = () => sabreLights.map((l) => [l.intensity, l.position.toArray()]).concat([[bolts.length]]);
 // each player's shield as last told (its middle, its face, its size, its charge, when)
 const shieldsSeen = new Map(), shieldPool = [];
 const SHIELD_DISC = new T.CircleGeometry(1, 28);
@@ -3274,7 +3283,7 @@ function shieldMesh() {
   return { disc, arcs, t: 0 };
 }
 const shieldN = new T.Vector3(), shieldQ = new T.Quaternion(), shieldC = new T.Vector3(), Z1 = new T.Vector3(0, 0, 1);
-function drawShields(now) {
+function drawShields(now, lit = 0) {
   let n = 0;
   for (const [id, sh] of shieldsSeen) {
     if (now - sh.t > 300) { shieldsSeen.delete(id); continue; }
@@ -3301,17 +3310,39 @@ function drawShields(now) {
     m.arcs.position.copy(shieldC); m.arcs.quaternion.copy(shieldQ);
     m.arcs.material.opacity = 0.8 * k * flick;
     m.disc.visible = m.arcs.visible = true;
+    // (a faint glow on what is near, on a light the zaps leave free)
+    const L = sabreLights[lit++];
+    if (L) { L.position.copy(shieldC); L.intensity = (0.9 + 0.25 * Math.random()) * k * flick; L.distance = 5; }
   }
   for (let i = n; i < shieldPool.length; i++) shieldPool[i].disc.visible = shieldPool[i].arcs.visible = false;
+  for (let i = lit; i < sabreLights.length; i++) sabreLights[i].intensity = 0;
 }
+const boltHead = [0, 0, 0];
 function drawBolts(now) {
+  let n = 0;
   for (let i = bolts.length - 1; i >= 0; i--) {
-    const b = bolts[i], a = window.__boltHold ? 0.2 : (now - b.t) / 130;
+    const b = bolts[i], age = window.__boltHold ? b.fly + 50 : now - b.t;
+    const f = Math.min(1, age / b.fly), a = Math.max(0, (age - b.fly) / ZAP_FADE);
     if (a >= 1) { scene.remove(b.l); b.l.geometry.dispose(); b.l.material.dispose(); bolts.splice(i, 1); continue; }
-    // (it flickers: a new path each frame, fading)
-    b.l.geometry.dispose(); b.l.geometry = new T.BufferGeometry().setFromPoints(jagged(b.e.from, b.e.to, 18, 0.06));
+    for (let k = 0; k < 3; k++) boltHead[k] = b.e.from[k] + (b.e.to[k] - b.e.from[k]) * f;
+    // (it flickers: a new path each frame, out to its head, fading once it has struck)
+    b.l.geometry.dispose(); b.l.geometry = new T.BufferGeometry().setFromPoints(jagged(b.e.from, boltHead, Math.max(2, Math.round(18 * f)), 0.06));
     b.l.material.opacity = 0.95 * (1 - a);
+    if (f >= 1 && !b.sparked) {
+      b.sparked = true;
+      if (b.e.hit) burst(sparks, b.e.to, 26, 4.5, null, 1, [0.6, 0.9, 1], 0.3, 3, { size: 0.03 });
+    }
+    // its light: at the head, brighter as it strikes, fading after
+    // (held a little back along the bolt from what it struck, and up: a light on a surface
+    // lights it edge-on, which is not at all)
+    const L = sabreLights[n++];
+    if (L) {
+      const dx = b.e.to[0] - b.e.from[0], dy = b.e.to[1] - b.e.from[1], dz = b.e.to[2] - b.e.from[2], dl = Math.hypot(dx, dy, dz) || 1;
+      L.position.set(boltHead[0] - dx / dl * 0.5, boltHead[1] - dy / dl * 0.5 + 0.6, boltHead[2] - dz / dl * 0.5);
+      L.intensity = f < 1 ? 8 : 12 * (1 - a) * (1 - a); L.distance = 18;
+    }
   }
+  return n;
 }
 // the shield's hum: one loop each, while it is up
 const hums = new Map();
@@ -3702,9 +3733,7 @@ function render(dt) {
   if (flashOn && G) { G.parts.muzzle.getWorldPosition(muzzleW); flashLight.position.copy(muzzleW); }
   flashLight.intensity = flashOn && G ? G.flash : 0;
   for (const k in GUNS) { const f = GUNS[k].parts.flare; f.visible = flashOn && GUNS[k] === G; f.rotation.z = Math.random() * 6.3; }
-  drawBolts(performance.now()); drawShields(performance.now());
-  // (a zap's flash at the crystal)
-  if (performance.now() - zapFlash < 60) flashLight.intensity = Math.max(flashLight.intensity, 4), flashLight.color.setHex(0x9fd8ff); else flashLight.color.setHex(0xffc070);
+  { const used = drawBolts(performance.now()); drawShields(performance.now(), used); }
   for (let i = tracers.length - 1; i >= 0; i--) { const q = tracers[i], a = (performance.now() - q.t) / 80; if (a >= 1) { scene.remove(q.l); q.l.geometry.dispose(); q.l.material.dispose(); tracers.splice(i, 1); } else q.l.material.opacity = 0.7 * (1 - a); }
   blade.visible = bladeGlow.visible = !!hasWand && me.tool === 2 && bladeExt > 0;
   bladeGlow.material.opacity = 0.35 + 0.5 * bladeFlash; bladeFlash = Math.max(0, bladeFlash - dt * 5);
@@ -3877,7 +3906,9 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   U.time.value += dt;
   moonT = (moonT + dt / 300) % 1;
+  const t0 = performance.now();
   render(dt);
+  const fm = window.__frameMs; fm.push(performance.now() - t0); if (fm.length > 400) fm.shift();
   fpsAcc += dt; fpsN++;
   if (fpsAcc > 1) { $('fps').textContent = Math.round(fpsN / fpsAcc) + ' fps'; fpsAcc = 0; fpsN = 0; }
 }
