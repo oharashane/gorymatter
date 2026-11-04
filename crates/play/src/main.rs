@@ -15,6 +15,7 @@ mod colours;
 mod cyber;
 mod electric;
 mod footing;
+mod gore;
 mod grapple;
 mod grow;
 mod guns;
@@ -991,6 +992,8 @@ struct Game {
     pieces: Vec<h::Body>,
     /// Players' bodies where they died (they stay, D-18).
     corpses: Vec<h::Body>,
+    /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
+    gore: gore::Gore,
     /// What happened since the last snapshot, for the clients' sounds and effects (D-14: every
     /// run leaves an event log).
     events: Vec<Value>,
@@ -1642,6 +1645,7 @@ impl Game {
             gun_due: 0,
             pieces: Vec::new(),
             corpses: Vec::new(),
+            gore: gore::Gore::default(),
             events: Vec::new(),
             heard: Vec::new(),
             noise: Vec::new(),
@@ -3744,9 +3748,13 @@ impl Game {
         // (a bite injures, and turns them in `wounds::INJURY_SECS` unless healed, D-84)
         for k in bitten {
             println!("play: player {} bitten", self.players[k].id);
+            // (blood from where its head went in, D-88)
+            self.chomp(k);
             self.players[k].grabbed = 0.0;
             self.injure(k, Cause::Creature, true);
         }
+        // (a zombie holding someone goes in with its mouth, D-88)
+        self.lean_in();
     }
 
     /// Bitten: the capsule goes, your body drops where you stood as a limp ragdoll, the wand
@@ -3800,11 +3808,16 @@ impl Game {
             }
         }
         let tint = self.players[k].colour.clone();
+        // (the parts they bled from stay bloody on their body, D-88)
+        let bled = self.gore.bled(self.players[k].id);
         let mut head = None;
         for (i, &part) in body.parts.iter().enumerate() {
             // (not `who`: your own corpse is drawn whole for you, its head too; its colour,
             // D-78, for the page to tint it as it does the living)
-            let colour = json!({"p": 3, "human": true, "part": h::PARTS[i].name, "tint": tint});
+            let mut colour = json!({"p": 3, "human": true, "part": h::PARTS[i].name, "tint": tint});
+            if bled & (1 << i) != 0 {
+                colour["blood"] = json!(1);
+            }
             let vis = match (meshes.get(i).copied().flatten(), spec.parts[i].geometry) {
                 (Some(m), _) => Vis {
                     kind: "mesh",
@@ -3842,6 +3855,7 @@ impl Game {
         }
         self.corpses.push(body);
         self.drop_guns(k, feet);
+        self.clean(k);
         let p = &mut self.players[k];
         p.held = None;
         p.grip = None;
@@ -4812,12 +4826,15 @@ impl Game {
         } else {
             walk
         } * (1.0 - grapple::HEFT_PACE * heft);
-        // held by a zombie: slowed, and pulled toward it
+        // held by a zombie: slowed, and pulled toward it, to within `PULL_STANDS_OFF` of its head
         if let Some(z) = p.grabber {
             wish *= foot.grabbed;
             if let Ok(c) = self.world.character(cid) {
                 let to = (z - Vec3::from(c.position())).with_y(0.0);
-                wish += to.normalize_or_zero() * 1.2;
+                // (not into it, D-88: walked into it, you shoved it over)
+                if to.length() > gore::PULL_STANDS_OFF || self.gore.pull_all {
+                    wish += to.normalize_or_zero() * 1.2;
+                }
             }
         }
         let mut vel = p.vel;
@@ -5064,6 +5081,23 @@ impl Game {
         }
         fast.extend(thrown.iter().copied());
         self.thrown_fast = thrown;
+        // slower than that, from `CAR_LIMB_KMH`, a vehicle takes off the limb it jolts (D-88)
+        let limb_speed = gore::CAR_LIMB_KMH / 3.6;
+        let brisk: Vec<(Vec3, Vec3)> = self
+            .vehs
+            .iter()
+            .filter_map(|v| {
+                let b = self.world.body(v.built.chassis).ok()?;
+                Some((Vec3::from(b.position()), Vec3::from(b.linear_velocity())))
+            })
+            .chain(
+                self.beams
+                    .iter()
+                    .map(|c| (c.body.frame().0, c.body.velocity())),
+            )
+            .filter(|(_, v)| v.length() > limb_speed && v.length() <= gib_speed)
+            .collect();
+        let mut limbs = Vec::new();
         let mut gibs = Vec::new();
         for (z, zb) in self.zombies.iter_mut().enumerate() {
             let now: Vec<Vec3> = zb
@@ -5076,7 +5110,7 @@ impl Game {
                         .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()))
                 })
                 .collect();
-            if !zb.gibbed && !fast.is_empty() && zb.last.len() == now.len() {
+            if !zb.gibbed && !(fast.is_empty() && brisk.is_empty()) && zb.last.len() == now.len() {
                 let hit = (0..now.len())
                     .filter(|&i| !zb.body.spec.parts[i].cut)
                     .filter(|&i| (now[i] - zb.last[i]).length() > GIB_DV)
@@ -5088,9 +5122,40 @@ impl Game {
                     });
                 if let Some(vel) = hit {
                     gibs.push((z, vel));
+                } else if !brisk.is_empty() {
+                    // the limb jolted hardest near a vehicle that fast
+                    let hit = (0..now.len())
+                        .filter(|&i| gore::limb(i) && !zb.body.spec.parts[i].cut)
+                        .map(|i| (i, (now[i] - zb.last[i]).length()))
+                        .filter(|&(_, dv)| dv > gore::CAR_LIMB_DV)
+                        .filter_map(|(i, dv)| {
+                            let at = pose(&self.world, zb.body.parts[i])?.0;
+                            let car = brisk.iter().find(|(c, _)| c.distance(at) < GIB_NEAR)?;
+                            Some((i, dv, at, car.1))
+                        })
+                        .max_by(|a, b| a.1.total_cmp(&b.1));
+                    if let Some((i, _, at, vel)) = hit {
+                        limbs.push((z, i, at, vel));
+                    }
                 }
             }
             zb.last = now;
+        }
+        for (z, part, at, vel) in limbs {
+            if self.zombies[z].gibbed || self.zombies[z].body.spec.parts[part].cut {
+                continue;
+            }
+            let by = self.driver_near(at, GIB_NEAR);
+            println!(
+                "play: a vehicle at {:.0} km/h took a zombie's {} off",
+                vel.length() * 3.6,
+                h::PARTS[part].name
+            );
+            let e = self.cut_news(&self.zombies[z].body, part, at, vel.normalize_or_zero(), by);
+            self.event("cut", at, e);
+            if let Err(e) = self.cut_zombie(z, part) {
+                eprintln!("play: a limb run over: {e}");
+            }
         }
         for (z, vel) in gibs {
             // (a vehicle's, by its velocity, and its driver; else a heavy thing thrown)
@@ -5137,6 +5202,13 @@ impl Game {
             .filter(|&i| tops.iter().any(|&t| below(i, t)) && !old_spec.parts[i].cut)
             .collect();
         let at = State::read(&self.world, &self.zombies[z].body).pos[h::PELVIS];
+        // (each stump and cut end, for the page's spurts, D-88)
+        let stumps: Vec<Value> = tops
+            .iter()
+            .filter(|&&t| !old_spec.parts[t].cut)
+            .map(|&t| self.stump_news(&self.zombies[z].body, t))
+            .filter(|v| !v.is_null())
+            .collect();
         let fallen = if lost.is_empty() {
             Vec::new()
         } else {
@@ -5197,7 +5269,12 @@ impl Game {
         zb.last.clear();
         self.pieces.extend(fallen);
         println!("play: a zombie was run over and came apart");
-        self.event("gib", at, json!({"dir": [along.x, along.y, along.z]}));
+        let floor = self.floor_under(at);
+        self.event(
+            "gib",
+            at,
+            json!({"dir": [along.x, along.y, along.z], "stumps": stumps, "floor": floor}),
+        );
         Ok(())
     }
 
@@ -6340,13 +6417,11 @@ impl Game {
             }
             let at = self.body_at(body);
             if !matches!(part, h::PELVIS | h::ABDOMEN | h::CHEST) {
-                self.event(
-                    "cut",
-                    at,
-                    json!({"part": h::PARTS[part].name, "dir": [along.x, along.y, along.z], "by": by}),
-                );
+                // (its stump and the cut end, for the page's spurts, D-88)
+                let e = self.cut_news(&self.zombies[z].body, part, at, along, Some(by));
+                self.event("cut", at, e);
             } else {
-                self.event("strike", at, json!({"flesh": true, "by": by}));
+                self.flesh_strike(at, along, Some(by));
             }
             let was = self.zombie_alive(z);
             if let Err(e) = self.cut_zombie(z, part) {
@@ -6358,6 +6433,14 @@ impl Game {
         // (a spider's leg is cut through, D-57)
         if self.blade_on_spider(body, along, by) {
             return;
+        }
+        // (a dead player's body loses what the blade goes through, as a zombie's does, D-88)
+        if let Some((c, part)) = self.corpse_part(body) {
+            let at = self.body_at(body);
+            if gore::limb(part) || part == h::HEAD {
+                self.corpse_loses(c, part, at, along, Some(by));
+                return;
+            }
         }
         let mut cut_panel = None;
         for v in self.vehs.iter_mut() {
@@ -6375,7 +6458,11 @@ impl Game {
             self.event("tear", at, json!({"panel": panel, "sword": true, "by": by}));
             return;
         }
-        self.event("strike", at, json!({"by": by}));
+        if self.is_flesh(body) {
+            self.flesh_strike(at, along, Some(by));
+        } else {
+            self.event("strike", at, json!({"by": by}));
+        }
         if let Ok(mut b) = self.world.body_mut(body) {
             if b.motion_type() == MotionType::Dynamic {
                 let mass = b.mass().unwrap_or(1.0);
@@ -6421,6 +6508,8 @@ impl Game {
             Arc::new(spec),
             &lost,
         )?;
+        // (what its other parts had taken from rounds stays with them, D-88)
+        self.gore.rebuilt(&old_parts, &body.parts);
         // The drawn parts follow: what stays to the new body, what fell to its piece.
         for (i, &from) in old_parts.iter().enumerate() {
             let to = if lost.contains(&i) {

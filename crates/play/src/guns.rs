@@ -14,9 +14,12 @@
 //! the shotgun's tube until it is full or you press R or fire, or the rifle's magazine filled).
 //!
 //! What a round does to a zombie (D-84): any round or pellet to its head takes the head off and
-//! kills it; nothing else kills it. A limb comes off at `LIMB_MOMENTUM` (a rifle round), and a
-//! shot of `GIB_MOMENTUM` or more (the shotgun close up; the thrown crate's momentum that gibs
-//! one, D-29) tears off every limb it strikes; the rest is knocked back. To a player, where it
+//! kills it; nothing else kills it. A limb comes off once the rounds it has taken add up to
+//! what it takes (D-88, `gore::wears_off`: an upper arm or a thigh two pistol rounds or a rifle
+//! round, a forearm, a shin or a foot one pistol round), and a shot of `GIB_MOMENTUM` or more
+//! (the shotgun close up; the thrown crate's momentum that gibs one, D-29) tears off every limb
+//! it strikes; the rest is knocked back. A dead player's body loses limbs and its head by the
+//! same rules (D-88). To a player, where it
 //! strikes (`wounds.rs`): the head or the chest kills, an arm or a leg injures. Whatever is struck is pushed by each round where it struck, and the shooter is pushed back
 //! by all of it (`PLAYER_MASS`): what the rounds carry away, the gun gives you.
 //!
@@ -138,10 +141,8 @@ pub(crate) const SHOTGUN: Spec = Spec {
     mass: 3.6,
 };
 
-/// The momentum one shot must bring a zombie's limb to take it off (a rifle round does; a
-/// pistol round, 45, does not), N·s.
-pub(crate) const LIMB_MOMENTUM: f32 = 120.0;
-/// ... and the whole zombie to take it apart: the thrown crate's that gibs one (D-29).
+/// The momentum a shot must bring a zombie to tear off every limb it strikes: the thrown
+/// crate's that gibs one (D-29).
 pub(crate) const GIB_MOMENTUM: f32 = GIB_THROWN_MASS * GIB_THROWN_SPEED;
 /// Ticks to take out the next gun with 1, before it fires.
 const SWAP_TICKS: u64 = 18;
@@ -241,10 +242,7 @@ fn across(look: Vec3) -> (Vec3, Vec3) {
     (right, right.cross(look))
 }
 
-/// A part of a zombie that a round can take off as a limb: not its head, not its trunk.
-fn limb(part: usize) -> bool {
-    !matches!(part, h::HEAD | h::PELVIS | h::ABDOMEN | h::CHEST)
-}
+use crate::gore::limb;
 
 impl Game {
     /// A number from -1 to 1 off the game's own generator.
@@ -560,6 +558,28 @@ impl Game {
                 }
                 continue;
             }
+            // (a part this shot has already cut off and rebuilt: gone)
+            if self.world.body(body).is_err() {
+                continue;
+            }
+            // a dead player's body: it bleeds, and loses what its rounds add up to (D-88)
+            if let Some((c, part)) = self.corpse_part(body) {
+                self.knock(body, at, dir * spec.push);
+                if self.wears_off(body, part, spec.push) {
+                    self.corpse_loses(c, part, at, dir, Some(by));
+                } else {
+                    self.flesh_strike(at, dir, Some(by));
+                }
+                continue;
+            }
+            // (a piece of one, or anything else of flesh: blood, not sparks)
+            if self.is_flesh(body) {
+                self.knock(body, at, dir * spec.push);
+                if first {
+                    self.flesh_strike(at, dir, Some(by));
+                }
+                continue;
+            }
             if first {
                 let mut glass = None;
                 for v in self.vehs.iter_mut() {
@@ -655,18 +675,18 @@ impl Game {
         let mut struck = false;
         for &(part, n, at, dir) in &by_part {
             let m = n as f32 * spec.push;
-            if part == h::HEAD || (limb(part) && (tear || m >= LIMB_MOMENTUM)) {
-                self.event(
-                    "cut",
-                    at,
-                    json!({"part": h::PARTS[part].name, "dir": [dir.x, dir.y, dir.z], "by": by}),
-                );
+            // (what the part has taken adds up, D-88)
+            let b = self.zombies[z].body.parts[part];
+            if self.wears_off(b, part, m) || (limb(part) && tear) {
+                // (its stump and the cut end, for the page's spurts)
+                let e = self.cut_news(&self.zombies[z].body, part, at, dir, Some(by));
+                self.event("cut", at, e);
                 off.push(part);
                 continue;
             }
             if !struck {
                 struck = true;
-                self.event("strike", at, json!({"flesh": true, "by": by}));
+                self.flesh_strike(at, dir, Some(by));
             }
             for &(p, at, dir) in parts.iter().filter(|q| q.0 == part) {
                 let body = self.zombies[z].body.parts[p];
