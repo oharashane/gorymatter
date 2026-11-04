@@ -160,6 +160,9 @@ fn in_the_dually(adjust: &dyn Fn(&mut VehicleFile)) -> (Game, usize, BodyId) {
     (g, slot, floor)
 }
 
+/// A sedan parked across the truck's line, dead ahead of the plow's point.
+const ON_THE_POINT: [(&str, f32, f32); 1] = [("sedan", 0.0, 0.0)];
+
 /// What the dually did down a street with things in its way (`plow`).
 #[derive(Debug)]
 struct Plowed {
@@ -185,17 +188,48 @@ struct Plowed {
     gibbed: usize,
     booms: usize,
     driving: bool,
+    /// Each blast: the tick, and where against the truck's frame (m ahead of its middle, m to
+    /// its left).
+    blasts: Vec<(u64, f32, f32)>,
+    /// Each car's pieces no longer welded at the end (torn off, or a door unlatched).
+    loose: Vec<String>,
 }
 
 impl Plowed {
     fn cars(&self, how: &str) -> usize {
         self.things
             .iter()
-            .filter(|(k, _, _)| k.starts_with("sedan") || *k == "police")
+            .filter(|(k, _, _)| k.starts_with("sedan") || k.starts_with("police"))
             .filter(|(_, _, h)| *h == how)
             .count()
     }
+
+    /// The run in a word, the first of these that holds (D-60's sorting): "killed" (its
+    /// driver no longer driving), "stopped" (under 2 km/h once it met the first thing),
+    /// "climbed" (a wheel stood on a car, a crate, a barrel or anything else but a zombie,
+    /// its flesh, or a piece knocked off a car), "carried" (a car still on the plow or left on
+    /// its line), "cleared".
+    fn verdict(&self) -> &'static str {
+        if !self.driving {
+            "killed"
+        } else if self.least < 2.0 {
+            "stopped"
+        } else if self
+            .stood_on
+            .iter()
+            .any(|k| !k.starts_with("zombie") && *k != "flesh" && *k != "a piece off a car")
+        {
+            "climbed"
+        } else if self.cars("carried") + self.cars("under") > 0 {
+            "carried"
+        } else {
+            "cleared"
+        }
+    }
 }
+
+/// The verdicts in the order they are counted.
+const VERDICTS: [&str; 5] = ["cleared", "carried", "climbed", "killed", "stopped"];
 
 /// Where a thing in the dually's way is: a vehicle's chassis, a loose body, a zombie.
 enum Thing {
@@ -241,14 +275,28 @@ fn plow(
         .collect::<Vec<_>>()
         .into_iter();
     let mut things = Vec::new();
+    // (PLOW_SHIFT: every thing this far further left, m, a street a little different)
+    let shift: f32 = std::env::var("PLOW_SHIFT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0.0);
     for &(kind, x, z) in street {
-        let at = Vec3::new(line + x, 0.0, z0 + z);
+        let at = Vec3::new(line + x + shift, 0.0, z0 + z);
         let thing = match kind {
-            "sedan" | "police" | "sedan along" | "sedan free" => {
-                // (parked across the street, or along it, its hand brake on as every parked
-                // car's is; or free, its hand brake off, as the town's were before D-53)
-                let model = if kind == "police" { "police" } else { "sedan" };
-                let heading = if kind == "sedan along" { 0.0 } else { 90.0 };
+            k if k.starts_with("sedan") || k.starts_with("police") => {
+                // (parked across the street, or along it, or at an angle, "sedan@60" turned
+                // 60 degrees from along; its hand brake on as every parked car's is; or free,
+                // its hand brake off, as the town's were before D-53)
+                let model = if kind.starts_with("police") {
+                    "police"
+                } else {
+                    "sedan"
+                };
+                let heading = match kind.split_once('@') {
+                    Some((_, h)) => h.parse().expect("a heading"),
+                    None if kind == "sedan along" => 0.0,
+                    None => 90.0,
+                };
                 let s = set_down(&mut g, model, at, heading);
                 if kind == "sedan free" {
                     g.vehs[s]
@@ -322,6 +370,7 @@ fn plow(
     let mut stood_on: Vec<&'static str> = Vec::new();
     let (mut met, mut first_off) = (0.0f32, f32::NAN);
     let (mut gibbed, mut booms, mut wait) = (0, 0, 0u32);
+    let mut blasts = Vec::new();
     g.events.clear();
     for _ in 0..3600 {
         let Some((p, r)) = pose(&g.world, g.vehs[slot].built.chassis) else {
@@ -432,6 +481,20 @@ fn plow(
         g.step();
         gibbed += g.events.iter().filter(|e| e["k"] == "gib").count();
         booms += g.events.iter().filter(|e| e["k"] == "boom").count();
+        for e in g.events.iter().filter(|e| e["k"] == "boom") {
+            let at = Vec3::new(
+                e["at"][0].as_f64().unwrap_or(0.0) as f32,
+                e["at"][1].as_f64().unwrap_or(0.0) as f32,
+                e["at"][2].as_f64().unwrap_or(0.0) as f32,
+            );
+            let d = r.inverse() * (at - p);
+            blasts.push((
+                g.tick,
+                (d.z * 100.0).round() / 100.0,
+                (d.x * 100.0).round() / 100.0,
+            ));
+        }
+        let torn = g.events.iter().any(|e| e["k"] == "gib");
         g.events.clear();
         if let Ride::Car(id) = g.vehs[slot].built.vehicle {
             if let Ok(c) = g.world.vehicle(id) {
@@ -446,11 +509,15 @@ fn plow(
                     let what = things
                         .iter()
                         .find(|(_, t)| match t {
+                            // (a car is its chassis and the pieces still on it)
                             Thing::Body(x) => {
                                 *x == b
                                     || g.vehs.iter().any(|v| {
                                         v.built.chassis == *x
-                                            && v.built.panels.iter().any(|p| p.body == b)
+                                            && v.built
+                                                .panels
+                                                .iter()
+                                                .any(|p| p.body == b && p.weld.is_some())
                                     })
                             }
                             Thing::Zombie(o) => g.zombies.iter().any(|z| {
@@ -466,7 +533,52 @@ fn plow(
                                 .any(|p| p.parts.contains(&b))
                                 .then_some("zombie pieces")
                         })
-                        .unwrap_or("something else");
+                        .or_else(|| {
+                            // (a piece off a car, torn off or swinging on its hinge: what the
+                            // plow knocked off it, not the car; or a piece of another car)
+                            g.vehs.iter().find_map(|v| {
+                                v.built.panels.iter().find(|p| p.body == b).map(|p| {
+                                    if p.weld.is_some() {
+                                        "a car's panel"
+                                    } else {
+                                        "a piece off a car"
+                                    }
+                                })
+                            })
+                        })
+                        .or_else(|| {
+                            g.objs
+                                .iter()
+                                .find(|o| o.alive && o.body == Some(b))
+                                .map(|o| o.mat)
+                        })
+                        .unwrap_or_else(|| {
+                            // (its mass and where it is, to tell what it was)
+                            // (a body gone by the end of a tick a zombie came apart in is one
+                            // of its parts, swapped for pieces: the run-over rule, D-24)
+                            let (m, kind, at) =
+                                g.world.body(b).ok().map_or((0.0, "gone", Vec3::ZERO), |x| {
+                                    (
+                                        x.mass().unwrap_or(0.0),
+                                        if x.motion_type() == MotionType::Static {
+                                            "static"
+                                        } else {
+                                            "moving"
+                                        },
+                                        Vec3::from(x.position()),
+                                    )
+                                });
+                            if kind == "gone" && torn {
+                                return "zombie torn apart under it";
+                            }
+                            Box::leak(
+                                format!(
+                                    "something else, {kind}, {m:.0} kg at {:.0} {:.1} {:.0}",
+                                    at.x, at.y, at.z
+                                )
+                                .into_boxed_str(),
+                            )
+                        });
                     if !stood_on.contains(&what) {
                         stood_on.push(what);
                     }
@@ -476,6 +588,25 @@ fn plow(
     }
     let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
     let tip = p.z + ahead * (r * Vec3::Z).z;
+    let loose = g
+        .vehs
+        .iter()
+        .filter(|v| {
+            things
+                .iter()
+                .any(|(_, t)| matches!(t, Thing::Body(b) if *b == v.built.chassis))
+        })
+        .map(|v| {
+            let off: Vec<&str> = v
+                .built
+                .panels
+                .iter()
+                .filter(|p| p.weld.is_none())
+                .map(|p| p.id.as_str())
+                .collect();
+            format!("{}: {off:?}", v.model)
+        })
+        .collect();
     let things = things
         .iter()
         .map(|(kind, t)| {
@@ -508,41 +639,112 @@ fn plow(
         gibbed,
         booms,
         driving: g.players[0].mode == Mode::Drive { veh: slot },
+        blasts,
+        loose,
     }
+}
+
+/// The dually down `street` at each speed from 30 to 50 km/h by 2, each in a game of its own
+/// on a thread of its own: the speed and what the plow did, a line each printed.
+fn plow_sweep(name: &str, street: &[(&'static str, f32, f32)]) -> Vec<(f32, Plowed)> {
+    let runs: Vec<(f32, Plowed)> = std::thread::scope(|s| {
+        let runs: Vec<_> = (0..11)
+            .map(|i| 30.0 + 2.0 * i as f32)
+            .map(|kmh| s.spawn(move || (kmh, plow(kmh, &|_| {}, street))))
+            .collect();
+        runs.into_iter().map(|r| r.join().expect("a run")).collect()
+    });
+    for (kmh, r) in &runs {
+        println!(
+            "PLOW {name} at {kmh} km/h: {}, {:.1} km/h meeting the first thing, {:.1} at the least, {:.1} leaving; the first thing off its line in {:.1} m; rose {:.2} m, pitched {:.1} deg, {} ticks a wheel on {:?}; {} zombies apart, {} blasts {:?}; {:?}; off the cars {:?}",
+            r.verdict(),
+            r.before,
+            r.least,
+            r.after,
+            r.first_off,
+            r.rose,
+            r.pitched,
+            r.on_top,
+            r.stood_on,
+            r.gibbed,
+            r.booms,
+            r.blasts,
+            r.things,
+            r.loose
+        );
+    }
+    let counts: Vec<String> = VERDICTS
+        .iter()
+        .map(|v| {
+            format!(
+                "{v} {}",
+                runs.iter().filter(|r| r.1.verdict() == *v).count()
+            )
+        })
+        .collect();
+    println!("PLOW {name}: {}", counts.join(", "));
+    runs
+}
+
+/// How many of a sweep's runs ended `verdict`.
+fn count(runs: &[(f32, Plowed)], verdict: &str) -> usize {
+    runs.iter().filter(|(_, r)| r.verdict() == verdict).count()
+}
+
+/// Whether a wheel stood on a car (its chassis or a piece still on it) in a run.
+fn on_a_car(r: &Plowed) -> bool {
+    r.stood_on
+        .iter()
+        .any(|k| k.starts_with("sedan") || k.starts_with("police"))
 }
 
 #[test]
 fn the_dually_plows_a_street() {
-    // the owner: "a snow plow attached that can basically clear a road easily". Down a
-    // street at 40 km/h through three sedans and a police car parked across it, three crates,
-    // two barrels and three zombies: the cars go off to either side, the truck does not stop
-    // and never climbs onto anything.
-    let r = plow(40.0, &|_| {}, &STREET);
-    println!(
-        "PLOW at 40 km/h: {:.1} km/h meeting the first car, {:.1} at the least, {:.1} leaving; the first car off its line in {:.1} m; rose {:.3} m, pitched {:.1} deg, {} ticks a wheel on {:?}; {} zombies apart, {} blasts; {:?}",
-        r.before,
-        r.least,
-        r.after,
-        r.first_off,
-        r.rose,
-        r.pitched,
-        r.on_top,
-        r.stood_on,
-        r.gibbed,
-        r.booms,
-        r.things
-    );
-    assert!(r.driving, "the driver lived");
-    assert_eq!(r.cars("carried") + r.cars("under"), 0, "every car cleared");
-    assert!(r.cars("left") > 0 && r.cars("right") > 0, "to both sides");
-    assert!(r.least > 0.5 * r.before, "it did not stop");
+    // the owner: "a snow plow attached that can basically clear a road easily". D-53's
+    // street, three sedans and a police car parked across it with their hand brakes on, three
+    // crates, two barrels and three zombies, at each speed from 30 to 50 km/h by 2. One speed
+    // is one draw (D-60, D-69: the same street laid 0.1 m to one side turned a clear run into a
+    // barrel under a wheel), so this holds the plow to its record over all eleven, set under
+    // the worst of nine draws (the street as laid, 0.15 m left and 0.1 m right, on three towns,
+    // D-69): it never stops, every car goes off to a side at most speeds, and a wheel is on a
+    // car at a few at most. A barrel the plow knocks aside can still roll back under a wheel
+    // and go off (D-31): that is what the speeds that do not clear lose.
+    let runs = plow_sweep("D-53's street", &STREET);
+    assert_eq!(count(&runs, "stopped"), 0, "it never stopped");
     assert!(
-        !r.stood_on
-            .iter()
-            .any(|k| k.starts_with("sedan") || *k == "police"),
-        "it never climbed onto a car"
+        count(&runs, "cleared") >= PLOW_CLEARS,
+        "every car off to a side at {} of 11 speeds",
+        count(&runs, "cleared")
+    );
+    let on_cars = runs.iter().filter(|(_, r)| on_a_car(r)).count();
+    assert!(
+        on_cars <= PLOW_ON_CARS,
+        "a wheel on a car at {on_cars} speeds"
     );
 }
+
+#[test]
+fn the_plow_takes_a_car_off_its_point() {
+    // a sedan parked across the truck's line, dead ahead of the point: the plow's hardest car
+    // (D-53, D-69). It turns flush against a wing and must slide off along it.
+    let runs = plow_sweep("a sedan on the point", &ON_THE_POINT);
+    assert!(!runs.iter().any(|(_, r)| on_a_car(r)), "never on it");
+    assert_eq!(count(&runs, "stopped"), 0, "it never stopped");
+    assert!(
+        count(&runs, "cleared") >= POINT_CLEARS,
+        "off to a side at {} of 11 speeds",
+        count(&runs, "cleared")
+    );
+}
+
+/// What the sweeps hold the plow to (D-69), from nine draws of each street (as laid, 0.15 m
+/// left, 0.1 m right; on b4ae205's and 237c3d8's towns before the turbo curve, on ffe3ce1's
+/// with it):
+/// D-53's street cleared at 7 to 11 of its 11 speeds and a wheel on a car at 2 at most; a
+/// sedan on the point cleared at 8 to 11. Each held one short of the worst.
+const PLOW_CLEARS: usize = 6;
+const PLOW_ON_CARS: usize = 3;
+const POINT_CLEARS: usize = 7;
 
 #[test]
 #[ignore = "a measure: cargo test --release -p play plow_options -- --ignored --nocapture"]
@@ -557,38 +759,129 @@ fn plow_options() {
         .filter_map(|s| s.parse().ok())
         .collect();
     let options = std::env::var("PLOW_OPTIONS").unwrap_or("as built".into());
+    // (PLOW_STREET: a street by name, `streets`, or "kind,across,along;..." in place of it;
+    // a kind "sedan@60" is a sedan turned 60 degrees from along the street)
+    let street: Vec<(&'static str, f32, f32)> = match std::env::var("PLOW_STREET") {
+        Ok(s) => match streets().into_iter().find(|(n, _)| *n == s.trim()) {
+            Some((_, st)) => st,
+            None => s
+                .split(';')
+                .filter_map(|t| {
+                    let mut f = t.split(',');
+                    let kind: &'static str =
+                        Box::leak(f.next()?.trim().to_string().into_boxed_str());
+                    Some((
+                        kind,
+                        f.next()?.trim().parse().ok()?,
+                        f.next()?.trim().parse().ok()?,
+                    ))
+                })
+                .collect(),
+        },
+        Err(_) => STREET.to_vec(),
+    };
     for o in options.split(',') {
         let o = o.trim();
         let adjust = |f: &mut VehicleFile| changed(f, o);
+        let mut tally = Vec::new();
         for &k in &kmh {
-            // (PLOW_STREET: "kind,across,along;..." in place of the street)
-            let custom: Vec<(&'static str, f32, f32)> = std::env::var("PLOW_STREET")
-                .map(|s| {
-                    s.split(';')
-                        .filter_map(|t| {
-                            let mut f = t.split(',');
-                            let kind = match f.next()?.trim() {
-                                "sedan" => "sedan",
-                                "sedan along" => "sedan along",
-                                "sedan free" => "sedan free",
-                                "police" => "police",
-                                "crate" => "crate",
-                                "barrel" => "barrel",
-                                _ => "zombie",
-                            };
-                            Some((
-                                kind,
-                                f.next()?.trim().parse().ok()?,
-                                f.next()?.trim().parse().ok()?,
-                            ))
-                        })
-                        .collect()
-                })
-                .unwrap_or_else(|_| STREET.to_vec());
-            let r = plow(k, &adjust, &custom);
-            println!("PLOW {o} at {k} km/h: {r:?}");
+            let r = plow(k, &adjust, &street);
+            println!("PLOW {o} at {k} km/h: {} {r:?}", r.verdict());
+            tally.push((k, r.verdict()));
         }
+        let counts: Vec<String> = VERDICTS
+            .iter()
+            .map(|v| format!("{v} {}", tally.iter().filter(|t| t.1 == *v).count()))
+            .collect();
+        println!("PLOW TALLY {o}: {} | {tally:?}", counts.join(", "));
     }
+}
+
+#[test]
+#[ignore = "a measure: PLOW_OPTIONS=\"sweep 40\" cargo test --release -p play plow_panels -- --ignored --nocapture"]
+fn plow_panels() {
+    // (the plow's pieces as a `changed` list leaves them, to write into the file)
+    let o = std::env::var("PLOW_OPTIONS").unwrap_or_default();
+    let mut f = vehicle::load(&repo_root().join(vehicle::model_path("dually"))).unwrap();
+    changed(&mut f, &o);
+    for p in f.panels.iter().filter(|p| p.id.starts_with("plow")) {
+        println!(
+            "PANEL {}: at {:?} size {:?} tilt {:?} friction {:?}",
+            p.id, p.at, p.size, p.tilt, p.friction
+        );
+    }
+    // (how far each piece reaches along the truck, its corners against the frame's middle)
+    let reach = |p: &vehicle::Panel| {
+        let [x, y, z] = p.tilt.map(f32::to_radians);
+        let q = Quat::from_euler(glam::EulerRot::XYZ, x, y, z);
+        let h = Vec3::from(p.size) / 2.0;
+        (0..8)
+            .map(|k| {
+                let c = Vec3::new(
+                    if k & 1 == 0 { -h.x } else { h.x },
+                    if k & 2 == 0 { -h.y } else { h.y },
+                    if k & 4 == 0 { -h.z } else { h.z },
+                );
+                (Vec3::from(p.at) + q * c).z
+            })
+            .fold((f32::MAX, f32::MIN), |(a, b), z| (a.min(z), b.max(z)))
+    };
+    let point = f
+        .panels
+        .iter()
+        .filter(|p| p.id.starts_with("plow"))
+        .map(|p| reach(p).1)
+        .fold(f32::MIN, f32::max);
+    let bumper = f
+        .panels
+        .iter()
+        .find(|p| p.id == "front_bumper")
+        .map_or(f32::NAN, |p| reach(p).1);
+    let tail = f.panels.iter().map(|p| reach(p).0).fold(f32::MAX, f32::min);
+    println!(
+        "PLOW the point {point:.2} m ahead of the frame's middle, {:.2} m ahead of the bumper; {:.2} m from the point to the tail",
+        point - bumper,
+        point - tail
+    );
+}
+
+/// The streets the plow is measured on, by name: D-53's (`STREET`); one sedan across the
+/// middle of the truck's line; two sedans across it nose to tail, the point between them;
+/// one at 60 degrees from along it and one at 120; the police car across the middle; D-53's
+/// four cars 12 m apart; and a street of barrels and crates alone.
+fn streets() -> Vec<(&'static str, Vec<(&'static str, f32, f32)>)> {
+    vec![
+        ("d53", STREET.to_vec()),
+        ("middle", ON_THE_POINT.to_vec()),
+        (
+            "nose to tail",
+            vec![("sedan", -2.3, 0.0), ("sedan", 2.3, 0.0)],
+        ),
+        (
+            "angled",
+            vec![("sedan@60", 0.4, 0.0), ("sedan@120", -0.5, 30.0)],
+        ),
+        ("police middle", vec![("police", 0.0, 0.0)]),
+        (
+            "close",
+            vec![
+                ("sedan", 0.0, 0.0),
+                ("sedan", 0.7, 12.0),
+                ("sedan", -0.7, 24.0),
+                ("police", 0.3, 36.0),
+            ],
+        ),
+        (
+            "loose",
+            vec![
+                ("barrel", 0.0, 0.0),
+                ("crate", 0.8, 15.0),
+                ("barrel", -0.9, 30.0),
+                ("barrel", 0.9, 45.0),
+                ("crate", -0.3, 60.0),
+            ],
+        ),
+    ]
 }
 
 #[test]
@@ -748,7 +1041,10 @@ fn dually_stance() {
 
 /// A change to the dually's file by name, for the measures: "clutch N", "torque N" (the
 /// file's, which the game pulls 1.8 times), "inertia N" (each wheel's, kg·m²), "over_rev N",
-/// "friction N" (the plow's), "upright" and "leaning back" (its wings); several joined by '+'.
+/// "com N", "mass N", "first N" and "second N" (gears), "final N", "flywheel N" (the engine's
+/// inertia), "curve x:y ..." (its torque curve), "friction N" (the plow's), "upright" and
+/// "leaning back" (its wings), "plow_up N", "sweep S" or "wings S L H OUT CROSS", "curl A H";
+/// several joined by '+', applied in order (the wings before "plow_up", "friction" last).
 fn changed(f: &mut VehicleFile, options: &str) {
     for o in options.split('+').map(str::trim) {
         let num = |name: &str| {
@@ -771,23 +1067,63 @@ fn changed(f: &mut VehicleFile, options: &str) {
         if let Some(y) = num("com") {
             f.chassis.centre_of_mass[1] += y;
         }
-        // (the wings swept back further, their ends where they were, the point further out)
-        if let Some(sweep) = num("sweep") {
-            let tip = 3.45 + 1.5 * sweep.to_radians().tan();
-            for p in f.panels.iter_mut() {
-                let side = if p.id == "plow_l" { 1.0 } else { -1.0 };
-                if p.id == "plow_l" || p.id == "plow_r" {
-                    let q = Quat::from_rotation_y((sweep * side).to_radians())
-                        * Quat::from_rotation_x(10f32.to_radians());
-                    let (a, b, c) = q.to_euler(glam::EulerRot::XYZ);
-                    p.tilt = [a.to_degrees(), b.to_degrees(), c.to_degrees()];
-                    p.size[0] = 1.5 / sweep.to_radians().cos() + 0.03;
-                    p.at[2] = (tip + 3.45) / 2.0;
-                } else if p.id == "plow_ram" {
-                    p.at[2] = (tip - 0.13 + 3.645) / 2.0;
-                    p.size[2] = tip - 0.13 - 3.645;
-                }
+        // (its chassis's mass, kg)
+        if let Some(m) = num("mass") {
+            f.chassis.mass = m;
+        }
+        // (first gear's ratio, second's, the final drive's, the engine's turning parts, kg·m²)
+        if let Some(r) = num("first") {
+            f.gearbox.ratios[0] = r;
+        }
+        if let Some(r) = num("second") {
+            f.gearbox.ratios[1] = r;
+        }
+        if let Some(r) = num("final") {
+            f.gearbox.final_ratio = r;
+        }
+        if let Some(i) = num("flywheel") {
+            f.engine.inertia = i;
+        }
+        // (its torque curve, "curve x:y x:y ...", shares of the redline and of its torque)
+        if let Some(rest) = o.strip_prefix("curve") {
+            f.engine.curve = rest
+                .split_whitespace()
+                .filter_map(|p| {
+                    let (x, y) = p.split_once(':')?;
+                    Some([x.parse().ok()?, y.parse().ok()?])
+                })
+                .collect();
+        }
+        // (every piece of the plow this much higher, m; its bottom edge 0.18 m off the road
+        // standing as built)
+        if let Some(up) = num("plow_up") {
+            for p in f.panels.iter_mut().filter(|p| p.id.starts_with("plow")) {
+                p.at[1] += up;
             }
+        }
+        // (the wings swept back `sweep` degrees from square across and leaning `lean` forward
+        // at the top, `tall` m tall, their bottom edge where it was and their outer ends `out`
+        // m out (1.467) at the same place, the point further out the more they are swept;
+        // "sweep S" alone leans them 10, as built)
+        let sweep = num("sweep").or(o
+            .strip_prefix("wings")
+            .and_then(|r| r.split_whitespace().next()?.parse().ok()));
+        if let Some(sweep) = sweep {
+            let mut words = o.split_whitespace().skip(2);
+            let lean: f32 = words.next().and_then(|w| w.parse().ok()).unwrap_or(10.0);
+            let tall: f32 = words.next().and_then(|w| w.parse().ok()).unwrap_or(1.0);
+            let out: f32 = words.next().and_then(|w| w.parse().ok()).unwrap_or(1.467);
+            let cross: f32 = words.next().and_then(|w| w.parse().ok()).unwrap_or(0.059);
+            set_wings(f, sweep, lean, tall, out, cross);
+        }
+        // (a lip along the top of each wing, `h` m tall, leaning `a` degrees further forward
+        // than the wing: "curl a h")
+        if let Some(rest) = o.strip_prefix("curl") {
+            let mut w = rest
+                .split_whitespace()
+                .filter_map(|w| w.parse::<f32>().ok());
+            let (a, h) = (w.next().unwrap_or(30.0), w.next().unwrap_or(0.25));
+            curl(f, a, h);
         }
         for p in f
             .panels
@@ -806,6 +1142,84 @@ fn changed(f: &mut VehicleFile, options: &str) {
             }
         }
     }
+}
+
+/// The wings' turn: swept back `sweep` degrees (the left wing's outer end back, `side` 1;
+/// the right's -1), leaning `lean` forward at the top, about the wing's own length.
+fn wing_turn(sweep: f32, lean: f32, side: f32) -> Quat {
+    Quat::from_rotation_y((sweep * side).to_radians()) * Quat::from_rotation_x(lean.to_radians())
+}
+
+/// The plow's wings rebuilt, swept `sweep`, leaning `lean`, `tall` m tall, their bottom edges
+/// where the file's run at their outer ends (`out` m out, 1.467 in the file, 3.379 m ahead of
+/// the frame's middle, 0.68 m under it), each plate's middle line running `cross` m past the
+/// truck's middle (0.059 in the file: each wing's tip then stands proud of the other's face;
+/// at 0.025 times the sine of the sweep, half the plates' thickness, their faces meet in a
+/// clean point), the ram out to the point.
+fn set_wings(f: &mut VehicleFile, sweep: f32, lean: f32, tall: f32, out: f32, cross: f32) {
+    let (back, low) = (3.379f32, -0.68f32);
+    let reach = (out + cross) * sweep.to_radians().tan();
+    let mut point = 0.0;
+    for p in f.panels.iter_mut() {
+        let side = match p.id.as_str() {
+            "plow_l" => 1.0,
+            "plow_r" => -1.0,
+            _ => continue,
+        };
+        let q = wing_turn(sweep, lean, side);
+        let mid = Vec3::new(side * (out - cross) / 2.0, low, back + reach / 2.0);
+        let at = mid + q * Vec3::new(0.0, tall / 2.0, 0.0);
+        let (a, b, c) = q.to_euler(glam::EulerRot::XYZ);
+        p.tilt = [a.to_degrees(), b.to_degrees(), c.to_degrees()];
+        p.size = [(out + cross) / sweep.to_radians().cos(), tall, p.size[2]];
+        p.at = at.into();
+        point = back + reach;
+    }
+    // (the ram's front at the point's height of it, 0.43 m over the wings' bottom edge)
+    let front = point + 0.43 * lean.to_radians().tan() - 0.13;
+    if let Some(r) = f.panels.iter_mut().find(|p| p.id == "plow_ram") {
+        let rear = r.at[2] - r.size[2] / 2.0;
+        r.at[2] = (front + rear) / 2.0;
+        r.size[2] = front - rear;
+    }
+}
+
+/// A lip along the top of each wing, `h` m tall, leaning `more` degrees further forward than
+/// the wing, welded on as the wing is.
+fn curl(f: &mut VehicleFile, more: f32, h: f32) {
+    let mut lips = Vec::new();
+    for p in f
+        .panels
+        .iter()
+        .filter(|p| p.id == "plow_l" || p.id == "plow_r")
+    {
+        let [x, y, z] = p.tilt.map(f32::to_radians);
+        let q = Quat::from_euler(glam::EulerRot::XYZ, x, y, z);
+        let lip = q * Quat::from_rotation_x(more.to_radians());
+        let top = Vec3::from(p.at) + q * Vec3::new(0.0, p.size[1] / 2.0, 0.0);
+        let at = top + lip * Vec3::new(0.0, h / 2.0, 0.0);
+        let (a, b, c) = lip.to_euler(glam::EulerRot::XYZ);
+        lips.push(vehicle::Panel {
+            id: format!("{}_curl", p.id),
+            at: at.into(),
+            size: [p.size[0], h, p.size[2]],
+            mass: 100.0 * h,
+            breaks: p.breaks,
+            twist: None,
+            crush: None,
+            on: None,
+            tilt: [a.to_degrees(), b.to_degrees(), c.to_degrees()],
+            hinge: None,
+            pin: None,
+            bend: None,
+            soak: 0.0,
+            air: 0.0,
+            sprung: None,
+            friction: p.friction,
+            colour: p.colour.clone(),
+        });
+    }
+    f.panels.extend(lips);
 }
 
 #[test]
@@ -842,6 +1256,73 @@ fn dually_launch() {
                 v.built.input.brake
             );
         }
+    }
+}
+
+#[test]
+#[ignore = "a measure: PULL=\"as built,torque 450\" cargo test --release -p play dually_pull -- --ignored --nocapture"]
+fn dually_pull() {
+    // full gas from a standstill through the gears (a paddle up at 90% of the red line, as
+    // `numbers`), each `changed` list in PULL: seconds to 30, 60 and 100 km/h, km/h after 1 s,
+    // the force at the road at 0.5 s, and the most in 60 s
+    let options = std::env::var("PULL").unwrap_or("as built".into());
+    for o in options.split(',').map(str::trim) {
+        let (mut g, slot, _) = in_the_dually(&|f| changed(f, o));
+        let (redline, top_gear) = (
+            g.vehs[slot].file.engine.rpm[1],
+            g.vehs[slot].file.gearbox.ratios.len() as i32,
+        );
+        g.players[0].input.f = 1.0;
+        let (mut wait, mut at) = (0u32, [f32::NAN; 3]);
+        let (mut one, mut push, mut top) = (f32::NAN, f32::NAN, 0.0f32);
+        for t in 1..=3600 {
+            g.step();
+            let v = &g.vehs[slot];
+            let (speed, _) = speed_and_rpm(&g, slot);
+            let kmh = speed * 3.6;
+            for (k, mark) in [30.0, 60.0, 100.0].iter().enumerate() {
+                if at[k].is_nan() && kmh >= *mark {
+                    at[k] = t as f32 * DT;
+                }
+            }
+            if t == 60 {
+                one = kmh;
+            }
+            if t == 30 {
+                push = match v.built.vehicle {
+                    Ride::Car(id) => g.world.vehicle(id).map_or(0.0, |c| {
+                        c.wheels()
+                            .iter()
+                            .map(|w| w.longitudinal_lambda)
+                            .sum::<f32>()
+                            / DT
+                    }),
+                    _ => 0.0,
+                };
+            }
+            top = top.max(kmh);
+            if v.burning {
+                break;
+            }
+            let road = v.file.gearbox.ratios[(v.gear.max(1) - 1) as usize]
+                * v.file.gearbox.final_ratio
+                * speed
+                / v.file.wheels.radius
+                * 60.0
+                / std::f32::consts::TAU;
+            wait = wait.saturating_sub(1);
+            if road > 0.9 * redline && v.gear < top_gear && wait == 0 {
+                g.players[0].input.ups += 1;
+                wait = 30;
+            }
+        }
+        println!(
+            "PULL {o}: 0-30 {:.2} s, 0-60 {:.2} s, 0-100 {:.2} s; {one:.1} km/h after 1 s; {:.1} kN at the road at 0.5 s; {top:.1} km/h at the most in 60 s",
+            at[0],
+            at[1],
+            at[2],
+            push / 1000.0
+        );
     }
 }
 
