@@ -261,10 +261,13 @@ const SNARL_AGAIN: u64 = 360;
 /// run at you when they are close"): one city zombie in `RUNNER_ONE_IN`, drawn once as it is
 /// made or rises (`Game::runner_draw`), walks like the rest until whoever it is after is
 /// within `RUN_NEAR` m, then runs (its brain's run, taken up as the brain hands any gait over)
-/// with a snarl, and keeps running until they are more than `RUN_FAR` m off.
+/// with a snarl, and keeps running until they are more than `RUN_KEEP` m farther off than that
+/// (`RUN_FAR` as the town starts; the world's setting moves both, D-75). From 8 m runners ran
+/// 4.2 to 5.1 s an approach, from 15 m 8.3 to 8.6 s (D-87).
 const RUNNER_ONE_IN: u32 = 10;
-const RUN_NEAR: f32 = 8.0;
-const RUN_FAR: f32 = 14.0;
+const RUN_NEAR: f32 = 15.0;
+const RUN_KEEP: f32 = 6.0;
+const RUN_FAR: f32 = RUN_NEAR + RUN_KEEP;
 /// A vehicle faster than `GIB_SPEED` m/s (30 km/h) that hits a zombie takes it apart (D-21).
 const GIB_SPEED: f32 = 30.0 / 3.6;
 /// A vehicle whose speed changes by more than `DENT_DV` m/s in a tick is dented,
@@ -992,6 +995,9 @@ struct Game {
     /// Which city zombies are runners (D-63), drawn from the seed on a stream of its own so
     /// the rest of the game's draws are as they were.
     runner_rng: u32,
+    /// How each city zombie is built (D-87, `Variant`), drawn from the seed on a stream of its
+    /// own as the runners are.
+    look_rng: u32,
     /// The connector wand's ropes and welds, and the next one's number.
     links: Vec<Link>,
     next_link: u32,
@@ -1160,6 +1166,30 @@ struct Zombie {
     /// Stunned by the sword's zap or its shield until this tick: its motors let go, its brain
     /// waits (D-78).
     stunned: u64,
+    /// Its size, the rates of its walk and its run, its colours (D-87).
+    var: Variant,
+}
+
+/// How one zombie differs from another of its kind and walk (D-87): `size` times its kind's
+/// body (`Spec::scaled`), its walk's clip at `walk_rate` times its own rate and its run's at
+/// `run_rate` (`Brain::with_rates`), and `tint`, which of `TINTS` the page draws it in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Variant {
+    size: f32,
+    walk_rate: f32,
+    run_rate: f32,
+    tint: u8,
+}
+
+impl Default for Variant {
+    fn default() -> Self {
+        Variant {
+            size: 1.0,
+            walk_rate: 1.0,
+            run_rate: 1.0,
+            tint: 0,
+        }
+    }
 }
 
 /// A cut zombie's crawl policy, loaded once per model and kept.
@@ -1289,19 +1319,40 @@ fn seated(stand: &[f32]) -> Vec<f32> {
     pose
 }
 
-/// A `PLAY_HORDE` entry: its kind, its walk, the part it has lost, whether it is a runner.
-type HordeEntry = (usize, Option<usize>, Option<usize>, bool);
+/// A `PLAY_HORDE` entry: its kind, its walk, the part it has lost, whether it is a runner, and
+/// how it is built when the entry says (D-87).
+type HordeEntry = (usize, Option<usize>, Option<usize>, bool, Option<Variant>);
 
 /// The horde's kinds (D-29, D-55), the city zombie first: each model, how many of the six
 /// it starts as (`horde_kind`), and its share of those that rise from the sources
 /// (`riser_kind`). A kind whose brain does not load is left out. The strong zombie and the
-/// evil cyborg joined with D-55, each measured against the kinds already in it.
-const KINDS: [(&str, usize, u64); 4] = [
-    ("city-zombie", 2, 4),
-    ("lq-zombie", 2, 2),
-    ("city-zombie-strong", 1, 1),
-    ("evil-cyborg", 1, 1),
+/// evil cyborg joined with D-55; since D-87 the town is city zombies alone, built many ways
+/// (`BUILDS`, `Variant`): the Quake-style zombie, the cyborg and the strong zombie fell more
+/// often or lay down longer walking up to you in the town (`tests/mix.rs`). Their files stay,
+/// and `PLAY_HORDE` still makes any of them for a scene.
+const KINDS: [(&str, usize, u64); 1] = [("city-zombie", 6, 1)];
+
+/// The city zombie's builds (D-87): for each walk it is dealt, the sizes and the rates of its
+/// walk's clip one of it is drawn between, each measured walking up to you in the town
+/// (`tests/mix.rs`, 36 approaches) before it was listed here: down no more of the time and
+/// falling no more often than the city zombie's two walks did nudged a hundredth bigger or
+/// smaller (at most 32% and 1.52 a minute). A walk with none walks at size 1 and its clip's own
+/// rate. Not listed, because they fell more: sizes 0.9, 0.95 and 1.1; 16_15 at 0.8 and 1.2 of
+/// its rate, 104_02 at 0.8.
+const BUILDS: &[(&str, f32, f32)] = &[
+    ("walk-16_15-kerb", 1.0, 1.0),
+    ("walk-16_15-kerb", 1.05, 1.0),
+    ("walk-104_02-r100-kerb", 1.0, 1.0),
+    ("walk-104_02-r100-kerb", 1.05, 1.0),
+    ("walk-104_02-r100-kerb", 1.0, 1.2),
 ];
+
+/// How much faster than it was trained a runner's run's clip runs (D-87, `Brain::with_rates`).
+const RUN_RATE: f32 = 1.0;
+
+/// How many clothes the page draws a city zombie in (D-87, its `zombieTint`: shirt + 6 ×
+/// trousers + 24 × skin, 0 the grey-green as it is).
+const TINTS: u32 = 96;
 
 /// The kinds drawn in their model's own colours, not the zombies' grey-green (D-21): the
 /// evil cyborg is a machine (D-55).
@@ -1583,6 +1634,7 @@ impl Game {
             noise: Vec::new(),
             rng: seed ^ 0x2545_f491,
             runner_rng: (seed ^ 0x6a09_e667).max(1),
+            look_rng: (seed ^ 0xbb67_ae85).max(1),
             links: Vec::new(),
             next_link: 1,
             thrown_fast: Vec::new(),
@@ -1914,7 +1966,8 @@ impl Game {
         // (`PLAY_HORDE`, for a scene: the horde as listed instead, `model` or `model:walk`
         // each, a walk named being given to that kind for the run, `!part` after it for one
         // that has lost that part (and what hangs from it) as it starts, `*` at the end for a
-        // runner (D-63; a listed one is a runner only so), `-` for none at that place, D-55)
+        // runner (D-63; a listed one is a runner only so), `-` for none at that place, D-55;
+        // `@size`, `/walk_rate`, `^run_rate` and `#tint` after the walk build it so, D-87)
         let listed: Vec<Option<HordeEntry>> = match std::env::var("PLAY_HORDE") {
             Ok(list) => list
                 .split(',')
@@ -1936,15 +1989,15 @@ impl Game {
         .into_iter()
         .enumerate()
         {
-            let (kind, walk, cut, runner) = if listed.is_empty() {
+            let (kind, walk, cut, runner, var) = if listed.is_empty() {
                 // (as many as the world's setting keeps, these six places at most, D-75)
                 if i >= game.settings.n(settings::K::HordeStart) as usize {
                     break;
                 }
-                (horde_kind(&game.kits, i), None, None, None)
+                (horde_kind(&game.kits, i), None, None, None, None)
             } else if let Some(&e) = listed.get(i) {
                 match e {
-                    Some((k, w, c, r)) => (k, w, c, Some(r)),
+                    Some((k, w, c, r, v)) => (k, w, c, Some(r), v),
                     None => continue,
                 }
             } else {
@@ -1954,20 +2007,34 @@ impl Game {
                 game.kits[kind].next_walk = w;
             }
             let feet = Vec3::new(sx + dx, 0.0, sz + dz);
-            game.spawn_zombie_of(kind, feet, std::f32::consts::PI + i as f32 * 0.4)?;
+            let yaw = std::f32::consts::PI + i as f32 * 0.4;
+            match var {
+                // (built as listed: its walk the one named, or the next in turn)
+                Some(v) => {
+                    let kit = &mut game.kits[kind];
+                    let w = kit.next_walk % kit.walks.len().max(1);
+                    kit.next_walk += 1;
+                    game.spawn_zombie_as(kind, w, v, false, feet, yaw)?
+                }
+                None => game.spawn_zombie_of(kind, feet, yaw)?,
+            }
             if let (Some(r), Some(z)) = (runner, game.zombies.last_mut()) {
                 z.runner = r;
             }
             if let Some(part) = cut {
                 game.cut_zombie(game.zombies.len() - 1, part)?;
             }
+            let var = game.zombies.last().map_or(Variant::default(), |z| z.var);
             println!(
-                "play: a zombie ({} on {}{}) at ({:.1}, 0.00, {:.1})",
+                "play: a zombie ({} on {}, size {:.2}, its walk at {:.2}, tint {}{}) at ({:.1}, 0.00, {:.1})",
                 game.kits[kind].model,
                 game.zombies
                     .last()
                     .and_then(|z| game.kits[kind].walks.get(z.walk))
                     .map_or("?", |w| w.0.as_str()),
+                var.size,
+                var.walk_rate,
+                var.tint,
                 if game.zombies.last().is_some_and(|z| z.runner) {
                     ", a runner"
                 } else {
@@ -1989,6 +2056,7 @@ impl Game {
             game.horde = game.settings.n(settings::K::Horde) as usize;
         }
         game.run_near = game.settings.get(settings::K::RunNear);
+        game.run_far = game.run_near + RUN_KEEP;
         // the sources: up the horde's street past it, and down the cross street west of the
         // start; each moved along its road to where no car stands within 6 m
         let cars: Vec<Vec3> = game
@@ -2081,9 +2149,10 @@ impl Game {
         Ok(self.kits.len() - 1)
     }
 
-    /// One of `PLAY_HORDE`'s entries, `model[:walk][!part][*]`: its kind, the walk (an index
-    /// into its kit's walks, the policy added for the run when it is not one of them), the
-    /// part it has lost, and whether it is a runner.
+    /// One of `PLAY_HORDE`'s entries, `model[:walk][@size][/walk_rate][^run_rate][#tint]
+    /// [!part][*]`: its kind, the walk (an index into its kit's walks, the policy added for the
+    /// run when it is not one of them), the part it has lost, whether it is a runner, and how
+    /// it is built when any of `@ / ^ #` is given (the rest as `Variant::default`, D-87).
     fn horde_entry(
         &mut self,
         root: &Path,
@@ -2103,27 +2172,51 @@ impl Game {
             }
             None => (entry, None),
         };
+        let mut entry = entry;
+        let mut var: Option<Variant> = None;
+        for mark in ['#', '^', '/', '@'] {
+            if let Some((e, v)) = entry.rsplit_once(mark) {
+                let n: f32 = v
+                    .parse()
+                    .map_err(|_| format!("PLAY_HORDE: {mark}{v} is not a number"))?;
+                let b = var.get_or_insert_with(Variant::default);
+                match mark {
+                    '#' => b.tint = n as u8,
+                    '^' => b.run_rate = n,
+                    '/' => b.walk_rate = n,
+                    _ => b.size = n,
+                }
+                entry = e;
+            }
+        }
         let (model, walk) = match entry.split_once(':') {
             Some((m, w)) => (m, Some(w)),
             None => (entry, None),
         };
         let kind = self.kit_for(root, model)?;
         let Some(walk) = walk else {
-            return Ok((kind, None, cut, runner));
+            return Ok((kind, None, cut, runner, var));
         };
         let kit = &mut self.kits[kind];
         if let Some(i) = kit.walks.iter().position(|w| w.0 == walk) {
-            return Ok((kind, Some(i), cut, runner));
+            return Ok((kind, Some(i), cut, runner, var));
         }
         let path = root.join(gmat::scenario::policy_path(model, walk));
         let policy: &'static Policy = Box::leak(Box::new(Policy::load(&path)?));
         kit.walks.push((walk.to_string(), policy));
-        Ok((kind, Some(kit.walks.len() - 1), cut, runner))
+        Ok((kind, Some(kit.walks.len() - 1), cut, runner, var))
     }
 
+    /// A test's city zombie: its next walk in turn, a runner as drawn, built plain (size 1,
+    /// its clips at their own rates, the grey-green), so a test measures the same body
+    /// whatever `BUILDS` deals the town (D-87).
     #[cfg(test)]
     fn spawn_zombie(&mut self, feet: Vec3, yaw: f32) -> Result<(), Box<dyn std::error::Error>> {
-        self.spawn_zombie_of(0, feet, yaw)
+        let runner = self.runner_draw();
+        let kit = self.kits.first_mut().ok_or("no zombie kit")?;
+        let walk = kit.next_walk % kit.walks.len().max(1);
+        kit.next_walk += 1;
+        self.spawn_zombie_as(0, walk, Variant::default(), runner, feet, yaw)
     }
 
     /// A zombie of kind `kind` (an index into `kits`).
@@ -2141,7 +2234,31 @@ impl Game {
         let kit = self.kits.get_mut(kind).ok_or("no zombie kit")?;
         let walk = kit.next_walk % kit.walks.len().max(1);
         kit.next_walk += 1;
-        let (spec, skills, side) = (kit.spec.clone(), kit.skills_walking(walk), kit.side);
+        let var = self.variant_draw(kind, walk);
+        self.spawn_zombie_as(kind, walk, var, runner, feet, yaw)
+    }
+
+    /// A zombie of kind `kind` on its kit's walk `walk`, built as `var`, a runner or not.
+    fn spawn_zombie_as(
+        &mut self,
+        kind: usize,
+        walk: usize,
+        var: Variant,
+        runner: bool,
+        feet: Vec3,
+        yaw: f32,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let kit = self.kits.get(kind).ok_or("no zombie kit")?;
+        let spec = if var.size == 1.0 {
+            kit.spec.clone()
+        } else {
+            Arc::new(kit.spec.scaled(var.size))
+        };
+        let (skills, side) = (kit.skills_walking(walk), kit.side);
+        // (the meshes in the table the kind's own, at size 1, before a scaled body names them)
+        for i in 0..h::PART_COUNT {
+            self.zrec.mesh_index(&kit.spec, i);
+        }
         let settings = h::settings_for(&spec, 1.0, true);
         let body = h::spawn_with(&mut self.world, spec, &settings, feet, yaw)?;
         let before = self.zrec.tracked().len();
@@ -2154,6 +2271,14 @@ impl Game {
                 Kind::Cylinder => ("cyl", t.dims),
                 _ => ("box", t.dims),
             };
+            // (a mesh is the kind's own at size 1: the page scales it, and tints it, D-87)
+            let mut colour = json!({"p": t.colour});
+            if kind == "mesh" && var.size != 1.0 {
+                colour["size"] = json!(var.size);
+            }
+            if kind == "mesh" && var.tint != 0 {
+                colour["tint"] = json!(var.tint);
+            }
             let id = self.add_obj(
                 t.body,
                 None,
@@ -2162,7 +2287,7 @@ impl Game {
                     dims,
                     at: Vec3::ZERO,
                     rot: Quat::IDENTITY,
-                    colour: json!({"p": t.colour}),
+                    colour,
                 }],
             );
             self.objs[id].mat = "flesh";
@@ -2170,9 +2295,11 @@ impl Game {
         let mut stand = Target::standing(feet);
         stand.kp = 3.0;
         stand.kd = 1.2;
+        let brain = brain::Brain::new(skills, side, Gait::Idle, Vec3::Z)
+            .with_rates(var.walk_rate, var.run_rate);
         self.zombies.push(Zombie {
             body,
-            brain: Some(brain::Brain::new(skills, side, Gait::Idle, Vec3::Z)),
+            brain: Some(brain),
             settle: 45,
             stand,
             last: Vec::new(),
@@ -2185,8 +2312,42 @@ impl Game {
             walk,
             runner,
             stunned: 0,
+            var,
         });
         Ok(())
+    }
+
+    /// How the next zombie of kind `kind` on walk `walk` is built (D-87): a city zombie one of
+    /// its walk's `BUILDS` (size 1 at its clip's own rate when it has none), its run at
+    /// `RUN_RATE`, and one of the page's `TINTS`, drawn from the seed's stream of its own; any
+    /// other kind as it was.
+    fn variant_draw(&mut self, kind: usize, walk: usize) -> Variant {
+        let Some(kit) = self.kits.get(kind).filter(|k| k.model == "city-zombie") else {
+            return Variant::default();
+        };
+        let name = kit.walks.get(walk).map_or("", |w| w.0.as_str());
+        let builds: Vec<(f32, f32)> = BUILDS
+            .iter()
+            .filter(|b| b.0 == name)
+            .map(|b| (b.1, b.2))
+            .collect();
+        let mut next = || {
+            let r = &mut self.look_rng;
+            *r ^= *r << 13;
+            *r ^= *r >> 17;
+            *r ^= *r << 5;
+            *r
+        };
+        let (size, walk_rate) = match builds.len() {
+            0 => (1.0, 1.0),
+            n => builds[next() as usize % n],
+        };
+        Variant {
+            size,
+            walk_rate,
+            run_rate: RUN_RATE,
+            tint: (next() % TINTS) as u8,
+        }
     }
 
     /// Whether the next city zombie made is a runner: one in `RUNNER_ONE_IN`, from the seed
@@ -2536,7 +2697,7 @@ impl Game {
                     br.wish = d.normalize();
                 }
             }
-            let head_up = heads.get(z.kind).copied().unwrap_or(heads[0]);
+            let head_up = heads.get(z.kind).copied().unwrap_or(heads[0]) * z.var.size;
             let _ = br.tick(&mut self.world, &z.body, &state, &ground, head_up);
         }
         for (kind, at) in voices {
@@ -6246,7 +6407,9 @@ impl Game {
         } else {
             let kit = self.kits.get(self.zombies[z].kind).ok_or("no zombie kit")?;
             let skills = kit.skills_walking(self.zombies[z].walk);
-            let mut b = brain::Brain::new(skills, kit.side, Gait::Idle, wish);
+            let var = self.zombies[z].var;
+            let mut b = brain::Brain::new(skills, kit.side, Gait::Idle, wish)
+                .with_rates(var.walk_rate, var.run_rate);
             b.down();
             println!("play: a zombie lost an arm");
             Some(b)
@@ -7667,6 +7830,7 @@ mod tests {
     mod fishtail;
     mod hospital;
     mod lamps;
+    mod mix;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
     /// looking at the zombie's middle.
@@ -15112,7 +15276,8 @@ mod tests {
     fn charges_measured() {
         let asides = [0.0, 1.5, -1.5, 3.0, -3.0, 6.0];
         let mut runs: Vec<(String, usize, bool, f32, f32)> = Vec::new();
-        for walk in 0..3 {
+        // (the city zombie's walks: three until D-87 took 12_01 out of the deal)
+        for walk in 0..2 {
             for runner in [false, true] {
                 for &a in &asides {
                     runs.push((format!("walk {walk}"), walk, runner, a, RUN_NEAR));

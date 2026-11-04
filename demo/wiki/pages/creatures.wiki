@@ -19,22 +19,24 @@ The zombies as the owner first set them: "Zombies: slow shamblers, runners at mo
 
 [[body/city-zombie]]. The model is Male City Zombie by Rikindle3D, CC0 [file:bodies/README.md], cut with one texture over skin and clothes: "the skin texture on everything gives the flayed look" [file:bodies/README.md]. In the town it is drawn "a dim grey-green" [D-21].
 
-- **How it moves.** Its walks are recorded people from the CMU database, each given rounds of training up the town's kerb and taking over from its other skills. "City zombies are dealt three walks in turn" [D-55]. "One city zombie in ten runs at you when it is close" [D-63].
+- **How it moves.** Its walks are recorded people from the CMU database, each given rounds of training up the town's kerb and taking over from its other skills. "City zombies are dealt three walks in turn" [D-55] until the owner found the other kinds "just keep tumbling over" [D-87]: now "The town is city zombies alone" [D-87], and "each city zombie is one of its walk's builds" [D-87]: "a city zombie is dealt 16_15 at size 1 or 1.05, or 104_02 at size 1 or 1.05 or at 1.2 of its clip's rate" [D-87]. Each was measured walking up to you in the town against the spread of the same zombie nudged a hundredth bigger or smaller, "at most 1.52 falls a minute and 32% of the time" [D-87].
+- **How it looks.** Since D-87 dressed over the grey-green: "Each city zombie wears one of 96 tints" [D-87], "one of six shirts, four trousers and four skins" [D-87]. A tint is its instance's colour in the page's batch, "so no draw call is added" [D-87].
+- **Runners.** "One city zombie in ten runs at you when it is close" [D-63]. The run is a policy, not a slide: "A runner's charge is physical" [D-87]. From close up it was hardly seen, "about the time it takes to notice" [D-87], so now "a runner charges from 15 m" [D-87]. A faster run waits on training: "Nothing on this body has run faster than about 2 m/s yet" [D-87].
 - **How it hunts.** It is dangerous at its head: "a grab is measured from the zombie's head to the nearest point of you" [D-28], and its bite injures: "At the end of the ten seconds the bitten one dies (creature), their body is taken away, and an ordinary city zombie stands up where they stood" [D-84], unless the hospital heals them first.
 - **Losing limbs.** "a city zombie that loses an arm crawls on the one-arm or armless crawl" [D-55]; one with no legs only crawls ([[body/city-zombie-no-legs]]).
 - **How it dies.** Run over: the owner asked that "hitting a zombie with a car going fast should basically gib the zombie" [D-21]. Thrown things: "A yeeted crate gibs a zombie" [D-29]. Shot or cut: "only the head kills by gun or blade" [D-84]. Stuck: "A zombie or a spider stuck 30 s while it hunts dies, whatever legs it has; idle, it lives" [D-61]. "The dead lie 10 s as zombies, then as remains." [D-24]
 
 ## The strong zombie
 
-[[body/city-zombie-strong]]: the city zombie's file with stronger arms and trunk, its own body because the owner said "let's try a stronger zombie model as a new model so we can still keep some the existing stuff" [file:bodies/README.md]. It joined the horde in D-55: "two kinds, the strong zombie and the evil cyborg, each with a brain of its own" [D-55].
+[[body/city-zombie-strong]]: the city zombie's file with stronger arms and trunk, its own body because the owner said "let's try a stronger zombie model as a new model so we can still keep some the existing stuff" [file:bodies/README.md]. It joined the horde in D-55: "two kinds, the strong zombie and the evil cyborg, each with a brain of its own" [D-55]. D-87 took it out again with the Quake-style zombie and the cyborg: "Out of the town's spawns: the Quake-style zombie, the evil cyborg, the strong zombie" [D-87]; "Their files, brains and scenes stay, and PLAY_HORDE still makes any of them" [D-87].
 
 ## The Quake-style zombie
 
-[[body/lq-zombie]]: LibreQuake's zombie, BSD-3, exported from its Blender source by the owner and cut here [file:bodies/README.md]. "The Quake-style zombie joins the horde" [D-29]: "Two of the six in the horde, a quarter of those that climb out of the manholes." [D-29] Later it walks "two (its own and its 12_01 walker)" [D-55].
+[[body/lq-zombie]]: LibreQuake's zombie, BSD-3, exported from its Blender source by the owner and cut here [file:bodies/README.md]. "The Quake-style zombie joins the horde" [D-29]: "Two of the six in the horde, a quarter of those that climb out of the manholes." [D-29] Later it walks "two (its own and its 12_01 walker)" [D-55]. Since D-87 it is no longer in the town's spawns (see the strong zombie, above); a scene can still call it.
 
 ## The evil cyborg
 
-[[body/evil-cyborg]]: Evil Cyborg by Irondust, CC0 [file:bodies/README.md], chosen when the owner asked for robots "something like terminator" [D-11]. He asked: "Let's see if we can add some robotic/mechanical gaits for the evil cyborg" [D-13], so its walk is a human capture edited stiff: "the 16_15 servo walk (the capture with its arms at a tenth, its trunk at 0.4, each pose held 0.1 s; 2026-10-27)" [file:policies/evil-cyborg/brain.toml]. Its brain has no crawl: "No side get-up, no crawl: legless, it lies." [file:policies/evil-cyborg/brain.toml]
+[[body/evil-cyborg]]: Evil Cyborg by Irondust, CC0 [file:bodies/README.md], chosen when the owner asked for robots "something like terminator" [D-11]. He asked: "Let's see if we can add some robotic/mechanical gaits for the evil cyborg" [D-13], so its walk is a human capture edited stiff: "the 16_15 servo walk (the capture with its arms at a tenth, its trunk at 0.4, each pose held 0.1 s; 2026-10-27)" [file:policies/evil-cyborg/brain.toml]. Its brain has no crawl: "No side get-up, no crawl: legless, it lies." [file:policies/evil-cyborg/brain.toml] Since D-87 it is no longer in the town's spawns (see the strong zombie, above); a scene can still call it.
 
 ## The crawlers
 
@@ -59,4 +61,4 @@ The players' body is "the LibreQuake Ranger (bodies/lq-player.gmbd, BSD-3, broug
 - [[body/quake-zombie]]: id Software's own model from the Quake shareware, "for the lab and the demo only, never shipped" [file:bodies/README.md]. The owner: "i want to see the actual quake zombie model and animation, even if we're never use it" [file:bodies/README.md].
 - [[body/capsule]]: the lab's built-in humanoid, "the capsule man is the built-in default" [file:AGENTS.md]; his walkers are kept for reference.
 
-{{decisions D-10 D-11 D-13 D-18 D-19 D-24 D-28 D-29 D-38 D-48 D-51 D-55 D-57 D-61 D-63 D-84}}
+{{decisions D-10 D-11 D-13 D-18 D-19 D-24 D-28 D-29 D-38 D-48 D-51 D-55 D-57 D-61 D-63 D-84 D-87}}
