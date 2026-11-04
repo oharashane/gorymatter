@@ -4208,3 +4208,111 @@ work too". This supersedes D-62's buttons; its hold of a heavy thing is the rigi
   (up to 17 m/s); a heavy thing in the beam not turning with your view.
 - **Not yet.** The rope does not take the beam cars (jeep3, jeep4): their grip is not a body.
   Upside down, one lift puts a truck on its side; a second, from the side, stands it.
+
+## D-77 — Players can kill players (rounds, run down, hard crashes), unrewarded; counters for the lab's stats page (2026-11-03)
+
+The owner, on D-72: "yes p2p (guns and cars) should be possible but not rewarded"; and for the
+lab's stats page, counters by name and world-wide, cheap to count.
+
+- **Rounds strike players on foot** (`pvp.rs`). Rounds and pellets did not touch players (a
+  player is Jolt's virtual character, which no ray meets). Now each round is also tried against
+  every other player on foot, as a capsule their height and 0.2 m round (`HIT_RADIUS`, about the
+  drawn body's shoulders; the 0.3 m capsule you walk in is wider than you): the first thing it
+  meets, a player or the world, stops it. It does what it does to a zombie (guns.rs): its
+  momentum. A player dies once the rounds' momentum reaches what takes a zombie apart
+  (`SHOT_KILLS`, `GIB_MOMENTUM`, 180 N·s), a round to the head (above 1.5 m) counting twice;
+  short of that they are pushed by it and bleed, and it heals once no round has struck them for
+  3 s, all of it over 10 s. Measured (`what_it_takes_to_shoot_a_player_dead`, down the sights,
+  a shot every 0.1 s):
+
+  | | to the body (1.2 m up) | to the head (1.65 m) |
+  |---|---|---|
+  | pistol, 10 m | dead after 4 | after 2 |
+  | rifle, 30 m | after 2 | after 1 |
+  | shotgun, 3 m | after 1 (12 pellets struck) | |
+  | shotgun, 8 m | after 1 (12) | |
+  | shotgun, 15 m | after 1 (8) | |
+  | shotgun, 25 m | after 2 (5, then 2) | |
+
+  A rifle round aimed at someone 20 m off past someone at 10 m stopped in the nearer, who died
+  of two; the further lived. Your own rounds start inside you and go out: they cannot strike
+  you. A blast a round sets off (a barrel, a car's nose) kills as that blast (D-72: other, car):
+  the gun did not kill them, the blast did. Drivers and riders are not struck: the round meets
+  the car first.
+- **The hurt shown**: the victim alone is told how near to death (`{"t": "hurt"}`), and the
+  page reddens the view's edges by it as it does held by a zombie, without the shake, fading as
+  it heals. On the test server, Bravo shot by Alpha's pistol: the red 0.20, 0.40, 0.60 after the
+  first three hits, dead at the fourth.
+- **Run down** (the walk's contacts for Jolt vehicles, `shove_walkers` for beam cars): a vehicle
+  closing on someone on foot faster than one takes a zombie apart (the world's gib speed setting,
+  D-75; 30 km/h unless changed) kills them (car); slower, it throws them as before (D-30, D-40).
+  Measured (`a_vehicle_at_speed_runs_you_down`, the vehicle held at its speed until it met
+  you): the sedan met you at 14 and 24 km/h and threw you, at 34 and 40 killed you; the v4 jeep
+  threw you at 14, 24 and 34 and killed you at 39 (a beam car's closing is what its push-out
+  reckons, D-40).
+- **A hard crash kills the driver**, any vehicle: their vehicle losing 40 km/h of flat speed
+  within a quarter second (`CRASH_KILLS`, `RAM_TICKS`), half a second after (`DIE_AFTER`). Not
+  only where a seat already throws its driver: a seat tears in Jolt's cars and the bike, never
+  in a beam car, so the speed lost is the rule; thrown from a seat, the car's stop still counts
+  for that quarter second, then the body's own. Measured (`crashes_measured`, into a wall,
+  braking with S from 100 km/h, over a 15 cm kerb at 50; km/h lost in a quarter second, † dead):
+
+  | | wall 30 | wall 40 | wall 50 | wall 70 | wall 90 | brake from 100 | kerb at 50 |
+  |---|---|---|---|---|---|---|---|
+  | sedan | 26 | 36 | 46 † | 68 † | 89 † | 9 | 14 |
+  | police car | 26 | 35 | 44 † | 68 † | 89 † | 9 | 11 |
+  | cyber truck | 26 | 38 | 48 † | 69 † | 89 † | 9 | 4 |
+  | motorbike | 26 | 35 | 44 † | 66 † | 88 † | 12 | 19 |
+  | v4 jeep | 23 | 32 | 42 † | 61 † | 85 † | 8 | 11 |
+  | dually | 28 | 38 | 49 † | 69 † | 88 † | 8 | 2 |
+
+  So a wall at 40 km/h is lived through in every one, at 50 in none; braking and kerbs are far
+  under it. The ram rule (D-30: from 100 km/h, half the speed lost, the car blows up) is as it
+  was.
+- **Found on the way: a driver's body laid in their seat's pose.** Killed in a car (a blast too,
+  since D-49), you were taken out and your body laid where the seat's pose put it, inside the car.
+  A v4 jeep at 50 km/h into the wall whose driver died that way tore 14 to 83 of its beams in
+  three tries (its nose 0.54 to 1.12 m shorter; 0.33 and none torn with them alive in it).
+  Every death aboard (the crash, a blast, a blown engine) now goes through `kill_aboard`: out of
+  the car, and the body falls standing where you got out (the v4 jeep: 0.33 m, no beams torn,
+  its driver dead).
+- **Not rewarded.** Nobody is credited with a player's death; it counts on the dead one's row
+  only, under its cause. The board shows nothing about who killed whom, and no counter counts
+  players killed (a shot that strikes a player counts as a hit, as one on a zombie does).
+- **Counters** (`stats::COUNTERS`, one list: each with its group, its column, what it counts and
+  its unit), by name for the player whose doing it was, and for the world always: zombies killed
+  with a vehicle (its driver's), a gun, the sword, a blast (whoever set it off: the shooter of a
+  barrel or a car's nose, the driver who over-revved), by the stuck rule (nobody's), by a heavy
+  thing thrown (nobody's); spiders killed (a car's driver; the stuck rule, nobody's) and legs
+  taken (the sword's, a car's driver); shots and hits (a shot whose rounds struck a zombie, a
+  spider, a player, a range's steel or paper); metres walked (on foot, flat) and driven (at a
+  wheel); vehicles blown up (who set it off, else its driver) and engines blown (over-revved:
+  the driver; a fuse burnt out with nobody in: nobody); lamp posts knocked down (the driver of the
+  nearest vehicle within 6 m); time played; cheeseburgers handed over at the drive-through
+  (nothing in the game eats one yet). A player not yet named has theirs added up once named, or
+  to the world alone if they leave unnamed.
+- **Kept beside the deaths**, in `counts.json` next to `stats.json`, written as the deaths are
+  (under the same lock, the file read again and added to, renamed into place) at each death and
+  every 10 s; a key this build does not know is kept. `stats.json` stays as D-72 writes it, so
+  old files load, and the D-72 build running beside this one during the deploy goes on adding
+  deaths without dropping the counters (`the_counters_are_kept_beside_the_deaths`). A server
+  stopped by a signal loses what it counted since its last write (up to 10 s); one retiring
+  writes it first.
+- **On the lab's stats page** (D-76: it draws whatever `Stats::lab` lists): the deaths board as
+  before, then a board a group by name (zombies killed: vehicle, gun, sword, blast, thrown;
+  spiders; shooting; getting about; wrecking; the drive-through), each of the names with any of
+  it, most first; then every counter for the whole world, its deaths by cause first. On the test
+  server after the shooting (before the merge with D-76, through an endpoint of this branch's
+  own, since dropped for the lab's): Bravo 1 gun death, 1.22 m walked; Alpha 6 shots, 4 hits, no
+  death; the file as D-72 wrote it plus Bravo's death; `counts.json` beside it.
+- **Measured again on the merge of master b8e2f81** (D-71's beam cars, D-75's settings, D-76's
+  stats page): every number in the three tables above came out the same. Play's tests on that
+  merge: 218 passed, 52 ignored, none failed.
+- **Tests changed**: `the_v3_jeep_is_solid_to_players_and_throws_them` now drives at you from
+  5 m (from 9 it met you at 34 km/h, which runs you down now), and asserts you were thrown, not
+  killed; `the_v4_jeep_is_driven_and_crumples` now asserts the wall at 50 km/h killed its driver,
+  who is put back in to back it off.
+- **For the owner to feel**: four pistol rounds, two rifle rounds and one shotgun shell close up
+  to kill; 30 km/h to run someone down; a wall at 50 km/h killing the driver; the red at the
+  edges when shot. **Not yet**: rounds do not reach a driver or rider; shooting or running
+  someone down counts for nobody.

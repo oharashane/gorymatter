@@ -498,6 +498,16 @@ impl Game {
         }
         s.legs_lost += 1;
         s.parts.retain(|p| !off.contains(&p.0));
+        // (taken by someone: the sword's, or a car's driver; D-77)
+        if let Some(by) = &by {
+            let who = match *by {
+                Severed::Sword(p) => Some(p),
+                Severed::Car(Car::Jolt(slot)) => self.vehs[slot].driver,
+                Severed::Car(Car::Beam(b)) => self.beams[b].driver,
+            };
+            self.tally(who, "spider_legs", 1.0);
+        }
+        let s = &mut self.spiders[i];
         s.last_v.clear();
         // where it let go: the root of the part that came off
         let root = self
@@ -1023,6 +1033,7 @@ impl Game {
     /// D-61, at 0 km/h by nobody): its motors off, it lies where it falls for `AGAIN_AFTER` s;
     /// the page hears and sees it ("splat").
     pub(crate) fn spider_dies(&mut self, i: usize, along: Vec3, kmh: f32, by: Value) {
+        self.tally(by.as_u64().map(|b| b as u32), "spiders_killed", 1.0);
         let s = &mut self.spiders[i];
         s.dead = Some(self.tick);
         s.deaths += 1;

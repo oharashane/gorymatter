@@ -2307,6 +2307,9 @@ function connect() {
       restarting = true;
       $('meta').textContent = 'the world is restarting: back in a moment';
       flash('The world is restarting: back in a moment'); flashUntil = performance.now() + 6000;
+    } else if (m.t === 'hurt') {
+      // shot and still standing (D-77): how near to death, healing after a while
+      shotHurt = { v: Number(m.v) || 0, at: performance.now(), after: Number(m.after) || 0, heal: Number(m.in) || 1 };
     } else if (m.t === 'objs') {
       for (const id of m.remove) removeObj(id);
       for (const o of m.add) addObj(o);
@@ -2892,6 +2895,8 @@ let reported = () => {};
 // screen and while Tab is held; your own row marked. Names are players' own text: set as
 // text, never as markup.
 let statsRows = [];
+// shot and still standing (D-77): { v: share of death, at, after: s before it heals, heal: s }
+let shotHurt = null;
 const boards = [];
 function showStats(rows) {
   if (Array.isArray(rows)) statsRows = rows.filter((r) => Array.isArray(r) && r.length >= 5);
@@ -3858,7 +3863,9 @@ function render(dt) {
     if (me.mode !== 1) cockpit.visible = false;
     if (me.mode !== 3) { deadT = 0; deadA = yaw + Math.PI; }
     // held by a zombie: the world shakes and goes red at the edges, more as the bite comes
-    const hurt = me.mode === 3 ? Math.max(0, 0.9 - deadT * 0.25) : me.grabbed * 0.8;
+    if (me.mode === 3) shotHurt = null;
+    const shotNow = shotHurt ? Math.max(0, shotHurt.v - Math.max(0, (performance.now() - shotHurt.at) / 1000 - shotHurt.after) / shotHurt.heal) : 0;
+    const hurt = me.mode === 3 ? Math.max(0, 0.9 - deadT * 0.25) : Math.max(me.grabbed, shotNow) * 0.8;
     $('hurt').style.opacity = hurt.toFixed(3);
     if (me.mode === 0 && me.grabbed > 0) {
       const k = 0.015 + me.grabbed * 0.03;

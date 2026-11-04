@@ -330,6 +330,8 @@ impl Game {
     /// Players on foot pushed out of the beam cars; one a car closes on fast thrown, as the
     /// other cars throw you.
     fn shove_walkers(&mut self) {
+        // (closing faster than `run_over_kills`, D-77: run down)
+        let mut run_down = Vec::new();
         for k in 0..self.players.len() {
             if self.players[k].mode != Mode::Walk {
                 continue;
@@ -344,6 +346,7 @@ impl Game {
             let mut push = Vec3::ZERO;
             let mut vel = self.players[k].vel;
             let mut thrown = false;
+            let mut closing = 0.0f32;
             for car in &mut self.beams {
                 let (a, b) = (
                     feet + push + Vec3::Y * RADIUS,
@@ -353,7 +356,11 @@ impl Game {
                     push += s.push;
                     vel = s.vel;
                     thrown |= s.closing > 3.0;
+                    closing = closing.max(s.closing);
                 }
+            }
+            if closing > self.run_over_kills() {
+                run_down.push((k, closing));
             }
             if push == Vec3::ZERO {
                 continue;
@@ -366,6 +373,16 @@ impl Game {
             if let Ok(mut cm) = self.world.character_mut(cid) {
                 let _ = cm.set_position(v3(feet + push));
                 let _ = cm.set_linear_velocity(vel.into());
+            }
+        }
+        for (k, closing) in run_down {
+            println!(
+                "play: player {} run down at {:.0} km/h",
+                self.players[k].id,
+                closing * 3.6
+            );
+            if let Err(e) = self.kill(k, crate::stats::Cause::Car) {
+                eprintln!("play: run down: {e}");
             }
         }
     }
@@ -510,10 +527,9 @@ impl Game {
         );
         let fuse = self.beams[car].strain >= crate::FUSE;
         self.event("blown", at, json!({"by": id, "fuse": fuse}));
-        self.exit_beam(k);
-        if let Err(e) = self.kill(k, crate::stats::Cause::Car) {
-            eprintln!("play: a beam car's driver blown up: {e}");
-        }
+        self.tally(Some(id), "engines_blown", 1.0);
+        self.tally(Some(id), "cars_wrecked", 1.0);
+        self.kill_aboard(k, crate::stats::Cause::Car);
         self.explode(at, CAR_BOOM, Some(id), crate::stats::Cause::Car);
     }
 
