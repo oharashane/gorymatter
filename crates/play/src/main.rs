@@ -1168,6 +1168,9 @@ struct Zombie {
     /// Stunned by the sword's zap or its shield until this tick: its motors let go, its brain
     /// waits (D-78).
     stunned: u64,
+    /// Walking away from the hospital until this tick, someone it would be after being in its
+    /// refuge (D-86); 0: not.
+    leave: u64,
 }
 
 /// A cut zombie's crawl policy, loaded once per model and kept.
@@ -2195,6 +2198,7 @@ impl Game {
             walk,
             runner,
             stunned: 0,
+            leave: 0,
         });
         Ok(())
     }
@@ -2476,8 +2480,12 @@ impl Game {
                     .map(|(p, _)| p),
                 _ => None,
             })
-            .filter(|t| !refuge.is_some_and(|r| r.has(*t)))
             .collect();
+        // (and those in it, whom it ignores and walks away from, D-86)
+        let (hidden, targets): (Vec<Vec3>, Vec<Vec3>) = targets
+            .into_iter()
+            .partition(|t| refuge.is_some_and(|r| r.has(*t)));
+        let leave_for = (refuge::LEAVE_FOR / DT).round() as u64;
         if self.kits.is_empty() {
             return;
         }
@@ -2526,6 +2534,23 @@ impl Game {
             // (the hospital is a refuge, D-86: it turns along the refuge's edge or stops there
             // rather than go in, and inside it walks out)
             let inside = refuge.is_some_and(|r| r.has(at));
+            // someone it would be after is in the refuge and nobody it can see is in reach: it
+            // walks away from the hospital to `LEAVE_TO` m from it (`LEAVE_FOR` s at most),
+            // turning about at `LEAVE_TURN`, then stands (D-86)
+            let hid = !near.is_some_and(|d| d.length() < reach)
+                && hidden
+                    .iter()
+                    .any(|t| (*t - at).with_y(0.0).length() < reach);
+            if !hid {
+                z.leave = 0;
+            } else if z.leave == 0 {
+                z.leave = self.tick + leave_for;
+            }
+            let leaving =
+                hid && self.tick < z.leave && refuge.is_some_and(|r| r.off(at) < refuge::LEAVE_TO);
+            let away = z.brain.as_ref().and_then(|b| {
+                refuge.map(|r| refuge::Refuge::turned(b.wish, r.away(at), refuge::LEAVE_TURN * DT))
+            });
             if let Some(br) = z.brain.as_mut().filter(|b| b.want != Gait::Crawl) {
                 match near {
                     Some(d)
@@ -2557,6 +2582,19 @@ impl Game {
                         }
                         br.ask(Gait::Walk);
                     }
+                    _ if leaving => match (away, refuge.map(|r| r.steer(at, away.unwrap()))) {
+                        (_, Some(refuge::Steer::Stop)) | (None, _) => {
+                            br.ask(Gait::Idle);
+                        }
+                        (_, Some(refuge::Steer::Way(w))) => {
+                            br.wish = w;
+                            br.ask(Gait::Walk);
+                        }
+                        (Some(w), _) => {
+                            br.wish = w;
+                            br.ask(Gait::Walk);
+                        }
+                    },
                     _ => {
                         br.ask(Gait::Idle);
                     }
@@ -2566,6 +2604,9 @@ impl Game {
             if br.want == Gait::Crawl {
                 if let Some(d) = near.filter(|d| d.length() > 0.5) {
                     br.wish = d.normalize();
+                }
+                if let Some(w) = away.filter(|_| leaving) {
+                    br.wish = w;
                 }
             }
             // (a crawler too, D-86)

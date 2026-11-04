@@ -5294,5 +5294,17 @@ zombies and spiders" / "let's say cybertruck windows are bullet proof".
   reaches anyone in it. Measured: a rifle round from 8 m ahead at its driver's chest: sparks,
   nothing broken, the driver unhurt; none of his body within reach from outside.
 - **Tests**: play's 265 passed, 54 ignored, none failed; the wiki's 6 passed.
-- **For the owner to feel**: how big the refuge is (the forecourt too); a zombie standing at its
-  edge where it gave up; the bay's heal from a car.
+- **For the owner to feel**: how big the refuge is (the forecourt too); the bay's heal from a
+  car.
+
+**Addition, same day: they walk away.** The owner: "i think players in hospital should basically
+be invisible to creatures, so they just ignore and walk away". Those in the refuge were already
+no one's to hunt, but a zombie that lost them stood where it lost them, which by the doors reads
+as waiting. Now a zombie or a spider that would be after someone in the refuge (within its
+reach), and has nobody else in reach, walks away from the refuge's middle until it is 20 m from
+the refuge (`refuge::LEAVE_TO`), 25 s at most (`LEAVE_FOR`, under the stuck rule's 30 s), then
+stands; a zombie turns about at 1.5 rad/s (`LEAVE_TURN`), steered only. Measured in the refuge
+test: timed alone at 12 s and turned about at once, the zombie fell turning and spent most of it
+getting up, ending 0.1 m farther off (8.96 m to 9.09 m); with the distance and the turn, 8.96 m
+when the player went in, 20.89 m at the end of the 20 s. A spider set down 6.50 m before the
+doors with the player in the lobby: 20.43 m off 15 s on.
