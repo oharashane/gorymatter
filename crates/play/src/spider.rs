@@ -68,7 +68,7 @@ const HEAVY: f32 = 10.0;
 /// (km/h): its velocity less the spider's along the line between their middles, the most of
 /// the last `CLOSING_TICKS` (what it meets first slows it). A vehicle is judged once its
 /// middle is within its own half length and `NEAR` m of the spider's.
-const KILL_KMH: f32 = 50.0;
+pub(crate) const KILL_KMH: f32 = 50.0;
 const STRUCK: f32 = 0.15;
 const CLOSING_TICKS: u64 = 8;
 const NEAR: f32 = 3.0;
@@ -78,12 +78,12 @@ const BEAM_REACH: f32 = 3.0;
 /// Dead, its motors are off (its legs fold under its weight) and it lies so for `AGAIN_AFTER`
 /// s; then it is gone and a new one stands on open ground at least `PLACE_FROM` m from every
 /// player (tried again every `RETRY` s while there is none).
-const AGAIN_AFTER: f32 = 60.0;
+pub(crate) const AGAIN_AFTER: f32 = 60.0;
 const RETRY: f32 = 5.0;
 /// A vehicle meeting a leg (not its body) closing at `KILL_KMH` or faster takes that leg off at
 /// the joint above the part it met (D-57). `false`: a car never takes a leg off, it only knocks
 /// it about.
-const CAR_TAKES_LEGS: bool = true;
+pub(crate) const CAR_TAKES_LEGS: bool = true;
 /// What its policy reads for a leg it has lost (`lab::spider::StandIn`, D-57).
 pub(crate) const STAND_IN: sp::StandIn = sp::StandIn::Walk;
 
@@ -230,13 +230,13 @@ pub(crate) struct Hunter {
     pub(crate) legs_lost: u32,
 }
 
-/// How many spiders the town has: `PLAY_SPIDERS`, 1 unless set (none in tests unless a test
-/// puts one).
-fn wanted() -> usize {
+/// How many spiders the town has: `PLAY_SPIDERS`, else the world's setting (`set`, D-75; none
+/// in tests unless a test puts one).
+fn wanted(set: u32) -> usize {
     std::env::var("PLAY_SPIDERS")
         .ok()
         .and_then(|s| s.parse().ok())
-        .unwrap_or(if cfg!(test) { 0 } else { 1 })
+        .unwrap_or(if cfg!(test) { 0 } else { set as usize })
 }
 
 impl Game {
@@ -245,7 +245,7 @@ impl Game {
     pub(crate) fn make_spiders(&mut self) {
         let start = Vec3::from(self.city.spawn);
         let mut taken: Vec<Vec3> = Vec::new();
-        for _ in 0..wanted() {
+        for _ in 0..wanted(self.settings.n(crate::settings::K::Spiders)) {
             let Some(at) = self.spider_spot(start, &taken, &[]) else {
                 eprintln!("play: no open ground for a spider");
                 break;
@@ -571,7 +571,7 @@ impl Game {
         let targets = self.player_spots();
         for i in 0..self.spiders.len() {
             if let Some(t) = self.spiders[i].dead {
-                if self.tick >= t + (AGAIN_AFTER / DT).round() as u64 {
+                if self.tick >= t + self.settings.ticks(crate::settings::K::SpiderAgain) {
                     self.spider_again(i, &targets);
                 }
                 continue;
@@ -692,7 +692,8 @@ impl Game {
             .map(|j| self.spiders[j].spider.torso_state(&self.world).0)
             .collect();
         let Some(at) = self.spider_spot(start, &taken, away) else {
-            let wait = ((AGAIN_AFTER - RETRY) / DT).round() as u64;
+            let again = self.settings.get(crate::settings::K::SpiderAgain);
+            let wait = ((again - RETRY).max(0.0) / DT).round() as u64;
             self.spiders[i].dead = Some(self.tick.saturating_sub(wait));
             return;
         };
@@ -804,7 +805,7 @@ impl Game {
         for (k, i) in bitten {
             self.spiders[i].bitten += 1;
             println!("play: a spider bit player {}", self.players[k].id);
-            if let Err(e) = self.kill(k) {
+            if let Err(e) = self.kill(k, Cause::Creature) {
                 eprintln!("play: a spider's bite: {e}");
             }
         }
@@ -819,6 +820,9 @@ impl Game {
     pub(crate) fn spider_hits(&mut self) {
         #[cfg(test)]
         let t0 = Instant::now();
+        // (the world's settings, D-75)
+        let kill_kmh = self.settings.get(crate::settings::K::KillKmh);
+        let takes_legs = self.settings.on(crate::settings::K::CarTakesLegs);
         if self.spiders.iter().all(|s| s.dead.is_some()) {
             return;
         }
@@ -882,7 +886,7 @@ impl Game {
                     .zip(&s.last_v)
                     .any(|(a, b)| (*a - *b).length() > JOLT);
             s.last_v = now;
-            near.retain(|n| fastest_of(&s.closing, n.0) * 3.6 >= KILL_KMH);
+            near.retain(|n| fastest_of(&s.closing, n.0) * 3.6 >= kill_kmh);
             // (Jolt's cars are asked only on a tick a part jolted; what a beam car pressed on
             // costs nothing to read, and Jolt refuses most of its presses on a leg, so a leg it
             // presses need not jolt: D-57)
@@ -910,7 +914,7 @@ impl Game {
                     None => legs.push((j / 3, j % 3, who)),
                 }
             }
-            if CAR_TAKES_LEGS {
+            if takes_legs {
                 for (leg, at, who) in legs {
                     let along = cars
                         .iter()

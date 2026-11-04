@@ -1,0 +1,50 @@
+title: The world
+nav: World
+order: 10
+summary: The town at permanent night, the highway round it, the shops, the car lot, the freight yard, the rough ground and the range.
+
+## The setting
+
+The owner's answers, before anything was built: "start with one dense district and decide bounded or endless later; GTA-like and invented" [D-15]. "The city died in the late 80s / 90s." [D-15] It is always night, with "a moon that goes up and down only, so there is some occasional light source and also pitch darkness" [D-15], and the moon is the pressure: "the moon sets, it gets bad" [D-15].
+
+After first playing it he named the vibe: "80s/90s retro futurism mixed with dystopian techno horror" [D-18]. The colour is "dead neon (grey buildings, faded colour on signs and cars)" [D-18]; the lamps throw shadows, the moon does not, because "they draw too slowly" [D-20]. What the record holds of a story is gathered on [[backstory|the back story]].
+
+## The town
+
+The town is made from a seed by code, not drawn: the server's town is the first prototype's generator "ported call for call: seed 1987 gives the same 178 lights" [D-16]. That prototype, "Moonset Block" [file:demo/prototypes/moonset-block.html], was a look test with no physics.
+
+- **Streets and kerbs.** The streets are wide enough to drive. The kerb was softened after the owner found grazing it brutal: "The sidewalk's edge is now a slope 0.4 m wide, and its corners round" [D-24].
+- **The shops.** The low shop rows have insides: "each shop is a room behind a door between two glazed windows" [D-37], with a counter, shelves and crates, and "three in ten have been dark a long time" [D-37]. Their neon says things like `MOTEL`, `LIQUOR`, `PAWN`, `VIDEO`, `DINER`, `ARCADE`, `OPEN 24` and `TV + VCR` [file:crates/play/src/city.rs].
+- **Props that move and break.** "19 fire barrels (40 kg drums, their fire riding on them, going out after 10 s lying tipped); 108 lamp posts" [D-29], and "a sedan at 50 km/h knocks one down, running into it does not" [D-29]. A barrel blows up when shot or knocked hard enough ([[weapons]]).
+- **Where zombies come from.** "Two open manholes, glowing green." [D-24] While the horde is short, "one climbs out every 5 s at a manhole nobody is near" [D-24].
+- **The spell circle.** "a spell circle, burning purple" [file:crates/play/src/city.rs], where the wand lies at the start, and which "keeps giving pistols" [D-29].
+- **What stays.** "Corpses and wreckage stay until the world is reset." [D-18] Then a limit came: "Past 30 remains the oldest one nobody is near is cleared." [D-24]
+
+## The highway
+
+The owner closed the world: "a small highway loop that goes around the town and then maybe a concrete barrier around that" [D-25], built as a ring with "a Jersey barrier and a 6 m sound wall" [D-25]. He wanted the corners "more rounded at the corners, and maybe even on a slight slant (higher on the outsides, lower on the insides, like race car tracks)" [D-25], and then more: the "corners 110 m round (inner edge), banked 12 degrees" [D-26]. On the main streets, "Three jump ramps (7 m, 1.3 m at the lip)" [D-26].
+
+## The auto shop and the burger place
+
+West across the street from where you start [D-36].
+
+- **The auto shop.** The owner wanted "an auto shop building, where we can drive in a car to get fixed" [D-36]. In its repair bay "a vehicle stopped in it (under 0.6 m/s) is held by its brakes and made new after 2.5 s" [D-36]; since D-44, "it fixes only a worn one" [D-44]. Its terminal "builds it on the pad facing out of the door" [D-36]: a model and a paint of your choice.
+- **The burger place.** Brick under a red band, a tiled floor, tills under lit menus, a kitchen behind [D-36], and a drive-through: "A car slower than 4 m/s at the window with someone driving is greeted, and handed a cheeseburger" [D-36].
+- **The man at the window** is "a caricature drawn of boxes: a big man in a dark suit, a long red tie, a swoop of yellow hair" [D-36]. He is posed by hand, not a body, and nothing hurts him. "What he says is about cheeseburgers, never politics." [D-36]
+
+## The car lot
+
+The owner: "let's have a jeep car lot that has all of the models clearly marked for inspecting and trying" [D-41]. One of each vehicle stands in a bay with a lit placard; at a placard, use brings a fresh one into the bay. East of the bays is the crash yard: "a concrete wall 12 m across and 1.6 m high" [D-41] and "four poles, 10, 20, 30 and 50 cm across" [D-41]. The cars themselves are on [[vehicles]].
+
+## The outskirts
+
+Asked whether to copy the town or grow round it, the owner: "let's grow not copy" [D-54]. So "the closed world grew on every side at once, 546 m across inside the road (346)" [D-54].
+
+- **The freight yard.** "Your street runs 108 m south out of the town and ends at Dock Road" [D-54]; across it a fenced yard with "19 shipping containers in three rows east of the warehouse" [D-54].
+- **The warehouse.** "60 by 40 m outside" [D-54], steel trusses to grapple from, pallet racks, a loading dock, and "a dead neon name over the north doors" [D-54]: `KESSLER FREIGHT` [file:crates/play/src/city/grow.rs].
+- **The rough ground** for four wheels: "42,452 m² of it, an L round the highway's south-east corner" [D-54], with hills, "a mesa 8.5 m high" [D-54], "a creek cut down to 0.25 m with two fords" [D-54], and "a dirt track looping through it all past the three trailheads" [D-54].
+- **The range.** "A board by the street, EAST END RANGE, indoor 5 to 25 m, outdoor 10 to 100 m." [D-66] To get there: "from the start, north up your street to the cross street at z 41, then east 180 m" [D-66]. Its steel targets swing when hit; the guns are on [[weapons]]. The owner found the first targets "ornate" [D-70]; now there are "round plates painted white" [D-70] and outlines, and "Over each lane's table hangs a board" [D-70] that counts your shooting. Some move: "a man's outline on a carriage riding a slider across the lane" [D-70].
+
+The north and west of that band are kept bare, for a suburb the record has not built yet [D-54].
+
+{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70}}

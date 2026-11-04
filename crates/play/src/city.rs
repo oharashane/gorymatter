@@ -11,11 +11,16 @@ use serde::Serialize;
 mod grow;
 mod lot;
 mod places;
+mod range;
 mod trucks;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use grow::{DOCK, Loose, Outskirts, grip};
 pub use lot::{Bay, CarLot};
 pub use places::{AutoShop, Diner};
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use range::{
+    Form, HALL as RANGE_HALL, Lane, Mount, Paper, Plate, RangeView, layout as range_layout,
+};
 
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
 /// neon buzzes.
@@ -393,6 +398,16 @@ pub struct City {
     /// the auto shop's block (D-36, D-37), which draw none of them.
     #[serde(skip)]
     pub rng_end: u32,
+    /// How many of `parts` are the shooting range's (the last of them; `take_props` takes none
+    /// of those), and the hulls its berms collide as (D-66). The game makes their solids after
+    /// everything else's, so the town's bodies are made as they were before it.
+    #[serde(skip)]
+    pub range_parts: usize,
+    #[serde(skip)]
+    pub range_solids: Vec<Vec<[f32; 3]>>,
+    /// The range's paper faces and lanes' boards, which the page draws itself (D-70).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub range_view: Option<RangeView>,
 }
 
 /// The pieces of the city one prop added: its parts, each channel's emissive triangles and
@@ -3182,6 +3197,12 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.outskirts(half, &streets, ST, half + HW_VERGE);
     }
     g.ramps(&streets, ST);
+    // the shooting range, in the east band, after everything (D-66)
+    if places {
+        let before = g.c.parts.len();
+        g.range();
+        g.c.range_parts = g.c.parts.len() - before;
+    }
     g.c.rng_end = g.r.0;
     g.c
 }

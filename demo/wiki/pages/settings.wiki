@@ -1,0 +1,28 @@
+title: World settings
+nav: Settings
+order: 85
+summary: The world's settings, live from the game server: the horde, the spider, players, the gravity wand, vehicles, the rules and the night. Anyone can read them; only the owner's own tailnet devices can change them.
+
+The owner asked for "server /world settings, and i'm not sure but do a review of the world and see what might be interesting to tweak" [D-75]. Each one below came from that review. It shows its value now, its default, the range it is held to, what it does, the decision it comes from, and when a change takes hold: **now**, for **new things** only (a car made after it, a gun's next reload, a zombie that rises), or **after a restart** (the next deploy).
+
+{{world-settings}}
+
+## Who can change them
+
+The game is reachable from the internet, so where a change comes from is the whole rule [D-75]:
+
+- **Anyone may read them**; the panel above says whether you may change them, and if not, why.
+- **A change comes only from the owner's own tailnet devices.** The router stamps a request with the peer's address only "on its tailnet listener, from a tailnet address" [D-75], and first takes out every copy a client sent. The game then asks Tailscale whether that device is "signed in as the same Tailscale user as this machine" [D-75]; with no Tailscale, nothing changes.
+- **Not from this machine itself**: "a tunnel running here could reach the tailnet listener from this machine's own address" [D-75]. Use another of your tailnet devices.
+- **Only from this page**, at the machine's own tailnet name or address, so no other site's page can make one for you.
+- **Nothing secret is kept**: "Nothing secret is kept, and no address or name is printed" [D-75].
+
+## Where they are kept
+
+In the game's state folder, "only the ones changed from their defaults" [D-75], so a default the code changes reaches every setting left alone. Both releases of a deploy read the same file. Each setting has a reset, and one button puts them all back.
+
+## The night
+
+The night's clock is the server's now: "Each page ran its own moon from when it loaded, so two players saw different times of night." [D-75] The server sends where the moon is, how fast it moves and the fog, and the buttons above set the night to moonrise, moon high, moonset or dark. The game's own player settings (the resolution, mouse steering, the colours) are in the game page itself ([[controls]]).
+
+{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-75}}

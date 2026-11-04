@@ -8,10 +8,11 @@ use glam::Vec3;
 use serde_json::json;
 
 use crate::beamcar::BeamCar;
+use crate::settings::K;
 use crate::{
-    BEAM_FASTEST, BEAM_FORCE, BEAM_GAIN, BEAM_MOST, BEAM_NEAR, BEAM_REACH, BEAM_REEL, BEAM_SNAG,
-    BEAM_SPIN_KEEP, BLADE_CUTS, BLADE_KNOCK, DT, FLING, FLING_MOST, GRAVITY, GRIP_REACH, Game,
-    HIT_AGAIN, STRIKE_AGAIN,
+    BEAM_FASTEST, BEAM_GAIN, BEAM_MOST, BEAM_NEAR, BEAM_REEL, BEAM_SNAG, BEAM_SPIN_KEEP,
+    BLADE_CUTS, BLADE_KNOCK, DT, FLING, FLING_MOST, GRAVITY, GRIP_REACH, Game, HIT_AGAIN,
+    STRIKE_AGAIN,
 };
 
 /// The nearest beam car a ray from `from` along `d` meets: which, how far along it (m), and
@@ -37,7 +38,7 @@ impl Game {
             return;
         };
         self.players[k].grip = Some((car, grip));
-        self.players[k].hold = dist.clamp(BEAM_NEAR, BEAM_REACH);
+        self.players[k].hold = dist.clamp(BEAM_NEAR, self.settings.get(K::BeamReach));
     }
 
     /// The wand's hold on a beam car, as on a Jolt car: the point it caught pulled toward the
@@ -52,10 +53,12 @@ impl Game {
             return;
         };
         let reel = std::mem::take(&mut self.players[k].input.reel);
-        let hold = (self.players[k].hold + reel * BEAM_REEL).clamp(BEAM_NEAR, BEAM_REACH);
+        let reach = self.settings.get(K::BeamReach);
+        let hold = (self.players[k].hold + reel * BEAM_REEL).clamp(BEAM_NEAR, reach);
         self.players[k].hold = hold;
         let target = eye + look * hold;
         let (mass, centre) = (c.body.mass(), c.body.centre());
+        let force = self.settings.beam_force();
         if centre.distance(target) > BEAM_SNAG + hold {
             self.players[k].grip = None;
             return;
@@ -63,7 +66,7 @@ impl Game {
         let (point, vel) = c.body.grip_at(&grip);
         let want = ((target - point) * BEAM_GAIN).clamp_length_max(BEAM_FASTEST);
         let impulse =
-            ((want - vel) * mass + Vec3::Y * GRAVITY * mass * DT).clamp_length_max(BEAM_FORCE * DT);
+            ((want - vel) * mass + Vec3::Y * GRAVITY * mass * DT).clamp_length_max(force * DT);
         let body = &mut self.beams[car].body;
         body.pull(&grip, impulse / DT);
         body.calm_spin(1.0 - BEAM_SPIN_KEEP);

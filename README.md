@@ -28,6 +28,8 @@ cargo run --release -p lab -- demo legacy  # the earlier demos (capsule man, hor
 
 `demo/player/index.html` plays the replays; serve `demo/player` and `demo/replays` from one
 directory (the player fetches `manifest.json` and the `.txt` copies beside it).
+On the game server `/lab/` is the lab's wiki (`demo/wiki`, D-73), made from the repo by
+`cargo run --release -p lab --bin wiki`; the player is its Replays page.
 
 ## Training (docs/learned-motion.md)
 

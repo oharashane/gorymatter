@@ -1,0 +1,246 @@
+// Measures the guns from the real game page (D-65, D-66): a headless Chromium on the GPU joins a
+// play server started for it, holds the gun, and fires as a player does (the mouse's own
+// events, the page's own kick), reading back where the server says each round went.
+//
+//     node guns.js aim <port> <out dir> [shots]
+//         down the sights, level, at a flat wall straight ahead; before each round the
+//         view is put back on the same point, as a player puts the sights back. For each round:
+//         where it hit against where the front sight's dot was on the screen at the click, in
+//         the wall's plane (cm up, cm right), and the distance.
+//
+// The server: PLAY_START=x,z (where you start), PLAY_GUNS=pistol (what you hold), bound to
+// 127.0.0.1. `aim` looks along -z (yaw 0), at the warehouse's north wall (its face at z -186) through the
+// yard's north gate (x -50 to -32).
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright');
+
+const [,, what, port, outDir, nShots] = process.argv;
+const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+fs.mkdirSync(outDir, { recursive: true });
+
+(async () => {
+  const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.on('pageerror', (e) => console.log('page error:', e.message));
+  // the events the server sends, kept with when they came; and the mouse held as if locked
+  await page.addInitScript(() => {
+    const W = window.WebSocket;
+    window.__got = [];
+    window.WebSocket = function (u, p) {
+      const ws = new W(u, p);
+      ws.addEventListener('message', (ev) => {
+        if (typeof ev.data !== 'string') return;
+        try { const m = JSON.parse(ev.data); if (m.ev) for (const e of m.ev) window.__got.push({ t: performance.now(), e }); } catch (err) { /* not ours */ }
+      });
+      return ws;
+    };
+    window.WebSocket.prototype = W.prototype;
+    for (const k of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']) window.WebSocket[k] = W[k];
+    Object.defineProperty(document, 'pointerLockElement', { get: () => document.getElementById('view') });
+  });
+  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.waitForFunction(() => window.__play && window.__play.snaps() > 10 && window.__play.me(), null, { timeout: 120000 });
+  const renderer = await page.evaluate(() => { const c = document.createElement('canvas').getContext('webgl2'); const d = c && c.getExtension('WEBGL_debug_renderer_info'); return d ? c.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'unknown'; });
+  console.log(`renderer ${renderer}`);
+  await page.evaluate(() => { document.getElementById('lock').hidden = true; });
+  if (what !== 'cost') await page.waitForFunction(() => window.__play.gun().have && window.__play.baked, null, { timeout: 120000 });
+
+  const mine = async (k, since) => page.evaluate(([k, since]) => {
+    const you = window.__play.me().id;
+    return window.__got.filter((g) => g.t > since && g.e.k === k && g.e.by === you).map((g) => g.e);
+  }, [k, since]);
+  const click = async () => page.evaluate(() => {
+    document.dispatchEvent(new MouseEvent('mousedown', { button: 0 }));
+    document.dispatchEvent(new MouseEvent('mouseup', { button: 0 }));
+    return performance.now();
+  });
+
+  if (what === 'aim') {
+    const n = Number(nShots || 5);
+    await page.evaluate(() => { window.__play.setYaw(0); window.__play.look(0); window.__play.aim(true); });
+    await sleep(1200);
+    const rows = [];
+    for (let i = 0; i < n; i++) {
+      await page.evaluate(() => { window.__play.setYaw(0); window.__play.look(0); });
+      await sleep(700);
+      // where the eye is and where the front sight's dot is on the screen, as drawn now
+      const at = await page.evaluate(() => {
+        const s = window.__play.sight ? window.__play.sight() : null;
+        return { cam: window.__play.camPos(), dot: s };
+      });
+      if (i === 0) await page.screenshot({ path: path.join(outDir, 'sights.png'), clip: { x: 640 - 90, y: 360 - 60, width: 180, height: 120 } });
+      const t = await click();
+      let shot = null;
+      for (let w = 0; w < 40 && !shot; w++) { await sleep(25); shot = (await mine('shot', t))[0]; }
+      if (!shot) { console.log(`round ${i + 1}: no shot came back`); continue; }
+      // (the shotgun pumped for the next)
+      if (shot.kind === 'shotgun') { await page.evaluate(() => window.__play.reload()); await sleep(800); }
+      // the dot's line: from the eye through the dot as drawn (the page says where it is, or
+      // the pistol's sight as it was drawn before D-65: 6 mm under the eye, 0.637 m out)
+      const c = at.cam;
+      const u = at.dot ? [at.dot[0] - c[0], at.dot[1] - c[1], at.dot[2] - c[2]] : [0, -0.006, -0.637];
+      // (the shotgun's: the middle of its pellets)
+      const to = shot.tos ? [0, 1, 2].map((i) => shot.tos.reduce((a, q) => a + q[i], 0) / shot.tos.length) : shot.to;
+      const k = (to[2] - c[2]) / u[2];
+      const p = [c[0] + u[0] * k, c[1] + u[1] * k, c[2] + u[2] * k];
+      const up = (to[1] - p[1]) * 100, right = (to[0] - p[0]) * 100;
+      const d = c[2] - to[2];
+      rows.push({ d, up, right, to: shot.to, eye: c });
+      console.log(`round ${i + 1}: ${d.toFixed(2)} m, ${up.toFixed(1)} cm up, ${right.toFixed(1)} cm right of the dot`);
+    }
+    const mean = (f) => rows.reduce((a, r) => a + f(r), 0) / rows.length;
+    const ups = rows.map((r) => r.up), rights = rows.map((r) => r.right);
+    let spread = 0;
+    for (const a of rows) for (const b of rows) spread = Math.max(spread, Math.hypot(a.up - b.up, a.right - b.right));
+    console.log(`AIM ${mean((r) => r.d).toFixed(1)} m: mean ${mean((r) => r.up).toFixed(1)} cm up, ${mean((r) => r.right).toFixed(1)} cm right; up ${Math.min(...ups).toFixed(1)} to ${Math.max(...ups).toFixed(1)}, right ${Math.min(...rights).toFixed(1)} to ${Math.max(...rights).toFixed(1)}; group ${spread.toFixed(1)} cm across (${rows.length} rounds)`);
+    fs.writeFileSync(path.join(outDir, 'aim.json'), JSON.stringify(rows, null, 1));
+  }
+  if (what === 'kick') {
+    // kick <port> <out dir>: each gun carried in turn (PLAY_GUNS), down the sights, level: one
+    // shot, the view sampled every frame: how far it climbs, how much stays, how long the rest
+    // takes to ease back (to a tenth of it); and the view down the sights.
+    await page.evaluate(() => { window.__play.setYaw(-Math.PI / 2); window.__play.look(0); window.__play.aim(true); });
+    const kinds = (await page.evaluate(() => window.__play.guns().carried)).length;
+    for (let n = 0; n < kinds; n++) {
+      await sleep(1500);
+      await page.evaluate(() => { window.__play.look(0); });
+      await sleep(600);
+      const g = await page.evaluate(() => window.__play.guns());
+      await page.evaluate(() => {
+        window.__kick = []; const t0 = performance.now();
+        const f = () => { window.__kick.push([performance.now(), window.__play.view()[1]]); if (performance.now() - t0 < 2400) requestAnimationFrame(f); };
+        requestAnimationFrame(f);
+      });
+      await sleep(300);
+      // (the view read at the click itself, before any frame eases it)
+      const [t, b, peak] = await page.evaluate(() => {
+        const b = window.__play.view()[1];
+        document.dispatchEvent(new MouseEvent('mousedown', { button: 0 }));
+        document.dispatchEvent(new MouseEvent('mouseup', { button: 0 }));
+        return [performance.now(), b, window.__play.view()[1]];
+      });
+      await sleep(2200);
+      const k = await page.evaluate(() => window.__kick);
+      const after = [[t, peak], ...k.filter((q) => q[0] > t)];
+      const end = after[after.length - 1][1], rest = peak - end;
+      // (the time the eased part is down to a tenth, between the frames either side of it,
+      // as it eases: exponentially)
+      let back = null;
+      for (let i = 1; i < after.length && back === null; i++) {
+        const r0 = after[i - 1][1] - end, r1 = after[i][1] - end;
+        if (r1 <= 0.1 * rest && r0 > 0.1 * rest && r1 > 0) back = [after[i - 1][0] + (after[i][0] - after[i - 1][0]) * Math.log(r0 / (0.1 * rest)) / Math.log(r0 / r1)];
+      }
+      const frames = after.length / ((after[after.length - 1][0] - after[0][0]) / 1000);
+      const zoom = Math.tan(36 * Math.PI / 180) / Math.tan(g.fov * Math.PI / 360);
+      console.log(`KICK ${g.carried[0]}: the view climbs ${(peak - b).toFixed(4)} rad at once, ${(end - b).toFixed(4)} rad stays; the rest back to a tenth in ${back ? ((back[0] - t) / 1000).toFixed(3) : '?'} s (${frames.toFixed(0)} frames a second); down the sights ${g.fov.toFixed(1)} degrees, ${zoom.toFixed(2)} times, the scope ${g.scope}`);
+      await page.evaluate(() => { window.__play.swap(); });
+    }
+  }
+  if (what === 'cost') {
+    // cost <port> <out dir>: when the city's light was baked (from the page's start), its lights
+    // and triangles, the things in the world; and what a frame draws from set views
+    await page.waitForFunction(() => window.__play.baked, null, { timeout: 120000 });
+    const baked = await page.evaluate(() => performance.now());
+    const info = await page.evaluate(() => ({ lights: window.__play.lights, tris: window.__play.triangles, objs: window.__play.objs() }));
+    console.log(`COST baked by ${(baked / 1000).toFixed(1)} s; ${info.lights} lights, the city ${info.tris} triangles, ${info.objs} things`);
+    const views = { line: [146.1, 1.72, 73, 246, 1.5, 73], above: [118, 45, 30, 200, 0, 85], hall: [143.5, 1.7, 103, 176, 1.4, 103], town: [-39, 1.7, -26, 140, 1.5, 80] };
+    for (const [name, c] of Object.entries(views)) {
+      await page.evaluate((c) => window.__play.cam(c), c);
+      await sleep(1500);
+      const r = [];
+      for (let i = 0; i < 8; i++) { await sleep(120); r.push(await page.evaluate(() => window.__play.render())); }
+      await page.screenshot({ path: path.join(outDir, 'cost-' + name + '.png') });
+      console.log(`COST ${name}: ${Math.min(...r.map((q) => q.calls))} to ${Math.max(...r.map((q) => q.calls))} draw calls, ${Math.min(...r.map((q) => q.triangles))} to ${Math.max(...r.map((q) => q.triangles))} triangles`);
+    }
+  }
+  if (what === 'fire') {
+    // fire <port> <out dir> <name> <yaw> <pitch> [aim] [swaps]: a picture at the shot, and one
+    // in the middle of the R after it (the shotgun's pump)
+    const [name, yawS, pitchS, aimS, swapS] = process.argv.slice(5);
+    await page.evaluate(([y, p, a, sw]) => { window.__play.setYaw(y); window.__play.look(p); window.__play.aim(a); for (let i = 0; i < sw; i++) window.__play.swap(); }, [Number(yawS), Number(pitchS), aimS === 'aim', Number(swapS || 0)]);
+    await sleep(2500);
+    await page.evaluate(([y, p]) => { window.__play.setYaw(y); window.__play.look(p); }, [Number(yawS), Number(pitchS)]);
+    await sleep(800);
+    await click();
+    await page.screenshot({ path: path.join(outDir, name + '-shot.png') });
+    await sleep(500);
+    await page.evaluate(() => window.__play.reload());
+    await sleep(260);
+    await page.screenshot({ path: path.join(outDir, name + '-r.png') });
+    await sleep(1500);
+    const evs = await page.evaluate(() => window.__got.map((g) => g.e.k));
+    const n = {}; for (const k of evs) n[k] = (n[k] || 0) + 1;
+    console.log(`FIRE ${name}: events ${JSON.stringify(n)}; in hand ${JSON.stringify(await page.evaluate(() => window.__play.guns()))}`);
+  }
+  if (what === 'env') {
+    // env <port> <out dir>: the sounds of working the guns, made offline: the level each 5 ms,
+    // where it peaks (ms from its start, its share of the loudest), from when to when it is
+    // above a hundredth of its loudest
+    for (const [name, secs, arg] of [['pump', 1.2, true], ['loaded', 0.4], ['bolt', 1.1, true], ['shotgun', 2.2, 1], ['rifle', 2.4, 1]]) {
+      const e = await page.evaluate(([n, s, a]) => window.__envelope(n, s, a), [name, secs, arg]);
+      console.log(`ENV ${name}: peaks ${JSON.stringify(e.peaks)}; heard from ${e.from} to ${e.to} ms; loudest ${e.top}`);
+    }
+  }
+  if (what === 'anim') {
+    // anim <port> <out dir> <name> <swaps>: the gun in hand at points of its working (the
+    // shotgun's pump and a shell going in; the rifle's bolt), pictures
+    const [name, swapS] = process.argv.slice(5);
+    await page.evaluate(() => { window.__play.setYaw(-Math.PI / 2); window.__play.look(-0.05); });
+    for (let i = 0; i < Number(swapS || 0); i++) { await page.evaluate(() => window.__play.swap()); await sleep(800); }
+    await sleep(1500);
+    for (const q of [0.1, 0.38, 0.6, 0.85]) {
+      await page.evaluate((q) => { window.__animQ = q; }, q);
+      await sleep(400);
+      await page.screenshot({ path: path.join(outDir, `${name}-${q}.png`), clip: { x: 320, y: 240, width: 960, height: 480 } });
+    }
+    await page.evaluate(() => { window.__animQ = null; });
+    if (name === 'shotgun') {
+      await page.evaluate(() => { window.__loadQ = 0.5; });
+      await sleep(400);
+      await page.screenshot({ path: path.join(outDir, `${name}-load.png`), clip: { x: 640, y: 300, width: 640, height: 420 } });
+      await page.evaluate(() => { window.__loadQ = null; });
+    }
+  }
+  if (what === 'lane') {
+    // lane <port> <out dir> <shots>: from where you stand, a round at the nearest paper's
+    // middle each time (and one aside), then the paper and the board above you
+    const n = Number(process.argv[5] || 5);
+    const aimAt = async (at) => page.evaluate((at) => { const c = window.__play.camPos(); const dx = at[0] - c[0], dy = at[1] - c[1], dz = at[2] - c[2]; window.__play.setYaw(Math.atan2(-dx, -dz)); window.__play.look(Math.atan2(dy, Math.hypot(dx, dz))); }, at);
+    const paper = await page.evaluate(() => window.__paperNear());
+    await page.evaluate(() => window.__play.aim(true));
+    for (let i = 0; i < n; i++) {
+      const off = i === n - 1 ? 0.12 : (i % 2 ? 0.03 : -0.03);
+      await aimAt([paper[0], paper[1] + off, paper[2] + (i % 3 - 1) * 0.02]);
+      await sleep(500);
+      await click();
+      await sleep(400);
+    }
+    await sleep(800);
+    await aimAt(paper);
+    await sleep(600);
+    await page.screenshot({ path: path.join(outDir, 'paper.png') });
+    // (the paper close, from a metre before it)
+    await page.evaluate((p) => window.__play.cam([p[0] - 1.0, p[1], p[2], p[0], p[1], p[2]]), paper);
+    await sleep(500);
+    await page.screenshot({ path: path.join(outDir, 'paper-close.png'), clip: { x: 340, y: 60, width: 600, height: 600 } });
+    await page.evaluate(() => window.__play.cam(null));
+    const b = await page.evaluate(() => window.__boards);
+    console.log(`LANE boards: ${JSON.stringify(Object.values(b).filter((q) => q.shots > 0))}`);
+    await page.evaluate(() => { window.__play.aim(false); window.__play.look(0.55); });
+    await sleep(900);
+    await page.screenshot({ path: path.join(outDir, 'board.png') });
+  }
+  if (what === 'look') {
+    // look <port> <out dir> <name> <yaw> <pitch> [aim] [swaps]: a picture, and what the frame drew
+    const [name, yawS, pitchS, aimS, swapS] = process.argv.slice(5);
+    await page.evaluate(([y, p, a, sw]) => { window.__play.setYaw(y); window.__play.look(p); window.__play.aim(a); for (let i = 0; i < sw; i++) window.__play.swap(); }, [Number(yawS), Number(pitchS), aimS === 'aim', Number(swapS || 0)]);
+    await sleep(2500);
+    await page.evaluate(([y, p]) => { window.__play.setYaw(y); window.__play.look(p); }, [Number(yawS), Number(pitchS)]);
+    await sleep(800);
+    await page.screenshot({ path: path.join(outDir, name + '.png') });
+    const info = await page.evaluate(() => ({ r: window.__play.render(), lights: window.__play.lights, tris: window.__play.triangles, g: window.__play.guns() }));
+    console.log(`LOOK ${name}: ${info.r.calls} draw calls, ${info.r.triangles} triangles drawn; the city ${info.tris} triangles, ${info.lights} lights; in hand ${JSON.stringify(info.g)}`);
+  }
+  await browser.close();
+})();

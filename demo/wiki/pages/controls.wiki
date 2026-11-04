@@ -1,0 +1,35 @@
+title: Controls
+nav: Controls
+order: 80
+summary: The keys on foot, in a car and on the bike, with each tool, as the game page has them.
+
+The game is played in a desktop browser with a keyboard and mouse; "keyboard and mouse over the tailnet; phone controls next" [D-16]. Click to play; "Esc frees the mouse · H shows the help" [file:crates/play/web/index.html].
+
+## What the game itself shows
+
+Read from the game page as it is now, so this part is never out of date:
+
+{{game-help}}
+
+## On foot
+
+- **Moving.** WASD walk, Shift runs, Space jumps. "Bunny hopping (Quake and Half-Life, as gmgof had it)" [D-26]: hold Space to hop the tick you land, and strafe with the view turning to gain speed; "In the air the rule is now Quake's, uncapped, gmgof's default" [D-29], up to "The ceiling three times the running pace, 24 m/s." [D-29] "The strafe trainer (gmgof's D-106): a bar ±120 degrees about where you are going" [D-29], and "The strafe trainer shows only from 8 m/s" [D-30].
+- **Jumping.** "you fall as Quake's players do (20 m/s², JUMP 6.8 m/s)" [D-28]. Beside a wall a jump goes higher and away [D-59].
+- **Use.** "E uses: gets you in and out, picks up, the terminal, a placard" [file:crates/play/web/index.html], since the owner said "i don't like the F key, i want to use E for use" [file:crates/play/web/index.html]. "I is the inventory" [file:crates/play/web/index.html].
+- **Tools.** The number keys and Q pick a tool; the left button grabs, cuts or fires, the right throws, charges or aims down the sights. With a gun, R reloads (the shotgun: pumps). Each tool's own keys are in the list above and on [[weapons]].
+
+## Driving
+
+- **Gas and brake.** "W is the gas and S the brake, whatever the gear." [D-42]
+- **Gears.** "The paddles (R or the left button up, C or the right button down) are the only way between gears." [D-42] "You are in first as you get in; one down is neutral, a second is reverse (taken below 2 m/s); the motorbike stops at neutral." [D-42] In neutral W only revs. A gear down goes in at any revs and brakes; held on the red line too long, the engine blows [D-47] [D-49]. The cyber truck has no gears: "left click or R drive, right click or C reverse (stopped)" [file:crates/play/web/index.html].
+- **Steering.** By default the mouse steers: "the mouse steers (M: keys)" [file:crates/play/web/index.html]; press M for "A D steer, the mouse looks (M: mouse steers)" [file:crates/play/web/index.html]. "Mouse steering stays tied to the mouse: it does not drift back to the middle." [D-22]
+- **More.** "Space hand brake" [file:crates/play/web/index.html]; in the police car, "L siren" [file:crates/play/web/index.html].
+- **Getting out.** E, as getting in. The help line shown while driving reads "E get out" [file:crates/play/web/index.html]; the page listens for E: "if (e.code === 'KeyE') acts++;" [file:crates/play/web/index.html].
+
+## Anywhere
+
+- **The help and the readouts.** "The overlay on by default (the keys, the readouts; H hides it)." [D-29]
+- **A new build.** When a new release is up the page says "A new build is up · press N to switch" [D-33].
+- **The colours.** Shift with a number key: "the colour treatments (a test of looks, D-15), now with Shift: the numbers pick tools" [file:crates/play/web/index.html]. See [[settings]].
+
+{{decisions D-16 D-22 D-26 D-28 D-29 D-33 D-42 D-47 D-49 D-59}}

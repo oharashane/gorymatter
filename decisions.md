@@ -2672,6 +2672,178 @@ it should jump even higher (but away from the wall somewhat)".
 - **Not yet.** A limit on climbing between two walls (above: the owner's call). Jumping off
   things that move.
 
+## D-60 — The beam jeeps hold their line at speed: hubs braced square, every car's rear grip and brakes, a road tyre's grip across; the trucks sit lower (2026-11-03)
+
+The owner: "also it seems like driving cars, at least the jeep 4, maybe others, seem to fish
+tail a lot when getting fast"; then: "cyberstruck and duallie need lower centers of gravity."
+
+- **How it was measured** (play's `tests/fishtail.rs`; the measures are `--ignored`, one test
+  runs with the rest). Each car alone on a pad 3 km square of the town's ground (friction 0.9),
+  driven through player 0's keys as the page sends them: W whole or nothing, A and D -1, 0 or
+  +1 through D-22's ramp and fade, a paddle up at 90% of the red line. From its speed, W held:
+  straight 5 s; D tapped 0.1 or 0.25 s; a lane change, D then A, 0.25 s each or 0.5 s each; D
+  held 3 s; D held with W let go, or with S pressed, 1.5 s in. At 60, 100 and 90% of its top
+  (the sedan 140, the police car 170, the bike 175, the cyber truck 165, the v4 jeep 135 before
+  and 145 after, the v3 135 and 140; the jeep v1 and the dually top out near 108). Read each
+  tick: its yaw rate (a beam car's from its points' angular momentum about their middle: its
+  frame's four points shiver), its body slip (its travel against its nose, counted above 20
+  km/h), and after the keys let go its swings (the yaw rate's peaks past 2 deg/s, counted each
+  time they change side), its overshoot (the yaw rate past straight, a share of the most), the
+  seconds until it stays under 2 deg/s and 1° of slip ("settles"), and spun (slip past 45°).
+- **Who fishtails** (before, at 100 km/h; slip, and the seconds it took to settle):
+
+  | at 100 km/h | D 0.25 s | lane change 0.5 + 0.5 s | D held 3 s | W let go in the turn | S in the turn |
+  |---|---|---|---|---|---|
+  | sedan | 1.2°, 0.35 s | 1.4°, 0.35 s | 1.0° | 1.0° | 6.8° |
+  | police car | 1.7°, 0.42 s | 2.0°, 0.40 s | 1.5° | 1.3° | 6.3° |
+  | jeep v1 | 1.8°, 0.28 s | 2.1°, 0.28 s | 1.8° | 1.4° | 5.8° |
+  | dually | 0.7°, 0.32 s | 1.2°, 0.33 s | 0.7° | 1.3° | 13.8° |
+  | cyber truck | 0.8°, 0.27 s | 1.1°, 0.28 s | 0.9° | 1.2° | 4.8° |
+  | motorbike | 0.3°, 0.25 s | 0.3°, 0.27 s | 3.9° | 1.7° | 60.8°, down |
+  | jeep v3 (beams) | 18.6°, not in 5 s | 22.6°, not in 5 s | 70.1°, spun | 70.8°, spun | 70.4°, spun |
+  | jeep v4 (beams) | 15.7°, not in 5 s | 22.7°, not in 5 s | 40.5° | 56.2°, spun | 65.2°, spun |
+
+  The Jolt cars do not fishtail: no swing in any case at any speed but one (the police car's
+  quick lane change at 170, one swing, 0.90 s), every other settled within 0.50 s. The bike's
+  "spun" is braking hard leaned over, at 100 and 175, laying it down (D-14's bike is tippable).
+  Both beam jeeps do, from low speeds: the v4 after a 0.25 s tap at 30 km/h slid 3.9° and took
+  1.23 s; from 40 km/h a 0.5 s lane change left it turning past 5 s (13.4°), and from 80 km/h a
+  0.25 s tap did (12.2°). The v3, from 40 km/h a tap (7.6°).
+- **Cause 1: the hubs stood toed 5°** (the bug). A beam jeep's axle is a block of six points:
+  each hub's outer and inner point, all four on one line, and two in the middle (`da` low and
+  ahead, `db` high and behind). An outer hub point hangs on beams nearly along their length, so
+  its tyre's load moved it: standing, the v4's front outer points rose 25.8 mm and swung 25.7
+  mm forward against their inner, the rear 17.0 mm up and 22.4 mm back. Its wheels stood toed:
+  the front in 5.38° and 5.33°, the rear out 4.79° and 4.81° (the v3 4.78, 4.72 in, 4.32, 4.30
+  out); at 100 km/h 5.82 and 5.79 in, 4.01 and 3.96 out. On a straight line all four scrubbed
+  at 4 to 6° of slip; in a turn, loading the outer wheels, the toe steered it further in, and
+  it held a turn by itself: after a 0.25 s tap at 100 km/h it went on turning, 12 to 28 deg/s
+  at 9 to 16° of slip, from 1 s on to the end of the 5.25 s watched. Now each hub is
+  braced (`Builder::brace_axle`): a point 0.16 m ahead of (behind, at the rear) and one 0.14 m
+  under the middle of its two, a block with them, and the axle's points off its line a block of
+  their own (the middle's two alone, nearly opposite across the line, swung about 22° about it
+  once the hubs were braced). The new points' mass comes from the outer hub point (10 kg a hub
+  on the v4, 8 on the v3), and 5 kg goes from `da` to `db`, whose beams the solver softened.
+  Toe now: the v4 standing 0.19, 0.19, 0.14, 0.11°, driving up to 160 km/h 0.53° at most; the v3
+  0.16, 0.19, 0.08, 0.11°, driving 0.45° at most. A gmat test
+  holds every wheel within a degree standing and after 8 s of full throttle.
+- **Cause 2: matched axles, and none of D-26.** A beam tyre's grip is a share of its load on
+  one curve front and rear (the v4 standing on 4,095 N a front wheel and 2,387 a rear), so its
+  axles grip in proportion to what they carry: neither end lets go first. Every Jolt car's rear
+  tyres grip across 1.25 times their front's and its rear brakes are half its front's (D-26,
+  through `tune`); the beam cars never had either, and braking in a turn locked their rears
+  first. The game now sets both on a beam car as it builds one (`build_beam`: `Wheel::across`
+  1.25 on its rear wheels, a friction ellipse; `Drivetrain::rear_brake` 0.5).
+- **Cause 3: the tyre slipped across twice as far as a road tyre's.** It made 0.71 of its grip
+  across at a slip of 0.12 of its speed (`CORNER`), a cornering stiffness of 8.3 times its load
+  a radian; 0.06 makes it 16.7, a road tyre's. In a held turn at 100 km/h the v4's body slip was
+  9.4° on 0.12 and 4.0° on 0.06 (with causes 1 and 2 fixed).
+- **Fixes compared** on the v4 (each line measured; those marked * with switches since taken
+  out, the rear grip there on both ways, not across alone, and the bracing as first built):
+
+  | v4 jeep | 100 km/h: D 0.25 s (slip, overshoot, settles) | D held | W let go in it | 145: D 0.25 s | D held | W let go |
+  |---|---|---|---|---|---|---|
+  | as it was | 15.7°, 0%, not in 5 s | 40.5° | 56.2°, spun | 23.7°, not in 5 s (at 145*) | 48.6°, spun* | 67.3°, spun* |
+  | hubs braced* | 10.3°, 15%, 2.45 s | 32.8° | 52.9°, spun | 14.5°, 26%, 3.18 s | 41.3° | 64.4°, spun |
+  | and D-26's rear grip and brakes* | 5.9°, 22%, 1.48 s | 9.4° | 8.0° | 7.0°, 41%, 2.15 s | 10.9° | 9.5° |
+  | and the tyre at 0.06* | 3.6°, 13%, 1.05 s | 4.0° | 4.6° | 4.7°, 34%, 1.53 s | 5.4° | 5.9° |
+  | the same, the tyre at 0.08* | 4.6°, 17%, 1.52 s | 5.8° | 6.3° | 5.9°, 39%, 1.77 s | 7.5° | 7.5° |
+  | and no 0.2 s steering ease of its own* | 3.7°, 20%, 0.87 s | 4.3° | 4.8° | 4.6°, 37%, 1.50 s | 6.0° | 5.9° |
+  | and its springs' damping doubled* | 3.6°, 15%, 1.78 s | 4.1° | 4.7° | 4.9°, 41%, 1.70 s | 5.6° | 5.8° |
+  | (the axles' own turn ignored, a diagnosis)* | 4.8°, 3%, 0.92 s | 5.4° | 5.3° | 6.1°, 20%, 1.35 s | 7.0° | 6.6° |
+  | **shipped**: braced, D-26, 0.06 | 3.6°, 12%, 1.40 s | 4.1° | 4.8° | 4.9°, 35%, 2.03 s | 5.6° | 6.0° |
+
+  Not shipped: taking out the beam car's own steering ease (on top of D-22's ramp: the lane
+  change at 145 slid 18.3° without it, 13.9° with), the damping (no gain) and 0.08 (more slip).
+  No driver aid was needed or built.
+- **After** (the beam jeeps; before → after):
+
+  | | 60 km/h | 100 km/h | near the top |
+  |---|---|---|---|
+  | v4, D 0.25 s | 8.4°, 2.13 s → 1.8°, 0.87 s | 15.7°, not in 5 s → 3.6°, 1.40 s (2 swings) | 22.7°, not in 5 s → 4.9°, 2.03 s (3) |
+  | v4, lane change 0.5 + 0.5 s | 17.2°, not in 5 s → 2.7°, 4.05 s | 22.7° → 7.7°, 3.02 s (3) | 32.6° → 14.7°, 2.28 s (2) |
+  | v4, D held 3 s | 32.4° → 2.2° | 40.5° → 4.1° | 48.0°, spun → 5.6° |
+  | v4, W let go / S in the turn | 39.9° / 53.0°, spun → 3.3° / 2.9° | 56.2°, spun / 65.2°, spun → 4.8° / 2.3° | 66.1° / 72.2°, spun → 6.0° / 2.6° |
+  | v3, D 0.25 s | 10.2°, not in 5 s → 1.1°, 0.98 s | 18.6° → 2.8°, 4.93 s (5) | 25.1° → 3.9°, 2.45 s (4) |
+  | v3, lane change 0.5 + 0.5 s | 17.6° → 1.5°, 2.63 s (2) | 22.6° → 6.4°, 3.72 s (7) | 30.1° → 12.5°, not in 5 s (9) |
+  | v3, D held 3 s | 55.6°, spun → 1.4° | 70.1°, spun → 3.1° | 75.8°, spun → 4.4° |
+  | v3, W let go / S in the turn | 58.0° / 57.4°, spun → 3.8° / 2.7° | 70.8° / 70.4°, spun → 4.7° / 2.1° | 76.2° / 72.4°, spun → 5.7° / 2.6° |
+
+  Their tops went up with the scrub gone: the v4 147.9 → 161.5 km/h, the v3 152.5 → 157.1. The
+  Jolt cars drive exactly as they did (every number of the sedan's, the police car's, the jeep
+  v1's and the bike's tables the same; the dually's and the cyber truck's moved only with their
+  centres of mass, below). In play's own tests: the v4 down a gear in a turn (`DOWN IN A TURN`)
+  slid 38.3° and 48.0° before, 2.9° and 2.9° now; 1.5 s of W in first 29.0 → 30.9 km/h; the mesa's
+  face 8.8 → 8.6 s; out of the mud hole 12.1 → 11.8 s. gmat's v4: full left from 30 km/h for 3 s
+  turned 178° → 169°; 10 s of full throttle 89 → 99 km/h; into a wall at 30, 50, 70, 90 km/h the
+  nose 0.15, 0.40, 0.46, 0.60 → 0.16, 0.41, 0.46, 0.59 m shorter, its engine at 70 63% → 75%;
+  40% offset at 50, the left of its nose 0.65 → 0.45 m back; 169 points and 795 beams → 177 and
+  839. The v3: full left 145° → 169°, rolled 7.1° → 4.0°; into a wall at 50 0.52 → 0.44 m, at 70
+  14 → 11 beams torn, at 90 16 → 10; two head on at 50, engines at 2% and 19% → 75% and 79%; 159
+  points and 718 beams → 167 and 762.
+- **Low speed is not dulled.** The turning radius on full lock at about 10 km/h: the v4 5.24 →
+  4.53 m, the v3 4.17 → 4.39 m. A slalom at 30 km/h held by the gas (D and A 0.6 s each, five
+  times): the v4 swung across 30.31 → 27.32 m, its most yaw 58.1 → 56.4 deg/s, its most slip
+  6.9 → 3.8°; the v3 30.92 → 27.07 m, 58.8 → 55.3 deg/s, 7.7 → 4.2°.
+- **The trucks sit lower.** Measured standing (no one in), the centre of mass of the chassis
+  and every piece on it: the dually 0.809 m up, its widest track (the outer duals) over twice
+  that 1.32; the cyber truck 0.565 m, 1.55 (the sedan 0.253 m, 2.92; the jeep v1 0.448 m,
+  1.47). Jolt's wheels weigh nothing, so a truck's axles, wheels and (the cyber's) motors are in
+  its chassis's mass, and a battery pack in the floor and axles hung under a lifted frame put
+  that low; the files now say so: the dually's chassis 0.1 m lower (`[0, -0.1, 0.2]`), the cyber
+  truck's 0.1 m (`0.65`).
+
+  | | dually before → after | cyber truck before → after |
+  |---|---|---|
+  | centre of mass up, standing | 0.809 → 0.761 m | 0.565 → 0.475 m |
+  | its widest track over twice that | 1.32 → 1.41 | 1.55 → 1.84 |
+  | tilt table (gravity turned 0.5°/s on ground of friction 4): uphill wheels off, over | 50.2°, 50.7° → 51.1°, 51.6° | 57.6°, 58.2° → 61.0°, 61.6° |
+  | sliding sideways into the town's 15 cm kerb, the slowest of 2 to 12 m/s that rolls it | 10 → 9 m/s | 12 m/s → none |
+  | held at 60 / 90 km/h, the wheel wound to full over 8 s: most g, a wheel off | 1.01 / 1.02 g, none → 1.00 / 1.02 g, none | 1.00 / 1.01 g, none → 1.00 / 1.01 g, none |
+  | lane change 0.5 + 0.5 s at 60 / 90 km/h | 0.95 / 0.99 g, none → 0.94 / 0.99 g, none | 1.10 / 1.01 g, none → 1.09 / 1.03 g, none |
+  | D-53's plow street at 30 to 50 km/h by 2 (11 speeds, the town as master has it now): cleared, carried a car, climbed something, killed its driver, stopped dead | 2, 1, 3, 1, 4 → 2, 2, 2, 2, 3 | |
+  | 0 to 100 km/h, top (D-52, D-53) | 20.37 s, 107.5 km/h → 20.37 s, 107.6 | 4.57 s, 182.2 km/h → 4.55 s, 182.1 |
+
+  Neither rolls in a turn on the town's ground: its tyres give out near 1 g first, and its body
+  leans 0.2° at most there (Jolt holds a car nearly flat on its springs, and one goes over as a
+  block, at the tilt table's angle). On the tilt table both creep sideways on their tyres (0.5
+  m by 7.5° the dually, 14.2° the cyber truck). The kerb roll at 9 m/s against 10 is no better.
+- **The plow's street is chaos, one speed one draw.** "Cleared" is every car off to a side
+  (D-53); "carried", a car still on the plow at the end; "climbed", a wheel on a car, a
+  barrel, a crate or something else; "stopped dead", under 2 km/h. Merging master (its lamp
+  posts that break, among the rest) turned D-53's 40 km/h clearance, as it was, into its
+  driver killed. Swept 30 to 50 km/h by 2 after the merge: as it was, cleared at 42 and 50; at
+  -0.1 (shipped), at 40 and 50, the driver killed at 34 and 42 (at 40 as it was); at -0.2
+  (0.709 m up: tilt table 54.1°, no kerb roll up to 12 m/s), cleared at none of the 11 and
+  climbed at 4. Lower than -0.1 the plow, pushing nearer and above its centre of mass, lifts
+  the nose: before the merge, at 40 km/h, -0.2 pitched 2.5° against 1.4° and a front
+  wheel climbed a sedan; -0.15, -0.25 and -0.3 stopped dead against the cars there; -0.18
+  cleared 40 and stopped at 50. D-53's single street test at 40 km/h passes at -0.1 (cleared,
+  4 of 4, 28.4 km/h at its least) and as it was would fail (its driver killed): a draw either
+  way. (play's `plow_options` takes `com` to try another centre of mass.) The wand's line test
+  (`a_thing_too_heavy_to_lift_catches_the_line`) pressed at the dually's centre of mass, now
+  under its frame's box, and missed it: it presses at that point kept within the box, and its
+  line takes (11.48 m long, your share 0.981).
+- **The old handling** is `GMAT_OLD_HANDLING=1` (read as each beam car is built: hubs unbraced,
+  the tyre at 0.12, and no rear grip or brakes from the game).
+- **For the owner to feel**: the v4 and the v3 at speed (taps, lane changes, lifting or braking
+  in a turn): they now turn in, hold the turn and come back; the v4 a little tighter at a walk,
+  the v3 a little wider; both faster at the top. The trucks a little harder to tip, on slopes
+  and kerbs more than on the road; whether the dually's 0.1 is enough, or its plow is worth
+  less; the plow itself, which clears its street at 2 of 11 speeds from 30 to 50 km/h.
+- **Not yet.** A weave at speed remains, most in the v3: after a tap at 100 km/h the v4 swings
+  twice and settles in 1.40 s, the v3 five times in 4.93 s, small (overshoot 12% and 15%); at
+  140 km/h 33% and 44%. It is roll steer: each axle turns 0.2 to 0.3° for each degree its body
+  rolls (a tap at 145 km/h rolled the v4 2.8° with its axles turned 0.54° and 0.64°; at 140
+  the v3 4.4°, 1.21° and 1.30°), from the links' geometry, and the roll lags the turn. Ignoring the axles' turn (a diagnosis) took the
+  overshoot at 145 from 34% to 20%; the springs twice as stiff (a diagnosis) took a tap at 140
+  from 33% and 3 swings to 20% and 1 (the v4), 44% and 4 to 24% and 1 (the v3). An anti-roll bar
+  (the beam solver has none) or links that steer less with roll would do it without a harder
+  ride, but a bar takes from the axles' travel off road: for the owner. The sedan stands on its
+  bump stops (its four suspensions at their shortest, 0.080 m, at 60 km/h straight and through
+  a turn): Jolt springs a wheel for the chassis's own mass (D-53), its floor's 760 kg of its
+  1,207.
+
 ## D-61 — A zombie or a spider stuck 30 s while it hunts dies, whatever legs it has; idle, it lives (2026-11-03)
 
 The owner, asked about the spider that cannot stand on what D-57 leaves it: "let's make it so
@@ -2758,6 +2930,524 @@ hunting but motionless".
   kills it); counting progress toward you rather than ground covered; the rule for anything but
   zombies and spiders.
 
+## D-62 — The wand holds what it cannot lift as far as its strength goes: a truck rights, it does not fly (2026-11-03)
+
+The owner: "i think the gravity wand decision of "are you the anchor or is the target the
+anchor" needs a middleground. its a little annoying when a cybertruck tips over and you cant
+upright it. im not sure what that middleground should be though? picking up light things
+shouldn't move you. attaching to a wall/floor shouldn't move the world, but maybe for cars there
+should be a little bit of moving each other? in relation to the weights? i want to be able to
+upright the cybertruck without picking it up and launching it, so maybe it just feels heavy?"
+On the first build: "picking up the spider isn't a big deal, but it should feel heavy then".
+
+- **The rule** (`grapple::hold_heavy`). A press of the wand at a thing that moves and weighs
+  more than its 1,500 kg lift (the dually 4,059 kg, the cyber truck 3,100, the spider 2,000)
+  holds it as a light thing is held: the point it caught is pulled toward where the wand wants
+  it, the wheel reels that (0.6 m a notch), the button lets go; a right click lets go without a
+  fling and G does not put it away. Up and down the wand works on it with its own strength, as
+  it lifts anything: a damped spring as stiff whatever the thing weighs (40 kN a metre,
+  `HEFT_SPRING`, 0.7 of critically damped), at most 20 kN (`BEAM_FORCE`, the strength it
+  already holds light things with), the thing's weight not carried first: the heavier it is,
+  the slower it follows and the lower it hangs, and a truck never rises whole, only the edge it
+  is held by. Sideways the wand has nothing to push from but you: your speed and the point's
+  against each other are taken 0.35 of the way a tick toward what the gap asks, the impulse
+  shared by your masses, on the thing at the point and the other way on you, so holding it
+  slows your walk by itself. A further slowing as its weight nears the wand's whole strength
+  (`HEFT_PACE`, `Game::heft`) is there and set to none: at half it pinned you holding the spider
+  (0.06 m/s to the side). Light things and the line on the world are as they were. On a heavy thing it is the hold, not D-56's line: the hold lifts an edge and drags
+  you as the line did; a rope or a rod from your hand cannot lift an edge. The feet slide (D-58)
+  goes with the hold, now 1.2 of your weight (`SLIDE`, was 0.5): more than a body sliding on a
+  road, for the slow-down the owner asked ("maybe 5-10%").
+- **Why the lift is the wand's own.** Its reaction on you would be up to 20 kN on your 80 kg:
+  standing, the ground takes it when you lift, but pushing a thing down, or lifting it in the
+  air, would throw you. So lifting stays the wand's, as it is for every light thing; only the
+  sideways pull is shared, and that never took you off your feet below (on the ground 99.7% of
+  each righting from the side at worst, 98.6% from upside down).
+- **How it feels in the hand** (6 m off, held at its middle, the view raised 0.35 rad over 0.5
+  s: the held point's rise at 0.5 s and 1 s, when it came within 10% of the rise asked, how far
+  under where the wand wants it it hangs after 3 s; then your pace walking 2 s to the side,
+  back, pulling it after you, and ahead):
+
+  | | rise at 0.5 s; 1 s | within 10% at | hangs under | your pace: side, back, ahead |
+  |---|---|---|---|---|
+  | a crate (light) | 1.53 m; 1.94 m | 0.60 s | 0.00 m | 4.5 m/s each |
+  | the sedan, 1,207 kg (light) | 0.96 m; 1.79 m | 0.73 s | 0.02 m | 4.5 m/s each |
+  | the v4 jeep, 1,322 kg (light) | 1.20 m; 1.69 m | 0.67 s | 0.10 m | 4.5 m/s each |
+  | the spider, 2,000 kg: first build | 0.85 m; 1.88 m | 0.85 s | 0.02 m | 1.94 m/s to the side |
+  | the spider now | 0.52 m; 1.42 m | not in 3 s | 0.29 m | 0.50, 1.27, 2.40 m/s |
+
+  The three light ones measured the same before and after, figure for figure. Held by its body
+  with the view raised 0.4 rad a second for 1.5 s, the spider's body rose at most 3.69 m (4.14
+  on the first build): the wand still lifts it whole, slowly.
+- **Righting** (the open spot south of the car lot; laid down rolled, you 4 m off its high
+  side, a press at its side, the view raised 0.4 rad a second for 1.5 s, held 4.5 s, let go):
+
+  | | the cyber truck | the dually |
+  |---|---|---|
+  | on its side, held 0.9 up its side: stood at; its up 2 s after letting go | 1.93 s; 1.00 | 2.43 s; 0.95 |
+  | the same: its middle rose at most; its fastest turn | 0.05 m; 74°/s | 0.15 m; 108°/s |
+  | the same, you: fastest; went toward it | 3.6 m/s; 4.04 m | 9.8 m/s; 4.84 m |
+  | upside down, held 0.5, 0.75 or 0.95 up its side | each: the first lift rolls it onto its side (its middle 0.28 m up at most, at most 146°/s), the second stands it (at 1.70, 1.87, 1.90 s) | held 0.5 or 0.75 up: stood in one lift (4.02, 4.60 s; 0.35 m up at most, 120°/s); held 0.95: onto its side, then stood in a second lift (2.17 s) |
+
+  Laid upside down, the dually lost 5 pieces first (the cyber truck none). Nothing flew. With
+  the stiffer hold first built, both stood from their side sooner (1.45 and 1.53 s) and the
+  dually upside down stood only when held halfway up; at 14.7 kN (1,500 kg held up, the strength
+  proposed) instead of 20, on that first build, the cyber truck upside down did not move at
+  any of the three holds: 20 kN is kept.
+- **Moving each other.** The dually in neutral, no brake, held by its tail and 10 notches
+  reeled in: it rolled 0.646 m toward you in 3 s (0.000 left alone), you went 5.55 m toward
+  it, at most 9.58 m/s (on D-56's line: 1.278 m and 5.53 m).
+- **Driving off with you holding on** (D-56's floor 300 m up, you 6 m behind its tail,
+  standing):
+
+  | | alone | you holding its tail |
+  |---|---|---|
+  | the dually to 60 km/h | 5.0 s | 6.4 s |
+  | the dually to 100 km/h: at most | 96.3 km/h | 90.4 km/h (6.1% under) |
+  | the cyber truck to 60 | 2.4 s | 2.7 s |
+  | the cyber truck to 100 | 4.7 s, 101.0 at most | 5.4 s, 100.1 at most (0.9% under; running after it 5.1 s, the press in the air 5.4 s) |
+
+  The wand held in every run, you on the ground (99 to 100% of the time it moved), the point
+  at most 0.42 to 0.61 m from where the wand wanted it (2.92 m with the press in the air). The
+  feet slide was tuned on the dually: at 0.5, 1.0, 1.2, 1.3 and 1.5 of your weight it topped
+  out at 95.6, 93.0, 90.4, 89.1 and 86.6 km/h. The cyber truck hardly feels it (100.4, 100.3,
+  100.1 at 0.8 to 1.2, and 98.5 at 3.5, where the dually made 72.0): no one slide gives both
+  trucks the owner's 5 to 10%.
+- **There was no swing.** On the first build I reported you swinging behind a truck at 100 km/h
+  (97.7 km/h against its 86.4): that read the walk's own speed, which already holds what the
+  hold gives you for the coming tick. Your body went at the truck's speed, and the truck at
+  86.4 km/h is 24 m/s, the bunny hop's ceiling (`HOP_TOP`): the walk cut what a held truck gave
+  you to its ceiling, and the hold passed that back, holding both trucks to 86.4 km/h (at most
+  92.3 for the cyber truck and 87.1 for the dually). The ceiling now limits only what the walk
+  itself adds; speed given you is not cut. Measured on your body behind them, the last 4 s of
+  each (the cyber truck and the dually, at 60 and 100): your speed along their way within 0.5
+  km/h of theirs before and after the change, side to side at most 0.01 m before and 0.00
+  after; nothing to damp, and nothing was added to damp it.
+- **Unchanged.** Under the lift, held by the middle of its side 6 m off and the view raised
+  0.35 rad: a parked sedan's point rose 1.827 m and the v4 jeep's 1.786 m, the same before and
+  after. D-50's line tests and the bunny hop print as before.
+- **Let go**: the button, another tool, getting into a car (any hold now lets go then), the
+  truck taken out of the world, the spider put 50 m off (the point too far from where the wand
+  wants it).
+- **For the owner to feel**: how heavy the trucks feel turning over; that where you hold
+  matters; being pulled toward one as it rights (the dually up to 9.8 m/s); the spider
+  following slowly and hanging low, and trudging with it (1.27 m/s pulling it after you, 0.50
+  to the side); a truck slowed by you (the dually 6%, the cyber truck under 1%).
+- **Not yet.** No beam car is over the lift (both are under it), so none is held this way.
+
+## D-63 — One city zombie in ten runs at you when it is close (2026-11-03)
+
+The owner, asked whether any zombie should ever run (D-55): "i think a random 10% city
+zombies should suddenly run at you when they are close."
+
+- **Who runs.** As each city zombie is made or rises, one draw on a stream of the seed's own
+  (`runner_rng`, so every other draw in the game is as it was) makes it a runner one time in
+  ten (`RUNNER_ONE_IN`). Of the first 1,000 city zombies drawn in the towns of seeds 1987, 7
+  and 2026: 119, 95 and 78 runners. No other kind runs: the Quake-style zombie, the strong
+  zombie and the cyborg are never drawn. `PLAY_HORDE` marks one with `*` for a scene.
+- **When.** A runner walks its walk like the rest until whoever it is after is within
+  `RUN_NEAR` = 8 m, then asks its brain for the run (`run-city-zombie-kerb`), which the brain
+  takes over from the stride as it hands over any gait, and snarls once (the page's own
+  snarl; nothing on the HUD). It keeps running while they are within `RUN_FAR` = 14 m and
+  drops back to its walk beyond. Down or getting up, it rises into what it was last asked.
+- **Measured in the town** (a zombie made 20 m up the street from you standing still, six
+  places across it, each of the city zombie's three walks, walking and as a runner; 40 s):
+
+  | walk | walker: s to take hold of you | runner: s | walking m/s | running m/s |
+  |---|---|---|---|---|
+  | 16_15 | 17.6 to 18.6 (5 of 6) | 15.7 to 19.7 (5 of 6) | 1.13 to 1.22 | 1.64 to 2.01 |
+  | 12_01 | 23.5 to 24.2 (4 of 6) | 19.9 to 20.7 (4 of 6) | 0.95 to 0.98 | 1.83 to 1.85 |
+  | 104_02 at reach 1.0 | 21.2 to 23.0 (4 of 6) | 17.6 to 19.1 (4 of 6) | 0.94 to 1.01 | 1.77 to 1.86 |
+
+  Those that did not take hold fell walking, before any charge, at 3 and 6 m across the
+  street (walkers and runners alike; the brain got them up 0 to 2 times in the 40 s). Of 19
+  charges (these and runners from 6 and 10 m) none fell running. From 6 m the 16_15 runner
+  took hold in 16.5 to 16.7 s, from 10 m in 15.1 to 15.7. The stuck rule (D-61) said nothing
+  of any of the 44 (it counts a zombie asked to run as after someone, and one running moves).
+- **The brain's hand-overs** (`brain_trials city-zombie walk=W switches=walk phases=32`: the
+  switch at 32 points of a second, a fall in the 10 s after): walk to run 31, 25 and 26 of 32
+  did not fall (16_15, 12_01, 104_02 at reach 1.0); run to walk 25 of 32 each.
+- **For the owner to feel:** `horde-city-zombie-runner`, a runner on the 16_15 walk breaking
+  into its run 8 m from you.
+- **Not yet:** a runner that falls breaking into its run lies a moment and gets up as any
+  zombie does; the 12_01 and 104_02 walkers fall at that switch more often (7 and 6 in 32) than the
+  16_15 (1). Running is the city zombie's run on every walk.
+
+## D-64 — Every car's lamps: the beam jeeps get theirs on their skin, the spots sit at the lamps (2026-11-03)
+
+The owner: "jeep4 missing headlights!", and "and all cars need headlights."
+
+- **What there was** (play's `every_car_has_its_lamps_and_its_spots_at_them`: the lamps the
+  server sends the page for the lot's one of each, and the page's `HEADLIGHTS` read out of
+  index.html, in the frame each car is posed by; before this change): the jeep, the v2, the
+  motorbike, the cyber truck and the dually had their spots within 0.018 to 0.049 m of a
+  headlamp; the sedan's and the police car's sat 0.126 m off theirs (below and ahead); the v4's
+  0.224 m behind its grille's lamps' place, inside its nose (its frame's middle is 0.25 m behind
+  the build's, so z 1.92 in the frame is 1.67 built, the grille at 1.88); the v3 had no spots;
+  neither beam jeep had a lamp; the dually had no tail lamps. Every Jolt car's lamps were
+  tagged to light while it is driven.
+- **The beam jeeps' lamps** (`gmat::beam::marks`): drawn on their skin and never simulated.
+  Each corner of a lamp is a mark, a point held at a fixed place across one of the body's
+  quads (bilinear in its four points, 12 mm off it along its normal), so a lamp moves, tilts
+  and crumples with the panel it is on; nothing meets the marks and the solver never sees
+  them (its points, beams and faces are as they were; the lamps are their own triangles,
+  `decals`, out of `faces`, which are what meets the world). Two round headlamps (eight
+  sides, 0.17 m across) at the grille's ends and two tail lamps (0.12 by 0.15 m) at the
+  tailgate's top corners, on both the v3 and the v4: 24 marks and 16 triangles a car. The
+  server sends their marks after its points (`BeamBody::drawn_points`), 183 points a
+  snapshot for the v3 and 193 for the v4, and one part per lamp colour (`lamp_head`,
+  `lamp_tail`), so the page draws two more meshes a beam car, unlit (no shadows, no normals
+  recomputed), as a sedan's four lamps are four. Into a wall at 50 km/h (gmat's
+  `the_beam_jeeps_lamps_ride_their_panels`) the v4's grille's corners went back -0.005 to
+  0.173 m and its headlamps 0.072 and 0.067 m; the v3's 0.153 to 0.381 m and 0.347 and
+  0.225 m.
+- **A beam car's lamps light by its object**: the page knows a beam car's lamps by the object
+  it is posed by (its `vehicles` entry's `chassis`), not a slot number, so a Jolt car added
+  after it cannot move which vehicle lights them.
+- **Fixed**: the spots of the sedan and the police car (now 0.028 to 0.029 m from their
+  lamps), the v4 (0.045) and the v3 (new, 0.049), each a few cm ahead of its headlamp's
+  middle; the dually's tail lamps, tall, on its bed sides' back ends (drawn by `dress`). The
+  test now holds every car's spots within 0.1 m of a headlamp and every car to its lamps.
+- **A headlamp torn off takes its spot**: the page lights a car's spot only while one of its
+  headlamps (as drawn, on whatever body carries it) is within 0.35 m of it beyond the lamp's
+  own size. A beam car's never come off.
+- **In the browser** (headless Chromium, the real page, against a test server; walked to
+  each car and got in with F): in the v4, the v3, the sedan and the dually, both headlamps
+  and both tail lamps lit, two spots on, each 0.047, 0.051, 0.050 and 0.030 m from a
+  headlamp's middle as drawn; no other car's lamps lit; in the sedan with one headlamp's
+  place moved 50 m off (as a torn-off lamp's), one spot on. With every driver gone, no car's
+  lamps lit. No page errors.
+- **Not yet**: a torn-off Jolt headlamp still glows while its car is driven (only its spot goes
+  out); a beam car's spots stay fixed in its frame while its nose crumples back under them;
+  four spots in all, as before, so with three cars driven the third's are dark.
+
+## D-65 — The pistol's rounds go where its sights are (2026-11-03)
+
+The owner: "i think the aiming is off on the pistol, the shots seem ti fire quite a bit above
+the hard sights".
+
+- **Measured, before.** Down the sights, standing, level, at the warehouse's north wall (flat,
+  vertical) through the yard's north gate, the view put back on the same point before each round
+  as a player puts the sights back, five rounds at each distance, fired by the page's own mouse
+  events in headless Chromium against a server on 127.0.0.1 (`demo/scenarios/guns.js aim`):
+  where each round hit against where the front sight's orange dot was on the screen at the click.
+
+  | | 10 m | 25 m | 50 m |
+  |---|---|---|---|
+  | before: over the dot, mean (least to most) | 42.4 cm (35.1 to 56.7) | 135.2 cm (88.8 to 163.9) | 240.8 cm (185.6 to 320.7) |
+  | before: right of it (least to most) | −6.1 to 8.3 cm | −28.2 to 29.6 cm | −27.9 to 17.0 cm |
+  | before: the group, across | 23.3 cm | 78.0 cm | 135.5 cm |
+  | now: over the dot, right of it, the group | 0.0, 0.0, 0.0 cm | 0.0, 0.0, 0.0 cm | 0.0, 0.0, 0.0 cm |
+
+- **Why they went high: two things.** The kick (D-35) is thrown into your view at the click,
+  0.05 rad up (±15%) and up to 0.012 aside, and the page sends where you look every 33 ms with
+  the click counted in it: the message that carried the click carried that round's own kick, and
+  the server fired along it. And the sights were drawn under the eye: the dot sat 6 mm under it
+  at 0.637 m, 7 px under the middle of a 720 px view in the screenshot, while the round went
+  along the middle of the view.
+- **What changed.** The page sends, beside the click, where the gun pointed at the click before
+  its kick (`aimed`: your yaw and pitch, the swing from the hip in them), and the server fires
+  there; a page that does not send it fires along the look as before. The pistol is raised 6 mm
+  in the sight picture, so the eye is on the line through the rear notch and the dot, and the
+  notch's sides 0.65 mm lower so their tops are level with the post's from the eye. A quick
+  second round still goes where the first one threw the view (D-35): its click is sent with the
+  view as it then is, the first kick in it.
+- **The zero.** A round is a ray from the eye along the line through the dot: on the dot at every
+  range, no drop and no parallax. 10, 25 and 50 m measured (above). Down the sights the pistol
+  has no spread (from the hip it has D-24's), so a player standing still puts five rounds
+  through one hole.
+- **For the owner to feel**: the sight picture (the dot on the target, the post's top level with
+  the notch's); a quick second round going higher, as D-35 has it.
+- **Not yet**: rounds that fall or take time to arrive.
+
+## D-66 — A scoped rifle, a pump shotgun, three guns on 1; a shooting range in the east band, indoors and out (2026-11-03)
+
+The owner: "we need a shooting range, and a new rifle gun (still semi automatic, more kick back,
+better scope). and a shotgun (manual reload each shot, most kick back)"; then "the shooting
+range should have short range indoor and long range outdoor, both well lit / the rifle should
+shoot more powerful bullets and have more per round, but be heavier, walk more slowly, no running
+at all / shotgun should insta gib a zombie close up".
+
+- **Three guns on 1** (`crates/play/src/guns.rs`). You carry one of each at most. Slot 1 is the
+  gun in hand, as the pistol was (D-22); 1 pressed again with a gun in hand takes out the next
+  one you carry (it fires 0.3 s after). F by a gun lying about takes it into your hand, the one
+  there slung; F by one of a kind you carry takes its rounds into your spares (not a pistol's:
+  its rounds are without end, D-24, and it stays). Dead, everything you carry falls where you
+  died. The help line and the inventory (E) list them.
+- **The rifle**: semi-automatic, a shot a click at most every 0.25 s; 10 in the magazine, 30
+  spare, R fills it from the spares in 2.5 s; a round reaches 500 m and carries 160 N·s (the
+  pistol's 45). Down the sights the eye goes to the scope and the view is the scope's: four
+  times magnified (20.6 degrees against the 72 you see with; the pistol's sights 50, 1.56
+  times), the eyepiece's rim shading off round it, and in it a reticle etched in the glass:
+  heavy posts in from the rim, fine lines through the middle with marks along them. It is there
+  only through the scope, no crosshair otherwise (D-19). The mouse turns the view in proportion
+  to the zoom, as down the pistol's sights. Heavier: with it in hand you walk at 3.2 m/s, Shift
+  does nothing, 1.3 down the scope.
+- **The shotgun**: pump action, 6 shells in the tube and 18 spare, one chambered as found. A
+  click fires it; R then pumps it (0.45 s: the forend racked back, the hull out, slammed home).
+  With the tube not full and nothing to pump, R loads shells one at a time, 0.5 s each, until
+  the tube is full (R again, or a click, stops it). No new key: R works the gun, as it reloads
+  the pistol. A shell is 12 pellets of 20 N·s spread evenly over a cone 0.03 rad round where it
+  points.
+- **What a shot does is the momentum it brings.** Each round or pellet pushes what it strikes
+  where it strikes; a zombie takes what one shot brought it all together: its head comes off at
+  a pistol round's 45 N·s (as before), a limb at 120 (a rifle round takes one, a pistol round
+  does not), and all of it comes apart at 180, the momentum of D-29's thrown crate that gibs one
+  (15 kg at 12 m/s), through the run-over's path (`gib_zombie`, its pieces flung along the shot
+  at the shot's momentum over the zombie's mass): 9 of a shell's 12 pellets. Nothing is decided
+  by distance; the pattern opening with it is what stops a shell gibbing far off. A barrel
+  counts a rifle round as 3 of its 6 shots and a shell as 2 (D-30), a car's nose the same.
+- **The kick**, physics first: the view climbs as the pistol's does (D-35), more for each gun,
+  and you are pushed back by what the rounds carry over your 80 kg (new for the pistol too).
+  Measured (the view at the click in headless Chromium, its easing back frame by frame; the
+  rest in play's `guns` tests, `-- --ignored`):
+
+  | | pistol | rifle | shotgun |
+  |---|---|---|---|
+  | the view thrown up at the shot (one shot, ±15% by D-35) | 0.0489 rad | 0.1146 rad | 0.1700 rad |
+  | of it, kept (the muzzle's climb) | 0.0147 rad | 0.0401 rad | 0.0595 rad |
+  | the rest eased back to a tenth | 0.224 s | 0.267 s | 0.378 s |
+  | down the sights | 50.0 degrees, 1.56 times | 20.6, 4.00 times (the scope) | 58.0, 1.31 times |
+  | standing, pushed back; its speed at most | 0.004 m; 0.56 m/s | 0.095 m; 2.00 m/s | 0.225 m; 3.00 m/s |
+  | in the air, the speed it gives you | 0.56 m/s | 2.00 m/s | 3.00 m/s |
+  | clicking as fast as it fires (3 s) | 9 ticks apart, 6.67 a second; 12 then dry | 15, 4.00 a second; 10 then dry | 30, 2.00 a second with R between; 6 |
+  | your pace: walking, run held, down the sights | 4.50, 8.00, 1.80 m/s | 3.20, 3.20, 1.30 | 4.50, 8.00, 1.80 |
+
+  Empty hands: 4.50 walking, 8.00 run held. Down the scope the rifle's rounds land on the
+  reticle's middle: 0.0 cm off at 25 m, five rounds (as D-65's `aim`, the warehouse wall); a
+  shell's pellets centre on the bead: their middle 3.7 cm over it and 1.5 cm left on average
+  over six shells at 25 m, 20.6 cm the furthest.
+- **On a zombie**, one shot down the sights from 4 m (`what_a_shot_does_to_a_zombie`):
+
+  | | at its head | its chest | a thigh |
+  |---|---|---|---|
+  | pistol | the head off | knocked, its pelvis 0.41 m/s | knocked, 0.72 m/s |
+  | rifle | the head off | knocked, 1.41 m/s | the thigh off, and the leg below |
+  | shotgun | apart | apart | apart |
+
+  The shotgun's reach for that (`how_far_the_shotgun_gibs`: five zombies standing in a fan down
+  the middle lane at each distance, a shell at each one's chest): 5 of 5 apart at every distance
+  from 2 to 7 m, 4 of 5 at 8 m, 3 of 5 at 10, 1 of 5 at 12. Its pattern on the warehouse's flat
+  wall, five shells each: at 10 m the pellets 0.20 m from the point aimed at on average, 0.30 m
+  at most, the widest shell 0.55 m across; at 25 m 0.50, 0.75 and 1.38 m. A crate (a metre on a
+  side, 30 kg) 6 m off: the pistol sends it at 0.88 m/s (turning 1.24 rad/s), the rifle 3.34
+  (4.72), a shell 5.52 (7.81).
+- **The range** (`city/range.rs`, `range.rs`), in the east band between the two streets that run
+  out north of the off-road ground (z 41 and 123), open in D-54 (the north and west sides kept for
+  the suburb): from the start, north up your street to the cross street at z 41, then east 180 m.
+  A board by the street, EAST END RANGE, indoor 5 to 25 m, outdoor 10 to 100 m.
+  - Outdoors: a firing shed (a slab, a roof on posts between the lanes, a table at each of five
+    lanes), shooting east; a line painted across the lanes at each distance; earth berms along
+    both sides (2.5 m high) and a high one (6 m) behind the 100 m targets. Lane 1, 10 m: a plate rack, five
+    poppers 18 cm square on a beam. Lane 2, 25 m: two gongs on a frame and a popper before them;
+    lane 3, 50 m, the same; lane 4, 100 m, two big gongs. Lane 5: paper on wooden posts at 25 and
+    50 m. The gun rack at the shed's north end: a rifle, a shotgun, a pistol.
+  - Indoors: a brick hall north of it (38 by 14 m outside, a door at the west end of its south
+    side), a ceiling under the roof, four booths with shelves and partitions, paper hung from the
+    ceiling at 5, 10, 15 and 25 m (a lane each), a popper in each of the first three lanes at
+    23 m, and an angled steel backstop.
+  - The steel is bodies on hinges (`HingeConstraint`, to the ground body as the lamps' posts
+    are welded to it): a gong hangs on a hinge along its top edge and swings; a popper stands on
+    one along its foot, held up by the hinge's motor with no more torque than its own weight
+    brings to bear tipped 0.12 rad, so a hit that tips it further lets its weight win and it
+    falls back onto its stop; lying 5 s, the motor raises it with 1.6 times the most its weight
+    brings to bear, and then holds it as before. Nothing is set or moved but by those torques.
+    A plate struck rings (the page: a tone by its size, heard when the sound gets there at 343
+    m/s); a popper falling clanks. Paper is not solid: a round passes through and holes it (a
+    dark spot on the face, the page's) and goes on to the berm or the backstop.
+  - The rack's guns come back as the spell circle's pistol does (D-29): 20 s after none of that
+    kind lies at its spot, a full one does (`the_rack_gives_three_guns_and_more_come`).
+  - Lit: two lamps under the shed, eight floods on the side berms' crests (one each side at each
+    distance, aimed at the targets; a car cannot climb a berm's 45 degrees to the posts), four
+    strip lights along the hall: 14 lights, baked as the city's are.
+- **The targets struck** (`the_range_targets_struck`: from the line in each one's lane, one round
+  each down the sights, each plate left to rest between):
+
+  | | pistol | rifle |
+  |---|---|---|
+  | 10 m, the plate rack's five poppers (18 cm, 2.5 kg) | each down at once, up again 5.43 s on | down at once, up 5.42 s on |
+  | 25 m, the gongs (40 by 60 cm, 37.7 kg) | swung 0.60 rad | 1.53 rad (their stops at 1.5) |
+  | 25 m, the popper (30 by 45 cm, 10.6 kg) | down 0.07 s on, up 5.50 s on | down at once, up 5.43 s on |
+  | 50 m, the gongs (45 by 60 cm, 42.4 kg) | 0.53 rad | 1.52 rad |
+  | 50 m, the popper | down 0.07 s on, up 5.50 s on | down at once, up 5.43 s on |
+  | 100 m, the gongs (60 by 60 cm, 45.2 kg) | 0.50 rad | 1.54 rad |
+  | indoors, 23 m, the poppers (20 by 30 cm, 4.7 kg) | down at once, up 5.40 s on | down at once, up 5.38 s on |
+
+  Every one rang, once a shot. Three pistol rounds at each paper (25 and 50 m outdoors; 5, 10,
+  15 and 25 m indoors): three holes in each. (At first the 50 m sheet stood behind the 25 m one
+  and a round holed both; it stands 2.4 m aside now.)
+- **What it costs the page** (headless Chromium on the RTX 3090, against this build and D-65's, the
+  same views; the machine shared with test runs, its load 40 to 65):
+
+  | | without the range | with it |
+  |---|---|---|
+  | lights | 348 | 362 |
+  | the city's triangles (one mesh, as before) | 263,684 | 270,674 |
+  | things in the world (each a draw call in view) | 1,584 | 1,603 (16 plates, 3 guns on the rack) |
+  | draw calls: from the firing line down the lanes | 127 | 142 |
+  | from above the range | 138 | 158 |
+  | in the hall (open ground before) | 129 | 139 |
+  | from the start, looking toward it | 950 | 970 |
+  | the city's light baked, s after the page started | 8.3 (2.6 to 5.0 in three earlier runs) | 9.0 (4.1 to 4.5 in three earlier runs, before the undersides of the hall's ceiling and the shed's roof) |
+
+  The board is one mesh more, the paper's holes one more (instanced, at most 400), a gun lying
+  about one (its model merged, lit as things are); the scope's view one more while you look
+  through it. The bake times swing with the machine's load more than with the range.
+- **The server**: the range's solids are made after everything else's and its steel asleep until
+  struck, so the town's bodies are made as they were. Play's tests on D-65's commit: 174 passed,
+  1 failed (`the_dually_plows_a_street`, "the driver lived"; it fails the same alone on 0edc5fa,
+  before any of this); with this: 177 passed, none failed.
+- **Checked by eye** (headless Chromium, screenshots): the range from the line, from above and
+  from the street (the board); the hall lit from a booth; the scope's view at 50 and 100 m; the
+  rifle and the shotgun from the hip; the pistol's sight picture (D-65). Only by numbers: the
+  sounds (none heard), the muzzle flashes, the brass and the pump's forend (screenshots missed
+  them: 50 ms and 0.45 s), the kick's feel.
+- **For the owner to feel**: how far each gun throws your view and how long it takes to settle;
+  the shove (a shell pushes you back 0.225 m standing and 3 m/s in the air, so shooting down from
+  a jump lifts you); the rifle's slowness and no running; the scope's four times and its reticle;
+  R to pump, R to load shells; 1 again to change guns; how close the shotgun has to be to gib
+  (always at 7 m, rarely at 12); the plates' swing and ring, the poppers' 5 s; whether the range
+  is lit enough; the board's name.
+- **Not yet**: rounds that fall or take time to arrive; other players do not see the gun in your
+  hands (the pistol never was); no sway or breath through the scope; paper holes are the page's
+  own (not seen by late joiners, at most 400); no lane numbers; nothing but the rack sells or
+  hands out rounds (F by a gun of your kind takes its rounds; the rack's comes back 20 s on).
+
+## D-67 — The frame rate: the things that move drawn as instances; a resolution setting on the pause screen (2026-11-03)
+
+The owner: "next i want to focus on multiplayer / game runs beautifully on my nice imac, always
+60fps until very recently when you were doing some work it dipped to 50fps / my kids imacs aren't
+as powerful, so i want to get ahead of that and see if there is anything to optimize, or enable a
+higher fps mode (i think i only see fps drop when i have a large part of the city in view? so
+maybe that is something to look at?)"
+
+- **How it was measured.** The page in headless Chromium (Playwright's) on the RTX 3090 through
+  ANGLE on OpenGL (`--use-angle=gl`, the flags the scene recorder uses: it worked, so Vulkan and
+  EGL were not tried), against a server of this branch on 127.0.0.1:8099, at seven fixed camera
+  views: the start facing into town, down the street at x = -41 from the town's south edge, from
+  the tallest roof, from the east highway across the whole town, the freight yard from its north
+  gate, the car lot, and the whole town from above (D-54's). The machine was shared all along
+  (its load 17 to 87 on 12 cores, another process on the GPU), so a frame's wall time meant
+  little (the old page at the street view: 86 ms in one run, 135 in the next); what is compared is the page's main thread's own CPU
+  time in each animation frame, from Chrome's trace (median of 3 s of frames; two runs of each
+  page, alternating), and the draws and triangles from three's own count.
+- **What costs.** Every part of everything that moves (crates, pallets, the abandoned cars'
+  panels and glass, the lamp posts, the barrels, the vehicles, each zombie's fourteen parts) was
+  its own mesh with its own material: a draw each. The city itself is one draw (263,684
+  triangles), its glow and halos a few. Draws by what was hidden, 1280×720, the server about
+  16 minutes into its run:
+
+  | view | draws | posts | vehicles | zombies | loose things | barrels | signs | the city, its glow, its halos | all that moves |
+  |---|---|---|---|---|---|---|---|---|---|
+  | start | 1,156 | 135 | 156 | 70 | 710 | 24 | 25 | 11 | 1,098 |
+  | street | 1,833 | 273 | 201 | 112 | 1,105 | 34 | 61 | 11 | 1,731 |
+  | roof | 1,580 | 219 | 158 | 98 | 937 | 14 | 47 | | 1,488 |
+  | highway | 2,287 | 341 | 227 | 140 | 1,422 | 36 | 75 | 11 | 2,172 |
+  | yard | 224 | 31 | 62 | 0 | 88 | 18 | 2 | 11 | 199 |
+  | lot | 1,191 | 141 | 160 | 50 | 743 | 19 | 25 | | 1,129 |
+
+  With everything that moves hidden, the frame's draws fell to 25 to 115, and in the six views
+  with the town in sight its wall time (on the loaded machine) from 30 to 51 ms to 8 to 17.
+  Turning the thirteen moving lights out of the shaders, hiding the particles or the halos
+  changed nothing measurable here. So yes, "a large part of the city in view" is the cost: each
+  thing in view was its own draw.
+- **What grew lately.** The lamps commit (0edc5fa) made 62 more posts (76 before, 228 parts;
+  138 after, 410 parts; the server's welcome counted): on servers fresh from the start, 31 to 124
+  more draws a view (start 1,118 → 1,169, highway 2,117 → 2,230), the frame's CPU within the
+  runs' noise (start 14.1 → 14.1 ms, highway 22.4 → 23.1). More of it grows as you play: dead
+  zombies' remains lie about (up to 30 bodies, `REMAINS_MOST`), fourteen draws each, and since
+  D-61 stuck zombies die too. Zombie parts: 84 two minutes into a server's run, 112 at 13
+  minutes, 322 later in the same run (under an hour in); the old page's draws at the highway
+  view, 2,230 a minute into one run and 2,875 an hour into another, its frame's CPU 23.1 and
+  31.5 ms.
+- **What changed** (the page only; a marked section, "the frame rate (D-67)", before "the moon,
+  the camera, the frame", and one line each in `addObj`, `removeObj`, `render`, `resize` and
+  `resizeScales`, and a shortcut in `poseAt`):
+  - The plain parts of the things that move are drawn as instances: every plain box one draw (a
+    unit box, scaled per instance: a dentable box's finer cells are only needed once it is
+    bent), every plain cylinder another, each capsule's shape another, each zombie part's shape
+    another, lit, unlit and glass apart. Each part keeps its mesh and material: the game sets
+    their colour and glow there as before and the batch copies them; the hands' and the wand's
+    rays still hit the meshes. A part draws itself again while it is see-through (held), for
+    good once a dent bends it, and its slot is freed when its object goes. What is left drawn
+    one by one: the beam cars' rods and sheets, the pistol and the wand lying about, the
+    players' bodies.
+  - Per frame: a thing that lay still is not set again (`poseAt`), its matrix is not made again
+    (the scene's own matrix no longer remade each frame, which remade every matrix under it),
+    only the changed stretch of each batch goes to the GPU, and the hands' rays test only what
+    could be within their reach (each thing's size measured as it is batched; checked: the same
+    hit as before from beside 400 things).
+  - A moving light that is off costs no shader time: each pixel ran all thirteen (9 point
+    lights, 4 headlights) on or off; the loop now skips one whose colour is zero, which adds
+    nothing anyway. Not measurable on this GPU.
+- **Before and after**, 1920×1080 at two pixels a point (3840×2160 drawn, as a Retina iMac at
+  full resolution), the server an hour into its run; main thread CPU per frame, two runs each:
+
+  | view | draws before | after | CPU before (ms) | after (ms) |
+  |---|---|---|---|---|
+  | start | 1,223 / 1,240 | 225 | 18.5 / 18.1 | 7.8 / 8.2 |
+  | street | 2,449 / 2,448 | 279 | 27.5 / 26.9 | 8.5 / 8.0 |
+  | roof | 2,149 / 2,162 | 261 | 24.8 / 24.5 | 7.8 / 7.9 |
+  | highway | 2,875 / 2,889 | 292 | 31.5 / 31.0 | 7.9 / 8.1 |
+  | yard | 224 / 224 | 183 | 10.2 / 9.9 | 6.8 / 7.0 |
+  | lot | 1,679 / 1,693 | 231 | 21.3 / 21.3 | 7.5 / 7.5 |
+  | above | 2,895 / 2,909 | 292 | 31.7 / 29.8 | 7.8 / 7.9 |
+
+  On a server fresh from the start (one run each): start 14.1 → 6.3 ms, street 19.2 → 6.7,
+  highway 23.1 → 6.7, yard 6.7 → 6.0, lot 14.4 → 6.3, above 21.7 → 6.8. The frame now costs
+  about the same wherever you look. Triangles drawn: 361k to
+  365k in every view after (all instances drawn wherever they are, but a dentable box as 12
+  triangles until it is bent); 268k to 513k before. The look: pictures of three views before and
+  after differed where something moved, where a neon sign's flicker was at another point and
+  along a few edges of a parked car; side by side the zombies, the cars' glass and the lot
+  looked the same.
+- **GPU time was not measured cleanly.** The timer query works through ANGLE here, but with the
+  GPU shared the same view read from 0.5 to 5.5 ms at 3840×2160 after the change, and before it
+  the reading took in the GPU waiting on the CPU's draws (15 to 66 ms). Nothing here says what
+  a kids' iMac's GPU will do with the city's pixels; that is what the setting is for.
+- **The setting**, on the pause screen (the click-to-play box Escape brings up), under your
+  name: "resolution full · 75% · 50% · auto" and "frame rate shown", kept in this browser
+  (`gm-gfx` in localStorage). Full is as before (the device's pixels, at most two a point); 75%
+  draws 56% of the pixels, 50% a quarter, the browser scaling the picture up. The readout, when
+  shown, is top right: the frame rate, and the resolution when it is below full. Auto lowers the
+  resolution a step (85, 70, 60, 50%) after two seconds under 55 fps while you play, keeps the
+  step only if the next two seconds are at least 4% faster (else back, and no new try for 30 s,
+  doubling with each failed try up to 5 minutes), and steps back up after 8 s over 58.5 (that
+  wait doubling when a step up is undone within 15 s). Tried here for 70 s each, the street view
+  at 3840×2160: with a full-screen shader standing in for a slow GPU, a first try of 85% undone,
+  then 85, 70 and 60% kept and 50% undone, so it sat at 60%, the frame rate swinging 19 to 46
+  fps second to second with the machine's load; with only that load (21 to 60 fps) it went down
+  to 50%, the load happening to fall during its tries. **Not on by default**: its choices here
+  were swayed by the machine's noise; on a quiet Mac it should judge better, but it has not been
+  tried on one. Full stays the default, so the owner's iMac looks as it did.
+- **Multiplayer, the server** (report only; nothing changed): simulated players (Node clients)
+  joining the same server, each walking or running and turning about, 110 s at a time; the
+  server's own 30 s lines and its CPU time of all threads over those 1800 ticks; the windows
+  begun after all had joined:
+
+  | players | step, wall (ms) | CPU a step, all threads (ms) | snapshots a player (kB/s, the server's count) | at each client: snapshots, then the rest (kB/s) | load |
+  |---|---|---|---|---|---|
+  | 1 | 14.8, 13.3 | 8.1, 8.0 | 173.2, 158.4 | 161.3, 10.6 | 56 to 58 |
+  | 2 | 12.6, 9.8 | 7.9, 7.5 | 167.4, 170.7 | 168.2, 5.9 | 50 to 60 |
+  | 4 | 3.3, 3.3 | 6.8, 7.0 | 199.0, 183.1 | 195.5, 14.3 | 17 to 25 |
+  | 6 | 13.2, 14.3 | 8.3, 8.3 | 228.8, 221.8 | 225.8, 8.0 | 61 to 79 |
+
+  The step's wall time follows the machine's load, not the players (3.3 ms at a load of 17 to
+  25, 10 to 15 at 50 to 80); its CPU stayed 6.8 to 8.3 ms a step for one to six. Every player
+  gets the same snapshot, everything that moved (one built every second tick, about 30 a
+  second), so the server sends N times it: six players about 1.4 MB/s. Each join is sent the
+  welcome: 6.2 MB of JSON (the city, every object, the meshes). Nothing plainly broken.
+- **For the owner to feel**: the town from the highway and from a roof on his iMac (the frame
+  rate readout can be shown from the pause screen); that nothing looks different, held things
+  see-through, dents, the zombies; on a kids' iMac, full against 75% and auto, and whether 75%
+  looks too soft.
+- **Not yet**: GPU time on a real Mac. The city is one mesh of 790k vertices with eleven
+  attributes each, drawn whole every frame wherever you look (cut into tiles, the ones behind
+  you would not be drawn); the instances are all drawn too. No draw distance, fewer halos or
+  fewer particles setting: none measured as a cost here. Auto is off by default. The server
+  sends everyone everything that moved (no interest by distance) and the whole welcome on
+  every join.
+
 ## D-68 — A step that never finished: Jolt 5.6.0's barrier counts a job after it can finish; a pool of our own holds back what a job queues (2026-11-03)
 
 The owner: the live server's step stopped once in about two days (its stepping thread asleep in
@@ -2823,3 +3513,303 @@ fixes, and switch to oxijolt's caller job system if it holds and is no slower.
   stepping thread alone, for a comparison. The server's 10 s watchdog stays.
 - **Not yet**: the fix upstream (Jolt's barrier), after which the hold can go; a re-check of the
   hold's premise whenever Jolt or joltc is updated.
+
+## D-70 — A heavier pump and a shell's click, a bolt-action rifle, plain targets, a board at every lane, targets that move (2026-11-03)
+
+The owner, after playing D-66: "shotgun needs a better reload animation and sound. i'm really
+aiming for the original doom game pump action and load cartridge click. probably longer reload
+time too / i think rifle might need manual bolt action reload after each fire as well / shooting
+range has ornate targets that i don't understand / i think there needs to be a better hit and
+accuracy measuring system / also needs some moving targets. actually i was only outside, i didn't
+go inside yet".
+
+- **The shotgun's pump** (the page): a two-part shuck. The forend is hauled back to its stop, a
+  beat, then slammed home, the gun rolled over and jolting at each stop; each stop is a slide
+  and then a hard metal chunk (back: a low chunk and a clank; forward: a brighter, harder clack),
+  made by the page's own synthesis in the spirit of a 90s shooter's pump (nothing copied); the
+  hull lands after. Loading: the gun rolled over, a shell pushed up into the port under the
+  receiver, each one a hard double click past the carrier and a thunk as it seats. Longer: the
+  pump 0.55 s (0.45 before), a shell 0.55 s (0.5).
+- **The rifle is a bolt action** (`guns.rs`: the rifle and the shotgun share the working by
+  hand): after each shot the chamber holds a spent case and a click is dry; R works the bolt,
+  0.70 s: lifted, drawn back (the case thrown out), run home on the next round, turned down. Its
+  own sound in time with it (a click, a scrape to a clack, a scrape to a solid clack, a click,
+  the case landing) and its own animation: the handle up, back, home, down, the rifle brought
+  forward and rolled over so it is seen; looking through the scope, the eye leaves it while the
+  bolt is worked and goes back after. R with the magazine empty fills it (2.5 s) and runs the
+  bolt home on a round. The case comes out at the bolt, not at the shot. R and not a click: R
+  works the gun, as it pumps the shotgun.
+- **Plain targets.** Steel: round plates painted white (the plate rack's five, the gongs) and a
+  man's outline painted orange (the poppers, the movers, the one that pops up), a disc or two
+  boxes as they collide. Paper: a round bullseye on a square sheet, its rings numbered 1 to 8
+  (9 and 10 in the black middle), one mesh for every sheet with one picture on it.
+- **The count, and a board at every lane** (`range.rs`). Outdoors six lanes now (5 m apart; five
+  before), indoors the four booths. A lane counts the shots of whoever stands on it since they
+  stepped onto it or cleared it (E at its board): a shot hits if any of its rounds struck one of
+  the lane's targets; each hole in its paper scores its ring (the server reads the ring off the
+  hole); a round on its steel is a hit. Over each lane's table hangs a board, drawn in the world
+  and lit from inside: the lane, how far, what it holds; hits of shots and the share; the score
+  (paper) or the rounds on steel; the last hit's ring and how far; the holes by ring, 10 to 1 and
+  off the rings; the group: the widest spread of the last five hits on the target struck last. E
+  at a board clears it and its paper's holes.
+- **Targets that move.** Outdoors, lane 3 at 25 m and lane 5 at 50 m: a man's outline on a
+  carriage riding a slider across the lane, 1.8 m either way, its motor driving it and turning
+  it back at each end (1.2 and 1.6 m/s). Indoors, booth 4 at 12 m: a man's outline on a hinge at
+  its foot, its motor raising it for 3 s and laying it down for 2 s (strong enough to hold it
+  against a round). Lanes: 1, the plate rack at 10 m; 2, two gongs and a popper at 25 m; 3, the
+  25 m mover; 4, two gongs and a popper at 50 m; 5, the 50 m mover; 6, paper at 25 m and two big
+  gongs at 100 m aside of it.
+- **Measured.** Working the action by hand (play's `the_rifle_is_a_bolt_action`): a click
+  before it is dry; the bolt 0.70 s, the pump 0.55 s, a shell 0.55 s. Clicking as fast as each
+  fires for 3 s with R between (`each_gun_in_hand`): the rifle 44 ticks apart at least, 1.36
+  shots a second (D-66's, working itself: 4.00), the shotgun 36, 1.67 a second; the pistol's
+  unchanged, 6.67. The sounds made offline in headless Chromium (their level each 5 ms):
+
+  | | its peaks (ms from its start, share of its loudest) | heard (above a hundredth of its loudest) |
+  |---|---|---|
+  | the pump | 225 (0.54), 480 (1.0) | 45 to 825 ms |
+  | a shell going in | 55 (1.0) | 0 to 80 ms |
+  | the bolt | 320 (0.34), 540 (1.0) | 100 to 830 ms |
+
+  The pump's forend stops, by its curves, at 0.38 and 0.85 of its 550 ms (209 and 468 ms),
+  the bolt's back and home at 0.45 and 0.75 of its 700 (315 and 525 ms): each sound's peak
+  lands within 16 ms after.
+- **The count, measured** (`a_lane_counts_its_shooting`, booth 1, paper at 5 m, the pistol): three
+  rounds at the bullseye's middle, one 9 cm above it, one off the paper: 5 shots, 4 hits, score
+  37 (three 10s and a 7), the group 9.0 cm; E at the board: all cleared; stepped off and on
+  again: from nothing; one round on lane 2's gong: 1 shot, 1 hit, 1 on steel. In headless
+  Chromium, five pistol rounds aimed 3 cm off the middle and one 12 cm off: the board read 5
+  hits of 5, 100%, score 41 (four 9s and a 5), group 15.1 cm, the holes on the paper.
+- **The movers, measured** (`the_moving_targets_move`, 10 s): lane 3's from -1.80 to 1.80 m along
+  its rail at 1.20 m/s at most, turned back 3 times; lane 5's from -1.81 to 1.81 m at 1.60,
+  turned back 4 times; the one indoors up 3 times and laid down 2 times; a rifle round at lane
+  3's mover from its lane: 1 shot, 1 hit. They run only while someone is within 180 m of the
+  range's middle; else they sleep, so the town is stepped as it was before them: with them
+  always running, `a_dead_spider_lies_then_a_new_one_comes_away_from_players` failed (its
+  corpse 0.41 m off the ground against 0.4; 0.25 on c9b7c24), and with the range's fixed parts
+  made 64 to a body instead of one each, it passed (0.20).
+- **The steel struck** (`the_range_targets_struck`: from each one's lane, one round each down the
+  sights, left to rest between):
+
+  | | pistol | rifle |
+  |---|---|---|
+  | 10 m, the rack's round plates (20 cm, 2.5 kg) | down at once, up again 5.48 s on | down at once, up 5.47 s on |
+  | 25 m, the round gongs (40 cm, 19.7 kg) | swung 1.49 rad | 1.63 rad |
+  | 25 m, the outline (30 by 60 cm, 11.8 kg) | down 0.07 s on, up 5.47 s on | down at once, up 5.40 s on |
+  | 50 m, the round gongs (45 cm, 25.0 kg) | 1.09 rad | 1.61 rad |
+  | 50 m, the outline | down 0.07 s on, up 5.47 s on | down at once, up 5.40 s on |
+  | 100 m, the round gongs (60 cm, 35.5 kg) | 0.66 rad | 1.57 rad |
+  | indoors, 23 m, the outlines (20 by 40 cm, 5.2 kg) | down at once, up 5.35 s on | down 0.02 s on, up 5.37 s on |
+
+  Each rang once a shot; three pistol rounds at each paper, three holes each. A rifle round on the
+  5 kg outline first did nothing at all: oxijolt refuses an impulse that would spin a body faster
+  than twice Jolt's most, judged about its lightest axis, and the refusal was not looked at. Now
+  a refused one is halved until it is taken (for every round, not only at the range).
+- **What it costs the page** (headless Chromium, c9b7c24's build and page against this one's, the
+  same views): draw calls 171 → 173 from the firing line, 175 → 177 from above, 217 → 219 from the
+  start; the city 270,674 → 271,058 triangles; 1,603 → 1,606 things (16 plates then, 19 now, each
+  in D-67's batches); 362 lights, as before. The two draws more are every paper face in one mesh
+  and every board in one.
+- **Checked by eye** (screenshots in headless Chromium): the lanes from the line, a board before
+  and after shooting, the bullseye close with its holes and numbers, the scope at 50 m on round
+  gongs and an outline, the hall from a booth; the pump, a shell going in and the bolt held at
+  points of their working. By numbers only: the sounds (none heard), the movers' and the pop-up's
+  motion on the page.
+- **For the owner to feel**: the pump's weight and sound, and the shell's click; whether 0.55 s a
+  shell is the right slowness; the bolt on R (and the scope leaving the eye while it is worked);
+  whether the bullseye and the outlines read; the boards (what they show, where they hang, E to
+  clear); the movers' speed; the indoor one popping up; whether a lane should count per player
+  instead of per lane.
+- **Not yet**: the boards are not kept across a restart, and a late joiner sees the counts but not
+  the holes made before; no moving targets that turn edge-on (the indoor one lies down and rises);
+  rounds still do not hurt players (D-72: Shane's call).
+
+## D-72 — Deaths by name: creature, car, gun, other; a board on the pause screen and on Tab (2026-11-03)
+
+The owner: "do multi players see each other names? let's add player stats, but at the moment i
+only want to track deaths (most =best): creature, car, gun, other".
+
+- **Names: yes, since D-31.** The server tells every page every player's name on each join, leave
+  and new name (`send_names`); the page draws each other player's over their head. Checked with
+  two players in headless Chromium on a server of this branch: each page was told
+  `{"1":"Alpha","2":"Bravo"}`, and Alpha's view of Bravo showed "Bravo" over his head.
+- **One place, one cause.** Every death goes through `kill(k, cause)`, which counts it
+  (`stats.rs`); the cause is an argument, so a new way to die does not build without one. Every
+  kill path in this build:
+
+  | path | how | cause |
+  |---|---|---|
+  | `bites` | a zombie of any kind holds you 1.2 s (`BITE_AFTER`) | creature |
+  | `spider_bites` | the spider's body or jaws reach you | creature |
+  | `blow_up_vehicle`, its driver | a Jolt car blown up: rammed at speed (D-30), over-revved (D-47, D-49), its nose shot (`ENGINE_SHOTS`) | car |
+  | `blow_up_beam`, its driver | a beam car's engine over-revved | car |
+  | `explode`, those near | the cause its caller passes: a car's blast (`blow_up_vehicle`, `blow_up_beam`, a fuse burnt out with nobody in it in `burn_fuses`) | car |
+  | `explode`, those near | a barrel's blast (`burst_barrel`: knocked, thrown onto something, or shot `BARREL_SHOTS` times) | other |
+
+  A car or a barrel set off by gunfire counts as its blast (car, other), not as a gun. **Gun has
+  no path yet**: `round_hits` strikes barrels, cars' noses, glass, the range's steel and zombies,
+  never a player; a round that kills one will pass `Cause::Gun`. Not deaths in this build, so not
+  counted: being run over (a car shoves you by your 80 kg against its mass), a crash (thrown, you
+  get up), a fall, the stuck rule (D-61: creatures only).
+- **Kept by name, across sessions and builds**, in `stats.json` in the releases' state folder
+  (`GORYMATTER_STATE`, D-33; `GORYMATTER_STATS` names another file). With neither set (the
+  tests, a plain `cargo run`) counts are kept in memory only. A missing file is an empty board;
+  one that does not read is renamed `stats.json.bad` at the next death and the board starts
+  again. Names read from the file are cleaned as typed ones are (`clean_name`: 16 characters,
+  letters, digits, spaces and a little punctuation); the page sets them as text, never markup.
+  A player who never named themselves ("player N", the connection's number, not a person) is
+  counted on that server's board only, never in the file.
+- **Two releases at once (a deploy's overlap).** Each death is written at once: under a lock
+  (`stats.json.lock`) the file is read again, this server's new deaths added, a temp file written
+  and renamed over it, so neither build overwrites what the other added; each server reads the
+  file again when it has changed (looked at every 5 s), so both boards agree. Two writers in one
+  test, 100 deaths each at once: 200 in the file. On the test server, a write renamed into the
+  file as the other build would make it was on the page's board 1.8 s later.
+- **The board**: every name in the file and everyone on the server now (0 until they die), most
+  deaths first (then by name), with creature, car, gun, other and the total; your own row marked
+  ▸ and in pink. Under the resolution setting on the pause screen (Escape), and while Tab is held
+  in the game (the browser's Tab is kept from moving the focus: it stayed on the page's body).
+  Sent when it changes (a death, a join, a leave, a new name, the other build's write), not with
+  the snapshots: the first page got 4 boards by the time both had joined and named themselves,
+  and none in the 6 s after. Alpha walked toward the spider, was bitten 6.1 s later, and both
+  pages' boards showed him with 1 creature; the file had it.
+- **Tests** (`stats::tests`): causes by name through the real paths (a zombie's bite, a sedan
+  blown up with its driver in it, a barrel's blast beside a named and an unnamed player; the
+  board sent then, and not in 120 quiet ticks after); the file outliving a restart, two servers
+  on one file, cleaned names, a bad and a missing file; two writers at once. Play's tests on
+  this commit: 190 passed, 45 ignored, none hung.
+- **For the owner**: whether a car blown up by someone's gunfire should count as gun; whether
+  unnamed players belong in the file. **Not yet**: gun deaths (the guns' work, when players can
+  shoot each other).
+
+## D-73 — The lab is a wiki of the game, made from the repo; the replay player is one of its pages (2026-11-03)
+
+The owner: "also i want to grow the lab ui, to act as an interactive wikipedia and settings page
+for everything in the game / like where did err get all the models, how do's we train them, all
+the back story". This is the first phase, read-only; settings that change anything wait for his
+answer.
+
+- **What `/lab/` is now.** A wiki: a shell written by hand (`demo/wiki/index.html`: plain HTML,
+  CSS and script, nothing fetched from anywhere but the game server, light and dark, phone and
+  desktop) showing `demo/wiki/data.json`, which `cargo run --release -p lab --bin wiki` makes
+  from the repo. In it: every decision of this record as a page of its own, and all of them as a
+  timeline filtered by any word of their text; the READMEs and `docs/` as they are; a page for
+  each vehicle file (its keys, values and comments by section, and its panels); a page for each
+  body (its file, its row in `bodies/README.md`, its brain and what the brain's file says each
+  skill passed, its policies, its replays from the manifest); the game page's own help line and
+  tool names, read from the page; and twelve topic pages written in `demo/wiki/pages/*.wiki`:
+  the first page, the world, creatures, vehicles, weapons and tools, how we train, where
+  everything came from, the story so far, the back story, controls, settings and replays. A
+  search box looks through all of it. Each page lists the pages that link to it.
+- **True to the record by construction** (rule 6). On a topic page every quote names its
+  source, a decision or a file of the repo, and the generator checks the words stand there
+  (whitespace, backticks, asterisks and comment marks aside); every link must land on a page; a
+  number outside a quote is a problem. `-- --check` lists the problems and exits 1, and
+  `the_repo_s_wiki_has_no_problems` (`cargo test -p lab --bin wiki`) fails on any, so an edit to
+  a line a page quotes names the page to mend instead of leaving it stale. Decisions are linked
+  wherever a page or a source names one (not gmgof's: "gmgof D-209", "its D-92" stay text).
+- **Kept current.** `scripts/deploy.sh` makes it after the build, before the release; a failure
+  leaves the last one up and the deploy goes on. `data.json` is not committed. Every release's
+  `demo` is the repo's (D-33), so the build current serves the wiki of the last deploy.
+- **The replay player** is unchanged, at `/lab/player`; the wiki's Replays page shows it in a
+  frame, `#/replays/<scene>` opens a scene, and each body's page links its own. The server
+  serves `/lab/wiki/<file>` from `demo/wiki`, plain file names only, as everything else under
+  `/lab/`. The darkoak copy of the lab (`demo/publish-lab.sh`) is untouched. The hub's line for
+  the lab says what it is now.
+- **The back story.** Searched for: this record, the game page, the town's code, the first
+  prototype, the notes. There is a setting (D-15, D-18) and the names that came with places
+  (Dock Road, `KESSLER FREIGHT` over the warehouse, the East End Range, the shops' signs), and no
+  story: nothing says why the city died, why the dead walk, who anyone is, or what the town is
+  called. The page says so and lists three directions, marked as proposals and not canon, for
+  the owner to pick from or drop: the night the moon stopped; Kessler Freight; no written story.
+- **Settings**, read-only: what a player already has (the resolution on the pause screen, mouse
+  steering on M, the colour modes on Shift and a number, the name box, H), and the server's
+  tunables as their decisions give them, under "changing these from here: coming, needs
+  Shane". Nothing on the page changes the game. The game is reachable from outside, so whatever
+  phase two lets a page change must not be reachable from the public internet.
+- **Measured** (headless Chromium against a test server of this build on 127.0.0.1:8099):
+  108 pages, each drawn with its own title; 1,729 links on them, each to a page or to a scene
+  in the manifest; "cheeseburger" finds D-36 and Enter on "D-48" opens D-48; the timeline's
+  filter "spider" leaves 25 of 68; at 390 px wide no topic page is wider than the screen. The
+  wiki's own page asked nothing of any server but its own (the player in its frame still loads
+  Three.js and a font from the web, as it always has). The data is 751 kB (the server does not
+  compress it). This worktree has no replay binaries, so the player's frame drew its floor and
+  a 404 for the scene: the page, not the replays, was what was checked.
+- **Found, not changed**: the help line the game page shows while driving still says "F get
+  out"; since 3456f53 the page listens for E (the controls page says so).
+- **For the owner to feel**: whether the topics are the right ones and say enough; the
+  proposals on the back story page; which settings phase two should hold, and from where.
+- **Not yet**: settings that change anything; the filmed in-game scenarios (`demo/scenarios`,
+  on darkoak's lab page) are not in the wiki; the replay player's scenes are found from the
+  bodies' pages, not by the search.
+
+## D-75 — The world's settings, live on the lab's settings page, changed only from the owner's own tailnet devices; the night's clock is the server's (2026-11-03)
+
+The owner, on D-73's read-only settings page: "no i don't want current settings, i want server
+/world settings, and i'm not sure but do a review of the world and see what might be interesting
+to tweak". A review of the world picked the tunables below; each is now a setting the game reads
+while it runs, shown and changed on the wiki's settings page.
+
+- **What can be set** (`crates/play/src/settings.rs`: one row each in `SPECS`, its default the
+  constant it replaces, still named where it was; the range it is held to; what it does; its
+  decision; when a change takes hold). Horde: zombies to keep (the refill target; the town starts
+  with as many, six at most, its six starting places), one rises every (5 s), runners one city
+  zombie in (10; 0 none), a grab bites after (1.2 s). Spider: how many (1, after a restart;
+  `PLAY_SPIDERS` still wins), a dead one replaced after (60 s), a car kills it from (50 km/h), a
+  fast car takes off a leg (on). Players: back after dying (4 s), jump (6.8 m/s), fall (20 m/s²),
+  walk (4.5 m/s) and run (8.0 m/s), a gun in hand scaling its own paces with them so the pistol
+  and the shotgun stay the pace on foot and the rifle as much slower as it was. The gravity wand:
+  reach (30 m, 5 to 40) and strength (20 kN, 16 to 30: `grapple::heft` divides by what the
+  strength has over its 1,500 kg lift, so it may never come down to it). Vehicles: engine power
+  (1.8 times each car file's torque, 1 to 3, for cars made after a change: the page can make the
+  lot's cars fresh), the red line blows an engine after (7 s). Rules: a stuck hunter dies after
+  (30 s), every gun's rounds without end (off), the magazines (12, 10 and 6, from the next
+  reload). The world: one night, moonrise to moonrise (300 s), the moon moves (on), fog (0.0034 a
+  metre). A change is clamped to its range; a whole number rounded; anything not a number refused.
+- **Kept** in `settings.json` in `GORYMATTER_STATE` (`GORYMATTER_SETTINGS` names another), only
+  the ones changed from their defaults, so a default changed in the code reaches every setting
+  left alone. Both releases of a deploy share it as they share `stats.json` (D-72): a write takes
+  a lock, reads the file again, changes it and renames a temp file over it; each server reads it
+  again within a second when it changed. A reset puts one setting, or all, back to its default.
+  Tests keep theirs in memory.
+- **The night's clock is the server's.** Each page ran its own moon from when it loaded, so two
+  players saw different times of night. Now the server keeps it (the ticks move it, so it is as
+  deterministic as the rest) and sends where the moon is, how fast it moves and the fog on
+  joining and every second; the page moves it on between. The page can set the night to
+  moonrise, moon high, moonset or dark, stop it, or make a night longer or shorter.
+- **Anyone may read them; a change comes only from the owner's own tailnet devices.** The game
+  is reachable from the internet through tunnels that forward to the router on loopback. The
+  router now reads each connection's first request head and takes out every line naming its
+  stamp (`x-gorymatter-tailnet`), whatever its case and a line folded under another too; on its
+  tailnet listener, from a tailnet address (100.64.0.0/10, fd7a:115c:a1e0::/48), it adds the
+  stamp with the peer's address. The game takes a change only with that stamp exactly once; from
+  a peer that is not this machine itself (a tunnel running here could reach the tailnet listener
+  from this machine's own address); signed in as the same Tailscale user as this machine
+  (`tailscale whois` against `tailscale status`, cached, three seconds at most; no Tailscale, no
+  changes); at this machine's own tailnet name or address (no other site's page reaching it by
+  a DNS trick); and from the page itself (its own header and JSON, which another site's script
+  cannot send without a CORS answer this server never gives; an `Origin`, if any, its own). The
+  page says whether you may change them and, if not, why. Nothing secret is kept, and no address
+  or name is printed: a refusal is logged by its reason. A process on this machine connecting
+  straight to a release's own loopback port could still forge the stamp; the releases listen on
+  loopback only and the tunnels point at the router.
+- **Measured.** The router's tests: forged stamps in four spellings (two cases, a space before
+  the colon, one folded under another header) all taken out on the loopback listener, the rest
+  of the connection untouched; a tailnet peer's address added once, last. The settings' tests,
+  with a stand-in for Tailscale (no real tailnet peer can be faked here): the allowed path (a
+  stamped peer of the same user, at the machine's name, its short name or its address, from the
+  page) and each refusal (no stamp, a stamp that is no tailnet address, two stamps, a folded
+  one, this machine, another user, a device Tailscale does not know, Tailscale down, another
+  host name, another origin, a request without the page's header), and the same over a socket,
+  a change sent with its body in a second packet. In a game: a jump went 1.21 m up at the
+  defaults and 3.42 m at 10 m/s and 15 m/s²; the night stopped stayed where it was set, and at
+  30 s a night one second moved it a thirtieth. Against a test server of this build on
+  127.0.0.1:8099 with a settings file of its own: the 25 settings read; a change refused with its
+  reason from loopback, with a forged stamp of no tailnet address, of a tailnet address Tailscale
+  does not know, of this machine's own address, and with two stamps; no file written, no address
+  in the log. Two game pages joined 6 s apart in headless Chromium showed the moon at 0.8075 and
+  0.8072 of the night (a page's own clock would have put them 0.02 apart).
+- **For the owner to feel**: which of these are worth having; the ranges; whether this machine
+  itself should be trusted after all (only if no tunnel can reach the tailnet listener).
+- **Not yet**: a setting that remakes the town (its seed, the shops); the spider's light, webs
+  and climbing (D-48); per-player settings.

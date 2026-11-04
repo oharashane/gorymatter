@@ -1,0 +1,53 @@
+title: Weapons and tools
+nav: Weapons & tools
+order: 40
+summary: Hands, the pistol, the rifle, the shotgun, the sword, the gravity wand and its line, the contraption and connector wands, and what is still to come.
+
+There is no HUD and no crosshair. The owner: "i dont even want a cross hair. when you get something that needs a target (physics gun, real gun), they should supply their own aiming system (faint line, or scope, line sights). no statuses, no hud" [D-19]
+
+The number keys pick the tool, as first set out: "The tool switcher, number keys: 1 hands, or a gun once one is picked up; 2 the sword wand; 3 the gravity wand (grab at the point it touches, add to inventory); 4 the contraption wand (several things selected and frozen together, templates); 5 the connector wand (joints, rope); 6 dark magic; 7 world editing." [D-22] The keys as the game shows them today are on [[controls]].
+
+## Hands
+
+"Hands move things physically at close range" [D-18]. Hold the left button to grab, the right to throw: "tapping right click yeets" [D-20]. What you throw is a weapon: "A yeeted crate gibs a zombie" [D-29], and a barrel thrown arms itself, because the owner said "the barrel shouldnt detonate on yeet, it should detonate on impact." [D-31] So "A thrown barrel arms, and goes off on what it hits." [D-31]
+
+## The guns
+
+Three guns share the first slot: "You carry one of each at most." [D-66] Pressing it again with a gun in hand takes out the next. A gun's sights are its own aiming, and "What a shot does is the momentum it brings." [D-66] "Nothing is decided by distance" [D-66]: a shotgun's pattern opening is what spares a far zombie.
+
+- **The pistol.** It lay on the spell circle from the start: "the pistol, with iron sights and limited ammo, is what lies on the spell circle now" [D-22], and the circle keeps giving them: "20 s after none lies on the circle, one does" [D-29]. "R reloads with rounds without end for now" [D-24]. Down the sights you lean out "like rainbow six games peaking around a corner" [D-35]; since D-42, "Down the sights, A and D only lean." [D-42] It kicks: "a round throws your view up 0.05 rad (±15%)" [D-35]. After the owner found it shooting high, "The pistol's rounds go where its sights are" [D-65].
+- **The rifle.** The owner: "a new rifle gun (still semi automatic, more kick back, better scope)" [D-66]. "10 in the magazine, 30 spare" [D-66]; "a round reaches 500 m and carries 160 N·s (the pistol's 45)" [D-66]; through its scope "four times magnified" [D-66]. It is heavy: "with it in hand you walk at 3.2 m/s, Shift does nothing" [D-66]. Then the owner: "i think rifle might need manual bolt action reload after each fire as well" [D-70], and so "The rifle is a bolt action" [D-70]: "R works the bolt, 0.70 s" [D-70].
+- **The shotgun.** "pump action, 6 shells in the tube and 18 spare" [D-66]; "A shell is 12 pellets of 20 N·s" [D-66]. The owner's rule for it: "shotgun should insta gib a zombie close up" [D-66]. Its pump is "a two-part shuck" [D-70], and slower: "the pump 0.55 s (0.45 before), a shell 0.55 s (0.5)" [D-70].
+- **What a shot does to a zombie**: "its head comes off at a pistol round's 45 N·s (as before), a limb at 120 (a rifle round takes one, a pistol round does not), and all of it comes apart at 180" [D-66]. The spider shrugs off bullets [D-51].
+- **Practice** at the East End Range ([[world]]).
+
+## Things that blow up
+
+"Barrels and car engines blow up" [D-30]: "a barrel at its 6th pistol round" [D-30], a car shot in the nose or rammed near its top speed. "A blast (9 m for a barrel, 11 for a car) kills those within 0.45 of its reach" [D-30], throws those further and takes zombies apart. An engine held on the red line blows the same way ([[vehicles]]).
+
+## The sword
+
+The owner asked for "light saber looking thing" [D-20] and then for a blade you hold out rather than swing: "what if holding the left click just makes the beam extend, and you just wave the mouse around in the direction you want" [D-21]. It reaches: "the blade 2.0 m from the hand (was 1.5)" [D-28]. It cuts zombies apart, tears a panel off a rigid car ("a Jolt car loses a panel at a touch" [D-43]), and cuts through a beam car's beams: "each metal beam the sheet passes through loses BLADE_CUTS (150 kN) of the force it breaks at" [D-43]. "The sword takes off the leg its blade passes through" [D-57] on the spider.
+
+## The gravity wand
+
+The wand does what hands cannot: "the wand does everything else: a gravity beam grabs at a distance, hands near" [D-18].
+
+- **Holding things.** "The physics wand picks up a car: caught by a piece still on it, the wand holds the car by that point" [D-26], "if the car's mass is within BEAM_MOST (1,500 kg)" [D-43]. What it cannot lift it holds as far as its strength goes: "a truck rights, it does not fly" [D-62].
+- **Flinging.** The right button charges: "held, a fling charges over 1.5 s" [D-28].
+- **Putting away.** "G: put away" [file:crates/play/web/index.html]: what it holds goes into your things, as first planned ("add to inventory" [D-22]).
+- **Its line.** The owner: "using the grav wand as a grappling hook or ninja rope to attach to a wall or ceiling or even floor and use it to lift yourself and fly around" [D-50]. A press at the world "within the beam's 30 m (BEAM_REACH)" [D-50] latches a line; the wheel reels it; let go and it drops. "What the wand cannot lift catches its line." [D-56], so a truck driving off drags you. Then the owner asked "can we look into making the line like a rope instead of a fixed straight line?" [D-58], and "The wand's line is a rope that goes stiff reeling out" [D-58].
+- **With a wall.** "A wall jump: beside a wall, on the ground or in the air, a jump goes higher and away" [D-59].
+
+## The contraption wand and the connector wand
+
+- **The contraption wand**: "select several things, carry them frozen together, keep them as templates" [D-23]. As the game names it now: "the contraption wand (click: take it and all it touches; right: let go; R: carry frozen; wheel: nearer, farther; G: keep a template)" [file:crates/play/web/index.html]
+- **The connector wand**: "5 the connector wand (joints, rope)" [D-22]. As the game names it now: "the connector wand (click, click: tie; right: rope or weld; wheel: reel; G: cut)" [file:crates/play/web/index.html]
+
+## Still to come
+
+- **Dark magic**: "an LLM/MCP interface: point at something (a zombie), tell the agent what to do with it, and the spell comes out of the wand and makes it happen" [D-23]. "Dark magic: everyone has it, as a spell." [D-19]
+- **World editing**: "something like a Doom level editor, panel based perhaps" [D-23].
+- The game still names both "(to come)" [file:crates/play/web/index.html].
+
+{{decisions D-18 D-19 D-20 D-21 D-22 D-23 D-24 D-26 D-28 D-29 D-30 D-31 D-35 D-43 D-50 D-56 D-58 D-59 D-62 D-65 D-66 D-70}}

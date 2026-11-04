@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gory Matter Lab</title>
+<link rel="icon" href="data:,">
+<!--
+  The lab (D-73): a wiki of everything in the game, made from the repo, and the replay player as
+  one of its pages. This file is the shell, written by hand; what it shows is wiki/data.json,
+  which `cargo run --release -p lab --bin wiki` makes from decisions.md, the READMEs, docs/,
+  the vehicle files, the bodies, the brains and demo/wiki/pages/*.wiki (scripts/deploy.sh runs
+  it). Nothing here is fetched from anywhere but the game server.
+-->
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #07080c;
+  --panel: #0d1018;
+  --raise: #121624;
+  --line: #23283a;
+  --ink: #d8dce6;
+  --dim: #8a90a0;
+  --link: #9fe8ff;
+  --hover: #4fb8e8;
+  --neon: #ff3fa4;
+  --sodium: #ff9a45;
+  --quote: rgba(159, 232, 255, 0.07);
+  --mark: rgba(255, 63, 164, 0.32);
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: #f5f3ee; --panel: #ffffff; --raise: #ece9e1; --line: #d6d1c4; --ink: #1b1d24;
+    --dim: #5b5f6c; --link: #0a6788; --hover: #0a89b5; --neon: #b8126a; --sodium: #9c440a;
+    --quote: rgba(10, 103, 136, 0.07); --mark: rgba(184, 18, 106, 0.2);
+  }
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f3ee; --panel: #ffffff; --raise: #ece9e1; --line: #d6d1c4; --ink: #1b1d24;
+  --dim: #5b5f6c; --link: #0a6788; --hover: #0a89b5; --neon: #b8126a; --sodium: #9c440a;
+  --quote: rgba(10, 103, 136, 0.07); --mark: rgba(184, 18, 106, 0.2);
+}
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--sans); }
+a { color: var(--link); text-decoration: none; }
+a:hover { color: var(--hover); text-decoration: underline; }
+code, pre, kbd { font-family: var(--mono); font-size: 0.88em; }
+code { background: var(--raise); border-radius: 4px; padding: 0.05em 0.3em; overflow-wrap: anywhere; }
+pre { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-x: auto; line-height: 1.4; }
+pre code { background: none; padding: 0; overflow-wrap: normal; }
+
+/* the bar along the top: the name, the search, the theme */
+.top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line);
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
+.bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: 1180px; margin: 0 auto; }
+.brand { font: 600 18px/1 var(--mono); letter-spacing: 0.08em; color: var(--neon); white-space: nowrap; }
+.brand span { color: var(--dim); font-weight: 400; letter-spacing: 0.04em; font-size: 14px; margin-left: 6px; }
+.brand:hover { color: var(--neon); text-decoration: none; }
+#q { flex: 1 1 260px; min-width: 0; font: 16px var(--sans); color: var(--ink); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+#q:focus { outline: none; border-color: var(--hover); }
+#theme { font: 13px var(--mono); color: var(--dim); background: none; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+#theme:hover { color: var(--ink); border-color: var(--hover); }
+nav.topics { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 10px 0; max-width: 1180px; margin: 0 auto; }
+nav.topics::-webkit-scrollbar { display: none; }
+nav.topics a { flex: 0 0 auto; font: 13px/1 var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 999px; padding: 7px 11px; }
+nav.topics a:hover { border-color: var(--hover); text-decoration: none; }
+nav.topics a[aria-current="page"] { background: var(--neon); border-color: var(--neon); color: #fff; }
+
+/* the page */
+main { padding: 20px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px)); }
+article { max-width: 780px; margin: 0 auto; }
+body.wide article { max-width: 1180px; }
+.kicker { font: 12px/1.4 var(--mono); color: var(--dim); letter-spacing: 0.04em; text-transform: uppercase; margin: 0 0 6px; }
+.kicker a { color: var(--dim); text-decoration: underline; text-decoration-color: var(--line); }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; letter-spacing: 0.01em; }
+.meta { color: var(--dim); font: 13px var(--mono); margin: 0 0 18px; }
+h2 { font-size: 21px; margin: 32px 0 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+h1 + h2, .meta + h2, .lede + h2 { border-top: 0; padding-top: 0; margin-top: 18px; }
+h3 { font-size: 17px; margin: 22px 0 8px; }
+h4, h5, h6 { font-size: 15px; margin: 18px 0 6px; }
+p, ul, ol, dl, blockquote, .tw, pre, details { margin: 0 0 14px; }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+li > p { margin: 0 0 6px; }
+.lede { font-size: 18px; color: var(--ink); }
+blockquote { border-left: 3px solid var(--neon); background: var(--quote); margin-left: 0; padding: 8px 14px; border-radius: 0 8px 8px 0; }
+blockquote p:last-child { margin-bottom: 0; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 24px 0; }
+details { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--panel); }
+details > summary { cursor: pointer; color: var(--dim); }
+details[open] > summary { margin-bottom: 8px; }
+details pre { max-height: 60vh; }
+
+/* quotes from their sources, and the sources */
+q { quotes: "\201C" "\201D"; }
+q.v { background: var(--quote); border-radius: 4px; padding: 0 0.15em; }
+a.d, span.d, a.f, span.f { font: 600 0.74em/1 var(--mono); color: var(--sodium); border: 1px solid currentColor; border-radius: 4px;
+  padding: 0.12em 0.32em; margin-left: 0.25em; white-space: nowrap; vertical-align: 0.1em; }
+a.d:hover, a.f:hover { color: var(--bg); background: var(--sodium); text-decoration: none; }
+a.f, span.f { color: var(--dim); font-weight: 400; }
+p a.d:first-child, li > a.d:first-child, .tl a.d, .dlist a.d { margin-left: 0; }
+.broken { outline: 2px dashed var(--neon); outline-offset: 1px; }
+a.src code { color: var(--link); }
+
+/* tables */
+.tw { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 1.4; }
+th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+thead th { background: var(--panel); color: var(--dim); font-weight: 600; white-space: nowrap; }
+tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
+table.kv th { width: 1%; white-space: nowrap; font-weight: 400; }
+table.kv td:nth-child(2) { white-space: nowrap; }
+dl.row { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; }
+dl.row dt { color: var(--dim); }
+dl.row dd { margin: 0; }
+
+/* cards on the first page */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 0 0 18px; }
+.card { display: block; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--ink); }
+.card:hover { border-color: var(--hover); text-decoration: none; color: var(--ink); }
+.card b { display: block; color: var(--link); margin-bottom: 4px; }
+.card small { color: var(--dim); font-size: 14px; line-height: 1.4; display: block; }
+
+/* lists made from the sources */
+ul.scenes, ul.srcs, ul.dlist { padding-left: 0; list-style: none; }
+ul.scenes li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+ul.scenes small { display: block; color: var(--dim); font-size: 14px; }
+ul.pol { columns: 2 220px; }
+.tag { font: 11px var(--mono); color: var(--neon); border: 1px solid var(--neon); border-radius: 4px; padding: 0 4px; }
+.brain p { font-size: 15px; padding-left: 12px; border-left: 2px solid var(--line); }
+table.skills th b { color: var(--sodium); font: 600 13px var(--mono); }
+table.skills td code { margin-right: 4px; }
+.help ul, .help ol { font-family: var(--mono); font-size: 14px; }
+.cap { color: var(--dim); }
+.pn { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
+.cited { margin-top: 26px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; }
+.cited a { margin-right: 10px; display: inline-block; }
+
+/* the timeline */
+.tl-bar { position: sticky; top: var(--top, 96px); z-index: 2; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--bg); padding: 8px 0; }
+.tl-filter { flex: 1 1 200px; min-width: 0; font: 15px var(--sans); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+.tl-order { font: 13px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+.tl-count { color: var(--dim); font: 13px var(--mono); }
+ol.tl { list-style: none; padding: 0; display: flex; flex-direction: column; border-left: 2px solid var(--line); margin-left: 6px; }
+ol.tl.rev { flex-direction: column-reverse; }
+ol.tl li { position: relative; padding: 10px 0 12px 18px; margin: 0; }
+ol.tl li::before { content: ""; position: absolute; left: -7px; top: 15px; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); border: 2px solid var(--neon); }
+.tl-head { font: 12px var(--mono); color: var(--dim); display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.tl-t { display: block; font-weight: 600; margin-top: 2px; }
+.tl-q { display: block; margin-top: 6px; color: var(--ink); background: var(--quote); border-left: 3px solid var(--neon); padding: 4px 10px; border-radius: 0 6px 6px 0; font-size: 15px; }
+
+/* search */
+.results { list-style: none; padding: 0; }
+.results li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.results .k { font: 11px var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: 0.05em; margin-left: 8px; }
+.results p { margin: 4px 0 0; color: var(--dim); font-size: 14px; }
+mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
+
+/* the replay player, a page of its own */
+.player-slot iframe { display: block; width: 100%; height: calc(100dvh - var(--top, 96px) - 150px); min-height: 420px; border: 1px solid var(--line); border-radius: 10px; background: #15121c; }
+.player-slot .open { display: inline-block; margin: 8px 0 0; font-size: 14px; }
+
+/* the world's settings, live from the game server (D-75) */
+.ws-who { border: 1px solid var(--line); border-left: 4px solid var(--dim); border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; background: var(--panel); }
+.ws-who.yes { border-left-color: #3fbf7f; }
+.ws-who.no { border-left-color: var(--sodium); }
+.ws-said { font: 13px var(--mono); color: var(--neon); }
+.ws-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; margin: 0 0 18px; }
+.ws-row { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.ws-row.changed { border-color: var(--neon); }
+.ws-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ws-top label { font-weight: 600; }
+.ws-applies { font: 11px var(--mono); color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+.ws-ctl { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font: 14px var(--mono); }
+.ws-ctl input[type="number"] { width: 8.5em; font: 15px var(--mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+.ws-ctl input[type="checkbox"] { width: 20px; height: 20px; }
+.ws-ctl input:disabled { opacity: 0.6; }
+.ws-meta { font: 12px var(--mono); color: var(--dim); }
+.ws-meta button, .ws-acts button { font: 13px var(--mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 9px; cursor: pointer; }
+.ws-meta button:hover:not(:disabled), .ws-acts button:hover:not(:disabled) { border-color: var(--hover); }
+button:disabled { opacity: 0.45; cursor: default; }
+.ws-what { margin: 6px 0 0; font-size: 14px; color: var(--dim); }
+.ws-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; }
+.ws-acts .cap { margin-right: 4px; }
+footer { max-width: 780px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 28px) max(16px, env(safe-area-inset-left, 0px));
+  color: var(--dim); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
+footer details { background: none; }
+.empty { color: var(--dim); }
+@media (max-width: 560px) {
+  body { font-size: 15.5px; }
+  .top { position: static; }
+  h1 { font-size: 24px; }
+  .brand span { display: none; }
+  dl.row { grid-template-columns: 1fr; gap: 0; }
+  dl.row dd { margin-bottom: 8px; }
+}
+</style>
+</head>
+<body>
+<header class="top" id="top">
+  <div class="bar">
+    <a class="brand" href="#/">GORY MATTER<span>the lab</span></a>
+    <input id="q" type="search" placeholder="Search everything (/)" aria-label="Search the wiki" autocomplete="off" spellcheck="false">
+    <button id="theme" type="button" title="light, dark or as the device is">auto</button>
+  </div>
+  <nav class="topics" id="nav" aria-label="Topics"></nav>
+</header>
+<main><article id="page"><p class="empty">Loading the wiki…</p></article></main>
+<footer id="foot"></footer>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var pageEl = $('page'), navEl = $('nav'), qEl = $('q'), footEl = $('foot');
+  var data = null, byId = {}, index = null, lastRoute = '#/';
+
+  // ---- light, dark, or as the device is (kept in this browser)
+  var THEMES = ['auto', 'light', 'dark'];
+  var theme = 'auto';
+  try { theme = localStorage.getItem('gm-wiki-theme') || 'auto'; } catch (e) { /* not kept */ }
+  function setTheme(t) {
+    theme = THEMES.indexOf(t) < 0 ? 'auto' : t;
+    if (theme === 'auto') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+    $('theme').textContent = theme;
+    try { localStorage.setItem('gm-wiki-theme', theme); } catch (e) { /* not kept */ }
+  }
+  setTheme(theme);
+  $('theme').addEventListener('click', function () { setTheme(THEMES[(THEMES.indexOf(theme) + 1) % 3]); });
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+  }
+  var KIND = { topic: 'Topic', decision: 'Decision', source: 'From the repo', vehicle: 'Vehicle file', body: 'Body and brain' };
+
+  // the header's height, for what sticks under it
+  function measureTop() {
+    var top = $('top'), sticky = getComputedStyle(top).position === 'sticky';
+    document.documentElement.style.setProperty('--top', (sticky ? top.offsetHeight : 0) + 'px');
+  }
+  addEventListener('resize', measureTop);
+
+  // ---- the data, made from the repo
+  function load(urls) {
+    var url = urls[0];
+    return fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error(url + ': ' + r.status);
+      return r.json();
+    }).catch(function (e) {
+      if (urls.length > 1) return load(urls.slice(1));
+      throw e;
+    });
+  }
+  load(['wiki/data.json', 'data.json']).then(function (d) {
+    data = d;
+    d.pages.forEach(function (p) { byId[p.id] = p; });
+    navEl.innerHTML = d.nav.map(function (id) {
+      var p = byId[id];
+      return '<a href="#/' + esc(id) + '" data-id="' + esc(id) + '">' + esc(p.nav || p.title) + '</a>';
+    }).join('');
+    var probs = d.problems && d.problems.length
+      ? '<details><summary>' + d.problems.length + ' problem' + (d.problems.length > 1 ? 's' : '') + ' found while making it</summary><ul>' +
+        d.problems.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul></details>'
+      : '';
+    footEl.innerHTML = '<p>Made from the repo at ' + esc(d.commit) + ' by <code>' + esc(d.made_by) +
+      '</code>, which scripts/deploy.sh runs with every release. A chip like <a class="d" href="#/D-03">D-03</a> is the decision a fact comes from; a quote is checked against it word for word when the wiki is made.</p>' + probs;
+    measureTop();
+    route();
+  }).catch(function () {
+    pageEl.innerHTML = '<h1>The wiki is not made yet</h1><p>Its pages are made from the repo by <code>cargo run --release -p lab --bin wiki</code>, which writes <code>demo/wiki/data.json</code>; here it has not been run. The replays are still at <a href="player">the player</a>.</p>';
+  });
+
+  // ---- pages by the address: #/id, #/replays/scene, #/search/words
+  addEventListener('hashchange', route);
+  function route() {
+    if (!data) return;
+    var h = decodeURIComponent((location.hash || '#/').slice(2));
+    var scene = '';
+    if (h.indexOf('search/') === 0) {
+      var q = h.slice(7);
+      if (qEl.value !== q) qEl.value = q;
+      showSearch(q);
+      return;
+    }
+    if (h.indexOf('replays/') === 0) { scene = h.slice(8); h = 'replays'; }
+    var id = h || 'home';
+    lastRoute = location.hash || '#/';
+    if (document.activeElement !== qEl) qEl.value = '';
+    show(id, scene);
+  }
+
+  function show(id, scene) {
+    var p = byId[id];
+    var current = p && p.kind === 'topic' ? id : (p && p.kind === 'decision' ? 'story' : (p ? (p.kind === 'vehicle' ? 'vehicles' : p.kind === 'body' ? 'creatures' : 'sources') : ''));
+    Array.prototype.forEach.call(navEl.children, function (a) {
+      if (a.dataset.id === current) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    if (!p) {
+      pageEl.innerHTML = '<h1>No such page</h1><p>Nothing here is called <code>' + esc(id) + '</code>. Try the search above, or <a href="#/">the first page</a>.</p>';
+      document.title = 'Gory Matter Lab';
+      return;
+    }
+    document.body.classList.toggle('wide', id === 'replays');
+    var kicker = KIND[p.kind] || '';
+    if (p.source && p.kind !== 'topic') kicker += ' · ' + esc(p.source);
+    var meta = [p.date, p.who].filter(Boolean).map(esc).join(' · ');
+    var cited = (p.cited_by || []).filter(function (c) { return byId[c]; });
+    var html = (id === 'home' ? '' : '<p class="kicker">' + kicker + '</p>') +
+      '<h1>' + esc(p.title) + '</h1>' + (meta ? '<p class="meta">' + meta + '</p>' : '') + p.html;
+    if (cited.length) {
+      html += '<aside class="cited">Linked from: ' + cited.map(function (c) {
+        return '<a href="#/' + esc(c) + '">' + esc(byId[c].kind === 'decision' ? c : byId[c].title) + '</a>';
+      }).join(' ') + '</aside>';
+    }
+    pageEl.innerHTML = html;
+    document.title = (id === 'home' ? '' : p.title + ' · ') + 'Gory Matter Lab';
+    pageEl.querySelectorAll('.timeline').forEach(timeline);
+    pageEl.querySelectorAll('.player-slot').forEach(function (slot) { player(slot, scene); });
+    pageEl.querySelectorAll('.world-settings').forEach(worldSettings);
+    window.scrollTo(0, 0);
+  }
+
+  // ---- the replay player, in a frame of its own page (demo/player, served at /lab/player)
+  function player(slot, scene) {
+    var src = 'player' + (scene ? '#' + encodeURIComponent(scene) : '');
+    slot.innerHTML = '<iframe title="The replay player" src="' + src + '" allow="fullscreen"></iframe>' +
+      '<a class="open" href="' + src + '" target="_blank" rel="noopener">Open the player on its own page</a>';
+  }
+
+  // ---- the world's settings, live from the game server (D-75): anyone reads them; a change
+  // goes only from the owner's own tailnet devices, which the server decides (and says why not)
+  var NIGHT = [['moonrise', 0], ['moon high', 0.3], ['moonset', 0.55], ['dark', 0.8]];
+  var APPLIES = { now: 'now', 'new': 'new things', restart: 'after a restart' };
+  function phaseOf(t) { return t < 0.06 ? 'moonrise' : t < 0.52 ? 'moon up' : t < 0.6 ? 'moonset' : 'dark'; }
+  function fmt(x, step) {
+    var places = step >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(step) - 1e-9));
+    return Number(x).toFixed(places);
+  }
+  function worldSettings(el) {
+    el.innerHTML = '<p class="empty">Asking the game server for its settings…</p>';
+    fetch('settings.json', { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (v) { drawSettings(el, v); })
+      .catch(function () {
+        el.innerHTML = '<p class="empty">The game server did not answer with its settings (this page is not served by the game, or by a build from before them).</p>';
+      });
+  }
+  function drawSettings(el, v) {
+    var may = !!v.may_change, off = may ? '' : ' disabled';
+    var h = '<div class="ws-who ' + (may ? 'yes' : 'no') + '"><b>' + (may ? 'You may change these.' : 'Read-only here.') + '</b> ' + esc(v.why || '') + '</div>';
+    if (v.said) h += '<p class="ws-said">' + esc(v.said) + '</p>';
+    h += '<div class="ws-acts"><span class="cap">The night is at <b>' + esc(phaseOf(v.night)) + '</b> (' + esc(fmt(v.night, 0.001)) + '); set it to</span>' +
+      NIGHT.map(function (n) { return '<button type="button" data-night="' + n[1] + '"' + off + '>' + n[0] + '</button>'; }).join('') + '</div>';
+    var groups = [];
+    v.settings.forEach(function (s) { if (groups.indexOf(s.group) < 0) groups.push(s.group); });
+    groups.forEach(function (g) {
+      h += '<h3>' + esc(g) + '</h3><div class="ws-rows">';
+      v.settings.filter(function (s) { return s.group === g; }).forEach(function (s) {
+        var id = 'ws-' + s.key, changed = s.value !== s.default, unit = s.unit ? ' ' + esc(s.unit) : '';
+        var ctl = s.kind === 'bool'
+          ? '<input type="checkbox" id="' + id + '" data-key="' + esc(s.key) + '"' + (s.value >= 0.5 ? ' checked' : '') + off + '> ' + (s.value >= 0.5 ? 'on' : 'off')
+          : '<input type="number" id="' + id + '" data-key="' + esc(s.key) + '" min="' + s.min + '" max="' + s.max + '" step="' + s.step + '" value="' + fmt(s.value, s.step) + '"' + off + '>' + unit;
+        var dflt = s.kind === 'bool' ? (s.default >= 0.5 ? 'on' : 'off') : fmt(s.default, s.step) + unit;
+        var range = s.kind === 'bool' ? '' : ' · ' + fmt(s.min, s.step) + ' to ' + fmt(s.max, s.step);
+        h += '<div class="ws-row' + (changed ? ' changed' : '') + '"><div class="ws-top"><label for="' + id + '">' + esc(s.label) + '</label>' +
+          '<span class="ws-applies" title="when a change takes hold">' + esc(APPLIES[s.applies] || s.applies) + '</span></div>' +
+          '<div class="ws-ctl">' + ctl + '</div>' +
+          '<div class="ws-meta">default ' + dflt + range + ' · <a class="d" href="#/' + esc(s.decision) + '">' + esc(s.decision) + '</a>' +
+          (changed ? ' · <button type="button" data-reset="' + esc(s.key) + '"' + off + '>reset</button>' : '') + '</div>' +
+          '<p class="ws-what">' + esc(s.what) + '</p></div>';
+      });
+      h += '</div>';
+    });
+    h += '<div class="ws-acts"><button type="button" data-do="respawn-lot"' + off + '>Make the lot\'s cars fresh</button>' +
+      '<button type="button" data-reset-all' + off + '>Every setting back to its default</button></div>';
+    el.innerHTML = h;
+    if (!may) return;
+    el.querySelectorAll('input[data-key]').forEach(function (inp) {
+      inp.addEventListener('change', function () {
+        var set = {};
+        set[inp.dataset.key] = inp.type === 'checkbox' ? inp.checked : Number(inp.value);
+        send(el, { set: set });
+      });
+    });
+    el.querySelectorAll('[data-reset]').forEach(function (b) { b.addEventListener('click', function () { send(el, { reset: [b.dataset.reset] }); }); });
+    el.querySelectorAll('[data-night]').forEach(function (b) { b.addEventListener('click', function () { send(el, { night: Number(b.dataset.night) }); }); });
+    var all = el.querySelector('[data-reset-all]');
+    if (all) all.addEventListener('click', function () { if (confirm('Every world setting back to its default?')) send(el, { reset: 'all' }); });
+    var lot = el.querySelector('[data-do]');
+    if (lot) lot.addEventListener('click', function () { send(el, { 'do': lot.dataset.do }); });
+  }
+  function send(el, body) {
+    fetch('settings', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Gorymatter-Settings': '1' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (a) {
+        if (a.ok) { drawSettings(el, a.j); return; }
+        var who = el.querySelector('.ws-who');
+        if (who) { who.className = 'ws-who no'; who.innerHTML = '<b>Not changed.</b> ' + esc(a.j.why || a.j.error || 'refused'); }
+      })
+      .catch(function () { var who = el.querySelector('.ws-who'); if (who) who.innerHTML = '<b>Not changed.</b> The game server did not answer.'; });
+  }
+
+  // ---- the timeline: filtered by every decision's whole text, either way round
+  function timeline(el) {
+    var input = el.querySelector('.tl-filter'), list = el.querySelector('.tl'), count = el.querySelector('.tl-count');
+    var order = el.querySelector('.tl-order');
+    var items = Array.prototype.slice.call(list.children);
+    function apply() {
+      var terms = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+      var shown = 0;
+      buildIndex();
+      items.forEach(function (li) {
+        var e = index.byId[li.dataset.id];
+        var text = e ? e.title + ' ' + e.text : li.textContent.toLowerCase();
+        var ok = terms.every(function (t) { return text.indexOf(t) >= 0; });
+        li.hidden = !ok;
+        if (ok) shown++;
+      });
+      count.textContent = shown + ' of ' + items.length;
+    }
+    input.addEventListener('input', apply);
+    order.addEventListener('click', function () {
+      var rev = list.classList.toggle('rev');
+      order.textContent = rev ? 'oldest first' : 'newest first';
+    });
+    count.textContent = items.length + ' decisions';
+  }
+
+  // ---- search over every page's words
+  function buildIndex() {
+    if (index) return;
+    index = { list: [], byId: {} };
+    var box = document.createElement('div');
+    data.pages.forEach(function (p) {
+      box.innerHTML = p.html;
+      var raw = (box.textContent || '').replace(/\s+/g, ' ');
+      var e = { id: p.id, kind: p.kind, title: p.title.toLowerCase(), name: p.title, raw: raw, text: raw.toLowerCase() };
+      index.list.push(e);
+      index.byId[p.id] = e;
+    });
+  }
+  var searchTimer = 0;
+  qEl.addEventListener('input', function () {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () {
+      var q = qEl.value.trim();
+      if (q.length < 2) {
+        if (location.hash.indexOf('#/search/') === 0) location.hash = lastRoute.indexOf('#/search/') === 0 ? '#/' : lastRoute;
+        return;
+      }
+      history.replaceState(null, '', '#/search/' + encodeURIComponent(q));
+      showSearch(q);
+    }, 120);
+  });
+  qEl.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { var first = pageEl.querySelector('.results a'); if (first) { qEl.blur(); location.hash = first.getAttribute('href'); } }
+    if (e.key === 'Escape') { qEl.value = ''; qEl.blur(); location.hash = lastRoute.indexOf('#/search/') === 0 ? '#/' : lastRoute; }
+  });
+  addEventListener('keydown', function (e) {
+    if (e.key === '/' && document.activeElement !== qEl && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); qEl.focus(); }
+  });
+
+  function showSearch(q) {
+    buildIndex();
+    var terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+    var hits = [];
+    index.list.forEach(function (e) {
+      var score = 0;
+      for (var i = 0; i < terms.length; i++) {
+        var t = terms[i], inTitle = e.title.indexOf(t) >= 0 || e.id.toLowerCase() === t, n = 0, at = -1;
+        while (n < 20 && (at = e.text.indexOf(t, at + 1)) >= 0) n++;
+        if (!inTitle && !n) return;
+        score += (inTitle ? 12 : 0) + n;
+      }
+      if (e.id.toLowerCase() === q.toLowerCase()) score += 100;
+      if (e.kind === 'topic') score += 4;
+      hits.push({ e: e, score: score });
+    });
+    hits.sort(function (a, b) { return b.score - a.score; });
+    var re = new RegExp('(' + terms.map(function (t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|') + ')', 'gi');
+    var mark = function (s) { return esc(s).replace(re, '<mark>$1</mark>'); };
+    var out = hits.slice(0, 60).map(function (h) {
+      var e = h.e, at = Math.max(0, e.text.indexOf(terms[0]));
+      var from = Math.max(0, at - 70), snip = (from ? '…' : '') + e.raw.slice(from, at + 150) + '…';
+      var name = e.kind === 'decision' ? e.id + ' · ' + e.name : e.name;
+      return '<li><a href="#/' + esc(e.id) + '">' + mark(name) + '</a><span class="k">' + esc(KIND[e.kind] || '') + '</span><p>' + mark(snip) + '</p></li>';
+    }).join('');
+    Array.prototype.forEach.call(navEl.children, function (a) { a.removeAttribute('aria-current'); });
+    document.body.classList.remove('wide');
+    pageEl.innerHTML = '<p class="kicker">Search</p><h1>' + esc(q) + '</h1><p class="meta">' + hits.length + ' page' + (hits.length === 1 ? '' : 's') +
+      ' with every word' + (hits.length > 60 ? ', the first 60 shown' : '') + '</p>' +
+      (out ? '<ul class="results">' + out + '</ul>' : '<p class="empty">Nothing has all of those words.</p>');
+  }
+})();
+</script>
+</body>
+</html>

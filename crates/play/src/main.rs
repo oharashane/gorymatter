@@ -15,9 +15,13 @@ mod electric;
 mod footing;
 mod grapple;
 mod grow;
+mod guns;
 mod lot;
+mod range;
+mod settings;
 mod shop;
 mod spider;
+mod stats;
 mod stuck;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -46,6 +50,9 @@ use lab::policy::Policy;
 use lab::replay::{Kind, Recorder, colour};
 use lab::world::DT;
 use std::sync::Arc;
+
+use guns::Gun;
+use stats::Cause;
 
 /// Snapshots go out every other tick: 30 a second.
 const SNAPSHOT_EVERY: u64 = 2;
@@ -238,6 +245,14 @@ const VOICE_REACH: f32 = 40.0;
 const GROAN_EVERY: (u64, u64) = (240, 600);
 const SNARL_NEAR: f32 = 7.0;
 const SNARL_AGAIN: u64 = 360;
+/// Runners (D-63; the owner, 2026-11-03: "i think a random 10% city zombies should suddenly
+/// run at you when they are close"): one city zombie in `RUNNER_ONE_IN`, drawn once as it is
+/// made or rises (`Game::runner_draw`), walks like the rest until whoever it is after is
+/// within `RUN_NEAR` m, then runs (its brain's run, taken up as the brain hands any gait over)
+/// with a snarl, and keeps running until they are more than `RUN_FAR` m off.
+const RUNNER_ONE_IN: u32 = 10;
+const RUN_NEAR: f32 = 8.0;
+const RUN_FAR: f32 = 14.0;
 /// A vehicle faster than `GIB_SPEED` m/s (30 km/h) that hits a zombie takes it apart (D-21).
 const GIB_SPEED: f32 = 30.0 / 3.6;
 /// A vehicle whose speed changes by more than `DENT_DV` m/s in a tick is dented,
@@ -454,6 +469,13 @@ struct Input {
     /// Leaning out down the sights, −1 (left) to 1 (right), as the page eases it.
     #[serde(default)]
     lean: f32,
+    /// Where the gun pointed at your last click (yaw, pitch, its swing in them), before the
+    /// kick that click threw your view (D-65): the round goes there.
+    #[serde(default)]
+    aimed: Option<[f32; 2]>,
+    /// Presses of 1 with a gun already in hand: the next gun carried (D-66).
+    #[serde(default)]
+    swaps: u32,
 }
 
 enum Out {
@@ -461,12 +483,14 @@ enum Out {
     Bin(Vec<u8>),
 }
 
+/// What the connections ask of the game loop (`Settings`: a settings page's read or change, D-75).
 enum Cmd {
     Join { tx: Sender<Out>, reply: Sender<u32> },
     Input { id: u32, input: Input },
     Name { id: u32, name: String },
     Order { id: u32, order: shop::Order },
     Leave { id: u32 },
+    Settings(settings::Ask),
 }
 
 /// How long without a step finishing before the server stops itself (ms; a step takes 5 to 16).
@@ -538,7 +562,7 @@ fn strained(strain: &mut f32, needle: f32, road: Option<f32>, redline: f32) -> b
     let on = needle >= redline * (1.0 - gmat::vehicle::LIMITER_BAND)
         && road.is_none_or(|r| r >= redline * RED_ROAD);
     if on {
-        *strain += DT / RED_FOR;
+        *strain += DT / settings::now(settings::K::RedFor);
     } else {
         *strain = (*strain - DT / STRAIN_COOL).max(0.0);
     }
@@ -714,6 +738,8 @@ struct Player {
     /// next, when a reload ends (0: none), the reloads seen.
     slot: u8,
     gun: Option<Gun>,
+    /// The other guns carried, and the shotgun's pump and loading (D-66).
+    arms: guns::Arms,
     fire_at: u64,
     reload_at: u64,
     reloads: u32,
@@ -895,6 +921,8 @@ struct Game {
     /// The pistols lying in the world (their objects and rounds), and when the spell circle
     /// next gets one (D-29: it keeps giving them, for more than one player; 0: none due).
     guns: Vec<(usize, Gun)>,
+    /// The shooting range's steel, paper and rack (D-66).
+    range: range::Range,
     gun_due: u64,
     /// Limbs cut off, lying where they fell.
     pieces: Vec<h::Body>,
@@ -909,6 +937,9 @@ struct Game {
     noise: Vec<VehNoise>,
     /// For the zombies' voices: when each groans is not the same for all.
     rng: u32,
+    /// Which city zombies are runners (D-63), drawn from the seed on a stream of its own so
+    /// the rest of the game's draws are as they were.
+    runner_rng: u32,
     /// The connector wand's ropes and welds, and the next one's number.
     links: Vec<Link>,
     next_link: u32,
@@ -949,7 +980,14 @@ struct Game {
     sources: Vec<Vec3>,
     horde: usize,
     rise_at: u64,
+    /// Where a runner starts and stops charging (`RUN_NEAR`, `RUN_FAR`; a test varies them).
+    run_near: f32,
+    run_far: f32,
     next_source: usize,
+    /// Deaths by name and cause (D-72).
+    stats: stats::Stats,
+    /// The world's settings and the night's clock (D-75).
+    settings: settings::Live,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -978,13 +1016,6 @@ struct Piece {
     rot: Quat,
     /// More drawn on the same body (a cheeseburger's patty, cheese and top, D-36).
     dress: Vec<Vis>,
-}
-
-/// A pistol's rounds: in the magazine and spare.
-#[derive(Clone, Copy)]
-struct Gun {
-    mag: u32,
-    spare: u32,
 }
 
 /// A fire barrel (D-29): its object and body, where it stood, its fire's light while it is
@@ -1062,6 +1093,8 @@ struct Zombie {
     /// Which of the kits it is (D-29), and which of its kit's walks it walks (D-55).
     kind: usize,
     walk: usize,
+    /// A runner: it charges whoever it is after inside `RUN_NEAR` m (D-63).
+    runner: bool,
 }
 
 /// A cut zombie's crawl policy, loaded once per model and kept.
@@ -1197,8 +1230,8 @@ fn seated(stand: &[f32]) -> Vec<f32> {
     pose
 }
 
-/// A `PLAY_HORDE` entry: its kind, its walk, the part it has lost.
-type HordeEntry = (usize, Option<usize>, Option<usize>);
+/// A `PLAY_HORDE` entry: its kind, its walk, the part it has lost, whether it is a runner.
+type HordeEntry = (usize, Option<usize>, Option<usize>, bool);
 
 /// The horde's kinds (D-29, D-55), the city zombie first: each model, how many of the six
 /// it starts as (`horde_kind`), and its share of those that rise from the sources
@@ -1343,7 +1376,8 @@ impl Game {
                 .friction(0.9),
         )?;
         let mut solid = 0;
-        for p in &city.parts {
+        // (the shooting range's are made after everything else's, `make_range`, D-66)
+        for p in &city.parts[..city.parts.len() - city.range_parts] {
             let made = match p {
                 city::Part::Box { b, .. } => {
                     let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
@@ -1472,6 +1506,7 @@ impl Game {
             zrec: Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002),
             kits: Vec::new(),
             guns: Vec::new(),
+            range: range::Range::default(),
             gun_due: 0,
             pieces: Vec::new(),
             corpses: Vec::new(),
@@ -1479,6 +1514,7 @@ impl Game {
             heard: Vec::new(),
             noise: Vec::new(),
             rng: seed ^ 0x2545_f491,
+            runner_rng: (seed ^ 0x6a09_e667).max(1),
             links: Vec::new(),
             next_link: 1,
             thrown_fast: Vec::new(),
@@ -1502,7 +1538,11 @@ impl Game {
             sources: Vec::new(),
             horde: 0,
             rise_at: 0,
+            run_near: RUN_NEAR,
+            run_far: RUN_FAR,
             next_source: 0,
+            stats: stats::Stats::default(),
+            settings: settings::Live::open(settings::path_from_env()),
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
         // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
@@ -1800,8 +1840,8 @@ impl Game {
         let (sx, sz) = (game.city.streets[1], game.city.streets[1]);
         // (`PLAY_HORDE`, for a scene: the horde as listed instead, `model` or `model:walk`
         // each, a walk named being given to that kind for the run, `!part` after it for one
-        // that has lost that part (and what hangs from it) as it starts, `-` for none at that
-        // place, D-55)
+        // that has lost that part (and what hangs from it) as it starts, `*` at the end for a
+        // runner (D-63; a listed one is a runner only so), `-` for none at that place, D-55)
         let listed: Vec<Option<HordeEntry>> = match std::env::var("PLAY_HORDE") {
             Ok(list) => list
                 .split(',')
@@ -1823,11 +1863,15 @@ impl Game {
         .into_iter()
         .enumerate()
         {
-            let (kind, walk, cut) = if listed.is_empty() {
-                (horde_kind(&game.kits, i), None, None)
+            let (kind, walk, cut, runner) = if listed.is_empty() {
+                // (as many as the world's setting keeps, these six places at most, D-75)
+                if i >= game.settings.n(settings::K::Horde) as usize {
+                    break;
+                }
+                (horde_kind(&game.kits, i), None, None, None)
             } else if let Some(&e) = listed.get(i) {
                 match e {
-                    Some(e) => e,
+                    Some((k, w, c, r)) => (k, w, c, Some(r)),
                     None => continue,
                 }
             } else {
@@ -1838,16 +1882,24 @@ impl Game {
             }
             let feet = Vec3::new(sx + dx, 0.0, sz + dz);
             game.spawn_zombie_of(kind, feet, std::f32::consts::PI + i as f32 * 0.4)?;
+            if let (Some(r), Some(z)) = (runner, game.zombies.last_mut()) {
+                z.runner = r;
+            }
             if let Some(part) = cut {
                 game.cut_zombie(game.zombies.len() - 1, part)?;
             }
             println!(
-                "play: a zombie ({} on {}) at ({:.1}, 0.00, {:.1})",
+                "play: a zombie ({} on {}{}) at ({:.1}, 0.00, {:.1})",
                 game.kits[kind].model,
                 game.zombies
                     .last()
                     .and_then(|z| game.kits[kind].walks.get(z.walk))
                     .map_or("?", |w| w.0.as_str()),
+                if game.zombies.last().is_some_and(|z| z.runner) {
+                    ", a runner"
+                } else {
+                    ""
+                },
                 feet.x,
                 feet.z
             );
@@ -1858,6 +1910,11 @@ impl Game {
             .iter()
             .filter(|z| z.brain.as_ref().is_some_and(|b| b.want != Gait::Crawl))
             .count();
+        // (the world's setting, unless `PLAY_HORDE` chose the horde, D-75)
+        game.settings.horde_scripted = !listed.is_empty();
+        if !game.settings.horde_scripted {
+            game.horde = game.settings.n(settings::K::Horde) as usize;
+        }
         // the sources: up the horde's street past it, and down the cross street west of the
         // start; each moved along its road to where no car stands within 6 m
         let cars: Vec<Vec3> = game
@@ -1890,17 +1947,14 @@ impl Game {
         game.make_worker();
         game.make_lot_beams();
         game.make_spiders();
+        // The shooting range's steel and its rack's guns, last and asleep: the town's bodies
+        // are made as they were before it (D-66)
+        game.make_range()?;
         Ok(game)
     }
 
     fn place_wand(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        self.place_wand_at(
-            None,
-            Gun {
-                mag: MAG,
-                spare: SPARE,
-            },
-        )
+        self.place_wand_at(None, Gun::pistol())
     }
 
     /// Where the spell circle's pistol lies.
@@ -1936,52 +1990,6 @@ impl Game {
         }
     }
 
-    /// A pistol with `gun`'s rounds lying at `at` (where its holder died), or on the spell
-    /// circle (D-22: you carry the wand from the start; the pistol is what is found).
-    fn place_wand_at(
-        &mut self,
-        at: Option<Vec3>,
-        gun: Gun,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        // PLAY_WAND_NEAR puts it beside the start, for tests.
-        let c = if let Some(a) = at {
-            [a.x, a.y, a.z - 0.4]
-        } else if std::env::var("PLAY_WAND_NEAR").is_ok() {
-            // beside the middle of the four places players start
-            let s = self.city.spawn;
-            [s[0] + 1.35, 0.3, s[2] + 2.0]
-        } else {
-            let c = self.city.crystal.unwrap_or(self.city.spawn);
-            [c[0], 0.3, c[2]]
-        };
-        // (where its holder fell, at their height: made 0.3 m up wherever they stood, the pistol
-        // of one who died on a block a metre high was made inside it and came to lie under it)
-        let body = self.world.create_body(
-            &Shape::new_box(oxijolt::Vec3::new(0.02, 0.07, 0.11))?,
-            &BodySettings::new_dynamic()
-                .position(RVec3::new(c[0], c[1], c[2] + 0.4))
-                .rotation((Quat::from_rotation_y(0.6) * Quat::from_rotation_z(1.5)).into())
-                .mass(1.0)
-                .friction(0.8)
-                .motion_quality(MotionQuality::LinearCast),
-        )?;
-        let id = self.add_obj(
-            Some(body),
-            None,
-            // drawn as the pistol in the hand is, its muzzle toward -z
-            vec![Vis {
-                kind: "box",
-                dims: [0.02, 0.07, 0.11],
-                at: Vec3::ZERO,
-                rot: Quat::IDENTITY,
-                colour: json!({"p": 6, "gun": true}),
-            }],
-        );
-        self.objs[id].mat = "metal";
-        self.guns.push((id, gun));
-        Ok(())
-    }
-
     /// The kit of `model`, loaded (its meshes in every welcome) if it is not yet.
     fn kit_for(&mut self, root: &Path, model: &str) -> Result<usize, Box<dyn std::error::Error>> {
         if let Some(k) = self.kits.iter().position(|k| k.model == model) {
@@ -1995,14 +2003,18 @@ impl Game {
         Ok(self.kits.len() - 1)
     }
 
-    /// One of `PLAY_HORDE`'s entries, `model[:walk][!part]`: its kind, the walk (an index
-    /// into its kit's walks, the policy added for the run when it is not one of them), and
-    /// the part it has lost.
+    /// One of `PLAY_HORDE`'s entries, `model[:walk][!part][*]`: its kind, the walk (an index
+    /// into its kit's walks, the policy added for the run when it is not one of them), the
+    /// part it has lost, and whether it is a runner.
     fn horde_entry(
         &mut self,
         root: &Path,
         entry: &str,
     ) -> Result<HordeEntry, Box<dyn std::error::Error>> {
+        let (entry, runner) = match entry.strip_suffix('*') {
+            Some(e) => (e, true),
+            None => (entry, false),
+        };
         let (entry, cut) = match entry.split_once('!') {
             Some((e, part)) => {
                 let i = h::PARTS
@@ -2019,16 +2031,16 @@ impl Game {
         };
         let kind = self.kit_for(root, model)?;
         let Some(walk) = walk else {
-            return Ok((kind, None, cut));
+            return Ok((kind, None, cut, runner));
         };
         let kit = &mut self.kits[kind];
         if let Some(i) = kit.walks.iter().position(|w| w.0 == walk) {
-            return Ok((kind, Some(i), cut));
+            return Ok((kind, Some(i), cut, runner));
         }
         let path = root.join(gmat::scenario::policy_path(model, walk));
         let policy: &'static Policy = Box::leak(Box::new(Policy::load(&path)?));
         kit.walks.push((walk.to_string(), policy));
-        Ok((kind, Some(kit.walks.len() - 1), cut))
+        Ok((kind, Some(kit.walks.len() - 1), cut, runner))
     }
 
     #[cfg(test)]
@@ -2043,6 +2055,11 @@ impl Game {
         feet: Vec3,
         yaw: f32,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        let runner = self
+            .kits
+            .get(kind)
+            .is_some_and(|k| k.model == "city-zombie")
+            && self.runner_draw();
         let kit = self.kits.get_mut(kind).ok_or("no zombie kit")?;
         let walk = kit.next_walk % kit.walks.len().max(1);
         kit.next_walk += 1;
@@ -2088,8 +2105,21 @@ impl Game {
             died: 0,
             kind,
             walk,
+            runner,
         });
         Ok(())
+    }
+
+    /// Whether the next city zombie made is a runner: one in `RUNNER_ONE_IN`, from the seed
+    /// (D-63).
+    fn runner_draw(&mut self) -> bool {
+        // (one in the world's setting, none at 0, D-75; the draw made whatever it is)
+        let one_in = self.settings.n(settings::K::RunnerOneIn);
+        let r = &mut self.runner_rng;
+        *r ^= *r << 13;
+        *r ^= *r >> 17;
+        *r ^= *r << 5;
+        one_in > 0 && *r % one_in == 0
     }
 
     /// A zombie climbs out of a source, if fewer stand than the horde began with (see
@@ -2098,7 +2128,7 @@ impl Game {
         if self.sources.is_empty() || self.kits.is_empty() || self.tick < self.rise_at {
             return;
         }
-        self.rise_at = self.tick + RISE_EVERY;
+        self.rise_at = self.tick + self.settings.ticks(settings::K::RiseEvery);
         let standing = self
             .zombies
             .iter()
@@ -2399,7 +2429,16 @@ impl Game {
                 match near {
                     Some(d) if d.length() < reach && d.length() > 0.5 => {
                         br.wish = d.normalize();
-                        br.ask(Gait::Walk);
+                        // a runner charges inside `RUN_NEAR` m and keeps on to `RUN_FAR` (D-63)
+                        let gap = d.length();
+                        let charge = z.runner
+                            && (gap < self.run_near
+                                || (br.want == Gait::Run && gap < self.run_far));
+                        if charge && br.want != Gait::Run && !z.body.spec.parts[h::HEAD].cut {
+                            z.snarled = self.tick;
+                            voices.push(("snarl", state.pos[h::HEAD]));
+                        }
+                        br.ask(if charge { Gait::Run } else { Gait::Walk });
                     }
                     _ => {
                         br.ask(Gait::Idle);
@@ -2906,7 +2945,7 @@ impl Game {
         }
         self.remove_obj(b.obj);
         println!("play: a barrel blew up");
-        self.explode(at, BARREL_BOOM, by);
+        self.explode(at, BARREL_BOOM, by, Cause::Other);
     }
 
     /// Vehicle `slot` blows up (D-30): whoever drives it dies, its loose panels fly, its
@@ -2958,7 +2997,7 @@ impl Game {
             };
             println!("play: a {}'s engine blew, its fuse burnt", c.model);
             self.event("blown", at, json!({"fuse": true}));
-            self.explode(at, CAR_BOOM, None);
+            self.explode(at, CAR_BOOM, None, Cause::Car);
         }
     }
 
@@ -2985,7 +3024,7 @@ impl Game {
             .position(|p| p.mode == Mode::Drive { veh: slot })
         {
             self.exit_vehicle(k);
-            if let Err(e) = self.kill(k) {
+            if let Err(e) = self.kill(k, Cause::Car) {
                 eprintln!("play: a driver blown up: {e}");
             }
         }
@@ -3001,13 +3040,14 @@ impl Game {
         }
         v.built.free_sheets(&mut self.world);
         println!("play: a {} blew up", self.vehs[slot].model);
-        self.explode(at, CAR_BOOM, by);
+        self.explode(at, CAR_BOOM, by, Cause::Car);
     }
 
     /// An explosion at `at` reaching `reach` m (D-30): the living near it die and those
     /// further are thrown; the zombies near it come apart; everything loose within it is
-    /// thrown outward and up; the loose panels of cars near it tear off.
-    fn explode(&mut self, at: Vec3, reach: f32, by: Option<u32>) {
+    /// thrown outward and up; the loose panels of cars near it tear off. `cause`: what the
+    /// dead died of (D-72: a car's blast is a car's, a barrel's other).
+    fn explode(&mut self, at: Vec3, reach: f32, by: Option<u32>, cause: Cause) {
         self.event("boom", at, json!({"r": reach, "by": by}));
         let fall = |d: f32| (1.0 - d / reach).max(0.0).powi(2);
         // players
@@ -3052,7 +3092,7 @@ impl Game {
                 }
                 _ => {}
             }
-            if let Err(e) = self.kill(k) {
+            if let Err(e) = self.kill(k, cause) {
                 eprintln!("play: blown up: {e}");
             }
         }
@@ -3317,6 +3357,7 @@ impl Game {
 
     /// Zombies take hold of players they reach, and bite the ones they have held long enough.
     fn bites(&mut self) {
+        let bite_after = self.settings.get(settings::K::BiteAfter);
         // (by its head: a zombie is dangerous at its mouth, not at its feet, D-28)
         let zombies: Vec<Vec3> = self
             .zombies
@@ -3350,7 +3391,7 @@ impl Game {
                     }
                     p.grabber = Some(z);
                     p.grabbed += DT;
-                    if p.grabbed >= BITE_AFTER {
+                    if p.grabbed >= bite_after {
                         bitten.push(k);
                     }
                 }
@@ -3364,18 +3405,20 @@ impl Game {
             self.event("grab", at, json!({}));
         }
         for k in bitten {
-            if let Err(e) = self.kill(k) {
+            if let Err(e) = self.kill(k, Cause::Creature) {
                 eprintln!("play: a bite: {e}");
             }
         }
     }
 
     /// Bitten: the capsule goes, your body drops where you stood as a limp ragdoll, the wand
-    /// falls beside it, and you watch.
-    fn kill(&mut self, k: usize) -> Result<(), Box<dyn std::error::Error>> {
+    /// falls beside it, and you watch. Every death comes here, counted under its `cause`
+    /// (D-72); one already dead is not killed or counted again.
+    fn kill(&mut self, k: usize, cause: Cause) -> Result<(), Box<dyn std::error::Error>> {
         let Some(cid) = self.players[k].character.take() else {
             return Ok(());
         };
+        self.count_death(k, cause);
         let (feet, vel) = {
             let c = self.world.character(cid)?;
             (Vec3::from(c.position()), Vec3::from(c.linear_velocity()))
@@ -3463,9 +3506,7 @@ impl Game {
             }
         }
         self.corpses.push(body);
-        if let Some(gun) = self.players[k].gun.take() {
-            let _ = self.place_wand_at(Some(feet + Vec3::Y * 0.3), gun);
-        }
+        self.drop_guns(k, feet);
         let p = &mut self.players[k];
         p.held = None;
         p.grip = None;
@@ -3475,7 +3516,7 @@ impl Game {
             obj: head.unwrap_or(usize::MAX),
             t: 0.0,
         };
-        println!("play: player {} was bitten and died", p.id);
+        println!("play: player {} died ({})", p.id, cause.word());
         Ok(())
     }
 
@@ -4029,8 +4070,14 @@ impl Game {
         let id = self.next_id;
         self.next_id += 1;
         let _ = tx.send(Out::Text(self.welcome(id)));
+        // (the night as the server keeps it, D-75)
+        let _ = tx.send(Out::Text(self.sky_message()));
         let s = self.city.spawn;
-        let at = Vec3::new(s[0] + (id as f32 % 4.0) * 0.9, s[1] + 0.05, s[2]);
+        let at = self.test_start().unwrap_or(Vec3::new(
+            s[0] + (id as f32 % 4.0) * 0.9,
+            s[1] + 0.05,
+            s[2],
+        ));
         let character = self.make_character(at);
         self.players.push(Player {
             id,
@@ -4051,6 +4098,7 @@ impl Game {
             wand: None,
             slot: 1,
             gun: None,
+            arms: guns::Arms::default(),
             fire_at: 0,
             reload_at: 0,
             reloads: 0,
@@ -4090,7 +4138,10 @@ impl Game {
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
         self.make_puppet(k);
+        self.test_guns(k);
+        self.lanes_news();
         self.send_names();
+        self.stats.dirty = true;
         id
     }
 
@@ -4103,6 +4154,7 @@ impl Game {
             if p.name != name {
                 p.name = name;
                 self.send_names();
+                self.stats.dirty = true;
             }
         }
     }
@@ -4138,6 +4190,7 @@ impl Game {
         }
         println!("play: player {id} left ({} in)", self.players.len());
         self.send_names();
+        self.stats.dirty = true;
     }
 
     fn make_character(&mut self, feet: Vec3) -> Option<CharacterId> {
@@ -4158,15 +4211,18 @@ impl Game {
     // ------------------------------------------------------------ one tick
     fn step(&mut self) {
         self.tick += 1;
+        self.settings_tick();
         for k in 0..self.players.len() {
             let input = self.players[k].input;
             if input.act != self.players[k].acts {
                 self.players[k].acts = input.act;
                 self.act(k);
             }
-            // (the wand's line is a walker's: in a car, thrown or dead it lets go, D-50)
+            // (the wand's line and its hold are a walker's: in a car, thrown or dead they let
+            // go, D-50, D-62)
             if self.players[k].mode != Mode::Walk {
                 self.players[k].line = None;
+                self.players[k].held = None;
                 self.players[k].grab_was = self.players[k].input.grab;
             }
             match self.players[k].mode {
@@ -4175,7 +4231,7 @@ impl Game {
                 Mode::Beam { car } => self.drive_beam(k, car),
                 Mode::Thrown { .. } => {}
                 Mode::Dead { obj, t } => {
-                    if t + DT >= DEAD_FOR {
+                    if t + DT >= self.settings.get(settings::K::DeadFor) {
                         self.respawn(k);
                     } else {
                         self.players[k].mode = Mode::Dead { obj, t: t + DT };
@@ -4201,6 +4257,7 @@ impl Game {
         self.clear_remains();
         self.bites();
         self.spider_bites();
+        self.tend_stats();
         // a connection whose thing is gone (put away, or a zombie's part rebuilt) goes too
         let gone: Vec<usize> = self
             .links
@@ -4324,6 +4381,7 @@ impl Game {
         self.spider_hits();
         self.burn_fuses();
         self.stuck();
+        self.range_step();
         self.barrel_bursts();
         self.sheet_demo();
         self.beam_demo();
@@ -4348,10 +4406,15 @@ impl Game {
     }
 
     fn walk(&mut self, k: usize) {
-        // (the wand's line on a thing goes where it goes, D-56)
+        // (the paces, the jump, the fall and the wand's reach as the world's settings have them)
+        let foot = self.settings.foot();
+        // (a rope bends round the world's corners, D-58)
         self.follow_line(k);
         // (a wall beside you as you press jump: a wall jump, D-59)
         let wall = self.wall_kick(k);
+        // (a heavy thing held drags you, and slows you as it nears the wand's strength, D-62)
+        let dragged = self.holds_heavy(k);
+        let heft = self.heft(k);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
@@ -4375,13 +4438,15 @@ impl Game {
         if wish.length() > 1.0 {
             wish = wish.normalize();
         }
+        // (the gun in hand sets the pace: no running with the rifle, D-66)
+        let (walk, run, aim) = guns::paces(p.slot, p.gun, (foot.walk, foot.run));
         wish *= if sights {
-            AIM_PACE
+            aim
         } else if input.run {
-            RUN
+            run
         } else {
-            WALK
-        };
+            walk
+        } * (1.0 - grapple::HEFT_PACE * heft);
         // held by a zombie: slowed, and pulled toward it
         if let Some(z) = p.grabber {
             wish *= GRABBED_PACE;
@@ -4413,14 +4478,19 @@ impl Game {
                         STOP_SPEED
                     };
                     let mut drop = speed.max(stop) * FRICTION * DT;
-                    // (dragged by a thing on the wand's line faster than you run, your feet
-                    // slide, D-58)
-                    if let Some(slide) = grapple::sliding(p.line, speed, RUN, PLAYER_GRAVITY, DT) {
+                    // (dragged by a heavy thing the wand holds faster than you run, your
+                    // feet slide, D-58, D-62)
+                    if let Some(slide) =
+                        grapple::sliding(dragged, speed, foot.run, foot.gravity, DT)
+                    {
                         drop = slide;
                     }
                     h *= (speed - drop).max(0.0) / speed;
                 }
             }
+            // (the ceiling is on what the walk adds: speed something else gives you, a truck
+            // you hold dragging you, is not cut, D-62)
+            let ceiling = HOP_TOP.max(h.length());
             if pace > 0.0 {
                 // in the air Quake's rule, uncapped, as gmgof's default was: under it the owner
                 // reached three times his pace there strafing Half-Life's way (strafe keys and
@@ -4435,20 +4505,20 @@ impl Game {
                     h += way * (accel * pace * DT).min(add);
                 }
             }
-            if h.length() > HOP_TOP {
-                h *= HOP_TOP / h.length();
+            if h.length() > ceiling {
+                h *= ceiling / h.length();
             }
         }
         vel.x = h.x;
         vel.z = h.z;
         if supported && vel.y <= 0.0 {
-            vel.y = if jump { JUMP } else { 0.0 };
+            vel.y = if jump { foot.jump } else { 0.0 };
         } else {
             // (hanging on the wand's line, lighter, D-50)
             let fall = if p.line.is_some() {
                 grapple::GRAVITY
             } else {
-                PLAYER_GRAVITY
+                foot.gravity
             };
             vel.y -= fall * DT;
         }
@@ -4457,29 +4527,21 @@ impl Game {
         }
         p.jumps = input.jump;
         // the gravity wand's line (D-50): the wheel reels it as it reels a held thing; a rod
-        // from your hand, and the keys steer a little in the air; on a thing, what pulls you
-        // pulls it back (D-56)
-        let mut tug = None;
+        // from your hand, and the keys steer a little in the air
         if let Some(mut line) = p.line {
-            line.reel(std::mem::take(&mut p.input.reel) * BEAM_REEL, BEAM_REACH);
+            line.reel(std::mem::take(&mut p.input.reel) * BEAM_REEL, foot.reach);
             p.line = line.holds(hand, vel, BEAM_SNAG).then_some(line);
             if p.line.is_some() {
-                tug = line.tug(hand, vel, PLAYER_MASS);
                 vel = line.pull(hand, vel, way, !supported, DT);
             }
         }
         if let Ok(mut cm) = self.world.character_mut(cid) {
             let _ = cm.set_linear_velocity(vel.into());
         }
-        if let Some((body, at, impulse)) = tug
-            && let Ok(mut b) = self.world.body_mut(body)
-        {
-            let _ = b.add_impulse_at_point(impulse.into(), v3(at));
-        }
         let _ = self.world.update_character(
             cid,
             DT,
-            oxijolt::Vec3::new(0.0, -PLAYER_GRAVITY, 0.0),
+            oxijolt::Vec3::new(0.0, -foot.gravity, 0.0),
             &ExtendedUpdateSettings::default(),
             &QueryFilter::new(),
         );
@@ -4817,6 +4879,8 @@ impl Game {
             p.let_go = None;
             p.line = None;
             p.reload_at = 0;
+            p.arms.pump_at = 0;
+            p.arms.loading = false;
         }
         // (a press: the grab down now and not the tick before)
         let pressed = input.grab && !self.players[k].grab_was;
@@ -4848,7 +4912,7 @@ impl Game {
         self.players[k].room = room;
         if self.players[k].slot == 1 && self.players[k].gun.is_some() {
             let eye = eye + right * (lean * LEAN_REACH) - Vec3::Y * (lean.abs() * LEAN_DROP);
-            self.pistol(k, eye, swung);
+            self.gun_in_hand(k, eye, swung);
             return;
         }
         if self.players[k].wand == Some(Tool::Sword) {
@@ -4871,7 +4935,7 @@ impl Game {
         self.players[k].blade = None;
         let beam = self.players[k].wand == Some(Tool::Beam);
         let (reach, most) = if beam {
-            (BEAM_REACH, BEAM_MOST)
+            (self.settings.get(settings::K::BeamReach), BEAM_MOST)
         } else {
             (HAND_REACH, HAND_MOST)
         };
@@ -4898,7 +4962,11 @@ impl Game {
                     at,
                     json!({"hard": beam || !input.run, "beam": beam}),
                 );
-                if let Ok(b) = self.world.body(body) {
+                // (what the wand cannot lift it cannot fling: let go, D-62)
+                let heavy = beam && self.lift_mass(body) > most;
+                if let Ok(b) = self.world.body(body)
+                    && !heavy
+                {
                     let (vel, mass) = (Vec3::from(b.linear_velocity()), b.mass().unwrap_or(1.0));
                     // the wand's fling as charged: 0.6 of its old one at a click, twice it held
                     // `CHARGE_TIME` (D-28)
@@ -4991,21 +5059,23 @@ impl Game {
                     None
                 };
                 let body = whole.unwrap_or(hit.body);
-                let light = self.world.body(body).ok().is_some_and(|b| {
-                    b.motion_type() == MotionType::Dynamic && self.lift_mass(body) <= most
-                });
-                if light {
+                let dynamic = self
+                    .world
+                    .body(body)
+                    .is_ok_and(|b| b.motion_type() == MotionType::Dynamic);
+                let light = dynamic && self.lift_mass(body) <= most;
+                // (too heavy to lift, the wand's press holds it all the same, D-62)
+                if light || (dynamic && beam && pressed) {
                     self.players[k].held = Some(body);
-                    self.players[k].hold = hit.distance.clamp(BEAM_NEAR, BEAM_REACH);
+                    self.players[k].hold = hit.distance.clamp(BEAM_NEAR, reach);
                     // where it caught, in the thing's own frame
                     let caught = eye + look * hit.distance;
                     self.players[k].pinch = pose(&self.world, body)
                         .map_or(Vec3::ZERO, |(p, r)| r.inverse() * (caught - p));
                 } else if beam && pressed {
-                    // nothing to take: the world itself (D-50), or a thing too heavy to lift
-                    // (D-56): the wand's line
+                    // nothing to take, the world itself: the wand's line (D-50)
                     let at = eye + look * hit.distance;
-                    if let Some(line) = self.line_to(&hit, body, eye, at, look, PLAYER_MASS) {
+                    if let Some(line) = self.line_to(&hit, eye, at, look) {
                         self.players[k].line = Some(line);
                         let id = self.players[k].id;
                         self.event("grapple", line.at, json!({"by": id}));
@@ -5026,7 +5096,7 @@ impl Game {
         };
         let (pos, vel) = (Vec3::from(b.position()), Vec3::from(b.linear_velocity()));
         // (a car's whole mass: its chassis and the panels still on it)
-        let mass = self.struck_mass(held);
+        let mass = self.lift_mass(held);
         let Ok(b) = self.world.body(held) else {
             return;
         };
@@ -5035,17 +5105,27 @@ impl Game {
         let reel = std::mem::take(&mut self.players[k].input.reel);
         let hold = if beam {
             self.players[k].hold =
-                (self.players[k].hold + reel * BEAM_REEL).clamp(BEAM_NEAR, BEAM_REACH);
+                (self.players[k].hold + reel * BEAM_REEL).clamp(BEAM_NEAR, reach);
             self.players[k].hold
         } else {
             HAND_HOLD
         };
         let (snag, force, fastest, gain) = if beam {
-            (BEAM_SNAG, BEAM_FORCE, BEAM_FASTEST, BEAM_GAIN)
+            (
+                BEAM_SNAG,
+                self.settings.beam_force(),
+                BEAM_FASTEST,
+                BEAM_GAIN,
+            )
         } else {
             (HAND_SNAG, HAND_FORCE, 10.0, 12.0)
         };
         let target = eye + look * hold;
+        // (too heavy to lift: the wand works on it as far as its strength goes, D-62)
+        if beam && mass > most {
+            self.hold_heavy(k, held, target);
+            return;
+        }
         if pos.distance(target) > snag + hold {
             self.players[k].held = None;
             return;
@@ -5553,7 +5633,12 @@ impl Game {
                     .any(|p| p.body == body && p.weld.is_some())
         });
         let one = o.parts.len() == 1 && matches!(o.parts[0].kind, "box" | "cyl");
-        if in_vehicle || !one || o.mat == "flesh" || self.guns.iter().any(|g| g.0 == i) {
+        if in_vehicle
+            || !one
+            || o.mat == "flesh"
+            || self.guns.iter().any(|g| g.0 == i)
+            || self.lift_mass(body) > BEAM_MOST
+        {
             return;
         }
         let name = self
@@ -5701,171 +5786,10 @@ impl Game {
         self.event("inv", at, json!({"by": id, "items": items}));
     }
 
-    /// The pistol in hand (D-22): a shot each click, at most every `FIRE_TICKS`, while the
-    /// magazine has rounds; R fills it from the spares over `RELOAD_TICKS`.
-    fn pistol(&mut self, k: usize, eye: Vec3, look: Vec3) {
-        let input = self.players[k].input;
-        let tick = self.tick;
-        let id = self.players[k].id;
-        let p = &mut self.players[k];
-        let mut gun = p.gun.expect("a pistol in hand");
-        let mut events: Vec<(&str, Value)> = Vec::new();
-        if input.reloads != p.reloads {
-            p.reloads = input.reloads;
-            // (rounds without end for now, the owner 2026-11-01: a reload always fills it)
-            if gun.mag < MAG && p.reload_at == 0 {
-                p.reload_at = tick + RELOAD_TICKS;
-                events.push(("reload", json!({"by": id})));
-            }
-        }
-        if p.reload_at != 0 && tick >= p.reload_at {
-            gun.mag = MAG;
-            p.reload_at = 0;
-            events.push((
-                "reloaded",
-                json!({"by": id, "mag": gun.mag, "spare": gun.spare}),
-            ));
-        }
-        let mut shoot = false;
-        if input.clicks != p.clicks {
-            p.clicks = input.clicks;
-            if p.reload_at == 0 && tick >= p.fire_at {
-                if gun.mag == 0 {
-                    events.push(("dry", json!({"by": id})));
-                } else {
-                    gun.mag -= 1;
-                    p.fire_at = tick + FIRE_TICKS;
-                    shoot = true;
-                }
-            }
-        }
-        p.gun = Some(gun);
-        p.clicks = input.clicks;
-        for (kind, more) in events {
-            self.event(kind, eye, more);
-        }
-        if !shoot {
-            return;
-        }
-        // from the hip it goes where the swinging pistol points, and a little either way;
-        // down the sights, where they are
-        let look = if input.aim {
-            look
-        } else {
-            let mut r = || {
-                self.rng ^= self.rng << 13;
-                self.rng ^= self.rng >> 17;
-                self.rng ^= self.rng << 5;
-                (self.rng % 2001) as f32 / 1000.0 - 1.0
-            };
-            let (a, b) = (r() * HIP_SPREAD, r() * HIP_SPREAD);
-            let right = look.cross(Vec3::Y).normalize_or_zero();
-            let up = right.cross(look);
-            (look + right * a + up * b).normalize()
-        };
-        let ray = oxijolt::RayCast::new(v3(eye), (look * SHOT_REACH).into());
-        let hit = self
-            .world
-            .cast_ray(&ray, &QueryFilter::new())
-            .ok()
-            .flatten();
-        let to = hit.map_or(eye + look * SHOT_REACH, |h| {
-            eye + look * SHOT_REACH * h.fraction
-        });
-        self.event(
-            "shot",
-            eye + look * 0.4,
-            json!({"by": id, "to": [to.x, to.y, to.z], "mag": gun.mag, "spare": gun.spare}),
-        );
-        if let Some(h) = hit {
-            self.shot_hit(h.body, to, look, id);
-        }
-    }
-
-    /// A bullet arrives at `at` on `body`, travelling along `dir`: a zombie's head comes off;
-    /// any other part of it, and anything loose, is knocked with `SHOT_PUSH` N·s; a
-    /// windscreen breaks; the rest only sparks.
+    /// A pistol round arrives at `at` on `body`, travelling along `dir` (`guns::round_hits`).
+    #[cfg_attr(not(test), allow(dead_code))]
     fn shot_hit(&mut self, body: BodyId, at: Vec3, dir: Vec3, by: u32) {
-        // a barrel takes the round; enough of them and it bursts (D-30)
-        if let Some(i) = self.barrels.iter().position(|b| b.body == body) {
-            self.barrels[i].shots += 1;
-            if self.barrels[i].shots >= BARREL_SHOTS {
-                self.burst_barrel(i, Some(by));
-                return;
-            }
-        }
-        // a car's nose (its engine and what is in front of it, or its chassis) takes it too
-        if let Some(slot) = self.vehs.iter().position(|v| {
-            v.model != "motorbike"
-                && (v.built.chassis == body
-                    || v.built.panels.iter().any(|p| {
-                        p.body == body
-                            && [
-                                "engine",
-                                "bonnet",
-                                "grille",
-                                "radiator",
-                                "front_bumper",
-                                "wing",
-                            ]
-                            .iter()
-                            .any(|n| p.id.starts_with(n))
-                    }))
-        }) {
-            self.vehs[slot].shots += 1;
-            if self.vehs[slot].shots >= ENGINE_SHOTS && !self.vehs[slot].burning {
-                self.blow_up_vehicle(slot, Some(by));
-            }
-        }
-        let zombie = self.zombies.iter().enumerate().find_map(|(z, zb)| {
-            zb.body
-                .parts
-                .iter()
-                .position(|&p| p == body)
-                .map(|i| (z, i))
-        });
-        if let Some((z, part)) = zombie {
-            if self.zombies[z].body.spec.parts[part].cut {
-                return;
-            }
-            if part == h::HEAD {
-                self.event(
-                    "cut",
-                    at,
-                    json!({"part": "head", "dir": [dir.x, dir.y, dir.z], "by": by}),
-                );
-                if let Err(e) = self.cut_zombie(z, h::HEAD) {
-                    eprintln!("play: a head shot: {e}");
-                }
-                return;
-            }
-            self.event("strike", at, json!({"flesh": true, "by": by}));
-        } else {
-            let mut glass = None;
-            for v in self.vehs.iter_mut() {
-                if let Some(p) = v
-                    .built
-                    .panels
-                    .iter_mut()
-                    .find(|p| p.body == body && p.id.contains("windscreen"))
-                {
-                    p.detach(&mut self.world);
-                    glass = Some(p.id.clone());
-                    break;
-                }
-            }
-            match glass {
-                Some(panel) => self.event("tear", at, json!({"panel": panel, "by": by})),
-                None => self.event("ricochet", at, json!({"by": by})),
-            }
-        }
-        if let Ok(mut b) = self.world.body_mut(body) {
-            if b.motion_type() == MotionType::Dynamic {
-                b.activate();
-                let _ =
-                    b.add_impulse_at_point((dir * SHOT_PUSH).into(), RVec3::new(at.x, at.y, at.z));
-            }
-        }
+        self.round_hits(&[(body, at, dir)], by, guns::Kind::Pistol);
     }
 
     /// The sword, held: the blade points where it swings after your look (`swung`), and cuts
@@ -6406,30 +6330,13 @@ impl Game {
                 if self.at_placard(k, at) {
                     return;
                 }
-                // the nearest pistol in reach, if your hands are free of one
-                let near_gun = (0..self.guns.len())
-                    .filter(|_| self.players[k].gun.is_none())
-                    .filter_map(|i| {
-                        let o = self.guns[i].0;
-                        let p = self.objs[o].body.and_then(|b| pose(&self.world, b))?.0;
-                        Some((i, p.distance(at)))
-                    })
-                    .filter(|(_, d)| *d < WAND_REACH + 0.6)
-                    .min_by(|a, b| a.1.total_cmp(&b.1));
-                {
-                    if let Some((i, _)) = near_gun {
-                        let (w, gun) = self.guns.remove(i);
-                        self.remove_obj(w);
-                        self.players[k].gun = Some(gun);
-                        println!("play: player {} has the pistol", self.players[k].id);
-                        let id = self.players[k].id;
-                        self.event(
-                            "gun",
-                            at,
-                            json!({"by": id, "mag": gun.mag, "spare": gun.spare}),
-                        );
-                        return;
-                    }
+                // the nearest gun in reach you can take (D-66)
+                // a lane's board at the range: its count cleared (D-70)
+                if self.at_lane_post(k, at) {
+                    return;
+                }
+                if self.take_gun(k, at) {
+                    return;
                 }
                 let near = (0..self.vehs.len())
                     .filter(|&s| self.vehs[s].driver.is_none())
@@ -6752,6 +6659,7 @@ impl Game {
     /// `SENT_TURN` rad since they were last sent, those never sent, and a rolling share of the
     /// rest (each once in `REFRESH` snapshots), noting what was sent.
     fn snapshot(&mut self, full: bool) -> Vec<u8> {
+        let bite_after = self.settings.get(settings::K::BiteAfter);
         for slot in 0..self.vehs.len() {
             let v = &mut self.vehs[slot];
             v.built.pose_wheels(&self.world, &mut v.rec);
@@ -6856,7 +6764,7 @@ impl Game {
             }
             // the wand (0 none, 1 beam, 2 sword) and what the hands or beam hold
             out.push(match (p.slot == 1 && p.gun.is_some(), p.wand) {
-                (true, _) => 3,
+                (true, _) => p.gun.map_or(3, |g| g.kind.spec().tool),
                 (_, None) => 0,
                 (_, Some(Tool::Beam)) => 1,
                 (_, Some(Tool::Sword)) => 2,
@@ -6876,7 +6784,7 @@ impl Game {
                 .map_or(u16::MAX, |i| i as u16);
             out.extend(held.to_le_bytes());
             // held by a zombie, 0 to 1 of the way to its bite
-            out.push((p.grabbed / BITE_AFTER * 255.0).clamp(0.0, 255.0) as u8);
+            out.push((p.grabbed / bite_after * 255.0).clamp(0.0, 255.0) as u8);
             // driving: the engine's speed (rpm) and the gear (−1 reverse, 0 neutral), for its
             // sound; and the wheel's turn (-1 to 1 of its lock: a car's as eased, a bike's
             // bars where the rider's hands have them), for the wheel or bars you see
@@ -6913,7 +6821,7 @@ impl Game {
             let pts = match (o.sheet, o.mesh) {
                 _ if !o.alive => None,
                 (Some((slot, k)), _) => self.sheet_pose(slot, k).map(|(_, p)| p),
-                (None, Some(car)) => self.beams.get(car).map(|c| c.body.local_points()),
+                (None, Some(car)) => self.beams.get(car).map(|c| c.body.drawn_points()),
                 _ => None,
             };
             let Some(pts) = pts else {
@@ -6951,7 +6859,7 @@ impl Game {
             .players
             .iter()
             .filter(|p| p.mode == Mode::Walk)
-            .filter_map(|p| p.line.map(|l| (p.id, l.point(&self.world))))
+            .filter_map(|p| p.line.map(|l| (p.id, l.at)))
             .take(255)
             .collect();
         out.push(lines.len() as u8);
@@ -7025,7 +6933,7 @@ a{display:block;padding:16px 18px;margin:0 0 12px;border:1px solid #23283a;borde
 a:hover{border-color:#4fb8e8}a small{display:block;color:#8a90a0;margin-top:2px}
 </style></head><body><main><h1>GORY MATTER</h1><p>Moonset block, the lab, the design.</p>
 <a href="/">Play<small>The night block: drive, the wand, zombies (desktop browser)</small></a>
-<a href="/lab/">The lab<small>Recorded physics demos and learned motion, replayed</small></a>
+<a href="/lab/">The lab<small>The game's wiki, made from its record: the world, the creatures, the cars, how they are trained; and the replays</small></a>
 <a href="/design">The design<small>The game design document (Claude Docs)</small></a>
 <a href="/prototypes/moonset-block.html">The first prototype<small>Moonset block, lights only</small></a>
 </main></body></html>"#;
@@ -7038,6 +6946,11 @@ fn serve(listener: TcpListener, cmds: Sender<Cmd>, page: PathBuf) {
     }
 }
 
+/// One request a connection, answered and closed (every reply says `Connection: close`): keep it
+/// so. The router stamps a tailnet peer only onto a connection's first request head and strips a
+/// client's own stamp only from it (D-75); a second request on the same connection would carry
+/// whatever stamp its sender wrote, so serving more than one would open the world's settings to
+/// anyone the tunnels let in.
 fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
     let _ = stream.set_nodelay(true);
     let mut buf = [0u8; 4096];
@@ -7045,6 +6958,12 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
     let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
     if head.contains("upgrade: websocket") {
         session(stream, cmds);
+        return;
+    }
+    // the world's settings (D-75): anyone reads them; only the owner's tailnet devices change
+    // them (`settings`), so the request is read whole there
+    if settings::is_route(&head) {
+        settings::serve(stream, &cmds);
         return;
     }
     let _ = stream.read(&mut buf);
@@ -7081,7 +7000,13 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
         ),
         "/design" | "/design/" => ("302 Found", Vec::new(), "text/plain", Some(DESIGN_URL)),
         "/lab" => ("302 Found", Vec::new(), "text/plain", Some("/lab/")),
-        "/lab/" => file(demo.join("player/index.html"), "text/html; charset=utf-8"),
+        // the lab is the wiki (D-73), its data made from the repo at deploy; the replay player
+        // is one of its pages, and its replays stay where they were
+        "/lab/" => file(demo.join("wiki/index.html"), "text/html; charset=utf-8"),
+        "/lab/player" => file(demo.join("player/index.html"), "text/html; charset=utf-8"),
+        p if p.starts_with("/lab/wiki/") && plain(&p[10..]) => {
+            file(demo.join("wiki").join(&p[10..]), kind_of(&p[10..]))
+        }
         p if p.starts_with("/lab/") && plain(&p[5..]) => {
             file(demo.join("replays").join(&p[5..]), kind_of(&p[5..]))
         }
@@ -7174,7 +7099,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let root = repo_root();
     let page = root.join("crates/play/web/index.html");
+    // (this process is the server: its settings are the ones vehicles are made with, D-75)
+    settings::serving();
     let mut game = Game::new(seed, &root)?;
+    // deaths by name, kept across sessions and builds (D-72)
+    game.stats = stats::Stats::open(stats::path_from_env());
     let (cmd_tx, cmd_rx): (Sender<Cmd>, Receiver<Cmd>) = mpsc::channel();
     for b in &binds {
         let listener = TcpListener::bind(b)?;
@@ -7268,6 +7197,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Ok(Cmd::Name { id, name }) => game.set_name(id, &name),
                 Ok(Cmd::Order { id, order }) => game.order(id, order),
                 Ok(Cmd::Leave { id }) => game.leave(id),
+                Ok(Cmd::Settings(ask)) => {
+                    let _ = ask.reply.send(game.settings_cmd(ask.change));
+                }
                 Err(_) => break,
             }
         }
@@ -7363,7 +7295,8 @@ fn tune(file: &mut VehicleFile) {
     // running wide rather than the tail coming round (D-26)
     file.wheels.rear_grip = REAR_GRIP;
     if !electric {
-        file.engine.torque *= CAR_TORQUE;
+        // (the world's setting, as the server has it: for cars made after a change, D-75)
+        file.engine.torque *= settings::now(settings::K::CarTorque);
     }
     file.chassis.centre_of_mass[1] -= 0.2;
     file.wheels.anti_roll *= 1.5;
@@ -7482,6 +7415,13 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
             json!({"p": 6}),
         )],
         ("motorbike", "seat") => vec![boxed([0.0, 0.25, -0.56], [0.1, 0.05, 0.02], lamp("tail"))],
+        // the dually's tail lamps, tall, on the bed sides' back ends (D-64)
+        ("dually", "bed_l") => vec![boxed([1.17, 0.68, -3.442], [0.1, 0.28, 0.02], lamp("tail"))],
+        ("dually", "bed_r") => vec![boxed(
+            [-1.17, 0.68, -3.442],
+            [0.1, 0.28, 0.02],
+            lamp("tail"),
+        )],
         _ => Vec::new(),
     }
 }
@@ -7491,6 +7431,8 @@ mod tests {
     use super::*;
 
     mod dually;
+    mod fishtail;
+    mod lamps;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
     /// looking at the zombie's middle.
@@ -7734,10 +7676,7 @@ mod tests {
     fn a_pistol_shot_to_the_head_takes_it() {
         let mut g = face_to_face(4.0);
         g.players[0].wand = None;
-        g.players[0].gun = Some(Gun {
-            mag: MAG,
-            spare: SPARE,
-        });
+        g.players[0].gun = Some(Gun::pistol());
         let z = State::read(&g.world, &g.zombies.last().expect("a zombie").body).pos[h::HEAD];
         aim_at(&mut g, z);
         g.events.clear();
@@ -7766,8 +7705,20 @@ mod tests {
             std::mem::forget(rx);
             g.join(tx);
         }
-        assert_eq!(g.guns.len(), 1, "one on the circle to start");
+        // (the guns on the circle: the range's rack has its own, D-66)
         let spot = g.gun_spot();
+        let on_circle = |g: &Game| {
+            g.guns
+                .iter()
+                .filter(|(o, _)| {
+                    g.objs[*o]
+                        .body
+                        .and_then(|b| pose(&g.world, b))
+                        .is_some_and(|(p, _)| p.with_y(0.0).distance(spot.with_y(0.0)) < 3.0)
+                })
+                .count()
+        };
+        assert_eq!(on_circle(&g), 1, "one on the circle to start");
         let stand = |g: &mut Game, k: usize| {
             let cid = g.players[k].character.unwrap();
             g.world
@@ -7783,13 +7734,13 @@ mod tests {
         g.players[0].input.act += 1;
         g.step();
         assert!(
-            g.players[0].gun.is_some() && g.guns.is_empty(),
+            g.players[0].gun.is_some() && on_circle(&g) == 0,
             "the first has it"
         );
         for _ in 0..((GUN_AGAIN + 1.5) / DT) as usize {
             g.step();
         }
-        assert_eq!(g.guns.len(), 1, "another on the circle");
+        assert_eq!(on_circle(&g), 1, "another on the circle");
         stand(&mut g, 1);
         for _ in 0..5 {
             g.step();
@@ -7808,10 +7759,7 @@ mod tests {
     fn a_magazine_runs_dry_and_r_fills_it() {
         let mut g = face_to_face(20.0);
         g.players[0].wand = None;
-        g.players[0].gun = Some(Gun {
-            mag: MAG,
-            spare: SPARE,
-        });
+        g.players[0].gun = Some(Gun::pistol());
         g.players[0].input.pitch = -0.5;
         g.events.clear();
         for _ in 0..14 {
@@ -7833,7 +7781,11 @@ mod tests {
             gun.mag,
         );
         // rounds without end for now (the owner, 2026-11-01): with none spare R still fills it
-        g.players[0].gun = Some(Gun { mag: 0, spare: 0 });
+        g.players[0].gun = Some(Gun {
+            mag: 0,
+            spare: 0,
+            ..Gun::pistol()
+        });
         g.players[0].input.reloads += 1;
         for _ in 0..RELOAD_TICKS + 2 {
             g.step();
@@ -11426,7 +11378,7 @@ mod tests {
             .unwrap()
             .set_position(RVec3::new(2000.0, 0.05, 0.0))
             .unwrap();
-        g.players[0].gun = Some(Gun { mag: 12, spare: 24 });
+        g.players[0].gun = Some(Gun::pistol());
         g.players[0].slot = 1;
         g.players[0].wand = None;
         let start = Vec3::from(g.world.character(cid).unwrap().position());
@@ -14373,7 +14325,7 @@ mod tests {
         assert!(g.players[0].stride.pose.is_none(), "not drawn on the bike");
         g.exit_vehicle(0);
         g.step();
-        g.kill(0).expect("dead");
+        g.kill(0, Cause::Other).expect("dead");
         g.step();
         assert!(g.players[0].stride.pose.is_none(), "not drawn dead");
     }
@@ -14717,6 +14669,230 @@ mod tests {
         let d = at - eye;
         g.players[0].input.yaw = (-d.x).atan2(-d.z);
         g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
+    }
+
+    /// What one charge did (D-63): a city zombie on walk `walk` made `ahead` m up the street
+    /// from you and `aside` m across it, a runner or not, run up to `secs` s or until it takes hold
+    /// of you. Its seconds to take hold (none: it did not), its falls and get-ups, the share
+    /// of the time it ran, the snarls it gave starting to, and what the stuck rule said of it.
+    struct Charge {
+        took: Option<f32>,
+        falls: u32,
+        ups: u32,
+        ran: f32,
+        charges: u32,
+        stuck: usize,
+        /// Its mean speed across the ground walking and running, on its feet, m/s.
+        walking: f32,
+        running: f32,
+    }
+
+    fn charge(walk: usize, runner: bool, ahead: f32, aside: f32, near: f32, secs: f32) -> Charge {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        g.run_near = near;
+        g.watch.dry = true;
+        let feet = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .expect("the player stands");
+        g.kits[0].next_walk = walk;
+        // (up the street from where you start, toward the horde, facing you)
+        g.spawn_zombie(
+            feet + Vec3::Z * ahead + Vec3::X * aside,
+            std::f32::consts::PI,
+        )
+        .expect("a zombie");
+        let z = g.zombies.len() - 1;
+        g.zombies[z].runner = runner;
+        let pelvis = g.zombies[z].body.parts[h::PELVIS];
+        let mut c = Charge {
+            took: None,
+            falls: 0,
+            ups: 0,
+            ran: 0.0,
+            charges: 0,
+            stuck: 0,
+            walking: 0.0,
+            running: 0.0,
+        };
+        let (mut walked, mut walk_ticks, mut run_ticks) = (0.0f32, 0usize, 0usize);
+        let mut last = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+        let ticks = (secs / DT) as usize;
+        let mut running = false;
+        for t in 0..ticks {
+            g.step();
+            if std::env::var("CHARGE_TRACE").is_ok() && t % 60 == 0 {
+                let me = g.players[0]
+                    .character
+                    .and_then(|c| g.world.character(c).ok())
+                    .map(|c| Vec3::from(c.position()))
+                    .unwrap_or(Vec3::NAN);
+                let at = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+                eprintln!(
+                    "TRACE {:.0} s: you ({:.1}, {:.1}), it ({:.1}, {:.2}, {:.1}), {:.1} m, {:?} {:?}",
+                    t as f32 * DT,
+                    me.x,
+                    me.z,
+                    at.x,
+                    at.y,
+                    at.z,
+                    (at - me).with_y(0.0).length(),
+                    g.zombies[z].brain.as_ref().map(|b| b.want),
+                    g.zombies[z].brain.as_ref().map(|b| b.now)
+                );
+            }
+            let Some(br) = g.zombies[z].brain.as_ref() else {
+                break;
+            };
+            let now = br.want == Gait::Run;
+            if now && !running {
+                c.charges += 1;
+            }
+            running = now;
+            let at = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+            let step = (at - last).with_y(0.0).length();
+            last = at;
+            if br.now == brain::Now::Skill && br.want == Gait::Walk {
+                walked += step;
+                walk_ticks += 1;
+            }
+            if now && br.now == brain::Now::Skill {
+                c.ran += 1.0;
+                c.running += step;
+                run_ticks += 1;
+            }
+            c.falls = br.falls;
+            c.ups = br.ups;
+            // (held by this one, not another of the horde come down the street)
+            let head = State::read(&g.world, &g.zombies[z].body).pos[h::HEAD];
+            let by_it = g.players[0].grabber.is_some_and(|w| w.distance(head) < 0.3);
+            if c.took.is_none() && g.players[0].grabbed > 0.0 && by_it {
+                c.took = Some(t as f32 * DT);
+                break;
+            }
+        }
+        c.ran /= ticks as f32;
+        c.walking = walked / (walk_ticks.max(1) as f32 * DT);
+        c.running /= run_ticks.max(1) as f32 * DT;
+        c.stuck = g
+            .watch
+            .said
+            .iter()
+            .filter(|v| v.who == stuck::Who::Zombie(pelvis))
+            .count();
+        c
+    }
+
+    /// D-63: one city zombie in ten is a runner, drawn from the seed: of the next 1,000 made in
+    /// each of three towns, 70 to 130 run; no other kind does.
+    #[test]
+    fn about_one_city_zombie_in_ten_is_a_runner() {
+        for seed in [1987, 7, 2026] {
+            let mut g = Game::new(seed, &repo_root()).expect("a game");
+            let runners = (0..1000).filter(|_| g.runner_draw()).count();
+            eprintln!("RUNNERS: seed {seed}: {runners} of 1000");
+            assert!((70..=130).contains(&runners), "seed {seed}: {runners}");
+            for z in &g.zombies {
+                assert!(
+                    !z.runner || g.kits[z.kind].model == "city-zombie",
+                    "only city zombies run"
+                );
+            }
+        }
+    }
+
+    /// D-63: a runner made 20 m in front of you walks, charges inside `RUN_NEAR` and takes hold
+    /// of you sooner than the same zombie walking; it snarls once, starting to run; the stuck
+    /// rule says nothing of it.
+    #[test]
+    fn a_runner_charges_and_reaches_you_first() {
+        let walker = charge(0, false, 20.0, 0.0, RUN_NEAR, 40.0);
+        let runner = charge(0, true, 20.0, 0.0, RUN_NEAR, 40.0);
+        eprintln!(
+            "CHARGE: walker {:?} s, {} falls, {:.2} m/s; runner {:?} s, {} falls, ran {:.0}% of the time at {:.2} m/s",
+            walker.took,
+            walker.falls,
+            walker.walking,
+            runner.took,
+            runner.falls,
+            runner.ran * 100.0,
+            runner.running
+        );
+        let (Some(w), Some(r)) = (walker.took, runner.took) else {
+            panic!(
+                "both took hold: walker {:?}, runner {:?}",
+                walker.took, runner.took
+            );
+        };
+        assert!(r < w, "the runner first: {r:.1} s against {w:.1} s");
+        assert_eq!(walker.charges, 0, "a walker never runs");
+        assert_eq!(runner.charges, 1, "it charged once");
+        assert_eq!(
+            runner.stuck + walker.stuck,
+            0,
+            "the stuck rule left them alone"
+        );
+    }
+
+    /// D-63, measured: walkers and runners on each of the city zombie's walks from 20 m, at
+    /// six places across the street, and runners charging from 6 and 10 m.
+    #[test]
+    #[ignore = "slow: 44 charges of up to 40 s; cargo test --release charges -- --ignored --nocapture"]
+    fn charges_measured() {
+        let asides = [0.0, 1.5, -1.5, 3.0, -3.0, 6.0];
+        let mut runs: Vec<(String, usize, bool, f32, f32)> = Vec::new();
+        for walk in 0..3 {
+            for runner in [false, true] {
+                for &a in &asides {
+                    runs.push((format!("walk {walk}"), walk, runner, a, RUN_NEAR));
+                }
+            }
+        }
+        for near in [6.0, 10.0] {
+            for &a in &[0.0, 3.0, -3.0, 6.0] {
+                runs.push((format!("near {near}"), 0, true, a, near));
+            }
+        }
+        let next = std::sync::Mutex::new(0usize);
+        let out = std::sync::Mutex::new(Vec::new());
+        std::thread::scope(|sc| {
+            for _ in 0..4 {
+                sc.spawn(|| {
+                    loop {
+                        let i = {
+                            let mut n = next.lock().unwrap();
+                            *n += 1;
+                            *n - 1
+                        };
+                        let Some((label, walk, runner, a, near)) = runs.get(i).cloned() else {
+                            break;
+                        };
+                        let c = charge(walk, runner, 20.0, a, near, 40.0);
+                        out.lock().unwrap().push((i, label, runner, a, near, c));
+                    }
+                });
+            }
+        });
+        let mut out = out.into_inner().unwrap();
+        out.sort_by_key(|o| o.0);
+        for (_, label, runner, a, near, c) in &out {
+            eprintln!(
+                "CHARGES: {label} {} aside {a}: near {near}: took hold {:?} s, falls {}, ups {}, ran {:.0}%, charges {}, stuck {}, walking {:.2} m/s, running {:.2} m/s",
+                if *runner { "runner" } else { "walker" },
+                c.took.map(|t| (t * 10.0).round() / 10.0),
+                c.falls,
+                c.ups,
+                c.ran * 100.0,
+                c.charges,
+                c.stuck,
+                c.walking,
+                c.running
+            );
+        }
     }
 
     /// D-55: a city zombie that loses an arm crawls on toward you on the one-arm crawl (on
@@ -15380,15 +15556,12 @@ mod tests {
             .unwrap()
             .set_position(RVec3::new(2000.0, 1.05, 0.0))
             .unwrap();
-        g.players[0].gun = Some(Gun {
-            mag: MAG,
-            spare: SPARE,
-        });
+        g.players[0].gun = Some(Gun::pistol());
         for _ in 0..30 {
             g.step();
         }
         let guns = g.guns.len();
-        g.kill(0).expect("dead");
+        g.kill(0, Cause::Other).expect("dead");
         assert_eq!(g.guns.len(), guns + 1, "dropped");
         let body = g.objs[g.guns.last().unwrap().0].body.unwrap();
         let made = pose(&g.world, body).unwrap().0;
