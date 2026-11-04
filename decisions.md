@@ -4088,3 +4088,123 @@ just happened" button (gmgof had those)".
   outside the tailnet (they can now, marked); whether 30 s is the right window.
 - **Not yet**: playing a weird report back on the lab (its frames are the page's own format);
   the other counters (`stats.rs`, another change).
+
+## D-79 — The gravity wand's two buttons: the left a rope, the right a charged rigid beam; the trucks on their sides come back up (2026-11-03)
+
+The owner: "i still can't upright cyber truck and plow truck with gravity wand". Then: "i want
+to be able to attach at a particular point, not just the center/end of the entity i'm pointing
+at, so basically ifa car is on its side, i want to grab the part sticking up and pull it back
+right". Then: "thinking about gravity wand, i think left click should be rope style, and items
+can move, and can't pick up heavy stuff. but right click should be a charged rigid beam, that
+keeps items in place/frozen (fixed to your pov, so the crate side facing you stays facing you
+after you turn) and can lift and pull heavy stuff and lift you off the ground, but is rigid".
+And: "right click should still fling as a release after a left click hold, vice versa could
+work too". This supersedes D-62's buttons; its hold of a heavy thing is the rigid beam's now.
+
+- **What stopped the righting.** Through the page (headless Chromium driven as a player,
+  `demo/scenarios/righting.sh`: walk up, 3, aim at the top of its side as the page draws it,
+  hold, look up), on D-62's build, four of six presses at the cyber truck and the dually (on
+  each side and upside down) took nothing, and the one that held the cyber truck by its
+  underside's side lifted it without righting it. The page draws the wheels and the edge of the
+  body; the server's ray met neither, for Jolt's wheels are casts, not bodies. Now a press meets
+  a wheel (its tyre's cylinder, `grapple::wheel_hit`) and holds its car, and one that misses a
+  thing by up to 0.035 rad (16 rays round the look, `near_miss`) takes it. (The page's runs
+  also met the horde: the runner starts with none.)
+- **The point it holds.** Every hold was by the point it caught, but the light hold set the
+  spin back each tick to what it was before the pull (`spin * BEAM_SPIN_KEEP`), undoing the
+  turn the pull gave: a thing held by its corner kept the way it was turned, as if held by its
+  middle. The hands' hold now moves the thing at its middle and carries its weight at the point,
+  keeping the spin that gives (0.97 of it a tick): it hangs from the point and turns about it.
+  The rope holds the exact point too; the rigid beam freezes the thing, so the point stays put.
+- **Left, the rope** (`wand::rope`). A press latches it to the point the look meets. On a thing
+  up to the wand's 1,500 kg it hangs and swings from that point, pulled only taut, you the
+  anchor (a crate 6 m off, 8 notches in, 4 s: rose at most 0.94 m, hung 1.80 m from the hand,
+  1.12 m under it, turning at most 384°/s). On a heavier thing it pulls you both by your masses
+  (D-56): the dually in neutral, no brake, by its tail, 10 notches in, rolled 1.247 m toward you
+  in 3 s, you went 4.04 m toward it (at most 8.32 m/s). On the world it is the line the left
+  button took before (D-58's, the rope that goes stiff reeled out, `PLAY_LINE`). The wheel
+  reels it; letting go drops it.
+- **Right, the rigid beam** (`wand::lock`, `hold_rigid`). Held, it charges 0.4 s (`CHARGE`:
+  the tip glows and the hum rises, then the held hum), then locks on what the look meets. A
+  thing up to 1,500 kg is frozen in your view, where it is and how it is turned: a crate 5 m off
+  with the view turned 90° turned 90°, 0.0° off, 5.12 m from the eye. The wheel brings it
+  nearer or farther. A heavier thing is held at its point as D-62 holds it (lifted first, up to
+  the wand's 20 kN, then pulled toward you while you stand your ground and it is slow, dragging
+  you once it runs) and now pushed away as well (the wheel out): it is not frozen, it turns
+  about the point as its weight and the ground turn it (measured below). A beam car is held by
+  D-43's grip. The world takes D-50's rod, which pushes as well as pulls (the floor launches
+  you). Letting go ends it; G puts away what it holds (light things); taken out of the
+  inventory, a thing comes out in the beam while the button is down.
+- **Flings.** A left click while the beam holds flings it, charged by how long the beam has
+  held it (0 to 1 over 1.5 s once locked); a right click while the rope holds a thing flings it
+  at a click's strength; one over the lift is let go, not flung. The crate 4 m off (the game's
+  own test, as on D-62's build, where a click gave 12.7 m/s and the whole charge 45.2): the
+  beam's click 12.7 m/s, its whole charge 45.2 m/s; the rope's right click 12.7 m/s.
+- **Every action, and where it went:**
+
+  | before | now |
+  |---|---|
+  | left at a light thing: held, frozen in its turn by the bug above | right: frozen in view; left: hangs on the rope |
+  | left at a heavy thing: D-62's hold | right: the same, pushing too; left: the rope, by your masses |
+  | left at the world: D-58's line | left: the same; right: D-50's rod |
+  | left at a beam car: D-43's grip | right: the same (the rope does not take them) |
+  | right held, let go: the fling, charged | left click while the beam holds; right click while the rope holds (a click's) |
+  | right click on a heavy thing: let go | left click while the beam holds it: let go |
+  | the wheel: reel | the same, on either |
+  | G: put the held light thing away | G: what the beam holds |
+  | taken out of the inventory: held | held by the beam while the right button is down |
+
+- **Righting with the rigid beam** (the game's own test: laid down rolled, 3 s, you 4 m off,
+  the beam charged at the point a level look meets 0.9 of the way up the side, then 1.5 s of the
+  gesture, held 4.5 s more, let go): stood (up within 25° of up) at; its up 2 s after letting go:
+
+  | on its side | the cyber truck | the dually |
+  |---|---|---|
+  | from its roof's side, looking up 0.4 rad/s | 1.92 s; 1.00 | 3.25 s; 1.00 |
+  | from its roof's side, 6 notches out | 1.82 s; 1.00 | 1.80 s; 1.00 |
+  | from its roof's side, looking down 1 rad/s | no; 0.00 | onto its roof; −0.97 |
+  | from its underside, 6 notches in | no (0.55 held); 1.00 once let go | 1.57 s; 0.99 |
+  | from its underside, looking up 1 rad/s | no; 0.00 | no; 0.04 |
+  | upside down, from its left, looking up | onto its side; −0.04 | onto its side; 0.05 |
+
+  Its middle rose at most 0.36 m. As it goes over you are pulled toward it (up to 16.95 m/s,
+  the dually from its roof's side looking up) or pushed back (up to 12.11 m/s, the cyber truck
+  pushed over).
+- **Why a heavy thing is not frozen.** Turned toward its turn against your view as well (as
+  far as 20 kN·m), the trucks on their sides stood from the underside looking up (1.25 and
+  1.20 s), but the turn fought the lift and the push everywhere else: from the roof's side,
+  looking up stood neither (the dually 0.98 after letting go), 6 notches out stood neither
+  while held, 6 notches in from the underside left the dually down, and upside down neither
+  turned over. At 40 kN·m the cyber truck stood from the roof's side looking down (3.43 s) and
+  the dually did not; turned about its own middle rather than your eye, the cyber truck did not
+  stand from its roof's side looking down at 20 kN·m nor at 40. Held at the
+  point alone, as in the table, the owner's two gestures both work: "aim at the top, hold, look
+  up" from the roof's side, and "grab the part sticking up and pull it back" from the underside.
+- **The push.** Without it (the pull toward you only, D-62; measured with the turn above), 6
+  notches out from the roof's side left both down (the cyber truck's up 0.01 after letting go,
+  the dually's 0.23); with it, both came up once let go (1.00, 1.00).
+- **Through the page** (the runner above, as a player; the machine at a load near 80, so the
+  page's seconds are not the game's and only where each ended is given, its up 2.5 s after
+  letting go). On its side, from its roof's side looking up: the cyber truck 0.98 and the dually
+  1.00 (1.00 and 1.00 before the merge of master); 6 notches out: the cyber truck 1.00 (before
+  the merge), the dually 1.00; from the underside, 6 notches in (before the merge): the cyber
+  truck came to 0.73, the dually to 0.54. Light cars: the sedan, its underside toward you, on
+  the rope 6 notches in, 1.00; the sedan in the beam from its roof's side looking down (frozen,
+  the roof turns up as the face toward you follows your view), 1.00; looking up instead (on
+  the beam's first build) it went over onto its roof, −1.00. On that first build (heavy things
+  turned with the view) both trucks stood from the underside looking up (1.00, 1.00).
+- **Light things in the beam** (6 m off, held at the middle, the view raised 0.35 rad over 0.5
+  s, as D-62 measured; before, after): the crate rose 1.53 m at 0.5 s and 1.94 at 1 s, both;
+  the sedan 0.96 and 1.79 m before, 0.75 and 1.78 now (within 10% at 0.73 s, now 0.78); the v4
+  jeep 1.20 and 1.69, now 1.21 and 1.69. The spider: 0.52 and 1.42 m, both; your pace with it
+  0.40, 0.97 and 2.20 m/s (side, back, ahead; D-62's 0.50, 1.27, 2.40). The beam held the crate
+  by its corner frozen: its middle 0.27 m under the corner after 3 s, turning 0.0°/s.
+- **Tests**: play's on the merge of master 85ef2bf (D-71's beam cars), 210 passed, 51 ignored,
+  none failed. In the beam, the v3 jeep (a beam car, D-43's grip under D-71's push) held, its
+  point rose 1.74 m with the view, 0 beams torn.
+- **For the owner to feel**: the 0.4 s charge (and whether it should take what you look at
+  when it locks, as now, or when pressed); the rope's swing; righting from the roof's side
+  (look up, or push) and from the underside (pull); being pulled or pushed as a truck goes over
+  (up to 17 m/s); a heavy thing in the beam not turning with your view.
+- **Not yet.** The rope does not take the beam cars (jeep3, jeep4): their grip is not a body.
+  Upside down, one lift puts a truck on its side; a second, from the side, stands it.
