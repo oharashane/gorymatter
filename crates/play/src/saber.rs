@@ -89,7 +89,10 @@ impl Game {
         let lit: Vec<(u32, Vec3, Vec3)> = self
             .players
             .iter()
-            .filter(|p| p.mode == Mode::Walk && p.wand == Some(Tool::Sword))
+            // (riding shotgun too, D-82)
+            .filter(|p| {
+                matches!(p.mode, Mode::Walk | Mode::Ride { .. }) && p.wand == Some(Tool::Sword)
+            })
             .filter(|p| !(p.slot == 1 && p.gun.is_some()))
             .filter_map(|p| {
                 let b = p.blade.as_ref()?;
@@ -114,7 +117,11 @@ impl Game {
         self.players
             .iter()
             .enumerate()
-            .filter(|(_, p)| p.guard.up && p.wand == Some(Tool::Sword) && p.mode == Mode::Walk)
+            .filter(|(_, p)| {
+                p.guard.up
+                    && p.wand == Some(Tool::Sword)
+                    && matches!(p.mode, Mode::Walk | Mode::Ride { .. })
+            })
             .filter_map(|(k, p)| p.guard.disc.map(|(c, n)| (k, c, n)))
             .collect()
     }
@@ -233,11 +240,15 @@ impl Game {
             .retain(|&(_, t)| tick < t + JOLT_AGAIN);
         // (what touches the disc: a thin cylinder whose axis is your look)
         let turn = Quat::from_rotation_arc(Vec3::Y, look);
+        // (riding shotgun, not the car you are in, D-82)
+        let own = self.own_bodies(k);
         let touching: Vec<BodyId> = Shape::new_cylinder(SHIELD_HALF, SHIELD_R)
             .ok()
             .and_then(|shape| {
                 let q = oxijolt::CollideShape::new(&shape, v3(c), turn.into());
-                self.world.collide_shape(&q, &QueryFilter::new()).ok()
+                self.world
+                    .collide_shape(&q, &crate::seats::tool_filter(&own))
+                    .ok()
             })
             .map(|hits| hits.into_iter().map(|h| h.body).collect())
             .unwrap_or_default();
@@ -285,11 +296,8 @@ impl Game {
         let up = right.cross(look);
         let hand = eye + right * 0.25 - up * 0.25 + look * 0.3;
         let ray = oxijolt::RayCast::new(v3(eye), (look * ZAP_REACH).into());
-        let hit = self
-            .world
-            .cast_ray(&ray, &QueryFilter::new())
-            .ok()
-            .flatten();
+        // (riding shotgun, out of the car you are in, D-82)
+        let hit = self.tool_ray(k, &ray);
         let mut t = hit.map_or(1.0, |h| h.fraction);
         let mut body = hit.map(|h| h.body);
         // another player in its way, before what it met

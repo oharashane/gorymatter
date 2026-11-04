@@ -23,6 +23,7 @@ mod pvp;
 mod range;
 mod report;
 mod saber;
+mod seats;
 mod settings;
 mod shop;
 mod spider;
@@ -738,6 +739,10 @@ enum Mode {
         still: f32,
         t: f32,
     },
+    /// Riding shotgun in a car someone drives (D-82).
+    Ride {
+        car: seats::Car,
+    },
     /// Bitten: your body lies where it fell (`obj` its head, for the camera) and you watch,
     /// for `DEAD_FOR` s, then start again (D-19: "respawn for now").
     Dead {
@@ -1038,6 +1043,8 @@ struct Game {
     lab: report::Lab,
     /// What each player (by id) has taken from rounds and crashes (D-77).
     pvp: std::collections::BTreeMap<u32, pvp::Harm>,
+    /// Who rides shotgun, and in which seat (D-82).
+    riders: Vec<seats::Rider>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1600,6 +1607,7 @@ impl Game {
             settings: settings::Live::open(settings::path_from_env()),
             lab: report::Lab::open(report::dir_from_env()),
             pvp: Default::default(),
+            riders: Vec::new(),
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
         // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
@@ -3101,6 +3109,8 @@ impl Game {
         {
             self.kill_aboard(k, Cause::Car);
         }
+        // (and whoever rides in it, D-82)
+        self.riders_die(seats::Car::Jolt(slot));
         // what is loose on it comes off: everything but its frame, floor-bound sides and seats
         let keep = [
             "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider", "plow",
@@ -3138,6 +3148,8 @@ impl Game {
                 // (in a beam car, D-49: the owner, "blowing the engine should kill you and
                 // anyone around you")
                 Mode::Beam { car } => Some(self.beams[car].body.frame().0),
+                // (riding shotgun, D-82: where the car is, as its driver)
+                Mode::Ride { car } => self.car_pose(car).map(|p| p.0),
                 // (thrown from a car, by a crash that blew it up a moment after)
                 Mode::Thrown { body, .. } => pose(&self.world, body).map(|p| p.0),
                 _ => None,
@@ -3858,6 +3870,8 @@ impl Game {
 
     /// Takes a vehicle out of the world: its constraints, its panels, its chassis.
     fn despawn_vehicle(&mut self, slot: usize) {
+        // (its passengers out first, D-82)
+        self.riders_out(seats::Car::Jolt(slot));
         let v = &self.vehs[slot];
         let _ = match v.built.vehicle {
             Ride::Car(id) => self.world.remove_vehicle(id),
@@ -4115,6 +4129,14 @@ impl Game {
                     let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1], 0.05);
                     Some(puppet_pose(&kit.spec, hips, r, &seated(&stand), false))
                 }
+                // (riding shotgun, D-82: seated as a driver is, in the other seat)
+                Mode::Ride { .. } => {
+                    self.players[k].stride.last = None;
+                    self.rider_seat(k).map(|(c, r)| {
+                        let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1], 0.05);
+                        puppet_pose(&kit.spec, hips, r, &seated(&stand), false)
+                    })
+                }
                 _ => {
                     self.players[k].stride.last = None;
                     None
@@ -4255,6 +4277,7 @@ impl Game {
         };
         self.exit_vehicle(k);
         self.exit_beam(k);
+        self.leave_shotgun(k);
         let p = self.players.remove(k);
         for &o in &p.puppet {
             self.remove_obj(o);
@@ -4297,7 +4320,8 @@ impl Game {
             }
             // (the wand's line and its hold are a walker's: in a car, thrown or dead they let
             // go, D-50, D-62)
-            if self.players[k].mode != Mode::Walk {
+            // (riding shotgun your tools are in your hands, D-82)
+            if !matches!(self.players[k].mode, Mode::Walk | Mode::Ride { .. }) {
                 self.players[k].line = None;
                 self.players[k].held = None;
                 self.players[k].grab_was = self.players[k].input.grab;
@@ -4306,6 +4330,7 @@ impl Game {
                 Mode::Walk => self.walk(k),
                 Mode::Drive { veh } => self.drive(k, veh),
                 Mode::Beam { car } => self.drive_beam(k, car),
+                Mode::Ride { .. } => self.ride(k),
                 Mode::Thrown { .. } => {}
                 Mode::Dead { obj, t } => {
                     if t + DT >= self.settings.get(settings::K::DeadFor) {
@@ -4455,6 +4480,7 @@ impl Game {
             }
             self.check_seat(slot);
         }
+        self.tend_riders();
         self.run_over();
         self.spider_hits();
         self.burn_fuses();
@@ -4971,14 +4997,11 @@ impl Game {
 
     /// The hands, or the wand's beam once you have it: grab, carry, drop and throw.
     fn hands(&mut self, k: usize) {
-        let Some(cid) = self.players[k].character else {
-            return;
-        };
-        let Ok(c) = self.world.character(cid) else {
+        // (on foot over your feet; riding shotgun, your eyes on the seat, D-82)
+        let Some(eye) = self.hand_eye(k) else {
             return;
         };
         let input = self.players[k].input;
-        let eye = Vec3::from(c.position()) + Vec3::Y * (HEIGHT - 0.18);
         let (yaw, pitch) = (input.yaw, input.pitch.clamp(-1.5, 1.5));
         let look = Vec3::new(
             -yaw.sin() * pitch.cos(),
@@ -5176,15 +5199,12 @@ impl Game {
             && !self.players[k].latched
         {
             let ray = oxijolt::RayCast::new(v3(eye), (look * reach).into());
-            let hit = self
-                .world
-                .cast_ray(&ray, &QueryFilter::new())
-                .ok()
-                .flatten();
+            // (riding shotgun, past the car you are in, D-82)
+            let hit = self.tool_ray(k, &ray);
             // (Jolt's rays never meet a beam car, D-43: the wand looks for one along its line
             // itself, and takes it if nearer than what the ray met)
             let car = if beam {
-                beamtools::nearest_beam(&self.beams, eye, look * reach)
+                self.beam_in_line(k, eye, look * reach)
                     .filter(|&(_, d, _)| hit.as_ref().is_none_or(|h| d < h.distance))
             } else {
                 None
@@ -5955,6 +5975,8 @@ impl Game {
     /// The sword, held: the blade points where it swings after your look (`swung`), and cuts
     /// what it moves through.
     fn sword(&mut self, k: usize, eye: Vec3, look: Vec3, swung: Vec3) {
+        // (riding shotgun the blade passes through the car you are in, D-82)
+        let (own, own_beam) = (self.own_bodies(k), self.own_beam(k));
         let input = self.players[k].input;
         if input.clicks != self.players[k].clicks {
             self.players[k].clicks = input.clicks;
@@ -5982,12 +6004,13 @@ impl Game {
         let ray = oxijolt::RayCast::new(v3(eye), (swung * AIM_REACH).into());
         let met = self
             .world
-            .cast_ray(&ray, &QueryFilter::new())
+            .cast_ray(&ray, &seats::tool_filter(&own))
             .ok()
             .flatten()
             .map(|hit| hit.fraction * AIM_REACH);
         // (a beam car too, which Jolt's ray does not meet)
-        let car = beamtools::nearest_beam(&self.beams, eye, swung * AIM_REACH).map(|c| c.1);
+        let car =
+            seats::nearest_beam_but(&self.beams, own_beam, eye, swung * AIM_REACH).map(|c| c.1);
         let target = match met.into_iter().chain(car).reduce(f32::min) {
             Some(d) => d.clamp(0.6, AIM_MOST),
             None => BLADE_AIM,
@@ -6021,7 +6044,7 @@ impl Game {
                     continue;
                 }
                 let ray = oxijolt::RayCast::new(v3(*a), sweep.into());
-                if let Ok(Some(hit)) = self.world.cast_ray(&ray, &QueryFilter::new()) {
+                if let Ok(Some(hit)) = self.world.cast_ray(&ray, &seats::tool_filter(&own)) {
                     if !p.struck.iter().any(|&(b, _)| b == hit.body)
                         && !hits.iter().any(|(h, _)| *h == hit.body)
                     {
@@ -6477,6 +6500,7 @@ impl Game {
                 }
             }
             Mode::Beam { .. } => self.exit_beam(k),
+            Mode::Ride { .. } => self.leave_shotgun(k),
             Mode::Walk => {
                 let Some(cid) = self.players[k].character else {
                     return;
@@ -6485,6 +6509,11 @@ impl Game {
                     return;
                 };
                 let at = Vec3::from(c.position()) + Vec3::Y * 0.9;
+                // the passenger seat of a car someone else drives, unless a car you could
+                // drive is nearer: before a placard or anything else beside it (D-82)
+                if self.ride_if_offered(k, at) {
+                    return;
+                }
                 // the auto shop's terminal (D-36)
                 if self.at_kiosk(k, at) {
                     return;
@@ -6893,6 +6922,8 @@ impl Game {
                 Mode::Walk => (0u8, u16::MAX),
                 Mode::Drive { veh } => (1, veh as u16),
                 Mode::Beam { car } => (1, (self.vehs.len() + car) as u16),
+                // (riding shotgun, D-82: the seat says who is in which)
+                Mode::Ride { car } => (4, self.car_index(car) as u16),
                 Mode::Thrown { .. } => (2, u16::MAX),
                 Mode::Dead { .. } => (3, u16::MAX),
             };
@@ -6911,6 +6942,7 @@ impl Game {
                 .unwrap_or(Vec3::splat(f32::NAN));
             let kmh = match p.mode {
                 Mode::Beam { car } => self.beam_dials(car).0,
+                Mode::Ride { car } => self.car_dials(car).0,
                 Mode::Drive { veh } => self
                     .world
                     .body(self.vehs[veh].built.chassis)
@@ -6964,6 +6996,11 @@ impl Game {
                     let (_, rpm, gear, steer) = self.beam_dials(car);
                     (rpm, gear, steer)
                 }
+                // (a passenger's are the car's, so its dash reads with nobody at the wheel, D-82)
+                Mode::Ride { car } => {
+                    let (_, rpm, gear, steer) = self.car_dials(car);
+                    (rpm, gear, steer)
+                }
                 _ => (0.0, 0, 0.0),
             };
             out.extend((rpm.clamp(0.0, 65535.0) as u16).to_le_bytes());
@@ -6980,6 +7017,7 @@ impl Game {
                 Mode::Drive { veh } if self.vehs[veh].file.engine.electric => {
                     self.vehs[veh].battery.byte()
                 }
+                Mode::Ride { car } => self.car_battery(car),
                 _ => 255,
             });
         }

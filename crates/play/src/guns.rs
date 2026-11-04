@@ -446,11 +446,8 @@ impl Game {
                 look
             };
             let ray = oxijolt::RayCast::new(v3(eye), (dir * spec.reach).into());
-            let hit = self
-                .world
-                .cast_ray(&ray, &QueryFilter::new())
-                .ok()
-                .flatten();
+            // (riding shotgun, out of the window: the car you are in is not met, D-82)
+            let hit = self.tool_ray(k, &ray);
             // (a sword's shield in the way stops it there, D-78; a player before the shield or
             // the world takes it, D-77)
             let mut hit = hit;

@@ -716,6 +716,7 @@ impl Game {
         eye: Vec3,
         look: Vec3,
         reach: f32,
+        own: &[oxijolt::BodyId],
     ) -> Option<(oxijolt::RayCastHit, Vec3)> {
         let right = look.cross(Vec3::Y).normalize_or_zero();
         let up = right.cross(look).normalize_or_zero();
@@ -726,7 +727,8 @@ impl Game {
                 let dir = (look + (right * a.cos() + up * a.sin()) * (NEAR_MISS * ring))
                     .normalize_or_zero();
                 let ray = RayCast::new(crate::v3(eye), (dir * reach).into());
-                if let Ok(Some(h)) = self.world.cast_ray(&ray, &QueryFilter::new())
+                // (not the car you ride in, D-82)
+                if let Ok(Some(h)) = self.world.cast_ray(&ray, &crate::seats::tool_filter(own))
                     && self
                         .world
                         .body(h.body)

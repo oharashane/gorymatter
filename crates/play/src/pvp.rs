@@ -128,7 +128,9 @@ impl Game {
     ) -> Option<(usize, f32, Vec3, bool)> {
         let mut best: Option<(usize, f32, Vec3, bool)> = None;
         for (j, p) in self.players.iter().enumerate() {
-            if j == k || p.mode != Mode::Walk {
+            // (not anyone in the car the shooter rides in, D-82: a passenger's rounds go out of
+            // the window; a player in a car is not struck, D-77)
+            if j == k || p.mode != Mode::Walk || self.same_car(k, j) {
                 continue;
             }
             let Some(c) = p.character.and_then(|c| self.world.character(c).ok()) else {
@@ -223,6 +225,8 @@ impl Game {
         match self.players[k].mode {
             Mode::Drive { .. } => self.exit_vehicle(k),
             Mode::Beam { .. } => self.exit_beam(k),
+            // (riding shotgun, out on your side, D-82)
+            Mode::Ride { .. } => self.leave_shotgun(k),
             Mode::Thrown { obj, body, .. } => {
                 let at = pose(&self.world, body).map_or(Vec3::ZERO, |p| p.0);
                 for slot in 0..self.vehs.len() {
@@ -264,6 +268,15 @@ impl Game {
                     .ok()
                     .map(|b| Vec3::from(b.linear_velocity())),
                 Mode::Beam { car } => Some(self.beams[car].body.velocity()),
+                // (a passenger's crash is the car's, as its driver's, D-82)
+                Mode::Ride { car } => match car {
+                    crate::seats::Car::Jolt(slot) => self
+                        .world
+                        .body(self.vehs[slot].built.chassis)
+                        .ok()
+                        .map(|b| Vec3::from(b.linear_velocity())),
+                    crate::seats::Car::Beam(c) => Some(self.beams[c].body.velocity()),
+                },
                 Mode::Thrown { body, .. } => self
                     .world
                     .body(body)
@@ -283,6 +296,9 @@ impl Game {
             }
             match mode {
                 Mode::Drive { veh } => h.car = Some((veh, u64::MAX)),
+                Mode::Ride {
+                    car: crate::seats::Car::Jolt(slot),
+                } => h.car = Some((slot, u64::MAX)),
                 Mode::Thrown { .. } => {
                     if let Some((slot, u64::MAX)) = h.car {
                         h.car = Some((slot, tick + RAM_TICKS as u64));
@@ -301,7 +317,7 @@ impl Game {
             // what they ride (or their body, thrown), and the car that threw them
             let mut worst = loss(&mut h.speeds, v.with_y(0.0).length());
             let car = match (mode, h.car) {
-                (Mode::Drive { .. }, _) => Some(v),
+                (Mode::Drive { .. } | Mode::Ride { .. }, _) => Some(v),
                 (Mode::Thrown { .. }, Some((slot, _))) => self
                     .vehs
                     .get(slot)

@@ -421,12 +421,14 @@ impl Game {
                             pose(&self.world, self.vehs.get(veh)?.built.chassis).map(|q| q.0)
                         }
                         Mode::Beam { car } => self.beams.get(car).map(|c| c.body.frame().0),
+                        Mode::Ride { car } => self.car_pose(car).map(|q| q.0),
                         _ => None,
                     })
                     .unwrap_or(Vec3::NAN);
                 let mode = match p.mode {
                     Mode::Walk => "on foot",
                     Mode::Drive { .. } | Mode::Beam { .. } => "driving",
+                    Mode::Ride { .. } => "riding shotgun",
                     Mode::Thrown { .. } => "thrown",
                     Mode::Dead { .. } => "dead",
                 };

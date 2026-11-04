@@ -25,10 +25,10 @@
 use crate::settings::K;
 use crate::{
     BEAM_FASTEST, BEAM_GAIN, BEAM_MOST, DT, FLING, FLING_MOST, GRAVITY, Game, MotionType,
-    PLAYER_MASS, beamtools, grapple, pose,
+    PLAYER_MASS, grapple, pose,
 };
 use glam::{Quat, Vec3};
-use oxijolt::{BodyId, QueryFilter, RayCast, RayCastHit};
+use oxijolt::{BodyId, RayCast, RayCastHit};
 use serde_json::json;
 
 /// The rigid beam charges this long before it locks (s).
@@ -55,18 +55,16 @@ pub(crate) fn view(yaw: f32, pitch: f32) -> Quat {
 }
 
 impl Game {
-    /// What the wand looking along `look` from `eye` meets: a beam car (Jolt's rays miss
-    /// them, D-43), a car's wheel (not a body, D-62), the thing a ray meets, or a thing a ray
-    /// within `NEAR_MISS` meets when the look itself only met the world (D-62).
-    fn aimed(&self, eye: Vec3, look: Vec3) -> Aimed {
+    /// What player `k`'s wand looking along `look` from `eye` meets: a beam car (Jolt's rays
+    /// miss them, D-43), a car's wheel (not a body, D-62), the thing a ray meets, or a thing a
+    /// ray within `NEAR_MISS` meets when the look itself only met the world (D-62). Riding
+    /// shotgun, nothing of the car you are in (D-82).
+    fn aimed(&self, k: usize, eye: Vec3, look: Vec3) -> Aimed {
         // (the wand's reach as the world's settings have it, D-75)
         let reach = self.settings.get(K::BeamReach);
         let ray = RayCast::new(crate::v3(eye), (look * reach).into());
-        let hit = self
-            .world
-            .cast_ray(&ray, &QueryFilter::new())
-            .ok()
-            .flatten();
+        let own = self.own_bodies(k);
+        let hit = self.tool_ray(k, &ray);
         let moves = |b: BodyId| {
             self.world
                 .body(b)
@@ -75,7 +73,7 @@ impl Game {
         let (hit, aim) = match hit {
             Some(h) if moves(h.body) => (Some(h), look),
             missed => match self
-                .near_miss(eye, look, reach)
+                .near_miss(eye, look, reach, &own)
                 .filter(|(h, _)| missed.as_ref().is_none_or(|m| h.distance < m.distance))
             {
                 Some((h, dir)) => (Some(h), dir),
@@ -83,12 +81,14 @@ impl Game {
             },
         };
         let nearest = hit.as_ref().map_or(f32::INFINITY, |h| h.distance);
-        if let Some((car, d, at)) = beamtools::nearest_beam(&self.beams, eye, look * reach)
+        if let Some((car, d, at)) = self.beam_in_line(k, eye, look * reach)
             && d < nearest
         {
             return Aimed::Beam(car, at, d);
         }
-        if let Some((chassis, d)) = self.wheel_hit(eye, look * reach)
+        if let Some((chassis, d)) = self
+            .wheel_hit(eye, look * reach)
+            .filter(|(c, _)| !own.contains(c))
             && d < nearest
         {
             return Aimed::Thing(chassis, eye + look * d, d);
@@ -187,7 +187,7 @@ impl Game {
 
     /// A left press: a rope to what the look meets (D-79).
     fn rope(&mut self, k: usize, eye: Vec3, look: Vec3) {
-        let line = match self.aimed(eye, look) {
+        let line = match self.aimed(k, eye, look) {
             Aimed::Thing(body, at, _) => {
                 let Some((pos, rot)) = pose(&self.world, body) else {
                     return;
@@ -237,7 +237,7 @@ impl Game {
             self.players[k].input.yaw,
             self.players[k].input.pitch.clamp(-1.5, 1.5),
         );
-        match self.aimed(eye, look) {
+        match self.aimed(k, eye, look) {
             Aimed::Thing(body, at, d) => {
                 self.hold_at(k, body, at, d);
                 if let Some((_, rot)) = pose(&self.world, body) {

@@ -114,6 +114,10 @@ impl Game {
             .heard
             .retain(|&(_, t, _)| tick < t + STRIKE_AGAIN);
         for car in 0..self.beams.len() {
+            // (not the car you ride in, D-82)
+            if self.own_beam(k) == Some(car) {
+                continue;
+            }
             let nicked = &self.players[k].nicked;
             let crossed: Vec<usize> = self.beams[car]
                 .body

@@ -50,10 +50,6 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .keys { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); color: var(--dim); font-size: 17px; text-shadow: 0 0 6px #000; pointer-events: none; }
 .speed { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); color: var(--sodium); font-size: 40px; font-variant-numeric: tabular-nums; text-shadow: 0 0 8px #000; pointer-events: none; }
 .speed small { font-size: 20px; color: var(--dim); }
-/* the cyber truck's battery (D-74): a small phone-style icon over the speed, white, red when low */
-.batt { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 60px); width: 30px; height: 14px; pointer-events: none; filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000); color: #f2efe8; }
-.batt.low { color: #ff3b30; }
-.batt svg { display: block; width: 30px; height: 14px; overflow: visible; }
 .hop { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 120px); text-align: center; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; text-shadow: 0 0 6px #000; pointer-events: none; max-width: calc(100vw - 32px); }
 .hop canvas { display: block; margin: 0 auto 4px; width: min(360px, calc(100vw - 32px)); height: 26px; }
 .lock { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.45); cursor: pointer; }
@@ -81,7 +77,6 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 <div class="hint dev" id="hint" hidden></div>
 <div class="keys dev" id="keys" hidden>WASD walk · mouse look · Shift run · Space jump · E get in</div>
 <div class="speed dev" id="speed" hidden></div>
-<div class="batt" id="batt" hidden><svg viewBox="0 0 30 14" aria-label="battery"><rect x="0.75" y="0.75" width="25.5" height="12.5" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="27.2" y="4.6" width="2.3" height="4.8" rx="1" fill="currentColor"/><rect id="batt-fill" x="2.6" y="2.6" width="21.8" height="8.8" rx="1.6" fill="currentColor"/><path id="batt-bolt" d="M15.6 1.2 L9.6 7.6 L13.4 7.6 L12.2 12.8 L18.4 6.2 L14.6 6.2 Z" fill="#fff" stroke="#000" stroke-width="0.9" stroke-linejoin="round" style="display:none"/></svg></div>
 <div class="hop dev" id="hop" hidden><canvas id="hopbar" width="360" height="26"></canvas><div id="hopread"></div></div>
 <div class="bake" id="bake" hidden>Lighting the block <span id="bakepct">0%</span></div>
 <div class="inv" id="inv" hidden><div class="inv-box">
@@ -583,6 +578,8 @@ const PALETTE = { 1: 0x8d8780, 2: 0xa33d1c, 3: 0xd9b48f, 4: 0x3c6f6a, 5: 0x2a2a3
 const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head)
 const EYE = { dually: [0, 0.4, 0.06], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.38, 0.06], police: [0, 0.38, 0.06], motorbike: [0, 0.06, 0.1], cyber: [0, 0.34, 0.06] };
+// your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
+const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
 // lamps on vehicles: unlit glass, and lit while driven
 const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) };
 // the spots, each a few cm ahead of a headlamp, in the frame the car is posed by (a beam car's
@@ -1776,7 +1773,7 @@ function updateSound(me, dt) {
   const cp = camera.position;
   if (L.positionX && Number.isFinite(cp.x + cp.y + cp.z + f.x + f.y + f.z)) { L.positionX.value = camera.position.x; L.positionY.value = camera.position.y; L.positionZ.value = camera.position.z; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
   const set = (g, v) => g.gain.setTargetAtTime(v, t, 0.08);
-  const wand = me && me.mode === 0 && (me.tool === 1 || me.tool === 2 || me.tool === 4 || me.tool === 5);
+  const wand = armed(me) && (me.tool === 1 || me.tool === 2 || me.tool === 4 || me.tool === 5);
   set(loops.hum1.g, wand ? loops.hum1.base : 0); set(loops.hum2.g, wand ? loops.hum2.base : 0);
   // the blade's hum: as far out as it is, louder and higher as it moves
   set(loops.blade.g, wand && me.tool === 2 ? loops.blade.base * bladeExt * (1 + Math.min(bladeSpeed, 15) / 7) : 0);
@@ -1789,7 +1786,8 @@ function updateSound(me, dt) {
   else if (beamOn) loops.beam.o.frequency.setTargetAtTime(300 + 60 * Math.sin(U.time.value * 6), t, 0.05);
   // your engine, by its own speed (D-22: gears you shift): a car's four cylinders fire at
   // rpm/30 a second, the bike's twin at rpm/60; louder on the throttle, a dip as you shift
-  const driving = me && me.mode === 1;
+  // (riding shotgun you hear the car you ride in as its driver does, D-82)
+  const driving = me && (me.mode === 1 || me.mode === 4);
   const model = driving ? (vehicles[me.veh] || {}).model || 'jeep' : 'sedan';
   const E = ENGINES[model] || ENGINES.sedan;
   const rpm = driving ? Math.max(me.rpm, 700) : 700;
@@ -1814,7 +1812,7 @@ function updateSound(me, dt) {
   // (the clatter pulses from nothing to twice its level, at the firing rate)
   const clat = driving ? E.clatter || 0 : 0;
   loops.clatO.frequency.setTargetAtTime(base, t, 0.04); loops.clatG.gain.setTargetAtTime(clat, t, 0.1); loops.clatD.gain.setTargetAtTime(clat, t, 0.1);
-  const onThrottle = keys.has('KeyW') || keys.has('ArrowUp');
+  const onThrottle = me.mode === 1 && (keys.has('KeyW') || keys.has('ArrowUp'));
   const dip = performance.now() < shiftDip ? 0.35 : 1;
   set(loops.engG, driving ? E.gain * (0.05 + Math.min(rpm, 7000) / 7000 * (onThrottle ? 0.14 : 0.07)) * dip : 0);
   // the gearbox whines high in the revs, higher in the low gears
@@ -1823,7 +1821,7 @@ function updateSound(me, dt) {
   set(loops.whine.g, loops.whine.base * high);
   }
   // air rushing past with speed: loud and bright fast, nothing slow
-  const speed = me && (me.mode === 0 || me.mode === 1) ? (me.kmh || 0) / 3.6 : 0;
+  const speed = me && (me.mode === 0 || me.mode === 1 || me.mode === 4) ? (me.kmh || 0) / 3.6 : 0;
   loops.rushF.frequency.setTargetAtTime(300 + speed * 25, t, 0.2);
   set(loops.rushG, Math.min(0.12, Math.pow(speed / 45, 2) * 0.12)); // (a third of it, D-28)
   // the nearest police car driven with its lights on wails (D-30); none: quiet
@@ -1843,7 +1841,7 @@ function updateSound(me, dt) {
   const nowMs = performance.now();
   for (const k of loops.skids) if (k.veh !== null && nowMs - k.at > 220) { k.veh = null; k.g.gain.setTargetAtTime(0, t, 0.06); }
   // the gravity wand catching something: a whoosh rising
-  const holdingNow = me && me.mode === 0 && me.tool === 1 && me.held !== 0xffff;
+  const holdingNow = armed(me) && me.tool === 1 && me.held !== 0xffff;
   if (holdingNow && !wasHolding) { noise(master, t, 0.3, 'bandpass', 300, 1.5, 0.3, 2000); tone(master, t, 0.3, 'sine', 220, 660, 0.08); }
   wasHolding = holdingNow;
   updateFar(t);
@@ -1981,7 +1979,7 @@ function onEvent(e) {
   if (e.k === 'connect-mode' && e.by === you) flash(e.weld ? 'the connector welds' : 'the connector ropes');
   if (e.k === 'inv' && e.by === you) { invItems = e.items; if (invOpen) renderInventory(); flash(`${e.items.length} in the inventory`); }
   if (e.k === 'blown' && e.by === you) flash(e.fuse ? 'the engine blew: over-revved' : 'the engine blew: too long on the red line');
-  if (e.k === 'shift' && e.by === you) { const mine = playersAt().find((q) => q.id === you), ev = !!mine && (vehicles[mine.veh] || {}).model === 'cyber'; shiftDip = performance.now() + 90; flash(e.gear < 0 ? 'R' : ev ? 'D' : e.gear === 0 ? 'N' : `gear ${e.gear}`); }
+  if (e.k === 'shift' && e.by === you) shiftDip = performance.now() + 90; // (the gear shows on the dash, D-81)
   if (e.k === 'gun' && e.by === you) {
     carried = e.carried || []; haveGun = !!e.kind;
     if (e.kind) { gunMag = e.mag; gunSpare = e.spare; gunReady = e.ready !== false; reloadUntil = 0; pumpAt = -1e9; slot = 1; firstEnd = null; flash(`1 · the ${e.kind}` + (carried.length > 1 ? ' (1 again: the next gun)' : '')); }
@@ -2166,83 +2164,273 @@ function updateSources(dt) {
     if (Math.random() < dt * 7) burst(sparks, [g.position.x + (Math.random() - 0.5) * 0.7, 0.1, g.position.z + (Math.random() - 0.5) * 0.7], 1, 0.5, [0, 1, 0], 0.35, [0.1, 0.32, 0.14], 3, -0.12, { size: 0.09, drag: 1.0 });
   }
 }
-// The wheel in front of you, and the bike's bars (the owner, 2026-11-01: see it, and see it
-// steer): drawn on the body you drive from, turned by the wheel's turn the server sends.
-const cockpit = new T.Group(); cockpit.visible = false; scene.add(cockpit);
+// ---------------------------------------------------------------- the dashboards (D-81)
+// "i want to minimize the amount of client only stuff, everything should be physical as much as
+// possible. like the gauges on the carts and bikes, the battery meter, even the gear selection
+// and mph should be in the dash (some details likely only visible if you are close enough to
+// the them, that's fine)" (the owner, 2026-11-03). Every vehicle carries its own instruments in
+// its own frame, drawn in the world for anyone near to see: a speedometer in mph, a rev counter
+// to its red line (the cyber truck's battery gauge in its place: no rev counter on an electric
+// motor, D-52), a lit window with the gear, a steering wheel turned by the server's steer; the
+// motorbike's on its bars, turning with them. Lit while anyone is in it; dark, the needles down,
+// when nobody is. The values are those each player's record carries for the vehicle they are in
+// (speed, rpm, gear, the wheel's turn, the charge, D-74): its driver's, else a passenger's (D-82).
+// Every vehicle's dash together is three draws (D-67): the faces and the gear's glyphs one
+// instanced mesh over one atlas, the needles, the battery's fill and the dark parts a second, the
+// wheels' rims a third.
+// (how far the view dips from level in each, where your eyes are on the body you drive with)
 const VIEW_DIP = { dually: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06 };
-const carRig = new T.Group(), bikeRig = new T.Group();
-cockpit.add(carRig, bikeRig);
-const dashDark = new T.MeshBasicMaterial({ color: 0x24211e }), amber = new T.MeshBasicMaterial({ color: 0xffa040 }), needleMat = new T.MeshBasicMaterial({ color: 0xff5530 });
-const rubber = new T.MeshBasicMaterial({ color: 0x18171a }), chrome = new T.MeshBasicMaterial({ color: 0x5a5d63 });
-const wheelTilt = new T.Group(), wheelSpin = new T.Group();
-wheelTilt.rotation.x = 0.44; wheelTilt.add(wheelSpin); carRig.add(wheelTilt);
-wheelSpin.add(new T.Mesh(new T.TorusGeometry(0.18, 0.02, 5, 14), rubber));
-for (const a of [Math.PI / 2, Math.PI * 7 / 6, Math.PI * 11 / 6]) {
-  const sp = new T.Mesh(new T.BoxGeometry(0.17, 0.028, 0.012), dashDark);
-  sp.position.set(Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0); sp.rotation.z = a; wheelSpin.add(sp);
-}
-const hub = new T.Mesh(new T.CylinderGeometry(0.055, 0.06, 0.04, 8), dashDark); hub.rotation.x = Math.PI / 2; wheelSpin.add(hub);
-const mark = new T.Mesh(new T.BoxGeometry(0.02, 0.03, 0.014), amber); mark.position.set(0, 0.18, -0.012); wheelSpin.add(mark);
-const column = new T.Mesh(new T.CylinderGeometry(0.03, 0.035, 0.3, 6), dashDark); column.rotation.x = Math.PI / 2; column.position.z = 0.17; wheelTilt.add(column);
-// the dials behind it (the owner, 2026-11-01): the engine's speed, to 7/6 of its red line
-// with its red line, and yours in mph, to 120; amber, a needle sweeping 250 degrees clockwise
-const redTick = new T.MeshBasicMaterial({ color: 0xff2a18 });
-const DIAL_FROM = 2.2, DIAL_SWEEP = 4.4;
-function ticks(g, n, r, red) {
-  for (let k = 0; k <= n; k++) {
-    const a = DIAL_FROM - (k / n) * DIAL_SWEEP, major = k % 2 === 0;
-    const t = new T.Mesh(new T.BoxGeometry(0.0025, major ? 0.01 : 0.006, 0.001), k / n >= red ? redTick : amber);
-    const rr = r - (major ? 0.005 : 0.003);
-    t.position.set(-Math.sin(a) * rr, Math.cos(a) * rr, 0.001); t.rotation.z = a; g.add(t);
-  }
-}
-function dial(x, red) {
-  const g = new T.Group();
-  g.add(new T.Mesh(new T.TorusGeometry(0.048, 0.004, 4, 20), amber));
-  const face = new T.Mesh(new T.CircleGeometry(0.046, 16), dashDark); face.position.z = -0.003; g.add(face);
-  ticks(g, 14, 0.044, red);
-  const pivot = new T.Group(); const n = new T.Mesh(new T.BoxGeometry(0.004, 0.04, 0.002), needleMat); n.position.y = 0.018; pivot.add(n); pivot.position.z = 0.003; g.add(pivot);
-  g.position.set(x, -0.25, 0.72); g.rotation.set(-0.3, Math.PI, 0); carRig.add(g);
-  return pivot;
-}
-const rpmNeedle = dial(0.075, 0.82), mphNeedle = dial(-0.075, 2);
-// each engine's red line (its file's, or its beam car's drive), so the needle reaches the
-// first red tick (the 12th of 14) at its red line: the dually's diesel at 3,300 sat under half
-// way on a 7,000 dial while its limiter cut in (the owner, 2026-11-03: "it seems to trigger
-// redline before it actually reaches redline")
-const RED_RPM = { sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300 };
+// each engine's red line (its file's, or its beam car's drive), so the needle reaches the red at
+// its red line, the dial running to 7/6 of it: the dually's diesel at 3,300 sat under half way
+// on a 7,000 dial while its limiter cut in (the owner, 2026-11-03: "it seems to trigger redline
+// before it actually reaches redline")
+const RED_RPM = { sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300, motorbike: 10000 };
 const rpmTop = (model) => (RED_RPM[model] || 6000) * 14 / 12;
-const needle = (v, most) => DIAL_FROM - Math.min(Math.max(v, 0), most) / most * DIAL_SWEEP;
-const binnacle = new T.Mesh(new T.BoxGeometry(0.27, 0.13, 0.08), dashDark); binnacle.position.set(0, -0.26, 0.77); binnacle.rotation.x = -0.3; carRig.add(binnacle);
-// the bars on the raked fork (25 degrees), turning about it
-const barsAxis = new T.Vector3(0, Math.cos(0.44), -Math.sin(0.44));
-const barsTurn = new T.Group(); bikeRig.add(barsTurn);
-let bikeSpeedNeedle = null, bikeTachNeedle = null;
-{
-  const bar = new T.Mesh(new T.CylinderGeometry(0.011, 0.011, 0.62, 6), chrome); bar.rotation.z = Math.PI / 2; barsTurn.add(bar);
-  for (const sx of [-1, 1]) {
-    const grip = new T.Mesh(new T.CylinderGeometry(0.018, 0.018, 0.13, 6), rubber); grip.rotation.z = Math.PI / 2; grip.position.set(sx * 0.37, 0, -0.02); barsTurn.add(grip);
-    const stalk = new T.Mesh(new T.CylinderGeometry(0.005, 0.005, 0.16, 4), chrome); stalk.position.set(sx * 0.24, 0.08, 0.02); stalk.rotation.z = sx * -0.35; barsTurn.add(stalk);
-    const mirror = new T.Mesh(new T.CircleGeometry(0.045, 8), new T.MeshBasicMaterial({ color: 0x4a5664, side: T.DoubleSide })); mirror.position.set(sx * 0.27, 0.16, 0.02); barsTurn.add(mirror);
-    const fork = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.5, 6), chrome); fork.position.set(sx * 0.09, -0.24, 0.11); fork.rotation.x = -0.44; barsTurn.add(fork);
-  }
-  const clamp2 = new T.Mesh(new T.BoxGeometry(0.22, 0.04, 0.07), dashDark); clamp2.position.y = -0.03; barsTurn.add(clamp2);
-  // two little dials on the bars (the owner, 2026-11-01): your speed in mph and the engine's
-  // rpm with its red line. Up on the clamp and turned to the rider's eye (0.4 m up and 0.42
-  // back from the bars: tilted 0.63 rad); they were turned down and away, seen edge-on as
-  // two amber dashes ("the motor cycle guages arent visible")
-  const miniDial = (x, red) => {
-    const d = new T.Group(); d.add(new T.Mesh(new T.TorusGeometry(0.055, 0.004, 4, 20), amber));
-    const f = new T.Mesh(new T.CircleGeometry(0.053, 16), dashDark); f.position.z = -0.003; d.add(f);
-    ticks(d, 10, 0.05, red);
-    const n = new T.Group(); const nm = new T.Mesh(new T.BoxGeometry(0.004, 0.045, 0.002), needleMat); nm.position.y = 0.02; n.add(nm); n.position.z = 0.004; d.add(n);
-    const cup = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 0.03, 16), dashDark); cup.rotation.x = Math.PI / 2; cup.position.z = -0.018; d.add(cup);
-    d.position.set(x, 0.07, 0.03); d.rotation.set(0.63, Math.PI, 0); barsTurn.add(d);
-    return n;
+// Where each one's are, in the frame its body is posed by (x its left, y up, z its nose): your
+// eyes in the driver's seat (the seat body's place and `EYE`), the cluster's middle and width
+// (it faces your eyes), the wheel's middle, its radius and how far its top leans away, and the
+// dark shelf under the windscreen (middle, size); `drop`, how far its housing reaches down to
+// the shelf. The bike's ride on its bars (`bars`: where they turn), the cluster given from them.
+const DASH = {
+  sedan: { eye: [0.38, 0.76, -0.09], at: [0.38, 0.52, 0.63], w: 0.3, wheel: [0.38, 0.34, 0.33], r: 0.19, tilt: 0.44, shelf: [[0, 0.41, 0.63], [1.5, 0.09, 0.18]] },
+  jeep: { eye: [0.27, 1.305, -0.24], at: [0.27, 0.96, 0.38], drop: 0.14, w: 0.3, wheel: [0.27, 0.8, 0.12], r: 0.19, tilt: 0.5, shelf: [[0, 0.75, 0.4], [1.08, 0.07, 0.14]] },
+  dually: { eye: [0.45, 1.125, 0.81], at: [0.45, 0.97, 1.24], drop: 0.04, w: 0.3, wheel: [0.45, 0.72, 1.0], r: 0.2, tilt: 0.5, shelf: [[0, 0.83, 1.21], [1.88, 0.09, 0.17]] },
+  cyber: { eye: [0.42, 1.55, 0.45], at: [0.42, 1.36, 1.15], w: 0.32, wheel: [0.42, 1.14, 0.88], r: 0.18, tilt: 0.45, shelf: [[0, 1.24, 1.27], [1.78, 0.08, 0.36]], ev: true },
+  jeep3: { eye: [0.38, 1.05, 0.135], at: [0.38, 0.66, 0.86], drop: 0.06, w: 0.3, wheel: [0.38, 0.5, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.5, 0.88], [1.4, 0.07, 0.16]] },
+  jeep4: { eye: [0.38, 1.13, 0.16], at: [0.38, 0.76, 0.82], drop: 0.09, w: 0.3, wheel: [0.38, 0.57, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.57, 0.86], [1.45, 0.07, 0.16]] },
+  motorbike: { eye: [0, 1.12, -0.02], bars: [0, 0.42, 0.55], at: [0, 0.6, 0.53], w: 0.2 },
+};
+DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep;
+const BARS_AXIS = new T.Vector3(0, Math.cos(0.44), -Math.sin(0.44));
+// how near a passenger seat must be for E to seat you in it (the server's `SHOTGUN_REACH`, D-82)
+const SHOTGUN_REACH = 2.5;
+// the dials: a value's angle from straight up, clockwise as you look at it
+const DIAL_A = 2.2;
+const dialAngle = (v, top) => -DIAL_A + 2 * DIAL_A * clamp(v, 0, top) / top;
+// the atlas: each model's cluster (512 by 256 pixels; the cluster as wide as it is twice high),
+// then the glyphs (128 by 128): the gears, and the bolt of a battery on charge
+const DASH_PX = 2048, CELL_W = 512, CELL_H = 256, GLYPH = 128, GLYPH_Y = 1536;
+const GLYPHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'N', 'R', 'D', 'bolt'];
+// in a cluster's pixels: the two dials' middles and radius, the gear's window, the battery
+const DIAL_L = [128, 116], DIAL_R = [384, 116], DIAL_PX = 104, GEAR_WIN = [256, 206, 60, 72], BATT_BOX = [136, 60];
+const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6 };
+const dashAtlas = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
+  const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+  const dial = (x0, y0, [cx, cy], d) => {
+    cx += x0; cy += y0;
+    const r = DIAL_PX, at = (v, rr) => { const a = dialAngle(v, d.top); return [cx + rr * Math.sin(a), cy - rr * Math.cos(a)]; };
+    g.fillStyle = '#050506'; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = AMBER; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r - 2, 0, Math.PI * 2); g.stroke();
+    if (d.red != null) { g.strokeStyle = RED; g.lineWidth = 10; g.beginPath(); g.arc(cx, cy, r - 12, dialAngle(d.red, d.top) - Math.PI / 2, dialAngle(d.top, d.top) - Math.PI / 2); g.stroke(); }
+    for (let v = 0; v <= d.top + 1e-6; v += d.minor) {
+      const major = Math.abs(v / d.step - Math.round(v / d.step)) < 1e-6, [ax, ay] = at(v, r - 6), [bx, by] = at(v, r - (major ? 22 : 14));
+      g.strokeStyle = d.red != null && v >= d.red - 1e-6 ? RED : AMBER; g.lineWidth = major ? 4 : 2;
+      g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+      if (major) { const [tx, ty] = at(v, r - 40); g.fillStyle = '#f4ead8'; g.font = `bold 25px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(Math.round(v / d.scale)), tx, ty); }
+    }
+    g.fillStyle = '#c9bca4'; g.font = `bold 17px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d.label, cx, cy + r * 0.5);
+    g.fillStyle = '#18181b'; g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.fill();
   };
-  bikeSpeedNeedle = miniDial(0.066, 2);
-  bikeTachNeedle = miniDial(-0.066, 0.82);
-  const lamp = new T.Mesh(new T.CylinderGeometry(0.085, 0.07, 0.1, 8), dashDark); lamp.rotation.x = Math.PI / 2; lamp.position.set(0, -0.06, 0.16); barsTurn.add(lamp);
+  const cluster = (p, model) => {
+    const x0 = (p % 4) * CELL_W, y0 = Math.floor(p / 4) * CELL_H, bike = model === 'motorbike', ev = model === 'cyber';
+    g.fillStyle = '#0d0e11'; g.fillRect(x0, y0, CELL_W, CELL_H);
+    g.strokeStyle = '#2c2c31'; g.lineWidth = 6; g.strokeRect(x0 + 3, y0 + 3, CELL_W - 6, CELL_H - 6);
+    const red = RED_RPM[model] || 6000, top = rpmTop(model);
+    const tach = bike ? { top, step: 2000, minor: 1000, scale: 1000, red, label: '×1000 r/min' } : { top, step: 1000, minor: 500, scale: 1000, red, label: '×1000 r/min' };
+    const mph = bike ? { top: 180, step: 30, minor: 10, scale: 1, label: 'MPH' } : { top: 120, step: 20, minor: 10, scale: 1, label: 'MPH' };
+    // the rev counter on the left and the speed on the right, as the dash in front of you had
+    // them (the bike's the other way, as its bars had them); the cyber truck's battery for revs
+    if (bike) { dial(x0, y0, DIAL_L, mph); dial(x0, y0, DIAL_R, tach); }
+    else { if (!ev) dial(x0, y0, DIAL_L, tach); dial(x0, y0, DIAL_R, mph); }
+    if (ev) {
+      // a phone's battery (D-74): its outline and nub; the fill and the bolt are drawn over it
+      const [bw, bh] = BATT_BOX, L = x0 + DIAL_L[0] - bw / 2, T0 = y0 + DIAL_L[1] - bh / 2;
+      g.strokeStyle = '#f2efe8'; g.lineWidth = 5; g.beginPath();
+      if (g.roundRect) g.roundRect(L, T0, bw, bh, 10); else g.rect(L, T0, bw, bh);
+      g.stroke(); g.fillStyle = '#f2efe8'; g.fillRect(L + bw + 4, T0 + bh / 2 - 12, 9, 24);
+      g.fillStyle = '#c9bca4'; g.font = `bold 17px ${face}`; g.textAlign = 'center'; g.fillText('BATTERY', x0 + DIAL_L[0], T0 + bh + 26);
+    }
+    const [wx, wy, ww, wh] = GEAR_WIN;
+    g.fillStyle = '#020203'; g.fillRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
+    g.strokeStyle = '#3a3a42'; g.lineWidth = 3; g.strokeRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
+  };
+  for (const [model, p] of Object.entries(DASH_FACES)) if (model !== 'police' && model !== 'jeep4') cluster(p, model);
+  GLYPHS.forEach((s, i) => {
+    const x = (i % 16) * GLYPH, y = GLYPH_Y + Math.floor(i / 16) * GLYPH;
+    if (s === 'bolt') {
+      g.fillStyle = '#fff8d0'; g.strokeStyle = '#000'; g.lineWidth = 5; g.lineJoin = 'round'; g.beginPath();
+      for (const [px, py] of [[72, 10], [34, 70], [60, 70], [50, 118], [94, 54], [68, 54]]) g.lineTo(x + px, y + py);
+      g.closePath(); g.stroke(); g.fill();
+      return;
+    }
+    g.fillStyle = s === 'R' ? '#ff6a3a' : AMBER; g.font = `bold 104px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(s, x + GLYPH / 2, y + GLYPH / 2 + 4);
+  });
+  const t = new T.CanvasTexture(c); t.anisotropy = 4;
+  return t;
+})();
+const cellUv = (x, y, w, h) => [x / DASH_PX, 1 - (y + h) / DASH_PX, w / DASH_PX, h / DASH_PX];
+const glyphUv = (s) => { const i = GLYPHS.indexOf(s); return cellUv((i % 16) * GLYPH, GLYPH_Y + Math.floor(i / 16) * GLYPH, GLYPH, GLYPH); };
+const faceUv = (model) => { const p = DASH_FACES[model]; return cellUv((p % 4) * CELL_W, Math.floor(p / 4) * CELL_H, CELL_W, CELL_H); };
+// the three meshes
+const DASH_CAP = { f: 512, b: 2048, r: 64 };
+const dashFaceMat = new T.MeshBasicMaterial({ map: dashAtlas, alphaTest: 0.5 });
+dashFaceMat.onBeforeCompile = (sh) => {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 iUv;')
+    .replace('#include <uv_vertex>', '#include <uv_vertex>\nvUv = iUv.xy + uv * iUv.zw;');
+};
+dashFaceMat.customProgramCacheKey = () => 'dash-faces';
+const dashMesh = (geo, mat, cap, uv) => {
+  if (uv) geo.setAttribute('iUv', new T.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(T.DynamicDrawUsage));
+  const m = new T.InstancedMesh(geo, mat, cap);
+  m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(T.DynamicDrawUsage);
+  m.count = 0; m.frustumCulled = false; m.matrixAutoUpdate = false;
+  scene.add(m);
+  return m;
+};
+const dashF = dashMesh(new T.PlaneGeometry(1, 1), dashFaceMat, DASH_CAP.f, true);
+const dashB = dashMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: 0xffffff }), DASH_CAP.b, false);
+const dashR = dashMesh(new T.TorusGeometry(1, 0.1, 6, 20), new T.MeshBasicMaterial({ color: 0xffffff }), DASH_CAP.r, false);
+const DASH_DARK = [0.14, 0.13, 0.118], DASH_RUBBER = [0.094, 0.09, 0.1], DASH_AMBER = [1, 0.63, 0.25], DASH_NEEDLE = [1, 0.33, 0.19];
+// One model's kit: each piece a mesh, its colour and a chain of matrices and turns
+// ('wheel' the wheel's turn, 'bars' the bars', 'spd' and 'rpm' a needle's, 'fill' the battery's
+// charge, 'bolt' shown while it fills); the gear's glyph is the face marked 'gear'.
+const m4 = () => new T.Matrix4(), TV = (x, y, z) => m4().makeTranslation(x, y, z), SV = (x, y, z) => m4().makeScale(x, y, z);
+const mul = (...ms) => ms.reduce((a, b) => a.multiply(b), m4());
+function dashKit(model) {
+  const d = DASH[model], bike = model === 'motorbike', ev = !!d.ev, W = d.w, s = W / CELL_W, pieces = [];
+  const E = new T.Vector3().fromArray(d.eye), C = new T.Vector3().fromArray(d.at);
+  // (the cluster faces your eyes: its +z toward them, its +x your right)
+  const face = m4().lookAt(E, C, new T.Vector3(0, 1, 0)).setPosition(C);
+  let base = face, pre = [];
+  if (bike) {
+    // (on the bars: given from where they turn)
+    const B = d.bars;
+    pre = [TV(B[0], B[1], B[2]), 'bars'];
+    base = mul(TV(-B[0], -B[1], -B[2]), face);
+    // the clamp, the grips and a stalk up to the dials
+    pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(TV(0, -0.005, 0.01), SV(0.2, 0.045, 0.07))] });
+    for (const sx of [-1, 1]) pieces.push({ mesh: 'b', c: DASH_RUBBER, chain: [...pre, mul(TV(sx * 0.31, 0, 0), SV(0.12, 0.042, 0.042))] });
+    pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(TV(0, 0.08, -0.01), SV(0.04, 0.12, 0.03))] });
+  }
+  const px = (x, y) => [(x - CELL_W / 2) * s, (CELL_H / 2 - y) * s];
+  pieces.push({ mesh: 'f', uv: faceUv(model), chain: [...pre, mul(base, SV(W, W / 2, 1))] });
+  // its housing, behind and over it
+  const drop = d.drop || 0;
+  pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(base, TV(0, 0.004 - drop / 2, -0.026), SV(W + 0.03, W / 2 + 0.03 + drop, 0.05))] });
+  pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(base, TV(0, W / 4 + 0.02, 0.012), SV(W + 0.03, 0.012, 0.07))] });
+  const [gx, gy] = px(GEAR_WIN[0], GEAR_WIN[1]);
+  pieces.push({ mesh: 'f', gear: true, uv: glyphUv('N'), chain: [...pre, mul(base, TV(gx, gy, 0.002), SV(GEAR_WIN[2] * s * 0.95, GEAR_WIN[3] * s * 0.95, 1))] });
+  const needle = (at, turn) => {
+    const [nx, ny] = px(at[0], at[1]), len = DIAL_PX * 0.86 * s, tail = DIAL_PX * 0.14 * s;
+    pieces.push({ mesh: 'b', c: DASH_NEEDLE, lit: true, chain: [...pre, mul(base, TV(nx, ny, 0.004)), turn, mul(TV(0, (len - tail) / 2, 0), SV(Math.max(0.0028, W * 0.012), len + tail, 0.002))] });
+    pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(base, TV(nx, ny, 0.006), SV(W * 0.032, W * 0.032, 0.004))] });
+  };
+  if (bike) { needle(DIAL_L, 'spd'); needle(DIAL_R, 'rpm'); }
+  else { needle(DIAL_R, 'spd'); if (!ev) needle(DIAL_L, 'rpm'); }
+  if (ev) {
+    // the battery's fill, from its left, and the bolt over it while a post fills it (D-74)
+    const [bw, bh] = BATT_BOX, [lx, ly] = px(DIAL_L[0] - bw / 2 + 8, DIAL_L[1]), fw = (bw - 16) * s, fh = (bh - 16) * s;
+    pieces.push({ mesh: 'b', c: [0.95, 0.94, 0.91], fill: true, chain: [mul(base, TV(lx, ly, 0.003)), 'fill', mul(TV(fw / 2, 0, 0), SV(fw, fh, 0.002))] });
+    const [bx, by] = px(DIAL_L[0], DIAL_L[1]);
+    pieces.push({ mesh: 'f', uv: glyphUv('bolt'), chain: [mul(base, TV(bx, by, 0.005)), 'bolt', SV(bh * 1.25 * s, bh * 1.25 * s, 1)] });
+  }
+  if (!bike) {
+    // the shelf under the windscreen
+    const [sa, sz] = d.shelf;
+    pieces.push({ mesh: 'b', c: DASH_DARK, chain: [mul(TV(sa[0], sa[1], sa[2]), SV(sz[0], sz[1], sz[2]))] });
+    // the wheel: its rim, three spokes, the hub, a mark at its top, and its column
+    const Wm = mul(TV(d.wheel[0], d.wheel[1], d.wheel[2]), m4().makeRotationX(d.tilt)), r = d.r;
+    pieces.push({ mesh: 'r', chain: [Wm, 'wheel', SV(r, r, r * 1.1)] });
+    for (const a of [Math.PI / 2, Math.PI * 7 / 6, Math.PI * 11 / 6]) pieces.push({ mesh: 'b', c: DASH_DARK, chain: [Wm, 'wheel', mul(m4().makeRotationZ(a), TV(r * 0.5, 0, 0), SV(r * 0.95, 0.026, 0.012))] });
+    pieces.push({ mesh: 'b', c: DASH_DARK, chain: [Wm, 'wheel', SV(0.1, 0.1, 0.04)] });
+    pieces.push({ mesh: 'b', c: DASH_AMBER, chain: [Wm, 'wheel', mul(TV(0, r, -0.014), SV(0.02, 0.03, 0.01))] });
+    pieces.push({ mesh: 'b', c: DASH_DARK, chain: [mul(Wm, TV(0, 0, 0.17), SV(0.055, 0.055, 0.3))] });
+  }
+  return pieces;
+}
+const DASH_KITS = {};
+for (const model of Object.keys(DASH)) DASH_KITS[model] = dashKit(model);
+// Which vehicles have a dash and where each one's pieces are in the meshes: laid out again when
+// the vehicles change.
+let dashKey = '', dashCars = [];
+const dashTurns = { wheel: m4(), bars: m4(), spd: m4(), rpm: m4(), fill: m4(), bolt: m4() };
+const dashT = new T.Matrix4(), dashV = new T.Matrix4(), dashQ = new T.Quaternion(), dashP = new T.Vector3(), dashOne = new T.Vector3(1, 1, 1), dashZero = new T.Matrix4().makeScale(0, 0, 0);
+function dashLayout() {
+  const key = vehicles.map((v) => `${v.model}:${v.chassis}`).join(',');
+  if (key === dashKey) return;
+  dashKey = key; dashCars = [];
+  const n = { f: 0, b: 0, r: 0 };
+  vehicles.forEach((v, i) => {
+    const kit = DASH_KITS[v.model];
+    if (!kit || v.chassis == null) return;
+    const slots = kit.map((p) => n[p.mesh]++);
+    if (n.f > DASH_CAP.f || n.b > DASH_CAP.b || n.r > DASH_CAP.r) { for (const p of kit) n[p.mesh]--; return; }
+    dashCars.push({ i, v, kit, slots, spd: 0, rpm: 0, steer: 0, gear: '', lit: null, mph: 0, revs: 0 });
+  });
+  dashF.count = n.f; dashB.count = n.b; dashR.count = n.r;
+  const uv = dashF.geometry.getAttribute('iUv');
+  for (const car of dashCars) car.kit.forEach((p, k) => { if (p.uv) uv.array.set(p.uv, car.slots[k] * 4); });
+  uv.needsUpdate = true;
+}
+const dashMeshOf = { f: dashF, b: dashB, r: dashR };
+// each frame: every vehicle with a dash posed, its needles, gear and wheel from whoever is in it
+function updateDashes(ps, dt) {
+  dashLayout();
+  const rec = new Map();
+  for (const p of ps) if (p.mode === 1 && p.veh != null) rec.set(p.veh, p);
+  for (const p of ps) if (p.mode === 4 && p.veh != null && !rec.has(p.veh)) rec.set(p.veh, p);
+  const ease = 1 - Math.exp(-dt * 18), uv = dashF.geometry.getAttribute('iUv');
+  let uvDirty = false;
+  for (const car of dashCars) {
+    const { v, kit, slots } = car;
+    const shown = poseAt(v.chassis, dashP, dashQ) && dashP.distanceToSquared(camera.position) < 80 * 80;
+    if (!shown) {
+      for (let k = 0; k < kit.length; k++) dashZero.toArray(dashMeshOf[kit[k].mesh].instanceMatrix.array, slots[k] * 16);
+      continue;
+    }
+    dashV.compose(dashP, dashQ, dashOne);
+    const q = rec.get(car.i), lit = !!q, model = v.model;
+    const mph = lit ? (q.kmh || 0) / 1.609 : 0, revs = lit && model !== 'cyber' ? q.rpm || 0 : 0;
+    car.mph = mph; car.revs = revs;
+    car.spd += (dialAngle(mph, model === 'motorbike' ? 180 : 120) - car.spd) * ease;
+    car.rpm += (dialAngle(revs, rpmTop(model)) - car.rpm) * ease;
+    car.steer += ((lit ? q.steer || 0 : 0) - car.steer) * ease;
+    const gear = !lit ? '' : q.gear < 0 ? 'R' : model === 'cyber' ? 'D' : q.gear === 0 ? 'N' : String(Math.min(q.gear, 9));
+    const batt = lit && q.batt ? q.batt : null;
+    car.batt = batt;
+    const turns = dashTurns;
+    turns.wheel.makeRotationZ(car.steer * 2.4);
+    turns.bars.makeRotationAxis(BARS_AXIS, -car.steer * Math.PI / 6);
+    turns.spd.makeRotationZ(-car.spd);
+    turns.rpm.makeRotationZ(-car.rpm);
+    // (a sliver always shows while there is anything left)
+    turns.fill.makeScale(batt && batt.level > 0 ? Math.max(0.055, batt.level) : 0.001, 1, 1);
+    if (batt && batt.filling) turns.bolt.identity(); else turns.bolt.makeScale(0, 0, 0);
+    const relit = car.lit !== lit || (batt ? (batt.level < BATT_LOW) : null) !== car.low;
+    car.low = batt ? batt.level < BATT_LOW : null;
+    for (let k = 0; k < kit.length; k++) {
+      const p = kit[k], mesh = dashMeshOf[p.mesh], slot = slots[k];
+      dashT.copy(dashV);
+      for (const c of p.chain) dashT.multiply(typeof c === 'string' ? turns[c] : c);
+      dashT.toArray(mesh.instanceMatrix.array, slot * 16);
+      if (p.gear && gear !== car.gear) { uv.array.set(glyphUv(gear || 'N'), slot * 4); uvDirty = true; if (!gear) dashZero.toArray(mesh.instanceMatrix.array, slot * 16); }
+      else if (p.gear && !gear) dashZero.toArray(mesh.instanceMatrix.array, slot * 16);
+      if (relit) {
+        let c = p.mesh === 'f' ? [1, 1, 1] : p.mesh === 'r' ? DASH_RUBBER : p.c;
+        if (p.fill && car.low) c = [1, 0.23, 0.19];
+        // (dark when nobody is in it: the faces and the needles barely there)
+        const k2 = lit ? 1 : p.mesh === 'f' ? 0.1 : p.lit || p.fill ? 0.25 : 1;
+        mesh.instanceColor.array.set([c[0] * k2, c[1] * k2, c[2] * k2], slot * 3);
+      }
+    }
+    car.gear = gear; car.lit = lit;
+    if (relit) for (const m of [dashF, dashB, dashR]) m.instanceColor.needsUpdate = true;
+  }
+  for (const m of [dashF, dashB, dashR]) m.instanceMatrix.needsUpdate = true;
+  if (uvDirty) uv.needsUpdate = true;
 }
 const barQ = new T.Quaternion(), BAR_OBJ_AXIS = new T.Vector3(0, Math.cos(0.44), -Math.sin(0.44));
 // The connector wand's ropes and welds (D-22): drawn between their ends each frame, a rope
@@ -2525,7 +2713,7 @@ let mouseSteer = true, steerX = 0;
 const STEER_PER_PX = 0.0018;
 let flashUntil = 0;
 function flash(text) { const h = $('hint'); h.textContent = text; flashUntil = performance.now() + 1500; }
-let yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
+let rideYaw = null, yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
 // The tool in hand by number key (D-22): 1 hands (the pistol once you have it), 2 the wand's
 // sword, 3 its gravity beam, 4 to 7 the wand's powers to come. Q steps through 1 to 3.
 let ups = 0, downs = 0, shiftDip = 0, stows = 0, takes = 0, take = 0, invOpen = false, invItems = [];
@@ -3209,9 +3397,9 @@ function updateProps(dt) {
   });
 }
 // ---------------------------------------------------------------- the battery (D-74)
-// The cyber truck's battery: a small phone-style icon over the speed while you drive it
-// (white, red under LOW, a bolt while a post fills it; no numbers), and its whine weaker while
-// it limps. The charging posts (`city.chargers`): while a vehicle charges at one, its strip
+// The cyber truck's battery: its gauge is on its dash (D-81: white, red under LOW, a bolt while
+// a post fills it; no numbers; it was a small phone-style icon over the speed), and its whine
+// weaker while it limps. The charging posts (`city.chargers`): while a vehicle charges at one, its strip
 // pulses green and a cable hangs from its plug to the truck's side; full and still plugged,
 // the strip shines steady. The server says so every half second while it fills, every two
 // once full (`charge` events, each saying how long it holds: `ttl`); a post not heard from by
@@ -3262,18 +3450,11 @@ function updateChargers() {
     }
   });
 }
-// the icon, and whether the motor limps (for its sound)
+// whether the motor you drive or ride in limps (for its sound)
 function updateBattery(me) {
-  const el = $('batt');
-  const b = me && me.mode === 1 ? me.batt : null;
-  el.hidden = !b;
+  const b = me && (me.mode === 1 || me.mode === 4) ? me.batt : null;
   if (!b) { battLimp = false; return; }
   battLimp = b.level < BATT_LIMP || (battLimp && b.level < BATT_LIMP_UNTIL && !b.filling);
-  el.classList.toggle('low', b.level < BATT_LOW);
-  // (a sliver always shows while there is anything left)
-  const w = b.level > 0 ? Math.max(1.2, 21.8 * b.level) : 0;
-  const fill = $('batt-fill'); fill.setAttribute('width', w.toFixed(2)); fill.style.display = w > 0 ? '' : 'none';
-  $('batt-bolt').style.display = b.filling ? '' : 'none';
 }
 // (a spot shines while a headlamp of its car is within SPOT_LAMP m of it, beyond the lamp's
 // own size: a lamp torn off takes its light with it, D-64)
@@ -3685,7 +3866,7 @@ const obA = new T.Vector3(), obB = new T.Vector3();
 function drawOtherBlades(ps) {
   let n = 0;
   for (const q of ps) {
-    if (q.id === you || !q.blade || q.mode !== 0 || q.tool !== 2) continue;
+    if (q.id === you || !q.blade || !armed(q) || q.tool !== 2) continue;
     let b = otherBlades[n];
     if (!b) {
       const core = new T.Mesh(BLADE_UNIT, new T.MeshBasicMaterial({ color: 0xffffff }));
@@ -3914,15 +4095,15 @@ function render(dt) {
     if (!l.at) headAt.get(key).push(null);
     else if (o.group.visible) headAt.get(key).push({ p: l.at.clone().applyQuaternion(o.group.quaternion).add(o.group.position), r: l.reach });
   }
-  // a ridden bike's bars turn as its rider steers; yours are drawn in front of you instead
+  // a ridden bike's bars turn as its rider steers, yours too (D-81: your dials ride on them)
   for (const p of ps) {
     if (p.mode !== 1) continue;
     const v = vehicles[p.veh];
     const o = v && v.bars != null ? objs.get(v.bars) : null;
     if (!o || !o.group.visible) continue;
-    if (p.id === you) { o.group.visible = false; continue; }
     o.group.quaternion.multiply(barQ.setFromAxisAngle(BAR_OBJ_AXIS, -(p.steer || 0) * Math.PI / 6));
   }
+  updateDashes(ps, dt); // (every vehicle's instruments, D-81)
   // a hurt engine smokes (D-25): from under the bonnet's front, more the worse it is,
   // black once it is nearly dead
   for (const v of vehicles) {
@@ -3973,7 +4154,7 @@ function render(dt) {
   // what you hold (hands or the gravity wand) or carry (the contraption wand) is see-through
   // (the owner, 2026-11-01: so you can see where you are throwing it)
   const ghostNow = new Set();
-  if (me && me.mode === 0) {
+  if (armed(me)) {
     if (me.held !== 0xffff) ghostNow.add(me.held);
     if (carrying) for (const id of selected) ghostNow.add(id);
   }
@@ -3981,8 +4162,8 @@ function render(dt) {
   for (const id of ghostNow) if (!ghosts.has(id)) ghost(id, true);
   ghosts = ghostNow;
   // the wand: in view when you have it and are on foot; the beam's line shows where it points
-  const hasWand = me && me.mode === 0 && (me.tool === 1 || me.tool === 2 || me.tool === 4 || me.tool === 5);
-  myTool = me && me.mode === 0 ? me.tool : 0;
+  const hasWand = armed(me) && (me.tool === 1 || me.tool === 2 || me.tool === 4 || me.tool === 5);
+  myTool = armed(me) ? me.tool : 0;
   swingUpdate(dt, myTool);
   // the sword, held and waved
   const lit = myTool === 2 && (grabbing || performance.now() < tapUntil);
@@ -4007,7 +4188,7 @@ function render(dt) {
   blade.scale.y = bladeGlow.scale.y = Math.max(bladeExt, 0.001);
   blade.position.z = bladeGlow.position.z = -(0.3 + 0.85 * bladeExt);
   wand.visible = !!hasWand;
-  const G = me && me.mode === 0 ? GUNS[me.tool] : null, gunUp = !!G;
+  const G = armed(me) ? GUNS[me.tool] : null, gunUp = !!G;
   for (const k in GUNS) GUNS[k].parts.g.visible = GUNS[k] === G;
   // (the bolt worked, the eye leaves the scope a moment: you see the rifle work, D-70)
   const working = G && G.manual && performance.now() - pumpAt < G.cycle;
@@ -4102,6 +4283,7 @@ function render(dt) {
       steerX = 0;
       if (me.mode === 3) { const had = haveGun; haveGun = false; carried = []; gunMag = 0; gunSpare = 0; aiming = false; if (slot === 1 && had) flash('your guns fell where you died'); }
       if (me.mode === 1) { lookYaw = 0; lookPitch = 0; }
+      if (me.mode === 4) rideYaw = null;
       if (meMode === 1 || meMode === 2) { tmpE.setFromQuaternion(camera.quaternion, 'YXZ'); yaw = tmpE.y; pitch = clamp(tmpE.x, -1.2, 1.2); }
       meMode = me.mode;
     }
@@ -4118,24 +4300,16 @@ function render(dt) {
       camera.position.copy(offV.set(e[0], e[1], e[2]).applyQuaternion(tmpQ).add(tmpP));
       lookQ.setFromEuler(tmpE.set(lookPitch + (VIEW_DIP[v.model] || 0), Math.PI + lookYaw, 0, 'YXZ'));
       camera.quaternion.copy(tmpQ).multiply(lookQ);
-      // the wheel (or the bars) in front of you, turned as the server turns it
-      const bike = v.model === 'motorbike';
-      cockpit.visible = true; carRig.visible = !bike; bikeRig.visible = bike;
-      cockpit.position.copy(camera.position); cockpit.quaternion.copy(tmpQ);
-      if (bike) {
-        bikeRig.position.set(0, -0.4, 0.42);
-        barsTurn.quaternion.setFromAxisAngle(barsAxis, -(me.steer || 0) * Math.PI / 6);
-        bikeSpeedNeedle.rotation.z = needle(me.kmh / 1.609, 180);
-        bikeTachNeedle.rotation.z = needle(me.rpm, 11000);
-      } else {
-        carRig.position.set(0, 0, 0);
-        wheelTilt.position.set(0, -0.4, 0.48);
-        wheelSpin.rotation.z = (me.steer || 0) * 2.4;
-        rpmNeedle.rotation.z = needle(me.rpm, rpmTop(v.model));
-        mphNeedle.rotation.z = needle(me.kmh / 1.609, 120);
-        // (an electric motor's speed means nothing to the driver: its dial is not there, D-52)
-        rpmNeedle.parent.visible = v.model !== 'cyber';
-      }
+    } else if (me.mode === 4 && poseAt(me.eye, tmpP, tmpQ)) {
+      // riding shotgun (D-82): your eyes on the seat as a driver's are on theirs, looking ahead
+      // as you sit; then where you like, the view turning as the car turns
+      const v = vehicles[me.veh] || { model: 'sedan' };
+      const e = EYE[v.model] || EYE.sedan;
+      camera.position.copy(offV.set(e[0], e[1], e[2]).applyQuaternion(tmpQ).add(tmpP));
+      const f = offV.set(0, 0, 1).applyQuaternion(tmpQ), carYaw = Math.atan2(-f.x, -f.z);
+      if (rideYaw === null) { yaw = carYaw; pitch = 0; } else { let d = carYaw - rideYaw; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; yaw += d; }
+      rideYaw = carYaw;
+      camera.quaternion.setFromEuler(tmpE.set(clamp(pitch + kickP, -1.45, 1.45), yaw + kickY, 0, 'YXZ'));
     } else if (me.mode === 2 && poseAt(me.eye, tmpP, tmpQ)) {
       camera.position.set(tmpP.x, tmpP.y + 0.3, tmpP.z);
       camera.quaternion.setFromEuler(tmpE.set(pitch, yaw, 0, 'YXZ'));
@@ -4146,7 +4320,6 @@ function render(dt) {
       camera.position.set(tmpP.x + Math.sin(a) * r, tmpP.y + h, tmpP.z + Math.cos(a) * r);
       camera.lookAt(tmpP);
     }
-    if (me.mode !== 1) cockpit.visible = false;
     if (me.mode !== 3) { deadT = 0; deadA = yaw + Math.PI; }
     // held by a zombie: the world shakes and goes red at the edges, more as the bite comes
     if (me.mode === 3) shotHurt = null;
@@ -4166,10 +4339,22 @@ function render(dt) {
         const d = Math.hypot(tmpP.x - me.feet[0], tmpP.y - me.feet[1] - 0.9, tmpP.z - me.feet[2]);
         if (d < 4.0 && (!best || d < best.d)) best = { d, v };
       });
+      // (or its passenger seat, D-82: a car someone else drives, nobody beside them, its seat
+      // within reach and nearer than a car you could drive; the seat taken as the driver's
+      // mirrored, a little under your eyes there; it comes before a placard beside it, as E does)
+      let ride = null;
+      vehicles.forEach((v, i) => {
+        const d0 = DASH[v.model];
+        if (v.chassis == null || v.model === 'motorbike' || !d0 || !ps.some((p) => p.mode === 1 && p.veh === i && p.id !== you) || ps.some((p) => p.mode === 4 && p.veh === i) || !poseAt(v.chassis, tmpP, tmpQ)) return;
+        offV.set(-d0.eye[0], d0.eye[1] - 0.7, d0.eye[2]).applyQuaternion(tmpQ).add(tmpP);
+        const d = Math.hypot(offV.x - me.feet[0], offV.y - me.feet[1] - 0.9, offV.z - me.feet[2]);
+        if (d < SHOTGUN_REACH && (!ride || d < ride.d) && (!best || d < best.d)) ride = { d, v };
+      });
       if (best) text = `E · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'police' ? 'police car' : best.v.model === 'jeep2' ? 'new jeep' : best.v.model === 'jeep3' ? 'v3 jeep (beams)' : best.v.model === 'jeep4' ? 'v4 jeep (beams)' : best.v.model === 'dually' ? 'dually' : best.v.model === 'cyber' ? 'cyber truck' : 'jeep')}`;
       if (shopAt && Math.hypot(shopAt.kiosk[0] - me.feet[0], shopAt.kiosk[2] - me.feet[2]) < 2.2) text = "E · the auto shop's terminal";
       // the car lot's placards: E brings a fresh one into the bay
       if (lotAt) for (const b of lotAt.bays) if (Math.hypot(b.placard[0] - me.feet[0], b.placard[2] - me.feet[2]) < PLACARD_REACH) text = `E · a fresh ${b.name} in this bay`;
+      if (ride) text = 'E · ride shotgun';
       keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E get in, pick up, use · I inventory · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire (the gravity wand: a rope to what you look at, the wheel reels it) · right: hurl / down the sights (slow; A D lean out) / the gravity wand: hold for its rigid beam (it locks what you look at in your view; a left click flings it) / the sword: a zap, held a shield · G put away (wand) · R reload (the shotgun: pump, or shells in; the rifle: work the bolt) · Shift+1 2 3 colour';
       hopTrainer(me, dt);
     } else if (me.mode === 1) {
@@ -4179,9 +4364,13 @@ function render(dt) {
       const ev = (vehicles[me.veh] || {}).model === 'cyber';
       const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + (ev ? ' · left click or R drive, right click or C reverse (stopped) · off the gas it slows itself' : ` · left click or R shift up, right click or C down, at any revs: past the red line it brakes; 7 s on the red line blows it (from first: neutral${bike ? '' : ', then reverse'})`) + ' · E get out';
       keysEl.textContent = `W gas · S brake · ${bike ? steering.replace('steer', 'lean') : steering}${bike ? '' : ' · Space hand brake'}${(vehicles[me.veh] || {}).model === 'police' ? ' · L siren' : ''}`;
-      // the gear you are in, always shown (W is the gas: in neutral it only revs, D-22)
-      text = me.gear < 0 ? 'R · W backs up' : ev ? 'D' : me.gear === 0 ? 'N · W only revs: R or left click for first' : `gear ${me.gear}`;
-      speedEl.hidden = !devOn; speedEl.innerHTML = `${Math.round(me.kmh / 1.609)} <small>mph</small>`;
+      // (the gear and the speed are on the dash, D-81: no hint, no readout)
+      speedEl.hidden = true;
+    } else if (me.mode === 4) {
+      // riding shotgun (D-82): your tools, from the seat; E out on your side
+      $('hop').hidden = true;
+      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · Q next · left: grab / blade / fire · right: hurl / down the sights / the gravity wand: hold for its rigid beam (a left click flings it) / the sword: a zap, held a shield · R reload · the mouse looks · E get out (your side)';
+      speedEl.hidden = true;
     } else {
       text = 'Thrown!';
       speedEl.hidden = true;
@@ -4275,10 +4464,15 @@ window.__envelope = async (name, secs, arg) => {
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
-window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), cockpit: () => cockpit.visible, voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights] };
+window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights] };
 // (the filmed scenarios find the car lot's bays and placards here: demo/scenarios/record.js)
 window.__play.lot = () => lotAt;
-window.__play.battery = () => ({ shown: !$('batt').hidden, low: $('batt').classList.contains('low'), fill: Number($('batt-fill').getAttribute('width')), bolt: $('batt-bolt').style.display !== 'none', limp: battLimp, posts: chargePosts.map((c) => ({ at: c.p.at, plug: c.p.plug, lit: c.strip.visible, cable: c.cable.visible })) });
+window.__play.battery = () => ({ limp: battLimp, posts: chargePosts.map((c) => ({ at: c.p.at, plug: c.p.plug, lit: c.strip.visible, cable: c.cable.visible })) });
+// (for checks, D-81: each vehicle's dash as drawn: lit, what its needles read and where they point,
+// its gear, its battery; and where its cluster is in the world)
+window.__play.dash = () => dashCars.map((c) => { const k = c.kit.findIndex((p) => p.mesh === 'f'), m = new T.Matrix4().fromArray(dashF.instanceMatrix.array, c.slots[k] * 16); const at = new T.Vector3().setFromMatrixPosition(m); return { veh: c.i, model: c.v.model, lit: c.lit, mph: c.mph, rpm: c.revs, spd: c.spd, rpmAngle: c.rpm, gear: c.gear, batt: c.batt, low: c.low, steer: c.steer, at: at.toArray() }; });
+window.__play.dashAngle = dialAngle;
+window.__play.dashShow = (on) => { for (const m of [dashF, dashB, dashR]) m.visible = on; };
 // (for checks: the cars' lamps as drawn and the headlight spots, D-64)
 window.__play.lampView = () => ({ objs, spots, vehicles });
 
