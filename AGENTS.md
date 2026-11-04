@@ -226,9 +226,18 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   body bend off their hinges. `lab spider-trial WALKER` measures a walker told each speed
   straight ahead, `lab spider-replay WALKER` films the course; WALKER is a policy file or
   `gait` (the walk alone). `PLAY_SPIDER_WALK` picks the town's.
+- The world's settings (D-75) are `crates/play/src/settings.rs`: a tunable is a row of `SPECS`
+  (default, range, what it does, decision, when it applies) read as `self.settings.get(K::..)`
+  (`settings::now` in the two free functions no game is handed). Anyone reads them at
+  `/lab/settings.json`; a change needs the router's tailnet stamp (`x-gorymatter-tailnet`, set
+  only on its tailnet listener, client copies stripped) and the same Tailscale user as this
+  machine. Never print a tailnet address or name; a refusal is logged by its reason.
 - The wiki's topic pages quote their sources and the generator checks them: `"words" [D-36]` or
   `"words" [file:PATH]` must stand in that decision or file (whitespace, backticks, asterisks
   and comment marks aside), `[[id]]` must be a page, and a number outside a quote is a problem.
   Change a line a page quotes and `cargo test -p lab --bin wiki` names the page; `-- --check`
   lists every problem.
+- A new solid in the town moves every body made after it along, and some of play's tests are
+  chaos at one speed (the dually's plow street, D-60): a solid added to a finished place is
+  made last, as the range's (D-66) and the charging posts' (D-74, `City::charger_parts`) are.
 - `cargo fmt` before committing.

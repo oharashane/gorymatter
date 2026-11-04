@@ -108,7 +108,26 @@ impl Game {
             return false;
         };
         let id = self.players[k].id;
-        let b = &lot.bays[i];
+        match self.fresh_bay(i) {
+            Ok(name) => {
+                println!("play: player {id} took a fresh {name} in the lot");
+                self.tell(id, &format!("A fresh {name} in the bay."));
+            }
+            Err(why) if !why.is_empty() => self.tell(id, &why),
+            Err(_) => {}
+        }
+        true
+    }
+
+    /// A fresh one in bay `i`, the one that was there taken away wherever it is: its name, or
+    /// why not (someone is in it, something else stands in the bay; empty: the bay has none).
+    pub(crate) fn fresh_bay(&mut self, i: usize) -> Result<String, String> {
+        let Some(lot) = self.city.lot.clone() else {
+            return Err(String::new());
+        };
+        let Some(b) = lot.bays.get(i) else {
+            return Err(String::new());
+        };
         let here = Vec3::from(b.at);
         // whoever is in the bay's own car keeps it
         let driven = match self.lot.get(i).copied().flatten() {
@@ -120,14 +139,10 @@ impl Game {
             None => false,
         };
         if driven {
-            self.tell(
-                id,
-                &format!(
-                    "Someone's in this bay's {}: wait for them to get out.",
-                    b.name
-                ),
-            );
-            return true;
+            return Err(format!(
+                "Someone's in this bay's {}: wait for them to get out.",
+                b.name
+            ));
         }
         // and anything else standing in the bay waits to be moved
         let own = self.lot.get(i).copied().flatten();
@@ -140,8 +155,7 @@ impl Game {
         let other_beam = (0..self.beams.len())
             .any(|c| own != Some(LotCar::Beam(c)) && in_bay(self.beams[c].body.frame().0));
         if other_veh || other_beam {
-            self.tell(id, "Something else is in the bay: move it out first.");
-            return true;
+            return Err("Something else is in the bay: move it out first.".into());
         }
         match own {
             Some(LotCar::Beam(c)) => {
@@ -156,20 +170,18 @@ impl Game {
                     Ok(s) => self.lot[i] = Some(LotCar::Veh(s)),
                     Err(e) => {
                         eprintln!("play: a fresh {} in the lot: {e}", b.model);
-                        return true;
+                        return Err(String::new());
                     }
                 }
             }
-            None => return true,
+            None => return Err(String::new()),
         }
-        println!("play: player {id} took a fresh {} in the lot", b.model);
         // (sparks and a clank where it stands, as a repair's)
         self.event(
             "repaired",
             here + Vec3::Y * 0.8,
             json!({"veh": null, "lot": i}),
         );
-        self.tell(id, &format!("A fresh {} in the bay.", b.name));
-        true
+        Ok(b.name.to_string())
     }
 }

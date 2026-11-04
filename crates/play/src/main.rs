@@ -7,6 +7,7 @@
 //! The page is `crates/play/web/index.html`, read from disk on every request. The server owns
 //! the physics: a client sends its keys and where it looks, and draws what the server sends.
 
+mod battery;
 mod beamcar;
 mod beamtools;
 mod city;
@@ -18,6 +19,7 @@ mod grow;
 mod guns;
 mod lot;
 mod range;
+mod settings;
 mod shop;
 mod spider;
 mod stats;
@@ -488,12 +490,14 @@ enum Out {
     Bin(Vec<u8>),
 }
 
+/// What the connections ask of the game loop (`Settings`: a settings page's read or change, D-75).
 enum Cmd {
     Join { tx: Sender<Out>, reply: Sender<u32> },
     Input { id: u32, input: Input },
     Name { id: u32, name: String },
     Order { id: u32, order: shop::Order },
     Leave { id: u32 },
+    Settings(settings::Ask),
 }
 
 /// How long without a step finishing before the server stops itself (ms; a step takes 5 to 16).
@@ -565,7 +569,7 @@ fn strained(strain: &mut f32, needle: f32, road: Option<f32>, redline: f32) -> b
     let on = needle >= redline * (1.0 - gmat::vehicle::LIMITER_BAND)
         && road.is_none_or(|r| r >= redline * RED_ROAD);
     if on {
-        *strain += DT / RED_FOR;
+        *strain += DT / settings::now(settings::K::RedFor);
     } else {
         *strain = (*strain - DT / STRAIN_COOL).max(0.0);
     }
@@ -677,6 +681,8 @@ struct Veh {
     replaced: bool,
     /// Its paint: a colour slot's name, or a colour of its own ("#rrggbb", D-36).
     paint: Option<String>,
+    /// Its battery, full as it is built (an electric motor's, D-74).
+    battery: battery::Battery,
 }
 
 /// The jeep driver's body and its weld.
@@ -995,6 +1001,8 @@ struct Game {
     next_source: usize,
     /// Deaths by name and cause (D-72).
     stats: stats::Stats,
+    /// The world's settings and the night's clock (D-75).
+    settings: settings::Live,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1384,7 +1392,8 @@ impl Game {
         )?;
         let mut solid = 0;
         // (the shooting range's are made after everything else's, `make_range`, D-66)
-        for p in &city.parts[..city.parts.len() - city.range_parts] {
+        // (and the charging posts', `make_chargers`, D-74)
+        for p in &city.parts[..city.parts.len() - city.range_parts - city.charger_parts] {
             let made = match p {
                 city::Part::Box { b, .. } => {
                     let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
@@ -1549,6 +1558,7 @@ impl Game {
             run_far: RUN_FAR,
             next_source: 0,
             stats: stats::Stats::default(),
+            settings: settings::Live::open(settings::path_from_env()),
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
         // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
@@ -1870,6 +1880,10 @@ impl Game {
         .enumerate()
         {
             let (kind, walk, cut, runner) = if listed.is_empty() {
+                // (as many as the world's setting keeps, these six places at most, D-75)
+                if i >= game.settings.n(settings::K::Horde) as usize {
+                    break;
+                }
                 (horde_kind(&game.kits, i), None, None, None)
             } else if let Some(&e) = listed.get(i) {
                 match e {
@@ -1912,6 +1926,11 @@ impl Game {
             .iter()
             .filter(|z| z.brain.as_ref().is_some_and(|b| b.want != Gait::Crawl))
             .count();
+        // (the world's setting, unless `PLAY_HORDE` chose the horde, D-75)
+        game.settings.horde_scripted = !listed.is_empty();
+        if !game.settings.horde_scripted {
+            game.horde = game.settings.n(settings::K::Horde) as usize;
+        }
         // the sources: up the horde's street past it, and down the cross street west of the
         // start; each moved along its road to where no car stands within 6 m
         let cars: Vec<Vec3> = game
@@ -1947,6 +1966,8 @@ impl Game {
         // The shooting range's steel and its rack's guns, last and asleep: the town's bodies
         // are made as they were before it (D-66)
         game.make_range()?;
+        // and the charging posts', after it (D-74)
+        game.make_chargers()?;
         Ok(game)
     }
 
@@ -2110,11 +2131,13 @@ impl Game {
     /// Whether the next city zombie made is a runner: one in `RUNNER_ONE_IN`, from the seed
     /// (D-63).
     fn runner_draw(&mut self) -> bool {
+        // (one in the world's setting, none at 0, D-75; the draw made whatever it is)
+        let one_in = self.settings.n(settings::K::RunnerOneIn);
         let r = &mut self.runner_rng;
         *r ^= *r << 13;
         *r ^= *r >> 17;
         *r ^= *r << 5;
-        *r % RUNNER_ONE_IN == 0
+        one_in > 0 && *r % one_in == 0
     }
 
     /// A zombie climbs out of a source, if fewer stand than the horde began with (see
@@ -2123,7 +2146,7 @@ impl Game {
         if self.sources.is_empty() || self.kits.is_empty() || self.tick < self.rise_at {
             return;
         }
-        self.rise_at = self.tick + RISE_EVERY;
+        self.rise_at = self.tick + self.settings.ticks(settings::K::RiseEvery);
         let standing = self
             .zombies
             .iter()
@@ -3352,6 +3375,7 @@ impl Game {
 
     /// Zombies take hold of players they reach, and bite the ones they have held long enough.
     fn bites(&mut self) {
+        let bite_after = self.settings.get(settings::K::BiteAfter);
         // (by its head: a zombie is dangerous at its mouth, not at its feet, D-28)
         let zombies: Vec<Vec3> = self
             .zombies
@@ -3385,7 +3409,7 @@ impl Game {
                     }
                     p.grabber = Some(z);
                     p.grabbed += DT;
-                    if p.grabbed >= BITE_AFTER {
+                    if p.grabbed >= bite_after {
                         bitten.push(k);
                     }
                 }
@@ -3778,6 +3802,7 @@ impl Game {
             wrecked: None,
             replaced: false,
             paint: paint.clone(),
+            battery: battery::Battery::default(),
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -4064,6 +4089,8 @@ impl Game {
         let id = self.next_id;
         self.next_id += 1;
         let _ = tx.send(Out::Text(self.welcome(id)));
+        // (the night as the server keeps it, D-75)
+        let _ = tx.send(Out::Text(self.sky_message()));
         let s = self.city.spawn;
         let at = self.test_start().unwrap_or(Vec3::new(
             s[0] + (id as f32 % 4.0) * 0.9,
@@ -4134,6 +4161,7 @@ impl Game {
         let k = self.players.len() - 1;
         self.make_puppet(k);
         self.test_guns(k);
+        self.lanes_news();
         self.send_names();
         self.stats.dirty = true;
         id
@@ -4205,6 +4233,7 @@ impl Game {
     // ------------------------------------------------------------ one tick
     fn step(&mut self) {
         self.tick += 1;
+        self.settings_tick();
         for k in 0..self.players.len() {
             let input = self.players[k].input;
             if input.act != self.players[k].acts {
@@ -4224,7 +4253,7 @@ impl Game {
                 Mode::Beam { car } => self.drive_beam(k, car),
                 Mode::Thrown { .. } => {}
                 Mode::Dead { obj, t } => {
-                    if t + DT >= DEAD_FOR {
+                    if t + DT >= self.settings.get(settings::K::DeadFor) {
                         self.respawn(k);
                     } else {
                         self.players[k].mode = Mode::Dead { obj, t: t + DT };
@@ -4400,6 +4429,8 @@ impl Game {
     }
 
     fn walk(&mut self, k: usize) {
+        // (the paces, the jump, the fall and the wand's reach as the world's settings have them)
+        let foot = self.settings.foot();
         // (a rope bends round the world's corners, D-58)
         self.follow_line(k);
         // (a wall beside you as you press jump: a wall jump, D-59)
@@ -4436,7 +4467,7 @@ impl Game {
             wish = wish.normalize();
         }
         // (the gun in hand sets the pace: no running with the rifle, D-66)
-        let (walk, run, aim) = guns::paces(p.slot, p.gun);
+        let (walk, run, aim) = guns::paces(p.slot, p.gun, (foot.walk, foot.run));
         wish *= if sights {
             aim
         } else if input.run {
@@ -4477,7 +4508,9 @@ impl Game {
                     let mut drop = speed.max(stop) * FRICTION * DT;
                     // (dragged by a heavy thing the wand holds faster than you run, your
                     // feet slide, D-58, D-62)
-                    if let Some(slide) = grapple::sliding(dragged, speed, RUN, PLAYER_GRAVITY, DT) {
+                    if let Some(slide) =
+                        grapple::sliding(dragged, speed, foot.run, foot.gravity, DT)
+                    {
                         drop = slide;
                     }
                     h *= (speed - drop).max(0.0) / speed;
@@ -4507,13 +4540,13 @@ impl Game {
         vel.x = h.x;
         vel.z = h.z;
         if supported && vel.y <= 0.0 {
-            vel.y = if jump { JUMP } else { 0.0 };
+            vel.y = if jump { foot.jump } else { 0.0 };
         } else {
             // (hanging on the wand's line, lighter, D-50)
             let fall = if p.line.is_some() {
                 grapple::GRAVITY
             } else {
-                PLAYER_GRAVITY
+                foot.gravity
             };
             vel.y -= fall * DT;
         }
@@ -4526,7 +4559,7 @@ impl Game {
         // pulls it back, and a thing the wand can lift it pulls alone (D-56, D-79)
         let mut tug = None;
         if let Some(mut line) = p.line {
-            line.reel(std::mem::take(&mut p.input.reel) * BEAM_REEL, BEAM_REACH);
+            line.reel(std::mem::take(&mut p.input.reel) * BEAM_REEL, foot.reach);
             p.line = line.holds(hand, vel, BEAM_SNAG).then_some(line);
             if p.line.is_some() {
                 tug = line.tug(hand, vel, PLAYER_MASS);
@@ -4545,7 +4578,7 @@ impl Game {
         let _ = self.world.update_character(
             cid,
             DT,
-            oxijolt::Vec3::new(0.0, -PLAYER_GRAVITY, 0.0),
+            oxijolt::Vec3::new(0.0, -foot.gravity, 0.0),
             &ExtendedUpdateSettings::default(),
             &QueryFilter::new(),
         );
@@ -4946,7 +4979,7 @@ impl Game {
             return;
         }
         let (reach, most) = if beam {
-            (BEAM_REACH, BEAM_MOST)
+            (self.settings.get(settings::K::BeamReach), BEAM_MOST)
         } else {
             (HAND_REACH, HAND_MOST)
         };
@@ -5111,13 +5144,18 @@ impl Game {
         let reel = std::mem::take(&mut self.players[k].input.reel);
         let hold = if beam {
             self.players[k].hold =
-                (self.players[k].hold + reel * BEAM_REEL).clamp(BEAM_NEAR, BEAM_REACH);
+                (self.players[k].hold + reel * BEAM_REEL).clamp(BEAM_NEAR, reach);
             self.players[k].hold
         } else {
             HAND_HOLD
         };
         let (snag, force, fastest, gain) = if beam {
-            (BEAM_SNAG, BEAM_FORCE, BEAM_FASTEST, BEAM_GAIN)
+            (
+                BEAM_SNAG,
+                self.settings.beam_force(),
+                BEAM_FASTEST,
+                BEAM_GAIN,
+            )
         } else {
             (HAND_SNAG, HAND_FORCE, 10.0, 12.0)
         };
@@ -6347,6 +6385,10 @@ impl Game {
                     return;
                 }
                 // the nearest gun in reach you can take (D-66)
+                // a lane's board at the range: its count cleared (D-70)
+                if self.at_lane_post(k, at) {
+                    return;
+                }
                 if self.take_gun(k, at) {
                     return;
                 }
@@ -6671,6 +6713,7 @@ impl Game {
     /// `SENT_TURN` rad since they were last sent, those never sent, and a rolling share of the
     /// rest (each once in `REFRESH` snapshots), noting what was sent.
     fn snapshot(&mut self, full: bool) -> Vec<u8> {
+        let bite_after = self.settings.get(settings::K::BiteAfter);
         for slot in 0..self.vehs.len() {
             let v = &mut self.vehs[slot];
             v.built.pose_wheels(&self.world, &mut v.rec);
@@ -6795,7 +6838,7 @@ impl Game {
                 .map_or(u16::MAX, |i| i as u16);
             out.extend(held.to_le_bytes());
             // held by a zombie, 0 to 1 of the way to its bite
-            out.push((p.grabbed / BITE_AFTER * 255.0).clamp(0.0, 255.0) as u8);
+            out.push((p.grabbed / bite_after * 255.0).clamp(0.0, 255.0) as u8);
             // driving: the engine's speed (rpm) and the gear (−1 reverse, 0 neutral), for its
             // sound; and the wheel's turn (-1 to 1 of its lock: a car's as eased, a bike's
             // bars where the rider's hands have them), for the wheel or bars you see
@@ -6822,6 +6865,14 @@ impl Game {
             for r in p.room {
                 out.push((r.clamp(0.0, 1.0) * 255.0).round() as u8);
             }
+            // driving an electric motor, its battery (D-74: percent, 128 more while it
+            // charges); else 255
+            out.push(match p.mode {
+                Mode::Drive { veh } if self.vehs[veh].file.engine.electric => {
+                    self.vehs[veh].battery.byte()
+                }
+                _ => 255,
+            });
         }
         // the sheets of metal (D-32): each moved since last sent (a point 3 mm), its points in
         // its object's frame, millimetres
@@ -6957,6 +7008,11 @@ fn serve(listener: TcpListener, cmds: Sender<Cmd>, page: PathBuf) {
     }
 }
 
+/// One request a connection, answered and closed (every reply says `Connection: close`): keep it
+/// so. The router stamps a tailnet peer only onto a connection's first request head and strips a
+/// client's own stamp only from it (D-75); a second request on the same connection would carry
+/// whatever stamp its sender wrote, so serving more than one would open the world's settings to
+/// anyone the tunnels let in.
 fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
     let _ = stream.set_nodelay(true);
     let mut buf = [0u8; 4096];
@@ -6964,6 +7020,12 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
     let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
     if head.contains("upgrade: websocket") {
         session(stream, cmds);
+        return;
+    }
+    // the world's settings (D-75): anyone reads them; only the owner's tailnet devices change
+    // them (`settings`), so the request is read whole there
+    if settings::is_route(&head) {
+        settings::serve(stream, &cmds);
         return;
     }
     let _ = stream.read(&mut buf);
@@ -7099,6 +7161,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let root = repo_root();
     let page = root.join("crates/play/web/index.html");
+    // (this process is the server: its settings are the ones vehicles are made with, D-75)
+    settings::serving();
     let mut game = Game::new(seed, &root)?;
     // deaths by name, kept across sessions and builds (D-72)
     game.stats = stats::Stats::open(stats::path_from_env());
@@ -7195,6 +7259,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Ok(Cmd::Name { id, name }) => game.set_name(id, &name),
                 Ok(Cmd::Order { id, order }) => game.order(id, order),
                 Ok(Cmd::Leave { id }) => game.leave(id),
+                Ok(Cmd::Settings(ask)) => {
+                    let _ = ask.reply.send(game.settings_cmd(ask.change));
+                }
                 Err(_) => break,
             }
         }
@@ -7290,7 +7357,8 @@ fn tune(file: &mut VehicleFile) {
     // running wide rather than the tail coming round (D-26)
     file.wheels.rear_grip = REAR_GRIP;
     if !electric {
-        file.engine.torque *= CAR_TORQUE;
+        // (the world's setting, as the server has it: for cars made after a change, D-75)
+        file.engine.torque *= settings::now(settings::K::CarTorque);
     }
     file.chassis.centre_of_mass[1] -= 0.2;
     file.wheels.anti_roll *= 1.5;

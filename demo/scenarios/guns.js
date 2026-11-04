@@ -173,6 +173,64 @@ fs.mkdirSync(outDir, { recursive: true });
     const n = {}; for (const k of evs) n[k] = (n[k] || 0) + 1;
     console.log(`FIRE ${name}: events ${JSON.stringify(n)}; in hand ${JSON.stringify(await page.evaluate(() => window.__play.guns()))}`);
   }
+  if (what === 'env') {
+    // env <port> <out dir>: the sounds of working the guns, made offline: the level each 5 ms,
+    // where it peaks (ms from its start, its share of the loudest), from when to when it is
+    // above a hundredth of its loudest
+    for (const [name, secs, arg] of [['pump', 1.2, true], ['loaded', 0.4], ['bolt', 1.1, true], ['shotgun', 2.2, 1], ['rifle', 2.4, 1]]) {
+      const e = await page.evaluate(([n, s, a]) => window.__envelope(n, s, a), [name, secs, arg]);
+      console.log(`ENV ${name}: peaks ${JSON.stringify(e.peaks)}; heard from ${e.from} to ${e.to} ms; loudest ${e.top}`);
+    }
+  }
+  if (what === 'anim') {
+    // anim <port> <out dir> <name> <swaps>: the gun in hand at points of its working (the
+    // shotgun's pump and a shell going in; the rifle's bolt), pictures
+    const [name, swapS] = process.argv.slice(5);
+    await page.evaluate(() => { window.__play.setYaw(-Math.PI / 2); window.__play.look(-0.05); });
+    for (let i = 0; i < Number(swapS || 0); i++) { await page.evaluate(() => window.__play.swap()); await sleep(800); }
+    await sleep(1500);
+    for (const q of [0.1, 0.38, 0.6, 0.85]) {
+      await page.evaluate((q) => { window.__animQ = q; }, q);
+      await sleep(400);
+      await page.screenshot({ path: path.join(outDir, `${name}-${q}.png`), clip: { x: 320, y: 240, width: 960, height: 480 } });
+    }
+    await page.evaluate(() => { window.__animQ = null; });
+    if (name === 'shotgun') {
+      await page.evaluate(() => { window.__loadQ = 0.5; });
+      await sleep(400);
+      await page.screenshot({ path: path.join(outDir, `${name}-load.png`), clip: { x: 640, y: 300, width: 640, height: 420 } });
+      await page.evaluate(() => { window.__loadQ = null; });
+    }
+  }
+  if (what === 'lane') {
+    // lane <port> <out dir> <shots>: from where you stand, a round at the nearest paper's
+    // middle each time (and one aside), then the paper and the board above you
+    const n = Number(process.argv[5] || 5);
+    const aimAt = async (at) => page.evaluate((at) => { const c = window.__play.camPos(); const dx = at[0] - c[0], dy = at[1] - c[1], dz = at[2] - c[2]; window.__play.setYaw(Math.atan2(-dx, -dz)); window.__play.look(Math.atan2(dy, Math.hypot(dx, dz))); }, at);
+    const paper = await page.evaluate(() => window.__paperNear());
+    await page.evaluate(() => window.__play.aim(true));
+    for (let i = 0; i < n; i++) {
+      const off = i === n - 1 ? 0.12 : (i % 2 ? 0.03 : -0.03);
+      await aimAt([paper[0], paper[1] + off, paper[2] + (i % 3 - 1) * 0.02]);
+      await sleep(500);
+      await click();
+      await sleep(400);
+    }
+    await sleep(800);
+    await aimAt(paper);
+    await sleep(600);
+    await page.screenshot({ path: path.join(outDir, 'paper.png') });
+    // (the paper close, from a metre before it)
+    await page.evaluate((p) => window.__play.cam([p[0] - 1.0, p[1], p[2], p[0], p[1], p[2]]), paper);
+    await sleep(500);
+    await page.screenshot({ path: path.join(outDir, 'paper-close.png'), clip: { x: 340, y: 60, width: 600, height: 600 } });
+    await page.evaluate(() => window.__play.cam(null));
+    const b = await page.evaluate(() => window.__boards);
+    console.log(`LANE boards: ${JSON.stringify(Object.values(b).filter((q) => q.shots > 0))}`);
+    await page.evaluate(() => { window.__play.aim(false); window.__play.look(0.55); });
+    await sleep(900);
+    await page.screenshot({ path: path.join(outDir, 'board.png') });
+  }
   if (what === 'look') {
     // look <port> <out dir> <name> <yaw> <pitch> [aim] [swaps]: a picture, and what the frame drew
     const [name, yawS, pitchS, aimS, swapS] = process.argv.slice(5);

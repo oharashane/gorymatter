@@ -8,17 +8,21 @@
 use glam::{EulerRot, Quat, Vec3};
 use serde::Serialize;
 
+mod charger;
 mod grow;
 mod lot;
 mod places;
 mod range;
 mod trucks;
+pub use charger::Charger;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use grow::{DOCK, Loose, Outskirts, grip};
 pub use lot::{Bay, CarLot};
 pub use places::{AutoShop, Diner};
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use range::{HALL as RANGE_HALL, Paper, layout as range_layout};
+pub use range::{
+    Form, HALL as RANGE_HALL, Lane, Mount, Paper, Plate, RangeView, layout as range_layout,
+};
 
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
 /// neon buzzes.
@@ -344,6 +348,8 @@ pub struct City {
     pub diner: Option<Diner>,
     /// The car lot (the owner, 2026-11-02).
     pub lot: Option<CarLot>,
+    /// The charging posts for the cyber truck's battery (D-74).
+    pub chargers: Vec<Charger>,
     /// The outskirts (D-54): the freight yard's warehouse and the off-road ground, for the
     /// game and its tests.
     #[serde(skip)]
@@ -401,8 +407,15 @@ pub struct City {
     /// everything else's, so the town's bodies are made as they were before it.
     #[serde(skip)]
     pub range_parts: usize,
+    /// How many parts just before the range's are the charging posts' (D-74), made solid by
+    /// the game after everything else.
+    #[serde(skip)]
+    pub charger_parts: usize,
     #[serde(skip)]
     pub range_solids: Vec<Vec<[f32; 3]>>,
+    /// The range's paper faces and lanes' boards, which the page draws itself (D-70).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub range_view: Option<RangeView>,
 }
 
 /// The pieces of the city one prop added: its parts, each channel's emissive triangles and
@@ -3192,6 +3205,9 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.outskirts(half, &streets, ST, half + HW_VERGE);
     }
     g.ramps(&streets, ST);
+    // the charging posts (D-74), after everything but the range, so the town's parts are where
+    // they were
+    g.charger_posts();
     // the shooting range, in the east band, after everything (D-66)
     if places {
         let before = g.c.parts.len();

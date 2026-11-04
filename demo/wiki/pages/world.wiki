@@ -43,8 +43,8 @@ Asked whether to copy the town or grow round it, the owner: "let's grow not copy
 - **The freight yard.** "Your street runs 108 m south out of the town and ends at Dock Road" [D-54]; across it a fenced yard with "19 shipping containers in three rows east of the warehouse" [D-54].
 - **The warehouse.** "60 by 40 m outside" [D-54], steel trusses to grapple from, pallet racks, a loading dock, and "a dead neon name over the north doors" [D-54]: `KESSLER FREIGHT` [file:crates/play/src/city/grow.rs].
 - **The rough ground** for four wheels: "42,452 m² of it, an L round the highway's south-east corner" [D-54], with hills, "a mesa 8.5 m high" [D-54], "a creek cut down to 0.25 m with two fords" [D-54], and "a dirt track looping through it all past the three trailheads" [D-54].
-- **The range.** "A board by the street, EAST END RANGE, indoor 5 to 25 m, outdoor 10 to 100 m." [D-66] To get there: "from the start, north up your street to the cross street at z 41, then east 180 m" [D-66]. Its steel targets swing when hit; the guns are on [[weapons]].
+- **The range.** "A board by the street, EAST END RANGE, indoor 5 to 25 m, outdoor 10 to 100 m." [D-66] To get there: "from the start, north up your street to the cross street at z 41, then east 180 m" [D-66]. Its steel targets swing when hit; the guns are on [[weapons]]. The owner found the first targets "ornate" [D-70]; now there are "round plates painted white" [D-70] and outlines, and "Over each lane's table hangs a board" [D-70] that counts your shooting. Some move: "a man's outline on a carriage riding a slider across the lane" [D-70].
 
 The north and west of that band are kept bare, for a suburb the record has not built yet [D-54].
 
-{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66}}
+{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70}}

@@ -22,9 +22,10 @@
 //!   A left click (the page sends it as a throw) while it holds a thing flings it, as hard as
 //!   the old click and harder the longer it has held it; G puts a held light thing away.
 
+use crate::settings::K;
 use crate::{
-    BEAM_FASTEST, BEAM_FORCE, BEAM_GAIN, BEAM_MOST, BEAM_REACH, DT, FLING, FLING_MOST, GRAVITY,
-    Game, MotionType, PLAYER_MASS, beamtools, grapple, pose,
+    BEAM_FASTEST, BEAM_GAIN, BEAM_MOST, DT, FLING, FLING_MOST, GRAVITY, Game, MotionType,
+    PLAYER_MASS, beamtools, grapple, pose,
 };
 use glam::{Quat, Vec3};
 use oxijolt::{BodyId, QueryFilter, RayCast, RayCastHit};
@@ -58,7 +59,9 @@ impl Game {
     /// them, D-43), a car's wheel (not a body, D-62), the thing a ray meets, or a thing a ray
     /// within `NEAR_MISS` meets when the look itself only met the world (D-62).
     fn aimed(&self, eye: Vec3, look: Vec3) -> Aimed {
-        let ray = RayCast::new(crate::v3(eye), (look * BEAM_REACH).into());
+        // (the wand's reach as the world's settings have it, D-75)
+        let reach = self.settings.get(K::BeamReach);
+        let ray = RayCast::new(crate::v3(eye), (look * reach).into());
         let hit = self
             .world
             .cast_ray(&ray, &QueryFilter::new())
@@ -72,7 +75,7 @@ impl Game {
         let (hit, aim) = match hit {
             Some(h) if moves(h.body) => (Some(h), look),
             missed => match self
-                .near_miss(eye, look, BEAM_REACH)
+                .near_miss(eye, look, reach)
                 .filter(|(h, _)| missed.as_ref().is_none_or(|m| h.distance < m.distance))
             {
                 Some((h, dir)) => (Some(h), dir),
@@ -80,12 +83,12 @@ impl Game {
             },
         };
         let nearest = hit.as_ref().map_or(f32::INFINITY, |h| h.distance);
-        if let Some((car, d, at)) = beamtools::nearest_beam(&self.beams, eye, look * BEAM_REACH)
+        if let Some((car, d, at)) = beamtools::nearest_beam(&self.beams, eye, look * reach)
             && d < nearest
         {
             return Aimed::Beam(car, at, d);
         }
-        if let Some((chassis, d)) = self.wheel_hit(eye, look * BEAM_REACH)
+        if let Some((chassis, d)) = self.wheel_hit(eye, look * reach)
             && d < nearest
         {
             return Aimed::Thing(chassis, eye + look * d, d);
@@ -195,7 +198,7 @@ impl Game {
                     .iter()
                     .find(|v| v.built.chassis == body)
                     .map_or(Vec3::ZERO, |v| Vec3::from(v.file.chassis.centre_of_mass));
-                let mut line = grapple::Line::new(eye, at, BEAM_REACH);
+                let mut line = grapple::Line::new(eye, at, self.settings.get(K::BeamReach));
                 line.kind = grapple::Kind::Rope;
                 line.on = Some(grapple::On {
                     body,
@@ -267,9 +270,10 @@ impl Game {
             self.players[k].rigid = false;
             return;
         };
+        let (reach, force) = (self.settings.get(K::BeamReach), self.settings.beam_force());
         let p = &mut self.players[k];
         p.hold = (p.hold + std::mem::take(&mut p.input.reel) * crate::BEAM_REEL)
-            .clamp(crate::BEAM_NEAR, BEAM_REACH);
+            .clamp(crate::BEAM_NEAR, reach);
         let (hold, pinch, turn) = (p.hold, p.pinch, p.turn);
         let (yaw, pitch) = (p.input.yaw, p.input.pitch.clamp(-1.5, 1.5));
         let want_rot = view(yaw, pitch) * turn;
@@ -301,7 +305,7 @@ impl Game {
         let origin = target - want_rot * pinch;
         let want = ((origin - pos) * BEAM_GAIN).clamp_length_max(BEAM_FASTEST);
         let impulse =
-            ((want - vel) * mass + Vec3::Y * GRAVITY * mass * DT).clamp_length_max(BEAM_FORCE * DT);
+            ((want - vel) * mass + Vec3::Y * GRAVITY * mass * DT).clamp_length_max(force * DT);
         if let Ok(mut bm) = self.world.body_mut(held) {
             bm.activate();
             let _ = bm.add_impulse(impulse.into());
