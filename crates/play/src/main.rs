@@ -22,6 +22,7 @@ mod hospital;
 mod lot;
 mod pvp;
 mod range;
+mod refuge;
 mod report;
 mod saber;
 mod seats;
@@ -368,6 +369,9 @@ const STEER_FADE: f32 = 25.0;
 /// The engine's drag with the throttle shut, at its top rpm, as a share of its most torque
 /// (in proportion below that).
 const ENGINE_DRAG: f32 = 0.5;
+/// Stopped in gear, an engine turned faster than this share of its idle by its wheels (spinning
+/// in the air, or one torn loose) is still slowed by its drag (D-85).
+const ENGINE_FREE: f32 = 1.2;
 /// The cars' rear brakes as a share of their front ones (D-26: braked evenly, the rear
 /// wheels locked first in a turn and the tail stepped out).
 const REAR_BRAKE: f32 = 0.5;
@@ -388,7 +392,11 @@ const FALLEN_LEAN: f32 = 0.9;
 const BIKE_LEAN: f32 = 1.0;
 const BIKE_MAX_LEAN: f32 = 45.0;
 const BIKE_GRIP: f32 = 1.3;
-const BIKE_LEAN_RATE: f32 = 0.7;
+/// How fast the keys' lean comes and goes, of a whole lean a second (D-85; the owner: "i also
+/// feel like the steering adjustment is too delayed"): at D-27's 0.7 a bike at 30 km/h took
+/// 0.50 s to lean 5° and 1.00 s to lean 20°, at 3 0.27 and 0.48 s, and full over at 50 to 140
+/// km/h it still never fell.
+const BIKE_LEAN_RATE: f32 = 3.0;
 
 /// What a vehicle's sounds remember between looks (D-27): when it may next be heard
 /// skidding and crunching, its panels' give and turn when last heard, its chassis's
@@ -1168,6 +1176,9 @@ struct Zombie {
     stunned: u64,
     /// Its size, the rates of its walk and its run, its colours (D-87).
     var: Variant,
+    /// Walking away from the hospital until this tick, someone it would be after being in its
+    /// refuge (D-86); 0: not.
+    leave: u64,
 }
 
 /// How one zombie differs from another of its kind and walk (D-87): `size` times its kind's
@@ -1310,8 +1321,10 @@ fn seated(stand: &[f32]) -> Vec<f32> {
         set(thigh, 0, -1.45);
         set(shin, 0, -1.5);
     }
+    // (forward: the right shoulder's swing is the left's mirrored, its bounds -1.4 to 2.1
+    // against the left's -2.1 to 1.4; at -1.0 it swung back, behind the seat)
     set(h::UPPER_ARM_L, 1, -1.0);
-    set(h::UPPER_ARM_R, 1, -1.0);
+    set(h::UPPER_ARM_R, 1, 1.0);
     set(h::UPPER_ARM_L, 2, -0.3);
     set(h::UPPER_ARM_R, 2, 0.3);
     set(h::FOREARM_L, 0, -0.6);
@@ -2313,6 +2326,7 @@ impl Game {
             runner,
             stunned: 0,
             var,
+            leave: 0,
         });
         Ok(())
     }
@@ -2608,6 +2622,8 @@ impl Game {
     /// The zombies: each walks toward the nearest player within `AGGRO` m, or stands.
     fn zombies(&mut self) {
         let aggro = self.settings.get(settings::K::Aggro);
+        // (nobody in the hospital's refuge is hunted, D-86)
+        let refuge = self.refuge();
         let targets: Vec<Vec3> = self
             .players
             .iter()
@@ -2626,6 +2642,11 @@ impl Game {
                 _ => None,
             })
             .collect();
+        // (and those in it, whom it ignores and walks away from, D-86)
+        let (hidden, targets): (Vec<Vec3>, Vec<Vec3>) = targets
+            .into_iter()
+            .partition(|t| refuge.is_some_and(|r| r.has(*t)));
+        let leave_for = (refuge::LEAVE_FOR / DT).round() as u64;
         if self.kits.is_empty() {
             return;
         }
@@ -2671,10 +2692,40 @@ impl Game {
                 continue;
             }
             let reach = if z.hunts { HUNT } else { aggro };
+            // (the hospital is a refuge, D-86: it turns along the refuge's edge or stops there
+            // rather than go in, and inside it walks out)
+            let inside = refuge.is_some_and(|r| r.has(at));
+            // someone it would be after is in the refuge and nobody it can see is in reach: it
+            // walks away from the hospital to `LEAVE_TO` m from it (`LEAVE_FOR` s at most),
+            // turning about at `LEAVE_TURN`, then stands (D-86)
+            let hid = !near.is_some_and(|d| d.length() < reach)
+                && hidden
+                    .iter()
+                    .any(|t| (*t - at).with_y(0.0).length() < reach);
+            if !hid {
+                z.leave = 0;
+            } else if z.leave == 0 {
+                z.leave = self.tick + leave_for;
+            }
+            let leaving =
+                hid && self.tick < z.leave && refuge.is_some_and(|r| r.off(at) < refuge::LEAVE_TO);
+            let away = z.brain.as_ref().and_then(|b| {
+                refuge.map(|r| refuge::Refuge::turned(b.wish, r.away(at), refuge::LEAVE_TURN * DT))
+            });
             if let Some(br) = z.brain.as_mut().filter(|b| b.want != Gait::Crawl) {
                 match near {
+                    Some(d)
+                        if d.length() < reach
+                            && d.length() > 0.5
+                            && refuge.is_some_and(|r| r.steer(at, d) == refuge::Steer::Stop) =>
+                    {
+                        br.ask(Gait::Idle);
+                    }
                     Some(d) if d.length() < reach && d.length() > 0.5 => {
-                        br.wish = d.normalize();
+                        br.wish = match refuge.map(|r| r.steer(at, d)) {
+                            Some(refuge::Steer::Way(w)) => w,
+                            _ => d.normalize(),
+                        };
                         // a runner charges inside `RUN_NEAR` m and keeps on to `RUN_FAR` (D-63)
                         let gap = d.length();
                         let charge = z.runner
@@ -2686,6 +2737,25 @@ impl Game {
                         }
                         br.ask(if charge { Gait::Run } else { Gait::Walk });
                     }
+                    _ if inside => {
+                        if let Some(refuge::Steer::Way(w)) = refuge.map(|r| r.steer(at, br.wish)) {
+                            br.wish = w;
+                        }
+                        br.ask(Gait::Walk);
+                    }
+                    _ if leaving => match (away, refuge.map(|r| r.steer(at, away.unwrap()))) {
+                        (_, Some(refuge::Steer::Stop)) | (None, _) => {
+                            br.ask(Gait::Idle);
+                        }
+                        (_, Some(refuge::Steer::Way(w))) => {
+                            br.wish = w;
+                            br.ask(Gait::Walk);
+                        }
+                        (Some(w), _) => {
+                            br.wish = w;
+                            br.ask(Gait::Walk);
+                        }
+                    },
                     _ => {
                         br.ask(Gait::Idle);
                     }
@@ -2695,6 +2765,15 @@ impl Game {
             if br.want == Gait::Crawl {
                 if let Some(d) = near.filter(|d| d.length() > 0.5) {
                     br.wish = d.normalize();
+                }
+                if let Some(w) = away.filter(|_| leaving) {
+                    br.wish = w;
+                }
+            }
+            // (a crawler too, D-86)
+            if br.want == Gait::Crawl {
+                if let Some(refuge::Steer::Way(w)) = refuge.map(|r| r.steer(at, br.wish)) {
+                    br.wish = w;
                 }
             }
             let head_up = heads.get(z.kind).copied().unwrap_or(heads[0]) * z.var.size;
@@ -3615,13 +3694,19 @@ impl Game {
             .collect();
         let mut bitten = Vec::new();
         let mut grabs = Vec::new();
+        // (nobody in the hospital's refuge is taken hold of, D-86)
+        let refuge = self.refuge();
         for (k, p) in self.players.iter_mut().enumerate() {
-            let Some(c) = p.character.and_then(|c| self.world.character(c).ok()) else {
+            let feet = p
+                .character
+                .and_then(|c| self.world.character(c).ok())
+                .map(|c| Vec3::from(c.position()))
+                .filter(|f| !refuge.is_some_and(|r| r.has(*f)));
+            let Some(feet) = feet else {
                 p.grabbed = 0.0;
                 p.grabber = None;
                 continue;
             };
-            let feet = Vec3::from(c.position());
             // from its head to the nearest point of you (a line from your shins to your
             // head)
             let reach = |z: &Vec3| {
@@ -4268,27 +4353,30 @@ impl Game {
                 Mode::Drive { veh } => {
                     self.players[k].stride.last = None;
                     match self.vehs.get(veh).and_then(|v| v.seat.as_ref()) {
-                        Some(seat) => pose(&self.world, seat.body).map(|(c, r)| {
-                            // the hips on the seat's top, a little forward of the box's middle
-                            let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1], 0.05);
-                            puppet_pose(&kit.spec, hips, r, &seated(&stand), false)
+                        // (sitting as the car is built for, `seats::sit`)
+                        Some(seat) => pose(&self.world, seat.body).map(|cr| {
+                            seats::seated_body(&kit.spec, &stand, cr, self.vehs[veh].model)
                         }),
                         None => None,
                     }
                 }
                 Mode::Beam { car } => {
                     self.players[k].stride.last = None;
-                    let (c, r) = self.beam_seat(car);
-                    let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1], 0.05);
-                    Some(puppet_pose(&kit.spec, hips, r, &seated(&stand), false))
+                    let cr = self.beam_seat(car);
+                    Some(seats::seated_body(
+                        &kit.spec,
+                        &stand,
+                        cr,
+                        self.beams[car].model,
+                    ))
                 }
                 // (riding shotgun, D-82: seated as a driver is, in the other seat)
                 Mode::Ride { .. } => {
                     self.players[k].stride.last = None;
-                    self.rider_seat(k).map(|(c, r)| {
-                        let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1], 0.05);
-                        puppet_pose(&kit.spec, hips, r, &seated(&stand), false)
-                    })
+                    let model = self.riding(k).map(|car| self.car_model(car));
+                    self.rider_seat(k)
+                        .zip(model)
+                        .map(|(cr, m)| seats::seated_body(&kit.spec, &stand, cr, m))
                 }
                 _ => {
                     self.players[k].stride.last = None;
@@ -6430,12 +6518,15 @@ impl Game {
                 self.vehs[slot].siren = !self.vehs[slot].siren;
             }
         }
-        let mut shifted = None;
-        self.drive_with(k, slot, input, &mut shifted);
+        let (mut shifted, mut grind) = (None, false);
+        self.drive_with(k, slot, input, &mut shifted, &mut grind);
+        let at = pose(&self.world, self.vehs[slot].built.chassis).map_or(Vec3::ZERO, |p| p.0);
+        let id = self.players[k].id;
         if let Some((gear, up)) = shifted {
-            let at = pose(&self.world, self.vehs[slot].built.chassis).map_or(Vec3::ZERO, |p| p.0);
-            let id = self.players[k].id;
             self.event("shift", at, json!({"by": id, "gear": gear, "up": up}));
+        }
+        if grind {
+            self.event("grind", at, json!({"by": id}));
         }
     }
 
@@ -6462,6 +6553,7 @@ impl Game {
         slot: usize,
         input: Input,
         shifted: &mut Option<(i32, bool)>,
+        grind: &mut bool,
     ) {
         // (an electric motor has no gearbox, clutch or red line: its own drive, D-52)
         if self.vehs[slot].file.engine.electric {
@@ -6499,9 +6591,19 @@ impl Game {
         let bike = v.model == "motorbike";
         let lowest = if bike { 0 } else { -1 };
         let redline = v.file.engine.rpm[1];
-        v.gear = paddle(&mut v.want, v.gear, ups, downs, top, lowest, |n| {
-            n >= 0 || speed.abs() < REVERSE_BELOW
-        });
+        // off the gas to change gear (D-85; the owner: "you need to be off the gas at least to
+        // change gears, or you get a crunch sound and no gear change. rpm doesn't have to be
+        // low, but at least off of the W key"): a paddle pressed with W held grinds, and the
+        // gear stays
+        *grind = (ups > 0 || downs > 0) && gas > 0.0;
+        v.gear = if *grind {
+            v.want = v.gear;
+            v.gear
+        } else {
+            paddle(&mut v.want, v.gear, ups, downs, top, lowest, |n| {
+                n >= 0 || speed.abs() < REVERSE_BELOW
+            })
+        };
         if v.gear != was {
             let _ = match v.built.vehicle {
                 Ride::Car(id) => self
@@ -6601,9 +6703,13 @@ impl Game {
         // without it) and the owner lost control turning in third and fourth (D-26).
         // Past its redline (D-47) the limiter has the gas shut whatever W does, and it
         // brakes the harder the further past.
+        // (and stopped, while its driven wheels still turn the engine over: spinning in the
+        // air, nothing else slows them, and the needle stayed up, D-85)
         let brake = match (
             v.built.vehicle,
-            (forward == 0.0 || rpm > redline) && v.gear > 0 && speed > 1.0,
+            (forward == 0.0 || rpm > redline)
+                && v.gear > 0
+                && (speed > 1.0 || rpm > ENGINE_FREE * idle),
         ) {
             (Ride::Car(_), true) => {
                 let drag = ENGINE_DRAG * v.file.engine.torque * (rpm / redline).max(0.0);
@@ -7826,6 +7932,7 @@ mod tests {
     use super::*;
 
     mod beamfix;
+    mod driving;
     mod dually;
     mod fishtail;
     mod hospital;
@@ -8468,7 +8575,7 @@ mod tests {
             if speed(&g) * 3.6 >= kmh {
                 break;
             }
-            g.drive_with(0, slot, input, &mut None);
+            g.drive_with(0, slot, input, &mut None, &mut false);
             g.world.step(DT).unwrap();
         }
         let before = speed(&g) * 3.6;
@@ -8476,7 +8583,7 @@ mod tests {
         input.f = 0.0;
         let mut rpm = 0.0;
         for i in 0..180 {
-            g.drive_with(0, slot, input, &mut None);
+            g.drive_with(0, slot, input, &mut None, &mut false);
             g.world.step(DT).unwrap();
             if i == 60 {
                 if let Ride::Car(id) = g.vehs[slot].built.vehicle {
@@ -8546,6 +8653,8 @@ mod tests {
                 Ride::Car(_) => 0.0,
             };
             if rpm > g.vehs[slot].file.engine.shift[0] && g.vehs[slot].gear == g.vehs[slot].want {
+                // (off the gas for the shift, D-85)
+                g.players[0].input.f = 0.0;
                 g.players[0].input.ups += 1;
             }
             g.step();
@@ -9768,7 +9877,10 @@ mod tests {
         };
         let h0 = heading(&g);
         // into reverse (two paddles down, through neutral) and W: S is only the brake now
+        // (off the gas for the shift, D-85)
+        g.players[0].input.f = 0.0;
         g.players[0].input.downs += 2;
+        g.step();
         g.players[0].input.f = 1.0;
         for _ in 0..240 {
             g.step();
@@ -11322,10 +11434,13 @@ mod tests {
                 Ride::Bike(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
                 Ride::Car(_) => 0.0,
             };
-            if rpm > g.vehs[slot].file.engine.shift[0] && g.vehs[slot].gear == g.vehs[slot].want {
+            let shift =
+                rpm > g.vehs[slot].file.engine.shift[0] && g.vehs[slot].gear == g.vehs[slot].want;
+            if shift {
                 g.players[0].input.ups += 1;
             }
-            g.players[0].input.f = 1.0;
+            // (off the gas for the shift, D-85)
+            g.players[0].input.f = if shift { 0.0 } else { 1.0 };
             g.step();
         }
         let (mut most, mut fell, mut turned, mut last) = (0.0f32, false, 0.0f32, heading(&g));
@@ -11442,10 +11557,17 @@ mod tests {
                 Ride::Bike(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
                 Ride::Car(_) => 0.0,
             };
-            if rpm > g.vehs[slot].file.engine.shift[0] && g.vehs[slot].gear == g.vehs[slot].want {
+            let shift =
+                rpm > g.vehs[slot].file.engine.shift[0] && g.vehs[slot].gear == g.vehs[slot].want;
+            if shift {
                 g.players[0].input.ups += 1;
             }
-            g.players[0].input.f = if speed * 3.6 < kmh { 1.0 } else { 0.0 };
+            // (off the gas for the shift, D-85)
+            g.players[0].input.f = if speed * 3.6 < kmh && !shift {
+                1.0
+            } else {
+                0.0
+            };
             let was = g.vehs[slot].built.ridden();
             g.step();
             if was && !g.vehs[slot].built.ridden() {
@@ -12038,7 +12160,10 @@ mod tests {
             g.step();
         }
         let hit = g.beams[c].body.frame().0;
+        // (off the gas for the shift, D-85)
+        g.players[0].input.f = 0.0;
         g.players[0].input.downs += 2;
+        g.step();
         g.players[0].input.f = 1.0;
         for _ in 0..180 {
             g.step();
@@ -13788,12 +13913,15 @@ mod tests {
         let mut wait = 0u32;
         for _ in 0..3600 {
             g.step();
+            g.players[0].input.f = 1.0;
             let d = read(g);
             if d.gear == gear && d.road >= share * redline {
                 break;
             }
             wait = wait.saturating_sub(1);
             if d.road > 0.9 * redline && d.gear < gear && wait == 0 {
+                // (off the gas for the shift, D-85)
+                g.players[0].input.f = 0.0;
                 g.players[0].input.ups += 1;
                 wait = 30;
             }
@@ -13808,12 +13936,15 @@ mod tests {
         let mut wait = 0u32;
         for _ in 0..3600 {
             g.step();
+            g.players[0].input.f = 1.0;
             let d = read(g);
             if d.gear == gear && on_red_line(&d, redline) {
                 break;
             }
             wait = wait.saturating_sub(1);
             if d.road > 0.9 * redline && d.gear < gear && wait == 0 {
+                // (off the gas for the shift, D-85)
+                g.players[0].input.f = 0.0;
                 g.players[0].input.ups += 1;
                 wait = 30;
             }

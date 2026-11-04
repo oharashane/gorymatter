@@ -59,6 +59,11 @@ pub struct Hospital {
     pub facing: f32,
     /// Where a body starts again: its feet on the lobby's floor, nearest the doors first.
     pub spawns: Vec<[f32; 3]>,
+    /// The forecourt before the doors (the apron from the street, under the canopy) and the
+    /// ambulance's bay on it (x0, z0, x1, z1): with the lobby, a refuge zombies and spiders keep
+    /// out of; the bay and the doors, where a car driven up heals those in it (D-86).
+    pub apron: [f32; 4],
+    pub bay: [f32; 4],
 }
 
 impl Gen {
@@ -645,6 +650,8 @@ impl Gen {
             doors: [fx, STAND, DOOR_Z],
             facing: std::f32::consts::FRAC_PI_2,
             spawns,
+            apron: [HOSPITAL[0] + 0.5, 9.0, fx, 23.0],
+            bay: [HOSPITAL[0] + 1.7, 18.4, fx - 0.8, 21.3],
         });
     }
 }
