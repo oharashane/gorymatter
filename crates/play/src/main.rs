@@ -30,6 +30,7 @@ mod shop;
 mod spider;
 mod stats;
 mod stuck;
+mod swing;
 mod wand;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -5070,7 +5071,8 @@ impl Game {
         if self.players[k].wand == Some(Tool::Sword) {
             // (its right button: a zap, or the shield held, D-78)
             self.saber_right(k, eye, look);
-            self.sword(k, eye, look, swung);
+            // (its own swing, D-78: led, wider than the guns' sway)
+            self.sword(k, eye, look, swing::clamped(input.sway));
             return;
         }
         if self.players[k].wand == Some(Tool::Connect) {
@@ -5958,9 +5960,9 @@ impl Game {
         self.round_hits(&[(body, at, dir)], by, guns::Kind::Pistol);
     }
 
-    /// The sword, held: the blade points where it swings after your look (`swung`), and cuts
+    /// The sword, held: the blade points where it is swung off its guard (`sway`, D-78), and cuts
     /// what it moves through.
-    fn sword(&mut self, k: usize, eye: Vec3, look: Vec3, swung: Vec3) {
+    fn sword(&mut self, k: usize, eye: Vec3, look: Vec3, sway: [f32; 2]) {
         // (riding shotgun the blade passes through the car you are in, D-82)
         let (own, own_beam) = (self.own_bodies(k), self.own_beam(k));
         let input = self.players[k].input;
@@ -5980,14 +5982,11 @@ impl Game {
             p.blade = None;
             return;
         }
-        // out of the hand, low and to the right, toward a spot ahead on your line of sight
-        // (the pitch stops short of straight up or down, so `right` is never zero)
-        let right = look.cross(Vec3::Y).normalize_or_zero();
-        let up = right.cross(look);
-        let hand = eye + right * 0.25 - up * 0.25 + look * 0.3;
-        // at what it swings to, if that is within reach (so what you aim at is what you
-        // cut), else at the spot `BLADE_AIM` m ahead; eased, so it does not jump
-        let ray = oxijolt::RayCast::new(v3(eye), (swung * AIM_REACH).into());
+        // at its guard out of the hand, low and to the right, toward what you look at if that
+        // is within reach (so what you aim at is what you cut), else the spot `BLADE_AIM` m
+        // ahead, eased so it does not jump; swung from there as the page swung it (D-78)
+        // (the pitch stops short of straight up or down, so the view's right is never zero)
+        let ray = oxijolt::RayCast::new(v3(eye), (look * AIM_REACH).into());
         let met = self
             .world
             .cast_ray(&ray, &seats::tool_filter(&own))
@@ -5996,13 +5995,17 @@ impl Game {
             .map(|hit| hit.fraction * AIM_REACH);
         // (a beam car too, which Jolt's ray does not meet)
         let car =
-            seats::nearest_beam_but(&self.beams, own_beam, eye, swung * AIM_REACH).map(|c| c.1);
+            seats::nearest_beam_but(&self.beams, own_beam, eye, look * AIM_REACH).map(|c| c.1);
         let target = match met.into_iter().chain(car).reduce(f32::min) {
             Some(d) => d.clamp(0.6, AIM_MOST),
             None => BLADE_AIM,
         };
         p.aim += (target - p.aim) * 0.35;
-        let dir = (eye + swung * p.aim - hand).normalize();
+        let (hand, dir) = swing::pose(sway, p.aim);
+        let (hand, dir) = (
+            eye + swing::to_world(hand, look),
+            swing::to_world(dir, look).normalize(),
+        );
         let to = BLADE_FROM + (BLADE_TO - BLADE_FROM) * p.ext;
         let points: Vec<Vec3> = (0..=8)
             .map(|i| hand + dir * (BLADE_FROM + (to - BLADE_FROM) * i as f32 / 8.0))
