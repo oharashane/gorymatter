@@ -82,6 +82,33 @@ pub(crate) fn through_disc(a: Vec3, b: Vec3, c: Vec3, n: Vec3, r: f32) -> Option
 }
 
 impl Game {
+    /// The snapshot's blades section: each lit sword's player, its hand and its tip, so the
+    /// others see it, in its owner's colour; then the section's length in bytes (u16), as the
+    /// lines' shapes have theirs (a page reading only as far as those reads as before).
+    pub(crate) fn blades_sent(&self) -> Vec<u8> {
+        let lit: Vec<(u32, Vec3, Vec3)> = self
+            .players
+            .iter()
+            .filter(|p| p.mode == Mode::Walk && p.wand == Some(Tool::Sword))
+            .filter(|p| !(p.slot == 1 && p.gun.is_some()))
+            .filter_map(|p| {
+                let b = p.blade.as_ref()?;
+                Some((p.id, *b.first()?, *b.last()?))
+            })
+            .take(255)
+            .collect();
+        let mut out = vec![lit.len() as u8];
+        for (id, hand, tip) in lit {
+            out.extend((id as u16).to_le_bytes());
+            for f in [hand.x, hand.y, hand.z, tip.x, tip.y, tip.z] {
+                out.extend(f.to_le_bytes());
+            }
+        }
+        let n = out.len() as u16;
+        out.extend(n.to_le_bytes());
+        out
+    }
+
     /// The shields up now: whose (index), their disc.
     fn shields(&self) -> Vec<(usize, Vec3, Vec3)> {
         self.players
@@ -387,6 +414,30 @@ mod tests {
 
     /// D-78: a click zaps what you look at within its reach; a zombie's motors let go; a crate
     /// and a car's panel are pushed; no more than one zap every `ZAP_EVERY` ticks.
+    #[test]
+    fn a_lit_blade_is_sent_to_everyone() {
+        let mut g = with_sword(1, 0.0, 200.0, 0.0);
+        let unlit = g.blades_sent();
+        g.players[0].input.grab = true;
+        for _ in 0..30 {
+            g.step();
+        }
+        let sent = g.blades_sent();
+        let f = |o: usize| f32::from_le_bytes(sent[o..o + 4].try_into().unwrap());
+        let hand = Vec3::new(f(3), f(7), f(11));
+        let tip = Vec3::new(f(15), f(19), f(23));
+        eprintln!(
+            "BLADE sent: {} bytes unlit, {} lit; hand {hand:.2}, tip {tip:.2}, {:.2} m",
+            unlit.len(),
+            sent.len(),
+            hand.distance(tip)
+        );
+        assert_eq!(unlit, vec![0, 1, 0]);
+        assert_eq!((sent[0], sent[1]), (1, g.players[0].id as u8));
+        assert_eq!(sent.len(), 1 + 26 + 2);
+        assert!(hand.distance(tip) > 0.5 && (hand - feet(&g)).length() < 2.5);
+    }
+
     #[test]
     fn a_zap_strikes_what_you_look_at() {
         // its reach: the warehouse's north wall (its face at z -186) from 29 and 31 m

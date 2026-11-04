@@ -865,7 +865,10 @@ impl Game {
 
     /// Where `PLAY_START` starts a player who joins, if it is set.
     pub(crate) fn test_start(&self) -> Option<Vec3> {
-        let v = std::env::var("PLAY_START").ok()?;
+        let all = std::env::var("PLAY_START").ok()?;
+        // (one spot for each who joins, `;` between, the last for the rest: D-78's two pages)
+        let spots: Vec<&str> = all.split(';').collect();
+        let v = spots[self.players.len().min(spots.len() - 1)];
         let mut it = v.split(',').map(|s| s.trim().parse::<f32>());
         let (Some(Ok(x)), Some(Ok(z))) = (it.next(), it.next()) else {
             eprintln!("play: PLAY_START is x,z, not {v:?}");

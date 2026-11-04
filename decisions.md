@@ -4090,3 +4090,52 @@ out a small zap, hold down to create a little electric shield".
   than a shove.
 - **Not yet**: no health, so a zap only shoves a player; the shield jolts a thrown thing but does
   not stop a car.
+
+**A zap is a light** (the owner, 2026-11-03: "the saber zaps should be colored light sources, and
+light up dark areas"):
+
+- Four point lights are kept for the sword (`sabreLights` on the page). A zap's head carries one,
+  in the zapper's colour, out from the crystal at 450 m/s with the bolt drawn behind it, at
+  intensity 8 over 18 m; where it strikes it flares to 12 and fades over 260 ms. It is held 0.5 m
+  back along the bolt and 0.6 m up from the head: on the surface it struck, it lit that surface
+  edge-on, which is not at all. A shield that is up glows faintly (over 5 m) on a light the zaps
+  leave free. An unlit light costs nothing in the shader (D-67).
+- **What it costs**: 285 draw calls with none in flight, 288 to 291 with three made every 250 ms
+  (their lines; the lights add none). The frame's own time could not be measured: the machine's
+  load was about 60, and the medians over four rounds swung from 27 to 593 ms, the slowest with
+  none in flight.
+
+**Each player's colour** (the owner, 2026-11-03: "oh in multiplayer, each light saber should glow
+in their own unique color (probably configurable next to their name) and match the color of their
+name above their head / or would also be cool to tint or glow their player model, but not sure
+what works best"; `crates/play/src/colours.rs`):
+
+- **Given on joining**: the hue farthest from those in use, of 48 round the wheel without 50 to
+  165 degrees (the zombies' grey-green and the spider's ichor), the first to join getting 198
+  (the blade's old blue); saturation 0.72, full brightness.
+- **Picked beside the name**: a colour box next to the name on the pause screen. It is sent with
+  the name (D-31's hello), kept bright (its value at least 0.85, its hue and saturation as
+  picked), kept for the player and for the name (the name brings it back on a later join, while
+  the server runs), and told to everyone with the names.
+- **What it colours**: your blade (its glow; its core nearer white), the crystal and the line of
+  light on your wand, the light at its tip, your zaps, their light and their sparks, your shield
+  and its glow, and your name over your head. The others' lit blades are now drawn: each
+  snapshot carries every lit blade's hand and tip (a section after the lines' shapes, its length
+  last), drawn as a core and a glow without a light of their own.
+- **The body: an accent, not a tint.** The model's own colours, a belt of light round the pelvis
+  and the hands glowing (the forearm's faces in its last 8.5 cm, 12 % bigger), in the player's
+  colour; D-27's tinted torso and upper arms go. A corpse is drawn as its player was. Tinted all
+  over, the colour multiplies the model's own dark colours: faint under the moon and gone in the
+  dark, where the accent still reads. Pictures of each, and D-27's torso tint, are in
+  `train/runs/colours/compare.png`; the owner chooses (the page's `__tintMode('full')` shows the
+  tint).
+- **Measured**: play's `colours` tests: six joining one after another were given hues 198, 17, 285,
+  331, 239 and 47 degrees in turn (46 apart at the least among the first four, 31 among all six;
+  none is moved when another joins); a dark pick (#200810) kept as #d9366c, and given back to its
+  name on a later join. The snapshot's blades are 3 bytes with none lit, 29 with one (play's `saber`
+  test: its hand and tip 1.70 m apart). Two pages in headless Chromium, face to face 3.5 m apart:
+  given #47c8ff and #ff7a47; the first picked #ffaa22 and both were told it; each drew the other's
+  name in the other's colour; the second drew the first's lit blade (#ffaa22), its zap (#ffaa22, its
+  light #ffaa22 at 7.83) and its shield (#ffaa22); the first its own shield.
+- **For the owner to judge**: accent or tint (the pictures); the given colours; whether the
+  others' blades want a light of their own at night.
