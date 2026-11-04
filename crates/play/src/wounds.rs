@@ -250,7 +250,7 @@ impl Game {
             }
         }
         // (the cyber truck's cabin is sealed, its glass bulletproof: nothing from outside it
-        // reaches anyone in it, D-85)
+        // reaches anyone in it, D-86)
         if let Some(Car::Jolt(slot)) = self.aboard(j) {
             if self.vehs[slot].model == "cyber" && by.is_none_or(|k| !self.same_car(j, k)) {
                 return out;
@@ -520,7 +520,7 @@ impl Game {
     }
 
     /// Whether player `j` sits in an open vehicle (every jeep, the beam jeeps among them, and
-    /// the motorbike): within a zombie's or a spider's reach (D-85). A closed car (the sedan, the
+    /// the motorbike): within a zombie's or a spider's reach (D-86). A closed car (the sedan, the
     /// police car, the dually, the cyber truck) keeps them out of it, a broken window too: a
     /// zombie's head does not come in through a window's frame.
     pub(crate) fn open_seat(&self, j: usize) -> bool {
@@ -553,7 +553,7 @@ impl Game {
         let mut bitten = Vec::new();
         for j in 0..self.players.len() {
             let id = self.players[j].id;
-            // (nor in the hospital's refuge, D-85)
+            // (nor in the hospital's refuge, D-86)
             let refuge = self.refuge();
             let sheltered = refuge.is_some_and(|r| r.has(self.body_at_feet(j)));
             if !self.open_seat(j) || sheltered {
@@ -717,7 +717,7 @@ impl Game {
             if let Err(e) = self.world.remove_ragdoll(body.id) {
                 eprintln!("play: a turned body: {e}");
             }
-            // (not in the hospital's refuge: just outside it, D-85)
+            // (not in the hospital's refuge: just outside it, D-86)
             let at = self.outside_refuge(at);
             let floor = self.floor_at(at.x, at.z, at.y + 1.0);
             let stand = at.with_y(floor);
@@ -1180,7 +1180,7 @@ mod tests {
         slot
     }
 
-    /// D-85: a zombie set down beside the driver's seat of an open jeep bites him (injured, a
+    /// D-86: a zombie set down beside the driver's seat of an open jeep bites him (injured, a
     /// bite); beside a closed sedan's, it does not reach him in 10 s.
     #[test]
     fn zombies_bite_in_open_vehicles_not_closed() {
@@ -1208,7 +1208,7 @@ mod tests {
         assert!(out[0].is_some() && out[1].is_none());
     }
 
-    /// D-85: a spider beside a motorbike's rider bites him (dead, creature); the cyber truck's
+    /// D-86: a spider beside a motorbike's rider bites him (dead, creature); the cyber truck's
     /// driver is out of reach of a rifle round at his chest through its glass (it stops there),
     /// and of the blade.
     #[test]

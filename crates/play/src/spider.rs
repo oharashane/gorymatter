@@ -304,7 +304,7 @@ impl Game {
             .lot
             .as_ref()
             .map_or(Vec::new(), |l| l.ground.clone());
-        // (nor in the hospital's refuge, D-85)
+        // (nor in the hospital's refuge, D-86)
         let lot: Vec<[f32; 4]> = lot.into_iter().chain(self.refuge_rects()).collect();
         let open = |c: Vec3, lo: f32, hi: f32| {
             let mut ok = (lo..=hi).contains(&floor(c.x, c.z))
@@ -617,7 +617,7 @@ impl Game {
                 continue;
             }
             // told: the way to the nearest player in range (not in the hospital's refuge,
-            // D-85), or to stand
+            // D-86), or to stand
             let refuge = self.refuge();
             let near = targets
                 .iter()
@@ -635,7 +635,7 @@ impl Game {
                 _ => s.speed = 0.0,
             }
             // (out of the refuge on its own legs, and not into it: turned along its edge or
-            // stopped there, D-85)
+            // stopped there, D-86)
             if let Some(r) = refuge {
                 match r.steer(pos, s.dir * s.speed) {
                     crate::refuge::Steer::Way(w) => {
@@ -796,7 +796,7 @@ impl Game {
         s.wait = 0;
     }
 
-    /// After the step: a player on foot (or in an open vehicle, D-85) its cephalothorax touches,
+    /// After the step: a player on foot (or in an open vehicle, D-86) its cephalothorax touches,
     /// or within `BITE_REACH` of its front, is bitten.
     pub(crate) fn spider_bites(&mut self) {
         if self.spiders.is_empty() {
@@ -813,7 +813,7 @@ impl Game {
         let mut bitten = Vec::new();
         for (k, p) in self.players.iter().enumerate() {
             // (on foot, a line from your shins to your head; in an open vehicle, your body as it
-            // is drawn there, D-85)
+            // is drawn there, D-86)
             let points: Vec<Vec3> = match p.character.and_then(|c| self.world.character(c).ok()) {
                 Some(c) => {
                     let feet = Vec3::from(c.position());

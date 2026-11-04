@@ -29,7 +29,7 @@ pub(crate) const DIE_AFTER: u64 = 30;
 /// What a player has taken (by their id).
 #[derive(Default)]
 pub(crate) struct Harm {
-    /// An injury running (D-84); in an open vehicle, how long a zombie has held them (D-85).
+    /// An injury running (D-84); in an open vehicle, how long a zombie has held them (D-86).
     pub(crate) injury: Option<wounds::Injury>,
     pub(crate) held: f32,
     /// The flat speed of what they ride (or their body thrown from it), the last `RAM_TICKS`.

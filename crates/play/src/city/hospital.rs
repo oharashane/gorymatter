@@ -61,7 +61,7 @@ pub struct Hospital {
     pub spawns: Vec<[f32; 3]>,
     /// The forecourt before the doors (the apron from the street, under the canopy) and the
     /// ambulance's bay on it (x0, z0, x1, z1): with the lobby, a refuge zombies and spiders keep
-    /// out of; the bay and the doors, where a car driven up heals those in it (D-85).
+    /// out of; the bay and the doors, where a car driven up heals those in it (D-86).
     pub apron: [f32; 4],
     pub bay: [f32; 4],
 }

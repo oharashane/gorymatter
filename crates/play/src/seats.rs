@@ -1172,7 +1172,7 @@ mod tests {
         }
     }
 
-    /// D-85: a sedan driven up into the hospital's ambulance bay heals everyone in it, its
+    /// D-86: a sedan driven up into the hospital's ambulance bay heals everyone in it, its
     /// driver and its passenger, injured both (the car made there, as one driven in stands).
     #[test]
     fn driving_up_to_the_hospital_heals() {

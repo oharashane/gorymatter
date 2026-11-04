@@ -1,4 +1,4 @@
-//! The hospital is a refuge (D-85; the owner, 2026-11-04: "hospitals should be a refuge,
+//! The hospital is a refuge (D-86; the owner, 2026-11-04: "hospitals should be a refuge,
 //! zombies stay away" / "driving up into the hospital entrance should also heal you").
 //!
 //! - **Where**: its lobby, and the forecourt before its doors (the apron from the street under
@@ -169,7 +169,7 @@ mod tests {
             .fold(f32::MAX, f32::min)
     }
 
-    /// D-85: a zombie hunting a player on the street before the hospital; the player steps into
+    /// D-86: a zombie hunting a player on the street before the hospital; the player steps into
     /// the lobby: the zombie gives up at the refuge's edge. How near it came, and how long it
     /// stayed within 3 m of it over 20 s. And a zombie set down in the lobby (as one thrown in
     /// would lie): it walks out, through the doors, on its own feet.
