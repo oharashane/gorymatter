@@ -107,8 +107,11 @@ pub(crate) enum K {
     // (D-74: the cyber truck's battery)
     Battery,
     ChargeSecs,
+    // (D-88: gore)
+    Gore,
+    LimbTakes,
 }
-pub(crate) const COUNT: usize = 50;
+pub(crate) const COUNT: usize = 52;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -293,6 +296,13 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::ChargeSecs, "charge_secs", "Vehicles", "a charging post fills it from empty in", "s", Num, (battery::CHARGE_SECS, 3.0, 300.0, 1.0),
         "Parked by a CHARGE post (the car lot's, the auto shop's); the repair bay fills it whole.",
         "D-74", Now),
+    // (D-88)
+    row(K::Gore, "gore", "World", "how much gore", "×", Num, (1.0, 0.0, 3.0, 0.25),
+        "How much blood every page draws: the spray of a hit, a stump's spurts, a gib's chunks, the drips and stains, as a multiple (0: none; limbs still come off).",
+        "D-88", Now),
+    row(K::LimbTakes, "limb_takes", "Horde", "an arm or a leg comes off after", "N·s", Num, (gore::LIMB_TAKES, 20.0, 400.0, 5.0),
+        "The rounds' momentum an upper arm or a thigh takes, all together, before it comes off (a pistol round is 45, a rifle round 160); a forearm, a shin or a foot takes half. A dead player's body the same.",
+        "D-88", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
@@ -752,7 +762,7 @@ impl Game {
         if before.0[K::RunNear as usize] != self.settings.get(K::RunNear) {
             self.run_near = self.settings.get(K::RunNear);
         }
-        let sky = [K::NightSecs, K::ClockRuns, K::Fog];
+        let sky = [K::NightSecs, K::ClockRuns, K::Fog, K::Gore];
         if sky
             .iter()
             .any(|&k| before.0[k as usize] != self.settings.get(k))
@@ -784,7 +794,7 @@ impl Game {
     }
 
     /// The night as the pages draw it: the moon's place, how fast it moves (a share of the
-    /// night a second, 0 when stopped), the fog.
+    /// night a second, 0 when stopped), the fog; and how much gore they draw (D-88).
     pub(crate) fn sky_message(&self) -> String {
         let s = &self.settings;
         let rate = if s.on(K::ClockRuns) {
@@ -792,7 +802,8 @@ impl Game {
         } else {
             0.0
         };
-        json!({"t": "sky", "moon": s.moon, "rate": rate, "fog": s.get(K::Fog)}).to_string()
+        json!({"t": "sky", "moon": s.moon, "rate": rate, "fog": s.get(K::Fog), "gore": s.get(K::Gore)})
+            .to_string()
     }
 }
 
