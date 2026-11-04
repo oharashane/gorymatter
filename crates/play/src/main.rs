@@ -18,6 +18,7 @@ mod footing;
 mod grapple;
 mod grow;
 mod guns;
+mod hospital;
 mod lot;
 mod pvp;
 mod range;
@@ -1436,9 +1437,11 @@ impl Game {
                 .friction(0.9),
         )?;
         let mut solid = 0;
-        // (the shooting range's are made after everything else's, `make_range`, D-66)
-        // (and the charging posts', `make_chargers`, D-74)
-        for p in &city.parts[..city.parts.len() - city.range_parts - city.charger_parts] {
+        // (the shooting range's are made after everything else's, `make_range`, D-66; and the
+        // charging posts', `make_chargers`, D-74, and the hospital's, `make_hospital`, D-80)
+        for p in &city.parts
+            [..city.parts.len() - city.range_parts - city.charger_parts - city.hospital_parts]
+        {
             let made = match p {
                 city::Part::Box { b, .. } => {
                     let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
@@ -2018,6 +2021,8 @@ impl Game {
         game.make_range()?;
         // and the charging posts', after it (D-74)
         game.make_chargers()?;
+        // and the hospital's walls, after them (D-80)
+        game.make_hospital()?;
         Ok(game)
     }
 
@@ -3594,33 +3599,11 @@ impl Game {
         Ok(())
     }
 
-    /// A fresh body at the start that is furthest from any zombie.
+    /// A fresh body in the hospital's lobby, facing its doors (D-80); with no hospital, or no
+    /// room in its lobby, at the start that is furthest from any zombie.
     fn respawn(&mut self, k: usize) {
-        let s = self.city.streets.clone();
-        let st = 22.0;
-        let spots = [
-            Vec3::from(self.city.spawn),
-            Vec3::new(s[2] - 2.0, 0.0, s[1] + st / 2.0 + 4.0),
-            Vec3::new(s[1] + 2.0, 0.0, s[2] - st / 2.0 - 4.0),
-            Vec3::new(s[2] - 2.0, 0.0, s[2] - st / 2.0 - 4.0),
-        ];
-        let zombies: Vec<Vec3> = self
-            .zombies
-            .iter()
-            .filter(|z| z.brain.is_some())
-            .map(|z| State::read(&self.world, &z.body).pos[h::PELVIS])
-            .collect();
-        let far = |p: &Vec3| {
-            zombies
-                .iter()
-                .map(|z| (*z - *p).with_y(0.0).length())
-                .fold(f32::MAX, f32::min)
-        };
-        let at = spots
-            .iter()
-            .copied()
-            .max_by(|a, b| far(a).total_cmp(&far(b)))
-            .unwrap_or(spots[0]);
+        let lobby = self.lobby_spot();
+        let at = lobby.unwrap_or_else(|| self.far_start());
         let character = self.make_character(at + Vec3::Y * 0.05);
         let p = &mut self.players[k];
         p.character = character;
@@ -3629,6 +3612,9 @@ impl Game {
         p.mode = Mode::Walk;
         p.eye = None;
         println!("play: player {} starts again", p.id);
+        if lobby.is_some() {
+            self.out_the_doors(k);
+        }
     }
 
     fn add_obj(
@@ -7666,6 +7652,7 @@ mod tests {
     mod beamfix;
     mod dually;
     mod fishtail;
+    mod hospital;
     mod lamps;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,

@@ -10,6 +10,7 @@ use serde::Serialize;
 
 mod charger;
 mod grow;
+mod hospital;
 mod lot;
 mod places;
 mod range;
@@ -17,6 +18,8 @@ mod trucks;
 pub use charger::Charger;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use grow::{DOCK, Loose, Outskirts, grip};
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use hospital::{HOSPITAL, Hospital};
 pub use lot::{Bay, CarLot};
 pub use places::{AutoShop, Diner};
 #[cfg_attr(not(test), allow(unused_imports))]
@@ -416,6 +419,13 @@ pub struct City {
     /// The range's paper faces and lanes' boards, which the page draws itself (D-70).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub range_view: Option<RangeView>,
+    /// The hospital, where the dead start again (D-80), and how many of `parts` are its (those
+    /// just before the range's): the game makes their solids after everything else's, as the
+    /// range's, so the town's bodies are made as they were before it.
+    #[serde(skip)]
+    pub hospital: Option<Hospital>,
+    #[serde(skip)]
+    pub hospital_parts: usize,
 }
 
 /// The pieces of the city one prop added: its parts, each channel's emissive triangles and
@@ -2661,8 +2671,8 @@ pub const PLACES_BLOCK: [f32; 4] = [-112.0, -30.0, -52.0, 30.0];
 pub const CAR_LOT: [f32; 4] = [-30.0, -30.0, 30.0, 0.0];
 
 /// The city of `seed`, its highway banked `bank` degrees, with the auto shop and the burger
-/// place, the shops' insides, the car lot and the outskirts (`places`), or as it was before
-/// them.
+/// place, the shops' insides, the car lot, the hospital and the outskirts (`places`), or as it
+/// was before them.
 pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     let mut g = Gen {
         r: Rng(seed),
@@ -2690,6 +2700,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     g.c.half = half;
     let streets: Vec<f32> = (0..=N).map(|i| -half + ST / 2.0 + i as f32 * p).collect();
     g.c.streets = streets.clone();
+    let mut hospital_ground = Vec::new();
 
     g.flat(
         -half - 50.0,
@@ -2878,12 +2889,15 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                 // the car lot (the owner, 2026-11-02), across the street from the auto shop: the
                 // lots it covers are made into a city thrown away, as the auto shop's block's
                 // are, the rest for real; a park thrown away is not where the spell circle goes
-                let thrown = |l: &[f32; 4]| {
-                    l[0] < CAR_LOT[2] && l[2] > CAR_LOT[0] && l[1] < CAR_LOT[3] && l[3] > CAR_LOT[1]
+                let touch = |l: &[f32; 4], r: &[f32; 4]| {
+                    l[0] < r[2] && l[2] > r[0] && l[1] < r[3] && l[3] > r[1]
                 };
+                let thrown = |l: &[f32; 4]| touch(l, &CAR_LOT);
                 let mut ground = Vec::new();
                 for lot in lots {
-                    if thrown(&lot) {
+                    // (and so are those the hospital stands on, D-80)
+                    let sick = touch(&lot, &HOSPITAL);
+                    if thrown(&lot) || sick {
                         let kept = std::mem::replace(
                             &mut g.c,
                             City {
@@ -2896,7 +2910,12 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                         g.build_lot(lot, [bx0, bz0, bx1, bz1]);
                         g.park = park;
                         g.c = kept;
-                        ground.push(lot);
+                        if sick {
+                            hospital_ground.push(lot);
+                        }
+                        if thrown(&lot) {
+                            ground.push(lot);
+                        }
                     } else {
                         g.build_lot(lot, [bx0, bz0, bx1, bz1]);
                     }
@@ -3205,6 +3224,13 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.outskirts(half, &streets, ST, half + HW_VERGE);
     }
     g.ramps(&streets, ST);
+    // the hospital (D-80), on the middle block's lots thrown away for it, after everything but
+    // the charging posts and the range
+    if places {
+        let before = g.c.parts.len();
+        g.hospital(hospital_ground);
+        g.c.hospital_parts = g.c.parts.len() - before;
+    }
     // the charging posts (D-74), after everything but the range, so the town's parts are where
     // they were
     g.charger_posts();
@@ -3345,12 +3371,15 @@ mod tests {
             );
             // and everything placed in it where it was (the cars, the wrecks, the crates, the
             // vehicles parked, where you start), but on the shop's block and 2 m round it (the
-            // lights of the old block's signs hung 1.2 m out over its sidewalk), and on the car
-            // lot and 2 m round it
+            // lights of the old block's signs hung 1.2 m out over its sidewalk), on the car lot
+            // and 2 m round it, and on the hospital's ground and 2 m round it (D-80)
             let [x0, z0, x1, z1] = PLACES_BLOCK;
             let round = [x0 - 2.0, z0 - 2.0, x1 + 2.0, z1 + 2.0];
             let mut away = vec![round];
             for [x0, z0, x1, z1] in &c.lot.as_ref().expect("the car lot").ground {
+                away.push([x0 - 2.0, z0 - 2.0, x1 + 2.0, z1 + 2.0]);
+            }
+            for [x0, z0, x1, z1] in &c.hospital.as_ref().expect("the hospital").ground {
                 away.push([x0 - 2.0, z0 - 2.0, x1 + 2.0, z1 + 2.0]);
             }
             // and the outskirts (D-54), all of them past the town's edge
@@ -3364,7 +3393,7 @@ mod tests {
             assert_eq!(
                 placed_print_outside(&c, &away),
                 placed_print_outside(&plain, &away),
-                "seed {seed}: something placed outside the shop's block, the car lot and the outskirts moved"
+                "seed {seed}: something placed outside the shop's block, the car lot, the hospital and the outskirts moved"
             );
         }
     }
