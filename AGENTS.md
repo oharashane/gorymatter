@@ -237,4 +237,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   and comment marks aside), `[[id]]` must be a page, and a number outside a quote is a problem.
   Change a line a page quotes and `cargo test -p lab --bin wiki` names the page; `-- --check`
   lists every problem.
+- A new solid in the town moves every body made after it along, and some of play's tests are
+  chaos at one speed (the dually's plow street, D-60): a solid added to a finished place is
+  made last, as the range's (D-66) and the charging posts' (D-74, `City::charger_parts`) are.
 - `cargo fmt` before committing.

@@ -7,6 +7,7 @@
 //! The page is `crates/play/web/index.html`, read from disk on every request. The server owns
 //! the physics: a client sends its keys and where it looks, and draws what the server sends.
 
+mod battery;
 mod beamcar;
 mod beamtools;
 mod city;
@@ -674,6 +675,8 @@ struct Veh {
     replaced: bool,
     /// Its paint: a colour slot's name, or a colour of its own ("#rrggbb", D-36).
     paint: Option<String>,
+    /// Its battery, full as it is built (an electric motor's, D-74).
+    battery: battery::Battery,
 }
 
 /// The jeep driver's body and its weld.
@@ -1377,7 +1380,8 @@ impl Game {
         )?;
         let mut solid = 0;
         // (the shooting range's are made after everything else's, `make_range`, D-66)
-        for p in &city.parts[..city.parts.len() - city.range_parts] {
+        // (and the charging posts', `make_chargers`, D-74)
+        for p in &city.parts[..city.parts.len() - city.range_parts - city.charger_parts] {
             let made = match p {
                 city::Part::Box { b, .. } => {
                     let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
@@ -1950,6 +1954,8 @@ impl Game {
         // The shooting range's steel and its rack's guns, last and asleep: the town's bodies
         // are made as they were before it (D-66)
         game.make_range()?;
+        // and the charging posts', after it (D-74)
+        game.make_chargers()?;
         Ok(game)
     }
 
@@ -3784,6 +3790,7 @@ impl Game {
             wrecked: None,
             replaced: false,
             paint: paint.clone(),
+            battery: battery::Battery::default(),
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -6811,6 +6818,14 @@ impl Game {
             for r in p.room {
                 out.push((r.clamp(0.0, 1.0) * 255.0).round() as u8);
             }
+            // driving an electric motor, its battery (D-74: percent, 128 more while it
+            // charges); else 255
+            out.push(match p.mode {
+                Mode::Drive { veh } if self.vehs[veh].file.engine.electric => {
+                    self.vehs[veh].battery.byte()
+                }
+                _ => 255,
+            });
         }
         // the sheets of metal (D-32): each moved since last sent (a point 3 mm), its points in
         // its object's frame, millimetres
