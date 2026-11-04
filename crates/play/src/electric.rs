@@ -197,6 +197,7 @@ mod tests {
         }
         let top = forward(&g, slot) * 3.6;
         // braking from 100 km/h: up to it again on a fresh floor, then S
+        drop(g);
         let (mut g, slot) = on_the_floor("cyber");
         g.players[0].input.f = 1.0;
         while forward(&g, slot) * 3.6 < 100.0 {

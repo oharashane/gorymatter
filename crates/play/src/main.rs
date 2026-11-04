@@ -19,6 +19,7 @@ mod grow;
 mod guns;
 mod lot;
 mod range;
+mod report;
 mod settings;
 mod shop;
 mod spider;
@@ -1003,6 +1004,8 @@ struct Game {
     stats: stats::Stats,
     /// The world's settings and the night's clock (D-75).
     settings: settings::Live,
+    /// Feedback, the last half minute kept for "something weird", the restart, the health (D-76).
+    lab: report::Lab,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1559,6 +1562,7 @@ impl Game {
             next_source: 0,
             stats: stats::Stats::default(),
             settings: settings::Live::open(settings::path_from_env()),
+            lab: report::Lab::open(report::dir_from_env()),
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
         // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
@@ -1881,7 +1885,7 @@ impl Game {
         {
             let (kind, walk, cut, runner) = if listed.is_empty() {
                 // (as many as the world's setting keeps, these six places at most, D-75)
-                if i >= game.settings.n(settings::K::Horde) as usize {
+                if i >= game.settings.n(settings::K::HordeStart) as usize {
                     break;
                 }
                 (horde_kind(&game.kits, i), None, None, None)
@@ -1931,6 +1935,7 @@ impl Game {
         if !game.settings.horde_scripted {
             game.horde = game.settings.n(settings::K::Horde) as usize;
         }
+        game.run_near = game.settings.get(settings::K::RunNear);
         // the sources: up the horde's street past it, and down the cross street west of the
         // start; each moved along its road to where no car stands within 6 m
         let cars: Vec<Vec3> = game
@@ -1999,7 +2004,7 @@ impl Game {
         if lies {
             self.gun_due = 0;
         } else if self.gun_due == 0 {
-            self.gun_due = self.tick + (GUN_AGAIN / DT) as u64;
+            self.gun_due = self.tick + self.settings.ticks(settings::K::GunAgain);
         } else if self.tick >= self.gun_due {
             self.gun_due = 0;
             if let Err(e) = self.place_wand() {
@@ -2321,14 +2326,15 @@ impl Game {
             if z.brain.is_none() && z.died == 0 {
                 z.died = tick;
             }
-            if z.died != 0 && tick > z.died + DEAD_LIES {
+            if z.died != 0 && tick > z.died + self.settings.ticks(settings::K::DeadLies) {
                 let z = self.zombies.remove(i);
                 self.pieces.push(z.body);
             } else {
                 i += 1;
             }
         }
-        if self.pieces.len() <= REMAINS_MOST {
+        let most = self.settings.n(settings::K::RemainsMost) as usize;
+        if self.pieces.len() <= most {
             return;
         }
         let people: Vec<Vec3> = self
@@ -2353,7 +2359,7 @@ impl Game {
                     .chain(p.carry.iter().flat_map(|c| c.pieces.iter().map(|q| q.0)))
             })
             .collect();
-        while self.pieces.len() > REMAINS_MOST {
+        while self.pieces.len() > most {
             let free = |b: &h::Body| !b.parts.iter().any(|p| busy.contains(p));
             let far = |b: &h::Body, w: &PhysicsWorld| {
                 let at = pose(w, b.parts[h::PELVIS]).map_or(Vec3::ZERO, |p| p.0);
@@ -2384,6 +2390,7 @@ impl Game {
 
     /// The zombies: each walks toward the nearest player within `AGGRO` m, or stands.
     fn zombies(&mut self) {
+        let aggro = self.settings.get(settings::K::Aggro);
         let targets: Vec<Vec3> = self
             .players
             .iter()
@@ -2442,7 +2449,7 @@ impl Game {
                     voices.push(("snarl", head));
                 }
             }
-            let reach = if z.hunts { HUNT } else { AGGRO };
+            let reach = if z.hunts { HUNT } else { aggro };
             if let Some(br) = z.brain.as_mut().filter(|b| b.want != Gait::Crawl) {
                 match near {
                     Some(d) if d.length() < reach && d.length() > 0.5 => {
@@ -2728,6 +2735,7 @@ impl Game {
     /// and its last wreck).
     fn police_again(&mut self) {
         let tick = self.tick;
+        let cop_again = self.settings.ticks(settings::K::CopAgain);
         let driven: Vec<usize> = self
             .players
             .iter()
@@ -2751,7 +2759,7 @@ impl Game {
                 continue;
             }
             let since = *v.wrecked.get_or_insert(tick);
-            if tick.saturating_sub(since) >= COP_AGAIN && !driven.contains(&slot) {
+            if tick.saturating_sub(since) >= cop_again && !driven.contains(&slot) {
                 v.replaced = true;
                 again = Some(slot);
             }
@@ -3066,6 +3074,8 @@ impl Game {
     /// thrown outward and up; the loose panels of cars near it tear off. `cause`: what the
     /// dead died of (D-72: a car's blast is a car's, a barrel's other).
     fn explode(&mut self, at: Vec3, reach: f32, by: Option<u32>, cause: Cause) {
+        // (every blast's reach the world's multiple of it, D-76)
+        let reach = reach * self.settings.get(settings::K::BlastScale);
         self.event("boom", at, json!({"r": reach, "by": by}));
         let fall = |d: f32| (1.0 - d / reach).max(0.0).powi(2);
         // players
@@ -3376,6 +3386,7 @@ impl Game {
     /// Zombies take hold of players they reach, and bite the ones they have held long enough.
     fn bites(&mut self) {
         let bite_after = self.settings.get(settings::K::BiteAfter);
+        let grab_range = self.settings.get(settings::K::GrabRange);
         // (by its head: a zombie is dangerous at its mouth, not at its feet, D-28)
         let zombies: Vec<Vec3> = self
             .zombies
@@ -3403,7 +3414,7 @@ impl Game {
                 .map(|z| (*z, reach(z)))
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             match near {
-                Some((z, d)) if d < GRAB_RANGE || (p.grabber.is_some() && d < LET_GO) => {
+                Some((z, d)) if d < grab_range || (p.grabber.is_some() && d < LET_GO) => {
                     if p.grabber.is_none() {
                         grabs.push(feet + Vec3::Y * 1.2);
                     }
@@ -4367,13 +4378,14 @@ impl Game {
                 // rammed at near its top speed: it loses most of a speed over `RAM_FROM` in a
                 // quarter second (braking takes seconds), and blows up (D-30)
                 let flat = v.with_y(0.0).length();
+                let ram_from = self.settings.get(settings::K::RamFrom) / 3.6;
                 let sp = &mut self.vehs[slot].speeds;
                 sp.push_back(flat);
                 if sp.len() > RAM_TICKS {
                     sp.pop_front();
                 }
                 let was = sp.iter().copied().fold(0.0, f32::max);
-                if was > RAM_FROM
+                if was > ram_from
                     && flat < was * (1.0 - RAM_LOSES)
                     && self.vehs[slot].model != "motorbike"
                     && !self.vehs[slot].burning
@@ -4477,7 +4489,7 @@ impl Game {
         } * (1.0 - grapple::HEFT_PACE * heft);
         // held by a zombie: slowed, and pulled toward it
         if let Some(z) = p.grabber {
-            wish *= GRABBED_PACE;
+            wish *= foot.grabbed;
             if let Ok(c) = self.world.character(cid) {
                 let to = (z - Vec3::from(c.position())).with_y(0.0);
                 wish += to.normalize_or_zero() * 1.2;
@@ -4505,7 +4517,7 @@ impl Game {
                     } else {
                         STOP_SPEED
                     };
-                    let mut drop = speed.max(stop) * FRICTION * DT;
+                    let mut drop = speed.max(stop) * foot.friction * DT;
                     // (dragged by a heavy thing the wand holds faster than you run, your
                     // feet slide, D-58, D-62)
                     if let Some(slide) =
@@ -4518,15 +4530,15 @@ impl Game {
             }
             // (the ceiling is on what the walk adds: speed something else gives you, a truck
             // you hold dragging you, is not cut, D-62)
-            let ceiling = HOP_TOP.max(h.length());
+            let ceiling = foot.hop_top.max(h.length());
             if pace > 0.0 {
                 // in the air Quake's rule, uncapped, as gmgof's default was: under it the owner
                 // reached three times his pace there strafing Half-Life's way (strafe keys and
                 // the mouse), and Quake's (forward and a strafe key) gains under it too (D-29)
                 let (target, accel) = if supported && !jump {
-                    (pace, GROUND_ACCEL)
+                    (pace, foot.ground_accel)
                 } else {
-                    (pace, AIR_ACCEL)
+                    (pace, foot.air_accel)
                 };
                 let add = target - h.dot(way);
                 if add > 0.0 {
@@ -4657,13 +4669,14 @@ impl Game {
     /// more than `GIB_DV` m/s in a tick, with a vehicle faster than `GIB_SPEED` within
     /// `GIB_NEAR` m of it.
     fn run_over(&mut self) {
+        let gib_speed = self.settings.get(settings::K::GibSpeed) / 3.6;
         let mut fast: Vec<(Vec3, Vec3, f32)> = self
             .vehs
             .iter()
             .filter_map(|v| {
                 let b = self.world.body(v.built.chassis).ok()?;
                 let vel = Vec3::from(b.linear_velocity());
-                (vel.length() > GIB_SPEED).then(|| (Vec3::from(b.position()), vel, GIB_NEAR))
+                (vel.length() > gib_speed).then(|| (Vec3::from(b.position()), vel, GIB_NEAR))
             })
             .collect();
         // and a heavy thing thrown hard (the owner, 2026-11-01: a yeeted crate should gib a
@@ -4981,7 +4994,7 @@ impl Game {
         let (reach, most) = if beam {
             (self.settings.get(settings::K::BeamReach), BEAM_MOST)
         } else {
-            (HAND_REACH, HAND_MOST)
+            (HAND_REACH, self.settings.get(settings::K::HandMost))
         };
         // A throw first, so it never matters whether the left button was let go before or
         // after the right click: what you hold, or let go of in the last `THROW_GRACE` ticks, is
@@ -5021,9 +5034,9 @@ impl Game {
                     };
                     let k = 0.6 + 1.4 * c;
                     let (speed, most) = match (beam, input.run) {
-                        (true, _) => (FLING * k, FLING_MOST * k),
+                        (true, _) => (self.settings.get(settings::K::Fling) * k, FLING_MOST * k),
                         (false, true) => (CHUCK, CHUCK_MOST),
-                        (false, false) => (YEET, YEET_MOST),
+                        (false, false) => (self.settings.get(settings::K::Yeet), YEET_MOST),
                     };
                     let impulse = ((look * speed - vel) * mass).clamp_length_max(most);
                     self.launched.insert(body, self.tick);
@@ -7019,7 +7032,9 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
     let n = stream.peek(&mut buf).unwrap_or(0);
     let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
     if head.contains("upgrade: websocket") {
-        session(stream, cmds);
+        // (whether it came over the tailnet, the router's stamp: a report says so, D-76)
+        let tailnet = settings::Head::parse(&buf[..n]).is_some_and(|h| h.stamped().is_some());
+        session(stream, cmds, tailnet);
         return;
     }
     // the world's settings (D-75): anyone reads them; only the owner's tailnet devices change
@@ -7086,7 +7101,7 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
     let _ = stream.write_all(&body);
 }
 
-fn session(stream: TcpStream, cmds: Sender<Cmd>) {
+fn session(stream: TcpStream, cmds: Sender<Cmd>, tailnet: bool) {
     let Ok(mut ws) = tungstenite::accept(stream) else {
         return;
     };
@@ -7120,6 +7135,12 @@ fn session(stream: TcpStream, cmds: Sender<Cmd>) {
                     });
                 } else if let Ok(order) = serde_json::from_str::<shop::Order>(&t) {
                     let _ = cmds.send(Cmd::Order { id, order });
+                } else if let Ok(said) = serde_json::from_str::<report::Said>(&t) {
+                    // feedback and "something weird" from the pause screen (D-76)
+                    if let Some(req) = said.req(id, tailnet) {
+                        let (reply, _) = mpsc::channel();
+                        let _ = cmds.send(Cmd::Settings(settings::Ask { req, reply }));
+                    }
                 } else if let Ok(input) = serde_json::from_str::<Input>(&t) {
                     let _ = cmds.send(Cmd::Input { id, input });
                 }
@@ -7140,7 +7161,7 @@ fn session(stream: TcpStream, cmds: Sender<Cmd>) {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut binds = Vec::new();
-    let mut seed = 1987u32;
+    let mut seed: Option<u32> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -7149,7 +7170,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 i += 1;
             }
             "--seed" if i + 1 < args.len() => {
-                seed = args[i + 1].parse()?;
+                seed = Some(args[i + 1].parse()?);
                 i += 1;
             }
             other => return Err(format!("play: unknown argument {other:?}").into()),
@@ -7163,6 +7184,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let page = root.join("crates/play/web/index.html");
     // (this process is the server: its settings are the ones vehicles are made with, D-75)
     settings::serving();
+    // (the town's seed: `--seed`, else the world's setting, D-76)
+    let seed = seed
+        .unwrap_or_else(|| settings::Live::open(settings::path_from_env()).n(settings::K::Seed));
     let mut game = Game::new(seed, &root)?;
     // deaths by name, kept across sessions and builds (D-72)
     game.stats = stats::Stats::open(stats::path_from_env());
@@ -7260,7 +7284,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Ok(Cmd::Order { id, order }) => game.order(id, order),
                 Ok(Cmd::Leave { id }) => game.leave(id),
                 Ok(Cmd::Settings(ask)) => {
-                    let _ = ask.reply.send(game.settings_cmd(ask.change));
+                    let _ = ask.reply.send(game.lab_cmd(ask.req));
                 }
                 Err(_) => break,
             }
@@ -7268,6 +7292,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let t0 = Instant::now();
         game.step();
         stepping += t0.elapsed();
+        game.lab.note_step(t0.elapsed(), game.bytes, born);
+        // a restart asked for from the lab (D-76): everyone was told; the service starts it again
+        if game.restart_due() {
+            println!("play: restarting the world (asked from the lab)");
+            std::process::exit(report::RESTART_CODE);
+        }
         alive.store(
             born.elapsed().as_millis() as u64,
             std::sync::atomic::Ordering::Relaxed,
@@ -7292,6 +7322,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .then(|| game.snapshot(true));
             let snap = game.snapshot(false);
             game.bytes += snap.len() as u64;
+            // (the last half minute kept for "something weird just happened", D-76)
+            game.keep(changes.as_deref(), &snap);
             // A player whose connection has gone is taken out by its Leave.
             for p in game.players.iter_mut() {
                 if let Some(c) = &changes {
@@ -7332,7 +7364,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// a 15 cm kerb (`handling_now`): sliding sideways into it, the sedan rolled over from 12 m/s
 /// and no longer does up to 12; the jeep from 10, now 12; both still get up the kerb.
 fn tune(file: &mut VehicleFile) {
-    file.wheels.brake *= BRAKES;
+    // (the world's setting, as the server has it: for vehicles made after a change, D-76)
+    file.wheels.brake *= settings::now(settings::K::Brakes);
     // (an electric motor has no redline to pass, and its file is already the game's, D-52)
     let electric = file.engine.electric;
     if !electric {
@@ -13516,6 +13549,7 @@ mod tests {
         }
         let coast = read(&g);
         // a paddle down to second, held there
+        drop(g); // a shadowed game lives to the end, its world and job threads too
         let (mut g, read) = in_a(model);
         up_to(&mut g, &*read, redline, from, 0.85);
         g.players[0].input.downs += 1;
@@ -13542,6 +13576,7 @@ mod tests {
         }
         // from the red line, the moment its time starts: down and held there, or up again a
         // quarter second later
+        drop(g);
         let (mut g, read) = in_a(model);
         to_red(&mut g, &*read, redline, from, 0.0);
         let d95 = read(&g);
@@ -13559,6 +13594,7 @@ mod tests {
                 break;
             }
         }
+        drop(g);
         let (mut g, read) = in_a(model);
         to_red(&mut g, &*read, redline, from, 0.0);
         g.players[0].input.downs += 1;
@@ -13572,6 +13608,7 @@ mod tests {
         }
         let saved = read(&g);
         // a second on the red line, then one paddle down, held there with the gas shut
+        drop(g);
         let (mut g, read) = in_a(model);
         to_red(&mut g, &*read, redline, from, 1.0);
         let d_red = read(&g);
@@ -13589,6 +13626,7 @@ mod tests {
         }
         // from the red line, two paddles down at once (from third to first: the bike's lowest
         // is neutral, so two)
+        drop(g);
         let (mut g, read) = in_a(model);
         to_red(&mut g, &*read, redline, from, 0.0);
         g.players[0].input.downs += 2;

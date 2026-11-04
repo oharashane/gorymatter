@@ -3448,6 +3448,72 @@ maybe that is something to look at?)"
   sends everyone everything that moved (no interest by distance) and the whole welcome on
   every join.
 
+## D-68 — A step that never finished: Jolt 5.6.0's barrier counts a job after it can finish; a pool of our own holds back what a job queues (2026-11-03)
+
+The owner: the live server's step stopped once in about two days (its stepping thread asleep in
+Jolt's barrier, its four workers idle, the process idle), and full runs of play's suite hung a
+test the same way three times in four; find the cause on purpose, measure the hang rate, compare
+fixes, and switch to oxijolt's caller job system if it holds and is no slower.
+
+- **The cause.** `JobSystemWithBarrier::BarrierImpl::AddJob(s)` (Jolt 5.6.0; Jolt's master has
+  the same order) sets itself on a job, then counts the job's finish (`mNumToAcquire++`). A job
+  that runs and finishes in between signals the barrier's semaphore before it is counted. If the
+  job adding it is then the step's only unfinished job, `Wait` takes every signal, sees the count
+  reach 0 and returns while that job is still inside `AddJobs`; `PhysicsSystem::Update` returns
+  and its stack frame (the update context, the job handles `AddJobs` is reading) is reused while
+  that job reads and writes through it. The only adder that is ever the last job of a step is the
+  soft bodies' `SoftBodyPrepare`, adding the `SoftBodyCollide` jobs it has just queued: so only a
+  world with an awake soft body (the v2 jeep's sheet-metal bonnet, D-32) takes this path. The
+  owner's reading (a queuer's late CAS putting a job behind every worker's head in the pool's
+  ring) is right as far as it goes, but the barrier runs any such job itself; that is not it.
+- **Evidence.** (1) A source build of Jolt with random pauses (20 to 320 µs, 1 in 8, and yields)
+  at 16 points of the pool, the barrier and `Job::Execute`, and a check at the end of `Wait` that
+  every listed job is done: 8 worlds with 3 soft cubes each, Jolt's pool, 8-core quota, failed the
+  check within the first 30 s twice out of two ("Wait is returning with job … not done", count 0;
+  in the first, threads of several worlds were inside `AddJobs` called from
+  `JobSoftBodyPrepare`). Without soft bodies the pauses alone (no check yet) gave 217,565 steps
+  and no stall. (2) A hang of play's suite on our pool before the hold below
+  (`stuck::tests::a_zombie_walled_off_or_short_of_legs_dies`, its process idle): the barrier's list held six jobs, all the soft bodies' (five at 4
+  dependencies of their 5, one done with a reference count of 4294967293), a count of 6 and the
+  semaphore at −1 with the stepping thread waiting on it: one collide job where there should be
+  five, handles aliasing one job object, the corruption a premature return leaves.
+- **The hang rate**, Jolt's pool. Play's suite under gdb, 12 test threads: pinned to 8 hardware
+  threads, 3 full runs and 9 runs of the 24 tests of `stuck::`, `spider::` and `over_rev`, no
+  hang; in an 8-core CPU quota across all 12, 8 full runs, 1 hang
+  (`the_v3_jeep_is_solid_to_players_and_throws_them`, the owner's signature exactly). The harness
+  without pauses never hung: `crates/gmat/examples/job_stress.rs` (N worlds stepping at once on
+  threads, each the game's kind of world with a pile of boxes that never sleep, ragdolls and a
+  sedan driving through; optionally swept boxes, soft cubes, spiders, parked cars, swept shots,
+  sheet-metal jeeps; a watchdog per world) ran 3,651,166 steps on Jolt's pool in six
+  configurations with no stall (the largest: 4 worlds, 2 spiders, 300 swept boxes, 600 s,
+  1,222,148 steps; 16 worlds with 12 parked cars, shots, a spider and swept boxes in the quota,
+  600 s, 1,087,437; 16 worlds with 6 sheet-metal jeeps, 446,283 in 330 s). The window is a few
+  instructions wide; it takes a preempted adder.
+- **The fixes compared.** (a) oxijolt's caller job system with a plain pool of ours: joltc's
+  callback job system keeps Jolt's barrier, so it hung as Jolt's pool does (1 of 2 suite runs,
+  above). (a′, taken) the same pool holding back every job a job running on one of its threads
+  queues until that job returns (`lab::jobs`): every job Jolt 5.6.0 queues from inside a job is
+  already in the barrier or one that job adds to it before returning, so it is counted before it
+  can run; jobs the stepping thread queues go out at once (it is not waiting while it adds them),
+  and the stepping thread may run any held job from the barrier. With the pauses and the check, 8 worlds with soft cubes:
+  1,007,055 steps clean in 300 s. (b) Jolt's barrier patched to count before `SetBarrier`
+  (undone if it fails; a few lines): the same, 504,741 steps clean in 300 s; carrying it means
+  vendoring oxijolt-sys (11 MB, 699 files) under `[patch]` and building Jolt with CMake instead
+  of the prebuilt archive. (c) Jolt's single-threaded job system: no barrier to race.
+- **Step time** (play's `step_time`, 8-core quota, nice 10, alternating): Jolt's pool 5.39, 5.45,
+  5.31 ms a step (6.52, 6.54, 6.58 ms of CPU); ours, holding, 5.65, 5.44, 5.37 (6.40, 6.51,
+  6.59); single-threaded 6.33 (6.28), one run. The lab's determinism scene gives the same digest
+  on both pools (8d63da64c8f5346a, 1 and 7 workers).
+- **Play's suite on the holding pool**, under gdb in the quota: 2 full runs (603 s, 554 s), no
+  hang; too few to be a rate, the pauses above are the measure. Each run failed
+  `the_dually_plows_a_street` ("the driver lived"), as every run here that finished on Jolt's
+  pool did: this branch's base predates master's fix of it (19f8217).
+- **Switched**: `lab::world::with_workers` gives the lab's threaded worlds and the game's
+  (`gmat::vehicle::new_world`) our pool; `LAB_JOBS=jolt` brings Jolt's pool back and `single` the
+  stepping thread alone, for a comparison. The server's 10 s watchdog stays.
+- **Not yet**: the fix upstream (Jolt's barrier), after which the hold can go; a re-check of the
+  hold's premise whenever Jolt or joltc is updated.
+
 ## D-70 — A heavier pump and a shell's click, a bolt-action rifle, plain targets, a board at every lane, targets that move (2026-11-03)
 
 The owner, after playing D-66: "shotgun needs a better reload animation and sound. i'm really
@@ -3677,77 +3743,6 @@ answer.
   on darkoak's lab page) are not in the wiki; the replay player's scenes are found from the
   bodies' pages, not by the search.
 
-## D-75 — The world's settings, live on the lab's settings page, changed only from the owner's own tailnet devices; the night's clock is the server's (2026-11-03)
-
-The owner, on D-73's read-only settings page: "no i don't want current settings, i want server
-/world settings, and i'm not sure but do a review of the world and see what might be interesting
-to tweak". A review of the world picked the tunables below; each is now a setting the game reads
-while it runs, shown and changed on the wiki's settings page.
-
-- **What can be set** (`crates/play/src/settings.rs`: one row each in `SPECS`, its default the
-  constant it replaces, still named where it was; the range it is held to; what it does; its
-  decision; when a change takes hold). Horde: zombies to keep (the refill target; the town starts
-  with as many, six at most, its six starting places), one rises every (5 s), runners one city
-  zombie in (10; 0 none), a grab bites after (1.2 s). Spider: how many (1, after a restart;
-  `PLAY_SPIDERS` still wins), a dead one replaced after (60 s), a car kills it from (50 km/h), a
-  fast car takes off a leg (on). Players: back after dying (4 s), jump (6.8 m/s), fall (20 m/s²),
-  walk (4.5 m/s) and run (8.0 m/s), a gun in hand scaling its own paces with them so the pistol
-  and the shotgun stay the pace on foot and the rifle as much slower as it was. The gravity wand:
-  reach (30 m, 5 to 40) and strength (20 kN, 16 to 30: `grapple::heft` divides by what the
-  strength has over its 1,500 kg lift, so it may never come down to it). Vehicles: engine power
-  (1.8 times each car file's torque, 1 to 3, for cars made after a change: the page can make the
-  lot's cars fresh), the red line blows an engine after (7 s). Rules: a stuck hunter dies after
-  (30 s), every gun's rounds without end (off), the magazines (12, 10 and 6, from the next
-  reload). The world: one night, moonrise to moonrise (300 s), the moon moves (on), fog (0.0034 a
-  metre). A change is clamped to its range; a whole number rounded; anything not a number refused.
-- **Kept** in `settings.json` in `GORYMATTER_STATE` (`GORYMATTER_SETTINGS` names another), only
-  the ones changed from their defaults, so a default changed in the code reaches every setting
-  left alone. Both releases of a deploy share it as they share `stats.json` (D-72): a write takes
-  a lock, reads the file again, changes it and renames a temp file over it; each server reads it
-  again within a second when it changed. A reset puts one setting, or all, back to its default.
-  Tests keep theirs in memory.
-- **The night's clock is the server's.** Each page ran its own moon from when it loaded, so two
-  players saw different times of night. Now the server keeps it (the ticks move it, so it is as
-  deterministic as the rest) and sends where the moon is, how fast it moves and the fog on
-  joining and every second; the page moves it on between. The page can set the night to
-  moonrise, moon high, moonset or dark, stop it, or make a night longer or shorter.
-- **Anyone may read them; a change comes only from the owner's own tailnet devices.** The game
-  is reachable from the internet through tunnels that forward to the router on loopback. The
-  router now reads each connection's first request head and takes out every line naming its
-  stamp (`x-gorymatter-tailnet`), whatever its case and a line folded under another too; on its
-  tailnet listener, from a tailnet address (100.64.0.0/10, fd7a:115c:a1e0::/48), it adds the
-  stamp with the peer's address. The game takes a change only with that stamp exactly once; from
-  a peer that is not this machine itself (a tunnel running here could reach the tailnet listener
-  from this machine's own address); signed in as the same Tailscale user as this machine
-  (`tailscale whois` against `tailscale status`, cached, three seconds at most; no Tailscale, no
-  changes); at this machine's own tailnet name or address (no other site's page reaching it by
-  a DNS trick); and from the page itself (its own header and JSON, which another site's script
-  cannot send without a CORS answer this server never gives; an `Origin`, if any, its own). The
-  page says whether you may change them and, if not, why. Nothing secret is kept, and no address
-  or name is printed: a refusal is logged by its reason. A process on this machine connecting
-  straight to a release's own loopback port could still forge the stamp; the releases listen on
-  loopback only and the tunnels point at the router.
-- **Measured.** The router's tests: forged stamps in four spellings (two cases, a space before
-  the colon, one folded under another header) all taken out on the loopback listener, the rest
-  of the connection untouched; a tailnet peer's address added once, last. The settings' tests,
-  with a stand-in for Tailscale (no real tailnet peer can be faked here): the allowed path (a
-  stamped peer of the same user, at the machine's name, its short name or its address, from the
-  page) and each refusal (no stamp, a stamp that is no tailnet address, two stamps, a folded
-  one, this machine, another user, a device Tailscale does not know, Tailscale down, another
-  host name, another origin, a request without the page's header), and the same over a socket,
-  a change sent with its body in a second packet. In a game: a jump went 1.21 m up at the
-  defaults and 3.42 m at 10 m/s and 15 m/s²; the night stopped stayed where it was set, and at
-  30 s a night one second moved it a thirtieth. Against a test server of this build on
-  127.0.0.1:8099 with a settings file of its own: the 25 settings read; a change refused with its
-  reason from loopback, with a forged stamp of no tailnet address, of a tailnet address Tailscale
-  does not know, of this machine's own address, and with two stamps; no file written, no address
-  in the log. Two game pages joined 6 s apart in headless Chromium showed the moon at 0.8075 and
-  0.8072 of the night (a page's own clock would have put them 0.02 apart).
-- **For the owner to feel**: which of these are worth having; the ranges; whether this machine
-  itself should be trusted after all (only if no tunnel can reach the tailnet listener).
-- **Not yet**: a setting that remakes the town (its seed, the shops); the spider's light, webs
-  and climbing (D-48); per-player settings.
-
 ## D-74 — The cyber truck's battery: flat out it limps after two and a half minutes; two posts fill it in 40 s; a phone's battery icon; 0 to 60 mph in 3.2 s (2026-11-03)
 
 The owner, on "the cyber truck is amos too good. perfect fast, perfect control … let's brainstorm
@@ -3871,6 +3866,149 @@ phone-like battery icon that turns red when on low, and let's use power fairly q
 - **Not yet**: the gauge in the dash (another change moves the dials there); no traction control
   (more grip, not more motor, would reach 3.0 s); the battery's numbers as D-75's settings; the
   other cars burn nothing.
+
+## D-75 — The world's settings, live on the lab's settings page, changed only from the owner's own tailnet devices; the night's clock is the server's (2026-11-03)
+
+The owner, on D-73's read-only settings page: "no i don't want current settings, i want server
+/world settings, and i'm not sure but do a review of the world and see what might be interesting
+to tweak". A review of the world picked the tunables below; each is now a setting the game reads
+while it runs, shown and changed on the wiki's settings page.
+
+- **What can be set** (`crates/play/src/settings.rs`: one row each in `SPECS`, its default the
+  constant it replaces, still named where it was; the range it is held to; what it does; its
+  decision; when a change takes hold). Horde: zombies to keep (the refill target; the town starts
+  with as many, six at most, its six starting places), one rises every (5 s), runners one city
+  zombie in (10; 0 none), a grab bites after (1.2 s). Spider: how many (1, after a restart;
+  `PLAY_SPIDERS` still wins), a dead one replaced after (60 s), a car kills it from (50 km/h), a
+  fast car takes off a leg (on). Players: back after dying (4 s), jump (6.8 m/s), fall (20 m/s²),
+  walk (4.5 m/s) and run (8.0 m/s), a gun in hand scaling its own paces with them so the pistol
+  and the shotgun stay the pace on foot and the rifle as much slower as it was. The gravity wand:
+  reach (30 m, 5 to 40) and strength (20 kN, 16 to 30: `grapple::heft` divides by what the
+  strength has over its 1,500 kg lift, so it may never come down to it). Vehicles: engine power
+  (1.8 times each car file's torque, 1 to 3, for cars made after a change: the page can make the
+  lot's cars fresh), the red line blows an engine after (7 s). Rules: a stuck hunter dies after
+  (30 s), every gun's rounds without end (off), the magazines (12, 10 and 6, from the next
+  reload). The world: one night, moonrise to moonrise (300 s), the moon moves (on), fog (0.0034 a
+  metre). A change is clamped to its range; a whole number rounded; anything not a number refused.
+- **Kept** in `settings.json` in `GORYMATTER_STATE` (`GORYMATTER_SETTINGS` names another), only
+  the ones changed from their defaults, so a default changed in the code reaches every setting
+  left alone. Both releases of a deploy share it as they share `stats.json` (D-72): a write takes
+  a lock, reads the file again, changes it and renames a temp file over it; each server reads it
+  again within a second when it changed. A reset puts one setting, or all, back to its default.
+  Tests keep theirs in memory.
+- **The night's clock is the server's.** Each page ran its own moon from when it loaded, so two
+  players saw different times of night. Now the server keeps it (the ticks move it, so it is as
+  deterministic as the rest) and sends where the moon is, how fast it moves and the fog on
+  joining and every second; the page moves it on between. The page can set the night to
+  moonrise, moon high, moonset or dark, stop it, or make a night longer or shorter.
+- **Anyone may read them; a change comes only from the owner's own tailnet devices.** The game
+  is reachable from the internet through tunnels that forward to the router on loopback. The
+  router now reads each connection's first request head and takes out every line naming its
+  stamp (`x-gorymatter-tailnet`), whatever its case and a line folded under another too; on its
+  tailnet listener, from a tailnet address (100.64.0.0/10, fd7a:115c:a1e0::/48), it adds the
+  stamp with the peer's address. The game takes a change only with that stamp exactly once; from
+  a peer that is not this machine itself (a tunnel running here could reach the tailnet listener
+  from this machine's own address); signed in as the same Tailscale user as this machine
+  (`tailscale whois` against `tailscale status`, cached, three seconds at most; no Tailscale, no
+  changes); at this machine's own tailnet name or address (no other site's page reaching it by
+  a DNS trick); and from the page itself (its own header and JSON, which another site's script
+  cannot send without a CORS answer this server never gives; an `Origin`, if any, its own). The
+  page says whether you may change them and, if not, why. Nothing secret is kept, and no address
+  or name is printed: a refusal is logged by its reason. A process on this machine connecting
+  straight to a release's own loopback port could still forge the stamp; the releases listen on
+  loopback only and the tunnels point at the router.
+- **Measured.** The router's tests: forged stamps in four spellings (two cases, a space before
+  the colon, one folded under another header) all taken out on the loopback listener, the rest
+  of the connection untouched; a tailnet peer's address added once, last. The settings' tests,
+  with a stand-in for Tailscale (no real tailnet peer can be faked here): the allowed path (a
+  stamped peer of the same user, at the machine's name, its short name or its address, from the
+  page) and each refusal (no stamp, a stamp that is no tailnet address, two stamps, a folded
+  one, this machine, another user, a device Tailscale does not know, Tailscale down, another
+  host name, another origin, a request without the page's header), and the same over a socket,
+  a change sent with its body in a second packet. In a game: a jump went 1.21 m up at the
+  defaults and 3.42 m at 10 m/s and 15 m/s²; the night stopped stayed where it was set, and at
+  30 s a night one second moved it a thirtieth. Against a test server of this build on
+  127.0.0.1:8099 with a settings file of its own: the 25 settings read; a change refused with its
+  reason from loopback, with a forged stamp of no tailnet address, of a tailnet address Tailscale
+  does not know, of this machine's own address, and with two stamps; no file written, no address
+  in the log. Two game pages joined 6 s apart in headless Chromium showed the moon at 0.8075 and
+  0.8072 of the night (a page's own clock would have put them 0.02 apart).
+- **For the owner to feel**: which of these are worth having; the ranges; whether this machine
+  itself should be trusted after all (only if no tunnel can reach the tailnet listener).
+- **Not yet**: a setting that remakes the town (its seed, the shops); the spider's light, webs
+  and climbing (D-48); per-player settings.
+
+## D-76 — The lab: every setting that can apply live and those worth a restart; the game's stats; restart the world; feedback and "something weird just happened" (2026-11-03)
+
+The owner: "lab settings should be basically everything that can apply live, and some things that
+require a restart", and "i'm very interested in the lab ui showing stats in the game, what ever it
+can record, also needs a restart world button, and submit feedback button and a "something weird
+just happened" button (gmgof had those)".
+
+- **Settings: 48 now** (D-75's 25 and 23 more, `crates/play/src/settings.rs`, each with its
+  default, its range, what it does, its decision, and when it takes hold). Live: a town zombie
+  notices you from (80 m), grabs from (0.75 m), held you move at (0.35 of your pace), a runner
+  charges from (8 m, below its 14 m stop), the dead lie as zombies for (10 s), remains kept (30);
+  air control (1.0), getting going and stopping on foot (10, 6), the fastest a hop takes you
+  (24 m/s); hands lift up to (80 kg), a throw (20 m/s), the wand's fling fully charged (30 m/s);
+  a ram blows a car up from (100 km/h), rounds in a car's nose to blow it (12), a car gibs a
+  zombie from (30 km/h), a wrecked police car is replaced after (10 s); rounds to blow a barrel
+  (6), blasts' reach (a multiple of every blast's, 1), a pistol on the circle again after (20 s,
+  and the range's rack). For new things: brakes (2.5 times each vehicle file's). After a
+  restart: the town's seed (1987; `--seed` wins), zombies at the start (6, its six places). The
+  horde's refill target (D-75's "zombies to keep") no longer sets how many stand at the start.
+  Left out, and why: Jolt's iterations, the motors, the joint ranges and the learned policies
+  (the bodies' stability was measured on them, D-09, D-48); the vehicle files' own numbers
+  (they are data: a file each, edited as text); the welds, crush mounts and posts' ratings
+  (built with the world and tuned against its crash tests); the beam cars' solver (D-39);
+  the wand's lift (its strength is held over it, D-62); the guns' feel (D-70 changed it today);
+  the network's numbers and the sounds (the page's); risers hunting from anywhere (D-24).
+- **Stats** (`/lab/stats.json`, the wiki's Stats page): what `stats.rs` lists, `boards` (a table
+  each: the death board, D-72) and `counters` (a label and a number), drawn as they come, so a
+  count added there shows on the page with nothing changed on it; and the server's health: a
+  step's time, players, the snapshots' rate, time up, build, seed, zombies standing, spiders
+  alive, vehicles, things in the world, and the ring below with its cost. The page asks again
+  every 5 s while it is open. Anyone may read it: it shows what the game shows its players.
+- **Restart the world** (`POST /lab/restart`, the settings page, asked twice): the owner's own
+  tailnet devices only, as a settings change (D-75). Everyone in the game is told, and 2 s later
+  the process ends with code 75; the release's service, which restarts it on any such end, starts
+  it again (D-33), so the settings marked after a restart take hold; the page reloads once the
+  server answers. A server the service did not start is not stopped (it would not come back);
+  the answer says so.
+- **Feedback** (the game's pause screen, the wiki's Feedback page): a text box, kept as a line of
+  `feedback.jsonl` in the state folder with when, the build, the name, and where it came from
+  ("the game" or "the lab", over the tailnet or not); at most 2,000 characters, control
+  characters out, never shown as markup and never run. From any tailnet device, or a player in
+  the game; one a sender every 20 s, 60 an hour in all, the file stops at 5 MB. Only the owner's
+  own devices read it on the lab; anyone else is told theirs was kept. gmgof's D-96 found its
+  feedback was also a way for strangers' words into an assistant's reading: a line from outside
+  the tailnet says so, and whoever reads them should weigh it as a stranger's.
+- **Something weird just happened** (the pause screen, the Feedback page): while anyone plays the
+  server keeps a ring of what it sends the pages, each round's snapshot of what moved and its
+  objects message with the events, a whole snapshot every 5 s, and once a second where everyone
+  is (players, zombies, spiders, vehicles). Pressed, it keeps the last 30 s at once: `weird-N.bin`
+  (the frames, from a whole snapshot on, as the page decodes them) and `weird-N.json` (who,
+  when, the build, the seed, the settings changed, the reporter's view from their page and the
+  server, every event, where everyone was each second); a note can follow from whoever pressed
+  it. From the same senders as feedback; one a sender a minute, 10 an hour in all, the newest 40
+  kept. Written off the game's thread.
+- **Measured.** The ring (`report::tests`: the whole town, one player, 40 s of the main loop's
+  rounds): 4.48 MB for the last 30.0 s (966 frames), 7.0 µs a tick to keep; written down, a
+  30 s report with 30 events. On a test server of this build (127.0.0.1:8099, a machine shared
+  with other builds: a step took 18 to 27 ms there) with a headless player in it: the stats page
+  showed the ring at 2.8 and 3.1 MB and 3.7 and 3.5 µs a tick; the pause screen's feedback was
+  kept ("Thanks: kept for the owner."), its weird report kept 16 s (2,559 kB of frames, 57 kB of
+  the rest, 21 events) and took a note; no address in the log or the files. From this machine,
+  the restart, feedback, a weird report and the list of what was sent were each refused with
+  their reason, as was feedback with a forged stamp of an address Tailscale does not know. The
+  wire tests: feedback and a weird report from another user's tailnet device kept; the restart
+  and the list refused to it and kept for the owner's; feedback without the page's header, or
+  from outside the tailnet, refused. A restart told the player and fell due 2 s on. The real
+  process ending under the service was not tried here (no service is started by hand).
+- **For the owner to feel**: which settings matter; whether the kids should send feedback from
+  outside the tailnet (they can now, marked); whether 30 s is the right window.
+- **Not yet**: playing a weird report back on the lab (its frames are the page's own format);
+  the other counters (`stats.rs`, another change).
 
 ## D-79 — The gravity wand's two buttons: the left a rope, the right a charged rigid beam; the trucks on their sides come back up (2026-11-03)
 

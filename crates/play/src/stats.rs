@@ -319,6 +319,29 @@ impl Stats {
     }
 }
 
+impl Stats {
+    /// Everything counted here, for the lab's stats page (D-76): `boards` (a table each: a name,
+    /// then a number a column) and `counters` (a group, a label, a number, a unit). The page draws
+    /// whatever this lists, so a count added here shows there as it is.
+    pub(crate) fn lab(&self, online: &[&str]) -> Value {
+        let rows: Vec<Value> = self
+            .board(online)
+            .into_iter()
+            .map(|(name, d)| json!([name, d.creature, d.car, d.gun, d.other]))
+            .collect();
+        json!({
+            "boards": [{
+                "title": "Deaths by name",
+                "note": "Most first. Named players are kept across deploys; \"player N\" only on this server.",
+                "first": "name",
+                "columns": ["creature", "car", "gun", "other"],
+                "rows": rows,
+            }],
+            "counters": [],
+        })
+    }
+}
+
 impl Game {
     /// Player `k` died of `cause` (from `kill`, D-72).
     pub(crate) fn count_death(&mut self, k: usize, cause: Cause) {

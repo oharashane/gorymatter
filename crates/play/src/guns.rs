@@ -491,7 +491,7 @@ impl Game {
                 // a barrel takes the shot; enough of them and it bursts (D-30)
                 if let Some(i) = self.barrels.iter().position(|b| b.body == body) {
                     self.barrels[i].shots += spec.counts;
-                    if self.barrels[i].shots >= BARREL_SHOTS {
+                    if self.barrels[i].shots >= self.settings.n(crate::settings::K::BarrelShots) {
                         self.burst_barrel(i, Some(by));
                         burst.push(body);
                         continue;
@@ -516,7 +516,9 @@ impl Game {
                             }))
                 }) {
                     self.vehs[slot].shots += spec.counts;
-                    if self.vehs[slot].shots >= ENGINE_SHOTS && !self.vehs[slot].burning {
+                    if self.vehs[slot].shots >= self.settings.n(crate::settings::K::EngineShots)
+                        && !self.vehs[slot].burning
+                    {
                         self.blow_up_vehicle(slot, Some(by));
                     }
                 }
