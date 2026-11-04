@@ -240,4 +240,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - A new solid in the town moves every body made after it along, and some of play's tests are
   chaos at one speed (the dually's plow street, D-60): a solid added to a finished place is
   made last, as the range's (D-66) and the charging posts' (D-74, `City::charger_parts`) are.
+- World job threads are `lab::jobs::Pool` (D-68), not Jolt's `JobSystemThreadPool`: Jolt
+  5.6.0's barrier counts a job after it can finish, so with a soft body awake a step could
+  return early and a later one never; the pool holds back what a job queues until it returns.
+  `LAB_JOBS=jolt` (or `single`) for a comparison; `gmat`'s `examples/job_stress` steps many
+  worlds at once and watches for a stall.
 - `cargo fmt` before committing.

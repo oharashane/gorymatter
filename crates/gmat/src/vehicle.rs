@@ -51,9 +51,8 @@ pub fn new_world(workers: u32) -> Result<PhysicsWorld, oxijolt::WorldError> {
         .enable_collision(cast, moving);
     let (velocity_steps, position_steps) = solver_steps();
     PhysicsWorld::new(
-        WorldSettings::default()
+        lab::world::with_workers(WorldSettings::default(), workers)
             .layers(layers)
-            .worker_threads(workers)
             .max_bodies(20_000)
             .max_body_pairs(1 << 17)
             .max_contact_constraints(1 << 16)

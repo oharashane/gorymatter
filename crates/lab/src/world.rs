@@ -9,8 +9,7 @@ pub const DT: f32 = 1.0 / 60.0;
 pub fn new_world(workers: u32) -> Result<PhysicsWorld, WorldError> {
     let (velocity_steps, position_steps) = solver_steps();
     PhysicsWorld::new(
-        WorldSettings::default()
-            .worker_threads(workers)
+        with_workers(WorldSettings::default(), workers)
             .max_bodies(20_000)
             .max_body_pairs(1 << 17)
             .max_contact_constraints(1 << 16)
@@ -18,6 +17,19 @@ pub fn new_world(workers: u32) -> Result<PhysicsWorld, WorldError> {
             .velocity_steps(velocity_steps)
             .position_steps(position_steps),
     )
+}
+
+/// Which threads run a step's jobs besides the stepping thread (D-68): a pool of our own
+/// (`jobs::Pool`, `workers` threads) through oxijolt's caller job system, which holds back the
+/// jobs a job queues so that Jolt 5.6.0's barrier cannot end a step early (and a later step
+/// never). `LAB_JOBS=jolt` picks Jolt's `JobSystemThreadPool` and `single` the stepping thread
+/// alone, for a comparison.
+pub fn with_workers(settings: WorldSettings, workers: u32) -> WorldSettings {
+    match std::env::var("LAB_JOBS").as_deref() {
+        Ok("jolt") => settings.worker_threads(workers),
+        Ok("single") => settings.single_threaded(),
+        _ => settings.job_system(crate::jobs::pool(workers)),
+    }
 }
 
 /// A small world for one body on a floor, run on the calling thread alone: what a training
