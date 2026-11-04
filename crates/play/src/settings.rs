@@ -250,8 +250,8 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "How near its head must come to you for a zombie to take hold.", "D-28", Now),
     row(K::GrabbedPace, "grabbed_pace", "Horde", "held, you move at", "×", Num, (GRABBED_PACE, 0.0, 1.0, 0.05),
         "Your pace while a zombie holds you, as a share of your own.", "D-18", Now),
-    row(K::RunNear, "run_near", "Horde", "a runner charges from", "m", Num, (RUN_NEAR, 3.0, 12.0, 0.5),
-        "How near you a runner breaks into its run (it stops past 14 m).", "D-63", Now),
+    row(K::RunNear, "run_near", "Horde", "a runner charges from", "m", Num, (RUN_NEAR, 3.0, 30.0, 0.5),
+        "How near you a runner breaks into its run (it stops 6 m farther off than that).", "D-87", Now),
     row(K::DeadLies, "dead_lies", "Horde", "the dead lie as zombies for", "s", Num, (DEAD_LIES as f32 / 60.0, 1.0, 120.0, 1.0),
         "Then they are remains.", "D-24", Now),
     row(K::RemainsMost, "remains_most", "Horde", "remains kept", "", Int, (REMAINS_MOST as f32, 0.0, 120.0, 1.0),
@@ -761,6 +761,7 @@ impl Game {
         }
         if before.0[K::RunNear as usize] != self.settings.get(K::RunNear) {
             self.run_near = self.settings.get(K::RunNear);
+            self.run_far = self.run_near + RUN_KEEP;
         }
         let sky = [K::NightSecs, K::ClockRuns, K::Fog, K::Gore];
         if sky

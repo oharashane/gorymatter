@@ -38,12 +38,92 @@ pub(crate) struct Rider {
 /// seats are alike), held equal to it by a test.
 pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
     match model {
-        "dually" => Vec3::new(0.0, 0.4, 0.06),
+        "dually" => Vec3::new(0.0, 0.522, 0.081),
         "jeep" | "jeep2" => Vec3::new(0.0, 0.62, 0.06),
         "jeep3" | "jeep4" => Vec3::new(0.0, 0.45, 0.06),
-        "cyber" => Vec3::new(0.0, 0.34, 0.06),
+        "cyber" => Vec3::new(0.0, 0.408, 0.012),
+        "sedan" | "police" => Vec3::new(0.0, 0.316, -0.035),
         _ => Vec3::new(0.0, 0.38, 0.06),
     }
+}
+
+/// How a body sits in a car's seat (the owner: "let's fix the head sticking out of the
+/// sedan"): how far the hips sit below where D-27 put them (it left them floating 0.21 m over
+/// the cushion), how far the body leans back (rad), how far forward of the seat body's middle the
+/// hips are (m), and how far the knees bend (rad, D-27's -1.5 hangs the shins straight down; a
+/// low car's stretch forward under its dash).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Sit {
+    pub drop: f32,
+    pub recline: f32,
+    pub ahead: f32,
+    pub knee: f32,
+}
+
+/// Each closed car's sitting: its head under its roof (`heads_sit_under_the_roofs`). The open
+/// cars keep D-27's.
+pub(crate) fn sit(model: &str) -> Sit {
+    let d27 = Sit {
+        drop: 0.0,
+        recline: 0.0,
+        ahead: 0.05,
+        knee: -1.5,
+    };
+    match model {
+        "sedan" | "police" => Sit {
+            drop: 0.35,
+            recline: 0.30,
+            ahead: 0.14,
+            knee: -0.2,
+        },
+        "dually" => Sit {
+            drop: 0.18,
+            recline: 0.10,
+            ahead: 0.08,
+            knee: -0.5,
+        },
+        "cyber" => Sit {
+            drop: 0.28,
+            recline: 0.20,
+            ahead: 0.10,
+            knee: -0.4,
+        },
+        _ => d27,
+    }
+}
+
+/// D-27's seated pose (`seated`) for a sitting `s`: the thighs level whatever the lean, the
+/// knees as `s` bends them.
+fn seated_as(stand: &[f32], s: Sit) -> Vec<f32> {
+    use lab::motion::{slot, unspan};
+    let mut pose = seated(stand);
+    let mut set = |part: usize, axis: usize, radians: f32| {
+        let (at, kind) = slot(part);
+        let bounds = match kind {
+            h::JointKind::Hinge { min, max, .. } => (min, max),
+            h::JointKind::Free { bounds } => bounds[axis],
+        };
+        pose[at + axis] = unspan(radians, bounds);
+    };
+    for (thigh, shin) in [(h::THIGH_L, h::SHIN_L), (h::THIGH_R, h::SHIN_R)] {
+        set(thigh, 0, -1.45 + s.recline);
+        set(shin, 0, s.knee);
+    }
+    pose
+}
+
+/// A body seated on a seat body (or a posed seat) at `seat` in a `model`: its parts' poses.
+pub(crate) fn seated_body(
+    kit_spec: &h::Spec,
+    stand: &[f32],
+    seat: (Vec3, Quat),
+    model: &str,
+) -> Vec<(Vec3, Quat)> {
+    let (c, r) = seat;
+    let s = sit(model);
+    let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1] - s.drop, s.ahead);
+    let facing = r * Quat::from_rotation_x(-s.recline);
+    puppet_pose(kit_spec, hips, facing, &seated_as(stand, s), false)
 }
 
 /// What a ray of the tools of someone in a car meets: everything but `own`, the car's bodies
@@ -105,7 +185,7 @@ impl Game {
         }
     }
 
-    fn car_model(&self, car: Car) -> &'static str {
+    pub(crate) fn car_model(&self, car: Car) -> &'static str {
         match car {
             Car::Jolt(slot) => self.vehs[slot].model,
             Car::Beam(c) => self.beams[c].model,
@@ -868,10 +948,12 @@ mod tests {
             look(&mut g, 1, target);
             g.events.clear();
             g.step();
+            // (the car's: a stroke through the driver is D-84's, not the car's)
             struck += g
                 .events
                 .iter()
                 .filter(|e| e["k"] == "strike" || e["k"] == "tear")
+                .filter(|e| e["player"].is_null() && e["flesh"] != true)
                 .count();
             lit += g.players[1].blade.is_some() as u32;
         }
@@ -926,9 +1008,15 @@ mod tests {
         let head = g.players[2].stride.pose.as_ref().expect("a pose")[h::HEAD].0;
         shoot(&mut g, head);
         let outside = matches!(g.players[2].mode, Mode::Dead { .. });
-        // and at the driver's head, from beside him
-        let seat = g.vehs[slot].seat.as_ref().map(|s| g.body_at(s.body));
-        shoot(&mut g, seat.expect("the driver seated") + Vec3::Y * 0.6);
+        // and at the driver's head, from beside him (where his seated body has it)
+        let _ = slot;
+        let head = g.players[0]
+            .stride
+            .pose
+            .as_ref()
+            .expect("the driver seated")[h::HEAD]
+            .0;
+        shoot(&mut g, head);
         let driver = matches!(g.players[0].mode, Mode::Dead { .. });
         let board = g.stats.board(&[]);
         println!(
@@ -1038,6 +1126,95 @@ mod tests {
             g.riding(1) == Some(car)
         );
         assert_eq!(g.riding(1), Some(car));
+    }
+
+    /// The top of player `k`'s drawn head (its mesh as the page draws it, low-poly) in car
+    /// `car`'s frame, its middle across and along, and where their eyes are in that frame.
+    fn head_in_car(g: &Game, k: usize, car: Car) -> (Vec3, Vec3) {
+        let kit = g.pkit.as_ref().expect("the players' body");
+        let posed = g.players[k].stride.pose.as_ref().expect("posed");
+        let (c, r) = posed[h::HEAD];
+        let mesh = kit.meshes[h::HEAD]
+            .and_then(|m| g.zrec.mesh(m as usize))
+            .expect("a head mesh");
+        let (cp, cr) = g.car_pose(car).expect("the car");
+        let inv = cr.inverse();
+        let mut top = Vec3::splat(f32::MIN);
+        for (v, _) in &mesh.vertices {
+            let w = inv * (c + r * *v - cp);
+            if w.y > top.y {
+                top = w;
+            }
+        }
+        let head = inv * (c - cp);
+        let eye = match g.players[k].mode {
+            Mode::Drive { veh } => {
+                let s = g.vehs[veh].seat.as_ref().expect("a seat");
+                let (sp, sr) = pose(&g.world, s.body).expect("the seat");
+                inv * (sp + sr * eye_on_seat(g.vehs[veh].model) - cp)
+            }
+            _ => inv * (g.hand_eye(k).expect("eyes") - cp),
+        };
+        (top.with_x(head.x).with_z(head.z), eye)
+    }
+
+    /// The roof's inside over (x, z) in the frame of car `car`: the `roof` panel's underside
+    /// (the cyber truck's drawn top, `cyber::top`).
+    fn roof_over(g: &Game, car: Car, z: f32) -> f32 {
+        let Car::Jolt(slot) = car else {
+            return f32::NAN;
+        };
+        let v = &g.vehs[slot];
+        if v.model == "cyber" {
+            return cyber::top(z);
+        }
+        v.file
+            .panels
+            .iter()
+            .find(|p| p.id == "roof")
+            .map_or(f32::NAN, |p| p.at[1] - p.size[1] / 2.0)
+    }
+
+    /// D-81, D-82: a seated driver's and passenger's drawn heads under the roof of every closed
+    /// car (the owner: "let's fix the head sticking out of the sedan").
+    #[test]
+    fn heads_sit_under_the_roofs() {
+        let mut worst = f32::MAX;
+        for model in ["sedan", "police", "dually", "cyber"] {
+            let (mut g, car) = two_aboard(model);
+            press_e(&mut g, 1);
+            assert_eq!(g.riding(1), Some(car), "{model}: seated");
+            for _ in 0..30 {
+                g.step();
+            }
+            for (k, who) in [(0, "driver"), (1, "passenger")] {
+                let (top, eye) = head_in_car(&g, k, car);
+                let roof = roof_over(&g, car, top.z);
+                let clear = roof - top.y;
+                worst = worst.min(clear);
+                // (the body's reach in the car's frame: lowest point, widest, furthest back)
+                let kit = g.pkit.as_ref().unwrap();
+                let posed = g.players[k].stride.pose.as_ref().unwrap();
+                let (cp, cr) = g.car_pose(car).unwrap();
+                let (mut low, mut wide, mut back) = (f32::MAX, 0.0f32, f32::MAX);
+                for (i, (c, r)) in posed.iter().enumerate() {
+                    if let Some(m) = kit.meshes[i].and_then(|m| g.zrec.mesh(m as usize)) {
+                        for (v, _) in &m.vertices {
+                            let w = cr.inverse() * (*c + *r * *v - cp);
+                            low = low.min(w.y);
+                            wide = wide.max(w.x.abs());
+                            back = back.min(w.z);
+                        }
+                    }
+                }
+                let head = cr.inverse() * (posed[h::HEAD].0 - cp);
+                println!(
+                    "HEADROOM {model} {who}: head top {:.3}, the roof's inside {:.3}: clear {:.3} m; eyes ({:.3}, {:.3}, {:.3}), the head's middle ({:.3}, {:.3}, {:.3}); lowest {low:.3}, widest {wide:.3}, furthest back {back:.3}",
+                    top.y, roof, clear, eye.x, eye.y, eye.z, head.x, head.y, head.z
+                );
+            }
+        }
+        assert!(worst >= 0.0, "a head through a roof by {:.3} m", -worst);
     }
 
     /// D-82: into the crash yard's wall at 50 km/h, a passenger beside the driver: thrown as the

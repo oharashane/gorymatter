@@ -583,8 +583,10 @@ function channels(t) {
 defSlot('crate', '#6d5a45', '#7a5a3a', '#9a6a3a');
 const PALETTE = { 1: 0x8d8780, 2: 0xa33d1c, 3: 0xd9b48f, 4: 0x3c6f6a, 5: 0x2a2a36, 6: 0x141317, 7: 0x3aa6b9, 8: 0xc9a227, 9: 0x5a5861, 10: 0x8c2f2f, 11: 0x3c6f6a, 12: 0x6b4a8a, 13: 0x8a5a2a, 14: 0x4a6a3a, 15: 0x6a3a3a, 16: 0x3a4a6a };
 const STEP = 1 / 60;
-// where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head)
-const EYE = { dually: [0, 0.4, 0.06], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.38, 0.06], police: [0, 0.38, 0.06], motorbike: [0, 0.06, 0.1], cyber: [0, 0.34, 0.06] };
+// where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head);
+// in the closed cars at the face of the body seated low enough for its head to clear the roof
+// (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
+const EYE = { dually: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012] };
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
 const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
 // lamps on vehicles: unlit glass, and lit while driven
@@ -876,6 +878,11 @@ function addObj(o) {
       const m = new T.Mesh(geom, mat);
       m.position.set(p.at[0], p.at[1], p.at[2]);
       m.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
+      // a zombie's size and its clothes (D-87): its kind's mesh scaled as its body is, and its
+      // material's colour a tint by part, which the batch carries as the instance's colour (no
+      // draw of its own)
+      if (p.c && p.c.size) m.scale.setScalar(p.c.size);
+      if (p.c && p.c.tint && !p.c.human) { const t = zombieTint(p.c.tint, p.c.p); mat.color.setRGB(t[0], t[1], t[2]); }
       m.castShadow = true; m.receiveShadow = true;
       group.add(m);
       // (the grey-green is dark, about a quarter: the glow is scaled to make up for it)
@@ -1039,6 +1046,19 @@ const OWN_HIDDEN = new Set(['head', 'chest', 'abdomen', 'pelvis', 'upper_arm_l',
 // the meshes the welcome sent, built once each and shared
 let meshDefs = [];
 const ZOMBIE_GREEN = [0.25, 0.3, 0.24];
+// A zombie's clothes and skin over the grey-green (D-87): its tint is shirt + 6 × trousers + 24
+// × skin, each an index into these (0 the grey-green as it is), multiplied into the parts of
+// that colour in its model: the shirt the jacket's parts (palette 4, or a crowd's 11 to 16),
+// the trousers the legs' (5), the skin the head's and forearms' (3); the boots stay.
+const TINT_SHIRT = [[1, 1, 1], [1.6, 0.75, 0.7], [0.75, 0.9, 1.5], [1.4, 1.15, 0.8], [0.55, 0.55, 0.6], [1.45, 1.4, 1.45]];
+const TINT_TROUSERS = [[1, 1, 1], [0.6, 0.6, 0.65], [0.75, 0.85, 1.3], [1.25, 1.1, 0.8]];
+const TINT_SKIN = [[1, 1, 1], [1.15, 1.05, 1.15], [0.9, 1.12, 0.85], [0.9, 0.95, 1.2]];
+function zombieTint(t, p) {
+  if (p === 3) return TINT_SKIN[Math.floor(t / 24) % TINT_SKIN.length];
+  if (p === 5) return TINT_TROUSERS[Math.floor(t / 6) % TINT_TROUSERS.length];
+  if (p === 4 || (p >= 11 && p <= 16)) return TINT_SHIRT[t % TINT_SHIRT.length];
+  return [1, 1, 1];
+}
 const meshCache = new Map();
 function meshGeom(i) {
   if (meshCache.has(i)) return meshCache.get(i);
@@ -2451,10 +2471,10 @@ const rpmTop = (model) => (RED_RPM[model] || 6000) * 14 / 12;
 // dark shelf under the windscreen (middle, size); `drop`, how far its housing reaches down to
 // the shelf. The bike's ride on its bars (`bars`: where they turn), the cluster given from them.
 const DASH = {
-  sedan: { eye: [0.38, 0.76, -0.09], at: [0.38, 0.52, 0.63], w: 0.3, wheel: [0.38, 0.34, 0.33], r: 0.19, tilt: 0.44, shelf: [[0, 0.41, 0.63], [1.5, 0.09, 0.18]] },
+  sedan: { eye: [0.38, 0.696, -0.185], at: [0.38, 0.52, 0.63], w: 0.3, wheel: [0.38, 0.31, 0.33], r: 0.19, tilt: 0.44, shelf: [[0, 0.41, 0.63], [1.5, 0.09, 0.18]] },
   jeep: { eye: [0.27, 1.305, -0.24], at: [0.27, 0.96, 0.38], drop: 0.14, w: 0.3, wheel: [0.27, 0.8, 0.12], r: 0.19, tilt: 0.5, shelf: [[0, 0.75, 0.4], [1.08, 0.07, 0.14]] },
-  dually: { eye: [0.45, 1.125, 0.81], at: [0.45, 0.97, 1.24], drop: 0.04, w: 0.3, wheel: [0.45, 0.72, 1.0], r: 0.2, tilt: 0.5, shelf: [[0, 0.83, 1.21], [1.88, 0.09, 0.17]] },
-  cyber: { eye: [0.42, 1.55, 0.45], at: [0.42, 1.36, 1.15], w: 0.32, wheel: [0.42, 1.14, 0.88], r: 0.18, tilt: 0.45, shelf: [[0, 1.24, 1.27], [1.78, 0.08, 0.36]], ev: true },
+  dually: { eye: [0.45, 1.247, 0.831], at: [0.45, 1.069, 1.25], drop: 0.13, w: 0.26, wheel: [0.45, 0.875, 1.0], r: 0.2, tilt: 0.55, shelf: [[0, 0.83, 1.21], [1.88, 0.09, 0.17]] },
+  cyber: { eye: [0.42, 1.618, 0.402], at: [0.42, 1.36, 1.15], w: 0.32, wheel: [0.42, 1.14, 0.88], r: 0.18, tilt: 0.45, shelf: [[0, 1.24, 1.27], [1.78, 0.08, 0.36]], ev: true },
   jeep3: { eye: [0.38, 1.05, 0.135], at: [0.38, 0.66, 0.86], drop: 0.06, w: 0.3, wheel: [0.38, 0.5, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.5, 0.88], [1.4, 0.07, 0.16]] },
   jeep4: { eye: [0.38, 1.13, 0.16], at: [0.38, 0.76, 0.82], drop: 0.09, w: 0.3, wheel: [0.38, 0.57, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.57, 0.86], [1.45, 0.07, 0.16]] },
   motorbike: { eye: [0, 1.12, -0.02], bars: [0, 0.42, 0.55], at: [0, 0.6, 0.53], w: 0.2 },
@@ -2508,7 +2528,6 @@ const dashAtlas = (() => {
       g.strokeStyle = '#f2efe8'; g.lineWidth = 5; g.beginPath();
       if (g.roundRect) g.roundRect(L, T0, bw, bh, 10); else g.rect(L, T0, bw, bh);
       g.stroke(); g.fillStyle = '#f2efe8'; g.fillRect(L + bw + 4, T0 + bh / 2 - 12, 9, 24);
-      g.fillStyle = '#c9bca4'; g.font = `bold 17px ${face}`; g.textAlign = 'center'; g.fillText('BATTERY', x0 + DIAL_L[0], T0 + bh + 26);
     }
     const [wx, wy, ww, wh] = GEAR_WIN;
     g.fillStyle = '#020203'; g.fillRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
@@ -2603,7 +2622,8 @@ function dashKit(model) {
     // the wheel: its rim, three spokes, the hub, a mark at its top, and its column
     const Wm = mul(TV(d.wheel[0], d.wheel[1], d.wheel[2]), m4().makeRotationX(d.tilt)), r = d.r;
     pieces.push({ mesh: 'r', chain: [Wm, 'wheel', SV(r, r, r * 1.1)] });
-    for (const a of [Math.PI / 2, Math.PI * 7 / 6, Math.PI * 11 / 6]) pieces.push({ mesh: 'b', c: DASH_DARK, chain: [Wm, 'wheel', mul(m4().makeRotationZ(a), TV(r * 0.5, 0, 0), SV(r * 0.95, 0.026, 0.012))] });
+    // (spokes at three, nine and six o'clock: the cluster is seen through the wheel's top)
+    for (const a of [0, Math.PI, Math.PI * 3 / 2]) pieces.push({ mesh: 'b', c: DASH_DARK, chain: [Wm, 'wheel', mul(m4().makeRotationZ(a), TV(r * 0.5, 0, 0), SV(r * 0.95, 0.026, 0.012))] });
     pieces.push({ mesh: 'b', c: DASH_DARK, chain: [Wm, 'wheel', SV(0.1, 0.1, 0.04)] });
     pieces.push({ mesh: 'b', c: DASH_AMBER, chain: [Wm, 'wheel', mul(TV(0, r, -0.014), SV(0.02, 0.03, 0.01))] });
     pieces.push({ mesh: 'b', c: DASH_DARK, chain: [mul(Wm, TV(0, 0, 0.17), SV(0.055, 0.055, 0.3))] });

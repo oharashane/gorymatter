@@ -31,7 +31,7 @@ const ARCH_UP: f32 = 1.0;
 
 /// How high the top is at `z`: the line up the bonnet and the windscreen to the peak, the line
 /// down the roof and the bed behind it.
-fn top(z: f32) -> f32 {
+pub(crate) fn top(z: f32) -> f32 {
     if z >= PEAK[0] {
         NOSE[1] + (NOSE[0] - z) * (PEAK[1] - NOSE[1]) / (NOSE[0] - PEAK[0])
     } else {

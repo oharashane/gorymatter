@@ -983,6 +983,37 @@ impl Spec {
         Ok(())
     }
 
+    /// The body `s` times as tall, wide and deep (D-87, the horde's sizes): every shape,
+    /// place, joint anchor, mesh and the pelvis's height scaled by `s`, its mass by `s³`. The
+    /// muscles go with the mass (`motor`), so a smaller body is a little stronger for its
+    /// size and a bigger one a little weaker. The name stays, so a recorder's mesh table
+    /// keeps one copy of each part (whoever draws it scales that by `s`).
+    pub fn scaled(&self, s: f32) -> Spec {
+        let mut out = self.clone();
+        out.mass = self.mass * s * s * s;
+        out.pelvis_height = self.pelvis_height * s;
+        for p in &mut out.parts {
+            p.geometry = match p.geometry {
+                Geometry::Capsule {
+                    half_height,
+                    radius,
+                } => Geometry::Capsule {
+                    half_height: half_height * s,
+                    radius: radius * s,
+                },
+                Geometry::Box(half) => Geometry::Box(half * s),
+            };
+            p.centre *= s;
+            p.joint *= s;
+            if let Some(m) = p.mesh.as_mut() {
+                for (v, _) in &mut m.vertices {
+                    *v *= s;
+                }
+            }
+        }
+        out
+    }
+
     /// The file's text.
     pub fn to_text(&self) -> String {
         let mut out = format!(
@@ -1322,6 +1353,23 @@ mod tests {
         assert!((spec.height() - 1.92).abs() < 0.01, "{}", spec.height());
         assert!(Spec::parse("gmbd 2 name x mass 1 pelvis_height 1").is_err());
         assert!(Spec::parse(&text.replace("part abdomen", "part chest")).is_err());
+    }
+
+    /// D-87: a body scaled is as much taller, its soles as far under its pelvis, its mass by
+    /// the cube; its name, colours and strengths as they were.
+    #[test]
+    fn a_body_scales_by_its_size() {
+        let spec = Spec::capsule();
+        let big = spec.scaled(1.05);
+        assert!((big.height() - 1.05 * spec.height()).abs() < 1e-4);
+        assert!((big.sole_depth() - 1.05 * spec.sole_depth()).abs() < 1e-4);
+        assert!((big.mass - spec.mass * 1.05f32.powi(3)).abs() < 1e-3);
+        assert_eq!(big.name, spec.name);
+        for (a, b) in spec.parts.iter().zip(&big.parts) {
+            assert_eq!((a.colour, a.strength, a.cut), (b.colour, b.strength, b.cut));
+            assert!((b.joint - a.joint * 1.05).length() < 1e-5);
+        }
+        assert_eq!(spec.scaled(1.0), spec);
     }
 
     #[test]

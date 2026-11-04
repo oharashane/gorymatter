@@ -359,6 +359,16 @@ pub(crate) mod tests {
     fn zombie_fate(you: Vec3, set: impl FnOnce(&mut Game, usize), secs: f32) -> Fate {
         let mut g = far_game();
         put(&mut g, you);
+        // (on the walk these zombies walked when D-61 measured them: the town's deal before it,
+        // which D-87 changed, gave them `walk-104_02-r100-kerb`; walled off on its 16_15 walk one
+        // wandered 3 m or more along the wall every 30 s of 70)
+        if let Some(w) = g.kits[0]
+            .walks
+            .iter()
+            .position(|w| w.0 == "walk-104_02-r100-kerb")
+        {
+            g.kits[0].next_walk = w;
+        }
         g.spawn_zombie(AT + Vec3::Z * 8.0, std::f32::consts::PI)
             .expect("a zombie");
         let z = g.zombies.len() - 1;

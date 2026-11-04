@@ -41,7 +41,11 @@ walk = "walk-16_15-kerb"
 # round: kerb 8 of 16 (0 before); from the floor 18 of 20 (10), handed over 19 (11); 16 walking
 # shoves 11 falls, on its feet at the end in 16 (28, 14); idle to walk 8 of 8, walk to idle 8,
 # walk to run 6, run to walk 6; 0.86 m/s.
-walks = ["walk-12_01-kerb", "walk-104_02-r100-kerb"]
+# (2026-11-04, D-87) walk-12_01-kerb is no longer dealt: walking up to you in the town (play's
+# tests/mix.rs, 18 approaches in three towns) it fell 1.70 times a minute and lay 50% of the
+# time, against 0.88 and 17% for walk-16_15-kerb and 0.68 and 18% for walk-104_02-r100-kerb.
+# Its file stays.
+walks = ["walk-104_02-r100-kerb"]
 run = "run-city-zombie-kerb"
 getup = "getup-140_08"
 getup_front = "getup-140_02"

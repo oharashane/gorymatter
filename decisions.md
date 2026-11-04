@@ -4891,6 +4891,52 @@ enough to the them, that's fine)".
   stood clear above the shelf, the gear window read N, the rev needle 2,831 rpm as the record
   did; the plow is out of sight below the bonnet. No page errors.
 
+- **After the owner's playtest (2026-11-04)**: "let's fix the head sticking out of the sedan"; "the
+  plow dually gauges are too high up and the steering wheel too low"; "cyber truck battery meter
+  doesn't need the battery word label".
+  - *Heads under the roofs.* D-27 seated the body with its hips 0.21 m over the cushion, upright,
+    shins hanging; in the closed cars the drawn head stood through the roof. Each now sits as its
+    car is built (`seats::sit`): lower on the seat (the hips 0.35 m lower in the sedan and the
+    police car, 0.18 in the dually, 0.28 in the cyber truck), leaning back (0.30, 0.10 and 0.20
+    rad), the hips forward (0.14, 0.08, 0.10 m) and the legs out under the dash (knees -0.2,
+    -0.5, -0.4 rad); the open cars sit as before. The right arm, which swung back behind the seat
+    (its shoulder's bounds are the left's mirrored), now reaches forward as the left does.
+    Measured (`heads_sit_under_the_roofs`: the top of the drawn head, its low-poly mesh as the
+    page draws it, against the roof panel's underside, the cyber truck's drawn top; driver and
+    passenger alike):
+
+    | | before | after |
+    |---|---|---|
+    | sedan, police car | 0.357 m through the roof | 0.027 m under it |
+    | dually | 0.122 m through | 0.059 m under |
+    | cyber truck | 0.216 m through | 0.055 m under |
+
+  - *The eyes at the faces.* Your eyes (the page's `EYE`, `seats::eye_on_seat`) were 0.40 m under
+    the drawn head's top in the sedan (0.38 in the dually, 0.44 in the cyber truck), at its chin;
+    now at its face, 0.077, 0.074 and 0.077 m under it: in the frame, the sedan's and the police
+    car's at 0.38, 0.696, -0.185 (were 0.76 high and -0.09), the dually's 0.45, 1.247, 0.831 (1.125
+    and 0.81), the cyber truck's 0.42, 1.618, 0.402 (1.55, 0.45); the page's camera stood there in
+    each, measured. Each dash faces the new eyes; the sedan's wheel 3 cm lower (0.31), and every
+    wheel's spokes at three, nine and six o'clock.
+  - *The dually's gauges and wheel.* In the picture from its driver's eyes the cluster stood up
+    over the bonnet in the middle of the view, the wheel out of sight but the mark on its rim; now
+    the cluster stands at 0.45, 1.069, 1.25 (0.26 m wide, on a housing from the shelf), lower in
+    the view from the new eyes, and the wheel up at 0.45, 0.875, 1.00 (was 0.72 high), leaning
+    0.55 rad (was 0.50), its rim across the bottom of the view under the cluster.
+  - *No word on the cyber truck's battery gauge*: its outline, its fill and its bolt.
+  - What a roof or a door shields follows the seats (D-84): seated lower, the sedan driver's
+    abdomen is under the windscreen's foot, so D-84's test of a round through the windscreen
+    aims at his chest (a rifle round from 8 m ahead: dead, the windscreen broken; into his door:
+    neither dead nor injured), and the seats' own tests aim at the driver's head where his seated
+    body has it.
+  - Checked in two headless Chromium pages on this build: from outside by the door, the driver's
+    head under the sedan's, the dually's and the cyber truck's roof, and the passenger's; from the
+    driver's eyes, each dash read (the sedan's rev needle at 3,721 rpm as its record, the police
+    car's at 3,862, the cyber truck at 32% on its post, D, the bolt, no word). No page errors.
+  - *Not yet*: the legs, as thick as the model makes them, still reach under the floor pans; the
+    hands reach out past the doors' glass at the sides (the arms set wide by their joints'
+    rest); the open cars' bodies still sit over their cushions as D-27 put them.
+
 ## D-82 — Riding shotgun: E by the passenger side of a car someone drives; your tools from the seat; out on your side; you die with the car (2026-11-03)
 
 The owner: "for multiplayer, if another player driving a car, you should be able to click E to
@@ -5248,8 +5294,165 @@ zombies and spiders" / "let's say cybertruck windows are bullet proof".
   reaches anyone in it. Measured: a rifle round from 8 m ahead at its driver's chest: sparks,
   nothing broken, the driver unhurt; none of his body within reach from outside.
 - **Tests**: play's 265 passed, 54 ignored, none failed; the wiki's 6 passed.
-- **For the owner to feel**: how big the refuge is (the forecourt too); a zombie standing at its
-  edge where it gave up; the bay's heal from a car.
+- **For the owner to feel**: how big the refuge is (the forecourt too); the bay's heal from a
+  car.
+
+**Addition, same day: they walk away.** The owner: "i think players in hospital should basically
+be invisible to creatures, so they just ignore and walk away". Those in the refuge were already
+no one's to hunt, but a zombie that lost them stood where it lost them, which by the doors reads
+as waiting. Now a zombie or a spider that would be after someone in the refuge (within its
+reach), and has nobody else in reach, walks away from the refuge's middle until it is 20 m from
+the refuge (`refuge::LEAVE_TO`), 25 s at most (`LEAVE_FOR`, under the stuck rule's 30 s), then
+stands; a zombie turns about at 1.5 rad/s (`LEAVE_TURN`), steered only. Measured in the refuge
+test: timed alone at 12 s and turned about at once, the zombie fell turning and spent most of it
+getting up, ending 0.1 m farther off (8.96 m to 9.09 m); with the distance and the turn, 8.96 m
+when the player went in, 20.89 m at the end of the 20 s. A spider set down 6.50 m before the
+doors with the player in the lobby: 20.43 m off 15 s on.
+
+**And the way out of the lobby**, found when D-87 dealt the town 104_02's walk: the zombie set
+down in the lobby no longer walked out. Its way out aimed straight at the doors from across the
+lobby and met the front wall beside them; it fell in the doorway, again and again, and the stuck
+rule took it 46 s on. Turned toward the way out at 1.5 rad/s alone, it fell in the doorway still;
+lined up first by a switch between two aims, it swung past the line, back and forth, and fell.
+Now it heads for a point 1 m on along the doorway's middle line (`refuge::LOOK`), kept back from
+the front wall while it is more than 0.4 m off that line (`LINE_UP`), turning at 1.5 rad/s; on
+the forecourt it keeps straight out until 1.5 m clear of the doors, then makes for its nearest
+open side; and its 25 s of walking away start once it is out (it had spent them getting out, and
+stood at the edge). Measured: out 31.8 s on, at the forecourt's street edge; 21.31 m from the
+refuge 60 s on.
+
+## D-87 — The town's zombies are city zombies, built several ways and dressed many; runners charge from 15 m (2026-11-04)
+
+The owner, after a playtest: "i really like the city zombie but the others just keep tumbling
+over and are pointless. maybe we're just incorporate more variations of the city zombie
+instead? different gaits and stuff? also i still haven't seen one run yet, i might have seen
+one scoot but it didn't look any faster"
+
+- **The measure** (`play`'s `tests/mix.rs`, `mix_measured`, a test of its own): one zombie at a
+  time made 30 m up the street from you standing still in the town, the rest of the horde taken
+  away and the spider told to stand, at six places across the street (0, 1.5 and 3 m either way,
+  and 6 m) in each of three towns (seeds 1987, 7 and 2026): 18 approaches, each 60 s or until it
+  takes hold of you. Counted: its falls (its brain letting go), the seconds it lay or was getting
+  up, how much nearer it came a minute, its speed on its feet. What was close was measured again
+  in three more towns (seeds 11, 42 and 99): 36 approaches.
+- **Before: every kind and walk the town dealt** (18 approaches each):
+
+  | kind, walk | took hold of you | s to take hold (mean) | falls a minute | down, share of the time | s down a fall | m nearer a minute | walking m/s |
+  |---|---|---|---|---|---|---|---|
+  | city zombie, `walk-16_15-kerb` | 13 | 29.6 | 0.88 | 17% | 11.5 | 35.7 | 1.00 |
+  | city zombie, `walk-12_01-kerb` | 6 | 45.1 | 1.70 | 50% | 17.5 | 19.1 | 0.88 |
+  | city zombie, `walk-104_02-r100-kerb` | 12 | 35.7 | 0.68 | 18% | 15.6 | 30.9 | 0.79 |
+  | strong zombie, `walk-16_15-kerb` | 10 | 31.8 | 1.20 | 35% | 17.3 | 29.3 | 1.04 |
+  | evil cyborg, `walk-16_15-servo-kerb` | 5 | 35.4 | 3.26 | 53% | 9.7 | 18.7 | 1.00 |
+  | Quake-style zombie, `walk-lq-zombie` | 0 | | 3.72 | 38% | 6.1 | 4.3 | 0.45 |
+  | Quake-style zombie, `walk-12_01` | 7 | 42.7 | 2.25 | 43% | 11.6 | 16.8 | 0.70 |
+
+  The town dealt half its zombies as city zombies (its three walks in turn), a quarter
+  Quake-style (two walks), an eighth each strong and cyborg: weighted so, the town's average
+  zombie fell 1.85 times a minute and lay 35% of the time.
+- **The spread of one zombie.** The same zombie a hundredth bigger or smaller, which nothing
+  should feel, fell half again as often or more; so a build is judged against that spread, not
+  against one run. In 36 approaches:
+
+  | walk | size | falls a minute | down | m nearer a minute | took hold |
+  |---|---|---|---|---|---|
+  | `walk-16_15-kerb` | 0.99 | 1.51 | 31% | 33.9 | 28 |
+  | `walk-16_15-kerb` | 1 | 0.97 | 25% | 37.2 | 27 |
+  | `walk-16_15-kerb` | 1.01 | 1.52 | 31% | 36.2 | 27 |
+  | `walk-104_02-r100-kerb` | 0.99 | 1.08 | 32% | 24.0 | 16 |
+  | `walk-104_02-r100-kerb` | 1 | 0.74 | 22% | 30.2 | 24 |
+  | `walk-104_02-r100-kerb` | 1.01 | 1.03 | 25% | 25.3 | 19 |
+
+  The rule: a kind, walk or build is dealt in the town if, over 36 approaches, it falls no more
+  often and lies down no more of the time than the city zombie's two walks did nudged so: at
+  most 1.52 falls a minute and 32% of the time.
+- **Out of the town's spawns**: the Quake-style zombie, the evil cyborg, the strong zombie (36
+  approaches: 1.30 falls a minute, down 37% of the time; it looks like a city zombie) and the
+  city zombie's 12_01 walk. Their files, brains and scenes stay, and `PLAY_HORDE` still makes any
+  of them; `policies/city-zombie/brain.toml` lists the 12_01 walk no longer. The town is city
+  zombies alone (`KINDS`), dealt their two walks in turn as before.
+- **The city zombie's builds** (`BUILDS`, `Variant`): each city zombie is one of its walk's
+  builds, drawn from a stream of the seed's own so every other draw is as it was. A size scales
+  every shape, place, joint and mesh (`Spec::scaled`), the mass by its cube; the muscles go with
+  the mass. A walk's rate runs its clip faster or slower (`Brain::with_rates`, the tracker's
+  rate, as the steer task's command does): the policy sees its clip's phase, not its rate, so the
+  legs that take the quicker steps are the legs that carry it. Measured (36 approaches; the rest
+  in the first two towns at places 0, 3, −3 and 6 m, eight approaches, where the two walks as they
+  were fell 1.27 and 0.89 times a minute, down 23% and 22%):
+
+  | build | approaches | falls a minute | down | m nearer a minute | took hold | dealt |
+  |---|---|---|---|---|---|---|
+  | `walk-16_15-kerb`, size 1.05 | 36 | 1.18 | 28% | 37.5 | 29 | yes |
+  | `walk-104_02-r100-kerb`, size 1.05 | 36 | 1.21 | 20% | 30.2 | 24 | yes |
+  | `walk-104_02-r100-kerb`, its clip at 1.2 | 36 | 1.27 | 31% | 26.7 | 20 | yes |
+  | `walk-104_02-r100-kerb`, its clip at 0.8 | 36 | 1.31 | 40% | 20.7 | 14 | no |
+  | `walk-16_15-kerb`, its clip at 1.2 | 36 | 1.44 | 40% | 29.8 | 21 | no |
+  | `walk-16_15-kerb`, its clip at 0.8 | 8 | 2.15 | 36% | 30.5 | 4 | no |
+  | `walk-16_15-kerb`, size 0.9 | 8 | 3.25 | 63% | 17.8 | 0 | no |
+  | `walk-16_15-kerb`, size 0.95 | 8 | 2.51 | 40% | 30.5 | 5 | no |
+  | `walk-16_15-kerb`, size 1.1 | 8 | 2.69 | 64% | 14.4 | 1 | no |
+  | `walk-104_02-r100-kerb`, size 0.95 | 8 | 2.64 | 38% | 21.3 | 3 | no |
+  | `walk-16_15-fl` | 8 | 2.82 | 43% | 27.1 | 4 | no |
+  | `walk-16_15-kerb-ladder` | 8 | 1.56 | 40% | 26.7 | 5 | no |
+  | `walk-16_15-r100` | 8 | 3.65 | 51% | 20.3 | 4 | no |
+  | `walk-104_02-r100` | 8 | 2.42 | 34% | 24.1 | 5 | no |
+  | the capsule man's `walk-39_01` | 8 | 4.75 | 71% | 11.3 | 0 | no |
+  | the strong zombie's `walk-16_15-kerb` on the city zombie | 8 | 2.21 | 31% | 33.2 | 5 | no |
+
+  So a city zombie is dealt 16_15 at size 1 or 1.05, or 104_02 at size 1 or 1.05 or at 1.2 of
+  its clip's rate. In the first three towns (18 approaches each: 1.38, 1.40 and 1.07 falls a
+  minute for the three new builds, down 25%, 23% and 29%), weighted as dealt, the town's average
+  zombie falls 1.09 times a minute and lies 22% of the time (1.85 and 35% before). A smaller body
+  falls more: its muscles, sized by mass, are stronger for its size, and its policies were
+  trained on one size.
+- **Clothes, on the page.** Each city zombie wears one of 96 tints (`TINTS`; the page's
+  `zombieTint`: one of six shirts, four trousers and four skins, the first of each the
+  grey-green as it was) multiplied into the parts of that colour in its model. A zombie's part is
+  already an instance in its batch (D-67): the tint is that instance's colour, so no draw call is
+  added. A size is the same mesh scaled on the page, so no mesh is added to a welcome.
+- **The runners, diagnosed.** A runner's charge is physical: its brain asks for its run,
+  `run-city-zombie-kerb`, a policy tracking the pack's own "Zombie Running" clip (1.93 m/s), and
+  the legs that run carry it; nothing is slid. Charging from 8 m (18 approaches each), runners
+  ran 1.77 to 1.79 m/s for 4.2 to 5.1 s an approach, against 0.79 to 1.00 m/s walking: about the
+  time it takes to notice. And one zombie in 17 to 23 was a runner (of the first 1,006
+  in each of three towns, 44 to 60): only city zombies run, and they were half the horde.
+- **Nothing that exists runs faster.** Running the whole 30 m (eight approaches each): the run
+  at its clip's rate 1.72 m/s, falling 2.34 times a minute; at 1.25 of it 1.94 m/s (2.46); at
+  1.5, 1.81 m/s (2.85); at 1.75, 1.15 m/s (6.12); at 2, 0.92 m/s (5.75). The other runs on the
+  same body: `run-city-zombie-warm` 1.41 m/s (4.32), `run-city-zombie-ladder` 1.39 m/s (4.29),
+  `run-city-zombie-kerb-ladder` 1.76 m/s (1.48), the strong zombie's run 1.77 m/s (1.47). A
+  quicker clip bought at most 0.22 m/s (at 1.25 of its rate) and from 1.75 the run falls: no
+  policy here runs much past 1.9 m/s, so the run is as it was.
+- **So a runner charges from 15 m** (`RUN_NEAR`, the world's setting, now 3 to 30 m) and keeps
+  running until you are 6 m farther off than that (`RUN_KEEP`). In 36 approaches each, runners
+  ran 8.6 s at 1.83 m/s on 16_15 and 8.3 s at 1.77 m/s on 104_02, took hold in 27.6 and 30.9 s
+  (walkers 30.3 and 37.5 s), and fell 1.40 and 0.88 times a minute (walkers 0.97 and 0.74).
+  With the town all city zombies, of the first 1,006 in each town 79 to 120 are runners.
+- **What would need training** (not started; the owner's call):
+  - A run that is really faster: the run's speed ladder (`docs/learned-motion.md`) taken on, its
+    clip at 1.25 and then 1.5 of its rate (2.41 and 2.89 m/s), each an hour on two cores resumed
+    from the last, then the kerb and hand-over round the run had (two hours on two cores): about
+    four hours of two cores, and an hour measuring. Nothing on this body has run faster than about
+    2 m/s yet; whether it can is what the ladder would find.
+  - Sizes beyond 1.05: each walk given a round with its body's size drawn anew each episode
+    (0.9 to 1.1), which the training environment cannot do yet (a body scaled at each reset); two
+    hours on two cores a walk.
+  - More gaits: the 12_01 walk another kerb round (two hours on two cores); the capsule man's
+    39_01, a walker of the city zombie's own first (an hour, as D-11's batches) and then that
+    round.
+- **Seen on the page** (headless Chromium against a server of this branch, pictures in
+  `train/runs/zombies/`): five builds in five clothes and one in the grey-green walking up the
+  street, and each standing still (the grey-green one had fallen); a runner walking, then running
+  from 15 m and taking hold.
+- **Tests**: a test's zombie is built plain whatever the town deals (`spawn_zombie`); D-61's
+  stuck tests walk the zombie they were measured with (`walk-104_02-r100-kerb`, which the deal
+  gave them before): on 16_15 the walled-off one wandered along its wall and lived the 70 s, on
+  104_02 it died at 44.1 s, as D-61 had it. Play's tests: 261 passed, 56 ignored, none failed;
+  the wiki's, 6 passed.
+- **For the owner to feel**: the clothes (tints under the street lamps; the grey-green is one of
+  them); the sizes (a twentieth taller is slight); the 104_02 walk's quicker step; the runner from
+  15 m (`horde-city-zombie-runner`); whether one in ten is enough runners now that every zombie is
+  a city zombie.
 
 ## D-88 — Gore: limbs come off more readily, stumps pump, the injured leave trails, gibs fling chunks, a zombie bites with its mouth; how much is a setting (2026-11-04)
 
