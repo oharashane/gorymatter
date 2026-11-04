@@ -2,7 +2,7 @@
 //! good": "for now let's do the battery idea, minimal hud, just a small phone-like battery icon
 //! that turns red when on low, and let's use power fairly quickly").
 //!
-//! The battery holds `CAPACITY` kWh. Each tick its motor gives what Jolt's engine gives, the
+//! The battery holds `CAPACITY` kWh (the world's setting `battery`, D-75). Each tick its motor gives what Jolt's engine gives, the
 //! throttle times its torque at its speed (`electric_curve`) times that speed, and the battery
 //! pays that over `EFFICIENCY`. Braking, by S or by D-52's regeneration off the gas, the motor
 //! brakes it by `electric::REGEN` and `REGEN_BACK` of that power comes back. Standing still
@@ -10,13 +10,16 @@
 //! until a charger has it back over `LIMP_UNTIL`; at nothing it still limps, so it can
 //! always creep to a charger. Parked (slower than `CHARGE_STILL`) with its body within
 //! `CHARGE_REACH` of a charging post (`city::Charger`: one at the car lot by its bay, one at the
-//! auto shop), it fills in `CHARGE_SECS` from empty; the repair bay fills it too (`worn`), and a
+//! auto shop), it fills in `CHARGE_SECS` from empty (the setting `charge_secs`); the repair bay
+//! fills it too (`worn`), and a
 //! truck built new starts full.
 
 use super::*;
 
-/// What a full battery holds, kWh (`the_battery_flat_out`, `the_battery_in_town`).
-pub(crate) const CAPACITY: f32 = 23.0;
+/// What a full battery holds by default, kWh (`the_battery_flat_out`, `the_battery_in_town`;
+/// the owner, having driven 23: "cyber truck needs much smaller battery, like 30s at full
+/// throttle, 1 minute at moderate usage"). The world's setting `battery` holds it now.
+pub(crate) const CAPACITY: f32 = 6.0;
 /// The motor and its electronics: the mechanical power out over what the battery gives.
 pub(crate) const EFFICIENCY: f32 = 0.9;
 /// The share of the motor's braking power (`electric::REGEN` times the mass times the speed)
@@ -31,10 +34,11 @@ pub(crate) const LIMP: f32 = 0.05;
 pub(crate) const LIMP_UNTIL: f32 = 0.08;
 pub(crate) const LIMP_POWER: f32 = 13.0;
 /// A post charges a vehicle whose body is within this of it (m), parked: slower than
-/// `CHARGE_STILL` (m/s); from empty to full in `CHARGE_SECS`.
+/// `CHARGE_STILL` (m/s); from empty to full in `CHARGE_SECS` by default (the setting
+/// `charge_secs`).
 pub(crate) const CHARGE_REACH: f32 = 2.0;
 pub(crate) const CHARGE_STILL: f32 = 0.5;
-pub(crate) const CHARGE_SECS: f32 = 40.0;
+pub(crate) const CHARGE_SECS: f32 = 20.0;
 /// The chargers are looked at every this many ticks. A vehicle at a post says so (an event,
 /// for the post's light and cable on the page) every `CHARGE_SAY` ticks while it fills, every
 /// `CHARGE_SAY_FULL` once full and still there.
@@ -75,22 +79,22 @@ impl Default for Battery {
 }
 
 impl Battery {
-    /// One tick: the motor giving `out` W and braking with `braking` W. Draws `out` over
-    /// `EFFICIENCY`, takes back `REGEN_BACK` of `braking`.
-    pub(crate) fn tick(&mut self, out: f32, braking: f32) {
+    /// One tick of a battery of `capacity` kWh: the motor giving `out` W and braking with
+    /// `braking` W. Draws `out` over `EFFICIENCY`, takes back `REGEN_BACK` of `braking`.
+    pub(crate) fn tick(&mut self, out: f32, braking: f32, capacity: f32) {
         let j = |w: f32| w.max(0.0) * DT / 3.6e6;
         let (drawn, back) = (j(out) / EFFICIENCY, j(braking) * REGEN_BACK);
         self.drawn += drawn;
         self.back += back;
-        self.charge = (self.charge + (back - drawn) / CAPACITY).clamp(0.0, 1.0);
+        self.charge = (self.charge + (back - drawn) / capacity.max(0.01)).clamp(0.0, 1.0);
         if self.charge < LIMP {
             self.limp = true;
         }
     }
 
-    /// Charged by a post for `secs`.
-    fn fill(&mut self, secs: f32) {
-        self.charge = (self.charge + secs / CHARGE_SECS).min(1.0);
+    /// Charged by a post for `secs`, one that fills it from empty in `full_in` s.
+    fn fill(&mut self, secs: f32, full_in: f32) {
+        self.charge = (self.charge + secs / full_in.max(0.1)).min(1.0);
         if self.charge >= LIMP_UNTIL {
             self.limp = false;
         }
@@ -196,6 +200,7 @@ impl Game {
             v.battery.driven = driven;
         }
         let secs = CHARGE_EVERY as f32 * DT;
+        let full_in = self.settings.get(settings::K::ChargeSecs);
         for slot in 0..self.vehs.len() {
             if !self.vehs[slot].file.engine.electric {
                 continue;
@@ -231,7 +236,7 @@ impl Game {
             b.post = near.map(|n| n.0);
             b.filling = near.is_some() && b.charge < 1.0;
             if b.filling {
-                b.fill(secs);
+                b.fill(secs, full_in);
             }
             let (filling, level) = (b.filling, b.charge);
             let every = if filling { CHARGE_SAY } else { CHARGE_SAY_FULL };
@@ -482,7 +487,7 @@ mod tests {
             if b.charge <= 0.0 {
                 empty = Some((t as f32 * DT, kmh, far));
             }
-            if t % 900 == 0 {
+            if t % 300 == 0 {
                 let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
                 println!(
                     "BATTERY flat out at {} s: {kmh:.1} km/h, {:.1}% left, {far:.0} m (at {:.1}, {:.1}, {:.1}, upright {:.2})",
@@ -522,11 +527,7 @@ mod tests {
         let t100 = to100.expect("it reaches 100 km/h");
         assert!(t100 > 3.0 && t100 < 4.0, "0 to 100 km/h in {t100} s");
         assert!(top > 170.0, "{top} km/h at the top");
-        assert!(
-            limp.0 > 120.0 && limp.0 < 180.0,
-            "limping after {} s",
-            limp.0
-        );
+        assert!(limp.0 > 20.0 && limp.0 < 45.0, "limping after {} s", limp.0);
         let last = *after.last().unwrap();
         assert!(last > 10.0 && last < 40.0, "it crawls at {last} km/h");
     }
@@ -692,12 +693,60 @@ mod tests {
         assert_eq!(posts.len(), 2);
         assert_eq!(new, 1.0);
         let t = in_bay.0.expect("the lot's truck fills");
-        assert!(t > 30.0 && t < 45.0, "{t} s");
+        assert!((t - CHARGE_SECS).abs() < 1.0, "{t} s");
         assert!(in_bay.1 > 0 && in_bay.4.contains(&true) && !in_bay.3);
         let t = at_shop.0.expect("the shop's post fills it");
-        assert!(t > 30.0 && t < 45.0 && at_shop.2 == Some(shop_post as u64));
+        assert!((t - CHARGE_SECS).abs() < 1.0 && at_shop.2 == Some(shop_post as u64));
         assert_eq!(off, 0.5);
         assert!(fixed.is_some() && after == 1.0);
+    }
+
+    /// The world's settings (D-75) size it and its posts now: W held 5 s from a standstill at
+    /// the default size and at twice it (the share of full used); the lot's truck, empty in its
+    /// bay, with a post set to fill it in 10 s.
+    #[test]
+    fn the_battery_s_settings() {
+        use settings::{Change, K};
+        let used = |size: Option<f32>| {
+            let (mut g, slot) = on_a_long_floor();
+            if let Some(s) = size {
+                g.settings_cmd(Some(Change::Set(vec![(K::Battery, s)])));
+            }
+            g.players[0].input.f = 1.0;
+            for _ in 0..300 {
+                step(&mut g, slot);
+            }
+            1.0 - g.vehs[slot].battery.charge
+        };
+        let (at_default, at_twice) = (used(None), used(Some(2.0 * CAPACITY)));
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let lot = g
+            .lot_slots()
+            .into_iter()
+            .find(|&s| g.vehs[s].model == "cyber")
+            .unwrap();
+        g.settings_cmd(Some(Change::Set(vec![(K::ChargeSecs, 10.0)])));
+        for _ in 0..60 {
+            g.step();
+        }
+        g.vehs[lot].battery.charge = 0.0;
+        let mut full = None;
+        for t in 1..=1200 {
+            g.step();
+            if g.vehs[lot].battery.charge >= 1.0 {
+                full = Some(t as f32 * DT);
+                break;
+            }
+        }
+        println!(
+            "SETTINGS battery: 5 s of W used {:.3} of a {CAPACITY} kWh battery, {:.3} of a {} kWh one; a post set to 10 s filled the lot's from empty in {:.2} s",
+            at_default,
+            at_twice,
+            2.0 * CAPACITY,
+            full.unwrap_or(f32::NAN)
+        );
+        assert!((at_twice / at_default - 0.5).abs() < 0.02);
+        assert!(full.is_some_and(|t| (t - 10.0).abs() < 0.5));
     }
 
     /// The byte the snapshot carries (D-74).

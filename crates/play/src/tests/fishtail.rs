@@ -45,6 +45,12 @@ impl Rig {
         let (tx, rx) = mpsc::channel();
         std::mem::forget(rx);
         g.join(tx);
+        // (the cyber truck's battery the largest the setting allows: these measure handling,
+        // D-74)
+        g.settings_cmd(Some(crate::settings::Change::Set(vec![(
+            crate::settings::K::Battery,
+            50.0,
+        )])));
         g.world
             .create_body(
                 &Shape::new_box(oxijolt::Vec3::new(1500.0, 1.0, 1500.0)).unwrap(),
