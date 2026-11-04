@@ -3566,3 +3566,113 @@ answer.
 - **Not yet**: settings that change anything; the filmed in-game scenarios (`demo/scenarios`,
   on darkoak's lab page) are not in the wiki; the replay player's scenes are found from the
   bodies' pages, not by the search.
+
+## D-70 — A heavier pump and a shell's click, a bolt-action rifle, plain targets, a board at every lane, targets that move (2026-11-03)
+
+The owner, after playing D-66: "shotgun needs a better reload animation and sound. i'm really
+aiming for the original doom game pump action and load cartridge click. probably longer reload
+time too / i think rifle might need manual bolt action reload after each fire as well / shooting
+range has ornate targets that i don't understand / i think there needs to be a better hit and
+accuracy measuring system / also needs some moving targets. actually i was only outside, i didn't
+go inside yet".
+
+- **The shotgun's pump** (the page): a two-part shuck. The forend is hauled back to its stop, a
+  beat, then slammed home, the gun rolled over and jolting at each stop; each stop is a slide
+  and then a hard metal chunk (back: a low chunk and a clank; forward: a brighter, harder clack),
+  made by the page's own synthesis in the spirit of a 90s shooter's pump (nothing copied); the
+  hull lands after. Loading: the gun rolled over, a shell pushed up into the port under the
+  receiver, each one a hard double click past the carrier and a thunk as it seats. Longer: the
+  pump 0.55 s (0.45 before), a shell 0.55 s (0.5).
+- **The rifle is a bolt action** (`guns.rs`: the rifle and the shotgun share the working by
+  hand): after each shot the chamber holds a spent case and a click is dry; R works the bolt,
+  0.70 s: lifted, drawn back (the case thrown out), run home on the next round, turned down. Its
+  own sound in time with it (a click, a scrape to a clack, a scrape to a solid clack, a click,
+  the case landing) and its own animation: the handle up, back, home, down, the rifle brought
+  forward and rolled over so it is seen; looking through the scope, the eye leaves it while the
+  bolt is worked and goes back after. R with the magazine empty fills it (2.5 s) and runs the
+  bolt home on a round. The case comes out at the bolt, not at the shot. R and not a click: R
+  works the gun, as it pumps the shotgun.
+- **Plain targets.** Steel: round plates painted white (the plate rack's five, the gongs) and a
+  man's outline painted orange (the poppers, the movers, the one that pops up), a disc or two
+  boxes as they collide. Paper: a round bullseye on a square sheet, its rings numbered 1 to 8
+  (9 and 10 in the black middle), one mesh for every sheet with one picture on it.
+- **The count, and a board at every lane** (`range.rs`). Outdoors six lanes now (5 m apart; five
+  before), indoors the four booths. A lane counts the shots of whoever stands on it since they
+  stepped onto it or cleared it (E at its board): a shot hits if any of its rounds struck one of
+  the lane's targets; each hole in its paper scores its ring (the server reads the ring off the
+  hole); a round on its steel is a hit. Over each lane's table hangs a board, drawn in the world
+  and lit from inside: the lane, how far, what it holds; hits of shots and the share; the score
+  (paper) or the rounds on steel; the last hit's ring and how far; the holes by ring, 10 to 1 and
+  off the rings; the group: the widest spread of the last five hits on the target struck last. E
+  at a board clears it and its paper's holes.
+- **Targets that move.** Outdoors, lane 3 at 25 m and lane 5 at 50 m: a man's outline on a
+  carriage riding a slider across the lane, 1.8 m either way, its motor driving it and turning
+  it back at each end (1.2 and 1.6 m/s). Indoors, booth 4 at 12 m: a man's outline on a hinge at
+  its foot, its motor raising it for 3 s and laying it down for 2 s (strong enough to hold it
+  against a round). Lanes: 1, the plate rack at 10 m; 2, two gongs and a popper at 25 m; 3, the
+  25 m mover; 4, two gongs and a popper at 50 m; 5, the 50 m mover; 6, paper at 25 m and two big
+  gongs at 100 m aside of it.
+- **Measured.** Working the action by hand (play's `the_rifle_is_a_bolt_action`): a click
+  before it is dry; the bolt 0.70 s, the pump 0.55 s, a shell 0.55 s. Clicking as fast as each
+  fires for 3 s with R between (`each_gun_in_hand`): the rifle 44 ticks apart at least, 1.36
+  shots a second (D-66's, working itself: 4.00), the shotgun 36, 1.67 a second; the pistol's
+  unchanged, 6.67. The sounds made offline in headless Chromium (their level each 5 ms):
+
+  | | its peaks (ms from its start, share of its loudest) | heard (above a hundredth of its loudest) |
+  |---|---|---|
+  | the pump | 225 (0.54), 480 (1.0) | 45 to 825 ms |
+  | a shell going in | 55 (1.0) | 0 to 80 ms |
+  | the bolt | 320 (0.34), 540 (1.0) | 100 to 830 ms |
+
+  The pump's forend stops, by its curves, at 0.38 and 0.85 of its 550 ms (209 and 468 ms),
+  the bolt's back and home at 0.45 and 0.75 of its 700 (315 and 525 ms): each sound's peak
+  lands within 16 ms after.
+- **The count, measured** (`a_lane_counts_its_shooting`, booth 1, paper at 5 m, the pistol): three
+  rounds at the bullseye's middle, one 9 cm above it, one off the paper: 5 shots, 4 hits, score
+  37 (three 10s and a 7), the group 9.0 cm; E at the board: all cleared; stepped off and on
+  again: from nothing; one round on lane 2's gong: 1 shot, 1 hit, 1 on steel. In headless
+  Chromium, five pistol rounds aimed 3 cm off the middle and one 12 cm off: the board read 5
+  hits of 5, 100%, score 41 (four 9s and a 5), group 15.1 cm, the holes on the paper.
+- **The movers, measured** (`the_moving_targets_move`, 10 s): lane 3's from -1.80 to 1.80 m along
+  its rail at 1.20 m/s at most, turned back 3 times; lane 5's from -1.81 to 1.81 m at 1.60,
+  turned back 4 times; the one indoors up 3 times and laid down 2 times; a rifle round at lane
+  3's mover from its lane: 1 shot, 1 hit. They run only while someone is within 180 m of the
+  range's middle; else they sleep, so the town is stepped as it was before them: with them
+  always running, `a_dead_spider_lies_then_a_new_one_comes_away_from_players` failed (its
+  corpse 0.41 m off the ground against 0.4; 0.25 on c9b7c24), and with the range's fixed parts
+  made 64 to a body instead of one each, it passed (0.20).
+- **The steel struck** (`the_range_targets_struck`: from each one's lane, one round each down the
+  sights, left to rest between):
+
+  | | pistol | rifle |
+  |---|---|---|
+  | 10 m, the rack's round plates (20 cm, 2.5 kg) | down at once, up again 5.48 s on | down at once, up 5.47 s on |
+  | 25 m, the round gongs (40 cm, 19.7 kg) | swung 1.49 rad | 1.63 rad |
+  | 25 m, the outline (30 by 60 cm, 11.8 kg) | down 0.07 s on, up 5.47 s on | down at once, up 5.40 s on |
+  | 50 m, the round gongs (45 cm, 25.0 kg) | 1.09 rad | 1.61 rad |
+  | 50 m, the outline | down 0.07 s on, up 5.47 s on | down at once, up 5.40 s on |
+  | 100 m, the round gongs (60 cm, 35.5 kg) | 0.66 rad | 1.57 rad |
+  | indoors, 23 m, the outlines (20 by 40 cm, 5.2 kg) | down at once, up 5.35 s on | down 0.02 s on, up 5.37 s on |
+
+  Each rang once a shot; three pistol rounds at each paper, three holes each. A rifle round on the
+  5 kg outline first did nothing at all: oxijolt refuses an impulse that would spin a body faster
+  than twice Jolt's most, judged about its lightest axis, and the refusal was not looked at. Now
+  a refused one is halved until it is taken (for every round, not only at the range).
+- **What it costs the page** (headless Chromium, c9b7c24's build and page against this one's, the
+  same views): draw calls 171 → 173 from the firing line, 175 → 177 from above, 217 → 219 from the
+  start; the city 270,674 → 271,058 triangles; 1,603 → 1,606 things (16 plates then, 19 now, each
+  in D-67's batches); 362 lights, as before. The two draws more are every paper face in one mesh
+  and every board in one.
+- **Checked by eye** (screenshots in headless Chromium): the lanes from the line, a board before
+  and after shooting, the bullseye close with its holes and numbers, the scope at 50 m on round
+  gongs and an outline, the hall from a booth; the pump, a shell going in and the bolt held at
+  points of their working. By numbers only: the sounds (none heard), the movers' and the pop-up's
+  motion on the page.
+- **For the owner to feel**: the pump's weight and sound, and the shell's click; whether 0.55 s a
+  shell is the right slowness; the bolt on R (and the scope leaving the eye while it is worked);
+  whether the bullseye and the outlines read; the boards (what they show, where they hang, E to
+  clear); the movers' speed; the indoor one popping up; whether a lane should count per player
+  instead of per lane.
+- **Not yet**: the boards are not kept across a restart, and a late joiner sees the counts but not
+  the holes made before; no moving targets that turn edge-on (the indoor one lies down and rises);
+  rounds still do not hurt players (D-72: Shane's call).
