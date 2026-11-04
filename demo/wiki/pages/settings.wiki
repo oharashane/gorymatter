@@ -1,44 +1,28 @@
-title: Settings
+title: World settings
 nav: Settings
 order: 85
-summary: The settings a player already has, and the server's tunables as read-only facts. Changing them from here is coming, and needs the owner.
+summary: The world's settings, live from the game server: the horde, the spider, players, the gravity wand, vehicles, the rules and the night. Anyone can read them; only the owner's own tailnet devices can change them.
 
-> **Changing these from here: coming, needs Shane.** Nothing on this page changes the game. Which settings a page may change, and how, is the owner's call; the game is reachable from outside, so a page must never let the public internet change the server. "A public site, when there is one, serves replays and invite-gated play." [file:AGENTS.md]
+The owner asked for "server /world settings, and i'm not sure but do a review of the world and see what might be interesting to tweak" [D-75]. Each one below came from that review. It shows its value now, its default, the range it is held to, what it does, the decision it comes from, and when a change takes hold: **now**, for **new things** only (a car made after it, a gun's next reload, a zombie that rises), or **after a restart** (the next deploy).
 
-## Yours, in the game page
+{{world-settings}}
 
-These are set in the game and kept in your browser.
+## Who can change them
 
-- **Resolution.** On the pause screen (Escape), under your name: "resolution full · 75% · 50% · auto" [D-67], and a frame-rate readout, "kept in this browser" [D-67]. "Full stays the default, so the owner's iMac looks as it did." [D-67] Auto lowers and raises the resolution with the frame rate, and is "Not on by default: its choices here were swayed by the machine's noise" [D-67].
-- **Mouse steering, M.** Asked for "Mouse steering for the motorbike and the cars, to try" [D-21] ("not sure if we keep it" [D-21]), now on when the page loads: "let mouseSteer = true" [file:crates/play/web/index.html]. "Mouse steering less sensitive: 0.0018 a pixel (was 0.004)." [D-24]
-- **Colour modes, Shift with a number key.** The three looks D-15 left to be "picked by looking" [D-15]: "The colour treatment (grey, grey with dead neon, faded 90s)" [D-15]. The page starts in the second: "let colorMode = 1;" [file:crates/play/web/index.html].
-- **Your name.** "A name box on the start screen (kept in the browser)" [D-31], shown over your head to others.
-- **The help overlay, H.** "The overlay on by default (the keys, the readouts; H hides it)." [D-29]
-- **This wiki's light or dark**, the button at the top right, kept in your browser.
+The game is reachable from the internet, so where a change comes from is the whole rule [D-75]:
 
-## The server's, as the record has them
+- **Anyone may read them**; the panel above says whether you may change them, and if not, why.
+- **A change comes only from the owner's own tailnet devices.** The router stamps a request with the peer's address only "on its tailnet listener, from a tailnet address" [D-75], and first takes out every copy a client sent. The game then asks Tailscale whether that device is "signed in as the same Tailscale user as this machine" [D-75]; with no Tailscale, nothing changes.
+- **Not from this machine itself**: "a tunnel running here could reach the tailnet listener from this machine's own address" [D-75]. Use another of your tailnet devices.
+- **Only from this page**, at the machine's own tailnet name or address, so no other site's page can make one for you.
+- **Nothing secret is kept**: "Nothing secret is kept, and no address or name is printed" [D-75].
 
-Read-only. Each is set in the server's code or its environment when it starts, and each was chosen in its decision.
+## Where they are kept
 
-| setting | what it is |
-|---|---|
-| the town's seed | "let mut seed = 1987u32;" [file:crates/play/src/main.rs], or `--seed` |
-| the horde | "the six the horde began with" [D-24]; one more climbs out while it is short |
-| runners | "makes it a runner one time in ten (RUNNER_ONE_IN)" [D-63] |
-| a stuck hunter dies | "the 3 m in 30 s (a crawler going 2.4 m in 30 s dies)" [D-61] |
-| spiders in the town | "one (PLAY_SPIDERS, 1 unless set)" [D-38] |
-| the spider's walker | "PLAY_SPIDER_WALK picks another walker (a policy file, or gait)" [D-48] |
-| what kills the spider | "Killed by a vehicle closing at 50 km/h or faster (KILL_KMH)" [D-51], on its body [D-57] |
-| the red line | "(strained, RED_FOR 7 s, in gear or out)" [D-49] |
-| back after dying | "The dead start again by themselves after 4 s (DEAD_FOR, unchanged)." [D-49] |
-| the wand's reach | "within the beam's 30 m (BEAM_REACH)" [D-50] |
-| the wand's lift | "if the car's mass is within BEAM_MOST (1,500 kg)" [D-43] |
-| the wand's line | "The hybrid is the rope, except while the wheel reels it out" [D-58]; `PLAY_LINE` picks another |
-| pistols on the circle | "20 s after none lies on the circle, one does" [D-29] |
-| the beam jeeps' old handling | "The old handling is GMAT_OLD_HANDLING=1" [D-60] |
+In the game's state folder, "only the ones changed from their defaults" [D-75], so a default the code changes reaches every setting left alone. Both releases of a deploy read the same file. Each setting has a reset, and one button puts them all back.
 
-## Phase two
+## The night
 
-What this page could become, once the owner has said which settings and who may change them: the player's own settings from any device, and the server's, changed only from where only he can reach it. Not built.
+The night's clock is the server's now: "Each page ran its own moon from when it loaded, so two players saw different times of night." [D-75] The server sends where the moon is, how fast it moves and the fog, and the buttons above set the night to moonrise, moon high, moonset or dark. The game's own player settings (the resolution, mouse steering, the colours) are in the game page itself ([[controls]]).
 
-{{decisions D-15 D-21 D-24 D-29 D-31 D-38 D-43 D-48 D-49 D-50 D-51 D-57 D-58 D-60 D-61 D-63 D-67}}
+{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-75}}

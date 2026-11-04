@@ -203,14 +203,17 @@ pub(crate) struct Arms {
     pub(crate) loading: bool,
 }
 
-/// Your pace with what is in hand: walking, running, down the sights (m/s).
-pub(crate) fn paces(slot: u8, gun: Option<Gun>) -> (f32, f32, f32) {
+/// Your pace with what is in hand: walking, running, down the sights (m/s). `foot` is the
+/// world's walking and running pace (D-75); a gun's own paces go with it, in step (the pistol
+/// and the shotgun are the pace on foot, the rifle slower by as much as it was).
+pub(crate) fn paces(slot: u8, gun: Option<Gun>, foot: (f32, f32)) -> (f32, f32, f32) {
+    let (kw, kr) = (foot.0 / WALK, foot.1 / RUN);
     match gun.filter(|_| slot == 1) {
         Some(g) => {
             let s = g.kind.spec();
-            (s.walk, s.run, s.aim)
+            (s.walk * kw, s.run * kr, s.aim)
         }
-        None => (WALK, RUN, AIM_PACE),
+        None => (foot.0, foot.1, AIM_PACE),
     }
 }
 
@@ -291,11 +294,17 @@ impl Game {
                 events.push(("gun", self.gun_news(k)));
             }
         }
+        // (the magazine and whether reloads need spares as the world's settings have them,
+        // D-75: from the next reload)
+        let held_kind = self.players[k].gun.map(|g| g.kind);
+        let mag = held_kind.map_or(0, |kind| self.settings.mag(kind));
+        let endless_all = self.settings.on(crate::settings::K::EndlessAmmo);
         let p = &mut self.players[k];
         let Some(mut gun) = p.gun else {
             return;
         };
         let spec = gun.kind.spec();
+        let endless = spec.endless || endless_all;
         let shotgun = gun.kind == Kind::Shotgun;
         // (worked by hand: the shotgun's pump, the rifle's bolt; the event the page hears)
         let manual = spec.cycle > 0;
@@ -316,7 +325,7 @@ impl Game {
                         p.arms.pump_at = tick + spec.cycle;
                         events.push((work, json!({"by": id, "hull": true})));
                         gun.spent = false;
-                    } else if gun.mag < spec.mag && gun.spare > 0 {
+                    } else if gun.mag < mag && (endless || gun.spare > 0) {
                         p.reload_at = tick + spec.reload;
                         if shotgun {
                             p.arms.loading = true;
@@ -326,7 +335,7 @@ impl Game {
                         }
                     }
                 }
-            } else if gun.mag < spec.mag && p.reload_at == 0 && (spec.endless || gun.spare > 0) {
+            } else if gun.mag < mag && p.reload_at == 0 && (endless || gun.spare > 0) {
                 p.reload_at = tick + spec.reload;
                 events.push(("reload", json!({"by": id, "kind": spec.name})));
             }
@@ -343,8 +352,10 @@ impl Game {
             p.reload_at = 0;
             if shotgun {
                 gun.mag += 1;
-                gun.spare -= 1;
-                if p.arms.loading && gun.mag < spec.mag && gun.spare > 0 {
+                if !endless {
+                    gun.spare -= 1;
+                }
+                if p.arms.loading && gun.mag < mag && (endless || gun.spare > 0) {
                     p.reload_at = tick + spec.reload;
                     events.push(("load", json!({"by": id})));
                 } else {
@@ -352,10 +363,10 @@ impl Game {
                 }
                 events.push(("loaded", state(&gun)));
             } else {
-                if spec.endless {
-                    gun.mag = spec.mag;
+                if endless {
+                    gun.mag = mag;
                 } else {
-                    let n = (spec.mag - gun.mag).min(gun.spare);
+                    let n = mag.saturating_sub(gun.mag).min(gun.spare);
                     gun.mag += n;
                     gun.spare -= n;
                 }

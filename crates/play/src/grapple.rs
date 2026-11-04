@@ -29,9 +29,7 @@
 //! out (and `PUSH_TICKS` after the last notch out) on a line with no bends, it pushes as the
 //! rod does: the floor still launches you.
 
-use crate::{
-    BEAM_FASTEST, BEAM_FORCE, BEAM_GAIN, BEAM_MOST, BEAM_SNAG, DT, Game, HEIGHT, PLAYER_MASS, pose,
-};
+use crate::{BEAM_FASTEST, BEAM_GAIN, BEAM_MOST, BEAM_SNAG, DT, Game, HEIGHT, PLAYER_MASS, pose};
 use glam::Vec3;
 use oxijolt::{BodyId, ObjectLayer, PhysicsWorld, QueryFilter, RayCast};
 
@@ -363,7 +361,7 @@ impl Game {
         at: Vec3,
         look: Vec3,
     ) -> Option<Line> {
-        let mut line = Line::new(eye, at, crate::BEAM_REACH);
+        let mut line = Line::new(eye, at, self.settings.get(crate::settings::K::BeamReach));
         line.kind = self.line_kind;
         line.out = Vec3::from(hit.normal);
         self.anchors(hit, at, look).then_some(line)
@@ -409,7 +407,7 @@ impl Game {
             return;
         }
         let want = (gap * BEAM_GAIN).clamp_length_max(BEAM_FASTEST);
-        let most = BEAM_FORCE * DT;
+        let most = self.settings.beam_force() * DT;
         // (a spring as stiff as `HEFT_SPRING` whatever it weighs, damped: the heavier, the
         // slower it follows and the lower it hangs, D-62)
         let damp = 2.0 * HEFT_DAMP * (HEFT_SPRING * mass).sqrt();
@@ -436,7 +434,7 @@ impl Game {
         p.held.map_or(0.0, |b| {
             let weight = self.lift_mass(b) * crate::GRAVITY;
             let lift = BEAM_MOST * crate::GRAVITY;
-            ((weight - lift) / (BEAM_FORCE - lift)).clamp(0.0, 1.0)
+            ((weight - lift) / (self.settings.beam_force() - lift)).clamp(0.0, 1.0)
         })
     }
 
