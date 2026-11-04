@@ -201,6 +201,14 @@ impl Gen {
         }
         // (and the dually's, D-53, a bay of its own past the others)
         bays.push(self.truck_bay(lot, y));
+        // the cyber truck's charging post (D-74): at the back of its bay, on the side away
+        // from its placard, facing the aisle
+        if let Some(b) = bays.iter().find(|b| b.model == "cyber") {
+            let into = if b.heading == 0.0 { 1.0 } else { -1.0 };
+            let back = b.at[2] - into * DEPTH / 2.0;
+            let (px, pz) = (b.at[0] + PITCH / 2.0 - 0.6, back + into * 0.6);
+            self.charger(px, pz, 0.15, 0.0, into);
+        }
         // the aisle's mouth on the street: two posts with the sign over the lot's front corner
         let (sx, sz) = (x0 + 1.2, z0 + 5.0);
         self.bx(

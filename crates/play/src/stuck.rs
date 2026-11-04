@@ -100,7 +100,8 @@ impl Game {
         #[cfg(test)]
         let t0 = Instant::now();
         let tick = self.tick;
-        let still = (STILL_FOR / DT).round() as u64;
+        let still = self.settings.ticks(crate::settings::K::StuckFor);
+        let aggro = self.settings.get(crate::settings::K::Aggro);
         let grace = (DOWN_GRACE / DT).round() as u64;
         // whoever they are after: zombies as `zombies` finds them, spiders as `spiders` does
         let people: Vec<Vec3> = self
@@ -149,7 +150,7 @@ impl Game {
             let gap = nearest(at, &people);
             let after = match br.want {
                 brain::Mode::Walk | brain::Mode::Run => true,
-                brain::Mode::Crawl => gap < if z.hunts { HUNT } else { AGGRO },
+                brain::Mode::Crawl => gap < if z.hunts { HUNT } else { aggro },
                 brain::Mode::Idle => false,
             };
             let trying = z.settle == 0 && after && gap > NEAR;

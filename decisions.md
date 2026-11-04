@@ -3448,6 +3448,182 @@ maybe that is something to look at?)"
   sends everyone everything that moved (no interest by distance) and the whole welcome on
   every join.
 
+## D-68 — A step that never finished: Jolt 5.6.0's barrier counts a job after it can finish; a pool of our own holds back what a job queues (2026-11-03)
+
+The owner: the live server's step stopped once in about two days (its stepping thread asleep in
+Jolt's barrier, its four workers idle, the process idle), and full runs of play's suite hung a
+test the same way three times in four; find the cause on purpose, measure the hang rate, compare
+fixes, and switch to oxijolt's caller job system if it holds and is no slower.
+
+- **The cause.** `JobSystemWithBarrier::BarrierImpl::AddJob(s)` (Jolt 5.6.0; Jolt's master has
+  the same order) sets itself on a job, then counts the job's finish (`mNumToAcquire++`). A job
+  that runs and finishes in between signals the barrier's semaphore before it is counted. If the
+  job adding it is then the step's only unfinished job, `Wait` takes every signal, sees the count
+  reach 0 and returns while that job is still inside `AddJobs`; `PhysicsSystem::Update` returns
+  and its stack frame (the update context, the job handles `AddJobs` is reading) is reused while
+  that job reads and writes through it. The only adder that is ever the last job of a step is the
+  soft bodies' `SoftBodyPrepare`, adding the `SoftBodyCollide` jobs it has just queued: so only a
+  world with an awake soft body (the v2 jeep's sheet-metal bonnet, D-32) takes this path. The
+  owner's reading (a queuer's late CAS putting a job behind every worker's head in the pool's
+  ring) is right as far as it goes, but the barrier runs any such job itself; that is not it.
+- **Evidence.** (1) A source build of Jolt with random pauses (20 to 320 µs, 1 in 8, and yields)
+  at 16 points of the pool, the barrier and `Job::Execute`, and a check at the end of `Wait` that
+  every listed job is done: 8 worlds with 3 soft cubes each, Jolt's pool, 8-core quota, failed the
+  check within the first 30 s twice out of two ("Wait is returning with job … not done", count 0;
+  in the first, threads of several worlds were inside `AddJobs` called from
+  `JobSoftBodyPrepare`). Without soft bodies the pauses alone (no check yet) gave 217,565 steps
+  and no stall. (2) A hang of play's suite on our pool before the hold below
+  (`stuck::tests::a_zombie_walled_off_or_short_of_legs_dies`, its process idle): the barrier's list held six jobs, all the soft bodies' (five at 4
+  dependencies of their 5, one done with a reference count of 4294967293), a count of 6 and the
+  semaphore at −1 with the stepping thread waiting on it: one collide job where there should be
+  five, handles aliasing one job object, the corruption a premature return leaves.
+- **The hang rate**, Jolt's pool. Play's suite under gdb, 12 test threads: pinned to 8 hardware
+  threads, 3 full runs and 9 runs of the 24 tests of `stuck::`, `spider::` and `over_rev`, no
+  hang; in an 8-core CPU quota across all 12, 8 full runs, 1 hang
+  (`the_v3_jeep_is_solid_to_players_and_throws_them`, the owner's signature exactly). The harness
+  without pauses never hung: `crates/gmat/examples/job_stress.rs` (N worlds stepping at once on
+  threads, each the game's kind of world with a pile of boxes that never sleep, ragdolls and a
+  sedan driving through; optionally swept boxes, soft cubes, spiders, parked cars, swept shots,
+  sheet-metal jeeps; a watchdog per world) ran 3,651,166 steps on Jolt's pool in six
+  configurations with no stall (the largest: 4 worlds, 2 spiders, 300 swept boxes, 600 s,
+  1,222,148 steps; 16 worlds with 12 parked cars, shots, a spider and swept boxes in the quota,
+  600 s, 1,087,437; 16 worlds with 6 sheet-metal jeeps, 446,283 in 330 s). The window is a few
+  instructions wide; it takes a preempted adder.
+- **The fixes compared.** (a) oxijolt's caller job system with a plain pool of ours: joltc's
+  callback job system keeps Jolt's barrier, so it hung as Jolt's pool does (1 of 2 suite runs,
+  above). (a′, taken) the same pool holding back every job a job running on one of its threads
+  queues until that job returns (`lab::jobs`): every job Jolt 5.6.0 queues from inside a job is
+  already in the barrier or one that job adds to it before returning, so it is counted before it
+  can run; jobs the stepping thread queues go out at once (it is not waiting while it adds them),
+  and the stepping thread may run any held job from the barrier. With the pauses and the check, 8 worlds with soft cubes:
+  1,007,055 steps clean in 300 s. (b) Jolt's barrier patched to count before `SetBarrier`
+  (undone if it fails; a few lines): the same, 504,741 steps clean in 300 s; carrying it means
+  vendoring oxijolt-sys (11 MB, 699 files) under `[patch]` and building Jolt with CMake instead
+  of the prebuilt archive. (c) Jolt's single-threaded job system: no barrier to race.
+- **Step time** (play's `step_time`, 8-core quota, nice 10, alternating): Jolt's pool 5.39, 5.45,
+  5.31 ms a step (6.52, 6.54, 6.58 ms of CPU); ours, holding, 5.65, 5.44, 5.37 (6.40, 6.51,
+  6.59); single-threaded 6.33 (6.28), one run. The lab's determinism scene gives the same digest
+  on both pools (8d63da64c8f5346a, 1 and 7 workers).
+- **Play's suite on the holding pool**, under gdb in the quota: 2 full runs (603 s, 554 s), no
+  hang; too few to be a rate, the pauses above are the measure. Each run failed
+  `the_dually_plows_a_street` ("the driver lived"), as every run here that finished on Jolt's
+  pool did: this branch's base predates master's fix of it (19f8217).
+- **Switched**: `lab::world::with_workers` gives the lab's threaded worlds and the game's
+  (`gmat::vehicle::new_world`) our pool; `LAB_JOBS=jolt` brings Jolt's pool back and `single` the
+  stepping thread alone, for a comparison. The server's 10 s watchdog stays.
+- **Not yet**: the fix upstream (Jolt's barrier), after which the hold can go; a re-check of the
+  hold's premise whenever Jolt or joltc is updated.
+
+## D-70 — A heavier pump and a shell's click, a bolt-action rifle, plain targets, a board at every lane, targets that move (2026-11-03)
+
+The owner, after playing D-66: "shotgun needs a better reload animation and sound. i'm really
+aiming for the original doom game pump action and load cartridge click. probably longer reload
+time too / i think rifle might need manual bolt action reload after each fire as well / shooting
+range has ornate targets that i don't understand / i think there needs to be a better hit and
+accuracy measuring system / also needs some moving targets. actually i was only outside, i didn't
+go inside yet".
+
+- **The shotgun's pump** (the page): a two-part shuck. The forend is hauled back to its stop, a
+  beat, then slammed home, the gun rolled over and jolting at each stop; each stop is a slide
+  and then a hard metal chunk (back: a low chunk and a clank; forward: a brighter, harder clack),
+  made by the page's own synthesis in the spirit of a 90s shooter's pump (nothing copied); the
+  hull lands after. Loading: the gun rolled over, a shell pushed up into the port under the
+  receiver, each one a hard double click past the carrier and a thunk as it seats. Longer: the
+  pump 0.55 s (0.45 before), a shell 0.55 s (0.5).
+- **The rifle is a bolt action** (`guns.rs`: the rifle and the shotgun share the working by
+  hand): after each shot the chamber holds a spent case and a click is dry; R works the bolt,
+  0.70 s: lifted, drawn back (the case thrown out), run home on the next round, turned down. Its
+  own sound in time with it (a click, a scrape to a clack, a scrape to a solid clack, a click,
+  the case landing) and its own animation: the handle up, back, home, down, the rifle brought
+  forward and rolled over so it is seen; looking through the scope, the eye leaves it while the
+  bolt is worked and goes back after. R with the magazine empty fills it (2.5 s) and runs the
+  bolt home on a round. The case comes out at the bolt, not at the shot. R and not a click: R
+  works the gun, as it pumps the shotgun.
+- **Plain targets.** Steel: round plates painted white (the plate rack's five, the gongs) and a
+  man's outline painted orange (the poppers, the movers, the one that pops up), a disc or two
+  boxes as they collide. Paper: a round bullseye on a square sheet, its rings numbered 1 to 8
+  (9 and 10 in the black middle), one mesh for every sheet with one picture on it.
+- **The count, and a board at every lane** (`range.rs`). Outdoors six lanes now (5 m apart; five
+  before), indoors the four booths. A lane counts the shots of whoever stands on it since they
+  stepped onto it or cleared it (E at its board): a shot hits if any of its rounds struck one of
+  the lane's targets; each hole in its paper scores its ring (the server reads the ring off the
+  hole); a round on its steel is a hit. Over each lane's table hangs a board, drawn in the world
+  and lit from inside: the lane, how far, what it holds; hits of shots and the share; the score
+  (paper) or the rounds on steel; the last hit's ring and how far; the holes by ring, 10 to 1 and
+  off the rings; the group: the widest spread of the last five hits on the target struck last. E
+  at a board clears it and its paper's holes.
+- **Targets that move.** Outdoors, lane 3 at 25 m and lane 5 at 50 m: a man's outline on a
+  carriage riding a slider across the lane, 1.8 m either way, its motor driving it and turning
+  it back at each end (1.2 and 1.6 m/s). Indoors, booth 4 at 12 m: a man's outline on a hinge at
+  its foot, its motor raising it for 3 s and laying it down for 2 s (strong enough to hold it
+  against a round). Lanes: 1, the plate rack at 10 m; 2, two gongs and a popper at 25 m; 3, the
+  25 m mover; 4, two gongs and a popper at 50 m; 5, the 50 m mover; 6, paper at 25 m and two big
+  gongs at 100 m aside of it.
+- **Measured.** Working the action by hand (play's `the_rifle_is_a_bolt_action`): a click
+  before it is dry; the bolt 0.70 s, the pump 0.55 s, a shell 0.55 s. Clicking as fast as each
+  fires for 3 s with R between (`each_gun_in_hand`): the rifle 44 ticks apart at least, 1.36
+  shots a second (D-66's, working itself: 4.00), the shotgun 36, 1.67 a second; the pistol's
+  unchanged, 6.67. The sounds made offline in headless Chromium (their level each 5 ms):
+
+  | | its peaks (ms from its start, share of its loudest) | heard (above a hundredth of its loudest) |
+  |---|---|---|
+  | the pump | 225 (0.54), 480 (1.0) | 45 to 825 ms |
+  | a shell going in | 55 (1.0) | 0 to 80 ms |
+  | the bolt | 320 (0.34), 540 (1.0) | 100 to 830 ms |
+
+  The pump's forend stops, by its curves, at 0.38 and 0.85 of its 550 ms (209 and 468 ms),
+  the bolt's back and home at 0.45 and 0.75 of its 700 (315 and 525 ms): each sound's peak
+  lands within 16 ms after.
+- **The count, measured** (`a_lane_counts_its_shooting`, booth 1, paper at 5 m, the pistol): three
+  rounds at the bullseye's middle, one 9 cm above it, one off the paper: 5 shots, 4 hits, score
+  37 (three 10s and a 7), the group 9.0 cm; E at the board: all cleared; stepped off and on
+  again: from nothing; one round on lane 2's gong: 1 shot, 1 hit, 1 on steel. In headless
+  Chromium, five pistol rounds aimed 3 cm off the middle and one 12 cm off: the board read 5
+  hits of 5, 100%, score 41 (four 9s and a 5), group 15.1 cm, the holes on the paper.
+- **The movers, measured** (`the_moving_targets_move`, 10 s): lane 3's from -1.80 to 1.80 m along
+  its rail at 1.20 m/s at most, turned back 3 times; lane 5's from -1.81 to 1.81 m at 1.60,
+  turned back 4 times; the one indoors up 3 times and laid down 2 times; a rifle round at lane
+  3's mover from its lane: 1 shot, 1 hit. They run only while someone is within 180 m of the
+  range's middle; else they sleep, so the town is stepped as it was before them: with them
+  always running, `a_dead_spider_lies_then_a_new_one_comes_away_from_players` failed (its
+  corpse 0.41 m off the ground against 0.4; 0.25 on c9b7c24), and with the range's fixed parts
+  made 64 to a body instead of one each, it passed (0.20).
+- **The steel struck** (`the_range_targets_struck`: from each one's lane, one round each down the
+  sights, left to rest between):
+
+  | | pistol | rifle |
+  |---|---|---|
+  | 10 m, the rack's round plates (20 cm, 2.5 kg) | down at once, up again 5.48 s on | down at once, up 5.47 s on |
+  | 25 m, the round gongs (40 cm, 19.7 kg) | swung 1.49 rad | 1.63 rad |
+  | 25 m, the outline (30 by 60 cm, 11.8 kg) | down 0.07 s on, up 5.47 s on | down at once, up 5.40 s on |
+  | 50 m, the round gongs (45 cm, 25.0 kg) | 1.09 rad | 1.61 rad |
+  | 50 m, the outline | down 0.07 s on, up 5.47 s on | down at once, up 5.40 s on |
+  | 100 m, the round gongs (60 cm, 35.5 kg) | 0.66 rad | 1.57 rad |
+  | indoors, 23 m, the outlines (20 by 40 cm, 5.2 kg) | down at once, up 5.35 s on | down 0.02 s on, up 5.37 s on |
+
+  Each rang once a shot; three pistol rounds at each paper, three holes each. A rifle round on the
+  5 kg outline first did nothing at all: oxijolt refuses an impulse that would spin a body faster
+  than twice Jolt's most, judged about its lightest axis, and the refusal was not looked at. Now
+  a refused one is halved until it is taken (for every round, not only at the range).
+- **What it costs the page** (headless Chromium, c9b7c24's build and page against this one's, the
+  same views): draw calls 171 → 173 from the firing line, 175 → 177 from above, 217 → 219 from the
+  start; the city 270,674 → 271,058 triangles; 1,603 → 1,606 things (16 plates then, 19 now, each
+  in D-67's batches); 362 lights, as before. The two draws more are every paper face in one mesh
+  and every board in one.
+- **Checked by eye** (screenshots in headless Chromium): the lanes from the line, a board before
+  and after shooting, the bullseye close with its holes and numbers, the scope at 50 m on round
+  gongs and an outline, the hall from a booth; the pump, a shell going in and the bolt held at
+  points of their working. By numbers only: the sounds (none heard), the movers' and the pop-up's
+  motion on the page.
+- **For the owner to feel**: the pump's weight and sound, and the shell's click; whether 0.55 s a
+  shell is the right slowness; the bolt on R (and the scope leaving the eye while it is worked);
+  whether the bullseye and the outlines read; the boards (what they show, where they hang, E to
+  clear); the movers' speed; the indoor one popping up; whether a lane should count per player
+  instead of per lane.
+- **Not yet**: the boards are not kept across a restart, and a late joiner sees the counts but not
+  the holes made before; no moving targets that turn edge-on (the indoor one lies down and rises);
+  rounds still do not hurt players (D-72: Shane's call).
+
 ## D-72 — Deaths by name: creature, car, gun, other; a board on the pause screen and on Tab (2026-11-03)
 
 The owner: "do multi players see each other names? let's add player stats, but at the moment i
@@ -3567,92 +3743,272 @@ answer.
   on darkoak's lab page) are not in the wiki; the replay player's scenes are found from the
   bodies' pages, not by the search.
 
-## D-70 — A heavier pump and a shell's click, a bolt-action rifle, plain targets, a board at every lane, targets that move (2026-11-03)
+## D-74 — The cyber truck's battery: flat out it limps after two and a half minutes; two posts fill it in 40 s; a phone's battery icon; 0 to 60 mph in 3.2 s (2026-11-03)
 
-The owner, after playing D-66: "shotgun needs a better reload animation and sound. i'm really
-aiming for the original doom game pump action and load cartridge click. probably longer reload
-time too / i think rifle might need manual bolt action reload after each fire as well / shooting
-range has ornate targets that i don't understand / i think there needs to be a better hit and
-accuracy measuring system / also needs some moving targets. actually i was only outside, i didn't
-go inside yet".
+The owner, on "the cyber truck is amos too good. perfect fast, perfect control … let's brainstorm
+how to nerf it", took the battery: "for now let's do the battery idea, minimal hud, just a small
+phone-like battery icon that turns red when on low, and let's use power fairly quickly". Then:
+"the cyber truck actually might need to accelerate faster 0-60 in 3s?"
 
-- **The shotgun's pump** (the page): a two-part shuck. The forend is hauled back to its stop, a
-  beat, then slammed home, the gun rolled over and jolting at each stop; each stop is a slide
-  and then a hard metal chunk (back: a low chunk and a clank; forward: a brighter, harder clack),
-  made by the page's own synthesis in the spirit of a 90s shooter's pump (nothing copied); the
-  hull lands after. Loading: the gun rolled over, a shell pushed up into the port under the
-  receiver, each one a hard double click past the carrier and a thunk as it seats. Longer: the
-  pump 0.55 s (0.45 before), a shell 0.55 s (0.5).
-- **The rifle is a bolt action** (`guns.rs`: the rifle and the shotgun share the working by
-  hand): after each shot the chamber holds a spent case and a click is dry; R works the bolt,
-  0.70 s: lifted, drawn back (the case thrown out), run home on the next round, turned down. Its
-  own sound in time with it (a click, a scrape to a clack, a scrape to a solid clack, a click,
-  the case landing) and its own animation: the handle up, back, home, down, the rifle brought
-  forward and rolled over so it is seen; looking through the scope, the eye leaves it while the
-  bolt is worked and goes back after. R with the magazine empty fills it (2.5 s) and runs the
-  bolt home on a round. The case comes out at the bolt, not at the shot. R and not a click: R
-  works the gun, as it pumps the shotgun.
-- **Plain targets.** Steel: round plates painted white (the plate rack's five, the gongs) and a
-  man's outline painted orange (the poppers, the movers, the one that pops up), a disc or two
-  boxes as they collide. Paper: a round bullseye on a square sheet, its rings numbered 1 to 8
-  (9 and 10 in the black middle), one mesh for every sheet with one picture on it.
-- **The count, and a board at every lane** (`range.rs`). Outdoors six lanes now (5 m apart; five
-  before), indoors the four booths. A lane counts the shots of whoever stands on it since they
-  stepped onto it or cleared it (E at its board): a shot hits if any of its rounds struck one of
-  the lane's targets; each hole in its paper scores its ring (the server reads the ring off the
-  hole); a round on its steel is a hit. Over each lane's table hangs a board, drawn in the world
-  and lit from inside: the lane, how far, what it holds; hits of shots and the share; the score
-  (paper) or the rounds on steel; the last hit's ring and how far; the holes by ring, 10 to 1 and
-  off the rings; the group: the widest spread of the last five hits on the target struck last. E
-  at a board clears it and its paper's holes.
-- **Targets that move.** Outdoors, lane 3 at 25 m and lane 5 at 50 m: a man's outline on a
-  carriage riding a slider across the lane, 1.8 m either way, its motor driving it and turning
-  it back at each end (1.2 and 1.6 m/s). Indoors, booth 4 at 12 m: a man's outline on a hinge at
-  its foot, its motor raising it for 3 s and laying it down for 2 s (strong enough to hold it
-  against a round). Lanes: 1, the plate rack at 10 m; 2, two gongs and a popper at 25 m; 3, the
-  25 m mover; 4, two gongs and a popper at 50 m; 5, the 50 m mover; 6, paper at 25 m and two big
-  gongs at 100 m aside of it.
-- **Measured.** Working the action by hand (play's `the_rifle_is_a_bolt_action`): a click
-  before it is dry; the bolt 0.70 s, the pump 0.55 s, a shell 0.55 s. Clicking as fast as each
-  fires for 3 s with R between (`each_gun_in_hand`): the rifle 44 ticks apart at least, 1.36
-  shots a second (D-66's, working itself: 4.00), the shotgun 36, 1.67 a second; the pistol's
-  unchanged, 6.67. The sounds made offline in headless Chromium (their level each 5 ms):
+- **Energy, as the motor uses it** (`play::battery`). The battery holds 23 kWh (`CAPACITY`).
+  Each tick the motor gives what Jolt's engine gives (the throttle times its torque at its speed
+  on D-52's `electric_curve`, times that speed) and the battery pays that over 0.9
+  (`EFFICIENCY`). Braking, by S or by D-52's regeneration off the gas, the motor's share (its
+  1.5 m/s² of the truck's mass, at its speed) comes back at 0.6 (`REGEN_BACK`). Standing still
+  nothing drains (no trickle). A wheel spinning on the road costs what it costs: the motor turns
+  as fast as the wheel does. Every vehicle carries a battery; only an electric motor uses it.
+- **Low.** Under 20% (`LOW`) the icon is red. Under 5% (`LIMP`) the motor limps: held to 13 kW
+  (`LIMP_POWER`; all its torque from a standstill until that power), until a post has it back
+  past 8% (`LIMP_UNTIL`, so what braking puts back cannot flick it in and out). At nothing it
+  still limps: never stranded. Why 13 kW and not 10–15% of its power: what holding a speed on
+  the flat takes (`holding_a_speed`; the speed held, then the motor's power): 14.9 km/h 3.2 kW,
+  19.8 km/h 5.7, 24.8 km/h 8.9, 29.7 km/h 12.9, 39.6 km/h 22.9, 59.4 km/h 51.5, 98.7 km/h 141.5,
+  147.2 km/h 314.6. A tenth of D-52's 520 kW is near what 60 km/h takes, which is not a limp.
+- **Faster off the line.** Its motor was 1,250 N·m and 520 kW; it is 2,000 N·m and 800 kW
+  (`vehicles/cyber.toml`), the curve D-52's. Options, each from a standstill on a floor of its
+  own as the game tunes it (`the_cyber_truck_s_motor_options`, Jolt alone, no game round it):
 
-  | | its peaks (ms from its start, share of its loudest) | heard (above a hundredth of its loudest) |
+  | motor | 60 mph | 100 km/h | after 40 s | a rim ahead of the road, most |
+  |---|---|---|---|---|
+  | 1,250 N·m, 520 kW (D-52) | 4.20 s | 4.43 s | 182.4 km/h | 16.7 m/s |
+  | 1,250 N·m, 700 kW | 3.87 s | 4.03 s | 184.4 km/h | 16.7 m/s |
+  | 1,500 N·m, 650 kW | 3.42 s | 3.60 s | 183.9 km/h | 19.4 m/s |
+  | 1,600 N·m, 700 kW | 3.32 s | 3.48 s | 184.4 km/h | 21.6 m/s |
+  | 1,800 N·m, 750 kW | 3.23 s | 3.40 s | 184.6 km/h | 24.0 m/s |
+  | **2,000 N·m, 800 kW** (shipped) | 3.18 s | 3.33 s | 184.8 km/h | 23.2 m/s |
+  | 2,200 N·m, 850 kW | 3.17 s | 3.30 s | 185.0 km/h | 25.0 m/s |
+  | 2,500 N·m, 900 kW | 3.13 s | 3.25 s | 185.0 km/h | 26.1 m/s |
+
+  Past 1,800 N·m the tyres are the limit: the wheels spin up (a rim 23 to 26 m/s ahead of the
+  road) and each step buys a few hundredths. Easing the throttle to hold the slip down (a slip
+  controller tried in the same test) made it slower, not faster: at 2,000 N·m and 800 kW, 60 mph
+  in 4.88 s holding the slip near 0.12 and 6.50 s near 0.08. Not shipped. 3.0 s needs more grip
+  than a tyre has on this ground. In the game (`the_cyber_truck_pulls_away_and_stops`, on a full
+  battery):
+
+  | | before | after |
   |---|---|---|
-  | the pump | 225 (0.54), 480 (1.0) | 45 to 825 ms |
-  | a shell going in | 55 (1.0) | 0 to 80 ms |
-  | the bolt | 320 (0.34), 540 (1.0) | 100 to 830 ms |
+  | 60 mph | 4.32 s | 3.20 s |
+  | 100 km/h | 4.55 s | 3.35 s |
+  | 150 km/h | 10.72 s | 6.50 s |
+  | after 60 s of W | 182.1 km/h (the motor at most 10,112 rpm) | 184.7 km/h (10,278 rpm) |
+  | S from 100 km/h | 2.85 s, 38.5 m | 2.85 s, 38.8 m |
 
-  The pump's forend stops, by its curves, at 0.38 and 0.85 of its 550 ms (209 and 468 ms),
-  the bolt's back and home at 0.45 and 0.75 of its 700 (315 and 525 ms): each sound's peak
-  lands within 16 ms after.
-- **The count, measured** (`a_lane_counts_its_shooting`, booth 1, paper at 5 m, the pistol): three
-  rounds at the bullseye's middle, one 9 cm above it, one off the paper: 5 shots, 4 hits, score
-  37 (three 10s and a 7), the group 9.0 cm; E at the board: all cleared; stepped off and on
-  again: from nothing; one round on lane 2's gong: 1 shot, 1 hit, 1 on steel. In headless
-  Chromium, five pistol rounds aimed 3 cm off the middle and one 12 cm off: the board read 5
-  hits of 5, 100%, score 41 (four 9s and a 5), group 15.1 cm, the holes on the paper.
-- **The movers, measured** (`the_moving_targets_move`, 10 s): lane 3's from -1.80 to 1.80 m along
-  its rail at 1.20 m/s at most, turned back 3 times; lane 5's from -1.81 to 1.81 m at 1.60,
-  turned back 4 times; the one indoors up 3 times and laid down 2 times; a rifle round at lane
-  3's mover from its lane: 1 shot, 1 hit. They run only while someone is within 180 m of the
-  range's middle; else they sleep, so the town is stepped as it was before them: with them
-  always running, `a_dead_spider_lies_then_a_new_one_comes_away_from_players` failed (its
-  corpse 0.41 m off the ground against 0.4; 0.25 on c9b7c24), and with the range's fixed parts
-  made 64 to a body instead of one each, it passed (0.20).
-- **The steel struck** (`the_range_targets_struck`: from each one's lane, one round each down the
-  sights, left to rest between):
+  What else of D-52's moved with it (play's `electric` tests; before, D-52's motor in this
+  branch's first full run; after, this commit): each wheel's push over the first second, front left,
+  front right, rear left, rear right, 5,690, 5,289, 5,932, 6,301 N → 5,627, 5,540, 8,795, 8,841
+  N; with W held against the hand brake 10 s it went 118.9 m → 225.4 m; off the gas at 60 km/h,
+  2.17 → 1.93 m/s² over the first second; 2 s of W after a paddle up from reverse, 25.2 → 36.4
+  km/h; on a floor of its own, a rim at most 16.6 → 27.0 m/s ahead of the road
+  (`the_cyber_truck_s_big_wheels`). Into the wall at 50 and 130 km/h, the rounds that blow it,
+  reverse held to 30 km/h: as they were.
 
-  | | pistol | rifle |
+- **Range** (on a floor of its own, steered along its middle; `the_battery_flat_out`,
+  `the_battery_in_town`):
+
+  | | 1,250 N·m, 520 kW | 2,000 N·m, 800 kW (shipped) |
   |---|---|---|
-  | 10 m, the rack's round plates (20 cm, 2.5 kg) | down at once, up again 5.48 s on | down at once, up 5.47 s on |
-  | 25 m, the round gongs (40 cm, 19.7 kg) | swung 1.49 rad | 1.63 rad |
-  | 25 m, the outline (30 by 60 cm, 11.8 kg) | down 0.07 s on, up 5.47 s on | down at once, up 5.40 s on |
-  | 50 m, the round gongs (45 cm, 25.0 kg) | 1.09 rad | 1.61 rad |
-  | 50 m, the outline | down 0.07 s on, up 5.47 s on | down at once, up 5.40 s on |
-  | 100 m, the round gongs (60 cm, 35.5 kg) | 0.66 rad | 1.57 rad |
-  | indoors, 23 m, the outlines (20 by 40 cm, 5.2 kg) | down at once, up 5.35 s on | down 0.02 s on, up 5.37 s on |
+  | flat out (W held on a straight from a standstill): red, limping, empty | 126.7 s, 150.8 s, 436.9 s | 124.9 s, 149.9 s (7,495 m), 436.5 s (10,452 m) |
+  | in town briskly (W to 90 km/h, S to 30 for a corner, W to 90, S to a stop, 2 s standing): red, limping | 4.64 min, 5.57 min (26 stops, 4,111 m) | 2.92 min, 3.54 min (19 stops, 2,482 m) |
+  | in town gently (W to 50 km/h, off the gas to 30, W to 50, off to 30, S to a stop, 4 s standing): red, limping | | 8.36 min, 10.08 min (46 stops, 4,137 m; braking gave back 2.56 kWh of the 24.39 drawn) |
+
+  Flat out the stronger motor drains it as fast as the old (most of the time is at the top,
+  where the motor gives what holding 185 km/h takes); in town it drains faster, its wheels
+  spinning at every pull away. Limping, from flat out's top, it slows to a crawl and holds 29.9
+  km/h; from a standstill at nothing, 20 km/h in 5.7 s and 29.3 km/h after 30 s
+  (`the_battery_limps`).
+- **Charging posts** (`city::Charger`, solid as the town's boxes are): one at the car lot at the
+  back of the cyber truck's bay, on the side away from its placard, facing the aisle; one on the
+  auto shop's forecourt beside the big door, facing the street. A dark pillar on a plinth, a
+  green strip up its face, a holstered plug, a small lit board reading CHARGE. Parked (slower
+  than 0.5 m/s) with its body within 2 m of a post's middle, no key, it fills from empty in 40 s
+  (`CHARGE_SECS`). Measured (`the_battery_charges_at_the_posts`): the lot's truck as it stands in
+  its bay has its body 1.40 m from that post, so the bay's own truck stands on charge: emptied
+  there, full 40.17 s later; at the shop's post, its body 0.60 m off, 40.17 s; its body 3.97 m
+  off, 10 s parked, nothing. A worn battery (under 0.999) counts as wear in the repair bay
+  (D-44): standing there at 30%, made new at 2.50 s, full. Every truck is built with a full
+  battery (`spawn_vehicle`: the lot's F, the terminal, the repair bay); the lot's read 1 at the
+  start. The posts are built after the rest of the town and made solid after everything else,
+  as the shooting range is (D-66): put in among the lot's and the shop's parts, their ten solid
+  boxes moved every body made after them along, and the dually's plow street
+  (`the_dually_plows_a_street`, chaos at one speed, D-60) failed "the driver lived" in two runs
+  (a barrel's blast in each). Made last, the town's bodies are made as before them, and the plow
+  street passes.
+- **In the world.** While a vehicle charges at a post, its strip pulses green with a halo and a
+  cable hangs from its plug to the nearest point of the truck's side; full and still parked
+  there, the strip shines steady and the cable stays. The server says so by `charge` events,
+  every 0.5 s while it fills and every 2 s once full, each saying how long it holds on the page.
+- **The icon**: a phone's battery, 30 × 14 px, over the speed readout at the bottom right: its
+  outline, a fill as long as the charge, white, red under 20%, a small bolt while a post fills
+  it, no numbers. Shown only while you drive an electric motor; not one of the help's readouts
+  (H leaves it). The motor's whine and hum drop to 0.3 and the whine to 0.8 of its pitch while
+  it limps.
+- **The snapshot**: one byte more in each player's record, after the dials: driving an electric
+  motor, its charge in percent, 128 more while a post fills it; else 255. The page reads it as
+  `me.batt` (`level` 0 to 1, `filling`) beside `me.rpm` and `me.gear`, where the cockpit's dials
+  read theirs, so a gauge in the dash can take it from there (`battLimp` says whether it limps).
+- **Checked by eye** (headless Chromium on the RTX 3090 through ANGLE, a server of this branch,
+  `PLAY_CHARGE`, below): the lot's post with its strip lit and the cable hung from its plug to
+  the truck's rear quarter in its bay; the shop's post standing dim beside the big door; in the
+  truck at 15%, the icon red with a bolt; at 21%, white with the bolt; driven off, the bolt gone
+  and at 19% red again; out of it, no icon. On this branch before the motor changed (the same
+  13 kW limp): a second player on the motorbike, no icon; at 4% the page said it limped, and
+  the truck crawled off its post (8.3, 12.4, 15.2, 17.4 km/h a second apart) until the jeep
+  across the aisle stopped it.
+- **For looking**: `PLAY_CHARGE=share` sets an electric vehicle's charge to it as someone gets
+  in (a test server only; unset, nothing changes).
+- **Tests**: play's on this commit, 203 passed, 48 ignored, none hung (`the_battery_in_town`,
+  `holding_a_speed` and `the_cyber_truck_s_motor_options` are run by hand).
+- **For the owner to feel**: the pull (60 mph in 3.20 s, the tyres spinning for it); flat out it
+  limps after two and a half minutes, in town after three and a half to ten depending how it is
+  driven; whether 23 kWh is "fairly quickly"; the limp's 30 km/h crawl; whether a post filling
+  it in 40 s is quick enough to wait for; whether the bay's own truck should sit on charge.
+- **Not yet**: the gauge in the dash (another change moves the dials there); no traction control
+  (more grip, not more motor, would reach 3.0 s); the battery's numbers as D-75's settings; the
+  other cars burn nothing.
+
+## D-75 — The world's settings, live on the lab's settings page, changed only from the owner's own tailnet devices; the night's clock is the server's (2026-11-03)
+
+The owner, on D-73's read-only settings page: "no i don't want current settings, i want server
+/world settings, and i'm not sure but do a review of the world and see what might be interesting
+to tweak". A review of the world picked the tunables below; each is now a setting the game reads
+while it runs, shown and changed on the wiki's settings page.
+
+- **What can be set** (`crates/play/src/settings.rs`: one row each in `SPECS`, its default the
+  constant it replaces, still named where it was; the range it is held to; what it does; its
+  decision; when a change takes hold). Horde: zombies to keep (the refill target; the town starts
+  with as many, six at most, its six starting places), one rises every (5 s), runners one city
+  zombie in (10; 0 none), a grab bites after (1.2 s). Spider: how many (1, after a restart;
+  `PLAY_SPIDERS` still wins), a dead one replaced after (60 s), a car kills it from (50 km/h), a
+  fast car takes off a leg (on). Players: back after dying (4 s), jump (6.8 m/s), fall (20 m/s²),
+  walk (4.5 m/s) and run (8.0 m/s), a gun in hand scaling its own paces with them so the pistol
+  and the shotgun stay the pace on foot and the rifle as much slower as it was. The gravity wand:
+  reach (30 m, 5 to 40) and strength (20 kN, 16 to 30: `grapple::heft` divides by what the
+  strength has over its 1,500 kg lift, so it may never come down to it). Vehicles: engine power
+  (1.8 times each car file's torque, 1 to 3, for cars made after a change: the page can make the
+  lot's cars fresh), the red line blows an engine after (7 s). Rules: a stuck hunter dies after
+  (30 s), every gun's rounds without end (off), the magazines (12, 10 and 6, from the next
+  reload). The world: one night, moonrise to moonrise (300 s), the moon moves (on), fog (0.0034 a
+  metre). A change is clamped to its range; a whole number rounded; anything not a number refused.
+- **Kept** in `settings.json` in `GORYMATTER_STATE` (`GORYMATTER_SETTINGS` names another), only
+  the ones changed from their defaults, so a default changed in the code reaches every setting
+  left alone. Both releases of a deploy share it as they share `stats.json` (D-72): a write takes
+  a lock, reads the file again, changes it and renames a temp file over it; each server reads it
+  again within a second when it changed. A reset puts one setting, or all, back to its default.
+  Tests keep theirs in memory.
+- **The night's clock is the server's.** Each page ran its own moon from when it loaded, so two
+  players saw different times of night. Now the server keeps it (the ticks move it, so it is as
+  deterministic as the rest) and sends where the moon is, how fast it moves and the fog on
+  joining and every second; the page moves it on between. The page can set the night to
+  moonrise, moon high, moonset or dark, stop it, or make a night longer or shorter.
+- **Anyone may read them; a change comes only from the owner's own tailnet devices.** The game
+  is reachable from the internet through tunnels that forward to the router on loopback. The
+  router now reads each connection's first request head and takes out every line naming its
+  stamp (`x-gorymatter-tailnet`), whatever its case and a line folded under another too; on its
+  tailnet listener, from a tailnet address (100.64.0.0/10, fd7a:115c:a1e0::/48), it adds the
+  stamp with the peer's address. The game takes a change only with that stamp exactly once; from
+  a peer that is not this machine itself (a tunnel running here could reach the tailnet listener
+  from this machine's own address); signed in as the same Tailscale user as this machine
+  (`tailscale whois` against `tailscale status`, cached, three seconds at most; no Tailscale, no
+  changes); at this machine's own tailnet name or address (no other site's page reaching it by
+  a DNS trick); and from the page itself (its own header and JSON, which another site's script
+  cannot send without a CORS answer this server never gives; an `Origin`, if any, its own). The
+  page says whether you may change them and, if not, why. Nothing secret is kept, and no address
+  or name is printed: a refusal is logged by its reason. A process on this machine connecting
+  straight to a release's own loopback port could still forge the stamp; the releases listen on
+  loopback only and the tunnels point at the router.
+- **Measured.** The router's tests: forged stamps in four spellings (two cases, a space before
+  the colon, one folded under another header) all taken out on the loopback listener, the rest
+  of the connection untouched; a tailnet peer's address added once, last. The settings' tests,
+  with a stand-in for Tailscale (no real tailnet peer can be faked here): the allowed path (a
+  stamped peer of the same user, at the machine's name, its short name or its address, from the
+  page) and each refusal (no stamp, a stamp that is no tailnet address, two stamps, a folded
+  one, this machine, another user, a device Tailscale does not know, Tailscale down, another
+  host name, another origin, a request without the page's header), and the same over a socket,
+  a change sent with its body in a second packet. In a game: a jump went 1.21 m up at the
+  defaults and 3.42 m at 10 m/s and 15 m/s²; the night stopped stayed where it was set, and at
+  30 s a night one second moved it a thirtieth. Against a test server of this build on
+  127.0.0.1:8099 with a settings file of its own: the 25 settings read; a change refused with its
+  reason from loopback, with a forged stamp of no tailnet address, of a tailnet address Tailscale
+  does not know, of this machine's own address, and with two stamps; no file written, no address
+  in the log. Two game pages joined 6 s apart in headless Chromium showed the moon at 0.8075 and
+  0.8072 of the night (a page's own clock would have put them 0.02 apart).
+- **For the owner to feel**: which of these are worth having; the ranges; whether this machine
+  itself should be trusted after all (only if no tunnel can reach the tailnet listener).
+- **Not yet**: a setting that remakes the town (its seed, the shops); the spider's light, webs
+  and climbing (D-48); per-player settings.
+
+## D-76 — The lab: every setting that can apply live and those worth a restart; the game's stats; restart the world; feedback and "something weird just happened" (2026-11-03)
+
+The owner: "lab settings should be basically everything that can apply live, and some things that
+require a restart", and "i'm very interested in the lab ui showing stats in the game, what ever it
+can record, also needs a restart world button, and submit feedback button and a "something weird
+just happened" button (gmgof had those)".
+
+- **Settings: 48 now** (D-75's 25 and 23 more, `crates/play/src/settings.rs`, each with its
+  default, its range, what it does, its decision, and when it takes hold). Live: a town zombie
+  notices you from (80 m), grabs from (0.75 m), held you move at (0.35 of your pace), a runner
+  charges from (8 m, below its 14 m stop), the dead lie as zombies for (10 s), remains kept (30);
+  air control (1.0), getting going and stopping on foot (10, 6), the fastest a hop takes you
+  (24 m/s); hands lift up to (80 kg), a throw (20 m/s), the wand's fling fully charged (30 m/s);
+  a ram blows a car up from (100 km/h), rounds in a car's nose to blow it (12), a car gibs a
+  zombie from (30 km/h), a wrecked police car is replaced after (10 s); rounds to blow a barrel
+  (6), blasts' reach (a multiple of every blast's, 1), a pistol on the circle again after (20 s,
+  and the range's rack). For new things: brakes (2.5 times each vehicle file's). After a
+  restart: the town's seed (1987; `--seed` wins), zombies at the start (6, its six places). The
+  horde's refill target (D-75's "zombies to keep") no longer sets how many stand at the start.
+  Left out, and why: Jolt's iterations, the motors, the joint ranges and the learned policies
+  (the bodies' stability was measured on them, D-09, D-48); the vehicle files' own numbers
+  (they are data: a file each, edited as text); the welds, crush mounts and posts' ratings
+  (built with the world and tuned against its crash tests); the beam cars' solver (D-39);
+  the wand's lift (its strength is held over it, D-62); the guns' feel (D-70 changed it today);
+  the network's numbers and the sounds (the page's); risers hunting from anywhere (D-24).
+- **Stats** (`/lab/stats.json`, the wiki's Stats page): what `stats.rs` lists, `boards` (a table
+  each: the death board, D-72) and `counters` (a label and a number), drawn as they come, so a
+  count added there shows on the page with nothing changed on it; and the server's health: a
+  step's time, players, the snapshots' rate, time up, build, seed, zombies standing, spiders
+  alive, vehicles, things in the world, and the ring below with its cost. The page asks again
+  every 5 s while it is open. Anyone may read it: it shows what the game shows its players.
+- **Restart the world** (`POST /lab/restart`, the settings page, asked twice): the owner's own
+  tailnet devices only, as a settings change (D-75). Everyone in the game is told, and 2 s later
+  the process ends with code 75; the release's service, which restarts it on any such end, starts
+  it again (D-33), so the settings marked after a restart take hold; the page reloads once the
+  server answers. A server the service did not start is not stopped (it would not come back);
+  the answer says so.
+- **Feedback** (the game's pause screen, the wiki's Feedback page): a text box, kept as a line of
+  `feedback.jsonl` in the state folder with when, the build, the name, and where it came from
+  ("the game" or "the lab", over the tailnet or not); at most 2,000 characters, control
+  characters out, never shown as markup and never run. From any tailnet device, or a player in
+  the game; one a sender every 20 s, 60 an hour in all, the file stops at 5 MB. Only the owner's
+  own devices read it on the lab; anyone else is told theirs was kept. gmgof's D-96 found its
+  feedback was also a way for strangers' words into an assistant's reading: a line from outside
+  the tailnet says so, and whoever reads them should weigh it as a stranger's.
+- **Something weird just happened** (the pause screen, the Feedback page): while anyone plays the
+  server keeps a ring of what it sends the pages, each round's snapshot of what moved and its
+  objects message with the events, a whole snapshot every 5 s, and once a second where everyone
+  is (players, zombies, spiders, vehicles). Pressed, it keeps the last 30 s at once: `weird-N.bin`
+  (the frames, from a whole snapshot on, as the page decodes them) and `weird-N.json` (who,
+  when, the build, the seed, the settings changed, the reporter's view from their page and the
+  server, every event, where everyone was each second); a note can follow from whoever pressed
+  it. From the same senders as feedback; one a sender a minute, 10 an hour in all, the newest 40
+  kept. Written off the game's thread.
+- **Measured.** The ring (`report::tests`: the whole town, one player, 40 s of the main loop's
+  rounds): 4.48 MB for the last 30.0 s (966 frames), 7.0 µs a tick to keep; written down, a
+  30 s report with 30 events. On a test server of this build (127.0.0.1:8099, a machine shared
+  with other builds: a step took 18 to 27 ms there) with a headless player in it: the stats page
+  showed the ring at 2.8 and 3.1 MB and 3.7 and 3.5 µs a tick; the pause screen's feedback was
+  kept ("Thanks: kept for the owner."), its weird report kept 16 s (2,559 kB of frames, 57 kB of
+  the rest, 21 events) and took a note; no address in the log or the files. From this machine,
+  the restart, feedback, a weird report and the list of what was sent were each refused with
+  their reason, as was feedback with a forged stamp of an address Tailscale does not know. The
+  wire tests: feedback and a weird report from another user's tailnet device kept; the restart
+  and the list refused to it and kept for the owner's; feedback without the page's header, or
+  from outside the tailnet, refused. A restart told the player and fell due 2 s on. The real
+  process ending under the service was not tried here (no service is started by hand).
+- **For the owner to feel**: which settings matter; whether the kids should send feedback from
+  outside the tailnet (they can now, marked); whether 30 s is the right window.
+- **Not yet**: playing a weird report back on the lab (its frames are the page's own format);
+  the other counters (`stats.rs`, another change).
 
   Each rang once a shot; three pistol rounds at each paper, three holes each. A rifle round on the
   5 kg outline first did nothing at all: oxijolt refuses an impulse that would spin a body faster

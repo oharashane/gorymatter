@@ -4,7 +4,8 @@
 # across its width (`hull`): nothing crumples, nothing comes off. An electric motor drives all
 # four wheels through one fixed reduction: full torque from a standstill, its power held above
 # the speed where torque and power meet, nothing past its top rpm. The game drives it with no
-# gearbox, no clutch, no idle and no red line (play's `electric.rs`).
+# gearbox, no clutch, no idle and no red line (play's `electric.rs`), from a battery (play's
+# `battery.rs`, D-74).
 #
 # Its frame's centre is on the ground under the middle of the truck as it stands (`attach`
 # puts the tops of the wheels' travel 0.64 m up), so every height here is above the ground.
@@ -12,7 +13,7 @@
 # as it is: `tune` gives an electric motor no over-rev and none of `CAR_TORQUE`.
 name = "cyber"
 weld_window = 0.1
-about = "A wedge of a pickup in stainless steel: one rigid body, 3,100 kg, nothing crumples or comes off; an electric motor to all four wheels, 1,250 N·m and 520 kW through one fixed reduction, no gears."
+about = "A wedge of a pickup in stainless steel: one rigid body, 3,100 kg, nothing crumples or comes off; an electric motor to all four wheels, 2,000 N·m and 800 kW through one fixed reduction, no gears; a battery it drains."
 
 [chassis]
 size = [2.0, 1.4, 5.68]           # its width (the hull's), and the box it fills, metres
@@ -54,8 +55,10 @@ inertia = 5.0                     # each wheel and tyre's turning parts, kg·m²
 
 [engine]
 electric = true
-torque = 1250                     # N·m at the motor, through 9 to 1 at the wheels
-power = 520                       # kW, held above the speed where it meets the torque
+# (D-74, the owner: "the cyber truck actually might need to accelerate faster 0-60 in 3s?":
+# it was 1,250 N·m and 520 kW, 60 mph in 4.32 s; more than this spins its wheels for little)
+torque = 2000                     # N·m at the motor, through 9 to 1 at the wheels
+power = 800                       # kW, held above the speed where it meets the torque
 rpm = [0, 10300]                  # the motor's top
 inertia = 0.1
 

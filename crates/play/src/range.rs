@@ -710,7 +710,7 @@ impl Game {
             if lies {
                 spot.due = 0;
             } else if spot.due == 0 {
-                spot.due = tick + (GUN_AGAIN / DT) as u64;
+                spot.due = tick + self.settings.ticks(crate::settings::K::GunAgain);
             } else if tick >= spot.due {
                 spot.due = 0;
                 if let Err(e) = self.lay_rack_gun(at, kind) {

@@ -78,6 +78,8 @@ impl Game {
             1.0
         };
         let forward = if held { 0.0 } else { gas * v.engine * slow };
+        // its battery (D-74): low, the motor limps
+        let forward = battery::throttle(&v.file, &v.battery, forward, motor);
         // off the gas, the motor's regeneration: the brakes' share that slows it by `REGEN`
         let w = &v.file.wheels;
         let mass = v.file.chassis.mass + v.file.panels.iter().map(|p| p.mass).sum::<f32>();
@@ -88,6 +90,15 @@ impl Game {
             0.0
         };
         let brake = pedal.max(regen);
+        // what the motor gives is drawn from the battery; braking (S or off the gas), it brakes
+        // by `REGEN` and gives some of that back (`battery::REGEN_BACK`)
+        let braking = if brake > 0.0 && gear != 0 && v.engine > 0.0 {
+            REGEN * mass * speed.abs()
+        } else {
+            0.0
+        };
+        let out = battery::motor_power(&v.file, forward, motor);
+        v.battery.tick(out, braking);
         // the wheel eased and lighter at speed, as every car's (D-22)
         let target = input.s.clamp(-1.0, 1.0) / (1.0 + speed.abs() / STEER_FADE);
         let most = DT / STEER_TIME;
@@ -160,18 +171,23 @@ mod tests {
         pose(&g.world, g.vehs[slot].built.chassis).map_or(Vec3::NAN, |p| p.0)
     }
 
-    /// The owner: "no gears, just pure electric power", 0 to 100 km/h in about 4 to 5 s and
-    /// about 180 km/h at the top. From a standstill, W held 60 s: seconds to 100 km/h and the
-    /// speed then; S held from there to a stop: seconds and metres.
+    /// The owner: "no gears, just pure electric power", about 180 km/h at the top; then (D-74)
+    /// "the cyber truck actually might need to accelerate faster 0-60 in 3s?". From a
+    /// standstill on a full battery, W held 60 s: seconds to 60 mph, 100 and 150 km/h, and the
+    /// speed then; S held from 100 km/h to a stop: seconds and metres.
     #[test]
     fn the_cyber_truck_pulls_away_and_stops() {
         let (mut g, slot) = on_the_floor("cyber");
         g.players[0].input.f = 1.0;
         let (mut to100, mut to150, mut most_rpm) = (None, None, 0.0f32);
+        let mut to60mph = None;
         for i in 1..=3600 {
             g.step();
             let kmh = forward(&g, slot) * 3.6;
             most_rpm = most_rpm.max(g.vehs[slot].revs);
+            if to60mph.is_none() && kmh >= MPH60 {
+                to60mph = Some(i as f32 * DT);
+            }
             if to100.is_none() && kmh >= 100.0 {
                 to100 = Some(i as f32 * DT);
             }
@@ -196,12 +212,13 @@ mod tests {
         let metres = (at(&g, slot) - start).with_y(0.0).length();
         let secs = ticks as f32 * DT;
         println!(
-            "CYBER: W from a standstill: 100 km/h in {:.2} s, 150 in {:.2} s, {top:.1} km/h after 60 s (the motor at most {most_rpm:.0} rpm); S from {from:.1} km/h: stopped in {secs:.2} s, {metres:.1} m",
+            "CYBER: W from a standstill: 60 mph in {:.2} s, 100 km/h in {:.2} s, 150 in {:.2} s, {top:.1} km/h after 60 s (the motor at most {most_rpm:.0} rpm); S from {from:.1} km/h: stopped in {secs:.2} s, {metres:.1} m",
+            to60mph.unwrap_or(f32::NAN),
             to100.unwrap_or(f32::NAN),
             to150.unwrap_or(f32::NAN)
         );
-        let t = to100.expect("it reaches 100 km/h");
-        assert!(t > 3.5 && t < 5.0, "0 to 100 km/h in {t} s");
+        let t = to60mph.expect("it reaches 60 mph");
+        assert!(t > 2.8 && t < 3.6, "0 to 60 mph in {t} s");
         assert!(top > 170.0 && top < 190.0, "{top} km/h at the top");
         assert!(
             metres < 60.0 && secs < 5.0,
@@ -459,6 +476,111 @@ mod tests {
             } else {
                 assert!(blew, "rammed at {kmh} km/h it blows, as every car does");
             }
+        }
+    }
+
+    /// 60 mph, km/h.
+    const MPH60: f32 = 96.56;
+
+    /// Its motor's strength (the owner, 2026-11-03: "the cyber truck actually might need to
+    /// accelerate faster 0-60 in 3s?"): from a standstill at full throttle on a floor of its
+    /// own, as the game tunes it, with each torque (N·m at the motor) and power (kW): seconds
+    /// to 60 mph and to 100 km/h, km/h after 40 s, and the most any wheel's rim ran ahead of
+    /// the ground (m/s). Run by hand (D-74).
+    #[test]
+    #[ignore]
+    fn the_cyber_truck_s_motor_options() {
+        // (with `tc`, the throttle eased by a slip controller: the most a driven wheel's rim
+        // runs ahead of the ground over the speed (3 m/s at least) held near its first number,
+        // its second the throttle taken off a unit of slip over it)
+        for (torque, power, tc) in [
+            (1250.0f32, 520.0f32, None),
+            (1250.0, 700.0, None),
+            (1500.0, 650.0, None),
+            (1600.0, 700.0, None),
+            (1800.0, 750.0, None),
+            (2000.0, 800.0, None),
+            (2200.0, 850.0, None),
+            (2500.0, 900.0, None),
+            (1800.0, 750.0, Some((0.08f32, 5.0f32))),
+            (2000.0, 800.0, Some((0.08, 5.0))),
+            (2000.0, 800.0, Some((0.12, 5.0))),
+            (2000.0, 800.0, Some((0.08, 10.0))),
+            (2500.0, 900.0, Some((0.08, 5.0))),
+            (2500.0, 900.0, Some((0.12, 10.0))),
+        ] {
+            let mut file = vehicle::load(&repo_root().join(vehicle::model_path("cyber"))).unwrap();
+            tune(&mut file);
+            file.engine.torque = torque;
+            file.engine.power = power;
+            let mut world = vehicle::new_world(1).unwrap();
+            world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(60.0, 1.0, 1500.0)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(0.0, -1.0, 0.0))
+                        .friction(0.9),
+                )
+                .unwrap();
+            let mut rec = Recorder::new(DT, 0.002);
+            let mut b = vehicle::spawn(
+                &mut world,
+                &mut rec,
+                &file,
+                1,
+                Vec3::new(0.0, 0.0, -1450.0),
+                0.0,
+                false,
+            )
+            .unwrap();
+            let Ride::Car(id) = b.vehicle else {
+                panic!("a car");
+            };
+            let _ = world.vehicle_mut(id).map(|mut c| c.set_gear(1, 1.0));
+            for _ in 0..60 {
+                let _ = world.step(DT);
+            }
+            let (mut t60, mut t100, mut worst) = (f32::NAN, f32::NAN, 0.0f32);
+            for i in 0..2400 {
+                let v = Vec3::from(world.body(b.chassis).unwrap().linear_velocity()).z;
+                let slip = {
+                    let c = world.vehicle(id).unwrap();
+                    (0..4)
+                        .map(|k| {
+                            let w = c.wheel(k).unwrap();
+                            (w.angular_velocity * file.wheels.radius - v) / v.abs().max(3.0)
+                        })
+                        .fold(0.0f32, f32::max)
+                };
+                let forward = tc.map_or(1.0, |(aim, k): (f32, f32)| {
+                    (1.0 - (slip - aim) * k).clamp(0.2, 1.0)
+                });
+                b.set_input(
+                    &mut world,
+                    DriverInput {
+                        forward,
+                        ..DriverInput::default()
+                    },
+                );
+                let _ = world.step(DT);
+                let v = Vec3::from(world.body(b.chassis).unwrap().linear_velocity()).z;
+                let c = world.vehicle(id).unwrap();
+                for k in 0..4 {
+                    let w = c.wheel(k).unwrap();
+                    worst = worst.max(w.angular_velocity * file.wheels.radius - v);
+                }
+                if t60.is_nan() && v * 3.6 >= MPH60 {
+                    t60 = (i + 1) as f32 * DT;
+                }
+                if t100.is_nan() && v * 3.6 >= 100.0 {
+                    t100 = (i + 1) as f32 * DT;
+                }
+            }
+            let v = Vec3::from(world.body(b.chassis).unwrap().linear_velocity()).z;
+            println!(
+                "MOTOR {torque} N·m, {power} kW, slip held {tc:?}: 60 mph in {t60:.2} s, 100 km/h in {t100:.2} s, {:.1} km/h after 40 s, a rim at most {worst:.1} m/s ahead of the ground",
+                v * 3.6
+            );
         }
     }
 
