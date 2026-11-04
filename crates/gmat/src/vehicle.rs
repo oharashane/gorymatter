@@ -1329,6 +1329,24 @@ const RIDER_HANDS: f32 = 0.06;
 /// How fast it makes up a lean it keeps missing (per second), and the most it makes up.
 const RIDER_TRIM: f32 = 1.0;
 const RIDER_TRIM_MOST: f32 = 0.3;
+/// The rider's feet (D-85; the owner: "when you first get on, your feet should keep it up
+/// right instead of instant tipping"). Stopped or at a walk they are on the ground and push
+/// the bike back up against its lean and its falling, as a rider's legs do, at most
+/// `FEET_MOST` N·m and only within `FEET_REACH` (radians) of upright: all of it below
+/// `FEET_DOWN` m/s, less and less to nothing at `FEET_UP`, where they come up. While they are
+/// down its hands turn the bars as the keys ask, as at a walk, not to balance it.
+pub const FEET_DOWN: f32 = 1.0;
+pub const FEET_UP: f32 = 2.0;
+const FEET_STIFF: f32 = 5000.0;
+const FEET_DAMP: f32 = 900.0;
+const FEET_MOST: f32 = 900.0;
+const FEET_REACH: f32 = 0.4;
+
+/// How much of the feet (`FEET_DOWN`, `FEET_UP`) are down at `speed` m/s: 1 to 0.
+pub fn feet_down(speed: f32) -> f32 {
+    ((FEET_UP - speed.abs()) / (FEET_UP - FEET_DOWN)).clamp(0.0, 1.0)
+}
+
 /// An engine that can turn past its redline has its throttle eased shut over this last
 /// share of it (D-47).
 pub const LIMITER_BAND: f32 = 0.03;
@@ -2196,16 +2214,29 @@ impl Built {
         if !lean.is_finite() {
             return;
         }
+        // its feet, stopped or at a walk (D-85): on the ground, pushing it back up
+        let feet = feet_down(speed);
+        if feet > 0.0 && lean.abs() < FEET_REACH {
+            let push =
+                (-(FEET_STIFF * lean + FEET_DAMP * rate) * feet).clamp(-FEET_MOST, FEET_MOST);
+            if let Ok(mut b) = world.body_mut(self.chassis) {
+                let along = Quat::from(b.rotation()) * Vec3::Z;
+                let _ = b.add_torque((along * push).into());
+            }
+        }
         let want = r.wish * r.max_lean;
-        r.trim =
-            (r.trim + RIDER_TRIM * (lean - want) * DT).clamp(-RIDER_TRIM_MOST, RIDER_TRIM_MOST);
+        r.trim = (r.trim + RIDER_TRIM * (lean - want) * DT)
+            .clamp(-RIDER_TRIM_MOST, RIDER_TRIM_MOST)
+            * (1.0 - feet);
         // (the lean rate's weight grows with speed to `RIDER_RATE` at `RIDER_RATE_AT` m/s: at
         // 110 km/h on the old half of it a bike held full over weaved and fell, D-27)
         let damp = RIDER_RATE * (0.5 + 0.5 * (speed.abs() / RIDER_RATE_AT).min(1.0));
         let pull = 9.81 * (lean.tan() + RIDER_LEAN * (lean - want) + damp * rate + r.trim);
         let v = speed.max(1.0);
         let steer = (pull * r.wheelbase / (v * v)).atan();
-        let target = (steer / r.max_steer).clamp(-1.0, 1.0);
+        // (with its feet down its hands steer as the keys ask, as at a walk)
+        let target =
+            (steer / r.max_steer).clamp(-1.0, 1.0) * (1.0 - feet) + r.wish.clamp(-1.0, 1.0) * feet;
         r.bars += (target - r.bars) * (DT / RIDER_HANDS).min(1.0);
         let mut input = self.input;
         input.right = r.bars;
@@ -2849,7 +2880,9 @@ mod tests {
             ("police", [47.22225, 2.293148, 0.4209058, -313.24597]),
             ("jeep", [32.53628, 1.0694882, 0.5733124, -324.10376]),
             ("jeep2", [34.068306, 6.9813743, 0.55993956, -321.84662]),
-            ("motorbike", [74.72274, 36.61647, 0.5129311, -284.28226]),
+            // (D-85: its rider's feet hold it up below 2 m/s, and its hands steer as asked
+            // there; it was [74.72274, 36.61647, 0.5129311, -284.28226])
+            ("motorbike", [74.309814, 36.712856, 0.5123943, -284.42047]),
         ];
         for model in ["sedan", "police", "jeep", "jeep2", "motorbike"] {
             let now = floor_numbers(model);
@@ -3079,8 +3112,12 @@ mod tests {
                 ],
             ),
             (
+                // (D-85: its rider's feet below 2 m/s; it was [20.6705, 31.04745, 149.4679,
+                // 7.758654, 57.926025, 7838.837])
                 "vehicles/motorbike.toml",
-                [20.6705, 31.04745, 149.4679, 7.758654, 57.926025, 7838.837],
+                [
+                    20.68824, 31.045937, 149.54077, 7.8269763, 57.922607, 7838.5415,
+                ],
             ),
         ] {
             let d = drives(path);
