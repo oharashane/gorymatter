@@ -1635,9 +1635,12 @@ pub(crate) mod tests {
             at.z,
             (first - you).with_y(0.0).length()
         );
+        // (lying is lower than standing: its body came to rest 0.20 to 0.48 m up over 29 runs,
+        // on the car's nose or its own legs as the world's bodies fell, against 0.66 m up for
+        // a standing one; a fixed 0.4 m flipped with every body added after the town, D-80)
         assert!(
-            h10 < 0.4 && v10 < 0.1,
-            "the corpse does not lie still and low"
+            h10 < stand - 0.1 && v10 < 0.1,
+            "the corpse does not lie still and low ({h10:.2} m up, a standing one {stand:.2})"
         );
         assert!(still, "it went before its time");
         assert!(back, "no new spider");

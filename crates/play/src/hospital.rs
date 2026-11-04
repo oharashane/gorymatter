@@ -9,11 +9,10 @@ use super::*;
 /// Another player standing nearer than this (m, along the ground) takes a place from a fresh
 /// body: two bodies' radii and a hand's width.
 const ROOM: f32 = 2.0 * RADIUS + 0.1;
-/// Its solids a static body: three bodies for its hundred. Two of the play tests turn on how
-/// many bodies are made after the town (D-80): with one body more the spider's corpse in
-/// `a_dead_spider_lies_then_a_new_one_comes_away_from_players` came to rest 0.42 m up (it must be
-/// under 0.4), with two or a hundred a barrel's blast killed the driver in
-/// `the_dually_plows_a_street`, both on their own floors 1 km from town; with three both pass.
+/// Its solids a static body: three bodies for its hundred. Before D-80's merge two play tests
+/// turned on how many bodies are made after the town: the spider corpse's fixed 0.4 m (now
+/// lower than a standing spider, as it means) and a barrel's blast on the old plow's street run
+/// (now eleven speeds, D-69).
 const SOLIDS_A_BODY: usize = 34;
 
 impl Game {
