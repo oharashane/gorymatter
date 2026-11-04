@@ -4139,6 +4139,7 @@ impl Game {
         let k = self.players.len() - 1;
         self.make_puppet(k);
         self.test_guns(k);
+        self.lanes_news();
         self.send_names();
         self.stats.dirty = true;
         id
@@ -6330,6 +6331,10 @@ impl Game {
                     return;
                 }
                 // the nearest gun in reach you can take (D-66)
+                // a lane's board at the range: its count cleared (D-70)
+                if self.at_lane_post(k, at) {
+                    return;
+                }
                 if self.take_gun(k, at) {
                     return;
                 }
@@ -6941,6 +6946,11 @@ fn serve(listener: TcpListener, cmds: Sender<Cmd>, page: PathBuf) {
     }
 }
 
+/// One request a connection, answered and closed (every reply says `Connection: close`): keep it
+/// so. The router stamps a tailnet peer only onto a connection's first request head and strips a
+/// client's own stamp only from it (D-75); a second request on the same connection would carry
+/// whatever stamp its sender wrote, so serving more than one would open the world's settings to
+/// anyone the tunnels let in.
 fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
     let _ = stream.set_nodelay(true);
     let mut buf = [0u8; 4096];
