@@ -1,0 +1,16 @@
+title: Feedback, and something weird
+nav: Feedback
+order: 86
+summary: Send feedback, or keep the last half minute of the world when something weird happens; from the lab on the tailnet, or from the game's pause screen.
+
+The owner asked for a "submit feedback button" [D-76] and one for "something weird just happened" [D-76], as gmgof had. They are here and on the game's pause screen.
+
+{{lab-reports}}
+
+## How they work
+
+- **Feedback** is a text box. It is kept on the server for the owner, "never shown as markup and never run" [D-76].
+- **Something weird just happened** keeps the last half minute of the world the moment it is pressed: what every page was sent, every event, and where everyone was. Press it straight away; a note can follow. gmgof had one for the same reason: nobody writes a good report while the weird thing is happening.
+- **Who can send**: "From any tailnet device, or a player in the game" [D-76], a few at a time. "Only the owner's own devices read it on the lab; anyone else is told theirs was kept." [D-76] A line sent from outside the tailnet says so: its words are a stranger's.
+
+{{decisions D-76}}

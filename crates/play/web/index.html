@@ -595,7 +595,7 @@ let colorMode = 1;
 let lights = [], grid = null, cityMesh = null, cityBuilt = [], signMeshes = [], crystal = null, crystalAt = null, bakeToken = 0;
 let you = 0, vehicles = [];
 // the build that replaced this one, once told (D-33)
-let newerBuild = null, build = '';
+let newerBuild = null, build = '', restarting = false;
 // each sheet of metal's newest points as sent (D-32), and a count to tell new ones by
 const sheetPts = new Map();
 let sheetSeq = 0;
@@ -2277,6 +2277,13 @@ function connect() {
       scene.fog.density = m.fog;
     } else if (m.t === 'stats') {
       showStats(m.rows);
+    } else if (m.t === 'report') {
+      reported(m);
+    } else if (m.t === 'restart') {
+      // the world restarts (D-76): told, then back once the server answers again
+      restarting = true;
+      $('meta').textContent = 'the world is restarting: back in a moment';
+      flash('The world is restarting: back in a moment'); flashUntil = performance.now() + 6000;
     } else if (m.t === 'objs') {
       for (const id of m.remove) removeObj(id);
       for (const o of m.add) addObj(o);
@@ -2286,7 +2293,12 @@ function connect() {
   };
   ws.onopen = () => sendName();
   ws.onclose = () => {
-    $('meta').textContent = 'disconnected: reload to rejoin';
+    $('meta').textContent = restarting ? 'the world is restarting: back in a moment' : 'disconnected: reload to rejoin';
+    // (a restart: back as soon as the server answers again)
+    if (restarting) {
+      const again = () => fetch('/hub', { cache: 'no-store' }).then((r) => (r.ok ? location.reload() : setTimeout(again, 2000))).catch(() => setTimeout(again, 2000));
+      setTimeout(again, 3000);
+    }
     // (told a newer build was up: this one has stopped, so on to the new one)
     if (newerBuild) setTimeout(() => location.reload(), 1500);
   };
@@ -2791,6 +2803,55 @@ function perfFrame(dt) {
   mark();
   lockEl.firstElementChild.appendChild(box);
   fpsEl.hidden = !gfx.fps;
+})();
+
+// ---------------------------------------------------------------- feedback, and "something weird" (D-76)
+// On the pause screen: feedback, a text box sent to the server for the owner; and "something
+// weird just happened", which has the server keep the last half minute of the world at once
+// (press it straight away), and then takes a note if you have one. Typing here is not playing:
+// the keys stop at the box.
+let reported = () => {};
+(() => {
+  const st = document.createElement('style');
+  st.textContent = '.lock .rep{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px;font-size:17px;color:var(--dim)}'
+    + '.rep button{font:inherit;background:rgba(0,0,0,.45);color:var(--dim);border:1px solid var(--line);padding:1px 8px;cursor:pointer}.rep button:hover{color:#fff;border-color:var(--ice)}'
+    + '.rep .form{flex-basis:100%;display:flex;flex-direction:column;align-items:center;gap:6px}.rep textarea{width:min(420px,80vw);height:84px;font:16px ui-monospace,Menlo,monospace;background:#0b0d14;color:#e8e0cf;border:1px solid var(--line);padding:6px}'
+    + '.rep .said{flex-basis:100%;color:var(--ice);font-size:16px}';
+  document.head.appendChild(st);
+  const box = document.createElement('div'); box.className = 'rep';
+  box.innerHTML = '<button data-r="fb">send feedback</button><button data-r="wd">something weird just happened</button>'
+    + '<div class="form" hidden><textarea maxlength="2000"></textarea><div><button data-r="send">send</button> <button data-r="cancel">cancel</button></div></div><div class="said" hidden></div>';
+  const form = box.querySelector('.form'), ta = box.querySelector('textarea'), said = box.querySelector('.said');
+  let mode = null, weirdId = null;
+  const say = (t) => { said.hidden = false; said.textContent = t; };
+  const open = (m, hint) => { mode = m; form.hidden = false; ta.value = ''; ta.placeholder = hint; ta.focus(); };
+  const send = (o) => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(o)); return true; } say('not connected'); return false; };
+  for (const ev of ['keydown', 'keyup', 'keypress']) ta.addEventListener(ev, (e) => e.stopPropagation());
+  box.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('button'); if (!b) return;
+    const r = b.dataset.r;
+    if (r === 'fb') open('fb', 'what you think of the game');
+    if (r === 'wd') {
+      const me = playersAt().find((q) => q.id === you);
+      const view = { yaw: yaw + kickY, pitch: pitch + kickP, eye: [camera.position.x, camera.position.y, camera.position.z], mode: meMode, slot, fps: $('fps').textContent, scale: gfx.scale,
+        screen: [innerWidth, innerHeight], ratio: devicePixelRatio, build, feet: me ? me.feet : null };
+      if (send({ weird: { view } })) say('keeping the last half minute…');
+    }
+    if (r === 'cancel') { form.hidden = true; mode = null; }
+    if (r === 'send') {
+      const text = ta.value.trim();
+      if (!text) return;
+      if (mode === 'fb' && send({ feedback: text })) say('sending…');
+      if (mode === 'note' && weirdId !== null && send({ weird_note: { id: weirdId, text } })) say('adding your note…');
+      form.hidden = true;
+    }
+  });
+  reported = (m) => {
+    say(m.said || (m.ok ? 'done' : 'not done'));
+    if (m.what === 'weird' && m.ok && m.id != null) { weirdId = m.id; open('note', 'what happened? (not needed)'); }
+  };
+  lockEl.firstElementChild.appendChild(box);
 })();
 
 // ---------------------------------------------------------------- deaths (D-72)

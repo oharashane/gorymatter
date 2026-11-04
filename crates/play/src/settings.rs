@@ -80,8 +80,32 @@ pub(crate) enum K {
     NightSecs,
     ClockRuns,
     Fog,
+    // (D-76: the rest that can apply live, and the ones that take a restart)
+    HordeStart,
+    Aggro,
+    GrabRange,
+    GrabbedPace,
+    RunNear,
+    DeadLies,
+    RemainsMost,
+    AirAccel,
+    GroundAccel,
+    Friction,
+    HopTop,
+    HandMost,
+    Yeet,
+    Fling,
+    Brakes,
+    RamFrom,
+    EngineShots,
+    BarrelShots,
+    GibSpeed,
+    CopAgain,
+    BlastScale,
+    GunAgain,
+    Seed,
 }
-pub(crate) const COUNT: usize = 25;
+pub(crate) const COUNT: usize = 48;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -184,9 +208,9 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "On foot; a gun in hand scales its own pace with it.", "D-66", Now),
     row(K::Run, "run", "Players", "running pace", "m/s", Num, (RUN, 4.0, 16.0, 0.1),
         "With Shift held; a gun in hand scales its own pace with it.", "D-66", Now),
-    row(K::BeamReach, "beam_reach", "Gravity wand", "reach", "m", Num, (BEAM_REACH, 5.0, 40.0, 1.0),
+    row(K::BeamReach, "beam_reach", "Hands and the wand", "reach", "m", Num, (BEAM_REACH, 5.0, 40.0, 1.0),
         "How far the wand takes hold of a thing or latches its line.", "D-50", Now),
-    row(K::BeamForce, "beam_force", "Gravity wand", "strength", "kN", Num, (BEAM_FORCE / 1000.0, 16.0, 30.0, 0.5),
+    row(K::BeamForce, "beam_force", "Hands and the wand", "strength", "kN", Num, (BEAM_FORCE / 1000.0, 16.0, 30.0, 0.5),
         "The most the wand pulls with; over its lift it is what rights a truck. Kept above the lift, which the hold divides by.",
         "D-62", Now),
     row(K::CarTorque, "car_torque", "Vehicles", "engine power", "×", Num, (CAR_TORQUE, 1.0, 3.0, 0.1),
@@ -211,6 +235,54 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "Off, the night stays where it is.", "D-15", Now),
     row(K::Fog, "fog", "World", "fog", "per m", Num, (0.0034, 0.0005, 0.015, 0.0001),
         "How thick the night air is: higher, you see less far.", "D-75", Now),
+    // (D-76)
+    row(K::HordeStart, "horde_start", "Horde", "zombies at the start", "", Int, (6.0, 0.0, 6.0, 1.0),
+        "How many stand in the town when it is made (its six starting places at most); the rest rise.", "D-24", Restart),
+    row(K::Aggro, "aggro", "Horde", "a zombie notices you from", "m", Num, (AGGRO, 10.0, 300.0, 5.0),
+        "How far a town zombie comes after you from (one that climbed out hunts from anywhere).", "D-24", Now),
+    row(K::GrabRange, "grab_range", "Horde", "a zombie grabs from", "m", Num, (GRAB_RANGE, 0.3, 1.5, 0.05),
+        "How near its head must come to you for a zombie to take hold.", "D-28", Now),
+    row(K::GrabbedPace, "grabbed_pace", "Horde", "held, you move at", "×", Num, (GRABBED_PACE, 0.0, 1.0, 0.05),
+        "Your pace while a zombie holds you, as a share of your own.", "D-18", Now),
+    row(K::RunNear, "run_near", "Horde", "a runner charges from", "m", Num, (RUN_NEAR, 3.0, 12.0, 0.5),
+        "How near you a runner breaks into its run (it stops past 14 m).", "D-63", Now),
+    row(K::DeadLies, "dead_lies", "Horde", "the dead lie as zombies for", "s", Num, (DEAD_LIES as f32 / 60.0, 1.0, 120.0, 1.0),
+        "Then they are remains.", "D-24", Now),
+    row(K::RemainsMost, "remains_most", "Horde", "remains kept", "", Int, (REMAINS_MOST as f32, 0.0, 120.0, 1.0),
+        "Past this many, the oldest nobody is near is cleared.", "D-24", Now),
+    row(K::AirAccel, "air_accel", "Players", "air control", "", Num, (AIR_ACCEL, 0.2, 10.0, 0.1),
+        "How much the keys steer you in the air: what bunny hops gain by (Quake's rule).", "D-29", Now),
+    row(K::GroundAccel, "ground_accel", "Players", "on the ground, getting going", "", Num, (GROUND_ACCEL, 3.0, 30.0, 0.5),
+        "How quickly you reach your pace on foot.", "D-26", Now),
+    row(K::Friction, "friction", "Players", "on the ground, stopping", "", Num, (FRICTION, 1.0, 15.0, 0.5),
+        "How quickly you stop on foot when you let go.", "D-26", Now),
+    row(K::HopTop, "hop_top", "Players", "the fastest a hop takes you", "m/s", Num, (HOP_TOP, 10.0, 60.0, 1.0),
+        "The ceiling on what hopping and strafing add.", "D-29", Now),
+    row(K::HandMost, "hand_most", "Hands and the wand", "hands lift up to", "kg", Num, (HAND_MOST, 20.0, 300.0, 5.0),
+        "The heaviest thing your hands pick up.", "D-18", Now),
+    row(K::Yeet, "yeet", "Hands and the wand", "a throw", "m/s", Num, (YEET, 5.0, 40.0, 1.0),
+        "How fast a tap of the right button throws what you hold (a heavy thing slower).", "D-20", Now),
+    row(K::Fling, "fling", "Hands and the wand", "the wand's fling, fully charged", "m/s", Num, (FLING, 10.0, 45.0, 1.0),
+        "How fast the wand throws at a full charge (a heavy thing slower).", "D-28", Now),
+    row(K::Brakes, "brakes", "Vehicles", "brakes", "×", Num, (BRAKES, 1.0, 5.0, 0.1),
+        "The game's multiple of each vehicle file's brakes. For vehicles made after it.", "D-22", New),
+    row(K::RamFrom, "ram_from", "Vehicles", "a ram blows a car up from", "km/h", Num, (RAM_FROM * 3.6, 50.0, 250.0, 5.0),
+        "A car that loses most of a speed over this in an instant blows up, its driver with it.", "D-30", Now),
+    row(K::EngineShots, "engine_shots", "Vehicles", "rounds in a car's nose to blow it", "", Int, (ENGINE_SHOTS as f32, 1.0, 60.0, 1.0),
+        "What it takes to shoot a car's engine up (a rifle round counts as more).", "D-30", Now),
+    row(K::BarrelShots, "barrel_shots", "Rules", "rounds to blow a barrel", "", Int, (BARREL_SHOTS as f32, 1.0, 30.0, 1.0),
+        "What it takes to shoot a fire barrel up.", "D-30", Now),
+    row(K::GibSpeed, "gib_speed", "Vehicles", "a car gibs a zombie from", "km/h", Num, (GIB_SPEED * 3.6, 10.0, 120.0, 5.0),
+        "A vehicle part meeting a zombie this fast takes it apart.", "D-21", Now),
+    row(K::CopAgain, "cop_again", "Vehicles", "a wrecked police car is replaced after", "s", Num, (COP_AGAIN as f32 / 60.0, 5.0, 300.0, 5.0),
+        "Left wrecked and empty this long, a new one stands in the middle of town.", "D-31", Now),
+    row(K::BlastScale, "blast_scale", "Rules", "blasts reach", "×", Num, (1.0, 0.25, 2.0, 0.05),
+        "A multiple of every blast's reach: a barrel's, a car's.", "D-30", Now),
+    row(K::GunAgain, "gun_again", "Rules", "a pistol lies on the circle again after", "s", Num, (GUN_AGAIN, 2.0, 300.0, 1.0),
+        "After the spell circle's pistol is taken (and the range's rack's guns).", "D-29", Now),
+    row(K::Seed, "seed", "World", "the town's seed", "", Int, (1987.0, 1.0, 16_000_000.0, 1.0),
+        "The town is made from this number: another number, another town (--seed, when the server is started with it, wins).",
+        "D-16", Restart),
 ];
 
 /// One value of each setting, in `K`'s order.
@@ -280,12 +352,41 @@ pub(crate) struct Foot {
     pub(crate) jump: f32,
     pub(crate) gravity: f32,
     pub(crate) reach: f32,
+    pub(crate) grabbed: f32,
+    pub(crate) ground_accel: f32,
+    pub(crate) air_accel: f32,
+    pub(crate) friction: f32,
+    pub(crate) hop_top: f32,
 }
 
-/// A page's read (no change) or change, and where the settings go back to it.
+/// What a lab page or a player asks of the game loop, and where its answer goes.
 pub(crate) struct Ask {
-    pub(crate) change: Option<Change>,
+    pub(crate) req: Req,
     pub(crate) reply: Sender<Value>,
+}
+
+/// What can be asked (D-75, D-76).
+pub(crate) enum Req {
+    /// The settings, and a change to them.
+    Settings(Option<Change>),
+    /// What the game counts, and the server's health.
+    Stats,
+    /// The world restarted (the owner's).
+    Restart,
+    Feedback {
+        from: report::By,
+        text: String,
+    },
+    Weird {
+        from: report::By,
+        note: String,
+        view: Value,
+    },
+    WeirdNote {
+        from: report::By,
+        id: u64,
+        text: String,
+    },
 }
 
 /// A change a page asks for.
@@ -427,6 +528,11 @@ impl Live {
             jump: self.get(K::Jump),
             gravity: self.get(K::Gravity),
             reach: self.get(K::BeamReach),
+            grabbed: self.get(K::GrabbedPace),
+            ground_accel: self.get(K::GroundAccel),
+            air_accel: self.get(K::AirAccel),
+            friction: self.get(K::Friction),
+            hop_top: self.get(K::HopTop),
         }
     }
 
@@ -633,6 +739,9 @@ impl Game {
         if !self.settings.horde_scripted {
             self.horde = self.settings.n(K::Horde) as usize;
         }
+        if before.0[K::RunNear as usize] != self.settings.get(K::RunNear) {
+            self.run_near = self.settings.get(K::RunNear);
+        }
         let sky = [K::NightSecs, K::ClockRuns, K::Fog];
         if sky
             .iter()
@@ -780,6 +889,8 @@ pub(crate) mod why {
     pub(crate) const NOT_PAGE: &str = "A change must come from the settings page itself.";
     pub(crate) const MAY: &str =
         "You may change these: this device is on the tailnet, signed in as the server's owner.";
+    pub(crate) const OWNERS: &str =
+        "What was sent is for the owner's own devices to read; yours was kept.";
 }
 
 /// The host a request was addressed to, without its port, lower case, no trailing dot.
@@ -796,9 +907,17 @@ fn host_of(h: &str) -> String {
     h.trim_end_matches('.').to_string()
 }
 
-/// Whether this request may change the settings (`write`: whether it is a change, which must
-/// also come from the page itself); why not.
-pub(crate) fn may(head: &Head, write: bool, t: &dyn Tailnet) -> Result<(), &'static str> {
+/// Whose device a request came from, on the tailnet: the owner's (signed in as this machine's
+/// user) or another's; its address (for a sender's rate, in memory, never written down).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Who {
+    Owner,
+    Peer,
+}
+
+/// Who sent this request, if it came through the router's tailnet listener from a tailnet
+/// device other than this machine, at this machine's own tailnet name or address; why not.
+pub(crate) fn who(head: &Head, t: &dyn Tailnet) -> Result<(Who, IpAddr), &'static str> {
     let Some(peer) = head.stamped() else {
         return Err(why::NOT_TAILNET);
     };
@@ -808,36 +927,65 @@ pub(crate) fn may(head: &Head, write: bool, t: &dyn Tailnet) -> Result<(), &'sta
     if me.ips.contains(&peer) {
         return Err(why::THIS_MACHINE);
     }
-    match t.user_of(peer) {
-        None => return Err(why::UNKNOWN),
-        Some(u) if u != me.user => return Err(why::OTHER_USER),
-        Some(_) => {}
-    }
+    let Some(user) = t.user_of(peer) else {
+        return Err(why::UNKNOWN);
+    };
     let host = head.header("host").map(host_of).unwrap_or_default();
     let ours = me.ips.iter().any(|ip| ip.to_string() == host)
         || me.names.iter().any(|n| n.to_ascii_lowercase() == host);
     if !ours {
         return Err(why::NOT_OURS);
     }
-    if write {
-        let from_page = head.header(WRITE) == Some("1")
-            && head
-                .header("content-type")
-                .is_some_and(|c| c.to_ascii_lowercase().starts_with("application/json"));
-        // (an origin is the page's own: scheme, then the very host and port it was sent to)
-        let origin_ok = match head.header("origin") {
-            None => true,
-            Some(o) => o.split_once("://").is_some_and(|(_, rest)| {
-                let at = rest.split('/').next().unwrap_or("");
-                head.header("host")
-                    .is_some_and(|h| at.eq_ignore_ascii_case(h))
-            }),
-        };
-        if !(from_page && origin_ok) {
-            return Err(why::NOT_PAGE);
-        }
+    Ok((
+        if user == me.user {
+            Who::Owner
+        } else {
+            Who::Peer
+        },
+        peer,
+    ))
+}
+
+/// Whether a write came from the lab's own page: its header, JSON, and no other site's origin.
+fn from_page(head: &Head) -> bool {
+    let page = head.header(WRITE) == Some("1")
+        && head
+            .header("content-type")
+            .is_some_and(|c| c.to_ascii_lowercase().starts_with("application/json"));
+    // (an origin is the page's own: scheme, then the very host and port it was sent to)
+    let origin_ok = match head.header("origin") {
+        None => true,
+        Some(o) => o.split_once("://").is_some_and(|(_, rest)| {
+            let at = rest.split('/').next().unwrap_or("");
+            head.header("host")
+                .is_some_and(|h| at.eq_ignore_ascii_case(h))
+        }),
+    };
+    page && origin_ok
+}
+
+/// Whether this request may change the settings, restart the world or read what was sent
+/// (`write`: whether it is a change, which must also come from the page itself): the owner's
+/// own tailnet devices only; why not.
+pub(crate) fn may(head: &Head, write: bool, t: &dyn Tailnet) -> Result<(), &'static str> {
+    match who(head, t)? {
+        (Who::Owner, _) if !write || from_page(head) => Ok(()),
+        (Who::Owner, _) => Err(why::NOT_PAGE),
+        (Who::Peer, _) => Err(why::OTHER_USER),
     }
-    Ok(())
+}
+
+/// Whether this request may send feedback or keep something weird from the lab: any tailnet
+/// device but this machine, from the page itself; who, or why not.
+pub(crate) fn may_report(head: &Head, t: &dyn Tailnet) -> Result<report::By, &'static str> {
+    let (w, ip) = who(head, t)?;
+    if !from_page(head) {
+        return Err(why::NOT_PAGE);
+    }
+    Ok(report::By::Lab {
+        owner: w == Who::Owner,
+        key: ip.to_string(),
+    })
 }
 
 /// Tailscale's CLI, its answers kept a while (this machine's a minute, a peer's five).
@@ -946,8 +1094,19 @@ impl Tailnet for Cli {
 pub(crate) fn is_route(head_lower: &str) -> bool {
     let path = head_lower.split_whitespace().nth(1).unwrap_or("");
     let path = path.split('?').next().unwrap_or("");
-    path == "/lab/settings.json" || path == "/lab/settings"
+    ROUTES.contains(&path)
 }
+
+/// The lab's requests to the game (D-75, D-76).
+const ROUTES: [&str; 7] = [
+    "/lab/settings.json",
+    "/lab/settings",
+    "/lab/stats.json",
+    "/lab/restart",
+    "/lab/feedback",
+    "/lab/weird",
+    "/lab/reports.json",
+];
 
 /// A change as the page sends it: `{"set": {"jump": 8}}`, `{"reset": ["jump"]}`,
 /// `{"reset": "all"}`, `{"night": 0.3}`, `{"do": "respawn-lot"}`.
@@ -1021,20 +1180,45 @@ pub(crate) fn answer(mut stream: TcpStream, cmds: &Sender<Cmd>, t: &dyn Tailnet)
             Ok(n) => buf.extend_from_slice(&chunk[..n]),
         }
     };
-    let ask = |change: Option<Change>| -> Option<Value> {
+    let ask = |req: Req| -> Option<Value> {
         let (reply, rx) = mpsc::channel();
-        cmds.send(Cmd::Settings(Ask { change, reply })).ok()?;
+        cmds.send(Cmd::Settings(Ask { req, reply })).ok()?;
         rx.recv_timeout(Duration::from_secs(5)).ok()
+    };
+    // the body of a POST, read whole (at most `BODY_MOST`)
+    let mut body = |stream: &mut TcpStream| -> Option<Vec<u8>> {
+        let len = head.content_length();
+        if len > BODY_MOST {
+            return None;
+        }
+        while buf.len() < head.body_at + len {
+            match stream.read(&mut chunk) {
+                Ok(0) | Err(_) => return None,
+                Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            }
+        }
+        Some(buf[head.body_at..head.body_at + len].to_vec())
+    };
+    let gone = json!({"error": "the game did not answer"});
+    let refused = |stream: &mut TcpStream, w: &str| {
+        println!("play: lab: refused ({})", w.split(':').next().unwrap_or(w));
+        respond(
+            stream,
+            "403 Forbidden",
+            &json!({"may_change": false, "ok": false, "why": w}),
+        );
+    };
+    // a report's answer: 200 when it was kept, 429 when it was not (too soon, too many)
+    let told = |stream: &mut TcpStream, v: Option<Value>| match v {
+        Some(v) if v["ok"] == true => respond(stream, "200 OK", &v),
+        Some(v) => respond(stream, "429 Too Many Requests", &v),
+        None => respond(stream, "503 Service Unavailable", &gone),
     };
     match (head.method.as_str(), head.path.as_str()) {
         ("GET", "/lab/settings.json") => {
             let verdict = may(&head, false, t);
-            let Some(mut v) = ask(None) else {
-                return respond(
-                    &mut stream,
-                    "503 Service Unavailable",
-                    &json!({"error": "the game did not answer"}),
-                );
+            let Some(mut v) = ask(Req::Settings(None)) else {
+                return respond(&mut stream, "503 Service Unavailable", &gone);
             };
             v["may_change"] = json!(verdict.is_ok());
             v["why"] = json!(verdict.err().unwrap_or(why::MAY));
@@ -1042,49 +1226,90 @@ pub(crate) fn answer(mut stream: TcpStream, cmds: &Sender<Cmd>, t: &dyn Tailnet)
         }
         ("POST", "/lab/settings") => {
             if let Err(w) = may(&head, true, t) {
-                println!(
-                    "play: settings: a change refused ({})",
-                    w.split(':').next().unwrap_or(w)
-                );
-                return respond(
-                    &mut stream,
-                    "403 Forbidden",
-                    &json!({"may_change": false, "why": w}),
-                );
+                return refused(&mut stream, w);
             }
-            let len = head.content_length();
-            if len > BODY_MOST {
+            let Some(b) = body(&mut stream) else {
                 return respond(
                     &mut stream,
                     "413 Payload Too Large",
                     &json!({"error": "too long"}),
                 );
-            }
-            while buf.len() < head.body_at + len {
-                match stream.read(&mut chunk) {
-                    Ok(0) | Err(_) => return,
-                    Ok(n) => buf.extend_from_slice(&chunk[..n]),
-                }
-            }
-            let change = match change_of(&buf[head.body_at..head.body_at + len]) {
+            };
+            let change = match change_of(&b) {
                 Ok(c) => c,
                 Err(e) => return respond(&mut stream, "400 Bad Request", &json!({"error": e})),
             };
-            let Some(mut v) = ask(Some(change)) else {
-                return respond(
-                    &mut stream,
-                    "503 Service Unavailable",
-                    &json!({"error": "the game did not answer"}),
-                );
+            let Some(mut v) = ask(Req::Settings(Some(change))) else {
+                return respond(&mut stream, "503 Service Unavailable", &gone);
             };
             v["may_change"] = json!(true);
             v["why"] = json!(why::MAY);
             respond(&mut stream, "200 OK", &v);
         }
+        ("GET", "/lab/stats.json") => match ask(Req::Stats) {
+            Some(v) => respond(&mut stream, "200 OK", &v),
+            None => respond(&mut stream, "503 Service Unavailable", &gone),
+        },
+        ("POST", "/lab/restart") => {
+            if let Err(w) = may(&head, true, t) {
+                return refused(&mut stream, w);
+            }
+            match ask(Req::Restart) {
+                Some(v) if v["ok"] == true => respond(&mut stream, "200 OK", &v),
+                Some(v) => respond(&mut stream, "409 Conflict", &v),
+                None => respond(&mut stream, "503 Service Unavailable", &gone),
+            }
+        }
+        ("POST", "/lab/feedback") | ("POST", "/lab/weird") => {
+            let from = match may_report(&head, t) {
+                Ok(f) => f,
+                Err(w) => return refused(&mut stream, w),
+            };
+            let Some(b) = body(&mut stream) else {
+                return respond(
+                    &mut stream,
+                    "413 Payload Too Large",
+                    &json!({"error": "too long"}),
+                );
+            };
+            let Ok(v) = serde_json::from_slice::<Value>(&b) else {
+                return respond(
+                    &mut stream,
+                    "400 Bad Request",
+                    &json!({"error": "not JSON"}),
+                );
+            };
+            let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+            let req = if head.path == "/lab/feedback" {
+                Req::Feedback {
+                    from,
+                    text: text("text"),
+                }
+            } else {
+                Req::Weird {
+                    from,
+                    note: text("note"),
+                    view: v.get("view").cloned().unwrap_or(Value::Null),
+                }
+            };
+            told(&mut stream, ask(req));
+        }
+        ("GET", "/lab/reports.json") => match may(&head, false, t) {
+            Ok(()) => respond(
+                &mut stream,
+                "200 OK",
+                &report::lists(report::dir_from_env().as_deref()),
+            ),
+            Err(_) => respond(
+                &mut stream,
+                "403 Forbidden",
+                &json!({"ok": false, "why": why::OWNERS}),
+            ),
+        },
         _ => respond(
             &mut stream,
             "405 Method Not Allowed",
-            &json!({"error": "GET /lab/settings.json or POST /lab/settings"}),
+            &json!({"error": "not a request the lab makes"}),
         ),
     }
 }
@@ -1407,12 +1632,27 @@ mod tests {
         std::thread::spawn(move || {
             let mut live = Live::default();
             while let Ok(cmd) = rx.recv() {
-                if let Cmd::Settings(Ask { change, reply }) = cmd {
-                    if let Some(c) = change {
-                        live.change(&c).unwrap();
+                let Cmd::Settings(Ask { req, reply }) = cmd else {
+                    continue;
+                };
+                let v = match req {
+                    Req::Settings(change) => {
+                        if let Some(c) = change {
+                            live.change(&c).unwrap();
+                        }
+                        live.view()
                     }
-                    let _ = reply.send(live.view());
-                }
+                    // (who sent it, as the game would be told)
+                    Req::Feedback { from, .. } | Req::Weird { from, .. } => match from {
+                        report::By::Lab { owner, .. } => {
+                            json!({"ok": true, "said": format!("owner: {owner}")})
+                        }
+                        report::By::Game { .. } => json!({"ok": true, "said": "a player"}),
+                    },
+                    Req::Restart => json!({"ok": true, "said": "restarting"}),
+                    _ => json!({}),
+                };
+                let _ = reply.send(v);
             }
         });
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1479,5 +1719,51 @@ mod tests {
         let mut out = String::new();
         s.read_to_string(&mut out).unwrap();
         assert!(out.starts_with("HTTP/1.1 200"), "{out}");
+        // D-76: feedback and "something weird" from any tailnet device (from the page); the
+        // restart and what was sent, the owner's alone; the stats, anyone's
+        let to = |path: &str, extra: &str, body: &str| {
+            format!(
+                "POST {path} HTTP/1.1\r\nHost: box:8090\r\n{extra}Content-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+        };
+        let page = "Content-Type: application/json\r\nX-Gorymatter-Settings: 1\r\n";
+        let theirs = format!("{page}{STAMP}: {THEIRS}\r\n");
+        let mine = format!("{page}{STAMP}: {MINE}\r\n");
+        let (st, v) = send(to("/lab/feedback", &theirs, r#"{"text": "hello"}"#));
+        assert!(
+            st.contains("200") && v["said"].as_str().unwrap().contains("owner: false"),
+            "{st} {v}"
+        );
+        let (st, v) = send(to("/lab/weird", &theirs, r#"{"note": "odd"}"#));
+        assert!(st.contains("200"), "{st} {v}");
+        let (st, v) = send(to("/lab/feedback", page, r#"{"text": "from outside"}"#));
+        assert!(
+            st.contains("403") && v["why"] == why::NOT_TAILNET,
+            "{st} {v}"
+        );
+        let bare = format!("Content-Type: application/json\r\n{STAMP}: {THEIRS}\r\n");
+        let (st, v) = send(to("/lab/feedback", &bare, r#"{"text": "no page header"}"#));
+        assert!(st.contains("403") && v["why"] == why::NOT_PAGE, "{st} {v}");
+        let (st, v) = send(to("/lab/restart", &theirs, "{}"));
+        assert!(
+            st.contains("403") && v["why"] == why::OTHER_USER,
+            "{st} {v}"
+        );
+        let (st, _) = send(to("/lab/restart", page, "{}"));
+        assert!(st.contains("403"), "{st}");
+        let (st, v) = send(to("/lab/restart", &mine, "{}"));
+        assert!(st.contains("200"), "{st} {v}");
+        let get = |path: &str, extra: &str| {
+            format!("GET {path} HTTP/1.1\r\nHost: box:8090\r\n{extra}\r\n")
+        };
+        let (st, v) = send(get("/lab/reports.json", &format!("{STAMP}: {THEIRS}\r\n")));
+        assert!(st.contains("403") && v["why"] == why::OWNERS, "{st} {v}");
+        let (st, _) = send(get("/lab/reports.json", ""));
+        assert!(st.contains("403"), "{st}");
+        let (st, _) = send(get("/lab/reports.json", &format!("{STAMP}: {MINE}\r\n")));
+        assert!(st.contains("200"), "{st}");
+        let (st, _) = send(get("/lab/stats.json", ""));
+        assert!(st.contains("200"), "{st}");
     }
 }

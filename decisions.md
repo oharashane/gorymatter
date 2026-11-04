@@ -3937,3 +3937,75 @@ while it runs, shown and changed on the wiki's settings page.
   itself should be trusted after all (only if no tunnel can reach the tailnet listener).
 - **Not yet**: a setting that remakes the town (its seed, the shops); the spider's light, webs
   and climbing (D-48); per-player settings.
+
+## D-76 — The lab: every setting that can apply live and those worth a restart; the game's stats; restart the world; feedback and "something weird just happened" (2026-11-03)
+
+The owner: "lab settings should be basically everything that can apply live, and some things that
+require a restart", and "i'm very interested in the lab ui showing stats in the game, what ever it
+can record, also needs a restart world button, and submit feedback button and a "something weird
+just happened" button (gmgof had those)".
+
+- **Settings: 48 now** (D-75's 25 and 23 more, `crates/play/src/settings.rs`, each with its
+  default, its range, what it does, its decision, and when it takes hold). Live: a town zombie
+  notices you from (80 m), grabs from (0.75 m), held you move at (0.35 of your pace), a runner
+  charges from (8 m, below its 14 m stop), the dead lie as zombies for (10 s), remains kept (30);
+  air control (1.0), getting going and stopping on foot (10, 6), the fastest a hop takes you
+  (24 m/s); hands lift up to (80 kg), a throw (20 m/s), the wand's fling fully charged (30 m/s);
+  a ram blows a car up from (100 km/h), rounds in a car's nose to blow it (12), a car gibs a
+  zombie from (30 km/h), a wrecked police car is replaced after (10 s); rounds to blow a barrel
+  (6), blasts' reach (a multiple of every blast's, 1), a pistol on the circle again after (20 s,
+  and the range's rack). For new things: brakes (2.5 times each vehicle file's). After a
+  restart: the town's seed (1987; `--seed` wins), zombies at the start (6, its six places). The
+  horde's refill target (D-75's "zombies to keep") no longer sets how many stand at the start.
+  Left out, and why: Jolt's iterations, the motors, the joint ranges and the learned policies
+  (the bodies' stability was measured on them, D-09, D-48); the vehicle files' own numbers
+  (they are data: a file each, edited as text); the welds, crush mounts and posts' ratings
+  (built with the world and tuned against its crash tests); the beam cars' solver (D-39);
+  the wand's lift (its strength is held over it, D-62); the guns' feel (D-70 changed it today);
+  the network's numbers and the sounds (the page's); risers hunting from anywhere (D-24).
+- **Stats** (`/lab/stats.json`, the wiki's Stats page): what `stats.rs` lists, `boards` (a table
+  each: the death board, D-72) and `counters` (a label and a number), drawn as they come, so a
+  count added there shows on the page with nothing changed on it; and the server's health: a
+  step's time, players, the snapshots' rate, time up, build, seed, zombies standing, spiders
+  alive, vehicles, things in the world, and the ring below with its cost. The page asks again
+  every 5 s while it is open. Anyone may read it: it shows what the game shows its players.
+- **Restart the world** (`POST /lab/restart`, the settings page, asked twice): the owner's own
+  tailnet devices only, as a settings change (D-75). Everyone in the game is told, and 2 s later
+  the process ends with code 75; the release's service, which restarts it on any such end, starts
+  it again (D-33), so the settings marked after a restart take hold; the page reloads once the
+  server answers. A server the service did not start is not stopped (it would not come back);
+  the answer says so.
+- **Feedback** (the game's pause screen, the wiki's Feedback page): a text box, kept as a line of
+  `feedback.jsonl` in the state folder with when, the build, the name, and where it came from
+  ("the game" or "the lab", over the tailnet or not); at most 2,000 characters, control
+  characters out, never shown as markup and never run. From any tailnet device, or a player in
+  the game; one a sender every 20 s, 60 an hour in all, the file stops at 5 MB. Only the owner's
+  own devices read it on the lab; anyone else is told theirs was kept. gmgof's D-96 found its
+  feedback was also a way for strangers' words into an assistant's reading: a line from outside
+  the tailnet says so, and whoever reads them should weigh it as a stranger's.
+- **Something weird just happened** (the pause screen, the Feedback page): while anyone plays the
+  server keeps a ring of what it sends the pages, each round's snapshot of what moved and its
+  objects message with the events, a whole snapshot every 5 s, and once a second where everyone
+  is (players, zombies, spiders, vehicles). Pressed, it keeps the last 30 s at once: `weird-N.bin`
+  (the frames, from a whole snapshot on, as the page decodes them) and `weird-N.json` (who,
+  when, the build, the seed, the settings changed, the reporter's view from their page and the
+  server, every event, where everyone was each second); a note can follow from whoever pressed
+  it. From the same senders as feedback; one a sender a minute, 10 an hour in all, the newest 40
+  kept. Written off the game's thread.
+- **Measured.** The ring (`report::tests`: the whole town, one player, 40 s of the main loop's
+  rounds): 4.48 MB for the last 30.0 s (966 frames), 7.0 µs a tick to keep; written down, a
+  30 s report with 30 events. On a test server of this build (127.0.0.1:8099, a machine shared
+  with other builds: a step took 18 to 27 ms there) with a headless player in it: the stats page
+  showed the ring at 2.8 and 3.1 MB and 3.7 and 3.5 µs a tick; the pause screen's feedback was
+  kept ("Thanks: kept for the owner."), its weird report kept 16 s (2,559 kB of frames, 57 kB of
+  the rest, 21 events) and took a note; no address in the log or the files. From this machine,
+  the restart, feedback, a weird report and the list of what was sent were each refused with
+  their reason, as was feedback with a forged stamp of an address Tailscale does not know. The
+  wire tests: feedback and a weird report from another user's tailnet device kept; the restart
+  and the list refused to it and kept for the owner's; feedback without the page's header, or
+  from outside the tailnet, refused. A restart told the player and fell due 2 s on. The real
+  process ending under the service was not tried here (no service is started by hand).
+- **For the owner to feel**: which settings matter; whether the kids should send feedback from
+  outside the tailnet (they can now, marked); whether 30 s is the right window.
+- **Not yet**: playing a weird report back on the lab (its frames are the page's own format);
+  the other counters (`stats.rs`, another change).
