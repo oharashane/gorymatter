@@ -27,6 +27,7 @@ fn numbers(model: &str) -> Numbers {
     let (mut wait, mut to_100, mut top) = (0u32, f32::NAN, 0.0f32);
     for t in 1..=3600 {
         g.step();
+        g.players[0].input.f = 1.0;
         let d = read(&g);
         if to_100.is_nan() && d.speed * 3.6 >= 100.0 {
             to_100 = t as f32 * DT;
@@ -37,6 +38,8 @@ fn numbers(model: &str) -> Numbers {
         }
         wait = wait.saturating_sub(1);
         if d.road > 0.9 * redline && d.gear < top_gear && wait == 0 {
+            // (off the gas for the shift, D-85)
+            g.players[0].input.f = 0.0;
             g.players[0].input.ups += 1;
             wait = 30;
         }
@@ -47,12 +50,15 @@ fn numbers(model: &str) -> Numbers {
     let mut wait = 0u32;
     for _ in 0..3600 {
         g.step();
+        g.players[0].input.f = 1.0;
         let d = read(&g);
         if d.speed * 3.6 >= 100.0 {
             break;
         }
         wait = wait.saturating_sub(1);
         if d.road > 0.9 * redline && d.gear < top_gear && wait == 0 {
+            // (off the gas for the shift, D-85)
+            g.players[0].input.f = 0.0;
             g.players[0].input.ups += 1;
             wait = 30;
         }
@@ -432,6 +438,8 @@ fn plow(
             / std::f32::consts::TAU;
         wait = wait.saturating_sub(1);
         if v.gear >= 1 && road > 0.9 * redline && wait == 0 {
+            // (off the gas for the shift, D-85)
+            g.players[0].input.f = 0.0;
             g.players[0].input.ups += 1;
             wait = 30;
         }
@@ -1277,6 +1285,7 @@ fn dually_pull() {
         let (mut one, mut push, mut top) = (f32::NAN, f32::NAN, 0.0f32);
         for t in 1..=3600 {
             g.step();
+            g.players[0].input.f = 1.0;
             let v = &g.vehs[slot];
             let (speed, _) = speed_and_rpm(&g, slot);
             let kmh = speed * 3.6;
@@ -1312,6 +1321,8 @@ fn dually_pull() {
                 / std::f32::consts::TAU;
             wait = wait.saturating_sub(1);
             if road > 0.9 * redline && v.gear < top_gear && wait == 0 {
+                // (off the gas for the shift, D-85)
+                g.players[0].input.f = 0.0;
                 g.players[0].input.ups += 1;
                 wait = 30;
             }
@@ -1341,6 +1352,7 @@ fn dually_flat_out() {
     let mut wait = 0u32;
     for t in 1..=2400 {
         g.step();
+        g.players[0].input.f = 1.0;
         let v = &g.vehs[slot];
         let (speed, _) = speed_and_rpm(&g, slot);
         let road = v.file.gearbox.ratios[(v.gear.max(1) - 1) as usize]
@@ -1351,6 +1363,8 @@ fn dually_flat_out() {
             / std::f32::consts::TAU;
         wait = wait.saturating_sub(1);
         if road > 0.9 * redline && v.gear < top && wait == 0 {
+            // (off the gas for the shift, D-85)
+            g.players[0].input.f = 0.0;
             g.players[0].input.ups += 1;
             wait = 30;
         }

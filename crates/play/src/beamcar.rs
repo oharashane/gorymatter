@@ -449,10 +449,17 @@ impl Game {
         let was = c.body.gear;
         let top = c.body.drive.ratios.len() as i32;
         let redline = c.body.drive.redline;
-        // (a gear down goes in whatever the revs, D-47, as in the other cars)
-        let gear = paddle(&mut c.want, was, ups, downs, top, -1, |n| {
-            n >= 0 || speed.abs() < REVERSE_BELOW
-        });
+        // (a gear down goes in whatever the revs, D-47, as in the other cars; and only off the
+        // gas, or it grinds and stays, D-85)
+        let grind = (ups > 0 || downs > 0) && throttle > 0.0;
+        let gear = if grind {
+            c.want = was;
+            was
+        } else {
+            paddle(&mut c.want, was, ups, downs, top, -1, |n| {
+                n >= 0 || speed.abs() < REVERSE_BELOW
+            })
+        };
         c.body.set_gear(gear);
         let reverse = gear < 0;
         // the engine's speed in the gear it is in now (it turns with the wheels, past its
@@ -469,7 +476,12 @@ impl Game {
         // the engine's own drag with the gas shut (or cut, past the redline), more the faster
         // it turns, times the gear's ratio: braking all four wheels evenly, as the other cars'
         // does (D-26; the owner, 2026-11-02: a gear down "should basically engine brake")
-        let brake = if gear != 0 && (throttle == 0.0 || rpm > redline) && speed.abs() > 1.0 {
+        // (and stopped, while its driven wheels still turn the engine over: spinning in the air
+        // or torn loose, nothing else slowed them, and the needle stayed on the red line, D-85)
+        let brake = if gear != 0
+            && (throttle == 0.0 || rpm > redline)
+            && (speed.abs() > 1.0 || rpm > crate::ENGINE_FREE * c.body.drive.idle)
+        {
             let d = &c.body.drive;
             let drag = ENGINE_DRAG * d.torque * rpm / redline;
             brake.max((drag * c.body.ratio_of(gear).abs() / (4.0 * d.brake)).min(1.0))
@@ -500,6 +512,11 @@ impl Game {
                 at,
                 json!({"by": id, "gear": gear, "up": gear > was}),
             );
+        }
+        if grind {
+            let at = self.beams[car].body.frame().0;
+            let id = self.players[k].id;
+            self.event("grind", at, json!({"by": id}));
         }
         if blown {
             self.blow_up_beam(k, car);

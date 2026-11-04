@@ -5188,3 +5188,111 @@ and D-83's blade by its speed.
 - **For the owner to feel**: ten seconds to the hospital; the lobby as a refuge from a bite;
   whether the abdomen is the chest and the hips the legs; the shotgun's close shot no longer
   taking a zombie apart.
+
+## D-85 — Driving feel: the rider's feet hold the bike up at rest, it answers its steering sooner, a gear changes only off the gas, a spinning engine slows when let go (2026-11-04)
+
+The owner's playtest: "when you first get on, your feet should keep it up right instead of
+instant tipping"; "i also feel like the steering adjustment is too delayed? i want it to feel
+real but i haven't driven a motorcycle that much or recently"; "i don't really want to add a
+clutch key, but i think you need to be off the gas at least to change gears, or you get a crunch
+sound and no gear change. rpm doesn't have to be low, but at least off of the W key to switch";
+and "when i damage the jeep4 sometimes the rpm gets pegged to max, not sure if that is fixable?"
+
+- **How it was measured** (play's `tests/driving.rs`: the measures `bike_feel`,
+  `jeep4_needle_after` and `car_needle_after`, and four tests). The motorbike on a floor of its
+  own, got on at rest; its lean, yaw rate and heading read each tick.
+- **The rider's feet.** Got on at rest and left alone it stood (a bike stood up exactly level
+  balances), but anything tipped it: pushed sideways at the rider's shoulder half a second in,
+  10 N·s, it was down at 1.50 s; 30 N·s, at 1.27 s; the steering held at 0.3 of its travel, as a
+  mouse off its middle gives, at 1.32 s. Now the rider has feet (`gmat::vehicle`, part of
+  `Built::ride`): stopped or at a walk they are on the ground and push the bike back up against
+  its lean and its falling, as a rider's legs do, 900 N·m at the most and only within 0.4 rad of
+  upright, all of it below 1 m/s, less and less to nothing at 2 m/s, where they come up; while
+  they are down the rider's hands turn the bars as the keys ask, as at a walk, not to balance it.
+  The same three: stood all 10 s each, leaning 0.1° at the most. Pulling away with W held, its
+  feet came up at 7.4 km/h and it leaned 0.1° at the most in the first 4 s. A riderless bike has
+  no feet: nudged, it still falls (gmat's `bike-parked-falls-over`). gmat's
+  `the_files_drive_as_they_did` keeps the motorbike's numbers since: 4 s of W from rest 74.72 →
+  74.31 km/h, 1.5 s braked from there 36.62 → 36.71 km/h.
+- **The steering's delay.** The keys' lean came in at 0.7 of a whole lean a second (D-27), so a
+  quarter second's press asked the rider for 0.18 of it; the rider's hands follow in 0.06 s and
+  Jolt steers the front wheel where the bars are (its lean controller off, D-14). Now 3 a second
+  (`BIKE_LEAN_RATE`). D held from straight, before → after:
+
+  | | lean 5° | lean 20° | turning at 10 deg/s | at 30 deg/s | a 0.25 s tap: turned by 2 s |
+  |---|---|---|---|---|---|
+  | 30 km/h | 0.50 → 0.27 s | 1.00 → 0.48 s | 0.87 → 0.48 s | 1.25 → 0.63 s | 0.7° → 9.3° |
+  | 60 km/h | 0.53 → 0.28 s | 1.05 → 0.52 s | 1.05 → 0.52 s | 1.58 → 0.82 s | 0.1° → 4.3° |
+  | 100 km/h | 0.55 → 0.30 s | 1.10 → 0.55 s | 1.32 → 0.55 s | not in 3 s, either | -0.1° → 2.5° |
+
+  Full over for 5 s at 50, 80, 110 and 140 km/h it turned on 29, 75, 137 and 216 m before and
+  25, 63, 117 and 185 m now (full over sooner), leaning 46° to 51° and never falling either way;
+  at 2 a second, 25, 65, 120 and 190 m. D and A in turn, half a second each, three times: at 60
+  km/h it leaned 30.1° at the most, at 100 km/h 28.6°, and stayed up.
+- **Off the gas to change gear.** A paddle pressed with W held now grinds (a `grind` event: the
+  page plays teeth grinding, a rasp of steel on steel) and the gear stays; with W up it shifts as
+  before. The Jolt cars, the beam cars and the motorbike alike; the cyber truck has no gears. In
+  the sedan, the v4 jeep and the motorbike, rolling in first: up with W held, still first, one
+  grind and no shift; up with W let go, second, one shift. The help line says so. Every test
+  that shifted with W held now lets W go for the tick of the press.
+- **The v4 jeep's needle.** A beam car's engine turns at its driven wheels' mean spin through
+  its gear, and a wheel off the ground has nothing slowing it but the brakes; the engine's drag
+  (put through the brakes, D-26) acted only while the car moved faster than 1 m/s. So a car
+  stopped with a wheel spinning in the air kept it spinning, and the needle with it. On its
+  roof, W held 3 s then let go: 5,744 rpm at 3 s and still 5,744 at 7.5 s. Now the drag acts
+  stopped too while its wheels turn the engine faster than 1.2 times its idle: 4,943 rpm at 3 s,
+  884 half a second after letting go, and still 884 at 7.5 s (its idle is 750). With a
+  driven wheel's hub torn off its axle, W held 3 s on the ground: before 4,802 rpm at 3 s,
+  2,698 at 4 s, 754 at 7 s; now 4,813 at 3 s and 750 by 3.5 s. With W held, a wheel free of the
+  road races and the engine with it, as an open differential lets it: that is what the engine
+  does, and the needle shows it. The Jolt cars take the same rule; the sedan on its roof (after
+  only) read 2,198 rpm at 3 s with W held, 1,472 two seconds after letting go, 1,090 at 6.5 s.
+- **For the owner to feel**: getting on and sitting still, and pulling away; the bike's
+  steering at speed (3 a second; 2 is the step back if it is twitchy); shifting with W let go,
+  and the grind when not; a wrecked v4 jeep's needle.
+- **Not yet**: the feet are a push, not feet: nothing is drawn reaching the ground; the rider's
+  own lean gains (D-27) were not changed or measured against others; the Jolt cars' needle on
+  its roof falls slowly (above), not tied to the brakes' drag as fast as the beam cars'.
+
+## D-86 — The hospital is a refuge; driving up to it heals; open vehicles are open to bites; the cyber truck's glass is bulletproof (2026-11-04)
+
+The owner, on D-84: "hospitals should be a refuge, zombies stay away" / "driving up into the
+hospital entrance should also heal you" / "jeep and motorcycle you are exposed and vulnerable to
+zombies and spiders" / "let's say cybertruck windows are bullet proof".
+
+- **The refuge** (`crates/play/src/refuge.rs`): the lobby and the forecourt before the doors
+  (the apron from the street under the canopy, the ambulance's bay on it, up to the doorway).
+  Zombies and spiders keep out of it by how they steer (D-03: nothing is put or taken away): a
+  player in it is nobody they hunt, and nobody in it is taken hold of; one heading in within
+  1.5 m of its edge turns along the edge, or stops if that leaves nowhere to go; one inside
+  (thrown in, carried in, or come out of a bite there) walks out, from the lobby to the doors and
+  from the forecourt out of its nearest open side. Nothing is made in it: a spider's new place
+  is found outside it, and a turned player's zombie stands just outside it. The zombies' places
+  to rise are outside it.
+- **Measured** (play's `refuge::tests`): a zombie hunting a player on the street came within 4 m
+  in 5.4 s; the player walked for the doors and in, the zombie 3.99 m behind at the closest:
+  it came 8.39 m from the refuge at the nearest, never in it, and stood there. A zombie set down
+  in the lobby walked out, through the doors and across the forecourt, out of the refuge 33.5 s
+  on, at its street edge. Two pages, a zombie set down 10 m off on the street: it bit both on
+  the street, they walked into the lobby (both healed); the zombie came 0.86 m from the
+  forecourt at the nearest, was within 3 m of it 8.8 s of 20, and ended 4.6 m out.
+- **Driving up heals**: a car (Jolt or beam) whose middle is in the ambulance's bay or within
+  3 m of the doors outside them heals everyone in it, driver and passengers, the red cleared and
+  the chime as on foot. Measured: a sedan in the bay, its driver injured by a round and its
+  passenger bitten: both healed the first tick, still aboard. Two pages: driving the dually from
+  the car lot (it stands facing away) up into the bay in an injury's 10 s was not done from the
+  page: backing up, it covered 11.5 m before the driver died; that heal is the test's.
+- **Open vehicles** (every jeep, the beam jeeps among them, and the motorbike): a zombie takes
+  hold of someone sitting in one as of someone on foot, from its head to the nearest of their
+  body as drawn, and bites (D-84's injury); a spider bites them as someone on foot (dead).
+  Closed cars (the sedan, the police car, the dually, the cyber truck) keep them out of reach,
+  a broken window too: a zombie's head does not come in through a window's frame. Measured: a
+  zombie set down beside a jeep2's driver bit him 1.93 s on; beside a sedan's, not in 10 s. A
+  spider set down at a motorbike's rider bit him dead, one death under creature.
+- **The cyber truck**: one steel body, its glass the body's (D-52), so a round stops on it with
+  sparks and breaks nothing; and its cabin is sealed: nothing from outside it, round or blade,
+  reaches anyone in it. Measured: a rifle round from 8 m ahead at its driver's chest: sparks,
+  nothing broken, the driver unhurt; none of his body within reach from outside.
+- **Tests**: play's 265 passed, 54 ignored, none failed; the wiki's 6 passed.
+- **For the owner to feel**: how big the refuge is (the forecourt too); a zombie standing at its
+  edge where it gave up; the bay's heal from a car.

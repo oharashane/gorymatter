@@ -304,6 +304,8 @@ impl Game {
             .lot
             .as_ref()
             .map_or(Vec::new(), |l| l.ground.clone());
+        // (nor in the hospital's refuge, D-86)
+        let lot: Vec<[f32; 4]> = lot.into_iter().chain(self.refuge_rects()).collect();
         let open = |c: Vec3, lo: f32, hi: f32| {
             let mut ok = (lo..=hi).contains(&floor(c.x, c.z))
                 && !lot.iter().any(|r| {
@@ -614,9 +616,12 @@ impl Game {
                 self.walk_spider(i);
                 continue;
             }
-            // told: the way to the nearest player in range, or to stand
+            // told: the way to the nearest player in range (not in the hospital's refuge,
+            // D-86), or to stand
+            let refuge = self.refuge();
             let near = targets
                 .iter()
+                .filter(|t| !refuge.is_some_and(|r| r.has(**t)))
                 .map(|t| (*t - pos).with_y(0.0))
                 .filter(|d| d.length() < HUNT_RANGE)
                 .min_by(|a, b| a.length().total_cmp(&b.length()));
@@ -628,6 +633,20 @@ impl Game {
                     s.speed = CLOSE_SPEED + (1.0 - CLOSE_SPEED) * (d.length() / FULL_FROM).min(1.0);
                 }
                 _ => s.speed = 0.0,
+            }
+            // (out of the refuge on its own legs, and not into it: turned along its edge or
+            // stopped there, D-86)
+            if let Some(r) = refuge {
+                match r.steer(pos, s.dir * s.speed) {
+                    crate::refuge::Steer::Way(w) => {
+                        s.dir = w;
+                        if r.has(pos) {
+                            s.speed = s.speed.max(CLOSE_SPEED);
+                        }
+                    }
+                    crate::refuge::Steer::Stop => s.speed = 0.0,
+                    crate::refuge::Steer::Go => {}
+                }
             }
             let ground = self.floor_at(pos.x, pos.z, pos.y);
             let s = &self.spiders[i];
@@ -777,8 +796,8 @@ impl Game {
         s.wait = 0;
     }
 
-    /// After the step: a player on foot its cephalothorax touches, or within `BITE_REACH` of
-    /// its front, is bitten.
+    /// After the step: a player on foot (or in an open vehicle, D-86) its cephalothorax touches,
+    /// or within `BITE_REACH` of its front, is bitten.
     pub(crate) fn spider_bites(&mut self) {
         if self.spiders.is_empty() {
             return;
@@ -793,16 +812,23 @@ impl Game {
         let half = sp::CEPH_HALF;
         let mut bitten = Vec::new();
         for (k, p) in self.players.iter().enumerate() {
-            let Some(c) = p.character.and_then(|c| self.world.character(c).ok()) else {
-                continue;
+            // (on foot, a line from your shins to your head; in an open vehicle, your body as it
+            // is drawn there, D-86)
+            let points: Vec<Vec3> = match p.character.and_then(|c| self.world.character(c).ok()) {
+                Some(c) => {
+                    let feet = Vec3::from(c.position());
+                    (0..6)
+                        .map(|n| feet.with_y(feet.y + 0.3 + (HEIGHT - 0.4) * n as f32 / 5.0))
+                        .collect()
+                }
+                None if self.open_seat(k) => self.body_points(k),
+                None => continue,
             };
-            let feet = Vec3::from(c.position());
             for &(i, at, rot) in &jaws {
                 let inv = rot.inverse();
-                // the nearest of you (a line from your shins to your head) to its cephalothorax
-                let hit = (0..6).any(|n| {
-                    let y = feet.y + 0.3 + (HEIGHT - 0.4) * n as f32 / 5.0;
-                    let local = inv * (feet.with_y(y) - at);
+                // the nearest of you to its cephalothorax
+                let hit = points.iter().any(|&q| {
+                    let local = inv * (q - at);
                     let near = local.clamp(-half, half);
                     let d = local.distance(near);
                     d < RADIUS + TOUCH || (d < RADIUS + BITE_REACH && near.z >= half.z - 1e-3)
@@ -816,9 +842,7 @@ impl Game {
         for (k, i) in bitten {
             self.spiders[i].bitten += 1;
             println!("play: a spider bit player {}", self.players[k].id);
-            if let Err(e) = self.kill(k, Cause::Creature) {
-                eprintln!("play: a spider's bite: {e}");
-            }
+            self.kill_aboard(k, Cause::Creature);
         }
     }
 
