@@ -3624,6 +3624,85 @@ go inside yet".
   the holes made before; no moving targets that turn edge-on (the indoor one lies down and rises);
   rounds still do not hurt players (D-72: Shane's call).
 
+## D-71 — A beam car meets loose things by their mass and runs zombies over; a wreck fails safe (2026-11-03)
+
+The owner, after playing the v4 jeep: "jeep4 can't seem to kill zombies, i think its too
+light", and "i had a funny error the jeep4 crumpled and turned nearly inside out, and vertexes
+came outside of the car stretching across everywhere, pretty funny".
+
+- **Measured** (play's `tests/beamfix.rs`, `beam_hits`): each car on the pad driven at a
+  standing zombie, a 30 kg crate and the spider, holding its speed. `GMAT_OLD_BEAMS=1` is
+  before:
+
+  | | zombie at 30 / 50 / 70 km/h | crate at 50: its fastest | spider at 50 / 70 |
+  |---|---|---|---|
+  | sedan | whole / apart / apart | 13.7 m/s | killed, 5 legs off / the same |
+  | police car | whole / apart / apart | 13.9 m/s | killed, 5 / killed, 5 |
+  | v4 before | down, whole at all three: 77, 103, 172 pushes refused, 32,433, 32,227, 72,461 N·s lost | 77.3 m/s | alive, 4 legs off / alive, 2 |
+  | v4 after | down, whole / apart / apart, none lost | 16.7 m/s | killed, 6 / killed, 6 |
+  | v3 before | down, whole at all three: 18,243 to 28,066 N·s lost | 48.9 m/s | alive, 4 / alive, 3 |
+  | v3 after | whole / apart / apart, none lost | 16.6 m/s | killed, 6 / killed, 5 |
+
+  Mass was not it (the v4 is 1,322 kg). Three things were: `run_over` (D-21's rule) asked only
+  Jolt's cars, never a beam car; a body a beam car's points met was a wall for the whole tick,
+  moving as it had been, so a light part soaked up every substep's push and was handed all of
+  it at once (a crate flung at 77.3 m/s by a car at 50 km/h); and Jolt refused most such
+  pushes on a zombie's or a spider's part (D-51's finding), which were dropped.
+- **Now.** A body that moves answers the points with its own mass within the tick: its surface
+  takes each push by its inverse mass and moves on with what it gained (`Mover`). A Jolt car's
+  parts and a post still held to the ground stay walls for the tick (what holds them is
+  heavier than they are; the game names them, `BeamBody::held`): with every moving body met by
+  its own mass, the plow's wings among them (100 kg each, welded to its frame), the v4 plowed at
+  40 km/h was left with a point 54.12 m from its place and 72 beams torn. Each body's pushes go to it all told (pushes from either side of a light part cancel in
+  it where each alone was more than Jolt takes); one Jolt still refuses at its point goes to the
+  body's middle with as much of its turn as Jolt takes, halved until it does. A wheel's press
+  on a loose thing under it is as before (the ground under the thing takes it). `run_over`
+  counts a beam car faster than 30 km/h.
+- **One push for both** (`gmat::push`): the guns met the same refusal from their side (D-70: a
+  rifle round left a 5 kg plate unmoved) and halved a refused round whole until it was taken.
+  Both now go through `push::push_at`: whole at its point if Jolt takes it, else whole at the
+  body's middle with as much of its turn as Jolt takes, halved until it does, so a refused push
+  keeps all its momentum. On the range (`the_range_targets_struck`) every plate rang and swung
+  as before but the indoor 5.2 kg poppers under the rifle: swung 1.54 → 1.63 rad at most, down
+  0.02 → 0.00 s after, up again 5.37 → 5.35 s after.
+- **The blow-up, reproduced** (`beam_blowups`: into a parked dually's and cyber truck's tail at
+  60, 90, 120 km/h; dropped flat from 10 and 20 m, nose first and on its roof from 10; sent
+  sideways at 60 to 120; held by the wand at its full 20 kN by the nose, the tub's side or a
+  rear hub for 3 s then flung; a fifth of its beams cut and driven weaving; plowed broadside by
+  the dually at 40 and 60; a gun's rounds do nothing to a beam car). Plowed at 60 km/h, the v4
+  was left with a point 19.46 m from its place, 64 beams torn, points thrown at 59.3 m/s, and
+  a triangle drawn with an edge 44.5 times its length; the v3 33.86 m, 59 torn, 69.4 times. The
+  points of the tub's side squeezed between the plow, a wall moving at 60 km/h, and the road
+  rang at 25 to 53 m/s against the car's middle tick after tick, tore free, and the faces they
+  shared stretched after them. Elsewhere whole beams were pulled out to 6.2 times their length
+  as made (into the dually at 60) and 5.1 (into a pole at 120, gmat): a beam past its force
+  yields and keeps the bend, and its give hardens only slowly as it goes.
+- **Fail-safes** (in the solver): a metal beam pulled past twice its length as made tears
+  (`TEAR_STRETCH`); no point moves faster than 100 m/s against its car's middle
+  (`FASTEST_POINT`); a point every beam of which has torn meets the world with a radius of at
+  least 0.03 m (a point inside the car meets nothing, and torn free would fall through the
+  ground); a point
+  not finite is put back at the car's middle moving with it, its beams torn (none was found in
+  any run). On the page, a beam car's triangle or rod pulled past 2.5 times its size as built
+  is not drawn (`STRETCH_HIDE`). After, plowed at 60: the v4 drew no edge past 2.7 times its
+  length (17 triangles left out at most), the v3 2.5 (2.01 m, 23 torn, 38.1 m/s at most). Every
+  other case drew no edge past 3.0 times its length, and none was not finite.
+- **What moved** (gmat's crash tests, all passing): the v4 into a pole at 50 km/h 0 → 1 beam
+  torn, at 70 1 → 4; the v3 into a pole at 50 0 → 2, at 70 10 → 13; the v3 into the v4 head on
+  at 50 0 → 5 torn on the v3; noses within 0.02 m, engines within 3 points.
+  `the_v4_jeep_takes_a_zombie_apart` (play) and `jeep4_fails_safe` (gmat) hold it.
+  `GMAT_OLD_BEAMS=1` builds the beam cars as before.
+- **For the owner to feel**: running zombies over in the v4 and the v3 (apart from 50 km/h, as
+  in the sedan); a crate knocked off at about the car's speed, no longer shot off; the spider
+  dying under a beam car at 50; heavy wrecks tearing more beams, and torn pieces lying by the
+  wreck instead of strung across the street.
+- **Not yet.** Plowed broadside at 60 km/h the v4 still tears 67 beams and throws points at up
+  to 54 m/s: what squeezes its side is solved as a plane per point per tick, and a point
+  pressed between the plow and the road rings; it no longer draws stretched, but the wreck is
+  worse than the crash. A body that moves is met by its own mass alone, not what is jointed to
+  it (a zombie's shin as 3 kg, not the zombie); a beam car parked on a loose thing may jitter on
+  it a centimetre or two.
+
 ## D-72 — Deaths by name: creature, car, gun, other; a board on the pause screen and on Tab (2026-11-03)
 
 The owner: "do multi players see each other names? let's add player stats, but at the moment i

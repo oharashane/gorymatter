@@ -54,6 +54,16 @@ const ENGINE_OK: f32 = 0.03;
 /// asks, s.
 const REV_TIME: f32 = 0.35;
 const ENGINE_DEAD: f32 = 0.20;
+/// A metal beam pulled out past this many times its length as made tears (D-71): bent past its
+/// force it yields and keeps the bend, and its give hardens only slowly as it goes; a whole
+/// beam was found pulled out to 5.1 times its length (the v4 into a pole at 120 km/h).
+const TEAR_STRETCH: f32 = 2.0;
+/// No point moves faster than this against its body's middle, m/s (D-71): squeezed between a
+/// plow and the road, points of the v4 were thrown at 59 m/s and its beams tore round them.
+const FASTEST_POINT: f32 = 100.0;
+/// A point every beam of which has torn (debris) meets the world with at least this radius, m:
+/// one inside the car meets nothing, and torn free would fall through the ground (D-71).
+const LOOSE_RADIUS: f32 = 0.03;
 /// The most a person on foot pushes a body, N.
 const PERSON_PUSH: f32 = 400.0;
 
@@ -142,6 +152,32 @@ struct Surface {
     dynamic: bool,
     /// What it takes off a wheel's grip (`ground_grip`); 1 but for a wheel's ground.
     grip: f32,
+    /// Its body's place in [`BeamBody::movers`] (a point's or an edge's touch of a body that
+    /// moves when pushed), `NO_MOVER` for the rest.
+    mover: usize,
+}
+
+const NO_MOVER: usize = usize::MAX;
+
+/// A body of the world that moves when pushed, met by a point or an edge this tick (D-71): its
+/// inverse mass, and the velocity and the way its surfaces have gained within the tick from
+/// what the points pushed. It was a wall for the tick, moving as it had been: a beam car met a
+/// zombie's leg as a wall, and the whole tick's push went to it at the tick's end, more than
+/// Jolt takes for a light part.
+#[derive(Clone, Copy, Debug)]
+struct Mover {
+    body: BodyId,
+    inv_mass: f32,
+    dv: Vec3,
+    dx: Vec3,
+}
+
+/// The beam cars as they were before D-71 (`GMAT_OLD_BEAMS=1`, read as each is built): the
+/// bodies they meet walls for the tick, a push Jolt refuses dropped, and none of the fail-safes
+/// (a beam torn by its stretch, a point held to `FASTEST_POINT`, debris meeting the world, a
+/// point not finite put back).
+pub fn old_beams() -> bool {
+    std::env::var("GMAT_OLD_BEAMS").is_ok_and(|v| v == "1")
 }
 
 /// How far a tyre slips across, as a share of its speed along, for 0.71 of its grip across
@@ -311,6 +347,24 @@ pub struct BeamBody {
     /// The steer the front wheels are at, radians (left positive).
     pub steered: f32,
     touches: Vec<Touch>,
+    movers: Vec<Mover>,
+    /// Bodies of the world that meet it as walls for the tick though they move (a car's, a
+    /// post held to the ground): what holds them is heavier than they are (D-71). The game
+    /// sets them each tick.
+    pub held: HashSet<BodyId>,
+    /// Its points' mean velocity this tick, and the fail-safes' counts since built (D-71):
+    /// points held to `FASTEST_POINT`, points put back for not being finite.
+    mean_v: Vec3,
+    pub clamped: u32,
+    pub rescued: u32,
+    loose_at: u32,
+    /// Whether it meets the world as D-71 has it: a body it meets answering with its own mass
+    /// within the tick, a refused push split, the fail-safes (`old_beams`).
+    pushes_back: bool,
+    /// Pushes Jolt refused at their point since built (handed on at the body's middle, with
+    /// as much of their turn as it takes), and what of them never reached a body, N·s.
+    pub refused: u32,
+    pub lost: f32,
     spheres: HashMap<u32, Shape>,
     /// Bodies its points do not meet (its riders' own, say).
     pub ignore: Vec<BodyId>,
@@ -622,6 +676,15 @@ impl Builder {
             rpm: 0.0,
             steered: 0.0,
             touches: Vec::new(),
+            movers: Vec::new(),
+            held: HashSet::new(),
+            mean_v: Vec3::ZERO,
+            clamped: 0,
+            rescued: 0,
+            loose_at: 0,
+            pushes_back: !old_beams(),
+            refused: 0,
+            lost: 0.0,
             spheres: HashMap::new(),
             ignore: Vec::new(),
             layers: Vec::new(),
@@ -983,6 +1046,7 @@ impl BeamBody {
                         vb,
                         dynamic,
                         grip: 1.0,
+                        mover: NO_MOVER,
                     },
                     imp: Vec3::ZERO,
                 });
@@ -1049,10 +1113,38 @@ impl BeamBody {
                         vb,
                         dynamic,
                         grip: 1.0,
+                        mover: NO_MOVER,
                     },
                     imp: Vec3::ZERO,
                 });
             }
+        }
+        // each body that moves, once, with its mass (a wall still, as before D-71, when
+        // `old_beams`, or one the game says is held)
+        self.movers.clear();
+        for t in &mut found {
+            if !t.at.dynamic || !self.pushes_back || self.held.contains(&t.at.body) {
+                continue;
+            }
+            let k = match self.movers.iter().position(|m| m.body == t.at.body) {
+                Some(k) => k,
+                None => {
+                    let Some(m) = world.body(t.at.body).ok().and_then(|b| b.mass()) else {
+                        continue;
+                    };
+                    if !(m > 0.0) {
+                        continue;
+                    }
+                    self.movers.push(Mover {
+                        body: t.at.body,
+                        inv_mass: 1.0 / m,
+                        dv: Vec3::ZERO,
+                        dx: Vec3::ZERO,
+                    });
+                    self.movers.len() - 1
+                }
+            };
+            t.at.mover = k;
         }
         self.touches = found;
         let (_, r) = self.frame();
@@ -1077,6 +1169,7 @@ impl BeamBody {
                         vb,
                         dynamic,
                         grip: ground_grip(world, h.body),
+                        mover: NO_MOVER,
                     })
                 }
                 _ => None,
@@ -1093,6 +1186,21 @@ impl BeamBody {
     /// The tick's start: what it touches found, the wheel eased, the gear chosen; the
     /// wheels' axes for the substeps.
     fn begin(&mut self, world: &PhysicsWorld, dt: f32) -> Vec<(Vec3, Vec3, Vec3)> {
+        self.rescue();
+        let m = self.mass();
+        self.mean_v = if m > 0.0 {
+            self.nodes
+                .iter()
+                .filter(|n| n.v.is_finite())
+                .map(|n| n.v * n.m)
+                .sum::<Vec3>()
+                / m
+        } else {
+            Vec3::ZERO
+        };
+        if !self.mean_v.is_finite() {
+            self.mean_v = Vec3::ZERO;
+        }
         self.find(world, dt);
         // steering eases to the ask in about a fifth of a second
         let want = self.controls.steer.clamp(-1.0, 1.0) * self.drive.steer;
@@ -1105,17 +1213,82 @@ impl BeamBody {
     /// The tick's end: what it pushed given back to the world's bodies.
     fn end(&mut self, world: &mut PhysicsWorld, dt: f32) {
         self.pulls.clear();
-        for t in &self.touches {
-            if t.at.dynamic && t.imp.length_squared() > 0.0 {
-                if let Ok(mut b) = world.body_mut(t.at.body) {
-                    let _ = b.add_impulse_at_point((-t.imp).into(), rv(t.at.p));
+        if !self.pushes_back {
+            // (as before D-71: each push at its point, a refused one dropped)
+            for t in &self.touches {
+                if t.at.dynamic && t.imp.length_squared() > 0.0 {
+                    if let Ok(mut b) = world.body_mut(t.at.body) {
+                        if b.add_impulse_at_point((-t.imp).into(), rv(t.at.p)).is_err() {
+                            self.refused += 1;
+                            self.lost += t.imp.length();
+                        }
+                    }
                 }
             }
-        }
-        for w in &self.wheels {
-            if let Some(gr) = w.ground.filter(|gr| gr.dynamic) {
-                if let Ok(mut b) = world.body_mut(gr.body) {
-                    let _ = b.add_impulse_at_point((-w.imp).into(), rv(gr.p));
+            for w in &self.wheels {
+                if let Some(gr) = w.ground.filter(|gr| gr.dynamic) {
+                    if let Ok(mut b) = world.body_mut(gr.body) {
+                        let _ = b.add_impulse_at_point((-w.imp).into(), rv(gr.p));
+                    }
+                }
+            }
+        } else {
+            // what each body was pushed, all told: pushes from either side of a light part
+            // cancel in it, where each alone would be more than Jolt takes
+            let mut per: Vec<(BodyId, Vec3, Vec3, Vec3, u32)> = Vec::new();
+            // (a wheel's press on a loose thing under it, at its point: what Jolt refuses, the
+            // ground under the thing takes)
+            for w in &self.wheels {
+                if let Some(gr) = w.ground.filter(|gr| gr.dynamic) {
+                    if let Ok(mut b) = world.body_mut(gr.body) {
+                        let _ = b.add_impulse_at_point((-w.imp).into(), rv(gr.p));
+                    }
+                }
+            }
+            let pushes = self
+                .touches
+                .iter()
+                .filter(|t| t.at.dynamic)
+                .map(|t| (t.at.body, -t.imp, t.at.p));
+            for (body, imp, at) in pushes {
+                if imp.length_squared() == 0.0 {
+                    continue;
+                }
+                let k = match per.iter().position(|e| e.0 == body) {
+                    Some(k) => k,
+                    None => {
+                        let Some(c) = world.body(body).ok().map(|b| g(b.position())) else {
+                            continue;
+                        };
+                        per.push((body, Vec3::ZERO, Vec3::ZERO, c, 0));
+                        per.len() - 1
+                    }
+                };
+                let e = &mut per[k];
+                e.1 += imp;
+                e.2 += (at - e.3).cross(imp);
+                e.4 += 1;
+            }
+            for (body, imp, turn, c, _) in per {
+                // at the point that gives the same turn about its middle, where there is one;
+                // else the push at its middle and its turn (`push::push_turning`)
+                let along = imp.length_squared();
+                let at = c + imp.cross(turn) / along.max(1e-12);
+                let one = along > 0.0
+                    && at.is_finite()
+                    && (at - c).cross(imp).distance(turn) <= 1e-3 * turn.length().max(1.0);
+                let how = if one {
+                    crate::push::push_at(world, body, imp, at)
+                } else {
+                    crate::push::push_turning(world, body, imp, turn)
+                };
+                match how {
+                    crate::push::Pushed::Whole => {}
+                    crate::push::Pushed::Split => self.refused += 1,
+                    crate::push::Pushed::Lost => {
+                        self.refused += 1;
+                        self.lost += imp.length();
+                    }
                 }
             }
         }
@@ -1132,13 +1305,98 @@ impl BeamBody {
 
     /// The bodies of the world its points and edges pressed on in the last tick (static ones
     /// too) and the impulse each press handed back to that body (N·s; once for each place it
-    /// was pressed). Jolt refuses one that would spin a light body past its fastest, and it is
-    /// lost (D-51: the spider's legs).
+    /// was pressed). One Jolt refuses at its point (it would spin a light body past its
+    /// fastest, D-51) goes to the body's middle with as much of its turn as Jolt takes (D-71).
     pub fn pushed(&self) -> impl Iterator<Item = (BodyId, Vec3)> + '_ {
         self.touches
             .iter()
             .filter(|t| t.imp.length_squared() > 0.0)
             .map(|t| (t.at.body, -t.imp))
+    }
+
+    /// Fail safe (D-71): a point that is not finite is put back at its body's middle, moving
+    /// with it, its beams torn; a point every beam of which has torn meets the world, with at
+    /// least `LOOSE_RADIUS`, as debris does.
+    fn rescue(&mut self) {
+        if !self.pushes_back {
+            return;
+        }
+        let bad: Vec<usize> = (0..self.nodes.len())
+            .filter(|&i| !(self.nodes[i].x.is_finite() && self.nodes[i].v.is_finite()))
+            .collect();
+        if !bad.is_empty() {
+            let good: Vec<&Node> = self
+                .nodes
+                .iter()
+                .filter(|n| n.x.is_finite() && n.v.is_finite())
+                .collect();
+            let m: f32 = good.iter().map(|n| n.m).sum();
+            let (x, v) = if m > 0.0 {
+                (
+                    good.iter().map(|n| n.x * n.m).sum::<Vec3>() / m,
+                    good.iter().map(|n| n.v * n.m).sum::<Vec3>() / m,
+                )
+            } else {
+                (Vec3::ZERO, Vec3::ZERO)
+            };
+            for &i in &bad {
+                self.nodes[i].x = x;
+                self.nodes[i].v = v;
+                self.rescued += 1;
+            }
+            for b in &mut self.beams {
+                if !b.broken && (bad.contains(&(b.a as usize)) || bad.contains(&(b.b as usize))) {
+                    b.broken = true;
+                    self.broken += 1;
+                }
+            }
+        }
+        if self.broken != self.loose_at {
+            self.loose_at = self.broken;
+            let mut whole = vec![false; self.nodes.len()];
+            for b in self.beams.iter().filter(|b| !b.broken) {
+                whole[b.a as usize] = true;
+                whole[b.b as usize] = true;
+            }
+            for (i, n) in self.nodes.iter_mut().enumerate() {
+                if !whole[i] && n.r < LOOSE_RADIUS {
+                    n.r = LOOSE_RADIUS;
+                }
+            }
+        }
+    }
+
+    /// How far from whole it is, for finding a blow-up (D-71): its fastest point against its
+    /// middle's velocity (m/s), the most any beam still whole is stretched past its length as
+    /// made (a share), the farthest any point stands from where it was built in its frame (m),
+    /// and how many points are not finite.
+    pub fn worst(&self) -> (f32, f32, f32, usize) {
+        let v = self.velocity();
+        let fastest = self
+            .nodes
+            .iter()
+            .filter(|n| n.v.is_finite())
+            .map(|n| (n.v - v).length())
+            .fold(0.0f32, f32::max);
+        let stretch = self
+            .beams
+            .iter()
+            .filter(|b| !b.broken && b.rest0 > 0.0)
+            .map(|b| {
+                let (xa, xb) = (self.nodes[b.a as usize].x, self.nodes[b.b as usize].x);
+                xa.distance(xb) / b.rest0 - 1.0
+            })
+            .filter(|s| s.is_finite())
+            .fold(0.0f32, f32::max);
+        let now = self.local_points();
+        let farthest = now
+            .iter()
+            .zip(&self.shape)
+            .map(|(a, b)| a.distance(*b))
+            .filter(|d| d.is_finite())
+            .fold(0.0f32, f32::max);
+        let bad = self.nodes.iter().filter(|n| !n.x.is_finite()).count();
+        (fastest, stretch, farthest, bad)
     }
 
     /// How well its engine runs, 0..1, as its [`EngineHurt`] reads it: the v3 jeep's whole
@@ -1400,6 +1658,7 @@ impl BeamBody {
         }
         let nodes = &mut self.nodes;
         let mut broke = 0;
+        let d71 = self.pushes_back;
         for b in &mut self.beams {
             if b.broken {
                 continue;
@@ -1415,7 +1674,7 @@ impl BeamBody {
             let mut fs = b.k * (len - b.rest);
             match b.give {
                 Give::Metal => {
-                    if fs.abs() > b.breaks {
+                    if fs.abs() > b.breaks || (d71 && len > TEAR_STRETCH * b.rest0) {
                         b.broken = true;
                         broke += 1;
                         continue;
@@ -1501,11 +1760,24 @@ impl BeamBody {
                 w.spin - stop * w.spin.signum()
             };
         }
+        let (mean, fastest) = (self.mean_v, FASTEST_POINT);
         for n in nodes.iter_mut() {
             n.v += n.f / n.m * h;
+            // (no faster than `FASTEST_POINT` against its body's middle, D-71)
+            let rel = n.v - mean;
+            if d71 && rel.length_squared() > fastest * fastest {
+                n.v = mean + rel.normalize_or_zero() * fastest;
+                self.clamped += 1;
+            }
             n.x += n.v * h;
         }
-        // what they touch: a plane each, moving with its body
+        // what they touch: a plane each, moving with its body; a body that moves when pushed
+        // takes its share of each push by its mass, and its surface moves on with what it has
+        // gained this tick (D-71)
+        let movers = &mut self.movers;
+        for m in movers.iter_mut() {
+            m.dx += m.dv * h;
+        }
         for t in &mut self.touches {
             let (ia, ib) = (t.a as usize, t.b as usize);
             let (wa, wb) = if ia == ib {
@@ -1515,22 +1787,51 @@ impl BeamBody {
             };
             let (ma, mb) = (nodes[ia].m, nodes[ib].m);
             let x = nodes[ia].x * wa + nodes[ib].x * wb;
-            let p = t.at.p + t.at.vb * since;
+            let mover = movers.get_mut(t.at.mover);
+            let (dv, dx, inv) = mover
+                .as_ref()
+                .map_or((Vec3::ZERO, Vec3::ZERO, 0.0), |m| (m.dv, m.dx, m.inv_mass));
+            let p = t.at.p + t.at.vb * since + dx;
             let n = t.at.n;
             let s = (x - p).dot(n) - t.r;
             if s >= 0.0 {
                 continue;
             }
-            // (the share each point takes of it: what a push at that place moves it)
-            let k = wa * wa / ma + if ia == ib { 0.0 } else { wb * wb / mb };
+            // (the share each point takes of it: what a push at that place moves it; the
+            // body's, by its mass)
+            let kp = wa * wa / ma + if ia == ib { 0.0 } else { wb * wb / mb };
+            let k = kp + inv;
             let lam = -s / k;
             nodes[ia].x += n * (lam * wa / ma);
             if ia != ib {
                 nodes[ib].x += n * (lam * wb / mb);
             }
             let v = nodes[ia].v * wa + nodes[ib].v * wb;
-            let rel = v - t.at.vb;
+            let rel = v - (t.at.vb + dv);
             let un = rel.dot(n);
+            if let Some(m) = mover {
+                m.dx -= n * (lam * inv);
+                if un >= 0.0 {
+                    continue;
+                }
+                let j = -un / k;
+                let ut = rel - n * un;
+                let utl = ut.length();
+                let jt = (t.mu * j).min(utl / k);
+                let imp = n * j
+                    - if utl > 1e-6 {
+                        ut / utl * jt
+                    } else {
+                        Vec3::ZERO
+                    };
+                nodes[ia].v += imp * (wa / ma);
+                if ia != ib {
+                    nodes[ib].v += imp * (wb / mb);
+                }
+                m.dv -= imp * inv;
+                t.imp += imp;
+                continue;
+            }
             if un >= 0.0 {
                 continue;
             }

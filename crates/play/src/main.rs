@@ -1345,6 +1345,12 @@ fn zombie_kit(root: &Path, model: &str) -> Result<ZombieKit, Box<dyn std::error:
     })
 }
 
+/// The beam cars as they were before D-71 (`GMAT_OLD_BEAMS=1`): read once.
+fn beam_old_push() -> bool {
+    static OLD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OLD.get_or_init(gmat::beam::old_beams)
+}
+
 fn v3(v: Vec3) -> RVec3 {
     RVec3::new(v.x, v.y, v.z)
 }
@@ -4649,6 +4655,13 @@ impl Game {
                 (vel.length() > gib_speed).then(|| (Vec3::from(b.position()), vel, GIB_NEAR))
             })
             .collect();
+        // and a beam car as fast (D-71: none was ever asked, and none ever took one apart)
+        if !beam_old_push() {
+            fast.extend(self.beams.iter().filter_map(|c| {
+                let vel = c.body.velocity();
+                (vel.length() > GIB_SPEED).then(|| (c.body.frame().0, vel, GIB_NEAR))
+            }));
+        }
         // and a heavy thing thrown hard (the owner, 2026-11-01: a yeeted crate should gib a
         // zombie): loose, at least `GIB_THROWN_MASS` kg, faster than `GIB_THROWN_SPEED`
         let theirs: std::collections::HashSet<BodyId> = self
@@ -7478,6 +7491,7 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
 mod tests {
     use super::*;
 
+    mod beamfix;
     mod dually;
     mod fishtail;
     mod lamps;
