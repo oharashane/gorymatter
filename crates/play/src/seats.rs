@@ -1171,4 +1171,55 @@ mod tests {
             assert_eq!(eye_on_seat(model), Vec3::new(n[0], n[1], n[2]), "{model}");
         }
     }
+
+    /// D-86: a sedan driven up into the hospital's ambulance bay heals everyone in it, its
+    /// driver and its passenger, injured both (the car made there, as one driven in stands).
+    #[test]
+    fn driving_up_to_the_hospital_heals() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        for _ in 0..2 {
+            let (tx, rx) = mpsc::channel();
+            std::mem::forget(rx);
+            g.join(tx);
+        }
+        let bay = g.city.hospital.as_ref().unwrap().bay;
+        let mid = Vec3::new((bay[0] + bay[2]) / 2.0, 0.0, (bay[1] + bay[3]) / 2.0);
+        let y = g.floor_at(mid.x, mid.z, 2.5);
+        let slot = g.vehs.iter().position(|v| v.model == "sedan").expect("one");
+        let group = g.vehs[slot].group;
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle("sedan", file, group, mid.with_y(y), 0.0, false, None)
+            .unwrap();
+        let car = Car::Jolt(slot);
+        for _ in 0..60 {
+            g.step();
+        }
+        g.enter_vehicle(0, slot).expect("in it");
+        let (seat, rot) = g.passenger_seat(car).expect("a passenger seat");
+        put(&mut g, 1, seat + rot * Vec3::new(-1.2, 0.0, 0.0));
+        for _ in 0..30 {
+            g.step();
+        }
+        press_e(&mut g, 1);
+        assert_eq!(g.riding(1), Some(car));
+        g.injure(0, Cause::Gun, false);
+        g.injure(1, Cause::Creature, true);
+        let (driver, rider) = (g.injured(0), g.injured(1));
+        let mut healed = None;
+        for t in 0..60 {
+            g.step();
+            if healed.is_none() && !g.injured(0) && !g.injured(1) {
+                healed = Some(t);
+            }
+        }
+        println!(
+            "HOSPITAL a sedan in the ambulance bay (its middle at {:?}), driver injured {driver}, passenger bitten {rider}: both healed {healed:?} ticks on, still aboard {} {}",
+            g.car_pose(car).map(|p| p.0),
+            g.aboard(0).is_some(),
+            g.aboard(1).is_some()
+        );
+        assert!(driver && rider && healed.is_some());
+    }
 }

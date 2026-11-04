@@ -20,7 +20,7 @@ The zombies as the owner first set them: "Zombies: slow shamblers, runners at mo
 [[body/city-zombie]]. The model is Male City Zombie by Rikindle3D, CC0 [file:bodies/README.md], cut with one texture over skin and clothes: "the skin texture on everything gives the flayed look" [file:bodies/README.md]. In the town it is drawn "a dim grey-green" [D-21].
 
 - **How it moves.** Its walks are recorded people from the CMU database, each given rounds of training up the town's kerb and taking over from its other skills. "City zombies are dealt three walks in turn" [D-55]. "One city zombie in ten runs at you when it is close" [D-63].
-- **How it hunts.** It is dangerous at its head: "a grab is measured from the zombie's head to the nearest point of you" [D-28], and its bite injures: "At the end of the ten seconds the bitten one dies (creature), their body is taken away, and an ordinary city zombie stands up where they stood" [D-84], unless the hospital heals them first.
+- **How it hunts.** It is dangerous at its head: "a grab is measured from the zombie's head to the nearest point of you" [D-28], and its bite injures: "At the end of the ten seconds the bitten one dies (creature), their body is taken away, and an ordinary city zombie stands up where they stood" [D-84], unless the hospital heals them first. It does not follow you into the hospital: "a player in it is nobody they hunt" [D-86].
 - **Losing limbs.** "a city zombie that loses an arm crawls on the one-arm or armless crawl" [D-55]; one with no legs only crawls ([[body/city-zombie-no-legs]]).
 - **How it dies.** Run over: the owner asked that "hitting a zombie with a car going fast should basically gib the zombie" [D-21]. Thrown things: "A yeeted crate gibs a zombie" [D-29]. Shot or cut: "only the head kills by gun or blade" [D-84]. Stuck: "A zombie or a spider stuck 30 s while it hunts dies, whatever legs it has; idle, it lives" [D-61]. "The dead lie 10 s as zombies, then as remains." [D-24]
 
@@ -59,4 +59,4 @@ The players' body is "the LibreQuake Ranger (bodies/lq-player.gmbd, BSD-3, broug
 - [[body/quake-zombie]]: id Software's own model from the Quake shareware, "for the lab and the demo only, never shipped" [file:bodies/README.md]. The owner: "i want to see the actual quake zombie model and animation, even if we're never use it" [file:bodies/README.md].
 - [[body/capsule]]: the lab's built-in humanoid, "the capsule man is the built-in default" [file:AGENTS.md]; his walkers are kept for reference.
 
-{{decisions D-10 D-11 D-13 D-18 D-19 D-24 D-28 D-29 D-38 D-48 D-51 D-55 D-57 D-61 D-63 D-84}}
+{{decisions D-10 D-11 D-13 D-18 D-19 D-24 D-28 D-29 D-38 D-48 D-51 D-55 D-57 D-61 D-63 D-84 D-86}}
