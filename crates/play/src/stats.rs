@@ -19,6 +19,15 @@
 //! The board (every name in the file and everyone on the server now, most deaths first) goes
 //! to the players when it changes, not with every snapshot: `{"t": "stats", "rows": [[name,
 //! creature, car, gun, other], ...]}`.
+//!
+//! More counters (D-77), by name and for the whole world, for the lab's stats page: `COUNTERS`
+//! lists them in one place, each with its unit and what it counts. They are kept beside the
+//! deaths in `counts.json` (`{"players": {name: {key: n}}, "world": {key: n}}`), written the same
+//! way under the same lock, at each death and every `WRITE_EVERY` ticks; a key this build does
+//! not know is kept as it is. `stats.json` stays as D-72 wrote it, so a D-72 build running beside
+//! this one during a deploy keeps adding deaths without dropping the counters. The lab's stats
+//! page (`/lab/stats.json`, D-76) shows all of it from `Stats::lab`. Nobody is credited with a
+//! player's death (D-77: "possible but not rewarded"): there is no counter of players killed.
 
 use super::*;
 use std::collections::BTreeMap;
@@ -34,9 +43,7 @@ pub(crate) enum Cause {
     /// A vehicle: blown up in one or beside one (rammed, its engine over-revved or its fuse
     /// burnt, its nose shot), whatever set it off.
     Car,
-    /// Shot, by anyone. (No round kills a player yet: `round_hits` strikes things and zombies.
-    /// A round that kills one calls `kill(k, Cause::Gun)`.)
-    #[allow(dead_code)]
+    /// Shot, by anyone (D-77: `rounds_on_players`).
     Gun,
     /// Everything else: a barrel's blast.
     Other,
@@ -103,6 +110,224 @@ impl Deaths {
 
 /// How often a server looks whether the other release wrote the file, ticks (5 s).
 const SYNC_EVERY: u64 = 300;
+/// How often what was counted is written (besides at each death), ticks (10 s).
+const WRITE_EVERY: u64 = 600;
+/// How often the distances and the time played are added up by name, ticks (1 s).
+const FOLD_EVERY: u64 = 60;
+
+/// Every counter kept besides deaths (D-77), in the order the lab's stats page lists them
+/// (`Stats::lab`): its key (in `counts.json`), its group, its column on the group's board by
+/// name, what it counts, its unit, and whether it can be anyone's doing. Each is counted by name
+/// for the player whose doing it was, where there is one, and for the world always.
+pub(crate) const COUNTERS: &[(&str, &str, &str, &str, &str, bool)] = &[
+    (
+        "zombies_car",
+        "Zombies killed",
+        "vehicle",
+        "with a vehicle",
+        "",
+        true,
+    ),
+    (
+        "zombies_gun",
+        "Zombies killed",
+        "gun",
+        "with a gun",
+        "",
+        true,
+    ),
+    (
+        "zombies_sword",
+        "Zombies killed",
+        "sword",
+        "with the sword",
+        "",
+        true,
+    ),
+    (
+        "zombies_blast",
+        "Zombies killed",
+        "blast",
+        "by a blast",
+        "",
+        true,
+    ),
+    (
+        "zombies_stuck",
+        "Zombies killed",
+        "stuck",
+        "by the stuck rule (nobody's)",
+        "",
+        false,
+    ),
+    (
+        "zombies_other",
+        "Zombies killed",
+        "thrown",
+        "by a heavy thing thrown",
+        "",
+        true,
+    ),
+    ("spiders_killed", "Spiders", "killed", "killed", "", true),
+    ("spider_legs", "Spiders", "legs", "legs taken", "", true),
+    ("shots", "Shooting", "shots", "shots fired", "", true),
+    (
+        "hits",
+        "Shooting",
+        "hits",
+        "shots that struck a zombie, a spider, a player or a range target",
+        "",
+        true,
+    ),
+    ("walked_m", "Getting about", "walked m", "walked", "m", true),
+    ("driven_m", "Getting about", "driven m", "driven", "m", true),
+    (
+        "played_s",
+        "Getting about",
+        "played s",
+        "time played",
+        "s",
+        true,
+    ),
+    (
+        "cars_wrecked",
+        "Wrecking",
+        "vehicles",
+        "vehicles blown up",
+        "",
+        true,
+    ),
+    (
+        "engines_blown",
+        "Wrecking",
+        "engines",
+        "engines blown",
+        "",
+        true,
+    ),
+    (
+        "posts_down",
+        "Wrecking",
+        "lamp posts",
+        "lamp posts knocked down",
+        "",
+        true,
+    ),
+    (
+        "cheeseburgers",
+        "The drive-through",
+        "cheeseburgers",
+        "cheeseburgers handed over (nothing eats them yet)",
+        "",
+        true,
+    ),
+];
+
+/// A row of counters by key.
+type Row = BTreeMap<String, f64>;
+
+/// The counters (D-77): by name, and the world's.
+#[derive(Default, Clone, PartialEq, Debug)]
+pub(crate) struct Counts {
+    pub(crate) players: BTreeMap<String, Row>,
+    pub(crate) world: Row,
+}
+
+fn add_row(to: &mut Row, from: &Row) {
+    for (k, v) in from {
+        *to.entry(k.clone()).or_default() += v;
+    }
+}
+
+/// A counter's key as kept: lower-case letters, digits and `_`, at most 32.
+fn plain_key(k: &str) -> bool {
+    !k.is_empty()
+        && k.len() <= 32
+        && k.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// A count as written: whole numbers as integers, the rest to a hundredth.
+fn num(v: f64) -> Value {
+    if v.fract() == 0.0 && v.abs() < 9.0e15 {
+        json!(v as i64)
+    } else {
+        json!((v * 100.0).round() / 100.0)
+    }
+}
+
+impl Counts {
+    fn is_empty(&self) -> bool {
+        self.players.is_empty() && self.world.is_empty()
+    }
+
+    fn plus(&mut self, o: &Counts) {
+        for (name, row) in &o.players {
+            add_row(self.players.entry(name.clone()).or_default(), row);
+        }
+        add_row(&mut self.world, &o.world);
+    }
+
+    /// From `counts.json`: none if there is none, an error if it does not read. Names cleaned as
+    /// a player's own are, keys kept if plain, counts if finite and not below 0.
+    fn read(path: &Path) -> Result<Option<Counts>, String> {
+        let text = match fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.to_string()),
+        };
+        let v: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        if !v.is_object() {
+            return Err("not an object".into());
+        }
+        let row = |r: &Value| -> Row {
+            r.as_object()
+                .map(|o| {
+                    o.iter()
+                        .filter(|(k, _)| plain_key(k))
+                        .filter_map(|(k, n)| {
+                            let n = n.as_f64().filter(|n| n.is_finite() && *n >= 0.0)?;
+                            Some((k.clone(), n))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let mut out = Counts {
+            world: row(&v["world"]),
+            ..Counts::default()
+        };
+        if let Some(players) = v["players"].as_object() {
+            for (name, r) in players {
+                if let Some(name) = clean_name(name) {
+                    add_row(out.players.entry(name).or_default(), &row(r));
+                }
+            }
+        }
+        Ok(Some(out))
+    }
+
+    fn json(&self) -> Value {
+        let row = |r: &Row| -> Value {
+            Value::Object(r.iter().map(|(k, v)| (k.clone(), num(*v))).collect())
+        };
+        json!({
+            "version": 1,
+            "players": Value::Object(self.players.iter().map(|(n, r)| (n.clone(), row(r))).collect()),
+            "world": row(&self.world),
+        })
+    }
+}
+
+/// A player on this server (by id), for what is counted every tick: where they were and how
+/// (on foot 0, at a wheel 1), and what they walked, drove and played since it was last added up.
+#[derive(Default)]
+struct Live {
+    at: Option<(Vec3, u8)>,
+    walked: f64,
+    driven: f64,
+    played: f64,
+}
 
 /// The deaths kept and counted (D-72).
 #[derive(Default)]
@@ -119,6 +344,13 @@ pub(crate) struct Stats {
     seen: Option<(SystemTime, u64)>,
     /// The board changed since it was last sent.
     pub(crate) dirty: bool,
+    /// The counters (D-77): as `counts.json` held them, counted here and not yet written, the
+    /// unnamed players' (this server's only), and the file's time and length as last seen.
+    counts_disk: Counts,
+    counts_pending: Counts,
+    counts_session: BTreeMap<String, Row>,
+    counts_seen: Option<(SystemTime, u64)>,
+    live: BTreeMap<u32, Live>,
 }
 
 /// Where the counts are kept: `GORYMATTER_STATS`, else `stats.json` in `GORYMATTER_STATE`;
@@ -165,6 +397,22 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(s)
 }
 
+/// The counters' file beside the deaths' (`counts.json`).
+fn counts_path(path: &Path) -> PathBuf {
+    path.with_file_name("counts.json")
+}
+
+/// `text` into `path` whole: a temp file beside it, renamed over it.
+fn write_whole(path: &Path, text: &str) -> io::Result<()> {
+    let tmp = with_suffix(path, &format!(".tmp-{}", std::process::id()));
+    {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+    }
+    fs::rename(&tmp, path)
+}
+
 impl Stats {
     /// The counts kept at `path` (none: memory only).
     pub(crate) fn open(path: Option<PathBuf>) -> Stats {
@@ -188,6 +436,15 @@ impl Stats {
                 ),
             }
             s.seen = stamp(path);
+            let cpath = counts_path(path);
+            match Counts::read(&cpath) {
+                Ok(c) => s.counts_disk = c.unwrap_or_default(),
+                Err(e) => eprintln!(
+                    "play: {} does not read ({e}); it is set aside at the next write",
+                    cpath.display()
+                ),
+            }
+            s.counts_seen = stamp(&cpath);
         } else {
             println!("play: deaths kept in memory only (no GORYMATTER_STATS or GORYMATTER_STATE)");
         }
@@ -215,8 +472,13 @@ impl Stats {
             for (name, d) in std::mem::take(&mut self.pending) {
                 self.disk.entry(name).or_default().plus(&d);
             }
+            let c = std::mem::take(&mut self.counts_pending);
+            self.counts_disk.plus(&c);
             return Ok(());
         };
+        if self.pending.is_empty() && self.counts_pending.is_empty() {
+            return Ok(());
+        }
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             fs::create_dir_all(dir)?;
         }
@@ -226,6 +488,31 @@ impl Stats {
             .write(true)
             .open(with_suffix(&path, ".lock"))?;
         lock.lock()?;
+        if !self.counts_pending.is_empty() {
+            let cpath = counts_path(&path);
+            let mut now = match Counts::read(&cpath) {
+                Ok(c) => c.unwrap_or_default(),
+                Err(e) => {
+                    let bad = with_suffix(&cpath, ".bad");
+                    eprintln!(
+                        "play: {} did not read ({e}); set aside as {}",
+                        cpath.display(),
+                        bad.display()
+                    );
+                    fs::rename(&cpath, &bad)?;
+                    Counts::default()
+                }
+            };
+            now.plus(&self.counts_pending);
+            let text = serde_json::to_string_pretty(&now.json()).map_err(io::Error::other)?;
+            write_whole(&cpath, &text)?;
+            self.counts_seen = stamp(&cpath);
+            self.counts_disk = now;
+            self.counts_pending = Counts::default();
+        }
+        if self.pending.is_empty() {
+            return Ok(());
+        }
         let mut now = match read_file(&path) {
             Ok(d) => d.unwrap_or_default(),
             Err(e) => {
@@ -253,13 +540,7 @@ impl Stats {
             .collect();
         let text = serde_json::to_string_pretty(&json!({"version": 1, "deaths": deaths}))
             .map_err(io::Error::other)?;
-        let tmp = with_suffix(&path, &format!(".tmp-{}", std::process::id()));
-        {
-            let mut f = fs::File::create(&tmp)?;
-            f.write_all(text.as_bytes())?;
-            f.sync_all()?;
-        }
-        fs::rename(&tmp, &path)?;
+        write_whole(&path, &text)?;
         self.seen = stamp(&path);
         self.disk = now;
         self.pending.clear();
@@ -271,6 +552,14 @@ impl Stats {
     /// release's deaths); the board is sent again if that changed it.
     pub(crate) fn sync(&mut self) {
         let Some(path) = &self.path else { return };
+        let cpath = counts_path(path);
+        let now = stamp(&cpath);
+        if now != self.counts_seen {
+            if let Ok(c) = Counts::read(&cpath) {
+                self.counts_disk = c.unwrap_or_default();
+                self.counts_seen = now;
+            }
+        }
         let now = stamp(path);
         if now == self.seen {
             return;
@@ -317,9 +606,202 @@ impl Stats {
             .collect();
         json!({"t": "stats", "rows": rows}).to_string()
     }
+
+    /// `v` more of counter `key` (D-77) for the world, and for `who` (a name, and whether it is
+    /// their own: only those are written; an unnamed one's stay on this server).
+    pub(crate) fn count(&mut self, who: Option<(&str, bool)>, key: &str, v: f64) {
+        if !(v.is_finite() && v > 0.0) {
+            return;
+        }
+        *self
+            .counts_pending
+            .world
+            .entry(key.to_string())
+            .or_default() += v;
+        let row = match who {
+            Some((name, true)) => self
+                .counts_pending
+                .players
+                .entry(name.to_string())
+                .or_default(),
+            Some((name, false)) => self.counts_session.entry(name.to_string()).or_default(),
+            None => return,
+        };
+        *row.entry(key.to_string()).or_default() += v;
+    }
+
+    /// The counters as they stand: the file's, what this server counted since, the unnamed's.
+    pub(crate) fn counts(&self) -> Counts {
+        let mut c = self.counts_disk.clone();
+        c.plus(&self.counts_pending);
+        for (name, row) in &self.counts_session {
+            add_row(c.players.entry(name.clone()).or_default(), row);
+        }
+        c
+    }
+}
+
+impl Stats {
+    /// Everything counted here, for the lab's stats page (D-76): `boards` (a table each: a name,
+    /// then a number a column) and `counters` (a group, a label, a number, a unit). The page draws
+    /// whatever this lists, so a count added here shows there as it is.
+    pub(crate) fn lab(&self, online: &[&str]) -> Value {
+        let board = self.board(online);
+        let rows: Vec<Value> = board
+            .iter()
+            .map(|(name, d)| json!([name, d.creature, d.car, d.gun, d.other]))
+            .collect();
+        let mut boards = vec![json!({
+            "title": "Deaths by name",
+            "note": "Most first. Named players are kept across deploys; \"player N\" only on this server. Nobody is credited with a player's death (D-77).",
+            "first": "name",
+            "columns": ["creature", "car", "gun", "other"],
+            "rows": rows,
+        })];
+        // (D-77) a board a group, of the names with any of it, most first; the world's as
+        // counters, its deaths first
+        let counts = self.counts();
+        let mut groups: Vec<&str> = Vec::new();
+        for c in COUNTERS {
+            if !groups.contains(&c.1) {
+                groups.push(c.1);
+            }
+        }
+        for group in &groups {
+            let cols: Vec<_> = COUNTERS.iter().filter(|c| c.1 == *group && c.5).collect();
+            let mut named: Vec<(&String, Vec<f64>)> = counts
+                .players
+                .iter()
+                .map(|(name, row)| {
+                    let v = cols
+                        .iter()
+                        .map(|c| row.get(c.0).copied().unwrap_or(0.0))
+                        .collect();
+                    (name, v)
+                })
+                .filter(|(_, v): &(&String, Vec<f64>)| v.iter().any(|x| *x > 0.0))
+                .collect();
+            named.sort_by(|a, b| {
+                b.1[0]
+                    .total_cmp(&a.1[0])
+                    .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+            });
+            let rows: Vec<Value> = named
+                .into_iter()
+                .map(|(name, v)| {
+                    let mut r = vec![json!(name)];
+                    r.extend(v.into_iter().map(num));
+                    Value::Array(r)
+                })
+                .collect();
+            boards.push(json!({
+                "title": format!("{group} by name"),
+                "first": "name",
+                "columns": cols.iter().map(|c| c.2).collect::<Vec<_>>(),
+                "rows": rows,
+            }));
+        }
+        let mut all = Deaths::default();
+        for (_, d) in &board {
+            all.plus(d);
+        }
+        let mut counters = vec![
+            ("by a creature", all.creature),
+            ("by a car", all.car),
+            ("by a gun", all.gun),
+            ("otherwise", all.other),
+        ]
+        .into_iter()
+        .map(|(label, n)| json!({"group": "Deaths, the whole world", "label": label, "value": n, "unit": ""}))
+        .collect::<Vec<_>>();
+        for c in COUNTERS {
+            let v = counts.world.get(c.0).copied().unwrap_or(0.0);
+            counters.push(json!({"group": format!("{}, the whole world", c.1), "label": c.3, "value": num(v), "unit": c.4}));
+        }
+        json!({"boards": boards, "counters": counters})
+    }
 }
 
 impl Game {
+    /// The name the player with id `by` goes by, and whether they named themselves.
+    fn credited(&self, by: Option<u32>) -> Option<(String, bool)> {
+        let p = self.players.iter().find(|p| Some(p.id) == by)?;
+        Some((p.name.clone(), p.name != format!("player {}", p.id)))
+    }
+
+    /// `v` more of counter `key` (D-77), credited to the player with id `by` if any.
+    pub(crate) fn tally(&mut self, by: Option<u32>, key: &str, v: f64) {
+        let who = self.credited(by);
+        self.stats
+            .count(who.as_ref().map(|(n, own)| (n.as_str(), *own)), key, v);
+    }
+
+    /// Whether zombie `z` is alive: a brain, in one piece.
+    pub(crate) fn zombie_alive(&self, z: usize) -> bool {
+        self.zombies
+            .get(z)
+            .is_some_and(|z| z.brain.is_some() && !z.gibbed)
+    }
+
+    /// Zombie `z`, alive before, counted under `key` (`zombies_gun`, ...) if it is dead now.
+    pub(crate) fn tally_zombie(&mut self, z: usize, was: bool, key: &str, by: Option<u32>) {
+        if was && !self.zombie_alive(z) {
+            self.tally(by, key, 1.0);
+        }
+    }
+
+    /// Whoever drives the vehicle nearest `at` within `near` m (a Jolt one or a beam one).
+    pub(crate) fn driver_near(&self, at: Vec3, near: f32) -> Option<u32> {
+        let jolt = self.vehs.iter().filter_map(|v| {
+            let p = pose(&self.world, v.built.chassis)?.0;
+            Some((p.distance(at), v.driver))
+        });
+        let beam = self
+            .beams
+            .iter()
+            .map(|c| (c.body.frame().0.distance(at), c.driver));
+        jolt.chain(beam)
+            .filter(|(d, _)| *d < near)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .and_then(|(_, driver)| driver)
+    }
+
+    /// What was walked, driven and played since last added up, by name; departed players'
+    /// to the world only.
+    fn fold_live(&mut self) {
+        let live = std::mem::take(&mut self.stats.live);
+        for (id, l) in live {
+            let here = self.players.iter().any(|p| p.id == id);
+            // (one not yet named, a moment after joining or for good, is added up when named,
+            // or to the world alone when they leave: "player N" is not a person)
+            if here && self.credited(Some(id)).is_some_and(|c| !c.1) {
+                self.stats.live.insert(id, l);
+                continue;
+            }
+            let by = Some(id);
+            self.tally(by, "walked_m", l.walked);
+            self.tally(by, "driven_m", l.driven);
+            self.tally(by, "played_s", l.played);
+            if here {
+                self.stats.live.insert(
+                    id,
+                    Live {
+                        at: l.at,
+                        ..Live::default()
+                    },
+                );
+            }
+        }
+    }
+
+    /// Everything counted written now (a release retiring).
+    pub(crate) fn save_stats(&mut self) {
+        self.fold_live();
+        if let Err(e) = self.stats.flush() {
+            eprintln!("play: stats not written ({e})");
+        }
+    }
+
     /// Player `k` died of `cause` (from `kill`, D-72).
     pub(crate) fn count_death(&mut self, k: usize, cause: Cause) {
         let p = &self.players[k];
@@ -333,6 +815,42 @@ impl Game {
     pub(crate) fn tend_stats(&mut self) {
         if self.tick % SYNC_EVERY == 0 {
             self.stats.sync();
+        }
+        // where each player went, on foot or at a wheel, and the time (D-77)
+        for p in &self.players {
+            let now = match p.mode {
+                Mode::Walk => p
+                    .character
+                    .and_then(|c| self.world.character(c).ok())
+                    .map(|c| (Vec3::from(c.position()), 0)),
+                Mode::Drive { veh } => {
+                    pose(&self.world, self.vehs[veh].built.chassis).map(|q| (q.0, 1))
+                }
+                Mode::Beam { car } => Some((self.beams[car].body.frame().0, 1)),
+                _ => None,
+            };
+            let l = self.stats.live.entry(p.id).or_default();
+            l.played += DT as f64;
+            if let (Some((a, was)), Some((b, how))) = (l.at, now) {
+                // (flat; nothing counted across a jump of 5 m in a tick: a respawn, a reset)
+                let d = a.with_y(0.0).distance(b.with_y(0.0)) as f64;
+                if was == how && d < 5.0 {
+                    if how == 0 {
+                        l.walked += d;
+                    } else {
+                        l.driven += d;
+                    }
+                }
+            }
+            l.at = now;
+        }
+        if self.tick % FOLD_EVERY == 0 {
+            self.fold_live();
+        }
+        if self.tick % WRITE_EVERY == 0 {
+            if let Err(e) = self.stats.flush() {
+                eprintln!("play: stats not written ({e}); kept to try again");
+            }
         }
         if !self.stats.dirty || self.players.is_empty() {
             return;
@@ -461,7 +979,7 @@ mod tests {
         }
         for (k, name) in ["Ann", "Bo", "Cy"].iter().enumerate() {
             let id = g.players[k].id;
-            g.set_name(id, name);
+            g.set_name(id, name, None);
         }
         let unnamed = g.players[3].name.clone();
         assert_eq!(unnamed, format!("player {}", g.players[3].id));
@@ -569,6 +1087,137 @@ mod tests {
             sent.len()
         );
         assert_eq!(idle, 0, "the board is sent when it changes, not every tick");
+    }
+
+    /// D-77's counters in the file: kept beside the deaths in `counts.json`, by name and for
+    /// the world; two servers add to it; a key this build does not know is kept; a D-72
+    /// directory (deaths only) loads, and a D-72 server's write of `stats.json` leaves the
+    /// counters alone; a bad file is set aside.
+    #[test]
+    fn the_counters_are_kept_beside_the_deaths() {
+        let dir = scratch("counts");
+        let path = dir.join("stats.json");
+        fs::create_dir_all(&dir).unwrap();
+        // as D-72 left it
+        fs::write(
+            &path,
+            r#"{"version":1,"deaths":{"Shane":{"creature":2,"car":0,"gun":0,"other":0}}}"#,
+        )
+        .unwrap();
+        let mut a = Stats::open(Some(path.clone()));
+        let mut b = Stats::open(Some(path.clone()));
+        assert_eq!(a.board(&[])[0].1.creature, 2);
+        a.count(Some(("Shane", true)), "walked_m", 12.5);
+        a.count(None, "zombies_stuck", 1.0);
+        a.count(Some(("player 2", false)), "shots", 3.0);
+        a.flush().unwrap();
+        b.count(Some(("Shane", true)), "walked_m", 2.5);
+        b.count(Some(("Ann", true)), "cheeseburgers", 1.0);
+        b.flush().unwrap();
+        let c = Stats::open(Some(path.clone()));
+        let counts = c.counts();
+        assert_eq!(counts.players["Shane"]["walked_m"], 15.0);
+        assert_eq!(counts.players["Ann"]["cheeseburgers"], 1.0);
+        assert!(!counts.players.contains_key("player 2"));
+        assert_eq!(counts.world["walked_m"], 15.0);
+        assert_eq!(counts.world["shots"], 3.0);
+        assert_eq!(counts.world["zombies_stuck"], 1.0);
+        // the deaths file is as D-72 wrote it, and a D-72 server's write of it (deaths only)
+        // leaves the counters as they are
+        let deaths: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(deaths.get("players").is_none() && deaths["deaths"]["Shane"]["creature"] == 2);
+        fs::write(
+            &path,
+            r#"{"version":1,"deaths":{"Shane":{"creature":3,"car":0,"gun":0,"other":0}}}"#,
+        )
+        .unwrap();
+        let d = Stats::open(Some(path.clone()));
+        assert_eq!(d.board(&[])[0].1.creature, 3);
+        assert_eq!(d.counts().players["Shane"]["walked_m"], 15.0);
+        // a key from a later build is kept through this one's write
+        let cpath = counts_path(&path);
+        let mut v: Value = serde_json::from_str(&fs::read_to_string(&cpath).unwrap()).unwrap();
+        v["world"]["later_thing"] = json!(7);
+        fs::write(&cpath, v.to_string()).unwrap();
+        let mut e = Stats::open(Some(path.clone()));
+        e.count(None, "shots", 1.0);
+        e.flush().unwrap();
+        let w = Stats::open(Some(path.clone())).counts().world;
+        assert_eq!((w["later_thing"], w["shots"]), (7.0, 4.0));
+        // a bad one set aside, the counting starting again
+        fs::write(&cpath, "[1, 2").unwrap();
+        let mut f = Stats::open(Some(path.clone()));
+        f.count(None, "shots", 1.0);
+        f.flush().unwrap();
+        assert_eq!(
+            fs::read_to_string(with_suffix(&cpath, ".bad")).unwrap(),
+            "[1, 2"
+        );
+        assert_eq!(Stats::open(Some(path)).counts().world["shots"], 1.0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The counters through the game: a pistol round takes a zombie's head off (the shooter's
+    /// zombie by gun, a shot and a hit), a car blown up by the same player (a wreck), walking
+    /// (metres) and the time played; `/stats.json`'s answer lists the counters and each name.
+    #[test]
+    fn the_counters_count_through_the_game() {
+        let mut g = crate::guns::tests::armed(Gun::pistol(), 6.0);
+        let id = g.players[0].id;
+        g.set_name(id, "Ann", None);
+        let z = g.zombies.len() - 1;
+        let head = State::read(&g.world, &g.zombies[z].body).pos[h::HEAD];
+        crate::guns::tests::shoot_at(&mut g, head);
+        assert!(!g.zombie_alive(z), "its head off");
+        // (the sedan furthest from Ann: its blast is not for her)
+        let me = crate::guns::tests::feet(&g);
+        let slot = (0..g.vehs.len())
+            .filter(|&s| g.vehs[s].model == "sedan")
+            .max_by(|&a, &b| {
+                let d = |s: usize| g.body_at(g.vehs[s].built.chassis).distance(me);
+                d(a).total_cmp(&d(b))
+            })
+            .unwrap();
+        g.blow_up_vehicle(slot, Some(id));
+        // walking 2 s
+        g.players[0].input.aim = false;
+        g.players[0].input.f = 1.0;
+        for _ in 0..120 {
+            g.step();
+        }
+        let counts = g.stats.counts();
+        let c = &counts.players["Ann"];
+        println!("STATS COUNTS: Ann {c:?}; world {:?}", counts.world);
+        assert_eq!(c["zombies_gun"], 1.0);
+        assert_eq!((c["shots"], c["hits"]), (1.0, 1.0));
+        assert_eq!(c["cars_wrecked"], 1.0);
+        assert!(c["walked_m"] > 2.0);
+        // (added up each second, hers from when she joined: named Ann a second in)
+        assert!(c["played_s"] > 2.5);
+        assert!(!counts.players.keys().any(|n| n.starts_with("player ")));
+        assert_eq!(counts.world["zombies_gun"], 1.0);
+        // the lab's stats page: the deaths board, a board a group, every counter for the world
+        let lab = g.stats.lab(&["Ann"]);
+        let boards = lab["boards"].as_array().unwrap();
+        let titles: Vec<&str> = boards
+            .iter()
+            .map(|b| b["title"].as_str().unwrap())
+            .collect();
+        println!("STATS LAB: boards {titles:?}");
+        assert_eq!(titles[0], "Deaths by name");
+        let zombies = boards
+            .iter()
+            .find(|b| b["title"] == "Zombies killed by name")
+            .unwrap();
+        assert_eq!(
+            zombies["columns"],
+            json!(["vehicle", "gun", "sword", "blast", "thrown"])
+        );
+        assert_eq!(zombies["rows"][0], json!(["Ann", 0, 1, 0, 0, 0]));
+        assert_eq!(
+            lab["counters"].as_array().unwrap().len(),
+            COUNTERS.len() + 4
+        );
     }
 
     /// Two servers writing at once lose nothing: each write is made under the lock from the

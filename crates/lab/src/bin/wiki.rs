@@ -446,6 +446,8 @@ fn build(root: &Path) -> Wiki {
             "sources" => source_list.clone(),
             "player" => "<div class=\"player-slot\"></div>".into(),
             "world-settings" => "<div class=\"world-settings\"></div>".into(),
+            "live-stats" => "<div class=\"live-stats\"></div>".into(),
+            "lab-reports" => "<div class=\"lab-reports\"></div>".into(),
             "game-help" => match &help {
                 Ok(h) => h.clone(),
                 Err(e) => {

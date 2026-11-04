@@ -101,6 +101,7 @@ impl Game {
         let t0 = Instant::now();
         let tick = self.tick;
         let still = self.settings.ticks(crate::settings::K::StuckFor);
+        let aggro = self.settings.get(crate::settings::K::Aggro);
         let grace = (DOWN_GRACE / DT).round() as u64;
         // whoever they are after: zombies as `zombies` finds them, spiders as `spiders` does
         let people: Vec<Vec3> = self
@@ -149,7 +150,7 @@ impl Game {
             let gap = nearest(at, &people);
             let after = match br.want {
                 brain::Mode::Walk | brain::Mode::Run => true,
-                brain::Mode::Crawl => gap < if z.hunts { HUNT } else { AGGRO },
+                brain::Mode::Crawl => gap < if z.hunts { HUNT } else { aggro },
                 brain::Mode::Idle => false,
             };
             let trying = z.settle == 0 && after && gap > NEAR;
@@ -235,7 +236,9 @@ impl Game {
                     if let Ok(mut r) = self.world.ragdoll_mut(self.zombies[z].body.id) {
                         r.stop_motors();
                     }
+                    let was = self.zombie_alive(z);
                     self.zombies[z].brain = None;
+                    self.tally_zombie(z, was, "zombies_stuck", None);
                     println!(
                         "play: a zombie died stuck{} at ({:.1}, {:.1})",
                         if maimed { ", short of a leg," } else { "" },
