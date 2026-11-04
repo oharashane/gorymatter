@@ -437,9 +437,16 @@ impl Game {
                 .cast_ray(&ray, &QueryFilter::new())
                 .ok()
                 .flatten();
-            let to = hit.map_or(eye + dir * spec.reach, |h| {
+            let mut to = hit.map_or(eye + dir * spec.reach, |h| {
                 eye + dir * spec.reach * h.fraction
             });
+            // (a sword's shield in the way stops it there, D-78)
+            let mut hit = hit;
+            if let Some((s, _)) = self.shield_cut(Some(k), eye, to) {
+                to = eye + (to - eye) * s;
+                hit = None;
+                self.event("shield_hit", to, json!({"by": id}));
+            }
             self.paper_holes(eye, to);
             ends.push(to);
             if let Some(h) = hit {
@@ -576,7 +583,7 @@ impl Game {
     /// would spin a body faster than twice Jolt's most (judged about its lightest axis): a rifle
     /// round on a 5 kg plate was refused whole, and the plate never moved (D-70); such a one is
     /// halved until it is taken, as Jolt would hold the spin to its most anyway.
-    fn knock(&mut self, body: BodyId, at: Vec3, impulse: Vec3) {
+    pub(crate) fn knock(&mut self, body: BodyId, at: Vec3, impulse: Vec3) {
         if let Ok(mut b) = self.world.body_mut(body) {
             if b.motion_type() == MotionType::Dynamic {
                 b.activate();

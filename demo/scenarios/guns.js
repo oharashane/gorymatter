@@ -44,7 +44,7 @@ fs.mkdirSync(outDir, { recursive: true });
   const renderer = await page.evaluate(() => { const c = document.createElement('canvas').getContext('webgl2'); const d = c && c.getExtension('WEBGL_debug_renderer_info'); return d ? c.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'unknown'; });
   console.log(`renderer ${renderer}`);
   await page.evaluate(() => { document.getElementById('lock').hidden = true; });
-  if (what !== 'cost') await page.waitForFunction(() => window.__play.gun().have && window.__play.baked, null, { timeout: 120000 });
+  if (what !== 'cost') await page.waitForFunction(() => (window.__play.gun().have || !window.__needGun) && window.__play.baked, null, { timeout: 120000 });
 
   const mine = async (k, since) => page.evaluate(([k, since]) => {
     const you = window.__play.me().id;
@@ -177,7 +177,8 @@ fs.mkdirSync(outDir, { recursive: true });
     // env <port> <out dir>: the sounds of working the guns, made offline: the level each 5 ms,
     // where it peaks (ms from its start, its share of the loudest), from when to when it is
     // above a hundredth of its loudest
-    for (const [name, secs, arg] of [['pump', 1.2, true], ['loaded', 0.4], ['bolt', 1.1, true], ['shotgun', 2.2, 1], ['rifle', 2.4, 1]]) {
+    const which = process.argv[5] ? process.argv[5].split(',') : null;
+    for (const [name, secs, arg] of [['pump', 1.2, true], ['loaded', 0.4], ['bolt', 1.1, true], ['shotgun', 2.2, 1], ['rifle', 2.4, 1], ['zap', 0.5], ['shield_hit', 0.5], ['jolt', 0.4]].filter((q) => !which || which.includes(q[0]))) {
       const e = await page.evaluate(([n, s, a]) => window.__envelope(n, s, a), [name, secs, arg]);
       console.log(`ENV ${name}: peaks ${JSON.stringify(e.peaks)}; heard from ${e.from} to ${e.to} ms; loudest ${e.top}`);
     }
@@ -230,6 +231,32 @@ fs.mkdirSync(outDir, { recursive: true });
     await page.evaluate(() => { window.__play.aim(false); window.__play.look(0.55); });
     await sleep(900);
     await page.screenshot({ path: path.join(outDir, 'board.png') });
+  }
+  if (what === 'saber') {
+    // saber <port> <out dir>: the sword out, a zap (a right click), then the shield held (the
+    // right button down), pictures of each and what the frame drew
+    const [yawS, pitchS] = process.argv.slice(5);
+    await page.evaluate(([y, p]) => { window.__play.slot(2); window.__play.setYaw(y); window.__play.look(p); }, [Number(yawS || Math.PI / 2), Number(pitchS || -0.02)]);
+    await sleep(1500);
+    const before = await page.evaluate(() => window.__play.render());
+    const right = (down) => page.evaluate((d) => document.dispatchEvent(new MouseEvent(d ? 'mousedown' : 'mouseup', { button: 2 })), down);
+    await page.evaluate(() => { window.__boltHold = true; });
+    await right(true); await right(false);
+    let zap = null;
+    for (let w = 0; w < 40 && !zap; w++) { await sleep(10); zap = await page.evaluate(() => { const g = window.__got.filter((q) => q.e.k === 'zap'); return g.length ? g[g.length - 1].e : null; }); }
+    await page.screenshot({ path: path.join(outDir, 'zap.png') });
+    console.log(`SABER zap: ${JSON.stringify(zap)}`);
+    await page.evaluate(() => { window.__boltHold = false; });
+    await sleep(1200);
+    await right(true);
+    await sleep(900);
+    await page.screenshot({ path: path.join(outDir, 'shield.png') });
+    const during = await page.evaluate(() => window.__play.render());
+    await sleep(1500);
+    await page.screenshot({ path: path.join(outDir, 'shield-late.png') });
+    await right(false);
+    const evs = await page.evaluate(() => { const n = {}; for (const g of window.__got) if (['zap', 'shield', 'shield_on', 'shield_off'].includes(g.e.k)) n[g.e.k] = (n[g.e.k] || 0) + 1; return n; });
+    console.log(`SABER events ${JSON.stringify(evs)}; draw calls ${before.calls} before, ${during.calls} with the shield up`);
   }
   if (what === 'look') {
     // look <port> <out dir> <name> <yaw> <pitch> [aim] [swaps]: a picture, and what the frame drew

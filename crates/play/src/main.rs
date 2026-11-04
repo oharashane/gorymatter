@@ -18,6 +18,7 @@ mod grow;
 mod guns;
 mod lot;
 mod range;
+mod saber;
 mod shop;
 mod spider;
 mod stats;
@@ -475,6 +476,9 @@ struct Input {
     /// Presses of 1 with a gun already in hand: the next gun carried (D-66).
     #[serde(default)]
     swaps: u32,
+    /// The right button held with the sword out: a click zaps, held a shield (D-78).
+    #[serde(default)]
+    guard: bool,
 }
 
 enum Out {
@@ -737,6 +741,8 @@ struct Player {
     gun: Option<Gun>,
     /// The other guns carried, and the shotgun's pump and loading (D-66).
     arms: guns::Arms,
+    /// The sword's right button: its zaps and its shield (D-78).
+    guard: saber::Guard,
     fire_at: u64,
     reload_at: u64,
     reloads: u32,
@@ -1090,6 +1096,9 @@ struct Zombie {
     walk: usize,
     /// A runner: it charges whoever it is after inside `RUN_NEAR` m (D-63).
     runner: bool,
+    /// Stunned by the sword's zap or its shield until this tick: its motors let go, its brain
+    /// waits (D-78).
+    stunned: u64,
 }
 
 /// A cut zombie's crawl policy, loaded once per model and kept.
@@ -2091,6 +2100,7 @@ impl Game {
             kind,
             walk,
             runner,
+            stunned: 0,
         });
         Ok(())
     }
@@ -2406,6 +2416,10 @@ impl Game {
                     z.snarled = self.tick;
                     voices.push(("snarl", head));
                 }
+            }
+            // (stunned: its motors let go, its brain waits, D-78)
+            if self.tick < z.stunned {
+                continue;
             }
             let reach = if z.hunts { HUNT } else { AGGRO };
             if let Some(br) = z.brain.as_mut().filter(|b| b.want != Gait::Crawl) {
@@ -4079,6 +4093,7 @@ impl Game {
             slot: 1,
             gun: None,
             arms: guns::Arms::default(),
+            guard: saber::Guard::default(),
             fire_at: 0,
             reload_at: 0,
             reloads: 0,
@@ -4417,6 +4432,12 @@ impl Game {
         }
         // (the gun in hand sets the pace: no running with the rifle, D-66)
         let (walk, run, aim) = guns::paces(p.slot, p.gun);
+        // (behind the sword's shield, slowly, D-78)
+        let (walk, run) = if p.guard.up {
+            (saber::PACE, saber::PACE)
+        } else {
+            (walk, run)
+        };
         wish *= if sights {
             aim
         } else if input.run {
@@ -4856,6 +4877,8 @@ impl Game {
             p.reload_at = 0;
             p.arms.pump_at = 0;
             p.arms.loading = false;
+            p.guard.up = false;
+            p.guard.disc = None;
         }
         // (a press: the grab down now and not the tick before)
         let pressed = input.grab && !self.players[k].grab_was;
@@ -4891,6 +4914,8 @@ impl Game {
             return;
         }
         if self.players[k].wand == Some(Tool::Sword) {
+            // (its right button: a zap, or the shield held, D-78)
+            self.saber_right(k, eye, look);
             self.sword(k, eye, look, swung);
             return;
         }

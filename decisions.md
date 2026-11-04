@@ -3676,3 +3676,61 @@ go inside yet".
 - **Not yet**: the boards are not kept across a restart, and a late joiner sees the counts but not
   the holes made before; no moving targets that turn edge-on (the indoor one lies down and rises);
   rounds still do not hurt players (D-72: Shane's call).
+
+## D-78 — The sword's right button: a click zaps, held a shield (2026-11-03)
+
+The owner: "similarly for light saber, left click charges into a sword, right click should shoot
+out a small zap, hold down to create a little electric shield".
+
+- **Left is as it was**: held, the blade grows out of the crystal over 0.12 s and cuts what it
+  passes through (D-21, D-28, D-43, D-57).
+- **A click of the right button zaps** (`crates/play/src/saber.rs`; a click is the button let go
+  within 0.2 s): a bolt from the crystal along where you look, a jagged arc there an instant on
+  the page, and the first thing within 30 m it meets is struck: pushed with 60 N·s where it was
+  struck; a zombie's motors let go for 0.4 s, so it sags under its own weight and its brain
+  takes it up again after (nothing poses it); another player in its way is shoved, 4 m/s along
+  it and 1.5 up, and their view shakes and flashes. It never kills: the game has no health, and
+  a zap that kills (`kill(k, Cause::Gun)`) is the owner's call. One zap every 0.6 s at most. A
+  crack and a falling buzz.
+- **Held, a shield**: past 0.2 s held, a disc of crackling charge 0.6 m across its half, 0.9 m
+  before you and 0.45 m under your eye, facing where you look; faint and see-through from behind,
+  fainter as its charge runs down, flickering near empty; a hum while it is up. A round or a
+  pellet that would pass through it stops on it (the disc is a sensor the rounds' rays are cut
+  against; a zap too), with sparks and a fizzle. A zombie's part or a loose thing touching it is
+  jolted away along its face (4 m/s, at most 150 N·s, a zombie's motors let go 20 ticks), each
+  at most every 0.25 s. It runs on a charge: 4 s held empties it and it drops until you let go;
+  let go it comes back in 6 s, and can be raised again with a fifth of it. You walk at 1.8 m/s
+  behind it, run or not.
+- **Measured** (play's `saber` tests):
+
+  | | |
+  |---|---|
+  | its reach: at the warehouse's flat wall from 29 m | struck |
+  | from 31 m | nothing struck |
+  | clicked every tick for 3 s | 5 zaps, 36 ticks apart |
+  | a zombie 5 m off (open ground) | its chest's speed changed 2.09 m/s; it fell (its head under 0.6 m 0.37 s on, 0.05 m at the lowest), up again (its head over 1.3 m) 7.90 s on |
+  | a crate (a metre on a side, 30 kg) 6 m off | 1.51 m/s |
+  | a sedan's left door from 4 m | struck; its speed changed 0.00 m/s (the car's whole weight on its welds), still welded |
+  | another player 5 m off | their speed changed 3.64 m/s, pushed 0.61 m, still standing |
+  | another player's six pistol rounds at the shield from 10 m | 6 stopped on it |
+  | held: up after | 0.22 s; held up 4.02 s; let go after, it could be raised again 1.17 s after it fell, full 5.98 s after |
+  | a zombie set down 2.5 m before it, 4 s | 6 jolts (the first 2.55 s on), it came no nearer than 1.14 m, it never bit |
+  | walking behind it, run held | 1.80 m/s |
+
+  The zombie's motors let go so long without a push, from standing (the same zombie, the same
+  place): 0.2 s, down 0.92 s on, up again 7.12 s on; 0.4 s, down 1.00, up 8.27; 0.8 s, down 2.65, up 9.55. Every one of them fell: a zombie on its learned walk does not stand a moment
+  without its motors, so a zap is a knock-down, and up again is its own get-up's time.
+- **Sounds** (made offline in headless Chromium, their level each 5 ms): the zap peaks at 5 ms
+  and is heard (over a hundredth of its loudest) to 115 ms; a round on the shield to 110 ms; a
+  jolt to 90 ms. The shield's hum is a loop while it is up.
+- **What it costs the page**: draw calls 180 with the sword out, 183 with the shield up (its disc
+  and its crackle; a bolt is one line while it is there); nothing while neither is.
+- **Checked by eye** (headless Chromium): the bolt from the crystal to a plate on the range's rack
+  (the plate went down), the shield's disc and crackle from behind it. By numbers only: the sounds,
+  another player's shield seen by you.
+- **For the owner to feel**: a zap knocking a zombie flat (and its ~8 s getting up), the cooldown,
+  the reach, the bolt's look; the shield's size and place before you, how much of the view it
+  takes, 4 s held and 6 s back, walking slowly behind it; whether a zap should hurt a player more
+  than a shove.
+- **Not yet**: no health, so a zap only shoves a player; the shield jolts a thrown thing but does
+  not stop a car.

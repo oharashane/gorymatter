@@ -1266,6 +1266,14 @@ const SOUNDS = {
   pop_up: (out, t) => { tone(out, t, 0.35, 'sawtooth', 90, 160, 0.05); clank(out, t + 0.35, 0.2, 420); },
   pop_down: (out, t) => { tone(out, t, 0.3, 'sawtooth', 150, 80, 0.05); clank(out, t + 0.3, 0.25, 300); },
   // steel at the range rung (heard when its sound gets here), a popper falling, raised
+  // the sword's zap: a hard crack, a buzz falling away; a round stopped on a shield; its jolt
+  zap: (out, t) => {
+    noise(out, t, 0.03, 'highpass', 3500, 0.7, 1.0); tone(out, t, 0.12, 'square', 1800, 300, 0.12);
+    tone(out, t, 0.25, 'sawtooth', 220, 90, 0.12); noise(out, t + 0.01, 0.18, 'bandpass', 2400, 3, 0.35, 900);
+  },
+  shield_hit: (out, t) => { noise(out, t, 0.05, 'highpass', 2800, 0.8, 0.8); tone(out, t, 0.18, 'square', 900, 200, 0.08); noise(out, t + 0.02, 0.25, 'bandpass', 1500, 2, 0.25, 600); },
+  jolt: (out, t) => { noise(out, t, 0.04, 'bandpass', 2000, 2, 0.6); tone(out, t, 0.15, 'sawtooth', 300, 120, 0.1); },
+  zapped: (out, t) => { noise(out, t, 0.08, 'highpass', 2000, 0.7, 0.9); tone(out, t, 0.3, 'square', 600, 120, 0.12); },
   ring: (out, t, e) => ringInto(out, t + camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2])) / 343, e.size),
   plate_down: (out, t) => { clank(out, t, 0.35, 260); noise(out, t, 0.2, 'lowpass', 500, 1, 0.3); },
   plate_up: (out, t) => { tone(out, t, 0.5, 'sawtooth', 70, 120, 0.04); clank(out, t + 0.5, 0.2, 340); },
@@ -1859,6 +1867,13 @@ function onEvent(e) {
   if (e.k === 'hole') hole(e.at, e.lane);
   if (e.k === 'lane_clear') clearHoles(e.i);
   if (e.k === 'lane') drawBoard(e);
+  if (e.k === 'zap') zapBolt(e);
+  if (e.k === 'shield') { shieldsSeen.set(e.by, { at: e.at, n: e.n, r: e.r, charge: e.charge, t: performance.now() }); if (!hums.has(e.by)) shieldHum(e.by, true, e.at); }
+  if (e.k === 'shield_on') shieldHum(e.by, true, e.at);
+  if (e.k === 'shield_off') { shieldHum(e.by, false); shieldsSeen.delete(e.by); }
+  if (e.k === 'shield_hit') burst(sparks, e.at, 30, 3, null, 1, [0.6, 0.9, 1], 0.25, 2, { size: 0.03 });
+  if (e.k === 'jolt') burst(sparks, e.at, 16, 3, null, 1, [0.6, 0.9, 1], 0.2, 2, { size: 0.025 });
+  if (e.k === 'zapped' && e.who === you) { shake = Math.max(shake, 0.3); zapFlash = performance.now(); flash('zapped'); }
   if (e.k === 'ring') burst(sparks, e.at, 8, 2.5, null, 1, SPARK, 0.2, 6, { size: 0.025 });
   if (e.k === 'plate_down') burst(gore, e.at, 14, 1.2, [0, 0.4, 0], 1, DUST, 0.9, 2, { size: 0.07, drag: 1.5 });
   // the auto shop and the drive-through (D-36)
@@ -2488,11 +2503,11 @@ document.addEventListener('mousedown', (e) => {
   if (e.button === 1) { stows++; e.preventDefault(); return; }
   if (e.button === 0) { grabbing = true; clicks++; if (myTool === 2) tapUntil = performance.now() + 250; if (GUNS[myTool]) { aimAtClick(); trigger(); } }
   // the gravity wand's right button charges a fling, thrown when let go (D-28)
-  if (e.button === 2) { if (GUNS[myTool]) aiming = true; else if (myTool === 1) chargeFrom = performance.now(); else throws++; }
+  if (e.button === 2) { if (GUNS[myTool]) aiming = true; else if (myTool === 1) chargeFrom = performance.now(); else { throws++; if (myTool === 2) guardHeld = true; } }
 });
 document.addEventListener('mouseup', (e) => {
   if (e.button === 0) grabbing = false;
-  if (e.button === 2) { aiming = false; if (chargeFrom !== null) { charge = chargeNow(); chargeFrom = null; throws++; } }
+  if (e.button === 2) { aiming = false; guardHeld = false; if (chargeFrom !== null) { charge = chargeNow(); chargeFrom = null; throws++; } }
 });
 let chargeFrom = null, charge = 0, sirens = 0;
 const CHARGE_TIME = 1500;
@@ -2513,7 +2528,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps }));
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, guard: guardHeld && myTool === 2 }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -3225,6 +3240,96 @@ function trigger() {
   if (G.brass) { camera.updateMatrixWorld(); G.parts.port.getWorldPosition(muzzleW); burst(gore, muzzleW.toArray(), 1, 2.6, tmpV.set(1, 0.8, 0.3).applyQuaternion(camera.quaternion).toArray(), 0.3, [0.78, 0.6, 0.24], 1.2, 9.8, { size: myTool === 13 ? 0.02 : 0.014, drag: 0.2 }); }
 }
 // a tracer: the bullet's line, there for an instant
+// The sword's right button (D-78: "right click should shoot out a small zap, hold down to create
+// a little electric shield"): a click zaps, a jagged bolt from the crystal, there an instant;
+// held, a disc of crackling charge before you, fainter as its charge runs down. Drawn only
+// while there: a bolt's line, and each shield's disc and its crackle, from pools.
+let guardHeld = false;
+const bolts = [];
+const BOLT_MAT = new T.LineBasicMaterial({ color: 0xbfeaff, transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false });
+function jagged(a, b, n, wander) {
+  const pts = [], d = new T.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = d.length();
+  for (let i = 0; i <= n; i++) {
+    const f = i / n, w = i === 0 || i === n ? 0 : wander * Math.min(len, 6) * Math.sin(Math.PI * f);
+    pts.push(new T.Vector3(a[0] + d.x * f + (Math.random() - 0.5) * w, a[1] + d.y * f + (Math.random() - 0.5) * w, a[2] + d.z * f + (Math.random() - 0.5) * w));
+  }
+  return pts;
+}
+function zapBolt(e) {
+  const g = new T.BufferGeometry().setFromPoints(jagged(e.from, e.to, 18, 0.06));
+  const l = new T.Line(g, BOLT_MAT.clone()); l.frustumCulled = false; scene.add(l);
+  bolts.push({ l, t: performance.now(), e });
+  if (e.hit) burst(sparks, e.to, 26, 4.5, null, 1, [0.6, 0.9, 1], 0.3, 3, { size: 0.03 });
+  if (e.by === you) { flashLight.position.set(e.from[0], e.from[1], e.from[2]); zapFlash = performance.now(); }
+}
+let zapFlash = -1e9;
+// each player's shield as last told (its middle, its face, its size, its charge, when)
+const shieldsSeen = new Map(), shieldPool = [];
+const SHIELD_DISC = new T.CircleGeometry(1, 28);
+function shieldMesh() {
+  const disc = new T.Mesh(SHIELD_DISC, new T.MeshBasicMaterial({ color: 0x6fc8ff, transparent: true, opacity: 0.18, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
+  const arcs = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false }));
+  disc.frustumCulled = arcs.frustumCulled = false; disc.renderOrder = arcs.renderOrder = 3;
+  scene.add(disc); scene.add(arcs);
+  return { disc, arcs, t: 0 };
+}
+const shieldN = new T.Vector3(), shieldQ = new T.Quaternion(), shieldC = new T.Vector3(), Z1 = new T.Vector3(0, 0, 1);
+function drawShields(now) {
+  let n = 0;
+  for (const [id, sh] of shieldsSeen) {
+    if (now - sh.t > 300) { shieldsSeen.delete(id); continue; }
+    const m = shieldPool[n] || (shieldPool[n] = shieldMesh()); n++;
+    // (yours where your view puts it, as the server does: before your chest; others' as told)
+    if (id === you) { camera.getWorldDirection(shieldN); shieldC.copy(camera.position).addScaledVector(shieldN, 0.9); shieldC.y -= 0.45; }
+    else { shieldN.set(sh.n[0], sh.n[1], sh.n[2]).normalize(); shieldC.set(sh.at[0], sh.at[1], sh.at[2]); }
+    shieldQ.setFromUnitVectors(Z1, shieldN);
+    const k = 0.35 + 0.65 * sh.charge, flick = sh.charge < 0.2 ? (Math.random() < 0.3 ? 0.3 : 1) : 1;
+    m.disc.position.copy(shieldC); m.disc.quaternion.copy(shieldQ); m.disc.scale.setScalar(sh.r);
+    m.disc.material.opacity = 0.16 * k * flick + 0.04 * Math.random();
+    // the crackle: a few jagged arcs across the disc, new each 50 ms
+    if (now - m.t > 50) {
+      m.t = now;
+      const pts = [];
+      for (let a = 0; a < 6; a++) {
+        const t0 = Math.random() * 6.28, t1 = t0 + 1.5 + Math.random() * 2.5;
+        const p0 = [Math.cos(t0) * sh.r, Math.sin(t0) * sh.r, 0], p1 = [Math.cos(t1) * sh.r * Math.random(), Math.sin(t1) * sh.r * Math.random(), 0];
+        const j = jagged(p0, p1, 7, 0.04);
+        for (let i = 0; i + 1 < j.length; i++) pts.push(j[i], j[i + 1]);
+      }
+      m.arcs.geometry.dispose(); m.arcs.geometry = new T.BufferGeometry().setFromPoints(pts);
+    }
+    m.arcs.position.copy(shieldC); m.arcs.quaternion.copy(shieldQ);
+    m.arcs.material.opacity = 0.8 * k * flick;
+    m.disc.visible = m.arcs.visible = true;
+  }
+  for (let i = n; i < shieldPool.length; i++) shieldPool[i].disc.visible = shieldPool[i].arcs.visible = false;
+}
+function drawBolts(now) {
+  for (let i = bolts.length - 1; i >= 0; i--) {
+    const b = bolts[i], a = window.__boltHold ? 0.2 : (now - b.t) / 130;
+    if (a >= 1) { scene.remove(b.l); b.l.geometry.dispose(); b.l.material.dispose(); bolts.splice(i, 1); continue; }
+    // (it flickers: a new path each frame, fading)
+    b.l.geometry.dispose(); b.l.geometry = new T.BufferGeometry().setFromPoints(jagged(b.e.from, b.e.to, 18, 0.06));
+    b.l.material.opacity = 0.95 * (1 - a);
+  }
+}
+// the shield's hum: one loop each, while it is up
+const hums = new Map();
+function shieldHum(id, on, at) {
+  if (!ac) return;
+  const h = hums.get(id);
+  if (on && !h) {
+    const out = panAt(at), o = ac.createOscillator(), o2 = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+    o.type = 'sawtooth'; o.frequency.value = 96; o2.type = 'square'; o2.frequency.value = 193;
+    f.type = 'bandpass'; f.frequency.value = 600; f.Q.value = 0.8; g.gain.value = 0;
+    g.gain.setTargetAtTime(0.07, ac.currentTime, 0.03);
+    o.connect(f); o2.connect(f); f.connect(g); g.connect(id === you ? master : out); o.start(); o2.start();
+    hums.set(id, { o, o2, g, f, next: 0 });
+  } else if (!on && h) {
+    h.g.gain.setTargetAtTime(0, ac.currentTime, 0.03); h.o.stop(ac.currentTime + 0.2); h.o2.stop(ac.currentTime + 0.2);
+    hums.delete(id);
+  }
+}
 const tracers = [];
 function tracer(a, b) {
   const g = new T.BufferGeometry().setFromPoints([new T.Vector3(...a), new T.Vector3(...b)]);
@@ -3597,6 +3702,9 @@ function render(dt) {
   if (flashOn && G) { G.parts.muzzle.getWorldPosition(muzzleW); flashLight.position.copy(muzzleW); }
   flashLight.intensity = flashOn && G ? G.flash : 0;
   for (const k in GUNS) { const f = GUNS[k].parts.flare; f.visible = flashOn && GUNS[k] === G; f.rotation.z = Math.random() * 6.3; }
+  drawBolts(performance.now()); drawShields(performance.now());
+  // (a zap's flash at the crystal)
+  if (performance.now() - zapFlash < 60) flashLight.intensity = Math.max(flashLight.intensity, 4), flashLight.color.setHex(0x9fd8ff); else flashLight.color.setHex(0xffc070);
   for (let i = tracers.length - 1; i >= 0; i--) { const q = tracers[i], a = (performance.now() - q.t) / 80; if (a >= 1) { scene.remove(q.l); q.l.geometry.dispose(); q.l.material.dispose(); tracers.splice(i, 1); } else q.l.material.opacity = 0.7 * (1 - a); }
   blade.visible = bladeGlow.visible = !!hasWand && me.tool === 2 && bladeExt > 0;
   bladeGlow.material.opacity = 0.35 + 0.5 * bladeFlash; bladeFlash = Math.max(0, bladeFlash - dt * 5);
@@ -3697,7 +3805,7 @@ function render(dt) {
       if (shopAt && Math.hypot(shopAt.kiosk[0] - me.feet[0], shopAt.kiosk[2] - me.feet[2]) < 2.2) text = "E · the auto shop's terminal";
       // the car lot's placards: E brings a fresh one into the bay
       if (lotAt) for (const b of lotAt.bays) if (Math.hypot(b.placard[0] - me.feet[0], b.placard[2] - me.feet[2]) < PLACARD_REACH) text = `E · a fresh ${b.name} in this bay`;
-      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E get in, pick up, use · I inventory · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire (the gravity wand at a wall, a ceiling or the floor below you: a line, the wheel reels it) · right: hurl / down the sights (slow; A D lean out) / the gravity wand: hold to charge a fling · G put away (wand) · R reload (the shotgun: pump, or shells in; the rifle: work the bolt) · Shift+1 2 3 colour';
+      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E get in, pick up, use · I inventory · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire (the gravity wand at a wall, a ceiling or the floor below you: a line, the wheel reels it) · right: hurl / down the sights (slow; A D lean out) / the gravity wand: hold to charge a fling / the sword: a zap, held a shield · G put away (wand) · R reload (the shotgun: pump, or shells in; the rifle: work the bolt) · Shift+1 2 3 colour';
       hopTrainer(me, dt);
     } else if (me.mode === 1) {
       $('hop').hidden = true;
@@ -3787,7 +3895,7 @@ window.__envelope = async (name, secs, arg) => {
   const was = [ac, noiseBuf];
   ac = off; noiseBuf = nb;
   const out = off.createGain(); out.connect(off.destination);
-  try { ({ pump: pumpInto, bolt: boltInto, loaded: loadedInto, load: loadInto, shotgun: shotgunShotInto, rifle: rifleShotInto })[name](out, 0.02, arg); } finally { ac = was[0]; noiseBuf = was[1]; }
+  try { const f = ({ pump: pumpInto, bolt: boltInto, loaded: loadedInto, load: loadInto, shotgun: shotgunShotInto, rifle: rifleShotInto })[name]; if (f) f(out, 0.02, arg); else SOUNDS[name](out, 0.02, arg || {}); } finally { ac = was[0]; noiseBuf = was[1]; }
   const buf = await off.startRendering(), x = buf.getChannelData(0), win = SR * 0.005, rms = [];
   for (let i = 0; i + win <= x.length; i += win) { let a = 0; for (let j = i; j < i + win; j++) a += x[j] * x[j]; rms.push(Math.sqrt(a / win)); }
   const top = Math.max(...rms), peaks = [];
