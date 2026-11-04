@@ -306,6 +306,11 @@ pub struct Brain<'a> {
     pub lay: Option<Lie>,
     /// Driving the body's mirror image (D-55, `mirrored`).
     mirror: bool,
+    /// How fast the walk's and the run's clips run against their own rates (D-87,
+    /// `Tracker::rate`): 1 as they were trained. The policy sees the clip's phase, not its
+    /// rate, so a faster clip is a faster stride its legs must carry, and the walk at 1.25 or
+    /// the run at 1.5 is measured before it is used (`play`'s `mix_measured`).
+    rates: [f32; 2],
 }
 
 impl<'a> Brain<'a> {
@@ -340,6 +345,26 @@ impl<'a> Brain<'a> {
             ups: 0,
             lay: None,
             mirror: false,
+            rates: [1.0, 1.0],
+        }
+    }
+
+    /// The brain with its walk's clip at `walk` times its rate and its run's at `run` (D-87).
+    pub fn with_rates(mut self, walk: f32, run: f32) -> Self {
+        self.rates = [walk, run];
+        self.set_rate();
+        self
+    }
+
+    /// The pilot's clip at the rate of the gait it drives.
+    fn set_rate(&mut self) {
+        let rate = match (self.now, self.driving) {
+            (Now::Skill, Mode::Walk) => self.rates[0],
+            (Now::Skill, Mode::Run) => self.rates[1],
+            _ => return,
+        };
+        if let Some(t) = self.pilot.tracker.as_mut() {
+            t.rate = rate;
         }
     }
 
@@ -419,6 +444,7 @@ impl<'a> Brain<'a> {
         };
         self.pilot = Self::pilot_for(self.skills, self.side, mode, lie);
         self.held = vec![0.0; self.pilot.policy.act_len];
+        self.set_rate();
     }
 
     /// Asks for a mode, false when it has no such skill: a gait taken up at once from

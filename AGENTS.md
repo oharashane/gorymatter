@@ -250,4 +250,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   return early and a later one never; the pool holds back what a job queues until it returns.
   `LAB_JOBS=jolt` (or `single`) for a comparison; `gmat`'s `examples/job_stress` steps many
   worlds at once and watches for a stall.
+- A zombie's walk in the town is measured by play's `mix_measured` (`crates/play/src/tests/mix.rs`,
+  `MIX="model[:walk][%run][@size][/walk_rate][^run_rate][*]" cargo test -p play --release
+  mix_measured -- --ignored --nocapture`, `LAB_JOBS=single` to keep each world on one core): one
+  zombie walking up the street to you in six places of three towns. The same zombie a hundredth
+  bigger or smaller fell half again as often or more, so judge a build against that spread, never
+  one run (D-87). Builds a city zombie may be dealt are `BUILDS` in play's `main.rs`.
 - `cargo fmt` before committing.
