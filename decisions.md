@@ -4099,3 +4099,80 @@ enough to the them, that's fine)".
 - **Not yet**: the dash lights nothing round it; its parts are drawn, not bodies: a crash does
   not dent or tear them, and a beam car's stays in its frame while its nose crumples back; the
   passenger's side of the shelf has nothing on it.
+
+## D-82 — Riding shotgun: E by the passenger side of a car someone drives; your tools from the seat; out on your side; you die with the car (2026-11-03)
+
+The owner: "for multiplayer, if another player driving a car, you should be able to click E to
+join riding shotgun, see the gauges to the left, smaller, and able to use your gun/wand".
+
+- **Getting in** (`play::seats`): E with your chest within 2.5 m (`SHOTGUN_REACH`) of the free
+  passenger seat of a car someone else drives seats you in it, unless a car you could drive
+  yourself is nearer. The page's hint there reads "E · ride shotgun". The seats: the other front
+  seat of the sedan, the police car, the v1 and v2 jeeps, the dually and the cyber truck (each
+  file's `seat_r`, the driver's being `seat_l`), and the right seat of the v3 and v4 jeeps
+  (`seatr`). One passenger a car: the dually's back bench is not used. **The motorbike carries
+  nobody**: it stays up by its rider's steering alone (D-14), its seat runs 0.28 m behind the
+  rider's back (its file's seat and rider), and a second body behind him is a balance nobody
+  has measured.
+- **Seated as a driver is**: in a Jolt car a body welded into the seat (the driver's size and
+  75 kg, its weld judged as the driver's, `SEAT_BREAKS` and `SEAT_TWIST`); in a beam car posed
+  on the seat's point, as its driver is on his. Others see your body seated there. You ride
+  with the car; your eyes are on the seat where a driver's are on theirs (the page's `EYE`, held
+  equal on the server by a test), looking ahead as you sit, then wherever the mouse puts them,
+  the view turning as the car turns. The dash is to your left, seen from the side (D-81).
+- **Your tools from the seat**: the guns, the gravity wand, the sword and your hands, aimed from
+  your eyes as on foot (the keys line says which). **They reach out of the car you ride in and
+  never meet it**: a gun's rounds, the wand's reach and the blade's sweeps pass its chassis, its
+  panels and glass, its seats and whoever sits in them (one ray query that skips the car's
+  bodies: `QueryFilter::exclude_bodies`, an addition to the vendored oxijolt), and the wand and
+  the blade pass over a beam car you ride in. So you do not shoot your own driver, nor your own
+  windscreen: the gun is out of the window. No leaning out down the sights, and no wand's line
+  from a car (it is a walker's, D-50).
+- **Getting out**: E again, on your feet 1.6 m out from the car's middle on its right. The
+  driver getting out leaves you seated, the car parked as a driver leaves one (hand brake on, out
+  of gear), its dash reading from your record. A car taken away (made fresh at its placard,
+  replaced) lets you out first.
+- **Dying**: the car blown up kills you as it kills its driver, a car's death (D-72); a blast
+  near it, as its driver; a crash that tears your seat's weld throws you, as the driver is
+  thrown.
+- **The snapshot** says who is in which seat: a passenger's record is mode 4 with the car's
+  number (the driver's is 1), and carries the car's dials (its speed, revs, gear, wheel and
+  battery) as the driver's does. The record's format is as it was (a passenger's is the size of
+  anyone's); a Jolt car's passenger adds their seat's pose, as the driver's seat is sent, in each
+  snapshot while the car moves: a full snapshot of the test town, 51,626 bytes with the
+  passenger on foot beside the car, 51,656 seated (30 more).
+- **Measured** (play's `seats` tests, a game of this branch):
+
+  | | |
+  |---|---|
+  | the sedan, 3 s of W with a passenger | 38.5 km/h; the seat body within half a millimetre of its place (0.000 m to three places) |
+  | the v4 jeep, the same | 39.3 km/h; the posed seat on its point |
+  | out by E | 1.60 m across, the car's right |
+  | the sedan blown up with both in it | both dead, each a car's death on the board |
+  | the sedan into the crash yard's wall at 50 km/h | driver and passenger thrown the same tick (the 7th), both alive |
+  | a pistol round from the passenger seat straight ahead | went its whole 120 m, nothing of the car met, the windscreen on |
+  | the same across the car at the driver's head | out of the car, stopped 11.1 m off by what stood there |
+  | the gravity wand from the passenger seat at a crate 5 m ahead | held, through the windscreen, which stayed on |
+  | the sword lit and swung across the car's inside for 4 s | nothing of it struck or torn: its 32 panels on before and after |
+
+- **In the browser** (two headless Chromium pages, Alpha and Bravo, against a server of this
+  branch, no zombies, both carrying a pistol and a rifle; the server niced on the shared
+  machine): Alpha got into the lot's sedan by E. By its passenger side Bravo's page read "E ·
+  ride shotgun", and E seated him: both pages' snapshots then had Alpha in the sedan as its
+  driver (1) and Bravo as its passenger (4). Bravo sat looking ahead, his pistol in hand, the
+  dash 1.07 m off and 0.81 rad to his left, smaller, its needles and its gear readable. Alpha
+  drove off: at 24.75 km/h and 5,400 rpm in both records, Bravo's dash read 15.38 mph and 5,400
+  rpm in first (Alpha's own 15.08 mph and 5,420, a frame apart), the speed's needle within 0.012
+  rad of its value's on both. From the moving car Bravo shot to the right (the round stopped
+  30.0 m out) and across the car at Alpha's head (65.2 m out, through the far side: nothing of
+  the car met). Alpha stopped and got out: Bravo stayed seated, alone in the car's seats, its dash
+  lit at N and 0 rpm; E, and he stood 1.60 m out on its right. No page errors. (A first try had
+  Bravo walk to the passenger door's middle, within reach of the police car's placard beside
+  it: E there made a fresh police car, the placard coming first as it does before getting in
+  to drive; from the rear door he was seated.)
+- **Tests**: play's on this commit, 216 passed, 48 ignored, none hung (`seats::tests`, nine of
+  them, new).
+- **Not yet**: a second passenger (the dually's bench, the cyber truck's back seat); the bike's
+  pillion. When people come who are not players, E will pull one out and take the car (the
+  owner's note, for later). Another change gives rounds a way to strike players: it should skip
+  whoever rides in the shooter's car as this one skips its bodies.

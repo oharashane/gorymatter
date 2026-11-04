@@ -443,11 +443,8 @@ impl Game {
                 look
             };
             let ray = oxijolt::RayCast::new(v3(eye), (dir * spec.reach).into());
-            let hit = self
-                .world
-                .cast_ray(&ray, &QueryFilter::new())
-                .ok()
-                .flatten();
+            // (riding shotgun, out of the window: the car you are in is not met, D-82)
+            let hit = self.tool_ray(k, &ray);
             let to = hit.map_or(eye + dir * spec.reach, |h| {
                 eye + dir * spec.reach * h.fraction
             });

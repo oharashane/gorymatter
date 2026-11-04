@@ -25,7 +25,7 @@ const SEAT_BACK: (Vec3, Vec3) = (Vec3::new(0.0, 0.14, -0.22), Vec3::new(0.22, 0.
 
 /// Where the seat's anchor (the camera's, and your hips') stands above the left seat's point:
 /// as the jeep's seat body stands, its middle 0.35 m over the cushion.
-const ANCHOR: Vec3 = Vec3::new(0.0, 0.25, 0.0);
+pub(crate) const ANCHOR: Vec3 = Vec3::new(0.0, 0.25, 0.0);
 
 pub(crate) struct BeamCar {
     pub body: BeamBody,
@@ -210,6 +210,8 @@ impl Game {
     /// the same points and beams, and the page's mesh of it stays as it is and takes the new
     /// points with the next snapshot. Not while someone drives it (the caller sees to that).
     pub(crate) fn reset_beam(&mut self, car: usize, at: Vec3, heading: f32) {
+        // (its passengers out first, D-82)
+        self.riders_out(crate::seats::Car::Beam(car));
         self.beams[car].body = build_beam(self.beams[car].model, at, heading);
         self.beams[car].want = 0;
         self.beams[car].strain = 0.0;
@@ -493,6 +495,8 @@ impl Game {
         if let Err(e) = self.kill(k, crate::stats::Cause::Car) {
             eprintln!("play: a beam car's driver blown up: {e}");
         }
+        // (and whoever rides in it, D-82)
+        self.riders_die(crate::seats::Car::Beam(car));
         self.explode(at, CAR_BOOM, Some(id), crate::stats::Cause::Car);
     }
 

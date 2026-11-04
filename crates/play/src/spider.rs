@@ -365,6 +365,7 @@ impl Game {
                     .and_then(|v| pose(&self.world, v.built.chassis))
                     .map(|p| p.0),
                 (None, Mode::Beam { car }) => self.beams.get(*car).map(|c| c.body.frame().0),
+                (None, Mode::Ride { car }) => self.car_pose(*car).map(|p| p.0),
                 _ => None,
             })
             .collect()
@@ -1308,7 +1309,7 @@ pub(crate) mod tests {
             }
         }
         let driver = match g.players[0].mode {
-            Mode::Drive { .. } | Mode::Beam { .. } => "in",
+            Mode::Drive { .. } | Mode::Beam { .. } | Mode::Ride { .. } => "in",
             Mode::Thrown { .. } => "thrown",
             Mode::Dead { .. } => "dead",
             Mode::Walk => "walking",
