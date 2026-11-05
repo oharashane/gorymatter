@@ -54,7 +54,7 @@ const MOVER_FORCE: f32 = 600.0;
 const MIDDLE: Vec3 = Vec3::new(195.0, 0.0, 80.0);
 const AWAKE: f32 = 180.0;
 /// How near your middle a lane's board's foot must be for E to clear it, m.
-const BOARD_REACH: f32 = 2.6;
+pub(crate) const BOARD_REACH: f32 = 2.6;
 /// The hits a lane's group is measured over.
 const GROUP: usize = 5;
 

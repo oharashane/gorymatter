@@ -127,6 +127,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["", "Hopping, A or D, with W or without, the mouse turning that way, gains speed; past your run the meter and your speed show."],
    ["mouse", "look"],
    ["E", "get in, ride shotgun, pick up, use (the auto shop's terminal, a bay's spot)"],
+   ["", "What E would act on glows softly: a door's handle, the terminal's screen, a bay's square, a gun or your sword."],
    ["I", "inventory"],
    ["1 to 5", "a tool (6 and 7 to come)"],
    ["Q", "the next of 1 to 3"],
@@ -1202,6 +1203,7 @@ function addObj(o) {
   let flame = null;
   if (fire) { flame = new T.Mesh(flameGeom(), emisMats[fire.ch]); flame.frustumCulled = false; flame.visible = false; scene.add(flame); }
   objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow });
+  eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
   landedNew(o); // (a foot that can step in blood, D-97)
 }
@@ -1331,6 +1333,7 @@ function removeObj(id) {
   if (o.flame) { scene.remove(o.flame); o.flame.geometry.dispose(); }
   o.group.traverse((m) => { if (m.isMesh) { if (!m.geometry.userData.shared) m.geometry.dispose(); m.material.dispose(); } });
   objs.delete(id);
+  eThings.delete(id);
   sheetPts.delete(id);
   landedGone(id); // (the blood on it, its tyre's or its foot's, D-97)
 }
@@ -5676,6 +5679,8 @@ function updateGrappleLines(ps, mine) {
   for (const [id, line] of grappleLines) if (!seen.has(id)) { scene.remove(line); line.geometry.dispose(); grappleLines.delete(id); }
 }
 let camOverride = null;
+// (a glow set by a test for its pictures, D-103: { kind: 'handle', v, side }, as `eTarget` gives)
+let eForce = null;
 let myTool = 0, deadT = 0, deadA = 0;
 // The sword as the server holds it (D-21): lit while the left button is down (a tap: a
 // quarter second), the blade (1.2 m) growing out of the crystal over 0.12 s; lit, the wand
@@ -5816,6 +5821,133 @@ function hopTrainer(me, dt) {
   const deg = (a) => Math.round(a * 180 / Math.PI);
   $('hopread').innerHTML = `${speed.toFixed(1)} m/s · ${(speed / HOP_RUN).toFixed(2)}× · push ${deg(Math.abs(th))}° · gains past ${deg(paysFrom)}° · best ${deg(best)}° · ${gain > 0 ? '+' : ''}${(gain * 60).toFixed(1)} m/s²`;
   sp.innerHTML = `${speed.toFixed(1)} <small>m/s</small>`;
+}
+// ---------------------------------------------------------------- what E would do (D-103)
+// No words over the game: the thing E would act on glows softly where it is, the one E would
+// pick (the owner: "i like the idea of the small glow on the handle for opening instead of hud
+// events"). The server's order and reaches (`act`, held equal by play's tests): a passenger seat
+// beside someone driving, unless a car you could drive is nearer; the auto shop's terminal; a
+// bay's painted square in the car lot; a lane's board at the range; your sword where it fell; a
+// gun you can take; then the nearest car you could drive, by its handle on the driver's side.
+const E_REACH = 4.0, E_SHOTGUN = 2.5, E_KIOSK = 2.2, E_SPOT = 1.8, E_BOARD = 2.6, E_TAKE = 3.1;
+// each car's handle on the driver's side (x its left, y up, z its nose, as D-81's dashes): the
+// back of its door where it has one; the passenger's mirrored. Found from the drawn car for the rest.
+const HANDLE = { sedan: [0.875, 0.23, 0.17], police: [0.875, 0.23, 0.17], dually: [1.05, 0.74, 0.38] };
+const eThings = new Map(), handles = new Map(), eRay = new T.Raycaster();
+const eAt = new T.Vector3(), eTmp = new T.Vector3(), eDir = new T.Vector3();
+function eGlowTex(square) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  if (square) {
+    // a soft square line, as the bay's painted one
+    for (let i = 0; i < 6; i++) { g.strokeStyle = `rgba(255,255,255,${0.16 * (6 - i) / 6})`; g.lineWidth = 2; g.strokeRect(6 - i, 6 - i, 52 + 2 * i, 52 + 2 * i); g.strokeRect(6 + i, 6 + i, 52 - 2 * i, 52 - 2 * i); }
+  } else {
+    const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,0.45)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  }
+  return new T.CanvasTexture(c);
+}
+const E_COL = 0xffeccc;
+const eHalo = new T.Sprite(new T.SpriteMaterial({ map: eGlowTex(false), color: E_COL, transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+const eBar = new T.Mesh(new T.BoxGeometry(0.025, 0.022, 0.12), new T.MeshBasicMaterial({ color: E_COL, transparent: true }));
+// (a soft line just outside the bay's painted square, 0.9 m, on the ground round it; and round the
+// terminal's lit screen, tilted back as it is, the city's 0.58 by 0.4 m at 0.35 rad)
+const eSquare = new T.Mesh(new T.PlaneGeometry(1.2, 1.2), new T.MeshBasicMaterial({ map: eGlowTex(true), color: E_COL, transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+eSquare.rotation.x = -Math.PI / 2;
+const eFrame = new T.Mesh(new T.PlaneGeometry(0.8, 0.58), eSquare.material);
+const SCREEN_OUT = new T.Vector3(0, Math.sin(0.35), -Math.cos(0.35));
+eFrame.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), SCREEN_OUT);
+for (const m of [eHalo, eBar, eSquare, eFrame]) { m.visible = false; m.renderOrder = 3; scene.add(m); }
+// what can be picked up, kept as it comes and goes: guns lying, and thrown swords (by whose)
+function eNote(id, parts) {
+  const gun = parts.find((p) => p.c && p.c.gun), blade = parts.find((p) => p.c && p.c.fx === 'blade');
+  if (gun) eThings.set(id, { gun: gun.c.kind || 'pistol' });
+  else if (blade) eThings.set(id, { sword: blade.c.who });
+}
+// a car's handle in its chassis's frame on a side (1 the driver's, -1 the passenger's), found once
+// for the cars without a table entry: a line from outside at the height of a hand toward the seat,
+// where it first meets the drawn car (the motorbike: down onto its seat)
+function handleAt(v, side) {
+  const key = v.chassis + ':' + side;
+  if (handles.has(key)) return handles.get(key);
+  const t = HANDLE[v.model];
+  if (t) { const h = new T.Vector3(t[0] * side, t[1], t[2]); handles.set(key, h); return h; }
+  const cg = objs.get(v.chassis), d0 = DASH[v.model];
+  if (!cg || !d0) return null;
+  const bike = v.model === 'motorbike', e = d0.eye;
+  const groups = [];
+  for (const id of v.objs || [v.chassis]) { if ((v.wheels || []).includes(id)) continue; const o = objs.get(id); if (o) { o.group.updateMatrixWorld(true); groups.push(o.group); } }
+  const from = bike ? new T.Vector3(0, e[1], e[2] - 0.15) : new T.Vector3(side * 3, e[1] - 0.55, e[2] + 0.2);
+  const dir = bike ? new T.Vector3(0, -1, 0) : new T.Vector3(-side, 0, 0);
+  eRay.set(cg.group.localToWorld(from.clone()), dir.clone().applyQuaternion(cg.group.quaternion));
+  eRay.far = 3.5;
+  const hit = eRay.intersectObjects(groups, true).find((h) => h.object.isMesh);
+  const h = hit ? cg.group.worldToLocal(hit.point.clone()).add(bike ? new T.Vector3(0, 0.03, 0) : new T.Vector3(side * 0.03, 0, 0)) : bike ? new T.Vector3(0, e[1] - 0.6, e[2] - 0.15) : new T.Vector3(side * (Math.abs(e[0]) + 0.45), e[1] - 0.55, e[2] + 0.2);
+  handles.set(key, h);
+  return h;
+}
+// what E would act on now, on foot: { kind, at (world), and what to show it by }
+function eTarget(me, ps) {
+  if (!me || Number.isNaN(me.feet[0])) return null;
+  eAt.set(me.feet[0], me.feet[1] + 0.9, me.feet[2]);
+  let car = null, ride = null;
+  vehicles.forEach((v, i) => {
+    if (v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) return;
+    const driven = ps.some((p) => p.mode === 1 && p.veh === i);
+    if (!driven) { const d = tmpP.distanceTo(eAt); if (d < E_REACH && (!car || d < car.d)) car = { d, v }; return; }
+    // (its passenger seat, D-82: the driver's mirrored, a little under the eyes there)
+    const d0 = DASH[v.model];
+    if (v.model === 'motorbike' || !d0 || v.burning || ps.some((p) => p.mode === 1 && p.veh === i && p.id === you) || ps.some((p) => p.mode === 4 && p.veh === i)) return;
+    eTmp.set(-d0.eye[0], d0.eye[1] - 0.7, d0.eye[2]).applyQuaternion(tmpQ).add(tmpP);
+    const d = eTmp.distanceTo(eAt);
+    if (d < E_SHOTGUN && (!ride || d < ride.d)) ride = { d, v };
+  });
+  if (ride && (!car || ride.d < car.d)) return { kind: 'handle', v: ride.v, side: -1 };
+  const flat = (p) => Math.hypot(p[0] - eAt.x, p[2] - eAt.z);
+  if (shopAt && flat(shopAt.kiosk) <= E_KIOSK) return { kind: 'screen' };
+  if (lotAt) { const b = lotAt.bays.find((q) => flat(q.spot) < E_SPOT); if (b) return { kind: 'spot', at: b.spot }; }
+  if (rangeView) { let best = null; for (const l of rangeView.lanes) { const d = flat(l[3]); if (d < E_BOARD && (!best || d < best.d)) best = { d, l }; } if (best) return { kind: 'board', at: best.l[3], size: best.l[4] }; }
+  // (your sword where it fell; then the nearest gun you can take: not a second pistol, D-66)
+  let sword = null, gun = null;
+  for (const [id, t] of eThings) {
+    const o = objs.get(id);
+    if (!o || !o.group.visible) continue;
+    const d = o.group.position.distanceTo(eAt);
+    if (d >= E_TAKE) continue;
+    if (t.sword != null) { if (t.sword === you && swordAway && o.fxBlade && !o.fxBlade[0].visible && (!sword || d < sword.d)) sword = { d, o }; }
+    else if ((!carried.includes(t.gun) || t.gun !== 'pistol') && (!gun || d < gun.d)) gun = { d, o };
+  }
+  if (sword) return { kind: 'thing', o: sword.o };
+  if (gun) return { kind: 'thing', o: gun.o };
+  if (car) return { kind: 'handle', v: car.v, side: 1 };
+  return null;
+}
+// the glow on it: a small soft light, breathing; a lit handle on a car's door
+let eShown = null;
+function showE(t, now) {
+  eHalo.visible = eBar.visible = eSquare.visible = eFrame.visible = false;
+  eShown = t ? t.kind : null;
+  if (!t) return;
+  const k = 0.5 + 0.18 * Math.sin(now / 260);
+  eHalo.material.opacity = k * 0.8; eBar.material.opacity = 0.35 + 0.4 * k; eSquare.material.opacity = k * 0.9;
+  if (t.kind === 'handle') {
+    const cg = objs.get(t.v.chassis), h = cg && handleAt(t.v, t.side);
+    if (!h) { eShown = null; return; }
+    cg.group.updateMatrixWorld(true);
+    eBar.position.copy(h).applyMatrix4(cg.group.matrixWorld); eBar.quaternion.copy(cg.group.quaternion);
+    eHalo.position.copy(eBar.position); eHalo.scale.setScalar(0.22);
+    eHalo.visible = true; eBar.visible = t.v.model !== 'motorbike';
+  } else if (t.kind === 'screen') {
+    // round the terminal's screen (the city's terminal, D-36: its middle 0.07 m out from the head's)
+    eFrame.position.set(shopAt.kiosk[0], shopAt.kiosk[1], shopAt.kiosk[2]).addScaledVector(SCREEN_OUT, 0.08); eFrame.visible = true;
+  } else if (t.kind === 'spot') {
+    eSquare.position.set(t.at[0], t.at[1] + 0.03, t.at[2]); eSquare.visible = true;
+  } else if (t.kind === 'board') {
+    eHalo.position.set(t.at[0] - 0.08, t.at[1], t.at[2]); eHalo.scale.setScalar(Math.max(t.size[0], t.size[1]) * 0.8); eHalo.material.opacity *= 0.5; eHalo.visible = true;
+  } else if (t.kind === 'thing') {
+    eHalo.position.copy(t.o.group.position); eHalo.scale.setScalar(0.45); eHalo.visible = true;
+  }
 }
 let ghosts = new Set();
 function ghost(id, on) {
@@ -6202,6 +6334,8 @@ function render(dt) {
     // words over the game: what E would do, the help line and "Thrown!" went with D-103.
     if (me.mode === 0) hopTrainer(me, dt);
     else { $('hop').hidden = true; $('speed').hidden = true; }
+    // and what E would do, as a glow on the thing it would act on (D-103)
+    showE(eForce || (me.mode === 0 ? eTarget(me, ps) : null), performance.now());
   }
   updateBattery(me);
   // a camera placed by a test, for pictures of things up close
@@ -6310,6 +6444,12 @@ window.__play.battery = () => ({ limp: battLimp, posts: chargePosts.map((c) => (
 // its gear, its battery; and where its cluster is in the world)
 window.__play.dash = () => dashCars.map((c) => { const k = c.kit.findIndex((p) => p.mesh === 'f'), m = new T.Matrix4().fromArray(dashF.instanceMatrix.array, c.slots[k] * 16); const at = new T.Vector3().setFromMatrixPosition(m); return { veh: c.i, model: c.v.model, lit: c.lit, mph: c.mph, rpm: c.revs, spd: c.spd, rpmAngle: c.rpm, gear: c.gear, batt: c.batt, low: c.low, steer: c.steer, at: at.toArray() }; });
 window.__play.dashAngle = dialAngle;
+// (for checks, D-103: what E would act on, glowing; a car's handle glowing for a picture)
+window.__play.eGlow = () => ({ kind: eShown, at: [eHalo, eSquare, eFrame].find((m) => m.visible)?.position.toArray() || null });
+window.__play.shop = () => shopAt;
+window.__play.guns = () => [...eThings].filter(([, t]) => t.gun).map(([id, t]) => { const o = objs.get(id); return o ? [t.gun, o.group.position.toArray()] : null; }).filter(Boolean);
+window.__play.eTime = (n) => { const ps = playersAt(), me = ps.find((q) => q.id === you), t0 = performance.now(); for (let i = 0; i < n; i++) eTarget(me, ps); return (performance.now() - t0) / n; };
+window.__play.eForce = (i, side) => { eForce = i == null ? null : { kind: 'handle', v: vehicles[i], side: side || 1 }; };
 window.__play.dashShow = (on) => { for (const m of [dashF, dashB, dashR]) m.visible = on; };
 // (for checks: the cars' lamps as drawn and the headlight spots, D-64)
 window.__play.lampView = () => ({ objs, spots, vehicles });

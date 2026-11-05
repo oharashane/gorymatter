@@ -51,7 +51,7 @@ const BUILT_MOST: usize = 6;
 /// the oldest nobody is in.
 const BUILT_BEAMS_MOST: usize = 2;
 /// The terminal answers within this far of it (m).
-const KIOSK_REACH: f32 = 2.2;
+pub(crate) const KIOSK_REACH: f32 = 2.2;
 /// A vehicle in the serving stretch slower than this (m/s) is served.
 const SERVE_SLOW: f32 = 4.0;
 

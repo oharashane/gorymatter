@@ -1324,6 +1324,46 @@ mod tests {
         assert!(g.passenger_seat(Car::Jolt(slot)).is_none());
     }
 
+    /// The page's glow for E (D-103) is shown by the reaches E acts by: the page's
+    /// `E_REACH` and the rest are the server's, so nothing glows that E would not take, and E
+    /// takes nothing that did not glow (the order is `act`'s, followed on the page).
+    #[test]
+    fn the_glow_for_e_reaches_as_e_does() {
+        let page = std::fs::read_to_string(repo_root().join("crates/play/web/index.html"))
+            .expect("the page");
+        let line = page
+            .lines()
+            .find(|l| l.starts_with("const E_REACH = "))
+            .expect("the page's reaches for E");
+        let value = |name: &str| -> f32 {
+            let key = format!("{name} = ");
+            let at = line.find(&key).unwrap_or_else(|| panic!("no {name}")) + key.len();
+            line[at..]
+                .split([',', ';'])
+                .next()
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap()
+        };
+        let pairs = [
+            ("E_REACH", crate::REACH),
+            ("E_SHOTGUN", SHOTGUN_REACH),
+            ("E_KIOSK", crate::shop::KIOSK_REACH),
+            ("E_SPOT", crate::lot::SPOT_REACH),
+            ("E_BOARD", crate::range::BOARD_REACH),
+            ("E_TAKE", crate::WAND_REACH + 0.6),
+        ];
+        for (name, server) in pairs {
+            let page = value(name);
+            println!("{name}: the page {page} m, the server {server} m");
+            assert!(
+                (page - server).abs() < 1e-4,
+                "{name}: {page} against {server}"
+            );
+        }
+    }
+
     /// Your eyes on the passenger seat are where the page puts them (`EYE`, the driver's).
     #[test]
     fn the_eyes_on_the_seat_are_the_pages() {
