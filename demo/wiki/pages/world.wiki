@@ -19,6 +19,7 @@ The town is made from a seed by code, not drawn: the server's town is the first 
 - **Where zombies come from.** "Two open manholes, glowing green." [D-24] While the horde is short, "one climbs out every 5 s at a manhole nobody is near" [D-24].
 - **The spell circle.** "a spell circle, burning purple" [file:crates/play/src/city.rs], where the wand lies at the start, and which "keeps giving pistols" [D-29].
 - **What stays.** "Corpses and wreckage stay until the world is reset." [D-18] Then a limit came: "Past 30 remains the oldest one nobody is near is cleared." [D-24]
+- **How it is drawn.** The owner saw "visual artificats on the roof of bldgs, and the underside of the arch in the entry to the hospital, like two panels are in the same place?" [D-94] They were: "Two faces in one plane fight for the same pixels" [D-94]; on the shops' roofs "the whole roof was trim and facade at once, two colours" [D-94]. Now "The page draws the town one-sided" [D-94], "Whatever stands on nothing draws its underside" [D-94], and faces are kept apart where they are made: "A centimetre apart is the least" [D-94]. A test checks the town for it with every seed the tests build.
 
 ## The highway
 
@@ -57,4 +58,4 @@ Asked whether to copy the town or grow round it, the owner: "let's grow not copy
 
 The north and west of that band are kept bare, for a suburb the record has not built yet [D-54].
 
-{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86}}
+{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-94}}

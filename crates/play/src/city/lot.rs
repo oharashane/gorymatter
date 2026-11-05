@@ -129,9 +129,11 @@ impl Gen {
             let cx = x0 + FRONT + PITCH * (i as f32 + 0.5);
             let cz = back + into * DEPTH / 2.0;
             let front = back + into * DEPTH;
-            // its lines: either side and across the back
-            let line = y + 0.004;
-            for sx in [cx - PITCH / 2.0, cx + PITCH / 2.0] {
+            // its lines: either side (the bay before drew the one it shares with it: two lines
+            // in one place fought, D-94)
+            let line = y + 0.01;
+            let sides = [cx - PITCH / 2.0, cx + PITCH / 2.0];
+            for &sx in &sides[if i == 0 { 0 } else { 1 }..] {
                 self.flat(
                     sx - 0.07,
                     back.min(front),
@@ -315,7 +317,7 @@ impl Gen {
         // the aisle's south half), the poles beside it, a board over each
         let yard = x1 - 30.0;
         let (a0, a1) = (z0 + 0.5 + DEPTH, z1 - 0.5 - DEPTH);
-        self.flat(yard, a0, yard + 0.3, a1, y + 0.004, "hazard", 9.0);
+        self.flat(yard, a0, yard + 0.3, a1, y + 0.01, "hazard", 9.0);
         let wall = [x1 - 3.2, z0 + 3.0, x1 - 2.0, z0 + 15.0];
         self.bx(
             wall[0], 0.15, wall[1], wall[2], 1.6, wall[3], "concrete", 3.0,
