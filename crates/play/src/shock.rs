@@ -2,7 +2,14 @@
 //! creatures, but otherwise picks things up)", and of gore, electrocution "with smoke,
 //! convulsions and a quick cartoon skeleton flash").
 //!
-//! Held on a live zombie, its brain lets go and its motors are aimed each tick at its own pose
+//! First the grab only holds it, as it holds any thing (the owner: "first you should be able to
+//! grav them unzapping for a bit, and then it starts zapping, and it should take about 5s to
+//! kill"): a creature held by the part it caught (a zombie limp in it), a player carried where
+//! the beam takes them, their keys doing nothing; a right click flings either. After the
+//! world's `shock_after` s (`BEFORE` unless set) the current starts, and what it holds dies the
+//! world's `shock_kills` s (`KILLS`) after that.
+//!
+//! In the current a live zombie's brain lets go and its motors are aimed each tick at its own pose
 //! with every part turned a jerk (`JERK` rad about an axis that changes every `JERK_EVERY`
 //! ticks, drawn from the tick and the part, so the same every run): it shakes by its own
 //! muscles, nothing posed (D-03). The spider's parts are kicked (`KICK` m/s each, at a point off
@@ -14,8 +21,10 @@
 
 use super::*;
 
-/// Seconds of the grab's current that kill.
-pub(crate) const KILLS: f32 = 1.5;
+/// Seconds the grab holds before its current starts, and of the current that kill (the world's
+/// settings' defaults, D-95).
+pub(crate) const BEFORE: f32 = 1.5;
+pub(crate) const KILLS: f32 = 5.0;
 /// How far each of a zombie's parts is turned off its own pose (rad), and how often the jerk
 /// changes (ticks).
 const JERK: f32 = 0.7;
@@ -35,14 +44,17 @@ pub(crate) enum Target {
     Player(u32),
 }
 
-/// A grab's current: on what, the part it caught and where on it (that part's frame; a player:
-/// where on them, against their feet), and the tick it began.
+/// A grab on what lives: on what, the part it caught and where on it (that part's frame; a
+/// player: where on them, against their feet), how far from the eye (a player carried), the
+/// tick its current starts, and whether it has.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Shock {
     pub(crate) on: Target,
     pub(crate) part: Option<BodyId>,
     pub(crate) local: Vec3,
+    pub(crate) dist: f32,
     pub(crate) from: u64,
+    pub(crate) started: bool,
 }
 
 /// A number from the tick and a part, the same every run (no randomness in the simulation).
@@ -117,8 +129,16 @@ impl Game {
             .collect()
     }
 
-    /// Player `k`'s grab begins electrocuting `on`, caught by `part` at `at`.
-    pub(crate) fn shock_on(&mut self, k: usize, on: Target, part: Option<BodyId>, at: Vec3) {
+    /// Player `k`'s grab takes `on`, caught by `part` at `at`, `dist` m off: held as a thing
+    /// (a part by the point it caught), its current to start in the world's `shock_after` s.
+    pub(crate) fn shock_on(
+        &mut self,
+        k: usize,
+        on: Target,
+        part: Option<BodyId>,
+        at: Vec3,
+        dist: f32,
+    ) {
         let local = match (part, on) {
             (Some(b), _) => {
                 pose(&self.world, b).map_or(Vec3::ZERO, |(p, r)| r.inverse() * (at - p))
@@ -130,19 +150,39 @@ impl Game {
                 .map_or(Vec3::Y, |c| at - Vec3::from(c.position())),
             _ => Vec3::ZERO,
         };
+        let before = (self.settings.get(settings::K::ShockAfter) / DT).round() as u64;
         self.players[k].hand.shock = Some(Shock {
             on,
             part,
             local,
-            from: self.tick,
+            dist,
+            from: self.tick + before,
+            started: false,
         });
-        let (by, objs) = (self.players[k].id, self.shock_objs(on));
-        let who = match on {
-            Target::Player(id) => json!(id),
-            _ => Value::Null,
-        };
-        self.event("shock", at, json!({"by": by, "objs": objs, "who": who}));
-        println!("play: player {by}'s wand electrocutes {on:?}");
+        // (a zombie limp in it until the current starts)
+        if let Target::Zombie(p) = on
+            && let Some(z) = self.zombie_by_pelvis(p)
+        {
+            self.stun_zombie(z, before + 2);
+        }
+        // (a creature held as any thing, by the point it caught)
+        if let Some(b) = part {
+            self.hold_at(k, b, at, dist);
+            if let Some((_, rot)) = pose(&self.world, b) {
+                let i = self.players[k].input;
+                self.players[k].turn = wand::view(i.yaw, i.pitch.clamp(-1.5, 1.5)).inverse() * rot;
+            }
+            self.players[k].rigid = true;
+        }
+        let by = self.players[k].id;
+        self.event("wand_grab", at, json!({"by": by}));
+        println!("play: player {by}'s wand holds {on:?}");
+        // (a player's guns come away with the grab, their wand stays, D-95's addition)
+        if let Target::Player(id) = on
+            && let Some(j) = self.player_by_id(id)
+        {
+            self.steal_guns(k, j, at);
+        }
     }
 
     /// Where the beam holds what `s` electrocutes now.
@@ -156,6 +196,62 @@ impl Game {
         let j = self.player_by_id(id)?;
         let c = self.world.character(self.players[j].character?).ok()?;
         Some(Vec3::from(c.position()) + s.local)
+    }
+
+    /// A right click while player `k`'s grab holds what lives: flung along `look` as a held
+    /// thing is (D-28's fling, charged by how long it was held), a zombie whole and limp a
+    /// moment, a player off their feet; the spider, too heavy, let go.
+    pub(crate) fn fling_shocked(&mut self, k: usize, look: Vec3) {
+        let Some(s) = self.players[k].hand.shock.take() else {
+            return;
+        };
+        let p = &mut self.players[k];
+        p.held = None;
+        p.rigid = false;
+        p.latched = true;
+        let c = if p.input.charge.is_finite() {
+            p.input.charge.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.shock_off(k, s);
+        let kk = 0.6 + 1.4 * c;
+        let speed = self.settings.get(settings::K::Fling) * kk;
+        let at = self.shock_point(&s).unwrap_or(Vec3::ZERO);
+        self.event("throw", at, json!({"hard": true, "beam": true}));
+        match s.on {
+            Target::Zombie(pelvis) => {
+                let Some(z) = self.zombie_by_pelvis(pelvis) else {
+                    return;
+                };
+                self.stun_zombie(z, crate::pulse::STUN);
+                let parts = self.zombies[z].body.parts.clone();
+                let whole: f32 = parts
+                    .iter()
+                    .filter_map(|&b| self.world.body(b).ok().and_then(|b| b.mass()))
+                    .sum();
+                let most = (FLING_MOST * kk / (whole * speed).max(1e-3)).min(1.0);
+                for b in parts {
+                    if let Ok(mut bm) = self.world.body_mut(b) {
+                        let (m, v) = (bm.mass().unwrap_or(1.0), Vec3::from(bm.linear_velocity()));
+                        bm.activate();
+                        let _ = bm.add_impulse(((look * speed * most - v) * m).into());
+                    }
+                }
+            }
+            Target::Player(id) => {
+                if let Some(j) = self.player_by_id(id) {
+                    let v = &mut self.players[j];
+                    v.carried = None;
+                    v.jolted = 0;
+                    if v.mode == Mode::Walk {
+                        v.vel = look * speed.min(FLING_MOST * kk / PLAYER_MASS);
+                        v.flying = true;
+                    }
+                }
+            }
+            Target::Spider(_) => {}
+        }
     }
 
     /// Whether what `s` electrocutes is still there to be: alive, the part still on it.
@@ -193,8 +289,9 @@ impl Game {
         self.event("shock_off", at, json!({"by": by, "objs": objs}));
     }
 
-    /// Each tick before the step: every grab's current shakes what it holds, smokes, and kills
-    /// at `KILLS` s.
+    /// Each tick before the step: every grab on what lives carries it (a player) or holds it limp
+    /// (a zombie); from its start its current shakes what it holds, smokes, and kills the world's
+    /// `shock_kills` s on.
     pub(crate) fn shocks(&mut self) {
         for k in 0..self.players.len() {
             let Some(s) = self.players[k].hand.shock else {
@@ -212,6 +309,29 @@ impl Game {
                 );
                 continue;
             }
+            self.carry(k, &s);
+            if self.tick < s.from {
+                // (held, limp, before the current)
+                if let Target::Zombie(p) = s.on
+                    && let Some(z) = self.zombie_by_pelvis(p)
+                {
+                    self.zombies[z].stunned = self.zombies[z].stunned.max(self.tick + 2);
+                }
+                continue;
+            }
+            if !s.started {
+                if let Some(h) = self.players[k].hand.shock.as_mut() {
+                    h.started = true;
+                }
+                let at = self.shock_point(&s).unwrap_or(Vec3::ZERO);
+                let (by, objs) = (self.players[k].id, self.shock_objs(s.on));
+                let who = match s.on {
+                    Target::Player(id) => json!(id),
+                    _ => Value::Null,
+                };
+                self.event("shock", at, json!({"by": by, "objs": objs, "who": who}));
+                println!("play: player {by}'s wand electrocutes {:?}", s.on);
+            }
             let ticks = self.tick - s.from;
             self.convulse(s.on);
             if ticks % SMOKE_EVERY == 0
@@ -219,9 +339,37 @@ impl Game {
             {
                 self.event("smoke", at, json!({}));
             }
-            if ticks as f32 * DT >= KILLS {
+            if ticks as f32 * DT >= self.settings.get(settings::K::ShockKills) {
                 self.fry(k, s);
             }
+        }
+    }
+
+    /// A player in player `k`'s grab carried toward where its beam reaches (as a held thing is,
+    /// `BEAM_GAIN`, at most `BEAM_FASTEST`), their keys doing nothing.
+    fn carry(&mut self, k: usize, s: &Shock) {
+        let Target::Player(id) = s.on else {
+            return;
+        };
+        let (Some(j), Some(at)) = (self.player_by_id(id), self.shock_point(s)) else {
+            return;
+        };
+        let Some(feet) = self.players[k]
+            .character
+            .and_then(|c| self.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+        else {
+            return;
+        };
+        let i = self.players[k].input;
+        let p = i.pitch.clamp(-1.5, 1.5);
+        let look = Vec3::new(-i.yaw.sin() * p.cos(), p.sin(), -i.yaw.cos() * p.cos());
+        let target = feet + Vec3::Y * (HEIGHT - 0.18) + look * s.dist;
+        let want = ((target - at) * BEAM_GAIN).clamp_length_max(BEAM_FASTEST);
+        let v = &mut self.players[j];
+        v.jolted = v.jolted.max(self.tick + 2);
+        if v.mode == Mode::Walk {
+            v.carried = Some(want);
         }
     }
 
@@ -282,13 +430,19 @@ impl Game {
         }
     }
 
-    /// `s`'s current has run `KILLS` s: what it held dies, and the grab lets go of it.
+    /// `s`'s current has run the world's `shock_kills` s: what it held dies, and the grab lets
+    /// go of it.
     fn fry(&mut self, k: usize, s: Shock) {
         let by = self.players[k].id;
         let at = self.shock_point(&s).unwrap_or(Vec3::ZERO);
         let objs = self.shock_objs(s.on);
-        self.players[k].hand.shock = None;
-        self.players[k].latched = true;
+        let p = &mut self.players[k];
+        p.hand.shock = None;
+        p.latched = true;
+        if p.rigid {
+            p.held = None;
+            p.rigid = false;
+        }
         self.event("fried", at, json!({"by": by, "objs": objs}));
         match s.on {
             Target::Zombie(p) => {

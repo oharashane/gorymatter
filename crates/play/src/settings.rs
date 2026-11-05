@@ -112,8 +112,11 @@ pub(crate) enum K {
     LimbTakes,
     // (D-89)
     SmartShare,
+    // (D-95: the gravity wand's grab on what lives)
+    ShockAfter,
+    ShockKills,
 }
-pub(crate) const COUNT: usize = 53;
+pub(crate) const COUNT: usize = 55;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -309,6 +312,12 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::SmartShare, "smart_share", "Horde", "smart zombies: their share", "", Num, (0.25, 0.0, 1.0, 0.05),
         "The share of zombies born smart: they find a way round what stands between them and you, learn from falls they see, and push at what blocks them to find what gives. The rest walk straight at you. Drawn as each is made or rises.",
         "D-89", New),
+    row(K::ShockAfter, "shock_after", "Hands and the wand", "grabbed before the current", "s", Num, (crate::shock::BEFORE, 0.0, 10.0, 0.1),
+        "The gravity wand's grab on a creature or a player holds it as any thing this long (carried, flung with a right click) before its current starts.",
+        "D-95", Now),
+    row(K::ShockKills, "shock_kills", "Hands and the wand", "the current kills after", "s", Num, (crate::shock::KILLS, 0.5, 20.0, 0.5),
+        "Once the grab's current starts, what it holds dies this long after; let go sooner, it lives.",
+        "D-95", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

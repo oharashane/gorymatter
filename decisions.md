@@ -6517,6 +6517,66 @@ button (the zap and the shield) and D-79's two buttons.
 - **Not yet**: the beam cars (jeep3, jeep4) are not erased; the thrown sword leaves no trail on
   the page; erasing the spider brings a new one at once.
 
+**Addition, 2026-11-04 (later): held first, then the current, slower.** The owner: "i love the
+shocking zap, but it needs to take longer to kill, otherwise its too powerful, and first you
+should be able to grav them unzapping for a bit, and then it starts zapping, and it should take
+about 5s to kill". So the grab on a creature or a player first only holds it, as it holds any
+thing: a zombie limp in it by the part it caught, the spider at its point (D-62), a player
+carried where the beam reaches, their keys doing nothing; a right click flings any of them (a
+zombie whole). After "grabbed before the current" (`shock_after`, 1.5 s) the current starts, the
+arcs, convulsions, smoke and skeleton as before, and what it holds dies "the current kills after"
+(`shock_kills`, 5 s) on; let go sooner and it lives. Both are world settings (D-75, under the
+hands and the wand, live). Measured (`wand::tests`): a zombie 5 m off was held 0.22 s after the
+press, its current began 1.50 s after it held, and it died 5.00 s after the current began; held
+before the current, the view raised 0.3 rad, its pelvis rose at most 1.36 m; let go 1 s after the
+press (before the current) it lived, and was down and up again 7.42 s after; let go 2 s into the
+current it lived, up again 8.37 s after; flung 0.5 s into the hold, its pelvis went 18.2 m/s.
+Another player 5 m off, walking ahead, was carried 2.43 m as the view turned 0.5 rad, the current
+1.50 s after the grab took, dead 5.00 s after it began (one death under other); the spider 9 m
+off, dead 6.50 s after the grab took. With the settings at 0.5 s and 2 s: 0.5 s and 2.0 s.
+
+And the idle hums. The owner: "i meant the idle saber vs the idle gravity wand have the same
+default buzz. i think both should be lighter/fainter, and have differing frequencies". Every wand
+held still hummed the same two sines, 110 and 166 Hz at 0.05 and 0.03. Now each its own
+(`IDLE_HUM` on the page): the sword a triangle at 392 Hz and a sine at 588, the gravity wand sines
+at 73 and 110, the connector and the contraption sines at 147 and 220, all fainter. The sounds in
+use (the blade's hum as it moves, its sparks, the beam's tone, the eraser's charge) are as they
+were. Measured offline by the page's `__envelope` (D-70; a second of each, its level the loudest
+5 ms RMS, its main tone the strongest between 30 and 1,200 Hz): the one hum before, 0.058 and
+110 Hz; now the sword 0.010 and 392 Hz, the gravity wand 0.024 and 73 Hz, the other two 0.019 and
+147 Hz.
+
+And the wands' colours, how they are held, and the grab's take. The owner: "the wands shouldn't
+be different colors though, both should be the player selected color but they should appear
+different through the style of lighting and the sound, maybe they should hold the wands
+differently for each type as well / i think the grav wand should be held higher and more pointed
+outward, where as the sword should be lower and a little more pointed upward / also if you grab a
+player or enemy with the grav wand you should take what they are holding: guns, ammo, but not the
+players wand".
+
+- **One colour, the player's.** Every wand's tip, the line of light along it, the gravity wand's
+  beam, its arcs, its eraser (the charge at the tip, the ball, its reach, the light it gives), the
+  pulse and their sparks and rings are in the player's colour, the dark blade's black as D-90 has
+  it (a white glow, a dark purple light). They differ by the style of their light: the sword a
+  sharp steady blade with sparks; the gravity wand a soft halo round its tip that breathes, its
+  light rising and falling slowly, its beam two rippling strands. No fixed violet, amber or green.
+- **Held their own ways** (the page's `WAND_REST`): the gravity wand higher in the view and
+  pointing straight ahead; the sword lower and tilted further up, and its lit hand 6 cm lower
+  (play's `swing::HAND`, the server's blade posed from the same, its tests and the page's held
+  equal); its blade still points at what you look at.
+- **The grab takes their guns** (`steal_guns`): as it takes hold of another player, every gun they
+  carry and its rounds go to you as a gun found goes (one of a kind you carry gives you its
+  rounds), the wand staying in your hand; they keep their wand. On the page each gun flies from
+  their hands to yours, with a whoosh and two clinks. A zombie carries nothing. Measured
+  (`the_grab_takes_a_player_s_guns_not_their_wand`: they carried a pistol and a shotgun, 56
+  rounds; you a pistol, 31): taken 0.22 s after the press; you then carried the shotgun and a
+  pistol, 87 rounds; they none, 0; their wand theirs; yours in your hand.
+- **Pictures**: each wand held in three colours, `train/runs/tools/held.png` (the sword at rest
+  and lit, the gravity wand at rest, on a crate and charging, the connector, the contraption).
+- **Tests**: D-95's electrocution tests rewritten for the hold and the current; new, the settings'
+  times and the take. Play's tests on master 96a0a05 and these: 300 passed, 82 ignored, none
+  failed; the wiki's 6.
+
 ## D-99 — The mouse's side buttons do nothing; a back lands in the game (2026-11-04)
 
 The owner: "we need to disable the mouse3 mouse4 clicks (i think browser forward and back) , they
