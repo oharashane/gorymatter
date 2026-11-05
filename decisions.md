@@ -8104,6 +8104,73 @@ there should be no rifle firing from the hip, no point, so only a laser when sco
 - **Not yet**: the pulse is first seen a metre or more out (its flight before the first snapshot);
   your arms in view follow your standing chest, not the walk's sway; your view's head does not show.
 
+**Addition, 2026-11-05 (later): the rounds on the gun show in your view, whatever your hands are
+doing.** The owner: "good progress, make sure ammo is visible on the gun scenarios, can make parts
+of the arm translucent if needed". The body's big arms (above) hid D-91's rounds: from the hip the
+pistol's hand covered half of them, the rifle's magazine was out of the view, the shotgun showed a
+sliver, and through the workings a forearm lay over them or they left the view.
+
+- **Holds that show them first.** The rifle is carried in the right hand alone from the hip, its
+  magazine to you (the left hand low, as the pistol's); D-106's low carry across you hid it. The
+  shotgun from the hip is held a little further right and turned (0.25 rad) so the rounds along
+  its tube face you. The
+  pistol's magazine change is held higher, in the view.
+- **The rifle's bolt is worked low in front of you, turned across the view** (`arms.rs`
+  `RIFLE_BOLT`, the page's the same), the left hand coming to its fore-end, so the bolt and the
+  magazine both show; D-106 worked it where it was held, its magazine out of the view.
+- **The eye leaves the sights to change a magazine or push shells in, with any gun**, and leaves
+  the rifle's scope all the way to work the bolt (before, part way, which kept the scope's narrow
+  view and left the gun's rounds below it); the view widens, the gun is worked where you see it
+  and goes back up after. The shotgun's pump is still worked at the shoulder.
+- **A slot in the back of the shotgun's receiver** over the chambered shell's head, so down the
+  sights you see it, as the pistol's are seen up its back.
+- **Your arms are see-through where they lie over the rounds**: in a rectangle round the rounds on
+  your screen, with a soft edge, your arms are drawn at 30% of themselves, in your view only (the
+  others see your arms whole). The arms are drawn blended now, in the same draws as before.
+- **`demo/scenarios/guns.js` runs again**: D-103's use of the page's `__play.guns` had broken it;
+  it reads the page's `__play.gunState` now, fires the rifle down its scope (D-106) and can look
+  another way (`YAW`).
+- **Measured** (`demo/scenarios/arms.js seen`, headless Chromium on the RTX 3090 under the lamps,
+  master's build and page against this one's): the gun in your hands drawn alone into a 640 by 360
+  picture, its rounds flat red, the rest of it black, your arms as drawn; the red pixels counted,
+  then again with your arms hidden. For each gun from the hip, down the sights, and through each
+  working held at five or six points along it, from the hip and with the sights held, the least
+  share of the rounds you see (not in view: none of them in the picture at any point):
+
+  | | before | after |
+  |---|---|---|
+  | pistol from the hip | 54.4% | 100.0% |
+  | pistol down the sights | 46.0% | 95.2% |
+  | pistol magazine change | 22.0% (out of view mid-change) | 94.6% |
+  | the same, sights held | 98.8% at its ends, out of view mid-change | 94.6% |
+  | rifle from the hip | not in view | 100.0% |
+  | rifle magazine change | 15.9% | 92.3% |
+  | the same, scope held | 44.7% | 92.3% |
+  | rifle bolt | not in view | 89.4% |
+  | the same, scope held | not in view | 89.4% |
+  | shotgun from the hip | 65.6% (32 pixels of them) | 97.5% (396) |
+  | shotgun down the sights | not in view | 100.0% (440) |
+  | shotgun pump | 47.7% | 100.0% |
+  | the same, at the sights | 44.8% | 100.0% |
+  | shotgun loading | 13.9% | 90.3% |
+  | the same, sights held | 0.0% | 90.3% |
+
+  With `FLOOR=0.75` the scenario fails (exit 1) when any of these is under 75% or its rounds are
+  never in view; this run passed. In `guns.js rounds` each gun read 7, then 3 after four shots,
+  then 0 after seven, an eighth click was dry, and R brought each back to 7 (the rifle fired down
+  its scope).
+  - What it costs (`arms.js cost`, as D-106 measured it, master's against this): draw calls the
+    same for the pistol (148), the shotgun (147), the sword (148) and the gravity wand (151), the
+    rifle 146 → 148 (its magazine and rounds in view now); posing your arms with the see-through
+    rectangle 3.2 to 6.0 µs a frame (1.3 to 3.3 µs before, three timings of 3,000 each); the
+    frame's own time (median of 4 s, one run each) 3.8 to 4.0 ms before, 3.8 to 4.1 ms after.
+- **Play's tests**, with master (D-107) merged: 345 passed, 114 ignored, none failed (638 s); the
+  wiki's 7 passed, its check 0 problems.
+- **For the owner to judge by eye**: the see-through patch of your arm over the rounds (30%, its
+  soft edge); the rifle carried in one hand from the hip and its bolt worked across the view; the
+  view widening for every magazine change and shell loading, down the sights or not; the slot in
+  the back of the shotgun showing the chambered shell's head.
+
 ## D-107 — The zombies that climb out of the manholes hear too; two spiders hunt the town, and two already coming from two sides do not flank (2026-11-05)
 
 The owner agreed this round from D-105's findings (passed on by the coordinator, his own words not
