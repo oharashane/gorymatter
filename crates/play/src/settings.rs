@@ -119,8 +119,10 @@ pub(crate) enum K {
     StallRevs,
     StallCrash,
     SecondFrom,
+    // (D-101)
+    PaneBlows,
 }
-pub(crate) const COUNT: usize = 58;
+pub(crate) const COUNT: usize = 59;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -332,6 +334,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::SecondFrom, "second_from", "Vehicles", "pulls away in second with", "N·m", Num, (ignition::SECOND_FROM, 0.0, 2000.0, 10.0),
         "An engine with at least this much torque, as the game drives it, pulls away from a standstill in second; a weaker one only rolling downhill.",
         "D-96", Now),
+    // (D-101)
+    row(K::PaneBlows, "pane_blows", "Horde", "a car window breaks after", "blows", Int, (windows::PANE_BLOWS as f32, 1.0, 30.0, 1.0),
+        "A zombie at a closed car with someone in it beats on a window: each blow cracks it more, and this many break it. The cyber truck's never break.",
+        "D-101", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

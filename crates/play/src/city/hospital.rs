@@ -209,6 +209,8 @@ impl Gen {
             );
         }
         // bollards either side of the way out
+        // (they stay as they were, D-102: made to move, off the smart zombies' map of what is
+        // static, they held back a zombie walking out of the lobby)
         for z in [door[0] - 0.7, door[1] + 0.7] {
             self.cyl(fx - 1.2, STAND, z, 0.12, 0.9, 8, "hazard", true);
         }
@@ -414,7 +416,8 @@ impl Gen {
                 ..Lo::default()
             },
         );
-        self.halo(fx - 0.06, 9.55, DOOR_Z, rgb("#8fe0ff"), 7.7, BUZZ);
+        // (its glow's middle a quarter metre out from the board, D-102)
+        self.halo(fx - 0.3, 9.55, DOOR_Z, rgb("#8fe0ff"), 7.7, BUZZ);
         let top = ROOF + 0.6;
         self.bx(
             fx + 0.05,

@@ -684,21 +684,17 @@ impl Game {
                 continue;
             }
             if first {
-                let mut glass = None;
-                for v in self.vehs.iter_mut() {
-                    if let Some(p) = v
-                        .built
+                // (a car's glass breaks to pieces, D-101)
+                let glass = self.vehs.iter().enumerate().find_map(|(slot, v)| {
+                    v.built
                         .panels
-                        .iter_mut()
-                        .find(|p| p.body == body && p.id.contains("windscreen"))
-                    {
-                        p.detach(&mut self.world);
-                        glass = Some(p.id.clone());
-                        break;
-                    }
-                }
-                if let Some(panel) = glass {
-                    self.event("tear", at, json!({"panel": panel, "by": by}));
+                        .iter()
+                        .position(|p| p.body == body && p.id.contains("windscreen"))
+                        .map(|i| (slot, i))
+                });
+                if let Some((slot, i)) = glass {
+                    self.shatter(slot, i, at, json!({"by": by}));
+                    continue;
                 } else if let Some(size) = self.plate_size(body) {
                     self.event("ring", at, json!({"by": by, "size": size}));
                 } else {
