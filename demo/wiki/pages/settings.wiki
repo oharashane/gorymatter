@@ -7,6 +7,8 @@ The owner asked for "server /world settings, and i'm not sure but do a review of
 
 {{world-settings}}
 
+The horde's smart ones came later: "Each zombie made is drawn smart at the world's smart_share" [D-89], for zombies made after a change, the rest walking straight at you as they always did.
+
 ## Restart the world
 
 At the end of the panel, for the owner only and asked twice: everyone in the game is told, the server starts again, and the settings marked after a restart take hold (the town's seed, the zombies at the start, the spiders) [D-76]. "A server the service did not start is not stopped (it would not come back)" [D-76].
@@ -29,4 +31,4 @@ In the game's state folder, "only the ones changed from their defaults" [D-75], 
 
 The night's clock is the server's now: "Each page ran its own moon from when it loaded, so two players saw different times of night." [D-75] The server sends where the moon is, how fast it moves and the fog, and the buttons above set the night to moonrise, moon high, moonset or dark. The game's own player settings (the resolution, mouse steering, the colours) are in the game page itself ([[controls]]).
 
-{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-74 D-75 D-76}}
+{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-74 D-75 D-76 D-89}}

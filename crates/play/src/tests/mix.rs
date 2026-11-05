@@ -7,9 +7,9 @@
 //!     MIX="city-zombie:walk-16_15-kerb lq-zombie@1.1 city-zombie/1.25^1.5*" \
 //!         cargo test -p play --release mix_measured -- --ignored --nocapture
 //!
-//! An entry is `model[:walk][%run][@size][/walk_rate][^run_rate][*]`: the walk (and the run, in
-//! the brain's run's place) a name under `policies/<model>/` or a `.gmpl` path under the repo
-//! (none: the kit's first walk, the brain's run), `*` a runner. `MIX_SEEDS` (1987,7,2026),
+//! An entry is `model[:walk][%run][@size][/walk_rate][^run_rate][*][~]`: the walk (and the run,
+//! in the brain's run's place) a name under `policies/<model>/` or a `.gmpl` path under the repo
+//! (none: the kit's first walk, the brain's run), `*` a runner, `~` smart (D-89). `MIX_SEEDS` (1987,7,2026),
 //! `MIX_ASIDES` (0,1.5,-1.5,3,-3,6: metres across the street), `MIX_AHEAD` (30 m up it),
 //! `MIX_SECS` (60), `MIX_NEAR` and `MIX_FAR` (where a runner starts and stops running: the
 //! game's, 8 and 14 m) and `MIX_THREADS` (3) set the rest.
@@ -25,10 +25,14 @@ struct Entry {
     run: Option<String>,
     var: Variant,
     runner: bool,
+    /// Smart (D-89): `~` at the end.
+    smart: bool,
 }
 
 fn parse(text: &str) -> Entry {
     let mut rest = text;
+    let smart = rest.ends_with('~');
+    rest = rest.trim_end_matches('~');
     let runner = rest.ends_with('*');
     rest = rest.trim_end_matches('*');
     let mut var = Variant::default();
@@ -62,6 +66,7 @@ fn parse(text: &str) -> Entry {
         run,
         var,
         runner,
+        smart,
     }
 }
 
@@ -147,6 +152,9 @@ fn approach(e: &Entry, seed: u32, ahead: f32, aside: f32, secs: f32) -> Approach
     g.spawn_zombie_as(kind, walk, e.var, e.runner, at, std::f32::consts::PI)
         .expect("a zombie");
     let z = g.zombies.len() - 1;
+    if e.smart {
+        g.zombies[z].wits = crate::smart::Wits::smart();
+    }
     if let Some(r) = &e.run {
         let kit = &g.kits[kind];
         let mut skills = kit.skills_walking(walk);

@@ -107,8 +107,10 @@ pub(crate) enum K {
     // (D-74: the cyber truck's battery)
     Battery,
     ChargeSecs,
+    // (D-89)
+    SmartShare,
 }
-pub(crate) const COUNT: usize = 50;
+pub(crate) const COUNT: usize = 51;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -293,6 +295,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::ChargeSecs, "charge_secs", "Vehicles", "a charging post fills it from empty in", "s", Num, (battery::CHARGE_SECS, 3.0, 300.0, 1.0),
         "Parked by a CHARGE post (the car lot's, the auto shop's); the repair bay fills it whole.",
         "D-74", Now),
+    // (D-89)
+    row(K::SmartShare, "smart_share", "Horde", "smart zombies: their share", "", Num, (0.25, 0.0, 1.0, 0.05),
+        "The share of zombies born smart: they find a way round what stands between them and you, learn from falls they see, and push at what blocks them to find what gives. The rest walk straight at you. Drawn as each is made or rises.",
+        "D-89", New),
 ];
 
 /// One value of each setting, in `K`'s order.

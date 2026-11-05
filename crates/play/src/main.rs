@@ -28,6 +28,7 @@ mod saber;
 mod seats;
 mod settings;
 mod shop;
+mod smart;
 mod spider;
 mod stats;
 mod stuck;
@@ -1006,6 +1007,11 @@ struct Game {
     /// How each city zombie is built (D-87, `Variant`), drawn from the seed on a stream of its
     /// own as the runners are.
     look_rng: u32,
+    /// Which zombies are smart (D-89), drawn on a stream of its own as the runners are; the
+    /// smart ones' walk grid of the town, and the knobs a test turns.
+    smart_rng: u32,
+    nav: smart::Nav,
+    smart_tune: smart::Tune,
     /// The connector wand's ropes and welds, and the next one's number.
     links: Vec<Link>,
     next_link: u32,
@@ -1179,6 +1185,8 @@ struct Zombie {
     /// Walking away from the hospital until this tick, someone it would be after being in its
     /// refuge (D-86); 0: not.
     leave: u64,
+    /// Its falls as others see them, and a smart one's mind (D-89).
+    wits: smart::Wits,
 }
 
 /// How one zombie differs from another of its kind and walk (D-87): `size` times its kind's
@@ -1648,6 +1656,9 @@ impl Game {
             rng: seed ^ 0x2545_f491,
             runner_rng: (seed ^ 0x6a09_e667).max(1),
             look_rng: (seed ^ 0xbb67_ae85).max(1),
+            smart_rng: (seed ^ 0x3c6e_f372).max(1),
+            nav: smart::Nav::default(),
+            smart_tune: smart::Tune::default(),
             links: Vec::new(),
             next_link: 1,
             thrown_fast: Vec::new(),
@@ -1980,13 +1991,19 @@ impl Game {
         // each, a walk named being given to that kind for the run, `!part` after it for one
         // that has lost that part (and what hangs from it) as it starts, `*` at the end for a
         // runner (D-63; a listed one is a runner only so), `-` for none at that place, D-55;
-        // `@size`, `/walk_rate`, `^run_rate` and `#tint` after the walk build it so, D-87)
+        // `@size`, `/walk_rate`, `^run_rate` and `#tint` after the walk build it so, D-87; `~`
+        // last for a smart one, and a listed one is smart only so, D-89)
+        let mut smart_listed: Vec<bool> = Vec::new();
         let listed: Vec<Option<HordeEntry>> = match std::env::var("PLAY_HORDE") {
             Ok(list) => list
                 .split(',')
-                .map(|e| match e.trim() {
-                    "-" | "" => Ok(None),
-                    e => game.horde_entry(root, e).map(Some),
+                .map(|e| {
+                    let e = e.trim();
+                    smart_listed.push(e.ends_with('~'));
+                    match e.trim_end_matches('~') {
+                        "-" | "" => Ok(None),
+                        e => game.horde_entry(root, e).map(Some),
+                    }
                 })
                 .collect::<Result<_, _>>()?,
             Err(_) => Vec::new(),
@@ -2034,12 +2051,19 @@ impl Game {
             if let (Some(r), Some(z)) = (runner, game.zombies.last_mut()) {
                 z.runner = r;
             }
+            if let (Some(&smart), Some(z)) = (smart_listed.get(i), game.zombies.last_mut()) {
+                z.wits = if smart {
+                    smart::Wits::smart()
+                } else {
+                    smart::Wits::default()
+                };
+            }
             if let Some(part) = cut {
                 game.cut_zombie(game.zombies.len() - 1, part)?;
             }
             let var = game.zombies.last().map_or(Variant::default(), |z| z.var);
             println!(
-                "play: a zombie ({} on {}, size {:.2}, its walk at {:.2}, tint {}{}) at ({:.1}, 0.00, {:.1})",
+                "play: a zombie ({} on {}, size {:.2}, its walk at {:.2}, tint {}{}{}) at ({:.1}, 0.00, {:.1})",
                 game.kits[kind].model,
                 game.zombies
                     .last()
@@ -2050,6 +2074,11 @@ impl Game {
                 var.tint,
                 if game.zombies.last().is_some_and(|z| z.runner) {
                     ", a runner"
+                } else {
+                    ""
+                },
+                if game.zombies.last().is_some_and(|z| z.wits.is_smart()) {
+                    ", smart"
                 } else {
                     ""
                 },
@@ -2109,6 +2138,39 @@ impl Game {
         game.make_chargers()?;
         // and the hospital's walls, after them (D-80)
         game.make_hospital()?;
+        // (`PLAY_WALL=x,z,half`, for a scene: a wall 3 m tall and half a metre thick across the
+        // way, `half` m either side of (x, z) along x, made last; D-61's walled-off zombie in the
+        // town, filmed for D-89)
+        if let Some(w) = std::env::var("PLAY_WALL").ok().and_then(|v| {
+            let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            (n.len() == 3).then(|| (n[0], n[1], n[2]))
+        }) {
+            let body = game.world.create_body(
+                &Shape::new_box(oxijolt::Vec3::new(w.2, 1.5, 0.25))?,
+                &BodySettings::new_static()
+                    .position(RVec3::new(w.0, 1.5, w.1))
+                    .friction(0.8),
+            )?;
+            // (drawn as a thing, the city's parts as they were)
+            let id = game.add_obj(
+                Some(body),
+                None,
+                vec![Vis {
+                    kind: "box",
+                    dims: [w.2, 1.5, 0.25],
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour: json!({"s": "brick"}),
+                }],
+            );
+            game.objs[id].mat = "metal";
+            println!(
+                "play: PLAY_WALL: a wall {:.0} m across at ({:.1}, {:.1})",
+                w.2 * 2.0,
+                w.0,
+                w.1
+            );
+        }
         Ok(game)
     }
 
@@ -2248,7 +2310,13 @@ impl Game {
         let walk = kit.next_walk % kit.walks.len().max(1);
         kit.next_walk += 1;
         let var = self.variant_draw(kind, walk);
-        self.spawn_zombie_as(kind, walk, var, runner, feet, yaw)
+        // (smart or dumb, D-89: drawn whatever it is, so the next draw is as it would be)
+        let smart = self.smart_draw();
+        self.spawn_zombie_as(kind, walk, var, runner, feet, yaw)?;
+        if smart && let Some(z) = self.zombies.last_mut() {
+            z.wits = smart::Wits::smart();
+        }
+        Ok(())
     }
 
     /// A zombie of kind `kind` on its kit's walk `walk`, built as `var`, a runner or not.
@@ -2327,6 +2395,7 @@ impl Game {
             stunned: 0,
             var,
             leave: 0,
+            wits: smart::Wits::default(),
         });
         Ok(())
     }
@@ -2650,6 +2719,9 @@ impl Game {
         if self.kits.is_empty() {
             return;
         }
+        // (the smart ones think first: falls watched, routes planned, probes tended, D-89)
+        self.smart_tick(&targets, aggro);
+        let tune = self.smart_tune;
         let heads: Vec<f32> = self.kits.iter().map(|k| k.head_up).collect();
         let ground = [self.ground];
         let mut voices: Vec<(&str, Vec3)> = Vec::new();
@@ -2724,20 +2796,31 @@ impl Game {
                         br.ask(Gait::Idle);
                     }
                     Some(d) if d.length() < reach && d.length() > 0.5 => {
-                        br.wish = match refuge.map(|r| r.steer(at, d)) {
+                        // (a smart one along its route, its wish turned at `smart::TURN`, or
+                        // standing a moment to look; a dumb one straight at them, D-89)
+                        // (setting off from standing or getting up: from the way it faces)
+                        let setting_off = br.want == Gait::Idle || br.now != brain::Now::Skill;
+                        let facing = setting_off.then(|| state.rot[h::CHEST] * Vec3::Z);
+                        let smart = smart::steer(&z.wits, br.wish, d, facing, &tune);
+                        let go = smart.map_or(d.normalize(), |s| s.0);
+                        br.wish = match refuge.map(|r| r.steer(at, go)) {
                             Some(refuge::Steer::Way(w)) => w,
-                            _ => d.normalize(),
+                            _ => go,
                         };
                         // a runner charges inside `RUN_NEAR` m and keeps on to `RUN_FAR` (D-63)
                         let gap = d.length();
                         let charge = z.runner
                             && (gap < self.run_near
                                 || (br.want == Gait::Run && gap < self.run_far));
-                        if charge && br.want != Gait::Run && !z.body.spec.parts[h::HEAD].cut {
-                            z.snarled = self.tick;
-                            voices.push(("snarl", state.pos[h::HEAD]));
+                        if smart.is_some_and(|s| !s.1) {
+                            br.ask(Gait::Idle);
+                        } else {
+                            if charge && br.want != Gait::Run && !z.body.spec.parts[h::HEAD].cut {
+                                z.snarled = self.tick;
+                                voices.push(("snarl", state.pos[h::HEAD]));
+                            }
+                            br.ask(if charge { Gait::Run } else { Gait::Walk });
                         }
-                        br.ask(if charge { Gait::Run } else { Gait::Walk });
                     }
                     _ if inside => {
                         // (turned toward the way out at `LEAVE_TURN`: swung about at once in
@@ -7942,6 +8025,7 @@ mod tests {
     mod hospital;
     mod lamps;
     mod mix;
+    mod smart;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
     /// looking at the zombie's middle.
