@@ -187,6 +187,49 @@ const zombie = (page) => page.evaluate(() => {
     const evs2 = await page.evaluate(() => window.__got.map((g) => g.e.k).filter((k) => k.startsWith('erase') || k === 'erased'));
     console.log('ERASE then', JSON.stringify(evs2), 'mode', await page.evaluate(() => window.__play.me().mode));
   }
+  if (what === 'skull') {
+    // PLAY_START="-15,10;-15,15": the grab held on another player 5 m before you; your page's
+    // camera brought close to them (your look, which the grab follows, unchanged), filming the
+    // current's skeleton flash and its skull
+    await beside();
+    await page.evaluate(() => window.__play.slot(3));
+    await sleep(800);
+    const them = await page.evaluate(() => { const me = window.__play.you(); return window.__play.players().find((q) => q.id !== me).feet; });
+    await lookAt(page, [them[0], them[1] + 1.2, them[2]]);
+    await sleep(300);
+    await down(page, 0);
+    await sleep(400);
+    await page.evaluate((a) => window.__play.cam([a[0] + 1.1, a[1] + 1.75, a[2] + 1.2, a[0], a[1] + 1.35, a[2]]), them);
+    const t = Date.now();
+    for (let i = 0; Date.now() - t < 7500 && i < 50; i++) {
+      const file = path.join(outDir, `skull-${String(i).padStart(2, '0')}.png`);
+      await page.screenshot({ path: file });
+      frames.push({ file, t: (Date.now() - t) / 1000 });
+    }
+    await up(page, 0);
+    const evs = await page.evaluate(() => window.__got.map((g) => g.e.k).filter((k) => ['wand_grab', 'shock', 'fried', 'shock_off', 'gun_steal'].includes(k)));
+    console.log('SKULL events', JSON.stringify(evs));
+  }
+  if (what === 'held') {
+    // PLAY_START="-15,10": each wand held, in three colours (the one given, an orange, black):
+    // the sword at rest and lit, the gravity wand at rest, on a crate, charging the eraser 3 s,
+    // the connector and the contraption (D-95's addition)
+    for (const colour of ['#47c8ff', '#ff7a47', '#000000']) {
+      await page.evaluate((c) => { const el = document.getElementById('colour'); el.value = c; el.dispatchEvent(new Event('input')); }, colour);
+      await page.evaluate(() => { window.__play.setYaw(Math.PI); window.__play.look(-0.12); });
+      const tag = colour.slice(1);
+      await page.evaluate(() => window.__play.slot(2)); await sleep(1200); await shot(`${tag}-sword`);
+      await page.evaluate(() => window.__play.grab(true)); await sleep(900); await shot(`${tag}-sword-lit`);
+      await page.evaluate(() => window.__play.grab(false)); await sleep(500);
+      await page.evaluate(() => window.__play.slot(3)); await sleep(1200); await shot(`${tag}-grav`);
+      await page.evaluate(() => window.__play.aimCrate()); await sleep(300);
+      await down(page, 0); await sleep(1300); await shot(`${tag}-grav-held`); await up(page, 0); await sleep(600);
+      await page.evaluate(() => { window.__play.setYaw(Math.PI); window.__play.look(-0.12); });
+      await down(page, 2); await sleep(3000); await shot(`${tag}-grav-charge`); await up(page, 0); await up(page, 2); await sleep(800);
+      await page.evaluate(() => window.__play.slot(4)); await sleep(900); await shot(`${tag}-wand4`);
+      await page.evaluate(() => window.__play.slot(5)); await sleep(900); await shot(`${tag}-wand5`);
+    }
+  }
   fs.writeFileSync(path.join(outDir, `${what}-frames.json`), JSON.stringify(frames));
   console.log(`${what}: ${frames.length} frames`);
   if (sideBrowser) await sideBrowser.close();

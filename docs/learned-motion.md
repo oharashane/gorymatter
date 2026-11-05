@@ -742,11 +742,18 @@ two walks, from the floor with `LAB_FROM_FLOOR` set to the two get-ups, across a
 | stage 1, 1.25, snapshot 49,500 | 20, 22.10 | 20, 24.74 | 19, 19.53 | 19, 21.04 | 0.181 |
 | stage 2, 1.5, snapshot 50,900 | 20, 26.93 | 20, 29.50 | 19, 24.30 | 15, 20.40 | 0.193 |
 | stage 3, the kerb round, snapshot 52,400 (`run-city-zombie-s150-kerb`) | 20, 26.62 | 20, 29.23 | 19, 24.19 | 20, 26.36 | 0.192 |
+| the next rung, 1.75, snapshot 55,800 | 20, 30.45 | 20, 33.15 | 19, 27.30 | 15, 23.45 | 0.192 |
+| its kerb round, snapshot 58,200 (`run-city-zombie-s175-kerb`) | 20, 29.87 | 19, 30.91 | 19, 27.45 | 18, 27.07 | 0.197 |
 
 Each stage made most of its speed in its first quarter hour (stage 1's snapshot 48,100 already
 21.02 m fresh) and held it; the kerb round won back the kerb (15 of 20 after stage 2) for no
 speed, and its later snapshots were no better than its first half's. The town's numbers for
 each stage are in D-92.
+
+The next rung the same night (D-92's addition): the clip at 1.75 of its rate
+(`run-city-zombie-s175`, 3.37 m/s), an hour from the kerb round's end (2,621 iterations, 10.7
+million samples), then its kerb round, stopped at 41 minutes once its snapshot 58,200 had
+passed in the town. About a tenth faster again in the lab and in the town's charges.
 
 ## What is not in it
 

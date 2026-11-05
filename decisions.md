@@ -5987,6 +5987,26 @@ on the scope".
 
 **Addition, same day: endless spares and a louder pump.** The owner: "spare ammo: lets say they all get infinite clips for now". The world's setting `endless_ammo` ("every gun's rounds without end", D-75's settings page) is on by default now: a reload needs no spares, and the magazines stay at seven, so you still reload. Measured in `seven_rounds_in_every_gun`: the shotgun from three took four shells and spent no spares. And: "the shotgun pump action needs a louder kerchunk otherwise the new gun sounds and animations are excellent, and i like the visible ammo a lot". The pump's every part is 1.8 times as loud (`PUMP_GAIN`), with a low thump in the gun's body at each stop. Measured with the page's offline envelope (`__envelope`), the loudest 5 ms went from 0.332 to 0.727.
 
+**Addition, 2026-11-04 (later): the pump a hefty kerchunk.** The owner: "the shotgun pump sounds
+more like a tingy clink than a hefty kerchunk". The louder pump above (every part 1.8 times,
+`PUMP_GAIN`, and low thumps) had raised its bright clanks and its high noise with it. Now (the page's `pumpInto`)
+each stroke is the wooden forend's slide (noise about 300 Hz) and its stop in the gun's body: a
+low thump falling from 115 or 100 Hz, a short triangle from 240 or 210 Hz, a low-passed and a
+band-passed burst under 500 Hz, the second stroke heavier; the clanks and the high noise are gone,
+the hull lands as a dull tap, and the whole is scaled to keep its loudness. The strokes keep their
+times, in step with the forend. By the page's `__envelope` (D-70; its level the loudest 5 ms RMS,
+its energy shares from a power spectrum of the whole): loudest 0.723 → 0.754; energy under 500 Hz
+0.781 → 0.992, over 1.5 kHz 0.074 → under 0.001; its two strokes' peaks at 220 and 480 ms in the
+envelope before and after; heard to 780 → 580 ms.
+
+**Addition, 2026-11-05: a broken cross in the scope, and a laser.** The owner: "instead of the orange dot on the sniper rifle, i think the scope should have orange lines in a cross but not connected, there should be a blank center, and instead of a dot, lets have a laser sight, and i think you should actually see a faint line, and a dot wherever you are pointing, that sounds fun".
+
+- **The reticle**: inside the heavy black posts, four orange lines toward the middle that stop short of it, each drawn unlit on a darker line a little wider so it reads on a lit wall; the fine black cross, its marks and the orange dot are gone. The round goes to the middle of the gap: in the picture down the scope the lines stop 16 px either side of the view's middle pixel on a 720-pixel-high view, and five rifle rounds at the warehouse wall from 25 m (`guns.js aim`, as D-65) landed 0.0 cm from the middle, each.
+- **The laser** (`guns.rs`'s `lasers_sent`; the page's `drawLasers`): the server finds, for each rifle in hand, where a round from the eye along where the rifle points would stop (the look and its swing, as a shot from the hip goes before its spread), by the round's own way (out of your car, past the seated, through glass, which the laser does not break, to the first player or thing), and sends it with each snapshot. The page draws a faint red line from your rifle's muzzle and a small bright red dot where it lands: yours points where your rifle points this frame, as far as the server last found, so the dot stays in the gap as you turn; red so it stands out in the orange gap. You see it from the hip and down the scope (from the hip the rounds scatter round the dot, D-66's spread). Another player's line starts at their eye's height (1.5 m up, a little to their right and ahead), because nobody's gun is drawn in their hands yet; their dot is where the server found it.
+- **Measured**: the dot as drawn at the click against where the round struck, five rounds each down the scope at the warehouse wall: 0.0 cm at 10.2 m, 0.0 cm at 25.2 m, 0.0 cm at 100.1 m. On the server (play's `the_rifles_laser_ends_where_its_round_strikes`, from the range's line down the middle lane, the laser the snapshot's last section): it struck 40.99, 102.40 and 107.21 m out, and a round fired along it struck 0.0000 m from where it ended each time; a pistol in hand sends no laser. In headless Chromium with two pages (`train/runs/ammo/laser2.js`): the second page drew one line and one dot for the first player's rifle, at the point the first page drew its own. Draw calls with the rifle in hand from the range's line: 153 before, 155 now (every line one draw, every dot one more, whoever holds a rifle); with the wand in hand 155 both. Drawing the lasers: 7.5 to 12.7 µs a frame (three timings of 5,000). The frame's own time with the rifle in hand (median of 4 s, three runs of each page alternating, the machine's load 41 to 43 on 12 cores): 15.6, 23.7 and 19.3 ms before, 17.8, 16.3 and 18.6 after; with the wand, nothing changed, 14.0, 22.6 and 18.6 before, 19.9, 17.3 and 27.3 after: no difference through that noise. Pictures down the scope under a street lamp, on a dim wall and on lamp-lit ground at night: the lines and the dot read in each.
+- **Play's tests**: 305 passed, none failed, 82 ignored (2,083 s on the shared machine); the grapple's and the wand's snapshot readers step back past the new last section.
+- **For the owner to judge**: the gap's size, the lines' weight, the dot's size and its red against the orange, how faint the line is (yours and another's), and whether a laser should show on the other guns too.
+
 ## D-92 — The runners run faster: the run taken up its speed ladder; the strong zombie back for variety, bigger and darker (2026-11-04)
 
 The owner, on D-87's runners: "we can keep current runners for now, but lets definitely try
@@ -6098,6 +6118,55 @@ created it) but if there are other benefits, or even just for variety, then sure
   fast enough now, and does it look like running; the strong zombie, darker and a twentieth taller
   (`horde-city-zombie-strong`): does it read as its own kind at night, or want a colour rather than
   darkness.
+
+**Addition, 2026-11-05: the next rung.** The owner, after playing them: "the zombie runners seem
+fast... i would still be interested in even smarter and faster ones though, worth trying and see".
+
+- **Trained**: `run-city-zombie-s150-kerb`'s round resumed from its end with the clip at 1.75 of
+  its rate (`clips/run-city-zombie-s175.gmcl`, 3.37 m/s), an hour keeping the hand-overs (2,621
+  iterations, 10.7 million samples), then its kerb and hand-over round at 1.75, stopped by hand at
+  41 minutes (1,725 iterations) once its snapshot 58,200, 14 minutes in, had passed in the town.
+  An hour and 41 minutes of two cores (10 and 11), nice 19 (`train/runs/runfast/ladder2.sh`).
+- **The town has changed under it.** On master 96a0a05 (smart zombies, gore, the new tools) the
+  run that shipped this afternoon measured, charging from 15 m (36 approaches a walk): on 16_15
+  2.53 m/s, 0.85 falls a minute, down 40% of the time, 29 took hold of you; on 104_02 2.41 m/s,
+  1.06, 33%, 25. Plain walkers there: 16_15 0.63 falls a minute, down 37%, 27 took hold, a fall
+  lying 35.0 s on average; 104_02 0.83, 26%, 22. At 1.5 m across the street a zombie now falls
+  once in every town and is down most of the minute. So the walker itself is past D-87's 32%
+  down; falls a minute are within it. Not traced. Each run below is judged against the shipped one
+  on this master.
+- **Charging from 15 m** on master 96a0a05 (36 approaches a walk; running m/s as the mean and the
+  median of the approaches that ran):
+
+  | run | walk | running m/s, mean (median) | falls a minute | down | took hold of you | s to take hold |
+  |---|---|---|---|---|---|---|
+  | `run-city-zombie-s150-kerb` (shipped) | 16_15 | 2.53 (2.57) | 0.85 | 40% | 29 | 24.5 |
+  | | 104_02 | 2.41 (2.49) | 1.06 | 33% | 25 | 30.3 |
+  | 1.75, snapshot 55,800 | 16_15 | 2.63 (2.83) | 0.87 | 42% | 29 | 25.9 |
+  | | 104_02 | 2.44 (2.73) | 1.11 | 34% | 23 | 29.5 |
+  | **its kerb round, snapshot 58,200: ships** | 16_15 | 2.75 (2.82) | 0.66 | 39% | 29 | 23.2 |
+  | | 104_02 | 2.56 (2.73) | 1.07 | 33% | 24 | 28.5 |
+
+  The 1.75 stage ran faster in most charges (medians a tenth up) but stumbled in more (its
+  slowest quarter below 2.22 m/s on 16_15, the shipped run's 2.55); its kerb round kept the speed
+  and lost the stumbles (2.74). The run the whole way (18 approaches): shipped 2.46 m/s, the best
+  approach 2.74, down 58%, 14 took hold, the quickest in 11.7 s; the 1.75 stage 2.50 (3.01), 64%,
+  13, 10.7 s; 58,200 2.49 (3.11), 44%, 14, 10.4 s. Up the town's kerb with a runner: 15 of 16 for
+  the shipped run and for the 1.75 stage, 16 of 16 for 58,200.
+- **The lab** (20 fresh 10 s episodes): 58,200 stayed up in 20, 29.87 m (the shipped run 26.62);
+  handed over from the walks 19 of 20, 30.91 m (20, 29.23); from the floor 19 (19); across a kerb
+  18 of 20, 27.07 m (20, 26.36).
+- **So the runners run on it** (`run-city-zombie-s175-kerb`, the brain's `run`): about a tenth
+  faster in the town's charges than the run it replaces, falling and down no more on this master
+  (on 104_02 1.07 falls a minute against 1.06). Play's D-63 test: from 20 m the runner took hold at 10.87 s, running 2.83 m/s; it
+  now asserts over 2.5.
+- **Seen on the page** (`train/runs/runfast/film/runner-s175b-sheet.jpg`): a runner of size 1
+  breaking into the run 15 m from you and taking hold. A first take, at the size the town dealt it
+  (1.05), had fallen before the film began and lay most of it.
+- **Tests**: play's 298 passed, 82 ignored, none failed; the wiki's check 0 problems.
+- **Next**, if faster still is wanted: the 2.0 rung, an hour and a kerb round. The run's speed
+  gain is shrinking a rung at a time (in the lab 22.10, 26.93, then 30.45 m in 10 s at 1.25, 1.5,
+  1.75). Smarter is D-89's.
 
 ## D-93 — Run over, a zombie dies under a tyre's weight; loose flesh bumps a car far less; a missed gear drops into neutral and is heard; the car lot's signs are gone (2026-11-04)
 
@@ -6517,6 +6586,423 @@ button (the zap and the shield) and D-79's two buttons.
 - **Not yet**: the beam cars (jeep3, jeep4) are not erased; the thrown sword leaves no trail on
   the page; erasing the spider brings a new one at once.
 
+**Addition, 2026-11-04 (later): held first, then the current, slower.** The owner: "i love the
+shocking zap, but it needs to take longer to kill, otherwise its too powerful, and first you
+should be able to grav them unzapping for a bit, and then it starts zapping, and it should take
+about 5s to kill". So the grab on a creature or a player first only holds it, as it holds any
+thing: a zombie limp in it by the part it caught, the spider at its point (D-62), a player
+carried where the beam reaches, their keys doing nothing; a right click flings any of them (a
+zombie whole). After "grabbed before the current" (`shock_after`, 1.5 s) the current starts, the
+arcs, convulsions, smoke and skeleton as before, and what it holds dies "the current kills after"
+(`shock_kills`, 5 s) on; let go sooner and it lives. Both are world settings (D-75, under the
+hands and the wand, live). Measured (`wand::tests`): a zombie 5 m off was held 0.22 s after the
+press, its current began 1.50 s after it held, and it died 5.00 s after the current began; held
+before the current, the view raised 0.3 rad, its pelvis rose at most 1.36 m; let go 1 s after the
+press (before the current) it lived, and was down and up again 7.42 s after; let go 2 s into the
+current it lived, up again 8.37 s after; flung 0.5 s into the hold, its pelvis went 18.2 m/s.
+Another player 5 m off, walking ahead, was carried 2.43 m as the view turned 0.5 rad, the current
+1.50 s after the grab took, dead 5.00 s after it began (one death under other); the spider 9 m
+off, dead 6.50 s after the grab took. With the settings at 0.5 s and 2 s: 0.5 s and 2.0 s.
+
+And the idle hums. The owner: "i meant the idle saber vs the idle gravity wand have the same
+default buzz. i think both should be lighter/fainter, and have differing frequencies". Every wand
+held still hummed the same two sines, 110 and 166 Hz at 0.05 and 0.03. Now each its own
+(`IDLE_HUM` on the page): the sword a triangle at 392 Hz and a sine at 588, the gravity wand sines
+at 73 and 110, the connector and the contraption sines at 147 and 220, all fainter. The sounds in
+use (the blade's hum as it moves, its sparks, the beam's tone, the eraser's charge) are as they
+were. Measured offline by the page's `__envelope` (D-70; a second of each, its level the loudest
+5 ms RMS, its main tone the strongest between 30 and 1,200 Hz): the one hum before, 0.058 and
+110 Hz; now the sword 0.010 and 392 Hz, the gravity wand 0.024 and 73 Hz, the other two 0.019 and
+147 Hz.
+
+And the wands' colours, how they are held, and the grab's take. The owner: "the wands shouldn't
+be different colors though, both should be the player selected color but they should appear
+different through the style of lighting and the sound, maybe they should hold the wands
+differently for each type as well / i think the grav wand should be held higher and more pointed
+outward, where as the sword should be lower and a little more pointed upward / also if you grab a
+player or enemy with the grav wand you should take what they are holding: guns, ammo, but not the
+players wand".
+
+- **One colour, the player's.** Every wand's tip, the line of light along it, the gravity wand's
+  beam, its arcs, its eraser (the charge at the tip, the ball, its reach, the light it gives), the
+  pulse and their sparks and rings are in the player's colour, the dark blade's black as D-90 has
+  it (a white glow, a dark purple light). They differ by the style of their light: the sword a
+  sharp steady blade with sparks; the gravity wand a soft halo round its tip that breathes, its
+  light rising and falling slowly, its beam two rippling strands. No fixed violet, amber or green.
+- **Held their own ways** (the page's `WAND_REST`): the gravity wand higher in the view and
+  pointing straight ahead; the sword lower and tilted further up, and its lit hand 6 cm lower
+  (play's `swing::HAND`, the server's blade posed from the same, its tests and the page's held
+  equal); its blade still points at what you look at.
+- **The grab takes their guns** (`steal_guns`): as it takes hold of another player, every gun they
+  carry and its rounds go to you as a gun found goes (one of a kind you carry gives you its
+  rounds), the wand staying in your hand; they keep their wand. On the page each gun flies from
+  their hands to yours, with a whoosh and two clinks. A zombie carries nothing. Measured
+  (`the_grab_takes_a_player_s_guns_not_their_wand`: they carried a pistol and a shotgun, 56
+  rounds; you a pistol, 31): taken 0.22 s after the press; you then carried the shotgun and a
+  pistol, 87 rounds; they none, 0; their wand theirs; yours in your hand.
+- **Pictures**: each wand held in three colours, `train/runs/tools/held.png` (the sword at rest
+  and lit, the gravity wand at rest, on a crate and charging, the connector, the contraption).
+- **Tests**: D-95's electrocution tests rewritten for the hold and the current; new, the settings'
+  times and the take. Play's tests on master 96a0a05 and these: 300 passed, 82 ignored, none
+  failed; the wiki's 6.
+
+**Addition, 2026-11-04 (later still): the current only through what is joined; a skull; the
+sword's hum lower.** The owner: "electrocuting a zombie or spider should just shock the connected
+limbs, not those already disconnected"; "the electrocution effect just needs a skull for the head,
+the rest of the bones are great"; "the saber wand idle needs to be lower, currently too high
+pitched, a bit on the annoying side".
+
+- **Only what is joined.** The skeleton's flash (the page's list of what the current runs through)
+  and the convulsions take only the parts still joined to what the grab holds: a zombie's cut
+  stubs are held at their own pose, the spider's lost legs are left out, and a limb or leg lying
+  loose neither twitches nor flashes. A severed part the grab takes is a thing, held with no
+  current (chosen: what is cut off is no longer the creature). Measured
+  (`the_current_shocks_only_what_is_joined`, the current at once): a zombie with its left arm cut
+  off and lying by it, 1 s in the current: its joined parts turned at most 47.1 rad/s, the arm
+  lying by it 0.04 rad/s, the arm not in the flash; the arm itself grabbed, held as a thing; the
+  spider with its first leg off at the hip (3 parts), the lost leg at most 0.00 m/s, not in the
+  flash.
+- **A skull.** In the flash a head is a cartoon skull: a cranium, dark eye sockets and nose, a jaw
+  with a line of teeth, facing the head's front; the other bones as they were. Zombies and
+  players (their head part); the spider has none. Picture: `train/runs/tools/skull.png`, a player
+  in the current, from beside.
+- **The sword's idle hum** is a sine at 208 Hz with a faint one at 312 (it was a triangle at 392
+  Hz and a sine at 588), clear of the gravity wand's 73 and the others' 147. By the page's
+  `__envelope`: its level 0.010 before and after, its main tone 392 → 208 Hz, its energy over
+  1.5 kHz 0.002 → under 0.001.
+- **Tests**: new, `the_current_shocks_only_what_is_joined`. Play's tests on master 1f38bbc and
+  these: 305 passed, 82 ignored, none failed; the wiki's 6.
+
+## D-96 — Engines on and off: E at the door gets you in, E inside starts and stops it, Q out leaves it running; it stalls lugged in third, pulling away too high, in a hard crash and on its side (2026-11-04)
+
+The owner: "you shouldn't be able to start from 2nd gear and above. maybe 2nd in some of the
+powerful engines or on a downhill when moving, but definitely not 3rd+, / also lets add something
+about turning the car on and off: like E on the door, gets you in, E while in turns the car
+on/off, with the car off you can look at the door and open/exit / so that means we can stall and
+kill the engine requiring starting it again / if you kill the engine in Neutral, then it stays in
+neutral. if you stop it and put it in gear, then it stays in gear with engine off so it wont
+roll. / maybe Q should exit the car without killing the engine / so if you want to exit while
+moving, put it in N, then hit Q, and the car should keep rolling. / what else should stall or
+kill the engine? / even the cyber truck shoudl require starting. / and so parked cars should be
+off by default (unless you really grabbed a car that was left on)". Asked what else should stall
+it, he kept four: lugging in third or higher at a crawl ("In 1st and 2nd it idles at a stop, as
+if the clutch were dipped"), a hard crash, on its side or roof, and a dead engine not starting
+(blown, D-49; a flat cyber truck, D-74). Built in `crates/play/src/ignition.rs` for the Jolt
+cars, the beam cars, the motorbike and the cyber truck; measured in play's `tests/engines.rs`,
+each alone on a floor of its own (the sedan for the Jolt cars, the v4 jeep for the beam cars).
+
+- **The key.** "Every driven vehicle has an engine that is off, running, stalled (stopped by
+  itself with the key still on: its dash lit, its lamp red) or turning on its starter." Parked
+  cars, and cars made fresh at the lot, the terminal or the police car's replacement, are off, in
+  first, their hand brake on (D-53). E at the door gets you in with the engine as it was and in
+  the gear it was left in: a car someone left running is running. E inside turns it on or off.
+  With it off, "E looking at your door (your look more than `DOOR_FROM` to your left, where the
+  driver's door is) gets you out": 0.6 rad (34°) of the page's look in the car, which the page
+  now sends; on the motorbike, looking left. With the mouse steering (the page's default, where
+  the view turned only with the wheel and could never reach the door), while the engine is off
+  and the car slower than 5 km/h the mouse looks instead and A and D still steer. Q gets you out
+  and leaves it as it is, running or not; on foot Q is still the next tool. A passenger's E and getting out are as D-82 has them;
+  only the driver has the key.
+- **The starter** turns a dead engine 0.6 s (`CRANK_CATCH`) and it runs; the cyber truck is
+  ready in 0.3 s. In a gear whose clutch does not dip at a stop (third and higher) "the car
+  lurches on the starter's torque through the gear for `LURCH` and the engine does not catch":
+  0.15 of the engine's most torque at its crankshaft for 0.4 s, pushing at the driven wheels
+  (a Jolt car's chassis while a driven wheel is down; a beam car's wheels through its gear).
+  Rolling fast enough that the gear already turns the engine past its stall revs, it catches (a
+  bump start). A dead engine (blown, wrecked, D-25), one on its side or roof, or a flat battery
+  turns over 1 s and does not catch.
+- **Off.** Nothing drives, and Jolt's clutch is let out (its engine never stops: in gear at its
+  idle it would push the car on). "Off in gear it holds the car, as a stalled manual does": its
+  compression through the gear, half the engine's most torque (`ENGINE_HOLD`) or its drag at
+  the revs the wheels turn it, the larger, braking all four wheels evenly as every car's engine
+  braking does (D-26). At a quarter the v4 jeep (its 205 N·m not scaled up, as the Jolt cars'
+  are) slid 4.2 m in 5 s in first on a 10° slope. In neutral it rolls free. The needle reads
+  nothing and the engine is not heard.
+- **Nobody in it.** Once someone has driven it, "a running engine is driven as a driver pressing
+  nothing drives it: engine braking, the clutch dipping in first and second, idling along in a
+  higher gear, and stalling if something slows it." No hand brake is put on as you get out (it
+  was, D-53): in gear the engine holds it, running or not; in neutral it rolls. A car parked by
+  the world keeps its hand brake until someone drives it. The cyber truck in drive, running,
+  slows itself to a stop by its regeneration (D-52) and holds there.
+- **It stalls** when "the wheels drag it below `STALL_REVS` of its idle for `STALL_AFTER`": half
+  its idle for a quarter second, in third or higher whatever the gas does; pulling away in
+  second unless its engine has 500 N·m or more as the game drives it (the police car's 576 and
+  the dually's 1,008; the sedan's 396, the jeeps' 270 to 306, the beam jeeps' 190 and 205 and
+  the motorbike's 80 do not) or it was already rolling downhill as the clutch went in (forward
+  faster than 0.5 m/s, its nose 2° or more down). The revs the gear holds the engine to are the
+  lesser of its driven wheels' spin and its speed over the ground: Jolt's engine never bogs (its
+  revs are held at its idle), so in third from a standstill on the gas the sedan's rear tyres
+  spun up at once and, judged by the wheels alone, it pulled away (38.1 km/h after 3 s) instead
+  of stalling. A crash that takes 25 km/h off its flat speed within a quarter second stops it,
+  and tipped past 70° from upright it cuts out.
+- **The cyber truck gets a neutral**: its paddles step through reverse, neutral and drive (up at
+  any speed, into reverse only below 2 m/s, as before), so it too can be left rolling.
+- **What shows it**, nothing on the screen: each dash has a lamp between its dials, green while
+  the engine runs, red with the key on and the engine stopped (stalled, or on its starter),
+  dark when off; the dash is lit while anyone is in it or its key is on (D-81 lit it only while
+  someone was in it), so a car left running glows; the rev needle falls to nothing; your engine
+  is silent unless it runs. Sounds: the key's click, the starter turning the engine over in
+  pulses of compression (the cyber truck, two soft notes), the catch, a stall's shudder and
+  cough, the engine running down. The engine of another vehicle running within 35 m is heard
+  where it is (before, only your own was heard). The snapshot gains a section after the blades:
+  each vehicle with its key on and nobody aboard, its speed, revs, gear and battery, for its dash
+  and its sound; the vehicles list says each engine's state. The help line: "E starts or stops
+  the engine; with it off, E looking at your door gets you out · Q gets out and leaves it
+  running", and "pull away in first; in third and up it stalls at a crawl".
+- **World settings** (D-75, Vehicles): "an engine stalls under", 0.5 of idle; "a crash stalls
+  the engine from", 25 km/h; "pulls away in second with", 500 N·m. Each applies now.
+- **Measured** (each driven by its keys; one run of play's `engines` tests):
+  - *The key.* In by E at the door, in first, off, in all four; W with it off moved none of them
+    (0.000 m in a second). E, running 0.6 s later (the cyber truck 0.3), idling at 800 rpm (the
+    sedan), 750 (the v4 jeep), 1,000 (the motorbike); 2 s of W: 28.4, 37.0, 39.8 and 63.0 km/h
+    (the cyber truck last). E, the needle at 0 rpm; E looking ahead started each again; off, E
+    looking at the door put you out on its left 1.60 m from its middle (the v4 jeep 1.50, the
+    motorbike 1.00).
+  - *Q out in neutral from 40 km/h*, the engine left running in each:
+
+    | | in 10 s | in 30 s | under 1 km/h |
+    |---|---|---|---|
+    | sedan | 85.9 m | 164.7 m | 68.0 s, 199.8 m |
+    | v4 jeep | 108.8 m | 312.4 m | not in 120 s: 1,056.4 m, still 25.4 km/h |
+    | motorbike (riderless) | 82.8 m | 149.4 m | 57.7 s, 170.6 m |
+    | cyber truck | 88.5 m | 169.3 m | 68.0 s, 204.8 m |
+
+    Nobody pressing anything in gear (the sedan): left in third at 50.0 km/h, 29.2 km/h at 5 s
+    and 17.3 at 10 s, idling along at 800 rpm, running; left in first at 15.1 km/h, 3.5 and 2.7
+    km/h, running.
+  - *Off on a 10° slope, nose down, 5 s* (beside it, parked by the world, nobody in it):
+
+    | | first (the cyber truck's drive) | third | neutral | parked |
+    |---|---|---|---|---|
+    | sedan | 0.009 m | 0.007 m | 19.192 m | 0.035 m |
+    | v4 jeep | 0.358 m | 7.470 m | 20.962 m | 0.358 m |
+    | motorbike | 0.559 m | 0.596 m | 18.193 m | 26.883 m (riderless, no hand brake) |
+    | cyber truck | 0.019 m | | 19.055 m | 0.047 m |
+
+    The v4 jeep in first creeps as much as its own full brakes let it parked: a beam car's tyre
+    gives only as it slips.
+  - *Braked to a stop in third from 40 km/h*: the sedan stalled at 13.4 km/h, the gear holding
+    its engine to 376 rpm (its idle 800); the v4 jeep at 10.0 km/h, 175 rpm (its wheels locked
+    under the brake; idle 750); the motorbike at 7.0 km/h, 360 rpm (idle 1,000). Braked to a stop
+    in first, each idled on.
+  - *Pulling away* (W held 3 s from a standstill): the sedan in first, 38.7 km/h; in second it
+    stalled after 0.25 s, 0.22 m on; in third after 0.23 s, 0.29 m. The police car in second,
+    44.6 km/h; in third it stalled after 0.23 s. The dually in second, 18.9 km/h; in third
+    stalled after 0.23 s. The v4 jeep stalled in second and third (after 0.25 and 0.23 s), the
+    motorbike too (0.25 and 0.23 s). The sedan in second on a 6° slope, rolling down at 5.5 km/h:
+    57.8 km/h after 3 s; from a standstill there, stalled.
+  - *Into a wall in neutral* (the speed lost within a quarter second): at 10 and 20 km/h each ran
+    on (the sedan lost 8.6 and 18.1 km/h, the v4 jeep 6.7 and 19.2, the motorbike 1.1 and 17.4,
+    the cyber truck 8.8 and 18.6); at 30 and 40 km/h each stalled (27.2 and 37.0, 29.8 and 38.6,
+    26.7 and 35.3, 28.3 and 38.1).
+  - *Rolled onto its side*, each cut out the next tick; E there turned it over without catching
+    (the motorbike threw its rider); the sedan set back on its wheels started.
+  - *Dead*: the sedan, the v4 jeep and the motorbike blown, and the cyber truck flat, each turned
+    over without catching and stood stalled.
+  - *The starter in third at a standstill* moved the sedan 0.083 m, the v4 jeep 0.048 m and the
+    motorbike 0.092 m and did not catch; in first each started; rolling in third at 20 km/h each
+    caught.
+  - *What else moved* (play's `the_cars_drive_as_they_did`, D-53's measure, on b3067eb against
+    this branch): braked with S from 100 km/h in top gear, the engine now lugs and stalls on the
+    way, Jolt's idle pushing through the held clutch until it does: the sedan stopped in 38.35 m
+    and 2.78 s, now 38.83 m and 2.90 s; the police car 38.86 m and 2.80 s, now 39.29 m and 2.90
+    s. To 100 km/h and the top speed are as they were (the sedan 10.00 s and 153.8 km/h, the
+    police car 7.87 s and 188.3 km/h; that test's figures from 92441f5, 9.78 s for the sedan,
+    were older than b3067eb, and are now b3067eb's).
+- **What changes in older decisions**: D-42's "You are in first as you get in" is now the gear it
+  was left in (a parked car's is first); D-82's car left "parked as a driver leaves one (hand
+  brake on, out of gear)" is left as its driver leaves it; D-74's battery "At nothing it still
+  limps: never stranded" holds while it runs, but switched off flat it does not start; D-81's
+  dash is lit while its key is on too. The tests that drive and are not about the key get in
+  with the engine running (`enter_running`, `enter_beam_running`); those that got out by E get
+  out by the door (`out_by_door`). D-85's v4 jeep on its roof no longer revs (its engine cuts
+  out there; the test asks that now), D-52's cyber truck tests step through neutral, and the
+  wand's line tests read the snapshot back past the new section.
+- **Tests**: play's `tests/engines.rs`, nine, new (the key and the door, Q in neutral and in
+  gear, the hold on a slope, braked in third, pulling away, a crash, on its side and dead, the
+  starter in gear, parked cars off). Play's on this commit: 294 passed, 69 ignored, none
+  failed; the wiki's 6 passed.
+- **For the owner to feel**: the key in each (E, the starter's 0.6 s, the lamp), looking at your
+  door to get out, Q out at speed in neutral; stalling braked in third (the sedan at about 13
+  km/h) and pulling away in second; whether 25 km/h into something is a hard enough crash; the
+  starter's lurch in third; a car left running idling along on its own in third; the three
+  numbers are on the lab's settings page.
+- **Not yet**: a player who leaves the game while driving leaves the car as it is, running or not; the
+  v4 jeep rolls on in neutral far longer than the others (a beam car's tyres have no rolling
+  resistance); others' engines are heard only the nearest one.
+- **After the owner's look (2026-11-04)**: "for the dash lamp, ok as long as it's small and not
+  too bright / the bigger clue should be the sound it makes, and a visual rumble (dually, jeeps,
+  bikes should have a slight rumble when powered on)".
+  - *The lamp*, small and dim: 16 px of its cluster's 512 across (it was 26), about 9 mm on a
+    0.30 m cluster; its green at 0.38 of full (it was all of it) and its red at 0.42.
+  - *A running engine rumbles*, drawn only (the page's; nothing in the physics moves): every
+    vehicle whose engine runs, or turns on its starter, within 60 m has its body shaken as one
+    about its middle, up and down and rolled and pitched (pitch half the roll), from three sines
+    round a rate of its own that quickens with the revs; its wheels are left planted on the road.
+    The diesel's shake is most at idle and falls by 0.65 of it at the red line, the others' by
+    0.2 to 0.3; on its starter it shakes half as much in pulses of compression; it stops when the
+    engine does. Your view in it, a driver's or a passenger's, shakes with it. Measured on the
+    page (the body's shake as drawn, the most in 2 s at idle and in 0.7 s of W in neutral,
+    headless Chromium against a server of this branch):
+
+    | | at idle | revved in neutral | on its starter |
+    |---|---|---|---|
+    | dually | 1.97 mm, 0.328° (650 rpm) | 0.88 mm, 0.158° (3,289 rpm) | 0.34 mm, 0.120° |
+    | jeep v1 (the v2 the same) | 1.19 mm, 0.220° (700) | 0.68 mm, 0.098° (3,205) | 0.30 mm, 0.074° |
+    | v4 jeep (the v3 the same) | 1.19 mm, 0.213° (750) | 0.84 mm, 0.169° (4,100) | 0.32 mm, 0.081° |
+    | motorbike | 0.93 mm, 0.268° (1,000) | 0.89 mm, 0.236° (4,513) | 0.30 mm, 0.119° |
+    | sedan | 0.25 mm, 0.031° (800) | 0.21 mm, 0.028° (4,485) | 0.06 mm, 0.009° |
+    | police car | 0.24 mm, 0.032° (800) | 0.19 mm, 0.026° (5,479) | 0.11 mm, 0.013° |
+    | cyber truck | none | none | none |
+
+    Before the key and after it was turned off again each read 0. How it looks: from 2.2 m out
+    from the dually's middle, beside it, six frames 40 ms apart differ only along its body's
+    edges against the street behind, lines a pixel wide (1280 by 720); from a seat the world past
+    the windscreen trembles while the dash shakes with you.
+  - *The sound is the main clue*: the engine of another vehicle running within 35 m is now heard
+    as your own is, with its lope and, the dually's, its diesel clatter, so each model idles as
+    itself where it stands; your own engine as before; the starter, its catch, a stall and the key
+    as above.
+  - In neutral the cyber truck's motor is no longer asked for anything: W there spun it up to
+    10,300 rpm with nothing to turn (its revs in neutral now read 0).
+- **The cyber truck switched off** (the owner: "the cybertruck should be restartable after
+  switching it off, but if you mean battery dead, then sure, keep it off"): as built, switched
+  off with any charge left it starts again; flat it does not.
+- **A flat cyber truck's gauge blinks** (the owner: "for the dead cyber truck, let's give the
+  battery meter a red blink"): flat, its battery gauge on the dash shows a dim red sliver half of
+  every second. Its byte (D-74) now reads 0 only when nothing is left (anything left reads 1% or
+  more), so the gauge blinks when and only when it will not start. In the lot's truck, emptied as
+  you get in and driven off its post, out and in again: 0%, E turned it over and it stood stalled,
+  and the gauge blinked (on, then off 0.37 s later).
+- **Merged with master** (96a0a05: D-89, D-92, D-94, D-95, D-99): an erased vehicle (D-95) comes
+  back made new, parked and off; D-95's eraser test leaves the sedan running before it is erased
+  and it came back parked and off. Play's then: 307 passed, 82 ignored, none failed; with the lamp, the rumble, the blink and
+  the cyber truck's neutral above: 307 passed, 82 ignored, none failed; the wiki's 6 passed.
+
+## D-97 — Blood that lands: on the cars that hit zombies, red tyre tracks, pools under the dead, footprints out of them, splatter behind a head shot; past 20 m/s into a wall you come apart, with a party (2026-11-04)
+
+The owner, after D-88: "the new blood/gore is fantastic, im even interested in more", and "comical
+is good". From a list he chose bloody cars, red tyre tracks, pools, footprints and splatter behind a
+hit; halved bodies, rolling heads and guts are "basically already there". Then: "if you bhop past
+20m/s and into an obstacle you should instagib into a big celebratory bloody mess". The page draws
+nearly all of it (a marked section, "blood that lands (D-97)"); the server sends what the page
+cannot know cheaply (`crates/play/src/spatter.rs`, `instagib.rs`).
+
+- **Blood on a car.** "A drop of blood that meets one of a vehicle's parts as drawn stays there as a
+  splat on that part, riding with it however it moves, until the vehicle is made fresh" (repaired at
+  the shop, or a new one from the lot; its objects gone). A drop is met by each part's own shape: a
+  box, a round part (a wheel, a lamp), or faces (a beam jeep's skin, the cyber truck's), so it looks
+  right on every model; on a wheel the splat turns with it. A splat is drawn out along the way the
+  drop was going across the face, lit as the part is. A gib by a car splashes its front ("the
+  server names both": the gib says the vehicle, and a crush says the vehicle and the wheel), and a
+  crush the tyre that did it. A drop that starts inside a part (squirted from under a tyre) flies
+  free of it. At most 90 splats a vehicle and 480 in all, the oldest going first; "at most 400 drops
+  a frame are turned into a vehicle's frame".
+- **Red tyre tracks.** "a wheel that rolls through blood (the drops and smears on the floor, a pool)
+  takes some up and lays its tread in red for a stretch after, less and less": a tread mark every
+  0.35 m, two rows of blocks either side of a groove, as wide as the tyre, its blood halving every
+  3.5 m (farther with more gore); a tyre that crushed a zombie starts soaked.
+  Its own tracks give it nothing back.
+- **Pools.** "under each of the dead once its body lies still, spreading slowly, then drying away":
+  the server tells the page of each death, a zombie's or a player's body (`dead`: the object the
+  pelvis is drawn by, the floor under it); the page watches it until it lies still and spreads a
+  pool 0.8 to 1.2 m across its middle (its radius, at gore 1) over about 20 s, which dries away at
+  100 s. 24 at the most.
+- **Footprints.** "a foot that steps in a pool, or in enough blood, prints the next few steps, a
+  zombie's and a player's alike": six prints out of a pool (four out of a splash of drops), each fainter, a bare foot's ball, heel and toes, the
+  way the foot points. A zombie's step is its drawn foot coming down; a player's is every 0.7 m
+  they go on foot, left and right of their way (their drawn feet are posed through a stride and
+  slide).
+- **Splatter behind a hit.** "a round into a head (a zombie's, a dead player's or a player's), or a
+  shotgun's pellet into flesh, carries on along its own ray past what it struck, through flesh, up
+  to `SPATTER_REACH` m" (3): the server sends the wall, the car or the ground there and the way its
+  face looks (on a thing that moves, the object and the spot in its own frame). The page sprays
+  along each round, its drops going no farther than the wall, and as they get there splashes it:
+  a ragged blob with spikes and droplets round it, drawn out along the shot, more droplets on
+  along it, and on a wall a head shot's runs of blood down it; on a car, splats riding on it.
+- **The instagib.** "A player on foot going faster than `INSTAGIB_SPEED` across the ground who runs
+  into something solid" (20 m/s; something solid: the tick's move took 6 m/s or more of the speed
+  away against a face across their way, not the floor and not flesh) "dies at once, counted under
+  other, and comes apart": the body falls as any death's, its head, arms and legs come off, and
+  every piece is flung back off what they hit. The page throws "far more blood than a gib, blood
+  fireworks, gore confetti, a party horn": a burst back off the wall, a fountain, sixty chunks, the
+  wall splashed, seven rockets that climb trailing blood and burst in red and party colours, gore
+  confetti fluttering down, and a wet bang, a party horn and a crowd's "yaaay". Starting again is
+  as after any death. Anyone that fast on foot counts, so a rope or the wand dragging you that fast
+  into a wall does it too. With gore at 0 only the sound is left (the body still comes apart).
+- **The stains' cap is D-88's**: the floor's and the walls' marks (drops, smears, treads, prints,
+  splashes) share its 900, the oldest going first but passing over (up to 64 on) a tread, a print or
+  a splash still fresh while those are under half of them, so a spray of drops does not wipe a
+  wall's splatter or a car's tracks at once. The particles' caps are D-88's. Everything is as much
+  as the gore setting says and none at 0.
+- **Measured: the instagib** (play's `instagib::tests`: the player sent along a level run up to a
+  flat wall 10 to 14 m off, jump held so they hop on and keep the speed). Sent at 12, 16, 18, 19.5
+  and 19.9 m/s, each that speed the tick before the wall: alive. At 20.1, 20.5, 22 and 24 m/s:
+  apart and dead. A fall of 25 m onto the street, straight down or drifting 6 m/s, down at 31.7 m/s
+  at the most: not set off, alive.
+- **Measured: behind a hit** (`spatter::tests`: from (-48, -24) looking west at a wall 8.0 m off, a
+  zombie set down 1.2 m before it): a pistol round to its head, the spot behind 1.46 m past the hit,
+  its face 1° from looking back at the gun; the shotgun at its head, 8 pellets in flesh and 8 spots
+  behind, the first 1.39 m past, 2°. The shotgun at a zombie's chest, one spatter with 12 spots
+  behind; a pistol round to the chest, none. One look behind costs the server 3.2 and 5.1 µs (1,000
+  each, in the pistol's and the shotgun's runs). A head shot's death sent one `dead`, naming the
+  pelvis's object; the welcome named every zombie's feet and 136 wheels of 35 vehicles.
+- **In the real page** (headless Chromium against a server of this branch on 127.0.0.1, the
+  scenes set up by test hooks: `PLAY_ZOMBIE_AT` now takes several places, `;` between, and
+  `PLAY_HOP=dx,dz,speed` keeps the first player going that fast while they hold the jump and a
+  second page is in). The jeep2 driven at four zombies set down on the road ahead: three taken
+  apart; then 90 splats on it (its cap) and 56 on a sedan parked beside the road (the gibs' blood
+  flew onto it), 200 tread marks behind it, 29 zombie prints out of the blood. A pistol head shot at
+  a zombie 0.5 m before a wall: its spot on the wall 0.73 and 0.76 m past the hit in two runs, the
+  splash, droplets and runs on the wall; its pool 0.94 m across its middle (radius) at 19 s. A head
+  shot in the open street, its pool 0.77 m at 9.8 s, and the player walking through it and away: 6
+  prints. The player kept at 24 m/s into the auto shop's wall: apart, the head, arms and legs off,
+  the fireworks and the confetti, back in the hospital after.
+- **The page's cost** (`train/runs/gore2/cost.js`, not kept: headless Chromium on the RTX 3090, the
+  camera held over the street with the jeep parked there and the wall in view; the same events
+  played into the page over 8 s: four gibs by the jeep and four crushes under its wheels naming it
+  and the wheel, 16 cuts, 40 strikes, eight shots into the wall (a pistol's head shot or a
+  shotgun's seven pellets), two bodies told dead (the jeep's front wheels standing in: pools under
+  them), a bhop instagib against the wall; then the player drives the jeep 2.5 s through it; the
+  before page on the same server code from a copy of the files). The main thread's CPU in each
+  frame from Chrome's trace, median, calm, during and while it drives and after (ms):
+
+  | | before | after |
+  |---|---|---|
+  | the before page first | 5.66, 6.02, 6.26 | 6.24, 6.68, 6.66 |
+  | the after page first | 6.10, 6.14, 6.20 | 6.15, 6.79, 7.10 |
+  | CPU slowed four times, the before first | 32.71, 34.27, 28.94 | 24.07, 30.25, 30.01 |
+  | slowed, the after first | 26.75, 29.07, 31.19 | 32.68, 37.01, 32.63 |
+
+  Draw calls 162 calm in both, 164 before and 166 after with the gore (the splats and the pools
+  are a draw each). Particles up to 3,097 and 3,048 before, 3,844 and 3,870 after (the sparks and
+  the blood together: the fireworks' sparks are most of the rise). Stains 900, the cap, in all.
+  Runs of the same page varied as much in calm (5.66 to 6.24 ms; 24.07 to 32.71 slowed), so the
+  pages' difference is within this shared machine's noise but in the gore, where Chrome's sampling
+  profiler puts the new code (with all it calls) at 198.5 ms of the frame's 5,236.4 ms over the 8 s,
+  3.8%, and slowed 345.5 of 6,573.5 ms, 5.3%; most of it the drops met against vehicles (139.4 and
+  261.9 ms), before which a drop is tested only against a box round each vehicle near where it
+  started, a still vehicle's frame is kept from frame to frame, and the 400 a frame bound.
+- **The server's step** (`gory_step_time`, D-88's, before and after in turn, twice): calm 6.53 and
+  5.91 ms a step (8.55 and 8.10 ms CPU) before, 5.85 and 6.04 (8.10 and 8.15) after; after four
+  apart and eight limbs off 7.04 and 6.90 (10.95 and 10.80) before, 6.62 and 7.75 (10.72 and 10.83)
+  after; the same bodies (5,429, then 5,835). The server adds a death's message, a gib's and a
+  crush's vehicle, the objects each vehicle is (only when objects come or go), a look behind a
+  head shot or a pellet in flesh, and on foot one check of the speed and the speed kept.
+- **Tests** (play's `spatter::tests`, `instagib::tests`): a head shot splatters the wall behind
+  (the pistol and the shotgun); the shotgun splatters and a pistol to the chest does not; the dead
+  and the wheels are told; hopping into a wall from 20 m/s takes you apart, under it not, a fall
+  not. Play's 289 passed, 69 ignored, none failed; the wiki's 6 passed.
+- **For the owner to feel**: how much blood a car takes, and that it stays until the car is made
+  fresh; how far the tracks run; the pools' size and how slowly they spread; the prints (six, a
+  bare foot's); the splash behind a head shot, its droplets and runs; the instagib's party (the
+  burst, the fireworks, the confetti, the horn and the cheer), that a rope or the wand dragging you
+  into a wall that fast sets it off too, and that hopping into a zombie that fast does not.
+- **Not yet**: drops still pass through walls (only a spatter's splash marks a wall); no blood from
+  others on a zombie's or a player's body; a splat on a beam jeep stays where it landed as its skin
+  crumples; a car's splats never dry (as asked); the windscreen's splats are opaque blobs on the
+  glass; a player's prints are laid by their steps across the ground, not by their drawn feet.
+
 ## D-99 — The mouse's side buttons do nothing; a back lands in the game (2026-11-04)
 
 The owner: "we need to disable the mouse3 mouse4 clicks (i think browser forward and back) , they
@@ -6645,3 +7131,297 @@ measured in its tests.
   trained against a car, and fall there); spiders reaching in; the sword still reaches a seated
   body over the doors as D-84 has it, the side glass or not; a broken windscreen cannot be
   reached from the bonnet (no climbing, D-89).
+- **On the merge of master 8fab2df** (D-96's engines, D-97's blood, D-103, D-104's arms and the
+  driver's hands on the wheel): the same measure, dumb, the same twenty places: 18 of 20 struck
+  the glass, 11 broke a window (12.3 s median from arriving, 2.8 to 26.6) and 4 bit the driver
+  (18.4 s median, 7.9 to 28.8), 2.30 falls a run; on the driver's side 9 of 12 broke one and 4
+  bit. Fewer bites than before the merge (8), not traced. Every place gives another run on a new
+  build (place 0 alone had broken in at its fifth blow and bit; on the merge it struck four times
+  in 30 s, fell and broke nothing), so the tests that need a break-in now take the first of the
+  twelve places on the driver's side that gives one: the third, broken at its fifth blow at
+  16.35 s and the driver bitten at 17.90 s; driving off from the second, broken at 27.88 s, the
+  zombie let go 0.48 s after the gas, the car 49.0 m from it 6 s on, nobody bitten (the engine
+  now started first, as D-96 asks). Out on the other side: the right, 19.5 m from it 4 s on, not
+  bitten. The cyber truck and D-86's test as before. A test follows its zombie by its pelvis:
+  a dead zombie gone to remains leaves the list and those after it move up. Play's tests on the
+  merge: 326 passed, 84 ignored, none failed (1,108 s); the wiki's check 0 problems.
+
+## D-103 — The help on the pause screen; in the game only the frame rate, the connection, and your speed with the bunny-hop meter (2026-11-04)
+
+The owner: "lets move the help to the esc/pause page, and remove nearly all hud elements from in
+game (except for the fps, and whether the server is connected or not) / the player speed should
+only be shown when the bhop meter does, or the already in teh car gauges". This takes back D-29's
+"The overlay on by default (the keys, the readouts; H hides it)", D-30's "(the speed always)",
+D-49's flash when the engine blows and D-81's "The help line (H) is as it was". The page only;
+the server is not changed.
+
+- **What the game showed, and where each went** (on foot, driving, riding shotgun):
+
+  | what | where | now |
+  |---|---|---|
+  | "Gory Matter", the moon's phase ("Moon up"), the seed and the build | top left, always | gone; the seed and the build are the connection dot's title |
+  | the frame rate | top left, always (and D-67's own readout top right, when chosen) | one readout, top right, shown unless hidden on the pause screen |
+  | "connecting", "disconnected: reload to rejoin", "the world is restarting: back in a moment" | top left, in the seed's place | a dot beside the frame rate, and a word only when disconnected or restarting |
+  | the help line, its own on foot, driving and riding | bottom left, always | the pause screen |
+  | what E would do ("E · get in the car", "E · ride shotgun", "E · the auto shop's terminal", "E · a fresh … in this bay") | bottom middle, on foot near one | gone |
+  | "Thrown!" | bottom middle | gone |
+  | the flashed words (below) | bottom middle, for 1.5 to 6 s | gone; four become things in the world |
+  | your speed | bottom right, on foot, always | only while the bunny-hop meter shows; in a vehicle the dash's (D-81) |
+  | the bunny-hop meter (D-29) | above the help line, on foot from your run's pace (D-30) | stays; its line "hold Space; A or D, with W or without, the mouse turning that way" moves to the help |
+  | "A new build is up · press N to switch" | a banner over the game | on the pause screen, and in the dot's title; N switches anywhere as before |
+  | names over other players, the drive-through man's bubble | in the world | stay |
+  | the red at your view's edges (D-84), the shake while a zombie holds you | the view | stay |
+  | "Lighting the block" and its share | the middle, at the start while the town's light is baked | stays: before play |
+  | the inventory (I), the terminal's panel (E), the deaths board while Tab is held, the error box | opened by you, or on a fault | stay |
+
+- **The flashed words, each**: the tool picked ("2 · the sword", the gravity wand with its
+  buttons) and a gun picked up ("1 · the rifle (1 again: the next gun)"): gone, the tool is in your
+  hand and the help names each; "your guns fell where you died": gone, they lie there; M's "mouse
+  steers" or "keys steer, the mouse looks": gone, felt at once; the contraption wand's "carrying it"
+  and "set down": gone, the selection is drawn; "N in the inventory": gone, I shows it; "the engine
+  blew": gone, the blast, its sound and its fire are there and you die in it (D-49); the sword's
+  "caught", "electrocuted", "it fizzled" and "erased": gone, each has its sound and its sparks,
+  shake or flash already; the burger's "a cheeseburger! it is in your things (I)": gone, the man at
+  the window hands it over and I has it. Four become things in the world:
+  - the connector's "the connector welds" or "ropes": heard, a link of that kind (the weld's zap or
+    the rope's creak) at half its loudness;
+  - the repair bay's "fixing it… N%" and "good as new": a few sparks off the car each time the bay
+    reports its work, for anyone near to see, then the shower and the sound when done, as before;
+  - the eraser's "ready: let go": a ring off the wand's tip with its chime, in its player's colour
+    as every wand's light is since D-95's addition;
+  - the auto shop's terminal and the car lot answering you ("Walk up to the terminal first.",
+    "Something's on the pad: move it off first.", "A fresh jeep v1 in the bay."): a bubble, as the
+    drive-through man's, over the terminal or over the bay you asked at, whichever is within 4 m,
+    else 2.5 m ahead of your eyes.
+- **The pause screen** (Esc, the click-to-play screen) has the help in four columns, read at a
+  glance: on foot, and what works anywhere; hands and guns, and the sword; the gravity, contraption
+  and connector wands; driving, the cyber truck, and riding shotgun. Each part a title over its keys
+  and what they do, from the help lines as they were (D-95's tools; the gears, D-85 and D-93; the
+  bunny hop). Your name and colour beside the title; the wiki, stats and world settings links, the
+  resolution and the frame rate, and the feedback buttons in one row at its foot; the deaths board
+  (D-72) under the first column. At 1280×720 it all fits, nothing to scroll; at 1920×1080 the help
+  stands 1180 px wide in the middle; at 1024×600 the columns wrap to three and the panel scrolls.
+- **The help is data**: a JSON block in the page (`help-keys`, columns of parts, a row `[keys, what
+  they do]`, a row with no keys a note), drawn as text, never as markup, and read by the wiki's
+  controls page (`crates/lab/src/bin/wiki.rs`), so the two cannot disagree. With ignition merged
+  (D-96) the driving rows have its keys: E "starts or stops the engine; with it off, E looking at
+  your door gets you out", Q "gets out and leaves it running", "Pull away in first; in third and up
+  it stalls at a crawl", the cyber truck's neutral, the mouse looking with the engine off; riding
+  shotgun moved under the sword so it all still fits at 1280×720.
+- **H** frees the mouse as Esc does, so the pause screen and its help come up; anywhere else it
+  does nothing (the name box no longer toggles anything when typed in).
+- **The connection's dot**: green while snapshots come; amber while connecting, while the world
+  restarts, or when none has come for 2 s; red, with "disconnected", once the connection is gone.
+  Its title says which, and the seed and the build.
+- **The frame rate** is one readout, top right beside the dot, with the share of the resolution
+  drawn when less (D-67); "frame rate: shown" on the pause screen hides it. Saved as a new choice
+  (`fpsOff`), so D-67's saved "not shown", its default, does not hide it.
+- **Pictures** (headless Chromium on the RTX 3090 through ANGLE, a server of this branch on
+  127.0.0.1:8137 with no horde and no spiders, 1280×720, the moon at 0.3; before is this branch's
+  base page, served by the same server): on foot at the start; bunny-hopping (Space, Shift and D
+  held, the view turned each frame to the meter's best angle) at 15.4 m/s before and 15.0 after;
+  in the sedan by E from beside it; and the pause screen. `train/runs/hud/shots/sheet.png`
+  (gitignored), before beside after.
+- **Measured: what a frame costs** (the same server, the pages alternating, each run a fresh page,
+  4 s; the page's own render time a frame, its median; Chrome's layout counters; the machine shared,
+  its load 14.9 to 25.2 on 12 cores):
+
+  | | runs | render, median ms, each run | layouts a frame | layout ms a frame |
+  |---|---|---|---|---|
+  | on foot, before | 8 | 7.2, 7.4, 9.4, 12.5, 5.8, 5.2, 10.5, 9.6 | 1 | 0.262 to 0.519 |
+  | on foot, after | 8 | 5.1, 6.1, 12.1, 10.5, 9.4, 6.3, 8.3, 12.6 | 0.03 | 0.003 to 0.029 |
+  | in the sedan, before | 3 | 5.9, 6.0, 6.4 | 1 | 0.210 to 0.218 |
+  | in the sedan, after | 3 | 4.7, 4.5, 7.6 | 0.03 | 0.003 to 0.004 |
+  | hopping, before (12.3 to 16.7 m/s) | 3 | 6.8, 4.5, 4.7 | 1 | 0.252 to 0.371 |
+  | hopping, after (17.3 to 18.1 m/s) | 3 | 5.3, 4.7, 5.6 | 1 | 0.138 to 0.229 |
+
+  The frame's own time is no worse; no difference shows through the machine's noise. What went is
+  a layout every frame on foot and in a car: the help line and the hint were written every frame.
+  Hopping, the meter's numbers still change every frame.
+- **Checked** (headless Chromium, a server of this branch): playing, the dot green ("connected ·
+  seed 1987"), the speed and the meter hidden standing; an order sent to the terminal from the
+  street came back as a bubble ahead of the eyes ("Walk up to the terminal first."); H brought up
+  the pause screen; the server stopped (SIGSTOP) 3.5 s, the dot amber, "no word from the server for
+  3 s"; the server killed, red and "disconnected". No page errors. Found, not changed: going
+  again after its 3.5 s stop, the server dropped the page ("player 1 left").
+- **Scripts**: the frame rate, the dot, the speed and the meter carry `.dev`, so `guns.js` and
+  `tools.js`, which hide `.dev` for their pictures, still do; `record.js` hides the frame rate and
+  the dot, and the speed and the meter unless the scene is from your eyes (`hud`).
+- **Tests**: the wiki's `the_game_pages_help_reads` reads the page's help as the wiki does (10
+  parts, 60 rows). The wiki's tests: 7 passed, and its check 0 problems over 139 pages. Play's
+  tests: 298 passed, none failed, 82 ignored (1,664 s on the shared machine).
+- **For the owner to judge**: the help's layout and words; the glows for E (below); the dot's size and colours, and
+  whether "disconnected" should be a word; the terminal's answers in a bubble; the connector's mode
+  by sound; the eraser's ring. To decide: whether the Tab deaths board and "Lighting the block"
+  stay (both are kept: one is asked for, the other before play).
+
+**Addition, same day: what E would do glows where it is.** The owner, of the E hints D-103 took
+away: "i like the idea of the small glow on the handle for opening instead of hud events". On foot
+the page follows the server's order for E (`act`) and its reaches, and the one thing E would pick
+glows softly, breathing, warm white, no words:
+
+| E would | what glows |
+|---|---|
+| get you into the nearest free car within 4 m (Jolt or beam) | a small lit handle at the back of the driver's door, with a halo: the sedan's, the police car's and the dually's on their doors as their files place them; the jeeps', the beam jeeps' and the cyber truck's where a line from outside at a hand's height toward the seat first meets the drawn car; the motorbike's seat |
+| seat you beside someone driving (the passenger seat within 2.5 m, unless a car you could drive is nearer) | the handle on the passenger's door |
+| open the auto shop's terminal (within 2.2 m) | a soft line round its lit screen, tilted back as it is |
+| bring a fresh car to a bay (its painted square within 1.8 m) | a soft line on the ground just outside the yellow square |
+| clear a lane's board at the range (within 2.6 m) | a faint halo on the board |
+| pick up your sword where it fell, or a gun you can take (within 3.1 m) | a halo on it |
+
+Driving with the engine off or stalled (D-96) and looking more than 0.6 rad to your left, where E
+gets you out by the door, the handle inside the door glows; looking ahead, or with the engine
+running, nothing does (E then turns the key). Riding shotgun nothing glows (E gets you out on your
+side). Play's `the_glow_for_e_reaches_as_e_does` reads the page's reaches and the door's look and
+holds them to the server's (`REACH`, `SHOTGUN_REACH`, `KIOSK_REACH`, `SPOT_REACH`, `BOARD_REACH`,
+`WAND_REACH` and a little, `DOOR_FROM`), each printed: 4, 2.5, 2.2, 1.8, 2.6, 3.1 m and 0.6 rad,
+equal.
+
+- **Checked** (headless Chromium, a server of this branch with ignition merged, started beside each
+  thing by `PLAY_START`): beside the lot's sedan the driver's handle glowed and E got in (the engine
+  off); on the jeep v1's square the square glowed and E brought a bubble from the lot; by the spell
+  circle's pistol it glowed and E took it; at the terminal its screen glowed and E opened its
+  panel; walking up to the jeep the handle lit 3.41 m from its middle (sampled every 0.15 s); a
+  second player round the passenger side of the sedan the first drove saw that handle glow and E
+  seated them (riding shotgun). In the sedan, engine off: looking ahead nothing, looking 0.95 rad
+  left the handle inside glowed, and E got out; in again, E looking ahead started it, and looking
+  at the door then nothing glowed. No page errors.
+- **What it costs**: choosing the thing, each frame on foot, 0.006 to 0.019 ms a frame (2,000
+  calls timed, eight runs).
+- **The eraser's ring** takes its player's colour (D-95's addition put every wand's light in it).
+- **Tests**: play's, on this branch with master (D-96, D-97, D-95's and D-91's additions) merged:
+  315 passed, none failed, 82 ignored (2,300 s on the shared machine). The wiki's 7 passed; its
+  check, 0 problems over 141 pages.
+- **Pictures** (`train/runs/hud/glow/`, gitignored): each model's handle from beside it
+  (`models-sheet.png`), from the eyes by the sedan, the square, the terminal, the pistol, the
+  passenger door and the inside of the driver's door.
+- **For the owner to judge**: whether the glows are found at a glance and stay quiet enough; the
+  handle's place on the jeeps (the top of the tub beside the seat) and the motorbike (its seat);
+  that a car's handle glows on the driver's side even when you stand on the other.
+
+## D-104 — Real arms: yours from the bottom of the view, everyone's on their body holding what they hold; the arms met where they are drawn; hands on the wheel (2026-11-05)
+
+The owner: "any chance we can add real arms? for the hands, and holding guns, and wands, and other
+players can see our arms move?"
+
+- **Everyone's arms are the body's own** (`crates/play/src/arms.rs`). A player's body is posed by
+  the server and drawn as posed (D-27), so the arms others see are the arms a round meets (D-84).
+  On foot or riding shotgun, the arms hold what is in hand. Each thing has a hold: where the right
+  hand's grip is in the aim frame (the chest's middle, turned by the look: x right, y up, ahead),
+  how the thing is turned there, and the grip and the left hand's place on the thing (`HOLDS`, the
+  page's `HOLD3`, held equal by a test). The long guns' stocks sit in the shoulder and their sights
+  at the eye down the sights; the pistol out in both hands; the gravity wand higher and straight
+  out, the sword lower and tipped up, as D-95's addition holds them. Each arm reaches its hand by
+  two bones, "the upper arm from the shoulder, the forearm to the hand's middle, the elbow down and
+  out". An arm with nothing to hold walks as the walk has it.
+- **What the hands are doing moves them**: the shotgun's forend racked back and the gun lifted, the
+  bolt worked by the right hand, a magazine changed (the left hand to the magazine, down to the
+  belt for a full one, back), shells pushed in from the belt with the gun turned down, a sword
+  thrown (the right hand flung out after it), the gravity wand held further out while it works,
+  both hands out round a thing carried. The sword lit holds its hilt where the server's blade is
+  (D-90's swing, D-95's twirl), so it swings and twirls with it.
+- **Three bytes in each player's record**: the look's pitch, what the hands are doing (with a bit
+  for down the sights and one for the sword away) and how far through it. The server poses the
+  arms from those same quantised numbers, and each page places the thing another holds in their
+  drawn hands from the same table and sums (`placeHeld`). Others now see your gun or wand in your
+  hands (D-66 and D-91 noted they did not): each gun's model as one mesh (the shotgun's forend
+  moved as it is racked), a wand's body as one and its tip in your colour as another, lit by the
+  light where they are; the gravity wand's beam starts at its drawn tip.
+- **Your own arms** (the page): "sleeves in your colour, bare hands, low poly", one mesh, from the
+  bottom of the view. Two bones each from a shoulder under the view, as long as they need to be to
+  reach the thing in hand. "Hands go where the gun's parts move": each model carries the hands'
+  marks (each grip, the forend, the handguard, a magazine's foot, the bolt's knob; a shell going in
+  is followed in the hand), so the pump racks the left hand with the forend, the magazine change
+  takes the left hand with the magazine, the bolt takes the right hand with its knob. Both hands
+  on the rifle and the shotgun. The pistol in one hand from the hip, so the rounds up its grip
+  still show (D-91), and in both down the sights. The sword and the gravity wand in their D-95
+  holds; the sword's swing, twirl and throw are the wand's own and the hand is on it. Empty hands
+  rest low in the corners of the view, and come up round a thing the hands hold; the gravity
+  wand at work raises the left hand, open. Through the rifle's scope the arms go with the rifle.
+- **The arms are met where they are drawn** (`wounds::body_of`): an arm's zone is now its drawn
+  triangles, not its capsule. The body file's forearm capsules hold most but not all of the mesh
+  (102 of the 144 corners of each, the furthest 0.055 m outside, radius 0.109 m), and the capsules
+  of the chest, head and legs bulge past theirs.
+- **Measured: the hit test** (play's `arms::tests::rounds_at_the_drawn_forearms_strike_the_arm`):
+  a player holding each thing at three pitches (-0.6, 0, 0.6 rad), another 3.5 m off ahead, at 45
+  degrees and to the side; a round at the middle of every forearm face the other sees (the
+  nearest drawn face along the line is its own). What the server said it struck:
+
+  | held | faces seen | arm (capsules) | arm (drawn) | chest | leg | nothing |
+  |---|---|---|---|---|---|---|
+  | pistol, from the hip | 595 | 555 | 574 | 17 | 4 | 0 |
+  | pistol, down the sights | 641 | 611 | 641 | 0 | 0 | 0 |
+  | rifle, down the sights | 667 | 587 | 646 | 21 | 0 | 0 |
+  | shotgun, from the hip | 572 | 516 | 556 | 16 | 0 | 0 |
+  | gravity wand | 816 | 734 | 814 | 2 | 0 | 0 |
+  | sword, unlit | 742 | 665 | 736 | 6 | 0 | 0 |
+  | nothing (the walk's arms) | 732 | 672 | 717 | 0 | 15 | 0 |
+  | all | 4,765 | 4,340 (91.1%) | 4,684 (98.3%) | 62 | 19 | 0 |
+
+  (With the capsules, 126 struck the chest, 19 the head, 73 a leg and 207 nothing.) What is left
+  is the chest's and the thighs' capsules standing out before a forearm. In the browser (two
+  headless Chromium pages 3.5 m apart under the lamps, `demo/scenarios/arms.js hit`): the second
+  page aimed at points on the first's forearms as it drew them, the first holding the rifle down
+  the sights, then the pistol from the hip, then the shotgun from the hip; of 21 rounds fired (an
+  eighth click each time was dry) 21 struck the arm.
+- **Measured: drawn against posed.** Every hold's hands reach their places at pitches from -1.4 to
+  1.4 rad, within 1 mm (`the_holds_are_within_reach`; the arms reach 0.657 m from the shoulder to
+  the hand's middle). On the second page, the grip of the thing the first held was 0.0004 m from
+  its drawn right hand for each of the guns, the sword and the gravity wand; through a pump, a
+  magazine change and loading, 0.000 to 0.006 m (the bolt takes the hand off the grip, 0.190 m
+  at its start, by design).
+- **Seated** (D-81: "the hands reach out past the doors' glass at the sides"). At a wheel both hands
+  hold its rim at ten and two and turn with it (as far as 1 rad, then they slide on it; the page's
+  `DASH` wheels, held equal by a test). Riding shotgun with nothing in hand, they rest on the
+  thighs; with a tool, they hold it as on foot. Measured (`seated_hands_hold_the_wheel_inside_the_car`:
+  each forearm's outermost drawn corner across the car from its middle line, D-81's pose against
+  this one's):
+
+  | | driver's left | driver's right | passenger's left | passenger's right | the doors |
+  |---|---|---|---|---|---|
+  | sedan (the police car's the same within 1 mm) | +0.945 → +0.724 m | -0.185 → +0.273 | +0.185 → -0.318 | -0.945 → -0.713 | ±0.83 |
+  | dually | +1.015 → +0.852 | +0.129 → +0.333 | -0.129 → -0.385 | -1.015 → -0.809 | ±1.00 |
+  | cyber truck | +0.985 → +0.761 | -0.145 → +0.321 | +0.145 → -0.356 | -0.985 → -0.767 | |
+
+  Pictures from beside each door, before and after, in `train/runs/arms/seat-compare.png`.
+- **What it costs.** Draw calls on the first page looking at the second 3.5 m off, both holding the
+  same thing (headless Chromium on the RTX 3090, master's build and page against this one's): the
+  pistol 141 → 143, the rifle 141 → 143, the shotgun 140 → 142, the sword 143 → 146, the gravity
+  wand 146 → 149 (145 once before, 148 once after), nothing in hand 136 → 137: your arms are one
+  draw, another's gun one, another's wand two. Posing your arms and placing another's thing, timed
+  on the page over 3,000 each (three timings): your arms 14.9 to 67.9 µs a frame, another's thing
+  0.9 to 6.4 µs. The frame's own time (median of 4 s, the machine shared with other agents' builds
+  and tests, its load 9 to 36 when looked at, on 12 cores; master's and this build's in turn, three
+  rounds and four): before 6.4 to 42.4 ms, after 12.7 to 37.0 ms. No difference shows
+  through that noise; the kids' iMacs were not measured. The snapshot: each player's record is
+  three bytes longer (41); a player holding a rifle and nodding (its pitch 0.5 rad either way)
+  beside another (`what_the_arms_cost_the_snapshot`): 7,085.3 bytes a snapshot with the walk's
+  arms, 7,193.3 with the arms posed (the arms are sent as the look moves them); a full snapshot of
+  the test town with two players, 50,220 bytes either way. In the browser, the snapshots as they
+  came, before 2,302 to 2,892 bytes each on average and after 2,327 to 2,710 (the town's moving
+  things decide those).
+- **Pictures** (headless Chromium, `demo/scenarios/arms.js fp|tp|seat`, sheets in
+  `train/runs/arms/`): first person with each thing from the hip and down the sights, empty hands,
+  the gravity wand at work; strips of the pump, loading, both magazine changes, the bolt, the
+  swing, the twirl and the throw; third person from the other page with each thing level, looking
+  up and down, down the sights and from the side, and the pump, a reload, loading, the bolt, the
+  swing and the throw as they happen.
+- **Play's tests**: 310 passed, 82 ignored, none failed (2,128 s on the shared machine; six new in
+  `arms::tests`); the wiki's 6 passed, its check 0 problems.
+- **For the owner to judge by eye**: how the arms look and sit in view (the sleeves in your colour
+  and bare hands, or something else); the pistol one-handed from the hip and two-handed down the
+  sights; whether your empty hands should show at all; how others' holds read from a few metres
+  (the stock in the shoulder, the sights at the eye), the pump and the reloads seen from outside;
+  the hands on the wheel. To decide: a shot at a player's arm before their chest now strikes the
+  arm (injured, not dead), so holding a gun up shields the chest a little.
+- **Not yet**: your own hands on the wheel in first person; the head does not follow the look's
+  pitch; another's gun shows no rounds and no moving magazine or bolt (its forend moves); the
+  contraption and connector wands are held but do nothing more; the bike's rider is the bike's.
+
+**After D-96 (master 9df12ed merged in).** The driver's hands hold the wheel whatever the look does
+with the engine off (the arms are posed from the wheel, not the look; your own arms are not drawn
+at the wheel). A running engine's drawn rumble now shakes the bodies seated in it with it, so the
+hands stay on the wheel it shakes (the riders' view shook already, and your arms hang from it).
+Checked by eye in two headless Chromium pages, the driver and a passenger in the sedan: the
+driver's hands at the wheel, no page errors (the rumble itself not pictured). Play's tests on the merge: 320 passed, 82 ignored, none
+failed (2,274 s); the wiki's 6 passed, its check 0 problems.

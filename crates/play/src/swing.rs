@@ -51,7 +51,9 @@ pub(crate) const MOST: f32 = 2.0;
 /// What it swings about, and the hand at the guard, in the view's frame (x right, y up, -z
 /// ahead; m from the eye).
 pub(crate) const PIVOT: Vec3 = Vec3::new(0.0, -0.35, 0.0);
-pub(crate) const HAND: Vec3 = Vec3::new(0.25, -0.25, -0.3);
+/// (The hand 6 cm lower than D-90's, D-95's addition: the owner, "the sword should be lower and a
+/// little more pointed upward"; its blade still points at what you look at.)
+pub(crate) const HAND: Vec3 = Vec3::new(0.25, -0.31, -0.3);
 /// The twirl: from what swing it tilts toward the plane facing you, and by what swing it is
 /// there (rad); how far in front of that plane it lies then (rad); where the hand is drawn in to
 /// (the view's frame, m). (The page's `TWIRL` and `TWIRL_HAND`, held equal by a test.)
@@ -722,7 +724,7 @@ mod tests {
         );
         assert!(page.contains(&lead), "the page's {lead}");
         assert!(page.contains("SWING_PIVOT = new T.Vector3(0, -0.35, 0)"));
-        assert!(page.contains("WAND_LIT_P = new T.Vector3(0.25, -0.25, -0.3)"));
+        assert!(page.contains("WAND_LIT_P = new T.Vector3(0.25, -0.31, -0.3)"));
         let twirl = format!(
             "const TWIRL = {{ from: {TWIRL_FROM}, at: {TWIRL_AT}, lean: {LEAN} }}, TWIRL_HAND = new T.Vector3({}, {}, {});",
             TWIRL_HAND.x, TWIRL_HAND.y, TWIRL_HAND.z
@@ -730,7 +732,7 @@ mod tests {
         assert!(page.contains(&twirl), "the page's {twirl}");
         assert_eq!(
             (PIVOT, HAND),
-            (Vec3::new(0.0, -0.35, 0.0), Vec3::new(0.25, -0.25, -0.3))
+            (Vec3::new(0.0, -0.35, 0.0), Vec3::new(0.25, -0.31, -0.3))
         );
     }
 
