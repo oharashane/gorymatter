@@ -8335,10 +8335,17 @@ game and its files they are `wagon`, `hatch`, `mini` and `tuktuk`, with no badge
   side windows glass); the tuk tuk is open, so its riders can be bitten and shot. A car's
   passenger seats are now `seat_r` and then `seat_r2` and on: the tuk tuk's bench takes two,
   "each in a seat of their own", and E beside one seats you in that one; a third finds none; each
-  gets out on their own side.
+  gets out on their own side. The tuk tuk has no doors: with its engine off, E looking more than
+  `DOOR_FROM` to either side gets its driver off on that side, as the motorbike's rider (the D-96
+  addition's rule, `ignition::doorless`), the glow at its cab's open side by the seat; looking
+  right, off 1.00 m to its right, looking left 1.00 m to its left, and looking ahead E starts it.
 - **In the car lot** (D-41): four bays along the south row past the jeeps, facing north, with
   their lines and painted squares; E at a square brings a fresh one. No wheel stops: a solid added
-  to a finished place moves every body made after it. The crash yard's wall stands past them.
+  to a finished place moves every body made after it. For the same reason their four cars are made
+  last, after everything else in the town: made with the lot's others, before the barrels and the
+  zombies, they moved every body after them along, and play's `zombies_keep_out_of_the_hospital`
+  failed (the zombie set down in the lobby never walked out); made last, it passes. The crash
+  yard's wall stands past them.
 - **In the town**, so the streets are not all one model: about one in three of the abandoned
   cars, picked by a hash of where each stands and never by the town's random numbers, is a wagon or
   a hatch in turn. In seed 1987, of 20, 12 sedans, 4 wagons and 4 hatches. The first and the last
@@ -8388,8 +8395,8 @@ game and its files they are `wagon`, `hatch`, `mini` and `tuktuk`, with no badge
   slalom faster than the sedan; nothing more comes off the mini than off the sedan at 30 and 50
   km/h; the tuk tuk's mass, its 0 to 60 and its top, a wheel lifting in a steady turn, going over
   thrown into one where the sedan does not, bouncing more over a kerb; two ride on its bench, the
-  driver's hands on the bars; the town parks wagons and hatches among its sedans, off and braked.
-  gmat's `a_three_wheeler_stands_on_three_and_steers_its_front_one`. The lists of closed cars,
+  driver's hands on the bars; off it either side; the town parks wagons and hatches among its
+  sedans, off and braked. gmat's `a_three_wheeler_stands_on_three_and_steers_its_front_one`. The lists of closed cars,
   eyes, roofs, wheels and the lot's models take the new ones. The measures, ignored:
   `small_car_numbers`, `slalom_numbers`, `turn_and_kerb_numbers`, `sharp_numbers`,
   `small_car_cost`. `PLAY_SHEET_DEMO_MODEL` picks the lot's car the sheet demo sends into its wall.

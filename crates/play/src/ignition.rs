@@ -72,9 +72,10 @@ pub(crate) const DOWNHILL_SPEED: f32 = 0.5;
 /// the car; the driver's door is on the left).
 pub(crate) const DOOR_FROM: f32 = 0.6;
 
-/// A ride with no door (D-96 addition): got off looking to either side, on that side.
+/// A ride with no door (D-96 addition): got off looking to either side, on that side. The tuk
+/// tuk's sides are open (D-109).
 pub(crate) fn doorless(model: &str) -> bool {
-    model == "motorbike"
+    matches!(model, "motorbike" | "tuktuk")
 }
 
 /// How an engine is.

@@ -598,6 +598,66 @@ fn two_ride_in_the_tuktuks_bench() {
     assert!(l.x > 1.0 && r.x < -1.0, "each out on their own side");
 }
 
+/// The tuk tuk has no doors (its sides open, D-109): with its engine off, E looking to either
+/// side gets its driver off on that side, as the motorbike's rider (D-96 addition); looking ahead,
+/// E starts it.
+#[test]
+fn off_the_tuktuk_either_side() {
+    use crate::seats::Car;
+    let (mut g, _read) = in_a("tuktuk");
+    let slot = slot_of(&g);
+    let car = Car::Jolt(slot);
+    assert!(crate::ignition::doorless("tuktuk"));
+    // (out and in again with the engine off: in_a starts it)
+    g.key_press(0);
+    for _ in 0..60 {
+        g.step();
+    }
+    let mut side_of = |g: &mut Game, look: f32| -> Option<f32> {
+        g.players[0].input.look = [look, 0.0];
+        g.key_press(0);
+        g.players[0].input.look = [0.0, 0.0];
+        g.step();
+        let (p, r) = g.car_pose(car)?;
+        let cid = g.players[0].character?;
+        let feet = Vec3::from(g.world.character(cid).ok()?.position());
+        let off = (g.players[0].mode == Mode::Walk).then(|| (feet - p).dot(r * Vec3::X));
+        // (in again by its left, the engine left off)
+        let side = p + r * Vec3::new(1.6, 0.0, 0.0);
+        let y = g.floor_at(side.x, side.z, side.y + 1.5);
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(RVec3::new(side.x, y + 0.05, side.z))
+            .unwrap();
+        for _ in 0..10 {
+            g.step();
+        }
+        g.key_press(0);
+        g.step();
+        off
+    };
+    let running = g.ign(car).running();
+    let right = side_of(&mut g, -1.2);
+    let left = side_of(&mut g, 1.2);
+    g.players[0].input.look = [0.0, 0.0];
+    g.key_press(0);
+    for _ in 0..(1.5 / DT) as usize {
+        g.step();
+    }
+    let on = matches!(g.players[0].mode, Mode::Drive { .. });
+    println!(
+        "TUKTUK OFF: running before {running}; looking right off at {right:?} m across (its left +), looking left {left:?}; looking ahead, E kept the driver on: {on}"
+    );
+    assert!(!running, "its engine off first");
+    assert!(
+        right.is_some_and(|x| x < -0.5),
+        "off on the right: {right:?}"
+    );
+    assert!(left.is_some_and(|x| x > 0.5), "off on the left: {left:?}");
+    assert!(on, "looking ahead, E starts it");
+}
+
 /// The town's abandoned cars (D-109): some wagons and hatches among the sedans, chosen without
 /// the town's random numbers (`town_cars`), the first and the last still sedans.
 #[test]

@@ -9,6 +9,11 @@ use crate::beamcar::BEAM_MODELS;
 /// E within this far of a bay's painted spot (m, along the ground) brings a fresh one.
 pub(crate) const SPOT_REACH: f32 = 1.8;
 
+/// The bays' vehicles made after everything else in the town (D-109's small cars): a body added
+/// to a finished place moves every body made after it along, and some of play's tests are chaos
+/// (AGENTS.md); made last, the town's bodies are made as they were before them.
+const MADE_LAST: [&str; 4] = ["wagon", "hatch", "mini", "tuktuk"];
+
 /// What stands in a bay: a vehicle's slot, or a beam car's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum LotCar {
@@ -25,11 +30,25 @@ impl Game {
         };
         self.lot = vec![None; lot.bays.len()];
         for (i, b) in lot.bays.iter().enumerate() {
-            if BEAM_MODELS.contains(&b.model) {
+            if BEAM_MODELS.contains(&b.model) || MADE_LAST.contains(&b.model) {
                 continue;
             }
             let slot = self.lot_vehicle(b, self.vehs.len())?;
             self.lot[i] = Some(LotCar::Veh(slot));
+        }
+        Ok(())
+    }
+
+    /// The bays' vehicles made last (`MADE_LAST`), after everything else in the town.
+    pub(crate) fn make_lot_vehicles_last(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        let Some(lot) = self.city.lot.clone() else {
+            return Ok(());
+        };
+        for (i, b) in lot.bays.iter().enumerate() {
+            if MADE_LAST.contains(&b.model) {
+                let slot = self.lot_vehicle(b, self.vehs.len())?;
+                self.lot[i] = Some(LotCar::Veh(slot));
+            }
         }
         Ok(())
     }

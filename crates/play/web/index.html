@@ -6953,7 +6953,7 @@ function eTarget(me, ps) {
 // E gets you out: the handle inside your door glows (none on the motorbike, which has no door)
 // A ride with no door (the motorbike, D-96 addition; the owner: "look either side + E"): looking
 // to either side, the footpeg on that side glows, and E gets you off there.
-const DOORLESS = new Set(['motorbike']);
+const DOORLESS = new Set(['motorbike', 'tuktuk']);
 function eDoor(me) {
   const v = vehicles[me.veh];
   if (!v || v.chassis == null) return null;
@@ -6963,8 +6963,8 @@ function eDoor(me) {
   return lookYaw > E_DOOR_FROM ? { kind: 'inside', v, side: 1 } : null;
 }
 // a footpeg in a doorless ride's chassis frame (x its left), on a side: beside the frame, low,
-// under the rider's knee
-const PEG = { motorbike: [0.24, -0.02, -0.12] };
+// under the rider's knee; the tuk tuk's at its cab's open side by the driver's seat (D-109)
+const PEG = { motorbike: [0.24, -0.02, -0.12], tuktuk: [0.5, 0.25, 0.38] };
 // the glow on it: a small soft light, breathing; a lit handle on a car's door
 let eShown = null;
 function showE(t, now) {
@@ -6985,7 +6985,7 @@ function showE(t, now) {
     if (t.kind === 'inside') eBar.position.x -= t.side * 0.09, eBar.position.y += 0.02;
     eBar.position.applyMatrix4(cg.group.matrixWorld); eBar.quaternion.copy(cg.group.quaternion);
     eHalo.position.copy(eBar.position); eHalo.scale.setScalar(0.22);
-    eHalo.visible = true; eBar.visible = t.v.model !== 'motorbike';
+    eHalo.visible = true; eBar.visible = !DOORLESS.has(t.v.model);
   } else if (t.kind === 'peg') {
     const cg = objs.get(t.v.chassis), p = PEG[t.v.model];
     if (!cg || !p) { eShown = null; return; }

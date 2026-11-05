@@ -2257,6 +2257,8 @@ impl Game {
         game.make_hospital()?;
         // and what else moves and breaks, after them all, asleep (D-102)
         game.make_things(std::mem::take(&mut props.things))?;
+        // and the car lot's small cars, after everything (D-109)
+        game.make_lot_vehicles_last()?;
         // (`PLAY_WALL=x,z,half`, for a scene: a wall 3 m tall and half a metre thick across the
         // way, `half` m either side of (x, z) along x, made last; D-61's walled-off zombie in the
         // town, filmed for D-89)
