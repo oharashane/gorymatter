@@ -177,7 +177,8 @@ impl Gen {
                 ..Lo::default()
             },
         );
-        self.halo(x, y, z, rgb(color), w * 1.1, STEADY);
+        // (its glow's middle a quarter metre out from the board, D-102)
+        self.halo(x + nx * 0.25, y, z + nz * 0.25, rgb(color), w * 1.1, STEADY);
     }
 
     /// A row of shops' insides (D-37), in place of the solid block they were: `n` shops `sw`

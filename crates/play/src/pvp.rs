@@ -408,7 +408,7 @@ mod tests {
             for _ in 0..20 {
                 g.step();
             }
-            g.enter_beam(0, c);
+            g.enter_beam_running(0, c);
             return Some(Ride::Beam(c));
         }
         let slot = g.vehs.iter().position(|v| v.model == model)?;
@@ -422,7 +422,7 @@ mod tests {
         for _ in 0..20 {
             g.step();
         }
-        g.enter_vehicle(0, slot).ok()?;
+        g.enter_running(0, slot).ok()?;
         Some(Ride::Jolt(slot))
     }
 

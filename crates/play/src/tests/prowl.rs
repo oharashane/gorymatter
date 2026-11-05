@@ -2011,6 +2011,15 @@ fn two_dark_alleys_in_the_town() {
     for seed in [1987, 7] {
         let mut g = town(seed, crate::prowl::Tune::default(), false);
         assert_eq!(g.city.alleys.len(), 2, "seed {seed}: alleys");
+        // (the spiders start in them, the second where the first does not stand)
+        let first = g.lair_for(&[], &[]).expect("a lair").0;
+        let second = g.lair_for(&[first], &[]).expect("a second lair").0;
+        for (k, at) in [first, second].into_iter().enumerate() {
+            assert!(
+                (at - g.city.alleys[k].middle()).with_y(0.0).length() < 0.5,
+                "seed {seed}: spider {k} starts at {at}, not in alley {k}"
+            );
+        }
         for a in g.city.alleys.clone() {
             // (as the town's maker judged it: from 3 m in from each end, dark on the whole and
             // nowhere twice dark)

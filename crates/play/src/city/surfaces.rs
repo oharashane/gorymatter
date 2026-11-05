@@ -997,6 +997,123 @@ mod check {
             }
         }
 
+        /// How far a glow's middle (a halo: a sprite the page tests at its middle's depth) must
+        /// stand in front of any face of the town, metres; less, and as the view moves the sprite
+        /// pops in and out where the face's depth and its middle's fight (D-94's "not yet").
+        const HALO_CLEAR: f32 = 0.05;
+
+        /// Every halo of the town, and of the things lifted out of it to move (D-102, `things`),
+        /// whose middle sits within `HALO_CLEAR` of a face it is over, in front or behind, the
+        /// town's or (a thing's) its own: each one's channel, middle and what it is at. (A middle
+        /// deeper inside a solid is hidden by it, steadily: the glow shows round it.)
+        fn halos_at_faces(c: &City, things: &[crate::city::ThingProp]) -> Vec<String> {
+            let f = faces(c);
+            let mut grid: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+            for (i, x) in f.iter().enumerate() {
+                if !matches!(x.of, Of::Part(..)) {
+                    continue;
+                }
+                let lo = x.pts.iter().fold(Vec3::splat(f32::MAX), |a, p| a.min(*p));
+                let hi = x.pts.iter().fold(Vec3::splat(f32::MIN), |a, p| a.max(*p));
+                let (a, b) = (
+                    cell(lo.x - HALO_CLEAR, lo.z - HALO_CLEAR),
+                    cell(hi.x + HALO_CLEAR, hi.z + HALO_CLEAR),
+                );
+                // (a face over a few hundred cells is the ground: no glow sits on it)
+                if (b.0 - a.0 + 1) * (b.1 - a.1 + 1) > 400 {
+                    continue;
+                }
+                for gx in a.0..=b.0 {
+                    for gz in a.1..=b.1 {
+                        grid.entry((gx, gz)).or_default().push(i);
+                    }
+                }
+            }
+            // (over a face: on the inner side of every edge)
+            let over = |x: &Face, p: Vec3, d: f32| {
+                let q = p - x.n * d;
+                let n = x.pts.len();
+                (0..n).all(|e| {
+                    let (a, b) = (x.pts[e], x.pts[(e + 1) % n]);
+                    (b - a).cross(q - a).dot(x.n) >= -1e-5
+                })
+            };
+            let mut halos: Vec<(usize, Vec3, Option<usize>)> = Vec::new();
+            for (ch, h) in c.halos.iter().enumerate() {
+                for k in 0..h.s.len() {
+                    halos.push((
+                        ch,
+                        Vec3::new(h.p[k * 3], h.p[k * 3 + 1], h.p[k * 3 + 2]),
+                        None,
+                    ));
+                }
+            }
+            for (t, th) in things.iter().enumerate() {
+                for h in &th.halos {
+                    halos.push((h.3 as usize, h.0, Some(t)));
+                }
+            }
+            let mut out = Vec::new();
+            for (ch, p, of) in halos {
+                let whose = of.map_or(String::new(), |t| {
+                    format!(" (a {}'s)", things[t].kind.name())
+                });
+                let town = grid
+                    .get(&cell(p.x, p.z))
+                    .into_iter()
+                    .flatten()
+                    .find_map(|&i| {
+                        let x = &f[i];
+                        let d = (p - x.pts[0]).dot(x.n);
+                        (d.abs() < HALO_CLEAR && over(x, p, d)).then(|| (d, name(c, x)))
+                    });
+                // (a thing's own faces as the page draws its boxes)
+                let own = of.and_then(|t| {
+                    things[t].shapes.iter().filter(|sh| !sh.cyl).find_map(|sh| {
+                        box_faces(sh.half).iter().find_map(|(c0, u, v)| {
+                            let pts: Vec<Vec3> = quad(*c0, *u, *v)
+                                .into_iter()
+                                .map(|q| sh.centre + sh.rot * q)
+                                .collect();
+                            let x = Face::new(pts, Of::Sign(0), false, &sh.slot)?;
+                            let d = (p - x.pts[0]).dot(x.n);
+                            (d.abs() < HALO_CLEAR && over(&x, p, d))
+                                .then(|| (d, format!("its own {} box", sh.slot)))
+                        })
+                    })
+                });
+                if let Some((d, what)) = town.or(own) {
+                    out.push(format!(
+                        "ch {ch} halo{whose} at {p:.2?}: {:.3} m {} {what}",
+                        d.abs(),
+                        if d >= 0.0 { "in front of" } else { "behind" },
+                    ));
+                }
+            }
+            out
+        }
+
+        /// No glow's middle sits in or at a face of the town (D-102: a lamp's glow popped in and
+        /// out where its middle sat at a wall's face, D-94).
+        #[test]
+        fn no_glow_sits_at_a_face() {
+            for seed in SEEDS {
+                let mut c = generate(seed);
+                let props = take_props(&mut c);
+                let at = halos_at_faces(&c, &props.things);
+                let halos: usize = c.halos.iter().map(|h| h.s.len()).sum::<usize>()
+                    + props.things.iter().map(|t| t.halos.len()).sum::<usize>();
+                println!(
+                    "seed {seed}: {halos} halos, {} within {HALO_CLEAR} m of a face",
+                    at.len()
+                );
+                for l in at.iter().take(20) {
+                    println!("      {l}");
+                }
+                assert!(at.is_empty(), "seed {seed}: glows at faces");
+            }
+        }
+
         /// The report (`SEEDS=1987,7 TOL=0.01 EX=20`): every kind, with examples.
         #[test]
         #[ignore]

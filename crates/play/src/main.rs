@@ -7,9 +7,11 @@
 //! The page is `crates/play/web/index.html`, read from disk on every request. The server owns
 //! the physics: a client sends its keys and where it looks, and draws what the server sends.
 
+mod arms;
 mod battery;
 mod beamcar;
 mod beamtools;
+mod breakables;
 mod city;
 mod colours;
 mod cyber;
@@ -23,6 +25,8 @@ mod grow;
 mod guns;
 mod hear;
 mod hospital;
+mod ignition;
+mod instagib;
 mod lot;
 mod prowl;
 mod pulse;
@@ -37,12 +41,14 @@ mod settings;
 mod shock;
 mod shop;
 mod smart;
+mod spatter;
 mod spider;
 mod stats;
 mod stuck;
 mod swing;
 mod throw;
 mod wand;
+mod windows;
 mod wounds;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -517,6 +523,13 @@ struct Input {
     /// Presses of 1 with a gun already in hand: the next gun carried (D-66).
     #[serde(default)]
     swaps: u32,
+    /// Presses of Q in a vehicle you drive: out, its engine left as it is (D-96).
+    #[serde(default)]
+    quits: u32,
+    /// Where you look in the vehicle you drive, against its nose (yaw left positive, pitch up
+    /// positive, rad): E with the engine off looking at your door gets you out (D-96).
+    #[serde(default)]
+    look: [f32; 2],
 }
 
 enum Out {
@@ -725,6 +738,9 @@ struct Obj {
     fixed: Option<(Vec3, Quat)>,
     /// A beam car's mesh (D-39): the car; its points go with each snapshot as a sheet's do.
     mesh: Option<usize>,
+    /// A thing that moves and breaks (D-102): asleep, its pose is not sent again by the rolling
+    /// refresh (it has not moved since it was last sent, past the snapshot's 2 mm).
+    thing: bool,
 }
 
 struct Veh {
@@ -774,6 +790,8 @@ struct Veh {
     paint: Option<String>,
     /// Its battery, full as it is built (an electric motor's, D-74).
     battery: battery::Battery,
+    /// Its engine: off, running, stalled or on its starter (D-96).
+    ign: ignition::Ignition,
 }
 
 /// The jeep driver's body and its weld.
@@ -821,6 +839,8 @@ struct Player {
     tx: Sender<Out>,
     input: Input,
     acts: u32,
+    /// Q presses seen (D-96).
+    quits: u32,
     jumps: u32,
     mode: Mode,
     character: Option<CharacterId>,
@@ -851,6 +871,9 @@ struct Player {
     /// current (another's grab electrocuting you: your keys do nothing).
     hand: wand::Hand,
     jolted: u64,
+    /// Carried in another's grab before its current starts (D-95): the velocity it gives you
+    /// this tick, while `jolted` holds.
+    carried: Option<Vec3>,
     /// Their colour, #rrggbb: their blade, zaps, shield, name and accents (D-78).
     colour: String,
     fire_at: u64,
@@ -915,6 +938,8 @@ struct Player {
     /// what it holds is its, and that thing's turn against your view as it took it.
     rigid: bool,
     turn: Quat,
+    /// What the snapshot says of your hands (D-104): the pitch, what they do and how far.
+    hands: arms::Sent,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -938,6 +963,10 @@ struct PlayerKit {
     /// + 1 rising shares from 0 to 1), measured from the foot on the ground moving back
     /// under the hips: a body carried on by the ground it covers keeps that foot put.
     strides: Vec<(f32, Vec<f32>)>,
+    /// Its arms' bones, for holding what is in hand, and its parts' drawn triangles, which a
+    /// round meets at the arms (D-104).
+    arms: arms::Build,
+    tris: Vec<Option<&'static [[Vec3; 3]]>>,
 }
 
 const GAIT_STEPS: usize = 256;
@@ -1047,6 +1076,8 @@ struct Game {
     corpses: Vec<h::Body>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
     gore: gore::Gore,
+    /// Zombies at car windows, and the blows each window has taken (D-101).
+    windows: windows::Windows,
     /// The tyres' press on flesh this tick, and the world's listener scaling a vehicle
     /// against flesh (D-93).
     tyres: roadkill::Tyres,
@@ -1101,6 +1132,9 @@ struct Game {
     /// fire has gone out.
     barrels: Vec<BarrelState>,
     posts: Vec<PostState>,
+    /// What else moves and breaks (D-102): floodlights, signals, booths, boards, awnings, tall
+    /// signs, benches, pumps, trees, masts, roof boxes and the rubble's blocks.
+    things: Vec<breakables::Fixture>,
     /// (PLAY_PROPS_DEMO's moment to kick a barrel, for pictures)
     demo_kick: u64,
     dead_lights: Vec<usize>,
@@ -1136,6 +1170,8 @@ struct Game {
     /// Swords thrown, the wand's pulses and its erasers in flight; vehicles erased and not back,
     /// and where each vehicle first stood, by slot (D-95).
     thrown: Vec<throw::Thrown>,
+    /// The arms left as the walk has them (D-104's measures, the arms against none).
+    no_arms: bool,
     pulses: Vec<pulse::Pulse>,
     balls: Vec<eraser::Ball>,
     gone: Vec<eraser::Gone>,
@@ -1594,7 +1630,7 @@ impl Game {
         // the barrels, the lamps' posts and the police car lifted out, to be made things that
         // move (D-29)
         let mut city = city;
-        let props = city::take_props(&mut city);
+        let mut props = city::take_props(&mut city);
         let city_json = serde_json::to_string(&city)?;
         // The ground, under everything, and the city's solid parts, static.
         let ext = city.half + city::TOWN_GROUND;
@@ -1614,66 +1650,7 @@ impl Game {
             - city.charger_parts
             - city.hospital_parts]
         {
-            let made = match p {
-                city::Part::Box { b, .. } => {
-                    let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
-                    let c = Vec3::new(b[0] + b[3], b[1] + b[4], b[2] + b[5]) / 2.0;
-                    Some((
-                        Shape::new_box(half.max(Vec3::splat(0.02)).into())?,
-                        c,
-                        Quat::IDENTITY,
-                    ))
-                }
-                city::Part::Rbox { c, h, q, .. } => Some((
-                    Shape::new_box(Vec3::from(*h).max(Vec3::splat(0.02)).into())?,
-                    Vec3::from(*c),
-                    Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize(),
-                )),
-                city::Part::Cyl { x, y, z, r, h, .. } => Some((
-                    Shape::new_cylinder(h / 2.0, *r)?,
-                    Vec3::new(*x, y + h / 2.0, *z),
-                    Quat::IDENTITY,
-                )),
-                // the banked road: the surface as drawn, a mesh about its middle (smooth to
-                // drive on; the city's `solids` fill under it, so nothing gets beneath); a
-                // ramp's surfaces are only drawn (its solid is one hull)
-                city::Part::Surface { v, t, s, .. } if s == "asphalt" || s == "dirt" => {
-                    let o = v.iter().fold(Vec3::ZERO, |a, p| a + Vec3::from(*p)) / v.len() as f32;
-                    let pts: Vec<oxijolt::Vec3> =
-                        v.iter().map(|p| (Vec3::from(*p) - o).into()).collect();
-                    let (shape, _dropped) = Shape::new_mesh(&pts, t)?;
-                    Some((shape, o, Quat::IDENTITY))
-                }
-                city::Part::Surface { .. } => None,
-                // the corner as drawn: the hull of its flat quarter disc and its slope's foot
-                city::Part::Corner {
-                    x,
-                    z,
-                    r,
-                    w,
-                    h,
-                    a0,
-                    sides,
-                    ..
-                } => {
-                    let mut pts = vec![
-                        oxijolt::Vec3::new(0.0, 0.0, 0.0),
-                        oxijolt::Vec3::new(0.0, *h, 0.0),
-                    ];
-                    for k in 0..=*sides {
-                        let a = a0 + k as f32 / *sides as f32 * std::f32::consts::FRAC_PI_2;
-                        let (sn, cs) = a.sin_cos();
-                        pts.push(oxijolt::Vec3::new(cs * (r - w), *h, sn * (r - w)));
-                        pts.push(oxijolt::Vec3::new(cs * r, 0.0, sn * r));
-                    }
-                    Some((
-                        Shape::new_convex_hull_with_convex_radius(&pts, 0.01)?,
-                        Vec3::new(*x, 0.0, *z),
-                        Quat::IDENTITY,
-                    ))
-                }
-                _ => None,
-            };
+            let made = breakables::static_shape(p)?;
             if let Some((shape, c, q)) = made {
                 world.create_body(
                     &shape,
@@ -1748,6 +1725,7 @@ impl Game {
             pieces: Vec::new(),
             corpses: Vec::new(),
             gore: gore::Gore::default(),
+            windows: windows::Windows::default(),
             tyres: roadkill::Tyres::default(),
             flesh_contacts,
             events: Vec::new(),
@@ -1776,6 +1754,7 @@ impl Game {
             watch: stuck::Watch::default(),
             barrels: Vec::new(),
             posts: Vec::new(),
+            things: Vec::new(),
             demo_kick: 0,
             dead_lights: Vec::new(),
             fires_out: Vec::new(),
@@ -1796,6 +1775,7 @@ impl Game {
             zombie_hook: false,
             riders: Vec::new(),
             thrown: Vec::new(),
+            no_arms: false,
             pulses: Vec::new(),
             balls: Vec::new(),
             gone: Vec::new(),
@@ -2089,11 +2069,15 @@ impl Game {
             "play: the players' strides at swings {SWINGS:?}: {:.2?} m",
             strides.iter().map(|s| s.0).collect::<Vec<_>>()
         );
+        let arms = arms::Build::of(&spec);
+        let tris = spec.parts.iter().map(wounds::drawn_triangles).collect();
         game.pkit = Some(PlayerKit {
             spec,
             walk,
             meshes,
             strides,
+            arms,
+            tris,
         });
         let (sx, sz) = (game.city.streets[1], game.city.streets[1]);
         // (`PLAY_HORDE`, for a scene: the horde as listed instead, `model` or `model:walk`
@@ -2247,6 +2231,8 @@ impl Game {
         game.make_chargers()?;
         // and the hospital's walls, after them (D-80); the alleys' walls at the first step (D-100)
         game.make_hospital()?;
+        // and what else moves and breaks, after them all, asleep (D-102)
+        game.make_things(std::mem::take(&mut props.things))?;
         // (`PLAY_WALL=x,z,half`, for a scene: a wall 3 m tall and half a metre thick across the
         // way, `half` m either side of (x, z) along x, made last; D-61's walled-off zombie in the
         // town, filmed for D-89)
@@ -2480,6 +2466,10 @@ impl Game {
             }
             if kind == "mesh" && var.tint != 0 {
                 colour["tint"] = json!(var.tint);
+            }
+            // (which part, for the page's footprints, D-97)
+            if let Some(i) = body.parts.iter().position(|&b| Some(b) == t.body) {
+                colour["part"] = json!(h::PARTS[i].name);
             }
             let id = self.add_obj(
                 t.body,
@@ -2754,10 +2744,13 @@ impl Game {
     fn clear_remains(&mut self) {
         let tick = self.tick;
         let mut i = 0;
+        // (the newly dead, for the page's pools, D-97)
+        let mut fresh = Vec::new();
         while i < self.zombies.len() {
             let z = &mut self.zombies[i];
             if z.brain.is_none() && z.died == 0 {
                 z.died = tick;
+                fresh.push(z.body.parts[h::PELVIS]);
             }
             if z.died != 0 && tick > z.died + self.settings.ticks(settings::K::DeadLies) {
                 let z = self.zombies.remove(i);
@@ -2765,6 +2758,9 @@ impl Game {
             } else {
                 i += 1;
             }
+        }
+        for pelvis in fresh {
+            self.lies_dead(pelvis);
         }
         let most = self.settings.n(settings::K::RemainsMost) as usize;
         if self.pieces.len() <= most {
@@ -2852,6 +2848,8 @@ impl Game {
         if self.kits.is_empty() {
             return;
         }
+        // (those at a closed car someone sits in go to a window of it and bang on it, D-101)
+        let at_windows = self.window_wants(aggro);
         // (they listen, D-105; the smart ones think: falls watched, routes planned, probes
         // tended, D-89)
         self.hear(&targets, aggro);
@@ -2860,7 +2858,7 @@ impl Game {
         let heads: Vec<f32> = self.kits.iter().map(|k| k.head_up).collect();
         let ground = [self.ground];
         let mut voices: Vec<(&str, Vec3)> = Vec::new();
-        for z in self.zombies.iter_mut() {
+        for (zi, z) in self.zombies.iter_mut().enumerate() {
             let state = State::read(&self.world, &z.body);
             if z.settle > 0 {
                 z.settle -= 1;
@@ -2921,7 +2919,15 @@ impl Game {
             let away = z.brain.as_ref().and_then(|b| {
                 refuge.map(|r| refuge::Refuge::turned(b.wish, r.away(at), refuge::LEAVE_TURN * DT))
             });
-            if let Some(br) = z.brain.as_mut().filter(|b| b.want != Gait::Crawl) {
+            let window = at_windows.get(zi).copied().flatten();
+            if let (Some(br), Some((way, gait))) = (
+                z.brain.as_mut().filter(|b| b.want != Gait::Crawl),
+                window.filter(|_| !inside && !leaving),
+            ) {
+                // at a car's window (D-101): turned at a smart one's pace (D-89)
+                br.wish = smart::turned(br.wish, way, smart::TURN * DT);
+                br.ask(gait);
+            } else if let Some(br) = z.brain.as_mut().filter(|b| b.want != Gait::Crawl) {
                 match near {
                     Some(d)
                         if d.length() < reach
@@ -3679,7 +3685,7 @@ impl Game {
             .collect();
         for (z, along) in gibs {
             let was = self.zombie_alive(z);
-            if let Err(e) = self.gib_zombie(z, along + Vec3::Y * 6.0) {
+            if let Err(e) = self.gib_zombie(z, along + Vec3::Y * 6.0, None) {
                 eprintln!("play: a zombie blown apart: {e}");
             }
             self.tally_zombie(z, was, "zombies_blast", by);
@@ -3993,6 +3999,9 @@ impl Game {
         }
         // (a zombie holding someone goes in with its mouth, D-88)
         self.lean_in();
+        // (and one at a car's window beats on it, D-101)
+        self.window_demo();
+        self.bang();
     }
 
     /// Bitten: the capsule goes, your body drops where you stood as a limp ragdoll, the wand
@@ -4091,7 +4100,10 @@ impl Game {
                 head = Some(o);
             }
         }
+        // (a pool spreads under it once it lies still, D-97)
+        let pelvis = body.parts[h::PELVIS];
         self.corpses.push(body);
+        self.lies_dead(pelvis);
         self.drop_guns(k, feet);
         self.clean(k);
         // (the gravity wand's grab, its current and its eraser let go, D-95)
@@ -4149,6 +4161,7 @@ impl Game {
             sheet: None,
             fixed: None,
             mesh: None,
+            thing: false,
         });
         let id = self.objs.len() - 1;
         self.added.push(id);
@@ -4266,7 +4279,14 @@ impl Game {
             } else if headlight {
                 json!({"lamp": "head", "veh": slot})
             } else if t.body.is_some_and(|b| glass.contains(&b)) {
-                json!({"p": t.colour, "glass": true})
+                // (a sedan's side windows tinted, as they were drawn before they were glass,
+                // so its cabin reads, D-101)
+                let side = built.panels.iter().any(|p| {
+                    Some(p.body) == t.body
+                        && matches!(model, "sedan" | "police")
+                        && p.id.starts_with("windscreen_")
+                });
+                json!({"p": t.colour, "glass": if side { json!("tinted") } else { json!(true) }})
             } else if t.body.is_some_and(|b| white.contains(&b)) {
                 json!({"s": "copwhite"})
             } else if let (Some(h), true) = (&own, t.body.is_some_and(|b| painted.contains(&b))) {
@@ -4345,8 +4365,8 @@ impl Game {
             lean: 0.0,
             last_vel: Vec3::ZERO,
             steer: 0.0,
-            gear: 0,
-            want: 0,
+            gear: 1,
+            want: 1,
             missed: None,
             bang_cool: 0,
             wheels0,
@@ -4362,6 +4382,8 @@ impl Game {
             replaced: false,
             paint: paint.clone(),
             battery: battery::Battery::default(),
+            // (parked in first with its engine off and its hand brake on, D-53, D-96)
+            ign: ignition::Ignition::parked(),
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -4391,15 +4413,15 @@ impl Game {
         }
     }
 
-    fn welcome(&self, you: u32) -> String {
-        let objs: Vec<Value> = (0..self.objs.len())
-            .filter(|&i| self.objs[i].alive)
-            .map(|i| self.obj_json(i))
-            .collect();
-        let vehicles: Vec<Value> = self
-            .vehs
+    /// The vehicles as the page knows them: the Jolt ones by slot, then the beam cars. With
+    /// `full`, each one's objects too and its wheels' in wheel order (D-97: blood rides on them,
+    /// and a tyre that rolls through blood leaves tracks), sent with the welcome and whenever
+    /// objects come or go.
+    fn vehicles_json(&self, full: bool) -> Vec<Value> {
+        self.vehs
             .iter()
-            .map(|v| {
+            .enumerate()
+            .map(|(slot, v)| {
                 // (a bike's bars too, which the client turns as the rider steers)
                 let bars = v
                     .built
@@ -4413,15 +4435,52 @@ impl Game {
                         .panels
                         .iter()
                         .any(|p| p.id == "lightbar" && p.weld.is_some());
-                json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
+                let mut e = json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
                        "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
-                       "burning": v.burning})
+                       "burning": v.burning, "run": v.ign.code(),
+                       "body": v.objs.iter().filter(|&&o| self.objs[o].wheel.is_none()).collect::<Vec<_>>()});
+                if full {
+                    let wheels: Vec<Option<usize>> = v
+                        .built
+                        .wheels
+                        .iter()
+                        .map(|&h| {
+                            v.objs.iter().copied().find(|&o| {
+                                self.objs[o].alive && self.objs[o].wheel == Some((slot, h))
+                            })
+                        })
+                        .collect();
+                    let objs: Vec<usize> =
+                        v.objs.iter().copied().filter(|&o| self.objs[o].alive).collect();
+                    e["objs"] = json!(objs);
+                    e["wheels"] = json!(wheels);
+                }
+                e
             })
             .chain((0..self.beams.len()).map(|c| {
-                json!({"model": self.beams[c].model, "chassis": self.beams[c].obj,
-                       "engine": self.beam_engine(c)})
+                let b = &self.beams[c];
+                let mut e = json!({"model": b.model, "chassis": b.obj,
+                       "engine": self.beam_engine(c), "run": b.ign.code(),
+                       "body": self.beam_body_objs(c)});
+                if full {
+                    let objs: Vec<usize> = std::iter::once(b.obj)
+                        .chain(b.wheels.iter().copied())
+                        .chain(b.seats.iter().map(|s| s.0))
+                        .collect();
+                    e["objs"] = json!(objs);
+                    e["wheels"] = json!(b.wheels);
+                }
+                e
             }))
+            .collect()
+    }
+
+    fn welcome(&self, you: u32) -> String {
+        let objs: Vec<Value> = (0..self.objs.len())
+            .filter(|&i| self.objs[i].alive)
+            .map(|i| self.obj_json(i))
             .collect();
+        let vehicles = self.vehicles_json(true);
         // The zombies' part meshes, low-poly, flat-shaded: positions, colours (0 to 1), faces.
         // (the players' body's meshes are drawn in their own colours, not a zombie's)
         // (and the kinds drawn in their model's own colours, `OWN_COLOURS`)
@@ -4671,6 +4730,7 @@ impl Game {
             tx,
             input: Input::default(),
             acts: 0,
+            quits: 0,
             jumps: 0,
             mode: Mode::Walk,
             character,
@@ -4690,6 +4750,7 @@ impl Game {
             sword_away: false,
             hand: wand::Hand::default(),
             jolted: 0,
+            carried: None,
             colour,
             fire_at: 0,
             reload_at: 0,
@@ -4728,6 +4789,7 @@ impl Game {
             grab_was: false,
             rigid: false,
             turn: Quat::IDENTITY,
+            hands: arms::Sent::default(),
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -4834,6 +4896,12 @@ impl Game {
                 self.players[k].acts = input.act;
                 self.act(k);
             }
+            // Q in a vehicle you drive: out, its engine left as it is (D-96); on foot the page
+            // takes Q for the next tool
+            if input.quits != self.players[k].quits {
+                self.players[k].quits = input.quits;
+                self.quit_vehicle(k);
+            }
             // (the wand's line and its hold are a walker's: in a car, thrown or dead they let
             // go, D-50, D-62)
             // (riding shotgun your tools are in your hands, D-82)
@@ -4857,6 +4925,8 @@ impl Game {
                 }
             }
         }
+        // (the vehicles nobody drives, their engines as nobody pressing anything has them, D-96)
+        self.engines_before();
         for v in self.vehs.iter_mut() {
             v.built.ride(&mut self.world);
             v.built.tend_sheets(&mut self.world, DT);
@@ -5003,6 +5073,8 @@ impl Game {
             }
             self.check_seat(slot);
         }
+        // (starters catching, engines stopped by a crash or lying on their side, D-96)
+        self.engines_after();
         self.tend_riders();
         self.run_over();
         self.spider_hits();
@@ -5020,8 +5092,11 @@ impl Game {
         }
         self.impacts();
         self.props();
+        self.things();
+        self.break_demo();
         self.tipped();
         self.pose_puppets();
+        self.pose_arms();
         if self.tick % 6 == 0 {
             for slot in 0..self.vehs.len() {
                 self.damage(slot);
@@ -5044,6 +5119,8 @@ impl Game {
         // (a heavy thing held drags you, and slows you as it nears the wand's strength, D-62)
         let dragged = self.holds_heavy(k);
         let heft = self.heft(k);
+        // (the pictures' hop, D-97)
+        let hop = self.hop_hook(k);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
@@ -5093,6 +5170,10 @@ impl Game {
             }
         }
         let mut vel = p.vel;
+        if let Some(h) = hop {
+            vel.x = h.x;
+            vel.z = h.z;
+        }
         if supported && vel.y <= 0.0 {
             p.flying = false;
         }
@@ -5162,6 +5243,10 @@ impl Game {
         if let Some(n) = wall {
             vel = footing::kick(vel, n);
         }
+        // (carried in another's grab, D-95: as it moves you, your weight its to carry)
+        if let Some(c) = p.carried.take().filter(|_| self.tick < p.jolted) {
+            vel = c;
+        }
         p.jumps = input.jump;
         // the gravity wand's line (D-50): the wheel reels it as it reels a held thing; a rod
         // from your hand, and the keys steer a little in the air; on a thing, what pulls you
@@ -5195,6 +5280,9 @@ impl Game {
             return;
         };
         let mut after = Vec3::from(c.linear_velocity());
+        // (what the world let you keep of the move, before anything that hit you: a hop faster
+        // than `INSTAGIB_SPEED` into something solid takes you apart, D-97)
+        let kept = after;
         // Hit by something moving fast toward you: pushed by the momentum it brings against
         // your own `PLAYER_MASS` (a jeep sends you flying; a zombie's flailing arm barely
         // moves you). A vehicle closing faster than `run_over_kills` kills you (D-77).
@@ -5221,6 +5309,10 @@ impl Game {
             }
         }
         self.players[k].vel = after;
+        if let Some(n) = self.ran_into(k, vel, kept) {
+            self.instagib(k, vel, n);
+            return;
+        }
         if let Some(closing) = run_down {
             println!(
                 "play: player {} run down at {:.0} km/h",
@@ -5445,8 +5537,23 @@ impl Game {
                 (None, Some(c)) => ("zombies_car", c.driver),
                 _ => ("zombies_other", None),
             };
+            // (which vehicle, as the page numbers them: blood on it, D-97)
+            let veh = self
+                .vehs
+                .iter()
+                .position(|v| {
+                    self.world
+                        .body(v.built.chassis)
+                        .is_ok_and(|b| Vec3::from(b.linear_velocity()) == vel)
+                })
+                .or_else(|| {
+                    self.beams
+                        .iter()
+                        .position(|c| c.body.velocity() == vel)
+                        .map(|c| self.vehs.len() + c)
+                });
             let was = self.zombie_alive(z);
-            if let Err(e) = self.gib_zombie(z, vel) {
+            if let Err(e) = self.gib_zombie(z, vel, veh) {
                 eprintln!("play: a zombie run over: {e}");
             }
             self.tally_zombie(z, was, key, by);
@@ -5457,7 +5564,13 @@ impl Game {
 
     /// A zombie comes apart: head, arms and legs off in one go, and every piece flung along
     /// `along` (the vehicle's velocity), scattered.
-    fn gib_zombie(&mut self, z: usize, along: Vec3) -> Result<(), Box<dyn std::error::Error>> {
+    /// (`veh`: the vehicle that did it, as the page numbers them, for the blood on it, D-97.)
+    fn gib_zombie(
+        &mut self,
+        z: usize,
+        along: Vec3,
+        veh: Option<usize>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let old_spec = self.zombies[z].body.spec.clone();
         let tops = [
             h::HEAD,
@@ -5547,11 +5660,11 @@ impl Game {
         self.pieces.extend(fallen);
         println!("play: a zombie was run over and came apart");
         let floor = self.floor_under(at);
-        self.event(
-            "gib",
-            at,
-            json!({"dir": [along.x, along.y, along.z], "stumps": stumps, "floor": floor}),
-        );
+        let mut e = json!({"dir": [along.x, along.y, along.z], "stumps": stumps, "floor": floor});
+        if let Some(v) = veh {
+            e["veh"] = json!(v);
+        }
+        self.event("gib", at, e);
         Ok(())
     }
 
@@ -6447,6 +6560,13 @@ impl Game {
                     .find(|p| p.body == body)
                     .map(|p| p.id.replace('_', " "))
             })
+            .or_else(|| {
+                // (a thing of the town's that moves and breaks by its kind, D-102)
+                self.things
+                    .iter()
+                    .find(|f| f.body == body)
+                    .map(|f| f.kind.name().to_string())
+            })
             .unwrap_or_else(|| {
                 if o.mat == "wood" {
                     "crate".into()
@@ -6908,7 +7028,10 @@ impl Game {
             }
         }
         let (mut shifted, mut grind) = (None, false);
-        self.drive_with(k, slot, input, &mut shifted, &mut grind);
+        self.drive_with(Some(k), slot, input, &mut shifted, &mut grind);
+        if slot >= self.vehs.len() {
+            return;
+        }
         let at = pose(&self.world, self.vehs[slot].built.chassis).map_or(Vec3::ZERO, |p| p.0);
         let id = self.players[k].id;
         if let Some((gear, up)) = shifted {
@@ -6937,9 +7060,11 @@ impl Game {
         };
     }
 
+    /// One tick of vehicle `slot` driven by player `k`'s keys, or with nobody in it (`None`:
+    /// nothing pressed, D-96) once someone has driven it.
     fn drive_with(
         &mut self,
-        k: usize,
+        k: Option<usize>,
         slot: usize,
         input: Input,
         shifted: &mut Option<(i32, bool)>,
@@ -6949,11 +7074,14 @@ impl Game {
         if self.vehs[slot].file.engine.electric {
             return self.drive_electric(k, slot, input, shifted);
         }
+        let car = seats::Car::Jolt(slot);
+        let (stall_share, _, second_from) = self.stall_settings();
         // W is the gas and S the brake, whatever the gear (the owner, 2026-11-02: "in neutral,
         // W should rev and go no where. and you have to gear into reverse for W to go
-        // backwards")
+        // backwards"); with the engine off W does nothing (D-96)
         let f = input.f.clamp(-1.0, 1.0);
-        let (gas, pedal) = (f.max(0.0), (-f).max(0.0));
+        let running = self.vehs[slot].ign.running();
+        let (gas, pedal) = (if running { f.max(0.0) } else { 0.0 }, (-f).max(0.0));
         // (stopped in the auto shop's repair bay, it is held there while it is fixed, D-36:
         // in gear it would creep out)
         let held = self.repairing.contains_key(&slot) && gas <= 0.0;
@@ -6975,9 +7103,14 @@ impl Game {
         // down to neutral: no reverse.
         let top = v.file.gearbox.ratios.len() as i32;
         let was = v.gear;
-        let p = &mut self.players[k];
-        let id = p.id;
-        let (ups, downs) = presses(p, input);
+        let (ups, downs, id) = match k {
+            Some(k) => {
+                let p = &mut self.players[k];
+                let (u, d) = presses(p, input);
+                (u, d, Some(p.id))
+            }
+            None => (0, 0, None),
+        };
         let bike = v.model == "motorbike";
         let lowest = if bike { 0 } else { -1 };
         let redline = v.file.engine.rpm[1];
@@ -7014,17 +7147,141 @@ impl Game {
                 *shifted = Some((v.gear, v.gear > was));
             }
         }
+        let gear = v.gear;
+        // the wheel turns over `STEER_TIME` rather than at once, and gives less lock the faster
+        // you go (half at `STEER_FADE` m/s): a heavy car's steering (D-22)
+        let target = input.s.clamp(-1.0, 1.0) / (1.0 + speed.abs() / STEER_FADE);
+        let most = DT / STEER_TIME;
+        v.steer += (target - v.steer).clamp(-most, most);
+        // the revs the wheels and the road hold the engine to through the gear (D-96)
+        let wheel_revs = self.turned_revs(car, gear);
+        let downhill = self.downhill(car, speed);
+        let v = &mut self.vehs[slot];
+        if !running {
+            // The engine off, stalled or on its starter (D-96): nothing drives. Jolt's clutch
+            // is let out (its engine never stops: in gear at its idle it would push the car on),
+            // and in gear the dead engine holds the car, its compression through the gear,
+            // braking all four wheels evenly as every car's engine braking does (D-26); in
+            // neutral it rolls free. On its starter in a high gear the starter pushes the car
+            // through the gear instead.
+            let lurching = v.ign.lurching();
+            v.revs = match v.ign.run {
+                ignition::Run::Cranking { .. } => ignition::CRANK_RPM,
+                _ => 0.0,
+            };
+            v.built.cruise = None;
+            // (a lit fuse still burns down, D-47; otherwise the strain cools; with nobody in it
+            // `burn_fuses` has it)
+            if k.is_some() && strained(&mut v.strain, 0.0, None, redline) {
+                println!("play: a {}'s engine blew, over-revved", v.model);
+                let at = at_of(&self.world, v.built.chassis);
+                self.event("blown", at, json!({"by": id, "fuse": true}));
+                self.tally(id, "engines_blown", 1.0);
+                self.blow_up_vehicle(slot, id);
+                return;
+            }
+            let ratio = match gear {
+                n if n > 0 => v.file.gearbox.ratios[(n - 1) as usize],
+                n if n < 0 => v.file.gearbox.reverse.first().copied().unwrap_or(0.0),
+                _ => 0.0,
+            } * v.file.gearbox.final_ratio;
+            let brake = if gear != 0 && !lurching {
+                pedal.max(ignition::hold(
+                    v.file.engine.torque,
+                    wheel_revs,
+                    redline,
+                    ratio,
+                    v.file.wheel_count() as f32,
+                    v.file.wheels.brake,
+                ))
+            } else {
+                pedal
+            };
+            let vehicle = v.built.vehicle;
+            let _ = match vehicle {
+                Ride::Car(id) => self
+                    .world
+                    .vehicle_mut(id)
+                    .map(|mut c| c.set_gear(gear, 0.0)),
+                Ride::Bike(id) => self
+                    .world
+                    .vehicle_mut(id)
+                    .map(|mut c| c.set_gear(gear, 0.0)),
+            };
+            if lurching {
+                // the starter's torque through the gear, at the driven wheels on the ground
+                let v = &self.vehs[slot];
+                let driven = v.file.driven_wheels();
+                let grounded = match vehicle {
+                    Ride::Car(id) => self.world.vehicle(id).ok().map(|c| {
+                        driven
+                            .iter()
+                            .any(|&i| c.wheel(i).is_some_and(|w| w.contact.is_some()))
+                    }),
+                    Ride::Bike(id) => self.world.vehicle(id).ok().map(|c| {
+                        driven
+                            .iter()
+                            .any(|&i| c.wheel(i).is_some_and(|w| w.contact.is_some()))
+                    }),
+                }
+                .unwrap_or(false);
+                let push = ignition::STARTER * v.file.engine.torque * ratio / v.file.wheels.radius;
+                if grounded {
+                    if let (Some((_, r)), Ok(mut b)) = (
+                        pose(&self.world, v.built.chassis),
+                        self.world.body_mut(v.built.chassis),
+                    ) {
+                        let _ = b.add_impulse((r * Vec3::Z * push * DT).into());
+                    }
+                }
+            }
+            let v = &mut self.vehs[slot];
+            let hand = if input.hb || held { 1.0 } else { 0.0 };
+            if bike {
+                if !v.built.ridden() {
+                    v.built.set_input(
+                        &mut self.world,
+                        DriverInput {
+                            brake,
+                            ..DriverInput::default()
+                        },
+                    );
+                    return;
+                }
+                let target = input.s.clamp(-1.0, 1.0) * BIKE_LEAN;
+                let most = BIKE_LEAN_RATE * DT;
+                v.lean += (target - v.lean).clamp(-most, most);
+                let ride = DriverInput {
+                    forward: 0.0,
+                    right: v.lean,
+                    brake: if held { 1.0 } else { brake },
+                    hand_brake: 0.0,
+                };
+                v.built.set_input(&mut self.world, ride);
+                return;
+            }
+            let drive = DriverInput {
+                forward: 0.0,
+                right: v.steer,
+                brake,
+                hand_brake: hand,
+            };
+            v.built.set_input(&mut self.world, drive);
+            return;
+        }
         // the clutch slips with the gas shut and the engine near idle, as an automatic one
         // does: held fast, the idling engine pushed a braked bike on at a walk; and out of
         // gear the engine's own drag (as in gear, below) brings its revs back down (Jolt's
-        // damping alone took 5500 rpm to 4500 in a second)
+        // damping alone took 5500 rpm to 4500 in a second). It dips so only in first, second
+        // and reverse (D-96: "In 1st and 2nd it idles at a stop, as if the clutch were
+        // dipped"); in a higher gear it holds, and the engine lugs and stalls at a crawl.
         let idle = v.file.engine.rpm[0];
         let shaft = |w: &PhysicsWorld| match v.built.vehicle {
             Ride::Car(id) => w.vehicle(id).map_or(idle, |c| c.engine_rpm()),
             Ride::Bike(id) => w.vehicle(id).map_or(idle, |c| c.engine_rpm()),
         };
         let rpm = shaft(&self.world);
-        let clutch = if gas > 0.0 {
+        let clutch = if gas > 0.0 || !ignition::dips(v.gear) {
             1.0
         } else {
             ((rpm - idle) / (CLUTCH_SLIP * idle)).clamp(0.0, 1.0)
@@ -7078,16 +7335,32 @@ impl Game {
             }),
         };
         // on its red line too long, or far past it (D-47, D-49; the owner: "maybe if you red
-        // line for too long, it explodes"), it blows
-        if strained(&mut v.strain, rpm, (v.gear != 0).then_some(road), redline) {
+        // line for too long, it explodes"), it blows (with nobody in it, a lit fuse burns down
+        // in `burn_fuses`)
+        if k.is_some() && strained(&mut v.strain, rpm, (v.gear != 0).then_some(road), redline) {
             println!("play: a {}'s engine blew, over-revved", v.model);
             let fuse = v.strain >= FUSE;
             let at = at_of(&self.world, v.built.chassis);
             self.event("blown", at, json!({"by": id, "fuse": fuse}));
-            self.tally(Some(id), "engines_blown", 1.0);
-            self.blow_up_vehicle(slot, Some(id));
+            self.tally(id, "engines_blown", 1.0);
+            self.blow_up_vehicle(slot, id);
             return;
         }
+        // dragged below its stall revs by the wheels with the clutch held, it stalls (D-96:
+        // "In 3rd or higher, falling to a crawl stalls it"; pulling away in second only with a
+        // strong engine or rolling downhill)
+        // (rolling downhill as the clutch went in: not the push the engine gives while it lugs,
+        // which Jolt's engine, held at its idle, would give for ever)
+        let launch = ignition::launches(
+            gear,
+            v.file.engine.torque >= second_from,
+            downhill && v.ign.lug == 0.0,
+        );
+        let lugged = ignition::lugged(gear, gas > 0.0, wheel_revs, idle, launch, stall_share);
+        if self.lug_tick(car, lugged) {
+            return;
+        }
+        let v = &mut self.vehs[slot];
         // the gas turns the engine, the gear sends it forward or back (or nowhere, in
         // neutral); a crushed engine gives less (D-25)
         let forward = gas * v.engine;
@@ -7117,11 +7390,6 @@ impl Game {
             }
             _ => brake,
         };
-        // the wheel turns over `STEER_TIME` rather than at once, and gives less lock the faster
-        // you go (half at `STEER_FADE` m/s): a heavy car's steering (D-22)
-        let target = input.s.clamp(-1.0, 1.0) / (1.0 + speed.abs() / STEER_FADE);
-        let most = DT / STEER_TIME;
-        v.steer += (target - v.steer).clamp(-most, most);
         let drive = DriverInput {
             forward: if held { 0.0 } else { forward },
             right: v.steer,
@@ -7130,6 +7398,9 @@ impl Game {
         };
         if v.model == "motorbike" {
             if !v.built.ridden() {
+                // (nobody on it: the throttle shut, the bars let go)
+                v.built.cruise = None;
+                v.built.set_input(&mut self.world, DriverInput::default());
                 return;
             }
             let target = input.s.clamp(-1.0, 1.0) * BIKE_LEAN;
@@ -7161,10 +7432,11 @@ impl Game {
                         eprintln!("play: standing the bike up: {e}");
                     }
                 } else {
-                    self.exit_vehicle(k);
+                    // the key (D-96): the engine on or off; off, looking at your door, out
+                    self.turn_key(k);
                 }
             }
-            Mode::Beam { .. } => self.exit_beam(k),
+            Mode::Beam { .. } => self.turn_key(k),
             Mode::Ride { .. } => self.leave_shotgun(k),
             Mode::Walk => {
                 let Some(cid) = self.players[k].character else {
@@ -7233,6 +7505,8 @@ impl Game {
             let fwd = r * Vec3::Z;
             let heading = fwd.x.atan2(fwd.z).to_degrees();
             let (model, group) = (self.vehs[slot].model, self.vehs[slot].group);
+            // (its engine and gear as they were, D-96)
+            let (run, gear) = (self.vehs[slot].ign.run, self.vehs[slot].gear);
             let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model)))
                 .map_err(|e| e.join("; "))?;
             tune(&mut file);
@@ -7249,6 +7523,8 @@ impl Game {
                 true,
                 None,
             )?;
+            self.vehs[slot].ign.run = run;
+            self.vehs[slot].gear = gear;
             let head = self.panel_obj(slot, "rider_head");
             self.players[k].eye = head;
         } else {
@@ -7310,13 +7586,36 @@ impl Game {
         self.players[k].held = None;
         self.players[k].grip = None;
         self.players[k].mode = Mode::Drive { veh: slot };
-        // in first as you get in; out of gear as you leave (`unseat`)
-        self.set_gear(slot, 1);
+        // in the gear it was left in, its engine as it was (D-96: "E on the door, gets you
+        // in"; a parked car is in first, off): driven from now, its hand brake the driver's
+        self.vehs[slot].ign.parked = false;
+        let gear = self.vehs[slot].gear;
+        self.set_gear(slot, gear);
         // a police car's lights and siren come on as you set off in it (D-30); L turns them off
         if self.vehs[slot].model == "police" {
             self.vehs[slot].siren = true;
         }
         Ok(())
+    }
+
+    /// Player `k` into vehicle `slot` with its engine already running: for the tests that drive
+    /// and are not about the key (D-96).
+    #[cfg(test)]
+    pub(crate) fn enter_running(
+        &mut self,
+        k: usize,
+        slot: usize,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        self.enter_vehicle(k, slot)?;
+        self.vehs[slot].ign.run = ignition::Run::On;
+        Ok(())
+    }
+
+    /// Player `k` into beam car `car` with its engine already running (tests, D-96).
+    #[cfg(test)]
+    pub(crate) fn enter_beam_running(&mut self, k: usize, car: usize) {
+        self.enter_beam(k, car);
+        self.beams[car].ign.run = ignition::Run::On;
     }
 
     fn panel_obj(&self, slot: usize, id: &str) -> Option<usize> {
@@ -7336,20 +7635,17 @@ impl Game {
         let side = if self.vehs[slot].model == "motorbike" {
             1.0
         } else {
-            1.6
+            // (out on the other side when zombies are at your window, D-101)
+            self.exit_side(slot, 1.6)
         };
         let beside = pose(&self.world, self.vehs[slot].built.chassis)
             .map(|(p, r)| p + r * Vec3::new(side, 0.0, 0.0))
             .map(|b| b.with_y(self.floor_at(b.x, b.z, b.y + 1.5) + 0.2));
         self.unseat(slot);
+        // (left as it is, its engine running or not, in its gear: nobody pressing anything
+        // drives it from the next tick, D-96)
         let v = &mut self.vehs[slot];
-        v.built.set_input(
-            &mut self.world,
-            DriverInput {
-                hand_brake: 1.0,
-                ..DriverInput::default()
-            },
-        );
+        v.ign.parked = false;
         v.driver = None;
         let feet = beside.unwrap_or(Vec3::from(self.city.spawn));
         self.players[k].character = self.make_character(feet);
@@ -7360,7 +7656,8 @@ impl Game {
 
     /// Takes the driver's body out of a vehicle: the jeep's seat body, or the bike's rider.
     fn unseat(&mut self, slot: usize) {
-        self.set_gear(slot, 0);
+        // (its gear as the driver left it, D-96; the throttle shut)
+        self.vehs[slot].built.cruise = None;
         // the police car's lights off with nobody in it (D-30)
         self.vehs[slot].siren = false;
         if let Some(seat) = self.vehs[slot].seat.take() {
@@ -7572,7 +7869,13 @@ impl Game {
                 Some((q, s)) => q.distance(p) > SENT_MOVE || s.dot(r).abs() < turn || !(q.x == q.x),
                 None => true,
             };
-            if !(full || moved || (i as u64 + round) % REFRESH == 0) {
+            // (a thing that moves and breaks, asleep, lies where it was sent: the hundreds lying
+            // still all game are not sent again every two seconds, D-102)
+            let refresh = (i as u64 + round) % REFRESH == 0
+                && !(o.thing
+                    && o.body
+                        .is_some_and(|b| self.world.body(b).is_ok_and(|b| !b.is_active())));
+            if !(full || moved || refresh) {
                 continue;
             }
             if !full {
@@ -7627,14 +7930,7 @@ impl Game {
                 out.extend(f.to_le_bytes());
             }
             // the wand (0 none, 1 beam, 2 sword) and what the hands or beam hold
-            out.push(match (p.slot == 1 && p.gun.is_some(), p.wand) {
-                (true, _) => p.gun.map_or(3, |g| g.kind.spec().tool),
-                (_, None) => 0,
-                (_, Some(Tool::Beam)) => 1,
-                (_, Some(Tool::Sword)) => 2,
-                (_, Some(Tool::Connect)) => 4,
-                (_, Some(Tool::Contraption)) => 5,
-            });
+            out.push(arms::held_code(p.slot, p.gun, p.wand));
             // (a beam car held: its mesh)
             let held = p
                 .held
@@ -7689,6 +7985,8 @@ impl Game {
                 Mode::Ride { car } => self.car_battery(car),
                 _ => 255,
             });
+            // the hands (D-104): the look's pitch, what they are doing and how far through it
+            out.extend(p.hands.bytes());
         }
         // the sheets of metal (D-32): each moved since last sent (a point 3 mm), its points in
         // its object's frame, millimetres
@@ -7754,6 +8052,10 @@ impl Game {
         // each gravity wand at work: the point its beam holds, the eraser's charge (D-95), its
         // length last
         out.extend(self.wands_sent());
+        // each vehicle with its key on and nobody aboard, its dials (D-96), its length last
+        out.extend(self.engines_sent());
+        // each rifle's laser: where it lands (D-91 addition), its length last; the very end
+        out.extend(self.lasers_sent());
         out
     }
 
@@ -7771,32 +8073,8 @@ impl Game {
             .map(|i| self.obj_json(i))
             .collect();
         let removed: Vec<usize> = self.removed.drain(..).collect();
-        let vehicles: Vec<Value> = self
-            .vehs
-            .iter()
-            .map(|v| {
-                // (a bike's bars too, which the client turns as the rider steers)
-                let bars = v
-                    .built
-                    .panels
-                    .iter()
-                    .find(|p| p.id == "bars")
-                    .and_then(|p| v.by_body.get(&p.body));
-                // (a police car's light bar flashing: on, and still on its roof)
-                let siren = v.siren
-                    && v.built
-                        .panels
-                        .iter()
-                        .any(|p| p.id == "lightbar" && p.weld.is_some());
-                json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
-                       "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
-                       "burning": v.burning})
-            })
-            .chain((0..self.beams.len()).map(|c| {
-                json!({"model": self.beams[c].model, "chassis": self.beams[c].obj,
-                       "engine": self.beam_engine(c)})
-            }))
-            .collect();
+        // (which objects each vehicle is, only when objects came or went, D-97)
+        let vehicles = self.vehicles_json(!(added.is_empty() && removed.is_empty()));
         Some(
             json!({"t": "objs", "add": added, "remove": removed, "vehicles": vehicles, "ev": std::mem::take(&mut self.events)}).to_string(),
         )
@@ -8213,8 +8491,8 @@ fn tune(file: &mut VehicleFile) {
     file.wheels.suspension[1] += 0.05;
 }
 
-/// What a vehicle is drawn with that its physics does not have: a sedan's side windows and the
-/// faces of its nose and tail, and the lamps (lit while it is driven). Each piece rides on the
+/// What a vehicle is drawn with that its physics does not have: the faces of its nose and tail,
+/// and the lamps (lit while it is driven). Each piece rides on the
 /// body it belongs to, `part` ("chassis" or a panel's id, whose centre is `centre` against the
 /// chassis's); positions here are against the chassis's centre, as in the vehicle files.
 fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
@@ -8267,28 +8545,8 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
     }
     let model = if model == "police" { "sedan" } else { model };
     match (model, part) {
-        // (D-25: the side windows go with the door and the side behind it; the tail lamps
-        // with the tail; the headlights are panels of their own)
-        ("sedan", "side_l") => vec![boxed(
-            [0.77, 0.548, -0.505],
-            [0.02, 0.5, 1.16],
-            json!({"p": 9, "glass": "tinted"}),
-        )],
-        ("sedan", "side_r") => vec![boxed(
-            [-0.77, 0.548, -0.505],
-            [0.02, 0.5, 1.16],
-            json!({"p": 9, "glass": "tinted"}),
-        )],
-        ("sedan", "door_l") => vec![boxed(
-            [0.77, 0.548, 0.405],
-            [0.02, 0.5, 0.66],
-            json!({"p": 9, "glass": "tinted"}),
-        )],
-        ("sedan", "door_r") => vec![boxed(
-            [-0.77, 0.548, 0.405],
-            [0.02, 0.5, 0.66],
-            json!({"p": 9, "glass": "tinted"}),
-        )],
+        // (D-25: the tail lamps with the tail; the headlights are panels of their own; the side
+        // windows are glass panels since D-101)
         ("sedan", "tail") => vec![
             boxed([0.58, 0.2, -2.145], [0.3, 0.08, 0.02], lamp("tail")),
             boxed([-0.58, 0.2, -2.145], [0.3, 0.08, 0.02], lamp("tail")),
@@ -8336,8 +8594,10 @@ mod tests {
     use super::*;
 
     mod beamfix;
+    mod breakables;
     mod driving;
     mod dually;
+    mod engines;
     mod fishtail;
     mod hospital;
     mod lamps;
@@ -8963,7 +9223,7 @@ mod tests {
             None,
         )
         .unwrap();
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         g.players[0].mode = Mode::Drive { veh: slot };
         let speed = |g: &Game| {
             Vec3::from(
@@ -8983,7 +9243,7 @@ mod tests {
             if speed(&g) * 3.6 >= kmh {
                 break;
             }
-            g.drive_with(0, slot, input, &mut None, &mut false);
+            g.drive_with(Some(0), slot, input, &mut None, &mut false);
             g.world.step(DT).unwrap();
         }
         let before = speed(&g) * 3.6;
@@ -8991,7 +9251,7 @@ mod tests {
         input.f = 0.0;
         let mut rpm = 0.0;
         for i in 0..180 {
-            g.drive_with(0, slot, input, &mut None, &mut false);
+            g.drive_with(Some(0), slot, input, &mut None, &mut false);
             g.world.step(DT).unwrap();
             if i == 60 {
                 if let Ride::Car(id) = g.vehs[slot].built.vehicle {
@@ -9048,7 +9308,7 @@ mod tests {
             None,
         )
         .unwrap();
-        g.enter_vehicle(0, slot).expect("on");
+        g.enter_running(0, slot).expect("on");
         g.players[0].mode = Mode::Drive { veh: slot };
         let mut out = Vec::new();
         let mut most = 0.0f32;
@@ -10247,7 +10507,7 @@ mod tests {
             None,
         )
         .unwrap();
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         g.players[0].mode = Mode::Drive { veh: slot };
         for _ in 0..20 {
             g.step();
@@ -10274,7 +10534,7 @@ mod tests {
                     let at = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0 + Vec3::X * 2.0;
                     g.players[0].character = g.make_character(at);
                 }
-                g.enter_vehicle(0, slot).expect("back in");
+                g.enter_running(0, slot).expect("back in");
                 g.players[0].mode = Mode::Drive { veh: slot };
             }
         }
@@ -10569,7 +10829,7 @@ mod tests {
             None,
         )
         .unwrap();
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         g.players[0].mode = Mode::Drive { veh: slot };
         // stood still long enough for a sheet to be made
         for t in 0..vehicle::SHEET_LATEST + 60 {
@@ -10631,7 +10891,7 @@ mod tests {
                     let at = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0 + Vec3::X * 2.0;
                     g.players[0].character = g.make_character(at);
                 }
-                g.enter_vehicle(0, slot).expect("back in");
+                g.enter_running(0, slot).expect("back in");
                 g.players[0].mode = Mode::Drive { veh: slot };
             }
         }
@@ -11452,7 +11712,7 @@ mod tests {
         let heading = way.x.atan2(way.z).to_degrees();
         g.spawn_vehicle(model, file, group, start, heading, false, None)
             .unwrap();
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         g.players[0].mode = Mode::Drive { veh: slot };
         for _ in 0..20 {
             g.step();
@@ -11817,7 +12077,7 @@ mod tests {
             None,
         )
         .unwrap();
-        g.enter_vehicle(0, slot).expect("on");
+        g.enter_running(0, slot).expect("on");
         g.players[0].mode = Mode::Drive { veh: slot };
         let speed = |g: &Game| {
             Vec3::from(
@@ -11949,7 +12209,7 @@ mod tests {
         g.despawn_vehicle(slot);
         g.spawn_vehicle(model, file, group, base - Vec3::Z * 250.0, 0.0, false, None)
             .unwrap();
-        g.enter_vehicle(0, slot).expect("on");
+        g.enter_running(0, slot).expect("on");
         g.players[0].mode = Mode::Drive { veh: slot };
         let z = |g: &Game| pose(&g.world, g.vehs[slot].built.chassis).unwrap().0.z;
         let mut after = None;
@@ -12388,7 +12648,7 @@ mod tests {
             p.detach(&mut g.world);
         }
         g.vehs[slot].engine = 0.2;
-        g.enter_vehicle(0, slot).unwrap();
+        g.enter_running(0, slot).unwrap();
         let lost = |g: &Game| {
             g.vehs[slot]
                 .built
@@ -12443,6 +12703,8 @@ mod tests {
         }
         g.players[0].input.act += 1;
         g.step();
+        // (its engine started, D-96)
+        g.start_up(0);
         assert!(g.players[0].mode == Mode::Beam { car: 0 }, "in the v3 jeep");
         let start = g.beams[0].body.frame().0;
         g.players[0].input.f = 1.0;
@@ -12463,8 +12725,8 @@ mod tests {
             g.step();
         }
         g.players[0].input.f = 0.0;
-        g.players[0].input.act += 1;
-        g.step();
+        // (the engine off, then out by the door, D-96)
+        g.out_by_door(0);
         println!(
             "V3 JEEP: 2 s of throttle took it {went:.1} m, to {:.0} km/h at most; out: {:?}; bent {:.3} m",
             fastest * 3.6,
@@ -12506,6 +12768,8 @@ mod tests {
         }
         g.players[0].input.act += 1;
         g.step();
+        // (its engine started, D-96)
+        g.start_up(0);
         assert!(g.players[0].mode == Mode::Beam { car: c }, "in the v4 jeep");
         assert_eq!(g.beams[c].body.gear, 1, "in first as you get in");
         let start = g.beams[c].body.frame().0;
@@ -12525,15 +12789,15 @@ mod tests {
             g.step();
         }
         g.players[0].input.f = 0.0;
-        g.players[0].input.act += 1;
-        g.step();
+        // (the engine off, then out by the door, D-96)
+        g.out_by_door(0);
         assert!(g.players[0].mode == Mode::Walk, "out of it");
         // into the yard's wall at 50 km/h, you in it
         let w = lot.wall;
         let run = Vec3::new(w[0] - 6.0, 0.0, (w[1] + w[3]) / 2.0);
         let floor = g.floor_at(run.x, run.z, 2.0);
         g.reset_beam(c, run.with_y(floor + 0.02), std::f32::consts::FRAC_PI_2);
-        g.enter_beam(0, c);
+        g.enter_beam_running(0, c);
         let nose = |b: &gmat::beam::BeamBody| {
             let i = |n: &str| b.names[n] as usize;
             let pts = b.local_points();
@@ -12557,7 +12821,7 @@ mod tests {
         let killed = matches!(g.players[0].mode, Mode::Dead { .. });
         if killed {
             g.respawn(0);
-            g.enter_beam(0, c);
+            g.enter_beam_running(0, c);
         }
         for _ in 0..180 {
             g.players[0].input.f = if g.beams[c].body.forward_speed().abs() > 0.3 {
@@ -12582,8 +12846,8 @@ mod tests {
         for _ in 0..60 {
             g.step();
         }
-        g.players[0].input.act += 1;
-        g.step();
+        // (the engine off, then out by the door, D-96)
+        g.out_by_door(0);
         println!(
             "V4 JEEP: 2 s of W took it {went:.1} m, to {:.0} km/h at most; into the crash yard's wall at 50 km/h, you in it: the nose {crushed:.2} m shorter, bent {bent:.2} m, {torn} beams torn, its engine at {:.0}%, rolling {rolling:.1} km/h 2.5 s after, its driver killed {killed}; stopped with S, two paddles down (gear {gear}) and 3 s of W backed it {backed:.1} m; out: {:?}",
             fastest * 3.6,
@@ -12723,7 +12987,7 @@ mod tests {
             panic!("bay 0 is a jeep's");
         };
         let old = g.vehs[s].built.chassis;
-        g.enter_vehicle(0, s).unwrap();
+        g.enter_running(0, s).unwrap();
         g.players[0].input.f = 1.0;
         for _ in 0..120 {
             g.step();
@@ -12735,8 +12999,8 @@ mod tests {
         let away = (g.body_at(old) - Vec3::from(lot.bays[0].at))
             .with_y(0.0)
             .length();
-        g.players[0].input.act += 1;
-        g.step();
+        // (the engine off, then out by the door, D-96)
+        g.out_by_door(0);
         assert!(g.players[0].mode == Mode::Walk);
         let b0 = &lot.bays[0];
         let toward = if b0.heading == 0.0 { 1.0 } else { -1.0 };
@@ -12763,7 +13027,7 @@ mod tests {
         let Some(lot::LotCar::Beam(c2)) = g.lot[3] else {
             panic!("bay 3 is the v4 jeep's");
         };
-        g.enter_beam(0, c2);
+        g.enter_beam_running(0, c2);
         let b3 = &lot.bays[3];
         let toward = if b3.heading == 0.0 { 1.0 } else { -1.0 };
         place(&mut g, 1, Vec3::from(b3.spot) + Vec3::Z * toward * 0.6);
@@ -13266,8 +13530,8 @@ mod tests {
         let before: Vec<Vec<Vec3>> = (0..2).map(|c| g.beams[c].body.local_points()).collect();
         let torn0: Vec<u32> = (0..2).map(|c| g.beams[c].body.broken).collect();
         let from: Vec<Vec3> = (0..2).map(|c| g.beams[c].body.frame().0).collect();
-        g.enter_beam(0, 0);
-        g.enter_beam(1, 1);
+        g.enter_beam_running(0, 0);
+        g.enter_beam_running(1, 1);
         for k in 0..2 {
             g.players[k].input.f = 1.0;
         }
@@ -13376,6 +13640,8 @@ mod tests {
         }
         g.players[1].input.act += 1;
         g.step();
+        // (its engine started, D-96)
+        g.start_up(1);
         assert!(g.players[1].mode == Mode::Beam { car: 0 }, "in the v3 jeep");
         let (p, r) = g.beams[0].body.frame();
         put(&mut g, 0, p + r * Vec3::new(0.0, 0.0, 5.0));
@@ -13493,7 +13759,7 @@ mod tests {
         for _ in 0..30 {
             g.step();
         }
-        g.enter_vehicle(0, slot).unwrap();
+        g.enter_running(0, slot).unwrap();
         g.players[0].input.hb = true;
         let mut said = Vec::new();
         for _ in 0..400 {
@@ -13733,7 +13999,7 @@ mod tests {
             None,
         )
         .unwrap();
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         g.players[0].mode = Mode::Drive { veh: slot };
         for _ in 0..20 {
             g.step();
@@ -13938,7 +14204,7 @@ mod tests {
             None,
         )
         .unwrap();
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         g.players[0].mode = Mode::Drive { veh: slot };
         let v = &g.vehs[slot];
         let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
@@ -14074,11 +14340,11 @@ mod tests {
         }
         let read: Box<dyn Fn(&Game) -> (f32, f32)> =
             if let Some(c) = g.beams.iter().position(|b| b.model == model) {
-                g.enter_beam(0, c);
+                g.enter_beam_running(0, c);
                 Box::new(move |g: &Game| (g.beams[c].body.forward_speed(), g.beams[c].body.rpm))
             } else {
                 let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
-                g.enter_vehicle(0, slot).expect("in it");
+                g.enter_running(0, slot).expect("in it");
                 let slot = match g.players[0].mode {
                     Mode::Drive { veh } => veh,
                     _ => panic!("not driving"),
@@ -14160,7 +14426,7 @@ mod tests {
             .iter()
             .position(|v| v.model == "jeep")
             .expect("a jeep");
-        g.enter_vehicle(0, slot).expect("in the jeep");
+        g.enter_running(0, slot).expect("in the jeep");
         g.players[0].mode = Mode::Drive { veh: slot };
         g.players[0].input.ups = 2;
         g.step();
@@ -14234,7 +14500,7 @@ mod tests {
             (nose.x.atan2(nose.z), slip)
         };
         if let Some(c) = g.beams.iter().position(|b| b.model == model) {
-            g.enter_beam(0, c);
+            g.enter_beam_running(0, c);
             for _ in 0..30 {
                 g.step();
             }
@@ -14261,7 +14527,7 @@ mod tests {
             (g, Box::new(read))
         } else {
             let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
-            g.enter_vehicle(0, slot).expect("in it");
+            g.enter_running(0, slot).expect("in it");
             let slot = match g.players[0].mode {
                 Mode::Drive { veh } => veh,
                 _ => panic!("not driving"),
@@ -14696,8 +14962,8 @@ mod tests {
             g.step();
         }
         let slot = g.vehs.iter().position(|v| v.model == "sedan").expect("one");
-        g.enter_vehicle(0, slot).expect("in the sedan");
-        g.enter_beam(1, c);
+        g.enter_running(0, slot).expect("in the sedan");
+        g.enter_beam_running(1, c);
         assert!(g.players[1].mode == Mode::Beam { car: c }, "in the v4 jeep");
         let slot = match g.players[0].mode {
             Mode::Drive { veh } => veh,
@@ -15268,7 +15534,7 @@ mod tests {
             .iter()
             .position(|v| v.model == "sedan")
             .expect("a sedan");
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         g.players[0].mode = Mode::Drive { veh: slot };
         g.step();
         let seat = pose(&g.world, g.vehs[slot].seat.as_ref().unwrap().body)
@@ -15287,7 +15553,7 @@ mod tests {
             .expect("a bike");
         g.exit_vehicle(0);
         g.step();
-        g.enter_vehicle(0, bike).expect("on");
+        g.enter_running(0, bike).expect("on");
         g.players[0].mode = Mode::Drive { veh: bike };
         g.step();
         assert!(g.players[0].stride.pose.is_none(), "not drawn on the bike");
@@ -15447,7 +15713,8 @@ mod tests {
         let crates: Vec<Vec3> = g
             .objs
             .iter()
-            .filter(|o| o.alive && o.mat == "wood")
+            // (crates: not the benches, trees and awnings, wood too, D-102)
+            .filter(|o| o.alive && o.mat == "wood" && o.parts[0].colour["s"] == "crate")
             .filter_map(|o| pose(&g.world, o.body?).map(|p| p.0))
             // (the town's: not the freight yard's pallets in their racks, D-54)
             .filter(|p| p.x.abs() < g.city.half && p.z.abs() < g.city.half)
@@ -15570,7 +15837,7 @@ mod tests {
             .iter()
             .position(|v| v.model == "jeep")
             .expect("a jeep");
-        g.enter_vehicle(0, slot).expect("in the jeep");
+        g.enter_running(0, slot).expect("in the jeep");
         let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).expect("a chassis");
         let fwd = (r * Vec3::Z).with_y(0.0).normalize();
         // (4.5 m ahead: the other jeep is parked 8 m on, and a zombie pinned against it is
@@ -15777,7 +16044,8 @@ mod tests {
 
     /// D-63: a runner made 20 m in front of you walks, charges inside `RUN_NEAR` and takes hold
     /// of you sooner than the same zombie walking; it snarls once, starting to run; the stuck
-    /// rule says nothing of it. D-92: on the faster run it runs well over 2 m/s (2.67 measured).
+    /// rule says nothing of it. D-92: on the faster run it runs well over 2 m/s (2.83 measured on
+    /// the 1.75 rung's run).
     #[test]
     fn a_runner_charges_and_reaches_you_first() {
         let walker = charge(0, false, 20.0, 0.0, RUN_NEAR, 40.0);
@@ -15800,7 +16068,7 @@ mod tests {
         };
         assert!(r < w, "the runner first: {r:.1} s against {w:.1} s");
         assert!(
-            runner.running > 2.3,
+            runner.running > 2.5,
             "the faster run: {:.2} m/s",
             runner.running
         );
@@ -16688,7 +16956,7 @@ mod tests {
         }
         let worn = g.beam_worn(c);
         // (someone in it)
-        g.enter_beam(0, c);
+        g.enter_beam_running(0, c);
         let (mut fixing, mut fixed) = (0, 0);
         for _ in 0..900 {
             g.events.clear();

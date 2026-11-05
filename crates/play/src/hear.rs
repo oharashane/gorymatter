@@ -4,8 +4,9 @@
 //!
 //! - **Sounds.** Every event the server sends that is a sound has a reach (`reach_of`, the world's
 //!   settings, D-75): a shot by its gun, a crash by how hard it was, a blast, a body coming apart,
-//!   a knock. A running engine is heard every `ENGINE_EVERY` ticks, from its idle's reach to its
-//!   redline's with its revs; an electric motor `ELECTRIC` as far.
+//!   a knock. A running engine (D-96: left running with nobody in it too) is heard every
+//!   `ENGINE_EVERY` ticks, from its idle's reach to its redline's with its revs; an electric motor
+//!   `ELECTRIC` as far.
 //! - **Who hears.** A zombie, smart or dumb, with nobody in its reach (D-24's aggro, or a risen
 //!   one's hunt) within a sound's reach of it. With the town's solid structure between the sound
 //!   and its head, only within `hear_walls` of the reach: walls muffle.
@@ -55,6 +56,7 @@ const SAME_PLACE: f32 = 4.0;
 
 /// A sound this tick: where, how far it carries, what it was.
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct Noise {
     pub(crate) at: Vec3,
     pub(crate) reach: f32,
@@ -111,11 +113,10 @@ impl Game {
                 (s(K::HearCrash) * k, "crash")
             }
             "boom" | "blown" | "erase_blast" => (s(K::HearBlast), "blast"),
-            "gib" | "splat" => (s(K::HearGore), "gore"),
+            "gib" | "splat" | "instagib" => (s(K::HearGore), "gore"),
             "hit" if more["m"].as_str() != Some("flesh") => (s(K::HearKnock), "knock"),
-            "tear" | "skid" | "land" | "crunch" | "post_down" | "snap" | "grind" => {
-                (s(K::HearKnock), "knock")
-            }
+            "tear" | "skid" | "land" | "crunch" | "post_down" | "snap" | "grind" | "knock"
+            | "pane" | "engine" => (s(K::HearKnock), "knock"),
             _ => return None,
         };
         (r.0 > 0.0).then_some(r)
@@ -128,7 +129,8 @@ impl Game {
         }
     }
 
-    /// Every running engine's sound by its revs (a driven car's, D-27's revs; a beam car's own).
+    /// Every running engine's sound by its revs (D-96's engines on and off, a driver in or not; a car's
+    /// revs as its dial reads them, a beam car's its own).
     fn engines(&mut self) {
         let (idle, top) = (
             self.settings.get(settings::K::HearIdle),
@@ -137,7 +139,7 @@ impl Game {
         let reach = |share: f32| idle + (top - idle).max(0.0) * share.clamp(0.0, 1.0);
         let mut out = Vec::new();
         for v in &self.vehs {
-            if v.driver.is_none() || v.engine <= 0.0 {
+            if !v.ign.running() || v.engine <= 0.0 {
                 continue;
             }
             let Some((at, _)) = pose(&self.world, v.built.chassis) else {
@@ -157,7 +159,7 @@ impl Game {
             });
         }
         for c in &self.beams {
-            if c.driver.is_none() {
+            if !c.ign.running() {
                 continue;
             }
             let d = &c.body.drive;

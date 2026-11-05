@@ -35,6 +35,9 @@ pub(crate) struct Tyres {
     /// Each press: the flesh's body, how hard the tyre bore down on it (N, the downward part
     /// of its press), and the vehicle's driver.
     pub loads: Vec<(BodyId, f32, Option<u32>)>,
+    /// Whose tyre each press was, as the page numbers them (a Jolt vehicle's slot, then the
+    /// beam cars after them) and which wheel: blood on it and its tracks (D-97).
+    pub wheels: Vec<(usize, usize)>,
     shapes: HashMap<(u32, u32), Shape>,
     /// The Jolt vehicles' slots and the beam cars with flesh within `VEHICLE_NEAR` m this
     /// tick: only theirs are asked (most stand nowhere near any).
@@ -73,6 +76,7 @@ impl Game {
     /// Every tyre's press on the flesh it overlaps, before the cars and the world step.
     pub(crate) fn tyres_on_flesh(&mut self) {
         self.tyres.loads.clear();
+        self.tyres.wheels.clear();
         self.tyres.near_vehs.clear();
         self.tyres.near_beams.clear();
         // flesh's bodies, each by one part it still has: none is 3 m from another of its parts
@@ -217,6 +221,8 @@ impl Game {
                     let _ = b.add_impulse_at_point((-n * push).into(), v3(at));
                 }
                 self.tyres.loads.push((h.body, f * n.y.max(0.0), t.driver));
+                let veh = t.jolt.or(t.beam.map(|c| self.vehs.len() + c)).unwrap_or(0);
+                self.tyres.wheels.push((veh, t.wheel));
             }
         }
     }
@@ -267,8 +273,8 @@ impl Game {
             if zb.gibbed || zb.brain.is_none() {
                 continue;
             }
-            let mut best: Option<(usize, f32, Option<u32>)> = None;
-            for &(b, n, by) in &self.tyres.loads {
+            let mut best: Option<(usize, f32, Option<u32>, Option<(usize, usize)>)> = None;
+            for (k, &(b, n, by)) in self.tyres.loads.iter().enumerate() {
                 if n <= CRUSH || best.is_some_and(|x| n <= x.1) {
                     continue;
                 }
@@ -276,14 +282,14 @@ impl Game {
                     .iter()
                     .find(|&&p| zb.body.parts[p] == b && !zb.body.spec.parts[p].cut)
                 {
-                    best = Some((p, n, by));
+                    best = Some((p, n, by, self.tyres.wheels.get(k).copied()));
                 }
             }
             if let Some(b) = best {
                 crushed.push((z, b));
             }
         }
-        for (z, (part, n, by)) in crushed {
+        for (z, (part, n, by, wheel)) in crushed {
             let Some((at, _)) = pose(&self.world, self.zombies[z].body.parts[part]) else {
                 continue;
             };
@@ -292,8 +298,16 @@ impl Game {
                 "play: a zombie was crushed under a tyre, its {} ({n:.0} N)",
                 h::PARTS[part].name
             );
+            // (whose tyre, for the blood on it and its tracks, D-97)
+            let tyre = |e: &mut Value| {
+                if let Some((veh, w)) = wheel {
+                    e["veh"] = json!(veh);
+                    e["wheel"] = json!(w);
+                }
+            };
             if part == h::HEAD {
-                let e = self.cut_news(&self.zombies[z].body, part, at, Vec3::NEG_Y, by);
+                let mut e = self.cut_news(&self.zombies[z].body, part, at, Vec3::NEG_Y, by);
+                tyre(&mut e);
                 self.event("cut", at, e);
                 if let Err(e) = self.cut_zombie(z, part) {
                     eprintln!("play: a head crushed: {e}");
@@ -308,6 +322,7 @@ impl Game {
                 if let Some(by) = by {
                     e["by"] = json!(by);
                 }
+                tyre(&mut e);
                 self.event("crush", at, e);
             }
             self.tally_zombie(z, was, "zombies_car", by);
@@ -335,6 +350,10 @@ struct Sides {
 #[derive(Default)]
 pub(crate) struct FleshContacts {
     sides: std::sync::RwLock<Sides>,
+    /// Pairs that pass through each other (D-102): a thing still held where it was made and
+    /// what it stood in or against then (the wall it hangs on, the building corner a signal's
+    /// pole stood in, the ground). The weld holds it; once it gives, the pair meets again.
+    apart: std::sync::RwLock<HashSet<(BodyId, BodyId)>>,
 }
 
 /// The scale is off with `ROADKILL_HULL=0` (a comparison).
@@ -358,7 +377,34 @@ impl FleshContacts {
     }
 }
 
+impl FleshContacts {
+    /// `a` and `b` pass through each other until `release` (D-102).
+    pub(crate) fn keep_apart(&self, a: BodyId, b: BodyId) {
+        if let Ok(mut p) = self.apart.write() {
+            p.insert((a, b));
+        }
+    }
+
+    /// Everything kept apart from `a` meets it again (D-102).
+    pub(crate) fn release(&self, a: BodyId) {
+        if let Ok(mut p) = self.apart.write() {
+            p.retain(|&(x, y)| x != a && y != a);
+        }
+    }
+}
+
 impl oxijolt::ContactListener for FleshContacts {
+    fn contact_validate(&self, c: &oxijolt::ContactCandidate) -> oxijolt::ValidateResult {
+        let apart = self.apart.read().is_ok_and(|p| {
+            !p.is_empty() && (p.contains(&(c.body1, c.body2)) || p.contains(&(c.body2, c.body1)))
+        });
+        if apart {
+            oxijolt::ValidateResult::RejectAllContactsForThisBodyPair
+        } else {
+            oxijolt::ValidateResult::AcceptAllContactsForThisBodyPair
+        }
+    }
+
     fn contact_added(&self, m: &oxijolt::ContactManifold, s: &mut oxijolt::ContactSettings) {
         self.scale(m, s);
     }

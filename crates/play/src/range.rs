@@ -54,7 +54,7 @@ const MOVER_FORCE: f32 = 600.0;
 const MIDDLE: Vec3 = Vec3::new(195.0, 0.0, 80.0);
 const AWAKE: f32 = 180.0;
 /// How near your middle a lane's board's foot must be for E to clear it, m.
-const BOARD_REACH: f32 = 2.6;
+pub(crate) const BOARD_REACH: f32 = 2.6;
 /// The hits a lane's group is measured over.
 const GROUP: usize = 5;
 
@@ -185,7 +185,7 @@ impl Game {
         // its solid parts, static, as the city's are (its boxes; its berms' hulls), made after
         // everything else so the town's bodies are made as they were
         let mut solids = Vec::new();
-        // (before the alleys' garages, D-100)
+        // (its parts lie before the alleys' walls, the town's last, D-100)
         let end = self.city.parts.len() - self.city.alley_parts;
         for p in &self.city.parts[end - self.city.range_parts..end] {
             match p {

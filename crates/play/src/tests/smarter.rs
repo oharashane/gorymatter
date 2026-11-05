@@ -794,9 +794,10 @@ fn a_rifle_shot_draws_a_zombie_from_beyond_its_reach() {
     }
 }
 
-/// A sedan with an engine running at `AT` + 0 (the player in it, idling: the zombie's aggro set to
-/// 10 m so it can only hear it), a zombie `r` m off; or a sedan sent into a wall at `kmh` with
-/// nobody near; 60 s.
+/// A sedan left idling (its engine started, its driver out and gone 250 m off, D-96), a zombie
+/// `r` m from it; or the player sent in a sedan at `kmh`, its engine off and out of gear, into a
+/// wall 20 m ahead, a zombie `r` m off (beyond its reach of the player); 60 s. `near` is when it
+/// came within 4 m of the car, `reach` within the player's aggro.
 fn engine_or_crash(tune: crate::smart::Tune, r: f32, crash: Option<f32>, smart: bool) -> Drawn {
     let mut g = quiet();
     let car_at = AT + Vec3::new(0.0, 0.0, 40.0);
@@ -813,41 +814,70 @@ fn engine_or_crash(tune: crate::smart::Tune, r: f32, crash: Option<f32>, smart: 
     if smart {
         g.zombies[z].wits = crate::smart::Wits::smart();
     }
+    put(&mut g, car_at + Vec3::new(-2.0, 0.0, 0.0));
     match crash {
         None => {
-            g.settings.v.0[settings::K::Aggro as usize] = 10.0;
-            put(&mut g, car_at + Vec3::new(-2.0, 0.0, 0.0));
-            g.enter_vehicle(0, slot).expect("in the car");
-        }
-        Some(kmh) => {
-            // (the player far off; a wall 2 m thick 12 m ahead of the car, which is sent at it)
-            put(&mut g, AT + Vec3::new(-250.0, 0.0, 0.0));
-            crate::tests::smart::block(
-                &mut g,
-                car_at + Vec3::new(0.0, 1.5, 14.0),
-                Vec3::new(4.0, 1.5, 1.0),
-            );
+            g.enter_running(0, slot).expect("in, its engine running");
             for _ in 0..30 {
                 g.step();
             }
-            if let Ok(mut b) = g.world.body_mut(chassis) {
-                let _ = b.set_linear_velocity((Vec3::Z * kmh / 3.6).into());
+            g.quit_vehicle(0);
+            g.step();
+            put(&mut g, AT + Vec3::new(-250.0, 0.0, 0.0));
+        }
+        Some(kmh) => {
+            crate::tests::smart::block(
+                &mut g,
+                car_at + Vec3::new(0.0, 1.5, 22.0),
+                Vec3::new(4.0, 1.5, 1.0),
+            );
+            g.enter_vehicle(0, slot).expect("in");
+            g.set_gear(slot, 0);
+            for _ in 0..20 {
+                g.step();
+            }
+            // (sent off at the speed, and again a quarter second later once its wheels spin up,
+            // as the spider's crash tests send a car)
+            let v = Vec3::Z * kmh / 3.6;
+            for again in 0..2 {
+                let mut bodies: Vec<BodyId> = std::iter::once(chassis)
+                    .chain(g.vehs[slot].built.panels.iter().map(|p| p.body))
+                    .collect();
+                if let Some(s) = &g.vehs[slot].seat {
+                    bodies.push(s.body);
+                }
+                for b in bodies {
+                    if let Ok(mut b) = g.world.body_mut(b) {
+                        let _ = b.set_linear_velocity(v.into());
+                    }
+                }
+                if again == 0 {
+                    for _ in 0..15 {
+                        g.step();
+                    }
+                }
             }
         }
     }
-    let target = car_at;
-    let d0 = r;
-    let mut crashed = None;
+    let aggro = g.settings.get(settings::K::Aggro);
+    let mut crashed = false;
     for t in 0..(60.0 / DT) as u64 {
         g.step();
         let s = t as f32 * DT;
-        if crashed.is_none() {
-            if let Some(e) = g.events.iter().find(|e| e["k"] == "crash") {
-                crashed = Some(e["dv"].as_f64().unwrap_or(0.0));
-                eprintln!("CRASH at {s:.2} s: dv {:.1} m/s", crashed.unwrap());
+        for e in g.events.iter().filter(|e| e["k"] == "crash") {
+            if !crashed && e["dv"].as_f64().unwrap_or(0.0) > 3.0 {
+                crashed = true;
+                eprintln!(
+                    "CRASH {kmh:?} km/h at {s:.2} s: dv {:.1} m/s",
+                    e["dv"].as_f64().unwrap_or(0.0),
+                    kmh = crash
+                );
             }
         }
         g.events.clear();
+        if crash.is_none() && g.players[0].mode == Mode::Walk {
+            put(&mut g, AT + Vec3::new(-250.0, 0.0, 0.0));
+        }
         let Some(br) = g.zombies[z].brain.as_ref() else {
             d.died = true;
             break;
@@ -857,23 +887,31 @@ fn engine_or_crash(tune: crate::smart::Tune, r: f32, crash: Option<f32>, smart: 
             d.heard = Some(s);
         }
         let p = pelvis(&g, z);
-        let gap = (p - target).with_y(0.0).length();
-        d.nearer = d.nearer.max(d0 - gap);
+        let car = pose(&g.world, chassis).map_or(car_at, |c| c.0);
+        let gap = (p - car).with_y(0.0).length();
+        d.nearer = d.nearer.max(r - gap);
+        if crash.is_some() && d.reach.is_none() && gap < aggro {
+            d.reach = Some(s);
+        }
         if d.near.is_none() && gap < 4.0 {
             d.near = Some(s);
+        }
+        if holds(&g, z) {
+            d.took = Some(s);
+            break;
         }
     }
     d
 }
 
-/// An idling engine heard from 20 to 80 m, and a crash at 40 and 70 km/h from 60 to 180 m; dumb
+/// A car left idling heard from 20 to 80 m, and a crash at 40 and 70 km/h from 100 to 200 m; dumb
 /// and smart, before and after (`SMART2_TUNES`).
 #[test]
 #[ignore = "slow: cargo test --release smart2_hear_engines -- --ignored --nocapture"]
 fn smart2_hear_engines() {
     let names = tunes("SMART2_TUNES", "before;after");
     let idles: Vec<f32> = list("SMART2_IDLE_R", "20,35,50,80");
-    let crashes: Vec<f32> = list("SMART2_CRASH_R", "60,120,180");
+    let crashes: Vec<f32> = list("SMART2_CRASH_R", "100,150,200");
     let kmhs: Vec<f32> = list("SMART2_KMH", "40,70");
     let mut jobs = Vec::new();
     for n in &names {
