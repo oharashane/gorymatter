@@ -414,6 +414,16 @@ impl Game {
         (self.beams[car].body.engine() * 100.0).round() / 100.0
     }
 
+    /// The objects its body is drawn with, its wheels left out (for its engine's rumble on the
+    /// page, D-96): its mesh, its seats and the seat the camera rides.
+    pub(crate) fn beam_body_objs(&self, car: usize) -> Vec<usize> {
+        let c = &self.beams[car];
+        std::iter::once(c.obj)
+            .chain(c.seats.iter().map(|s| s.0))
+            .chain(std::iter::once(c.seat))
+            .collect()
+    }
+
     /// The nearest free beam car within reach of `at`, and how far.
     pub(crate) fn near_beam(&self, at: Vec3) -> Option<(usize, f32)> {
         (0..self.beams.len())

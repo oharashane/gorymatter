@@ -6674,6 +6674,54 @@ each alone on a floor of its own (the sedan for the Jolt cars, the v4 jeep for t
 - **Not yet**: a player who leaves the game while driving leaves the car as it is, running or not; the
   v4 jeep rolls on in neutral far longer than the others (a beam car's tyres have no rolling
   resistance); others' engines are heard only the nearest one.
+- **After the owner's look (2026-11-04)**: "for the dash lamp, ok as long as it's small and not
+  too bright / the bigger clue should be the sound it makes, and a visual rumble (dually, jeeps,
+  bikes should have a slight rumble when powered on)".
+  - *The lamp*, small and dim: 16 px of its cluster's 512 across (it was 26), about 9 mm on a
+    0.30 m cluster; its green at 0.38 of full (it was all of it) and its red at 0.42.
+  - *A running engine rumbles*, drawn only (the page's; nothing in the physics moves): every
+    vehicle whose engine runs, or turns on its starter, within 60 m has its body shaken as one
+    about its middle, up and down and rolled and pitched (pitch half the roll), from three sines
+    round a rate of its own that quickens with the revs; its wheels are left planted on the road.
+    The diesel's shake is most at idle and falls by 0.65 of it at the red line, the others' by
+    0.2 to 0.3; on its starter it shakes half as much in pulses of compression; it stops when the
+    engine does. Your view in it, a driver's or a passenger's, shakes with it. Measured on the
+    page (the body's shake as drawn, the most in 2 s at idle and in 0.7 s of W in neutral,
+    headless Chromium against a server of this branch):
+
+    | | at idle | revved in neutral | on its starter |
+    |---|---|---|---|
+    | dually | 1.97 mm, 0.328° (650 rpm) | 0.88 mm, 0.158° (3,289 rpm) | 0.34 mm, 0.120° |
+    | jeep v1 (the v2 the same) | 1.19 mm, 0.220° (700) | 0.68 mm, 0.098° (3,205) | 0.30 mm, 0.074° |
+    | v4 jeep (the v3 the same) | 1.19 mm, 0.213° (750) | 0.84 mm, 0.169° (4,100) | 0.32 mm, 0.081° |
+    | motorbike | 0.93 mm, 0.268° (1,000) | 0.89 mm, 0.236° (4,513) | 0.30 mm, 0.119° |
+    | sedan | 0.25 mm, 0.031° (800) | 0.21 mm, 0.028° (4,485) | 0.06 mm, 0.009° |
+    | police car | 0.24 mm, 0.032° (800) | 0.19 mm, 0.026° (5,479) | 0.11 mm, 0.013° |
+    | cyber truck | none | none | none |
+
+    Before the key and after it was turned off again each read 0. How it looks: from 2.2 m out
+    from the dually's middle, beside it, six frames 40 ms apart differ only along its body's
+    edges against the street behind, lines a pixel wide (1280 by 720); from a seat the world past
+    the windscreen trembles while the dash shakes with you.
+  - *The sound is the main clue*: the engine of another vehicle running within 35 m is now heard
+    as your own is, with its lope and, the dually's, its diesel clatter, so each model idles as
+    itself where it stands; your own engine as before; the starter, its catch, a stall and the key
+    as above.
+  - In neutral the cyber truck's motor is no longer asked for anything: W there spun it up to
+    10,300 rpm with nothing to turn (its revs in neutral now read 0).
+- **The cyber truck switched off** (the owner: "the cybertruck should be restartable after
+  switching it off, but if you mean battery dead, then sure, keep it off"): as built, switched
+  off with any charge left it starts again; flat it does not.
+- **A flat cyber truck's gauge blinks** (the owner: "for the dead cyber truck, let's give the
+  battery meter a red blink"): flat, its battery gauge on the dash shows a dim red sliver half of
+  every second. Its byte (D-74) now reads 0 only when nothing is left (anything left reads 1% or
+  more), so the gauge blinks when and only when it will not start. In the lot's truck, emptied as
+  you get in and driven off its post, out and in again: 0%, E turned it over and it stood stalled,
+  and the gauge blinked (on, then off 0.37 s later).
+- **Merged with master** (96a0a05: D-89, D-92, D-94, D-95, D-99): an erased vehicle (D-95) comes
+  back made new, parked and off; D-95's eraser test leaves the sedan running before it is erased
+  and it came back parked and off. Play's then: 307 passed, 82 ignored, none failed; with the lamp, the rumble, the blink and
+  the cyber truck's neutral above: 307 passed, 82 ignored, none failed; the wiki's 6 passed.
 
 ## D-99 — The mouse's side buttons do nothing; a back lands in the game (2026-11-04)
 

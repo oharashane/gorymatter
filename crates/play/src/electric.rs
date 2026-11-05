@@ -97,7 +97,12 @@ impl Game {
         } else {
             1.0
         };
-        let forward = if held { 0.0 } else { gas * v.engine * slow };
+        // (in neutral the motor is not asked for anything: it does not spin up on its own)
+        let forward = if held || gear == 0 {
+            0.0
+        } else {
+            gas * v.engine * slow
+        };
         // its battery (D-74): low, the motor limps
         let forward = battery::throttle(&v.file, &v.battery, forward, motor);
         // off the gas, the motor's regeneration: the brakes' share that slows it by `REGEN`;

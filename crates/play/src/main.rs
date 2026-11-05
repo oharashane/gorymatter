@@ -4386,11 +4386,13 @@ impl Game {
                         .any(|p| p.id == "lightbar" && p.weld.is_some());
                 json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
                        "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
-                       "burning": v.burning, "run": v.ign.code()})
+                       "burning": v.burning, "run": v.ign.code(),
+                       "body": v.objs.iter().filter(|&&o| self.objs[o].wheel.is_none()).collect::<Vec<_>>()})
             })
             .chain((0..self.beams.len()).map(|c| {
                 json!({"model": self.beams[c].model, "chassis": self.beams[c].obj,
-                       "engine": self.beam_engine(c), "run": self.beams[c].ign.code()})
+                       "engine": self.beam_engine(c), "run": self.beams[c].ign.code(),
+                       "body": self.beam_body_objs(c)})
             }))
             .collect();
         // The zombies' part meshes, low-poly, flat-shaded: positions, colours (0 to 1), faces.
@@ -7942,11 +7944,13 @@ impl Game {
                         .any(|p| p.id == "lightbar" && p.weld.is_some());
                 json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
                        "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
-                       "burning": v.burning, "run": v.ign.code()})
+                       "burning": v.burning, "run": v.ign.code(),
+                       "body": v.objs.iter().filter(|&&o| self.objs[o].wheel.is_none()).collect::<Vec<_>>()})
             })
             .chain((0..self.beams.len()).map(|c| {
                 json!({"model": self.beams[c].model, "chassis": self.beams[c].obj,
-                       "engine": self.beam_engine(c), "run": self.beams[c].ign.code()})
+                       "engine": self.beam_engine(c), "run": self.beams[c].ign.code(),
+                       "body": self.beam_body_objs(c)})
             }))
             .collect();
         Some(
