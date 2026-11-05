@@ -5572,6 +5572,233 @@ comical is good". Built in `crates/play/src/gore.rs` and the page; measured in p
 - **Not yet**: chunks as bodies on the server; blood on a zombie's own stump end (its spurts
   only); a body run over by a car (a dead player's) losing limbs; the blood tint is a whole part.
 
+## D-89 — Smart zombies: a quarter of the horde find a way round, learn from the falls they see, and push at what blocks them; climbing measured, not trained (2026-11-04)
+
+The owner: "let's improve the zombies individually first, i think we're need to make some smarter,
+some zombies that are dumb and trip over obvious stuff is funny, but to keep a challenge other
+zombies should see that and find new routes, perhaps climb, probe weaknesses, etc". The plan he
+agreed: each zombie born smart or dumb, the share a world setting starting at one in four; routes
+from a map of the town and the things that move; learning by watching, only from what it saw
+itself; probing what blocks it; and climbing measured and costed for him to decide, not trained.
+
+- **Smart or dumb** (`play::smart`, a zombie's `Wits`). Each zombie made is drawn smart at the
+  world's smart_share (Horde; 0 to 1, a quarter to start; for zombies made after a change), from a
+  stream of the seed's own, so every other draw is as it was. A dumb one is the zombie as it was,
+  straight at whoever it is after. `PLAY_HORDE`'s `~` makes a listed one smart, for a scene. Of
+  1,000 drawn at a quarter, 252 were smart. Nothing on the page marks a smart one: only what it
+  does.
+- **The map** (`Nav`): the town's static layer as the physics world has it (buildings, walls,
+  kerbs, the hospital, the wrecks), half-metre cells in tiles of 8 m, looked at only where a smart
+  one needs it, at most 128 cells a tick: a ray down each cell's middle finds its floor, and the
+  body's column over it must be clear of anything solid. A step between cells over 0.2 m is not
+  walked and one over 0.15 m costs more (the ladder under climbing, below); cells within 1.5 m of
+  a wall cost more, so routes keep off walls (a walker 0.75 m off a wall fell beside it three
+  times, its arms swinging). A ray cost 11 µs and a column 5 µs in the town under load.
+- **Routes**: A* in a window of up to 160 m about the zombie and its target, its guess of the
+  way left at twice the cheapest cell, at most two plans and 12,000 cells a tick between them;
+  each smart one plans again every 2 s, or sooner when its target has moved 3 m; when the
+  straight way is clear it walks it as a dumb one would. The things that move are seen as each
+  plan is made, by their bounds (`movable_bounds_in`, and `body_bounds`, read-only queries added
+  to the vendored oxijolt): cars, crates, barrels, a lamp's post by its foot, each cell of them
+  costing 30 cells' walk, so a way round is taken unless it is much longer. The hospital's refuge
+  is routed round as well (its own steering stays authoritative there, D-86). A route is pulled
+  straight where the grid sees from one point to another, and kept while it is clear unless a new
+  one is a fifth shorter: from the middle of a wall the two ways round cost alike, and a zombie
+  that swapped between them turned about, again and again, and fell. It is followed from its
+  nearest point toward a point 1.5 m on: steered at each waypoint in turn, a walker that passed
+  one 1.3 m wide turned back for it, looped, and walked into the wall.
+- **Turning.** The wish turns at 3 rad/s at most, and setting off (after a look, or up again
+  after a fall) it turns from the way its chest faces: told at once to go 90° from it, a walker
+  swung wide into the wall it was going round. Measured round D-61's wall, 22 approaches each:
+
+  | the wish turns | took hold | s to take hold (mean) | died stuck | falls a minute |
+  |---|---|---|---|---|
+  | at 3 rad/s (ships) | 19 | 31.5 | 2 | 1.39 |
+  | at 1.5 rad/s, D-86's pace | 21 | 39.7 | 0 | 1.89 |
+  | at once | 21 | 41.3 | 1 | 2.04 |
+
+  An earlier build of the same, 22 each: 3 rad/s 22 took hold, 1.13 falls a minute; 1.5 rad/s 20,
+  1.61; at once 22, 1.33. Who took hold moves by two or three runs between builds; 3 rad/s fell
+  least both times.
+- **Watching.** A zombie that falls on its feet is seen to fall by each smart one within 30 m that
+  faces it (within 110° of the way its chest faces) with nothing of the town's solid structure
+  between its head and the faller's middle, and by itself: no telepathy. It takes in what was
+  there: the spot (cells within 1 m of its last second's way), and whatever stood proud of the
+  ground along that way, looked for every 0.1 m; a narrow thing (1.5 m across at most, 30 m long)
+  is remembered whole by its bounds, a wider one (the sidewalk a kerb lifts, a car) only where
+  it was. For 60 s each remembered cell costs as something in the way does.
+- **Probing.** When the best way to its target goes through something loose with no way round,
+  it goes to it, stands to look, and pushes at it in turn at up to four places along it 1.5 m
+  apart, nearest first, going to each by a route (walked at straight, one that fell by the end of
+  a wall came up on its far side and never got back), 3 s each, noting how far what it pushed
+  moved; the first place that gives 5 cm, or the one that gave most, is where it goes back to and
+  keeps pushing until a way opens, looking again after 20 s. Its clock stands while it is down:
+  lying there it pushes nothing. Pushed 3 s, a 10 kg crate between 200 kg ones moved 2.7 cm, the
+  heavy ones under 2 mm.
+- **The tell**: a smart one that turns off the straight way to take a route stands a moment
+  first, 1 s, its wish toward its target and then the way it chose, at most every 10 s, and before
+  it begins to probe. The idle turns nothing (wished 90° away standing, its chest stayed within
+  20° of where it faced), so it stands rather than looks about. Round the wall, 22 approaches:
+  with the look 19 took hold and 1.39 falls a minute, without it 21 and 1.62.
+- **The stuck rule** (D-61) counts a smart one standing to look as hunting, so a look never
+  starts its clock again.
+- **Measured: the walled-off zombie** (D-61's: you on the far floor, a wall 20 m across 4 m off,
+  the zombie 8 m off behind it; two walks at eleven places across, 90 s each, the stuck rule live;
+  play's `smart_walled`):
+
+  | | took hold of you | s to take hold (mean) | died stuck | s to die (mean) | falls a minute |
+  |---|---|---|---|---|---|
+  | dumb | 0 of 22 | | 19 | 55.1 | 4.15 |
+  | smart | 19 of 22 | 31.5 | 2 | 44.5 | 1.39 |
+
+  Dumb, it walks into the wall, falls, gets up there and dies; smart, it stands a moment, walks
+  round one end 1.5 to 2 m off the wall, and comes for you.
+- **Measured: the trip hazard** (a street, two fronts 12 m apart, a bar 0.15 m high and 0.3 m deep
+  across it from one front to 2.5 m short of the other: the map takes it for a kerb; you 8 m past
+  it; the smart one 11 m before it, a dumb one 4 m before it or none; two walks at seven places
+  across, 60 s; play's `smart_trip`): alone, the smart one went over the bar 14 times of 14,
+  falling there 9 times. Behind a dumb one that fell at the bar where it could see (9 runs of 14),
+  7 went round through the gap, none falling, and 2 went over it anyway and fell there 3 times
+  each; the dumb one ahead did not fall at the bar in the other 5.
+  **After D-93's merge** the suite's trip test failed: at its one place (16_15, 3 m aside) the dumb
+  one now stepped over the bar without falling. D-93 did not change tripping as such: dumb zombies
+  at a 0.15 m bar fell 11 times in 10 crossings (14 before) and at 0.2 m 16 (14). Which places trip
+  moved, as D-87's spread says a fall does. Staging the fall (`trip`'s `shove`: 150 N·s at its
+  chest as its middle passes 0.4 m beyond the bar) found a fault in what a smart one takes in.
+  It measured "proud" against the floor under where the faller walked from a second before; a
+  zombie shoved just past the bar had walked from on top of it, so the bar was level with that,
+  and only the spot was remembered. Now the ground is the lowest the looks along its way find.
+  Measured again, 14 places each: alone, as before, over the bar 14 of 14, falling there 10
+  times; behind a dumb one that fell at the bar of itself (8 of 14), 8 went round through the
+  gap and none fell there; with the fall staged (it fell at the bar at 13 of 14), 12 went round
+  and 1 went over and fell there twice. The suite's test stages the fall.
+- **Measured: probing** (you in a pen of static walls 3 m tall on three sides, 8 m across, closed
+  by a row of eight crates a metre on a side, 200 kg each but one of 10 kg at one of four places;
+  the zombie 12 m out; two walks, two places across, 90 s; play's `smart_probe`):
+
+  | | took hold of you | died stuck | falls a minute | chose a place to push at | the light crate's | the light crate moved 0.5 m or more |
+  |---|---|---|---|---|---|---|
+  | dumb | 2 of 16 (60.7 s on average) | 11 | 2.41 | | | 2 |
+  | smart | 1 of 16 (43.4 s) | 4 | 2.40 | 15 (52.8 s in on average) | 6 | 3 |
+
+  So the smart one does probe, and lives longer at it, but in 90 s it chose the light crate's
+  place in only 6 of 16 and got through once: walking along the crates and pushing it falls
+  about as often as a dumb one does, and four places took it most of a minute. With five places,
+  8 s to reach each, 4 s pushing and 0.15 m to give, it had chosen a place in 5 of 16 and the
+  light crate's in 1 (the constants are now four, 6 s, 3 s and 0.05 m).
+- **Measured: the town as a whole** (seeds 1987, 7 and 2026, its horde of six and those that climb
+  out after, its spider as the game makes it; you standing where you start, or in the shop
+  nearest it as D-61's town runs had it, put back after a bite; 180 s, the stuck rule live;
+  play's `smart_town`):
+
+  | smart | zombies made (smart) | bites at the start | bites in the shop | died stuck at the start | died stuck by the shop | falls |
+  |---|---|---|---|---|---|---|
+  | none | 79 (0) | 22 | 0 | 1 | 20 | 241 |
+  | a quarter | 68 (16) | 21 | 0 | 0 | 11 | 269 |
+  | all | 70 (70) | 22 | 0 | 0 | 12 | 268 |
+
+  Fewer die stuck (21, then 11 and 12); no more bites. Nobody reached you in the shop, smart or
+  not, and why was not looked into: the smart ones that came for you there died stuck too.
+- **Measured: the cost** (seed 1987, you standing where you start, 120 s, one run at a time on the
+  world's own job threads; the horde the town keeps, 6, and the most the setting allows, 24; this
+  machine shared, its load average 20 to 29 on 12 cores while these ran, the runs at `nice -n 19`, so
+  a step's wall time includes waiting for a CPU; the smart part's is its thread's time on the CPU):
+
+  | horde kept | smart | zombies made (smart) | step, mean ms (wall) | 99th centile | most | the process's CPU a step, ms | the smart part a tick, mean µs (CPU) | most µs |
+  |---|---|---|---|---|---|---|---|---|
+  | 6 | none | 9 (0) | 7.39 | 19.99 | 66.8 | 7.10 | 17 | 1,008 |
+  | 6 | a quarter | 9 (2) | 5.25 | 8.45 | 27.6 | 6.89 | 46 | 3,000 |
+  | 6 | all | 9 (9) | 10.77 | 60.50 | 165.8 | 7.34 | 84 | 3,687 |
+  | 24 | none | 27 (0) | 7.40 | 14.98 | 46.0 | 8.23 | 17 | 1,008 |
+  | 24 | a quarter | 26 (7) | 6.57 | 11.10 | 30.0 | 8.16 | 69 | 3,154 |
+  | 24 | all | 26 (26) | 6.08 | 9.79 | 26.7 | 8.19 | 135 | 4,089 |
+
+  So the smart part costs a tenth of a millisecond a tick on average with every zombie smart, and
+  at most about 4 ms: its work a tick is capped (128 cells of the grid, two plans and 12,000 cells
+  of search), a plan waits for the grid along its way, and the process's CPU a step is about the
+  same with none, a quarter or all smart. Before the plans waited for the grid, a plan that met a tile
+  not yet looked at gave up and was begun again by every zombie waiting, each tick (a tick took
+  85 ms, wall time); and pulled straight from every cell to its end, beside walls where no line
+  was clear, one plan took 156 ms (wall time). The wall times' spread is the machine's.
+- **Measured: up the open street** (D-87's `mix_measured`, one zombie at a time 30 m up the street
+  from you, 18 approaches; `~` makes it smart): the dumb ones walked as D-87 measured them, to the
+  number, so a dumb zombie is as it was.
+
+  | walk | took hold | s to take hold (mean) | falls a minute | down | m nearer a minute |
+  |---|---|---|---|---|---|
+  | 16_15, dumb | 13 | 29.6 | 0.88 | 17% | 35.7 |
+  | 16_15, smart | 15 | 28.4 | 0.30 | 11% | 43.4 |
+  | 104_02, dumb | 12 | 35.7 | 0.68 | 18% | 30.9 |
+  | 104_02, smart | 11 | 38.4 | 1.42 | 33% | 29.5 |
+
+  The smart 104_02 walker fell twice as often as the dumb one on the open street. A smart one
+  goes round the street's loose crates and cars and stands a moment before it does; that is the
+  likeliest cause, not traced. The 104_02 walk is the one that fell turning in the hospital's
+  doorway (D-86).
+- **Climbing (step 5): what stops them now.** Nothing was trained. A dumb city zombie 6 m before
+  something across its way (8 m across; the sedan its own length), walking to you 5 m past it,
+  40 s; two walks at five places across, ten
+  approaches each (play's `climb_measured`):
+
+  | across its way | got over | took hold of you | falls | died stuck |
+  |---|---|---|---|---|
+  | a sharp step up, 0.1 m | 10 | 10 | 3 | 0 |
+  | a sharp step up, 0.15 m (the kerb's height, no slope) | 9 | 7 | 11 | 1 |
+  | a sharp step up, 0.2 m | 7 | 5 | 12 | 1 |
+  | a sharp step up, 0.25 m | 3 | 0 | 22 | 2 |
+  | a sharp step up, 0.3 m | 3 | 2 | 19 | 1 |
+  | a sharp step up, 0.4 m | 0 | 0 | 20 | 2 |
+  | a bar 0.3 m deep, 0.1 m high | 10 | 9 | 9 | 0 |
+  | a bar, 0.15 m | 9 | 4 | 14 | 3 |
+  | a bar, 0.2 m | 9 | 5 | 14 | 1 |
+  | a bar, 0.3 m | 9 | 3 | 14 | 4 |
+  | a bar, 0.4 m | 10 | 3 | 13 | 4 |
+  | a bar, 0.5 m | 8 | 5 | 15 | 1 |
+  | a bar, 0.7 m | 1 | 0 | 29 | 0 |
+  | a block a metre deep, 0.5 m high | 0 | 0 | 26 | 2 |
+  | a block a metre deep, 1 m high | 0 | 0 | 24 | 1 |
+  | a row of loose crates a metre on a side, 30 kg | 5 | 3 | 7 | 2 |
+  | a parked sedan, broadside | 0 | 0 | 11 | 5 |
+
+  A bar up to 0.5 m they get over by falling over it; the crates the 16_15 walkers shoved aside
+  (5 of 5, up to 4.6 m), the 104_02 walkers did not (0 of 5, at most 0.56 m); the sedan moved at
+  most 3 cm and no pelvis rose over 1.04 m. So a sharp step of 0.25 m stops most, 0.4 m and a
+  block of 0.5 m every one, and a car's side every one; the map's 0.2 m step comes from here.
+- **What climbing would cost to train** (an estimate for the owner; nothing started):
+  - Stepping up 0.25 to 0.5 m (a step, a kerb with no slope, the top of a low block): the lab's
+    step climb learned the lab humanoid's 25 cm step, 20 of 20, in 56 million decisions
+    (`climb-c`, docs/learned-motion.md). For the city zombie, a round on each walk's clip with a
+    step drawn up to 0.5 m (and down again), resumed from the walk, then its kerb and hand-over
+    round again: by D-55's recipe of two-hour rounds of 16 environments on two cores, about four
+    hours of two cores a walk, eight for the two (16 core-hours), and an hour measuring on this
+    ladder.
+  - Climbing over 0.5 to 1 m (a low wall, a bonnet, a crate): hands to the top and a leg over,
+    which no skill here does yet. A capture to track (clips/ has none), the training environment
+    given a block to climb over and a reward for being past it: about a day setting up, then
+    rounds as the get-ups needed, say four two-hour rounds on two cores a walk, 16 hours of two
+    cores for the two (32 core-hours), with no promise: the hand-written climb never balanced the
+    rise (docs/climb.md).
+  - The planner is ready for either: its step limit rises to what is learned, and the brain
+    takes a climb as one more gait.
+- **Tests**: play's 275 passed, 69 ignored, none failed; the wiki's 6 passed, its check 0 problems.
+  New in play's `tests/smart.rs`: four that assert (the share as drawn, the map's walls and steps,
+  the walled-off zombie dumb and smart, the trip hazard watched and not) and the measures behind
+  this entry, ignored (`climb_measured`, `smart_walled`, `smart_trip`, `smart_probe`, `smart_town`,
+  `nav_plan_cost`, `nav_query_cost`, `nav_picture`, `demo_spots`, `idle_turns`).
+- **Seen on the page** (headless Chromium against a server of this branch, `PLAY_WALL=-41,3,10`
+  putting D-61's wall across the horde's street, `PLAY_HORDE` a dumb city zombie at the first
+  place and a smart one at the second, `PLAY_START` you 11 m past the wall; pictures every 4 s in
+  `train/runs/smart/shots/`, gitignored): the dumb one stayed behind the wall for the 90 s; the
+  smart one went round its east end and bit you (the server's log) before the 90 s were up.
+- **For the owner to feel**: whether one in four is the right share; the smart one's stand before
+  it turns off the straight way (it stands, it cannot turn its head); how wide of walls they go; a
+  smart one going round the bar a dumb one fell at; the climbing costs above, and whether to train
+  either.
+- **Not yet**: probing that gets through (above); doors and barricades (the town has no door that
+  opens; the probe is their groundwork); hordes that plan together (each plans alone, and does not
+  see other zombies as in its way); smart crawlers (a crawler steers as it did); climbing; banging
+  on car windows and reaching through broken ones, after the gore work.
+
 ## D-90 — The sword follows the mouse's path; black is the dark blade (2026-11-04)
 
 The owner, having played D-78's swing: "the light saber is too chaotic, i like the faster
@@ -5760,6 +5987,118 @@ on the scope".
 
 **Addition, same day: endless spares and a louder pump.** The owner: "spare ammo: lets say they all get infinite clips for now". The world's setting `endless_ammo` ("every gun's rounds without end", D-75's settings page) is on by default now: a reload needs no spares, and the magazines stay at seven, so you still reload. Measured in `seven_rounds_in_every_gun`: the shotgun from three took four shells and spent no spares. And: "the shotgun pump action needs a louder kerchunk otherwise the new gun sounds and animations are excellent, and i like the visible ammo a lot". The pump's every part is 1.8 times as loud (`PUMP_GAIN`), with a low thump in the gun's body at each stop. Measured with the page's offline envelope (`__envelope`), the loudest 5 ms went from 0.332 to 0.727.
 
+## D-92 — The runners run faster: the run taken up its speed ladder; the strong zombie back for variety, bigger and darker (2026-11-04)
+
+The owner, on D-87's runners: "we can keep current runners for now, but lets definitely try
+training faster ones too. strong zombie doesnt seem needed to get itself up (thats why we
+created it) but if there are other benefits, or even just for variety, then sure."
+
+- **The measure** is D-87's (`play`'s `tests/mix.rs`, `mix_measured`), every number here from
+  this run: a runner charging from 15 m on each of the city zombie's two walks in six towns (36
+  approaches each); the run the whole 30 m from the start (`MIX_NEAR=40`, three towns, 18
+  approaches); and the lab's 20 fresh 10 s episodes of each run policy (`lab policy`), fresh,
+  handed over from the town's two walks, raised from the floor by the two get-ups and across a
+  kerb. The bar is D-87's: over 36 approaches, at most 1.52 falls a minute and down 32% of the
+  time.
+- **The ladder** (`docs/learned-motion.md`): `run-city-zombie-kerb` resumed with its clip at 1.25
+  of its rate (`clips/run-city-zombie-s125.gmcl`, 2.41 m/s), an hour on two cores; at 1.5
+  (`run-city-zombie-s150.gmcl`, 2.89 m/s) from that, an hour; then the kerb and hand-over round at
+  1.5, two hours (`train/runs/runfast/`, gitignored): four hours of two cores, nice 19. The speed
+  stages kept the run's hand-overs (40% of episodes raised from the floor by the get-ups, half the
+  rest from the idle's or a town walk's stride), so each stage could be measured in the town as
+  the brain uses it; the kerbs (60% of episodes) came back in the last round.
+- **Each stage, charging from 15 m** (36 approaches a walk):
+
+  | run | walk | running m/s (s a charge) | falls a minute | down | took hold of you | s to take hold |
+  |---|---|---|---|---|---|---|
+  | before: `run-city-zombie-kerb` | 16_15 | 1.84 (8.6) | 1.40 | 28% | 27 | 27.6 |
+  | | 104_02 | 1.77 (8.3) | 0.88 | 25% | 25 | 30.9 |
+  | stage 1, 1.25, snapshot 49,500 | 16_15 | 2.25 (6.3) | 1.29 | 29% | 27 | 24.9 |
+  | | 104_02 | 2.20 (6.9) | 0.75 | 24% | 26 | 29.3 |
+  | stage 2, 1.5, snapshot 50,900 | 16_15 | 2.50 (6.1) | 1.35 | 29% | 28 | 25.6 |
+  | | 104_02 | 2.43 (6.5) | 0.87 | 25% | 26 | 30.0 |
+  | **stage 3, the kerb round, snapshot 52,400: ships** | 16_15 | 2.58 (5.5) | 1.13 | 28% | 27 | 23.1 |
+  | | 104_02 | 2.32 (6.8) | 1.45 | 30% | 26 | 34.3 |
+  | stage 3, snapshot 53,400 | 16_15 | 2.40 (6.0) | 1.61 | 33% | 27 | 27.1 |
+  | | 104_02 | 2.36 (5.9) | 0.81 | 24% | 26 | 28.1 |
+
+  Each speed stage was faster than the last and none fell past the bar, so the ladder went its
+  whole way. The kerb round won back the kerb (in the lab 20 of 20 across one, 15 after stage 2)
+  and kept about the speed; its snapshots differ in the town by more than the stages do (53,400
+  fell past the bar on 16_15, as a zombie a hundredth bigger can, D-87), so the one that ships is
+  the round's best in the lab, which is within the bar on both walks. Against stage 2's run it is
+  neither better nor worse in the town by more than that spread (below); it ships for the lab's
+  kerb (20 of 20 across one against 15).
+- **The run the whole way** (18 approaches): before, 1.49 m/s on its feet, the best approach 1.98,
+  down 57% of the time, 12 took hold, the quickest in 16.7 s; stage 1, 1.89 (2.34), 45%, 15; stage
+  2, 2.25 (2.82), 32%, 15; the kerb round's 52,400, 2.01 (2.74), 51%, 13, the quickest in 11.7 s.
+  At 1.5 m across the street something stands in its way in each town: every run fell over it
+  again and again there (26 of the 48 falls before, 40 of 48 at stage 1, 25 of 30 at stage 2, 34
+  of 51 for 52,400), and a walker treads in place. At six other places (0.75, 2.25 and 4.5 m
+  either way) the kerb round's run did better than stage 2's (down 42% of the time against 61%,
+  15 took hold against 12); over all twelve, 47% against 50%, and 28 against 27.
+- **Up the town's kerb** (play's kerb count, D-22, with a runner: `KERB_RUN`, sixteen places
+  along the road): 16 of 16 took hold on stage 2's run and on the kerb round's, 13 of 16 on the run
+  before.
+- **The lab** (20 fresh 10 s episodes): `run-city-zombie-s150-kerb` stayed up in 20, 26.62 m
+  (`run-city-zombie-kerb` 17.71 m); handed over from the walks 20 of 20, 29.23 m (17 of 20, 17.64
+  m); from the floor 19 of 20 (18); across a kerb 20 of 20, 26.36 m (20, 17.68 m).
+- **So the runners run on it** (`policies/city-zombie/brain.toml`'s `run`), charging from 15 m as
+  D-87 has them, one city zombie in ten, no setting. The run's clip is the 1.5 one inside the
+  policy (`RUN_RATE` stays 1). Play's D-63 test: from 20 m the runner took hold at 11.35 s, the
+  walker at 17.78 s, running 2.67 m/s; it now asserts the run is over 2.3 m/s.
+- **The strong zombie** (36 approaches each):
+
+  | strong zombie on | size | falls a minute | down | took hold of you |
+  |---|---|---|---|---|
+  | its own `walk-16_15-kerb` | 1 | 1.30 | 37% | 19 |
+  | its own | 1.05 | 2.00 | 39% | 19 |
+  | its own | 1.1 | 2.46 | 51% | 12 |
+  | the city zombie's `walk-104_02-r100-kerb` | 1 | 1.20 | 23% | 24 |
+  | the same | 1.04 | 0.66 | 20% | 24 |
+  | the same | 1.05 | 0.65 | 14% | 28 |
+  | the same | 1.06 | 1.20 | 24% | 25 |
+  | the same | 1.1 | 2.15 | 49% | 5 |
+
+  On its own walk it fails the bar at any size, as D-87 found, and bigger falls more. The city
+  zombie's 104_02 walk, a policy of the city zombie's body, drives its stronger muscles within the
+  bar from size 1 to 1.06. So the strong zombie is back: one of the six and an eighth of those
+  that rise (`KINDS`, as D-55 had it), on that walk (its brain's `walk`), a twentieth bigger
+  (`STRONG_SIZE`), never a runner.
+- **Told apart by its colour.** Its tint is the one past the city zombie's 96 (`STRONG_TINT`),
+  which the page draws darker all over (`TINT_STRONG`), and its glow under the lamps darkened with
+  it: a city zombie's light comes mostly through the glow, which no tint touched, so dark clothes
+  alone barely showed (the darkest a city zombie wears looked grey-green beside it). Its parts
+  are instances in the zombie batch like any other; no mesh or draw call is added, though its
+  body's meshes are in every welcome again, as before D-87.
+- **The town's average zombie**, walkers weighted as dealt as D-87 did it (the first three towns,
+  18 approaches each: the five builds 0.88, 1.38, 0.68, 1.41 and 1.07 falls a minute, down 17%,
+  25%, 18%, 23% and 29%), with runners one city zombie in ten (half on each walk, the first three
+  towns) and the strong zombie an eighth (0.85, 18% there): before, 1.11 falls a minute and down
+  22% of the time; now 1.08 and 22%. Of 72 runners 53 took hold of you (52 before); of 36 strong
+  zombies, 28.
+- **Trained** (2026-11-04, 16:46 to 20:47; `train/runs/runfast/ladder.sh` and `round3.sh`,
+  gitignored; taskset to two cores, nice 19, the trainer on the CPU): stage 1, 1,908 iterations
+  (7.8 million samples); stage 2, 1,627 (6.7 million); the kerb round, 3,489 (14.3 million).
+  Nothing is queued.
+- **Seen on the page** (headless Chromium against a server of this branch; pictures in
+  `train/runs/runfast/film` and `pics`): a runner on the run before and on this one, each
+  breaking into its run 15 m from you, the camera beside it; the recorder had it within reach
+  10.2 s after its film began on the run before and 5.8 s on this one (one film each, from about
+  23 m). The strong zombie beside a city zombie in the darkest clothes one wears, and the town's
+  first four as dealt, the strong one third.
+- **Tests**: play's 271 passed, 59 ignored, none failed; the wiki's 6 passed, its check 0 problems.
+- **Not yet.** Faster again: the next rung (the clip at 1.75 of its rate) would be an hour, then a
+  kerb round; no stage here fell past the bar for going faster, but whether the body has a faster
+  run in it is what that rung would find. The strong zombie has no walk of its own that passes, no side
+  get-up and no crawl (legless, it lies). Whether its strength shows: on the same walk and size, in
+  the same 18 approaches, it fell 0.85 times a minute and the city zombie 1.41, but that is
+  within the spread of one zombie (D-87), and nothing in the town asks for strength yet.
+- **For the owner to feel**: the runner breaking into its run (`horde-city-zombie-runner`): is it
+  fast enough now, and does it look like running; the strong zombie, darker and a twentieth taller
+  (`horde-city-zombie-strong`): does it read as its own kind at night, or want a colour rather than
+  darkness.
+
 ## D-93 — Run over, a zombie dies under a tyre's weight; loose flesh bumps a car far less; a missed gear drops into neutral and is heard; the car lot's signs are gone (2026-11-04)
 
 The owner, after playing the vehicles: "driving over/through a zombie should kill/gib it. cars
@@ -5880,6 +6219,303 @@ zombie or a thing set on its left wheels' line (the motorbike's own) or across i
   are weighed); the motorbike's narrow tyre often squeezes a crawler out from under it; a gib
   flings its pieces on ahead along the car's way, under it; standing zombies a car knocks down
   and stops short of are left alive (by the rule: no tyre on them).
+
+## D-94 — The town drawn one-sided: no two faces in one place, an underside on whatever stands on nothing (2026-11-04)
+
+The owner, from playing: "there are some visual artificats on the roof of bldgs, and the
+underside of the arch in the entry to the hospital, like two panels are in the same place? not
+sure."
+
+- **What they were.** Two faces in one plane fight for the same pixels, and the fight shows as
+  blotches that crawl as the view moves. On the roofs: each low shop row's trim, the band round
+  its top, was a box over the whole roof with its top level with the roof's, so the whole roof
+  was trim and facade at once, two colours (seed 1987: 12 rows, 8,824.2 m² of roof; seed 7: 10,
+  5,235.7 m²). Under the hospital's canopy: the slab met its fascia face to face, boxes had no
+  bottoms, and the page drew the town from both sides (`DoubleSide`), so from under it you saw
+  the inside of the slab's top and, in one plane, the fascia's face and the slab's end.
+- **The check** (play's `city::surfaces`, the test `no_two_faces_of_the_town_in_one_place`):
+  every face the page draws of the town, as `emitStatic` builds them (boxes, turned boxes, quads,
+  cylinders, cones, surfaces, the kerbs' corners), with the glow and the signs; every pair of
+  parallel faces within 9 mm of one plane that overlap where a camera can see them (a point just
+  in front of the overlap not inside a closed solid), for the nine seeds the tests build (1987,
+  7, 1, 2, 3, 42, 777, 2024, 2026). It fails on two faces facing the same way (they fight
+  whichever sides are drawn), a glowing face or a sign on a face, a face that can be seen from
+  behind (drawn one-sided, it would not be there), a box inside out, a quad wound against the
+  normal it is lit by, and a town material drawn from both sides. Faces facing each other fight
+  only drawn from both sides; one-sided, the page never draws both. A centimetre apart is the
+  least: the depth buffer's step (24 bits, the camera's near plane at 0.25 m) grows with the
+  square of the distance, and at 4 mm a line fought its floor from a few tens of metres.
+- **Before and after**, the same check on the town as it was (its generator as at b5f6f2e) and
+  as it is:
+
+  | seed 1987 | before | after |
+  |---|---|---|
+  | facing the same way, in one plane (under 0.5 mm) and seen | 1,840 | 0 |
+  | the same within 9 mm | 1,998 | 0 |
+  | facing each other in one plane and seen (fought drawn both sides) | 444 | 4 |
+  | glow or a sign on a face, within 9 mm | 56 | 0 |
+  | faces seen from behind (one-sided, gone) | 2,253 | 0 |
+  | boxes inside out | 2 | 0 |
+  | quads wound backwards | 256 | 0 |
+
+  The other eight seeds before: 1,829 to 1,838 the same way, 387 to 422 facing each other, 2,115
+  to 2,265 seen from behind, 256 to 334 quads backwards; after, 0 each, and 4 facing each other:
+  the sheds' gables, drawn from both sides on purpose. The biggest before (seed 1987): the shop
+  roofs; the warehouse's deck, 21 pairs, 979.8 m²; the creek's water, 61 pairs, 334.5 m²; the
+  highway's barrier, sound wall and cap, 1,164 pairs, 261.4 m², where piece overlaps piece;
+  walls overlapping at corners in the hospital, the auto shop and the burger place; fence posts
+  two to a corner; rack beams flush with their posts; lane dashes running over crosswalks.
+- **What changed.**
+  - Whatever stands on nothing draws its underside: every box, cylinder and cone whose bottom
+    is not on the ground or wholly on one top under it (`close_undersides`, after the town is
+    made). The canopy, awnings, signs, the trim bands' rims, ceilings, the water tanks (and the
+    cone over each, wider than the tank) and the stacked tyres.
+  - The page draws the town one-sided (`FrontSide`), and draws those undersides (a cylinder's
+    `bottom`, a cone's `base`).
+  - Faces apart, at the source: the shops' trim 2 cm under the roof; the canopy's slab 15 cm
+    into the fascia and a centimetre short of its ends; walls along one way between those along
+    the other (the hospital, the auto shop, the burger place, the warehouse's parapet), and a
+    collapsed lot's second wall from the first's back; a hole cut at its wall's heights (over
+    the warehouse's doors the cladding stood down into the concrete); door frames to the head's
+    foot, glass to the frame's; corner posts, the range's posts and the gong frames' a
+    centimetre inside or over what they meet; rack beams and the warehouse's door frames a
+    centimetre and 2 cm off the faces they lay on; the long walls' columns up to the trusses'
+    chords; the warehouse's skylight rows in order (one strip of its deck stood inside out and
+    the south row of skylights lay under the deck: they show now); tall ruins' back walls never
+    under the cut (inside out before); the creek's water pieces every other one 2 cm higher; the
+    highway's barrier and wall pieces every other one drawn a centimetre proud (`skin`, drawn
+    only: what collides is as it was); the range's back berm 0.3 m wider each side than the side
+    berms it meets; lane dashes short of the crosswalks; a parking line drawn once between two
+    bays; bay and lane stripes not over each other; lit windows on one face each a centimetre
+    further out; a signboard's neon a centimetre under its top; the mech's thighs a centimetre
+    forward; lines on floors a centimetre up (4 and 5 mm before); a glow or a sign a centimetre
+    off its face.
+  - Quads wound to face the way they are lit (the hospital's side windows, the creek's water,
+    the containers' ribs and doors; a shed's east gable faced in).
+- **The pictures** (headless Chromium on the RTX 3090, ANGLE on OpenGL, 1280×720, servers of
+  b5f6f2e and of this; time stopped and each view drawn twice with the camera moved 4 mm,
+  pixels changing by more than 24 of 255 away from edges): the shop roofs 77, 7,849 and 4,065
+  before, 0, 0 and 0 after; under the canopy 11,349 and 19,778 before, 27 and 0 after (close up,
+  the lamps' glow hidden, 9,215 and 35); in the warehouse 1,303 and 0; under an awning 3,999 and
+  0; the hospital's lobby 195 and 0. In the page, 273,570 triangles before, 836 of them wound
+  against their normal; 293,492 after (19,922 more, the undersides), none.
+- **What it costs** (the same browser, 1920×1080 at two pixels a point, 3840×2160 drawn): the
+  town's mesh alone, drawn 40 times a go with a timer query round each, median of 8 goes after
+  warming up, two runs: from the street 0.498 ms before, 0.453 after; from a roof 0.798 and
+  0.782, 0.660 and 0.662; under the canopy 0.538 and 0.537, 0.513 and 0.484; over a shop's roof
+  0.624 and 0.623, 0.625 and 0.613; from the highway 0.362 and 0.361, 0.381 and 0.381; the whole
+  town from above (three runs) 0.391 to 0.392, 0.404 to 0.406. One-sided against both sides on
+  the new mesh: from the street 0.530 against 0.453, a roof 0.800 against 0.660, the canopy
+  0.706 against 0.513, the highway 0.386 against 0.381. The whole frame's GPU time (2.9 to 7.6
+  ms) and its wall time (13.6 to 46.4 ms, the machine's load 37 to 41) moved within their noise.
+  Nothing says what a kids' iMac's GPU will make of it; the undersides add vertices, culling
+  takes away pixels.
+- **The town's print** (`the_town_is_as_it_was`) holds the drawn surfaces, so it changed: seed
+  1987 0x8985_05c7_65ba_90a3, seed 7 0xcde9_a53a_c8a8_9558; the town's numbers end where they
+  did and everything placed is where it was. No solid was added or taken away, so every body is
+  made in the order it was; some moved by a centimetre or two, and the warehouse's deck and a
+  tall ruin's wall are now the solids they were drawn as.
+- **Tests**: play's `no_two_faces_of_the_town_in_one_place` (above; `surfaces_report`, ignored,
+  lists every kind with examples) and `the_town_is_as_it_was`; play's 280 passed, 65 ignored,
+  none failed; the wiki's 6 passed, 0 problems.
+- **For the owner to judge**: the canopy's underside is darker: it shows its own light now (its
+  two lamps shine down), where before you saw, through it, the light on its top; the shops',
+  the lobby's and the auto shop's ceilings likewise; the shop roofs, their trim a rim 2 cm under
+  the edge; the warehouse's second row of skylights; the highway's walls, a centimetre's step
+  where every piece meets the next.
+- **Not yet**: a lamp's glow (a sprite, tested at its middle's depth) pops in and out where its
+  middle sits at a wall's face, as before; the range's paper faces and boards, which the page
+  draws itself, are not in the check.
+
+## D-95 — The sword is thrown; the gravity wand taps, grabs and erases; each wand its own look; the sword twirls (2026-11-04)
+
+The owner, of the sword's right button: "the shield is too cheating, and the zap is pointless", and
+of throwing it: "yes throwing the sword sounds great". Of the gravity wand: "it still doesnt seem
+like per-point grav clicking is working, its still attaching to the center/beginning of an
+entity"; then "left click tap shoots something out which knocks things over, a longer tap grabs
+(electrocutes creatures, but otherwise picks things up), but then what happens with right click? i
+think it should hold to charge for a while and become an eraser bfg9000 blast, it gets sent out and
+anything it gets close to, gets zapped out of existence, good for cleanup"; and "the grav right
+click hold should be more like 5 seconds long, watching it grow brighter, but fizzle if released
+before ready. and if you hold onto it for 10s without letting go, it blows yourself up as if
+bfg-ing yourself and everything around you". Of the look: "we need more distinction between the
+sword wand and the physics wand (and the other wands, but i havent used them much yet) / the sword
+wand should have a lighter sound, and a specific visual effect, the grav wand keep the current
+sound, and have its own visual effect." Of gore: electrocution, with smoke, convulsions and a quick
+cartoon skeleton flash. And after D-90's swing: "i think numchucks are the best way to describe
+it, that is what jedi do with light sabers, thats what i want :D". This replaces D-78's right
+button (the zap and the shield) and D-79's two buttons.
+
+- **Why the grab looked as if it held the middle.** The server held by the point it caught
+  (D-79), but the page drew the beam to the held thing's object, its middle (a lamp's post: its
+  foot), because the snapshot told it only what was held. Now each gravity wand at work is a
+  snapshot section of its own (after the blades): who, what (a thing held, a current, the eraser
+  charging), the eraser's charge, and the point the beam holds, which the page draws to.
+  Measured (`wand::tests::a_grab_holds_a_box_by_its_corner`: a crate 5 m off, the grab at its top
+  corner, the view raised 0.35 rad over 0.5 s and turned 0.6 rad over 1 s): caught 0.051 m from
+  the corner aimed at; while the view moved, the corner trailed where the beam ends by at most
+  0.340 m (the hold's own catching up), and 0.5 s after the view stopped it was within 0.004 m of
+  it; the snapshot's point within 0.0000 m of the corner; the crate's middle, where the beam was
+  drawn, 0.81 m from it.
+- **The sword's right button throws it** (`crates/play/src/throw.rs`). The hilt is a body flung
+  from your hand along your look at 18 m/s, spinning 20 rad/s in the plane of your look and your
+  right, its lit blade (1.7 m) sweeping round it; lit, the blade holds it up against its weight
+  and it meets the world by its blade's sweep: what the sweep passes through is cut as the held
+  blade cuts (`strike`: a limb, a head, a spider's leg, a dead body's limb; a loose thing knocked
+  along), and a player it meets is struck where it meets them (D-84). After 0.7 s it turns for
+  home in the plane it spins in, at most 4 rad/s, slowing to 7 m/s facing away and speeding to
+  14 m/s as it comes round: it loops back as a boomerang does. Facing it as it comes within 3 m
+  (your look within 60 degrees of it), its blade goes out and it comes into your hand; with your
+  back to it, it comes through you (it is caught before your chest) and cuts you, goes on and
+  falls; the world or a vehicle in its blade's way puts it out where it is, and E picks it up.
+  Your sword hand is empty until it is back (the left lights nothing); starting again you have
+  it. The zap and the shield are gone, and rounds no longer stop on a shield.
+- **Measured** (play's `throw::tests`, in the open at (0, 200)):
+
+  | | |
+  |---|---|
+  | thrown, facing it | out to 14.6 m, in your hand 2.42 s after the click |
+  | past zombies 4 and 8 m out a metre aside, and one 3.5 m to the left where it loops | it struck 1 thing going out and 3 coming back; 2 parts came off; in your hand at 2.42 s |
+  | turned round 0.3 s after throwing | it came through you (injured), went on and fell 2.85 s after the click |
+  | thrown at the warehouse's wall 7 m ahead | out at the wall 0.35 s after the click, lying at its foot; the left lit nothing; E beside it put it in your hand, and it lit again |
+  | past another player 6 m out, 0.8 m aside | struck in the chest, dead; it came on home, in your hand at 2.42 s |
+
+- **The gravity wand, the left tapped: a pulse** (`pulse.rs`). Let go within 0.2 s (`TAP`, 12
+  ticks; or pressed and let go between two inputs) a small body leaves your eye's line at 40 m/s,
+  untouched by its weight, for 1 s; each tick it looks ahead along its way and the first thing
+  there is struck: a zombie's motors let go 0.6 s and each of its parts is given 5 m/s along the
+  pulse, scaled from a fifth at its lowest part to all of it at its highest, so it goes over by
+  its own weight; the spider the same, as a whole; a loose thing 5 m/s at the point; a vehicle at
+  most 1,500 N·s; a player is knocked back 5 m/s and, at the head, injured (D-84's zap).
+  Measured (`pulse::tests`; a fresh zombie facing each of four ways, tapped at its chest; over is
+  its head under 0.6 m within 2 s):
+
+  | | 5 m | 10 m | 20 m | 30 m |
+  |---|---|---|---|---|
+  | struck | 4 of 4 | 4 of 4 | 3 of 4 | 1 of 4 |
+  | over | 4 of 4 | 4 of 4 | 4 of 4 | 1 of 4 |
+
+  Up again 6.8 to 8.6 s on (its own get-up). At 30 m three pulses passed the zombie (it had
+  moved; the chest is narrow at that range); at 20 m one zombie fell that no pulse struck. A crate
+  8 m off went at most 4.5 m/s; another player 8 m off, at the chest, was pushed 1.12 m and stood,
+  not injured; the spider 10 m off moved 0.46 m and tipped 1 degree: it is not knocked over.
+- **The left held: the grab** (D-79's rigid beam, now the left's), at the exact point the look
+  meets, 0.2 s after the press. A thing is held as the rigid beam held it (light things frozen in
+  your view, heavy ones at their point, D-62); the world takes the server's line (D-58's hybrid);
+  a right click while it holds a thing flings it, charged by how long it has held it. The wand's
+  strength is 24 kN (was 20, D-62), for the owner's ask that it lift one side of the dually: the
+  dually standing on its wheels, held by the top of its side and the view raised 0.5 rad a second
+  (`dually_side_lift_by_strength`): at 20 kN that side rose 0.22 m (tipped 5 degrees), 24 kN
+  0.71 m (26), 27 kN 0.77 m (29), 30 kN 0.86 m (34); back on its wheels each time. The dually on
+  its side, held by its top looking up: its up 0.92 2 s after letting go. The sedan on its roof,
+  held by its side looking up 1 rad a second: lifted whole (its middle 4.75 m up: it is light)
+  and turned with your look, onto its side (its up 0.47 after it landed). D-79's righting table
+  again at 24 kN (`righting_with_the_rigid_beam`): stood at, its up 2 s after letting go:
+
+  | | the cyber truck | the dually |
+  |---|---|---|
+  | on its side, from its roof's side looking up 0.4 rad/s | 1.80 s; 1.00 | not while held; 1.00 |
+  | the same, 6 notches out | not while held; 0.99 | 1.60 s; 1.00 |
+  | the same, looking down 1 rad/s | no; 0.00 | onto its roof; −0.97 |
+  | from its underside, 6 notches in | not while held; 1.00 | 1.52 s; 1.00 |
+  | from its underside, looking up 1 rad/s | no; 0.00 | no; 0.12 |
+  | upside down, from its left, looking up | 0.01 | 0.06 |
+
+  Held at the middle 6 m off, the view raised 0.35 rad over 0.5 s (`how_a_held_thing_feels`): the
+  crate rose 1.53 m at 0.5 s and 1.94 m at 1 s, the sedan 1.12 and 1.79 m, the v4 jeep 1.32 and
+  1.68 m.
+- **A creature or a player in the grab is electrocuted** (`shock.rs`): a live zombie's brain lets
+  go and its motors are aimed each tick at its own pose with each part turned 0.7 rad about an
+  axis that changes every 3 ticks (drawn from the tick and the part: no randomness), so it shakes
+  by its own muscles; the spider's parts are kicked; a player is held where they stand, their
+  keys doing nothing, their view shaking. Smoke rises every 8 ticks and the page flashes the
+  skeleton of what it holds. After 1.5 s of it, it dies (a zombie, the spider, a player: a death
+  under other). Let off sooner, a zombie's motors stay off 0.4 s more and it gets up. Measured
+  (`wand::tests`): a zombie 5 m off, the current 0.22 s after the press, dead 1.50 s after it
+  began, smoke 12 times, its parts turning at most 30.2 rad/s; let off at 0.75 s, it lived, lay
+  (its head 0.10 m up) and was up again 7.17 s on; another player 5 m off, walking ahead, moved
+  0.00 m held and died 1.50 s after the grab took (one death under other); the spider 9 m off,
+  dead 1.50 s after.
+- **The right held: the eraser** (`eraser.rs`). It charges 5 s, the wand's tip swelling and
+  brightening (from 8 s it flickers red); let go sooner it fizzles. Let go charged, a ball leaves
+  along your look at 6 m/s, untouched by its weight, for 7 s; each tick everything that moves
+  within 2.5 m of it is taken out of the world: zombies whole, limbs and remains, dead players'
+  bodies, crates and loose pieces, vehicles (whoever is in one first), the spider (stood up again
+  away from everyone, as its own death's return does), players (dead, no body left; they start
+  again). The world stops it and it goes off there. Held to 10 s it goes off in your hand: you
+  and everything within 6 m. No cooldown but the charge. The barrels, the lamps' posts, guns
+  lying and the range's steel are left. A Jolt vehicle erased is made again new where it first
+  stood after 30 s (unless its slot was filled since), as D-31 replaces the police car. Measured
+  (`eraser::tests`): let go at 3 s, it fizzled, no ball; held, ready after 5.02 s; let go, the
+  ball went 5.99 m/s. Sent down a row (a zombie, a crate, a zombie with an arm off and the arm
+  lying, a parked sedan, another player, the spider): 7 things erased, both zombies, the crate,
+  the arm, the sedan, the player (no body left), the spider (stood up again 127 m off); you
+  whole. The sedan was back 30.1 s after, where it first stood. Held: it went off in the hand
+  after 10.02 s; you dead, no body; the zombie and the crate beside you gone.
+- **The server's step** (`eraser_step_cost_through_a_crowd`, ignored: 30 zombies 12 to 17 m
+  ahead, one world on one core, the machine shared and loaded): while the ball went through
+  them (0.45 to 2.07 s after it left, the first to the last thing it took, 29 of the 30), a step
+  took 8.15 ms on average and 12.67 at most; the same seconds with no ball, 12.34 and 39.78. Over
+  the ball's whole 7.5 s, 7.31 ms against 14.36: what it erases no longer steps. (Runs of the same
+  crowd on this machine have swung by twice as much.)
+- **The rope on things is gone** (D-79's left). The line on the world is as it was (D-58), now
+  the left held.
+- **Each wand its own look and sound** (the page). The sword: its owner's colour; sparks crackle
+  off the lit blade (more as it moves) with a tick of sound; its hum lighter and brighter (a
+  triangle from 220 Hz and a shimmer at 660, where it was a sawtooth from 82 Hz), its ignite and
+  douse brighter; thrown, its blade spins in its colour with sparks and a swish as it passes. The
+  gravity wand keeps its tone; its tip a violet stone in a ring that swells; its beam two violet
+  strands rippling round the line to the point it holds; electrocuting, three white-blue arcs, new
+  each frame; the eraser a dark ball in a violet glow inside a faint sphere of its reach, a light
+  of its own, things it takes flashing and shrinking away. The connector's tip an amber ring, the
+  contraption's a green cube, the line of light along each wand in its colour.
+- **The twirl** (`swing.rs`, the page's `swingUpdate` and `TWIRL`, held equal by a test). A swing
+  of more than 0.35 rad tilts the blade toward the plane facing you, all the way by 0.75 rad,
+  where it lies 0.25 rad in front of that plane, pointing the way the mouse's path is off its
+  centre on the screen, round the hand drawn in toward the middle of the view; so a circle of the
+  mouse spins it round the hand as a clock's hand goes, as fast as the mouse goes round, and
+  looking up the same spin goes over the head. A smaller swing is D-90's; let be it comes home as
+  D-90's did. The server poses its blade with the same sums. Measured (`the_twirl_measured`:
+  circles drawn by hand, from 2 s to 4.25 s of circling, seen from the eye):
+
+  | the mouse | off the plane facing you (mean, most) | the hand moved | round the hand a circle | its path on the screen, least radius over most |
+  |---|---|---|---|---|
+  | 0.35 rad round, 1.2 a second: D-90 → the twirl | 30°, 62° → 14°, 14° | 0.71 → 0.00 m | 9° → 364° (437° a second) | 0.14 → 0.83 |
+  | 0.35 rad round, 2 a second | 27°, 63° → 14°, 14° | 0.70 → 0.00 m | 1° → 362° (724° a second) | 0.05 → 0.85 |
+  | 0.2 rad round, 1.2 a second | 53°, 85° → 29°, 55° | 0.47 → 0.19 m | 2° → 239° | 0.61 → 0.51 |
+  | 0.12 rad round, 1.2 a second | 63°, 83° → 63°, 83° | 0.25 → 0.25 m | 1° → 1° | 0.54 → 0.54 |
+
+  D-90's measures of the same hand (`mouse_paths_measured`; D-90's pose → the twirl: the tip's
+  path off the mouse path's shape; how much it wavers, degrees a frame; its heading off the smooth
+  run's, degrees): the circle 24 % → 23 %, 0.98 → 1.06, 8 → 5; the eight 15 % → 25 %, 0.88 →
+  0.96, 10 → 11; the quick flick 71 % → 66 %, 2.06 → 3.37, 27 → 4; the slow sweep 31 % → 33 %,
+  0.44 → 0.65, 71 → 68; the helicopter 30 % → 33 %, 0.93 → 0.79, 14 → 4. The eight is less of an
+  eight (its wide parts now lie in the plane) and the flick wavers more as it swings into it.
+  Looking up 1.25 rad, a circle once a second: 0.5 rad round, the tip 345 and 357 degrees round
+  the eye a circle, 1.54 m under it to 1.30 m over (0.25 over on average); 0.3 rad round, 341 and
+  357 degrees, 0.70 under to 1.23 over (0.64 and 0.51 over on average); the server's blade the
+  same (362 degrees in its last second, 0.23 and 0.50 over on average). On the page (headless
+  Chromium, `demo/scenarios/guns.js paths`, the same hand; `train/runs/tools/twirl_page.py`): the
+  circle 15 degrees off the plane facing you on average (34 at most) and 842 degrees round in
+  1.95 s; the helicopter 14 degrees; the server's tip nearest the drawn 95 ms behind it, within
+  0.36 m of it then (the sweep 0.06 m).
+- **Pictures** (headless Chromium, `demo/scenarios/tools.js`, sheets in `train/runs/tools/`): the
+  throw from the eye and from above beside; a pulse; the grab on a zombie (from beside: the arcs,
+  it falling, smoke); the grab on the dually on its side, looking up; the eraser charging, sent,
+  taking a zombie and a sedan, and held until it went off; the twirl from the eye and from a
+  player before you, and the helicopter.
+- **Tests changed**: D-78's zap and shield tests gone; D-79's rope tests (the crate on the rope,
+  the rope's fling, the dually on the rope) gone; the tests that held the right button for the
+  rigid beam hold the left; the spider in D-62's hold tests is dead first (alive, the grab
+  electrocutes it); the wall jump on the wand's line waits the tap. Play's tests: 289 passed, 66
+  ignored, none failed.
+- **For the owner to feel**: the thrown sword's range and loop (14.6 m, home in 2.4 s), catching
+  it by facing it, and being cut with your back to it; the tap's 0.2 s before a grab; the pulse's
+  push (zombies over, the spider not); 1.5 s to electrocute; the eraser's 5 s, its 2.5 m reach,
+  its 6 m/s, 30 s for a car to come back; the wand at 24 kN; the twirl's size and its lean, and
+  that the blade's lower half leaves your view as it spins; the new looks and the lighter sword.
+- **Not yet**: the beam cars (jeep3, jeep4) are not erased; the thrown sword leaves no trail on
+  the page; erasing the spider brings a new one at once.
 
 ## D-96 — Engines on and off: E at the door gets you in, E inside starts and stops it, Q out leaves it running; it stalls lugged in third, pulling away too high, in a hard crash and on its side (2026-11-04)
 
@@ -6038,3 +6674,14 @@ each alone on a floor of its own (the sedan for the Jolt cars, the v4 jeep for t
 - **Not yet**: a player who leaves the game while driving leaves the car as it is, running or not; the
   v4 jeep rolls on in neutral far longer than the others (a beam car's tyres have no rolling
   resistance); others' engines are heard only the nearest one.
+
+## D-99 — The mouse's side buttons do nothing; a back lands in the game (2026-11-04)
+
+The owner: "we need to disable the mouse3 mouse4 clicks (i think browser forward and back) , they
+interrupst the game and are too easily clicked". The page stops buttons 3 and 4 on the window
+before anything else hears them (mouse and pointer down and up, auxclick, click), so the browser
+neither goes back nor forward. A back that gets past that (a swipe, a key) lands on an entry of
+the page's own, pushed after the first click (browsers skip entries pushed with no click before
+them), and is pushed back at once. Checked in headless Chromium: buttons 3 and 4 on mouseup,
+mousedown and auxclick were prevented, button 0 not; history went 2 to 3 at the first click, and
+`history.back()` left the page loaded where it was.

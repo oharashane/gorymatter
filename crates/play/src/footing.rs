@@ -989,7 +989,10 @@ mod tests {
             g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
             g.step();
             g.players[0].input.grab = true;
-            g.step();
+            // (held past a tap, the grab takes the world: the line, D-95)
+            for _ in 0..=crate::wand::TAP {
+                g.step();
+            }
             assert!(g.players[0].line.is_some(), "no line on the wall");
             let mut top = f32::MIN;
             let mut near = f32::MAX;

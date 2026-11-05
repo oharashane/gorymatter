@@ -21,7 +21,7 @@ impl Gen {
         let [_, _, x1, z1] = lot;
         let (cx, back, into) = (x1 - 20.0, z1 - 0.5, -1.0f32);
         let front = back + into * DEEP;
-        let line = y + 0.004;
+        let line = y + 0.01;
         for sx in [cx - WIDE / 2.0, cx + WIDE / 2.0] {
             self.flat(
                 sx - 0.07,

@@ -262,4 +262,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `out_by_door`. Once someone has driven a vehicle, nobody in it, it is driven each tick as a
   driver pressing nothing (`engines_before`); a test that sets a car's inputs by hand leaves it
   parked (never entered) or they are overwritten.
+- Smart zombies (D-89, `play::smart`) read the static layer into their walk grid lazily, a tile
+  the first time one needs it: a static body made after that is not on their map, so a test
+  makes its walls before the first step (`PLAY_WALL` makes one last in `Game::new`, for a scene).
+  Their work a tick is capped (`CELLS_A_TICK`, `EXPAND_MOST`); a plan waits for the tiles along
+  its way. In play's `tests/smart.rs`, `SMART_TURN`, `SMART_LOOK`, `SMART_LEARN` and
+  `SMART_PROBE` turn their knobs, and the cost is the thread's CPU time, not the wall's.
 - `cargo fmt` before committing.

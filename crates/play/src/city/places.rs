@@ -70,12 +70,16 @@ impl Gen {
         holes.sort_by(|p, q| p.0[0].total_cmp(&q.0[0]));
         let mut from = a[0];
         for (h, glazed) in holes {
+            // (a hole reaching past this wall's heights is cut at them: a door taller than
+            // the warehouse's concrete stood the cladding over it down into the concrete,
+            // their faces fighting, D-94)
+            let (h2, h3) = (h[2].clamp(y[0], y[1]), h[3].clamp(y[0], y[1]));
             put(self, from, h[0], y[0], y[1], c[0], c[1], s);
-            put(self, h[0], h[1], y[0], h[2], c[0], c[1], s);
-            put(self, h[0], h[1], h[3], y[1], c[0], c[1], s);
+            put(self, h[0], h[1], y[0], h2, c[0], c[1], s);
+            put(self, h[0], h[1], h3, y[1], c[0], c[1], s);
             if glazed {
                 let m = (c[0] + c[1]) / 2.0;
-                put(self, h[0], h[1], h[2], h[3], m - 0.03, m + 0.03, "glass");
+                put(self, h[0], h[1], h2, h3, m - 0.03, m + 0.03, "glass");
             }
             from = h[1];
         }
@@ -344,9 +348,11 @@ impl Gen {
         self.flat(lot[0] + 1.0, z0, x0, z1, 0.171, "lot", 3.0);
         // the walls: the big door to the street, a door for people on the side away from
         // the street's start, high windows on the other side
+        // (the walls along z between the two along x: over the corners, their faces fought,
+        // D-94)
         self.wall(
             false,
-            [z0, z1],
+            [z0 + WALL, z1 - WALL],
             [x1 - WALL, x1],
             [0.15, h],
             &[([door[0], door[1], 0.15, 4.8], false)],
@@ -368,7 +374,14 @@ impl Gen {
             &[([x0 + 4.0, x1 - 4.0, 3.6, 5.0], true)],
             "shopwall",
         );
-        self.wall(false, [z0, z1], [x0, x0 + WALL], [0.15, h], &[], "shopwall");
+        self.wall(
+            false,
+            [z0 + WALL, z1 - WALL],
+            [x0, x0 + WALL],
+            [0.15, h],
+            &[],
+            "shopwall",
+        );
         self.bx(
             x0 - 0.15,
             h,
@@ -379,8 +392,9 @@ impl Gen {
             "ceiling",
             3.0,
         );
+        // (on the wall's face: 2 cm into it, its underside lay on the lintel's, D-94)
         self.bx(
-            x1 - 0.02,
+            x1,
             4.8,
             door[0] - 0.3,
             x1 + 0.1,
@@ -397,10 +411,19 @@ impl Gen {
         let repair = [door[0] + 0.5, zm - 0.25];
         let pad = [zm + 0.25, door[1] - 0.5];
         for (b, s) in [(repair, "hazard"), (pad, "stripe")] {
-            let y = FLOOR + 0.004;
+            let y = FLOOR + 0.01;
             self.flat(bay_x[0], b[0], bay_x[1], b[0] + 0.14, y, s, 9.0);
             self.flat(bay_x[0], b[1] - 0.14, bay_x[1], b[1], y, s, 9.0);
-            self.flat(bay_x[0], b[0], bay_x[0] + 0.14, b[1], y, s, 9.0);
+            // (between the other two, not over them)
+            self.flat(
+                bay_x[0],
+                b[0] + 0.14,
+                bay_x[0] + 0.14,
+                b[1] - 0.14,
+                y,
+                s,
+                9.0,
+            );
         }
         for z in [repair[0] - 0.35, repair[1] + 0.25] {
             self.bx(
@@ -509,7 +532,7 @@ impl Gen {
         let tilt = Quat::from_rotation_x(0.35);
         let up = tilt * Vec3::Y;
         let out = tilt * Vec3::NEG_Z;
-        let c = Vec3::new(kx, 1.22, kz) + out * 0.065;
+        let c = Vec3::new(kx, 1.22, kz) + out * 0.07;
         self.e_quad(
             STEADY,
             c.into(),
@@ -590,11 +613,14 @@ impl Gen {
         self.charger(x1 + 0.9, door[0] - 1.2, 0.15, 1.0, 0.0);
         // the yard's fence
         let fx = lot[0] + 1.0;
-        for (a, b) in [
+        for (run, (a, b)) in [
             ((fx, z0), (x0, z0)),
             ((fx, z1), (x0, z1)),
             ((fx, z0), (fx, z1)),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let (ax, az, bxx, bz) = (a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1));
             self.bx(
                 ax - 0.04,
@@ -611,13 +637,20 @@ impl Gen {
             for k in 0..=n {
                 let t = k as f32 / n as f32;
                 let (px, pz) = (ax + (bxx - ax) * t, az + (bz - az) * t);
+                // (the last run's end posts stand where the first two's do: a centimetre
+                // inside them, or the two posts' faces fight, D-94)
+                let e = if run == 2 && (k == 0 || k == n) {
+                    0.01
+                } else {
+                    0.0
+                };
                 self.bx(
-                    px - 0.05,
+                    px - 0.05 + e,
                     0.15,
-                    pz - 0.05,
-                    px + 0.05,
-                    2.0,
-                    pz + 0.05,
+                    pz - 0.05 + e,
+                    px + 0.05 - e,
+                    2.0 - e,
+                    pz + 0.05 - e,
                     "metal",
                     3.0,
                 );
@@ -652,11 +685,13 @@ impl Gen {
         self.flat(w0, s0, e, s1, 0.171, "lot", 3.0);
         self.flat(w0, s1, w1, n0, 0.171, "lot", 3.0);
         self.flat(w0, n0, e, n1, 0.171, "lot", 3.0);
-        let y = 0.175;
+        // (a centimetre over the paving at 0.171: at 0.175 the two fought, D-94)
+        let y = 0.181;
         for (a, b, c, d) in [
             (w0, s0, e, s0 + 0.12),
             (w1, s1 - 0.12, x1, s1),
-            (w0, s0, w0 + 0.12, n1),
+            // (between the two across, not over them, D-94)
+            (w0, s0 + 0.12, w0 + 0.12, n1 - 0.12),
             (w1 - 0.12, s1, w1, n0),
             (w0, n1 - 0.12, e, n1),
             (w1, n0, x1, n0 + 0.12),
@@ -672,9 +707,10 @@ impl Gen {
         // the building: brick, a red band round its roof with a yellow line under it
         let zm = (z0 + z1) / 2.0;
         let win = zm + 0.5;
+        // (the walls along z between the two along x, D-94)
         self.wall(
             false,
-            [z0, z1],
+            [z0 + WALL, z1 - WALL],
             [x1 - WALL, x1],
             [0.15, h],
             &[
@@ -694,19 +730,20 @@ impl Gen {
         );
         self.wall(
             false,
-            [z0, z1],
+            [z0 + WALL, z1 - WALL],
             [x0, x0 + WALL],
             [0.15, h],
             &[([win - 0.8, win + 0.8, 1.05, 2.2], false)],
             "brick",
         );
         self.wall(true, [x0, x1], [z1 - WALL, z1], [0.15, h], &[], "brick");
+        // (a centimetre over the paving: at 0.17 the paving lay a millimetre over it, D-94)
         self.bx(
             x1 - 0.06,
             0.15,
             z1 - 2.2,
             x1 + 0.02,
-            0.17,
+            0.181,
             z1 - 1.4,
             "dirt",
             3.0,

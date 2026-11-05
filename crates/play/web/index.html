@@ -293,9 +293,12 @@ function emitStatic(W, grid) {
         face([c[0] + f[0][0], c[1] + f[0][1], c[2] + f[0][2]], f[1], f[2], f[3], p.s, p.cell);
       });
     } else if (p.k === 'rbox') {
-      boxFaces(p.h[0], p.h[1], p.h[2]).forEach((f) => {
+      // (drawn `skin` proud of where it collides, on its sides, over its top and under its
+      // bottom: every other piece of the highway's barrier and walls, D-94)
+      const sk = p.skin || [0, 0, 0], up = rot([0, (sk[1] - sk[2]) / 2, 0], p.q);
+      boxFaces(p.h[0], p.h[1] + (sk[1] + sk[2]) / 2, p.h[2] + sk[0]).forEach((f) => {
         const o = rot(f[0], p.q);
-        face([p.c[0] + o[0], p.c[1] + o[1], p.c[2] + o[2]], rot(f[1], p.q), rot(f[2], p.q), rot(f[3], p.q), p.s, 3);
+        face([p.c[0] + up[0] + o[0], p.c[1] + up[1] + o[1], p.c[2] + up[2] + o[2]], rot(f[1], p.q), rot(f[2], p.q), rot(f[3], p.q), p.s, 3);
       });
     } else if (p.k === 'quad') {
       face(p.p0, p.u, p.v, p.n, p.s, p.cell);
@@ -337,6 +340,8 @@ function emitStatic(W, grid) {
           const sl = Math.atan2(p.r, p.h), n = [Math.cos(am) * Math.cos(sl), Math.sin(sl), Math.sin(am) * Math.cos(sl)];
           tri(b1, b0, apex, n, p.s);
         }
+        // the underside of one standing on nothing, looking down (D-94)
+        if (p.bottom || p.base) tri([p.x, p.y, p.z], pt(a0, p.r, p.y), pt(a1, p.r, p.y), [0, -1, 0], p.s);
       }
     }
   }
@@ -438,7 +443,7 @@ const ambient = new T.AmbientLight(0xffffff, 0);
 scene.add(ambient);
 const U = { time: { value: 0 }, ch: { value: new Array(NCH).fill(1) } };
 
-const litMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+const litMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.FrontSide });
 litMat.onBeforeCompile = (sh) => {
   sh.uniforms.uCh = U.ch;
   const attrs = Array.from({ length: NCH }, (_, k) => `attribute vec3 b${k};`).join('\n');
@@ -875,9 +880,40 @@ function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
   const mats = [], lamps = [], flashers = [];
-  let puppet = false, post = null, fire = null, sheet = null;
+  let puppet = false, post = null, fire = null, sheet = null, fxBlade = null, fxCol = null, fxBall = null, fxGlow = null;
   for (const p of o.parts) {
     const albedo = colourOf(p.c);
+    if (p.c && p.c.fx) {
+      // the sword thrown, the wand's pulse and its eraser's ball (D-95): lit, so drawn alone
+      if (p.c.fx === 'blade') {
+        const S = sabreLook(playerColour(p.c.who));
+        const core = new T.Mesh(new T.CylinderGeometry(0.018, 0.022, p.d[0] * 2, 8), new T.MeshBasicMaterial({ color: S.core, transparent: true }));
+        const glow = new T.Mesh(new T.CylinderGeometry(0.05, 0.06, p.d[0] * 2 + 0.05, 8), new T.MeshBasicMaterial({ color: S.glow, transparent: true, opacity: 0.45, blending: T.AdditiveBlending, depthWrite: false }));
+        for (const m of [core, glow]) { m.position.set(p.at[0], p.at[1], p.at[2]); m.frustumCulled = false; group.add(m); }
+        if (S.dark) core.renderOrder = 4;
+        fxBlade = [core, glow]; fxCol = S.glow;
+        continue;
+      }
+      if (p.c.fx === 'hilt') {
+        const m = new T.Mesh(new T.CylinderGeometry(p.d[1], p.d[1] * 1.15, p.d[0] * 2, 6), new T.MeshLambertMaterial({ color: 0x2a2833, flatShading: true }));
+        m.position.set(p.at[0], p.at[1], p.at[2]); m.castShadow = true; group.add(m);
+        continue;
+      }
+      if (p.k === 'ball') {
+        const er = p.c.fx === 'eraser';
+        const core = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: er ? 0x14001f : 0xeaf8ff, transparent: true }));
+        core.scale.setScalar(p.d[0]);
+        const glow = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: er ? 0xb07cff : 0x7fd0ff, transparent: true, opacity: er ? 0.55 : 0.6, blending: T.AdditiveBlending, depthWrite: false }));
+        glow.scale.setScalar(p.d[0] * (er ? 2.2 : 3));
+        const box = new T.Group(); box.add(core, glow);
+        if (er && p.d[1] > 0) { const zone = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: 0x7a4dff, transparent: true, opacity: 0.06, blending: T.AdditiveBlending, depthWrite: false, side: T.BackSide })); zone.scale.setScalar(p.d[1]); box.add(zone); }
+        for (const m of box.children) m.frustumCulled = false;
+        group.add(box);
+        glow.userData.base = glow.scale.x;
+        fxBall = p.c.fx; fxGlow = glow;
+        continue;
+      }
+    }
     if (p.c && p.c.hidden) continue; // (a driver's seat box: the camera rides it, the body sits on it)
     if (p.c && p.c.who != null) puppet = true;
     if (p.c && p.c.who != null && p.c.part === 'head') heads.set(p.c.who, o.id);
@@ -910,9 +946,11 @@ function addObj(o) {
       if (p.c && p.c.tint && !p.c.human) { const t = zombieTint(p.c.tint, p.c.p); mat.color.setRGB(t[0], t[1], t[2]); }
       m.castShadow = true; m.receiveShadow = true;
       group.add(m);
-      // (the grey-green is dark, about a quarter: the glow is scaled to make up for it)
+      // (the grey-green is dark, about a quarter: the glow is scaled to make up for it; the
+      // strong zombie's glow darkened with it, D-92, or under the lamps it reads as any other)
       const glow = p.c && p.c.human ? 1.0 : 1.6;
-      mats.push({ mat, albedo: new T.Color(glow, glow, glow), c: p.c, mesh: true });
+      const dim = p.c && !p.c.human && p.c.tint >= 96 ? TINT_STRONG : [1, 1, 1];
+      mats.push({ mat, albedo: new T.Color(glow * dim[0], glow * dim[1], glow * dim[2]), c: p.c, mesh: true });
       continue;
     }
     if (p.c && p.c.gun) {
@@ -1064,7 +1102,7 @@ function addObj(o) {
   // standing up out of its open end however the barrel lies
   let flame = null;
   if (fire) { flame = new T.Mesh(flameGeom(), emisMats[fire.ch]); flame.frustumCulled = false; flame.visible = false; scene.add(flame); }
-  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet });
+  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow });
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
 }
 const OWN_HIDDEN = new Set(['head', 'chest', 'abdomen', 'pelvis', 'upper_arm_l', 'upper_arm_r', 'forearm_l', 'forearm_r']); // (the chest, abdomen and pelvis too: right under the eye, looking down they showed as slivers)
@@ -1078,7 +1116,11 @@ const ZOMBIE_GREEN = [0.25, 0.3, 0.24];
 const TINT_SHIRT = [[1, 1, 1], [1.6, 0.75, 0.7], [0.75, 0.9, 1.5], [1.4, 1.15, 0.8], [0.55, 0.55, 0.6], [1.45, 1.4, 1.45]];
 const TINT_TROUSERS = [[1, 1, 1], [0.6, 0.6, 0.65], [0.75, 0.85, 1.3], [1.25, 1.1, 0.8]];
 const TINT_SKIN = [[1, 1, 1], [1.15, 1.05, 1.15], [0.9, 1.12, 0.85], [0.9, 0.95, 1.2]];
+// the strong zombie (D-92): darker all over, boots and all; its tint is the one past the city
+// zombie's 96, which no city zombie wears
+const TINT_STRONG = [0.55, 0.5, 0.5];
 function zombieTint(t, p) {
+  if (t >= 96) return TINT_STRONG;
   if (p === 3) return TINT_SKIN[Math.floor(t / 24) % TINT_SKIN.length];
   if (p === 5) return TINT_TROUSERS[Math.floor(t / 6) % TINT_TROUSERS.length];
   if (p === 4 || (p >= 11 && p <= 16)) return TINT_SHIRT[t % TINT_SHIRT.length];
@@ -1175,12 +1217,12 @@ function paintColours() {
   trailRGB = L.dark ? [0.8, 0.8, 0.85] : [0.35, 0.8, 1.0];
   tipLight.color.copy(L.light).lerp(WHITE, L.dark ? 0 : 0.3);
   wandParts.crystal.material.color.copy(L.light).lerp(WHITE, 0.4);
-  if (wandParts.line) wandParts.line.material.color.copy(L.light);
+  if (wandParts.line) { wandParts.line.material.color.copy(L.light); lineColour = L.light.clone(); }
   for (const list of bodyParts.values()) for (const part of list) paintPart(part);
 }
 window.__tintMode = (m) => { if (m) { tintMode = m; paintColours(); } return tintMode; };
 // (the tests: the colours as told, the name tags drawn, the bolts in flight, the shields shown)
-window.__colours = () => ({ told: Object.fromEntries(colours), tags: [...nameTags].map(([id, sp]) => [id, sp.userData.text]), bolts: bolts.map((b) => ({ by: b.e.by, colour: '#' + b.col.getHexString(), light: b.lit || null })), shields: shieldPool.filter((m) => m.disc.visible).map((m) => m.col), blade: '#' + bladeGlow.material.color.getHexString(), picker: colourEl.value, accents: accentInfo });
+window.__colours = () => ({ told: Object.fromEntries(colours), tags: [...nameTags].map(([id, sp]) => [id, sp.userData.text]), blade: '#' + bladeGlow.material.color.getHexString(), picker: colourEl.value, accents: accentInfo });
 function removeObj(id) {
   const o = objs.get(id); if (!o) return;
   if (bodyParts.delete(id)) puppetIndex = null;
@@ -1292,9 +1334,22 @@ function onSnapshot(buf) {
       const q = players.find((p) => p.id === id);
       if (q) q.blade = b;
     }
+    // each gravity wand at work (D-95, past the blades' length): whose, what (1 a thing held, 2
+    // electrocuting, 4 the eraser charging), the eraser's charge (25ths of a second), and the
+    // point its beam holds
+    if (o + 3 < dv.byteLength) {
+      o += 2;
+      const nw = dv.getUint8(o); o += 1;
+      for (let i = 0; i < nw && o + 16 <= dv.byteLength; i++) {
+        const id = dv.getUint16(o, true), what = dv.getUint8(o + 2), chg = dv.getUint8(o + 3) / 25;
+        const at = [dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true), dv.getFloat32(o + 12, true)]; o += 16;
+        const q = players.find((p) => p.id === id);
+        if (q) { q.wandWhat = what; q.wandCharge = chg; q.wandAt = at; }
+      }
+    }
   }
   // each vehicle with its key on and nobody aboard (D-96): its number, speed (tenths of km/h),
-  // revs, gear and battery (past the blades' length, u16), for its dash and its sound
+  // revs, gear and battery (past the wands' length, u16), for its dash and its sound
   engineDials = new Map();
   if (o + 3 < dv.byteLength) {
     o += 2;
@@ -1347,7 +1402,8 @@ function playersAt() {
     // (a line's point goes as what it holds goes, D-56: between the two snapshots as the bodies are)
     const line = p.line && q.line ? [q.line[0] + (p.line[0] - q.line[0]) * k, q.line[1] + (p.line[1] - q.line[1]) * k, q.line[2] + (p.line[2] - q.line[2]) * k] : p.line;
     const blade = p.blade && q.blade ? p.blade.map((v, i) => q.blade[i] + (v - q.blade[i]) * k) : p.blade;
-    return Object.assign({}, p, { feet, line, blade });
+    const wandAt = p.wandAt && q.wandAt ? p.wandAt.map((v, i) => q.wandAt[i] + (v - q.wandAt[i]) * k) : p.wandAt;
+    return Object.assign({}, p, { feet, line, blade, wandAt });
   });
 }
 
@@ -1464,14 +1520,26 @@ const SOUNDS = {
   pop_up: (out, t) => { tone(out, t, 0.35, 'sawtooth', 90, 160, 0.05); clank(out, t + 0.35, 0.2, 420); },
   pop_down: (out, t) => { tone(out, t, 0.3, 'sawtooth', 150, 80, 0.05); clank(out, t + 0.3, 0.25, 300); },
   // steel at the range rung (heard when its sound gets here), a popper falling, raised
-  // the sword's zap: a hard crack, a buzz falling away; a round stopped on a shield; its jolt
-  zap: (out, t) => {
-    noise(out, t, 0.03, 'highpass', 3500, 0.7, 1.0); tone(out, t, 0.12, 'square', 1800, 300, 0.12);
-    tone(out, t, 0.25, 'sawtooth', 220, 90, 0.12); noise(out, t + 0.01, 0.18, 'bandpass', 2400, 3, 0.35, 900);
-  },
-  shield_hit: (out, t) => { noise(out, t, 0.05, 'highpass', 2800, 0.8, 0.8); tone(out, t, 0.18, 'square', 900, 200, 0.08); noise(out, t + 0.02, 0.25, 'bandpass', 1500, 2, 0.25, 600); },
-  jolt: (out, t) => { noise(out, t, 0.04, 'bandpass', 2000, 2, 0.6); tone(out, t, 0.15, 'sawtooth', 300, 120, 0.1); },
-  zapped: (out, t) => { noise(out, t, 0.08, 'highpass', 2000, 0.7, 0.9); tone(out, t, 0.3, 'square', 600, 120, 0.12); },
+  // the gravity wand (D-95): a pulse's thoom and its knock; the grab's current crackling, and
+  // what it kills popping; the eraser fizzling, ready, let go, going off, and each thing it
+  // erases: a "vwip"; a car back where it stood
+  pulse: (out, t) => { tone(out, t, 0.22, 'sine', 240, 60, 0.35); noise(out, t, 0.12, 'bandpass', 900, 1.5, 0.25, 300); },
+  pulse_hit: (out, t) => { tone(out, t, 0.18, 'sine', 120, 45, 0.45); noise(out, t, 0.1, 'bandpass', 1400, 2, 0.35); },
+  wand_grab: (out, t) => { tone(out, t, 0.12, 'sine', 520, 330, 0.12); },
+  shock: (out, t) => { noise(out, t, 0.06, 'highpass', 3000, 0.7, 0.8); tone(out, t, 0.35, 'square', 120, 95, 0.08); },
+  smoke: (out, t) => { for (let i = 0; i < 4; i++) noise(out, t + Math.random() * 0.12, 0.02, 'highpass', 3500 + Math.random() * 3000, 1, 0.35); tone(out, t, 0.13, 'sawtooth', 110 + Math.random() * 20, 90, 0.06); },
+  fried: (out, t) => { noise(out, t, 0.05, 'highpass', 2500, 0.7, 1.0); tone(out, t, 0.25, 'sine', 160, 40, 0.6); noise(out, t + 0.04, 0.9, 'highpass', 4500, 0.7, 0.25, 9000); },
+  fizzle: (out, t) => { noise(out, t, 0.6, 'highpass', 6000, 0.7, 0.35, 1200); tone(out, t, 0.5, 'sawtooth', 700, 70, 0.08); },
+  erase_ready: (out, t) => { tone(out, t, 0.4, 'sine', 1318.5, 0, 0.1); tone(out, t + 0.1, 0.5, 'sine', 1760, 0, 0.09); },
+  erase_ball: (out, t) => { tone(out, t, 0.9, 'sine', 70, 28, 0.9); noise(out, t, 0.7, 'lowpass', 400, 0.7, 0.5, 90); tone(out, t, 0.6, 'triangle', 300, 1200, 0.05); },
+  erase_blast: (out, t, e) => { tone(out, t, 1.6, 'sine', e.self ? 50 : 65, 20, 1.0); noise(out, t, 1.2, 'lowpass', 700, 0.7, 0.9, 80); tone(out, t, 0.9, 'triangle', 1600, 60, 0.12); },
+  erased: (out, t) => { tone(out, t, 0.18, 'sine', 1400, 90, 0.18); noise(out, t, 0.1, 'bandpass', 3000, 2, 0.15, 400); },
+  car_back: (out, t) => { tone(out, t, 0.7, 'sine', 523.25, 0, 0.06); tone(out, t + 0.12, 0.7, 'sine', 784, 0, 0.05); },
+  // the sword thrown (D-95): a bright whoosh; caught, a ring; fallen, out and a clatter
+  sword_throw: (out, t) => { noise(out, t, 0.35, 'bandpass', 2600, 2, 0.35, 700); tone(out, t, 0.3, 'triangle', 660, 990, 0.05); },
+  sword_catch: (out, t) => { tone(out, t, 0.35, 'triangle', 1760, 1300, 0.08); tone(out, t, 0.2, 'sine', 2640, 0, 0.03); },
+  sword_douse: (out, t) => { tone(out, t, 0.2, 'triangle', 990, 260, 0.06); },
+  sword_drop: (out, t) => { tone(out, t, 0.2, 'triangle', 990, 260, 0.06); clank(out, t + 0.15, 0.2, 900); },
   ring: (out, t, e) => ringInto(out, t + camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2])) / 343, e.size),
   plate_down: (out, t) => { clank(out, t, 0.35, 260); noise(out, t, 0.2, 'lowpass', 500, 1, 0.3); },
   plate_up: (out, t) => { tone(out, t, 0.5, 'sawtooth', 70, 120, 0.04); clank(out, t + 0.5, 0.2, 340); },
@@ -1754,12 +1822,17 @@ function reloadInto(out, t) {
 }
 function soundReload() { if (ac) reloadInto(master, ac.currentTime + 0.003); }
 function soundSwish(v) { if (ac) swishInto(master, ac.currentTime + 0.005, v); }
+// (the sword lighter and brighter than the gravity wand, D-95: "the sword wand should have a
+// lighter sound"; it was a sawtooth from 60 Hz, a low buzz)
 function soundIgnite() {
   if (!ac) return;
   const t = ac.currentTime + 0.005;
-  tone(master, t, 0.28, 'sawtooth', 60, 330, 0.12); noise(master, t, 0.2, 'bandpass', 1800, 2, 0.16, 300);
+  tone(master, t, 0.24, 'triangle', 330, 990, 0.1); tone(master, t, 0.18, 'sine', 1320, 1980, 0.03);
+  noise(master, t, 0.16, 'highpass', 4200, 0.8, 0.08, 7000);
 }
-function soundDouse() { if (ac) tone(master, ac.currentTime + 0.005, 0.22, 'sawtooth', 320, 55, 0.1); }
+function soundDouse() { if (!ac) return; const t = ac.currentTime + 0.005; tone(master, t, 0.2, 'triangle', 990, 260, 0.08); noise(master, t, 0.12, 'highpass', 5000, 0.8, 0.04); }
+// the blade's sparks crackling (D-95: "a hum with sparks"), a tick now and then
+function soundSpark(out) { if (ac) noise(out || master, ac.currentTime + 0.003, 0.012 + Math.random() * 0.012, 'highpass', 5000 + Math.random() * 3000, 1, 0.025 + Math.random() * 0.03); }
 function play(kind, e) {
   if (!ac || !SOUNDS[kind]) return;
   SOUNDS[kind](panAt(e.at), ac.currentTime + 0.01, e);
@@ -1839,7 +1912,7 @@ function startLoops() {
   const oth1 = ac.createOscillator(); oth1.type = 'sawtooth'; const oth2 = ac.createOscillator(); oth2.type = 'square';
   oth1.connect(othF); oth2.connect(othF); othF.connect(othG); othG.connect(othP); othP.connect(master); oth1.start(); oth2.start();
   loops = { other: { o1: oth1, o2: oth2, f: othF, g: othG, p: othP },
-    siren: { g: sirG, p: sirP }, wind: wg, hum1: loop('sine', 110, 0.05), hum2: loop('sine', 166, 0.03), blade: loop('sawtooth', 82, 0.03), beam: loop('sine', 330, 0.05), eng1, eng2, engF, engG, lope, lopeD, clatG, clatO, clatD, whine, rushF, rushG, farIn, farPan, skids, sources: null };
+    siren: { g: sirG, p: sirP }, wind: wg, hum1: loop('sine', 110, 0.05), hum2: loop('sine', 166, 0.03), blade: loop('triangle', 220, 0.03), blade2: loop('sine', 660, 0.008), beam: loop('sine', 330, 0.05), eng1, eng2, engF, engG, lope, lopeD, clatG, clatO, clatD, whine, rushF, rushG, farIn, farPan, skids, sources: null };
 }
 // each model's engine (D-27): firing rate as rpm over `div`, the two oscillators' shapes and
 // the second's ratio, the low pass and how it opens with rpm, the lope's depth and rate, its
@@ -1957,13 +2030,20 @@ function updateSound(me, dt) {
   const wand = armed(me) && (me.tool === 1 || me.tool === 2 || me.tool === 4 || me.tool === 5);
   set(loops.hum1.g, wand ? loops.hum1.base : 0); set(loops.hum2.g, wand ? loops.hum2.base : 0);
   // the blade's hum: as far out as it is, louder and higher as it moves
-  set(loops.blade.g, wand && me.tool === 2 ? loops.blade.base * bladeExt * (1 + Math.min(bladeSpeed, 15) / 7) : 0);
-  loops.blade.o.frequency.setTargetAtTime(82 + Math.min(bladeSpeed, 20) * 4, t, 0.03);
-  // (charging a fling: a hum rising with the charge, D-28)
-  const charged = wand && me.tool === 1 ? chargeNow() : 0;
-  const beamOn = wand && me.tool === 1 && (me.held !== 0xffff || !!me.line);
-  set(loops.beam.g, charged > 0 ? 0.03 + 0.07 * charged : beamOn ? loops.beam.base : 0);
-  if (charged > 0) loops.beam.o.frequency.setTargetAtTime(330 + 700 * charged, t, 0.05);
+  // (lighter and brighter than the wand's, D-95: a triangle from 220 Hz and a shimmer over it)
+  const bladeOn = wand && me.tool === 2 && !swordAway;
+  set(loops.blade.g, bladeOn ? loops.blade.base * bladeExt * (1 + Math.min(bladeSpeed, 15) / 7) : 0);
+  loops.blade.o.frequency.setTargetAtTime(220 + Math.min(bladeSpeed, 20) * 9, t, 0.03);
+  set(loops.blade2.g, bladeOn ? loops.blade2.base * bladeExt * (1 + 0.5 * Math.sin(U.time.value * 23)) : 0);
+  loops.blade2.o.frequency.setTargetAtTime(660 + Math.min(bladeSpeed, 20) * 20, t, 0.03);
+  // the gravity wand keeps its tone (D-95): held, the beam's; the eraser charging, rising over
+  // its 5 s, then ready, wavering, and faster from 8 s, the hand's danger
+  const erasing = wand && me.tool === 1 ? eraseNow() : 0;
+  const beamOn = wand && me.tool === 1 && (me.held !== 0xffff || !!me.line || !!(me.wandWhat & 3));
+  const ek = Math.min(1, erasing / ERASE_READY);
+  set(loops.beam.g, erasing > 0 ? 0.03 + 0.08 * ek : beamOn ? loops.beam.base : 0);
+  if (erasing > 0 && erasing < ERASE_READY) loops.beam.o.frequency.setTargetAtTime(220 + 760 * ek * ek, t, 0.05);
+  else if (erasing > 0) loops.beam.o.frequency.setTargetAtTime(980 + 70 * Math.sin(U.time.value * (erasing > 8 ? 40 : 9)), t, 0.02);
   else if (beamOn) loops.beam.o.frequency.setTargetAtTime(300 + 60 * Math.sin(U.time.value * 6), t, 0.05);
   // your engine, by its own speed (D-22: gears you shift): a car's four cylinders fire at
   // rpm/30 a second, the bike's twin at rpm/60; louder on the throttle, a dip as you shift
@@ -2379,13 +2459,7 @@ function onEvent(e) {
   if (e.k === 'hole') hole(e.at, e.lane);
   if (e.k === 'lane_clear') clearHoles(e.i);
   if (e.k === 'lane') drawBoard(e);
-  if (e.k === 'zap') zapBolt(e);
-  if (e.k === 'shield') { shieldsSeen.set(e.by, { at: e.at, n: e.n, r: e.r, charge: e.charge, t: performance.now() }); if (!hums.has(e.by)) shieldHum(e.by, true, e.at); }
-  if (e.k === 'shield_on') shieldHum(e.by, true, e.at);
-  if (e.k === 'shield_off') { shieldHum(e.by, false); shieldsSeen.delete(e.by); }
-  if (e.k === 'shield_hit') burst(sparks, e.at, 30, 3, null, 1, [0.6, 0.9, 1], 0.25, 2, { size: 0.03 });
-  if (e.k === 'jolt') burst(sparks, e.at, 16, 3, null, 1, [0.6, 0.9, 1], 0.2, 2, { size: 0.025 });
-  if (e.k === 'zapped' && e.who === you) { shake = Math.max(shake, 0.3); zapFlash = performance.now(); flash('zapped'); }
+  wandEvent(e);
   if (e.k === 'ring') burst(sparks, e.at, 8, 2.5, null, 1, SPARK, 0.2, 6, { size: 0.025 });
   if (e.k === 'plate_down') burst(gore, e.at, 14, 1.2, [0, 0.4, 0], 1, DUST, 0.9, 2, { size: 0.07, drag: 1.5 });
   // the auto shop and the drive-through (D-36)
@@ -3167,7 +3241,7 @@ let ups = 0, downs = 0, shiftDip = 0, grindDip = 0, stows = 0, takes = 0, take =
 function toggleInventory() {
   invOpen = !invOpen;
   $('inv').hidden = !invOpen;
-  if (invOpen) { keys.clear(); grabbing = false; aiming = false; beamHeld = false; chargeFrom = null; renderInventory(); if (document.exitPointerLock) document.exitPointerLock(); }
+  if (invOpen) { keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null; renderInventory(); if (document.exitPointerLock) document.exitPointerLock(); }
   else if (canvas.requestPointerLock) canvas.requestPointerLock();
 }
 function renderInventory() {
@@ -3195,7 +3269,7 @@ const SPOT_REACH = 1.8;
 let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null, lotAt = null;
 function openShop(m) {
   shopOpen = true; $('shop').hidden = false;
-  keys.clear(); grabbing = false; aiming = false; beamHeld = false; chargeFrom = null;
+  keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
   if (document.exitPointerLock) document.exitPointerLock();
   const models = m.models || [];
   if (!models.some((x) => x[0] === shopModel) && models.length) shopModel = models[0][0];
@@ -3300,27 +3374,40 @@ document.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) return;
   if (meMode === 1) { if (e.button === 0) ups++; if (e.button === 2) downs++; return; } // driving: the paddles
   if (e.button === 1) { stows++; e.preventDefault(); return; }
-  // (the gravity wand's rigid beam held: a left click flings what it holds, charged by how long
-  // it has held it, D-79)
-  if (e.button === 0 && myTool === 1 && beamHeld) { charge = flingNow(); throws++; return; }
-  if (e.button === 0) { grabbing = true; clicks++; if (myTool === 2) tapUntil = performance.now() + 250; if (GUNS[myTool]) { aimAtClick(); trigger(); } }
-  // the gravity wand's right button: its rigid beam, charging BEAM_CHARGE ms, then locked (D-79)
-  // (the rope held: a right click flings what it holds, D-79); the sword's: a click zaps, held a
-  // shield (D-78)
-  if (e.button === 2 && myTool === 1 && grabbing) { charge = 0; throws++; return; }
-  if (e.button === 2) { if (GUNS[myTool]) aiming = true; else if (myTool === 1) { chargeFrom = performance.now(); beamHeld = true; } else { throws++; if (myTool === 2) guardHeld = true; } }
+  // (the gravity wand, D-95: the left tapped pulses, held grabs; the server tells them apart)
+  if (e.button === 0) { grabbing = true; clicks++; if (myTool === 1) grabFrom = performance.now(); if (myTool === 2) tapUntil = performance.now() + 250; if (GUNS[myTool]) { aimAtClick(); trigger(); } }
+  // the gravity wand's right button: a click while the grab holds flings what it holds, charged
+  // by how long it has held it (D-79); else held, the eraser charging (D-95); the sword's
+  // throws it (D-95)
+  if (e.button === 2 && myTool === 1 && grabbing) { charge = flingNow(); throws++; return; }
+  if (e.button === 2) { if (GUNS[myTool]) aiming = true; else if (myTool === 1) { chargeFrom = performance.now(); beamHeld = true; } else throws++; }
 });
 document.addEventListener('mouseup', (e) => {
-  if (e.button === 0) grabbing = false;
-  if (e.button === 2) { aiming = false; beamHeld = false; guardHeld = false; chargeFrom = null; }
+  if (e.button === 0) { grabbing = false; grabFrom = null; }
+  if (e.button === 2) { aiming = false; beamHeld = false; chargeFrom = null; }
 });
-let chargeFrom = null, charge = 0, sirens = 0, beamHeld = false;
-const CHARGE_TIME = 1500, BEAM_CHARGE = 400;
-// (the beam's charge-up, 0 to 1 over BEAM_CHARGE ms, then none: locked, it hums as any hold;
-// a fling's charge, over CHARGE_TIME ms once locked)
-function chargeNow() { if (chargeFrom === null) return 0; const k = (performance.now() - chargeFrom) / BEAM_CHARGE; return k < 1 ? k : 0; }
-function flingNow() { return chargeFrom === null ? 0 : Math.max(0, Math.min(1, (performance.now() - chargeFrom - BEAM_CHARGE) / CHARGE_TIME)); }
+let chargeFrom = null, grabFrom = null, charge = 0, sirens = 0, beamHeld = false;
+// a fling's charge, over CHARGE_TIME ms once the grab holds (a tap's 200 ms); the eraser's,
+// seconds held (ready at ERASE_READY, off in your hand at ERASE_SELF, D-95)
+const CHARGE_TIME = 1500, ERASE_READY = 5, ERASE_SELF = 10;
+function eraseNow() { return chargeFrom === null ? 0 : (performance.now() - chargeFrom) / 1000; }
+function flingNow() { return grabFrom === null ? 0 : Math.max(0, Math.min(1, (performance.now() - grabFrom - 200) / CHARGE_TIME)); }
 document.addEventListener('contextmenu', (e) => e.preventDefault());
+// the mouse's side buttons (3: back, 4: forward) do nothing here: the browser's back and forward
+// on them left the game mid-play (the owner: "they interrupst the game and are too easily
+// clicked"). Stopped first, on the window, before anything else hears them. And a back that gets
+// past that (a swipe, a key) lands on a page of our own, pushed after the first click (a browser
+// skips entries pushed with no click before them), and is pushed back at once.
+for (const ev of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'auxclick', 'click']) {
+  window.addEventListener(ev, (e) => { if (e.button === 3 || e.button === 4) { e.preventDefault(); e.stopImmediatePropagation(); } }, { capture: true });
+}
+let backGuard = false;
+window.addEventListener('mousedown', () => {
+  if (backGuard) return;
+  backGuard = true;
+  try { history.pushState({ stay: 1 }, '', location.href); } catch (_) { /* no history here */ }
+}, { capture: true });
+window.addEventListener('popstate', () => { try { history.pushState({ stay: 1 }, '', location.href); } catch (_) { /* no history here */ } });
 // the wheel reels the beam's hold in and out
 document.addEventListener('wheel', (e) => { if (document.pointerLockElement === canvas) reel += e.deltaY < 0 ? 1 : -1; }, { passive: true });
 document.addEventListener('mousemove', (e) => {
@@ -3336,7 +3423,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer && !freeLook) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, guard: guardHeld && myTool === 2, quits, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0] }));
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0] }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -3940,6 +4027,21 @@ function wandModel() {
   return { g, crystal, line };
 }
 const wandParts = wandModel();
+// each wand its own tip (D-95: "we need more distinction between the sword wand and the physics
+// wand (and the other wands"): the sword's crystal in its owner's colour; the gravity wand's
+// violet stone in a ring that swells; the connector's amber ring; the contraption's green cube
+const wandTips = (() => {
+  const at = (m) => { m.position.z = -0.27; wandParts.g.add(m); m.visible = false; return m; };
+  const grav = new T.Group();
+  grav.add(new T.Mesh(new T.IcosahedronGeometry(0.022, 0), new T.MeshBasicMaterial({ color: 0xc9a6ff })));
+  grav.add(new T.Mesh(new T.TorusGeometry(0.03, 0.004, 6, 18), new T.MeshBasicMaterial({ color: 0x8f6bff, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false })));
+  return {
+    1: at(grav),
+    4: at(new T.Mesh(new T.TorusGeometry(0.022, 0.007, 6, 14), new T.MeshBasicMaterial({ color: 0xffb347 }))),
+    5: at(new T.Mesh(new T.BoxGeometry(0.03, 0.03, 0.03), new T.MeshBasicMaterial({ color: 0x6dffa0 }))),
+  };
+})();
+let lineColour = null;
 // ---------------------------------------------------------------- the rounds on the guns (D-91)
 // The owner: "i dont want a hud, or messages, but we need something that at least shows how many
 // bullets are in a case/cartridge". Seven in every gun, drawn on the gun: the pistol's through a
@@ -4408,13 +4510,13 @@ function trigger() {
   if (G.brass) { camera.updateMatrixWorld(); G.parts.port.getWorldPosition(muzzleW); burst(gore, muzzleW.toArray(), 1, 2.6, tmpV.set(1, 0.8, 0.3).applyQuaternion(camera.quaternion).toArray(), 0.3, [0.78, 0.6, 0.24], 1.2, 9.8, { size: myTool === 13 ? 0.02 : 0.014, drag: 0.2 }); }
 }
 // a tracer: the bullet's line, there for an instant
-// The sword's right button (D-78: "right click should shoot out a small zap, hold down to create
-// a little electric shield"): a click zaps, a jagged bolt from the crystal, there an instant;
-// held, a disc of crackling charge before you, fainter as its charge runs down. Drawn only
-// while there: a bolt's line, and each shield's disc and its crackle, from pools.
-let guardHeld = false;
-const bolts = [];
-const BOLT_MAT = new T.LineBasicMaterial({ color: 0xbfeaff, transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false });
+// The sword thrown and the gravity wand's pulse, grab, current and eraser (D-95; the sword's
+// zap and shield, D-78, are gone), drawn from pools. Each wand its own look: the sword its
+// owner's colour, with sparks crackling off the blade; the gravity wand violet, its beam two
+// strands rippling round the line to the point it holds (white-blue arcs while it
+// electrocutes), its tip swelling as the eraser charges; the connector amber, the contraption
+// green.
+let swordAway = false;
 function jagged(a, b, n, wander) {
   const pts = [], d = new T.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = d.length();
   for (let i = 0; i <= n; i++) {
@@ -4423,118 +4525,168 @@ function jagged(a, b, n, wander) {
   }
   return pts;
 }
-// A zap is a light while it flies (D-78, the owner: "the saber zaps should be colored light
-// sources, and light up dark areas"): its head runs out from the crystal at `ZAP_SPEED` m/s
-// carrying a light of the blade's colour, the bolt drawn behind it; where it ends the light
-// flares and fades over `ZAP_FADE` ms. A few lights are kept for it (`sabreLights`), the shields'
-// faint glow on what is left; one off costs nothing in the shader (D-67).
-const ZAP_SPEED = 450, ZAP_FADE = 260, ZAP_COLOUR = 0x8fdcff;
-const sabreLights = Array.from({ length: 4 }, () => { const l = new T.PointLight(ZAP_COLOUR, 0, 16, 1.4); scene.add(l); return l; });
-function zapBolt(e) {
-  const g = new T.BufferGeometry().setFromPoints(jagged(e.from, e.from, 2, 0));
-  const l = new T.Line(g, BOLT_MAT.clone()); l.frustumCulled = false; scene.add(l);
-  // (in the zapper's colour, D-78: the line nearer white, its light the colour itself; the dark
-  // blade's white, its light a dark purple, D-90)
-  const S = sabreLook(playerColour(e.by)), col = S.glow;
-  l.material.color.copy(col).lerp(WHITE, 0.45);
-  const len = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1], e.to[2] - e.from[2]);
-  bolts.push({ l, t: performance.now(), e, col, light: S.light, fly: Math.max(25, len / ZAP_SPEED * 1000), sparked: false });
-}
-let zapFlash = -1e9;
+// lights kept for these (D-67: an unlit one costs nothing): the eraser's ball, a fried thing's
+// flash, a pulse's hit
+const sabreLights = Array.from({ length: 4 }, () => { const l = new T.PointLight(0x8fdcff, 0, 16, 1.4); scene.add(l); return l; });
 // (the tests: each frame's own time in `render`, kept for the last 400 frames)
 window.__frameMs = [];
-window.__sabreLights = () => sabreLights.map((l) => [l.intensity, l.position.toArray()]).concat([[bolts.length]]);
-// each player's shield as last told (its middle, its face, its size, its charge, when)
-const shieldsSeen = new Map(), shieldPool = [];
-const SHIELD_DISC = new T.CircleGeometry(1, 28);
-function shieldMesh() {
-  const disc = new T.Mesh(SHIELD_DISC, new T.MeshBasicMaterial({ color: 0x6fc8ff, transparent: true, opacity: 0.18, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
-  const arcs = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false }));
-  disc.frustumCulled = arcs.frustumCulled = false; disc.renderOrder = arcs.renderOrder = 3;
-  scene.add(disc); scene.add(arcs);
-  return { disc, arcs, t: 0 };
+window.__sabreLights = () => sabreLights.map((l) => [l.intensity, l.position.toArray()]);
+const WAND_TINT = { 1: 0xb07cff, 4: 0xffb347, 5: 0x6dffa0 };
+// the gravity wand's beam (two rippling strands, or three arcs electrocuting), one per player
+const beamPool = new Map();
+const BEAM_N = 48;
+function beamMesh() {
+  const mk = (col, op) => {
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(BEAM_N * 3), 3));
+    const l = new T.Line(g, new T.LineBasicMaterial({ color: col, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false }));
+    l.frustumCulled = false; l.visible = false; scene.add(l); return l;
+  };
+  return { s: [mk(0xd2b4ff, 0.9), mk(0x8f6bff, 0.7), mk(0xe8f6ff, 0.9)], seen: 0 };
 }
-const shieldN = new T.Vector3(), shieldQ = new T.Quaternion(), shieldC = new T.Vector3(), Z1 = new T.Vector3(0, 0, 1);
-function drawShields(now, lit = 0) {
-  let n = 0;
-  for (const [id, sh] of shieldsSeen) {
-    if (now - sh.t > 300) { shieldsSeen.delete(id); continue; }
-    const m = shieldPool[n] || (shieldPool[n] = shieldMesh()); n++;
-    // (yours where your view puts it, as the server does: before your chest; others' as told)
-    if (id === you) { camera.getWorldDirection(shieldN); shieldC.copy(camera.position).addScaledVector(shieldN, 0.9); shieldC.y -= 0.45; }
-    else { shieldN.set(sh.n[0], sh.n[1], sh.n[2]).normalize(); shieldC.set(sh.at[0], sh.at[1], sh.at[2]); }
-    shieldQ.setFromUnitVectors(Z1, shieldN);
-    // (in its owner's colour, D-78)
-    const col = playerColour(id);
-    if (m.col !== col) { m.col = col; const S = sabreLook(col); m.disc.material.color.copy(S.glow); m.arcs.material.color.copy(S.glow).lerp(WHITE, 0.7); m.light = S.light; }
-    const k = 0.35 + 0.65 * sh.charge, flick = sh.charge < 0.2 ? (Math.random() < 0.3 ? 0.3 : 1) : 1;
-    m.disc.position.copy(shieldC); m.disc.quaternion.copy(shieldQ); m.disc.scale.setScalar(sh.r);
-    m.disc.material.opacity = 0.16 * k * flick + 0.04 * Math.random();
-    // the crackle: a few jagged arcs across the disc, new each 50 ms
-    if (now - m.t > 50) {
-      m.t = now;
-      const pts = [];
-      for (let a = 0; a < 6; a++) {
-        const t0 = Math.random() * 6.28, t1 = t0 + 1.5 + Math.random() * 2.5;
-        const p0 = [Math.cos(t0) * sh.r, Math.sin(t0) * sh.r, 0], p1 = [Math.cos(t1) * sh.r * Math.random(), Math.sin(t1) * sh.r * Math.random(), 0];
-        const j = jagged(p0, p1, 7, 0.04);
-        for (let i = 0; i + 1 < j.length; i++) pts.push(j[i], j[i + 1]);
+const bmA = new T.Vector3(), bmB = new T.Vector3(), bmD = new T.Vector3(), bmU = new T.Vector3(), bmV = new T.Vector3();
+function drawBeam(id, from, to, shock, now) {
+  const b = beamPool.get(id) || beamPool.set(id, beamMesh()).get(id);
+  b.seen = now;
+  bmA.copy(from); bmB.set(to[0], to[1], to[2]); bmD.subVectors(bmB, bmA);
+  const len = bmD.length() || 1; bmD.divideScalar(len);
+  bmU.set(0, 1, 0).cross(bmD); if (bmU.lengthSq() < 1e-6) bmU.set(1, 0, 0); bmU.normalize(); bmV.crossVectors(bmD, bmU);
+  for (let k = 0; k < 3; k++) {
+    const l = b.s[k], a = l.geometry.attributes.position;
+    if (shock) {
+      const pts = jagged(bmA.toArray(), to, 18, 0.06);
+      for (let j = 0; j < BEAM_N; j++) { const q = pts[Math.min(j, pts.length - 1)]; a.setXYZ(j, q.x, q.y, q.z); }
+      l.material.color.setHex(k === 1 ? 0x9fd8ff : 0xf2fbff); l.material.opacity = 0.6 + 0.4 * Math.random();
+    } else if (k < 2) {
+      const amp = 0.05 + 0.006 * len, off = k * Math.PI;
+      for (let j = 0; j < BEAM_N; j++) {
+        const f = j / (BEAM_N - 1), env = Math.sin(Math.PI * f) * amp * (1 + 0.35 * Math.sin(now * 0.017 + f * 23));
+        const ph = f * len * 5 - now * 0.011 + off;
+        a.setXYZ(j, bmA.x + bmD.x * len * f + (bmU.x * Math.cos(ph) + bmV.x * Math.sin(ph)) * env, bmA.y + bmD.y * len * f + (bmU.y * Math.cos(ph) + bmV.y * Math.sin(ph)) * env, bmA.z + bmD.z * len * f + (bmU.z * Math.cos(ph) + bmV.z * Math.sin(ph)) * env);
       }
-      m.arcs.geometry.dispose(); m.arcs.geometry = new T.BufferGeometry().setFromPoints(pts);
+      l.material.color.setHex(k === 0 ? 0xd2b4ff : 0x8f6bff); l.material.opacity = k === 0 ? 0.9 : 0.7;
     }
-    m.arcs.position.copy(shieldC); m.arcs.quaternion.copy(shieldQ);
-    m.arcs.material.opacity = 0.8 * k * flick;
-    m.disc.visible = m.arcs.visible = true;
-    // (a faint glow on what is near, on a light the zaps leave free)
-    const L = sabreLights[lit++];
-    if (L) { L.position.copy(shieldC); L.intensity = (0.9 + 0.25 * Math.random()) * k * flick; L.distance = 5; L.color.copy(m.light); }
+    a.needsUpdate = true;
+    l.visible = shock || k < 2;
   }
-  for (let i = n; i < shieldPool.length; i++) shieldPool[i].disc.visible = shieldPool[i].arcs.visible = false;
-  for (let i = lit; i < sabreLights.length; i++) sabreLights[i].intensity = 0;
 }
-const boltHead = [0, 0, 0];
-function drawBolts(now) {
+function hideBeams(now) { for (const b of beamPool.values()) if (b.seen !== now) for (const l of b.s) l.visible = false; }
+// the eraser's glow: at your wand's tip, and at each other player's hand while they charge it
+const ERASE_GEO = new T.SphereGeometry(1, 16, 12);
+const eraseGlows = new Map();
+function eraseGlow(id) {
+  if (eraseGlows.has(id)) return eraseGlows.get(id);
+  const m = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: 0xb07cff, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false }));
+  m.frustumCulled = false; m.renderOrder = 4; m.visible = false; scene.add(m); eraseGlows.set(id, m); return m;
+}
+// how it looks charged `sec` s: growing over 5 s, then ready and pulsing, then from 8 s
+// flickering red, the hand's danger
+function showErase(m, at, sec, now) {
+  if (!(sec > 0)) { m.visible = false; return 0; }
+  const k = Math.min(1, sec / ERASE_READY), ready = sec >= ERASE_READY, danger = sec > 8;
+  m.visible = true; m.position.copy(at);
+  m.scale.setScalar(0.012 + 0.07 * k * k + (ready ? 0.012 * Math.sin(now * 0.02) : 0));
+  m.material.color.setHex(danger && Math.floor(now / 60) % 2 ? 0xff4060 : ready ? 0xf0e4ff : 0xb07cff);
+  m.material.opacity = 0.5 + 0.5 * k;
+  return k;
+}
+// the skeleton flash (D-88's cartoon gore, D-95): a white bone through each part the grab
+// electrocutes, seen through it, flickering while the current runs and once as it dies
+const shocked = new Map(), bones = new Map();
+const BONE_MAT = new T.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false });
+function boneFor(id) {
+  if (bones.has(id)) return bones.get(id);
+  const o = objs.get(id), m = o && o.group.children.find((c) => c.isMesh);
+  if (!m) return null;
+  m.geometry.computeBoundingBox();
+  const bb = m.geometry.boundingBox, size = bb.getSize(new T.Vector3()), mid = bb.getCenter(new T.Vector3());
+  const ax = size.x > size.y && size.x > size.z ? 'x' : size.z > size.y ? 'z' : 'y', len = Math.max(0.08, size[ax] * 0.78);
+  const g = new T.Group();
+  const shaft = new T.Mesh(new T.CylinderGeometry(0.022, 0.022, len, 6), BONE_MAT);
+  const k1 = new T.Mesh(new T.SphereGeometry(0.04, 8, 6), BONE_MAT), k2 = k1.clone();
+  k1.position.y = len / 2; k2.position.y = -len / 2;
+  const axis = new T.Group(); axis.add(shaft, k1, k2);
+  if (ax === 'x') axis.rotation.z = Math.PI / 2; if (ax === 'z') axis.rotation.x = Math.PI / 2;
+  axis.position.copy(mid); g.add(axis);
+  g.renderOrder = 6; for (const c of [shaft, k1, k2]) c.renderOrder = 6;
+  g.userData = { m }; g.visible = false; scene.add(g); bones.set(id, g);
+  return g;
+}
+const boneQ = new T.Quaternion();
+function drawBones(now) {
+  for (const [id, st] of shocked) {
+    const o = objs.get(id), g = boneFor(id);
+    if (!o || !g || (st.end && now > st.end)) { if (g) g.visible = false; shocked.delete(id); continue; }
+    const m = g.userData.m;
+    g.position.copy(m.position).multiply(o.group.scale).applyQuaternion(o.group.quaternion).add(o.group.position);
+    g.quaternion.copy(o.group.quaternion).multiply(m.quaternion);
+    g.scale.copy(m.scale);
+    g.visible = o.group.visible && (st.end ? true : Math.floor((now - st.t) / 70) % 2 === 0);
+  }
+}
+// rings: a quick sphere growing or shrinking and fading (an eraser taking something, going off,
+// a pulse striking)
+const rings = [];
+function ring(at, r0, r1, dur, col, op) {
+  const m = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
+  m.position.set(at[0], at[1], at[2]); m.frustumCulled = false; m.renderOrder = 4; scene.add(m);
+  rings.push({ m, t: performance.now(), r0, r1, dur, op });
+}
+function drawRings(now) {
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i], f = (now - r.t) / r.dur;
+    if (f >= 1) { scene.remove(r.m); r.m.material.dispose(); rings.splice(i, 1); continue; }
+    r.m.scale.setScalar(Math.max(0.01, r.r0 + (r.r1 - r.r0) * Math.sqrt(f))); r.m.material.opacity = r.op * (1 - f);
+  }
+}
+let flareAt = null, flareT = -1e9, flareCol = 0x8fdcff;
+function flare(at, col) { flareAt = at; flareT = performance.now(); flareCol = col; }
+function wandEvent(e) {
+  const mine = e.by === you, now = performance.now();
+  if (e.k === 'sword_throw' && mine) swordAway = true;
+  if ((e.k === 'sword_catch' || e.k === 'sword_take') && mine) swordAway = false;
+  if (e.k === 'sword_douse' || e.k === 'sword_drop') { const o = objs.get(e.obj); if (o && o.fxBlade) for (const m of o.fxBlade) m.visible = false; if (e.k === 'sword_drop') burst(sparks, e.at, 20, 3, null, 1, SPARK, 0.4, 6, { size: 0.03 }); }
+  if (e.k === 'sword_catch' && mine) flash('caught');
+  if (e.k === 'pulse_hit') { burst(sparks, e.at, 26, 4, null, 1, [0.7, 0.92, 1], 0.3, 2, { size: 0.03 }); ring(e.at, 0.1, 1.2, 220, 0x8fdcff, 0.5); flare(e.at, 0x8fdcff); }
+  if (e.k === 'shock') { for (const id of e.objs || []) shocked.set(id, { t: now, end: null }); if (e.who === you) { shake = Math.max(shake, 0.25); flash('electrocuted'); } }
+  if (e.k === 'shock_off') for (const id of e.objs || []) { const g = bones.get(id); if (g) g.visible = false; shocked.delete(id); }
+  if (e.k === 'smoke') { burst(gore, e.at, 6, 0.7, [0, 1, 0], 0.7, [0.46, 0.46, 0.5], 1.6, -0.7, { size: 0.16, drag: 1.3 }); burst(sparks, e.at, 6, 2.5, null, 1, [0.75, 0.92, 1], 0.2, 2, { size: 0.025 }); }
+  if (e.k === 'fried') { for (const id of e.objs || []) shocked.set(id, { t: now, end: now + 450 }); burst(sparks, e.at, 44, 4.5, null, 1, [0.8, 0.95, 1], 0.4, 3, { size: 0.035 }); burst(gore, e.at, 26, 1, [0, 1, 0], 0.8, [0.4, 0.4, 0.44], 2.4, -0.6, { size: 0.22, drag: 1.2 }); flare(e.at, 0xbfe8ff); }
+  if (e.k === 'fizzle') { const at = mine && wand.visible ? tipW.toArray() : e.at; burst(sparks, at, 18, 1.6, null, 1, [0.75, 0.55, 1], 0.35, 4, { size: 0.02 }); burst(gore, at, 5, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.9, -0.5, { size: 0.08, drag: 1.5 }); if (mine) flash('it fizzled'); }
+  if (e.k === 'erase_ready' && mine) flash('ready: let go');
+  if (e.k === 'erase_ball') ring(mine && wand.visible ? tipW.toArray() : e.at, 0.05, 0.6, 250, 0xb07cff, 0.7);
+  if (e.k === 'erased') { burst(sparks, e.at, 30, 2.5, null, 1, [0.85, 0.7, 1], 0.5, -0.5, { size: 0.04 }); ring(e.at, 1.4, 0.05, 260, 0xc9a6ff, 0.55); if (e.who === you) flash('erased'); }
+  if (e.k === 'erase_blast') { ring(e.at, 0.3, e.r || 3, 650, 0xd7c2ff, 0.55); ring(e.at, 0.2, (e.r || 3) * 0.6, 400, 0xffffff, 0.6); flare(e.at, 0xc9a6ff); const d = camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2])); if (d < 20) shake = Math.max(shake, 0.4 * (1 - d / 20)); }
+  if (e.k === 'car_back') ring(e.at, 0.2, 3, 500, 0xb07cff, 0.35);
+}
+// each frame: beams, glows, bones, rings, the lights, the thrown blades' sparks and hum
+const wandHand = new T.Vector3();
+let lastSwish = 0;
+function drawWandFx(me, now) {
+  for (const q of playersAt()) {
+    if (q.id === you || q.mode !== 0 || Number.isNaN(q.feet[0])) { if (q.id !== you) { const g = eraseGlows.get(q.id); if (g) g.visible = false; } continue; }
+    // (their hand: beside them at the height a wand is held, as the server's eye has it)
+    wandHand.set(q.feet[0] + Math.cos(q.yaw) * 0.25, q.feet[1] + 1.25, q.feet[2] - Math.sin(q.yaw) * 0.25);
+    if ((q.wandWhat & 3) && q.wandAt) drawBeam(q.id, wandHand, q.wandAt, (q.wandWhat & 2) !== 0, now);
+    showErase(eraseGlow(q.id), wandHand, q.wandWhat & 4 ? q.wandCharge : 0, now);
+  }
+  hideBeams(now); drawBones(now); drawRings(now);
+  // lights: the erasers' balls, then a flare
   let n = 0;
-  for (let i = bolts.length - 1; i >= 0; i--) {
-    const b = bolts[i], age = window.__boltHold ? b.fly + 50 : now - b.t;
-    const f = Math.min(1, age / b.fly), a = Math.max(0, (age - b.fly) / ZAP_FADE);
-    if (a >= 1) { scene.remove(b.l); b.l.geometry.dispose(); b.l.material.dispose(); bolts.splice(i, 1); continue; }
-    for (let k = 0; k < 3; k++) boltHead[k] = b.e.from[k] + (b.e.to[k] - b.e.from[k]) * f;
-    // (it flickers: a new path each frame, out to its head, fading once it has struck)
-    b.l.geometry.dispose(); b.l.geometry = new T.BufferGeometry().setFromPoints(jagged(b.e.from, boltHead, Math.max(2, Math.round(18 * f)), 0.06));
-    b.l.material.opacity = 0.95 * (1 - a);
-    if (f >= 1 && !b.sparked) {
-      b.sparked = true;
-      if (b.e.hit) { const c = b.col.clone().lerp(WHITE, 0.4); burst(sparks, b.e.to, 26, 4.5, null, 1, [c.r, c.g, c.b], 0.3, 3, { size: 0.03 }); }
-    }
-    // its light: at the head, brighter as it strikes, fading after
-    // (held a little back along the bolt from what it struck, and up: a light on a surface
-    // lights it edge-on, which is not at all)
+  for (const o of objs.values()) {
+    if (!o.fxBall || !o.group.visible || n >= sabreLights.length - 1) continue;
     const L = sabreLights[n++];
-    if (L) {
-      const dx = b.e.to[0] - b.e.from[0], dy = b.e.to[1] - b.e.from[1], dz = b.e.to[2] - b.e.from[2], dl = Math.hypot(dx, dy, dz) || 1;
-      L.position.set(boltHead[0] - dx / dl * 0.5, boltHead[1] - dy / dl * 0.5 + 0.6, boltHead[2] - dz / dl * 0.5);
-      L.intensity = f < 1 ? 8 : 12 * (1 - a) * (1 - a); L.distance = 18; L.color.copy(b.light);
-      b.lit = ['#' + L.color.getHexString(), +L.intensity.toFixed(2)];
-    }
+    L.position.copy(o.group.position); L.color.setHex(o.fxBall === 'eraser' ? 0xb07cff : 0x8fdcff);
+    L.intensity = o.fxBall === 'eraser' ? 6 + Math.sin(now * 0.02) : 2; L.distance = o.fxBall === 'eraser' ? 12 : 5;
+    if (o.fxGlow) o.fxGlow.scale.setScalar(o.fxGlow.userData.base * (1 + 0.12 * Math.sin(now * 0.025 + o.n)));
   }
-  return n;
-}
-// the shield's hum: one loop each, while it is up
-const hums = new Map();
-function shieldHum(id, on, at) {
-  if (!ac) return;
-  const h = hums.get(id);
-  if (on && !h) {
-    const out = panAt(at), o = ac.createOscillator(), o2 = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
-    o.type = 'sawtooth'; o.frequency.value = 96; o2.type = 'square'; o2.frequency.value = 193;
-    f.type = 'bandpass'; f.frequency.value = 600; f.Q.value = 0.8; g.gain.value = 0;
-    g.gain.setTargetAtTime(0.07, ac.currentTime, 0.03);
-    o.connect(f); o2.connect(f); f.connect(g); g.connect(id === you ? master : out); o.start(); o2.start();
-    hums.set(id, { o, o2, g, f, next: 0 });
-  } else if (!on && h) {
-    h.g.gain.setTargetAtTime(0, ac.currentTime, 0.03); h.o.stop(ac.currentTime + 0.2); h.o2.stop(ac.currentTime + 0.2);
-    hums.delete(id);
+  const ff = (now - flareT) / 280;
+  if (ff < 1 && flareAt && n < sabreLights.length) { const L = sabreLights[n++]; L.position.set(flareAt[0], flareAt[1] + 0.5, flareAt[2]); L.color.setHex(flareCol); L.intensity = 10 * (1 - ff) * (1 - ff); L.distance = 14; }
+  for (let i = n; i < sabreLights.length; i++) sabreLights[i].intensity = 0;
+  // a thrown blade crackles with sparks and hums as it spins by
+  for (const o of objs.values()) {
+    if (!o.fxBlade || !o.fxBlade[0].visible || !o.group.visible) continue;
+    if (Math.random() < 0.5) { o.fxBlade[0].localToWorld(tmpV.set(0, (Math.random() - 0.5) * 1.7, 0)); const c = o.fxCol; burst(sparks, tmpV.toArray(), 1, 1.5, null, 1, [c.r, c.g, c.b], 0.25, 3, { size: 0.025 }); }
+    if (ac && now - lastSwish > 160 && camera.position.distanceTo(o.group.position) < 25) { lastSwish = now; swishInto(panAt(o.group.position.toArray()), ac.currentTime + 0.005, 14); }
   }
 }
 const tracers = [];
@@ -4668,6 +4820,12 @@ let swY = 0, swP = 0, swVY = 0, swVP = 0, swLastYaw = null, swLastPitch = 0, swP
 const swPath = [0, 0], swC = [0, 0], swLast = [0, 0], swAxis = new T.Vector3();
 const SWING = { 3: [13, 0.45] }, SWING_MOST = 0.55;
 const LEAD = { gain: 3, slow: 1, fast: 0.12, still: 0.5, moving: 1.5, pace: 0.08, most: 2 };
+// the twirl (D-95's addition, the owner: "like numchucks ... it spins in a plane that i see as a
+// circle"; swing.rs's `pose`): past `from` rad of swing the blade tilts toward the plane facing
+// you, all of it by `at`, where it lies `lean` rad in front of it, pointing the way the path is
+// off its centre on the screen, round the hand drawn in to TWIRL_HAND
+const TWIRL = { from: 0.35, at: 0.75, lean: 0.25 }, TWIRL_HAND = new T.Vector3(0.12, -0.22, -0.42);
+const twFlat = new T.Vector3(), twQ = new T.Quaternion(), twQ0 = new T.Quaternion();
 function swingUpdate(dt, tool) {
   if (tool === 2 && swLastYaw !== null) {
     const m = swPath;
@@ -4889,7 +5047,7 @@ function render(dt) {
   myTool = armed(me) ? me.tool : 0;
   swingUpdate(dt, myTool);
   // the sword, held and waved
-  const lit = myTool === 2 && (grabbing || performance.now() < tapUntil);
+  const lit = myTool === 2 && !swordAway && (grabbing || performance.now() < tapUntil);
   if (lit && !wasLit) soundIgnite();
   if (!lit && wasLit && bladeExt > 0.4) soundDouse();
   wasLit = lit;
@@ -4910,8 +5068,18 @@ function render(dt) {
     const sa = Math.hypot(swY, swP);
     if (sa > 1e-6) rigQ.setFromAxisAngle(swAxis.set(swP / sa, swY / sa, 0), sa); else rigQ.identity();
     litDir.set(0, 0, -bladeAim).sub(WAND_LIT_P).normalize().applyQuaternion(rigQ);
-    WAND_LIT_Q.setFromUnitVectors(tmpV.set(0, 0, -1), litDir);
     handNow.copy(WAND_LIT_P).sub(SWING_PIVOT).applyQuaternion(rigQ).add(SWING_PIVOT);
+    // (the twirl, D-95)
+    const tx = Math.min(1, Math.max(0, (sa - TWIRL.from) / (TWIRL.at - TWIRL.from)));
+    if (tx > 0) {
+      const tw = tx * tx * (3 - 2 * tx), cl = Math.cos(TWIRL.lean);
+      twFlat.set(-swY / sa * cl, swP / sa * cl, -Math.sin(TWIRL.lean));
+      twQ.setFromUnitVectors(litDir, twFlat);
+      twQ0.identity().slerp(twQ, tw);
+      litDir.applyQuaternion(twQ0).normalize();
+      handNow.lerp(TWIRL_HAND, tw);
+    }
+    WAND_LIT_Q.setFromUnitVectors(tmpV.set(0, 0, -1), litDir);
   } else handNow.copy(WAND_LIT_P);
   wand.position.lerpVectors(WAND_REST_P, handNow, bladeExt);
   wand.quaternion.slerpQuaternions(WAND_REST_Q, WAND_LIT_Q, bladeExt);
@@ -4924,7 +5092,21 @@ function render(dt) {
     const s = snaps.length ? snaps[snaps.length - 1] : null, mine = s && s.players.find((q) => q.id === you);
     window.__swingRec.push({ t: Date.now(), yaw, pitch, cam: camera.position.toArray(), tip: tip.toArray(), srv: mine && mine.blade ? mine.blade.slice(3, 6) : null, sw: [swY, swP] });
   }
-  wand.visible = !!hasWand;
+  // (the sword thrown, your sword hand empty until it is back, D-95)
+  wand.visible = !!hasWand && !(myTool === 2 && swordAway);
+  // each wand its own tip and its own light along it (D-95)
+  wandParts.crystal.visible = !WAND_TINT[myTool];
+  for (const k in wandTips) wandTips[k].visible = +k === myTool;
+  if (WAND_TINT[myTool]) wandParts.line.material.color.setHex(WAND_TINT[myTool]); else if (lineColour) wandParts.line.material.color.copy(lineColour);
+  if (myTool === 1) { const r = 1 + 0.25 * Math.sin(performance.now() * 0.006); wandTips[1].children[1].scale.setScalar(r); }
+  // the blade's sparks crackling off it (D-95: "a hum with sparks")
+  if (myTool === 2 && bladeExt > 0.6 && wand.visible && Math.random() < 0.4) {
+    blade.updateWorldMatrix(true, false);
+    blade.localToWorld(tmpV.set((Math.random() - 0.5) * 0.02, (Math.random() - 0.5) * 1.7, 0));
+    const c = bladeGlow.material.color;
+    burst(sparks, tmpV.toArray(), 1 + (Math.random() < 0.3 ? 1 : 0), 1.2 + Math.min(bladeSpeed, 20) * 0.1, null, 1, [0.6 + 0.4 * c.r, 0.6 + 0.4 * c.g, 0.6 + 0.4 * c.b], 0.22, 3, { size: 0.02 });
+    if (Math.random() < 0.2) soundSpark();
+  }
   const G = armed(me) ? GUNS[me.tool] : null, gunUp = !!G;
   for (const k in GUNS) GUNS[k].parts.g.visible = GUNS[k] === G;
   // (the bolt worked or the magazine changed, the eye leaves the scope a moment: you see the
@@ -5031,39 +5213,45 @@ function render(dt) {
   if (flashOn && G) { G.parts.muzzle.getWorldPosition(muzzleW); flashLight.position.copy(muzzleW); }
   flashLight.intensity = flashOn && G ? G.flash : 0;
   for (const k in GUNS) { const f = GUNS[k].parts.flare; f.visible = flashOn && GUNS[k] === G; f.rotation.z = Math.random() * 6.3; }
-  { const used = drawBolts(performance.now()); drawShields(performance.now(), used); }
   for (let i = tracers.length - 1; i >= 0; i--) { const q = tracers[i], a = (performance.now() - q.t) / 80; if (a >= 1) { scene.remove(q.l); q.l.geometry.dispose(); q.l.material.dispose(); tracers.splice(i, 1); } else q.l.material.opacity = 0.7 * (1 - a); }
   blade.visible = bladeGlow.visible = !!hasWand && me.tool === 2 && bladeExt > 0;
   bladeGlow.material.opacity = 0.35 + 0.5 * bladeFlash; bladeFlash = Math.max(0, bladeFlash - dt * 5);
-  const charging = chargeFrom !== null && myTool === 1 ? chargeNow() : 0;
-  tipLight.intensity = hasWand ? (me.tool === 2 ? 1.6 : 0.7 + 4 * charging * (0.8 + 0.2 * Math.sin(performance.now() / 40))) : 0;
+  const fxNow = performance.now();
+  const erasing = myTool === 1 ? eraseNow() : 0;
+  tipLight.intensity = hasWand && wand.visible ? (me.tool === 2 ? 1.6 : 0.7 + 7 * Math.min(1, erasing / ERASE_READY) * (0.8 + 0.2 * Math.sin(fxNow / 40))) : 0;
+  if (erasing > 8) tipLight.intensity *= Math.floor(fxNow / 60) % 2 ? 1.5 : 0.4;
 
   beamLine.visible = false;
   if (hasWand) {
     camera.updateMatrixWorld();
     tipM.getWorldPosition(tipW);
     tipLight.position.copy(tipW);
-    if (me.tool === 1 && !me.line) {
-      const held = me.held !== 0xffff ? objs.get(me.held) : null;
-      if (held) { aimEnd.copy(held.group.position); beamLine.material.opacity = 0.85; }
-      else {
+    // the eraser swelling at the tip (D-95)
+    showErase(eraseGlow(you), tipW, me.tool === 1 ? erasing : 0, fxNow);
+    // the grab's beam to the point it holds, as the server has it (D-95: the page drew it to the
+    // thing's middle, and the owner saw the grab "attaching to the center/beginning")
+    if (me.tool === 1 && (me.wandWhat & 3) && me.wandAt) drawBeam(you, tipW, me.wandAt, (me.wandWhat & 2) !== 0, fxNow);
+    else if (me.tool === 1 && !me.line) {
+      {
         camera.getWorldDirection(fwd);
         reach.setFromCamera(centre, camera); reach.far = 30;
         const groups = []; for (const o of objs.values()) if (o.group.visible && !o.puppet) groups.push(o.group);
         const hit = reach.intersectObjects(groups, true)[0];
         aimEnd.copy(hit ? hit.point : camera.position.clone().addScaledVector(fwd, 30));
-        beamLine.material.opacity = 0.18;
+        beamLine.material.opacity = 0.14;
       }
       const a = beamGeo.attributes.position;
       a.setXYZ(0, tipW.x, tipW.y, tipW.z); a.setXYZ(1, aimEnd.x, aimEnd.y, aimEnd.z); a.needsUpdate = true;
       beamLine.visible = true;
     }
-  }
+  } else showErase(eraseGlow(you), tipW, 0, fxNow);
+  drawWandFx(me, fxNow);
   // your eyes
   const hint = $('hint'), keysEl = $('keys'), speedEl = $('speed');
   if (me) {
     if (me.mode !== meMode) {
       steerX = 0;
+      if (me.mode === 0 && meMode === 3) swordAway = false; // (started again with your sword, D-95)
       if (me.mode === 3) { const had = haveGun; haveGun = false; carried = []; gunMag = 0; gunSpare = 0; aiming = false; if (slot === 1 && had) flash('your guns fell where you died'); }
       if (me.mode === 1) { lookYaw = 0; lookPitch = 0; }
       if (me.mode === 4) rideYaw = null;
@@ -5141,7 +5329,7 @@ function render(dt) {
       // the car lot's painted spots: E brings a fresh one into the bay
       if (lotAt) for (const b of lotAt.bays) if (Math.hypot(b.spot[0] - me.feet[0], b.spot[2] - me.feet[2]) < SPOT_REACH) text = `E · a fresh ${b.name} in this bay`;
       if (ride) text = 'E · ride shotgun';
-      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E get in, pick up, use · I inventory · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire (the gravity wand: a rope to what you look at, the wheel reels it) · right: hurl / down the sights (slow; A D lean out) / the gravity wand: hold for its rigid beam (it locks what you look at in your view; a left click flings it) / the sword: a zap, held a shield · G put away (wand) · R reload (the shotgun: pump, or shells in; the rifle: work the bolt) · Shift+1 2 3 colour';
+      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E get in, pick up, use · I inventory · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire (the gravity wand: a tap knocks over, held it grabs the point you look at, and electrocutes what lives; the wheel reels it) · right: hurl / down the sights (slow; A D lean out) / the sword: throw it (face it to catch it; E where it falls) / the gravity wand: hold 5 s to charge the eraser, let go to send it (too soon it fizzles; 10 s and it goes off in your hand); while the grab holds, a click flings · G put away (wand) · R reload (the shotgun: pump, or shells in; the rifle: work the bolt) · Shift+1 2 3 colour';
       hopTrainer(me, dt);
     } else if (me.mode === 1) {
       $('hop').hidden = true;
@@ -5157,7 +5345,7 @@ function render(dt) {
     } else if (me.mode === 4) {
       // riding shotgun (D-82): your tools, from the seat; E out on your side
       $('hop').hidden = true;
-      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · Q next · left: grab / blade / fire · right: hurl / down the sights / the gravity wand: hold for its rigid beam (a left click flings it) / the sword: a zap, held a shield · R reload · the mouse looks · E get out (your side)';
+      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · Q next · left: grab / blade / fire (the gravity wand: tap knocks over, held grabs) · right: hurl / down the sights / the sword: throw it / the gravity wand: hold 5 s, the eraser · R reload · the mouse looks · E get out (your side)';
       speedEl.hidden = true;
     } else {
       text = 'Thrown!';
@@ -5253,7 +5441,7 @@ window.__envelope = async (name, secs, arg) => {
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
-window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights] };
+window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights] };
 // (the filmed scenarios find the car lot's bays and their spots here: demo/scenarios/record.js)
 window.__play.lot = () => lotAt;
 window.__play.battery = () => ({ limp: battLimp, posts: chargePosts.map((c) => ({ at: c.p.at, plug: c.p.plug, lit: c.strip.visible, cable: c.cable.visible })) });

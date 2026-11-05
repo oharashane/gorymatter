@@ -166,8 +166,6 @@ pub(crate) fn segment_worst(body: &[Piece], p: Vec3, q: Vec3) -> Option<(f32, Ve
 pub(crate) enum End {
     /// A player: who, the share of the reach, where, the zone.
     Player(usize, f32, Vec3, Zone),
-    /// A sword's raised shield, at this share.
-    Shield(f32),
     /// Something of the world, at this share.
     Thing(BodyId, f32),
     /// Nothing within reach.
@@ -363,8 +361,8 @@ impl Game {
 
     /// A round's (or a zap's) way from player `k`'s `eye` along `ray` (its whole reach): out of
     /// the car they sit in; past the bodies standing for seated people; through glass, which it
-    /// breaks, into the car behind it; to the first player it meets, a raised shield, or the
-    /// thing that stops it.
+    /// breaks, into the car behind it; to the first player it meets, or the thing that stops
+    /// it.
     pub(crate) fn round_path(&mut self, k: usize, eye: Vec3, ray: Vec3) -> End {
         let mut skip = self.own_bodies(k);
         skip.extend(self.sitters());
@@ -378,16 +376,8 @@ impl Game {
                 .ok()
                 .flatten();
             let upto = hit.map_or(1.0, |h| from + (1.0 - from) * h.fraction);
-            let shield = self
-                .shield_cut(Some(k), eye, eye + ray * upto)
-                .map(|(s, _)| s * upto);
-            if let Some((j, s, at, zone)) =
-                self.round_meets_player(k, eye, ray, shield.unwrap_or(upto))
-            {
+            if let Some((j, s, at, zone)) = self.round_meets_player(k, eye, ray, upto) {
                 return End::Player(j, s, at, zone);
-            }
-            if let Some(s) = shield {
-                return End::Shield(s);
             }
             let Some(h) = hit else {
                 return End::Nothing;
@@ -606,6 +596,7 @@ impl Game {
     }
 
     /// Whether player `j` is injured.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn injured(&self, j: usize) -> bool {
         self.pvp
             .get(&self.players[j].id)

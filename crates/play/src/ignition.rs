@@ -437,7 +437,11 @@ impl Game {
     pub(crate) fn engines_before(&mut self) {
         let blank = Input::default();
         for slot in 0..self.vehs.len() {
-            if self.vehs[slot].driver.is_none() && !self.vehs[slot].ign.parked {
+            // (not one taken out of the world, erased and due back, D-95)
+            if self.vehs[slot].driver.is_none()
+                && !self.vehs[slot].ign.parked
+                && self.world.body(self.vehs[slot].built.chassis).is_ok()
+            {
                 let (mut shifted, mut grind) = (None, false);
                 self.drive_with(None, slot, blank, &mut shifted, &mut grind);
             }
@@ -458,6 +462,12 @@ impl Game {
             .chain((0..self.beams.len()).map(Car::Beam))
             .collect();
         for car in cars {
+            // (not a vehicle taken out of the world, erased and due back, D-95)
+            if let Car::Jolt(slot) = car
+                && self.world.body(self.vehs[slot].built.chassis).is_err()
+            {
+                continue;
+            }
             let flat = match car {
                 Car::Jolt(slot) => self
                     .world
@@ -529,7 +539,10 @@ impl Game {
             .collect();
         for slot in 0..self.vehs.len() {
             let v = &self.vehs[slot];
-            if v.ign.run == Run::Off || aboard.contains(&slot) {
+            if v.ign.run == Run::Off
+                || aboard.contains(&slot)
+                || self.world.body(v.built.chassis).is_err()
+            {
                 continue;
             }
             let kmh = self
