@@ -10,6 +10,7 @@
 mod battery;
 mod beamcar;
 mod beamtools;
+mod breakables;
 mod city;
 mod colours;
 mod cyber;
@@ -1094,6 +1095,9 @@ struct Game {
     /// fire has gone out.
     barrels: Vec<BarrelState>,
     posts: Vec<PostState>,
+    /// What else moves and breaks (D-102): floodlights, signals, booths, boards, awnings, tall
+    /// signs, benches, pumps, trees, masts, roof boxes and the rubble's blocks.
+    things: Vec<breakables::Fixture>,
     /// (PLAY_PROPS_DEMO's moment to kick a barrel, for pictures)
     demo_kick: u64,
     dead_lights: Vec<usize>,
@@ -1584,7 +1588,7 @@ impl Game {
         // the barrels, the lamps' posts and the police car lifted out, to be made things that
         // move (D-29)
         let mut city = city;
-        let props = city::take_props(&mut city);
+        let mut props = city::take_props(&mut city);
         let city_json = serde_json::to_string(&city)?;
         // The ground, under everything, and the city's solid parts, static.
         let ext = city.half + city::TOWN_GROUND;
@@ -1600,66 +1604,7 @@ impl Game {
         for p in &city.parts
             [..city.parts.len() - city.range_parts - city.charger_parts - city.hospital_parts]
         {
-            let made = match p {
-                city::Part::Box { b, .. } => {
-                    let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
-                    let c = Vec3::new(b[0] + b[3], b[1] + b[4], b[2] + b[5]) / 2.0;
-                    Some((
-                        Shape::new_box(half.max(Vec3::splat(0.02)).into())?,
-                        c,
-                        Quat::IDENTITY,
-                    ))
-                }
-                city::Part::Rbox { c, h, q, .. } => Some((
-                    Shape::new_box(Vec3::from(*h).max(Vec3::splat(0.02)).into())?,
-                    Vec3::from(*c),
-                    Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize(),
-                )),
-                city::Part::Cyl { x, y, z, r, h, .. } => Some((
-                    Shape::new_cylinder(h / 2.0, *r)?,
-                    Vec3::new(*x, y + h / 2.0, *z),
-                    Quat::IDENTITY,
-                )),
-                // the banked road: the surface as drawn, a mesh about its middle (smooth to
-                // drive on; the city's `solids` fill under it, so nothing gets beneath); a
-                // ramp's surfaces are only drawn (its solid is one hull)
-                city::Part::Surface { v, t, s, .. } if s == "asphalt" || s == "dirt" => {
-                    let o = v.iter().fold(Vec3::ZERO, |a, p| a + Vec3::from(*p)) / v.len() as f32;
-                    let pts: Vec<oxijolt::Vec3> =
-                        v.iter().map(|p| (Vec3::from(*p) - o).into()).collect();
-                    let (shape, _dropped) = Shape::new_mesh(&pts, t)?;
-                    Some((shape, o, Quat::IDENTITY))
-                }
-                city::Part::Surface { .. } => None,
-                // the corner as drawn: the hull of its flat quarter disc and its slope's foot
-                city::Part::Corner {
-                    x,
-                    z,
-                    r,
-                    w,
-                    h,
-                    a0,
-                    sides,
-                    ..
-                } => {
-                    let mut pts = vec![
-                        oxijolt::Vec3::new(0.0, 0.0, 0.0),
-                        oxijolt::Vec3::new(0.0, *h, 0.0),
-                    ];
-                    for k in 0..=*sides {
-                        let a = a0 + k as f32 / *sides as f32 * std::f32::consts::FRAC_PI_2;
-                        let (sn, cs) = a.sin_cos();
-                        pts.push(oxijolt::Vec3::new(cs * (r - w), *h, sn * (r - w)));
-                        pts.push(oxijolt::Vec3::new(cs * r, 0.0, sn * r));
-                    }
-                    Some((
-                        Shape::new_convex_hull_with_convex_radius(&pts, 0.01)?,
-                        Vec3::new(*x, 0.0, *z),
-                        Quat::IDENTITY,
-                    ))
-                }
-                _ => None,
-            };
+            let made = breakables::static_shape(p)?;
             if let Some((shape, c, q)) = made {
                 world.create_body(
                     &shape,
@@ -1758,6 +1703,7 @@ impl Game {
             watch: stuck::Watch::default(),
             barrels: Vec::new(),
             posts: Vec::new(),
+            things: Vec::new(),
             demo_kick: 0,
             dead_lights: Vec::new(),
             fires_out: Vec::new(),
@@ -2228,6 +2174,8 @@ impl Game {
         game.make_chargers()?;
         // and the hospital's walls, after them (D-80)
         game.make_hospital()?;
+        // and what else moves and breaks, after them all, asleep (D-102)
+        game.make_things(std::mem::take(&mut props.things))?;
         // (`PLAY_WALL=x,z,half`, for a scene: a wall 3 m tall and half a metre thick across the
         // way, `half` m either side of (x, z) along x, made last; D-61's walled-off zombie in the
         // town, filmed for D-89)
@@ -4969,6 +4917,8 @@ impl Game {
         }
         self.impacts();
         self.props();
+        self.things();
+        self.break_demo();
         self.tipped();
         self.pose_puppets();
         if self.tick % 6 == 0 {
@@ -6395,6 +6345,13 @@ impl Game {
                     .iter()
                     .find(|p| p.body == body)
                     .map(|p| p.id.replace('_', " "))
+            })
+            .or_else(|| {
+                // (a thing of the town's that moves and breaks by its kind, D-102)
+                self.things
+                    .iter()
+                    .find(|f| f.body == body)
+                    .map(|f| f.kind.name().to_string())
             })
             .unwrap_or_else(|| {
                 if o.mat == "wood" {
@@ -8285,6 +8242,7 @@ mod tests {
     use super::*;
 
     mod beamfix;
+    mod breakables;
     mod driving;
     mod dually;
     mod fishtail;
@@ -15394,7 +15352,8 @@ mod tests {
         let crates: Vec<Vec3> = g
             .objs
             .iter()
-            .filter(|o| o.alive && o.mat == "wood")
+            // (crates: not the benches, trees and awnings, wood too, D-102)
+            .filter(|o| o.alive && o.mat == "wood" && o.parts[0].colour["s"] == "crate")
             .filter_map(|o| pose(&g.world, o.body?).map(|p| p.0))
             // (the town's: not the freight yard's pallets in their racks, D-54)
             .filter(|p| p.x.abs() < g.city.half && p.z.abs() < g.city.half)

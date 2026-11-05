@@ -335,6 +335,10 @@ struct Sides {
 #[derive(Default)]
 pub(crate) struct FleshContacts {
     sides: std::sync::RwLock<Sides>,
+    /// Pairs that pass through each other (D-102): a thing still held where it was made and
+    /// what it stood in or against then (the wall it hangs on, the building corner a signal's
+    /// pole stood in, the ground). The weld holds it; once it gives, the pair meets again.
+    apart: std::sync::RwLock<HashSet<(BodyId, BodyId)>>,
 }
 
 /// The scale is off with `ROADKILL_HULL=0` (a comparison).
@@ -358,7 +362,34 @@ impl FleshContacts {
     }
 }
 
+impl FleshContacts {
+    /// `a` and `b` pass through each other until `release` (D-102).
+    pub(crate) fn keep_apart(&self, a: BodyId, b: BodyId) {
+        if let Ok(mut p) = self.apart.write() {
+            p.insert((a, b));
+        }
+    }
+
+    /// Everything kept apart from `a` meets it again (D-102).
+    pub(crate) fn release(&self, a: BodyId) {
+        if let Ok(mut p) = self.apart.write() {
+            p.retain(|&(x, y)| x != a && y != a);
+        }
+    }
+}
+
 impl oxijolt::ContactListener for FleshContacts {
+    fn contact_validate(&self, c: &oxijolt::ContactCandidate) -> oxijolt::ValidateResult {
+        let apart = self.apart.read().is_ok_and(|p| {
+            !p.is_empty() && (p.contains(&(c.body1, c.body2)) || p.contains(&(c.body2, c.body1)))
+        });
+        if apart {
+            oxijolt::ValidateResult::RejectAllContactsForThisBodyPair
+        } else {
+            oxijolt::ValidateResult::AcceptAllContactsForThisBodyPair
+        }
+    }
+
     fn contact_added(&self, m: &oxijolt::ContactManifold, s: &mut oxijolt::ContactSettings) {
         self.scale(m, s);
     }
