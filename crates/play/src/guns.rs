@@ -2118,9 +2118,20 @@ pub(crate) mod tests {
             highest = highest.max(feet(&g).y);
         }
         let lift = highest - start.y;
+        // standing, straight down at your feet: how high it hops you
+        let mut g = street();
+        let ground = feet(&g);
+        fire(&mut g, ground + Vec3::new(-0.01, -3.0, 0.0), false);
+        let mut hop = ground.y;
+        for _ in 0..90 {
+            g.step();
+            hop = hop.max(feet(&g).y);
+        }
+        let hop = hop - ground.y;
         println!(
-            "SHOVE in the air: level at the top of a jump, {air:.2} m back by 2 s; straight down there, {lift:.2} m higher"
+            "SHOVE in the air: level at the top of a jump, {air:.2} m back by 2 s; straight down there, {lift:.2} m higher; standing, straight down at your feet, {hop:.2} m up"
         );
+        assert!(hop < 3.0, "a shell at your feet hopped you {hop:.2} m");
         assert!(air > 1.5 * backs[1], "in the air {air:.2} m");
         assert!(lift > 0.5, "lifted {lift:.2} m");
     }
