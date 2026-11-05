@@ -1078,7 +1078,7 @@ mod tests {
             for _ in 0..30 {
                 g.step();
             }
-            g.enter_vehicle(0, slot).expect("in");
+            g.enter_running(0, slot).expect("in");
             for _ in 0..30 {
                 g.step();
             }
@@ -1199,7 +1199,7 @@ mod tests {
         for _ in 0..30 {
             g.step();
         }
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         for _ in 0..10 {
             g.step();
         }

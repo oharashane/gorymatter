@@ -46,7 +46,7 @@ The wand does what hands cannot: "the wand does everything else: a gravity beam 
   - **Held**: "the grab (D-79's rigid beam, now the left's), at the exact point the look meets, 0.2 s after the press" [D-95]. "The wand's strength is 24 kN (was 20, D-62), for the owner's ask that it lift one side of the dually" [D-95]. "A creature or a player in the grab is electrocuted" [D-95]: "Smoke rises every 8 ticks and the page flashes the skeleton of what it holds." [D-95] Then the owner: "first you should be able to grav them unzapping for a bit, and then it starts zapping, and it should take about 5s to kill" [D-95]. So it is held first, "as it holds any thing" [D-95]; then "the current starts, the arcs, convulsions, smoke and skeleton as before" [D-95]; "let go sooner and it lives" [D-95]. The two times are settings: "grabbed before the current" [D-95] and "the current kills after" [D-95].
   - **The right held**: "It charges 5 s, the wand's tip swelling and brightening (from 8 s it flickers red); let go sooner it fizzles." [D-95] Let go, "everything that moves within 2.5 m of it is taken out of the world" [D-95]; "Held to 10 s it goes off in your hand: you and everything within 6 m." [D-95] "A Jolt vehicle erased is made again new where it first stood after 30 s" [D-95].
 - **Flinging.** At first the right button charged: "held, a fling charges over 1.5 s" [D-28]. Then "A left click while the beam holds flings it, charged by how long the beam has held it" [D-79]. Now "a right click while it holds a thing flings it, charged by how long it has held it" [D-95].
-- **Putting away.** "G: put away" [file:crates/play/web/index.html]: what it holds goes into your things, as first planned ("add to inventory" [D-22]).
+- **Putting away.** G or the middle button, to "put away what it holds" [file:crates/play/web/index.html]: it goes into your things, as first planned ("add to inventory" [D-22]).
 - **Its line.** The owner: "using the grav wand as a grappling hook or ninja rope to attach to a wall or ceiling or even floor and use it to lift yourself and fly around" [D-50]. A press at the world "within the beam's 30 m (BEAM_REACH)" [D-50] latches a line; the wheel reels it; let go and it drops. "What the wand cannot lift catches its line." [D-56], so a truck driving off drags you. Then the owner asked "can we look into making the line like a rope instead of a fixed straight line?" [D-58], and "The wand's line is a rope that goes stiff reeling out" [D-58]. "The rope on things is gone (D-79's left). The line on the world is as it was (D-58), now the left held." [D-95]
 - **Its look.** "the wands shouldn't be different colors though, both should be the player selected color" [D-95]: they differ "by the style of their light: the sword a sharp steady blade with sparks; the gravity wand a soft halo round its tip that breathes" [D-95], "its beam two rippling strands" [D-95]. Each is held its own way: "the gravity wand higher in the view and pointing straight ahead; the sword lower and tilted further up" [D-95].
 - **The grab takes their guns.** "as it takes hold of another player, every gun they carry and its rounds go to you" [D-95]; "they keep their wand" [D-95].
@@ -54,13 +54,13 @@ The wand does what hands cannot: "the wand does everything else: a gravity beam 
 
 ## The contraption wand and the connector wand
 
-- **The contraption wand**: "select several things, carry them frozen together, keep them as templates" [D-23]. As the game names it now: "the contraption wand (click: take it and all it touches; right: let go; R: carry frozen; wheel: nearer, farther; G: keep a template)" [file:crates/play/web/index.html]
-- **The connector wand**: "5 the connector wand (joints, rope)" [D-22]. As the game names it now: "the connector wand (click, click: tie; right: rope or weld; wheel: reel; G: cut)" [file:crates/play/web/index.html]
+- **The contraption wand**: "select several things, carry them frozen together, keep them as templates" [D-23]. As the game's help lists it now: a click to "take it and all it touches" [file:crates/play/web/index.html], the right to let go, R to "carry frozen" [file:crates/play/web/index.html], the wheel nearer or farther, G to "keep a template" [file:crates/play/web/index.html].
+- **The connector wand**: "5 the connector wand (joints, rope)" [D-22]. As the game's help lists it now: a click and a click to tie, the right for "rope or weld" [file:crates/play/web/index.html], the wheel to reel, G to cut.
 
 ## Still to come
 
 - **Dark magic**: "an LLM/MCP interface: point at something (a zombie), tell the agent what to do with it, and the spell comes out of the wand and makes it happen" [D-23]. "Dark magic: everyone has it, as a spell." [D-19]
 - **World editing**: "something like a Doom level editor, panel based perhaps" [D-23].
-- The game still names both "(to come)" [file:crates/play/web/index.html].
+- The game's help still has "6 and 7 to come" [file:crates/play/web/index.html].
 
 {{decisions D-18 D-19 D-20 D-21 D-22 D-23 D-24 D-26 D-28 D-29 D-30 D-31 D-35 D-43 D-50 D-56 D-58 D-59 D-62 D-65 D-66 D-70 D-77 D-78 D-79 D-83 D-84 D-88 D-90 D-91 D-95 D-97}}

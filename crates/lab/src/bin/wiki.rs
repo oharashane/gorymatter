@@ -46,7 +46,7 @@ const SOURCES: [&str; 9] = [
     "vehicles/README.md",
     "scenarios/README.md",
 ];
-/// The game page, whose own help line the controls page shows.
+/// The game page, whose help (on its pause screen) the controls page shows.
 const GAME_PAGE: &str = "crates/play/web/index.html";
 /// The replays' list (written by `lab demo` and `gmat run`).
 const MANIFEST: &str = "demo/replays/manifest.json";
@@ -1949,39 +1949,58 @@ fn body_page(
 
 /// The game page's own help line on foot and its tools' names, as the page shows them.
 fn game_help(page: &str) -> Result<String, String> {
-    let line = page
-        .find("keysEl.textContent = '1 ")
-        .map(|i| &page[i + "keysEl.textContent = '".len()..])
-        .and_then(|s| s.find("';").map(|j| &s[..j]))
-        .ok_or("the help line on foot (keysEl.textContent = '1 …') is not found")?;
-    let slots = page
-        .find("const SLOTS = [")
-        .map(|i| &page[i + "const SLOTS = [".len()..])
-        .and_then(|s| s.find("];").map(|j| &s[..j]))
-        .ok_or("the tools' names (const SLOTS = [...]) are not found")?;
-    let names: Vec<&str> = slots
-        .split('\'')
-        .enumerate()
-        .filter(|(i, _)| i % 2 == 1)
-        .map(|(_, s)| s)
-        .collect();
+    // the help on the game's pause screen (D-103): a JSON block beside it, columns of parts, each
+    // a title and its rows, a row [keys, what they do] (no keys: a note)
+    const OPEN: &str = "<script type=\"application/json\" id=\"help-keys\">";
+    let json = page
+        .find(OPEN)
+        .map(|i| &page[i + OPEN.len()..])
+        .and_then(|s| s.find("</script>").map(|j| &s[..j]))
+        .ok_or("the help (<script type=\"application/json\" id=\"help-keys\">) is not found")?;
+    let cols: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| format!("the help is not JSON: {e}"))?;
+    let bad = || "the help is not columns of {title, rows: [[keys, what]]}".to_string();
     let mut h = String::from(
-        "<div class=\"help\"><p class=\"cap\">On foot, the page's help line (H shows it):</p><ul>",
+        "<div class=\"help\"><p class=\"cap\">The help on the game's pause screen (Esc, or H in the game):</p>",
     );
-    for part in line.split(" · ") {
-        h.push_str(&format!("<li>{}</li>", esc(part)));
+    for col in cols.as_array().ok_or_else(bad)? {
+        for part in col.as_array().ok_or_else(bad)? {
+            let title = part["title"].as_str().ok_or_else(bad)?;
+            h.push_str(&format!("<p class=\"cap\"><b>{}</b></p><ul>", esc(title)));
+            for row in part["rows"].as_array().ok_or_else(bad)? {
+                let (keys, what) = match row.as_array().map(|r| r.as_slice()) {
+                    Some([k, w]) => (k.as_str().ok_or_else(bad)?, w.as_str().ok_or_else(bad)?),
+                    _ => return Err(bad()),
+                };
+                if keys.is_empty() {
+                    h.push_str(&format!("<li>{}</li>", esc(what)));
+                } else {
+                    h.push_str(&format!("<li><b>{}</b> {}</li>", esc(keys), esc(what)));
+                }
+            }
+            h.push_str("</ul>");
+        }
     }
-    h.push_str("</ul><p class=\"cap\">The number keys, as the page names each tool when you pick it:</p><ol>");
-    for n in names.iter().skip(1) {
-        h.push_str(&format!("<li>{}</li>", esc(n)));
-    }
-    h.push_str("</ol></div>");
+    h.push_str("</div>");
     Ok(h)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_game_pages_help_reads() {
+        let h = game_help(include_str!("../../../play/web/index.html")).expect("the help");
+        let parts = h.matches("<ul>").count();
+        let rows = h.matches("<li>").count();
+        println!("the game page's help: {parts} parts, {rows} rows");
+        for title in ["On foot", "The gravity wand", "Driving", "Riding shotgun"] {
+            assert!(h.contains(title), "no {title} in the help");
+        }
+        assert!(parts >= 8 && rows >= 40, "{parts} parts, {rows} rows");
+        assert!(game_help("<p>no help here</p>").is_err());
+    }
 
     fn ctx() -> Ctx {
         let mut c = Ctx {
