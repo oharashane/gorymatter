@@ -18,6 +18,8 @@ fn in_the_bus() -> (Game, usize) {
                 .friction(0.9),
         )
         .unwrap();
+    // (the lot's bus is made at the first step, D-110's way)
+    g.step();
     let slot = g
         .vehs
         .iter()
@@ -499,6 +501,8 @@ fn sedan_into_the_side(kmh: f32) -> Crash {
                 .friction(0.9),
         )
         .unwrap();
+    // (the lot's bus is made at the first step, D-110's way)
+    g.step();
     let slot = g
         .vehs
         .iter()
@@ -627,6 +631,8 @@ fn the_bus_stands_in_its_bay() {
         .iter()
         .find(|b| b.model == "bus")
         .expect("the bus's bay");
+    // (the lot's bus is made at the first step, D-110's way)
+    g.step();
     let slot = g
         .vehs
         .iter()

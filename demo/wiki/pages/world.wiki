@@ -49,6 +49,10 @@ Where the dead come back. The owner: "respawning dead players should exit a smal
 
 The owner: "let's have a jeep car lot that has all of the models clearly marked for inspecting and trying" [D-41]. One of each vehicle stands in a bay, with "a square painted at each bay's front corner, where E brings a fresh one" [D-93]. Its signs are gone; the owner: "we need to remove the signs in the car lot, they arent destructible and get in the way" [D-93]. East of the bays is the crash yard: "a concrete wall 12 m across and 1.6 m high" [D-41] and "four poles, 10, 20, 30 and 50 cm across" [D-41]. The cars themselves are on [[vehicles]].
 
+## The track car's garage
+
+The owner wanted the track car "hiding in a garage somewhere in town" [D-110]. A brick lock-up, "made at the first step from the game's own static bodies and drawn as a thing" [D-110], so the town is as it was; it stands where the ground is open beside a street, "the one farthest from where players start" [D-110]: in the town's seed, on the town's north edge, "on the lot where the spell circle burns" [D-110]. Its door swings out and up: "E within 1.8 m of the doorway's middle opens or shuts it" [D-110], and a car inside pushes it open too. "E at the square painted in the garage's back corner brings a fresh one" [D-110], as a bay's spot does in the lot.
+
 ## The outskirts
 
 Asked whether to copy the town or grow round it, the owner: "let's grow not copy" [D-54]. So "the closed world grew on every side at once, 546 m across inside the road (346)" [D-54].

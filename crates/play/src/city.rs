@@ -3954,6 +3954,7 @@ mod tests {
                     "police",
                     "motorbike",
                     "cyber",
+                    "muscle",
                     "dually",
                     "bus"
                 ]
