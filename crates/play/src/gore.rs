@@ -455,9 +455,14 @@ impl Game {
             (at(h::SHIN_L), h::SHIN_L),
             (at(h::SHIN_R), h::SHIN_R),
         ];
+        // (in a closed car the legs are under its dash, D-84: one reaching in through a broken
+        // window bit a driver's thigh, D-101)
+        let closed =
+            matches!(self.aboard(j), Some(crate::seats::Car::Jolt(s)) if self.closed_car(s));
         spots
             .into_iter()
             .filter(|(s, _)| s.is_finite())
+            .filter(|&(_, part)| !closed || wounds::part_zone(part) != wounds::Zone::Leg)
             .min_by(|a, b| a.0.distance(head).total_cmp(&b.0.distance(head)))
             .unwrap_or((head, h::CHEST))
     }

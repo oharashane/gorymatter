@@ -113,8 +113,10 @@ const CRACKED: f32 = 0.15;
 const BROKEN: f32 = 1.5;
 const CHOOSE_EVERY: f32 = 1.0;
 const CHANGE_FOR: f32 = 0.4;
-/// A fist come in through a broken window takes hold of someone this near it (m).
+/// A fist come in through a broken window takes hold of someone this near it (m), and keeps
+/// hold while it is this near.
 pub(crate) const HAND_GRAB: f32 = 0.3;
+pub(crate) const HAND_HOLD: f32 = 0.5;
 /// A broken window is worth reaching through with someone this near its middle (m).
 const THROUGH: f32 = 1.0;
 
@@ -212,6 +214,8 @@ pub(crate) struct Job {
     /// How long it has stood at it out of reach (s), and how far out of reach it is (m).
     wide: f32,
     short: f32,
+    /// What it reaches in for through a broken window: its place in `body_points`.
+    aim: Option<usize>,
 }
 
 /// A blow, for the tests and the server's log: when, on which car's window, how fast, the
@@ -608,7 +612,15 @@ impl Game {
     /// point of them is to its head with nothing of the car between (within `grab`), or to a
     /// fist of its come in through a gap (within `HAND_GRAB`, the arm from the shoulder to the
     /// fist clear of the car, as it must be to be in there): whether any is in reach.
-    pub(crate) fn reached_in(&self, slot: usize, j: usize, grab: f32) -> bool {
+    pub(crate) fn reached_in(&self, slot: usize, j: usize, grab: f32, holding: bool) -> bool {
+        // (once it has hold, as on foot (D-18, `LET_GO`), it keeps it a little further off:
+        // its fist's hold, through a hole at the edge of its reach, came and went, and seldom
+        // lasted the bite's 1.2 s)
+        let (grab, hand) = if holding {
+            (LET_GO, HAND_HOLD)
+        } else {
+            (grab, HAND_GRAB)
+        };
         let pts = self.body_points(j);
         if pts.is_empty() {
             return false;
@@ -639,9 +651,9 @@ impl Game {
                     continue;
                 }
                 let a = arm_now(&state, &z.body.spec, upper, fore);
-                let near = pts.iter().any(|p| {
-                    p.distance(a.fist) < HAND_GRAB && self.reach_clear(slot, j, a.fist, *p)
-                });
+                let near = pts
+                    .iter()
+                    .any(|p| p.distance(a.fist) < hand && self.reach_clear(slot, j, a.fist, *p));
                 if near && !self.reach_blocked(slot, a.shoulder, a.fist) {
                     return true;
                 }
@@ -650,17 +662,44 @@ impl Game {
         false
     }
 
-    /// The nearest point of whoever sits in car `slot` that a zombie at broken window `pane`,
-    /// its head at `head`, can reach through it (within `THROUGH` of its middle).
-    fn reach_spot(&self, slot: usize, pane: &Pane, head: Vec3) -> Option<Vec3> {
+    /// The points of whoever sits in car `slot` that a zombie at broken window `pane` can reach
+    /// through it (within `THROUGH` of its middle, nothing of the car between): their places in
+    /// `body_points` (of the first who sits there with any) and where they are.
+    fn reachable(&self, slot: usize, pane: &Pane) -> Vec<(usize, Vec3)> {
         let outside = pane.c + pane.n * (pane.thick + 0.3);
-        self.sitting_in(slot)
-            .iter()
-            .flat_map(|&j| self.body_points(j).into_iter().map(move |q| (j, q)))
-            .filter(|(_, q)| q.distance(pane.c) < THROUGH)
-            .filter(|&(j, q)| self.reach_clear(slot, j, outside, q))
-            .map(|(_, q)| q)
-            .min_by(|a, b| a.distance(head).total_cmp(&b.distance(head)))
+        for j in self.sitting_in(slot) {
+            let pts: Vec<(usize, Vec3)> = self
+                .body_points(j)
+                .into_iter()
+                .enumerate()
+                .filter(|(_, q)| q.distance(pane.c) < THROUGH)
+                .filter(|&(_, q)| self.reach_clear(slot, j, outside, q))
+                .collect();
+            if !pts.is_empty() {
+                return pts;
+            }
+        }
+        Vec::new()
+    }
+
+    /// What a zombie at broken window `pane`, its shoulders at `from`, reaches in for: the
+    /// point it reached for last (`kept`, its place in `body_points`) while it is still in
+    /// reach through the hole, else the one nearest its shoulders. Its place and where it is.
+    /// (By the one nearest its head, every tick, its arms went from one to the next as its head
+    /// moved, and their hold came and went: D-104's hands on the wheel, D-101's merge.)
+    pub(crate) fn reach_spot(
+        &self,
+        slot: usize,
+        pane: &Pane,
+        from: Vec3,
+        kept: Option<usize>,
+    ) -> Option<(usize, Vec3)> {
+        let pts = self.reachable(slot, pane);
+        kept.and_then(|k| pts.iter().find(|p| p.0 == k).copied())
+            .or_else(|| {
+                pts.into_iter()
+                    .min_by(|a, b| a.1.distance(from).total_cmp(&b.1.distance(from)))
+            })
     }
 
     /// A hook for filming, as `PLAY_ZOMBIE_AT` (D-88): `PLAY_WINDOWS=model,x,z,s[,smart]` puts
@@ -904,7 +943,7 @@ impl Game {
             };
             // (a broken window is worth going to only with someone to reach through it: a point
             // of them within `THROUGH` m of its middle, nothing of the car between)
-            let through = |p: &Pane| self.reach_spot(slot, p, p.c).is_some();
+            let through = |p: &Pane| !self.reachable(slot, p).is_empty();
             let pick = |p: &Pane| -> f32 {
                 if smart {
                     near_sitter(p)
@@ -926,7 +965,7 @@ impl Game {
             }
             let best = usable
                 .iter()
-                .filter(|p| smart || p.whole)
+                .filter(|p| smart || p.whole || through(p))
                 .min_by(|a, b| pick(a).total_cmp(&pick(b)))
                 .or_else(|| usable.first())
                 .map(|p| p.glass)
@@ -943,6 +982,7 @@ impl Game {
                 into: 0.0,
                 wide: 0.0,
                 short: 0.0,
+                aim: None,
             });
             let current = panes.iter().find(|p| p.glass == job.glass).copied();
             let rechoose = match current {
@@ -1170,11 +1210,16 @@ impl Game {
             // the arms while it bangs; its trunk, head and arms while it reaches in (the bite's
             // lean, D-88, is for one standing: here this lean has it, deeper, through the hole)
             let leaning = self.gore.leans.contains_key(&key);
+            let shoulders = (arm_now(&state, &spec, h::UPPER_ARM_L, h::FOREARM_L).shoulder
+                + arm_now(&state, &spec, h::UPPER_ARM_R, h::FOREARM_R).shoulder)
+                / 2.0;
             let inside = if job.phase == Phase::Reach {
-                self.reach_spot(job.car, &pane, state.pos[h::HEAD])
+                self.reach_spot(job.car, &pane, shoulders, job.aim)
             } else {
                 None
             };
+            job.aim = inside.map(|q| q.0);
+            let inside = inside.map(|q| q.1);
             job.reach = if inside.is_some() {
                 (job.reach + DT / REACH_IN).min(1.0)
             } else {
@@ -1834,6 +1879,132 @@ mod batch {
             }
         }
         out
+    }
+
+    /// D-101's reach-in measure: as `window_bite_measured`, the glass behind the driver's door
+    /// broken first (`WIN_BREAK`: the panels to break, by id, comma-separated), at the twelve
+    /// places on the driver's side (`WIN_CASES` picks), `WIN_SECS` (25): when it reached the car
+    /// and when it bit, the part bitten, its falls; a line each.
+    #[test]
+    #[ignore = "a measure: cargo test -p play --release window_reach_measured -- --ignored --nocapture"]
+    fn window_reach_measured() {
+        let smart = std::env::var("WIN_SMART").is_ok_and(|v| v == "1");
+        let secs: f32 = std::env::var("WIN_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(25.0);
+        let breaks: Vec<String> = std::env::var("WIN_BREAK")
+            .unwrap_or("windscreen_rl".into())
+            .split(',')
+            .map(|x| x.trim().to_string())
+            .collect();
+        let all = places();
+        let cases: Vec<usize> = std::env::var("WIN_CASES")
+            .ok()
+            .map(|v| v.split(',').filter_map(|x| x.parse().ok()).collect())
+            .unwrap_or_else(|| vec![0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15]);
+        for c in cases {
+            let (at, walk) = all[c];
+            let mut g = far(1);
+            let slot = at_wheel(&mut g, "sedan", Vec3::new(1000.0, 0.0, 0.0));
+            for id in &breaks {
+                if let Some(i) = g.vehs[slot].built.panels.iter().position(|p| &p.id == id) {
+                    let at = pose(&g.world, g.vehs[slot].built.panels[i].body)
+                        .map_or(Vec3::ZERO, |p| p.0);
+                    g.shatter(slot, i, at, json!({}));
+                }
+            }
+            let z = zombie_by(&mut g, slot, at, walk, smart);
+            g.events.clear();
+            // (the reach as it goes, per tick at the broken window: the nearest a fist came to a
+            // point of him with the point clear, and with its arm in clear too; its head's
+            // nearest, clear; the part it reached for)
+            let key = g.zombies[z].body.parts[h::PELVIS];
+            let (mut fist_pt, mut fist_arm, mut head_pt) = (f32::MAX, f32::MAX, f32::MAX);
+            let mut aims: Vec<usize> = Vec::new();
+            let (mut reach_ticks, mut held_ticks, mut streak, mut best_streak) =
+                (0u32, 0u32, 0u32, 0u32);
+            let grab = g.settings.get(settings::K::GrabRange);
+            let r = {
+                let t0 = g.tick;
+                let mut r = Run::default();
+                for _ in 0..(secs / DT) as u32 {
+                    g.step();
+                    let Some(zi) = zombie_at(&g, key) else { break };
+                    if g.injured(0) {
+                        r.bitten = Some((g.tick - t0) as f32 * DT);
+                        break;
+                    }
+                    let Some(job) = g.windows.jobs.get(&key).cloned() else {
+                        continue;
+                    };
+                    if job.phase != Phase::Reach {
+                        continue;
+                    }
+                    reach_ticks += 1;
+                    let holding = g.pvp.get(&g.players[0].id).is_some_and(|h| h.held > 0.0);
+                    if g.reached_in(slot, 0, grab, holding) {
+                        held_ticks += 1;
+                        streak += 1;
+                        best_streak = best_streak.max(streak);
+                    } else {
+                        streak = 0;
+                    }
+                    let pts = g.body_points(0);
+                    let st = State::read(&g.world, &g.zombies[zi].body);
+                    let spec = g.zombies[zi].body.spec.clone();
+                    for (u, f) in [
+                        (h::UPPER_ARM_L, h::FOREARM_L),
+                        (h::UPPER_ARM_R, h::FOREARM_R),
+                    ] {
+                        let a = arm_now(&st, &spec, u, f);
+                        let clear_arm = !g.reach_blocked(slot, a.shoulder, a.fist);
+                        for p in &pts {
+                            if g.reach_clear(slot, 0, a.fist, *p) {
+                                let d = p.distance(a.fist);
+                                fist_pt = fist_pt.min(d);
+                                if clear_arm {
+                                    fist_arm = fist_arm.min(d);
+                                }
+                            }
+                        }
+                    }
+                    for p in &pts {
+                        if g.reach_clear(slot, 0, st.pos[h::HEAD], *p) {
+                            head_pt = head_pt.min(p.distance(st.pos[h::HEAD]));
+                        }
+                    }
+                    let panes = g.panes(slot);
+                    if let Some(pane) = panes.iter().find(|p| p.glass == job.glass) {
+                        if let Some(i) = job.aim.filter(|_| pane.whole == false) {
+                            if !aims.contains(&i) {
+                                aims.push(i);
+                            }
+                        }
+                    }
+                }
+                r
+            };
+            println!(
+                "WINR case {c} reach: {:.2} s reaching in, in reach of him {:.2} s of it (longest {:.2} s); fist to him {fist_pt:.2} m, with its arm in clear {fist_arm:.2} m, head {head_pt:.2} m; reached for points {aims:?}",
+                reach_ticks as f32 * DT,
+                held_ticks as f32 * DT,
+                best_streak as f32 * DT
+            );
+            let parts: Vec<String> = g
+                .events
+                .iter()
+                .filter(|e| e["k"] == "chomp")
+                .filter_map(|e| e["part"].as_str().map(str::to_string))
+                .collect();
+            println!(
+                "WINR case {c} at {:.1},{:.1} walk {walk}: bitten {:?} at {:?}",
+                at.x,
+                at.z,
+                r.bitten,
+                parts.first()
+            );
+        }
     }
 
     /// D-101's measure: a zombie set down at each of `places` (twice ten) beside a sedan with

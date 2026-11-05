@@ -618,8 +618,9 @@ impl Game {
             let pts = self.body_points(j);
             // (in a closed car, only through a gap in it, a broken window: its head, or a fist
             // come in through it, D-101)
+            let holding = self.pvp.get(&id).is_some_and(|h| h.held > 0.0);
             let reached = match closed {
-                Some(slot) => self.reached_in(slot, j, grab),
+                Some(slot) => self.reached_in(slot, j, grab, holding),
                 None => {
                     heads
                         .iter()

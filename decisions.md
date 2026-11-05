@@ -7364,6 +7364,29 @@ measured in its tests.
   bitten. The cyber truck and D-86's test as before. A test follows its zombie by its pelvis:
   a dead zombie gone to remains leaves the list and those after it move up. Play's tests on the
   merge: 326 passed, 84 ignored, none failed (1,108 s); the wiki's check 0 problems.
+- **The bites lost on the merge: the reach, not chance.** With the seated arms drawn as before
+  D-104 (the hands not on the wheel: a switch for this measure only, not kept), the same twenty
+  places ran the same to the tick up to the break, 11 windows broken at the same times, and 8 bit
+  against the hands on the wheel's 4. So the difference is all in reaching in. The driver's left
+  arm now lies lower and further in (its upper arm 0.07 m lower and 0.05 m in, its forearm in
+  from out past the glass, both just over the sill). Measured with the glass behind his door
+  broken first (play's `window_reach_measured`, the twelve places on the driver's side, 25 s):
+  3 bit with the hands on the wheel and 4 with the arms as before, and the zombies reaching in
+  were in reach only part of the time (13.0 s reaching in, in reach 1.52 s of it, 0.88 s at the
+  longest; 14.1 s, 1.37 s, 1.12 s), short of the bite's 1.2 s: it reached each tick for the point
+  of him nearest its head, which went from his head to his upper arm to his forearm as its head
+  moved, and its arms went with it, and its fist's hold came and went. Now it reaches for the
+  point nearest its shoulders and keeps to it while it is in reach through the hole, and once it
+  has hold it keeps it with a fist within 0.5 m of him (`HAND_HOLD`) or its head within D-18's
+  `LET_GO` (1.5 m), as a zombie on foot does. With the glass broken first: 7 of 12 bit, the six
+  that reached in holding him 1.2 s within 1.6 to 4.1 s of reaching in. The twenty places,
+  dumb: 11 broke a window (12.3 s median, 2.8 to 26.6, as before), 7 bit (15.8 s median from
+  arriving, 4.5 to 28.5), 7 of the 9 on the driver's side that broke one, 2.00 falls a run; with
+  the old arms and the same change, 8. Also: a dumb one takes a broken window in front of it as
+  it takes a whole one, when someone can be reached through it (it went past one to bang the
+  next); and nobody in a closed car is bitten on a leg, which is under the dash (D-84; one run
+  bit a driver's thigh through the window). The break-in test's third place now bites at 18.73 s
+  (17.90). Play's tests: 326 passed, 85 ignored, none failed; the wiki's check 0 problems.
 
 ## D-102 — What stands in the street or hangs on a wall moves and breaks; the rubble's blocks are free and heavy; a lamp's glow stands off the wall (2026-11-05)
 
