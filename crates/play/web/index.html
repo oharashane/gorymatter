@@ -5525,8 +5525,8 @@ const scopeView = (() => {
 // line from the muzzle and a small bright dot where it lands, red so it stands out in the orange
 // reticle's gap. The server says where each rifle's laser ends (the round's own way, `lasers_sent`);
 // yours points where your gun points this frame, as far as the server last found, so the dot
-// stays in the gap as you turn. Another player's starts at their eye's height (their gun is not
-// drawn in their hands). Every line one draw, every dot one more.
+// stays in the gap as you turn. Another player's starts at the muzzle of the rifle drawn in their
+// hands (D-104; at their eye's height while none is drawn). Every line one draw, every dot one more.
 const LASER_MOST = 16, LASER_COLOUR = 0xff2a14, LASER_FAR = 150;
 const laserLines = (() => {
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(LASER_MOST * 6), 3));
@@ -5566,8 +5566,13 @@ function drawLasers(G) {
   for (const q of playersAt()) {
     if (q.id === you || !q.laser || !armed(q) || q.tool !== 13) continue;
     const end = new T.Vector3(q.laser[0], q.laser[1], q.laser[2]);
-    if (q.mode === 0 && Number.isFinite(q.feet[0])) {
-      // (from their eye's height, a little to their right and ahead)
+    const held = heldOf.get(q.id);
+    if (held && held.code === 13 && held.g.visible) {
+      // (from the muzzle of the rifle drawn in their hands, D-104)
+      held.g.updateMatrixWorld();
+      line(new T.Vector3().copy(rifleParts.muzzle.position).applyMatrix4(held.g.matrixWorld), end);
+    } else if (q.mode === 0 && Number.isFinite(q.feet[0])) {
+      // (none drawn: from their eye's height, a little to their right and ahead)
       const fx = -Math.sin(q.yaw), fz = -Math.cos(q.yaw);
       line(new T.Vector3(q.feet[0] - fz * 0.2 + fx * 0.3, q.feet[1] + 1.5, q.feet[2] + fx * 0.2 + fz * 0.3), end);
     }
@@ -5579,7 +5584,7 @@ function drawLasers(G) {
 // (the tests: what drawing the lasers costs, microseconds a frame, the rifle in hand; your laser
 // as drawn, everyone's as told)
 window.__laserCost = (n = 5000) => { const t0 = performance.now(); for (let i = 0; i < n; i++) drawLasers(GUNS[13]); return +((performance.now() - t0) / n * 1000).toFixed(2); };
-window.__laser = () => ({ mine: laserMine, all: playersAt().filter((q) => q.laser).map((q) => ({ id: q.id, at: q.laser, hit: q.laserHit })), lines: laserLines.visible ? laserLines.geometry.drawRange.count / 2 : 0, dots: laserDots.visible ? laserDots.geometry.drawRange.count : 0 });
+window.__laser = () => ({ mine: laserMine, drawn: Array.from({ length: laserLines.visible ? laserLines.geometry.drawRange.count / 2 : 0 }, (_, i) => { const a = laserLines.geometry.attributes.position; return [[a.getX(2 * i), a.getY(2 * i), a.getZ(2 * i)], [a.getX(2 * i + 1), a.getY(2 * i + 1), a.getZ(2 * i + 1)]]; }), all: playersAt().filter((q) => q.laser).map((q) => ({ id: q.id, at: q.laser, hit: q.laserHit })), lines: laserLines.visible ? laserLines.geometry.drawRange.count / 2 : 0, dots: laserDots.visible ? laserDots.geometry.drawRange.count : 0 });
 // a gun lying in the world: its model as one mesh, lit as things are (its parts' colours in
 // its vertices), made once a kind
 // its rounds in it as it lies, as the server says (D-91; one in the chamber of one worked by hand)
@@ -6977,7 +6982,6 @@ function render(dt) {
     if (G.key === 'pistol') G.parts.show(shown);
     else G.parts.show(shown, chambered, shift, hand);
   }
-  drawLasers(G);
   kick = Math.max(0, kick - dt * 7);
   const back = Math.exp(-(G ? G.back : 11) * dt);
   kickP *= back; kickY *= back;
@@ -7099,6 +7103,8 @@ function render(dt) {
     // and what E would do, as a glow on the thing it would act on (D-103)
     showE(eForce || (me.mode === 0 ? eTarget(me, ps) : me.mode === 1 ? eDoor(me) : null), performance.now());
   }
+  // (the lasers once your eye and the others' held guns are placed for this frame, D-91 addition)
+  drawLasers(G);
   updateBattery(me);
   // a camera placed by a test, for pictures of things up close
   // (a viewer's camera, not the eye: no hands or tool in it)
