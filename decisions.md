@@ -8184,6 +8184,70 @@ sliver, and through the workings a forearm lay over them or they left the view.
   view widening for every magazine change and shell loading, down the sights or not; the slot in
   the back of the shotgun showing the chambered shell's head.
 
+**Addition, 2026-11-05 (evening): the guns point where you look from the hip, the shotgun throws
+you back, the pistol held up its grip.** The owner, playing the first addition: "one thing that
+needs improving on the guns, is the line of sight on the shotgun w/o right click, it isn't pointing
+at the actual target, it needs to be shifted more to the right i guess"; "shotgun needs more kick
+back too, like it actually pushed you backwards when you use it"; and "hands on the pistol need to
+be a little higher onthe handle".
+
+- **From the hip each gun's barrel points at the point the eye's line meets 10 m out**
+  (`arms::AIM_AT`); the shot goes along the eye's line. The first addition had turned the shotgun
+  0.25 rad to show its tube's shells, which pointed its barrel 14.7° left of where it fired; the
+  pistol and the rifle were turned 0.06 rad, 2.6° and 3.0° off. Ten metres because a gun held
+  0.2 m off the eye is then off the eye's line by the same small angle at 5 m as at any distance
+  past it (about 1.5° and 1.3°), and spot on in between. The shotgun and the rifle are rolled
+  about their barrels instead (0.35 rad and 0.2 rad), so their rounds still face you. Everyone
+  draws the gun in your hands from the same table, so they see it point the same way.
+- **The shotgun throws you back.** A shell gives you 6.5 m/s away from where it went
+  (`guns::SHOTGUN_SHOVE`; before, what its pellets carry over your mass, 3 m/s), on foot only:
+  seated at a wheel or riding shotgun it does not move you. On the ground the friction (D-26)
+  takes it; in the air nothing does, and fired at your feet it lifts you. The pistol's and the
+  rifle's are as they were.
+- **And kicks harder in your hands and view**: the view jumps 0.26 rad (0.16 before), less of it
+  staying (0.25 of it, 0.35 before) and springing back a little slower; the gun is thrown back
+  0.17 m and up 0.03 m and tipped up 0.7 rad (0.12 m, 0.02 m, 0.5 rad), settling over 0.25 s
+  (0.14 s). The others see it too: for 0.25 s after a shell the hands' act in your record says
+  so (`arms::KICK`), and the gun and the arms holding it are thrown the same way.
+- **The pistol is held up its grip**: the right hand's middle 0.056 m higher up the grip's
+  rake, from its foot to a firing hold (in the pistol's frame from (0, -0.13, 0.026) to (0,
+  -0.075, 0.0125)), the left hand under it as much higher (from (-0.03, -0.135, 0.018) to
+  (-0.03, -0.085, 0.006)); the see-through patch of the hand keeps the rounds up the grip in view.
+- **Measured.**
+  - The barrel's line from the muzzle against the line from the muzzle to a point on the eye's
+    line (`demo/scenarios/arms.js barrel`, headless Chromium, master's page against this one's),
+    from the hip, the look on a lamp post 16.07 m down the street; your own view and the gun as
+    the second page draws it in your hands read the same:
+
+    | | at 10 m, before | after | at the post, before | after |
+    |---|---|---|---|---|
+    | pistol | 2.64° | 0.00° | 2.91° | 0.53° |
+    | rifle | 2.96° | 0.00° | 3.10° | 0.54° |
+    | shotgun | 14.73° | 0.00° | 14.56° | 0.50° |
+
+    At 5 m after: 1.53°, 1.68°, 1.53°; at 20 m 0.70°, 0.70°, 0.66°. With `BARREL_MOST=0.3` the
+    scenario fails when a gun is off more than that at 10 m or 1° more at the post (the second
+    page 0.7° more again, the record's pitch a byte); this run passed.
+    `the_hip_barrels_point_where_the_eye_looks` holds the table to it: under 0.05° at 10 m, under
+    2° from 5 m to 1,000 m.
+  - One shell from a standstill on a flat street (`the_shotgun_shoves_you_back`): from the hip
+    0.71 m back, stopped after 0.30 s, still 0.71 m at 1 s, 1.3° off straight back; down the
+    sights the same 0.71 m, 0.0° off. Level at the top of a jump it carried you 2.70 m back by
+    2 s; fired straight down there it took you 0.83 m higher. The test holds it between 0.5 and
+    1.2 m, within 5° of straight back, the hip and the sights within 10% of each other, the air
+    1.5 times the ground at least and the lift over 0.5 m. In the browser one shell from the hip
+    moved the first page 0.71 m back, and the second page drew the shotgun in its hands thrown
+    0.133 m at most.
+  - The rounds you see (`arms.js seen`, `FLOOR=0.75`): every situation over the floor, least
+    89.4% (the rifle's bolt, as before); from the hip the pistol 100% (129 pixels), the rifle
+    100% (555, 489 before), the shotgun 100% (439, 97.5% of 396 before); the pistol down the
+    sights 95.2%, its magazine change 94.1%.
+- **Play's tests**, with master (the pump's click, D-91's addition) merged: 347 passed, 114
+  ignored, none failed (1,433 s); the wiki's 7 passed, its check 0 problems.
+- **For the owner to judge by eye**: the shotgun's slide back (0.7 m) and the lift from a shell
+  at your feet in the air; its bigger kick in your view and hands; the pistol's hands up its
+  grip; the shotgun and the rifle rolled at the hip.
+
 ## D-107 — The zombies that climb out of the manholes hear too; two spiders hunt the town, and two already coming from two sides do not flank (2026-11-05)
 
 The owner agreed this round from D-105's findings (passed on by the coordinator, his own words not

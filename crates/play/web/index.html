@@ -5633,14 +5633,14 @@ const SCOPE_GAP = 0.022;
 // `HOLDS` by a test. The pistol where D-65 and D-91 put it; the rifle carried low across you (it
 // fires only down the scope, D-106) and its scope at the eye; the shotgun nearer the middle, so
 // the left hand reaches its forend; the wands as D-95's addition holds them.
-const HOLD3 = { 3: [[0.17, -0.152, -0.38], [0, 0.06, 0], [0, -0.027, -0.46], [0, 0, 0], [0, -0.13, 0.026], [-0.03, -0.135, 0.018]], 13: [[0.15, -0.175, -0.3], [0, 0.06, 0], [0, -0.075, -0.22], [0, 0, 0], [0, -0.058, 0.057], [0, -0.02, -0.17]], 14: [[0.12, -0.19, -0.2], [0, 0.25, 0], [0, -0.034, -0.27], [0, 0, 0], [0, -0.058, 0.066], [0, -0.02, -0.22]], 1: [[0.19, -0.13, -0.45], [0.08, 0.06, 0], [0.19, -0.13, -0.45], [0.08, 0.06, 0], [0, 0, -0.08], [0, 0, 0]], 2: [[0.23, -0.27, -0.4], [0.78, 0.15, 0], [0.23, -0.27, -0.4], [0.78, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 4: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 5: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]] };
+const HOLD3 = { 3: [[0.17, -0.152, -0.38], [0.0158, 0.0177, 0], [0, -0.027, -0.46], [0, 0, 0], [0, -0.075, 0.0125], [-0.03, -0.085, 0.006]], 13: [[0.15, -0.175, -0.3], [0.0172, 0.0156, -0.2], [0, -0.075, -0.22], [0, 0, 0], [0, -0.058, 0.057], [0, -0.02, -0.17]], 14: [[0.12, -0.19, -0.2], [0.0177, 0.0129, -0.35], [0, -0.034, -0.27], [0, 0, 0], [0, -0.058, 0.066], [0, -0.02, -0.22]], 1: [[0.19, -0.13, -0.45], [0.08, 0.06, 0], [0.19, -0.13, -0.45], [0.08, 0.06, 0], [0, 0, -0.08], [0, 0, 0]], 2: [[0.23, -0.27, -0.4], [0.78, 0.15, 0], [0.23, -0.27, -0.4], [0.78, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 4: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 5: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]] };
 // the acts (a record's act, its low four bits; 16 down the sights, 32 the sword away); the places
 // a gun is brought to as it is worked (place and YXZ turn: the magazine changes, the pump at 10
 // o'clock, loading turned down, D-91); where the left hand goes (low and out of the way, the
 // pouch a shell comes from, up and open while the gravity wand works), both hands round a thing
 // carried, the right flung after a thrown sword; where a wand is held and its tip, along it from
 // its butt; the pitch's most as sent (each held equal to arms.rs's by a test)
-const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, PISTOL_RELOAD: [0.1, -0.04, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], RIFLE_BOLT: [0.1, -0.15, -0.33, 0.1, 0.4, 0], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
+const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, KICK: 8, SHOTGUN_KICK: [0.17, 0.03, 0.7], KICK_SECS: 0.25, AIM_AT: 10, PISTOL_RELOAD: [0.1, -0.04, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], RIFLE_BOLT: [0.1, -0.15, -0.33, 0.1, 0.4, 0], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
 const poseQ = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'YXZ'));
 const pose6 = (a) => ({ p: new T.Vector3(a[0], a[1], a[2]), q: poseQ(a[3], a[4], a[5]) });
 const SHOTGUN_PUMP = pose6(ARM3.SHOTGUN_PUMP), SHOTGUN_LOAD = pose6(ARM3.SHOTGUN_LOAD), PISTOL_RELOAD = pose6(ARM3.PISTOL_RELOAD), RIFLE_RELOAD = pose6(ARM3.RIFLE_RELOAD), RIFLE_BOLT = pose6(ARM3.RIFLE_BOLT);
@@ -5655,7 +5655,7 @@ const v3h = (code, i) => new T.Vector3(...HOLD3[code][i]);
 const GUNS = {
   3: { code: 3, name: 'the pistol', key: 'pistol', parts: pistolParts, hip: PISTOL_HIP_P, sight: PISTOL_SIGHT_P, reloadPose: PISTOL_RELOAD, magDrop: 0.08, fov: 50, up: 0.05, side: 0.012, stays: 0.3, back: 11, jump: [0.07, 0.012, 0.5], gap: 150, reload: 1500, flash: 5, brass: true, sound: (o, t, k) => soundShot(o, t, k) },
   13: { code: 13, name: 'the rifle', key: 'rifle', parts: rifleParts, hip: v3h(13, 0), reloadPose: RIFLE_RELOAD, magDrop: 0.1, sight: v3h(13, 2), fov: SCOPE_FOV, scope: true, manual: 'bolt', cycle: 700, up: 0.1, side: 0.006, stays: 0.35, back: 8, jump: [0.09, 0.015, 0.35], gap: 250, reload: 2500, flash: 8, sound: (o, t, k) => rifleShotInto(o, t, k) },
-  14: { code: 14, name: 'the shotgun', key: 'shotgun', parts: shotgunParts, hip: v3h(14, 0), sight: v3h(14, 2), fov: 58, manual: 'pump', cycle: 550, up: 0.16, side: 0.025, stays: 0.35, back: 6, jump: [0.12, 0.02, 0.5], gap: 100, reload: 550, flash: 10, sound: (o, t, k) => shotgunShotInto(o, t, k) },
+  14: { code: 14, name: 'the shotgun', key: 'shotgun', parts: shotgunParts, hip: v3h(14, 0), sight: v3h(14, 2), fov: 58, manual: 'pump', cycle: 550, up: 0.26, side: 0.03, stays: 0.25, back: 5, jump: ARM3.SHOTGUN_KICK, settle: 1 / ARM3.KICK_SECS, gap: 100, reload: 550, flash: 10, sound: (o, t, k) => shotgunShotInto(o, t, k) },
 };
 const GUN_BY_NAME = { pistol: 3, rifle: 13, shotgun: 14 };
 // (the last working of the action by hand, a pump or the bolt, and the last shell loaded; how
@@ -6163,8 +6163,8 @@ function shellHand(l) {
 }
 // what the hands are doing, from a record's act and phase (arms.rs's `Doing::of`)
 function doingOf(act, q) {
-  const d = { aim: (act & 16) ? 1 : 0, reload: 0, pump: 0, bolt: 0, load: 0, loadW: 0 }, k = act & 15;
-  if (k === ARM3.RELOAD) d.reload = q; else if (k === ARM3.PUMP) d.pump = q; else if (k === ARM3.BOLT) d.bolt = q; else if (k === ARM3.LOAD) { d.load = q; d.loadW = 1; }
+  const d = { aim: (act & 16) ? 1 : 0, reload: 0, pump: 0, bolt: 0, load: 0, loadW: 0, kick: 0 }, k = act & 15;
+  if (k === ARM3.RELOAD) d.reload = q; else if (k === ARM3.PUMP) d.pump = q; else if (k === ARM3.BOLT) d.bolt = q; else if (k === ARM3.LOAD) { d.load = q; d.loadW = 1; } else if (k === ARM3.KICK) d.kick = q;
   return d;
 }
 // `code`'s hold placed for what the hands are doing (`d`), from `extra` (your sway and kick: a
@@ -6176,6 +6176,11 @@ function placeHeld(code, d, extra) {
   if (!H) return null;
   const at = v3a(H[0]).lerp(v3a(H[2]), d.aim), e = [0, 1, 2].map((i) => lerp(H[1][i], H[3][i], d.aim));
   if (extra) { at.add(extra.p); for (let i = 0; i < 3; i++) e[i] += extra.e[i]; }
+  if (code === 14 && d.kick > 0 && d.kick < 1) {
+    // (a shell's kick in another's hands: thrown back and up, settling, as your own `jump`)
+    const k = (1 - d.kick) ** 2, J = ARM3.SHOTGUN_KICK;
+    at.y += J[1] * k; at.z += J[0] * k; e[0] += (J[2] - 0.2 * d.aim) * k;
+  }
   const o = { position: at, quaternion: poseQ(e[0], e[1], e[2]) };
   const mags = code === 3 || code === 13;
   if (mags && d.reload > 0) {
@@ -6620,6 +6625,29 @@ window.__roundsSeen = () => {
   if (fadeWas) armFade.rect.value.copy(fadeWas);
   red.dispose(); black.dispose();
   return { gun: G.key, withArms, without, share: without ? +(withArms / without).toFixed(3) : null, arms: arms.length };
+};
+// (the tests: how far each gun's barrel points off a point `A` on the eye's line (world; none: where
+// your view's line meets the world): your own gun's and each gun drawn in another's hands; the
+// angle in degrees between the barrel's line from its muzzle and the line from its muzzle to `A`)
+window.__barrels = (A) => {
+  camera.updateMatrixWorld();
+  const dir = camera.getWorldDirection(new T.Vector3());
+  let aim = A ? new T.Vector3(A[0], A[1], A[2]) : null;
+  if (!aim) {
+    const r = new T.Raycaster(camera.position.clone(), dir, 0.8, 400); r.camera = camera;
+    const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh);
+    aim = h ? h.point.clone() : camera.position.clone().addScaledVector(dir, 400);
+  }
+  const off = (g, code) => {
+    g.updateMatrixWorld(true);
+    const m = GUNS[code].parts.muzzle.position.clone().applyMatrix4(g.matrixWorld);
+    const b = new T.Vector3(0, 0, -1).applyQuaternion(g.getWorldQuaternion(new T.Quaternion()));
+    return +T.MathUtils.radToDeg(b.angleTo(aim.clone().sub(m))).toFixed(3);
+  };
+  const G = GUNS[myTool];
+  const mine = G && G.parts.g.visible ? { code: G.code, deg: off(G.parts.g, G.code) } : null;
+  const others = [...heldOf.entries()].filter(([, h]) => h.g.visible && GUNS[h.code]).map(([id, h]) => ({ id, code: h.code, deg: off(h.g, h.code) }));
+  return { aim: aim.toArray(), eye: camera.position.toArray(), dist: +aim.distanceTo(camera.position).toFixed(2), mine, others };
 };
 window.__tipNow = () => { camera.updateMatrixWorld(); return tipM.getWorldPosition(new T.Vector3()).toArray(); };
 let pulseWatch = null;
@@ -7275,7 +7303,7 @@ function render(dt) {
     if (G.key === 'pistol') G.parts.show(shown);
     else G.parts.show(shown, chambered, shift, hand);
   }
-  kick = Math.max(0, kick - dt * 7);
+  kick = Math.max(0, kick - dt * (G && G.settle ? G.settle : 7));
   const back = Math.exp(-(G ? G.back : 11) * dt);
   kickP *= back; kickY *= back;
   // down the sights, A and D lean you out

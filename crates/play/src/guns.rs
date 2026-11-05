@@ -26,7 +26,8 @@
 //! it strikes; the rest is knocked back. A dead player's body loses limbs and its head by the
 //! same rules (D-88). To a player, where it
 //! strikes (`wounds.rs`): the head or the chest kills, an arm or a leg injures. Whatever is struck is pushed by each round where it struck, and the shooter is pushed back
-//! by all of it (`PLAYER_MASS`): what the rounds carry away, the gun gives you.
+//! by all of it (`PLAYER_MASS`): what the rounds carry away, the gun gives you; the shotgun far
+//! more, on foot (`SHOTGUN_SHOVE`, D-106's addition).
 //!
 //! Test hooks, for a server started by hand to measure the guns from the page:
 //! `PLAY_START=x,z` starts each player who joins there (else at the start), and
@@ -64,6 +65,10 @@ pub(crate) struct Spec {
     pub(crate) reach: f32,
     pub(crate) push: f32,
     pub(crate) pellets: u32,
+    /// The speed a shot gives you, away from where it went (m/s; 0: what its rounds carry away,
+    /// over your mass). The shotgun's is far more (D-106's addition, the owner: "shotgun needs
+    /// more kick back too, like it actually pushed you backwards when you use it").
+    pub(crate) shove: f32,
     pub(crate) cone: f32,
     pub(crate) hip: f32,
     /// What a shot counts toward a barrel's `BARREL_SHOTS` and a car's nose's `ENGINE_SHOTS`.
@@ -89,6 +94,7 @@ pub(crate) const PISTOL: Spec = Spec {
     reach: SHOT_REACH,
     push: SHOT_PUSH,
     pellets: 1,
+    shove: 0.0,
     cone: 0.0,
     hip: HIP_SPREAD,
     counts: 1,
@@ -113,6 +119,7 @@ pub(crate) const RIFLE: Spec = Spec {
     reach: 500.0,
     push: 160.0,
     pellets: 1,
+    shove: 0.0,
     cone: 0.0,
     hip: 0.05,
     counts: 3,
@@ -138,6 +145,7 @@ pub(crate) const SHOTGUN: Spec = Spec {
     reach: 80.0,
     push: 20.0,
     pellets: 12,
+    shove: SHOTGUN_SHOVE,
     cone: 0.03,
     hip: 0.03,
     counts: 2,
@@ -147,6 +155,10 @@ pub(crate) const SHOTGUN: Spec = Spec {
     lies: [0.035, 0.08, 0.52],
     mass: 3.6,
 };
+
+/// What a shell gives you (m/s): standing, you slide back 0.8 m or so (the ground's friction,
+/// D-26, takes it); in the air nothing holds you, and fired at your feet it lifts you.
+pub(crate) const SHOTGUN_SHOVE: f32 = 6.5;
 
 /// The momentum a shot must bring a zombie to tear off every limb it strikes: the thrown
 /// crate's that gibs one (D-29).
@@ -214,6 +226,8 @@ pub(crate) struct Arms {
     /// When a pump ends (0: none); whether shells go on into the tube one after another.
     pub(crate) pump_at: u64,
     pub(crate) loading: bool,
+    /// When the shotgun last fired (its kick in the hands, `arms::KICK`).
+    pub(crate) shot_at: u64,
 }
 
 /// Your pace with what is in hand: walking, running, down the sights (m/s). `foot` is the
@@ -501,6 +515,9 @@ impl Game {
                         gun.mag -= 1;
                     }
                     p.fire_at = tick + spec.fire;
+                    if shotgun {
+                        p.arms.shot_at = tick;
+                    }
                     shoot = true;
                 }
             }
@@ -590,9 +607,16 @@ impl Game {
         self.round_hits(&hits, id, gun.kind);
         self.rounds_on_players(&on_players, id, spec.push);
         self.tally_end();
-        // the kick: what the rounds carry away, the gun gives you
-        let shove = look * (spec.push * spec.pellets as f32) / PLAYER_MASS;
-        self.players[k].vel -= shove;
+        // the kick: what the rounds carry away, the gun gives you (the shotgun far more); on
+        // foot only, a seat holds you
+        let speed = if spec.shove > 0.0 {
+            spec.shove
+        } else {
+            spec.push * spec.pellets as f32 / PLAYER_MASS
+        };
+        if matches!(self.players[k].mode, Mode::Walk) {
+            self.players[k].vel -= look * speed;
+        }
     }
 
     /// One shot's rounds arriving: (the body struck, where, along what). A barrel counts the
@@ -1992,6 +2016,113 @@ pub(crate) mod tests {
             seen.join("; ")
         );
         assert!(worst < 0.05 && pistol == 0 && hip == 0);
+    }
+
+    /// D-106's addition (the owner: "shotgun needs more kick back too, like it actually pushed
+    /// you backwards when you use it"): one shell from a standstill on a flat street, open above,
+    /// from the hip and down the sights: how far it takes you back and which way, by when you
+    /// stop and over 1 s; the hands' kick others see; one shell level at the top of a jump, how
+    /// far it carries you; and one straight down there, how much higher it takes you.
+    #[test]
+    fn the_shotgun_shoves_you_back() {
+        let fire = |g: &mut Game, at: Vec3, aim: bool| {
+            if let Some(gun) = g.players[0].gun.as_mut() {
+                gun.ready = true;
+                gun.mag = gun.mag.max(1);
+            }
+            g.players[0].fire_at = 0;
+            g.players[0].arms.pump_at = 0;
+            let [yaw, pitch] = look_at(g, at);
+            let i = &mut g.players[0].input;
+            i.aim = aim;
+            i.yaw = yaw;
+            i.pitch = pitch;
+            i.aimed = Some([yaw, pitch]);
+            i.clicks += 1;
+            g.step();
+        };
+        // (a street open above; the range's line has a roof over it)
+        let street = || standing(-33.5, 103.5, std::f32::consts::FRAC_PI_2, &[Kind::Shotgun]);
+        let mut backs = Vec::new();
+        for aim in [false, true] {
+            let mut g = street();
+            let start = feet(&g);
+            let ahead = start + Vec3::new(-20.0, HEIGHT - 0.18, 0.0);
+            fire(&mut g, ahead, aim);
+            assert_eq!(count(&g, "shot"), 1, "one shell");
+            let act = g.hands_now(0).1.act & 15;
+            let mut stopped = None;
+            for t in 1..60 {
+                g.step();
+                if stopped.is_none() && g.players[0].vel.with_y(0.0).length() < 0.01 {
+                    stopped = Some((t, (feet(&g) - start).with_y(0.0)));
+                }
+            }
+            let moved = (feet(&g) - start).with_y(0.0);
+            let way = moved
+                .angle_between(start - ahead.with_y(start.y))
+                .to_degrees();
+            let (t, at_stop) = stopped.expect("it stops");
+            println!(
+                "SHOVE {}: {:.2} m back by when you stop ({:.2} s), {:.2} m over 1 s, {way:.1}° off straight back; the hands' act {act}",
+                if aim {
+                    "down the sights"
+                } else {
+                    "from the hip"
+                },
+                at_stop.length(),
+                t as f32 * DT,
+                moved.length()
+            );
+            assert!(
+                (0.5..1.2).contains(&moved.length()),
+                "pushed back {:.2} m",
+                moved.length()
+            );
+            assert!(way < 5.0, "{way:.1}° off straight back");
+            assert_eq!(act, crate::arms::KICK, "the hands kick");
+            backs.push(moved.length());
+        }
+        assert!(
+            (backs[0] - backs[1]).abs() < 0.1 * backs[1],
+            "from the hip {:.2} m, down the sights {:.2} m",
+            backs[0],
+            backs[1]
+        );
+        // at the top of a jump: level, how far it carries you before you stand still again;
+        // straight down, how much higher you go
+        let top = |g: &mut Game| {
+            let ground = feet(g).y;
+            g.players[0].input.jump += 1;
+            for _ in 0..120 {
+                g.step();
+                if g.players[0].vel.y <= 0.0 && feet(g).y > ground + 0.3 {
+                    break;
+                }
+            }
+            feet(g)
+        };
+        let mut g = street();
+        let start = top(&mut g);
+        fire(&mut g, start + Vec3::new(-20.0, HEIGHT - 0.18, 0.0), false);
+        for _ in 0..120 {
+            g.step();
+        }
+        let air = (feet(&g) - start).with_y(0.0).length();
+        let mut g = street();
+        let start = top(&mut g);
+        fire(&mut g, start + Vec3::new(-0.01, -3.0, 0.0), false);
+        let mut highest = start.y;
+        for t in 0..90 {
+            g.step();
+            highest = highest.max(feet(&g).y);
+        }
+        let lift = highest - start.y;
+        println!(
+            "SHOVE in the air: level at the top of a jump, {air:.2} m back by 2 s; straight down there, {lift:.2} m higher"
+        );
+        assert!(air > 1.5 * backs[1], "in the air {air:.2} m");
+        assert!(lift > 0.5, "lifted {lift:.2} m");
     }
 
     /// D-106: the rifle fires only down its scope (the owner: "there should be no rifle firing
