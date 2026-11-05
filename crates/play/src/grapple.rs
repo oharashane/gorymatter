@@ -924,7 +924,6 @@ mod in_game {
     /// The button let go and the player set down at `feet`, standing still a half second.
     fn stand_at(g: &mut Game, feet: Vec3) {
         g.players[0].input.grab = false;
-        g.players[0].input.beam = false;
         let cid = g.players[0].character.expect("a character");
         g.world
             .character_mut(cid)
@@ -951,13 +950,13 @@ mod in_game {
         g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
     }
 
-    /// The wand's button for the line of `g.line_kind` (D-79: the rod is the right button's
-    /// rigid beam, a rope the left's) held or let go; held, the rigid beam's charge waited out.
+    /// The wand's left button held or let go (D-95: held past a tap, it grabs; at the world,
+    /// the line of `g.line_kind`); held, the tap's ticks waited out.
     fn button(g: &mut Game, on: bool) {
         hold(g, on);
         g.step();
-        if on && g.line_kind == Kind::Rod {
-            for _ in 0..(crate::wand::CHARGE / DT).round() as usize {
+        if on {
+            for _ in 0..crate::wand::TAP as usize {
                 g.step();
             }
         }
@@ -965,11 +964,7 @@ mod in_game {
 
     /// The same, set without stepping.
     fn hold(g: &mut Game, on: bool) {
-        if g.line_kind == Kind::Rod {
-            g.players[0].input.beam = on;
-        } else {
-            g.players[0].input.grab = on;
-        }
+        g.players[0].input.grab = on;
     }
 
     /// The button let go a tick, then pressed looking at `yaw`, `pitch`: the line it latched.
@@ -984,9 +979,10 @@ mod in_game {
     /// Where a snapshot's lines section ends: before the shapes section (D-58), whose length
     /// is the snapshot's last two bytes, and those two.
     fn lines_end(snap: &[u8]) -> usize {
-        // (back past the blades, D-78, then the shapes: each section's length last)
+        // (back past the wands, D-95, the blades, D-78, then the shapes: each section's length
+        // last)
         let back = |n: usize| n - 2 - u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
-        back(back(snap.len()))
+        back(back(back(snap.len())))
     }
 
     /// A snapshot's one line (its lines section: a count, then the player and where it holds,
@@ -1322,27 +1318,25 @@ mod in_game {
             g.step();
         }
         let at = pose(&g.world, body).expect("the crate").0;
-        // the rigid beam on the crate (D-79)
-        g.players[0].input.beam = false;
+        // the grab on the crate (D-95)
+        g.players[0].input.grab = false;
         g.step();
         aim(&mut g, at);
-        g.players[0].input.beam = true;
+        g.players[0].input.grab = true;
         for _ in 0..30 {
             g.step();
         }
         let (held, line) = (g.players[0].held == Some(body), g.players[0].line);
-        // holding it, the wall under the crosshair and the left button pressed: no rope
+        // holding it, the wall under the crosshair, the button still held: no line
         g.players[0].input.pitch = 0.3;
-        g.players[0].input.grab = true;
         let mut lined = false;
         for _ in 0..30 {
             g.step();
             lined |= g.players[0].line.is_some();
         }
         let still = g.players[0].held == Some(body);
-        // let go, the crate falls, and the left pressed at the wall over it: the rope
+        // let go, the crate falls, and the left held at the wall over it: the rope
         g.players[0].input.grab = false;
-        g.players[0].input.beam = false;
         for _ in 0..60 {
             g.step();
         }
@@ -1350,7 +1344,7 @@ mod in_game {
         let yaw = g.players[0].input.yaw;
         let after = press(&mut g, yaw, 0.3);
         eprintln!(
-            "LINE a crate before a wall: the rigid beam took it {held}, a line {}; held and the left pressed at the wall 0.5 s: a line {lined}, still held {still}; let go and the left pressed at the wall: a rope {:?}",
+            "LINE a crate before a wall: the grab took it {held}, a line {}; held and turned to the wall 0.5 s: a line {lined}, still held {still}; let go and the left held at the wall: a rope {:?}",
             line.is_some(),
             after.map(|l| l.len)
         );
@@ -1402,11 +1396,11 @@ mod in_game {
         /// A press at `at` (let go a tick first): the line it latched, what the wand holds, and
         /// whether that is too heavy to lift.
         fn press_at(g: &mut Game, at: Vec3) -> (Option<super::Line>, Option<BodyId>, bool) {
-            g.players[0].input.beam = false;
+            g.players[0].input.grab = false;
             g.step();
             aim(g, at);
-            g.players[0].input.beam = true;
-            for _ in 0..((crate::wand::CHARGE / DT).round() as usize + 1) {
+            g.players[0].input.grab = true;
+            for _ in 0..((crate::wand::TAP as f32 * DT / DT).round() as usize + 2) {
                 g.step();
             }
             let p = &g.players[0];
@@ -1414,7 +1408,7 @@ mod in_game {
         }
 
         fn let_go(g: &mut Game) {
-            g.players[0].input.beam = false;
+            g.players[0].input.grab = false;
             for _ in 0..5 {
                 g.step();
             }
@@ -1784,13 +1778,12 @@ mod in_game {
 
         /// Newton's third law sideways: the dually standing in neutral, no brake, held by its
         /// tail and reeled in 10 notches over 0.67 s: how far it rolls toward you in 3 s,
-        /// against the same left alone, and how far you go toward it. Held by the rigid beam
-        /// you stand your ground and it comes (D-62, D-79); on the rope you and it pull on each
-        /// other by your masses (D-56, D-79).
+        /// against the same left alone, and how far you go toward it. Held by the grab you
+        /// stand your ground and it comes (D-62, D-79; the rope on things is gone, D-95).
         #[test]
         fn you_and_a_heavy_thing_move_each_other() {
             let mut rolled = Vec::new();
-            for how in ["alone", "rigid", "rope"] {
+            for how in ["alone", "rigid"] {
                 let (mut g, slot, tail) = truck_world("dually", 8.0);
                 g.set_gear(slot, 0);
                 let chassis = g.vehs[slot].built.chassis;
@@ -1798,12 +1791,6 @@ mod in_game {
                 if how == "rigid" {
                     let (_, held, _) = press_at(&mut g, tail);
                     assert!(held.is_some());
-                }
-                if how == "rope" {
-                    aim(&mut g, tail);
-                    g.players[0].input.grab = true;
-                    g.step();
-                    assert!(g.players[0].line.is_some_and(|l| l.on.is_some()), "no rope");
                 }
                 let (mut fastest, mut you, mut quickest) = (0.0f32, 0.0f32, 0.0f32);
                 let f0 = feet(&g);
@@ -1824,18 +1811,13 @@ mod in_game {
                 let z1 = pose(&g.world, chassis).expect("it").0.z;
                 rolled.push((z0 - z1, fastest, you, quickest));
             }
-            for (i, how) in [(1, "the rigid beam"), (2, "the rope")] {
+            for (i, how) in [(1, "the grab")] {
                 eprintln!(
                     "HEAVY moving each other: the dually in neutral held by its tail by {how}, 10 notches in: it rolled {:.3} m toward you in 3 s, at most {:.3} m/s (left alone {:.3} m); you went {:.2} m toward it, at most {:.2} m/s",
                     rolled[i].0, rolled[i].1, rolled[0].0, rolled[i].2, rolled[i].3
                 );
             }
             assert!(rolled[1].0 > rolled[0].0 + 0.01, "the truck felt nothing");
-            assert!(rolled[2].0 > rolled[0].0 + 0.01, "the truck felt nothing");
-            assert!(
-                rolled[2].2 > rolled[2].0,
-                "on the rope, you moved less than it"
-            );
         }
 
         /// The hold on a heavy thing lets go as any hold does: the button, another tool, a car;
@@ -1852,7 +1834,7 @@ mod in_game {
             // the button
             let t = tail_now(&g);
             press_at(&mut g, t);
-            g.players[0].input.beam = false;
+            g.players[0].input.grab = false;
             g.step();
             gone.push(("the button let go", g.players[0].held.is_none()));
             // another tool
@@ -1878,6 +1860,11 @@ mod in_game {
             let i = g.spiders.len() - 1;
             g.spiders[i].told = Some((Vec3::Z, 0.0));
             for _ in 0..30 {
+                g.step();
+            }
+            // (dead: alive, the grab electrocutes it, D-95)
+            g.spider_dies(i, Vec3::ZERO, 0.0, serde_json::Value::Null);
+            for _ in 0..60 {
                 g.step();
             }
             let torso = g.spiders[i].spider.torso;
@@ -2214,6 +2201,157 @@ mod in_game {
             );
         }
 
+        /// `model` set down at the open spot (rolled `roll` degrees, 0 on its wheels), you 4 m
+        /// off its left; the grab (D-95) at the highest point of its near side a level look
+        /// from you meets, at most 2.2 m up, the view raised `rate` rad a second for 1.5 s,
+        /// held 1.5 s more, let go, 2 s: its up at the most tipped, the held point's rise and
+        /// its middle's, its up 2 s after letting go; `tries` times while it is not upright.
+        fn lift_side(model: &str, roll: f32, rate: f32, tries: usize) -> Vec<(f32, f32, f32, f32)> {
+            lift_side_at(model, roll, rate, tries, None)
+        }
+
+        fn lift_side_at(
+            model: &str,
+            roll: f32,
+            rate: f32,
+            tries: usize,
+            kn: Option<f32>,
+        ) -> Vec<(f32, f32, f32, f32)> {
+            let (mut g, floor) = wand_world(&[]);
+            if let Some(kn) = kn {
+                g.settings.set_for_test(crate::settings::K::BeamForce, kn);
+            }
+            let slot = place(&mut g, model, floor + Vec3::new(0.0, 0.02, 30.0), 0.0);
+            for _ in 0..30 {
+                g.step();
+            }
+            let at = middle(&g, slot) + Vec3::Y * if roll == 0.0 { 0.0 } else { 0.8 };
+            set_turned(&mut g, slot, at, Quat::from_rotation_z(roll.to_radians()));
+            for _ in 0..180 {
+                g.step();
+            }
+            let chassis = g.vehs[slot].built.chassis;
+            let mut out = Vec::new();
+            for _ in 0..tries {
+                let (_, r) = pose(&g.world, chassis).expect("it");
+                if out.len() > 0 && (r * Vec3::Y).y > 25f32.to_radians().cos() {
+                    break;
+                }
+                let mid = middle(&g, slot);
+                let stand = (mid - Vec3::X * 4.0).with_y(floor.y);
+                let cid = g.players[0].character.expect("on foot");
+                g.world
+                    .character_mut(cid)
+                    .unwrap()
+                    .set_position(v3(stand + Vec3::Y * 0.05))
+                    .unwrap();
+                g.players[0].vel = Vec3::ZERO;
+                g.players[0].input.pitch = 0.0;
+                for _ in 0..20 {
+                    g.step();
+                }
+                let mine: Vec<BodyId> = std::iter::once(chassis)
+                    .chain(
+                        g.vehs[slot]
+                            .built
+                            .panels
+                            .iter()
+                            .filter(|p| p.weld.is_some())
+                            .map(|p| p.body),
+                    )
+                    .collect();
+                let aim_at = (0..60)
+                    .map(|i| floor.y + if roll == 0.0 { 2.2 } else { 1.4 } - 0.03 * i as f32)
+                    .find_map(|h| {
+                        let from = stand.with_y(h);
+                        let ray = oxijolt::RayCast::new(v3(from), (Vec3::X * 6.0).into());
+                        g.world
+                            .cast_ray(&ray, &oxijolt::QueryFilter::new())
+                            .ok()
+                            .flatten()
+                            .filter(|hit| mine.contains(&hit.body))
+                            .map(|hit| from + Vec3::X * 6.0 * hit.fraction)
+                    })
+                    .expect("its side")
+                    // (laid down, a little under its top edge: the look from your eye rises to
+                    // it)
+                    - Vec3::Y * if roll == 0.0 { 0.0 } else { 0.1 };
+                let (line, held, _) = press_at(&mut g, aim_at);
+                assert_eq!(
+                    held,
+                    Some(chassis),
+                    "the {model} not held, aimed at {aim_at} (its middle {mid}): a line {:?}, a beam car {:?}",
+                    line.map(|l| l.at),
+                    g.players[0].grip.as_ref().map(|q| q.0)
+                );
+                let (c0, _) = pose(&g.world, chassis).expect("it");
+                let pinch = g.players[0].pinch;
+                let p0 = aim_at;
+                let (mut tipped, mut rose, mut mid_rose) = (1.0f32, 0.0f32, 0.0f32);
+                for t in 0..180 {
+                    if t < 90 {
+                        g.players[0].input.pitch += rate * DT;
+                    }
+                    g.step();
+                    let (c, r) = pose(&g.world, chassis).expect("it");
+                    tipped = tipped.min((r * Vec3::Y).y);
+                    rose = rose.max((c + r * pinch).y - p0.y);
+                    mid_rose = mid_rose.max(c.y - c0.y);
+                }
+                let_go(&mut g);
+                for _ in 0..120 {
+                    g.step();
+                }
+                let up = pose(&g.world, chassis).map_or(f32::NAN, |(_, r)| (r * Vec3::Y).y);
+                out.push((tipped, rose, mid_rose, up));
+            }
+            out
+        }
+
+        /// The dually on its wheels lifted by the top of its side at the wand's strengths.
+        #[test]
+        #[ignore = "a measure: the side lift at four strengths; cargo test dually_side -- --ignored --nocapture"]
+        fn dually_side_lift_by_strength() {
+            for kn in [20.0f32, 24.0, 27.0, 30.0] {
+                let r = lift_side_at("dually", 0.0, 0.5, 1, Some(kn))[0];
+                println!(
+                    "GRAB the dually's side at {kn} kN: tipped {:.0} degrees, the held point rose {:.2} m, its middle {:.2} m, its up after {:.2}",
+                    r.0.clamp(-1.0, 1.0).acos().to_degrees(),
+                    r.1,
+                    r.2,
+                    r.3
+                );
+            }
+        }
+
+        /// D-95: the grab lifts one side of the dually standing on its wheels (the owner asked
+        /// it be strong enough), rights it from its side, and turns the sedan over from its
+        /// roof.
+        #[test]
+        fn the_grab_lifts_the_dually_and_rights_cars() {
+            let side = lift_side("dually", 0.0, 0.5, 1);
+            let (tipped, rose, mid, up) = side[0];
+            println!(
+                "GRAB the dually on its wheels by the top of its side, looking up 0.5 rad a second: tipped to an up of {tipped:.2} ({:.0} degrees), the held point rose {rose:.2} m, its middle {mid:.2} m; its up 2 s after letting go {up:.2}",
+                tipped.clamp(-1.0, 1.0).acos().to_degrees()
+            );
+            let on_side = lift_side("dually", 90.0, 0.4, 1);
+            println!("GRAB the dually on its side, by the top, looking up: {on_side:?}");
+            let roof = lift_side("sedan", 180.0, 1.0, 1);
+            println!("GRAB the sedan on its roof, by its side, looking up: {roof:?}");
+            assert!(
+                rose > 0.2 && tipped < 0.98,
+                "one side of the dually did not come up"
+            );
+            assert!(on_side[0].3 > 0.9, "the dually was not righted");
+            // (light, it is lifted whole and turned with your look: one lift from its roof puts it
+            // on its side, as one does a truck upside down, D-79)
+            assert!(
+                roof[0].3 > -0.5 && roof[0].2 > 1.0,
+                "the sedan did not come over"
+            );
+        }
+
         /// `model`, under the wand's lift, held by the middle of its side 6 m off, the view raised
         /// 0.35 rad over 0.5 s, held 3 s: how far the held point rose (m).
         fn lift(model: &str) -> f32 {
@@ -2263,8 +2401,8 @@ mod in_game {
             g.players[0].input.yaw = (-d.x).atan2(-d.z);
             g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
             g.step();
-            g.players[0].input.beam = true;
-            for _ in 0..((crate::wand::CHARGE / DT).round() as usize + 1) {
+            g.players[0].input.grab = true;
+            for _ in 0..((crate::wand::TAP as f32 * DT / DT).round() as usize + 2) {
                 g.step();
             }
             let point = |g: &Game| -> Option<Vec3> {
@@ -2445,7 +2583,8 @@ mod in_game {
         #[test]
         fn how_a_held_thing_feels() {
             let mut all = Vec::new();
-            for what in ["crate", "sedan", "jeep4", "spider"] {
+            // (the spider alive is electrocuted by the grab, D-95: not held)
+            for what in ["crate", "sedan", "jeep4"] {
                 let f = feel(what);
                 eprintln!("HEAVY feel, {what}: {f:?}");
                 all.push(f);
@@ -2518,38 +2657,6 @@ mod in_game {
                 .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
             eprintln!(
                 "HEAVY a crate held by its corner: its middle {hang:.2} m under the corner after 3 s, turning at most {spin:.1} degrees a second in the last second; a click flung it at {fling:.1} m/s"
-            );
-        }
-
-        /// The spider (2,000 kg) held by its body, the view raised 0.4 rad a second for 1.5 s,
-        /// held 3 s more: how high its body went.
-        #[test]
-        fn holding_the_spider() {
-            let (mut g, floor) = wand_world(&[]);
-            g.spawn_spider(floor + Vec3::new(0.0, 0.0, 8.0), std::f32::consts::PI)
-                .expect("a spider");
-            g.spiders[0].told = Some((Vec3::NEG_Z, 0.0));
-            for _ in 0..60 {
-                g.step();
-            }
-            let torso = g.spiders[0].spider.torso;
-            let t0 = pose(&g.world, torso).expect("it").0;
-            let (_, held, heavy) = press_at(&mut g, t0);
-            let f0 = feet(&g);
-            let (mut top, mut you) = (0.0f32, 0.0f32);
-            for t in 0..270 {
-                if t < 90 {
-                    g.players[0].input.pitch += 0.4 * DT;
-                }
-                g.step();
-                let p = pose(&g.world, torso).expect("it").0;
-                top = top.max(p.y - t0.y);
-                you = you.max((feet(&g) - f0).with_y(0.0).length());
-            }
-            eprintln!(
-                "HEAVY the spider held by its body (held {}, too heavy {heavy}), the view raised: its body rose at most {top:.2} m; you moved {you:.2} m; still held {}",
-                held == Some(torso),
-                g.players[0].held.is_some()
             );
         }
     }

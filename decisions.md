@@ -6327,6 +6327,196 @@ sure."
   middle sits at a wall's face, as before; the range's paper faces and boards, which the page
   draws itself, are not in the check.
 
+## D-95 — The sword is thrown; the gravity wand taps, grabs and erases; each wand its own look; the sword twirls (2026-11-04)
+
+The owner, of the sword's right button: "the shield is too cheating, and the zap is pointless", and
+of throwing it: "yes throwing the sword sounds great". Of the gravity wand: "it still doesnt seem
+like per-point grav clicking is working, its still attaching to the center/beginning of an
+entity"; then "left click tap shoots something out which knocks things over, a longer tap grabs
+(electrocutes creatures, but otherwise picks things up), but then what happens with right click? i
+think it should hold to charge for a while and become an eraser bfg9000 blast, it gets sent out and
+anything it gets close to, gets zapped out of existence, good for cleanup"; and "the grav right
+click hold should be more like 5 seconds long, watching it grow brighter, but fizzle if released
+before ready. and if you hold onto it for 10s without letting go, it blows yourself up as if
+bfg-ing yourself and everything around you". Of the look: "we need more distinction between the
+sword wand and the physics wand (and the other wands, but i havent used them much yet) / the sword
+wand should have a lighter sound, and a specific visual effect, the grav wand keep the current
+sound, and have its own visual effect." Of gore: electrocution, with smoke, convulsions and a quick
+cartoon skeleton flash. And after D-90's swing: "i think numchucks are the best way to describe
+it, that is what jedi do with light sabers, thats what i want :D". This replaces D-78's right
+button (the zap and the shield) and D-79's two buttons.
+
+- **Why the grab looked as if it held the middle.** The server held by the point it caught
+  (D-79), but the page drew the beam to the held thing's object, its middle (a lamp's post: its
+  foot), because the snapshot told it only what was held. Now each gravity wand at work is a
+  snapshot section of its own (after the blades): who, what (a thing held, a current, the eraser
+  charging), the eraser's charge, and the point the beam holds, which the page draws to.
+  Measured (`wand::tests::a_grab_holds_a_box_by_its_corner`: a crate 5 m off, the grab at its top
+  corner, the view raised 0.35 rad over 0.5 s and turned 0.6 rad over 1 s): caught 0.051 m from
+  the corner aimed at; while the view moved, the corner trailed where the beam ends by at most
+  0.340 m (the hold's own catching up), and 0.5 s after the view stopped it was within 0.004 m of
+  it; the snapshot's point within 0.0000 m of the corner; the crate's middle, where the beam was
+  drawn, 0.81 m from it.
+- **The sword's right button throws it** (`crates/play/src/throw.rs`). The hilt is a body flung
+  from your hand along your look at 18 m/s, spinning 20 rad/s in the plane of your look and your
+  right, its lit blade (1.7 m) sweeping round it; lit, the blade holds it up against its weight
+  and it meets the world by its blade's sweep: what the sweep passes through is cut as the held
+  blade cuts (`strike`: a limb, a head, a spider's leg, a dead body's limb; a loose thing knocked
+  along), and a player it meets is struck where it meets them (D-84). After 0.7 s it turns for
+  home in the plane it spins in, at most 4 rad/s, slowing to 7 m/s facing away and speeding to
+  14 m/s as it comes round: it loops back as a boomerang does. Facing it as it comes within 3 m
+  (your look within 60 degrees of it), its blade goes out and it comes into your hand; with your
+  back to it, it comes through you (it is caught before your chest) and cuts you, goes on and
+  falls; the world or a vehicle in its blade's way puts it out where it is, and E picks it up.
+  Your sword hand is empty until it is back (the left lights nothing); starting again you have
+  it. The zap and the shield are gone, and rounds no longer stop on a shield.
+- **Measured** (play's `throw::tests`, in the open at (0, 200)):
+
+  | | |
+  |---|---|
+  | thrown, facing it | out to 14.6 m, in your hand 2.42 s after the click |
+  | past zombies 4 and 8 m out a metre aside, and one 3.5 m to the left where it loops | it struck 1 thing going out and 3 coming back; 2 parts came off; in your hand at 2.42 s |
+  | turned round 0.3 s after throwing | it came through you (injured), went on and fell 2.85 s after the click |
+  | thrown at the warehouse's wall 7 m ahead | out at the wall 0.35 s after the click, lying at its foot; the left lit nothing; E beside it put it in your hand, and it lit again |
+  | past another player 6 m out, 0.8 m aside | struck in the chest, dead; it came on home, in your hand at 2.42 s |
+
+- **The gravity wand, the left tapped: a pulse** (`pulse.rs`). Let go within 0.2 s (`TAP`, 12
+  ticks; or pressed and let go between two inputs) a small body leaves your eye's line at 40 m/s,
+  untouched by its weight, for 1 s; each tick it looks ahead along its way and the first thing
+  there is struck: a zombie's motors let go 0.6 s and each of its parts is given 5 m/s along the
+  pulse, scaled from a fifth at its lowest part to all of it at its highest, so it goes over by
+  its own weight; the spider the same, as a whole; a loose thing 5 m/s at the point; a vehicle at
+  most 1,500 N·s; a player is knocked back 5 m/s and, at the head, injured (D-84's zap).
+  Measured (`pulse::tests`; a fresh zombie facing each of four ways, tapped at its chest; over is
+  its head under 0.6 m within 2 s):
+
+  | | 5 m | 10 m | 20 m | 30 m |
+  |---|---|---|---|---|
+  | struck | 4 of 4 | 4 of 4 | 3 of 4 | 1 of 4 |
+  | over | 4 of 4 | 4 of 4 | 4 of 4 | 1 of 4 |
+
+  Up again 6.8 to 8.6 s on (its own get-up). At 30 m three pulses passed the zombie (it had
+  moved; the chest is narrow at that range); at 20 m one zombie fell that no pulse struck. A crate
+  8 m off went at most 4.5 m/s; another player 8 m off, at the chest, was pushed 1.12 m and stood,
+  not injured; the spider 10 m off moved 0.46 m and tipped 1 degree: it is not knocked over.
+- **The left held: the grab** (D-79's rigid beam, now the left's), at the exact point the look
+  meets, 0.2 s after the press. A thing is held as the rigid beam held it (light things frozen in
+  your view, heavy ones at their point, D-62); the world takes the server's line (D-58's hybrid);
+  a right click while it holds a thing flings it, charged by how long it has held it. The wand's
+  strength is 24 kN (was 20, D-62), for the owner's ask that it lift one side of the dually: the
+  dually standing on its wheels, held by the top of its side and the view raised 0.5 rad a second
+  (`dually_side_lift_by_strength`): at 20 kN that side rose 0.22 m (tipped 5 degrees), 24 kN
+  0.71 m (26), 27 kN 0.77 m (29), 30 kN 0.86 m (34); back on its wheels each time. The dually on
+  its side, held by its top looking up: its up 0.92 2 s after letting go. The sedan on its roof,
+  held by its side looking up 1 rad a second: lifted whole (its middle 4.75 m up: it is light)
+  and turned with your look, onto its side (its up 0.47 after it landed). D-79's righting table
+  again at 24 kN (`righting_with_the_rigid_beam`): stood at, its up 2 s after letting go:
+
+  | | the cyber truck | the dually |
+  |---|---|---|
+  | on its side, from its roof's side looking up 0.4 rad/s | 1.80 s; 1.00 | not while held; 1.00 |
+  | the same, 6 notches out | not while held; 0.99 | 1.60 s; 1.00 |
+  | the same, looking down 1 rad/s | no; 0.00 | onto its roof; −0.97 |
+  | from its underside, 6 notches in | not while held; 1.00 | 1.52 s; 1.00 |
+  | from its underside, looking up 1 rad/s | no; 0.00 | no; 0.12 |
+  | upside down, from its left, looking up | 0.01 | 0.06 |
+
+  Held at the middle 6 m off, the view raised 0.35 rad over 0.5 s (`how_a_held_thing_feels`): the
+  crate rose 1.53 m at 0.5 s and 1.94 m at 1 s, the sedan 1.12 and 1.79 m, the v4 jeep 1.32 and
+  1.68 m.
+- **A creature or a player in the grab is electrocuted** (`shock.rs`): a live zombie's brain lets
+  go and its motors are aimed each tick at its own pose with each part turned 0.7 rad about an
+  axis that changes every 3 ticks (drawn from the tick and the part: no randomness), so it shakes
+  by its own muscles; the spider's parts are kicked; a player is held where they stand, their
+  keys doing nothing, their view shaking. Smoke rises every 8 ticks and the page flashes the
+  skeleton of what it holds. After 1.5 s of it, it dies (a zombie, the spider, a player: a death
+  under other). Let off sooner, a zombie's motors stay off 0.4 s more and it gets up. Measured
+  (`wand::tests`): a zombie 5 m off, the current 0.22 s after the press, dead 1.50 s after it
+  began, smoke 12 times, its parts turning at most 30.2 rad/s; let off at 0.75 s, it lived, lay
+  (its head 0.10 m up) and was up again 7.17 s on; another player 5 m off, walking ahead, moved
+  0.00 m held and died 1.50 s after the grab took (one death under other); the spider 9 m off,
+  dead 1.50 s after.
+- **The right held: the eraser** (`eraser.rs`). It charges 5 s, the wand's tip swelling and
+  brightening (from 8 s it flickers red); let go sooner it fizzles. Let go charged, a ball leaves
+  along your look at 6 m/s, untouched by its weight, for 7 s; each tick everything that moves
+  within 2.5 m of it is taken out of the world: zombies whole, limbs and remains, dead players'
+  bodies, crates and loose pieces, vehicles (whoever is in one first), the spider (stood up again
+  away from everyone, as its own death's return does), players (dead, no body left; they start
+  again). The world stops it and it goes off there. Held to 10 s it goes off in your hand: you
+  and everything within 6 m. No cooldown but the charge. The barrels, the lamps' posts, guns
+  lying and the range's steel are left. A Jolt vehicle erased is made again new where it first
+  stood after 30 s (unless its slot was filled since), as D-31 replaces the police car. Measured
+  (`eraser::tests`): let go at 3 s, it fizzled, no ball; held, ready after 5.02 s; let go, the
+  ball went 5.99 m/s. Sent down a row (a zombie, a crate, a zombie with an arm off and the arm
+  lying, a parked sedan, another player, the spider): 7 things erased, both zombies, the crate,
+  the arm, the sedan, the player (no body left), the spider (stood up again 127 m off); you
+  whole. The sedan was back 30.1 s after, where it first stood. Held: it went off in the hand
+  after 10.02 s; you dead, no body; the zombie and the crate beside you gone.
+- **The server's step** (`eraser_step_cost_through_a_crowd`, ignored: 30 zombies 12 to 17 m
+  ahead, one world on one core, the machine shared and loaded): while the ball went through
+  them (0.45 to 2.07 s after it left, the first to the last thing it took, 29 of the 30), a step
+  took 8.15 ms on average and 12.67 at most; the same seconds with no ball, 12.34 and 39.78. Over
+  the ball's whole 7.5 s, 7.31 ms against 14.36: what it erases no longer steps. (Runs of the same
+  crowd on this machine have swung by twice as much.)
+- **The rope on things is gone** (D-79's left). The line on the world is as it was (D-58), now
+  the left held.
+- **Each wand its own look and sound** (the page). The sword: its owner's colour; sparks crackle
+  off the lit blade (more as it moves) with a tick of sound; its hum lighter and brighter (a
+  triangle from 220 Hz and a shimmer at 660, where it was a sawtooth from 82 Hz), its ignite and
+  douse brighter; thrown, its blade spins in its colour with sparks and a swish as it passes. The
+  gravity wand keeps its tone; its tip a violet stone in a ring that swells; its beam two violet
+  strands rippling round the line to the point it holds; electrocuting, three white-blue arcs, new
+  each frame; the eraser a dark ball in a violet glow inside a faint sphere of its reach, a light
+  of its own, things it takes flashing and shrinking away. The connector's tip an amber ring, the
+  contraption's a green cube, the line of light along each wand in its colour.
+- **The twirl** (`swing.rs`, the page's `swingUpdate` and `TWIRL`, held equal by a test). A swing
+  of more than 0.35 rad tilts the blade toward the plane facing you, all the way by 0.75 rad,
+  where it lies 0.25 rad in front of that plane, pointing the way the mouse's path is off its
+  centre on the screen, round the hand drawn in toward the middle of the view; so a circle of the
+  mouse spins it round the hand as a clock's hand goes, as fast as the mouse goes round, and
+  looking up the same spin goes over the head. A smaller swing is D-90's; let be it comes home as
+  D-90's did. The server poses its blade with the same sums. Measured (`the_twirl_measured`:
+  circles drawn by hand, from 2 s to 4.25 s of circling, seen from the eye):
+
+  | the mouse | off the plane facing you (mean, most) | the hand moved | round the hand a circle | its path on the screen, least radius over most |
+  |---|---|---|---|---|
+  | 0.35 rad round, 1.2 a second: D-90 → the twirl | 30°, 62° → 14°, 14° | 0.71 → 0.00 m | 9° → 364° (437° a second) | 0.14 → 0.83 |
+  | 0.35 rad round, 2 a second | 27°, 63° → 14°, 14° | 0.70 → 0.00 m | 1° → 362° (724° a second) | 0.05 → 0.85 |
+  | 0.2 rad round, 1.2 a second | 53°, 85° → 29°, 55° | 0.47 → 0.19 m | 2° → 239° | 0.61 → 0.51 |
+  | 0.12 rad round, 1.2 a second | 63°, 83° → 63°, 83° | 0.25 → 0.25 m | 1° → 1° | 0.54 → 0.54 |
+
+  D-90's measures of the same hand (`mouse_paths_measured`; D-90's pose → the twirl: the tip's
+  path off the mouse path's shape; how much it wavers, degrees a frame; its heading off the smooth
+  run's, degrees): the circle 24 % → 23 %, 0.98 → 1.06, 8 → 5; the eight 15 % → 25 %, 0.88 →
+  0.96, 10 → 11; the quick flick 71 % → 66 %, 2.06 → 3.37, 27 → 4; the slow sweep 31 % → 33 %,
+  0.44 → 0.65, 71 → 68; the helicopter 30 % → 33 %, 0.93 → 0.79, 14 → 4. The eight is less of an
+  eight (its wide parts now lie in the plane) and the flick wavers more as it swings into it.
+  Looking up 1.25 rad, a circle once a second: 0.5 rad round, the tip 345 and 357 degrees round
+  the eye a circle, 1.54 m under it to 1.30 m over (0.25 over on average); 0.3 rad round, 341 and
+  357 degrees, 0.70 under to 1.23 over (0.64 and 0.51 over on average); the server's blade the
+  same (362 degrees in its last second, 0.23 and 0.50 over on average). On the page (headless
+  Chromium, `demo/scenarios/guns.js paths`, the same hand; `train/runs/tools/twirl_page.py`): the
+  circle 15 degrees off the plane facing you on average (34 at most) and 842 degrees round in
+  1.95 s; the helicopter 14 degrees; the server's tip nearest the drawn 95 ms behind it, within
+  0.36 m of it then (the sweep 0.06 m).
+- **Pictures** (headless Chromium, `demo/scenarios/tools.js`, sheets in `train/runs/tools/`): the
+  throw from the eye and from above beside; a pulse; the grab on a zombie (from beside: the arcs,
+  it falling, smoke); the grab on the dually on its side, looking up; the eraser charging, sent,
+  taking a zombie and a sedan, and held until it went off; the twirl from the eye and from a
+  player before you, and the helicopter.
+- **Tests changed**: D-78's zap and shield tests gone; D-79's rope tests (the crate on the rope,
+  the rope's fling, the dually on the rope) gone; the tests that held the right button for the
+  rigid beam hold the left; the spider in D-62's hold tests is dead first (alive, the grab
+  electrocutes it); the wall jump on the wand's line waits the tap. Play's tests: 289 passed, 66
+  ignored, none failed.
+- **For the owner to feel**: the thrown sword's range and loop (14.6 m, home in 2.4 s), catching
+  it by facing it, and being cut with your back to it; the tap's 0.2 s before a grab; the pulse's
+  push (zombies over, the spider not); 1.5 s to electrocute; the eraser's 5 s, its 2.5 m reach,
+  its 6 m/s, 30 s for a car to come back; the wand at 24 kN; the twirl's size and its lean, and
+  that the blade's lower half leaves your view as it spins; the new looks and the lighter sword.
+- **Not yet**: the beam cars (jeep3, jeep4) are not erased; the thrown sword leaves no trail on
+  the page; erasing the spider brings a new one at once.
+
 ## D-99 — The mouse's side buttons do nothing; a back lands in the game (2026-11-04)
 
 The owner: "we need to disable the mouse3 mouse4 clicks (i think browser forward and back) , they
