@@ -5189,6 +5189,11 @@ and D-83's blade by its speed.
   whether the abdomen is the chest and the hips the legs; the shotgun's close shot no longer
   taking a zombie apart.
 
+**Addition, 2026-11-04 (later): the injured run.** The owner: "if you are injured i think you still
+need to be able to run, (and bhop) to the hospital, so i take back that suggestion". An injury no
+longer takes your running: you keep your pace and your hops, the red edges and the 10 s. Measured
+in the leg-shot test: 8.00 m/s running before the shot, 8.00 m/s injured; dead 10.0 s after it.
+
 ## D-85 — Driving feel: the rider's feet hold the bike up at rest, it answers its steering sooner, a gear changes only off the gas, a spinning engine slows when let go (2026-11-04)
 
 The owner's playtest: "when you first get on, your feet should keep it up right instead of
@@ -5453,6 +5458,119 @@ one scoot but it didn't look any faster"
   them); the sizes (a twentieth taller is slight); the 104_02 walk's quicker step; the runner from
   15 m (`horde-city-zombie-runner`); whether one in ten is enough runners now that every zombie is
   a city zombie.
+
+## D-88 — Gore: limbs come off more readily, stumps pump, the injured leave trails, gibs fling chunks, a zombie bites with its mouth; how much is a setting (2026-11-04)
+
+The owner: "also let's dial up the blood and gore a bit, losing limbs, blood trails, gibs, spurts
+/ zombies who get a player should really get in with their mouth and bite and leave blood /
+comical is good". Built in `crates/play/src/gore.rs` and the page; measured in play's
+`gore::tests` and, for the page, in headless Chromium (`train/runs/gore/gore_cost.js`, not kept).
+
+- **Limbs add up their rounds.** A round's momentum stays on the part it struck, so shots add
+  up: "an upper arm or a thigh comes off at `limb_takes` N·s all told (two pistol rounds, one
+  rifle round), a forearm, a shin or a foot at `THIN` of it (one pistol round)". D-84 took a limb
+  off only to one shot of 120 N·s or more, so the pistol never did. The head is as it was: any
+  round or the blade takes it, and only that kills a zombie. Measured (`limb_loss_guns`: down the
+  sights at each of a fresh zombie's eight arm and leg parts in turn, four rounds at most; the
+  left forearm hangs behind the pelvis from where they stand, and the first round met the
+  pelvis):
+
+  | | before: off on the first round | after |
+  |---|---|---|
+  | pistol, 6 m | 0 of 8, none in four rounds | 3 of 8; the right forearm and both shins at one round, both upper arms and thighs at two |
+  | rifle, 15 m | 7 of 8 (the left forearm at two) | the same |
+  | shotgun, 4 m | 8 of 8 | the same |
+  | shotgun, 10 m | 0 of 8, none in four shells | 0 of 8; at the fourth shell the right forearm, the left thigh and both shins |
+
+- **A vehicle takes the limb it jolts** from `CAR_LIMB_KMH` (15 km/h) up to the gib speed (from
+  there it takes the zombie apart, D-21): the limb jolted hardest, by more than 4 m/s in a tick,
+  within 3.5 m of a vehicle that fast; never the head. Before, nothing came off under the gib
+  speed (measured: a jeep let go at 10 to 30 km/h 4.5 m before a zombie left it whole, at 40 it
+  came apart). Now (`limb_loss_cars`, the jeep held at its speed until its middle is 3.2 m from
+  the zombie): at 10 and 15 km/h nothing (a limb jolted 2.5 and 3.1 m/s at the most), at 20 the
+  left shin, at 25 and 30 the right forearm, the left thigh and the left shin, at 40 apart.
+- **The sword** cuts what it passes through, as before: waved at a zombie's arms and legs from
+  four places, its blade met 7 limb parts and took 7 off before, 8 and 8 now (`limb_loss_sword`).
+- **The dead lose limbs too.** A dead player's body loses limbs and its head to rounds and the
+  blade by the same rules, and bleeds where it is struck (a flesh strike, where a round into it
+  sparked before); a player killed by a round or the blade at the head loses their body's head.
+- **Stumps pump.** Every cut tells the page the stump and the cut end: the drawn thing each is
+  on, the joint in its frame and the way out. Each spurts a heartbeat for 4 s (every 0.38 s,
+  weaker each beat; a neck's half as long again), then drips as it moves until 30 s, a trail
+  behind a maimed zombie. Forty at once at the most, the oldest going first.
+- **Spurts.** A strike on flesh sprays out along the hit in an arc and a little back the way it
+  came; a cut sprays along the hit and throws a few bits; "a head off pops: twice the spray, a
+  ring of jets, a handful of bits", with its own pop and no howl.
+- **Gibs.** Nearly twice the blood and a fan of it upward, and 28 chunks of meat (now
+  and then bone) flung in high arcs that bounce, splat a stain where they hit, lie 16 s and
+  shrink away; every stump pumping. The chunks are the page's, not bodies: the server's step pays
+  nothing for them, and the gib's own pieces (head, arms, legs, trunk) are the physical ones they
+  were. Blood lands on the floor the server says is under it (a kerb's top, a floor indoors);
+  before, every drop fell to the street's height.
+- **Trails.** A player bloody somewhere drips from that part as they go, quickly moving, slowly
+  standing, and the drops stain where they land; a dead body or a stump's thing sliding along the
+  ground smears a long stain the way it went. Stains: 900 at the most (600 before), each fading
+  after 75 s, its last 15 s shrinking away.
+- **The bite.** "a zombie holding someone turns its own joints toward the spot it bites (the
+  neck, a shoulder or an arm, whichever its head is nearest), its trunk bending and its face
+  going in as the bite comes, its arms reaching either side of it." These are the targets its
+  motors are aimed at, on top of what its skill asked that tick (`Brain::asked`, D-03: nothing
+  is put anywhere), the trunk bending only as far as the head has to go and at most 20°. The
+  lean grows with the hold and eases off at 1.2 a second: watched from a second page, a zombie
+  whose lean went the tick it bit (the hold starts again from nothing) snapped upright and fell
+  over backwards; now its head comes back a little after each bite and goes in again. And the
+  grab's pull (D-18) stops with your feet 0.55 m from its head across the ground: pulled all the
+  way, you walked into it and shoved it over. At the bite, blood sprays from the spot bitten (out
+  of the wound, toward the zombie and up, with a crunch and a slurp), and that part of the
+  bitten one's body is drawn bloody for everyone, until they are healed or start again; dead,
+  their body keeps it. Injured by a round or the blade, the part struck is bloody too. The same
+  in an open vehicle (D-86): measured, a zombie beside a jeep2's driver leaned in and bit his
+  left forearm. The bitten one's own view gets no overlay (a small shake).
+- **The bite, measured** (`bite_lean_measured`: a zombie set down 0.9, 1.5 and 2.5 m from a
+  player standing still, ahead, either side and behind; the first bite):
+
+  | | bitten | its head from the spot at the bite (mean) | closest over the hold | fell within 1.5 s of the bite |
+  |---|---|---|---|---|
+  | D-84's bite (pulled all the way, no lean) | 9 of 12 | 0.93 m | 0.43 m | 8 |
+  | D-88's | 12 of 12 | 0.55 m | 0.40 m | 6 |
+
+  On the way: pulled all the way with a stronger lean (the chest 0.9 of the way, the face all of
+  it, the arms 0.4), 12 of 12, 0.62 m, 7 fell; the pull stopped at 0.55 m and no lean, 11 of 12,
+  0.47 m, 2 fell; stopped, with that stronger lean, 12 of 12, 0.58 m, 11 fell. Kept: the pull
+  stopped and the lean softer (the chest 0.45, the abdomen 0.3, the arms 0.2, the face 0.7).
+- **Settings** (D-75): "how much gore" (`gore`, 0 to 3, 1 by default, World): "How much blood
+  every page draws: the spray of a hit, a stump's spurts, a gib's chunks, the drips and stains, as
+  a multiple (0: none; limbs still come off)." It goes to the pages with the sky. "an arm or a
+  leg comes off after" (`limb_takes`, 85 N·s, Horde).
+- **The page's cost** (`gore_cost.js`: headless Chromium on the RTX 3090, the camera held on the
+  street, the same 74 events played into the page over 8 s: 4 gibs, 16 cuts, 10 bites, 4 deaths,
+  40 strikes; the before page on the same server code from a copy of the files): the frame's own
+  time, median, calm, during and in the 4 s after: before 5.40, 5.70 and 5.70 ms, after 5.30, 5.50
+  and 5.70 ms. Drops up to 1,555 before and 3,241 after (sparks and blood together: the blood's
+  cap of 3,000 reached), stains 900 after (the cap), draw calls 214 and 215. With Chromium's CPU
+  slowed four times, as a weaker machine: before 23.20, 23.10 and 24.30 ms, after 21.80, 23.40 and
+  24.60 ms. Runs of the same page on this shared machine varied as much (calm, slowed, 14.40 to
+  23.20 ms), so the difference is within its noise. The particles are now dropped in place each
+  frame instead of a new list made.
+- **The server's step** (`gory_step_time`: twelve zombies set down round a player, then four
+  taken apart and eight limbs cut off; 600 steps each; before and after in turn, twice): before
+  5.22 and 4.69 ms a step calm, 5.64 and 5.14 ms after the gore; after 4.52 and 4.66 ms, 5.15 and
+  4.92 ms; the same bodies (5,453, then 5,859): nothing physical is added.
+- **A test hook**: `PLAY_ZOMBIE_AT=x,z,s` sets its zombie down no sooner than the server's `s`th
+  second, so the pages filming it are there.
+- **Tests** (play's `gore::tests`): a pistol takes limbs now; a limb shot off tells its stump; a
+  jeep takes a limb from 15 km/h; a zombie bites with its mouth (four places, against D-84's); a
+  bite leaves blood and the body keeps it; a bite in an open jeep bleeds too; a head shot takes the
+  body's head; the gore setting goes with the sky; and the measures above (`limb_loss_guns`,
+  `limb_loss_cars`, `limb_loss_sword`, `bite_lean_measured`, `gory_step_time`, ignored). Play's
+  277 passed, 62 ignored, none failed; the wiki's 6 passed.
+- **For the owner to feel**: how much at 1 (and whether 1 should be less for the kids'
+  machines); the pistol taking a forearm or a shin at one round, and so more crawlers (an arm
+  off crawls, D-55); a car at 20 km/h taking a shin; the bite's lean, a zombie often falling
+  after it bites, and the pull stopping short of its head; a head shot taking a dead player's
+  head; stains piling up in a long fight until the oldest go.
+- **Not yet**: chunks as bodies on the server; blood on a zombie's own stump end (its spurts
+  only); a body run over by a car (a dead player's) losing limbs; the blood tint is a whole part.
 
 ## D-90 — The sword follows the mouse's path; black is the dark blade (2026-11-04)
 

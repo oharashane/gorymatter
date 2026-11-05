@@ -887,7 +887,8 @@ function addObj(o) {
       const geom = meshGeom(p.d[0]);
       const mat = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 });
       if (p.c && p.c.human) {
-        const part = { mat, who: p.c.who, name: p.c.part, tint: p.c.tint, accents: [] };
+        const part = { mat, who: p.c.who, name: p.c.part, tint: p.c.tint, accents: [], blood: !!p.c.blood || (p.c.who != null && !!bloodOn.get(p.c.who)?.has(p.c.part)) };
+        puppetIndex = null;
         if (p.c.who != null) for (const a of accentsFor(p.d[0], p.c.part)) { a.position.set(p.at[0], p.at[1], p.at[2]); a.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]); group.add(a); part.accents.push(a); }
         (bodyParts.get(o.id) || bodyParts.set(o.id, []).get(o.id)).push(part);
         paintPart(part);
@@ -1157,6 +1158,8 @@ function paintPart(part) {
   const col = part.who != null ? playerColour(part.who) : part.tint;
   const tinted = col && (tintMode === 'full' || (tintMode === 'torso' && TORSO_PARTS.has(part.name)));
   if (tinted) part.mat.color.set(col).lerp(WHITE, 0.35); else part.mat.color.copy(WHITE);
+  // (bloody where bitten or struck, D-88)
+  if (part.blood) part.mat.color.multiply(BLOODY);
   for (const a of part.accents) { a.visible = tintMode === 'accent'; if (col) a.material.color.copy(sabreLook(col).light); }
 }
 // your own blade, its glow, light and crystal, and every body, in the colours as told
@@ -1175,7 +1178,7 @@ window.__tintMode = (m) => { if (m) { tintMode = m; paintColours(); } return tin
 window.__colours = () => ({ told: Object.fromEntries(colours), tags: [...nameTags].map(([id, sp]) => [id, sp.userData.text]), bolts: bolts.map((b) => ({ by: b.e.by, colour: '#' + b.col.getHexString(), light: b.lit || null })), shields: shieldPool.filter((m) => m.disc.visible).map((m) => m.col), blade: '#' + bladeGlow.material.color.getHexString(), picker: colourEl.value, accents: accentInfo });
 function removeObj(id) {
   const o = objs.get(id); if (!o) return;
-  bodyParts.delete(id);
+  if (bodyParts.delete(id)) puppetIndex = null;
   unbatchObj(o); // (D-67)
   scene.remove(o.group);
   if (o.flame) { scene.remove(o.flame); o.flame.geometry.dispose(); }
@@ -1408,8 +1411,10 @@ const SOUNDS = {
     tone(out, t, 0.45, 'sawtooth', 1400, 260, 0.18); noise(out, t, 0.35, 'bandpass', 3000, 6, 0.35); tone(out, t + 0.05, 0.7, 'triangle', 620, 600, 0.12);
   },
   // a cut: the blade through flesh, and the zombie's howl
-  cut: (out, t) => {
+  cut: (out, t, e) => {
     noise(out, t, 0.22, 'bandpass', 900, 2, 0.6); noise(out, t + 0.03, 0.4, 'lowpass', 500, 1, 0.5); tone(out, t, 0.25, 'sine', 180, 60, 0.3);
+    // (a head off pops, D-88: a cork's pop and a wet burst; no howl from a head that is gone)
+    if (e && e.part === 'head') { tone(out, t, 0.09, 'sine', 900, 260, 0.6); noise(out, t, 0.05, 'highpass', 2000, 1, 0.5); noise(out, t + 0.04, 0.5, 'lowpass', 700, 0.8, 0.7); return; }
     howl(out, t + 0.05, 0.8);
   },
   // a loose thing hitting something: by what it is, louder the harder
@@ -1503,6 +1508,15 @@ const SOUNDS = {
   },
   grab: (out, t) => { snarl(out, t, 1.0); },
   bite: (out, t) => { for (let i = 0; i < 3; i++) noise(out, t + i * 0.07, 0.12, 'bandpass', 1400, 3, 0.7); tone(out, t, 1.2, 'sawtooth', 520, 180, 0.12); },
+  // a zombie's bite going in (D-88): teeth crunching through, a wet tear, a slurp sliding down
+  chomp: (out, t) => {
+    tone(out, t, 0.12, 'sine', 140, 70, 0.5);
+    for (let i = 0; i < 4; i++) noise(out, t + i * 0.03 + Math.random() * 0.015, 0.05, 'bandpass', 1600 + Math.random() * 1400, 5, 0.45);
+    noise(out, t + 0.05, 0.35, 'bandpass', 700, 2, 0.5, 260);
+    noise(out, t + 0.22, 0.3, 'bandpass', 1200, 4, 0.25, 400);
+  },
+  // a chunk landing (D-88): a small wet slap
+  squelch: (out, t) => { noise(out, t, 0.09, 'bandpass', 500 + Math.random() * 500, 2, 0.22, 200); tone(out, t, 0.07, 'sine', 160 + Math.random() * 80, 60, 0.12); },
   thrown: (out, t) => { noise(out, t, 0.3, 'lowpass', 400, 1, 0.7); tone(out, t, 0.3, 'sine', 80, 40, 0.5); },
   // the spider run down (D-51): the thump of the hit, its shell cracking, a wet burst, and
   // its shriek breaking off
@@ -1992,34 +2006,233 @@ function particleSet(additive) {
   return { m, g, pos, col, size, live: [] };
 }
 const sparks = particleSet(true), gore = particleSet(false);
-// opts: size (m), stain (leaves a mark where it lands), drag
+// opts: size (m), stain (leaves a mark where it lands: true, a fifth of them; or the share),
+// drag, floor (the height it lands at, as the server told it: a kerb's top, a floor indoors)
 function burst(set, at, n, speed, dir, spread, color, life, grav, opts = {}) {
+  const fl = Number.isFinite(opts.floor) ? opts.floor : 0, share = opts.stain === true ? 0.2 : (opts.stain || 0);
   for (let i = 0; i < n && set.live.length < MAXP; i++) {
     const v = new T.Vector3((Math.random() - 0.5) * 2, Math.random(), (Math.random() - 0.5) * 2).normalize().multiplyScalar(spread);
     if (dir) v.add(new T.Vector3(dir[0], dir[1], dir[2]));
     v.normalize().multiplyScalar(speed * (0.4 + Math.random() * 0.9));
     const k = 0.75 + Math.random() * 0.5;
-    set.live.push({ p: new T.Vector3(at[0], at[1], at[2]), v, c: [color[0] * k, color[1] * k, color[2] * k], life: life * (0.6 + Math.random() * 0.6), age: 0, grav, size: (opts.size || 0.04) * (0.6 + Math.random() * 0.8), stain: opts.stain && Math.random() < 0.2, drag: opts.drag ?? 0.6 });
+    set.live.push({ p: new T.Vector3(at[0], at[1], at[2]), v, c: [color[0] * k, color[1] * k, color[2] * k], life: life * (0.6 + Math.random() * 0.6), age: 0, grav, size: (opts.size || 0.04) * (0.6 + Math.random() * 0.8), stain: share > 0 && Math.random() < share, drag: opts.drag ?? 0.6, fl });
   }
 }
-// stains: flat six-sided drops on the ground, lit once by the city's light where they land
-const MAXS = 600;
+// blood (D-88): a burst of it, as many drops as the world's gore setting asks (0: none)
+let goreK = 1;
+function blood(at, n, speed, dir, spread, color, life, grav, opts) {
+  const m = Math.round(n * goreK);
+  if (m > 0 && at) burst(gore, at, m, speed, dir, spread, color, life, grav, opts);
+}
+// stains: flat six-sided drops on the floor they fell on, lit once by the city's light where
+// they land; a smear drawn long along the way a body slid. Each fades after `STAIN_LIFE` s, the
+// last `STAIN_FADE` of it shrinking away (D-88), and past `MAXS` the oldest goes.
+const MAXS = 900, STAIN_LIFE = 75, STAIN_FADE = 15;
 const stains = new T.InstancedMesh(new T.CircleGeometry(1, 6), new T.MeshBasicMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), MAXS);
 // (the colours made before the first draw: three r149 does not rebuild the shader for them after)
 stains.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAXS * 3), 3);
 stains.count = 0; stains.frustumCulled = false; scene.add(stains);
-let stainN = 0;
+let stainN = 0, stainAged = 0;
+// (each one's place, turn, size across and along, when it was made, how much of it is left)
+const stainDat = new Float32Array(MAXS * 8);
 const stainO = new T.Object3D(), stainLit = new T.Color(), stainC = new T.Color();
-function stain(x, z, r) {
-  const i = stainN++ % MAXS;
-  stainO.position.set(x, 0.012, z); stainO.rotation.set(-Math.PI / 2, 0, Math.random() * 6.3); stainO.scale.set(r, r * (0.7 + Math.random() * 0.6), 1);
+function placeStain(i, k) {
+  const d = i * 8;
+  stainDat[d + 7] = k;
+  stainO.position.set(stainDat[d], stainDat[d + 1], stainDat[d + 2]); stainO.rotation.set(-Math.PI / 2, 0, stainDat[d + 3]);
+  stainO.scale.set(Math.max(1e-4, stainDat[d + 4] * k), Math.max(1e-4, stainDat[d + 5] * k), 1);
   stainO.updateMatrix(); stains.setMatrixAt(i, stainO.matrix);
-  lightAt(x, 0.5, z, stainLit).multiplyScalar(0.3);
+}
+function stain(x, z, r, fl = 0, ang = Math.random() * 6.3, along = r * (0.7 + Math.random() * 0.6)) {
+  if (!(Number.isFinite(x) && Number.isFinite(z))) return;
+  const i = stainN++ % MAXS, d = i * 8;
+  stainDat[d] = x; stainDat[d + 1] = (fl || 0) + 0.012; stainDat[d + 2] = z; stainDat[d + 3] = ang; stainDat[d + 4] = r; stainDat[d + 5] = along; stainDat[d + 6] = performance.now() / 1000;
+  placeStain(i, 1);
+  lightAt(x, (fl || 0) + 0.5, z, stainLit).multiplyScalar(0.3);
   stainC.setRGB(0.32, 0.015, 0.015).multiply(stainLit.addScalar(0.12));
   stains.setColorAt(i, stainC);
   stains.count = Math.min(stainN, MAXS);
   stains.instanceMatrix.needsUpdate = true; stains.instanceColor.needsUpdate = true;
 }
+// twice a second: the old ones shrink away
+function ageStains(now) {
+  if (now - stainAged < 0.5) return;
+  stainAged = now;
+  let changed = false;
+  for (let i = 0; i < stains.count; i++) {
+    const d = i * 8, age = now - stainDat[d + 6], left = stainDat[d + 7];
+    if (left <= 0 || age < STAIN_LIFE - STAIN_FADE) continue;
+    const k = Math.max(0, (STAIN_LIFE - age) / STAIN_FADE);
+    if (Math.abs(k - left) > 0.04 || k === 0) { placeStain(i, k); changed = true; }
+  }
+  if (changed) stains.instanceMatrix.needsUpdate = true;
+}
+// ---- gore (D-88; the owner: "losing limbs, blood trails, gibs, spurts ... comical is good")
+// Chunks: bits of meat and bone flung from a gib, a head popped, a cut, a bite, in high
+// cartoon arcs; they bounce, splat a stain where they hit, lie a while and shrink away.
+const MAXC = 160, CHUNK_LIFE = 16;
+const chunkMesh = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), new T.MeshBasicMaterial({ color: 0xffffff }), MAXC);
+chunkMesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAXC * 3), 3);
+chunkMesh.count = 0; chunkMesh.frustumCulled = false; scene.add(chunkMesh);
+const chunkList = [], chunkO = new T.Object3D(), chunkLit = new T.Color(), chunkC = new T.Color(), chunkV = new T.Vector3();
+// (flesh, dark flesh, fat, now and then bone)
+const MEAT = [[0.5, 0.05, 0.05], [0.3, 0.02, 0.03], [0.62, 0.16, 0.12], [0.85, 0.8, 0.68]];
+let squelchAt = 0;
+function chunks(at, n, dir, speed, fl) {
+  const m = Math.round(n * goreK);
+  if (!at || m <= 0) return;
+  lightAt(at[0], at[1], at[2], chunkLit).multiplyScalar(0.3).addScalar(0.18);
+  for (let i = 0; i < m; i++) {
+    if (chunkList.length >= MAXC) chunkList.shift();
+    const v = new T.Vector3((Math.random() - 0.5) * 2, Math.random() * 0.8 + 0.3, (Math.random() - 0.5) * 2).normalize();
+    if (dir) v.add(chunkV.set(dir[0], dir[1], dir[2]).normalize().multiplyScalar(1.3));
+    v.normalize().multiplyScalar(speed * (0.5 + Math.random() * 0.8));
+    v.y += 2.2 + Math.random() * 2.8;
+    const c = MEAT[Math.random() < 0.12 ? 3 : (Math.random() * 3) | 0];
+    chunkList.push({ p: new T.Vector3(at[0], at[1], at[2]), v, s: 0.035 + Math.random() * 0.065, ax: new T.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), a: Math.random() * 6, w: 6 + Math.random() * 14,
+      c: [c[0] * chunkLit.r, c[1] * chunkLit.g, c[2] * chunkLit.b], fl: Number.isFinite(fl) ? fl : 0, age: 0, rest: false, hits: 0 });
+  }
+}
+function updateChunks(dt) {
+  for (let i = chunkList.length - 1; i >= 0; i--) if ((chunkList[i].age += dt) > CHUNK_LIFE) chunkList.splice(i, 1);
+  let n = 0;
+  for (const c of chunkList) {
+    if (!c.rest) {
+      c.v.y -= 9.8 * dt; c.p.addScaledVector(c.v, dt); c.a += c.w * dt;
+      const floor = c.fl + c.s * 0.5;
+      if (c.p.y < floor) {
+        c.p.y = floor;
+        if (c.v.y < -1.2) {
+          // a bounce, and a splat where it hit (the first the biggest)
+          stain(c.p.x, c.p.z, c.s * (c.hits ? 1.2 : 2), c.fl);
+          if (!c.hits && ac && performance.now() > squelchAt) { squelchAt = performance.now() + 70; play('squelch', { at: c.p.toArray() }); }
+          c.hits++; c.v.y = -c.v.y * 0.38; c.v.x *= 0.55; c.v.z *= 0.55; c.w *= 0.6;
+        } else { c.rest = true; c.v.set(0, 0, 0); }
+      }
+    }
+    const k = c.age > CHUNK_LIFE - 2 ? Math.max(0, (CHUNK_LIFE - c.age) / 2) : 1;
+    chunkO.position.copy(c.p); chunkO.quaternion.setFromAxisAngle(c.ax, c.a); chunkO.scale.set(c.s * k, c.s * k * 0.7, c.s * k);
+    chunkO.updateMatrix(); chunkMesh.setMatrixAt(n, chunkO.matrix);
+    chunkMesh.setColorAt(n, chunkC.setRGB(c.c[0], c.c[1], c.c[2]));
+    n++;
+  }
+  chunkMesh.count = n;
+  if (n) { chunkMesh.instanceMatrix.needsUpdate = true; chunkMesh.instanceColor.needsUpdate = true; }
+}
+// Stumps: each cut's stump and cut end pump, a spurt a heartbeat for `PUMP_SECS` (weaker each
+// beat), then drip as they move until `DRIP_SECS`; riding on the thing they are on (the server
+// says which drawn thing, where on it and which way out), or at a place. `MAXPUMP` at once.
+const MAXPUMP = 40, PUMP_SECS = 4, DRIP_SECS = 30, BEAT = 0.38;
+const pumps = [], pumpP = new T.Vector3(), pumpD = new T.Vector3();
+function addPump(ref, fl, strong) {
+  if (!ref || goreK <= 0) return;
+  if (pumps.length >= MAXPUMP) pumps.shift();
+  const v3 = (a) => (a ? new T.Vector3(a[0], a[1], a[2]) : null);
+  pumps.push({ obj: ref.obj ?? null, at: v3(ref.at), dir: v3(ref.dir) || new T.Vector3(0, 1, 0), fl: Number.isFinite(fl) ? fl : 0, strong: strong || 1, t: 0, next: 0, last: null });
+}
+function updatePumps(dt) {
+  for (let i = pumps.length - 1; i >= 0; i--) {
+    const P = pumps[i];
+    P.t += dt;
+    if (P.t > DRIP_SECS || !P.at) { pumps.splice(i, 1); continue; }
+    if (P.obj != null) {
+      const o = objs.get(P.obj);
+      if (!o) { pumps.splice(i, 1); continue; }
+      if (!o.group.visible) continue;
+      pumpP.copy(P.at).applyQuaternion(o.group.quaternion).add(o.group.position);
+      pumpD.copy(P.dir).applyQuaternion(o.group.quaternion);
+    } else { pumpP.copy(P.at); pumpD.copy(P.dir); }
+    if (P.t >= P.next) {
+      const pump = P.t < PUMP_SECS * P.strong;
+      if (pump) {
+        // a spurt: out of the stump in an arc, falling off beat by beat
+        const k = 1 - P.t / (PUMP_SECS * P.strong);
+        blood(pumpP.toArray(), 4 + 14 * k * P.strong, 1.6 + 2.6 * k, [pumpD.x, pumpD.y + 0.45, pumpD.z], 0.22, BLOOD, 1.3, 9.8, { size: 0.045, stain: 0.3, floor: P.fl });
+        P.next = P.t + BEAT * (0.85 + Math.random() * 0.3);
+      } else {
+        // then a drip, quicker while it moves: a trail
+        const moved = P.last ? P.last.distanceTo(pumpP) : 0;
+        if (!P.last) P.last = new T.Vector3();
+        P.last.copy(pumpP);
+        blood(pumpP.toArray(), 1, 0.3, [0, -1, 0], 0.3, BLOOD_DARK, 2.5, 9.8, { size: 0.04, stain: 1, floor: P.fl });
+        P.next = P.t + (moved > 0.08 ? 0.15 : 1.4) / Math.max(goreK, 0.25);
+      }
+    }
+  }
+}
+// The bloody: each player's parts with blood on them (the server's `blood`, until `clean`),
+// tinted as their body is drawn; while they live they drip from those parts, quickly as they
+// move, slowly standing, leaving a trail of drops behind them.
+const bloodOn = new Map(), bleeders = new Map();
+const BLOODY = new T.Color(1.0, 0.3, 0.27);
+let puppetIndex = null;
+function puppetPart(who, name) {
+  if (!puppetIndex) {
+    puppetIndex = new Map();
+    for (const [id, list] of bodyParts) for (const p of list) if (p.who != null) puppetIndex.set(p.who + ' ' + p.name, id);
+  }
+  return puppetIndex.get(who + ' ' + name);
+}
+function markBlood(who, part, on) {
+  if (on) (bloodOn.get(who) || bloodOn.set(who, new Set()).get(who)).add(part);
+  else { bloodOn.delete(who); bleeders.delete(who); }
+  for (const list of bodyParts.values()) for (const p of list) if (p.who === who && (!on || p.name === part)) { p.blood = on; paintPart(p); }
+}
+function updateBleeders(dt) {
+  if (!bloodOn.size || goreK <= 0) return;
+  const players = playersAt();
+  for (const [who, parts] of bloodOn) {
+    const q = players.find((p) => p.id === who);
+    if (!q || q.mode === 3) continue;
+    const st = bleeders.get(who) || bleeders.set(who, { last: null, t: 0 }).get(who);
+    st.t -= dt;
+    if (st.t > 0) continue;
+    let first = null;
+    for (const name of parts) {
+      const id = puppetPart(who, name), o = id != null ? objs.get(id) : null;
+      if (!o || !o.group.visible) continue;
+      const p = o.group.position;
+      if (!first) first = p.clone();
+      const fl = Number.isFinite(q.feet[1]) ? q.feet[1] : 0;
+      blood([p.x + (Math.random() - 0.5) * 0.1, p.y - 0.06, p.z + (Math.random() - 0.5) * 0.1], 1, 0.35, [0, -1, 0], 0.4, BLOOD_DARK, 2.5, 9.8, { size: 0.045, stain: 1, floor: fl });
+    }
+    const moved = first && st.last ? first.distanceTo(st.last) : 0;
+    st.last = first;
+    st.t = (moved > 0.05 ? 0.1 : 0.6) / goreK;
+  }
+}
+// Smears: a body dragged or sliding along the floor leaves a long stain the way it went; a
+// stump's thing and the dead's trunks are watched, ten times a second.
+let smearT = 0;
+const smearLast = new Map();
+function updateSmears(dt) {
+  if ((smearT += dt) < 0.1 || goreK <= 0) return;
+  const step = smearT; smearT = 0;
+  const watch = new Set();
+  for (const P of pumps) if (P.obj != null) watch.add(P.obj);
+  for (const [id, list] of bodyParts) if (list[0] && list[0].who == null && TRUNK_PARTS.has(list[0].name)) watch.add(id);
+  for (const id of smearLast.keys()) if (!watch.has(id)) smearLast.delete(id);
+  for (const id of watch) {
+    const o = objs.get(id);
+    if (!o || !o.group.visible) continue;
+    const p = o.group.position, was = smearLast.get(id);
+    smearLast.set(id, p.clone());
+    if (!was) continue;
+    const dx = p.x - was.x, dz = p.z - was.z, d = Math.hypot(dx, dz), dy = Math.abs(p.y - was.y);
+    // (low, sliding, not flying: the floor under it the street or a kerb's top)
+    if (p.y > 0.55 || d < 0.04 || d / step < 0.5 || dy > d) continue;
+    const fl = p.y < 0.24 ? 0 : 0.15;
+    stain((p.x + was.x) / 2, (p.z + was.z) / 2, 0.09 + Math.random() * 0.05, fl, Math.atan2(-dx, -dz), d * 0.6 + 0.08);
+  }
+}
+const TRUNK_PARTS = new Set(['pelvis', 'abdomen', 'chest']);
+function updateGore(dt) {
+  updateChunks(dt); updatePumps(dt); updateBleeders(dt); updateSmears(dt); ageStains(performance.now() / 1000);
+}
+// (the tests: what the gore has out now)
+// (and each zombie part drawn: its id and place, not a player's body nor a dead one's)
+window.__goreZombie = () => [...objs.entries()].filter(([, o]) => o.mats[0] && o.mats[0].mesh && o.group.visible && !(o.mats[0].c && o.mats[0].c.human)).map(([id, o]) => [id, o.group.position.x, o.group.position.y, o.group.position.z]);
+window.__gore = () => ({ stains: Math.min(stainN, MAXS), chunks: chunkList.length, pumps: pumps.length, bloody: [...bloodOn].map(([w, s]) => [w, [...s]]), k: goreK, drops: gore.live.length });
 let shake = 0;
 const evCount = {};
 const BLOOD = [0.62, 0.02, 0.02], BLOOD_DARK = [0.34, 0.0, 0.0], SPARK = [1, 0.72, 0.3], DUST = [0.3, 0.28, 0.26];
@@ -2079,12 +2292,29 @@ function onEvent(e) {
   const near = camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2]));
   const mine = e.by != null && e.by === you;
   if (e.k === 'cut') {
-    const d = e.dir ? [e.dir[0] * 0.7, 0.7, e.dir[2] * 0.7] : [0, 1, 0];
-    burst(gore, e.at, 110, 4.5, d, 0.8, BLOOD, 1.6, 9.8, { size: 0.045, stain: true });
-    burst(gore, e.at, 40, 1.6, null, 1, BLOOD_DARK, 2.2, 9.8, { size: 0.06, stain: true });
-    burst(sparks, e.at, 25, 3, null, 1, [0.4, 0.85, 1], 0.25, 2, { size: 0.035 });
+    // a limb off (D-88): a spray in an arc along the hit, a few bits, and its stump and its
+    // cut end pumping; a head off pops: twice the spray, a ring of jets, a handful of bits
+    const head = e.part === 'head', fl = e.floor;
+    const d = e.dir ? [e.dir[0] * 0.7, Math.max(0, e.dir[1]) * 0.5 + 0.75, e.dir[2] * 0.7] : [0, 1, 0];
+    blood(e.at, head ? 240 : 140, head ? 5.5 : 4.5, d, 0.6, BLOOD, 1.8, 9.8, { size: 0.05, stain: 0.25, floor: fl });
+    blood(e.at, head ? 80 : 45, 1.6, null, 1, BLOOD_DARK, 2.2, 9.8, { size: 0.06, stain: 0.2, floor: fl });
+    if (head) for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4; blood(e.at, 14, 4.2, [Math.cos(a), 1.3, Math.sin(a)], 0.12, BLOOD, 1.6, 9.8, { size: 0.05, stain: 0.3, floor: fl }); }
+    chunks(e.at, head ? 12 : 3, d, head ? 3.5 : 2.5, fl);
+    addPump(e.stump, fl, head ? 1.5 : 1); addPump(e.end, fl, head ? 0.5 : 0.7);
+    if (e.by != null) burst(sparks, e.at, 25, 3, null, 1, [0.4, 0.85, 1], 0.25, 2, { size: 0.035 });
+    if (head && near < 8) shake = Math.max(shake, 0.12);
   }
-  if (e.k === 'bite') burst(gore, e.at, 140, 3.5, [0, 1, 0], 1, BLOOD, 1.8, 9.8, { size: 0.05, stain: true });
+  if (e.k === 'bite') { blood(e.at, 200, 3.8, [0, 1, 0], 1, BLOOD, 1.8, 9.8, { size: 0.05, stain: 0.25 }); chunks(e.at, 4, [0, 1, 0], 2, e.at[1] - 1.5); }
+  // a zombie's bite (D-88): blood out of the bitten spot, toward the zombie and up, and a bit
+  // torn off; the one bitten feels it (a little shake, no overlay)
+  if (e.k === 'chomp') {
+    blood(e.at, 110, 3.4, e.dir, 0.45, BLOOD, 1.5, 9.8, { size: 0.05, stain: 0.3, floor: e.floor });
+    blood(e.at, 30, 1.2, null, 1, BLOOD_DARK, 1.8, 9.8, { size: 0.055, stain: 0.3, floor: e.floor });
+    chunks(e.at, 2, e.dir, 1.8, e.floor);
+    if (e.who === you) shake = Math.max(shake, 0.14);
+  }
+  if (e.k === 'blood') markBlood(e.who, e.part, true);
+  if (e.k === 'clean') markBlood(e.who, null, false);
   if (e.k === 'boom') boom(e);
   // a lamp's post down (D-29): its lights out, sparks from its head; a barrel moved, its light
   // with it; a barrel's fire out
@@ -2097,12 +2327,16 @@ function onEvent(e) {
   }
   if (e.k === 'dent') dent(e);
   if (e.k === 'gib') {
-    // run over: a zombie comes apart, all of it, along the hit
-    const s = Math.hypot(e.dir[0], e.dir[2]) || 1, d = [e.dir[0] / s, 0.5, e.dir[2] / s];
-    burst(gore, e.at, 260, 7, d, 0.8, BLOOD, 2.0, 9.8, { size: 0.055, stain: true });
-    burst(gore, e.at, 120, 3, null, 1, BLOOD_DARK, 2.4, 9.8, { size: 0.07, stain: true });
-    burst(gore, e.at, 60, 4, [0, 1, 0], 1, [0.2, 0.26, 0.18], 1.6, 9.8, { size: 0.06 });
-    if (near < 10) shake = Math.max(shake, 0.25);
+    // run over: a zombie comes apart, all of it, along the hit (D-88: twice the blood, a fan
+    // of it up, chunks of meat and bone flung high, every stump pumping)
+    const s = Math.hypot(e.dir[0], e.dir[2]) || 1, d = [e.dir[0] / s, 0.5, e.dir[2] / s], fl = e.floor;
+    blood(e.at, 420, 7.5, d, 0.8, BLOOD, 2.0, 9.8, { size: 0.06, stain: 0.25, floor: fl });
+    blood(e.at, 200, 3.5, null, 1, BLOOD_DARK, 2.4, 9.8, { size: 0.075, stain: 0.25, floor: fl });
+    blood(e.at, 120, 6, [d[0] * 0.3, 1.6, d[2] * 0.3], 0.5, BLOOD, 2.2, 9.8, { size: 0.055, stain: 0.2, floor: fl });
+    blood(e.at, 60, 4, [0, 1, 0], 1, [0.2, 0.26, 0.18], 1.6, 9.8, { size: 0.06, floor: fl });
+    chunks(e.at, 28, d, 6, fl);
+    for (const q of e.stumps || []) { addPump(q.stump, fl, 0.8); addPump(q.end, fl, 0.6); }
+    if (near < 10) shake = Math.max(shake, 0.3);
   }
   if (e.k === 'splat') {
     // the spider run down (D-51): its ichor along the hit, bits of its shell, dust
@@ -2131,7 +2365,13 @@ function onEvent(e) {
     if (near < 6) shake = Math.max(shake, Math.min(0.5, e.dv * 0.06));
   }
   if (e.k === 'strike') {
-    if (e.flesh) burst(gore, e.at, 35, 2.5, null, 1, BLOOD, 1.0, 9.8, { size: 0.04, stain: true });
+    // flesh struck (D-88): out the far side in an arc along the hit, and a little back the way
+    // it came
+    if (e.flesh && e.dir) {
+      const d = e.dir;
+      blood(e.at, 55, 4, [d[0], d[1] + 0.4, d[2]], 0.35, BLOOD, 1.3, 9.8, { size: 0.045, stain: 0.25, floor: e.floor });
+      blood(e.at, 18, 1.8, [-d[0] * 0.6, 0.5, -d[2] * 0.6], 0.5, BLOOD, 1.0, 9.8, { size: 0.04, stain: 0.2, floor: e.floor });
+    } else if (e.flesh) blood(e.at, 45, 2.5, null, 1, BLOOD, 1.0, 9.8, { size: 0.04, stain: 0.2, floor: e.floor });
     else burst(gore, e.at, 14, 2, null, 1, DUST, 0.9, 3, { size: 0.06, drag: 1.5 });
     burst(sparks, e.at, 12, 2.5, null, 1, [0.4, 0.85, 1], 0.2, 2, { size: 0.035 });
   }
@@ -2578,12 +2818,15 @@ let bladeFlash = 0;
 function updateParticles(dt) {
   for (const set of [sparks, gore]) {
     let n = 0;
-    set.live = set.live.filter((q) => (q.age += dt) < q.life);
+    // (the spent ones dropped in place: no new list every frame, D-88)
+    let w = 0;
+    for (let r = 0; r < set.live.length; r++) { const q = set.live[r]; if ((q.age += dt) < q.life) set.live[w++] = q; }
+    set.live.length = w;
     for (const q of set.live) {
       q.v.y -= q.grav * dt; q.v.multiplyScalar(Math.max(0, 1 - q.drag * dt)); q.p.addScaledVector(q.v, dt);
-      if (q.p.y < 0.03) {
-        q.p.y = 0.03;
-        if (q.stain) { stain(q.p.x, q.p.z, q.size * (1 + Math.random() * 1.5)); q.stain = false; q.age = q.life; }
+      if (q.p.y < q.fl + 0.03) {
+        q.p.y = q.fl + 0.03;
+        if (q.stain) { stain(q.p.x, q.p.z, q.size * (1 + Math.random() * 1.5), q.fl); q.stain = false; q.age = q.life; }
         q.v.set(q.v.x * 0.3, 0, q.v.z * 0.3);
       }
       const fade = 1 - q.age / q.life;
@@ -2663,6 +2906,8 @@ function connect() {
       if (!moonPinned) moonT = m.moon;
       moonRate = m.rate;
       scene.fog.density = m.fog;
+      // how much gore to draw (D-88)
+      if (Number.isFinite(m.gore)) goreK = m.gore;
     } else if (m.t === 'stats') {
       showStats(m.rows);
     } else if (m.t === 'report') {
@@ -4493,6 +4738,7 @@ function render(dt) {
   updateSound(me, dt);
   updateBubbles();
   updateParticles(dt);
+  updateGore(dt);
   updateBooms(dt);
   updateBurning(dt);
   updateNameTags();
