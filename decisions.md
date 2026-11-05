@@ -6929,6 +6929,19 @@ each alone on a floor of its own (the sedan for the Jolt cars, the v4 jeep for t
   back made new, parked and off; D-95's eraser test leaves the sedan running before it is erased
   and it came back parked and off. Play's then: 307 passed, 82 ignored, none failed; with the lamp, the rumble, the blink and
   the cyber truck's neutral above: 307 passed, 82 ignored, none failed; the wiki's 6 passed.
+- **Off the motorbike either side; walked back in neutral** (2026-11-05). The owner: "how do i get off
+  a motorcycle now? Q works, but thats not obvious". Of the ways offered he chose "look either side
+  + E": a ride with no door (`ignition::doorless`, the motorbike) is got off with its engine off by
+  E looking more than `DOOR_FROM` to either side, on that side, and the footpeg on that side glows
+  while you look (the page's `PEG`); looking ahead E starts it. Then: "on a stopped bike, in
+  Neutral, you should be able to hold S to walk the bike backwards, still no rpm, but slowly back it
+  up": in neutral at a crawl, S is the rider's feet pushing on the ground, a push on the frame toward
+  its tail up to 0.8 m/s gained at 1.2 m/s² (`walk_bike_back`), and let go while it still rolls back
+  the feet stop it. Measured (play's `the_bike_is_got_off_either_side_and_walked_back`, the bike
+  alone on a flat floor, its engine off): 3 s of S in neutral walked it 2.10 m back, at most
+  0.80 m/s, its revs 0; 1 s after letting go, 0.00 m/s; off looking right 1.00 m to its right,
+  looking left 1.00 m to its left; looking ahead E kept the rider on. Play's engine, bike,
+  motorbike, driving, seat and arms tests pass.
 
 ## D-97 — Blood that lands: on the cars that hit zombies, red tyre tracks, pools under the dead, footprints out of them, splatter behind a head shot; past 20 m/s into a wall you come apart, with a party (2026-11-04)
 

@@ -881,3 +881,78 @@ fn parked_cars_are_off_and_one_left_running_stays_running() {
     );
     assert!(all_off && left && back_in_running);
 }
+
+/// The motorbike has no door (D-96 addition; the owner, 2026-11-05: "look either side + E"):
+/// with its engine off, E looking right gets you off on its right, looking left on its left,
+/// and looking ahead starts it. Stopped in neutral, S walks it back ("still no rpm, but slowly
+/// back it up"): 3 s of S, how far back, how fast at most, the engine's revs.
+#[test]
+fn the_bike_is_got_off_either_side_and_walked_back() {
+    let (mut g, car) = alone("motorbike");
+    in_by_the_door(&mut g, car);
+    assert!(
+        matches!(g.players[0].mode, Mode::Drive { .. }),
+        "on the bike"
+    );
+    shift_to(&mut g, car, 0);
+    let from = at(&g, car);
+    let nose = g.car_pose(car).map(|(_, r)| r * Vec3::Z).unwrap();
+    let (mut most, mut revs) = (0.0f32, 0.0f32);
+    g.players[0].input.f = -1.0;
+    for _ in 0..(3.0 / DT) as usize {
+        g.step();
+        most = most.min(forward(&g, car));
+        revs = revs.max(g.car_dials(car).1);
+    }
+    g.players[0].input.f = 0.0;
+    let back = -(at(&g, car) - from).dot(nose);
+    let running = g.ign(car).running();
+    for _ in 0..(1.0 / DT) as usize {
+        g.step();
+    }
+    let after = forward(&g, car);
+    // off on the side looked at
+    let mut side_of = |g: &mut Game, look: f32| -> Option<f32> {
+        if !matches!(g.players[0].mode, Mode::Drive { .. }) {
+            in_by_the_door(g, car);
+        }
+        let (p, r) = g.car_pose(car)?;
+        g.players[0].input.look = [look, 0.0];
+        g.key_press(0);
+        g.players[0].input.look = [0.0, 0.0];
+        g.step();
+        let cid = g.players[0].character?;
+        let feet = Vec3::from(g.world.character(cid).ok()?.position());
+        (g.players[0].mode == Mode::Walk).then(|| (feet - p).dot(r * Vec3::X))
+    };
+    let right = side_of(&mut g, -1.2);
+    let left = side_of(&mut g, 1.2);
+    // looking ahead, E starts it rather than getting off
+    in_by_the_door(&mut g, car);
+    g.players[0].input.look = [0.0, 0.0];
+    g.key_press(0);
+    for _ in 0..(1.5 / DT) as usize {
+        g.step();
+    }
+    let ahead_on = matches!(g.players[0].mode, Mode::Drive { .. });
+    println!(
+        "BIKE: S in neutral 3 s: {back:.2} m back, at most {:.2} m/s back, revs at most {revs:.0}, \
+         running {running}; 1 s after, {after:.2} m/s; off looking right: {right:?} m across \
+         (its left +), looking left: {left:?}; looking ahead E keeps you on: {ahead_on}",
+        -most
+    );
+    assert!(back > 1.2 && back < 2.6, "walked back {back:.2} m in 3 s");
+    assert!(
+        -most < BIKE_WALK_BACK + 0.15,
+        "no faster than a shuffle: {:.2}",
+        -most
+    );
+    assert!(!running && revs < 1.0, "the engine not turned");
+    assert!(after.abs() < 0.3, "stops when let go: {after:.2}");
+    assert!(
+        right.is_some_and(|x| x < -0.5),
+        "off on the right: {right:?}"
+    );
+    assert!(left.is_some_and(|x| x > 0.5), "off on the left: {left:?}");
+    assert!(ahead_on, "looking ahead, E starts it");
+}
