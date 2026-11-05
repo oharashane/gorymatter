@@ -492,6 +492,8 @@ impl Game {
         if struck {
             self.tally(Some(id), "hits", 1.0);
         }
+        // (behind a head shot, or the shotgun's pellets in flesh: the blood splatters on, D-97)
+        self.spatter_of(&hits, &on_players, spec.pellets);
         self.round_hits(&hits, id, gun.kind);
         self.rounds_on_players(&on_players, id, spec.push);
         self.tally_end();

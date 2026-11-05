@@ -6577,6 +6577,130 @@ players wand".
   times and the take. Play's tests on master 96a0a05 and these: 300 passed, 82 ignored, none
   failed; the wiki's 6.
 
+## D-97 — Blood that lands: on the cars that hit zombies, red tyre tracks, pools under the dead, footprints out of them, splatter behind a head shot; past 20 m/s into a wall you come apart, with a party (2026-11-04)
+
+The owner, after D-88: "the new blood/gore is fantastic, im even interested in more", and "comical
+is good". From a list he chose bloody cars, red tyre tracks, pools, footprints and splatter behind a
+hit; halved bodies, rolling heads and guts are "basically already there". Then: "if you bhop past
+20m/s and into an obstacle you should instagib into a big celebratory bloody mess". The page draws
+nearly all of it (a marked section, "blood that lands (D-97)"); the server sends what the page
+cannot know cheaply (`crates/play/src/spatter.rs`, `instagib.rs`).
+
+- **Blood on a car.** "A drop of blood that meets one of a vehicle's parts as drawn stays there as a
+  splat on that part, riding with it however it moves, until the vehicle is made fresh" (repaired at
+  the shop, or a new one from the lot; its objects gone). A drop is met by each part's own shape: a
+  box, a round part (a wheel, a lamp), or faces (a beam jeep's skin, the cyber truck's), so it looks
+  right on every model; on a wheel the splat turns with it. A splat is drawn out along the way the
+  drop was going across the face, lit as the part is. A gib by a car splashes its front ("the
+  server names both": the gib says the vehicle, and a crush says the vehicle and the wheel), and a
+  crush the tyre that did it. A drop that starts inside a part (squirted from under a tyre) flies
+  free of it. At most 90 splats a vehicle and 480 in all, the oldest going first; "at most 400 drops
+  a frame are turned into a vehicle's frame".
+- **Red tyre tracks.** "a wheel that rolls through blood (the drops and smears on the floor, a pool)
+  takes some up and lays its tread in red for a stretch after, less and less": a tread mark every
+  0.35 m, two rows of blocks either side of a groove, as wide as the tyre, its blood halving every
+  3.5 m (farther with more gore); a tyre that crushed a zombie starts soaked.
+  Its own tracks give it nothing back.
+- **Pools.** "under each of the dead once its body lies still, spreading slowly, then drying away":
+  the server tells the page of each death, a zombie's or a player's body (`dead`: the object the
+  pelvis is drawn by, the floor under it); the page watches it until it lies still and spreads a
+  pool 0.8 to 1.2 m across its middle (its radius, at gore 1) over about 20 s, which dries away at
+  100 s. 24 at the most.
+- **Footprints.** "a foot that steps in a pool, or in enough blood, prints the next few steps, a
+  zombie's and a player's alike": six prints out of a pool (four out of a splash of drops), each fainter, a bare foot's ball, heel and toes, the
+  way the foot points. A zombie's step is its drawn foot coming down; a player's is every 0.7 m
+  they go on foot, left and right of their way (their drawn feet are posed through a stride and
+  slide).
+- **Splatter behind a hit.** "a round into a head (a zombie's, a dead player's or a player's), or a
+  shotgun's pellet into flesh, carries on along its own ray past what it struck, through flesh, up
+  to `SPATTER_REACH` m" (3): the server sends the wall, the car or the ground there and the way its
+  face looks (on a thing that moves, the object and the spot in its own frame). The page sprays
+  along each round, its drops going no farther than the wall, and as they get there splashes it:
+  a ragged blob with spikes and droplets round it, drawn out along the shot, more droplets on
+  along it, and on a wall a head shot's runs of blood down it; on a car, splats riding on it.
+- **The instagib.** "A player on foot going faster than `INSTAGIB_SPEED` across the ground who runs
+  into something solid" (20 m/s; something solid: the tick's move took 6 m/s or more of the speed
+  away against a face across their way, not the floor and not flesh) "dies at once, counted under
+  other, and comes apart": the body falls as any death's, its head, arms and legs come off, and
+  every piece is flung back off what they hit. The page throws "far more blood than a gib, blood
+  fireworks, gore confetti, a party horn": a burst back off the wall, a fountain, sixty chunks, the
+  wall splashed, seven rockets that climb trailing blood and burst in red and party colours, gore
+  confetti fluttering down, and a wet bang, a party horn and a crowd's "yaaay". Starting again is
+  as after any death. Anyone that fast on foot counts, so a rope or the wand dragging you that fast
+  into a wall does it too. With gore at 0 only the sound is left (the body still comes apart).
+- **The stains' cap is D-88's**: the floor's and the walls' marks (drops, smears, treads, prints,
+  splashes) share its 900, the oldest going first but passing over (up to 64 on) a tread, a print or
+  a splash still fresh while those are under half of them, so a spray of drops does not wipe a
+  wall's splatter or a car's tracks at once. The particles' caps are D-88's. Everything is as much
+  as the gore setting says and none at 0.
+- **Measured: the instagib** (play's `instagib::tests`: the player sent along a level run up to a
+  flat wall 10 to 14 m off, jump held so they hop on and keep the speed). Sent at 12, 16, 18, 19.5
+  and 19.9 m/s, each that speed the tick before the wall: alive. At 20.1, 20.5, 22 and 24 m/s:
+  apart and dead. A fall of 25 m onto the street, straight down or drifting 6 m/s, down at 31.7 m/s
+  at the most: not set off, alive.
+- **Measured: behind a hit** (`spatter::tests`: from (-48, -24) looking west at a wall 8.0 m off, a
+  zombie set down 1.2 m before it): a pistol round to its head, the spot behind 1.46 m past the hit,
+  its face 1° from looking back at the gun; the shotgun at its head, 8 pellets in flesh and 8 spots
+  behind, the first 1.39 m past, 2°. The shotgun at a zombie's chest, one spatter with 12 spots
+  behind; a pistol round to the chest, none. One look behind costs the server 3.2 and 5.1 µs (1,000
+  each, in the pistol's and the shotgun's runs). A head shot's death sent one `dead`, naming the
+  pelvis's object; the welcome named every zombie's feet and 136 wheels of 35 vehicles.
+- **In the real page** (headless Chromium against a server of this branch on 127.0.0.1, the
+  scenes set up by test hooks: `PLAY_ZOMBIE_AT` now takes several places, `;` between, and
+  `PLAY_HOP=dx,dz,speed` keeps the first player going that fast while they hold the jump and a
+  second page is in). The jeep2 driven at four zombies set down on the road ahead: three taken
+  apart; then 90 splats on it (its cap) and 56 on a sedan parked beside the road (the gibs' blood
+  flew onto it), 200 tread marks behind it, 29 zombie prints out of the blood. A pistol head shot at
+  a zombie 0.5 m before a wall: its spot on the wall 0.73 and 0.76 m past the hit in two runs, the
+  splash, droplets and runs on the wall; its pool 0.94 m across its middle (radius) at 19 s. A head
+  shot in the open street, its pool 0.77 m at 9.8 s, and the player walking through it and away: 6
+  prints. The player kept at 24 m/s into the auto shop's wall: apart, the head, arms and legs off,
+  the fireworks and the confetti, back in the hospital after.
+- **The page's cost** (`train/runs/gore2/cost.js`, not kept: headless Chromium on the RTX 3090, the
+  camera held over the street with the jeep parked there and the wall in view; the same events
+  played into the page over 8 s: four gibs by the jeep and four crushes under its wheels naming it
+  and the wheel, 16 cuts, 40 strikes, eight shots into the wall (a pistol's head shot or a
+  shotgun's seven pellets), two bodies told dead (the jeep's front wheels standing in: pools under
+  them), a bhop instagib against the wall; then the player drives the jeep 2.5 s through it; the
+  before page on the same server code from a copy of the files). The main thread's CPU in each
+  frame from Chrome's trace, median, calm, during and while it drives and after (ms):
+
+  | | before | after |
+  |---|---|---|
+  | the before page first | 5.66, 6.02, 6.26 | 6.24, 6.68, 6.66 |
+  | the after page first | 6.10, 6.14, 6.20 | 6.15, 6.79, 7.10 |
+  | CPU slowed four times, the before first | 32.71, 34.27, 28.94 | 24.07, 30.25, 30.01 |
+  | slowed, the after first | 26.75, 29.07, 31.19 | 32.68, 37.01, 32.63 |
+
+  Draw calls 162 calm in both, 164 before and 166 after with the gore (the splats and the pools
+  are a draw each). Particles up to 3,097 and 3,048 before, 3,844 and 3,870 after (the sparks and
+  the blood together: the fireworks' sparks are most of the rise). Stains 900, the cap, in all.
+  Runs of the same page varied as much in calm (5.66 to 6.24 ms; 24.07 to 32.71 slowed), so the
+  pages' difference is within this shared machine's noise but in the gore, where Chrome's sampling
+  profiler puts the new code (with all it calls) at 198.5 ms of the frame's 5,236.4 ms over the 8 s,
+  3.8%, and slowed 345.5 of 6,573.5 ms, 5.3%; most of it the drops met against vehicles (139.4 and
+  261.9 ms), before which a drop is tested only against a box round each vehicle near where it
+  started, a still vehicle's frame is kept from frame to frame, and the 400 a frame bound.
+- **The server's step** (`gory_step_time`, D-88's, before and after in turn, twice): calm 6.53 and
+  5.91 ms a step (8.55 and 8.10 ms CPU) before, 5.85 and 6.04 (8.10 and 8.15) after; after four
+  apart and eight limbs off 7.04 and 6.90 (10.95 and 10.80) before, 6.62 and 7.75 (10.72 and 10.83)
+  after; the same bodies (5,429, then 5,835). The server adds a death's message, a gib's and a
+  crush's vehicle, the objects each vehicle is (only when objects come or go), a look behind a
+  head shot or a pellet in flesh, and on foot one check of the speed and the speed kept.
+- **Tests** (play's `spatter::tests`, `instagib::tests`): a head shot splatters the wall behind
+  (the pistol and the shotgun); the shotgun splatters and a pistol to the chest does not; the dead
+  and the wheels are told; hopping into a wall from 20 m/s takes you apart, under it not, a fall
+  not. Play's 289 passed, 69 ignored, none failed; the wiki's 6 passed.
+- **For the owner to feel**: how much blood a car takes, and that it stays until the car is made
+  fresh; how far the tracks run; the pools' size and how slowly they spread; the prints (six, a
+  bare foot's); the splash behind a head shot, its droplets and runs; the instagib's party (the
+  burst, the fireworks, the confetti, the horn and the cheer), that a rope or the wand dragging you
+  into a wall that fast sets it off too, and that hopping into a zombie that fast does not.
+- **Not yet**: drops still pass through walls (only a spatter's splash marks a wall); no blood from
+  others on a zombie's or a player's body; a splat on a beam jeep stays where it landed as its skin
+  crumples; a car's splats never dry (as asked); the windscreen's splats are opaque blobs on the
+  glass; a player's prints are laid by their steps across the ground, not by their drawn feet.
+
 ## D-99 — The mouse's side buttons do nothing; a back lands in the game (2026-11-04)
 
 The owner: "we need to disable the mouse3 mouse4 clicks (i think browser forward and back) , they
