@@ -22,6 +22,7 @@ mod grow;
 mod guns;
 mod hospital;
 mod ignition;
+mod instagib;
 mod lot;
 mod pulse;
 mod pvp;
@@ -35,6 +36,7 @@ mod settings;
 mod shock;
 mod shop;
 mod smart;
+mod spatter;
 mod spider;
 mod stats;
 mod stuck;
@@ -860,6 +862,9 @@ struct Player {
     /// current (another's grab electrocuting you: your keys do nothing).
     hand: wand::Hand,
     jolted: u64,
+    /// Carried in another's grab before its current starts (D-95): the velocity it gives you
+    /// this tick, while `jolted` holds.
+    carried: Option<Vec3>,
     /// Their colour, #rrggbb: their blade, zaps, shield, name and accents (D-78).
     colour: String,
     fire_at: u64,
@@ -2474,6 +2479,10 @@ impl Game {
             if kind == "mesh" && var.tint != 0 {
                 colour["tint"] = json!(var.tint);
             }
+            // (which part, for the page's footprints, D-97)
+            if let Some(i) = body.parts.iter().position(|&b| Some(b) == t.body) {
+                colour["part"] = json!(h::PARTS[i].name);
+            }
             let id = self.add_obj(
                 t.body,
                 None,
@@ -2747,10 +2756,13 @@ impl Game {
     fn clear_remains(&mut self) {
         let tick = self.tick;
         let mut i = 0;
+        // (the newly dead, for the page's pools, D-97)
+        let mut fresh = Vec::new();
         while i < self.zombies.len() {
             let z = &mut self.zombies[i];
             if z.brain.is_none() && z.died == 0 {
                 z.died = tick;
+                fresh.push(z.body.parts[h::PELVIS]);
             }
             if z.died != 0 && tick > z.died + self.settings.ticks(settings::K::DeadLies) {
                 let z = self.zombies.remove(i);
@@ -2758,6 +2770,9 @@ impl Game {
             } else {
                 i += 1;
             }
+        }
+        for pelvis in fresh {
+            self.lies_dead(pelvis);
         }
         let most = self.settings.n(settings::K::RemainsMost) as usize;
         if self.pieces.len() <= most {
@@ -3650,7 +3665,7 @@ impl Game {
             .collect();
         for (z, along) in gibs {
             let was = self.zombie_alive(z);
-            if let Err(e) = self.gib_zombie(z, along + Vec3::Y * 6.0) {
+            if let Err(e) = self.gib_zombie(z, along + Vec3::Y * 6.0, None) {
                 eprintln!("play: a zombie blown apart: {e}");
             }
             self.tally_zombie(z, was, "zombies_blast", by);
@@ -4060,7 +4075,10 @@ impl Game {
                 head = Some(o);
             }
         }
+        // (a pool spreads under it once it lies still, D-97)
+        let pelvis = body.parts[h::PELVIS];
         self.corpses.push(body);
+        self.lies_dead(pelvis);
         self.drop_guns(k, feet);
         self.clean(k);
         // (the gravity wand's grab, its current and its eraser let go, D-95)
@@ -4362,15 +4380,15 @@ impl Game {
         }
     }
 
-    fn welcome(&self, you: u32) -> String {
-        let objs: Vec<Value> = (0..self.objs.len())
-            .filter(|&i| self.objs[i].alive)
-            .map(|i| self.obj_json(i))
-            .collect();
-        let vehicles: Vec<Value> = self
-            .vehs
+    /// The vehicles as the page knows them: the Jolt ones by slot, then the beam cars. With
+    /// `full`, each one's objects too and its wheels' in wheel order (D-97: blood rides on them,
+    /// and a tyre that rolls through blood leaves tracks), sent with the welcome and whenever
+    /// objects come or go.
+    fn vehicles_json(&self, full: bool) -> Vec<Value> {
+        self.vehs
             .iter()
-            .map(|v| {
+            .enumerate()
+            .map(|(slot, v)| {
                 // (a bike's bars too, which the client turns as the rider steers)
                 let bars = v
                     .built
@@ -4384,17 +4402,52 @@ impl Game {
                         .panels
                         .iter()
                         .any(|p| p.id == "lightbar" && p.weld.is_some());
-                json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
+                let mut e = json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
                        "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
                        "burning": v.burning, "run": v.ign.code(),
-                       "body": v.objs.iter().filter(|&&o| self.objs[o].wheel.is_none()).collect::<Vec<_>>()})
+                       "body": v.objs.iter().filter(|&&o| self.objs[o].wheel.is_none()).collect::<Vec<_>>()});
+                if full {
+                    let wheels: Vec<Option<usize>> = v
+                        .built
+                        .wheels
+                        .iter()
+                        .map(|&h| {
+                            v.objs.iter().copied().find(|&o| {
+                                self.objs[o].alive && self.objs[o].wheel == Some((slot, h))
+                            })
+                        })
+                        .collect();
+                    let objs: Vec<usize> =
+                        v.objs.iter().copied().filter(|&o| self.objs[o].alive).collect();
+                    e["objs"] = json!(objs);
+                    e["wheels"] = json!(wheels);
+                }
+                e
             })
             .chain((0..self.beams.len()).map(|c| {
-                json!({"model": self.beams[c].model, "chassis": self.beams[c].obj,
-                       "engine": self.beam_engine(c), "run": self.beams[c].ign.code(),
-                       "body": self.beam_body_objs(c)})
+                let b = &self.beams[c];
+                let mut e = json!({"model": b.model, "chassis": b.obj,
+                       "engine": self.beam_engine(c), "run": b.ign.code(),
+                       "body": self.beam_body_objs(c)});
+                if full {
+                    let objs: Vec<usize> = std::iter::once(b.obj)
+                        .chain(b.wheels.iter().copied())
+                        .chain(b.seats.iter().map(|s| s.0))
+                        .collect();
+                    e["objs"] = json!(objs);
+                    e["wheels"] = json!(b.wheels);
+                }
+                e
             }))
+            .collect()
+    }
+
+    fn welcome(&self, you: u32) -> String {
+        let objs: Vec<Value> = (0..self.objs.len())
+            .filter(|&i| self.objs[i].alive)
+            .map(|i| self.obj_json(i))
             .collect();
+        let vehicles = self.vehicles_json(true);
         // The zombies' part meshes, low-poly, flat-shaded: positions, colours (0 to 1), faces.
         // (the players' body's meshes are drawn in their own colours, not a zombie's)
         // (and the kinds drawn in their model's own colours, `OWN_COLOURS`)
@@ -4664,6 +4717,7 @@ impl Game {
             sword_away: false,
             hand: wand::Hand::default(),
             jolted: 0,
+            carried: None,
             colour,
             fire_at: 0,
             reload_at: 0,
@@ -5020,6 +5074,8 @@ impl Game {
         // (a heavy thing held drags you, and slows you as it nears the wand's strength, D-62)
         let dragged = self.holds_heavy(k);
         let heft = self.heft(k);
+        // (the pictures' hop, D-97)
+        let hop = self.hop_hook(k);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
@@ -5069,6 +5125,10 @@ impl Game {
             }
         }
         let mut vel = p.vel;
+        if let Some(h) = hop {
+            vel.x = h.x;
+            vel.z = h.z;
+        }
         if supported && vel.y <= 0.0 {
             p.flying = false;
         }
@@ -5138,6 +5198,10 @@ impl Game {
         if let Some(n) = wall {
             vel = footing::kick(vel, n);
         }
+        // (carried in another's grab, D-95: as it moves you, your weight its to carry)
+        if let Some(c) = p.carried.take().filter(|_| self.tick < p.jolted) {
+            vel = c;
+        }
         p.jumps = input.jump;
         // the gravity wand's line (D-50): the wheel reels it as it reels a held thing; a rod
         // from your hand, and the keys steer a little in the air; on a thing, what pulls you
@@ -5171,6 +5235,9 @@ impl Game {
             return;
         };
         let mut after = Vec3::from(c.linear_velocity());
+        // (what the world let you keep of the move, before anything that hit you: a hop faster
+        // than `INSTAGIB_SPEED` into something solid takes you apart, D-97)
+        let kept = after;
         // Hit by something moving fast toward you: pushed by the momentum it brings against
         // your own `PLAYER_MASS` (a jeep sends you flying; a zombie's flailing arm barely
         // moves you). A vehicle closing faster than `run_over_kills` kills you (D-77).
@@ -5197,6 +5264,10 @@ impl Game {
             }
         }
         self.players[k].vel = after;
+        if let Some(n) = self.ran_into(k, vel, kept) {
+            self.instagib(k, vel, n);
+            return;
+        }
         if let Some(closing) = run_down {
             println!(
                 "play: player {} run down at {:.0} km/h",
@@ -5421,8 +5492,23 @@ impl Game {
                 (None, Some(c)) => ("zombies_car", c.driver),
                 _ => ("zombies_other", None),
             };
+            // (which vehicle, as the page numbers them: blood on it, D-97)
+            let veh = self
+                .vehs
+                .iter()
+                .position(|v| {
+                    self.world
+                        .body(v.built.chassis)
+                        .is_ok_and(|b| Vec3::from(b.linear_velocity()) == vel)
+                })
+                .or_else(|| {
+                    self.beams
+                        .iter()
+                        .position(|c| c.body.velocity() == vel)
+                        .map(|c| self.vehs.len() + c)
+                });
             let was = self.zombie_alive(z);
-            if let Err(e) = self.gib_zombie(z, vel) {
+            if let Err(e) = self.gib_zombie(z, vel, veh) {
                 eprintln!("play: a zombie run over: {e}");
             }
             self.tally_zombie(z, was, key, by);
@@ -5433,7 +5519,13 @@ impl Game {
 
     /// A zombie comes apart: head, arms and legs off in one go, and every piece flung along
     /// `along` (the vehicle's velocity), scattered.
-    fn gib_zombie(&mut self, z: usize, along: Vec3) -> Result<(), Box<dyn std::error::Error>> {
+    /// (`veh`: the vehicle that did it, as the page numbers them, for the blood on it, D-97.)
+    fn gib_zombie(
+        &mut self,
+        z: usize,
+        along: Vec3,
+        veh: Option<usize>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let old_spec = self.zombies[z].body.spec.clone();
         let tops = [
             h::HEAD,
@@ -5523,11 +5615,11 @@ impl Game {
         self.pieces.extend(fallen);
         println!("play: a zombie was run over and came apart");
         let floor = self.floor_under(at);
-        self.event(
-            "gib",
-            at,
-            json!({"dir": [along.x, along.y, along.z], "stumps": stumps, "floor": floor}),
-        );
+        let mut e = json!({"dir": [along.x, along.y, along.z], "stumps": stumps, "floor": floor});
+        if let Some(v) = veh {
+            e["veh"] = json!(v);
+        }
+        self.event("gib", at, e);
         Ok(())
     }
 
@@ -7925,34 +8017,8 @@ impl Game {
             .map(|i| self.obj_json(i))
             .collect();
         let removed: Vec<usize> = self.removed.drain(..).collect();
-        let vehicles: Vec<Value> = self
-            .vehs
-            .iter()
-            .map(|v| {
-                // (a bike's bars too, which the client turns as the rider steers)
-                let bars = v
-                    .built
-                    .panels
-                    .iter()
-                    .find(|p| p.id == "bars")
-                    .and_then(|p| v.by_body.get(&p.body));
-                // (a police car's light bar flashing: on, and still on its roof)
-                let siren = v.siren
-                    && v.built
-                        .panels
-                        .iter()
-                        .any(|p| p.id == "lightbar" && p.weld.is_some());
-                json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
-                       "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
-                       "burning": v.burning, "run": v.ign.code(),
-                       "body": v.objs.iter().filter(|&&o| self.objs[o].wheel.is_none()).collect::<Vec<_>>()})
-            })
-            .chain((0..self.beams.len()).map(|c| {
-                json!({"model": self.beams[c].model, "chassis": self.beams[c].obj,
-                       "engine": self.beam_engine(c), "run": self.beams[c].ign.code(),
-                       "body": self.beam_body_objs(c)})
-            }))
-            .collect();
+        // (which objects each vehicle is, only when objects came or went, D-97)
+        let vehicles = self.vehicles_json(!(added.is_empty() && removed.is_empty()));
         Some(
             json!({"t": "objs", "add": added, "remove": removed, "vehicles": vehicles, "ev": std::mem::take(&mut self.events)}).to_string(),
         )

@@ -900,16 +900,16 @@ function addObj(o) {
         continue;
       }
       if (p.k === 'ball') {
-        const er = p.c.fx === 'eraser';
-        const core = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: er ? 0x14001f : 0xeaf8ff, transparent: true }));
+        const er = p.c.fx === 'eraser', S = sabreLook(playerColour(p.c.who));
+        const core = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: er ? S.glow.clone().multiplyScalar(0.08) : S.core, transparent: true }));
         core.scale.setScalar(p.d[0]);
-        const glow = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: er ? 0xb07cff : 0x7fd0ff, transparent: true, opacity: er ? 0.55 : 0.6, blending: T.AdditiveBlending, depthWrite: false }));
+        const glow = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: S.glow, transparent: true, opacity: er ? 0.55 : 0.6, blending: T.AdditiveBlending, depthWrite: false }));
         glow.scale.setScalar(p.d[0] * (er ? 2.2 : 3));
         const box = new T.Group(); box.add(core, glow);
-        if (er && p.d[1] > 0) { const zone = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: 0x7a4dff, transparent: true, opacity: 0.06, blending: T.AdditiveBlending, depthWrite: false, side: T.BackSide })); zone.scale.setScalar(p.d[1]); box.add(zone); }
+        if (er && p.d[1] > 0) { const zone = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: S.glow, transparent: true, opacity: 0.06, blending: T.AdditiveBlending, depthWrite: false, side: T.BackSide })); zone.scale.setScalar(p.d[1]); box.add(zone); }
         for (const m of box.children) m.frustumCulled = false;
         group.add(box);
-        glow.userData.base = glow.scale.x;
+        glow.userData.base = glow.scale.x; glow.userData.light = S.light;
         fxBall = p.c.fx; fxGlow = glow;
         continue;
       }
@@ -1104,6 +1104,7 @@ function addObj(o) {
   if (fire) { flame = new T.Mesh(flameGeom(), emisMats[fire.ch]); flame.frustumCulled = false; flame.visible = false; scene.add(flame); }
   objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow });
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
+  landedNew(o); // (a foot that can step in blood, D-97)
 }
 const OWN_HIDDEN = new Set(['head', 'chest', 'abdomen', 'pelvis', 'upper_arm_l', 'upper_arm_r', 'forearm_l', 'forearm_r']); // (the chest, abdomen and pelvis too: right under the eye, looking down they showed as slivers)
 // the meshes the welcome sent, built once each and shared
@@ -1232,6 +1233,7 @@ function removeObj(id) {
   o.group.traverse((m) => { if (m.isMesh) { if (!m.geometry.userData.shared) m.geometry.dispose(); m.material.dispose(); } });
   objs.delete(id);
   sheetPts.delete(id);
+  landedGone(id); // (the blood on it, its tyre's or its foot's, D-97)
 }
 // The city's lights on a moving thing, sampled at its middle: its parts glow with what reaches it.
 const sampleC = new T.Color();
@@ -1580,6 +1582,13 @@ const SOUNDS = {
   // the gravity wand (D-95): a pulse's thoom and its knock; the grab's current crackling, and
   // what it kills popping; the eraser fizzling, ready, let go, going off, and each thing it
   // erases: a "vwip"; a car back where it stood
+  // (a second of a wand's idle hum, for `__envelope`'s checks: { tool: 2 | 1 | 0 | 'was' })
+  idle_hum: (out, t, e) => {
+    for (const [f, type, gain] of e.tool === 'was' ? IDLE_HUM_WAS : IDLE_HUM[e.tool] || IDLE_HUM[0]) {
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f; g.gain.value = gain;
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + 1);
+    }
+  },
   pulse: (out, t) => { tone(out, t, 0.22, 'sine', 240, 60, 0.35); noise(out, t, 0.12, 'bandpass', 900, 1.5, 0.25, 300); },
   pulse_hit: (out, t) => { tone(out, t, 0.18, 'sine', 120, 45, 0.45); noise(out, t, 0.1, 'bandpass', 1400, 2, 0.35); },
   wand_grab: (out, t) => { tone(out, t, 0.12, 'sine', 520, 330, 0.12); },
@@ -1591,6 +1600,7 @@ const SOUNDS = {
   erase_ball: (out, t) => { tone(out, t, 0.9, 'sine', 70, 28, 0.9); noise(out, t, 0.7, 'lowpass', 400, 0.7, 0.5, 90); tone(out, t, 0.6, 'triangle', 300, 1200, 0.05); },
   erase_blast: (out, t, e) => { tone(out, t, 1.6, 'sine', e.self ? 50 : 65, 20, 1.0); noise(out, t, 1.2, 'lowpass', 700, 0.7, 0.9, 80); tone(out, t, 0.9, 'triangle', 1600, 60, 0.12); },
   erased: (out, t) => { tone(out, t, 0.18, 'sine', 1400, 90, 0.18); noise(out, t, 0.1, 'bandpass', 3000, 2, 0.15, 400); },
+  gun_steal: (out, t) => { noise(out, t, 0.3, 'bandpass', 1800, 2, 0.3, 600); clank(out, t + 0.35, 0.25, 700); clank(out, t + 0.42, 0.18, 950); },
   car_back: (out, t) => { tone(out, t, 0.7, 'sine', 523.25, 0, 0.06); tone(out, t + 0.12, 0.7, 'sine', 784, 0, 0.05); },
   // the sword thrown (D-95): a bright whoosh; caught, a ring; fallen, out and a clatter
   sword_throw: (out, t) => { noise(out, t, 0.35, 'bandpass', 2600, 2, 0.35, 700); tone(out, t, 0.3, 'triangle', 660, 990, 0.05); },
@@ -1723,6 +1733,19 @@ const SOUNDS = {
     tone(out, t + 0.03, 0.35, 'sawtooth', 2100, 1400, 0.08);
   },
   // run over: a wet burst, a crunch of bones, the thump of the hit
+  // the bhop instagib (D-97): a wet bang, a party horn, a crowd's "yaaay"
+  instagib: (out, t) => {
+    tone(out, t, 0.45, 'sine', 95, 32, 1.0);
+    noise(out, t, 0.7, 'lowpass', 600, 0.8, 1.0);
+    for (let i = 0; i < 8; i++) noise(out, t + 0.02 + i * 0.03 + Math.random() * 0.02, 0.07, 'bandpass', 900 + Math.random() * 1800, 4, 0.55);
+    hornInto(out, t + 0.18, 0.5);
+    cheerInto(out, t + 0.35, 0.5);
+  },
+  // a blood firework bursting: a pop and its crackle
+  pop: (out, t) => {
+    noise(out, t, 0.07, 'highpass', 1500, 0.8, 0.5); tone(out, t, 0.06, 'sine', 300, 90, 0.35);
+    for (let i = 0; i < 9; i++) noise(out, t + 0.08 + Math.random() * 0.5, 0.025, 'highpass', 3000 + Math.random() * 3000, 1, 0.12);
+  },
   gib: (out, t) => {
     tone(out, t, 0.35, 'sine', 90, 35, 0.9);
     noise(out, t, 0.5, 'lowpass', 700, 0.8, 0.9);
@@ -1754,6 +1777,25 @@ function groanInto(out, t, gain) {
   o.connect(f1); o.connect(f2); f1.connect(g); f2.connect(g); g.connect(out);
   noise(out, t, dur, 'bandpass', 700, 1.5, 0.05 * gain);
   o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+}
+// a party horn: two reeds blaring, the pitch rolling up, a flutter in it
+function hornInto(out, t, gain) {
+  if (!admit(gain)) return;
+  const dur = 0.85, f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1300; f.Q.value = 1.6;
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.28 * gain, t + 0.04); g.gain.setValueAtTime(0.28 * gain, t + dur - 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const lfo = ac.createOscillator(); lfo.frequency.value = 9; const lg = ac.createGain(); lg.gain.value = 14; lfo.connect(lg);
+  for (const k of [1, 1.5]) {
+    const o = ac.createOscillator(); register(o); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(330 * k, t); o.frequency.linearRampToValueAtTime(300 * k, t + 0.25); o.frequency.exponentialRampToValueAtTime(470 * k, t + dur);
+    lg.connect(o.frequency); o.connect(f); o.start(t); o.stop(t + dur + 0.05);
+  }
+  f.connect(g); g.connect(out); lfo.start(t); lfo.stop(t + dur + 0.05);
+}
+// a crowd's cheer: noise through a voice's two bands, swelling and dying, many mouths
+function cheerInto(out, t, gain) {
+  noise(out, t, 1.6, 'bandpass', 750, 2.5, 0.22 * gain, 650);
+  noise(out, t + 0.05, 1.5, 'bandpass', 1900, 3, 0.16 * gain, 1500);
+  for (let i = 0; i < 5; i++) noise(out, t + 0.1 + Math.random() * 0.6, 0.5 + Math.random() * 0.5, 'bandpass', 900 + Math.random() * 900, 6, 0.08 * gain);
 }
 // cut: a howl that rises and breaks
 function howl(out, t, gain) {
@@ -1894,6 +1936,16 @@ function play(kind, e) {
   if (!ac || !SOUNDS[kind]) return;
   SOUNDS[kind](panAt(e.at), ac.currentTime + 0.01, e);
 }
+// each wand's hum while it is only held (D-95): its two tones, Hz, shape, loudness. The sword
+// higher and brighter, the gravity wand lower and softer, both fainter than the one hum they
+// shared (`IDLE_HUM_WAS`, 110 and 166 Hz sines at 0.05 and 0.03); the connector and the
+// contraption between
+const IDLE_HUM = {
+  2: [[392, 'triangle', 0.016], [588, 'sine', 0.005]],
+  1: [[73, 'sine', 0.022], [110, 'sine', 0.009]],
+  0: [[147, 'sine', 0.018], [220, 'sine', 0.008]],
+};
+const IDLE_HUM_WAS = [[110, 'sine', 0.05], [166, 'sine', 0.03]];
 // the loops: the night's drone, the wand's hum, the beam's tone, your engine
 let loops = null;
 function startLoops() {
@@ -2096,7 +2148,11 @@ function updateSound(me, dt) {
   if (L.positionX && Number.isFinite(cp.x + cp.y + cp.z + f.x + f.y + f.z)) { L.positionX.value = camera.position.x; L.positionY.value = camera.position.y; L.positionZ.value = camera.position.z; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
   const set = (g, v) => g.gain.setTargetAtTime(v, t, 0.08);
   const wand = armed(me) && (me.tool === 1 || me.tool === 2 || me.tool === 4 || me.tool === 5);
-  set(loops.hum1.g, wand ? loops.hum1.base : 0); set(loops.hum2.g, wand ? loops.hum2.base : 0);
+  // the idle hum, each wand its own (D-95: "the idle saber vs the idle gravity wand have the
+  // same default buzz. i think both should be lighter/fainter, and have differing frequencies")
+  const idle = wand ? IDLE_HUM[me.tool] || IDLE_HUM[0] : null;
+  if (idle) for (const [i, h] of [loops.hum1, loops.hum2].entries()) { if (h.o.type !== idle[i][1]) h.o.type = idle[i][1]; h.o.frequency.setTargetAtTime(idle[i][0], t, 0.05); }
+  set(loops.hum1.g, idle ? idle[0][2] : 0); set(loops.hum2.g, idle ? idle[1][2] : 0);
   // the blade's hum: as far out as it is, louder and higher as it moves
   // (lighter and brighter than the wand's, D-95: a triangle from 220 Hz and a shimmer over it)
   const bladeOn = wand && me.tool === 2 && !swordAway;
@@ -2266,65 +2322,169 @@ function particleSet(additive) {
 }
 const sparks = particleSet(true), gore = particleSet(false);
 // opts: size (m), stain (leaves a mark where it lands: true, a fifth of them; or the share),
-// drag, floor (the height it lands at, as the server told it: a kerb's top, a floor indoors)
+// drag, floor (the height it lands at, as the server told it: a kerb's top, a floor indoors);
+// veh (blood: the vehicles near enough to land on, D-97), reach (it goes no farther, m: the wall
+// a spatter splashes on)
 function burst(set, at, n, speed, dir, spread, color, life, grav, opts = {}) {
   const fl = Number.isFinite(opts.floor) ? opts.floor : 0, share = opts.stain === true ? 0.2 : (opts.stain || 0);
+  const vh = opts.veh && opts.veh.length ? opts.veh : null, reach = Number.isFinite(opts.reach) ? opts.reach * opts.reach : 0;
   for (let i = 0; i < n && set.live.length < MAXP; i++) {
     const v = new T.Vector3((Math.random() - 0.5) * 2, Math.random(), (Math.random() - 0.5) * 2).normalize().multiplyScalar(spread);
     if (dir) v.add(new T.Vector3(dir[0], dir[1], dir[2]));
     v.normalize().multiplyScalar(speed * (0.4 + Math.random() * 0.9));
     const k = 0.75 + Math.random() * 0.5;
-    set.live.push({ p: new T.Vector3(at[0], at[1], at[2]), v, c: [color[0] * k, color[1] * k, color[2] * k], life: life * (0.6 + Math.random() * 0.6), age: 0, grav, size: (opts.size || 0.04) * (0.6 + Math.random() * 0.8), stain: share > 0 && Math.random() < share, drag: opts.drag ?? 0.6, fl });
+    set.live.push({ p: new T.Vector3(at[0], at[1], at[2]), v, c: [color[0] * k, color[1] * k, color[2] * k], life: life * (0.6 + Math.random() * 0.6), age: 0, grav, size: (opts.size || 0.04) * (0.6 + Math.random() * 0.8), stain: share > 0 && Math.random() < share, drag: opts.drag ?? 0.6, fl, vh, reach, o: reach ? [at[0], at[1], at[2]] : null });
   }
 }
 // blood (D-88): a burst of it, as many drops as the world's gore setting asks (0: none)
 let goreK = 1;
 function blood(at, n, speed, dir, spread, color, life, grav, opts) {
   const m = Math.round(n * goreK);
-  if (m > 0 && at) burst(gore, at, m, speed, dir, spread, color, life, grav, opts);
+  if (!(m > 0 && at)) return;
+  // (the vehicles it may land on, D-97)
+  const veh = vehiclesNear(at, VEH_NEAR);
+  burst(gore, at, m, speed, dir, spread, color, life, grav, veh ? Object.assign({}, opts, { veh }) : opts);
 }
 // stains: flat six-sided drops on the floor they fell on, lit once by the city's light where
 // they land; a smear drawn long along the way a body slid. Each fades after `STAIN_LIFE` s, the
-// last `STAIN_FADE` of it shrinking away (D-88), and past `MAXS` the oldest goes.
+// last `STAIN_FADE` of it shrinking away (D-88), and past `MAXS` the oldest goes. Since D-97 the
+// same 900 hold a tyre's red tracks, footprints and the splatter on a wall or the ground behind a
+// hit, each a shape drawn on one square (`STAIN_SHAPE`): the drop's six sides, a tread, a foot, a
+// splash with its droplets; drawn partly (`amt`) as it runs dry; on a wall, facing out of it.
 const MAXS = 900, STAIN_LIFE = 75, STAIN_FADE = 15;
-const stains = new T.InstancedMesh(new T.CircleGeometry(1, 6), new T.MeshBasicMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), MAXS);
-// (the colours made before the first draw: three r149 does not rebuild the shader for them after)
+const STAIN_SHAPE = { drop: 0, tread: 1, foot: 2, splash: 3 };
+const stainMat = new T.MeshBasicMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+stainMat.onBeforeCompile = (sh) => {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 ishape;\nvarying vec3 vShape;\nvarying vec2 vQ;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvShape = ishape; vQ = position.xy;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vShape; varying vec2 vQ;
+float sh21(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+bool inEll(vec2 q, vec2 c, vec2 r) { vec2 d = (q - c) / r; return dot(d, d) <= 1.0; }`)
+    .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  { int k = int(vShape.x + 0.5); vec2 q = vQ; float seed = vShape.z;
+    if (k == 0) { vec2 a = abs(q); if (max(a.y, dot(a, vec2(0.866025, 0.5))) > 0.866025) discard; }
+    else if (k == 1) {
+      // a tyre's tread: two rows of blocks either side of a groove, the rows half a block apart
+      if (abs(q.x) < 0.14 || abs(q.x) > 0.96) discard;
+      if (fract(q.y * 1.5 + (q.x > 0.0 ? 0.5 : 0.0) + seed) < 0.34) discard;
+    } else if (k == 2) {
+      // a bare foot: the ball, the heel and four toes (mirrored for the other foot)
+      vec2 f = vec2(seed < 0.0 ? -q.x : q.x, q.y);
+      bool on = inEll(f, vec2(0.05, 0.22), vec2(0.9, 0.55)) || inEll(f, vec2(0.12, -0.62), vec2(0.66, 0.34));
+      on = on || inEll(f, vec2(-0.5, 0.86), vec2(0.26, 0.13)) || inEll(f, vec2(-0.08, 0.92), vec2(0.21, 0.11))
+        || inEll(f, vec2(0.3, 0.88), vec2(0.18, 0.1)) || inEll(f, vec2(0.62, 0.8), vec2(0.15, 0.09));
+      if (!on) discard;
+    } else {
+      // a splash: a ragged blob with spikes out of it and droplets round it
+      float r = length(q), a = atan(q.y, q.x);
+      float edge = 0.5 + 0.1 * sin(a * 5.0 + seed * 6.0) + 0.07 * sin(a * 3.0 + seed * 11.0) + 0.38 * pow(max(0.0, sin(a * 7.0 + seed * 13.0)), 10.0);
+      bool on = r < edge;
+      for (int j = 0; j < 6; j++) { float fj = float(j); float aj = (fj + sh21(vec2(seed, fj))) * 1.0472; float rj = 0.68 + 0.25 * sh21(vec2(fj, seed)); on = on || length(q - rj * vec2(cos(aj), sin(aj))) < 0.05 + 0.06 * sh21(vec2(seed + fj, 3.0)); }
+      if (!on) discard;
+    }
+    if (vShape.y < 0.999 && sh21(floor(q * 14.0) + seed) > vShape.y) discard;
+  }`);
+};
+stainMat.customProgramCacheKey = () => 'stains-shaped';
+const stains = new T.InstancedMesh(new T.PlaneGeometry(2, 2), stainMat, MAXS);
+// (the colours and shapes made before the first draw: three r149 does not rebuild the shader for
+// them after)
 stains.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAXS * 3), 3);
+const stainShape = new T.InstancedBufferAttribute(new Float32Array(MAXS * 3), 3);
+stains.geometry.setAttribute('ishape', stainShape);
 stains.count = 0; stains.frustumCulled = false; scene.add(stains);
-let stainN = 0, stainAged = 0;
-// (each one's place, turn, size across and along, when it was made, how much of it is left)
-const stainDat = new Float32Array(MAXS * 8);
+let stainN = 0, stainAged = 0, stainCur = 0, shapedLive = 0;
+// (each one's place, turn, size across and along, when it was made, how much of it is left, the
+// way it faces, whether a foot or a tyre takes blood from it)
+const SD = 12, stainDat = new Float32Array(MAXS * SD);
 const stainO = new T.Object3D(), stainLit = new T.Color(), stainC = new T.Color();
+const stainQn = new T.Quaternion(), stainQz = new T.Quaternion(), stainN3 = new T.Vector3(), STAIN_Z = new T.Vector3(0, 0, 1);
+const STAIN_UP = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
 function placeStain(i, k) {
-  const d = i * 8;
+  const d = i * SD;
   stainDat[d + 7] = k;
-  stainO.position.set(stainDat[d], stainDat[d + 1], stainDat[d + 2]); stainO.rotation.set(-Math.PI / 2, 0, stainDat[d + 3]);
+  stainO.position.set(stainDat[d], stainDat[d + 1], stainDat[d + 2]);
+  if (stainDat[d + 9] > 0.999) stainQn.copy(STAIN_UP); else stainQn.setFromUnitVectors(STAIN_Z, stainN3.set(stainDat[d + 8], stainDat[d + 9], stainDat[d + 10]));
+  stainO.quaternion.copy(stainQn).multiply(stainQz.setFromAxisAngle(STAIN_Z, stainDat[d + 3]));
   stainO.scale.set(Math.max(1e-4, stainDat[d + 4] * k), Math.max(1e-4, stainDat[d + 5] * k), 1);
   stainO.updateMatrix(); stains.setMatrixAt(i, stainO.matrix);
 }
-function stain(x, z, r, fl = 0, ang = Math.random() * 6.3, along = r * (0.7 + Math.random() * 0.6)) {
+// (the stains a foot or a tyre takes blood from, by the metre square they lie in, D-97)
+const stainGrid = new Map(), stainCell = new Int32Array(MAXS).fill(-1);
+const gkey = (x, z) => (Math.floor(x) + 4096) * 8192 + (Math.floor(z) + 4096);
+// opts (D-97): shape (`STAIN_SHAPE`), amt (how much of it is drawn), n (the way it faces, up if
+// none), y (its height, else the floor's), pick (a foot or tyre takes blood from it: a drop or a
+// smear on the floor, by default), dark (its colour's share)
+function stain(x, z, r, fl = 0, ang = Math.random() * 6.3, along = r * (0.7 + Math.random() * 0.6), opts = null) {
   if (!(Number.isFinite(x) && Number.isFinite(z))) return;
-  const i = stainN++ % MAXS, d = i * 8;
-  stainDat[d] = x; stainDat[d + 1] = (fl || 0) + 0.012; stainDat[d + 2] = z; stainDat[d + 3] = ang; stainDat[d + 4] = r; stainDat[d + 5] = along; stainDat[d + 6] = performance.now() / 1000;
+  const i = stainSlot(), d = i * SD;
+  stainN++;
+  const n = opts && opts.n, up = !n || n[1] > 0.999;
+  const y = opts && Number.isFinite(opts.y) ? opts.y : (fl || 0) + 0.012 + (opts && opts.shape ? 0.002 : 0);
+  stainDat[d] = x; stainDat[d + 1] = y; stainDat[d + 2] = z; stainDat[d + 3] = ang; stainDat[d + 4] = r; stainDat[d + 5] = along; stainDat[d + 6] = performance.now() / 1000;
+  stainDat[d + 8] = up ? 0 : n[0]; stainDat[d + 9] = up ? 1 : n[1]; stainDat[d + 10] = up ? 0 : n[2];
+  const pick = opts && opts.pick !== undefined ? opts.pick : up && !(opts && opts.shape);
+  stainDat[d + 11] = pick ? 1 : 0;
   placeStain(i, 1);
-  lightAt(x, (fl || 0) + 0.5, z, stainLit).multiplyScalar(0.3);
-  stainC.setRGB(0.32, 0.015, 0.015).multiply(stainLit.addScalar(0.12));
+  stainShape.setXYZ(i, (opts && opts.shape) || 0, opts && Number.isFinite(opts.amt) ? opts.amt : 1, opts && Number.isFinite(opts.seed) ? opts.seed : Math.random());
+  // (lit from out of the face it is on)
+  const ox = up ? 0 : n[0] * 0.3, oz = up ? 0 : n[2] * 0.3;
+  lightAt(x + ox, up ? (fl || 0) + 0.5 : y, z + oz, stainLit).multiplyScalar(0.3);
+  const dk = (opts && opts.dark) || 1;
+  stainC.setRGB(0.32 * dk, 0.015 * dk, 0.015 * dk).multiply(stainLit.addScalar(0.12));
   stains.setColorAt(i, stainC);
+  // (into the grid of what a foot or a tyre can step in, out of its old square)
+  const old = stainCell[i];
+  if (old !== -1) { const l = stainGrid.get(old); if (l) { const j = l.indexOf(i); if (j >= 0) l.splice(j, 1); if (!l.length) stainGrid.delete(old); } stainCell[i] = -1; }
+  if (pick) { const key = gkey(x, z); (stainGrid.get(key) || stainGrid.set(key, []).get(key)).push(i); stainCell[i] = key; }
   stains.count = Math.min(stainN, MAXS);
-  stains.instanceMatrix.needsUpdate = true; stains.instanceColor.needsUpdate = true;
+  stains.instanceMatrix.needsUpdate = true; stains.instanceColor.needsUpdate = true; stainShape.needsUpdate = true;
 }
 // twice a second: the old ones shrink away
 function ageStains(now) {
   if (now - stainAged < 0.5) return;
   stainAged = now;
   let changed = false;
+  shapedLive = 0;
   for (let i = 0; i < stains.count; i++) {
-    const d = i * 8, age = now - stainDat[d + 6], left = stainDat[d + 7];
+    const d = i * SD, age = now - stainDat[d + 6], left = stainDat[d + 7];
+    if (left > 0 && stainShape.getX(i) !== 0) shapedLive++;
     if (left <= 0 || age < STAIN_LIFE - STAIN_FADE) continue;
     const k = Math.max(0, (STAIN_LIFE - age) / STAIN_FADE);
     if (Math.abs(k - left) > 0.04 || k === 0) { placeStain(i, k); changed = true; }
   }
   if (changed) stains.instanceMatrix.needsUpdate = true;
+}
+// The slot the next stain takes: the oldest, as D-88's, but passing over (up to 64 on) a tread,
+// a print or a splash still fresh while those are under half of them, so a spray of drops does not
+// wipe a wall's splatter or a car's tracks at once (D-97).
+function stainSlot() {
+  if (stainN < MAXS) return stainCur++ % MAXS;
+  const now = performance.now() / 1000;
+  for (let k = 0; k < 64; k++) {
+    const j = (stainCur + k) % MAXS, d = j * SD;
+    if (shapedLive > MAXS / 2 || stainShape.getX(j) === 0 || stainDat[d + 7] <= 0 || now - stainDat[d + 6] > STAIN_LIFE - STAIN_FADE) { stainCur = j + 1; return j; }
+  }
+  const j = stainCur % MAXS; stainCur = j + 1;
+  return j;
+}
+// How much blood lies on the floor within `rad` of (x, z) at about height `fl` (m², the stains
+// overlapping it, each as much as is left of it; D-97): what a foot or a tyre takes up.
+function bloodAt(x, z, rad, fl) {
+  let area = 0;
+  const x0 = Math.floor(x - rad - 0.5), x1 = Math.floor(x + rad + 0.5), z0 = Math.floor(z - rad - 0.5), z1 = Math.floor(z + rad + 0.5);
+  for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
+    const l = stainGrid.get((cx + 4096) * 8192 + (cz + 4096));
+    if (!l) continue;
+    for (const i of l) {
+      const d = i * SD, left = stainDat[d + 7];
+      if (left <= 0.2 || Math.abs(stainDat[d + 1] - 0.012 - fl) > 0.35) continue;
+      const r = Math.max(stainDat[d + 4], stainDat[d + 5]) * left, dist = Math.hypot(stainDat[d] - x, stainDat[d + 2] - z);
+      if (dist < rad + r) { const m = Math.min(r, rad); area += Math.PI * m * m * Math.min(1, (rad + r - dist) / (2 * m)); bloodFl = stainDat[d + 1] - 0.012; }
+    }
+  }
+  return area;
 }
 // ---- gore (D-88; the owner: "losing limbs, blood trails, gibs, spurts ... comical is good")
 // Chunks: bits of meat and bone flung from a gib, a head popped, a cut, a bite, in high
@@ -2487,11 +2647,659 @@ function updateSmears(dt) {
 const TRUNK_PARTS = new Set(['pelvis', 'abdomen', 'chest']);
 function updateGore(dt) {
   updateChunks(dt); updatePumps(dt); updateBleeders(dt); updateSmears(dt); ageStains(performance.now() / 1000);
+  updateLanded(dt); // (D-97)
 }
 // (the tests: what the gore has out now)
 // (and each zombie part drawn: its id and place, not a player's body nor a dead one's)
 window.__goreZombie = () => [...objs.entries()].filter(([, o]) => o.mats[0] && o.mats[0].mesh && o.group.visible && !(o.mats[0].c && o.mats[0].c.human)).map(([id, o]) => [id, o.group.position.x, o.group.position.y, o.group.position.z]);
 window.__gore = () => ({ stains: Math.min(stainN, MAXS), chunks: chunkList.length, pumps: pumps.length, bloody: [...bloodOn].map(([w, s]) => [w, [...s]]), k: goreK, drops: gore.live.length });
+// ---- blood that lands (D-97; the owner after D-88: "the new blood/gore is fantastic, im even
+// interested in more", and "comical is good")
+// - On a vehicle: a drop of blood that meets one of a vehicle's parts as drawn (its boxes, its
+//   wheels, a beam car's or the cyber truck's faces) stays there as a splat on that part, riding
+//   with it however it moves, until the vehicle is made fresh (repaired, or a new one). A gib by
+//   a vehicle splashes its front, and a crush the tyre that did it (the server names both).
+// - Red tyre tracks: a wheel that rolls through blood (the drops and smears on the floor, a pool)
+//   takes some up and lays its tread in red for a stretch after, less and less.
+// - Pools: under each of the dead once its body lies still, spreading slowly, then drying away.
+// - Footprints: a foot that steps in a pool, or in enough blood, prints the next few steps, a
+//   zombie's and a player's alike.
+// - Behind a hit: the server's spot past a head shot, or a shotgun's pellets in flesh, along the
+//   round's own ray (`spatter`): a spray along the round and a splash where it lands, on a wall,
+//   a car or the ground.
+// All of it as much as the gore setting says (0: none), and all of it capped: the floor's and the
+// walls' marks share the stains' 900, the vehicles' splats `MAXSPLAT`, the pools `MAXPOOL`.
+const VEH_NEAR = 9; // (blood starting this near a vehicle's middle may land on it, m)
+function vehiclesNear(at, r) {
+  let out = null;
+  for (let i = 0; i < vehicles.length; i++) {
+    const v = vehicles[i], o = v && v.chassis != null ? objs.get(v.chassis) : null;
+    if (!o || !o.group.visible) continue;
+    const p = o.group.position;
+    if ((p.x - at[0]) ** 2 + (p.y - at[1]) ** 2 + (p.z - at[2]) ** 2 < r * r) (out || (out = [])).push(i);
+  }
+  return out;
+}
+// What a drop can land on, each part of a thing as it is drawn, in the thing's own frame (made
+// once): a box, a round part (a wheel, a lamp), or faces (a beam car's skin, the cyber truck's).
+function collidersOf(o) {
+  if (o.cols) return o.cols;
+  const cols = [];
+  let reach = 0;
+  for (const m of o.group.children) {
+    if (!m.isMesh || m.geometry === rodGeom) continue;
+    const g = m.geometry, p = g.parameters || {};
+    m.updateMatrix();
+    const M = m.matrix.clone(), inv = M.clone().invert();
+    let ext;
+    // (each with its middle in its own frame and how far it reaches from there)
+    if (g.type === 'BoxGeometry') { ext = Math.hypot(p.width, p.height, p.depth) / 2; cols.push({ k: 0, M, inv, h: [p.width / 2, p.height / 2, p.depth / 2], cc: new T.Vector3(), cr: ext }); }
+    else if (g.type === 'CylinderGeometry') { const r = Math.max(p.radiusTop, p.radiusBottom); ext = Math.hypot(r, p.height / 2); cols.push({ k: 1, M, inv, r, hh: p.height / 2, cc: new T.Vector3(), cr: ext }); }
+    else if (g.index && g.attributes.position && !g.userData.shared) { g.computeBoundingSphere(); ext = g.boundingSphere.center.length() + g.boundingSphere.radius; cols.push({ k: 2, M, inv, g, cc: g.boundingSphere.center.clone(), cr: g.boundingSphere.radius + 0.2 }); }
+    else continue;
+    reach = Math.max(reach, m.position.length() + ext);
+  }
+  o.cols = cols; o.colR = reach;
+  return cols;
+}
+// a segment a→b in a box's own frame (half sizes h): the share along where it enters, its face's
+// way out in `nrm`; -1 if it misses. One that starts inside meets it at 0 when `solid`, else not
+// at all (a drop squirted out from under a tyre, from inside it, flies free of it).
+function segBox(a, b, h, nrm, solid) {
+  let t0 = 0, t1 = 1, ax = -1, sg = 0;
+  for (let i = 0; i < 3; i++) {
+    const A = a.getComponent(i), D = b.getComponent(i) - A;
+    if (Math.abs(D) < 1e-9) { if (Math.abs(A) > h[i]) return -1; continue; }
+    let u = (-h[i] - A) / D, w = (h[i] - A) / D, s = -1;
+    if (u > w) { const x = u; u = w; w = x; s = 1; }
+    if (u > t0) { t0 = u; ax = i; sg = s; }
+    if (w < t1) t1 = w;
+    if (t0 > t1) return -1;
+  }
+  if (ax < 0) { if (!solid) return -1; nrm.set(0, 1, 0); return 0; }
+  nrm.set(0, 0, 0).setComponent(ax, sg);
+  return t0;
+}
+// the same for a round part along its own y (radius r, half its height hh)
+function segCyl(a, b, r, hh, nrm) {
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+  let t0 = 0, t1 = 1, side = -1;
+  if (Math.abs(dy) < 1e-9) { if (Math.abs(a.y) > hh) return -1; }
+  else { let u = (-hh - a.y) / dy, w = (hh - a.y) / dy; if (u > w) { const x = u; u = w; w = x; } if (u > t0) { t0 = u; side = 1; } if (w < t1) t1 = w; }
+  const A = dx * dx + dz * dz, B = 2 * (a.x * dx + a.z * dz), C = a.x * a.x + a.z * a.z - r * r;
+  if (A < 1e-12) { if (C > 0) return -1; }
+  else { const disc = B * B - 4 * A * C; if (disc < 0) return -1; const q = Math.sqrt(disc), u = (-B - q) / (2 * A), w = (-B + q) / (2 * A); if (u > t0) { t0 = u; side = 0; } if (w < t1) t1 = w; }
+  if (t0 > t1 || side < 0) return -1; // (from inside it: free of it)
+  const x = a.x + dx * t0, y = a.y + dy * t0, z = a.z + dz * t0;
+  if (side === 1) nrm.set(0, y >= 0 ? 1 : -1, 0); else { const l = Math.hypot(x, z) || 1; nrm.set(x / l, 0, z / l); }
+  return t0;
+}
+// and faces (their box first; at most `MESH_TESTS` a frame, the rest of the drops pass)
+const MESH_TESTS = 48;
+let meshTests = 0, meshTestsAt = -1;
+const triE1 = new T.Vector3(), triE2 = new T.Vector3(), triP = new T.Vector3(), triS = new T.Vector3(), triQ = new T.Vector3(), triD = new T.Vector3(), triV = new T.Vector3();
+function segMesh(a, b, g, nrm) {
+  if (!g.boundingBox || frameN - (g.userData.bbAt ?? -1e9) > 60) { g.computeBoundingBox(); g.boundingBox.expandByScalar(0.05); g.userData.bbAt = frameN; }
+  const bb = g.boundingBox;
+  if (Math.max(a.x, b.x) < bb.min.x || Math.min(a.x, b.x) > bb.max.x || Math.max(a.y, b.y) < bb.min.y || Math.min(a.y, b.y) > bb.max.y || Math.max(a.z, b.z) < bb.min.z || Math.min(a.z, b.z) > bb.max.z) return -1;
+  if (meshTestsAt !== frameN) { meshTestsAt = frameN; meshTests = 0; }
+  if (meshTests++ >= MESH_TESTS) return -1;
+  const pos = g.attributes.position.array, idx = g.index.array, n = Math.min(idx.length, g.drawRange.count === Infinity ? idx.length : g.drawRange.start + g.drawRange.count);
+  triD.subVectors(b, a);
+  let best = -1;
+  for (let i = g.drawRange.start; i + 2 < n; i += 3) {
+    const i0 = idx[i] * 3, i1 = idx[i + 1] * 3, i2 = idx[i + 2] * 3;
+    triV.set(pos[i0], pos[i0 + 1], pos[i0 + 2]);
+    triE1.set(pos[i1] - triV.x, pos[i1 + 1] - triV.y, pos[i1 + 2] - triV.z);
+    triE2.set(pos[i2] - triV.x, pos[i2 + 1] - triV.y, pos[i2 + 2] - triV.z);
+    triP.crossVectors(triD, triE2);
+    const det = triE1.dot(triP);
+    if (Math.abs(det) < 1e-12) continue;
+    const inv = 1 / det;
+    triS.subVectors(a, triV);
+    const u = triS.dot(triP) * inv;
+    if (u < 0 || u > 1) continue;
+    triQ.crossVectors(triS, triE1);
+    const v = triD.dot(triQ) * inv;
+    if (v < 0 || u + v > 1) continue;
+    const t = triE2.dot(triQ) * inv;
+    if (t < 0 || t > 1 || (best >= 0 && t >= best)) continue;
+    best = t;
+    nrm.crossVectors(triE1, triE2).normalize();
+    if (nrm.dot(triD) > 0) nrm.negate();
+  }
+  return best;
+}
+// Each vehicle as it is this frame (made once a frame, only for the ones blood is near): its
+// chassis's frame now and the frame before (so a drop is met as the car moved against it), and
+// every part of every object on it in that frame, each with its middle and reach there and a box
+// round them all; a drop is turned into the chassis's frame once, and into a part's only when it
+// is near that part.
+// (by vehicle, with the frame each was made in: asked for by every drop near one)
+const vehF = [], vehFAt = [], vehKept = new Map(), vehStat = [0, 0];
+const vfM = new T.Matrix4(), vfC = new T.Vector3();
+function vehFrame(vi) {
+  if (vehFAt[vi] === frameN) return vehF[vi];
+  vehFAt[vi] = frameN;
+  const v = vehicles[vi], co = v && v.chassis != null ? objs.get(v.chassis) : null;
+  let V = null;
+  // (a vehicle standing still, every object on it where it was: last frame's, as it is)
+  // (its chassis where it was to a centimetre, a parked car's shivering by a millimetre or two
+  // from frame to frame; made again each second all the same, for a panel come off)
+  const kept = vehKept.get(vi);
+  if (kept && co === kept.co && co.group.visible && frameN - kept.at < 60 && co.group.position.distanceToSquared(kept.p) < 1e-4 && Math.abs(co.group.quaternion.dot(kept.q)) > 1 - 1e-5) {
+    kept.V.was = kept.V.inv; co.vF = frameN; co.vWas.copy(co.vNow);
+    vehF[vi] = kept.V; vehStat[1]++;
+    return kept.V;
+  }
+  if (co && co.group.visible) {
+    vehStat[0]++;
+    co.group.updateMatrix();
+    if (!co.vNow) { co.vNow = new T.Matrix4(); co.vWas = new T.Matrix4(); co.vF = -9; }
+    const gap = co.vF !== frameN - 1;
+    if (!gap) co.vWas.copy(co.vNow);
+    co.vNow.copy(co.group.matrix).invert();
+    if (gap) co.vWas.copy(co.vNow);
+    co.vF = frameN;
+    const c = co.group.position.clone(), cols = [];
+    const lo = new T.Vector3(Infinity, Infinity, Infinity), hi = new T.Vector3(-Infinity, -Infinity, -Infinity);
+    let R = 0;
+    for (const id of v.objs || [v.chassis]) {
+      const o = objs.get(id);
+      if (!o || !o.group.visible) continue;
+      const list = collidersOf(o), d = o.group.position.distanceTo(c);
+      if (!list.length || d > 7) continue; // (a panel torn off and gone: not on it now)
+      o.group.updateMatrix();
+      R = Math.max(R, d + o.colR);
+      vfM.multiplyMatrices(co.vNow, o.group.matrix); // (the object in the chassis's frame)
+      for (const C of list) {
+        const Mc = new T.Matrix4().multiplyMatrices(vfM, C.M), cc = C.cc.clone().applyMatrix4(Mc);
+        cols.push({ id, o, C, Mc, inv: Mc.clone().invert(), cc, r2: (C.cr + 0.35) * (C.cr + 0.35) });
+        lo.min(vfC.copy(cc).subScalar(C.cr)); hi.max(vfC.copy(cc).addScalar(C.cr));
+      }
+    }
+    if (cols.length) {
+      // (half a metre more all round, for a drop's way against it within a frame; and that box
+      // in the world's axes, a first test that turns nothing)
+      const bc = lo.clone().add(hi).multiplyScalar(0.5), bh = [(hi.x - lo.x) / 2 + 0.5, (hi.y - lo.y) / 2 + 0.5, (hi.z - lo.z) / 2 + 0.5];
+      const M = co.group.matrix.clone(), wlo = new T.Vector3(Infinity, Infinity, Infinity), whi = new T.Vector3(-Infinity, -Infinity, -Infinity);
+      for (let k = 0; k < 8; k++) { vfC.set(bc.x + (k & 1 ? bh[0] : -bh[0]), bc.y + (k & 2 ? bh[1] : -bh[1]), bc.z + (k & 4 ? bh[2] : -bh[2])).applyMatrix4(M); wlo.min(vfC); whi.max(vfC); }
+      V = { c, R2: (R + 0.5) * (R + 0.5), cols, vi, M, inv: co.vNow.clone(), was: co.vWas.clone(), bc, bh, wlo, whi };
+      vehKept.set(vi, { V, co, at: frameN, p: co.group.position.clone(), q: co.group.quaternion.clone() });
+    }
+  }
+  vehF[vi] = V;
+  return V;
+}
+// The nearest part of vehicle frame `V` a segment meets (world, a then b; `was`: a as the vehicle
+// stood the frame before): into `hit` (its object, the spot and its face's way out in the
+// object's own frame, the share along, and the segment's way in that frame).
+const segA = new T.Vector3(), segB = new T.Vector3(), segA2 = new T.Vector3(), segB2 = new T.Vector3(), segN = new T.Vector3(), segM = new T.Matrix4();
+const hit = { id: -1, vi: -1, t: 2, p: new T.Vector3(), n: new T.Vector3(), d: new T.Vector3(), E: null };
+// (segA, segB already in the chassis's frame)
+function meetParts(V) {
+  const ax = segA.x, ay = segA.y, az = segA.z, bx = segB.x, by = segB.y, bz = segB.z;
+  const long = (bx - ax) ** 2 + (by - ay) ** 2 + (bz - az) ** 2 > 0.5;
+  let got = null;
+  for (const E of V.cols) {
+    const cc = E.cc;
+    if (!long && (bx - cc.x) ** 2 + (by - cc.y) ** 2 + (bz - cc.z) ** 2 > E.r2 && (ax - cc.x) ** 2 + (ay - cc.y) ** 2 + (az - cc.z) ** 2 > E.r2) continue;
+    segA2.copy(segA).applyMatrix4(E.inv); segB2.copy(segB).applyMatrix4(E.inv);
+    const C = E.C, t = C.k === 0 ? segBox(segA2, segB2, C.h, segN) : C.k === 1 ? segCyl(segA2, segB2, C.r, C.hh, segN) : segMesh(segA2, segB2, C.g, segN);
+    if (t < 0 || t >= hit.t) continue;
+    hit.t = t; hit.vi = V.vi; got = E;
+    hit.p.copy(segA2).lerp(segB2, t).applyMatrix4(E.Mc); // (in the chassis's frame, for now)
+    hit.n.copy(segN).transformDirection(E.Mc);
+  }
+  if (!got) return false;
+  // into the object's own frame: where the splat rides
+  hit.id = got.id; hit.E = got;
+  segM.copy(got.o.group.matrix).invert().multiply(V.M);
+  hit.p.applyMatrix4(segM); hit.n.transformDirection(segM);
+  hit.d.subVectors(segB, segA).transformDirection(segM).multiplyScalar(segA.distanceTo(segB));
+  return true;
+}
+// a drop of blood this frame (from px, py, pz to where it is now): on a vehicle near it? (At
+// most `DROP_TESTS` drops a frame are turned into a vehicle's frame: the rest fly on this frame,
+// and a weak machine's frame stays bounded however much blood is about.)
+const DROP_TESTS = 400;
+let dropTests = 0, dropTestsAt = -1;
+function dropOnVehicle(q, px, py, pz, dt) {
+  hit.t = 2;
+  let on = false;
+  for (const vi of q.vh) {
+    const V = vehFrame(vi);
+    if (!V) continue;
+    const lo = V.wlo, hi = V.whi, p = q.p;
+    if ((p.x < lo.x || p.x > hi.x || p.y < lo.y || p.y > hi.y || p.z < lo.z || p.z > hi.z) && (px < lo.x || px > hi.x || py < lo.y || py > hi.y || pz < lo.z || pz > hi.z)) continue;
+    if (dropTestsAt !== frameN) { dropTestsAt = frameN; dropTests = 0; }
+    if (dropTests++ >= DROP_TESTS) return false;
+    // (in the box round it: the drop's way in the chassis's frame)
+    segA.set(px, py, pz).applyMatrix4(V.was); segB.copy(q.p).applyMatrix4(V.inv);
+    segA2.copy(segA).sub(V.bc); segB2.copy(segB).sub(V.bc);
+    if (segBox(segA2, segB2, V.bh, segN, true) < 0) continue;
+    if (meetParts(V)) on = true;
+  }
+  if (!on) return false;
+  // (fewer splats as a vehicle fills up: the drop still ends there)
+  const n = splatCount.get(hit.vi) || 0;
+  if (Math.random() < clamp(1.25 - n / SPLAT_PER_VEH, 0.15, 1)) addSplat(hit.id, hit.p, hit.n, q.size * (1.3 + Math.random() * 1.1), hit.d.multiplyScalar(1 / Math.max(dt, 1e-3)), hit.vi);
+  return true;
+}
+// A splash thrown at vehicle `vi` from `from` (a gib in front of it): `n` rays toward its middle
+// and up a little, spread, each leaving a splat where it meets the vehicle.
+const splashD = new T.Vector3();
+function splashVehicle(vi, from, n) {
+  const V = vehFrame(vi);
+  if (!V || !from) return;
+  const m = Math.round(n * Math.min(goreK, 2));
+  for (let k = 0; k < m; k++) {
+    splashD.set(V.c.x - from[0], V.c.y - from[1], V.c.z - from[2]).normalize();
+    splashD.x += (Math.random() - 0.5) * 0.9; splashD.y += 0.2 + (Math.random() - 0.5) * 0.7; splashD.z += (Math.random() - 0.5) * 0.9;
+    splashD.normalize();
+    hit.t = 2;
+    segA.set(from[0], from[1], from[2]).applyMatrix4(V.inv); segB.set(from[0] + splashD.x * 6, from[1] + splashD.y * 6, from[2] + splashD.z * 6).applyMatrix4(V.inv);
+    if (meetParts(V)) addSplat(hit.id, hit.p, hit.n, 0.05 + Math.random() * 0.09, hit.d.normalize().multiplyScalar(9), vi);
+  }
+}
+// ---- the vehicles' splats: flat blobs on the part they landed on, lit as the part is
+const MAXSPLAT = 480, SPLAT_PER_VEH = 90, SPLAT_RGB = [0.5, 0.025, 0.02];
+const splatGeo = (() => {
+  const g = new T.CircleGeometry(1, 14), p = g.attributes.position;
+  for (let i = 1; i < p.count; i++) { const a = Math.atan2(p.getY(i), p.getX(i)), k = 0.9 + 0.16 * Math.sin(a * 3 + 1) + 0.1 * Math.sin(a * 5 + 2.3) + 0.08 * Math.sin(a * 7); p.setXY(i, p.getX(i) * k, p.getY(i) * k); }
+  return g;
+})();
+const splatEmis = new T.InstancedBufferAttribute(new Float32Array(MAXSPLAT * 3), 3);
+splatGeo.setAttribute('iEmis', splatEmis);
+const splatMat = batchMaterial('lit');
+splatMat.polygonOffset = true; splatMat.polygonOffsetFactor = -4; splatMat.polygonOffsetUnits = -4;
+const splats = new T.InstancedMesh(splatGeo, splatMat, MAXSPLAT);
+splats.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAXSPLAT * 3), 3);
+splats.count = 0; splats.frustumCulled = false; scene.add(splats);
+const splatList = [], splatFree = [], splatsOn = new Map(), splatCount = new Map();
+let splatTop = 0, splatDirty = false;
+const splT = new T.Vector3(), splBt = new T.Vector3(), splN = new T.Vector3(), splM = new T.Matrix4(), splZero = new Float32Array(16);
+function dropSplat(e) {
+  const list = splatsOn.get(e.id);
+  if (list) { const j = list.indexOf(e); if (j >= 0) list.splice(j, 1); if (!list.length) splatsOn.delete(e.id); }
+  splatCount.set(e.vi, Math.max(0, (splatCount.get(e.vi) || 1) - 1));
+  splats.instanceMatrix.array.set(splZero, e.slot * 16);
+  splatFree.push(e.slot); splatDirty = true;
+}
+// a splat on object `id` at `p`, facing `n` (its own frame), radius `r`, drawn out along the way
+// `rel` was going across the face (the drop's way against it), on vehicle `vi`
+function addSplat(id, p, n, r, rel, vi) {
+  if (goreK <= 0 || !objs.has(id)) return;
+  if ((splatCount.get(vi) || 0) >= SPLAT_PER_VEH) { const j = splatList.findIndex((e) => e.vi === vi); if (j >= 0) dropSplat(splatList.splice(j, 1)[0]); }
+  if (splatList.length >= MAXSPLAT) dropSplat(splatList.shift());
+  splN.copy(n).normalize();
+  let stretch = 1;
+  if (rel) { splT.copy(rel).addScaledVector(splN, -rel.dot(splN)); const tl = splT.length(); if (tl > 0.5) stretch = 1 + Math.min(2.2, tl / 5); }
+  if (!rel || splT.lengthSq() < 1e-8) { splT.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5); splT.addScaledVector(splN, -splT.dot(splN)); }
+  if (splT.lengthSq() < 1e-8) splT.set(1, 0, 0).addScaledVector(splN, -splN.x);
+  splT.normalize(); splBt.crossVectors(splN, splT);
+  const local = new T.Matrix4().makeBasis(splT.multiplyScalar(r * stretch), splBt.multiplyScalar(r), splN);
+  local.setPosition(p.x + splN.x * 0.004, p.y + splN.y * 0.004, p.z + splN.z * 0.004);
+  const slot = splatFree.length ? splatFree.pop() : splatTop++;
+  const e = { id, slot, local, vi };
+  splatList.push(e);
+  (splatsOn.get(id) || splatsOn.set(id, []).get(id)).push(e);
+  splatCount.set(vi, (splatCount.get(vi) || 0) + 1);
+  const k = 0.75 + Math.random() * 0.4;
+  splats.instanceColor.setXYZ(slot, SPLAT_RGB[0] * k, SPLAT_RGB[1] * k, SPLAT_RGB[2] * k);
+  splats.instanceColor.needsUpdate = true;
+  const o = objs.get(id);
+  if (o) { o.splP = null; o.splL = null; }
+  splats.count = splatTop;
+}
+// the blood on vehicle `vi` washed off (made fresh)
+function cleanVehicle(vi) {
+  for (let j = splatList.length - 1; j >= 0; j--) if (splatList[j].vi === vi) dropSplat(splatList.splice(j, 1)[0]);
+  const v = vehicles[vi];
+  if (v && v.wheels) for (const id of v.wheels) { const st = wheelSts.get(id); if (st) { st.wet = 0; st.mark = null; } }
+}
+// each frame: the splats of each thing that moved go with it; lit as it is
+function updateSplats() {
+  for (const [id, list] of splatsOn) {
+    const o = objs.get(id);
+    if (!o) continue;
+    const g = o.group;
+    if (!g.visible) { if (!o.splHid) { for (const e of list) splats.instanceMatrix.array.set(splZero, e.slot * 16); o.splHid = true; o.splP = null; splatDirty = true; } continue; }
+    o.splHid = false;
+    if (!o.splP || !o.splP.equals(g.position) || !o.splQ.equals(g.quaternion)) {
+      g.updateMatrix();
+      for (const e of list) splM.multiplyMatrices(g.matrix, e.local).toArray(splats.instanceMatrix.array, e.slot * 16);
+      (o.splP || (o.splP = new T.Vector3())).copy(g.position); (o.splQ || (o.splQ = new T.Quaternion())).copy(g.quaternion);
+      splatDirty = true;
+    }
+    const L = o.lit;
+    if (!o.splL || o.splL[0] !== L.r || o.splL[1] !== L.g || o.splL[2] !== L.b) {
+      for (const e of list) splatEmis.setXYZ(e.slot, SPLAT_RGB[0] * L.r * 1.4, SPLAT_RGB[1] * L.g * 1.4, SPLAT_RGB[2] * L.b * 1.4);
+      o.splL = [L.r, L.g, L.b]; splatEmis.needsUpdate = true;
+    }
+  }
+  if (splatDirty) { splats.instanceMatrix.needsUpdate = true; splatDirty = false; }
+}
+// ---- a tyre that rolled through blood: its tread laid in red, less and less
+const TRACK_RUN = 5, TRACK_STEP = 0.35, TRACK_WET = 0.08;
+const wheelSts = new Map();
+let trackT = 0;
+// a wheel's tyre: the widest round part on it (its own frame)
+function tyreOf(o) { let best = null; for (const C of collidersOf(o)) if (C.k === 1 && (!best || C.r > best.r)) best = C; return best; }
+// a tyre with blood on it from a crush (the server names it): splats round its tread, and wet
+const tyreP = new T.Vector3(), tyreN = new T.Vector3();
+function bloodyTyre(vi, wi, n) {
+  const v = vehicles[vi], id = v && v.wheels ? v.wheels[wi] : null, o = id != null ? objs.get(id) : null;
+  if (!o || goreK <= 0) return;
+  const C = tyreOf(o);
+  if (!C) return;
+  const st = wheelState(id, o, C);
+  st.wet = 1;
+  const m = Math.round(n * Math.min(goreK, 2));
+  for (let k = 0; k < m; k++) {
+    const a = Math.random() * Math.PI * 2, y = (Math.random() * 2 - 1) * C.hh * 0.8;
+    tyreP.set(C.r * Math.cos(a), y, C.r * Math.sin(a)).applyMatrix4(C.M);
+    tyreN.set(Math.cos(a), 0, Math.sin(a)).transformDirection(C.M);
+    addSplat(id, tyreP, tyreN, 0.04 + Math.random() * 0.05, null, vi);
+  }
+}
+function wheelState(id, o, C) {
+  let st = wheelSts.get(id);
+  if (!st) { st = { wet: 0, last: o.group.position.clone(), mark: null, r: C.r, hw: C.hh, marks: 0 }; wheelSts.set(id, st); }
+  return st;
+}
+function updateTracks(dt) {
+  if ((trackT += dt) < 1 / 30) return;
+  trackT = 0;
+  if (goreK <= 0) return;
+  for (let vi = 0; vi < vehicles.length; vi++) {
+    const v = vehicles[vi];
+    if (!v || !v.wheels) continue;
+    for (const id of v.wheels) {
+      const o = id != null ? objs.get(id) : null;
+      if (!o || !o.group.visible) continue;
+      let st = wheelSts.get(id);
+      const p = o.group.position;
+      if (!st) { const C = tyreOf(o); if (!C) continue; st = wheelState(id, o, C); continue; }
+      const dx = p.x - st.last.x, dz = p.z - st.last.z;
+      if (dx * dx + dz * dz < 0.0009) continue; // (standing)
+      st.last.copy(p);
+      const cy = p.y - st.r; // (where it meets the road)
+      // through blood: some taken up (a pool soaks it)
+      const pool = poolAt(p.x, p.z, cy);
+      const got = pool ? 1 : bloodAt(p.x, p.z, st.hw + 0.05, cy) * 12;
+      if (got > 0) st.wet = Math.min(1, st.wet + got);
+      if (st.wet < TRACK_WET) { st.mark = null; continue; }
+      if (!st.mark) { st.mark = new T.Vector3(p.x, cy, p.z); continue; }
+      const mx = p.x - st.mark.x, mz = p.z - st.mark.z, md = Math.hypot(mx, mz);
+      if (md < TRACK_STEP) continue;
+      if (md < 1.5) stain((p.x + st.mark.x) / 2, (p.z + st.mark.z) / 2, st.hw * (0.8 + 0.2 * st.wet), cy, Math.atan2(-mx, -mz), md / 2 + 0.02, { shape: STAIN_SHAPE.tread, amt: clamp(0.2 + st.wet, 0.3, 1), pick: false, dark: 0.85 + 0.35 * st.wet });
+      st.mark.set(p.x, cy, p.z);
+      st.wet *= Math.exp(-md / (TRACK_RUN * Math.sqrt(Math.min(goreK, 3))));
+      st.marks++;
+    }
+  }
+}
+// ---- pools under the dead: once a body lies still, spreading slowly, then drying away
+const MAXPOOL = 24, POOL_LIFE = 100, POOL_FADE = 20, POOL_SPREAD = 8;
+const poolGeo = (() => {
+  const g = new T.CircleGeometry(1, 30), p = g.attributes.position, c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const a = Math.atan2(p.getY(i), p.getX(i)), k = i === 0 ? 0 : 0.86 + 0.08 * Math.sin(a * 3 + 0.5) + 0.05 * Math.sin(a * 5 + 2) + 0.04 * Math.sin(a * 9 + 1);
+    if (i) p.setXY(i, p.getX(i) * k, p.getY(i) * k);
+    const s = i === 0 ? 0.7 : 1; c.set([s, s, s], i * 3);
+  }
+  g.setAttribute('color', new T.BufferAttribute(c, 3));
+  return g;
+})();
+const poolMesh = new T.InstancedMesh(poolGeo, new T.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), MAXPOOL);
+poolMesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAXPOOL * 3), 3);
+poolMesh.count = 0; poolMesh.frustumCulled = false; scene.add(poolMesh);
+const pools = [], poolWatch = [], poolO = new T.Object3D();
+let poolN = 0, poolT = 0, watchT = 0;
+function poolAt(x, z, y) {
+  for (const P of pools) if (Math.abs(P.y - y) < 0.4 && (P.x - x) ** 2 + (P.z - z) ** 2 < (P.r * 0.85) ** 2) return P;
+  return null;
+}
+function addPool(x, y, z) {
+  if (goreK <= 0) return;
+  const slot = poolN++ % MAXPOOL;
+  const old = pools.findIndex((P) => P.slot === slot);
+  if (old >= 0) pools.splice(old, 1);
+  const lit = new T.Color();
+  lightAt(x, y + 0.5, z, lit).multiplyScalar(0.3).addScalar(0.12);
+  poolMesh.setColorAt(slot, lit.multiply(stainC.setRGB(0.4, 0.016, 0.016)));
+  poolMesh.instanceColor.needsUpdate = true;
+  poolMesh.setMatrixAt(slot, poolO.matrix.makeScale(0, 0, 0)); poolMesh.instanceMatrix.needsUpdate = true;
+  pools.push({ slot, x, y, z, R: (0.8 + Math.random() * 0.4) * Math.min(1.6, Math.sqrt(goreK)), r: 0, t: 0, ang: Math.random() * 6.3 });
+  poolMesh.count = Math.min(poolN, MAXPOOL);
+}
+function updatePools(dt) {
+  // a body told dead: watched until it lies still (on the floor it died over), then a pool
+  if ((watchT += dt) >= 0.25) {
+    const step = watchT; watchT = 0;
+    for (let i = poolWatch.length - 1; i >= 0; i--) {
+      const W = poolWatch[i], o = objs.get(W.obj);
+      W.t += step;
+      if (!o || W.t > 20 || goreK <= 0) { poolWatch.splice(i, 1); continue; }
+      const p = o.group.position;
+      W.still = W.last && p.distanceTo(W.last) < 0.03 ? W.still + step : 0;
+      (W.last || (W.last = new T.Vector3())).copy(p);
+      if (W.still >= 0.5) { poolWatch.splice(i, 1); if (p.y - W.fl < 0.7) addPool(p.x, W.fl, p.z); }
+    }
+  }
+  if ((poolT += dt) < 0.1) return;
+  const step = poolT; poolT = 0;
+  let changed = false;
+  for (let i = pools.length - 1; i >= 0; i--) {
+    const P = pools[i];
+    P.t += step;
+    const k = P.t > POOL_LIFE - POOL_FADE ? Math.max(0, (POOL_LIFE - P.t) / POOL_FADE) : 1;
+    const r = P.R * (1 - Math.exp(-P.t / POOL_SPREAD)) * k;
+    if (P.t > POOL_LIFE) { poolMesh.setMatrixAt(P.slot, poolO.matrix.makeScale(0, 0, 0)); pools.splice(i, 1); changed = true; continue; }
+    if (Math.abs(r - P.r) < 0.002) continue;
+    P.r = r;
+    poolO.position.set(P.x, P.y + 0.007, P.z); poolO.rotation.set(-Math.PI / 2, 0, P.ang); poolO.scale.set(Math.max(1e-4, r), Math.max(1e-4, r * 0.92), 1);
+    poolO.updateMatrix(); poolMesh.setMatrixAt(P.slot, poolO.matrix); changed = true;
+  }
+  if (changed) poolMesh.instanceMatrix.needsUpdate = true;
+}
+// ---- footprints: a foot that stepped in blood prints the next few steps
+const FOOT_STEPS = 6;
+const feetSts = new Map(), footF = new T.Vector3();
+let feetT = 0, bloodFl = 0;
+// (a new thing: a zombie's foot, if it is one; a player's steps are counted from where they
+// stand, below: their drawn feet are posed through a stride and slide)
+function landedNew(o) {
+  const c = o.parts && o.parts[0] && o.parts[0].c;
+  if (!c || (c.part !== 'foot_l' && c.part !== 'foot_r') || c.human) return;
+  feetSts.set(o.id, { side: c.part === 'foot_l' ? -1 : 1, wet: 0, full: 1, last: null, moving: false, off: 0.05, size: c.size || 1, prints: 0 });
+}
+// (a thing gone: what rode on it, its tyre's and its foot's)
+function landedGone(id) {
+  const list = splatsOn.get(id);
+  if (list) for (const e of [...list]) { const j = splatList.indexOf(e); if (j >= 0) splatList.splice(j, 1); dropSplat(e); }
+  feetSts.delete(id); wheelSts.delete(id);
+}
+// a player on foot: a step every `STRIDE` m, left and right of where they go
+const STRIDE = 0.7, playerSteps = new Map();
+function updatePlayerSteps() {
+  for (const q of playersAt()) {
+    if (q.mode !== 0 || !q.feet) { playerSteps.delete(q.id); continue; }
+    const f = q.feet;
+    let st = playerSteps.get(q.id);
+    if (!st) { playerSteps.set(q.id, { x: f[0], z: f[2], y: f[1], side: 1, wet: 0, full: 1, prints: 0 }); continue; }
+    const dx = f[0] - st.x, dz = f[2] - st.z, d = Math.hypot(dx, dz);
+    if (d < STRIDE) continue;
+    const up = Math.abs(f[1] - st.y) > 0.25; // (in the air: a hop's steps are not prints)
+    st.x = f[0]; st.z = f[2]; st.y = f[1];
+    if (d > 3 || up) continue;
+    st.side = -st.side;
+    const ux = dx / d, uz = dz / d, px = f[0] - uz * 0.11 * st.side, pz = f[2] + ux * 0.11 * st.side;
+    if (poolAt(px, pz, f[1]) || bloodAt(px, pz, 0.1, f[1]) > 0.012) { st.full = st.wet = Math.max(1, Math.round(FOOT_STEPS * Math.min(goreK, 2))); continue; }
+    if (st.wet <= 0) continue;
+    stain(px, pz, 0.065, f[1], Math.atan2(-ux, -uz), 0.14, { shape: STAIN_SHAPE.foot, amt: 0.55 + 0.45 * st.wet / st.full, seed: st.side * (0.1 + Math.random()), pick: false, dark: 1.25 });
+    st.wet--; st.prints++;
+  }
+}
+function updateFeet(dt) {
+  if ((feetT += dt) < 0.05) return;
+  const step = feetT; feetT = 0;
+  if (goreK <= 0) return;
+  updatePlayerSteps();
+  for (const [id, st] of feetSts) {
+    const o = objs.get(id);
+    if (!o || !o.group.visible) continue;
+    const p = o.group.position;
+    if (!st.last) { st.last = p.clone(); continue; }
+    const v = Math.hypot(p.x - st.last.x, p.z - st.last.z) / step;
+    st.last.copy(p);
+    if (v > 0.5) { st.moving = true; continue; }
+    if (!st.moving || v > 0.2) continue;
+    st.moving = false; // (it has come down: a step)
+    const pool = poolAt(p.x, p.z, p.y - st.off);
+    if (pool) { st.full = st.wet = Math.max(1, Math.round(FOOT_STEPS * Math.min(goreK, 2))); st.off = clamp(p.y - pool.y, 0.01, 0.15); continue; }
+    if (bloodAt(p.x, p.z, 0.08, p.y - st.off) > 0.012) { st.full = st.wet = Math.max(1, Math.round(FOOT_STEPS * 0.6 * Math.min(goreK, 2))); st.off = clamp(p.y - bloodFl, 0.01, 0.15); continue; }
+    if (st.wet <= 0) continue;
+    // a print the way the foot points
+    footF.set(0, 0, 1).applyQuaternion(o.group.quaternion);
+    stain(p.x, p.z, 0.065 * st.size, p.y - st.off, Math.atan2(-footF.x, -footF.z), 0.14 * st.size, { shape: STAIN_SHAPE.foot, amt: 0.55 + 0.45 * st.wet / st.full, seed: st.side * (0.1 + Math.random()), pick: false, dark: 1.25 });
+    st.wet--; st.prints++;
+  }
+}
+// ---- behind a hit: a spray along each round and, when it gets there, a splash on what it met
+const spatterDue = [], spV = new T.Vector3(), spW = new T.Vector3(), spT1 = new T.Vector3(), spT2 = new T.Vector3(), spQ = new T.Quaternion(), spM = new T.Matrix4();
+const SP_X = new T.Vector3(1, 0, 0), SP_Y = new T.Vector3(0, 1, 0);
+// the turn a stain facing `n` needs for its length to lie along `w` (on that face)
+function angAlong(n, w) {
+  if (n[1] > 0.999) spQ.copy(STAIN_UP); else spQ.setFromUnitVectors(STAIN_Z, spV.set(n[0], n[1], n[2]));
+  spT1.copy(SP_X).applyQuaternion(spQ); spT2.copy(SP_Y).applyQuaternion(spQ);
+  return Math.atan2(-w.dot(spT1), w.dot(spT2));
+}
+function onSpatter(e) {
+  if (goreK <= 0 || !e.hits || !e.dir) return;
+  const d = e.dir, head = !!e.head, now = performance.now() / 1000;
+  e.hits.forEach((h, i) => {
+    const b = e.behind ? e.behind[i] : null;
+    const opts = { size: 0.045, stain: 0.25, floor: e.floor };
+    // (to a wall its drops go no farther than it; on a vehicle they land on it themselves)
+    if (b && b.obj == null) opts.reach = (b.d || 0) + 0.1;
+    blood(h, head ? 70 : 18, head ? 7.5 : 6.5, [d[0], d[1] + 0.06, d[2]], head ? 0.2 : 0.14, BLOOD, 1.0, 9.8, opts);
+    if (b) spatterDue.push({ t: now + Math.min(0.45, (b.d || 0.5) / 7), b, head, d });
+  });
+}
+function vehicleOf(id) { for (let i = 0; i < vehicles.length; i++) if (vehicles[i] && vehicles[i].objs && vehicles[i].objs.includes(id)) return i; return -1; }
+function splashBehind(s) {
+  const b = s.b, k = s.head ? 1 : 0.45, g = Math.min(1.5, Math.sqrt(goreK));
+  const big = (0.26 + Math.random() * 0.12) * k * g;
+  spW.set(s.d[0], s.d[1], s.d[2]).normalize();
+  const o = b.obj != null ? objs.get(b.obj) : null;
+  if (o && b.lat && b.ln) {
+    // on a thing that moves: splats riding on it, the shot's way across its face
+    o.group.updateMatrix(); spM.copy(o.group.matrix).invert();
+    const n = new T.Vector3().fromArray(b.ln).normalize(), p = new T.Vector3().fromArray(b.lat);
+    const rel = spW.clone().transformDirection(spM).multiplyScalar(8), vi = vehicleOf(b.obj);
+    addSplat(b.obj, p, n, big, rel, vi);
+    spT1.set(n.y, n.z, n.x).cross(n).normalize(); spT2.crossVectors(n, spT1);
+    for (let j = 0, m = Math.round(7 * k * goreK); j < m; j++) {
+      const a = Math.random() * 6.3, r = big * (1.2 + Math.random() * 1.8);
+      addSplat(b.obj, p.clone().addScaledVector(spT1, Math.cos(a) * r).addScaledVector(spT2, Math.sin(a) * r), n, big * (0.18 + Math.random() * 0.25), rel, vi);
+    }
+    return;
+  }
+  // a wall or the ground: in the stains, facing out of it, drawn out along the shot
+  const n = b.n, up = n[1] > 0.9, at = b.at;
+  if (!n || !at) return;
+  spV.set(n[0], n[1], n[2]);
+  const w = spW.clone().addScaledVector(spV, -spW.dot(spV));
+  const slant = w.length();
+  if (slant < 1e-3) { w.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5); w.addScaledVector(spV, -w.dot(spV)); }
+  w.normalize();
+  const put = (x, y, z, r, along, ang, shape) => stain(x + n[0] * 0.008, z + n[2] * 0.008, r, up ? y : 0, ang, along, { shape, n: up ? null : n, y: up ? undefined : y + n[1] * 0.008, pick: up, seed: Math.random() });
+  put(at[0], at[1], at[2], big, big * (1 + 1.6 * slant), angAlong(n, w), STAIN_SHAPE.splash);
+  // droplets round it, more of them on along the shot
+  spT1.copy(w); spT2.crossVectors(spV, w);
+  for (let j = 0, m = Math.round(14 * k * goreK); j < m; j++) {
+    const fwd = (Math.random() * 1.2 + 0.25) * big * 3, side = (Math.random() - 0.5) * big * 3;
+    const r = big * (0.08 + Math.random() * 0.18);
+    put(at[0] + spT1.x * fwd + spT2.x * side, at[1] + spT1.y * fwd + spT2.y * side, at[2] + spT1.z * fwd + spT2.z * side, r, r * (1 + Math.random()), angAlong(n, w), Math.random() < 0.5 ? STAIN_SHAPE.splash : STAIN_SHAPE.drop);
+  }
+  // and on a wall, a head shot's runs down it
+  if (!up && s.head && Math.abs(n[1]) < 0.7) {
+    const down = new T.Vector3(0, -1, 0).addScaledVector(spV, spV.y).normalize();
+    for (let j = 0, m = Math.round((2 + Math.random() * 2) * Math.min(goreK, 2)); j < m; j++) {
+      const len = (0.08 + Math.random() * 0.22) * g, side = (Math.random() - 0.5) * big * 1.4;
+      put(at[0] + down.x * len + spT2.x * side, at[1] + down.y * len + spT2.y * side, at[2] + down.z * len + spT2.z * side, 0.012 + Math.random() * 0.01, len, angAlong(n, down), STAIN_SHAPE.drop);
+    }
+  }
+}
+function updateSpatter() {
+  if (!spatterDue.length) return;
+  const now = performance.now() / 1000;
+  for (let i = spatterDue.length - 1; i >= 0; i--) if (spatterDue[i].t <= now) splashBehind(spatterDue.splice(i, 1)[0]);
+}
+// ---- the bhop instagib (D-97; the owner: "if you bhop past 20m/s and into an obstacle you
+// should instagib into a big celebratory bloody mess"): far more blood than a gib, back off what
+// they hit and up in a fountain; the wall splashed; meat flung; blood fireworks that climb
+// trailing blood and burst in red and party colours; gore confetti fluttering down; a party horn
+const rockets = [];
+const PARTY = [[1, 0.2, 0.55], [1, 0.85, 0.15], [0.25, 0.85, 1], [0.45, 1, 0.35], [0.8, 0.4, 1], [1, 0.55, 0.15]];
+const rocketV = new T.Vector3();
+function onInstagib(e) {
+  const at = e.at, fl = Number.isFinite(e.floor) ? e.floor : 0, n = e.n || [0, 0, 1], s = Math.min(1.6, (e.speed || 20) / 20);
+  if (camera.position.distanceTo(tmpV.set(at[0], at[1], at[2])) < 14) shake = Math.max(shake, 0.45);
+  play('instagib', e);
+  if (goreK <= 0) return;
+  const d = [n[0] * 0.9, 0.9, n[2] * 0.9];
+  blood(at, 900 * s, 9, d, 1, BLOOD, 2.2, 9.8, { size: 0.065, stain: 0.3, floor: fl });
+  blood(at, 400, 4.5, null, 1, BLOOD_DARK, 2.6, 9.8, { size: 0.08, stain: 0.25, floor: fl });
+  blood(at, 300, 11, [0, 1, 0], 0.35, BLOOD, 2.6, 9.8, { size: 0.06, stain: 0.2, floor: fl });
+  chunks(at, 60, d, 7, fl);
+  // the wall it hit, splashed (big: three head shots' worth, round where they hit)
+  for (let j = 0; j < 3; j++) splashBehind({ b: { at: [at[0] - n[0] * 0.3, at[1] - 0.4 + j * 0.4, at[2] - n[2] * 0.3 + (j - 1) * 0.3], n, d: 0.3 }, head: true, d: [-n[0], (j - 1) * 0.3, -n[2]] });
+  // blood fireworks
+  for (let k = 0, m = Math.round(7 * Math.min(goreK, 2)); k < m; k++) {
+    const a = (k / m) * Math.PI * 2;
+    rockets.push({ p: new T.Vector3(at[0], at[1], at[2]), v: new T.Vector3(n[0] * 2.5 + Math.cos(a) * 2.6, 6.5 + Math.random() * 3, n[2] * 2.5 + Math.sin(a) * 2.6), t: 0, fuse: 0.45 + Math.random() * 0.35, c: PARTY[k % PARTY.length], fl, trail: 0 });
+  }
+  // gore confetti: flakes of party colours and meat, fluttering down slowly
+  for (const c of PARTY.concat([MEAT[0], MEAT[2], MEAT[3]])) burst(gore, at, Math.round(45 * Math.min(goreK, 2)), 7, [n[0] * 0.6, 1.4, n[2] * 0.6], 1, c, 6, 2.2, { size: 0.06, drag: 2.4 });
+}
+function updateRockets(dt) {
+  for (let i = rockets.length - 1; i >= 0; i--) {
+    const R = rockets[i];
+    R.t += dt; R.v.y -= 9.8 * 0.55 * dt; R.p.addScaledVector(R.v, dt);
+    if ((R.trail += dt) > 0.03) { R.trail = 0; blood(R.p.toArray(), 3, 0.6, [0, -1, 0], 0.5, BLOOD, 0.9, 9.8, { size: 0.045, stain: 0.2, floor: R.fl }); }
+    if (R.t < R.fuse) continue;
+    rockets.splice(i, 1);
+    const p = R.p.toArray();
+    blood(p, 150, 5.5, null, 1, BLOOD, 1.7, 5, { size: 0.05, stain: 0.12, floor: R.fl });
+    burst(sparks, p, Math.round(90 * Math.min(goreK, 2)), 6.5, null, 1, R.c, 1.4, 2.5, { size: 0.07, drag: 1.1 });
+    play('pop', { at: p });
+  }
+}
+// the events (from `onEvent`): what lands where
+function landedEvent(e) {
+  if (e.k === 'instagib') onInstagib(e);
+  if (e.k === 'spatter') onSpatter(e);
+  if (e.k === 'dead' && e.obj != null && goreK > 0) poolWatch.push({ obj: e.obj, fl: Number.isFinite(e.floor) ? e.floor : 0, t: 0, last: null, still: 0 });
+  // a gib by a vehicle: its front splashed; a crush (or a head crushed): the tyre that did it
+  if (e.k === 'gib' && e.veh != null) splashVehicle(e.veh, e.at, 40);
+  if ((e.k === 'crush' || e.k === 'cut') && e.veh != null && e.wheel != null) bloodyTyre(e.veh, e.wheel, 8);
+  // made fresh at the shop
+  if (e.k === 'repaired' && e.veh != null) cleanVehicle(e.veh);
+}
+function updateLanded(dt) {
+  updateSplats(); updateTracks(dt); updatePools(dt); updateFeet(dt); updateSpatter(); if (rockets.length) updateRockets(dt);
+}
+// (the tests: what has landed; and each splat, where it is and what it is on)
+window.__splats = (n = 20) => splatList.slice(0, n).map((e) => { const m = new T.Matrix4().fromArray(splats.instanceMatrix.array, e.slot * 16), p = new T.Vector3().setFromMatrixPosition(m), o = objs.get(e.id); return { id: e.id, vi: e.vi, at: p.toArray().map((v) => +v.toFixed(2)), on: o ? o.group.position.toArray().map((v) => +v.toFixed(2)) : null, c: [splats.instanceColor.getX(e.slot), splats.instanceColor.getY(e.slot)].map((v) => +v.toFixed(3)), e: [splatEmis.getX(e.slot), splatEmis.getY(e.slot)].map((v) => +v.toFixed(3)), lit: o ? o.lit.toArray().map((v) => +v.toFixed(3)) : null }; });
+window.__landed = () => ({
+  veh: vehStat.slice(), splats: splatList.length, splatsBy: Object.fromEntries([...splatCount].filter(([, n]) => n > 0)), pools: pools.map((P) => [+P.r.toFixed(2), +P.t.toFixed(1), +P.x.toFixed(2), +P.z.toFixed(2)]), watching: poolWatch.length,
+  wet: [...wheelSts].filter(([, s]) => s.wet >= TRACK_WET).length, treads: [...wheelSts.values()].reduce((a, s) => a + s.marks, 0),
+  prints: [...feetSts.values()].reduce((a, s) => a + s.prints, 0), playerPrints: [...playerSteps.values()].reduce((a, s) => a + s.prints, 0), feet: feetSts.size, wetFeet: [...feetSts.values()].filter((s) => s.wet > 0).length,
+  shapes: (() => { const n = [0, 0, 0, 0]; for (let i = 0; i < stains.count; i++) if (stainDat[i * SD + 7] > 0) n[Math.round(stainShape.getX(i))]++; return n; })(),
+});
 let shake = 0;
 const evCount = {};
 const BLOOD = [0.62, 0.02, 0.02], BLOOD_DARK = [0.34, 0.0, 0.0], SPARK = [1, 0.72, 0.3], DUST = [0.3, 0.28, 0.26];
@@ -2568,6 +3376,7 @@ function onEvent(e) {
     chunks(e.at, 2, e.dir, 1.8, e.floor);
     if (e.who === you) shake = Math.max(shake, 0.14);
   }
+  landedEvent(e); // (blood on cars, tracks, pools, prints, behind a hit: D-97)
   if (e.k === 'blood') markBlood(e.who, e.part, true);
   if (e.k === 'clean') markBlood(e.who, null, false);
   if (e.k === 'boom') boom(e);
@@ -3103,12 +3912,18 @@ function updateParticles(dt) {
     for (let r = 0; r < set.live.length; r++) { const q = set.live[r]; if ((q.age += dt) < q.life) set.live[w++] = q; }
     set.live.length = w;
     for (const q of set.live) {
+      const px = q.p.x, py = q.p.y, pz = q.p.z;
       q.v.y -= q.grav * dt; q.v.multiplyScalar(Math.max(0, 1 - q.drag * dt)); q.p.addScaledVector(q.v, dt);
+      // (blood landing on a vehicle near it, D-97; a spatter's drop gone as far as its wall)
+      if (q.vh && q.age < q.life && dropOnVehicle(q, px, py, pz, dt)) { q.age = q.life; q.vh = null; }
+      if (q.reach && (q.p.x - q.o[0]) ** 2 + (q.p.y - q.o[1]) ** 2 + (q.p.z - q.o[2]) ** 2 > q.reach) { q.age = q.life; q.reach = 0; }
       if (q.p.y < q.fl + 0.03) {
         q.p.y = q.fl + 0.03;
         if (q.stain) { stain(q.p.x, q.p.z, q.size * (1 + Math.random() * 1.5), q.fl); q.stain = false; q.age = q.life; }
         q.v.set(q.v.x * 0.3, 0, q.v.z * 0.3);
+        q.vh = null; // (down: no more a vehicle's to meet, D-97)
       }
+      if (q.age >= q.life) continue; // (spent this frame: landed, on a car, at its wall)
       const fade = 1 - q.age / q.life;
       set.pos[n * 3] = q.p.x; set.pos[n * 3 + 1] = q.p.y; set.pos[n * 3 + 2] = q.p.z;
       set.col[n * 3] = q.c[0] * fade; set.col[n * 3 + 1] = q.c[1] * fade; set.col[n * 3 + 2] = q.c[2] * fade;
@@ -3206,7 +4021,8 @@ function connect() {
     } else if (m.t === 'objs') {
       for (const id of m.remove) removeObj(id);
       for (const o of m.add) addObj(o);
-      if (m.vehicles) vehicles = m.vehicles;
+      // (each one's objects and wheels come only when objects came or went, D-97)
+      if (m.vehicles) { const was = vehicles; vehicles = m.vehicles; vehicles.forEach((v, i) => { if (!v.objs && was[i] && was[i].chassis === v.chassis) { v.objs = was[i].objs; v.wheels = was[i].wheels; } }); }
       if (m.ev) for (const e of m.ev) onEvent(e);
     }
   };
@@ -4101,17 +4917,20 @@ function wandModel() {
 }
 const wandParts = wandModel();
 // each wand its own tip (D-95: "we need more distinction between the sword wand and the physics
-// wand (and the other wands"): the sword's crystal in its owner's colour; the gravity wand's
-// violet stone in a ring that swells; the connector's amber ring; the contraption's green cube
+// wand (and the other wands"), all in your colour: the sword's crystal; the gravity wand's stone
+// in a ring and a soft halo that breathe; the connector's ring; the contraption's cube
 const wandTips = (() => {
   const at = (m) => { m.position.z = -0.27; wandParts.g.add(m); m.visible = false; return m; };
   const grav = new T.Group();
-  grav.add(new T.Mesh(new T.IcosahedronGeometry(0.022, 0), new T.MeshBasicMaterial({ color: 0xc9a6ff })));
-  grav.add(new T.Mesh(new T.TorusGeometry(0.03, 0.004, 6, 18), new T.MeshBasicMaterial({ color: 0x8f6bff, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false })));
+  grav.add(new T.Mesh(new T.IcosahedronGeometry(0.022, 0), new T.MeshBasicMaterial({ color: 0xffffff })));
+  const ringM = new T.Mesh(new T.TorusGeometry(0.03, 0.004, 6, 18), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false }));
+  const haloM = new T.Mesh(new T.SphereGeometry(0.03, 12, 8), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, blending: T.AdditiveBlending, depthWrite: false }));
+  ringM.userData.halo = haloM.userData.halo = true;
+  grav.add(ringM, haloM);
   return {
     1: at(grav),
-    4: at(new T.Mesh(new T.TorusGeometry(0.022, 0.007, 6, 14), new T.MeshBasicMaterial({ color: 0xffb347 }))),
-    5: at(new T.Mesh(new T.BoxGeometry(0.03, 0.03, 0.03), new T.MeshBasicMaterial({ color: 0x6dffa0 }))),
+    4: at(new T.Mesh(new T.TorusGeometry(0.022, 0.007, 6, 14), new T.MeshBasicMaterial({ color: 0xffffff }))),
+    5: at(new T.Mesh(new T.BoxGeometry(0.03, 0.03, 0.03), new T.MeshBasicMaterial({ color: 0xffffff }))),
   };
 })();
 let lineColour = null;
@@ -4604,7 +5423,12 @@ const sabreLights = Array.from({ length: 4 }, () => { const l = new T.PointLight
 // (the tests: each frame's own time in `render`, kept for the last 400 frames)
 window.__frameMs = [];
 window.__sabreLights = () => sabreLights.map((l) => [l.intensity, l.position.toArray()]);
-const WAND_TINT = { 1: 0xb07cff, 4: 0xffb347, 5: 0x6dffa0 };
+// every wand in its player's colour (D-95's addition, the owner: "the wands shouldn't be
+// different colors though, both should be the player selected color but they should appear
+// different through the style of lighting and the sound"): the sword a sharp steady blade with
+// sparks; the gravity wand a soft glow that breathes and a rippling beam; the dark blade's black
+// a white glow and a dark purple light (D-90)
+const wandCol = (id) => sabreLook(playerColour(id));
 // the gravity wand's beam (two rippling strands, or three arcs electrocuting), one per player
 const beamPool = new Map();
 const BEAM_N = 48;
@@ -4614,12 +5438,13 @@ function beamMesh() {
     const l = new T.Line(g, new T.LineBasicMaterial({ color: col, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false }));
     l.frustumCulled = false; l.visible = false; scene.add(l); return l;
   };
-  return { s: [mk(0xd2b4ff, 0.9), mk(0x8f6bff, 0.7), mk(0xe8f6ff, 0.9)], seen: 0 };
+  return { s: [mk(0xffffff, 0.9), mk(0xffffff, 0.7), mk(0xffffff, 0.9)], seen: 0 };
 }
 const bmA = new T.Vector3(), bmB = new T.Vector3(), bmD = new T.Vector3(), bmU = new T.Vector3(), bmV = new T.Vector3();
 function drawBeam(id, from, to, shock, now) {
   const b = beamPool.get(id) || beamPool.set(id, beamMesh()).get(id);
   b.seen = now;
+  const S = wandCol(id);
   bmA.copy(from); bmB.set(to[0], to[1], to[2]); bmD.subVectors(bmB, bmA);
   const len = bmD.length() || 1; bmD.divideScalar(len);
   bmU.set(0, 1, 0).cross(bmD); if (bmU.lengthSq() < 1e-6) bmU.set(1, 0, 0); bmU.normalize(); bmV.crossVectors(bmD, bmU);
@@ -4628,7 +5453,7 @@ function drawBeam(id, from, to, shock, now) {
     if (shock) {
       const pts = jagged(bmA.toArray(), to, 18, 0.06);
       for (let j = 0; j < BEAM_N; j++) { const q = pts[Math.min(j, pts.length - 1)]; a.setXYZ(j, q.x, q.y, q.z); }
-      l.material.color.setHex(k === 1 ? 0x9fd8ff : 0xf2fbff); l.material.opacity = 0.6 + 0.4 * Math.random();
+      l.material.color.copy(S.glow).lerp(WHITE, k === 1 ? 0.3 : 0.75); l.material.opacity = 0.6 + 0.4 * Math.random();
     } else if (k < 2) {
       const amp = 0.05 + 0.006 * len, off = k * Math.PI;
       for (let j = 0; j < BEAM_N; j++) {
@@ -4636,7 +5461,7 @@ function drawBeam(id, from, to, shock, now) {
         const ph = f * len * 5 - now * 0.011 + off;
         a.setXYZ(j, bmA.x + bmD.x * len * f + (bmU.x * Math.cos(ph) + bmV.x * Math.sin(ph)) * env, bmA.y + bmD.y * len * f + (bmU.y * Math.cos(ph) + bmV.y * Math.sin(ph)) * env, bmA.z + bmD.z * len * f + (bmU.z * Math.cos(ph) + bmV.z * Math.sin(ph)) * env);
       }
-      l.material.color.setHex(k === 0 ? 0xd2b4ff : 0x8f6bff); l.material.opacity = k === 0 ? 0.9 : 0.7;
+      l.material.color.copy(S.glow).lerp(WHITE, k === 0 ? 0.35 : 0); l.material.opacity = (k === 0 ? 0.75 : 0.55) * (0.8 + 0.2 * Math.sin(now * 0.006 + k));
     }
     a.needsUpdate = true;
     l.visible = shock || k < 2;
@@ -4648,8 +5473,8 @@ const ERASE_GEO = new T.SphereGeometry(1, 16, 12);
 const eraseGlows = new Map();
 function eraseGlow(id) {
   if (eraseGlows.has(id)) return eraseGlows.get(id);
-  const m = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: 0xb07cff, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false }));
-  m.frustumCulled = false; m.renderOrder = 4; m.visible = false; scene.add(m); eraseGlows.set(id, m); return m;
+  const m = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false }));
+  m.frustumCulled = false; m.renderOrder = 4; m.visible = false; m.userData.id = id; scene.add(m); eraseGlows.set(id, m); return m;
 }
 // how it looks charged `sec` s: growing over 5 s, then ready and pulsing, then from 8 s
 // flickering red, the hand's danger
@@ -4658,7 +5483,9 @@ function showErase(m, at, sec, now) {
   const k = Math.min(1, sec / ERASE_READY), ready = sec >= ERASE_READY, danger = sec > 8;
   m.visible = true; m.position.copy(at);
   m.scale.setScalar(0.012 + 0.07 * k * k + (ready ? 0.012 * Math.sin(now * 0.02) : 0));
-  m.material.color.setHex(danger && Math.floor(now / 60) % 2 ? 0xff4060 : ready ? 0xf0e4ff : 0xb07cff);
+  // (in its player's colour, whiter as it readies; from 8 s flickering white-hot, the danger)
+  const S = wandCol(m.userData.id);
+  m.material.color.copy(S.glow).lerp(WHITE, danger && Math.floor(now / 60) % 2 ? 0.9 : ready ? 0.55 : 0);
   m.material.opacity = 0.5 + 0.5 * k;
   return k;
 }
@@ -4696,6 +5523,8 @@ function drawBones(now) {
     g.visible = o.group.visible && (st.end ? true : Math.floor((now - st.t) / 70) % 2 === 0);
   }
 }
+// guns taken by the grab, flying to the hand that took them
+const stolen = [];
 // rings: a quick sphere growing or shrinking and fading (an eraser taking something, going off,
 // a pulse striking)
 const rings = [];
@@ -4719,17 +5548,23 @@ function wandEvent(e) {
   if ((e.k === 'sword_catch' || e.k === 'sword_take') && mine) swordAway = false;
   if (e.k === 'sword_douse' || e.k === 'sword_drop') { const o = objs.get(e.obj); if (o && o.fxBlade) for (const m of o.fxBlade) m.visible = false; if (e.k === 'sword_drop') burst(sparks, e.at, 20, 3, null, 1, SPARK, 0.4, 6, { size: 0.03 }); }
   if (e.k === 'sword_catch' && mine) flash('caught');
-  if (e.k === 'pulse_hit') { burst(sparks, e.at, 26, 4, null, 1, [0.7, 0.92, 1], 0.3, 2, { size: 0.03 }); ring(e.at, 0.1, 1.2, 220, 0x8fdcff, 0.5); flare(e.at, 0x8fdcff); }
+  const C = wandCol(e.by), cl = C.glow.clone().lerp(WHITE, 0.4), ca = [cl.r, cl.g, cl.b], ch = C.glow.getHex(), lh = C.light.getHex();
+  if (e.k === 'pulse_hit') { burst(sparks, e.at, 26, 4, null, 1, ca, 0.3, 2, { size: 0.03 }); ring(e.at, 0.1, 1.2, 220, ch, 0.5); flare(e.at, lh); }
   if (e.k === 'shock') { for (const id of e.objs || []) shocked.set(id, { t: now, end: null }); if (e.who === you) { shake = Math.max(shake, 0.25); flash('electrocuted'); } }
   if (e.k === 'shock_off') for (const id of e.objs || []) { const g = bones.get(id); if (g) g.visible = false; shocked.delete(id); }
   if (e.k === 'smoke') { burst(gore, e.at, 6, 0.7, [0, 1, 0], 0.7, [0.46, 0.46, 0.5], 1.6, -0.7, { size: 0.16, drag: 1.3 }); burst(sparks, e.at, 6, 2.5, null, 1, [0.75, 0.92, 1], 0.2, 2, { size: 0.025 }); }
-  if (e.k === 'fried') { for (const id of e.objs || []) shocked.set(id, { t: now, end: now + 450 }); burst(sparks, e.at, 44, 4.5, null, 1, [0.8, 0.95, 1], 0.4, 3, { size: 0.035 }); burst(gore, e.at, 26, 1, [0, 1, 0], 0.8, [0.4, 0.4, 0.44], 2.4, -0.6, { size: 0.22, drag: 1.2 }); flare(e.at, 0xbfe8ff); }
-  if (e.k === 'fizzle') { const at = mine && wand.visible ? tipW.toArray() : e.at; burst(sparks, at, 18, 1.6, null, 1, [0.75, 0.55, 1], 0.35, 4, { size: 0.02 }); burst(gore, at, 5, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.9, -0.5, { size: 0.08, drag: 1.5 }); if (mine) flash('it fizzled'); }
+  if (e.k === 'fried') { for (const id of e.objs || []) shocked.set(id, { t: now, end: now + 450 }); burst(sparks, e.at, 44, 4.5, null, 1, ca, 0.4, 3, { size: 0.035 }); burst(gore, e.at, 26, 1, [0, 1, 0], 0.8, [0.4, 0.4, 0.44], 2.4, -0.6, { size: 0.22, drag: 1.2 }); flare(e.at, lh); }
+  if (e.k === 'fizzle') { const at = mine && wand.visible ? tipW.toArray() : e.at; burst(sparks, at, 18, 1.6, null, 1, ca, 0.35, 4, { size: 0.02 }); burst(gore, at, 5, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.9, -0.5, { size: 0.08, drag: 1.5 }); if (mine) flash('it fizzled'); }
   if (e.k === 'erase_ready' && mine) flash('ready: let go');
-  if (e.k === 'erase_ball') ring(mine && wand.visible ? tipW.toArray() : e.at, 0.05, 0.6, 250, 0xb07cff, 0.7);
-  if (e.k === 'erased') { burst(sparks, e.at, 30, 2.5, null, 1, [0.85, 0.7, 1], 0.5, -0.5, { size: 0.04 }); ring(e.at, 1.4, 0.05, 260, 0xc9a6ff, 0.55); if (e.who === you) flash('erased'); }
-  if (e.k === 'erase_blast') { ring(e.at, 0.3, e.r || 3, 650, 0xd7c2ff, 0.55); ring(e.at, 0.2, (e.r || 3) * 0.6, 400, 0xffffff, 0.6); flare(e.at, 0xc9a6ff); const d = camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2])); if (d < 20) shake = Math.max(shake, 0.4 * (1 - d / 20)); }
-  if (e.k === 'car_back') ring(e.at, 0.2, 3, 500, 0xb07cff, 0.35);
+  if (e.k === 'erase_ball') ring(mine && wand.visible ? tipW.toArray() : e.at, 0.05, 0.6, 250, ch, 0.7);
+  if (e.k === 'erased') { burst(sparks, e.at, 30, 2.5, null, 1, ca, 0.5, -0.5, { size: 0.04 }); ring(e.at, 1.4, 0.05, 260, cl.getHex(), 0.55); if (e.who === you) flash('erased'); }
+  if (e.k === 'erase_blast') { ring(e.at, 0.3, e.r || 3, 650, cl.getHex(), 0.55); ring(e.at, 0.2, (e.r || 3) * 0.6, 400, 0xffffff, 0.6); flare(e.at, lh); const d = camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2])); if (d < 20) shake = Math.max(shake, 0.4 * (1 - d / 20)); }
+  if (e.k === 'car_back') ring(e.at, 0.2, 3, 500, 0xbfd8ff, 0.35);
+  // the grab took their guns (D-95's addition): each flies from their hands to yours
+  if (e.k === 'gun_steal') {
+    (e.kinds || []).forEach((kind, i) => { const m = lyingGun(kind); m.position.set(...e.from); scene.add(m); stolen.push({ m, t: now + i * 90, from: e.from, to: e.to }); });
+    if (e.who === you) flash('your guns were taken'); if (mine) flash(`took ${(e.kinds || []).join(' and ')}`);
+  }
 }
 // each frame: beams, glows, bones, rings, the lights, the thrown blades' sparks and hum
 const wandHand = new T.Vector3();
@@ -4743,12 +5578,19 @@ function drawWandFx(me, now) {
     showErase(eraseGlow(q.id), wandHand, q.wandWhat & 4 ? q.wandCharge : 0, now);
   }
   hideBeams(now); drawBones(now); drawRings(now);
+  for (let i = stolen.length - 1; i >= 0; i--) {
+    const g = stolen[i], f = Math.max(0, (now - g.t) / 380);
+    if (f >= 1) { scene.remove(g.m); stolen.splice(i, 1); continue; }
+    const e = f * f * (3 - 2 * f);
+    g.m.position.set(g.from[0] + (g.to[0] - g.from[0]) * e, g.from[1] + (g.to[1] - g.from[1]) * e + Math.sin(Math.PI * f) * 0.6, g.from[2] + (g.to[2] - g.from[2]) * e);
+    g.m.rotation.set(f * 9, f * 5, 0);
+  }
   // lights: the erasers' balls, then a flare
   let n = 0;
   for (const o of objs.values()) {
     if (!o.fxBall || !o.group.visible || n >= sabreLights.length - 1) continue;
     const L = sabreLights[n++];
-    L.position.copy(o.group.position); L.color.setHex(o.fxBall === 'eraser' ? 0xb07cff : 0x8fdcff);
+    L.position.copy(o.group.position); L.color.copy(o.fxGlow ? o.fxGlow.userData.light : WHITE);
     L.intensity = o.fxBall === 'eraser' ? 6 + Math.sin(now * 0.02) : 2; L.distance = o.fxBall === 'eraser' ? 12 : 5;
     if (o.fxGlow) o.fxGlow.scale.setScalar(o.fxGlow.userData.base * (1 + 0.12 * Math.sin(now * 0.025 + o.n)));
   }
@@ -4870,8 +5712,15 @@ let myTool = 0, deadT = 0, deadA = 0;
 // quarter second), the blade (1.2 m) growing out of the crystal over 0.12 s; lit, the wand
 // rises from its rest to point the blade at the spot 1.0 m ahead on your line of sight.
 let bladeExt = 0, tapUntil = 0, wasLit = false, bladeSpeed = 0, swishAt = 0;
-const WAND_REST_P = new T.Vector3(0.22, -0.2, -0.42), WAND_LIT_P = new T.Vector3(0.25, -0.25, -0.3);
-const WAND_REST_Q = new T.Quaternion().setFromEuler(new T.Euler(0.55, 0.15, 0));
+// each wand held its own way (D-95's addition, the owner: "the grav wand should be held higher and
+// more pointed outward, where as the sword should be lower and a little more pointed upward"):
+// where it rests and how it is turned; the sword's lit hand lower too (swing.rs's `HAND`)
+const WAND_REST = {
+  2: [new T.Vector3(0.23, -0.27, -0.4), new T.Quaternion().setFromEuler(new T.Euler(0.78, 0.15, 0))],
+  1: [new T.Vector3(0.19, -0.13, -0.45), new T.Quaternion().setFromEuler(new T.Euler(0.08, 0.06, 0))],
+  0: [new T.Vector3(0.22, -0.2, -0.42), new T.Quaternion().setFromEuler(new T.Euler(0.55, 0.15, 0))],
+};
+const WAND_LIT_P = new T.Vector3(0.25, -0.31, -0.3);
 // lit, the blade points at what you look at within reach (the ground too), else at the spot
 // 1 m ahead, eased, as the server points it
 const WAND_LIT_Q = new T.Quaternion(), litDir = new T.Vector3(), viewDir = new T.Vector3();
@@ -5155,8 +6004,9 @@ function render(dt) {
     }
     WAND_LIT_Q.setFromUnitVectors(tmpV.set(0, 0, -1), litDir);
   } else handNow.copy(WAND_LIT_P);
-  wand.position.lerpVectors(WAND_REST_P, handNow, bladeExt);
-  wand.quaternion.slerpQuaternions(WAND_REST_Q, WAND_LIT_Q, bladeExt);
+  const rest = WAND_REST[myTool] || WAND_REST[0];
+  wand.position.lerpVectors(rest[0], handNow, bladeExt);
+  wand.quaternion.slerpQuaternions(rest[1], WAND_LIT_Q, bladeExt);
   blade.scale.y = bladeGlow.scale.y = Math.max(bladeExt, 0.001);
   blade.position.z = bladeGlow.position.z = -(0.3 + 0.85 * bladeExt);
   // (the tests: each frame's look, your blade's tip as drawn, and as the server last told it)
@@ -5169,10 +6019,15 @@ function render(dt) {
   // (the sword thrown, your sword hand empty until it is back, D-95)
   wand.visible = !!hasWand && !(myTool === 2 && swordAway);
   // each wand its own tip and its own light along it (D-95)
-  wandParts.crystal.visible = !WAND_TINT[myTool];
+  wandParts.crystal.visible = !wandTips[myTool];
   for (const k in wandTips) wandTips[k].visible = +k === myTool;
-  if (WAND_TINT[myTool]) wandParts.line.material.color.setHex(WAND_TINT[myTool]); else if (lineColour) wandParts.line.material.color.copy(lineColour);
-  if (myTool === 1) { const r = 1 + 0.25 * Math.sin(performance.now() * 0.006); wandTips[1].children[1].scale.setScalar(r); }
+  if (lineColour) wandParts.line.material.color.copy(lineColour);
+  if (wandTips[myTool]) {
+    const S = wandCol(you), tip = wandTips[myTool];
+    tip.traverse((m) => { if (m.isMesh) m.material.color.copy(m.userData.halo ? S.glow : S.glow.clone().lerp(WHITE, S.dark ? 0 : 0.35)); });
+  }
+  // (the gravity wand's glow breathes, soft, where the sword's light is steady, D-95)
+  if (myTool === 1) { const b = 0.5 + 0.5 * Math.sin(performance.now() * 0.004); wandTips[1].children[1].scale.setScalar(1 + 0.3 * b); wandTips[1].children[2].scale.setScalar(1.6 + 0.8 * b); wandTips[1].children[2].material.opacity = 0.18 + 0.2 * b; }
   // the blade's sparks crackling off it (D-95: "a hum with sparks")
   if (myTool === 2 && bladeExt > 0.6 && wand.visible && Math.random() < 0.4) {
     blade.updateWorldMatrix(true, false);
@@ -5292,7 +6147,7 @@ function render(dt) {
   bladeGlow.material.opacity = 0.35 + 0.5 * bladeFlash; bladeFlash = Math.max(0, bladeFlash - dt * 5);
   const fxNow = performance.now();
   const erasing = myTool === 1 ? eraseNow() : 0;
-  tipLight.intensity = hasWand && wand.visible ? (me.tool === 2 ? 1.6 : 0.7 + 7 * Math.min(1, erasing / ERASE_READY) * (0.8 + 0.2 * Math.sin(fxNow / 40))) : 0;
+  tipLight.intensity = hasWand && wand.visible ? (me.tool === 2 ? 1.6 : (me.tool === 1 ? 0.5 + 0.35 * Math.sin(fxNow * 0.004) : 0.7) + 7 * Math.min(1, erasing / ERASE_READY) * (0.8 + 0.2 * Math.sin(fxNow / 40))) : 0;
   if (erasing > 8) tipLight.intensity *= Math.floor(fxNow / 60) % 2 ? 1.5 : 0.4;
 
   beamLine.visible = false;
@@ -5406,7 +6261,7 @@ function render(dt) {
       // the car lot's painted spots: E brings a fresh one into the bay
       if (lotAt) for (const b of lotAt.bays) if (Math.hypot(b.spot[0] - me.feet[0], b.spot[2] - me.feet[2]) < SPOT_REACH) text = `E · a fresh ${b.name} in this bay`;
       if (ride) text = 'E · ride shotgun';
-      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E get in, pick up, use · I inventory · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire (the gravity wand: a tap knocks over, held it grabs the point you look at, and electrocutes what lives; the wheel reels it) · right: hurl / down the sights (slow; A D lean out) / the sword: throw it (face it to catch it; E where it falls) / the gravity wand: hold 5 s to charge the eraser, let go to send it (too soon it fizzles; 10 s and it goes off in your hand); while the grab holds, a click flings · G put away (wand) · R reload (the shotgun: pump, or shells in; the rifle: work the bolt) · Shift+1 2 3 colour';
+      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E get in, pick up, use · I inventory · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire (the gravity wand: a tap knocks over, held it grabs the point you look at; what lives it holds a moment, then electrocutes; the wheel reels it) · right: hurl / down the sights (slow; A D lean out) / the sword: throw it (face it to catch it; E where it falls) / the gravity wand: hold 5 s to charge the eraser, let go to send it (too soon it fizzles; 10 s and it goes off in your hand); while the grab holds, a click flings · G put away (wand) · R reload (the shotgun: pump, or shells in; the rifle: work the bolt) · Shift+1 2 3 colour';
       hopTrainer(me, dt);
     } else if (me.mode === 1) {
       $('hop').hidden = true;
@@ -5432,7 +6287,8 @@ function render(dt) {
   }
   updateBattery(me);
   // a camera placed by a test, for pictures of things up close
-  if (camOverride) { camera.position.set(camOverride[0], camOverride[1], camOverride[2]); camera.lookAt(camOverride[3], camOverride[4], camOverride[5]); }
+  // (a viewer's camera, not the eye: no hands or tool in it)
+  if (camOverride) { camera.position.set(camOverride[0], camOverride[1], camOverride[2]); camera.lookAt(camOverride[3], camOverride[4], camOverride[5]); for (const c of camera.children) c.visible = false; }
   updateSound(me, dt);
   updateBubbles();
   updateParticles(dt);
@@ -5513,7 +6369,19 @@ window.__envelope = async (name, secs, arg) => {
   const top = Math.max(...rms), peaks = [];
   for (let i = 1; i < rms.length - 1; i++) if (rms[i] >= rms[i - 1] && rms[i] > rms[i + 1] && rms[i] > 0.3 * top && (!peaks.length || i * 5 - peaks[peaks.length - 1][0] > 40)) peaks.push([i * 5, rms[i] / top]);
   const loud = rms.map((v, i) => [i * 5, v]).filter((q) => q[1] > top * 0.01);
-  return { peaks: peaks.map(([t, v]) => [t - 20, Math.round(v * 100) / 100]), from: loud.length ? loud[0][0] - 20 : null, to: loud.length ? loud[loud.length - 1][0] - 20 : null, top: Math.round(top * 1000) / 1000 };
+  // (its strongest tone between 30 and 1,200 Hz, over its loudest half second, D-95)
+  let main = null;
+  if (arg && arg.tone) {
+    const at = Math.max(0, rms.indexOf(top) * win - SR * 0.25), n = Math.min(SR / 2, x.length - at);
+    let best = 0;
+    for (let f = 30; f <= 1200; f += 1) {
+      let re = 0, im = 0; const w = 2 * Math.PI * f / SR;
+      for (let i = 0; i < n; i += 2) { re += x[at + i] * Math.cos(w * i); im += x[at + i] * Math.sin(w * i); }
+      const m = re * re + im * im;
+      if (m > best) { best = m; main = f; }
+    }
+  }
+  return { peaks: peaks.map(([t, v]) => [t - 20, Math.round(v * 100) / 100]), from: loud.length ? loud[0][0] - 20 : null, to: loud.length ? loud[loud.length - 1][0] - 20 : null, top: Math.round(top * 1000) / 1000, main };
 };
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)

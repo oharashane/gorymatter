@@ -37,6 +37,7 @@ The record keeps the older jeeps as they are: "The v2 and v3 jeeps stay as they 
 - **Fixing.** The auto shop's repair bay makes a worn car new; its terminal builds a fresh one ([[world]]).
 - **Running zombies over.** The owner: "driving over/through a zombie should kill/gib it" [D-93]. "A zombie whose trunk or head a tyre bears down on harder than 250 N dies" [D-93]; faster than the gib speed it comes apart, and a panel strikes as the car's front does, so the dually's plow takes zombies apart.
 - **Over bodies.** The owner: "it seems weird that running over a leg, will send a dually truck rolling" [D-93]. "Zombies, their pieces and the dead are on a layer of their own, which no car's wheels stand on" [D-93]; "each tyre presses the flesh it overlaps instead, as flesh gives" [D-93], and "a Jolt vehicle's chassis and panels meet flesh as if five times heavier" [D-93]. Crates, barrels and the rest are met as before.
+- **Blood on it.** The owner: "the new blood/gore is fantastic, im even interested in more" [D-97]. "A drop of blood that meets one of a vehicle's parts as drawn stays there as a splat on that part, riding with it however it moves, until the vehicle is made fresh" [D-97]; a gib splashes its front and a crush the tyre that did it. And "a wheel that rolls through blood (the drops and smears on the floor, a pool) takes some up and lays its tread in red for a stretch after, less and less" [D-97].
 
 ## The dash
 
@@ -59,4 +60,4 @@ The owner: "you shouldn't be able to start from 2nd gear and above. maybe 2nd in
 
 {{vehicles}}
 
-{{decisions D-14 D-25 D-26 D-27 D-30 D-31 D-32 D-39 D-40 D-41 D-42 D-45 D-46 D-49 D-52 D-53 D-60 D-64 D-74 D-81 D-85 D-93 D-96}}
+{{decisions D-14 D-25 D-26 D-27 D-30 D-31 D-32 D-39 D-40 D-41 D-42 D-45 D-46 D-49 D-52 D-53 D-60 D-64 D-74 D-81 D-85 D-93 D-96 D-97}}

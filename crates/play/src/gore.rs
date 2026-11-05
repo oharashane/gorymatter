@@ -927,7 +927,7 @@ pub(crate) mod tests {
         let bodies_calm = g.world.body_count();
         for z in first + 1..first + 5 {
             let along = Vec3::new(8.0, 1.0, 3.0);
-            g.gib_zombie(z, along).expect("apart");
+            g.gib_zombie(z, along, None).expect("apart");
         }
         for z in first + 5..first + 9 {
             for part in [h::FOREARM_L, h::SHIN_R] {

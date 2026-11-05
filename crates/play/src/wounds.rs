@@ -622,25 +622,34 @@ impl Game {
     /// Each tick: the injured in the hospital's lobby healed; those whose time is up dead, the
     /// bitten turned. (A test hook, as `PLAY_START`: `PLAY_ZOMBIE_AT=x,z` sets a city zombie
     /// down there the first tick someone is on; `x,z,s`, not before the server's `s`th second, so
-    /// a page that takes a while to load is there for it, D-88.)
+    /// a page that takes a while to load is there for it, D-88; several, `;` between, all at the
+    /// first one's second, for D-97's pictures.)
     pub(crate) fn tend_wounds(&mut self) {
         let tick = self.tick;
         self.open_bites();
-        let hook = std::env::var("PLAY_ZOMBIE_AT").ok().map(|v| {
-            v.split(',')
-                .map(|x| x.trim().parse::<f32>().ok())
-                .collect::<Vec<_>>()
+        let hook: Option<Vec<Vec<Option<f32>>>> = std::env::var("PLAY_ZOMBIE_AT").ok().map(|v| {
+            v.split(';')
+                .map(|one| {
+                    one.split(',')
+                        .map(|x| x.trim().parse::<f32>().ok())
+                        .collect::<Vec<_>>()
+                })
+                .collect()
         });
         let due = hook
             .as_ref()
+            .and_then(|h| h.first())
             .and_then(|h| h.get(2).copied().flatten())
             .is_none_or(|s| tick as f32 * DT >= s);
         if !self.players.is_empty() && !self.zombie_hook && due {
             self.zombie_hook = true;
-            if let Some(at) = hook.and_then(|h| match (h.first(), h.get(1)) {
-                (Some(Some(x)), Some(Some(z))) => Some((*x, *z)),
-                _ => None,
-            }) {
+            for h in hook.unwrap_or_default() {
+                let Some(at) = (match (h.first(), h.get(1)) {
+                    (Some(Some(x)), Some(Some(z))) => Some((*x, *z)),
+                    _ => None,
+                }) else {
+                    continue;
+                };
                 let floor = self.floor_at(at.0, at.1, 2.5);
                 let _ = self.spawn_zombie_of(0, Vec3::new(at.0, floor, at.1), 0.0);
                 println!(

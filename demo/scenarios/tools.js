@@ -187,6 +187,26 @@ const zombie = (page) => page.evaluate(() => {
     const evs2 = await page.evaluate(() => window.__got.map((g) => g.e.k).filter((k) => k.startsWith('erase') || k === 'erased'));
     console.log('ERASE then', JSON.stringify(evs2), 'mode', await page.evaluate(() => window.__play.me().mode));
   }
+  if (what === 'held') {
+    // PLAY_START="-15,10": each wand held, in three colours (the one given, an orange, black):
+    // the sword at rest and lit, the gravity wand at rest, on a crate, charging the eraser 3 s,
+    // the connector and the contraption (D-95's addition)
+    for (const colour of ['#47c8ff', '#ff7a47', '#000000']) {
+      await page.evaluate((c) => { const el = document.getElementById('colour'); el.value = c; el.dispatchEvent(new Event('input')); }, colour);
+      await page.evaluate(() => { window.__play.setYaw(Math.PI); window.__play.look(-0.12); });
+      const tag = colour.slice(1);
+      await page.evaluate(() => window.__play.slot(2)); await sleep(1200); await shot(`${tag}-sword`);
+      await page.evaluate(() => window.__play.grab(true)); await sleep(900); await shot(`${tag}-sword-lit`);
+      await page.evaluate(() => window.__play.grab(false)); await sleep(500);
+      await page.evaluate(() => window.__play.slot(3)); await sleep(1200); await shot(`${tag}-grav`);
+      await page.evaluate(() => window.__play.aimCrate()); await sleep(300);
+      await down(page, 0); await sleep(1300); await shot(`${tag}-grav-held`); await up(page, 0); await sleep(600);
+      await page.evaluate(() => { window.__play.setYaw(Math.PI); window.__play.look(-0.12); });
+      await down(page, 2); await sleep(3000); await shot(`${tag}-grav-charge`); await up(page, 0); await up(page, 2); await sleep(800);
+      await page.evaluate(() => window.__play.slot(4)); await sleep(900); await shot(`${tag}-wand4`);
+      await page.evaluate(() => window.__play.slot(5)); await sleep(900); await shot(`${tag}-wand5`);
+    }
+  }
   fs.writeFileSync(path.join(outDir, `${what}-frames.json`), JSON.stringify(frames));
   console.log(`${what}: ${frames.length} frames`);
   if (sideBrowser) await sideBrowser.close();
