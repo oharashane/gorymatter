@@ -545,6 +545,8 @@ impl Gen {
                         co: 0.45,
                         ci: 0.8,
                         halo: Some(3.0),
+                        // (its glow's middle out of its pole, along its beam, D-102)
+                        hoff: (dir * 0.3).into(),
                         ..Lo::default()
                     },
                 );

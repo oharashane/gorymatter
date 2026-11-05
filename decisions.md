@@ -7197,6 +7197,183 @@ measured in its tests.
   a dead zombie gone to remains leaves the list and those after it move up. Play's tests on the
   merge: 326 passed, 84 ignored, none failed (1,108 s); the wiki's check 0 problems.
 
+## D-102 — What stands in the street or hangs on a wall moves and breaks; the rubble's blocks are free and heavy; a lamp's glow stands off the wall (2026-11-05)
+
+The owner: "lets look into make more things in the world destructible/physics/able, all
+lamps/posts, signs, everything sticking or protuding from a wall. some can be very heavy and
+tight, some can be loose and light, but i want to move toward extreme destructability. like the
+big blocks of debris in places already in the map, those should definitely be movable".
+
+- **What was fixed.** Since D-29 the town's lamp posts (170 with the highway's, the car lot's
+  and the outskirts', 138 lit, seed 1987), its fire barrels and the police car moved; everything
+  else the generator made was static. Now the generator marks what it makes as a thing
+  (`city::Thing`, `ThingMark`; marking draws none of the town's numbers and changes nothing
+  made, so the town's print is as it was), `take_props` lifts it out of the city as it lifts
+  the posts, and the game makes each a body (`crates/play/src/breakables.rs`). Counted for the
+  nine seeds the tests build (`things_in_the_town`):
+
+  | seed | floodlights | signals | booths | boards | tall signs | awnings | benches | pumps | trees | masts | roof boxes | blocks of rubble | in all |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | 1987 | 2 | 8 | 8 | 22 | 4 | 21 | 8 | 0 | 18 | 3 | 33 | 277 | 404 |
+  | 7 | 4 | 9 | 6 | 17 | 3 | 14 | 8 | 3 | 19 | 3 | 20 | 130 | 236 |
+  | 1 | 2 | 9 | 6 | 14 | 2 | 11 | 12 | 0 | 26 | 3 | 27 | 381 | 493 |
+  | 2 | 1 | 10 | 7 | 16 | 5 | 9 | 6 | 3 | 12 | 6 | 43 | 145 | 263 |
+  | 3 | 1 | 7 | 9 | 19 | 3 | 16 | 0 | 3 | 0 | 4 | 52 | 141 | 255 |
+  | 42 | 1 | 8 | 8 | 18 | 6 | 17 | 14 | 3 | 30 | 2 | 36 | 278 | 421 |
+  | 777 | 5 | 5 | 16 | 18 | 3 | 13 | 16 | 0 | 34 | 6 | 48 | 196 | 360 |
+  | 2024 | 0 | 11 | 8 | 15 | 1 | 10 | 10 | 0 | 22 | 1 | 22 | 328 | 428 |
+  | 2026 | 2 | 9 | 8 | 18 | 1 | 14 | 10 | 3 | 20 | 7 | 49 | 214 | 355 |
+
+  Floodlights are the parking lots' 9 m poles; signals the corners' poles with their amber lamp
+  (a signal whose pole stands in a building's corner, three of eleven on seed 1987, is left as
+  it was: made a thing it would be shoved out of the wall); boards the shops' sign boards with
+  their neon words, which go with them; tall signs the boxes standing out from a building's
+  front on a bracket. Seed 1987's city as the page gets it: 6,845 of the 7,703 parts made (the
+  lamp posts and barrels lifted too).
+- **How each is held.** A thing on the ground or a wall is welded to the world where it is held
+  (its foot, its back on the wall, an awning's edge at the wall) and its weld gives, as a lamp's
+  post's does (D-29), above a force or a torque averaged over three ticks; the rubble, the
+  benches and the roof boxes are free:
+
+  | kind | mass | its weld gives above |
+  |---|---|---|
+  | floodlight, signal | 250 kg, 120 kg | 30 kN or 40 kN·m (the lamp posts') |
+  | phone booth | 300 kg | 25 kN or 30 kN·m |
+  | pump | 350 kg | 20 kN or 20 kN·m |
+  | tree (a dead one, its trunk 36 cm across) | 600 kg/m³ as drawn (286 kg the first one) | 40 kN or 50 kN·m |
+  | tall sign | 250 kg | 8 kN or 6 kN·m |
+  | mast on a roof | 60 kg | 6 kN or 4 kN·m |
+  | board | 40 kg | 2 kN or 1.2 kN·m |
+  | awning | 30 kg | 1.5 kN or 0.8 kN·m |
+  | bench, roof box | 600 and 150 kg/m³ as drawn | free |
+  | block of rubble | 300 kg/m³ as drawn | free |
+
+  The rubble's 300 kg/m³ is a building's bulk (about a tonne for each square metre of a 3.2 m
+  floor), a broken piece of one with its rooms' air in it, not solid concrete (2,400); on seed
+  1987 its 277 blocks weigh from 188 kg to 24,676, the middle one 2,897 kg and nine in ten under
+  7,415.
+- **Made asleep, standing as they were.** Each is made after everything else (so every body
+  before it is made as it was, D-66, D-74, D-80), asleep, its collision a centimetre inside what
+  is drawn. Held, it passes through what it stood in or against when made (the wall, the
+  sidewalk, a building's corner, another thing held): the world's contact listener rejects those
+  pairs until its weld gives (`FleshContacts::keep_apart`). A new weld wakes its body, so it is
+  put back to sleep. The rubble was put down by the town's numbers into each other and the
+  ground (drawn, never felt), so the free things fall and settle once in a world of their own
+  with the town's solid parts near them and what already stands there, and start where they came
+  to rest (on seed 1987, 318 among 374 of the town's solids and 274 things standing; after the
+  600 ticks they are given, 104 of them still awake). Left alone 10 s in the town, none of the
+  404 moved more than 5 cm, woke or gave, and no lamp post went down
+  (`things_stand_where_they_were_put`).
+- **Measured.** A lamp's post (D-29's, unchanged) on a main street, a car sent square at it
+  from 12 m at each speed from 10 km/h in steps of 5 (`lamp_post_ladder`): the sedan held up to
+  30 km/h and snapped it from 35, the dually held to 20 and snapped it from 25; its lights went
+  out each time. A lit board (`what_a_sign_takes_to_come_off`), a pull growing 600 N a second:
+  out from the wall at its end it came off at 480 N, out at its middle at 1,980 N, straight down
+  at its middle at 1,620 N, dark each time; a pistol round at its end knocked it off, one at its
+  middle did not; a rifle round or a shotgun's shell at either did. An awning came off to a
+  pistol round at its edge and came down under you standing at its edge; a board knocked off
+  took the awning under it down with it. A block of rubble set across the way of a car on the
+  fishtail pad, the car held at its speed for 4 s (8 s at a walk):
+
+  | | the middle block, 2,897 kg | nine in ten lighter, 7,415 kg | the heaviest, 24,676 kg |
+  |---|---|---|---|
+  | sedan at 30 km/h | 0.94 m | 0.12 m | 0.01 m |
+  | sedan at 50 km/h | 2.09 m | 0.36 m | 0.05 m |
+  | dually at 30 km/h | 13.85 m | 1.45 m | 0.13 m |
+  | dually at 50 km/h | 16.80 m | 2.92 m | 0.33 m |
+  | the dually's plow pushing at 10 km/h, 8 s | 3.25 m | 0.15 m | 0.03 m |
+
+  The wand (D-62's hold; you 6 m off, a press at the middle of its near side, the view raised
+  0.4 rad a second for 1.5 s, held 3 s more, let go; `rubble_and_the_wand`): a block of 1,025 kg
+  was lifted whole, its middle 4.41 m; 1,553 kg, its edge 3.73 m up and rolled over, 3.66 m from
+  where it stood; the middle one, 2,897 kg, its edge 1.84 m up and rolled over, 1.37 m on; 4,360
+  kg, its edge 0.88 m up and onto its side, 1.62 m on; 7,415 kg did not move.
+- **Lamps go dark.** A thing's lights stay baked in the city until its weld gives; then they
+  are put out as a post's are (`dead_lights`, told to late joiners) by a `gave` event, which
+  the page takes out of its light channels (`unbake`), with sparks where it was lit and a clank
+  or a crack. On the page a thing's glowing boxes (a lamp, a signal's amber, a booth's band, a
+  tall sign's neon) are drawn lit on their channel until its lights go out, then dark; its halos
+  ride on it and go out with them; a board's words go with it, dead once it falls. The page's
+  room for halos on things that move is 640 a channel (it was 160).
+- **A lamp's glow at a wall** (D-94's "not yet"). A halo is a sprite the page tests at its
+  middle's depth; where its middle sat on a face the two depths fought and it popped in and out
+  as the view moved. Now no halo's middle is within 5 cm of a face it is over, the town's or
+  its own thing's (`no_glow_sits_at_a_face`, the nine seeds): on seed 1987 21 were before (18
+  shop boards' 3 cm from their boards, the burger place's sign 1 cm, EMERGENCY 4 cm, HOSPITAL 1
+  cm), 0 after on every seed. Each such glow's middle now stands a quarter metre out; the range's
+  floodlights' halos stood on their poles' axis, now out along their beams.
+- **What it costs** (measured with the hospital's two bollards among the things, 406 on seed 1987;
+  they were then left as they were, below). The server (play's `step_time`: the town's crowd, six
+  zombies and the spider, one player, 1,200 steps; the build before and this one in turns, three
+  runs each, two rounds, the machine shared, its load 20 to 42 on 12 cores): the CPU of all the
+  process's threads a step 7.12, 7.25, 7.29 and 6.88, 7.22, 6.89 ms before, 7.48, 7.63, 7.36 and
+  7.38, 7.18, 7.25 ms after; its wall time swung with the load, 5.76 to 20.67 ms before and 8.49
+  to 20.64 after. Bodies 5,261 → 5,201 (each part lifted was a static body), awake on average
+  1,053 before and after; objects 1,580 → 1,986; the city sent once 2,916 → 2,785 kB, the full
+  snapshot a player is sent on joining 51.1 → 63.3 kB, then what moved 149.2 → 156.9 kB/s. Much
+  of the rise was the rolling refresh, which sends every object's pose again every two seconds: a
+  thing asleep is no longer sent again (it has not moved past the snapshot's 2 mm since it was
+  last sent), and on the build merged with master what moved came to 150.8 kB/s against 156.9
+  without that (two runs each, the same both times). The page (headless Chromium on the RTX 3090,
+  1920×1080 at two pixels a point; before and after in turns, five runs each; the main thread's
+  CPU in each animation frame from Chrome's trace, the median of 3 s): the same draws in every
+  view (241 from the street, 252 the town from above; the boards' words are a draw each, as the
+  city's signs were), triangles 367,490 → 364,684 and 367,512 → 364,706. CPU a frame, the medians
+  of the five, as first built: from the street 6.60 → 8.00 ms, from above 6.71 → 7.88. Every thing
+  costs the frame its pose, its light, its batch and its matrices (taking the 277 blocks off the
+  page, with Chrome slowing the CPU three times, took 4.5 ms off a frame), so the page now lets a
+  thing with nothing lit on it rest once it has lain still a second: out of the scene, its batch
+  still drawing it where it lies, its light freshened every 24 frames, woken by a snapshot that
+  moves it or by being aimed at or held. Then: from the street 6.82 → 7.25 ms, from above 7.04 →
+  7.08. With Chrome slowing the CPU three times, two runs each in turns: from the street 24.51 and
+  25.54 ms before, 27.96 and 31.43 after; from above 27.09 and 30.55 before, 25.85 and 23.24 after
+  (the machine's load swung each run). Nothing measured on a kids' iMac.
+- **Smart zombies see them** as they see cars and crates (D-89: what moves, looked at live by
+  its bounds as each plan is made, costs a cell to go through, so a way round is taken unless it
+  is far longer): the rubble, the benches, the booths and pumps by their bounds; a floodlight's, a
+  signal's, a mast's pole and a tree's trunk by its foot while it stands, as a lamp's post is
+  (its bounds take in what it holds out over the street); what hangs on walls is over their heads.
+  Measured on the far floor (`rubble_street_measured`): a street 16 m between two walls, across
+  it the 20 blocks of seed 1987's thickest pile (those within 5 m of the block with most others
+  near it) as they lay in the town, you 5 m short of it, a city zombie 6 m beyond it coming at
+  you, each of D-89's two walks, 1.5 m either side of the middle and on it, 60 s:
+
+  | | took hold of you | in (mean) | died stuck | falls (a minute) |
+  |---|---|---|---|---|
+  | dumb, the pile static (as before) | 0 of 6 | | 4 (45.6 s) | 18 (3.57) |
+  | smart, the pile static | 5 of 6 | 31.7 s | 0 | 8 (2.19) |
+  | dumb, the pile moving (now) | 0 of 6 | | 5 (41.0 s) | 9 (2.04) |
+  | smart, the pile moving | 6 of 6 | 26.5 s | 0 | 4 (1.51) |
+
+  The smart ones went round it (none probed it); the dumb ones walked into it and fell or stuck.
+- **Tests** (play's `tests/breakables.rs`, `city::tests::things_in_the_town`,
+  `no_glow_sits_at_a_face`): what stands stays put; a car snaps a lamp's post and its lamp goes
+  dark (the dually at 30 km/h snapped one, a sedan at 10 did not); a board comes off to a pistol
+  round at its end and holds one at its middle, an awning to one at its edge; the sedan at 50 km/h
+  moves the middle block more than 0.3 m; the measures above (`lamp_post_ladder`, `rubble_moved`,
+  `rubble_and_the_wand`, `rubble_street_measured`, ignored). The connector's test picks the town's
+  crates by their colour, not by being wood (benches, trees and awnings are wood too).
+  `PLAY_BREAK_DEMO=lamp|sign|block` stages the frame strips (`train/runs/breakables/strip.sh`, not
+  kept). Play's tests on the merge with master: 329 passed, 86 ignored, none failed;
+  the wiki's 7 passed, 0 problems.
+- **For the owner to judge.** Driving through the town's furniture: lamp posts snap at 35 km/h
+  in a sedan and 25 in the dually; booths, pumps and trees are held harder (their
+  welds above; not driven at); whether the rubble feels very heavy and movable (the middle block
+  goes two metres to a sedan at 50 and fourteen to the dually at 30, the heaviest hardly moves;
+  the wand rolled a block of 4,360 kg onto its side and lifted one of 1,025 kg whole); shooting
+  signs and awnings down, and boards falling onto awnings; that a fallen sign's lamp goes dark
+  and its street with it. The rubble is lit now as things
+  that move are (by the lights at its middle), no longer baked into the town: it may read flatter.
+- **Not yet.** Still fixed: the hospital's two bollards (made things, they were a cost to go
+  through to a smart zombie where they had been walls on its map, D-89, and one set down in the
+  lobby came out past them later and got less far: out 36.1 s on, 11.80 m off at 60 s, where
+  `zombies_keep_out_of_the_hospital` asks for 15; left static, out 25.2 s on, 21.02 m off), the
+  three signals standing in buildings' corners, the burnt-out cars, the shops' insides (shelves,
+  counters, their crates: 153 boxes on seed 1987), the water tanks and the gas station's canopy,
+  the mech, the fences, containers, racks and sheds, and what the auto shop, the burger place, the
+  hospital and the range hang on their walls or stand on poles. A weld does not tire: rounds that
+  each hold do not add up.
+
 ## D-103 — The help on the pause screen; in the game only the frame rate, the connection, and your speed with the bunny-hop meter (2026-11-04)
 
 The owner: "lets move the help to the esc/pause page, and remove nearly all hud elements from in
