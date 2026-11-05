@@ -5880,3 +5880,14 @@ zombie or a thing set on its left wheels' line (the motorbike's own) or across i
   are weighed); the motorbike's narrow tyre often squeezes a crawler out from under it; a gib
   flings its pieces on ahead along the car's way, under it; standing zombies a car knocks down
   and stops short of are left alive (by the rule: no tyre on them).
+
+## D-99 — The mouse's side buttons do nothing; a back lands in the game (2026-11-04)
+
+The owner: "we need to disable the mouse3 mouse4 clicks (i think browser forward and back) , they
+interrupst the game and are too easily clicked". The page stops buttons 3 and 4 on the window
+before anything else hears them (mouse and pointer down and up, auxclick, click), so the browser
+neither goes back nor forward. A back that gets past that (a swipe, a key) lands on an entry of
+the page's own, pushed after the first click (browsers skip entries pushed with no click before
+them), and is pushed back at once. Checked in headless Chromium: buttons 3 and 4 on mouseup,
+mousedown and auxclick were prevented, button 0 not; history went 2 to 3 at the first click, and
+`history.back()` left the page loaded where it was.

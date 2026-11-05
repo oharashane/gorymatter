@@ -3208,6 +3208,21 @@ const CHARGE_TIME = 1500, BEAM_CHARGE = 400;
 function chargeNow() { if (chargeFrom === null) return 0; const k = (performance.now() - chargeFrom) / BEAM_CHARGE; return k < 1 ? k : 0; }
 function flingNow() { return chargeFrom === null ? 0 : Math.max(0, Math.min(1, (performance.now() - chargeFrom - BEAM_CHARGE) / CHARGE_TIME)); }
 document.addEventListener('contextmenu', (e) => e.preventDefault());
+// the mouse's side buttons (3: back, 4: forward) do nothing here: the browser's back and forward
+// on them left the game mid-play (the owner: "they interrupst the game and are too easily
+// clicked"). Stopped first, on the window, before anything else hears them. And a back that gets
+// past that (a swipe, a key) lands on a page of our own, pushed after the first click (a browser
+// skips entries pushed with no click before them), and is pushed back at once.
+for (const ev of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'auxclick', 'click']) {
+  window.addEventListener(ev, (e) => { if (e.button === 3 || e.button === 4) { e.preventDefault(); e.stopImmediatePropagation(); } }, { capture: true });
+}
+let backGuard = false;
+window.addEventListener('mousedown', () => {
+  if (backGuard) return;
+  backGuard = true;
+  try { history.pushState({ stay: 1 }, '', location.href); } catch (_) { /* no history here */ }
+}, { capture: true });
+window.addEventListener('popstate', () => { try { history.pushState({ stay: 1 }, '', location.href); } catch (_) { /* no history here */ } });
 // the wheel reels the beam's hold in and out
 document.addEventListener('wheel', (e) => { if (document.pointerLockElement === canvas) reel += e.deltaY < 0 ? 1 : -1; }, { passive: true });
 document.addEventListener('mousemove', (e) => {
