@@ -1608,6 +1608,12 @@ impl BeamBody {
         (self.spin() * self.ratio_of(gear)).abs() * 60.0 / std::f32::consts::TAU
     }
 
+    /// The revs its driven wheels turn the engine at through `gear`, rpm: negative while they
+    /// turn it backwards (rolling back in a forward gear), 0 in neutral.
+    pub fn revs_from_wheels(&self, gear: i32) -> f32 {
+        self.spin() * self.ratio_of(gear) * 60.0 / std::f32::consts::TAU
+    }
+
     /// The revs gear `gear` turns its engine at from its speed over the ground (its driven
     /// wheels rolling, not spinning), rpm.
     pub fn road_rpm(&self, gear: i32) -> f32 {

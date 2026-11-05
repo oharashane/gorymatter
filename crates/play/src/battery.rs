@@ -102,8 +102,11 @@ impl Battery {
 
     /// What the snapshot says of it (D-74, a byte as the dials are): its charge in percent,
     /// and 128 more while a post fills it.
+    /// Nothing left reads 0, and only then (D-96: flat, it does not start, and its gauge
+    /// blinks red); anything left reads 1 or more.
     pub(crate) fn byte(&self) -> u8 {
         let pct = (self.charge * 100.0).round().clamp(0.0, 100.0) as u8;
+        let pct = if self.charge > 0.0 { pct.max(1) } else { 0 };
         pct | if self.filling { 128 } else { 0 }
     }
 }
@@ -295,7 +298,7 @@ mod tests {
         for _ in 0..60 {
             g.step();
         }
-        g.enter_vehicle(0, slot).expect("in it");
+        g.enter_running(0, slot).expect("in it");
         for _ in 0..30 {
             g.step();
         }
@@ -761,5 +764,8 @@ mod tests {
         b.charge = 0.0;
         b.filling = false;
         assert_eq!(b.byte(), 0);
+        // (anything left is 1, so 0 is flat and only flat, D-96)
+        b.charge = 0.002;
+        assert_eq!(b.byte(), 1);
     }
 }

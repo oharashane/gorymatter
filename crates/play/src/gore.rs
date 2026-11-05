@@ -701,7 +701,7 @@ pub(crate) mod tests {
             .iter()
             .position(|v| v.model == "jeep")
             .expect("a jeep");
-        g.enter_vehicle(0, slot).expect("in the jeep");
+        g.enter_running(0, slot).expect("in the jeep");
         let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).expect("a chassis");
         let fwd = (r * Vec3::Z).with_y(0.0).normalize();
         g.spawn_zombie(c.with_y(0.0) + fwd * 4.5, 0.0)
@@ -1335,7 +1335,7 @@ pub(crate) mod tests {
         for _ in 0..30 {
             g.step();
         }
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         for _ in 0..10 {
             g.step();
         }
