@@ -267,7 +267,7 @@ impl Game {
 
     /// What player `k`'s page is told of the gun in hand: its kind and rounds (and how many it
     /// holds full, the world's, D-91), and the kinds carried.
-    fn gun_news(&self, k: usize) -> Value {
+    pub(crate) fn gun_news(&self, k: usize) -> Value {
         let p = &self.players[k];
         let carried: Vec<&str> = p
             .gun
@@ -492,6 +492,8 @@ impl Game {
         if struck {
             self.tally(Some(id), "hits", 1.0);
         }
+        // (behind a head shot, or the shotgun's pellets in flesh: the blood splatters on, D-97)
+        self.spatter_of(&hits, &on_players, spec.pellets);
         self.round_hits(&hits, id, gun.kind);
         self.rounds_on_players(&on_players, id, spec.push);
         self.tally_end();
@@ -890,6 +892,63 @@ impl Game {
         }
         let news = self.gun_news(k);
         self.event("gun", at, news);
+        true
+    }
+
+    /// The gravity wand's grab takes hold of player `j` (D-95's addition; the owner: "if you
+    /// grab a player or enemy with the grav wand you should take what they are holding: guns,
+    /// ammo, but not the players wand"): every gun they carry, rounds and all, goes to player
+    /// `k` as a gun found does (one of a kind they carry gives them its rounds), the wand in
+    /// `k`'s hand staying in it; `j` keeps their wand. The page sees the guns fly from `from`
+    /// to `k`'s hand. Whether anything was taken.
+    pub(crate) fn steal_guns(&mut self, k: usize, j: usize, from: Vec3) -> bool {
+        let v = &mut self.players[j];
+        let taken: Vec<Gun> = v
+            .gun
+            .take()
+            .into_iter()
+            .chain(v.arms.slung.drain(..))
+            .collect();
+        if taken.is_empty() {
+            return false;
+        }
+        v.arms.pump_at = 0;
+        v.arms.loading = false;
+        v.reload_at = 0;
+        let names: Vec<&str> = taken.iter().map(|g| g.kind.spec().name).collect();
+        let p = &mut self.players[k];
+        for found in taken {
+            if let Some(mine) = p
+                .gun
+                .iter_mut()
+                .chain(p.arms.slung.iter_mut())
+                .find(|g| g.kind == found.kind)
+            {
+                let chambered = u32::from(found.ready && found.kind.spec().cycle > 0);
+                mine.spare += found.mag + found.spare + chambered;
+            } else if p.gun.is_none() {
+                p.gun = Some(found);
+            } else {
+                p.arms.slung.push(found);
+            }
+        }
+        let to = p
+            .character
+            .and_then(|c| self.world.character(c).ok())
+            .map_or(from, |c| {
+                Vec3::from(c.position()) + Vec3::Y * (HEIGHT - 0.4)
+            });
+        let (by, who) = (self.players[k].id, self.players[j].id);
+        println!("play: player {by}'s wand took player {who}'s {names:?}");
+        self.event(
+            "gun_steal",
+            from,
+            json!({"by": by, "who": who, "kinds": names, "from": [from.x, from.y, from.z], "to": [to.x, to.y, to.z]}),
+        );
+        for x in [k, j] {
+            let news = self.gun_news(x);
+            self.event("gun", from, news);
+        }
         true
     }
 
