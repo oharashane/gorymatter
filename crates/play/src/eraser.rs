@@ -502,6 +502,8 @@ impl Game {
         );
         println!("play: a {model} was erased (slot {slot})");
         self.despawn_vehicle(slot);
+        // (its engine with it: back, it is made new, parked and off, D-96)
+        self.vehs[slot].ign = crate::ignition::Ignition::parked();
         self.gone.retain(|g| g.slot != slot);
         self.gone.push(Gone {
             slot,
@@ -668,6 +670,9 @@ mod tests {
         let piece_body = g.pieces[piece].parts[h::UPPER_ARM_L];
         let slot = place(&mut g, "sedan", floor + Vec3::new(0.0, 0.02, 17.0));
         let home = g.homes[slot].expect("the sedan's spot");
+        // (left running by someone, D-96: it comes back parked and off all the same)
+        g.vehs[slot].ign.run = crate::ignition::Run::On;
+        g.vehs[slot].ign.parked = false;
         put(&mut g, 1, floor + Vec3::new(-1.0, 0.0, 22.0));
         g.spawn_spider(floor + Vec3::new(0.0, 0.0, 27.0), std::f32::consts::PI)
             .expect("a spider");
@@ -725,11 +730,13 @@ mod tests {
             }
         }
         let (secs, at) = back.expect("the sedan came back");
+        let off = g.vehs[slot].ign.run == crate::ignition::Run::Off && g.vehs[slot].ign.parked;
         println!(
-            "ERASER the sedan back {secs:.1} s after it was erased, where it first stood ({:.1}, {:.1}): it stands at ({:.1}, {:.1})",
+            "ERASER the sedan back {secs:.1} s after it was erased, where it first stood ({:.1}, {:.1}): it stands at ({:.1}, {:.1}), parked and off {off}",
             home.0.x, home.0.z, at.x, at.z
         );
         assert!((at - home.0).with_y(0.0).length() < 1.5 && secs >= CARS_BACK - 0.01);
+        assert!(off, "it came back running (D-96)");
     }
 
     /// D-95: held 10 s it goes off in your hand: you and what is round you, erased.

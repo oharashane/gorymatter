@@ -206,7 +206,7 @@ fn a_driven_beam_jeep_lights_its_own_lamps() {
             .iter()
             .position(|b| b.model == model)
             .expect("a beam jeep");
-        g.enter_beam(0, c);
+        g.enter_beam_running(0, c);
         for _ in 0..10 {
             g.step();
         }

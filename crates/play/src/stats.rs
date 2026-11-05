@@ -1039,7 +1039,7 @@ mod tests {
         assert!(dead(&g, 2), "Cy was not bitten in 15 s");
         // the car, with Bo at its wheel
         let slot = g.vehs.iter().position(|v| v.model == "sedan").expect("one");
-        g.enter_vehicle(1, slot).expect("in the sedan");
+        g.enter_running(1, slot).expect("in the sedan");
         g.blow_up_vehicle(slot, None);
         // the barrel, between Ann and the unnamed
         let b = g.barrels[0].body;

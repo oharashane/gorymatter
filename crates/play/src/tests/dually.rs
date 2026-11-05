@@ -102,11 +102,16 @@ fn car_numbers() {
 /// both measured the same to the last digit after it; on, a car stands its first half second
 /// braked before it is driven, and the police car reached 100 km/h 0.17 s later (7.82 s), the
 /// sedan 0.02 s later (9.80 s), their tops and stops within 0.5%.
+///
+/// Measured again on b3067eb (before D-96): the sedan 10.00 s to 100 km/h, 153.8 km/h at the
+/// top, stopped from 100 km/h in 38.35 m and 2.78 s; the police car 7.87 s, 188.3 km/h, 38.86 m,
+/// 2.80 s. Since D-96 a car braked to a stop in a high gear lugs and stalls on the way, its idle
+/// pushing until it does: the stops below are this branch's, the rest as on b3067eb.
 #[test]
 fn the_cars_drive_as_they_did() {
     for (model, was) in [
-        ("sedan", [9.783334f32, 153.9481, 38.24233, 2.7833335]),
-        ("police", [7.6500006, 188.28134, 38.76123, 2.8000002]),
+        ("sedan", [10.000001f32, 153.80574, 38.83416, 2.9]),
+        ("police", [7.8666673, 188.27965, 39.29054, 2.9]),
     ] {
         let n = numbers(model);
         println!("NUMBERS {model}: {n:?}, was {was:?}");
@@ -159,7 +164,7 @@ fn in_the_dually(adjust: &dyn Fn(&mut VehicleFile)) -> (Game, usize, BodyId) {
     for _ in 0..30 {
         g.step();
     }
-    g.enter_vehicle(0, slot).expect("in it");
+    g.enter_running(0, slot).expect("in it");
     for _ in 0..30 {
         g.step();
     }

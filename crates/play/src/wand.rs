@@ -799,6 +799,106 @@ pub(crate) mod tests {
         assert!(flung > 5.0 && still);
     }
 
+    /// D-95's addition: the current runs only through what is still joined: a zombie's arm cut
+    /// off and lying beside it, and a leg the spider has lost, do not twitch and are not in the
+    /// skeleton's flash; a severed part held by the grab is a thing, with no current.
+    #[test]
+    fn the_current_shocks_only_what_is_joined() {
+        // a zombie with its left arm off, lying by it
+        let (mut g, floor) = world_of(1);
+        g.settings.set_for_test(crate::settings::K::ShockAfter, 0.0);
+        let z = zombie_before(&mut g, floor);
+        g.cut_zombie(z, h::UPPER_ARM_L).expect("an arm off");
+        let piece = g.pieces.len() - 1;
+        let arm = g.pieces[piece].parts[h::UPPER_ARM_L];
+        let arm_objs: Vec<usize> = (0..g.objs.len())
+            .filter(|&i| g.objs[i].alive && g.objs[i].body == Some(arm))
+            .collect();
+        for _ in 0..90 {
+            g.step();
+        }
+        let chest = State::read(&g.world, &g.zombies[z].body).pos[h::CHEST];
+        aim(&mut g, chest);
+        g.events.clear();
+        grab(&mut g);
+        let (mut objs, mut arm_fast, mut body_fast) = (Vec::new(), 0.0f32, 0.0f32);
+        for _ in 0..60 {
+            g.step();
+            for e in g.events.iter().filter(|e| e["k"] == "shock") {
+                objs = e["objs"].as_array().cloned().unwrap_or_default();
+            }
+            g.events.clear();
+            if let Ok(b) = g.world.body(arm) {
+                arm_fast = arm_fast.max(Vec3::from(b.angular_velocity()).length());
+            }
+            let s = State::read(&g.world, &g.zombies[z].body);
+            body_fast = body_fast.max(s.ang.iter().map(|a| a.length()).fold(0.0, f32::max));
+        }
+        let arm_flashed = objs
+            .iter()
+            .any(|o| arm_objs.contains(&(o.as_u64().unwrap_or(u64::MAX) as usize)));
+        g.players[0].input.grab = false;
+        for _ in 0..30 {
+            g.step();
+        }
+        // the severed arm held: a thing
+        let at = pose(&g.world, arm).expect("the arm").0;
+        aim(&mut g, at);
+        grab(&mut g);
+        let arm_held = g.players[0].held == Some(arm) && g.players[0].hand.shock.is_none();
+        // the spider with a leg off
+        let (mut g, floor) = world_of(1);
+        g.settings.set_for_test(crate::settings::K::ShockAfter, 0.0);
+        g.spawn_spider(floor + Vec3::new(0.0, 0.0, 9.0), std::f32::consts::PI)
+            .expect("a spider");
+        let i = g.spiders.len() - 1;
+        g.spiders[i].told = Some((Vec3::Z, 0.0));
+        for _ in 0..60 {
+            g.step();
+        }
+        // (its first leg off at the hip)
+        assert!(g.sever_leg(i, 0, 0, Vec3::X, None), "no leg came off");
+        let off: Vec<oxijolt::BodyId> = g.spiders[i]
+            .spider
+            .segments
+            .iter()
+            .copied()
+            .filter(|&b| g.spiders[i].spider.is_off(b))
+            .collect();
+        for _ in 0..120 {
+            g.step();
+        }
+        let torso = pose(&g.world, g.spiders[i].spider.torso).expect("it").0;
+        aim(&mut g, torso);
+        g.events.clear();
+        grab(&mut g);
+        let (mut leg_fast, mut legs_flashed) = (0.0f32, false);
+        let off_objs: Vec<usize> = (0..g.objs.len())
+            .filter(|&o| g.objs[o].alive && g.objs[o].body.is_some_and(|b| off.contains(&b)))
+            .collect();
+        for _ in 0..60 {
+            g.step();
+            for e in g.events.iter().filter(|e| e["k"] == "shock") {
+                legs_flashed |= e["objs"].as_array().is_some_and(|a| {
+                    a.iter()
+                        .any(|o| off_objs.contains(&(o.as_u64().unwrap_or(u64::MAX) as usize)))
+                });
+            }
+            g.events.clear();
+            for &b in &off {
+                if let Ok(bb) = g.world.body(b) {
+                    leg_fast = leg_fast.max(Vec3::from(bb.linear_velocity()).length());
+                }
+            }
+        }
+        println!(
+            "SHOCK only what is joined: a zombie with its arm off, in the current 1 s: its joined parts turned at most {body_fast:.1} rad/s, the arm lying by it {arm_fast:.2} rad/s, the arm in the skeleton's flash {arm_flashed}; the arm itself grabbed: held as a thing {arm_held}; the spider with a leg off ({} parts), the lost leg at most {leg_fast:.2} m/s, in the flash {legs_flashed}",
+            off.len()
+        );
+        assert!(!arm_flashed && !legs_flashed && arm_held);
+        assert!(arm_fast < 1.0 && body_fast > 5.0 && leg_fast < 0.5);
+    }
+
     /// D-95's addition: the grab takes another player's guns and their rounds as it takes hold
     /// (one of a kind you carry gives you its rounds), and leaves them their wand; you keep
     /// yours in your hand.
