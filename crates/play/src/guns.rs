@@ -569,6 +569,8 @@ impl Game {
             news["tos"] = Value::from(ends.iter().map(|e| Value::from(r(*e))).collect::<Vec<_>>());
         }
         self.event("shot", eye + look * 0.4, news);
+        // (a spider a round passed near backs off into the dark, D-100)
+        self.rounds_past_spiders(eye, &ends);
         // (counted, D-77: a hit is a shot that struck a zombie, a spider, a player or a target)
         let struck = holed
             || !on_players.is_empty()
@@ -579,6 +581,8 @@ impl Game {
         }
         // (behind a head shot, or the shotgun's pellets in flesh: the blood splatters on, D-97)
         self.spatter_of(&hits, &on_players, spec.pellets);
+        // (a rifle round or a pellet at a spider's red joint takes the leg off, D-100)
+        self.rounds_on_spider_joints(&hits, id, gun.kind);
         self.round_hits(&hits, id, gun.kind);
         self.rounds_on_players(&on_players, id, spec.push);
         self.tally_end();

@@ -353,9 +353,13 @@ fn settle(
     let mut solids = 0;
     // (the town's own: the places made last, the hospital, the charging posts and the range,
     // stand clear of everything that moves, and a world made without them is the one before
-    // them, D-66, D-74, D-80)
-    for p in &city.parts
-        [..city.parts.len() - city.range_parts - city.charger_parts - city.hospital_parts]
+    // them, D-66, D-74, D-80; but the alleys' walls, the very last, stand in a lot's open ground
+    // and are made at the first step, so what settles there settles against them, D-100)
+    let n = city.parts.len();
+    let town = n - city.alley_parts - city.range_parts - city.charger_parts - city.hospital_parts;
+    for p in city.parts[..town]
+        .iter()
+        .chain(&city.parts[n - city.alley_parts..])
     {
         let Some((shape, c, q)) = static_shape(p)? else {
             continue;

@@ -8,6 +8,7 @@
 use glam::{EulerRot, Quat, Vec3};
 use serde::Serialize;
 
+mod alleys;
 mod charger;
 mod grow;
 mod hospital;
@@ -16,6 +17,7 @@ mod places;
 mod range;
 mod surfaces;
 mod trucks;
+pub use alleys::AlleyMark;
 pub use charger::Charger;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use grow::{DOCK, Loose, Outskirts, grip};
@@ -457,6 +459,12 @@ pub struct City {
     /// generated.
     #[serde(skip)]
     pub things: Vec<ThingMark>,
+    /// The two dark alleys made for the spiders (D-100), and how many of `parts` are theirs (the
+    /// last of them, after the range's): the game makes their solids after everything else's.
+    #[serde(skip)]
+    pub alleys: Vec<AlleyMark>,
+    #[serde(skip)]
+    pub alley_parts: usize,
 }
 
 /// The pieces of the city one prop added: its parts, each channel's emissive triangles and
@@ -775,18 +783,21 @@ pub fn take_props(c: &mut City) -> Props {
         }
     }
     let town_parts = gone_parts.iter().take(c.town_parts).filter(|g| **g).count();
-    // (and those of the places made last, D-66, D-74, D-80: the hospital's, the charging
-    // posts', the range's, at the end in that order)
+    // (and those of the places made last, D-66, D-74, D-80, D-100: the hospital's, the charging
+    // posts', the range's, the alleys' walls, at the end in that order)
     let n = c.parts.len();
     let gone_in = |a: usize, b: usize| gone_parts[a..b].iter().filter(|g| **g).count();
-    let range0 = n - c.range_parts;
+    let alley0 = n - c.alley_parts;
+    let range0 = alley0 - c.range_parts;
     let charger0 = range0 - c.charger_parts;
     let hospital0 = charger0 - c.hospital_parts;
-    let (range_gone, charger_gone, hospital_gone) = (
-        gone_in(range0, n),
+    let (alley_gone, range_gone, charger_gone, hospital_gone) = (
+        gone_in(alley0, n),
+        gone_in(range0, alley0),
         gone_in(charger0, range0),
         gone_in(hospital0, charger0),
     );
+    c.alley_parts -= alley_gone;
     c.range_parts -= range_gone;
     c.charger_parts -= charger_gone;
     c.hospital_parts -= hospital_gone;
@@ -3091,6 +3102,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     let streets: Vec<f32> = (0..=N).map(|i| -half + ST / 2.0 + i as f32 * p).collect();
     g.c.streets = streets.clone();
     let mut hospital_ground = Vec::new();
+    let mut blocks = Vec::new();
 
     g.flat(
         -half - 50.0,
@@ -3106,6 +3118,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             let bx0 = -half + ST + bi as f32 * p;
             let bz0 = -half + ST + bj as f32 * p;
             let (bx1, bz1) = (bx0 + B, bz0 + B);
+            blocks.push([bx0, bz0, bx1, bz1]);
             g.sidewalk(bx0, bz0, bx1, bz1, SW);
             for side in ["-z", "+z", "-x", "+x"] {
                 let f = face_of(bx0, bz0, bx1, bz1, side);
@@ -3638,6 +3651,12 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         let before = g.c.parts.len();
         g.range();
         g.c.range_parts = g.c.parts.len() - before;
+    }
+    // two dark alleys for the spiders, after everything (D-100)
+    if places {
+        let before = g.c.parts.len();
+        g.alleys(&blocks, SW);
+        g.c.alley_parts = g.c.parts.len() - before;
     }
     g.c.rng_end = g.r.0;
     // whatever stands on nothing gets its underside, for the page draws the town one-sided

@@ -66,7 +66,7 @@ const STEP_COST: u32 = 60;
 /// A cell's cost to walk into (tenths): open, beside one shut or a step it cannot take, a cell
 /// further off (within `RING`): a route keeps 1 to 1.5 m off a wall where it can (a walker 0.75 m
 /// off a wall fell beside it three times, its arms swinging).
-const OPEN: u32 = 10;
+pub(crate) const OPEN: u32 = 10;
 const NEAR_WALL: [u32; 3] = [40, 25, 15];
 const RING: i32 = 3;
 /// Extra cost of a cell something loose stands in, and one remembered as where someone fell.
@@ -83,8 +83,8 @@ const LIVE_HIGH: f32 = 1.6;
 const FREE_START: f32 = 1.0;
 const FREE_GOAL: f32 = 1.5;
 /// A plan's window: about its start and goal, this much more (m), at most `WINDOW_MOST` m a side.
-const MARGIN: f32 = 24.0;
-const WINDOW_MOST: f32 = 160.0;
+pub(crate) const MARGIN: f32 = 24.0;
+pub(crate) const WINDOW_MOST: f32 = 160.0;
 /// Most cells the plans of one tick open between them (in the town, 24,000 opened for a goal no
 /// route reached took 5 ms; a plan opened 1,755 on average, in 358 µs), and the fewest a plan
 /// is begun with; plans a tick; cells of the grid looked at a tick (a tile with its ring is 484),
@@ -221,7 +221,14 @@ pub(crate) struct Nav {
     pub(crate) tiles_built: u32,
     column: Option<Shape>,
     search: Search,
+    /// How much room each cell has (a spider's fit, D-100): per tile, the cells (rings, at most
+    /// `ROOM_MOST`) to the nearest one it cannot walk to; worked out from the tile and those about
+    /// it once they are looked at.
+    rooms: Vec<Option<Box<[u8]>>>,
 }
+
+/// The most room a cell is given (cells: 3 m).
+pub(crate) const ROOM_MOST: u8 = 6;
 
 impl Default for Nav {
     fn default() -> Self {
@@ -234,6 +241,7 @@ impl Default for Nav {
             tiles_built: 0,
             column: None,
             search: Search::default(),
+            rooms: (0..TILES_X * TILES_Z).map(|_| None).collect(),
         }
     }
 }
@@ -286,7 +294,12 @@ fn look(world: &PhysicsWorld, column: &Shape, c: (i32, i32)) -> Option<f32> {
 impl Nav {
     /// A cell: its floor (m) and cost, 0 shut; `None` when its tile is not looked at yet (it is
     /// wanted, and looked at as this tick's cells allow).
-    fn get(&mut self, world: &PhysicsWorld, tick: u64, c: (i32, i32)) -> Option<(f32, u32)> {
+    pub(crate) fn get(
+        &mut self,
+        world: &PhysicsWorld,
+        tick: u64,
+        c: (i32, i32),
+    ) -> Option<(f32, u32)> {
         let Some((s, i)) = slot(c) else {
             return Some((0.0, 0));
         };
@@ -395,8 +408,81 @@ impl Nav {
         self.column = Some(column);
     }
 
+    /// How much room cell `c` has: the rings of cells about it (`ROOM_MOST` at most) to the nearest
+    /// one shut or a step it cannot take; `None` while a tile about it waits to be looked at (it
+    /// is wanted).
+    pub(crate) fn room(&mut self, world: &PhysicsWorld, tick: u64, c: (i32, i32)) -> Option<u8> {
+        let Some((s, i)) = slot(c) else {
+            return Some(0);
+        };
+        if self.rooms[s].is_none() {
+            self.work_room(world, tick, s)?;
+        }
+        self.rooms[s].as_ref().map(|r| r[i])
+    }
+
+    /// How much room cell `c` has, if it is worked out.
+    pub(crate) fn room_known(&self, c: (i32, i32)) -> Option<u8> {
+        let (s, i) = slot(c)?;
+        self.rooms[s].as_ref().map(|r| r[i])
+    }
+
+    /// Tile `s`'s room, once it and the tiles about it are looked at (those not yet are wanted).
+    fn work_room(&mut self, world: &PhysicsWorld, tick: u64, s: usize) -> Option<()> {
+        let (tx, tz) = (s as i32 % TILES_X, s as i32 / TILES_X);
+        let mut ready = true;
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                let (x, z) = (tx + dx, tz + dz);
+                if !(0..TILES_X).contains(&x) || !(0..TILES_Z).contains(&z) {
+                    continue;
+                }
+                let k = (z * TILES_X + x) as usize;
+                if self.tiles[k].is_none() {
+                    self.want(k);
+                    ready = false;
+                }
+            }
+        }
+        if !ready {
+            self.work(world, tick);
+            return None;
+        }
+        let (x0, z0) = ((tx - ORIGIN) * TILE, (tz - ORIGIN) * TILE);
+        let mut room = vec![0u8; (TILE * TILE) as usize].into_boxed_slice();
+        for iz in 0..TILE {
+            for ix in 0..TILE {
+                let c = (x0 + ix, z0 + iz);
+                let Some((f, cost)) = self.known(c) else {
+                    continue;
+                };
+                // (the map's cost says the rings out to `RING`; beyond, they are looked through)
+                let r = match cost {
+                    0 => 0,
+                    k if k > OPEN => NEAR_WALL
+                        .iter()
+                        .position(|&w| w == k)
+                        .map_or(1, |p| p as u8 + 1),
+                    _ => (RING + 1..=ROOM_MOST as i32)
+                        .find(|&r| {
+                            (-r..=r).any(|d| {
+                                [(d, -r), (d, r), (-r, d), (r, d)].iter().any(|&(dx, dz)| {
+                                    self.known((c.0 + dx, c.1 + dz))
+                                        .is_none_or(|(g, k)| k == 0 || (g - f).abs() > STEP)
+                                })
+                            })
+                        })
+                        .map_or(ROOM_MOST, |r| r as u8),
+                };
+                room[(iz * TILE + ix) as usize] = r;
+            }
+        }
+        self.rooms[s] = Some(room);
+        Some(())
+    }
+
     /// A cell, if its tile is looked at.
-    fn known(&self, c: (i32, i32)) -> Option<(f32, u32)> {
+    pub(crate) fn known(&self, c: (i32, i32)) -> Option<(f32, u32)> {
         let (s, i) = slot(c)?;
         let t = self.tiles[s].as_ref()?;
         Some((t.floor[i] as f32 / 100.0, t.cost[i] as u32))
@@ -518,7 +604,6 @@ pub(crate) struct Route {
     /// Waypoints, pulled straight; the last is the goal, or the nearest to it found.
     pub(crate) points: Vec<Vec3>,
     /// It reached its goal (not only the nearest cell found).
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) reached: bool,
     /// The first cell along it where something loose stands, and which things.
     pub(crate) through: Option<Vec3>,
@@ -537,6 +622,51 @@ pub(crate) struct Memory {
     pub(crate) until: u64,
 }
 
+/// Who a plan is for (D-100): what each cell costs it to walk into, and what a straight line may
+/// cross. A zombie (`Upright`) walks the map as it is; a spider (`prowl`) is wider and hates light.
+pub(crate) trait Fit {
+    /// What walking into cell `c` costs (the map's cost there, `cost`, open): `Some(None)` not for
+    /// it, `None` while a tile it needs waits.
+    fn enter(
+        &mut self,
+        nav: &mut Nav,
+        world: &PhysicsWorld,
+        tick: u64,
+        c: (i32, i32),
+        cost: u32,
+    ) -> Option<Option<u32>>;
+    /// Whether a straight line may pass open cell `c` (its ends' cells aside; `strict`: as a route
+    /// is pulled straight, else as the straight way is tried).
+    fn cross(&mut self, nav: &Nav, c: (i32, i32), cost: u32, strict: bool) -> bool;
+    /// A straight line from `a` to `b` is about to be looked along.
+    fn line(&mut self, _a: Vec3, _b: Vec3) {}
+    /// Whether a plan that meets a tile not looked at yet waits for it (else it plans round it
+    /// as shut for now, and the tile is wanted).
+    fn patient(&self) -> bool {
+        true
+    }
+}
+
+/// A zombie's fit: the map's costs, and a pulled route kept off the walls.
+pub(crate) struct Upright;
+
+impl Fit for Upright {
+    fn enter(
+        &mut self,
+        _: &mut Nav,
+        _: &PhysicsWorld,
+        _: u64,
+        _: (i32, i32),
+        cost: u32,
+    ) -> Option<Option<u32>> {
+        Some(Some(cost))
+    }
+
+    fn cross(&mut self, _: &Nav, _: (i32, i32), cost: u32, strict: bool) -> bool {
+        !strict || cost <= OPEN
+    }
+}
+
 /// Plans from `from` to `to` for a mind that remembers `memory`, with `things` loose in the
 /// window: `None` while tiles it needs wait for a later tick.
 #[allow(clippy::too_many_arguments)]
@@ -552,9 +682,41 @@ pub(crate) fn plan(
     most: u32,
     avoid: &[[f32; 4]],
 ) -> Option<Route> {
+    plan_for(
+        &mut Upright,
+        nav,
+        world,
+        tick,
+        from,
+        to,
+        things,
+        memory,
+        old,
+        most,
+        avoid,
+        MARGIN,
+    )
+}
+
+/// `plan` for whoever `fit` says, its window `margin` m about its start and goal.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn plan_for<F: Fit>(
+    fit: &mut F,
+    nav: &mut Nav,
+    world: &PhysicsWorld,
+    tick: u64,
+    from: Vec3,
+    to: Vec3,
+    things: &[Thing],
+    memory: &[Memory],
+    old: Option<&[Vec3]>,
+    most: u32,
+    avoid: &[[f32; 4]],
+    margin: f32,
+) -> Option<Route> {
     let (s, g) = (cell_of(from), cell_of(to));
-    let lo = from.min(to) - Vec3::splat(MARGIN);
-    let hi = from.max(to) + Vec3::splat(MARGIN);
+    let lo = from.min(to) - Vec3::splat(margin);
+    let hi = from.max(to) + Vec3::splat(margin);
     // (clipped about its start when far: it goes as far as the window toward the goal)
     let half = WINDOW_MOST / 2.0;
     let lo = lo.max(from - Vec3::splat(half));
@@ -604,7 +766,7 @@ pub(crate) fn plan(
         }
     }
     let goal_in = search.index(g);
-    let mut r = astar(nav, world, tick, &mut search, s, g, goal_in, most);
+    let mut r = astar(fit, nav, world, tick, &mut search, s, g, goal_in, most);
     // (the route it has kept while it is still clear and the new one is not much shorter: from
     // the middle of a wall the two ways round cost about the same, and a zombie that swapped
     // between them turned about, again and again, and fell)
@@ -624,7 +786,7 @@ pub(crate) fn plan(
             // (and none of its points where something loose stands or that it remembers: a
             // route through crates is cell by cell, each leg's ends its own points)
             let here = search.index(cell_of(*p));
-            if !clear_between(nav, &search, at, *p, true)
+            if !clear_between(fit, nav, &search, at, *p, true)
                 || here.is_some_and(|i| search.live[i] != 0 || search.mind[i] != 0)
             {
                 clear = false;
@@ -649,7 +811,15 @@ pub(crate) fn plan(
 
 /// The way along cells between two points is clear: each open and off the walls (`loose`: walls
 /// allowed), steps it can take, nothing loose, nothing remembered (the two ends' cells aside).
-fn clear_between(nav: &Nav, search: &Search, a: Vec3, b: Vec3, loose: bool) -> bool {
+fn clear_between<F: Fit>(
+    fit: &mut F,
+    nav: &Nav,
+    search: &Search,
+    a: Vec3,
+    b: Vec3,
+    loose: bool,
+) -> bool {
+    fit.line(a, b);
     let d = (b - a).with_y(0.0);
     let len = d.length();
     let n = (len / (CELL * 0.5)).ceil().max(1.0) as i32;
@@ -662,7 +832,7 @@ fn clear_between(nav: &Nav, search: &Search, a: Vec3, b: Vec3, loose: bool) -> b
         let Some((f, cost)) = nav.known(c) else {
             return false;
         };
-        if cost == 0 || (!loose && cost > OPEN && !ends) {
+        if cost == 0 || (!ends && !fit.cross(nav, c, cost, !loose)) {
             return false;
         }
         if last.is_some_and(|l| (l - f).abs() > STEP) {
@@ -679,7 +849,8 @@ fn clear_between(nav: &Nav, search: &Search, a: Vec3, b: Vec3, loose: bool) -> b
 }
 
 #[allow(clippy::too_many_arguments)]
-fn astar(
+fn astar<F: Fit>(
+    fit: &mut F,
     nav: &mut Nav,
     world: &PhysicsWorld,
     tick: u64,
@@ -713,7 +884,7 @@ fn astar(
     if !seen_all {
         return None;
     }
-    if goal_in.is_some() && clear_between(nav, sr, from, to, true) {
+    if goal_in.is_some() && clear_between(fit, nav, sr, from, to, true) {
         let floor = nav.known(g).map_or(0.0, |c| c.0);
         return Some(Route {
             points: vec![to.with_y(floor)],
@@ -770,7 +941,10 @@ fn astar(
                 continue;
             }
             let Some((fnext, cost)) = nav.get(world, tick, n) else {
-                return None;
+                if fit.patient() {
+                    return None;
+                }
+                continue;
             };
             if cost == 0 || (fnext - fc).abs() > STEP {
                 continue;
@@ -780,7 +954,8 @@ fn astar(
                 let mut ok = true;
                 for side in [(c.0 + dx, c.1), (c.0, c.1 + dz)] {
                     match nav.get(world, tick, side) {
-                        None => return None,
+                        None if fit.patient() => return None,
+                        None => ok = false,
                         Some((f, cs)) => {
                             if cs == 0 || (f - fc).abs() > STEP || (f - fnext).abs() > STEP {
                                 ok = false;
@@ -792,6 +967,12 @@ fn astar(
                     continue;
                 }
             }
+            let cost = match fit.enter(nav, world, tick, n, cost) {
+                None if fit.patient() => return None,
+                None => continue,
+                Some(None) => continue,
+                Some(Some(v)) => v,
+            };
             let mut step = cost + if sr.live[j] != 0 { LIVE } else { 0 } + sr.mind[j] as u32;
             if (fnext - fc).abs() > STEP_DEAR {
                 step += STEP_COST;
@@ -843,7 +1024,7 @@ fn astar(
             continue;
         }
         let hi = (a + PULL_MOST).min(cells.len() - 1);
-        let clear = |k: usize| clear_between(nav, sr, at(cells[a]), at(cells[k]), false);
+        let mut clear = |k: usize| clear_between(fit, nav, sr, at(cells[a]), at(cells[k]), false);
         let b = if clear(hi) {
             hi
         } else {
@@ -986,12 +1167,20 @@ impl Mind {
     /// or the next two, then `AHEAD` m further along. (Steered at each point in turn, a walker
     /// that passed 1.3 m wide of one turned back for it, looped, and walked into the wall.)
     fn follow(&mut self, at: Vec3) -> Vec3 {
-        let pts = &self.route.points;
-        let p = |i: usize| if i == 0 { self.route.start } else { pts[i - 1] };
+        follow(&self.route, &mut self.leg, at, AHEAD)
+    }
+}
+
+/// Where to aim along `route` from `at`: the nearest point of it on the leg `leg` or the next
+/// two (`leg` set to that leg), then `ahead` m further along.
+pub(crate) fn follow(route: &Route, leg: &mut usize, at: Vec3, ahead: f32) -> Vec3 {
+    {
+        let pts = &route.points;
+        let p = |i: usize| if i == 0 { route.start } else { pts[i - 1] };
         let legs = pts.len();
         let flat = at.with_y(0.0);
-        let mut best = (f32::MAX, self.leg.min(legs - 1), Vec3::ZERO);
-        for j in self.leg.min(legs - 1)..(self.leg + 3).min(legs) {
+        let mut best = (f32::MAX, (*leg).min(legs - 1), Vec3::ZERO);
+        for j in (*leg).min(legs - 1)..(*leg + 3).min(legs) {
             let (a, b) = (p(j).with_y(0.0), p(j + 1).with_y(0.0));
             let d = b - a;
             let t = if d.length_squared() > 1e-6 {
@@ -1005,8 +1194,8 @@ impl Mind {
                 best = (dist, j, q);
             }
         }
-        self.leg = best.1;
-        let (mut j, mut q, mut left) = (best.1, best.2, AHEAD);
+        *leg = best.1;
+        let (mut j, mut q, mut left) = (best.1, best.2, ahead);
         loop {
             let end = p(j + 1).with_y(0.0);
             let l = (end - q).length();
@@ -1067,8 +1256,9 @@ impl Game {
     /// players, the spider), a lamp's post by its foot (its arm hangs over the street); and the
     /// town's things that move and break (D-102) as the crates are, the rubble and the benches by
     /// their bounds, a floodlight's, a signal's, a mast's pole and a tree's trunk by its foot while
-    /// it stands (what hangs on walls is over their heads).
-    fn things_in(&self, lo: Vec3, hi: Vec3) -> Vec<Thing> {
+    /// it stands (what hangs on walls is over their heads). The spiders see the same, wider
+    /// (D-100).
+    pub(crate) fn things_in(&self, lo: Vec3, hi: Vec3) -> Vec<Thing> {
         let flesh: HashSet<BodyId> = self.flesh().into_iter().collect();
         let posts: HashSet<BodyId> = self.posts.iter().map(|p| p.body).collect();
         let feet: HashMap<BodyId, Vec3> = self

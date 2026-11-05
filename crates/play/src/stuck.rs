@@ -199,7 +199,8 @@ impl Game {
             }
             let maimed = !s.spider.legs_off().is_empty();
             let gap = nearest(at, &spots);
-            let trying = s.speed > 0.0 && gap > NEAR;
+            // (after someone, D-100: an idle spider going home or into the dark is not hunting)
+            let trying = s.hunting && s.speed > 0.0 && gap > NEAR;
             let mut c = self.watch.spiders[i].unwrap_or(Clock::new(at, tick, 0));
             if !trying || (at - c.at).with_y(0.0).length() > MOVE {
                 c = Clock::new(at, tick, 0);
