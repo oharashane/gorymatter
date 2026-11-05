@@ -1,0 +1,429 @@
+//! Run over (D-93; the owner, 2026-11-04: "driving over/through a zombie should kill/gib it.
+//! cars should still hit some debris/gibs, but i think it should have a slightly less effect,
+//! especially bodies, it seems weird that running over a leg, will send a dually truck
+//! rolling").
+//!
+//! - **A tyre on flesh.** Zombies, their pieces and the dead are on flesh's layer
+//!   (`vehicle::FLESH`), which no car's wheel stands on: Jolt's wheel stood on a cut leg as on
+//!   a rigid step, its suspension acting along the round part's slanted normal (stiffened by up
+//!   to ten times for the slant) and damping against the part's own speed. The dually at 30
+//!   km/h pressed a 10 kg leg with 102.8 kN from a front wheel that carried 10 to 15 kN on the
+//!   road, flung it at up to 32.9 m/s and rolled 8.5°; a beam car's wheel met a body as a step
+//!   it could not move. Instead each tyre presses the flesh it overlaps here, softly: as flesh
+//!   gives, `FLESH_GIVE` m under the tyre's share of its vehicle's weight, and never more than
+//!   that share: the vehicle is held up by it (its upward part), and the flesh is pushed out
+//!   from under it along its surface, no faster than clears the overlap in a tick, what it lies
+//!   on taking the rest.
+//! - **Felt less.** A vehicle meets flesh as if `1 / FLESH_SCALE` times heavier (`FleshContacts`
+//!   for Jolt's, `BeamBody::soft` for the beam cars).
+//! - **The tyre's weight kills.** A zombie whose trunk or head a tyre bears down on with more
+//!   than `CRUSH` N is crushed: dead, its head popped if it was the head. Faster than the gib
+//!   speed it comes apart, as before (D-21).
+
+use super::*;
+
+/// Flesh gives this far under a tyre's whole share of its vehicle's weight (m).
+pub(crate) const FLESH_GIVE: f32 = 0.06;
+/// A tyre bearing down on a zombie's trunk or head harder than this kills it (N), about the
+/// weight of 25 kg: at 500 N the motorbike, whose tyres carry least, rode over a crawler at 5 to
+/// 15 km/h pressing its trunk or head with 294 to 309 N and left it crawling.
+pub(crate) const CRUSH: f32 = 250.0;
+
+/// What the tyres pressed on flesh in the last tick.
+#[derive(Default)]
+pub(crate) struct Tyres {
+    /// Each press: the flesh's body, how hard the tyre bore down on it (N, the downward part
+    /// of its press), and the vehicle's driver.
+    pub loads: Vec<(BodyId, f32, Option<u32>)>,
+    shapes: HashMap<(u32, u32), Shape>,
+    /// The Jolt vehicles' slots and the beam cars with flesh within `VEHICLE_NEAR` m this
+    /// tick: only theirs are asked (most stand nowhere near any).
+    near_vehs: Vec<usize>,
+    near_beams: Vec<usize>,
+    /// Whether the contact listener's sides are empty (nothing near anything).
+    sides_clear: bool,
+}
+
+/// A vehicle is asked about flesh when one of flesh's bodies is this near its middle (m): the
+/// dually's tyres stand 3.5 m from its middle, a body's parts 1.6 m from the one asked by.
+const VEHICLE_NEAR: f32 = 8.0;
+
+/// The tyres' soft press is off with `ROADKILL_TYRE=0` (a comparison: the wheels pass through
+/// flesh and nothing pushes either way).
+fn tyres_off() -> bool {
+    std::env::var("ROADKILL_TYRE").is_ok_and(|v| v == "0")
+}
+
+/// One tyre this tick: whose (a Jolt vehicle's slot or a beam car's), which wheel, its pose
+/// (a cylinder along its local Y), radius and half width, its share of the weight (N), and
+/// the driver.
+struct Tyre {
+    jolt: Option<usize>,
+    beam: Option<usize>,
+    wheel: usize,
+    at: Vec3,
+    rot: Quat,
+    radius: f32,
+    half: f32,
+    share: f32,
+    driver: Option<u32>,
+}
+
+impl Game {
+    /// Every tyre's press on the flesh it overlaps, before the cars and the world step.
+    pub(crate) fn tyres_on_flesh(&mut self) {
+        self.tyres.loads.clear();
+        self.tyres.near_vehs.clear();
+        self.tyres.near_beams.clear();
+        // flesh's bodies, each by one part it still has: none is 3 m from another of its parts
+        let near: Vec<Vec3> = self
+            .zombies
+            .iter()
+            .map(|z| &z.body)
+            .chain(self.pieces.iter())
+            .chain(self.corpses.iter())
+            .filter_map(|b| {
+                let i = (0..b.parts.len()).find(|&i| !b.spec.parts[i].cut)?;
+                pose(&self.world, b.parts[i]).map(|q| q.0)
+            })
+            .collect();
+        let close = |at: Vec3, d: f32| near.iter().any(|p| p.distance_squared(at) < d * d);
+        for (slot, v) in self.vehs.iter().enumerate() {
+            if pose(&self.world, v.built.chassis).is_some_and(|(c, _)| close(c, VEHICLE_NEAR)) {
+                self.tyres.near_vehs.push(slot);
+            }
+        }
+        for (car, c) in self.beams.iter().enumerate() {
+            if close(c.body.frame().0, VEHICLE_NEAR) {
+                self.tyres.near_beams.push(car);
+            }
+        }
+        if tyres_off() {
+            return;
+        }
+        let g = 9.81;
+        let mut tyres = Vec::new();
+        for &slot in &self.tyres.near_vehs {
+            let v = &self.vehs[slot];
+            let n = match v.built.vehicle {
+                Ride::Car(id) => self.world.vehicle(id).map(|c| c.wheel_count()),
+                Ride::Bike(id) => self.world.vehicle(id).map(|c| c.wheel_count()),
+            }
+            .unwrap_or(0);
+            if n == 0 {
+                continue;
+            }
+            let share = self.struck_mass(v.built.chassis) * g / n as f32;
+            for i in 0..n {
+                let pose = match v.built.vehicle {
+                    Ride::Car(id) => self
+                        .world
+                        .vehicle(id)
+                        .ok()
+                        .and_then(|c| c.wheel_world_transform(i)),
+                    Ride::Bike(id) => self
+                        .world
+                        .vehicle(id)
+                        .ok()
+                        .and_then(|c| c.wheel_world_transform(i)),
+                };
+                let Some((p, q)) = pose else {
+                    continue;
+                };
+                tyres.push(Tyre {
+                    jolt: Some(slot),
+                    beam: None,
+                    wheel: i as usize,
+                    at: Vec3::from(p),
+                    rot: q.into(),
+                    radius: v.file.wheels.radius,
+                    half: v.file.wheels.width * 0.5,
+                    share,
+                    driver: v.driver,
+                });
+            }
+        }
+        for &car in &self.tyres.near_beams {
+            let c = &self.beams[car];
+            let n = c.body.wheels.len();
+            if n == 0 {
+                continue;
+            }
+            let share = c.body.mass() * g / n as f32;
+            for i in 0..n {
+                let (at, rot) = c.body.wheel_pose(i);
+                let w = &c.body.wheels[i];
+                tyres.push(Tyre {
+                    jolt: None,
+                    beam: Some(car),
+                    wheel: i,
+                    at,
+                    rot,
+                    radius: w.radius,
+                    half: w.width * 0.5,
+                    share,
+                    driver: c.driver,
+                });
+            }
+        }
+        let layers = [vehicle::FLESH];
+        for t in tyres {
+            if !(t.at.is_finite() && t.radius > 0.05 && t.half > 0.02) {
+                continue;
+            }
+            if !close(t.at, 3.0) {
+                continue;
+            }
+            let key = ((t.half * 1000.0) as u32, (t.radius * 1000.0) as u32);
+            if !self.tyres.shapes.contains_key(&key) {
+                let Ok(s) = Shape::new_cylinder(t.half, t.radius) else {
+                    continue;
+                };
+                self.tyres.shapes.insert(key, s);
+            }
+            let Some(shape) = self.tyres.shapes.get(&key) else {
+                continue;
+            };
+            let query = oxijolt::CollideShape::new(shape, v3(t.at), t.rot.into());
+            let filter = QueryFilter::new().object_layers(&layers);
+            let Ok(mut hits) = self.world.collide_shape(&query, &filter) else {
+                continue;
+            };
+            hits.retain(|h| h.penetration_depth > 0.0 && Vec3::from(h.normal).length() > 0.5);
+            hits.sort_by_key(|h| h.body);
+            for h in hits {
+                let n = Vec3::from(h.normal).normalize();
+                let at = Vec3::from(h.point_on_body);
+                let f = (t.share / FLESH_GIVE * h.penetration_depth).min(t.share);
+                // the vehicle, held up by the flesh under it (up only: pushed along the slant
+                // of a round part, a leg under the motorbike's tyre threw it over sideways)
+                let up = Vec3::Y * f * n.y.max(0.0) * DT;
+                if let Some(slot) = t.jolt {
+                    if let Ok(mut b) = self.world.body_mut(self.vehs[slot].built.chassis) {
+                        let _ = b.add_impulse_at_point(up.into(), v3(at));
+                    }
+                } else if let Some(car) = t.beam {
+                    self.beams[car].body.push_wheel(t.wheel, up);
+                }
+                // the flesh, pushed out from under it as fast as clears the overlap at most
+                let m = self
+                    .world
+                    .body(h.body)
+                    .ok()
+                    .and_then(|b| b.mass())
+                    .unwrap_or(1.0);
+                let push = (f * DT).min(m * h.penetration_depth / DT);
+                if let Ok(mut b) = self.world.body_mut(h.body) {
+                    let _ = b.add_impulse_at_point((-n * push).into(), v3(at));
+                }
+                self.tyres.loads.push((h.body, f * n.y.max(0.0), t.driver));
+            }
+        }
+    }
+
+    /// What the vehicles pressed on the moving bodies under them in the last tick (for the
+    /// measures, `tests/roadkill.rs`): each body,
+    /// how hard (N) and the driver. The tyres' soft press on flesh (downward), a Jolt wheel's
+    /// suspension on whatever else it stands on, and a beam car's wheels and points (its points'
+    /// downward push only). A body pressed in several places is listed once for each.
+    #[cfg(test)]
+    pub(crate) fn vehicle_loads(&self) -> Vec<(BodyId, f32, Option<u32>)> {
+        let mut out = self.tyres.loads.clone();
+        for v in &self.vehs {
+            let wheels = match v.built.vehicle {
+                Ride::Car(id) => self.world.vehicle(id).map(|c| c.wheels()),
+                Ride::Bike(id) => self.world.vehicle(id).map(|c| c.wheels()),
+            }
+            .unwrap_or_default();
+            for w in wheels {
+                if let Some(c) = w.contact {
+                    if w.suspension_lambda > 0.0 {
+                        out.push((c.body, w.suspension_lambda / DT, v.driver));
+                    }
+                }
+            }
+        }
+        for c in &self.beams {
+            for (b, imp) in c.body.wheels_pressed() {
+                out.push((b, imp.length() / DT, c.driver));
+            }
+            for (b, imp) in c.body.pushed() {
+                if imp.y < 0.0 {
+                    out.push((b, -imp.y / DT, c.driver));
+                }
+            }
+        }
+        out
+    }
+}
+
+impl Game {
+    /// Zombies a tyre bore down on in the last tick, trunk or head, harder than `CRUSH`: dead,
+    /// the head popped if it was the head, counted to the driver as a car's kill.
+    pub(crate) fn crushed(&mut self) {
+        const TRUNK: [usize; 4] = [h::PELVIS, h::ABDOMEN, h::CHEST, h::HEAD];
+        let mut crushed = Vec::new();
+        for (z, zb) in self.zombies.iter().enumerate() {
+            if zb.gibbed || zb.brain.is_none() {
+                continue;
+            }
+            let mut best: Option<(usize, f32, Option<u32>)> = None;
+            for &(b, n, by) in &self.tyres.loads {
+                if n <= CRUSH || best.is_some_and(|x| n <= x.1) {
+                    continue;
+                }
+                if let Some(&p) = TRUNK
+                    .iter()
+                    .find(|&&p| zb.body.parts[p] == b && !zb.body.spec.parts[p].cut)
+                {
+                    best = Some((p, n, by));
+                }
+            }
+            if let Some(b) = best {
+                crushed.push((z, b));
+            }
+        }
+        for (z, (part, n, by)) in crushed {
+            let Some((at, _)) = pose(&self.world, self.zombies[z].body.parts[part]) else {
+                continue;
+            };
+            let was = self.zombie_alive(z);
+            println!(
+                "play: a zombie was crushed under a tyre, its {} ({n:.0} N)",
+                h::PARTS[part].name
+            );
+            if part == h::HEAD {
+                let e = self.cut_news(&self.zombies[z].body, part, at, Vec3::NEG_Y, by);
+                self.event("cut", at, e);
+                if let Err(e) = self.cut_zombie(z, part) {
+                    eprintln!("play: a head crushed: {e}");
+                }
+            } else {
+                if let Ok(mut r) = self.world.ragdoll_mut(self.zombies[z].body.id) {
+                    r.stop_motors();
+                }
+                self.zombies[z].brain = None;
+                let floor = self.floor_under(at);
+                let mut e = json!({"part": h::PARTS[part].name, "floor": floor});
+                if let Some(by) = by {
+                    e["by"] = json!(by);
+                }
+                self.event("crush", at, e);
+            }
+            self.tally_zombie(z, was, "zombies_car", by);
+        }
+    }
+}
+
+/// A Jolt vehicle's chassis and panels meet flesh with `FLESH_SCALE` of their inverse mass
+/// and inertia, as if five times heavier (Jolt's contact settings, set by `FleshContacts`),
+/// and a beam car's points the same (`BeamBody::soft`): a corpse or a leg under a car's belly
+/// or against its plow is shoved aside, and the car feels it less.
+pub(crate) const FLESH_SCALE: f32 = 0.2;
+
+/// The bodies `FleshContacts` tells apart this step: every Jolt vehicle's chassis and panels
+/// still on it, and all flesh (zombies, their pieces, the dead).
+#[derive(Default)]
+struct Sides {
+    vehicles: HashSet<BodyId>,
+    flesh: HashSet<BodyId>,
+}
+
+/// The world's contact listener (D-93): a vehicle against flesh scaled by `FLESH_SCALE` on
+/// the vehicle's side. Its sets are written between steps (`Game::flesh_sides`), so what it
+/// decides depends only on the contact and data fixed for the step.
+#[derive(Default)]
+pub(crate) struct FleshContacts {
+    sides: std::sync::RwLock<Sides>,
+}
+
+/// The scale is off with `ROADKILL_HULL=0` (a comparison).
+fn hull_off() -> bool {
+    std::env::var("ROADKILL_HULL").is_ok_and(|v| v == "0")
+}
+
+impl FleshContacts {
+    fn scale(&self, m: &oxijolt::ContactManifold, s: &mut oxijolt::ContactSettings) {
+        let Ok(sides) = self.sides.read() else {
+            return;
+        };
+        let (a, b) = (m.pair.body1, m.pair.body2);
+        if sides.vehicles.contains(&a) && sides.flesh.contains(&b) {
+            let _ = s.set_inverse_mass_scale1(FLESH_SCALE);
+            let _ = s.set_inverse_inertia_scale1(FLESH_SCALE);
+        } else if sides.vehicles.contains(&b) && sides.flesh.contains(&a) {
+            let _ = s.set_inverse_mass_scale2(FLESH_SCALE);
+            let _ = s.set_inverse_inertia_scale2(FLESH_SCALE);
+        }
+    }
+}
+
+impl oxijolt::ContactListener for FleshContacts {
+    fn contact_added(&self, m: &oxijolt::ContactManifold, s: &mut oxijolt::ContactSettings) {
+        self.scale(m, s);
+    }
+
+    fn contact_persisted(&self, m: &oxijolt::ContactManifold, s: &mut oxijolt::ContactSettings) {
+        self.scale(m, s);
+    }
+}
+
+impl Game {
+    /// The vehicles' bodies and the flesh for the contact listener, before the step.
+    pub(crate) fn flesh_sides(&mut self) {
+        if hull_off() {
+            return;
+        }
+        // (nothing near anything: the sides emptied once)
+        if self.tyres.near_vehs.is_empty() && self.tyres.near_beams.is_empty() {
+            if !self.tyres.sides_clear {
+                for c in &mut self.beams {
+                    c.body.soft.clear();
+                }
+                if let Ok(mut s) = self.flesh_contacts.sides.write() {
+                    s.vehicles.clear();
+                    s.flesh.clear();
+                }
+                self.tyres.sides_clear = true;
+            }
+            return;
+        }
+        self.tyres.sides_clear = false;
+        let vehicles: HashSet<BodyId> = self
+            .tyres
+            .near_vehs
+            .iter()
+            .map(|&slot| &self.vehs[slot])
+            .flat_map(|v| {
+                std::iter::once(v.built.chassis).chain(
+                    v.built
+                        .panels
+                        .iter()
+                        .filter(|p| p.weld.is_some())
+                        .map(|p| p.body),
+                )
+            })
+            .collect();
+        let flesh: HashSet<BodyId> = self
+            .zombies
+            .iter()
+            .map(|z| &z.body)
+            .chain(self.pieces.iter())
+            .chain(self.corpses.iter())
+            .flat_map(|b| b.parts.iter().copied())
+            .collect();
+        // (and the beam cars' points meet it as theirs do, D-71, scaled the same way)
+        for (car, c) in self.beams.iter_mut().enumerate() {
+            if self.tyres.near_beams.contains(&car) {
+                c.body.soft = flesh.clone();
+                c.body.soft_scale = FLESH_SCALE;
+            } else {
+                c.body.soft.clear();
+            }
+        }
+        if let Ok(mut s) = self.flesh_contacts.sides.write() {
+            s.vehicles = vehicles;
+            s.flesh = flesh;
+        }
+    }
+}

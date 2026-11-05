@@ -536,6 +536,27 @@ pub fn settings_for_with(
     sweep_legs: bool,
     ankle_cone: f32,
 ) -> RagdollSettings {
+    settings_layered(spec, strength, sweep_legs, ankle_cone, None)
+}
+
+/// `settings_for` with every part on object layer `layer`, which must be in the world it is
+/// made in (D-93: the game's flesh, which its cars' wheels do not stand on).
+pub fn settings_on_layer(
+    spec: &Spec,
+    strength: f32,
+    sweep_legs: bool,
+    layer: ObjectLayer,
+) -> RagdollSettings {
+    settings_layered(spec, strength, sweep_legs, ANKLE_CONE, Some(layer))
+}
+
+fn settings_layered(
+    spec: &Spec,
+    strength: f32,
+    sweep_legs: bool,
+    ankle_cone: f32,
+    layer: Option<ObjectLayer>,
+) -> RagdollSettings {
     let shapes = shapes(spec);
     let parts: Vec<RagdollPart<'_>> = (0..PART_COUNT)
         .map(|i| {
@@ -555,6 +576,10 @@ pub fn settings_for_with(
                 } else {
                     MotionQuality::Discrete
                 });
+            let body = match layer {
+                Some(l) => body.object_layer(l),
+                None => body,
+            };
             RagdollPart {
                 shape: &shapes[i],
                 body,

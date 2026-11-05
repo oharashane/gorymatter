@@ -351,12 +351,16 @@ fn the_riders_feet_hold_the_bike_up() {
 #[test]
 fn a_gear_changes_only_off_the_gas() {
     // the owner: "you need to be off the gas at least to change gears, or you get a crunch
-    // sound and no gear change. rpm doesn't have to be low, but at least off of the W key".
-    // In each car with a gearbox by hand, the Jolt cars, a beam car and the motorbike: a
-    // paddle up with W held grinds and the gear stays; let go of W, it goes in.
+    // sound and no gear change. rpm doesn't have to be low, but at least off of the W key"
+    // (D-85), and "the gear crunch i can't hear, and it should have a bigger effect, maybe drop
+    // into neutral, if you miss gears?" (D-93). In each car with a gearbox by hand, the Jolt
+    // cars, a beam car and the motorbike: a paddle up with W held grinds and drops it into
+    // neutral, where it stays with W held, a second paddle on the gas grinding again; let go of
+    // W, a paddle up puts it in the gear above the one it fell out of.
     for model in ["sedan", "jeep4", "motorbike"] {
         let mut r = fishtail::Rig::new(model);
         let gear = |r: &fishtail::Rig| r.gear();
+        let count = |r: &fishtail::Rig, k: &str| r.g.events.iter().filter(|e| e["k"] == k).count();
         // (in first, rolling)
         for _ in 0..60 {
             r.g.players[0].input.f = 1.0;
@@ -368,20 +372,35 @@ fn a_gear_changes_only_off_the_gas() {
         r.g.players[0].input.ups += 1;
         r.g.step();
         let held = gear(&r);
-        let grinds = r.g.events.iter().filter(|e| e["k"] == "grind").count();
-        let shifts = r.g.events.iter().filter(|e| e["k"] == "shift").count();
+        let (grinds, shifts) = (count(&r, "grind"), count(&r, "shift"));
+        // (W still held half a second, then a paddle up on the gas again)
+        for _ in 0..30 {
+            r.g.step();
+        }
+        let still = gear(&r);
+        r.g.events.clear();
+        r.g.players[0].input.ups += 1;
+        r.g.step();
+        let again = (gear(&r), count(&r, "grind"));
         r.g.events.clear();
         r.g.players[0].input.f = 0.0;
         r.g.players[0].input.ups += 1;
         r.g.step();
         let off = gear(&r);
-        let shifts_off = r.g.events.iter().filter(|e| e["k"] == "shift").count();
+        let shifts_off = count(&r, "shift");
         println!(
-            "SHIFT {model}: in {first}; up on the gas: {held} ({grinds} grind, {shifts} shift); up off it: {off} ({shifts_off} shift)"
+            "SHIFT {model}: in {first}; up on the gas: {held} ({grinds} grind, {shifts} shift); W held 0.5 s: {still}; up on the gas again: {} ({} grind); up off it: {off} ({shifts_off} shift)",
+            again.0, again.1
         );
-        assert_eq!(held, first, "{model}: no gear on the gas");
-        assert_eq!((grinds, shifts), (1, 0), "{model}: a grind");
-        assert_eq!(off, first + 1, "{model}: off the gas it goes in");
+        assert_eq!(held, 0, "{model}: a missed gear drops it into neutral");
+        assert_eq!((grinds, shifts), (1, 0), "{model}: a grind, not a shift");
+        assert_eq!(still, 0, "{model}: it stays in neutral on the gas");
+        assert_eq!(again, (0, 1), "{model}: on the gas again, it grinds again");
+        assert_eq!(
+            off,
+            first + 1,
+            "{model}: off the gas, the gear above the one it fell out of"
+        );
         assert_eq!(shifts_off, 1, "{model}: a shift");
     }
 }
