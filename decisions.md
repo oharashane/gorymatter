@@ -6281,6 +6281,55 @@ zombie or a thing set on its left wheels' line (the motorbike's own) or across i
   flings its pieces on ahead along the car's way, under it; standing zombies a car knocks down
   and stops short of are left alive (by the rule: no tyre on them).
 
+**Addition, 2026-11-05: zombies did not start lying longer; the measure started one inside a
+parked car.** D-92's addition found the plain 16_15 walker down 37% of the time on master, a
+fall lying 35.0 s on average; the owner has called zombies that keep tumbling over "pointless"
+(D-87). Bisected along master's merges from ff66826 with play's `mix_measured` (the plain 16_15
+walker, three towns, 18 approaches):
+
+| commit | falls a minute | s down a fall | down | took hold of you |
+|---|---|---|---|---|
+| ff66826 (D-87) | 0.88 | 11.5 | 17% | 13 |
+| f190080 (after D-88's gore, D-90, D-91 and D-84's injured run) | 0.88 | 11.5 | 17% | 13 |
+| b3067eb (D-93) | 0.64 | 35.6 | 38% | 13 |
+| 9df12ed (master, after D-94, D-92, D-89, D-95 to D-97) | 0.64 | 35.6 | 38% | 13 |
+
+- **Traced to one place.** Every approach but those at 1.5 m across the street came out as
+  before. There, 30 m up, the harness made the zombie inside a parked sedan in every town (its
+  pelvis 0.5 m from the car's middle, 1.0 m up). Before D-93 it trod in place in the car all
+  minute and was counted as walking; since D-93 the car meets flesh as if five times heavier,
+  the zombie falls onto it within 2 s and is down there 48 to 59 s of the minute. With D-93's
+  contact scale off (`ROADKILL_HULL=0`) on master it got up there (down 21 to 25 s), and with no
+  contact listener the same numbers; with the ragdoll on the moving layer instead of flesh's, no
+  better (25.5 s a fall). Made 4 m back and walking into the same sedan from outside, the scale
+  made no difference to getting up (nine approaches each: 2.63 falls a minute and 10.0 s a fall
+  with it, 2.62 and 11.7 without). So nothing in the game gets up more slowly: D-93 turned a
+  zombie stuck in a car from treading to lying, and only the harness ever made one there.
+- **The fix is the measure's.** `mix_measured` now makes each zombie where a standing body fits
+  (`clear_start`: a capsule 1.8 m tall and 0.35 m round, 5 cm up, overlapping nothing), moving it
+  up the street half a metre at a time, as the game makes risers only where nothing stands. Two
+  places move, 3 m each in every town: 1.5 m across, and the middle line, where the zombie had
+  started against the same sedan's flank. Both commits measured the same way (six towns, 36
+  approaches a walk):
+
+  | walk | commit | falls a minute | s down a fall | down | took hold of you |
+  |---|---|---|---|---|---|
+  | 16_15 | ff66826 (D-87) | 1.53 | 11.5 | 29% | 28 |
+  | | 9df12ed (master) | 1.13 | 15.6 | 29% | 28 |
+  | 104_02 | ff66826 (D-87) | 1.02 | 14.2 | 24% | 22 |
+  | | 9df12ed (master) | 0.63 | 10.6 | 11% | 25 |
+
+  Master is down no more of the time than D-87's commit on 16_15 and less on 104_02, falling less
+  often on both, within D-87's bar (1.52 a minute, 32%). The runners on the 1.75 rung's run
+  (`run-city-zombie-s175-kerb`), measured the same way: on 16_15 2.77 m/s, 1.28 falls a minute,
+  down 30%, 31 took hold; on 104_02 2.52 m/s, 0.98, 17%, 28.
+- **What the old harness counted.** D-87's numbers, and every `mix_measured` number in D-87,
+  D-89 and D-92 (its addition's "the walker itself is past D-87's 32% down" among them), counted
+  the zombie in the car: until D-93 as walking in place, after it as lying. The 1.5 m zombie,
+  now made behind the sedan, walks into it and falls there, as any plain zombie meets a parked
+  car in its way (D-89's smart ones go round).
+- **Tests**: play's 314 passed, 82 ignored, none failed; the wiki's check 0 problems.
+
 ## D-94 — The town drawn one-sided: no two faces in one place, an underside on whatever stands on nothing (2026-11-04)
 
 The owner, from playing: "there are some visual artificats on the roof of bldgs, and the
