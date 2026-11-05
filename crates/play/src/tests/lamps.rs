@@ -165,13 +165,15 @@ fn every_car_has_its_lamps_and_its_spots_at_them() {
                 offs_s.join(", ")
             }
         );
-        if heads.is_empty() || tails == 0 {
+        // (the 18-wheeler's trailer, D-112: tail and marker lamps, no headlamps to light)
+        let trailer = model == "trailer";
+        if (heads.is_empty() && !trailer) || tails == 0 {
             wrong.push(format!("{model}: lamps missing"));
         }
         if !lit {
             wrong.push(format!("{model}: its lamps not lit while it is driven"));
         }
-        if offs.is_empty() || offs.iter().any(|&d| d >= 0.1) {
+        if !trailer && (offs.is_empty() || offs.iter().any(|&d| d >= 0.1)) {
             wrong.push(format!("{model}: a spot off its headlamps, or none"));
         }
     }
@@ -186,6 +188,8 @@ fn every_car_has_its_lamps_and_its_spots_at_them() {
         "motorbike",
         "dually",
         "cyber",
+        "semi",
+        "trailer",
         "muscle",
         "trackcar",
     ] {

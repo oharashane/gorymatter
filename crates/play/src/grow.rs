@@ -386,9 +386,10 @@ mod tests {
     }
 
     #[test]
-    fn nothing_but_the_jeep_starts_in_the_outskirts() {
+    fn nothing_but_the_jeep_and_the_rig_start_in_the_outskirts() {
         // where the zombies, the spider, the vehicles, the crates and the cars stand at the
-        // start: all in the town, but for the jeep at the trailhead
+        // start: all in the town, but for the jeep at the trailhead and the 18-wheeler in the
+        // freight yard (D-112)
         let g = Game::new(1987, &repo_root()).expect("a game");
         let half = g.city.half + 1.0;
         let out = |p: Vec3| p.x.abs() > half || p.z.abs() > half;
@@ -459,7 +460,7 @@ mod tests {
         );
         assert!(!zombies.iter().any(|p| out(*p)) && !spiders.iter().any(|p| out(*p)));
         let outside: Vec<&str> = vehicles.iter().filter(|v| out(v.1)).map(|v| v.0).collect();
-        assert_eq!(outside, ["jeep"]);
+        assert_eq!(outside, ["jeep", "semi", "trailer"]);
     }
 
     #[test]

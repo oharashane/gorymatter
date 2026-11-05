@@ -8610,3 +8610,145 @@ either.
   crash, so the load reaches the floor some other way (not found). Its lamps come off and its nose
   crushes instead. The other cars keep Jolt's tyres; whether every car's tyres should share their
   grip is the owner's.
+
+## D-112 — The 18-wheeler: a tractor and its 53 ft trailer in the freight yard, coupled by a joint; ten gears, 35 tonnes; it swings, folds on the hand brake, rolls in a fast bend and tears off in a hard crash (2026-11-05)
+
+The owner: "18 wheeler, by the warehouse (real two piece, tractor pulling the trailer, very very
+heavy, more gears, try to be somewhat realistic)". Two vehicles of the game's own kind, with
+generic names: `vehicles/semi.toml`, the tractor, and `vehicles/trailer.toml`, the trailer, each
+a Jolt wheeled vehicle with panels, held together by play's `crates/play/src/semi.rs`. They stand
+parked in the freight yard (D-54), along the truck court's south fence by the warehouse, off,
+hitched, both hand brakes on.
+
+- **The tractor**: a long-nose conventional, 7,559 kg, on three axles: a steer axle and a tandem
+  of two driven axles on duals, ten wheels. A big diesel, 1,400 N·m in its file (2,520 as the game
+  drives every engine, D-75) red-lined at 2,100 rpm, all its torque from 1,000 to 1,400 rpm; ten
+  gears, 12.65 down to an overdrive of 0.74, a final drive of 4.6: 7 km/h at the red line in
+  first, 121 in tenth. Shifted as every car is (the paddles, off the gas, D-85) and started as
+  every car is (D-96: pulling away needs a low gear). Governed at 105 km/h. Its dash reads the
+  gear to 10. A deep diesel on the page, low and slow, with a jake brake's bark off the gas in
+  gear.
+- **The trailer**: a 53 ft (16.15 m) box van, 27,660 kg loaded (6,800 empty, 20,400 of freight
+  low on its floor), on a tandem of two axles with duals at its tail, eight wheels; no engine
+  (`drive = "none"`). All up 35,219 kg. The owner said "very very heavy", and the brief offered
+  36 tonnes or near 40: this is the American kind of rig (a long nose, a 53 ft van), and near
+  the American limit of 80,000 lb (36,287 kg) on five axles; 40 tonnes is Europe's, for a cab-over
+  and a 13.6 m trailer.
+- **The coupling**: a swing-twist joint from the tractor's fifth wheel to the trailer's kingpin:
+  it turns freely 100° either way about the tractor's up (to its stop, past where the trailer's
+  front meets the cab's back), pitches 14° and rolls 4°. It lets go when the force it carried,
+  averaged over 0.1 s, passes 3,000 kN, as a panel's weld is judged (D-22); it is not hitched again
+  by hand. E does not take the trailer.
+- **The brakes**: the trailer's air brakes are the driver's pedal (S), not the tractor's engine
+  braking (D-26, D-47 give that to Jolt as the tractor's own brakes; a truck's engine brake holds
+  its drive axles only). Its spring brakes set with the rig stopped and the hand brake on, with
+  the tractor parked and nobody in it, or with the trailer torn off. Pulled rolling, the hand brake
+  sets the tractor's spring brakes only, 20,000 N·m a wheel on its drive axles, enough to lock
+  them loaded: they lock, the trailer rolls on and pushes the tractor's tail round. That is the
+  jackknife.
+
+What it took, each found by measuring:
+
+- **The format**, every addition off by default so the files before it build and drive as they
+  did (gmat's `the_files_wheels_are_as_before_tandems` compares every file's wheels with the old
+  layout): `tandem`, `front_dual` and `offset` on `[wheels]`, `drive = "none"` (Jolt needs a
+  differential, so the rear pair has one that is never put in gear), `[wheels] sliding`,
+  `[chassis] drag` and `[engine] governor`. `vehicles/README.md` has them.
+- **Jolt's damping held the rig to 47 km/h.** Jolt takes 0.05 of a body's speed off every second
+  by default, every car's chassis and panels included; on 35 tonnes at 47 km/h that is as much
+  as the diesel pulls in eighth: over the 5 s to 45 s the rig's momentum grew at 451 N on average
+  while its tyres pushed 23,250 N. `drag` sets it per file: the tractor 0.015 (the air on its cab),
+  the trailer 0.0025 (its tyres, in the cab's lee); every other file keeps 0.05.
+- **Jolt's locked tyres never slide sideways.** Jolt limits a tyre's push along and across each
+  by its own friction, so a locked wheel holds sideways as hard as a rolling one: with the hand
+  brake pulled at 50 and 70 km/h in turns the trailer folded at most 21.4° in six tries (and no
+  more with the spring brakes on the drive axles strengthened). `sliding = true` (the tractor's and
+  the trailer's) gives Jolt a tyre callback, added to gorymatter's vendored oxijolt
+  (`set_sliding_tyres`): past the longitudinal friction curve's end (a slip of 0.2) its grip blends
+  to its sliding friction, shared along and across as its slide is (along by the slip, across by
+  its slip angle's tangent), fully by a slip of 0.6. Below that it is Jolt's own.
+- **Its anti-roll bars**: at 30,000 N/m the coupled rig pumped itself off the ground standing.
+  On the tractor, under the diesel's torque pulling away, the bars kicked it from side to side a
+  tick at a time (`kick_trace`, W held 30 s from a standstill, a kick its spin changing by more
+  than 0.4 rad/s in a tick): 1,211 kicks at 10,000, the driver thrown from his seat; 321 at
+  6,000; none at 3,000. The tractor's are 3,000, the trailer's 5,000. The
+  tractor's rear fenders are drawn only: as panels, 3.5 cm under the trailer's floor, they met
+  it whenever the tractor squatted.
+- **Engine braking past the red line**, for every car: it acted when the engine's own revs passed
+  the red line; now when the road turns it past (D-47's case). Pulling away in first, 58 to 1,
+  the diesel flared past its red line on the slipping clutch and that put on every brake it has:
+  it juddered at 0 to 3.5 km/h. The cars before it, measured again with master merged (D-109's
+  `small_car_numbers`, D-110's `fastcars_table` and `fastcars_launches`), and again with the old
+  rule to tell what moved: the sedan, wagon, hatch, mini, tuk tuk, motorbike, police car and cyber
+  truck the same to the digit; the muscle car, whose tyres spin, 0 to 60 mph in 8.75 s and 0 to
+  100 km/h in 9.05 (D-110: 8.78 and 9.08), its top 189.9 km/h (190.6), its launches as they were;
+  the track car's launches at full throttle with a fifth of its lock swung it 37.2 and 62.3
+  degrees (41.3 and 60.9), the others reaching 110 to 119 km/h at 4 s (109 to 119). With the old
+  rule every one of these is D-110's to the digit.
+- **The governor**: the tractor alone in tenth held its red line at 112 km/h until it blew
+  (D-49's seven seconds); governed at 105 it holds 103.4 km/h.
+- **For pictures**, `PLAY_SEMI_DEMO` (`jackknife`, `tbone`, `gone`) at `PLAY_SEMI_DEMO_AT` s.
+
+Measured in play's `tests/semi.rs`, each on a floor of its own 3 km long with the town's
+friction (the tractor and trailer made there, coupled), driven by the test's own driver who
+shifts up off the gas when the road turns the engine at 1,900 rpm:
+
+| | rig | tractor alone | dually | sedan |
+|---|---|---|---|---|
+| 0 to 60 km/h, W held | 21.0 s | 6.0 s | 5.8 s | 4.3 s |
+| the fastest (W held to the floor's end or 110 s) | 102.4 km/h (0.1 gained in its last 10 s) | 103.4 (governed) | 107.7 | 152.7 |
+| from 50 km/h, S held | 25.2 m in 3.65 s | 17.5 m in 2.48 s | 11.9 m in 1.70 s | 11.6 m in 1.55 s |
+| full lock at 6 km/h: its middle's circle across | 19.9 m (the trailer's tail 12.7 m) | 16.9 m | 14.7 m | 10.4 m |
+
+- **A lane change at 60 km/h** (the wheel one way 1.2 s, the other 1.2 s, then straight): at a
+  wheel of 0.15 the tractor's middle moved 5.48 m across at most and the trailer's tail 5.27 m,
+  the trailer turning 6.4° against the tractor at most; at 0.3, 11.76 m, 11.02 m and 12.1°.
+  Upright both times.
+- **Braking hard in a turn** (50 and 70 km/h, the wheel at 0.1, 0.2 and 0.3, held 5 s): with S
+  the trailer folded past 45° in none of six (19.7° at most) and none rolled; with the hand brake
+  in six of six, each to the joint's stop (100.2° to 100.7°), none rolled.
+- **A steady turn** (6 s at a held speed): at a wheel of 0.3 it held at 50 km/h (the turn's pull
+  0.47 g) and rolled over at 60 (0.60 g before it went) and at 70; at 0.6 it held at 40 and 50
+  km/h, the trailer leaning 11.2° and 16.8°, and rolled at 60 and 70.
+- **A sedan at 50 km/h into the parked trailer's side**: the trailer moved 4 mm and turned 0.04°;
+  the sedan stopped dead under it, its middle 0.24 m past the trailer's middle line, none of its
+  36 pieces torn off; the joint carried 183 kN at most and held.
+- **Into a wall**: at 15 km/h the joint carried 1,193 kN at most and held, the driver kept his
+  seat; at 30 km/h 2,447 kN, held, the driver thrown; at 50 km/h 3,843 kN and the trailer tore
+  off.
+- **The step** (`semi_step_cost`, 600 steps of the town, one run each, the machine's load average
+  about 17 on 12 cores): 4.79 ms without the rig, 5.04 with it parked, 4.87 with it driven.
+- **The page** (two views of the yard where it stands): 121 draw calls and 338,694 triangles with
+  the rig, 121 and 337,398 with it taken away before the page came.
+
+- **Tests** that assert: the rig stands hitched on all eighteen wheels (the trailer's floor 1.312
+  m up, the kingpin within 0.1 mm of the fifth wheel); the hand brake at 50 km/h in a turn folds
+  it (100.2°) and S does not (12.4°); into a wall at 15 km/h it stays hitched (1,193 kN) and at
+  50 tears off (3,843 kN); every older file's wheels where they were, and the
+  sliding tyre's limits (rolling Jolt's own, locked 99.9 along and 5.0 across of 100 sliding
+  straight, 50.0 and 86.6 sliding at 60°), both gmat's. The measures, ignored:
+  `semi_pace`, `semi_turning`, `semi_lane_change`, `semi_jackknife`, `semi_rollover`,
+  `semi_t_boned`, `semi_wall`, `semi_step_cost`; traces `rig_trace`, `pace_trace`, `kick_trace`,
+  `momentum_trace`.
+- **Tests the rig moved**: the outskirts test now expects the rig in the freight yard; the lamps
+  test, every car's headlamps and their spots on the page but the trailer's (it has tail and
+  marker lamps only); and D-101's drive-off. Where a zombie breaks in moves with any change to
+  the town's bodies (D-101 says so): with the rig's, the first place to break was place 0, at
+  18.67 s, and driving off the car ran its zombie over; last seen 3.0 m from the car, it died. It
+  let go of the window 0.5 s after the gas and bit nobody, and a zombie dead in the drive-off now
+  counts as shaken off as one left 5 m behind does. (With master merged, D-109's and D-110's cars
+  made at the first step, it is place 2 again: broken at 27.10 s, the car 54.0 m from it 6 s on.)
+- **Play's tests**: 348 passed, 126 ignored, none failed (1,044 s); the wiki's 7 passed, its check
+  0 problems. Gmat's `the_files_drive_as_they_did` and `…_on_six_wheels_code` failed as they did
+  before this (the sedan's numbers the same, 34.949196 for 35.30079). With master merged (D-109,
+  D-110, the D-96 and D-106 additions): play's 363 passed, 138 ignored, none failed (1,579 s);
+  gmat's 39 passed, those two among them; the wiki's 7 passed, its check 0 problems. Of the tests
+  that hang on the order bodies are made, only D-101's drive-off moved (above); the rig's own
+  tests read as before, to the digit.
+- **For the owner to judge by driving it**: pulling away and working up through ten gears; how
+  slow it is loaded and how quick alone; the trailer swinging behind in a turn and a lane change;
+  the hand brake's jackknife; how readily it rolls in a fast bend; the diesel's sound and the jake
+  brake; the view from the high cab over the long nose.
+- **Not yet**: hitching a trailer by backing under it; a second rig in the lot; the air brakes'
+  lag; the trailer's front axle has no spring brakes (the format puts a hand brake on the rear
+  wheels only).

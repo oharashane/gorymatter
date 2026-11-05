@@ -300,6 +300,12 @@ pub struct Chassis {
     /// centre of mass is put at `centre_of_mass` from the chassis's centre. None by default.
     #[serde(default)]
     pub hull: Option<Vec<[f32; 2]>>,
+    /// How the air and the road hold it back: the linear damping of the chassis and its panels,
+    /// per second (Jolt takes `c × dt` of their speed off each step). None keeps Jolt's 0.05,
+    /// as every car before the 18-wheeler (D-112) has it: on 35 tonnes that is 23 kN at 47 km/h,
+    /// more than the diesel pulls.
+    #[serde(default)]
+    pub drag: Option<f32>,
 }
 
 /// The middle of a side view's outline (`Chassis::hull`), `[along, up]`: where a body of that
@@ -385,6 +391,20 @@ pub struct Wheels {
     /// sprung and driven as the rear ones are.
     #[serde(default)]
     pub dual: f32,
+    /// A second rear axle this far behind the first, m (0, the default, for none): a truck's
+    /// tandem (D-112). Jolt's wheels 6 and 7 (left, right), and with `dual` its outer pair 8
+    /// and 9, sprung, braked, gripping and driven as the first rear axle's.
+    #[serde(default)]
+    pub tandem: f32,
+    /// Dual wheels on the front axle too (D-112: a trailer's first axle; it does not steer),
+    /// `dual` out from the inner pair: Jolt's wheels after all the rear ones, left then right.
+    #[serde(default)]
+    pub front_dual: bool,
+    /// The axles moved along the vehicle, m (0, the default: the front axle `wheelbase` / 2
+    /// ahead of the chassis's centre and the rear as far behind): a tractor's frame runs on
+    /// past its drive axles, a trailer's axles are at its tail (D-112).
+    #[serde(default)]
+    pub offset: f32,
     /// The wheels at the front (D-109): 2, the default, or 1, a three-wheeler's one front wheel
     /// in the middle (Jolt's wheel 0, steered), its rear pair then wheels 1 (left) and 2
     /// (right). Not with `dual`, and not a bike's.
@@ -407,7 +427,8 @@ pub struct Wheels {
     pub damping: f32,
     /// The front wheels' steering lock, degrees.
     pub steer: f32,
-    /// Which axle the engine drives: front, rear or all.
+    /// Which axle the engine drives: front, rear, all, or none (a trailer, D-112: its wheels
+    /// roll free and brake; Jolt is given a differential on the rear pair, never in gear).
     pub drive: String,
     /// Each wheel's brake, N·m; the hand brake, on the rear wheels.
     pub brake: f32,
@@ -425,6 +446,12 @@ pub struct Wheels {
     /// times `rear_grip`): a motorbike's leaned tyres grip more (D-27).
     #[serde(default = "one")]
     pub grip: f32,
+    /// A locked or spinning tyre's grip shared out along its slide (oxijolt's
+    /// `set_sliding_tyres`), not held across as a rolling tyre's: the 18-wheeler's, so its
+    /// locked drive axles let its tail come round in a jackknife (D-112). Off by default, as
+    /// every car before it.
+    #[serde(default)]
+    pub sliding: bool,
     /// Every tyre's grip along (driving and braking) as a share of Jolt's curve (1 by default):
     /// a track car's sticky tyres (D-110). `grip` is across alone.
     #[serde(default = "one")]
@@ -479,7 +506,15 @@ pub struct Engine {
     /// 0.8 at a standstill, all of it at two thirds of the redline, 0.8 there.
     #[serde(default)]
     pub curve: Vec<[f32; 2]>,
+    /// A road-speed governor, km/h: the gas eased shut over the last `GOVERNOR_BAND` km/h
+    /// under it, as a truck's engine computer does (D-112: geared for 121 km/h at the red line
+    /// in tenth, the tractor alone held its red line there and blew, D-49). None by default.
+    #[serde(default)]
+    pub governor: Option<f32>,
 }
+
+/// A governed engine's gas eases shut over this many km/h under its `governor`.
+pub const GOVERNOR_BAND: f32 = 3.0;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -673,17 +708,40 @@ fn clutch() -> f32 {
 }
 
 impl VehicleFile {
-    /// How many wheels it stands on: a bike's two, a car's four, a dually's six (D-53).
+    /// How many wheels it stands on: a bike's two, a car's four, a dually's six (D-53); a
+    /// truck's tandem adds a rear axle's (D-112), a trailer's front duals two more.
     pub fn wheel_count(&self) -> usize {
         if self.kind == "bike" {
-            2
-        } else if self.wheels.dual > 0.0 {
-            6
-        } else if self.single_front() {
-            3
-        } else {
-            4
+            return 2;
         }
+        if self.single_front() {
+            return 3;
+        }
+        let duals = self.wheels.dual > 0.0;
+        let per_rear = if duals { 4 } else { 2 };
+        let tandem = if self.wheels.tandem > 0.0 {
+            per_rear
+        } else {
+            0
+        };
+        let front = if duals && self.wheels.front_dual {
+            2
+        } else {
+            0
+        };
+        2 + per_rear + tandem + front
+    }
+
+    /// The rear wheels by Jolt's index: 2 and 3, a dually's outer 4 and 5 (D-53), a tandem's 6
+    /// and 7 and its outer 8 and 9 (D-112).
+    pub fn rear_wheels(&self) -> Vec<u32> {
+        let duals = self.wheels.dual > 0.0;
+        let mut rear: Vec<u32> = if duals { vec![2, 3, 4, 5] } else { vec![2, 3] };
+        if self.wheels.tandem > 0.0 {
+            let n = rear.len() as u32;
+            rear.extend((0..n).map(|i| 2 + n + i));
+        }
+        rear
     }
 
     /// Whether it is a three-wheeler, one wheel at the front (D-109).
@@ -692,8 +750,9 @@ impl VehicleFile {
     }
 
     /// The wheels its engine drives, by Jolt's index: the front pair 0 and 1, the rear 2 and
-    /// 3, a dually's outer rear 4 and 5 (D-53); a bike's rear wheel is 1; a three-wheeler's
-    /// front wheel 0 and its rear pair 1 and 2 (D-109).
+    /// 3, a dually's outer rear 4 and 5 (D-53), a tandem's 6 to 9 (D-112); a bike's rear wheel
+    /// is 1; a three-wheeler's front wheel 0 and its rear pair 1 and 2 (D-109); none for a
+    /// trailer.
     pub fn driven_wheels(&self) -> Vec<u32> {
         if self.kind == "bike" {
             return vec![1];
@@ -705,15 +764,12 @@ impl VehicleFile {
                 _ => vec![0, 1, 2],
             };
         }
-        let rear: &[u32] = if self.wheels.dual > 0.0 {
-            &[2, 3, 4, 5]
-        } else {
-            &[2, 3]
-        };
+        let rear = self.rear_wheels();
         match self.wheels.drive.as_str() {
+            "none" => Vec::new(),
             "front" => vec![0, 1],
-            "rear" => rear.to_vec(),
-            _ => [0, 1].iter().chain(rear).copied().collect(),
+            "rear" => rear,
+            _ => [0, 1].into_iter().chain(rear).collect(),
         }
     }
 }
@@ -788,15 +844,33 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
             if !(w.dual == 0.0 || (w.dual >= w.width && w.dual.is_finite())) {
                 errors.push("wheels.dual: 0 for none, or at least the wheels' width".into());
             }
+            if !(w.tandem == 0.0 || (w.tandem > 2.0 * w.radius && w.tandem.is_finite())) {
+                errors.push("wheels.tandem: 0 for none, or more than a wheel's diameter".into());
+            }
+            if w.front_dual && w.dual == 0.0 {
+                errors.push("wheels.front_dual needs wheels.dual".into());
+            }
+            if !w.offset.is_finite() {
+                errors.push("wheels.offset must be a number".into());
+            }
             if !matches!(w.front_wheels, 1 | 2) {
                 errors.push("wheels.front_wheels: 2, or 1 for a three-wheeler".into());
-            } else if w.front_wheels == 1 && w.dual != 0.0 {
-                errors.push("a three-wheeler (wheels.front_wheels 1) has no wheels.dual".into());
+            } else if w.front_wheels == 1 && (w.dual != 0.0 || w.tandem != 0.0) {
+                errors.push(
+                    "a three-wheeler (wheels.front_wheels 1) has no wheels.dual or wheels.tandem"
+                        .into(),
+                );
             }
         }
-        "bike" if w.dual != 0.0 || w.rear_track.is_some() || w.front_wheels != 2 => {
-            errors
-                .push("a bike has no wheels.dual, wheels.rear_track or wheels.front_wheels".into());
+        "bike"
+            if w.dual != 0.0
+                || w.rear_track.is_some()
+                || w.front_wheels != 2
+                || w.tandem != 0.0
+                || w.front_dual
+                || w.sliding =>
+        {
+            errors.push("a bike has no wheels.dual, wheels.rear_track, wheels.front_wheels, wheels.tandem, wheels.front_dual or wheels.sliding".into());
         }
         "bike" => {
             if w.drive != "rear" {
@@ -828,8 +902,11 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     if !(w.suspension[0] >= 0.0 && w.suspension[1] > w.suspension[0]) {
         errors.push("wheels.suspension: [shortest, longest], longest above shortest".into());
     }
-    if !["front", "rear", "all"].contains(&w.drive.as_str()) {
-        errors.push(format!("wheels.drive {:?}: front, rear or all", w.drive));
+    if !["front", "rear", "all", "none"].contains(&w.drive.as_str()) {
+        errors.push(format!(
+            "wheels.drive {:?}: front, rear, all or none",
+            w.drive
+        ));
     }
     if !(0.0..=60.0).contains(&w.steer) {
         errors.push("wheels.steer: degrees, 0 to 60".into());
@@ -870,6 +947,22 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
         if !convex(outline) {
             errors
                 .push("chassis.hull: a convex outline of three [along, up] points or more".into());
+        }
+    }
+    if w.sliding && w.shared_grip {
+        errors.push(
+            "wheels.sliding and wheels.shared_grip are each a tyre of their own: one or the other"
+                .into(),
+        );
+    }
+    if let Some(g) = v.engine.governor {
+        if !(g > GOVERNOR_BAND && g < 400.0) {
+            errors.push("engine.governor: km/h, above 3 and below 400".into());
+        }
+    }
+    if let Some(d) = v.chassis.drag {
+        if !(d >= 0.0 && d <= 1.0) {
+            errors.push("chassis.drag: a linear damping per second, 0 to 1".into());
         }
     }
     if !(v.weld_window >= 0.0 && v.weld_window <= 1.0) {
@@ -1475,6 +1568,7 @@ pub fn spawn(
             .rotation(rot.into())
             .mass(file.chassis.mass)
             .friction(0.6)
+            .linear_damping(file.chassis.drag.unwrap_or(0.05))
             .allow_sleeping(false)
             .collision_group(collision.clone()),
     )?;
@@ -1484,8 +1578,10 @@ pub fn spawn(
         half.into(),
         colour(&file.chassis.colour),
     );
-    // Jolt's wheel order and sides: up +Y, forward +Z, left +X.
+    // Jolt's wheel order and sides: up +Y, forward +Z, left +X. (The axles moved along it by
+    // `offset`, D-112; 0 for every vehicle before it.)
     let (x, z) = (w.track / 2.0, w.wheelbase / 2.0);
+    let (zf, zr) = (z + w.offset, -z + w.offset);
     let rx = w.rear_track.unwrap_or(w.track) / 2.0;
     let duals = !bike && w.dual > 0.0;
     // (a three-wheeler, D-109: one front wheel in the middle, wheel 0; its rear pair 1 and 2)
@@ -1540,21 +1636,36 @@ pub fn spawn(
         ]
     } else if single {
         vec![
-            wheel(0.0, z, true),
-            wheel(rx, -z, false),
-            wheel(-rx, -z, false),
+            wheel(0.0, zf, true),
+            wheel(rx, zr, false),
+            wheel(-rx, zr, false),
         ]
     } else {
         let mut four = vec![
-            wheel(x, z, true),
-            wheel(-x, z, true),
-            wheel(rx, -z, false),
-            wheel(-rx, -z, false),
+            wheel(x, zf, true),
+            wheel(-x, zf, true),
+            wheel(rx, zr, false),
+            wheel(-rx, zr, false),
         ];
         // (a dually's outer rear wheels, D-53: 4 on the left, 5 on the right)
         if duals {
-            four.push(wheel(rx + w.dual, -z, false));
-            four.push(wheel(-rx - w.dual, -z, false));
+            four.push(wheel(rx + w.dual, zr, false));
+            four.push(wheel(-rx - w.dual, zr, false));
+        }
+        // (a tandem's, D-112: the second rear axle's inner pair, then its outer)
+        if w.tandem > 0.0 {
+            let zt = zr - w.tandem;
+            four.push(wheel(rx, zt, false));
+            four.push(wheel(-rx, zt, false));
+            if duals {
+                four.push(wheel(rx + w.dual, zt, false));
+                four.push(wheel(-rx - w.dual, zt, false));
+            }
+        }
+        // (a trailer's front duals, D-112: as its front pair, outside it)
+        if duals && w.front_dual {
+            four.push(wheel(x + w.dual, zf, true));
+            four.push(wheel(-x - w.dual, zf, true));
         }
         four
     };
@@ -1563,11 +1674,39 @@ pub fn spawn(
             .differential_ratio(file.gearbox.final_ratio)
             .engine_torque_ratio(share)
     };
+    // (a tandem's second rear axle shares the rear's half, D-112)
+    let tandem = !bike && w.tandem > 0.0;
+    let rear_axles: Vec<(u32, u32)> = {
+        let mut a = vec![(2, 3)];
+        if duals {
+            a.push((4, 5));
+        }
+        if tandem {
+            let n = a.len() as u32 * 2;
+            for k in 0..a.len() as u32 {
+                a.push((2 + n + 2 * k, 3 + n + 2 * k));
+            }
+        }
+        a
+    };
     let differentials = match w.drive.as_str() {
         _ if bike => vec![
             VehicleDifferentialSettings::new(None, Some(1))
                 .differential_ratio(file.gearbox.final_ratio),
         ],
+        // (a trailer, D-112: Jolt's wheeled vehicle needs a differential, so its rear pair has
+        // one, but nothing ever puts its gearbox in gear: its wheels roll free)
+        "none" => vec![axle(2, 3, 1.0)],
+        "rear" if tandem => {
+            let share = 1.0 / rear_axles.len() as f32;
+            rear_axles.iter().map(|&(l, r)| axle(l, r, share)).collect()
+        }
+        _ if tandem => {
+            let share = 0.5 / rear_axles.len() as f32;
+            std::iter::once(axle(0, 1, 0.5))
+                .chain(rear_axles.iter().map(|&(l, r)| axle(l, r, share)))
+                .collect()
+        }
         // (a three-wheeler's one front wheel takes a differential to itself, as a bike's rear)
         "front" if single => vec![
             VehicleDifferentialSettings::new(None, Some(0))
@@ -1653,6 +1792,14 @@ pub fn spawn(
         if duals {
             bars.push(VehicleAntiRollBar::new(4, 5).stiffness(w.anti_roll));
         }
+        // (a tandem's axles and a trailer's front duals, each a bar of its own, D-112)
+        for &(l, r) in rear_axles.iter().skip(if duals { 2 } else { 1 }) {
+            bars.push(VehicleAntiRollBar::new(l, r).stiffness(w.anti_roll));
+        }
+        if duals && w.front_dual {
+            let n = file.wheel_count() as u32;
+            bars.push(VehicleAntiRollBar::new(n - 2, n - 1).stiffness(w.anti_roll));
+        }
         settings = settings.anti_roll_bars(bars);
     }
     let vehicle = if bike {
@@ -1670,8 +1817,12 @@ pub fn spawn(
         )
     } else {
         let id = world.create_wheeled_vehicle(chassis, &settings)?;
+        // (a tyre callback of oxijolt's, one a vehicle: the muscle car's friction circle, D-110,
+        // or the 18-wheeler's sliding tyres, D-112; `load` lets a file ask for one)
         if w.shared_grip {
             world.vehicle_mut(id)?.share_tire_grip();
+        } else if w.sliding {
+            world.vehicle_mut(id)?.set_sliding_tyres()?;
         }
         Ride::Car(id)
     };
@@ -1696,6 +1847,7 @@ pub fn spawn(
                 .rotation(own.into())
                 .mass(p.mass)
                 .friction(p.friction)
+                .linear_damping(file.chassis.drag.unwrap_or(0.05))
                 .object_layer(PANEL)
                 .allow_sleeping(false)
                 .collision_group(collision.clone()),
@@ -3221,6 +3373,96 @@ mod tests {
                 assert!(
                     (now - then).abs() <= 1e-4 * then.abs().max(1.0),
                     "{path}: {d:?}, was {was:?}"
+                );
+            }
+        }
+    }
+
+    /// oxijolt's sliding tyre (`wheels.sliding`, D-112): rolling, or slipping up to the end of
+    /// Jolt's longitudinal curve, its limits are Jolt's; locked, its sliding friction is shared
+    /// along and across as it slides.
+    #[test]
+    fn a_rolling_tyre_is_jolts_and_a_locked_one_slides() {
+        use oxijolt::{SLIDE_FROM, sliding_limits};
+        let rolling = sliding_limits(100.0, 1.2, 1.1, 0.0, 0.05);
+        let at_the_curves_end = sliding_limits(100.0, 1.0, 1.1, SLIDE_FROM, 0.05);
+        let straight = sliding_limits(100.0, 1.0, 1.1, 1.0, 0.05);
+        let sideways = sliding_limits(100.0, 1.0, 1.0, 1.0, 60f32.to_radians());
+        println!(
+            "TYRE limits (along, across) for an impulse of 100: rolling {rolling:?}, slipping 0.2 {at_the_curves_end:?}, locked sliding straight {straight:?}, locked sliding at 60° {sideways:?}"
+        );
+        let near =
+            |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3;
+        assert!(near(rolling, (120.0, 110.0)) && near(at_the_curves_end, (100.0, 110.0)));
+        assert!(straight.0 > 99.0 && straight.1 < 6.0);
+        assert!((sideways.0 - 50.0).abs() < 1.0 && (sideways.1 - 86.6).abs() < 1.0);
+    }
+
+    #[test]
+    fn the_files_wheels_are_as_before_tandems() {
+        // D-112 added a tandem rear axle, front duals, an offset and a drive of none to every
+        // vehicle's code: each file before it builds the same wheels in the same places, driven
+        // as before (the layout D-53 left: front pair, rear pair, a dually's outer rear pair)
+        for name in [
+            "jeep",
+            "jeep2",
+            "sedan",
+            "police",
+            "motorbike",
+            "dually",
+            "cyber",
+            // (and the cars that came beside it, D-109 and D-110)
+            "wagon",
+            "hatch",
+            "mini",
+            "muscle",
+            "trackcar",
+        ] {
+            let file =
+                load(&lab::motion::repo_root().join(format!("vehicles/{name}.toml"))).unwrap();
+            let w = &file.wheels;
+            let bike = file.kind == "bike";
+            let (x, z) = (w.track / 2.0, w.wheelbase / 2.0);
+            let rx = w.rear_track.unwrap_or(w.track) / 2.0;
+            let mut was: Vec<(f32, f32)> = if bike {
+                vec![(0.0, z), (0.0, -z)]
+            } else {
+                vec![(x, z), (-x, z), (rx, -z), (-rx, -z)]
+            };
+            if !bike && w.dual > 0.0 {
+                was.extend([(rx + w.dual, -z), (-rx - w.dual, -z)]);
+            }
+            let driven_was: Vec<u32> = match (bike, w.dual > 0.0, w.drive.as_str()) {
+                (true, ..) => vec![1],
+                (_, _, "front") => vec![0, 1],
+                (_, true, "rear") => vec![2, 3, 4, 5],
+                (_, false, "rear") => vec![2, 3],
+                (_, true, _) => vec![0, 1, 2, 3, 4, 5],
+                _ => vec![0, 1, 2, 3],
+            };
+            assert_eq!(file.wheel_count(), was.len(), "{name}");
+            assert_eq!(file.driven_wheels(), driven_was, "{name}");
+            let mut world = new_world(1).unwrap();
+            let mut rec = Recorder::new(DT, 0.002);
+            let b = spawn(&mut world, &mut rec, &file, 1, Vec3::ZERO, 0.0, true).unwrap();
+            let built: Vec<(f32, f32)> = (0..was.len() as u32)
+                .map(|i| {
+                    let g = match b.vehicle {
+                        Ride::Car(id) => {
+                            world.vehicle_mut(id).ok().and_then(|c| c.wheel_geometry(i))
+                        }
+                        Ride::Bike(id) => {
+                            world.vehicle_mut(id).ok().and_then(|c| c.wheel_geometry(i))
+                        }
+                    };
+                    g.map_or((f32::NAN, f32::NAN), |(p, _, _)| (p.x, p.z))
+                })
+                .collect();
+            println!("WHEELS {name}: {built:?}");
+            for (a, b) in built.iter().zip(&was) {
+                assert!(
+                    (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6,
+                    "{name}: {built:?}, was {was:?}"
                 );
             }
         }

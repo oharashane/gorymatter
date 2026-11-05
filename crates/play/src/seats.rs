@@ -41,7 +41,8 @@ pub(crate) struct Rider {
 /// seats are alike), held equal to it by a test.
 pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
     match model {
-        "dually" => Vec3::new(0.0, 0.522, 0.081),
+        // (the 18-wheeler's tractor sits its driver as the dually does, D-112)
+        "dually" | "semi" => Vec3::new(0.0, 0.522, 0.081),
         "jeep" | "jeep2" => Vec3::new(0.0, 0.62, 0.06),
         "jeep3" | "jeep4" => Vec3::new(0.0, 0.45, 0.06),
         "cyber" => Vec3::new(0.0, 0.408, 0.012),
@@ -105,7 +106,7 @@ pub(crate) fn sit(model: &str) -> Sit {
             ahead: 0.05,
             knee: -1.3,
         },
-        "dually" => Sit {
+        "dually" | "semi" => Sit {
             drop: 0.18,
             recline: 0.10,
             ahead: 0.08,
@@ -1494,7 +1495,7 @@ pub(crate) mod tests {
             .expect("the page's EYE");
         for model in [
             "dually", "jeep", "jeep2", "jeep3", "jeep4", "sedan", "police", "cyber", "muscle",
-            "trackcar", "wagon", "hatch", "mini", "tuktuk",
+            "trackcar", "wagon", "hatch", "mini", "tuktuk", "semi",
         ] {
             let key = format!(" {model}: [");
             let at = line.find(&key).expect("an eye for the model") + key.len();

@@ -43,9 +43,10 @@ use super::*;
 use crate::seats::Car;
 
 /// The cars with glass between their seats and the street.
-pub(crate) const CLOSED: [&str; 8] = [
+pub(crate) const CLOSED: [&str; 9] = [
     "sedan", "police", "dually", "cyber", "muscle", // (and the small cars, D-109)
-    "wagon", "hatch", "mini",
+    "wagon", "hatch", "mini", // (and the 18-wheeler's tractor, D-112)
+    "semi",
 ];
 /// How near a car's sides a dumb zombie's middle comes before it takes a window (it has reached
 /// the car), and a smart one's (m).
@@ -1634,8 +1635,11 @@ pub(crate) mod tests {
     /// the driver drives away: it lets go of the window, and he is not bitten.
     #[test]
     fn driving_off_shakes_it_off() {
-        // the first of the driver's side places where it breaks the window in 30 s
-        let mut found = None;
+        // the first of the driver's side places where it breaks the window in 30 s: driving
+        // off, it lets go, he is not bitten, and it is left behind or dead (D-112: with the
+        // 18-wheeler's bodies in the world the first to break was place 0, whose zombie the car
+        // ran over pulling away: last seen 3.0 m from it, it died and left the list; with the
+        // small and fast cars made at the first step, place 2 again)
         for case in DRIVER_SIDE {
             let (mut g, slot, z) = at_the_driver(case);
             let mut broke = None;
@@ -1649,49 +1653,48 @@ pub(crate) mod tests {
                     break;
                 }
             }
-            if broke.is_some() {
-                found = Some((g, slot, z, broke, case));
-                break;
+            if broke.is_none() {
+                continue;
             }
+            let key = g.zombies[z].body.parts[h::PELVIS];
+            // the engine running (parked cars are off, D-96: as `enter_running`), into first
+            // (off the gas) and away
+            g.vehs[slot].ign.run = crate::ignition::Run::On;
+            g.players[0].input.f = 0.0;
+            for _ in 0..30 {
+                if g.vehs[slot].gear >= 1 {
+                    break;
+                }
+                g.players[0].input.ups += 1;
+                g.step();
+            }
+            let (mut left, mut far_off) = (None, 0.0f32);
+            for t in 0..(6.0 / DT) as u32 {
+                g.players[0].input.f = 1.0;
+                g.step();
+                if left.is_none() && !g.windows.jobs.contains_key(&key) {
+                    left = Some(t as f32 * DT);
+                }
+                let car = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0;
+                if let Some(z) = zombie_at(&g, key) {
+                    let at = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+                    far_off = car.with_y(0.0).distance(at.with_y(0.0));
+                }
+            }
+            let speed = g
+                .world
+                .body(g.vehs[slot].built.chassis)
+                .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+            let dead = zombie_at(&g, key).is_none();
+            println!(
+                "WINDOWS driving off a zombie reaching in through the broken window (place {case}, broke at {broke:?} s): it let the window go {left:?} s after the gas, the car {far_off:.1} m from it 6 s on (or where it died: {dead}) at {:.1} km/h; bitten {}",
+                speed * 3.6,
+                g.injured(0)
+            );
+            assert!(left.is_some() && !g.injured(0) && (far_off > 5.0 || dead));
+            return;
         }
-        let Some((mut g, slot, z, broke, case)) = found else {
-            panic!("at none of the places did it break the window in 30 s");
-        };
-        let key = g.zombies[z].body.parts[h::PELVIS];
-        // the engine running (parked cars are off, D-96: as `enter_running`), into first (off
-        // the gas) and away
-        g.vehs[slot].ign.run = crate::ignition::Run::On;
-        g.players[0].input.f = 0.0;
-        for _ in 0..30 {
-            if g.vehs[slot].gear >= 1 {
-                break;
-            }
-            g.players[0].input.ups += 1;
-            g.step();
-        }
-        let (mut left, mut far_off) = (None, 0.0f32);
-        for t in 0..(6.0 / DT) as u32 {
-            g.players[0].input.f = 1.0;
-            g.step();
-            if left.is_none() && !g.windows.jobs.contains_key(&key) {
-                left = Some(t as f32 * DT);
-            }
-            let car = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0;
-            if let Some(z) = zombie_at(&g, key) {
-                let at = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
-                far_off = car.with_y(0.0).distance(at.with_y(0.0));
-            }
-        }
-        let speed = g
-            .world
-            .body(g.vehs[slot].built.chassis)
-            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
-        println!(
-            "WINDOWS driving off a zombie reaching in through the broken window (place {case}, broke at {broke:?} s): it let the window go {left:?} s after the gas, the car {far_off:.1} m from it 6 s on at {:.1} km/h; bitten {}",
-            speed * 3.6,
-            g.injured(0)
-        );
-        assert!(left.is_some() && !g.injured(0) && far_off > 5.0);
+        panic!("at none of the places did it break the window in 30 s");
     }
 
     /// D-101: out the other side. With the zombie beating on his window, the driver gets out
