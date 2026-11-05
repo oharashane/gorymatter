@@ -689,7 +689,7 @@ const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head);
 // in the closed cars at the face of the body seated low enough for its head to clear the roof
 // (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
-const EYE = { dually: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06] };
+const EYE = { dually: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06] };
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
 const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
 // lamps on vehicles: unlit glass, and lit while driven
@@ -697,10 +697,10 @@ const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Col
 // the spots, each a few cm ahead of a headlamp, in the frame the car is posed by (a beam car's
 // is its frame's, mid-floor: the v4's headlamps 2.14 m ahead of it, D-64); play's
 // `every_car_has_its_lamps_and_its_spots_at_them` holds each within 0.1 m of its lamp
-const HEADLIGHTS = { jeep3: [[0.32, 0.24, 2.03], [-0.32, 0.24, 2.03]], jeep4: [[0.32, 0.31, 2.19], [-0.32, 0.31, 2.19]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], police: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]] , wagon: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], hatch: [[0.5, 0.15, 1.88], [-0.5, 0.15, 1.88]], mini: [[0.58, 0.24, 1.75], [-0.58, 0.24, 1.75]], tuktuk: [[0, 0.5, 1.34]] };
+const HEADLIGHTS = { jeep3: [[0.32, 0.24, 2.03], [-0.32, 0.24, 2.03]], jeep4: [[0.32, 0.31, 2.19], [-0.32, 0.31, 2.19]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], police: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]], muscle: [[0.6, 0.13, 2.4], [-0.6, 0.13, 2.4]], trackcar: [[0.24, 0.34, 1.58], [-0.24, 0.34, 1.58]], wagon: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], hatch: [[0.5, 0.15, 1.88], [-0.5, 0.15, 1.88]], mini: [[0.58, 0.24, 1.75], [-0.58, 0.24, 1.75]], tuktuk: [[0, 0.5, 1.34]] };
 // where a vehicle's engine bay is, against its chassis, for its smoke and its fire (the others'
 // are worked out where they are used)
-const ENGINE_AT = { dually: [0, 0.9, 2.4], cyber: [0, 1.2, 2.1] };
+const ENGINE_AT = { dually: [0, 0.9, 2.4], cyber: [0, 1.2, 2.1], trackcar: [0, 0.3, -0.88] };
 let colorMode = 1;
 let lights = [], grid = null, cityMesh = null, cityBuilt = [], signMeshes = [], crystal = null, crystalAt = null, bakeToken = 0;
 let you = 0, vehicles = [];
@@ -1615,6 +1615,9 @@ const RUMBLE = {
   jeep: { mm: 1.2, deg: 0.2, hz: 7, fall: 0.3 },
   motorbike: { mm: 1.0, deg: 0.25, hz: 11, fall: 0.3 },
   sedan: { mm: 0.25, deg: 0.03, hz: 13, fall: 0.2 },
+  // (D-110: the muscle car's big V8 rocks it at idle, its lumpy cam; the track car's four buzzes)
+  muscle: { mm: 1.1, deg: 0.18, hz: 6, fall: 0.55 },
+  trackcar: { mm: 0.5, deg: 0.08, hz: 15, fall: 0.25 },
   // (D-109: the hatch's little four buzzes more than the sedan's, the mini's a little; the tuk
   // tuk's single shakes its light body as the bike's twin does, and more)
   hatch: { mm: 0.5, deg: 0.06, hz: 14, fall: 0.25 },
@@ -1623,7 +1626,7 @@ const RUMBLE = {
 };
 RUMBLE.jeep2 = RUMBLE.jeep; RUMBLE.jeep3 = RUMBLE.jeep; RUMBLE.jeep4 = RUMBLE.jeep; RUMBLE.police = RUMBLE.sedan; RUMBLE.wagon = RUMBLE.sedan;
 // each engine's idle, as its file or its beam car's drive has it
-const IDLE_RPM = { sedan: 800, police: 800, jeep: 700, jeep2: 700, jeep3: 750, jeep4: 750, dually: 650, motorbike: 1000, wagon: 800, hatch: 900, mini: 850, tuktuk: 1400 };
+const IDLE_RPM = { sedan: 800, police: 800, jeep: 700, jeep2: 700, jeep3: 750, jeep4: 750, dually: 650, motorbike: 1000, muscle: 700, trackcar: 1000, wagon: 800, hatch: 900, mini: 850, tuktuk: 1400 };
 const RUMBLE_NEAR = 60;
 const rumbles = new Map(), objVeh = new Map(), seatVeh = new Map();
 // (the parts of a seated body, shaken with the vehicle it sits in: its hands stay on the wheel, D-104)
@@ -1786,6 +1789,12 @@ const SOUNDS = {
     noise(out, t, 0.12, 'lowpass', 380, 1, 0.55); tone(out, t, 0.12, 'sine', 95, 55, 0.35);
     noise(out, t + 0.01, 0.07, 'highpass', 3200, 1.2, 0.25 + 0.5 * k);
     for (let i = 0; i < 2 + Math.round(4 * k); i++) tink(out, t + 0.02 + Math.random() * 0.12, 0.4 + 0.6 * k);
+  },
+  // the garage door swinging up or down (D-110): its motor's whine and the rattle of its steel
+  garage: (out, t) => {
+    tone(out, t, 1.4, 'sawtooth', 110, 140, 0.06);
+    for (let i = 0; i < 9; i++) clank(out, t + i * 0.14 + Math.random() * 0.04, 0.12, 300 + Math.random() * 120);
+    noise(out, t, 1.3, 'bandpass', 1400, 2, 0.08);
   },
   knock: (out, t) => { noise(out, t, 0.1, 'lowpass', 450, 1, 0.5); tone(out, t, 0.18, 'sine', 120, 70, 0.3); clank(out, t, 0.25, 520 + Math.random() * 80); },
   // a panel torn off: shrieking metal; a windscreen: shattering glass
@@ -2322,7 +2331,16 @@ const ENGINES = {
   // its 3,300 red line; a rumble an octave under it, a dark low pass, a lumpy lope, louder for
   // its low revs, and the clatter of its injection, a tick of noise each firing)
   dually: { div: 15, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 320, perRpm: 0.1, lope: 0.3, lopeDiv: 2, gain: 1.7, red: 3300, clatter: 0.05 },
+  // (the muscle car's V8, D-110: eight cylinders at rpm/15, 47 a second at idle; a rumble an
+  // octave under, a dark low pass opening as it revs, and a deep lope at half the firing rate,
+  // its cam's, strongest at idle and fading to a quarter by `lopeTo` rpm)
+  muscle: { div: 15, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 360, perRpm: 0.14, lope: 0.6, lopeDiv: 2, lopeTo: 2800, gain: 1.6, red: 6000 },
+  // (the track car's four, D-110: rpm/30, bright, a second an octave over, the low pass wide
+  // open, revving to 8,600)
+  trackcar: { div: 30, t1: 'sawtooth', t2: 'square', second: 2.0, cut: 1300, perRpm: 0.2, lope: 0.04, lopeDiv: 4, gain: 0.95, red: 8600 },
 };
+// how deep an engine's lope is at `rpm`: its whole at idle, down to a quarter at its `lopeTo`
+const lopeAt = (E, model, rpm) => E.lopeTo ? E.lope * clamp(1 - 0.75 * (rpm - (IDLE_RPM[model] || 800)) / (E.lopeTo - (IDLE_RPM[model] || 800)), 0.25, 1) : E.lope;
 ENGINES.jeep3 = ENGINES.jeep;
 ENGINES.jeep4 = ENGINES.jeep;
 // (D-109: the wagon's engine is the sedan's; the hatch's little four buzzes higher and brighter,
@@ -2371,7 +2389,7 @@ function updateOtherEngine(me, t) {
   o.o1.frequency.setTargetAtTime(base, t, 0.05); o.o2.frequency.setTargetAtTime(base * E.second, t, 0.05);
   o.f.frequency.setTargetAtTime(E.cut + rpm * E.perRpm, t, 0.05);
   o.g.gain.setTargetAtTime(E.gain * (0.05 + Math.min(rpm, 7000) / 7000 * 0.07), t, 0.1);
-  o.lope.frequency.setTargetAtTime(base / E.lopeDiv, t, 0.05); o.lopeD.gain.setTargetAtTime(E.lope, t, 0.1);
+  o.lope.frequency.setTargetAtTime(base / E.lopeDiv, t, 0.05); o.lopeD.gain.setTargetAtTime(lopeAt(E, best.model, rpm), t, 0.1);
   const clat = E.clatter || 0;
   o.clatO.frequency.setTargetAtTime(base, t, 0.04); o.clatG.gain.setTargetAtTime(clat, t, 0.1); o.clatD.gain.setTargetAtTime(clat, t, 0.1);
 }
@@ -2483,7 +2501,7 @@ function updateSound(me, dt) {
   } else {
   loops.eng1.frequency.setTargetAtTime(base, t, 0.04); loops.eng2.frequency.setTargetAtTime(base * E.second, t, 0.04);
   loops.engF.frequency.setTargetAtTime(E.cut + rpm * E.perRpm, t, 0.05);
-  loops.lope.frequency.setTargetAtTime(base / E.lopeDiv, t, 0.05); loops.lopeD.gain.setTargetAtTime(driving ? E.lope : 0, t, 0.1);
+  loops.lope.frequency.setTargetAtTime(base / E.lopeDiv, t, 0.05); loops.lopeD.gain.setTargetAtTime(driving ? lopeAt(E, model, rpm) : 0, t, 0.1);
   // (the clatter pulses from nothing to twice its level, at the firing rate)
   const clat = driving ? E.clatter || 0 : 0;
   loops.clatO.frequency.setTargetAtTime(base, t, 0.04); loops.clatG.gain.setTargetAtTime(clat, t, 0.1); loops.clatD.gain.setTargetAtTime(clat, t, 0.1);
@@ -3846,12 +3864,14 @@ function updateSources(dt) {
 // instanced mesh over one atlas, the needles, the battery's fill and the dark parts a second, the
 // wheels' rims a third.
 // (how far the view dips from level in each, where your eyes are on the body you drive with)
-const VIEW_DIP = { dually: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, wagon: -0.06, hatch: -0.06, mini: -0.06, tuktuk: -0.12 };
+const VIEW_DIP = { dually: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, muscle: -0.06, trackcar: -0.08, wagon: -0.06, hatch: -0.06, mini: -0.06, tuktuk: -0.12 };
 // each engine's red line (its file's, or its beam car's drive), so the needle reaches the red at
 // its red line, the dial running to 7/6 of it: the dually's diesel at 3,300 sat under half way
 // on a 7,000 dial while its limiter cut in (the owner, 2026-11-03: "it seems to trigger redline
 // before it actually reaches redline")
-const RED_RPM = { sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300, motorbike: 10000, wagon: 5500, hatch: 6800, mini: 6500, tuktuk: 7500 };
+const RED_RPM = { sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300, motorbike: 10000, muscle: 6000, trackcar: 8600, wagon: 5500, hatch: 6800, mini: 6500, tuktuk: 7500 };
+// each speedometer's top, mph (120 unless given: the muscle car's runs to 160, D-110)
+const MPH_TOP = { motorbike: 180, muscle: 160, trackcar: 180 };
 const rpmTop = (model) => (RED_RPM[model] || 6000) * 14 / 12;
 // Where each one's are, in the frame its body is posed by (x its left, y up, z its nose): your
 // eyes in the driver's seat (the seat body's place and `EYE`), the cluster's middle and width
@@ -3866,6 +3886,8 @@ const DASH = {
   jeep3: { eye: [0.38, 1.05, 0.135], at: [0.38, 0.66, 0.86], drop: 0.06, w: 0.3, wheel: [0.38, 0.5, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.5, 0.88], [1.4, 0.07, 0.16]] },
   jeep4: { eye: [0.38, 1.13, 0.16], at: [0.38, 0.76, 0.82], drop: 0.09, w: 0.3, wheel: [0.38, 0.57, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.57, 0.86], [1.45, 0.07, 0.16]] },
   motorbike: { eye: [0, 1.12, -0.02], bars: [0, 0.42, 0.55], at: [0, 0.6, 0.53], w: 0.2 },
+  muscle: { eye: [0.4, 0.6, -0.29], at: [0.4, 0.4, 0.62], w: 0.3, wheel: [0.4, 0.27, 0.3], r: 0.2, tilt: 0.5, shelf: [[0, 0.33, 0.8], [1.7, 0.08, 0.3]] },
+  trackcar: { eye: [0.24, 0.82, -0.14], at: [0.24, 0.53, 0.52], w: 0.22, wheel: [0.24, 0.42, 0.3], r: 0.15, tilt: 0.35, shelf: [[0, 0.47, 0.56], [0.86, 0.04, 0.12]] },
   // (D-109: the hatch's and the mini's as the sedan's from their own seats; the tuk tuk's on its
   // bars, as the bike's)
   hatch: { eye: [0.36, 0.65, -0.105], at: [0.36, 0.474, 0.71], w: 0.28, wheel: [0.36, 0.26, 0.41], r: 0.18, tilt: 0.44, shelf: [[0, 0.364, 0.74], [1.38, 0.09, 0.26]] },
@@ -3889,7 +3911,7 @@ const DIAL_L = [128, 116], DIAL_R = [384, 116], DIAL_PX = 104, GEAR_WIN = [256, 
 // (small and dim, the owner: "for the dash lamp, ok as long as it's small and not too bright")
 const IGN = [256, 60, 16];
 const IGN_RUN = [0.1, 0.38, 0.14], IGN_STOPPED = [0.42, 0.07, 0.05], IGN_OFF = [0.07, 0.065, 0.06];
-const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, wagon: 0, hatch: 7, mini: 8, tuktuk: 9 };
+const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8, wagon: 0, hatch: 9, mini: 10, tuktuk: 11 };
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -3914,7 +3936,7 @@ const dashAtlas = (() => {
     g.strokeStyle = '#2c2c31'; g.lineWidth = 6; g.strokeRect(x0 + 3, y0 + 3, CELL_W - 6, CELL_H - 6);
     const red = RED_RPM[model] || 6000, top = rpmTop(model);
     const tach = bike ? { top, step: 2000, minor: 1000, scale: 1000, red, label: '×1000 r/min' } : { top, step: 1000, minor: 500, scale: 1000, red, label: '×1000 r/min' };
-    const mph = bike ? { top: 180, step: 30, minor: 10, scale: 1, label: 'MPH' } : { top: 120, step: 20, minor: 10, scale: 1, label: 'MPH' };
+    const mph = bike ? { top: 180, step: 30, minor: 10, scale: 1, label: 'MPH' } : { top: MPH_TOP[model] || 120, step: 20, minor: 10, scale: 1, label: 'MPH' };
     // the rev counter on the left and the speed on the right, as the dash in front of you had
     // them (the bike's the other way, as its bars had them); the cyber truck's battery for revs
     if (bike) { dial(x0, y0, DIAL_L, mph); dial(x0, y0, DIAL_R, tach); }
@@ -4079,7 +4101,7 @@ function updateDashes(ps, dt) {
     const run = runOf(car.i), q = rec.get(car.i) || engineDials.get(car.i), lit = !!q || run !== 0, model = v.model;
     const mph = q ? (q.kmh || 0) / 1.609 : 0, revs = q && model !== 'cyber' ? q.rpm || 0 : 0;
     car.mph = mph; car.revs = revs;
-    car.spd += (dialAngle(mph, model === 'motorbike' ? 180 : 120) - car.spd) * ease;
+    car.spd += (dialAngle(mph, MPH_TOP[model] || 120) - car.spd) * ease;
     car.rpm += (dialAngle(revs, rpmTop(model)) - car.rpm) * ease;
     car.steer += ((q ? q.steer || 0 : 0) - car.steer) * ease;
     // (the cyber truck's neutral, D-96)
@@ -4284,7 +4306,7 @@ function connect() {
       buildChargers(m.city.chargers || []);
       for (const o of m.objs) addObj(o);
       build = m.build || '';
-      shopAt = m.city.shop || null; dinerAt = m.city.diner || null; lotAt = m.city.lot || null;
+      shopAt = m.city.shop || null; dinerAt = m.city.diner || null; lotAt = m.city.lot || null; garageAt = m.garage || null;
       // (the seed and the build, once over the screen, are the dot's title, D-103)
       connWhy = `connected · seed ${m.city.seed}` + (build ? ` · build ${build}` : '');
     } else if (m.t === 'newer') {
@@ -4454,7 +4476,7 @@ function renderInventory() {
 // the pad, or paint the car standing in the repair bay. Driving into the bay and stopping
 // fixes the car by itself.
 const SHOP_PAINTS = ['#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#e8e8e8', '#7a7f87', '#202020'];
-let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null, lotAt = null;
+let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null, lotAt = null, garageAt = null;
 function openShop(m) {
   shopOpen = true; $('shop').hidden = false;
   keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
@@ -5652,14 +5674,14 @@ const SCOPE_GAP = 0.022;
 // `HOLDS` by a test. The pistol where D-65 and D-91 put it; the rifle carried low across you (it
 // fires only down the scope, D-106) and its scope at the eye; the shotgun nearer the middle, so
 // the left hand reaches its forend; the wands as D-95's addition holds them.
-const HOLD3 = { 3: [[0.17, -0.152, -0.38], [0, 0.06, 0], [0, -0.027, -0.46], [0, 0, 0], [0, -0.13, 0.026], [-0.03, -0.135, 0.018]], 13: [[0.15, -0.175, -0.3], [0, 0.06, 0], [0, -0.075, -0.22], [0, 0, 0], [0, -0.058, 0.057], [0, -0.02, -0.17]], 14: [[0.12, -0.19, -0.2], [0, 0.25, 0], [0, -0.034, -0.27], [0, 0, 0], [0, -0.058, 0.066], [0, -0.02, -0.22]], 1: [[0.19, -0.13, -0.45], [0.08, 0.06, 0], [0.19, -0.13, -0.45], [0.08, 0.06, 0], [0, 0, -0.08], [0, 0, 0]], 2: [[0.23, -0.27, -0.4], [0.78, 0.15, 0], [0.23, -0.27, -0.4], [0.78, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 4: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 5: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]] };
+const HOLD3 = { 3: [[0.17, -0.152, -0.38], [0.0158, 0.0177, 0], [0, -0.027, -0.46], [0, 0, 0], [0, -0.075, 0.0125], [-0.03, -0.085, 0.006]], 13: [[0.15, -0.175, -0.3], [0.0172, 0.0156, -0.2], [0, -0.075, -0.22], [0, 0, 0], [0, -0.058, 0.057], [0, -0.02, -0.17]], 14: [[0.12, -0.19, -0.2], [0.0177, 0.0129, -0.35], [0, -0.034, -0.27], [0, 0, 0], [0, -0.058, 0.066], [0, -0.02, -0.22]], 1: [[0.19, -0.13, -0.45], [0.08, 0.06, 0], [0.19, -0.13, -0.45], [0.08, 0.06, 0], [0, 0, -0.08], [0, 0, 0]], 2: [[0.23, -0.27, -0.4], [0.78, 0.15, 0], [0.23, -0.27, -0.4], [0.78, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 4: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 5: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]] };
 // the acts (a record's act, its low four bits; 16 down the sights, 32 the sword away); the places
 // a gun is brought to as it is worked (place and YXZ turn: the magazine changes, the pump at 10
 // o'clock, loading turned down, D-91); where the left hand goes (low and out of the way, the
 // pouch a shell comes from, up and open while the gravity wand works), both hands round a thing
 // carried, the right flung after a thrown sword; where a wand is held and its tip, along it from
 // its butt; the pitch's most as sent (each held equal to arms.rs's by a test)
-const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, PISTOL_RELOAD: [0.1, -0.04, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], RIFLE_BOLT: [0.1, -0.15, -0.33, 0.1, 0.4, 0], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
+const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, KICK: 8, SHOTGUN_KICK: [0.17, 0.03, 0.7], KICK_SECS: 0.25, AIM_AT: 10, PISTOL_RELOAD: [0.1, -0.04, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], RIFLE_BOLT: [0.1, -0.15, -0.33, 0.1, 0.4, 0], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
 const poseQ = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'YXZ'));
 const pose6 = (a) => ({ p: new T.Vector3(a[0], a[1], a[2]), q: poseQ(a[3], a[4], a[5]) });
 const SHOTGUN_PUMP = pose6(ARM3.SHOTGUN_PUMP), SHOTGUN_LOAD = pose6(ARM3.SHOTGUN_LOAD), PISTOL_RELOAD = pose6(ARM3.PISTOL_RELOAD), RIFLE_RELOAD = pose6(ARM3.RIFLE_RELOAD), RIFLE_BOLT = pose6(ARM3.RIFLE_BOLT);
@@ -5674,7 +5696,7 @@ const v3h = (code, i) => new T.Vector3(...HOLD3[code][i]);
 const GUNS = {
   3: { code: 3, name: 'the pistol', key: 'pistol', parts: pistolParts, hip: PISTOL_HIP_P, sight: PISTOL_SIGHT_P, reloadPose: PISTOL_RELOAD, magDrop: 0.08, fov: 50, up: 0.05, side: 0.012, stays: 0.3, back: 11, jump: [0.07, 0.012, 0.5], gap: 150, reload: 1500, flash: 5, brass: true, sound: (o, t, k) => soundShot(o, t, k) },
   13: { code: 13, name: 'the rifle', key: 'rifle', parts: rifleParts, hip: v3h(13, 0), reloadPose: RIFLE_RELOAD, magDrop: 0.1, sight: v3h(13, 2), fov: SCOPE_FOV, scope: true, manual: 'bolt', cycle: 700, up: 0.1, side: 0.006, stays: 0.35, back: 8, jump: [0.09, 0.015, 0.35], gap: 250, reload: 2500, flash: 8, sound: (o, t, k) => rifleShotInto(o, t, k) },
-  14: { code: 14, name: 'the shotgun', key: 'shotgun', parts: shotgunParts, hip: v3h(14, 0), sight: v3h(14, 2), fov: 58, manual: 'pump', cycle: 550, up: 0.16, side: 0.025, stays: 0.35, back: 6, jump: [0.12, 0.02, 0.5], gap: 100, reload: 550, flash: 10, sound: (o, t, k) => shotgunShotInto(o, t, k) },
+  14: { code: 14, name: 'the shotgun', key: 'shotgun', parts: shotgunParts, hip: v3h(14, 0), sight: v3h(14, 2), fov: 58, manual: 'pump', cycle: 550, up: 0.26, side: 0.03, stays: 0.25, back: 5, jump: ARM3.SHOTGUN_KICK, settle: 1 / ARM3.KICK_SECS, gap: 100, reload: 550, flash: 10, sound: (o, t, k) => shotgunShotInto(o, t, k) },
 };
 const GUN_BY_NAME = { pistol: 3, rifle: 13, shotgun: 14 };
 // (the last working of the action by hand, a pump or the bolt, and the last shell loaded; how
@@ -6182,8 +6204,8 @@ function shellHand(l) {
 }
 // what the hands are doing, from a record's act and phase (arms.rs's `Doing::of`)
 function doingOf(act, q) {
-  const d = { aim: (act & 16) ? 1 : 0, reload: 0, pump: 0, bolt: 0, load: 0, loadW: 0 }, k = act & 15;
-  if (k === ARM3.RELOAD) d.reload = q; else if (k === ARM3.PUMP) d.pump = q; else if (k === ARM3.BOLT) d.bolt = q; else if (k === ARM3.LOAD) { d.load = q; d.loadW = 1; }
+  const d = { aim: (act & 16) ? 1 : 0, reload: 0, pump: 0, bolt: 0, load: 0, loadW: 0, kick: 0 }, k = act & 15;
+  if (k === ARM3.RELOAD) d.reload = q; else if (k === ARM3.PUMP) d.pump = q; else if (k === ARM3.BOLT) d.bolt = q; else if (k === ARM3.LOAD) { d.load = q; d.loadW = 1; } else if (k === ARM3.KICK) d.kick = q;
   return d;
 }
 // `code`'s hold placed for what the hands are doing (`d`), from `extra` (your sway and kick: a
@@ -6195,6 +6217,11 @@ function placeHeld(code, d, extra) {
   if (!H) return null;
   const at = v3a(H[0]).lerp(v3a(H[2]), d.aim), e = [0, 1, 2].map((i) => lerp(H[1][i], H[3][i], d.aim));
   if (extra) { at.add(extra.p); for (let i = 0; i < 3; i++) e[i] += extra.e[i]; }
+  if (code === 14 && d.kick > 0 && d.kick < 1) {
+    // (a shell's kick in another's hands: thrown back and up, settling, as your own `jump`)
+    const k = (1 - d.kick) ** 2, J = ARM3.SHOTGUN_KICK;
+    at.y += J[1] * k; at.z += J[0] * k; e[0] += (J[2] - 0.2 * d.aim) * k;
+  }
   const o = { position: at, quaternion: poseQ(e[0], e[1], e[2]) };
   const mags = code === 3 || code === 13;
   if (mags && d.reload > 0) {
@@ -6640,6 +6667,29 @@ window.__roundsSeen = () => {
   red.dispose(); black.dispose();
   return { gun: G.key, withArms, without, share: without ? +(withArms / without).toFixed(3) : null, arms: arms.length };
 };
+// (the tests: how far each gun's barrel points off a point `A` on the eye's line (world; none: where
+// your view's line meets the world): your own gun's and each gun drawn in another's hands; the
+// angle in degrees between the barrel's line from its muzzle and the line from its muzzle to `A`)
+window.__barrels = (A) => {
+  camera.updateMatrixWorld();
+  const dir = camera.getWorldDirection(new T.Vector3());
+  let aim = A ? new T.Vector3(A[0], A[1], A[2]) : null;
+  if (!aim) {
+    const r = new T.Raycaster(camera.position.clone(), dir, 0.8, 400); r.camera = camera;
+    const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh);
+    aim = h ? h.point.clone() : camera.position.clone().addScaledVector(dir, 400);
+  }
+  const off = (g, code) => {
+    g.updateMatrixWorld(true);
+    const m = GUNS[code].parts.muzzle.position.clone().applyMatrix4(g.matrixWorld);
+    const b = new T.Vector3(0, 0, -1).applyQuaternion(g.getWorldQuaternion(new T.Quaternion()));
+    return +T.MathUtils.radToDeg(b.angleTo(aim.clone().sub(m))).toFixed(3);
+  };
+  const G = GUNS[myTool];
+  const mine = G && G.parts.g.visible ? { code: G.code, deg: off(G.parts.g, G.code) } : null;
+  const others = [...heldOf.entries()].filter(([, h]) => h.g.visible && GUNS[h.code]).map(([id, h]) => ({ id, code: h.code, deg: off(h.g, h.code) }));
+  return { aim: aim.toArray(), eye: camera.position.toArray(), dist: +aim.distanceTo(camera.position).toFixed(2), mine, others };
+};
 window.__tipNow = () => { camera.updateMatrixWorld(); return tipM.getWorldPosition(new T.Vector3()).toArray(); };
 let pulseWatch = null;
 window.__pulsesWatch = (on) => {
@@ -6850,10 +6900,10 @@ function hopTrainer(me, dt) {
 // beside someone driving, unless a car you could drive is nearer; the auto shop's terminal; a
 // bay's painted square in the car lot; a lane's board at the range; your sword where it fell; a
 // gun you can take; then the nearest car you could drive, by its handle on the driver's side.
-const E_REACH = 4.0, E_SHOTGUN = 2.5, E_KIOSK = 2.2, E_SPOT = 1.8, E_BOARD = 2.6, E_TAKE = 3.1, E_DOOR_FROM = 0.6;
+const E_REACH = 4.0, E_SHOTGUN = 2.5, E_KIOSK = 2.2, E_SPOT = 1.8, E_BOARD = 2.6, E_TAKE = 3.1, E_DOOR_FROM = 0.6, E_GARAGE = 1.8;
 // each car's handle on the driver's side (x its left, y up, z its nose, as D-81's dashes): the
 // back of its door where it has one; the passenger's mirrored. Found from the drawn car for the rest.
-const HANDLE = { sedan: [0.875, 0.23, 0.17], police: [0.875, 0.23, 0.17], dually: [1.05, 0.74, 0.38], wagon: [0.875, 0.23, 0.17], hatch: [0.825, 0.2, -0.27], mini: [0.865, 0.24, -0.37] };
+const HANDLE = { sedan: [0.875, 0.23, 0.17], police: [0.875, 0.23, 0.17], dually: [1.05, 0.74, 0.38], muscle: [0.965, 0.2, -0.12], wagon: [0.875, 0.23, 0.17], hatch: [0.825, 0.2, -0.27], mini: [0.865, 0.24, -0.37] };
 const eThings = new Map(), handles = new Map(), eRay = new T.Raycaster();
 const eAt = new T.Vector3(), eTmp = new T.Vector3(), eDir = new T.Vector3();
 function eGlowTex(square) {
@@ -6933,6 +6983,11 @@ function eTarget(me, ps) {
   const flat = (p) => Math.hypot(p[0] - eAt.x, p[2] - eAt.z);
   if (shopAt && flat(shopAt.kiosk) <= E_KIOSK) return { kind: 'screen' };
   if (lotAt) { const b = lotAt.bays.find((q) => flat(q.spot) < E_SPOT); if (b) return { kind: 'spot', at: b.spot }; }
+  // (the track car's garage, D-110: its spot, then its door)
+  if (garageAt) {
+    if (flat(garageAt.spot) < E_SPOT) return { kind: 'spot', at: garageAt.spot };
+    if (eTmp.set(garageAt.door[0], garageAt.door[1], garageAt.door[2]).distanceTo(eAt) < E_GARAGE) return { kind: 'door', at: garageAt.door };
+  }
   if (rangeView) { let best = null; for (const l of rangeView.lanes) { const d = flat(l[3]); if (d < E_BOARD && (!best || d < best.d)) best = { d, l }; } if (best) return { kind: 'board', at: best.l[3], size: best.l[4] }; }
   // (your sword where it fell; then the nearest gun you can take: not a second pistol, D-66)
   let sword = null, gun = null;
@@ -6953,7 +7008,7 @@ function eTarget(me, ps) {
 // E gets you out: the handle inside your door glows (none on the motorbike, which has no door)
 // A ride with no door (the motorbike, D-96 addition; the owner: "look either side + E"): looking
 // to either side, the footpeg on that side glows, and E gets you off there.
-const DOORLESS = new Set(['motorbike', 'tuktuk']);
+const DOORLESS = new Set(['motorbike', 'trackcar', 'tuktuk']);
 function eDoor(me) {
   const v = vehicles[me.veh];
   if (!v || v.chassis == null) return null;
@@ -6963,8 +7018,9 @@ function eDoor(me) {
   return lookYaw > E_DOOR_FROM ? { kind: 'inside', v, side: 1 } : null;
 }
 // a footpeg in a doorless ride's chassis frame (x its left), on a side: beside the frame, low,
-// under the rider's knee; the tuk tuk's at its cab's open side by the driver's seat (D-109)
-const PEG = { motorbike: [0.24, -0.02, -0.12], tuktuk: [0.5, 0.25, 0.38] };
+// under the rider's knee; the track car's side rail beside its seat, stepped over (D-110); the tuk
+// tuk's at its cab's open side by the driver's seat (D-109)
+const PEG = { motorbike: [0.24, -0.02, -0.12], trackcar: [0.47, 0.32, -0.1], tuktuk: [0.5, 0.25, 0.38] };
 // the glow on it: a small soft light, breathing; a lit handle on a car's door
 let eShown = null;
 function showE(t, now) {
@@ -7000,6 +7056,8 @@ function showE(t, now) {
     eHalo.position.set(t.at[0] - 0.08, t.at[1], t.at[2]); eHalo.scale.setScalar(Math.max(t.size[0], t.size[1]) * 0.8); eHalo.material.opacity *= 0.5; eHalo.visible = true;
   } else if (t.kind === 'thing') {
     eHalo.position.copy(t.o.group.position); eHalo.scale.setScalar(0.45); eHalo.visible = true;
+  } else if (t.kind === 'door') {
+    eHalo.position.set(t.at[0], t.at[1], t.at[2]); eHalo.scale.setScalar(0.5); eHalo.visible = true;
   }
 }
 let ghosts = new Set();
@@ -7302,7 +7360,7 @@ function render(dt) {
     if (G.key === 'pistol') G.parts.show(shown);
     else G.parts.show(shown, chambered, shift, hand);
   }
-  kick = Math.max(0, kick - dt * 7);
+  kick = Math.max(0, kick - dt * (G && G.settle ? G.settle : 7));
   const back = Math.exp(-(G ? G.back : 11) * dt);
   kickP *= back; kickY *= back;
   // down the sights, A and D lean you out

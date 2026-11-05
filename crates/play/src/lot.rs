@@ -9,9 +9,10 @@ use crate::beamcar::BEAM_MODELS;
 /// E within this far of a bay's painted spot (m, along the ground) brings a fresh one.
 pub(crate) const SPOT_REACH: f32 = 1.8;
 
-/// The bays' vehicles made after everything else in the town (D-109's small cars): a body added
-/// to a finished place moves every body made after it along, and some of play's tests are chaos
-/// (AGENTS.md); made last, the town's bodies are made as they were before them.
+/// The bays' vehicles made at the first step, after the alleys' walls and the muscle car's and the
+/// track car's (D-109's small cars): a body added to a finished place moves every body made after
+/// it along, and some of play's tests are chaos (AGENTS.md); made then, everything the town and a
+/// test's scene make is made as it was before them.
 const MADE_LAST: [&str; 4] = ["wagon", "hatch", "mini", "tuktuk"];
 
 /// What stands in a bay: a vehicle's slot, or a beam car's.
@@ -30,7 +31,12 @@ impl Game {
         };
         self.lot = vec![None; lot.bays.len()];
         for (i, b) in lot.bays.iter().enumerate() {
-            if BEAM_MODELS.contains(&b.model) || MADE_LAST.contains(&b.model) {
+            // (the beam cars later; the muscle car and then the small cars at the first step,
+            // D-110, D-109)
+            if BEAM_MODELS.contains(&b.model)
+                || crate::fastcars::LATE.contains(&b.model)
+                || MADE_LAST.contains(&b.model)
+            {
                 continue;
             }
             let slot = self.lot_vehicle(b, self.vehs.len())?;
@@ -39,13 +45,13 @@ impl Game {
         Ok(())
     }
 
-    /// The bays' vehicles made last (`MADE_LAST`), after everything else in the town.
+    /// The bays' vehicles made last (`MADE_LAST`), at the first step.
     pub(crate) fn make_lot_vehicles_last(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let Some(lot) = self.city.lot.clone() else {
             return Ok(());
         };
         for (i, b) in lot.bays.iter().enumerate() {
-            if MADE_LAST.contains(&b.model) {
+            if MADE_LAST.contains(&b.model) && self.lot.get(i).is_some_and(|c| c.is_none()) {
                 let slot = self.lot_vehicle(b, self.vehs.len())?;
                 self.lot[i] = Some(LotCar::Veh(slot));
             }
@@ -75,7 +81,7 @@ impl Game {
     }
 
     /// A new vehicle of bay `b`'s model in its bay, in `slot`.
-    fn lot_vehicle(
+    pub(crate) fn lot_vehicle(
         &mut self,
         b: &city::Bay,
         slot: usize,
@@ -86,7 +92,7 @@ impl Game {
         tune(&mut file);
         let at = Vec3::from(b.at);
         let floor = self.floor_at(at.x, at.z, at.y + 1.5);
-        let paint = (model == "police").then(|| "copblack".to_string());
+        let paint = crate::fastcars::paint_of(model);
         let slot = self.spawn_vehicle(
             model,
             file,

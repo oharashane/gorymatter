@@ -46,6 +46,8 @@ pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
         "jeep3" | "jeep4" => Vec3::new(0.0, 0.45, 0.06),
         "cyber" => Vec3::new(0.0, 0.408, 0.012),
         "sedan" | "police" | "wagon" => Vec3::new(0.0, 0.316, -0.035),
+        "muscle" => Vec3::new(0.0, 0.24, -0.04),
+        "trackcar" => Vec3::new(0.0, 0.3, -0.04),
         // (D-109: the hatch's roof 5 cm lower than the sedan's, the mini's 3 cm higher; the tuk
         // tuk's driver upright under its canopy)
         "hatch" => Vec3::new(0.0, 0.27, -0.035),
@@ -114,6 +116,20 @@ pub(crate) fn sit(model: &str) -> Sit {
             recline: 0.20,
             ahead: 0.10,
             knee: -0.4,
+        },
+        // (the muscle car's roof lower than the sedan's; the track car's seat low in its frame,
+        // the legs out under the scuttle, D-110)
+        "muscle" => Sit {
+            drop: 0.4,
+            recline: 0.35,
+            ahead: 0.14,
+            knee: -0.2,
+        },
+        "trackcar" => Sit {
+            drop: 0.32,
+            recline: 0.35,
+            ahead: 0.12,
+            knee: -0.2,
         },
         _ => d27,
     }
@@ -744,6 +760,10 @@ pub(crate) mod tests {
             )
             .unwrap();
         let at = Vec3::new(1000.0, 0.0, -1450.0);
+        // (the muscle car and the track car are made at the first step, D-110)
+        if !g.vehs.iter().any(|v| v.model == model) && !beamcar::BEAM_MODELS.contains(&model) {
+            g.step();
+        }
         let car = if beamcar::BEAM_MODELS.contains(&model) {
             let c = g.beams.iter().position(|b| b.model == model).expect("one");
             g.reset_beam(c, at + Vec3::Y * 0.1, 0.0);
@@ -1275,7 +1295,7 @@ pub(crate) mod tests {
     fn heads_sit_under_the_roofs() {
         let mut worst = f32::MAX;
         for model in [
-            "sedan", "police", "dually", "cyber", "wagon", "hatch", "mini", "tuktuk",
+            "sedan", "police", "dually", "cyber", "muscle", "wagon", "hatch", "mini", "tuktuk",
         ] {
             let (mut g, car) = two_aboard(model);
             press_e(&mut g, 1);
@@ -1451,6 +1471,7 @@ pub(crate) mod tests {
             ("E_BOARD", crate::range::BOARD_REACH),
             ("E_TAKE", crate::WAND_REACH + 0.6),
             ("E_DOOR_FROM", crate::ignition::DOOR_FROM),
+            ("E_GARAGE", crate::fastcars::DOOR_REACH),
         ];
         for (name, server) in pairs {
             let page = value(name);
@@ -1472,8 +1493,8 @@ pub(crate) mod tests {
             .find(|l| l.starts_with("const EYE = {"))
             .expect("the page's EYE");
         for model in [
-            "dually", "jeep", "jeep2", "jeep3", "jeep4", "sedan", "police", "cyber", "wagon",
-            "hatch", "mini", "tuktuk",
+            "dually", "jeep", "jeep2", "jeep3", "jeep4", "sedan", "police", "cyber", "muscle",
+            "trackcar", "wagon", "hatch", "mini", "tuktuk",
         ] {
             let key = format!(" {model}: [");
             let at = line.find(&key).expect("an eye for the model") + key.len();

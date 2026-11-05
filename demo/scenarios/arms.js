@@ -346,6 +346,80 @@ async function hold(pg, item) {
     await bravo.evaluate(() => window.__play.cam(null));
   }
 
+  if (what === 'barrel') {
+    // D-106's addition (the owner: "the line of sight on the shotgun w/o right click, it isn't
+    // pointing at the actual target, it needs to be shifted more to the right i guess"): alpha holds
+    // each gun from the hip, its look on the nearest lamp post down the street at the eye's height
+    // (the post in the middle of the view); how far the barrel's line from the muzzle points off the
+    // eye's line to the post, and to the points on that line 5, 10 and 20 m out (the page's
+    // `__barrels`), in alpha's own view and as bravo, beside alpha, draws alpha's gun; a picture of
+    // each. BARREL_MOST=deg: the most allowed at 10 m, where the barrels meet the eye's line, and
+    // 1° more at the post (alpha's own; bravo's 0.7° more again, the record's pitch a byte). Then
+    // alpha fires the shotgun down the street: how far the gun in alpha's hands is thrown on
+    // bravo's page, and how far alpha goes back.
+    const most = Number(process.env.BARREL_MOST || 0);
+    const me = await alpha.evaluate(() => window.__play.me().id);
+    const target = await alpha.evaluate(() => {
+      const f = window.__play.me().feet, ps = window.__play.props().filter((q) => q.kind === 'post');
+      const ahead = ps.map((q) => ({ q, dx: q.at[0] - f[0], dz: q.at[2] - f[2] })).filter((o) => o.dx < -4 && Math.abs(o.dz) < Math.abs(o.dx) * 0.4);
+      ahead.sort((a, b) => Math.hypot(a.dx, a.dz) - Math.hypot(b.dx, b.dz));
+      return ahead.length ? ahead[0].q.at : null;
+    });
+    console.log(`BARREL target: the lamp post at ${target ? target.map((v) => v.toFixed(1)).join(', ') : 'none (looking down the street)'}`);
+    const rows = [];
+    let bad = false;
+    for (const gun of carried) {
+      if (!(await hold(alpha, gun))) continue;
+      await alpha.evaluate((t) => {
+        window.__play.aim(false);
+        const m = window.__play.me().feet;
+        if (!t) { window.__play.setYaw(Math.PI / 2); window.__play.look(0); return; }
+        const dx = t[0] - m[0], dz = t[2] - m[2];
+        window.__play.setYaw(Math.atan2(-dx, -dz)); window.__play.look(0);
+      }, target);
+      await sleep(1800);
+      const w = await alpha.evaluate(() => window.__barrels());
+      const e = w.eye, a = w.aim, d = Math.hypot(a[0] - e[0], a[1] - e[1], a[2] - e[2]);
+      const along = (D) => [0, 1, 2].map((k) => e[k] + (a[k] - e[k]) / d * D);
+      const row = { gun, dist: w.dist, mine: {}, theirs: {} };
+      for (const [label, A] of [['5 m', along(5)], ['10 m', along(10)], ['20 m', along(20)], ['the post', a]]) {
+        const m = await alpha.evaluate((A) => window.__barrels(A), A);
+        const b = await bravo.evaluate((A) => window.__barrels(A), A);
+        const o = b.others.find((x) => x.id === me);
+        row.mine[label] = m.mine ? m.mine.deg : null;
+        row.theirs[label] = o ? o.deg : null;
+      }
+      rows.push(row);
+      await shot(alpha, `barrel-${gun}`);
+      const f = (r) => Object.entries(r).map(([k, v]) => `${k} ${v == null ? '-' : v.toFixed(2) + '°'}`).join(', ');
+      console.log(`BARREL ${gun} from the hip (the post ${row.dist} m off): your own view ${f(row.mine)}; drawn on the other page ${f(row.theirs)}`);
+      if (most) for (const [k, m] of [['10 m', most], ['the post', most + 1]]) {
+        if (row.mine[k] == null || row.mine[k] > m || row.theirs[k] == null || row.theirs[k] > m + 0.7) bad = true;
+      }
+    }
+    console.log(most ? `BARREL-MOST ${most}°: ${bad ? 'FAIL' : 'ok, every gun within it'}` : 'BARREL-MOST none set');
+    if (bad) process.exitCode = 1;
+    // the shotgun's kick in alpha's hands, as bravo sees it
+    if (carried.includes('shotgun') && (await hold(alpha, 'shotgun'))) {
+      const [a] = [await feet(alpha)];
+      await face(bravo, a, -0.3);
+      await alpha.evaluate(() => { window.__play.setYaw(Math.PI / 2); window.__play.look(0); window.__play.aim(false); });
+      await sleep(1500);
+      const start = await feet(alpha);
+      // (the gun in alpha's hands on bravo's page against alpha's feet, at rest and as it kicks)
+      const drawn = () => bravo.evaluate((id) => { const h = window.__held().find((x) => x.id === id); const f = window.__play.players().find((q) => q.id === id); return h && f ? [h.at[0] - f.feet[0], h.at[1] - f.feet[1], h.at[2] - f.feet[2]] : null; }, me);
+      const rest = await drawn();
+      await alpha.evaluate(() => { document.dispatchEvent(new MouseEvent('mousedown', { button: 0 })); document.dispatchEvent(new MouseEvent('mouseup', { button: 0 })); });
+      let most = 0;
+      const t0 = Date.now();
+      while (Date.now() - t0 < 450) { const d = await drawn(); if (d && rest) most = Math.max(most, Math.hypot(d[0] - rest[0], d[1] - rest[1], d[2] - rest[2])); await sleep(10); }
+      console.log(`KICK alpha's shotgun on bravo's page: thrown at most ${most.toFixed(3)} m from where it rests against alpha's feet`);
+      await sleep(1200);
+      const end = await feet(alpha);
+      console.log(`KICK alpha's shotgun from the hip: moved ${Math.hypot(end[0] - start[0], end[2] - start[2]).toFixed(2)} m back`);
+    }
+  }
+
   if (what === 'seen') {
     // D-106's addition (the owner: "make sure ammo is visible on the gun scenarios, can make parts
     // of the arm translucent if needed"): for each gun, from the hip, down the sights (not the

@@ -425,6 +425,10 @@ pub struct Wheels {
     /// times `rear_grip`): a motorbike's leaned tyres grip more (D-27).
     #[serde(default = "one")]
     pub grip: f32,
+    /// Every tyre's grip along (driving and braking) as a share of Jolt's curve (1 by default):
+    /// a track car's sticky tyres (D-110). `grip` is across alone.
+    #[serde(default = "one")]
+    pub grip_along: f32,
     /// The anti-roll bars' stiffness, N·m/rad (0 for none).
     #[serde(default = "anti_roll")]
     pub anti_roll: f32,
@@ -433,6 +437,12 @@ pub struct Wheels {
     /// again tick by tick under its motor's torque).
     #[serde(default = "wheel_inertia")]
     pub inertia: f32,
+    /// Each tyre's grip shared between along and across, as a real tyre's is (D-110, a friction
+    /// circle): spinning or locked it grips little across, sliding across little along. False by
+    /// default, Jolt's own: each direction its whole grip whatever the other does, so a wheel
+    /// spinning under too much torque still holds its line.
+    #[serde(default)]
+    pub shared_grip: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -764,6 +774,8 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     positive("wheels.radius", w.radius, &mut errors);
     positive("wheels.width", w.width, &mut errors);
     positive("wheels.inertia", w.inertia, &mut errors);
+    positive("wheels.grip", w.grip, &mut errors);
+    positive("wheels.grip_along", w.grip_along, &mut errors);
     match v.kind.as_str() {
         "car" => {
             positive("wheels.track", w.track, &mut errors);
@@ -1501,6 +1513,12 @@ pub fn spawn(
             } else {
                 w.brake * w.rear_brake
             })
+            .longitudinal_friction(
+                WheelSettings::DEFAULT_LONGITUDINAL_FRICTION
+                    .iter()
+                    .map(|&(s, f)| (s, f * w.grip_along))
+                    .collect(),
+            )
             .lateral_friction(
                 WheelSettings::DEFAULT_LATERAL_FRICTION
                     .iter()
@@ -1651,7 +1669,11 @@ pub fn spawn(
             )?,
         )
     } else {
-        Ride::Car(world.create_wheeled_vehicle(chassis, &settings)?)
+        let id = world.create_wheeled_vehicle(chassis, &settings)?;
+        if w.shared_grip {
+            world.vehicle_mut(id)?.share_tire_grip();
+        }
+        Ride::Car(id)
     };
     let mut panels = Vec::new();
     for p in &file.panels {

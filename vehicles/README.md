@@ -186,6 +186,17 @@ brake, the paddles drive or reverse, regeneration off the gas; nothing strains o
 its revs. `[wheels] inertia` is each wheel's turning parts (kg·m², Jolt's 0.9 by default): at
 0.9 the truck's 35-inch wheels, under its motor, spun up and caught again tick by tick.
 
+## Tyres that share their grip, and sticky ones
+
+Jolt gives each tyre its whole grip along and its whole grip across whatever the other does: a
+wheel spinning under too much torque still holds its line. `shared_grip = true` in `[wheels]`
+shares it (D-110, a friction circle through Jolt's tyre callback, the vendored oxijolt's
+`share_tire_grip`): each slip as a share of where its curve peaks, the two together one slip, the
+grip at it split between along and across as they are. Below the peak it is Jolt's own; past it a
+spinning or locked tyre holds little sideways, and one sliding sideways little along. The muscle
+car has it. `grip_along` scales the tyres' grip along (driving and braking) as `grip` does across:
+the track car's sticky tyres are 2.2 along and 1.8 across.
+
 ## Bikes
 
 `kind = "bike"` makes Jolt's motorcycle with everything that would hold it up switched off:
@@ -216,3 +227,5 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `hatch.toml` | a short early-80s hatchback (D-109): 886 kg, 3.84 m, a 90 N·m four revving to 6,800 rpm, front drive, five gears, 36 pieces; in the game 0 to 100 km/h in 12.73 s and 124.3 km/h at the top (the sedan 9.77 s and 152.7) |
 | `mini.toml` | a small hatch, light but solid (D-109): 1,178 kg, 3.75 m on a 2.45 m wheelbase, 175 N·m, front drive, six gears, 40 degrees of lock; welds about 1.8 times the sedan's, stiffer crush mounts, its lamps in the bonnet; into a wall at 30 and 50 km/h nothing came off (the sedan its headlamps) |
 | `tuktuk.toml` | a tuk tuk (D-109): three wheels (`front_wheels = 1`), handlebars, 366 kg, a 15 N·m single to 7,500 rpm, four gears, a canopy on posts, a bench for two; in the game 0 to 60 km/h in 10.57 s, 80.5 km/h at the top, and thrown to full lock at 40 km/h it goes over |
+| `muscle.toml` | a 1970s muscle coupe (D-110): 1,760 kg, a 420 N·m V8 to the rear wheels through four gears, tyres that share their grip, 37 panels, two long heavy doors; full throttle from a standstill spins its tail round |
+| `trackcar.toml` | an exposed-frame track car (D-110): 597 kg, open, a 210 N·m four behind the seats to the rear wheels through six gears, sticky tyres, 21 panels and its tubes drawn on them; in the game 0 to 100 km/h in 3.23 s |

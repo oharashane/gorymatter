@@ -3954,6 +3954,7 @@ mod tests {
                     "police",
                     "motorbike",
                     "cyber",
+                    "muscle",
                     "dually",
                     // (D-109)
                     "wagon",
