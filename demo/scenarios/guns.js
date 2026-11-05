@@ -116,12 +116,12 @@ fs.mkdirSync(outDir, { recursive: true });
     // shot, the view sampled every frame: how far it climbs, how much stays, how long the rest
     // takes to ease back (to a tenth of it); and the view down the sights.
     await page.evaluate(() => { window.__play.setYaw(-Math.PI / 2); window.__play.look(0); window.__play.aim(true); });
-    const kinds = (await page.evaluate(() => window.__play.guns().carried)).length;
+    const kinds = (await page.evaluate(() => window.__play.gunState().carried)).length;
     for (let n = 0; n < kinds; n++) {
       await sleep(1500);
       await page.evaluate(() => { window.__play.look(0); });
       await sleep(600);
-      const g = await page.evaluate(() => window.__play.guns());
+      const g = await page.evaluate(() => window.__play.gunState());
       await page.evaluate(() => {
         window.__kick = []; const t0 = performance.now();
         const f = () => { window.__kick.push([performance.now(), window.__play.view()[1]]); if (performance.now() - t0 < 2400) requestAnimationFrame(f); };
@@ -186,7 +186,7 @@ fs.mkdirSync(outDir, { recursive: true });
     await sleep(1500);
     const evs = await page.evaluate(() => window.__got.map((g) => g.e.k));
     const n = {}; for (const k of evs) n[k] = (n[k] || 0) + 1;
-    console.log(`FIRE ${name}: events ${JSON.stringify(n)}; in hand ${JSON.stringify(await page.evaluate(() => window.__play.guns()))}`);
+    console.log(`FIRE ${name}: events ${JSON.stringify(n)}; in hand ${JSON.stringify(await page.evaluate(() => window.__play.gunState()))}`);
   }
   if (what === 'env') {
     // env <port> <out dir>: the sounds of working the guns, made offline: the level each 5 ms,
@@ -338,7 +338,7 @@ fs.mkdirSync(outDir, { recursive: true });
     const t0 = Date.now();
     while (Date.now() - t0 < 10000 && !(await pageB.evaluate(() => window.__otherBlades().length))) await sleep(200);
     console.log(`COLOURS B told of A's blade ${Date.now() - t0} ms after A held the button`);
-    console.log('COLOURS B sees blades', JSON.stringify(await pageB.evaluate(() => window.__otherBlades())), 'A holds', JSON.stringify(await page.evaluate(() => ({ tool: window.__play.guns().tool, blade: window.__play.blade(), players: window.__play.players().map((q) => [q.id, q.tool, q.mode, !!q.blade]) }))), 'B has', JSON.stringify(await pageB.evaluate(() => window.__play.players().map((q) => [q.id, q.tool, q.mode, !!q.blade]))));
+    console.log('COLOURS B sees blades', JSON.stringify(await pageB.evaluate(() => window.__otherBlades())), 'A holds', JSON.stringify(await page.evaluate(() => ({ tool: window.__play.gunState().tool, blade: window.__play.blade(), players: window.__play.players().map((q) => [q.id, q.tool, q.mode, !!q.blade]) }))), 'B has', JSON.stringify(await pageB.evaluate(() => window.__play.players().map((q) => [q.id, q.tool, q.mode, !!q.blade]))));
     for (const [moon, when] of [[0.3, 'moon'], [0.9, 'dark']]) {
       await pageB.evaluate((t) => window.__play.moon(t), moon);
       for (const mode of when === 'moon' ? ['accent', 'full', 'torso'] : ['accent', 'full']) {
@@ -516,13 +516,13 @@ fs.mkdirSync(outDir, { recursive: true });
     await page.evaluate(([y, p]) => { window.__play.setYaw(y); window.__play.look(p); }, [Number(yawS), Number(pitchS)]);
     await sleep(800);
     await page.screenshot({ path: path.join(outDir, name + '.png') });
-    const info = await page.evaluate(() => ({ r: window.__play.render(), lights: window.__play.lights, tris: window.__play.triangles, g: window.__play.guns() }));
+    const info = await page.evaluate(() => ({ r: window.__play.render(), lights: window.__play.lights, tris: window.__play.triangles, g: window.__play.gunState() }));
     console.log(`LOOK ${name}: ${info.r.calls} draw calls, ${info.r.triangles} triangles drawn; the city ${info.tris} triangles, ${info.lights} lights; in hand ${JSON.stringify(info.g)}`);
   }
   // (D-91: the gun named in hand, swapping round what is carried)
   const hold = async (name) => {
     for (let i = 0; i < 4; i++) {
-      if ((await page.evaluate(() => window.__play.guns().carried[0])) === name) return true;
+      if ((await page.evaluate(() => window.__play.gunState().carried[0])) === name) return true;
       await page.evaluate(() => window.__play.swap());
       await sleep(900);
     }
@@ -534,25 +534,31 @@ fs.mkdirSync(outDir, { recursive: true });
     for (let w = 0; w < ms / 50; w++) { if ((await mine(k, since)).length) return true; await sleep(50); }
     return false;
   };
+  // (the rifle fires only down its scope, D-106: it is raised for the click and let down after)
+  const scoped = async (name, on) => { if (name !== 'rifle') return; await page.evaluate((s) => window.__play.aim(s), on); if (on) await sleep(700); };
   const fire = async (name, work = true) => {
+    await scoped(name, true);
     for (let i = 0; i < 6; i++) { const t = await click(); if (await until('shot', t, 800)) break; }
     await sleep(250);
+    await scoped(name, false);
     if (work && name !== 'pistol') {
       for (let i = 0; i < 4; i++) { const t = await page.evaluate(() => { window.__play.reload(); return performance.now(); }); if (await until('pumped', t, 2500)) break; }
       await sleep(150);
     }
   };
+  // (where `rounds` and `strip` look: YAW=radians, along -x unless said)
+  const lookYaw = Number(process.env.YAW ?? -Math.PI / 2);
   if (what === 'rounds') {
     // rounds <port> <out dir>: each gun carried in turn (PLAY_GUNS), from the hip and down the
     // sights, full, then after four shots and after seven: what the page holds and draws (D-91)
     await page.evaluate(() => { for (const el of document.querySelectorAll('.dev')) el.hidden = true; });
-    for (const name of await page.evaluate(() => window.__play.guns().carried.slice())) {
+    for (const name of await page.evaluate(() => window.__play.gunState().carried.slice())) {
       await hold(name);
       const view = async (n) => {
-        await page.evaluate(() => { window.__play.setYaw(-Math.PI / 2); window.__play.look(-0.05); window.__play.aim(false); });
+        await page.evaluate((y) => { window.__play.setYaw(y); window.__play.look(-0.05); window.__play.aim(false); }, lookYaw);
         await sleep(1300);
         await page.screenshot({ path: path.join(outDir, `${name}-${n}-hip.png`) });
-        const g = await page.evaluate(() => ({ g: window.__play.guns(), r: window.__play.render() }));
+        const g = await page.evaluate(() => ({ g: window.__play.gunState(), r: window.__play.render() }));
         await page.evaluate(() => window.__play.aim(true));
         await sleep(1300);
         await page.screenshot({ path: path.join(outDir, `${name}-${n}-sights.png`) });
@@ -565,12 +571,14 @@ fs.mkdirSync(outDir, { recursive: true });
       for (let i = 0; i < 3; i++) await fire(name);
       await view(7);
       // and one more click: dry
+      await scoped(name, true);
       const t = await click();
       await sleep(400);
+      await scoped(name, false);
       const dry = await page.evaluate((t) => window.__got.filter((g) => g.t > t && g.e.k === 'dry').length, t);
       console.log(`ROUNDS ${name}: an eighth click, ${dry} dry`);
       // R until it is full again (each press when the gun is idle)
-      for (let i = 0; i < 6 && (await page.evaluate(() => { const g = window.__play.guns(); return g.rounds < g.cap || (g.tool !== 3 && !g.ready); })); i++) {
+      for (let i = 0; i < 6 && (await page.evaluate(() => { const g = window.__play.gunState(); return g.rounds < g.cap || (g.tool !== 3 && !g.ready); })); i++) {
         const t = await page.evaluate(() => { window.__play.reload(); return performance.now(); });
         for (let w = 0; w < 160; w++) {
           await sleep(50);
@@ -579,22 +587,22 @@ fs.mkdirSync(outDir, { recursive: true });
         }
         await sleep(300);
       }
-      console.log(`ROUNDS ${name}: reloaded, ${JSON.stringify(await page.evaluate(() => window.__play.guns()))}`);
+      console.log(`ROUNDS ${name}: reloaded, ${JSON.stringify(await page.evaluate(() => window.__play.gunState()))}`);
     }
   }
   if (what === 'strip') {
     // strip <port> <out dir> <pump|load|reload|bolt> <gun>: the gun held at points of its working,
     // pictures (D-91): the shotgun's pump and a shell going in, a magazine changed, the bolt
     const [which, name] = process.argv.slice(5);
-    await page.evaluate(() => { for (const el of document.querySelectorAll('.dev')) el.hidden = true; window.__play.setYaw(-Math.PI / 2); window.__play.look(-0.05); });
+    await page.evaluate((y) => { for (const el of document.querySelectorAll('.dev')) el.hidden = true; window.__play.setYaw(y); window.__play.look(-0.05); }, lookYaw);
     await hold(name);
     await sleep(1200);
     const shots = which === 'pump' || which === 'bolt' ? 1 : 4;
     for (let i = 0; i < shots; i++) await fire(name, !(i === shots - 1 && (which === 'pump' || which === 'bolt')));
     const qs = { pump: [0, 0.1, 0.2, 0.3, 0.36, 0.45, 0.6, 0.75, 0.88, 1.0], bolt: [0, 0.1, 0.3, 0.45, 0.6, 0.75, 0.9, 1.0], load: [0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.99], reload: [0.05, 0.15, 0.25, 0.35, 0.5, 0.65, 0.8, 0.95] }[which];
     if (which === 'pump' || which === 'bolt') await page.evaluate(() => window.__gunAnim({ feeds: true }));
-    if (which === 'load') await page.evaluate(() => window.__gunAnim({ loadMag: window.__play.guns().mag }));
-    console.log(`STRIP ${which} ${name}: from ${JSON.stringify(await page.evaluate(() => window.__play.guns()))}`);
+    if (which === 'load') await page.evaluate(() => window.__gunAnim({ loadMag: window.__play.gunState().mag }));
+    console.log(`STRIP ${which} ${name}: from ${JSON.stringify(await page.evaluate(() => window.__play.gunState()))}`);
     for (const q of qs) {
       await page.evaluate(([w, q]) => { if (w === 'load') window.__loadQ = q; else if (w === 'reload') window.__reloadQ = q; else window.__animQ = q; }, [which, q]);
       await sleep(which === 'load' && q === qs[0] ? 900 : 350);
@@ -609,7 +617,7 @@ fs.mkdirSync(outDir, { recursive: true });
     const label = process.argv[5] || 'frame';
     const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
     const p90 = (a) => { const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length * 0.9)]; };
-    for (const name of await page.evaluate(() => window.__play.guns().carried.slice())) {
+    for (const name of await page.evaluate(() => window.__play.gunState().carried.slice())) {
       await hold(name);
       await page.evaluate(() => { window.__play.setYaw(-Math.PI / 2); window.__play.look(-0.05); window.__play.aim(false); });
       await sleep(1500);

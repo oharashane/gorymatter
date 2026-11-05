@@ -5568,7 +5568,12 @@ function shotgunModel() {
   slab(g, steel, 0.0185, 0.0225, -0.0285, 0.0285, -0.15, 0.07);
   windowed(g, steel, -0.0225, -0.0205, -0.0285, 0.0285, -0.15, 0.07, 0.0095, 0.0265, -0.142, -0.096);
   slab(g, steel, -0.0205, 0.0185, 0.0, 0.0285, -0.15, -0.146);
-  slab(g, steel, -0.0205, 0.0185, -0.0285, 0.0285, 0.066, 0.07);
+  // (its back wall slotted over the chambered shell's head, so down the sights it is seen, as the
+  // pistol's are up its back, D-106's addition)
+  slab(g, steel, -0.0205, 0.0185, -0.0285, 0.004, 0.066, 0.07);
+  slab(g, steel, -0.0205, 0.0185, 0.028, 0.0285, 0.066, 0.07);
+  slab(g, steel, -0.0205, -0.016, 0.004, 0.028, 0.066, 0.07);
+  slab(g, steel, 0.004, 0.0185, 0.004, 0.028, 0.066, 0.07);
   gunTube(g, 0.013, 0.56, steel, 0.018, -0.43);                 // the barrel
   // the tube under it, slotted along its left side to show its shells; its cap
   g.add(new T.Mesh(zCyl(0.0118, 0.0118, 7 * SHELL_STEP, TUBE_BACK - 3.5 * SHELL_STEP, 14, true, -Math.PI / 2 + 0.95, Math.PI * 2 - 1.9).translate(0, TUBE_Y, 0), steel));
@@ -5616,17 +5621,17 @@ const SCOPE_GAP = 0.022;
 // `HOLDS` by a test. The pistol where D-65 and D-91 put it; the rifle carried low across you (it
 // fires only down the scope, D-106) and its scope at the eye; the shotgun nearer the middle, so
 // the left hand reaches its forend; the wands as D-95's addition holds them.
-const HOLD3 = { 3: [[0.17, -0.152, -0.38], [0, 0.06, 0], [0, -0.027, -0.46], [0, 0, 0], [0, -0.13, 0.026], [-0.03, -0.135, 0.018]], 13: [[0.06, -0.21, -0.21], [-0.35, 0.35, 0.3], [0, -0.075, -0.22], [0, 0, 0], [0, -0.058, 0.057], [0, -0.02, -0.17]], 14: [[0.07, -0.19, -0.2], [0, 0.06, 0], [0, -0.034, -0.27], [0, 0, 0], [0, -0.058, 0.066], [0, -0.02, -0.22]], 1: [[0.19, -0.13, -0.45], [0.08, 0.06, 0], [0.19, -0.13, -0.45], [0.08, 0.06, 0], [0, 0, -0.08], [0, 0, 0]], 2: [[0.23, -0.27, -0.4], [0.78, 0.15, 0], [0.23, -0.27, -0.4], [0.78, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 4: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 5: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]] };
+const HOLD3 = { 3: [[0.17, -0.152, -0.38], [0, 0.06, 0], [0, -0.027, -0.46], [0, 0, 0], [0, -0.13, 0.026], [-0.03, -0.135, 0.018]], 13: [[0.15, -0.175, -0.3], [0, 0.06, 0], [0, -0.075, -0.22], [0, 0, 0], [0, -0.058, 0.057], [0, -0.02, -0.17]], 14: [[0.12, -0.19, -0.2], [0, 0.25, 0], [0, -0.034, -0.27], [0, 0, 0], [0, -0.058, 0.066], [0, -0.02, -0.22]], 1: [[0.19, -0.13, -0.45], [0.08, 0.06, 0], [0.19, -0.13, -0.45], [0.08, 0.06, 0], [0, 0, -0.08], [0, 0, 0]], 2: [[0.23, -0.27, -0.4], [0.78, 0.15, 0], [0.23, -0.27, -0.4], [0.78, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 4: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 5: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]] };
 // the acts (a record's act, its low four bits; 16 down the sights, 32 the sword away); the places
 // a gun is brought to as it is worked (place and YXZ turn: the magazine changes, the pump at 10
 // o'clock, loading turned down, D-91); where the left hand goes (low and out of the way, the
 // pouch a shell comes from, up and open while the gravity wand works), both hands round a thing
 // carried, the right flung after a thrown sword; where a wand is held and its tip, along it from
 // its butt; the pitch's most as sent (each held equal to arms.rs's by a test)
-const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, PISTOL_RELOAD: [0.1, -0.1, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
+const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, PISTOL_RELOAD: [0.1, -0.04, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], RIFLE_BOLT: [0.1, -0.15, -0.33, 0.1, 0.4, 0], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
 const poseQ = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'YXZ'));
 const pose6 = (a) => ({ p: new T.Vector3(a[0], a[1], a[2]), q: poseQ(a[3], a[4], a[5]) });
-const SHOTGUN_PUMP = pose6(ARM3.SHOTGUN_PUMP), SHOTGUN_LOAD = pose6(ARM3.SHOTGUN_LOAD), PISTOL_RELOAD = pose6(ARM3.PISTOL_RELOAD), RIFLE_RELOAD = pose6(ARM3.RIFLE_RELOAD);
+const SHOTGUN_PUMP = pose6(ARM3.SHOTGUN_PUMP), SHOTGUN_LOAD = pose6(ARM3.SHOTGUN_LOAD), PISTOL_RELOAD = pose6(ARM3.PISTOL_RELOAD), RIFLE_RELOAD = pose6(ARM3.RIFLE_RELOAD), RIFLE_BOLT = pose6(ARM3.RIFLE_BOLT);
 function blendPose(o, pose, w) { o.position.lerp(pose.p, w); o.quaternion.slerp(pose.q, w); }
 const lerp = (a, b, t) => a + (b - a) * t;
 // The guns by the code the server sends for the one in hand: the model, where it is held from
@@ -6178,11 +6183,14 @@ function placeHeld(code, d, extra) {
     }
   }
   const bolt = code === 13 && d.bolt > 0 && d.bolt < 1;
+  let boltW = 0;
   if (bolt) {
-    // (brought over and a little forward as it is worked, D-70)
+    // (worked low in front of you, turned across the view so its bolt and its magazine both
+    // show, from the hip or the scope alike, D-106's addition; a jolt as it is drawn and run home)
     const q = d.bolt, w = smooth(Math.min(1, Math.sin(Math.PI * q) * 2.5));
-    o.quaternion = poseQ(e[0] + 0.05 * (bump3(q, 0.45) + bump3(q, 0.75)), e[1] - 0.25 * w, 0.5 * w);
-    o.position.sub(new T.Vector3(0.02 * w, 0.02 * w, 0.05 * w));
+    boltW = w;
+    blendPose(o, RIFLE_BOLT, w);
+    o.quaternion.multiply(new T.Quaternion().setFromAxisAngle(X_AXIS, 0.05 * (bump3(q, 0.45) + bump3(q, 0.75))));
   }
   const rot = o.quaternion, toView = (p) => p.clone().applyQuaternion(rot).add(o.position);
   let right = toView(v3a(H[4]));
@@ -6196,8 +6204,9 @@ function placeHeld(code, d, extra) {
   if (H[5][0] !== 0 || H[5][1] !== 0 || H[5][2] !== 0) {
     const l = v3a(H[5]); l.z += 0.1 * stroke;
     left = toView(l);
-    // (the pistol in one hand from the hip, the other low, so the rounds up its grip show, D-104)
-    if (code === 3) left.lerp(v3a(ARM3.REST_LEFT), 1 - d.aim);
+    // (the pistol in one hand from the hip, the other low, so the rounds up its grip show, D-104;
+    // the rifle carried so too, D-106's addition, the left hand taking it to work the bolt)
+    if (code === 3 || code === 13) left.lerp(v3a(ARM3.REST_LEFT), (1 - d.aim) * (1 - boltW));
     if (mags && d.reload > 0) {
       const rp = d.reload, lw = ss3(0.04, 0.16, rp) * (1 - ss3(0.82, 0.96, rp)), m = toView(magFoot(code, rp));
       m.y -= 0.05 * ss3(0.32, 0.42, rp) * (1 - ss3(0.48, 0.58, rp));
@@ -6449,11 +6458,19 @@ viewModelAll(wand, [blade, bladeGlow]);
 // your arms' meshes in your view: your body's own parts' (made when your body's parts come)
 const ARM_PARTS = ['upper_arm_l', 'forearm_l', 'upper_arm_r', 'forearm_r'];
 const fpArm = { parts: {}, lit: new T.Color(0.2, 0.2, 0.2), col: null, blood: '' };
+// (see-through over the rounds on the gun in your hands, D-106's addition, the owner: "make sure
+// ammo is visible on the gun scenarios, can make parts of the arm translucent if needed": where your
+// arm is drawn over the rounds, in a rectangle round them on the screen with a soft edge, it is
+// drawn at `fade` of itself; in your view only, others see your arms whole)
+const armFade = { rect: { value: new T.Vector4(0, 0, -1, -1) }, fade: { value: 0.3 } };
 function ownArmMesh(part, meshId) {
   if (fpArm.parts[part]) return;
-  const mat = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 });
-  mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor;'); };
-  mat.customProgramCacheKey = () => 'glow-through-vertex-colours';
+  const mat = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000, transparent: true });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uFadeRect = armFade.rect; sh.uniforms.uFade = armFade.fade;
+    sh.fragmentShader = 'uniform vec4 uFadeRect;\nuniform float uFade;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor;').replace('#include <dithering_fragment>', '#include <dithering_fragment>\n\t{ vec2 c = gl_FragCoord.xy; float out_ = max(max(uFadeRect.x - c.x, c.x - uFadeRect.z), max(uFadeRect.y - c.y, c.y - uFadeRect.w)); gl_FragColor.a *= mix(uFade, 1.0, smoothstep(-8.0, 8.0, out_)); }');
+  };
+  mat.customProgramCacheKey = () => 'glow-through-vertex-colours|fade';
   viewModel(mat);
   const m = new T.Mesh(meshGeom(meshId), mat);
   m.frustumCulled = false; m.visible = false;
@@ -6465,6 +6482,29 @@ function ownArmMesh(part, meshId) {
 // your body's arm objects in the world: drawn only at a wheel or riding with nothing in hand (the
 // server's pose then: on the wheel, D-104, or on the thighs)
 const ownArmObjs = new Set();
+// the rectangle on a `w` by `h` picture seen by `cam` round the rounds shown on the gun in your hands
+// (none: no gun, or it hidden)
+const fadeSize = new T.Vector2(), fadeM = new T.Matrix4(), fadeI = new T.Matrix4(), fadeP = new T.Vector3();
+function roundsFadeRect(w, h, cam) {
+  const G = armed(playersAt().find((p) => p.id === you)) ? GUNS[myTool] : null, r = armFade.rect.value;
+  r.set(0, 0, -1, -1);
+  if (!G || !G.parts.g.visible || !G.parts.rounds) return;
+  // (each round in the camera's frame: its own matrices up the chain to the camera)
+  fadeM.identity();
+  for (let o = G.parts.rounds; o && o !== camera; o = o.parent) { o.updateMatrix(); fadeM.premultiply(o.matrix); }
+  const R = G.parts.rounds, pad = 0.035 * h;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < R.count; i++) {
+    R.getMatrixAt(i, fadeI);
+    if (fadeI.elements[0] === 0 && fadeI.elements[5] === 0) continue;
+    fadeP.setFromMatrixPosition(fadeI).applyMatrix4(fadeM);
+    if (fadeP.z > -0.01) continue;
+    fadeP.applyMatrix4(cam.projectionMatrix);
+    const px = (fadeP.x + 1) / 2 * w, py = (fadeP.y + 1) / 2 * h;
+    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+  }
+  if (x0 <= x1) r.set(x0 - pad, y0 - pad, x1 + pad, y1 + pad);
+}
 const fpR = new T.Quaternion(), fpE = new T.Euler(0, 0, 0, 'YXZ'), fpCP = new T.Vector3(), fpCQ = new T.Quaternion(), fpPole = new T.Vector3();
 let fpHands = [null, null];
 function updateArms(me, G, scopeK) {
@@ -6473,6 +6513,7 @@ function updateArms(me, G, scopeK) {
   fpHands = [null, null];
   const on = ready && !!me && armed(me) && !camOverride && scopeK < 0.6 && !Number.isNaN(me.feet[0]);
   if (!on) return;
+  { const b = renderer.getDrawingBufferSize(fadeSize); roundsFadeRect(b.x, b.y, camera); }
   const now = performance.now();
   // what each hand holds, in the view's frame: [place, palm]
   const hands = [null, null];
@@ -6531,6 +6572,43 @@ window.__armsCost = (n = 2000) => {
 // frame, and how far apart; your gravity wand's tip; the pulses as they first show, each against
 // the tip it left from as drawn then)
 window.__arms = () => ({ shown: ARM_PARTS.filter((p) => fpArm.parts[p] && fpArm.parts[p].m.visible), glow: ARM_PARTS.map((p) => fpArm.parts[p] && fpArm.parts[p].accents.map((a) => [a.visible, '#' + a.material.color.getHexString(), a.geometry.getAttribute('position').count])), hands: fpHands.map((h) => h && { want: h.want.toArray().map((v) => +v.toFixed(4)), drawn: h.drawn.toArray().map((v) => +v.toFixed(4)), off: +h.want.distanceTo(h.drawn).toFixed(4) }) });
+// (the tests: how much of the gun's rounds your view shows, your arms drawn and not (D-106's
+// addition): the gun in your hands drawn alone into a small picture, its rounds a flat red, the rest
+// of it black, your arms as they are drawn (see-through where they are); the red pixels counted,
+// then again with your arms hidden; and the share of the second that the first shows)
+const roundsRT = new T.WebGLRenderTarget(640, 360), roundsCam = new T.PerspectiveCamera(), roundsPx = new Uint8Array(640 * 360 * 4);
+window.__roundsSeen = () => {
+  const G = GUNS[myTool];
+  if (!G || !G.parts.g.visible) return null;
+  const red = viewModel(new T.MeshBasicMaterial({ color: 0xff0000, fog: false })), black = viewModel(new T.MeshBasicMaterial({ color: 0x000000, fog: false }));
+  const gunMeshes = [], arms = [];
+  G.parts.g.traverse((o) => { if (o.isMesh && !(o.material && o.material.transparent && o.material.blending === T.AdditiveBlending)) gunMeshes.push(o); });
+  for (const p of ARM_PARTS) if (fpArm.parts[p] && fpArm.parts[p].m.visible) arms.push(fpArm.parts[p].m);
+  const saved = [...gunMeshes, ...arms].map((o) => [o, o.material, o.layers.mask, o.visible]);
+  for (const o of gunMeshes) { o.material = o === G.parts.rounds ? red : black; o.layers.set(7); }
+  for (const o of arms) o.layers.set(7);
+  roundsCam.copy(camera); roundsCam.aspect = 640 / 360; roundsCam.updateProjectionMatrix(); roundsCam.layers.set(7);
+  const fadeWas = typeof armFade !== 'undefined' ? armFade.rect.value.clone() : null;
+  const clearWas = renderer.getClearColor(new T.Color()), alphaWas = renderer.getClearAlpha(), bgWas = scene.background, fogWas = scene.fog;
+  const count = () => {
+    if (fadeWas) roundsFadeRect(640, 360, roundsCam);
+    renderer.setRenderTarget(roundsRT); renderer.setClearColor(0x000000, 1); renderer.clear();
+    scene.background = null; scene.fog = null;
+    renderer.render(scene, roundsCam);
+    renderer.readRenderTargetPixels(roundsRT, 0, 0, 640, 360, roundsPx);
+    let n = 0;
+    for (let i = 0; i < roundsPx.length; i += 4) { const r = roundsPx[i], g = roundsPx[i + 1]; if (r > 120 && r > 2 * g + 40) n++; }
+    return n;
+  };
+  const withArms = count();
+  for (const o of arms) o.visible = false;
+  const without = count();
+  renderer.setRenderTarget(null); renderer.setClearColor(clearWas, alphaWas); scene.background = bgWas; scene.fog = fogWas;
+  for (const [o, m, mask, vis] of saved) { o.material = m; o.layers.mask = mask; o.visible = vis; }
+  if (fadeWas) armFade.rect.value.copy(fadeWas);
+  red.dispose(); black.dispose();
+  return { gun: G.key, withArms, without, share: without ? +(withArms / without).toFixed(3) : null, arms: arms.length };
+};
 window.__tipNow = () => { camera.updateMatrixWorld(); return tipM.getWorldPosition(new T.Vector3()).toArray(); };
 let pulseWatch = null;
 window.__pulsesWatch = (on) => {
@@ -7088,9 +7166,13 @@ function render(dt) {
   if (!G) fpPlaced = null;
   for (const k in GUNS) GUNS[k].parts.g.visible = GUNS[k] === G;
   // (the bolt worked or the magazine changed, the eye leaves the scope a moment: you see the
-  // rifle work, D-70, D-91)
-  const working = G && G.manual && (performance.now() - pumpAt < G.cycle || performance.now() < reloadUntil);
-  aimK += ((gunUp && aiming ? (working && G.scope ? 0.6 : 1) : 0) - aimK) * (1 - Math.exp(-14 * dt));
+  // rifle work, D-70, D-91; it comes all the way down to be worked, and any gun has its magazine
+  // changed or its shells pushed in away from the eye, so the rounds show in the wide view,
+  // D-106's addition; the shotgun is pumped at the shoulder)
+  const nowW = performance.now();
+  const working = G && G.manual && (window.__animQ != null || nowW - pumpAt < G.cycle);
+  const changing = G && (window.__reloadQ != null || window.__loadQ != null || nowW < reloadUntil || loadW > 0.5);
+  aimK += ((gunUp && aiming ? (changing || (working && G.scope) ? 0 : 1) : 0) - aimK) * (1 - Math.exp(-14 * dt));
   // through the rifle's scope (D-66): its view, the rifle out of sight behind it
   const scopeK = G && G.scope ? smooth(clamp((aimK - 0.75) / 0.2, 0, 1)) : 0;
   scopeView.visible = scopeK > 0.01;
@@ -7439,7 +7521,7 @@ window.__play.dashAngle = dialAngle;
 window.__play.eGlow = () => ({ kind: eShown, at: [eHalo, eSquare, eFrame].find((m) => m.visible)?.position.toArray() || null });
 window.__play.shop = () => shopAt;
 // (the tests: the gun in hand, as `guns` told before D-103 took the name)
-window.__play.gunState = () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, carried, aimK });
+window.__play.gunState = () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK });
 window.__play.guns = () => [...eThings].filter(([, t]) => t.gun).map(([id, t]) => { const o = objs.get(id); return o ? [t.gun, o.group.position.toArray()] : null; }).filter(Boolean);
 window.__play.eTime = (n) => { const ps = playersAt(), me = ps.find((q) => q.id === you), t0 = performance.now(); for (let i = 0; i < n; i++) eTarget(me, ps); return (performance.now() - t0) / n; };
 window.__play.eForce = (i, side) => { eForce = i == null ? null : { kind: 'handle', v: vehicles[i], side: side || 1 }; };

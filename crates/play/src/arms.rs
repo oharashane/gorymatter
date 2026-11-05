@@ -131,8 +131,8 @@ pub(crate) const HOLDS: [(u8, [Vec3; 6]); 7] = [
     (
         13,
         [
-            v(0.06, -0.21, -0.21),
-            v(-0.35, 0.35, 0.3),
+            v(0.15, -0.175, -0.3),
+            v(0.0, 0.06, 0.0),
             v(0.0, -0.075, -0.22),
             v(0.0, 0.0, 0.0),
             v(0.0, -0.058, 0.057),
@@ -143,8 +143,8 @@ pub(crate) const HOLDS: [(u8, [Vec3; 6]); 7] = [
     (
         14,
         [
-            v(0.07, -0.19, -0.2),
-            v(0.0, 0.06, 0.0),
+            v(0.12, -0.19, -0.2),
+            v(0.0, 0.25, 0.0),
             v(0.0, -0.034, -0.27),
             v(0.0, 0.0, 0.0),
             v(0.0, -0.058, 0.066),
@@ -203,10 +203,13 @@ pub(crate) const HOLDS: [(u8, [Vec3; 6]); 7] = [
 /// The places a gun is brought to and back from as it is worked (D-91; the page's own, now
 /// shared), each its place and turn (YXZ) in the view frame: the pistol and the rifle turned to
 /// show a magazine change, the shotgun pumped up at 10 o'clock and turned down to load.
-pub(crate) const PISTOL_RELOAD: [f32; 6] = [0.1, -0.1, -0.33, 0.25, 0.4, -0.35];
+pub(crate) const PISTOL_RELOAD: [f32; 6] = [0.1, -0.04, -0.33, 0.25, 0.4, -0.35];
 pub(crate) const RIFLE_RELOAD: [f32; 6] = [0.06, -0.12, -0.27, 0.2, 0.35, -0.45];
 pub(crate) const SHOTGUN_PUMP: [f32; 6] = [0.02, -0.1, -0.36, 0.3, 0.75, 0.0];
 pub(crate) const SHOTGUN_LOAD: [f32; 6] = [0.1, -0.15, -0.36, -0.6, 0.75, -0.9];
+/// Where the rifle is worked (its bolt): low in front, turned across the view so its bolt and
+/// its magazine both show, from the hip or the scope alike (D-106's addition).
+pub(crate) const RIFLE_BOLT: [f32; 6] = [0.1, -0.15, -0.33, 0.1, 0.4, 0.0];
 /// Where the left hand goes, in the view frame: low and out of the way (the pistol from the hip,
 /// D-104), the pouch a shell comes from, up and open while the gravity wand works; both hands
 /// round a thing carried (the left the right's mirror); the right flung out after a thrown sword.
@@ -378,15 +381,15 @@ pub(crate) fn place(code: u8, d: Doing) -> Option<Placed> {
         }
     }
     let bolt = code == 13 && d.bolt > 0.0 && d.bolt < 1.0;
+    let mut bolt_w = 0.0;
     if bolt {
         let q = d.bolt;
         let w = smooth(((std::f32::consts::PI * q).sin() * 2.5).min(1.0));
-        rot = euler(v(
-            e.x + 0.05 * (bump(q, 0.45) + bump(q, 0.75)),
-            e.y - 0.25 * w,
-            0.5 * w,
-        ));
-        at -= v(0.02 * w, 0.02 * w, 0.05 * w);
+        bolt_w = w;
+        // (brought to where it is worked, the left hand taking it there; a jolt as the bolt is
+        // drawn and run home)
+        blend(&mut at, &mut rot, RIFLE_BOLT, w);
+        rot *= Quat::from_rotation_x(0.05 * (bump(q, 0.45) + bump(q, 0.75)));
     }
     let to_view = |p: Vec3| at + rot * p;
     let mut right = to_view(t[4]);
@@ -401,10 +404,11 @@ pub(crate) fn place(code: u8, d: Doing) -> Option<Placed> {
         let mut l = t[5];
         l.z += 0.1 * stroke;
         let mut lp = to_view(l);
-        if code == 3 {
+        if code == 3 || code == 13 {
             // (from the hip the pistol in one hand, the other low, so the rounds up its grip
-            // show, D-104)
-            lp = lp.lerp(REST_LEFT, 1.0 - d.aim);
+            // show, D-104; the rifle carried so too, D-106's addition, the left hand taking it
+            // to work the bolt)
+            lp = lp.lerp(REST_LEFT, (1.0 - d.aim) * (1.0 - bolt_w));
         }
         if mags && d.reload > 0.0 {
             let rp = d.reload;
@@ -1387,6 +1391,7 @@ pub(crate) mod tests {
             ("RIFLE_RELOAD", RIFLE_RELOAD),
             ("SHOTGUN_PUMP", SHOTGUN_PUMP),
             ("SHOTGUN_LOAD", SHOTGUN_LOAD),
+            ("RIFLE_BOLT", RIFLE_BOLT),
         ] {
             let js = format!(
                 "{name}: [{}]",

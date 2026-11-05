@@ -346,6 +346,64 @@ async function hold(pg, item) {
     await bravo.evaluate(() => window.__play.cam(null));
   }
 
+  if (what === 'seen') {
+    // D-106's addition (the owner: "make sure ammo is visible on the gun scenarios, can make parts
+    // of the arm translucent if needed"): for each gun, from the hip, down the sights (not the
+    // rifle: its scope), and through each working held at points along it (from the hip, then
+    // with the sights held), how much of the rounds drawn on it your view shows (the page's
+    // `__roundsSeen`: red pixels of them with your arms drawn, against with them hidden); a
+    // picture of each. FLOOR=x: the least share allowed.
+    const floor = Number(process.env.FLOOR || 0);
+    const rows = [];
+    const measure = async (label) => {
+      await sleep(250);
+      const m = await alpha.evaluate(() => window.__roundsSeen());
+      rows.push({ label, ...m });
+      return m;
+    };
+    const look = () => alpha.evaluate(() => { window.__play.setYaw(Math.PI / 2); window.__play.look(-0.05); });
+    const workings = {
+      pistol: [['reload', [0.1, 0.3, 0.5, 0.7, 0.9]]],
+      rifle: [['reload', [0.1, 0.3, 0.5, 0.7, 0.9]], ['bolt', [0.15, 0.3, 0.45, 0.6, 0.75, 0.9]]],
+      shotgun: [['pump', [0.15, 0.3, 0.45, 0.6, 0.75, 0.9]], ['load', [0.1, 0.3, 0.5, 0.7, 0.9]]],
+    };
+    for (const gun of carried) {
+      if (!(await hold(alpha, gun))) continue;
+      await alpha.evaluate(() => window.__play.aim(false)); await look(); await sleep(1300);
+      await measure(`${gun} hip`); await shot(alpha, `seen-${gun}-hip`);
+      if (gun !== 'rifle') {
+        await alpha.evaluate(() => window.__play.aim(true)); await sleep(1300);
+        await measure(`${gun} sights`); await shot(alpha, `seen-${gun}-sights`);
+        await alpha.evaluate(() => window.__play.aim(false)); await sleep(800);
+      }
+      // (each working from the hip, then with the sights held: the rifle's eye leaves its scope)
+      for (const [which, qs] of workings[gun] || []) for (const sights of [false, true]) {
+        const tag = sights ? `${which} sights` : which;
+        await alpha.evaluate((s) => window.__play.aim(s), sights);
+        if (which === 'pump' || which === 'bolt') await alpha.evaluate(() => window.__gunAnim({ feeds: true }));
+        if (which === 'load') await alpha.evaluate(() => window.__gunAnim({ loadMag: window.__play.gunState().mag }));
+        for (const q of qs) {
+          await alpha.evaluate(([w, q]) => { if (w === 'load') window.__loadQ = q; else if (w === 'reload') window.__reloadQ = q; else window.__animQ = q; }, [which, q]);
+          await sleep(q === qs[0] ? 900 : 200);
+          await measure(`${gun} ${tag} ${q}`);
+          if (q === qs[Math.floor(qs.length / 2)]) await shot(alpha, `seen-${gun}-${tag.replace(' ', '-')}`);
+        }
+        await alpha.evaluate(() => { window.__animQ = null; window.__loadQ = null; window.__reloadQ = null; window.__gunAnim({ feeds: false, loadMag: -1 }); window.__play.aim(false); });
+        await sleep(800);
+      }
+    }
+    for (const r of rows) console.log(`SEEN ${r.label}: ${r.withArms} of ${r.without} round pixels (${r.share == null ? '-' : (100 * r.share).toFixed(1) + '%'}), arms drawn ${r.arms}`);
+    // each situation's least share
+    // (a situation whose rounds are never in the view at all counts as none of them seen)
+    const worst = {}, seenAny = {};
+    for (const r of rows) { const k = r.label.replace(/ [0-9.]+$/, ''); worst[k] = Math.min(worst[k] ?? 1, r.share ?? 1); if (!(k in seenAny)) seenAny[k] = false; if (r.share != null) seenAny[k] = true; }
+    for (const k in worst) if (!seenAny[k]) worst[k] = 0;
+    for (const [k, v] of Object.entries(worst)) console.log(`SEEN-LEAST ${k}: ${(100 * v).toFixed(1)}%`);
+    const low = Object.entries(worst).filter(([, v]) => v < floor);
+    console.log(floor ? `SEEN-FLOOR ${(100 * floor).toFixed(0)}%: ${low.length ? 'FAIL ' + low.map(([k]) => k).join(', ') : 'ok, every situation over it'}` : 'SEEN-FLOOR none set');
+    if (low.length) process.exitCode = 1;
+  }
+
   if (what === 'hit') {
     // alpha holds the rifle down the sights, facing bravo; bravo aims at points on alpha's drawn
     // forearms as its page draws them, and fires the pistol at each
