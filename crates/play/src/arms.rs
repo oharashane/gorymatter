@@ -635,7 +635,11 @@ fn frame(la: Vec3, lb: Vec3, wa: Vec3, wb: Vec3) -> Quat {
 /// its radius, how far its top leans away (the page's `DASH`, held equal by a test).
 pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
     Some(match model {
-        "sedan" | "police" => (v(0.38, 0.31, 0.33), 0.19, 0.44),
+        "sedan" | "police" | "wagon" => (v(0.38, 0.31, 0.33), 0.19, 0.44),
+        // (D-109: as the sedan's, from their own seats: the hatch's 8 cm further forward and 5
+        // cm lower, the mini's 5 cm further back)
+        "hatch" => (v(0.36, 0.26, 0.41), 0.18, 0.44),
+        "mini" => (v(0.38, 0.32, 0.28), 0.18, 0.44),
         "jeep" | "jeep2" => (v(0.27, 0.8, 0.12), 0.19, 0.5),
         "dually" => (v(0.45, 0.875, 1.0), 0.2, 0.55),
         "cyber" => (v(0.42, 1.14, 0.88), 0.18, 0.45),
@@ -652,9 +656,29 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
 const WHEEL_TURN: f32 = 2.4;
 const HANDS_TURN: f32 = 1.0;
 
+/// Handlebars per model, in its frame (D-109, the tuk tuk's): where they turn, half their width
+/// to the grips, and how far their axis leans back (rad: the page turns its `bars` panel about
+/// such an axis, `BAR_OBJ_AXIS`, by the steer's sixth of a half turn).
+pub(crate) fn bars_of(model: &str) -> Option<(Vec3, f32, f32)> {
+    Some(match model {
+        "tuktuk" => (v(0.0, 0.7, 0.86), 0.31, 0.44),
+        _ => return None,
+    })
+}
+
 /// Where the hands hold a wheel (`wheel_of`) turned by `steer` (-1 to 1 of its lock), in its
-/// car's frame: the left's and the right's places and palms, at ten and two.
+/// car's frame: the left's and the right's places and palms, at ten and two. On handlebars
+/// (`bars_of`), at the grips, palms down, as the bars turn.
 pub(crate) fn on_wheel(model: &str, steer: f32) -> Option<[(Vec3, Vec3); 2]> {
+    if let Some((c, half, rake)) = bars_of(model) {
+        let axis = v(0.0, rake.cos(), -rake.sin());
+        let turn =
+            Quat::from_axis_angle(axis, -steer.clamp(-1.0, 1.0) * std::f32::consts::PI / 6.0);
+        return Some([1.0f32, -1.0].map(|side| {
+            let p = c + turn * v(side * half, 0.0, 0.0);
+            (p, (turn * v(0.0, -1.0, 0.25)).normalize())
+        }));
+    }
     let (c, r, tilt) = wheel_of(model)?;
     let lean = Quat::from_rotation_x(tilt);
     let turn = (steer.clamp(-1.0, 1.0) * WHEEL_TURN).clamp(-HANDS_TURN, HANDS_TURN);
@@ -1301,7 +1325,9 @@ pub(crate) mod tests {
     /// line), D-81's seated pose against this one's, and the doors' panels' middles.
     #[test]
     fn seated_hands_hold_the_wheel_inside_the_car() {
-        for model in ["sedan", "police", "dually", "cyber"] {
+        for model in [
+            "sedan", "police", "dually", "cyber", "wagon", "hatch", "mini",
+        ] {
             let (mut g, car) = crate::seats::tests::two_aboard(model);
             crate::seats::tests::press_e(&mut g, 1);
             for _ in 0..10 {
@@ -1502,7 +1528,8 @@ pub(crate) mod tests {
                 .collect()
         };
         for model in [
-            "sedan", "jeep", "dually", "cyber", "jeep3", "jeep4", "muscle", "trackcar",
+            "sedan", "jeep", "dually", "cyber", "jeep3", "jeep4", "hatch", "mini", "muscle",
+            "trackcar",
         ] {
             let (c, r, tilt) = wheel_of(model).expect("a wheel");
             let line = page

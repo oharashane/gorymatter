@@ -385,6 +385,11 @@ pub struct Wheels {
     /// sprung and driven as the rear ones are.
     #[serde(default)]
     pub dual: f32,
+    /// The wheels at the front (D-109): 2, the default, or 1, a three-wheeler's one front wheel
+    /// in the middle (Jolt's wheel 0, steered), its rear pair then wheels 1 (left) and 2
+    /// (right). Not with `dual`, and not a bike's.
+    #[serde(default = "two")]
+    pub front_wheels: u32,
     pub wheelbase: f32,
     #[serde(default)]
     pub rake: f32,
@@ -623,6 +628,10 @@ pub struct Pin {
 fn car() -> String {
     "car".into()
 }
+fn two() -> u32 {
+    2
+}
+
 fn one() -> f32 {
     1.0
 }
@@ -670,16 +679,31 @@ impl VehicleFile {
             2
         } else if self.wheels.dual > 0.0 {
             6
+        } else if self.single_front() {
+            3
         } else {
             4
         }
     }
 
+    /// Whether it is a three-wheeler, one wheel at the front (D-109).
+    pub fn single_front(&self) -> bool {
+        self.kind == "car" && self.wheels.front_wheels == 1
+    }
+
     /// The wheels its engine drives, by Jolt's index: the front pair 0 and 1, the rear 2 and
-    /// 3, a dually's outer rear 4 and 5 (D-53); a bike's rear wheel is 1.
+    /// 3, a dually's outer rear 4 and 5 (D-53); a bike's rear wheel is 1; a three-wheeler's
+    /// front wheel 0 and its rear pair 1 and 2 (D-109).
     pub fn driven_wheels(&self) -> Vec<u32> {
         if self.kind == "bike" {
             return vec![1];
+        }
+        if self.single_front() {
+            return match self.wheels.drive.as_str() {
+                "front" => vec![0],
+                "rear" => vec![1, 2],
+                _ => vec![0, 1, 2],
+            };
         }
         let rear: &[u32] = if self.wheels.dual > 0.0 {
             &[2, 3, 4, 5]
@@ -764,9 +788,15 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
             if !(w.dual == 0.0 || (w.dual >= w.width && w.dual.is_finite())) {
                 errors.push("wheels.dual: 0 for none, or at least the wheels' width".into());
             }
+            if !matches!(w.front_wheels, 1 | 2) {
+                errors.push("wheels.front_wheels: 2, or 1 for a three-wheeler".into());
+            } else if w.front_wheels == 1 && w.dual != 0.0 {
+                errors.push("a three-wheeler (wheels.front_wheels 1) has no wheels.dual".into());
+            }
         }
-        "bike" if w.dual != 0.0 || w.rear_track.is_some() => {
-            errors.push("a bike has no wheels.dual or wheels.rear_track".into());
+        "bike" if w.dual != 0.0 || w.rear_track.is_some() || w.front_wheels != 2 => {
+            errors
+                .push("a bike has no wheels.dual, wheels.rear_track or wheels.front_wheels".into());
         }
         "bike" => {
             if w.drive != "rear" {
@@ -1458,6 +1488,8 @@ pub fn spawn(
     let (x, z) = (w.track / 2.0, w.wheelbase / 2.0);
     let rx = w.rear_track.unwrap_or(w.track) / 2.0;
     let duals = !bike && w.dual > 0.0;
+    // (a three-wheeler, D-109: one front wheel in the middle, wheel 0; its rear pair 1 and 2)
+    let single = file.single_front();
     let spring = SpringSettings::FrequencyAndDamping {
         frequency: w.frequency,
         damping: w.damping,
@@ -1506,6 +1538,12 @@ pub fn spawn(
                 .steering_axis(oxijolt::Vec3::new(0.0, c, -s)),
             wheel(0.0, -z, false),
         ]
+    } else if single {
+        vec![
+            wheel(0.0, z, true),
+            wheel(rx, -z, false),
+            wheel(-rx, -z, false),
+        ]
     } else {
         let mut four = vec![
             wheel(x, z, true),
@@ -1529,6 +1567,18 @@ pub fn spawn(
         _ if bike => vec![
             VehicleDifferentialSettings::new(None, Some(1))
                 .differential_ratio(file.gearbox.final_ratio),
+        ],
+        // (a three-wheeler's one front wheel takes a differential to itself, as a bike's rear)
+        "front" if single => vec![
+            VehicleDifferentialSettings::new(None, Some(0))
+                .differential_ratio(file.gearbox.final_ratio),
+        ],
+        "rear" if single => vec![axle(1, 2, 1.0)],
+        _ if single => vec![
+            VehicleDifferentialSettings::new(None, Some(0))
+                .differential_ratio(file.gearbox.final_ratio)
+                .engine_torque_ratio(0.5),
+            axle(1, 2, 0.5),
         ],
         "front" => vec![axle(0, 1, 1.0)],
         // (a dually's rear axle drives its inner and its outer pair alike, D-53)
@@ -1591,7 +1641,11 @@ pub fn spawn(
             });
         t
     });
-    if w.anti_roll > 0.0 && !bike {
+    if w.anti_roll > 0.0 && single {
+        // (a three-wheeler's one bar, across its rear pair)
+        settings =
+            settings.anti_roll_bars(vec![VehicleAntiRollBar::new(1, 2).stiffness(w.anti_roll)]);
+    } else if w.anti_roll > 0.0 && !bike {
         let mut bars = vec![
             VehicleAntiRollBar::new(0, 1).stiffness(w.anti_roll),
             VehicleAntiRollBar::new(2, 3).stiffness(w.anti_roll),
@@ -2908,8 +2962,13 @@ mod tests {
         // (D-52: the hull and the electric motor added to the code must change nothing for a
         // vehicle that has neither) each file's numbers as measured before them, 2026-11-03
         let before = [
-            ("sedan", [35.30079, 0.0010750485, 0.3999719, -324.79938]),
-            ("police", [47.22225, 2.293148, 0.4209058, -313.24597]),
+            // (the sedan and the police car measured again on 88fb6c9, before D-109's
+            // three-wheeler went into the code: their files had changed since, D-101's glass, and
+            // these two lines no longer held there; they were [35.30079, 0.0010750485,
+            // 0.3999719, -324.79938] and [47.22225, 2.293148, 0.4209058, -313.24597]. D-109
+            // changed nothing for any of the five)
+            ("sedan", [34.949196, 0.00013995396, 0.3999223, -325.20035]),
+            ("police", [47.440777, 2.3082464, 0.42020097, -313.86548]),
             ("jeep", [32.53628, 1.0694882, 0.5733124, -324.10376]),
             ("jeep2", [34.068306, 6.9813743, 0.55993956, -321.84662]),
             // (D-85: its rider's feet hold it up below 2 m/s, and its hands steer as asked
@@ -3122,25 +3181,29 @@ mod tests {
                 ],
             ),
             (
+                // (the sedan and the police car measured again on 88fb6c9, before D-109: their
+                // files had changed since, D-101's glass; they were [10.05491, 18.064835,
+                // 77.298645, -2.5613002e-7, 17.977966, 4532.347] and [13.207279, 22.338829,
+                // 101.89575, 0.0033662685, 26.431824, 3765.4585])
                 "vehicles/sedan.toml",
                 [
-                    10.05491,
-                    18.064835,
-                    77.298645,
-                    -2.5613002e-7,
-                    17.977966,
-                    4532.347,
+                    9.883992,
+                    17.782742,
+                    75.911804,
+                    -5.8648183e-8,
+                    17.382507,
+                    4516.763,
                 ],
             ),
             (
                 "vehicles/police.toml",
                 [
-                    13.207279,
-                    22.338829,
-                    101.89575,
-                    0.0033662685,
-                    26.431824,
-                    3765.4585,
+                    13.268793,
+                    22.108595,
+                    101.53479,
+                    0.0033121703,
+                    26.035034,
+                    3769.1582,
                 ],
             ),
             (
@@ -3240,5 +3303,97 @@ mod tests {
             torque.iter().all(|t| *t > 0.2 * most),
             "every wheel driven: {torque:?}"
         );
+    }
+
+    #[test]
+    fn a_three_wheeler_stands_on_three_and_steers_its_front_one() {
+        // D-109, the owner: "a tuk tuk: half motor cycle, half taxi". One wheel at the front in
+        // the middle (Jolt's 0), steered; two at the back (1 left, 2 right), driven. Every file
+        // with four wheels or six is built as before (`the_files_drive_as_they_did` and
+        // `the_files_drive_as_they_did_on_six_wheels_code` hold their numbers to the digit).
+        let root = lab::motion::repo_root();
+        let file = load(&root.join("vehicles/tuktuk.toml")).unwrap();
+        assert!(file.single_front());
+        assert_eq!((file.wheel_count(), file.driven_wheels()), (3, vec![1, 2]));
+        for model in [
+            "sedan", "police", "jeep", "jeep2", "cyber", "dually", "wagon", "hatch", "mini",
+        ] {
+            let f = load(&root.join(model_path(model))).unwrap();
+            assert!(!f.single_front() && f.wheel_count() >= 4, "{model}");
+        }
+        // (one front wheel and a dual rear, or on a bike: refused)
+        let text = std::fs::read_to_string(root.join("vehicles/sedan.toml")).unwrap();
+        let three = text.replace("wheelbase = 2.7", "front_wheels = 3\nwheelbase = 2.7");
+        let dir = std::env::temp_dir().join(format!("gmat-three-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bad = dir.join("three.toml");
+        std::fs::write(&bad, three).unwrap();
+        assert!(load(&bad).is_err(), "front_wheels 3");
+        let mut world = new_world(1).unwrap();
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(50.0, 1.0, 100.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let mut rec = Recorder::new(DT, 0.002);
+        let mut b = spawn(&mut world, &mut rec, &file, 1, Vec3::ZERO, 0.0, false).unwrap();
+        assert_eq!(b.wheels.len(), 3, "a wheel drawn for each");
+        for _ in 0..90 {
+            b.set_input(&mut world, DriverInput::default());
+            b.ride(&mut world);
+            let _ = world.step(DT).unwrap();
+        }
+        let down = b.get(&world, "wheels_down");
+        let cp = pos_of(&world, b.chassis);
+        let cr = Quat::from(world.body(b.chassis).unwrap().rotation());
+        let place = |world: &PhysicsWorld, i: u32| {
+            read!(world, b.vehicle, |v| v.wheel_world_transform(i))
+                .flatten()
+                .map_or(Vec3::NAN, |(p, _)| {
+                    cr.inverse() * (Vec3::new(p.x as f32, p.y as f32, p.z as f32) - cp)
+                })
+        };
+        let at: Vec<Vec3> = (0..3).map(|i| place(&world, i)).collect();
+        // full right lock and the gas in first: the front wheel turns, the rear pair pushes
+        let go = DriverInput {
+            forward: 1.0,
+            right: 1.0,
+            ..DriverInput::default()
+        };
+        let mut torque = [0.0f32; 3];
+        for t in 0..30 {
+            b.set_input(&mut world, go);
+            b.ride(&mut world);
+            let _ = world.step(DT).unwrap();
+            if t >= 20 {
+                let wheels = read!(world, b.vehicle, |v| v.wheels()).unwrap_or_default();
+                for (i, w) in wheels.iter().enumerate().take(3) {
+                    torque[i] += w.longitudinal_lambda / DT * file.wheels.radius / 10.0;
+                }
+            }
+        }
+        let steer: Vec<f32> = read!(world, b.vehicle, |v| v.wheels())
+            .unwrap_or_default()
+            .iter()
+            .map(|w| w.steer_angle.to_degrees())
+            .collect();
+        println!(
+            "THREE: {down} wheels down at rest, at {at:?}; at full right lock the wheels steer {steer:?}°; in first, N·m at the road {:?}",
+            torque.map(|t| t.round())
+        );
+        assert_eq!(down, 3.0, "all three on the ground");
+        assert!(
+            at[0].x.abs() < 0.01 && at[0].z > 0.9,
+            "the front wheel in the middle"
+        );
+        assert!(at[1].x > 0.5 && at[2].x < -0.5 && at[1].z < -0.9 && at[2].z < -0.9);
+        assert!(
+            steer[0] < -30.0 && steer[1] == 0.0 && steer[2] == 0.0,
+            "{steer:?}"
+        );
+        assert!(torque[0].abs() < 0.05 * torque[1] && torque[1] > 0.0 && torque[2] > 0.0);
     }
 }

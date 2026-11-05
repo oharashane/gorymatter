@@ -8347,6 +8347,139 @@ its world settings' ranges; and the town's spiders setting goes from one to two.
 - **The owner's answer** (2026-11-05): "spiders should hunt alone, each end of town". The two alleys
   stay apart and a spider's reach stays 50 m; neither calls the other.
 
+## D-109 — Four new vehicles: a station wagon and a short old hatchback among the town's sedans, a light but solid mini, and a tuk tuk on three wheels (2026-11-05)
+
+The owner: "let's add some new cars in the meantime: ... variations on the sedan: station wagon,
+shorter old honda hatchback) mini cooper (light but solid)"; and then "oh! and a tuk tuk: half
+motor cycle, half taxi, loud and bumpy". The makes are the owner's shorthand for the feel: in the
+game and its files they are `wagon`, `hatch`, `mini` and `tuktuk`, with no badges.
+
+- **The station wagon** (`vehicles/wagon.toml`): the sedan from its nose to its doors, the same
+  floor, frame, engine and gears, with a long roof to the back and a tailgate in place of the boot
+  lid, hung at the roof's back edge and latched at its foot as a door is, its glass on it; the side
+  glass runs back to it and a load floor lies behind the seats. 1,265 kg against the sedan's
+  1,227, its pieces behind the seats 127 kg to the sedan's 101. Its 36 pieces are as many as the
+  sedan's.
+- **The hatchback** (`hatch`): a short boxy early-80s three-door, 3.84 m to the sedan's 4.48, on
+  0.28 m wheels and a 2.3 m wheelbase, 886 kg; a little four across the front driving the front
+  wheels (the sedan drives its rear), 90 N·m with its best near its 6,800 rpm red line, five
+  short gears; long doors, a raked windscreen, the hatch hung at the roof with its glass leaning
+  in, black bumpers, mustard paint in the lot. Also 36 pieces.
+- **The mini** (`mini`): 1,178 kg, 3.75 m on a 2.45 m wheelbase with its wheels at the corners,
+  front drive, 175 N·m and six gears, 40 degrees of lock (the sedan's 34), stiffer springs and
+  bars, a little more grip; green with a pale roof standing proud of black pillars. Solid: its
+  welds, hinges, latches and frame ends hold about 1.8 times the sedan's, its crush mounts push
+  back about 1.5 times as hard over shorter travel, and its lamps sit in the bonnet's corners
+  behind the bumper and the grille, so a crash pushing the grille back takes them back with the
+  bonnet's front edge instead of into the wall. A heavier car still shoves it about: nothing
+  holds it but its weight.
+- **The tuk tuk** (`tuktuk`): a three-wheeler, one wheel at the front under handlebars, two at the
+  back driven by a little single under the passengers' bench: 366 kg, 15 N·m to 7,500 rpm, four
+  gears; a front apron with one lamp, a windscreen, a canopy on four posts, the driver in the
+  middle up front, a bench behind for two, open at the sides. Stiff short springs on 0.24 m
+  wheels, little damping and no anti-roll bar. Its handlebars are a panel the page turns as the
+  driver steers, as the bike's, and the driver's hands hold their grips and turn with them. Its
+  engine is heard as a two-stroke single, firing once a turn, square and lumpy with a rattle each
+  firing and loud for its size, and its body shakes as the dually's and the bike's do while it
+  runs (D-96).
+- **Three wheels in the files.** `front_wheels = 1` in `[wheels]` makes a three-wheeler: Jolt's
+  wheel 0 at the front in the middle, steered; the rear pair wheels 1 and 2, driven through one
+  differential, any anti-roll bar across them. Not with `dual`, not a bike's. Every four- and
+  six-wheeled file builds as before: gmat's `the_files_drive_as_they_did` and
+  `the_files_drive_as_they_did_on_six_wheels_code` hold every file's numbers to the digit. Their
+  sedan and police car lines no longer held on 88fb6c9 (those files have changed since, D-101's
+  glass); measured again there, before this change, they are those numbers now, and after it the
+  same to the last digit. The game lowers every car's centre of mass 0.2 m as it always has
+  (`tune`), the tuk tuk's too, and it still tips.
+- **Riding.** Each has its eyes, its seat (the heads clear the roofs: the hatch's driver by 0.032
+  m, the mini's 0.032, the tuk tuk's 0.033 and its passengers'), its wheel or bars with the hands on
+  them, its own dash and dials (the hatch's and the mini's rev counters to their red lines; the
+  tuk tuk's dials ride its bars), its door handle for E, its headlamps and spots and tail lamps,
+  its rumble and its engine. The wagon, the hatch and the mini are closed cars (D-86, D-101: their
+  side windows glass); the tuk tuk is open, so its riders can be bitten and shot. A car's
+  passenger seats are now `seat_r` and then `seat_r2` and on: the tuk tuk's bench takes two,
+  "each in a seat of their own", and E beside one seats you in that one; a third finds none; each
+  gets out on their own side. The tuk tuk has no doors: with its engine off, E looking more than
+  `DOOR_FROM` to either side gets its driver off on that side, as the motorbike's rider (the D-96
+  addition's rule, `ignition::doorless`), the glow at its cab's open side by the seat; looking
+  right, off 1.00 m to its right, looking left 1.00 m to its left, and looking ahead E starts it.
+- **In the car lot** (D-41): four bays along the south row past the jeeps, facing north, with
+  their lines and painted squares; E at a square brings a fresh one. No wheel stops: a solid added
+  to a finished place moves every body made after it. For the same reason their four cars are made
+  at the first step, after the alleys' walls (D-100) and the muscle car's and the track car's
+  (D-110), after everything the town and a test's scene make: made with the lot's others, before
+  the barrels and the zombies, they moved every body after them along, and play's
+  `zombies_keep_out_of_the_hospital` failed (the zombie set down in the lobby never walked out);
+  made at the end of the town's making, after D-110's merge
+  `a_zombie_walled_off_or_short_of_legs_dies` failed (the zombie behind a wall never died); made
+  at the first step, both pass. The crash yard's wall stands past them.
+- **In the town**, so the streets are not all one model: about one in three of the abandoned
+  cars, picked by a hash of where each stands and never by the town's random numbers, is a wagon or
+  a hatch in turn. In seed 1987, of 20, 12 sedans, 4 wagons and 4 hatches. The first and the last
+  stay sedans (the tests that take the town's first sedan take the car they always did). Parked,
+  each is off and holds its hand brake (D-53, D-96) and none moved in its first 2 s. The town is
+  placed as it was: the town's print and its numbers' end are as before
+  (`the_town_is_as_it_was`), and no car starts inside another.
+- **Measured** (play's `tests/smallcars.rs`, as the game drives them on the 3 km floor: full gas,
+  a paddle up at 90% of the red line; S held from 50 km/h; into a wall square on with
+  `into_a_wall`):
+
+  | | sedan | wagon | hatch | mini | tuk tuk | motorbike |
+  |---|---|---|---|---|---|---|
+  | mass, kg | 1,227 | 1,265 | 886 | 1,178 | 366 | 246 |
+  | 0 to 60 km/h, s | 5.22 | 5.05 | 5.10 | 4.25 | 10.57 | 3.08 |
+  | 0 to 100 km/h, s | 9.77 | 9.73 | 12.73 | 8.00 | never | 5.92 |
+  | top speed, km/h | 152.7 | 150.1 | 124.3 | 163.1 | 80.5 | 194.2 |
+  | from 50 km/h to a stop, m | 11.51 | 11.92 | 11.34 | 12.09 | 12.43 | 11.28 |
+  | wall at 30 km/h: off | both headlamps | both headlamps | both headlamps | nothing | its apron and lamp | |
+  | wall at 50 km/h: off | both headlamps | both headlamps | both headlamps | nothing | its apron and lamp | |
+  | wall at 30 / 50 km/h, g | 13.2 / 26.5 | 13.3 / 26.3 | 11.1 / 22.9 | 15.5 / 27.3 | 17.4 / 28.6 | |
+  | nose crushed at 50 km/h (bumper), m | 0.47 | 0.47 | 0.42 | 0.33 | | |
+
+  (Measured after D-110's merge, the small cars made at the first step; before it, with them made
+  at the end of the town's making, every number the same but the mini's 0 to 60, 0 to 100, top and
+  stop: 4.17 s, 7.72 s, 163.0 km/h and 12.06 m, and the slalom's best speeds and times the same.)
+  The wagon is quicker off the line than the sedan for its weight over
+  its driven rear wheels.
+  The hatch reaches 100 km/h 3 s after the sedan and tops out 28 km/h under it.
+- **The slalom** (eight cones 15 m apart, a driver's hands the same for every car steering at a
+  line weaving 2 m out past each, the speed held; it clears if its middle passes every cone on
+  its side by half its width and 10 cm): the sedan clears it at 52.5 km/h at the most (7.58 s
+  from the first cone to the last), the wagon 52.5 (7.60 s), the hatch 55 (7.38 s), the mini 57.5
+  (6.95 s). At 60 km/h the mini passed its nearest cone with 9 cm of the 10 asked to spare; the
+  sedan ran 45 cm over its.
+- **The tuk tuk's turns and the kerb.** Following a 15 m circle ever faster, an inside wheel came
+  up at 36.9 km/h, at 0.74 g; the sedan lifted none. Thrown to full lock from a speed and
+  held there, it rolled 33.6 degrees at 20 km/h, 44.3 at 30 and went over at 40; the sedan never
+  rolled past 0.04 degrees to 60. Over a kerb 12 cm high met square at 20 km/h, its body went 0.306
+  m up and down and pitched 17.3 degrees in the 2 s after; the sedan's 0.260 m and 11.0 degrees
+  (the most g the sedan's took, 2.86, is more than the tuk tuk's 2.59).
+- **Cost.** The server's step with each driven on the floor, full gas and the wheel swinging, 10
+  s (the town about it; `LAB_JOBS=single`; the machine's load average 9 to 11): a median step of
+  5.49 and 5.60 ms with the sedan (two runs), 5.76 the wagon, 6.08 the hatch, 5.47 the mini, 5.42
+  the tuk tuk, within the noise of each other. On the page (headless, the GPU) a frame with one of
+  the four in view from 5.8 to 6.5 m, before, behind and beside, drew 170 to 200 calls and 365,732
+  to 373,406 triangles, the sedan's 178 to 194 and 365,748 to 373,414: their boxes are drawn with
+  the rest of the town's.
+- **Tests** that assert, in play's `tests/smallcars.rs`: the hatch is slower than the sedan to 100
+  km/h and at the top; the wagon is heavier behind and drives as a sedan; the mini clears the
+  slalom faster than the sedan; nothing more comes off the mini than off the sedan at 30 and 50
+  km/h; the tuk tuk's mass, its 0 to 60 and its top, a wheel lifting in a steady turn, going over
+  thrown into one where the sedan does not, bouncing more over a kerb; two ride on its bench, the
+  driver's hands on the bars; off it either side; the town parks wagons and hatches among its
+  sedans, off and braked. gmat's `a_three_wheeler_stands_on_three_and_steers_its_front_one`. The lists of closed cars,
+  eyes, roofs, wheels and the lot's models take the new ones. The measures, ignored:
+  `small_car_numbers`, `slalom_numbers`, `turn_and_kerb_numbers`, `sharp_numbers`,
+  `small_car_cost`. `PLAY_SHEET_DEMO_MODEL` picks the lot's car the sheet demo sends into its wall.
+- **For the owner to judge by driving**: the hatch's little engine (weak enough? the revs feel);
+  the mini's steering (quick and darty, or twitchy) and whether it feels solid in a crash; the
+  wagon against the sedan; the tuk tuk's sound, its bounce over kerbs and how readily it goes up on
+  two wheels (it lifts a wheel at about 37 km/h round a tight bend); riding on its bench with a
+  friend; whether one in three of the town's cars as a wagon or a hatch is the right mix.
+- **Not yet**: the town's police car and the shop's terminal do not build the new ones; the tuk
+  tuk's rider sits in it as a car's driver does (not astride, as the bike's); the hatch's and the
+  wagon's tailgates do not open by hand.
+
 ## D-110 — Two new cars: a muscle coupe that breaks its tyres loose under power, and a light track car of tubes hidden in a lock-up garage (2026-11-05)
 
 The owner: "let's add some new cars in the meantime", among them "dodge challenger (over

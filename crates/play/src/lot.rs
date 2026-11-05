@@ -9,6 +9,12 @@ use crate::beamcar::BEAM_MODELS;
 /// E within this far of a bay's painted spot (m, along the ground) brings a fresh one.
 pub(crate) const SPOT_REACH: f32 = 1.8;
 
+/// The bays' vehicles made at the first step, after the alleys' walls and the muscle car's and the
+/// track car's (D-109's small cars): a body added to a finished place moves every body made after
+/// it along, and some of play's tests are chaos (AGENTS.md); made then, everything the town and a
+/// test's scene make is made as it was before them.
+const MADE_LAST: [&str; 4] = ["wagon", "hatch", "mini", "tuktuk"];
+
 /// What stands in a bay: a vehicle's slot, or a beam car's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum LotCar {
@@ -25,12 +31,30 @@ impl Game {
         };
         self.lot = vec![None; lot.bays.len()];
         for (i, b) in lot.bays.iter().enumerate() {
-            // (the beam cars later; the muscle car at the first step, D-110)
-            if BEAM_MODELS.contains(&b.model) || crate::fastcars::LATE.contains(&b.model) {
+            // (the beam cars later; the muscle car and then the small cars at the first step,
+            // D-110, D-109)
+            if BEAM_MODELS.contains(&b.model)
+                || crate::fastcars::LATE.contains(&b.model)
+                || MADE_LAST.contains(&b.model)
+            {
                 continue;
             }
             let slot = self.lot_vehicle(b, self.vehs.len())?;
             self.lot[i] = Some(LotCar::Veh(slot));
+        }
+        Ok(())
+    }
+
+    /// The bays' vehicles made last (`MADE_LAST`), at the first step.
+    pub(crate) fn make_lot_vehicles_last(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        let Some(lot) = self.city.lot.clone() else {
+            return Ok(());
+        };
+        for (i, b) in lot.bays.iter().enumerate() {
+            if MADE_LAST.contains(&b.model) && self.lot.get(i).is_some_and(|c| c.is_none()) {
+                let slot = self.lot_vehicle(b, self.vehs.len())?;
+                self.lot[i] = Some(LotCar::Veh(slot));
+            }
         }
         Ok(())
     }

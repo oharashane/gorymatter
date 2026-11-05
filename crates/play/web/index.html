@@ -689,7 +689,7 @@ const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head);
 // in the closed cars at the face of the body seated low enough for its head to clear the roof
 // (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
-const EYE = { dually: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04] };
+const EYE = { dually: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06] };
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
 const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
 // lamps on vehicles: unlit glass, and lit while driven
@@ -697,7 +697,7 @@ const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Col
 // the spots, each a few cm ahead of a headlamp, in the frame the car is posed by (a beam car's
 // is its frame's, mid-floor: the v4's headlamps 2.14 m ahead of it, D-64); play's
 // `every_car_has_its_lamps_and_its_spots_at_them` holds each within 0.1 m of its lamp
-const HEADLIGHTS = { jeep3: [[0.32, 0.24, 2.03], [-0.32, 0.24, 2.03]], jeep4: [[0.32, 0.31, 2.19], [-0.32, 0.31, 2.19]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], police: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]], muscle: [[0.6, 0.13, 2.4], [-0.6, 0.13, 2.4]], trackcar: [[0.24, 0.34, 1.58], [-0.24, 0.34, 1.58]] };
+const HEADLIGHTS = { jeep3: [[0.32, 0.24, 2.03], [-0.32, 0.24, 2.03]], jeep4: [[0.32, 0.31, 2.19], [-0.32, 0.31, 2.19]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], police: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]], muscle: [[0.6, 0.13, 2.4], [-0.6, 0.13, 2.4]], trackcar: [[0.24, 0.34, 1.58], [-0.24, 0.34, 1.58]], wagon: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], hatch: [[0.5, 0.15, 1.88], [-0.5, 0.15, 1.88]], mini: [[0.58, 0.24, 1.75], [-0.58, 0.24, 1.75]], tuktuk: [[0, 0.5, 1.34]] };
 // where a vehicle's engine bay is, against its chassis, for its smoke and its fire (the others'
 // are worked out where they are used)
 const ENGINE_AT = { dually: [0, 0.9, 2.4], cyber: [0, 1.2, 2.1], trackcar: [0, 0.3, -0.88] };
@@ -1618,10 +1618,15 @@ const RUMBLE = {
   // (D-110: the muscle car's big V8 rocks it at idle, its lumpy cam; the track car's four buzzes)
   muscle: { mm: 1.1, deg: 0.18, hz: 6, fall: 0.55 },
   trackcar: { mm: 0.5, deg: 0.08, hz: 15, fall: 0.25 },
+  // (D-109: the hatch's little four buzzes more than the sedan's, the mini's a little; the tuk
+  // tuk's single shakes its light body as the bike's twin does, and more)
+  hatch: { mm: 0.5, deg: 0.06, hz: 14, fall: 0.25 },
+  mini: { mm: 0.3, deg: 0.04, hz: 14, fall: 0.2 },
+  tuktuk: { mm: 2.5, deg: 0.45, hz: 12, fall: 0.5 },
 };
-RUMBLE.jeep2 = RUMBLE.jeep; RUMBLE.jeep3 = RUMBLE.jeep; RUMBLE.jeep4 = RUMBLE.jeep; RUMBLE.police = RUMBLE.sedan;
+RUMBLE.jeep2 = RUMBLE.jeep; RUMBLE.jeep3 = RUMBLE.jeep; RUMBLE.jeep4 = RUMBLE.jeep; RUMBLE.police = RUMBLE.sedan; RUMBLE.wagon = RUMBLE.sedan;
 // each engine's idle, as its file or its beam car's drive has it
-const IDLE_RPM = { sedan: 800, police: 800, jeep: 700, jeep2: 700, jeep3: 750, jeep4: 750, dually: 650, motorbike: 1000, muscle: 700, trackcar: 1000 };
+const IDLE_RPM = { sedan: 800, police: 800, jeep: 700, jeep2: 700, jeep3: 750, jeep4: 750, dually: 650, motorbike: 1000, muscle: 700, trackcar: 1000, wagon: 800, hatch: 900, mini: 850, tuktuk: 1400 };
 const RUMBLE_NEAR = 60;
 const rumbles = new Map(), objVeh = new Map(), seatVeh = new Map();
 // (the parts of a seated body, shaken with the vehicle it sits in: its hands stay on the wheel, D-104)
@@ -2338,6 +2343,14 @@ const ENGINES = {
 const lopeAt = (E, model, rpm) => E.lopeTo ? E.lope * clamp(1 - 0.75 * (rpm - (IDLE_RPM[model] || 800)) / (E.lopeTo - (IDLE_RPM[model] || 800)), 0.25, 1) : E.lope;
 ENGINES.jeep3 = ENGINES.jeep;
 ENGINES.jeep4 = ENGINES.jeep;
+// (D-109: the wagon's engine is the sedan's; the hatch's little four buzzes higher and brighter,
+// red-lined at 6,800; the mini's smoother, at 6,500; the tuk tuk's two-stroke single fires once a
+// turn, rpm/60 (23 a second at idle), a square putt-putt with a deep lope, a rattle of noise each
+// firing, and loud for its size)
+ENGINES.wagon = ENGINES.sedan;
+ENGINES.hatch = { div: 30, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 1100, perRpm: 0.16, lope: 0.0, lopeDiv: 4, gain: 0.85, red: 6800 };
+ENGINES.mini = { div: 30, t1: 'sawtooth', t2: 'sine', second: 0.5, cut: 1000, perRpm: 0.14, lope: 0.0, lopeDiv: 4, gain: 0.95, red: 6500 };
+ENGINES.tuktuk = { div: 60, t1: 'square', t2: 'sawtooth', second: 2.0, cut: 900, perRpm: 0.2, lope: 0.35, lopeDiv: 1, gain: 1.6, red: 7500, clatter: 0.12 };
 // the cyber truck's electric motor (D-52): no firing, no lope; a whine rising with the motor's
 // speed (`whine`: its fundamental as the motor's rpm over `div`, the whine at `whineX` of it),
 // louder pulling than coasting, and a soft hum under it
@@ -3851,12 +3864,12 @@ function updateSources(dt) {
 // instanced mesh over one atlas, the needles, the battery's fill and the dark parts a second, the
 // wheels' rims a third.
 // (how far the view dips from level in each, where your eyes are on the body you drive with)
-const VIEW_DIP = { dually: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, muscle: -0.06, trackcar: -0.08 };
+const VIEW_DIP = { dually: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, muscle: -0.06, trackcar: -0.08, wagon: -0.06, hatch: -0.06, mini: -0.06, tuktuk: -0.12 };
 // each engine's red line (its file's, or its beam car's drive), so the needle reaches the red at
 // its red line, the dial running to 7/6 of it: the dually's diesel at 3,300 sat under half way
 // on a 7,000 dial while its limiter cut in (the owner, 2026-11-03: "it seems to trigger redline
 // before it actually reaches redline")
-const RED_RPM = { sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300, motorbike: 10000, muscle: 6000, trackcar: 8600 };
+const RED_RPM = { sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300, motorbike: 10000, muscle: 6000, trackcar: 8600, wagon: 5500, hatch: 6800, mini: 6500, tuktuk: 7500 };
 // each speedometer's top, mph (120 unless given: the muscle car's runs to 160, D-110)
 const MPH_TOP = { motorbike: 180, muscle: 160, trackcar: 180 };
 const rpmTop = (model) => (RED_RPM[model] || 6000) * 14 / 12;
@@ -3875,8 +3888,13 @@ const DASH = {
   motorbike: { eye: [0, 1.12, -0.02], bars: [0, 0.42, 0.55], at: [0, 0.6, 0.53], w: 0.2 },
   muscle: { eye: [0.4, 0.6, -0.29], at: [0.4, 0.4, 0.62], w: 0.3, wheel: [0.4, 0.27, 0.3], r: 0.2, tilt: 0.5, shelf: [[0, 0.33, 0.8], [1.7, 0.08, 0.3]] },
   trackcar: { eye: [0.24, 0.82, -0.14], at: [0.24, 0.53, 0.52], w: 0.22, wheel: [0.24, 0.42, 0.3], r: 0.15, tilt: 0.35, shelf: [[0, 0.47, 0.56], [0.86, 0.04, 0.12]] },
+  // (D-109: the hatch's and the mini's as the sedan's from their own seats; the tuk tuk's on its
+  // bars, as the bike's)
+  hatch: { eye: [0.36, 0.65, -0.105], at: [0.36, 0.474, 0.71], w: 0.28, wheel: [0.36, 0.26, 0.41], r: 0.18, tilt: 0.44, shelf: [[0, 0.364, 0.74], [1.38, 0.09, 0.26]] },
+  mini: { eye: [0.38, 0.71, -0.235], at: [0.38, 0.534, 0.58], w: 0.3, wheel: [0.38, 0.32, 0.28], r: 0.18, tilt: 0.44, shelf: [[0, 0.424, 0.6], [1.5, 0.09, 0.2]] },
+  tuktuk: { eye: [0, 1.15, 0.44], bars: [0, 0.7, 0.86], at: [0, 0.86, 0.84], w: 0.18 },
 };
-DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep;
+DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan;
 const BARS_AXIS = new T.Vector3(0, Math.cos(0.44), -Math.sin(0.44));
 // the dials: a value's angle from straight up, clockwise as you look at it
 const DIAL_A = 2.2;
@@ -3893,7 +3911,7 @@ const DIAL_L = [128, 116], DIAL_R = [384, 116], DIAL_PX = 104, GEAR_WIN = [256, 
 // (small and dim, the owner: "for the dash lamp, ok as long as it's small and not too bright")
 const IGN = [256, 60, 16];
 const IGN_RUN = [0.1, 0.38, 0.14], IGN_STOPPED = [0.42, 0.07, 0.05], IGN_OFF = [0.07, 0.065, 0.06];
-const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8 };
+const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8, wagon: 0, hatch: 9, mini: 10, tuktuk: 11 };
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -3937,7 +3955,7 @@ const dashAtlas = (() => {
     g.fillStyle = '#020203'; g.fillRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
     g.strokeStyle = '#3a3a42'; g.lineWidth = 3; g.strokeRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
   };
-  for (const [model, p] of Object.entries(DASH_FACES)) if (model !== 'police' && model !== 'jeep4') cluster(p, model);
+  for (const [model, p] of Object.entries(DASH_FACES)) if (model !== 'police' && model !== 'jeep4' && model !== 'wagon') cluster(p, model);
   GLYPHS.forEach((s, i) => {
     const x = (i % 16) * GLYPH, y = GLYPH_Y + Math.floor(i / 16) * GLYPH;
     if (s === 'bolt') {
@@ -3982,12 +4000,13 @@ const DASH_DARK = [0.14, 0.13, 0.118], DASH_RUBBER = [0.094, 0.09, 0.1], DASH_AM
 const m4 = () => new T.Matrix4(), TV = (x, y, z) => m4().makeTranslation(x, y, z), SV = (x, y, z) => m4().makeScale(x, y, z);
 const mul = (...ms) => ms.reduce((a, b) => a.multiply(b), m4());
 function dashKit(model) {
-  const d = DASH[model], bike = model === 'motorbike', ev = !!d.ev, W = d.w, s = W / CELL_W, pieces = [];
+  // (`onBars`: the kit rides on handlebars, the bike's and the tuk tuk's, D-109)
+  const d = DASH[model], bike = model === 'motorbike', onBars = !!d.bars, ev = !!d.ev, W = d.w, s = W / CELL_W, pieces = [];
   const E = new T.Vector3().fromArray(d.eye), C = new T.Vector3().fromArray(d.at);
   // (the cluster faces your eyes: its +z toward them, its +x your right)
   const face = m4().lookAt(E, C, new T.Vector3(0, 1, 0)).setPosition(C);
   let base = face, pre = [];
-  if (bike) {
+  if (onBars) {
     // (on the bars: given from where they turn)
     const B = d.bars;
     pre = [TV(B[0], B[1], B[2]), 'bars'];
@@ -4021,7 +4040,7 @@ function dashKit(model) {
     const [bx, by] = px(DIAL_L[0], DIAL_L[1]);
     pieces.push({ mesh: 'f', uv: glyphUv('bolt'), chain: [mul(base, TV(bx, by, 0.005)), 'bolt', SV(bh * 1.25 * s, bh * 1.25 * s, 1)] });
   }
-  if (!bike) {
+  if (!onBars) {
     // the shelf under the windscreen
     const [sa, sz] = d.shelf;
     pieces.push({ mesh: 'b', c: DASH_DARK, chain: [mul(TV(sa[0], sa[1], sa[2]), SV(sz[0], sz[1], sz[2]))] });
@@ -6884,7 +6903,7 @@ function hopTrainer(me, dt) {
 const E_REACH = 4.0, E_SHOTGUN = 2.5, E_KIOSK = 2.2, E_SPOT = 1.8, E_BOARD = 2.6, E_TAKE = 3.1, E_DOOR_FROM = 0.6, E_GARAGE = 1.8;
 // each car's handle on the driver's side (x its left, y up, z its nose, as D-81's dashes): the
 // back of its door where it has one; the passenger's mirrored. Found from the drawn car for the rest.
-const HANDLE = { sedan: [0.875, 0.23, 0.17], police: [0.875, 0.23, 0.17], dually: [1.05, 0.74, 0.38], muscle: [0.965, 0.2, -0.12] };
+const HANDLE = { sedan: [0.875, 0.23, 0.17], police: [0.875, 0.23, 0.17], dually: [1.05, 0.74, 0.38], muscle: [0.965, 0.2, -0.12], wagon: [0.875, 0.23, 0.17], hatch: [0.825, 0.2, -0.27], mini: [0.865, 0.24, -0.37] };
 const eThings = new Map(), handles = new Map(), eRay = new T.Raycaster();
 const eAt = new T.Vector3(), eTmp = new T.Vector3(), eDir = new T.Vector3();
 function eGlowTex(square) {
@@ -6939,6 +6958,9 @@ function handleAt(v, side) {
   handles.set(key, h);
   return h;
 }
+// the tuk tuk's passenger seats (D-109), the two halves of its bench, where the glow for E is
+// (a little under the eyes there, as the others'); the other cars' one is the driver's mirrored
+const PASSENGERS = { tuktuk: [[-0.27, 0.45, -0.44], [0.27, 0.45, -0.44]] };
 // what E would act on now, on foot: { kind, at (world), and what to show it by }
 function eTarget(me, ps) {
   if (!me || Number.isNaN(me.feet[0])) return null;
@@ -6949,13 +6971,15 @@ function eTarget(me, ps) {
     const driven = ps.some((p) => p.mode === 1 && p.veh === i);
     if (!driven) { const d = tmpP.distanceTo(eAt); if (d < E_REACH && (!car || d < car.d)) car = { d, v }; return; }
     // (its passenger seat, D-82: the driver's mirrored, a little under the eyes there)
-    const d0 = DASH[v.model];
-    if (v.model === 'motorbike' || !d0 || v.burning || ps.some((p) => p.mode === 1 && p.veh === i && p.id === you) || ps.some((p) => p.mode === 4 && p.veh === i)) return;
-    eTmp.set(-d0.eye[0], d0.eye[1] - 0.7, d0.eye[2]).applyQuaternion(tmpQ).add(tmpP);
-    const d = eTmp.distanceTo(eAt);
-    if (d < E_SHOTGUN && (!ride || d < ride.d)) ride = { d, v };
+    const d0 = DASH[v.model], seats = PASSENGERS[v.model];
+    if (v.model === 'motorbike' || !d0 || v.burning || ps.some((p) => p.mode === 1 && p.veh === i && p.id === you) || ps.filter((p) => p.mode === 4 && p.veh === i).length >= (seats ? seats.length : 1)) return;
+    for (const s of seats || [[-d0.eye[0], d0.eye[1] - 0.7, d0.eye[2]]]) {
+      eTmp.set(s[0], s[1], s[2]).applyQuaternion(tmpQ).add(tmpP);
+      const d = eTmp.distanceTo(eAt);
+      if (d < E_SHOTGUN && (!ride || d < ride.d)) ride = { d, v, at: seats ? eTmp.clone() : null };
+    }
   });
-  if (ride && (!car || ride.d < car.d)) return { kind: 'handle', v: ride.v, side: -1 };
+  if (ride && (!car || ride.d < car.d)) return { kind: 'handle', v: ride.v, side: -1, at: ride.at };
   const flat = (p) => Math.hypot(p[0] - eAt.x, p[2] - eAt.z);
   if (shopAt && flat(shopAt.kiosk) <= E_KIOSK) return { kind: 'screen' };
   if (lotAt) { const b = lotAt.bays.find((q) => flat(q.spot) < E_SPOT); if (b) return { kind: 'spot', at: b.spot }; }
@@ -6984,7 +7008,7 @@ function eTarget(me, ps) {
 // E gets you out: the handle inside your door glows (none on the motorbike, which has no door)
 // A ride with no door (the motorbike, D-96 addition; the owner: "look either side + E"): looking
 // to either side, the footpeg on that side glows, and E gets you off there.
-const DOORLESS = new Set(['motorbike', 'trackcar']);
+const DOORLESS = new Set(['motorbike', 'trackcar', 'tuktuk']);
 function eDoor(me) {
   const v = vehicles[me.veh];
   if (!v || v.chassis == null) return null;
@@ -6994,8 +7018,9 @@ function eDoor(me) {
   return lookYaw > E_DOOR_FROM ? { kind: 'inside', v, side: 1 } : null;
 }
 // a footpeg in a doorless ride's chassis frame (x its left), on a side: beside the frame, low,
-// under the rider's knee; the track car's side rail beside its seat, stepped over (D-110)
-const PEG = { motorbike: [0.24, -0.02, -0.12], trackcar: [0.47, 0.32, -0.1] };
+// under the rider's knee; the track car's side rail beside its seat, stepped over (D-110); the tuk
+// tuk's at its cab's open side by the driver's seat (D-109)
+const PEG = { motorbike: [0.24, -0.02, -0.12], trackcar: [0.47, 0.32, -0.1], tuktuk: [0.5, 0.25, 0.38] };
 // the glow on it: a small soft light, breathing; a lit handle on a car's door
 let eShown = null;
 function showE(t, now) {
@@ -7004,7 +7029,10 @@ function showE(t, now) {
   if (!t) return;
   const k = 0.5 + 0.18 * Math.sin(now / 260);
   eHalo.material.opacity = k * 0.8; eBar.material.opacity = 0.35 + 0.4 * k; eSquare.material.opacity = k * 0.9;
-  if (t.kind === 'handle' || t.kind === 'inside') {
+  if (t.kind === 'handle' && t.at) {
+    // (a seat with no door: the glow on it, D-109)
+    eHalo.position.copy(t.at); eHalo.scale.setScalar(0.3); eHalo.visible = true;
+  } else if (t.kind === 'handle' || t.kind === 'inside') {
     const cg = objs.get(t.v.chassis), h = cg && handleAt(t.v, t.side);
     if (!h) { eShown = null; return; }
     cg.group.updateMatrixWorld(true);
@@ -7013,7 +7041,7 @@ function showE(t, now) {
     if (t.kind === 'inside') eBar.position.x -= t.side * 0.09, eBar.position.y += 0.02;
     eBar.position.applyMatrix4(cg.group.matrixWorld); eBar.quaternion.copy(cg.group.quaternion);
     eHalo.position.copy(eBar.position); eHalo.scale.setScalar(0.22);
-    eHalo.visible = true; eBar.visible = t.v.model !== 'motorbike' && t.v.model !== 'trackcar';
+    eHalo.visible = true; eBar.visible = !DOORLESS.has(t.v.model);
   } else if (t.kind === 'peg') {
     const cg = objs.get(t.v.chassis), p = PEG[t.v.model];
     if (!cg || !p) { eShown = null; return; }
