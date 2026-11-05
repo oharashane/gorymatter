@@ -6527,3 +6527,171 @@ the page's own, pushed after the first click (browsers skip entries pushed with 
 them), and is pushed back at once. Checked in headless Chromium: buttons 3 and 4 on mouseup,
 mousedown and auxclick were prevented, button 0 not; history went 2 to 3 at the first click, and
 `history.back()` left the page loaded where it was.
+
+## D-100 — Spiders plan their way, keep to the dark and come at you from two sides; two dark alleys made for them; a rifle round or a pellet at a red joint takes the leg (2026-11-05)
+
+The owner: "spiders need to be a lot smarter, they seem to get stuck on everything which actually
+makes them harder to kill because they are constantly shielded. and spiders should spawn in a
+couple dark alleys, and mostly prefer darkness"; after the smart zombies, "weak probing is fine
+for now, we'll create other creatures (spiders) who will be a lot smarter"; and then "i think
+shooting at a spiders red leg joints should break the leg off, with rifle and shotgun, maybe not
+pistol". The design: "Huge spiders: car-sized hunters that climb anything, hate light and string
+webs." [D-18]
+
+- **Why they got stuck.** The spider walked straight at the nearest player (D-38), and it is wide:
+  standing, its feet are out to 2.23 m either side of its middle, 1.71 m ahead and 2.11 m behind.
+  A wall, a car or a pole between, and it walked into it and stayed there, hidden behind it, which
+  is what the owner saw. From its alleys (below) to twelve places 30 and 42 m off it bit at the
+  four it had a straight way to and at none of the others, and was shielded 65.8% of the time it
+  hunted.
+- **Routes** (`play::prowl`). A spider plans on the smart zombies' walk grid with their A* (D-89).
+  The planner now takes a fit (`smart::Fit`); a zombie's is the map as it was: D-61's walled-off
+  zombie, the scene most sensitive to it, died at 42.733 s with the new planner and the alleys'
+  walls left out, as it did before (42.7 s). The spider's fit is its size. Every cell gets the
+  rings of cells about it to the nearest one shut or a step it cannot take (worked out per tile
+  once the tiles about it are looked at); a cell with fewer than 3 rings of room (1.25 m) is not
+  for it, one with 3, 4 or 5 costs 6, 2.5 and 0.8 of a cell's walk more, and a leg pulled straight
+  keeps 5; near its start and its goal (2.5 m) a tight cell is let through, so its bite reaches a
+  player standing by a wall. Cars and crates are seen 1.7 m wider than a zombie sees them. Its
+  window reaches 44 m about its start and goal (a zombie's 24), round a block from its middle, and
+  it plans round tiles not looked at yet as shut for now rather than waiting for every one. It
+  plans again every 1.5 s or when its goal moves 3 m, aims 3 m along its route, and when it makes
+  no way for 3 s the cells just ahead are in its way for 20 s. A route is kept while clear only if
+  it reached its goal: one to the nearest it could get was kept for ever, the spider walking into
+  what stopped it. With no way to its target at all (on a roof, in a closed car) it holds at the
+  nearest it can get, standing, rather than walking on into what stops it. A dearer squeeze was
+  tried (3 rings of room at 15 a cell's walk, 4 at 4): to the same twelve places it went the long
+  way round under the lamps rather than through the narrow end of an alley, 24.1 s on average to
+  the first bite and shielded 10.8%, against 22.8 s and 8.1%.
+- **How lit the town is** (`play::dark`). The page bakes its lights into the town (`lightShare`);
+  the server now works out the same on the ground, a 16 m tile of metre cells at a time where
+  something asks, and the town's whole with the first spider (seed 1987's 320 tiles in 89 ms):
+  each light's strength, reach and fall-off as the page has them, its spot cone, the hard shadows
+  of the walls and buildings near it, weighed by how bright its colour looks. Lit windows, signs
+  and fires are lights like the lamps. The moon lights everywhere alike, with no shadows (D-20), so
+  it is left out. Ground lit under 0.05 is dark: a quarter of what the full moon gives level ground
+  on the page. Seed 1987's open ground (59,124 metre cells, 371 lights): the 25th centile 0.029,
+  the median 0.333, the 75th 0.943, the 90th 1.390; 29.5% dark. A light the page puts out (a post
+  knocked down, a barrel moved) goes out of the map.
+- **Light's weight in a route.** A fully lit cell (0.5 or more) costs a cell's walk more while it
+  hunts, and four more while it is idle. To the twelve places (below) at three weights:
+
+  | a lit cell costs more | reached | s to the first bite (mean) | stuck deaths | in the dark on the way to the first bite |
+  |---|---|---|---|---|
+  | nothing | 11 | 23.1 | 0 | 72.6% |
+  | a cell's walk (ships) | 11 | 22.7 | 0 | 75.2% |
+  | three cells' walk | 10 | 22.6 | 1 | 84.0% |
+
+  The town's lamps light most of the ways out of the alleys, so the weight changes few routes. At
+  one place it changed the way (the picture): weighing none the spider left by its alley's open end
+  and went round under the lamps, not there in 30 s; weighing it, it went down the dark side of a
+  building and bit at 25.4 s, 42% of its way dark against 31%. Weighing three, it stayed in its
+  alley there and died stuck. A cell's walk is what "hate light" costs it while it hunts: the darker
+  way when it costs little extra, never so dark that it stays home.
+- **Waiting in the dark.** A target standing lit (0.3 or more) within 25 m is waited for in the
+  nearest dark place 6 to 16 m from them, at most 8 s, until they come within 6 m or leave the
+  light; then it comes, and does not wait again for 15 s.
+- **Two dark alleys.** The town had none a spider fits. Looked for on all nine seeds the tests build
+  (a way with walls on both sides 4.6 to 11 m across, 10 m long, dark): none. Most walled ways
+  between the town's buildings measure 2 m across (each building stands a metre inside its lot),
+  and the wider places between walls are pockets under 6.5 m long. So two are made
+  (`city/alleys.rs`): a brick wall 0.8 m thick and 4.4 m tall, 16 to 30 m long, 6.5 m off the long
+  back or side wall of a building, its ends open; on a lot's open ground (nothing standing there, no
+  prop, inside the block's sidewalk, not the car lot or the hospital's grounds), where it is dark
+  with the wall there; the darkest first, the second 60 m from it, both 40 m from where players
+  start; where no building's wall serves, a wall on both sides. Every one of the nine seeds got
+  two. Seed 1987's: about (-96.9, 75.6), 16 m long, against the north-west block's buildings, open
+  at its west end and narrow at its east; about (86.6, 91.0), 30 m long, against the north-east
+  block's tall building, open to the street at its north end. They are the town's last parts,
+  drawn as any box; the town check (D-94) passes on every seed. They are made solid at the first
+  step, after everything the town and a scene make: made with the town, after the hospital's
+  walls, they moved every body a test made later along, and D-61's walled-off zombie lived out its
+  70 s (its pelvis went 4.8 m, at most 5.6); made at the first step it died at 42.6 s.
+- **Where they start.** In the alleys, in turn, along the alley facing the end nearer the town's
+  middle; a second spider in one alley a quarter of it from its middle. A new one after a death
+  stands in the alley farthest from every player (60 m or more if one is), else on open ground as
+  before. With seed 1987 both alleys are over 100 m from where players start, beyond its 50 m
+  reach: it hunts whoever comes near.
+- **Idle.** In the dark it stays; standing lit, it goes to the nearest place darker than half of
+  dark along the dark at half its top speed (home to its alley if none is within 40 m), and
+  meanwhile the walk grid within 72 m of it is looked at, a few cells a tick, for when someone
+  comes. The stuck rule's clock runs only while it hunts (D-61: "idle spiders can just stay idle"):
+  a spider walking into the dark is not hunting.
+- **Smarter than a zombie.**
+  - Flanking: two or more after one player each go first to a point 9 m from them, 69 degrees off
+    the way they come, on its own side, until within 10 m.
+  - Cutting off: a player moving faster than 1 m/s is met where they will be, at most 4 s ahead.
+  - Backing off: a round passing within 2 m of its body, hit or miss, and it goes to a dark place
+    18 m from the shooter, stays until 7 s after the shot, then hunts again; not again within 12 s.
+- **The red joints.** The rust knuckle at each hip is a coxa, a capsule 0.25 m long. A rifle round
+  or a shotgun pellet striking one takes that leg off at the hip, as the sword and a fast car do
+  (D-57: the spurt, the shell, the shriek); a pistol round does not; anywhere else rounds do what
+  they did (D-51). One aimed shot at each of the four nearest joints of a spider standing facing you
+  or side on (16 shots a case; a miss is a round that met a leg or the body first):
+
+  | | 10 m | 25 m |
+  |---|---|---|
+  | rifle | 9 of 16 joints, 2 other legs with them | 10 of 16, 2 others |
+  | shotgun | 8 of 16, 10 others | 1 of 16, 5 others |
+  | pistol | 0 of 16 | 0 of 16 |
+
+  Shot at the joints from 12 m and then hunting the player there: two legs off (two shots), it bit
+  44.4 s on; five off (five shots), it died stuck 30.0 s on (D-61).
+- **Measured** (play's `tests/prowl.rs`: seed 1987, the horde taken away unless it says, the walk
+  grid looked at within 72 m of each spider first, as an idle one has it; before is the spider's
+  steering as it was, in the same town with its alleys).
+  - From the alleys: a spider at each alley, the player standing at each of six places 30 and 42 m
+    off (outdoors, room for a spider), put back after each bite; 60 s each:
+
+    | | reached | s to the first bite (mean) | stuck deaths | hunting, shielded (no line from the player's eye, not 1 m nearer in 3 s) | hiding on purpose | hunting in the dark |
+    |---|---|---|---|---|---|---|
+    | before | 4 of 12 | 16.1 | 5 | 311.0 of 472 spider-s (65.8%) | | 94.0% |
+    | after | 11 of 12 | 22.7 | 0 | 28.7 of 360 (8.0%) | 40.0 s | 57.4% (on the way to the first bite 75.2%) |
+
+    The four both reached took 14.6, 18.1, 13.8 and 18.1 s before, 14.2, 18.2, 13.8 and 18.1 after.
+    Before, in the dark meant stuck in its alley. The one place it still does not reach is on the
+    street south of the second alley: the way is round the block, past what its search opens in a
+    plan; it holds in the alley.
+  - Hiding behind a car (the far floor: a sedan broadside, the player 1.6 m behind its middle, a
+    spider 25 m out on the other side at -40, -20, 0, 20 and 40 degrees; 60 s): before, reached 3 of
+    5 (28.1 s on average), one stuck death; after, 5 of 5 (12.4 s), none.
+  - Idle (sixteen places on the town's four streets, 120 s, nobody near): before, 25.0% of the time
+    in the dark (it stood where set down, four of the places dark); after, 85.8%, each of the twelve
+    lit starts in the dark 64 to 98% of the 120 s. Walking home to its alley across the lit town, as
+    first built, it was 30.8%.
+  - Two after one player (the far floor, side by side 8 m apart 30 m out, from four ways): how far
+    apart they were seen from the player when both came within 6 m or one bit, 27.8 to 28.7 degrees
+    without flanking, 116.9 to 126.7 with; the first bite 10.8 to 11.6 s and 12.2 to 12.4 s. Two
+    from one alley in the town (the picture): bitten at 37.1 s without, 24.7 s with.
+  - Cutting off (the far floor, the player walking across 16 or 22 m ahead at 2, 2.5 and 3 m/s):
+    without, bitten 0 of 6, the nearest 3.3 m on average; with, 5 of 6, 1.1 m.
+  - Backing off (eight of the alley hunts, a round past it when it first came within 15 m): before,
+    three came that near and bit 5.3 to 5.5 s after the shot; after, all eight did, went to a dark
+    place (lit 0.024 at most) 18.0 to 35.5 m from the player, and seven came back and bit 14.0 to
+    33.8 s after the shot; one did not bite again in the 70 s.
+  - Waiting in the dark: five waits in the twelve alley hunts, at the lit places.
+- **Cost** (`spiders` on the CPU a tick, the thread's own time): in the alley hunts 45 µs before, 51
+  after, at most 1,098 and 5,261 µs; in the town with its horde of six and both spiders, the player
+  60 s at each of three places, 78 and 87 µs, at most 1,063 and 4,159 µs. A step there took 6.82 ms
+  before and 9.38 after on average (wall), but the machine's load average stood at 44 to 46 under
+  other suites while these ran, so the wall times do not compare.
+- **Pictures** from above (`train/runs/spiders/`, gitignored; the light on the ground as the light
+  map has it, deep blue dark, the walk grid's shut cells grey): `alleys-town.png` and `alley-0.png`,
+  `alley-1.png`; `route-through-shadows.png` (white weighing no light, blue as it ships);
+  `two-spiders-flank.png` and `two-spiders-no-flank.png`.
+- **Tests**: four in play's `tests/prowl.rs` that assert: the two alleys dark and solid on seeds
+  1987 and 7; a spider going round a parked car to the player behind it (bitten at 12.6 s); an
+  idle spider set down under a lamp (lit 1.37) in the dark from 22.2 s; three pistol rounds at the
+  joints taking nothing, three rifle rounds taking three legs, two off it bites, five off it dies
+  stuck. The measures behind this entry, ignored: `prowl_light_map`, `prowl_spider_size`,
+  `prowl_alleys`, `prowl_look`, `prowl_alley_hunts`, `prowl_behind_a_car`, `prowl_idle_dark`,
+  `prowl_flank`, `prowl_cut_off`, `prowl_back_off`, `prowl_town`, `prowl_joint_hits`,
+  `prowl_pictures`, `prowl_trace`. The hospital's tests count the alleys' parts at the end. Play's
+  302 passed, 96 ignored, none failed; the wiki's 6 passed, its check 0 problems.
+- **For the owner to judge**: the spiders' look leaving an alley and coming at you from two sides
+  (the town has one spider unless the setting says two or three, D-75); whether waiting in the dark
+  near a lit player feels like a hunter or like a lamp being safe (8 s at most, then it comes);
+  backing off when shot at (a pistol shot past it buys 7 s); the alleys' walls, plain brick, and
+  where they stand; the red joints breaking to a rifle a little over half the time it is aimed at one.
+- **Not yet**: webs and climbing (D-18); car headlights, the moon and fires moved from their place
+  in the light map; spiders flanking with zombies; the one place round a block it does not find.

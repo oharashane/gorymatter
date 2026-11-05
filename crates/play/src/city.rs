@@ -8,6 +8,7 @@
 use glam::{EulerRot, Quat, Vec3};
 use serde::Serialize;
 
+mod alleys;
 mod charger;
 mod grow;
 mod hospital;
@@ -16,6 +17,7 @@ mod places;
 mod range;
 mod surfaces;
 mod trucks;
+pub use alleys::AlleyMark;
 pub use charger::Charger;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use grow::{DOCK, Loose, Outskirts, grip};
@@ -446,6 +448,12 @@ pub struct City {
     /// surfaces test, D-94).
     #[serde(skip)]
     pub glow_boxes: Vec<[f32; 6]>,
+    /// The two dark alleys made for the spiders (D-100), and how many of `parts` are theirs (the
+    /// last of them, after the range's): the game makes their solids after everything else's.
+    #[serde(skip)]
+    pub alleys: Vec<AlleyMark>,
+    #[serde(skip)]
+    pub alley_parts: usize,
 }
 
 /// The pieces of the city one prop added: its parts, each channel's emissive triangles and
@@ -2798,6 +2806,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     let streets: Vec<f32> = (0..=N).map(|i| -half + ST / 2.0 + i as f32 * p).collect();
     g.c.streets = streets.clone();
     let mut hospital_ground = Vec::new();
+    let mut blocks = Vec::new();
 
     g.flat(
         -half - 50.0,
@@ -2813,6 +2822,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             let bx0 = -half + ST + bi as f32 * p;
             let bz0 = -half + ST + bj as f32 * p;
             let (bx1, bz1) = (bx0 + B, bz0 + B);
+            blocks.push([bx0, bz0, bx1, bz1]);
             g.sidewalk(bx0, bz0, bx1, bz1, SW);
             for side in ["-z", "+z", "-x", "+x"] {
                 let f = face_of(bx0, bz0, bx1, bz1, side);
@@ -3337,6 +3347,12 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         let before = g.c.parts.len();
         g.range();
         g.c.range_parts = g.c.parts.len() - before;
+    }
+    // two dark alleys for the spiders, after everything (D-100)
+    if places {
+        let before = g.c.parts.len();
+        g.alleys(&blocks, SW);
+        g.c.alley_parts = g.c.parts.len() - before;
     }
     g.c.rng_end = g.r.0;
     // whatever stands on nothing gets its underside, for the page draws the town one-sided

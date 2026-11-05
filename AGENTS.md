@@ -262,4 +262,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   Their work a tick is capped (`CELLS_A_TICK`, `EXPAND_MOST`); a plan waits for the tiles along
   its way. In play's `tests/smart.rs`, `SMART_TURN`, `SMART_LOOK`, `SMART_LEARN` and
   `SMART_PROBE` turn their knobs, and the cost is the thread's CPU time, not the wall's.
+- The spiders' wits (D-100, `play::prowl`) plan on the smart zombies' walk grid through a fit of
+  their own (`smart::Fit`: the grid's rings of room, the light map's cost); a zombie's fit is
+  `smart::Upright`, the map as it was. The town's light map (`play::dark`) is the page's
+  `lightShare` on the ground: change how the page bakes light and change it too. The alleys'
+  walls are made at the first step (`make_alleys`), so a test that looks at the walk grid or
+  plans steps once first. `Den::tune` turns the spiders' knobs in a test (`tests/prowl.rs`'s
+  `tune_of("before")` is the spider as it was).
 - `cargo fmt` before committing.

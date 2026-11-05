@@ -13,6 +13,7 @@ mod beamtools;
 mod city;
 mod colours;
 mod cyber;
+mod dark;
 mod electric;
 mod eraser;
 mod footing;
@@ -22,6 +23,7 @@ mod grow;
 mod guns;
 mod hospital;
 mod lot;
+mod prowl;
 mod pulse;
 mod pvp;
 mod range;
@@ -1085,8 +1087,9 @@ struct Game {
     built_beams: Vec<(usize, u64)>,
     /// What stands in each of the car lot's bays.
     lot: Vec<Option<lot::LotCar>>,
-    /// The spiders (D-38).
+    /// The spiders (D-38), and what they know of the town: how lit it is, their alleys (D-100).
     spiders: Vec<spider::Hunter>,
+    den: prowl::Den,
     /// Who has not moved, for the rule that kills the stuck (D-61).
     watch: stuck::Watch,
     /// The props that move (D-29): the fire barrels and the lamps' posts, the city's lights
@@ -1133,6 +1136,9 @@ struct Game {
     balls: Vec<eraser::Ball>,
     gone: Vec<eraser::Gone>,
     homes: Vec<Option<(Vec3, f32)>>,
+    /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
+    /// up (D-100).
+    alleys_made: bool,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1596,9 +1602,13 @@ impl Game {
         )?;
         let mut solid = 0;
         // (the shooting range's are made after everything else's, `make_range`, D-66; and the
-        // charging posts', `make_chargers`, D-74, and the hospital's, `make_hospital`, D-80)
-        for p in &city.parts
-            [..city.parts.len() - city.range_parts - city.charger_parts - city.hospital_parts]
+        // charging posts', `make_chargers`, D-74, the hospital's, `make_hospital`, D-80, and the
+        // alleys' walls, `make_alleys` at the first step, D-100)
+        for p in &city.parts[..city.parts.len()
+            - city.alley_parts
+            - city.range_parts
+            - city.charger_parts
+            - city.hospital_parts]
         {
             let made = match p {
                 city::Part::Box { b, .. } => {
@@ -1709,6 +1719,7 @@ impl Game {
                     .friction(0.8),
             )?;
         }
+        let den = prowl::Den::new(&city);
         let mut game = Game {
             world,
             city,
@@ -1755,6 +1766,7 @@ impl Game {
             built_beams: Vec::new(),
             lot: Vec::new(),
             spiders: Vec::new(),
+            den,
             watch: stuck::Watch::default(),
             barrels: Vec::new(),
             posts: Vec::new(),
@@ -1782,6 +1794,7 @@ impl Game {
             balls: Vec::new(),
             gone: Vec::new(),
             homes: Vec::new(),
+            alleys_made: false,
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
         // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
@@ -2226,7 +2239,7 @@ impl Game {
         game.make_range()?;
         // and the charging posts', after it (D-74)
         game.make_chargers()?;
-        // and the hospital's walls, after them (D-80)
+        // and the hospital's walls, after them (D-80); the alleys' walls at the first step (D-100)
         game.make_hospital()?;
         // (`PLAY_WALL=x,z,half`, for a scene: a wall 3 m tall and half a metre thick across the
         // way, `half` m either side of (x, z) along x, made last; D-61's walled-off zombie in the
@@ -4775,6 +4788,14 @@ impl Game {
 
     // ------------------------------------------------------------ one tick
     fn step(&mut self) {
+        // (the alleys' walls, after everything the town and a scene made, so every body made
+        // before is made as it was, D-100)
+        if !self.alleys_made {
+            self.alleys_made = true;
+            if let Err(e) = self.make_alleys() {
+                eprintln!("play: the alleys' walls: {e}");
+            }
+        }
         self.tick += 1;
         self.settings_tick();
         for k in 0..self.players.len() {
@@ -8291,8 +8312,9 @@ mod tests {
     mod hospital;
     mod lamps;
     mod mix;
+    mod prowl;
     mod roadkill;
-    mod smart;
+    pub(crate) mod smart;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
     /// looking at the zombie's middle.

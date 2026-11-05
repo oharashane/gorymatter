@@ -24,7 +24,10 @@ impl Game {
             return Ok(0);
         }
         // (its parts lie before the charging posts' and the range's, D-74, D-66)
-        let end = self.city.parts.len() - self.city.range_parts - self.city.charger_parts;
+        let end = self.city.parts.len()
+            - self.city.alley_parts
+            - self.city.range_parts
+            - self.city.charger_parts;
         let mut solids = Vec::new();
         for p in &self.city.parts[end - n..end] {
             match p {
