@@ -7065,6 +7065,138 @@ them), and is pushed back at once. Checked in headless Chromium: buttons 3 and 4
 mousedown and auxclick were prevented, button 0 not; history went 2 to 3 at the first click, and
 `history.back()` left the page loaded where it was.
 
+## D-101 — Zombies beat on a closed car's glass: it cracks, it breaks, they reach in and bite; the cyber truck's holds (2026-11-05)
+
+The owner: "yes a smashed window sounds like a fun way to get the player / i'd even be interested
+in having zombies bang on the glass to break it". What he agreed to: a zombie that reaches a
+closed car with someone inside beats on the nearest window with its arms; the glass cracks
+first, so you see it coming, and breaks after a few more blows; dumb zombies pound on whatever
+glass is in front of them, smart ones (D-89) go for the window nearest you, or one already
+cracked or broken; once a window is gone a zombie can reach through, grab you and bite, as in
+the open jeeps (D-86); the cyber truck stays sealed. Built in `crates/play/src/windows.rs`;
+measured in its tests.
+
+- **What changes in D-86.** D-86 kept zombies out of every closed car, "a broken window too".
+  Now only an intact pane or the car's body keeps them out: "Only an intact pane or the car's
+  body keeps it out" (`reach_blocked`, a line from the zombie's head or fist to a point of you
+  against every panel still on the car and its chassis). Spiders are as D-86 had them.
+- **The sedan's side windows are glass.** They were drawn only (D-25), and the cabin was open
+  behind them: a fist went through. Now the sedan and the police car have four glass panels
+  each, the front ones on their doors and the back ones on the sides behind them, as the dually's
+  are: 37 pieces (33) and 38 (34), 20 kg more, tinted as they were drawn. Rounds meet them as any
+  glass (D-84): it breaks and the round goes on.
+- **Glass breaks to pieces.** A pane broken by a blow or a round comes off and is gone (`shatter`),
+  the page throwing a shower of glass; it used to come off whole and fall as a slab, out of the
+  door at the feet of the zombie that broke it.
+- **Who and which window.** "A zombie after someone sitting in a closed car" takes one of its
+  windows once it is near: a dumb one when it has reached the car (1 m from its sides), a smart
+  one from 4 m. Only a window it can stand at and reach: a windscreen behind a bonnet is out of
+  reach, and the dually's side glass is over every zombie's head (1.74 to 2.24 m up; standing,
+  a city zombie's head was 1.6 m up), so none takes a window on the dually and it stays sealed
+  as it was. A dumb one takes the window nearest where it reached the car; a smart one the one
+  nearest where you sit, or one already cracked or broken, and walks round the car to it by its
+  corners. In the sedan the driver sits beside the glass behind his door (his head 1.06 m up,
+  0.27 m behind the car's middle; the door's glass begins 0.08 m ahead of the middle): chosen by the
+  nearest point of him, his forearm out at the wheel drew the smart ones to the door's glass,
+  where he was out of reach, so they choose by where he sits.
+- **Banging.** "both its arms beat on the glass together: each elbow drawn back and down, then
+  the fist thrown at the glass and on through it", one round a second; these are the targets its
+  arm motors are aimed at on top of what its skill asked that tick, as the bite's lean (D-88),
+  eased in over half a second and along a path: nothing is put anywhere, and "a blow is as fast
+  as its muscles make it". At the window it walks on into the car, pressing against it. The
+  ways tried, one zombie 3 m off a sedan's driver each: the arm's target stepped to the glass
+  struck at 7.9 and 8.6 m/s and the zombie fell within 2 s; the arms by turns swung its chest
+  from side to side and it fell; brought down from over its shoulder, in 16 s at the glass it
+  struck one blow (1.8 m/s) and every other time its fist met the glass at 0.7 m/s or less (a
+  fist brought down an upright pane moves along it, not into it).
+- **A blow, a crack, a break.** "A fist (the far end of a forearm) that meets a window's outer
+  face coming at it faster than `BLOW_SPEED` m/s is a blow" (1.5 m/s): any fist, any window of
+  the car, a walker's swinging arm too. The first blow cracks the pane where it struck, each
+  blow after spreads the cracks and clouds the glass, and the fifth breaks it (`pane_blows`, a
+  world setting, Horde: "a car window breaks after", 5 blows, 1 to 30). The page draws a star of
+  cracks at each blow's place on both faces of the glass, its rings from the second and fourth
+  blow, and keeps them on the glass as drawn, so anyone who joins later sees them; a thump and
+  glass cracking, louder toward the break. Blows to crack: 1; to break: 5.
+- **Reaching in.** At a broken window it leans in over the sill (its chest up to 35° from
+  upright) with both arms in at whoever sits there, and "it takes hold of them, and bites as in an
+  open jeep (D-86), when its head is within the grab's reach of a point of them with nothing of
+  the car between, or a fist of its, come in through the gap, is within `HAND_GRAB` of one" (0.3
+  m). Standing, a zombie's head stays out of reach of a seated driver: in the first run it leaned
+  in and bit by the fist, its head 1.01 m from the spot bitten.
+- **The cyber truck holds**: its windows are its steel body's (D-52) and bulletproof (D-86); a
+  blow knocks and sparks and nothing breaks, and nothing reaches anyone in it.
+- **Escape.** A car moving faster than 1.5 m/s is no car to bang on: the zombie lets the window
+  go and hunts as before. And with a zombie at your window, E puts you out on the car's other
+  side (`exit_side`; any zombie on the other side too, your own as before).
+- **Measured** (play's `window_bite_measured`: a city zombie set down at twenty places beside a
+  sedan at x = 1000 with its driver in it, ten places by two walks: six on the driver's side,
+  two on the other, one ahead and one behind; 40 s each; times from when it came within 1 m of
+  the car's sides):
+
+  | | struck the glass | broke a window | s from arriving to broken (median, range) | s from the first blow to broken (median) | bit the driver | s from arriving to the bite (median, range) | falls a run |
+  |---|---|---|---|---|---|---|---|
+  | dumb | 19 of 20 | 14 | 14.2 (2.8 to 34.1) | 11.7 | 8 | 13.9 (4.8 to 36.5) | 2.20 |
+  | smart | 20 of 20 | 8 | 18.1 (14.3 to 35.1) | 17.1 | 4 | 18.4 (16.1 to 19.4) | 2.10 |
+
+  By where it started, dumb: on the driver's side 10 of 12 broke a window and 6 bit (9.3 s
+  median); from the other side 2 of 4 broke one, out of the driver's reach, and none bit; ahead
+  and behind 2 of 4 broke one and 2 bit. Smart: on the driver's side 6 of 12 broke the window by
+  him and 3 bit (18.1 s median); from the other side, walking round the car, none broke one in the
+  40 s (a probe from there: round the back to the driver's side in 10 s, then it fell against the
+  car); ahead and behind 2 of 4 broke one and 1 bit. So in these runs the smart ones got in less
+  often than the dumb ones: they lose their time walking round the car and falling at it. The dumb
+  ones' 111 blows came at a median 3.2 m/s (1.5 to 8.3), the smart ones' 82 at 3.2 (1.5 to 7.6);
+  58 and 31 times a fist met the glass slower than a blow. A zombie falls often at a car: pressing
+  against it, turning in at it, stepping in again after its own blows pushed it back; standing at
+  the window on its idle instead of pressing (12 places, 25 s, with and without the arms beating),
+  it fell as often with its arms still (18 falls) as beating (19): it is the car, not the blows.
+  Standing there, 5 of 12 broke a window and 3 bit; pressing, 9 and 5, with 15 falls.
+- **Measured: the rest** (play's tests): a dumb zombie 3 m off a sedan's driver, a metre behind
+  his door, reached the car 2.55 s on, struck the glass at 3.15 s, broke it at its fifth blow at
+  6.22 s (blows at 4.6, 5.4, 2.7, 3.1 and 2.2 m/s; four cracks and one break told to the pages)
+  and bit him at 8.33 s. Driving off as it reached in through the broken window: it let the
+  window go 0.43 s after the gas, the car 69.8 m from it 6 s on, nobody bitten. With it beating
+  on his window, the driver got out on the car's right side (1.60 m out) and walked away: 22.6 m
+  from it 4 s on, not bitten. At the cyber truck's driver, 30 s: one knock, nothing broken, nobody
+  bitten (it fell twice). D-86's test now: a zombie set down beside a jeep2's driver bit him 1.93
+  s on; beside a sedan's, in 10 s it broke no window and did not bite.
+- **Tests**: play's `windows::tests` (a zombie breaks a sedan's window and bites, the cyber
+  truck holds, driving off shakes it off, out the other side) and D-86's
+  `zombies_bite_in_open_vehicles_not_closed` changed as above; the measures
+  `window_bite_measured` and `window_probe`, ignored. A hook for filming: `PLAY_WINDOWS=model,x,z,s`
+  puts the first player at the wheel of the nearest such car and sets a zombie down beside it.
+  Play's 302 passed, 84 ignored, none failed; the wiki's 6 passed, its check 0 problems.
+- **Seen on the page** (headless Chromium against a server of this branch,
+  `PLAY_WINDOWS=sedan,3,-1,40` setting the zombie down 40 s after the server started, the camera
+  fixed out beyond it; one zombie kept at the start, far off, since a page that joins before any
+  zombie is made gets no zombie meshes and draws none; pictures every quarter second in
+  `train/runs/windows/shots/`, gitignored): by the page's clock from when it began filming, its
+  first blows cracked the glass behind the driver's door at 38.0, 39.1 and 40.0 s, it fell beside
+  the car, got up and struck again at 50.0 s, broke the glass at 80.9 s (a shower of glass),
+  leaned in and bit the driver at 82.2 s, and his view's edges went red. In the live game, as in
+  the tests, much of the time between went in falls and getting up.
+- **For the owner to feel**: five blows to break, and a blow's speed; the cracks as you see them
+  from the seat; zombies falling at the car as often as they do; how fast a smart one gets in
+  against a dumb one; getting out on the other side; the dually out of their reach.
+- **Not yet**: a skill trained to stand at a car and pound (the walk and the idle were never
+  trained against a car, and fall there); spiders reaching in; the sword still reaches a seated
+  body over the doors as D-84 has it, the side glass or not; a broken windscreen cannot be
+  reached from the bonnet (no climbing, D-89).
+- **On the merge of master 8fab2df** (D-96's engines, D-97's blood, D-103, D-104's arms and the
+  driver's hands on the wheel): the same measure, dumb, the same twenty places: 18 of 20 struck
+  the glass, 11 broke a window (12.3 s median from arriving, 2.8 to 26.6) and 4 bit the driver
+  (18.4 s median, 7.9 to 28.8), 2.30 falls a run; on the driver's side 9 of 12 broke one and 4
+  bit. Fewer bites than before the merge (8), not traced. Every place gives another run on a new
+  build (place 0 alone had broken in at its fifth blow and bit; on the merge it struck four times
+  in 30 s, fell and broke nothing), so the tests that need a break-in now take the first of the
+  twelve places on the driver's side that gives one: the third, broken at its fifth blow at
+  16.35 s and the driver bitten at 17.90 s; driving off from the second, broken at 27.88 s, the
+  zombie let go 0.48 s after the gas, the car 49.0 m from it 6 s on, nobody bitten (the engine
+  now started first, as D-96 asks). Out on the other side: the right, 19.5 m from it 4 s on, not
+  bitten. The cyber truck and D-86's test as before. A test follows its zombie by its pelvis:
+  a dead zombie gone to remains leaves the list and those after it move up. Play's tests on the
+  merge: 326 passed, 84 ignored, none failed (1,108 s); the wiki's check 0 problems.
+
 ## D-103 — The help on the pause screen; in the game only the frame rate, the connection, and your speed with the bunny-hop meter (2026-11-04)
 
 The owner: "lets move the help to the esc/pause page, and remove nearly all hud elements from in

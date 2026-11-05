@@ -1207,6 +1207,73 @@ function addObj(o) {
   eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
   landedNew(o); // (a foot that can step in blood, D-97)
+  // a car's window already cracked by a zombie's blows (D-101)
+  const cracked = (o.parts || []).find((p) => p.c && p.c.glass && p.c.cracks);
+  if (cracked) { objs.get(o.id).cracks = cracked.c.cracks.slice(); crackGlass(objs.get(o.id), cracked.c.cracks, cracked.c.cracks.length); }
+}
+// A car's window cracking under a zombie's blows (D-101): a star of cracks where each blow
+// struck, on both faces, every star spreading as the blows add up, and the glass clouding.
+// Each star is drawn from where it struck, so everyone who sees it, and anyone who joins later,
+// sees the same cracks.
+const CRACK_MAT = new T.LineBasicMaterial({ color: 0xf2f8ff, transparent: true, opacity: 0.85, depthWrite: false });
+function crackRand(h, i) { const n = Math.sin(h[0] * 127.1 + h[1] * 311.7 + h[2] * 74.7 + i * 17.13) * 43758.5453; return n - Math.floor(n); }
+function crackGlass(o, hits, n) {
+  if (!o || !hits || !hits.length) return;
+  const m = o.group.children.find((c) => c.isMesh && c.geometry.type === 'BoxGeometry' && o.mats.some((q) => q.mat === c.material && q.c && q.c.glass));
+  if (!m) return;
+  const g = m.geometry.parameters, half = [g.width / 2, g.height / 2, g.depth / 2];
+  const thin = half[0] <= half[1] && half[0] <= half[2] ? 0 : half[1] <= half[2] ? 1 : 2;
+  const ax = [0, 1, 2].filter((k) => k !== thin), lim = [half[ax[0]] - 0.005, half[ax[1]] - 0.005];
+  const inv = m.quaternion.clone().invert(), pts = [], P = new T.Vector3();
+  const clampTo = (a, b) => [Math.max(-lim[0], Math.min(lim[0], a)), Math.max(-lim[1], Math.min(lim[1], b))];
+  // (a star spreads with the blows the pane has taken: a hand's breadth, then across it)
+  const len = Math.min(0.06 + 0.07 * n, 0.7);
+  for (const h of hits) {
+    P.set(h[0], h[1], h[2]).sub(m.position).applyQuaternion(inv);
+    const c = [P.getComponent(ax[0]), P.getComponent(ax[1])];
+    const rays = 6 + Math.floor(crackRand(h, 0) * 4), ring = [];
+    for (let r = 0; r < rays; r++) {
+      let a = (r / rays) * Math.PI * 2 + (crackRand(h, r + 1) - 0.5) * 0.6, x = c[0], y = c[1];
+      const path = [[x, y]];
+      for (let k = 0; k < 5; k++) {
+        a += (crackRand(h, r * 7 + k + 20) - 0.5) * 0.5;
+        const l = (len / 5) * (0.6 + crackRand(h, r * 11 + k + 50) * 0.8);
+        [x, y] = clampTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+        path.push([x, y]);
+      }
+      for (let k = 1; k < path.length; k++) pts.push(path[k - 1], path[k]);
+      ring.push(path);
+    }
+    // the rings round where it struck, from the second blow and the third
+    for (const at of [2, 4]) {
+      if (n < at) continue;
+      for (let r = 0; r < rays; r++) {
+        const a = ring[r][Math.min(at - 1, ring[r].length - 1)], b = ring[(r + 1) % rays][Math.min(at - 1, ring[(r + 1) % rays].length - 1)];
+        if (crackRand(h, r + 90 + at) < 0.8) pts.push(a, b);
+      }
+    }
+  }
+  const pos = new Float32Array(pts.length * 6);
+  let i = 0;
+  for (const side of [1, -1]) {
+    for (const q of pts) {
+      const v = [0, 0, 0];
+      v[ax[0]] = q[0]; v[ax[1]] = q[1]; v[thin] = side * (half[thin] + 0.003);
+      pos.set(v, i); i += 3;
+    }
+  }
+  const geom = new T.BufferGeometry();
+  geom.setAttribute('position', new T.BufferAttribute(pos, 3));
+  if (o.crack) { o.group.remove(o.crack); o.crack.geometry.dispose(); }
+  o.crack = new T.LineSegments(geom, CRACK_MAT);
+  o.crack.position.copy(m.position); o.crack.quaternion.copy(m.quaternion);
+  o.crack.frustumCulled = false; o.crack.renderOrder = 2;
+  o.group.add(o.crack);
+  // (the glass clouds as it crazes: drawn on its own now, out of its batch)
+  unbatchObj(o);
+  if (m.userData.clear == null) m.userData.clear = m.material.opacity;
+  m.material.opacity = Math.min(0.75, m.userData.clear + 0.08 * n);
+  m.material.color.lerp(new T.Color(0xe8f0f4), Math.min(0.5, 0.1 * n));
 }
 const OWN_HIDDEN = new Set(['head', 'chest', 'abdomen', 'pelvis', 'upper_arm_l', 'upper_arm_r', 'forearm_l', 'forearm_r']); // (the chest, abdomen and pelvis too: right under the eye, looking down they showed as slivers)
 // the meshes the welcome sent, built once each and shared
@@ -1662,6 +1729,15 @@ const SOUNDS = {
     noise(out, t + 0.03, 0.5 + 0.6 * k, 'bandpass', 1800, 3, 0.3 * k, 700);
     if (k > 0.45) for (let i = 0; i < 7; i++) tink(out, t + 0.12 + Math.random() * 0.7, 0.25 * k);
   },
+  // a zombie's fist on a car's window (D-101): the thump of it, and the glass cracking, louder
+  // as it nears breaking; on the cyber truck's, a dull knock on steel
+  pane: (out, t, e) => {
+    const k = Math.min(1, (e.n || 1) / (e.of || 5));
+    noise(out, t, 0.12, 'lowpass', 380, 1, 0.55); tone(out, t, 0.12, 'sine', 95, 55, 0.35);
+    noise(out, t + 0.01, 0.07, 'highpass', 3200, 1.2, 0.25 + 0.5 * k);
+    for (let i = 0; i < 2 + Math.round(4 * k); i++) tink(out, t + 0.02 + Math.random() * 0.12, 0.4 + 0.6 * k);
+  },
+  knock: (out, t) => { noise(out, t, 0.1, 'lowpass', 450, 1, 0.5); tone(out, t, 0.18, 'sine', 120, 70, 0.3); clank(out, t, 0.25, 520 + Math.random() * 80); },
   // a panel torn off: shrieking metal; a windscreen: shattering glass
   tear: (out, t, e) => {
     if (e.panel && e.panel.includes('windscreen')) { shatter(out, t, 1); return; }
@@ -3553,6 +3629,15 @@ function onEvent(e) {
     burst(gore, e.at, 12, 2.5, [0, 1, 0], 1, [0.06, 0.05, 0.04], 1.4, 9.8, { size: 0.08 });
     if (near < 6) shake = Math.max(shake, 0.12);
   }
+  // a window cracked by a blow (D-101): its cracks, a puff of glass dust; broken by one, the
+  // glass falls in a shower of pieces
+  if (e.k === 'pane') {
+    const o = objs.get(e.id);
+    if (o) { (o.cracks || (o.cracks = [])).push(e.hit); crackGlass(o, o.cracks, e.n); }
+    burst(sparks, e.at, 6 + 3 * e.n, 1.5, null, 1, [0.8, 0.9, 0.95], 0.5, 9.8, { size: 0.02 });
+  }
+  if (e.k === 'knock') burst(sparks, e.at, 16, 3, e.n, 0.8, SPARK, 0.3, 6, { size: 0.028 });
+  if (e.k === 'tear' && e.blow) burst(gore, e.at, 70, 1.2, [0, -0.3, 0], 1, [0.62, 0.78, 0.86], 1.2, 9.8, { size: 0.035 });
   if (e.k === 'tear' && e.panel && e.panel.includes('windscreen')) burst(sparks, e.at, 90, 4, null, 1, [0.55, 0.75, 0.85], 0.9, 9.8, { size: 0.03 });
   else if (e.k === 'tear') burst(sparks, e.at, 60, 6.5, null, 1, SPARK, 0.6, 6, { size: 0.035 });
   if (e.k === 'hit' && e.m === 'metal' && e.dv > 5) burst(sparks, e.at, 14, 4, null, 1, SPARK, 0.35, 6, { size: 0.03 });
