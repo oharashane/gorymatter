@@ -320,8 +320,8 @@ pub struct Sign {
     pub color: String,
     pub state: String,
     pub ch: u8,
-    /// A second, smaller line under the text (the car lot's placards, which are boards lit from
-    /// inside, `state` "board", not neon).
+    /// A second, smaller line under the text (the shooting range's board, lit from inside,
+    /// `state` "board", not neon).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub sub: String,
 }
@@ -3636,22 +3636,50 @@ mod tests {
                     "dually"
                 ]
             );
-            // a placard by each, lit from inside, its second line under the name
-            for b in &lot.bays {
-                assert!(
-                    c.signs.iter().any(|s| s.state == "board"
-                        && !s.sub.is_empty()
-                        && (s.x - b.placard[0]).abs() < 0.01
-                        && (s.z - b.placard[2]).abs() < 0.05),
-                    "seed {seed}: the {} bay's placard",
-                    b.model
-                );
-            }
             let inside = |x: f32, z: f32| {
                 lot.ground
                     .iter()
                     .any(|r| x > r[0] && x < r[2] && z > r[1] && z < r[3])
             };
+            // no signs in it, nor their boards (D-93): only the charging post's own lit board
+            // (in the lot itself, from the street to the crash yard's wall and its two rows'
+            // backs: the hospital stands on ground the lot's block gave up, D-80)
+            let xs = lot.bays.iter().map(|b| b.at[0]);
+            let zs = lot.bays.iter().map(|b| b.at[2]);
+            let (lx0, lz0) = (
+                xs.clone().fold(f32::MAX, f32::min) - 6.5,
+                zs.clone().fold(f32::MAX, f32::min) - 4.5,
+            );
+            let (lx1, lz1) = (lot.wall[2] + 2.0, zs.fold(f32::MIN, f32::max) + 4.5);
+            let in_lot = |x: f32, z: f32| x > lx0 && x < lx1 && z > lz0 && z < lz1;
+            let signs: Vec<&str> = c
+                .signs
+                .iter()
+                .filter(|s| in_lot(s.x, s.z) && s.text != "CHARGE")
+                .map(|s| s.text.as_str())
+                .collect();
+            assert!(signs.is_empty(), "seed {seed}: signs in the lot {signs:?}");
+            let boards = c
+                .parts
+                .iter()
+                .filter(|p| {
+                    matches!(p, Part::Box { b, s, .. } if s == "signboard"
+                        && in_lot((b[0] + b[3]) / 2.0, (b[2] + b[5]) / 2.0))
+                })
+                .count();
+            assert!(boards <= 1, "seed {seed}: {boards} signboards in the lot");
+            // a square painted at each bay's front corner, where E brings a fresh one
+            for b in &lot.bays {
+                assert!(
+                    c.parts
+                        .iter()
+                        .any(|p| matches!(p, Part::Quad { p0, s, .. } if s == "hazard"
+                        && (p0[0] + 0.45 - b.spot[0]).abs() < 0.01
+                        && (p0[2] + 0.45 - b.spot[2]).abs() < 0.01)),
+                    "seed {seed}: the {} bay's spot",
+                    b.model
+                );
+            }
             // none of the town's cars, wrecks, buildings, trees or rubble in it
             let cars: Vec<Vec3> = c
                 .cars

@@ -25,6 +25,7 @@ mod pvp;
 mod range;
 mod refuge;
 mod report;
+mod roadkill;
 mod saber;
 mod seats;
 mod settings;
@@ -218,8 +219,9 @@ const BLADE_KNOCK: f32 = 500.0;
 const BLADE_CUTS: f32 = 150.0e3;
 /// The pistol (D-22): `MAG` rounds a magazine and `SPARE` more, a shot at most every
 /// `FIRE_TICKS`, a reload `RELOAD_TICKS`; a bullet reaches `SHOT_REACH` m and pushes what it
-/// hits with `SHOT_PUSH` N·s.
-const MAG: u32 = 12;
+/// hits with `SHOT_PUSH` N·s. Seven, as every gun holds (D-91: "maybe 7 for every gun?"; it
+/// was 12).
+const MAG: u32 = 7;
 /// The connector wand reaches `CONNECT_REACH` m; its ropes snap over `ROPE_BREAKS` N.
 const CONNECT_REACH: f32 = 12.0;
 /// The contraption wand selects at most `SELECT_MOST` things, those within `TOUCH` m of
@@ -278,6 +280,8 @@ const DENT_DV: f32 = 0.6;
 const DENT_DEPTH: f32 = 0.025;
 const GIB_DV: f32 = 4.0;
 const GIB_NEAR: f32 = 3.5;
+/// ... or within `PANEL_NEAR` m of a panel still on it (D-93).
+const PANEL_NEAR: f32 = 1.2;
 /// A thrown thing gibs a zombie it hits (D-29): at least this heavy (kg), this fast (m/s),
 /// within this of the part it jolted (m).
 const GIB_THROWN_MASS: f32 = 15.0;
@@ -592,6 +596,42 @@ fn paddle(
     }
 }
 
+/// One tick of a gearbox shifted by hand, from its paddles (D-22) and the gas: off the gas a
+/// paddle shifts (`paddle`); on it, it misses (D-85: "you need to be off the gas at least to
+/// change gears, or you get a crunch sound and no gear change"; D-93: "it should have a bigger
+/// effect, maybe drop into neutral, if you miss gears?"): the box drops out into neutral,
+/// grinding, and `missed` keeps the gear it fell out of; it stays out until a paddle off the
+/// gas, which shifts from that gear, as a sequential box caught between two gears goes into
+/// the one asked for. Returns the gear to be in and whether it missed.
+#[allow(clippy::too_many_arguments)]
+fn shift_by_hand(
+    want: &mut i32,
+    missed: &mut Option<i32>,
+    gear: i32,
+    ups: u32,
+    downs: u32,
+    gas: bool,
+    top: i32,
+    lowest: i32,
+    fits: impl Fn(i32) -> bool,
+) -> (i32, bool) {
+    let pressed = ups > 0 || downs > 0;
+    if pressed && gas {
+        if gear != 0 {
+            *missed = Some(gear);
+        }
+        *want = 0;
+        return (0, true);
+    }
+    if pressed {
+        if let Some(from) = missed.take() {
+            *want = from;
+            return (paddle(want, from, ups, downs, top, lowest, fits), false);
+        }
+    }
+    (paddle(want, gear, ups, downs, top, lowest, fits), false)
+}
+
 /// One tick of an engine's strain (D-49) against its `redline`: `needle` the revs its dial
 /// shows, `road` the revs its speed turns the engine at through its gear (`None` out of
 /// gear). On its red line (and in gear the road near it, `RED_ROAD`) it fills in `RED_FOR`
@@ -700,6 +740,9 @@ struct Veh {
     /// one asked for (a gear down waits until the engine would not over-rev in it).
     gear: i32,
     want: i32,
+    /// Out of gear from a missed shift (D-93): the gear it fell out of, which the next paddle
+    /// off the gas counts from.
+    missed: Option<i32>,
     bang_cool: u32,
     /// Damage (D-25): each wheel's place and forward way as built, how crushed each corner
     /// was when its wheel was last set (0 to 1), and the engine's health (1 whole, 0 dead).
@@ -994,6 +1037,10 @@ struct Game {
     corpses: Vec<h::Body>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
     gore: gore::Gore,
+    /// The tyres' press on flesh this tick, and the world's listener scaling a vehicle
+    /// against flesh (D-93).
+    tyres: roadkill::Tyres,
+    flesh_contacts: Arc<roadkill::FleshContacts>,
     /// What happened since the last snapshot, for the clients' sounds and effects (D-14: every
     /// run leaves an event log).
     events: Vec<Value>,
@@ -1206,6 +1253,13 @@ impl Default for Variant {
     }
 }
 
+/// A body's ragdoll as the game makes every one (zombies, their pieces, the dead): on flesh's
+/// layer, which the cars' wheels do not stand on; a tyre presses flesh softly instead (D-93,
+/// `roadkill`).
+fn flesh_settings(spec: &h::Spec) -> oxijolt::RagdollSettings {
+    h::settings_on_layer(spec, 1.0, true, vehicle::FLESH)
+}
+
 /// A cut zombie's crawl policy, loaded once per model and kept.
 fn crawl_policy(model: &str) -> Result<&'static Policy, Box<dyn std::error::Error>> {
     use std::sync::{Mutex, OnceLock};
@@ -1249,7 +1303,7 @@ fn cut_body(
             }
         }
     };
-    let settings = h::settings_for(&spec, 1.0, true);
+    let settings = flesh_settings(&spec);
     let body = h::spawn_posed(world, spec, &settings, &pose)?;
     set_moving(world, &body);
     let parent = |i: usize| h::PARTS[i].parent.map(|p| p as usize);
@@ -1277,7 +1331,7 @@ fn cut_body(
                 p.strength *= h::CUT_SHARE;
             }
         }
-        let settings = h::settings_for(&rest, 1.0, true);
+        let settings = flesh_settings(&rest);
         let b = h::spawn_posed(world, Arc::new(rest), &settings, &pose)?;
         set_moving(world, &b);
         fallen.push(b);
@@ -1494,6 +1548,9 @@ impl Game {
         city: city::City,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let mut world = vehicle::new_world(4)?;
+        // (a vehicle meets flesh as if heavier, D-93)
+        let flesh_contacts = Arc::new(roadkill::FleshContacts::default());
+        world.set_contact_listener(Some(flesh_contacts.clone()));
         // the barrels, the lamps' posts and the police car lifted out, to be made things that
         // move (D-29)
         let mut city = city;
@@ -1646,6 +1703,8 @@ impl Game {
             pieces: Vec::new(),
             corpses: Vec::new(),
             gore: gore::Gore::default(),
+            tyres: roadkill::Tyres::default(),
+            flesh_contacts,
             events: Vec::new(),
             heard: Vec::new(),
             noise: Vec::new(),
@@ -2276,7 +2335,7 @@ impl Game {
         for i in 0..h::PART_COUNT {
             self.zrec.mesh_index(&kit.spec, i);
         }
-        let settings = h::settings_for(&spec, 1.0, true);
+        let settings = flesh_settings(&spec);
         let body = h::spawn_with(&mut self.world, spec, &settings, feet, yaw)?;
         let before = self.zrec.tracked().len();
         let jacket = colour::JACKETS + (self.zombies.len() as u8 % colour::JACKET_VARIANTS);
@@ -3056,7 +3115,7 @@ impl Game {
             })
             .collect();
         let mut again = None;
-        // (the car lot's police car stays the lot's: F at its placard gets a fresh one)
+        // (the car lot's police car stays the lot's: E at its spot gets a fresh one)
         let lot = self.lot_slots();
         for (slot, v) in self.vehs.iter_mut().enumerate() {
             if v.model != "police" || v.replaced || lot.contains(&slot) {
@@ -3782,7 +3841,7 @@ impl Game {
             Some(kit) => (kit.spec.clone(), kit.meshes.clone()),
             None => (h::Spec::from_name("")?, Vec::new()),
         };
-        let settings = h::settings_for(&spec, 1.0, true);
+        let settings = flesh_settings(&spec);
         let yaw = self.players[k].input.yaw;
         let body = h::spawn_with(&mut self.world, spec.clone(), &settings, feet, yaw)?;
         if let Some(posed) = self.players[k].stride.pose.clone() {
@@ -4101,6 +4160,7 @@ impl Game {
             steer: 0.0,
             gear: 0,
             want: 0,
+            missed: None,
             bang_cool: 0,
             wheels0,
             bent: [0.0; 4],
@@ -4643,6 +4703,8 @@ impl Game {
                 r.before_step(&mut self.world);
             }
         }
+        self.tyres_on_flesh();
+        self.flesh_sides();
         self.step_beams();
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
@@ -5024,23 +5086,34 @@ impl Game {
 
     /// Zombies hit by a vehicle going fast come apart (D-21): a part whose speed changes by
     /// more than `GIB_DV` m/s in a tick, with a vehicle faster than `GIB_SPEED` within
-    /// `GIB_NEAR` m of it.
+    /// `GIB_NEAR` m of it, or within `PANEL_NEAR` of a panel still on it (D-93); slower, it
+    /// takes the limb it jolts (D-88); and a tyre's weight on a zombie's trunk or head kills it
+    /// at any speed (D-93, `crushed`).
     fn run_over(&mut self) {
         let gib_speed = self.settings.get(settings::K::GibSpeed) / 3.6;
-        let mut fast: Vec<(Vec3, Vec3, f32)> = self
-            .vehs
-            .iter()
-            .filter_map(|v| {
-                let b = self.world.body(v.built.chassis).ok()?;
-                let vel = Vec3::from(b.linear_velocity());
-                (vel.length() > gib_speed).then(|| (Vec3::from(b.position()), vel, GIB_NEAR))
-            })
-            .collect();
+        let mut fast: Vec<(Vec3, Vec3, f32)> = Vec::new();
+        for v in &self.vehs {
+            let Ok(b) = self.world.body(v.built.chassis) else {
+                continue;
+            };
+            let vel = Vec3::from(b.linear_velocity());
+            if vel.length() <= gib_speed {
+                continue;
+            }
+            fast.push((Vec3::from(b.position()), vel, GIB_NEAR));
+            // (and near each panel still on it: the dually's plow is 4.6 m ahead of its middle,
+            // and a zombie its plow struck at 40 km/h was shoved aside whole, D-93)
+            for p in v.built.panels.iter().filter(|p| p.weld.is_some()) {
+                if let Some((at, _)) = pose(&self.world, p.body) {
+                    fast.push((at, vel, PANEL_NEAR));
+                }
+            }
+        }
         // and a beam car as fast (D-71: none was ever asked, and none ever took one apart)
         if !beam_old_push() {
             fast.extend(self.beams.iter().filter_map(|c| {
                 let vel = c.body.velocity();
-                (vel.length() > GIB_SPEED).then(|| (c.body.frame().0, vel, GIB_NEAR))
+                (vel.length() > gib_speed).then(|| (c.body.frame().0, vel, GIB_NEAR))
             }));
         }
         // and a heavy thing thrown hard (the owner, 2026-11-01: a yeeted crate should gib a
@@ -5081,20 +5154,29 @@ impl Game {
         self.thrown_fast = thrown;
         // slower than that, from `CAR_LIMB_KMH`, a vehicle takes off the limb it jolts (D-88)
         let limb_speed = gore::CAR_LIMB_KMH / 3.6;
-        let brisk: Vec<(Vec3, Vec3)> = self
-            .vehs
-            .iter()
-            .filter_map(|v| {
-                let b = self.world.body(v.built.chassis).ok()?;
-                Some((Vec3::from(b.position()), Vec3::from(b.linear_velocity())))
-            })
-            .chain(
-                self.beams
-                    .iter()
-                    .map(|c| (c.body.frame().0, c.body.velocity())),
-            )
-            .filter(|(_, v)| v.length() > limb_speed && v.length() <= gib_speed)
-            .collect();
+        // (each with how near: its middle `GIB_NEAR`, a panel still on it `PANEL_NEAR`, D-93)
+        let mut brisk: Vec<(Vec3, Vec3, f32)> = Vec::new();
+        for v in &self.vehs {
+            let Ok(b) = self.world.body(v.built.chassis) else {
+                continue;
+            };
+            let vel = Vec3::from(b.linear_velocity());
+            if vel.length() <= limb_speed || vel.length() > gib_speed {
+                continue;
+            }
+            brisk.push((Vec3::from(b.position()), vel, GIB_NEAR));
+            for p in v.built.panels.iter().filter(|p| p.weld.is_some()) {
+                if let Some((at, _)) = pose(&self.world, p.body) {
+                    brisk.push((at, vel, PANEL_NEAR));
+                }
+            }
+        }
+        brisk.extend(
+            self.beams
+                .iter()
+                .map(|c| (c.body.frame().0, c.body.velocity(), GIB_NEAR))
+                .filter(|(_, v, _)| v.length() > limb_speed && v.length() <= gib_speed),
+        );
         let mut limbs = Vec::new();
         let mut gibs = Vec::new();
         for (z, zb) in self.zombies.iter_mut().enumerate() {
@@ -5128,7 +5210,7 @@ impl Game {
                         .filter(|&(_, dv)| dv > gore::CAR_LIMB_DV)
                         .filter_map(|(i, dv)| {
                             let at = pose(&self.world, zb.body.parts[i])?.0;
-                            let car = brisk.iter().find(|(c, _)| c.distance(at) < GIB_NEAR)?;
+                            let car = brisk.iter().find(|(c, _, near)| c.distance(at) < *near)?;
                             Some((i, dv, at, car.1))
                         })
                         .max_by(|a, b| a.1.total_cmp(&b.1));
@@ -5174,6 +5256,8 @@ impl Game {
             }
             self.tally_zombie(z, was, key, by);
         }
+        // slower, a tyre's weight on its trunk or head kills it (D-93)
+        self.crushed();
     }
 
     /// A zombie comes apart: head, arms and legs off in one go, and every piece flung along
@@ -5407,7 +5491,7 @@ impl Game {
         if self.players[k].wand == Some(Tool::Sword) {
             // (its right button: a zap, or the shield held, D-78)
             self.saber_right(k, eye, look);
-            // (its own swing, D-78: led, wider than the guns' sway)
+            // (its own swing, D-90: the mouse's path, wider than the guns' sway)
             self.sword(k, eye, look, swing::clamped(input.sway));
             return;
         }
@@ -6296,7 +6380,7 @@ impl Game {
         self.round_hits(&[(body, at, dir)], by, guns::Kind::Pistol);
     }
 
-    /// The sword, held: the blade points where it is swung off its guard (`sway`, D-78), and cuts
+    /// The sword, held: the blade points where it is swung off its guard (`sway`, D-90), and cuts
     /// what it moves through.
     fn sword(&mut self, k: usize, eye: Vec3, look: Vec3, sway: [f32; 2]) {
         // (riding shotgun the blade passes through the car you are in, D-82)
@@ -6626,6 +6710,7 @@ impl Game {
         let v = &mut self.vehs[slot];
         v.gear = gear;
         v.want = gear;
+        v.missed = None;
         let _ = match v.built.vehicle {
             Ride::Car(id) => self
                 .world
@@ -6685,16 +6770,20 @@ impl Game {
         // off the gas to change gear (D-85; the owner: "you need to be off the gas at least to
         // change gears, or you get a crunch sound and no gear change. rpm doesn't have to be
         // low, but at least off of the W key"): a paddle pressed with W held grinds, and the
-        // gear stays
-        *grind = (ups > 0 || downs > 0) && gas > 0.0;
-        v.gear = if *grind {
-            v.want = v.gear;
-            v.gear
-        } else {
-            paddle(&mut v.want, v.gear, ups, downs, top, lowest, |n| {
-                n >= 0 || speed.abs() < REVERSE_BELOW
-            })
-        };
+        // box drops out into neutral until a paddle off the gas (D-93)
+        let (gear, missed) = shift_by_hand(
+            &mut v.want,
+            &mut v.missed,
+            v.gear,
+            ups,
+            downs,
+            gas > 0.0,
+            top,
+            lowest,
+            |n| n >= 0 || speed.abs() < REVERSE_BELOW,
+        );
+        *grind = missed;
+        v.gear = gear;
         if v.gear != was {
             let _ = match v.built.vehicle {
                 Ride::Car(id) => self
@@ -6706,7 +6795,10 @@ impl Game {
                     .vehicle_mut(id)
                     .map(|mut c| c.set_gear(v.gear, 1.0)),
             };
-            *shifted = Some((v.gear, v.gear > was));
+            // (a miss is heard as its grind, not a shift)
+            if !*grind {
+                *shifted = Some((v.gear, v.gear > was));
+            }
         }
         // the clutch slips with the gas shut and the engine near idle, as an automatic one
         // does: held fast, the idling engine pushed a braked bike on at a walk; and out of
@@ -6869,7 +6961,7 @@ impl Game {
                 };
                 let at = Vec3::from(c.position()) + Vec3::Y * 0.9;
                 // the passenger seat of a car someone else drives, unless a car you could
-                // drive is nearer: before a placard or anything else beside it (D-82)
+                // drive is nearer: before a bay's spot or anything else beside it (D-82)
                 if self.ride_if_offered(k, at) {
                     return;
                 }
@@ -6877,8 +6969,8 @@ impl Game {
                 if self.at_kiosk(k, at) {
                     return;
                 }
-                // a placard in the car lot: a fresh one in its bay
-                if self.at_placard(k, at) {
+                // a bay's spot in the car lot: a fresh one in its bay
+                if self.at_spot(k, at) {
                     return;
                 }
                 // the nearest gun in reach you can take (D-66)
@@ -8029,6 +8121,7 @@ mod tests {
     mod hospital;
     mod lamps;
     mod mix;
+    mod roadkill;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
     /// looking at the zombie's middle.
@@ -8358,7 +8451,7 @@ mod tests {
         g.players[0].gun = Some(Gun::pistol());
         g.players[0].input.pitch = -0.5;
         g.events.clear();
-        for _ in 0..14 {
+        for _ in 0..MAG + 2 {
             g.players[0].input.clicks += 1;
             for _ in 0..FIRE_TICKS {
                 g.step();
@@ -8372,7 +8465,7 @@ mod tests {
         }
         let gun = g.players[0].gun.expect("the pistol");
         assert!(
-            shots == 12 && dry == 2 && gun.mag == MAG,
+            shots == MAG as usize && dry == 2 && gun.mag == MAG,
             "{shots} shots, {dry} dry clicks, then {} in the magazine",
             gun.mag,
         );
@@ -12323,11 +12416,11 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_one_at_the_placard() {
-        // F at a bay's placard brings a fresh one into it: a v3 jeep bent against the crash
+    fn a_fresh_one_at_the_bays_spot() {
+        // E at a bay's spot brings a fresh one into it: a v3 jeep bent against the crash
         // yard's wall comes back unbent in its bay, its new points in the next snapshot; a jeep
         // driven off comes back in its bay, the one driven off gone; while someone is in a
-        // bay's car, F at its placard only says so.
+        // bay's car, E at its spot only says so.
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
         g.join(tx);
@@ -12371,10 +12464,10 @@ mod tests {
         let _ = g.snapshot(false);
         let obj = g.beams[c].obj;
         let sent_bent = g.sheets_sent.get(&obj).cloned().expect("its points sent");
-        // F at its placard
+        // E at its spot
         let b = &lot.bays[2];
         let toward = if b.heading == 0.0 { 1.0 } else { -1.0 };
-        place(&mut g, 0, Vec3::from(b.placard) + Vec3::Z * toward * 0.6);
+        place(&mut g, 0, Vec3::from(b.spot) + Vec3::Z * toward * 0.6);
         for _ in 0..10 {
             g.step();
         }
@@ -12396,7 +12489,7 @@ mod tests {
             _ => false,
         });
         println!(
-            "LOT: the v3 jeep into the wall at 40 km/h bent {bent:.3} m; F at its placard: bent {fresh:.4} m, {back:.2} m from its bay's middle, told {told}; its points sent again (the most one moved {moved:.3} m)"
+            "LOT: the v3 jeep into the wall at 40 km/h bent {bent:.3} m; E at its spot: bent {fresh:.4} m, {back:.2} m from its bay's middle, told {told}; its points sent again (the most one moved {moved:.3} m)"
         );
         assert!(bent > 0.1, "the wall bent it");
         assert!(fresh < 0.01 && back < 0.6 && told);
@@ -12423,7 +12516,7 @@ mod tests {
         assert!(g.players[0].mode == Mode::Walk);
         let b0 = &lot.bays[0];
         let toward = if b0.heading == 0.0 { 1.0 } else { -1.0 };
-        place(&mut g, 0, Vec3::from(b0.placard) + Vec3::Z * toward * 0.6);
+        place(&mut g, 0, Vec3::from(b0.spot) + Vec3::Z * toward * 0.6);
         for _ in 0..10 {
             g.step();
         }
@@ -12436,20 +12529,20 @@ mod tests {
         let new = g.vehs[s].built.chassis;
         let home = (g.body_at(new) - Vec3::from(b0.at)).with_y(0.0).length();
         println!(
-            "LOT: the jeep driven {away:.1} m off; F at its placard: the old one gone {gone}, a {} {home:.2} m from its bay's middle, in slot {s} still: {}",
+            "LOT: the jeep driven {away:.1} m off; E at its spot: the old one gone {gone}, a {} {home:.2} m from its bay's middle, in slot {s} still: {}",
             g.vehs[s].model,
             g.lot[0] == Some(lot::LotCar::Veh(s))
         );
         assert!(away > 4.0 && gone && home < 0.6 && g.vehs[s].model == "jeep");
         assert_eq!(g.lot[0], Some(lot::LotCar::Veh(s)));
-        // while the v4 jeep is driven, F at its placard only says so
+        // while the v4 jeep is driven, E at its spot only says so
         let Some(lot::LotCar::Beam(c2)) = g.lot[3] else {
             panic!("bay 3 is the v4 jeep's");
         };
         g.enter_beam(0, c2);
         let b3 = &lot.bays[3];
         let toward = if b3.heading == 0.0 { 1.0 } else { -1.0 };
-        place(&mut g, 1, Vec3::from(b3.placard) + Vec3::Z * toward * 0.6);
+        place(&mut g, 1, Vec3::from(b3.spot) + Vec3::Z * toward * 0.6);
         for _ in 0..10 {
             g.step();
         }
@@ -12461,7 +12554,7 @@ mod tests {
             _ => false,
         });
         println!(
-            "LOT: F at the placard of the v4 jeep being driven: told so {refused}, still driven {}",
+            "LOT: E at the spot of the v4 jeep being driven: told so {refused}, still driven {}",
             g.beams[c2].driver.is_some()
         );
         assert!(refused && g.players[0].mode == Mode::Beam { car: c2 });

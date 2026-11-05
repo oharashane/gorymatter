@@ -45,7 +45,7 @@ Where the dead come back. The owner: "respawning dead players should exit a smal
 
 ## The car lot
 
-The owner: "let's have a jeep car lot that has all of the models clearly marked for inspecting and trying" [D-41]. One of each vehicle stands in a bay with a lit placard; at a placard, use brings a fresh one into the bay. East of the bays is the crash yard: "a concrete wall 12 m across and 1.6 m high" [D-41] and "four poles, 10, 20, 30 and 50 cm across" [D-41]. The cars themselves are on [[vehicles]].
+The owner: "let's have a jeep car lot that has all of the models clearly marked for inspecting and trying" [D-41]. One of each vehicle stands in a bay, with "a square painted at each bay's front corner, where E brings a fresh one" [D-93]. Its signs are gone; the owner: "we need to remove the signs in the car lot, they arent destructible and get in the way" [D-93]. East of the bays is the crash yard: "a concrete wall 12 m across and 1.6 m high" [D-41] and "four poles, 10, 20, 30 and 50 cm across" [D-41]. The cars themselves are on [[vehicles]].
 
 ## The outskirts
 
@@ -58,4 +58,4 @@ Asked whether to copy the town or grow round it, the owner: "let's grow not copy
 
 The north and west of that band are kept bare, for a suburb the record has not built yet [D-54].
 
-{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-94}}
+{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94}}

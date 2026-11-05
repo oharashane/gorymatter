@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::{
     CAR_BOOM, DT, ENGINE_DRAG, Game, HEIGHT, Input, Mode, PLAYER_MASS, RADIUS, REACH, REAR_BRAKE,
-    REAR_GRIP, REVERSE_BELOW, STEER_FADE, STEER_TIME, Vis, paddle, presses, strained, v3,
+    REAR_GRIP, REVERSE_BELOW, STEER_FADE, STEER_TIME, Vis, presses, shift_by_hand, strained, v3,
 };
 
 /// A crash sounds when its frame's speed changes by more than this in a tick (m/s), and not
@@ -43,8 +43,10 @@ pub(crate) struct BeamCar {
     pub bang_cool: u32,
     /// Sent off by a demo: nobody in it, its brakes stay off until this tick.
     pub coast_until: u64,
-    /// The gear its driver's paddles ask for (D-22).
+    /// The gear its driver's paddles ask for (D-22), and the gear it fell out of in a missed
+    /// shift, out of gear until a paddle off the gas (D-93).
     pub want: i32,
+    pub missed: Option<i32>,
     /// How near its engine is to blowing from turning past its redline, 0 to 1 (D-47).
     pub strain: f32,
 }
@@ -64,6 +66,12 @@ pub(crate) fn build_beam(model: &str, at: Vec3, heading: f32) -> BeamBody {
         _ => beam::jeep3(at, heading),
     };
     body.manual = true;
+    // (its wheels stand on everything but flesh, which a tyre presses softly instead, D-93)
+    body.wheel_layers = vec![
+        oxijolt::ObjectLayer::NON_MOVING,
+        oxijolt::ObjectLayer::MOVING,
+        vehicle::PANEL,
+    ];
     if !beam::old_handling() {
         for w in body.wheels.iter_mut().filter(|w| !w.steers) {
             w.across = REAR_GRIP;
@@ -200,6 +208,7 @@ impl Game {
             bang_cool: 0,
             coast_until: 0,
             want: 0,
+            missed: None,
             strain: 0.0,
         });
         self.pose_beam(car);
@@ -214,6 +223,7 @@ impl Game {
         self.riders_out(crate::seats::Car::Beam(car));
         self.beams[car].body = build_beam(self.beams[car].model, at, heading);
         self.beams[car].want = 0;
+        self.beams[car].missed = None;
         self.beams[car].strain = 0.0;
         self.beams[car].steer = 0.0;
         // (its jump to the bay is not a crash)
@@ -413,6 +423,7 @@ impl Game {
         // in first as you get in, out of gear as you leave, as the other cars
         self.beams[car].body.set_gear(1);
         self.beams[car].want = 1;
+        self.beams[car].missed = None;
         self.players[k].held = None;
         self.players[k].grip = None;
         self.players[k].eye = Some(self.beams[car].seat);
@@ -430,6 +441,7 @@ impl Game {
         self.beams[car].driver = None;
         self.beams[car].body.set_gear(0);
         self.beams[car].want = 0;
+        self.beams[car].missed = None;
         self.players[k].character = self.make_character(feet);
         self.players[k].vel = Vec3::ZERO;
         self.players[k].mode = Mode::Walk;
@@ -450,16 +462,18 @@ impl Game {
         let top = c.body.drive.ratios.len() as i32;
         let redline = c.body.drive.redline;
         // (a gear down goes in whatever the revs, D-47, as in the other cars; and only off the
-        // gas, or it grinds and stays, D-85)
-        let grind = (ups > 0 || downs > 0) && throttle > 0.0;
-        let gear = if grind {
-            c.want = was;
-            was
-        } else {
-            paddle(&mut c.want, was, ups, downs, top, -1, |n| {
-                n >= 0 || speed.abs() < REVERSE_BELOW
-            })
-        };
+        // gas, or it grinds, D-85, and drops out into neutral until a paddle off it, D-93)
+        let (gear, grind) = shift_by_hand(
+            &mut c.want,
+            &mut c.missed,
+            was,
+            ups,
+            downs,
+            throttle > 0.0,
+            top,
+            -1,
+            |n| n >= 0 || speed.abs() < REVERSE_BELOW,
+        );
         c.body.set_gear(gear);
         let reverse = gear < 0;
         // the engine's speed in the gear it is in now (it turns with the wheels, past its
@@ -504,7 +518,7 @@ impl Game {
         // by tick; the road between)
         let road = (gear != 0).then(|| c.body.road_rpm(gear));
         let blown = strained(&mut c.strain, rpm.max(road.unwrap_or(0.0)), road, redline);
-        if gear != was {
+        if gear != was && !grind {
             let at = c.body.frame().0;
             let id = self.players[k].id;
             self.event(

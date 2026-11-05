@@ -2,26 +2,28 @@
 //! clearly marked for inspecting and trying"): the south half of the middle block, across the
 //! street from the auto shop. One of each model stands in its own bay (the v3 and v4 jeeps
 //! side by side, to crash one into the other; the cyber truck beside the motorbike, D-52), a
-//! placard lit from inside beside each saying what it is; F at a placard brings a fresh one
-//! into its bay. At the back, a crash yard: a concrete wall to drive into square or half on,
-//! and a row of poles of four thicknesses.
+//! square painted at each bay's front corner where E brings a fresh one into the bay. At the
+//! back, a crash yard: a concrete wall to drive into square or half on, and a row of poles of
+//! four thicknesses. No signs (the owner, 2026-11-04: "we need to remove the signs in the car
+//! lot, they arent destructible and get in the way", D-93).
 //!
 //! Nothing here draws from the town's random numbers.
 
 use super::*;
 
-/// A bay: what stands in it, what its placard says, where.
+/// A bay: what stands in it and where.
 #[derive(Serialize, Clone, Debug)]
 pub struct Bay {
     pub model: &'static str,
-    /// What the hint calls it ("F · a fresh jeep v3").
+    /// What the hint calls it ("E · a fresh jeep v3 in this bay").
     pub name: &'static str,
     /// Where its car stands (its middle on the ground) and which way it faces (degrees, 0
     /// along +Z, 90 along +X).
     pub at: [f32; 3],
     pub heading: f32,
-    /// The foot of the placard's post: F within `PLACARD_REACH` of it brings a fresh one.
-    pub placard: [f32; 3],
+    /// The middle of the square painted at its front corner: E within `SPOT_REACH` of it
+    /// brings a fresh one.
+    pub spot: [f32; 3],
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -34,65 +36,17 @@ pub struct CarLot {
     pub poles: Vec<[f32; 3]>,
 }
 
-/// Each bay: the model, the hint's name, the placard's two lines, its colour.
-const BAYS: [(&str, &str, &str, &str, &str); 8] = [
-    (
-        "jeep",
-        "jeep v1",
-        "JEEP v1",
-        "one rigid body: its nose crushes, panels tear off",
-        "#9bc45a",
-    ),
-    (
-        "jeep2",
-        "jeep v2",
-        "JEEP v2",
-        "a frame that bends, a sheet bonnet that folds",
-        "#ffa24a",
-    ),
-    (
-        "jeep3",
-        "jeep v3",
-        "JEEP v3",
-        "points and beams: it bends and stays bent",
-        "#4fd8ff",
-    ),
-    (
-        "jeep4",
-        "jeep v4",
-        "JEEP v4",
-        "a ladder frame: its nose crumples, it drives off",
-        "#c99bff",
-    ),
-    (
-        "sedan",
-        "sedan",
-        "SEDAN",
-        "crumple zones front and back, doors that swing",
-        "#e8e8f0",
-    ),
-    (
-        "police",
-        "police car",
-        "POLICE CAR",
-        "the sedan, faster and tougher; L: its siren",
-        "#6aa8ff",
-    ),
-    (
-        "motorbike",
-        "motorbike",
-        "MOTORBIKE",
-        "you lean it into turns; a crash throws you off",
-        "#ff6a5a",
-    ),
+/// Each bay: the model and the hint's name.
+const BAYS: [(&str, &str); 8] = [
+    ("jeep", "jeep v1"),
+    ("jeep2", "jeep v2"),
+    ("jeep3", "jeep v3"),
+    ("jeep4", "jeep v4"),
+    ("sedan", "sedan"),
+    ("police", "police car"),
+    ("motorbike", "motorbike"),
     // (D-52: the north row's fourth, beside the motorbike)
-    (
-        "cyber",
-        "cyber truck",
-        "CYBER TRUCK",
-        "one steel body; electric, all four wheels",
-        "#5affc8",
-    ),
+    ("cyber", "cyber truck"),
 ];
 
 /// How far apart the bays are, how deep, and how far in from the street the first begins.
@@ -122,7 +76,7 @@ impl Gen {
         let south = (z0 + 0.5, 0.0f32);
         let north = (z1 - 0.5, 180.0f32);
         let mut bays = Vec::new();
-        for (k, (model, name, title, sub, colour)) in BAYS.iter().enumerate() {
+        for (k, (model, name)) in BAYS.iter().enumerate() {
             let (row, i) = if k < 4 { (south, k) } else { (north, k - 4) };
             let (back, heading) = row;
             let into = if heading == 0.0 { 1.0 } else { -1.0 };
@@ -156,95 +110,35 @@ impl Gen {
                 "concrete",
                 3.0,
             );
-            // the placard: a post at the bay's front corner on the street's side, its board
-            // facing the aisle
+            // where E brings a fresh one: a square painted at the bay's front corner on the
+            // street's side
             let (px, pz) = (cx - PITCH / 2.0 + 0.9, front - into * 0.35);
-            self.bx(
-                px - 0.05,
-                0.15,
-                pz - 0.05,
-                px + 0.05,
-                1.1,
-                pz + 0.05,
-                "steel",
-                3.0,
+            self.flat(
+                px - 0.45,
+                pz - 0.45,
+                px + 0.45,
+                pz + 0.45,
+                line,
+                "hazard",
+                9.0,
             );
-            self.bx(
-                px - 0.85,
-                1.05,
-                pz - 0.04 * into - 0.02,
-                px + 0.85,
-                1.95,
-                pz - 0.04 * into + 0.02,
-                "signboard",
-                3.0,
-            );
-            self.c.signs.push(Sign {
-                x: px,
-                y: 1.5,
-                z: pz + into * 0.01,
-                nx: 0.0,
-                nz: into,
-                w: 1.6,
-                h: 0.8,
-                text: (*title).into(),
-                color: (*colour).into(),
-                state: "board".into(),
-                ch: STEADY,
-                sub: (*sub).into(),
-            });
             bays.push(Bay {
                 model,
                 name,
                 at: [cx, 0.15, cz],
                 heading,
-                placard: [px, 0.15, pz],
+                spot: [px, 0.15, pz],
             });
         }
         // (and the dually's, D-53, a bay of its own past the others)
         bays.push(self.truck_bay(lot, y));
         // the cyber truck's charging post (D-74): at the back of its bay, on the side away
-        // from its placard, facing the aisle
+        // from its painted spot, facing the aisle
         if let Some(b) = bays.iter().find(|b| b.model == "cyber") {
             let into = if b.heading == 0.0 { 1.0 } else { -1.0 };
             let back = b.at[2] - into * DEPTH / 2.0;
             let (px, pz) = (b.at[0] + PITCH / 2.0 - 0.6, back + into * 0.6);
             self.charger(px, pz, 0.15, 0.0, into);
-        }
-        // the aisle's mouth on the street: two posts with the sign over the lot's front corner
-        let (sx, sz) = (x0 + 1.2, z0 + 5.0);
-        self.bx(
-            sx - 0.18,
-            0.15,
-            sz - 0.18,
-            sx + 0.18,
-            5.3,
-            sz + 0.18,
-            "steel",
-            3.0,
-        );
-        self.bx(
-            sx - 0.25,
-            5.2,
-            sz - 3.2,
-            sx + 0.25,
-            7.6,
-            sz + 3.2,
-            "signboard",
-            3.0,
-        );
-        for nx in [-1.0f32, 1.0] {
-            self.named(
-                sx + nx * 0.27,
-                6.4,
-                sz,
-                nx,
-                0.0,
-                6.0,
-                2.0,
-                "CAR LOT",
-                "#4fd8ff",
-            );
         }
         // the lights: tall poles along both edges, between the bays and over the yard; posts a
         // car knocks down, as the town's (D-29; the owner, 2026-11-03: "some of the lamps by
@@ -314,7 +208,7 @@ impl Gen {
             });
         }
         // the crash yard at the back: a start line across the aisle, the wall (12 m across
-        // the aisle's south half), the poles beside it, a board over each
+        // the aisle's south half), the poles beside it
         let yard = x1 - 30.0;
         let (a0, a1) = (z0 + 0.5 + DEPTH, z1 - 0.5 - DEPTH);
         self.flat(yard, a0, yard + 0.3, a1, y + 0.01, "hazard", 9.0);
@@ -339,54 +233,6 @@ impl Gen {
             .collect();
         for p in &poles {
             self.cyl(p[0], 0.15, p[1], p[2], 2.4, 14, "hazard", true);
-        }
-        for (z, title, sub) in [
-            (
-                (wall[1] + wall[3]) / 2.0,
-                "WALL",
-                "drive in square, or half on at its end",
-            ),
-            (
-                (poles[0][1] + poles[3][1]) / 2.0,
-                "POLES",
-                "10, 20, 30 and 50 cm across",
-            ),
-        ] {
-            let bx = x1 - 1.2;
-            self.bx(
-                bx - 0.05,
-                0.15,
-                z - 0.05,
-                bx + 0.05,
-                2.05,
-                z + 0.05,
-                "steel",
-                3.0,
-            );
-            self.bx(
-                bx + 0.02,
-                2.05,
-                z - 1.25,
-                bx + 0.06,
-                3.15,
-                z + 1.25,
-                "signboard",
-                3.0,
-            );
-            self.c.signs.push(Sign {
-                x: bx,
-                y: 2.6,
-                z,
-                nx: -1.0,
-                nz: 0.0,
-                w: 2.4,
-                h: 1.0,
-                text: title.into(),
-                color: "#ffb020".into(),
-                state: "board".into(),
-                ch: STEADY,
-                sub: sub.into(),
-            });
         }
         self.c.lot = Some(CarLot {
             bays,

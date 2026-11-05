@@ -1,13 +1,13 @@
 //! The car lot at work (the owner, 2026-11-02: "let's have a jeep car lot that has all of the
 //! models clearly marked for inspecting and trying"): one of each model in its bay
-//! (`city::CarLot`), and F at a bay's placard brings a fresh one into it, the one that was
-//! there taken away wherever it is (unless someone is in it).
+//! (`city::CarLot`), and E at the square painted at a bay's corner brings a fresh one into it,
+//! the one that was there taken away wherever it is (unless someone is in it).
 
 use super::*;
 use crate::beamcar::BEAM_MODELS;
 
-/// F within this far of a placard's post (m, along the ground) brings a fresh one.
-pub(crate) const PLACARD_REACH: f32 = 1.8;
+/// E within this far of a bay's painted spot (m, along the ground) brings a fresh one.
+pub(crate) const SPOT_REACH: f32 = 1.8;
 
 /// What stands in a bay: a vehicle's slot, or a beam car's.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -95,15 +95,16 @@ impl Game {
             .collect()
     }
 
-    /// F at a placard: a fresh one in its bay. Whether `at` (the player's middle) was at one.
-    pub(crate) fn at_placard(&mut self, k: usize, at: Vec3) -> bool {
+    /// E at a bay's painted spot: a fresh one in its bay. Whether `at` (the player's middle)
+    /// was at one.
+    pub(crate) fn at_spot(&mut self, k: usize, at: Vec3) -> bool {
         let Some(lot) = self.city.lot.clone() else {
             return false;
         };
         let Some(i) = lot
             .bays
             .iter()
-            .position(|b| (Vec3::from(b.placard) - at).with_y(0.0).length() < PLACARD_REACH)
+            .position(|b| (Vec3::from(b.spot) - at).with_y(0.0).length() < SPOT_REACH)
         else {
             return false;
         };
