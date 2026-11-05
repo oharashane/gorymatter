@@ -5571,3 +5571,96 @@ comical is good". Built in `crates/play/src/gore.rs` and the page; measured in p
   head; stains piling up in a long fight until the oldest go.
 - **Not yet**: chunks as bodies on the server; blood on a zombie's own stump end (its spurts
   only); a body run over by a car (a dead player's) losing limbs; the blood tint is a whole part.
+
+## D-90 — The sword follows the mouse's path; black is the dark blade (2026-11-04)
+
+The owner, having played D-78's swing: "the light saber is too chaotic, i like the faster
+exagerated movement, but not the randomness, it should still follow the mouse path, i should be
+able to make circles with my mouse and have it swing in circles (like spinning it above your head
+like a helicopter)"; and of the colours: "black light saber should actually appear black, it can
+be a black core with a white glow around it, like in mandolorian. and the glow colored lighting
+effect should be a dark purple glow for black".
+
+- **Where the randomness came from.** D-78 swung the blade by how fast the look turned: a rate
+  worked out each frame from the mouse, eased over 0.05 s, times 0.55 s. A rate is a difference
+  of two places, so whatever wavers between frames is multiplied into the swing: a hand's pace
+  wavers, and a mouse's reports reach the frames two or three at a time. And a figure-eight's
+  rate is not an eight: the sideways sine's rate is a cosine and the up-and-down's is at twice
+  it, so the blade drew a U while the mouse drew an eight. A circle's rate is a circle, which is
+  why circles half worked.
+- **Now it follows the path** (`crates/play/src/swing.rs`; the page's `swingUpdate`, the same
+  numbers, held equal by a test). The page keeps the path the mouse draws, its counts in the
+  look's radians (on past where the look stops at straight up or down), and a centre that
+  follows it: slowly (over 1 s) while the mouse moves faster than 1.5 rad/s, quickly (0.12 s)
+  once it is slower than 0.5 rad/s (its pace eased over 0.08 s), and never more than 2/3 rad
+  behind. The swing is three times the path's way off that centre, by that angle toward it on
+  the screen: one turn about the line on the screen square to it (`turn`; it was a yaw and then
+  a pitch), so a circle swings a cone. Hand and blade swing about D-78's point under the eye. It
+  is a place, not a rate: nothing is differenced but the pace that sets how quickly the centre
+  follows. The server takes the two numbers with the input as before and poses its blade with
+  the same sums, so what cuts is what was drawn; `swing::clamped` now holds the swing's size to
+  115 degrees any way (it held 115 to the side and 57 up or down).
+- **Measured** (play's `swing::tests::mouse_paths_measured`): the same scripted paths, drawn by
+  the same hand (its pace wavering at 2 to 9 Hz by about 15 % of itself, a tremor at 8 to 12 Hz),
+  its mouse reporting 125 times a second in whole counts, 60 frames a second, D-78's swing
+  against this one. Shape: how far the tip's path is from the mouse path's after the best move,
+  turn and scale, as a share of its size. Bend: how much the tip's way bends from one frame to
+  the next beyond the same path drawn smooth. Heading: the tip's way each frame against the
+  smooth run's.
+
+  | the mouse | shape off | bend (degrees a frame) | heading off (degrees) | swung at most (degrees) |
+  |---|---|---|---|---|
+  | a circle, 0.35 rad round, 1.2 a second | 17 % → 24 % | 1.86 → 0.98 | 25 → 8 | 84 → 99 |
+  | a figure-eight, 0.45 by 0.18 rad, 0.8 a second | 83 % → 15 % | 1.94 → 0.88 | 30 → 10 | 81 → 83 |
+  | a quick flick, 0.9 rad in 0.12 s | 81 % → 71 % | 1.34 → 2.06 | 5 → 27 | 112 → 115 |
+  | a slow sweep, 1.2 rad in 2 s | 40 % → 31 % | 1.25 → 0.44 | 94 → 71 | 34 → 28 |
+  | looking up, a circle 0.5 rad round, once a second | 55 % → 30 % | 1.94 → 0.93 | 27 → 14 | 89 → 115 |
+
+  On the page (headless Chromium, `demo/scenarios/guns.js paths`: the same hand given as the
+  page's own mouse events, the 125 a second summed into one a frame; D-78's page and this one
+  against one server, D-78's at 46 to 58 frames a second under the machine's load, this one's at
+  60): the tip's bend from frame to frame 5.9 → 1.4 degrees for the circle, 5.1 → 1.2 for the
+  eight, 5.8 → 1.1 for the circle looking up, 2.6 → 0.4 for the sweep, 5.3 → 2.0 for the flick;
+  its heading off the smooth run's 38 → 11, 46 → 9, 48 → 15, 96 → 73 and 8 → 27 degrees; the
+  shape off 16 % → 23 %, 82 % → 14 %, 39 % → 30 % and 82 % → 71 % (circle, eight, sweep,
+  flick). The flick is the one that is not steadier, and the slowest home (below). The circle
+  was already a circle and is a little less round now at its size (99 degrees).
+- **The helicopter.** Looking up 1.25 rad and circling the mouse once a second, the tip goes
+  once round the eye each circle (344 to 357 degrees a circle by hand). A circle 0.3 rad round
+  swings it round over the head: the tip 0.55 to 1.64 m over the eye, and on the server 361
+  degrees round in the last second, 0.56 to 1.64 m over the eye, swung at most 81 degrees. A
+  circle 0.5 rad round swings it round at the head, tilted, from 1.61 m under the eye to 0.65 m
+  over (the server's: 363 degrees, 1.62 under to 0.70 over): each circle brings the look down
+  from where it stops at the top, and the swing goes about the look. D-78's lead went round too
+  (on the page, its 0.3 rad circle 346 and 364 degrees round, 0.35 to 1.89 m over the eye), with
+  its jitter.
+- **Let be**, after the quick flick it swung 115 degrees and was back within 5 degrees of its
+  guard 0.50 s after the mouse stopped (D-78's: 111 degrees, 0.20 s); after the slow sweep, 24
+  degrees and 0.02 s (D-78's: 28, 0.02).
+- **Cuts land as before.** D-78's figure-eights of the look, now drawn as the mouse's path, on
+  the server: swung at most 90, 110 and 109 degrees at 0.3, 0.7 and 1.2 a second; the tip at 5.3,
+  14.2 and 26.0 m/s (median), 9.4, 27.9 and 47.5 (90th). A medium figure-eight beside a player
+  1.5 m to the left struck them at 10.9 and 13.4 m/s (an arm or a leg: injured, D-84). The
+  sword's tests (D-83, D-84) swing the look with no swing sent and pass as they were.
+- **Black is the dark blade** (`crates/play/src/colours.rs`; the page's `sabreLook`). Before, a
+  pick was kept at a value of 0.85 or more, so black came out #d9d9d9, a pale grey blade. Now a
+  pick darker than a quarter and nearly grey (its value times its saturation under 0.06) is kept
+  black, #000000, and the page draws it as a black core over a thin white edge and a white glow;
+  the light it gives (at the crystal, its zaps', its shield's) and the body's accents are a dark
+  purple (#6d28d9); its zaps, their sparks, its shield and its trail are white; its name over its
+  head is black outlined in white. Every other colour is drawn as D-78 has it, and black takes
+  no hue from the next to join. The sword's right button (the zap and the shield) works as it
+  did; only its colours for black are new.
+- **Measured** (play's `colours` tests): #000000, #141414 and #2a2a2c picked are kept #000000;
+  #808080 is kept #d9d9d9 and #101828 #5782d9, as before. Two pages in headless Chromium under
+  the lamps at (-33.5, 105), 3.5 m apart: the first picked #000000; the second was told it and
+  drew its lit blade (the glow #ffffff), its zap (the line #ffffff, its light #6d28d9 at 7.83)
+  and its shield. Alone in the dark at (0, 200), the lit blade held low, looking down: the ground
+  before you was red, green and blue 33, 48 and 47 (of 255) under the first colour given
+  (#47c8ff), and 30, 15 and 39 under black, its light the dark purple. Pictures in
+  `train/runs/darksaber/dark/` (black, and #d9d9d9 as black was) and `train/runs/darksaber/glow/`.
+- **For the owner to feel**: how much it swings for how far the mouse goes (three times), how
+  long it stays out before coming home (half a second after a flick, where D-78's came back in a
+  fifth), whether 115 degrees is still the most; the helicopter (look up and make circles: small
+  ones go over the head, big ones round it, tilted); the dark blade's white edge and glow, and
+  whether its purple light is the purple.

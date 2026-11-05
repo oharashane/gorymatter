@@ -10,6 +10,12 @@
 //! the player and for their name, so the name brings it back on a later join; everyone is told
 //! with the names. It is their blade, their zaps and the zaps' light, their shield, their name
 //! over their head and the glowing accents of their body (the page's).
+//!
+//! Black is kept black: the dark blade (D-90; the owner, 2026-11-04: "black light saber should
+//! actually appear black, it can be a black core with a white glow around it, like in
+//! mandolorian. and the glow colored lighting effect should be a dark purple glow for black").
+//! A pick as dark as `BLACK_BELOW` and nearly grey (`BLACK_GREY`) is `BLACK`; the page draws it as
+//! a black core in a white glow, its light a dark purple.
 
 use super::*;
 
@@ -24,6 +30,11 @@ const VAL: f32 = 1.0;
 const BRIGHT: f32 = 0.85;
 /// The hue the first to join is given (degrees).
 const FIRST: f32 = 198.0;
+/// A pick darker than this (value, 0 to 1) and greyer than `BLACK_GREY` (its value times its
+/// saturation) is black, the dark blade (D-90).
+const BLACK_BELOW: f32 = 0.25;
+const BLACK_GREY: f32 = 0.06;
+pub(crate) const BLACK: &str = "#000000";
 
 /// A colour as #rrggbb from hue (degrees), saturation and value (0 to 1).
 pub(crate) fn hex_hsv(h: f32, s: f32, v: f32) -> String {
@@ -70,9 +81,12 @@ pub(crate) fn hsv_of(hex: &str) -> Option<(f32, f32, f32)> {
 }
 
 /// A picked colour kept bright enough to read at night: its hue and saturation as picked, its
-/// value at least `BRIGHT`. None if it is not a colour.
+/// value at least `BRIGHT`; black, or nearly, kept black: the dark blade. None if not a colour.
 pub(crate) fn clamp(hex: &str) -> Option<String> {
     let (h, s, v) = hsv_of(hex.trim())?;
+    if v < BLACK_BELOW && v * s < BLACK_GREY {
+        return Some(BLACK.to_string());
+    }
     Some(hex_hsv(h, s, v.max(BRIGHT)))
 }
 
@@ -87,11 +101,15 @@ fn choices() -> impl Iterator<Item = f32> {
 }
 
 /// The colour for one who joins while `taken` are in use: the hue farthest round the wheel
-/// from all of them (the first, with none taken).
+/// from all of them (the first, with none taken; black and greys have no hue to keep from).
 pub(crate) fn distinct(taken: &[String]) -> String {
     let used: Vec<f32> = taken
         .iter()
-        .filter_map(|c| hsv_of(c).map(|q| q.0))
+        .filter_map(|c| {
+            hsv_of(c)
+                .filter(|q| q.1 > 0.1 && q.2 >= BLACK_BELOW)
+                .map(|q| q.0)
+        })
         .collect();
     let gap = |h: f32| {
         used.iter()
@@ -179,6 +197,17 @@ mod tests {
         eprintln!("COLOURS: #101828 picked, kept as {c}");
         assert!(v >= BRIGHT - 0.01 && (h - hsv_of("#101828").unwrap().0).abs() < 2.0);
         assert!(clamp("not a colour").is_none());
+        // black, and nearly, is the dark blade (D-90); a mid grey is kept bright
+        for pick in ["#000000", "#141414", "#2a2a2c"] {
+            let c = clamp(pick).expect("a colour");
+            eprintln!("COLOURS: {pick} picked, kept as {c}");
+            assert_eq!(c, BLACK);
+        }
+        let grey = clamp("#808080").expect("a colour");
+        eprintln!("COLOURS: #808080 picked, kept as {grey}");
+        assert!(hsv_of(&grey).expect("a colour").2 >= BRIGHT - 0.01);
+        // one in black takes no hue from the next to join
+        assert_eq!(distinct(&[BLACK.to_string()]), distinct(&[]));
     }
 
     #[test]

@@ -507,5 +507,200 @@ fs.mkdirSync(outDir, { recursive: true });
     const info = await page.evaluate(() => ({ r: window.__play.render(), lights: window.__play.lights, tris: window.__play.triangles, g: window.__play.guns() }));
     console.log(`LOOK ${name}: ${info.r.calls} draw calls, ${info.r.triangles} triangles drawn; the city ${info.tris} triangles, ${info.lights} lights; in hand ${JSON.stringify(info.g)}`);
   }
+  if (what === 'dark') {
+    // dark <port> <out dir> [colour]: the dark blade (D-90). A second page joins (PLAY_START=a;b,
+    // B 3.5 m along +z from A); A picks `colour` (black) beside a name, lights the sword facing
+    // B, zaps beside B and raises its shield; pictures from both, and what B is told and draws
+    const colour = process.argv[5] || '#000000', tag = colour.slice(1);
+    const browserB = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+    const pageB = await browserB.newPage({ viewport: { width: 1280, height: 720 } });
+    pageB.on('pageerror', (e) => console.log('page B error:', e.message));
+    await pageB.addInitScript(() => { Object.defineProperty(document, 'pointerLockElement', { get: () => document.getElementById('view') }); });
+    await pageB.goto(`http://127.0.0.1:${port}/`);
+    await pageB.waitForFunction(() => window.__play && window.__play.snaps() > 10 && window.__play.me() && window.__play.baked, null, { timeout: 180000 });
+    for (const pg of [page, pageB]) await pg.evaluate(() => { document.getElementById('lock').hidden = true; for (const el of document.querySelectorAll('.dev')) el.hidden = true; });
+    await page.evaluate((c) => { const nm = document.getElementById('name'); nm.value = 'dark'; nm.dispatchEvent(new Event('change')); const el = document.getElementById('colour'); el.value = c; el.dispatchEvent(new Event('input')); }, colour);
+    await sleep(1500);
+    console.log('DARK told', JSON.stringify(await pageB.evaluate(() => window.__colours().told)), 'A picker', await page.evaluate(() => window.__colours().picker));
+    await page.evaluate(() => { window.__play.slot(2); window.__play.setYaw(Math.PI); window.__play.look(-0.05); });
+    await pageB.evaluate(() => { window.__play.setYaw(0); window.__play.look(0.02); });
+    await sleep(1200);
+    await page.evaluate(() => window.__play.grab(true));
+    const t0 = Date.now();
+    while (Date.now() - t0 < 10000 && !(await pageB.evaluate(() => window.__otherBlades().length))) await sleep(200);
+    // (the blade held out to the side, across B's view of the street)
+    await page.evaluate(() => { window.__swingHold = [0.6, 0.35]; });
+    await sleep(1200);
+    console.log('DARK B sees', JSON.stringify(await pageB.evaluate(() => window.__otherBlades())), 'A own blade', JSON.stringify(await page.evaluate(() => window.__colours().blade)));
+    for (const [moon, when] of [[0.3, 'moon'], [0.9, 'dark']]) {
+      for (const pg of [page, pageB]) await pg.evaluate((t) => window.__play.moon(t), moon);
+      await sleep(700);
+      await pageB.screenshot({ path: path.join(outDir, `${tag}-seen-${when}.png`) });
+      await page.screenshot({ path: path.join(outDir, `${tag}-own-${when}.png`) });
+    }
+    await page.evaluate(() => { window.__swingHold = null; window.__play.grab(false); });
+    await sleep(800);
+    const right = (pg, down) => pg.evaluate((d) => document.dispatchEvent(new MouseEvent(d ? 'mousedown' : 'mouseup', { button: 2 })), down);
+    await pageB.evaluate(() => { window.__boltHold = true; });
+    await page.evaluate(() => { window.__play.setYaw(Math.PI + 0.45); window.__play.look(-0.3); });
+    await sleep(600);
+    await right(page, true); await right(page, false);
+    const until = async (pg, f, most) => { const t = Date.now(); while (Date.now() - t < most && !(await pg.evaluate(f))) await sleep(150); return Date.now() - t; };
+    await until(pageB, () => window.__colours().bolts.some((b) => b.light), 6000);
+    console.log('DARK B sees zap', JSON.stringify((await pageB.evaluate(() => window.__colours())).bolts));
+    await pageB.screenshot({ path: path.join(outDir, `${tag}-zap-seen.png`) });
+    await pageB.evaluate(() => { window.__boltHold = false; });
+    await sleep(1000);
+    await page.evaluate(() => { window.__play.setYaw(Math.PI); window.__play.look(-0.1); });
+    await right(page, true);
+    await until(pageB, () => window.__colours().shields.length, 6000);
+    await sleep(400);
+    console.log('DARK B sees shield', JSON.stringify((await pageB.evaluate(() => window.__colours())).shields), 'lights', JSON.stringify(await pageB.evaluate(() => window.__sabreLights())));
+    await pageB.screenshot({ path: path.join(outDir, `${tag}-shield-seen.png`) });
+    await right(page, false);
+    await browserB.close();
+  }
+  if (what === 'glow') {
+    // glow <port> <out dir> <colour>...: the light a lit blade gives (D-90): alone where it is
+    // dark, the sword lit and held low, looking down at the ground before you; a picture for each
+    // colour picked in turn, and the ground's brightness under the blade
+    await page.evaluate(() => { document.getElementById('lock').hidden = true; for (const el of document.querySelectorAll('.dev')) el.hidden = true; window.__play.moon(0.9); });
+    await page.evaluate(() => { window.__play.slot(2); window.__play.setYaw(0); window.__play.look(-0.75); });
+    await sleep(1200);
+    await page.evaluate(() => window.__play.grab(true));
+    for (const colour of process.argv.slice(5)) {
+      await page.evaluate((c) => { const el = document.getElementById('colour'); el.value = c; el.dispatchEvent(new Event('input')); const nm = document.getElementById('name'); nm.value = 'glow'; nm.dispatchEvent(new Event('change')); }, colour);
+      await sleep(1500);
+      const f = path.join(outDir, `glow-${colour.slice(1)}.png`);
+      await page.screenshot({ path: f });
+      console.log(`GLOW ${colour}: told ${await page.evaluate(() => window.__colours().told[window.__play.you()])}`);
+    }
+  }
+  if (what === 'paths') {
+    // paths <port> <out dir> [label]: the sword lit; mouse paths drawn as a mouse gives them
+    // (D-90; `drawPath`): a circle, a figure-eight, a quick flick, a slow sweep, and a big and a
+    // smaller circle looking up (the helicopter), each by a hand and then smooth. Every frame's look, the
+    // blade's tip as drawn and as the server last told it, the swing, and the path as drawn,
+    // saved as JSON.
+    const label = process.argv[5] || 'paths';
+    await page.evaluate(() => { window.__play.slot(2); window.__play.setYaw(0); window.__play.look(0); });
+    await sleep(1500);
+    await page.evaluate(() => window.__play.grab(true));
+    await sleep(1500);
+    const runs = {};
+    for (const real of [true, false]) {
+      for (const name of ['circle', 'eight', 'flick', 'sweep', 'heli', 'helismall']) {
+        await page.evaluate((b) => { window.__play.setYaw(0); window.__play.look(b); }, name.startsWith('heli') ? HELI_LOOK : 0);
+        await sleep(900);
+        runs[(real ? '' : 'smooth-') + name] = await page.evaluate(drawPath, [name, real]);
+        await sleep(300);
+      }
+    }
+    fs.writeFileSync(path.join(outDir, `${label}.json`), JSON.stringify(runs));
+    console.log(`PATHS ${label}: frames`, Object.fromEntries(Object.entries(runs).map(([k, v]) => [k, v.rec.length])));
+  }
+  if (what === 'film') {
+    // film <port> <out dir> <paths json> <label> <run> <from> <to> [observer pitch]: pictures of
+    // the blade along a recorded path (`paths`): the swing and the look of 12 frames from `from`
+    // to `to` held in turn (`__swingHold`), from your own view; with an observer pitch, a second
+    // page (PLAY_START's second place) facing you, looking up by it, films them too, as the
+    // server has your blade
+    const [jsonPath, label, runName, fromS, toS, obs] = process.argv.slice(5);
+    const rec = JSON.parse(fs.readFileSync(jsonPath, 'utf8'))[runName || 'circle'].rec;
+    let pageB = null, browserB = null;
+    if (obs) {
+      browserB = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+      pageB = await browserB.newPage({ viewport: { width: 1280, height: 720 } });
+      await pageB.addInitScript(() => { Object.defineProperty(document, 'pointerLockElement', { get: () => document.getElementById('view') }); });
+      await pageB.goto(`http://127.0.0.1:${port}/`);
+      await pageB.waitForFunction(() => window.__play && window.__play.snaps() > 10 && window.__play.me() && window.__play.baked, null, { timeout: 180000 });
+      await pageB.evaluate(() => { document.getElementById('lock').hidden = true; });
+    }
+    await page.evaluate(() => { window.__play.slot(2); window.__play.setYaw(0); window.__play.look(0); });
+    await sleep(1500);
+    await page.evaluate(() => window.__play.grab(true));
+    await sleep(1200);
+    if (pageB) {
+      const [a, b] = [await page.evaluate(() => window.__play.me().feet), await pageB.evaluate(() => window.__play.me().feet)];
+      const dx = a[0] - b[0], dz = a[2] - b[2];
+      console.log(`FILM you at ${a.map((v) => v.toFixed(2))}, the observer at ${b.map((v) => v.toFixed(2))}`);
+      await pageB.evaluate(([y, p]) => { window.__play.setYaw(y); window.__play.look(p); for (const el of document.querySelectorAll('.dev')) el.hidden = true; }, [Math.atan2(-dx, -dz), Number(obs)]);
+    }
+    await page.evaluate(() => { for (const el of document.querySelectorAll('.dev')) el.hidden = true; });
+    const from = Number(fromS), count = 12, last = Math.min(rec.length - 1, Number(toS));
+    const shots = [];
+    for (let i = 0; i < count; i++) {
+      const f = rec[from + Math.round(i * (last - from) / count)];
+      await page.evaluate((f) => { window.__swingHold = f.sw; window.__play.setYaw(f.yaw); window.__play.look(f.pitch); }, f);
+      await sleep(450);
+      const own = path.join(outDir, `${label}-own-${String(i).padStart(2, '0')}.png`);
+      await page.screenshot({ path: own });
+      const row = { own, sw: f.sw, yaw: f.yaw, pitch: f.pitch };
+      if (pageB) { row.other = path.join(outDir, `${label}-other-${String(i).padStart(2, '0')}.png`); await pageB.screenshot({ path: row.other }); }
+      shots.push(row);
+    }
+    await page.evaluate(() => { window.__swingHold = null; });
+    fs.writeFileSync(path.join(outDir, `${label}-film.json`), JSON.stringify(shots));
+    console.log(`FILM ${label}: ${shots.length} frames`);
+    if (browserB) await browserB.close();
+  }
   await browser.close();
 })();
+
+// The helicopter's look: up 1.25 rad before the big circle is drawn (D-90).
+const HELI_LOOK = 1.25;
+
+// One mouse path drawn on the page as a mouse gives it (D-90), run in the page: reports at
+// 125 Hz in whole counts (0.0022 rad each, the page's look), summed into one mousemove a frame
+// as a browser hands them over; the hand's pace wavering (2 to 9 Hz, about 15 % of itself) and a
+// tremor (8 to 12 Hz, about 3.5 mrad) while it moves. With `real` false: no wavering, no tremor,
+// 1000 Hz. A path is the look's (left, up) offset in rad over time, as play's `swing` tests have
+// them.
+function drawPath([name, real]) {
+  return new Promise((done) => {
+    const K = 0.0022, TAU = 2 * Math.PI;
+    const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+    const P = {
+      circle: [3 / 1.2 + 0.4, (t) => (t < 3 / 1.2 ? [0.35 * Math.sin(TAU * 1.2 * t), 0.35 * (1 - Math.cos(TAU * 1.2 * t))] : [0, 0])],
+      eight: [3 / 0.8 + 0.4, (t) => (t < 3 / 0.8 ? [0.45 * Math.sin(TAU * 0.8 * t), 0.18 * Math.sin(2 * TAU * 0.8 * t)] : [0, 0])],
+      flick: [1.0, (t) => [-0.9 * smooth((t - 0.2) / 0.12), 0]],
+      sweep: [3.0, (t) => [-1.2 * smooth((t - 0.2) / 2.0), 0]],
+      heli: [3.4, (t) => (t < 3 ? [0.5 * Math.sin(TAU * t), 0.5 * (1 - Math.cos(TAU * t))] : [0, 0])],
+      helismall: [3.4, (t) => (t < 3 ? [0.3 * Math.sin(TAU * t), 0.3 * (1 - Math.cos(TAU * t))] : [0, 0])],
+    };
+    let seed = 3;
+    const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const fw = [0, 1, 2, 3, 4, 5].map(() => 2 + 7 * rnd()), pw = fw.map(() => TAU * rnd());
+    const ft = [0, 1, 2, 3].map(() => 8 + 4 * rnd()), pt = ft.map(() => [TAU * rnd(), TAU * rnd()]);
+    const aw = fw.map((f) => 0.15 / (Math.sqrt(3) * TAU * f)), tremor = 0.0035 / Math.SQRT2;
+    const [secs, line] = P[name];
+    const hand = (t) => {
+      if (!real) return line(t);
+      let tw = t;
+      for (let i = 0; i < fw.length; i++) tw += aw[i] * Math.sin(TAU * fw[i] * t + pw[i]) * smooth(t / 0.2);
+      const b = line(Math.max(tw, 0)), a = line(t), c = line(t + 0.02);
+      if (Math.hypot(c[0] - a[0], c[1] - a[1]) < 1e-6) return b;
+      let x = 0, y = 0;
+      for (let i = 0; i < ft.length; i++) { x += Math.sin(TAU * ft[i] * t + pt[i][0]); y += Math.sin(TAU * ft[i] * t + pt[i][1]); }
+      return [b[0] + tremor * x, b[1] + tremor * y];
+    };
+    const rate = real ? 125 : 1000, sent = [0, 0], drv = [];
+    let next = 0;
+    window.__swingRec = [];
+    const t0 = performance.now();
+    const step = () => {
+      const t = (performance.now() - t0) / 1000;
+      let mx = 0, my = 0;
+      while ((next + 0.37) / rate <= t) {
+        const h = hand((next + 0.37) / rate);
+        const cx = Math.round(h[0] / K - sent[0]), cy = Math.round(h[1] / K - sent[1]);
+        sent[0] += cx; sent[1] += cy; mx -= cx; my -= cy; next++;
+      }
+      if (mx || my) document.dispatchEvent(new MouseEvent('mousemove', { movementX: mx, movementY: my }));
+      drv.push({ n: window.__swingRec.length, t, ideal: line(t), sent: [sent[0] * K, sent[1] * K] });
+      if (t < secs) requestAnimationFrame(step);
+      else { const rec = window.__swingRec; window.__swingRec = null; done({ rec, drv }); }
+    };
+    requestAnimationFrame(step);
+  });
+}

@@ -5407,7 +5407,7 @@ impl Game {
         if self.players[k].wand == Some(Tool::Sword) {
             // (its right button: a zap, or the shield held, D-78)
             self.saber_right(k, eye, look);
-            // (its own swing, D-78: led, wider than the guns' sway)
+            // (its own swing, D-90: the mouse's path, wider than the guns' sway)
             self.sword(k, eye, look, swing::clamped(input.sway));
             return;
         }
@@ -6296,7 +6296,7 @@ impl Game {
         self.round_hits(&[(body, at, dir)], by, guns::Kind::Pistol);
     }
 
-    /// The sword, held: the blade points where it is swung off its guard (`sway`, D-78), and cuts
+    /// The sword, held: the blade points where it is swung off its guard (`sway`, D-90), and cuts
     /// what it moves through.
     fn sword(&mut self, k: usize, eye: Vec3, look: Vec3, sway: [f32; 2]) {
         // (riding shotgun the blade passes through the car you are in, D-82)
