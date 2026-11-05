@@ -6099,6 +6099,55 @@ created it) but if there are other benefits, or even just for variety, then sure
   (`horde-city-zombie-strong`): does it read as its own kind at night, or want a colour rather than
   darkness.
 
+**Addition, 2026-11-05: the next rung.** The owner, after playing them: "the zombie runners seem
+fast... i would still be interested in even smarter and faster ones though, worth trying and see".
+
+- **Trained**: `run-city-zombie-s150-kerb`'s round resumed from its end with the clip at 1.75 of
+  its rate (`clips/run-city-zombie-s175.gmcl`, 3.37 m/s), an hour keeping the hand-overs (2,621
+  iterations, 10.7 million samples), then its kerb and hand-over round at 1.75, stopped by hand at
+  41 minutes (1,725 iterations) once its snapshot 58,200, 14 minutes in, had passed in the town.
+  An hour and 41 minutes of two cores (10 and 11), nice 19 (`train/runs/runfast/ladder2.sh`).
+- **The town has changed under it.** On master 96a0a05 (smart zombies, gore, the new tools) the
+  run that shipped this afternoon measured, charging from 15 m (36 approaches a walk): on 16_15
+  2.53 m/s, 0.85 falls a minute, down 40% of the time, 29 took hold of you; on 104_02 2.41 m/s,
+  1.06, 33%, 25. Plain walkers there: 16_15 0.63 falls a minute, down 37%, 27 took hold, a fall
+  lying 35.0 s on average; 104_02 0.83, 26%, 22. At 1.5 m across the street a zombie now falls
+  once in every town and is down most of the minute. So the walker itself is past D-87's 32%
+  down; falls a minute are within it. Not traced. Each run below is judged against the shipped one
+  on this master.
+- **Charging from 15 m** on master 96a0a05 (36 approaches a walk; running m/s as the mean and the
+  median of the approaches that ran):
+
+  | run | walk | running m/s, mean (median) | falls a minute | down | took hold of you | s to take hold |
+  |---|---|---|---|---|---|---|
+  | `run-city-zombie-s150-kerb` (shipped) | 16_15 | 2.53 (2.57) | 0.85 | 40% | 29 | 24.5 |
+  | | 104_02 | 2.41 (2.49) | 1.06 | 33% | 25 | 30.3 |
+  | 1.75, snapshot 55,800 | 16_15 | 2.63 (2.83) | 0.87 | 42% | 29 | 25.9 |
+  | | 104_02 | 2.44 (2.73) | 1.11 | 34% | 23 | 29.5 |
+  | **its kerb round, snapshot 58,200: ships** | 16_15 | 2.75 (2.82) | 0.66 | 39% | 29 | 23.2 |
+  | | 104_02 | 2.56 (2.73) | 1.07 | 33% | 24 | 28.5 |
+
+  The 1.75 stage ran faster in most charges (medians a tenth up) but stumbled in more (its
+  slowest quarter below 2.22 m/s on 16_15, the shipped run's 2.55); its kerb round kept the speed
+  and lost the stumbles (2.74). The run the whole way (18 approaches): shipped 2.46 m/s, the best
+  approach 2.74, down 58%, 14 took hold, the quickest in 11.7 s; the 1.75 stage 2.50 (3.01), 64%,
+  13, 10.7 s; 58,200 2.49 (3.11), 44%, 14, 10.4 s. Up the town's kerb with a runner: 15 of 16 for
+  the shipped run and for the 1.75 stage, 16 of 16 for 58,200.
+- **The lab** (20 fresh 10 s episodes): 58,200 stayed up in 20, 29.87 m (the shipped run 26.62);
+  handed over from the walks 19 of 20, 30.91 m (20, 29.23); from the floor 19 (19); across a kerb
+  18 of 20, 27.07 m (20, 26.36).
+- **So the runners run on it** (`run-city-zombie-s175-kerb`, the brain's `run`): about a tenth
+  faster in the town's charges than the run it replaces, falling and down no more on this master
+  (on 104_02 1.07 falls a minute against 1.06). Play's D-63 test: from 20 m the runner took hold at 10.87 s, running 2.83 m/s; it
+  now asserts over 2.5.
+- **Seen on the page** (`train/runs/runfast/film/runner-s175b-sheet.jpg`): a runner of size 1
+  breaking into the run 15 m from you and taking hold. A first take, at the size the town dealt it
+  (1.05), had fallen before the film began and lay most of it.
+- **Tests**: play's 298 passed, 82 ignored, none failed; the wiki's check 0 problems.
+- **Next**, if faster still is wanted: the 2.0 rung, an hour and a kerb round. The run's speed
+  gain is shrinking a rung at a time (in the lab 22.10, 26.93, then 30.45 m in 10 s at 1.25, 1.5,
+  1.75). Smarter is D-89's.
+
 ## D-93 — Run over, a zombie dies under a tyre's weight; loose flesh bumps a car far less; a missed gear drops into neutral and is heard; the car lot's signs are gone (2026-11-04)
 
 The owner, after playing the vehicles: "driving over/through a zombie should kill/gib it. cars
