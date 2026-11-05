@@ -1399,8 +1399,10 @@ type HordeEntry = (usize, Option<usize>, Option<usize>, bool, Option<Variant>);
 /// evil cyborg joined with D-55; since D-87 the town is city zombies alone, built many ways
 /// (`BUILDS`, `Variant`): the Quake-style zombie, the cyborg and the strong zombie fell more
 /// often or lay down longer walking up to you in the town (`tests/mix.rs`). Their files stay,
-/// and `PLAY_HORDE` still makes any of them for a scene.
-const KINDS: [(&str, usize, u64); 1] = [("city-zombie", 6, 1)];
+/// and `PLAY_HORDE` still makes any of them for a scene. D-92 brought the strong zombie back for
+/// variety, one of the six and an eighth of those that rise, on the city zombie's 104_02 walk,
+/// a twentieth bigger and drawn darker (`STRONG_SIZE`, `STRONG_TINT`).
+const KINDS: [(&str, usize, u64); 2] = [("city-zombie", 5, 7), ("city-zombie-strong", 1, 1)];
 
 /// The city zombie's builds (D-87): for each walk it is dealt, the sizes and the rates of its
 /// walk's clip one of it is drawn between, each measured walking up to you in the town
@@ -1423,6 +1425,13 @@ const RUN_RATE: f32 = 1.0;
 /// How many clothes the page draws a city zombie in (D-87, its `zombieTint`: shirt + 6 ×
 /// trousers + 24 × skin, 0 the grey-green as it is).
 const TINTS: u32 = 96;
+
+/// The strong zombie's look (D-92): a twentieth bigger than its body, and the tint past the city
+/// zombie's `TINTS`, which the page draws darker all over (`TINT_STRONG`), so it is told apart
+/// without a mesh or a draw of its own. On the city zombie's 104_02 walk, measured walking up to
+/// you in the town (`tests/mix.rs`, 36 approaches): at 1.05 it fell less than at 1 or 1.1.
+const STRONG_SIZE: f32 = 1.05;
+const STRONG_TINT: u8 = TINTS as u8;
 
 /// The kinds drawn in their model's own colours, not the zombies' grey-green (D-21): the
 /// evil cyborg is a machine (D-55).
@@ -2396,9 +2405,21 @@ impl Game {
 
     /// How the next zombie of kind `kind` on walk `walk` is built (D-87): a city zombie one of
     /// its walk's `BUILDS` (size 1 at its clip's own rate when it has none), its run at
-    /// `RUN_RATE`, and one of the page's `TINTS`, drawn from the seed's stream of its own; any
-    /// other kind as it was.
+    /// `RUN_RATE`, and one of the page's `TINTS`, drawn from the seed's stream of its own; a
+    /// strong zombie at `STRONG_SIZE` in `STRONG_TINT` (D-92), drawing nothing; any other kind as
+    /// it was.
     fn variant_draw(&mut self, kind: usize, walk: usize) -> Variant {
+        if self
+            .kits
+            .get(kind)
+            .is_some_and(|k| k.model == "city-zombie-strong")
+        {
+            return Variant {
+                size: STRONG_SIZE,
+                tint: STRONG_TINT,
+                ..Variant::default()
+            };
+        }
         let Some(kit) = self.kits.get(kind).filter(|k| k.model == "city-zombie") else {
             return Variant::default();
         };
@@ -14595,7 +14616,7 @@ mod tests {
 
     /// You on the sidewalk 3 m past its kerb, a zombie in the road 4 m short of it: how
     /// near it gets in 30 s (m, pelvis to you, flat), and whether it took hold of you.
-    fn zombie_to_sidewalk(g: &mut Game, aside: f32, kind: usize) -> (f32, bool) {
+    fn zombie_to_sidewalk(g: &mut Game, aside: f32, kind: usize, runner: bool) -> (f32, bool) {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
@@ -14630,6 +14651,9 @@ mod tests {
         )
         .expect("a zombie");
         let z = g.zombies.len() - 1;
+        if runner {
+            g.zombies[z].runner = true;
+        }
         let mut nearest = f32::MAX;
         let mut held = false;
         for _ in 0..1800 {
@@ -14649,6 +14673,8 @@ mod tests {
     /// 7.5 m aside, so they meet it square on to slantwise): how many take hold of you.
     /// A city zombie, or with `KERB_KIND=MODEL` that kind; it walks its brain's walk, or with
     /// `KERB_WALK=NAME` its `policies/<model>/NAME.gmpl` (D-55: each measured before it joins).
+    /// With `KERB_RUN=PATH` (a `.gmpl` under the repo) it is a runner on that run, which it
+    /// takes up at once, you being within `RUN_NEAR` (D-92).
     fn kerb_count() -> usize {
         let model = std::env::var("KERB_KIND").unwrap_or_else(|_| "city-zombie".into());
         let walk: Option<(String, &'static Policy)> = std::env::var("KERB_WALK").ok().map(|w| {
@@ -14656,6 +14682,11 @@ mod tests {
             let p: &'static Policy =
                 Box::leak(Box::new(Policy::load(&path).expect("KERB_WALK's policy")));
             (w, p)
+        });
+        let run: Option<&'static Policy> = std::env::var("KERB_RUN").ok().map(|r| {
+            &*Box::leak(Box::new(
+                Policy::load(&repo_root().join(r)).expect("KERB_RUN's policy"),
+            ))
         });
         let mut got = 0;
         for i in 0..16 {
@@ -14665,8 +14696,11 @@ mod tests {
             if let Some(w) = &walk {
                 g.kits[kind].walks = vec![w.clone()];
             }
+            if let (Some(r), Some(feet)) = (run, g.kits[kind].skills.feet.as_mut()) {
+                feet[2] = r;
+            }
             g.kits[kind].next_walk = 0;
-            let (nearest, held) = zombie_to_sidewalk(&mut g, aside, kind);
+            let (nearest, held) = zombie_to_sidewalk(&mut g, aside, kind, run.is_some());
             eprintln!("KERB: {aside} m aside: nearest {nearest:.1} m, held {held}");
             got += held as usize;
         }
@@ -15553,7 +15587,7 @@ mod tests {
 
     /// D-63: a runner made 20 m in front of you walks, charges inside `RUN_NEAR` and takes hold
     /// of you sooner than the same zombie walking; it snarls once, starting to run; the stuck
-    /// rule says nothing of it.
+    /// rule says nothing of it. D-92: on the faster run it runs well over 2 m/s (2.67 measured).
     #[test]
     fn a_runner_charges_and_reaches_you_first() {
         let walker = charge(0, false, 20.0, 0.0, RUN_NEAR, 40.0);
@@ -15575,6 +15609,11 @@ mod tests {
             );
         };
         assert!(r < w, "the runner first: {r:.1} s against {w:.1} s");
+        assert!(
+            runner.running > 2.3,
+            "the faster run: {:.2} m/s",
+            runner.running
+        );
         assert_eq!(walker.charges, 0, "a walker never runs");
         assert_eq!(runner.charges, 1, "it charged once");
         assert_eq!(
