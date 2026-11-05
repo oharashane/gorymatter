@@ -7844,3 +7844,182 @@ hands stay on the wheel it shakes (the riders' view shook already, and your arms
 Checked by eye in two headless Chromium pages, the driver and a passenger in the sedan: the
 driver's hands at the wheel, no page errors (the rumble itself not pictured). Play's tests on the merge: 320 passed, 82 ignored, none
 failed (2,274 s); the wiki's 6 passed, its check 0 problems.
+
+## D-105 — Smarter zombies: the smart ones head for where you are going and spread round you; every zombie hears shots, engines and crashes from farther than it notices you (2026-11-05)
+
+The owner, after the smart zombies (D-89): they are "actually quite good", and "i would still be
+interested in even smarter and faster ones though". Of the ways offered he chose three for the
+smart ones: intercepting (heading for where you are going), surrounding (several after one player
+coming from different sides) and hearing (gunshots, engines and crashes drawing zombies from
+farther away). Memory, going to where they last saw you and searching, is left out of this round:
+it needs more design.
+
+- **Intercepting** (`smart::meet`). A smart one that sees a player (nothing of the town's solid
+  structure between its head and their chest, looked at every quarter second) moving faster than
+  1 m/s heads for where they will be: where its own pace (how fast it went over its last second, at
+  least 0.8 m/s) meets theirs on their course, at most 6 s and 24 m ahead of them; when they go
+  faster than it can catch, where they will be when they pass it nearest. Their course is their
+  motion smoothed over a second and a half, and the lead shrinks as how they move now parts from
+  it, to nothing when they jink as hard as they go. That point is planned to as D-89 plans to a
+  player (a route round what is in the way, again when the point has moved 3 m), and the wish turns
+  at D-89's 3 rad/s at most: the fastest a wish turned walking on, in every crossing below, was
+  3.00 rad/s. First built on their motion smoothed over a third of a second, the lead followed each
+  leg of a zigzag, and players zigzagging at walking pace were met worse than chased (walkers
+  3.62 m nearest on average against 2.90, runners 4.41 against 2.93, before master's faster run was
+  merged); the course mended that. The lead was measured at three lengths before the merge, over
+  all eight sets below (walkers and runners, straight and zigzag, both paces): nearest on average
+  3.44 m leading 3 s / 12 m, 3.28 at 4.5 s / 18 m and 3.17 at 6 s / 24 m, against 4.05 chasing;
+  they took hold 9, 9 and 13 times against 3. The longest ships.
+- **Surrounding** (`smart::ring_goals`). Smart ones after the same player share out the ways round
+  them on a ring: each keeps the bearing it comes from, but those nearer than 120 degrees to the
+  next are moved apart as little as they can be (the least squares with every gap at least that,
+  at most a full ring between them all), so three from one side go to the two sides and the front,
+  and three already round you go on as they were. Each goes to the ring 6 m from the player at its
+  bearing, round the ring where it meets it (as round something it must not cut through, a point
+  2 m on), and closes in from within 8 m and a fifth of a turn of its place, or from 4 m whatever
+  its place. When one of them sees the player move, the ring stands where the player will be (as
+  far ahead as the pack is from them at its pace, within the lead's limits). D-100's spiders' flank
+  (a point 9 m out, 69 degrees off the way the pack comes, on its own side) was measured beside it:
+  the ring spread them wider and cornered more (below), and ships. Dumb ones beeline.
+- **Hearing** (`play::hear`). The server's events that are sounds reach zombies by distance, and a
+  running engine (one left running with nobody in it too, D-96) every half second by its revs:
+
+  | sound | heard from (m) | world setting |
+  |---|---|---|
+  | a pistol shot | 120 | hear_pistol |
+  | a shotgun shot | 150 | hear_shotgun |
+  | a rifle shot | 200 | hear_rifle |
+  | an engine idling, and at its redline (an electric motor a quarter as far) | 40, 120 | hear_idle, hear_revs |
+  | a hard crash (a vehicle's speed changing 3 m/s in a tick, or its panels crushing a metre; softer, less) | 150 | hear_crash |
+  | a blast: an explosion, an engine blowing, the eraser's blast | 250 | hear_blast |
+  | a body coming apart: a gib, a spider killed, an instagib | 60 | hear_gore |
+  | a knock: something heavy hitting something (not flesh), a panel torn off, a skid, a landing, a post falling, a missed gear, a zombie beating on car glass or breaking it, an engine starting or stalling | 30 | hear_knock |
+  | through the town's walls or buildings, each of these | 0.6 as far | hear_walls |
+
+  A zombie notices you from 80 m without a sound (D-24's aggro), so every shot carries farther, and
+  a rifle shot 120 m through buildings. A car's crush panels spread a crash over several ticks: into
+  a wall at 70 km/h its chassis's change in one tick was 2.99 m/s and its crush 2.62 m; at 40 km/h
+  there was no crash event at all, and a crush of 1.79 m; at 20 km/h a crush of 0.33 m.
+  A zombie, smart or dumb, with nobody in its reach hears a sound within its reach of it, unless
+  solid structure stands between them (one ray from the sound to its head) and it is farther than
+  hear_walls of the reach. It goes to where it heard it, a dumb one straight there, a smart one by
+  a route, and stands there; a newer sound takes it to the newer place. It lets the sound go there,
+  after 90 s, or when it has not gone 3 m in 15 s on its feet: the stuck rule (D-61) counts it
+  hunting while it goes, and a dumb one walking into a wall toward a shot gives up rather than die
+  of that. Someone coming into its reach is hunted as before. A smart one that hears a sound passes
+  it on to the smart ones that see it (within 30 m, facing it, nothing solid between their heads),
+  as they see a fall (D-89), once: those it reaches pass nothing on. Risen zombies hunt from 300 m
+  (D-24) and seldom have nobody in their reach, so it is mostly the town's own horde that hears.
+- **Measured: intercepting** (play's `smarter.rs`, `smart2_intercept`: a smart zombie on the far
+  floor, the player crossing in front of it 30 m to either side to as far the other way, at walking
+  (4.5 m/s) and running (8 m/s) pace; straight 4, 8 and 12 m ahead, from both sides, 12 runs a row,
+  or zigzagging 45 degrees either side of across every 1.5 s about 6 and 10 m ahead, 8 runs a row;
+  walkers on 16_15 and 104_02, and as runners; the nearest its head came to the player along the
+  ground):
+
+  | the player | zombie | chasing (D-89): nearest m, took hold | intercepting: nearest m, took hold |
+  |---|---|---|---|
+  | straight, walking | walker | 4.47, 1 | 3.03, 3 |
+  | straight, walking | runner | 4.22, 1 | 2.82, 0 |
+  | straight, running | walker | 5.80, 0 | 5.16, 0 |
+  | straight, running | runner | 5.66, 0 | 4.98, 1 |
+  | zigzag, walking | walker | 2.90, 0 | 2.05, 1 |
+  | zigzag, walking | runner | 1.34, 4 | 2.40, 2 |
+  | zigzag, running | walker | 3.13, 1 | 2.81, 2 |
+  | zigzag, running | runner | 2.80, 0 | 3.13, 2 |
+
+  Straight across at walking pace, the walkers' nearest by how far ahead the player crossed: 4 m,
+  1.40 against 0.73; 8 m, 4.53 against 2.21; 12 m, 7.47 against 6.17. Falls: 22 chasing and 27
+  intercepting straight, 18 and 15 zigzagging. A runner charging a zigzagging walker came nearer
+  chasing (1.34 m against 2.40); not traced.
+- **Measured: surrounding** (`smart2_surround`: three smart zombies 30 m from the player standing on
+  the far floor, side by side 3 m apart or one behind another, from four ways, 8 runs a row, 60 s;
+  the bite held off so the first to take hold does not end it; cornered is all three within 5 m of
+  the player together with no gap between them half a turn wide):
+
+  | | one took hold (s, mean) | the arc they came from (where each first came within 5 m, mean) | all three within 5 m (s, mean) | cornered | falls |
+  |---|---|---|---|---|---|
+  | each its own way (D-89) | 6 of 8 (24.2) | 29° | 7 (32.6) | 1 | 16 |
+  | D-100's flank | 6 (27.5) | 123° | 8 (36.3) | 1 | 17 |
+  | the ring (ships) | 8 (30.0) | 186° | 7 (30.9) | 4 | 10 |
+
+- **Measured: hearing a rifle shot out of sight** (`smart2_hear_shot`: the town of seeds 1987, 7 and
+  2026, its horde taken away, one zombie on open ground 100 m from the player's start with the
+  town's buildings between, six places a town; the player standing there fires the rifle into the
+  sky at 3 s; 150 s):
+
+  | | heard it | came within 80 m of the player (s after the shot, mean) | within 10 m | took hold (s, mean) | m nearer (mean) | falls | died stuck |
+  |---|---|---|---|---|---|---|---|
+  | before, dumb | 0 of 18 | 0 | 0 | 0 | 0.6 | 6 | 0 |
+  | before, smart | 0 | 0 | 0 | 0 | 0.6 | 6 | 0 |
+  | dumb | 18 (at the shot) | 16 (27.1) | 3 | 3 (122.7) | 57.5 | 76 | 11 |
+  | smart | 18 | 16 (21.3) | 15 | 14 (101.7) | 86.2 | 31 | 1 |
+
+  So a shot does draw them, and a dumb one comes straight and dies against a building: 10 of the 11
+  dumb ones that died stuck had come within 80 m and were hunting the player when they died, as
+  D-61's dumb zombies behind a wall do. The smart one that died stuck had gone 1.8 m.
+- **Measured: an engine left running, a crash** (`smart2_hear_engines`, the far floor): a sedan
+  started and left running, its driver gone 250 m off, a zombie 20, 35, 50 and 80 m from it; heard
+  at 20 m and 35 m, dumb and smart alike, which came within 4 m of the car in 14.2 to 27.1 s; not at
+  50 or 80 m. The player sent at a wall at 20, 40 and 70 km/h in a sedan, its engine off and out of
+  gear, a zombie 100, 150 and 200 m off: at 100 m the crashes at 40 and 70 km/h were heard (at the
+  crunch, 1.6 and 0.8 s), and dumb and smart came within the player's 80 m in 18.6 to 22.1 s; the
+  one at 20 km/h was not; at 150 and 200 m none was (the wall was 20 m along, a little over 150 m
+  from the nearer). Before,
+  none of these drew any zombie.
+- **Passed on**: a smart one 110 m from a pistol shot heard it, and a smart one 25 m behind it
+  facing it, 135 m from the shot, heard it from it; with passing on turned off it did not
+  (`a_smart_zombie_passes_on_what_it_heard`). In the picture's horde below, none passed anything on:
+  no smart one that heard was seen by another that had not.
+- **Measured: the town** (`smart2_town`: seeds 1987, 7 and 2026, the horde of six and those that
+  climb out after, a quarter smart; the player standing where they start, put back after a bite,
+  firing the rifle into the sky every 15 s or not; 180 s; before is D-89's smart zombie):
+
+  | | zombies made (smart) | bites | died stuck | falls | heard a sound |
+  |---|---|---|---|---|---|
+  | no shots, before | 41 (9) | 22 | 1 | 146 | |
+  | no shots, after | 41 (9) | 22 | 1 | 154 | 1 |
+  | shots, before | 42 (10) | 23 | 1 | 139 | |
+  | shots, after | 38 (9) | 20 | 0 | 147 | 13 |
+
+  In the town as the game starts it makes no difference that these runs can tell: a sound was heard
+  1 and 13 times in the three towns' 540 s, since few zombies there have nobody in their reach (those
+  that climb out hunt from 300 m, D-24).
+- **Measured: the cost** (seed 1987, the player at the start firing every 15 s, 120 s, one run at a
+  time; the machine's load average 6 to 11 on 12 cores, the runs at `nice -n 19`; the step's wall
+  time, the smart part's and hearing's time on their thread's CPU):
+
+  | horde kept | | zombies made (smart) | step ms, mean / 99th centile / most | smart µs a tick, mean / most | hearing µs a tick, mean / most |
+  |---|---|---|---|---|---|
+  | 6 | before | 11 (3) | 3.03 / 4.52 / 20.0 | 39 / 2,314 | 8 / 939 |
+  | 6 | after | 9 (2) | 3.05 / 4.30 / 20.2 | 36 / 2,778 | 6 / 1,001 |
+  | 24 | before | 27 (7) | 3.52 / 5.11 / 20.0 | 43 / 3,000 | 7 / 955 |
+  | 24 | after | 26 (7) | 3.51 / 5.26 / 20.2 | 40 / 2,998 | 9 / 1,001 |
+
+  The step holds 60 Hz (16.7 ms) at the 99th centile; the single longest step, about 20 ms, is the
+  same before and after. Hearing turned off still reads about a millisecond at its most, most
+  likely the thread clock's grain, not the work.
+- **Pictures** from above (`train/runs/smart2/`, gitignored): `intercept.png` (a walker, the player
+  crossing 8 m ahead from the left at 4.5 m/s, white dots where they were every 2 s: orange chasing
+  came within 4.29 m, blue intercepting within 0.77 m), `surround-off.png` and `surround-ring.png`
+  (three from the north abreast: each its own way, they came from an arc of 38 degrees; on the ring
+  from the east, the north and the west, 202 degrees), `horde-drawn-by-a-shot.png` (fourteen town
+  zombies 95 to 165 m round the player, every fourth smart (blue), a rifle shot at 3 s, 120 s: six
+  heard it; the dumb ones walked straight until a building stopped them, one smart one came round
+  to the player and another stopped short).
+- **Tests** in play's `tests/smarter.rs` that assert: the lead and the ring's arithmetic; a smart
+  walker meeting a player crossing 8 m ahead nearer than one chasing (0.77 m against 4.29); three
+  from one side coming from wider round the player with the ring (202 degrees against 38); a smart
+  zombie 100 m off behind the town's buildings hearing a rifle shot and coming 36.2 m nearer in
+  40 s, and not without the shot; passing on, as above. The measures behind this entry, ignored:
+  `smart2_intercept`, `smart2_surround`, `smart2_hear_shot`, `smart2_hear_engines`, `smart2_town`,
+  `smart2_pictures`. Play's 342 passed, 109 ignored, none failed (698 s); the wiki's 7 passed, its
+  check 0 problems.
+- **For the owner to judge**: a smart zombie stepping out to where you are going, and three
+  splitting round you, by eye; the ranges (each a world setting under Hearing on the settings
+  page); dumb zombies drawn by a shot dying against the buildings between (the stuck rule as it
+  was); whether risen zombies, which hunt from 300 m, should hear too; leaving a car running as a
+  lure.
+- **Not yet**: memory (where it last saw you, and searching); following a sound's maker (it goes to
+  where the sound was: a car driving off is followed only as its engine is heard again every half
+  second, a shooter who moves on is not); spiders hearing.

@@ -794,6 +794,38 @@ fn a_rifle_shot_draws_a_zombie_from_beyond_its_reach() {
     }
 }
 
+/// A smart zombie beyond a pistol shot's reach hears it from a smart one it sees that heard it, and
+/// not with passing it on turned off.
+#[test]
+fn a_smart_zombie_passes_on_what_it_heard() {
+    for relay in [false, true] {
+        let mut g = quiet();
+        put(&mut g, AT);
+        g.players[0].gun = Some(crate::guns::Gun::full(crate::guns::Kind::Pistol));
+        g.players[0].slot = 1;
+        // (the one that hears 110 m off; the other 25 m behind it, facing it, 135 m off)
+        let near = zombie(&mut g, AT + Vec3::Z * 110.0, PI, "walk-16_15-kerb");
+        let far = zombie(&mut g, AT + Vec3::Z * 135.0, PI, "walk-16_15-kerb");
+        for z in [near, far] {
+            g.zombies[z].wits = crate::smart::Wits::smart();
+        }
+        g.smart_tune.relay = relay;
+        for _ in 0..60 {
+            g.step();
+        }
+        crate::guns::tests::shoot_at(&mut g, AT + Vec3::new(0.0, 30.0, -10.0));
+        g.step();
+        let heard = |z: usize| g.zombies[z].wits.heard.is_some();
+        eprintln!(
+            "RELAY {relay}: the near one heard {}, the far one {}",
+            heard(near),
+            heard(far)
+        );
+        assert!(heard(near));
+        assert_eq!(heard(far), relay);
+    }
+}
+
 /// A sedan left idling (its engine started, its driver out and gone 250 m off, D-96), a zombie
 /// `r` m from it; or the player sent in a sedan at `kmh`, its engine off and out of gear, into a
 /// wall 20 m ahead, a zombie `r` m off (beyond its reach of the player); 60 s. `near` is when it
@@ -851,6 +883,8 @@ fn engine_or_crash(tune: crate::smart::Tune, r: f32, crash: Option<f32>, smart: 
                         let _ = b.set_linear_velocity(v.into());
                     }
                 }
+                // (sent off, not crashed: its speed last tick is the speed it was sent at)
+                g.vehs[slot].last_vel = v;
                 if again == 0 {
                     for _ in 0..15 {
                         g.step();
@@ -860,19 +894,33 @@ fn engine_or_crash(tune: crate::smart::Tune, r: f32, crash: Option<f32>, smart: 
         }
     }
     let aggro = g.settings.get(settings::K::Aggro);
-    let mut crashed = false;
+    let mut crashed = 0;
     for t in 0..(60.0 / DT) as u64 {
         g.step();
         let s = t as f32 * DT;
-        for e in g.events.iter().filter(|e| e["k"] == "crash") {
-            if !crashed && e["dv"].as_f64().unwrap_or(0.0) > 3.0 {
-                crashed = true;
-                eprintln!(
-                    "CRASH {kmh:?} km/h at {s:.2} s: dv {:.1} m/s",
-                    e["dv"].as_f64().unwrap_or(0.0),
-                    kmh = crash
-                );
+        for e in g
+            .events
+            .iter()
+            .filter(|e| e["k"] == "crash" || e["k"] == "crunch")
+        {
+            if crashed < 4 {
+                crashed += 1;
+                eprintln!("CRASH {crash:?} km/h at {s:.2} s: {e}");
             }
+        }
+        if std::env::var("TRACE").is_ok() {
+            for e in g.events.iter().filter(|e| e["k"] != "lane") {
+                eprintln!("TRACE {s:.2} s: {e}");
+            }
+        }
+        if std::env::var("TRACE").is_ok() && t % 15 == 0 {
+            let c = pose(&g.world, chassis).map_or(car_at, |c| c.0);
+            let kinds: Vec<String> = g.events.iter().map(|e| e["k"].to_string()).collect();
+            eprintln!(
+                "TRACE {s:.2} s: car z {:.2} (wall face {:.2}) events {kinds:?}",
+                c.z - car_at.z,
+                21.0
+            );
         }
         g.events.clear();
         if crash.is_none() && g.players[0].mode == Mode::Walk {
@@ -904,7 +952,7 @@ fn engine_or_crash(tune: crate::smart::Tune, r: f32, crash: Option<f32>, smart: 
     d
 }
 
-/// A car left idling heard from 20 to 80 m, and a crash at 40 and 70 km/h from 100 to 200 m; dumb
+/// A car left idling heard from 20 to 80 m, and a crash at 20, 40 and 70 km/h from 100 to 200 m; dumb
 /// and smart, before and after (`SMART2_TUNES`).
 #[test]
 #[ignore = "slow: cargo test --release smart2_hear_engines -- --ignored --nocapture"]
@@ -912,7 +960,7 @@ fn smart2_hear_engines() {
     let names = tunes("SMART2_TUNES", "before;after");
     let idles: Vec<f32> = list("SMART2_IDLE_R", "20,35,50,80");
     let crashes: Vec<f32> = list("SMART2_CRASH_R", "100,150,200");
-    let kmhs: Vec<f32> = list("SMART2_KMH", "40,70");
+    let kmhs: Vec<f32> = list("SMART2_KMH", "20,40,70");
     let mut jobs = Vec::new();
     for n in &names {
         for smart in [false, true] {
@@ -932,7 +980,7 @@ fn smart2_hear_engines() {
         d
     });
     eprintln!(
-        "ENGINE: what | runs | heard it | | within 4 m of the car | | m nearer (mean) | falls | died stuck"
+        "ENGINE: what | runs | heard it | within aggro of the player (a crash) | within 4 m of the car | took hold | m nearer (mean) | falls | died stuck"
     );
     for (j, d) in jobs.iter().zip(&out) {
         let what = match j.3 {
@@ -1227,7 +1275,8 @@ fn smart2_pictures() {
         if k % 4 == 1 {
             g.zombies[z].wits = crate::smart::Wits::smart();
         }
-        zs.push(z);
+        // (by its pelvis: the dead are taken out of the list as remains)
+        zs.push(g.zombies[z].body.parts[h::PELVIS]);
     }
     let mut tr: Vec<Vec<Vec3>> = vec![Vec::new(); zs.len()];
     for t in 0..(120.0 / DT) as u64 {
@@ -1240,9 +1289,13 @@ fn smart2_pictures() {
             put(&mut g, you);
         }
         if t % 15 == 0 {
-            for (k, &z) in zs.iter().enumerate() {
-                if g.zombies[z].brain.is_some() {
-                    tr[k].push(pelvis(&g, z));
+            for (k, &body) in zs.iter().enumerate() {
+                let alive = g
+                    .zombies
+                    .iter()
+                    .any(|z| z.body.parts[h::PELVIS] == body && z.brain.is_some());
+                if let Some((p, _)) = pose(&g.world, body).filter(|_| alive) {
+                    tr[k].push(p);
                 }
             }
         }

@@ -37,10 +37,14 @@ pub(crate) const BLAST: f32 = 250.0;
 pub(crate) const GORE: f32 = 60.0;
 pub(crate) const KNOCK: f32 = 30.0;
 pub(crate) const WALLS: f32 = 0.6;
-/// A crash this hard (m/s of the chassis's speed lost or gained in a tick) is heard the whole
-/// `hear_crash`; a softer one in proportion, down to `CRASH_LEAST` of it.
-const CRASH_FULL: f32 = 10.0;
-const CRASH_LEAST: f32 = 0.2;
+/// A crash (D-21: the chassis's speed changing over 1.2 m/s in a tick) this hard is heard the whole
+/// `hear_crash`, a softer one in proportion, down to `CRASH_LEAST` of it; the crush of a car's
+/// panels and hinges giving (D-27's crunch, m) as much at `CRUNCH_FULL`. A car's crush panels
+/// spread a crash over ticks: into a wall at 70 km/h, the chassis's change in one tick was 2.99
+/// m/s and its crunch 2.62 m; at 40 km/h there was no crash at all, and a crunch of 1.79 m.
+const CRASH_FULL: f32 = 3.0;
+const CRASH_LEAST: f32 = 0.4;
+const CRUNCH_FULL: f32 = 1.0;
 /// A thing's knock (D-21's "hit") is heard when it is not flesh (a zombie falling is not a knock).
 /// Engines are heard every this many ticks; an electric motor this share as far.
 const ENGINE_EVERY: u64 = 30;
@@ -112,14 +116,18 @@ impl Game {
                 let k = (dv / CRASH_FULL).clamp(CRASH_LEAST, 1.0);
                 (s(K::HearCrash) * k, "crash")
             }
+            "crunch" => {
+                let m = more["m"].as_f64().unwrap_or(0.0) as f32;
+                (s(K::HearCrash) * (m / CRUNCH_FULL).min(1.0), "crash")
+            }
             "boom" | "blown" | "erase_blast" => (s(K::HearBlast), "blast"),
             "gib" | "splat" | "instagib" => (s(K::HearGore), "gore"),
             "hit" if more["m"].as_str() != Some("flesh") => (s(K::HearKnock), "knock"),
-            "tear" | "skid" | "land" | "crunch" | "post_down" | "snap" | "grind" | "knock"
-            | "pane" | "engine" => (s(K::HearKnock), "knock"),
+            "tear" | "skid" | "land" | "post_down" | "snap" | "grind" | "knock" | "pane"
+            | "engine" => (s(K::HearKnock), "knock"),
             _ => return None,
         };
-        (r.0 > 0.0).then_some(r)
+        (r.0 >= 1.0).then_some(r)
     }
 
     /// Event `kind` at `at`: heard by the zombies if it is a sound (`Game::event` calls it).
