@@ -584,6 +584,15 @@ impl<'a> Brain<'a> {
         self.switch(Now::Down);
     }
 
+    /// The world rotation of every part the skill at the controls last asked for, read against
+    /// `state` (the body as it is this tick): what this tick's `tick` drove, for a caller that
+    /// turns some joints further before driving again (the play server's bite, D-88). None
+    /// unless a skill on its feet is at the controls.
+    pub fn asked(&self, state: &State) -> Option<Vec<glam::Quat>> {
+        (self.now == Now::Skill && self.driving.on_feet())
+            .then(|| learn::desired_for(self.pilot.policy.mode, state, &self.held))
+    }
+
     fn let_go(&mut self, world: &mut PhysicsWorld, body: &Body) {
         if let Ok(mut r) = world.ragdoll_mut(body.id) {
             r.stop_motors();

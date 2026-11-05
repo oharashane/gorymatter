@@ -13,7 +13,7 @@
 //!   arms). Without a pose, the capsule they walk in, cut by height.
 //! - **What it does** (`wound`): a round, a pellet or the lit blade (any speed) to the head or
 //!   the chest kills; to an arm or a leg injures. A zap knocks back, and injures at the head.
-//!   An injury is `INJURY_SECS` of being slow (no running) with the view's edges red, then death,
+//!   An injury is `INJURY_SECS` with the view's edges red (running and hopping as before), then death,
 //!   counted under what injured; another limb hit does not start it again, and the head or the
 //!   chest still kills. A zombie's bite injures too, and at its end the bitten one dies
 //!   (creature) and a city zombie stands up where they stood (`turn`).
@@ -472,7 +472,10 @@ impl Game {
         hit: Hit,
     ) -> bool {
         let id = self.players[j].id;
-        let mut e = json!({"flesh": true, "player": id, "zone": zone.word()});
+        // (along the hit, for the page's spray, and the floor its blood lands on, D-88)
+        let dir = push.normalize_or_zero();
+        let mut e = json!({"flesh": true, "player": id, "zone": zone.word(),
+                           "dir": [dir.x, dir.y, dir.z], "floor": self.floor_under(at)});
         if let Some(by) = by {
             e["by"] = json!(by);
         }
@@ -487,8 +490,19 @@ impl Game {
             zone.word(),
             cause.word()
         );
+        // (where it went in is bloody, on them and on their body if it kills, D-88)
+        if deadly || injures {
+            if let Some(part) = self.part_struck(j, at, zone) {
+                self.bloody(j, part, at);
+            }
+        }
         if deadly {
+            let bodies = self.corpses.len();
             self.kill_aboard(j, cause);
+            // (a round or the blade at the head takes their body's head off, D-88)
+            if zone == Zone::Head {
+                self.pop_head(bodies, at, dir, by);
+            }
             return true;
         }
         if self.players[j].mode == Mode::Walk {
@@ -585,6 +599,8 @@ impl Game {
             );
             let at = self.body_at_feet(j) + Vec3::Y * 1.2;
             self.event("grab", at, json!({}));
+            // (blood from where its head went in, D-88)
+            self.chomp(j);
             self.injure(j, Cause::Creature, true);
         }
     }
@@ -614,18 +630,25 @@ impl Game {
 
     /// Each tick: the injured in the hospital's lobby healed; those whose time is up dead, the
     /// bitten turned. (A test hook, as `PLAY_START`: `PLAY_ZOMBIE_AT=x,z` sets a city zombie
-    /// down there the first tick someone is on.)
+    /// down there the first tick someone is on; `x,z,s`, not before the server's `s`th second, so
+    /// a page that takes a while to load is there for it, D-88.)
     pub(crate) fn tend_wounds(&mut self) {
         let tick = self.tick;
         self.open_bites();
-        if !self.players.is_empty() && !self.zombie_hook {
+        let hook = std::env::var("PLAY_ZOMBIE_AT").ok().map(|v| {
+            v.split(',')
+                .map(|x| x.trim().parse::<f32>().ok())
+                .collect::<Vec<_>>()
+        });
+        let due = hook
+            .as_ref()
+            .and_then(|h| h.get(2).copied().flatten())
+            .is_none_or(|s| tick as f32 * DT >= s);
+        if !self.players.is_empty() && !self.zombie_hook && due {
             self.zombie_hook = true;
-            if let Some(at) = std::env::var("PLAY_ZOMBIE_AT").ok().and_then(|v| {
-                let mut it = v.split(',').map(|x| x.trim().parse::<f32>());
-                match (it.next(), it.next()) {
-                    (Some(Ok(x)), Some(Ok(z))) => Some((x, z)),
-                    _ => None,
-                }
+            if let Some(at) = hook.and_then(|h| match (h.first(), h.get(1)) {
+                (Some(Some(x)), Some(Some(z))) => Some((*x, *z)),
+                _ => None,
             }) {
                 let floor = self.floor_at(at.0, at.1, 2.5);
                 let _ = self.spawn_zombie_of(0, Vec3::new(at.0, floor, at.1), 0.0);
@@ -653,6 +676,8 @@ impl Game {
         for j in healed {
             let id = self.players[j].id;
             self.pvp.entry(id).or_default().injury = None;
+            // (and washed, D-88)
+            self.clean(j);
             let at = self.body_at_feet(j);
             println!("play: player {id} healed at the hospital");
             self.event("healed", at + Vec3::Y * 1.2, json!({"by": id}));
@@ -865,10 +890,11 @@ mod tests {
         }
     }
 
-    /// D-84: shot in the leg, slower (no running) and dead 10 s on, counted under gun; a second
-    /// limb hit does not start the clock again.
+    /// D-84: shot in the leg, injured, still running (the owner took back the slowing: "if you are
+    /// injured i think you still need to be able to run, (and bhop) to the hospital"), and dead
+    /// 10 s on, counted under gun; a second limb hit does not start the clock again.
     #[test]
-    fn a_leg_shot_slows_and_kills_in_ten_seconds() {
+    fn a_leg_shot_injures_and_kills_in_ten_seconds() {
         let mut g = far(2);
         let id = g.players[1].id;
         g.set_name(id, "Bo", None);
@@ -927,7 +953,7 @@ mod tests {
         println!(
             "WOUND a leg shot: running {before:.2} m/s before, {after:.2} m/s injured; an arm shot 3 s later; dead {died:?} s after the first; Bo's deaths {bo:?}"
         );
-        assert!(after < before * 0.8);
+        assert!(after > before * 0.9, "the injured still run");
         let died = died.expect("dead");
         assert!(
             (died - INJURY_SECS).abs() < 0.1,
