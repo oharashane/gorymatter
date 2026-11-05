@@ -1,41 +1,54 @@
-//! The gravity wand's two buttons (D-79; the owner: "thinking about gravity wand, i think left
-//! click should be rope style, and items can move, and can't pick up heavy stuff. but right
-//! click should be a charged rigid beam, that keeps items in place/frozen (fixed to your pov,
-//! so the crate side facing you stays facing you after you turn) and can lift and pull heavy
-//! stuff and lift you off the ground, but is rigid").
+//! The gravity wand's buttons (D-95; D-79's rope and rigid beam before). The owner, 2026-11-04:
+//! "left click tap shoots something out which knocks things over, a longer tap grabs
+//! (electrocutes creatures, but otherwise picks things up), but then what happens with right
+//! click? i think it should hold to charge for a while and become an eraser bfg9000 blast, it
+//! gets sent out and anything it gets close to, gets zapped out of existence, good for cleanup".
 //!
-//! - **Left, the rope.** A press latches a rope from your hand to the exact point it meets.
-//!   On the world it is D-58's line, as the left button took it before (a rope that pulls
-//!   only taut and wraps round corners, stiff while reeled out on a straight line). On a thing the
-//!   wand can lift (up to its 1,500 kg) the thing hangs on it, swings and turns about that
-//!   point, pulled only while the rope is taut, you the anchor. On a thing it cannot lift the
-//!   taut rope pulls on both of you by your masses: you are pulled to it, or dragged after it
-//!   (D-56). The wheel reels it; letting go drops it.
-//! - **Right, the rigid beam.** Held, it charges `CHARGE` s, then locks on what you look at.
-//!   A thing the wand can lift is frozen in your view: where it is and how it is turned, fixed
-//!   to you (the face toward you stays toward you as you turn), the wheel nearer or farther,
-//!   up to the wand's strength. A thing it cannot lift is held at its point as D-62 holds it:
-//!   lifted up to the wand's strength, pulled toward you or pushed away (the wheel) while you
-//!   stand your ground, dragging you when it runs off; it turns about that point as its weight
-//!   and the ground turn it (not frozen: see `hold_rigid`). The world takes D-50's rod, which
-//!   pushes as well as pulls (the ground boost). Letting go ends it.
-//!   A left click (the page sends it as a throw) while it holds a thing flings it, as hard as
-//!   the old click and harder the longer it has held it; G puts a held light thing away.
+//! - **Left, a tap** (let go within `TAP` ticks, or pressed and let go between two inputs): a
+//!   pulse flies out along your look and knocks over what it meets (`pulse.rs`).
+//! - **Left, held** past `TAP`: the grab, at the exact point the look meets. A creature (a
+//!   zombie, the spider) or a player there is electrocuted (`shock.rs`). Anything else is held
+//!   as D-79's rigid beam held it: a thing the wand can lift (up to its 1,500 kg) frozen in your
+//!   view, where it is and how it is turned, fixed to you, the wheel nearer or farther; a thing
+//!   it cannot lift held at its point as D-62 holds it (lifted up to the wand's strength,
+//!   pulled toward you or pushed away while you stand your ground, dragging you when it runs
+//!   off). The world takes the server's line (D-50, D-58). Letting go ends it. A right click
+//!   while it holds a thing flings it; G puts a held light thing away.
+//! - **Right, held**: the eraser (`eraser.rs`): it charges, and let go when charged a slow ball
+//!   flies out and erases what it passes near.
+//!
+//! D-79's rope on things (the left button's) is gone.
 
 use crate::settings::K;
 use crate::{
-    BEAM_FASTEST, BEAM_GAIN, BEAM_MOST, DT, FLING, FLING_MOST, GRAVITY, Game, MotionType,
-    PLAYER_MASS, grapple, pose,
+    BEAM_FASTEST, BEAM_GAIN, BEAM_MOST, DT, FLING, FLING_MOST, GRAVITY, Game, MotionType, pose, v3,
 };
 use glam::{Quat, Vec3};
 use oxijolt::{BodyId, RayCast, RayCastHit};
 use serde_json::json;
 
-/// The rigid beam charges this long before it locks (s).
-pub const CHARGE: f32 = 0.4;
-/// It turns a thing toward how it was against your view at this rate (per second of the
+/// A tap is the left button let go within this many ticks of its press (0.2 s); held longer,
+/// it grabs.
+pub const TAP: u64 = 12;
+/// The grab turns a thing toward how it was against your view at this rate (per second of the
 /// angle).
 pub const TURN_GAIN: f32 = 8.0;
+
+/// A player's gravity wand between ticks (D-95).
+#[derive(Default)]
+pub(crate) struct Hand {
+    /// The tick the left button went down (none: up), and whether it has grabbed since.
+    pub(crate) down: Option<u64>,
+    pub(crate) grabbed: bool,
+    /// Left clicks seen: one pressed and let go between two inputs is a tap.
+    pub(crate) clicks: u32,
+    /// What the grab electrocutes (`shock.rs`).
+    pub(crate) shock: Option<crate::shock::Shock>,
+    /// The tick the right button went down, charging the eraser (none: up), and whether it is
+    /// spent until let go (it went off in your hand, or the click flung what the grab held).
+    pub(crate) erase_from: Option<u64>,
+    pub(crate) spent: bool,
+}
 
 /// What the wand's look meets.
 enum Aimed {
@@ -114,11 +127,12 @@ impl Game {
         Aimed::Thing(whole, at, hit.distance)
     }
 
-    /// Player `k`'s gravity wand this tick (D-79), the eye at `eye` looking along `look`,
+    /// Player `k`'s gravity wand this tick (D-95), the eye at `eye` looking along `look`,
     /// `pressed` whether the left button went down this tick.
     pub(crate) fn wand(&mut self, k: usize, eye: Vec3, look: Vec3, pressed: bool) {
         let input = self.players[k].input;
-        // G: what the rigid beam holds, put away
+        let tick = self.tick;
+        // G: what the grab holds, put away
         if input.stows != self.players[k].stows {
             self.players[k].stows = input.stows;
             if self.players[k].rigid {
@@ -126,54 +140,50 @@ impl Game {
                 self.players[k].rigid = self.players[k].held.is_some();
             }
         }
-        // right: the rigid beam, charged, then locked
-        if !input.beam {
-            let p = &mut self.players[k];
-            if p.rigid {
-                p.held = None;
-                p.grip = None;
-                p.rigid = false;
-            }
-            p.beam_from = None;
-        } else {
-            let from = *self.players[k].beam_from.get_or_insert(self.tick);
-            let p = &self.players[k];
-            if self.tick == from + (CHARGE / DT).round() as u64
-                && p.held.is_none()
-                && p.grip.is_none()
-                && p.line.is_none()
-            {
-                self.lock(k, eye, look);
-            }
-        }
-        // a throw (the other button clicked) while the rigid beam or the rope holds a thing:
-        // the fling (the owner: "right click should still fling as a release after a left click
-        // hold, vice versa could work too")
+        // right: a click while the grab holds a thing flings it (the owner: "right click should
+        // still fling as a release after a left click hold"), and charges nothing until let go;
+        // else, held, the eraser
         let throw = input.throws != self.players[k].thrown;
         self.players[k].thrown = input.throws;
         if throw && self.players[k].rigid {
+            self.players[k].hand.spent = true;
+            self.players[k].hand.erase_from = None;
             self.fling_held(k, look);
-            return;
         }
-        if throw && let Some(on) = self.players[k].line.and_then(|l| l.on) {
-            self.players[k].line = None;
-            self.players[k].latched = true;
-            self.fling(on.body, look);
-            return;
+        self.eraser_button(k, eye, look, input.beam);
+        // left: a tap pulses, held it grabs
+        let click = input.clicks != self.players[k].hand.clicks;
+        self.players[k].hand.clicks = input.clicks;
+        if input.grab && (pressed || self.players[k].hand.down.is_none()) {
+            self.players[k].hand.down = Some(tick);
+            self.players[k].hand.grabbed = false;
         }
-        // left: the rope (a press, not the button held; a full hand takes none)
-        if input.grab
-            && pressed
-            && !self.players[k].rigid
-            && self.players[k].line.is_none()
-            && !self.players[k].latched
-        {
-            self.rope(k, eye, look);
+        if input.grab {
+            let p = &self.players[k];
+            let due = p.hand.down.is_some_and(|d| tick >= d + TAP);
+            if due
+                && !p.hand.grabbed
+                && !p.latched
+                && p.held.is_none()
+                && p.grip.is_none()
+                && p.line.is_none()
+                && p.hand.shock.is_none()
+            {
+                self.players[k].hand.grabbed = true;
+                self.grab(k, eye, look);
+            }
+        } else {
+            let tap = match self.players[k].hand.down.take() {
+                Some(d) => tick.saturating_sub(d) <= TAP && !self.players[k].hand.grabbed,
+                // (pressed and let go between two inputs)
+                None => click,
+            };
+            if tap && !self.players[k].latched {
+                self.pulse(k, eye, look);
+            }
+            self.let_go(k);
         }
-        if !input.grab {
-            self.players[k].latched = false;
-        }
-        // the rigid beam's hold
+        // the grab's hold
         if self.players[k].rigid {
             if self.players[k].grip.is_some() {
                 self.hold_beam(k, eye, look);
@@ -185,74 +195,59 @@ impl Game {
         }
     }
 
-    /// A left press: a rope to what the look meets (D-79).
-    fn rope(&mut self, k: usize, eye: Vec3, look: Vec3) {
-        let line = match self.aimed(k, eye, look) {
-            Aimed::Thing(body, at, _) => {
-                let Some((pos, rot)) = pose(&self.world, body) else {
-                    return;
-                };
-                let mass = self.lift_mass(body);
-                let com = self
-                    .vehs
-                    .iter()
-                    .find(|v| v.built.chassis == body)
-                    .map_or(Vec3::ZERO, |v| Vec3::from(v.file.chassis.centre_of_mass));
-                let mut line = grapple::Line::new(eye, at, self.settings.get(K::BeamReach));
-                line.kind = grapple::Kind::Rope;
-                line.on = Some(grapple::On {
-                    body,
-                    local: rot.inverse() * (at - pos),
-                    com,
-                    mass,
-                    yours: if mass > BEAM_MOST {
-                        mass / (mass + PLAYER_MASS)
-                    } else {
-                        0.0
-                    },
-                });
-                Some(line)
-            }
-            // (the world: the line the left button took before, D-58's, the rope that goes stiff
-            // reeled out unless `PLAY_LINE` says otherwise; the rod is the right button's)
-            Aimed::World(hit, at) => {
-                let kind = match self.line_kind {
-                    grapple::Kind::Rod => grapple::Kind::Rope,
-                    kind => kind,
-                };
-                self.line_to(&hit, eye, at, look, kind)
-            }
-            Aimed::Beam(..) | Aimed::Nothing => None,
-        };
-        if let Some(line) = line {
-            self.players[k].line = Some(line);
-            let id = self.players[k].id;
-            self.event("grapple", line.at, json!({"by": id}));
+    /// The left button let go: what the grab held, let go; what it electrocuted, let off.
+    fn let_go(&mut self, k: usize) {
+        let p = &mut self.players[k];
+        p.latched = false;
+        p.hand.grabbed = false;
+        if p.rigid {
+            p.held = None;
+            p.grip = None;
+            p.rigid = false;
+        }
+        p.line = None;
+        if let Some(s) = p.hand.shock.take() {
+            self.shock_off(k, s);
         }
     }
 
-    /// The rigid beam, charged: it locks on what the look meets (D-79).
-    fn lock(&mut self, k: usize, eye: Vec3, look: Vec3) {
+    /// The left held past a tap: the grab at what the look meets (D-95). A player first (no one
+    /// is safe), then a creature, both electrocuted; a thing held by its point; the world, the
+    /// server's line.
+    fn grab(&mut self, k: usize, eye: Vec3, look: Vec3) {
+        let reach = self.settings.get(K::BeamReach);
+        let ray = RayCast::new(v3(eye), (look * reach).into());
+        let upto = self.tool_ray(k, &ray).map_or(1.0, |h| h.fraction);
+        if let Some((j, _, at, _)) = self.round_meets_player(k, eye, look * reach, upto) {
+            let who = self.players[j].id;
+            self.shock_on(k, crate::shock::Target::Player(who), None, at);
+            return;
+        }
         let (yaw, pitch) = (
             self.players[k].input.yaw,
             self.players[k].input.pitch.clamp(-1.5, 1.5),
         );
+        let id = self.players[k].id;
         match self.aimed(k, eye, look) {
             Aimed::Thing(body, at, d) => {
+                if let Some(t) = self.creature(body) {
+                    self.shock_on(k, t, Some(body), at);
+                    return;
+                }
                 self.hold_at(k, body, at, d);
                 if let Some((_, rot)) = pose(&self.world, body) {
                     self.players[k].turn = view(yaw, pitch).inverse() * rot;
                 }
                 self.players[k].rigid = true;
+                self.event("wand_grab", at, json!({"by": id}));
             }
             Aimed::Beam(car, at, d) => {
                 self.grab_beam(k, car, at, d);
                 self.players[k].rigid = self.players[k].grip.is_some();
             }
             Aimed::World(hit, at) => {
-                if let Some(line) = self.line_to(&hit, eye, at, look, grapple::Kind::Rod) {
+                if let Some(line) = self.line_to(&hit, eye, at, look, self.line_kind) {
                     self.players[k].line = Some(line);
-                    let id = self.players[k].id;
                     self.event("grapple", line.at, json!({"by": id}));
                 }
             }
@@ -260,7 +255,66 @@ impl Game {
         }
     }
 
-    /// The rigid beam's hold on `held` this tick (D-79): a thing the wand can lift frozen in
+    /// Where player `k`'s wand's beam ends this tick, if it holds something (D-95): the point
+    /// the grab caught on what it holds (the page drew the beam to the thing's middle, and the
+    /// owner saw the grab "still attaching to the center/beginning of an entity"), or on what
+    /// it electrocutes; what it is (1 a thing, 2 a shock).
+    pub(crate) fn wand_point(&self, k: usize) -> Option<(Vec3, u8)> {
+        let p = &self.players[k];
+        if let Some(s) = &p.hand.shock {
+            return self.shock_point(s).map(|at| (at, 2));
+        }
+        if !p.rigid {
+            return None;
+        }
+        if let Some(body) = p.held {
+            let (pos, rot) = pose(&self.world, body)?;
+            return Some((pos + rot * p.pinch, 1));
+        }
+        let (car, grip) = p.grip.as_ref()?;
+        Some((self.beams.get(*car)?.body.grip_at(grip).0, 1))
+    }
+
+    /// The snapshot's wands section (D-95): for each player with the gravity wand out, on foot
+    /// or riding, doing something with it: their id, what (bit 1 a thing held, 2 a creature or
+    /// a player electrocuted, 4 the eraser charging), the eraser's charge (25ths of a second,
+    /// to 255) and where the beam ends (the point held); then the section's length (u16).
+    pub(crate) fn wands_sent(&self) -> Vec<u8> {
+        let mut rows: Vec<(u32, u8, u8, Vec3)> = Vec::new();
+        for (k, p) in self.players.iter().enumerate() {
+            if p.wand != Some(crate::Tool::Beam)
+                || !matches!(p.mode, crate::Mode::Walk | crate::Mode::Ride { .. })
+                || (p.slot == 1 && p.gun.is_some())
+            {
+                continue;
+            }
+            let (at, what) = self.wand_point(k).unwrap_or((Vec3::ZERO, 0));
+            let charge = p
+                .hand
+                .erase_from
+                .map_or(0.0, |f| (self.tick - f) as f32 * DT * 25.0);
+            let what = what | if p.hand.erase_from.is_some() { 4 } else { 0 };
+            if what != 0 {
+                rows.push((p.id, what, charge.min(255.0) as u8, at));
+            }
+        }
+        rows.truncate(255);
+        let mut out = vec![rows.len() as u8];
+        for (id, what, charge, at) in rows {
+            out.extend((id as u16).to_le_bytes());
+            out.push(what);
+            out.push(charge);
+            for f in [at.x, at.y, at.z] {
+                out.extend(f.to_le_bytes());
+            }
+        }
+        let n = out.len() as u16;
+        out.extend(n.to_le_bytes());
+        out
+    }
+
+    /// The grab's hold on `held` this tick (D-79's rigid beam, the left held since D-95): a thing
+    /// the wand can lift frozen in
     /// your view, where it is and how it is turned; one it cannot held at its point as D-62
     /// holds it (lifted, pulled and pushed as far as the wand's strength goes), turning about
     /// that point as its weight and the ground turn it.
@@ -313,7 +367,7 @@ impl Game {
         }
     }
 
-    /// A throw while the rigid beam holds: what it holds flung along `look` (D-79), as the
+    /// A right click while the grab holds: what it holds flung along `look` (D-79), as the
     /// old fling was (D-28: 0.6 of it at a click, twice that charged); one it cannot lift is
     /// let go.
     fn fling_held(&mut self, k: usize, look: Vec3) {
@@ -341,12 +395,6 @@ impl Game {
         self.fling_by(body, look, c);
     }
 
-    /// What the rope holds flung along `look` at a click (D-79): the old click's fling.
-    fn fling(&mut self, body: BodyId, look: Vec3) {
-        let c = 0.0;
-        self.fling_by(body, look, c);
-    }
-
     /// `body` flung along `look`, charged `c` (0 to 1): the wand's fling as D-28 has it (0.6 of
     /// `FLING` at none, twice that at all); one the wand cannot lift is only let go.
     fn fling_by(&mut self, body: BodyId, look: Vec3, c: f32) {
@@ -369,59 +417,67 @@ impl Game {
     }
 }
 
-/// The two buttons in the game (D-79), measured.
+/// The buttons in the game (D-95), measured.
 #[cfg(test)]
-mod tests {
-    use crate::{Game, HEIGHT, Tool, pose, v3};
-    use glam::{Quat, Vec3};
+pub(crate) mod tests {
+    use super::TAP;
+    use crate::{Game, HEIGHT, Mode, Tool, h, pose, v3};
+    use glam::Vec3;
+    use lab::humanoid::State;
     use lab::motion::repo_root;
     use lab::world::DT;
     use std::sync::mpsc;
 
-    /// A game with one player on foot, the gravity wand out, at the open spot south of the car
-    /// lot: the game and the floor there.
-    fn world() -> (Game, Vec3) {
+    /// A game with `n` players on foot, the first with the gravity wand out, at the open spot
+    /// south of the car lot: the game and the floor there.
+    pub(crate) fn world_of(n: usize) -> (Game, Vec3) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
-        let (tx, _rx) = mpsc::channel();
-        std::mem::forget(_rx);
-        g.join(tx);
+        for _ in 0..n {
+            let (tx, rx) = mpsc::channel();
+            std::mem::forget(rx);
+            g.join(tx);
+        }
         g.players[0].wand = Some(Tool::Beam);
         g.players[0].slot = 3;
         let spot = Vec3::new(-15.0, 0.0, 10.0);
         let floor = spot.with_y(g.floor_at(spot.x, spot.z, 2.0));
-        put(&mut g, floor);
+        put(&mut g, 0, floor);
         (g, floor)
     }
 
-    fn put(g: &mut Game, feet: Vec3) {
-        let cid = g.players[0].character.expect("a character");
+    pub(crate) fn put(g: &mut Game, k: usize, feet: Vec3) {
+        let cid = g.players[k].character.expect("a character");
         g.world
             .character_mut(cid)
             .unwrap()
             .set_position(v3(feet + Vec3::Y * 0.05))
             .unwrap();
-        g.players[0].vel = Vec3::ZERO;
+        g.players[k].vel = Vec3::ZERO;
         for _ in 0..30 {
             g.step();
         }
     }
 
-    fn feet(g: &Game) -> Vec3 {
-        g.players[0]
+    pub(crate) fn feet(g: &Game, k: usize) -> Vec3 {
+        g.players[k]
             .character
             .and_then(|c| g.world.character(c).ok())
             .map(|c| Vec3::from(c.position()))
             .expect("on foot")
     }
 
-    fn aim(g: &mut Game, at: Vec3) {
-        let d = at - (feet(g) + Vec3::Y * (HEIGHT - 0.18));
+    pub(crate) fn eye(g: &Game) -> Vec3 {
+        feet(g, 0) + Vec3::Y * (HEIGHT - 0.18)
+    }
+
+    pub(crate) fn aim(g: &mut Game, at: Vec3) {
+        let d = at - eye(g);
         g.players[0].input.yaw = (-d.x).atan2(-d.z);
         g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
     }
 
-    /// A crate set on the floor `at`: its body.
-    fn crate_at(g: &mut Game, at: Vec3) -> oxijolt::BodyId {
+    /// A crate set on the floor `at`, turned square: its body.
+    pub(crate) fn crate_at(g: &mut Game, at: Vec3) -> oxijolt::BodyId {
         let i = g
             .objs
             .iter()
@@ -442,103 +498,294 @@ mod tests {
         body
     }
 
-    /// The left button pressed looking at `at`: the rope's line.
-    fn rope_at(g: &mut Game, at: Vec3) -> Option<crate::grapple::Line> {
+    /// The left button held from now until the grab takes (a tap's ticks and one).
+    pub(crate) fn grab(g: &mut Game) {
         g.players[0].input.grab = false;
         g.step();
-        aim(g, at);
         g.players[0].input.grab = true;
-        g.step();
-        g.players[0].line
-    }
-
-    /// The right button held looking at `at` until the rigid beam locks: what it holds.
-    fn beam_at(g: &mut Game, at: Vec3) -> Option<oxijolt::BodyId> {
-        g.players[0].input.beam = false;
-        g.step();
-        aim(g, at);
-        g.players[0].input.beam = true;
-        for _ in 0..((super::CHARGE / DT).round() as usize + 2) {
+        for _ in 0..=TAP {
             g.step();
         }
-        g.players[0].held
     }
 
-    #[test]
-    fn the_rope_hangs_a_crate_and_drags_you_to_a_truck() {
-        // a crate 6 m off on the floor: the rope, 8 notches in
-        let (mut g, floor) = world();
-        let body = crate_at(&mut g, floor + Vec3::new(0.0, 0.0, 6.0));
-        let (c0, _) = pose(&g.world, body).expect("it");
-        let line = rope_at(&mut g, c0 + Vec3::Y * 0.3);
-        assert!(line.and_then(|l| l.on).is_some(), "no rope on the crate");
-        let (mut spin, mut top) = (0.0f32, 0.0f32);
-        for t in 0..240 {
-            if t < 32 && t % 4 == 0 {
-                g.players[0].input.reel = -1.0;
-            }
-            g.step();
-            let b = g.world.body(body).expect("it");
-            spin = spin.max(Vec3::from(b.angular_velocity()).length().to_degrees());
-            top = top.max(Vec3::from(b.position()).y - floor.y);
-        }
-        let (c, _) = pose(&g.world, body).expect("it");
-        let hand = feet(&g) + Vec3::Y * (HEIGHT - 0.18);
-        let held = g.players[0].line.is_some();
-        // the rope's fling, a right click (the page sends it as a throw)
-        aim(&mut g, c + Vec3::new(0.0, 2.0, 6.0));
-        g.players[0].input.throws += 1;
-        g.step();
-        g.step();
-        let flung = g
-            .world
-            .body(body)
-            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
-        eprintln!(
-            "WAND rope on a crate 6 m off, 8 notches in, 4 s: it rose at most {top:.2} m, hangs {:.2} m from your hand ({:.2} under it), turning at most {spin:.0} degrees a second; still held {held}; a right click flung it at {flung:.1} m/s",
-            c.distance(hand),
-            hand.y - c.y
-        );
-        assert!(held && top > 0.5, "the crate did not come up on the rope");
+    fn count(g: &Game, k: &str) -> usize {
+        g.events.iter().filter(|e| e["k"] == k).count()
     }
 
+    /// The wands section of a snapshot (the last): each row's id, what, charge and point.
+    pub(crate) fn wands_in(snap: &[u8]) -> Vec<(u16, u8, u8, Vec3)> {
+        let n = snap.len();
+        let len = u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
+        let mut o = n - 2 - len;
+        let rows = snap[o] as usize;
+        o += 1;
+        let f = |o: usize| f32::from_le_bytes(snap[o..o + 4].try_into().unwrap());
+        (0..rows)
+            .map(|i| {
+                let a = o + i * 16;
+                (
+                    u16::from_le_bytes([snap[a], snap[a + 1]]),
+                    snap[a + 2],
+                    snap[a + 3],
+                    Vec3::new(f(a + 4), f(a + 8), f(a + 12)),
+                )
+            })
+            .collect()
+    }
+
+    /// The owner: "it still doesnt seem like per-point grav clicking is working, its still
+    /// attaching to the center/beginning of an entity". The grab at a crate's top corner holds
+    /// it by that corner: the corner stays where the beam ends as the view turns, and the
+    /// snapshot tells the page that point (the page drew the beam to the thing's middle).
     #[test]
-    fn the_rigid_beam_keeps_a_crate_s_face_to_you() {
-        let (mut g, floor) = world();
+    fn a_grab_holds_a_box_by_its_corner() {
+        let (mut g, floor) = world_of(1);
         let body = crate_at(&mut g, floor + Vec3::new(0.0, 0.0, 5.0));
-        let (c0, r0) = pose(&g.world, body).expect("it");
-        let held = beam_at(&mut g, c0 + Vec3::Y * 0.2);
-        assert_eq!(held, Some(body), "the beam did not lock on the crate");
+        let (c, r) = pose(&g.world, body).expect("the crate");
+        // its top corner nearest you, 5 cm in from each face
+        let corner_local = Vec3::new(0.45, 0.45, -0.45);
+        let corner = c + r * corner_local;
+        aim(&mut g, corner);
+        grab(&mut g);
+        assert_eq!(g.players[0].held, Some(body), "not held");
+        let pinch = g.players[0].pinch;
+        let caught = pinch.distance(corner_local);
+        let (mut worst, mut settled, mut sent_off, mut middle_off) =
+            (0.0f32, 0.0f32, 0.0f32, 0.0f32);
         let yaw0 = g.players[0].input.yaw;
-        // turn a quarter round over 1 s, then hold 1 s
-        for t in 0..120 {
-            if t < 60 {
-                g.players[0].input.yaw += std::f32::consts::FRAC_PI_2 / 60.0;
+        for t in 0..180 {
+            // the view raised 0.35 rad over 0.5 s, then turned 0.6 rad over 1 s
+            if t < 30 {
+                g.players[0].input.pitch += 0.35 / 30.0;
+            } else if t < 90 {
+                g.players[0].input.yaw = yaw0 + 0.6 * (t - 30) as f32 / 60.0;
             }
             g.step();
+            let (p, r) = pose(&g.world, body).expect("it");
+            let held_at = p + r * pinch;
+            let i = g.players[0].input;
+            let look = Vec3::new(
+                -i.yaw.sin() * i.pitch.cos(),
+                i.pitch.sin(),
+                -i.yaw.cos() * i.pitch.cos(),
+            );
+            let target = eye(&g) + look * g.players[0].hold;
+            let off = held_at.distance(target);
+            worst = worst.max(off);
+            if t >= 120 {
+                settled = settled.max(off);
+            }
+            let rows = wands_in(&g.snapshot(true));
+            if let Some(row) = rows.iter().find(|w| w.0 == g.players[0].id as u16) {
+                sent_off = sent_off.max(row.3.distance(held_at));
+            }
+            middle_off = middle_off.max(p.distance(held_at));
         }
-        let (c, r) = pose(&g.world, body).expect("it");
-        let turned = (r * r0.inverse()).to_axis_angle();
-        let eye = feet(&g) + Vec3::Y * (HEIGHT - 0.18);
-        let yaw = g.players[0].input.yaw - yaw0;
-        let want = Quat::from_rotation_y(yaw);
-        let off = (r * (want * r0).inverse()).to_axis_angle().1.to_degrees();
-        let off = if off > 180.0 { 360.0 - off } else { off };
-        // the beam's fling, a left click (the page sends it as a throw)
-        g.players[0].input.throws += 1;
-        g.players[0].input.charge = 0.0;
-        g.step();
-        g.step();
-        let flung = g
-            .world
-            .body(body)
-            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
-        eprintln!(
-            "WAND rigid beam on a crate 5 m off, the view turned {:.0} degrees: the crate turned {:.0} degrees, {off:.1} from turning with you; {:.2} m from your eye; a left click flung it at {flung:.1} m/s",
-            yaw.to_degrees(),
-            turned.1.to_degrees(),
-            c.distance(eye)
+        println!(
+            "GRAB a crate 5 m off at its top corner: caught {caught:.3} m from the corner aimed at; while the view rose and turned the corner trailed where the beam ends by at most {worst:.3} m, and 0.5 s after the view stopped it was within {settled:.3} m of it; the snapshot's beam end within {sent_off:.4} m of it; the crate's middle (where the page drew the beam) {middle_off:.2} m from it"
         );
-        assert!(off < 10.0, "the crate did not turn with you");
+        assert!(caught < 0.1, "caught away from the corner");
+        assert!(settled < 0.05, "the corner left the beam's end");
+        assert!(sent_off < 0.01, "the page is told another point");
+        assert!(middle_off > 0.6);
+    }
+
+    /// A tap pulses (the crate is knocked, nothing held); held, the grab takes it and nothing
+    /// is pulsed.
+    #[test]
+    fn a_tap_pulses_and_a_hold_grabs() {
+        let (mut g, floor) = world_of(1);
+        let body = crate_at(&mut g, floor + Vec3::new(0.0, 0.0, 6.0));
+        let (c, _) = pose(&g.world, body).expect("the crate");
+        aim(&mut g, c);
+        g.events.clear();
+        g.players[0].input.grab = true;
+        for _ in 0..4 {
+            g.step();
+        }
+        g.players[0].input.grab = false;
+        let mut fastest = 0.0f32;
+        let mut pulsed = 0;
+        for _ in 0..30 {
+            g.step();
+            pulsed += count(&g, "pulse");
+            g.events.clear();
+            fastest = fastest.max(
+                g.world
+                    .body(body)
+                    .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length()),
+            );
+        }
+        let tapped_held = g.players[0].held.is_some();
+        // a click between two inputs: no grab ever seen, the clicks counted
+        for _ in 0..90 {
+            g.step();
+        }
+        let body = crate_at(&mut g, floor + Vec3::new(0.0, 0.0, 6.0));
+        let (c, _) = pose(&g.world, body).expect("the crate");
+        aim(&mut g, c);
+        g.events.clear();
+        g.players[0].input.clicks += 1;
+        g.step();
+        let clicked = count(&g, "pulse");
+        for _ in 0..60 {
+            g.step();
+        }
+        // held: the grab
+        let (c, _) = pose(&g.world, body).expect("the crate");
+        aim(&mut g, c);
+        g.events.clear();
+        grab(&mut g);
+        for _ in 0..20 {
+            g.step();
+        }
+        let held = g.players[0].held == Some(body);
+        let pulsed_held = count(&g, "pulse");
+        g.players[0].input.grab = false;
+        g.step();
+        let after = count(&g, "pulse");
+        println!(
+            "TAP held 4 ticks: {pulsed} pulse, the crate at most {fastest:.1} m/s, held {tapped_held}; a click between inputs: {clicked} pulse; held {} ticks: held {held}, {} pulses, let go: {}",
+            TAP + 21,
+            pulsed_held,
+            after - pulsed_held
+        );
+        assert_eq!((pulsed, clicked), (1, 1));
+        assert!(fastest > 2.0 && !tapped_held);
+        assert!(held && pulsed_held == 0 && after == pulsed_held);
+    }
+
+    /// A zombie set down 5 m before you, facing you: the grab at its chest. Its head's height
+    /// and whether it has its brain, each tick.
+    fn zombie_before(g: &mut Game, floor: Vec3) -> usize {
+        g.spawn_zombie(floor + Vec3::new(0.0, 0.0, 5.0), std::f32::consts::PI)
+            .expect("a zombie");
+        let z = g.zombies.len() - 1;
+        for _ in 0..45 {
+            g.step();
+        }
+        z
+    }
+
+    /// The grab electrocutes a zombie: it shakes by its own motors, smokes, and dies after
+    /// `KILLS` s held; let off at half that, it lives and gets up.
+    #[test]
+    fn the_grab_electrocutes_a_zombie() {
+        let mut out = Vec::new();
+        for hold in [10.0f32, crate::shock::KILLS / 2.0] {
+            let (mut g, floor) = world_of(1);
+            let z = zombie_before(&mut g, floor);
+            let chest = State::read(&g.world, &g.zombies[z].body).pos[h::CHEST];
+            aim(&mut g, chest);
+            g.events.clear();
+            g.players[0].input.grab = false;
+            g.step();
+            g.players[0].input.grab = true;
+            let (mut began, mut died, mut smoke, mut shake) = (None, None, 0, 0.0f32);
+            let mut head_low = f32::MAX;
+            for t in 0..((hold / DT) as u64 + TAP + 1).min(400) {
+                g.step();
+                if began.is_none() && count(&g, "shock") > 0 {
+                    began = Some(t);
+                }
+                smoke += count(&g, "smoke");
+                if died.is_none() && count(&g, "fried") > 0 {
+                    died = Some(t);
+                }
+                g.events.clear();
+                if g.zombies.len() > z && began.is_some() && died.is_none() {
+                    let s = State::read(&g.world, &g.zombies[z].body);
+                    let spin = s.ang.iter().map(|a| a.length()).fold(0.0, f32::max);
+                    shake = shake.max(spin);
+                }
+            }
+            g.players[0].input.grab = false;
+            let mut up_again = None;
+            for t in 0..600 {
+                g.step();
+                if g.zombies.len() <= z {
+                    break;
+                }
+                let y = State::read(&g.world, &g.zombies[z].body).pos[h::HEAD].y - floor.y;
+                head_low = head_low.min(y);
+                if up_again.is_none() && t > 30 && y > 1.3 {
+                    up_again = Some(t as f32 * DT);
+                }
+            }
+            let alive = g.zombies.len() > z && g.zombies[z].brain.is_some();
+            let secs = |a: Option<u64>, b: Option<u64>| match (a, b) {
+                (Some(a), Some(b)) => format!("{:.2} s", (b - a) as f32 * DT),
+                _ => "never".into(),
+            };
+            println!(
+                "SHOCK a zombie 5 m off, the left held {hold:.2} s past the tap: the current began {:.2} s after the press, it died {} after it began; smoke {smoke} times; its parts turned at most {shake:.1} rad/s; alive after {alive}, its head's lowest after letting go {head_low:.2} m, up again (head over 1.3 m) {up_again:?} s after",
+                began.map_or(f32::NAN, |b| (b + 1) as f32 * DT),
+                secs(began, died),
+            );
+            out.push((began, died, alive, smoke, up_again));
+        }
+        let (b, d, alive, smoke, _) = out[0];
+        let took = (d.expect("it died") - b.expect("it began")) as f32 * DT;
+        assert!((took - crate::shock::KILLS).abs() < 0.1 && !alive && smoke >= 5);
+        let (_, d, alive, _, up) = out[1];
+        assert!(d.is_none() && alive && up.is_some(), "let off, it lives");
+    }
+
+    /// The grab electrocutes another player (no one is safe) and the spider.
+    #[test]
+    fn the_grab_electrocutes_a_player_and_the_spider() {
+        let (mut g, floor) = world_of(2);
+        put(&mut g, 1, floor + Vec3::new(0.0, 0.0, 5.0));
+        let chest = feet(&g, 1) + Vec3::Y * 1.2;
+        aim(&mut g, chest);
+        g.events.clear();
+        grab(&mut g);
+        let shocked = g.players[0].hand.shock.is_some();
+        let start = feet(&g, 1);
+        g.players[1].input.f = 1.0;
+        let mut died = None;
+        let mut moved = 0.0f32;
+        for t in 0..200 {
+            g.step();
+            if let Some(c) = g.players[1]
+                .character
+                .and_then(|c| g.world.character(c).ok())
+            {
+                moved = moved.max((Vec3::from(c.position()) - start).with_y(0.0).length());
+            }
+            if died.is_none() && matches!(g.players[1].mode, Mode::Dead { .. }) {
+                died = Some((t + 1) as f32 * DT);
+            }
+        }
+        g.players[0].input.grab = false;
+        let board = g.stats.board(&[]);
+        let other: u32 = board.iter().map(|r| r.1.other).sum();
+        // the spider, 8 m off, standing
+        let (mut g, floor) = world_of(1);
+        g.spawn_spider(floor + Vec3::new(0.0, 0.0, 9.0), std::f32::consts::PI)
+            .expect("a spider");
+        let i = g.spiders.len() - 1;
+        g.spiders[i].told = Some((Vec3::Z, 0.0));
+        for _ in 0..60 {
+            g.step();
+        }
+        let torso = pose(&g.world, g.spiders[i].spider.torso).expect("it").0;
+        aim(&mut g, torso);
+        grab(&mut g);
+        let spider_shocked = g.players[0].hand.shock.is_some();
+        let mut spider_died = None;
+        for t in 0..200 {
+            g.step();
+            if spider_died.is_none() && g.spiders[i].dead.is_some() {
+                spider_died = Some((t + 1) as f32 * DT);
+            }
+        }
+        println!(
+            "SHOCK a player 5 m off: shocked {shocked}, walking ahead held they moved {moved:.2} m, dead {died:?} s after the grab took ({other} death under other); the spider 9 m off: shocked {spider_shocked}, dead {spider_died:?} s after"
+        );
+        assert!(shocked && spider_shocked);
+        let near = |d: Option<f32>| d.is_some_and(|d| (d - crate::shock::KILLS).abs() < 0.1);
+        assert!(near(died) && near(spider_died) && other == 1);
+        assert!(moved < 0.3, "held, they walked off");
     }
 }

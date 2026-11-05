@@ -218,7 +218,7 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "How far the wand takes hold of a thing or latches its line.", "D-50", Now),
     row(K::BeamForce, "beam_force", "Hands and the wand", "strength", "kN", Num, (BEAM_FORCE / 1000.0, 16.0, 30.0, 0.5),
         "The most the wand pulls with; over its lift it is what rights a truck. Kept above the lift, which the hold divides by.",
-        "D-62", Now),
+        "D-95", Now),
     row(K::CarTorque, "car_torque", "Vehicles", "engine power", "×", Num, (CAR_TORQUE, 1.0, 3.0, 0.1),
         "The game's multiple of each car file's torque (not the beam jeeps'). For cars made after it: respawn the lot's below.",
         "D-19", New),
@@ -530,6 +530,12 @@ impl Live {
 
     pub(crate) fn get(&self, k: K) -> f32 {
         self.v.0[k as usize]
+    }
+
+    /// A setting changed in a test (no file, no checks).
+    #[cfg(test)]
+    pub(crate) fn set_for_test(&mut self, k: K, v: f32) {
+        self.v.0[k as usize] = v;
     }
 
     pub(crate) fn n(&self, k: K) -> u32 {
