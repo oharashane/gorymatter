@@ -5189,6 +5189,11 @@ and D-83's blade by its speed.
   whether the abdomen is the chest and the hips the legs; the shotgun's close shot no longer
   taking a zombie apart.
 
+**Addition, 2026-11-04 (later): the injured run.** The owner: "if you are injured i think you still
+need to be able to run, (and bhop) to the hospital, so i take back that suggestion". An injury no
+longer takes your running: you keep your pace and your hops, the red edges and the 10 s. Measured
+in the leg-shot test: 8.00 m/s running before the shot, 8.00 m/s injured; dead 10.0 s after it.
+
 ## D-85 — Driving feel: the rider's feet hold the bike up at rest, it answers its steering sooner, a gear changes only off the gas, a spinning engine slows when let go (2026-11-04)
 
 The owner's playtest: "when you first get on, your feet should keep it up right instead of

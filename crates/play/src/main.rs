@@ -4780,7 +4780,6 @@ impl Game {
         // (a heavy thing held drags you, and slows you as it nears the wand's strength, D-62)
         let dragged = self.holds_heavy(k);
         let heft = self.heft(k);
-        let injured = self.injured(k);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
@@ -4817,8 +4816,7 @@ impl Game {
         } else {
             (walk, run)
         };
-        // (injured: no running, D-84)
-        let run = if injured { walk } else { run };
+        // (injured, you still run and hop: you have 10 s to reach the hospital, D-84)
         wish *= if sights {
             aim
         } else if input.run {
