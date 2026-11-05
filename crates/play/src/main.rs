@@ -7165,11 +7165,6 @@ impl Game {
             if self.vehs[slot].model == "police" {
                 self.vehs[slot].siren = !self.vehs[slot].siren;
             }
-            // (the bus's L works its folding door, D-111)
-            if self.vehs[slot].model == "bus" {
-                let open = !self.vehs[slot].doors_open;
-                self.bus_doors(slot, open);
-            }
         }
         let (mut shifted, mut grind) = (None, false);
         self.drive_with(Some(k), slot, input, &mut shifted, &mut grind);
@@ -7659,8 +7654,8 @@ impl Game {
                 if self.take_gun(k, at) {
                     return;
                 }
-                // a bus's emergency door (D-111)
-                if self.at_rear_door(k, at) {
+                // a bus's emergency door, and its folding door (D-111: "always E for all doors")
+                if self.at_rear_door(k, at) || self.at_folding_door(k, at) {
                     return;
                 }
                 let near = (0..self.vehs.len())

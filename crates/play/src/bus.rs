@@ -1,11 +1,15 @@
 //! The school bus at work (D-111; the owner: "school bus (slow, other players can get in and ride
 //! in the back, like actually walk around while moving, easy to smash up, maybe some soft body
 //! physics)"). Its body is `vehicles/bus.toml`; riders walk about on its floor by `riding`. Here:
-//! its folding door, which the driver opens and shuts with L, its leaves turned by their hinges'
-//! motors (a push harder than the motors still moves them); the emergency door at the back, which
-//! E opens from inside or out as a crash springs it; where E gets you into the driver's seat (by
-//! the folding door or beside the seat, not anywhere within reach of the bus's middle, where its
-//! riders stand); and where its driver stands up, getting out: in the bus, beside the seat.
+//! its folding door, its leaves turned by their hinges' motors (a push harder than the motors
+//! still moves them), worked by E as every door is (the owner: "school bus should use E for the
+//! door, always E for all doors"): on foot at it, shut, E opens it; open, E takes the wheel when
+//! nobody drives (as getting in at a car's door) and shuts it when someone does; the driver
+//! looking right, at it, opens or shuts it, the engine on or off (`ignition::turn_key`). The
+//! emergency door at the back, which E opens from inside or out; where E gets you into the
+//! driver's seat (by the folding door or beside the seat, not anywhere within reach of the bus's
+//! middle, where its riders stand); and where its driver stands up, getting out: in the bus,
+//! beside the seat.
 
 use super::*;
 use oxijolt::{MotorSettings, MotorState, SpringSettings};
@@ -130,6 +134,35 @@ impl Game {
                 c.set_motor_state(MotorState::Position);
             }
         }
+    }
+
+    /// E on foot at a bus's folding door (`at` your chest within `ENTER_REACH` of outside it or
+    /// its steps): shut, it opens; open, with someone at the wheel, it shuts. Open with nobody
+    /// at the wheel, E takes the wheel there (`act`'s vehicles) and this leaves it. Whether it
+    /// worked a door.
+    pub(crate) fn at_folding_door(&mut self, k: usize, at: Vec3) -> bool {
+        let Some(slot) = (0..self.vehs.len()).find(|&s| {
+            self.vehs[s].model == "bus"
+                && pose(&self.world, self.vehs[s].built.chassis).is_some_and(|(p, r)| {
+                    ENTER[..2]
+                        .iter()
+                        .any(|&e| (p + r * e).distance(at) < ENTER_REACH)
+                })
+        }) else {
+            return false;
+        };
+        let v = &self.vehs[slot];
+        if v.doors_open && v.driver.is_none() {
+            return false;
+        }
+        let open = !v.doors_open;
+        self.bus_doors(slot, open);
+        println!(
+            "play: player {} {} a bus's folding door",
+            self.players[k].id,
+            if open { "opened" } else { "shut" }
+        );
+        true
     }
 
     /// E at a bus's emergency door (`at` your chest, within `REAR_REACH` of its middle, inside or

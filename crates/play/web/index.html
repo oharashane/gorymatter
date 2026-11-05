@@ -178,6 +178,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["W", "gas"],
    ["S", "brake"],
    ["E", "starts or stops the engine; with it off, E looking at your door gets you out (the motorbike: looking left or right, its footpeg glowing); stopped in neutral, S walks the motorbike back"],
+   ["E", "in the school bus, looking right at its folding door: opens or shuts it, the engine on or off; on foot E at it works it too"],
    ["Q", "gets out and leaves it running"],
    ["mouse", "steers (the motorbike: leans); the engine off, under 5 km/h, it looks and A D steer"],
    ["M", "A D steer, the mouse looks (M again: back)"],
@@ -185,7 +186,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["R, left click", "shift up, off the gas"],
    ["C, right click", "shift down, off the gas: first, neutral, reverse (the motorbike stops at neutral)"],
    ["", "Pull away in first; in third and up it stalls at a crawl. On the gas a shift grinds into neutral. A gear down goes in at any revs: past the red line it brakes; 7 s on the red line blows the engine."],
-   ["L", "siren (the police car); the bus's folding door"],
+   ["L", "siren (the police car)"],
    ["", "The speed, the revs, the gear and the engine's lamp are on the dash."]]},
   {"title": "The cyber truck", "rows": [
    ["R, left click", "up: reverse, neutral, drive"],
@@ -6984,9 +6985,11 @@ function eTarget(me, ps) {
   vehicles.forEach((v, i) => {
     if (v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) return;
     const driven = ps.some((p) => p.mode === 1 && p.veh === i);
-    if (!driven && v.model === 'bus') {
+    if (v.model === 'bus') {
+      // (taken by its door or its seat when nobody drives; with someone at the wheel E at its
+      // folding door shuts or opens it, the same handle glowing, D-111)
       let d = Infinity;
-      for (const e of BUS_ENTER) d = Math.min(d, eTmp.set(e[0], e[1], e[2]).applyQuaternion(tmpQ).add(tmpP).distanceTo(eAt));
+      for (const e of driven ? BUS_ENTER.slice(0, 2) : BUS_ENTER) d = Math.min(d, eTmp.set(e[0], e[1], e[2]).applyQuaternion(tmpQ).add(tmpP).distanceTo(eAt));
       if (d < BUS_REACH && (!car || d * E_REACH / BUS_REACH < car.d)) car = { d: d * E_REACH / BUS_REACH, v };
       return;
     }
@@ -7040,10 +7043,12 @@ function eDoor(me) {
   const v = vehicles[me.veh];
   if (!v || v.chassis == null) return null;
   const run = runOf(me.veh);
+  // (the bus's folding door on its driver's right: looking there, E works it, the engine on or
+  // off, its edge glowing, D-111; the owner: "school bus should use E for the door, always E for
+  // all doors")
+  if (v.model === 'bus' && lookYaw < -E_DOOR_FROM) return { kind: 'inside', v, side: -1 };
   if (run !== 0 && run !== 2) return null;
   if (DOORLESS.has(v.model)) return Math.abs(lookYaw) > E_DOOR_FROM ? { kind: 'peg', v, side: lookYaw > 0 ? 1 : -1 } : null;
-  // (the bus's door is on its driver's right, D-111)
-  if (v.model === 'bus') return lookYaw < -E_DOOR_FROM ? { kind: 'inside', v, side: -1 } : null;
   return lookYaw > E_DOOR_FROM ? { kind: 'inside', v, side: 1 } : null;
 }
 // a footpeg in a doorless ride's chassis frame (x its left), on a side: beside the frame, low,

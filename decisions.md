@@ -8653,14 +8653,23 @@ window; panels coming off and windows breaking at lower forces than a car's.
 - **Getting in and out.** "E with your chest within `ENTER_REACH` of one takes the wheel"
   [file:crates/play/src/bus.rs]: outside the folding door, on its steps, or beside the driver's
   seat, not anywhere within reach of the bus's middle, where its riders stand. The driver's key, E
-  and Q are D-96's; "E looking at your door" [D-96] is to your right in the bus. The driver getting
-  out stands up in the bus beside the seat and walks out by the door. Riders walk in and out by the
-  door up three steps. The door's two leaves fold in on hinges, their motors holding them; the
-  driver's L opens and shuts it (the police car's siren key); a parked bus waits with it open. E at
+  and Q are D-96's. The driver getting out stands up in the bus beside the seat and walks out by
+  the door. Riders walk in and out by the door up three steps. The door's two leaves fold in on
+  hinges, their motors holding them; a parked bus waits with it open. E at
   the emergency door, inside or out, springs its latch and it swings out; nothing else does (at a
   latch of 3 kN, riders slid to the back in a sharp turn burst it and fell out behind; at 15 kN they
   stay in, and a crash at 50 km/h leaves it shut). There is no passenger seat (D-82): its riders
   stand.
+- **The doors are E's** (the owner, on the folding door first worked by the police car's siren
+  key, L: "school bus should use E for the door, always E for all doors"). L does nothing in the
+  bus. On foot, E at the folding door (outside it or on its steps) opens it when it is shut; open,
+  E there takes the wheel when nobody drives, as at a car's door, and shuts it when someone does;
+  E at the emergency door opens it. In the driver's seat, by where you look (D-96's `DOOR_FROM`):
+  ahead, E starts or stops the engine as in every car; right, toward the folding door, E opens or
+  shuts it, the engine on or off, so the driver lets riders in with it running; left with the
+  engine off, E stands you up beside the seat. The handle glows (D-103) at the door when E on foot
+  would work it or take the wheel there, at its edge while the driver looks right, at the left
+  wall while E would stand you up; the pause screen's help says so.
 - **Easy to smash.** Its side windows break at 900 N (a car's at 4.5 kN), its windscreen at 1.8
   kN, its mirrors at 600 N, as the game holds panels; the walls below the windows stand on D-27's
   bend joints about the sill (welded between bends, so they do not creep, as hinges with friction
@@ -8716,17 +8725,17 @@ window; panels coming off and windows breaking at lower forces than a car's.
   page (1,280 by 720, headless Chromium on the RTX 3090, three pages joined): the lot from outside
   with the bus in view, 193 draw calls and 342,894 triangles; from the back of its aisle, 202 and
   350,234; from its driver's seat, 154 and 347,210.
-- **Where it is**: a bay of its own in the car lot's open north half, along the back of the north
-  row (its middle at -15, 7.5: at 5.5 a test's sedan sent at the north row's floodlight from the
-  north started inside it), facing east, its door toward the open ground, lines painted either
-  side of it and a square at its front corner where E brings a fresh one (D-41); the lot's bays are
+- **Where it is**: a bay of its own in the car lot's open north half, along its far side (its
+  middle at -15, 25: at 5.5 a test's sedan sent at the north row's floodlight from the north
+  started inside it, and at 7.5 the footing tests' runs from the open spot at -15, 10 met it),
+  facing east, its door toward the street, lines painted either side of it and a square at its front corner where E brings a fresh one (D-41); the lot's bays are
   too short for it. In a town whose block did not give the lot its north half (seed 7's has a
   parking lot there, whose lines crossed the bay's) there is no room for it and no bus: the south
   row past the jeeps is D-109's small cars'.
 - **For the owner to feel, ideally with the kids in the back**: how hard the footing lets go (a
   hard stop throws riders to the front; a sharp turn slides them to the back; the setting is on the
   lab's page); how slow it is (0 to 60 km/h in about 22 s, flat out about 69 km/h); the folding
-  door on L, and E by the door or the seat; walking about while it turns, the view turning with
+  door on E (from the seat looking right, on foot at it), and E by the door or the seat; walking about while it turns, the view turning with
   it; shooting out of its windows (which breaks them); jumping off it moving; how easily its glass
   goes (every pane at 50 km/h into a wall) and its sides fold.
 - **Made last.** The lot's bus is made at the first step, last of all, after D-110's cars and

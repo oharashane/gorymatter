@@ -1,7 +1,8 @@
 //! The school bus's bay (D-111): the bus is 11.8 m from bumper to bumper, too long for the lot's
 //! bays (6 m apart, 7 m deep) or the truck bay (9 m deep), so it stands in one of its own in the
-//! lot's open north half, 5 m behind the north row's floodlights (a car sent at one from the north
-//! starts clear of it), facing east (+X), its folding door on its right toward the open ground.
+//! lot's open north half, along its far side 5 m in from the block's edge, clear of the open spot
+//! play's tests use (-15, 10, the wand's and the footing's) and of a car sent at the north row's
+//! floodlights from the north, facing east (+X), its folding door on its right toward the street.
 //! Lines painted either side of it as the bays' are, and a square painted at its front corner on
 //! the door's side where E brings a fresh one. A town whose block did not give the lot its north
 //! half (another seed's: a parking lot stood there) has no room for it, and no bus: the south row
@@ -13,7 +14,7 @@ use super::*;
 
 /// Where the bus stands: its middle (the frame's centre, between its axles) and its length from
 /// that middle to its bumpers, m.
-const AT: [f32; 2] = [-15.0, 7.5];
+const AT: [f32; 2] = [-15.0, 25.0];
 const AHEAD: f32 = 4.75;
 const BEHIND: f32 = 7.1;
 /// The bay's width across, m.

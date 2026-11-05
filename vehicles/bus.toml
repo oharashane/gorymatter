@@ -935,7 +935,7 @@ breaks = 30000
 colour = "yellow"
 
 # --- the folding door: two leaves on hinges at the opening's edges, folding in against its
-# ends, opened and shut by the driver (L), their motors holding them; a hard push moves them ---
+# ends, opened and shut by E (by the driver looking right, or on foot at it), their motors holding them ---
 [[panel]]
 id = "door_f"
 at = [-1.19, 0.82, 2.175]

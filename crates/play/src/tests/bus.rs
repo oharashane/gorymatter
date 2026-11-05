@@ -785,9 +785,10 @@ fn a_rider_walks_the_aisle_while_it_moves() {
     assert!(back < 4.0 && front < 8.0, "{back} {front}");
 }
 
-/// The driver gets in by E at the folding door; L shuts it, and a rider walking out is kept in; L
-/// opens it; E with the engine off, looking at the door, gets the driver up, standing in the bus,
-/// who walks out through the door onto the ground.
+/// "School bus should use E for the door, always E for all doors" (D-111): the driver, E with the
+/// engine off looking left, stands up in the bus; E beside the seat, back at the wheel; E looking
+/// right shuts the door, the engine running, and a rider walking out is kept in; E looking right
+/// opens it, and the rider walks out down the steps. On foot, E at the shut door opens it.
 #[test]
 fn the_folding_door_and_the_drivers_seat() {
     let (mut g, slot) = in_the_bus();
@@ -807,10 +808,19 @@ fn the_folding_door_and_the_drivers_seat() {
         matches!(g.players[0].mode, Mode::Drive { .. }),
         "in again by the seat"
     );
-    g.players[0].input.siren += 1;
+    // (the engine running, E looking right at the door)
+    g.vehs[slot].ign.run = ignition::Run::On;
+    let door_e = |g: &mut Game| {
+        g.players[0].input.look = [-1.2, 0.0];
+        g.players[0].input.act += 1;
+        g.step();
+        g.players[0].input.look = [0.0, 0.0];
+    };
+    door_e(&mut g);
     for _ in 0..90 {
         g.step();
     }
+    assert!(g.vehs[slot].ign.running(), "the engine left running");
     let angle = |g: &Game, id: &str| {
         let pb = g.vehs[slot]
             .built
@@ -853,7 +863,7 @@ fn the_folding_door_and_the_drivers_seat() {
         }
     }
     let kept = in_bus(&g, slot, k);
-    g.players[0].input.siren += 1;
+    door_e(&mut g);
     for _ in 0..90 {
         g.step();
     }
@@ -883,6 +893,36 @@ fn the_folding_door_and_the_drivers_seat() {
         "out: {out}, {}",
         floor_y - feet.y
     );
+    // shut again from the seat, then on foot outside it E opens it
+    door_e(&mut g);
+    for _ in 0..90 {
+        g.step();
+    }
+    let shut_again = !g.vehs[slot].doors_open;
+    let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+    let cid = g.players[k].character.unwrap();
+    let outside = (p + r * Vec3::new(-1.9, 0.0, 1.95)).with_y(p.y - 0.69);
+    let _ = g
+        .world
+        .character_mut(cid)
+        .unwrap()
+        .set_position(v3(outside));
+    let _ = g.world.refresh_character_contacts(cid, &QueryFilter::new());
+    g.players[k].input.f = 0.0;
+    g.players[k].input.act += 1;
+    for _ in 0..90 {
+        g.step();
+    }
+    let opened = (angle(&g, "door_f"), angle(&g, "door_b"));
+    println!(
+        "DOOR: shut from the seat again {shut_again}; E on foot outside it: open {opened:.2?} rad, the rider on foot {}",
+        g.players[k].mode == Mode::Walk
+    );
+    assert!(
+        shut_again && opened.0 < -1.2 && opened.1 > 1.2,
+        "{opened:?}"
+    );
+    assert!(g.players[k].mode == Mode::Walk);
 }
 
 /// E at the emergency door from inside lets its latch go and it swings open.

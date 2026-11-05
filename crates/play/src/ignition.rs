@@ -349,6 +349,16 @@ impl Game {
         let Some(car) = self.driving(k) else {
             return;
         };
+        // (the bus's driver looking right, at its folding door, works the door, the engine on or
+        // off, D-111; the owner: "school bus should use E for the door, always E for all doors")
+        if let Car::Jolt(slot) = car
+            && self.vehs[slot].model == "bus"
+            && self.players[k].input.look[0] < -DOOR_FROM
+        {
+            let open = !self.vehs[slot].doors_open;
+            self.bus_doors(slot, open);
+            return;
+        }
         let id = self.players[k].id;
         match self.ign(car).run {
             Run::On | Run::Cranking { .. } => self.switch_off(car, Some(id)),
@@ -359,8 +369,6 @@ impl Game {
                 let look = self.players[k].input.look[0];
                 let out = match car {
                     Car::Jolt(slot) if doorless(&self.vehs[slot].model) => look.abs() > DOOR_FROM,
-                    // (the bus's door is on its driver's right, D-111)
-                    Car::Jolt(slot) if self.vehs[slot].model == "bus" => -look > DOOR_FROM,
                     _ => look > DOOR_FROM,
                 };
                 if out {
@@ -624,9 +632,7 @@ impl Game {
             self.key_press(k);
         }
         let look = self.players[k].input.look;
-        // (the bus's door on its driver's right, D-111)
-        let bus = matches!(car, Car::Jolt(s) if self.vehs[s].model == "bus");
-        self.players[k].input.look = [if bus { -1.2 } else { 1.2 }, 0.0];
+        self.players[k].input.look = [1.2, 0.0];
         self.key_press(k);
         self.players[k].input.look = look;
     }
