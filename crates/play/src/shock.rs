@@ -101,18 +101,26 @@ impl Game {
         self.players.iter().position(|p| p.id == id)
     }
 
-    /// The objects drawn for what `on` is, for the page's skeleton.
+    /// The objects drawn for what `on` is, for the page's skeleton: only the parts still joined
+    /// to it (D-95's addition, the owner: "electrocuting a zombie or spider should just shock the
+    /// connected limbs, not those already disconnected"); a limb cut off or a leg lost lies still.
     fn shock_objs(&self, on: Target) -> Vec<usize> {
         let bodies: Vec<BodyId> = match on {
             Target::Zombie(p) => self
                 .zombie_by_pelvis(p)
-                .map(|z| self.zombies[z].body.parts.clone())
+                .map(|z| {
+                    let b = &self.zombies[z].body;
+                    (0..b.parts.len())
+                        .filter(|&i| !b.spec.parts[i].cut)
+                        .map(|i| b.parts[i])
+                        .collect()
+                })
                 .unwrap_or_default(),
             Target::Spider(i) => self.spiders.get(i).map_or(Vec::new(), |s| {
                 let sp = &s.spider;
                 [sp.torso, sp.abdomen]
                     .into_iter()
-                    .chain(sp.segments.iter().copied())
+                    .chain(sp.segments.iter().copied().filter(|&b| !sp.is_off(b)))
                     .collect()
             }),
             Target::Player(id) => {
@@ -384,8 +392,14 @@ impl Game {
                 // (its brain waits, as it does stunned, D-78)
                 self.zombies[z].stunned = self.zombies[z].stunned.max(self.tick + 2);
                 let state = State::read(&self.world, &self.zombies[z].body);
+                // (only the parts still joined jerk; a cut stub, which touches nothing and is not
+                // drawn, is held where it is)
+                let spec = self.zombies[z].body.spec.clone();
                 let want: Vec<Quat> = (0..h::PART_COUNT)
                     .map(|i| {
+                        if spec.parts[i].cut {
+                            return state.rot[i];
+                        }
                         let hsh = mix(jerk, (z * 31 + i) as u64);
                         let a = if hsh & 1 == 0 { JERK } else { -JERK };
                         Quat::from_axis_angle(way(hsh >> 1), a) * state.rot[i]

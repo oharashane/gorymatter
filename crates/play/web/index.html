@@ -1858,23 +1858,29 @@ function shotgunShotInto(out, t, k) {
   noise(out, t + 0.35, 1.1, 'bandpass', 480, 1, 0.18 * k, 150);
 }
 // A pump (D-70: "i'm really aiming for the original doom game pump action and load cartridge
-// click"; made here, in that spirit): a heavy two-part shuck in time with the forend, each stroke
-// a slide and then a hard metal stop. Back (the stop at 0.21 s: a low chunk and a clank), then
-// forward (the stop at 0.47 s: a brighter clack, harder), the hull landing after. Louder since
-// the owner said "the shotgun pump action needs a louder kerchunk": every part `PUMP_GAIN` times
-// what it was, and a heavy low thump in the gun's body at each stop (the "ker", then the "chunk").
-const PUMP_GAIN = 1.8;
+// click"; made here, in that spirit): a heavy two-stroke kerchunk in time with the forend. Back:
+// the wooden forend's slide and its stop at 0.21 s, a chunk in the gun's body; forward: the slide
+// and the slam home at 0.47 s, heavier; the hull landing after. Mostly low-mid body, 80 to 500 Hz
+// (D-91's addition, the owner: "the shotgun pump sounds more like a tingy clink than a hefty
+// kerchunk"): the bright clanks and the high noise of D-70's pump are gone, its loudness kept
+// (`PUMP_GAIN` over the whole).
+const PUMP_GAIN = 0.75;
 function pumpInto(out, t, hull) {
   const k = PUMP_GAIN;
-  noise(out, t + 0.03, 0.17, 'bandpass', 900, 1.2, 0.18 * k, 500);
-  noise(out, t + 0.21, 0.07, 'bandpass', 700, 1.5, 1.0 * k); noise(out, t + 0.212, 0.03, 'bandpass', 2300, 3, 0.75 * k);
-  tone(out, t + 0.21, 0.1, 'square', 160, 85, 0.2 * k); tone(out, t + 0.21, 0.12, 'sine', 120, 60, 0.45 * k); clank(out, t + 0.215, 0.45 * k, 950);
-  tone(out, t + 0.21, 0.16, 'sine', 95, 45, 0.9); noise(out, t + 0.21, 0.09, 'lowpass', 600, 0.8, 0.8);
-  noise(out, t + 0.3, 0.15, 'bandpass', 1200, 1.2, 0.16 * k, 1900);
-  noise(out, t + 0.47, 0.06, 'bandpass', 1500, 2, 1.1 * k); noise(out, t + 0.472, 0.025, 'bandpass', 3400, 4, 0.85 * k);
-  tone(out, t + 0.47, 0.08, 'square', 230, 120, 0.22 * k); tone(out, t + 0.47, 0.14, 'sine', 115, 55, 0.5 * k); clank(out, t + 0.475, 0.55 * k, 1350);
-  tone(out, t + 0.47, 0.2, 'sine', 85, 40, 1.1); noise(out, t + 0.47, 0.1, 'lowpass', 700, 0.8, 0.9);
-  if (hull) { tone(out, t + 0.8, 0.06, 'triangle', 700, 420, 0.08); noise(out, t + 0.8, 0.05, 'bandpass', 900, 2, 0.14); }
+  // back: the slide, then the stop
+  noise(out, t + 0.03, 0.17, 'bandpass', 300, 1.0, 0.3 * k, 200);
+  tone(out, t + 0.21, 0.18, 'sine', 115, 48, 1.15 * k);
+  tone(out, t + 0.21, 0.08, 'triangle', 240, 130, 0.28 * k);
+  noise(out, t + 0.21, 0.08, 'lowpass', 460, 0.9, 1.4 * k);
+  noise(out, t + 0.212, 0.05, 'bandpass', 360, 1.3, 1.0 * k);
+  // forward: the slide, then slammed home
+  noise(out, t + 0.3, 0.15, 'bandpass', 360, 1.0, 0.28 * k, 250);
+  tone(out, t + 0.47, 0.22, 'sine', 100, 40, 1.45 * k);
+  tone(out, t + 0.47, 0.09, 'triangle', 210, 110, 0.32 * k);
+  noise(out, t + 0.47, 0.1, 'lowpass', 500, 0.9, 1.6 * k);
+  noise(out, t + 0.472, 0.05, 'bandpass', 400, 1.3, 1.15 * k);
+  // the hull landing: a dull tap
+  if (hull) { tone(out, t + 0.8, 0.06, 'triangle', 420, 260, 0.06); noise(out, t + 0.8, 0.05, 'bandpass', 500, 2, 0.1); }
 }
 // a shell starting into the tube: the thumb on it
 function loadInto(out, t) { noise(out, t, 0.12, 'bandpass', 1400, 1.5, 0.08, 800); }
@@ -1937,11 +1943,12 @@ function play(kind, e) {
   SOUNDS[kind](panAt(e.at), ac.currentTime + 0.01, e);
 }
 // each wand's hum while it is only held (D-95): its two tones, Hz, shape, loudness. The sword
-// higher and brighter, the gravity wand lower and softer, both fainter than the one hum they
+// low-mid and soft (it was a triangle at 392 Hz, "a bit on the annoying side"), the gravity wand
+// lower, both fainter than the one hum they
 // shared (`IDLE_HUM_WAS`, 110 and 166 Hz sines at 0.05 and 0.03); the connector and the
 // contraption between
 const IDLE_HUM = {
-  2: [[392, 'triangle', 0.016], [588, 'sine', 0.005]],
+  2: [[208, 'sine', 0.012], [312, 'sine', 0.003]],
   1: [[73, 'sine', 0.022], [110, 'sine', 0.009]],
   0: [[147, 'sine', 0.018], [220, 'sine', 0.008]],
 };
@@ -5493,6 +5500,7 @@ function showErase(m, at, sec, now) {
 // electrocutes, seen through it, flickering while the current runs and once as it dies
 const shocked = new Map(), bones = new Map();
 const BONE_MAT = new T.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false });
+const SOCKET_MAT = new T.MeshBasicMaterial({ color: 0x0c1014, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false });
 function boneFor(id) {
   if (bones.has(id)) return bones.get(id);
   const o = objs.get(id), m = o && o.group.children.find((c) => c.isMesh);
@@ -5501,6 +5509,25 @@ function boneFor(id) {
   const bb = m.geometry.boundingBox, size = bb.getSize(new T.Vector3()), mid = bb.getCenter(new T.Vector3());
   const ax = size.x > size.y && size.x > size.z ? 'x' : size.z > size.y ? 'z' : 'y', len = Math.max(0.08, size[ax] * 0.78);
   const g = new T.Group();
+  // the head a cartoon skull (D-95's addition, the owner: "the electrocution effect just needs a
+  // skull for the head"): a cranium, dark eye sockets and nose, a jaw with a line of teeth,
+  // facing the head's front (+z, as every body is cut)
+  if (o.mats.some((q) => q.c && q.c.part === 'head')) {
+    const r = Math.max(0.06, Math.min(size.x, size.y, size.z) * 0.45);
+    const skull = new T.Group();
+    const cran = new T.Mesh(new T.SphereGeometry(r, 14, 10), BONE_MAT); cran.scale.set(1, 1.05, 1.12); cran.position.y = r * 0.18;
+    const jaw = new T.Mesh(new T.BoxGeometry(r * 1.1, r * 0.42, r * 0.85), BONE_MAT); jaw.position.set(0, -r * 0.72, r * 0.28);
+    const eye = new T.SphereGeometry(r * 0.27, 10, 8);
+    const eyeL = new T.Mesh(eye, SOCKET_MAT), eyeR = new T.Mesh(eye, SOCKET_MAT);
+    eyeL.position.set(-r * 0.38, r * 0.16, r * 0.95); eyeR.position.set(r * 0.38, r * 0.16, r * 0.95);
+    const nose = new T.Mesh(new T.ConeGeometry(r * 0.13, r * 0.26, 3), SOCKET_MAT); nose.position.set(0, -r * 0.17, r * 1.06); nose.rotation.x = Math.PI;
+    const teeth = new T.Mesh(new T.BoxGeometry(r * 0.9, r * 0.05, r * 0.06), SOCKET_MAT); teeth.position.set(0, -r * 0.6, r * 0.72);
+    for (const m of [cran, jaw]) m.renderOrder = 6;
+    for (const m of [eyeL, eyeR, nose, teeth]) m.renderOrder = 7;
+    skull.add(cran, jaw, eyeL, eyeR, nose, teeth); skull.position.copy(mid);
+    g.add(skull); g.userData = { m }; g.visible = false; scene.add(g); bones.set(id, g);
+    return g;
+  }
   const shaft = new T.Mesh(new T.CylinderGeometry(0.022, 0.022, len, 6), BONE_MAT);
   const k1 = new T.Mesh(new T.SphereGeometry(0.04, 8, 6), BONE_MAT), k2 = k1.clone();
   k1.position.y = len / 2; k2.position.y = -len / 2;
@@ -6356,7 +6383,8 @@ connect();
 requestAnimationFrame(frame);
 window.__carried = () => carried;
 // (the tests: a sound made offline, its envelope: the level each 5 ms, and its peaks, D-70)
-window.__envelope = async (name, secs, arg) => {
+window.__envelope = async (name, secs, arg, opts) => {
+  const want = opts || (arg && typeof arg === 'object' ? arg : {});
   const SR = 48000, off = new OfflineAudioContext(1, Math.ceil(SR * secs), SR);
   const nb = off.createBuffer(1, SR * 2, SR), d = nb.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -6371,7 +6399,7 @@ window.__envelope = async (name, secs, arg) => {
   const loud = rms.map((v, i) => [i * 5, v]).filter((q) => q[1] > top * 0.01);
   // (its strongest tone between 30 and 1,200 Hz, over its loudest half second, D-95)
   let main = null;
-  if (arg && arg.tone) {
+  if (want.tone) {
     const at = Math.max(0, rms.indexOf(top) * win - SR * 0.25), n = Math.min(SR / 2, x.length - at);
     let best = 0;
     for (let f = 30; f <= 1200; f += 1) {
@@ -6381,7 +6409,29 @@ window.__envelope = async (name, secs, arg) => {
       if (m > best) { best = m; main = f; }
     }
   }
-  return { peaks: peaks.map(([t, v]) => [t - 20, Math.round(v * 100) / 100]), from: loud.length ? loud[0][0] - 20 : null, to: loud.length ? loud[loud.length - 1][0] - 20 : null, top: Math.round(top * 1000) / 1000, main };
+  // (its energy's share under 500 Hz and over 1.5 kHz, by a power spectrum of the whole, D-91's
+  // addition)
+  let bands = null;
+  if (want.bands) {
+    let n = 1; while (n < x.length) n *= 2;
+    const re = new Float64Array(n), im = new Float64Array(n); re.set(x);
+    for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; } }
+    for (let len = 2; len <= n; len *= 2) {
+      const a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a);
+      for (let i = 0; i < n; i += len) {
+        let cr = 1, ci = 0;
+        for (let j = 0; j < len / 2; j++) {
+          const ur = re[i + j], ui = im[i + j], vr = re[i + j + len / 2] * cr - im[i + j + len / 2] * ci, vi = re[i + j + len / 2] * ci + im[i + j + len / 2] * cr;
+          re[i + j] = ur + vr; im[i + j] = ui + vi; re[i + j + len / 2] = ur - vr; im[i + j + len / 2] = ui - vi;
+          const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+        }
+      }
+    }
+    let lo = 0, hi = 0, all = 0;
+    for (let k = 1; k < n / 2; k++) { const f = k * SR / n, p = re[k] * re[k] + im[k] * im[k]; all += p; if (f < 500) lo += p; else if (f > 1500) hi += p; }
+    bands = { under500: Math.round(lo / all * 1000) / 1000, over1500: Math.round(hi / all * 1000) / 1000 };
+  }
+  return { peaks: peaks.map(([t, v]) => [t - 20, Math.round(v * 100) / 100]), from: loud.length ? loud[0][0] - 20 : null, to: loud.length ? loud[loud.length - 1][0] - 20 : null, top: Math.round(top * 1000) / 1000, main, bands };
 };
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
