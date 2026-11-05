@@ -293,9 +293,12 @@ function emitStatic(W, grid) {
         face([c[0] + f[0][0], c[1] + f[0][1], c[2] + f[0][2]], f[1], f[2], f[3], p.s, p.cell);
       });
     } else if (p.k === 'rbox') {
-      boxFaces(p.h[0], p.h[1], p.h[2]).forEach((f) => {
+      // (drawn `skin` proud of where it collides, on its sides, over its top and under its
+      // bottom: every other piece of the highway's barrier and walls, D-94)
+      const sk = p.skin || [0, 0, 0], up = rot([0, (sk[1] - sk[2]) / 2, 0], p.q);
+      boxFaces(p.h[0], p.h[1] + (sk[1] + sk[2]) / 2, p.h[2] + sk[0]).forEach((f) => {
         const o = rot(f[0], p.q);
-        face([p.c[0] + o[0], p.c[1] + o[1], p.c[2] + o[2]], rot(f[1], p.q), rot(f[2], p.q), rot(f[3], p.q), p.s, 3);
+        face([p.c[0] + up[0] + o[0], p.c[1] + up[1] + o[1], p.c[2] + up[2] + o[2]], rot(f[1], p.q), rot(f[2], p.q), rot(f[3], p.q), p.s, 3);
       });
     } else if (p.k === 'quad') {
       face(p.p0, p.u, p.v, p.n, p.s, p.cell);
@@ -337,6 +340,8 @@ function emitStatic(W, grid) {
           const sl = Math.atan2(p.r, p.h), n = [Math.cos(am) * Math.cos(sl), Math.sin(sl), Math.sin(am) * Math.cos(sl)];
           tri(b1, b0, apex, n, p.s);
         }
+        // the underside of one standing on nothing, looking down (D-94)
+        if (p.bottom || p.base) tri([p.x, p.y, p.z], pt(a0, p.r, p.y), pt(a1, p.r, p.y), [0, -1, 0], p.s);
       }
     }
   }
@@ -438,7 +443,7 @@ const ambient = new T.AmbientLight(0xffffff, 0);
 scene.add(ambient);
 const U = { time: { value: 0 }, ch: { value: new Array(NCH).fill(1) } };
 
-const litMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+const litMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.FrontSide });
 litMat.onBeforeCompile = (sh) => {
   sh.uniforms.uCh = U.ch;
   const attrs = Array.from({ length: NCH }, (_, k) => `attribute vec3 b${k};`).join('\n');

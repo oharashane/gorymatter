@@ -5881,6 +5881,113 @@ zombie or a thing set on its left wheels' line (the motorbike's own) or across i
   flings its pieces on ahead along the car's way, under it; standing zombies a car knocks down
   and stops short of are left alive (by the rule: no tyre on them).
 
+## D-94 — The town drawn one-sided: no two faces in one place, an underside on whatever stands on nothing (2026-11-04)
+
+The owner, from playing: "there are some visual artificats on the roof of bldgs, and the
+underside of the arch in the entry to the hospital, like two panels are in the same place? not
+sure."
+
+- **What they were.** Two faces in one plane fight for the same pixels, and the fight shows as
+  blotches that crawl as the view moves. On the roofs: each low shop row's trim, the band round
+  its top, was a box over the whole roof with its top level with the roof's, so the whole roof
+  was trim and facade at once, two colours (seed 1987: 12 rows, 8,824.2 m² of roof; seed 7: 10,
+  5,235.7 m²). Under the hospital's canopy: the slab met its fascia face to face, boxes had no
+  bottoms, and the page drew the town from both sides (`DoubleSide`), so from under it you saw
+  the inside of the slab's top and, in one plane, the fascia's face and the slab's end.
+- **The check** (play's `city::surfaces`, the test `no_two_faces_of_the_town_in_one_place`):
+  every face the page draws of the town, as `emitStatic` builds them (boxes, turned boxes, quads,
+  cylinders, cones, surfaces, the kerbs' corners), with the glow and the signs; every pair of
+  parallel faces within 9 mm of one plane that overlap where a camera can see them (a point just
+  in front of the overlap not inside a closed solid), for the nine seeds the tests build (1987,
+  7, 1, 2, 3, 42, 777, 2024, 2026). It fails on two faces facing the same way (they fight
+  whichever sides are drawn), a glowing face or a sign on a face, a face that can be seen from
+  behind (drawn one-sided, it would not be there), a box inside out, a quad wound against the
+  normal it is lit by, and a town material drawn from both sides. Faces facing each other fight
+  only drawn from both sides; one-sided, the page never draws both. A centimetre apart is the
+  least: the depth buffer's step (24 bits, the camera's near plane at 0.25 m) grows with the
+  square of the distance, and at 4 mm a line fought its floor from a few tens of metres.
+- **Before and after**, the same check on the town as it was (its generator as at b5f6f2e) and
+  as it is:
+
+  | seed 1987 | before | after |
+  |---|---|---|
+  | facing the same way, in one plane (under 0.5 mm) and seen | 1,840 | 0 |
+  | the same within 9 mm | 1,998 | 0 |
+  | facing each other in one plane and seen (fought drawn both sides) | 444 | 4 |
+  | glow or a sign on a face, within 9 mm | 56 | 0 |
+  | faces seen from behind (one-sided, gone) | 2,253 | 0 |
+  | boxes inside out | 2 | 0 |
+  | quads wound backwards | 256 | 0 |
+
+  The other eight seeds before: 1,829 to 1,838 the same way, 387 to 422 facing each other, 2,115
+  to 2,265 seen from behind, 256 to 334 quads backwards; after, 0 each, and 4 facing each other:
+  the sheds' gables, drawn from both sides on purpose. The biggest before (seed 1987): the shop
+  roofs; the warehouse's deck, 21 pairs, 979.8 m²; the creek's water, 61 pairs, 334.5 m²; the
+  highway's barrier, sound wall and cap, 1,164 pairs, 261.4 m², where piece overlaps piece;
+  walls overlapping at corners in the hospital, the auto shop and the burger place; fence posts
+  two to a corner; rack beams flush with their posts; lane dashes running over crosswalks.
+- **What changed.**
+  - Whatever stands on nothing draws its underside: every box, cylinder and cone whose bottom
+    is not on the ground or wholly on one top under it (`close_undersides`, after the town is
+    made). The canopy, awnings, signs, the trim bands' rims, ceilings, the water tanks (and the
+    cone over each, wider than the tank) and the stacked tyres.
+  - The page draws the town one-sided (`FrontSide`), and draws those undersides (a cylinder's
+    `bottom`, a cone's `base`).
+  - Faces apart, at the source: the shops' trim 2 cm under the roof; the canopy's slab 15 cm
+    into the fascia and a centimetre short of its ends; walls along one way between those along
+    the other (the hospital, the auto shop, the burger place, the warehouse's parapet), and a
+    collapsed lot's second wall from the first's back; a hole cut at its wall's heights (over
+    the warehouse's doors the cladding stood down into the concrete); door frames to the head's
+    foot, glass to the frame's; corner posts, the range's posts and the gong frames' a
+    centimetre inside or over what they meet; rack beams and the warehouse's door frames a
+    centimetre and 2 cm off the faces they lay on; the long walls' columns up to the trusses'
+    chords; the warehouse's skylight rows in order (one strip of its deck stood inside out and
+    the south row of skylights lay under the deck: they show now); tall ruins' back walls never
+    under the cut (inside out before); the creek's water pieces every other one 2 cm higher; the
+    highway's barrier and wall pieces every other one drawn a centimetre proud (`skin`, drawn
+    only: what collides is as it was); the range's back berm 0.3 m wider each side than the side
+    berms it meets; lane dashes short of the crosswalks; a parking line drawn once between two
+    bays; bay and lane stripes not over each other; lit windows on one face each a centimetre
+    further out; a signboard's neon a centimetre under its top; the mech's thighs a centimetre
+    forward; lines on floors a centimetre up (4 and 5 mm before); a glow or a sign a centimetre
+    off its face.
+  - Quads wound to face the way they are lit (the hospital's side windows, the creek's water,
+    the containers' ribs and doors; a shed's east gable faced in).
+- **The pictures** (headless Chromium on the RTX 3090, ANGLE on OpenGL, 1280×720, servers of
+  b5f6f2e and of this; time stopped and each view drawn twice with the camera moved 4 mm,
+  pixels changing by more than 24 of 255 away from edges): the shop roofs 77, 7,849 and 4,065
+  before, 0, 0 and 0 after; under the canopy 11,349 and 19,778 before, 27 and 0 after (close up,
+  the lamps' glow hidden, 9,215 and 35); in the warehouse 1,303 and 0; under an awning 3,999 and
+  0; the hospital's lobby 195 and 0. In the page, 273,570 triangles before, 836 of them wound
+  against their normal; 293,492 after (19,922 more, the undersides), none.
+- **What it costs** (the same browser, 1920×1080 at two pixels a point, 3840×2160 drawn): the
+  town's mesh alone, drawn 40 times a go with a timer query round each, median of 8 goes after
+  warming up, two runs: from the street 0.498 ms before, 0.453 after; from a roof 0.798 and
+  0.782, 0.660 and 0.662; under the canopy 0.538 and 0.537, 0.513 and 0.484; over a shop's roof
+  0.624 and 0.623, 0.625 and 0.613; from the highway 0.362 and 0.361, 0.381 and 0.381; the whole
+  town from above (three runs) 0.391 to 0.392, 0.404 to 0.406. One-sided against both sides on
+  the new mesh: from the street 0.530 against 0.453, a roof 0.800 against 0.660, the canopy
+  0.706 against 0.513, the highway 0.386 against 0.381. The whole frame's GPU time (2.9 to 7.6
+  ms) and its wall time (13.6 to 46.4 ms, the machine's load 37 to 41) moved within their noise.
+  Nothing says what a kids' iMac's GPU will make of it; the undersides add vertices, culling
+  takes away pixels.
+- **The town's print** (`the_town_is_as_it_was`) holds the drawn surfaces, so it changed: seed
+  1987 0x8985_05c7_65ba_90a3, seed 7 0xcde9_a53a_c8a8_9558; the town's numbers end where they
+  did and everything placed is where it was. No solid was added or taken away, so every body is
+  made in the order it was; some moved by a centimetre or two, and the warehouse's deck and a
+  tall ruin's wall are now the solids they were drawn as.
+- **Tests**: play's `no_two_faces_of_the_town_in_one_place` (above; `surfaces_report`, ignored,
+  lists every kind with examples) and `the_town_is_as_it_was`; play's 280 passed, 65 ignored,
+  none failed; the wiki's 6 passed, 0 problems.
+- **For the owner to judge**: the canopy's underside is darker: it shows its own light now (its
+  two lamps shine down), where before you saw, through it, the light on its top; the shops',
+  the lobby's and the auto shop's ceilings likewise; the shop roofs, their trim a rim 2 cm under
+  the edge; the warehouse's second row of skylights; the highway's walls, a centimetre's step
+  where every piece meets the next.
+- **Not yet**: a lamp's glow (a sprite, tested at its middle's depth) pops in and out where its
+  middle sits at a wall's face, as before; the range's paper faces and boards, which the page
+  draws itself, are not in the check.
+
 ## D-99 — The mouse's side buttons do nothing; a back lands in the game (2026-11-04)
 
 The owner: "we need to disable the mouse3 mouse4 clicks (i think browser forward and back) , they

@@ -14,6 +14,7 @@ mod hospital;
 mod lot;
 mod places;
 mod range;
+mod surfaces;
 mod trucks;
 pub use charger::Charger;
 #[cfg_attr(not(test), allow(unused_imports))]
@@ -190,6 +191,10 @@ fn upright(a: Vec3, b: Vec3) -> (Vec3, Quat, Vec3) {
     (x, Quat::from_mat3(&glam::Mat3::from_cols(x, up, z)), up)
 }
 
+fn is_zero(v: &[f32; 3]) -> bool {
+    *v == [0.0; 3]
+}
+
 /// The sidewalk's height above the road, and the width of the slope its edge is.
 pub const KERB_HEIGHT: f32 = 0.15;
 pub const KERB_SLOPE: f32 = 0.4;
@@ -209,6 +214,11 @@ pub enum Part {
         h: [f32; 3],
         q: [f32; 4],
         s: String,
+        /// Drawn this much proud of where it collides: on its two sides (its own ±z), over its
+        /// top, under its bottom. Every other piece of the highway's barrier and walls is, so
+        /// where two pieces overlap one face shows (D-94).
+        #[serde(skip_serializing_if = "is_zero")]
+        skin: [f32; 3],
     },
     Quad {
         p0: [f32; 3],
@@ -227,6 +237,9 @@ pub enum Part {
         sides: u32,
         s: String,
         cap: bool,
+        /// Its bottom drawn: it stands on nothing that covers it (D-94).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        bottom: bool,
     },
     Cone {
         x: f32,
@@ -236,6 +249,9 @@ pub enum Part {
         h: f32,
         sides: u32,
         s: String,
+        /// Its base drawn: it stands on nothing that covers it (D-94).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        base: bool,
     },
     /// A surface of triangles (`t`, indices into `v`), drawn `lift` m above where it collides
     /// (the banked highway's corners, which come down to the ground).
@@ -426,6 +442,10 @@ pub struct City {
     pub hospital: Option<Hospital>,
     #[serde(skip)]
     pub hospital_parts: usize,
+    /// The glowing boxes (`e_box`), each closed: what is inside one is not seen (the town's
+    /// surfaces test, D-94).
+    #[serde(skip)]
+    pub glow_boxes: Vec<[f32; 6]>,
 }
 
 /// The pieces of the city one prop added: its parts, each channel's emissive triangles and
@@ -840,6 +860,7 @@ impl Gen {
             h,
             q: [q.x, q.y, q.z, q.w],
             s: s.into(),
+            skin: [0.0; 3],
         });
     }
     fn flat(&mut self, x0: f32, z0: f32, x1: f32, z1: f32, y: f32, s: &str, cell: f32) {
@@ -848,6 +869,25 @@ impl Gen {
             u: [0.0, 0.0, z1 - z0],
             v: [x1 - x0, 0.0, 0.0],
             n: [0.0, 1.0, 0.0],
+            s: s.into(),
+            cell,
+        });
+    }
+    /// A quad facing `n`: its corners taken in the order that faces it, for the page draws
+    /// the town one-sided (D-94).
+    #[allow(clippy::too_many_arguments)]
+    fn facing(&mut self, p0: [f32; 3], u: [f32; 3], v: [f32; 3], n: [f32; 3], s: &str, cell: f32) {
+        let (a, b) = (Vec3::from(u), Vec3::from(v));
+        let (u, v) = if a.cross(b).dot(Vec3::from(n)) < 0.0 {
+            (v, u)
+        } else {
+            (u, v)
+        };
+        self.c.parts.push(Part::Quad {
+            p0,
+            u,
+            v,
+            n,
             s: s.into(),
             cell,
         });
@@ -932,25 +972,43 @@ impl Gen {
     /// A box along `a`-`b` (points with heights: on a banked corner's raised edge, or rising
     /// with it), `width` m across, from `y0` to `y1` above them, its ends `over` m past the
     /// piece's; upright, pitched as the piece is.
+    ///
+    /// Pieces in a line overlap by their `over`s, and where they do their faces lie in one
+    /// plane: every other piece is drawn proud (`skin`: on its sides, over its top, under its
+    /// bottom), so one face shows there (D-94); what collides is as it was.
     #[allow(clippy::too_many_arguments)]
-    fn along3(&mut self, a: Vec3, b: Vec3, width: f32, y0: f32, y1: f32, over: f32, s: &str) {
-        let (x, q, up) = upright(a, b);
+    fn along3(
+        &mut self,
+        a: Vec3,
+        b: Vec3,
+        width: f32,
+        y0: f32,
+        y1: f32,
+        over: f32,
+        s: &str,
+        skin: [f32; 3],
+    ) {
+        let (_, q, up) = upright(a, b);
         let mid = (a + b) / 2.0 + up * ((y0 + y1) / 2.0);
-        let _ = x;
         self.rbox(
             mid,
             [(b - a).length() / 2.0 + over, (y1 - y0) / 2.0, width / 2.0],
             q,
             s,
         );
+        if let Some(Part::Rbox { skin: k, .. }) = self.c.parts.last_mut() {
+            *k = skin;
+        }
     }
     /// A painted line `w` m wide on the road along a piece `a`-`b` (on the ground), lying on
     /// the road as it is there, banked or level.
     fn line(&mut self, a: Vec3, b: Vec3, w: f32, s: &str) {
         let u = b - a;
         let v = Vec3::new(u.z, 0.0, -u.x).normalize_or_zero() * w;
-        // (a banked stretch is drawn a little above where it collides: the paint above that)
-        let lift = if bank_at((a + b) / 2.0, self.c.bank) > 0.0 {
+        // (a banked stretch is drawn a little above where it collides: the paint above that,
+        // on any piece reaching it, D-94: by its middle, a piece ending just on it lay 5 mm
+        // over it)
+        let lift = if bank_at(a, self.c.bank) > 0.0 || bank_at(b, self.c.bank) > 0.0 {
             0.055
         } else {
             0.03
@@ -1347,6 +1405,8 @@ impl Gen {
                 "asphalt",
                 3.0,
             );
+            // (from past the town's last crosswalk, which the first dash ran over, D-94)
+            v += 2.7;
             while v + 3.0 < reach - 2.0 {
                 mark(self, v, v + 3.0, 0.08, "paint");
                 v += 6.0;
@@ -1398,14 +1458,30 @@ impl Gen {
         // the barrier on the outer edge, standing on it (raised round the corners): a plain
         // wall, its road side straight up
         let raised = |p: Vec3, c: &City| p + Vec3::Y * c.road_y(p);
-        for (a, b) in ring_pieces(&self.c, HW_WIDTH + foot / 2.0, 3.5) {
+        for (i, (a, b)) in ring_pieces(&self.c, HW_WIDTH + foot / 2.0, 3.5)
+            .into_iter()
+            .enumerate()
+        {
             let (a, b) = (raised(a, &self.c), raised(b, &self.c));
-            self.along3(a, b, foot, -0.2, HW_BARRIER.1, 0.04, "concrete");
+            // (every other piece a centimetre proud on its sides and its top)
+            let skin = if i % 2 == 1 {
+                [0.01, 0.01, 0.0]
+            } else {
+                [0.0; 3]
+            };
+            self.along3(a, b, foot, -0.2, HW_BARRIER.1, 0.04, "concrete", skin);
         }
         // the sound wall beyond it, capped, on posts; and the fence above it
-        for (a, b) in ring_pieces(&self.c, wall_d, 4.0) {
+        for (i, (a, b)) in ring_pieces(&self.c, wall_d, 4.0).into_iter().enumerate() {
             let (a, b) = (raised(a, &self.c), raised(b, &self.c));
-            self.along3(a, b, 0.4, 0.0, HW_WALL_HEIGHT, 0.06, "concrete");
+            // (every other wall a centimetre proud on its sides, and the cap on each of the
+            // others proud all round: so the wall's ends and the cap's never share a place)
+            let (wall, cap) = if i % 2 == 1 {
+                ([0.01, 0.0, 0.0], [0.0; 3])
+            } else {
+                ([0.0; 3], [0.01; 3])
+            };
+            self.along3(a, b, 0.4, 0.0, HW_WALL_HEIGHT, 0.06, "concrete", wall);
             self.along3(
                 a,
                 b,
@@ -1414,6 +1490,7 @@ impl Gen {
                 HW_WALL_HEIGHT + 0.15,
                 0.06,
                 "concrete",
+                cap,
             );
             let (_, q, up) = upright(a, b);
             let mid = (a + b) / 2.0 + up * ((HW_WALL_HEIGHT + HW_FENCE) / 2.0);
@@ -1503,6 +1580,7 @@ impl Gen {
             sides,
             s: s.into(),
             cap,
+            bottom: false,
         });
     }
     #[allow(clippy::too_many_arguments)]
@@ -1515,6 +1593,7 @@ impl Gen {
             h,
             sides,
             s: s.into(),
+            base: false,
         });
     }
 
@@ -1589,6 +1668,7 @@ impl Gen {
     fn e_box(&mut self, ch: u8, x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, color: &str) {
         let (cx, cy, cz) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0);
         let (hx, hy, hz) = ((x1 - x0) / 2.0, (y1 - y0) / 2.0, (z1 - z0) / 2.0);
+        self.c.glow_boxes.push([x0, y0, z0, x1, y1, z1]);
         self.e_quad(ch, [cx + hx, cy, cz], [0.0, 0.0, hz], [0.0, hy, 0.0], color);
         self.e_quad(ch, [cx - hx, cy, cz], [0.0, 0.0, hz], [0.0, hy, 0.0], color);
         self.e_quad(ch, [cx, cy, cz + hz], [hx, 0.0, 0.0], [0.0, hy, 0.0], color);
@@ -1935,7 +2015,8 @@ impl Gen {
         for side in [1.15, -1.15] {
             self.rbox(w([0.35, 0.25, side]), [0.95, 0.25, 0.5], q, "mech");
             self.rbox(w([0.0, 1.3, side]), [0.36, 0.8, 0.36], q, "mech");
-            self.rbox(w([0.12, 2.75, side]), [0.48, 0.7, 0.46], q, "mech");
+            // (a centimetre forward: at 0.12 its faces lay on the shin's and the hips', D-94)
+            self.rbox(w([0.13, 2.75, side]), [0.48, 0.7, 0.46], q, "mech");
             self.rbox(w([0.7, 4.35, side * 1.7]), [1.7, 0.24, 0.24], q, "metal");
             self.rbox(w([-0.25, 5.55, side * 1.05]), [0.6, 0.34, 0.4], q, "mech");
         }
@@ -1995,7 +2076,9 @@ impl Gen {
             } else {
                 ("#d6ffe6", STEADY, 0.7)
             };
-            self.fe_quad(ch, f, a, y, 0.05, 0.6, 0.7, color);
+            // (each a centimetre further out than the one before on this face: two can fall
+            // on one place, and two colours there fought, D-94)
+            self.fe_quad(ch, f, a, y, 0.05 + 0.01 * k as f32, 0.6, 0.7, color);
             let p = at(f, a, 0.7);
             self.light(
                 p[0],
@@ -2080,7 +2163,10 @@ impl Gen {
             let (a0, a1) = (x0 + k as f32 * w, x0 + (k + 1) as f32 * w);
             if self.chance(0.5) {
                 self.solid(a0, cut, z0, a1, h, z0 + 0.6, s, false);
-                self.solid(a0, cut, z1 - 0.6, a1, h * 0.92, z1, s, false);
+                // (never under the cut: on a tall tower 92% of the front's height was, and
+                // the wall stood inside out, D-94)
+                let back = (h * 0.92).max(cut + 0.5 * (h - cut));
+                self.solid(a0, cut, z1 - 0.6, a1, back, z1, s, false);
             } else {
                 self.solid(a0, cut, z0, a1, h, z1, s, false);
             }
@@ -2264,13 +2350,14 @@ impl Gen {
                 if st != "dead" {
                     let ch = if st == "buzz" { BUZZ } else { STEADY };
                     for (ox, oz) in [(0.36, 0.0), (-0.36, 0.0), (0.0, 0.36), (0.0, -0.36)] {
+                        // (their tops a centimetre under the board's, which they cut into)
                         self.e_box(
                             ch,
                             p[0] + ox - 0.04,
                             3.4,
                             p[1] + oz - 0.04,
                             p[0] + ox + 0.04,
-                            1.2 + hgt,
+                            1.19 + hgt,
                             p[1] + oz + 0.04,
                             color,
                         );
@@ -2303,12 +2390,14 @@ impl Gen {
         if !self.insides {
             self.solid(x0, 0.15, z0, x1, hh, z1, &format!("facade{fi}"), true);
         }
+        // (its top 2 cm under the roof's, which it is round: level with it, the two fought for
+        // the whole roof, D-94)
         self.bx(
             x0 - 0.12,
             hh - 0.4,
             z0 - 0.12,
             x1 + 0.12,
-            hh,
+            hh - 0.02,
             z1 + 0.12,
             &format!("trim{fi}"),
             3.0,
@@ -2345,7 +2434,14 @@ impl Gen {
                 ];
                 self.rbox(Vec3::new(c[0], 3.35, c[1]), half, q, awn);
             }
-            self.fbox(&f, mid - 2.6, mid + 2.6, 0.0, 0.26, 3.85, 5.15, "signboard");
+            // (its top a centimetre under the trim's where the two come within one: the
+            // two tops fought, D-94)
+            let top = if (hh - 0.02 - 5.15).abs() < 0.01 {
+                hh - 0.03
+            } else {
+                5.15
+            };
+            self.fbox(&f, mid - 2.6, mid + 2.6, 0.0, 0.26, 3.85, top, "signboard");
             let r = self.rnd();
             let color = self.pick(&NEON);
             let state = if r < 0.55 {
@@ -2510,7 +2606,8 @@ impl Gen {
         let a = self.rf(5.0, 9.0);
         self.solid(x0, 0.15, z0, x0 + a, h, z0 + 0.7, &s, false);
         let (hb, b) = (self.rf(0.6, 1.0), self.rf(5.0, 9.0));
-        self.solid(x0, 0.15, z0, x0 + 0.7, h * hb, z0 + b, &s, false);
+        // (from the first wall's back: both over the corner, their faces fought there, D-94)
+        self.solid(x0, 0.15, z0 + 0.7, x0 + 0.7, h * hb, z0 + b, &s, false);
         if self.chance(0.6) {
             let (bx, bz) = (cx + self.rf(-4.0, 4.0), cz + self.rf(-4.0, 4.0));
             self.barrel(bx, bz, 0.15);
@@ -2928,8 +3025,9 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             }
         }
     }
-    // lane dashes, crosswalks and traffic signals
-    let in_x = |v: f32| streets.iter().any(|s| (v - s).abs() < ST / 2.0 + 0.5);
+    // lane dashes (short of the crosswalks, which they ran over and fought, D-94), crosswalks
+    // and traffic signals
+    let in_x = |v: f32| streets.iter().any(|s| (v - s).abs() < ST / 2.0 + 2.7);
     for &sc in &streets {
         let mut v = -half;
         while v < half {
@@ -3241,6 +3339,9 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.c.range_parts = g.c.parts.len() - before;
     }
     g.c.rng_end = g.r.0;
+    // whatever stands on nothing gets its underside, for the page draws the town one-sided
+    // (D-94)
+    surfaces::close_undersides(&mut g.c);
     g.c
 }
 
@@ -3356,8 +3457,10 @@ mod tests {
     fn the_town_is_as_it_was() {
         // the prints of seeds 1987 and 7 before the highway was built round the town: made
         // without the auto shop and the burger place, exactly; with them, every block but
-        // theirs (D-36)
-        for (seed, was) in [(1987, 0xe7bd_3e49_7ed6_c239u64), (7, 0xa700_9171_389c_a00a)] {
+        // theirs (D-36). Since D-94 the town's drawn surfaces are in them (the undersides of
+        // what stands on nothing, the shops' trim under their roofs, faces a centimetre apart);
+        // the town's numbers and everything placed are as they were.
+        for (seed, was) in [(1987, 0x8985_05c7_65ba_90a3u64), (7, 0xcde9_a53a_c8a8_9558)] {
             let plain = generate_with(seed, HW_BANK, false);
             assert!(plain.town_parts > 0 && plain.parts.len() > plain.town_parts);
             assert_eq!(town_print(&plain), was, "seed {seed}");
