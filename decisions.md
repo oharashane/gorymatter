@@ -8725,11 +8725,17 @@ window; panels coming off and windows breaking at lower forces than a car's.
   page (1,280 by 720, headless Chromium on the RTX 3090, three pages joined): the lot from outside
   with the bus in view, 193 draw calls and 342,894 triangles; from the back of its aisle, 202 and
   350,234; from its driver's seat, 154 and 347,210.
-- **Where it is**: a bay of its own in the car lot's open north half, along its far side (its
-  middle at -15, 25: at 5.5 a test's sedan sent at the north row's floodlight from the north
-  started inside it, and at 7.5 the footing tests' runs from the open spot at -15, 10 met it),
-  facing east, its door toward the street, lines painted either side of it and a square at its front corner where E brings a fresh one (D-41); the lot's bays are
-  too short for it. In a town whose block did not give the lot its north half (seed 7's has a
+- **Where it is**: a bay of its own in the car lot's open north half, along its west edge (its
+  middle at -27.3, 21), facing +z, its door toward the street. Play's tests use that half's open
+  spot (-15, 10) and what they set round it: at -15, 5.5 a sedan sent at the north row's
+  floodlight from the north started inside the bus, at -15, 7.5 the footing tests' runs met it,
+  at -15, 25 the wand's line, aimed from the spot at a wall 35 m off along +z, caught it, and at
+  -21, 21 the wand's heavy-car test set its sedan down on it. Set down facing -z (at
+  -27, 20 and at -21, 20), something rose under its windscreen at its first second, broke its
+  windows and lifted it 0.6 m onto it; facing +z or +x it settles (not traced: the bonnet's sheet
+  is made then, and no other car with a sheet faces -z).
+  Lines painted either side of it and a square at its front corner where E brings a fresh one
+  (D-41); the lot's bays are too short for it. In a town whose block did not give the lot its north half (seed 7's has a
   parking lot there, whose lines crossed the bay's) there is no room for it and no bus: the south
   row past the jeeps is D-109's small cars'.
 - **For the owner to feel, ideally with the kids in the back**: how hard the footing lets go (a
