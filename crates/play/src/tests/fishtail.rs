@@ -77,10 +77,10 @@ impl Rig {
             g.step();
         }
         if let Some(c) = beam {
-            g.enter_beam(0, c);
+            g.enter_beam_running(0, c);
         } else {
             let slot0 = g.vehs.iter().position(|v| v.model == model).expect("one");
-            g.enter_vehicle(0, slot0).expect("in it");
+            g.enter_running(0, slot0).expect("in it");
             slot = match g.players[0].mode {
                 Mode::Drive { veh } => veh,
                 _ => panic!("not driving"),

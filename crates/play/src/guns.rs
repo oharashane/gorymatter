@@ -247,6 +247,24 @@ pub(crate) fn at_the_click(input: &Input) -> Option<Vec3> {
     ))
 }
 
+/// Where the thing in hand points: the look sent, swung off it as the page swings it (the
+/// hands' `swung`).
+fn pointing(input: &Input) -> Vec3 {
+    let off = |v: f32| {
+        if v.is_finite() {
+            v.clamp(-SWAY_MOST, SWAY_MOST)
+        } else {
+            0.0
+        }
+    };
+    let pitch = input.pitch.clamp(-1.5, 1.5);
+    let (sy, sp) = (
+        input.yaw + off(input.sway[0]),
+        (pitch + off(input.sway[1])).clamp(-1.5, 1.5),
+    );
+    Vec3::new(-sy.sin() * sp.cos(), sp.sin(), -sy.cos() * sp.cos())
+}
+
 /// The two directions across `look`: right, and up (the pitch stops short of straight up or
 /// down, so neither is zero).
 fn across(look: Vec3) -> (Vec3, Vec3) {
@@ -265,9 +283,76 @@ impl Game {
         (self.rng % 2001) as f32 / 1000.0 - 1.0
     }
 
+    /// Each rifle's laser (D-91 addition, the owner: "instead of a dot, lets have a laser sight,
+    /// and i think you should actually see a faint line, and a dot wherever you are pointing"):
+    /// where a round from your eye along where the rifle points (your look and its swing, as a
+    /// shot from the hip goes before its spread) would stop, by the round's own way (out of the
+    /// car you sit in, past the seated, through glass, which the laser does not break, to the
+    /// first player or thing); its whole reach if nothing is there. For the snapshot: whose,
+    /// whether it struck something, the point; the section's length last.
+    pub(crate) fn lasers_sent(&self) -> Vec<u8> {
+        let mut rows: Vec<(u32, bool, Vec3)> = Vec::new();
+        for (k, p) in self.players.iter().enumerate() {
+            let rifle = p.slot == 1 && p.gun.is_some_and(|g| g.kind == Kind::Rifle);
+            if !rifle || !matches!(p.mode, Mode::Walk | Mode::Ride { .. }) {
+                continue;
+            }
+            let Some(eye) = self.hand_eye(k) else {
+                continue;
+            };
+            let ray = pointing(&p.input) * RIFLE.reach;
+            let (hit, s) = self.laser_reach(k, eye, ray);
+            rows.push((p.id, hit, eye + ray * s));
+        }
+        rows.truncate(255);
+        let mut out = vec![rows.len() as u8];
+        for (id, hit, at) in rows {
+            out.extend((id as u16).to_le_bytes());
+            out.push(u8::from(hit));
+            for f in [at.x, at.y, at.z] {
+                out.extend(f.to_le_bytes());
+            }
+        }
+        let n = out.len() as u16;
+        out.extend(n.to_le_bytes());
+        out
+    }
+
+    /// The share of `ray` a round from player `k`'s `eye` would go before it stopped (wounds'
+    /// `round_path`, breaking nothing), and whether anything stopped it.
+    pub(crate) fn laser_reach(&self, k: usize, eye: Vec3, ray: Vec3) -> (bool, f32) {
+        let mut skip = self.own_bodies(k);
+        skip.extend(self.sitters());
+        let mut from = 0.0f32;
+        for _ in 0..4 {
+            let start = eye + ray * from;
+            let cast = oxijolt::RayCast::new(v3(start), (ray * (1.0 - from)).into());
+            let hit = self
+                .world
+                .cast_ray(&cast, &seats::tool_filter(&skip))
+                .ok()
+                .flatten();
+            let upto = hit.map_or(1.0, |h| from + (1.0 - from) * h.fraction);
+            if let Some((_, s, _, _)) = self.round_meets_player(k, eye, ray, upto) {
+                return (true, s);
+            }
+            let Some(h) = hit else {
+                return (false, 1.0);
+            };
+            let Some((slot, _)) = self.glass_of(h.body) else {
+                return (true, upto);
+            };
+            let v = &self.vehs[slot];
+            skip.push(v.built.chassis);
+            skip.extend(v.built.panels.iter().map(|p| p.body));
+            from = upto;
+        }
+        (false, 1.0)
+    }
+
     /// What player `k`'s page is told of the gun in hand: its kind and rounds (and how many it
     /// holds full, the world's, D-91), and the kinds carried.
-    fn gun_news(&self, k: usize) -> Value {
+    pub(crate) fn gun_news(&self, k: usize) -> Value {
         let p = &self.players[k];
         let carried: Vec<&str> = p
             .gun
@@ -494,6 +579,8 @@ impl Game {
         if struck {
             self.tally(Some(id), "hits", 1.0);
         }
+        // (behind a head shot, or the shotgun's pellets in flesh: the blood splatters on, D-97)
+        self.spatter_of(&hits, &on_players, spec.pellets);
         // (a rifle round or a pellet at a spider's red joint takes the leg off, D-100)
         self.rounds_on_spider_joints(&hits, id, gun.kind);
         self.round_hits(&hits, id, gun.kind);
@@ -894,6 +981,63 @@ impl Game {
         }
         let news = self.gun_news(k);
         self.event("gun", at, news);
+        true
+    }
+
+    /// The gravity wand's grab takes hold of player `j` (D-95's addition; the owner: "if you
+    /// grab a player or enemy with the grav wand you should take what they are holding: guns,
+    /// ammo, but not the players wand"): every gun they carry, rounds and all, goes to player
+    /// `k` as a gun found does (one of a kind they carry gives them its rounds), the wand in
+    /// `k`'s hand staying in it; `j` keeps their wand. The page sees the guns fly from `from`
+    /// to `k`'s hand. Whether anything was taken.
+    pub(crate) fn steal_guns(&mut self, k: usize, j: usize, from: Vec3) -> bool {
+        let v = &mut self.players[j];
+        let taken: Vec<Gun> = v
+            .gun
+            .take()
+            .into_iter()
+            .chain(v.arms.slung.drain(..))
+            .collect();
+        if taken.is_empty() {
+            return false;
+        }
+        v.arms.pump_at = 0;
+        v.arms.loading = false;
+        v.reload_at = 0;
+        let names: Vec<&str> = taken.iter().map(|g| g.kind.spec().name).collect();
+        let p = &mut self.players[k];
+        for found in taken {
+            if let Some(mine) = p
+                .gun
+                .iter_mut()
+                .chain(p.arms.slung.iter_mut())
+                .find(|g| g.kind == found.kind)
+            {
+                let chambered = u32::from(found.ready && found.kind.spec().cycle > 0);
+                mine.spare += found.mag + found.spare + chambered;
+            } else if p.gun.is_none() {
+                p.gun = Some(found);
+            } else {
+                p.arms.slung.push(found);
+            }
+        }
+        let to = p
+            .character
+            .and_then(|c| self.world.character(c).ok())
+            .map_or(from, |c| {
+                Vec3::from(c.position()) + Vec3::Y * (HEIGHT - 0.4)
+            });
+        let (by, who) = (self.players[k].id, self.players[j].id);
+        println!("play: player {by}'s wand took player {who}'s {names:?}");
+        self.event(
+            "gun_steal",
+            from,
+            json!({"by": by, "who": who, "kinds": names, "from": [from.x, from.y, from.z], "to": [to.x, to.y, to.z]}),
+        );
+        for x in [k, j] {
+            let news = self.gun_news(x);
+            self.event("gun", from, news);
+        }
         true
     }
 
@@ -1777,6 +1921,65 @@ pub(crate) mod tests {
             assert!(dry == 1 && worked && ticks == kind.spec().cycle as usize);
             assert!(kind != Kind::Shotgun || shell == SHOTGUN.reload as usize);
         }
+    }
+
+    /// D-91's addition: the rifle's laser, as the snapshot's last section, ends where a round
+    /// fired along it strikes, at the range's targets down each lane; a pistol in hand has none.
+    #[test]
+    fn the_rifles_laser_ends_where_its_round_strikes() {
+        let lay = city::range_layout();
+        let mut worst = 0.0f32;
+        let mut seen = Vec::new();
+        for far in [10.0f32, 25.0, 100.0] {
+            let mut g = at_the_line(&[Kind::Rifle]);
+            // (a point on the berm's face or a target down the middle lane)
+            let at = feet(&g) + Vec3::new(far, 1.2, 0.0);
+            let [yaw, pitch] = look_at(&g, at);
+            g.players[0].input.yaw = yaw;
+            g.players[0].input.pitch = pitch;
+            for _ in 0..5 {
+                g.step();
+            }
+            let snap = g.snapshot(true);
+            let n = snap.len();
+            let len = u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
+            let o = n - 2 - len;
+            assert_eq!(snap[o], 1, "one laser");
+            let f = |o: usize| f32::from_le_bytes(snap[o..o + 4].try_into().unwrap());
+            let (hit, laser) = (snap[o + 3] == 1, Vec3::new(f(o + 4), f(o + 8), f(o + 12)));
+            g.events.clear();
+            shoot_at(&mut g, at);
+            let shot = g.events.iter().find(|e| e["k"] == "shot").expect("a shot");
+            let t = &shot["to"];
+            let to = Vec3::new(
+                t[0].as_f64().unwrap() as f32,
+                t[1].as_f64().unwrap() as f32,
+                t[2].as_f64().unwrap() as f32,
+            );
+            let off = laser.distance(to);
+            let eye = g.hand_eye(0).expect("an eye");
+            seen.push(format!(
+                "toward a point {far} m down the lane: the laser {} {:.2} m out, the round {:.4} m from its end",
+                if hit { "struck" } else { "missed" },
+                laser.distance(eye),
+                off
+            ));
+            worst = worst.max(off);
+            assert!(hit);
+        }
+        let _ = lay;
+        // the pistol: no laser
+        let mut g = at_the_line(&[Kind::Pistol]);
+        g.step();
+        let snap = g.snapshot(true);
+        let n = snap.len();
+        let len = u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
+        let pistol = snap[n - 2 - len];
+        eprintln!(
+            "LASER {}; the pistol in hand: {pistol} lasers",
+            seen.join("; ")
+        );
+        assert!(worst < 0.05 && pistol == 0);
     }
 
     /// D-91: seven in every gun. Each one as found fires seven (the rifle's bolt and the

@@ -102,8 +102,11 @@ impl Battery {
 
     /// What the snapshot says of it (D-74, a byte as the dials are): its charge in percent,
     /// and 128 more while a post fills it.
+    /// Nothing left reads 0, and only then (D-96: flat, it does not start, and its gauge
+    /// blinks red); anything left reads 1 or more.
     pub(crate) fn byte(&self) -> u8 {
         let pct = (self.charge * 100.0).round().clamp(0.0, 100.0) as u8;
+        let pct = if self.charge > 0.0 { pct.max(1) } else { 0 };
         pct | if self.filling { 128 } else { 0 }
     }
 }
@@ -163,6 +166,7 @@ impl Game {
     /// The charging posts' solid parts (`city::Charger`), static, as the city's are, made after
     /// everything else so the town's bodies are made as they were before them.
     pub(crate) fn make_chargers(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        // (its parts lie before the range's and the alleys' walls, D-66, D-100)
         let end = self.city.parts.len() - self.city.alley_parts - self.city.range_parts;
         for p in &self.city.parts[end - self.city.charger_parts..end] {
             if let city::Part::Box { b, .. } = p {
@@ -295,7 +299,7 @@ mod tests {
         for _ in 0..60 {
             g.step();
         }
-        g.enter_vehicle(0, slot).expect("in it");
+        g.enter_running(0, slot).expect("in it");
         for _ in 0..30 {
             g.step();
         }
@@ -761,5 +765,8 @@ mod tests {
         b.charge = 0.0;
         b.filling = false;
         assert_eq!(b.byte(), 0);
+        // (anything left is 1, so 0 is flat and only flat, D-96)
+        b.charge = 0.002;
+        assert_eq!(b.byte(), 1);
     }
 }
