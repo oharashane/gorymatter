@@ -900,8 +900,8 @@ mod tests {
         }
         let crate_at = g.body_at(body);
         look(&mut g, 1, crate_at);
-        // (the right button: the rigid beam, charged, locks on it, D-79)
-        g.players[1].input.beam = true;
+        // (the left button held: the grab, D-79's rigid beam, D-95)
+        g.players[1].input.grab = true;
         for _ in 0..40 {
             g.step();
         }

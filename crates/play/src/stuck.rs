@@ -148,10 +148,11 @@ impl Game {
             .iter()
             .any(|&a| z.body.spec.parts[a].cut);
             let gap = nearest(at, &people);
+            // (a smart one standing a moment to look is hunting still, D-89)
             let after = match br.want {
                 brain::Mode::Walk | brain::Mode::Run => true,
                 brain::Mode::Crawl => gap < if z.hunts { HUNT } else { aggro },
-                brain::Mode::Idle => false,
+                brain::Mode::Idle => z.wits.hunting_still(),
             };
             let trying = z.settle == 0 && after && gap > NEAR;
             let mut c = self

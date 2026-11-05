@@ -14,6 +14,7 @@ mod city;
 mod colours;
 mod cyber;
 mod electric;
+mod eraser;
 mod footing;
 mod gore;
 mod grapple;
@@ -22,6 +23,7 @@ mod guns;
 mod hospital;
 mod instagib;
 mod lot;
+mod pulse;
 mod pvp;
 mod range;
 mod refuge;
@@ -30,12 +32,15 @@ mod roadkill;
 mod saber;
 mod seats;
 mod settings;
+mod shock;
 mod shop;
+mod smart;
 mod spatter;
 mod spider;
 mod stats;
 mod stuck;
 mod swing;
+mod throw;
 mod wand;
 mod wounds;
 
@@ -174,10 +179,12 @@ const REMAINS_NEAR: f32 = 25.0;
 /// within `BEAM_REACH` m, up to `BEAM_MOST` kg, holds it where it caught it (the wheel reels it
 /// between `BEAM_NEAR` and `BEAM_REACH` m) with at most `BEAM_FORCE` N, and flings it at
 /// `FLING` m/s, at most `FLING_MOST` N·s. Getting the wand: E within `WAND_REACH` m of it.
+/// Its strength was 20 kN (D-62); 24 kN lifts one side of the dually off its wheels by the
+/// top of that side (D-95: at 20 kN that side rose 0.22 m, at 24 kN 0.71 m).
 const BEAM_REACH: f32 = 30.0;
 const BEAM_NEAR: f32 = 2.0;
 const BEAM_MOST: f32 = 1500.0;
-const BEAM_FORCE: f32 = 20000.0;
+const BEAM_FORCE: f32 = 24000.0;
 const FLING: f32 = 30.0;
 const FLING_MOST: f32 = 8000.0;
 const WAND_REACH: f32 = 2.5;
@@ -493,7 +500,7 @@ struct Input {
     /// (D-28: held, it charges a bigger fling).
     #[serde(default)]
     charge: f32,
-    /// The right button held with the gravity wand: its rigid beam (D-79).
+    /// The right button held with the gravity wand: its eraser charging (D-95).
     #[serde(default)]
     beam: bool,
     /// Presses of L: a police car's siren on or off, while you drive it (D-29).
@@ -509,9 +516,6 @@ struct Input {
     /// Presses of 1 with a gun already in hand: the next gun carried (D-66).
     #[serde(default)]
     swaps: u32,
-    /// The right button held with the sword out: a click zaps, held a shield (D-78).
-    #[serde(default)]
-    guard: bool,
 }
 
 enum Out {
@@ -839,8 +843,13 @@ struct Player {
     gun: Option<Gun>,
     /// The other guns carried, and the shotgun's pump and loading (D-66).
     arms: guns::Arms,
-    /// The sword's right button: its zaps and its shield (D-78).
+    /// The sword's blade between ticks (D-83), and whether it is thrown and not back (D-95).
     guard: saber::Guard,
+    sword_away: bool,
+    /// The gravity wand's buttons between ticks (D-95), and until when they hold you in a
+    /// current (another's grab electrocuting you: your keys do nothing).
+    hand: wand::Hand,
+    jolted: u64,
     /// Their colour, #rrggbb: their blade, zaps, shield, name and accents (D-78).
     colour: String,
     fire_at: u64,
@@ -901,10 +910,8 @@ struct Player {
     /// (a line is latched only by a press).
     line: Option<grapple::Line>,
     grab_was: bool,
-    /// The gravity wand's rigid beam (D-79): when the right button went down (it locks
-    /// `wand::CHARGE` s on), whether what it holds is its, and that thing's turn against your
-    /// view as it locked.
-    beam_from: Option<u64>,
+    /// The gravity wand's grab (D-79's rigid beam, the left button held since D-95): whether
+    /// what it holds is its, and that thing's turn against your view as it took it.
     rigid: bool,
     turn: Quat,
 }
@@ -1058,6 +1065,11 @@ struct Game {
     /// How each city zombie is built (D-87, `Variant`), drawn from the seed on a stream of its
     /// own as the runners are.
     look_rng: u32,
+    /// Which zombies are smart (D-89), drawn on a stream of its own as the runners are; the
+    /// smart ones' walk grid of the town, and the knobs a test turns.
+    smart_rng: u32,
+    nav: smart::Nav,
+    smart_tune: smart::Tune,
     /// The connector wand's ropes and welds, and the next one's number.
     links: Vec<Link>,
     next_link: u32,
@@ -1116,6 +1128,13 @@ struct Game {
     zombie_hook: bool,
     /// Who rides shotgun, and in which seat (D-82).
     riders: Vec<seats::Rider>,
+    /// Swords thrown, the wand's pulses and its erasers in flight; vehicles erased and not back,
+    /// and where each vehicle first stood, by slot (D-95).
+    thrown: Vec<throw::Thrown>,
+    pulses: Vec<pulse::Pulse>,
+    balls: Vec<eraser::Ball>,
+    gone: Vec<eraser::Gone>,
+    homes: Vec<Option<(Vec3, f32)>>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1231,6 +1250,8 @@ struct Zombie {
     /// Walking away from the hospital until this tick, someone it would be after being in its
     /// refuge (D-86); 0: not.
     leave: u64,
+    /// Its falls as others see them, and a smart one's mind (D-89).
+    wits: smart::Wits,
 }
 
 /// How one zombie differs from another of its kind and walk (D-87): `size` times its kind's
@@ -1401,8 +1422,10 @@ type HordeEntry = (usize, Option<usize>, Option<usize>, bool, Option<Variant>);
 /// evil cyborg joined with D-55; since D-87 the town is city zombies alone, built many ways
 /// (`BUILDS`, `Variant`): the Quake-style zombie, the cyborg and the strong zombie fell more
 /// often or lay down longer walking up to you in the town (`tests/mix.rs`). Their files stay,
-/// and `PLAY_HORDE` still makes any of them for a scene.
-const KINDS: [(&str, usize, u64); 1] = [("city-zombie", 6, 1)];
+/// and `PLAY_HORDE` still makes any of them for a scene. D-92 brought the strong zombie back for
+/// variety, one of the six and an eighth of those that rise, on the city zombie's 104_02 walk,
+/// a twentieth bigger and drawn darker (`STRONG_SIZE`, `STRONG_TINT`).
+const KINDS: [(&str, usize, u64); 2] = [("city-zombie", 5, 7), ("city-zombie-strong", 1, 1)];
 
 /// The city zombie's builds (D-87): for each walk it is dealt, the sizes and the rates of its
 /// walk's clip one of it is drawn between, each measured walking up to you in the town
@@ -1425,6 +1448,13 @@ const RUN_RATE: f32 = 1.0;
 /// How many clothes the page draws a city zombie in (D-87, its `zombieTint`: shirt + 6 ×
 /// trousers + 24 × skin, 0 the grey-green as it is).
 const TINTS: u32 = 96;
+
+/// The strong zombie's look (D-92): a twentieth bigger than its body, and the tint past the city
+/// zombie's `TINTS`, which the page draws darker all over (`TINT_STRONG`), so it is told apart
+/// without a mesh or a draw of its own. On the city zombie's 104_02 walk, measured walking up to
+/// you in the town (`tests/mix.rs`, 36 approaches): at 1.05 it fell less than at 1 or 1.1.
+const STRONG_SIZE: f32 = 1.05;
+const STRONG_TINT: u8 = TINTS as u8;
 
 /// The kinds drawn in their model's own colours, not the zombies' grey-green (D-21): the
 /// evil cyborg is a machine (D-55).
@@ -1713,6 +1743,9 @@ impl Game {
             rng: seed ^ 0x2545_f491,
             runner_rng: (seed ^ 0x6a09_e667).max(1),
             look_rng: (seed ^ 0xbb67_ae85).max(1),
+            smart_rng: (seed ^ 0x3c6e_f372).max(1),
+            nav: smart::Nav::default(),
+            smart_tune: smart::Tune::default(),
             links: Vec::new(),
             next_link: 1,
             thrown_fast: Vec::new(),
@@ -1746,6 +1779,11 @@ impl Game {
             pvp: Default::default(),
             zombie_hook: false,
             riders: Vec::new(),
+            thrown: Vec::new(),
+            pulses: Vec::new(),
+            balls: Vec::new(),
+            gone: Vec::new(),
+            homes: Vec::new(),
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
         // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
@@ -2045,13 +2083,19 @@ impl Game {
         // each, a walk named being given to that kind for the run, `!part` after it for one
         // that has lost that part (and what hangs from it) as it starts, `*` at the end for a
         // runner (D-63; a listed one is a runner only so), `-` for none at that place, D-55;
-        // `@size`, `/walk_rate`, `^run_rate` and `#tint` after the walk build it so, D-87)
+        // `@size`, `/walk_rate`, `^run_rate` and `#tint` after the walk build it so, D-87; `~`
+        // last for a smart one, and a listed one is smart only so, D-89)
+        let mut smart_listed: Vec<bool> = Vec::new();
         let listed: Vec<Option<HordeEntry>> = match std::env::var("PLAY_HORDE") {
             Ok(list) => list
                 .split(',')
-                .map(|e| match e.trim() {
-                    "-" | "" => Ok(None),
-                    e => game.horde_entry(root, e).map(Some),
+                .map(|e| {
+                    let e = e.trim();
+                    smart_listed.push(e.ends_with('~'));
+                    match e.trim_end_matches('~') {
+                        "-" | "" => Ok(None),
+                        e => game.horde_entry(root, e).map(Some),
+                    }
                 })
                 .collect::<Result<_, _>>()?,
             Err(_) => Vec::new(),
@@ -2099,12 +2143,19 @@ impl Game {
             if let (Some(r), Some(z)) = (runner, game.zombies.last_mut()) {
                 z.runner = r;
             }
+            if let (Some(&smart), Some(z)) = (smart_listed.get(i), game.zombies.last_mut()) {
+                z.wits = if smart {
+                    smart::Wits::smart()
+                } else {
+                    smart::Wits::default()
+                };
+            }
             if let Some(part) = cut {
                 game.cut_zombie(game.zombies.len() - 1, part)?;
             }
             let var = game.zombies.last().map_or(Variant::default(), |z| z.var);
             println!(
-                "play: a zombie ({} on {}, size {:.2}, its walk at {:.2}, tint {}{}) at ({:.1}, 0.00, {:.1})",
+                "play: a zombie ({} on {}, size {:.2}, its walk at {:.2}, tint {}{}{}) at ({:.1}, 0.00, {:.1})",
                 game.kits[kind].model,
                 game.zombies
                     .last()
@@ -2115,6 +2166,11 @@ impl Game {
                 var.tint,
                 if game.zombies.last().is_some_and(|z| z.runner) {
                     ", a runner"
+                } else {
+                    ""
+                },
+                if game.zombies.last().is_some_and(|z| z.wits.is_smart()) {
+                    ", smart"
                 } else {
                     ""
                 },
@@ -2174,6 +2230,51 @@ impl Game {
         game.make_chargers()?;
         // and the hospital's walls, after them (D-80)
         game.make_hospital()?;
+        // (`PLAY_WALL=x,z,half`, for a scene: a wall 3 m tall and half a metre thick across the
+        // way, `half` m either side of (x, z) along x, made last; D-61's walled-off zombie in the
+        // town, filmed for D-89)
+        if let Some(w) = std::env::var("PLAY_WALL").ok().and_then(|v| {
+            let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            (n.len() == 3).then(|| (n[0], n[1], n[2]))
+        }) {
+            let body = game.world.create_body(
+                &Shape::new_box(oxijolt::Vec3::new(w.2, 1.5, 0.25))?,
+                &BodySettings::new_static()
+                    .position(RVec3::new(w.0, 1.5, w.1))
+                    .friction(0.8),
+            )?;
+            // (drawn as a thing, the city's parts as they were)
+            let id = game.add_obj(
+                Some(body),
+                None,
+                vec![Vis {
+                    kind: "box",
+                    dims: [w.2, 1.5, 0.25],
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour: json!({"s": "brick"}),
+                }],
+            );
+            game.objs[id].mat = "metal";
+            println!(
+                "play: PLAY_WALL: a wall {:.0} m across at ({:.1}, {:.1})",
+                w.2 * 2.0,
+                w.0,
+                w.1
+            );
+        }
+        // where each vehicle first stood, for one erased to come back to (D-95)
+        game.homes = (0..game.vehs.len())
+            .map(|s| {
+                pose(&game.world, game.vehs[s].built.chassis).map(|(p, r)| {
+                    let f = r * Vec3::Z;
+                    (
+                        p.with_y(game.floor_at(p.x, p.z, p.y + 1.0)),
+                        f.x.atan2(f.z).to_degrees(),
+                    )
+                })
+            })
+            .collect();
         Ok(game)
     }
 
@@ -2313,7 +2414,13 @@ impl Game {
         let walk = kit.next_walk % kit.walks.len().max(1);
         kit.next_walk += 1;
         let var = self.variant_draw(kind, walk);
-        self.spawn_zombie_as(kind, walk, var, runner, feet, yaw)
+        // (smart or dumb, D-89: drawn whatever it is, so the next draw is as it would be)
+        let smart = self.smart_draw();
+        self.spawn_zombie_as(kind, walk, var, runner, feet, yaw)?;
+        if smart && let Some(z) = self.zombies.last_mut() {
+            z.wits = smart::Wits::smart();
+        }
+        Ok(())
     }
 
     /// A zombie of kind `kind` on its kit's walk `walk`, built as `var`, a runner or not.
@@ -2396,15 +2503,28 @@ impl Game {
             stunned: 0,
             var,
             leave: 0,
+            wits: smart::Wits::default(),
         });
         Ok(())
     }
 
     /// How the next zombie of kind `kind` on walk `walk` is built (D-87): a city zombie one of
     /// its walk's `BUILDS` (size 1 at its clip's own rate when it has none), its run at
-    /// `RUN_RATE`, and one of the page's `TINTS`, drawn from the seed's stream of its own; any
-    /// other kind as it was.
+    /// `RUN_RATE`, and one of the page's `TINTS`, drawn from the seed's stream of its own; a
+    /// strong zombie at `STRONG_SIZE` in `STRONG_TINT` (D-92), drawing nothing; any other kind as
+    /// it was.
     fn variant_draw(&mut self, kind: usize, walk: usize) -> Variant {
+        if self
+            .kits
+            .get(kind)
+            .is_some_and(|k| k.model == "city-zombie-strong")
+        {
+            return Variant {
+                size: STRONG_SIZE,
+                tint: STRONG_TINT,
+                ..Variant::default()
+            };
+        }
         let Some(kit) = self.kits.get(kind).filter(|k| k.model == "city-zombie") else {
             return Variant::default();
         };
@@ -2725,6 +2845,9 @@ impl Game {
         if self.kits.is_empty() {
             return;
         }
+        // (the smart ones think first: falls watched, routes planned, probes tended, D-89)
+        self.smart_tick(&targets, aggro);
+        let tune = self.smart_tune;
         let heads: Vec<f32> = self.kits.iter().map(|k| k.head_up).collect();
         let ground = [self.ground];
         let mut voices: Vec<(&str, Vec3)> = Vec::new();
@@ -2799,20 +2922,31 @@ impl Game {
                         br.ask(Gait::Idle);
                     }
                     Some(d) if d.length() < reach && d.length() > 0.5 => {
-                        br.wish = match refuge.map(|r| r.steer(at, d)) {
+                        // (a smart one along its route, its wish turned at `smart::TURN`, or
+                        // standing a moment to look; a dumb one straight at them, D-89)
+                        // (setting off from standing or getting up: from the way it faces)
+                        let setting_off = br.want == Gait::Idle || br.now != brain::Now::Skill;
+                        let facing = setting_off.then(|| state.rot[h::CHEST] * Vec3::Z);
+                        let smart = smart::steer(&z.wits, br.wish, d, facing, &tune);
+                        let go = smart.map_or(d.normalize(), |s| s.0);
+                        br.wish = match refuge.map(|r| r.steer(at, go)) {
                             Some(refuge::Steer::Way(w)) => w,
-                            _ => d.normalize(),
+                            _ => go,
                         };
                         // a runner charges inside `RUN_NEAR` m and keeps on to `RUN_FAR` (D-63)
                         let gap = d.length();
                         let charge = z.runner
                             && (gap < self.run_near
                                 || (br.want == Gait::Run && gap < self.run_far));
-                        if charge && br.want != Gait::Run && !z.body.spec.parts[h::HEAD].cut {
-                            z.snarled = self.tick;
-                            voices.push(("snarl", state.pos[h::HEAD]));
+                        if smart.is_some_and(|s| !s.1) {
+                            br.ask(Gait::Idle);
+                        } else {
+                            if charge && br.want != Gait::Run && !z.body.spec.parts[h::HEAD].cut {
+                                z.snarled = self.tick;
+                                voices.push(("snarl", state.pos[h::HEAD]));
+                            }
+                            br.ask(if charge { Gait::Run } else { Gait::Walk });
                         }
-                        br.ask(if charge { Gait::Run } else { Gait::Walk });
                     }
                     _ if inside => {
                         // (turned toward the way out at `LEAVE_TURN`: swung about at once in
@@ -3129,8 +3263,10 @@ impl Game {
         let mut again = None;
         // (the car lot's police car stays the lot's: E at its spot gets a fresh one)
         let lot = self.lot_slots();
+        // (an erased one comes back where it stood, D-95)
+        let gone: Vec<usize> = self.gone.iter().map(|g| g.slot).collect();
         for (slot, v) in self.vehs.iter_mut().enumerate() {
-            if v.model != "police" || v.replaced || lot.contains(&slot) {
+            if v.model != "police" || v.replaced || lot.contains(&slot) || gone.contains(&slot) {
                 continue;
             }
             let lost = v.built.panels.iter().filter(|p| p.weld.is_none()).count() as f32;
@@ -3930,11 +4066,18 @@ impl Game {
         self.lies_dead(pelvis);
         self.drop_guns(k, feet);
         self.clean(k);
+        // (the gravity wand's grab, its current and its eraser let go, D-95)
+        if let Some(s) = self.players[k].hand.shock.take() {
+            self.shock_off(k, s);
+        }
         let p = &mut self.players[k];
         p.held = None;
         p.grip = None;
         p.grabbed = 0.0;
         p.grabber = None;
+        p.rigid = false;
+        p.hand.down = None;
+        p.hand.erase_from = None;
         p.mode = Mode::Dead {
             obj: head.unwrap_or(usize::MAX),
             t: 0.0,
@@ -3956,6 +4099,7 @@ impl Game {
         p.mode = Mode::Walk;
         p.eye = None;
         println!("play: player {} starts again", p.id);
+        self.sword_again(k);
         if lobby.is_some() {
             self.out_the_doors(k);
         }
@@ -4550,6 +4694,9 @@ impl Game {
             gun: None,
             arms: guns::Arms::default(),
             guard: saber::Guard::default(),
+            sword_away: false,
+            hand: wand::Hand::default(),
+            jolted: 0,
             colour,
             fire_at: 0,
             reload_at: 0,
@@ -4586,7 +4733,6 @@ impl Game {
             room: [1.0, 1.0],
             line: None,
             grab_was: false,
-            beam_from: None,
             rigid: false,
             turn: Quat::IDENTITY,
         });
@@ -4755,6 +4901,11 @@ impl Game {
         }
         self.tyres_on_flesh();
         self.flesh_sides();
+        // the wand's currents, swords thrown, pulses and erasers in flight (D-95)
+        self.shocks();
+        self.swords_flying();
+        self.pulses();
+        self.balls();
         self.step_beams();
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
@@ -4899,13 +5050,8 @@ impl Game {
         let Ok(c) = self.world.character(cid) else {
             return;
         };
-        // (its button let go, the left's rope or the right's rod (D-79), or another tool taken:
-        // the wand's line lets go before it pulls)
-        let button = match p.line.map(|l| l.kind) {
-            Some(grapple::Kind::Rod) => p.input.beam,
-            _ => p.input.grab,
-        };
-        if !button || (p.input.slot != 0 && p.input.slot != p.slot) {
+        // (its button let go, or another tool taken: the wand's line lets go before it pulls)
+        if !p.input.grab || (p.input.slot != 0 && p.input.slot != p.slot) {
             p.line = None;
         }
         // (a wall, or a face too steep to stand on, is not ground: Jolt's steep ground holds
@@ -4924,12 +5070,6 @@ impl Game {
         }
         // (the gun in hand sets the pace: no running with the rifle, D-66)
         let (walk, run, aim) = guns::paces(p.slot, p.gun, (foot.walk, foot.run));
-        // (behind the sword's shield, slowly, D-78)
-        let (walk, run) = if p.guard.up {
-            (saber::PACE, saber::PACE)
-        } else {
-            (walk, run)
-        };
         // (injured, you still run and hop: you have 10 s to reach the hospital, D-84)
         wish *= if sights {
             aim
@@ -4938,6 +5078,10 @@ impl Game {
         } else {
             walk
         } * (1.0 - grapple::HEFT_PACE * heft);
+        // held in another's current (the gravity wand's grab, D-95): your keys do nothing
+        if self.tick < p.jolted {
+            wish = Vec3::ZERO;
+        }
         // held by a zombie: slowed, and pulled toward it, to within `PULL_STANDS_OFF` of its head
         if let Some(z) = p.grabber {
             wish *= foot.grabbed;
@@ -5532,12 +5676,17 @@ impl Game {
             p.let_go = None;
             p.line = None;
             p.rigid = false;
-            p.beam_from = None;
             p.reload_at = 0;
             p.arms.pump_at = 0;
             p.arms.loading = false;
-            p.guard.up = false;
-            p.guard.disc = None;
+            p.ext = 0.0;
+            p.blade = None;
+            // (the wand's grab and its eraser let go, D-95)
+            p.hand.down = None;
+            p.hand.erase_from = None;
+            if let Some(s) = p.hand.shock.take() {
+                self.shock_off(k, s);
+            }
         }
         // (a press: the grab down now and not the tick before)
         let pressed = input.grab && !self.players[k].grab_was;
@@ -5573,8 +5722,22 @@ impl Game {
             return;
         }
         if self.players[k].wand == Some(Tool::Sword) {
-            // (its right button: a zap, or the shield held, D-78)
-            self.saber_right(k, eye, look);
+            // (its right button throws it, D-95; thrown, your sword hand is empty until it is
+            // back)
+            let throw = input.throws != self.players[k].thrown;
+            self.players[k].thrown = input.throws;
+            if self.players[k].sword_away {
+                let p = &mut self.players[k];
+                p.clicks = input.clicks;
+                p.tap = 0;
+                p.ext = 0.0;
+                p.blade = None;
+                return;
+            }
+            if throw {
+                self.throw_sword(k, eye, look);
+                return;
+            }
             // (its own swing, D-90: the mouse's path, wider than the guns' sway)
             self.sword(k, eye, look, swing::clamped(input.sway));
             return;
@@ -5594,7 +5757,7 @@ impl Game {
         self.players[k].ext = 0.0;
         self.players[k].blade = None;
         let beam = self.players[k].wand == Some(Tool::Beam);
-        // (the gravity wand: the rope on the left button, the rigid beam on the right, D-79)
+        // (the gravity wand: a tap pulses, held grabs; the right button erases, D-95)
         if beam {
             self.wand(k, eye, look, pressed);
             return;
@@ -6438,7 +6601,7 @@ impl Game {
             self.players[k].held = Some(bodies[0]);
             self.players[k].hold = 1.8;
             self.players[k].pinch = Vec3::ZERO;
-            // (in the rigid beam as it comes out, kept while the right button is down, D-79)
+            // (in the grab as it comes out, kept while the left button is down, D-79, D-95)
             self.players[k].rigid = true;
             if let Some((_, rot)) = pose(&self.world, bodies[0]) {
                 let i = self.players[k].input;
@@ -7062,6 +7225,10 @@ impl Game {
                 if self.at_lane_post(k, at) {
                     return;
                 }
+                // your sword where it fell (D-95)
+                if self.take_sword(k, at) {
+                    return;
+                }
                 if self.take_gun(k, at) {
                     return;
                 }
@@ -7617,6 +7784,9 @@ impl Game {
         out.extend(self.line_shapes());
         // each lit blade (D-78), its length last
         out.extend(self.blades_sent());
+        // each gravity wand at work: the point its beam holds, the eraser's charge (D-95), its
+        // length last
+        out.extend(self.wands_sent());
         out
     }
 
@@ -8182,6 +8352,7 @@ mod tests {
     mod lamps;
     mod mix;
     mod roadkill;
+    mod smart;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
     /// looking at the zombie's middle.
@@ -12834,8 +13005,8 @@ mod tests {
             Some(_) => c0 + Vec3::Y * 0.1,
         };
         aim_at(&mut g, aim);
-        // (the rigid beam, its charge waited out, D-79)
-        g.players[0].input.beam = true;
+        // (the grab, the tap's ticks waited out, D-95)
+        g.players[0].input.grab = true;
         for _ in 0..35 {
             g.step();
         }
@@ -13496,7 +13667,7 @@ mod tests {
             g.step();
         }
         g.events.clear();
-        g.players[0].input.beam = true;
+        g.players[0].input.grab = true;
         for _ in 0..40 {
             let at = pose(&g.world, body).unwrap().0;
             aim_at(&mut g, at);
@@ -14655,7 +14826,7 @@ mod tests {
 
     /// You on the sidewalk 3 m past its kerb, a zombie in the road 4 m short of it: how
     /// near it gets in 30 s (m, pelvis to you, flat), and whether it took hold of you.
-    fn zombie_to_sidewalk(g: &mut Game, aside: f32, kind: usize) -> (f32, bool) {
+    fn zombie_to_sidewalk(g: &mut Game, aside: f32, kind: usize, runner: bool) -> (f32, bool) {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
@@ -14690,6 +14861,9 @@ mod tests {
         )
         .expect("a zombie");
         let z = g.zombies.len() - 1;
+        if runner {
+            g.zombies[z].runner = true;
+        }
         let mut nearest = f32::MAX;
         let mut held = false;
         for _ in 0..1800 {
@@ -14709,6 +14883,8 @@ mod tests {
     /// 7.5 m aside, so they meet it square on to slantwise): how many take hold of you.
     /// A city zombie, or with `KERB_KIND=MODEL` that kind; it walks its brain's walk, or with
     /// `KERB_WALK=NAME` its `policies/<model>/NAME.gmpl` (D-55: each measured before it joins).
+    /// With `KERB_RUN=PATH` (a `.gmpl` under the repo) it is a runner on that run, which it
+    /// takes up at once, you being within `RUN_NEAR` (D-92).
     fn kerb_count() -> usize {
         let model = std::env::var("KERB_KIND").unwrap_or_else(|_| "city-zombie".into());
         let walk: Option<(String, &'static Policy)> = std::env::var("KERB_WALK").ok().map(|w| {
@@ -14716,6 +14892,11 @@ mod tests {
             let p: &'static Policy =
                 Box::leak(Box::new(Policy::load(&path).expect("KERB_WALK's policy")));
             (w, p)
+        });
+        let run: Option<&'static Policy> = std::env::var("KERB_RUN").ok().map(|r| {
+            &*Box::leak(Box::new(
+                Policy::load(&repo_root().join(r)).expect("KERB_RUN's policy"),
+            ))
         });
         let mut got = 0;
         for i in 0..16 {
@@ -14725,8 +14906,11 @@ mod tests {
             if let Some(w) = &walk {
                 g.kits[kind].walks = vec![w.clone()];
             }
+            if let (Some(r), Some(feet)) = (run, g.kits[kind].skills.feet.as_mut()) {
+                feet[2] = r;
+            }
             g.kits[kind].next_walk = 0;
-            let (nearest, held) = zombie_to_sidewalk(&mut g, aside, kind);
+            let (nearest, held) = zombie_to_sidewalk(&mut g, aside, kind, run.is_some());
             eprintln!("KERB: {aside} m aside: nearest {nearest:.1} m, held {held}");
             got += held as usize;
         }
@@ -14917,7 +15101,7 @@ mod tests {
         let p = &mut g.players[0];
         p.input.yaw = (-to.x).atan2(-to.z);
         p.input.pitch = to.y.atan2(to.with_y(0.0).length());
-        p.input.beam = true;
+        p.input.grab = true;
         for _ in 0..35 {
             g.step();
         }
@@ -15122,15 +15306,10 @@ mod tests {
     }
 
     /// A crate caught by the gravity wand 4 m off and flung with the fling charged `charge`
-    /// (0 a click, 1 held the whole charge): its speed just after (m/s).
+    /// The crate 4 m off flung: held by the grab (the left held, D-95) and a right click
+    /// charged `charge` (0 a click, 1 held the whole charge; the page sends it as a throw). Its
+    /// speed just after (m/s).
     fn fling(charge: f32) -> f32 {
-        fling_by(charge, false)
-    }
-
-    /// The crate 4 m off flung: held by the rigid beam (D-79) and a left click charged
-    /// `charge`, or (`rope`) on the left button's rope and a right click (the page sends both
-    /// as a throw). Its speed just after (m/s).
-    fn fling_by(charge: f32, rope: bool) -> f32 {
         let mut g = face_to_face(40.0);
         g.players[0].wand = Some(Tool::Beam);
         g.players[0].slot = 3;
@@ -15150,17 +15329,13 @@ mod tests {
         for _ in 0..5 {
             g.step();
         }
-        if rope {
-            g.players[0].input.grab = true;
-        } else {
-            g.players[0].input.beam = true;
-        }
+        g.players[0].input.grab = true;
         for _ in 0..40 {
             aim_at(&mut g, crate_at);
             g.step();
         }
         assert!(
-            g.players[0].held.is_some() || g.players[0].line.is_some_and(|l| l.on.is_some()),
+            g.players[0].held.is_some(),
             "the beam did not take the crate"
         );
         g.players[0].input.charge = charge;
@@ -15209,12 +15384,8 @@ mod tests {
     #[test]
     fn the_gravity_wand_flings_harder_charged() {
         let (click, held) = (fling(0.0), fling(1.0));
-        let rope = fling_by(0.0, true);
-        eprintln!(
-            "FLING: the rigid beam's, a click {click:.1} m/s, the whole charge {held:.1} m/s; the rope's (a right click) {rope:.1} m/s"
-        );
+        eprintln!("FLING: the grab's, a click {click:.1} m/s, the whole charge {held:.1} m/s");
         assert!(held > click * 2.0);
-        assert!(rope > click * 0.8, "the rope's fling");
     }
 
     #[test]
@@ -15239,7 +15410,7 @@ mod tests {
             g.step();
         }
         aim_at(&mut g, crate_at);
-        g.players[0].input.beam = true;
+        g.players[0].input.grab = true;
         for _ in 0..40 {
             aim_at(&mut g, crate_at);
             g.step();
@@ -15613,7 +15784,7 @@ mod tests {
 
     /// D-63: a runner made 20 m in front of you walks, charges inside `RUN_NEAR` and takes hold
     /// of you sooner than the same zombie walking; it snarls once, starting to run; the stuck
-    /// rule says nothing of it.
+    /// rule says nothing of it. D-92: on the faster run it runs well over 2 m/s (2.67 measured).
     #[test]
     fn a_runner_charges_and_reaches_you_first() {
         let walker = charge(0, false, 20.0, 0.0, RUN_NEAR, 40.0);
@@ -15635,6 +15806,11 @@ mod tests {
             );
         };
         assert!(r < w, "the runner first: {r:.1} s against {w:.1} s");
+        assert!(
+            runner.running > 2.3,
+            "the faster run: {:.2} m/s",
+            runner.running
+        );
         assert_eq!(walker.charges, 0, "a walker never runs");
         assert_eq!(runner.charges, 1, "it charged once");
         assert_eq!(
@@ -15990,7 +16166,7 @@ mod tests {
     /// The gravity wand takes `body` and lifts it to 1.4 m, the look moving 2 cm a tick (as a
     /// hand does, not in one jump), over `ticks`.
     fn take_and_lift(g: &mut Game, body: BodyId, half: Vec3, low: &mut Low, ticks: u32) {
-        g.players[0].input.beam = true;
+        g.players[0].input.grab = true;
         for _ in 0..35 {
             let at = pose(&g.world, body).unwrap().0;
             aim_at(g, at);
@@ -16065,7 +16241,7 @@ mod tests {
         all += low.under;
         // let go
         let mut low = Low::default();
-        g.players[0].input.beam = false;
+        g.players[0].input.grab = false;
         for _ in 0..60 {
             g.step();
             low.see(&g, body, half);
@@ -16077,7 +16253,7 @@ mod tests {
             let mut low = Low::default();
             let at = pose(&g.world, body).unwrap().0;
             stand_west_of(&mut g, at, 3.0);
-            g.players[0].input.beam = false;
+            g.players[0].input.grab = false;
             g.step();
             take_and_lift(&mut g, body, half, &mut low, 70);
             let at = pose(&g.world, body).unwrap().0;
@@ -16095,14 +16271,14 @@ mod tests {
         // put away: the wand keeps no pistol
         let at = pose(&g.world, body).unwrap().0;
         stand_west_of(&mut g, at, 3.0);
-        g.players[0].input.beam = false;
+        g.players[0].input.grab = false;
         g.step();
         let mut low = Low::default();
         take_and_lift(&mut g, body, half, &mut low, 30);
         g.players[0].input.stows += 1;
         g.step();
         assert!(g.players[0].inventory.is_empty() && !g.guns.is_empty());
-        g.players[0].input.beam = false;
+        g.players[0].input.grab = false;
         for _ in 0..60 {
             g.step();
             low.see(&g, body, half);
@@ -16141,7 +16317,7 @@ mod tests {
             for _ in 0..10 {
                 g.step();
             }
-            g.players[0].input.beam = true;
+            g.players[0].input.grab = true;
             for _ in 0..35 {
                 aim_at(&mut g, crate_at);
                 g.step();
@@ -16149,7 +16325,7 @@ mod tests {
             g.players[0].input.stows += 1;
             g.step();
             assert_eq!(g.players[0].inventory.len(), 1, "put away");
-            g.players[0].input.beam = wand;
+            g.players[0].input.grab = wand;
             if !wand {
                 g.players[0].input.slot = 1;
             }
@@ -16172,7 +16348,7 @@ mod tests {
                 g.step();
                 low.see(&g, body, half);
             }
-            g.players[0].input.beam = false;
+            g.players[0].input.grab = false;
             for _ in 0..60 {
                 g.step();
                 low.see(&g, body, half);

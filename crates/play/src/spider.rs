@@ -744,7 +744,7 @@ impl Game {
     /// Spider `i` dead long enough: gone, and a new one standing on open ground away from
     /// every player (`away`), facing the start (its bodies, put back in their standing pose
     /// there, motors on again). With nowhere open, tried again in `RETRY` s.
-    fn spider_again(&mut self, i: usize, away: &[Vec3]) {
+    pub(crate) fn spider_again(&mut self, i: usize, away: &[Vec3]) {
         let start = Vec3::from(self.city.spawn);
         let taken: Vec<Vec3> = (0..self.spiders.len())
             .filter(|&j| j != i && self.spiders[j].dead.is_none())

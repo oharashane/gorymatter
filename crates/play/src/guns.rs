@@ -459,19 +459,14 @@ impl Game {
             } else {
                 look
             };
-            // (out of the car you sit in, D-82; through glass into a car, to a player, a sword's
-            // shield, D-78, or what stops it: D-84's `round_path`)
+            // (out of the car you sit in, D-82; through glass into a car, to a player, or what
+            // stops it: D-84's `round_path`)
             let (hit, to) = match self.round_path(k, eye, dir * spec.reach) {
                 wounds::End::Player(j, f, at, zone) => {
                     holed |= self.paper_holes(eye, at);
                     ends.push(eye + dir * spec.reach * f);
                     on_players.push((j, at, dir, zone));
                     continue;
-                }
-                wounds::End::Shield(s) => {
-                    let to = eye + dir * spec.reach * s;
-                    self.event("shield_hit", to, json!({"by": id}));
-                    (None, to)
                 }
                 wounds::End::Thing(b, f) => (Some(b), eye + dir * spec.reach * f),
                 wounds::End::Nothing => (None, eye + dir * spec.reach),

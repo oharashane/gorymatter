@@ -306,6 +306,70 @@ impl PhysicsWorld {
         }
     }
 
+    /// Every non-static body whose world bounds overlap or touch the box from `min` to `max`,
+    /// with those bounds (min, max), in body-id order (gorymatter's addition: smart zombies see
+    /// the cars and crates in their way, D-89). Read locks only; the broad phase proposes, the
+    /// exact bounds decide, as `wake_bodies_overlapping` does.
+    pub fn movable_bounds_in(&self, min: RVec3, max: RVec3) -> Vec<(BodyId, RVec3, RVec3)> {
+        let candidates = self.broad_phase_bodies(&outward_box(min, max));
+        let mut out = Vec::new();
+        if candidates.is_empty() {
+            return out;
+        }
+        // SAFETY: the lock interface belongs to this live world. joltc copies the ids into the
+        // lock object, so `candidates` only has to live for the call. This thread holds no body
+        // lock. The handle takes over the lock and releases it when it goes out of scope.
+        let lock = unsafe {
+            Owned::from_raw(JPH_BodyLockInterface_LockMultiRead(
+                self.body_lock_interface.as_ptr(),
+                candidates.as_ptr(),
+                candidates.len() as u32,
+            ))
+        };
+        let Some(lock) = lock else {
+            return out;
+        };
+        for (index, &raw) in candidates.iter().enumerate() {
+            // SAFETY: `lock` is live and holds `candidates.len()` ids, so `index` is in range.
+            // Jolt returns null unless the id still names a live body.
+            let body = unsafe { JPH_BodyLockMultiRead_GetBody(lock.as_ptr(), index as u32) };
+            let Some(body) = NonNull::new(body.cast_mut()) else {
+                continue;
+            };
+            let mut bounds = JPH_AABox {
+                min: Vec3::ZERO.to_jph(),
+                max: Vec3::ZERO.to_jph(),
+            };
+            // SAFETY: `body` is locked for reading while `lock` lives; the getters only read
+            // it, and `bounds` is a live local.
+            let is_static = unsafe {
+                JPH_Body_GetWorldSpaceBounds(body.as_ptr(), &mut bounds);
+                JPH_Body_IsStatic(body.as_ptr())
+            };
+            if !is_static && bounds_overlap(min, max, &bounds) {
+                let (lo, hi) = corners(&bounds);
+                out.push((BodyId::new(raw, self.tag), lo, hi));
+            }
+        }
+        out
+    }
+
+    /// A body's world bounds (min, max), static or not, if it is in this world (gorymatter's
+    /// addition: a smart zombie that sees a fall takes in what it was over, D-89).
+    pub fn body_bounds(&self, id: BodyId) -> Option<(RVec3, RVec3)> {
+        self.check(id).ok()?;
+        super::lock::with_read_locked_body(self.body_lock_interface, id, |body| {
+            let mut bounds = JPH_AABox {
+                min: Vec3::ZERO.to_jph(),
+                max: Vec3::ZERO.to_jph(),
+            };
+            // SAFETY: `body` is locked for reading for the closure; the getter only reads it,
+            // and `bounds` is a live local.
+            unsafe { JPH_Body_GetWorldSpaceBounds(body.as_ptr(), &mut bounds) };
+            corners(&bounds)
+        })
+    }
+
     /// The ids of the bodies whose broad-phase bounds overlap `bounds`, sorted and without
     /// duplicates. The broad phase may keep widened bounds, so callers check exact bounds.
     pub(crate) fn broad_phase_bodies(&self, bounds: &JPH_AABox) -> Vec<JPH_BodyID> {

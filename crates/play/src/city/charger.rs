@@ -94,9 +94,10 @@ impl Gen {
         let (a, b, c, d) = span(0.0, 0.03, 0.5);
         self.bx(a, y + TOP + 0.1, b, c, y + TOP + 0.5, d, "signboard", 3.0);
         self.c.signs.push(Sign {
-            x: x + nx * 0.035,
+            // (a centimetre off the board: at half a centimetre the two fought, D-94)
+            x: x + nx * 0.04,
             y: y + TOP + 0.3,
-            z: z + nz * 0.035,
+            z: z + nz * 0.04,
             nx,
             nz,
             w: 0.95,
