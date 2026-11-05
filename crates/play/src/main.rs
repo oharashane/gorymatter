@@ -219,8 +219,9 @@ const BLADE_KNOCK: f32 = 500.0;
 const BLADE_CUTS: f32 = 150.0e3;
 /// The pistol (D-22): `MAG` rounds a magazine and `SPARE` more, a shot at most every
 /// `FIRE_TICKS`, a reload `RELOAD_TICKS`; a bullet reaches `SHOT_REACH` m and pushes what it
-/// hits with `SHOT_PUSH` N·s.
-const MAG: u32 = 12;
+/// hits with `SHOT_PUSH` N·s. Seven, as every gun holds (D-91: "maybe 7 for every gun?"; it
+/// was 12).
+const MAG: u32 = 7;
 /// The connector wand reaches `CONNECT_REACH` m; its ropes snap over `ROPE_BREAKS` N.
 const CONNECT_REACH: f32 = 12.0;
 /// The contraption wand selects at most `SELECT_MOST` things, those within `TOUCH` m of
@@ -4841,7 +4842,6 @@ impl Game {
         // (a heavy thing held drags you, and slows you as it nears the wand's strength, D-62)
         let dragged = self.holds_heavy(k);
         let heft = self.heft(k);
-        let injured = self.injured(k);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
@@ -4878,8 +4878,7 @@ impl Game {
         } else {
             (walk, run)
         };
-        // (injured: no running, D-84)
-        let run = if injured { walk } else { run };
+        // (injured, you still run and hop: you have 10 s to reach the hospital, D-84)
         wish *= if sights {
             aim
         } else if input.run {
@@ -5492,7 +5491,7 @@ impl Game {
         if self.players[k].wand == Some(Tool::Sword) {
             // (its right button: a zap, or the shield held, D-78)
             self.saber_right(k, eye, look);
-            // (its own swing, D-78: led, wider than the guns' sway)
+            // (its own swing, D-90: the mouse's path, wider than the guns' sway)
             self.sword(k, eye, look, swing::clamped(input.sway));
             return;
         }
@@ -6381,7 +6380,7 @@ impl Game {
         self.round_hits(&[(body, at, dir)], by, guns::Kind::Pistol);
     }
 
-    /// The sword, held: the blade points where it is swung off its guard (`sway`, D-78), and cuts
+    /// The sword, held: the blade points where it is swung off its guard (`sway`, D-90), and cuts
     /// what it moves through.
     fn sword(&mut self, k: usize, eye: Vec3, look: Vec3, sway: [f32; 2]) {
         // (riding shotgun the blade passes through the car you are in, D-82)
@@ -8452,7 +8451,7 @@ mod tests {
         g.players[0].gun = Some(Gun::pistol());
         g.players[0].input.pitch = -0.5;
         g.events.clear();
-        for _ in 0..14 {
+        for _ in 0..MAG + 2 {
             g.players[0].input.clicks += 1;
             for _ in 0..FIRE_TICKS {
                 g.step();
@@ -8466,7 +8465,7 @@ mod tests {
         }
         let gun = g.players[0].gun.expect("the pistol");
         assert!(
-            shots == 12 && dry == 2 && gun.mag == MAG,
+            shots == MAG as usize && dry == 2 && gun.mag == MAG,
             "{shots} shots, {dry} dry clicks, then {} in the magazine",
             gun.mag,
         );

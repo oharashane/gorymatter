@@ -13,7 +13,7 @@
 //!   arms). Without a pose, the capsule they walk in, cut by height.
 //! - **What it does** (`wound`): a round, a pellet or the lit blade (any speed) to the head or
 //!   the chest kills; to an arm or a leg injures. A zap knocks back, and injures at the head.
-//!   An injury is `INJURY_SECS` of being slow (no running) with the view's edges red, then death,
+//!   An injury is `INJURY_SECS` with the view's edges red (running and hopping as before), then death,
 //!   counted under what injured; another limb hit does not start it again, and the head or the
 //!   chest still kills. A zombie's bite injures too, and at its end the bitten one dies
 //!   (creature) and a city zombie stands up where they stood (`turn`).
@@ -890,10 +890,11 @@ mod tests {
         }
     }
 
-    /// D-84: shot in the leg, slower (no running) and dead 10 s on, counted under gun; a second
-    /// limb hit does not start the clock again.
+    /// D-84: shot in the leg, injured, still running (the owner took back the slowing: "if you are
+    /// injured i think you still need to be able to run, (and bhop) to the hospital"), and dead
+    /// 10 s on, counted under gun; a second limb hit does not start the clock again.
     #[test]
-    fn a_leg_shot_slows_and_kills_in_ten_seconds() {
+    fn a_leg_shot_injures_and_kills_in_ten_seconds() {
         let mut g = far(2);
         let id = g.players[1].id;
         g.set_name(id, "Bo", None);
@@ -952,7 +953,7 @@ mod tests {
         println!(
             "WOUND a leg shot: running {before:.2} m/s before, {after:.2} m/s injured; an arm shot 3 s later; dead {died:?} s after the first; Bo's deaths {bo:?}"
         );
-        assert!(after < before * 0.8);
+        assert!(after > before * 0.9, "the injured still run");
         let died = died.expect("dead");
         assert!(
             (died - INJURY_SECS).abs() < 0.1,

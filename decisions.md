@@ -5189,6 +5189,11 @@ and D-83's blade by its speed.
   whether the abdomen is the chest and the hips the legs; the shotgun's close shot no longer
   taking a zombie apart.
 
+**Addition, 2026-11-04 (later): the injured run.** The owner: "if you are injured i think you still
+need to be able to run, (and bhop) to the hospital, so i take back that suggestion". An injury no
+longer takes your running: you keep your pace and your hops, the red edges and the 10 s. Measured
+in the leg-shot test: 8.00 m/s running before the shot, 8.00 m/s injured; dead 10.0 s after it.
+
 ## D-85 — Driving feel: the rider's feet hold the bike up at rest, it answers its steering sooner, a gear changes only off the gas, a spinning engine slows when let go (2026-11-04)
 
 The owner's playtest: "when you first get on, your feet should keep it up right instead of
@@ -5566,6 +5571,192 @@ comical is good". Built in `crates/play/src/gore.rs` and the page; measured in p
   head; stains piling up in a long fight until the oldest go.
 - **Not yet**: chunks as bodies on the server; blood on a zombie's own stump end (its spurts
   only); a body run over by a car (a dead player's) losing limbs; the blood tint is a whole part.
+
+## D-90 — The sword follows the mouse's path; black is the dark blade (2026-11-04)
+
+The owner, having played D-78's swing: "the light saber is too chaotic, i like the faster
+exagerated movement, but not the randomness, it should still follow the mouse path, i should be
+able to make circles with my mouse and have it swing in circles (like spinning it above your head
+like a helicopter)"; and of the colours: "black light saber should actually appear black, it can
+be a black core with a white glow around it, like in mandolorian. and the glow colored lighting
+effect should be a dark purple glow for black".
+
+- **Where the randomness came from.** D-78 swung the blade by how fast the look turned: a rate
+  worked out each frame from the mouse, eased over 0.05 s, times 0.55 s. A rate is a difference
+  of two places, so whatever wavers between frames is multiplied into the swing: a hand's pace
+  wavers, and a mouse's reports reach the frames two or three at a time. And a figure-eight's
+  rate is not an eight: the sideways sine's rate is a cosine and the up-and-down's is at twice
+  it, so the blade drew a U while the mouse drew an eight. A circle's rate is a circle, which is
+  why circles half worked.
+- **Now it follows the path** (`crates/play/src/swing.rs`; the page's `swingUpdate`, the same
+  numbers, held equal by a test). The page keeps the path the mouse draws, its counts in the
+  look's radians (on past where the look stops at straight up or down), and a centre that
+  follows it: slowly (over 1 s) while the mouse moves faster than 1.5 rad/s, quickly (0.12 s)
+  once it is slower than 0.5 rad/s (its pace eased over 0.08 s), and never more than 2/3 rad
+  behind. The swing is three times the path's way off that centre, by that angle toward it on
+  the screen: one turn about the line on the screen square to it (`turn`; it was a yaw and then
+  a pitch), so a circle swings a cone. Hand and blade swing about D-78's point under the eye. It
+  is a place, not a rate: nothing is differenced but the pace that sets how quickly the centre
+  follows. The server takes the two numbers with the input as before and poses its blade with
+  the same sums, so what cuts is what was drawn; `swing::clamped` now holds the swing's size to
+  115 degrees any way (it held 115 to the side and 57 up or down).
+- **Measured** (play's `swing::tests::mouse_paths_measured`): the same scripted paths, drawn by
+  the same hand (its pace wavering at 2 to 9 Hz by about 15 % of itself, a tremor at 8 to 12 Hz),
+  its mouse reporting 125 times a second in whole counts, 60 frames a second, D-78's swing
+  against this one. Shape: how far the tip's path is from the mouse path's after the best move,
+  turn and scale, as a share of its size. Bend: how much the tip's way bends from one frame to
+  the next beyond the same path drawn smooth. Heading: the tip's way each frame against the
+  smooth run's.
+
+  | the mouse | shape off | bend (degrees a frame) | heading off (degrees) | swung at most (degrees) |
+  |---|---|---|---|---|
+  | a circle, 0.35 rad round, 1.2 a second | 17 % → 24 % | 1.86 → 0.98 | 25 → 8 | 84 → 99 |
+  | a figure-eight, 0.45 by 0.18 rad, 0.8 a second | 83 % → 15 % | 1.94 → 0.88 | 30 → 10 | 81 → 83 |
+  | a quick flick, 0.9 rad in 0.12 s | 81 % → 71 % | 1.34 → 2.06 | 5 → 27 | 112 → 115 |
+  | a slow sweep, 1.2 rad in 2 s | 40 % → 31 % | 1.25 → 0.44 | 94 → 71 | 34 → 28 |
+  | looking up, a circle 0.5 rad round, once a second | 55 % → 30 % | 1.94 → 0.93 | 27 → 14 | 89 → 115 |
+
+  On the page (headless Chromium, `demo/scenarios/guns.js paths`: the same hand given as the
+  page's own mouse events, the 125 a second summed into one a frame; D-78's page and this one
+  against one server, D-78's at 46 to 58 frames a second under the machine's load, this one's at
+  60): the tip's bend from frame to frame 5.9 → 1.4 degrees for the circle, 5.1 → 1.2 for the
+  eight, 5.8 → 1.1 for the circle looking up, 2.6 → 0.4 for the sweep, 5.3 → 2.0 for the flick;
+  its heading off the smooth run's 38 → 11, 46 → 9, 48 → 15, 96 → 73 and 8 → 27 degrees; the
+  shape off 16 % → 23 %, 82 % → 14 %, 39 % → 30 % and 82 % → 71 % (circle, eight, sweep,
+  flick). The flick is the one that is not steadier, and the slowest home (below). The circle
+  was already a circle and is a little less round now at its size (99 degrees).
+- **The helicopter.** Looking up 1.25 rad and circling the mouse once a second, the tip goes
+  once round the eye each circle (344 to 357 degrees a circle by hand). A circle 0.3 rad round
+  swings it round over the head: the tip 0.55 to 1.64 m over the eye, and on the server 361
+  degrees round in the last second, 0.56 to 1.64 m over the eye, swung at most 81 degrees. A
+  circle 0.5 rad round swings it round at the head, tilted, from 1.61 m under the eye to 0.65 m
+  over (the server's: 363 degrees, 1.62 under to 0.70 over): each circle brings the look down
+  from where it stops at the top, and the swing goes about the look. D-78's lead went round too
+  (on the page, its 0.3 rad circle 346 and 364 degrees round, 0.35 to 1.89 m over the eye), with
+  its jitter.
+- **Let be**, after the quick flick it swung 115 degrees and was back within 5 degrees of its
+  guard 0.50 s after the mouse stopped (D-78's: 111 degrees, 0.20 s); after the slow sweep, 24
+  degrees and 0.02 s (D-78's: 28, 0.02).
+- **Cuts land as before.** D-78's figure-eights of the look, now drawn as the mouse's path, on
+  the server: swung at most 90, 110 and 109 degrees at 0.3, 0.7 and 1.2 a second; the tip at 5.3,
+  14.2 and 26.0 m/s (median), 9.4, 27.9 and 47.5 (90th). A medium figure-eight beside a player
+  1.5 m to the left struck them at 10.9 and 13.4 m/s (an arm or a leg: injured, D-84). The
+  sword's tests (D-83, D-84) swing the look with no swing sent and pass as they were.
+- **Black is the dark blade** (`crates/play/src/colours.rs`; the page's `sabreLook`). Before, a
+  pick was kept at a value of 0.85 or more, so black came out #d9d9d9, a pale grey blade. Now a
+  pick darker than a quarter and nearly grey (its value times its saturation under 0.06) is kept
+  black, #000000, and the page draws it as a black core over a thin white edge and a white glow;
+  the light it gives (at the crystal, its zaps', its shield's) and the body's accents are a dark
+  purple (#6d28d9); its zaps, their sparks, its shield and its trail are white; its name over its
+  head is black outlined in white. Every other colour is drawn as D-78 has it, and black takes
+  no hue from the next to join. The sword's right button (the zap and the shield) works as it
+  did; only its colours for black are new.
+- **Measured** (play's `colours` tests): #000000, #141414 and #2a2a2c picked are kept #000000;
+  #808080 is kept #d9d9d9 and #101828 #5782d9, as before. Two pages in headless Chromium under
+  the lamps at (-33.5, 105), 3.5 m apart: the first picked #000000; the second was told it and
+  drew its lit blade (the glow #ffffff), its zap (the line #ffffff, its light #6d28d9 at 7.83)
+  and its shield. Alone in the dark at (0, 200), the lit blade held low, looking down: the ground
+  before you was red, green and blue 33, 48 and 47 (of 255) under the first colour given
+  (#47c8ff), and 30, 15 and 39 under black, its light the dark purple. Pictures in
+  `train/runs/darksaber/dark/` (black, and #d9d9d9 as black was) and `train/runs/darksaber/glow/`.
+- **For the owner to feel**: how much it swings for how far the mouse goes (three times), how
+  long it stays out before coming home (half a second after a flick, where D-78's came back in a
+  fifth), whether 115 degrees is still the most; the helicopter (look up and make circles: small
+  ones go over the head, big ones round it, tilted); the dark blade's white edge and glow, and
+  whether its purple light is the purple.
+
+## D-91 — Seven rounds in every gun, drawn on the gun; the shotgun pumped up at 10 o'clock and loaded pointing down; an orange dot in the scope (2026-11-04)
+
+The owner, after playing the guns: "it seems the rifle and shotgun need more explanation of when
+they need reloading. i dont want a hud, or messages, but we need something that at least shows
+how many bullets are in a case/cartridge. and maybe lower amounts too so its easier to track in
+ones head. maybe 7 for every gun? / the shotgun needs a better pump animation, it needs to be held
+up in front of the player, like pointing at 10 o;clock, pumped, and then back. full reload should
+be pointing down more and see more of the shell insertion"; then "rifle needs an orange center dot
+on the scope".
+
+- **Seven in every gun** (`guns.rs`, the world's settings). A full gun fires seven before it
+  clicks dry: the pistol's magazine holds seven (twelve before), and the rifle and the shotgun hold
+  seven with the round in the chamber counted, six in the magazine or the tube and one chambered
+  (the rifle held ten in its magazine and one chambered, the shotgun six in its tube and one). A
+  reload fills the gun to seven in all: the rifle's magazine takes seven when its chamber is empty
+  and the bolt then runs one home; the shotgun's tube takes shells until seven are in the gun, so
+  an empty one takes seven, pumps one into the chamber and is full. The settings' magazines are
+  7, 7 and 7 ("the one in its chamber counted"); the spares are as they were (the rifle 30, the
+  shotgun 18, the pistol's without end).
+- **Measured** (play's `seven_rounds_in_every_gun`): each gun as found holds 7, fires 7 shots (the
+  bolt or the pump worked between) and then clicks dry; R filled it to 7 again and it fired 7 more.
+  The pistol: R once, 1.52 s. The rifle: R once (after the last case was thrown out), 2.52 s, six
+  in the magazine and one chambered. The shotgun: R twice (seven shells into the tube one at a
+  time, then the pump), 4.43 s, six in the tube and one chambered. A shotgun with three in it took
+  four shells and no more (2.22 s). Clicking as fast as each fires for 3 s (`each_gun_in_hand`):
+  the pistol 7 shots and then dry (12 before), the rifle and the shotgun 5 each with R between, as
+  fast as before (44 and 36 ticks apart at least). In headless Chromium against a server of this branch, fired by
+  the page's own clicks (`demo/scenarios/guns.js rounds`): each gun read 7, then 3 after four
+  shots, then 0 after seven; an eighth click was dry; R brought each back to 7.
+- **The rounds on the gun** (the page; no HUD, no message, D-19). Real rounds, brass with a
+  copper bullet or a red shell with a brass head, seen through the gun:
+  - the pistol: a single column up its grip, seen through a window in the grip's left side and a
+    slot up its back, where the rounds' heads face you from the hip and down the sights alike; the
+    column shortens from the bottom as you fire (the spring pushes the rest up), the magazine's
+    orange follower under them, at the top when it is empty;
+  - the rifle: a column in its magazine, seen through a window in the magazine's left side and a
+    slot up its back; the magazine's left side is flush with the receiver's so none of it is hidden
+    from the hip; the chambered round through a window in the receiver's left side above it;
+  - the shotgun: the shells end to end along its tube, seen through a slot along the tube's left
+    side and the forend's, the stack running forward from the receiver (an empty tube shows the
+    follower at the receiver); the chambered shell through a window in the receiver's left side.
+  A shot empties the chamber at the click (the spent case is not drawn); working the action takes
+  the top round or the rear shell into the chamber in step with the stroke (the shell leaves the
+  tube as the forend reaches the back, rises into the chamber as it is slammed home; the rifle's
+  round goes as the bolt runs home); a shell going in moves the tube's stack forward by one as it
+  is pushed in. A gun lying about shows the rounds in it (the server now says how many).
+- **For the rounds to be seen**: the pistol is held 18 mm higher from the hip and the rifle 25 mm
+  higher, so their columns are in view; the shotgun's sight picture is 30 mm further from the eye
+  (its receiver's back was nearer than the camera draws, and through the cut you saw into it). The
+  inventory (I) counts the chambered round with the magazine's.
+- **The pump** (0.55 s, as D-70): the shotgun is brought up in front of you, pointing at about 10
+  o'clock, over the first 0.22 of it; the forend hauled back to its stop (0.38) and slammed home
+  (0.85) with the jolts and the sounds as they were; back to where you hold it from 0.84 to 1.1.
+  From the hip or down the sights it goes to the same place and back.
+- **Loading** (0.55 s a shell, as D-70): the gun is turned across you, its muzzle down and to the
+  left, rolled so the loading port under the receiver and the tube's slot face you; each shell
+  comes up from below, into the port and forward into the tube, the stack moving forward as it
+  goes in. It stays there while shells go in one after another and goes back when they stop.
+  (The server now says a shell is in before it says the next one is started, so the page tells
+  them apart.)
+- **A magazine changed** (R: the pistol 1.5 s, the rifle 2.5 s): the gun is brought up and turned
+  so the magazine is seen, the magazine slides out along the grip with what was left in it, a full
+  one slides in, and the rifle's bolt runs one home at the end; the eye leaves the scope while it
+  is changed, as it does for the bolt (D-70). The bolt itself is worked as it was.
+- **The scope's dot**: an orange dot at the middle of the reticle, drawn unlit with a dark ring,
+  where the round goes. Five rifle rounds through the scope at the warehouse wall from 25 m
+  (`guns.js aim`, as D-65): 0.0 cm from the middle, each. The dot's own pixels in the picture down
+  the scope centre on the view's middle pixel. Pictures: under a street lamp, on a lit wall, the
+  range's lamp-lit ground at night and the night sky; it reads in each (against the sky the black
+  reticle is lost and the dot is not).
+- **What it costs the page**. Draw calls from the range's line with each gun in hand (headless
+  Chromium on the RTX 3090, master's page and this one against the same server): the pistol 142 →
+  139, the rifle 143 → 139, the shotgun 139 → 138. Each gun's parts that move together are one
+  mesh now, each part that moves on its own one more, and its rounds one more (instances), so the
+  round display costs fewer draws than it saved. Placing a gun's rounds, done each frame for the
+  gun in hand: 1.4 to 3.4 µs (three timings of 20,000). The frame's own time (median of 4 s, three
+  runs of each page alternating, the machine's load 24 to 26 on 12 cores): before, the pistol
+  13.8, 19.0 and 11.7 ms, the rifle 13.6, 18.3 and 11.5, the shotgun 11.9, 17.6 and 11.1; after,
+  the pistol 13.7, 13.9 and 21.2, the rifle 18.7, 11.4 and 13.4, the shotgun 18.6, 10.9 and 16.9;
+  the wand in hand, nothing changed, 12.5, 14.2 and 11.3 before and 15.0, 12.1 and 16.0 after. No
+  difference shows through that noise.
+- **Play's tests**: 272 passed, none failed, 59 ignored (2,216 s on the shared machine). The pistol's
+  magazine test fires seven and two dry (it fired twelve); the rack's gives a found rifle's seven
+  and its spares; the spider's bullet test still fires D-51's twelve rounds into it.
+- **For the owner to judge by eye**: whether each gun's count reads at a glance from the hip (the
+  pistol's column, the rifle's, the shotgun's tube and chamber window); the pistol and the rifle
+  held a little higher; the pump's 10 o'clock and whether it wants longer than 0.55 s; the loading
+  pose; the magazine change; the dot's size and colour. To decide: the rifle and the shotgun show
+  six in the magazine or tube and the seventh in a chamber window apart from them; and the spares
+  (30 and 18) were left as they were.
+- **Not yet**: others still do not see the gun in your hands (D-66), so not its rounds either; a
+  spent case is not drawn in the chamber.
 
 ## D-93 — Run over, a zombie dies under a tyre's weight; loose flesh bumps a car far less; a missed gear drops into neutral and is heard; the car lot's signs are gone (2026-11-04)
 
