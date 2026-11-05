@@ -471,8 +471,10 @@ impl Gen {
 
     // ------------------------------------------------------------ the freight yard
     /// A chain-link fence from `a` to `b` (on the ground, along x or z), with `gaps` (from,
-    /// to along it) left open: posts every 3 m, top and bottom rails, wires between.
-    fn fence(&mut self, a: Vec3, b: Vec3, gaps: &[[f32; 2]]) {
+    /// to along it) left open: posts every 3 m, top and bottom rails, wires between. Its posts
+    /// at `a` and `b` stand a centimetre inside another fence's there when it `meets` one
+    /// (two posts in one place fight for their faces, D-94).
+    fn fence(&mut self, a: Vec3, b: Vec3, gaps: &[[f32; 2]], meets: bool) {
         let along_x = (b.x - a.x).abs() > (b.z - a.z).abs();
         let (s0, s1) = if along_x { (a.x, b.x) } else { (a.z, b.z) };
         let c = if along_x { a.z } else { a.x };
@@ -499,7 +501,20 @@ impl Gen {
             for i in 0..=n {
                 let p = p0 + (p1 - p0) * i as f32 / n as f32;
                 let w = if i == 0 || i == n { 0.07 } else { 0.035 };
-                put(self, p - w, p + w, 0.0, 2.2, w, "metal");
+                let corner = meets && ((i == 0 && p0 == lo) || (i == n && p1 == hi));
+                if corner {
+                    put(
+                        self,
+                        p - w + 0.01,
+                        p + w - 0.01,
+                        0.0,
+                        2.19,
+                        w - 0.01,
+                        "metal",
+                    );
+                } else {
+                    put(self, p - w, p + w, 0.0, 2.2, w, "metal");
+                }
             }
             put(self, p0, p1, 2.08, 2.14, 0.025, "metal");
             put(self, p0, p1, 0.06, 0.1, 0.02, "metal");
@@ -533,14 +548,7 @@ impl Gen {
                         [side, 0.0, 0.0],
                     )
                 };
-                self.c.parts.push(Part::Quad {
-                    p0,
-                    u,
-                    v: [0.0, h - 0.24, 0.0],
-                    n,
-                    s: "metal".into(),
-                    cell: 3.0,
-                });
+                self.facing(p0, u, [0.0, h - 0.24, 0.0], n, "metal", 3.0);
             }
         }
         let (ex, ez) = if along_x { (x + hl, z) } else { (x, z + hl) };
@@ -549,14 +557,14 @@ impl Gen {
         } else {
             ([-(hw - 0.1), 0.0, 0.0], [0.0, 0.0, 1.0])
         };
-        self.c.parts.push(Part::Quad {
-            p0: [ex + n[0] * 0.02 - u[0], y + 0.15, ez + n[2] * 0.02 - u[2]],
-            u: [u[0] * 2.0, 0.0, u[2] * 2.0],
-            v: [0.0, h - 0.3, 0.0],
+        self.facing(
+            [ex + n[0] * 0.02 - u[0], y + 0.15, ez + n[2] * 0.02 - u[2]],
+            [u[0] * 2.0, 0.0, u[2] * 2.0],
+            [0.0, h - 0.3, 0.0],
             n,
-            s: "metal".into(),
-            cell: 3.0,
-        });
+            "metal",
+            3.0,
+        );
     }
 
     /// A small shed (x0, z0, x1, z1), solid, `h` m to its eaves, its ridge along x, a door on
@@ -570,18 +578,22 @@ impl Gen {
         let pitch = rise.atan2(run);
         for (side, zc) in [(-1.0f32, zm - run / 2.0), (1.0, zm + run / 2.0)] {
             let q = Quat::from_rotation_x(side * pitch);
+            // (the north one a centimetre shorter each end: where the two meet at the ridge
+            // their ends lay in one plane, D-94)
+            let over = if side > 0.0 { 0.29 } else { 0.3 };
             self.rbox(
                 Vec3::new((x0 + x1) / 2.0, h + rise / 2.0, zc),
-                [(x1 - x0) / 2.0 + 0.3, 0.06, run.hypot(rise) / 2.0],
+                [(x1 - x0) / 2.0 + over, 0.06, run.hypot(rise) / 2.0],
                 q,
                 "roof",
             );
         }
-        // the gables
+        // the gables, drawn from both sides (the page draws one side of each face: from
+        // outside the east one was not there, D-94)
         for x in [x0 + 0.05, x1 - 0.05] {
             self.c.parts.push(Part::Surface {
                 v: vec![[x, h, z0], [x, h, z1], [x, h + rise, zm]],
-                t: vec![[0, 1, 2]],
+                t: vec![[0, 1, 2], [0, 2, 1]],
                 lift: 0.0,
                 s: "shopwall".into(),
             });
@@ -716,13 +728,25 @@ impl Gen {
             Vec3::new(yx0, 0.0, yz1),
             Vec3::new(yx1, 0.0, yz1),
             &[gate_n],
+            false,
         );
-        self.fence(Vec3::new(yx0, 0.0, yz0), Vec3::new(yx1, 0.0, yz0), &[]);
-        self.fence(Vec3::new(yx0, 0.0, yz0), Vec3::new(yx0, 0.0, yz1), &[]);
+        self.fence(
+            Vec3::new(yx0, 0.0, yz0),
+            Vec3::new(yx1, 0.0, yz0),
+            &[],
+            false,
+        );
+        self.fence(
+            Vec3::new(yx0, 0.0, yz0),
+            Vec3::new(yx0, 0.0, yz1),
+            &[],
+            true,
+        );
         self.fence(
             Vec3::new(yx1, 0.0, yz0),
             Vec3::new(yx1, 0.0, yz1),
             &[gate_e],
+            true,
         );
         // the gates' lines on the ground
         self.flat(
@@ -899,7 +923,9 @@ impl Gen {
         // the roof deck with two rows of skylights between the trusses
         let trusses: Vec<f32> = (1..8).map(|k| x0 + 7.5 * k as f32).collect();
         let lights_x: Vec<f32> = (1..7).map(|k| x0 + 7.5 * k as f32 + 3.75).collect();
-        let rows = [[-202.0f32, -198.0], [-216.0, -212.0]];
+        // (south to north: the other way round, the deck's strips overlapped, one stood inside
+        // out and the south row of skylights was under the deck, D-94)
+        let rows = [[-216.0f32, -212.0], [-202.0, -198.0]];
         let (d0, d1) = (DECK, DECK + 0.25);
         let o = 0.3;
         let mut zcuts = vec![z0 - o];
@@ -972,23 +998,24 @@ impl Gen {
             "concrete",
             3.0,
         );
+        // (the ends between the sides: over the corners, their faces fought, D-94)
         self.bx(
             x0 - o,
             d1,
-            z0 - o,
+            z0 - o + 0.25,
             x0 - o + 0.25,
             d1 + 0.6,
-            z1 + o,
+            z1 + o - 0.25,
             "concrete",
             3.0,
         );
         self.bx(
             x1 + o - 0.25,
             d1,
-            z0 - o,
+            z0 - o + 0.25,
             x1 + o,
             d1 + 0.6,
-            z1 + o,
+            z1 + o - 0.25,
             "concrete",
             3.0,
         );
@@ -1056,14 +1083,15 @@ impl Gen {
                     self.rbox((a + b) / 2.0, [0.05, 0.05, u.length() / 2.0], q, "steel");
                 }
             }
-            // its columns at the long walls
+            // its columns at the long walls, up to the top chord's foot (to its top, the two
+            // tops fought, D-94)
             for zc in [iz0 + 0.25, iz1 - 0.25] {
                 self.bx(
                     tx - 0.18,
                     0.0,
                     zc - 0.18,
                     tx + 0.18,
-                    top,
+                    top - ch,
                     zc + 0.18,
                     "steel",
                     3.0,
@@ -1087,20 +1115,23 @@ impl Gen {
         }
         // the floor, its lines, and the doors' frames and drums
         self.flat(x0 + w, iz0, x1 - w, iz1, 0.02, "shopfloor", 2.0);
-        self.flat(-82.0, iz0 + 7.0, -81.85, iz1 - 2.0, 0.025, "hazard", 9.0);
+        // (a centimetre over the floor: at 5 mm they fought it, D-94)
+        self.flat(-82.0, iz0 + 7.0, -81.85, iz1 - 2.0, 0.03, "hazard", 9.0);
         self.flat(
             -81.0,
             iz0 + 6.2,
             x1 - w - 1.0,
             iz0 + 6.35,
-            0.025,
+            0.03,
             "hazard",
             9.0,
         );
         let frame = |g: &mut Gen, along_x: bool, d: [f32; 2], c: f32, inward: f32| {
             for e in [d[0], d[1]] {
                 let (a0, a1) = (e - 0.12, e + 0.12);
-                let (c0, c1) = (c.min(c + inward * 0.15), c.max(c + inward * 0.15));
+                // (2 cm proud of the wall: flush, its face and the wall's fought, D-94)
+                let (o, i) = (c - inward * 0.02, c + inward * 0.15);
+                let (c0, c1) = (o.min(i), o.max(i));
                 if along_x {
                     g.bx(a0, 0.0, c0, a1, door_h, c1, "hazard", 3.0);
                 } else {
@@ -1172,7 +1203,7 @@ impl Gen {
             z0 - out_d + 0.1,
             dock[1],
             z0 - out_d + 0.25,
-            DOCK + 0.004,
+            DOCK + 0.01,
             "hazard",
             9.0,
         );
@@ -1227,7 +1258,7 @@ impl Gen {
             iz0 + in_d - 0.25,
             dock[1] - 0.2,
             iz0 + in_d - 0.1,
-            DOCK + 0.004,
+            DOCK + 0.01,
             "hazard",
             9.0,
         );
@@ -1276,7 +1307,8 @@ impl Gen {
             }
             for &y in &levels {
                 for x in [fx0 + 0.05, fx1 - 0.05] {
-                    self.bx(x - 0.05, y - 0.12, rz0, x + 0.05, y, rz1, "rackbeam", 3.0);
+                    // (a centimetre inside the posts' faces: flush, they fought, D-94)
+                    self.bx(x - 0.04, y - 0.12, rz0, x + 0.04, y, rz1, "rackbeam", 3.0);
                 }
             }
             // what is on it: some bays' places full, from the floor up
@@ -1606,6 +1638,7 @@ impl Gen {
         };
         // the creek's water over its bed, but near the ground's edges
         let mut k = 0;
+        let mut pieces = 0;
         while k + 1 < CREEK.len() {
             let (a, b) = (
                 Vec3::new(CREEK[k][0], 0.0, CREEK[k][1]),
@@ -1622,15 +1655,18 @@ impl Gen {
                 if inside(m.x, m.z, corner, r_in) < EDGE + 2.0 {
                     continue;
                 }
-                let y = CREEK_BED + WATER;
-                self.c.parts.push(Part::Quad {
-                    p0: (p - side + Vec3::Y * y).into(),
-                    u: (q - p).into(),
-                    v: (side * 2.0).into(),
-                    n: [0.0, 1.0, 0.0],
-                    s: "water".into(),
-                    cell: 9.0,
-                });
+                // (each piece runs on over the next: every other one 2 cm higher, so where they
+                // overlap one shows, D-94)
+                let y = CREEK_BED + WATER + if pieces % 2 == 1 { 0.02 } else { 0.0 };
+                pieces += 1;
+                self.facing(
+                    (p - side + Vec3::Y * y).into(),
+                    (q - p).into(),
+                    (side * 2.0).into(),
+                    [0.0, 1.0, 0.0],
+                    "water",
+                    9.0,
+                );
             }
             k += 1;
         }

@@ -377,7 +377,7 @@ const serverTime = () => (Date.now() - t0) / 1000;
     }
     await stop();
   } else if (spec.stage === 'tour') {
-    // the car lot: from the street, then along its bays (each car and its placard), then its
+    // the car lot: from the street, then along its bays (each car and its painted spot), then its
     // crash yard; the camera eases from one stop to the next and holds
     const n = await page.evaluate((spec) => {
       const R = window.__rec, lot = window.__play.lot(); // (the lot the server sent)
@@ -391,9 +391,9 @@ const serverTime = () => (Date.now() - t0) / 1000;
       keys.push({ t, from: [x0 - 14, 6.5, cz + 9], at: [cx, 0.5, cz] });
       for (const b of lot.bays) {
         const h = b.heading * Math.PI / 180, f = [Math.sin(h), Math.cos(h)];
-        const side = [b.placard[0] - b.at[0], b.placard[2] - b.at[2]];
+        const side = [b.spot[0] - b.at[0], b.spot[2] - b.at[2]];
         const from = [b.at[0] + f[0] * 6.2 + side[0] * 0.35, 1.9, b.at[2] + f[1] * 6.2 + side[1] * 0.35];
-        const at = [b.at[0] * 0.55 + b.placard[0] * 0.45, 0.95, b.at[2] * 0.55 + b.placard[2] * 0.45];
+        const at = [b.at[0] * 0.55 + b.spot[0] * 0.45, 0.95, b.at[2] * 0.55 + b.spot[2] * 0.45];
         t += spec.move || 1.4; keys.push({ t, from, at });
         t += spec.hold || 2.4; keys.push({ t, from, at });
       }

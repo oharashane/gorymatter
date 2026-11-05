@@ -14,8 +14,14 @@
 # The whole brain, 48 shoves: 44 falls, up from 43 of 50 get-ups, on its feet at the end in
 # 38 (the city zombie's: 49, 49 of 52, 34); idle to walk and back 8 of 8, idle to run 8, walk
 # to run 5, run to walk 5. No side get-up, no crawl: legless, it lies.
+# (2026-11-04, D-92) Back in the town for variety, one of the six and an eighth of those that
+# rise, drawn darker. Its own walk-16_15-kerb fell too often walking up to you in the town
+# (play's tests/mix.rs, 36 approaches: 1.30 falls a minute, down 37% of the time; D-87's bar is
+# 1.52 and 32%), so it walks the city zombie's walk-104_02-r100-kerb, a policy of the city
+# zombie's body driving this one's stronger muscles: 1.20 falls a minute, down 23%, took hold
+# in 24 of 36. Its own walk's file stays.
 idle = "idle-city-zombie-strong"
-walk = "walk-16_15-kerb"
+walk = "policies/city-zombie/walk-104_02-r100-kerb.gmpl"
 run = "run-city-zombie-strong"
 getup = "getup-140_08"
 getup_front = "getup-140_02"

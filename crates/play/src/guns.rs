@@ -13,6 +13,11 @@
 //! or the bolt when its chamber is empty or holds a spent case, else a shell at a time into
 //! the shotgun's tube until it is full or you press R or fire, or the rifle's magazine filled).
 //!
+//! Seven rounds in every gun (D-91, the owner: "maybe lower amounts too so its easier to track
+//! in ones head. maybe 7 for every gun?"): a full gun fires seven before it is dry, the round in
+//! the rifle's or the shotgun's chamber counted with those in its magazine or tube. The page
+//! draws them on the gun itself (no HUD, D-19).
+//!
 //! What a round does to a zombie (D-84): any round or pellet to its head takes the head off and
 //! kills it; nothing else kills it. A limb comes off once the rounds it has taken add up to
 //! what it takes (D-88, `gore::wears_off`: an upper arm or a thigh two pistol rounds or a rifle
@@ -42,8 +47,10 @@ pub(crate) struct Spec {
     pub(crate) name: &'static str,
     /// The snapshot's code for it in hand (the page draws by it).
     pub(crate) tool: u8,
-    /// Rounds a magazine (the shotgun's tube) holds, and the spares a found one comes with; a
-    /// reload needs no spares when `endless` (the pistol, D-24: "rounds without end for now").
+    /// Rounds the gun holds full (D-91: seven; the round in a chamber worked by hand counted,
+    /// so the rifle's magazine and the shotgun's tube take one fewer while one is chambered),
+    /// and the spares a found one comes with; a reload needs no spares when `endless` (the
+    /// pistol, D-24: "rounds without end for now").
     pub(crate) mag: u32,
     pub(crate) spare: u32,
     pub(crate) endless: bool,
@@ -97,7 +104,7 @@ pub(crate) const PISTOL: Spec = Spec {
 pub(crate) const RIFLE: Spec = Spec {
     name: "rifle",
     tool: 13,
-    mag: 10,
+    mag: 7,
     spare: 30,
     endless: false,
     fire: 15,
@@ -122,7 +129,7 @@ pub(crate) const RIFLE: Spec = Spec {
 pub(crate) const SHOTGUN: Spec = Spec {
     name: "shotgun",
     tool: 14,
-    mag: 6,
+    mag: 7,
     spare: 18,
     endless: false,
     fire: 6,
@@ -175,16 +182,21 @@ pub(crate) struct Gun {
 }
 
 impl Gun {
-    /// One as found: full, a shell in the shotgun's chamber.
+    /// One as found: full, a round in the chamber of one worked by hand (counted in its seven).
     pub(crate) fn full(kind: Kind) -> Gun {
         let s = kind.spec();
         Gun {
             kind,
-            mag: s.mag,
+            mag: s.mag - u32::from(s.cycle > 0),
             spare: s.spare,
             ready: true,
             spent: false,
         }
+    }
+
+    /// The rounds in it: its magazine (tube) and, worked by hand, the live one in its chamber.
+    pub(crate) fn rounds(&self) -> u32 {
+        self.mag + u32::from(self.ready && self.kind.spec().cycle > 0)
     }
 
     pub(crate) fn pistol() -> Gun {
@@ -253,8 +265,8 @@ impl Game {
         (self.rng % 2001) as f32 / 1000.0 - 1.0
     }
 
-    /// What player `k`'s page is told of the gun in hand: its kind and rounds, and the kinds
-    /// carried.
+    /// What player `k`'s page is told of the gun in hand: its kind and rounds (and how many it
+    /// holds full, the world's, D-91), and the kinds carried.
     fn gun_news(&self, k: usize) -> Value {
         let p = &self.players[k];
         let carried: Vec<&str> = p
@@ -265,7 +277,8 @@ impl Game {
             .collect();
         match p.gun {
             Some(g) => {
-                json!({"by": p.id, "kind": g.kind.spec().name, "mag": g.mag, "spare": g.spare, "ready": g.ready, "carried": carried})
+                let cap = self.settings.mag(g.kind);
+                json!({"by": p.id, "kind": g.kind.spec().name, "mag": g.mag, "spare": g.spare, "ready": g.ready, "cap": cap, "carried": carried})
             }
             None => json!({"by": p.id, "kind": Value::Null, "carried": carried}),
         }
@@ -307,7 +320,9 @@ impl Game {
         // (worked by hand: the shotgun's pump, the rifle's bolt; the event the page hears)
         let manual = spec.cycle > 0;
         let work = if shotgun { "pump" } else { "bolt" };
-        let state = |g: &Gun| json!({"by": id, "mag": g.mag, "spare": g.spare, "ready": g.ready});
+        let state = |g: &Gun| json!({"by": id, "mag": g.mag, "spare": g.spare, "ready": g.ready, "cap": mag});
+        // (room for more: seven in all, D-91, the live round in a chamber worked by hand counted)
+        let room = |g: &Gun| mag.saturating_sub(g.mag + u32::from(manual && g.ready));
         if input.reloads != p.reloads {
             p.reloads = input.reloads;
             if manual {
@@ -323,7 +338,7 @@ impl Game {
                         p.arms.pump_at = tick + spec.cycle;
                         events.push((work, json!({"by": id, "hull": true})));
                         gun.spent = false;
-                    } else if gun.mag < mag && (endless || gun.spare > 0) {
+                    } else if room(&gun) > 0 && (endless || gun.spare > 0) {
                         p.reload_at = tick + spec.reload;
                         if shotgun {
                             p.arms.loading = true;
@@ -333,7 +348,7 @@ impl Game {
                         }
                     }
                 }
-            } else if gun.mag < mag && p.reload_at == 0 && (endless || gun.spare > 0) {
+            } else if room(&gun) > 0 && p.reload_at == 0 && (endless || gun.spare > 0) {
                 p.reload_at = tick + spec.reload;
                 events.push(("reload", json!({"by": id, "kind": spec.name})));
             }
@@ -353,18 +368,19 @@ impl Game {
                 if !endless {
                     gun.spare -= 1;
                 }
-                if p.arms.loading && gun.mag < mag && (endless || gun.spare > 0) {
+                // (the shell in, then the next one started: the page tells them apart by order)
+                events.push(("loaded", state(&gun)));
+                if p.arms.loading && room(&gun) > 0 && (endless || gun.spare > 0) {
                     p.reload_at = tick + spec.reload;
                     events.push(("load", json!({"by": id})));
                 } else {
                     p.arms.loading = false;
                 }
-                events.push(("loaded", state(&gun)));
             } else {
                 if endless {
-                    gun.mag = mag;
+                    gun.mag += room(&gun);
                 } else {
-                    let n = mag.saturating_sub(gun.mag).min(gun.spare);
+                    let n = room(&gun).min(gun.spare);
                     gun.mag += n;
                     gun.spare -= n;
                 }
@@ -462,7 +478,8 @@ impl Game {
             }
         }
         let r = |v: Vec3| vec![v.x, v.y, v.z];
-        let mut news = json!({"by": id, "kind": spec.name, "to": r(ends[0]), "mag": gun.mag, "spare": gun.spare, "ready": gun.ready});
+        let cap = self.settings.mag(gun.kind);
+        let mut news = json!({"by": id, "kind": spec.name, "to": r(ends[0]), "mag": gun.mag, "spare": gun.spare, "ready": gun.ready, "cap": cap});
         if ends.len() > 1 {
             news["tos"] = Value::from(ends.iter().map(|e| Value::from(r(*e))).collect::<Vec<_>>());
         }
@@ -807,7 +824,8 @@ impl Game {
                 dims: s.lies,
                 at: Vec3::ZERO,
                 rot: Quat::IDENTITY,
-                colour: json!({"p": 6, "gun": true, "kind": s.name}),
+                // (its rounds, drawn on it as on one in the hand, D-91)
+                colour: json!({"p": 6, "gun": true, "kind": s.name, "rounds": gun.rounds()}),
             }],
         );
         self.objs[id].mat = "metal";
@@ -1528,8 +1546,8 @@ pub(crate) mod tests {
         }
         // (the pistol's rounds are without end: it stays)
         assert_eq!(racked(&g), 1, "two taken for their rounds");
-        // (its magazine, its spares and the round in its chamber)
-        assert_eq!(rifle_spare(&g), before + RIFLE.mag + RIFLE.spare + 1);
+        // (its seven, the round in its chamber counted, and its spares)
+        assert_eq!(rifle_spare(&g), before + RIFLE.mag + RIFLE.spare);
         let guns = g.guns.len();
         let feet = feet(&g);
         g.drop_guns(0, feet);
@@ -1755,5 +1773,98 @@ pub(crate) mod tests {
             assert!(dry == 1 && worked && ticks == kind.spec().cycle as usize);
             assert!(kind != Kind::Shotgun || shell == SHOTGUN.reload as usize);
         }
+    }
+
+    /// D-91: seven in every gun. Each one as found fires seven (the rifle's bolt and the
+    /// shotgun's pump worked between) and then clicks dry; R, pressed again whenever the gun
+    /// is idle and not full (the case or hull out, the magazine or the shells in, a round
+    /// chambered), fills it to seven again, and it fires seven more. A partly loaded shotgun
+    /// (three in all) takes only four shells.
+    #[test]
+    fn seven_rounds_in_every_gun() {
+        // (clicks, each with time to fire and the action worked after, until one is dry)
+        fn fire_until_dry(g: &mut Game) -> usize {
+            let mut shots = 0;
+            for _ in 0..20 {
+                let spec = g.players[0].gun.expect("a gun").kind.spec();
+                g.events.clear();
+                g.players[0].input.clicks += 1;
+                for _ in 0..spec.fire + 1 {
+                    g.step();
+                }
+                if count(g, "dry") > 0 {
+                    return shots;
+                }
+                shots += count(g, "shot");
+                if spec.cycle > 0 {
+                    g.players[0].input.reloads += 1;
+                    for _ in 0..spec.cycle + 2 {
+                        g.step();
+                    }
+                }
+            }
+            shots
+        }
+        // (R whenever the gun is idle, until it is full and ready: presses, seconds from the first)
+        fn fill(g: &mut Game) -> (u32, f32) {
+            let mut presses = 0;
+            let mut ticks = 0u64;
+            while presses < 12 {
+                let p = &g.players[0];
+                let gun = p.gun.expect("a gun");
+                let manual = gun.kind.spec().cycle > 0;
+                let idle = p.reload_at == 0 && p.arms.pump_at == 0 && !p.arms.loading;
+                if idle && gun.rounds() == g.settings.mag(gun.kind) && (gun.ready || !manual) {
+                    break;
+                }
+                if idle {
+                    g.players[0].input.reloads += 1;
+                    presses += 1;
+                }
+                g.step();
+                ticks += 1;
+            }
+            (presses, ticks as f32 * DT)
+        }
+        for kind in Kind::ALL {
+            let mut g = at_the_line(&[kind]);
+            let as_found = g.players[0].gun.expect("a gun").rounds();
+            let first = fire_until_dry(&mut g);
+            let (presses, secs) = fill(&mut g);
+            let gun = g.players[0].gun.expect("a gun");
+            let filled = gun.rounds();
+            let again = fire_until_dry(&mut g);
+            eprintln!(
+                "SEVEN {}: {as_found} in it as found; {first} shots, then dry; R {presses} times \
+                 filled it to {filled} ({} in the {}, chambered {}) in {secs:.2} s; {again} shots again",
+                kind.spec().name,
+                gun.mag,
+                if kind == Kind::Shotgun {
+                    "tube"
+                } else {
+                    "magazine"
+                },
+                gun.ready && kind.spec().cycle > 0,
+            );
+            assert!(as_found == 7 && first == 7 && filled == 7 && again == 7);
+        }
+        // three in the shotgun (two in the tube, one chambered): R loads four shells, no more
+        let mut g = at_the_line(&[Kind::Shotgun]);
+        if let Some(gun) = g.players[0].gun.as_mut() {
+            gun.mag = 2;
+        }
+        let spare = g.players[0].gun.expect("a gun").spare;
+        let (presses, secs) = fill(&mut g);
+        let gun = g.players[0].gun.expect("a gun");
+        // (spares spent only when rounds are not endless, the world's setting: on by default)
+        let endless = g.settings.on(crate::settings::K::EndlessAmmo);
+        eprintln!(
+            "SEVEN shotgun from three: R {presses} times, {} shells in, {} in it, in {secs:.2} s; spares spent {} (endless {endless})",
+            gun.rounds() - 3,
+            gun.rounds(),
+            spare - gun.spare
+        );
+        assert!(gun.rounds() == 7);
+        assert_eq!(spare - gun.spare, if endless { 0 } else { 4 });
     }
 }

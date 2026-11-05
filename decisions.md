@@ -5665,6 +5665,441 @@ effect should be a dark purple glow for black".
   ones go over the head, big ones round it, tilted); the dark blade's white edge and glow, and
   whether its purple light is the purple.
 
+## D-91 — Seven rounds in every gun, drawn on the gun; the shotgun pumped up at 10 o'clock and loaded pointing down; an orange dot in the scope (2026-11-04)
+
+The owner, after playing the guns: "it seems the rifle and shotgun need more explanation of when
+they need reloading. i dont want a hud, or messages, but we need something that at least shows
+how many bullets are in a case/cartridge. and maybe lower amounts too so its easier to track in
+ones head. maybe 7 for every gun? / the shotgun needs a better pump animation, it needs to be held
+up in front of the player, like pointing at 10 o;clock, pumped, and then back. full reload should
+be pointing down more and see more of the shell insertion"; then "rifle needs an orange center dot
+on the scope".
+
+- **Seven in every gun** (`guns.rs`, the world's settings). A full gun fires seven before it
+  clicks dry: the pistol's magazine holds seven (twelve before), and the rifle and the shotgun hold
+  seven with the round in the chamber counted, six in the magazine or the tube and one chambered
+  (the rifle held ten in its magazine and one chambered, the shotgun six in its tube and one). A
+  reload fills the gun to seven in all: the rifle's magazine takes seven when its chamber is empty
+  and the bolt then runs one home; the shotgun's tube takes shells until seven are in the gun, so
+  an empty one takes seven, pumps one into the chamber and is full. The settings' magazines are
+  7, 7 and 7 ("the one in its chamber counted"); the spares are as they were (the rifle 30, the
+  shotgun 18, the pistol's without end).
+- **Measured** (play's `seven_rounds_in_every_gun`): each gun as found holds 7, fires 7 shots (the
+  bolt or the pump worked between) and then clicks dry; R filled it to 7 again and it fired 7 more.
+  The pistol: R once, 1.52 s. The rifle: R once (after the last case was thrown out), 2.52 s, six
+  in the magazine and one chambered. The shotgun: R twice (seven shells into the tube one at a
+  time, then the pump), 4.43 s, six in the tube and one chambered. A shotgun with three in it took
+  four shells and no more (2.22 s). Clicking as fast as each fires for 3 s (`each_gun_in_hand`):
+  the pistol 7 shots and then dry (12 before), the rifle and the shotgun 5 each with R between, as
+  fast as before (44 and 36 ticks apart at least). In headless Chromium against a server of this branch, fired by
+  the page's own clicks (`demo/scenarios/guns.js rounds`): each gun read 7, then 3 after four
+  shots, then 0 after seven; an eighth click was dry; R brought each back to 7.
+- **The rounds on the gun** (the page; no HUD, no message, D-19). Real rounds, brass with a
+  copper bullet or a red shell with a brass head, seen through the gun:
+  - the pistol: a single column up its grip, seen through a window in the grip's left side and a
+    slot up its back, where the rounds' heads face you from the hip and down the sights alike; the
+    column shortens from the bottom as you fire (the spring pushes the rest up), the magazine's
+    orange follower under them, at the top when it is empty;
+  - the rifle: a column in its magazine, seen through a window in the magazine's left side and a
+    slot up its back; the magazine's left side is flush with the receiver's so none of it is hidden
+    from the hip; the chambered round through a window in the receiver's left side above it;
+  - the shotgun: the shells end to end along its tube, seen through a slot along the tube's left
+    side and the forend's, the stack running forward from the receiver (an empty tube shows the
+    follower at the receiver); the chambered shell through a window in the receiver's left side.
+  A shot empties the chamber at the click (the spent case is not drawn); working the action takes
+  the top round or the rear shell into the chamber in step with the stroke (the shell leaves the
+  tube as the forend reaches the back, rises into the chamber as it is slammed home; the rifle's
+  round goes as the bolt runs home); a shell going in moves the tube's stack forward by one as it
+  is pushed in. A gun lying about shows the rounds in it (the server now says how many).
+- **For the rounds to be seen**: the pistol is held 18 mm higher from the hip and the rifle 25 mm
+  higher, so their columns are in view; the shotgun's sight picture is 30 mm further from the eye
+  (its receiver's back was nearer than the camera draws, and through the cut you saw into it). The
+  inventory (I) counts the chambered round with the magazine's.
+- **The pump** (0.55 s, as D-70): the shotgun is brought up in front of you, pointing at about 10
+  o'clock, over the first 0.22 of it; the forend hauled back to its stop (0.38) and slammed home
+  (0.85) with the jolts and the sounds as they were; back to where you hold it from 0.84 to 1.1.
+  From the hip or down the sights it goes to the same place and back.
+- **Loading** (0.55 s a shell, as D-70): the gun is turned across you, its muzzle down and to the
+  left, rolled so the loading port under the receiver and the tube's slot face you; each shell
+  comes up from below, into the port and forward into the tube, the stack moving forward as it
+  goes in. It stays there while shells go in one after another and goes back when they stop.
+  (The server now says a shell is in before it says the next one is started, so the page tells
+  them apart.)
+- **A magazine changed** (R: the pistol 1.5 s, the rifle 2.5 s): the gun is brought up and turned
+  so the magazine is seen, the magazine slides out along the grip with what was left in it, a full
+  one slides in, and the rifle's bolt runs one home at the end; the eye leaves the scope while it
+  is changed, as it does for the bolt (D-70). The bolt itself is worked as it was.
+- **The scope's dot**: an orange dot at the middle of the reticle, drawn unlit with a dark ring,
+  where the round goes. Five rifle rounds through the scope at the warehouse wall from 25 m
+  (`guns.js aim`, as D-65): 0.0 cm from the middle, each. The dot's own pixels in the picture down
+  the scope centre on the view's middle pixel. Pictures: under a street lamp, on a lit wall, the
+  range's lamp-lit ground at night and the night sky; it reads in each (against the sky the black
+  reticle is lost and the dot is not).
+- **What it costs the page**. Draw calls from the range's line with each gun in hand (headless
+  Chromium on the RTX 3090, master's page and this one against the same server): the pistol 142 →
+  139, the rifle 143 → 139, the shotgun 139 → 138. Each gun's parts that move together are one
+  mesh now, each part that moves on its own one more, and its rounds one more (instances), so the
+  round display costs fewer draws than it saved. Placing a gun's rounds, done each frame for the
+  gun in hand: 1.4 to 3.4 µs (three timings of 20,000). The frame's own time (median of 4 s, three
+  runs of each page alternating, the machine's load 24 to 26 on 12 cores): before, the pistol
+  13.8, 19.0 and 11.7 ms, the rifle 13.6, 18.3 and 11.5, the shotgun 11.9, 17.6 and 11.1; after,
+  the pistol 13.7, 13.9 and 21.2, the rifle 18.7, 11.4 and 13.4, the shotgun 18.6, 10.9 and 16.9;
+  the wand in hand, nothing changed, 12.5, 14.2 and 11.3 before and 15.0, 12.1 and 16.0 after. No
+  difference shows through that noise.
+- **Play's tests**: 272 passed, none failed, 59 ignored (2,216 s on the shared machine). The pistol's
+  magazine test fires seven and two dry (it fired twelve); the rack's gives a found rifle's seven
+  and its spares; the spider's bullet test still fires D-51's twelve rounds into it.
+- **For the owner to judge by eye**: whether each gun's count reads at a glance from the hip (the
+  pistol's column, the rifle's, the shotgun's tube and chamber window); the pistol and the rifle
+  held a little higher; the pump's 10 o'clock and whether it wants longer than 0.55 s; the loading
+  pose; the magazine change; the dot's size and colour. To decide: the rifle and the shotgun show
+  six in the magazine or tube and the seventh in a chamber window apart from them; and the spares
+  (30 and 18) were left as they were.
+- **Not yet**: others still do not see the gun in your hands (D-66), so not its rounds either; a
+  spent case is not drawn in the chamber.
+
+**Addition, same day: endless spares and a louder pump.** The owner: "spare ammo: lets say they all get infinite clips for now". The world's setting `endless_ammo` ("every gun's rounds without end", D-75's settings page) is on by default now: a reload needs no spares, and the magazines stay at seven, so you still reload. Measured in `seven_rounds_in_every_gun`: the shotgun from three took four shells and spent no spares. And: "the shotgun pump action needs a louder kerchunk otherwise the new gun sounds and animations are excellent, and i like the visible ammo a lot". The pump's every part is 1.8 times as loud (`PUMP_GAIN`), with a low thump in the gun's body at each stop. Measured with the page's offline envelope (`__envelope`), the loudest 5 ms went from 0.332 to 0.727.
+
+## D-92 — The runners run faster: the run taken up its speed ladder; the strong zombie back for variety, bigger and darker (2026-11-04)
+
+The owner, on D-87's runners: "we can keep current runners for now, but lets definitely try
+training faster ones too. strong zombie doesnt seem needed to get itself up (thats why we
+created it) but if there are other benefits, or even just for variety, then sure."
+
+- **The measure** is D-87's (`play`'s `tests/mix.rs`, `mix_measured`), every number here from
+  this run: a runner charging from 15 m on each of the city zombie's two walks in six towns (36
+  approaches each); the run the whole 30 m from the start (`MIX_NEAR=40`, three towns, 18
+  approaches); and the lab's 20 fresh 10 s episodes of each run policy (`lab policy`), fresh,
+  handed over from the town's two walks, raised from the floor by the two get-ups and across a
+  kerb. The bar is D-87's: over 36 approaches, at most 1.52 falls a minute and down 32% of the
+  time.
+- **The ladder** (`docs/learned-motion.md`): `run-city-zombie-kerb` resumed with its clip at 1.25
+  of its rate (`clips/run-city-zombie-s125.gmcl`, 2.41 m/s), an hour on two cores; at 1.5
+  (`run-city-zombie-s150.gmcl`, 2.89 m/s) from that, an hour; then the kerb and hand-over round at
+  1.5, two hours (`train/runs/runfast/`, gitignored): four hours of two cores, nice 19. The speed
+  stages kept the run's hand-overs (40% of episodes raised from the floor by the get-ups, half the
+  rest from the idle's or a town walk's stride), so each stage could be measured in the town as
+  the brain uses it; the kerbs (60% of episodes) came back in the last round.
+- **Each stage, charging from 15 m** (36 approaches a walk):
+
+  | run | walk | running m/s (s a charge) | falls a minute | down | took hold of you | s to take hold |
+  |---|---|---|---|---|---|---|
+  | before: `run-city-zombie-kerb` | 16_15 | 1.84 (8.6) | 1.40 | 28% | 27 | 27.6 |
+  | | 104_02 | 1.77 (8.3) | 0.88 | 25% | 25 | 30.9 |
+  | stage 1, 1.25, snapshot 49,500 | 16_15 | 2.25 (6.3) | 1.29 | 29% | 27 | 24.9 |
+  | | 104_02 | 2.20 (6.9) | 0.75 | 24% | 26 | 29.3 |
+  | stage 2, 1.5, snapshot 50,900 | 16_15 | 2.50 (6.1) | 1.35 | 29% | 28 | 25.6 |
+  | | 104_02 | 2.43 (6.5) | 0.87 | 25% | 26 | 30.0 |
+  | **stage 3, the kerb round, snapshot 52,400: ships** | 16_15 | 2.58 (5.5) | 1.13 | 28% | 27 | 23.1 |
+  | | 104_02 | 2.32 (6.8) | 1.45 | 30% | 26 | 34.3 |
+  | stage 3, snapshot 53,400 | 16_15 | 2.40 (6.0) | 1.61 | 33% | 27 | 27.1 |
+  | | 104_02 | 2.36 (5.9) | 0.81 | 24% | 26 | 28.1 |
+
+  Each speed stage was faster than the last and none fell past the bar, so the ladder went its
+  whole way. The kerb round won back the kerb (in the lab 20 of 20 across one, 15 after stage 2)
+  and kept about the speed; its snapshots differ in the town by more than the stages do (53,400
+  fell past the bar on 16_15, as a zombie a hundredth bigger can, D-87), so the one that ships is
+  the round's best in the lab, which is within the bar on both walks. Against stage 2's run it is
+  neither better nor worse in the town by more than that spread (below); it ships for the lab's
+  kerb (20 of 20 across one against 15).
+- **The run the whole way** (18 approaches): before, 1.49 m/s on its feet, the best approach 1.98,
+  down 57% of the time, 12 took hold, the quickest in 16.7 s; stage 1, 1.89 (2.34), 45%, 15; stage
+  2, 2.25 (2.82), 32%, 15; the kerb round's 52,400, 2.01 (2.74), 51%, 13, the quickest in 11.7 s.
+  At 1.5 m across the street something stands in its way in each town: every run fell over it
+  again and again there (26 of the 48 falls before, 40 of 48 at stage 1, 25 of 30 at stage 2, 34
+  of 51 for 52,400), and a walker treads in place. At six other places (0.75, 2.25 and 4.5 m
+  either way) the kerb round's run did better than stage 2's (down 42% of the time against 61%,
+  15 took hold against 12); over all twelve, 47% against 50%, and 28 against 27.
+- **Up the town's kerb** (play's kerb count, D-22, with a runner: `KERB_RUN`, sixteen places
+  along the road): 16 of 16 took hold on stage 2's run and on the kerb round's, 13 of 16 on the run
+  before.
+- **The lab** (20 fresh 10 s episodes): `run-city-zombie-s150-kerb` stayed up in 20, 26.62 m
+  (`run-city-zombie-kerb` 17.71 m); handed over from the walks 20 of 20, 29.23 m (17 of 20, 17.64
+  m); from the floor 19 of 20 (18); across a kerb 20 of 20, 26.36 m (20, 17.68 m).
+- **So the runners run on it** (`policies/city-zombie/brain.toml`'s `run`), charging from 15 m as
+  D-87 has them, one city zombie in ten, no setting. The run's clip is the 1.5 one inside the
+  policy (`RUN_RATE` stays 1). Play's D-63 test: from 20 m the runner took hold at 11.35 s, the
+  walker at 17.78 s, running 2.67 m/s; it now asserts the run is over 2.3 m/s.
+- **The strong zombie** (36 approaches each):
+
+  | strong zombie on | size | falls a minute | down | took hold of you |
+  |---|---|---|---|---|
+  | its own `walk-16_15-kerb` | 1 | 1.30 | 37% | 19 |
+  | its own | 1.05 | 2.00 | 39% | 19 |
+  | its own | 1.1 | 2.46 | 51% | 12 |
+  | the city zombie's `walk-104_02-r100-kerb` | 1 | 1.20 | 23% | 24 |
+  | the same | 1.04 | 0.66 | 20% | 24 |
+  | the same | 1.05 | 0.65 | 14% | 28 |
+  | the same | 1.06 | 1.20 | 24% | 25 |
+  | the same | 1.1 | 2.15 | 49% | 5 |
+
+  On its own walk it fails the bar at any size, as D-87 found, and bigger falls more. The city
+  zombie's 104_02 walk, a policy of the city zombie's body, drives its stronger muscles within the
+  bar from size 1 to 1.06. So the strong zombie is back: one of the six and an eighth of those
+  that rise (`KINDS`, as D-55 had it), on that walk (its brain's `walk`), a twentieth bigger
+  (`STRONG_SIZE`), never a runner.
+- **Told apart by its colour.** Its tint is the one past the city zombie's 96 (`STRONG_TINT`),
+  which the page draws darker all over (`TINT_STRONG`), and its glow under the lamps darkened with
+  it: a city zombie's light comes mostly through the glow, which no tint touched, so dark clothes
+  alone barely showed (the darkest a city zombie wears looked grey-green beside it). Its parts
+  are instances in the zombie batch like any other; no mesh or draw call is added, though its
+  body's meshes are in every welcome again, as before D-87.
+- **The town's average zombie**, walkers weighted as dealt as D-87 did it (the first three towns,
+  18 approaches each: the five builds 0.88, 1.38, 0.68, 1.41 and 1.07 falls a minute, down 17%,
+  25%, 18%, 23% and 29%), with runners one city zombie in ten (half on each walk, the first three
+  towns) and the strong zombie an eighth (0.85, 18% there): before, 1.11 falls a minute and down
+  22% of the time; now 1.08 and 22%. Of 72 runners 53 took hold of you (52 before); of 36 strong
+  zombies, 28.
+- **Trained** (2026-11-04, 16:46 to 20:47; `train/runs/runfast/ladder.sh` and `round3.sh`,
+  gitignored; taskset to two cores, nice 19, the trainer on the CPU): stage 1, 1,908 iterations
+  (7.8 million samples); stage 2, 1,627 (6.7 million); the kerb round, 3,489 (14.3 million).
+  Nothing is queued.
+- **Seen on the page** (headless Chromium against a server of this branch; pictures in
+  `train/runs/runfast/film` and `pics`): a runner on the run before and on this one, each
+  breaking into its run 15 m from you, the camera beside it; the recorder had it within reach
+  10.2 s after its film began on the run before and 5.8 s on this one (one film each, from about
+  23 m). The strong zombie beside a city zombie in the darkest clothes one wears, and the town's
+  first four as dealt, the strong one third.
+- **Tests**: play's 271 passed, 59 ignored, none failed; the wiki's 6 passed, its check 0 problems.
+- **Not yet.** Faster again: the next rung (the clip at 1.75 of its rate) would be an hour, then a
+  kerb round; no stage here fell past the bar for going faster, but whether the body has a faster
+  run in it is what that rung would find. The strong zombie has no walk of its own that passes, no side
+  get-up and no crawl (legless, it lies). Whether its strength shows: on the same walk and size, in
+  the same 18 approaches, it fell 0.85 times a minute and the city zombie 1.41, but that is
+  within the spread of one zombie (D-87), and nothing in the town asks for strength yet.
+- **For the owner to feel**: the runner breaking into its run (`horde-city-zombie-runner`): is it
+  fast enough now, and does it look like running; the strong zombie, darker and a twentieth taller
+  (`horde-city-zombie-strong`): does it read as its own kind at night, or want a colour rather than
+  darkness.
+
+## D-93 — Run over, a zombie dies under a tyre's weight; loose flesh bumps a car far less; a missed gear drops into neutral and is heard; the car lot's signs are gone (2026-11-04)
+
+The owner, after playing the vehicles: "driving over/through a zombie should kill/gib it. cars
+should still hit some debris/gibs, but i think it should have a slightly less effect, especially
+bodies, it seems weird that running over a leg, will send a dually truck rolling. the gear crunch
+i can't hear, and it should have a bigger effect, maybe drop into neutral, if you miss gears? we
+need to remove the signs in the car lot, they arent destructible and get in the way." Built in
+`crates/play/src/roadkill.rs`; measured in play's `tests/roadkill.rs`: each car alone on the
+fishtail pad, driven through its driver's keys, held at a speed (a little brake over it), over a
+zombie or a thing set on its left wheels' line (the motorbike's own) or across its middle.
+
+- **Why a leg rolled the dually** (`bump_one`, traced tick by tick: the dually at 30 km/h over a
+  cut leg lying along its left wheels' line). Jolt's wheel is a cylinder cast down onto whatever
+  it meets, and its suspension pushes along the normal of what it stands on, its stiffness and
+  damping divided by that normal's slant (up to ten times), its damper working against the speed
+  of the body under it. On a round 10 kg part pressed into the road, its front left wheel pressed
+  the leg with 10.2 kN, then 17.0, 32.3, 58.9 and 102.8 kN within eight ticks (on the road that
+  wheel carried 10 to 15 kN), the leg was flung at up to 32.9 m/s, and the truck rolled to 8.5°,
+  three or more of its six wheels off the road for 0.9 s, five of them for 0.5 s. A beam car's wheel is a ray, and what it hits is a
+  step it cannot move: the v4 jeep over a corpse at 30 km/h rolled 31.2°.
+- **Now.** "Zombies, their pieces and the dead are on a layer of their own, which no car's
+  wheels stand on" (`vehicle::FLESH`; Jolt's casts and the beam cars' rays pass through it), and
+  "each tyre presses the flesh it overlaps instead, as flesh gives": `FLESH_GIVE` (6 cm) under
+  the tyre's share of its vehicle's weight, and never more than that share, holding the vehicle
+  up (straight up: pushed along a round part's slant, a leg under the motorbike's narrow tyre
+  threw it on its side, 83.2° at 30 km/h) and pushing the flesh out from under it along its
+  surface, no faster than clears the overlap in a tick, what it lies on taking the rest. Each
+  tyre's share: the sedan's 2,960 N, the v4 jeep's 3,241 N, the dually's 6,636 N, the
+  motorbike's 1,207 N. And "a Jolt vehicle's chassis and panels meet flesh as if five times
+  heavier": Jolt's contact settings, a fifth of their inverse mass and inertia in each contact
+  with flesh (`FLESH_SCALE`, a contact listener told each tick which bodies are which), and a
+  beam car's points the same (`BeamBody::soft`). Crates, barrels and the rest are met as before,
+  and measured so (the crate rows below). Only a vehicle with flesh within 8 m is asked: in the
+  town as it starts, the tyres cost 4.4 to 19.6 µs a tick and the listener's sides 0.1 to 7.4 µs
+  (`roadkill_cost`, 600 ticks each, twice).
+- **Measured: over a cut leg, a corpse and a crate** (`bump_table`: each car at 30 and 50 km/h,
+  the thing lying across its left wheels' line, along it and across its middle; the worst roll and
+  pitch from level over the three, degrees, and how many times it went down, past 52° (the bike's
+  fallen lean) or over). Before → after:
+
+  | | leg 30 | leg 50 | corpse 30 | corpse 50 | crate 30 | crate 50 |
+  |---|---|---|---|---|---|---|
+  | dually | 8.5/2.8 → 0.1/0.4 | 2.2/1.3 → 0.1/0.4 | 0.5/1.8 → 0.2/0.9 | 0.4/1.6 → 0.2/0.7 | 0.1/0.1, the same | 0.1/0.2, the same |
+  | v4 jeep | 7.0/5.4 → 4.1/4.5 | 8.4/6.0 → 5.4/4.1 | 31.2/11.1 → 22.6/11.5 | 30.5/20.9 → 8.4/8.4 | 0.2/0.3, the same | 0.6/0.4, the same |
+  | sedan | 1.0/0.9 → 0.4/1.2 | 2.2/0.9 → 0.3/0.6 | 5.1/6.1 → 1.0/4.2 | 1.8/6.1 → 1.2/3.0 | 0.0/0.0, the same | 0.0/0.0, the same |
+  | motorbike | 16.3/9.1 → 0.0/6.4 | 2.7/3.2 → 0.1/3.1 | 84.9/31.9, down 3 of 3 → 7.3/14.6, none | 88.5/54.7, down 2 of 3 → 88.7/65.3, down 2 of 3 | 4.4/2.6, the same | 7.2/9.5, the same |
+
+  No car went over in either. Driven at a corpse at 30 km/h or more a car takes it apart (D-21),
+  its pieces are flung on ahead along its way, and it drives onto them: the v4 jeep's 22.6° is it
+  riding up on a trunk thrown under its left wheels, three of its four wheels unloaded for half a
+  second; the motorbike's falls at 50 km/h are a wheelie from a piece under its front (the test
+  holds its speed with the gas).
+- **Running over kills.** "A zombie whose trunk or head a tyre bears down on harder than 250 N
+  dies" (`CRUSH`, about the weight of 25 kg; the downward part of the tyre's press, so a head
+  against a tyre's side is not crushed). On its head, the head pops off (the cut's pop, D-88); on
+  its trunk, its motors let go and it is dead: a `crush` event, the page spraying blood low all
+  round and playing ribs giving way. Counted as a car's kill to the driver. At 500 N the
+  motorbike rode over a crawler at 5 to 15 km/h pressing its trunk or head with 294 to 309 N and
+  left it crawling. Faster than the gib speed a zombie comes apart, as before; and a part jolted within
+  1.2 m of a panel still on a vehicle that fast counts as the car's front (`PANEL_NEAR`), for
+  the gib and for D-88's limb: the dually's plow is 4.6 m ahead of its middle, and a zombie it
+  struck at 40 km/h was shoved aside whole. A beam car now gibs from the gib speed setting, as
+  the others (it read the default).
+- **Measured: over a zombie** (`run_over_table`: each car held at 5 to 40 km/h over one
+  standing and walking at it, one lying on its back across its left wheels' line, its motors let
+  go, and a legless crawler crawling at it on that line). Dead or apart of the 18 for each car,
+  before → after: the v4 jeep 3 → 16, the sedan 3 → 14, the dually 1 → 12, the motorbike 6 →
+  10; all four 13 → 52 of 72, 15 of them apart (13 before, all apart). One lying: dead at every
+  speed in every car after (at 40 km/h apart); before, alive up to 30 km/h in the three cars and up
+  to 20 on the motorbike, apart above. Standing, a car's front knocks it away without a tyre on it: the sedan killed it only
+  at 5 km/h and from 40 (apart), taking a foot or a thigh at 20 and 30; the dually at 10 to 20
+  (before at none: at 40 its plow shoved it aside whole, now apart). A crawler: the sedan and the
+  v4 jeep killed it at every speed (before only from 40); the dually's plow shoves one aside at
+  5 and 15 to 30 (dead at 10, apart at 40); the motorbike's narrow tyre often pushes it out from
+  under (dead at 20, apart at 30, alive at 5 to 15 and at 40, where before it came apart).
+- **The missed gear** (the owner: "the gear crunch i can't hear, and it should have a bigger
+  effect, maybe drop into neutral, if you miss gears?"). The event reached the page: a page
+  driving the lot's sedan, W held and a paddle up, got its grind before and after
+  (`train/runs/roadkill/shots.js`). It was its level: rendered offline from the page's own sound
+  code (`grind_level.js`, A-weighted, the page's limiter in), the grind was −44.2 dB(A), the
+  engine it plays over on the gas −28.7 (the sedan at 4,000 rpm), −30.1 (the jeep at 3,000),
+  −25.6 (the dually at 2,200) and −19.6 (the motorbike at 7,000): 15.5 to 24.6 dB(A) under it,
+  its noise through narrow bands and its one tone in the engine's own range. Now it is "loud
+  enough to hear over the engine on the gas": a clank, a rasp of clashing teeth through wide
+  bands, steel on steel, −21.1 dB(A); and for the one who missed, the engine heard at 0.4 for
+  0.45 s under it (−36.7, −38.0, −33.5 and −27.5 dB(A)) and a small jolt of the view. And it
+  "drops the gearbox into neutral, where it stays until a paddle off the gas", which "shifts from
+  the gear it fell out of", as a sequential box caught between two gears goes into the one asked
+  for (`shift_by_hand`); a second paddle on the gas grinds again. The Jolt cars, the beam cars
+  and the motorbike alike (the cyber truck has no gears). In the sedan, the v4 jeep and the
+  motorbike rolling in first: up on the gas, neutral, one grind and no shift; W held 0.5 s,
+  still neutral; up on the gas again, one more grind; up off it, second, one shift
+  (`a_gear_changes_only_off_the_gas`). In the page, the sedan's dash read 1, then N 0.35 s and
+  1.25 s after a paddle up with W held, one grind and no shift (before: 1 throughout). The help
+  line: "(on the gas the gears grind and it drops into neutral)".
+- **The car lot's signs** are gone: each bay's placard (its post and its lit board, eight bays
+  and the dually's), the CAR LOT sign on its post over the aisle's mouth, and the crash yard's
+  two boards: 24 solid parts fewer in the town (10,980 → 10,956) and 2 lights (the neon sign's).
+  In each placard's place, "a square painted at each bay's front corner, where E brings a fresh
+  one" (`Bay::spot`, `lot::SPOT_REACH` 1.8 m, as before); the hint says which car. The cyber
+  truck's charging post keeps its small lit board: it is the post's. The wiki's lines that
+  quoted the placards are gone with them.
+- **Tests** (play's `tests/roadkill.rs`): a tyre on its trunk kills a lying zombie, the sedan's
+  and the motorbike's at 10 km/h; a leg does not roll the dually; the plow takes a zombie apart at
+  40 km/h; and the measures above (`run_over_table`, `bump_table`, `roadkill_cost`, and
+  `run_over_one`, `bump_one` traced, ignored). `a_gear_changes_only_off_the_gas` changed as above;
+  the town's lot test now asks for no signs in the lot but the charging post's, and a painted
+  square at each bay; D-88's `a_jeep_takes_a_limb_from_fifteen` counts a foot as the limb it is
+  (at 20 km/h the jeep took the left foot now, the left shin before). Two toggles for a comparison: `ROADKILL_TYRE=0` (the wheels pass through
+  flesh and nothing presses) and `ROADKILL_HULL=0` (the vehicles meet flesh by its own mass).
+  Play's 282 passed, 69 ignored, none failed; the wiki's 6 passed.
+- **For the owner to feel**: running zombies over slowly (a crunch and a pool of blood, or a
+  head popping), and the plow at 40 km/h; driving over legs and bodies (a bump, not a roll; the v4
+  jeep still rides up a few degrees on a body, and a body taken apart in front of you is driven
+  over in pieces); missing a gear on the gas (the grind, neutral, the revs flaring, then a paddle
+  off the gas); the lot without signs, and whether the painted squares read as "use here".
+- **Not yet**: a car's belly passing over a body with no tyre on it does not kill (only tyres
+  are weighed); the motorbike's narrow tyre often squeezes a crawler out from under it; a gib
+  flings its pieces on ahead along the car's way, under it; standing zombies a car knocks down
+  and stops short of are left alive (by the rule: no tyre on them).
+
+## D-94 — The town drawn one-sided: no two faces in one place, an underside on whatever stands on nothing (2026-11-04)
+
+The owner, from playing: "there are some visual artificats on the roof of bldgs, and the
+underside of the arch in the entry to the hospital, like two panels are in the same place? not
+sure."
+
+- **What they were.** Two faces in one plane fight for the same pixels, and the fight shows as
+  blotches that crawl as the view moves. On the roofs: each low shop row's trim, the band round
+  its top, was a box over the whole roof with its top level with the roof's, so the whole roof
+  was trim and facade at once, two colours (seed 1987: 12 rows, 8,824.2 m² of roof; seed 7: 10,
+  5,235.7 m²). Under the hospital's canopy: the slab met its fascia face to face, boxes had no
+  bottoms, and the page drew the town from both sides (`DoubleSide`), so from under it you saw
+  the inside of the slab's top and, in one plane, the fascia's face and the slab's end.
+- **The check** (play's `city::surfaces`, the test `no_two_faces_of_the_town_in_one_place`):
+  every face the page draws of the town, as `emitStatic` builds them (boxes, turned boxes, quads,
+  cylinders, cones, surfaces, the kerbs' corners), with the glow and the signs; every pair of
+  parallel faces within 9 mm of one plane that overlap where a camera can see them (a point just
+  in front of the overlap not inside a closed solid), for the nine seeds the tests build (1987,
+  7, 1, 2, 3, 42, 777, 2024, 2026). It fails on two faces facing the same way (they fight
+  whichever sides are drawn), a glowing face or a sign on a face, a face that can be seen from
+  behind (drawn one-sided, it would not be there), a box inside out, a quad wound against the
+  normal it is lit by, and a town material drawn from both sides. Faces facing each other fight
+  only drawn from both sides; one-sided, the page never draws both. A centimetre apart is the
+  least: the depth buffer's step (24 bits, the camera's near plane at 0.25 m) grows with the
+  square of the distance, and at 4 mm a line fought its floor from a few tens of metres.
+- **Before and after**, the same check on the town as it was (its generator as at b5f6f2e) and
+  as it is:
+
+  | seed 1987 | before | after |
+  |---|---|---|
+  | facing the same way, in one plane (under 0.5 mm) and seen | 1,840 | 0 |
+  | the same within 9 mm | 1,998 | 0 |
+  | facing each other in one plane and seen (fought drawn both sides) | 444 | 4 |
+  | glow or a sign on a face, within 9 mm | 56 | 0 |
+  | faces seen from behind (one-sided, gone) | 2,253 | 0 |
+  | boxes inside out | 2 | 0 |
+  | quads wound backwards | 256 | 0 |
+
+  The other eight seeds before: 1,829 to 1,838 the same way, 387 to 422 facing each other, 2,115
+  to 2,265 seen from behind, 256 to 334 quads backwards; after, 0 each, and 4 facing each other:
+  the sheds' gables, drawn from both sides on purpose. The biggest before (seed 1987): the shop
+  roofs; the warehouse's deck, 21 pairs, 979.8 m²; the creek's water, 61 pairs, 334.5 m²; the
+  highway's barrier, sound wall and cap, 1,164 pairs, 261.4 m², where piece overlaps piece;
+  walls overlapping at corners in the hospital, the auto shop and the burger place; fence posts
+  two to a corner; rack beams flush with their posts; lane dashes running over crosswalks.
+- **What changed.**
+  - Whatever stands on nothing draws its underside: every box, cylinder and cone whose bottom
+    is not on the ground or wholly on one top under it (`close_undersides`, after the town is
+    made). The canopy, awnings, signs, the trim bands' rims, ceilings, the water tanks (and the
+    cone over each, wider than the tank) and the stacked tyres.
+  - The page draws the town one-sided (`FrontSide`), and draws those undersides (a cylinder's
+    `bottom`, a cone's `base`).
+  - Faces apart, at the source: the shops' trim 2 cm under the roof; the canopy's slab 15 cm
+    into the fascia and a centimetre short of its ends; walls along one way between those along
+    the other (the hospital, the auto shop, the burger place, the warehouse's parapet), and a
+    collapsed lot's second wall from the first's back; a hole cut at its wall's heights (over
+    the warehouse's doors the cladding stood down into the concrete); door frames to the head's
+    foot, glass to the frame's; corner posts, the range's posts and the gong frames' a
+    centimetre inside or over what they meet; rack beams and the warehouse's door frames a
+    centimetre and 2 cm off the faces they lay on; the long walls' columns up to the trusses'
+    chords; the warehouse's skylight rows in order (one strip of its deck stood inside out and
+    the south row of skylights lay under the deck: they show now); tall ruins' back walls never
+    under the cut (inside out before); the creek's water pieces every other one 2 cm higher; the
+    highway's barrier and wall pieces every other one drawn a centimetre proud (`skin`, drawn
+    only: what collides is as it was); the range's back berm 0.3 m wider each side than the side
+    berms it meets; lane dashes short of the crosswalks; a parking line drawn once between two
+    bays; bay and lane stripes not over each other; lit windows on one face each a centimetre
+    further out; a signboard's neon a centimetre under its top; the mech's thighs a centimetre
+    forward; lines on floors a centimetre up (4 and 5 mm before); a glow or a sign a centimetre
+    off its face.
+  - Quads wound to face the way they are lit (the hospital's side windows, the creek's water,
+    the containers' ribs and doors; a shed's east gable faced in).
+- **The pictures** (headless Chromium on the RTX 3090, ANGLE on OpenGL, 1280×720, servers of
+  b5f6f2e and of this; time stopped and each view drawn twice with the camera moved 4 mm,
+  pixels changing by more than 24 of 255 away from edges): the shop roofs 77, 7,849 and 4,065
+  before, 0, 0 and 0 after; under the canopy 11,349 and 19,778 before, 27 and 0 after (close up,
+  the lamps' glow hidden, 9,215 and 35); in the warehouse 1,303 and 0; under an awning 3,999 and
+  0; the hospital's lobby 195 and 0. In the page, 273,570 triangles before, 836 of them wound
+  against their normal; 293,492 after (19,922 more, the undersides), none.
+- **What it costs** (the same browser, 1920×1080 at two pixels a point, 3840×2160 drawn): the
+  town's mesh alone, drawn 40 times a go with a timer query round each, median of 8 goes after
+  warming up, two runs: from the street 0.498 ms before, 0.453 after; from a roof 0.798 and
+  0.782, 0.660 and 0.662; under the canopy 0.538 and 0.537, 0.513 and 0.484; over a shop's roof
+  0.624 and 0.623, 0.625 and 0.613; from the highway 0.362 and 0.361, 0.381 and 0.381; the whole
+  town from above (three runs) 0.391 to 0.392, 0.404 to 0.406. One-sided against both sides on
+  the new mesh: from the street 0.530 against 0.453, a roof 0.800 against 0.660, the canopy
+  0.706 against 0.513, the highway 0.386 against 0.381. The whole frame's GPU time (2.9 to 7.6
+  ms) and its wall time (13.6 to 46.4 ms, the machine's load 37 to 41) moved within their noise.
+  Nothing says what a kids' iMac's GPU will make of it; the undersides add vertices, culling
+  takes away pixels.
+- **The town's print** (`the_town_is_as_it_was`) holds the drawn surfaces, so it changed: seed
+  1987 0x8985_05c7_65ba_90a3, seed 7 0xcde9_a53a_c8a8_9558; the town's numbers end where they
+  did and everything placed is where it was. No solid was added or taken away, so every body is
+  made in the order it was; some moved by a centimetre or two, and the warehouse's deck and a
+  tall ruin's wall are now the solids they were drawn as.
+- **Tests**: play's `no_two_faces_of_the_town_in_one_place` (above; `surfaces_report`, ignored,
+  lists every kind with examples) and `the_town_is_as_it_was`; play's 280 passed, 65 ignored,
+  none failed; the wiki's 6 passed, 0 problems.
+- **For the owner to judge**: the canopy's underside is darker: it shows its own light now (its
+  two lamps shine down), where before you saw, through it, the light on its top; the shops',
+  the lobby's and the auto shop's ceilings likewise; the shop roofs, their trim a rim 2 cm under
+  the edge; the warehouse's second row of skylights; the highway's walls, a centimetre's step
+  where every piece meets the next.
+- **Not yet**: a lamp's glow (a sprite, tested at its middle's depth) pops in and out where its
+  middle sits at a wall's face, as before; the range's paper faces and boards, which the page
+  draws itself, are not in the check.
+
 ## D-95 — The sword is thrown; the gravity wand taps, grabs and erases; each wand its own look; the sword twirls (2026-11-04)
 
 The owner, of the sword's right button: "the shield is too cheating, and the zap is pointless", and
@@ -5854,3 +6289,14 @@ button (the zap and the shield) and D-79's two buttons.
   that the blade's lower half leaves your view as it spins; the new looks and the lighter sword.
 - **Not yet**: the beam cars (jeep3, jeep4) are not erased; the thrown sword leaves no trail on
   the page; erasing the spider brings a new one at once.
+
+## D-99 — The mouse's side buttons do nothing; a back lands in the game (2026-11-04)
+
+The owner: "we need to disable the mouse3 mouse4 clicks (i think browser forward and back) , they
+interrupst the game and are too easily clicked". The page stops buttons 3 and 4 on the window
+before anything else hears them (mouse and pointer down and up, auxclick, click), so the browser
+neither goes back nor forward. A back that gets past that (a swipe, a key) lands on an entry of
+the page's own, pushed after the first click (browsers skip entries pushed with no click before
+them), and is pushed back at once. Checked in headless Chromium: buttons 3 and 4 on mouseup,
+mousedown and auxclick were prevented, button 0 not; history went 2 to 3 at the first click, and
+`history.back()` left the page loaded where it was.
