@@ -15,6 +15,7 @@ mod hospital;
 mod lot;
 mod places;
 mod range;
+mod smallcars;
 mod surfaces;
 mod trucks;
 pub use alleys::AlleyMark;
@@ -3953,7 +3954,12 @@ mod tests {
                     "police",
                     "motorbike",
                     "cyber",
-                    "dually"
+                    "dually",
+                    // (D-109)
+                    "wagon",
+                    "hatch",
+                    "mini",
+                    "tuktuk"
                 ]
             );
             let inside = |x: f32, z: f32| {

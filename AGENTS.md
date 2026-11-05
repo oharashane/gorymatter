@@ -257,6 +257,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   body fits (`clear_start`: one place was inside a parked sedan until D-93's addition). The same zombie a hundredth
   bigger or smaller fell half again as often or more, so judge a build against that spread, never
   one run (D-87). Builds a city zombie may be dealt are `BUILDS` in play's `main.rs`.
+- A three-wheeler (`front_wheels = 1`, D-109, the tuk tuk) has Jolt's wheels 0 (front, middle),
+  1 and 2 (rear): code that reads a car's rear pair as wheels 2 and 3 takes
+  `VehicleFile::single_front()` into account, or uses `driven_wheels()`. A car's passenger seats
+  are its `seat_r`, then `seat_r2`... (`Game::passenger_seat_n`).
 - A vehicle's engine is off until its driver's E starts it (D-96, `crates/play/src/ignition.rs`):
   parked and fresh ones are off, in first, their hand brake on. A play test that drives and is
   not about the key gets in with `enter_running` (`enter_beam_running`) and out by

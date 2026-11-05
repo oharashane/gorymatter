@@ -1,7 +1,7 @@
 # Vehicles
 
 A vehicle is a text file: the chassis, four wheels on two axles (a bike's two, one behind the
-other; a dually's six), the engine and gearbox, and the panels. `gmat check vehicles/<name>.toml` lists every problem in one; a scenario puts it
+other; a dually's six; a three-wheeler's one in front and two behind), the engine and gearbox, and the panels. `gmat check vehicles/<name>.toml` lists every problem in one; a scenario puts it
 in a world with `[[vehicle]]` and drives it with `[[do]] drive = ...` (`scenarios/README.md`).
 
 The drive is Jolt's wheeled vehicle: each wheel finds the ground with a cylinder cast, and
@@ -81,6 +81,17 @@ dually's diesel such light wheels spun at 67 km/h with the truck at 10.7. `clutc
 `[gearbox]` is Jolt's clutch strength (10 N·m per rad/s if not given), which slipped the clutch
 hundreds of rpm under that torque and left the engine on its limiter. A panel's `friction` is
 its surface's (0.6 unless given): the dually's plow is 0.3, so what it meets slides along it.
+
+## Three wheels
+
+`front_wheels = 1` in `[wheels]` makes a three-wheeler (D-109, the tuk tuk): one wheel at the front
+in the middle, Jolt's wheel 0, steered by `steer`, and the rear pair `track` apart as wheels 1
+(left) and 2 (right). `drive = "rear"` drives the pair through one differential, `"front"` the
+front wheel alone, `"all"` half each; an anti-roll bar, if any, is across the rear pair. Not with
+`dual`, and not a bike's. Nothing else changes for a file without it: every four- and six-wheeled
+file drives as it did to the digit (gmat's `the_files_drive_as_they_did` and
+`the_files_drive_as_they_did_on_six_wheels_code`). Nothing holds a three-wheeler up in a turn
+but its wheels: its outside corner has no wheel under it, and it tips.
 
 ## Sheets of metal
 
@@ -201,3 +212,7 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `motorbike.toml` | a road bike, 246 kg with its rider (a mannequin of three boxes, thrown off by 6 kN), 80 N·m, six gears, 0 to 89 km/h in 5 s |
 | `cyber.toml` | the cyber truck (D-52): a stainless-steel wedge of a pickup, one rigid body, 3,100 kg; an electric motor to all four wheels, 1,250 N·m and 520 kW through 9 to 1, no gears |
 | `dually.toml` | a lifted crew-cab dually (D-53): 4,059 kg, 560 N·m diesel red-lined at 3,300 rpm, five gears, 4WD on six 0.5 m tyres, a steel V-plow 3 m across, rigid, 53 pieces; in the game 0 to 100 km/h in 20.4 s, and down a street at 40 km/h it put four cars parked across it off to the sides |
+| `wagon.toml` | the sedan as a station wagon (D-109): 1,265 kg, its front, floor and drive, a long roof to the back, a tailgate hung at the roof with its glass, a load floor behind; 36 pieces |
+| `hatch.toml` | a short early-80s hatchback (D-109): 886 kg, 3.84 m, a 90 N·m four revving to 6,800 rpm, front drive, five gears, 36 pieces; in the game 0 to 100 km/h in 12.73 s and 124.3 km/h at the top (the sedan 9.77 s and 152.7) |
+| `mini.toml` | a small hatch, light but solid (D-109): 1,178 kg, 3.75 m on a 2.45 m wheelbase, 175 N·m, front drive, six gears, 40 degrees of lock; welds about 1.8 times the sedan's, stiffer crush mounts, its lamps in the bonnet; into a wall at 30 and 50 km/h nothing came off (the sedan its headlamps) |
+| `tuktuk.toml` | a tuk tuk (D-109): three wheels (`front_wheels = 1`), handlebars, 366 kg, a 15 N·m single to 7,500 rpm, four gears, a canopy on posts, a bench for two; in the game 0 to 60 km/h in 10.57 s, 80.5 km/h at the top, and thrown to full lock at 40 km/h it goes over |
