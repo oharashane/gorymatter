@@ -1,0 +1,385 @@
+# The mini (D-109, the owner: "mini cooper (light but solid)"): the smallest and lightest of the
+# small cars, short, on wheels at its corners, quick to turn, and built tough for its size. A
+# floor pan carries a tall cabin under a roof that stands proud of its black pillars (a colour of
+# its own); a short nose and tail on the frame's bending ends, as the sedan's (D-25, D-27). Solid:
+# its welds, hinges, latches and frame ends hold about 1.8 times what the sedan's do, its crush
+# mounts push back about 1.5 times as hard over shorter travel, its windscreen is bonded harder.
+# Light: a heavier car still shoves it about.
+name = "mini"
+weld_window = 0.05
+about = "A small modern hatch, light but solid: 1,178 kg, 3.75 m long on a 2.45 m wheelbase, 175 N·m, front drive, six gears, quick steering; welds about 1.8 times the sedan's, stiffer crush mounts; 35 pieces."
+
+[chassis]
+size = [1.56, 0.3, 2.8]           # the floor pan, full extents, metres (the nose and tail beyond it)
+mass = 720
+centre_of_mass = [0, -0.12, 0.1]  # (the engine and gearbox over the front wheels)
+colour = "dark"
+
+[wheels]
+radius = 0.31
+width = 0.21
+track = 1.48
+wheelbase = 2.45
+attach = 0.0
+suspension = [0.07, 0.18]
+frequency = 2.0
+damping = 0.55
+steer = 40
+drive = "front"
+brake = 1700
+hand_brake = 2400
+anti_roll = 1800
+grip = 1.08
+
+[engine]
+torque = 175
+rpm = [850, 6500]
+inertia = 0.3
+curve = [[0.0, 0.75], [0.3, 0.92], [0.6, 1.0], [0.85, 0.97], [1.0, 0.86]]
+
+[gearbox]
+ratios = [3.31, 2.13, 1.48, 1.14, 0.95, 0.8]
+reverse = [-3.5]
+final = 3.95
+
+# Panels: centres against the floor pan's centre (its top is at y = 0.15, its ends at
+# z = ±1.4; +X is the car's left), sizes full extents.
+
+# --- the cabin ---
+[[panel]]
+id = "side_l"
+at = [0.82, 0.08, -0.925]
+size = [0.06, 0.46, 0.95]
+mass = 14
+breaks = 54000
+colour = "olive"
+
+[[panel]]
+id = "side_r"
+at = [-0.82, 0.08, -0.925]
+size = [0.06, 0.46, 0.95]
+mass = 14
+breaks = 54000
+colour = "olive"
+
+# (bars in the doors: heavier, and latched harder)
+[[panel]]
+id = "door_l"
+at = [0.82, 0.08, 0.085]
+size = [0.06, 0.46, 1.07]
+mass = 21
+breaks = 40000
+hinge = { at = [0.82, 0.08, 0.62], axis = [0, 1, 0], limits = [-70, 0], bends = 6, latch = 13000 }
+colour = "olive"
+
+[[panel]]
+id = "door_r"
+at = [-0.82, 0.08, 0.085]
+size = [0.06, 0.46, 1.07]
+mass = 21
+breaks = 40000
+hinge = { at = [-0.82, 0.08, 0.62], axis = [0, 1, 0], limits = [0, 70], bends = 6, latch = 13000 }
+colour = "olive"
+
+# (raked back 24 degrees; bonded in)
+[[panel]]
+id = "windscreen"
+at = [0, 0.56, 0.74]
+size = [1.42, 0.52, 0.04]
+tilt = [-24.0, 0, 0]
+mass = 10
+breaks = 4500
+colour = "steel"
+
+[[panel]]
+id = "pillar_fl"
+at = [0.74, 0.56, 0.74]
+size = [0.08, 0.52, 0.08]
+tilt = [-24.0, 0, 0]
+mass = 4
+breaks = 16000
+colour = "black"
+
+[[panel]]
+id = "pillar_fr"
+at = [-0.74, 0.56, 0.74]
+size = [0.08, 0.52, 0.08]
+tilt = [-24.0, 0, 0]
+mass = 4
+breaks = 16000
+colour = "black"
+
+[[panel]]
+id = "pillar_rl"
+at = [0.73, 0.595, -1.695]
+size = [0.1, 0.5, 0.12]
+tilt = [22.0, 0, 0]
+mass = 4
+breaks = 16000
+colour = "black"
+
+[[panel]]
+id = "pillar_rr"
+at = [-0.73, 0.595, -1.695]
+size = [0.1, 0.5, 0.12]
+tilt = [22.0, 0, 0]
+mass = 4
+breaks = 16000
+colour = "black"
+
+# (a roof of its own colour, standing out past the glass over its black pillars)
+[[panel]]
+id = "roof"
+at = [0, 0.855, -0.44]
+size = [1.58, 0.05, 2.32]
+mass = 16
+breaks = 14000
+colour = "concrete"
+
+[[panel]]
+id = "seat_l"
+at = [0.38, -0.045, -0.2]
+size = [0.5, 0.15, 0.5]
+mass = 12
+breaks = 36000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.38, -0.045, -0.2]
+size = [0.5, 0.15, 0.5]
+mass = 12
+breaks = 36000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.38, 0.25, -0.47]
+size = [0.5, 0.45, 0.08]
+mass = 6
+breaks = 22000
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.38, 0.25, -0.47]
+size = [0.5, 0.45, 0.08]
+mass = 6
+breaks = 22000
+colour = "black"
+
+# --- the nose: short, on the frame's front end, which bends only under 45 kN·m ---
+[[panel]]
+id = "frame_front"
+at = [0, -0.12, 1.5]
+size = [1.1, 0.1, 0.25]
+mass = 40
+breaks = 700000
+bend = { at = [0, -0.1, 1.4], limits = [5, 10, 15], bends = 45000 }
+colour = "dark"
+
+[[panel]]
+id = "front_bumper"
+on = "frame_front"
+at = [0, -0.03, 1.84]
+size = [1.68, 0.2, 0.12]
+mass = 16
+breaks = 90000
+crush = [0.3, 45000]
+colour = "olive"
+
+[[panel]]
+id = "grille"
+on = "frame_front"
+at = [0, 0.13, 1.78]
+size = [0.9, 0.22, 0.05]
+mass = 4
+breaks = 16000
+crush = [0.35, 9000]
+colour = "black"
+
+
+
+[[panel]]
+id = "engine"
+on = "frame_front"
+at = [0, 0.08, 1.46]
+size = [0.62, 0.36, 0.5]
+mass = 110
+breaks = 160000
+crush = [0.25, 135000]
+colour = "dark"
+
+[[panel]]
+id = "wing_l"
+on = "frame_front"
+at = [0.82, 0.08, 1.4]
+size = [0.06, 0.46, 0.84]
+mass = 8
+breaks = 26000
+crush = [0.32, 13500]
+colour = "olive"
+
+[[panel]]
+id = "wing_r"
+on = "frame_front"
+at = [-0.82, 0.08, 1.4]
+size = [0.06, 0.46, 0.84]
+mass = 8
+breaks = 26000
+crush = [0.32, 13500]
+colour = "olive"
+
+# The short bonnet folds as the sedan's (D-25, D-45), on stiffer hinges.
+[[panel]]
+id = "bonnet_rear"
+at = [0, 0.33, 1.1]
+size = [1.6, 0.05, 0.46]
+tilt = [-4.0, 0, 0]
+mass = 8
+air = 1.2
+breaks = 36000
+sprung = [0.18, 110]
+hinge = { at = [0, 0.31, 0.87], axis = [1, 0, 0], limits = [-70, 0], bends = 220 }
+colour = "olive"
+
+[[panel]]
+id = "bonnet_front"
+at = [0, 0.315, 1.545]
+size = [1.6, 0.05, 0.43]
+tilt = [8.0, 0, 0]
+mass = 8
+air = 1.2
+breaks = 29000
+on = "bonnet_rear"
+hinge = { at = [0, 0.345, 1.33], axis = [1, 0, 0], limits = [0, 150], bends = 180 }
+pin = { to = "grille", at = [0, 0.27, 1.73], breaks = 16000, sprung = [0.18, 110] }
+colour = "olive"
+
+# The lamps in the bonnet's front corners, round as its are, set back behind the bumper and the
+# grille: a crash pushes the grille back, the grille the bonnet's front edge, and the lamps ride
+# back and up with it.
+[[panel]]
+id = "headlight_l"
+on = "bonnet_front"
+at = [0.58, 0.24, 1.7]
+size = [0.22, 0.2, 0.04]
+mass = 1.5
+breaks = 4000
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "bonnet_front"
+at = [-0.58, 0.24, 1.7]
+size = [0.22, 0.2, 0.04]
+mass = 1.5
+breaks = 4000
+colour = "steel"
+
+# --- the tail: short, on the frame's back end ---
+[[panel]]
+id = "frame_rear"
+at = [0, -0.12, -1.5]
+size = [1.1, 0.1, 0.25]
+mass = 35
+breaks = 700000
+bend = { at = [0, -0.1, -1.4], limits = [5, 10, 15], bends = 40000 }
+colour = "dark"
+
+[[panel]]
+id = "rear_bumper"
+on = "frame_rear"
+at = [0, -0.03, -1.79]
+size = [1.68, 0.2, 0.12]
+mass = 14
+breaks = 72000
+crush = [0.25, 38000]
+colour = "olive"
+
+[[panel]]
+id = "tail"
+on = "frame_rear"
+at = [0, 0.2, -1.76]
+size = [1.4, 0.16, 0.04]
+mass = 4
+breaks = 11000
+crush = [0.3, 7500]
+colour = "black"
+
+[[panel]]
+id = "quarter_l"
+on = "frame_rear"
+at = [0.82, 0.08, -1.6]
+size = [0.06, 0.46, 0.4]
+mass = 6
+breaks = 26000
+crush = [0.28, 13500]
+colour = "olive"
+
+[[panel]]
+id = "quarter_r"
+on = "frame_rear"
+at = [-0.82, 0.08, -1.6]
+size = [0.06, 0.46, 0.4]
+mass = 6
+breaks = 26000
+crush = [0.28, 13500]
+colour = "olive"
+
+# The hatch, nearly upright: a lip latched at its foot, hung at the roof's back edge, its glass on it.
+[[panel]]
+id = "tailgate"
+at = [0, 0.38, -1.79]
+size = [1.4, 0.18, 0.05]
+mass = 14
+breaks = 32000
+hinge = { at = [0, 0.83, -1.6], axis = [1, 0, 0], limits = [-25, 80], bends = 60, latch = 12000 }
+colour = "olive"
+
+[[panel]]
+id = "rear_windscreen"
+on = "tailgate"
+at = [0, 0.645, -1.705]
+size = [1.3, 0.38, 0.04]
+tilt = [22.0, 0, 0]
+mass = 8
+breaks = 4500
+colour = "steel"
+
+# --- the side windows (D-101): glass, the front ones on their doors, the back ones on the sides
+[[panel]]
+id = "windscreen_fl"
+on = "door_l"
+at = [0.79, 0.58, 0.07]
+size = [0.03, 0.48, 0.95]
+mass = 4
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_fr"
+on = "door_r"
+at = [-0.79, 0.58, 0.07]
+size = [0.03, 0.48, 0.95]
+mass = 4
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rl"
+on = "side_l"
+at = [0.79, 0.58, -1.0]
+size = [0.03, 0.48, 1.0]
+mass = 5
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rr"
+on = "side_r"
+at = [-0.79, 0.58, -1.0]
+size = [0.03, 0.48, 1.0]
+mass = 5
+breaks = 3000
+colour = "steel"

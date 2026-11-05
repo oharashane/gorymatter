@@ -16,6 +16,7 @@ mod hospital;
 mod lot;
 mod places;
 mod range;
+mod smallcars;
 mod surfaces;
 mod trucks;
 pub use alleys::AlleyMark;
@@ -3942,7 +3943,15 @@ mod tests {
         for seed in [1987, 7, 42] {
             let c = generate(seed);
             let lot = c.lot.as_ref().expect("the car lot");
-            let models: Vec<&str> = lot.bays.iter().map(|b| b.model).collect();
+            // (the bus's bay, D-111, where the lot has its north half: seed 1987's)
+            let bus = lot.bays.iter().any(|b| b.model == "bus");
+            assert!(bus || seed != 1987, "seed {seed}: no bus");
+            let models: Vec<&str> = lot
+                .bays
+                .iter()
+                .map(|b| b.model)
+                .filter(|m| *m != "bus")
+                .collect();
             assert_eq!(
                 models,
                 [
@@ -3956,7 +3965,11 @@ mod tests {
                     "cyber",
                     "muscle",
                     "dually",
-                    "bus"
+                    // (D-109)
+                    "wagon",
+                    "hatch",
+                    "mini",
+                    "tuktuk"
                 ]
             );
             let inside = |x: f32, z: f32| {

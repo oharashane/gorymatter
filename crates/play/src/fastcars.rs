@@ -22,10 +22,8 @@ use super::*;
 use crate::lot::LotCar;
 use oxijolt::{ConstraintId, HingeConstraint, HingeConstraintSettings, MotorSettings, MotorState};
 
-/// The car lot's models whose cars are made at the first step (see the module's note): the
-/// school bus's too (D-111: made with the lot's other cars, it moved every body made after it
-/// along, and D-61's walled-off zombie wandered along its wall and lived).
-pub(crate) const LATE: [&str; 2] = ["muscle", "bus"];
+/// The car lot's models whose cars are made at the first step (see the module's note).
+pub(crate) const LATE: [&str; 1] = ["muscle"];
 
 /// The muscle car's paint and the track car's frame (hex paints, as the shop's, D-36).
 pub(crate) const MUSCLE_PAINT: &str = "#d9541a";
