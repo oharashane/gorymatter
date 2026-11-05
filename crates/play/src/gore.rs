@@ -759,11 +759,16 @@ pub(crate) mod tests {
             }
             last = Some(now);
         }
-        let gone: Vec<String> = LIMBS
-            .iter()
-            .chain([h::HEAD].iter())
-            .filter(|&&p| g.zombies[z].body.spec.parts[p].cut)
-            .map(|&p| h::PARTS[p].name.to_string())
+        // (each piece off by its top part, a foot among them: the car takes any limb part, D-88)
+        let spec = &g.zombies[z].body.spec;
+        let gone: Vec<String> = (0..h::PART_COUNT)
+            .filter(|&p| spec.parts[p].cut)
+            .filter(|&p| {
+                h::PARTS[p]
+                    .parent
+                    .is_none_or(|q| !spec.parts[q as usize].cut)
+            })
+            .map(|p| h::PARTS[p].name.to_string())
             .collect();
         (gone, g.zombies[z].gibbed, at_hit.unwrap_or(0.0), jolt)
     }

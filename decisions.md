@@ -5566,3 +5566,124 @@ comical is good". Built in `crates/play/src/gore.rs` and the page; measured in p
   head; stains piling up in a long fight until the oldest go.
 - **Not yet**: chunks as bodies on the server; blood on a zombie's own stump end (its spurts
   only); a body run over by a car (a dead player's) losing limbs; the blood tint is a whole part.
+
+## D-93 — Run over, a zombie dies under a tyre's weight; loose flesh bumps a car far less; a missed gear drops into neutral and is heard; the car lot's signs are gone (2026-11-04)
+
+The owner, after playing the vehicles: "driving over/through a zombie should kill/gib it. cars
+should still hit some debris/gibs, but i think it should have a slightly less effect, especially
+bodies, it seems weird that running over a leg, will send a dually truck rolling. the gear crunch
+i can't hear, and it should have a bigger effect, maybe drop into neutral, if you miss gears? we
+need to remove the signs in the car lot, they arent destructible and get in the way." Built in
+`crates/play/src/roadkill.rs`; measured in play's `tests/roadkill.rs`: each car alone on the
+fishtail pad, driven through its driver's keys, held at a speed (a little brake over it), over a
+zombie or a thing set on its left wheels' line (the motorbike's own) or across its middle.
+
+- **Why a leg rolled the dually** (`bump_one`, traced tick by tick: the dually at 30 km/h over a
+  cut leg lying along its left wheels' line). Jolt's wheel is a cylinder cast down onto whatever
+  it meets, and its suspension pushes along the normal of what it stands on, its stiffness and
+  damping divided by that normal's slant (up to ten times), its damper working against the speed
+  of the body under it. On a round 10 kg part pressed into the road, its front left wheel pressed
+  the leg with 10.2 kN, then 17.0, 32.3, 58.9 and 102.8 kN within eight ticks (on the road that
+  wheel carried 10 to 15 kN), the leg was flung at up to 32.9 m/s, and the truck rolled to 8.5°,
+  three or more of its six wheels off the road for 0.9 s, five of them for 0.5 s. A beam car's wheel is a ray, and what it hits is a
+  step it cannot move: the v4 jeep over a corpse at 30 km/h rolled 31.2°.
+- **Now.** "Zombies, their pieces and the dead are on a layer of their own, which no car's
+  wheels stand on" (`vehicle::FLESH`; Jolt's casts and the beam cars' rays pass through it), and
+  "each tyre presses the flesh it overlaps instead, as flesh gives": `FLESH_GIVE` (6 cm) under
+  the tyre's share of its vehicle's weight, and never more than that share, holding the vehicle
+  up (straight up: pushed along a round part's slant, a leg under the motorbike's narrow tyre
+  threw it on its side, 83.2° at 30 km/h) and pushing the flesh out from under it along its
+  surface, no faster than clears the overlap in a tick, what it lies on taking the rest. Each
+  tyre's share: the sedan's 2,960 N, the v4 jeep's 3,241 N, the dually's 6,636 N, the
+  motorbike's 1,207 N. And "a Jolt vehicle's chassis and panels meet flesh as if five times
+  heavier": Jolt's contact settings, a fifth of their inverse mass and inertia in each contact
+  with flesh (`FLESH_SCALE`, a contact listener told each tick which bodies are which), and a
+  beam car's points the same (`BeamBody::soft`). Crates, barrels and the rest are met as before,
+  and measured so (the crate rows below). Only a vehicle with flesh within 8 m is asked: in the
+  town as it starts, the tyres cost 4.4 to 19.6 µs a tick and the listener's sides 0.1 to 7.4 µs
+  (`roadkill_cost`, 600 ticks each, twice).
+- **Measured: over a cut leg, a corpse and a crate** (`bump_table`: each car at 30 and 50 km/h,
+  the thing lying across its left wheels' line, along it and across its middle; the worst roll and
+  pitch from level over the three, degrees, and how many times it went down, past 52° (the bike's
+  fallen lean) or over). Before → after:
+
+  | | leg 30 | leg 50 | corpse 30 | corpse 50 | crate 30 | crate 50 |
+  |---|---|---|---|---|---|---|
+  | dually | 8.5/2.8 → 0.1/0.4 | 2.2/1.3 → 0.1/0.4 | 0.5/1.8 → 0.2/0.9 | 0.4/1.6 → 0.2/0.7 | 0.1/0.1, the same | 0.1/0.2, the same |
+  | v4 jeep | 7.0/5.4 → 4.1/4.5 | 8.4/6.0 → 5.4/4.1 | 31.2/11.1 → 22.6/11.5 | 30.5/20.9 → 8.4/8.4 | 0.2/0.3, the same | 0.6/0.4, the same |
+  | sedan | 1.0/0.9 → 0.4/1.2 | 2.2/0.9 → 0.3/0.6 | 5.1/6.1 → 1.0/4.2 | 1.8/6.1 → 1.2/3.0 | 0.0/0.0, the same | 0.0/0.0, the same |
+  | motorbike | 16.3/9.1 → 0.0/6.4 | 2.7/3.2 → 0.1/3.1 | 84.9/31.9, down 3 of 3 → 7.3/14.6, none | 88.5/54.7, down 2 of 3 → 88.7/65.3, down 2 of 3 | 4.4/2.6, the same | 7.2/9.5, the same |
+
+  No car went over in either. Driven at a corpse at 30 km/h or more a car takes it apart (D-21),
+  its pieces are flung on ahead along its way, and it drives onto them: the v4 jeep's 22.6° is it
+  riding up on a trunk thrown under its left wheels, three of its four wheels unloaded for half a
+  second; the motorbike's falls at 50 km/h are a wheelie from a piece under its front (the test
+  holds its speed with the gas).
+- **Running over kills.** "A zombie whose trunk or head a tyre bears down on harder than 250 N
+  dies" (`CRUSH`, about the weight of 25 kg; the downward part of the tyre's press, so a head
+  against a tyre's side is not crushed). On its head, the head pops off (the cut's pop, D-88); on
+  its trunk, its motors let go and it is dead: a `crush` event, the page spraying blood low all
+  round and playing ribs giving way. Counted as a car's kill to the driver. At 500 N the
+  motorbike rode over a crawler at 5 to 15 km/h pressing its trunk or head with 294 to 309 N and
+  left it crawling. Faster than the gib speed a zombie comes apart, as before; and a part jolted within
+  1.2 m of a panel still on a vehicle that fast counts as the car's front (`PANEL_NEAR`), for
+  the gib and for D-88's limb: the dually's plow is 4.6 m ahead of its middle, and a zombie it
+  struck at 40 km/h was shoved aside whole. A beam car now gibs from the gib speed setting, as
+  the others (it read the default).
+- **Measured: over a zombie** (`run_over_table`: each car held at 5 to 40 km/h over one
+  standing and walking at it, one lying on its back across its left wheels' line, its motors let
+  go, and a legless crawler crawling at it on that line). Dead or apart of the 18 for each car,
+  before → after: the v4 jeep 3 → 16, the sedan 3 → 14, the dually 1 → 12, the motorbike 6 →
+  10; all four 13 → 52 of 72, 15 of them apart (13 before, all apart). One lying: dead at every
+  speed in every car after (at 40 km/h apart); before, alive up to 30 km/h in the three cars and up
+  to 20 on the motorbike, apart above. Standing, a car's front knocks it away without a tyre on it: the sedan killed it only
+  at 5 km/h and from 40 (apart), taking a foot or a thigh at 20 and 30; the dually at 10 to 20
+  (before at none: at 40 its plow shoved it aside whole, now apart). A crawler: the sedan and the
+  v4 jeep killed it at every speed (before only from 40); the dually's plow shoves one aside at
+  5 and 15 to 30 (dead at 10, apart at 40); the motorbike's narrow tyre often pushes it out from
+  under (dead at 20, apart at 30, alive at 5 to 15 and at 40, where before it came apart).
+- **The missed gear** (the owner: "the gear crunch i can't hear, and it should have a bigger
+  effect, maybe drop into neutral, if you miss gears?"). The event reached the page: a page
+  driving the lot's sedan, W held and a paddle up, got its grind before and after
+  (`train/runs/roadkill/shots.js`). It was its level: rendered offline from the page's own sound
+  code (`grind_level.js`, A-weighted, the page's limiter in), the grind was −44.2 dB(A), the
+  engine it plays over on the gas −28.7 (the sedan at 4,000 rpm), −30.1 (the jeep at 3,000),
+  −25.6 (the dually at 2,200) and −19.6 (the motorbike at 7,000): 15.5 to 24.6 dB(A) under it,
+  its noise through narrow bands and its one tone in the engine's own range. Now it is "loud
+  enough to hear over the engine on the gas": a clank, a rasp of clashing teeth through wide
+  bands, steel on steel, −21.1 dB(A); and for the one who missed, the engine heard at 0.4 for
+  0.45 s under it (−36.7, −38.0, −33.5 and −27.5 dB(A)) and a small jolt of the view. And it
+  "drops the gearbox into neutral, where it stays until a paddle off the gas", which "shifts from
+  the gear it fell out of", as a sequential box caught between two gears goes into the one asked
+  for (`shift_by_hand`); a second paddle on the gas grinds again. The Jolt cars, the beam cars
+  and the motorbike alike (the cyber truck has no gears). In the sedan, the v4 jeep and the
+  motorbike rolling in first: up on the gas, neutral, one grind and no shift; W held 0.5 s,
+  still neutral; up on the gas again, one more grind; up off it, second, one shift
+  (`a_gear_changes_only_off_the_gas`). In the page, the sedan's dash read 1, then N 0.35 s and
+  1.25 s after a paddle up with W held, one grind and no shift (before: 1 throughout). The help
+  line: "(on the gas the gears grind and it drops into neutral)".
+- **The car lot's signs** are gone: each bay's placard (its post and its lit board, eight bays
+  and the dually's), the CAR LOT sign on its post over the aisle's mouth, and the crash yard's
+  two boards: 24 solid parts fewer in the town (10,980 → 10,956) and 2 lights (the neon sign's).
+  In each placard's place, "a square painted at each bay's front corner, where E brings a fresh
+  one" (`Bay::spot`, `lot::SPOT_REACH` 1.8 m, as before); the hint says which car. The cyber
+  truck's charging post keeps its small lit board: it is the post's. The wiki's lines that
+  quoted the placards are gone with them.
+- **Tests** (play's `tests/roadkill.rs`): a tyre on its trunk kills a lying zombie, the sedan's
+  and the motorbike's at 10 km/h; a leg does not roll the dually; the plow takes a zombie apart at
+  40 km/h; and the measures above (`run_over_table`, `bump_table`, `roadkill_cost`, and
+  `run_over_one`, `bump_one` traced, ignored). `a_gear_changes_only_off_the_gas` changed as above;
+  the town's lot test now asks for no signs in the lot but the charging post's, and a painted
+  square at each bay; D-88's `a_jeep_takes_a_limb_from_fifteen` counts a foot as the limb it is
+  (at 20 km/h the jeep took the left foot now, the left shin before). Two toggles for a comparison: `ROADKILL_TYRE=0` (the wheels pass through
+  flesh and nothing presses) and `ROADKILL_HULL=0` (the vehicles meet flesh by its own mass).
+  Play's 282 passed, 69 ignored, none failed; the wiki's 6 passed.
+- **For the owner to feel**: running zombies over slowly (a crunch and a pool of blood, or a
+  head popping), and the plow at 40 km/h; driving over legs and bodies (a bump, not a roll; the v4
+  jeep still rides up a few degrees on a body, and a body taken apart in front of you is driven
+  over in pieces); missing a gear on the gas (the grind, neutral, the revs flaring, then a paddle
+  off the gas); the lot without signs, and whether the painted squares read as "use here".
+- **Not yet**: a car's belly passing over a body with no tyre on it does not kill (only tyres
+  are weighed); the motorbike's narrow tyre often squeezes a crawler out from under it; a gib
+  flings its pieces on ahead along the car's way, under it; standing zombies a car knocks down
+  and stops short of are left alive (by the rule: no tyre on them).
