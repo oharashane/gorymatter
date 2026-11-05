@@ -8,13 +8,16 @@
 use glam::{EulerRot, Quat, Vec3};
 use serde::Serialize;
 
+mod alleys;
 mod charger;
 mod grow;
 mod hospital;
 mod lot;
 mod places;
 mod range;
+mod surfaces;
 mod trucks;
+pub use alleys::AlleyMark;
 pub use charger::Charger;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use grow::{DOCK, Loose, Outskirts, grip};
@@ -190,6 +193,10 @@ fn upright(a: Vec3, b: Vec3) -> (Vec3, Quat, Vec3) {
     (x, Quat::from_mat3(&glam::Mat3::from_cols(x, up, z)), up)
 }
 
+fn is_zero(v: &[f32; 3]) -> bool {
+    *v == [0.0; 3]
+}
+
 /// The sidewalk's height above the road, and the width of the slope its edge is.
 pub const KERB_HEIGHT: f32 = 0.15;
 pub const KERB_SLOPE: f32 = 0.4;
@@ -209,6 +216,11 @@ pub enum Part {
         h: [f32; 3],
         q: [f32; 4],
         s: String,
+        /// Drawn this much proud of where it collides: on its two sides (its own ±z), over its
+        /// top, under its bottom. Every other piece of the highway's barrier and walls is, so
+        /// where two pieces overlap one face shows (D-94).
+        #[serde(skip_serializing_if = "is_zero")]
+        skin: [f32; 3],
     },
     Quad {
         p0: [f32; 3],
@@ -227,6 +239,9 @@ pub enum Part {
         sides: u32,
         s: String,
         cap: bool,
+        /// Its bottom drawn: it stands on nothing that covers it (D-94).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        bottom: bool,
     },
     Cone {
         x: f32,
@@ -236,6 +251,9 @@ pub enum Part {
         h: f32,
         sides: u32,
         s: String,
+        /// Its base drawn: it stands on nothing that covers it (D-94).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        base: bool,
     },
     /// A surface of triangles (`t`, indices into `v`), drawn `lift` m above where it collides
     /// (the banked highway's corners, which come down to the ground).
@@ -291,7 +309,7 @@ pub struct Halos {
     pub s: Vec<f32>,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Debug)]
 pub struct Sign {
     pub x: f32,
     pub y: f32,
@@ -426,6 +444,27 @@ pub struct City {
     pub hospital: Option<Hospital>,
     #[serde(skip)]
     pub hospital_parts: usize,
+    /// The glowing boxes (`e_box`), each closed: what is inside one is not seen (the town's
+    /// surfaces test, D-94).
+    #[serde(skip)]
+    pub glow_boxes: Vec<[f32; 6]>,
+    /// Each glowing box's channel and colour (D-102: lifted with the thing it is on).
+    #[serde(skip)]
+    pub glow_of: Vec<(u8, [f32; 3])>,
+    /// What else in the town moves and breaks (D-102): the parking lots' floodlights, the
+    /// corners' signals, the phone booths, the shops' boards and awnings, the tall signs on the
+    /// buildings' fronts, the parks' benches and trees, the petrol pumps, the masts and boxes on
+    /// the roofs and the blocks of rubble; for `take_props` to lift
+    /// out of the city and the game to make things that move. Recording them changes nothing
+    /// generated.
+    #[serde(skip)]
+    pub things: Vec<ThingMark>,
+    /// The two dark alleys made for the spiders (D-100), and how many of `parts` are theirs (the
+    /// last of them, after the range's): the game makes their solids after everything else's.
+    #[serde(skip)]
+    pub alleys: Vec<AlleyMark>,
+    #[serde(skip)]
+    pub alley_parts: usize,
 }
 
 /// The pieces of the city one prop added: its parts, each channel's emissive triangles and
@@ -436,6 +475,9 @@ pub struct Made {
     pub emis: Vec<(usize, usize)>,
     pub halos: Vec<(usize, usize)>,
     pub lights: (usize, usize),
+    /// Its glowing boxes (`City::glow_boxes`) and its signs (D-102).
+    pub glows: (usize, usize),
+    pub signs: (usize, usize),
 }
 
 #[derive(Clone, Debug)]
@@ -463,6 +505,79 @@ pub struct CopMark {
     pub made: Made,
 }
 
+/// A kind of thing in the town that moves and breaks (D-102).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Thing {
+    /// A parking lot's floodlight: a 9 m pole and its lamp, lit or long dead.
+    Floodlight,
+    /// A corner's signal: its pole, its head and its amber lamp.
+    Signal,
+    /// A phone booth on the sidewalk, its lit band round the top.
+    Booth,
+    /// A shop's sign board over its window, its neon words on it.
+    Board,
+    /// A tall sign standing out from a building's front on a bracket, its neon tubes.
+    Blade,
+    /// An awning over a shop's window.
+    Awning,
+    /// A bench in a park.
+    Bench,
+    /// A petrol pump.
+    Pump,
+    /// A tree in a park.
+    Tree,
+    /// A mast on a tower's roof, its red lamp blinking.
+    Mast,
+    /// A box on a roof (a vent, the plant).
+    RoofBox,
+    /// A block of rubble from a building that fell.
+    Debris,
+}
+
+impl Thing {
+    /// Every kind, in order.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub const ALL: [Thing; 12] = [
+        Thing::Floodlight,
+        Thing::Signal,
+        Thing::Booth,
+        Thing::Board,
+        Thing::Blade,
+        Thing::Awning,
+        Thing::Bench,
+        Thing::Pump,
+        Thing::Tree,
+        Thing::Mast,
+        Thing::RoofBox,
+        Thing::Debris,
+    ];
+    pub fn name(self) -> &'static str {
+        match self {
+            Thing::Floodlight => "floodlight",
+            Thing::Signal => "signal",
+            Thing::Booth => "booth",
+            Thing::Board => "board",
+            Thing::Blade => "blade",
+            Thing::Awning => "awning",
+            Thing::Bench => "bench",
+            Thing::Pump => "pump",
+            Thing::Tree => "tree",
+            Thing::Mast => "mast",
+            Thing::RoofBox => "roof box",
+            Thing::Debris => "debris",
+        }
+    }
+}
+
+/// A thing that moves and breaks (D-102): its kind, what it added to the city, and where it is
+/// held to the world (its foot on the ground, its back on a wall), or none: free.
+#[derive(Clone, Debug)]
+pub struct ThingMark {
+    pub kind: Thing,
+    pub made: Made,
+    pub anchor: Option<Vec3>,
+}
+
 /// The props lifted out of the city (D-29): where each is and which of the city's lights
 /// (indices after the lifting) it carries.
 #[derive(Clone, Debug, Default)]
@@ -471,6 +586,67 @@ pub struct Props {
     pub posts: Vec<Post>,
     /// The police car: where it stood and its yaw (as the abandoned cars' are given).
     pub cops: Vec<(Vec3, f32)>,
+    /// What else moves and breaks (D-102).
+    pub things: Vec<ThingProp>,
+}
+
+/// A thing lifted out of the city (D-102): its kind, where it is held (or free), its shapes as
+/// drawn, its glowing boxes, its halos, its lights (indices after the lifting: baked in the
+/// city until it breaks away) and its signs.
+#[derive(Clone, Debug)]
+pub struct ThingProp {
+    pub kind: Thing,
+    pub anchor: Option<Vec3>,
+    pub shapes: Vec<Shaped>,
+    /// Each glowing box (x0, y0, z0, x1, y1, z1), its channel and colour.
+    pub glows: Vec<([f32; 6], u8, [f32; 3])>,
+    /// Each halo: its middle, colour, size and channel.
+    pub halos: Vec<(Vec3, [f32; 3], f32, u8)>,
+    pub lights: Vec<usize>,
+    pub signs: Vec<Sign>,
+}
+
+/// A box or an upright cylinder as the city drew it: its middle, half sizes (a cylinder's
+/// radius, half height, radius) and turn, and its colour slot.
+#[derive(Clone, Debug)]
+pub struct Shaped {
+    pub centre: Vec3,
+    pub half: Vec3,
+    pub rot: Quat,
+    pub cyl: bool,
+    pub slot: String,
+}
+
+impl Shaped {
+    /// The shape of part `p`, if it is a box, a turned box or a cylinder.
+    pub fn of(p: &Part) -> Option<Shaped> {
+        match p {
+            Part::Box { b, s, .. } => Some(Shaped {
+                centre: Vec3::new(b[0] + b[3], b[1] + b[4], b[2] + b[5]) / 2.0,
+                half: Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]).abs() / 2.0,
+                rot: Quat::IDENTITY,
+                cyl: false,
+                slot: s.clone(),
+            }),
+            Part::Rbox { c, h, q, s, .. } => Some(Shaped {
+                centre: Vec3::from(*c),
+                half: Vec3::from(*h),
+                rot: Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize(),
+                cyl: false,
+                slot: s.clone(),
+            }),
+            Part::Cyl {
+                x, y, z, r, h, s, ..
+            } => Some(Shaped {
+                centre: Vec3::new(*x, y + h / 2.0, *z),
+                half: Vec3::new(*r, h / 2.0, *r),
+                rot: Quat::IDENTITY,
+                cyl: true,
+                slot: s.clone(),
+            }),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -503,7 +679,15 @@ pub fn take_props(c: &mut City) -> Props {
     let mut gone_tris: Vec<Vec<bool>> = c.emis.iter().map(|e| vec![false; e.w.len() / 3]).collect();
     let mut gone_halos: Vec<Vec<bool>> = c.halos.iter().map(|h| vec![false; h.s.len()]).collect();
     let mut gone_lights = vec![false; c.lights.len()];
+    let mut gone_glows = vec![false; c.glow_boxes.len()];
+    let mut gone_signs = vec![false; c.signs.len()];
     let mut drop = |m: &Made, lights: bool| {
+        for i in m.glows.0..m.glows.1 {
+            gone_glows[i] = true;
+        }
+        for i in m.signs.0..m.signs.1 {
+            gone_signs[i] = true;
+        }
         for i in m.parts.0..m.parts.1 {
             gone_parts[i] = true;
         }
@@ -562,6 +746,33 @@ pub fn take_props(c: &mut City) -> Props {
     for k in &c.cops {
         drop(&k.made, true);
     }
+    // what else moves (D-102): its shapes, glow and halos as drawn, its signs, read before
+    // they go
+    let mut things_drawn = Vec::new();
+    for t in &c.things {
+        let m = &t.made;
+        let shapes: Vec<Shaped> = (m.parts.0..m.parts.1)
+            .filter_map(|i| Shaped::of(&c.parts[i]))
+            .collect();
+        let glows = (m.glows.0..m.glows.1)
+            .map(|i| (c.glow_boxes[i], c.glow_of[i].0, c.glow_of[i].1))
+            .collect();
+        let mut halos = Vec::new();
+        for (ch, &(a, b)) in m.halos.iter().enumerate() {
+            for k in a..b {
+                let h = &c.halos[ch];
+                halos.push((
+                    Vec3::new(h.p[k * 3], h.p[k * 3 + 1], h.p[k * 3 + 2]),
+                    [h.c[k * 3], h.c[k * 3 + 1], h.c[k * 3 + 2]],
+                    h.s[k],
+                    ch as u8,
+                ));
+            }
+        }
+        let signs = c.signs[m.signs.0..m.signs.1].to_vec();
+        things_drawn.push((shapes, glows, halos, signs));
+        drop(m, false);
+    }
     // the lights' new places
     let mut map = vec![None; c.lights.len()];
     let mut n = 0;
@@ -572,6 +783,39 @@ pub fn take_props(c: &mut City) -> Props {
         }
     }
     let town_parts = gone_parts.iter().take(c.town_parts).filter(|g| **g).count();
+    // (and those of the places made last, D-66, D-74, D-80, D-100: the hospital's, the charging
+    // posts', the range's, the alleys' walls, at the end in that order)
+    let n = c.parts.len();
+    let gone_in = |a: usize, b: usize| gone_parts[a..b].iter().filter(|g| **g).count();
+    let alley0 = n - c.alley_parts;
+    let range0 = alley0 - c.range_parts;
+    let charger0 = range0 - c.charger_parts;
+    let hospital0 = charger0 - c.hospital_parts;
+    let (alley_gone, range_gone, charger_gone, hospital_gone) = (
+        gone_in(alley0, n),
+        gone_in(range0, alley0),
+        gone_in(charger0, range0),
+        gone_in(hospital0, charger0),
+    );
+    c.alley_parts -= alley_gone;
+    c.range_parts -= range_gone;
+    c.charger_parts -= charger_gone;
+    c.hospital_parts -= hospital_gone;
+    let mut i = 0;
+    c.glow_boxes.retain(|_| {
+        i += 1;
+        !gone_glows[i - 1]
+    });
+    let mut i = 0;
+    c.glow_of.retain(|_| {
+        i += 1;
+        !gone_glows[i - 1]
+    });
+    let mut i = 0;
+    c.signs.retain(|_| {
+        i += 1;
+        !gone_signs[i - 1]
+    });
     let town_lights = gone_lights
         .iter()
         .take(c.town_lights)
@@ -641,6 +885,20 @@ pub fn take_props(c: &mut City) -> Props {
             })
             .collect(),
         cops: c.cops.iter().map(|k| (k.at, k.yaw)).collect(),
+        things: c
+            .things
+            .iter()
+            .zip(things_drawn)
+            .map(|(t, (shapes, glows, halos, signs))| ThingProp {
+                kind: t.kind,
+                anchor: t.anchor,
+                shapes,
+                glows,
+                halos,
+                lights: lights_of(&t.made),
+                signs,
+            })
+            .collect(),
     };
     // (the police car is not a wreck that stays put any more)
     let cops: Vec<Vec3> = c.cops.iter().map(|k| k.at).collect();
@@ -649,6 +907,7 @@ pub fn take_props(c: &mut City) -> Props {
     c.barrels.clear();
     c.posts.clear();
     c.cops.clear();
+    c.things.clear();
     props
 }
 
@@ -840,6 +1099,7 @@ impl Gen {
             h,
             q: [q.x, q.y, q.z, q.w],
             s: s.into(),
+            skin: [0.0; 3],
         });
     }
     fn flat(&mut self, x0: f32, z0: f32, x1: f32, z1: f32, y: f32, s: &str, cell: f32) {
@@ -848,6 +1108,25 @@ impl Gen {
             u: [0.0, 0.0, z1 - z0],
             v: [x1 - x0, 0.0, 0.0],
             n: [0.0, 1.0, 0.0],
+            s: s.into(),
+            cell,
+        });
+    }
+    /// A quad facing `n`: its corners taken in the order that faces it, for the page draws
+    /// the town one-sided (D-94).
+    #[allow(clippy::too_many_arguments)]
+    fn facing(&mut self, p0: [f32; 3], u: [f32; 3], v: [f32; 3], n: [f32; 3], s: &str, cell: f32) {
+        let (a, b) = (Vec3::from(u), Vec3::from(v));
+        let (u, v) = if a.cross(b).dot(Vec3::from(n)) < 0.0 {
+            (v, u)
+        } else {
+            (u, v)
+        };
+        self.c.parts.push(Part::Quad {
+            p0,
+            u,
+            v,
+            n,
             s: s.into(),
             cell,
         });
@@ -932,25 +1211,43 @@ impl Gen {
     /// A box along `a`-`b` (points with heights: on a banked corner's raised edge, or rising
     /// with it), `width` m across, from `y0` to `y1` above them, its ends `over` m past the
     /// piece's; upright, pitched as the piece is.
+    ///
+    /// Pieces in a line overlap by their `over`s, and where they do their faces lie in one
+    /// plane: every other piece is drawn proud (`skin`: on its sides, over its top, under its
+    /// bottom), so one face shows there (D-94); what collides is as it was.
     #[allow(clippy::too_many_arguments)]
-    fn along3(&mut self, a: Vec3, b: Vec3, width: f32, y0: f32, y1: f32, over: f32, s: &str) {
-        let (x, q, up) = upright(a, b);
+    fn along3(
+        &mut self,
+        a: Vec3,
+        b: Vec3,
+        width: f32,
+        y0: f32,
+        y1: f32,
+        over: f32,
+        s: &str,
+        skin: [f32; 3],
+    ) {
+        let (_, q, up) = upright(a, b);
         let mid = (a + b) / 2.0 + up * ((y0 + y1) / 2.0);
-        let _ = x;
         self.rbox(
             mid,
             [(b - a).length() / 2.0 + over, (y1 - y0) / 2.0, width / 2.0],
             q,
             s,
         );
+        if let Some(Part::Rbox { skin: k, .. }) = self.c.parts.last_mut() {
+            *k = skin;
+        }
     }
     /// A painted line `w` m wide on the road along a piece `a`-`b` (on the ground), lying on
     /// the road as it is there, banked or level.
     fn line(&mut self, a: Vec3, b: Vec3, w: f32, s: &str) {
         let u = b - a;
         let v = Vec3::new(u.z, 0.0, -u.x).normalize_or_zero() * w;
-        // (a banked stretch is drawn a little above where it collides: the paint above that)
-        let lift = if bank_at((a + b) / 2.0, self.c.bank) > 0.0 {
+        // (a banked stretch is drawn a little above where it collides: the paint above that,
+        // on any piece reaching it, D-94: by its middle, a piece ending just on it lay 5 mm
+        // over it)
+        let lift = if bank_at(a, self.c.bank) > 0.0 || bank_at(b, self.c.bank) > 0.0 {
             0.055
         } else {
             0.03
@@ -1347,6 +1644,8 @@ impl Gen {
                 "asphalt",
                 3.0,
             );
+            // (from past the town's last crosswalk, which the first dash ran over, D-94)
+            v += 2.7;
             while v + 3.0 < reach - 2.0 {
                 mark(self, v, v + 3.0, 0.08, "paint");
                 v += 6.0;
@@ -1398,14 +1697,30 @@ impl Gen {
         // the barrier on the outer edge, standing on it (raised round the corners): a plain
         // wall, its road side straight up
         let raised = |p: Vec3, c: &City| p + Vec3::Y * c.road_y(p);
-        for (a, b) in ring_pieces(&self.c, HW_WIDTH + foot / 2.0, 3.5) {
+        for (i, (a, b)) in ring_pieces(&self.c, HW_WIDTH + foot / 2.0, 3.5)
+            .into_iter()
+            .enumerate()
+        {
             let (a, b) = (raised(a, &self.c), raised(b, &self.c));
-            self.along3(a, b, foot, -0.2, HW_BARRIER.1, 0.04, "concrete");
+            // (every other piece a centimetre proud on its sides and its top)
+            let skin = if i % 2 == 1 {
+                [0.01, 0.01, 0.0]
+            } else {
+                [0.0; 3]
+            };
+            self.along3(a, b, foot, -0.2, HW_BARRIER.1, 0.04, "concrete", skin);
         }
         // the sound wall beyond it, capped, on posts; and the fence above it
-        for (a, b) in ring_pieces(&self.c, wall_d, 4.0) {
+        for (i, (a, b)) in ring_pieces(&self.c, wall_d, 4.0).into_iter().enumerate() {
             let (a, b) = (raised(a, &self.c), raised(b, &self.c));
-            self.along3(a, b, 0.4, 0.0, HW_WALL_HEIGHT, 0.06, "concrete");
+            // (every other wall a centimetre proud on its sides, and the cap on each of the
+            // others proud all round: so the wall's ends and the cap's never share a place)
+            let (wall, cap) = if i % 2 == 1 {
+                ([0.01, 0.0, 0.0], [0.0; 3])
+            } else {
+                ([0.0; 3], [0.01; 3])
+            };
+            self.along3(a, b, 0.4, 0.0, HW_WALL_HEIGHT, 0.06, "concrete", wall);
             self.along3(
                 a,
                 b,
@@ -1414,6 +1729,7 @@ impl Gen {
                 HW_WALL_HEIGHT + 0.15,
                 0.06,
                 "concrete",
+                cap,
             );
             let (_, q, up) = upright(a, b);
             let mid = (a + b) / 2.0 + up * ((HW_WALL_HEIGHT + HW_FENCE) / 2.0);
@@ -1503,6 +1819,7 @@ impl Gen {
             sides,
             s: s.into(),
             cap,
+            bottom: false,
         });
     }
     #[allow(clippy::too_many_arguments)]
@@ -1515,6 +1832,7 @@ impl Gen {
             h,
             sides,
             s: s.into(),
+            base: false,
         });
     }
 
@@ -1589,6 +1907,8 @@ impl Gen {
     fn e_box(&mut self, ch: u8, x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, color: &str) {
         let (cx, cy, cz) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, (z0 + z1) / 2.0);
         let (hx, hy, hz) = ((x1 - x0) / 2.0, (y1 - y0) / 2.0, (z1 - z0) / 2.0);
+        self.c.glow_boxes.push([x0, y0, z0, x1, y1, z1]);
+        self.c.glow_of.push((ch, rgb(color)));
         self.e_quad(ch, [cx + hx, cy, cz], [0.0, 0.0, hz], [0.0, hy, 0.0], color);
         self.e_quad(ch, [cx - hx, cy, cz], [0.0, 0.0, hz], [0.0, hy, 0.0], color);
         self.e_quad(ch, [cx, cy, cz + hz], [hx, 0.0, 0.0], [0.0, hy, 0.0], color);
@@ -1676,6 +1996,8 @@ impl Gen {
             emis: self.c.emis.iter().map(|e| (e.w.len() / 3, 0)).collect(),
             halos: self.c.halos.iter().map(|h| (h.s.len(), 0)).collect(),
             lights: (self.c.lights.len(), 0),
+            glows: (self.c.glow_boxes.len(), 0),
+            signs: (self.c.signs.len(), 0),
         }
     }
     fn marked(&self, mut m: Made) -> Made {
@@ -1687,7 +2009,31 @@ impl Gen {
             r.1 = h.s.len();
         }
         m.lights.1 = self.c.lights.len();
+        m.glows.1 = self.c.glow_boxes.len();
+        m.signs.1 = self.c.signs.len();
         m
+    }
+    /// Whether `p` is inside one of the town's boxes 3 m tall or more (a building, a wall), of
+    /// its first `n` parts.
+    fn in_a_building(&self, p: Vec3, n: usize) -> bool {
+        self.c.parts[..n].iter().any(|q| match q {
+            Part::Box { b, .. } => {
+                b[4] - b[1] >= 3.0
+                    && p.x > b[0]
+                    && p.x < b[3]
+                    && p.y > b[1]
+                    && p.y < b[4]
+                    && p.z > b[2]
+                    && p.z < b[5]
+            }
+            _ => false,
+        })
+    }
+    /// What was added since `start` is a thing that moves and breaks (D-102), held at
+    /// `anchor` (or free). It changes nothing generated.
+    fn thing(&mut self, start: Made, kind: Thing, anchor: Option<Vec3>) {
+        let made = self.marked(start);
+        self.c.things.push(ThingMark { kind, made, anchor });
     }
     fn rubble(&mut self, cx: f32, cz: f32, spread: f32, n: i32, big: f32) {
         for _ in 0..n {
@@ -1703,7 +2049,9 @@ impl Gen {
             let x = cx + self.rf(-spread, spread);
             let y = 0.1 + hy * 0.7 + self.rf(0.0, 0.6) * big;
             let z = cz + self.rf(-spread, spread);
+            let start = self.mark();
             self.rbox(Vec3::new(x, y, z), [hx, hy, hz], q, "rubble");
+            self.thing(start, Thing::Debris, None);
         }
     }
     fn barrel(&mut self, x: f32, z: f32, y: f32) {
@@ -1899,6 +2247,7 @@ impl Gen {
     }
     fn tree(&mut self, x: f32, z: f32) {
         let h = self.rf(3.0, 5.5);
+        let start = self.mark();
         self.bx(
             x - 0.18,
             0.15,
@@ -1925,6 +2274,7 @@ impl Gen {
                 "tree",
             );
         }
+        self.thing(start, Thing::Tree, Some(Vec3::new(x, 0.15, z)));
     }
     fn mech(&mut self, x: f32, z: f32, yaw: f32) {
         let q = Quat::from_rotation_y(yaw);
@@ -1935,7 +2285,8 @@ impl Gen {
         for side in [1.15, -1.15] {
             self.rbox(w([0.35, 0.25, side]), [0.95, 0.25, 0.5], q, "mech");
             self.rbox(w([0.0, 1.3, side]), [0.36, 0.8, 0.36], q, "mech");
-            self.rbox(w([0.12, 2.75, side]), [0.48, 0.7, 0.46], q, "mech");
+            // (a centimetre forward: at 0.12 its faces lay on the shin's and the hips', D-94)
+            self.rbox(w([0.13, 2.75, side]), [0.48, 0.7, 0.46], q, "mech");
             self.rbox(w([0.7, 4.35, side * 1.7]), [1.7, 0.24, 0.24], q, "metal");
             self.rbox(w([-0.25, 5.55, side * 1.05]), [0.6, 0.34, 0.4], q, "mech");
         }
@@ -1995,7 +2346,9 @@ impl Gen {
             } else {
                 ("#d6ffe6", STEADY, 0.7)
             };
-            self.fe_quad(ch, f, a, y, 0.05, 0.6, 0.7, color);
+            // (each a centimetre further out than the one before on this face: two can fall
+            // on one place, and two colours there fought, D-94)
+            self.fe_quad(ch, f, a, y, 0.05 + 0.01 * k as f32, 0.6, 0.7, color);
             let p = at(f, a, 0.7);
             self.light(
                 p[0],
@@ -2047,7 +2400,10 @@ impl Gen {
                     ..Lo::default()
                 },
             );
-            self.halo(p[0], y, p[1], rgb(color), 6.5, ch);
+            // (its glow's middle a quarter metre out from the board: at its face, as the view
+            // moved the glow popped in and out where the two depths fought, D-102)
+            let g = at(f, a, 0.5);
+            self.halo(g[0], y, g[1], rgb(color), 6.5, ch);
         }
     }
 
@@ -2080,7 +2436,10 @@ impl Gen {
             let (a0, a1) = (x0 + k as f32 * w, x0 + (k + 1) as f32 * w);
             if self.chance(0.5) {
                 self.solid(a0, cut, z0, a1, h, z0 + 0.6, s, false);
-                self.solid(a0, cut, z1 - 0.6, a1, h * 0.92, z1, s, false);
+                // (never under the cut: on a tall tower 92% of the front's height was, and
+                // the wall stood inside out, D-94)
+                let back = (h * 0.92).max(cut + 0.5 * (h - cut));
+                self.solid(a0, cut, z1 - 0.6, a1, back, z1, s, false);
             } else {
                 self.solid(a0, cut, z0, a1, h, z1, s, false);
             }
@@ -2091,6 +2450,7 @@ impl Gen {
         for _ in 0..n {
             let (cx, cz) = (self.rf(x0 + 2.0, x1 - 2.0), self.rf(z0 + 2.0, z1 - 2.0));
             let h = self.rf(0.8, 1.4);
+            let start = self.mark();
             self.bx(
                 cx - 0.9,
                 y,
@@ -2101,9 +2461,11 @@ impl Gen {
                 "roof",
                 3.0,
             );
+            self.thing(start, Thing::RoofBox, None);
         }
         if tall {
             let (cx, cz, h) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0, self.rf(5.0, 9.0));
+            let start = self.mark();
             self.bx(
                 cx - 0.1,
                 y,
@@ -2137,6 +2499,7 @@ impl Gen {
                     ..Lo::default()
                 },
             );
+            self.thing(start, Thing::Mast, Some(Vec3::new(cx, y, cz)));
         } else if self.chance(0.4) {
             let (cx, cz) = (self.rf(x0 + 3.0, x1 - 3.0), self.rf(z0 + 3.0, z1 - 3.0));
             for (lx, lz) in [(-1.2, -1.2), (1.2, -1.2), (-1.2, 1.2), (1.2, 1.2)] {
@@ -2244,6 +2607,7 @@ impl Gen {
             let color = self.pick(&NEON);
             let hgt = (hh - 1.0).min(9.0);
             if hgt > 4.0 {
+                let start = self.mark();
                 self.bx(
                     p[0] - 0.35,
                     3.2,
@@ -2264,13 +2628,14 @@ impl Gen {
                 if st != "dead" {
                     let ch = if st == "buzz" { BUZZ } else { STEADY };
                     for (ox, oz) in [(0.36, 0.0), (-0.36, 0.0), (0.0, 0.36), (0.0, -0.36)] {
+                        // (their tops a centimetre under the board's, which they cut into)
                         self.e_box(
                             ch,
                             p[0] + ox - 0.04,
                             3.4,
                             p[1] + oz - 0.04,
                             p[0] + ox + 0.04,
-                            1.2 + hgt,
+                            1.19 + hgt,
                             p[1] + oz + 0.04,
                             color,
                         );
@@ -2289,6 +2654,13 @@ impl Gen {
                         },
                     );
                 }
+                // (held on its bracket to the wall, halfway up)
+                let back = at(&f, 0.4, 0.15);
+                self.thing(
+                    start,
+                    Thing::Blade,
+                    Some(Vec3::new(back[0], 3.2 + (hgt - 2.0) / 2.0, back[1])),
+                );
             }
         }
     }
@@ -2303,12 +2675,14 @@ impl Gen {
         if !self.insides {
             self.solid(x0, 0.15, z0, x1, hh, z1, &format!("facade{fi}"), true);
         }
+        // (its top 2 cm under the roof's, which it is round: level with it, the two fought for
+        // the whole roof, D-94)
         self.bx(
             x0 - 0.12,
             hh - 0.4,
             z0 - 0.12,
             x1 + 0.12,
-            hh,
+            hh - 0.02,
             z1 + 0.12,
             &format!("trim{fi}"),
             3.0,
@@ -2343,9 +2717,22 @@ impl Gen {
                     0.05,
                     f.uz.abs() * (a1 - a0) / 2.0 + f.nz.abs() * 0.9,
                 ];
-                self.rbox(Vec3::new(c[0], 3.35, c[1]), half, q, awn);
+                let start = self.mark();
+                let mid3 = Vec3::new(c[0], 3.35, c[1]);
+                self.rbox(mid3, half, q, awn);
+                // (held along its edge at the wall)
+                let edge = mid3 + q * Vec3::new(-f.nx * 0.9, 0.0, -f.nz * 0.9);
+                self.thing(start, Thing::Awning, Some(edge));
             }
-            self.fbox(&f, mid - 2.6, mid + 2.6, 0.0, 0.26, 3.85, 5.15, "signboard");
+            // (its top a centimetre under the trim's where the two come within one: the
+            // two tops fought, D-94)
+            let top = if (hh - 0.02 - 5.15).abs() < 0.01 {
+                hh - 0.03
+            } else {
+                5.15
+            };
+            let start = self.mark();
+            self.fbox(&f, mid - 2.6, mid + 2.6, 0.0, 0.26, 3.85, top, "signboard");
             let r = self.rnd();
             let color = self.pick(&NEON);
             let state = if r < 0.55 {
@@ -2356,6 +2743,13 @@ impl Gen {
                 "dead"
             };
             self.sign(&f, mid, 4.5, color, state);
+            // (held by its back on the wall)
+            let back = at(&f, mid, 0.0);
+            self.thing(
+                start,
+                Thing::Board,
+                Some(Vec3::new(back[0], (3.85 + top) / 2.0, back[1])),
+            );
             if self.tvs < 2 && self.chance(0.25) {
                 self.tvs += 1;
                 // (behind the glass, with the shops' insides)
@@ -2457,6 +2851,7 @@ impl Gen {
         }
         if self.chance(0.6) {
             let (lx, lz) = (x1 - 1.0, z1 - 1.0);
+            let start = self.mark();
             self.bx(
                 lx - 0.12,
                 0.15,
@@ -2495,6 +2890,7 @@ impl Gen {
                     },
                 );
             }
+            self.thing(start, Thing::Floodlight, Some(Vec3::new(lx, 0.15, lz)));
         }
     }
     fn collapsed(&mut self, lot: [f32; 4]) {
@@ -2510,7 +2906,8 @@ impl Gen {
         let a = self.rf(5.0, 9.0);
         self.solid(x0, 0.15, z0, x0 + a, h, z0 + 0.7, &s, false);
         let (hb, b) = (self.rf(0.6, 1.0), self.rf(5.0, 9.0));
-        self.solid(x0, 0.15, z0, x0 + 0.7, h * hb, z0 + b, &s, false);
+        // (from the first wall's back: both over the corner, their faces fought there, D-94)
+        self.solid(x0, 0.15, z0 + 0.7, x0 + 0.7, h * hb, z0 + b, &s, false);
         if self.chance(0.6) {
             let (bx, bz) = (cx + self.rf(-4.0, 4.0), cz + self.rf(-4.0, 4.0));
             self.barrel(bx, bz, 0.15);
@@ -2528,6 +2925,7 @@ impl Gen {
         self.park = Some([cx, cz]);
         for k in 0..2 {
             let k = k as f32;
+            let start = self.mark();
             self.bx(
                 cx + 3.0 + k * 0.6,
                 0.15,
@@ -2538,6 +2936,7 @@ impl Gen {
                 "tree",
                 3.0,
             );
+            self.thing(start, Thing::Bench, None);
         }
     }
     fn gas(&mut self, lot: [f32; 4]) {
@@ -2567,6 +2966,7 @@ impl Gen {
         }
         for k in -1..=1 {
             let k = k as f32;
+            let start = self.mark();
             self.bx(
                 cx + k * 4.0 - 0.4,
                 0.15,
@@ -2577,6 +2977,7 @@ impl Gen {
                 "pump",
                 3.0,
             );
+            self.thing(start, Thing::Pump, Some(Vec3::new(cx + k * 4.0, 0.15, cz)));
         }
         for lx in [-hw / 2.0, hw / 2.0] {
             self.e_quad(
@@ -2701,6 +3102,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     let streets: Vec<f32> = (0..=N).map(|i| -half + ST / 2.0 + i as f32 * p).collect();
     g.c.streets = streets.clone();
     let mut hospital_ground = Vec::new();
+    let mut blocks = Vec::new();
 
     g.flat(
         -half - 50.0,
@@ -2716,6 +3118,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             let bx0 = -half + ST + bi as f32 * p;
             let bz0 = -half + ST + bj as f32 * p;
             let (bx1, bz1) = (bx0 + B, bz0 + B);
+            blocks.push([bx0, bz0, bx1, bz1]);
             g.sidewalk(bx0, bz0, bx1, bz1, SW);
             for side in ["-z", "+z", "-x", "+x"] {
                 let f = face_of(bx0, bz0, bx1, bz1, side);
@@ -2823,6 +3226,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                 if g.chance(0.25) {
                     let a = g.rf(5.0, B - 5.0);
                     let pp = at(&f, a, SW - 1.4);
+                    let start = g.mark();
                     g.bx(
                         pp[0] - 0.45,
                         0.15,
@@ -2857,6 +3261,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                             ..Lo::default()
                         },
                     );
+                    g.thing(start, Thing::Booth, Some(Vec3::new(pp[0], 0.15, pp[1])));
                 }
                 if g.chance(0.3) {
                     let a = g.rf(6.0, B - 6.0);
@@ -2928,8 +3333,9 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             }
         }
     }
-    // lane dashes, crosswalks and traffic signals
-    let in_x = |v: f32| streets.iter().any(|s| (v - s).abs() < ST / 2.0 + 0.5);
+    // lane dashes (short of the crosswalks, which they ran over and fought, D-94), crosswalks
+    // and traffic signals
+    let in_x = |v: f32| streets.iter().any(|s| (v - s).abs() < ST / 2.0 + 2.7);
     for &sc in &streets {
         let mut v = -half;
         while v < half {
@@ -2981,6 +3387,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             }
             if g.chance(0.7) {
                 let (cx, cz) = (sx + ST / 2.0 + 1.2, sc + ST / 2.0 + 1.2);
+                let start = g.mark();
                 g.bx(
                     cx - 0.1,
                     0.15,
@@ -3026,6 +3433,11 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                             ..Lo::default()
                         },
                     );
+                }
+                // (one standing in a building's corner stays as it was: its head and pole
+                // inside the wall, made a thing it would be shoved out of it as it fell)
+                if !g.in_a_building(Vec3::new(cx, 4.55, cz), start.parts.0) {
+                    g.thing(start, Thing::Signal, Some(Vec3::new(cx, 0.15, cz)));
                 }
             }
         }
@@ -3240,7 +3652,16 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.range();
         g.c.range_parts = g.c.parts.len() - before;
     }
+    // two dark alleys for the spiders, after everything (D-100)
+    if places {
+        let before = g.c.parts.len();
+        g.alleys(&blocks, SW);
+        g.c.alley_parts = g.c.parts.len() - before;
+    }
     g.c.rng_end = g.r.0;
+    // whatever stands on nothing gets its underside, for the page draws the town one-sided
+    // (D-94)
+    surfaces::close_undersides(&mut g.c);
     g.c
 }
 
@@ -3356,8 +3777,10 @@ mod tests {
     fn the_town_is_as_it_was() {
         // the prints of seeds 1987 and 7 before the highway was built round the town: made
         // without the auto shop and the burger place, exactly; with them, every block but
-        // theirs (D-36)
-        for (seed, was) in [(1987, 0xe7bd_3e49_7ed6_c239u64), (7, 0xa700_9171_389c_a00a)] {
+        // theirs (D-36). Since D-94 the town's drawn surfaces are in them (the undersides of
+        // what stands on nothing, the shops' trim under their roofs, faces a centimetre apart);
+        // the town's numbers and everything placed are as they were.
+        for (seed, was) in [(1987, 0x8985_05c7_65ba_90a3u64), (7, 0xcde9_a53a_c8a8_9558)] {
             let plain = generate_with(seed, HW_BANK, false);
             assert!(plain.town_parts > 0 && plain.parts.len() > plain.town_parts);
             assert_eq!(town_print(&plain), was, "seed {seed}");
@@ -3613,6 +4036,118 @@ mod tests {
                 lot.bays.len(),
                 lot.poles.len()
             );
+        }
+    }
+
+    /// What in the town moves and breaks (D-102), counted for every seed the tests build: each
+    /// kind, the posts and barrels that already did (D-29), what is left fixed by colour slot,
+    /// and the blocks of rubble's sizes. Lifting them takes all they were made of out of the
+    /// city and leaves everything else.
+    #[test]
+    fn things_in_the_town() {
+        use std::collections::BTreeMap;
+        for seed in [1987, 7, 1, 2, 3, 42, 777, 2024, 2026] {
+            let mut c = generate(seed);
+            let (parts, signs, glows) = (c.parts.len(), c.signs.len(), c.glow_boxes.len());
+            let posts = c.posts.len();
+            let lit_posts = c.posts.iter().filter(|p| p.lit.is_some()).count();
+            let barrels = c.barrels.len();
+            let made: usize = c
+                .things
+                .iter()
+                .map(|t| t.made.parts.1 - t.made.parts.0)
+                .sum();
+            let props = take_props(&mut c);
+            let mut by: BTreeMap<Thing, (usize, usize, usize)> = BTreeMap::new();
+            for t in &props.things {
+                let e = by.entry(t.kind).or_default();
+                e.0 += 1;
+                e.1 += usize::from(!t.lights.is_empty());
+                e.2 += t.signs.len();
+            }
+            let line: Vec<String> = Thing::ALL
+                .iter()
+                .map(|k| {
+                    let (n, lit, sg) = by.get(k).copied().unwrap_or_default();
+                    let mut w = format!("{} {n}", k.name());
+                    if lit > 0 {
+                        w += &format!(" ({lit} lit)");
+                    }
+                    if sg > 0 {
+                        w += &format!(" ({sg} signs)");
+                    }
+                    w
+                })
+                .collect();
+            println!(
+                "THINGS seed {seed}: {}; {} things of {made} parts; already moving: {posts} lamp \
+                 posts ({lit_posts} lit), {barrels} barrels; parts {parts} -> {}, signs {signs} \
+                 -> {}, glowing boxes {glows} -> {}",
+                line.join(", "),
+                props.things.len(),
+                c.parts.len(),
+                c.signs.len(),
+                c.glow_boxes.len()
+            );
+            // every part of each is out of the city, and only those
+            let shapes: usize = props.things.iter().map(|t| t.shapes.len()).sum();
+            assert_eq!(shapes, made, "seed {seed}: a thing of something not a box");
+            assert!(c.parts.len() <= parts - made);
+            for k in [Thing::Board, Thing::Awning, Thing::Debris] {
+                assert!(by.contains_key(&k), "seed {seed}: no {}", k.name());
+            }
+            if seed == 1987 {
+                // what is left fixed, by colour slot
+                let mut slots: BTreeMap<String, usize> = BTreeMap::new();
+                for p in &c.parts {
+                    let s = match p {
+                        Part::Box { s, .. }
+                        | Part::Rbox { s, .. }
+                        | Part::Quad { s, .. }
+                        | Part::Cyl { s, .. }
+                        | Part::Cone { s, .. }
+                        | Part::Surface { s, .. }
+                        | Part::Corner { s, .. } => s,
+                    };
+                    *slots.entry(s.clone()).or_default() += 1;
+                }
+                let mut v: Vec<_> = slots.into_iter().collect();
+                v.sort_by(|a, b| b.1.cmp(&a.1));
+                println!(
+                    "FIXED seed {seed}: {} wrecks; parts by slot: {}",
+                    c.wrecks.len(),
+                    v.iter()
+                        .map(|(s, n)| format!("{s} {n}"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                // the rubble's blocks: their volumes
+                let mut vols: Vec<f32> = props
+                    .things
+                    .iter()
+                    .filter(|t| t.kind == Thing::Debris)
+                    .map(|t| {
+                        t.shapes
+                            .iter()
+                            .map(|s| 8.0 * s.half.x * s.half.y * s.half.z)
+                            .sum()
+                    })
+                    .collect();
+                vols.sort_by(f32::total_cmp);
+                let q = |f: f32| vols[((vols.len() - 1) as f32 * f) as usize];
+                println!(
+                    "DEBRIS seed {seed}: {} blocks, m3: least {:.2}, quarter {:.2}, half {:.2}, \
+                     three quarters {:.2}, nine tenths {:.2}, most {:.2}; all {:.0}",
+                    vols.len(),
+                    q(0.0),
+                    q(0.25),
+                    q(0.5),
+                    q(0.75),
+                    q(0.9),
+                    q(1.0),
+                    vols.iter().sum::<f32>()
+                );
+            }
         }
     }
 

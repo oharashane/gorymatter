@@ -37,8 +37,9 @@ const serverTime = () => (Date.now() - t0) / 1000;
     window.__play.moon(spec.moon === undefined ? 0.3 : spec.moon);
     const st = document.createElement('style');
     st.textContent = '#rec-label{position:fixed;left:16px;top:12px;font:600 15px/1.3 ui-monospace,Menlo,monospace;color:#f2e8d8;background:rgba(14,12,20,.62);padding:5px 9px;border-left:3px solid #e0632a;pointer-events:none;z-index:99}' +
-      // (from your eyes the hints and the speed stay; the help and your name go)
-      (spec.hud ? '.tag,.keys{display:none!important}' : '.tag,.keys,.hint,.speed,.hop{display:none!important}');
+      // (from your eyes the bunny-hop meter and the speed stay; the frame rate and the connection go,
+      // D-103; the help is on the pause screen, which is not filmed)
+      (spec.hud ? '.status{display:none!important}' : '.status,.speed,.hop{display:none!important}');
     document.head.appendChild(st);
     const l = document.createElement('div'); l.id = 'rec-label'; l.hidden = true; document.body.appendChild(l);
     window.__rec = { label: (t) => { l.textContent = t; l.hidden = !t; } };

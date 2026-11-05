@@ -258,13 +258,33 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - A zombie's walk in the town is measured by play's `mix_measured` (`crates/play/src/tests/mix.rs`,
   `MIX="model[:walk][%run][@size][/walk_rate][^run_rate][*]" cargo test -p play --release
   mix_measured -- --ignored --nocapture`, `LAB_JOBS=single` to keep each world on one core): one
-  zombie walking up the street to you in six places of three towns. The same zombie a hundredth
+  zombie walking up the street to you in six places of three towns, each made where a standing
+  body fits (`clear_start`: one place was inside a parked sedan until D-93's addition). The same zombie a hundredth
   bigger or smaller fell half again as often or more, so judge a build against that spread, never
   one run (D-87). Builds a city zombie may be dealt are `BUILDS` in play's `main.rs`.
+- A vehicle's engine is off until its driver's E starts it (D-96, `crates/play/src/ignition.rs`):
+  parked and fresh ones are off, in first, their hand brake on. A play test that drives and is
+  not about the key gets in with `enter_running` (`enter_beam_running`) and out by
+  `out_by_door`. Once someone has driven a vehicle, nobody in it, it is driven each tick as a
+  driver pressing nothing (`engines_before`); a test that sets a car's inputs by hand leaves it
+  parked (never entered) or they are overwritten.
 - Smart zombies (D-89, `play::smart`) read the static layer into their walk grid lazily, a tile
   the first time one needs it: a static body made after that is not on their map, so a test
   makes its walls before the first step (`PLAY_WALL` makes one last in `Game::new`, for a scene).
   Their work a tick is capped (`CELLS_A_TICK`, `EXPAND_MOST`); a plan waits for the tiles along
   its way. In play's `tests/smart.rs`, `SMART_TURN`, `SMART_LOOK`, `SMART_LEARN` and
   `SMART_PROBE` turn their knobs, and the cost is the thread's CPU time, not the wall's.
+- Zombies hear (D-105, `play::hear`): every event goes through `Game::event`, which hands it to
+  `Game::sound`, so a new event that is a sound needs a row in `reach_of` (and a world setting if it
+  is a new kind of sound). A shot in a test's scene draws every zombie with nobody in its reach from
+  up to a rifle's reach; `smart_tune.hear` off for a scene that should not. Smart zombies'
+  intercepting and surrounding are `Tune::meet` and `Tune::surround` (play's `tests/smarter.rs`'s
+  `tune_of("before")` is D-89's smart zombie).
+- The spiders' wits (D-100, `play::prowl`) plan on the smart zombies' walk grid through a fit of
+  their own (`smart::Fit`: the grid's rings of room, the light map's cost); a zombie's fit is
+  `smart::Upright`, the map as it was. The town's light map (`play::dark`) is the page's
+  `lightShare` on the ground: change how the page bakes light and change it too. The alleys'
+  walls are made at the first step (`make_alleys`), so a test that looks at the walk grid or
+  plans steps once first. `Den::tune` turns the spiders' knobs in a test (`tests/prowl.rs`'s
+  `tune_of("before")` is the spider as it was).
 - `cargo fmt` before committing.

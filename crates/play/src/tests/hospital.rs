@@ -235,7 +235,7 @@ fn the_hospital_costs_the_step_nothing_and_moves_nothing_else() {
     // and only alone: tests running beside it count in it (`-- the_hospital_costs --test-threads=1`)
     let with = Game::new(1987, &repo_root()).expect("a game");
     let mut c = city::generate(1987);
-    let end = c.parts.len() - c.range_parts - c.charger_parts;
+    let end = c.parts.len() - c.alley_parts - c.range_parts - c.charger_parts;
     c.parts.drain(end - c.hospital_parts..end);
     c.hospital_parts = 0;
     c.hospital = None;
@@ -286,7 +286,7 @@ fn the_charging_posts_stand_clear_of_the_hospital() {
     // other, on the towns the tests play
     for seed in [1987, 7] {
         let c = city::generate(seed);
-        let end = c.parts.len() - c.range_parts - c.charger_parts;
+        let end = c.parts.len() - c.alley_parts - c.range_parts - c.charger_parts;
         let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
         for p in &c.parts[end - c.hospital_parts..end] {
             if let city::Part::Box { b, .. } = p {

@@ -67,7 +67,7 @@ pub(crate) struct Gore {
     /// Each player's bloody parts, a bit a part, by their id.
     blood: std::collections::BTreeMap<u32, u16>,
     /// Each zombie's bite lean now and the spot it leans at, by its pelvis.
-    leans: HashMap<BodyId, (f32, Vec3)>,
+    pub(crate) leans: HashMap<BodyId, (f32, Vec3)>,
     /// The bite's lean left out, and the pull all the way in (D-84's bite, to measure against).
     pub(crate) lean_off: bool,
     pub(crate) pull_all: bool,
@@ -455,9 +455,14 @@ impl Game {
             (at(h::SHIN_L), h::SHIN_L),
             (at(h::SHIN_R), h::SHIN_R),
         ];
+        // (in a closed car the legs are under its dash, D-84: one reaching in through a broken
+        // window bit a driver's thigh, D-101)
+        let closed =
+            matches!(self.aboard(j), Some(crate::seats::Car::Jolt(s)) if self.closed_car(s));
         spots
             .into_iter()
             .filter(|(s, _)| s.is_finite())
+            .filter(|&(_, part)| !closed || wounds::part_zone(part) != wounds::Zone::Leg)
             .min_by(|a, b| a.0.distance(head).total_cmp(&b.0.distance(head)))
             .unwrap_or((head, h::CHEST))
     }
@@ -535,7 +540,8 @@ impl Game {
         for j in 0..self.players.len() {
             let held = if self.players[j].grabber.is_some() {
                 self.players[j].grabbed
-            } else if self.open_seat(j) {
+            } else if self.aboard(j).is_some() {
+                // (in an open vehicle, D-86, or through a closed car's broken window, D-101)
                 self.pvp.get(&self.players[j].id).map_or(0.0, |h| h.held)
             } else {
                 0.0
@@ -701,7 +707,7 @@ pub(crate) mod tests {
             .iter()
             .position(|v| v.model == "jeep")
             .expect("a jeep");
-        g.enter_vehicle(0, slot).expect("in the jeep");
+        g.enter_running(0, slot).expect("in the jeep");
         let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).expect("a chassis");
         let fwd = (r * Vec3::Z).with_y(0.0).normalize();
         g.spawn_zombie(c.with_y(0.0) + fwd * 4.5, 0.0)
@@ -927,7 +933,7 @@ pub(crate) mod tests {
         let bodies_calm = g.world.body_count();
         for z in first + 1..first + 5 {
             let along = Vec3::new(8.0, 1.0, 3.0);
-            g.gib_zombie(z, along).expect("apart");
+            g.gib_zombie(z, along, None).expect("apart");
         }
         for z in first + 5..first + 9 {
             for part in [h::FOREARM_L, h::SHIN_R] {
@@ -1335,7 +1341,7 @@ pub(crate) mod tests {
         for _ in 0..30 {
             g.step();
         }
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         for _ in 0..10 {
             g.step();
         }

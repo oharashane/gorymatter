@@ -112,8 +112,28 @@ pub(crate) enum K {
     LimbTakes,
     // (D-89)
     SmartShare,
+    // (D-95: the gravity wand's grab on what lives)
+    ShockAfter,
+    ShockKills,
+    // (D-96: stalls)
+    StallRevs,
+    StallCrash,
+    SecondFrom,
+    // (D-101)
+    PaneBlows,
+    // (D-105: how far zombies hear)
+    HearPistol,
+    HearShotgun,
+    HearRifle,
+    HearIdle,
+    HearRevs,
+    HearCrash,
+    HearBlast,
+    HearGore,
+    HearKnock,
+    HearWalls,
 }
-pub(crate) const COUNT: usize = 53;
+pub(crate) const COUNT: usize = 69;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -220,7 +240,7 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "How far the wand takes hold of a thing or latches its line.", "D-50", Now),
     row(K::BeamForce, "beam_force", "Hands and the wand", "strength", "kN", Num, (BEAM_FORCE / 1000.0, 16.0, 30.0, 0.5),
         "The most the wand pulls with; over its lift it is what rights a truck. Kept above the lift, which the hold divides by.",
-        "D-62", Now),
+        "D-95", Now),
     row(K::CarTorque, "car_torque", "Vehicles", "engine power", "×", Num, (CAR_TORQUE, 1.0, 3.0, 0.1),
         "The game's multiple of each car file's torque (not the beam jeeps'). For cars made after it: respawn the lot's below.",
         "D-19", New),
@@ -309,6 +329,47 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::SmartShare, "smart_share", "Horde", "smart zombies: their share", "", Num, (0.25, 0.0, 1.0, 0.05),
         "The share of zombies born smart: they find a way round what stands between them and you, learn from falls they see, and push at what blocks them to find what gives. The rest walk straight at you. Drawn as each is made or rises.",
         "D-89", New),
+    row(K::ShockAfter, "shock_after", "Hands and the wand", "grabbed before the current", "s", Num, (crate::shock::BEFORE, 0.0, 10.0, 0.1),
+        "The gravity wand's grab on a creature or a player holds it as any thing this long (carried, flung with a right click) before its current starts.",
+        "D-95", Now),
+    row(K::ShockKills, "shock_kills", "Hands and the wand", "the current kills after", "s", Num, (crate::shock::KILLS, 0.5, 20.0, 0.5),
+        "Once the grab's current starts, what it holds dies this long after; let go sooner, it lives.",
+        "D-95", Now),
+    // (D-96)
+    row(K::StallRevs, "stall_revs", "Vehicles", "an engine stalls under", "× idle", Num, (ignition::STALL_REVS, 0.1, 1.0, 0.05),
+        "Dragged by its wheels below this share of its idle revs for a quarter second, in third or higher, or pulling away in second without the torque for it, an engine stalls.",
+        "D-96", Now),
+    row(K::StallCrash, "stall_crash", "Vehicles", "a crash stalls the engine from", "km/h", Num, (ignition::STALL_CRASH, 5.0, 100.0, 1.0),
+        "A running engine stops when its vehicle loses this much speed within a quarter second.",
+        "D-96", Now),
+    row(K::SecondFrom, "second_from", "Vehicles", "pulls away in second with", "N·m", Num, (ignition::SECOND_FROM, 0.0, 2000.0, 10.0),
+        "An engine with at least this much torque, as the game drives it, pulls away from a standstill in second; a weaker one only rolling downhill.",
+        "D-96", Now),
+    // (D-101)
+    row(K::PaneBlows, "pane_blows", "Horde", "a car window breaks after", "blows", Int, (windows::PANE_BLOWS as f32, 1.0, 30.0, 1.0),
+        "A zombie at a closed car with someone in it beats on a window: each blow cracks it more, and this many break it. The cyber truck's never break.",
+        "D-101", Now),
+    // (D-105)
+    row(K::HearPistol, "hear_pistol", "Hearing", "a pistol shot carries", "m", Num, (hear::PISTOL, 0.0, 600.0, 5.0),
+        "A zombie with nobody in its reach this near a shot goes to where it was fired (0: not heard).", "D-105", Now),
+    row(K::HearShotgun, "hear_shotgun", "Hearing", "a shotgun shot carries", "m", Num, (hear::SHOTGUN, 0.0, 600.0, 5.0),
+        "As the pistol's.", "D-105", Now),
+    row(K::HearRifle, "hear_rifle", "Hearing", "a rifle shot carries", "m", Num, (hear::RIFLE, 0.0, 600.0, 5.0),
+        "As the pistol's.", "D-105", Now),
+    row(K::HearIdle, "hear_idle", "Hearing", "an engine idling carries", "m", Num, (hear::IDLE, 0.0, 300.0, 5.0),
+        "A running engine is heard this far at its idle, farther with its revs (an electric motor a quarter as far).", "D-105", Now),
+    row(K::HearRevs, "hear_revs", "Hearing", "an engine at its redline carries", "m", Num, (hear::REVS, 0.0, 400.0, 5.0),
+        "How far a running engine is heard at its redline.", "D-105", Now),
+    row(K::HearCrash, "hear_crash", "Hearing", "a hard crash carries", "m", Num, (hear::CRASH, 0.0, 600.0, 5.0),
+        "A vehicle's hard crash (its speed changing 3 m/s in a tick, or its panels crushing a metre) is heard this far, a softer one less.", "D-105", Now),
+    row(K::HearBlast, "hear_blast", "Hearing", "a blast carries", "m", Num, (hear::BLAST, 0.0, 800.0, 5.0),
+        "An explosion, an engine blowing, the eraser's blast.", "D-105", Now),
+    row(K::HearGore, "hear_gore", "Hearing", "a body coming apart carries", "m", Num, (hear::GORE, 0.0, 300.0, 5.0),
+        "A zombie gibbed, a spider killed, someone coming apart.", "D-105", Now),
+    row(K::HearKnock, "hear_knock", "Hearing", "a knock carries", "m", Num, (hear::KNOCK, 0.0, 200.0, 5.0),
+        "Something heavy hitting something, a panel torn off, tyres skidding, a car landing, a post falling, a missed gear, a zombie beating on car glass or breaking it, an engine starting or stalling.", "D-105", Now),
+    row(K::HearWalls, "hear_walls", "Hearing", "through walls, a sound carries", "×", Num, (hear::WALLS, 0.0, 1.0, 0.05),
+        "With the town's walls or buildings between, a sound is heard only this share as far.", "D-105", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
@@ -536,6 +597,12 @@ impl Live {
 
     pub(crate) fn get(&self, k: K) -> f32 {
         self.v.0[k as usize]
+    }
+
+    /// A setting changed in a test (no file, no checks).
+    #[cfg(test)]
+    pub(crate) fn set_for_test(&mut self, k: K, v: f32) {
+        self.v.0[k as usize] = v;
     }
 
     pub(crate) fn n(&self, k: K) -> u32 {

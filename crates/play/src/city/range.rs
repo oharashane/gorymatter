@@ -496,7 +496,16 @@ impl Gen {
         let (n0, n1) = (z1 + 0.2, z1 + 5.8);
         self.berm(150.0, BACK_FOOT + 2.0, s0, s1, SIDE_BERM, true);
         self.berm(150.0, BACK_FOOT + 2.0, n0, n1, SIDE_BERM, true);
-        self.berm(BACK_FOOT, BACK_FOOT + 14.0, s0, n1, BACK_BERM, false);
+        // (0.3 m wider each side than the side berms it meets: from their feet, their slopes
+        // and its lay in one plane, D-94)
+        self.berm(
+            BACK_FOOT,
+            BACK_FOOT + 14.0,
+            s0 - 0.3,
+            n1 + 0.3,
+            BACK_BERM,
+            false,
+        );
         // floodlights on the side berms' crests at each line of targets, at the targets
         for d in [10.0, 25.0, 50.0, 100.0] {
             let x = LINE + d - 4.0;
@@ -536,6 +545,8 @@ impl Gen {
                         co: 0.45,
                         ci: 0.8,
                         halo: Some(3.0),
+                        // (its glow's middle out of its pole, along its beam, D-102)
+                        hoff: (dir * 0.3).into(),
                         ..Lo::default()
                     },
                 );
@@ -555,9 +566,10 @@ impl Gen {
             3.0,
         );
         for z in [ra, rb - 0.08] {
+            // (each post from its foot up: from the ground, its sides lay on the foot's, D-94)
             self.bx(
                 rx - 0.05,
-                0.0,
+                0.06,
                 z,
                 rx + 0.05,
                 RACK_TOP - 0.08,
@@ -573,12 +585,14 @@ impl Gen {
             let reach = d + 0.4;
             for side in [-1.0f32, 1.0] {
                 let pz = z + side * reach;
+                // (a centimetre over the bar, which ends in it: the bar's ends and top lay on
+                // its faces, D-94)
                 self.bx(
                     x - 0.06,
-                    0.0,
+                    0.08,
                     pz - 0.06,
                     x + 0.06,
-                    bar + 0.08,
+                    bar + 0.09,
                     pz + 0.06,
                     "metal",
                     3.0,
@@ -598,10 +612,10 @@ impl Gen {
             self.bx(
                 x - 0.05,
                 bar,
-                z - reach - 0.06,
+                z - reach,
                 x + 0.05,
                 bar + 0.08,
-                z + reach + 0.06,
+                z + reach,
                 "metal",
                 3.0,
             );
@@ -632,12 +646,14 @@ impl Gen {
             );
             for side in [-1.0f32, 1.0] {
                 let pz = z + side * reach;
+                // (from its foot to the beam's underside: from the ground to the beam's top,
+                // its faces lay on the foot's and its top on the beam's, D-94)
                 self.bx(
                     x - 0.06,
-                    0.0,
+                    0.06,
                     pz - 0.06,
                     x + 0.06,
-                    CARRIAGE - 0.16,
+                    CARRIAGE - 0.24,
                     pz + 0.06,
                     "metal",
                     3.0,
@@ -684,11 +700,12 @@ impl Gen {
                     "metal",
                     3.0,
                 );
+                // (a centimetre past the rod it hangs from: level with it, their faces fought)
                 self.bx(
                     x - 0.01,
                     top - 0.02,
                     p.at.z - p.half[0],
-                    x + 0.02,
+                    x + 0.03,
                     top + 0.02,
                     p.at.z + p.half[0],
                     "metal",
@@ -727,11 +744,12 @@ impl Gen {
         });
     }
 
-    /// The face under a roof or a ceiling at `y` over x0..x1 by z0..z1, looking down (a box's
-    /// underside is not drawn).
+    /// The face under a roof or a ceiling at `y` over x0..x1 by z0..z1, looking down, in its
+    /// own colour: a centimetre under the box's own underside (2 mm under it, the two fought
+    /// once boxes standing on nothing drew theirs, D-94).
     fn underside(&mut self, x0: f32, z0: f32, x1: f32, z1: f32, y: f32, s: &str) {
         self.c.parts.push(Part::Quad {
-            p0: [x0, y - 0.002, z0],
+            p0: [x0, y - 0.01, z0],
             u: [x1 - x0, 0.0, 0.0],
             v: [0.0, 0.0, z1 - z0],
             n: [0.0, -1.0, 0.0],

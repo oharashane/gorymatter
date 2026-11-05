@@ -720,6 +720,41 @@ the previous rung's gradient and the stride is the run's from the first. The lad
 the recipe for the next body's run. Idle and sleep as the walk task worked first time,
 as the walk always has on this body.
 
+## The run past its clip, 2026-11-04 (D-92)
+
+The city zombie's run (`run-city-zombie-kerb`, the ladder's run given the hand-over and kerb
+rounds) ran 1.77 to 1.84 m/s charging in the town, and a quicker clip given to it at play
+bought little (D-87). So the ladder was taken on past the clip's own rate: the clip at 1.25 of
+its rate (`run-city-zombie-s125`, 2.41 m/s), an hour on two cores resumed from the run's end;
+at 1.5 (`run-city-zombie-s150`, 2.89 m/s), an hour from that; then the kerb and hand-over
+round at 1.5, two hours. The speed stages kept the hand-overs (from the floor and from the
+idle's or a town walk's stride), so each could be measured in the town as the brain uses it.
+On two pinned cores at nice 19 beside the live game, an hour was 1,600 to 1,900 iterations
+(6.7 to 7.8 million samples).
+
+The lab's 20 fresh 10 s episodes (`lab policy`; handed over with `LAB_FROM` set to the town's
+two walks, from the floor with `LAB_FROM_FLOOR` set to the two get-ups, across a kerb with
+`LAB_KERBS` at 1; each at share 1):
+
+| policy | fresh: up, m | from the walks | from the floor | across a kerb | pose |
+|---|---|---|---|---|---|
+| `run-city-zombie-kerb` (before) | 20, 17.71 | 17, 17.64 | 18, 15.26 | 20, 17.68 | 0.177 |
+| stage 1, 1.25, snapshot 49,500 | 20, 22.10 | 20, 24.74 | 19, 19.53 | 19, 21.04 | 0.181 |
+| stage 2, 1.5, snapshot 50,900 | 20, 26.93 | 20, 29.50 | 19, 24.30 | 15, 20.40 | 0.193 |
+| stage 3, the kerb round, snapshot 52,400 (`run-city-zombie-s150-kerb`) | 20, 26.62 | 20, 29.23 | 19, 24.19 | 20, 26.36 | 0.192 |
+| the next rung, 1.75, snapshot 55,800 | 20, 30.45 | 20, 33.15 | 19, 27.30 | 15, 23.45 | 0.192 |
+| its kerb round, snapshot 58,200 (`run-city-zombie-s175-kerb`) | 20, 29.87 | 19, 30.91 | 19, 27.45 | 18, 27.07 | 0.197 |
+
+Each stage made most of its speed in its first quarter hour (stage 1's snapshot 48,100 already
+21.02 m fresh) and held it; the kerb round won back the kerb (15 of 20 after stage 2) for no
+speed, and its later snapshots were no better than its first half's. The town's numbers for
+each stage are in D-92.
+
+The next rung the same night (D-92's addition): the clip at 1.75 of its rate
+(`run-city-zombie-s175`, 3.37 m/s), an hour from the kerb round's end (2,621 iterations, 10.7
+million samples), then its kerb round, stopped at 41 minutes once its snapshot 58,200 had
+passed in the town. About a tenth faster again in the lab and in the town's charges.
+
 ## What is not in it
 
 Any change to how the body is built; any behaviour on gorymatter.com; the trainer on any

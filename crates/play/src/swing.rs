@@ -17,6 +17,15 @@
 //! in about half a second. The page works it out each frame and draws your blade from it at
 //! once; it sends the two numbers with each input (`sway`), and the server puts the blade where
 //! they say, the same `pose`, so what it cuts is where you saw it.
+//!
+//! **The twirl** (D-95's addition; the owner, after D-90: "as it spins around, like numchucks,
+//! it starts to parallel to me, like it spins in a plane that i see as a circle"). A swing of
+//! more than `TWIRL_FROM` tilts the blade toward the plane facing you, all the way by
+//! `TWIRL_AT`, where it lies `LEAN` in front of that plane, pointing the way the path is off its
+//! centre on the screen, round the hand drawn in to `TWIRL_HAND`. So a circle of the mouse spins
+//! it round the hand as a clock's hand goes, a circle you see face on, as fast as the mouse
+//! goes round; looking up, the same spin over your head (the helicopter). A smaller swing is
+//! D-90's, and let be it comes home as D-90's did.
 
 use super::*;
 
@@ -42,7 +51,16 @@ pub(crate) const MOST: f32 = 2.0;
 /// What it swings about, and the hand at the guard, in the view's frame (x right, y up, -z
 /// ahead; m from the eye).
 pub(crate) const PIVOT: Vec3 = Vec3::new(0.0, -0.35, 0.0);
-pub(crate) const HAND: Vec3 = Vec3::new(0.25, -0.25, -0.3);
+/// (The hand 6 cm lower than D-90's, D-95's addition: the owner, "the sword should be lower and a
+/// little more pointed upward"; its blade still points at what you look at.)
+pub(crate) const HAND: Vec3 = Vec3::new(0.25, -0.31, -0.3);
+/// The twirl: from what swing it tilts toward the plane facing you, and by what swing it is
+/// there (rad); how far in front of that plane it lies then (rad); where the hand is drawn in to
+/// (the view's frame, m). (The page's `TWIRL` and `TWIRL_HAND`, held equal by a test.)
+pub(crate) const TWIRL_FROM: f32 = 0.35;
+pub(crate) const TWIRL_AT: f32 = 0.75;
+pub(crate) const LEAN: f32 = 0.25;
+pub(crate) const TWIRL_HAND: Vec3 = Vec3::new(0.12, -0.22, -0.42);
 
 /// The swing the page works out from the mouse's path, frame by frame (here for the tests: the
 /// page's `swingUpdate` is the same).
@@ -92,11 +110,26 @@ fn turn(sway: [f32; 2]) -> Quat {
 }
 
 /// The hand and the blade's way, in the view's frame, swung by `sway` from the guard pointing
-/// at the spot `aim` m ahead.
+/// at the spot `aim` m ahead (D-90), and past `TWIRL_FROM` tilted toward the plane facing you
+/// (the twirl, D-95).
 pub(crate) fn pose(sway: [f32; 2], aim: f32) -> (Vec3, Vec3) {
     let guard = (Vec3::new(0.0, 0.0, -aim) - HAND).normalize();
     let q = turn(sway);
-    (PIVOT + q * (HAND - PIVOT), q * guard)
+    let (hand, dir) = (PIVOT + q * (HAND - PIVOT), q * guard);
+    let a = sway[0].hypot(sway[1]);
+    let x = ((a - TWIRL_FROM) / (TWIRL_AT - TWIRL_FROM)).clamp(0.0, 1.0);
+    if x <= 0.0 {
+        return (hand, dir);
+    }
+    let w = x * x * (3.0 - 2.0 * x);
+    // (the way the path is off its centre, on the screen: x right, y up; a little ahead)
+    let flat = Vec3::new(
+        -sway[0] / a * LEAN.cos(),
+        sway[1] / a * LEAN.cos(),
+        -LEAN.sin(),
+    );
+    let tilt = Quat::IDENTITY.slerp(Quat::from_rotation_arc(dir, flat), w);
+    (hand.lerp(TWIRL_HAND, w), (tilt * dir).normalize())
 }
 
 /// A vector in the view's frame, in the world's, for one looking along `look`.
@@ -332,6 +365,15 @@ mod tests {
     /// The blade's tip from the eye each frame, swung by D-78's lead (`old`) or by the path;
     /// and the most it swung.
     fn tips(frames: &[[f32; 4]], old: bool) -> (Vec<Vec3>, f32) {
+        tips_as(frames, old, pose)
+    }
+
+    /// The same, swung by the path and posed by `posed` (D-90's `pose90` or the twirl's).
+    fn tips_as(
+        frames: &[[f32; 4]],
+        old: bool,
+        posed: fn([f32; 2], f32) -> (Vec3, Vec3),
+    ) -> (Vec<Vec3>, f32) {
         let (mut led, mut follow, mut most) = (Led::default(), Follow::default(), 0.0f32);
         let tips = frames
             .iter()
@@ -346,7 +388,7 @@ mod tests {
                 let (hand, dir) = if old {
                     Led::pose(s, BLADE_AIM)
                 } else {
-                    pose(s, BLADE_AIM)
+                    posed(s, BLADE_AIM)
                 };
                 to_world(hand, look) + to_world(dir, look) * BLADE_TO
             })
@@ -439,12 +481,26 @@ mod tests {
                 let (bend, heading) = jitter(&th, &ts);
                 println!(
                     "SWING {name} by hand, {}: the tip's path off the mouse path's shape by {:.0} % of its size; it wavers {bend:.2} degrees a frame, heading {heading:.0} degrees off the smooth run's; swung at most {:.0} degrees",
-                    if old { "led (D-78)" } else { "the path (D-90)" },
+                    if old {
+                        "led (D-78)"
+                    } else {
+                        "the path, twirling (D-95)"
+                    },
                     100.0 * err,
                     most.to_degrees()
                 );
                 got.insert((name, old), (err, bend, heading));
             }
+            // (D-90's pose, before the twirl, the same hand)
+            let (th, most) = tips_as(&hand, false, pose90);
+            let (ts, _) = tips_as(&smooth, false, pose90);
+            let shape: Vec<[f32; 2]> = drawing.iter().map(|&i| off(start, ts[i])).collect();
+            let (bend, heading) = jitter(&th, &ts);
+            println!(
+                "SWING {name} by hand, D-90's pose before the twirl: the tip's path off the mouse path's shape by {:.0} % of its size; it wavers {bend:.2} degrees a frame, heading {heading:.0} degrees off the smooth run's; swung at most {:.0} degrees",
+                100.0 * shape_err(&looks, &shape),
+                most.to_degrees()
+            );
         }
         let (old, new) = (got[&("eight", true)], got[&("eight", false)]);
         assert!(
@@ -464,17 +520,131 @@ mod tests {
                 let (lo, hi) = seg
                     .iter()
                     .fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p.y), h.max(p.y)));
+                let mean = seg.iter().map(|p| p.y).sum::<f32>() / seg.len() as f32;
                 println!(
-                    "SWING looking up, a circle of {r} rad once a second by hand, circle {}: the tip went {:.0} degrees round the eye, {lo:+.2} to {hi:+.2} m over it",
+                    "SWING looking up, a circle of {r} rad once a second by hand, circle {}: the tip went {:.0} degrees round the eye, {lo:+.2} to {hi:+.2} m over it ({mean:+.2} on average)",
                     cycle + 1,
                     round_the_eye(seg).to_degrees()
                 );
                 assert!(round_the_eye(seg) > 330f32.to_radians(), "once round");
+                // (the twirl, D-95: round the hand in the plane facing you, which looking up
+                // 1.25 rad is tilted 18 degrees: over the head on the whole)
                 if r < 0.4 {
-                    assert!(lo > 0.3, "round above the head");
+                    assert!(mean > 0.3, "round above the head");
                 }
             }
         }
+    }
+
+    /// D-90's pose, before the twirl, for the measures against it.
+    fn pose90(sway: [f32; 2], aim: f32) -> (Vec3, Vec3) {
+        let guard = (Vec3::new(0.0, 0.0, -aim) - HAND).normalize();
+        let q = turn(sway);
+        (PIVOT + q * (HAND - PIVOT), q * guard)
+    }
+
+    /// The twirl (D-95's addition): circles of the mouse drawn by hand, the blade swung by
+    /// D-90's pose and by this one. Seen from the eye (the view's frame, the look moving with
+    /// the mouse as it does): the blade's angle to the plane facing you while it spins (degrees,
+    /// mean and most), how far the hand goes, the tip on the screen (its angle round the hand,
+    /// all told, per circle of the mouse; how round its path is about its middle, the least
+    /// radius over the most), and how fast it goes round; each from 2 s to 4.25 s of 4.5 s of
+    /// circling (the swing's centre takes a second or two to settle on the circle's).
+    #[test]
+    fn the_twirl_measured() {
+        use std::f32::consts::TAU;
+        let mut got = Vec::new();
+        for (r, hz) in [(0.35f32, 1.2f32), (0.35, 2.0), (0.2, 1.2), (0.12, 1.2)] {
+            let (secs, from, to) = (4.9, 2.0, 4.5);
+            let to_m = to - 0.25;
+            let line = move |t: f32| {
+                if t < to {
+                    [r * (TAU * hz * t).sin(), r * (1.0 - (TAU * hz * t).cos())]
+                } else {
+                    [0.0, 0.0]
+                }
+            };
+            let frames = drawn(&line, secs, 0.0, true);
+            for new in [false, true] {
+                let mut f = Follow::default();
+                let (mut tilt, mut tilt_most, mut n) = (0.0f32, 0.0f32, 0);
+                let (mut round, mut last): (f32, Option<f32>) = (0.0, None);
+                let mut hands: Vec<Vec3> = Vec::new();
+                let mut screen: Vec<[f32; 2]> = Vec::new();
+                for (i, fr) in frames.iter().enumerate() {
+                    let s = f.step([fr[0], fr[1]], DT);
+                    let t = i as f32 * DT;
+                    // (not the last frames, where the hand's wavering runs past the circle's end)
+                    if t < from || t > to_m {
+                        continue;
+                    }
+                    let (hand, dir) = if new {
+                        pose(s, BLADE_AIM)
+                    } else {
+                        pose90(s, BLADE_AIM)
+                    };
+                    let tip = hand + dir * BLADE_TO;
+                    let a = dir.z.abs().asin().to_degrees();
+                    tilt += a;
+                    tilt_most = tilt_most.max(a);
+                    n += 1;
+                    hands.push(hand);
+                    // (on the screen: the tip's way from the hand, as the eye sees them)
+                    let sc = |p: Vec3| [p.x / (-p.z).max(0.05), p.y / (-p.z).max(0.05)];
+                    let (th, hh) = (sc(tip), sc(hand));
+                    screen.push(th);
+                    let ang = (th[1] - hh[1]).atan2(th[0] - hh[0]);
+                    if let Some(l) = last {
+                        let mut d = ang - l;
+                        d -= TAU * (d / TAU).round();
+                        round += d;
+                    }
+                    last = Some(ang);
+                }
+                let mid = screen
+                    .iter()
+                    .fold([0.0f32; 2], |m, p| [m[0] + p[0], m[1] + p[1]]);
+                let mid = [mid[0] / screen.len() as f32, mid[1] / screen.len() as f32];
+                let radii: Vec<f32> = screen
+                    .iter()
+                    .map(|p| (p[0] - mid[0]).hypot(p[1] - mid[1]))
+                    .collect();
+                let (lo, hi) = radii
+                    .iter()
+                    .fold((f32::MAX, 0.0f32), |(l, h), &x| (l.min(x), h.max(x)));
+                let hand_span = hands
+                    .iter()
+                    .flat_map(|a| hands.iter().map(move |b| a.distance(*b)))
+                    .fold(0.0f32, f32::max);
+                let circles = (to_m - from) * hz;
+                let per = round.abs().to_degrees() / circles;
+                println!(
+                    "TWIRL a circle of the mouse {r} rad round, {hz} a second, by hand, {}: the blade {:.0} degrees off the plane facing you on average ({tilt_most:.0} at most); the hand moved {hand_span:.2} m; the tip round the hand {per:.0} degrees a circle of the mouse ({:.0} degrees a second); its path on the screen {:.2} round (least radius over most)",
+                    if new { "the twirl" } else { "D-90" },
+                    tilt / n as f32,
+                    round.abs().to_degrees() / (to_m - from),
+                    lo / hi.max(1e-6)
+                );
+                got.push((r, hz, new, tilt / n as f32, per, lo / hi.max(1e-6)));
+            }
+        }
+        let find = |r: f32, hz: f32, new: bool| {
+            *got.iter()
+                .find(|g| g.0 == r && g.1 == hz && g.2 == new)
+                .expect("measured")
+        };
+        for hz in [1.2, 2.0] {
+            let (old, tw) = (find(0.35, hz, false), find(0.35, hz, true));
+            assert!(
+                tw.3 < 20.0 && tw.3 < old.3 - 10.0,
+                "a circle lies near the plane"
+            );
+            assert!(tw.4 > 330.0, "once round the hand a circle");
+            assert!(tw.5 > 0.8, "a circle on the screen");
+        }
+        // a small circle is (nearly) D-90's
+        let (old, tw) = (find(0.12, 1.2, false), find(0.12, 1.2, true));
+        assert!((old.3 - tw.3).abs() < 3.0, "a small circle as D-90's");
     }
 
     /// D-90: the swing goes the way the path went, and let be, the blade is soon back at its
@@ -516,7 +686,7 @@ mod tests {
         // swung a quarter turn to the left, the blade points to the left; up, up
         let (hand, dir) = pose([std::f32::consts::FRAC_PI_2, 0.0], 1.0);
         println!("SWING a quarter turn left: the hand at {hand:.2}, the blade along {dir:.2}");
-        assert!(dir.x < -0.8 && hand.x < 0.0);
+        assert!(dir.x < -0.8 && hand.x < HAND.x);
         let (_, dir) = pose([0.0, std::f32::consts::FRAC_PI_2], 1.0);
         assert!(dir.y > 0.8);
     }
@@ -554,10 +724,15 @@ mod tests {
         );
         assert!(page.contains(&lead), "the page's {lead}");
         assert!(page.contains("SWING_PIVOT = new T.Vector3(0, -0.35, 0)"));
-        assert!(page.contains("WAND_LIT_P = new T.Vector3(0.25, -0.25, -0.3)"));
+        assert!(page.contains("WAND_LIT_P = new T.Vector3(0.25, -0.31, -0.3)"));
+        let twirl = format!(
+            "const TWIRL = {{ from: {TWIRL_FROM}, at: {TWIRL_AT}, lean: {LEAN} }}, TWIRL_HAND = new T.Vector3({}, {}, {});",
+            TWIRL_HAND.x, TWIRL_HAND.y, TWIRL_HAND.z
+        );
+        assert!(page.contains(&twirl), "the page's {twirl}");
         assert_eq!(
             (PIVOT, HAND),
-            (Vec3::new(0.0, -0.35, 0.0), Vec3::new(0.25, -0.25, -0.3))
+            (Vec3::new(0.0, -0.35, 0.0), Vec3::new(0.25, -0.31, -0.3))
         );
     }
 
@@ -659,14 +834,15 @@ mod tests {
             let (lo, hi) = seg
                 .iter()
                 .fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p.y), h.max(p.y)));
+            let mean = seg.iter().map(|p| p.y).sum::<f32>() / seg.len() as f32;
             println!(
-                "SWING the server's blade, looking up, a circle of {r} rad once a second: in the last second the tip went {:.0} degrees round the eye, {lo:+.2} to {hi:+.2} m over it; swung at most {:.0} degrees",
+                "SWING the server's blade, looking up, a circle of {r} rad once a second: in the last second the tip went {:.0} degrees round the eye, {lo:+.2} to {hi:+.2} m over it ({mean:+.2} on average); swung at most {:.0} degrees",
                 round_the_eye(seg).to_degrees(),
                 most.to_degrees()
             );
             assert!(round_the_eye(seg) > 330f32.to_radians());
             if r < 0.4 {
-                assert!(lo > 0.3);
+                assert!(mean > 0.3);
             }
         }
     }

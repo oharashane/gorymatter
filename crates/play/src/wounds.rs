@@ -91,6 +91,39 @@ enum Form {
     Capsule(f32, f32),
     /// Half extents.
     Box(Vec3),
+    /// The part's drawn triangles, in its own frame (D-104: the arms, so a round at a drawn
+    /// forearm strikes the forearm).
+    Mesh(&'static [[Vec3; 3]]),
+}
+
+/// Where a segment from `o` along `d` first meets a triangle (either face), as a share of it.
+fn triangle(o: Vec3, d: Vec3, t: &[Vec3; 3]) -> Option<f32> {
+    let (e1, e2) = (t[1] - t[0], t[2] - t[0]);
+    let pv = d.cross(e2);
+    let det = e1.dot(pv);
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let tv = o - t[0];
+    let u = tv.dot(pv) / det;
+    let qv = tv.cross(e1);
+    let w = d.dot(qv) / det;
+    if !(0.0..=1.0).contains(&u) || w < 0.0 || u + w > 1.0 {
+        return None;
+    }
+    let s = e2.dot(qv) / det;
+    (0.0..=1.0).contains(&s).then_some(s)
+}
+
+/// A part's drawn triangles in its own frame, kept for the life of the server (D-104).
+pub(crate) fn drawn_triangles(part: &h::PartSpec) -> Option<&'static [[Vec3; 3]]> {
+    let m = part.mesh.as_ref()?;
+    let tris: Vec<[Vec3; 3]> = m
+        .faces
+        .iter()
+        .map(|f| f.map(|i| m.vertices[i as usize].0))
+        .collect();
+    (!tris.is_empty()).then(|| &*Box::leak(tris.into_boxed_slice()))
 }
 
 /// The zone of a body part.
@@ -135,6 +168,10 @@ fn meets(piece: &Piece, p: Vec3, d: Vec3) -> Option<f32> {
             pvp::meets_capsule(o, dl, Vec3::Y * -half, Vec3::Y * half, r).map(|m| m.0)
         }
         Form::Box(b) => slab(o, dl, b),
+        Form::Mesh(tris) => tris
+            .iter()
+            .filter_map(|t| triangle(o, dl, t))
+            .min_by(|a, b| a.total_cmp(b)),
     }
 }
 
@@ -166,8 +203,6 @@ pub(crate) fn segment_worst(body: &[Piece], p: Vec3, q: Vec3) -> Option<(f32, Ve
 pub(crate) enum End {
     /// A player: who, the share of the reach, where, the zone.
     Player(usize, f32, Vec3, Zone),
-    /// A sword's raised shield, at this share.
-    Shield(f32),
     /// Something of the world, at this share.
     Thing(BodyId, f32),
     /// Nothing within reach.
@@ -264,12 +299,20 @@ impl Game {
                 if (shielded && zone == Zone::Leg) || !at.is_finite() || kit.spec.parts[i].cut {
                     continue;
                 }
-                let shape = match kit.spec.parts[i].geometry {
-                    h::Geometry::Capsule {
-                        half_height,
-                        radius,
-                    } => Form::Capsule(half_height, radius),
-                    h::Geometry::Box(b) => Form::Box(b),
+                let shape = match (
+                    kit.spec.parts[i].geometry,
+                    kit.tris.get(i).copied().flatten(),
+                ) {
+                    // (an arm as it is drawn, D-104)
+                    (_, Some(tris)) if zone == Zone::Arm => Form::Mesh(tris),
+                    (
+                        h::Geometry::Capsule {
+                            half_height,
+                            radius,
+                        },
+                        _,
+                    ) => Form::Capsule(half_height, radius),
+                    (h::Geometry::Box(b), _) => Form::Box(b),
                 };
                 out.push(Piece {
                     zone,
@@ -330,7 +373,7 @@ impl Game {
 
     /// The bodies that stand for seated people (each car's driver's seat, each passenger's,
     /// the motorbike's rider's panels): a round passes them and meets the drawn body instead.
-    fn sitters(&self) -> Vec<BodyId> {
+    pub(crate) fn sitters(&self) -> Vec<BodyId> {
         let mut out: Vec<BodyId> = Vec::new();
         for v in &self.vehs {
             out.extend(v.seat.as_ref().map(|s| s.body));
@@ -351,7 +394,7 @@ impl Game {
     }
 
     /// The vehicle and panel a body is the glass of (a windscreen panel still on).
-    fn glass_of(&self, b: BodyId) -> Option<(usize, usize)> {
+    pub(crate) fn glass_of(&self, b: BodyId) -> Option<(usize, usize)> {
         self.vehs.iter().enumerate().find_map(|(slot, v)| {
             v.built
                 .panels
@@ -363,8 +406,8 @@ impl Game {
 
     /// A round's (or a zap's) way from player `k`'s `eye` along `ray` (its whole reach): out of
     /// the car they sit in; past the bodies standing for seated people; through glass, which it
-    /// breaks, into the car behind it; to the first player it meets, a raised shield, or the
-    /// thing that stops it.
+    /// breaks, into the car behind it; to the first player it meets, or the thing that stops
+    /// it.
     pub(crate) fn round_path(&mut self, k: usize, eye: Vec3, ray: Vec3) -> End {
         let mut skip = self.own_bodies(k);
         skip.extend(self.sitters());
@@ -378,16 +421,8 @@ impl Game {
                 .ok()
                 .flatten();
             let upto = hit.map_or(1.0, |h| from + (1.0 - from) * h.fraction);
-            let shield = self
-                .shield_cut(Some(k), eye, eye + ray * upto)
-                .map(|(s, _)| s * upto);
-            if let Some((j, s, at, zone)) =
-                self.round_meets_player(k, eye, ray, shield.unwrap_or(upto))
-            {
+            if let Some((j, s, at, zone)) = self.round_meets_player(k, eye, ray, upto) {
                 return End::Player(j, s, at, zone);
-            }
-            if let Some(s) = shield {
-                return End::Shield(s);
             }
             let Some(h) = hit else {
                 return End::Nothing;
@@ -395,13 +430,10 @@ impl Game {
             let Some((slot, i)) = self.glass_of(h.body) else {
                 return End::Thing(h.body, upto);
             };
-            // the glass breaks, and the round goes on into the car
+            // the glass breaks (to pieces, D-101), and the round goes on into the car
             let at = eye + ray * upto;
-            let v = &mut self.vehs[slot];
-            let id = v.built.panels[i].id.clone();
-            v.built.panels[i].detach(&mut self.world);
             let by = self.players[k].id;
-            self.event("tear", at, json!({"panel": id, "by": by}));
+            self.shatter(slot, i, at, json!({"by": by}));
             let v = &self.vehs[slot];
             skip.push(v.built.chassis);
             skip.extend(v.built.panels.iter().map(|p| p.body));
@@ -535,8 +567,8 @@ impl Game {
 
     /// Whether player `j` sits in an open vehicle (every jeep, the beam jeeps among them, and
     /// the motorbike): within a zombie's or a spider's reach (D-86). A closed car (the sedan, the
-    /// police car, the dually, the cyber truck) keeps them out of it, a broken window too: a
-    /// zombie's head does not come in through a window's frame.
+    /// police car, the dually, the cyber truck) keeps them out of a spider's; a zombie reaches in
+    /// through a broken window (D-101, `open_bites`).
     pub(crate) fn open_seat(&self, j: usize) -> bool {
         match self.aboard(j) {
             Some(Car::Jolt(slot)) => {
@@ -554,7 +586,9 @@ impl Game {
 
     /// Each tick: zombies take hold of those in open vehicles they reach, as they do those on
     /// foot (D-18, from the head to the nearest of you), and bite them when held long enough
-    /// (D-84's bite).
+    /// (D-84's bite); and of those in a closed car the same way through a broken window
+    /// (D-101): only a point of them with nothing of the car between it and the zombie's head
+    /// counts, so an intact pane or the body keeps them out.
     pub(crate) fn open_bites(&mut self) {
         let grab = self.settings.get(settings::K::GrabRange);
         let after = self.settings.get(settings::K::BiteAfter);
@@ -570,19 +604,33 @@ impl Game {
             // (nor in the hospital's refuge, D-86)
             let refuge = self.refuge();
             let sheltered = refuge.is_some_and(|r| r.has(self.body_at_feet(j)));
-            if !self.open_seat(j) || sheltered {
+            let open = self.open_seat(j);
+            let closed = match self.aboard(j) {
+                Some(Car::Jolt(slot)) if !open && self.closed_car(slot) => Some(slot),
+                _ => None,
+            };
+            if (!open && closed.is_none()) || sheltered {
                 if let Some(h) = self.pvp.get_mut(&id) {
                     h.held = 0.0;
                 }
                 continue;
             }
             let pts = self.body_points(j);
-            let near = heads
-                .iter()
-                .flat_map(|z| pts.iter().map(move |p| z.distance(*p)))
-                .fold(f32::MAX, f32::min);
+            // (in a closed car, only through a gap in it, a broken window: its head, or a fist
+            // come in through it, D-101)
+            let holding = self.pvp.get(&id).is_some_and(|h| h.held > 0.0);
+            let reached = match closed {
+                Some(slot) => self.reached_in(slot, j, grab, holding),
+                None => {
+                    heads
+                        .iter()
+                        .flat_map(|z| pts.iter().map(move |p| z.distance(*p)))
+                        .fold(f32::MAX, f32::min)
+                        < grab
+                }
+            };
             let h = self.pvp.entry(id).or_default();
-            if near < grab {
+            if reached {
                 h.held += DT;
                 if h.held >= after {
                     h.held = 0.0;
@@ -594,8 +642,12 @@ impl Game {
         }
         for j in bitten {
             println!(
-                "play: player {} bitten in an open vehicle",
-                self.players[j].id
+                "play: player {} bitten in a {}",
+                self.players[j].id,
+                match self.aboard(j) {
+                    Some(Car::Jolt(s)) if self.closed_car(s) => "closed car, through its window",
+                    _ => "open vehicle",
+                }
             );
             let at = self.body_at_feet(j) + Vec3::Y * 1.2;
             self.event("grab", at, json!({}));
@@ -606,6 +658,7 @@ impl Game {
     }
 
     /// Whether player `j` is injured.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn injured(&self, j: usize) -> bool {
         self.pvp
             .get(&self.players[j].id)
@@ -631,25 +684,34 @@ impl Game {
     /// Each tick: the injured in the hospital's lobby healed; those whose time is up dead, the
     /// bitten turned. (A test hook, as `PLAY_START`: `PLAY_ZOMBIE_AT=x,z` sets a city zombie
     /// down there the first tick someone is on; `x,z,s`, not before the server's `s`th second, so
-    /// a page that takes a while to load is there for it, D-88.)
+    /// a page that takes a while to load is there for it, D-88; several, `;` between, all at the
+    /// first one's second, for D-97's pictures.)
     pub(crate) fn tend_wounds(&mut self) {
         let tick = self.tick;
         self.open_bites();
-        let hook = std::env::var("PLAY_ZOMBIE_AT").ok().map(|v| {
-            v.split(',')
-                .map(|x| x.trim().parse::<f32>().ok())
-                .collect::<Vec<_>>()
+        let hook: Option<Vec<Vec<Option<f32>>>> = std::env::var("PLAY_ZOMBIE_AT").ok().map(|v| {
+            v.split(';')
+                .map(|one| {
+                    one.split(',')
+                        .map(|x| x.trim().parse::<f32>().ok())
+                        .collect::<Vec<_>>()
+                })
+                .collect()
         });
         let due = hook
             .as_ref()
+            .and_then(|h| h.first())
             .and_then(|h| h.get(2).copied().flatten())
             .is_none_or(|s| tick as f32 * DT >= s);
         if !self.players.is_empty() && !self.zombie_hook && due {
             self.zombie_hook = true;
-            if let Some(at) = hook.and_then(|h| match (h.first(), h.get(1)) {
-                (Some(Some(x)), Some(Some(z))) => Some((*x, *z)),
-                _ => None,
-            }) {
+            for h in hook.unwrap_or_default() {
+                let Some(at) = (match (h.first(), h.get(1)) {
+                    (Some(Some(x)), Some(Some(z))) => Some((*x, *z)),
+                    _ => None,
+                }) else {
+                    continue;
+                };
                 let floor = self.floor_at(at.0, at.1, 2.5);
                 let _ = self.spawn_zombie_of(0, Vec3::new(at.0, floor, at.1), 0.0);
                 println!(
@@ -1078,7 +1140,7 @@ mod tests {
             for _ in 0..30 {
                 g.step();
             }
-            g.enter_vehicle(0, slot).expect("in");
+            g.enter_running(0, slot).expect("in");
             for _ in 0..30 {
                 g.step();
             }
@@ -1199,7 +1261,7 @@ mod tests {
         for _ in 0..30 {
             g.step();
         }
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         for _ in 0..10 {
             g.step();
         }
@@ -1207,7 +1269,8 @@ mod tests {
     }
 
     /// D-86: a zombie set down beside the driver's seat of an open jeep bites him (injured, a
-    /// bite); beside a closed sedan's, it does not reach him in 10 s.
+    /// bite); beside a closed sedan's it must break a window first (D-101): no bite while the
+    /// glass between them is whole.
     #[test]
     fn zombies_bite_in_open_vehicles_not_closed() {
         let mut out = Vec::new();
@@ -1220,18 +1283,25 @@ mod tests {
             let side = (chest - p).dot(r * Vec3::X).signum();
             let at = chest.with_y(0.0) + r * Vec3::X * side * 0.9;
             g.spawn_zombie(at, 0.0).expect("a zombie");
-            let mut bitten = None;
+            let (mut bitten, mut broke) = (None, None);
             for t in 0..600 {
                 g.step();
+                if broke.is_none() && g.windows.log.iter().any(|b| b.broke) {
+                    broke = Some(t as f32 * DT);
+                }
                 if g.injured(0) {
                     bitten = Some(t as f32 * DT);
                     break;
                 }
             }
-            println!("WOUND a zombie beside the driver of a {model}: bitten {bitten:?} s on");
-            out.push(bitten);
+            println!(
+                "WOUND a zombie beside the driver of a {model}: bitten {bitten:?} s on, a window broken {broke:?} s on"
+            );
+            out.push((bitten, broke));
         }
-        assert!(out[0].is_some() && out[1].is_none());
+        assert!(out[0].0.is_some());
+        let (bitten, broke) = out[1];
+        assert!(bitten.is_none_or(|b| broke.is_some_and(|k| k < b)));
     }
 
     /// D-86: a spider beside a motorbike's rider bites him (dead, creature); the cyber truck's

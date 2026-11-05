@@ -78,7 +78,7 @@ fs.mkdirSync(outDir, { recursive: true });
       // where the eye is and where the front sight's dot is on the screen, as drawn now
       const at = await page.evaluate(() => {
         const s = window.__play.sight ? window.__play.sight() : null;
-        return { cam: window.__play.camPos(), dot: s };
+        return { cam: window.__play.camPos(), dot: s, laser: window.__laser ? window.__laser().mine : null };
       });
       if (i === 0) await page.screenshot({ path: path.join(outDir, 'sights.png'), clip: { x: 640 - 90, y: 360 - 60, width: 180, height: 120 } });
       const t = await click();
@@ -97,14 +97,18 @@ fs.mkdirSync(outDir, { recursive: true });
       const p = [c[0] + u[0] * k, c[1] + u[1] * k, c[2] + u[2] * k];
       const up = (to[1] - p[1]) * 100, right = (to[0] - p[0]) * 100;
       const d = c[2] - to[2];
-      rows.push({ d, up, right, to: shot.to, eye: c });
-      console.log(`round ${i + 1}: ${d.toFixed(2)} m, ${up.toFixed(1)} cm up, ${right.toFixed(1)} cm right of the dot`);
+      // (the rifle's laser, D-91 addition: its dot as drawn at the click, against where the round struck)
+      const lz = at.laser && at.laser.hit ? Math.hypot(at.laser.at[0] - to[0], at.laser.at[1] - to[1], at.laser.at[2] - to[2]) * 100 : null;
+      rows.push({ d, up, right, to: shot.to, eye: c, laser: lz });
+      console.log(`round ${i + 1}: ${d.toFixed(2)} m, ${up.toFixed(1)} cm up, ${right.toFixed(1)} cm right of the dot` + (lz !== null ? `; the laser's dot ${lz.toFixed(1)} cm from where it struck` : ''));
     }
     const mean = (f) => rows.reduce((a, r) => a + f(r), 0) / rows.length;
     const ups = rows.map((r) => r.up), rights = rows.map((r) => r.right);
     let spread = 0;
     for (const a of rows) for (const b of rows) spread = Math.max(spread, Math.hypot(a.up - b.up, a.right - b.right));
     console.log(`AIM ${mean((r) => r.d).toFixed(1)} m: mean ${mean((r) => r.up).toFixed(1)} cm up, ${mean((r) => r.right).toFixed(1)} cm right; up ${Math.min(...ups).toFixed(1)} to ${Math.max(...ups).toFixed(1)}, right ${Math.min(...rights).toFixed(1)} to ${Math.max(...rights).toFixed(1)}; group ${spread.toFixed(1)} cm across (${rows.length} rounds)`);
+    const lzs = rows.filter((r) => r.laser !== null).map((r) => r.laser);
+    if (lzs.length) console.log(`LASER ${mean((r) => r.d).toFixed(1)} m: its dot ${Math.min(...lzs).toFixed(1)} to ${Math.max(...lzs).toFixed(1)} cm from where the round struck (${lzs.length} rounds)`);
     fs.writeFileSync(path.join(outDir, 'aim.json'), JSON.stringify(rows, null, 1));
   }
   if (what === 'kick') {

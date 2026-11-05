@@ -9,6 +9,7 @@ The owner asked for "server /world settings, and i'm not sure but do a review of
 
 How much gore the pages draw is one of them: "How much blood every page draws: the spray of a hit, a stump's spurts, a gib's chunks, the drips and stains, as a multiple (0: none; limbs still come off)." [D-88] It goes to every page with the night's sky.
 The horde's smart ones came later: "Each zombie made is drawn smart at the world's smart_share" [D-89], for zombies made after a change, the rest walking straight at you as they always did.
+Then how far they hear: "every shot carries farther" [D-105] than a zombie notices you, each sound's reach is a setting under Hearing, and "through the town's walls or buildings" [D-105] a sound carries only a share as far.
 
 ## Restart the world
 
@@ -32,4 +33,4 @@ In the game's state folder, "only the ones changed from their defaults" [D-75], 
 
 The night's clock is the server's now: "Each page ran its own moon from when it loaded, so two players saw different times of night." [D-75] The server sends where the moon is, how fast it moves and the fog, and the buttons above set the night to moonrise, moon high, moonset or dark. The game's own player settings (the resolution, mouse steering, the colours) are in the game page itself ([[controls]]).
 
-{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-74 D-75 D-76 D-88 D-89}}
+{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-74 D-75 D-76 D-88 D-89 D-96 D-105}}

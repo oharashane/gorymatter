@@ -31,7 +31,9 @@
 //! hinges made again). A spider short of legs walks on what it has, its policy as trained, told
 //! of each missing joint what `STAND_IN` says.
 //!
-//! Not yet: hating light, webs, climbing.
+//! Its wits since D-100 (`prowl`): routes on the smart zombies' walk grid, the dark, the alleys it
+//! starts in, flanking, cutting off and backing off; rifle rounds and pellets take a leg at its red
+//! joints (`rounds_on_spider_joints`). Not yet: webs, climbing.
 
 use super::*;
 use lab::spider::{self as sp, Build, Spider};
@@ -46,8 +48,8 @@ const GROUP: u32 = 1000;
 /// It hunts the nearest player within this far (m), at full speed from `FULL_FROM` m out,
 /// slowing to `CLOSE_SPEED` (a share of its top speed) as it reaches them.
 const HUNT_RANGE: f32 = 50.0;
-const FULL_FROM: f32 = 10.0;
-const CLOSE_SPEED: f32 = 0.4;
+pub(crate) const FULL_FROM: f32 = 10.0;
+pub(crate) const CLOSE_SPEED: f32 = 0.4;
 /// How fast it walks away from the hospital when someone it would be after is in its refuge (a
 /// share of its top speed, D-86).
 const LEAVE_SPEED: f32 = 0.5;
@@ -62,7 +64,7 @@ const DOWN_FOR: u32 = 300;
 /// Where it is placed: open ground (a disk this wide with nothing standing on it) between
 /// these distances from where players start.
 const CLEAR: f32 = 3.5;
-const PLACE_FROM: f32 = 60.0;
+pub(crate) const PLACE_FROM: f32 = 60.0;
 const PLACE_TO: f32 = 80.0;
 /// The town's spider is its build this many times as heavy, its motors as many times as strong
 /// (`Build::heavier`: it walks as trained; `Walker::town_build`).
@@ -99,11 +101,13 @@ fn fastest_of(closing: &VecDeque<(u64, Car, f32)>, who: Car) -> f32 {
         .fold(0.0, f32::max)
 }
 
-/// What took a spider's leg off: the sword (its player's id) or a vehicle.
+/// What took a spider's leg off: the sword (its player's id), a vehicle, or a round of a rifle or
+/// a shotgun at its red joint (the shooter's id, D-100).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Severed {
     Sword(u32),
     Car(Car),
+    Shot(u32),
 }
 
 /// A vehicle, of Jolt's (its slot) or a beam car.
@@ -234,6 +238,10 @@ pub(crate) struct Hunter {
     /// Walking away from the hospital until this tick, someone it would be after being in its
     /// refuge (D-86); 0: not.
     leave: u64,
+    /// Its wits (D-100), and whether it is after someone (a player in its reach, or a command to
+    /// move): the stuck rule's clock runs only then (D-61).
+    pub(crate) wits: crate::prowl::Wits,
+    pub(crate) hunting: bool,
 }
 
 /// How many spiders the town has: `PLAY_SPIDERS`, else the world's setting (`set`, D-75; none
@@ -246,18 +254,25 @@ fn wanted(set: u32) -> usize {
 }
 
 impl Game {
-    /// The town's spiders, each on open ground `PLACE_FROM`..`PLACE_TO` m from the start,
-    /// facing it.
+    /// The town's spiders, each in a dark alley (D-100), along it; with no alley left (or the
+    /// alleys off, for a test), on open ground `PLACE_FROM`..`PLACE_TO` m from the start, facing
+    /// it.
     pub(crate) fn make_spiders(&mut self) {
         let start = Vec3::from(self.city.spawn);
         let mut taken: Vec<Vec3> = Vec::new();
         for _ in 0..wanted(self.settings.n(crate::settings::K::Spiders)) {
-            let Some(at) = self.spider_spot(start, &taken, &[]) else {
-                eprintln!("play: no open ground for a spider");
-                break;
+            let (at, yaw) = match self.lair_for(&taken, &[]) {
+                Some(l) => l,
+                None => {
+                    let Some(at) = self.spider_spot(start, &taken, &[]) else {
+                        eprintln!("play: no open ground for a spider");
+                        break;
+                    };
+                    let to = (start - at).with_y(0.0);
+                    (at, to.x.atan2(to.z))
+                }
             };
             let to = (start - at).with_y(0.0);
-            let yaw = to.x.atan2(to.z);
             match self.spawn_spider(at, yaw) {
                 Ok(()) => {
                     println!(
@@ -359,24 +374,29 @@ impl Game {
 
     /// Where every player is: on foot, or the car they drive.
     pub(crate) fn player_spots(&self) -> Vec<Vec3> {
-        self.players
-            .iter()
-            .filter_map(|p| match (p.character, &p.mode) {
-                (Some(c), _) => self
-                    .world
-                    .character(c)
-                    .ok()
-                    .map(|c| Vec3::from(c.position())),
-                (None, Mode::Drive { veh }) => self
-                    .vehs
-                    .get(*veh)
-                    .and_then(|v| pose(&self.world, v.built.chassis))
-                    .map(|p| p.0),
-                (None, Mode::Beam { car }) => self.beams.get(*car).map(|c| c.body.frame().0),
-                (None, Mode::Ride { car }) => self.car_pose(*car).map(|p| p.0),
-                _ => None,
-            })
+        (0..self.players.len())
+            .filter_map(|k| self.player_spot(k))
             .collect()
+    }
+
+    /// Where player `k` is: on foot, or the car they drive.
+    pub(crate) fn player_spot(&self, k: usize) -> Option<Vec3> {
+        let p = &self.players[k];
+        match (p.character, &p.mode) {
+            (Some(c), _) => self
+                .world
+                .character(c)
+                .ok()
+                .map(|c| Vec3::from(c.position())),
+            (None, Mode::Drive { veh }) => self
+                .vehs
+                .get(*veh)
+                .and_then(|v| pose(&self.world, v.built.chassis))
+                .map(|p| p.0),
+            (None, Mode::Beam { car }) => self.beams.get(*car).map(|c| c.body.frame().0),
+            (None, Mode::Ride { car }) => self.car_pose(*car).map(|p| p.0),
+            _ => None,
+        }
     }
 
     /// A spider standing at `feet`, facing `yaw` (0 is +z), drawn as its bodies, walked by the
@@ -408,6 +428,13 @@ impl Game {
         build: Build,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let group = GROUP + self.spiders.len() as u32;
+        // (the town's light map worked out whole with the first spider, D-100)
+        if self.spiders.is_empty() {
+            let h = self.city.half + 50.0;
+            self.den
+                .light
+                .warm(Vec3::new(-h, 0.0, -h), Vec3::new(h, 0.0, h));
+        }
         let spider = Spider::spawn(&mut self.world, feet, yaw, group, &build)?;
         let mut rec = Recorder::new(DT, 0.002);
         spider.record(&mut rec);
@@ -469,6 +496,8 @@ impl Game {
             stand_in: STAND_IN,
             legs_lost: 0,
             leave: 0,
+            wits: crate::prowl::Wits::at(feet),
+            hunting: false,
         });
         Ok(())
     }
@@ -511,7 +540,7 @@ impl Game {
         // (taken by someone: the sword's, or a car's driver; D-77)
         if let Some(by) = &by {
             let who = match *by {
-                Severed::Sword(p) => Some(p),
+                Severed::Sword(p) | Severed::Shot(p) => Some(p),
                 Severed::Car(Car::Jolt(slot)) => self.vehs[slot].driver,
                 Severed::Car(Car::Beam(b)) => self.beams[b].driver,
             };
@@ -535,8 +564,9 @@ impl Game {
             })
             .unwrap_or(Vec3::ZERO);
         let part = ["coxa", "femur", "tibia"][at];
+        let shot = matches!(by, Some(Severed::Shot(_)));
         let (who, car) = match by {
-            Some(Severed::Sword(p)) => (json!(p), Value::Null),
+            Some(Severed::Sword(p) | Severed::Shot(p)) => (json!(p), Value::Null),
             Some(Severed::Car(c)) => {
                 let (driver, model) = match c {
                     Car::Jolt(slot) => (self.vehs[slot].driver, self.vehs[slot].model),
@@ -551,6 +581,7 @@ impl Game {
             match car.as_str() {
                 Some(m) => format!(" to a {m}"),
                 None if who.is_null() => String::new(),
+                None if shot => " to a shot".into(),
                 None => " to the sword".into(),
             }
         );
@@ -560,6 +591,44 @@ impl Game {
             json!({"leg": leg, "part": part, "dir": [dir.x, dir.y, dir.z], "by": who, "car": car}),
         );
         true
+    }
+
+    /// A shot's rounds arriving (`hits`: the body struck, where, along what) from player `by`'s
+    /// gun of `kind`: a rifle round or a shotgun pellet striking a living spider's red joint (a
+    /// coxa, the rust-coloured knuckle at each hip) takes that leg off at the hip, as the sword or
+    /// a car does (D-57); a pistol round does not (D-100; the owner, 2026-11-04: "i think shooting
+    /// at a spiders red leg joints should break the leg off, with rifle and shotgun, maybe not
+    /// pistol"). Anywhere else rounds do what they did (D-51). The legs taken.
+    pub(crate) fn rounds_on_spider_joints(
+        &mut self,
+        hits: &[(BodyId, Vec3, Vec3)],
+        by: u32,
+        kind: crate::guns::Kind,
+    ) -> u32 {
+        if kind == crate::guns::Kind::Pistol {
+            return 0;
+        }
+        let mut taken = 0;
+        for &(body, _, dir) in hits {
+            let joint = self.spiders.iter().enumerate().find_map(|(i, s)| {
+                (s.dead.is_none() && !s.spider.is_off(body))
+                    .then(|| {
+                        s.spider
+                            .segments
+                            .iter()
+                            .position(|&b| b == body)
+                            .filter(|j| j % 3 == 0)
+                            .map(|j| (i, j / 3))
+                    })
+                    .flatten()
+            });
+            if let Some((i, leg)) = joint {
+                if self.sever_leg(i, leg, 0, dir, Some(Severed::Shot(by))) {
+                    taken += 1;
+                }
+            }
+        }
+        taken
     }
 
     /// The sword's blade passing through `body` (D-57): a leg of a spider is cut through at
@@ -588,7 +657,56 @@ impl Game {
         if self.spiders.is_empty() {
             return;
         }
-        let targets = self.player_spots();
+        #[cfg(test)]
+        let cpu0 = crate::smart::cpu_ns();
+        // (the lights a fallen post or a moved barrel put out are out of the light map too)
+        self.den.light.sync(&self.dead_lights);
+        let prey = self.prey();
+        let targets: Vec<Vec3> = prey.iter().map(|p| p.at).collect();
+        // who each is after (the nearest player in its reach, not in the hospital's refuge), and
+        // each one's side when two or more are after one player (D-100)
+        let refuge = self.refuge();
+        let mut after: Vec<Option<usize>> = vec![None; self.spiders.len()];
+        let mut at: Vec<Vec3> = vec![Vec3::ZERO; self.spiders.len()];
+        for (i, s) in self.spiders.iter().enumerate() {
+            if s.dead.is_some() || s.told.is_some() {
+                continue;
+            }
+            let pos = s.spider.torso_state(&self.world).0;
+            at[i] = pos;
+            after[i] = prey
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| !refuge.is_some_and(|r| r.has(p.at)))
+                .map(|(k, p)| (k, (p.at - pos).with_y(0.0).length()))
+                .filter(|(_, d)| *d < HUNT_RANGE)
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(k, _)| k);
+        }
+        let mut side: Vec<Option<(f32, Vec3)>> = vec![None; self.spiders.len()];
+        for k in 0..prey.len() {
+            let pack: Vec<usize> = (0..self.spiders.len())
+                .filter(|&i| after[i] == Some(k))
+                .collect();
+            if pack.len() < 2 {
+                continue;
+            }
+            let t = prey[k].at;
+            let mid = pack.iter().map(|&i| at[i]).sum::<Vec3>() / pack.len() as f32;
+            let way = (mid - t).with_y(0.0).normalize_or_zero();
+            let mut by: Vec<(f32, usize)> =
+                pack.iter().map(|&i| (way.cross(at[i] - t).y, i)).collect();
+            by.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            let n = by.len();
+            for (r, &(_, i)) in by.iter().enumerate() {
+                let sign = if n == 2 {
+                    if r == 0 { -1.0 } else { 1.0 }
+                } else {
+                    -1.0 + 2.0 * r as f32 / (n - 1) as f32
+                };
+                side[i] = Some((sign.round(), mid));
+            }
+        }
         for i in 0..self.spiders.len() {
             if let Some(t) = self.spiders[i].dead {
                 if self.tick >= t + self.settings.ticks(crate::settings::K::SpiderAgain) {
@@ -640,6 +758,7 @@ impl Game {
                         && (*t - pos).with_y(0.0).length() < HUNT_RANGE
                 });
             let tick = self.tick;
+            let wits = self.den.tune.wits;
             let s = &mut self.spiders[i];
             if !hid {
                 s.leave = 0;
@@ -649,8 +768,19 @@ impl Game {
             let leaving = hid
                 && tick < s.leave
                 && refuge.is_some_and(|r| r.off(pos) < crate::refuge::LEAVE_TO);
+            s.hunting = s.told.map_or(near.is_some(), |t| t.1 > 0.0);
             match (s.told, near) {
                 (Some((dir, speed)), _) => (s.dir, s.speed) = (dir, speed),
+                // (its wits: a route, the dark, its side, D-100)
+                (None, Some(_)) if wits => {
+                    let p = after[i].map(|k| prey[k]);
+                    let (dir, speed) = self.prowl(i, pos, p, side[i]);
+                    let s = &mut self.spiders[i];
+                    if dir.length() > 0.5 {
+                        s.dir = dir;
+                    }
+                    s.speed = speed;
+                }
                 (None, Some(d)) if d.length() > 0.05 => {
                     s.dir = d.normalize();
                     s.speed = CLOSE_SPEED + (1.0 - CLOSE_SPEED) * (d.length() / FULL_FROM).min(1.0);
@@ -661,8 +791,17 @@ impl Game {
                         s.speed = LEAVE_SPEED;
                     }
                 }
+                (None, None) if wits => {
+                    let (dir, speed) = self.prowl(i, pos, None, None);
+                    let s = &mut self.spiders[i];
+                    if dir.length() > 0.5 {
+                        s.dir = dir;
+                    }
+                    s.speed = speed;
+                }
                 _ => s.speed = 0.0,
             }
+            let s = &mut self.spiders[i];
             // (out of the refuge on its own legs, and not into it: turned along its edge or
             // stopped there, D-86)
             if let Some(r) = refuge {
@@ -708,6 +847,8 @@ impl Game {
             s.wait = s.walker.repeat() - 1;
             self.walk_spider(i);
         }
+        #[cfg(test)]
+        crate::prowl::cost(crate::smart::cpu_ns().saturating_sub(cpu0) as f64 / 1000.0);
     }
 
     /// Spider `i`'s targets this tick: its last decision outright (spider3's), or gmgof's walk
@@ -741,22 +882,29 @@ impl Game {
         );
     }
 
-    /// Spider `i` dead long enough: gone, and a new one standing on open ground away from
-    /// every player (`away`), facing the start (its bodies, put back in their standing pose
-    /// there, motors on again). With nowhere open, tried again in `RETRY` s.
-    fn spider_again(&mut self, i: usize, away: &[Vec3]) {
+    /// Spider `i` dead long enough: gone, and a new one standing in a dark alley away from every
+    /// player (`away`), along it (D-100), or else on open ground away from them, facing the start
+    /// (its bodies, put back in their standing pose there, motors on again). With nowhere open,
+    /// tried again in `RETRY` s.
+    pub(crate) fn spider_again(&mut self, i: usize, away: &[Vec3]) {
         let start = Vec3::from(self.city.spawn);
         let taken: Vec<Vec3> = (0..self.spiders.len())
             .filter(|&j| j != i && self.spiders[j].dead.is_none())
             .map(|j| self.spiders[j].spider.torso_state(&self.world).0)
             .collect();
-        let Some(at) = self.spider_spot(start, &taken, away) else {
+        // (in a dark alley away from everyone, D-100; else on open ground away from them)
+        let spot = self.lair_for(&taken, away).or_else(|| {
+            self.spider_spot(start, &taken, away).map(|at| {
+                let to = (start - at).with_y(0.0);
+                (at, to.x.atan2(to.z))
+            })
+        });
+        let Some((at, yaw)) = spot else {
             let again = self.settings.get(crate::settings::K::SpiderAgain);
             let wait = ((again - RETRY).max(0.0) / DT).round() as u64;
             self.spiders[i].dead = Some(self.tick.saturating_sub(wait));
             return;
         };
-        let to = (start - at).with_y(0.0);
         // its legs off come back with it, whole (let go first by whoever holds one)
         let off: Vec<BodyId> = self.spiders[i]
             .spider
@@ -771,8 +919,9 @@ impl Game {
             }
             p.selected.retain(|b| !off.contains(b));
         }
-        self.place_spider(i, at, to.x.atan2(to.z), true);
+        self.place_spider(i, at, yaw, true);
         let s = &mut self.spiders[i];
+        s.wits = crate::prowl::Wits::at(at);
         if let Err(e) = s.spider.mend(&mut self.world) {
             eprintln!("play: a spider's legs back on: {e}");
         }
@@ -1258,7 +1407,7 @@ pub(crate) mod tests {
                 .position(|c| c.model == model)
                 .expect("the beam car");
             g.reset_beam(car, start, 0.0);
-            g.enter_beam(0, car);
+            g.enter_beam_running(0, car);
             g.beams[car].body.set_gear(0);
             g.beams[car].want = 0;
         } else {
@@ -1273,7 +1422,7 @@ pub(crate) mod tests {
             g.despawn_vehicle(slot);
             g.spawn_vehicle(model, file, group, start, 0.0, false, None)
                 .unwrap();
-            g.enter_vehicle(0, slot).expect("in");
+            g.enter_running(0, slot).expect("in");
             g.set_gear(slot, 0);
         }
         for _ in 0..20 {
@@ -1642,8 +1791,8 @@ pub(crate) mod tests {
         assert!(c.dead);
         let died = g.spiders[0].dead.unwrap();
         g.set_gear(g.vehs.iter().position(|v| v.model == "sedan").unwrap(), 0);
-        g.players[0].input.act += 1;
-        g.step();
+        // (the engine off, then out by the door, D-96)
+        g.out_by_door(0);
         let start = Vec3::from(g.city.spawn);
         let first = g.spider_spot(start, &[], &[]).expect("open ground");
         if let Some(cid) = g.players[0].character {

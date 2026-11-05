@@ -4,7 +4,7 @@
 # lights) until it tears off. Black and white in the game.
 name = "police"
 weld_window = 0.05
-about = "The sedan as a police car, built heavier: 320 N·m, grippier and stiffer, crush mounts twice as stiff and everything held 1.6 times as hard; its light bar on the roof, torn off at 2.5 kN; 34 pieces."
+about = "The sedan as a police car, built heavier: 320 N·m, grippier and stiffer, crush mounts twice as stiff and everything held 1.6 times as hard; its light bar on the roof, torn off at 2.5 kN; 38 pieces."
 
 [chassis]
 size = [1.6, 0.3, 3.3]           # the floor pan, full extents, metres (the nose and tail beyond it)
@@ -361,3 +361,41 @@ mass = 6
 breaks = 2500
 on = "roof"
 colour = "black"
+
+# --- the side windows (D-101): glass, as a windscreen is, the front ones on their doors and
+# the back ones on the sides behind them (they were drawn only, D-25, and the cabin open there)
+[[panel]]
+id = "windscreen_fl"
+on = "door_l"
+at = [0.785, 0.55, 0.395]
+size = [0.03, 0.5, 0.63]
+mass = 4
+breaks = 4800
+colour = "steel"
+
+[[panel]]
+id = "windscreen_fr"
+on = "door_r"
+at = [-0.785, 0.55, 0.395]
+size = [0.03, 0.5, 0.63]
+mass = 4
+breaks = 4800
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rl"
+on = "side_l"
+at = [0.785, 0.55, -0.495]
+size = [0.03, 0.5, 1.13]
+mass = 6
+breaks = 4800
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rr"
+on = "side_r"
+at = [-0.785, 0.55, -0.495]
+size = [0.03, 0.5, 1.13]
+mass = 6
+breaks = 4800
+colour = "steel"

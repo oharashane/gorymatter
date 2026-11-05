@@ -136,7 +136,7 @@ mod tests {
         let at = Vec3::new(x, g.floor_at(x, z, 40.0) + 0.02, z);
         let car = if let Some(c) = g.beams.iter().position(|b| b.model == model) {
             g.reset_beam(c, at, heading.to_radians());
-            g.enter_beam(0, c);
+            g.enter_beam_running(0, c);
             Car::Beam(c)
         } else {
             let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
@@ -146,7 +146,7 @@ mod tests {
             g.despawn_vehicle(slot);
             g.spawn_vehicle(model, file, group, at, heading, false, None)
                 .unwrap();
-            g.enter_vehicle(0, slot).expect("in it");
+            g.enter_running(0, slot).expect("in it");
             match g.players[0].mode {
                 Mode::Drive { veh } => Car::Jolt(veh),
                 _ => panic!("not driving"),

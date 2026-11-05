@@ -46,7 +46,25 @@ walk = "walk-16_15-kerb"
 # time, against 0.88 and 17% for walk-16_15-kerb and 0.68 and 18% for walk-104_02-r100-kerb.
 # Its file stays.
 walks = ["walk-104_02-r100-kerb"]
-run = "run-city-zombie-kerb"
+# (2026-11-04, D-92) run-city-zombie-s150-kerb: run-city-zombie-kerb taken up its speed ladder,
+# its clip at 1.25 of its rate (2.41 m/s) an hour on two cores, then at 1.5 (2.89 m/s) an hour,
+# both keeping the hand-overs, then the kerb and hand-over round at 1.5, two hours (snapshot
+# 52,400, the round's best by the lab and within D-87's bar in the town). The lab's 20 fresh 10 s
+# episodes: 20 stayed up, 26.62 m (run-city-zombie-kerb 17.71 m); handed over from the town's
+# walks 20 of 20, 29.23 m; raised from the floor 19 of 20; across a kerb 20 of 20, 26.36 m.
+# Charging from 15 m in the town (play's tests/mix.rs, 36 approaches a walk): on 16_15 it ran
+# 2.58 m/s (1.84 before), fell 1.13 times a minute (1.40), down 28% of the time (28%), took hold
+# in 27 (27); on 104_02 2.32 m/s (1.77), 1.45 (0.88), 30% (25%), 26 (25). The old run's file
+# stays.
+# (2026-11-04, D-92 addition) run-city-zombie-s175-kerb: the next rung, from s150-kerb's round's
+# end, its clip at 1.75 of its rate (3.37 m/s) an hour keeping the hand-overs, then the kerb and
+# hand-over round at 1.75 (snapshot 58,200, 14 minutes in; the round stopped at 41). The lab:
+# 20 of 20 stayed up, 29.87 m in 10 s; handed over from the walks 19 of 20; from the floor 19;
+# across a kerb 18. Charging from 15 m in the town on master 96a0a05 (36 approaches a walk): on
+# 16_15 2.75 m/s (s150-kerb there 2.53), 0.66 falls a minute (0.85), down 39% (40%), took hold
+# in 29 (29); on 104_02 2.56 m/s (2.41), 1.07 (1.06), 33% (33%), 24 (25). Up the town's kerb 16
+# of 16 (15). s150-kerb's file stays.
+run = "run-city-zombie-s175-kerb"
 getup = "getup-140_08"
 getup_front = "getup-140_02"
 getup_side = "getup-139_18"
