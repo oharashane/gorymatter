@@ -1343,6 +1343,18 @@ function onSnapshot(buf) {
         const q = players.find((p) => p.id === id);
         if (q) { q.wandWhat = what; q.wandCharge = chg; q.wandAt = at; }
       }
+      // each rifle's laser (D-91 addition, past the wands' length): whose, whether it struck
+      // something, where it ends
+      if (o + 3 < dv.byteLength) {
+        o += 2;
+        const nl = dv.getUint8(o); o += 1;
+        for (let i = 0; i < nl && o + 15 <= dv.byteLength; i++) {
+          const id = dv.getUint16(o, true), hit = dv.getUint8(o + 2) === 1;
+          const at = [dv.getFloat32(o + 3, true), dv.getFloat32(o + 7, true), dv.getFloat32(o + 11, true)]; o += 15;
+          const q = players.find((p) => p.id === id);
+          if (q) { q.laser = at; q.laserHit = hit; }
+        }
+      }
     }
   }
   // (D-25: a snapshot has only what moved; the rest stand where the last one had them)
@@ -1389,7 +1401,8 @@ function playersAt() {
     const line = p.line && q.line ? [q.line[0] + (p.line[0] - q.line[0]) * k, q.line[1] + (p.line[1] - q.line[1]) * k, q.line[2] + (p.line[2] - q.line[2]) * k] : p.line;
     const blade = p.blade && q.blade ? p.blade.map((v, i) => q.blade[i] + (v - q.blade[i]) * k) : p.blade;
     const wandAt = p.wandAt && q.wandAt ? p.wandAt.map((v, i) => q.wandAt[i] + (v - q.wandAt[i]) * k) : p.wandAt;
-    return Object.assign({}, p, { feet, line, blade, wandAt });
+    const laser = p.laser && q.laser ? p.laser.map((v, i) => q.laser[i] + (v - q.laser[i]) * k) : p.laser;
+    return Object.assign({}, p, { feet, line, blade, wandAt, laser });
   });
 }
 
@@ -5073,6 +5086,8 @@ const rifleParts = rifleModel(), shotgunParts = shotgunModel();
 for (const q of [rifleParts, shotgunParts]) { q.g.visible = false; camera.add(q.g); }
 pistolParts.port = new T.Object3D(); pistolParts.port.position.set(0.02, 0.02, -0.05); pistol.add(pistolParts.port);
 const SCOPE_FOV = 2 * Math.atan(Math.tan(T.MathUtils.degToRad(36)) / 4) * 180 / Math.PI;
+// (the reticle's empty middle: each line stops this share of the view's height from the middle)
+const SCOPE_GAP = 0.022;
 // Places the gun is brought to and back from as it is worked (D-91), in the camera's frame: the
 // shotgun pumped up in front of you pointing at 10 o'clock, loaded pointing down with its left side
 // and the port under it toward you; the pistol and the rifle turned to show the magazine change.
@@ -5131,18 +5146,82 @@ const scopeView = (() => {
   const post = H * 0.012, fine = H * 0.003, inner = R * 0.3, tick = H * 0.008;
   g.fillRect(cx - R, cy - post / 2, R - inner, post); g.fillRect(cx + inner, cy - post / 2, R - inner, post);
   g.fillRect(cx - post / 2, cy - R, post, R - inner); g.fillRect(cx - post / 2, cy + inner, post, R - inner);
-  g.fillRect(cx - inner, cy - fine / 2, 2 * inner, fine); g.fillRect(cx - fine / 2, cy - inner, fine, 2 * inner);
-  for (let i = 1; i < 5; i++) for (const sg of [-1, 1]) { const d = sg * inner * i / 5; g.fillRect(cx + d - fine / 2, cy - tick, fine, 2 * tick); g.fillRect(cx - tick, cy + d - fine / 2, 2 * tick, fine); }
-  // the orange dot at its middle, where the round goes (the owner: "rifle needs an orange center
-  // dot on the scope", D-91), drawn unlit, a dark ring round it so it reads on a lit wall too
-  g.beginPath(); g.arc(cx, cy, H * 0.0085, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#ff8a2a'; g.beginPath(); g.arc(cx, cy, H * 0.006, 0, Math.PI * 2); g.fill();
+  // inside the posts an orange cross whose four lines do not meet, the middle left empty for
+  // the laser's dot: the round goes to the middle of the gap (the owner: "the scope should have
+  // orange lines in a cross but not connected, there should be a blank center", D-91 addition);
+  // drawn unlit, each line on a dark one a little wider, so it reads on a lit wall too
+  for (const [w, colour] of [[H * 0.0075, 'rgba(6,6,6,0.96)'], [H * 0.0038, '#ff8a2a']]) {
+    g.fillStyle = colour;
+    const e = (w - H * 0.0038) / 2;
+    g.fillRect(cx - inner, cy - w / 2, inner - SCOPE_GAP * H + e, w); g.fillRect(cx + SCOPE_GAP * H - e, cy - w / 2, inner - SCOPE_GAP * H + e, w);
+    g.fillRect(cx - w / 2, cy - inner, w, inner - SCOPE_GAP * H + e); g.fillRect(cx - w / 2, cy + SCOPE_GAP * H - e, w, inner - SCOPE_GAP * H + e);
+  }
   const t = new T.CanvasTexture(c); t.anisotropy = 4;
   const m = new T.Mesh(new T.PlaneGeometry(W / H, 1), new T.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, fog: false }));
   m.position.z = -0.3; m.renderOrder = 999; m.frustumCulled = false; m.visible = false;
   camera.add(m);
   return m;
 })();
+// The rifle's laser (D-91 addition; the owner: "instead of a dot, lets have a laser sight, and i
+// think you should actually see a faint line, and a dot wherever you are pointing"): a faint red
+// line from the muzzle and a small bright dot where it lands, red so it stands out in the orange
+// reticle's gap. The server says where each rifle's laser ends (the round's own way, `lasers_sent`);
+// yours points where your gun points this frame, as far as the server last found, so the dot
+// stays in the gap as you turn. Another player's starts at their eye's height (their gun is not
+// drawn in their hands). Every line one draw, every dot one more.
+const LASER_MOST = 16, LASER_COLOUR = 0xff2a14, LASER_FAR = 150;
+const laserLines = (() => {
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(LASER_MOST * 6), 3));
+  const m = new T.LineSegments(g, new T.LineBasicMaterial({ color: LASER_COLOUR, transparent: true, opacity: 0.4, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
+  m.frustumCulled = false; m.visible = false; scene.add(m); return m;
+})();
+const laserDots = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,240,230,1)'); gr.addColorStop(0.3, 'rgba(255,90,60,1)'); gr.addColorStop(1, 'rgba(255,40,20,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(LASER_MOST * 3), 3));
+  const m = new T.Points(g, new T.PointsMaterial({ size: 9, sizeAttenuation: false, map: new T.CanvasTexture(c), color: 0xffffff, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
+  m.frustumCulled = false; m.visible = false; scene.add(m); return m;
+})();
+const laserA = new T.Vector3(), laserB = new T.Vector3(), laserDir = new T.Vector3();
+let laserMine = null;
+function drawLasers(G) {
+  const lp = laserLines.geometry.attributes.position, dp = laserDots.geometry.attributes.position;
+  let nl = 0, nd = 0;
+  const line = (a, b) => { if (nl < LASER_MOST) { lp.setXYZ(2 * nl, a.x, a.y, a.z); lp.setXYZ(2 * nl + 1, b.x, b.y, b.z); nl++; } };
+  // (each dot drawn a little toward you, so the surface it lies on does not hide it)
+  const dot = (b) => { if (nd < LASER_MOST) { laserB.copy(b).addScaledVector(laserA.copy(camera.position).sub(b).normalize(), 0.05); dp.setXYZ(nd++, laserB.x, laserB.y, laserB.z); } };
+  laserMine = null;
+  if (G && G.key === 'rifle') {
+    // where your rifle points now (as the click's aim, D-65), as far as the server last found
+    const sk = 1 - aimK, y = yaw + kickY + swY * sk, p = clamp(pitch + kickP, -1.45, 1.45) + swP * sk;
+    laserDir.set(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p));
+    const s = snaps.length ? snaps[snaps.length - 1].players.find((q) => q.id === you) : null;
+    const far = s && s.laser && s.laserHit ? camera.position.distanceTo(tmpV.set(s.laser[0], s.laser[1], s.laser[2])) : LASER_FAR;
+    const end = new T.Vector3().copy(camera.position).addScaledVector(laserDir, far);
+    G.parts.muzzle.getWorldPosition(laserA); // (its own chain's matrices brought up to date)
+    line(laserA.clone(), end);
+    if (s && s.laser && s.laserHit) dot(end);
+    laserMine = { at: end.toArray(), hit: !!(s && s.laser && s.laserHit), far };
+  }
+  for (const q of playersAt()) {
+    if (q.id === you || !q.laser || !armed(q) || q.tool !== 13) continue;
+    const end = new T.Vector3(q.laser[0], q.laser[1], q.laser[2]);
+    if (q.mode === 0 && Number.isFinite(q.feet[0])) {
+      // (from their eye's height, a little to their right and ahead)
+      const fx = -Math.sin(q.yaw), fz = -Math.cos(q.yaw);
+      line(new T.Vector3(q.feet[0] - fz * 0.2 + fx * 0.3, q.feet[1] + 1.5, q.feet[2] + fx * 0.2 + fz * 0.3), end);
+    }
+    if (q.laserHit) dot(end);
+  }
+  laserLines.geometry.setDrawRange(0, nl * 2); lp.needsUpdate = true; laserLines.visible = nl > 0;
+  laserDots.geometry.setDrawRange(0, nd); dp.needsUpdate = true; laserDots.visible = nd > 0;
+}
+// (the tests: what drawing the lasers costs, microseconds a frame, the rifle in hand; your laser
+// as drawn, everyone's as told)
+window.__laserCost = (n = 5000) => { const t0 = performance.now(); for (let i = 0; i < n; i++) drawLasers(GUNS[13]); return +((performance.now() - t0) / n * 1000).toFixed(2); };
+window.__laser = () => ({ mine: laserMine, all: playersAt().filter((q) => q.laser).map((q) => ({ id: q.id, at: q.laser, hit: q.laserHit })), lines: laserLines.visible ? laserLines.geometry.drawRange.count / 2 : 0, dots: laserDots.visible ? laserDots.geometry.drawRange.count : 0 });
 // a gun lying in the world: its model as one mesh, lit as things are (its parts' colours in
 // its vertices), made once a kind
 // its rounds in it as it lies, as the server says (D-91; one in the chamber of one worked by hand)
@@ -5941,6 +6020,7 @@ function render(dt) {
     if (G.key === 'pistol') G.parts.show(shown);
     else G.parts.show(shown, chambered, shift, hand);
   }
+  drawLasers(G);
   kick = Math.max(0, kick - dt * 7);
   const back = Math.exp(-(G ? G.back : 11) * dt);
   kickP *= back; kickY *= back;

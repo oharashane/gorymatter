@@ -7795,6 +7795,8 @@ impl Game {
         // each gravity wand at work: the point its beam holds, the eraser's charge (D-95), its
         // length last
         out.extend(self.wands_sent());
+        // each rifle's laser: where it lands (D-91 addition), its length last
+        out.extend(self.lasers_sent());
         out
     }
 
