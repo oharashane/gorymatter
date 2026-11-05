@@ -5987,6 +5987,18 @@ on the scope".
 
 **Addition, same day: endless spares and a louder pump.** The owner: "spare ammo: lets say they all get infinite clips for now". The world's setting `endless_ammo` ("every gun's rounds without end", D-75's settings page) is on by default now: a reload needs no spares, and the magazines stay at seven, so you still reload. Measured in `seven_rounds_in_every_gun`: the shotgun from three took four shells and spent no spares. And: "the shotgun pump action needs a louder kerchunk otherwise the new gun sounds and animations are excellent, and i like the visible ammo a lot". The pump's every part is 1.8 times as loud (`PUMP_GAIN`), with a low thump in the gun's body at each stop. Measured with the page's offline envelope (`__envelope`), the loudest 5 ms went from 0.332 to 0.727.
 
+**Addition, 2026-11-04 (later): the pump a hefty kerchunk.** The owner: "the shotgun pump sounds
+more like a tingy clink than a hefty kerchunk". The louder pump above (every part 1.8 times,
+`PUMP_GAIN`, and low thumps) had raised its bright clanks and its high noise with it. Now (the page's `pumpInto`)
+each stroke is the wooden forend's slide (noise about 300 Hz) and its stop in the gun's body: a
+low thump falling from 115 or 100 Hz, a short triangle from 240 or 210 Hz, a low-passed and a
+band-passed burst under 500 Hz, the second stroke heavier; the clanks and the high noise are gone,
+the hull lands as a dull tap, and the whole is scaled to keep its loudness. The strokes keep their
+times, in step with the forend. By the page's `__envelope` (D-70; its level the loudest 5 ms RMS,
+its energy shares from a power spectrum of the whole): loudest 0.723 → 0.754; energy under 500 Hz
+0.781 → 0.992, over 1.5 kHz 0.074 → under 0.001; its two strokes' peaks at 220 and 480 ms in the
+envelope before and after; heard to 780 → 580 ms.
+
 ## D-92 — The runners run faster: the run taken up its speed ladder; the strong zombie back for variety, bigger and darker (2026-11-04)
 
 The owner, on D-87's runners: "we can keep current runners for now, but lets definitely try
@@ -6576,6 +6588,33 @@ players wand".
 - **Tests**: D-95's electrocution tests rewritten for the hold and the current; new, the settings'
   times and the take. Play's tests on master 96a0a05 and these: 300 passed, 82 ignored, none
   failed; the wiki's 6.
+
+**Addition, 2026-11-04 (later still): the current only through what is joined; a skull; the
+sword's hum lower.** The owner: "electrocuting a zombie or spider should just shock the connected
+limbs, not those already disconnected"; "the electrocution effect just needs a skull for the head,
+the rest of the bones are great"; "the saber wand idle needs to be lower, currently too high
+pitched, a bit on the annoying side".
+
+- **Only what is joined.** The skeleton's flash (the page's list of what the current runs through)
+  and the convulsions take only the parts still joined to what the grab holds: a zombie's cut
+  stubs are held at their own pose, the spider's lost legs are left out, and a limb or leg lying
+  loose neither twitches nor flashes. A severed part the grab takes is a thing, held with no
+  current (chosen: what is cut off is no longer the creature). Measured
+  (`the_current_shocks_only_what_is_joined`, the current at once): a zombie with its left arm cut
+  off and lying by it, 1 s in the current: its joined parts turned at most 47.1 rad/s, the arm
+  lying by it 0.04 rad/s, the arm not in the flash; the arm itself grabbed, held as a thing; the
+  spider with its first leg off at the hip (3 parts), the lost leg at most 0.00 m/s, not in the
+  flash.
+- **A skull.** In the flash a head is a cartoon skull: a cranium, dark eye sockets and nose, a jaw
+  with a line of teeth, facing the head's front; the other bones as they were. Zombies and
+  players (their head part); the spider has none. Picture: `train/runs/tools/skull.png`, a player
+  in the current, from beside.
+- **The sword's idle hum** is a sine at 208 Hz with a faint one at 312 (it was a triangle at 392
+  Hz and a sine at 588), clear of the gravity wand's 73 and the others' 147. By the page's
+  `__envelope`: its level 0.010 before and after, its main tone 392 → 208 Hz, its energy over
+  1.5 kHz 0.002 → under 0.001.
+- **Tests**: new, `the_current_shocks_only_what_is_joined`. Play's tests on master 1f38bbc and
+  these: 305 passed, 82 ignored, none failed; the wiki's 6.
 
 ## D-97 — Blood that lands: on the cars that hit zombies, red tyre tracks, pools under the dead, footprints out of them, splatter behind a head shot; past 20 m/s into a wall you come apart, with a party (2026-11-04)
 
