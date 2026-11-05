@@ -24,6 +24,7 @@ summary: Motion capture, bodies cut from models, PPO on the CPU's environments a
 - **The trainer on the GPU.** `train/ppo.py` "trains a policy on the GPU: observations in, joint targets out" [file:train/ppo.py], with "PyTorch 2.14 with CUDA 13 in train/.venv" [file:docs/learned-motion.md] and "PPO with the usual furniture, actor and critic of two 128-tanh layers" [file:docs/learned-motion.md]. "The trainer, not the physics, bounds the rate at present" [file:docs/learned-motion.md].
 - **The policy file.** A trained policy ships as a `GMPL` file the lab and the game read and run as "plain f32 loops" [file:docs/learned-motion.md]; it names its body and its clip.
 - **Rounds.** A walker is trained more in rounds aimed at what it failed: taking over from another skill mid-stride ("so a skill learns to take over from another's stride" [file:AGENTS.md]), getting up from a real fall, and the town's kerb: "walk and run each trained two hours more with a sidewalk's step across the way in 60% of episodes" [file:policies/city-zombie/brain.toml].
+- **Speed ladders.** A gait too fast to learn from standing is trained with its clip slowed, then quickened stage by stage, each stage resumed from the last, because "each rung starts inside the previous rung's gradient" [file:docs/learned-motion.md]. The city zombie's run went past its own clip that way: "Each speed stage was faster than the last and none fell past the bar" [D-92].
 - **The spider** is trained the same way on its own body, with gmgof's walk as its reference and "the share being how tight" [D-48] the learned correction may pull from it.
 
 ## The checks before a policy joins
@@ -39,4 +40,4 @@ Rule one is the comparison: "a policy is measured on the test the hand-written c
 
 Each body's page shows its brain and what its file says each skill passed: [[body/city-zombie]], [[body/city-zombie-strong]], [[body/lq-zombie]], [[body/evil-cyborg]], [[body/city-zombie-no-legs]]. The whole account, round by round, is [[docs/learned-motion.md]].
 
-{{decisions D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-48 D-55}}
+{{decisions D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-48 D-55 D-92}}

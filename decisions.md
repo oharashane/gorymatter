@@ -5453,3 +5453,115 @@ one scoot but it didn't look any faster"
   them); the sizes (a twentieth taller is slight); the 104_02 walk's quicker step; the runner from
   15 m (`horde-city-zombie-runner`); whether one in ten is enough runners now that every zombie is
   a city zombie.
+
+## D-92 — The runners run faster: the run taken up its speed ladder; the strong zombie back for variety, bigger and darker (2026-11-04)
+
+The owner, on D-87's runners: "we can keep current runners for now, but lets definitely try
+training faster ones too. strong zombie doesnt seem needed to get itself up (thats why we
+created it) but if there are other benefits, or even just for variety, then sure."
+
+- **The measure** is D-87's (`play`'s `tests/mix.rs`, `mix_measured`), every number here from
+  this run: a runner charging from 15 m on each of the city zombie's two walks in six towns (36
+  approaches each); the run the whole 30 m from the start (`MIX_NEAR=40`, three towns, 18
+  approaches); and the lab's 20 fresh 10 s episodes of each run policy (`lab policy`), fresh,
+  handed over from the town's two walks, raised from the floor by the two get-ups and across a
+  kerb. The bar is D-87's: over 36 approaches, at most 1.52 falls a minute and down 32% of the
+  time.
+- **The ladder** (`docs/learned-motion.md`): `run-city-zombie-kerb` resumed with its clip at 1.25
+  of its rate (`clips/run-city-zombie-s125.gmcl`, 2.41 m/s), an hour on two cores; at 1.5
+  (`run-city-zombie-s150.gmcl`, 2.89 m/s) from that, an hour; then the kerb and hand-over round at
+  1.5, two hours (`train/runs/runfast/`, gitignored): four hours of two cores, nice 19. The speed
+  stages kept the run's hand-overs (40% of episodes raised from the floor by the get-ups, half the
+  rest from the idle's or a town walk's stride), so each stage could be measured in the town as
+  the brain uses it; the kerbs (60% of episodes) came back in the last round.
+- **Each stage, charging from 15 m** (36 approaches a walk):
+
+  | run | walk | running m/s (s a charge) | falls a minute | down | took hold of you | s to take hold |
+  |---|---|---|---|---|---|---|
+  | before: `run-city-zombie-kerb` | 16_15 | 1.84 (8.6) | 1.40 | 28% | 27 | 27.6 |
+  | | 104_02 | 1.77 (8.3) | 0.88 | 25% | 25 | 30.9 |
+  | stage 1, 1.25, snapshot 49,500 | 16_15 | 2.25 (6.3) | 1.29 | 29% | 27 | 24.9 |
+  | | 104_02 | 2.20 (6.9) | 0.75 | 24% | 26 | 29.3 |
+  | stage 2, 1.5, snapshot 50,900 | 16_15 | 2.50 (6.1) | 1.35 | 29% | 28 | 25.6 |
+  | | 104_02 | 2.43 (6.5) | 0.87 | 25% | 26 | 30.0 |
+  | **stage 3, the kerb round, snapshot 52,400: ships** | 16_15 | 2.58 (5.5) | 1.13 | 28% | 27 | 23.1 |
+  | | 104_02 | 2.32 (6.8) | 1.45 | 30% | 26 | 34.3 |
+  | stage 3, snapshot 53,400 | 16_15 | 2.40 (6.0) | 1.61 | 33% | 27 | 27.1 |
+  | | 104_02 | 2.36 (5.9) | 0.81 | 24% | 26 | 28.1 |
+
+  Each speed stage was faster than the last and none fell past the bar, so the ladder went its
+  whole way. The kerb round won back the kerb (in the lab 20 of 20 across one, 15 after stage 2)
+  and kept about the speed; its snapshots differ in the town by more than the stages do (53,400
+  fell past the bar on 16_15, as a zombie a hundredth bigger can, D-87), so the one that ships is
+  the round's best in the lab, which is within the bar on both walks. Against stage 2's run it is
+  neither better nor worse in the town by more than that spread (below); it ships for the lab's
+  kerb (20 of 20 across one against 15).
+- **The run the whole way** (18 approaches): before, 1.49 m/s on its feet, the best approach 1.98,
+  down 57% of the time, 12 took hold, the quickest in 16.7 s; stage 1, 1.89 (2.34), 45%, 15; stage
+  2, 2.25 (2.82), 32%, 15; the kerb round's 52,400, 2.01 (2.74), 51%, 13, the quickest in 11.7 s.
+  At 1.5 m across the street something stands in its way in each town: every run fell over it
+  again and again there (26 of the 48 falls before, 40 of 48 at stage 1, 25 of 30 at stage 2, 34
+  of 51 for 52,400), and a walker treads in place. At six other places (0.75, 2.25 and 4.5 m
+  either way) the kerb round's run did better than stage 2's (down 42% of the time against 61%,
+  15 took hold against 12); over all twelve, 47% against 50%, and 28 against 27.
+- **Up the town's kerb** (play's kerb count, D-22, with a runner: `KERB_RUN`, sixteen places
+  along the road): 16 of 16 took hold on stage 2's run and on the kerb round's, 13 of 16 on the run
+  before.
+- **The lab** (20 fresh 10 s episodes): `run-city-zombie-s150-kerb` stayed up in 20, 26.62 m
+  (`run-city-zombie-kerb` 17.71 m); handed over from the walks 20 of 20, 29.23 m (17 of 20, 17.64
+  m); from the floor 19 of 20 (18); across a kerb 20 of 20, 26.36 m (20, 17.68 m).
+- **So the runners run on it** (`policies/city-zombie/brain.toml`'s `run`), charging from 15 m as
+  D-87 has them, one city zombie in ten, no setting. The run's clip is the 1.5 one inside the
+  policy (`RUN_RATE` stays 1). Play's D-63 test: from 20 m the runner took hold at 11.35 s, the
+  walker at 17.78 s, running 2.67 m/s; it now asserts the run is over 2.3 m/s.
+- **The strong zombie** (36 approaches each):
+
+  | strong zombie on | size | falls a minute | down | took hold of you |
+  |---|---|---|---|---|
+  | its own `walk-16_15-kerb` | 1 | 1.30 | 37% | 19 |
+  | its own | 1.05 | 2.00 | 39% | 19 |
+  | its own | 1.1 | 2.46 | 51% | 12 |
+  | the city zombie's `walk-104_02-r100-kerb` | 1 | 1.20 | 23% | 24 |
+  | the same | 1.04 | 0.66 | 20% | 24 |
+  | the same | 1.05 | 0.65 | 14% | 28 |
+  | the same | 1.06 | 1.20 | 24% | 25 |
+  | the same | 1.1 | 2.15 | 49% | 5 |
+
+  On its own walk it fails the bar at any size, as D-87 found, and bigger falls more. The city
+  zombie's 104_02 walk, a policy of the city zombie's body, drives its stronger muscles within the
+  bar from size 1 to 1.06. So the strong zombie is back: one of the six and an eighth of those
+  that rise (`KINDS`, as D-55 had it), on that walk (its brain's `walk`), a twentieth bigger
+  (`STRONG_SIZE`), never a runner.
+- **Told apart by its colour.** Its tint is the one past the city zombie's 96 (`STRONG_TINT`),
+  which the page draws darker all over (`TINT_STRONG`), and its glow under the lamps darkened with
+  it: a city zombie's light comes mostly through the glow, which no tint touched, so dark clothes
+  alone barely showed (the darkest a city zombie wears looked grey-green beside it). Its parts
+  are instances in the zombie batch like any other; no mesh or draw call is added, though its
+  body's meshes are in every welcome again, as before D-87.
+- **The town's average zombie**, walkers weighted as dealt as D-87 did it (the first three towns,
+  18 approaches each: the five builds 0.88, 1.38, 0.68, 1.41 and 1.07 falls a minute, down 17%,
+  25%, 18%, 23% and 29%), with runners one city zombie in ten (half on each walk, the first three
+  towns) and the strong zombie an eighth (0.85, 18% there): before, 1.11 falls a minute and down
+  22% of the time; now 1.08 and 22%. Of 72 runners 53 took hold of you (52 before); of 36 strong
+  zombies, 28.
+- **Trained** (2026-11-04, 16:46 to 20:47; `train/runs/runfast/ladder.sh` and `round3.sh`,
+  gitignored; taskset to two cores, nice 19, the trainer on the CPU): stage 1, 1,908 iterations
+  (7.8 million samples); stage 2, 1,627 (6.7 million); the kerb round, 3,489 (14.3 million).
+  Nothing is queued.
+- **Seen on the page** (headless Chromium against a server of this branch; pictures in
+  `train/runs/runfast/film` and `pics`): a runner on the run before and on this one, each
+  breaking into its run 15 m from you, the camera beside it; the recorder had it within reach
+  10.2 s after its film began on the run before and 5.8 s on this one (one film each, from about
+  23 m). The strong zombie beside a city zombie in the darkest clothes one wears, and the town's
+  first four as dealt, the strong one third.
+- **Tests**: play's 271 passed, 59 ignored, none failed; the wiki's 6 passed, its check 0 problems.
+- **Not yet.** Faster again: the next rung (the clip at 1.75 of its rate) would be an hour, then a
+  kerb round; no stage here fell past the bar for going faster, but whether the body has a faster
+  run in it is what that rung would find. The strong zombie has no walk of its own that passes, no side
+  get-up and no crawl (legless, it lies). Whether its strength shows: on the same walk and size, in
+  the same 18 approaches, it fell 0.85 times a minute and the city zombie 1.41, but that is
+  within the spread of one zombie (D-87), and nothing in the town asks for strength yet.
+- **For the owner to feel**: the runner breaking into its run (`horde-city-zombie-runner`): is it
+  fast enough now, and does it look like running; the strong zombie, darker and a twentieth taller
+  (`horde-city-zombie-strong`): does it read as its own kind at night, or want a colour rather than
+  darkness.
