@@ -605,7 +605,7 @@ impl Game {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Player 1 put on their feet at `at` (on the floor there), still.
@@ -628,14 +628,14 @@ mod tests {
     }
 
     /// E pressed by player `k`.
-    fn press_e(g: &mut Game, k: usize) {
+    pub(crate) fn press_e(g: &mut Game, k: usize) {
         g.players[k].input.act += 1;
         g.step();
     }
 
     /// Two players: player 0 driving a fresh `model` facing +z at one end of a floor 3 km long
     /// (a beam car's made new there), player 1 on foot 1.2 m out from its passenger seat; its car.
-    fn two_aboard(model: &'static str) -> (Game, Car) {
+    pub(crate) fn two_aboard(model: &'static str) -> (Game, Car) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         for _ in 0..2 {
             let (tx, rx) = mpsc::channel();
@@ -692,8 +692,9 @@ mod tests {
     }
 
     /// A player's record in the snapshot: id 2, mode 1, vehicle 2, eye 2, feet, yaw and speed
-    /// 20, tool 1, held 2, grabbed 1, rpm 2, gear 1, steer 1, room 2, battery 1.
-    const RECORD: usize = 38;
+    /// 20, tool 1, held 2, grabbed 1, rpm 2, gear 1, steer 1, room 2, battery 1, the hands 3
+    /// (D-104: pitch, act, phase).
+    const RECORD: usize = 41;
 
     /// D-82: E beside the passenger side of the sedan someone drives seats you; the snapshot
     /// says who is in which seat; you ride with it; its driver getting out leaves you seated;

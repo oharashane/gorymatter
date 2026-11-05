@@ -91,6 +91,39 @@ enum Form {
     Capsule(f32, f32),
     /// Half extents.
     Box(Vec3),
+    /// The part's drawn triangles, in its own frame (D-104: the arms, so a round at a drawn
+    /// forearm strikes the forearm).
+    Mesh(&'static [[Vec3; 3]]),
+}
+
+/// Where a segment from `o` along `d` first meets a triangle (either face), as a share of it.
+fn triangle(o: Vec3, d: Vec3, t: &[Vec3; 3]) -> Option<f32> {
+    let (e1, e2) = (t[1] - t[0], t[2] - t[0]);
+    let pv = d.cross(e2);
+    let det = e1.dot(pv);
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let tv = o - t[0];
+    let u = tv.dot(pv) / det;
+    let qv = tv.cross(e1);
+    let w = d.dot(qv) / det;
+    if !(0.0..=1.0).contains(&u) || w < 0.0 || u + w > 1.0 {
+        return None;
+    }
+    let s = e2.dot(qv) / det;
+    (0.0..=1.0).contains(&s).then_some(s)
+}
+
+/// A part's drawn triangles in its own frame, kept for the life of the server (D-104).
+pub(crate) fn drawn_triangles(part: &h::PartSpec) -> Option<&'static [[Vec3; 3]]> {
+    let m = part.mesh.as_ref()?;
+    let tris: Vec<[Vec3; 3]> = m
+        .faces
+        .iter()
+        .map(|f| f.map(|i| m.vertices[i as usize].0))
+        .collect();
+    (!tris.is_empty()).then(|| &*Box::leak(tris.into_boxed_slice()))
 }
 
 /// The zone of a body part.
@@ -135,6 +168,10 @@ fn meets(piece: &Piece, p: Vec3, d: Vec3) -> Option<f32> {
             pvp::meets_capsule(o, dl, Vec3::Y * -half, Vec3::Y * half, r).map(|m| m.0)
         }
         Form::Box(b) => slab(o, dl, b),
+        Form::Mesh(tris) => tris
+            .iter()
+            .filter_map(|t| triangle(o, dl, t))
+            .min_by(|a, b| a.total_cmp(b)),
     }
 }
 
@@ -262,12 +299,20 @@ impl Game {
                 if (shielded && zone == Zone::Leg) || !at.is_finite() || kit.spec.parts[i].cut {
                     continue;
                 }
-                let shape = match kit.spec.parts[i].geometry {
-                    h::Geometry::Capsule {
-                        half_height,
-                        radius,
-                    } => Form::Capsule(half_height, radius),
-                    h::Geometry::Box(b) => Form::Box(b),
+                let shape = match (
+                    kit.spec.parts[i].geometry,
+                    kit.tris.get(i).copied().flatten(),
+                ) {
+                    // (an arm as it is drawn, D-104)
+                    (_, Some(tris)) if zone == Zone::Arm => Form::Mesh(tris),
+                    (
+                        h::Geometry::Capsule {
+                            half_height,
+                            radius,
+                        },
+                        _,
+                    ) => Form::Capsule(half_height, radius),
+                    (h::Geometry::Box(b), _) => Form::Box(b),
                 };
                 out.push(Piece {
                     zone,

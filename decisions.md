@@ -7158,3 +7158,130 @@ equal.
 - **For the owner to judge**: whether the glows are found at a glance and stay quiet enough; the
   handle's place on the jeeps (the top of the tub beside the seat) and the motorbike (its seat);
   that a car's handle glows on the driver's side even when you stand on the other.
+
+## D-104 — Real arms: yours from the bottom of the view, everyone's on their body holding what they hold; the arms met where they are drawn; hands on the wheel (2026-11-05)
+
+The owner: "any chance we can add real arms? for the hands, and holding guns, and wands, and other
+players can see our arms move?"
+
+- **Everyone's arms are the body's own** (`crates/play/src/arms.rs`). A player's body is posed by
+  the server and drawn as posed (D-27), so the arms others see are the arms a round meets (D-84).
+  On foot or riding shotgun, the arms hold what is in hand. Each thing has a hold: where the right
+  hand's grip is in the aim frame (the chest's middle, turned by the look: x right, y up, ahead),
+  how the thing is turned there, and the grip and the left hand's place on the thing (`HOLDS`, the
+  page's `HOLD3`, held equal by a test). The long guns' stocks sit in the shoulder and their sights
+  at the eye down the sights; the pistol out in both hands; the gravity wand higher and straight
+  out, the sword lower and tipped up, as D-95's addition holds them. Each arm reaches its hand by
+  two bones, "the upper arm from the shoulder, the forearm to the hand's middle, the elbow down and
+  out". An arm with nothing to hold walks as the walk has it.
+- **What the hands are doing moves them**: the shotgun's forend racked back and the gun lifted, the
+  bolt worked by the right hand, a magazine changed (the left hand to the magazine, down to the
+  belt for a full one, back), shells pushed in from the belt with the gun turned down, a sword
+  thrown (the right hand flung out after it), the gravity wand held further out while it works,
+  both hands out round a thing carried. The sword lit holds its hilt where the server's blade is
+  (D-90's swing, D-95's twirl), so it swings and twirls with it.
+- **Three bytes in each player's record**: the look's pitch, what the hands are doing (with a bit
+  for down the sights and one for the sword away) and how far through it. The server poses the
+  arms from those same quantised numbers, and each page places the thing another holds in their
+  drawn hands from the same table and sums (`placeHeld`). Others now see your gun or wand in your
+  hands (D-66 and D-91 noted they did not): each gun's model as one mesh (the shotgun's forend
+  moved as it is racked), a wand's body as one and its tip in your colour as another, lit by the
+  light where they are; the gravity wand's beam starts at its drawn tip.
+- **Your own arms** (the page): "sleeves in your colour, bare hands, low poly", one mesh, from the
+  bottom of the view. Two bones each from a shoulder under the view, as long as they need to be to
+  reach the thing in hand. "Hands go where the gun's parts move": each model carries the hands'
+  marks (each grip, the forend, the handguard, a magazine's foot, the bolt's knob; a shell going in
+  is followed in the hand), so the pump racks the left hand with the forend, the magazine change
+  takes the left hand with the magazine, the bolt takes the right hand with its knob. Both hands
+  on the rifle and the shotgun. The pistol in one hand from the hip, so the rounds up its grip
+  still show (D-91), and in both down the sights. The sword and the gravity wand in their D-95
+  holds; the sword's swing, twirl and throw are the wand's own and the hand is on it. Empty hands
+  rest low in the corners of the view, and come up round a thing the hands hold; the gravity
+  wand at work raises the left hand, open. Through the rifle's scope the arms go with the rifle.
+- **The arms are met where they are drawn** (`wounds::body_of`): an arm's zone is now its drawn
+  triangles, not its capsule. The body file's forearm capsules hold most but not all of the mesh
+  (102 of the 144 corners of each, the furthest 0.055 m outside, radius 0.109 m), and the capsules
+  of the chest, head and legs bulge past theirs.
+- **Measured: the hit test** (play's `arms::tests::rounds_at_the_drawn_forearms_strike_the_arm`):
+  a player holding each thing at three pitches (-0.6, 0, 0.6 rad), another 3.5 m off ahead, at 45
+  degrees and to the side; a round at the middle of every forearm face the other sees (the
+  nearest drawn face along the line is its own). What the server said it struck:
+
+  | held | faces seen | arm (capsules) | arm (drawn) | chest | leg | nothing |
+  |---|---|---|---|---|---|---|
+  | pistol, from the hip | 595 | 555 | 574 | 17 | 4 | 0 |
+  | pistol, down the sights | 641 | 611 | 641 | 0 | 0 | 0 |
+  | rifle, down the sights | 667 | 587 | 646 | 21 | 0 | 0 |
+  | shotgun, from the hip | 572 | 516 | 556 | 16 | 0 | 0 |
+  | gravity wand | 816 | 734 | 814 | 2 | 0 | 0 |
+  | sword, unlit | 742 | 665 | 736 | 6 | 0 | 0 |
+  | nothing (the walk's arms) | 732 | 672 | 717 | 0 | 15 | 0 |
+  | all | 4,765 | 4,340 (91.1%) | 4,684 (98.3%) | 62 | 19 | 0 |
+
+  (With the capsules, 126 struck the chest, 19 the head, 73 a leg and 207 nothing.) What is left
+  is the chest's and the thighs' capsules standing out before a forearm. In the browser (two
+  headless Chromium pages 3.5 m apart under the lamps, `demo/scenarios/arms.js hit`): the second
+  page aimed at points on the first's forearms as it drew them, the first holding the rifle down
+  the sights, then the pistol from the hip, then the shotgun from the hip; of 21 rounds fired (an
+  eighth click each time was dry) 21 struck the arm.
+- **Measured: drawn against posed.** Every hold's hands reach their places at pitches from -1.4 to
+  1.4 rad, within 1 mm (`the_holds_are_within_reach`; the arms reach 0.657 m from the shoulder to
+  the hand's middle). On the second page, the grip of the thing the first held was 0.0004 m from
+  its drawn right hand for each of the guns, the sword and the gravity wand; through a pump, a
+  magazine change and loading, 0.000 to 0.006 m (the bolt takes the hand off the grip, 0.190 m
+  at its start, by design).
+- **Seated** (D-81: "the hands reach out past the doors' glass at the sides"). At a wheel both hands
+  hold its rim at ten and two and turn with it (as far as 1 rad, then they slide on it; the page's
+  `DASH` wheels, held equal by a test). Riding shotgun with nothing in hand, they rest on the
+  thighs; with a tool, they hold it as on foot. Measured (`seated_hands_hold_the_wheel_inside_the_car`:
+  each forearm's outermost drawn corner across the car from its middle line, D-81's pose against
+  this one's):
+
+  | | driver's left | driver's right | passenger's left | passenger's right | the doors |
+  |---|---|---|---|---|---|
+  | sedan (the police car's the same within 1 mm) | +0.945 → +0.724 m | -0.185 → +0.273 | +0.185 → -0.318 | -0.945 → -0.713 | ±0.83 |
+  | dually | +1.015 → +0.852 | +0.129 → +0.333 | -0.129 → -0.385 | -1.015 → -0.809 | ±1.00 |
+  | cyber truck | +0.985 → +0.761 | -0.145 → +0.321 | +0.145 → -0.356 | -0.985 → -0.767 | |
+
+  Pictures from beside each door, before and after, in `train/runs/arms/seat-compare.png`.
+- **What it costs.** Draw calls on the first page looking at the second 3.5 m off, both holding the
+  same thing (headless Chromium on the RTX 3090, master's build and page against this one's): the
+  pistol 141 → 143, the rifle 141 → 143, the shotgun 140 → 142, the sword 143 → 146, the gravity
+  wand 146 → 149 (145 once before, 148 once after), nothing in hand 136 → 137: your arms are one
+  draw, another's gun one, another's wand two. Posing your arms and placing another's thing, timed
+  on the page over 3,000 each (three timings): your arms 14.9 to 67.9 µs a frame, another's thing
+  0.9 to 6.4 µs. The frame's own time (median of 4 s, the machine shared with other agents' builds
+  and tests, its load 9 to 36 when looked at, on 12 cores; master's and this build's in turn, three
+  rounds and four): before 6.4 to 42.4 ms, after 12.7 to 37.0 ms. No difference shows
+  through that noise; the kids' iMacs were not measured. The snapshot: each player's record is
+  three bytes longer (41); a player holding a rifle and nodding (its pitch 0.5 rad either way)
+  beside another (`what_the_arms_cost_the_snapshot`): 7,085.3 bytes a snapshot with the walk's
+  arms, 7,193.3 with the arms posed (the arms are sent as the look moves them); a full snapshot of
+  the test town with two players, 50,220 bytes either way. In the browser, the snapshots as they
+  came, before 2,302 to 2,892 bytes each on average and after 2,327 to 2,710 (the town's moving
+  things decide those).
+- **Pictures** (headless Chromium, `demo/scenarios/arms.js fp|tp|seat`, sheets in
+  `train/runs/arms/`): first person with each thing from the hip and down the sights, empty hands,
+  the gravity wand at work; strips of the pump, loading, both magazine changes, the bolt, the
+  swing, the twirl and the throw; third person from the other page with each thing level, looking
+  up and down, down the sights and from the side, and the pump, a reload, loading, the bolt, the
+  swing and the throw as they happen.
+- **Play's tests**: 310 passed, 82 ignored, none failed (2,128 s on the shared machine; six new in
+  `arms::tests`); the wiki's 6 passed, its check 0 problems.
+- **For the owner to judge by eye**: how the arms look and sit in view (the sleeves in your colour
+  and bare hands, or something else); the pistol one-handed from the hip and two-handed down the
+  sights; whether your empty hands should show at all; how others' holds read from a few metres
+  (the stock in the shoulder, the sights at the eye), the pump and the reloads seen from outside;
+  the hands on the wheel. To decide: a shot at a player's arm before their chest now strikes the
+  arm (injured, not dead), so holding a gun up shields the chest a little.
+- **Not yet**: your own hands on the wheel in first person; the head does not follow the look's
+  pitch; another's gun shows no rounds and no moving magazine or bolt (its forend moves); the
+  contraption and connector wands are held but do nothing more; the bike's rider is the bike's.
+
+**After D-96 (master 9df12ed merged in).** The driver's hands hold the wheel whatever the look does
+with the engine off (the arms are posed from the wheel, not the look; your own arms are not drawn
+at the wheel). A running engine's drawn rumble now shakes the bodies seated in it with it, so the
+hands stay on the wheel it shakes (the riders' view shook already, and your arms hang from it).
+Checked by eye in two headless Chromium pages, the driver and a passenger in the sedan: the
+driver's hands at the wheel, no page errors (the rumble itself not pictured). Play's tests on the merge: 320 passed, 82 ignored, none
+failed (2,274 s); the wiki's 6 passed, its check 0 problems.

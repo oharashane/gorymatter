@@ -43,6 +43,8 @@ The record keeps the older jeeps as they are: "The v2 and v3 jeeps stay as they 
 
 The owner wanted the instruments in the vehicles, not on the screen: "the gauges on the carts and bikes, the battery meter, even the gear selection and mph should be in the dash" [D-81]. So "Every vehicle carries its own dash, drawn in the world in its own frame" [D-81]: a speedometer, a rev counter to the engine's red line and "a lit window with the gear between them" [D-81], and a steering wheel "turned by the server's steer" [D-81]. The motorbike's ride on its bars and turn with them. "Lit while anyone is in it." [D-81] Now "the dash is lit while anyone is in it or its key is on" [D-96], and "each dash has a lamp between its dials, green while the engine runs, red with the key on and the engine stopped (stalled, or on its starter), dark when off" [D-96].
 
+Whoever sits at the wheel holds it: "At a wheel both hands hold its rim at ten and two and turn with it" [D-104], where they once stuck out of the car ("the hands reach out past the doors' glass at the sides" [D-81]). "Riding shotgun with nothing in hand, they rest on the thighs" [D-104].
+
 ## How they drive
 
 The owner's rule for every car: "W is the gas, S the brake; gears by hand, neutral revs" [D-42], so reverse is a gear you shift into ([[controls]]). And off the gas: "A paddle pressed with W held now grinds" [D-85], and now it "drops the gearbox into neutral, where it stays until a paddle off the gas" [D-93]. Handling was set as cars are set up: "a turn ends in the front running wide, as cars are set up" [D-26]. The beam jeeps were made to "hold their line at speed" [D-60]. And "and all cars need headlights." [D-64]
@@ -60,4 +62,4 @@ The owner: "you shouldn't be able to start from 2nd gear and above. maybe 2nd in
 
 {{vehicles}}
 
-{{decisions D-14 D-25 D-26 D-27 D-30 D-31 D-32 D-39 D-40 D-41 D-42 D-45 D-46 D-49 D-52 D-53 D-60 D-64 D-74 D-81 D-85 D-93 D-96 D-97}}
+{{decisions D-14 D-25 D-26 D-27 D-30 D-31 D-32 D-39 D-40 D-41 D-42 D-45 D-46 D-49 D-52 D-53 D-60 D-64 D-74 D-81 D-85 D-93 D-96 D-97 D-104}}
