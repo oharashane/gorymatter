@@ -49,13 +49,14 @@ const PALM: Vec3 = Vec3::X;
 pub(crate) const WAND_GRIP: f32 = 0.08;
 
 /// What the snapshot says of a player's hands: the look's pitch (a signed byte of
-/// `PITCH_MOST`), the act (`REST`.. with `SIGHTS` and `AWAY`), and how far through it (255 the
-/// end).
+/// `PITCH_MOST`), the act (`REST`.. with `SIGHTS` and `AWAY`), how far through it (255 the
+/// end), and how far they lean out (D-106: a signed byte, 127 all the way right).
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub(crate) struct Sent {
     pub(crate) pitch: i8,
     pub(crate) act: u8,
     pub(crate) phase: u8,
+    pub(crate) lean: i8,
 }
 
 impl Sent {
@@ -65,7 +66,16 @@ impl Sent {
             pitch: (p.clamp(-PITCH_MOST, PITCH_MOST) / PITCH_MOST * 127.0).round() as i8,
             act,
             phase: (phase.clamp(0.0, 1.0) * 255.0).round() as u8,
+            lean: 0,
         }
+    }
+    pub(crate) fn leaning(mut self, lean: f32) -> Sent {
+        let l = if lean.is_finite() { lean } else { 0.0 };
+        self.lean = (l.clamp(-1.0, 1.0) * 127.0).round() as i8;
+        self
+    }
+    pub(crate) fn lean(self) -> f32 {
+        self.lean as f32 / 127.0
     }
     pub(crate) fn pitch(self) -> f32 {
         self.pitch as f32 / 127.0 * PITCH_MOST
@@ -73,8 +83,8 @@ impl Sent {
     pub(crate) fn phase(self) -> f32 {
         self.phase as f32 / 255.0
     }
-    pub(crate) fn bytes(self) -> [u8; 3] {
-        [self.pitch as u8, self.act, self.phase]
+    pub(crate) fn bytes(self) -> [u8; 4] {
+        [self.pitch as u8, self.act, self.phase, self.lean as u8]
     }
 }
 
@@ -92,177 +102,201 @@ pub(crate) fn held_code(slot: u8, gun: Option<Gun>, wand: Option<Tool>) -> u8 {
     }
 }
 
-/// A way of holding a thing: where the right hand's grip is in the aim frame (m), how the
-/// thing is turned in it (YXZ, rad), the grip and the left hand's place on the thing (its own
-/// frame: -z its muzzle or tip, y up; none, the left hand free).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Hold {
-    pub(crate) at: Vec3,
-    pub(crate) turn: Vec3,
-    pub(crate) grip: Vec3,
-    pub(crate) left: Option<Vec3>,
-}
-
 const fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
 
-/// Each thing's hold, from the hip and down the sights (the page's `HOLD3`: code, then the hip's
-/// place and turn, the sights' place and turn, the grip, the left hand). The long guns'
-/// stocks sit in the shoulder and their sights at the eye; the pistol out in both hands; the
-/// gravity wand higher and straight out, the sword lower and tipped up (D-95's addition).
-pub(crate) const HOLDS: [(u8, [Vec3; 6], bool); 7] = [
-    // the pistol: low and in both hands; up at the eye
+/// Each thing's hold in the *view frame* (D-106: the eye, turned by the look: x right, y up, -z
+/// ahead; m), as your own view holds it, so what you hold is where everyone else sees it (the
+/// page's `HOLD3`: code, then the thing's place and turn from the hip, down the sights, its grip
+/// and the left hand's place on it in its own frame, -z its muzzle or tip; the place is the
+/// thing's origin, the turn YXZ). The pistol held where D-65 and D-91 put it; the rifle carried
+/// low (it fires only down the scope, D-106) and its scope at the eye; the shotgun nearer the
+/// middle than D-66 had it, so the left hand reaches its forend; the wands as D-95's addition
+/// holds them.
+pub(crate) const HOLDS: [(u8, [Vec3; 6]); 7] = [
+    // the pistol
     (
         3,
         [
-            v(0.12, -0.16, -0.36),
-            v(-0.15, 0.0, 0.0),
-            v(0.05, 0.06, -0.44),
+            v(0.17, -0.152, -0.38),
+            v(0.0, 0.06, 0.0),
+            v(0.0, -0.027, -0.46),
             v(0.0, 0.0, 0.0),
-            v(0.0, -0.08, 0.015),
-            v(-0.025, -0.09, 0.005),
+            v(0.0, -0.13, 0.026),
+            v(-0.03, -0.135, 0.018),
         ],
-        true,
     ),
-    // the rifle: the scope's eyepiece before the eye down the sights, the left hand at the
-    // handguard's back
+    // the rifle: carried low from the hip; down the sights its scope at the eye
     (
         13,
         [
-            v(0.06, -0.1, -0.25),
-            v(-0.1, 0.0, 0.0),
-            v(0.03, 0.035, -0.25),
+            v(0.06, -0.21, -0.21),
+            v(-0.35, 0.35, 0.3),
+            v(0.0, -0.075, -0.22),
             v(0.0, 0.0, 0.0),
-            v(0.0, -0.07, 0.06),
-            v(0.0, -0.03, -0.21),
+            v(0.0, -0.058, 0.057),
+            v(0.0, -0.02, -0.17),
         ],
-        true,
     ),
-    // the shotgun: the bead's line at the eye, the left hand on the forend
+    // the shotgun
     (
         14,
         [
-            v(0.06, -0.06, -0.2),
-            v(-0.1, 0.0, 0.0),
-            v(0.03, 0.076, -0.2),
+            v(0.07, -0.19, -0.2),
+            v(0.0, 0.06, 0.0),
+            v(0.0, -0.034, -0.27),
             v(0.0, 0.0, 0.0),
-            v(0.0, -0.07, 0.07),
-            v(0.0, -0.03, -0.25),
+            v(0.0, -0.058, 0.066),
+            v(0.0, -0.02, -0.22),
         ],
-        true,
     ),
     // the gravity wand: higher, straight out
     (
         1,
         [
-            v(0.14, -0.04, -0.42),
-            v(0.05, 0.03, 0.0),
-            v(0.14, -0.04, -0.42),
-            v(0.05, 0.03, 0.0),
+            v(0.19, -0.13, -0.45),
+            v(0.08, 0.06, 0.0),
+            v(0.19, -0.13, -0.45),
+            v(0.08, 0.06, 0.0),
             v(0.0, 0.0, -WAND_GRIP),
             v(0.0, 0.0, 0.0),
         ],
-        false,
     ),
     // the sword, unlit: lower, tipped up
     (
         2,
         [
-            v(0.17, -0.22, -0.3),
+            v(0.23, -0.27, -0.4),
             v(0.78, 0.15, 0.0),
-            v(0.17, -0.22, -0.3),
+            v(0.23, -0.27, -0.4),
             v(0.78, 0.15, 0.0),
             v(0.0, 0.0, -WAND_GRIP),
             v(0.0, 0.0, 0.0),
         ],
-        false,
     ),
     // the contraption and connector wands
     (
         4,
         [
-            v(0.16, -0.14, -0.36),
+            v(0.22, -0.2, -0.42),
             v(0.55, 0.15, 0.0),
-            v(0.16, -0.14, -0.36),
+            v(0.22, -0.2, -0.42),
             v(0.55, 0.15, 0.0),
             v(0.0, 0.0, -WAND_GRIP),
             v(0.0, 0.0, 0.0),
         ],
-        false,
     ),
     (
         5,
         [
-            v(0.16, -0.14, -0.36),
+            v(0.22, -0.2, -0.42),
             v(0.55, 0.15, 0.0),
-            v(0.16, -0.14, -0.36),
+            v(0.22, -0.2, -0.42),
             v(0.55, 0.15, 0.0),
             v(0.0, 0.0, -WAND_GRIP),
             v(0.0, 0.0, 0.0),
         ],
-        false,
     ),
 ];
 
-/// Where a magazine's foot is on the pistol and the rifle, the shotgun's loading port and
-/// where a shell is pushed to in its tube (their own frames); the belt the left hand goes to
-/// for a magazine or a shell (the aim frame).
-pub(crate) const PISTOL_MAG: Vec3 = v(0.0, -0.145, 0.03);
-pub(crate) const RIFLE_MAG: Vec3 = v(-0.008, -0.13, -0.14);
-pub(crate) const PORT: Vec3 = v(0.0, -0.05, -0.09);
-pub(crate) const TUBE: Vec3 = v(0.0, -0.035, -0.17);
-pub(crate) const BELT: Vec3 = v(-0.12, -0.38, -0.15);
-/// The magazine changed: how the gun is turned to show it (YXZ, rad) and moved (aim frame).
-pub(crate) const RELOAD_TURN: Vec3 = v(0.35, 0.35, -0.5);
-pub(crate) const RELOAD_SHIFT: Vec3 = v(-0.04, 0.03, 0.0);
-/// Shells going in: the shotgun turned, its muzzle down and to the left, rolled (YXZ, rad).
-pub(crate) const LOAD_TURN: Vec3 = v(-0.45, 0.55, -0.9);
-/// A sword thrown: the hand flung out to here (aim frame) and back.
-pub(crate) const FLING: Vec3 = v(0.1, 0.1, -0.55);
-/// Both hands round a thing carried (aim frame; the left the right's mirror).
-pub(crate) const CARRY_AT: Vec3 = v(0.13, -0.05, -0.4);
-/// The gravity wand at work: held this much further out (m).
-pub(crate) const GRAB_OUT: f32 = 0.08;
+/// The places a gun is brought to and back from as it is worked (D-91; the page's own, now
+/// shared), each its place and turn (YXZ) in the view frame: the pistol and the rifle turned to
+/// show a magazine change, the shotgun pumped up at 10 o'clock and turned down to load.
+pub(crate) const PISTOL_RELOAD: [f32; 6] = [0.1, -0.1, -0.33, 0.25, 0.4, -0.35];
+pub(crate) const RIFLE_RELOAD: [f32; 6] = [0.06, -0.12, -0.27, 0.2, 0.35, -0.45];
+pub(crate) const SHOTGUN_PUMP: [f32; 6] = [0.02, -0.1, -0.36, 0.3, 0.75, 0.0];
+pub(crate) const SHOTGUN_LOAD: [f32; 6] = [0.1, -0.15, -0.36, -0.6, 0.75, -0.9];
+/// Where the left hand goes, in the view frame: low and out of the way (the pistol from the hip,
+/// D-104), the pouch a shell comes from, up and open while the gravity wand works; both hands
+/// round a thing carried (the left the right's mirror); the right flung out after a thrown sword.
+pub(crate) const REST_LEFT: Vec3 = v(-0.2, -0.36, -0.34);
+pub(crate) const POUCH: Vec3 = v(-0.12, -0.42, -0.3);
+pub(crate) const GRAB_LEFT: Vec3 = v(-0.2, -0.17, -0.42);
+pub(crate) const CARRY_AT: Vec3 = v(0.13, -0.17, -0.42);
+pub(crate) const FLING: Vec3 = v(0.12, -0.08, -0.6);
+/// A wand's tip, along it from its butt (m; the crystal, the stone, the ring).
+pub(crate) const WAND_TIP: f32 = 0.27;
+/// Leaning out down the sights (the page's): how far the eye goes, how far it drops, how far
+/// the view rolls (m, m, rad; the server's `LEAN_REACH` and `LEAN_DROP`).
+pub(crate) const LEAN_ROLL: f32 = 0.22;
 
-/// The hold of what is in hand (by `held_code`), or none (the hands).
-pub(crate) fn hold(code: u8, sights: bool) -> Option<Hold> {
-    let (_, t, _) = HOLDS.iter().find(|h| h.0 == code)?;
-    let (at, turn) = if sights { (t[2], t[3]) } else { (t[0], t[1]) };
-    let left = (t[5] != Vec3::ZERO).then_some(t[5]);
-    Some(Hold {
-        at,
-        turn,
-        grip: t[4],
-        left,
-    })
-}
-
-/// smoothstep from `a` to `b` (the page's `ss`).
+/// smoothstep from `a` to `b` (the page's `ss3`).
 pub(crate) fn ss(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
+}
+
+fn smooth(x: f32) -> f32 {
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// A jolt round `c` of a working (the page's `bump`).
+fn bump(x: f32, c: f32) -> f32 {
+    (-((x - c) / 0.045).powi(2)).exp()
 }
 
 pub(crate) fn euler(t: Vec3) -> Quat {
     Quat::from_euler(glam::EulerRot::YXZ, t.y, t.x, t.z)
 }
 
-/// The aim frame's turn: the look's yaw and pitch (the camera's).
-pub(crate) fn aim_turn(yaw: f32, pitch: f32) -> Quat {
-    Quat::from_euler(glam::EulerRot::YXZ, yaw, pitch, 0.0)
+/// The view's turn: the look's yaw and pitch, and its roll leaning out (the camera's).
+pub(crate) fn aim_turn(yaw: f32, pitch: f32, roll: f32) -> Quat {
+    Quat::from_euler(glam::EulerRot::YXZ, yaw, pitch, roll)
 }
 
-/// A thing in hand placed for what the hands are doing: the thing's origin and turn in the aim
-/// frame, the right hand's and the left hand's places there (none: free), and how far its
-/// forend is racked back (m). (The origin and the forend are the page's, which draws the thing.)
+/// A pose blended toward `to` (place, turn) by `w`, as the page's `blendPose`.
+fn blend(at: &mut Vec3, rot: &mut Quat, to: [f32; 6], w: f32) {
+    *at = at.lerp(v(to[0], to[1], to[2]), w);
+    *rot = rot.slerp(euler(v(to[3], to[4], to[5])), w);
+}
+
+/// What the hands are doing, unpacked: how far down the sights (0 to 1); how far through a
+/// magazine change, a pump, the bolt and a shell going in (0: none); how far the shotgun is
+/// turned down to load (0 to 1).
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Doing {
+    pub(crate) aim: f32,
+    pub(crate) reload: f32,
+    pub(crate) pump: f32,
+    pub(crate) bolt: f32,
+    pub(crate) load: f32,
+    pub(crate) load_w: f32,
+}
+
+impl Doing {
+    /// As the record's act and phase say (the page's `doingOf`).
+    pub(crate) fn of(act: u8, q: f32) -> Doing {
+        let mut d = Doing {
+            aim: if act & SIGHTS != 0 { 1.0 } else { 0.0 },
+            ..Default::default()
+        };
+        match act & 15 {
+            RELOAD => d.reload = q,
+            PUMP => d.pump = q,
+            BOLT => d.bolt = q,
+            LOAD => {
+                d.load = q;
+                d.load_w = 1.0;
+            }
+            _ => {}
+        }
+        d
+    }
+}
+
+/// A thing in hand placed for what the hands are doing, in the view frame: the thing's origin
+/// and turn, the right hand's place and its palm's way, the left hand's (none: free), and how
+/// far its forend is racked back (m). (The origin and the forend are the page's.)
 #[derive(Clone, Copy, Debug)]
 #[allow(dead_code)]
 pub(crate) struct Placed {
     pub(crate) at: Vec3,
     pub(crate) rot: Quat,
     pub(crate) right: Vec3,
+    pub(crate) right_palm: Vec3,
     pub(crate) left: Option<Vec3>,
+    pub(crate) left_palm: Vec3,
     pub(crate) forend: f32,
 }
 
@@ -274,71 +308,136 @@ pub(crate) fn knob(q: f32) -> Vec3 {
     v(0.082 * lever.cos(), 0.012 + 0.082 * lever.sin(), back)
 }
 
-/// `code`'s hold placed for `act` at `q` (the page's `placeHeld`, the same sums).
-pub(crate) fn place(code: u8, act: u8, q: f32) -> Option<Placed> {
-    let h = hold(code, act & SIGHTS != 0)?;
-    let mut turn = h.turn;
-    let mut at = h.at;
-    let mut forend = 0.0;
-    let kind = act & 15;
-    let (mut lw, mut belt) = (0.0f32, 0.0f32);
-    let mut lpt = h.left;
-    match kind {
-        PUMP => {
-            forend = 0.1 * ss(0.04, 0.38, q) * (1.0 - ss(0.52, 0.85, q));
-            turn.x += 0.15 * ss(0.0, 0.22, q) * (1.0 - ss(0.84, 1.0, q));
-        }
-        BOLT => {
-            turn.z += 0.4 * (std::f32::consts::PI * q).sin().max(0.0);
-        }
-        RELOAD => {
-            let w = ss(0.0, 0.15, q) * (1.0 - ss(0.85, 1.0, q));
-            turn += RELOAD_TURN * w;
-            at += RELOAD_SHIFT * w;
-            // the left hand to the magazine, down to the belt for a full one, back, and home
-            lw = ss(0.05, 0.2, q) * (1.0 - ss(0.85, 0.98, q));
-            belt = ss(0.35, 0.5, q) * (1.0 - ss(0.55, 0.72, q));
-            lpt = Some(if code == 13 { RIFLE_MAG } else { PISTOL_MAG });
-        }
-        LOAD => {
-            turn += LOAD_TURN;
-            // a shell from the belt, up into the port, forward into the tube, back for the next
-            lw = 1.0;
-            belt = 1.0 - ss(0.0, 0.35, q) + ss(0.75, 1.0, q);
-            lpt = Some(PORT.lerp(TUBE, ss(0.4, 0.7, q)));
-        }
-        GRAB => at.z -= GRAB_OUT,
-        _ => {}
+/// Where a magazine's foot is at `rp` of its change, in its gun's frame (the page's: the
+/// pistol's slides out along its raked grip 0.08 m, the rifle's along its own rake 0.1 m).
+pub(crate) fn mag_foot(code: u8, rp: f32) -> Vec3 {
+    let out = ss(0.12, 0.3, rp) * (1.0 - ss(0.55, 0.78, rp));
+    if code == 3 {
+        v(0.0, -0.085, 0.015) + Quat::from_rotation_x(-0.25) * v(0.0, -0.08 * out - 0.072, 0.0)
+    } else {
+        v(0.0, -0.0275, -0.125) + Quat::from_rotation_x(0.15) * v(-0.008, -0.1 * out - 0.118, 0.0)
     }
-    let rot = euler(turn);
-    let origin = at - rot * h.grip;
-    let right = match kind {
-        BOLT => {
-            let wk = ss(0.0, 0.12, q) * (1.0 - ss(0.88, 1.0, q));
-            origin + rot * h.grip.lerp(knob(q), wk)
+}
+
+/// Where the hand behind a shell is at `l` of its going in, in the shotgun's frame (the page's:
+/// up under the port, up into it, forward into the tube).
+pub(crate) fn shell_hand(l: f32) -> Vec3 {
+    let (a, b, c) = (ss(0.0, 0.45, l), ss(0.45, 0.7, l), ss(0.7, 0.97, l));
+    let lerp = |x: f32, y: f32, t: f32| x + (y - x) * t;
+    v(
+        lerp(0.05, 0.0, a),
+        lerp(lerp(-0.12, -0.052, a), -0.014, b) - 0.016,
+        lerp(lerp(-0.04, -0.115, a), -0.18, c) + 0.03,
+    )
+}
+
+/// `code`'s hold placed for what the hands are doing, from `extra` (the page's sway and kick,
+/// none here: place and YXZ turn added to the hold's) (the page's `placeHeld`, the same sums).
+pub(crate) fn place(code: u8, d: Doing) -> Option<Placed> {
+    let (_, t) = HOLDS.iter().find(|h| h.0 == code)?;
+    let mut at = t[0].lerp(t[2], d.aim);
+    let e = t[1].lerp(t[3], d.aim);
+    let mut rot = euler(e);
+    let mags = code == 3 || code == 13;
+    if mags && d.reload > 0.0 {
+        let rp = d.reload;
+        let to = if code == 3 {
+            PISTOL_RELOAD
+        } else {
+            RIFLE_RELOAD
+        };
+        blend(
+            &mut at,
+            &mut rot,
+            to,
+            ss(0.0, 0.12, rp) * (1.0 - ss(0.86, 1.0, rp)),
+        );
+        at += rot * v(0.0, 0.006 * bump(rp, 0.79), 0.0);
+    }
+    let mut stroke = 0.0;
+    if code == 14 {
+        if d.load_w > 0.001 {
+            blend(
+                &mut at,
+                &mut rot,
+                SHOTGUN_LOAD,
+                smooth(d.load_w.clamp(0.0, 1.0)),
+            );
         }
-        _ => at,
-    };
-    let left = h.left.map(|l0| {
-        let mut l = l0;
-        if kind == PUMP {
-            l.z += forend;
+        let q = d.pump;
+        if q > 0.0 && q < 1.12 {
+            stroke = ss(0.04, 0.38, q) * (1.0 - ss(0.52, 0.85, q));
+            blend(
+                &mut at,
+                &mut rot,
+                SHOTGUN_PUMP,
+                ss(0.0, 0.22, q) * (1.0 - ss(0.84, 1.1, q)),
+            );
+            rot *= Quat::from_rotation_x(0.07 * (bump(q, 0.38) + 1.4 * bump(q, 0.85)));
+            at += rot * v(0.0, 0.0, 0.025 * bump(q, 0.38) - 0.03 * bump(q, 0.85));
         }
-        let on = origin + rot * l;
-        match lpt {
-            Some(m) if lw > 0.0 => {
-                let to = (origin + rot * m).lerp(BELT, belt.clamp(0.0, 1.0));
-                on.lerp(to, lw)
-            }
-            _ => on,
+    }
+    let bolt = code == 13 && d.bolt > 0.0 && d.bolt < 1.0;
+    if bolt {
+        let q = d.bolt;
+        let w = smooth(((std::f32::consts::PI * q).sin() * 2.5).min(1.0));
+        rot = euler(v(
+            e.x + 0.05 * (bump(q, 0.45) + bump(q, 0.75)),
+            e.y - 0.25 * w,
+            0.5 * w,
+        ));
+        at -= v(0.02 * w, 0.02 * w, 0.05 * w);
+    }
+    let to_view = |p: Vec3| at + rot * p;
+    let mut right = to_view(t[4]);
+    let mut right_palm = rot * -Vec3::X;
+    if bolt {
+        let q = d.bolt;
+        let bw = ss(0.0, 0.12, q) * (1.0 - ss(0.88, 1.0, q));
+        right = to_view(t[4].lerp(knob(q), bw));
+        right_palm = right_palm.lerp(rot * -Vec3::Y, bw).normalize();
+    }
+    let left = (t[5] != Vec3::ZERO).then(|| {
+        let mut l = t[5];
+        l.z += 0.1 * stroke;
+        let mut lp = to_view(l);
+        if code == 3 {
+            // (from the hip the pistol in one hand, the other low, so the rounds up its grip
+            // show, D-104)
+            lp = lp.lerp(REST_LEFT, 1.0 - d.aim);
         }
+        if mags && d.reload > 0.0 {
+            let rp = d.reload;
+            let lw = ss(0.04, 0.16, rp) * (1.0 - ss(0.82, 0.96, rp));
+            let mut m = to_view(mag_foot(code, rp));
+            m.y -= 0.05 * ss(0.32, 0.42, rp) * (1.0 - ss(0.48, 0.58, rp));
+            lp = lp.lerp(m, lw);
+        }
+        if code == 14 && d.load_w > 0.01 {
+            let l = d.load;
+            let to = if l > 0.0 && l < 0.97 {
+                to_view(shell_hand(l))
+            } else {
+                POUCH
+            };
+            lp = lp.lerp(to, d.load_w.clamp(0.0, 1.0));
+        }
+        lp
     });
+    let left_palm = rot
+        * if code == 3 && d.reload <= 0.0 {
+            Vec3::X
+        } else {
+            Vec3::Y
+        };
     Some(Placed {
-        at: origin,
+        at,
         rot,
         right,
+        right_palm,
         left,
-        forend,
+        left_palm,
+        forend: 0.1 * stroke,
     })
 }
 
@@ -416,6 +515,19 @@ impl Build {
             b.fore_bone[s] = b.grip[s] - b.fore_joint[s];
         }
         b
+    }
+
+    /// What the page poses your own arms by (D-106: in your view they are posed each frame, from
+    /// your eye, as the server poses them), with the chest where it stands from the eye (the view
+    /// looking level ahead: x right, y up, -z ahead).
+    pub(crate) fn page_json(&self, chest: (Vec3, Quat)) -> Value {
+        let a = |v: Vec3| [v.x, v.y, v.z];
+        json!({
+            "shoulder": self.shoulder.map(a), "upper_joint": self.upper_joint.map(a),
+            "upper_bone": self.upper_bone.map(a), "fore_joint": self.fore_joint.map(a),
+            "fore_bone": self.fore_bone.map(a), "grip": self.grip.map(a),
+            "chest": a(chest.0), "chest_q": [chest.1.x, chest.1.y, chest.1.z, chest.1.w],
+        })
     }
 
     /// How far a hand reaches from its shoulder at most (m).
@@ -571,7 +683,81 @@ impl Game {
             (0, _) if p.held.is_some() => act = CARRY,
             _ => {}
         }
-        (code, Sent::new(p.input.pitch, act, q))
+        let lean = if p.mode == Mode::Walk { p.lean } else { 0.0 };
+        (code, Sent::new(p.input.pitch, act, q).leaning(lean))
+    }
+
+    /// Player `k`'s eye as their view has it and the view's turn, from the record's numbers
+    /// (`Sent`): on foot over the feet, leaned out as the walls let them (the eye moved and the view
+    /// rolled); riding, the eye on the seat. None thrown, dead or at a wheel.
+    pub(crate) fn view_of(&self, k: usize, sent: Sent) -> Option<(Vec3, Quat)> {
+        let p = &self.players[k];
+        let yaw = p.input.yaw;
+        match p.mode {
+            Mode::Walk => {
+                let feet = Vec3::from(self.world.character(p.character?).ok()?.position());
+                let lean = sent.lean();
+                let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+                let eye = feet + Vec3::Y * (HEIGHT - 0.18) + right * (lean * LEAN_REACH)
+                    - Vec3::Y * (lean.abs() * LEAN_DROP);
+                Some((eye, aim_turn(yaw, sent.pitch(), -LEAN_ROLL * lean)))
+            }
+            Mode::Ride { .. } => Some((self.hand_eye(k)?, aim_turn(yaw, sent.pitch(), 0.0))),
+            _ => None,
+        }
+    }
+
+    /// Where player `k`'s gravity wand's tip is now, as everyone draws it (D-106: its shots
+    /// leave from there); none without it in hand.
+    pub(crate) fn wand_tip(&self, k: usize) -> Option<Vec3> {
+        let (code, sent) = self.hands_now(k);
+        if code != 1 {
+            return None;
+        }
+        let (eye, look) = self.view_of(k, sent)?;
+        let pl = place(code, Doing::of(sent.act, sent.phase()))?;
+        Some(eye + look * (pl.at + pl.rot * v(0.0, 0.0, -WAND_TIP)))
+    }
+
+    /// A shot of player `k`'s gravity wand set off from its tip toward where the eye's line meets
+    /// within `reach` (so it goes where they look): where it starts and its way. Should the line
+    /// from the eye to the tip pass through something (against a wall), it starts short of that,
+    /// on the eye's side; without the wand drawn, `ahead` m along the look.
+    pub(crate) fn from_the_tip(
+        &self,
+        k: usize,
+        eye: Vec3,
+        look: Vec3,
+        reach: f32,
+        ahead: f32,
+    ) -> (Vec3, Vec3) {
+        let own = self.own_bodies(k);
+        let filter = seats::tool_filter(&own);
+        let cast = |from: Vec3, d: Vec3| {
+            self.world
+                .cast_ray(&oxijolt::RayCast::new(v3(from), d.into()), &filter)
+                .ok()
+                .flatten()
+                .map(|h| h.fraction)
+        };
+        let target = eye + look * reach * cast(eye, look * reach).unwrap_or(1.0);
+        let start = match self.wand_tip(k) {
+            Some(tip) => {
+                let d = tip - eye;
+                match cast(eye, d) {
+                    Some(f) => eye + d * (f - 0.05 / d.length().max(1e-3)).max(0.0),
+                    None => tip,
+                }
+            }
+            None => eye + look * ahead,
+        };
+        let way = target - start;
+        let dir = if way.dot(look) > 0.05 {
+            way.normalize()
+        } else {
+            look
+        };
+        (start, dir)
     }
 
     /// Every player's arms posed for what they hold (the module's note), after their bodies
@@ -595,9 +781,13 @@ impl Game {
             let pole = |side: usize| chest.1 * v(if side == 0 { 0.6 } else { -0.6 }, -1.0, -0.3);
             match p.mode {
                 Mode::Walk | Mode::Ride { .. } => {
-                    let (yaw, pitch) = (p.input.yaw, sent.pitch());
-                    let look = aim_turn(yaw, pitch);
-                    let to_world = |a: Vec3| chest.0 + look * a;
+                    // (from the eye as the view has it, D-106: what you hold is where your own view
+                    // holds it)
+                    let Some((eye, look)) = self.view_of(k, sent) else {
+                        out.push((k, sent, Vec::new()));
+                        continue;
+                    };
+                    let to_world = |a: Vec3| eye + look * a;
                     let kind = sent.act & 15;
                     let blade = p.blade.as_ref().filter(|bl| code == 2 && bl.len() > 8);
                     if let Some(bl) = blade {
@@ -609,7 +799,7 @@ impl Game {
                     } else if sent.act & AWAY != 0 {
                         if kind == THROW {
                             let q = sent.phase();
-                            let rest = hold(2, false).map_or(FLING, |h| h.at);
+                            let rest = place(2, Doing::default()).map_or(FLING, |pl| pl.right);
                             let at = rest.lerp(FLING, (std::f32::consts::PI * q).sin());
                             set.push((1, b.arm(1, chest, to_world(at), look * -Vec3::X, pole(1))));
                         }
@@ -619,19 +809,20 @@ impl Game {
                             let palm = look * v(-x, 0.0, 0.0);
                             set.push((side, b.arm(side, chest, to_world(at), palm, pole(side))));
                         }
-                    } else if let Some(pl) = place(code, sent.act, sent.phase()) {
-                        let rot = look * pl.rot;
+                    } else if let Some(pl) = place(code, Doing::of(sent.act, sent.phase())) {
                         set.push((
                             1,
-                            b.arm(1, chest, to_world(pl.right), rot * -Vec3::X, pole(1)),
+                            b.arm(1, chest, to_world(pl.right), look * pl.right_palm, pole(1)),
                         ));
                         if let Some(l) = pl.left {
-                            let palm = if code == 3 {
-                                rot * Vec3::X
-                            } else {
-                                rot * Vec3::Y
-                            };
-                            set.push((0, b.arm(0, chest, to_world(l), palm, pole(0))));
+                            set.push((
+                                0,
+                                b.arm(0, chest, to_world(l), look * pl.left_palm, pole(0)),
+                            ));
+                        } else if kind == GRAB {
+                            // (the gravity wand at work: the left hand up and open)
+                            let palm = look * v(0.5, 0.2, -1.0).normalize();
+                            set.push((0, b.arm(0, chest, to_world(GRAB_LEFT), palm, pole(0))));
                         }
                     } else if matches!(p.mode, Mode::Ride { .. }) {
                         // riding with nothing in hand: the hands on the thighs
@@ -711,7 +902,7 @@ pub(crate) fn page_holds() -> String {
     let v3 = |p: Vec3| format!("[{}, {}, {}]", f(p.x), f(p.y), f(p.z));
     let rows: Vec<String> = HOLDS
         .iter()
-        .map(|(c, t, _)| {
+        .map(|(c, t)| {
             format!(
                 "{c}: [{}]",
                 t.iter().map(|p| v3(*p)).collect::<Vec<_>>().join(", ")
@@ -877,8 +1068,9 @@ pub(crate) mod tests {
         (seen, zones)
     }
 
-    /// D-104: every hold's hands within the arms' reach, at every pitch the look goes to; the
-    /// right hand on the grip, the left on the forend, within a centimetre.
+    /// D-104, D-106: every hold's hands within the arms' reach (which no longer stretch), at every
+    /// pitch the look goes to and through each working; the right hand on the grip (the bolt's
+    /// knob), the left on the forend (the magazine, the shell), within a centimetre.
     #[test]
     fn the_holds_are_within_reach() {
         let mut g = far(1);
@@ -894,35 +1086,74 @@ pub(crate) mod tests {
             ("sword", Item::Wand(Tool::Sword)),
             ("connector", Item::Wand(Tool::Connect)),
         ];
+        // (each working at points through it, for the guns worked by hand or reloaded)
+        let workings = |name: &str| -> Vec<(u8, f32)> {
+            let qs = [0.1f32, 0.3, 0.45, 0.6, 0.8, 0.95];
+            let of = |act: u8| qs.iter().map(move |&q| (act, q));
+            match name {
+                "pistol" | "pistol sights" => of(RELOAD).collect(),
+                "rifle" | "rifle sights" => of(RELOAD).chain(of(BOLT)).collect(),
+                "shotgun" | "shotgun sights" => of(PUMP).chain(of(LOAD)).collect(),
+                _ => Vec::new(),
+            }
+        };
         let mut worst: f32 = 0.0;
         for (name, item) in items {
             give(&mut g, 0, item);
             let mut row = Vec::new();
+            let mut work_worst: f32 = 0.0;
             for pitch in [-1.4f32, -0.7, 0.0, 0.7, 1.4] {
                 g.players[0].input.pitch = pitch;
                 g.step();
-                let (code, sent) = g.hands_now(0);
-                let pose = g.players[0].stride.pose.clone().unwrap();
                 let kit = g.pkit.as_ref().unwrap();
-                let chest = pose[h::CHEST];
-                let look = aim_turn(g.players[0].input.yaw, sent.pitch());
-                let pl = place(code, sent.act, sent.phase()).unwrap();
-                let right = chest.0 + look * pl.right;
-                let r_off = kit.arms.hand_at(1, pose[h::FOREARM_R]).distance(right);
-                let l_off = pl.left.map_or(0.0, |l| {
-                    kit.arms
-                        .hand_at(0, pose[h::FOREARM_L])
-                        .distance(chest.0 + look * l)
-                });
+                let (code, sent) = g.hands_now(0);
+                let off = |g: &Game, sent: Sent| -> (f32, f32) {
+                    let chest = g.players[0].stride.pose.as_ref().unwrap()[h::CHEST];
+                    let (eye, look) = g.view_of(0, sent).unwrap();
+                    let pl = place(code, Doing::of(sent.act, sent.phase())).unwrap();
+                    let b = &kit.arms;
+                    let arm = |side: usize, at: Vec3, palm: Vec3| {
+                        let pole = chest.1 * v(if side == 0 { 0.6 } else { -0.6 }, -1.0, -0.3);
+                        let [_, f] = b.arm(side, chest, eye + look * at, look * palm, pole);
+                        b.hand_at(side, f).distance(eye + look * at)
+                    };
+                    (
+                        arm(1, pl.right, pl.right_palm),
+                        pl.left.map_or(0.0, |l| arm(0, l, pl.left_palm)),
+                    )
+                };
+                let (r_off, l_off) = off(&g, sent);
                 worst = worst.max(r_off).max(l_off);
                 row.push(format!("{pitch:+.1}: {:.3}/{:.3}", r_off, l_off));
+                for (act, q) in workings(name) {
+                    let s2 = Sent::new(g.players[0].input.pitch, (sent.act & SIGHTS) | act, q);
+                    let (r, l) = off(&g, s2);
+                    if r.max(l) > 0.01 && std::env::var("REACH_WHY").is_ok() {
+                        println!(
+                            "REACH-WHY {name} pitch {pitch:+.1} act {act} q {q}: right {r:.3} left {l:.3}"
+                        );
+                    }
+                    work_worst = work_worst.max(r).max(l);
+                }
             }
+            worst = worst.max(work_worst);
+            row.push(format!("through its workings at most {work_worst:.3}"));
             println!(
                 "REACH {name}: the hands off their places (right/left, m) {}",
                 row.join(", ")
             );
         }
         let kit = g.pkit.as_ref().unwrap();
+        {
+            let chest = g.players[0].stride.pose.as_ref().unwrap()[h::CHEST];
+            g.players[0].input.pitch = 0.0;
+            let (eye, look) = g.view_of(0, Sent::default()).unwrap();
+            let s = [0, 1].map(|i| look.inverse() * (kit.arms.shoulder(i, chest) - eye));
+            println!(
+                "REACH the shoulders from the eye, the view's frame: left {:.3?}, right {:.3?}",
+                s[0], s[1]
+            );
+        }
         println!(
             "REACH the arms reach {:.3} m (left) and {:.3} m (right) from the shoulder to the hand's middle",
             kit.arms.reach(0),
@@ -1142,22 +1373,37 @@ pub(crate) mod tests {
         let line = page_holds();
         assert!(page.contains(&line), "the page's {line}");
         for (name, p) in [
-            ("PISTOL_MAG", PISTOL_MAG),
-            ("RIFLE_MAG", RIFLE_MAG),
-            ("PORT", PORT),
-            ("TUBE", TUBE),
-            ("BELT", BELT),
-            ("RELOAD_TURN", RELOAD_TURN),
-            ("RELOAD_SHIFT", RELOAD_SHIFT),
-            ("LOAD_TURN", LOAD_TURN),
+            ("REST_LEFT", REST_LEFT),
+            ("POUCH", POUCH),
+            ("GRAB_LEFT", GRAB_LEFT),
+            ("CARRY_AT", CARRY_AT),
+            ("FLING", FLING),
         ] {
             let js = format!("{name}: [{}, {}, {}]", p.x, p.y, p.z);
             assert!(page.contains(&js), "the page's {js}");
         }
-        assert!(page.contains(&format!("GRAB_OUT: {GRAB_OUT}")));
+        for (name, p) in [
+            ("PISTOL_RELOAD", PISTOL_RELOAD),
+            ("RIFLE_RELOAD", RIFLE_RELOAD),
+            ("SHOTGUN_PUMP", SHOTGUN_PUMP),
+            ("SHOTGUN_LOAD", SHOTGUN_LOAD),
+        ] {
+            let js = format!(
+                "{name}: [{}]",
+                p.iter()
+                    .map(|x| format!("{x}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+            assert!(page.contains(&js), "the page's {js}");
+        }
         assert!(page.contains(&format!("WAND_GRIP: {WAND_GRIP}")));
+        assert!(page.contains(&format!("WAND_TIP: {WAND_TIP}")));
         assert!(page.contains(&format!("PITCH_MOST: {PITCH_MOST}")));
         assert!(page.contains(&format!("HAND_LEN = {HAND_LEN}")));
+        assert!(page.contains(&format!(
+            "LEAN_REACH = {LEAN_REACH}, LEAN_DROP = {LEAN_DROP}, LEAN_ROLL = {LEAN_ROLL}"
+        )));
     }
 
     /// Each wheel is where the page draws it.

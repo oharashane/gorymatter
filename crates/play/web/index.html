@@ -982,7 +982,7 @@ function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
   const mats = [], lamps = [], flashers = [];
-  let puppet = false, post = null, fire = null, sheet = null, fxBlade = null, fxCol = null, fxBall = null, fxGlow = null;
+  let puppet = false, post = null, fire = null, sheet = null, fxBlade = null, fxCol = null, fxBall = null, fxGlow = null, fxWho = null;
   const glows = [], boards = [], halosOf = [];
   for (const p of o.parts) {
     const albedo = colourOf(p.c);
@@ -1013,7 +1013,7 @@ function addObj(o) {
         for (const m of box.children) m.frustumCulled = false;
         group.add(box);
         glow.userData.base = glow.scale.x; glow.userData.light = S.light;
-        fxBall = p.c.fx; fxGlow = glow;
+        fxBall = p.c.fx; fxGlow = glow; fxWho = p.c.who;
         continue;
       }
     }
@@ -1021,6 +1021,9 @@ function addObj(o) {
     if (p.c && p.c.who != null) puppet = true;
     if (p.c && p.c.who != null && p.c.part === 'head') heads.set(p.c.who, o.id);
     if (p.c && p.c.human && p.k === 'mesh') noteHandMid(p.d[0], p.c.part); // (where its hand's middle is, D-104)
+    // (your arms: the same meshes in your view, posed there each frame, D-106; and in the world
+    // only at a wheel or riding with nothing in hand)
+    if (p.c && p.c.who === you && p.k === 'mesh' && ARM_PARTS.includes(p.c.part)) { ownArmMesh(p.c.part, p.d[0]); ownArmObjs.add(o.id); }
     // your own head never in your eyes, nor your arms beside them (the wand or the pistol is
     // your hand); your trunk and legs there when you look down (D-27)
     if (p.c && p.c.who === you && OWN_HIDDEN.has(p.c.part)) continue;
@@ -1238,7 +1241,7 @@ function addObj(o) {
   if (fire) { flame = new T.Mesh(flameGeom(), emisMats[fire.ch]); flame.frustumCulled = false; flame.visible = false; scene.add(flame); }
   // (a thing that moves and breaks with nothing lit on it may rest, D-102: see `render`)
   const rests = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
-  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, glows, boards, halosOf, rests, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
+  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rests, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
   eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
   landedNew(o); // (a foot that can step in blood, D-97)
@@ -1310,7 +1313,7 @@ function crackGlass(o, hits, n) {
   m.material.opacity = Math.min(0.75, m.userData.clear + 0.08 * n);
   m.material.color.lerp(new T.Color(0xe8f0f4), Math.min(0.5, 0.1 * n));
 }
-const OWN_HIDDEN = new Set(['head', 'chest', 'abdomen', 'pelvis', 'upper_arm_l', 'upper_arm_r', 'forearm_l', 'forearm_r']); // (the chest, abdomen and pelvis too: right under the eye, looking down they showed as slivers)
+const OWN_HIDDEN = new Set(['head', 'chest', 'abdomen', 'pelvis']); // (the chest, abdomen and pelvis too: right under the eye, looking down they showed as slivers)
 // the meshes the welcome sent, built once each and shared
 let meshDefs = [];
 const ZOMBIE_GREEN = [0.25, 0.3, 0.24];
@@ -1505,8 +1508,8 @@ function onSnapshot(buf) {
     const batt = dv.getUint8(o); o += 1;
     // the hands (D-104): the look's pitch, what they do (`ARM3`'s acts, 16 down the sights, 32
     // the sword away) and how far through it
-    const pitch = dv.getInt8(o) / 127 * ARM3.PITCH_MOST, act = dv.getUint8(o + 1), phase = dv.getUint8(o + 2) / 255; o += 3;
-    players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed, rpm, gear, steer, room, batt: batt === 255 ? null : { level: (batt & 127) / 100, filling: batt >= 128 }, pitch, act, phase });
+    const pitch = dv.getInt8(o) / 127 * ARM3.PITCH_MOST, act = dv.getUint8(o + 1), phase = dv.getUint8(o + 2) / 255, lean = dv.getInt8(o + 3) / 127; o += 4;
+    players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed, rpm, gear, steer, room, batt: batt === 255 ? null : { level: (batt & 127) / 100, filling: batt >= 128 }, pitch, act, phase, lean });
   }
   // the sheets of metal that moved (D-32): each one's points in its object's frame, mm
   if (o < dv.byteLength) {
@@ -1695,7 +1698,7 @@ function playersAt() {
     const wandAt = p.wandAt && q.wandAt ? p.wandAt.map((v, i) => q.wandAt[i] + (v - q.wandAt[i]) * k) : p.wandAt;
     // (the hands' look and phase between the two, D-104: the arms are posed between them too)
     let dy = p.yaw - q.yaw; dy -= Math.round(dy / (2 * Math.PI)) * 2 * Math.PI;
-    const aim = { yaw: q.yaw + dy * k, pitch: q.pitch + (p.pitch - q.pitch) * k, phase: q.act === p.act && p.phase >= q.phase ? q.phase + (p.phase - q.phase) * k : p.phase };
+    const aim = { yaw: q.yaw + dy * k, pitch: q.pitch + (p.pitch - q.pitch) * k, phase: q.act === p.act && p.phase >= q.phase ? q.phase + (p.phase - q.phase) * k : p.phase, lean: (q.lean || 0) + ((p.lean || 0) - (q.lean || 0)) * k };
     const laser = p.laser && q.laser ? p.laser.map((v, i) => q.laser[i] + (v - q.laser[i]) * k) : p.laser;
     return Object.assign({}, p, { feet, line, blade, wandAt, aim, laser });
   });
@@ -4241,7 +4244,7 @@ function connect() {
     if (typeof ev.data !== 'string') { onSnapshot(ev.data); return; }
     const m = JSON.parse(ev.data);
     if (m.t === 'welcome') {
-      you = m.you; vehicles = m.vehicles; meshDefs = m.meshes || [];
+      you = m.you; vehicles = m.vehicles; meshDefs = m.meshes || []; noteArmBuild(m.arms);
       deadLights.clear(); for (const i of m.dead_lights || []) deadLights.add(i);
       firesOut.clear(); for (const o of m.fires_out || []) firesOut.add(o);
       for (const id of [...objs.keys()]) removeObj(id);
@@ -5607,11 +5610,23 @@ const SCOPE_GAP = 0.022;
 // Places the gun is brought to and back from as it is worked (D-91), in the camera's frame: the
 // shotgun pumped up in front of you pointing at 10 o'clock, loaded pointing down with its left side
 // and the port under it toward you; the pistol and the rifle turned to show the magazine change.
+// Each thing's hold in the view frame (D-106; x right, y up, -z ahead from your eye), as your view
+// holds it and everyone sees it: code, then the thing's place and YXZ turn from the hip, down the
+// sights, its grip and the left hand's place on it (its own frame), held equal to play's arms.rs
+// `HOLDS` by a test. The pistol where D-65 and D-91 put it; the rifle carried low across you (it
+// fires only down the scope, D-106) and its scope at the eye; the shotgun nearer the middle, so
+// the left hand reaches its forend; the wands as D-95's addition holds them.
+const HOLD3 = { 3: [[0.17, -0.152, -0.38], [0, 0.06, 0], [0, -0.027, -0.46], [0, 0, 0], [0, -0.13, 0.026], [-0.03, -0.135, 0.018]], 13: [[0.06, -0.21, -0.21], [-0.35, 0.35, 0.3], [0, -0.075, -0.22], [0, 0, 0], [0, -0.058, 0.057], [0, -0.02, -0.17]], 14: [[0.07, -0.19, -0.2], [0, 0.06, 0], [0, -0.034, -0.27], [0, 0, 0], [0, -0.058, 0.066], [0, -0.02, -0.22]], 1: [[0.19, -0.13, -0.45], [0.08, 0.06, 0], [0.19, -0.13, -0.45], [0.08, 0.06, 0], [0, 0, -0.08], [0, 0, 0]], 2: [[0.23, -0.27, -0.4], [0.78, 0.15, 0], [0.23, -0.27, -0.4], [0.78, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 4: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 5: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]] };
+// the acts (a record's act, its low four bits; 16 down the sights, 32 the sword away); the places
+// a gun is brought to as it is worked (place and YXZ turn: the magazine changes, the pump at 10
+// o'clock, loading turned down, D-91); where the left hand goes (low and out of the way, the
+// pouch a shell comes from, up and open while the gravity wand works), both hands round a thing
+// carried, the right flung after a thrown sword; where a wand is held and its tip, along it from
+// its butt; the pitch's most as sent (each held equal to arms.rs's by a test)
+const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, PISTOL_RELOAD: [0.1, -0.1, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
 const poseQ = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'YXZ'));
-const SHOTGUN_PUMP = { p: new T.Vector3(0.02, -0.1, -0.36), q: poseQ(0.3, 0.75, 0) };
-const SHOTGUN_LOAD = { p: new T.Vector3(0.16, -0.155, -0.42), q: poseQ(-0.6, 0.75, -0.9) };
-const PISTOL_RELOAD = { p: new T.Vector3(0.12, -0.11, -0.38), q: poseQ(0.25, 0.4, -0.35) };
-const RIFLE_RELOAD = { p: new T.Vector3(0.1, -0.15, -0.36), q: poseQ(0.2, 0.35, -0.45) };
+const pose6 = (a) => ({ p: new T.Vector3(a[0], a[1], a[2]), q: poseQ(a[3], a[4], a[5]) });
+const SHOTGUN_PUMP = pose6(ARM3.SHOTGUN_PUMP), SHOTGUN_LOAD = pose6(ARM3.SHOTGUN_LOAD), PISTOL_RELOAD = pose6(ARM3.PISTOL_RELOAD), RIFLE_RELOAD = pose6(ARM3.RIFLE_RELOAD);
 function blendPose(o, pose, w) { o.position.lerp(pose.p, w); o.quaternion.slerp(pose.q, w); }
 const lerp = (a, b, t) => a + (b - a) * t;
 // The guns by the code the server sends for the one in hand: the model, where it is held from
@@ -5619,10 +5634,11 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // kick (your view thrown up `up` rad, ±15%, and up to `side` aside, `stays` of it kept, the
 // rest easing back at `back` a second; the gun jumping back, up and tipping in the hand), the
 // least time between rounds (ms), a reload's length (ms), the flash, the sound.
+const v3h = (code, i) => new T.Vector3(...HOLD3[code][i]);
 const GUNS = {
-  3: { name: 'the pistol', key: 'pistol', parts: pistolParts, hip: PISTOL_HIP_P, sight: PISTOL_SIGHT_P, reloadPose: PISTOL_RELOAD, magDrop: 0.08, fov: 50, up: 0.05, side: 0.012, stays: 0.3, back: 11, jump: [0.07, 0.012, 0.5], gap: 150, reload: 1500, flash: 5, brass: true, sound: (o, t, k) => soundShot(o, t, k) },
-  13: { name: 'the rifle', key: 'rifle', parts: rifleParts, hip: new T.Vector3(0.15, -0.175, -0.3), reloadPose: RIFLE_RELOAD, sight: new T.Vector3(0, -SCOPE_Y, -0.22), fov: SCOPE_FOV, scope: true, manual: 'bolt', cycle: 700, up: 0.1, side: 0.006, stays: 0.35, back: 8, jump: [0.09, 0.015, 0.35], gap: 250, reload: 2500, flash: 8, sound: (o, t, k) => rifleShotInto(o, t, k) },
-  14: { name: 'the shotgun', key: 'shotgun', parts: shotgunParts, hip: new T.Vector3(0.15, -0.19, -0.28), sight: new T.Vector3(0, -0.034, -0.33), fov: 58, manual: 'pump', cycle: 550, up: 0.16, side: 0.025, stays: 0.35, back: 6, jump: [0.12, 0.02, 0.5], gap: 100, reload: 550, flash: 10, sound: (o, t, k) => shotgunShotInto(o, t, k) },
+  3: { code: 3, name: 'the pistol', key: 'pistol', parts: pistolParts, hip: PISTOL_HIP_P, sight: PISTOL_SIGHT_P, reloadPose: PISTOL_RELOAD, magDrop: 0.08, fov: 50, up: 0.05, side: 0.012, stays: 0.3, back: 11, jump: [0.07, 0.012, 0.5], gap: 150, reload: 1500, flash: 5, brass: true, sound: (o, t, k) => soundShot(o, t, k) },
+  13: { code: 13, name: 'the rifle', key: 'rifle', parts: rifleParts, hip: v3h(13, 0), reloadPose: RIFLE_RELOAD, magDrop: 0.1, sight: v3h(13, 2), fov: SCOPE_FOV, scope: true, manual: 'bolt', cycle: 700, up: 0.1, side: 0.006, stays: 0.35, back: 8, jump: [0.09, 0.015, 0.35], gap: 250, reload: 2500, flash: 8, sound: (o, t, k) => rifleShotInto(o, t, k) },
+  14: { code: 14, name: 'the shotgun', key: 'shotgun', parts: shotgunParts, hip: v3h(14, 0), sight: v3h(14, 2), fov: 58, manual: 'pump', cycle: 550, up: 0.16, side: 0.025, stays: 0.35, back: 6, jump: [0.12, 0.02, 0.5], gap: 100, reload: 550, flash: 10, sound: (o, t, k) => shotgunShotInto(o, t, k) },
 };
 const GUN_BY_NAME = { pistol: 3, rifle: 13, shotgun: 14 };
 // (the last working of the action by hand, a pump or the bolt, and the last shell loaded; how
@@ -5709,8 +5725,8 @@ function drawLasers(G) {
   // (each dot drawn a little toward you, so the surface it lies on does not hide it)
   const dot = (b) => { if (nd < LASER_MOST) { laserB.copy(b).addScaledVector(laserA.copy(camera.position).sub(b).normalize(), 0.05); dp.setXYZ(nd++, laserB.x, laserB.y, laserB.z); } };
   laserMine = null;
-  if (G && G.key === 'rifle') {
-    // where your rifle points now (as the click's aim, D-65), as far as the server last found
+  if (G && G.key === 'rifle' && scopeView.visible) {
+    // (only while its scope is up, D-106: "only a laser when scope active") where your rifle points now (as the click's aim, D-65), as far as the server last found
     const sk = 1 - aimK, y = yaw + kickY + swY * sk, p = clamp(pitch + kickP, -1.45, 1.45) + swP * sk;
     laserDir.set(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p));
     const s = snaps.length ? snaps[snaps.length - 1].players.find((q) => q.id === you) : null;
@@ -5722,7 +5738,7 @@ function drawLasers(G) {
     laserMine = { at: end.toArray(), hit: !!(s && s.laser && s.laserHit), far };
   }
   for (const q of playersAt()) {
-    if (q.id === you || !q.laser || !armed(q) || q.tool !== 13) continue;
+    if (q.id === you || !q.laser || !armed(q) || q.tool !== 13 || !(q.act & 16)) continue;
     const end = new T.Vector3(q.laser[0], q.laser[1], q.laser[2]);
     const held = heldOf.get(q.id);
     if (held && held.code === 13 && held.g.visible) {
@@ -5804,6 +5820,8 @@ function aimAtClick() {
 function trigger() {
   const G = GUNS[myTool], now = performance.now();
   if (!G || now < reloadUntil || now - lastShot < G.gap || (G.manual && now - pumpAt < G.cycle)) return;
+  // (the rifle fires only down its scope, D-106, as the server has it: from the hip a click is nothing)
+  if (G.scope && !aiming) return;
   if (G.manual ? !gunReady : gunMag <= 0) { soundDry(); return; }
   if (G.manual) gunReady = false; else gunMag--;
   lastShot = now; kick = 1;
@@ -5983,16 +6001,19 @@ function wandEvent(e) {
   if ((e.k === 'sword_catch' || e.k === 'sword_take') && mine) swordAway = false;
   if (e.k === 'sword_douse' || e.k === 'sword_drop') { const o = objs.get(e.obj); if (o && o.fxBlade) for (const m of o.fxBlade) m.visible = false; if (e.k === 'sword_drop') burst(sparks, e.at, 20, 3, null, 1, SPARK, 0.4, 6, { size: 0.03 }); }
   const C = wandCol(e.by), cl = C.glow.clone().lerp(WHITE, 0.4), ca = [cl.r, cl.g, cl.b], ch = C.glow.getHex(), lh = C.light.getHex();
+  const tipOf = (fallback) => (mine && wand.visible ? tipW.toArray() : (heldTipAt(e.by, new T.Vector3()) || { toArray: () => fallback }).toArray());
+  // (a tap leaves the gravity wand's tip, D-106: a small ring there as it goes)
+  if (e.k === 'pulse') { const at = tipOf(e.at); ring(at, 0.02, 0.22, 160, ch, 0.8); burst(sparks, at, 5, 1.2, e.dir || null, 0.6, ca, 0.15, 2, { size: 0.02 }); }
   if (e.k === 'pulse_hit') { burst(sparks, e.at, 26, 4, null, 1, ca, 0.3, 2, { size: 0.03 }); ring(e.at, 0.1, 1.2, 220, ch, 0.5); flare(e.at, lh); }
   if (e.k === 'shock') { for (const id of e.objs || []) shocked.set(id, { t: now, end: null }); if (e.who === you) shake = Math.max(shake, 0.25); }
   if (e.k === 'shock_off') for (const id of e.objs || []) { const g = bones.get(id); if (g) g.visible = false; shocked.delete(id); }
   if (e.k === 'smoke') { burst(gore, e.at, 6, 0.7, [0, 1, 0], 0.7, [0.46, 0.46, 0.5], 1.6, -0.7, { size: 0.16, drag: 1.3 }); burst(sparks, e.at, 6, 2.5, null, 1, [0.75, 0.92, 1], 0.2, 2, { size: 0.025 }); }
   if (e.k === 'fried') { for (const id of e.objs || []) shocked.set(id, { t: now, end: now + 450 }); burst(sparks, e.at, 44, 4.5, null, 1, ca, 0.4, 3, { size: 0.035 }); burst(gore, e.at, 26, 1, [0, 1, 0], 0.8, [0.4, 0.4, 0.44], 2.4, -0.6, { size: 0.22, drag: 1.2 }); flare(e.at, lh); }
-  if (e.k === 'fizzle') { const at = mine && wand.visible ? tipW.toArray() : e.at; burst(sparks, at, 18, 1.6, null, 1, ca, 0.35, 4, { size: 0.02 }); burst(gore, at, 5, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.9, -0.5, { size: 0.08, drag: 1.5 }); }
+  if (e.k === 'fizzle') { const at = tipOf(e.at); burst(sparks, at, 18, 1.6, null, 1, ca, 0.35, 4, { size: 0.02 }); burst(gore, at, 5, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.9, -0.5, { size: 0.08, drag: 1.5 }); }
   // the eraser ready: a ring off the tip in its player's colour with its chime, where "ready: let
   // go" was written (D-103)
-  if (e.k === 'erase_ready') ring(mine && wand.visible ? tipW.toArray() : e.at, 0.05, 0.35, 300, cl.getHex(), 0.6);
-  if (e.k === 'erase_ball') ring(mine && wand.visible ? tipW.toArray() : e.at, 0.05, 0.6, 250, ch, 0.7);
+  if (e.k === 'erase_ready') ring(tipOf(e.at), 0.05, 0.35, 300, cl.getHex(), 0.6);
+  if (e.k === 'erase_ball') ring(tipOf(e.at), 0.05, 0.6, 250, ch, 0.7);
   if (e.k === 'erased') { burst(sparks, e.at, 30, 2.5, null, 1, ca, 0.5, -0.5, { size: 0.04 }); ring(e.at, 1.4, 0.05, 260, cl.getHex(), 0.55); }
   if (e.k === 'erase_blast') { ring(e.at, 0.3, e.r || 3, 650, cl.getHex(), 0.55); ring(e.at, 0.2, (e.r || 3) * 0.6, 400, 0xffffff, 0.6); flare(e.at, lh); const d = camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2])); if (d < 20) shake = Math.max(shake, 0.4 * (1 - d / 20)); }
   if (e.k === 'car_back') ring(e.at, 0.2, 3, 500, 0xbfd8ff, 0.35);
@@ -6093,63 +6114,100 @@ function drawOtherBlades(ps) {
   return n;
 }
 window.__otherBlades = () => otherBlades.filter((b) => b.core.visible).map((b) => ({ who: b.who, at: b.core.position.toArray(), tip: b.tip, len: b.core.scale.y, colour: '#' + b.glow.material.color.getHexString() }));
-// ---------------------------------------------------------------- arms (D-104)
+// ---------------------------------------------------------------- arms (D-104, D-106)
 // The owner: "any chance we can add real arms? for the hands, and holding guns, and wands, and
-// other players can see our arms move?". Everyone's body is posed by the server and drawn as
-// posed (D-27): its arms hold what is in hand (play's arms.rs), and a round meets them where they
-// are drawn (D-84). Each thing has a hold: where the right hand's grip is in the aim frame (the
-// chest's middle turned by the look: x right, y up, -z ahead), how the thing is turned there, the
-// grip and the left hand's place on it (`HOLD3`: code, the hip's place and turn, the sights'
-// place and turn, the grip, the left hand; held equal to arms.rs's `HOLDS` by a test). What the
-// hands are doing comes in each player's record (`aim` from `playersAt`), so the thing another
-// holds is drawn where the server put their hands, from the same table and the same sums.
-const HOLD3 = { 3: [[0.12, -0.16, -0.36], [-0.15, 0, 0], [0.05, 0.06, -0.44], [0, 0, 0], [0, -0.08, 0.015], [-0.025, -0.09, 0.005]], 13: [[0.06, -0.1, -0.25], [-0.1, 0, 0], [0.03, 0.035, -0.25], [0, 0, 0], [0, -0.07, 0.06], [0, -0.03, -0.21]], 14: [[0.06, -0.06, -0.2], [-0.1, 0, 0], [0.03, 0.076, -0.2], [0, 0, 0], [0, -0.07, 0.07], [0, -0.03, -0.25]], 1: [[0.14, -0.04, -0.42], [0.05, 0.03, 0], [0.14, -0.04, -0.42], [0.05, 0.03, 0], [0, 0, -0.08], [0, 0, 0]], 2: [[0.17, -0.22, -0.3], [0.78, 0.15, 0], [0.17, -0.22, -0.3], [0.78, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 4: [[0.16, -0.14, -0.36], [0.55, 0.15, 0], [0.16, -0.14, -0.36], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 5: [[0.16, -0.14, -0.36], [0.55, 0.15, 0], [0.16, -0.14, -0.36], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]] };
-// the acts (the record's act, its low four bits; 16 down the sights, 32 the sword away), a
-// magazine's foot on the pistol and the rifle, the shotgun's port and where a shell goes in its
-// tube, the belt the left hand fetches from (the aim frame), the turns and shift for a magazine
-// change and for loading, how far the gravity wand reaches out while it works, where a wand is
-// held from its butt, the pitch's most as sent
-const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, PISTOL_MAG: [0, -0.145, 0.03], RIFLE_MAG: [-0.008, -0.13, -0.14], PORT: [0, -0.05, -0.09], TUBE: [0, -0.035, -0.17], BELT: [-0.12, -0.38, -0.15], RELOAD_TURN: [0.35, 0.35, -0.5], RELOAD_SHIFT: [-0.04, 0.03, 0], LOAD_TURN: [-0.45, 0.55, -0.9], GRAB_OUT: 0.08, WAND_GRIP: 0.08, PITCH_MOST: 1.5 };
+// other players can see our arms move?"; then "the hands in you pov should be the player model
+// that everyone else sees, not a custom model". Everyone's body is posed by the server and drawn
+// as posed (D-27): its arms hold what is in hand (play's arms.rs), and a round meets them where
+// they are drawn (D-84). Each thing has a hold in the view frame (the eye turned by the look), as
+// your own view holds it (`HOLD3`, before the guns), so what you hold is where everyone else sees
+// it; what the hands are doing (the pump, the bolt, a magazine, a shell) moves it and them by the
+// same sums here (`placeHeld`) and on the server. Your own arms are your body's, posed each frame
+// from your eye by the server's own reach (`reachBody`), so they keep up with your view.
 const ss3 = (a, b, x) => smooth(clamp((x - a) / (b - a), 0, 1));
+const bump3 = (x, c) => Math.exp(-(((x - c) / 0.045) ** 2));
 const v3a = (a) => new T.Vector3(a[0], a[1], a[2]);
+const X_AXIS = new T.Vector3(1, 0, 0);
 // the bolt's knob at q of its working (as the rifle's bolt is drawn)
 function knob3(q) {
   const lever = -0.55 + 1.6 * ss3(0, 0.18, q) * (1 - ss3(0.78, 0.95, q)), back = 0.075 + 0.09 * ss3(0.2, 0.45, q) * (1 - ss3(0.5, 0.75, q));
   return new T.Vector3(0.082 * Math.cos(lever), 0.012 + 0.082 * Math.sin(lever), back);
 }
-// `code`'s hold placed for `act` at `q` (arms.rs's `place`): the thing's origin and turn in the aim
-// frame, the right hand's and the left hand's places there, how far its forend is racked
-function placeHeld(code, act, q) {
+// a magazine's foot at rp of its change (in its gun's frame), as the magazine is drawn sliding out
+function magFoot(code, rp) {
+  const out = ss3(0.12, 0.3, rp) * (1 - ss3(0.55, 0.78, rp));
+  if (code === 3) return new T.Vector3(0, -0.08 * out - 0.072, 0).applyAxisAngle(X_AXIS, -0.25).add(new T.Vector3(0, -0.085, 0.015));
+  return new T.Vector3(-0.008, -0.1 * out - 0.118, 0).applyAxisAngle(X_AXIS, 0.15).add(new T.Vector3(0, -0.0275, -0.125));
+}
+// the hand behind a shell at l of its going in (the shotgun's frame), as the shell is drawn
+function shellHand(l) {
+  const a = ss3(0, 0.45, l), b = ss3(0.45, 0.7, l), c = ss3(0.7, 0.97, l);
+  return new T.Vector3(lerp(0.05, 0, a), lerp(lerp(-0.12, -0.052, a), TUBE_Y, b) - 0.016, lerp(lerp(-0.04, -0.115, a), TUBE_BACK - SHELL_STEP / 2, c) + 0.03);
+}
+// what the hands are doing, from a record's act and phase (arms.rs's `Doing::of`)
+function doingOf(act, q) {
+  const d = { aim: (act & 16) ? 1 : 0, reload: 0, pump: 0, bolt: 0, load: 0, loadW: 0 }, k = act & 15;
+  if (k === ARM3.RELOAD) d.reload = q; else if (k === ARM3.PUMP) d.pump = q; else if (k === ARM3.BOLT) d.bolt = q; else if (k === ARM3.LOAD) { d.load = q; d.loadW = 1; }
+  return d;
+}
+// `code`'s hold placed for what the hands are doing (`d`), from `extra` (your sway and kick: a
+// place and a YXZ turn added to the hold's, none for anyone else), in the view frame: the thing's
+// origin and turn, the right hand's place and palm, the left hand's (or none), how far its forend
+// is racked (arms.rs's `place`, the same sums)
+function placeHeld(code, d, extra) {
   const H = HOLD3[code];
   if (!H) return null;
-  const sights = (act & 16) !== 0, kind = act & 15;
-  const at = v3a(sights ? H[2] : H[0]), turn = (sights ? H[3] : H[1]).slice(), grip = v3a(H[4]);
-  const hasLeft = H[5][0] !== 0 || H[5][1] !== 0 || H[5][2] !== 0;
-  let forend = 0, lw = 0, belt = 0, lpt = null;
-  if (kind === ARM3.PUMP) { forend = 0.1 * ss3(0.04, 0.38, q) * (1 - ss3(0.52, 0.85, q)); turn[0] += 0.15 * ss3(0, 0.22, q) * (1 - ss3(0.84, 1, q)); }
-  else if (kind === ARM3.BOLT) turn[2] += 0.4 * Math.max(0, Math.sin(Math.PI * q));
-  else if (kind === ARM3.RELOAD) {
-    const w = ss3(0, 0.15, q) * (1 - ss3(0.85, 1, q));
-    for (let i = 0; i < 3; i++) turn[i] += ARM3.RELOAD_TURN[i] * w;
-    at.addScaledVector(v3a(ARM3.RELOAD_SHIFT), w);
-    lw = ss3(0.05, 0.2, q) * (1 - ss3(0.85, 0.98, q)); belt = ss3(0.35, 0.5, q) * (1 - ss3(0.55, 0.72, q));
-    lpt = v3a(code === 13 ? ARM3.RIFLE_MAG : ARM3.PISTOL_MAG);
-  } else if (kind === ARM3.LOAD) {
-    for (let i = 0; i < 3; i++) turn[i] += ARM3.LOAD_TURN[i];
-    lw = 1; belt = 1 - ss3(0, 0.35, q) + ss3(0.75, 1, q);
-    lpt = v3a(ARM3.PORT).lerp(v3a(ARM3.TUBE), ss3(0.4, 0.7, q));
-  } else if (kind === ARM3.GRAB) at.z -= ARM3.GRAB_OUT;
-  const rot = new T.Quaternion().setFromEuler(new T.Euler(turn[0], turn[1], turn[2], 'YXZ'));
-  const origin = at.clone().sub(grip.clone().applyQuaternion(rot));
-  const right = kind === ARM3.BOLT ? grip.clone().lerp(knob3(q), ss3(0, 0.12, q) * (1 - ss3(0.88, 1, q))).applyQuaternion(rot).add(origin) : at.clone();
-  let left = null;
-  if (hasLeft) {
-    const l = v3a(H[5]);
-    if (kind === ARM3.PUMP) l.z += forend;
-    left = l.applyQuaternion(rot).add(origin);
-    if (lpt && lw > 0) left.lerp(lpt.applyQuaternion(rot).add(origin).lerp(v3a(ARM3.BELT), clamp(belt, 0, 1)), lw);
+  const at = v3a(H[0]).lerp(v3a(H[2]), d.aim), e = [0, 1, 2].map((i) => lerp(H[1][i], H[3][i], d.aim));
+  if (extra) { at.add(extra.p); for (let i = 0; i < 3; i++) e[i] += extra.e[i]; }
+  const o = { position: at, quaternion: poseQ(e[0], e[1], e[2]) };
+  const mags = code === 3 || code === 13;
+  if (mags && d.reload > 0) {
+    const rp = d.reload;
+    blendPose(o, code === 3 ? PISTOL_RELOAD : RIFLE_RELOAD, ss3(0, 0.12, rp) * (1 - ss3(0.86, 1, rp)));
+    o.position.add(new T.Vector3(0, 0.006 * bump3(rp, 0.79), 0).applyQuaternion(o.quaternion));
   }
-  return { at: origin, rot, right, left, forend };
+  let stroke = 0;
+  if (code === 14) {
+    if (d.loadW > 0.001) blendPose(o, SHOTGUN_LOAD, smooth(clamp(d.loadW, 0, 1)));
+    const q = d.pump;
+    if (q > 0 && q < 1.12) {
+      stroke = ss3(0.04, 0.38, q) * (1 - ss3(0.52, 0.85, q));
+      blendPose(o, SHOTGUN_PUMP, ss3(0, 0.22, q) * (1 - ss3(0.84, 1.1, q)));
+      o.quaternion.multiply(new T.Quaternion().setFromAxisAngle(X_AXIS, 0.07 * (bump3(q, 0.38) + 1.4 * bump3(q, 0.85))));
+      o.position.add(new T.Vector3(0, 0, 0.025 * bump3(q, 0.38) - 0.03 * bump3(q, 0.85)).applyQuaternion(o.quaternion));
+    }
+  }
+  const bolt = code === 13 && d.bolt > 0 && d.bolt < 1;
+  if (bolt) {
+    // (brought over and a little forward as it is worked, D-70)
+    const q = d.bolt, w = smooth(Math.min(1, Math.sin(Math.PI * q) * 2.5));
+    o.quaternion = poseQ(e[0] + 0.05 * (bump3(q, 0.45) + bump3(q, 0.75)), e[1] - 0.25 * w, 0.5 * w);
+    o.position.sub(new T.Vector3(0.02 * w, 0.02 * w, 0.05 * w));
+  }
+  const rot = o.quaternion, toView = (p) => p.clone().applyQuaternion(rot).add(o.position);
+  let right = toView(v3a(H[4]));
+  const rightPalm = new T.Vector3(-1, 0, 0).applyQuaternion(rot);
+  if (bolt) {
+    const q = d.bolt, bw = ss3(0, 0.12, q) * (1 - ss3(0.88, 1, q));
+    right = toView(v3a(H[4]).lerp(knob3(q), bw));
+    rightPalm.lerp(new T.Vector3(0, -1, 0).applyQuaternion(rot), bw).normalize();
+  }
+  let left = null;
+  if (H[5][0] !== 0 || H[5][1] !== 0 || H[5][2] !== 0) {
+    const l = v3a(H[5]); l.z += 0.1 * stroke;
+    left = toView(l);
+    // (the pistol in one hand from the hip, the other low, so the rounds up its grip show, D-104)
+    if (code === 3) left.lerp(v3a(ARM3.REST_LEFT), 1 - d.aim);
+    if (mags && d.reload > 0) {
+      const rp = d.reload, lw = ss3(0.04, 0.16, rp) * (1 - ss3(0.82, 0.96, rp)), m = toView(magFoot(code, rp));
+      m.y -= 0.05 * ss3(0.32, 0.42, rp) * (1 - ss3(0.48, 0.58, rp));
+      left.lerp(m, lw);
+    }
+    if (code === 14 && d.loadW > 0.01) left.lerp(d.load > 0 && d.load < 0.97 ? toView(shellHand(d.load)) : v3a(ARM3.POUCH), clamp(d.loadW, 0, 1));
+  }
+  const side = code === 3 && !(d.reload > 0);
+  const leftPalm = new T.Vector3(side ? 1 : 0, side ? 0 : 1, 0).applyQuaternion(rot);
+  return { at: o.position, rot, right, rightPalm, left, leftPalm, forend: 0.1 * stroke };
 }
 // What others hold, drawn in their hands: each gun's model as one mesh (the shotgun's forend the
 // last of its corners, moved as it is racked), a wand's body as one and its tip and line in their
@@ -6204,19 +6262,34 @@ function heldMesh(code, who) {
   return { code, g, body, tip, mat, forend: b.forend ? 0 : null, lit: new T.Color(0.2, 0.2, 0.2), n: 0, col: null };
 }
 const heldOf = new Map(), heldTip = new T.Vector3();
-const hlLook = new T.Quaternion(), hlE = new T.Euler(0, 0, 0, 'YXZ'), hlA = new T.Vector3(), hlB = new T.Vector3(), hlQ = new T.Quaternion();
+const hlLook = new T.Quaternion(), hlE = new T.Euler(0, 0, 0, 'YXZ'), hlA = new T.Vector3(), hlB = new T.Vector3(), hlQ = new T.Quaternion(), hlEye = new T.Vector3();
+// another player's eye as their view has it and the view's turn (arms.rs's `view_of`): on foot
+// over their feet, leaned out as they lean (the eye moved, the view rolled); riding, on the seat
+function viewOf(q, eye, look) {
+  const lean = q.aim.lean || 0;
+  if (q.mode === 4) {
+    if (!poseAt(q.eye, hlA, hlQ)) return false;
+    const e = EYE[(vehicles[q.veh] || {}).model] || EYE.sedan;
+    eye.set(e[0], e[1], e[2]).applyQuaternion(hlQ).add(hlA);
+    look.setFromEuler(hlE.set(q.aim.pitch, q.aim.yaw, 0, 'YXZ'));
+    return true;
+  }
+  if (q.mode !== 0 || Number.isNaN(q.feet[0])) return false;
+  const y = q.aim.yaw;
+  eye.set(q.feet[0] + Math.cos(y) * LEAN_REACH * lean, q.feet[1] + 1.62 - LEAN_DROP * Math.abs(lean), q.feet[2] - Math.sin(y) * LEAN_REACH * lean);
+  look.setFromEuler(hlE.set(q.aim.pitch, y, -LEAN_ROLL * lean, 'YXZ'));
+  return true;
+}
 // each other player's held thing where their drawn hands are (D-104); their beam from its tip
 function drawHeld(ps, now) {
   const seen = new Set();
   for (const q of ps) {
     if (q.id === you || !armed(q) || Number.isNaN(q.feet[0]) || !q.aim) continue;
     const away = (q.act & 32) !== 0, code = q.tool;
-    const chestId = puppetPart(q.id, 'chest'), chest = chestId != null ? objs.get(chestId) : null;
-    if (away || !chest || !chest.group.visible || (!HOLD3[code])) continue;
+    if (away || !HOLD3[code] || !viewOf(q, hlEye, hlLook)) continue;
     let h = heldOf.get(q.id);
     if (!h || h.code !== code) { if (h) dropHeld(q.id); h = heldMesh(code, q.id); heldOf.set(q.id, h); }
     seen.add(q.id);
-    hlLook.setFromEuler(hlE.set(q.aim.pitch, q.aim.yaw, 0, 'YXZ'));
     if (code === 2 && q.blade) {
       // the sword lit: its hilt where the blade is, from the hand along the blade (D-90)
       hlA.set(q.blade[0], q.blade[1], q.blade[2]); hlB.set(q.blade[3], q.blade[4], q.blade[5]);
@@ -6224,9 +6297,9 @@ function drawHeld(ps, now) {
       h.g.position.copy(hlA).addScaledVector(dir, -0.3);
       h.g.quaternion.setFromUnitVectors(tmpV.set(0, 0, -1), dir);
     } else {
-      const pl = placeHeld(code, q.act, q.aim.phase);
+      const pl = placeHeld(code, doingOf(q.act, q.aim.phase));
       if (!pl) continue;
-      h.g.position.copy(pl.at).applyQuaternion(hlLook).add(chest.group.position);
+      h.g.position.copy(pl.at).applyQuaternion(hlLook).add(hlEye);
       h.g.quaternion.copy(hlLook).multiply(pl.rot);
       // (the forend racked back as it is pumped)
       if (h.forend !== null && Math.abs(h.forend - pl.forend) > 1e-4) {
@@ -6307,216 +6380,141 @@ window.__armPoint = (i) => {
   const list = pool.length ? pool : cands;
   return list[(i * 7) % list.length];
 };
-// Your own arms, from the bottom of the view (D-104): sleeves in your colour, bare hands, low
-// poly, one mesh. Each holds the thing in hand where its parts are (the hands' marks on the
-// models, below): the guns' grips, the forends and the handguard, a magazine as it is changed,
-// the bolt's knob, a shell going in; the wands' grips. Two bones each from a shoulder under the
-// view, the elbows down and out, as long as they need to be to get there (to `FP_ARM.stretch`).
-const FP_ARM = { shoulder: [new T.Vector3(-0.21, -0.3, 0.06), new T.Vector3(0.21, -0.3, 0.06)], upper: 0.33, fore: 0.31, stretch: 1.4, pole: [new T.Vector3(-0.8, -1, 0.35), new T.Vector3(0.8, -1, 0.35)] };
-// a hand's frame: x along what it holds, y the back of the hand, z toward the wrist; the wrist
-const WRIST = new T.Vector3(0, 0.028, 0.085);
-// a hand's mark on a thing: its middle at `at` in `g`'s frame, what it holds along `bar`, the back
-// of the hand toward `back` (the wrist then on bar × back's side)
-function handMark(g, at, bar, back) {
-  const o = new T.Object3D(); o.position.set(at[0], at[1], at[2]);
-  const x = v3a(bar).normalize(), y = v3a(back), z = new T.Vector3();
-  y.addScaledVector(x, -y.dot(x)).normalize(); z.crossVectors(x, y);
-  o.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z));
-  g.add(o); return o;
+// Your own arms (D-106, the owner: "the hands in you pov should be the player model that everyone
+// else sees, not a custom model"): your body's upper arms and forearms, the meshes, colours and
+// glow everyone sees on you, drawn only where they hold something (an arm with nothing to hold
+// hangs at your side, out of view). They are posed each frame on the page, by the server's own
+// two-bone reach (`reachBody`) from your body's shoulders, which stand where they do from your eye
+// (the welcome's `arms`), so they keep up with your view: the server's pose comes a snapshot late.
+// Drawn as near things are (`viewModel`): nothing in your hands is cut by the view's near plane.
+let armBuild = null;
+let fpPlaced = null, throwAt = -1e9;
+const fpExtra = { p: new T.Vector3(), e: [0, 0, 0] };
+function noteArmBuild(a) {
+  if (!a) return;
+  const V = (l) => l.map((x) => new T.Vector3(x[0], x[1], x[2]));
+  armBuild = { shoulder: V(a.shoulder), upperJoint: V(a.upper_joint), upperBone: V(a.upper_bone), foreJoint: V(a.fore_joint), foreBone: V(a.fore_bone), grip: V(a.grip), chest: new T.Vector3(...a.chest), chestQ: new T.Quaternion(...a.chest_q) };
 }
-// the marks: each gun's grip (right) and where the left hand holds it, its magazine's foot, the
-// bolt's knob; the wands' grip (the left hands mirrored: what they hold runs the other way)
-{
-  const pg = pistolParts.mag.parent;
-  pistolParts.hands = { r: handMark(pg, [0, 0.012, 0], [0, -1, 0], [1, 0, 0]), l: handMark(pg, [-0.03, -0.002, -0.01], [0, 1, 0], [-1, 0, 0]), mag: handMark(pistolParts.mag, [0, -0.072, 0], [0, 0, -1], [0, -1, 0]) };
-  rifleParts.hands = { r: handMark(rifleParts.g, [0, -0.058, 0.057], [0, -0.955, 0.296], [1, 0, 0]), l: handMark(rifleParts.g, [0, -0.012, -0.3], [0, 0, -1], [0, -1, 0]), mag: handMark(rifleParts.mag, [-0.008, -0.118, 0], [0, 0, -1], [0, -1, 0]), bolt: handMark(rifleParts.lever, [0.082, 0.012, 0], [0, 0, -1], [0, 1, 0]) };
-  shotgunParts.hands = { r: handMark(shotgunParts.g, [0, -0.058, 0.066], [0, -0.939, 0.343], [1, 0, 0]), l: handMark(shotgunParts.pump, [0, -0.012, -0.3], [0, 0, -1], [0, -1, 0]), shell: handMark(shotgunParts.g, [0, 0, 0], [0, 0, -1], [0, -1, 0]) };
-  wandParts.hands = { r: handMark(wandParts.g, [0, 0, -0.085], [0, 0, 1], [1, 0, 0]) };
+// a material drawn as near things are: its depth from its own near plane (0.01 m), squeezed into the
+// front of the depth range, so it is never cut by the view's 0.25 m and is drawn over the world it
+// pokes into, as your view's things are in other games
+function viewModel(mat) {
+  if (mat.userData.viewModel) return mat;
+  const before = mat.onBeforeCompile, key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+  mat.onBeforeCompile = (sh, r) => {
+    if (before) before.call(mat, sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n\tgl_Position.z = (-1.0 + 0.02 * ((20.01 / 19.99) - (0.4 / 19.99) / max(-mvPosition.z, 1e-4) + 1.0)) * gl_Position.w;');
+  };
+  mat.customProgramCacheKey = () => key + '|viewmodel';
+  mat.userData.viewModel = true; mat.needsUpdate = true;
+  return mat;
 }
-// the pieces: boxes and tapered prisms (along +z, 0 to 1), each in a frame of its own
-function boxTris(x0, x1, y0, y1, z0, z1) {
-  const c = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
-  const f = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [3, 6, 2], [3, 7, 6], [0, 4, 7], [0, 7, 3], [1, 2, 6], [1, 6, 5]];
-  const out = [];
-  for (const t of f) for (const i of t) out.push(c[i][0], c[i][1], c[i][2]);
-  return out;
+// every material of `root` drawn as near things are (`skip`: groups left as they are)
+function viewModelAll(root, skip) {
+  (function walk(o) { if (skip && skip.includes(o)) return; if (o.material) for (const m of [].concat(o.material)) viewModel(m); for (const c of o.children) walk(c); })(root);
 }
-function prismTris(r0, r1, z0, z1, n = 6) {
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + Math.PI / n, b = ((i + 1) / n) * Math.PI * 2 + Math.PI / n;
-    const p = (r, t, z) => [r * Math.cos(t), r * Math.sin(t), z];
-    for (const q of [p(r0, a, z0), p(r0, b, z0), p(r1, b, z1), p(r0, a, z0), p(r1, b, z1), p(r1, a, z1)]) out.push(...q);
-  }
-  return out;
+// the turn taking `la` to `wa` and, as near as it goes, `lb` to `wb` (arms.rs's `frame`)
+function armFrame(la, lb, wa, wb) {
+  const a = la.clone().normalize(), b = lb.clone().addScaledVector(a, -lb.dot(a)).normalize();
+  const A = wa.clone().normalize();
+  let B = wb.clone().addScaledVector(A, -wb.dot(A));
+  if (B.lengthSq() < 1e-8) B = Math.abs(A.x) < 0.9 ? new T.Vector3(1, 0, 0).addScaledVector(A, -A.x) : new T.Vector3(0, 1, 0).addScaledVector(A, -A.y);
+  B.normalize();
+  const L = new T.Matrix4().makeBasis(a, b, a.clone().cross(b)), W = new T.Matrix4().makeBasis(A, B, A.clone().cross(B));
+  return new T.Quaternion().setFromRotationMatrix(W.multiply(L.transpose()));
 }
-// a hand, curled round what it holds (or open), in its frame: the palm, four fingers in three
-// pieces each, the thumb on the index's side (at -x: a right hand; the left mirrored)
-function handTris(open) {
-  const out = [];
-  const add = (b) => out.push(...b);
-  add(boxTris(-0.041, 0.041, 0.016, 0.04, -0.012, 0.078));
-  for (let k = 0; k < 4; k++) {
-    const x0 = -0.041 + k * 0.0205, x1 = x0 + 0.0185, sh = k === 0 || k === 3 ? 0.004 : 0;
-    if (open) {
-      add(boxTris(x0, x1, 0.015, 0.036, -0.045 + sh, -0.012));
-      add(boxTris(x0, x1, 0.006, 0.028, -0.072 + sh, -0.045 + sh));
-      add(boxTris(x0, x1, -0.004, 0.018, -0.09 + sh * 2, -0.072 + sh));
-    } else {
-      add(boxTris(x0, x1, 0.012, 0.034, -0.044 + sh, -0.012));
-      add(boxTris(x0, x1, -0.022, 0.024, -0.046 + sh, -0.026 + sh));
-      add(boxTris(x0, x1, -0.032, -0.012, -0.034 + sh, -0.004));
-    }
-  }
-  if (open) { add(boxTris(-0.058, -0.04, 0.0, 0.03, -0.004, 0.05)); add(boxTris(-0.064, -0.046, -0.01, 0.014, -0.04, -0.004)); }
-  else { add(boxTris(-0.058, -0.04, 0.0, 0.03, 0.0, 0.05)); add(boxTris(-0.056, -0.04, -0.032, 0.002, -0.036, 0.01)); }
-  return out;
+const PALM = new T.Vector3(1, 0, 0);
+// side `side`'s arm (0 left, 1 right) from its shoulder (the chest at `cp`, turned `cq`) reaching for
+// `hand`, its palm toward `palm`, its elbow toward `pole` (arms.rs's `Build::arm`, the same sums):
+// the upper arm's and the forearm's middles and turns; out of reach, pointed at it, straight
+function reachBody(side, cp, cq, hand, palm, pole) {
+  const B = armBuild, s = B.shoulder[side].clone().applyQuaternion(cq).add(cp);
+  const a = B.upperBone[side].length(), b = B.foreBone[side].length();
+  const to = hand.clone().sub(s), u = to.lengthSq() > 1e-12 ? to.clone().normalize() : new T.Vector3(0, 0, 1).applyQuaternion(cq);
+  const d = clamp(to.length(), Math.abs(a - b) + 1e-3, a + b - 1e-4);
+  let w = pole.clone().addScaledVector(u, -pole.dot(u));
+  if (w.lengthSq() < 1e-8) w = Math.abs(u.x) < 0.9 ? new T.Vector3(1, 0, 0).addScaledVector(u, -u.x) : new T.Vector3(0, 1, 0).addScaledVector(u, -u.y);
+  w.normalize();
+  const ca = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
+  const e = s.clone().addScaledVector(u, a * ca).addScaledVector(w, a * Math.sqrt(Math.max(0, 1 - ca * ca)));
+  const reached = s.clone().addScaledVector(u, d);
+  const fr = armFrame(B.foreBone[side], PALM, reached.clone().sub(e), palm);
+  const ur = armFrame(B.upperBone[side], PALM, e.clone().sub(s), PALM.clone().applyQuaternion(fr));
+  return [[s.clone().sub(B.upperJoint[side].clone().applyQuaternion(ur)), ur], [e.clone().sub(B.foreJoint[side].clone().applyQuaternion(fr)), fr]];
 }
-const fpArms = (() => {
-  // each piece: its corners in its frame, its colour's name, which frame (per side)
-  const pieces = [];
-  for (let s = 0; s < 2; s++) {
-    const mirror = (a) => { const b = a.slice(); for (let i = 0; i < b.length; i += 3) b[i] = -b[i]; return b; };
-    pieces.push({ s, frame: 'upper', col: 'sleeve', base: prismTris(0.052, 0.046, 0, 1) });
-    pieces.push({ s, frame: 'fore', col: 'sleeve', base: prismTris(0.046, 0.039, 0, 0.8) });
-    pieces.push({ s, frame: 'fore', col: 'cuff', base: prismTris(0.043, 0.043, 0.74, 0.84) });
-    pieces.push({ s, frame: 'fore', col: 'skin', base: prismTris(0.032, 0.029, 0.8, 1.02) });
-    pieces.push({ s, frame: 'grip', col: 'skin', base: s ? handTris(false) : mirror(handTris(false)) });
-    pieces.push({ s, frame: 'open', col: 'skin', base: s ? handTris(true) : mirror(handTris(true)) });
-  }
-  let n = 0;
-  for (const p of pieces) { p.from = n; n += p.base.length / 3; }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3));
-  geo.setAttribute('normal', new T.BufferAttribute(new Float32Array(n * 3), 3));
-  geo.setAttribute('color', new T.BufferAttribute(new Float32Array(n * 3), 3));
-  const mesh = new T.Mesh(geo, glowMaterial(0.2, T.DoubleSide));
-  mesh.frustumCulled = false; mesh.visible = false;
-  camera.add(mesh);
-  return { pieces, geo, mesh, col: null, frames: [{}, {}], hands: [null, null] };
-})();
-const SKIN = new T.Color(0.6, 0.44, 0.34);
-function paintArms() {
-  const c = new T.Color(playerColour(you)), sleeve = c.clone().lerp(new T.Color(0.12, 0.12, 0.14), 0.35), cuff = sleeve.clone().multiplyScalar(0.6);
-  const cols = { sleeve, cuff, skin: SKIN }, a = fpArms.geo.getAttribute('color');
-  for (const p of fpArms.pieces) { const k = cols[p.col]; for (let i = 0; i < p.base.length / 3; i++) a.setXYZ(p.from + i, k.r, k.g, k.b); }
-  a.needsUpdate = true;
+// (your guns and your wand's body drawn as near things are; the blade, its glow and its edge not:
+// the world stands before them as it does)
+for (const G of [pistolParts, rifleParts, shotgunParts]) viewModelAll(G.g);
+viewModelAll(wand, [blade, bladeGlow]);
+// your arms' meshes in your view: your body's own parts' (made when your body's parts come)
+const ARM_PARTS = ['upper_arm_l', 'forearm_l', 'upper_arm_r', 'forearm_r'];
+const fpArm = { parts: {}, lit: new T.Color(0.2, 0.2, 0.2), col: null, blood: '' };
+function ownArmMesh(part, meshId) {
+  if (fpArm.parts[part]) return;
+  const mat = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 });
+  mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor;'); };
+  mat.customProgramCacheKey = () => 'glow-through-vertex-colours';
+  viewModel(mat);
+  const m = new T.Mesh(meshGeom(meshId), mat);
+  m.frustumCulled = false; m.visible = false;
+  const accents = accentsFor(meshId, part);
+  for (const ac of accents) { viewModel(ac.material); ac.frustumCulled = false; m.add(ac); }
+  camera.add(m);
+  fpArm.parts[part] = { m, mat, accents };
 }
-const ZERO_FRAME = new T.Matrix4().makeScale(0, 0, 0);
-// `o`'s place and turn in the camera's frame (it hangs from the camera)
-const relM = new T.Matrix4();
-function inCamera(o, outP, outQ) {
-  relM.identity();
-  for (let x = o; x && x !== camera; x = x.parent) { x.updateMatrix(); relM.premultiply(x.matrix); }
-  relM.decompose(outP, outQ, tmpS3);
-}
-const tmpS3 = new T.Vector3(), fpP = [new T.Vector3(), new T.Vector3()], fpQ = [new T.Quaternion(), new T.Quaternion()];
-const fpE = new T.Vector3(), fpW = new T.Vector3(), fpU = new T.Vector3(), fpV = new T.Vector3(), fpX = new T.Vector3(), fpY = new T.Vector3(), fpZ = new T.Vector3();
-let throwAt = -1e9;
-// a frame from `from` along `to`, `len` long, turned about its length by the pole
-function boneFrame(out, from, to, pole) {
-  fpZ.subVectors(to, from); const len = fpZ.length(); fpZ.divideScalar(len || 1);
-  fpX.crossVectors(pole, fpZ); if (fpX.lengthSq() < 1e-8) fpX.set(1, 0, 0); fpX.normalize();
-  fpY.crossVectors(fpZ, fpX);
-  out.set(fpX.x, fpY.x, fpZ.x * len, from.x, fpX.y, fpY.y, fpZ.y * len, from.y, fpX.z, fpY.z, fpZ.z * len, from.z, 0, 0, 0, 1);
-}
-// side `s`'s arm to a hand at `hp` turned `hq` (camera frame), curled (`grip`) or open
-function reachArm(s, hp, hq, grip) {
-  const F = fpArms.frames[s];
-  const S = FP_ARM.shoulder[s], pole = FP_ARM.pole[s];
-  fpW.copy(WRIST).applyQuaternion(hq).add(hp);
-  fpU.subVectors(fpW, S); let d = fpU.length(); fpU.divideScalar(d || 1);
-  let a = FP_ARM.upper, b = FP_ARM.fore;
-  const k = clamp(d / ((a + b) * 0.995), 1, FP_ARM.stretch); a *= k; b *= k;
-  const dd = clamp(d, Math.abs(a - b) + 1e-3, (a + b) * 0.995);
-  fpV.copy(pole).addScaledVector(fpU, -pole.dot(fpU)).normalize();
-  const ca = clamp((a * a + dd * dd - b * b) / (2 * a * dd), -1, 1);
-  fpE.copy(S).addScaledVector(fpU, a * ca).addScaledVector(fpV, a * Math.sqrt(Math.max(0, 1 - ca * ca)));
-  const reached = S.clone().addScaledVector(fpU, dd);
-  F.upper = F.upper || new T.Matrix4(); F.fore = F.fore || new T.Matrix4(); F.grip = F.grip || new T.Matrix4(); F.open = F.open || new T.Matrix4();
-  boneFrame(F.upper, S, fpE, pole);
-  boneFrame(F.fore, fpE, reached, pole);
-  // (the hand as far as the wrist got)
-  const hand = new T.Matrix4().compose(hp.clone().add(reached.sub(fpW)), hq, tmpS3.set(1, 1, 1));
-  if (grip) { F.grip.copy(hand); F.open.copy(ZERO_FRAME); } else { F.open.copy(hand); F.grip.copy(ZERO_FRAME); }
-}
-// each frame: where each hand is for what you hold and what the hands are doing, then the arms
-const fpHandP = new T.Vector3(), fpHandQ = new T.Quaternion(), restQ = new T.Quaternion(), fpTmpQ = new T.Quaternion();
+// your body's arm objects in the world: drawn only at a wheel or riding with nothing in hand (the
+// server's pose then: on the wheel, D-104, or on the thighs)
+const ownArmObjs = new Set();
+const fpR = new T.Quaternion(), fpE = new T.Euler(0, 0, 0, 'YXZ'), fpCP = new T.Vector3(), fpCQ = new T.Quaternion(), fpPole = new T.Vector3();
+let fpHands = [null, null];
 function updateArms(me, G, scopeK) {
-  const on = !!me && armed(me) && !camOverride && scopeK < 0.6 && !Number.isNaN(me.feet[0]);
-  fpArms.mesh.visible = on;
+  const ready = !!armBuild && ARM_PARTS.every((p) => fpArm.parts[p]);
+  for (const p of ARM_PARTS) if (fpArm.parts[p]) fpArm.parts[p].m.visible = false;
+  fpHands = [null, null];
+  const on = ready && !!me && armed(me) && !camOverride && scopeK < 0.6 && !Number.isNaN(me.feet[0]);
   if (!on) return;
-  const col = playerColour(you);
-  if (fpArms.col !== col) { fpArms.col = col; paintArms(); }
   const now = performance.now();
-  // where a hand rests empty, and how it is turned (the knuckles forward, palms in and down)
-  const rest = (s, x, y, z, out) => { out.set(s ? x : -x, y, z); return restQ.setFromEuler(new T.Euler(-0.9, s ? -0.25 : 0.25, s ? 0.5 : -0.5, 'YXZ')); };
+  // what each hand holds, in the view's frame: [place, palm]
   const hands = [null, null];
-  if (G) {
-    const P = G.parts.hands;
-    // the right on the grip (the bolt's knob while it is worked, D-70)
-    const boltOn = G.parts.bolt && (now - pumpAt) / G.cycle > 0 && (now - pumpAt) / G.cycle < 1 || window.__animQ != null && G.parts.bolt;
-    const bq = window.__animQ ?? (now - pumpAt) / G.cycle, bw = boltOn ? ss3(0, 0.12, bq) * (1 - ss3(0.88, 1, bq)) : 0;
-    inCamera(P.r, fpP[1], fpQ[1]);
-    if (bw > 0) { const kp = new T.Vector3(), kq = new T.Quaternion(); inCamera(P.bolt, kp, kq); fpP[1].lerp(kp, bw); fpQ[1].slerp(kq, bw); }
-    hands[1] = [fpP[1].clone(), fpQ[1].clone(), true];
-    // the left on the forend or the handguard, under the pistol's grip; a magazine as it is
-    // changed (the hand at its foot while it is out, and back); a shell going in
-    inCamera(P.l, fpP[0], fpQ[0]);
-    // (the pistol in one hand from the hip, the other low, so the rounds up its grip show, D-91;
-    // both down the sights)
-    if (G.key === 'pistol' && aimK < 0.999) { const lq = rest(0, 0.2, -0.36, -0.34, fpHandP); fpP[0].lerp(fpHandP, 1 - aimK); fpQ[0].slerp(lq, 1 - aimK); }
-    const rp = window.__reloadQ ?? (now < reloadUntil ? 1 - (reloadUntil - now) / reloadFor : 0);
-    if (P.mag && rp > 0) {
-      const w = ss3(0.04, 0.16, rp) * (1 - ss3(0.82, 0.96, rp)), mp = new T.Vector3(), mq = new T.Quaternion();
-      inCamera(P.mag, mp, mq);
-      // (between taking the old one out and bringing the new one, a dip out of the way)
-      mp.y -= 0.05 * ss3(0.32, 0.42, rp) * (1 - ss3(0.48, 0.58, rp));
-      fpP[0].lerp(mp, w); fpQ[0].slerp(mq, w);
-    }
-    if (P.shell && loadW > 0.01) {
-      const l = window.__loadQ ?? (now - loadAt) / LOAD_MS, sp = new T.Vector3(), sq = new T.Quaternion();
-      inCamera(P.shell, sp, sq);
-      if (l > 0 && l < 0.97) {
-        // (the hand behind the shell, pushing it up into the port and forward)
-        sp.set(shellAt.x, shellAt.y - 0.016, shellAt.z + 0.03).applyQuaternion(G.parts.g.quaternion).add(G.parts.g.position);
-      } else sp.set(-0.12, -0.42, -0.3);
-      fpP[0].lerp(sp, clamp(loadW, 0, 1)); fpQ[0].slerp(sq, clamp(loadW, 0, 1));
-    }
-    hands[0] = [fpP[0].clone(), fpQ[0].clone(), true];
+  if (G && fpPlaced) {
+    hands[1] = [fpPlaced.right, fpPlaced.rightPalm];
+    if (fpPlaced.left) hands[0] = [fpPlaced.left, fpPlaced.leftPalm];
   } else if (wand.visible) {
-    inCamera(wandParts.hands.r, fpP[1], fpQ[1]);
-    hands[1] = [fpP[1].clone(), fpQ[1].clone(), true];
-    // (the gravity wand at work: the left hand up, open, toward what it holds)
-    const working = myTool === 1 && (grabbing || (me.wandWhat & 3) || eraseNow() > 0);
-    const q = rest(0, 0.2, working ? -0.17 : -0.36, working ? -0.42 : -0.34, fpP[0]);
-    hands[0] = [fpP[0].clone(), working ? fpTmpQ.setFromEuler(new T.Euler(0.1, 0.5, -1.2, 'YXZ')).clone() : q.clone(), false];
+    // (the wand's grip, wherever its swing, twirl or hold has it)
+    hands[1] = [new T.Vector3(0, 0, -ARM3.WAND_GRIP).applyQuaternion(wand.quaternion).add(wand.position), new T.Vector3(-1, 0, 0).applyQuaternion(wand.quaternion)];
+    // (the gravity wand at work: the left hand up and open)
+    if (myTool === 1 && (grabbing || (me.wandWhat & 3) || eraseNow() > 0)) hands[0] = [v3a(ARM3.GRAB_LEFT), new T.Vector3(0.5, 0.2, -1).normalize()];
   } else {
-    // empty hands: low at the bottom of the view, or out round a thing held; the sword just
-    // thrown, the right flung out after it
-    const holding = me.held !== 0xffff;
-    for (const s of [0, 1]) {
-      fpP[s].set(s ? 1 : -1, 0, 0).multiplyScalar(holding ? 0.13 : 0.19).add(tmpV.set(0, holding ? -0.17 : -0.24, holding ? -0.42 : -0.38));
-      const e = holding ? [-0.2, s ? 0.9 : -0.9, s ? 1.3 : -1.3] : [0.25, s ? -0.2 : 0.2, s ? -0.7 : 0.7];
-      hands[s] = [fpP[s].clone(), fpTmpQ.setFromEuler(new T.Euler(e[0], e[1], e[2], 'YXZ')).clone(), false];
-    }
+    // (both round a thing the hands hold; the sword just thrown, the right flung after it)
+    if (me.held !== 0xffff) for (const s of [0, 1]) hands[s] = [new T.Vector3(s ? ARM3.CARRY_AT[0] : -ARM3.CARRY_AT[0], ARM3.CARRY_AT[1], ARM3.CARRY_AT[2]), new T.Vector3(s ? -1 : 1, 0, 0)];
     const tf = (now - throwAt) / 350;
-    if (myTool === 2 && tf > 0 && tf < 1) hands[1][0].lerp(new T.Vector3(0.12, -0.08, -0.6), Math.sin(Math.PI * tf));
-  }
-  for (const s of [0, 1]) reachArm(s, hands[s][0], hands[s][1], hands[s][2]);
-  fpArms.hands = hands;
-  // write the corners
-  const a = fpArms.geo.getAttribute('position'), arr = a.array;
-  for (const p of fpArms.pieces) {
-    const e = fpArms.frames[p.s][p.frame].elements, b = p.base;
-    for (let i = 0, j = p.from * 3; i < b.length; i += 3, j += 3) {
-      const x = b[i], y = b[i + 1], z = b[i + 2];
-      arr[j] = e[0] * x + e[4] * y + e[8] * z + e[12];
-      arr[j + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
-      arr[j + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    if (myTool === 2 && tf > 0 && tf < 1) {
+      const rest = placeHeld(2, doingOf(0, 0)).right;
+      hands[1] = [rest.lerp(v3a(ARM3.FLING), Math.sin(Math.PI * tf)), new T.Vector3(-1, 0, 0)];
     }
   }
-  a.needsUpdate = true;
+  if (!hands[0] && !hands[1]) return;
+  // your chest where it stands from your eye, in your view's frame (the view pitched and rolled)
+  const lr = clamp(lean, -(me.room ? me.room[0] : 1), me.room ? me.room[1] : 1);
+  fpR.setFromEuler(fpE.set(clamp(pitch + kickP, -1.45, 1.45), 0, me.mode === 0 ? -LEAN_ROLL * lr : 0, 'YXZ')).invert();
+  fpCP.copy(armBuild.chest).applyQuaternion(fpR); fpCQ.copy(fpR).multiply(armBuild.chestQ);
+  // (lit as your body is, by the light where you are)
+  if (frameN % 3 === 0) { lightAt(camera.position.x, camera.position.y - 0.3, camera.position.z, fpArm.lit).multiplyScalar(0.3); fpArm.lit.r = Math.min(fpArm.lit.r, 0.8); fpArm.lit.g = Math.min(fpArm.lit.g, 0.8); fpArm.lit.b = Math.min(fpArm.lit.b, 0.8); }
+  const col = playerColour(you), blood = [...(bloodOn.get(you) || [])].join(',');
+  for (const s of [0, 1]) {
+    if (!hands[s]) continue;
+    fpPole.set(s === 0 ? 0.6 : -0.6, -1, -0.3).applyQuaternion(fpCQ);
+    const [[uc, uq], [fc, fq]] = reachBody(s, fpCP, fpCQ, hands[s][0], hands[s][1], fpPole);
+    const up = fpArm.parts[s ? 'upper_arm_r' : 'upper_arm_l'], fo = fpArm.parts[s ? 'forearm_r' : 'forearm_l'];
+    up.m.position.copy(uc); up.m.quaternion.copy(uq); fo.m.position.copy(fc); fo.m.quaternion.copy(fq);
+    for (const P of [up, fo]) { P.m.visible = true; P.mat.emissive.copy(fpArm.lit); }
+    fpHands[s] = { want: hands[s][0].clone(), drawn: armBuild.grip[s].clone().applyQuaternion(fq).add(fc) };
+  }
+  // (your colour and your blood as your body wears them, D-78, D-88)
+  if (fpArm.col !== col || fpArm.blood !== blood) {
+    fpArm.col = col; fpArm.blood = blood;
+    for (const p of ARM_PARTS) { const P = fpArm.parts[p]; paintPart({ mat: P.mat, who: you, name: p, accents: P.accents, blood: !!bloodOn.get(you)?.has(p) }); }
+  }
 }
 // (the tests: what posing your arms and placing the others' held things costs, as each frame
 // does: microseconds a time, over `n`)
@@ -6529,8 +6527,26 @@ window.__armsCost = (n = 2000) => {
   for (let i = 0; i < n; i++) drawHeld(ps, t0);
   return { own: +own.toFixed(2), others: +((performance.now() - t0) / n * 1000).toFixed(2), held: [...heldOf.values()].filter((h) => h.g.visible).length };
 };
-// (the tests: where your hands are in the camera's frame, each held or open)
-window.__arms = () => ({ shown: fpArms.mesh.visible, hands: fpArms.hands.map((h) => h && { at: h[0].toArray().map((v) => +v.toFixed(3)), held: h[2] }) });
+// (the tests: where each of your hands is wanted and where its middle is drawn, in your view's
+// frame, and how far apart; your gravity wand's tip; the pulses as they first show, each against
+// the tip it left from as drawn then)
+window.__arms = () => ({ shown: ARM_PARTS.filter((p) => fpArm.parts[p] && fpArm.parts[p].m.visible), glow: ARM_PARTS.map((p) => fpArm.parts[p] && fpArm.parts[p].accents.map((a) => [a.visible, '#' + a.material.color.getHexString(), a.geometry.getAttribute('position').count])), hands: fpHands.map((h) => h && { want: h.want.toArray().map((v) => +v.toFixed(4)), drawn: h.drawn.toArray().map((v) => +v.toFixed(4)), off: +h.want.distanceTo(h.drawn).toFixed(4) }) });
+window.__tipNow = () => { camera.updateMatrixWorld(); return tipM.getWorldPosition(new T.Vector3()).toArray(); };
+let pulseWatch = null;
+window.__pulsesWatch = (on) => {
+  if (!on) { const seen = pulseWatch ? pulseWatch.seen : []; pulseWatch = null; return seen; }
+  pulseWatch = { known: new Set([...objs.keys()].filter((id) => objs.get(id).fxBall === 'pulse')), seen: [] };
+  return true;
+};
+function watchPulses() {
+  if (!pulseWatch) return;
+  for (const [id, o] of objs) {
+    if (o.fxBall !== 'pulse' || pulseWatch.known.has(id) || !o.group.visible) continue;
+    pulseWatch.known.add(id);
+    const tip = o.fxWho === you ? tipW.clone() : heldTipAt(o.fxWho, new T.Vector3());
+    pulseWatch.seen.push({ id, who: o.fxWho, at: o.group.position.toArray(), tip: tip ? tip.toArray() : null, off: tip ? +tip.distanceTo(o.group.position).toFixed(4) : null });
+  }
+}
 const beamGeo = new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]);
 const beamLine = new T.Line(beamGeo, new T.LineBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.25, blending: T.AdditiveBlending, depthWrite: false }));
 beamLine.frustumCulled = false; beamLine.visible = false;
@@ -6588,11 +6604,8 @@ let bladeExt = 0, tapUntil = 0, wasLit = false, bladeSpeed = 0, swishAt = 0;
 // each wand held its own way (D-95's addition, the owner: "the grav wand should be held higher and
 // more pointed outward, where as the sword should be lower and a little more pointed upward"):
 // where it rests and how it is turned; the sword's lit hand lower too (swing.rs's `HAND`)
-const WAND_REST = {
-  2: [new T.Vector3(0.23, -0.27, -0.4), new T.Quaternion().setFromEuler(new T.Euler(0.78, 0.15, 0))],
-  1: [new T.Vector3(0.19, -0.13, -0.45), new T.Quaternion().setFromEuler(new T.Euler(0.08, 0.06, 0))],
-  0: [new T.Vector3(0.22, -0.2, -0.42), new T.Quaternion().setFromEuler(new T.Euler(0.55, 0.15, 0))],
-};
+// (their holds, `HOLD3`, D-106: where everyone else sees them)
+const WAND_REST = Object.fromEntries([[2, 2], [1, 1], [0, 4]].map(([k, c]) => [k, [v3a(HOLD3[c][0]), poseQ(...HOLD3[c][1])]]));
 const WAND_LIT_P = new T.Vector3(0.25, -0.31, -0.3);
 // lit, the blade points at what you look at within reach (the ground too), else at the spot
 // 1 m ahead, eased, as the server points it
@@ -7072,6 +7085,7 @@ function render(dt) {
     if (Math.random() < 0.2) soundSpark();
   }
   const G = armed(me) ? GUNS[me.tool] : null, gunUp = !!G;
+  if (!G) fpPlaced = null;
   for (const k in GUNS) GUNS[k].parts.g.visible = GUNS[k] === G;
   // (the bolt worked or the magazine changed, the eye leaves the scope a moment: you see the
   // rifle work, D-70, D-91)
@@ -7083,17 +7097,19 @@ function render(dt) {
   if (G) {
     const gun = G.parts.g, sk = 1 - aimK, now = performance.now();
     gun.visible = scopeK < 0.6;
-    gun.position.lerpVectors(G.hip, G.sight, aimK);
-    gun.position.x -= Math.sin(swY) * 0.22 * sk;
-    gun.position.y += Math.sin(swP) * 0.22 * sk;
-    // (a sharp jump back and up, easing down)
+    // (where it is held and what the hands are doing with it, by your page's own clocks, D-106:
+    // the same place and the same sums as everyone draws it in your hands, `placeHeld`, with your
+    // sway and the kick's sharp jump back and up on top)
     const kk = kick * kick;
-    gun.position.z += G.jump[0] * kk;
-    gun.position.y += G.jump[1] * kk;
-    gun.rotation.set(swP * sk + (G.jump[2] - 0.2 * aimK) * kk, swY * sk + 0.06 * sk, 0, 'YXZ');
+    const rp0 = window.__reloadQ ?? (now < reloadUntil ? 1 - (reloadUntil - now) / reloadFor : reloadPending && now < reloadUntil + 1000 ? 1 : 0);
+    const wq = window.__animQ ?? (now - pumpAt) / G.cycle, lq = window.__loadQ ?? (now - loadAt) / LOAD_MS;
+    if (G.parts.pump) loadW += ((window.__loadQ != null || (lq > 0 && lq < 1.15) ? 1 : 0) - loadW) * (1 - Math.exp(-9 * dt));
+    fpExtra.p.set(-Math.sin(swY) * 0.22 * sk, Math.sin(swP) * 0.22 * sk + G.jump[1] * kk, G.jump[0] * kk);
+    fpExtra.e[0] = swP * sk + (G.jump[2] - 0.2 * aimK) * kk; fpExtra.e[1] = swY * sk; fpExtra.e[2] = 0;
+    fpPlaced = placeHeld(G.code, { aim: aimK, reload: G.parts.mag ? rp0 : 0, pump: G.parts.pump ? wq : 0, bolt: G.parts.bolt ? wq : 0, load: G.parts.pump ? lq : 0, loadW: G.parts.pump ? loadW : 0 }, fpExtra);
+    gun.position.copy(fpPlaced.at); gun.quaternion.copy(fpPlaced.rot);
     if (G.parts.slide) G.parts.slide.position.z = 0.032 * Math.min(1, kick * 1.6);
     const ss = (a, b, x) => smooth(clamp((x - a) / (b - a), 0, 1));
-    const bump = (x, c) => Math.exp(-(((x - c) / 0.045) ** 2));
     // what the gun shows (D-91): the rounds in its magazine or tube and the one chambered, as
     // the server last said, moved on with what the hands are doing before it says so again
     let shown = gunMag, chambered = !!G.manual && gunReady, shift = 0, hand = null;
@@ -7102,8 +7118,6 @@ function render(dt) {
     // (held full until the server says so, a second at most: a change it never answered is forgotten)
     const rp = window.__reloadQ ?? (now < reloadUntil ? 1 - (reloadUntil - now) / reloadFor : reloadPending && now < reloadUntil + 1000 ? 1 : 0);
     if (G.parts.mag && rp > 0) {
-      if (G.reloadPose) blendPose(gun, G.reloadPose, ss(0, 0.12, rp) * (1 - ss(0.86, 1, rp)));
-      gun.translateY(0.006 * bump(rp, 0.79));
       const drop = (G.magDrop || 0.15) * ss(0.12, 0.3, rp) * (1 - ss(0.55, 0.78, rp));
       if (G.parts.magAt) G.parts.mag.position.copy(G.parts.magAt); else G.parts.mag.position.set(0, 0, 0);
       G.parts.mag.translateY(-drop);
@@ -7125,14 +7139,7 @@ function render(dt) {
       // (loading, D-91: "full reload should be pointing down more and see more of the shell
       // insertion": the muzzle down, rolled so its left side and the port under it face you,
       // a shell pushed up into the port and forward into the tube)
-      const l = window.__loadQ ?? (now - loadAt) / LOAD_MS;
-      loadW += ((window.__loadQ != null || (l > 0 && l < 1.15) ? 1 : 0) - loadW) * (1 - Math.exp(-9 * dt));
-      if (loadW > 0.001) blendPose(gun, SHOTGUN_LOAD, smooth(clamp(loadW, 0, 1)));
-      if (on) {
-        blendPose(gun, SHOTGUN_PUMP, ss(0, 0.22, q) * (1 - ss(0.84, 1.1, q)));
-        gun.rotateX(0.07 * (bump(q, 0.38) + 1.4 * bump(q, 0.85)));
-        gun.translateZ(0.025 * bump(q, 0.38) - 0.03 * bump(q, 0.85));
-      }
+      const l = lq;
       if (on && pumpFeeds && !gunReady && gunMag > 0) {
         // the rear shell out of the tube onto the carrier, the rest after it; up into the chamber
         const u = ss(0.3, 0.4, q);
@@ -7155,8 +7162,6 @@ function render(dt) {
       const q = window.__animQ ?? (now - pumpAt) / G.cycle, on = q > 0 && q < 1;
       G.parts.lever.rotation.z = on ? -0.55 + 1.6 * ss(0, 0.18, q) * (1 - ss(0.78, 0.95, q)) : -0.55;
       G.parts.bolt.position.z = 0.075 + (on ? 0.09 * ss(0.2, 0.45, q) * (1 - ss(0.5, 0.75, q)) : 0);
-      // (brought forward and over: the camera sees nothing nearer than 0.25 m, the bolt's place)
-      if (on) { const w = smooth(Math.min(1, Math.sin(Math.PI * q) * 2.5)); gun.rotation.z = 0.5 * w; gun.rotation.y -= 0.25 * w; gun.position.x -= 0.02 * w; gun.position.y -= 0.02 * w; gun.position.z -= 0.2 * w; gun.rotation.x += 0.05 * (bump(q, 0.45) + bump(q, 0.75)); }
       // (run home, it takes the magazine's top round into the chamber)
       if (on && pumpFeeds && !gunReady && gunMag > 0 && q >= 0.6) { shown = gunMag - 1; chambered = q >= 0.75; }
     }
@@ -7210,7 +7215,12 @@ function render(dt) {
     }
   } else showErase(eraseGlow(you), tipW, 0, fxNow);
   const armsT0 = performance.now();
+  // (your arms in the world only at a wheel or riding with nothing in hand, D-106; in your hands
+  // they are posed in your view)
+  const worldArms = !!me && (me.mode === 1 || (me.mode === 4 && !GUNS[me.tool] && !HOLD3[me.tool]));
+  for (const id of ownArmObjs) { const o = objs.get(id); if (o && !worldArms) o.group.visible = false; }
   drawHeld(ps, fxNow); // (what the others hold, in their hands, D-104)
+  watchPulses();
   const armsT1 = performance.now();
   drawWandFx(me, fxNow);
   const armsT2 = performance.now();
@@ -7428,6 +7438,8 @@ window.__play.dashAngle = dialAngle;
 // (for checks, D-103: what E would act on, glowing; a car's handle glowing for a picture)
 window.__play.eGlow = () => ({ kind: eShown, at: [eHalo, eSquare, eFrame].find((m) => m.visible)?.position.toArray() || null });
 window.__play.shop = () => shopAt;
+// (the tests: the gun in hand, as `guns` told before D-103 took the name)
+window.__play.gunState = () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, carried, aimK });
 window.__play.guns = () => [...eThings].filter(([, t]) => t.gun).map(([id, t]) => { const o = objs.get(id); return o ? [t.gun, o.group.position.toArray()] : null; }).filter(Boolean);
 window.__play.eTime = (n) => { const ps = playersAt(), me = ps.find((q) => q.id === you), t0 = performance.now(); for (let i = 0; i < n; i++) eTarget(me, ps); return (performance.now() - t0) / n; };
 window.__play.eForce = (i, side) => { eForce = i == null ? null : { kind: 'handle', v: vehicles[i], side: side || 1 }; };
