@@ -112,8 +112,10 @@ pub(crate) enum K {
     LimbTakes,
     // (D-89)
     SmartShare,
+    // (D-101)
+    PaneBlows,
 }
-pub(crate) const COUNT: usize = 53;
+pub(crate) const COUNT: usize = 54;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -309,6 +311,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::SmartShare, "smart_share", "Horde", "smart zombies: their share", "", Num, (0.25, 0.0, 1.0, 0.05),
         "The share of zombies born smart: they find a way round what stands between them and you, learn from falls they see, and push at what blocks them to find what gives. The rest walk straight at you. Drawn as each is made or rises.",
         "D-89", New),
+    // (D-101)
+    row(K::PaneBlows, "pane_blows", "Horde", "a car window breaks after", "blows", Int, (windows::PANE_BLOWS as f32, 1.0, 30.0, 1.0),
+        "A zombie at a closed car with someone in it beats on a window: each blow cracks it more, and this many break it. The cyber truck's never break.",
+        "D-101", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

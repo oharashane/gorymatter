@@ -40,6 +40,7 @@ mod stuck;
 mod swing;
 mod throw;
 mod wand;
+mod windows;
 mod wounds;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -1044,6 +1045,8 @@ struct Game {
     corpses: Vec<h::Body>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
     gore: gore::Gore,
+    /// Zombies at car windows, and the blows each window has taken (D-101).
+    windows: windows::Windows,
     /// The tyres' press on flesh this tick, and the world's listener scaling a vehicle
     /// against flesh (D-93).
     tyres: roadkill::Tyres,
@@ -1733,6 +1736,7 @@ impl Game {
             pieces: Vec::new(),
             corpses: Vec::new(),
             gore: gore::Gore::default(),
+            windows: windows::Windows::default(),
             tyres: roadkill::Tyres::default(),
             flesh_contacts,
             events: Vec::new(),
@@ -2833,13 +2837,15 @@ impl Game {
         if self.kits.is_empty() {
             return;
         }
+        // (those at a closed car someone sits in go to a window of it and bang on it, D-101)
+        let at_windows = self.window_wants(aggro);
         // (the smart ones think first: falls watched, routes planned, probes tended, D-89)
         self.smart_tick(&targets, aggro);
         let tune = self.smart_tune;
         let heads: Vec<f32> = self.kits.iter().map(|k| k.head_up).collect();
         let ground = [self.ground];
         let mut voices: Vec<(&str, Vec3)> = Vec::new();
-        for z in self.zombies.iter_mut() {
+        for (zi, z) in self.zombies.iter_mut().enumerate() {
             let state = State::read(&self.world, &z.body);
             if z.settle > 0 {
                 z.settle -= 1;
@@ -2900,7 +2906,15 @@ impl Game {
             let away = z.brain.as_ref().and_then(|b| {
                 refuge.map(|r| refuge::Refuge::turned(b.wish, r.away(at), refuge::LEAVE_TURN * DT))
             });
-            if let Some(br) = z.brain.as_mut().filter(|b| b.want != Gait::Crawl) {
+            let window = at_windows.get(zi).copied().flatten();
+            if let (Some(br), Some((way, gait))) = (
+                z.brain.as_mut().filter(|b| b.want != Gait::Crawl),
+                window.filter(|_| !inside && !leaving),
+            ) {
+                // at a car's window (D-101): turned at a smart one's pace (D-89)
+                br.wish = smart::turned(br.wish, way, smart::TURN * DT);
+                br.ask(gait);
+            } else if let Some(br) = z.brain.as_mut().filter(|b| b.want != Gait::Crawl) {
                 match near {
                     Some(d)
                         if d.length() < reach
@@ -3950,6 +3964,9 @@ impl Game {
         }
         // (a zombie holding someone goes in with its mouth, D-88)
         self.lean_in();
+        // (and one at a car's window beats on it, D-101)
+        self.window_demo();
+        self.bang();
     }
 
     /// Bitten: the capsule goes, your body drops where you stood as a limp ragdoll, the wand
@@ -4223,7 +4240,14 @@ impl Game {
             } else if headlight {
                 json!({"lamp": "head", "veh": slot})
             } else if t.body.is_some_and(|b| glass.contains(&b)) {
-                json!({"p": t.colour, "glass": true})
+                // (a sedan's side windows tinted, as they were drawn before they were glass,
+                // so its cabin reads, D-101)
+                let side = built.panels.iter().any(|p| {
+                    Some(p.body) == t.body
+                        && matches!(model, "sedan" | "police")
+                        && p.id.starts_with("windscreen_")
+                });
+                json!({"p": t.colour, "glass": if side { json!("tinted") } else { json!(true) }})
             } else if t.body.is_some_and(|b| white.contains(&b)) {
                 json!({"s": "copwhite"})
             } else if let (Some(h), true) = (&own, t.body.is_some_and(|b| painted.contains(&b))) {
@@ -7285,7 +7309,8 @@ impl Game {
         let side = if self.vehs[slot].model == "motorbike" {
             1.0
         } else {
-            1.6
+            // (out on the other side when zombies are at your window, D-101)
+            self.exit_side(slot, 1.6)
         };
         let beside = pose(&self.world, self.vehs[slot].built.chassis)
             .map(|(p, r)| p + r * Vec3::new(side, 0.0, 0.0))
@@ -8162,8 +8187,8 @@ fn tune(file: &mut VehicleFile) {
     file.wheels.suspension[1] += 0.05;
 }
 
-/// What a vehicle is drawn with that its physics does not have: a sedan's side windows and the
-/// faces of its nose and tail, and the lamps (lit while it is driven). Each piece rides on the
+/// What a vehicle is drawn with that its physics does not have: the faces of its nose and tail,
+/// and the lamps (lit while it is driven). Each piece rides on the
 /// body it belongs to, `part` ("chassis" or a panel's id, whose centre is `centre` against the
 /// chassis's); positions here are against the chassis's centre, as in the vehicle files.
 fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
@@ -8216,28 +8241,8 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
     }
     let model = if model == "police" { "sedan" } else { model };
     match (model, part) {
-        // (D-25: the side windows go with the door and the side behind it; the tail lamps
-        // with the tail; the headlights are panels of their own)
-        ("sedan", "side_l") => vec![boxed(
-            [0.77, 0.548, -0.505],
-            [0.02, 0.5, 1.16],
-            json!({"p": 9, "glass": "tinted"}),
-        )],
-        ("sedan", "side_r") => vec![boxed(
-            [-0.77, 0.548, -0.505],
-            [0.02, 0.5, 1.16],
-            json!({"p": 9, "glass": "tinted"}),
-        )],
-        ("sedan", "door_l") => vec![boxed(
-            [0.77, 0.548, 0.405],
-            [0.02, 0.5, 0.66],
-            json!({"p": 9, "glass": "tinted"}),
-        )],
-        ("sedan", "door_r") => vec![boxed(
-            [-0.77, 0.548, 0.405],
-            [0.02, 0.5, 0.66],
-            json!({"p": 9, "glass": "tinted"}),
-        )],
+        // (D-25: the tail lamps with the tail; the headlights are panels of their own; the side
+        // windows are glass panels since D-101)
         ("sedan", "tail") => vec![
             boxed([0.58, 0.2, -2.145], [0.3, 0.08, 0.02], lamp("tail")),
             boxed([-0.58, 0.2, -2.145], [0.3, 0.08, 0.02], lamp("tail")),

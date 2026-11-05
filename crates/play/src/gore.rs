@@ -67,7 +67,7 @@ pub(crate) struct Gore {
     /// Each player's bloody parts, a bit a part, by their id.
     blood: std::collections::BTreeMap<u32, u16>,
     /// Each zombie's bite lean now and the spot it leans at, by its pelvis.
-    leans: HashMap<BodyId, (f32, Vec3)>,
+    pub(crate) leans: HashMap<BodyId, (f32, Vec3)>,
     /// The bite's lean left out, and the pull all the way in (D-84's bite, to measure against).
     pub(crate) lean_off: bool,
     pub(crate) pull_all: bool,
@@ -535,7 +535,8 @@ impl Game {
         for j in 0..self.players.len() {
             let held = if self.players[j].grabber.is_some() {
                 self.players[j].grabbed
-            } else if self.open_seat(j) {
+            } else if self.aboard(j).is_some() {
+                // (in an open vehicle, D-86, or through a closed car's broken window, D-101)
                 self.pvp.get(&self.players[j].id).map_or(0.0, |h| h.held)
             } else {
                 0.0

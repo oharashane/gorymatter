@@ -365,10 +365,15 @@ impl Game {
             return;
         };
         let id = self.players[k].id;
-        // (beside the car; where the seat is if the car is gone)
+        // (beside the car, on the other side when zombies are at your window, D-101; where
+        // the seat is if the car is gone)
+        let out = match car {
+            Car::Jolt(slot) => self.exit_side(slot, -OUT_SIDE),
+            Car::Beam(_) => -OUT_SIDE,
+        };
         let beside = self
             .car_pose(car)
-            .map(|(p, r)| p + r * Vec3::new(-OUT_SIDE, 0.0, 0.0))
+            .map(|(p, r)| p + r * Vec3::new(out, 0.0, 0.0))
             .or(self.rider_seat(k).map(|s| s.0))
             .map(|b| b.with_y(self.floor_at(b.x, b.z, b.y + 1.5) + 0.2))
             .unwrap_or(Vec3::from(self.city.spawn));

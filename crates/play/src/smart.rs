@@ -1143,6 +1143,12 @@ impl Game {
                 m.order = Order::Chase;
                 continue;
             }
+            // (at a car's window it goes round the car by its own way, D-101)
+            if self.windows.jobs.contains_key(&z.body.parts[h::PELVIS]) {
+                m.order = Order::Chase;
+                m.probe = None;
+                continue;
+            }
             let Some((at, _)) = pose(&self.world, z.body.parts[h::PELVIS]) else {
                 continue;
             };
