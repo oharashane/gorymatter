@@ -271,8 +271,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `SMART_PROBE` turn their knobs, and the cost is the thread's CPU time, not the wall's.
 - Zombies hear (D-105, `play::hear`): every event goes through `Game::event`, which hands it to
   `Game::sound`, so a new event that is a sound needs a row in `reach_of` (and a world setting if it
-  is a new kind of sound). A shot in a test's scene draws every zombie with nobody in its reach from
-  up to a rifle's reach; `smart_tune.hear` off for a scene that should not. Smart zombies'
+  is a new kind of sound). A shot in a test's scene draws every zombie with nobody within its aggro,
+  a risen one too (D-107), from up to a rifle's reach; `smart_tune.hear` off for a scene that should not. Smart zombies'
   intercepting and surrounding are `Tune::meet` and `Tune::surround` (play's `tests/smarter.rs`'s
   `tune_of("before")` is D-89's smart zombie).
 - The spiders' wits (D-100, `play::prowl`) plan on the smart zombies' walk grid through a fit of
