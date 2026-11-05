@@ -112,8 +112,19 @@ pub(crate) enum K {
     LimbTakes,
     // (D-89)
     SmartShare,
+    // (D-105: how far zombies hear)
+    HearPistol,
+    HearShotgun,
+    HearRifle,
+    HearIdle,
+    HearRevs,
+    HearCrash,
+    HearBlast,
+    HearGore,
+    HearKnock,
+    HearWalls,
 }
-pub(crate) const COUNT: usize = 53;
+pub(crate) const COUNT: usize = 63;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -309,6 +320,27 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::SmartShare, "smart_share", "Horde", "smart zombies: their share", "", Num, (0.25, 0.0, 1.0, 0.05),
         "The share of zombies born smart: they find a way round what stands between them and you, learn from falls they see, and push at what blocks them to find what gives. The rest walk straight at you. Drawn as each is made or rises.",
         "D-89", New),
+    // (D-105)
+    row(K::HearPistol, "hear_pistol", "Hearing", "a pistol shot carries", "m", Num, (hear::PISTOL, 0.0, 600.0, 5.0),
+        "A zombie with nobody in its reach this near a shot goes to where it was fired (0: not heard).", "D-105", Now),
+    row(K::HearShotgun, "hear_shotgun", "Hearing", "a shotgun shot carries", "m", Num, (hear::SHOTGUN, 0.0, 600.0, 5.0),
+        "As the pistol's.", "D-105", Now),
+    row(K::HearRifle, "hear_rifle", "Hearing", "a rifle shot carries", "m", Num, (hear::RIFLE, 0.0, 600.0, 5.0),
+        "As the pistol's.", "D-105", Now),
+    row(K::HearIdle, "hear_idle", "Hearing", "an engine idling carries", "m", Num, (hear::IDLE, 0.0, 300.0, 5.0),
+        "A running engine is heard this far at its idle, farther with its revs (an electric motor a quarter as far).", "D-105", Now),
+    row(K::HearRevs, "hear_revs", "Hearing", "an engine at its redline carries", "m", Num, (hear::REVS, 0.0, 400.0, 5.0),
+        "How far a running engine is heard at its redline.", "D-105", Now),
+    row(K::HearCrash, "hear_crash", "Hearing", "a hard crash carries", "m", Num, (hear::CRASH, 0.0, 600.0, 5.0),
+        "A vehicle's crash this hard or harder (its speed changing 10 m/s in a tick) is heard this far, a softer one less, down to a fifth.", "D-105", Now),
+    row(K::HearBlast, "hear_blast", "Hearing", "a blast carries", "m", Num, (hear::BLAST, 0.0, 800.0, 5.0),
+        "An explosion, an engine blowing, the eraser's blast.", "D-105", Now),
+    row(K::HearGore, "hear_gore", "Hearing", "a body coming apart carries", "m", Num, (hear::GORE, 0.0, 300.0, 5.0),
+        "A zombie gibbed, a spider killed.", "D-105", Now),
+    row(K::HearKnock, "hear_knock", "Hearing", "a knock carries", "m", Num, (hear::KNOCK, 0.0, 200.0, 5.0),
+        "Something heavy hitting something, a panel torn off, tyres skidding, a car landing, a post falling, a gear crunching.", "D-105", Now),
+    row(K::HearWalls, "hear_walls", "Hearing", "through walls, a sound carries", "×", Num, (hear::WALLS, 0.0, 1.0, 0.05),
+        "With the town's walls or buildings between, a sound is heard only this share as far.", "D-105", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

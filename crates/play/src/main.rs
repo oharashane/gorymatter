@@ -21,6 +21,7 @@ mod gore;
 mod grapple;
 mod grow;
 mod guns;
+mod hear;
 mod hospital;
 mod lot;
 mod prowl;
@@ -1070,6 +1071,9 @@ struct Game {
     smart_rng: u32,
     nav: smart::Nav,
     smart_tune: smart::Tune,
+    /// The players' motion as the smart ones see it, and the sounds the zombies hear (D-105).
+    sight: smart::Sight,
+    ears: hear::Ears,
     /// The connector wand's ropes and welds, and the next one's number.
     links: Vec<Link>,
     next_link: u32,
@@ -1755,6 +1759,8 @@ impl Game {
             smart_rng: (seed ^ 0x3c6e_f372).max(1),
             nav: smart::Nav::default(),
             smart_tune: smart::Tune::default(),
+            sight: smart::Sight::default(),
+            ears: hear::Ears::default(),
             links: Vec::new(),
             next_link: 1,
             thrown_fast: Vec::new(),
@@ -2846,7 +2852,9 @@ impl Game {
         if self.kits.is_empty() {
             return;
         }
-        // (the smart ones think first: falls watched, routes planned, probes tended, D-89)
+        // (they listen, D-105; the smart ones think: falls watched, routes planned, probes
+        // tended, D-89)
+        self.hear(&targets, aggro);
         self.smart_tick(&targets, aggro);
         let tune = self.smart_tune;
         let heads: Vec<f32> = self.kits.iter().map(|k| k.head_up).collect();
@@ -2970,6 +2978,26 @@ impl Game {
                             br.ask(Gait::Walk);
                         }
                     },
+                    // to a sound it heard with nobody in its reach (D-105): a smart one along its
+                    // route, a dumb one straight there
+                    _ if z.wits.heard.is_some() => {
+                        let to = (z.wits.heard.unwrap().at - at).with_y(0.0);
+                        let setting_off = br.want == Gait::Idle || br.now != brain::Now::Skill;
+                        let facing = setting_off.then(|| state.rot[h::CHEST] * Vec3::Z);
+                        let smart = smart::steer(&z.wits, br.wish, to, facing, &tune);
+                        let go = smart.map_or(to.normalize_or_zero(), |s| s.0);
+                        br.wish = match refuge.map(|r| r.steer(at, go)) {
+                            Some(refuge::Steer::Way(w)) => w,
+                            _ => go,
+                        };
+                        if smart.is_some_and(|s| !s.1)
+                            || refuge.is_some_and(|r| r.steer(at, go) == refuge::Steer::Stop)
+                        {
+                            br.ask(Gait::Idle);
+                        } else {
+                            br.ask(Gait::Walk);
+                        }
+                    }
                     _ => {
                         br.ask(Gait::Idle);
                     }
@@ -3748,6 +3776,8 @@ impl Game {
     }
 
     fn event(&mut self, kind: &str, at: Vec3, more: Value) {
+        // (a sound the zombies may hear, D-105)
+        self.sound(kind, at, &more);
         let mut e = json!({"k": kind, "at": [at.x, at.y, at.z]});
         if let (Some(e), Value::Object(m)) = (e.as_object_mut(), more) {
             e.extend(m);
@@ -8315,6 +8345,7 @@ mod tests {
     mod prowl;
     mod roadkill;
     pub(crate) mod smart;
+    mod smarter;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
     /// looking at the zombie's middle.

@@ -35,6 +35,19 @@
 //!   look first (`LOOK` s, its wish toward its target and then the way it chose), at most every
 //!   `LOOK_AGAIN` s; and before it starts probing.
 //!
+//! - **Intercepting** (D-105, `meet`): one that sees a player moving faster than `MEET_FROM` m/s
+//!   heads for where they will be, not where they are: where its own pace meets theirs on their
+//!   course, at most `LEAD_MOST` s and `LEAD_FAR` m ahead of them and less as they turn; going
+//!   faster than it can catch, where they pass it nearest. The point moves as they turn, and it
+//!   plans again when it has moved `MOVED` m.
+//! - **Surrounding** (D-105, `ring_goals`): smart ones after the same player share out the ways
+//!   round them: on a ring, each keeps to its own side and those that come from one side spread
+//!   out to `SPREAD` apart round the player (at most a full ring between them), going round to a
+//!   point `RING_R` m from them that way until within `RING_NEAR` m; round where they will be
+//!   when one of them sees them move. Dumb ones beeline.
+//! - **Hearing** (D-105, `hear.rs`): one with nobody in its reach that hears a sound goes to where
+//!   it was heard (`Wits::heard`).
+//!
 //! It steers only by its brain's wish and the gait it asks for (D-03): nothing is placed, slid or
 //! turned by hand. The hospital's refuge steers over it there (D-86).
 
@@ -127,8 +140,8 @@ const STALL_FOR: f32 = 4.0;
 const STALL_MOVE: f32 = 0.8;
 const BUMPED_FOR: f32 = 20.0;
 /// It sees a fall this far off (m), within this of the way its chest faces (cosine: 110°).
-const SEE: f32 = 30.0;
-const FACING: f32 = -0.34;
+pub(crate) const SEE: f32 = 30.0;
+pub(crate) const FACING: f32 = -0.34;
 /// What it remembers of a fall, and for how long (s); the most remembered at once.
 const REMEMBER: f32 = 60.0;
 const MEMORY_MOST: usize = 12;
@@ -168,6 +181,44 @@ const NEAR_SPOT: f32 = 1.5;
 const PUSH_FOR: f32 = 3.0;
 const GIVES: f32 = 0.05;
 const PROBE_AGAIN: f32 = 20.0;
+/// Intercepting (D-105): a player moving faster than `MEET_FROM` m/s, seen (nothing of the town's
+/// solid structure between its head and their chest, looked at every `SIGHT_EVERY` ticks), is met
+/// at most `LEAD_MOST` s and `LEAD_FAR` m ahead of where they are, as far as they keep their course:
+/// their motion smoothed over about `COURSE_EASE` ticks is their course, over `STEP_EASE` ticks how
+/// they move now, and the lead shrinks as the two part (zigzagging across in front of it at 45°
+/// every 1.5 s, a player was met worse than chased while the lead followed each leg; D-105 has the
+/// leads measured). Its own pace is how fast it went over its last second, at least `PACE_LEAST`
+/// m/s.
+const MEET_FROM: f32 = 1.0;
+pub(crate) const LEAD_MOST: f32 = 6.0;
+pub(crate) const LEAD_FAR: f32 = 24.0;
+const SIGHT_EVERY: u64 = 15;
+const PACE_LEAST: f32 = 0.8;
+const PACE_MOST: f32 = 3.0;
+const COURSE_EASE: f32 = 90.0;
+const STEP_EASE: f32 = 15.0;
+/// Surrounding (D-105): the ring's spacing round the player (rad; at most a full ring between them
+/// all), its radius and how near the player (m) it closes in from; D-100's spiders' flank for a
+/// comparison (rad off the way the pack comes, m).
+pub(crate) const SPREAD: f32 = 2.0 * std::f32::consts::PI / 3.0;
+pub(crate) const RING_R: f32 = 6.0;
+pub(crate) const RING_NEAR: f32 = 8.0;
+const FLANK_ANGLE: f32 = 1.2;
+const FLANK_R: f32 = 9.0;
+const FLANK_NEAR: f32 = 10.0;
+
+/// How smart ones after one player share out the ways round them (D-105).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) enum Surround {
+    /// Each its own way, as D-89 had it.
+    Off,
+    /// As D-100's spiders flank: each to a point `FLANK_R` m from them, `FLANK_ANGLE` off the way
+    /// the pack comes, on its own side (the middle one of three straight on).
+    Flank,
+    /// Spread round a ring (`SPREAD`, `RING_R`).
+    Ring,
+}
 
 /// Knobs a test turns (the game runs with the defaults).
 #[derive(Clone, Copy, Debug)]
@@ -180,6 +231,19 @@ pub(crate) struct Tune {
     pub(crate) learn: bool,
     /// Probes what is in its way.
     pub(crate) probe: bool,
+    /// Heads for where a moving player will be (D-105).
+    pub(crate) meet: bool,
+    /// Shares out the ways round a player with the others after them (D-105).
+    pub(crate) surround: Surround,
+    /// The ring's spacing (rad) and radius (m), and the lead's limits (s, m).
+    pub(crate) spread: f32,
+    pub(crate) ring: f32,
+    pub(crate) lead_most: f32,
+    pub(crate) lead_far: f32,
+    /// Hears sounds (D-105; dumb ones too), and a smart one passes what it heard to the smart
+    /// ones that see it.
+    pub(crate) hear: bool,
+    pub(crate) relay: bool,
 }
 
 impl Default for Tune {
@@ -189,6 +253,14 @@ impl Default for Tune {
             look: true,
             learn: true,
             probe: true,
+            meet: true,
+            surround: Surround::Ring,
+            spread: SPREAD,
+            ring: RING_R,
+            lead_most: LEAD_MOST,
+            lead_far: LEAD_FAR,
+            hear: true,
+            relay: true,
         }
     }
 }
@@ -1065,6 +1137,8 @@ pub(crate) struct Wits {
     trail: [Vec3; 4],
     /// A smart one's mind; none for a dumb one.
     pub(crate) mind: Option<Box<Mind>>,
+    /// A sound it heard with nobody in its reach, which it goes to (D-105; smart or dumb).
+    pub(crate) heard: Option<crate::hear::Heard>,
 }
 
 impl Wits {
@@ -1079,6 +1153,14 @@ impl Wits {
         self.mind.is_some()
     }
 
+    /// How fast it went over its last second (m/s along the ground), from its trail.
+    pub(crate) fn pace(&self) -> f32 {
+        if self.trail[0] == Vec3::ZERO {
+            return 0.0;
+        }
+        (self.trail[3] - self.trail[0]).with_y(0.0).length() / (45.0 * DT)
+    }
+
     /// Standing still on purpose while it hunts (looking, or between pushes): the stuck rule
     /// counts it as hunting (D-61).
     pub(crate) fn hunting_still(&self) -> bool {
@@ -1086,6 +1168,22 @@ impl Wits {
             .as_ref()
             .is_some_and(|m| matches!(m.order, Order::Look(_)))
     }
+}
+
+/// What the smart ones make of the players they may be after (D-105): each one's place last tick,
+/// how fast they move now and their course (smoothed over `STEP_EASE` and `COURSE_EASE` ticks);
+/// matched tick to tick by place (within 2 m: a car at 120 km/h moves half a metre a tick).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Sight {
+    motion: Vec<(Vec3, Vec3, Vec3)>,
+}
+
+/// A target's course (m/s along the ground) and how steadily they keep it (1: their motion now is
+/// their course; 0: it differs from it by as much as the course itself).
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Course {
+    pub(crate) v: Vec3,
+    pub(crate) steady: f32,
 }
 
 /// What a smart one does this tick.
@@ -1145,11 +1243,19 @@ pub(crate) struct Mind {
     /// Where it was when it last made way, and when.
     made_way: (Vec3, u64),
     pub(crate) order: Order,
-    /// What it did, for the tests: plans made, looks, falls seen, probes begun.
+    /// Where it heads for instead of at its target (D-105): where a moving player will be, or its
+    /// place round them; and whether it saw its target when it last looked, and when that was.
+    pub(crate) aim: Option<Vec3>,
+    pub(crate) sees: bool,
+    sight_at: u64,
+    /// What it did, for the tests: plans made, looks, falls seen, probes begun; ticks it headed
+    /// for where its target would be, and for its place round them (D-105).
     pub(crate) plans: u32,
     pub(crate) looks: u32,
     pub(crate) learned: u32,
     pub(crate) probes: u32,
+    pub(crate) meets: u32,
+    pub(crate) slots: u32,
 }
 
 impl Probe {
@@ -1319,14 +1425,16 @@ impl Game {
         if tune.learn && !falls.is_empty() && self.zombies.iter().any(|z| z.wits.is_smart()) {
             self.watch_falls(&falls);
         }
-        // who each smart one is after, and which want a plan
-        let mut want: Vec<(u64, usize, Vec3, Vec3)> = Vec::new();
-        let mut active: Vec<(usize, Vec3, Vec3)> = Vec::new();
+        // who each smart one is after (a player in its reach, else a sound it heard, D-105)
+        let motion = self.target_motion(targets);
+        let mut after: Vec<(usize, Vec3, Vec3, Option<usize>)> = Vec::new();
         for (i, z) in self.zombies.iter_mut().enumerate() {
+            let heard = z.wits.heard.filter(|_| tune.hear).map(|h| h.at);
             let Some(m) = z.wits.mind.as_mut() else {
                 continue;
             };
             m.memory.retain(|k| k.until > tick);
+            m.aim = None;
             let Some(br) = z.brain.as_ref() else { continue };
             if z.settle > 0 || br.want == Gait::Crawl {
                 m.order = Order::Chase;
@@ -1336,17 +1444,18 @@ impl Game {
                 continue;
             };
             let reach = if z.hunts { HUNT } else { aggro };
-            let Some(t) = targets
+            let found = targets
                 .iter()
-                .filter(|t| (**t - at).with_y(0.0).length() < reach)
+                .enumerate()
+                .filter(|(_, t)| (**t - at).with_y(0.0).length() < reach)
                 .min_by(|a, b| {
-                    (**a - at)
+                    (*a.1 - at)
                         .with_y(0.0)
                         .length()
-                        .total_cmp(&(**b - at).with_y(0.0).length())
+                        .total_cmp(&(*b.1 - at).with_y(0.0).length())
                 })
-                .copied()
-            else {
+                .map(|(k, t)| (*t, Some(k)));
+            let Some((t, who)) = found.or(heard.map(|h| (h, None))) else {
                 m.order = Order::Chase;
                 m.probe = None;
                 continue;
@@ -1356,6 +1465,18 @@ impl Game {
                 m.probe = None;
                 continue;
             }
+            after.push((i, at, t, who));
+        }
+        // where each heads for: its place round its target with others after them, else where
+        // a moving target it sees will be (D-105)
+        let aims = self.aims(&after, targets, &motion);
+        // which want a plan
+        let mut want: Vec<(u64, usize, Vec3, Vec3)> = Vec::new();
+        let mut active: Vec<(usize, Vec3, Vec3)> = Vec::new();
+        for (&(i, at, t, _), aim) in after.iter().zip(aims) {
+            let m = self.zombies[i].wits.mind.as_mut().unwrap();
+            m.aim = aim;
+            let t = aim.unwrap_or(t);
             // (going to a place to push at, it plans its way there: walked at it straight, one
             // that fell by the end of the pen's wall came up outside it and never got back)
             let t = m.probe.as_ref().and_then(Probe::going_to).unwrap_or(t);
@@ -1511,6 +1632,188 @@ impl Game {
         }
     }
 
+    /// Each of `targets`' course and how steadily they keep it (D-105).
+    fn target_motion(&mut self, targets: &[Vec3]) -> Vec<Course> {
+        let was = std::mem::take(&mut self.sight.motion);
+        let (kc, ks) = (1.0 / COURSE_EASE, 1.0 / STEP_EASE);
+        let mut out = Vec::with_capacity(targets.len());
+        for &t in targets {
+            let (now, course) = was
+                .iter()
+                .filter(|(p, _, _)| p.distance(t) < 2.0)
+                .min_by(|a, b| a.0.distance(t).total_cmp(&b.0.distance(t)))
+                .map_or((Vec3::ZERO, Vec3::ZERO), |&(p, now, course)| {
+                    let v = ((t - p) / DT).with_y(0.0);
+                    (now + (v - now) * ks, course + (v - course) * kc)
+                });
+            let steady = 1.0 - (now - course).length() / course.length().max(MEET_FROM);
+            out.push(Course {
+                v: course,
+                steady: steady.clamp(0.0, 1.0),
+            });
+            self.sight.motion.push((t, now, course));
+        }
+        out
+    }
+
+    /// Where each of `after` (smart zombie, where it is, its target, which player that is) heads
+    /// for instead of at its target (D-105): its place round them when others are after them too
+    /// (`Tune::surround`), else where they will be when they move and it sees them (`meet`).
+    fn aims(
+        &mut self,
+        after: &[(usize, Vec3, Vec3, Option<usize>)],
+        targets: &[Vec3],
+        motion: &[Course],
+    ) -> Vec<Option<Vec3>> {
+        let tune = self.smart_tune;
+        let tick = self.tick;
+        let mut out = vec![None; after.len()];
+        // (whether each sees its target, looked at every `SIGHT_EVERY` ticks)
+        for &(i, _, t, who) in after {
+            if who.is_none() || !tune.meet {
+                continue;
+            }
+            let z = &self.zombies[i];
+            let m = z.wits.mind.as_ref().unwrap();
+            if m.sight_at != 0 && tick < m.sight_at + SIGHT_EVERY {
+                continue;
+            }
+            let head = pose(&self.world, z.body.parts[h::HEAD]).map_or(t, |p| p.0);
+            let sees = self.clear_sight(head, t + Vec3::Y * 1.3);
+            let m = self.zombies[i].wits.mind.as_mut().unwrap();
+            m.sees = sees;
+            m.sight_at = tick;
+        }
+        // surrounding: the smart ones after each player, round where they will be if one of them
+        // sees them move (as far ahead as the pack is from them at its pace, within the lead's
+        // limits), else round where they are
+        if tune.surround != Surround::Off {
+            for k in 0..targets.len() {
+                let pack: Vec<usize> = (0..after.len())
+                    .filter(|&j| after[j].3 == Some(k))
+                    .collect();
+                if pack.len() < 2 {
+                    continue;
+                }
+                let t = targets[k];
+                let at: Vec<Vec3> = pack.iter().map(|&j| after[j].1).collect();
+                let seen = pack.iter().any(|&j| {
+                    self.zombies[after[j].0]
+                        .wits
+                        .mind
+                        .as_ref()
+                        .is_some_and(|m| m.sees)
+                });
+                let (v, steady) = (motion[k].v, motion[k].steady);
+                let centre = if tune.meet && seen && v.length() >= MEET_FROM && steady > 0.0 {
+                    let gap = at
+                        .iter()
+                        .map(|a| (*a - t).with_y(0.0).length())
+                        .sum::<f32>()
+                        / at.len() as f32;
+                    let pace = pack
+                        .iter()
+                        .map(|&j| {
+                            self.zombies[after[j].0]
+                                .wits
+                                .pace()
+                                .clamp(PACE_LEAST, PACE_MOST)
+                        })
+                        .sum::<f32>()
+                        / pack.len() as f32;
+                    let lead = (gap / pace)
+                        .min(tune.lead_most * steady)
+                        .min(tune.lead_far * steady / v.length());
+                    t + v * lead
+                } else {
+                    t
+                };
+                let goals = match tune.surround {
+                    Surround::Ring => ring_goals(centre, &at, tune.spread, tune.ring),
+                    _ => flank_goals(centre, &at),
+                };
+                for ((&j, g), a) in pack.iter().zip(goals).zip(&at) {
+                    // (within reach of them, it goes for them)
+                    if (*a - t).with_y(0.0).length() < CLOSE + 1.5 {
+                        continue;
+                    }
+                    if let Some(g) = g {
+                        out[j] = self.open_cell_near(g);
+                    }
+                }
+            }
+        }
+        // intercepting: a moving player it sees, when it has no place round them to go to
+        for (j, &(i, at, t, who)) in after.iter().enumerate() {
+            let Some(k) = who else { continue };
+            if out[j].is_some() {
+                self.zombies[i].wits.mind.as_mut().unwrap().slots += 1;
+                continue;
+            }
+            let sees = self.zombies[i].wits.mind.as_ref().unwrap().sees;
+            let Course { v, steady } = motion[k];
+            if !tune.meet || !sees || v.length() < MEET_FROM || steady <= 0.0 {
+                continue;
+            }
+            let pace = self.zombies[i].wits.pace().clamp(PACE_LEAST, PACE_MOST);
+            let (most, far) = (tune.lead_most * steady, tune.lead_far * steady);
+            let Some(p) = meet(at, t, v, pace, most, far) else {
+                continue;
+            };
+            // (where they will be, if it can stand there: else at them)
+            if let Some(p) = self.open_cell_near(p) {
+                out[j] = Some(p);
+                self.zombies[i].wits.mind.as_mut().unwrap().meets += 1;
+            }
+        }
+        out
+    }
+
+    /// Whether nothing of the town's solid structure stands between `a` and `b`.
+    pub(crate) fn clear_sight(&self, a: Vec3, b: Vec3) -> bool {
+        let d = b - a;
+        if d.length() < 0.05 {
+            return true;
+        }
+        let statics = [oxijolt::ObjectLayer::NON_MOVING];
+        let ray = oxijolt::RayCast::new(v3(a), d.into());
+        self.world
+            .cast_ray(&ray, &QueryFilter::new().object_layers(&statics))
+            .ok()
+            .flatten()
+            .is_none()
+    }
+
+    /// An open cell of the walk grid at `p` or within 3 m of it, nearest first, keeping off walls
+    /// where it can; none if there is none or the grid there is not looked at yet (it is wanted).
+    pub(crate) fn open_cell_near(&mut self, p: Vec3) -> Option<Vec3> {
+        let c = cell_of(p);
+        let mut best: Option<((i32, i32), u32)> = None;
+        for r in 0..=6i32 {
+            for dz in -r..=r {
+                for dx in -r..=r {
+                    if dx.abs().max(dz.abs()) != r {
+                        continue;
+                    }
+                    let n = (c.0 + dx, c.1 + dz);
+                    let Some((_, cost)) = self.nav.known(n) else {
+                        self.nav.want_later(n);
+                        return None;
+                    };
+                    if cost > 0 && best.is_none_or(|b| cost < b.1) {
+                        best = Some((n, cost));
+                    }
+                }
+            }
+            // (the nearest ring with an open cell, its cell farthest from a wall)
+            if best.is_some() {
+                break;
+            }
+        }
+        let (n, _) = best?;
+        Some(centre(n).with_y(self.nav.known(n).map_or(p.y, |f| f.0)))
+    }
+
     /// What smart zombie `k` at `at` does now.
     fn order_for(&mut self, k: usize, at: Vec3, on_feet: bool) -> Order {
         let tick = self.tick;
@@ -1533,7 +1836,11 @@ impl Game {
         let m = self.zombies[k].wits.mind.as_mut().unwrap();
         if m.route.straight || m.route.points.is_empty() {
             m.made_way = (at, tick);
-            return Order::Chase;
+            // (straight for where it heads instead, D-105)
+            return match m.aim.map(|a| (a - at).with_y(0.0)) {
+                Some(w) if w.length() > 0.3 => Order::Way(w.normalize()),
+                _ => Order::Chase,
+            };
         }
         // along the route: from the nearest point of it, toward a point `AHEAD` on
         let aim = m.follow(at);
@@ -2002,6 +2309,202 @@ pub(crate) fn steer(
         .filter(|f| f.length() > 0.3)
         .map_or(wish, |f| f.normalize());
     Some((turned(from, way, tune.turn * DT), walks))
+}
+
+/// Where a zombie at `at` going `pace` m/s heads for to meet a target at `p` moving `v` (D-105):
+/// where they will be when its pace brings it to them, at most `most` s and `far` m ahead of them;
+/// when they go faster than it can catch them, where they will be when they pass it nearest. None
+/// when they are going away faster than it can follow: it goes at them.
+pub(crate) fn meet(at: Vec3, p: Vec3, v: Vec3, pace: f32, most: f32, far: f32) -> Option<Vec3> {
+    let d = (p - at).with_y(0.0);
+    let v = v.with_y(0.0);
+    let s = pace.max(0.1);
+    let vv = v.length_squared();
+    if vv < 1e-4 {
+        return None;
+    }
+    // (|d + v t| = s t: the first time its pace meets theirs)
+    let (a, b, c) = (vv - s * s, 2.0 * d.dot(v), d.length_squared());
+    let met = if a.abs() < 1e-4 {
+        (b < 0.0).then(|| -c / b)
+    } else {
+        let disc = b * b - 4.0 * a * c;
+        (disc >= 0.0)
+            .then(|| {
+                let r = disc.sqrt();
+                let (t1, t2) = ((-b - r) / (2.0 * a), (-b + r) / (2.0 * a));
+                [t1.min(t2), t1.max(t2)].into_iter().find(|t| *t > 0.0)
+            })
+            .flatten()
+    };
+    let t = match met {
+        Some(t) => t,
+        None => {
+            // (faster than it: of the two ways that bring it nearest as they pass, the nearer;
+            // its way `u` against theirs, `w` theirs seen from it)
+            let speed = vv.sqrt();
+            let k = (s / speed).min(1.0);
+            let ahead = v / speed;
+            let side = Vec3::new(-ahead.z, 0.0, ahead.x);
+            [1.0f32, -1.0]
+                .into_iter()
+                .map(|sg| {
+                    let u = (ahead * k + side * (sg * (1.0 - k * k).sqrt())) * s;
+                    let w = u - v;
+                    let when = d.dot(w) / w.length_squared().max(1e-6);
+                    ((d - w * when).length(), when)
+                })
+                .filter(|x| x.1 > 0.0)
+                .min_by(|a, b| a.0.total_cmp(&b.0))?
+                .1
+        }
+    };
+    Some(p + v * t.min(most).min(far / vv.sqrt()))
+}
+
+/// The bearing of `p` from `t` (rad, along the ground: 0 is +x, a quarter turn +z).
+fn bearing(t: Vec3, p: Vec3) -> f32 {
+    (p.z - t.z).atan2(p.x - t.x)
+}
+
+/// `a` wrapped into −π..π.
+fn wrap(a: f32) -> f32 {
+    let tau = std::f32::consts::TAU;
+    (a + std::f32::consts::PI).rem_euclid(tau) - std::f32::consts::PI
+}
+
+/// The ways round a target at `t` for a pack at `at` (D-105): each keeps the bearing it comes
+/// from but those nearer than `spread` to the next are moved apart, as little as they can be
+/// (pooled adjacent violators: the least squares with every gap at least `spread`), at most a
+/// full ring between them all, cut where the pack leaves the widest gap.
+pub(crate) fn ring_ways(t: Vec3, at: &[Vec3], spread: f32) -> Vec<f32> {
+    let n = at.len();
+    if n < 2 {
+        return at.iter().map(|p| bearing(t, *p)).collect();
+    }
+    let g = spread.min(std::f32::consts::TAU / n as f32);
+    let mut order: Vec<(f32, usize)> = at
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (bearing(t, *p), i))
+        .collect();
+    order.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    // (begun after the widest gap, so the pack's bearings run on without a wrap)
+    let widest = (0..n)
+        .max_by(|&a, &b| {
+            let gap = |j: usize| {
+                let next = order[(j + 1) % n].0
+                    + if j + 1 == n {
+                        std::f32::consts::TAU
+                    } else {
+                        0.0
+                    };
+                next - order[j].0
+            };
+            gap(a).total_cmp(&gap(b))
+        })
+        .unwrap();
+    let first = (widest + 1) % n;
+    let mut theta: Vec<f32> = Vec::with_capacity(n);
+    for j in 0..n {
+        let a = order[(first + j) % n].0;
+        let a = if j > 0 && a < theta[j - 1] {
+            a + std::f32::consts::TAU
+        } else {
+            a
+        };
+        theta.push(a);
+    }
+    // (the bearings less their places in line at `g` apart, made never to fall: pooled where they
+    // do, each pool at its mean)
+    let y: Vec<f32> = theta
+        .iter()
+        .enumerate()
+        .map(|(j, a)| a - j as f32 * g)
+        .collect();
+    let mut pools: Vec<(f32, usize)> = Vec::new();
+    for &v in &y {
+        pools.push((v, 1));
+        while pools.len() > 1 {
+            let (b, nb) = pools[pools.len() - 1];
+            let (a, na) = pools[pools.len() - 2];
+            if a <= b {
+                break;
+            }
+            pools.pop();
+            let l = pools.len();
+            pools[l - 1] = ((a * na as f32 + b * nb as f32) / (na + nb) as f32, na + nb);
+        }
+    }
+    let mut out = vec![0.0; n];
+    let mut j = 0;
+    for (v, count) in pools {
+        for _ in 0..count {
+            out[order[(first + j) % n].1] = wrap(v + j as f32 * g);
+            j += 1;
+        }
+    }
+    out
+}
+
+/// Where each of a pack at `at` heads for round a target at `t` on a ring of `ring` m (D-105):
+/// none for one that closes in (on its way round within a fifth of a turn, and within
+/// `RING_NEAR` m; or within `CLOSE` + 1.5 m whatever its way). On its way round, it walks to the
+/// ring where it meets it and round it toward its place, as round something it must not cut
+/// through, a point 2 m on.
+pub(crate) fn ring_goals(t: Vec3, at: &[Vec3], spread: f32, ring: f32) -> Vec<Option<Vec3>> {
+    let ways = ring_ways(t, at, spread);
+    let dir = |a: f32| Vec3::new(a.cos(), 0.0, a.sin());
+    at.iter()
+        .zip(ways)
+        .map(|(&p, phi)| {
+            let gap = (p - t).with_y(0.0).length();
+            let theta = bearing(t, p);
+            let off = wrap(phi - theta);
+            if gap < CLOSE + 1.5 || (off.abs() < 0.35 && gap < RING_NEAR) {
+                return None;
+            }
+            let place = t + dir(phi) * ring;
+            if off.abs() < 0.35 {
+                return Some(place);
+            }
+            // (round the ring: from outside it, to where its tangent meets it, a little on; on
+            // or inside it, a point along it 2 m on, never past its place)
+            let tangent = if gap > ring { (ring / gap).acos() } else { 0.0 };
+            if off.abs() <= tangent {
+                return Some(place);
+            }
+            let turn = (tangent + 2.0 / ring).min(off.abs());
+            Some(t + dir(theta + off.signum() * turn) * ring)
+        })
+        .collect()
+}
+
+/// D-100's spiders' flank for a pack at `at` after a target at `t`: each to a point `FLANK_R` m
+/// from them, `FLANK_ANGLE` off the way the pack comes on its own side (the middle one of three
+/// straight on), until within `FLANK_NEAR`.
+pub(crate) fn flank_goals(t: Vec3, at: &[Vec3]) -> Vec<Option<Vec3>> {
+    let n = at.len();
+    let mid = at.iter().copied().sum::<Vec3>() / n as f32;
+    let way = (mid - t).with_y(0.0).normalize_or_zero();
+    let mut by: Vec<(f32, usize)> = at
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (way.cross(*p - t).y, i))
+        .collect();
+    by.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    let mut out = vec![None; n];
+    for (r, &(_, i)) in by.iter().enumerate() {
+        let sign: f32 = if n == 2 {
+            if r == 0 { -1.0 } else { 1.0 }
+        } else {
+            -1.0 + 2.0 * r as f32 / (n - 1) as f32
+        };
+        if (at[i] - t).with_y(0.0).length() > FLANK_NEAR {
+            out[i] = Some(t + Quat::from_rotation_y(sign.round() * FLANK_ANGLE) * way * FLANK_R);
+        }
+    }
+    out
 }
 
 /// `from` turned toward `to` (along the ground) by at most `most` radians.
