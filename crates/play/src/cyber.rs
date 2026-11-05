@@ -574,7 +574,7 @@ mod tests {
         }
     }
 
-    /// Its bay in the car lot (D-41): it stands in it; driven off, F at its placard brings a
+    /// Its bay in the car lot (D-41): it stands in it; driven off, E at its spot brings a
     /// fresh one, the one driven off gone; painted at the shop, its steel takes the paint; and
     /// the terminal builds one on the pad.
     #[test]
@@ -606,7 +606,7 @@ mod tests {
         g.step();
         let cid = g.players[0].character.unwrap();
         let toward = if b.heading == 0.0 { 1.0 } else { -1.0 };
-        let stand = Vec3::from(b.placard) + Vec3::Z * toward * 0.6;
+        let stand = Vec3::from(b.spot) + Vec3::Z * toward * 0.6;
         let floor = g.floor_at(stand.x, stand.z, 1.5);
         g.world
             .character_mut(cid)
@@ -630,7 +630,7 @@ mod tests {
             _ => false,
         });
         println!(
-            "LOT: the cyber truck {off:.2} m from its bay's middle, facing {facing:.1} (the bay {:.0}); driven {away:.1} m off; F at its placard: the old one gone {gone}, a {} {home:.2} m from the bay's middle, told {told}",
+            "LOT: the cyber truck {off:.2} m from its bay's middle, facing {facing:.1} (the bay {:.0}); driven {away:.1} m off; E at its spot: the old one gone {gone}, a {} {home:.2} m from the bay's middle, told {told}",
             b.heading, g.vehs[slot].model
         );
         assert!(off < 0.6 && ((facing - b.heading + 540.0) % 360.0 - 180.0).abs() < 5.0);

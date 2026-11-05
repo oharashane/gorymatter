@@ -1071,10 +1071,10 @@ mod tests {
         );
     }
 
-    /// D-82: E at the passenger door of a car someone drives seats you there even with a lot's
-    /// placard within reach (the placard would make a fresh car in its bay).
+    /// D-82: E at the passenger door of a car someone drives seats you there even with a lot
+    /// bay's painted spot within reach (the spot would make a fresh car in its bay).
     #[test]
-    fn the_passenger_door_comes_before_a_placard() {
+    fn the_passenger_door_comes_before_a_bays_spot() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         for _ in 0..2 {
             let (tx, rx) = mpsc::channel();
@@ -1093,24 +1093,24 @@ mod tests {
         g.enter_vehicle(0, slot).expect("in it");
         let car = Car::Jolt(slot);
         let (seat, _) = g.passenger_seat(car).unwrap();
-        // the placard nearest the passenger seat, and a spot between them within both reaches
-        let placard = lot
+        // the bay's spot nearest the passenger seat, and a place between them within both reaches
+        let mark = lot
             .bays
             .iter()
-            .map(|b| Vec3::from(b.placard))
+            .map(|b| Vec3::from(b.spot))
             .min_by(|a, b| a.distance(seat).total_cmp(&b.distance(seat)))
             .unwrap();
         let floor = g.floor_at(seat.x, seat.z, seat.y);
         let spot = (0..=200)
-            .map(|i| seat.lerp(placard, i as f32 / 200.0).with_y(floor))
+            .map(|i| seat.lerp(mark, i as f32 / 200.0).with_y(floor))
             .find(|q| {
-                (placard - *q).with_y(0.0).length() < crate::lot::PLACARD_REACH - 0.05
+                (mark - *q).with_y(0.0).length() < crate::lot::SPOT_REACH - 0.05
                     && (*q + Vec3::Y * 0.95).distance(seat) < SHOTGUN_REACH - 0.05
             });
         let Some(spot) = spot else {
             panic!(
-                "no spot within both reaches: placard {:.2} m from the seat",
-                placard.distance(seat)
+                "no place within both reaches: the spot {:.2} m from the seat",
+                mark.distance(seat)
             );
         };
         put(&mut g, 1, spot);
@@ -1120,8 +1120,8 @@ mod tests {
         let at = feet(&g, 1);
         press_e(&mut g, 1);
         println!(
-            "SHOTGUN placard: standing {:.2} m from a placard and {:.2} m from the seat, E seated you {}",
-            (placard - at).with_y(0.0).length(),
+            "SHOTGUN spot: standing {:.2} m from a bay's spot and {:.2} m from the seat, E seated you {}",
+            (mark - at).with_y(0.0).length(),
             (at + Vec3::Y * 0.9).distance(seat),
             g.riding(1) == Some(car)
         );

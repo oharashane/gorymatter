@@ -107,8 +107,11 @@ pub(crate) enum K {
     // (D-74: the cyber truck's battery)
     Battery,
     ChargeSecs,
+    // (D-88: gore)
+    Gore,
+    LimbTakes,
 }
-pub(crate) const COUNT: usize = 50;
+pub(crate) const COUNT: usize = 52;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -223,14 +226,14 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "Time on the red line, in gear or out, before the engine blows.", "D-49", Now),
     row(K::StuckFor, "stuck_for", "Rules", "a stuck hunter dies after", "s", Num, (stuck::STILL_FOR, 10.0, 300.0, 5.0),
         "A zombie or spider after someone that has not moved its few metres in this long dies.", "D-61", Now),
-    row(K::EndlessAmmo, "endless_ammo", "Rules", "every gun's rounds without end", "", Bool, (0.0, 0.0, 1.0, 1.0),
-        "On, every reload needs no spares, as the pistol's never does.", "D-24", Now),
+    row(K::EndlessAmmo, "endless_ammo", "Rules", "every gun's rounds without end", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "On, every reload needs no spares, as the pistol's never does; on by default since the owner said \"they all get infinite clips for now\" (D-91).", "D-91", Now),
     row(K::MagPistol, "mag_pistol", "Rules", "pistol magazine", "rounds", Int, (MAG as f32, 1.0, 100.0, 1.0),
-        "Rounds a reload puts in the pistol.", "D-66", New),
-    row(K::MagRifle, "mag_rifle", "Rules", "rifle magazine", "rounds", Int, (10.0, 1.0, 60.0, 1.0),
-        "Rounds a reload puts in the rifle.", "D-66", New),
-    row(K::MagShotgun, "mag_shotgun", "Rules", "shotgun tube", "shells", Int, (6.0, 1.0, 12.0, 1.0),
-        "Shells the shotgun's tube takes.", "D-66", New),
+        "Rounds a reload puts in the pistol.", "D-91", New),
+    row(K::MagRifle, "mag_rifle", "Rules", "rifle, rounds in it", "rounds", Int, (guns::RIFLE.mag as f32, 1.0, 60.0, 1.0),
+        "Rounds the rifle holds loaded, the one in its chamber counted.", "D-91", New),
+    row(K::MagShotgun, "mag_shotgun", "Rules", "shotgun, shells in it", "shells", Int, (guns::SHOTGUN.mag as f32, 1.0, 12.0, 1.0),
+        "Shells the shotgun holds loaded, the one in its chamber counted.", "D-91", New),
     row(K::NightSecs, "night_secs", "World", "one night, moonrise to moonrise", "s", Num, (300.0, 30.0, 3600.0, 10.0),
         "How long the moon's round takes; the server keeps the clock, so everyone sees the same time of night.",
         "D-15", Now),
@@ -293,6 +296,13 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::ChargeSecs, "charge_secs", "Vehicles", "a charging post fills it from empty in", "s", Num, (battery::CHARGE_SECS, 3.0, 300.0, 1.0),
         "Parked by a CHARGE post (the car lot's, the auto shop's); the repair bay fills it whole.",
         "D-74", Now),
+    // (D-88)
+    row(K::Gore, "gore", "World", "how much gore", "×", Num, (1.0, 0.0, 3.0, 0.25),
+        "How much blood every page draws: the spray of a hit, a stump's spurts, a gib's chunks, the drips and stains, as a multiple (0: none; limbs still come off).",
+        "D-88", Now),
+    row(K::LimbTakes, "limb_takes", "Horde", "an arm or a leg comes off after", "N·s", Num, (gore::LIMB_TAKES, 20.0, 400.0, 5.0),
+        "The rounds' momentum an upper arm or a thigh takes, all together, before it comes off (a pistol round is 45, a rifle round 160); a forearm, a shin or a foot takes half. A dead player's body the same.",
+        "D-88", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
@@ -753,7 +763,7 @@ impl Game {
             self.run_near = self.settings.get(K::RunNear);
             self.run_far = self.run_near + RUN_KEEP;
         }
-        let sky = [K::NightSecs, K::ClockRuns, K::Fog];
+        let sky = [K::NightSecs, K::ClockRuns, K::Fog, K::Gore];
         if sky
             .iter()
             .any(|&k| before.0[k as usize] != self.settings.get(k))
@@ -785,7 +795,7 @@ impl Game {
     }
 
     /// The night as the pages draw it: the moon's place, how fast it moves (a share of the
-    /// night a second, 0 when stopped), the fog.
+    /// night a second, 0 when stopped), the fog; and how much gore they draw (D-88).
     pub(crate) fn sky_message(&self) -> String {
         let s = &self.settings;
         let rate = if s.on(K::ClockRuns) {
@@ -793,7 +803,8 @@ impl Game {
         } else {
             0.0
         };
-        json!({"t": "sky", "moon": s.moon, "rate": rate, "fog": s.get(K::Fog)}).to_string()
+        json!({"t": "sky", "moon": s.moon, "rate": rate, "fog": s.get(K::Fog), "gore": s.get(K::Gore)})
+            .to_string()
     }
 }
 

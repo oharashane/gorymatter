@@ -5189,6 +5189,11 @@ and D-83's blade by its speed.
   whether the abdomen is the chest and the hips the legs; the shotgun's close shot no longer
   taking a zombie apart.
 
+**Addition, 2026-11-04 (later): the injured run.** The owner: "if you are injured i think you still
+need to be able to run, (and bhop) to the hospital, so i take back that suggestion". An injury no
+longer takes your running: you keep your pace and your hops, the red edges and the 10 s. Measured
+in the leg-shot test: 8.00 m/s running before the shot, 8.00 m/s injured; dead 10.0 s after it.
+
 ## D-85 — Driving feel: the rider's feet hold the bike up at rest, it answers its steering sooner, a gear changes only off the gas, a spinning engine slows when let go (2026-11-04)
 
 The owner's playtest: "when you first get on, your feet should keep it up right instead of
@@ -5454,6 +5459,307 @@ one scoot but it didn't look any faster"
   15 m (`horde-city-zombie-runner`); whether one in ten is enough runners now that every zombie is
   a city zombie.
 
+## D-88 — Gore: limbs come off more readily, stumps pump, the injured leave trails, gibs fling chunks, a zombie bites with its mouth; how much is a setting (2026-11-04)
+
+The owner: "also let's dial up the blood and gore a bit, losing limbs, blood trails, gibs, spurts
+/ zombies who get a player should really get in with their mouth and bite and leave blood /
+comical is good". Built in `crates/play/src/gore.rs` and the page; measured in play's
+`gore::tests` and, for the page, in headless Chromium (`train/runs/gore/gore_cost.js`, not kept).
+
+- **Limbs add up their rounds.** A round's momentum stays on the part it struck, so shots add
+  up: "an upper arm or a thigh comes off at `limb_takes` N·s all told (two pistol rounds, one
+  rifle round), a forearm, a shin or a foot at `THIN` of it (one pistol round)". D-84 took a limb
+  off only to one shot of 120 N·s or more, so the pistol never did. The head is as it was: any
+  round or the blade takes it, and only that kills a zombie. Measured (`limb_loss_guns`: down the
+  sights at each of a fresh zombie's eight arm and leg parts in turn, four rounds at most; the
+  left forearm hangs behind the pelvis from where they stand, and the first round met the
+  pelvis):
+
+  | | before: off on the first round | after |
+  |---|---|---|
+  | pistol, 6 m | 0 of 8, none in four rounds | 3 of 8; the right forearm and both shins at one round, both upper arms and thighs at two |
+  | rifle, 15 m | 7 of 8 (the left forearm at two) | the same |
+  | shotgun, 4 m | 8 of 8 | the same |
+  | shotgun, 10 m | 0 of 8, none in four shells | 0 of 8; at the fourth shell the right forearm, the left thigh and both shins |
+
+- **A vehicle takes the limb it jolts** from `CAR_LIMB_KMH` (15 km/h) up to the gib speed (from
+  there it takes the zombie apart, D-21): the limb jolted hardest, by more than 4 m/s in a tick,
+  within 3.5 m of a vehicle that fast; never the head. Before, nothing came off under the gib
+  speed (measured: a jeep let go at 10 to 30 km/h 4.5 m before a zombie left it whole, at 40 it
+  came apart). Now (`limb_loss_cars`, the jeep held at its speed until its middle is 3.2 m from
+  the zombie): at 10 and 15 km/h nothing (a limb jolted 2.5 and 3.1 m/s at the most), at 20 the
+  left shin, at 25 and 30 the right forearm, the left thigh and the left shin, at 40 apart.
+- **The sword** cuts what it passes through, as before: waved at a zombie's arms and legs from
+  four places, its blade met 7 limb parts and took 7 off before, 8 and 8 now (`limb_loss_sword`).
+- **The dead lose limbs too.** A dead player's body loses limbs and its head to rounds and the
+  blade by the same rules, and bleeds where it is struck (a flesh strike, where a round into it
+  sparked before); a player killed by a round or the blade at the head loses their body's head.
+- **Stumps pump.** Every cut tells the page the stump and the cut end: the drawn thing each is
+  on, the joint in its frame and the way out. Each spurts a heartbeat for 4 s (every 0.38 s,
+  weaker each beat; a neck's half as long again), then drips as it moves until 30 s, a trail
+  behind a maimed zombie. Forty at once at the most, the oldest going first.
+- **Spurts.** A strike on flesh sprays out along the hit in an arc and a little back the way it
+  came; a cut sprays along the hit and throws a few bits; "a head off pops: twice the spray, a
+  ring of jets, a handful of bits", with its own pop and no howl.
+- **Gibs.** Nearly twice the blood and a fan of it upward, and 28 chunks of meat (now
+  and then bone) flung in high arcs that bounce, splat a stain where they hit, lie 16 s and
+  shrink away; every stump pumping. The chunks are the page's, not bodies: the server's step pays
+  nothing for them, and the gib's own pieces (head, arms, legs, trunk) are the physical ones they
+  were. Blood lands on the floor the server says is under it (a kerb's top, a floor indoors);
+  before, every drop fell to the street's height.
+- **Trails.** A player bloody somewhere drips from that part as they go, quickly moving, slowly
+  standing, and the drops stain where they land; a dead body or a stump's thing sliding along the
+  ground smears a long stain the way it went. Stains: 900 at the most (600 before), each fading
+  after 75 s, its last 15 s shrinking away.
+- **The bite.** "a zombie holding someone turns its own joints toward the spot it bites (the
+  neck, a shoulder or an arm, whichever its head is nearest), its trunk bending and its face
+  going in as the bite comes, its arms reaching either side of it." These are the targets its
+  motors are aimed at, on top of what its skill asked that tick (`Brain::asked`, D-03: nothing
+  is put anywhere), the trunk bending only as far as the head has to go and at most 20°. The
+  lean grows with the hold and eases off at 1.2 a second: watched from a second page, a zombie
+  whose lean went the tick it bit (the hold starts again from nothing) snapped upright and fell
+  over backwards; now its head comes back a little after each bite and goes in again. And the
+  grab's pull (D-18) stops with your feet 0.55 m from its head across the ground: pulled all the
+  way, you walked into it and shoved it over. At the bite, blood sprays from the spot bitten (out
+  of the wound, toward the zombie and up, with a crunch and a slurp), and that part of the
+  bitten one's body is drawn bloody for everyone, until they are healed or start again; dead,
+  their body keeps it. Injured by a round or the blade, the part struck is bloody too. The same
+  in an open vehicle (D-86): measured, a zombie beside a jeep2's driver leaned in and bit his
+  left forearm. The bitten one's own view gets no overlay (a small shake).
+- **The bite, measured** (`bite_lean_measured`: a zombie set down 0.9, 1.5 and 2.5 m from a
+  player standing still, ahead, either side and behind; the first bite):
+
+  | | bitten | its head from the spot at the bite (mean) | closest over the hold | fell within 1.5 s of the bite |
+  |---|---|---|---|---|
+  | D-84's bite (pulled all the way, no lean) | 9 of 12 | 0.93 m | 0.43 m | 8 |
+  | D-88's | 12 of 12 | 0.55 m | 0.40 m | 6 |
+
+  On the way: pulled all the way with a stronger lean (the chest 0.9 of the way, the face all of
+  it, the arms 0.4), 12 of 12, 0.62 m, 7 fell; the pull stopped at 0.55 m and no lean, 11 of 12,
+  0.47 m, 2 fell; stopped, with that stronger lean, 12 of 12, 0.58 m, 11 fell. Kept: the pull
+  stopped and the lean softer (the chest 0.45, the abdomen 0.3, the arms 0.2, the face 0.7).
+- **Settings** (D-75): "how much gore" (`gore`, 0 to 3, 1 by default, World): "How much blood
+  every page draws: the spray of a hit, a stump's spurts, a gib's chunks, the drips and stains, as
+  a multiple (0: none; limbs still come off)." It goes to the pages with the sky. "an arm or a
+  leg comes off after" (`limb_takes`, 85 N·s, Horde).
+- **The page's cost** (`gore_cost.js`: headless Chromium on the RTX 3090, the camera held on the
+  street, the same 74 events played into the page over 8 s: 4 gibs, 16 cuts, 10 bites, 4 deaths,
+  40 strikes; the before page on the same server code from a copy of the files): the frame's own
+  time, median, calm, during and in the 4 s after: before 5.40, 5.70 and 5.70 ms, after 5.30, 5.50
+  and 5.70 ms. Drops up to 1,555 before and 3,241 after (sparks and blood together: the blood's
+  cap of 3,000 reached), stains 900 after (the cap), draw calls 214 and 215. With Chromium's CPU
+  slowed four times, as a weaker machine: before 23.20, 23.10 and 24.30 ms, after 21.80, 23.40 and
+  24.60 ms. Runs of the same page on this shared machine varied as much (calm, slowed, 14.40 to
+  23.20 ms), so the difference is within its noise. The particles are now dropped in place each
+  frame instead of a new list made.
+- **The server's step** (`gory_step_time`: twelve zombies set down round a player, then four
+  taken apart and eight limbs cut off; 600 steps each; before and after in turn, twice): before
+  5.22 and 4.69 ms a step calm, 5.64 and 5.14 ms after the gore; after 4.52 and 4.66 ms, 5.15 and
+  4.92 ms; the same bodies (5,453, then 5,859): nothing physical is added.
+- **A test hook**: `PLAY_ZOMBIE_AT=x,z,s` sets its zombie down no sooner than the server's `s`th
+  second, so the pages filming it are there.
+- **Tests** (play's `gore::tests`): a pistol takes limbs now; a limb shot off tells its stump; a
+  jeep takes a limb from 15 km/h; a zombie bites with its mouth (four places, against D-84's); a
+  bite leaves blood and the body keeps it; a bite in an open jeep bleeds too; a head shot takes the
+  body's head; the gore setting goes with the sky; and the measures above (`limb_loss_guns`,
+  `limb_loss_cars`, `limb_loss_sword`, `bite_lean_measured`, `gory_step_time`, ignored). Play's
+  277 passed, 62 ignored, none failed; the wiki's 6 passed.
+- **For the owner to feel**: how much at 1 (and whether 1 should be less for the kids'
+  machines); the pistol taking a forearm or a shin at one round, and so more crawlers (an arm
+  off crawls, D-55); a car at 20 km/h taking a shin; the bite's lean, a zombie often falling
+  after it bites, and the pull stopping short of its head; a head shot taking a dead player's
+  head; stains piling up in a long fight until the oldest go.
+- **Not yet**: chunks as bodies on the server; blood on a zombie's own stump end (its spurts
+  only); a body run over by a car (a dead player's) losing limbs; the blood tint is a whole part.
+
+## D-90 — The sword follows the mouse's path; black is the dark blade (2026-11-04)
+
+The owner, having played D-78's swing: "the light saber is too chaotic, i like the faster
+exagerated movement, but not the randomness, it should still follow the mouse path, i should be
+able to make circles with my mouse and have it swing in circles (like spinning it above your head
+like a helicopter)"; and of the colours: "black light saber should actually appear black, it can
+be a black core with a white glow around it, like in mandolorian. and the glow colored lighting
+effect should be a dark purple glow for black".
+
+- **Where the randomness came from.** D-78 swung the blade by how fast the look turned: a rate
+  worked out each frame from the mouse, eased over 0.05 s, times 0.55 s. A rate is a difference
+  of two places, so whatever wavers between frames is multiplied into the swing: a hand's pace
+  wavers, and a mouse's reports reach the frames two or three at a time. And a figure-eight's
+  rate is not an eight: the sideways sine's rate is a cosine and the up-and-down's is at twice
+  it, so the blade drew a U while the mouse drew an eight. A circle's rate is a circle, which is
+  why circles half worked.
+- **Now it follows the path** (`crates/play/src/swing.rs`; the page's `swingUpdate`, the same
+  numbers, held equal by a test). The page keeps the path the mouse draws, its counts in the
+  look's radians (on past where the look stops at straight up or down), and a centre that
+  follows it: slowly (over 1 s) while the mouse moves faster than 1.5 rad/s, quickly (0.12 s)
+  once it is slower than 0.5 rad/s (its pace eased over 0.08 s), and never more than 2/3 rad
+  behind. The swing is three times the path's way off that centre, by that angle toward it on
+  the screen: one turn about the line on the screen square to it (`turn`; it was a yaw and then
+  a pitch), so a circle swings a cone. Hand and blade swing about D-78's point under the eye. It
+  is a place, not a rate: nothing is differenced but the pace that sets how quickly the centre
+  follows. The server takes the two numbers with the input as before and poses its blade with
+  the same sums, so what cuts is what was drawn; `swing::clamped` now holds the swing's size to
+  115 degrees any way (it held 115 to the side and 57 up or down).
+- **Measured** (play's `swing::tests::mouse_paths_measured`): the same scripted paths, drawn by
+  the same hand (its pace wavering at 2 to 9 Hz by about 15 % of itself, a tremor at 8 to 12 Hz),
+  its mouse reporting 125 times a second in whole counts, 60 frames a second, D-78's swing
+  against this one. Shape: how far the tip's path is from the mouse path's after the best move,
+  turn and scale, as a share of its size. Bend: how much the tip's way bends from one frame to
+  the next beyond the same path drawn smooth. Heading: the tip's way each frame against the
+  smooth run's.
+
+  | the mouse | shape off | bend (degrees a frame) | heading off (degrees) | swung at most (degrees) |
+  |---|---|---|---|---|
+  | a circle, 0.35 rad round, 1.2 a second | 17 % → 24 % | 1.86 → 0.98 | 25 → 8 | 84 → 99 |
+  | a figure-eight, 0.45 by 0.18 rad, 0.8 a second | 83 % → 15 % | 1.94 → 0.88 | 30 → 10 | 81 → 83 |
+  | a quick flick, 0.9 rad in 0.12 s | 81 % → 71 % | 1.34 → 2.06 | 5 → 27 | 112 → 115 |
+  | a slow sweep, 1.2 rad in 2 s | 40 % → 31 % | 1.25 → 0.44 | 94 → 71 | 34 → 28 |
+  | looking up, a circle 0.5 rad round, once a second | 55 % → 30 % | 1.94 → 0.93 | 27 → 14 | 89 → 115 |
+
+  On the page (headless Chromium, `demo/scenarios/guns.js paths`: the same hand given as the
+  page's own mouse events, the 125 a second summed into one a frame; D-78's page and this one
+  against one server, D-78's at 46 to 58 frames a second under the machine's load, this one's at
+  60): the tip's bend from frame to frame 5.9 → 1.4 degrees for the circle, 5.1 → 1.2 for the
+  eight, 5.8 → 1.1 for the circle looking up, 2.6 → 0.4 for the sweep, 5.3 → 2.0 for the flick;
+  its heading off the smooth run's 38 → 11, 46 → 9, 48 → 15, 96 → 73 and 8 → 27 degrees; the
+  shape off 16 % → 23 %, 82 % → 14 %, 39 % → 30 % and 82 % → 71 % (circle, eight, sweep,
+  flick). The flick is the one that is not steadier, and the slowest home (below). The circle
+  was already a circle and is a little less round now at its size (99 degrees).
+- **The helicopter.** Looking up 1.25 rad and circling the mouse once a second, the tip goes
+  once round the eye each circle (344 to 357 degrees a circle by hand). A circle 0.3 rad round
+  swings it round over the head: the tip 0.55 to 1.64 m over the eye, and on the server 361
+  degrees round in the last second, 0.56 to 1.64 m over the eye, swung at most 81 degrees. A
+  circle 0.5 rad round swings it round at the head, tilted, from 1.61 m under the eye to 0.65 m
+  over (the server's: 363 degrees, 1.62 under to 0.70 over): each circle brings the look down
+  from where it stops at the top, and the swing goes about the look. D-78's lead went round too
+  (on the page, its 0.3 rad circle 346 and 364 degrees round, 0.35 to 1.89 m over the eye), with
+  its jitter.
+- **Let be**, after the quick flick it swung 115 degrees and was back within 5 degrees of its
+  guard 0.50 s after the mouse stopped (D-78's: 111 degrees, 0.20 s); after the slow sweep, 24
+  degrees and 0.02 s (D-78's: 28, 0.02).
+- **Cuts land as before.** D-78's figure-eights of the look, now drawn as the mouse's path, on
+  the server: swung at most 90, 110 and 109 degrees at 0.3, 0.7 and 1.2 a second; the tip at 5.3,
+  14.2 and 26.0 m/s (median), 9.4, 27.9 and 47.5 (90th). A medium figure-eight beside a player
+  1.5 m to the left struck them at 10.9 and 13.4 m/s (an arm or a leg: injured, D-84). The
+  sword's tests (D-83, D-84) swing the look with no swing sent and pass as they were.
+- **Black is the dark blade** (`crates/play/src/colours.rs`; the page's `sabreLook`). Before, a
+  pick was kept at a value of 0.85 or more, so black came out #d9d9d9, a pale grey blade. Now a
+  pick darker than a quarter and nearly grey (its value times its saturation under 0.06) is kept
+  black, #000000, and the page draws it as a black core over a thin white edge and a white glow;
+  the light it gives (at the crystal, its zaps', its shield's) and the body's accents are a dark
+  purple (#6d28d9); its zaps, their sparks, its shield and its trail are white; its name over its
+  head is black outlined in white. Every other colour is drawn as D-78 has it, and black takes
+  no hue from the next to join. The sword's right button (the zap and the shield) works as it
+  did; only its colours for black are new.
+- **Measured** (play's `colours` tests): #000000, #141414 and #2a2a2c picked are kept #000000;
+  #808080 is kept #d9d9d9 and #101828 #5782d9, as before. Two pages in headless Chromium under
+  the lamps at (-33.5, 105), 3.5 m apart: the first picked #000000; the second was told it and
+  drew its lit blade (the glow #ffffff), its zap (the line #ffffff, its light #6d28d9 at 7.83)
+  and its shield. Alone in the dark at (0, 200), the lit blade held low, looking down: the ground
+  before you was red, green and blue 33, 48 and 47 (of 255) under the first colour given
+  (#47c8ff), and 30, 15 and 39 under black, its light the dark purple. Pictures in
+  `train/runs/darksaber/dark/` (black, and #d9d9d9 as black was) and `train/runs/darksaber/glow/`.
+- **For the owner to feel**: how much it swings for how far the mouse goes (three times), how
+  long it stays out before coming home (half a second after a flick, where D-78's came back in a
+  fifth), whether 115 degrees is still the most; the helicopter (look up and make circles: small
+  ones go over the head, big ones round it, tilted); the dark blade's white edge and glow, and
+  whether its purple light is the purple.
+
+## D-91 — Seven rounds in every gun, drawn on the gun; the shotgun pumped up at 10 o'clock and loaded pointing down; an orange dot in the scope (2026-11-04)
+
+The owner, after playing the guns: "it seems the rifle and shotgun need more explanation of when
+they need reloading. i dont want a hud, or messages, but we need something that at least shows
+how many bullets are in a case/cartridge. and maybe lower amounts too so its easier to track in
+ones head. maybe 7 for every gun? / the shotgun needs a better pump animation, it needs to be held
+up in front of the player, like pointing at 10 o;clock, pumped, and then back. full reload should
+be pointing down more and see more of the shell insertion"; then "rifle needs an orange center dot
+on the scope".
+
+- **Seven in every gun** (`guns.rs`, the world's settings). A full gun fires seven before it
+  clicks dry: the pistol's magazine holds seven (twelve before), and the rifle and the shotgun hold
+  seven with the round in the chamber counted, six in the magazine or the tube and one chambered
+  (the rifle held ten in its magazine and one chambered, the shotgun six in its tube and one). A
+  reload fills the gun to seven in all: the rifle's magazine takes seven when its chamber is empty
+  and the bolt then runs one home; the shotgun's tube takes shells until seven are in the gun, so
+  an empty one takes seven, pumps one into the chamber and is full. The settings' magazines are
+  7, 7 and 7 ("the one in its chamber counted"); the spares are as they were (the rifle 30, the
+  shotgun 18, the pistol's without end).
+- **Measured** (play's `seven_rounds_in_every_gun`): each gun as found holds 7, fires 7 shots (the
+  bolt or the pump worked between) and then clicks dry; R filled it to 7 again and it fired 7 more.
+  The pistol: R once, 1.52 s. The rifle: R once (after the last case was thrown out), 2.52 s, six
+  in the magazine and one chambered. The shotgun: R twice (seven shells into the tube one at a
+  time, then the pump), 4.43 s, six in the tube and one chambered. A shotgun with three in it took
+  four shells and no more (2.22 s). Clicking as fast as each fires for 3 s (`each_gun_in_hand`):
+  the pistol 7 shots and then dry (12 before), the rifle and the shotgun 5 each with R between, as
+  fast as before (44 and 36 ticks apart at least). In headless Chromium against a server of this branch, fired by
+  the page's own clicks (`demo/scenarios/guns.js rounds`): each gun read 7, then 3 after four
+  shots, then 0 after seven; an eighth click was dry; R brought each back to 7.
+- **The rounds on the gun** (the page; no HUD, no message, D-19). Real rounds, brass with a
+  copper bullet or a red shell with a brass head, seen through the gun:
+  - the pistol: a single column up its grip, seen through a window in the grip's left side and a
+    slot up its back, where the rounds' heads face you from the hip and down the sights alike; the
+    column shortens from the bottom as you fire (the spring pushes the rest up), the magazine's
+    orange follower under them, at the top when it is empty;
+  - the rifle: a column in its magazine, seen through a window in the magazine's left side and a
+    slot up its back; the magazine's left side is flush with the receiver's so none of it is hidden
+    from the hip; the chambered round through a window in the receiver's left side above it;
+  - the shotgun: the shells end to end along its tube, seen through a slot along the tube's left
+    side and the forend's, the stack running forward from the receiver (an empty tube shows the
+    follower at the receiver); the chambered shell through a window in the receiver's left side.
+  A shot empties the chamber at the click (the spent case is not drawn); working the action takes
+  the top round or the rear shell into the chamber in step with the stroke (the shell leaves the
+  tube as the forend reaches the back, rises into the chamber as it is slammed home; the rifle's
+  round goes as the bolt runs home); a shell going in moves the tube's stack forward by one as it
+  is pushed in. A gun lying about shows the rounds in it (the server now says how many).
+- **For the rounds to be seen**: the pistol is held 18 mm higher from the hip and the rifle 25 mm
+  higher, so their columns are in view; the shotgun's sight picture is 30 mm further from the eye
+  (its receiver's back was nearer than the camera draws, and through the cut you saw into it). The
+  inventory (I) counts the chambered round with the magazine's.
+- **The pump** (0.55 s, as D-70): the shotgun is brought up in front of you, pointing at about 10
+  o'clock, over the first 0.22 of it; the forend hauled back to its stop (0.38) and slammed home
+  (0.85) with the jolts and the sounds as they were; back to where you hold it from 0.84 to 1.1.
+  From the hip or down the sights it goes to the same place and back.
+- **Loading** (0.55 s a shell, as D-70): the gun is turned across you, its muzzle down and to the
+  left, rolled so the loading port under the receiver and the tube's slot face you; each shell
+  comes up from below, into the port and forward into the tube, the stack moving forward as it
+  goes in. It stays there while shells go in one after another and goes back when they stop.
+  (The server now says a shell is in before it says the next one is started, so the page tells
+  them apart.)
+- **A magazine changed** (R: the pistol 1.5 s, the rifle 2.5 s): the gun is brought up and turned
+  so the magazine is seen, the magazine slides out along the grip with what was left in it, a full
+  one slides in, and the rifle's bolt runs one home at the end; the eye leaves the scope while it
+  is changed, as it does for the bolt (D-70). The bolt itself is worked as it was.
+- **The scope's dot**: an orange dot at the middle of the reticle, drawn unlit with a dark ring,
+  where the round goes. Five rifle rounds through the scope at the warehouse wall from 25 m
+  (`guns.js aim`, as D-65): 0.0 cm from the middle, each. The dot's own pixels in the picture down
+  the scope centre on the view's middle pixel. Pictures: under a street lamp, on a lit wall, the
+  range's lamp-lit ground at night and the night sky; it reads in each (against the sky the black
+  reticle is lost and the dot is not).
+- **What it costs the page**. Draw calls from the range's line with each gun in hand (headless
+  Chromium on the RTX 3090, master's page and this one against the same server): the pistol 142 →
+  139, the rifle 143 → 139, the shotgun 139 → 138. Each gun's parts that move together are one
+  mesh now, each part that moves on its own one more, and its rounds one more (instances), so the
+  round display costs fewer draws than it saved. Placing a gun's rounds, done each frame for the
+  gun in hand: 1.4 to 3.4 µs (three timings of 20,000). The frame's own time (median of 4 s, three
+  runs of each page alternating, the machine's load 24 to 26 on 12 cores): before, the pistol
+  13.8, 19.0 and 11.7 ms, the rifle 13.6, 18.3 and 11.5, the shotgun 11.9, 17.6 and 11.1; after,
+  the pistol 13.7, 13.9 and 21.2, the rifle 18.7, 11.4 and 13.4, the shotgun 18.6, 10.9 and 16.9;
+  the wand in hand, nothing changed, 12.5, 14.2 and 11.3 before and 15.0, 12.1 and 16.0 after. No
+  difference shows through that noise.
+- **Play's tests**: 272 passed, none failed, 59 ignored (2,216 s on the shared machine). The pistol's
+  magazine test fires seven and two dry (it fired twelve); the rack's gives a found rifle's seven
+  and its spares; the spider's bullet test still fires D-51's twelve rounds into it.
+- **For the owner to judge by eye**: whether each gun's count reads at a glance from the hip (the
+  pistol's column, the rifle's, the shotgun's tube and chamber window); the pistol and the rifle
+  held a little higher; the pump's 10 o'clock and whether it wants longer than 0.55 s; the loading
+  pose; the magazine change; the dot's size and colour. To decide: the rifle and the shotgun show
+  six in the magazine or tube and the seventh in a chamber window apart from them; and the spares
+  (30 and 18) were left as they were.
+- **Not yet**: others still do not see the gun in your hands (D-66), so not its rounds either; a
+  spent case is not drawn in the chamber.
+
+**Addition, same day: endless spares and a louder pump.** The owner: "spare ammo: lets say they all get infinite clips for now". The world's setting `endless_ammo` ("every gun's rounds without end", D-75's settings page) is on by default now: a reload needs no spares, and the magazines stay at seven, so you still reload. Measured in `seven_rounds_in_every_gun`: the shotgun from three took four shells and spent no spares. And: "the shotgun pump action needs a louder kerchunk otherwise the new gun sounds and animations are excellent, and i like the visible ammo a lot". The pump's every part is 1.8 times as loud (`PUMP_GAIN`), with a low thump in the gun's body at each stop. Measured with the page's offline envelope (`__envelope`), the loudest 5 ms went from 0.332 to 0.727.
+
 ## D-92 — The runners run faster: the run taken up its speed ladder; the strong zombie back for variety, bigger and darker (2026-11-04)
 
 The owner, on D-87's runners: "we can keep current runners for now, but lets definitely try
@@ -5565,3 +5871,135 @@ created it) but if there are other benefits, or even just for variety, then sure
   fast enough now, and does it look like running; the strong zombie, darker and a twentieth taller
   (`horde-city-zombie-strong`): does it read as its own kind at night, or want a colour rather than
   darkness.
+
+## D-93 — Run over, a zombie dies under a tyre's weight; loose flesh bumps a car far less; a missed gear drops into neutral and is heard; the car lot's signs are gone (2026-11-04)
+
+The owner, after playing the vehicles: "driving over/through a zombie should kill/gib it. cars
+should still hit some debris/gibs, but i think it should have a slightly less effect, especially
+bodies, it seems weird that running over a leg, will send a dually truck rolling. the gear crunch
+i can't hear, and it should have a bigger effect, maybe drop into neutral, if you miss gears? we
+need to remove the signs in the car lot, they arent destructible and get in the way." Built in
+`crates/play/src/roadkill.rs`; measured in play's `tests/roadkill.rs`: each car alone on the
+fishtail pad, driven through its driver's keys, held at a speed (a little brake over it), over a
+zombie or a thing set on its left wheels' line (the motorbike's own) or across its middle.
+
+- **Why a leg rolled the dually** (`bump_one`, traced tick by tick: the dually at 30 km/h over a
+  cut leg lying along its left wheels' line). Jolt's wheel is a cylinder cast down onto whatever
+  it meets, and its suspension pushes along the normal of what it stands on, its stiffness and
+  damping divided by that normal's slant (up to ten times), its damper working against the speed
+  of the body under it. On a round 10 kg part pressed into the road, its front left wheel pressed
+  the leg with 10.2 kN, then 17.0, 32.3, 58.9 and 102.8 kN within eight ticks (on the road that
+  wheel carried 10 to 15 kN), the leg was flung at up to 32.9 m/s, and the truck rolled to 8.5°,
+  three or more of its six wheels off the road for 0.9 s, five of them for 0.5 s. A beam car's wheel is a ray, and what it hits is a
+  step it cannot move: the v4 jeep over a corpse at 30 km/h rolled 31.2°.
+- **Now.** "Zombies, their pieces and the dead are on a layer of their own, which no car's
+  wheels stand on" (`vehicle::FLESH`; Jolt's casts and the beam cars' rays pass through it), and
+  "each tyre presses the flesh it overlaps instead, as flesh gives": `FLESH_GIVE` (6 cm) under
+  the tyre's share of its vehicle's weight, and never more than that share, holding the vehicle
+  up (straight up: pushed along a round part's slant, a leg under the motorbike's narrow tyre
+  threw it on its side, 83.2° at 30 km/h) and pushing the flesh out from under it along its
+  surface, no faster than clears the overlap in a tick, what it lies on taking the rest. Each
+  tyre's share: the sedan's 2,960 N, the v4 jeep's 3,241 N, the dually's 6,636 N, the
+  motorbike's 1,207 N. And "a Jolt vehicle's chassis and panels meet flesh as if five times
+  heavier": Jolt's contact settings, a fifth of their inverse mass and inertia in each contact
+  with flesh (`FLESH_SCALE`, a contact listener told each tick which bodies are which), and a
+  beam car's points the same (`BeamBody::soft`). Crates, barrels and the rest are met as before,
+  and measured so (the crate rows below). Only a vehicle with flesh within 8 m is asked: in the
+  town as it starts, the tyres cost 4.4 to 19.6 µs a tick and the listener's sides 0.1 to 7.4 µs
+  (`roadkill_cost`, 600 ticks each, twice).
+- **Measured: over a cut leg, a corpse and a crate** (`bump_table`: each car at 30 and 50 km/h,
+  the thing lying across its left wheels' line, along it and across its middle; the worst roll and
+  pitch from level over the three, degrees, and how many times it went down, past 52° (the bike's
+  fallen lean) or over). Before → after:
+
+  | | leg 30 | leg 50 | corpse 30 | corpse 50 | crate 30 | crate 50 |
+  |---|---|---|---|---|---|---|
+  | dually | 8.5/2.8 → 0.1/0.4 | 2.2/1.3 → 0.1/0.4 | 0.5/1.8 → 0.2/0.9 | 0.4/1.6 → 0.2/0.7 | 0.1/0.1, the same | 0.1/0.2, the same |
+  | v4 jeep | 7.0/5.4 → 4.1/4.5 | 8.4/6.0 → 5.4/4.1 | 31.2/11.1 → 22.6/11.5 | 30.5/20.9 → 8.4/8.4 | 0.2/0.3, the same | 0.6/0.4, the same |
+  | sedan | 1.0/0.9 → 0.4/1.2 | 2.2/0.9 → 0.3/0.6 | 5.1/6.1 → 1.0/4.2 | 1.8/6.1 → 1.2/3.0 | 0.0/0.0, the same | 0.0/0.0, the same |
+  | motorbike | 16.3/9.1 → 0.0/6.4 | 2.7/3.2 → 0.1/3.1 | 84.9/31.9, down 3 of 3 → 7.3/14.6, none | 88.5/54.7, down 2 of 3 → 88.7/65.3, down 2 of 3 | 4.4/2.6, the same | 7.2/9.5, the same |
+
+  No car went over in either. Driven at a corpse at 30 km/h or more a car takes it apart (D-21),
+  its pieces are flung on ahead along its way, and it drives onto them: the v4 jeep's 22.6° is it
+  riding up on a trunk thrown under its left wheels, three of its four wheels unloaded for half a
+  second; the motorbike's falls at 50 km/h are a wheelie from a piece under its front (the test
+  holds its speed with the gas).
+- **Running over kills.** "A zombie whose trunk or head a tyre bears down on harder than 250 N
+  dies" (`CRUSH`, about the weight of 25 kg; the downward part of the tyre's press, so a head
+  against a tyre's side is not crushed). On its head, the head pops off (the cut's pop, D-88); on
+  its trunk, its motors let go and it is dead: a `crush` event, the page spraying blood low all
+  round and playing ribs giving way. Counted as a car's kill to the driver. At 500 N the
+  motorbike rode over a crawler at 5 to 15 km/h pressing its trunk or head with 294 to 309 N and
+  left it crawling. Faster than the gib speed a zombie comes apart, as before; and a part jolted within
+  1.2 m of a panel still on a vehicle that fast counts as the car's front (`PANEL_NEAR`), for
+  the gib and for D-88's limb: the dually's plow is 4.6 m ahead of its middle, and a zombie it
+  struck at 40 km/h was shoved aside whole. A beam car now gibs from the gib speed setting, as
+  the others (it read the default).
+- **Measured: over a zombie** (`run_over_table`: each car held at 5 to 40 km/h over one
+  standing and walking at it, one lying on its back across its left wheels' line, its motors let
+  go, and a legless crawler crawling at it on that line). Dead or apart of the 18 for each car,
+  before → after: the v4 jeep 3 → 16, the sedan 3 → 14, the dually 1 → 12, the motorbike 6 →
+  10; all four 13 → 52 of 72, 15 of them apart (13 before, all apart). One lying: dead at every
+  speed in every car after (at 40 km/h apart); before, alive up to 30 km/h in the three cars and up
+  to 20 on the motorbike, apart above. Standing, a car's front knocks it away without a tyre on it: the sedan killed it only
+  at 5 km/h and from 40 (apart), taking a foot or a thigh at 20 and 30; the dually at 10 to 20
+  (before at none: at 40 its plow shoved it aside whole, now apart). A crawler: the sedan and the
+  v4 jeep killed it at every speed (before only from 40); the dually's plow shoves one aside at
+  5 and 15 to 30 (dead at 10, apart at 40); the motorbike's narrow tyre often pushes it out from
+  under (dead at 20, apart at 30, alive at 5 to 15 and at 40, where before it came apart).
+- **The missed gear** (the owner: "the gear crunch i can't hear, and it should have a bigger
+  effect, maybe drop into neutral, if you miss gears?"). The event reached the page: a page
+  driving the lot's sedan, W held and a paddle up, got its grind before and after
+  (`train/runs/roadkill/shots.js`). It was its level: rendered offline from the page's own sound
+  code (`grind_level.js`, A-weighted, the page's limiter in), the grind was −44.2 dB(A), the
+  engine it plays over on the gas −28.7 (the sedan at 4,000 rpm), −30.1 (the jeep at 3,000),
+  −25.6 (the dually at 2,200) and −19.6 (the motorbike at 7,000): 15.5 to 24.6 dB(A) under it,
+  its noise through narrow bands and its one tone in the engine's own range. Now it is "loud
+  enough to hear over the engine on the gas": a clank, a rasp of clashing teeth through wide
+  bands, steel on steel, −21.1 dB(A); and for the one who missed, the engine heard at 0.4 for
+  0.45 s under it (−36.7, −38.0, −33.5 and −27.5 dB(A)) and a small jolt of the view. And it
+  "drops the gearbox into neutral, where it stays until a paddle off the gas", which "shifts from
+  the gear it fell out of", as a sequential box caught between two gears goes into the one asked
+  for (`shift_by_hand`); a second paddle on the gas grinds again. The Jolt cars, the beam cars
+  and the motorbike alike (the cyber truck has no gears). In the sedan, the v4 jeep and the
+  motorbike rolling in first: up on the gas, neutral, one grind and no shift; W held 0.5 s,
+  still neutral; up on the gas again, one more grind; up off it, second, one shift
+  (`a_gear_changes_only_off_the_gas`). In the page, the sedan's dash read 1, then N 0.35 s and
+  1.25 s after a paddle up with W held, one grind and no shift (before: 1 throughout). The help
+  line: "(on the gas the gears grind and it drops into neutral)".
+- **The car lot's signs** are gone: each bay's placard (its post and its lit board, eight bays
+  and the dually's), the CAR LOT sign on its post over the aisle's mouth, and the crash yard's
+  two boards: 24 solid parts fewer in the town (10,980 → 10,956) and 2 lights (the neon sign's).
+  In each placard's place, "a square painted at each bay's front corner, where E brings a fresh
+  one" (`Bay::spot`, `lot::SPOT_REACH` 1.8 m, as before); the hint says which car. The cyber
+  truck's charging post keeps its small lit board: it is the post's. The wiki's lines that
+  quoted the placards are gone with them.
+- **Tests** (play's `tests/roadkill.rs`): a tyre on its trunk kills a lying zombie, the sedan's
+  and the motorbike's at 10 km/h; a leg does not roll the dually; the plow takes a zombie apart at
+  40 km/h; and the measures above (`run_over_table`, `bump_table`, `roadkill_cost`, and
+  `run_over_one`, `bump_one` traced, ignored). `a_gear_changes_only_off_the_gas` changed as above;
+  the town's lot test now asks for no signs in the lot but the charging post's, and a painted
+  square at each bay; D-88's `a_jeep_takes_a_limb_from_fifteen` counts a foot as the limb it is
+  (at 20 km/h the jeep took the left foot now, the left shin before). Two toggles for a comparison: `ROADKILL_TYRE=0` (the wheels pass through
+  flesh and nothing presses) and `ROADKILL_HULL=0` (the vehicles meet flesh by its own mass).
+  Play's 282 passed, 69 ignored, none failed; the wiki's 6 passed.
+- **For the owner to feel**: running zombies over slowly (a crunch and a pool of blood, or a
+  head popping), and the plow at 40 km/h; driving over legs and bodies (a bump, not a roll; the v4
+  jeep still rides up a few degrees on a body, and a body taken apart in front of you is driven
+  over in pieces); missing a gear on the gas (the grind, neutral, the revs flaring, then a paddle
+  off the gas); the lot without signs, and whether the painted squares read as "use here".
+- **Not yet**: a car's belly passing over a body with no tyre on it does not kill (only tyres
+  are weighed); the motorbike's narrow tyre often squeezes a crawler out from under it; a gib
+  flings its pieces on ahead along the car's way, under it; standing zombies a car knocks down
+  and stops short of are left alive (by the rule: no tyre on them).
+
+## D-99 — The mouse's side buttons do nothing; a back lands in the game (2026-11-04)
+
+The owner: "we need to disable the mouse3 mouse4 clicks (i think browser forward and back) , they
+interrupst the game and are too easily clicked". The page stops buttons 3 and 4 on the window
+before anything else hears them (mouse and pointer down and up, auxclick, click), so the browser
+neither goes back nor forward. A back that gets past that (a swipe, a key) lands on an entry of
+the page's own, pushed after the first click (browsers skip entries pushed with no click before
+them), and is pushed back at once. Checked in headless Chromium: buttons 3 and 4 on mouseup,
+mousedown and auxclick were prevented, button 0 not; history went 2 to 3 at the first click, and
+`history.back()` left the page loaded where it was.

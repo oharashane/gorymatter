@@ -1533,7 +1533,9 @@ pub(crate) mod tests {
                     *fastest = fastest.max(how(g).2);
                 }
             };
-            for _ in 0..MAG {
+            // (D-51's magazine: the pistol's twelve then; it holds seven since D-91)
+            const ROUNDS: u32 = 12;
+            for _ in 0..ROUNDS {
                 let at = how(&g).0 + Vec3::new(0.0, 0.05, -sp::CEPH_HALF.z);
                 g.shot_hit(torso, at, Vec3::Z, 1);
                 watch(&mut g, FIRE_TICKS as u32, &mut fastest);
@@ -1580,7 +1582,7 @@ pub(crate) mod tests {
             let (_, up, _) = how(&g);
             let s = &g.spiders[0];
             eprintln!(
-                "SHRUGS (x{k}, {:.0} kg): a magazine ({MAG}) moved it {shot:.2} m, its body at \
+                "SHRUGS (x{k}, {:.0} kg): {ROUNDS} rounds moved it {shot:.2} m, its body at \
                  most {shot_fastest:.2} m/s; a crate at {FLING} m/s {:.2} m, {:.2} m/s; at \
                  {YEET} m/s {:.2} m, {:.2} m/s; dropped from 8 m {:.2} m, {:.2} m/s; five \
                  sword strikes {swept:.2} m, {struck:.2} m/s; dead {}, up {up:.2}",
