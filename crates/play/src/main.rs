@@ -7,6 +7,7 @@
 //! The page is `crates/play/web/index.html`, read from disk on every request. The server owns
 //! the physics: a client sends its keys and where it looks, and draws what the server sends.
 
+mod arms;
 mod battery;
 mod beamcar;
 mod beamtools;
@@ -917,6 +918,8 @@ struct Player {
     /// what it holds is its, and that thing's turn against your view as it took it.
     rigid: bool,
     turn: Quat,
+    /// What the snapshot says of your hands (D-104): the pitch, what they do and how far.
+    hands: arms::Sent,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -940,6 +943,10 @@ struct PlayerKit {
     /// + 1 rising shares from 0 to 1), measured from the foot on the ground moving back
     /// under the hips: a body carried on by the ground it covers keeps that foot put.
     strides: Vec<(f32, Vec<f32>)>,
+    /// Its arms' bones, for holding what is in hand, and its parts' drawn triangles, which a
+    /// round meets at the arms (D-104).
+    arms: arms::Build,
+    tris: Vec<Option<&'static [[Vec3; 3]]>>,
 }
 
 const GAIT_STEPS: usize = 256;
@@ -1134,6 +1141,8 @@ struct Game {
     /// Swords thrown, the wand's pulses and its erasers in flight; vehicles erased and not back,
     /// and where each vehicle first stood, by slot (D-95).
     thrown: Vec<throw::Thrown>,
+    /// The arms left as the walk has them (D-104's measures, the arms against none).
+    no_arms: bool,
     pulses: Vec<pulse::Pulse>,
     balls: Vec<eraser::Ball>,
     gone: Vec<eraser::Gone>,
@@ -1783,6 +1792,7 @@ impl Game {
             zombie_hook: false,
             riders: Vec::new(),
             thrown: Vec::new(),
+            no_arms: false,
             pulses: Vec::new(),
             balls: Vec::new(),
             gone: Vec::new(),
@@ -2075,11 +2085,15 @@ impl Game {
             "play: the players' strides at swings {SWINGS:?}: {:.2?} m",
             strides.iter().map(|s| s.0).collect::<Vec<_>>()
         );
+        let arms = arms::Build::of(&spec);
+        let tris = spec.parts.iter().map(wounds::drawn_triangles).collect();
         game.pkit = Some(PlayerKit {
             spec,
             walk,
             meshes,
             strides,
+            arms,
+            tris,
         });
         let (sx, sz) = (game.city.streets[1], game.city.streets[1]);
         // (`PLAY_HORDE`, for a scene: the horde as listed instead, `model` or `model:walk`
@@ -4739,6 +4753,7 @@ impl Game {
             grab_was: false,
             rigid: false,
             turn: Quat::IDENTITY,
+            hands: arms::Sent::default(),
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -5025,6 +5040,7 @@ impl Game {
         self.props();
         self.tipped();
         self.pose_puppets();
+        self.pose_arms();
         if self.tick % 6 == 0 {
             for slot in 0..self.vehs.len() {
                 self.damage(slot);
@@ -7668,14 +7684,7 @@ impl Game {
                 out.extend(f.to_le_bytes());
             }
             // the wand (0 none, 1 beam, 2 sword) and what the hands or beam hold
-            out.push(match (p.slot == 1 && p.gun.is_some(), p.wand) {
-                (true, _) => p.gun.map_or(3, |g| g.kind.spec().tool),
-                (_, None) => 0,
-                (_, Some(Tool::Beam)) => 1,
-                (_, Some(Tool::Sword)) => 2,
-                (_, Some(Tool::Connect)) => 4,
-                (_, Some(Tool::Contraption)) => 5,
-            });
+            out.push(arms::held_code(p.slot, p.gun, p.wand));
             // (a beam car held: its mesh)
             let held = p
                 .held
@@ -7730,6 +7739,8 @@ impl Game {
                 Mode::Ride { car } => self.car_battery(car),
                 _ => 255,
             });
+            // the hands (D-104): the look's pitch, what they are doing and how far through it
+            out.extend(p.hands.bytes());
         }
         // the sheets of metal (D-32): each moved since last sent (a point 3 mm), its points in
         // its object's frame, millimetres

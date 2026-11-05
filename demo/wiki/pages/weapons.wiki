@@ -7,6 +7,12 @@ There is no HUD and no crosshair. The owner: "i dont even want a cross hair. whe
 
 The number keys pick the tool, as first set out: "The tool switcher, number keys: 1 hands, or a gun once one is picked up; 2 the sword wand; 3 the gravity wand (grab at the point it touches, add to inventory); 4 the contraption wand (several things selected and frozen together, templates); 5 the connector wand (joints, rope); 6 dark magic; 7 world editing." [D-22] The keys as the game shows them today are on [[controls]].
 
+## Arms
+
+The owner: "any chance we can add real arms? for the hands, and holding guns, and wands, and other players can see our arms move?" [D-104] Your own come up from the bottom of the view, "sleeves in your colour, bare hands, low poly" [D-104], and "Hands go where the gun's parts move" [D-104]: the pump racks the left hand with the forend, a magazine change takes it with the magazine, the bolt takes the right hand with its knob. "The pistol in one hand from the hip, so the rounds up its grip still show (D-91), and in both down the sights." [D-104]
+
+Everyone else's are their body's own, so "the arms others see are the arms a round meets" [D-104]. Each thing has its hold: "The long guns' stocks sit in the shoulder and their sights at the eye down the sights" [D-104]. "Others now see your gun or wand in your hands" [D-104], and "The sword lit holds its hilt where the server's blade is" [D-104]. A round meets an arm as it is drawn: "an arm's zone is now its drawn triangles, not its capsule" [D-104], so a shot at your arm before your chest "now strikes the arm (injured, not dead)" [D-104].
+
 ## Hands
 
 "Hands move things physically at close range" [D-18]. Hold the left button to grab, the right to throw: "tapping right click yeets" [D-20]. What you throw is a weapon: "A yeeted crate gibs a zombie" [D-29], and a barrel thrown arms itself, because the owner said "the barrel shouldnt detonate on yeet, it should detonate on impact." [D-31] So "A thrown barrel arms, and goes off on what it hits." [D-31]
@@ -63,4 +69,4 @@ The wand does what hands cannot: "the wand does everything else: a gravity beam 
 - **World editing**: "something like a Doom level editor, panel based perhaps" [D-23].
 - The game still names both "(to come)" [file:crates/play/web/index.html].
 
-{{decisions D-18 D-19 D-20 D-21 D-22 D-23 D-24 D-26 D-28 D-29 D-30 D-31 D-35 D-43 D-50 D-56 D-58 D-59 D-62 D-65 D-66 D-70 D-77 D-78 D-79 D-83 D-84 D-88 D-90 D-91 D-95 D-97}}
+{{decisions D-18 D-19 D-20 D-21 D-22 D-23 D-24 D-26 D-28 D-29 D-30 D-31 D-35 D-43 D-50 D-56 D-58 D-59 D-62 D-65 D-66 D-70 D-77 D-78 D-79 D-83 D-84 D-88 D-90 D-91 D-95 D-97 D-104}}
