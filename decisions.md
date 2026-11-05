@@ -7005,3 +7005,156 @@ the page's own, pushed after the first click (browsers skip entries pushed with 
 them), and is pushed back at once. Checked in headless Chromium: buttons 3 and 4 on mouseup,
 mousedown and auxclick were prevented, button 0 not; history went 2 to 3 at the first click, and
 `history.back()` left the page loaded where it was.
+
+## D-103 — The help on the pause screen; in the game only the frame rate, the connection, and your speed with the bunny-hop meter (2026-11-04)
+
+The owner: "lets move the help to the esc/pause page, and remove nearly all hud elements from in
+game (except for the fps, and whether the server is connected or not) / the player speed should
+only be shown when the bhop meter does, or the already in teh car gauges". This takes back D-29's
+"The overlay on by default (the keys, the readouts; H hides it)", D-30's "(the speed always)",
+D-49's flash when the engine blows and D-81's "The help line (H) is as it was". The page only;
+the server is not changed.
+
+- **What the game showed, and where each went** (on foot, driving, riding shotgun):
+
+  | what | where | now |
+  |---|---|---|
+  | "Gory Matter", the moon's phase ("Moon up"), the seed and the build | top left, always | gone; the seed and the build are the connection dot's title |
+  | the frame rate | top left, always (and D-67's own readout top right, when chosen) | one readout, top right, shown unless hidden on the pause screen |
+  | "connecting", "disconnected: reload to rejoin", "the world is restarting: back in a moment" | top left, in the seed's place | a dot beside the frame rate, and a word only when disconnected or restarting |
+  | the help line, its own on foot, driving and riding | bottom left, always | the pause screen |
+  | what E would do ("E · get in the car", "E · ride shotgun", "E · the auto shop's terminal", "E · a fresh … in this bay") | bottom middle, on foot near one | gone |
+  | "Thrown!" | bottom middle | gone |
+  | the flashed words (below) | bottom middle, for 1.5 to 6 s | gone; four become things in the world |
+  | your speed | bottom right, on foot, always | only while the bunny-hop meter shows; in a vehicle the dash's (D-81) |
+  | the bunny-hop meter (D-29) | above the help line, on foot from your run's pace (D-30) | stays; its line "hold Space; A or D, with W or without, the mouse turning that way" moves to the help |
+  | "A new build is up · press N to switch" | a banner over the game | on the pause screen, and in the dot's title; N switches anywhere as before |
+  | names over other players, the drive-through man's bubble | in the world | stay |
+  | the red at your view's edges (D-84), the shake while a zombie holds you | the view | stay |
+  | "Lighting the block" and its share | the middle, at the start while the town's light is baked | stays: before play |
+  | the inventory (I), the terminal's panel (E), the deaths board while Tab is held, the error box | opened by you, or on a fault | stay |
+
+- **The flashed words, each**: the tool picked ("2 · the sword", the gravity wand with its
+  buttons) and a gun picked up ("1 · the rifle (1 again: the next gun)"): gone, the tool is in your
+  hand and the help names each; "your guns fell where you died": gone, they lie there; M's "mouse
+  steers" or "keys steer, the mouse looks": gone, felt at once; the contraption wand's "carrying it"
+  and "set down": gone, the selection is drawn; "N in the inventory": gone, I shows it; "the engine
+  blew": gone, the blast, its sound and its fire are there and you die in it (D-49); the sword's
+  "caught", "electrocuted", "it fizzled" and "erased": gone, each has its sound and its sparks,
+  shake or flash already; the burger's "a cheeseburger! it is in your things (I)": gone, the man at
+  the window hands it over and I has it. Four become things in the world:
+  - the connector's "the connector welds" or "ropes": heard, a link of that kind (the weld's zap or
+    the rope's creak) at half its loudness;
+  - the repair bay's "fixing it… N%" and "good as new": a few sparks off the car each time the bay
+    reports its work, for anyone near to see, then the shower and the sound when done, as before;
+  - the eraser's "ready: let go": a ring off the wand's tip with its chime, in its player's colour
+    as every wand's light is since D-95's addition;
+  - the auto shop's terminal and the car lot answering you ("Walk up to the terminal first.",
+    "Something's on the pad: move it off first.", "A fresh jeep v1 in the bay."): a bubble, as the
+    drive-through man's, over the terminal or over the bay you asked at, whichever is within 4 m,
+    else 2.5 m ahead of your eyes.
+- **The pause screen** (Esc, the click-to-play screen) has the help in four columns, read at a
+  glance: on foot, and what works anywhere; hands and guns, and the sword; the gravity, contraption
+  and connector wands; driving, the cyber truck, and riding shotgun. Each part a title over its keys
+  and what they do, from the help lines as they were (D-95's tools; the gears, D-85 and D-93; the
+  bunny hop). Your name and colour beside the title; the wiki, stats and world settings links, the
+  resolution and the frame rate, and the feedback buttons in one row at its foot; the deaths board
+  (D-72) under the first column. At 1280×720 it all fits, nothing to scroll; at 1920×1080 the help
+  stands 1180 px wide in the middle; at 1024×600 the columns wrap to three and the panel scrolls.
+- **The help is data**: a JSON block in the page (`help-keys`, columns of parts, a row `[keys, what
+  they do]`, a row with no keys a note), drawn as text, never as markup, and read by the wiki's
+  controls page (`crates/lab/src/bin/wiki.rs`), so the two cannot disagree. With ignition merged
+  (D-96) the driving rows have its keys: E "starts or stops the engine; with it off, E looking at
+  your door gets you out", Q "gets out and leaves it running", "Pull away in first; in third and up
+  it stalls at a crawl", the cyber truck's neutral, the mouse looking with the engine off; riding
+  shotgun moved under the sword so it all still fits at 1280×720.
+- **H** frees the mouse as Esc does, so the pause screen and its help come up; anywhere else it
+  does nothing (the name box no longer toggles anything when typed in).
+- **The connection's dot**: green while snapshots come; amber while connecting, while the world
+  restarts, or when none has come for 2 s; red, with "disconnected", once the connection is gone.
+  Its title says which, and the seed and the build.
+- **The frame rate** is one readout, top right beside the dot, with the share of the resolution
+  drawn when less (D-67); "frame rate: shown" on the pause screen hides it. Saved as a new choice
+  (`fpsOff`), so D-67's saved "not shown", its default, does not hide it.
+- **Pictures** (headless Chromium on the RTX 3090 through ANGLE, a server of this branch on
+  127.0.0.1:8137 with no horde and no spiders, 1280×720, the moon at 0.3; before is this branch's
+  base page, served by the same server): on foot at the start; bunny-hopping (Space, Shift and D
+  held, the view turned each frame to the meter's best angle) at 15.4 m/s before and 15.0 after;
+  in the sedan by E from beside it; and the pause screen. `train/runs/hud/shots/sheet.png`
+  (gitignored), before beside after.
+- **Measured: what a frame costs** (the same server, the pages alternating, each run a fresh page,
+  4 s; the page's own render time a frame, its median; Chrome's layout counters; the machine shared,
+  its load 14.9 to 25.2 on 12 cores):
+
+  | | runs | render, median ms, each run | layouts a frame | layout ms a frame |
+  |---|---|---|---|---|
+  | on foot, before | 8 | 7.2, 7.4, 9.4, 12.5, 5.8, 5.2, 10.5, 9.6 | 1 | 0.262 to 0.519 |
+  | on foot, after | 8 | 5.1, 6.1, 12.1, 10.5, 9.4, 6.3, 8.3, 12.6 | 0.03 | 0.003 to 0.029 |
+  | in the sedan, before | 3 | 5.9, 6.0, 6.4 | 1 | 0.210 to 0.218 |
+  | in the sedan, after | 3 | 4.7, 4.5, 7.6 | 0.03 | 0.003 to 0.004 |
+  | hopping, before (12.3 to 16.7 m/s) | 3 | 6.8, 4.5, 4.7 | 1 | 0.252 to 0.371 |
+  | hopping, after (17.3 to 18.1 m/s) | 3 | 5.3, 4.7, 5.6 | 1 | 0.138 to 0.229 |
+
+  The frame's own time is no worse; no difference shows through the machine's noise. What went is
+  a layout every frame on foot and in a car: the help line and the hint were written every frame.
+  Hopping, the meter's numbers still change every frame.
+- **Checked** (headless Chromium, a server of this branch): playing, the dot green ("connected ·
+  seed 1987"), the speed and the meter hidden standing; an order sent to the terminal from the
+  street came back as a bubble ahead of the eyes ("Walk up to the terminal first."); H brought up
+  the pause screen; the server stopped (SIGSTOP) 3.5 s, the dot amber, "no word from the server for
+  3 s"; the server killed, red and "disconnected". No page errors. Found, not changed: going
+  again after its 3.5 s stop, the server dropped the page ("player 1 left").
+- **Scripts**: the frame rate, the dot, the speed and the meter carry `.dev`, so `guns.js` and
+  `tools.js`, which hide `.dev` for their pictures, still do; `record.js` hides the frame rate and
+  the dot, and the speed and the meter unless the scene is from your eyes (`hud`).
+- **Tests**: the wiki's `the_game_pages_help_reads` reads the page's help as the wiki does (10
+  parts, 60 rows). The wiki's tests: 7 passed, and its check 0 problems over 139 pages. Play's
+  tests: 298 passed, none failed, 82 ignored (1,664 s on the shared machine).
+- **For the owner to judge**: the help's layout and words; the glows for E (below); the dot's size and colours, and
+  whether "disconnected" should be a word; the terminal's answers in a bubble; the connector's mode
+  by sound; the eraser's ring. To decide: whether the Tab deaths board and "Lighting the block"
+  stay (both are kept: one is asked for, the other before play).
+
+**Addition, same day: what E would do glows where it is.** The owner, of the E hints D-103 took
+away: "i like the idea of the small glow on the handle for opening instead of hud events". On foot
+the page follows the server's order for E (`act`) and its reaches, and the one thing E would pick
+glows softly, breathing, warm white, no words:
+
+| E would | what glows |
+|---|---|
+| get you into the nearest free car within 4 m (Jolt or beam) | a small lit handle at the back of the driver's door, with a halo: the sedan's, the police car's and the dually's on their doors as their files place them; the jeeps', the beam jeeps' and the cyber truck's where a line from outside at a hand's height toward the seat first meets the drawn car; the motorbike's seat |
+| seat you beside someone driving (the passenger seat within 2.5 m, unless a car you could drive is nearer) | the handle on the passenger's door |
+| open the auto shop's terminal (within 2.2 m) | a soft line round its lit screen, tilted back as it is |
+| bring a fresh car to a bay (its painted square within 1.8 m) | a soft line on the ground just outside the yellow square |
+| clear a lane's board at the range (within 2.6 m) | a faint halo on the board |
+| pick up your sword where it fell, or a gun you can take (within 3.1 m) | a halo on it |
+
+Driving with the engine off or stalled (D-96) and looking more than 0.6 rad to your left, where E
+gets you out by the door, the handle inside the door glows; looking ahead, or with the engine
+running, nothing does (E then turns the key). Riding shotgun nothing glows (E gets you out on your
+side). Play's `the_glow_for_e_reaches_as_e_does` reads the page's reaches and the door's look and
+holds them to the server's (`REACH`, `SHOTGUN_REACH`, `KIOSK_REACH`, `SPOT_REACH`, `BOARD_REACH`,
+`WAND_REACH` and a little, `DOOR_FROM`), each printed: 4, 2.5, 2.2, 1.8, 2.6, 3.1 m and 0.6 rad,
+equal.
+
+- **Checked** (headless Chromium, a server of this branch with ignition merged, started beside each
+  thing by `PLAY_START`): beside the lot's sedan the driver's handle glowed and E got in (the engine
+  off); on the jeep v1's square the square glowed and E brought a bubble from the lot; by the spell
+  circle's pistol it glowed and E took it; at the terminal its screen glowed and E opened its
+  panel; walking up to the jeep the handle lit 3.41 m from its middle (sampled every 0.15 s); a
+  second player round the passenger side of the sedan the first drove saw that handle glow and E
+  seated them (riding shotgun). In the sedan, engine off: looking ahead nothing, looking 0.95 rad
+  left the handle inside glowed, and E got out; in again, E looking ahead started it, and looking
+  at the door then nothing glowed. No page errors.
+- **What it costs**: choosing the thing, each frame on foot, 0.006 to 0.019 ms a frame (2,000
+  calls timed, eight runs).
+- **The eraser's ring** takes its player's colour (D-95's addition put every wand's light in it).
+- **Tests**: play's, on this branch with master (D-96, D-97, D-95's and D-91's additions) merged:
+  315 passed, none failed, 82 ignored (2,300 s on the shared machine). The wiki's 7 passed; its
+  check, 0 problems over 141 pages.
+- **Pictures** (`train/runs/hud/glow/`, gitignored): each model's handle from beside it
+  (`models-sheet.png`), from the eyes by the sedan, the square, the terminal, the pistol, the
+  passenger door and the inside of the driver's door.
+- **For the owner to judge**: whether the glows are found at a glance and stay quiet enough; the
+  handle's place on the jeeps (the top of the tub beside the seat) and the motorbike (its seat);
+  that a car's handle glows on the driver's side even when you stand on the other.
