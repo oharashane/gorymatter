@@ -1861,11 +1861,15 @@ pub(crate) mod tests {
         let spare = g.players[0].gun.expect("a gun").spare;
         let (presses, secs) = fill(&mut g);
         let gun = g.players[0].gun.expect("a gun");
+        // (spares spent only when rounds are not endless, the world's setting: on by default)
+        let endless = g.settings.on(crate::settings::K::EndlessAmmo);
         eprintln!(
-            "SEVEN shotgun from three: R {presses} times, {} shells in, {} in it, in {secs:.2} s",
-            spare - gun.spare,
-            gun.rounds()
+            "SEVEN shotgun from three: R {presses} times, {} shells in, {} in it, in {secs:.2} s; spares spent {} (endless {endless})",
+            gun.rounds() - 3,
+            gun.rounds(),
+            spare - gun.spare
         );
-        assert!(gun.rounds() == 7 && spare - gun.spare == 4);
+        assert!(gun.rounds() == 7);
+        assert_eq!(spare - gun.spare, if endless { 0 } else { 4 });
     }
 }
