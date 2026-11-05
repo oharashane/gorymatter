@@ -6998,7 +6998,8 @@ the server is not changed.
     the rope's creak) at half its loudness;
   - the repair bay's "fixing it… N%" and "good as new": a few sparks off the car each time the bay
     reports its work, for anyone near to see, then the shower and the sound when done, as before;
-  - the eraser's "ready: let go": a violet ring off the wand's tip with its chime;
+  - the eraser's "ready: let go": a ring off the wand's tip with its chime, in its player's colour
+    as every wand's light is since D-95's addition;
   - the auto shop's terminal and the car lot answering you ("Walk up to the terminal first.",
     "Something's on the pad: move it off first.", "A fresh jeep v1 in the bay."): a bubble, as the
     drive-through man's, over the terminal or over the bay you asked at, whichever is within 4 m,
@@ -7013,11 +7014,11 @@ the server is not changed.
   stands 1180 px wide in the middle; at 1024×600 the columns wrap to three and the panel scrolls.
 - **The help is data**: a JSON block in the page (`help-keys`, columns of parts, a row `[keys, what
   they do]`, a row with no keys a note), drawn as text, never as markup, and read by the wiki's
-  controls page (`crates/lab/src/bin/wiki.rs`), so the two cannot disagree. Ignition (D-96, its own
-  branch) changes the driving rows; a comment over the block gives its rows as D-96 has them ("E
-  starts or stops the engine; with it off, E looking at your door gets you out", "Q gets out and
-  leaves it running", "pull away in first; in third and up it stalls at a crawl", the cyber truck's
-  neutral), ready to put in when it merges.
+  controls page (`crates/lab/src/bin/wiki.rs`), so the two cannot disagree. With ignition merged
+  (D-96) the driving rows have its keys: E "starts or stops the engine; with it off, E looking at
+  your door gets you out", Q "gets out and leaves it running", "Pull away in first; in third and up
+  it stalls at a crawl", the cyber truck's neutral, the mouse looking with the engine off; riding
+  shotgun moved under the sword so it all still fits at 1280×720.
 - **H** frees the mouse as Esc does, so the pause screen and its help come up; anywhere else it
   does nothing (the name box no longer toggles anything when typed in).
 - **The connection's dot**: green while snapshots come; amber while connecting, while the world
@@ -7060,8 +7061,51 @@ the server is not changed.
 - **Tests**: the wiki's `the_game_pages_help_reads` reads the page's help as the wiki does (10
   parts, 60 rows). The wiki's tests: 7 passed, and its check 0 problems over 139 pages. Play's
   tests: 298 passed, none failed, 82 ignored (1,664 s on the shared machine).
-- **For the owner to judge**: the help's layout and words; losing the E hints (nothing says what E
-  would do by a car, a passenger seat, the terminal or a bay); the dot's size and colours, and
+- **For the owner to judge**: the help's layout and words; the glows for E (below); the dot's size and colours, and
   whether "disconnected" should be a word; the terminal's answers in a bubble; the connector's mode
   by sound; the eraser's ring. To decide: whether the Tab deaths board and "Lighting the block"
   stay (both are kept: one is asked for, the other before play).
+
+**Addition, same day: what E would do glows where it is.** The owner, of the E hints D-103 took
+away: "i like the idea of the small glow on the handle for opening instead of hud events". On foot
+the page follows the server's order for E (`act`) and its reaches, and the one thing E would pick
+glows softly, breathing, warm white, no words:
+
+| E would | what glows |
+|---|---|
+| get you into the nearest free car within 4 m (Jolt or beam) | a small lit handle at the back of the driver's door, with a halo: the sedan's, the police car's and the dually's on their doors as their files place them; the jeeps', the beam jeeps' and the cyber truck's where a line from outside at a hand's height toward the seat first meets the drawn car; the motorbike's seat |
+| seat you beside someone driving (the passenger seat within 2.5 m, unless a car you could drive is nearer) | the handle on the passenger's door |
+| open the auto shop's terminal (within 2.2 m) | a soft line round its lit screen, tilted back as it is |
+| bring a fresh car to a bay (its painted square within 1.8 m) | a soft line on the ground just outside the yellow square |
+| clear a lane's board at the range (within 2.6 m) | a faint halo on the board |
+| pick up your sword where it fell, or a gun you can take (within 3.1 m) | a halo on it |
+
+Driving with the engine off or stalled (D-96) and looking more than 0.6 rad to your left, where E
+gets you out by the door, the handle inside the door glows; looking ahead, or with the engine
+running, nothing does (E then turns the key). Riding shotgun nothing glows (E gets you out on your
+side). Play's `the_glow_for_e_reaches_as_e_does` reads the page's reaches and the door's look and
+holds them to the server's (`REACH`, `SHOTGUN_REACH`, `KIOSK_REACH`, `SPOT_REACH`, `BOARD_REACH`,
+`WAND_REACH` and a little, `DOOR_FROM`), each printed: 4, 2.5, 2.2, 1.8, 2.6, 3.1 m and 0.6 rad,
+equal.
+
+- **Checked** (headless Chromium, a server of this branch with ignition merged, started beside each
+  thing by `PLAY_START`): beside the lot's sedan the driver's handle glowed and E got in (the engine
+  off); on the jeep v1's square the square glowed and E brought a bubble from the lot; by the spell
+  circle's pistol it glowed and E took it; at the terminal its screen glowed and E opened its
+  panel; walking up to the jeep the handle lit 3.41 m from its middle (sampled every 0.15 s); a
+  second player round the passenger side of the sedan the first drove saw that handle glow and E
+  seated them (riding shotgun). In the sedan, engine off: looking ahead nothing, looking 0.95 rad
+  left the handle inside glowed, and E got out; in again, E looking ahead started it, and looking
+  at the door then nothing glowed. No page errors.
+- **What it costs**: choosing the thing, each frame on foot, 0.006 to 0.019 ms a frame (2,000
+  calls timed, eight runs).
+- **The eraser's ring** takes its player's colour (D-95's addition put every wand's light in it).
+- **Tests**: play's, on this branch with master (D-96, D-97, D-95's and D-91's additions) merged:
+  315 passed, none failed, 82 ignored (2,300 s on the shared machine). The wiki's 7 passed; its
+  check, 0 problems over 141 pages.
+- **Pictures** (`train/runs/hud/glow/`, gitignored): each model's handle from beside it
+  (`models-sheet.png`), from the eyes by the sedan, the square, the terminal, the pistol, the
+  passenger door and the inside of the driver's door.
+- **For the owner to judge**: whether the glows are found at a glance and stay quiet enough; the
+  handle's place on the jeeps (the top of the tub beside the seat) and the motorbike (its seat);
+  that a car's handle glows on the driver's side even when you stand on the other.
