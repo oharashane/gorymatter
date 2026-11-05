@@ -37,7 +37,7 @@ pub struct CarLot {
 }
 
 /// Each bay: the model and the hint's name.
-const BAYS: [(&str, &str); 8] = [
+const BAYS: [(&str, &str); 9] = [
     ("jeep", "jeep v1"),
     ("jeep2", "jeep v2"),
     ("jeep3", "jeep v3"),
@@ -47,6 +47,8 @@ const BAYS: [(&str, &str); 8] = [
     ("motorbike", "motorbike"),
     // (D-52: the north row's fourth, beside the motorbike)
     ("cyber", "cyber truck"),
+    // (D-110: the north row's fifth, beside the cyber truck)
+    ("muscle", "muscle car"),
 ];
 
 /// How far apart the bays are, how deep, and how far in from the street the first begins.
@@ -98,18 +100,21 @@ impl Gen {
                     9.0,
                 );
             }
-            // a stop for its wheels at the back
+            // a stop for its wheels at the back (not the muscle car's, D-110: a solid made in the
+            // middle of the town moves every body made after it along)
             let stop = back + into * 0.9;
-            self.bx(
-                cx - 0.9,
-                0.15,
-                stop - 0.1,
-                cx + 0.9,
-                0.27,
-                stop + 0.1,
-                "concrete",
-                3.0,
-            );
+            if k < 8 {
+                self.bx(
+                    cx - 0.9,
+                    0.15,
+                    stop - 0.1,
+                    cx + 0.9,
+                    0.27,
+                    stop + 0.1,
+                    "concrete",
+                    3.0,
+                );
+            }
             // where E brings a fresh one: a square painted at the bay's front corner on the
             // street's side
             let (px, pz) = (cx - PITCH / 2.0 + 0.9, front - into * 0.35);
@@ -132,6 +137,8 @@ impl Gen {
         }
         // (and the dually's, D-53, a bay of its own past the others)
         bays.push(self.truck_bay(lot, y));
+        // (and the small cars', D-109, along the south row past the jeeps)
+        bays.extend(self.small_bays(lot, y));
         // the cyber truck's charging post (D-74): at the back of its bay, on the side away
         // from its painted spot, facing the aisle
         if let Some(b) = bays.iter().find(|b| b.model == "cyber") {

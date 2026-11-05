@@ -1,0 +1,407 @@
+# A 1970s American muscle coupe (D-110; the owner: "dodge challenger (over powered, hard to
+# control)"): long, wide and low, two long heavy doors, a big V8 up front driving the rear
+# wheels through four gears. Built as the sedan is (D-25): a floor pan carrying the cabin, the
+# nose and tail on frame ends that bend, crush mounts that give and stay given, a bonnet and a
+# boot lid that fold, glass all round (D-101). Its tyres share their grip between along and
+# across (`shared_grip`): full throttle in first and second spins the rear tyres, and a
+# spinning tyre holds little sideways, so the tail comes round under power. No badge on it.
+name = "muscle"
+weld_window = 0.05
+about = "A 1970s muscle coupe: about 1,750 kg, a 420 N·m V8 to the rear wheels through four gears, tyres that share their grip, its body in 38 pieces, two long doors."
+
+[chassis]
+size = [1.8, 0.3, 3.5]           # the floor pan, full extents, metres (the nose and tail beyond it)
+mass = 1150
+centre_of_mass = [0, -0.1, -0.05]
+colour = "dark"
+
+[wheels]
+radius = 0.34
+width = 0.24
+track = 1.56
+wheelbase = 2.79
+attach = 0.0
+suspension = [0.08, 0.22]
+frequency = 1.7
+damping = 0.4
+steer = 32
+drive = "rear"
+brake = 1700
+hand_brake = 2500
+anti_roll = 900
+grip = 0.95
+shared_grip = true
+
+[engine]
+torque = 420
+rpm = [700, 6000]
+inertia = 0.55
+# (a big V8's: most of its pull low and broad, at four tenths of its redline already 0.93)
+curve = [[0.0, 0.78], [0.4, 0.93], [0.62, 1.0], [0.85, 0.94], [1.0, 0.84]]
+
+[gearbox]
+ratios = [2.44, 1.77, 1.34, 1.0]
+reverse = [-2.36]
+final = 3.54
+clutch = 40                      # (Jolt's 10 slipped 700 rpm under its torque, D-53's lesson)
+
+# Panels: centres against the floor pan's centre (its top is at y = 0.15, its ends at
+# z = ±1.75; +X is the car's left), sizes full extents, as the sedan's (`sedan.toml`).
+
+# --- the cabin ---
+[[panel]]
+id = "side_l"
+at = [0.93, 0.06, -0.71]
+size = [0.06, 0.44, 0.88]
+mass = 16
+breaks = 32000
+colour = "maroon"
+
+[[panel]]
+id = "side_r"
+at = [-0.93, 0.06, -0.71]
+size = [0.06, 0.44, 0.88]
+mass = 16
+breaks = 32000
+colour = "maroon"
+
+# (long and heavy: a coupe's door, 1.35 m)
+[[panel]]
+id = "door_l"
+at = [0.93, 0.06, 0.425]
+size = [0.06, 0.44, 1.35]
+mass = 34
+breaks = 24000
+hinge = { at = [0.93, 0.06, 1.1], axis = [0, 1, 0], limits = [-70, 0], bends = 8, latch = 7500 }
+colour = "maroon"
+
+[[panel]]
+id = "door_r"
+at = [-0.93, 0.06, 0.425]
+size = [0.06, 0.44, 1.35]
+mass = 34
+breaks = 24000
+hinge = { at = [-0.93, 0.06, 1.1], axis = [0, 1, 0], limits = [0, 70], bends = 8, latch = 7500 }
+colour = "maroon"
+
+# (the windscreen laid back 57 degrees from the cowl to the roof, the rear window 45)
+[[panel]]
+id = "windscreen"
+at = [0, 0.51, 0.625]
+size = [1.46, 0.77, 0.04]
+tilt = [-57.0, 0, 0]
+mass = 12
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "rear_windscreen"
+at = [0, 0.52, -1.05]
+size = [1.46, 0.57, 0.04]
+tilt = [45.0, 0, 0]
+mass = 10
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "pillar_fl"
+at = [0.76, 0.51, 0.625]
+size = [0.07, 0.77, 0.07]
+tilt = [-57.0, 0, 0]
+mass = 4
+breaks = 9000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_fr"
+at = [-0.76, 0.51, 0.625]
+size = [0.07, 0.77, 0.07]
+tilt = [-57.0, 0, 0]
+mass = 4
+breaks = 9000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_rl"
+at = [0.76, 0.52, -1.05]
+size = [0.07, 0.57, 0.07]
+tilt = [45.0, 0, 0]
+mass = 4
+breaks = 9000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_rr"
+at = [-0.76, 0.52, -1.05]
+size = [0.07, 0.57, 0.07]
+tilt = [45.0, 0, 0]
+mass = 4
+breaks = 9000
+colour = "maroon"
+
+[[panel]]
+id = "roof"
+at = [0, 0.75, -0.275]
+size = [1.56, 0.06, 1.15]
+mass = 18
+breaks = 8000
+colour = "black"
+
+[[panel]]
+id = "seat_l"
+at = [0.4, -0.065, -0.25]
+size = [0.5, 0.15, 0.5]
+mass = 12
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.4, -0.065, -0.25]
+size = [0.5, 0.15, 0.5]
+mass = 12
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.4, 0.2, -0.52]
+size = [0.5, 0.4, 0.08]
+mass = 6
+breaks = 12000
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.4, 0.2, -0.52]
+size = [0.5, 0.4, 0.08]
+mass = 6
+breaks = 12000
+colour = "black"
+
+# --- the nose: on the frame's front end, which bends (D-27) ---
+[[panel]]
+id = "frame_front"
+at = [0, -0.12, 1.85]
+size = [1.2, 0.1, 0.3]
+mass = 45
+breaks = 450000
+bend = { at = [0, -0.1, 1.72], limits = [5, 10, 15], bends = 32000 }
+colour = "dark"
+
+[[panel]]
+id = "front_bumper"
+on = "frame_front"
+at = [0, -0.06, 2.38]
+size = [1.92, 0.16, 0.12]
+mass = 24
+breaks = 55000
+crush = [0.45, 34000]
+colour = "steel"
+
+# (a full-width grille, recessed, the lamps at its ends)
+[[panel]]
+id = "grille"
+on = "frame_front"
+at = [0, 0.12, 2.32]
+size = [1.6, 0.26, 0.05]
+mass = 6
+breaks = 9000
+crush = [0.5, 6000]
+colour = "black"
+
+[[panel]]
+id = "headlight_l"
+on = "frame_front"
+at = [0.6, 0.13, 2.355]
+size = [0.32, 0.12, 0.04]
+mass = 1.5
+breaks = 1200
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "frame_front"
+at = [-0.6, 0.13, 2.355]
+size = [0.32, 0.12, 0.04]
+mass = 1.5
+breaks = 1200
+colour = "steel"
+
+# (the V8: cast iron, its gearbox behind it)
+[[panel]]
+id = "engine"
+on = "frame_front"
+at = [0, 0.08, 1.85]
+size = [0.75, 0.42, 0.75]
+mass = 180
+breaks = 110000
+crush = [0.35, 95000]
+colour = "dark"
+
+[[panel]]
+id = "wing_l"
+on = "frame_front"
+at = [0.93, 0.06, 1.73]
+size = [0.06, 0.44, 1.2]
+mass = 10
+breaks = 14000
+crush = [0.45, 10000]
+colour = "maroon"
+
+[[panel]]
+id = "wing_r"
+on = "frame_front"
+at = [-0.93, 0.06, 1.73]
+size = [0.06, 0.44, 1.2]
+mass = 10
+breaks = 14000
+crush = [0.45, 10000]
+colour = "maroon"
+
+# The bonnet folds as the sedan's (D-25, D-45): two halves, the rear hinged at the cowl and
+# sprung, the front pinned to the grille.
+[[panel]]
+id = "bonnet_rear"
+at = [0, 0.31, 1.285]
+size = [1.8, 0.05, 0.67]
+tilt = [-3.5, 0, 0]
+mass = 10
+air = 1.2
+breaks = 20000
+sprung = [0.18, 110]
+hinge = { at = [0, 0.29, 0.95], axis = [1, 0, 0], limits = [-70, 0], bends = 170 }
+colour = "maroon"
+
+[[panel]]
+id = "bonnet_front"
+at = [0, 0.305, 1.96]
+size = [1.8, 0.05, 0.66]
+tilt = [4.5, 0, 0]
+mass = 9
+air = 1.2
+breaks = 16000
+on = "bonnet_rear"
+hinge = { at = [0, 0.33, 1.62], axis = [1, 0, 0], limits = [0, 150], bends = 130 }
+pin = { to = "grille", at = [0, 0.28, 2.3], breaks = 9000, sprung = [0.18, 110] }
+colour = "maroon"
+
+# (the scoop over the carburettors, on the bonnet's rear half)
+[[panel]]
+id = "scoop"
+on = "bonnet_rear"
+at = [0, 0.37, 1.32]
+size = [0.5, 0.07, 0.42]
+mass = 3
+breaks = 4000
+colour = "black"
+
+# --- the tail: on the frame's back end ---
+[[panel]]
+id = "frame_rear"
+at = [0, -0.12, -1.85]
+size = [1.2, 0.1, 0.3]
+mass = 40
+breaks = 450000
+bend = { at = [0, -0.1, -1.72], limits = [5, 10, 15], bends = 26000 }
+colour = "dark"
+
+[[panel]]
+id = "rear_bumper"
+on = "frame_rear"
+at = [0, -0.06, -2.38]
+size = [1.92, 0.16, 0.12]
+mass = 22
+breaks = 45000
+crush = [0.35, 28000]
+colour = "steel"
+
+# (the tail lamps one band across it)
+[[panel]]
+id = "tail"
+on = "frame_rear"
+at = [0, 0.17, -2.33]
+size = [1.7, 0.16, 0.04]
+mass = 6
+breaks = 6000
+crush = [0.45, 5000]
+colour = "black"
+
+[[panel]]
+id = "quarter_l"
+on = "frame_rear"
+at = [0.93, 0.06, -1.75]
+size = [0.06, 0.44, 1.16]
+mass = 10
+breaks = 14000
+crush = [0.45, 10000]
+colour = "maroon"
+
+[[panel]]
+id = "quarter_r"
+on = "frame_rear"
+at = [-0.93, 0.06, -1.75]
+size = [0.06, 0.44, 1.16]
+mass = 10
+breaks = 14000
+crush = [0.45, 10000]
+colour = "maroon"
+
+[[panel]]
+id = "trunk_front"
+at = [0, 0.31, -1.525]
+size = [1.8, 0.05, 0.55]
+tilt = [3.7, 0, 0]
+mass = 7
+breaks = 20000
+hinge = { at = [0, 0.29, -1.25], axis = [1, 0, 0], limits = [0, 70], bends = 160 }
+colour = "maroon"
+
+[[panel]]
+id = "trunk_rear"
+at = [0, 0.305, -2.055]
+size = [1.8, 0.05, 0.51]
+tilt = [-4.9, 0, 0]
+mass = 7
+breaks = 16000
+on = "trunk_front"
+hinge = { at = [0, 0.33, -1.8], axis = [1, 0, 0], limits = [-150, 0], bends = 130 }
+pin = { to = "tail", at = [0, 0.27, -2.3], breaks = 9000 }
+colour = "maroon"
+
+# --- the side windows (D-101): the long front ones on the doors, small quarter lights behind ---
+[[panel]]
+id = "windscreen_fl"
+on = "door_l"
+at = [0.895, 0.5, 0.2]
+size = [0.03, 0.4, 0.8]
+mass = 5
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_fr"
+on = "door_r"
+at = [-0.895, 0.5, 0.2]
+size = [0.03, 0.4, 0.8]
+mass = 5
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rl"
+on = "side_l"
+at = [0.895, 0.49, -0.5]
+size = [0.03, 0.36, 0.44]
+mass = 3
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rr"
+on = "side_r"
+at = [-0.895, 0.49, -0.5]
+size = [0.03, 0.36, 0.44]
+mass = 3
+breaks = 3000
+colour = "steel"

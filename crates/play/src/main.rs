@@ -18,6 +18,7 @@ mod cyber;
 mod dark;
 mod electric;
 mod eraser;
+mod fastcars;
 mod footing;
 mod gore;
 mod grapple;
@@ -419,6 +420,12 @@ const BIKE_GRIP: f32 = 1.3;
 /// 0.50 s to lean 5° and 1.00 s to lean 20°, at 3 0.27 and 0.48 s, and full over at 50 to 140
 /// km/h it still never fell.
 const BIKE_LEAN_RATE: f32 = 3.0;
+/// Walking the bike back in neutral (S, the rider's feet): its most speed back (m/s, a slow
+/// shuffle), how fast the feet gain it (m/s²), and the speed forward under which S walks it
+/// rather than brakes (m/s).
+const BIKE_WALK_BACK: f32 = 0.8;
+const BIKE_WALK_PUSH: f32 = 1.2;
+const BIKE_WALK_FROM: f32 = 0.5;
 
 /// What a vehicle's sounds remember between looks (D-27): when it may next be heard
 /// skidding and crunching, its panels' give and turn when last heard, its chassis's
@@ -1184,6 +1191,8 @@ struct Game {
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
     /// up (D-100).
     alleys_made: bool,
+    /// The garage the track car hides in (D-110), made at the first step after the alleys.
+    garage: Option<fastcars::Garage>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1787,6 +1796,7 @@ impl Game {
             homes: Vec::new(),
             hitches: Vec::new(),
             alleys_made: false,
+            garage: None,
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
         // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
@@ -1897,17 +1907,20 @@ impl Game {
             let group = 1 + game.vehs.len() as u32;
             game.spawn_vehicle(model, file, group, p.at, p.heading, false, None)?;
         }
-        // The city's abandoned cars, every one drivable (the owner, 2026-10-31): a sedan each,
-        // in the car's own paint, facing the way it was left.
-        for car in game.city.cars.clone() {
-            let mut file = vehicle::load(&root.join(vehicle::model_path("sedan")))
-                .map_err(|e| e.join("; "))?;
+        // The city's abandoned cars, every one drivable (the owner, 2026-10-31): a sedan, a
+        // wagon or a hatch each (D-109, `town_cars`), in the car's own paint, facing the way it
+        // was left.
+        let cars = game.city.cars.clone();
+        let models = town_cars(&cars);
+        for (car, &model) in cars.iter().zip(&models) {
+            let mut file =
+                vehicle::load(&root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
             tune(&mut file);
             let fwd = Quat::from_rotation_y(car.yaw) * Vec3::X;
             let heading = fwd.x.atan2(fwd.z).to_degrees();
             let group = 1 + game.vehs.len() as u32;
             game.spawn_vehicle(
-                "sedan",
+                model,
                 file,
                 group,
                 car.at,
@@ -3069,7 +3082,9 @@ impl Game {
     fn damage(&mut self, slot: usize) {
         let v = &mut self.vehs[slot];
         let corners: [&str; 4] = match v.model {
-            "sedan" | "police" => ["wing_l", "wing_r", "quarter_l", "quarter_r"],
+            "sedan" | "police" | "muscle" | "wagon" | "hatch" | "mini" => {
+                ["wing_l", "wing_r", "quarter_l", "quarter_r"]
+            }
             "jeep" | "jeep2" => ["fender_fl", "fender_fr", "fender_rl", "fender_rr"],
             _ => return,
         };
@@ -3408,8 +3423,8 @@ impl Game {
     }
 
     /// For pictures, `PLAY_SHEET_DEMO=<km/h>`: ten seconds in (`PLAY_SHEET_DEMO_AT`), a wall
-    /// stands 9 m ahead of jeep2 and the jeep is brought up to that speed over a third of a
-    /// second, into it.
+    /// stands 9 m ahead of jeep2 (or the car lot's `PLAY_SHEET_DEMO_MODEL`, D-109) and it is
+    /// brought up to that speed over a third of a second, into it.
     fn sheet_demo(&mut self) {
         let Some(kmh) = std::env::var("PLAY_SHEET_DEMO")
             .ok()
@@ -3417,7 +3432,12 @@ impl Game {
         else {
             return;
         };
-        let Some(slot) = self.vehs.iter().position(|v| v.model == "jeep2") else {
+        let lot = self.lot_slots();
+        let slot = match std::env::var("PLAY_SHEET_DEMO_MODEL") {
+            Ok(m) => lot.iter().copied().find(|&s| self.vehs[s].model == m),
+            Err(_) => self.vehs.iter().position(|v| v.model == "jeep2"),
+        };
+        let Some(slot) = slot else {
             return;
         };
         // (`PLAY_SHEET_DEMO_AT`, seconds after the server starts: 10 unless set, later when
@@ -3451,7 +3471,10 @@ impl Game {
                     self.add_obj(Some(body), None, vec![vis]);
                 }
             }
-            println!("play: the sheet demo: jeep2 at {kmh} km/h into a wall 9 m ahead");
+            println!(
+                "play: the sheet demo: the {} at {kmh} km/h into a wall 9 m ahead",
+                self.vehs[slot].model
+            );
         }
         if (at_tick..at_tick + 20).contains(&self.tick) {
             let k = (self.tick - at_tick + 1) as f32 / 20.0;
@@ -4246,7 +4269,7 @@ impl Game {
             .map(|p| p.body)
             .collect();
         // A car's paint goes on its paint panels.
-        const PAINTED: [&str; 15] = [
+        const PAINTED: [&str; 16] = [
             "side_l",
             "side_r",
             "door_l",
@@ -4262,6 +4285,8 @@ impl Game {
             "hood",
             "trunk",
             "roof",
+            // (the wagon's and the hatch's, D-109)
+            "tailgate",
         ];
         // (a paint of its own, D-36, goes on what is in the body's colour too: a jeep's olive,
         // a bike's maroon)
@@ -4308,7 +4333,10 @@ impl Game {
                 // so its cabin reads, D-101)
                 let side = built.panels.iter().any(|p| {
                     Some(p.body) == t.body
-                        && matches!(model, "sedan" | "police")
+                        && matches!(
+                            model,
+                            "sedan" | "police" | "muscle" | "wagon" | "hatch" | "mini"
+                        )
                         && p.id.starts_with("windscreen_")
                 });
                 json!({"p": t.colour, "glass": if side { json!("tinted") } else { json!(true) }})
@@ -4542,7 +4570,7 @@ impl Game {
             })
             .collect();
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{}}}",
             self.city_json,
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
@@ -4560,7 +4588,9 @@ impl Game {
             // (your arms' bones, for your own view to pose them, D-106)
             self.pkit
                 .as_ref()
-                .map_or(Value::Null, |k| k.arms.page_json(k.stand_chest))
+                .map_or(Value::Null, |k| k.arms.page_json(k.stand_chest)),
+            // (the garage's door and spot, for the glow of E, D-110)
+            self.garage.as_ref().map_or(Value::Null, |g| g.json())
         )
     }
 
@@ -4918,7 +4948,16 @@ impl Game {
             if let Err(e) = self.make_alleys() {
                 eprintln!("play: the alleys' walls: {e}");
             }
+            // (and the muscle car's bay, the garage and the track car in it, D-110)
+            if let Err(e) = self.make_fastcars() {
+                eprintln!("play: the muscle car and the garage: {e}");
+            }
+            // (and the car lot's small cars after them, D-109)
+            if let Err(e) = self.make_lot_vehicles_last() {
+                eprintln!("play: the car lot's small cars: {e}");
+            }
         }
+        self.tend_garage();
         self.tick += 1;
         self.settings_tick();
         for k in 0..self.players.len() {
@@ -5120,6 +5159,7 @@ impl Game {
         self.range_step();
         self.barrel_bursts();
         self.sheet_demo();
+        self.car_demo();
         self.beam_demo();
         if self.tick % 30 == 0 {
             self.police_again();
@@ -7292,10 +7332,16 @@ impl Game {
                 let target = input.s.clamp(-1.0, 1.0) * BIKE_LEAN;
                 let most = BIKE_LEAN_RATE * DT;
                 v.lean += (target - v.lean).clamp(-most, most);
+                let walk = if gear == 0 {
+                    self.walk_bike_back(slot, pedal, speed, held)
+                } else {
+                    None
+                };
+                let v = &mut self.vehs[slot];
                 let ride = DriverInput {
                     forward: 0.0,
                     right: v.lean,
-                    brake: if held { 1.0 } else { brake },
+                    brake: if held { 1.0 } else { walk.unwrap_or(brake) },
                     hand_brake: 0.0,
                 };
                 v.built.set_input(&mut self.world, ride);
@@ -7452,16 +7498,50 @@ impl Game {
             let most = BIKE_LEAN_RATE * DT;
             v.lean += (target - v.lean).clamp(-most, most);
             v.built.cruise = (gas > 0.0).then_some(BIKE_TOP_KMH / 3.6);
+            let walk = self.walk_bike_back(slot, pedal, speed, held);
+            let v = &mut self.vehs[slot];
             let ride = DriverInput {
                 forward: 0.0,
                 right: v.lean,
-                brake: if held { 1.0 } else { pedal },
+                brake: if held { 1.0 } else { walk.unwrap_or(pedal) },
                 hand_brake: 0.0,
             };
             v.built.set_input(&mut self.world, ride);
             return;
         }
         v.built.set_input(&mut self.world, drive);
+    }
+
+    /// The motorbike walked back (the owner, 2026-11-05: "on a stopped bike, in Neutral, you
+    /// should be able to hold S to walk the bike backwards, still no rpm, but slowly back it
+    /// up"): in neutral at a crawl, S is the rider's feet pushing on the ground, a push on the
+    /// frame toward its tail up to `BIKE_WALK_BACK`, gained no faster than `BIKE_WALK_PUSH`;
+    /// the engine is not turned. What S does then (`Some(0.0)`: it walks, it does not brake);
+    /// let go while it still rolls back at a walk, the feet stop it (`Some(1.0)`, braked).
+    fn walk_bike_back(&mut self, slot: usize, pedal: f32, speed: f32, held: bool) -> Option<f32> {
+        let v = &self.vehs[slot];
+        let crawl = v.gear == 0
+            && !held
+            && speed < BIKE_WALK_FROM
+            && speed > -BIKE_WALK_BACK - BIKE_WALK_FROM;
+        if !crawl {
+            return None;
+        }
+        if pedal <= 0.0 {
+            return (speed < -0.05).then_some(1.0);
+        }
+        let mass = v.file.chassis.mass + v.file.panels.iter().map(|p| p.mass).sum::<f32>();
+        let gain =
+            (-BIKE_WALK_BACK * pedal - speed).clamp(-BIKE_WALK_PUSH * DT, BIKE_WALK_PUSH * DT);
+        let chassis = v.built.chassis;
+        if let Some((_, r)) = pose(&self.world, chassis) {
+            let back = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
+            if let Ok(mut b) = self.world.body_mut(chassis) {
+                b.activate();
+                let _ = b.add_impulse((back * gain * mass).into());
+            }
+        }
+        Some(0.0)
     }
 
     /// E: get in the nearest free vehicle in reach, or out of the one you are in.
@@ -7502,6 +7582,10 @@ impl Game {
                 }
                 // a bay's spot in the car lot: a fresh one in its bay
                 if self.at_spot(k, at) {
+                    return;
+                }
+                // the garage's spot or its door (D-110)
+                if self.at_garage(k, at) {
                     return;
                 }
                 // the nearest gun in reach you can take (D-66)
@@ -7679,8 +7763,13 @@ impl Game {
         let Mode::Drive { veh: slot } = self.players[k].mode else {
             return;
         };
-        let side = if self.vehs[slot].model == "motorbike" {
-            1.0
+        let side = if ignition::doorless(&self.vehs[slot].model) {
+            // (off on the side you look, left unless you look right, D-96 addition)
+            if self.players[k].input.look[0] < -ignition::DOOR_FROM {
+                -1.0
+            } else {
+                1.0
+            }
         } else {
             // (out on the other side when zombies are at your window, D-101)
             self.exit_side(slot, 1.6)
@@ -8498,6 +8587,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// and better damped (at least 0.7) with 5 cm more travel for kerbs. Measured on a floor with
 /// a 15 cm kerb (`handling_now`): sliding sideways into it, the sedan rolled over from 12 m/s
 /// and no longer does up to 12; the jeep from 10, now 12; both still get up the kerb.
+/// Which model each of the town's abandoned cars is (D-109, the owner's variations on the sedan,
+/// so the streets are not all one model): about one in three, picked by a hash of where each
+/// stands (never by the town's random numbers, so everything else is placed as it was), are
+/// wagons and hatches in turn; the rest sedans. The first and the last (the one by the start)
+/// stay sedans: the tests that take the town's first sedan take the car they always did. A
+/// wagon is as long as a sedan and a hatch shorter, so none starts inside another.
+fn town_cars(cars: &[city::CarProp]) -> Vec<&'static str> {
+    let mut turn = 0;
+    (0..cars.len())
+        .map(|k| {
+            let at = cars[k].at;
+            let mut h = ((at.x.to_bits() as u64) << 32 | at.z.to_bits() as u64)
+                .wrapping_add(0x9e37_79b9_7f4a_7c15);
+            h = (h ^ (h >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            h = (h ^ (h >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            h ^= h >> 31;
+            if k == 0 || k + 1 == cars.len() || h % 3 != 0 {
+                return "sedan";
+            }
+            turn += 1;
+            if turn % 2 == 1 { "wagon" } else { "hatch" }
+        })
+        .collect()
+}
+
 fn tune(file: &mut VehicleFile) {
     // (the world's setting, as the server has it: for vehicles made after a change, D-76)
     file.wheels.brake *= settings::now(settings::K::Brakes);
@@ -8522,8 +8636,9 @@ fn tune(file: &mut VehicleFile) {
     // brakes biased to the front, as a car's are (D-26)
     file.wheels.rear_brake = REAR_BRAKE;
     // and the rear tyres gripping a little more than the front, so a turn ends in the front
-    // running wide rather than the tail coming round (D-26)
-    file.wheels.rear_grip = REAR_GRIP;
+    // running wide rather than the tail coming round (D-26); times the file's own (1 but for a
+    // car built to come round, D-110)
+    file.wheels.rear_grip *= REAR_GRIP;
     if !electric {
         // (the world's setting, as the server has it: for cars made after a change, D-75)
         file.engine.torque *= settings::now(settings::K::CarTorque);
@@ -8590,13 +8705,35 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
             ),
         ];
     }
-    let model = if model == "police" { "sedan" } else { model };
+    // (the muscle car's tail lamps and the track car's tubes, D-110)
+    if let Some(v) = fastcars::dress(model, part, centre, veh) {
+        return v;
+    }
+    // (the wagon's tail is the sedan's, D-109)
+    let model = if matches!(model, "police" | "wagon") {
+        "sedan"
+    } else {
+        model
+    };
     match (model, part) {
         // (D-25: the tail lamps with the tail; the headlights are panels of their own; the side
         // windows are glass panels since D-101)
         ("sedan", "tail") => vec![
             boxed([0.58, 0.2, -2.145], [0.3, 0.08, 0.02], lamp("tail")),
             boxed([-0.58, 0.2, -2.145], [0.3, 0.08, 0.02], lamp("tail")),
+        ],
+        // (D-109: the hatch's, the mini's and the tuk tuk's tail lamps on their tails)
+        ("hatch", "tail") => vec![
+            boxed([0.5, 0.18, -1.825], [0.32, 0.1, 0.02], lamp("tail")),
+            boxed([-0.5, 0.18, -1.825], [0.32, 0.1, 0.02], lamp("tail")),
+        ],
+        ("mini", "tail") => vec![
+            boxed([0.55, 0.2, -1.785], [0.18, 0.12, 0.02], lamp("tail")),
+            boxed([-0.55, 0.2, -1.785], [0.18, 0.12, 0.02], lamp("tail")),
+        ],
+        ("tuktuk", "tail") => vec![
+            boxed([0.5, 0.45, -1.145], [0.12, 0.1, 0.02], lamp("tail")),
+            boxed([-0.5, 0.45, -1.145], [0.12, 0.1, 0.02], lamp("tail")),
         ],
         ("jeep", "grille") => vec![
             round([0.36, 0.42, 1.62], 0.085, lamp("head")),
@@ -8660,6 +8797,7 @@ mod tests {
     mod driving;
     mod dually;
     mod engines;
+    mod fastcars;
     mod fishtail;
     mod hospital;
     mod lamps;
@@ -8668,6 +8806,7 @@ mod tests {
     mod risers;
     mod roadkill;
     mod semi;
+    mod smallcars;
     pub(crate) mod smart;
     mod smarter;
 
@@ -14538,6 +14677,10 @@ mod tests {
             )
             .unwrap();
         let start = Vec3::new(1000.0, 0.0, -1450.0);
+        // (the muscle car and the track car are made at the first step, D-110)
+        if !g.vehs.iter().any(|v| v.model == model) && !g.beams.iter().any(|b| b.model == model) {
+            g.step();
+        }
         if let Some(c) = g.beams.iter().position(|b| b.model == model) {
             g.reset_beam(c, start, 0.0);
         } else {
@@ -14614,7 +14757,8 @@ mod tests {
                 };
                 let spins: Vec<f32> = match v.built.vehicle {
                     Ride::Car(id) => g.world.vehicle(id).map_or(vec![], |c| {
-                        [2, 3]
+                        // (a three-wheeler's rear pair is 1 and 2, D-109)
+                        if f.single_front() { [1, 2] } else { [2, 3] }
                             .iter()
                             .filter_map(|&i| c.wheel(i))
                             .map(|w| w.angular_velocity)

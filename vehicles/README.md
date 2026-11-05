@@ -1,7 +1,7 @@
 # Vehicles
 
 A vehicle is a text file: the chassis, four wheels on two axles (a bike's two, one behind the
-other; a dually's six), the engine and gearbox, and the panels. `gmat check vehicles/<name>.toml` lists every problem in one; a scenario puts it
+other; a dually's six; a three-wheeler's one in front and two behind), the engine and gearbox, and the panels. `gmat check vehicles/<name>.toml` lists every problem in one; a scenario puts it
 in a world with `[[vehicle]]` and drives it with `[[do]] drive = ...` (`scenarios/README.md`).
 
 The drive is Jolt's wheeled vehicle: each wheel finds the ground with a cylinder cast, and
@@ -82,6 +82,17 @@ dually's diesel such light wheels spun at 67 km/h with the truck at 10.7. `clutc
 hundreds of rpm under that torque and left the engine on its limiter. A panel's `friction` is
 its surface's (0.6 unless given): the dually's plow is 0.3, so what it meets slides along it.
 
+## Three wheels
+
+`front_wheels = 1` in `[wheels]` makes a three-wheeler (D-109, the tuk tuk): one wheel at the front
+in the middle, Jolt's wheel 0, steered by `steer`, and the rear pair `track` apart as wheels 1
+(left) and 2 (right). `drive = "rear"` drives the pair through one differential, `"front"` the
+front wheel alone, `"all"` half each; an anti-roll bar, if any, is across the rear pair. Not with
+`dual`, and not a bike's. Nothing else changes for a file without it: every four- and six-wheeled
+file drives as it did to the digit (gmat's `the_files_drive_as_they_did` and
+`the_files_drive_as_they_did_on_six_wheels_code`). Nothing holds a three-wheeler up in a turn
+but its wheels: its outside corner has no wheel under it, and it tips.
+
 ## A tandem, a trailer's axles, an engine that drives nothing
 
 D-112's 18-wheeler added these, each off by default, so every file before it builds the same
@@ -103,7 +114,9 @@ under the diesel's torque; the tractor has 3,000, the trailer 5,000.
 Three more, for any heavy vehicle. `[wheels] sliding = true` shares a locked or spinning tyre's
 grip out along its slide: Jolt holds a locked wheel sideways as hard as a rolling one, so a
 truck whose drive axles lock never lets its tail come round (no jackknife in twelve tries until
-the tractor and trailer had it). `[chassis] drag` is the chassis's and its panels' linear damping
+the tractor and trailer had it). It is Jolt's own until the slip passes the end of its curve,
+so it changes nothing short of a skid or a wheelspin; `shared_grip` (below) is the other tyre
+callback, and a file has one or neither. `[chassis] drag` is the chassis's and its panels' linear damping
 per second, the air and the road: Jolt's 0.05, which every other file keeps, held the 35-tonne
 rig back at 47 km/h with as much as its diesel pulled. `[engine] governor` holds the road speed
 under it, km/h, the gas eased shut over the last 3 km/h: the tractor alone, geared for its red
@@ -202,6 +215,17 @@ brake, the paddles drive or reverse, regeneration off the gas; nothing strains o
 its revs. `[wheels] inertia` is each wheel's turning parts (kg·m², Jolt's 0.9 by default): at
 0.9 the truck's 35-inch wheels, under its motor, spun up and caught again tick by tick.
 
+## Tyres that share their grip, and sticky ones
+
+Jolt gives each tyre its whole grip along and its whole grip across whatever the other does: a
+wheel spinning under too much torque still holds its line. `shared_grip = true` in `[wheels]`
+shares it (D-110, a friction circle through Jolt's tyre callback, the vendored oxijolt's
+`share_tire_grip`): each slip as a share of where its curve peaks, the two together one slip, the
+grip at it split between along and across as they are. Below the peak it is Jolt's own; past it a
+spinning or locked tyre holds little sideways, and one sliding sideways little along. The muscle
+car has it. `grip_along` scales the tyres' grip along (driving and braking) as `grip` does across:
+the track car's sticky tyres are 2.2 along and 1.8 across.
+
 ## Bikes
 
 `kind = "bike"` makes Jolt's motorcycle with everything that would hold it up switched off:
@@ -230,3 +254,9 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `semi.toml` | the 18-wheeler's tractor (D-112): a long-nose conventional, 7,559 kg, a 1,400 N·m diesel red-lined at 2,100 rpm and governed at 105 km/h, ten gears, ten wheels (a steer axle and a tandem of driven axles on duals); it pulls `trailer.toml` |
 | `trailer.toml` | the 18-wheeler's trailer (D-112): a 53 ft box van, 27,660 kg loaded, eight wheels on a tandem at its tail, no engine |
 | `dually.toml` | a lifted crew-cab dually (D-53): 4,059 kg, 560 N·m diesel red-lined at 3,300 rpm, five gears, 4WD on six 0.5 m tyres, a steel V-plow 3 m across, rigid, 53 pieces; in the game 0 to 100 km/h in 20.4 s, and down a street at 40 km/h it put four cars parked across it off to the sides |
+| `wagon.toml` | the sedan as a station wagon (D-109): 1,265 kg, its front, floor and drive, a long roof to the back, a tailgate hung at the roof with its glass, a load floor behind; 36 pieces |
+| `hatch.toml` | a short early-80s hatchback (D-109): 886 kg, 3.84 m, a 90 N·m four revving to 6,800 rpm, front drive, five gears, 36 pieces; in the game 0 to 100 km/h in 12.73 s and 124.3 km/h at the top (the sedan 9.77 s and 152.7) |
+| `mini.toml` | a small hatch, light but solid (D-109): 1,178 kg, 3.75 m on a 2.45 m wheelbase, 175 N·m, front drive, six gears, 40 degrees of lock; welds about 1.8 times the sedan's, stiffer crush mounts, its lamps in the bonnet; into a wall at 30 and 50 km/h nothing came off (the sedan its headlamps) |
+| `tuktuk.toml` | a tuk tuk (D-109): three wheels (`front_wheels = 1`), handlebars, 366 kg, a 15 N·m single to 7,500 rpm, four gears, a canopy on posts, a bench for two; in the game 0 to 60 km/h in 10.57 s, 80.5 km/h at the top, and thrown to full lock at 40 km/h it goes over |
+| `muscle.toml` | a 1970s muscle coupe (D-110): 1,760 kg, a 420 N·m V8 to the rear wheels through four gears, tyres that share their grip, 37 panels, two long heavy doors; full throttle from a standstill spins its tail round |
+| `trackcar.toml` | an exposed-frame track car (D-110): 597 kg, open, a 210 N·m four behind the seats to the rear wheels through six gears, sticky tyres, 21 panels and its tubes drawn on them; in the game 0 to 100 km/h in 3.23 s |

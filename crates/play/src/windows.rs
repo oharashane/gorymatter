@@ -43,7 +43,11 @@ use super::*;
 use crate::seats::Car;
 
 /// The cars with glass between their seats and the street.
-pub(crate) const CLOSED: [&str; 5] = ["sedan", "police", "dually", "cyber", "semi"];
+pub(crate) const CLOSED: [&str; 9] = [
+    "sedan", "police", "dually", "cyber", "muscle", // (and the small cars, D-109)
+    "wagon", "hatch", "mini", // (and the 18-wheeler's tractor, D-112)
+    "semi",
+];
 /// How near a car's sides a dumb zombie's middle comes before it takes a window (it has reached
 /// the car), and a smart one's (m).
 const ENGAGE_DUMB: f32 = 1.0;
@@ -1634,7 +1638,8 @@ pub(crate) mod tests {
         // the first of the driver's side places where it breaks the window in 30 s: driving
         // off, it lets go, he is not bitten, and it is left behind or dead (D-112: with the
         // 18-wheeler's bodies in the world the first to break was place 0, whose zombie the car
-        // ran over pulling away: last seen 3.0 m from it, it died and left the list)
+        // ran over pulling away: last seen 3.0 m from it, it died and left the list; with the
+        // small and fast cars made at the first step, place 2 again)
         for case in DRIVER_SIDE {
             let (mut g, slot, z) = at_the_driver(case);
             let mut broke = None;

@@ -31,10 +31,28 @@ pub(crate) const LOAD: u8 = 4;
 pub(crate) const THROW: u8 = 5;
 pub(crate) const CARRY: u8 = 6;
 pub(crate) const GRAB: u8 = 7;
+/// The shotgun's kick in the hands, `KICK_SECS` after a shot (D-106's addition).
+pub(crate) const KICK: u8 = 8;
 /// Down the sights (the act's fifth bit); the sword away, thrown (its sixth: nothing in hand).
 pub(crate) const SIGHTS: u8 = 16;
 pub(crate) const AWAY: u8 = 32;
 
+/// The shotgun's kick in the hands (D-106's addition, the owner: "shotgun needs more kick back
+/// too"): thrown back toward you and up (m) and tipped up (rad) at the shot, settling over
+/// `KICK_SECS` as (1 - its share of them)²; the page's own view the same (its `jump`).
+pub(crate) const SHOTGUN_KICK: [f32; 3] = [0.17, 0.03, 0.7];
+pub(crate) const KICK_SECS: f32 = 0.25;
+/// From the hip a gun's barrel points at the point the eye's line meets this far out (m):
+/// off it by the same small angle at 5 m as at any distance past, about 1° for a gun held
+/// 0.2 m off the eye (D-106's addition, the owner: "the line of sight on the shotgun w/o right
+/// click, it isn't pointing at the actual target"). Each gun's muzzle in its own frame (the
+/// page's).
+pub(crate) const AIM_AT: f32 = 10.0;
+pub(crate) const MUZZLES: [(u8, Vec3); 3] = [
+    (3, v(0.0, 0.0, -0.2)),
+    (13, v(0.0, 0.008, -0.72)),
+    (14, v(0.0, 0.018, -0.72)),
+];
 /// How long a throw's fling is held (s).
 const THROW_SECS: f32 = 0.35;
 /// The pitch as sent: a signed byte, this at 127 (rad).
@@ -113,18 +131,21 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
 /// thing's origin, the turn YXZ). The pistol held where D-65 and D-91 put it; the rifle carried
 /// low (it fires only down the scope, D-106) and its scope at the eye; the shotgun nearer the
 /// middle than D-66 had it, so the left hand reaches its forend; the wands as D-95's addition
-/// holds them.
+/// holds them. From the hip each gun's barrel points at the eye's line `AIM_AT` out, the rifle
+/// and the shotgun rolled about it so their rounds face you; the pistol's hands up its grip
+/// (D-106's addition, the owner: "hands on the pistol need to be a little higher onthe
+/// handle").
 pub(crate) const HOLDS: [(u8, [Vec3; 6]); 7] = [
     // the pistol
     (
         3,
         [
             v(0.17, -0.152, -0.38),
-            v(0.0, 0.06, 0.0),
+            v(0.0158, 0.0177, 0.0),
             v(0.0, -0.027, -0.46),
             v(0.0, 0.0, 0.0),
-            v(0.0, -0.13, 0.026),
-            v(-0.03, -0.135, 0.018),
+            v(0.0, -0.075, 0.0125),
+            v(-0.03, -0.085, 0.006),
         ],
     ),
     // the rifle: carried low from the hip; down the sights its scope at the eye
@@ -132,7 +153,7 @@ pub(crate) const HOLDS: [(u8, [Vec3; 6]); 7] = [
         13,
         [
             v(0.15, -0.175, -0.3),
-            v(0.0, 0.06, 0.0),
+            v(0.0172, 0.0156, -0.2),
             v(0.0, -0.075, -0.22),
             v(0.0, 0.0, 0.0),
             v(0.0, -0.058, 0.057),
@@ -144,7 +165,7 @@ pub(crate) const HOLDS: [(u8, [Vec3; 6]); 7] = [
         14,
         [
             v(0.12, -0.19, -0.2),
-            v(0.0, 0.25, 0.0),
+            v(0.0177, 0.0129, -0.35),
             v(0.0, -0.034, -0.27),
             v(0.0, 0.0, 0.0),
             v(0.0, -0.058, 0.066),
@@ -265,6 +286,7 @@ pub(crate) struct Doing {
     pub(crate) bolt: f32,
     pub(crate) load: f32,
     pub(crate) load_w: f32,
+    pub(crate) kick: f32,
 }
 
 impl Doing {
@@ -278,6 +300,7 @@ impl Doing {
             RELOAD => d.reload = q,
             PUMP => d.pump = q,
             BOLT => d.bolt = q,
+            KICK => d.kick = q,
             LOAD => {
                 d.load = q;
                 d.load_w = 1.0;
@@ -339,7 +362,13 @@ pub(crate) fn shell_hand(l: f32) -> Vec3 {
 pub(crate) fn place(code: u8, d: Doing) -> Option<Placed> {
     let (_, t) = HOLDS.iter().find(|h| h.0 == code)?;
     let mut at = t[0].lerp(t[2], d.aim);
-    let e = t[1].lerp(t[3], d.aim);
+    let mut e = t[1].lerp(t[3], d.aim);
+    if code == 14 && d.kick > 0.0 && d.kick < 1.0 {
+        // (a shell's kick: thrown back and up, settling)
+        let k = (1.0 - d.kick).powi(2);
+        at += v(0.0, SHOTGUN_KICK[1] * k, SHOTGUN_KICK[0] * k);
+        e.x += (SHOTGUN_KICK[2] - 0.2 * d.aim) * k;
+    }
     let mut rot = euler(e);
     let mags = code == 3 || code == 13;
     if mags && d.reload > 0.0 {
@@ -606,7 +635,11 @@ fn frame(la: Vec3, lb: Vec3, wa: Vec3, wb: Vec3) -> Quat {
 /// its radius, how far its top leans away (the page's `DASH`, held equal by a test).
 pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
     Some(match model {
-        "sedan" | "police" => (v(0.38, 0.31, 0.33), 0.19, 0.44),
+        "sedan" | "police" | "wagon" => (v(0.38, 0.31, 0.33), 0.19, 0.44),
+        // (D-109: as the sedan's, from their own seats: the hatch's 8 cm further forward and 5
+        // cm lower, the mini's 5 cm further back)
+        "hatch" => (v(0.36, 0.26, 0.41), 0.18, 0.44),
+        "mini" => (v(0.38, 0.32, 0.28), 0.18, 0.44),
         "jeep" | "jeep2" => (v(0.27, 0.8, 0.12), 0.19, 0.5),
         "dually" => (v(0.45, 0.875, 1.0), 0.2, 0.55),
         "cyber" => (v(0.42, 1.14, 0.88), 0.18, 0.45),
@@ -614,6 +647,8 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         "semi" => (v(0.55, 0.83, 1.75), 0.24, 0.8),
         "jeep3" => (v(0.38, 0.5, 0.5), 0.19, 0.5),
         "jeep4" => (v(0.38, 0.57, 0.5), 0.19, 0.5),
+        "muscle" => (v(0.4, 0.27, 0.3), 0.2, 0.5),
+        "trackcar" => (v(0.24, 0.42, 0.3), 0.15, 0.35),
         _ => return None,
     })
 }
@@ -623,9 +658,29 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
 const WHEEL_TURN: f32 = 2.4;
 const HANDS_TURN: f32 = 1.0;
 
+/// Handlebars per model, in its frame (D-109, the tuk tuk's): where they turn, half their width
+/// to the grips, and how far their axis leans back (rad: the page turns its `bars` panel about
+/// such an axis, `BAR_OBJ_AXIS`, by the steer's sixth of a half turn).
+pub(crate) fn bars_of(model: &str) -> Option<(Vec3, f32, f32)> {
+    Some(match model {
+        "tuktuk" => (v(0.0, 0.7, 0.86), 0.31, 0.44),
+        _ => return None,
+    })
+}
+
 /// Where the hands hold a wheel (`wheel_of`) turned by `steer` (-1 to 1 of its lock), in its
-/// car's frame: the left's and the right's places and palms, at ten and two.
+/// car's frame: the left's and the right's places and palms, at ten and two. On handlebars
+/// (`bars_of`), at the grips, palms down, as the bars turn.
 pub(crate) fn on_wheel(model: &str, steer: f32) -> Option<[(Vec3, Vec3); 2]> {
+    if let Some((c, half, rake)) = bars_of(model) {
+        let axis = v(0.0, rake.cos(), -rake.sin());
+        let turn =
+            Quat::from_axis_angle(axis, -steer.clamp(-1.0, 1.0) * std::f32::consts::PI / 6.0);
+        return Some([1.0f32, -1.0].map(|side| {
+            let p = c + turn * v(side * half, 0.0, 0.0);
+            (p, (turn * v(0.0, -1.0, 0.25)).normalize())
+        }));
+    }
     let (c, r, tilt) = wheel_of(model)?;
     let lean = Quat::from_rotation_x(tilt);
     let turn = (steer.clamp(-1.0, 1.0) * WHEEL_TURN).clamp(-HANDS_TURN, HANDS_TURN);
@@ -664,6 +719,12 @@ impl Game {
                         RELOAD
                     };
                     q = left(p.reload_at, spec.reload);
+                } else if g.kind == guns::Kind::Shotgun && p.arms.shot_at != 0 {
+                    let age = tick.saturating_sub(p.arms.shot_at) as f32 * DT;
+                    if age < KICK_SECS {
+                        act = KICK;
+                        q = age / KICK_SECS;
+                    }
                 }
                 if p.input.aim {
                     act |= SIGHTS;
@@ -1099,7 +1160,7 @@ pub(crate) mod tests {
             match name {
                 "pistol" | "pistol sights" => of(RELOAD).collect(),
                 "rifle" | "rifle sights" => of(RELOAD).chain(of(BOLT)).collect(),
-                "shotgun" | "shotgun sights" => of(PUMP).chain(of(LOAD)).collect(),
+                "shotgun" | "shotgun sights" => of(PUMP).chain(of(LOAD)).chain(of(KICK)).collect(),
                 _ => Vec::new(),
             }
         };
@@ -1266,7 +1327,9 @@ pub(crate) mod tests {
     /// line), D-81's seated pose against this one's, and the doors' panels' middles.
     #[test]
     fn seated_hands_hold_the_wheel_inside_the_car() {
-        for model in ["sedan", "police", "dually", "cyber"] {
+        for model in [
+            "sedan", "police", "dually", "cyber", "wagon", "hatch", "mini",
+        ] {
             let (mut g, car) = crate::seats::tests::two_aboard(model);
             crate::seats::tests::press_e(&mut g, 1);
             for _ in 0..10 {
@@ -1404,6 +1467,16 @@ pub(crate) mod tests {
             );
             assert!(page.contains(&js), "the page's {js}");
         }
+        let js = format!(
+            "SHOTGUN_KICK: [{}, {}, {}], KICK_SECS: {KICK_SECS}, AIM_AT: {AIM_AT}",
+            SHOTGUN_KICK[0], SHOTGUN_KICK[1], SHOTGUN_KICK[2]
+        );
+        assert!(page.contains(&js), "the page's {js}");
+        assert!(page.contains(&format!("KICK: {KICK},")));
+        for (_, m) in MUZZLES {
+            let js = format!("muzzle.position.set({}, {}, {})", m.x, m.y, m.z);
+            assert!(page.contains(&js), "the page's {js}");
+        }
         assert!(page.contains(&format!("WAND_GRIP: {WAND_GRIP}")));
         assert!(page.contains(&format!("WAND_TIP: {WAND_TIP}")));
         assert!(page.contains(&format!("PITCH_MOST: {PITCH_MOST}")));
@@ -1411,6 +1484,35 @@ pub(crate) mod tests {
         assert!(page.contains(&format!(
             "LEAN_REACH = {LEAN_REACH}, LEAN_DROP = {LEAN_DROP}, LEAN_ROLL = {LEAN_ROLL}"
         )));
+    }
+
+    /// D-106's addition: from the hip each gun's barrel points at the point the eye's line meets
+    /// `AIM_AT` out (its line from the muzzle against the line from the muzzle to that point), and
+    /// how far off it is nearer and further.
+    #[test]
+    fn the_hip_barrels_point_where_the_eye_looks() {
+        for (code, m) in MUZZLES {
+            let p = place(code, Doing::default()).expect("a hold");
+            let muzzle = p.at + p.rot * m;
+            let barrel = p.rot * -Vec3::Z;
+            let off = |d: f32| barrel.angle_between(v(0.0, 0.0, -d) - muzzle).to_degrees();
+            let row: Vec<String> = [3.0f32, 5.0, AIM_AT, 20.0, 50.0, 1000.0]
+                .iter()
+                .map(|&d| format!("{d} m {:.3}°", off(d)))
+                .collect();
+            println!(
+                "BARREL {code} from the hip, off the eye's line: {}",
+                row.join(", ")
+            );
+            assert!(
+                off(AIM_AT) < 0.05,
+                "{code} at {AIM_AT} m: {:.3}°",
+                off(AIM_AT)
+            );
+            for d in [5.0f32, 20.0, 50.0, 1000.0] {
+                assert!(off(d) < 2.0, "{code} at {d} m: {:.3}°", off(d));
+            }
+        }
     }
 
     /// Each wheel is where the page draws it.
@@ -1427,7 +1529,10 @@ pub(crate) mod tests {
                 .map(|t| t.parse::<f32>().expect("a number"))
                 .collect()
         };
-        for model in ["sedan", "jeep", "dually", "cyber", "jeep3", "jeep4", "semi"] {
+        for model in [
+            "sedan", "jeep", "dually", "cyber", "jeep3", "jeep4", "hatch", "mini", "muscle",
+            "trackcar", "semi",
+        ] {
             let (c, r, tilt) = wheel_of(model).expect("a wheel");
             let line = page
                 .lines()
