@@ -16004,7 +16004,8 @@ mod tests {
 
     /// D-63: a runner made 20 m in front of you walks, charges inside `RUN_NEAR` and takes hold
     /// of you sooner than the same zombie walking; it snarls once, starting to run; the stuck
-    /// rule says nothing of it. D-92: on the faster run it runs well over 2 m/s (2.67 measured).
+    /// rule says nothing of it. D-92: on the faster run it runs well over 2 m/s (2.83 measured on
+    /// the 1.75 rung's run).
     #[test]
     fn a_runner_charges_and_reaches_you_first() {
         let walker = charge(0, false, 20.0, 0.0, RUN_NEAR, 40.0);
@@ -16027,7 +16028,7 @@ mod tests {
         };
         assert!(r < w, "the runner first: {r:.1} s against {w:.1} s");
         assert!(
-            runner.running > 2.3,
+            runner.running > 2.5,
             "the faster run: {:.2} m/s",
             runner.running
         );
