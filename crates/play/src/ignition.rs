@@ -347,7 +347,10 @@ impl Game {
         match self.ign(car).run {
             Run::On | Run::Cranking { .. } => self.switch_off(car, Some(id)),
             Run::Off | Run::Stalled => {
-                if self.players[k].input.look[0] > DOOR_FROM {
+                // (the bus's door is on its driver's right, D-111)
+                let bus = matches!(car, Car::Jolt(s) if self.vehs[s].model == "bus");
+                let look = self.players[k].input.look[0];
+                if (if bus { -look } else { look }) > DOOR_FROM {
                     match car {
                         Car::Jolt(_) => self.exit_vehicle(k),
                         Car::Beam(_) => self.exit_beam(k),
@@ -608,7 +611,9 @@ impl Game {
             self.key_press(k);
         }
         let look = self.players[k].input.look;
-        self.players[k].input.look = [1.2, 0.0];
+        // (the bus's door on its driver's right, D-111)
+        let bus = matches!(car, Car::Jolt(s) if self.vehs[s].model == "bus");
+        self.players[k].input.look = [if bus { -1.2 } else { 1.2 }, 0.0];
         self.key_press(k);
         self.players[k].input.look = look;
     }

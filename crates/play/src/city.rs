@@ -9,6 +9,7 @@ use glam::{EulerRot, Quat, Vec3};
 use serde::Serialize;
 
 mod alleys;
+mod busbay;
 mod charger;
 mod grow;
 mod hospital;
@@ -3953,7 +3954,8 @@ mod tests {
                     "police",
                     "motorbike",
                     "cyber",
-                    "dually"
+                    "dually",
+                    "bus"
                 ]
             );
             let inside = |x: f32, z: f32| {
@@ -3964,8 +3966,10 @@ mod tests {
             // no signs in it, nor their boards (D-93): only the charging post's own lit board
             // (in the lot itself, from the street to the crash yard's wall and its two rows'
             // backs: the hospital stands on ground the lot's block gave up, D-80)
-            let xs = lot.bays.iter().map(|b| b.at[0]);
-            let zs = lot.bays.iter().map(|b| b.at[2]);
+            // (the bus's bay, D-111, out in the lot's north half, is not counted in its extent)
+            let rows = || lot.bays.iter().filter(|b| b.model != "bus");
+            let xs = rows().map(|b| b.at[0]);
+            let zs = rows().map(|b| b.at[2]);
             let (lx0, lz0) = (
                 xs.clone().fold(f32::MAX, f32::min) - 6.5,
                 zs.clone().fold(f32::MAX, f32::min) - 4.5,

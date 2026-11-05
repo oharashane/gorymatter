@@ -300,6 +300,12 @@ pub struct Chassis {
     /// centre of mass is put at `centre_of_mass` from the chassis's centre. None by default.
     #[serde(default)]
     pub hull: Option<Vec<[f32; 2]>>,
+    /// Jolt's linear damping on the chassis and every panel, s⁻¹ (0.05, Jolt's own, unless
+    /// given): Jolt takes that share of each body's velocity off it a second, which stands in for
+    /// the air and the tyres' rolling. It goes with the mass, and drag does not: a school bus
+    /// weighs 9.5 sedans and drags 6.8 (D-111), so its bodies are damped at 0.71 of the default.
+    #[serde(default = "jolt_damping")]
+    pub damping: f32,
 }
 
 /// The middle of a side view's outline (`Chassis::hull`), `[along, up]`: where a body of that
@@ -649,6 +655,9 @@ fn wheel_inertia() -> f32 {
 fn panel_friction() -> f32 {
     0.6
 }
+fn jolt_damping() -> f32 {
+    0.05
+}
 fn clutch() -> f32 {
     10.0
 }
@@ -736,6 +745,12 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
         positive(&format!("chassis.size[{i}]"), *s, &mut errors);
     }
     positive("chassis.mass", v.chassis.mass, &mut errors);
+    if !(v.chassis.damping >= 0.0 && v.chassis.damping <= 1.0) {
+        errors.push(format!(
+            "chassis.damping is {}: Jolt's linear damping, 0 to 1 (0.05 its own)",
+            v.chassis.damping
+        ));
+    }
     let w = &v.wheels;
     positive("wheels.radius", w.radius, &mut errors);
     positive("wheels.width", w.width, &mut errors);
@@ -1232,6 +1247,41 @@ impl PanelBody {
         }
     }
 
+    /// Its latch let go (a hinged panel latched shut, D-111: the bus's emergency door opened by
+    /// hand as a crash springs it): the weld that held it shut gives way to the hinge that waited
+    /// for it, sprung open if it has `opens`. Whether it was latched.
+    pub fn unlatch(&mut self, world: &mut PhysicsWorld) -> bool {
+        let (Some(l), Some(Mount::Weld(weld))) = (self.latch.as_ref(), self.weld) else {
+            return false;
+        };
+        let hinge = world
+            .body(l.base)
+            .map(|b| (Vec3::from(b.position()), Quat::from(b.rotation())))
+            .ok()
+            .map(|(bp, br)| {
+                let at = bp + br * l.at;
+                let axis = br * l.axis;
+                HingeConstraintSettings::new(
+                    RVec3::new(at.x, at.y, at.z),
+                    axis.into(),
+                    axis.any_orthonormal_vector().into(),
+                )
+                .limits(l.limits[0], l.limits[1])
+                .max_friction_torque(l.bends)
+            });
+        let (base, limits, opens) = (l.base, l.limits, l.opens);
+        let _ = world.remove_constraint(weld);
+        self.weld = hinge
+            .and_then(|h| world.create_constraint(base, self.body, &h).ok())
+            .map(Mount::Hinge);
+        if let Some(Mount::Hinge(h)) = self.weld {
+            spring_open(world, h, limits, opens);
+        }
+        self.latch = None;
+        self.recent.clear();
+        true
+    }
+
     /// How far its crush mount has given, metres (0 for any other mount, or off).
     pub fn crushed(&self, world: &PhysicsWorld) -> f32 {
         match self.weld {
@@ -1433,6 +1483,7 @@ pub fn spawn(
             .rotation(rot.into())
             .mass(file.chassis.mass)
             .friction(0.6)
+            .linear_damping(file.chassis.damping)
             .allow_sleeping(false)
             .collision_group(collision.clone()),
     )?;
@@ -1620,6 +1671,7 @@ pub fn spawn(
                 .rotation(own.into())
                 .mass(p.mass)
                 .friction(p.friction)
+                .linear_damping(file.chassis.damping)
                 .object_layer(PANEL)
                 .allow_sleeping(false)
                 .collision_group(collision.clone()),
@@ -2452,31 +2504,7 @@ impl Built {
                     l.recent.pop_front();
                 }
                 if l.recent.iter().sum::<f32>() / p.window as f32 > l.breaks {
-                    let hinge = world
-                        .body(l.base)
-                        .map(|b| (Vec3::from(b.position()), Quat::from(b.rotation())))
-                        .ok()
-                        .map(|(bp, br)| {
-                            let at = bp + br * l.at;
-                            let axis = br * l.axis;
-                            HingeConstraintSettings::new(
-                                RVec3::new(at.x, at.y, at.z),
-                                axis.into(),
-                                axis.any_orthonormal_vector().into(),
-                            )
-                            .limits(l.limits[0], l.limits[1])
-                            .max_friction_torque(l.bends)
-                        });
-                    let (base, limits, opens) = (l.base, l.limits, l.opens);
-                    let _ = world.remove_constraint(weld);
-                    p.weld = hinge
-                        .and_then(|h| world.create_constraint(base, p.body, &h).ok())
-                        .map(Mount::Hinge);
-                    if let Some(Mount::Hinge(h)) = p.weld {
-                        spring_open(world, h, limits, opens);
-                    }
-                    p.latch = None;
-                    p.recent.clear();
+                    p.unlatch(world);
                     torn.push((format!("{}:latch", p.id), format!("{:.1} kN", now / 1000.0)));
                     if p.weld.is_none() {
                         p.detach(world);

@@ -25,11 +25,28 @@ impl Game {
         };
         self.lot = vec![None; lot.bays.len()];
         for (i, b) in lot.bays.iter().enumerate() {
-            if BEAM_MODELS.contains(&b.model) {
+            // (the bus is made last, `make_lot_bus`)
+            if BEAM_MODELS.contains(&b.model) || b.model == "bus" {
                 continue;
             }
             let slot = self.lot_vehicle(b, self.vehs.len())?;
             self.lot[i] = Some(LotCar::Veh(slot));
+        }
+        Ok(())
+    }
+
+    /// The school bus in its bay (D-111), made after everything else in the town: a solid made
+    /// earlier moves every body made after it along, and some of play's tests are chaos at one
+    /// speed (a walled-off zombie wandered along its wall instead of dying stuck).
+    pub(crate) fn make_lot_bus(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        let Some(lot) = self.city.lot.clone() else {
+            return Ok(());
+        };
+        for (i, b) in lot.bays.iter().enumerate() {
+            if b.model == "bus" {
+                let slot = self.lot_vehicle(b, self.vehs.len())?;
+                self.lot[i] = Some(LotCar::Veh(slot));
+            }
         }
         Ok(())
     }

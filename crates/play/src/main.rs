@@ -12,6 +12,7 @@ mod battery;
 mod beamcar;
 mod beamtools;
 mod breakables;
+mod bus;
 mod city;
 mod colours;
 mod cyber;
@@ -34,6 +35,7 @@ mod pvp;
 mod range;
 mod refuge;
 mod report;
+mod riding;
 mod roadkill;
 mod saber;
 mod seats;
@@ -792,6 +794,8 @@ struct Veh {
     battery: battery::Battery,
     /// Its engine: off, running, stalled or on its starter (D-96).
     ign: ignition::Ignition,
+    /// The school bus's folding door, open or shut (D-111, `bus`).
+    doors_open: bool,
 }
 
 /// The jeep driver's body and its weld.
@@ -940,6 +944,12 @@ struct Player {
     turn: Quat,
     /// What the snapshot says of your hands (D-104): the pitch, what they do and how far.
     hands: arms::Sent,
+    /// The vehicle body you stood on last tick, and the velocity what you stand on has carried
+    /// you at, along the ground (D-111, `riding`).
+    floor: Option<riding::Floor>,
+    ride_vel: Vec3,
+    /// The vehicle (its slot) you last stood on, kept while you are in the air off it (D-111).
+    aboard: Option<usize>,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -2281,6 +2291,8 @@ impl Game {
                 w.1
             );
         }
+        // (the school bus in its bay, made last, D-111)
+        game.make_lot_bus()?;
         // where each vehicle first stood, for one erased to come back to (D-95)
         game.homes = (0..game.vehs.len())
             .map(|s| {
@@ -2729,7 +2741,9 @@ impl Game {
             let mut moved = 0.0f32;
             let mut near = at;
             for (i, p) in v.built.panels.iter().enumerate() {
-                if p.weld.is_none() {
+                // (the bus's folding door turning on its motors is the door working, not metal
+                // bending, D-111)
+                if p.weld.is_none() || (v.model == "bus" && p.id.starts_with("door_")) {
                     continue;
                 }
                 let (c, a) = (p.crushed(&self.world), p.turned(&self.world).abs());
@@ -3963,6 +3977,29 @@ impl Game {
         let mut grabs = Vec::new();
         // (nobody in the hospital's refuge is taken hold of, D-86)
         let refuge = self.refuge();
+        // (standing in a closed vehicle, the bus, only a zombie with nothing of it between its
+        // head and you reaches you: through its door or a broken window, D-101, D-111)
+        let walled: Vec<Vec<bool>> = self
+            .players
+            .iter()
+            .map(|p| {
+                let feet = p
+                    .character
+                    .and_then(|c| self.world.character(c).ok())
+                    .map(|c| Vec3::from(c.position()));
+                match (p.aboard.filter(|&s| self.closed_car(s)), feet) {
+                    (Some(slot), Some(feet)) => zombies
+                        .iter()
+                        .map(|z| {
+                            let y = z.y.clamp(feet.y + 0.3, feet.y + HEIGHT - 0.1);
+                            let at = feet.with_y(y);
+                            z.distance(at) < LET_GO + 0.5 && self.reach_blocked(slot, *z, at)
+                        })
+                        .collect(),
+                    _ => vec![false; zombies.len()],
+                }
+            })
+            .collect();
         for (k, p) in self.players.iter_mut().enumerate() {
             let feet = p
                 .character
@@ -3982,7 +4019,9 @@ impl Game {
             };
             let near = zombies
                 .iter()
-                .map(|z| (*z, reach(z)))
+                .enumerate()
+                .filter(|(i, _)| !walled[k][*i])
+                .map(|(_, z)| (*z, reach(z)))
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             match near {
                 Some((z, d)) if d < grab_range || (p.grabber.is_some() && d < LET_GO) => {
@@ -4150,6 +4189,9 @@ impl Game {
         let p = &mut self.players[k];
         p.character = character;
         p.vel = Vec3::ZERO;
+        p.ride_vel = Vec3::ZERO;
+        p.aboard = None;
+        p.floor = None;
         p.flying = false;
         p.mode = Mode::Walk;
         p.eye = None;
@@ -4207,6 +4249,8 @@ impl Game {
         rider: bool,
         paint: Option<String>,
     ) -> Result<usize, Box<dyn std::error::Error>> {
+        // (a school bus is school bus yellow unless painted, D-111)
+        let paint = paint.or_else(|| (model == "bus").then(|| bus::YELLOW.to_string()));
         let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
         let mut built =
             vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
@@ -4261,6 +4305,9 @@ impl Game {
             .iter()
             .filter(|p| {
                 PAINTED.contains(&p.id.as_str())
+                    // (the bus's yellow body, D-111)
+                    || (model == "bus"
+                        && file.panels.iter().any(|q| q.id == p.id && q.colour == "yellow"))
                     || (own.is_some()
                         && file
                             .panels
@@ -4399,11 +4446,16 @@ impl Game {
             battery: battery::Battery::default(),
             // (parked in first with its engine off and its hand brake on, D-53, D-96)
             ign: ignition::Ignition::parked(),
+            doors_open: true,
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
         } else {
             self.vehs.push(veh);
+        }
+        // (a parked bus waits with its folding door open, D-111)
+        if model == "bus" {
+            self.bus_doors(slot, true);
         }
         Ok(slot)
     }
@@ -4742,6 +4794,8 @@ impl Game {
             s[1] + 0.05,
             s[2],
         ));
+        // (`PLAY_BUS_BOARD`, for pictures: standing in the lot's bus, D-111)
+        let at = self.bus_board().unwrap_or(at);
         let character = self.make_character(at);
         let colour = self.colour_for_joiner();
         self.players.push(Player {
@@ -4809,6 +4863,9 @@ impl Game {
             rigid: false,
             turn: Quat::IDENTITY,
             hands: arms::Sent::default(),
+            floor: None,
+            ride_vel: Vec3::ZERO,
+            aboard: None,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -5103,6 +5160,7 @@ impl Game {
         self.barrel_bursts();
         self.sheet_demo();
         self.beam_demo();
+        self.bus_demo();
         if self.tick % 30 == 0 {
             self.police_again();
         }
@@ -5140,6 +5198,16 @@ impl Game {
         let heft = self.heft(k);
         // (the pictures' hop, D-97)
         let hop = self.hop_hook(k);
+        // (what you stand on that moves carries you, D-111: the floor's velocity under your feet,
+        // and what it carries you at this tick and did last tick)
+        let Some(feet) = self.players[k]
+            .character
+            .and_then(|c| self.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+        else {
+            return;
+        };
+        let (floor, carry, carried, reference) = self.ride_floor(k, feet);
         let p = &mut self.players[k];
         let Some(cid) = p.character else { return };
         let Ok(c) = self.world.character(cid) else {
@@ -5193,7 +5261,9 @@ impl Game {
             vel.x = h.x;
             vel.z = h.z;
         }
-        if supported && vel.y <= 0.0 {
+        // (rising or falling against what you stand on)
+        let rise = vel.y - floor.y;
+        if supported && rise <= 0.0 {
             p.flying = false;
         }
         // Quake's and Half-Life's movement (the owner, 2026-11-01: bunny hopping, as gmgof
@@ -5202,9 +5272,10 @@ impl Game {
         // push, so a strafe with the mouse turning gains speed. Space held hops again the tick
         // you land, and that tick has no friction: hopping keeps what it gained. `HOP_TOP` is
         // the ceiling.
-        let jump = supported && vel.y <= 0.1 && (input.jump != p.jumps || input.hb);
+        let jump = supported && rise <= 0.1 && (input.jump != p.jumps || input.hb);
         let (pace, way) = (wish.length(), wish.normalize_or_zero());
-        let mut h = vel.with_y(0.0);
+        // (your walk is against what carried you: on the ground that is nothing)
+        let mut h = (vel - carried).with_y(0.0);
         if !p.flying {
             if supported && !jump {
                 let speed = h.length();
@@ -5246,10 +5317,10 @@ impl Game {
                 h *= ceiling / h.length();
             }
         }
-        vel.x = h.x;
-        vel.z = h.z;
-        if supported && vel.y <= 0.0 {
-            vel.y = if jump { foot.jump } else { 0.0 };
+        vel.x = h.x + carry.x;
+        vel.z = h.z + carry.z;
+        if supported && rise <= 0.0 {
+            vel.y = floor.y + if jump { foot.jump } else { 0.0 };
         } else {
             // (hanging on the wand's line, lighter, D-50)
             let fall = if p.line.is_some() {
@@ -5302,15 +5373,25 @@ impl Game {
         // (what the world let you keep of the move, before anything that hit you: a hop faster
         // than `INSTAGIB_SPEED` into something solid takes you apart, D-97)
         let kept = after;
+        // (what the world took off your move: thrown forward into a seat, you stop there and
+        // ride on with what you stand on, D-111)
+        let taken = kept - vel;
         // Hit by something moving fast toward you: pushed by the momentum it brings against
         // your own `PLAYER_MASS` (a jeep sends you flying; a zombie's flailing arm barely
         // moves you). A vehicle closing faster than `run_over_kills` kills you (D-77).
         let mut run_down = None;
+        let aboard = self.players[k].aboard;
         for contact in c.active_contacts() {
             if contact.motion_type != MotionType::Dynamic {
                 continue;
             }
-            let v = Vec3::from(contact.linear_velocity);
+            // (the vehicle you ride does not run you down: thrown against its seats you stop
+            // there, D-111, `riding::stopped_by`)
+            if aboard.is_some_and(|s| contact.body.is_some_and(|b| self.vehicle_of(b) == Some(s))) {
+                continue;
+            }
+            // (against what carries you: the bus's seats ride with you, D-111)
+            let v = Vec3::from(contact.linear_velocity) - carry;
             let n = Vec3::from(contact.contact_normal);
             if v.dot(n) <= 3.0 {
                 continue;
@@ -5322,13 +5403,14 @@ impl Game {
             }
             let m = contact.body.map_or(1.0, |b| self.struck_mass(b));
             let push = v * (m / (m + PLAYER_MASS));
-            if (push - after).length() > 3.0 {
-                after = push * 1.1 + Vec3::Y * (2.0 + 0.15 * push.length());
+            if (push - (after - carry)).length() > 3.0 {
+                after = carry + push * 1.1 + Vec3::Y * (2.0 + 0.15 * push.length());
                 self.players[k].flying = true;
             }
         }
         self.players[k].vel = after;
-        if let Some(n) = self.ran_into(k, vel, kept) {
+        self.stopped_by(k, reference, taken);
+        if let Some(n) = self.ran_into(k, vel - carry, kept - carry) {
             self.instagib(k, vel, n);
             return;
         }
@@ -7045,6 +7127,11 @@ impl Game {
             if self.vehs[slot].model == "police" {
                 self.vehs[slot].siren = !self.vehs[slot].siren;
             }
+            // (the bus's L works its folding door, D-111)
+            if self.vehs[slot].model == "bus" {
+                let open = !self.vehs[slot].doors_open;
+                self.bus_doors(slot, open);
+            }
         }
         let (mut shifted, mut grind) = (None, false);
         self.drive_with(Some(k), slot, input, &mut shifted, &mut grind);
@@ -7490,9 +7577,21 @@ impl Game {
                 if self.take_gun(k, at) {
                     return;
                 }
+                // a bus's emergency door (D-111)
+                if self.at_rear_door(k, at) {
+                    return;
+                }
                 let near = (0..self.vehs.len())
                     .filter(|&s| self.vehs[s].driver.is_none())
                     .filter_map(|s| {
+                        // (a bus by its folding door or its driver's seat, as near as a car's
+                        // middle is: within reach of its middle stand its riders, D-111)
+                        if self.vehs[s].model == "bus" {
+                            return self
+                                .bus_reach(s, at)
+                                .filter(|d| *d < bus::ENTER_REACH)
+                                .map(|d| (s, d * REACH / bus::ENTER_REACH));
+                        }
                         pose(&self.world, self.vehs[s].built.chassis)
                             .map(|(p, _)| (s, p.distance(at)))
                     })
@@ -7660,6 +7759,12 @@ impl Game {
         let beside = pose(&self.world, self.vehs[slot].built.chassis)
             .map(|(p, r)| p + r * Vec3::new(side, 0.0, 0.0))
             .map(|b| b.with_y(self.floor_at(b.x, b.z, b.y + 1.5) + 0.2));
+        // (a bus's driver stands up in the bus, beside the seat, D-111)
+        let beside = if self.vehs[slot].model == "bus" {
+            self.bus_stands(slot)
+        } else {
+            beside
+        };
         self.unseat(slot);
         // (left as it is, its engine running or not, in its gear: nobody pressing anything
         // drives it from the next tick, D-96)
@@ -7669,6 +7774,9 @@ impl Game {
         let feet = beside.unwrap_or(Vec3::from(self.city.spawn));
         self.players[k].character = self.make_character(feet);
         self.players[k].vel = Vec3::ZERO;
+        self.players[k].ride_vel = Vec3::ZERO;
+        self.players[k].aboard = None;
+        self.players[k].floor = None;
         self.players[k].mode = Mode::Walk;
         self.players[k].eye = None;
     }
@@ -7826,6 +7934,9 @@ impl Game {
         self.remove_obj(obj);
         self.players[k].character = self.make_character(at.with_y(at.y.max(0.3) - 0.3));
         self.players[k].vel = Vec3::ZERO;
+        self.players[k].ride_vel = Vec3::ZERO;
+        self.players[k].aboard = None;
+        self.players[k].floor = None;
         self.players[k].mode = Mode::Walk;
         self.players[k].eye = None;
     }
@@ -7910,7 +8021,8 @@ impl Game {
         out.push(self.players.len() as u8);
         for p in &self.players {
             let (mode, veh) = match p.mode {
-                Mode::Walk => (0u8, u16::MAX),
+                // (on foot, the vehicle you stand in, if any: your view turns with it, D-111)
+                Mode::Walk => (0u8, p.aboard.map_or(u16::MAX, |s| s as u16)),
                 Mode::Drive { veh } => (1, veh as u16),
                 Mode::Beam { car } => (1, (self.vehs.len() + car) as u16),
                 // (riding shotgun, D-82: the seat says who is in which)
@@ -8597,6 +8709,81 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
             json!({"p": 6}),
         )],
         ("motorbike", "seat") => vec![boxed([0.0, 0.25, -0.56], [0.1, 0.05, 0.02], lamp("tail"))],
+        // the school bus (D-111): its tail lamps and its red flashers high on the back, the red
+        // flashers over its windscreen, the black rails along its sides, the posts between its
+        // windows, its stop arm folded against its side, the wells over its rear wheels
+        ("bus", "rear_l" | "rear_r") => {
+            let x = if part == "rear_l" { 0.81 } else { -0.81 };
+            vec![
+                boxed([x, 0.35, -6.915], [0.24, 0.22, 0.02], lamp("tail")),
+                round([x * 1.05, 1.98, -6.915], 0.09, lamp("tail")),
+            ]
+        }
+        ("bus", "roof_1") => vec![
+            round([0.85, 2.04, 2.52], 0.09, lamp("tail")),
+            round([-0.85, 2.04, 2.52], 0.09, lamp("tail")),
+            boxed([0.0, 2.04, 2.515], [1.1, 0.16, 0.02], json!({"p": 6})),
+            boxed(
+                [0.0, 2.145, 0.94],
+                [2.3, 0.01, 3.08],
+                json!({"hex": bus::LINER}),
+            ),
+        ],
+        ("bus", p) if p.starts_with("side_") => {
+            let spec = bus::side_span(p);
+            let Some((x, z0, z1)) = spec else {
+                return Vec::new();
+            };
+            let out = x + x.signum() * 0.035;
+            let mut v: Vec<Vis> = [0.0, 0.45]
+                .iter()
+                .map(|&y| {
+                    boxed(
+                        [out, y, (z0 + z1) / 2.0],
+                        [0.02, 0.06, z0 - z1],
+                        json!({"p": 6}),
+                    )
+                })
+                .collect();
+            if p == "side_l1" {
+                v.push(boxed(
+                    [1.255, 0.62, 1.3],
+                    [0.02, 0.42, 0.42],
+                    json!({"p": 10}),
+                ));
+            }
+            v
+        }
+        // (the posts the height of the windows, 0.90 to 1.86 over the frame's middle, and the
+        // band's inside lined cream as a bus's inside is)
+        ("bus", p) if p.starts_with("band_") => {
+            let (x, z0, z1) = bus::band_span(p).unwrap_or((0.0, 0.0, 0.0));
+            bus::posts(p)
+                .into_iter()
+                .map(|(x, z)| boxed([x, 1.38, z], [0.05, 0.97, 0.07], json!({"p": 6})))
+                .chain(std::iter::once(boxed(
+                    [x - x.signum() * 0.035, 2.0, (z0 + z1) / 2.0],
+                    [0.01, 0.29, z0 - z1],
+                    json!({"hex": bus::LINER}),
+                )))
+                .collect()
+        }
+        ("bus", p) if p.starts_with("roof_") && p != "roof_1" => {
+            let (z0, z1) = if p == "roof_2" {
+                (-0.6, -3.7)
+            } else {
+                (-3.7, -6.91)
+            };
+            vec![boxed(
+                [0.0, 2.145, (z0 + z1) / 2.0],
+                [2.3, 0.01, z0 - z1],
+                json!({"hex": bus::LINER}),
+            )]
+        }
+        ("bus", "floor") => vec![
+            boxed([0.95, 0.3, -3.0], [0.42, 0.24, 1.2], json!({"p": 5})),
+            boxed([-0.95, 0.3, -3.0], [0.42, 0.24, 1.2], json!({"p": 5})),
+        ],
         // the dually's tail lamps, tall, on the bed sides' back ends (D-64)
         ("dually", "bed_l") => vec![boxed([1.17, 0.68, -3.442], [0.1, 0.28, 0.02], lamp("tail"))],
         ("dually", "bed_r") => vec![boxed(
@@ -8614,6 +8801,7 @@ mod tests {
 
     mod beamfix;
     mod breakables;
+    mod bus;
     mod driving;
     mod dually;
     mod engines;

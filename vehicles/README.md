@@ -175,6 +175,21 @@ brake, the paddles drive or reverse, regeneration off the gas; nothing strains o
 its revs. `[wheels] inertia` is each wheel's turning parts (kg·m², Jolt's 0.9 by default): at
 0.9 the truck's 35-inch wheels, under its motor, spun up and caught again tick by tick.
 
+## A bus to walk about in
+
+The school bus (D-111, `bus.toml`) is a Jolt car like the sedan, built so players can stand and walk
+in it while it drives: its chassis is the ladder frame, and its floor, steps, seats, walls, windows
+and roof are panels, which Jolt's characters stand on and walk against (a beam car is not in Jolt's
+world). Play carries a walker on any vehicle's body at that body's velocity under their feet, its
+turn included, as far as their footing reaches (`crates/play/src/riding.rs`); the bus's folding
+door, its emergency door and where E takes its wheel are `crates/play/src/bus.rs`. Its walls below
+the windows stand on `bend` joints about the sill, so a car in its side folds them in.
+
+`[chassis] damping` is Jolt's linear damping on the chassis and every panel (0.05, Jolt's own,
+unless given). Jolt takes that share of each body's velocity off it a second, which stands in for
+the air and the tyres' rolling; it goes with the mass and drag does not, so the bus, which weighs
+about 9.5 sedans and drags about 6.8, is damped at 0.035.
+
 ## Bikes
 
 `kind = "bike"` makes Jolt's motorcycle with everything that would hold it up switched off:
@@ -201,3 +216,4 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `motorbike.toml` | a road bike, 246 kg with its rider (a mannequin of three boxes, thrown off by 6 kN), 80 N·m, six gears, 0 to 89 km/h in 5 s |
 | `cyber.toml` | the cyber truck (D-52): a stainless-steel wedge of a pickup, one rigid body, 3,100 kg; an electric motor to all four wheels, 1,250 N·m and 520 kW through 9 to 1, no gears |
 | `dually.toml` | a lifted crew-cab dually (D-53): 4,059 kg, 560 N·m diesel red-lined at 3,300 rpm, five gears, 4WD on six 0.5 m tyres, a steel V-plow 3 m across, rigid, 53 pieces; in the game 0 to 100 km/h in 20.4 s, and down a street at 40 km/h it put four cars parked across it off to the sides |
+| `bus.toml` | a full-size school bus (D-111): about 11,200 kg, a diesel of 560 N·m (1,008 in the game) red-lined at 2,600 rpm, six gears, rear drive on six tyres, 108 pieces and a sheet-metal bonnet; players walk about inside while it drives |

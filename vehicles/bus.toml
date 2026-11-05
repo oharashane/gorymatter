@@ -1,0 +1,1044 @@
+# The school bus (D-111; the owner: "school bus (slow, other players can get in and ride in the
+# back, like actually walk around while moving, easy to smash up, maybe some soft body physics)"):
+# a full-size conventional school bus, a bonnet over the engine ahead of the windscreen, 11.8 m
+# from bumper to bumper and 2.44 m across. A big diesel and six gears by hand (D-42); slow.
+#
+# Built as the other Jolt cars are, not as a beam car: players walk about inside on its floor, and
+# Jolt's characters stand on Jolt's bodies (a beam car is not in Jolt's world: a player stood on
+# one is not held as on the ground, D-40). The chassis is the ladder frame; everything else is a
+# panel: the floor, the steps up from the folding door, the driver's seat, nine rows of benches a
+# side, the walls below and above the windows, the windows, the roof in three, the back wall with
+# its emergency door, and the nose. Easy to smash: its windows go at less than a car's, its walls
+# below the windows bend in about the sill under a blow and stay bent, and tear off; the nose (bumper, grille, engine, wings) crushes back on the frame's front end, which
+# itself crushes, so a wall stops it over a metre, not in a tick. The bonnet over the engine is a
+# sheet of metal (D-32), a soft body that folds.
+#
+# The frame is centred between the axles (6 m apart); the body runs from the cowl 2.48 m ahead of
+# the middle to the back wall 6.88 m behind it, over the rear axle with 3.9 m behind it, as a
+# school bus's does. The frame carries most of the weight (Jolt springs each wheel for the
+# chassis's own mass), its centre of mass back under the body.
+name = "school bus"
+about = "A full-size school bus: about 11,300 kg, a diesel of 560 N·m (1,008 in the game), red line 2,600 rpm, six gears, rear drive on six tyres; 113 pieces, a sheet-metal bonnet; walk about inside while it drives."
+weld_window = 0.1
+
+[chassis]
+size = [1.0, 0.24, 7.4]            # the ladder frame, full extents (its top at y = 0.12, its ends at z = ±3.7)
+mass = 7600
+centre_of_mass = [0, -0.1, -1.0]   # back under the body, and low: the axles, the six wheels, the tank
+# Jolt damps every body's velocity by a share a second (0.05), which stands in for the air and the
+# tyres' rolling; it goes with the mass and drag does not. A bus weighs 9.5 of the sedan and drags
+# 6.8 of it at 90 km/h (its air 1.77 kN, Cd 0.65 on 7.1 m², and its tyres' rolling 0.85 kN, against
+# the sedan's 0.28 and 0.11), so its bodies are damped at 0.71 of Jolt's: 0.035.
+damping = 0.035
+colour = "black"
+
+[wheels]
+radius = 0.52                     # 11R22.5 tyres
+width = 0.27
+track = 2.04                      # the front, centre to centre
+rear_track = 1.6                  # the inner rear pair
+dual = 0.3                        # the outer pair, this far outside the inner (6 tyres)
+wheelbase = 6.0
+attach = 0.1
+suspension = [0.1, 0.35]
+frequency = 1.3                   # leaf springs, soft, under a tall body
+front_frequency = 1.6
+damping = 0.5
+steer = 42                        # a bus turns tight for its length
+drive = "rear"
+brake = 3400                      # air brakes; heavy, it still stops longer than a car
+hand_brake = 7000
+anti_roll = 40000
+inertia = 12                      # each big wheel and tyre, kg·m²
+
+[engine]
+torque = 560                      # a big diesel: 1,008 N·m as the game drives it
+rpm = [700, 2600]
+inertia = 1.6                     # a heavy flywheel
+shift = [2300, 1200]
+# a turbo diesel's curve, as the dually's (D-69): little below its boost
+curve = [[0, 0.35], [0.25, 0.45], [0.5, 0.85], [0.66, 1.0], [1, 0.85]]
+
+[gearbox]
+ratios = [6.5, 3.9, 2.4, 1.6, 1.15, 0.88]   # six by hand (D-42): low, long, slow
+reverse = [-6.0]
+final = 5.29
+clutch = 60
+
+# Panels: centres against the frame's centre, sizes full extents; +X is the bus's left.
+# The floor's top is at y = 0.18, the windows from 0.90 to 1.55, the roof's underside 2.15.
+
+# --- the nose: the frame's front end crushes back on the frame, the rest on it ---
+[[panel]]
+id = "frame_front"
+at = [0, 0, 4.1]
+size = [1, 0.24, 0.8]
+mass = 200
+breaks = 4000000
+crush = [0.55, 900000]
+colour = "black"
+
+[[panel]]
+id = "front_bumper"
+on = "frame_front"
+at = [0, -0.1, 4.62]
+size = [2.44, 0.28, 0.2]
+mass = 70
+breaks = 400000
+crush = [0.15, 120000]
+colour = "black"
+
+[[panel]]
+id = "grille"
+on = "frame_front"
+at = [0, 0.45, 4.46]
+size = [1.3, 0.8, 0.08]
+mass = 25
+breaks = 40000
+crush = [0.4, 15000]
+colour = "black"
+
+[[panel]]
+id = "headlight_l"
+on = "frame_front"
+at = [0.72, 0.5, 4.49]
+size = [0.26, 0.2, 0.05]
+mass = 2
+breaks = 1500
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "frame_front"
+at = [-0.72, 0.5, 4.49]
+size = [0.26, 0.2, 0.05]
+mass = 2
+breaks = 1500
+colour = "steel"
+
+[[panel]]
+id = "engine"
+at = [0, 0.38, 3.25]
+size = [0.9, 0.85, 1.3]
+mass = 650
+breaks = 2000000
+crush = [0.35, 400000]
+colour = "dark"
+
+[[panel]]
+id = "wing_l"
+at = [0.99, 0.6, 3.42]
+size = [0.4, 0.5, 1.75]
+mass = 30
+breaks = 30000
+crush = [0.4, 20000]
+colour = "yellow"
+
+[[panel]]
+id = "wing_r"
+at = [-0.99, 0.6, 3.42]
+size = [0.4, 0.5, 1.75]
+mass = 30
+breaks = 30000
+crush = [0.4, 20000]
+colour = "yellow"
+
+[[panel]]
+id = "cowl"
+at = [0, 0.415, 2.48]
+size = [2.44, 1.27, 0.06]
+mass = 45
+breaks = 80000
+colour = "yellow"
+
+[[panel]]
+id = "windscreen_l"
+at = [0.6, 1.6, 2.5]
+size = [1.16, 1.06, 0.04]
+tilt = [-6, 0, 0]
+mass = 18
+breaks = 1200
+colour = "steel"
+
+[[panel]]
+id = "windscreen_r"
+at = [-0.6, 1.6, 2.5]
+size = [1.16, 1.06, 0.04]
+tilt = [-6, 0, 0]
+mass = 18
+breaks = 1200
+colour = "steel"
+
+[[panel]]
+id = "mirror_l"
+at = [1.32, 1.6, 2.35]
+size = [0.08, 0.38, 0.26]
+mass = 3
+breaks = 400
+colour = "black"
+
+[[panel]]
+id = "mirror_r"
+at = [-1.32, 1.6, 2.35]
+size = [0.08, 0.38, 0.26]
+mass = 3
+breaks = 400
+colour = "black"
+
+# --- the floor, the steps up from the folding door, the driver's seat ---
+[[panel]]
+id = "floor"
+at = [0, 0.15, -2.7]
+size = [2.32, 0.06, 8.3]
+mass = 400
+breaks = 3000000
+colour = "dark"
+
+[[panel]]
+id = "floor_cab"
+at = [0.33, 0.15, 1.95]
+size = [1.66, 0.06, 1]
+mass = 60
+breaks = 1000000
+colour = "dark"
+
+[[panel]]
+id = "step_1"
+at = [-1.05, -0.51, 1.95]
+size = [0.22, 0.18, 0.9]
+mass = 15
+breaks = 200000
+colour = "black"
+
+[[panel]]
+id = "step_2"
+at = [-0.83, -0.405, 1.95]
+size = [0.22, 0.39, 0.9]
+mass = 15
+breaks = 200000
+colour = "black"
+
+[[panel]]
+id = "step_3"
+at = [-0.61, -0.3, 1.95]
+size = [0.22, 0.6, 0.9]
+mass = 15
+breaks = 200000
+colour = "black"
+
+# under the floor either side of the frame, between the wheels and behind the rear ones: the
+# tank, the batteries and the body's cross members, so a car in its side meets them and does not
+# slide under the floor (a sedan at 40 km/h did, lifted the bus and rolled it)
+[[panel]]
+id = "under_l"
+at = [0.88, -0.145, 0]
+size = [0.56, 0.53, 4.84]
+mass = 150
+breaks = 600000
+colour = "black"
+
+[[panel]]
+id = "under_l2"
+at = [0.88, -0.145, -5.2]
+size = [0.56, 0.53, 3.24]
+mass = 100
+breaks = 600000
+colour = "black"
+
+[[panel]]
+id = "under_r"
+at = [-0.88, -0.145, 0]
+size = [0.56, 0.53, 4.84]
+mass = 150
+breaks = 600000
+colour = "black"
+
+[[panel]]
+id = "under_r2"
+at = [-0.88, -0.145, -5.2]
+size = [0.56, 0.53, 3.24]
+mass = 100
+breaks = 600000
+colour = "black"
+
+# and where the wheels are, which are Jolt's casts and meet nothing: a block inside each pair of
+# rear tyres and each front tyre, black inside black, so a car in its side meets the wheel there
+[[panel]]
+id = "tyre_rl"
+at = [0.95, -0.14, -3]
+size = [0.5, 0.56, 0.7]
+mass = 20
+breaks = 600000
+colour = "black"
+
+[[panel]]
+id = "tyre_rr"
+at = [-0.95, -0.14, -3]
+size = [0.5, 0.56, 0.7]
+mass = 20
+breaks = 600000
+colour = "black"
+
+[[panel]]
+id = "tyre_fl"
+at = [1.02, -0.14, 3]
+size = [0.24, 0.56, 0.7]
+mass = 20
+breaks = 600000
+colour = "black"
+
+[[panel]]
+id = "tyre_fr"
+at = [-1.02, -0.14, 3]
+size = [0.24, 0.56, 0.7]
+mass = 20
+breaks = 600000
+colour = "black"
+
+[[panel]]
+id = "seat_l"
+at = [0.62, 0.57, 1.85]
+size = [0.5, 0.12, 0.48]
+mass = 20
+breaks = 40000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.62, 0.98, 1.58]
+size = [0.5, 0.7, 0.08]
+mass = 10
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "barrier_l"
+at = [0.8, 0.68, 1.15]
+size = [0.72, 1, 0.05]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "barrier_r"
+at = [-0.8, 0.68, 1.36]
+size = [0.72, 1, 0.05]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+# --- nine rows of benches a side, either side of a 0.88 m aisle ---
+[[panel]]
+id = "bench_l1"
+at = [0.8, 0.54, 0.8]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_l1"
+on = "bench_l1"
+at = [0.8, 0.86, 0.55]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_r1"
+at = [-0.8, 0.54, 0.8]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_r1"
+on = "bench_r1"
+at = [-0.8, 0.86, 0.55]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_l2"
+at = [0.8, 0.54, -0.05]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_l2"
+on = "bench_l2"
+at = [0.8, 0.86, -0.3]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_r2"
+at = [-0.8, 0.54, -0.05]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_r2"
+on = "bench_r2"
+at = [-0.8, 0.86, -0.3]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_l3"
+at = [0.8, 0.54, -0.9]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_l3"
+on = "bench_l3"
+at = [0.8, 0.86, -1.15]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_r3"
+at = [-0.8, 0.54, -0.9]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_r3"
+on = "bench_r3"
+at = [-0.8, 0.86, -1.15]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_l4"
+at = [0.8, 0.54, -1.75]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_l4"
+on = "bench_l4"
+at = [0.8, 0.86, -2]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_r4"
+at = [-0.8, 0.54, -1.75]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_r4"
+on = "bench_r4"
+at = [-0.8, 0.86, -2]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_l5"
+at = [0.8, 0.54, -2.6]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_l5"
+on = "bench_l5"
+at = [0.8, 0.86, -2.85]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_r5"
+at = [-0.8, 0.54, -2.6]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_r5"
+on = "bench_r5"
+at = [-0.8, 0.86, -2.85]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_l6"
+at = [0.8, 0.54, -3.45]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_l6"
+on = "bench_l6"
+at = [0.8, 0.86, -3.7]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_r6"
+at = [-0.8, 0.54, -3.45]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_r6"
+on = "bench_r6"
+at = [-0.8, 0.86, -3.7]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_l7"
+at = [0.8, 0.54, -4.3]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_l7"
+on = "bench_l7"
+at = [0.8, 0.86, -4.55]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_r7"
+at = [-0.8, 0.54, -4.3]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_r7"
+on = "bench_r7"
+at = [-0.8, 0.86, -4.55]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_l8"
+at = [0.8, 0.54, -5.15]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_l8"
+on = "bench_l8"
+at = [0.8, 0.86, -5.4]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_r8"
+at = [-0.8, 0.54, -5.15]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_r8"
+on = "bench_r8"
+at = [-0.8, 0.86, -5.4]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_l9"
+at = [0.8, 0.54, -6]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_l9"
+on = "bench_l9"
+at = [0.8, 0.86, -6.25]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "bench_r9"
+at = [-0.8, 0.54, -6]
+size = [0.72, 0.12, 0.42]
+mass = 14
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "benchback_r9"
+on = "bench_r9"
+at = [-0.8, 0.86, -6.25]
+size = [0.72, 0.76, 0.08]
+mass = 10
+breaks = 30000
+colour = "brown"
+
+# --- the walls below the windows: each bends about the sill under a blow (D-27's frame-end
+# joint, welded between bends) and stays bent, so a car in the side folds them in; the door's
+# opening on the right between z 1.5 and 2.4 ---
+[[panel]]
+id = "side_l1"
+at = [1.19, 0.34, 1.865]
+size = [0.06, 1.12, 1.23]
+mass = 21
+breaks = 40000
+bend = { at = [1.19, 0.9, 1.865], limits = [25, 3, 3], bends = 4000 }
+colour = "yellow"
+
+[[panel]]
+id = "side_l2"
+at = [1.19, 0.34, -0.175]
+size = [0.06, 1.12, 2.85]
+mass = 48
+breaks = 40000
+bend = { at = [1.19, 0.9, -0.175], limits = [25, 3, 3], bends = 4000 }
+colour = "yellow"
+
+[[panel]]
+id = "side_l3"
+at = [1.19, 0.34, -3.025]
+size = [0.06, 1.12, 2.85]
+mass = 48
+breaks = 40000
+bend = { at = [1.19, 0.9, -3.025], limits = [25, 3, 3], bends = 4000 }
+colour = "yellow"
+
+[[panel]]
+id = "side_l4"
+at = [1.19, 0.34, -5.68]
+size = [0.06, 1.12, 2.46]
+mass = 41
+breaks = 40000
+bend = { at = [1.19, 0.9, -5.68], limits = [25, 3, 3], bends = 4000 }
+colour = "yellow"
+
+[[panel]]
+id = "side_r2"
+at = [-1.19, 0.34, -0.05]
+size = [0.06, 1.12, 3.1]
+mass = 52
+breaks = 40000
+bend = { at = [-1.19, 0.9, -0.05], limits = [25, 3, 3], bends = 4000 }
+colour = "yellow"
+
+[[panel]]
+id = "side_r3"
+at = [-1.19, 0.34, -3.025]
+size = [0.06, 1.12, 2.85]
+mass = 48
+breaks = 40000
+bend = { at = [-1.19, 0.9, -3.025], limits = [25, 3, 3], bends = 4000 }
+colour = "yellow"
+
+[[panel]]
+id = "side_r4"
+at = [-1.19, 0.34, -5.68]
+size = [0.06, 1.12, 2.46]
+mass = 41
+breaks = 40000
+bend = { at = [-1.19, 0.9, -5.68], limits = [25, 3, 3], bends = 4000 }
+colour = "yellow"
+
+# --- the windows, glass, one by each row; the driver's beside him ---
+[[panel]]
+id = "windscreen_l0"
+at = [1.19, 1.38, 1.85]
+size = [0.03, 0.96, 1]
+mass = 9
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_l1"
+at = [1.19, 1.38, 0.8]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_r1"
+at = [-1.19, 1.38, 0.8]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_l2"
+at = [1.19, 1.38, -0.05]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_r2"
+at = [-1.19, 1.38, -0.05]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_l3"
+at = [1.19, 1.38, -0.9]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_r3"
+at = [-1.19, 1.38, -0.9]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_l4"
+at = [1.19, 1.38, -1.75]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_r4"
+at = [-1.19, 1.38, -1.75]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_l5"
+at = [1.19, 1.38, -2.6]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_r5"
+at = [-1.19, 1.38, -2.6]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_l6"
+at = [1.19, 1.38, -3.45]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_r6"
+at = [-1.19, 1.38, -3.45]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_l7"
+at = [1.19, 1.38, -4.3]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_r7"
+at = [-1.19, 1.38, -4.3]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_l8"
+at = [1.19, 1.38, -5.15]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_r8"
+at = [-1.19, 1.38, -5.15]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_l9"
+at = [1.19, 1.38, -6]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "windscreen_r9"
+at = [-1.19, 1.38, -6]
+size = [0.03, 0.96, 0.78]
+mass = 7
+breaks = 600
+colour = "steel"
+
+# --- above the windows, and the roof in three ---
+[[panel]]
+id = "band_l1"
+at = [1.19, 2.005, 0.94]
+size = [0.06, 0.29, 3.08]
+mass = 13
+breaks = 30000
+colour = "yellow"
+
+[[panel]]
+id = "band_r1"
+at = [-1.19, 2.005, 0.45]
+size = [0.06, 0.29, 2.1]
+mass = 9
+breaks = 30000
+colour = "yellow"
+
+[[panel]]
+id = "band_l2"
+at = [1.19, 2.005, -2.15]
+size = [0.06, 0.29, 3.1]
+mass = 13
+breaks = 30000
+colour = "yellow"
+
+[[panel]]
+id = "band_r2"
+at = [-1.19, 2.005, -2.15]
+size = [0.06, 0.29, 3.1]
+mass = 13
+breaks = 30000
+colour = "yellow"
+
+[[panel]]
+id = "band_l3"
+at = [1.19, 2.005, -5.305]
+size = [0.06, 0.29, 3.21]
+mass = 14
+breaks = 30000
+colour = "yellow"
+
+[[panel]]
+id = "band_r3"
+at = [-1.19, 2.005, -5.305]
+size = [0.06, 0.29, 3.21]
+mass = 14
+breaks = 30000
+colour = "yellow"
+
+[[panel]]
+id = "door_header"
+at = [-1.19, 2.105, 1.99]
+size = [0.06, 0.09, 0.98]
+mass = 4
+breaks = 30000
+colour = "yellow"
+
+[[panel]]
+id = "roof_1"
+at = [0, 2.18, 0.955]
+size = [2.44, 0.06, 3.11]
+mass = 91
+breaks = 30000
+colour = "yellow"
+
+[[panel]]
+id = "roof_2"
+at = [0, 2.18, -2.15]
+size = [2.44, 0.06, 3.1]
+mass = 91
+breaks = 30000
+colour = "yellow"
+
+[[panel]]
+id = "roof_3"
+at = [0, 2.18, -5.305]
+size = [2.44, 0.06, 3.21]
+mass = 94
+breaks = 30000
+colour = "yellow"
+
+# --- the folding door: two leaves on hinges at the opening's edges, folding in against its
+# ends, opened and shut by the driver (L), their motors holding them; a hard push moves them ---
+[[panel]]
+id = "door_f"
+at = [-1.19, 0.82, 2.175]
+size = [0.04, 2.48, 0.44]
+mass = 18
+breaks = 20000
+hinge = { at = [-1.19, 0.82, 2.4], axis = [0, 1, 0], limits = [-95, 0], bends = 30 }
+colour = "steel"
+
+[[panel]]
+id = "door_b"
+at = [-1.19, 0.82, 1.725]
+size = [0.04, 2.48, 0.44]
+mass = 18
+breaks = 20000
+hinge = { at = [-1.19, 0.82, 1.5], axis = [0, 1, 0], limits = [0, 95], bends = 30 }
+colour = "steel"
+
+# --- the back: its wall either side of the emergency door crushes forward; the door hangs on
+# its left edge, latched; E opens it, inside or out; a rider thrown against it does not ---
+[[panel]]
+id = "rear_l"
+at = [0.81, 0.965, -6.88]
+size = [0.82, 2.37, 0.06]
+mass = 29
+breaks = 30000
+crush = [0.3, 80000]
+colour = "yellow"
+
+[[panel]]
+id = "windscreen_back_l"
+on = "rear_l"
+at = [0.81, 1.4, -6.9]
+size = [0.6, 0.6, 0.03]
+mass = 6
+breaks = 2500
+colour = "steel"
+
+[[panel]]
+id = "rear_r"
+at = [-0.81, 0.965, -6.88]
+size = [0.82, 2.37, 0.06]
+mass = 29
+breaks = 30000
+crush = [0.3, 80000]
+colour = "yellow"
+
+[[panel]]
+id = "windscreen_back_r"
+on = "rear_r"
+at = [-0.81, 1.4, -6.9]
+size = [0.6, 0.6, 0.03]
+mass = 6
+breaks = 2500
+colour = "steel"
+
+[[panel]]
+id = "rear_skirt"
+at = [0, -0.02, -6.88]
+size = [0.8, 0.4, 0.06]
+mass = 5
+breaks = 20000
+colour = "yellow"
+
+[[panel]]
+id = "rear_door"
+at = [0, 1.13, -6.88]
+size = [0.8, 1.9, 0.05]
+mass = 40
+breaks = 30000
+hinge = { at = [0.4, 1.13, -6.88], axis = [0, 1, 0], limits = [-100, 0], bends = 30, latch = 15000, opens = 80 }
+colour = "yellow"
+
+[[panel]]
+id = "windscreen_door"
+on = "rear_door"
+at = [0, 1.5, -6.91]
+size = [0.6, 0.65, 0.03]
+mass = 6
+breaks = 2500
+colour = "steel"
+
+[[panel]]
+id = "rear_bumper"
+at = [0, -0.12, -7]
+size = [2.44, 0.25, 0.18]
+mass = 50
+breaks = 300000
+crush = [0.2, 80000]
+colour = "black"
+
+# --- the bonnet over the engine: a sheet of metal (D-32), held by the cowl and the grille ---
+[[sheet]]
+id = "bonnet"
+x = [-0.79, 0.79]
+z = [2.52, 4.42]
+y = 0.86
+crown = [0.08, 0.05]
+points = [9, 10]
+mass = 30
+back = "cowl"
+front = "grille"
+air = 1.2
+breaks = 25000
+sprung = [0.25, 110]
+colour = "yellow"

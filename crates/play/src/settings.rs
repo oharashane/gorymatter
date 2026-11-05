@@ -132,8 +132,10 @@ pub(crate) enum K {
     HearGore,
     HearKnock,
     HearWalls,
+    // (D-111: standing on what moves)
+    Footing,
 }
-pub(crate) const COUNT: usize = 69;
+pub(crate) const COUNT: usize = 70;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -370,6 +372,8 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "Something heavy hitting something, a panel torn off, tyres skidding, a car landing, a post falling, a missed gear, a zombie beating on car glass or breaking it, an engine starting or stalling.", "D-105", Now),
     row(K::HearWalls, "hear_walls", "Hearing", "through walls, a sound carries", "×", Num, (hear::WALLS, 0.0, 1.0, 0.05),
         "With the town's walls or buildings between, a sound is heard only this share as far.", "D-105", Now),
+    row(K::Footing, "footing", "Players", "a moving floor's pull on your feet, at most", "m/s²", Num, (riding::FOOTING, 0.5, 20.0, 0.5),
+        "Standing in the bus (or on any vehicle) you ride with it; braking or turning harder than this throws you forward or to the side, and the ground takes what a jump off it gave you as fast.", "D-111", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
