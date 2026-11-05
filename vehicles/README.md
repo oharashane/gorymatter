@@ -175,6 +175,17 @@ brake, the paddles drive or reverse, regeneration off the gas; nothing strains o
 its revs. `[wheels] inertia` is each wheel's turning parts (kg·m², Jolt's 0.9 by default): at
 0.9 the truck's 35-inch wheels, under its motor, spun up and caught again tick by tick.
 
+## Tyres that share their grip, and sticky ones
+
+Jolt gives each tyre its whole grip along and its whole grip across whatever the other does: a
+wheel spinning under too much torque still holds its line. `shared_grip = true` in `[wheels]`
+shares it (D-110, a friction circle through Jolt's tyre callback, the vendored oxijolt's
+`share_tire_grip`): each slip as a share of where its curve peaks, the two together one slip, the
+grip at it split between along and across as they are. Below the peak it is Jolt's own; past it a
+spinning or locked tyre holds little sideways, and one sliding sideways little along. The muscle
+car has it. `grip_along` scales the tyres' grip along (driving and braking) as `grip` does across:
+the track car's sticky tyres are 2.2 along and 1.8 across.
+
 ## Bikes
 
 `kind = "bike"` makes Jolt's motorcycle with everything that would hold it up switched off:
@@ -201,3 +212,5 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `motorbike.toml` | a road bike, 246 kg with its rider (a mannequin of three boxes, thrown off by 6 kN), 80 N·m, six gears, 0 to 89 km/h in 5 s |
 | `cyber.toml` | the cyber truck (D-52): a stainless-steel wedge of a pickup, one rigid body, 3,100 kg; an electric motor to all four wheels, 1,250 N·m and 520 kW through 9 to 1, no gears |
 | `dually.toml` | a lifted crew-cab dually (D-53): 4,059 kg, 560 N·m diesel red-lined at 3,300 rpm, five gears, 4WD on six 0.5 m tyres, a steel V-plow 3 m across, rigid, 53 pieces; in the game 0 to 100 km/h in 20.4 s, and down a street at 40 km/h it put four cars parked across it off to the sides |
+| `muscle.toml` | a 1970s muscle coupe (D-110): 1,760 kg, a 420 N·m V8 to the rear wheels through four gears, tyres that share their grip, 37 panels, two long heavy doors; full throttle from a standstill spins its tail round |
+| `trackcar.toml` | an exposed-frame track car (D-110): 597 kg, open, a 210 N·m four behind the seats to the rear wheels through six gears, sticky tyres, 21 panels and its tubes drawn on them; in the game 0 to 100 km/h in 3.23 s |

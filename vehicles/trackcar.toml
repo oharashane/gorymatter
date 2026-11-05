@@ -1,0 +1,243 @@
+# An exposed-frame track car (D-110; the owner: "ariel atom (light fragile, but fast and
+# excellent control, hiding in a garage somewhere in town)"): about 600 kg, open, no doors and no
+# roof, its tube frame in plain sight, a high-revving four behind the seats driving the rear
+# wheels through six gears, sticky tyres and a low centre of mass. The floor pan is the chassis;
+# the frame's front and back ends stand on joints meant to bend at a light knock (D-27; the front
+# one has not yet been seen to stay bent, D-110), its nose is a crush mount, and what hangs on it
+# (the cycle wings, the lamps, the rear wing, the side rails, the roll hoop) is held lightly. The
+# rest of its tubes are drawn on the pieces they belong to and go with them. You step in over the
+# side. No badge on it.
+name = "trackcar"
+weld_window = 0.05
+about = "An exposed-frame track car: about 600 kg, a 210 N·m four behind the seats to the rear wheels through six gears, sticky tyres; its nose crushes and its lamps and light pieces come off at a knock."
+
+[chassis]
+size = [0.86, 0.14, 2.4]         # the floor pan, full extents, metres (the frame's ends beyond it)
+mass = 381
+centre_of_mass = [0, 0.2, -0.25] # (the game lowers every car's by 0.2: the floor's middle)
+colour = "dark"
+
+[wheels]
+radius = 0.3
+width = 0.24
+track = 1.5
+wheelbase = 2.35
+attach = 0.21                    # the suspension's top above the floor's middle: it sits low
+suspension = [0.05, 0.16]
+frequency = 2.6                  # Hz: stiff
+damping = 0.6
+steer = 36
+drive = "rear"
+brake = 1000
+hand_brake = 1500
+anti_roll = 600
+grip = 1.8                       # (sticky tyres: across and along, shares of Jolt's curves)
+grip_along = 2.2
+
+[engine]
+torque = 210
+rpm = [1000, 8600]
+inertia = 0.18                   # (a light flywheel: it revs quickly)
+# (a high-revving four: its pull rising to the top of its revs)
+curve = [[0.0, 0.62], [0.4, 0.8], [0.62, 0.9], [0.84, 1.0], [1.0, 0.92]]
+
+[gearbox]
+ratios = [2.0, 1.6, 1.33, 1.13, 0.98, 0.87]
+reverse = [-3.0]
+final = 4.1
+clutch = 30
+
+# Panels: centres against the floor pan's centre (its top is at y = 0.07, its ends at
+# z = ±1.2; +X is the car's left), sizes full extents. The tubes between them are drawn
+# (`dress` in play's `fastcars.rs`) on the piece each belongs to.
+
+# --- the frame's front end and what hangs on it: the front box of tubes with the front
+# suspension and its uprights (35 kg), short of the nose, so a blow on the nose comes onto it
+# above its middle ---
+[[panel]]
+id = "frame_front"
+at = [0, -0.02, 1.33]
+size = [0.62, 0.1, 0.32]
+mass = 35
+breaks = 150000
+bend = { at = [0, -0.02, 1.17], limits = [10, 25, 25], bends = 1200 }
+colour = "maroon"
+
+[[panel]]
+id = "nose"
+on = "frame_front"
+at = [0, 0.2, 1.75]
+size = [0.56, 0.18, 0.42]
+mass = 3
+breaks = 20000
+crush = [0.3, 8000]
+colour = "maroon"
+
+[[panel]]
+id = "headlight_l"
+on = "frame_front"
+at = [0.24, 0.34, 1.52]
+size = [0.11, 0.11, 0.06]
+mass = 0.6
+breaks = 600
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "frame_front"
+at = [-0.24, 0.34, 1.52]
+size = [0.11, 0.11, 0.06]
+mass = 0.6
+breaks = 600
+colour = "steel"
+
+# (cycle wings over the front wheels)
+[[panel]]
+id = "wing_fl"
+on = "frame_front"
+at = [0.75, 0.42, 1.175]
+size = [0.26, 0.03, 0.6]
+mass = 1.5
+breaks = 800
+colour = "black"
+
+[[panel]]
+id = "wing_fr"
+on = "frame_front"
+at = [-0.75, 0.42, 1.175]
+size = [0.26, 0.03, 0.6]
+mass = 1.5
+breaks = 800
+colour = "black"
+
+# --- the cockpit: a cross tube at the scuttle with a glass wind deflector, two seats, the side
+# rails, the roll hoop behind ---
+[[panel]]
+id = "scuttle"
+at = [0, 0.5, 0.55]
+size = [0.9, 0.05, 0.05]
+mass = 4
+breaks = 8000
+colour = "maroon"
+
+# (a wind deflector, glass as a windscreen is)
+[[panel]]
+id = "windscreen"
+on = "scuttle"
+at = [0, 0.6, 0.6]
+size = [0.7, 0.18, 0.02]
+tilt = [-30.0, 0, 0]
+mass = 1
+breaks = 800
+colour = "steel"
+
+[[panel]]
+id = "seat_l"
+at = [0.24, 0.12, -0.1]
+size = [0.4, 0.1, 0.45]
+mass = 4
+breaks = 8000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.24, 0.12, -0.1]
+size = [0.4, 0.1, 0.45]
+mass = 4
+breaks = 8000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.24, 0.37, -0.36]
+size = [0.4, 0.4, 0.06]
+mass = 3
+breaks = 6000
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.24, 0.37, -0.36]
+size = [0.4, 0.4, 0.06]
+mass = 3
+breaks = 6000
+colour = "black"
+
+[[panel]]
+id = "rail_l"
+at = [0.45, 0.32, 0.03]
+size = [0.05, 0.05, 1.05]
+mass = 3
+breaks = 5000
+colour = "maroon"
+
+[[panel]]
+id = "rail_r"
+at = [-0.45, 0.32, 0.03]
+size = [0.05, 0.05, 1.05]
+mass = 3
+breaks = 5000
+colour = "maroon"
+
+[[panel]]
+id = "hoop"
+at = [0, 0.95, -0.48]
+size = [0.95, 0.06, 0.06]
+mass = 6
+breaks = 14000
+colour = "maroon"
+
+# (the engine and its gearbox behind the seats, on the floor pan)
+[[panel]]
+id = "engine"
+at = [0, 0.27, -0.88]
+size = [0.55, 0.4, 0.55]
+mass = 120
+breaks = 80000
+colour = "dark"
+
+# --- the frame's back end and what hangs on it ---
+[[panel]]
+id = "frame_rear"
+at = [0, -0.02, -1.42]
+size = [0.62, 0.1, 0.5]
+mass = 16
+breaks = 150000
+bend = { at = [0, -0.02, -1.17], limits = [10, 20, 25], bends = 3000 }
+colour = "maroon"
+
+[[panel]]
+id = "wing_rl"
+on = "frame_rear"
+at = [0.75, 0.42, -1.175]
+size = [0.3, 0.03, 0.62]
+mass = 1.5
+breaks = 800
+colour = "black"
+
+[[panel]]
+id = "wing_rr"
+on = "frame_rear"
+at = [-0.75, 0.42, -1.175]
+size = [0.3, 0.03, 0.62]
+mass = 1.5
+breaks = 800
+colour = "black"
+
+[[panel]]
+id = "spoiler"
+on = "frame_rear"
+at = [0, 0.66, -1.62]
+size = [1.1, 0.03, 0.25]
+mass = 3
+breaks = 2000
+colour = "black"
+
+[[panel]]
+id = "tail"
+on = "frame_rear"
+at = [0, 0.12, -1.66]
+size = [0.6, 0.1, 0.04]
+mass = 1
+breaks = 1500
+colour = "black"

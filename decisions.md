@@ -8282,3 +8282,134 @@ its world settings' ranges; and the town's spiders setting goes from one to two.
 - **Not yet**: spiders hearing; risers that remember where you were when they turned to a sound.
 - **The owner's answer** (2026-11-05): "spiders should hunt alone, each end of town". The two alleys
   stay apart and a spider's reach stays 50 m; neither calls the other.
+
+## D-110 — Two new cars: a muscle coupe that breaks its tyres loose under power, and a light track car of tubes hidden in a lock-up garage (2026-11-05)
+
+The owner: "let's add some new cars in the meantime", among them "dodge challenger (over
+powered, hard to control)" and "ariel atom (light fragile, but fast and excellent control, hiding
+in a garage somewhere in town)". The makes are his shorthand for the feel: in the files and the
+game they are `muscle` (the muscle car) and `trackcar` (the track car), with no badge or name on
+either.
+
+- **The muscle car** (`vehicles/muscle.toml`) is built as the sedan is (D-25), longer, wider and
+  lower: 1,760 kg, a floor pan carrying the cabin, two long heavy doors (1.35 m, 34 kg each), the
+  windscreen laid back 57 degrees, a scoop on the bonnet, a band of tail lamps across the tail, its
+  nose and tail on frame ends that bend, crush mounts, a bonnet and boot lid that fold, glass all
+  round (D-101), orange. A V8 of 420 N·m (756 in the game) red-lined at 6,000 rpm, most of its pull
+  low and broad, four gears and rear drive, more of its weight on the front wheels than the rear,
+  period tyres (grip across 0.95). Its clutch is 40: at Jolt's 10 it slipped about 700 rpm under that torque and sat on
+  its limiter in third, at 142 km/h (D-53's lesson). It stands in the car lot's north row beside the cyber truck,
+  made at the first step after everything else (as the alleys' walls are, D-100), so every body made
+  before it is made as it was; its bay has no wheel stop, since "a solid made in the middle of the
+  town moves every body made after it along". E at its bay's spot brings a fresh one (D-41).
+- **Tyres that share their grip.** Jolt gives a tyre its whole grip along and its whole grip across
+  whatever the other does, so no car in the game could break loose under power: "a wheel spinning
+  under too much torque still holds its line". The vendored oxijolt now binds Jolt's tyre callback
+  (`share_tire_grip`, a friction circle): each slip is taken as a share of where its curve peaks,
+  the two together as one slip, and the grip at that slip is split between along and across as they
+  are. Below the peak it is exactly Jolt's; past it, a spinning tyre holds little sideways. A file
+  asks for it with `[wheels] shared_grip`; only the muscle car does, and every other car is as it
+  was. The game's rear grip (D-26) now multiplies a file's own `rear_grip` instead of replacing it
+  (every file's is 1, so nothing else changed).
+- **The track car** (`vehicles/trackcar.toml`): 597 kg, open, no doors, no roof, a floor pan with
+  its tube frame drawn on the pieces it belongs to (`play::fastcars::dress`), a front box of tubes
+  with its suspension's mass, the engine behind the seats, a roll hoop, side rails, cycle wings, a
+  rear wing and a glass wind deflector; green. A four of 210 N·m (378 in the game) red-lined at
+  8,600 rpm with a light flywheel, six gears, rear drive, stiff short springs, most of its weight
+  on the rear wheels, a low centre of mass and a wide steering lock (36 degrees). Its tyres are
+  sticky: `grip` 1.8 across and a new `grip_along` 2.2 along (shares of Jolt's curves). With Jolt's
+  tyre along (and a shorter first gear) it spun its way to 100 km/h in 5.63 s; whatever the gears, a
+  rear-drive car's start is held by its tyres. It is open:
+  "every jeep, the beam jeeps among them, the motorbike and the track car" can be bitten (D-86), and
+  its driver's legs are not behind a dash. Fragile: its nose is a crush mount ahead of the frame,
+  its lamps, wings, rails, hoop and wing are held lightly.
+- **Measured** (play's `tests/fastcars.rs`, each car alone on D-60's pad, driven through player 0's
+  keys as the page sends them, the paddle up at 90% of the redline off the gas; the cyber truck's
+  0 to 100 the same way):
+
+  | | mass | 0-60 mph / 0-100 km/h | top | stopped from 50 km/h | skid pad, 40 m to the middle | launches, full throttle / half: swung past 15° of 8 |
+  |---|---|---|---|---|---|---|
+  | sedan | 1,227 kg | 9.25 / 9.77 s | 145.8 km/h | 12.0 m | 1.040 g at 74.2 km/h | 0 / 0 |
+  | police car | 1,233 kg | 7.47 / 7.77 s | 187.8 km/h | 11.4 m | 1.114 g at 76.6 km/h | 0 / 0 |
+  | muscle car | 1,760 kg | 8.78 / 9.08 s | 190.6 km/h | 12.3 m | 0.821 g at 61.2 km/h | 8 / 2 |
+  | track car | 597 kg | 3.10 / 3.23 s | 258.7 km/h | 8.4 m | 1.359 g at 84.6 km/h | 2 / 0 |
+  | cyber truck (D-74) | 3,100 kg | 3.22 / 3.35 s | 184.7 km/h | | | |
+
+  A launch is 4 s from a standstill with the wheel held at a twentieth, a tenth, three twentieths
+  and a fifth of its lock either way. The muscle car at full throttle spun every
+  time (its slip 68.3 to 72.8 degrees, rolling backwards at 4 s), whichever way and however little;
+  at half throttle it ran straight with a twentieth or a tenth (0.7 to 1.9 degrees), swung 8.5 and
+  9.2 with three twentieths and 23.0 and 24.9 with a fifth. The sedan and the police car slipped 3.1
+  degrees at the most in any. A driver who turns the wheel against the slide (a tenth of the lock a
+  degree of slip, the gas held) catches the muscle car at full throttle: its slip at most 9.8
+  degrees, 2.3 or less at 4 s, 54 to 56 km/h. The track car at half throttle slipped 2.5 degrees at
+  most; at full throttle a fifth of its lock either way swung it 41.3 and 60.9 degrees, and less ran
+  straight (2.2 at most), reaching 109 to 119 km/h in the 4 s (the sedan 44 to 47).
+- **Into a wall** (play's `into_a_wall`, square on and half on, the wall's edge across the car's
+  middle). The muscle car at 30 km/h: 11.0 g, its lamps off, the bumper crushed 0.43 m, the engine
+  0.23 m, the bonnet folded (its halves turned 38 and 77 degrees); at 50: 26.0 g, the bumper 0.48 m,
+  the engine 0.36 m, the bonnet's latch pin and both doors' latches let go, and its frame's front end
+  left bent 0.9 degrees at 30. Half on at 50 its grille and a lamp came off and the left door swung
+  12 degrees. The track car at 30 km/h: 15.6 g, both lamps off, its nose crushed
+  0.42 m; at 50: 27.1 g, the lamps off, the nose 0.43 m; half on at 30 and 50 one lamp. Its front
+  frame swung up 18.9 degrees at 30 and sprang back (below, not yet).
+- **The garage** ("hiding in a garage somewhere in town"). A brick lock-up, 4.0 by 6.6 m inside,
+  2.7 m high, made at the first step from the game's own static bodies and drawn as a thing (the
+  town's parts and its random numbers are as they were), where the ground is open and level beside a
+  street, its door facing the street, with nothing standing in it or on its way out to the road
+  (the town, the things that move, the vehicles; a zombie does not count), off the car lot's,
+  hospital's and auto shop's ground, 40 m from where players start and 30 m from an alley's middle:
+  the one farthest from where players start. In the town's seed it is on the north edge of the
+  north-east block, its door at (59.0, 110.5) facing north onto the street along the town's top
+  edge, a block east of the street you start in and 18 m east of its corner with the east main
+  street, on the lot where the spell circle burns. Its door is a steel panel hung by its top edge
+  that swings out and up: "E within 1.8 m of the doorway's middle opens or shuts it", a motor of
+  1,500 N·m turning it at 1.2 rad/s to 85 degrees or back to its stop; a car inside pushes it open
+  too, and rammed past 60 kN, averaged over a tenth of a second, it tears off its hinge. The track
+  car stands inside nose to the door, parked (off, in first, its hand brake on, D-96). E at the
+  square painted in the garage's back corner brings a fresh one, as a bay's spot does. Measured
+  (`the_track_car_hides_in_a_garage`): the car 3.75 m in, the door shut (0.0 degrees); E at the
+  doorway, 85.0 degrees 3 s later; driven out 6.8 m with nothing off it; E again, 0.0; E at the
+  spot, a track car 0.00 m from its place in the same slot; the same garage in a town made again.
+- **What every vehicle has**: ignition, E in, its own dash (the muscle car's speedometer to 160 mph,
+  the track car's to 180, D-81), its own engine sound (the muscle car's V8 at rpm/15 with a deep
+  lope at half the firing rate, strongest at idle and down to a quarter by 2,800 rpm; the track
+  car's bright four at rpm/30, an octave over), its own rumble, lamps and the spots at them (D-64),
+  glass zombies can break on the muscle car (`windows::CLOSED`), riding shotgun on both (D-82), the
+  garage door's whine and rattle. Getting off the track car is the motorbike's rule (D-96 addition):
+  with the engine off, E looking to either side gets you off on that side, the side rail by the seat
+  glowing. A crushed corner of the muscle car pulls its wheel as the sedan's does (D-25).
+- **For pictures**, `PLAY_CAR_DEMO=<model>:<km/h>` (`PLAY_CAR_DEMO_AT`, 10 s by default): a wall 9 m
+  ahead of the first of that model, which is sent into it (the garage's door opened first for the
+  track car).
+- **Cost.** The server's step with each car driven 10 s on the pad, the town and its horde as they
+  are, one run each with three other agents building on the machine: the sedan 5.83 ms on average
+  (the slowest tenth 8.06), the police car 6.36 (9.53), the muscle car 6.56 (9.48), the track car
+  6.25 (8.71); 38 bodies the muscle car, 22 the track car, 37 the sedan. On the page, the same view
+  of each in its place (the track car through the garage's shut door): 180 draw calls and 373,428
+  triangles with the muscle car, 148 and 365,532 with the sedan, 182 and 365,828 with the police car,
+  234 and 366,828 with the track car; their parts are boxes and tubes drawn in the shared batches.
+- **Tests** in play's `tests/fastcars.rs` that assert: the muscle car comes round at full throttle with
+  a tenth of lock (its slip past 30 degrees; 70.7 both ways) and runs straight at half with a
+  twentieth (under 8; 0.7 and 0.9), as the sedan does at full (1.5), and a driver turning against
+  the slide catches it (at most 9.8); the track car to 100 km/h under the cyber truck's 3.35 s and
+  over 1.3 g on the skid pad, the muscle car under 9.5 s and over 170 km/h; into a wall at 30 the
+  track car loses a lamp and its nose crushes past 0.25 m, the muscle car keeps all but two pieces
+  and its bumper crushes past 0.3 m; the garage, as above. The lot, seats, wheels, eyes, lamps and E
+  reaches' tests now take in both cars. The measures, ignored:
+  `fastcars_table`, `fastcars_launches`, `fastcars_catch`, `fastcars_pad`, `fastcars_walls`,
+  `fastcars_cost`, `fastcars_trace`. Play's 349 passed, 121 ignored and one failed
+  (1,251 s): `a_driven_beam_jeep_lights_its_own_lamps` read the page's vehicles before the first
+  step, which now makes two more Jolt cars ahead of the beam cars; it steps once first now and
+  passes. The wiki's 7 passed, its check 0 problems; `no_two_faces_of_the_town_in_one_place`
+  passes with the muscle car's bay.
+- **For the owner to judge by driving**: the muscle car's full throttle from a standstill (the tail
+  comes round with the slightest steer; tapping W keeps it straight, and turning against the slide
+  catches it), whether that is too much or too little, and its grip in a turn; the track car's pull,
+  grip and quick steering, and whether it should be more fragile; finding the garage, its door, and
+  driving out.
+- **Not yet**: the track car's frame does not stay bent. Its front end swings up to 19.5 degrees in a
+  hit and springs back: its bend mount (D-27) never gave, its weld carrying under 2 kN in a 30 km/h
+  crash, so the load reaches the floor some other way (not found). Its lamps come off and its nose
+  crushes instead. The other cars keep Jolt's tyres; whether every car's tyres should share their
+  grip is the owner's.
