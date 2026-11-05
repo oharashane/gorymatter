@@ -8266,5 +8266,6 @@ its world settings' ranges; and the town's spiders setting goes from one to two.
 - **For the owner to judge**: risers leaving their hunt from afar for a shot or a car left running
   (a lure that now works on the whole late horde); whether two spiders at opposite ends of the town
   feel like two, as they seldom hunt you together; whether the spiders' reach should grow so they do.
-- **Not yet**: the second spider's alley farther from the first than a spider's reach in five seeds
-  of six; spiders hearing; risers that remember where you were when they turned to a sound.
+- **Not yet**: spiders hearing; risers that remember where you were when they turned to a sound.
+- **The owner's answer** (2026-11-05): "spiders should hunt alone, each end of town". The two alleys
+  stay apart and a spider's reach stays 50 m; neither calls the other.
