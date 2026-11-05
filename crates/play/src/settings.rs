@@ -110,8 +110,10 @@ pub(crate) enum K {
     // (D-88: gore)
     Gore,
     LimbTakes,
+    // (D-89)
+    SmartShare,
 }
-pub(crate) const COUNT: usize = 52;
+pub(crate) const COUNT: usize = 53;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -303,6 +305,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::LimbTakes, "limb_takes", "Horde", "an arm or a leg comes off after", "N·s", Num, (gore::LIMB_TAKES, 20.0, 400.0, 5.0),
         "The rounds' momentum an upper arm or a thigh takes, all together, before it comes off (a pistol round is 45, a rifle round 160); a forearm, a shin or a foot takes half. A dead player's body the same.",
         "D-88", Now),
+    // (D-89)
+    row(K::SmartShare, "smart_share", "Horde", "smart zombies: their share", "", Num, (0.25, 0.0, 1.0, 0.05),
+        "The share of zombies born smart: they find a way round what stands between them and you, learn from falls they see, and push at what blocks them to find what gives. The rest walk straight at you. Drawn as each is made or rises.",
+        "D-89", New),
 ];
 
 /// One value of each setting, in `K`'s order.

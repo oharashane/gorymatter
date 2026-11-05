@@ -5572,6 +5572,233 @@ comical is good". Built in `crates/play/src/gore.rs` and the page; measured in p
 - **Not yet**: chunks as bodies on the server; blood on a zombie's own stump end (its spurts
   only); a body run over by a car (a dead player's) losing limbs; the blood tint is a whole part.
 
+## D-89 — Smart zombies: a quarter of the horde find a way round, learn from the falls they see, and push at what blocks them; climbing measured, not trained (2026-11-04)
+
+The owner: "let's improve the zombies individually first, i think we're need to make some smarter,
+some zombies that are dumb and trip over obvious stuff is funny, but to keep a challenge other
+zombies should see that and find new routes, perhaps climb, probe weaknesses, etc". The plan he
+agreed: each zombie born smart or dumb, the share a world setting starting at one in four; routes
+from a map of the town and the things that move; learning by watching, only from what it saw
+itself; probing what blocks it; and climbing measured and costed for him to decide, not trained.
+
+- **Smart or dumb** (`play::smart`, a zombie's `Wits`). Each zombie made is drawn smart at the
+  world's smart_share (Horde; 0 to 1, a quarter to start; for zombies made after a change), from a
+  stream of the seed's own, so every other draw is as it was. A dumb one is the zombie as it was,
+  straight at whoever it is after. `PLAY_HORDE`'s `~` makes a listed one smart, for a scene. Of
+  1,000 drawn at a quarter, 252 were smart. Nothing on the page marks a smart one: only what it
+  does.
+- **The map** (`Nav`): the town's static layer as the physics world has it (buildings, walls,
+  kerbs, the hospital, the wrecks), half-metre cells in tiles of 8 m, looked at only where a smart
+  one needs it, at most 128 cells a tick: a ray down each cell's middle finds its floor, and the
+  body's column over it must be clear of anything solid. A step between cells over 0.2 m is not
+  walked and one over 0.15 m costs more (the ladder under climbing, below); cells within 1.5 m of
+  a wall cost more, so routes keep off walls (a walker 0.75 m off a wall fell beside it three
+  times, its arms swinging). A ray cost 11 µs and a column 5 µs in the town under load.
+- **Routes**: A* in a window of up to 160 m about the zombie and its target, its guess of the
+  way left at twice the cheapest cell, at most two plans and 12,000 cells a tick between them;
+  each smart one plans again every 2 s, or sooner when its target has moved 3 m; when the
+  straight way is clear it walks it as a dumb one would. The things that move are seen as each
+  plan is made, by their bounds (`movable_bounds_in`, and `body_bounds`, read-only queries added
+  to the vendored oxijolt): cars, crates, barrels, a lamp's post by its foot, each cell of them
+  costing 30 cells' walk, so a way round is taken unless it is much longer. The hospital's refuge
+  is routed round as well (its own steering stays authoritative there, D-86). A route is pulled
+  straight where the grid sees from one point to another, and kept while it is clear unless a new
+  one is a fifth shorter: from the middle of a wall the two ways round cost alike, and a zombie
+  that swapped between them turned about, again and again, and fell. It is followed from its
+  nearest point toward a point 1.5 m on: steered at each waypoint in turn, a walker that passed
+  one 1.3 m wide turned back for it, looped, and walked into the wall.
+- **Turning.** The wish turns at 3 rad/s at most, and setting off (after a look, or up again
+  after a fall) it turns from the way its chest faces: told at once to go 90° from it, a walker
+  swung wide into the wall it was going round. Measured round D-61's wall, 22 approaches each:
+
+  | the wish turns | took hold | s to take hold (mean) | died stuck | falls a minute |
+  |---|---|---|---|---|
+  | at 3 rad/s (ships) | 19 | 31.5 | 2 | 1.39 |
+  | at 1.5 rad/s, D-86's pace | 21 | 39.7 | 0 | 1.89 |
+  | at once | 21 | 41.3 | 1 | 2.04 |
+
+  An earlier build of the same, 22 each: 3 rad/s 22 took hold, 1.13 falls a minute; 1.5 rad/s 20,
+  1.61; at once 22, 1.33. Who took hold moves by two or three runs between builds; 3 rad/s fell
+  least both times.
+- **Watching.** A zombie that falls on its feet is seen to fall by each smart one within 30 m that
+  faces it (within 110° of the way its chest faces) with nothing of the town's solid structure
+  between its head and the faller's middle, and by itself: no telepathy. It takes in what was
+  there: the spot (cells within 1 m of its last second's way), and whatever stood proud of the
+  ground along that way, looked for every 0.1 m; a narrow thing (1.5 m across at most, 30 m long)
+  is remembered whole by its bounds, a wider one (the sidewalk a kerb lifts, a car) only where
+  it was. For 60 s each remembered cell costs as something in the way does.
+- **Probing.** When the best way to its target goes through something loose with no way round,
+  it goes to it, stands to look, and pushes at it in turn at up to four places along it 1.5 m
+  apart, nearest first, going to each by a route (walked at straight, one that fell by the end of
+  a wall came up on its far side and never got back), 3 s each, noting how far what it pushed
+  moved; the first place that gives 5 cm, or the one that gave most, is where it goes back to and
+  keeps pushing until a way opens, looking again after 20 s. Its clock stands while it is down:
+  lying there it pushes nothing. Pushed 3 s, a 10 kg crate between 200 kg ones moved 2.7 cm, the
+  heavy ones under 2 mm.
+- **The tell**: a smart one that turns off the straight way to take a route stands a moment
+  first, 1 s, its wish toward its target and then the way it chose, at most every 10 s, and before
+  it begins to probe. The idle turns nothing (wished 90° away standing, its chest stayed within
+  20° of where it faced), so it stands rather than looks about. Round the wall, 22 approaches:
+  with the look 19 took hold and 1.39 falls a minute, without it 21 and 1.62.
+- **The stuck rule** (D-61) counts a smart one standing to look as hunting, so a look never
+  starts its clock again.
+- **Measured: the walled-off zombie** (D-61's: you on the far floor, a wall 20 m across 4 m off,
+  the zombie 8 m off behind it; two walks at eleven places across, 90 s each, the stuck rule live;
+  play's `smart_walled`):
+
+  | | took hold of you | s to take hold (mean) | died stuck | s to die (mean) | falls a minute |
+  |---|---|---|---|---|---|
+  | dumb | 0 of 22 | | 19 | 55.1 | 4.15 |
+  | smart | 19 of 22 | 31.5 | 2 | 44.5 | 1.39 |
+
+  Dumb, it walks into the wall, falls, gets up there and dies; smart, it stands a moment, walks
+  round one end 1.5 to 2 m off the wall, and comes for you.
+- **Measured: the trip hazard** (a street, two fronts 12 m apart, a bar 0.15 m high and 0.3 m deep
+  across it from one front to 2.5 m short of the other: the map takes it for a kerb; you 8 m past
+  it; the smart one 11 m before it, a dumb one 4 m before it or none; two walks at seven places
+  across, 60 s; play's `smart_trip`): alone, the smart one went over the bar 14 times of 14,
+  falling there 9 times. Behind a dumb one that fell at the bar where it could see (9 runs of 14),
+  7 went round through the gap, none falling, and 2 went over it anyway and fell there 3 times
+  each; the dumb one ahead did not fall at the bar in the other 5.
+  **After D-93's merge** the suite's trip test failed: at its one place (16_15, 3 m aside) the dumb
+  one now stepped over the bar without falling. D-93 did not change tripping as such: dumb zombies
+  at a 0.15 m bar fell 11 times in 10 crossings (14 before) and at 0.2 m 16 (14). Which places trip
+  moved, as D-87's spread says a fall does. Staging the fall (`trip`'s `shove`: 150 N·s at its
+  chest as its middle passes 0.4 m beyond the bar) found a fault in what a smart one takes in.
+  It measured "proud" against the floor under where the faller walked from a second before; a
+  zombie shoved just past the bar had walked from on top of it, so the bar was level with that,
+  and only the spot was remembered. Now the ground is the lowest the looks along its way find.
+  Measured again, 14 places each: alone, as before, over the bar 14 of 14, falling there 10
+  times; behind a dumb one that fell at the bar of itself (8 of 14), 8 went round through the
+  gap and none fell there; with the fall staged (it fell at the bar at 13 of 14), 12 went round
+  and 1 went over and fell there twice. The suite's test stages the fall.
+- **Measured: probing** (you in a pen of static walls 3 m tall on three sides, 8 m across, closed
+  by a row of eight crates a metre on a side, 200 kg each but one of 10 kg at one of four places;
+  the zombie 12 m out; two walks, two places across, 90 s; play's `smart_probe`):
+
+  | | took hold of you | died stuck | falls a minute | chose a place to push at | the light crate's | the light crate moved 0.5 m or more |
+  |---|---|---|---|---|---|---|
+  | dumb | 2 of 16 (60.7 s on average) | 11 | 2.41 | | | 2 |
+  | smart | 1 of 16 (43.4 s) | 4 | 2.40 | 15 (52.8 s in on average) | 6 | 3 |
+
+  So the smart one does probe, and lives longer at it, but in 90 s it chose the light crate's
+  place in only 6 of 16 and got through once: walking along the crates and pushing it falls
+  about as often as a dumb one does, and four places took it most of a minute. With five places,
+  8 s to reach each, 4 s pushing and 0.15 m to give, it had chosen a place in 5 of 16 and the
+  light crate's in 1 (the constants are now four, 6 s, 3 s and 0.05 m).
+- **Measured: the town as a whole** (seeds 1987, 7 and 2026, its horde of six and those that climb
+  out after, its spider as the game makes it; you standing where you start, or in the shop
+  nearest it as D-61's town runs had it, put back after a bite; 180 s, the stuck rule live;
+  play's `smart_town`):
+
+  | smart | zombies made (smart) | bites at the start | bites in the shop | died stuck at the start | died stuck by the shop | falls |
+  |---|---|---|---|---|---|---|
+  | none | 79 (0) | 22 | 0 | 1 | 20 | 241 |
+  | a quarter | 68 (16) | 21 | 0 | 0 | 11 | 269 |
+  | all | 70 (70) | 22 | 0 | 0 | 12 | 268 |
+
+  Fewer die stuck (21, then 11 and 12); no more bites. Nobody reached you in the shop, smart or
+  not, and why was not looked into: the smart ones that came for you there died stuck too.
+- **Measured: the cost** (seed 1987, you standing where you start, 120 s, one run at a time on the
+  world's own job threads; the horde the town keeps, 6, and the most the setting allows, 24; this
+  machine shared, its load average 20 to 29 on 12 cores while these ran, the runs at `nice -n 19`, so
+  a step's wall time includes waiting for a CPU; the smart part's is its thread's time on the CPU):
+
+  | horde kept | smart | zombies made (smart) | step, mean ms (wall) | 99th centile | most | the process's CPU a step, ms | the smart part a tick, mean µs (CPU) | most µs |
+  |---|---|---|---|---|---|---|---|---|
+  | 6 | none | 9 (0) | 7.39 | 19.99 | 66.8 | 7.10 | 17 | 1,008 |
+  | 6 | a quarter | 9 (2) | 5.25 | 8.45 | 27.6 | 6.89 | 46 | 3,000 |
+  | 6 | all | 9 (9) | 10.77 | 60.50 | 165.8 | 7.34 | 84 | 3,687 |
+  | 24 | none | 27 (0) | 7.40 | 14.98 | 46.0 | 8.23 | 17 | 1,008 |
+  | 24 | a quarter | 26 (7) | 6.57 | 11.10 | 30.0 | 8.16 | 69 | 3,154 |
+  | 24 | all | 26 (26) | 6.08 | 9.79 | 26.7 | 8.19 | 135 | 4,089 |
+
+  So the smart part costs a tenth of a millisecond a tick on average with every zombie smart, and
+  at most about 4 ms: its work a tick is capped (128 cells of the grid, two plans and 12,000 cells
+  of search), a plan waits for the grid along its way, and the process's CPU a step is about the
+  same with none, a quarter or all smart. Before the plans waited for the grid, a plan that met a tile
+  not yet looked at gave up and was begun again by every zombie waiting, each tick (a tick took
+  85 ms, wall time); and pulled straight from every cell to its end, beside walls where no line
+  was clear, one plan took 156 ms (wall time). The wall times' spread is the machine's.
+- **Measured: up the open street** (D-87's `mix_measured`, one zombie at a time 30 m up the street
+  from you, 18 approaches; `~` makes it smart): the dumb ones walked as D-87 measured them, to the
+  number, so a dumb zombie is as it was.
+
+  | walk | took hold | s to take hold (mean) | falls a minute | down | m nearer a minute |
+  |---|---|---|---|---|---|
+  | 16_15, dumb | 13 | 29.6 | 0.88 | 17% | 35.7 |
+  | 16_15, smart | 15 | 28.4 | 0.30 | 11% | 43.4 |
+  | 104_02, dumb | 12 | 35.7 | 0.68 | 18% | 30.9 |
+  | 104_02, smart | 11 | 38.4 | 1.42 | 33% | 29.5 |
+
+  The smart 104_02 walker fell twice as often as the dumb one on the open street. A smart one
+  goes round the street's loose crates and cars and stands a moment before it does; that is the
+  likeliest cause, not traced. The 104_02 walk is the one that fell turning in the hospital's
+  doorway (D-86).
+- **Climbing (step 5): what stops them now.** Nothing was trained. A dumb city zombie 6 m before
+  something across its way (8 m across; the sedan its own length), walking to you 5 m past it,
+  40 s; two walks at five places across, ten
+  approaches each (play's `climb_measured`):
+
+  | across its way | got over | took hold of you | falls | died stuck |
+  |---|---|---|---|---|
+  | a sharp step up, 0.1 m | 10 | 10 | 3 | 0 |
+  | a sharp step up, 0.15 m (the kerb's height, no slope) | 9 | 7 | 11 | 1 |
+  | a sharp step up, 0.2 m | 7 | 5 | 12 | 1 |
+  | a sharp step up, 0.25 m | 3 | 0 | 22 | 2 |
+  | a sharp step up, 0.3 m | 3 | 2 | 19 | 1 |
+  | a sharp step up, 0.4 m | 0 | 0 | 20 | 2 |
+  | a bar 0.3 m deep, 0.1 m high | 10 | 9 | 9 | 0 |
+  | a bar, 0.15 m | 9 | 4 | 14 | 3 |
+  | a bar, 0.2 m | 9 | 5 | 14 | 1 |
+  | a bar, 0.3 m | 9 | 3 | 14 | 4 |
+  | a bar, 0.4 m | 10 | 3 | 13 | 4 |
+  | a bar, 0.5 m | 8 | 5 | 15 | 1 |
+  | a bar, 0.7 m | 1 | 0 | 29 | 0 |
+  | a block a metre deep, 0.5 m high | 0 | 0 | 26 | 2 |
+  | a block a metre deep, 1 m high | 0 | 0 | 24 | 1 |
+  | a row of loose crates a metre on a side, 30 kg | 5 | 3 | 7 | 2 |
+  | a parked sedan, broadside | 0 | 0 | 11 | 5 |
+
+  A bar up to 0.5 m they get over by falling over it; the crates the 16_15 walkers shoved aside
+  (5 of 5, up to 4.6 m), the 104_02 walkers did not (0 of 5, at most 0.56 m); the sedan moved at
+  most 3 cm and no pelvis rose over 1.04 m. So a sharp step of 0.25 m stops most, 0.4 m and a
+  block of 0.5 m every one, and a car's side every one; the map's 0.2 m step comes from here.
+- **What climbing would cost to train** (an estimate for the owner; nothing started):
+  - Stepping up 0.25 to 0.5 m (a step, a kerb with no slope, the top of a low block): the lab's
+    step climb learned the lab humanoid's 25 cm step, 20 of 20, in 56 million decisions
+    (`climb-c`, docs/learned-motion.md). For the city zombie, a round on each walk's clip with a
+    step drawn up to 0.5 m (and down again), resumed from the walk, then its kerb and hand-over
+    round again: by D-55's recipe of two-hour rounds of 16 environments on two cores, about four
+    hours of two cores a walk, eight for the two (16 core-hours), and an hour measuring on this
+    ladder.
+  - Climbing over 0.5 to 1 m (a low wall, a bonnet, a crate): hands to the top and a leg over,
+    which no skill here does yet. A capture to track (clips/ has none), the training environment
+    given a block to climb over and a reward for being past it: about a day setting up, then
+    rounds as the get-ups needed, say four two-hour rounds on two cores a walk, 16 hours of two
+    cores for the two (32 core-hours), with no promise: the hand-written climb never balanced the
+    rise (docs/climb.md).
+  - The planner is ready for either: its step limit rises to what is learned, and the brain
+    takes a climb as one more gait.
+- **Tests**: play's 275 passed, 69 ignored, none failed; the wiki's 6 passed, its check 0 problems.
+  New in play's `tests/smart.rs`: four that assert (the share as drawn, the map's walls and steps,
+  the walled-off zombie dumb and smart, the trip hazard watched and not) and the measures behind
+  this entry, ignored (`climb_measured`, `smart_walled`, `smart_trip`, `smart_probe`, `smart_town`,
+  `nav_plan_cost`, `nav_query_cost`, `nav_picture`, `demo_spots`, `idle_turns`).
+- **Seen on the page** (headless Chromium against a server of this branch, `PLAY_WALL=-41,3,10`
+  putting D-61's wall across the horde's street, `PLAY_HORDE` a dumb city zombie at the first
+  place and a smart one at the second, `PLAY_START` you 11 m past the wall; pictures every 4 s in
+  `train/runs/smart/shots/`, gitignored): the dumb one stayed behind the wall for the 90 s; the
+  smart one went round its east end and bit you (the server's log) before the 90 s were up.
+- **For the owner to feel**: whether one in four is the right share; the smart one's stand before
+  it turns off the straight way (it stands, it cannot turn its head); how wide of walls they go; a
+  smart one going round the bar a dumb one fell at; the climbing costs above, and whether to train
+  either.
+- **Not yet**: probing that gets through (above); doors and barricades (the town has no door that
+  opens; the probe is their groundwork); hordes that plan together (each plans alone, and does not
+  see other zombies as in its way); smart crawlers (a crawler steers as it did); climbing; banging
+  on car windows and reaching through broken ones, after the gore work.
+
 ## D-90 — The sword follows the mouse's path; black is the dark blade (2026-11-04)
 
 The owner, having played D-78's swing: "the light saber is too chaotic, i like the faster

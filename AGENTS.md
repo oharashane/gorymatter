@@ -256,4 +256,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   zombie walking up the street to you in six places of three towns. The same zombie a hundredth
   bigger or smaller fell half again as often or more, so judge a build against that spread, never
   one run (D-87). Builds a city zombie may be dealt are `BUILDS` in play's `main.rs`.
+- Smart zombies (D-89, `play::smart`) read the static layer into their walk grid lazily, a tile
+  the first time one needs it: a static body made after that is not on their map, so a test
+  makes its walls before the first step (`PLAY_WALL` makes one last in `Game::new`, for a scene).
+  Their work a tick is capped (`CELLS_A_TICK`, `EXPAND_MOST`); a plan waits for the tiles along
+  its way. In play's `tests/smart.rs`, `SMART_TURN`, `SMART_LOOK`, `SMART_LEARN` and
+  `SMART_PROBE` turn their knobs, and the cost is the thread's CPU time, not the wall's.
 - `cargo fmt` before committing.
