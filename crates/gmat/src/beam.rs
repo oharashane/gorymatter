@@ -170,6 +170,9 @@ struct Mover {
     inv_mass: f32,
     dv: Vec3,
     dx: Vec3,
+    /// The share of their inverse mass the car's points meet it with: 1, or `soft_scale` for
+    /// one the game calls soft (D-93: flesh, which the car feels as if it were heavier).
+    scale: f32,
 }
 
 /// The beam cars as they were before D-71 (`GMAT_OLD_BEAMS=1`, read as each is built): the
@@ -370,6 +373,13 @@ pub struct BeamBody {
     pub ignore: Vec<BodyId>,
     /// Layers its points meet (all if empty).
     pub layers: Vec<ObjectLayer>,
+    /// Layers its wheels stand on (all if empty; the game leaves out flesh, which a tyre
+    /// presses softly instead, D-93).
+    pub wheel_layers: Vec<ObjectLayer>,
+    /// Bodies its points meet with `soft_scale` of their own inverse mass, as if the car were
+    /// that many times heavier (D-93: the game's flesh, which bumps the car less); 1 as built.
+    pub soft: HashSet<BodyId>,
+    pub soft_scale: f32,
     /// The frame's velocity last tick and the hardest it stopped since asked, in g.
     last_vel: Vec3,
     pub peak_g: f32,
@@ -688,6 +698,9 @@ impl Builder {
             spheres: HashMap::new(),
             ignore: Vec::new(),
             layers: Vec::new(),
+            wheel_layers: Vec::new(),
+            soft: HashSet::new(),
+            soft_scale: 1.0,
             last_vel: Vec3::ZERO,
             peak_g: 0.0,
             broken: 0,
@@ -1140,6 +1153,11 @@ impl BeamBody {
                         inv_mass: 1.0 / m,
                         dv: Vec3::ZERO,
                         dx: Vec3::ZERO,
+                        scale: if self.soft.contains(&t.at.body) {
+                            self.soft_scale
+                        } else {
+                            1.0
+                        },
                     });
                     self.movers.len() - 1
                 }
@@ -1152,7 +1170,9 @@ impl BeamBody {
         for i in 0..self.wheels.len() {
             let (c, _, _) = self.wheel_axes(i);
             let reach = self.wheels[i].radius + 0.35;
-            let filter = if layers.is_empty() {
+            let filter = if !self.wheel_layers.is_empty() {
+                QueryFilter::new().object_layers(&self.wheel_layers)
+            } else if layers.is_empty() {
                 QueryFilter::new()
             } else {
                 QueryFilter::new().object_layers(&layers)
@@ -1312,6 +1332,31 @@ impl BeamBody {
             .iter()
             .filter(|t| t.imp.length_squared() > 0.0)
             .map(|t| (t.at.body, -t.imp))
+    }
+
+    /// An impulse on wheel `i`'s hub (N·s), shared by its two points (D-93: a tyre's press on
+    /// the flesh under it, which its wheels do not stand on).
+    pub fn push_wheel(&mut self, i: usize, imp: Vec3) {
+        let Some(w) = self.wheels.get(i) else {
+            return;
+        };
+        for k in [w.inner as usize, w.outer as usize] {
+            let m = self.nodes[k].m;
+            if m > 0.0 && imp.is_finite() {
+                self.nodes[k].v += imp * 0.5 / m;
+            }
+        }
+    }
+
+    /// What each wheel stood on in the last tick that moves when pushed (a loose thing, a
+    /// zombie's part) and the impulse its press handed that body (N·s), as `pushed` does for
+    /// the points and edges (D-93: the car's weight on what it runs over).
+    pub fn wheels_pressed(&self) -> impl Iterator<Item = (BodyId, Vec3)> + '_ {
+        self.wheels.iter().filter_map(|w| {
+            w.ground
+                .filter(|g| g.dynamic && w.imp.length_squared() > 0.0)
+                .map(|g| (g.body, -w.imp))
+        })
     }
 
     /// Fail safe (D-71): a point that is not finite is put back at its body's middle, moving
@@ -1788,9 +1833,12 @@ impl BeamBody {
             let (ma, mb) = (nodes[ia].m, nodes[ib].m);
             let x = nodes[ia].x * wa + nodes[ib].x * wb;
             let mover = movers.get_mut(t.at.mover);
-            let (dv, dx, inv) = mover
+            let (dv, dx, inv, sc) = mover
                 .as_ref()
-                .map_or((Vec3::ZERO, Vec3::ZERO, 0.0), |m| (m.dv, m.dx, m.inv_mass));
+                .map_or((Vec3::ZERO, Vec3::ZERO, 0.0, 1.0), |m| {
+                    (m.dv, m.dx, m.inv_mass, m.scale)
+                });
+            let (ma, mb) = (ma / sc, mb / sc);
             let p = t.at.p + t.at.vb * since + dx;
             let n = t.at.n;
             let s = (x - p).dot(n) - t.r;

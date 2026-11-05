@@ -29,9 +29,14 @@ use lab::world::{DT, solver_steps};
 
 /// The layers of a world with vehicles: the two every world has, then a panel's, which
 /// collides with everything but which the wheels' casts never meet (a wheel would rest its
-/// suspension on its own fender), and the wheels' casts' own, which has no bodies.
+/// suspension on its own fender), the wheels' casts' own, which has no bodies, and flesh's
+/// (D-93: the game's zombies, their pieces and the dead), which collides with everything but
+/// the wheels' casts too: a wheel stood on a cut leg as on a rigid step, Jolt's suspension
+/// pressing a 10 kg part into the road at many times the wheel's load and flinging it, and the
+/// game puts a tyre's soft press on flesh in its place.
 pub const PANEL: ObjectLayer = ObjectLayer::new(2);
 pub const WHEEL_CAST: ObjectLayer = ObjectLayer::new(3);
+pub const FLESH: ObjectLayer = ObjectLayer::new(4);
 
 /// A world for scenarios: `lab::world::new_world`'s settings with the vehicle layers.
 pub fn new_world(workers: u32) -> Result<PhysicsWorld, oxijolt::WorldError> {
@@ -40,7 +45,8 @@ pub fn new_world(workers: u32) -> Result<PhysicsWorld, oxijolt::WorldError> {
     let moving = layers.add_object_layer(BroadPhaseLayer::MOVING);
     let panel = layers.add_object_layer(BroadPhaseLayer::MOVING);
     let cast = layers.add_object_layer(BroadPhaseLayer::MOVING);
-    debug_assert_eq!((panel, cast), (PANEL, WHEEL_CAST));
+    let flesh = layers.add_object_layer(BroadPhaseLayer::MOVING);
+    debug_assert_eq!((panel, cast, flesh), (PANEL, WHEEL_CAST, FLESH));
     layers
         .enable_collision(moving, non_moving)
         .enable_collision(moving, moving)
@@ -48,7 +54,11 @@ pub fn new_world(workers: u32) -> Result<PhysicsWorld, oxijolt::WorldError> {
         .enable_collision(panel, moving)
         .enable_collision(panel, panel)
         .enable_collision(cast, non_moving)
-        .enable_collision(cast, moving);
+        .enable_collision(cast, moving)
+        .enable_collision(flesh, non_moving)
+        .enable_collision(flesh, moving)
+        .enable_collision(flesh, panel)
+        .enable_collision(flesh, flesh);
     let (velocity_steps, position_steps) = solver_steps();
     PhysicsWorld::new(
         lab::world::with_workers(WorldSettings::default(), workers)
