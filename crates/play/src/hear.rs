@@ -7,14 +7,17 @@
 //!   a knock. A running engine (D-96: left running with nobody in it too) is heard every
 //!   `ENGINE_EVERY` ticks, from its idle's reach to its redline's with its revs; an electric motor
 //!   `ELECTRIC` as far.
-//! - **Who hears.** A zombie, smart or dumb, with nobody in its reach (D-24's aggro, or a risen
-//!   one's hunt) within a sound's reach of it. With the town's solid structure between the sound
-//!   and its head, only within `hear_walls` of the reach: walls muffle.
+//! - **Who hears.** A zombie, smart or dumb, with nobody within its aggro (D-24) within a sound's
+//!   reach of it. A risen one hunts from `HUNT` m, but beyond the aggro that hunt gives way to a
+//!   sound it hears (D-107): it goes to the sound, and hunts again from there (`Zombie::reach`).
+//!   With the town's solid structure between the sound and its head, only within `hear_walls` of
+//!   the reach: walls muffle.
 //! - **What it does.** It goes to where it heard it (`Wits::heard`): a dumb one straight there, a
 //!   smart one by a route (D-89), and it stands there. A newer sound takes it to the newer place.
-//!   It lets the sound go there, after `LISTEN_FOR` s, or when it makes no way (`stuck::MOVE` m in
-//!   `STALL_FOR` s, its clock standing while it is down): a dumb one walking into a wall toward a
-//!   shot gives up rather than die of the stuck rule (D-61), which counts it hunting while it goes.
+//!   It lets the sound go there (and a sound there for `BEEN_FOR` s after), after `LISTEN_FOR` s,
+//!   or when it makes no way (`stuck::MOVE` m in `STALL_FOR` s, its clock standing while it is
+//!   down): a dumb one walking into a wall toward a shot gives up rather than die of the stuck rule
+//!   (D-61), which counts it hunting while it goes.
 //!   Someone coming into its reach is hunted as before, and the sound forgotten.
 //! - **Passed on.** A smart one that hears a sound itself passes it on to the smart ones that see
 //!   it (within `smart::SEE` m, facing it, nothing of the town's solid structure between their
@@ -49,14 +52,17 @@ const CRUNCH_FULL: f32 = 1.0;
 /// Engines are heard every this many ticks; an electric motor this share as far.
 const ENGINE_EVERY: u64 = 30;
 const ELECTRIC: f32 = 0.25;
-/// It is where it heard the sound within this (m); it lets it go after `LISTEN_FOR` s, or when it
-/// has not gone `stuck::MOVE` m in `STALL_FOR` s on its feet.
-const THERE: f32 = 2.5;
+/// It is where it heard the sound within this (m: a car's engine is heard at its middle, which a
+/// zombie at its side is 1 to 2.5 m from); it lets it go after `LISTEN_FOR` s, or when it has not
+/// gone `stuck::MOVE` m in `STALL_FOR` s on its feet.
+const THERE: f32 = 4.0;
 const LISTEN_FOR: f32 = 90.0;
 const STALL_FOR: f32 = 15.0;
 /// A sound heard within this of the place it goes to (m) is the same one again: its progress clock
 /// runs on (an engine is heard every half second).
 const SAME_PLACE: f32 = 4.0;
+/// Having been where it heard a sound, it does not go back to a sound there for this long (s).
+const BEEN_FOR: f32 = 30.0;
 
 /// A sound this tick: where, how far it carries, what it was.
 #[derive(Clone, Copy, Debug)]
@@ -98,6 +104,19 @@ pub(crate) struct Ears {
     /// Each hearing: the tick, the zombie (its pelvis), what, passed on, how far from it (m).
     #[cfg(test)]
     pub(crate) log: Vec<(u64, BodyId, &'static str, bool, f32)>,
+}
+
+impl Zombie {
+    /// How far off it goes after a player (D-24): a town zombie within the aggro, a risen one
+    /// within `HUNT`, unless it heard a sound with nobody within the aggro, when it goes to the
+    /// sound first (D-107).
+    pub(crate) fn reach(&self, aggro: f32) -> f32 {
+        if self.hunts && self.wits.heard.is_none() {
+            HUNT
+        } else {
+            aggro
+        }
+    }
 }
 
 impl Game {
@@ -217,23 +236,31 @@ impl Game {
         // to it long enough, or makes no way
         let mut ears: Vec<(usize, Vec3, Vec3, bool)> = Vec::new();
         for (i, z) in self.zombies.iter_mut().enumerate() {
-            let Some(br) = z.brain.as_ref() else {
+            if z.brain.is_none() {
                 z.wits.heard = None;
                 continue;
-            };
+            }
             let Some((at, _)) = pose(&self.world, z.body.parts[h::PELVIS]) else {
                 continue;
             };
-            let reach = if z.hunts { HUNT } else { aggro };
+            // (a risen one too only within the aggro: farther, its hunt gives way to a sound, D-107)
+            let near = if z.hunts && !self.smart_tune.risers {
+                HUNT
+            } else {
+                aggro
+            };
             if targets
                 .iter()
-                .any(|t| (*t - at).with_y(0.0).length() < reach)
+                .any(|t| (*t - at).with_y(0.0).length() < near)
             {
                 z.wits.heard = None;
                 continue;
             }
+            let down = z.brain.as_ref().is_some_and(|b| b.now != brain::Now::Skill);
             if let Some(h) = z.wits.heard.as_mut() {
-                if br.now != brain::Now::Skill {
+                // (its clock stands while it is down: running on, smart risers that fell on their
+                // way gave up and went back to hunting from afar, D-107)
+                if down {
                     h.made_way.1 += 1;
                 } else if (at - h.made_way.0).with_y(0.0).length() > stuck::MOVE {
                     h.made_way = (at, tick);
@@ -241,6 +268,9 @@ impl Game {
                 let there = (h.at - at).with_y(0.0).length() < THERE;
                 let long = tick >= h.since + (LISTEN_FOR / DT) as u64;
                 let stalled = tick >= h.made_way.1 + (STALL_FOR / DT) as u64;
+                if there {
+                    z.wits.been = Some((h.at, tick));
+                }
                 if there || long || stalled {
                     z.wits.heard = None;
                 }
@@ -300,6 +330,14 @@ impl Game {
     fn heard_at(&mut self, i: usize, n: &Noise, at: Vec3, relayed: bool, d: f32) {
         let tick = self.tick;
         let z = &mut self.zombies[i];
+        // (where it has just been and found nothing: a car left running there is heard every half
+        // second, and a smart one that kept going back to it pushed at it until the stuck rule
+        // took it, D-107)
+        if z.wits.been.is_some_and(|(p, when)| {
+            p.distance(n.at) < SAME_PLACE && tick < when + (BEEN_FOR / DT) as u64
+        }) {
+            return;
+        }
         // (the same place again, an engine heard every half second: its progress clock runs on)
         let made_way = z
             .wits

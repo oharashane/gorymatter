@@ -8103,3 +8103,101 @@ there should be no rifle firing from the hip, no point, so only a laser when sco
   into; the ring at the wand's tip as a tap leaves.
 - **Not yet**: the pulse is first seen a metre or more out (its flight before the first snapshot);
   your arms in view follow your standing chest, not the walk's sway; your view's head does not show.
+
+## D-107 — The zombies that climb out of the manholes hear too; two spiders hunt the town, and two already coming from two sides do not flank (2026-11-05)
+
+The owner agreed this round from D-105's findings (passed on by the coordinator, his own words not
+with it): the zombies that climb out of the manholes, which hunt from 300 m and so had nobody out of
+their reach to hear with, should hear shots, engines, crashes and gore through D-105's hearing with
+its world settings' ranges; and the town's spiders setting goes from one to two.
+
+- **Risers hear** (`play::hear`, `Zombie::reach`). Every zombie now listens with nobody within its
+  aggro (80 m, D-24), a riser too. A riser with a player within 80 m hunts them as before and hears
+  nothing, as a town zombie does: it senses them, and a sound is no news. Beyond 80 m its 300 m hunt
+  gives way to a sound it hears: it goes to the sound (a dumb one straight, a smart one by a route,
+  as D-105's), and from there hunts the nearest within 300 m again. Its hunt from afar is what
+  brings the horde back to you after deaths; a sound it hears out there is newer news, and it goes
+  to that first. Two things changed for every zombie that hears, found in these scenes: it is at a
+  sound's place within 4 m (2.5 before: an engine is heard at a car's middle, which a zombie at its
+  side cannot come within 2.5 m of), and having been there, it does not go back to a sound there for
+  30 s (smart risers at a car left running heard it again every half second, walked back into its
+  side and died of the stuck rule: 5 of 6 when first measured, 1 of 6 with both). Letting a sound's
+  progress clock run while a zombie is down was tried and dropped: smart risers that fell on the way
+  gave up and went back to hunting from afar (2 of 11 came to the shot, against 3 with the clock
+  standing).
+- **Measured: risers and a sound away from the player** (play's `tests/risers.rs`,
+  `risers2_hear`: the towns of seeds 1987, 7 and 2026, their horde taken away, the player at the
+  start; one risen zombie at a time, smart and dumb in turn, every 60 degrees round a place on open
+  ground 150 m from the player, 60 and 110 m from a rifle shot or a crash there, 25 m from a sedan
+  left running there; each between 90 and 280 m from the player, so beyond its aggro of them and
+  within its hunt; the sound at 3 s, 90 s. The shot is the rifle's own "shot" event at the place,
+  the crash the crunch a sedan into a wall at 40 km/h sent in D-105 (1.79 m), the engine a sedan
+  started and left with its driver gone back. Before is the riser as D-105 had it, deaf):
+
+  | sound | risers | heard it, before / after | came within 10 m of it, before / after (s, mean) | came within 80 m of the player, before / after | died stuck, before / after |
+  |---|---|---|---|---|---|
+  | a rifle shot | 12 dumb | 0 / 12 | 0 / 6 (52.6) | 2 / 0 | 2 / 2 |
+  | | 11 smart | 0 / 11 | 0 / 3 (65.7) | 2 / 1 | 0 / 1 |
+  | a crash | 12 dumb | 0 / 8 | 0 / 6 (52.6) | 2 / 0 | 2 / 2 |
+  | | 11 smart | 0 / 8 | 0 / 3 (65.7) | 2 / 1 | 0 / 0 |
+  | a car left running | 6 dumb | 0 / 6 | 3 (15.5) / 6 (13.9) | 2 / 0 | 0 / 2 |
+  | | 6 smart | 0 / 6 | 1 (37.9) / 5 (18.4) | 3 / 0 | 2 / 1 |
+
+  Before, three dumb ones and a smart one came within 10 m of the car without hearing it. Of the
+  ten 110 m from the shot, two came, at 84.9 and 85.9 s, as the time ran out; of the six smart ones
+  60 m off, all heard it and two came (not traced). The crash was heard by 3 of the ten 110 m off:
+  through walls its 150 m is 90.
+- **Two spiders.** The `spiders` world setting's default is 2 (it applies at a restart: the next
+  deploy). Nothing overrides it where the game runs: `PLAY_SPIDERS` is set nowhere (not in
+  `scripts/deploy.sh` or the release unit's start, not in the user manager's environment, not in
+  either running release's environment), there is no saved `settings.json` in the state folder, and
+  no `GORYMATTER_SETTINGS`. Made as the game makes them, they stand in the two alleys, one each and
+  in the dark (lit 0.000 and 0.000 in seed 1987, 0.004 and 0.035 in seed 7), 184.1 m apart in seed
+  1987 and 83.5 m in seed 7; in seeds 2026, 11, 42 and 99, 180.3, 203.4, 193.3 and 208.7 m apart.
+  A spider hunts a player within 50 m (D-38), so the two hunt one player together only within
+  50 m of both: in seed 7 there are such places, and in the five others, the game's 1987 among
+  them, none.
+- **Spiders already on two sides do not flank.** D-100's flank sends two after one player to points
+  69 degrees either side of the way the pair comes, which assumes they come from one side. From two
+  alleys either side of a player it turned them toward each other: in seed 7, standing at five
+  places within 45 m of both alleys, they came within 6 m of the player 131, 102, 95, 76 and 66
+  degrees apart (94 on average) flanking, against 179, 170, 163, 119 and 68 (140) not; walking from
+  one alley to the other, both held where their routes ended, 11 and 21 m off, and never bit in
+  120 s (not flanking, bitten at 24.0 s, 123 degrees apart). So two that already come from sides a
+  right angle apart or more, and are not flanking yet, are left to come as they are: now 179, 170,
+  163, 119 and 68 (140) at those places, and the walk bitten at 24.0 s, 123 degrees apart. D-100's
+  own measure (two side by side 30 m out, from four ways) still flanks: 124.7, 126.7, 116.9 and
+  123.3 degrees apart (D-100: 116.9 to 126.7). Walking from one alley to the other in seeds 1987
+  (194 m) and 2026 (177 m), the first spider gave up before the second began: never both at once.
+- **Measured: the cost** (`risers2_cost`: seed 1987, the player firing the rifle into the sky every
+  15 s, 120 s, one run at a time; the machine's load average 4 to 7 on 12 cores, at `nice -n 19` on
+  ten of them; the step's wall time, the spiders' part on its thread's CPU):
+
+  | | step ms, mean / 99th centile / most | spiders µs a tick, mean / most | risers' hearings | risers at the end |
+  |---|---|---|---|---|
+  | horde 6, risers deaf (before) | 3.29 / 4.60 / 8.9 | 36 / 1,021 | 0 | 0 |
+  | horde 6, risers hearing | 3.24 / 4.37 / 9.2 | 31 / 1,016 | 0 | 0 |
+  | horde 24, risers deaf (before) | 3.65 / 5.03 / 8.6 | 33 / 1,015 | 0 | 17 |
+  | horde 24, risers hearing | 3.96 / 5.58 / 8.8 | 36 / 1,021 | 3 | 17 |
+  | horde 6, one spider, the player at the start | 3.34 / 4.55 / 9.1 | 35 / 1,016 | | |
+  | horde 6, two spiders, the player at the start | 3.27 / 4.37 / 9.0 | 54 / 1,107 | | |
+  | horde 6, one spider, the player 30 m off the first alley | 3.22 / 4.34 / 9.9 | 37 / 4,991 | | |
+  | horde 6, two spiders, the player 30 m off the first alley | 3.28 / 4.33 / 9.7 | 61 / 4,999 | | |
+
+  The step holds 60 Hz (16.7 ms) at its most in every run. The second spider costs about 20 µs of
+  CPU a tick idle in its alley and 24 µs with the other hunting; the steps' wall time moved less
+  than the machine's noise (the same rows before merging D-106: 3.18 and 3.27 ms at the start,
+  3.19 and 3.36 by the alley; horde 24 deaf and hearing 3.63 and 3.62). With a horde of six none
+  died in 120 s, so none rose.
+
+- **Tests** in play's `tests/risers.rs` that assert: the two spiders start in dark alleys of their
+  own at least 60 m apart (seeds 1987 and 7); a riser 60 m from a rifle shot and beyond its aggro of
+  the player goes to the shot (there at 42.6 s), and deaf does not. The measures, ignored:
+  `risers2_hear`, `risers2_two_spiders`, `risers2_spider_starts`, `risers2_cost`,
+  `risers2_trace_walk`. Play's 345 passed, 114 ignored, none failed (677 s); the wiki's 7 passed,
+  its check 0 problems.
+- **For the owner to judge**: risers leaving their hunt from afar for a shot or a car left running
+  (a lure that now works on the whole late horde); whether two spiders at opposite ends of the town
+  feel like two, as they seldom hunt you together; whether the spiders' reach should grow so they do.
+- **Not yet**: the second spider's alley farther from the first than a spider's reach in five seeds
+  of six; spiders hearing; risers that remember where you were when they turned to a sound.

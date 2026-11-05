@@ -866,7 +866,7 @@ impl Game {
             }
             let state = State::read(&self.world, &z.body);
             let at = state.pos[h::PELVIS];
-            let reach = if z.hunts { HUNT } else { aggro };
+            let reach = z.reach(aggro);
             // who it is after: the nearest across the ground, as `zombies` has it
             let Some(&(who, _)) = people
                 .iter()
