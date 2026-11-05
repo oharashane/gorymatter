@@ -8011,6 +8011,8 @@ impl Game {
         out.extend(self.wands_sent());
         // each vehicle with its key on and nobody aboard, its dials (D-96), its length last
         out.extend(self.engines_sent());
+        // each rifle's laser: where it lands (D-91 addition), its length last; the very end
+        out.extend(self.lasers_sent());
         out
     }
 

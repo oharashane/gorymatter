@@ -524,9 +524,11 @@ pub(crate) mod tests {
         g.events.iter().filter(|e| e["k"] == k).count()
     }
 
-    /// The wands section of a snapshot (the last): each row's id, what, charge and point.
+    /// The wands section of a snapshot (before the engines left on, D-96, and the rifles'
+    /// lasers, D-91's addition, the last): each row's id, what, charge and point.
     pub(crate) fn wands_in(snap: &[u8]) -> Vec<(u16, u8, u8, Vec3)> {
-        let n = snap.len();
+        let back = |n: usize| n - 2 - u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
+        let n = back(back(snap.len()));
         let len = u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
         let mut o = n - 2 - len;
         let rows = snap[o] as usize;

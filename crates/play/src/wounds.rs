@@ -373,7 +373,7 @@ impl Game {
 
     /// The bodies that stand for seated people (each car's driver's seat, each passenger's,
     /// the motorbike's rider's panels): a round passes them and meets the drawn body instead.
-    fn sitters(&self) -> Vec<BodyId> {
+    pub(crate) fn sitters(&self) -> Vec<BodyId> {
         let mut out: Vec<BodyId> = Vec::new();
         for v in &self.vehs {
             out.extend(v.seat.as_ref().map(|s| s.body));
@@ -394,7 +394,7 @@ impl Game {
     }
 
     /// The vehicle and panel a body is the glass of (a windscreen panel still on).
-    fn glass_of(&self, b: BodyId) -> Option<(usize, usize)> {
+    pub(crate) fn glass_of(&self, b: BodyId) -> Option<(usize, usize)> {
         self.vehs.iter().enumerate().find_map(|(slot, v)| {
             v.built
                 .panels
