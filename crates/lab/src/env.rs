@@ -271,6 +271,8 @@ pub struct Env {
     last_action: Vec<f32>,
     /// This episode's step height (0 when standing).
     step_height: f32,
+    /// How far ahead of the start the climb's step's near face is (m).
+    step_front: f32,
     /// A height every episode uses, for measuring; `None` draws one per episode.
     fixed_step: Option<f32>,
     /// Episodes this env has run before the current one, for `shove_ramp`.
@@ -484,6 +486,40 @@ pub fn kerb_heights() -> (f32, f32) {
     })
 }
 
+/// The step up (D-108): the heights the climb task's step is drawn between, metres, as its
+/// lowest and its span (`LAB_STEP_HEIGHTS=LOW,HIGH`; none when unset: the lab's 0.05 to 0.25,
+/// drawn as before). `LOW,LOW` gives every episode one height, and `lab policy FILE climb`
+/// measures at `LOW` (the lab's `STEP_HEIGHT` when unset). Written into no policy.
+pub fn step_heights() -> Option<(f32, f32)> {
+    static S: std::sync::OnceLock<Option<(f32, f32)>> = std::sync::OnceLock::new();
+    *S.get_or_init(|| range_knob("LAB_STEP_HEIGHTS"))
+}
+
+/// How far ahead of the pelvis the climb task's step's near face is, metres, drawn between
+/// (`LAB_STEP_FRONT=LOW,HIGH`; the lab's `STEP_FRONT` when unset): a step-up clip that walks up
+/// to its step (88_02's starts about 1.5 m from it) needs the step that far off.
+pub fn step_fronts() -> Option<(f32, f32)> {
+    static S: std::sync::OnceLock<Option<(f32, f32)>> = std::sync::OnceLock::new();
+    *S.get_or_init(|| range_knob("LAB_STEP_FRONT"))
+}
+
+/// `LOW,HIGH` from the environment as (low, span), when it is set and makes sense.
+fn range_knob(key: &str) -> Option<(f32, f32)> {
+    let s = std::env::var(key).ok()?;
+    let (a, b) = s.split_once(',')?;
+    let (a, b): (f32, f32) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
+    (a >= 0.0 && b >= a).then_some((a, b - a))
+}
+
+/// A handed-over climb (D-108): with `LAB_FROM` set, that share (`LAB_FROM_SHARE`) of climb
+/// episodes put the step this much farther off and have one of those walks bring the body up
+/// to it, handing over once the pelvis is as far from the step as a fresh episode starts,
+/// as a brain's walk would hand over to its step-up when it sees a step ahead.
+const WALK_IN_MIN: f32 = 1.5;
+const WALK_IN_MAX: f32 = 3.5;
+/// The longest a walk may take bringing the body up to the step before it hands over anyway.
+const WALK_IN_MOST: f32 = 8.0;
+
 /// A kerb's slab across the way: where its near edge is along +Z, how high, how deep (m).
 #[derive(Clone, Copy, Debug)]
 pub struct Kerb {
@@ -631,7 +667,10 @@ impl Env {
         let step_height = match (task, fixed_step) {
             (Task::Stand | Task::Walk | Task::Steer | Task::GetUp | Task::Crawl, _) => 0.0,
             (Task::Climb, Some(height)) => height,
-            (Task::Climb, None) => STEP_MIN + xorshift(&mut rng) * (STEP_HEIGHT - STEP_MIN),
+            (Task::Climb, None) => match step_heights() {
+                Some((low, span)) => low + xorshift(&mut rng) * span,
+                None => STEP_MIN + xorshift(&mut rng) * (STEP_HEIGHT - STEP_MIN),
+            },
         };
         // a sidewalk across the way, in a share of walking episodes (no draw without it, so
         // runs from before are drawn the same)
@@ -657,13 +696,31 @@ impl Env {
                 .expect("a kerb"),
             );
         }
+        // (no draws without the knobs, so runs from before are drawn the same)
+        let mut step_front = STEP_FRONT;
+        let mut walk_in = None;
         if task == Task::Climb {
+            if let Some((low, span)) = step_fronts() {
+                step_front = low + xorshift(&mut rng) * span;
+            }
+            if !handover_policies().is_empty() && xorshift(&mut rng) < handover_share() {
+                walk_in = Some(step_front);
+                step_front += WALK_IN_MIN + xorshift(&mut rng) * (WALK_IN_MAX - WALK_IN_MIN);
+            }
+            // (the lab's step is 2 m across and 1 m deep; D-108's, with `LAB_STEP_FRONT` set,
+            // is 6 m across and 10 m deep, a step that stays up as D-89's did, so a walk that
+            // gets up it can walk on and a step-up can stand on it)
+            let (half_x, half_z) = if step_fronts().is_some() {
+                (3.0, 5.0)
+            } else {
+                (1.0, 0.5)
+            };
             ground.push(
                 block(
                     &mut world,
-                    Vec3::new(1.0, step_height / 2.0, 0.5),
+                    Vec3::new(half_x, step_height / 2.0, half_z),
                     0.0,
-                    STEP_FRONT + 0.5,
+                    step_front + half_z,
                 )
                 .expect("a step"),
             );
@@ -725,6 +782,7 @@ impl Env {
             kerb,
             last_action: vec![0.0; ACT_LEN],
             step_height,
+            step_front,
             fixed_step,
             episodes: 0,
             clip: None,
@@ -783,6 +841,9 @@ impl Env {
         if matches!(task, Task::Stand | Task::Walk) && !env.rise_first() {
             env.hand_over();
         }
+        if let Some(near) = walk_in {
+            env.walk_in(near);
+        }
         if matches!(task, Task::GetUp | Task::Crawl) {
             // Toppled: the motors off and a shove any way, then left to come to rest. The
             // policy's first drive turns the motors back on, from wherever it lies.
@@ -829,6 +890,34 @@ impl Env {
         let mut held = vec![0.0; policy.act_len];
         for tick in 0..(secs / DT).round() as u32 {
             let state = State::read(&self.world, &self.body);
+            if tick % repeat == 0 {
+                let obs = learn::observe(&self.world, &self.body, &state, &self.ground, Vec3::Z);
+                held = pilot.decide(&obs).to_vec();
+            }
+            let _ = learn::act(policy.mode, &mut self.world, &self.body, &state, &held);
+            let _ = self.world.step(DT).expect("a step");
+        }
+    }
+
+    /// A handed-over climb: one of `handover_policies` walks the body toward the step until
+    /// its pelvis is `near` from the step's face (or `WALK_IN_MOST` seconds pass, or it falls),
+    /// and the policy in training takes over from its stride.
+    fn walk_in(&mut self, near: f32) {
+        let from = handover_policies();
+        let k = ((self.next_f32() * from.len() as f32) as usize).min(from.len() - 1);
+        let policy = &from[k];
+        let mut pilot = learn::Pilot::for_task(policy, 1.0, Task::Walk);
+        let repeat = policy.repeat.max(1);
+        let mut held = vec![0.0; policy.act_len];
+        for tick in 0..(WALK_IN_MOST / DT).round() as u32 {
+            let state = State::read(&self.world, &self.body);
+            let (tall, up) = self.posture(&state);
+            if state.pos[h::PELVIS].z >= self.step_front - near
+                || tall < FALLEN_HEIGHT
+                || up < FALLEN_UP
+            {
+                break;
+            }
             if tick % repeat == 0 {
                 let obs = learn::observe(&self.world, &self.body, &state, &self.ground, Vec3::Z);
                 held = pilot.decide(&obs).to_vec();
@@ -989,6 +1078,11 @@ impl Env {
     /// This episode's step height, metres (0 when standing).
     pub fn step_height(&self) -> f32 {
         self.step_height
+    }
+
+    /// How far ahead of the start this episode's step's near face is, metres.
+    pub fn step_front(&self) -> f32 {
+        self.step_front
     }
 
     fn wish(&self) -> Vec3 {
@@ -1257,20 +1351,23 @@ impl Env {
             return standing + 0.5 - 0.5 * state.vel[h::PELVIS].length().min(1.0);
         }
         let step = self.step_height;
-        let on_step = |foot: usize| state.pos[foot].z > STEP_FRONT && state.pos[foot].y > step;
+        let front = self.step_front;
+        let on_step = |foot: usize| state.pos[foot].z > front && state.pos[foot].y > step;
         if on_step(h::FOOT_L) && on_step(h::FOOT_R) && up > 0.8 {
             self.climbed = true;
             return standing + CLIMBED;
         }
         // Before: being up is worth little, so standing still is not the answer. Forward
         // speed toward the step (up to 0.5 m/s) and the pelvis's rise toward the step's
-        // height pay; leaning costs.
+        // height pay; leaning costs. Tracking a clip (D-108's step up), they share the tick
+        // with nearness to it, as the walk's do; without one, as before.
         let pelvis = state.pos[h::PELVIS];
-        ALIVE
-            + 3.0 * state.vel[h::PELVIS].z.clamp(-0.5, 0.5)
-            + 2.0 * ((pelvis.y - self.spec.pelvis_height) / step.max(0.01)).clamp(0.0, 1.0)
-            - 0.5 * (1.0 - up.max(0.0))
-            - effort
+        with_pose(
+            ALIVE
+                + 3.0 * state.vel[h::PELVIS].z.clamp(-0.5, 0.5)
+                + 2.0 * ((pelvis.y - self.spec.pelvis_height) / step.max(0.01)).clamp(0.0, 1.0)
+                - 0.5 * (1.0 - up.max(0.0)),
+        ) - effort
     }
 
     /// The trainer's targets in, `repeat` ticks, the next observation out. The reward is the
@@ -1462,6 +1559,7 @@ mod tests {
             root: None,
             turn: None,
             travel: None,
+            warm: true,
         }));
         let mut env = Env::new(11, Task::GetUp, 2);
         env.set_mode(Mode::Track);

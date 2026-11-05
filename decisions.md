@@ -8102,3 +8102,74 @@ it needs more design.
 - **Not yet**: memory (where it last saw you, and searching); following a sound's maker (it goes to
   where the sound was: a car driving off is followed only as its engine is heard again every half
   second, a shooter who moves on is not); spiders hearing.
+
+## D-108 — A step-up skill from a capture of a person stepping up: four overnight runs, prepared, not run (2026-11-05)
+
+The owner, on the smart zombies (D-89): "some zombies that are dumb and trip over obvious stuff is
+funny, but to keep a challenge other zombies should see that and find new routes, perhaps climb,
+probe weaknesses, etc"; and of long training, "lets save further "8 hour" training for overnight
+starting at midnight" (D-98). D-98's night taught the two town walks on slabs up to 0.5 m: in its
+summary neither got both feet onto a 0.4 or 0.5 m slab in any of 20 episodes, as before it. A walk's
+clip never lifts a leg that high, so this round gives the policy a capture that does. This entry
+is the round made ready and its start proved; **nothing was trained**. It starts at midnight from
+`train/runs/climb2/launch.sh`.
+
+- **The clip**: CMU 88_02 from 23.3 to 25.5 s, `clips/stepup-88_02.gmcl`: from a stand, three
+  quick steps, the right foot up onto a platform whose top is 0.63 m where the feet stand on it,
+  a push, the left foot up beside it, standing on top. Of the index's step, ledge, stair, box,
+  climb and platform trials it is the only single step of that height; the others rise 0.15 to
+  0.16 m (83_03, the "large step to a short ledge", 83_25, 83_26), by stairs of about 0.21 m
+  (13_35, 14_21) or by a 0.2 m tier then a 0.4 m one (the stepstool trials, 143_17)
+  (`clips/README.md`). Its subject is an acrobat and comes at it quickly. Retargeted as every
+  CMU clip is (`train/retarget.py`), with its right foot's channels turned back half round (the
+  capture's markers had its sole turned up) and tracked at full amplitude from its first frame
+  (`warm 0`).
+- **A skill of its own, not the walk**: the lab's climb task in track mode, on the city zombie's
+  body, from scratch: a step across the way, paid for getting both feet up on it upright (a
+  bonus), then for standing there, and, tracking the clip, for staying near it. **The hand-over in
+  the game, when it is built** (the brain's, game code, not in this change): a walking zombie
+  that sees a step 0.25 m or more high ahead, about as far off as the training's start (1.2 to
+  2.0 m), switches from its walk to the step-up, which plays the clip once; once both feet are up
+  and it is upright, or the clip has ended, it hands back to its walk, whose rounds taught it to
+  take over from a standing body. A step under 0.25 m stays the walk's, as the kerb is. The smart
+  zombies' map can then raise its 0.2 m step limit to what is measured.
+- **Four runs, a core each** (8 to 11, nice 19, 16 environments, a snapshot every 200 iterations):
+  the clip from its first frame at correction share 0.5 and 1.0, and the same clip scaled in over
+  its first second as every other clip is (`stepup-88_02-warm.gmcl`), at 0.5 and 1.0. **Round 1**
+  (47% of the time to the deadline): fresh episodes, standing, the step 0.3 to 0.6 m high, its face
+  1.2 to 2.0 m ahead. **Round 2** (the rest), resumed from round 1: the step 0.25 to 0.6 m, half the
+  episodes handed over from one of the two town walks, which walks the body up from 1.5 to 3.5 m
+  farther off and hands over at that distance. Training stops by 07:40; the summary by 07:55:
+  each run's round ends and round 2's last 6 snapshots on steps of 0.25, 0.4 and 0.5 m, 1.6 m ahead,
+  fresh and handed over from each walk, and the two walks as they ship on the same steps; how many
+  of 20 got both feet up and were still up at 10 s; the pick of each run in `picks.txt`.
+  `train/runs/climb2/measure.sh` measures the picks wider in the morning (0.25 to 0.6 m by 0.05,
+  three distances); the town's measure (D-89's `climb_measured`) needs the brain's hand-over first.
+- **What changed to make it possible**:
+  - the climb task: `LAB_STEP_HEIGHTS` and `LAB_STEP_FRONT` draw its step's height and distance
+    (unset, it is drawn as before); with them the step is 6 m across and 10 m deep; tracking a
+    clip, its reward shares each tick with nearness to the clip as the walk's does; with
+    `LAB_FROM`, that share of episodes walk up to the step first (`Env::walk_in`); `lab policy
+    FILE climb` counts the episodes that climbed and were still up at 10 s.
+  - a clip's header may say `warm 0` (`DataClip::warm`, `retarget.py --nowarm`): tracked at full
+    amplitude from its first frame. `retarget.py --add BONE=D,D` adds degrees to a bone's
+    channels.
+  - this branch has master merged (D-94 to D-105), so whatever trains can ship with today's
+    zombies, and D-98's setup under it.
+- **Measured: before training.** The clip alone, no policy, on the step: down in 0.7 s on
+  average (20 episodes), 1.2 s scaled in; the 16_15 walk's clip alone, 1.2 s. The town walks as they
+  ship, the step 1.6 m ahead, 20 episodes each: `walk-16_15-kerb` got both feet up a 0.25 m step in
+  7 and was still up at 10 s in 2, on 0.4 and 0.5 m in none; `walk-104_02-r100-kerb` in none at any.
+- **Measured: the smoke test** (`launch.sh` with round 1 cut to 4 minutes and round 2 to 3, cores
+  6, 7, 10 and 11 by day, nice 19, 8 min 34 s from start to summary): the four runs started, wrote
+  their checkpoints and snapshots, and round 2 resumed from round 1. Round 1 ran 203 to 215
+  iterations, round 2 with the hand-overs 99 to 112. The mean episode return went from −11.7, −14.2,
+  −14.5 and −17.2 at the first iteration to 13.6, 3.8, 10.3 and 3.5 at round 1's last (warm 0 at 0.5
+  and 1.0, scaled in at 0.5 and 1.0), the episodes from 22 to 32 decisions long to 34 to 43. No
+  snapshot got both feet up and stayed up yet; the summary was written. D-98's start, killed by
+  its PID, took its children with it, and this script stops the same way.
+- **Tests**: lab's 38 passed, 1 ignored (new: `a_warm_0_clip_starts_at_full_amplitude`); play's
+  342 passed, 109 ignored, none failed; the wiki's check, 0 problems.
+- **For the owner, in the morning**: `summary.txt`'s first line, then `measure.sh`. If a run gets
+  up, the next step is the brain's hand-over and the town's measure, and then his eye: the clip is
+  an acrobat's brisk step, and the policy tracks its arms too.

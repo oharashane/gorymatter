@@ -173,6 +173,15 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   rank on what is being taught. `LAB_FROM_FLOOR` (get-ups, the back's then the front's) with
   `LAB_FROM_FLOOR_SHARE` (0.5) topples that share instead and has the get-up raise it, as
   the brain does after a fall, before the skill takes over.
+- The climb task (`--task climb`) with `LAB_STEP_HEIGHTS=LOW,HIGH` and `LAB_STEP_FRONT=LOW,HIGH`
+  (D-108) draws its step's height and how far ahead its face is (the lab's 0.05 to 0.25 m and
+  0.3 m when unset, drawn as before); with `LAB_STEP_FRONT` set the step is 6 m across and
+  10 m deep, and in track mode the climb pays for nearness to the clip as the walk does. With
+  `LAB_FROM` set, that share of climb episodes have a walk bring the body up from farther off
+  and hand over at that distance. `lab policy FILE climb` measures at `LOW` and says how many
+  climbed and were still up at 10 s. A clip with `warm 0` in its header (`retarget.py
+  --nowarm`) is tracked at full amplitude from its first frame; `retarget.py --add
+  BONE=D,D` adds degrees to a bone's channels (88_02's right foot, `clips/README.md`).
 - `LAB_KERBS` lays a slab across the way in that share of walk episodes (D-22), drawn
   0.05 to 0.18 m high unless `LAB_KERB_HEIGHTS=LOW,HIGH` says otherwise (D-98's step-up
   rounds: 0.05,0.5); `LOW,LOW` for one height. With slabs, `lab policy FILE walk` also says

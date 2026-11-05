@@ -27,6 +27,10 @@ not cyclic. Lengths are CMU units × 2.54 / 45 metres; frames are 120 a second u
 --root writes how the pelvis lies, turns and travels (`lie`, `root 3`), for a clip that starts
 upright too: a crawl or an all-fours gait whose pelvis tips over, previewed or tracked
 turned and moving as the capture was.
+
+--nowarm writes `warm 0`: the clip is tracked at full amplitude from its first frame instead
+of scaled in over the tracker's first second, for a once-through move that starts standing
+(the step up, D-108: scaled in, the step itself would come at nine tenths of its height).
 """
 import argparse
 import math
@@ -313,12 +317,20 @@ def main():
     ap.add_argument("--name", default=None)
     ap.add_argument("--rate", type=float, default=120.0, help="the capture's frames a second")
     ap.add_argument("--root", action="store_true", help="write the pelvis's lie and turns though it starts upright")
+    ap.add_argument("--add", action="append", default=[], metavar="BONE=D,D", help="degrees added to a bone's channels in every frame, in its dof order: a capture whose markers turned a bone half round (88_02's right foot reads rx -181, rz 182 standing: its sole turned up about its own length; `--add rfoot=-180,-180`)")
+    ap.add_argument("--nowarm", action="store_true", help="tracked at full amplitude from its first frame (`warm 0`): a once-through move that starts from a stand, such as a step up (D-108)")
     args = ap.parse_args()
     global RATE
     RATE = args.rate
 
     bones = read_asf(args.asf)
     frames = read_amc(args.amc)[args.start : args.end]
+    for spec in args.add:
+        bone, _, degs = spec.partition("=")
+        add = [float(v) for v in degs.split(",")]
+        for f in frames:
+            if bone in f:
+                f[bone] = [v + a for v, a in zip(f[bone], add)] + f[bone][len(add):]
     rows = []
     roots = []
     for f in frames:
@@ -362,7 +374,8 @@ def main():
             print(f"starts on the floor: lie {x:.4f} {y:.4f} {z:.4f} {w:.4f}; pelvis from "
                   f"{extra[0, 0]:.2f} to {extra[-1, 0]:.2f} of its end height", file=sys.stderr)
     with open(args.out, "w") as f:
-        f.write(f"gmcl 1 name {name} frames {len(rows)} rate {RATE:g} speed {speed:.3f} cyclic {cyclic}{lie}\n")
+        warm = " warm 0" if args.nowarm else ""
+        f.write(f"gmcl 1 name {name} frames {len(rows)} rate {RATE:g} speed {speed:.3f} cyclic {cyclic}{warm}{lie}\n")
         for k, r in enumerate(rows):
             line = " ".join(f"{v:.4f}" for v in r)
             if extra is not None:
