@@ -65,6 +65,7 @@ fn tune_of(name: &str) -> crate::smart::Tune {
             "meet" => t.meet = on,
             "hear" => t.hear = on,
             "relay" => t.relay = on,
+            "risers" => t.risers = on,
             "surround" => {
                 t.surround = match v {
                     "flank" => Surround::Flank,

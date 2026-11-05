@@ -2896,7 +2896,7 @@ impl Game {
             if self.tick < z.stunned {
                 continue;
             }
-            let reach = if z.hunts { HUNT } else { aggro };
+            let reach = z.reach(aggro);
             // (the hospital is a refuge, D-86: it turns along the refuge's edge or stops there
             // rather than go in, and inside it walks out)
             let inside = refuge.is_some_and(|r| r.has(at));
@@ -8603,6 +8603,7 @@ mod tests {
     mod lamps;
     mod mix;
     mod prowl;
+    mod risers;
     mod roadkill;
     pub(crate) mod smart;
     mod smarter;

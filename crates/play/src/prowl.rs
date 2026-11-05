@@ -22,7 +22,8 @@
 //!   until they come within `POUNCE` m or leave the light; then it comes, and does not wait again
 //!   for `WAIT_AGAIN` s.
 //! - **Flanking.** Two or more after one target come from their own sides: each to a point
-//!   `FLANK_R` m from the target, `FLANK_ANGLE` off the way they come, until within `FLANK_NEAR`.
+//!   `FLANK_R` m from the target, `FLANK_ANGLE` off the way they come, until within `FLANK_NEAR`;
+//!   not when they already come from sides a right angle apart or more (D-107).
 //! - **Cutting off.** A target moving faster than `CUT_FROM` m/s is met where it will be, at most
 //!   `LEAD_MOST` s ahead.
 //! - **Backing off.** Shot at (a round passing within `SHOT_NEAR` m of its body), it goes to a
