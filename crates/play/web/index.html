@@ -25,7 +25,8 @@
 .shop-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.shop-acts button:hover,.shop-models button:hover{border-color:#4fb8e8}
 .shop-acts button[disabled]{opacity:.4;cursor:default}
 :root {
-  /* Layout: the city fills the screen; a name tag top left, a hint at the bottom, speed bottom right */
+  /* Layout: the city fills the screen; the frame rate and the connection top right; the bunny-hop
+     meter and your speed while it shows (D-103); the help on the pause screen */
   --void: #000000;
   --panel: rgba(9, 8, 15, 0.8);
   --line: #3b3448;
@@ -41,26 +42,41 @@
 html, body { height: 100%; margin: 0; background: var(--void); color: var(--ink); overflow: hidden; }
 body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: none; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; background: var(--void); }
-.tag { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); left: max(16px, env(safe-area-inset-left, 0px)); display: flex; gap: 14px; align-items: baseline; pointer-events: none; text-shadow: 0 0 6px #000; }
-.tag .name { color: var(--neon); letter-spacing: 0.08em; text-transform: uppercase; font-size: 24px; }
-.tag .meta { color: var(--dim); font-variant-numeric: tabular-nums; }
-.tag .phase { color: var(--ice); }
-.cross { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; background: rgba(232, 224, 207, 0.7); pointer-events: none; }
-.hint { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 54px); color: var(--ink); font-size: 24px; text-shadow: 0 0 8px #000, 0 0 2px #000; pointer-events: none; white-space: nowrap; }
-.keys { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); color: var(--dim); font-size: 17px; text-shadow: 0 0 6px #000; pointer-events: none; }
+/* the frame rate and a dot for the connection: green live, amber waiting, red gone (D-103) */
+.status { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; gap: 7px; align-items: center; color: var(--dim); font-size: 17px; font-variant-numeric: tabular-nums; text-shadow: 0 0 6px #000; pointer-events: none; }
+.status i { display: block; width: 7px; height: 7px; border-radius: 50%; background: #e0a030; box-shadow: 0 0 4px #000; }
+.status i.live { background: #4fd36a; }
+.status i.down { background: #ff4040; }
 .speed { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); color: var(--sodium); font-size: 40px; font-variant-numeric: tabular-nums; text-shadow: 0 0 8px #000; pointer-events: none; }
 .speed small { font-size: 20px; color: var(--dim); }
 .hop { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 120px); text-align: center; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; text-shadow: 0 0 6px #000; pointer-events: none; max-width: calc(100vw - 32px); }
 .hop canvas { display: block; margin: 0 auto 4px; width: min(360px, calc(100vw - 32px)); height: 26px; }
 .lock { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.45); cursor: pointer; }
 .lock div { padding: 14px 22px; background: var(--panel); border: 1px solid var(--line); text-align: center; }
+.lock > div { max-width: calc(100vw - 32px); max-height: calc(100vh - 24px); box-sizing: border-box; overflow-y: auto; }
 .lock b { display: block; color: var(--neon); font-weight: normal; font-size: 30px; letter-spacing: 0.06em; margin-bottom: 6px; }
 .lock span { color: var(--dim); }
 .lock .links { display: block; margin-top: 10px; color: var(--dim); }
 .lock .links a { color: var(--neon); text-decoration: none; }
 .lock .links a:hover { text-decoration: underline; }
-.newer { position: fixed; top: calc(48px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); padding: 8px 16px; background: var(--panel); border: 1px solid var(--neon); color: #fff; font-size: 15px; letter-spacing: 0.02em; z-index: 5; pointer-events: auto; cursor: pointer; }
-.newer b { color: var(--neon); font-weight: normal; }
+.lock .top { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 22px; margin-bottom: 4px; }
+.lock .top b, .lock .top .who { margin: 0; }
+.lock .foot { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 6px 22px; margin-top: 8px; }
+.lock .foot > * { margin: 0 !important; }
+.lock .foot > div { padding: 0; background: none; border: 0; }
+.help .board { margin-top: 2px; font-size: 16px; max-height: 24vh; }
+.help .board table { margin: 0; }
+.help .board th, .help .board td { padding: 0 4px; }
+.lock .newer { display: block; margin: 0 0 6px; color: #fff; }
+.lock .newer b { color: var(--neon); font-weight: normal; }
+/* the help (D-103): four columns of keys and what they do, on the pause screen */
+.help { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 4px 22px; width: min(1180px, calc(100vw - 80px)); margin: 6px 0 4px; text-align: left; font-size: 16px; line-height: 1.12; }
+.help h3 { margin: 6px 0 2px; color: var(--neon); font-weight: normal; font-size: 19px; letter-spacing: 0.05em; }
+.help h3:first-child { margin-top: 0; }
+.help dl { display: grid; grid-template-columns: max-content 1fr; gap: 1px 9px; margin: 0; }
+.help dt { color: var(--ice); white-space: nowrap; }
+.help dd { margin: 0; color: var(--ink); }
+.help dd.note { grid-column: 1 / -1; color: var(--dim); }
 .lock .who { display: block; margin: 4px 0 10px; color: var(--dim); }
 .lock .who input { font: inherit; width: 11em; margin-left: 6px; padding: 3px 8px; background: rgba(0, 0, 0, 0.5); color: #fff; border: 1px solid var(--line); text-align: center; }
 .lock .who input[type=color] { width: 2.2em; height: 1.75em; padding: 1px 2px; vertical-align: middle; cursor: pointer; }
@@ -71,14 +87,9 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 </head>
 <body>
 <canvas id="view" aria-label="The night block, live"></canvas>
-<header class="tag dev" hidden>
-  <span class="name">Gory Matter</span>
-  <span class="phase" id="phase"></span>
-  <span class="meta" id="meta">connecting</span>
-  <span class="meta" id="fps"></span>
-</header>
-<div class="hint dev" id="hint" hidden></div>
-<div class="keys dev" id="keys" hidden>WASD walk · mouse look · Shift run · Space jump · E get in</div>
+<!-- In the game only these (D-103): the frame rate and the connection, and the bunny-hop meter
+     with your speed while you go faster than your run. (.dev: the filming scripts hide them.) -->
+<div class="status dev" id="status"><span id="fps"></span><i id="conn" title="connecting"></i></div>
 <div class="speed dev" id="speed" hidden></div>
 <div class="hop dev" id="hop" hidden><canvas id="hopbar" width="360" height="26"></canvas><div id="hopread"></div></div>
 <div class="bake" id="bake" hidden>Lighting the block <span id="bakepct">0%</span></div>
@@ -94,9 +105,100 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   <div class="shop-acts"><button id="shop-build">Build it</button><button id="shop-paint">Paint the car in the repair bay</button></div>
   <div class="inv-label" id="shop-bay"></div>
 </div></div>
-<div class="lock" id="lock"><div><b>Click to play</b><label class="who">your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="over your head"><input id="colour" type="color" title="your colour: your blade, zaps, shield and name; black is the dark blade"></label><span>Esc frees the mouse · H shows the help</span><nav class="links"><a href="/lab/#/" target="_blank" rel="noopener">the wiki</a> · <a href="/lab/#/stats" target="_blank" rel="noopener">stats</a> · <a href="/lab/#/settings" target="_blank" rel="noopener">world settings</a></nav></div></div>
+<div class="lock" id="lock"><div><header class="top"><b>Click to play</b><label class="who">your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="over your head"><input id="colour" type="color" title="your colour: your blade, zaps, shield and name; black is the dark blade"></label></header><span class="newer" id="newer" hidden>A new build is up · press <b>N</b> to switch</span><section class="help" id="help"></section><footer class="foot" id="lock-foot"><nav class="links"><a href="/lab/#/" target="_blank" rel="noopener">the wiki</a> · <a href="/lab/#/stats" target="_blank" rel="noopener">stats</a> · <a href="/lab/#/settings" target="_blank" rel="noopener">world settings</a></nav></footer></div></div>
+<!-- The help (D-103), drawn on the pause screen and read by the wiki's controls page
+     (crates/lab/src/bin/wiki.rs): JSON, columns of parts, each part a title and its rows, a row
+     [keys, what they do]; a row with no keys is a note. When ignition (D-96) merges, the driving
+     part's ["E", "get out"] becomes
+       ["E", "start or stop the engine; with it off, E looking at your door (the motorbike: looking left) gets you out"],
+       ["Q", "get out, leaving it running"],
+     its shift-down row is followed by the note
+       ["", "Pull away in first; in third and up it stalls at a crawl."],
+     and the cyber truck's two gear rows become
+       ["R, left click", "up: reverse (stopped), neutral, drive"], ["C, right click", "down"]. -->
+<script type="application/json" id="help-keys">
+[
+ [
+  {"title": "On foot", "rows": [
+   ["WASD", "walk"],
+   ["Shift", "run"],
+   ["Space", "jump (beside a wall: higher, and away)"],
+   ["Space held", "hop as you land"],
+   ["", "Hopping, A or D, with W or without, the mouse turning that way, gains speed; past your run the meter and your speed show."],
+   ["mouse", "look"],
+   ["E", "get in, ride shotgun, pick up, use (the auto shop's terminal, a bay's spot)"],
+   ["I", "inventory"],
+   ["1 to 5", "a tool (6 and 7 to come)"],
+   ["Q", "the next of 1 to 3"],
+   ["Tab held", "deaths"]]},
+  {"title": "Anywhere", "rows": [
+   ["Esc", "pause; the mouse freed"],
+   ["H", "this help"],
+   ["N", "a new build, when one is up"],
+   ["Shift+1 2 3", "colour treatments"]]}
+ ],
+ [
+  {"title": "1 · Hands and guns", "rows": [
+   ["left held", "grab what you look at"],
+   ["right", "hurl it; with Shift, toss it"],
+   ["", "With a gun:"],
+   ["left", "fire"],
+   ["right held", "down the sights (slow; A D lean out)"],
+   ["R", "reload (the shotgun: pump, or shells in; the rifle: work the bolt)"],
+   ["1 again", "the next gun you carry"],
+   ["", "The rounds left are seen on the gun."]]},
+  {"title": "2 · The sword", "rows": [
+   ["left", "light it and swing: the blade follows the mouse, and circles twirl it"],
+   ["right", "throw it: face it as it comes back to catch it"],
+   ["E", "pick it up where it fell"]]}
+ ],
+ [
+  {"title": "3 · The gravity wand", "rows": [
+   ["left tapped", "a pulse that knocks over what it meets"],
+   ["left held", "grab the point you look at; what lives is electrocuted"],
+   ["", "Held at a wall, a ceiling or the floor: a line to hang from and swing."],
+   ["wheel", "reel it in, out"],
+   ["right", "while it grabs: fling, harder the longer held"],
+   ["right held", "the eraser: 5 s to charge, let go to send it; too soon it fizzles, at 10 s it goes off in your hand"],
+   ["G, middle", "put away what it holds"]]},
+  {"title": "4 · The contraption wand", "rows": [
+   ["click", "take it and all it touches"],
+   ["right", "let go"],
+   ["R", "carry frozen"],
+   ["wheel", "nearer, farther"],
+   ["G", "keep a template"]]},
+  {"title": "5 · The connector wand", "rows": [
+   ["click, click", "tie"],
+   ["right", "rope or weld"],
+   ["wheel", "reel"],
+   ["G", "cut"]]}
+ ],
+ [
+  {"title": "Driving", "rows": [
+   ["W", "gas"],
+   ["S", "brake"],
+   ["mouse", "steers (the motorbike: leans)"],
+   ["M", "A D steer, the mouse looks (M again: back)"],
+   ["Space", "hand brake"],
+   ["R, left click", "shift up, off the gas"],
+   ["C, right click", "shift down, off the gas: first, neutral, reverse (the motorbike stops at neutral)"],
+   ["", "On the gas a shift grinds into neutral. A gear down goes in at any revs: past the red line it brakes; 7 s on the red line blows the engine."],
+   ["L", "siren (the police car)"],
+   ["E", "get out"],
+   ["", "The speed, the revs and the gear are on the dash."]]},
+  {"title": "The cyber truck", "rows": [
+   ["R, left click", "drive"],
+   ["C, right click", "reverse (stopped)"],
+   ["", "Off the gas it slows itself; its battery is on the dash."]]},
+  {"title": "Riding shotgun", "rows": [
+   ["1 2 3, Q", "your tools, as on foot"],
+   ["left, right, R", "as on foot"],
+   ["mouse", "look"],
+   ["E", "get out, on your side"]]}
+ ]
+]
+</script>
 <div class="hurt" id="hurt"></div>
-<div class="newer" id="newer" hidden>A new build is up · press <b>N</b> to switch</div>
 <div id="err" class="err" role="alert" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script>
@@ -608,6 +710,8 @@ let lights = [], grid = null, cityMesh = null, cityBuilt = [], signMeshes = [], 
 let you = 0, vehicles = [];
 // the build that replaced this one, once told (D-33)
 let newerBuild = null, build = '', restarting = false;
+// the connection as the dot shows it (D-103): closed, the last snapshot's time, and its title
+let wsClosed = false, lastSnap = 0, connWhy = 'connecting';
 // each sheet of metal's newest points as sent (D-32), and a count to tell new ones by
 const sheetPts = new Map();
 let sheetSeq = 0;
@@ -1254,6 +1358,7 @@ function lightAt(x, y, z, out) {
 
 // ---------------------------------------------------------------- snapshots
 function onSnapshot(buf) {
+  lastSnap = performance.now();
   const dv = new DataView(buf);
   let o = 0;
   const tick = dv.getUint32(o, true); o += 4;
@@ -1485,6 +1590,9 @@ const SOUNDS = {
   // the connector: a rope pulled taut creaks, a weld zaps; a rope that snaps twangs
   linked: (out, t, e) => { if (e.weld) { noise(out, t, 0.15, 'highpass', 3000, 1, 0.3); tone(out, t, 0.2, 'square', 900, 300, 0.06); } else { noise(out, t, 0.25, 'bandpass', 500, 6, 0.3, 300); tone(out, t, 0.25, 'triangle', 180, 120, 0.15); } },
   unlinked: (out, t) => { noise(out, t, 0.08, 'highpass', 2000, 2, 0.3); },
+  // the connector switched to ropes or welds: a link of that kind, at half its loudness (it was
+  // only written on the screen, D-103)
+  'connect-mode': (out, t, e) => { const g = ac.createGain(); g.gain.value = 0.5; g.connect(out); SOUNDS.linked(g, t, e); },
   snap: (out, t) => { noise(out, t, 0.05, 'highpass', 2000, 1, 0.6); tone(out, t, 0.6, 'sawtooth', 320, 70, 0.25); },
   'connect-start': (out, t) => tone(out, t, 0.08, 'sine', 1400, 1800, 0.08),
   // the gravity wand's line taking hold (D-50): a thunk and a short zap
@@ -2342,18 +2450,16 @@ function onEvent(e) {
   if (e.k === 'swish' && e.by === you) return; // yours was heard as you moved
   if (e.k === 'links') links = e.links;
   if (e.k === 'grapple') burst(sparks, e.at, 18, 2.5, null, 1, [0.55, 0.9, 1], 0.3, 4, { size: 0.03 });
-  if (e.k === 'selection' && e.by === you) { if (e.carried !== carrying) flash(e.carried ? 'carrying it' : 'set down'); carrying = e.carried; selected = new Set(e.ids); }
+  if (e.k === 'selection' && e.by === you) { carrying = e.carried; selected = new Set(e.ids); }
   if (e.k === 'connect-start' && e.by === you) firstEnd = e.end;
   if ((e.k === 'linked' || e.k === 'unlinked') && e.by === you) firstEnd = null;
-  if (e.k === 'connect-mode' && e.by === you) flash(e.weld ? 'the connector welds' : 'the connector ropes');
-  if (e.k === 'inv' && e.by === you) { invItems = e.items; if (invOpen) renderInventory(); flash(`${e.items.length} in the inventory`); }
-  if (e.k === 'blown' && e.by === you) flash(e.fuse ? 'the engine blew: over-revved' : 'the engine blew: too long on the red line');
+  if (e.k === 'inv' && e.by === you) { invItems = e.items; if (invOpen) renderInventory(); }
   if (e.k === 'shift' && e.by === you) shiftDip = performance.now() + 90; // (the gear shows on the dash, D-81)
   // your own missed gear (D-93): the engine heard under the grind for a moment, the car's jolt
   if (e.k === 'grind' && e.by === you) { grindDip = performance.now() + 450; shake = Math.max(shake, 0.12); }
   if (e.k === 'gun' && e.by === you) {
     carried = e.carried || []; haveGun = !!e.kind;
-    if (e.kind) { gunMag = e.mag; gunSpare = e.spare; gunReady = e.ready !== false; gunCap = e.cap || gunCap; reloadUntil = 0; pumpAt = -1e9; loadAt = -1e9; reloadPending = false; pumpFeeds = false; loadMag = -1; slot = 1; firstEnd = null; flash(`1 · the ${e.kind}` + (carried.length > 1 ? ' (1 again: the next gun)' : '')); }
+    if (e.kind) { gunMag = e.mag; gunSpare = e.spare; gunReady = e.ready !== false; gunCap = e.cap || gunCap; reloadUntil = 0; pumpAt = -1e9; loadAt = -1e9; reloadPending = false; pumpFeeds = false; loadMag = -1; slot = 1; firstEnd = null; }
   }
   if (['shot', 'reloaded', 'pumped', 'loaded'].includes(e.k) && e.by === you) { gunMag = e.mag; gunSpare = e.spare; gunReady = e.ready !== false; gunCap = e.cap || gunCap; if (e.k === 'reloaded') reloadPending = false; if (e.k === 'pumped') pumpFeeds = false; }
   if (e.k === 'shot') { tracer(e.at, e.to); if (e.tos) for (const q of e.tos.slice(1)) tracer(e.at, q, 0.35); }
@@ -2370,14 +2476,14 @@ function onEvent(e) {
   if (e.k === 'ring') burst(sparks, e.at, 8, 2.5, null, 1, SPARK, 0.2, 6, { size: 0.025 });
   if (e.k === 'plate_down') burst(gore, e.at, 14, 1.2, [0, 0.4, 0], 1, DUST, 0.9, 2, { size: 0.07, drag: 1.5 });
   // the auto shop and the drive-through (D-36)
-  const inIt = (veh) => { const q = playersAt().find((p) => p.id === you); return !!q && q.mode === 1 && q.veh === veh; };
-  if (e.k === 'repair' && inIt(e.veh)) flash(`fixing it… ${Math.round((e.done || 0) * 100)}%`);
-  if (e.k === 'repaired') { burst(sparks, e.at, 40, 3.5, [0, 1.5, 0], 1, SPARK, 0.5, 6, { size: 0.03 }); soundReload(); if (inIt(e.veh)) { flash('good as new'); flashUntil = performance.now() + 2500; } }
+  // (the bay at work: a few sparks off the car each time, for anyone to see, where "fixing it… %"
+  // was written for its driver; then the shower and the sound when it is done, D-103)
+  if (e.k === 'repair') burst(sparks, e.at, 6, 2.5, [0, 1.2, 0], 1.2, SPARK, 0.35, 6, { size: 0.025 });
+  if (e.k === 'repaired') { burst(sparks, e.at, 40, 3.5, [0, 1.5, 0], 1, SPARK, 0.5, 6, { size: 0.03 }); soundReload(); }
   if (e.k === 'say') say(e.text, e.at);
   // started again in the hospital's lobby (D-80): facing its doors
   if (e.k === 'reborn' && e.by === you) { yaw = e.yaw; pitch = 0; }
   if (e.k === 'charge') onCharge(e);
-  if (e.k === 'burger' && e.by === you) { flash('a cheeseburger! it is in your things (I)'); flashUntil = performance.now() + 3500; }
   if (e.k === 'shot' && e.by === you) return; // heard at the click
   if (e.k === 'reload' && e.by === you) { reloadFor = (GUNS[GUN_BY_NAME[e.kind]] || GUNS[3]).reload; reloadUntil = performance.now() + reloadFor; reloadPending = true; }
   if ((e.k === 'dry' || e.k === 'reload') && e.by === you) { if (e.k === 'reload') soundReload(); return; }
@@ -2601,8 +2707,6 @@ const DASH = {
 };
 DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep;
 const BARS_AXIS = new T.Vector3(0, Math.cos(0.44), -Math.sin(0.44));
-// how near a passenger seat must be for E to seat you in it (the server's `SHOTGUN_REACH`, D-82)
-const SHOTGUN_REACH = 2.5;
 // the dials: a value's angle from straight up, clockwise as you look at it
 const DIAL_A = 2.2;
 const dialAngle = (v, top) => -DIAL_A + 2 * DIAL_A * clamp(v, 0, top) / top;
@@ -2987,14 +3091,18 @@ function connect() {
       for (const o of m.objs) addObj(o);
       build = m.build || '';
       shopAt = m.city.shop || null; dinerAt = m.city.diner || null; lotAt = m.city.lot || null;
-      $('meta').textContent = `seed ${m.city.seed}` + (build ? ` · build ${build}` : '');
+      // (the seed and the build, once over the screen, are the dot's title, D-103)
+      connWhy = `connected · seed ${m.city.seed}` + (build ? ` · build ${build}` : '');
     } else if (m.t === 'newer') {
       // a newer build is up (blue-green, D-33): N (or a click on the notice) switches to it
+      // (said on the pause screen and in the dot's title; nothing over the game, D-103)
       newerBuild = m.build; $('newer').hidden = false;
     } else if (m.t === 'shop') {
       openShop(m);
     } else if (m.t === 'said') {
-      flash(m.text); flashUntil = performance.now() + 3500;
+      // the terminal or the car lot answering you (an order it cannot fill, a car ready): said in
+      // a bubble over where you asked, as the drive-through's man speaks, not over the screen (D-103)
+      sayHere(m.text);
     } else if (m.t === 'names') {
       names = new Map(Object.entries(m.names || {}).map(([k, v]) => [Number(k), String(v)]));
       colours = new Map(Object.entries(m.colours || {}).map(([k, v]) => [Number(k), String(v)]));
@@ -3014,8 +3122,6 @@ function connect() {
     } else if (m.t === 'restart') {
       // the world restarts (D-76): told, then back once the server answers again
       restarting = true;
-      $('meta').textContent = 'the world is restarting: back in a moment';
-      flash('The world is restarting: back in a moment'); flashUntil = performance.now() + 6000;
     } else if (m.t === 'hurt') {
       // injured (D-84): red at the edges until healed at the hospital or dead, `for` s at most
       shotHurt = { v: Number(m.v) || 0, until: performance.now() + (Number(m.for) || 0) * 1000 };
@@ -3031,7 +3137,7 @@ function connect() {
   };
   ws.onopen = () => sendName();
   ws.onclose = () => {
-    $('meta').textContent = restarting ? 'the world is restarting: back in a moment' : 'disconnected: reload to rejoin';
+    wsClosed = true;
     // (a restart: back as soon as the server answers again)
     if (restarting) {
       const again = () => fetch('/hub', { cache: 'no-store' }).then((r) => (r.ok ? location.reload() : setTimeout(again, 2000))).catch(() => setTimeout(again, 2000));
@@ -3109,18 +3215,15 @@ function updateNameTags() {
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
-// No HUD in the game (D-19): the overlay is for testing, shown with H.
-// (on by default now, the owner 2026-11-01: the help and the readouts showing; H hides them)
-let devOn = true;
-for (const el of document.querySelectorAll('.dev')) el.hidden = !devOn;
+// No HUD in the game (D-19). The help is on the pause screen, where H takes you (D-103: "lets move
+// the help to the esc/pause page, and remove nearly all hud elements from in game (except for the
+// fps, and whether the server is connected or not)"); no words come up over the game.
 // Mouse steering (the owner, 2026-11-01, to try): driving, the mouse turns a wheel that
 // stays where the mouse puts it (D-22: it does not come back by itself); A and D still steer
 // over it; M goes back to keys steering and the mouse looking about.
 let mouseSteer = true, steerX = 0;
 // (half as quick as it was: the owner, 2026-11-01, "too much")
 const STEER_PER_PX = 0.0018;
-let flashUntil = 0;
-function flash(text) { const h = $('hint'); h.textContent = text; flashUntil = performance.now() + 1500; }
 let rideYaw = null, yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
 // The tool in hand by number key (D-22): 1 hands (the pistol once you have it), 2 the wand's
 // sword, 3 its gravity beam, 4 to 7 the wand's powers to come. Q steps through 1 to 3.
@@ -3152,8 +3255,6 @@ function renderInventory() {
 // the pad, or paint the car standing in the repair bay. Driving into the bay and stopping
 // fixes the car by itself.
 const SHOP_PAINTS = ['#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#e8e8e8', '#7a7f87', '#202020'];
-// (as the server's SPOT_REACH)
-const SPOT_REACH = 1.8;
 let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null, lotAt = null;
 function openShop(m) {
   shopOpen = true; $('shop').hidden = false;
@@ -3200,6 +3301,21 @@ function say(text, at) {
   for (const b of bubbles.splice(0)) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); }
   bubbles.push({ sp, until: performance.now() + 4000 });
 }
+// what the terminal or the car lot says to you (D-103): over the terminal or the bay you asked at,
+// whichever is within reach, else a little ahead of your eyes
+function sayHere(text) {
+  const me = playersAt().find((q) => q.id === you);
+  let at = null, best = 4;
+  const near = (p, over) => {
+    if (!me) return;
+    const d = Math.hypot(p[0] - me.feet[0], p[2] - me.feet[2]);
+    if (d < best) { best = d; at = over; }
+  };
+  if (shopAt) near(shopAt.kiosk, [shopAt.kiosk[0], shopAt.kiosk[1] + 0.6, shopAt.kiosk[2]]);
+  if (lotAt) for (const b of lotAt.bays) near(b.spot, [b.at[0], b.at[1] + 2.0, b.at[2]]);
+  if (!at) { camera.getWorldDirection(tmpV); at = camera.position.clone().addScaledVector(tmpV, 2.5).toArray(); }
+  say(text, at);
+}
 function updateBubbles() {
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i];
@@ -3210,8 +3326,9 @@ function updateBubbles() {
   }
 }
 let slot = 1, reloads = 0, aiming = false, haveGun = false, gunMag = 0, gunSpare = 0;
-const SLOTS = ['', 'hands', 'the sword', 'the gravity wand (hold left: take it, or at a wall, a ceiling or the floor below you a line; wheel: farther, nearer; right: fling; G: put away)', 'the contraption wand (click: take it and all it touches; right: let go; R: carry frozen; wheel: nearer, farther; G: keep a template)', 'the connector wand (click, click: tie; right: rope or weld; wheel: reel; G: cut)', 'dark magic (to come)', 'world editing (to come)'];
-function pick(n) { slot = n; firstEnd = null; flash(`${n} · ${n === 1 && haveGun ? 'the ' + (GUNS[GUN_BY_NAME[carried[0]]] ? carried[0] : 'pistol') : SLOTS[n]}`); }
+// (what each number is, and its buttons, is in the help on the pause screen, D-103; the tool in
+// your hand shows which you picked)
+function pick(n) { slot = n; firstEnd = null; }
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.repeat) return;
@@ -3231,8 +3348,9 @@ addEventListener('keydown', (e) => {
   // (1 with a gun already in hand: the next gun you carry, D-66)
   if (digit && !e.shiftKey) { if (digit[1] === '1' && slot === 1 && carried.length > 1 && GUNS[myTool]) swaps++; else pick(Number(digit[1])); }
   if (e.code === 'KeyL') sirens++; // a police car's siren, while you drive it (D-29)
-  if (e.code === 'KeyM') { mouseSteer = !mouseSteer; steerX = 0; lookYaw = 0; lookPitch = 0; flash(mouseSteer ? 'mouse steers' : 'keys steer, the mouse looks'); }
-  if (e.code === 'KeyH') { devOn = !devOn; for (const el of document.querySelectorAll('.dev')) el.hidden = !devOn; }
+  if (e.code === 'KeyM') { mouseSteer = !mouseSteer; steerX = 0; lookYaw = 0; lookPitch = 0; }
+  // H: the help, on the pause screen (D-103); the mouse is freed as Esc frees it
+  if (e.code === 'KeyH' && document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
   // the colour treatments (a test of looks, D-15), now with Shift: the numbers pick tools
   if (e.shiftKey && e.code === 'Digit1') setColorMode(0);
   if (e.shiftKey && e.code === 'Digit2') setColorMode(1);
@@ -3242,6 +3360,27 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 const lockEl = $('lock');
+// the help on the pause screen (D-103), from the JSON beside it: a column of parts, each a title
+// over its keys and what they do (a row with no keys a note across both)
+(() => {
+  const box = $('help');
+  let cols = [];
+  try { cols = JSON.parse($('help-keys').textContent); } catch (err) { box.textContent = 'the help did not load'; return; }
+  const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
+  for (const parts of cols) {
+    const col = document.createElement('section');
+    for (const part of parts) {
+      col.appendChild(el('h3', part.title));
+      const dl = document.createElement('dl');
+      for (const [k, v] of part.rows) {
+        if (k) dl.appendChild(el('dt', k));
+        dl.appendChild(el('dd', v, k ? '' : 'note'));
+      }
+      col.appendChild(dl);
+    }
+    box.appendChild(col);
+  }
+})();
 // (the wiki's, stats' and settings' links open in a tab of their own, not the game's mouse)
 for (const a of lockEl.querySelectorAll('.links a')) a.addEventListener('click', (e) => e.stopPropagation());
 lockEl.addEventListener('click', () => { canvas.requestPointerLock && canvas.requestPointerLock(); startAudio(); });
@@ -3489,7 +3628,8 @@ function batSend(attr, r, size) {
 }
 // (3) the picture's resolution: a share of the device's pixels (at most two a point, as before)
 const GFX_KEY = 'gm-gfx', AUTO_STEPS = [1, 0.85, 0.7, 0.6, 0.5];
-let gfx = { scale: '1', fps: false };
+// (the frame rate shown unless hidden here, D-103: `fps`, off by default, was D-67's readout)
+let gfx = { scale: '1', fpsOff: false };
 try { Object.assign(gfx, JSON.parse(localStorage.getItem(GFX_KEY) || '{}')); } catch (e) { /* none kept */ }
 let autoI = 0;
 const renderShare = () => (gfx.scale === 'auto' ? AUTO_STEPS[autoI] : clamp(Number(gfx.scale) || 1, 0.25, 1));
@@ -3524,11 +3664,26 @@ function autoScale(dt) {
     autoI--; resize(); auto.high = 0; auto.upAt = auto.t;
   } else if (auto.high >= 60) auto.upWait = 8;
 }
-// the readout, top right, when chosen on the pause screen
-const fpsEl = document.createElement('div');
-fpsEl.style.cssText = 'position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:max(12px,env(safe-area-inset-right,0px));color:var(--dim);font-size:17px;text-shadow:0 0 6px #000;pointer-events:none;font-variant-numeric:tabular-nums';
-document.body.appendChild(fpsEl);
+// the frame rate, top right beside the connection's dot (D-103), with the share of the resolution
+// drawn when it is less (D-67); hidden from the pause screen
+const fpsEl = $('fps'), connEl = $('conn'), connWord = document.createElement('span');
+connWord.style.color = '#ff6a6a'; connWord.hidden = true; $('status').appendChild(connWord);
 const fpsRead = { acc: 0, n: 0 };
+// the connection (D-103): green while snapshots come, amber while connecting, restarting or with
+// none for 2 s, red and the word once it is gone; the dot's title says which, the seed and the build
+function showConn() {
+  const now = performance.now();
+  let cls = '', why, word = '';
+  if (restarting) { why = 'the world is restarting: back in a moment'; word = 'restarting'; }
+  else if (wsClosed) { cls = 'down'; why = 'disconnected: reload to rejoin'; word = 'disconnected'; }
+  else if (!lastSnap) why = 'connecting';
+  else if (now - lastSnap > 2000) why = `no word from the server for ${Math.round((now - lastSnap) / 1000)} s`;
+  else { cls = 'live'; why = connWhy; }
+  if (newerBuild) why += ' · a new build is up: N switches';
+  if (connEl.className !== cls) connEl.className = cls;
+  if (connEl.title !== why) connEl.title = why;
+  if (connWord.textContent !== word) { connWord.textContent = word; connWord.hidden = !word; }
+}
 // the hands' and the wand's rays test only the things that could be within their reach (by
 // each thing's size, worked out as it was batched; one never batched is always tested)
 let reachNear = null;
@@ -3542,9 +3697,10 @@ function perfFrame(dt) {
   autoScale(dt);
   fpsRead.acc += dt; fpsRead.n++;
   if (fpsRead.acc >= 0.5) {
-    fpsEl.hidden = !gfx.fps;
-    if (gfx.fps) fpsEl.textContent = `${Math.round(fpsRead.n / fpsRead.acc)} fps${renderShare() < 1 ? ` · ${Math.round(renderShare() * 100)}%` : ''}`;
+    fpsEl.hidden = !!gfx.fpsOff;
+    if (!gfx.fpsOff) fpsEl.textContent = `${Math.round(fpsRead.n / fpsRead.acc)} fps${renderShare() < 1 ? ` · ${Math.round(renderShare() * 100)}%` : ''}`;
     fpsRead.acc = 0; fpsRead.n = 0;
+    showConn();
   }
 }
 // the choices, on the pause screen under your name
@@ -3559,20 +3715,20 @@ function perfFrame(dt) {
   box.innerHTML = 'resolution ' + opts.map(([v, t]) => `<button data-s="${v}">${t}</button>`).join('') + '<i>frame rate</i> <button data-f="1">shown</button>';
   const mark = () => {
     for (const b of box.querySelectorAll('[data-s]')) b.classList.toggle('on', b.dataset.s === gfx.scale);
-    box.querySelector('[data-f]').classList.toggle('on', !!gfx.fps);
+    box.querySelector('[data-f]').classList.toggle('on', !gfx.fpsOff);
   };
   box.addEventListener('click', (e) => {
     e.stopPropagation();
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.s) { gfx.scale = b.dataset.s; autoI = 0; auto.trial = null; auto.hold = 0; auto.upWait = 8; auto.failWait = 30; resize(); }
-    if (b.dataset.f) gfx.fps = !gfx.fps;
+    if (b.dataset.f) gfx.fpsOff = !gfx.fpsOff;
     try { localStorage.setItem(GFX_KEY, JSON.stringify(gfx)); } catch (err) { /* not kept */ }
     mark();
-    fpsEl.hidden = !gfx.fps;
+    fpsEl.hidden = !!gfx.fpsOff;
   });
   mark();
-  lockEl.firstElementChild.appendChild(box);
-  fpsEl.hidden = !gfx.fps;
+  $('lock-foot').appendChild(box);
+  fpsEl.hidden = !!gfx.fpsOff;
 })();
 
 // ---------------------------------------------------------------- feedback, and "something weird" (D-76)
@@ -3621,7 +3777,7 @@ let reported = () => {};
     say(m.said || (m.ok ? 'done' : 'not done'));
     if (m.what === 'weird' && m.ok && m.id != null) { weirdId = m.id; open('note', 'what happened? (not needed)'); }
   };
-  lockEl.firstElementChild.appendChild(box);
+  $('lock-foot').appendChild(box);
 })();
 
 // ---------------------------------------------------------------- deaths (D-72)
@@ -3666,7 +3822,9 @@ const tabBoard = document.createElement('div');
     + '.board-tab{position:fixed;left:50%;top:16%;transform:translateX(-50%);margin:0;padding:10px 14px;background:rgba(9,8,15,.92);border:1px solid var(--line);pointer-events:none;z-index:6;max-height:64vh;overflow:hidden;max-width:calc(100vw - 32px)}';
   document.head.appendChild(st);
   const pause = document.createElement('div'); pause.className = 'board'; pause.id = 'board';
-  lockEl.firstElementChild.appendChild(pause);
+  // (on the pause screen under the help's first column, D-103)
+  const col = $('help').firstElementChild;
+  if (col) { const h = document.createElement('h3'); h.textContent = 'Deaths'; col.append(h, pause); } else lockEl.firstElementChild.appendChild(pause);
   tabBoard.className = 'board board-tab'; tabBoard.id = 'board-tab'; tabBoard.hidden = true;
   document.body.appendChild(tabBoard);
   boards.push(pause, tabBoard);
@@ -3707,7 +3865,6 @@ function updateMoon() {
   moonSprite.material.color.copy(moon.color).lerp(new T.Color(1, 1, 1), 0.5);
   stars.position.copy(camera.position);
   stars.material.opacity = 0.06 + 0.2 * (1 - up);
-  $('phase').textContent = moonT < 0.06 ? 'Moonrise' : moonT < UP_SHARE - 0.08 ? 'Moon up' : moonT < UP_SHARE ? 'Moonset' : 'Dark';
 }
 // headlights: a fixed set of spots, so the shaders never change; those not in use are off
 // The props' moving lights (D-29): a few fire lights for barrels moved from where they
@@ -4532,16 +4689,16 @@ function wandEvent(e) {
   if (e.k === 'sword_throw' && mine) swordAway = true;
   if ((e.k === 'sword_catch' || e.k === 'sword_take') && mine) swordAway = false;
   if (e.k === 'sword_douse' || e.k === 'sword_drop') { const o = objs.get(e.obj); if (o && o.fxBlade) for (const m of o.fxBlade) m.visible = false; if (e.k === 'sword_drop') burst(sparks, e.at, 20, 3, null, 1, SPARK, 0.4, 6, { size: 0.03 }); }
-  if (e.k === 'sword_catch' && mine) flash('caught');
   if (e.k === 'pulse_hit') { burst(sparks, e.at, 26, 4, null, 1, [0.7, 0.92, 1], 0.3, 2, { size: 0.03 }); ring(e.at, 0.1, 1.2, 220, 0x8fdcff, 0.5); flare(e.at, 0x8fdcff); }
-  if (e.k === 'shock') { for (const id of e.objs || []) shocked.set(id, { t: now, end: null }); if (e.who === you) { shake = Math.max(shake, 0.25); flash('electrocuted'); } }
+  if (e.k === 'shock') { for (const id of e.objs || []) shocked.set(id, { t: now, end: null }); if (e.who === you) shake = Math.max(shake, 0.25); }
   if (e.k === 'shock_off') for (const id of e.objs || []) { const g = bones.get(id); if (g) g.visible = false; shocked.delete(id); }
   if (e.k === 'smoke') { burst(gore, e.at, 6, 0.7, [0, 1, 0], 0.7, [0.46, 0.46, 0.5], 1.6, -0.7, { size: 0.16, drag: 1.3 }); burst(sparks, e.at, 6, 2.5, null, 1, [0.75, 0.92, 1], 0.2, 2, { size: 0.025 }); }
   if (e.k === 'fried') { for (const id of e.objs || []) shocked.set(id, { t: now, end: now + 450 }); burst(sparks, e.at, 44, 4.5, null, 1, [0.8, 0.95, 1], 0.4, 3, { size: 0.035 }); burst(gore, e.at, 26, 1, [0, 1, 0], 0.8, [0.4, 0.4, 0.44], 2.4, -0.6, { size: 0.22, drag: 1.2 }); flare(e.at, 0xbfe8ff); }
-  if (e.k === 'fizzle') { const at = mine && wand.visible ? tipW.toArray() : e.at; burst(sparks, at, 18, 1.6, null, 1, [0.75, 0.55, 1], 0.35, 4, { size: 0.02 }); burst(gore, at, 5, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.9, -0.5, { size: 0.08, drag: 1.5 }); if (mine) flash('it fizzled'); }
-  if (e.k === 'erase_ready' && mine) flash('ready: let go');
+  if (e.k === 'fizzle') { const at = mine && wand.visible ? tipW.toArray() : e.at; burst(sparks, at, 18, 1.6, null, 1, [0.75, 0.55, 1], 0.35, 4, { size: 0.02 }); burst(gore, at, 5, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.9, -0.5, { size: 0.08, drag: 1.5 }); }
+  // the eraser ready: a ring off the tip with its chime, where "ready: let go" was written (D-103)
+  if (e.k === 'erase_ready') ring(mine && wand.visible ? tipW.toArray() : e.at, 0.05, 0.35, 300, 0xd7c2ff, 0.6);
   if (e.k === 'erase_ball') ring(mine && wand.visible ? tipW.toArray() : e.at, 0.05, 0.6, 250, 0xb07cff, 0.7);
-  if (e.k === 'erased') { burst(sparks, e.at, 30, 2.5, null, 1, [0.85, 0.7, 1], 0.5, -0.5, { size: 0.04 }); ring(e.at, 1.4, 0.05, 260, 0xc9a6ff, 0.55); if (e.who === you) flash('erased'); }
+  if (e.k === 'erased') { burst(sparks, e.at, 30, 2.5, null, 1, [0.85, 0.7, 1], 0.5, -0.5, { size: 0.04 }); ring(e.at, 1.4, 0.05, 260, 0xc9a6ff, 0.55); }
   if (e.k === 'erase_blast') { ring(e.at, 0.3, e.r || 3, 650, 0xd7c2ff, 0.55); ring(e.at, 0.2, (e.r || 3) * 0.6, 400, 0xffffff, 0.6); flare(e.at, 0xc9a6ff); const d = camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2])); if (d < 20) shake = Math.max(shake, 0.4 * (1 - d / 20)); }
   if (e.k === 'car_back') ring(e.at, 0.2, 3, 500, 0xb07cff, 0.35);
 }
@@ -4754,10 +4911,11 @@ let frameN = 0;
 // multiple of your running pace, and the gain. The server's rule: Quake's air acceleration.
 const HOP_ACCEL = 1.0, HOP_RUN = 8.0, HOP_WALK = 4.5, HOP_TOP = 24.0, HOP_SPAN = 120 * Math.PI / 180;
 let hopVel = null, hopBest = 0;
+// Shown, with your speed, only from your running pace (D-30); the speed only with it, and how to
+// hop is in the help on the pause screen (D-103).
 function hopTrainer(me, dt) {
-  const el = $('hop');
-  if (!devOn || Number.isNaN(me.feet[0])) { el.hidden = true; return; }
-  el.hidden = false;
+  const el = $('hop'), sp = $('speed');
+  if (Number.isNaN(me.feet[0])) { el.hidden = true; sp.hidden = true; return; }
   // your velocity across the ground from the server's own snapshots, about 0.1 s apart (the
   // drawn position between them is smoothed, and frame to frame it lied)
   const n = snaps.length;
@@ -4794,9 +4952,9 @@ function hopTrainer(me, dt) {
     const add = pace - speed * Math.cos(th);
     if (add > 0) { const st = Math.min(step, add); gain = Math.sqrt(speed * speed + st * st + 2 * speed * st * Math.cos(th)) - speed; }
   }
-  // (the bar only once you are going at your running pace or faster, D-30; the number always)
-  const sp0 = $('speed'); sp0.hidden = !devOn; sp0.innerHTML = `${speed.toFixed(1)} <small>m/s</small>`;
-  if (speed < HOP_RUN) { el.hidden = true; return; }
+  // (the bar and the speed only once you are going at your running pace or faster, D-30, D-103)
+  if (speed < HOP_RUN) { el.hidden = true; sp.hidden = true; return; }
+  el.hidden = false; sp.hidden = false;
   const cv = $('hopbar'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
   const x = (a) => W / 2 + (Math.max(-HOP_SPAN, Math.min(HOP_SPAN, a)) / HOP_SPAN) * (W / 2);
   g.clearRect(0, 0, W, H);
@@ -4809,8 +4967,8 @@ function hopTrainer(me, dt) {
   if (pushing) { g.fillStyle = gain > 1e-4 ? '#5cff7a' : '#ffb050'; g.fillRect(x(th) - 3, 0, 6, H); }
   hopBest = Math.max(hopBest * Math.exp(-dt / 6), speed);
   const deg = (a) => Math.round(a * 180 / Math.PI);
-  $('hopread').innerHTML = `${speed.toFixed(1)} m/s · ${(speed / HOP_RUN).toFixed(2)}× · push ${deg(Math.abs(th))}° · gains past ${deg(paysFrom)}° · best ${deg(best)}° · ${gain > 0 ? '+' : ''}${(gain * 60).toFixed(1)} m/s²<br><small>hold Space; A or D, with W or without, the mouse turning that way</small>`;
-  const sp = $('speed'); sp.hidden = !devOn; sp.innerHTML = `${speed.toFixed(1)} <small>m/s</small>`;
+  $('hopread').innerHTML = `${speed.toFixed(1)} m/s · ${(speed / HOP_RUN).toFixed(2)}× · push ${deg(Math.abs(th))}° · gains past ${deg(paysFrom)}° · best ${deg(best)}° · ${gain > 0 ? '+' : ''}${(gain * 60).toFixed(1)} m/s²`;
+  sp.innerHTML = `${speed.toFixed(1)} <small>m/s</small>`;
 }
 let ghosts = new Set();
 function ghost(id, on) {
@@ -5134,12 +5292,11 @@ function render(dt) {
   } else showErase(eraseGlow(you), tipW, 0, fxNow);
   drawWandFx(me, fxNow);
   // your eyes
-  const hint = $('hint'), keysEl = $('keys'), speedEl = $('speed');
   if (me) {
     if (me.mode !== meMode) {
       steerX = 0;
       if (me.mode === 0 && meMode === 3) swordAway = false; // (started again with your sword, D-95)
-      if (me.mode === 3) { const had = haveGun; haveGun = false; carried = []; gunMag = 0; gunSpare = 0; aiming = false; if (slot === 1 && had) flash('your guns fell where you died'); }
+      if (me.mode === 3) { const had = haveGun; haveGun = false; carried = []; gunMag = 0; gunSpare = 0; aiming = false; }
       if (me.mode === 1) { lookYaw = 0; lookPitch = 0; }
       if (me.mode === 4) rideYaw = null;
       if (meMode === 1 || meMode === 2) { tmpE.setFromQuaternion(camera.quaternion, 'YXZ'); yaw = tmpE.y; pitch = clamp(tmpE.x, -1.2, 1.2); }
@@ -5188,52 +5345,10 @@ function render(dt) {
       const k = 0.015 + me.grabbed * 0.03;
       camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k;
     }
-    // what E would do
-    let text = '';
-    if (me.mode === 0) {
-      let best = null;
-      vehicles.forEach((v, i) => {
-        if (v.chassis == null || ps.some((p) => p.mode === 1 && p.veh === i) || !poseAt(v.chassis, tmpP, tmpQ)) return;
-        const d = Math.hypot(tmpP.x - me.feet[0], tmpP.y - me.feet[1] - 0.9, tmpP.z - me.feet[2]);
-        if (d < 4.0 && (!best || d < best.d)) best = { d, v };
-      });
-      // (or its passenger seat, D-82: a car someone else drives, nobody beside them, its seat
-      // within reach and nearer than a car you could drive; the seat taken as the driver's
-      // mirrored, a little under your eyes there; it comes before a bay's spot beside it, as E does)
-      let ride = null;
-      vehicles.forEach((v, i) => {
-        const d0 = DASH[v.model];
-        if (v.chassis == null || v.model === 'motorbike' || !d0 || !ps.some((p) => p.mode === 1 && p.veh === i && p.id !== you) || ps.some((p) => p.mode === 4 && p.veh === i) || !poseAt(v.chassis, tmpP, tmpQ)) return;
-        offV.set(-d0.eye[0], d0.eye[1] - 0.7, d0.eye[2]).applyQuaternion(tmpQ).add(tmpP);
-        const d = Math.hypot(offV.x - me.feet[0], offV.y - me.feet[1] - 0.9, offV.z - me.feet[2]);
-        if (d < SHOTGUN_REACH && (!ride || d < ride.d) && (!best || d < best.d)) ride = { d, v };
-      });
-      if (best) text = `E · get ${best.v.model === 'motorbike' ? 'on the motorbike' : 'in the ' + (best.v.model === 'sedan' ? 'car' : best.v.model === 'police' ? 'police car' : best.v.model === 'jeep2' ? 'new jeep' : best.v.model === 'jeep3' ? 'v3 jeep (beams)' : best.v.model === 'jeep4' ? 'v4 jeep (beams)' : best.v.model === 'dually' ? 'dually' : best.v.model === 'cyber' ? 'cyber truck' : 'jeep')}`;
-      if (shopAt && Math.hypot(shopAt.kiosk[0] - me.feet[0], shopAt.kiosk[2] - me.feet[2]) < 2.2) text = "E · the auto shop's terminal";
-      // the car lot's painted spots: E brings a fresh one into the bay
-      if (lotAt) for (const b of lotAt.bays) if (Math.hypot(b.spot[0] - me.feet[0], b.spot[2] - me.feet[2]) < SPOT_REACH) text = `E · a fresh ${b.name} in this bay`;
-      if (ride) text = 'E · ride shotgun';
-      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E get in, pick up, use · I inventory · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire (the gravity wand: a tap knocks over, held it grabs the point you look at, and electrocutes what lives; the wheel reels it) · right: hurl / down the sights (slow; A D lean out) / the sword: throw it (face it to catch it; E where it falls) / the gravity wand: hold 5 s to charge the eraser, let go to send it (too soon it fizzles; 10 s and it goes off in your hand); while the grab holds, a click flings · G put away (wand) · R reload (the shotgun: pump, or shells in; the rifle: work the bolt) · Shift+1 2 3 colour';
-      hopTrainer(me, dt);
-    } else if (me.mode === 1) {
-      $('hop').hidden = true;
-      const bike = (vehicles[me.veh] || {}).model === 'motorbike';
-      // (an electric motor, D-52: no gears; the paddles pick drive or reverse)
-      const ev = (vehicles[me.veh] || {}).model === 'cyber';
-      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + (ev ? ' · left click or R drive, right click or C reverse (stopped) · off the gas it slows itself' : ` · off the gas, left click or R shift up, right click or C down (on the gas the gears grind and it drops into neutral), at any revs: past the red line it brakes; 7 s on the red line blows it (from first: neutral${bike ? '' : ', then reverse'})`) + ' · E get out';
-      keysEl.textContent = `W gas · S brake · ${bike ? steering.replace('steer', 'lean') : steering}${bike ? '' : ' · Space hand brake'}${(vehicles[me.veh] || {}).model === 'police' ? ' · L siren' : ''}`;
-      // (the gear and the speed are on the dash, D-81: no hint, no readout)
-      speedEl.hidden = true;
-    } else if (me.mode === 4) {
-      // riding shotgun (D-82): your tools, from the seat; E out on your side
-      $('hop').hidden = true;
-      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · Q next · left: grab / blade / fire (the gravity wand: tap knocks over, held grabs) · right: hurl / down the sights / the sword: throw it / the gravity wand: hold 5 s, the eraser · R reload · the mouse looks · E get out (your side)';
-      speedEl.hidden = true;
-    } else {
-      text = 'Thrown!';
-      speedEl.hidden = true;
-    }
-    if (performance.now() > flashUntil) hint.textContent = text;
+    // on foot, the bunny-hop meter and your speed past your run (D-29, D-103); else neither. No
+    // words over the game: what E would do, the help line and "Thrown!" went with D-103.
+    if (me.mode === 0) hopTrainer(me, dt);
+    else { $('hop').hidden = true; $('speed').hidden = true; }
   }
   updateBattery(me);
   // a camera placed by a test, for pictures of things up close
@@ -5286,7 +5401,7 @@ function resize() {
   for (const p of [sparks, gore]) p.m.material.uniforms.uScale.value = scaleK;
 }
 addEventListener('resize', resize);
-let last = performance.now(), fpsAcc = 0, fpsN = 0;
+let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -5295,8 +5410,6 @@ function frame(now) {
   const t0 = performance.now();
   render(dt);
   const fm = window.__frameMs; fm.push(performance.now() - t0); if (fm.length > 400) fm.shift();
-  fpsAcc += dt; fpsN++;
-  if (fpsAcc > 1) { $('fps').textContent = Math.round(fpsN / fpsAcc) + ' fps'; fpsAcc = 0; fpsN = 0; }
 }
 camera.position.set(0, 40, 120);
 camera.lookAt(0, 0, 0);
