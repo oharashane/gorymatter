@@ -6095,3 +6095,82 @@ zombie or a thing set on its left wheels' line (the motorbike's own) or across i
   are weighed); the motorbike's narrow tyre often squeezes a crawler out from under it; a gib
   flings its pieces on ahead along the car's way, under it; standing zombies a car knocks down
   and stops short of are left alive (by the rule: no tyre on them).
+
+## D-98 — Stepping up 0.25 to 0.5 m: an overnight round for both town walks, prepared, not run (2026-11-04)
+
+The owner, on D-89's climbing estimate: "lets save further "8 hour" training for overnight
+starting at midnight, so we have some time to work on other things until then". D-89 found that a
+sharp step of 0.25 m stopped 7 of 10 city zombies and 0.4 m all 10, and costed a step-up round at
+about four hours of two cores a walk, eight for the two. This entry is that round made ready and
+its start proved; **nothing was trained**. The long run starts at midnight from
+`train/runs/climb/launch.sh`.
+
+- **Both walks the town deals**, `walk-16_15-kerb` and `walk-104_02-r100-kerb`, each on a core of
+  its own for the whole night: half the city zombies walk each one, so training one would leave
+  half stopped at any step over 0.2 m; and one humanoid steps far faster than the trainer can use
+  it (40 lab episodes on a 0.25 m slab took 0.75 s of one core), so the trainer bounds a run and
+  one run a core uses two cores better than one run on both. Each walk gets the D-89 estimate's
+  share, half the night on two cores' worth.
+- **The step is part of the walk, as the kerb was** (D-22, D-55): each round resumes from the walk
+  that ships and the result would replace it in the brain, so nothing hands over to a climb and
+  nothing decides when to climb. The zombie uses it every time it walks: the policy sees a step
+  coming by the ground's height under its four probes 0.25 to 1.0 m ahead, in the town as in
+  training, and the step-up is whatever the legs learn to do there. The idle, the run and the
+  get-ups still hand over to the walk as before, which round 2 keeps trained. If it ships, the
+  smart zombies' map (D-89) can raise its 0.2 m step limit to what is measured.
+- **Round 1, the step**: in 80% of episodes a slab across the way, "0.05 to 0.5 m high", 1.5 to
+  4 m deep, its near edge 0.6 to 2.5 m ahead, to be stepped up onto and walked off; no hand-overs.
+  **Round 2, the kerb round again with the same slabs**: slabs in 60%, 40% of episodes raised from
+  the floor by the get-ups first, half the rest taking over from the idle's or the run's stride
+  (`run-city-zombie-kerb`), resumed from round 1's end. Round 1 has 47% of the time to the
+  deadline and round 2 the rest; 16 environments, the trainer on the CPU, nice 19, a snapshot
+  every 200 iterations.
+- **What changed to make it possible**:
+  - `LAB_KERB_HEIGHTS=LOW,HIGH` (`env::kerb_heights`): the heights a kerb's slab is drawn between,
+    D-22's 0.05 to 0.18 m when unset, kept as the same two numbers so a run without it is drawn as
+    before. A walk with a slab now counts whether both feet got up on it, upright (paid nothing),
+    and `lab policy FILE walk` says so: "a kerb's slab across the way in N of 20: both feet up on
+    it, upright, in M".
+  - `train/unfold.py`: what ships of 104_02 is snapshot 8,200 of a round that ran to 8,951, and
+    only the last iteration has a checkpoint; it puts a shipped file's actor, unfolded from its
+    normalisation, into its round's checkpoint, so a round resumes from the walk that ships. Both
+    start files written back out as GMPL match the shipped walks to 4e-6.
+  - `train/ppo.py` writes its checkpoint aside and moves it into place, so a round stopped by the
+    deadline mid-write leaves a whole one for the next.
+  - play's `climb_measured` takes `CLIMB_WALKS`, names or `.gmpl` paths under the repo, so a
+    snapshot is measured on D-89's steps. This branch has D-89 merged (it is where that test is).
+- **`train/runs/climb/launch.sh`**: the whole night, safe from a systemd timer (absolute paths,
+  its environment set inside, no terminal, one at a time, its children killed with it). Training
+  stops by 07:40, each round by its own clock with a timeout behind it; then by 07:55 the summary:
+  each walk as it ships, each round's end and round 2's last 24 snapshots in the lab (20 fresh
+  episodes on the flat and on slabs of 0.25, 0.4 and 0.5 m), the pick of each (on its feet on the
+  flat in 19 or more of 20, then most often up on the slabs), in `summary.txt` (its first line is
+  the summary) and `picks.txt`. `launch.sh summary` makes it again.
+- **`train/runs/climb/measure.sh`**, for the morning: each pick and, for the comparison in the
+  same run, the two walks that ship, on D-89's sharp steps (0.25, 0.4 and 0.5 m, ten places
+  across, 40 s: got over, took hold, falls, died stuck) and on D-87's open street (36 approaches
+  in six towns: falls a minute, down, m nearer a minute), so a walk that climbs but walks worse is
+  seen; D-87's rule is at most 1.52 falls a minute and down 32% of the time.
+- **Measured: the walks that ship, in the lab**, 20 fresh episodes each with a slab of one height
+  across the way:
+
+  | walk | flat: up the full 10 s | 0.15 m: up, onto it | 0.25 m | 0.4 m | 0.5 m |
+  |---|---|---|---|---|---|
+  | `walk-16_15-kerb` | 20 (10.74 m) | 12, 16 | 1, 4 | 0, 0 | 0, 0 |
+  | `walk-104_02-r100-kerb` | 20 (8.63 m) | 7, 4 | 0, 0 | 0, 0 | 0, 0 |
+
+- **Measured: the smoke test** (`launch.sh` with round 1 cut to 4 minutes and round 2 to 3, cores
+  8 and 9, nice 19, 8 min 49 s from start to summary): both rounds of both walks started from the
+  right checkpoints, wrote their checkpoints and snapshots, and round 2 resumed from round 1. Round
+  1 ran 201 and 207 iterations (16_15, 104_02), round 2 with the hand-overs 74 and 77. The mean
+  episode return of 16_15's round 1 went from 7.2 at its first iteration to 20.1 at its last, of
+  104_02's from −1.9 to 15.8; in round 2 (its episodes harder, starting from the floor and others'
+  strides) from −5.1 to 9.2 and from −8.6 to 11.6. After its four minutes, 16_15 got up onto a
+  0.25 m slab in 7 of 20 (4 as it ships), on the flat 20 of 20 still; 104_02 0 of 20. A second
+  start was killed by its PID after 68 s: it killed its 12 processes and wrote that it was stopped.
+  The summary ran under `systemd-run --user`. A one-place, ten-second `measure.sh` ran end to end.
+- **Tests**: lab's 37 passed, 1 ignored. Play's suite was not run: no game code changed (play's
+  change is to an ignored measuring test). The wiki's check, 0 problems.
+- **For the owner, in the morning**: `summary.txt`'s first line; then `measure.sh` for the town
+  (its full length not yet timed); whether a pick replaces its walk is his call, by its look too: a zombie that steps
+  up a knee-high step may lift its leg in a way the walk's capture never did.

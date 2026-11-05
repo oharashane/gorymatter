@@ -206,6 +206,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         let e = learn::episodes(&policy, smooth, task, 20);
                         println!("walk, 20 fresh episodes: {}", walked(&e));
+                        if e.kerbs > 0 {
+                            // (LAB_KERBS, LAB_KERB_HEIGHTS: D-98's step-up measured in the lab)
+                            println!(
+                                "a kerb's slab across the way in {} of 20: both feet up on it, upright, in {}",
+                                e.kerbs, e.climbed
+                            );
+                        }
                     }
                     env::Task::Steer => {
                         if policy.mode == policy::Mode::Track {

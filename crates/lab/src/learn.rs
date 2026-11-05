@@ -690,8 +690,11 @@ pub struct Episodes {
     pub full: u32,
     /// Mean length, seconds.
     pub mean_secs: f32,
-    /// How many did the climb task (both feet on the step, upright).
+    /// How many did the climb task (both feet on the step, upright); in a walk, how many
+    /// got both feet up on a kerb's slab across the way, upright.
     pub climbed: u32,
+    /// In a walk, how many had a kerb's slab across the way (`env::kerb_share`).
+    pub kerbs: u32,
     /// Mean distance the pelvis made along the world's +Z, metres.
     pub distance: f32,
     /// Mean of the mean squared pose error against the reference, radians squared, in
@@ -753,6 +756,7 @@ pub fn episodes_with(
     };
     let mut full = 0;
     let mut climbed = 0;
+    let mut kerbs = 0;
     let mut total = 0.0;
     let mut distance = 0.0;
     let mut pose = 0.0;
@@ -845,6 +849,9 @@ pub fn episodes_with(
         if env.climbed() {
             climbed += 1;
         }
+        if env.kerb().is_some() {
+            kerbs += 1;
+        }
         if let Some(secs) = env.got_up() {
             stood += 1;
             stood_secs += secs;
@@ -854,6 +861,7 @@ pub fn episodes_with(
         full,
         mean_secs: total / n as f32,
         climbed,
+        kerbs,
         distance: distance / n as f32,
         pose_error: pose / n as f32,
         steer_speed_error: steer_speed / n as f32,

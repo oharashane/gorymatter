@@ -57,13 +57,20 @@ pub(crate) fn feet(g: &Game) -> Option<Vec3> {
         .map(|c| Vec3::from(c.position()))
 }
 
-/// The city zombie's walk by name, as an index into its kit's walks.
-pub(crate) fn walk_of(g: &Game, name: &str) -> usize {
+/// The city zombie's walk by name, as an index into its kit's walks; a `.gmpl` path under the
+/// repo is loaded and added to them (as `mix`'s entries are), so a training snapshot can be
+/// measured (D-98's `train/runs/climb/measure.sh`).
+pub(crate) fn walk_of(g: &mut Game, name: &str) -> usize {
+    if let Some(i) = g.kits[0].walks.iter().position(|w| w.0 == name) {
+        return i;
+    }
+    assert!(name.ends_with(".gmpl"), "no walk {name}");
+    let path = repo_root().join(name);
+    let p = Policy::load(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     g.kits[0]
         .walks
-        .iter()
-        .position(|w| w.0 == name)
-        .unwrap_or_else(|| panic!("no walk {name}"))
+        .push((name.to_string(), Box::leak(Box::new(p))));
+    g.kits[0].walks.len() - 1
 }
 
 /// A plain city zombie (size 1, its clip's own rate, not a runner) on `walk` at `at` facing
@@ -346,6 +353,8 @@ fn cross(what: Across, walk: &str, aside: f32, secs: f32) -> Crossing {
 #[test]
 #[ignore = "slow: CLIMB=step:0.2,bar:0.3 cargo test --release climb_measured -- --ignored --nocapture"]
 fn climb_measured() {
+    // (`CLIMB_WALKS`: the walks, by name or a `.gmpl` path under the repo, comma-separated;
+    // the town's two when unset)
     let things: Vec<String> = std::env::var("CLIMB")
         .unwrap_or_else(|_| {
             "step:0.1,step:0.15,step:0.2,step:0.25,step:0.3,step:0.4,bar:0.1,bar:0.15,bar:0.2,\
@@ -355,15 +364,20 @@ fn climb_measured() {
         .split(',')
         .map(|s| s.trim().to_string())
         .collect();
-    let walks = ["walk-16_15-kerb", "walk-104_02-r100-kerb"];
+    let walks: Vec<String> = std::env::var("CLIMB_WALKS")
+        .unwrap_or_else(|_| "walk-16_15-kerb,walk-104_02-r100-kerb".into())
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
     let asides: Vec<f32> = list("CLIMB_ASIDES", "-1,0,1");
     let secs: f32 = list("CLIMB_SECS", "40")[0];
     let mut jobs = Vec::new();
     for t in &things {
         let what = Across::parse(t).unwrap_or_else(|| panic!("CLIMB: {t}?"));
-        for w in walks {
+        for w in &walks {
             for &a in &asides {
-                jobs.push((t.clone(), what, w, a));
+                jobs.push((t.clone(), what, w.as_str(), a));
             }
         }
     }

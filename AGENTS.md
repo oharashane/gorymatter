@@ -173,6 +173,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   rank on what is being taught. `LAB_FROM_FLOOR` (get-ups, the back's then the front's) with
   `LAB_FROM_FLOOR_SHARE` (0.5) topples that share instead and has the get-up raise it, as
   the brain does after a fall, before the skill takes over.
+- `LAB_KERBS` lays a slab across the way in that share of walk episodes (D-22), drawn
+  0.05 to 0.18 m high unless `LAB_KERB_HEIGHTS=LOW,HIGH` says otherwise (D-98's step-up
+  rounds: 0.05,0.5); `LOW,LOW` for one height. With slabs, `lab policy FILE walk` also says
+  in how many episodes both feet got up on it, upright. `train/unfold.py` makes a checkpoint
+  to resume a shipped snapshot from (its actor in its round's checkpoint).
 - `LAB_CLIP` (the trainer's `--motion`) is the reference for every task, the stand, climb
   and get-up included (`motion::given_clip`); until 2026-10-28 those three tracked
   `Clip::Stand` whatever was given, and two "idle" standers were the same run twice. The

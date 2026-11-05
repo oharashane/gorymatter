@@ -262,7 +262,11 @@ pub struct Env {
     /// The seed this episode's world was built on.
     seed: u64,
     rng: u64,
+    /// The climb done: both feet on the step, upright; in a walk with a kerb's slab across
+    /// the way, both feet up on the slab, upright (counted only, paid nothing).
     climbed: bool,
+    /// This walking episode's kerb, if it has one.
+    kerb: Option<Kerb>,
     /// The targets of the last decision, for the rate penalty.
     last_action: Vec<f32>,
     /// This episode's step height (0 when standing).
@@ -449,8 +453,8 @@ pub fn topple_share() -> f32 {
 
 /// Kerbs (D-22: zombies stalled at the sidewalk's step, which made a 4-inch step too
 /// safe): in a share of walking episodes (`LAB_KERBS`, 0 by default) a slab like a sidewalk
-/// lies across the way, its near edge 0.6 to 2.5 m ahead, 0.05 to 0.18 m high and 1.5 to
-/// 4 m deep, to be stepped up onto and walked off.
+/// lies across the way, its near edge 0.6 to 2.5 m ahead, 0.05 to 0.18 m high
+/// (`kerb_heights`) and 1.5 to 4 m deep, to be stepped up onto and walked off.
 pub fn kerb_share() -> f32 {
     static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     *S.get_or_init(|| {
@@ -459,6 +463,33 @@ pub fn kerb_share() -> f32 {
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or(0.0)
     })
+}
+
+/// The heights a kerb's slab is drawn between, metres, as its lowest and its span
+/// (`LAB_KERB_HEIGHTS=LOW,HIGH`; D-22's 0.05 to 0.18 when unset, kept as the same two
+/// numbers so a run without it is drawn as before). D-98's step-up rounds draw 0.05 to 0.5:
+/// a sharp step of 0.25 m stopped 7 of 10 city zombies and 0.4 m all 10 (D-89). `LOW,LOW`
+/// gives every slab one height, for measuring. Written into no policy.
+pub fn kerb_heights() -> (f32, f32) {
+    static S: std::sync::OnceLock<(f32, f32)> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_KERB_HEIGHTS")
+            .ok()
+            .and_then(|s| {
+                let (a, b) = s.split_once(',')?;
+                let (a, b): (f32, f32) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
+                (a >= 0.0 && b >= a).then_some((a, b - a))
+            })
+            .unwrap_or((0.05, 0.13))
+    })
+}
+
+/// A kerb's slab across the way: where its near edge is along +Z, how high, how deep (m).
+#[derive(Clone, Copy, Debug)]
+pub struct Kerb {
+    pub near: f32,
+    pub height: f32,
+    pub depth: f32,
 }
 
 /// Hand-overs: policies (`LAB_FROM`, comma-separated paths under the repo, on the same
@@ -605,10 +636,17 @@ impl Env {
         // a sidewalk across the way, in a share of walking episodes (no draw without it, so
         // runs from before are drawn the same)
         let kerbs = kerb_share();
+        let mut kerb = None;
         if task == Task::Walk && kerbs > 0.0 && xorshift(&mut rng) < kerbs {
+            let (low, span) = kerb_heights();
             let near = 0.6 + xorshift(&mut rng) * 1.9;
-            let height = 0.05 + xorshift(&mut rng) * 0.13;
+            let height = low + xorshift(&mut rng) * span;
             let depth = 1.5 + xorshift(&mut rng) * 2.5;
+            kerb = Some(Kerb {
+                near,
+                height,
+                depth,
+            });
             ground.push(
                 block(
                     &mut world,
@@ -684,6 +722,7 @@ impl Env {
             seed,
             rng,
             climbed: false,
+            kerb,
             last_action: vec![0.0; ACT_LEN],
             step_height,
             fixed_step,
@@ -1278,6 +1317,16 @@ impl Env {
             let state = State::read(&self.world, &self.body);
             reward += self.reward(&state, action);
             let (tall, up) = self.posture(&state);
+            if let Some(k) = self
+                .kerb
+                .filter(|_| !self.climbed && self.task == Task::Walk)
+            {
+                let on = |foot: usize| {
+                    let p = state.pos[foot];
+                    p.z > k.near && p.z < k.near + k.depth && p.y > k.height
+                };
+                self.climbed = on(h::FOOT_L) && on(h::FOOT_R) && up > 0.8;
+            }
             // Getting up starts fallen: only a fall after reaching the feet is one.
             let fallen = (tall < FALLEN_HEIGHT || up < FALLEN_UP)
                 && self.task != Task::Crawl
@@ -1315,9 +1364,15 @@ impl Env {
         }
     }
 
-    /// Whether the climb task has been done this episode.
+    /// Whether the climb task has been done this episode; in a walk with a kerb's slab,
+    /// whether both feet have been up on it, upright.
     pub fn climbed(&self) -> bool {
         self.climbed
+    }
+
+    /// This walking episode's kerb's slab, if it has one.
+    pub fn kerb(&self) -> Option<Kerb> {
+        self.kerb
     }
 
     /// The static bodies: the floor first, then the step if there is one.
