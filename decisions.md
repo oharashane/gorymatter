@@ -5757,3 +5757,5 @@ on the scope".
   (30 and 18) were left as they were.
 - **Not yet**: others still do not see the gun in your hands (D-66), so not its rounds either; a
   spent case is not drawn in the chamber.
+
+**Addition, same day: endless spares and a louder pump.** The owner: "spare ammo: lets say they all get infinite clips for now". The world's setting `endless_ammo` ("every gun's rounds without end", D-75's settings page) is on by default now: a reload needs no spares, and the magazines stay at seven, so you still reload. Measured in `seven_rounds_in_every_gun`: the shotgun from three took four shells and spent no spares. And: "the shotgun pump action needs a louder kerchunk otherwise the new gun sounds and animations are excellent, and i like the visible ammo a lot". The pump's every part is 1.8 times as loud (`PUMP_GAIN`), with a low thump in the gun's body at each stop. Measured with the page's offline envelope (`__envelope`), the loudest 5 ms went from 0.332 to 0.727.

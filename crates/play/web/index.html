@@ -1630,14 +1630,20 @@ function shotgunShotInto(out, t, k) {
 // A pump (D-70: "i'm really aiming for the original doom game pump action and load cartridge
 // click"; made here, in that spirit): a heavy two-part shuck in time with the forend, each stroke
 // a slide and then a hard metal stop. Back (the stop at 0.21 s: a low chunk and a clank), then
-// forward (the stop at 0.47 s: a brighter clack, harder), the hull landing after.
+// forward (the stop at 0.47 s: a brighter clack, harder), the hull landing after. Louder since
+// the owner said "the shotgun pump action needs a louder kerchunk": every part `PUMP_GAIN` times
+// what it was, and a heavy low thump in the gun's body at each stop (the "ker", then the "chunk").
+const PUMP_GAIN = 1.8;
 function pumpInto(out, t, hull) {
-  noise(out, t + 0.03, 0.17, 'bandpass', 900, 1.2, 0.18, 500);
-  noise(out, t + 0.21, 0.07, 'bandpass', 700, 1.5, 1.0); noise(out, t + 0.212, 0.03, 'bandpass', 2300, 3, 0.75);
-  tone(out, t + 0.21, 0.1, 'square', 160, 85, 0.2); tone(out, t + 0.21, 0.12, 'sine', 120, 60, 0.45); clank(out, t + 0.215, 0.45, 950);
-  noise(out, t + 0.3, 0.15, 'bandpass', 1200, 1.2, 0.16, 1900);
-  noise(out, t + 0.47, 0.06, 'bandpass', 1500, 2, 1.1); noise(out, t + 0.472, 0.025, 'bandpass', 3400, 4, 0.85);
-  tone(out, t + 0.47, 0.08, 'square', 230, 120, 0.22); tone(out, t + 0.47, 0.14, 'sine', 115, 55, 0.5); clank(out, t + 0.475, 0.55, 1350);
+  const k = PUMP_GAIN;
+  noise(out, t + 0.03, 0.17, 'bandpass', 900, 1.2, 0.18 * k, 500);
+  noise(out, t + 0.21, 0.07, 'bandpass', 700, 1.5, 1.0 * k); noise(out, t + 0.212, 0.03, 'bandpass', 2300, 3, 0.75 * k);
+  tone(out, t + 0.21, 0.1, 'square', 160, 85, 0.2 * k); tone(out, t + 0.21, 0.12, 'sine', 120, 60, 0.45 * k); clank(out, t + 0.215, 0.45 * k, 950);
+  tone(out, t + 0.21, 0.16, 'sine', 95, 45, 0.9); noise(out, t + 0.21, 0.09, 'lowpass', 600, 0.8, 0.8);
+  noise(out, t + 0.3, 0.15, 'bandpass', 1200, 1.2, 0.16 * k, 1900);
+  noise(out, t + 0.47, 0.06, 'bandpass', 1500, 2, 1.1 * k); noise(out, t + 0.472, 0.025, 'bandpass', 3400, 4, 0.85 * k);
+  tone(out, t + 0.47, 0.08, 'square', 230, 120, 0.22 * k); tone(out, t + 0.47, 0.14, 'sine', 115, 55, 0.5 * k); clank(out, t + 0.475, 0.55 * k, 1350);
+  tone(out, t + 0.47, 0.2, 'sine', 85, 40, 1.1); noise(out, t + 0.47, 0.1, 'lowpass', 700, 0.8, 0.9);
   if (hull) { tone(out, t + 0.8, 0.06, 'triangle', 700, 420, 0.08); noise(out, t + 0.8, 0.05, 'bandpass', 900, 2, 0.14); }
 }
 // a shell starting into the tube: the thumb on it
