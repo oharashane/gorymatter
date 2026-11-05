@@ -5664,3 +5664,96 @@ effect should be a dark purple glow for black".
   fifth), whether 115 degrees is still the most; the helicopter (look up and make circles: small
   ones go over the head, big ones round it, tilted); the dark blade's white edge and glow, and
   whether its purple light is the purple.
+
+## D-91 — Seven rounds in every gun, drawn on the gun; the shotgun pumped up at 10 o'clock and loaded pointing down; an orange dot in the scope (2026-11-04)
+
+The owner, after playing the guns: "it seems the rifle and shotgun need more explanation of when
+they need reloading. i dont want a hud, or messages, but we need something that at least shows
+how many bullets are in a case/cartridge. and maybe lower amounts too so its easier to track in
+ones head. maybe 7 for every gun? / the shotgun needs a better pump animation, it needs to be held
+up in front of the player, like pointing at 10 o;clock, pumped, and then back. full reload should
+be pointing down more and see more of the shell insertion"; then "rifle needs an orange center dot
+on the scope".
+
+- **Seven in every gun** (`guns.rs`, the world's settings). A full gun fires seven before it
+  clicks dry: the pistol's magazine holds seven (twelve before), and the rifle and the shotgun hold
+  seven with the round in the chamber counted, six in the magazine or the tube and one chambered
+  (the rifle held ten in its magazine and one chambered, the shotgun six in its tube and one). A
+  reload fills the gun to seven in all: the rifle's magazine takes seven when its chamber is empty
+  and the bolt then runs one home; the shotgun's tube takes shells until seven are in the gun, so
+  an empty one takes seven, pumps one into the chamber and is full. The settings' magazines are
+  7, 7 and 7 ("the one in its chamber counted"); the spares are as they were (the rifle 30, the
+  shotgun 18, the pistol's without end).
+- **Measured** (play's `seven_rounds_in_every_gun`): each gun as found holds 7, fires 7 shots (the
+  bolt or the pump worked between) and then clicks dry; R filled it to 7 again and it fired 7 more.
+  The pistol: R once, 1.52 s. The rifle: R once (after the last case was thrown out), 2.52 s, six
+  in the magazine and one chambered. The shotgun: R twice (seven shells into the tube one at a
+  time, then the pump), 4.43 s, six in the tube and one chambered. A shotgun with three in it took
+  four shells and no more (2.22 s). Clicking as fast as each fires for 3 s (`each_gun_in_hand`):
+  the pistol 7 shots and then dry (12 before), the rifle and the shotgun 5 each with R between, as
+  fast as before (44 and 36 ticks apart at least). In headless Chromium against a server of this branch, fired by
+  the page's own clicks (`demo/scenarios/guns.js rounds`): each gun read 7, then 3 after four
+  shots, then 0 after seven; an eighth click was dry; R brought each back to 7.
+- **The rounds on the gun** (the page; no HUD, no message, D-19). Real rounds, brass with a
+  copper bullet or a red shell with a brass head, seen through the gun:
+  - the pistol: a single column up its grip, seen through a window in the grip's left side and a
+    slot up its back, where the rounds' heads face you from the hip and down the sights alike; the
+    column shortens from the bottom as you fire (the spring pushes the rest up), the magazine's
+    orange follower under them, at the top when it is empty;
+  - the rifle: a column in its magazine, seen through a window in the magazine's left side and a
+    slot up its back; the magazine's left side is flush with the receiver's so none of it is hidden
+    from the hip; the chambered round through a window in the receiver's left side above it;
+  - the shotgun: the shells end to end along its tube, seen through a slot along the tube's left
+    side and the forend's, the stack running forward from the receiver (an empty tube shows the
+    follower at the receiver); the chambered shell through a window in the receiver's left side.
+  A shot empties the chamber at the click (the spent case is not drawn); working the action takes
+  the top round or the rear shell into the chamber in step with the stroke (the shell leaves the
+  tube as the forend reaches the back, rises into the chamber as it is slammed home; the rifle's
+  round goes as the bolt runs home); a shell going in moves the tube's stack forward by one as it
+  is pushed in. A gun lying about shows the rounds in it (the server now says how many).
+- **For the rounds to be seen**: the pistol is held 18 mm higher from the hip and the rifle 25 mm
+  higher, so their columns are in view; the shotgun's sight picture is 30 mm further from the eye
+  (its receiver's back was nearer than the camera draws, and through the cut you saw into it). The
+  inventory (I) counts the chambered round with the magazine's.
+- **The pump** (0.55 s, as D-70): the shotgun is brought up in front of you, pointing at about 10
+  o'clock, over the first 0.22 of it; the forend hauled back to its stop (0.38) and slammed home
+  (0.85) with the jolts and the sounds as they were; back to where you hold it from 0.84 to 1.1.
+  From the hip or down the sights it goes to the same place and back.
+- **Loading** (0.55 s a shell, as D-70): the gun is turned across you, its muzzle down and to the
+  left, rolled so the loading port under the receiver and the tube's slot face you; each shell
+  comes up from below, into the port and forward into the tube, the stack moving forward as it
+  goes in. It stays there while shells go in one after another and goes back when they stop.
+  (The server now says a shell is in before it says the next one is started, so the page tells
+  them apart.)
+- **A magazine changed** (R: the pistol 1.5 s, the rifle 2.5 s): the gun is brought up and turned
+  so the magazine is seen, the magazine slides out along the grip with what was left in it, a full
+  one slides in, and the rifle's bolt runs one home at the end; the eye leaves the scope while it
+  is changed, as it does for the bolt (D-70). The bolt itself is worked as it was.
+- **The scope's dot**: an orange dot at the middle of the reticle, drawn unlit with a dark ring,
+  where the round goes. Five rifle rounds through the scope at the warehouse wall from 25 m
+  (`guns.js aim`, as D-65): 0.0 cm from the middle, each. The dot's own pixels in the picture down
+  the scope centre on the view's middle pixel. Pictures: under a street lamp, on a lit wall, the
+  range's lamp-lit ground at night and the night sky; it reads in each (against the sky the black
+  reticle is lost and the dot is not).
+- **What it costs the page**. Draw calls from the range's line with each gun in hand (headless
+  Chromium on the RTX 3090, master's page and this one against the same server): the pistol 142 →
+  139, the rifle 143 → 139, the shotgun 139 → 138. Each gun's parts that move together are one
+  mesh now, each part that moves on its own one more, and its rounds one more (instances), so the
+  round display costs fewer draws than it saved. Placing a gun's rounds, done each frame for the
+  gun in hand: 1.4 to 3.4 µs (three timings of 20,000). The frame's own time (median of 4 s, three
+  runs of each page alternating, the machine's load 24 to 26 on 12 cores): before, the pistol
+  13.8, 19.0 and 11.7 ms, the rifle 13.6, 18.3 and 11.5, the shotgun 11.9, 17.6 and 11.1; after,
+  the pistol 13.7, 13.9 and 21.2, the rifle 18.7, 11.4 and 13.4, the shotgun 18.6, 10.9 and 16.9;
+  the wand in hand, nothing changed, 12.5, 14.2 and 11.3 before and 15.0, 12.1 and 16.0 after. No
+  difference shows through that noise.
+- **Play's tests**: 272 passed, none failed, 59 ignored (2,216 s on the shared machine). The pistol's
+  magazine test fires seven and two dry (it fired twelve); the rack's gives a found rifle's seven
+  and its spares; the spider's bullet test still fires D-51's twelve rounds into it.
+- **For the owner to judge by eye**: whether each gun's count reads at a glance from the hip (the
+  pistol's column, the rifle's, the shotgun's tube and chamber window); the pistol and the rifle
+  held a little higher; the pump's 10 o'clock and whether it wants longer than 0.55 s; the loading
+  pose; the magazine change; the dot's size and colour. To decide: the rifle and the shotgun show
+  six in the magazine or tube and the seventh in a chamber window apart from them; and the spares
+  (30 and 18) were left as they were.
+- **Not yet**: others still do not see the gun in your hands (D-66), so not its rounds either; a
+  spent case is not drawn in the chamber.

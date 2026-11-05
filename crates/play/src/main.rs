@@ -218,8 +218,9 @@ const BLADE_KNOCK: f32 = 500.0;
 const BLADE_CUTS: f32 = 150.0e3;
 /// The pistol (D-22): `MAG` rounds a magazine and `SPARE` more, a shot at most every
 /// `FIRE_TICKS`, a reload `RELOAD_TICKS`; a bullet reaches `SHOT_REACH` m and pushes what it
-/// hits with `SHOT_PUSH` N·s.
-const MAG: u32 = 12;
+/// hits with `SHOT_PUSH` N·s. Seven, as every gun holds (D-91: "maybe 7 for every gun?"; it
+/// was 12).
+const MAG: u32 = 7;
 /// The connector wand reaches `CONNECT_REACH` m; its ropes snap over `ROPE_BREAKS` N.
 const CONNECT_REACH: f32 = 12.0;
 /// The contraption wand selects at most `SELECT_MOST` things, those within `TOUCH` m of
@@ -8358,7 +8359,7 @@ mod tests {
         g.players[0].gun = Some(Gun::pistol());
         g.players[0].input.pitch = -0.5;
         g.events.clear();
-        for _ in 0..14 {
+        for _ in 0..MAG + 2 {
             g.players[0].input.clicks += 1;
             for _ in 0..FIRE_TICKS {
                 g.step();
@@ -8372,7 +8373,7 @@ mod tests {
         }
         let gun = g.players[0].gun.expect("the pistol");
         assert!(
-            shots == 12 && dry == 2 && gun.mag == MAG,
+            shots == MAG as usize && dry == 2 && gun.mag == MAG,
             "{shots} shots, {dry} dry clicks, then {} in the magazine",
             gun.mag,
         );
