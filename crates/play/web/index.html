@@ -293,9 +293,12 @@ function emitStatic(W, grid) {
         face([c[0] + f[0][0], c[1] + f[0][1], c[2] + f[0][2]], f[1], f[2], f[3], p.s, p.cell);
       });
     } else if (p.k === 'rbox') {
-      boxFaces(p.h[0], p.h[1], p.h[2]).forEach((f) => {
+      // (drawn `skin` proud of where it collides, on its sides, over its top and under its
+      // bottom: every other piece of the highway's barrier and walls, D-94)
+      const sk = p.skin || [0, 0, 0], up = rot([0, (sk[1] - sk[2]) / 2, 0], p.q);
+      boxFaces(p.h[0], p.h[1] + (sk[1] + sk[2]) / 2, p.h[2] + sk[0]).forEach((f) => {
         const o = rot(f[0], p.q);
-        face([p.c[0] + o[0], p.c[1] + o[1], p.c[2] + o[2]], rot(f[1], p.q), rot(f[2], p.q), rot(f[3], p.q), p.s, 3);
+        face([p.c[0] + up[0] + o[0], p.c[1] + up[1] + o[1], p.c[2] + up[2] + o[2]], rot(f[1], p.q), rot(f[2], p.q), rot(f[3], p.q), p.s, 3);
       });
     } else if (p.k === 'quad') {
       face(p.p0, p.u, p.v, p.n, p.s, p.cell);
@@ -337,6 +340,8 @@ function emitStatic(W, grid) {
           const sl = Math.atan2(p.r, p.h), n = [Math.cos(am) * Math.cos(sl), Math.sin(sl), Math.sin(am) * Math.cos(sl)];
           tri(b1, b0, apex, n, p.s);
         }
+        // the underside of one standing on nothing, looking down (D-94)
+        if (p.bottom || p.base) tri([p.x, p.y, p.z], pt(a0, p.r, p.y), pt(a1, p.r, p.y), [0, -1, 0], p.s);
       }
     }
   }
@@ -438,7 +443,7 @@ const ambient = new T.AmbientLight(0xffffff, 0);
 scene.add(ambient);
 const U = { time: { value: 0 }, ch: { value: new Array(NCH).fill(1) } };
 
-const litMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+const litMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.FrontSide });
 litMat.onBeforeCompile = (sh) => {
   sh.uniforms.uCh = U.ch;
   const attrs = Array.from({ length: NCH }, (_, k) => `attribute vec3 b${k};`).join('\n');
@@ -905,9 +910,11 @@ function addObj(o) {
       if (p.c && p.c.tint && !p.c.human) { const t = zombieTint(p.c.tint, p.c.p); mat.color.setRGB(t[0], t[1], t[2]); }
       m.castShadow = true; m.receiveShadow = true;
       group.add(m);
-      // (the grey-green is dark, about a quarter: the glow is scaled to make up for it)
+      // (the grey-green is dark, about a quarter: the glow is scaled to make up for it; the
+      // strong zombie's glow darkened with it, D-92, or under the lamps it reads as any other)
       const glow = p.c && p.c.human ? 1.0 : 1.6;
-      mats.push({ mat, albedo: new T.Color(glow, glow, glow), c: p.c, mesh: true });
+      const dim = p.c && !p.c.human && p.c.tint >= 96 ? TINT_STRONG : [1, 1, 1];
+      mats.push({ mat, albedo: new T.Color(glow * dim[0], glow * dim[1], glow * dim[2]), c: p.c, mesh: true });
       continue;
     }
     if (p.c && p.c.gun) {
@@ -1073,7 +1080,11 @@ const ZOMBIE_GREEN = [0.25, 0.3, 0.24];
 const TINT_SHIRT = [[1, 1, 1], [1.6, 0.75, 0.7], [0.75, 0.9, 1.5], [1.4, 1.15, 0.8], [0.55, 0.55, 0.6], [1.45, 1.4, 1.45]];
 const TINT_TROUSERS = [[1, 1, 1], [0.6, 0.6, 0.65], [0.75, 0.85, 1.3], [1.25, 1.1, 0.8]];
 const TINT_SKIN = [[1, 1, 1], [1.15, 1.05, 1.15], [0.9, 1.12, 0.85], [0.9, 0.95, 1.2]];
+// the strong zombie (D-92): darker all over, boots and all; its tint is the one past the city
+// zombie's 96, which no city zombie wears
+const TINT_STRONG = [0.55, 0.5, 0.5];
 function zombieTint(t, p) {
+  if (t >= 96) return TINT_STRONG;
   if (p === 3) return TINT_SKIN[Math.floor(t / 24) % TINT_SKIN.length];
   if (p === 5) return TINT_TROUSERS[Math.floor(t / 6) % TINT_TROUSERS.length];
   if (p === 4 || (p >= 11 && p <= 16)) return TINT_SHIRT[t % TINT_SHIRT.length];
@@ -3208,6 +3219,21 @@ const CHARGE_TIME = 1500, BEAM_CHARGE = 400;
 function chargeNow() { if (chargeFrom === null) return 0; const k = (performance.now() - chargeFrom) / BEAM_CHARGE; return k < 1 ? k : 0; }
 function flingNow() { return chargeFrom === null ? 0 : Math.max(0, Math.min(1, (performance.now() - chargeFrom - BEAM_CHARGE) / CHARGE_TIME)); }
 document.addEventListener('contextmenu', (e) => e.preventDefault());
+// the mouse's side buttons (3: back, 4: forward) do nothing here: the browser's back and forward
+// on them left the game mid-play (the owner: "they interrupst the game and are too easily
+// clicked"). Stopped first, on the window, before anything else hears them. And a back that gets
+// past that (a swipe, a key) lands on a page of our own, pushed after the first click (a browser
+// skips entries pushed with no click before them), and is pushed back at once.
+for (const ev of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'auxclick', 'click']) {
+  window.addEventListener(ev, (e) => { if (e.button === 3 || e.button === 4) { e.preventDefault(); e.stopImmediatePropagation(); } }, { capture: true });
+}
+let backGuard = false;
+window.addEventListener('mousedown', () => {
+  if (backGuard) return;
+  backGuard = true;
+  try { history.pushState({ stay: 1 }, '', location.href); } catch (_) { /* no history here */ }
+}, { capture: true });
+window.addEventListener('popstate', () => { try { history.pushState({ stay: 1 }, '', location.href); } catch (_) { /* no history here */ } });
 // the wheel reels the beam's hold in and out
 document.addEventListener('wheel', (e) => { if (document.pointerLockElement === canvas) reel += e.deltaY < 0 ? 1 : -1; }, { passive: true });
 document.addEventListener('mousemove', (e) => {

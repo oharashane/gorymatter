@@ -12,7 +12,7 @@
 //! (none: the kit's first walk, the brain's run), `*` a runner, `~` smart (D-89). `MIX_SEEDS` (1987,7,2026),
 //! `MIX_ASIDES` (0,1.5,-1.5,3,-3,6: metres across the street), `MIX_AHEAD` (30 m up it),
 //! `MIX_SECS` (60), `MIX_NEAR` and `MIX_FAR` (where a runner starts and stops running: the
-//! game's, 8 and 14 m) and `MIX_THREADS` (3) set the rest.
+//! game's `RUN_NEAR` and `RUN_FAR`) and `MIX_THREADS` (3) set the rest.
 
 use super::*;
 
@@ -359,27 +359,36 @@ fn runner_share() {
     }
 }
 
-/// D-87: the town is city zombies alone; each is one of its walk's `BUILDS`, its run at
-/// `RUN_RATE`, in one of the page's clothes; over many, every build and most clothes come up.
+/// D-87: the town is city zombies; each is one of its walk's `BUILDS`, its run at `RUN_RATE`,
+/// in one of the page's clothes; over many, every build and most clothes come up. D-92: and the
+/// strong zombie, one of the six and an eighth of those that rise, on the city zombie's 104_02
+/// walk, at `STRONG_SIZE` in `STRONG_TINT`, which no city zombie wears.
 #[test]
 fn the_town_is_city_zombies_built_many_ways() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
-    assert!(
-        g.kits.iter().all(|k| k.model == "city-zombie"),
-        "only city zombies"
-    );
+    let models: Vec<&str> = g.kits.iter().map(|k| k.model.as_str()).collect();
+    assert_eq!(models, ["city-zombie", "city-zombie-strong"]);
     assert!(!g.zombies.is_empty());
     let allowed = |walk: &str, v: &Variant| {
         BUILDS
             .iter()
             .any(|b| b.0 == walk && b.1 == v.size && b.2 == v.walk_rate)
     };
+    let mut strong = 0;
     for z in &g.zombies {
         let walk = g.kits[z.kind].walks[z.walk].0.clone();
+        if g.kits[z.kind].model == "city-zombie-strong" {
+            strong += 1;
+            assert_eq!(walk, "policies/city-zombie/walk-104_02-r100-kerb.gmpl");
+            assert_eq!((z.var.size, z.var.tint), (STRONG_SIZE, STRONG_TINT));
+            assert!(!z.runner, "the strong zombie does not run");
+            continue;
+        }
         assert!(allowed(&walk, &z.var), "{walk} {:?}", z.var);
         assert_eq!(z.var.run_rate, RUN_RATE);
         assert!(u32::from(z.var.tint) < TINTS);
     }
+    assert_eq!(strong, 1, "one strong zombie of the six");
     let mut seen = std::collections::BTreeSet::new();
     let mut tints = std::collections::BTreeSet::new();
     for i in 0..2000 {
@@ -396,4 +405,21 @@ fn the_town_is_city_zombies_built_many_ways() {
         "{} clothes",
         tints.len()
     );
+    assert!(
+        !tints.contains(&STRONG_TINT),
+        "no city zombie wears the strong one's"
+    );
+    // (those that rise: an eighth strong, drawn as `rise` draws them)
+    let mut r = g.rng;
+    let risers = 8000;
+    let strong = (0..risers)
+        .filter(|_| {
+            r ^= r << 13;
+            r ^= r >> 17;
+            r ^= r << 5;
+            g.kits[riser_kind(&g.kits, r as u64)].model == "city-zombie-strong"
+        })
+        .count();
+    eprintln!("RISERS: {strong} strong of {risers}");
+    assert!((800..1200).contains(&strong), "{strong} strong of {risers}");
 }

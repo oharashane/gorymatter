@@ -69,14 +69,7 @@ pub struct Hospital {
 impl Gen {
     /// A quad facing `n`, drawn and lit, felt by nothing (glass on a wall, a stripe).
     fn pane(&mut self, p0: [f32; 3], u: [f32; 3], v: [f32; 3], n: [f32; 3], s: &str) {
-        self.c.parts.push(Part::Quad {
-            p0,
-            u,
-            v,
-            n,
-            s: s.into(),
-            cell: 3.0,
-        });
+        self.facing(p0, u, v, n, s, 3.0);
     }
 
     /// A light strip under a ceiling, `len` m along x or z, on channel `ch`.
@@ -149,15 +142,16 @@ impl Gen {
         // (a crossing from the street to the doors)
         for k in 0..5 {
             let x = edge + 1.0 + k as f32 * 1.1;
-            self.flat(x, door[0], x + 0.5, door[1], APRON + 0.004, "stripe", 9.0);
+            self.flat(x, door[0], x + 0.5, door[1], APRON + 0.01, "stripe", 9.0);
         }
         // the ambulance's bay, striped, north of the doors under the canopy, open to the street
         let bay = [edge + 1.2, 18.4, fx - 0.8, 21.3];
-        let y = APRON + 0.004;
+        let y = APRON + 0.01;
         for (a, b, c, d) in [
             (bay[0], bay[1], bay[2], bay[1] + 0.15),
             (bay[0], bay[3] - 0.15, bay[2], bay[3]),
-            (bay[2] - 0.15, bay[1], bay[2], bay[3]),
+            // (between the other two, not over them, D-94)
+            (bay[2] - 0.15, bay[1] + 0.15, bay[2], bay[3] - 0.15),
         ] {
             self.flat(a, b, c, d, y, "hazard", 9.0);
         }
@@ -169,7 +163,9 @@ impl Gen {
         // the canopy: a white slab on two posts out over the drive, the name on its fascia,
         // lit from under
         let cx = edge + 1.3;
-        self.bx(cx, 3.55, 9.8, fx, 3.85, 22.2, wall, 3.0);
+        // (the slab runs 15 cm into the fascia, a centimetre short of its ends: met face to
+        // face, the two faces lay in one plane and fought under the canopy, D-94)
+        self.bx(cx - 0.15, 3.55, 9.81, fx, 3.85, 22.19, wall, 3.0);
         self.bx(cx - 0.3, 3.3, 9.8, cx, 4.2, 22.2, wall, 3.0);
         self.bx(cx - 0.32, 3.3, 9.8, cx - 0.3, 3.4, 22.2, "awning1", 3.0);
         for z in [10.3, 21.7] {
@@ -219,9 +215,11 @@ impl Gen {
 
         // ---- the walls of the ground floor: glass doors in the front between two windows,
         // windows into the lobby on its two sides
+        // (the front and the back between the sides: over the corners, their faces fought,
+        // D-94)
         self.wall(
             false,
-            [z0, z1],
+            [iz0, iz1],
             [fx, ix0],
             [STAND, CEIL],
             &[
@@ -241,11 +239,21 @@ impl Gen {
                 wall,
             );
         }
-        self.wall(false, [z0, z1], [ix1, bx], [STAND, CEIL], &[], wall);
+        self.wall(false, [iz0, iz1], [ix1, bx], [STAND, CEIL], &[], wall);
         // the doors: two glass leaves slid open behind the wall either side of the doorway, a
         // steel frame round it, a sensor over it with its red eye
         for (a, b) in [(door[0] - 1.25, door[0]), (door[1], door[1] + 1.25)] {
-            self.bx(ix0 + 0.04, STAND, a, ix0 + 0.1, DOOR_TOP, b, "glass", 3.0);
+            // (the glass up to the frame's foot, not inside it: their ends and tops fought)
+            self.bx(
+                ix0 + 0.04,
+                STAND,
+                a,
+                ix0 + 0.1,
+                DOOR_TOP - 0.06,
+                b,
+                "glass",
+                3.0,
+            );
             self.bx(
                 ix0 + 0.02,
                 DOOR_TOP - 0.06,
@@ -257,8 +265,9 @@ impl Gen {
                 3.0,
             );
         }
+        // (the sides up to the head's foot: up through it, their faces lay on its, D-94)
         for (a, b) in [(door[0] - 0.12, door[0]), (door[1], door[1] + 0.12)] {
-            self.bx(fx - 0.06, STAND, a, fx, DOOR_TOP + 0.12, b, "steel", 3.0);
+            self.bx(fx - 0.06, STAND, a, fx, DOOR_TOP, b, "steel", 3.0);
         }
         self.bx(
             fx - 0.06,
@@ -282,7 +291,7 @@ impl Gen {
         );
         self.e_quad(
             STEADY,
-            [fx - 0.165, DOOR_TOP + 0.2, DOOR_Z],
+            [fx - 0.17, DOOR_TOP + 0.2, DOOR_Z],
             [0.0, 0.0, 0.03],
             [0.0, 0.03, 0.0],
             "#ff2020",
@@ -483,7 +492,7 @@ impl Gen {
         for (k, c) in CORRIDORS.iter().enumerate() {
             let zm = (c[0] + c[1]) / 2.0;
             let s = if k == 0 { "guide" } else { "paint" };
-            self.flat(ix0 + 0.6, zm - 0.06, ix1, zm + 0.06, LINO + 0.004, s, 9.0);
+            self.flat(ix0 + 0.6, zm - 0.06, ix1, zm + 0.06, LINO + 0.01, s, 9.0);
         }
         let (dx0, dx1) = (LOBBY_BACK - 2.6, LOBBY_BACK - 1.8);
         self.bx(dx0, STAND, 13.6, dx1, 1.05, 18.4, "counter", 3.0);

@@ -5987,6 +5987,118 @@ on the scope".
 
 **Addition, same day: endless spares and a louder pump.** The owner: "spare ammo: lets say they all get infinite clips for now". The world's setting `endless_ammo` ("every gun's rounds without end", D-75's settings page) is on by default now: a reload needs no spares, and the magazines stay at seven, so you still reload. Measured in `seven_rounds_in_every_gun`: the shotgun from three took four shells and spent no spares. And: "the shotgun pump action needs a louder kerchunk otherwise the new gun sounds and animations are excellent, and i like the visible ammo a lot". The pump's every part is 1.8 times as loud (`PUMP_GAIN`), with a low thump in the gun's body at each stop. Measured with the page's offline envelope (`__envelope`), the loudest 5 ms went from 0.332 to 0.727.
 
+## D-92 — The runners run faster: the run taken up its speed ladder; the strong zombie back for variety, bigger and darker (2026-11-04)
+
+The owner, on D-87's runners: "we can keep current runners for now, but lets definitely try
+training faster ones too. strong zombie doesnt seem needed to get itself up (thats why we
+created it) but if there are other benefits, or even just for variety, then sure."
+
+- **The measure** is D-87's (`play`'s `tests/mix.rs`, `mix_measured`), every number here from
+  this run: a runner charging from 15 m on each of the city zombie's two walks in six towns (36
+  approaches each); the run the whole 30 m from the start (`MIX_NEAR=40`, three towns, 18
+  approaches); and the lab's 20 fresh 10 s episodes of each run policy (`lab policy`), fresh,
+  handed over from the town's two walks, raised from the floor by the two get-ups and across a
+  kerb. The bar is D-87's: over 36 approaches, at most 1.52 falls a minute and down 32% of the
+  time.
+- **The ladder** (`docs/learned-motion.md`): `run-city-zombie-kerb` resumed with its clip at 1.25
+  of its rate (`clips/run-city-zombie-s125.gmcl`, 2.41 m/s), an hour on two cores; at 1.5
+  (`run-city-zombie-s150.gmcl`, 2.89 m/s) from that, an hour; then the kerb and hand-over round at
+  1.5, two hours (`train/runs/runfast/`, gitignored): four hours of two cores, nice 19. The speed
+  stages kept the run's hand-overs (40% of episodes raised from the floor by the get-ups, half the
+  rest from the idle's or a town walk's stride), so each stage could be measured in the town as
+  the brain uses it; the kerbs (60% of episodes) came back in the last round.
+- **Each stage, charging from 15 m** (36 approaches a walk):
+
+  | run | walk | running m/s (s a charge) | falls a minute | down | took hold of you | s to take hold |
+  |---|---|---|---|---|---|---|
+  | before: `run-city-zombie-kerb` | 16_15 | 1.84 (8.6) | 1.40 | 28% | 27 | 27.6 |
+  | | 104_02 | 1.77 (8.3) | 0.88 | 25% | 25 | 30.9 |
+  | stage 1, 1.25, snapshot 49,500 | 16_15 | 2.25 (6.3) | 1.29 | 29% | 27 | 24.9 |
+  | | 104_02 | 2.20 (6.9) | 0.75 | 24% | 26 | 29.3 |
+  | stage 2, 1.5, snapshot 50,900 | 16_15 | 2.50 (6.1) | 1.35 | 29% | 28 | 25.6 |
+  | | 104_02 | 2.43 (6.5) | 0.87 | 25% | 26 | 30.0 |
+  | **stage 3, the kerb round, snapshot 52,400: ships** | 16_15 | 2.58 (5.5) | 1.13 | 28% | 27 | 23.1 |
+  | | 104_02 | 2.32 (6.8) | 1.45 | 30% | 26 | 34.3 |
+  | stage 3, snapshot 53,400 | 16_15 | 2.40 (6.0) | 1.61 | 33% | 27 | 27.1 |
+  | | 104_02 | 2.36 (5.9) | 0.81 | 24% | 26 | 28.1 |
+
+  Each speed stage was faster than the last and none fell past the bar, so the ladder went its
+  whole way. The kerb round won back the kerb (in the lab 20 of 20 across one, 15 after stage 2)
+  and kept about the speed; its snapshots differ in the town by more than the stages do (53,400
+  fell past the bar on 16_15, as a zombie a hundredth bigger can, D-87), so the one that ships is
+  the round's best in the lab, which is within the bar on both walks. Against stage 2's run it is
+  neither better nor worse in the town by more than that spread (below); it ships for the lab's
+  kerb (20 of 20 across one against 15).
+- **The run the whole way** (18 approaches): before, 1.49 m/s on its feet, the best approach 1.98,
+  down 57% of the time, 12 took hold, the quickest in 16.7 s; stage 1, 1.89 (2.34), 45%, 15; stage
+  2, 2.25 (2.82), 32%, 15; the kerb round's 52,400, 2.01 (2.74), 51%, 13, the quickest in 11.7 s.
+  At 1.5 m across the street something stands in its way in each town: every run fell over it
+  again and again there (26 of the 48 falls before, 40 of 48 at stage 1, 25 of 30 at stage 2, 34
+  of 51 for 52,400), and a walker treads in place. At six other places (0.75, 2.25 and 4.5 m
+  either way) the kerb round's run did better than stage 2's (down 42% of the time against 61%,
+  15 took hold against 12); over all twelve, 47% against 50%, and 28 against 27.
+- **Up the town's kerb** (play's kerb count, D-22, with a runner: `KERB_RUN`, sixteen places
+  along the road): 16 of 16 took hold on stage 2's run and on the kerb round's, 13 of 16 on the run
+  before.
+- **The lab** (20 fresh 10 s episodes): `run-city-zombie-s150-kerb` stayed up in 20, 26.62 m
+  (`run-city-zombie-kerb` 17.71 m); handed over from the walks 20 of 20, 29.23 m (17 of 20, 17.64
+  m); from the floor 19 of 20 (18); across a kerb 20 of 20, 26.36 m (20, 17.68 m).
+- **So the runners run on it** (`policies/city-zombie/brain.toml`'s `run`), charging from 15 m as
+  D-87 has them, one city zombie in ten, no setting. The run's clip is the 1.5 one inside the
+  policy (`RUN_RATE` stays 1). Play's D-63 test: from 20 m the runner took hold at 11.35 s, the
+  walker at 17.78 s, running 2.67 m/s; it now asserts the run is over 2.3 m/s.
+- **The strong zombie** (36 approaches each):
+
+  | strong zombie on | size | falls a minute | down | took hold of you |
+  |---|---|---|---|---|
+  | its own `walk-16_15-kerb` | 1 | 1.30 | 37% | 19 |
+  | its own | 1.05 | 2.00 | 39% | 19 |
+  | its own | 1.1 | 2.46 | 51% | 12 |
+  | the city zombie's `walk-104_02-r100-kerb` | 1 | 1.20 | 23% | 24 |
+  | the same | 1.04 | 0.66 | 20% | 24 |
+  | the same | 1.05 | 0.65 | 14% | 28 |
+  | the same | 1.06 | 1.20 | 24% | 25 |
+  | the same | 1.1 | 2.15 | 49% | 5 |
+
+  On its own walk it fails the bar at any size, as D-87 found, and bigger falls more. The city
+  zombie's 104_02 walk, a policy of the city zombie's body, drives its stronger muscles within the
+  bar from size 1 to 1.06. So the strong zombie is back: one of the six and an eighth of those
+  that rise (`KINDS`, as D-55 had it), on that walk (its brain's `walk`), a twentieth bigger
+  (`STRONG_SIZE`), never a runner.
+- **Told apart by its colour.** Its tint is the one past the city zombie's 96 (`STRONG_TINT`),
+  which the page draws darker all over (`TINT_STRONG`), and its glow under the lamps darkened with
+  it: a city zombie's light comes mostly through the glow, which no tint touched, so dark clothes
+  alone barely showed (the darkest a city zombie wears looked grey-green beside it). Its parts
+  are instances in the zombie batch like any other; no mesh or draw call is added, though its
+  body's meshes are in every welcome again, as before D-87.
+- **The town's average zombie**, walkers weighted as dealt as D-87 did it (the first three towns,
+  18 approaches each: the five builds 0.88, 1.38, 0.68, 1.41 and 1.07 falls a minute, down 17%,
+  25%, 18%, 23% and 29%), with runners one city zombie in ten (half on each walk, the first three
+  towns) and the strong zombie an eighth (0.85, 18% there): before, 1.11 falls a minute and down
+  22% of the time; now 1.08 and 22%. Of 72 runners 53 took hold of you (52 before); of 36 strong
+  zombies, 28.
+- **Trained** (2026-11-04, 16:46 to 20:47; `train/runs/runfast/ladder.sh` and `round3.sh`,
+  gitignored; taskset to two cores, nice 19, the trainer on the CPU): stage 1, 1,908 iterations
+  (7.8 million samples); stage 2, 1,627 (6.7 million); the kerb round, 3,489 (14.3 million).
+  Nothing is queued.
+- **Seen on the page** (headless Chromium against a server of this branch; pictures in
+  `train/runs/runfast/film` and `pics`): a runner on the run before and on this one, each
+  breaking into its run 15 m from you, the camera beside it; the recorder had it within reach
+  10.2 s after its film began on the run before and 5.8 s on this one (one film each, from about
+  23 m). The strong zombie beside a city zombie in the darkest clothes one wears, and the town's
+  first four as dealt, the strong one third.
+- **Tests**: play's 271 passed, 59 ignored, none failed; the wiki's 6 passed, its check 0 problems.
+- **Not yet.** Faster again: the next rung (the clip at 1.75 of its rate) would be an hour, then a
+  kerb round; no stage here fell past the bar for going faster, but whether the body has a faster
+  run in it is what that rung would find. The strong zombie has no walk of its own that passes, no side
+  get-up and no crawl (legless, it lies). Whether its strength shows: on the same walk and size, in
+  the same 18 approaches, it fell 0.85 times a minute and the city zombie 1.41, but that is
+  within the spread of one zombie (D-87), and nothing in the town asks for strength yet.
+- **For the owner to feel**: the runner breaking into its run (`horde-city-zombie-runner`): is it
+  fast enough now, and does it look like running; the strong zombie, darker and a twentieth taller
+  (`horde-city-zombie-strong`): does it read as its own kind at night, or want a colour rather than
+  darkness.
+
 ## D-93 — Run over, a zombie dies under a tyre's weight; loose flesh bumps a car far less; a missed gear drops into neutral and is heard; the car lot's signs are gone (2026-11-04)
 
 The owner, after playing the vehicles: "driving over/through a zombie should kill/gib it. cars
@@ -6107,3 +6219,121 @@ zombie or a thing set on its left wheels' line (the motorbike's own) or across i
   are weighed); the motorbike's narrow tyre often squeezes a crawler out from under it; a gib
   flings its pieces on ahead along the car's way, under it; standing zombies a car knocks down
   and stops short of are left alive (by the rule: no tyre on them).
+
+## D-94 — The town drawn one-sided: no two faces in one place, an underside on whatever stands on nothing (2026-11-04)
+
+The owner, from playing: "there are some visual artificats on the roof of bldgs, and the
+underside of the arch in the entry to the hospital, like two panels are in the same place? not
+sure."
+
+- **What they were.** Two faces in one plane fight for the same pixels, and the fight shows as
+  blotches that crawl as the view moves. On the roofs: each low shop row's trim, the band round
+  its top, was a box over the whole roof with its top level with the roof's, so the whole roof
+  was trim and facade at once, two colours (seed 1987: 12 rows, 8,824.2 m² of roof; seed 7: 10,
+  5,235.7 m²). Under the hospital's canopy: the slab met its fascia face to face, boxes had no
+  bottoms, and the page drew the town from both sides (`DoubleSide`), so from under it you saw
+  the inside of the slab's top and, in one plane, the fascia's face and the slab's end.
+- **The check** (play's `city::surfaces`, the test `no_two_faces_of_the_town_in_one_place`):
+  every face the page draws of the town, as `emitStatic` builds them (boxes, turned boxes, quads,
+  cylinders, cones, surfaces, the kerbs' corners), with the glow and the signs; every pair of
+  parallel faces within 9 mm of one plane that overlap where a camera can see them (a point just
+  in front of the overlap not inside a closed solid), for the nine seeds the tests build (1987,
+  7, 1, 2, 3, 42, 777, 2024, 2026). It fails on two faces facing the same way (they fight
+  whichever sides are drawn), a glowing face or a sign on a face, a face that can be seen from
+  behind (drawn one-sided, it would not be there), a box inside out, a quad wound against the
+  normal it is lit by, and a town material drawn from both sides. Faces facing each other fight
+  only drawn from both sides; one-sided, the page never draws both. A centimetre apart is the
+  least: the depth buffer's step (24 bits, the camera's near plane at 0.25 m) grows with the
+  square of the distance, and at 4 mm a line fought its floor from a few tens of metres.
+- **Before and after**, the same check on the town as it was (its generator as at b5f6f2e) and
+  as it is:
+
+  | seed 1987 | before | after |
+  |---|---|---|
+  | facing the same way, in one plane (under 0.5 mm) and seen | 1,840 | 0 |
+  | the same within 9 mm | 1,998 | 0 |
+  | facing each other in one plane and seen (fought drawn both sides) | 444 | 4 |
+  | glow or a sign on a face, within 9 mm | 56 | 0 |
+  | faces seen from behind (one-sided, gone) | 2,253 | 0 |
+  | boxes inside out | 2 | 0 |
+  | quads wound backwards | 256 | 0 |
+
+  The other eight seeds before: 1,829 to 1,838 the same way, 387 to 422 facing each other, 2,115
+  to 2,265 seen from behind, 256 to 334 quads backwards; after, 0 each, and 4 facing each other:
+  the sheds' gables, drawn from both sides on purpose. The biggest before (seed 1987): the shop
+  roofs; the warehouse's deck, 21 pairs, 979.8 m²; the creek's water, 61 pairs, 334.5 m²; the
+  highway's barrier, sound wall and cap, 1,164 pairs, 261.4 m², where piece overlaps piece;
+  walls overlapping at corners in the hospital, the auto shop and the burger place; fence posts
+  two to a corner; rack beams flush with their posts; lane dashes running over crosswalks.
+- **What changed.**
+  - Whatever stands on nothing draws its underside: every box, cylinder and cone whose bottom
+    is not on the ground or wholly on one top under it (`close_undersides`, after the town is
+    made). The canopy, awnings, signs, the trim bands' rims, ceilings, the water tanks (and the
+    cone over each, wider than the tank) and the stacked tyres.
+  - The page draws the town one-sided (`FrontSide`), and draws those undersides (a cylinder's
+    `bottom`, a cone's `base`).
+  - Faces apart, at the source: the shops' trim 2 cm under the roof; the canopy's slab 15 cm
+    into the fascia and a centimetre short of its ends; walls along one way between those along
+    the other (the hospital, the auto shop, the burger place, the warehouse's parapet), and a
+    collapsed lot's second wall from the first's back; a hole cut at its wall's heights (over
+    the warehouse's doors the cladding stood down into the concrete); door frames to the head's
+    foot, glass to the frame's; corner posts, the range's posts and the gong frames' a
+    centimetre inside or over what they meet; rack beams and the warehouse's door frames a
+    centimetre and 2 cm off the faces they lay on; the long walls' columns up to the trusses'
+    chords; the warehouse's skylight rows in order (one strip of its deck stood inside out and
+    the south row of skylights lay under the deck: they show now); tall ruins' back walls never
+    under the cut (inside out before); the creek's water pieces every other one 2 cm higher; the
+    highway's barrier and wall pieces every other one drawn a centimetre proud (`skin`, drawn
+    only: what collides is as it was); the range's back berm 0.3 m wider each side than the side
+    berms it meets; lane dashes short of the crosswalks; a parking line drawn once between two
+    bays; bay and lane stripes not over each other; lit windows on one face each a centimetre
+    further out; a signboard's neon a centimetre under its top; the mech's thighs a centimetre
+    forward; lines on floors a centimetre up (4 and 5 mm before); a glow or a sign a centimetre
+    off its face.
+  - Quads wound to face the way they are lit (the hospital's side windows, the creek's water,
+    the containers' ribs and doors; a shed's east gable faced in).
+- **The pictures** (headless Chromium on the RTX 3090, ANGLE on OpenGL, 1280×720, servers of
+  b5f6f2e and of this; time stopped and each view drawn twice with the camera moved 4 mm,
+  pixels changing by more than 24 of 255 away from edges): the shop roofs 77, 7,849 and 4,065
+  before, 0, 0 and 0 after; under the canopy 11,349 and 19,778 before, 27 and 0 after (close up,
+  the lamps' glow hidden, 9,215 and 35); in the warehouse 1,303 and 0; under an awning 3,999 and
+  0; the hospital's lobby 195 and 0. In the page, 273,570 triangles before, 836 of them wound
+  against their normal; 293,492 after (19,922 more, the undersides), none.
+- **What it costs** (the same browser, 1920×1080 at two pixels a point, 3840×2160 drawn): the
+  town's mesh alone, drawn 40 times a go with a timer query round each, median of 8 goes after
+  warming up, two runs: from the street 0.498 ms before, 0.453 after; from a roof 0.798 and
+  0.782, 0.660 and 0.662; under the canopy 0.538 and 0.537, 0.513 and 0.484; over a shop's roof
+  0.624 and 0.623, 0.625 and 0.613; from the highway 0.362 and 0.361, 0.381 and 0.381; the whole
+  town from above (three runs) 0.391 to 0.392, 0.404 to 0.406. One-sided against both sides on
+  the new mesh: from the street 0.530 against 0.453, a roof 0.800 against 0.660, the canopy
+  0.706 against 0.513, the highway 0.386 against 0.381. The whole frame's GPU time (2.9 to 7.6
+  ms) and its wall time (13.6 to 46.4 ms, the machine's load 37 to 41) moved within their noise.
+  Nothing says what a kids' iMac's GPU will make of it; the undersides add vertices, culling
+  takes away pixels.
+- **The town's print** (`the_town_is_as_it_was`) holds the drawn surfaces, so it changed: seed
+  1987 0x8985_05c7_65ba_90a3, seed 7 0xcde9_a53a_c8a8_9558; the town's numbers end where they
+  did and everything placed is where it was. No solid was added or taken away, so every body is
+  made in the order it was; some moved by a centimetre or two, and the warehouse's deck and a
+  tall ruin's wall are now the solids they were drawn as.
+- **Tests**: play's `no_two_faces_of_the_town_in_one_place` (above; `surfaces_report`, ignored,
+  lists every kind with examples) and `the_town_is_as_it_was`; play's 280 passed, 65 ignored,
+  none failed; the wiki's 6 passed, 0 problems.
+- **For the owner to judge**: the canopy's underside is darker: it shows its own light now (its
+  two lamps shine down), where before you saw, through it, the light on its top; the shops',
+  the lobby's and the auto shop's ceilings likewise; the shop roofs, their trim a rim 2 cm under
+  the edge; the warehouse's second row of skylights; the highway's walls, a centimetre's step
+  where every piece meets the next.
+- **Not yet**: a lamp's glow (a sprite, tested at its middle's depth) pops in and out where its
+  middle sits at a wall's face, as before; the range's paper faces and boards, which the page
+  draws itself, are not in the check.
+
+## D-99 — The mouse's side buttons do nothing; a back lands in the game (2026-11-04)
+
+The owner: "we need to disable the mouse3 mouse4 clicks (i think browser forward and back) , they
+interrupst the game and are too easily clicked". The page stops buttons 3 and 4 on the window
+before anything else hears them (mouse and pointer down and up, auxclick, click), so the browser
+neither goes back nor forward. A back that gets past that (a swipe, a key) lands on an entry of
+the page's own, pushed after the first click (browsers skip entries pushed with no click before
+them), and is pushed back at once. Checked in headless Chromium: buttons 3 and 4 on mouseup,
+mousedown and auxclick were prevented, button 0 not; history went 2 to 3 at the first click, and
+`history.back()` left the page loaded where it was.
