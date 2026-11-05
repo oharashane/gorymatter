@@ -5880,3 +5880,161 @@ zombie or a thing set on its left wheels' line (the motorbike's own) or across i
   are weighed); the motorbike's narrow tyre often squeezes a crawler out from under it; a gib
   flings its pieces on ahead along the car's way, under it; standing zombies a car knocks down
   and stops short of are left alive (by the rule: no tyre on them).
+
+## D-96 — Engines on and off: E at the door gets you in, E inside starts and stops it, Q out leaves it running; it stalls lugged in third, pulling away too high, in a hard crash and on its side (2026-11-04)
+
+The owner: "you shouldn't be able to start from 2nd gear and above. maybe 2nd in some of the
+powerful engines or on a downhill when moving, but definitely not 3rd+, / also lets add something
+about turning the car on and off: like E on the door, gets you in, E while in turns the car
+on/off, with the car off you can look at the door and open/exit / so that means we can stall and
+kill the engine requiring starting it again / if you kill the engine in Neutral, then it stays in
+neutral. if you stop it and put it in gear, then it stays in gear with engine off so it wont
+roll. / maybe Q should exit the car without killing the engine / so if you want to exit while
+moving, put it in N, then hit Q, and the car should keep rolling. / what else should stall or
+kill the engine? / even the cyber truck shoudl require starting. / and so parked cars should be
+off by default (unless you really grabbed a car that was left on)". Asked what else should stall
+it, he kept four: lugging in third or higher at a crawl ("In 1st and 2nd it idles at a stop, as
+if the clutch were dipped"), a hard crash, on its side or roof, and a dead engine not starting
+(blown, D-49; a flat cyber truck, D-74). Built in `crates/play/src/ignition.rs` for the Jolt
+cars, the beam cars, the motorbike and the cyber truck; measured in play's `tests/engines.rs`,
+each alone on a floor of its own (the sedan for the Jolt cars, the v4 jeep for the beam cars).
+
+- **The key.** "Every driven vehicle has an engine that is off, running, stalled (stopped by
+  itself with the key still on: its dash lit, its lamp red) or turning on its starter." Parked
+  cars, and cars made fresh at the lot, the terminal or the police car's replacement, are off, in
+  first, their hand brake on (D-53). E at the door gets you in with the engine as it was and in
+  the gear it was left in: a car someone left running is running. E inside turns it on or off.
+  With it off, "E looking at your door (your look more than `DOOR_FROM` to your left, where the
+  driver's door is) gets you out": 0.6 rad (34°) of the page's look in the car, which the page
+  now sends; on the motorbike, looking left. With the mouse steering (the page's default, where
+  the view turned only with the wheel and could never reach the door), while the engine is off
+  and the car slower than 5 km/h the mouse looks instead and A and D still steer. Q gets you out
+  and leaves it as it is, running or not; on foot Q is still the next tool. A passenger's E and getting out are as D-82 has them;
+  only the driver has the key.
+- **The starter** turns a dead engine 0.6 s (`CRANK_CATCH`) and it runs; the cyber truck is
+  ready in 0.3 s. In a gear whose clutch does not dip at a stop (third and higher) "the car
+  lurches on the starter's torque through the gear for `LURCH` and the engine does not catch":
+  0.15 of the engine's most torque at its crankshaft for 0.4 s, pushing at the driven wheels
+  (a Jolt car's chassis while a driven wheel is down; a beam car's wheels through its gear).
+  Rolling fast enough that the gear already turns the engine past its stall revs, it catches (a
+  bump start). A dead engine (blown, wrecked, D-25), one on its side or roof, or a flat battery
+  turns over 1 s and does not catch.
+- **Off.** Nothing drives, and Jolt's clutch is let out (its engine never stops: in gear at its
+  idle it would push the car on). "Off in gear it holds the car, as a stalled manual does": its
+  compression through the gear, half the engine's most torque (`ENGINE_HOLD`) or its drag at
+  the revs the wheels turn it, the larger, braking all four wheels evenly as every car's engine
+  braking does (D-26). At a quarter the v4 jeep (its 205 N·m not scaled up, as the Jolt cars'
+  are) slid 4.2 m in 5 s in first on a 10° slope. In neutral it rolls free. The needle reads
+  nothing and the engine is not heard.
+- **Nobody in it.** Once someone has driven it, "a running engine is driven as a driver pressing
+  nothing drives it: engine braking, the clutch dipping in first and second, idling along in a
+  higher gear, and stalling if something slows it." No hand brake is put on as you get out (it
+  was, D-53): in gear the engine holds it, running or not; in neutral it rolls. A car parked by
+  the world keeps its hand brake until someone drives it. The cyber truck in drive, running,
+  slows itself to a stop by its regeneration (D-52) and holds there.
+- **It stalls** when "the wheels drag it below `STALL_REVS` of its idle for `STALL_AFTER`": half
+  its idle for a quarter second, in third or higher whatever the gas does; pulling away in
+  second unless its engine has 500 N·m or more as the game drives it (the police car's 576 and
+  the dually's 1,008; the sedan's 396, the jeeps' 270 to 306, the beam jeeps' 190 and 205 and
+  the motorbike's 80 do not) or it was already rolling downhill as the clutch went in (forward
+  faster than 0.5 m/s, its nose 2° or more down). The revs the gear holds the engine to are the
+  lesser of its driven wheels' spin and its speed over the ground: Jolt's engine never bogs (its
+  revs are held at its idle), so in third from a standstill on the gas the sedan's rear tyres
+  spun up at once and, judged by the wheels alone, it pulled away (38.1 km/h after 3 s) instead
+  of stalling. A crash that takes 25 km/h off its flat speed within a quarter second stops it,
+  and tipped past 70° from upright it cuts out.
+- **The cyber truck gets a neutral**: its paddles step through reverse, neutral and drive (up at
+  any speed, into reverse only below 2 m/s, as before), so it too can be left rolling.
+- **What shows it**, nothing on the screen: each dash has a lamp between its dials, green while
+  the engine runs, red with the key on and the engine stopped (stalled, or on its starter),
+  dark when off; the dash is lit while anyone is in it or its key is on (D-81 lit it only while
+  someone was in it), so a car left running glows; the rev needle falls to nothing; your engine
+  is silent unless it runs. Sounds: the key's click, the starter turning the engine over in
+  pulses of compression (the cyber truck, two soft notes), the catch, a stall's shudder and
+  cough, the engine running down. The engine of another vehicle running within 35 m is heard
+  where it is (before, only your own was heard). The snapshot gains a section after the blades:
+  each vehicle with its key on and nobody aboard, its speed, revs, gear and battery, for its dash
+  and its sound; the vehicles list says each engine's state. The help line: "E starts or stops
+  the engine; with it off, E looking at your door gets you out · Q gets out and leaves it
+  running", and "pull away in first; in third and up it stalls at a crawl".
+- **World settings** (D-75, Vehicles): "an engine stalls under", 0.5 of idle; "a crash stalls
+  the engine from", 25 km/h; "pulls away in second with", 500 N·m. Each applies now.
+- **Measured** (each driven by its keys; one run of play's `engines` tests):
+  - *The key.* In by E at the door, in first, off, in all four; W with it off moved none of them
+    (0.000 m in a second). E, running 0.6 s later (the cyber truck 0.3), idling at 800 rpm (the
+    sedan), 750 (the v4 jeep), 1,000 (the motorbike); 2 s of W: 28.4, 37.0, 39.8 and 63.0 km/h
+    (the cyber truck last). E, the needle at 0 rpm; E looking ahead started each again; off, E
+    looking at the door put you out on its left 1.60 m from its middle (the v4 jeep 1.50, the
+    motorbike 1.00).
+  - *Q out in neutral from 40 km/h*, the engine left running in each:
+
+    | | in 10 s | in 30 s | under 1 km/h |
+    |---|---|---|---|
+    | sedan | 85.9 m | 164.7 m | 68.0 s, 199.8 m |
+    | v4 jeep | 108.8 m | 312.4 m | not in 120 s: 1,056.4 m, still 25.4 km/h |
+    | motorbike (riderless) | 82.8 m | 149.4 m | 57.7 s, 170.6 m |
+    | cyber truck | 88.5 m | 169.3 m | 68.0 s, 204.8 m |
+
+    Nobody pressing anything in gear (the sedan): left in third at 50.0 km/h, 29.2 km/h at 5 s
+    and 17.3 at 10 s, idling along at 800 rpm, running; left in first at 15.1 km/h, 3.5 and 2.7
+    km/h, running.
+  - *Off on a 10° slope, nose down, 5 s* (beside it, parked by the world, nobody in it):
+
+    | | first (the cyber truck's drive) | third | neutral | parked |
+    |---|---|---|---|---|
+    | sedan | 0.009 m | 0.007 m | 19.192 m | 0.035 m |
+    | v4 jeep | 0.358 m | 7.470 m | 20.962 m | 0.358 m |
+    | motorbike | 0.559 m | 0.596 m | 18.193 m | 26.883 m (riderless, no hand brake) |
+    | cyber truck | 0.019 m | | 19.055 m | 0.047 m |
+
+    The v4 jeep in first creeps as much as its own full brakes let it parked: a beam car's tyre
+    gives only as it slips.
+  - *Braked to a stop in third from 40 km/h*: the sedan stalled at 13.4 km/h, the gear holding
+    its engine to 376 rpm (its idle 800); the v4 jeep at 10.0 km/h, 175 rpm (its wheels locked
+    under the brake; idle 750); the motorbike at 7.0 km/h, 360 rpm (idle 1,000). Braked to a stop
+    in first, each idled on.
+  - *Pulling away* (W held 3 s from a standstill): the sedan in first, 38.7 km/h; in second it
+    stalled after 0.25 s, 0.22 m on; in third after 0.23 s, 0.29 m. The police car in second,
+    44.6 km/h; in third it stalled after 0.23 s. The dually in second, 18.9 km/h; in third
+    stalled after 0.23 s. The v4 jeep stalled in second and third (after 0.25 and 0.23 s), the
+    motorbike too (0.25 and 0.23 s). The sedan in second on a 6° slope, rolling down at 5.5 km/h:
+    57.8 km/h after 3 s; from a standstill there, stalled.
+  - *Into a wall in neutral* (the speed lost within a quarter second): at 10 and 20 km/h each ran
+    on (the sedan lost 8.6 and 18.1 km/h, the v4 jeep 6.7 and 19.2, the motorbike 1.1 and 17.4,
+    the cyber truck 8.8 and 18.6); at 30 and 40 km/h each stalled (27.2 and 37.0, 29.8 and 38.6,
+    26.7 and 35.3, 28.3 and 38.1).
+  - *Rolled onto its side*, each cut out the next tick; E there turned it over without catching
+    (the motorbike threw its rider); the sedan set back on its wheels started.
+  - *Dead*: the sedan, the v4 jeep and the motorbike blown, and the cyber truck flat, each turned
+    over without catching and stood stalled.
+  - *The starter in third at a standstill* moved the sedan 0.083 m, the v4 jeep 0.048 m and the
+    motorbike 0.092 m and did not catch; in first each started; rolling in third at 20 km/h each
+    caught.
+  - *What else moved* (play's `the_cars_drive_as_they_did`, D-53's measure, on b3067eb against
+    this branch): braked with S from 100 km/h in top gear, the engine now lugs and stalls on the
+    way, Jolt's idle pushing through the held clutch until it does: the sedan stopped in 38.35 m
+    and 2.78 s, now 38.83 m and 2.90 s; the police car 38.86 m and 2.80 s, now 39.29 m and 2.90
+    s. To 100 km/h and the top speed are as they were (the sedan 10.00 s and 153.8 km/h, the
+    police car 7.87 s and 188.3 km/h; that test's figures from 92441f5, 9.78 s for the sedan,
+    were older than b3067eb, and are now b3067eb's).
+- **What changes in older decisions**: D-42's "You are in first as you get in" is now the gear it
+  was left in (a parked car's is first); D-82's car left "parked as a driver leaves one (hand
+  brake on, out of gear)" is left as its driver leaves it; D-74's battery "At nothing it still
+  limps: never stranded" holds while it runs, but switched off flat it does not start; D-81's
+  dash is lit while its key is on too. The tests that drive and are not about the key get in
+  with the engine running (`enter_running`, `enter_beam_running`); those that got out by E get
+  out by the door (`out_by_door`). D-85's v4 jeep on its roof no longer revs (its engine cuts
+  out there; the test asks that now), D-52's cyber truck tests step through neutral, and the
+  wand's line tests read the snapshot back past the new section.
+- **Tests**: play's `tests/engines.rs`, nine, new (the key and the door, Q in neutral and in
+  gear, the hold on a slope, braked in third, pulling away, a crash, on its side and dead, the
+  starter in gear, parked cars off). Play's on this commit: 294 passed, 69 ignored, none
+  failed; the wiki's 6 passed.
+- **For the owner to feel**: the key in each (E, the starter's 0.6 s, the lamp), looking at your
+  door to get out, Q out at speed in neutral; stalling braked in third (the sedan at about 13
+  km/h) and pulling away in second; whether 25 km/h into something is a hard enough crash; the
+  starter's lurch in third; a car left running idling along on its own in third; the three
+  numbers are on the lab's settings page.
+- **Not yet**: a player who leaves the game while driving leaves the car as it is, running or not; the
+  v4 jeep rolls on in neutral far longer than the others (a beam car's tyres have no rolling
+  resistance); others' engines are heard only the nearest one.

@@ -31,4 +31,4 @@ In the game's state folder, "only the ones changed from their defaults" [D-75], 
 
 The night's clock is the server's now: "Each page ran its own moon from when it loaded, so two players saw different times of night." [D-75] The server sends where the moon is, how fast it moves and the fog, and the buttons above set the night to moonrise, moon high, moonset or dark. The game's own player settings (the resolution, mouse steering, the colours) are in the game page itself ([[controls]]).
 
-{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-74 D-75 D-76 D-88}}
+{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-74 D-75 D-76 D-88 D-96}}

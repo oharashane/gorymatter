@@ -984,9 +984,10 @@ mod in_game {
     /// Where a snapshot's lines section ends: before the shapes section (D-58), whose length
     /// is the snapshot's last two bytes, and those two.
     fn lines_end(snap: &[u8]) -> usize {
-        // (back past the blades, D-78, then the shapes: each section's length last)
+        // (back past the engines left on, D-96, the blades, D-78, then the shapes: each
+        // section's length last)
         let back = |n: usize| n - 2 - u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
-        back(back(snap.len()))
+        back(back(back(snap.len())))
     }
 
     /// A snapshot's one line (its lines section: a count, then the player and where it holds,
@@ -1496,7 +1497,7 @@ mod in_game {
                 )
                 .expect("a floor");
             let slot = place(&mut g, model, Vec3::new(0.0, 300.02, -950.0), 0.0);
-            g.enter_vehicle(1, slot).expect("a driver");
+            g.enter_running(1, slot).expect("a driver");
             for _ in 0..60 {
                 g.step();
             }
@@ -1914,7 +1915,7 @@ mod in_game {
             }
             let c = middle(&g, car);
             let held = press_at(&mut g, c).1.is_some();
-            g.enter_vehicle(0, car).expect("in");
+            g.enter_running(0, car).expect("in");
             g.step();
             gone.push(("getting into it", held && g.players[0].held.is_none()));
             // and a right click lets go of it without a fling

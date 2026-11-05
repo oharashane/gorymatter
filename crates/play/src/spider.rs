@@ -1258,7 +1258,7 @@ pub(crate) mod tests {
                 .position(|c| c.model == model)
                 .expect("the beam car");
             g.reset_beam(car, start, 0.0);
-            g.enter_beam(0, car);
+            g.enter_beam_running(0, car);
             g.beams[car].body.set_gear(0);
             g.beams[car].want = 0;
         } else {
@@ -1273,7 +1273,7 @@ pub(crate) mod tests {
             g.despawn_vehicle(slot);
             g.spawn_vehicle(model, file, group, start, 0.0, false, None)
                 .unwrap();
-            g.enter_vehicle(0, slot).expect("in");
+            g.enter_running(0, slot).expect("in");
             g.set_gear(slot, 0);
         }
         for _ in 0..20 {
@@ -1642,8 +1642,8 @@ pub(crate) mod tests {
         assert!(c.dead);
         let died = g.spiders[0].dead.unwrap();
         g.set_gear(g.vehs.iter().position(|v| v.model == "sedan").unwrap(), 0);
-        g.players[0].input.act += 1;
-        g.step();
+        // (the engine off, then out by the door, D-96)
+        g.out_by_door(0);
         let start = Vec3::from(g.city.spawn);
         let first = g.spider_spot(start, &[], &[]).expect("open ground");
         if let Some(cid) = g.players[0].character {

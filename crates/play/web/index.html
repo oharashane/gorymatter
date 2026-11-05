@@ -601,6 +601,11 @@ const ENGINE_AT = { dually: [0, 0.9, 2.4], cyber: [0, 1.2, 2.1] };
 let colorMode = 1;
 let lights = [], grid = null, cityMesh = null, cityBuilt = [], signMeshes = [], crystal = null, crystalAt = null, bakeToken = 0;
 let you = 0, vehicles = [];
+// the dials of each vehicle with its key on and nobody aboard (D-96), from the last snapshot
+let engineDials = new Map();
+// a vehicle's engine as the server last said (D-96): 0 off, 1 running, 2 stalled (the key on), 3
+// on its starter
+const runOf = (i) => ((vehicles[i] || {}).run | 0);
 // the build that replaced this one, once told (D-33)
 let newerBuild = null, build = '', restarting = false;
 // each sheet of metal's newest points as sent (D-32), and a count to tell new ones by
@@ -1288,6 +1293,17 @@ function onSnapshot(buf) {
       if (q) q.blade = b;
     }
   }
+  // each vehicle with its key on and nobody aboard (D-96): its number, speed (tenths of km/h),
+  // revs, gear and battery (past the blades' length, u16), for its dash and its sound
+  engineDials = new Map();
+  if (o + 3 < dv.byteLength) {
+    o += 2;
+    const ne = dv.getUint8(o); o += 1;
+    for (let i = 0; i < ne && o + 8 <= dv.byteLength; i++) {
+      const veh = dv.getUint16(o, true), kmh = dv.getUint16(o + 2, true) / 10, rpm = dv.getUint16(o + 4, true), gear = dv.getInt8(o + 6), batt = dv.getUint8(o + 7); o += 8;
+      engineDials.set(veh, { veh, kmh, rpm, gear, steer: 0, batt: batt === 255 ? null : { level: (batt & 127) / 100, filling: batt >= 128 } });
+    }
+  }
   // (D-25: a snapshot has only what moved; the rest stand where the last one had them)
   const before = snaps.length ? snaps[snaps.length - 1].poses : null;
   if (before) for (const [id, a] of before) if (!poses.has(id) && objs.has(id)) poses.set(id, a);
@@ -1502,6 +1518,41 @@ const SOUNDS = {
     for (let i = 0; i < 16; i++) noise(out, t + 0.015 + i * 0.03, 0.045, 'bandpass', 1400 + Math.random() * 1400, 0.6, 2.4 * (1 - i / 20));
     noise(out, t, 0.55, 'highpass', 2000, 0.7, 1.0, 3600);
     tone(out, t, 0.5, 'sawtooth', 380, 240, 0.32);
+  },
+  // the key and the starter (D-96): `crank` the starter turning the engine over, compression
+  // pulsing it, for as long as the server says (an electric motor: two soft notes, ready);
+  // `start` it catching, a few firings flaring up; `stall` a shudder and a cough; `off` the
+  // key's click and the engine running down
+  engine: (out, t, e) => {
+    if (e.why === 'crank') {
+      if (e.ev) { if (e.catches) { tone(out, t, 0.18, 'sine', 660, 0, 0.12); tone(out, t + 0.16, 0.3, 'sine', 990, 0, 0.12); } else { tone(out, t, 0.06, 'square', 1800, 0, 0.05); } return; }
+      tone(out, t, 0.03, 'square', 2400, 0, 0.06);
+      const secs = Math.min(2, Number(e.secs) || 0.6), n = Math.round(secs * 9);
+      tone(out, t + 0.02, secs, 'sawtooth', 340, e.catches ? 380 : 230, 0.05);
+      for (let i = 0; i < n; i++) {
+        const at = t + 0.03 + i * (secs / n) * (e.catches ? 1 : 1 + i * 0.04);
+        noise(out, at, 0.08, 'lowpass', 520, 1, 0.32);
+        tone(out, at, 0.08, 'sawtooth', 120, 80, 0.12);
+      }
+      return;
+    }
+    if (e.why === 'start') {
+      if ((vehicles[e.veh] || {}).model === 'cyber') return;
+      for (let i = 0; i < 6; i++) { noise(out, t + i * 0.035, 0.06, 'lowpass', 700 + i * 120, 1, 0.45 - i * 0.04); tone(out, t + i * 0.035, 0.05, 'sawtooth', 90 + i * 25, 70, 0.14); }
+      tone(out, t + 0.05, 0.4, 'sawtooth', 70, 150, 0.1);
+      return;
+    }
+    if (e.why === 'stall') {
+      if ((vehicles[e.veh] || {}).model === 'cyber') { tone(out, t, 0.25, 'sine', 700, 350, 0.1); return; }
+      for (let i = 0; i < 4; i++) { const at = t + i * (0.07 + i * 0.03); noise(out, at, 0.1, 'lowpass', 380, 1, 0.5 - i * 0.1); tone(out, at, 0.12, 'sine', 70 - i * 8, 40, 0.35 - i * 0.07); }
+      clank(out, t + 0.3, 0.25, 110);
+      return;
+    }
+    if (e.why === 'off') {
+      tone(out, t, 0.025, 'square', 2600, 0, 0.06);
+      if ((vehicles[e.veh] || {}).model === 'cyber') { tone(out, t + 0.03, 0.3, 'sine', 880, 520, 0.08); return; }
+      noise(out, t + 0.02, 0.35, 'lowpass', 500, 0.8, 0.25, 120);
+    }
   },
   // run over at a crawl (D-93): a tyre's weight on a zombie's trunk, its ribs giving way, a
   // wet burst, a low thump
@@ -1780,7 +1831,15 @@ function startLoops() {
   const sirP = ac.createPanner(); sirP.panningModel = 'equalpower'; sirP.distanceModel = 'inverse'; sirP.refDistance = 8; sirP.maxDistance = 300; sirP.rolloffFactor = 1;
   sirO1.connect(sirF); sirO2.connect(sirF); sirF.connect(sirG); sirG.connect(sirP); sirP.connect(master);
   sirO1.start(); sirO2.start(); sirL.start();
-  loops = { siren: { g: sirG, p: sirP }, wind: wg, hum1: loop('sine', 110, 0.05), hum2: loop('sine', 166, 0.03), blade: loop('sawtooth', 82, 0.03), beam: loop('sine', 330, 0.05), eng1, eng2, engF, engG, lope, lopeD, clatG, clatO, clatD, whine, rushF, rushG, farIn, farPan, skids, sources: null };
+  // another vehicle's engine running near you (D-96: one left running, or someone else's): two
+  // oscillators through a low pass, placed where it is
+  const othF = ac.createBiquadFilter(); othF.type = 'lowpass'; othF.frequency.value = 600;
+  const othG = ac.createGain(); othG.gain.value = 0;
+  const othP = ac.createPanner(); othP.panningModel = 'equalpower'; othP.distanceModel = 'inverse'; othP.refDistance = 4; othP.maxDistance = 60; othP.rolloffFactor = 1.3;
+  const oth1 = ac.createOscillator(); oth1.type = 'sawtooth'; const oth2 = ac.createOscillator(); oth2.type = 'square';
+  oth1.connect(othF); oth2.connect(othF); othF.connect(othG); othG.connect(othP); othP.connect(master); oth1.start(); oth2.start();
+  loops = { other: { o1: oth1, o2: oth2, f: othF, g: othG, p: othP },
+    siren: { g: sirG, p: sirP }, wind: wg, hum1: loop('sine', 110, 0.05), hum2: loop('sine', 166, 0.03), blade: loop('sawtooth', 82, 0.03), beam: loop('sine', 330, 0.05), eng1, eng2, engF, engG, lope, lopeD, clatG, clatO, clatD, whine, rushF, rushG, farIn, farPan, skids, sources: null };
 }
 // each model's engine (D-27): firing rate as rpm over `div`, the two oscillators' shapes and
 // the second's ratio, the low pass and how it opens with rpm, the lope's depth and rate, its
@@ -1802,6 +1861,38 @@ ENGINES.jeep4 = ENGINES.jeep;
 ENGINES.cyber = { ev: true, div: 20, t1: 'sine', t2: 'triangle', second: 2.0, cut: 2400, perRpm: 0.2, lope: 0.0, lopeDiv: 4, gain: 0.45, red: 9800, whineX: 6 };
 const feetOf = new Map();
 let wasHolding = false;
+// the nearest other vehicle whose engine runs, within `OTHER_EAR` m, heard where it is (D-96)
+const OTHER_EAR = 35;
+let otherHeard = null;
+function updateOtherEngine(me, t) {
+  const mine = me && (me.mode === 1 || me.mode === 4) ? me.veh : -1;
+  const recs = new Map();
+  for (const q of playersAt()) if ((q.mode === 1 || q.mode === 4) && !recs.has(q.veh)) recs.set(q.veh, q);
+  let best = null, bd = OTHER_EAR;
+  vehicles.forEach((v, i) => {
+    if (i === mine || runOf(i) !== 1 || v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) return;
+    const d = tmpP.distanceTo(camera.position);
+    const q = recs.get(i) || engineDials.get(i);
+    if (d < bd && q) { bd = d; best = { i, model: v.model, rpm: q.rpm || 0, at: tmpP.clone() }; }
+  });
+  otherHeard = best ? { veh: best.i, rpm: best.rpm, d: bd } : null;
+  const o = loops.other;
+  if (!best) { o.g.gain.setTargetAtTime(0, t, 0.1); return; }
+  const E = ENGINES[best.model] || ENGINES.sedan;
+  o.p.positionX.setTargetAtTime(best.at.x, t, 0.05); o.p.positionY.setTargetAtTime(best.at.y + 0.6, t, 0.05); o.p.positionZ.setTargetAtTime(best.at.z, t, 0.05);
+  if (o.o1.type !== E.t1) { o.o1.type = E.t1; o.o2.type = E.t2; }
+  if (E.ev) {
+    const f0 = 30 + best.rpm / E.div, k = Math.min(1, best.rpm / 1500);
+    o.o1.frequency.setTargetAtTime(f0, t, 0.05); o.o2.frequency.setTargetAtTime(f0 * E.second, t, 0.05);
+    o.f.frequency.setTargetAtTime(E.cut + best.rpm * E.perRpm, t, 0.05);
+    o.g.gain.setTargetAtTime(E.gain * 0.05 * k, t, 0.1);
+    return;
+  }
+  const rpm = Math.max(best.rpm, 600), base = rpm / E.div;
+  o.o1.frequency.setTargetAtTime(base, t, 0.05); o.o2.frequency.setTargetAtTime(base * E.second, t, 0.05);
+  o.f.frequency.setTargetAtTime(E.cut + rpm * E.perRpm, t, 0.05);
+  o.g.gain.setTargetAtTime(E.gain * (0.05 + Math.min(rpm, 7000) / 7000 * 0.07), t, 0.1);
+}
 // a vehicle's tyres heard skidding (`skid` events, every 0.1 s while it slips): the loop it
 // has, or the free one heard longest ago, put where it is
 function skidAt(e) {
@@ -1877,7 +1968,8 @@ function updateSound(me, dt) {
   // your engine, by its own speed (D-22: gears you shift): a car's four cylinders fire at
   // rpm/30 a second, the bike's twin at rpm/60; louder on the throttle, a dip as you shift
   // (riding shotgun you hear the car you ride in as its driver does, D-82)
-  const driving = me && (me.mode === 1 || me.mode === 4);
+  // (only while it runs, D-96: off, stalled or on its starter, silent; the starter is its own)
+  const driving = me && (me.mode === 1 || me.mode === 4) && runOf(me.veh) === 1;
   const model = driving ? (vehicles[me.veh] || {}).model || 'jeep' : 'sedan';
   const E = ENGINES[model] || ENGINES.sedan;
   const rpm = driving ? Math.max(me.rpm, 700) : 700;
@@ -1934,6 +2026,7 @@ function updateSound(me, dt) {
   const holdingNow = armed(me) && me.tool === 1 && me.held !== 0xffff;
   if (holdingNow && !wasHolding) { noise(master, t, 0.3, 'bandpass', 300, 1.5, 0.3, 2000); tone(master, t, 0.3, 'sine', 220, 660, 0.08); }
   wasHolding = holdingNow;
+  updateOtherEngine(me, t);
   updateFar(t);
   updateSourceHums(t);
   // footsteps, yours and everyone's on foot, from how far they walk (strides lengthen with
@@ -2538,6 +2631,11 @@ const DASH_PX = 2048, CELL_W = 512, CELL_H = 256, GLYPH = 128, GLYPH_Y = 1536;
 const GLYPHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'N', 'R', 'D', 'bolt'];
 // in a cluster's pixels: the two dials' middles and radius, the gear's window, the battery
 const DIAL_L = [128, 116], DIAL_R = [384, 116], DIAL_PX = 104, GEAR_WIN = [256, 206, 60, 72], BATT_BOX = [136, 60];
+// the ignition's lamp between the dials (D-96): its middle and its lens's size, px; green while
+// the engine runs, red with the key on and the engine stopped (stalled, or on its starter), dark
+// when it is off
+const IGN = [256, 60, 26];
+const IGN_RUN = [0.3, 1, 0.38], IGN_STOPPED = [1, 0.16, 0.1], IGN_OFF = [0.09, 0.085, 0.08];
 const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6 };
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
@@ -2575,6 +2673,9 @@ const dashAtlas = (() => {
       if (g.roundRect) g.roundRect(L, T0, bw, bh, 10); else g.rect(L, T0, bw, bh);
       g.stroke(); g.fillStyle = '#f2efe8'; g.fillRect(L + bw + 4, T0 + bh / 2 - 12, 9, 24);
     }
+    // the lamp's bezel (its lens is drawn over it, lit by the engine, D-96)
+    g.fillStyle = '#050506'; g.beginPath(); g.arc(x0 + IGN[0], y0 + IGN[1], IGN[2] * 0.85, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#3a3a42'; g.lineWidth = 3; g.beginPath(); g.arc(x0 + IGN[0], y0 + IGN[1], IGN[2] * 0.85, 0, Math.PI * 2); g.stroke();
     const [wx, wy, ww, wh] = GEAR_WIN;
     g.fillStyle = '#020203'; g.fillRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
     g.strokeStyle = '#3a3a42'; g.lineWidth = 3; g.strokeRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
@@ -2654,6 +2755,8 @@ function dashKit(model) {
   };
   if (bike) { needle(DIAL_L, 'spd'); needle(DIAL_R, 'rpm'); }
   else { needle(DIAL_R, 'spd'); if (!ev) needle(DIAL_L, 'rpm'); }
+  // the ignition's lamp (D-96)
+  { const [lx, ly] = px(IGN[0], IGN[1]), sz = IGN[2] * s; pieces.push({ mesh: 'b', c: IGN_OFF, lamp: true, chain: [...pre, mul(base, TV(lx, ly, 0.003), SV(sz, sz, 0.002))] }); }
   if (ev) {
     // the battery's fill, from its left, and the bolt over it while a post fills it (D-74)
     const [bw, bh] = BATT_BOX, [lx, ly] = px(DIAL_L[0] - bw / 2 + 8, DIAL_L[1]), fw = (bw - 16) * s, fh = (bh - 16) * s;
@@ -2693,7 +2796,7 @@ function dashLayout() {
     if (!kit || v.chassis == null) return;
     const slots = kit.map((p) => n[p.mesh]++);
     if (n.f > DASH_CAP.f || n.b > DASH_CAP.b || n.r > DASH_CAP.r) { for (const p of kit) n[p.mesh]--; return; }
-    dashCars.push({ i, v, kit, slots, spd: 0, rpm: 0, steer: 0, gear: '', lit: null, mph: 0, revs: 0 });
+    dashCars.push({ i, v, kit, slots, spd: 0, rpm: 0, steer: 0, gear: '', lit: null, mph: 0, revs: 0, run: -1 });
   });
   dashF.count = n.f; dashB.count = n.b; dashR.count = n.r;
   const uv = dashF.geometry.getAttribute('iUv');
@@ -2717,14 +2820,17 @@ function updateDashes(ps, dt) {
       continue;
     }
     dashV.compose(dashP, dashQ, dashOne);
-    const q = rec.get(car.i), lit = !!q, model = v.model;
-    const mph = lit ? (q.kmh || 0) / 1.609 : 0, revs = lit && model !== 'cyber' ? q.rpm || 0 : 0;
+    // (lit while anyone is in it, D-81, or while its key is on, D-96: its dials then from the
+    // snapshot's own list when nobody aboard carries them)
+    const run = runOf(car.i), q = rec.get(car.i) || engineDials.get(car.i), lit = !!q || run !== 0, model = v.model;
+    const mph = q ? (q.kmh || 0) / 1.609 : 0, revs = q && model !== 'cyber' ? q.rpm || 0 : 0;
     car.mph = mph; car.revs = revs;
     car.spd += (dialAngle(mph, model === 'motorbike' ? 180 : 120) - car.spd) * ease;
     car.rpm += (dialAngle(revs, rpmTop(model)) - car.rpm) * ease;
-    car.steer += ((lit ? q.steer || 0 : 0) - car.steer) * ease;
-    const gear = !lit ? '' : q.gear < 0 ? 'R' : model === 'cyber' ? 'D' : q.gear === 0 ? 'N' : String(Math.min(q.gear, 9));
-    const batt = lit && q.batt ? q.batt : null;
+    car.steer += ((q ? q.steer || 0 : 0) - car.steer) * ease;
+    // (the cyber truck's neutral, D-96)
+    const gear = !q ? '' : q.gear < 0 ? 'R' : q.gear === 0 ? 'N' : model === 'cyber' ? 'D' : String(Math.min(q.gear, 9));
+    const batt = q && q.batt ? q.batt : null;
     car.batt = batt;
     const turns = dashTurns;
     turns.wheel.makeRotationZ(car.steer * 2.4);
@@ -2734,8 +2840,9 @@ function updateDashes(ps, dt) {
     // (a sliver always shows while there is anything left)
     turns.fill.makeScale(batt && batt.level > 0 ? Math.max(0.055, batt.level) : 0.001, 1, 1);
     if (batt && batt.filling) turns.bolt.identity(); else turns.bolt.makeScale(0, 0, 0);
-    const relit = car.lit !== lit || (batt ? (batt.level < BATT_LOW) : null) !== car.low;
+    const relit = car.lit !== lit || (batt ? (batt.level < BATT_LOW) : null) !== car.low || car.run !== run;
     car.low = batt ? batt.level < BATT_LOW : null;
+    car.run = run;
     for (let k = 0; k < kit.length; k++) {
       const p = kit[k], mesh = dashMeshOf[p.mesh], slot = slots[k];
       dashT.copy(dashV);
@@ -2746,8 +2853,9 @@ function updateDashes(ps, dt) {
       if (relit) {
         let c = p.mesh === 'f' ? [1, 1, 1] : p.mesh === 'r' ? DASH_RUBBER : p.c;
         if (p.fill && car.low) c = [1, 0.23, 0.19];
+        if (p.lamp) c = run === 1 ? IGN_RUN : run === 0 ? IGN_OFF : IGN_STOPPED;
         // (dark when nobody is in it: the faces and the needles barely there)
-        const k2 = lit ? 1 : p.mesh === 'f' ? 0.1 : p.lit || p.fill ? 0.25 : 1;
+        const k2 = lit || p.lamp ? 1 : p.mesh === 'f' ? 0.1 : p.lit || p.fill ? 0.25 : 1;
         mesh.instanceColor.array.set([c[0] * k2, c[1] * k2, c[2] * k2], slot * 3);
       }
     }
@@ -3043,11 +3151,15 @@ for (const el of document.querySelectorAll('.dev')) el.hidden = !devOn;
 // stays where the mouse puts it (D-22: it does not come back by itself); A and D still steer
 // over it; M goes back to keys steering and the mouse looking about.
 let mouseSteer = true, steerX = 0;
+// (with the mouse steering, while the engine is off and the car all but stopped the mouse looks
+// instead, A and D still steering, so you can look at your door to get out, D-96)
+const FREE_LOOK_KMH = 5;
+let freeLook = false;
 // (half as quick as it was: the owner, 2026-11-01, "too much")
 const STEER_PER_PX = 0.0018;
 let flashUntil = 0;
 function flash(text) { const h = $('hint'); h.textContent = text; flashUntil = performance.now() + 1500; }
-let rideYaw = null, yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
+let rideYaw = null, yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, quits = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
 // The tool in hand by number key (D-22): 1 hands (the pistol once you have it), 2 the wand's
 // sword, 3 its gravity beam, 4 to 7 the wand's powers to come. Q steps through 1 to 3.
 let ups = 0, downs = 0, shiftDip = 0, grindDip = 0, stows = 0, takes = 0, take = 0, invOpen = false, invItems = [];
@@ -3150,7 +3262,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyI') toggleInventory();
   if (e.code === 'Escape' && invOpen) toggleInventory();
   if (e.code === 'KeyG') stows++;
-  if (e.code === 'KeyQ') pick(slot % 3 + 1);
+  // (Q driving: out, the engine left as it is, D-96; on foot, the next tool)
+  if (e.code === 'KeyQ') { if (meMode === 1) quits++; else pick(slot % 3 + 1); }
   if (e.code === 'KeyR') { if (meMode === 1) ups++; else reloads++; }
   if (e.code === 'KeyC' && meMode === 1) downs++;
   const digit = /^Digit([1-7])$/.exec(e.code);
@@ -3212,7 +3325,7 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('wheel', (e) => { if (document.pointerLockElement === canvas) reel += e.deltaY < 0 ? 1 : -1; }, { passive: true });
 document.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== canvas) return;
-  if (meMode === 1 && mouseSteer) steerX = clamp(steerX + e.movementX * STEER_PER_PX, -1, 1);
+  if (meMode === 1 && mouseSteer && !freeLook) steerX = clamp(steerX + e.movementX * STEER_PER_PX, -1, 1);
   else if (meMode === 1) { lookYaw = clamp(lookYaw - e.movementX * 0.0022, -2.2, 2.2); lookPitch = clamp(lookPitch - e.movementY * 0.0022, -1.2, 1.2); }
   else { const k = 0.0022 * camera.fov / 72; yaw -= e.movementX * k; pitch = clamp(pitch - e.movementY * k, -1.45, 1.45); swPath[0] -= e.movementX * k; swPath[1] -= e.movementY * k; }
 });
@@ -3221,9 +3334,9 @@ function sendInput() {
   const k = (c) => keys.has(c);
   const f = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
-  if (s === 0 && meMode === 1 && mouseSteer) s = Math.round(steerX * 1000) / 1000;
+  if (s === 0 && meMode === 1 && mouseSteer && !freeLook) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, guard: guardHeld && myTool === 2 }));
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, guard: guardHeld && myTool === 2, quits, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0] }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -4964,7 +5077,10 @@ function render(dt) {
       camera.position.set(me.feet[0] + Math.cos(ry) * LEAN_REACH * lr, me.feet[1] + 1.62 - LEAN_DROP * Math.abs(lr), me.feet[2] - Math.sin(ry) * LEAN_REACH * lr);
       camera.quaternion.setFromEuler(tmpE.set(clamp(pitch + kickP, -1.45, 1.45), ry, -LEAN_ROLL * lr, 'YXZ'));
     } else if (me.mode === 1 && poseAt(me.eye, tmpP, tmpQ)) {
-      if (mouseSteer) { lookYaw = -steerX * 0.3; lookPitch = 0; }
+      const free = mouseSteer && runOf(me.veh) !== 1 && (me.kmh || 0) < FREE_LOOK_KMH;
+      if (free && !freeLook) { lookYaw = -steerX * 0.3; lookPitch = 0; steerX = 0; }
+      freeLook = free;
+      if (mouseSteer && !freeLook) { lookYaw = -steerX * 0.3; lookPitch = 0; }
       const v = vehicles[me.veh] || { model: 'jeep' };
       const e = EYE[v.model] || EYE.jeep;
       camera.position.copy(offV.set(e[0], e[1], e[2]).applyQuaternion(tmpQ).add(tmpP));
@@ -5032,7 +5148,9 @@ function render(dt) {
       const bike = (vehicles[me.veh] || {}).model === 'motorbike';
       // (an electric motor, D-52: no gears; the paddles pick drive or reverse)
       const ev = (vehicles[me.veh] || {}).model === 'cyber';
-      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + (ev ? ' · left click or R drive, right click or C reverse (stopped) · off the gas it slows itself' : ` · off the gas, left click or R shift up, right click or C down (on the gas the gears grind and it drops into neutral), at any revs: past the red line it brakes; 7 s on the red line blows it (from first: neutral${bike ? '' : ', then reverse'})`) + ' · E get out';
+      // (the key, D-96: E starts and stops it; stopped, E looking at your door gets you out, Q
+      // gets you out leaving it as it is)
+      const steering = (mouseSteer ? 'the mouse steers (M: keys)' : 'A D steer, the mouse looks (M: mouse steers)') + (ev ? ' · left click or R up, right click or C down: reverse (stopped), neutral, drive · off the gas it slows itself' : ` · off the gas, left click or R shift up, right click or C down (on the gas the gears grind and it drops into neutral), at any revs: past the red line it brakes; 7 s on the red line blows it (from first: neutral${bike ? '' : ', then reverse'}) · pull away in first; in third and up it stalls at a crawl`) + ` · E starts or stops the engine; with it off, E looking ${bike ? 'left' : 'at your door'} gets you out · Q gets out and leaves it running`;
       keysEl.textContent = `W gas · S brake · ${bike ? steering.replace('steer', 'lean') : steering}${bike ? '' : ' · Space hand brake'}${(vehicles[me.veh] || {}).model === 'police' ? ' · L siren' : ''}`;
       // (the gear and the speed are on the dash, D-81: no hint, no readout)
       speedEl.hidden = true;
@@ -5141,7 +5259,14 @@ window.__play.lot = () => lotAt;
 window.__play.battery = () => ({ limp: battLimp, posts: chargePosts.map((c) => ({ at: c.p.at, plug: c.p.plug, lit: c.strip.visible, cable: c.cable.visible })) });
 // (for checks, D-81: each vehicle's dash as drawn: lit, what its needles read and where they point,
 // its gear, its battery; and where its cluster is in the world)
-window.__play.dash = () => dashCars.map((c) => { const k = c.kit.findIndex((p) => p.mesh === 'f'), m = new T.Matrix4().fromArray(dashF.instanceMatrix.array, c.slots[k] * 16); const at = new T.Vector3().setFromMatrixPosition(m); return { veh: c.i, model: c.v.model, lit: c.lit, mph: c.mph, rpm: c.revs, spd: c.spd, rpmAngle: c.rpm, gear: c.gear, batt: c.batt, low: c.low, steer: c.steer, at: at.toArray() }; });
+window.__play.dash = () => dashCars.map((c) => { const k = c.kit.findIndex((p) => p.mesh === 'f'), m = new T.Matrix4().fromArray(dashF.instanceMatrix.array, c.slots[k] * 16); const at = new T.Vector3().setFromMatrixPosition(m); return { veh: c.i, model: c.v.model, lit: c.lit, mph: c.mph, rpm: c.revs, spd: c.spd, rpmAngle: c.rpm, gear: c.gear, batt: c.batt, low: c.low, steer: c.steer, run: c.run, at: at.toArray() }; });
+// (for a test page, D-96: Q, where you look in the car, the dials of cars nobody is in, and the
+// engine heard of another vehicle)
+window.__play.quit = () => { quits++; };
+window.__play.lookIn = (y, p) => { lookYaw = y; lookPitch = p || 0; };
+window.__play.engines = () => [...engineDials.values()];
+window.__play.runs = () => vehicles.map((v, i) => runOf(i));
+window.__play.otherEngine = () => otherHeard;
 window.__play.dashAngle = dialAngle;
 window.__play.dashShow = (on) => { for (const m of [dashF, dashB, dashR]) m.visible = on; };
 // (for checks: the cars' lamps as drawn and the headlight spots, D-64)

@@ -110,8 +110,12 @@ pub(crate) enum K {
     // (D-88: gore)
     Gore,
     LimbTakes,
+    // (D-96: stalls)
+    StallRevs,
+    StallCrash,
+    SecondFrom,
 }
-pub(crate) const COUNT: usize = 52;
+pub(crate) const COUNT: usize = 55;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -303,6 +307,16 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::LimbTakes, "limb_takes", "Horde", "an arm or a leg comes off after", "N·s", Num, (gore::LIMB_TAKES, 20.0, 400.0, 5.0),
         "The rounds' momentum an upper arm or a thigh takes, all together, before it comes off (a pistol round is 45, a rifle round 160); a forearm, a shin or a foot takes half. A dead player's body the same.",
         "D-88", Now),
+    // (D-96)
+    row(K::StallRevs, "stall_revs", "Vehicles", "an engine stalls under", "× idle", Num, (ignition::STALL_REVS, 0.1, 1.0, 0.05),
+        "Dragged by its wheels below this share of its idle revs for a quarter second, in third or higher, or pulling away in second without the torque for it, an engine stalls.",
+        "D-96", Now),
+    row(K::StallCrash, "stall_crash", "Vehicles", "a crash stalls the engine from", "km/h", Num, (ignition::STALL_CRASH, 5.0, 100.0, 1.0),
+        "A running engine stops when its vehicle loses this much speed within a quarter second.",
+        "D-96", Now),
+    row(K::SecondFrom, "second_from", "Vehicles", "pulls away in second with", "N·m", Num, (ignition::SECOND_FROM, 0.0, 2000.0, 10.0),
+        "An engine with at least this much torque, as the game drives it, pulls away from a standstill in second; a weaker one only rolling downhill.",
+        "D-96", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

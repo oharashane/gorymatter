@@ -295,7 +295,7 @@ mod tests {
         for _ in 0..60 {
             g.step();
         }
-        g.enter_vehicle(0, slot).expect("in it");
+        g.enter_running(0, slot).expect("in it");
         for _ in 0..30 {
             g.step();
         }

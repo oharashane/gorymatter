@@ -49,6 +49,8 @@ pub(crate) struct BeamCar {
     pub missed: Option<i32>,
     /// How near its engine is to blowing from turning past its redline, 0 to 1 (D-47).
     pub strain: f32,
+    /// Its engine: off, running, stalled or on its starter (D-96).
+    pub ign: crate::ignition::Ignition,
 }
 
 /// The beam cars' models, by the name the lot, the shop and the page know them by.
@@ -207,10 +209,13 @@ impl Game {
             last_vel,
             bang_cool: 0,
             coast_until: 0,
-            want: 0,
+            want: 1,
             missed: None,
             strain: 0.0,
+            // (parked in first with its engine off and its brakes on, D-96)
+            ign: crate::ignition::Ignition::parked(),
         });
+        self.beams[car].body.set_gear(1);
         self.pose_beam(car);
         car
     }
@@ -222,7 +227,10 @@ impl Game {
         // (its passengers out first, D-82)
         self.riders_out(crate::seats::Car::Beam(car));
         self.beams[car].body = build_beam(self.beams[car].model, at, heading);
-        self.beams[car].want = 0;
+        // (a new one, parked: in first, off, its brakes on, D-96)
+        self.beams[car].body.set_gear(1);
+        self.beams[car].want = 1;
+        self.beams[car].ign = crate::ignition::Ignition::parked();
         self.beams[car].missed = None;
         self.beams[car].strain = 0.0;
         self.beams[car].steer = 0.0;
@@ -275,7 +283,9 @@ impl Game {
         }
         let tick = self.tick;
         for c in &mut self.beams {
-            if c.driver.is_none() {
+            // (parked by the world; one somebody has driven is driven as nobody pressing
+            // anything drives it, `engines_before`, D-96)
+            if c.driver.is_none() && c.ign.parked {
                 c.body.set_controls(if tick >= c.coast_until {
                     Controls {
                         brake: 1.0,
@@ -420,10 +430,10 @@ impl Game {
         let id = self.players[k].id;
         self.beams[car].driver = Some(id);
         self.beams[car].steer = 0.0;
-        // in first as you get in, out of gear as you leave, as the other cars
-        self.beams[car].body.set_gear(1);
-        self.beams[car].want = 1;
+        // in the gear it was left in, its engine as it was, as the other cars (D-96)
+        self.beams[car].want = self.beams[car].body.gear;
         self.beams[car].missed = None;
+        self.beams[car].ign.parked = false;
         self.players[k].held = None;
         self.players[k].grip = None;
         self.players[k].eye = Some(self.beams[car].seat);
@@ -438,10 +448,9 @@ impl Game {
         let (p, r) = self.beams[car].body.frame();
         let b = p + r * Vec3::new(1.5, 0.0, 0.0);
         let feet = b.with_y(self.floor_at(b.x, b.z, b.y + 1.5) + 0.2);
+        // (left as it is, its engine running or not, in its gear, D-96)
         self.beams[car].driver = None;
-        self.beams[car].body.set_gear(0);
-        self.beams[car].want = 0;
-        self.beams[car].missed = None;
+        self.beams[car].ign.parked = false;
         self.players[k].character = self.make_character(feet);
         self.players[k].vel = Vec3::ZERO;
         self.players[k].mode = Mode::Walk;
@@ -453,11 +462,25 @@ impl Game {
     /// goes (D-22).
     pub(crate) fn drive_beam(&mut self, k: usize, car: usize) {
         let input: Input = self.players[k].input;
-        let (ups, downs) = presses(&mut self.players[k], input);
+        self.drive_beam_with(Some(k), car, input);
+    }
+
+    /// One tick of beam car `car` driven by player `k`'s keys, or with nobody in it (`None`:
+    /// nothing pressed, D-96) once someone has driven it.
+    pub(crate) fn drive_beam_with(&mut self, k: Option<usize>, car: usize, input: Input) {
+        let (ups, downs) = match k {
+            Some(k) => presses(&mut self.players[k], input),
+            None => (0, 0),
+        };
+        let (stall_share, _, second_from) = self.stall_settings();
+        let wheel_revs = self.turned_revs(crate::seats::Car::Beam(car), self.beams[car].body.gear);
+        let speed = self.beams[car].body.forward_speed();
+        let downhill = self.downhill(crate::seats::Car::Beam(car), speed);
         let c = &mut self.beams[car];
-        let speed = c.body.forward_speed();
+        let running = c.ign.running();
         let f = input.f.clamp(-1.0, 1.0);
-        let (throttle, brake) = (f.max(0.0), (-f).max(0.0));
+        // (with the engine off W does nothing, D-96)
+        let (throttle, brake) = (if running { f.max(0.0) } else { 0.0 }, (-f).max(0.0));
         let was = c.body.gear;
         let top = c.body.drive.ratios.len() as i32;
         let redline = c.body.drive.redline;
@@ -476,50 +499,118 @@ impl Game {
         );
         c.body.set_gear(gear);
         let reverse = gear < 0;
-        // the engine's speed in the gear it is in now (it turns with the wheels, past its
-        // redline too); in neutral as it revs free
-        let rpm = if gear == 0 {
-            c.body.rpm
-        } else {
-            c.body.rpm_in(gear).max(c.body.drive.idle)
-        };
-        // the limiter (D-47): the gas eased shut over the last `LIMITER_BAND` of the redline,
-        // as the other cars' (its driven wheels still spin past it and back, tick by tick,
-        // pulling away in first: up to 9% over, every other tick)
-        let throttle = throttle * ((redline - rpm) / (LIMITER_BAND * redline)).clamp(0.0, 1.0);
-        // the engine's own drag with the gas shut (or cut, past the redline), more the faster
-        // it turns, times the gear's ratio: braking all four wheels evenly, as the other cars'
-        // does (D-26; the owner, 2026-11-02: a gear down "should basically engine brake")
-        // (and stopped, while its driven wheels still turn the engine over: spinning in the air
-        // or torn loose, nothing else slowed them, and the needle stayed on the red line, D-85)
-        let brake = if gear != 0
-            && (throttle == 0.0 || rpm > redline)
-            && (speed.abs() > 1.0 || rpm > crate::ENGINE_FREE * c.body.drive.idle)
-        {
-            let d = &c.body.drive;
-            let drag = ENGINE_DRAG * d.torque * rpm / redline;
-            brake.max((drag * c.body.ratio_of(gear).abs() / (4.0 * d.brake)).min(1.0))
-        } else {
-            brake
-        };
         let target = input.s.clamp(-1.0, 1.0) / (1.0 + speed.abs() / STEER_FADE);
         let most = DT / STEER_TIME;
         c.steer += (target - c.steer).clamp(-most, most);
-        c.body.set_controls(Controls {
-            throttle,
-            brake,
-            hand: if input.hb { 1.0 } else { 0.0 },
-            // (the page's right is the beam car's left negative)
-            steer: -c.steer,
-            reverse,
-        });
-        // on its red line too long (D-49): its needle, or its speed over the ground through the
-        // gear (pulling away in first its driven wheels spin past the red line and back, tick
-        // by tick; the road between)
-        let road = (gear != 0).then(|| c.body.road_rpm(gear));
-        let blown = strained(&mut c.strain, rpm.max(road.unwrap_or(0.0)), road, redline);
+        let hand = if input.hb { 1.0 } else { 0.0 };
+        if !running {
+            // The engine off, stalled or on its starter (D-96): nothing drives; in gear the
+            // dead engine holds it, its compression through the gear braking all four wheels
+            // evenly (D-26), in neutral it rolls free. On its starter in a high gear the
+            // starter turns the wheels through the gear, as the engine would at its idle.
+            let d = &c.body.drive;
+            let lurching = c.ign.lurching();
+            let held = if gear != 0 && !lurching {
+                crate::ignition::hold(
+                    d.torque,
+                    wheel_revs,
+                    redline,
+                    c.body.ratio_of(gear),
+                    4.0,
+                    d.brake,
+                )
+            } else {
+                0.0
+            };
+            // (its engine gives three quarters of its most at its idle, `BeamBody::torque`)
+            let starter = if lurching {
+                crate::ignition::STARTER / 0.75
+            } else {
+                0.0
+            };
+            c.body.set_controls(Controls {
+                throttle: starter,
+                brake: brake.max(held),
+                hand,
+                steer: -c.steer,
+                reverse,
+            });
+            // (a lit fuse still burns down, D-47, otherwise the strain cools; with nobody in it
+            // `burn_fuses` has it)
+            if k.is_some() && strained(&mut c.strain, 0.0, None, redline) {
+                self.blow_up_beam(k, car);
+                return;
+            }
+        } else {
+            // the engine's speed in the gear it is in now (it turns with the wheels, past its
+            // redline too); in neutral as it revs free
+            let rpm = if gear == 0 {
+                c.body.rpm
+            } else {
+                c.body.rpm_in(gear).max(c.body.drive.idle)
+            };
+            // the limiter (D-47): the gas eased shut over the last `LIMITER_BAND` of the
+            // redline, as the other cars' (its driven wheels still spin past it and back, tick
+            // by tick, pulling away in first: up to 9% over, every other tick)
+            let throttle = throttle * ((redline - rpm) / (LIMITER_BAND * redline)).clamp(0.0, 1.0);
+            // the engine's own drag with the gas shut (or cut, past the redline), more the
+            // faster it turns, times the gear's ratio: braking all four wheels evenly, as the
+            // other cars' does (D-26; the owner, 2026-11-02: a gear down "should basically
+            // engine brake") (and stopped, while its driven wheels still turn the engine over:
+            // spinning in the air or torn loose, nothing else slowed them, and the needle
+            // stayed on the red line, D-85)
+            let brake = if gear != 0
+                && (throttle == 0.0 || rpm > redline)
+                && (speed.abs() > 1.0 || rpm > crate::ENGINE_FREE * c.body.drive.idle)
+            {
+                let d = &c.body.drive;
+                let drag = ENGINE_DRAG * d.torque * rpm / redline;
+                brake.max((drag * c.body.ratio_of(gear).abs() / (4.0 * d.brake)).min(1.0))
+            } else {
+                brake
+            };
+            c.body.set_controls(Controls {
+                throttle,
+                brake,
+                hand,
+                // (the page's right is the beam car's left negative)
+                steer: -c.steer,
+                reverse,
+            });
+            // on its red line too long (D-49): its needle, or its speed over the ground
+            // through the gear (pulling away in first its driven wheels spin past the red
+            // line and back, tick by tick; the road between)
+            let road = (gear != 0).then(|| c.body.road_rpm(gear));
+            let blown =
+                k.is_some() && strained(&mut c.strain, rpm.max(road.unwrap_or(0.0)), road, redline);
+            // dragged below its stall revs by the wheels, in a gear whose clutch holds, it
+            // stalls (D-96); a beam car has no clutch of its own, so the rule is the whole of it
+            let idle = c.body.drive.idle;
+            // (rolling downhill as the clutch went in, not pushed there while it lugs)
+            let launch = crate::ignition::launches(
+                gear,
+                c.body.drive.torque >= second_from,
+                downhill && c.ign.lug == 0.0,
+            );
+            let lugged = crate::ignition::lugged(
+                gear,
+                throttle > 0.0,
+                wheel_revs,
+                idle,
+                launch,
+                stall_share,
+            );
+            if blown {
+                self.blow_up_beam(k, car);
+                return;
+            }
+            self.lug_tick(crate::seats::Car::Beam(car), lugged);
+        }
+        let Some(k) = k else {
+            return;
+        };
         if gear != was && !grind {
-            let at = c.body.frame().0;
+            let at = self.beams[car].body.frame().0;
             let id = self.players[k].id;
             self.event(
                 "shift",
@@ -532,17 +623,14 @@ impl Game {
             let id = self.players[k].id;
             self.event("grind", at, json!({"by": id}));
         }
-        if blown {
-            self.blow_up_beam(k, car);
-        }
     }
 
     /// The engine of beam car `car`, driven by player `k`, blows from turning too long on its
     /// red line (D-47, D-49; the owner: "maybe if you red line for too long, it explodes"): as
     /// another car's blowing up does, it kills its driver and blows up where its engine is,
     /// and it runs no more.
-    fn blow_up_beam(&mut self, k: usize, car: usize) {
-        let id = self.players[k].id;
+    fn blow_up_beam(&mut self, k: Option<usize>, car: usize) {
+        let id = k.map(|k| self.players[k].id);
         let b = &mut self.beams[car].body;
         b.blown = true;
         let at = if b.engine_nodes.is_empty() {
@@ -560,23 +648,26 @@ impl Game {
         );
         let fuse = self.beams[car].strain >= crate::FUSE;
         self.event("blown", at, json!({"by": id, "fuse": fuse}));
-        self.tally(Some(id), "engines_blown", 1.0);
-        self.tally(Some(id), "cars_wrecked", 1.0);
-        self.kill_aboard(k, crate::stats::Cause::Car);
+        self.tally(id, "engines_blown", 1.0);
+        self.tally(id, "cars_wrecked", 1.0);
+        if let Some(k) = k {
+            self.kill_aboard(k, crate::stats::Cause::Car);
+        }
         // (and whoever rides in it, D-82)
         self.riders_die(crate::seats::Car::Beam(car));
-        self.explode(at, CAR_BOOM, Some(id), crate::stats::Cause::Car);
+        self.explode(at, CAR_BOOM, id, crate::stats::Cause::Car);
     }
 
     /// For the snapshot: the speed, engine and wheel of the beam car player `k` drives.
     pub(crate) fn beam_dials(&self, car: usize) -> (f32, f32, i32, f32) {
         let c = &self.beams[car];
-        (
-            c.body.velocity().length() * 3.6,
-            c.body.rpm,
-            c.body.gear,
-            c.steer,
-        )
+        // (its needle at nothing with the engine off, on its starter's turning, D-96)
+        let rpm = match c.ign.run {
+            crate::ignition::Run::On => c.body.rpm,
+            crate::ignition::Run::Cranking { .. } => crate::ignition::CRANK_RPM,
+            _ => 0.0,
+        };
+        (c.body.velocity().length() * 3.6, rpm, c.body.gear, c.steer)
     }
 
     /// The seated pose of a beam car's driver: hips on its seat.
