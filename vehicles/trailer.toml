@@ -1,0 +1,103 @@
+# The 18-wheeler's trailer (D-112): a 53 ft (16.15 m) box van on a tandem of two axles with
+# duals, eight wheels, no engine (`drive = "none"`: its wheels roll free and brake, Jolt's
+# wheeled vehicle never put in gear). Loaded: 27,660 kg, so with the tractor 35,219 kg all
+# up, near the American limit of 80,000 lb (36,287 kg) for five axles.
+#
+# Its chassis is the box itself, 2.6 m wide and 2.85 m tall, its floor 1.25 m over the ground,
+# the fifth wheel's height: play's `semi.rs` couples its kingpin, 0.9 m back from its front on
+# its underside, to the tractor's fifth wheel. Coordinates against the box's middle: +X its left,
+# +Z its nose. The axles are at its tail (`offset`): the rear one 1.6 m from its back, the other
+# 1.25 m ahead of it; the front pair is duals too (`front_dual`), and neither steers.
+name = "box trailer"
+about = "A 53 ft box van: 27,660 kg loaded, eight wheels on a tandem at its tail, no engine; the tractor pulls it by its kingpin."
+
+[chassis]
+size = [2.6, 2.85, 16.15]
+mass = 27200                     # its steel and its load: 6,800 kg empty, 20,400 kg of freight
+# the load sits low on the floor and a little forward of the middle
+centre_of_mass = [0, -0.55, 0.4]
+colour = "concrete"
+# its tyres on the road, its box in the tractor's lee: a linear damping per second
+drag = 0.0025
+
+[wheels]
+radius = 0.52
+width = 0.28
+track = 1.82                     # the inner pair, centre to centre, both axles
+dual = 0.32
+front_dual = true
+wheelbase = 1.25                 # its tandem's spread
+offset = -5.85                   # the tandem's middle, behind the box's
+attach = -1.9                    # the suspension's top, under the floor
+suspension = [0.08, 0.3]
+frequency = 1.8
+damping = 0.6
+steer = 0
+drive = "none"
+brake = 2400                     # its air brakes, worked from the tractor's pedal
+hand_brake = 6000                # its spring brakes, parked
+anti_roll = 5000                 # (at 30,000 the bars pumped the rig off the ground, standing)
+inertia = 15
+sliding = true                   # a locked tyre slides along its slide, not held across (a jackknife)
+
+# no engine: Jolt's wheeled vehicle needs one, which drives nothing here
+[engine]
+torque = 1
+rpm = [600, 2000]
+shift = [1800, 1000]
+
+[gearbox]
+ratios = [1.0]
+reverse = [-1.0]
+final = 1.0
+
+# --- under it: the landing gear's legs (cranked up, 0.3 m clear of the ground), side skirts
+# between them and the tandem, the rear underride guard ---
+[[panel]]
+id = "leg_l"
+at = [1.0, -1.85, 4.3]
+size = [0.15, 0.85, 0.15]
+mass = 60
+breaks = 300000
+colour = "dark"
+
+[[panel]]
+id = "leg_r"
+at = [-1.0, -1.85, 4.3]
+size = [0.15, 0.85, 0.15]
+mass = 60
+breaks = 300000
+colour = "dark"
+
+[[panel]]
+id = "skirt_l"
+at = [1.27, -1.75, -0.9]
+size = [0.04, 0.65, 8.6]
+mass = 80
+breaks = 60000
+colour = "concrete"
+
+[[panel]]
+id = "skirt_r"
+at = [-1.27, -1.75, -0.9]
+size = [0.04, 0.65, 8.6]
+mass = 80
+breaks = 60000
+colour = "concrete"
+
+[[panel]]
+id = "guard"
+at = [0, -1.95, -7.95]
+size = [2.4, 0.15, 0.15]
+mass = 60
+breaks = 300000
+colour = "steel"
+
+# --- its tail: the doors' frame and lamps ---
+[[panel]]
+id = "doors"
+at = [0, 0.0, -8.1]
+size = [2.5, 2.7, 0.06]
+mass = 120
+breaks = 200000
+colour = "steel"

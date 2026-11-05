@@ -7,7 +7,7 @@ use oxijolt_sys::*;
 use super::settings::MAX_PITCH_ROLL_RULE;
 use super::{
     engine_and_transmission, install_tester, VehicleCollisionTester, VehicleEntry, VehicleKind,
-    WheeledVehicle,
+    VehicleType, WheeledVehicle,
 };
 use crate::{limits, Vec3, VehicleError, VehicleRef};
 
@@ -234,6 +234,35 @@ impl<K: VehicleKind> VehicleMut<'_, K> {
         Ok(())
     }
 
+    /// Shares a sliding tyre's grip out along its slide (Jolt `WheeledVehicleController::
+    /// SetTireMaxImpulseCallback`). Jolt limits a tyre's push along and across each by its own
+    /// friction, so a locked wheel, sliding, holds sideways as hard as a rolling one, and a
+    /// truck's locked drive axles never let its tail come round. With this on, once a tyre's
+    /// longitudinal slip passes the end of the default longitudinal friction curve
+    /// ([`SLIDE_FROM`]), its limits blend (fully by [`SLIDE_FULL`]) to its sliding friction,
+    /// the longitudinal curve's value there, split between along and across as its slide is:
+    /// along by the slip, across by the tangent of its slip angle. Below that it is Jolt's own.
+    /// A wheeled vehicle only; it stays on for the vehicle's life. Added in gorymatter's
+    /// vendored copy, for the 18-wheeler's jackknife (D-112).
+    pub fn set_sliding_tyres(&mut self) -> Result<(), VehicleError> {
+        if self.entry.kind != VehicleType::Wheeled {
+            return Err(VehicleError::InvalidValue("sliding tyres are a wheeled vehicle's"));
+        }
+        let controller: *mut JPH_WheeledVehicleController = self.controller().cast();
+        // SAFETY: a wheeled vehicle's controller is a `WheeledVehicleController`; the world,
+        // borrowed mutably through this view, owns it and no step runs. The callback reads only
+        // its arguments and writes only its two out pointers, which Jolt passes live, so it is
+        // safe from any of Jolt's threads; it needs no user data.
+        unsafe {
+            JPH_WheeledVehicleController_SetTireMaxImpulseCallback(
+                controller,
+                Some(sliding_tyre),
+                std::ptr::null_mut(),
+            );
+        }
+        Ok(())
+    }
+
     /// Turns the engine's shaft by `torque` N·m for `dt` seconds (Jolt
     /// `VehicleEngine::ApplyTorque`): negative slows it, and the clutch passes that on to the
     /// wheels in the next step, as an engine's own drag does. Added in gorymatter's vendored
@@ -287,3 +316,66 @@ impl VehicleMut<'_, WheeledVehicle> {
         Ok(())
     }
 }
+
+/// Where a tyre's longitudinal slip starts to count as a slide for
+/// [`VehicleMut::set_sliding_tyres`] (the end of Jolt's default longitudinal friction curve),
+/// and where it is all slide.
+pub const SLIDE_FROM: f32 = 0.2;
+pub const SLIDE_FULL: f32 = 0.6;
+
+/// [`VehicleMut::set_sliding_tyres`]' tyre: Jolt's limits (friction times the suspension's
+/// impulse) up to [`SLIDE_FROM`] of longitudinal slip, the sliding friction split along the
+/// slide from [`SLIDE_FULL`], blended between.
+unsafe extern "C" fn sliding_tyre(
+    _: *mut std::os::raw::c_void,
+    _: u32,
+    out_longitudinal: *mut f32,
+    out_lateral: *mut f32,
+    suspension: f32,
+    longitudinal_friction: f32,
+    lateral_friction: f32,
+    longitudinal_slip: f32,
+    lateral_slip: f32,
+    _: f32,
+) {
+    let (along, across) = sliding_limits(
+        suspension,
+        longitudinal_friction,
+        lateral_friction,
+        longitudinal_slip,
+        lateral_slip,
+    );
+    // SAFETY: Jolt passes the two out values live (references in its callback).
+    unsafe {
+        *out_longitudinal = along;
+        *out_lateral = across;
+    }
+}
+
+/// The sliding tyre's two limits (see [`sliding_tyre`]): the suspension's impulse, the
+/// frictions along and across from Jolt's curves, the longitudinal slip (0 rolling, 1 locked)
+/// and the slip angle (radians, 0 to π/2).
+pub fn sliding_limits(
+    suspension: f32,
+    longitudinal_friction: f32,
+    lateral_friction: f32,
+    longitudinal_slip: f32,
+    lateral_slip: f32,
+) -> (f32, f32) {
+    let (along, across) = (
+        longitudinal_friction * suspension,
+        lateral_friction * suspension,
+    );
+    if !(longitudinal_slip > SLIDE_FROM) {
+        return (along, across);
+    }
+    let k = ((longitudinal_slip - SLIDE_FROM) / (SLIDE_FULL - SLIDE_FROM)).clamp(0.0, 1.0);
+    let side = lateral_slip.clamp(0.0, 1.5).tan();
+    let len = (longitudinal_slip * longitudinal_slip + side * side).sqrt().max(1e-6);
+    let slide = longitudinal_friction * suspension;
+    (
+        along + (slide * longitudinal_slip / len - along) * k,
+        across + (slide * side / len - across) * k,
+    )
+}
+

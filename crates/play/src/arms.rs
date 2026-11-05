@@ -610,6 +610,8 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         "jeep" | "jeep2" => (v(0.27, 0.8, 0.12), 0.19, 0.5),
         "dually" => (v(0.45, 0.875, 1.0), 0.2, 0.55),
         "cyber" => (v(0.42, 1.14, 0.88), 0.18, 0.45),
+        // (the 18-wheeler's big wheel, lying flatter, D-112)
+        "semi" => (v(0.55, 0.83, 1.75), 0.24, 0.8),
         "jeep3" => (v(0.38, 0.5, 0.5), 0.19, 0.5),
         "jeep4" => (v(0.38, 0.57, 0.5), 0.19, 0.5),
         _ => return None,
@@ -1425,7 +1427,7 @@ pub(crate) mod tests {
                 .map(|t| t.parse::<f32>().expect("a number"))
                 .collect()
         };
-        for model in ["sedan", "jeep", "dually", "cyber", "jeep3", "jeep4"] {
+        for model in ["sedan", "jeep", "dually", "cyber", "jeep3", "jeep4", "semi"] {
             let (c, r, tilt) = wheel_of(model).expect("a wheel");
             let line = page
                 .lines()

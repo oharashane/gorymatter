@@ -37,6 +37,7 @@ mod report;
 mod roadkill;
 mod saber;
 mod seats;
+mod semi;
 mod settings;
 mod shock;
 mod shop;
@@ -1178,6 +1179,8 @@ struct Game {
     balls: Vec<eraser::Ball>,
     gone: Vec<eraser::Gone>,
     homes: Vec<Option<(Vec3, f32)>>,
+    /// Each trailer and the tractor it is coupled to (D-112).
+    hitches: Vec<semi::Hitch>,
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
     /// up (D-100).
     alleys_made: bool,
@@ -1782,6 +1785,7 @@ impl Game {
             balls: Vec::new(),
             gone: Vec::new(),
             homes: Vec::new(),
+            hitches: Vec::new(),
             alleys_made: false,
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
@@ -2280,6 +2284,12 @@ impl Game {
                 w.0,
                 w.1
             );
+        }
+        // the 18-wheeler by the warehouse (D-112), made last so nothing made before it moves
+        {
+            let (at, heading) = semi::YARD_SPOT;
+            let floor = game.floor_at(at.x, at.z, at.y + 3.0);
+            game.spawn_rig(at.with_y(floor), heading)?;
         }
         // where each vehicle first stood, for one erased to come back to (D-95)
         game.homes = (0..game.vehs.len())
@@ -4410,6 +4420,8 @@ impl Game {
 
     /// Takes a vehicle out of the world: its constraints, its panels, its chassis.
     fn despawn_vehicle(&mut self, slot: usize) {
+        // (a trailer's coupling first, D-112)
+        self.unhitch(slot);
         // (its passengers out first, D-82)
         self.riders_out(seats::Car::Jolt(slot));
         let v = &self.vehs[slot];
@@ -4946,6 +4958,10 @@ impl Game {
         }
         // (the vehicles nobody drives, their engines as nobody pressing anything has them, D-96)
         self.engines_before();
+        // (pictures of the 18-wheeler, `PLAY_SEMI_DEMO`, D-112)
+        self.semi_demo();
+        // (each trailer braked as its tractor is, D-112)
+        self.trailers_before();
         for v in self.vehs.iter_mut() {
             v.built.ride(&mut self.world);
             v.built.tend_sheets(&mut self.world, DT);
@@ -5094,6 +5110,8 @@ impl Game {
         }
         // (starters catching, engines stopped by a crash or lying on their side, D-96)
         self.engines_after();
+        // (a trailer's coupling torn by a crash, D-112)
+        self.hitches_after();
         self.tend_riders();
         self.run_over();
         self.spider_hits();
@@ -7114,6 +7132,10 @@ impl Game {
             )
             .map(|((_, r), vel)| vel.dot(r * Vec3::Z))
             .unwrap_or(0.0);
+        // (a governed engine's gas eased shut under its road speed, D-112)
+        let gas = v.file.engine.governor.map_or(gas, |most| {
+            gas * ((most - speed * 3.6) / gmat::vehicle::GOVERNOR_BAND).clamp(0.0, 1.0)
+        });
         // the paddles (D-22): up to the top gear, down through neutral to reverse. A gear
         // down goes in at once, whatever the revs (the owner, 2026-11-02: "i want to be able
         // to down shift at any time, even if it red lines, i want it to basically engine
@@ -7394,9 +7416,13 @@ impl Game {
         // brakes the harder the further past.
         // (and stopped, while its driven wheels still turn the engine over: spinning in the
         // air, nothing else slows them, and the needle stayed up, D-85)
+        // (past its redline on the gas only while the road turns it there: the engine flaring
+        // past it by itself, its clutch slipping or its tyres spinning, is not being driven by
+        // the wheels and brakes nothing, D-112: through the 18-wheeler's first gear, 58 to 1,
+        // that flare put on every brake it has, and pulling away it juddered at 0 to 3.5 km/h)
         let brake = match (
             v.built.vehicle,
-            (forward == 0.0 || rpm > redline)
+            (forward == 0.0 || forced > redline)
                 && v.gear > 0
                 && (speed > 1.0 || rpm > ENGINE_FREE * idle),
         ) {
@@ -7492,6 +7518,8 @@ impl Game {
                 }
                 let near = (0..self.vehs.len())
                     .filter(|&s| self.vehs[s].driver.is_none())
+                    // (nobody drives a trailer, D-112)
+                    .filter(|&s| self.vehs[s].model != "trailer")
                     .filter_map(|s| {
                         pose(&self.world, self.vehs[s].built.chassis)
                             .map(|(p, _)| (s, p.distance(at)))
@@ -8597,6 +8625,21 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
             json!({"p": 6}),
         )],
         ("motorbike", "seat") => vec![boxed([0.0, 0.25, -0.56], [0.1, 0.05, 0.02], lamp("tail"))],
+        // the 18-wheeler's tractor (D-112): its drive axles' fenders (drawn only: they would
+        // meet the trailer's floor), its fifth wheel's plate, its tail lamps on the frame's end
+        ("semi", "chassis") => vec![
+            boxed([1.08, 0.2, -2.7], [0.66, 0.05, 2.4], json!({"s": "tyre"})),
+            boxed([-1.08, 0.2, -2.7], [0.66, 0.05, 2.4], json!({"s": "tyre"})),
+            boxed([0.0, 0.225, -2.45], [1.0, 0.15, 1.0], json!({"s": "steel"})),
+            boxed([0.45, 0.0, -3.96], [0.12, 0.1, 0.02], lamp("tail")),
+            boxed([-0.45, 0.0, -3.96], [0.12, 0.1, 0.02], lamp("tail")),
+        ],
+        // the trailer's tail lamps and its marker lamps along the top of its tail (D-112)
+        ("trailer", "doors") => vec![
+            boxed([1.0, -1.1, -8.14], [0.25, 0.12, 0.02], lamp("tail")),
+            boxed([-1.0, -1.1, -8.14], [0.25, 0.12, 0.02], lamp("tail")),
+            boxed([0.0, 1.32, -8.14], [0.6, 0.06, 0.02], lamp("tail")),
+        ],
         // the dually's tail lamps, tall, on the bed sides' back ends (D-64)
         ("dually", "bed_l") => vec![boxed([1.17, 0.68, -3.442], [0.1, 0.28, 0.02], lamp("tail"))],
         ("dually", "bed_r") => vec![boxed(
@@ -8624,6 +8667,7 @@ mod tests {
     mod prowl;
     mod risers;
     mod roadkill;
+    mod semi;
     pub(crate) mod smart;
     mod smarter;
 

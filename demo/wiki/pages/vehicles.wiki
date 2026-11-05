@@ -25,6 +25,13 @@ Each stands in a bay of its own [D-41], with "a square painted at each bay's fro
 - **Cyber truck** [[vehicle/cyber]]: "one steel body; electric, all four wheels" [D-52]. Its glass is bulletproof (the owner: "let's say cybertruck windows are bullet proof" [D-86]): "a round stops on it with sparks and breaks nothing" [D-86], and a zombie's fist the same: "a blow knocks and sparks and nothing breaks" [D-101]. The owner asked for it with "no soft body, just steel unibody, no gears" [D-52]. It runs on a battery, and "The cyber truck's battery is on its dash" [D-81], red when low; nearly flat, "the motor limps" [D-74], and at a charging post "it fills from empty in 20 s" [D-74], both now world settings ([[settings]]).
 - **Dually** [[vehicle/dually]], in a bay of its own. The owner: "i want a big lifted dualie with big tires" [D-53]. Lifted, "the dually's side glass is over every zombie's head" [D-101].
 
+## In the freight yard
+
+- **The 18-wheeler** [[vehicle/semi]] pulling [[vehicle/trailer]]. The owner: "18 wheeler, by the warehouse (real two piece, tractor pulling the trailer, very very heavy, more gears, try to be somewhat realistic)" [D-112]. Two vehicles held together by "a swing-twist joint from the tractor's fifth wheel to the trailer's kingpin" [D-112]; "All up 35,219 kg." [D-112] The tractor has "ten gears, 12.65 down to an overdrive of 0.74" [D-112], and is "Governed at 105 km/h." [D-112] It stands "along the truck court's south fence by the warehouse, off, hitched, both hand brakes on" [D-112].
+- **Its brakes.** "the trailer's air brakes are the driver's pedal (S), not the tractor's engine braking" [D-112]. "Pulled rolling, the hand brake sets the tractor's spring brakes only" [D-112]: the drive axles lock, the trailer rolls on and folds the tractor round. "That is the jackknife." [D-112] Braking hard in a turn, "with S the trailer folded past 45° in none of six" [D-112], and "with the hand brake in six of six" [D-112].
+- **Rolling over, coming apart.** In a steady bend "it held at 50 km/h (the turn's pull 0.47 g) and rolled over at 60" [D-112]. The coupling "lets go when the force it carried, averaged over 0.1 s, passes 3,000 kN" [D-112]: into a wall "at 50 km/h 3,843 kN and the trailer tore off" [D-112]. A sedan into the parked trailer's side "stopped dead under it" [D-112].
+- **Why it slides.** Jolt holds "a locked wheel sideways as hard as a rolling one" [file:vehicles/README.md], so the tractor and trailer have tyres that slide along their slide when locked, and less of Jolt's air drag, which "held the 35-tonne rig back at 47 km/h with as much as its diesel pulled" [file:vehicles/README.md].
+
 The record keeps the older jeeps as they are: "The v2 and v3 jeeps stay as they are, for their history; nothing more is open on them." [D-49]
 
 ## What happens to them
@@ -62,4 +69,4 @@ The owner: "you shouldn't be able to start from 2nd gear and above. maybe 2nd in
 
 {{vehicles}}
 
-{{decisions D-14 D-25 D-26 D-27 D-30 D-31 D-32 D-39 D-40 D-41 D-42 D-45 D-46 D-49 D-52 D-53 D-60 D-64 D-74 D-81 D-85 D-93 D-96 D-97 D-101 D-104}}
+{{decisions D-14 D-25 D-26 D-27 D-30 D-31 D-32 D-39 D-40 D-41 D-42 D-45 D-46 D-49 D-52 D-53 D-60 D-64 D-74 D-81 D-85 D-93 D-96 D-97 D-101 D-104 D-112}}
