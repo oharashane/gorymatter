@@ -895,16 +895,16 @@ function addObj(o) {
         continue;
       }
       if (p.k === 'ball') {
-        const er = p.c.fx === 'eraser';
-        const core = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: er ? 0x14001f : 0xeaf8ff, transparent: true }));
+        const er = p.c.fx === 'eraser', S = sabreLook(playerColour(p.c.who));
+        const core = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: er ? S.glow.clone().multiplyScalar(0.08) : S.core, transparent: true }));
         core.scale.setScalar(p.d[0]);
-        const glow = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: er ? 0xb07cff : 0x7fd0ff, transparent: true, opacity: er ? 0.55 : 0.6, blending: T.AdditiveBlending, depthWrite: false }));
+        const glow = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: S.glow, transparent: true, opacity: er ? 0.55 : 0.6, blending: T.AdditiveBlending, depthWrite: false }));
         glow.scale.setScalar(p.d[0] * (er ? 2.2 : 3));
         const box = new T.Group(); box.add(core, glow);
-        if (er && p.d[1] > 0) { const zone = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: 0x7a4dff, transparent: true, opacity: 0.06, blending: T.AdditiveBlending, depthWrite: false, side: T.BackSide })); zone.scale.setScalar(p.d[1]); box.add(zone); }
+        if (er && p.d[1] > 0) { const zone = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: S.glow, transparent: true, opacity: 0.06, blending: T.AdditiveBlending, depthWrite: false, side: T.BackSide })); zone.scale.setScalar(p.d[1]); box.add(zone); }
         for (const m of box.children) m.frustumCulled = false;
         group.add(box);
-        glow.userData.base = glow.scale.x;
+        glow.userData.base = glow.scale.x; glow.userData.light = S.light;
         fxBall = p.c.fx; fxGlow = glow;
         continue;
       }
@@ -1507,6 +1507,13 @@ const SOUNDS = {
   // the gravity wand (D-95): a pulse's thoom and its knock; the grab's current crackling, and
   // what it kills popping; the eraser fizzling, ready, let go, going off, and each thing it
   // erases: a "vwip"; a car back where it stood
+  // (a second of a wand's idle hum, for `__envelope`'s checks: { tool: 2 | 1 | 0 | 'was' })
+  idle_hum: (out, t, e) => {
+    for (const [f, type, gain] of e.tool === 'was' ? IDLE_HUM_WAS : IDLE_HUM[e.tool] || IDLE_HUM[0]) {
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f; g.gain.value = gain;
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + 1);
+    }
+  },
   pulse: (out, t) => { tone(out, t, 0.22, 'sine', 240, 60, 0.35); noise(out, t, 0.12, 'bandpass', 900, 1.5, 0.25, 300); },
   pulse_hit: (out, t) => { tone(out, t, 0.18, 'sine', 120, 45, 0.45); noise(out, t, 0.1, 'bandpass', 1400, 2, 0.35); },
   wand_grab: (out, t) => { tone(out, t, 0.12, 'sine', 520, 330, 0.12); },
@@ -1518,6 +1525,7 @@ const SOUNDS = {
   erase_ball: (out, t) => { tone(out, t, 0.9, 'sine', 70, 28, 0.9); noise(out, t, 0.7, 'lowpass', 400, 0.7, 0.5, 90); tone(out, t, 0.6, 'triangle', 300, 1200, 0.05); },
   erase_blast: (out, t, e) => { tone(out, t, 1.6, 'sine', e.self ? 50 : 65, 20, 1.0); noise(out, t, 1.2, 'lowpass', 700, 0.7, 0.9, 80); tone(out, t, 0.9, 'triangle', 1600, 60, 0.12); },
   erased: (out, t) => { tone(out, t, 0.18, 'sine', 1400, 90, 0.18); noise(out, t, 0.1, 'bandpass', 3000, 2, 0.15, 400); },
+  gun_steal: (out, t) => { noise(out, t, 0.3, 'bandpass', 1800, 2, 0.3, 600); clank(out, t + 0.35, 0.25, 700); clank(out, t + 0.42, 0.18, 950); },
   car_back: (out, t) => { tone(out, t, 0.7, 'sine', 523.25, 0, 0.06); tone(out, t + 0.12, 0.7, 'sine', 784, 0, 0.05); },
   // the sword thrown (D-95): a bright whoosh; caught, a ring; fallen, out and a clatter
   sword_throw: (out, t) => { noise(out, t, 0.35, 'bandpass', 2600, 2, 0.35, 700); tone(out, t, 0.3, 'triangle', 660, 990, 0.05); },
@@ -1786,6 +1794,16 @@ function play(kind, e) {
   if (!ac || !SOUNDS[kind]) return;
   SOUNDS[kind](panAt(e.at), ac.currentTime + 0.01, e);
 }
+// each wand's hum while it is only held (D-95): its two tones, Hz, shape, loudness. The sword
+// higher and brighter, the gravity wand lower and softer, both fainter than the one hum they
+// shared (`IDLE_HUM_WAS`, 110 and 166 Hz sines at 0.05 and 0.03); the connector and the
+// contraption between
+const IDLE_HUM = {
+  2: [[392, 'triangle', 0.016], [588, 'sine', 0.005]],
+  1: [[73, 'sine', 0.022], [110, 'sine', 0.009]],
+  0: [[147, 'sine', 0.018], [220, 'sine', 0.008]],
+};
+const IDLE_HUM_WAS = [[110, 'sine', 0.05], [166, 'sine', 0.03]];
 // the loops: the night's drone, the wand's hum, the beam's tone, your engine
 let loops = null;
 function startLoops() {
@@ -1937,7 +1955,11 @@ function updateSound(me, dt) {
   if (L.positionX && Number.isFinite(cp.x + cp.y + cp.z + f.x + f.y + f.z)) { L.positionX.value = camera.position.x; L.positionY.value = camera.position.y; L.positionZ.value = camera.position.z; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
   const set = (g, v) => g.gain.setTargetAtTime(v, t, 0.08);
   const wand = armed(me) && (me.tool === 1 || me.tool === 2 || me.tool === 4 || me.tool === 5);
-  set(loops.hum1.g, wand ? loops.hum1.base : 0); set(loops.hum2.g, wand ? loops.hum2.base : 0);
+  // the idle hum, each wand its own (D-95: "the idle saber vs the idle gravity wand have the
+  // same default buzz. i think both should be lighter/fainter, and have differing frequencies")
+  const idle = wand ? IDLE_HUM[me.tool] || IDLE_HUM[0] : null;
+  if (idle) for (const [i, h] of [loops.hum1, loops.hum2].entries()) { if (h.o.type !== idle[i][1]) h.o.type = idle[i][1]; h.o.frequency.setTargetAtTime(idle[i][0], t, 0.05); }
+  set(loops.hum1.g, idle ? idle[0][2] : 0); set(loops.hum2.g, idle ? idle[1][2] : 0);
   // the blade's hum: as far out as it is, louder and higher as it moves
   // (lighter and brighter than the wand's, D-95: a triangle from 220 Hz and a shimmer over it)
   const bladeOn = wand && me.tool === 2 && !swordAway;
@@ -3915,17 +3937,20 @@ function wandModel() {
 }
 const wandParts = wandModel();
 // each wand its own tip (D-95: "we need more distinction between the sword wand and the physics
-// wand (and the other wands"): the sword's crystal in its owner's colour; the gravity wand's
-// violet stone in a ring that swells; the connector's amber ring; the contraption's green cube
+// wand (and the other wands"), all in your colour: the sword's crystal; the gravity wand's stone
+// in a ring and a soft halo that breathe; the connector's ring; the contraption's cube
 const wandTips = (() => {
   const at = (m) => { m.position.z = -0.27; wandParts.g.add(m); m.visible = false; return m; };
   const grav = new T.Group();
-  grav.add(new T.Mesh(new T.IcosahedronGeometry(0.022, 0), new T.MeshBasicMaterial({ color: 0xc9a6ff })));
-  grav.add(new T.Mesh(new T.TorusGeometry(0.03, 0.004, 6, 18), new T.MeshBasicMaterial({ color: 0x8f6bff, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false })));
+  grav.add(new T.Mesh(new T.IcosahedronGeometry(0.022, 0), new T.MeshBasicMaterial({ color: 0xffffff })));
+  const ringM = new T.Mesh(new T.TorusGeometry(0.03, 0.004, 6, 18), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false }));
+  const haloM = new T.Mesh(new T.SphereGeometry(0.03, 12, 8), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, blending: T.AdditiveBlending, depthWrite: false }));
+  ringM.userData.halo = haloM.userData.halo = true;
+  grav.add(ringM, haloM);
   return {
     1: at(grav),
-    4: at(new T.Mesh(new T.TorusGeometry(0.022, 0.007, 6, 14), new T.MeshBasicMaterial({ color: 0xffb347 }))),
-    5: at(new T.Mesh(new T.BoxGeometry(0.03, 0.03, 0.03), new T.MeshBasicMaterial({ color: 0x6dffa0 }))),
+    4: at(new T.Mesh(new T.TorusGeometry(0.022, 0.007, 6, 14), new T.MeshBasicMaterial({ color: 0xffffff }))),
+    5: at(new T.Mesh(new T.BoxGeometry(0.03, 0.03, 0.03), new T.MeshBasicMaterial({ color: 0xffffff }))),
   };
 })();
 let lineColour = null;
@@ -4418,7 +4443,12 @@ const sabreLights = Array.from({ length: 4 }, () => { const l = new T.PointLight
 // (the tests: each frame's own time in `render`, kept for the last 400 frames)
 window.__frameMs = [];
 window.__sabreLights = () => sabreLights.map((l) => [l.intensity, l.position.toArray()]);
-const WAND_TINT = { 1: 0xb07cff, 4: 0xffb347, 5: 0x6dffa0 };
+// every wand in its player's colour (D-95's addition, the owner: "the wands shouldn't be
+// different colors though, both should be the player selected color but they should appear
+// different through the style of lighting and the sound"): the sword a sharp steady blade with
+// sparks; the gravity wand a soft glow that breathes and a rippling beam; the dark blade's black
+// a white glow and a dark purple light (D-90)
+const wandCol = (id) => sabreLook(playerColour(id));
 // the gravity wand's beam (two rippling strands, or three arcs electrocuting), one per player
 const beamPool = new Map();
 const BEAM_N = 48;
@@ -4428,12 +4458,13 @@ function beamMesh() {
     const l = new T.Line(g, new T.LineBasicMaterial({ color: col, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false }));
     l.frustumCulled = false; l.visible = false; scene.add(l); return l;
   };
-  return { s: [mk(0xd2b4ff, 0.9), mk(0x8f6bff, 0.7), mk(0xe8f6ff, 0.9)], seen: 0 };
+  return { s: [mk(0xffffff, 0.9), mk(0xffffff, 0.7), mk(0xffffff, 0.9)], seen: 0 };
 }
 const bmA = new T.Vector3(), bmB = new T.Vector3(), bmD = new T.Vector3(), bmU = new T.Vector3(), bmV = new T.Vector3();
 function drawBeam(id, from, to, shock, now) {
   const b = beamPool.get(id) || beamPool.set(id, beamMesh()).get(id);
   b.seen = now;
+  const S = wandCol(id);
   bmA.copy(from); bmB.set(to[0], to[1], to[2]); bmD.subVectors(bmB, bmA);
   const len = bmD.length() || 1; bmD.divideScalar(len);
   bmU.set(0, 1, 0).cross(bmD); if (bmU.lengthSq() < 1e-6) bmU.set(1, 0, 0); bmU.normalize(); bmV.crossVectors(bmD, bmU);
@@ -4442,7 +4473,7 @@ function drawBeam(id, from, to, shock, now) {
     if (shock) {
       const pts = jagged(bmA.toArray(), to, 18, 0.06);
       for (let j = 0; j < BEAM_N; j++) { const q = pts[Math.min(j, pts.length - 1)]; a.setXYZ(j, q.x, q.y, q.z); }
-      l.material.color.setHex(k === 1 ? 0x9fd8ff : 0xf2fbff); l.material.opacity = 0.6 + 0.4 * Math.random();
+      l.material.color.copy(S.glow).lerp(WHITE, k === 1 ? 0.3 : 0.75); l.material.opacity = 0.6 + 0.4 * Math.random();
     } else if (k < 2) {
       const amp = 0.05 + 0.006 * len, off = k * Math.PI;
       for (let j = 0; j < BEAM_N; j++) {
@@ -4450,7 +4481,7 @@ function drawBeam(id, from, to, shock, now) {
         const ph = f * len * 5 - now * 0.011 + off;
         a.setXYZ(j, bmA.x + bmD.x * len * f + (bmU.x * Math.cos(ph) + bmV.x * Math.sin(ph)) * env, bmA.y + bmD.y * len * f + (bmU.y * Math.cos(ph) + bmV.y * Math.sin(ph)) * env, bmA.z + bmD.z * len * f + (bmU.z * Math.cos(ph) + bmV.z * Math.sin(ph)) * env);
       }
-      l.material.color.setHex(k === 0 ? 0xd2b4ff : 0x8f6bff); l.material.opacity = k === 0 ? 0.9 : 0.7;
+      l.material.color.copy(S.glow).lerp(WHITE, k === 0 ? 0.35 : 0); l.material.opacity = (k === 0 ? 0.75 : 0.55) * (0.8 + 0.2 * Math.sin(now * 0.006 + k));
     }
     a.needsUpdate = true;
     l.visible = shock || k < 2;
@@ -4462,8 +4493,8 @@ const ERASE_GEO = new T.SphereGeometry(1, 16, 12);
 const eraseGlows = new Map();
 function eraseGlow(id) {
   if (eraseGlows.has(id)) return eraseGlows.get(id);
-  const m = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: 0xb07cff, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false }));
-  m.frustumCulled = false; m.renderOrder = 4; m.visible = false; scene.add(m); eraseGlows.set(id, m); return m;
+  const m = new T.Mesh(ERASE_GEO, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, blending: T.AdditiveBlending, depthWrite: false }));
+  m.frustumCulled = false; m.renderOrder = 4; m.visible = false; m.userData.id = id; scene.add(m); eraseGlows.set(id, m); return m;
 }
 // how it looks charged `sec` s: growing over 5 s, then ready and pulsing, then from 8 s
 // flickering red, the hand's danger
@@ -4472,7 +4503,9 @@ function showErase(m, at, sec, now) {
   const k = Math.min(1, sec / ERASE_READY), ready = sec >= ERASE_READY, danger = sec > 8;
   m.visible = true; m.position.copy(at);
   m.scale.setScalar(0.012 + 0.07 * k * k + (ready ? 0.012 * Math.sin(now * 0.02) : 0));
-  m.material.color.setHex(danger && Math.floor(now / 60) % 2 ? 0xff4060 : ready ? 0xf0e4ff : 0xb07cff);
+  // (in its player's colour, whiter as it readies; from 8 s flickering white-hot, the danger)
+  const S = wandCol(m.userData.id);
+  m.material.color.copy(S.glow).lerp(WHITE, danger && Math.floor(now / 60) % 2 ? 0.9 : ready ? 0.55 : 0);
   m.material.opacity = 0.5 + 0.5 * k;
   return k;
 }
@@ -4510,6 +4543,8 @@ function drawBones(now) {
     g.visible = o.group.visible && (st.end ? true : Math.floor((now - st.t) / 70) % 2 === 0);
   }
 }
+// guns taken by the grab, flying to the hand that took them
+const stolen = [];
 // rings: a quick sphere growing or shrinking and fading (an eraser taking something, going off,
 // a pulse striking)
 const rings = [];
@@ -4533,17 +4568,23 @@ function wandEvent(e) {
   if ((e.k === 'sword_catch' || e.k === 'sword_take') && mine) swordAway = false;
   if (e.k === 'sword_douse' || e.k === 'sword_drop') { const o = objs.get(e.obj); if (o && o.fxBlade) for (const m of o.fxBlade) m.visible = false; if (e.k === 'sword_drop') burst(sparks, e.at, 20, 3, null, 1, SPARK, 0.4, 6, { size: 0.03 }); }
   if (e.k === 'sword_catch' && mine) flash('caught');
-  if (e.k === 'pulse_hit') { burst(sparks, e.at, 26, 4, null, 1, [0.7, 0.92, 1], 0.3, 2, { size: 0.03 }); ring(e.at, 0.1, 1.2, 220, 0x8fdcff, 0.5); flare(e.at, 0x8fdcff); }
+  const C = wandCol(e.by), cl = C.glow.clone().lerp(WHITE, 0.4), ca = [cl.r, cl.g, cl.b], ch = C.glow.getHex(), lh = C.light.getHex();
+  if (e.k === 'pulse_hit') { burst(sparks, e.at, 26, 4, null, 1, ca, 0.3, 2, { size: 0.03 }); ring(e.at, 0.1, 1.2, 220, ch, 0.5); flare(e.at, lh); }
   if (e.k === 'shock') { for (const id of e.objs || []) shocked.set(id, { t: now, end: null }); if (e.who === you) { shake = Math.max(shake, 0.25); flash('electrocuted'); } }
   if (e.k === 'shock_off') for (const id of e.objs || []) { const g = bones.get(id); if (g) g.visible = false; shocked.delete(id); }
   if (e.k === 'smoke') { burst(gore, e.at, 6, 0.7, [0, 1, 0], 0.7, [0.46, 0.46, 0.5], 1.6, -0.7, { size: 0.16, drag: 1.3 }); burst(sparks, e.at, 6, 2.5, null, 1, [0.75, 0.92, 1], 0.2, 2, { size: 0.025 }); }
-  if (e.k === 'fried') { for (const id of e.objs || []) shocked.set(id, { t: now, end: now + 450 }); burst(sparks, e.at, 44, 4.5, null, 1, [0.8, 0.95, 1], 0.4, 3, { size: 0.035 }); burst(gore, e.at, 26, 1, [0, 1, 0], 0.8, [0.4, 0.4, 0.44], 2.4, -0.6, { size: 0.22, drag: 1.2 }); flare(e.at, 0xbfe8ff); }
-  if (e.k === 'fizzle') { const at = mine && wand.visible ? tipW.toArray() : e.at; burst(sparks, at, 18, 1.6, null, 1, [0.75, 0.55, 1], 0.35, 4, { size: 0.02 }); burst(gore, at, 5, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.9, -0.5, { size: 0.08, drag: 1.5 }); if (mine) flash('it fizzled'); }
+  if (e.k === 'fried') { for (const id of e.objs || []) shocked.set(id, { t: now, end: now + 450 }); burst(sparks, e.at, 44, 4.5, null, 1, ca, 0.4, 3, { size: 0.035 }); burst(gore, e.at, 26, 1, [0, 1, 0], 0.8, [0.4, 0.4, 0.44], 2.4, -0.6, { size: 0.22, drag: 1.2 }); flare(e.at, lh); }
+  if (e.k === 'fizzle') { const at = mine && wand.visible ? tipW.toArray() : e.at; burst(sparks, at, 18, 1.6, null, 1, ca, 0.35, 4, { size: 0.02 }); burst(gore, at, 5, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.9, -0.5, { size: 0.08, drag: 1.5 }); if (mine) flash('it fizzled'); }
   if (e.k === 'erase_ready' && mine) flash('ready: let go');
-  if (e.k === 'erase_ball') ring(mine && wand.visible ? tipW.toArray() : e.at, 0.05, 0.6, 250, 0xb07cff, 0.7);
-  if (e.k === 'erased') { burst(sparks, e.at, 30, 2.5, null, 1, [0.85, 0.7, 1], 0.5, -0.5, { size: 0.04 }); ring(e.at, 1.4, 0.05, 260, 0xc9a6ff, 0.55); if (e.who === you) flash('erased'); }
-  if (e.k === 'erase_blast') { ring(e.at, 0.3, e.r || 3, 650, 0xd7c2ff, 0.55); ring(e.at, 0.2, (e.r || 3) * 0.6, 400, 0xffffff, 0.6); flare(e.at, 0xc9a6ff); const d = camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2])); if (d < 20) shake = Math.max(shake, 0.4 * (1 - d / 20)); }
-  if (e.k === 'car_back') ring(e.at, 0.2, 3, 500, 0xb07cff, 0.35);
+  if (e.k === 'erase_ball') ring(mine && wand.visible ? tipW.toArray() : e.at, 0.05, 0.6, 250, ch, 0.7);
+  if (e.k === 'erased') { burst(sparks, e.at, 30, 2.5, null, 1, ca, 0.5, -0.5, { size: 0.04 }); ring(e.at, 1.4, 0.05, 260, cl.getHex(), 0.55); if (e.who === you) flash('erased'); }
+  if (e.k === 'erase_blast') { ring(e.at, 0.3, e.r || 3, 650, cl.getHex(), 0.55); ring(e.at, 0.2, (e.r || 3) * 0.6, 400, 0xffffff, 0.6); flare(e.at, lh); const d = camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2])); if (d < 20) shake = Math.max(shake, 0.4 * (1 - d / 20)); }
+  if (e.k === 'car_back') ring(e.at, 0.2, 3, 500, 0xbfd8ff, 0.35);
+  // the grab took their guns (D-95's addition): each flies from their hands to yours
+  if (e.k === 'gun_steal') {
+    (e.kinds || []).forEach((kind, i) => { const m = lyingGun(kind); m.position.set(...e.from); scene.add(m); stolen.push({ m, t: now + i * 90, from: e.from, to: e.to }); });
+    if (e.who === you) flash('your guns were taken'); if (mine) flash(`took ${(e.kinds || []).join(' and ')}`);
+  }
 }
 // each frame: beams, glows, bones, rings, the lights, the thrown blades' sparks and hum
 const wandHand = new T.Vector3();
@@ -4557,12 +4598,19 @@ function drawWandFx(me, now) {
     showErase(eraseGlow(q.id), wandHand, q.wandWhat & 4 ? q.wandCharge : 0, now);
   }
   hideBeams(now); drawBones(now); drawRings(now);
+  for (let i = stolen.length - 1; i >= 0; i--) {
+    const g = stolen[i], f = Math.max(0, (now - g.t) / 380);
+    if (f >= 1) { scene.remove(g.m); stolen.splice(i, 1); continue; }
+    const e = f * f * (3 - 2 * f);
+    g.m.position.set(g.from[0] + (g.to[0] - g.from[0]) * e, g.from[1] + (g.to[1] - g.from[1]) * e + Math.sin(Math.PI * f) * 0.6, g.from[2] + (g.to[2] - g.from[2]) * e);
+    g.m.rotation.set(f * 9, f * 5, 0);
+  }
   // lights: the erasers' balls, then a flare
   let n = 0;
   for (const o of objs.values()) {
     if (!o.fxBall || !o.group.visible || n >= sabreLights.length - 1) continue;
     const L = sabreLights[n++];
-    L.position.copy(o.group.position); L.color.setHex(o.fxBall === 'eraser' ? 0xb07cff : 0x8fdcff);
+    L.position.copy(o.group.position); L.color.copy(o.fxGlow ? o.fxGlow.userData.light : WHITE);
     L.intensity = o.fxBall === 'eraser' ? 6 + Math.sin(now * 0.02) : 2; L.distance = o.fxBall === 'eraser' ? 12 : 5;
     if (o.fxGlow) o.fxGlow.scale.setScalar(o.fxGlow.userData.base * (1 + 0.12 * Math.sin(now * 0.025 + o.n)));
   }
@@ -4684,8 +4732,15 @@ let myTool = 0, deadT = 0, deadA = 0;
 // quarter second), the blade (1.2 m) growing out of the crystal over 0.12 s; lit, the wand
 // rises from its rest to point the blade at the spot 1.0 m ahead on your line of sight.
 let bladeExt = 0, tapUntil = 0, wasLit = false, bladeSpeed = 0, swishAt = 0;
-const WAND_REST_P = new T.Vector3(0.22, -0.2, -0.42), WAND_LIT_P = new T.Vector3(0.25, -0.25, -0.3);
-const WAND_REST_Q = new T.Quaternion().setFromEuler(new T.Euler(0.55, 0.15, 0));
+// each wand held its own way (D-95's addition, the owner: "the grav wand should be held higher and
+// more pointed outward, where as the sword should be lower and a little more pointed upward"):
+// where it rests and how it is turned; the sword's lit hand lower too (swing.rs's `HAND`)
+const WAND_REST = {
+  2: [new T.Vector3(0.23, -0.27, -0.4), new T.Quaternion().setFromEuler(new T.Euler(0.78, 0.15, 0))],
+  1: [new T.Vector3(0.19, -0.13, -0.45), new T.Quaternion().setFromEuler(new T.Euler(0.08, 0.06, 0))],
+  0: [new T.Vector3(0.22, -0.2, -0.42), new T.Quaternion().setFromEuler(new T.Euler(0.55, 0.15, 0))],
+};
+const WAND_LIT_P = new T.Vector3(0.25, -0.31, -0.3);
 // lit, the blade points at what you look at within reach (the ground too), else at the spot
 // 1 m ahead, eased, as the server points it
 const WAND_LIT_Q = new T.Quaternion(), litDir = new T.Vector3(), viewDir = new T.Vector3();
@@ -4968,8 +5023,9 @@ function render(dt) {
     }
     WAND_LIT_Q.setFromUnitVectors(tmpV.set(0, 0, -1), litDir);
   } else handNow.copy(WAND_LIT_P);
-  wand.position.lerpVectors(WAND_REST_P, handNow, bladeExt);
-  wand.quaternion.slerpQuaternions(WAND_REST_Q, WAND_LIT_Q, bladeExt);
+  const rest = WAND_REST[myTool] || WAND_REST[0];
+  wand.position.lerpVectors(rest[0], handNow, bladeExt);
+  wand.quaternion.slerpQuaternions(rest[1], WAND_LIT_Q, bladeExt);
   blade.scale.y = bladeGlow.scale.y = Math.max(bladeExt, 0.001);
   blade.position.z = bladeGlow.position.z = -(0.3 + 0.85 * bladeExt);
   // (the tests: each frame's look, your blade's tip as drawn, and as the server last told it)
@@ -4982,10 +5038,15 @@ function render(dt) {
   // (the sword thrown, your sword hand empty until it is back, D-95)
   wand.visible = !!hasWand && !(myTool === 2 && swordAway);
   // each wand its own tip and its own light along it (D-95)
-  wandParts.crystal.visible = !WAND_TINT[myTool];
+  wandParts.crystal.visible = !wandTips[myTool];
   for (const k in wandTips) wandTips[k].visible = +k === myTool;
-  if (WAND_TINT[myTool]) wandParts.line.material.color.setHex(WAND_TINT[myTool]); else if (lineColour) wandParts.line.material.color.copy(lineColour);
-  if (myTool === 1) { const r = 1 + 0.25 * Math.sin(performance.now() * 0.006); wandTips[1].children[1].scale.setScalar(r); }
+  if (lineColour) wandParts.line.material.color.copy(lineColour);
+  if (wandTips[myTool]) {
+    const S = wandCol(you), tip = wandTips[myTool];
+    tip.traverse((m) => { if (m.isMesh) m.material.color.copy(m.userData.halo ? S.glow : S.glow.clone().lerp(WHITE, S.dark ? 0 : 0.35)); });
+  }
+  // (the gravity wand's glow breathes, soft, where the sword's light is steady, D-95)
+  if (myTool === 1) { const b = 0.5 + 0.5 * Math.sin(performance.now() * 0.004); wandTips[1].children[1].scale.setScalar(1 + 0.3 * b); wandTips[1].children[2].scale.setScalar(1.6 + 0.8 * b); wandTips[1].children[2].material.opacity = 0.18 + 0.2 * b; }
   // the blade's sparks crackling off it (D-95: "a hum with sparks")
   if (myTool === 2 && bladeExt > 0.6 && wand.visible && Math.random() < 0.4) {
     blade.updateWorldMatrix(true, false);
@@ -5105,7 +5166,7 @@ function render(dt) {
   bladeGlow.material.opacity = 0.35 + 0.5 * bladeFlash; bladeFlash = Math.max(0, bladeFlash - dt * 5);
   const fxNow = performance.now();
   const erasing = myTool === 1 ? eraseNow() : 0;
-  tipLight.intensity = hasWand && wand.visible ? (me.tool === 2 ? 1.6 : 0.7 + 7 * Math.min(1, erasing / ERASE_READY) * (0.8 + 0.2 * Math.sin(fxNow / 40))) : 0;
+  tipLight.intensity = hasWand && wand.visible ? (me.tool === 2 ? 1.6 : (me.tool === 1 ? 0.5 + 0.35 * Math.sin(fxNow * 0.004) : 0.7) + 7 * Math.min(1, erasing / ERASE_READY) * (0.8 + 0.2 * Math.sin(fxNow / 40))) : 0;
   if (erasing > 8) tipLight.intensity *= Math.floor(fxNow / 60) % 2 ? 1.5 : 0.4;
 
   beamLine.visible = false;
@@ -5213,7 +5274,7 @@ function render(dt) {
       // the car lot's painted spots: E brings a fresh one into the bay
       if (lotAt) for (const b of lotAt.bays) if (Math.hypot(b.spot[0] - me.feet[0], b.spot[2] - me.feet[2]) < SPOT_REACH) text = `E · a fresh ${b.name} in this bay`;
       if (ride) text = 'E · ride shotgun';
-      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E get in, pick up, use · I inventory · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire (the gravity wand: a tap knocks over, held it grabs the point you look at, and electrocutes what lives; the wheel reels it) · right: hurl / down the sights (slow; A D lean out) / the sword: throw it (face it to catch it; E where it falls) / the gravity wand: hold 5 s to charge the eraser, let go to send it (too soon it fizzles; 10 s and it goes off in your hand); while the grab holds, a click flings · G put away (wand) · R reload (the shotgun: pump, or shells in; the rifle: work the bolt) · Shift+1 2 3 colour';
+      keysEl.textContent = '1 hands/guns (1 again: the next gun) · 2 sword · 3 gravity wand · 4 contraption · 5 connector · Q next · E get in, pick up, use · I inventory · WASD walk · Shift run · Space jump (hold: hop; strafe and turn to gain speed) · left: grab / blade / fire (the gravity wand: a tap knocks over, held it grabs the point you look at; what lives it holds a moment, then electrocutes; the wheel reels it) · right: hurl / down the sights (slow; A D lean out) / the sword: throw it (face it to catch it; E where it falls) / the gravity wand: hold 5 s to charge the eraser, let go to send it (too soon it fizzles; 10 s and it goes off in your hand); while the grab holds, a click flings · G put away (wand) · R reload (the shotgun: pump, or shells in; the rifle: work the bolt) · Shift+1 2 3 colour';
       hopTrainer(me, dt);
     } else if (me.mode === 1) {
       $('hop').hidden = true;
@@ -5318,7 +5379,19 @@ window.__envelope = async (name, secs, arg) => {
   const top = Math.max(...rms), peaks = [];
   for (let i = 1; i < rms.length - 1; i++) if (rms[i] >= rms[i - 1] && rms[i] > rms[i + 1] && rms[i] > 0.3 * top && (!peaks.length || i * 5 - peaks[peaks.length - 1][0] > 40)) peaks.push([i * 5, rms[i] / top]);
   const loud = rms.map((v, i) => [i * 5, v]).filter((q) => q[1] > top * 0.01);
-  return { peaks: peaks.map(([t, v]) => [t - 20, Math.round(v * 100) / 100]), from: loud.length ? loud[0][0] - 20 : null, to: loud.length ? loud[loud.length - 1][0] - 20 : null, top: Math.round(top * 1000) / 1000 };
+  // (its strongest tone between 30 and 1,200 Hz, over its loudest half second, D-95)
+  let main = null;
+  if (arg && arg.tone) {
+    const at = Math.max(0, rms.indexOf(top) * win - SR * 0.25), n = Math.min(SR / 2, x.length - at);
+    let best = 0;
+    for (let f = 30; f <= 1200; f += 1) {
+      let re = 0, im = 0; const w = 2 * Math.PI * f / SR;
+      for (let i = 0; i < n; i += 2) { re += x[at + i] * Math.cos(w * i); im += x[at + i] * Math.sin(w * i); }
+      const m = re * re + im * im;
+      if (m > best) { best = m; main = f; }
+    }
+  }
+  return { peaks: peaks.map(([t, v]) => [t - 20, Math.round(v * 100) / 100]), from: loud.length ? loud[0][0] - 20 : null, to: loud.length ? loud[loud.length - 1][0] - 20 : null, top: Math.round(top * 1000) / 1000, main };
 };
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)

@@ -145,7 +145,11 @@ impl Game {
         // else, held, the eraser
         let throw = input.throws != self.players[k].thrown;
         self.players[k].thrown = input.throws;
-        if throw && self.players[k].rigid {
+        if throw && self.players[k].hand.shock.is_some() {
+            self.players[k].hand.spent = true;
+            self.players[k].hand.erase_from = None;
+            self.fling_shocked(k, look);
+        } else if throw && self.players[k].rigid {
             self.players[k].hand.spent = true;
             self.players[k].hand.erase_from = None;
             self.fling_held(k, look);
@@ -218,9 +222,15 @@ impl Game {
         let reach = self.settings.get(K::BeamReach);
         let ray = RayCast::new(v3(eye), (look * reach).into());
         let upto = self.tool_ray(k, &ray).map_or(1.0, |h| h.fraction);
-        if let Some((j, _, at, _)) = self.round_meets_player(k, eye, look * reach, upto) {
+        if let Some((j, s, at, _)) = self.round_meets_player(k, eye, look * reach, upto) {
             let who = self.players[j].id;
-            self.shock_on(k, crate::shock::Target::Player(who), None, at);
+            self.shock_on(
+                k,
+                crate::shock::Target::Player(who),
+                None,
+                at,
+                (s * reach).max(crate::BEAM_NEAR),
+            );
             return;
         }
         let (yaw, pitch) = (
@@ -231,7 +241,7 @@ impl Game {
         match self.aimed(k, eye, look) {
             Aimed::Thing(body, at, d) => {
                 if let Some(t) = self.creature(body) {
-                    self.shock_on(k, t, Some(body), at);
+                    self.shock_on(k, t, Some(body), at, d);
                     return;
                 }
                 self.hold_at(k, body, at, d);
@@ -262,7 +272,9 @@ impl Game {
     pub(crate) fn wand_point(&self, k: usize) -> Option<(Vec3, u8)> {
         let p = &self.players[k];
         if let Some(s) = &p.hand.shock {
-            return self.shock_point(s).map(|at| (at, 2));
+            // (a plain hold before its current starts)
+            let what = if self.tick >= s.from { 2 } else { 1 };
+            return self.shock_point(s).map(|at| (at, what));
         }
         if !p.rigid {
             return None;
@@ -667,13 +679,24 @@ pub(crate) mod tests {
         z
     }
 
-    /// The grab electrocutes a zombie: it shakes by its own motors, smokes, and dies after
-    /// `KILLS` s held; let off at half that, it lives and gets up.
+    /// The press-to-current and current-to-death times as the world's settings have them (s).
+    fn shock_times(g: &Game) -> (f32, f32) {
+        (
+            g.settings.get(crate::settings::K::ShockAfter),
+            g.settings.get(crate::settings::K::ShockKills),
+        )
+    }
+
+    /// D-95's addition: the grab on a zombie first only holds it (limp, carried as the view
+    /// rises), then its current starts, and it dies `shock_kills` s on; let go before the
+    /// current, or partway into it, it lives and gets up; flung before the current, it flies.
     #[test]
-    fn the_grab_electrocutes_a_zombie() {
+    fn the_grab_holds_a_zombie_then_electrocutes_it() {
         let mut out = Vec::new();
-        for hold in [10.0f32, crate::shock::KILLS / 2.0] {
+        // let go: before the current (1 s after the press), 2 s into it (3.7 s), never (10 s)
+        for hold in [1.0f32, 3.7, 10.0] {
             let (mut g, floor) = world_of(1);
+            let (before, kills) = shock_times(&g);
             let z = zombie_before(&mut g, floor);
             let chest = State::read(&g.world, &g.zombies[z].body).pos[h::CHEST];
             aim(&mut g, chest);
@@ -681,34 +704,42 @@ pub(crate) mod tests {
             g.players[0].input.grab = false;
             g.step();
             g.players[0].input.grab = true;
-            let (mut began, mut died, mut smoke, mut shake) = (None, None, 0, 0.0f32);
-            let mut head_low = f32::MAX;
-            for t in 0..((hold / DT) as u64 + TAP + 1).min(400) {
+            let pelvis0 = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+            let (mut held_at, mut began, mut died, mut smoke, mut rose) =
+                (None, None, None, 0, 0.0f32);
+            for t in 0..((hold / DT) as u64).min(800) {
+                // (the view raised 0.3 rad over 0.5 s once it holds, before the current)
+                if held_at.is_some() && t < held_at.unwrap() + 30 {
+                    g.players[0].input.pitch += 0.3 / 30.0;
+                }
                 g.step();
+                if held_at.is_none() && g.players[0].hand.shock.is_some() {
+                    held_at = Some(t);
+                }
                 if began.is_none() && count(&g, "shock") > 0 {
                     began = Some(t);
+                }
+                if began.is_none() && g.zombies.len() > z {
+                    let p = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
+                    rose = rose.max(p.y - pelvis0.y);
                 }
                 smoke += count(&g, "smoke");
                 if died.is_none() && count(&g, "fried") > 0 {
                     died = Some(t);
                 }
                 g.events.clear();
-                if g.zombies.len() > z && began.is_some() && died.is_none() {
-                    let s = State::read(&g.world, &g.zombies[z].body);
-                    let spin = s.ang.iter().map(|a| a.length()).fold(0.0, f32::max);
-                    shake = shake.max(spin);
-                }
             }
             g.players[0].input.grab = false;
-            let mut up_again = None;
-            for t in 0..600 {
+            // (up again: its head over 1.3 m after it was down under 0.6 m, dropped from the grab)
+            let (mut up_again, mut down) = (None, false);
+            for t in 0..900 {
                 g.step();
                 if g.zombies.len() <= z {
                     break;
                 }
                 let y = State::read(&g.world, &g.zombies[z].body).pos[h::HEAD].y - floor.y;
-                head_low = head_low.min(y);
-                if up_again.is_none() && t > 30 && y > 1.3 {
+                down |= y < 0.6;
+                if up_again.is_none() && down && y > 1.3 {
                     up_again = Some(t as f32 * DT);
                 }
             }
@@ -718,49 +749,191 @@ pub(crate) mod tests {
                 _ => "never".into(),
             };
             println!(
-                "SHOCK a zombie 5 m off, the left held {hold:.2} s past the tap: the current began {:.2} s after the press, it died {} after it began; smoke {smoke} times; its parts turned at most {shake:.1} rad/s; alive after {alive}, its head's lowest after letting go {head_low:.2} m, up again (head over 1.3 m) {up_again:?} s after",
-                began.map_or(f32::NAN, |b| (b + 1) as f32 * DT),
+                "SHOCK a zombie 5 m off, the left held {hold:.1} s (settings: {before} s held before the current, it kills {kills} s into it): held {} after the press; the current began {} after it held; it died {} after the current began; held before it, its pelvis rose at most {rose:.2} m with the view; smoke {smoke} times; alive after {alive}, down and up again {up_again:?} s after letting go",
+                held_at.map_or("never".into(), |h| format!("{:.2} s", (h + 1) as f32 * DT)),
+                secs(held_at, began),
                 secs(began, died),
             );
-            out.push((began, died, alive, smoke, up_again));
+            out.push((held_at, began, died, alive, up_again, rose));
         }
-        let (b, d, alive, smoke, _) = out[0];
-        let took = (d.expect("it died") - b.expect("it began")) as f32 * DT;
-        assert!((took - crate::shock::KILLS).abs() < 0.1 && !alive && smoke >= 5);
-        let (_, d, alive, _, up) = out[1];
-        assert!(d.is_none() && alive && up.is_some(), "let off, it lives");
+        let (before, kills) = {
+            let (g, _) = world_of(1);
+            shock_times(&g)
+        };
+        let near = |a: Option<u64>, b: Option<u64>, want: f32| match (a, b) {
+            (Some(a), Some(b)) => ((b - a) as f32 * DT - want).abs() < 0.1,
+            _ => false,
+        };
+        // let go before the current: no current, alive, up again
+        assert!(
+            out[0].1.is_none() && out[0].3 && out[0].4.is_some(),
+            "{:?}",
+            out[0]
+        );
+        // let go 2 s into it: alive
+        assert!(near(out[1].0, out[1].1, before) && out[1].2.is_none() && out[1].3);
+        // held on: dead the setting's seconds into the current
+        assert!(near(out[2].0, out[2].1, before) && near(out[2].1, out[2].2, kills) && !out[2].3);
+        assert!(
+            out[2].5 > 0.3,
+            "held before the current, it was not carried"
+        );
+        // flung before the current
+        let (mut g, floor) = world_of(1);
+        let z = zombie_before(&mut g, floor);
+        let chest = State::read(&g.world, &g.zombies[z].body).pos[h::CHEST];
+        aim(&mut g, chest);
+        grab(&mut g);
+        for _ in 0..30 {
+            g.step();
+        }
+        g.players[0].input.charge = 0.0;
+        g.players[0].input.throws += 1;
+        g.step();
+        g.step();
+        let flung = State::read(&g.world, &g.zombies[z].body).vel[h::PELVIS].length();
+        let still = g.players[0].hand.shock.is_none() && g.zombies[z].brain.is_some();
+        println!(
+            "SHOCK a zombie held 0.5 s, then a right click: flung, its pelvis at {flung:.1} m/s; no current, alive {still}"
+        );
+        assert!(flung > 5.0 && still);
     }
 
-    /// The grab electrocutes another player (no one is safe) and the spider.
+    /// D-95's addition: the grab takes another player's guns and their rounds as it takes hold
+    /// (one of a kind you carry gives you its rounds), and leaves them their wand; you keep
+    /// yours in your hand.
     #[test]
-    fn the_grab_electrocutes_a_player_and_the_spider() {
+    fn the_grab_takes_a_player_s_guns_not_their_wand() {
+        use crate::guns::{Gun, Kind};
         let (mut g, floor) = world_of(2);
+        put(&mut g, 1, floor + Vec3::new(0.0, 0.0, 5.0));
+        g.players[1].gun = Some(Gun::full(Kind::Pistol));
+        g.players[1].arms.slung.push(Gun::full(Kind::Shotgun));
+        g.players[1].wand = Some(Tool::Sword);
+        g.players[1].slot = 2;
+        // (you carry a pistol of your own, slung)
+        g.players[0].arms.slung.push(Gun::full(Kind::Pistol));
+        let rounds = |g: &Game, k: usize| -> u32 {
+            let p = &g.players[k];
+            p.gun
+                .iter()
+                .chain(p.arms.slung.iter())
+                .map(|g| g.mag + g.spare + u32::from(g.ready && g.kind.spec().cycle > 0))
+                .sum()
+        };
+        let kinds = |g: &Game, k: usize| -> Vec<&'static str> {
+            let p = &g.players[k];
+            p.gun
+                .iter()
+                .chain(p.arms.slung.iter())
+                .map(|g| g.kind.spec().name)
+                .collect()
+        };
+        let (mine0, theirs0) = (rounds(&g, 0), rounds(&g, 1));
+        let chest = feet(&g, 1) + Vec3::Y * 1.2;
+        aim(&mut g, chest);
+        g.events.clear();
+        g.players[0].input.grab = false;
+        g.step();
+        g.players[0].input.grab = true;
+        let mut took = None;
+        for t in 0..60u64 {
+            g.step();
+            if took.is_none() && count(&g, "gun_steal") > 0 {
+                took = Some((t + 1) as f32 * DT);
+            }
+        }
+        let (mine, theirs) = (rounds(&g, 0), rounds(&g, 1));
+        println!(
+            "STEAL another player's pistol and shotgun ({theirs0} rounds) by the grab: taken {took:?} s after the press; you now carry {:?} ({mine0} → {mine} rounds), they carry {:?} ({theirs} rounds); their wand {:?}, yours in hand {:?} (slot {})",
+            kinds(&g, 0),
+            kinds(&g, 1),
+            g.players[1].wand.map(|w| w == Tool::Sword),
+            g.players[0].wand.map(|w| w == Tool::Beam),
+            g.players[0].slot
+        );
+        assert!(took.is_some() && theirs == 0 && kinds(&g, 1).is_empty());
+        assert_eq!(mine, mine0 + theirs0, "rounds lost or made");
+        assert!(kinds(&g, 0).contains(&"shotgun") && kinds(&g, 0).contains(&"pistol"));
+        assert!(g.players[1].wand == Some(Tool::Sword), "their wand taken");
+        assert!(g.players[0].wand == Some(Tool::Beam) && g.players[0].slot == 3);
+    }
+
+    /// D-95's addition: the two times are the world's settings (D-75): set to 0.5 s and 2 s,
+    /// the current starts 0.5 s after the grab takes a zombie and kills it 2 s on.
+    #[test]
+    fn the_grab_s_times_are_the_world_s_settings() {
+        let (mut g, floor) = world_of(1);
+        g.settings.set_for_test(crate::settings::K::ShockAfter, 0.5);
+        g.settings.set_for_test(crate::settings::K::ShockKills, 2.0);
+        let z = zombie_before(&mut g, floor);
+        let chest = State::read(&g.world, &g.zombies[z].body).pos[h::CHEST];
+        aim(&mut g, chest);
+        g.events.clear();
+        grab(&mut g);
+        let (mut began, mut died) = (None, None);
+        for t in 0..300u64 {
+            g.step();
+            if began.is_none() && count(&g, "shock") > 0 {
+                began = Some(t + 1);
+            }
+            if died.is_none() && count(&g, "fried") > 0 {
+                died = Some(t + 1);
+            }
+            g.events.clear();
+        }
+        let (b, d) = (
+            began.map(|b| b as f32 * DT),
+            began.zip(died).map(|(b, d)| (d - b) as f32 * DT),
+        );
+        println!(
+            "SHOCK with the settings at 0.5 s and 2 s: the current {b:?} s after the grab took, dead {d:?} s after it"
+        );
+        assert!(
+            b.is_some_and(|b| (b - 0.5).abs() < 0.05) && d.is_some_and(|d| (d - 2.0).abs() < 0.05)
+        );
+    }
+
+    /// D-95's addition: another player in the grab is carried (their keys doing nothing), then
+    /// electrocuted, dead `shock_kills` s into the current; the spider too.
+    #[test]
+    fn the_grab_holds_then_electrocutes_a_player_and_the_spider() {
+        let (mut g, floor) = world_of(2);
+        let (before, kills) = shock_times(&g);
         put(&mut g, 1, floor + Vec3::new(0.0, 0.0, 5.0));
         let chest = feet(&g, 1) + Vec3::Y * 1.2;
         aim(&mut g, chest);
         g.events.clear();
         grab(&mut g);
-        let shocked = g.players[0].hand.shock.is_some();
+        let held = g.players[0].hand.shock.is_some();
         let start = feet(&g, 1);
         g.players[1].input.f = 1.0;
-        let mut died = None;
-        let mut moved = 0.0f32;
-        for t in 0..200 {
+        let (mut began, mut died, mut carried) = (None, None, 0.0f32);
+        for t in 0..((before + kills + 1.0) / DT) as u64 {
+            // (turned 0.5 rad to the left over 0.5 s, before the current)
+            if t < 30 {
+                g.players[0].input.yaw += 0.5 / 30.0;
+            }
             g.step();
+            if began.is_none() && count(&g, "shock") > 0 {
+                began = Some(t + 1);
+            }
+            g.events.clear();
             if let Some(c) = g.players[1]
                 .character
                 .and_then(|c| g.world.character(c).ok())
             {
-                moved = moved.max((Vec3::from(c.position()) - start).with_y(0.0).length());
+                let d = (Vec3::from(c.position()) - start).with_y(0.0);
+                carried = carried.max(d.length());
             }
             if died.is_none() && matches!(g.players[1].mode, Mode::Dead { .. }) {
-                died = Some((t + 1) as f32 * DT);
+                died = Some(t + 1);
             }
         }
         g.players[0].input.grab = false;
         let board = g.stats.board(&[]);
         let other: u32 = board.iter().map(|r| r.1.other).sum();
-        // the spider, 8 m off, standing
+        // the spider, 9 m off, standing
         let (mut g, floor) = world_of(1);
         g.spawn_spider(floor + Vec3::new(0.0, 0.0, 9.0), std::f32::consts::PI)
             .expect("a spider");
@@ -772,20 +945,28 @@ pub(crate) mod tests {
         let torso = pose(&g.world, g.spiders[i].spider.torso).expect("it").0;
         aim(&mut g, torso);
         grab(&mut g);
-        let spider_shocked = g.players[0].hand.shock.is_some();
+        let spider_held = g.players[0].hand.shock.is_some();
         let mut spider_died = None;
-        for t in 0..200 {
+        for t in 0..((before + kills + 1.0) / DT) as u64 {
             g.step();
             if spider_died.is_none() && g.spiders[i].dead.is_some() {
                 spider_died = Some((t + 1) as f32 * DT);
             }
         }
+        let secs = |a: Option<u64>| a.map(|a| a as f32 * DT);
         println!(
-            "SHOCK a player 5 m off: shocked {shocked}, walking ahead held they moved {moved:.2} m, dead {died:?} s after the grab took ({other} death under other); the spider 9 m off: shocked {spider_shocked}, dead {spider_died:?} s after"
+            "SHOCK a player 5 m off, walking ahead: held {held}, carried {carried:.2} m as the view turned 0.5 rad; the current {:?} s after the grab took, dead {:?} s after it ({other} death under other); the spider 9 m off: held {spider_held}, dead {spider_died:?} s after the grab took",
+            secs(began),
+            began.zip(died).map(|(b, d)| (d - b) as f32 * DT)
         );
-        assert!(shocked && spider_shocked);
-        let near = |d: Option<f32>| d.is_some_and(|d| (d - crate::shock::KILLS).abs() < 0.1);
-        assert!(near(died) && near(spider_died) && other == 1);
-        assert!(moved < 0.3, "held, they walked off");
+        assert!(held && spider_held && other == 1);
+        assert!(secs(began).is_some_and(|b| (b - before).abs() < 0.1));
+        assert!(
+            began
+                .zip(died)
+                .is_some_and(|(b, d)| ((d - b) as f32 * DT - kills).abs() < 0.1)
+        );
+        assert!(spider_died.is_some_and(|d| (d - before - kills).abs() < 0.15));
+        assert!(carried > 1.0, "not carried");
     }
 }

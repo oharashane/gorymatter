@@ -848,6 +848,9 @@ struct Player {
     /// current (another's grab electrocuting you: your keys do nothing).
     hand: wand::Hand,
     jolted: u64,
+    /// Carried in another's grab before its current starts (D-95): the velocity it gives you
+    /// this tick, while `jolted` holds.
+    carried: Option<Vec3>,
     /// Their colour, #rrggbb: their blade, zaps, shield, name and accents (D-78).
     colour: String,
     fire_at: u64,
@@ -4647,6 +4650,7 @@ impl Game {
             sword_away: false,
             hand: wand::Hand::default(),
             jolted: 0,
+            carried: None,
             colour,
             fire_at: 0,
             reload_at: 0,
@@ -5110,6 +5114,10 @@ impl Game {
         }
         if let Some(n) = wall {
             vel = footing::kick(vel, n);
+        }
+        // (carried in another's grab, D-95: as it moves you, your weight its to carry)
+        if let Some(c) = p.carried.take().filter(|_| self.tick < p.jolted) {
+            vel = c;
         }
         p.jumps = input.jump;
         // the gravity wand's line (D-50): the wheel reels it as it reels a held thing; a rod
