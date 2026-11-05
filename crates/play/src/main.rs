@@ -18,6 +18,7 @@ mod cyber;
 mod dark;
 mod electric;
 mod eraser;
+mod fastcars;
 mod footing;
 mod gore;
 mod grapple;
@@ -1187,6 +1188,8 @@ struct Game {
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
     /// up (D-100).
     alleys_made: bool,
+    /// The garage the track car hides in (D-110), made at the first step after the alleys.
+    garage: Option<fastcars::Garage>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1789,6 +1792,7 @@ impl Game {
             gone: Vec::new(),
             homes: Vec::new(),
             alleys_made: false,
+            garage: None,
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
         // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
@@ -3065,7 +3069,7 @@ impl Game {
     fn damage(&mut self, slot: usize) {
         let v = &mut self.vehs[slot];
         let corners: [&str; 4] = match v.model {
-            "sedan" | "police" => ["wing_l", "wing_r", "quarter_l", "quarter_r"],
+            "sedan" | "police" | "muscle" => ["wing_l", "wing_r", "quarter_l", "quarter_r"],
             "jeep" | "jeep2" => ["fender_fl", "fender_fr", "fender_rl", "fender_rr"],
             _ => return,
         };
@@ -4304,7 +4308,7 @@ impl Game {
                 // so its cabin reads, D-101)
                 let side = built.panels.iter().any(|p| {
                     Some(p.body) == t.body
-                        && matches!(model, "sedan" | "police")
+                        && matches!(model, "sedan" | "police" | "muscle")
                         && p.id.starts_with("windscreen_")
                 });
                 json!({"p": t.colour, "glass": if side { json!("tinted") } else { json!(true) }})
@@ -4536,7 +4540,7 @@ impl Game {
             })
             .collect();
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{}}}",
             self.city_json,
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
@@ -4554,7 +4558,9 @@ impl Game {
             // (your arms' bones, for your own view to pose them, D-106)
             self.pkit
                 .as_ref()
-                .map_or(Value::Null, |k| k.arms.page_json(k.stand_chest))
+                .map_or(Value::Null, |k| k.arms.page_json(k.stand_chest)),
+            // (the garage's door and spot, for the glow of E, D-110)
+            self.garage.as_ref().map_or(Value::Null, |g| g.json())
         )
     }
 
@@ -4912,7 +4918,12 @@ impl Game {
             if let Err(e) = self.make_alleys() {
                 eprintln!("play: the alleys' walls: {e}");
             }
+            // (and the muscle car's bay, the garage and the track car in it, D-110)
+            if let Err(e) = self.make_fastcars() {
+                eprintln!("play: the muscle car and the garage: {e}");
+            }
         }
+        self.tend_garage();
         self.tick += 1;
         self.settings_tick();
         for k in 0..self.players.len() {
@@ -5108,6 +5119,7 @@ impl Game {
         self.range_step();
         self.barrel_bursts();
         self.sheet_demo();
+        self.car_demo();
         self.beam_demo();
         if self.tick % 30 == 0 {
             self.police_again();
@@ -7524,6 +7536,10 @@ impl Game {
                 if self.at_spot(k, at) {
                     return;
                 }
+                // the garage's spot or its door (D-110)
+                if self.at_garage(k, at) {
+                    return;
+                }
                 // the nearest gun in reach you can take (D-66)
                 // a lane's board at the range: its count cleared (D-70)
                 if self.at_lane_post(k, at) {
@@ -8545,8 +8561,9 @@ fn tune(file: &mut VehicleFile) {
     // brakes biased to the front, as a car's are (D-26)
     file.wheels.rear_brake = REAR_BRAKE;
     // and the rear tyres gripping a little more than the front, so a turn ends in the front
-    // running wide rather than the tail coming round (D-26)
-    file.wheels.rear_grip = REAR_GRIP;
+    // running wide rather than the tail coming round (D-26); times the file's own (1 but for a
+    // car built to come round, D-110)
+    file.wheels.rear_grip *= REAR_GRIP;
     if !electric {
         // (the world's setting, as the server has it: for cars made after a change, D-75)
         file.engine.torque *= settings::now(settings::K::CarTorque);
@@ -8613,6 +8630,10 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
             ),
         ];
     }
+    // (the muscle car's tail lamps and the track car's tubes, D-110)
+    if let Some(v) = fastcars::dress(model, part, centre, veh) {
+        return v;
+    }
     let model = if model == "police" { "sedan" } else { model };
     match (model, part) {
         // (D-25: the tail lamps with the tail; the headlights are panels of their own; the side
@@ -8668,6 +8689,7 @@ mod tests {
     mod driving;
     mod dually;
     mod engines;
+    mod fastcars;
     mod fishtail;
     mod hospital;
     mod lamps;
@@ -14545,6 +14567,10 @@ mod tests {
             )
             .unwrap();
         let start = Vec3::new(1000.0, 0.0, -1450.0);
+        // (the muscle car and the track car are made at the first step, D-110)
+        if !g.vehs.iter().any(|v| v.model == model) && !g.beams.iter().any(|b| b.model == model) {
+            g.step();
+        }
         if let Some(c) = g.beams.iter().position(|b| b.model == model) {
             g.reset_beam(c, start, 0.0);
         } else {

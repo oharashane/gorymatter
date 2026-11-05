@@ -286,4 +286,78 @@ impl VehicleMut<'_, WheeledVehicle> {
         unsafe { input.apply(self.controller().cast()) };
         Ok(())
     }
+
+    /// Shares each tyre's grip between along and across, as a real tyre's is (a friction
+    /// circle, Jolt `WheeledVehicleController::SetTireMaxImpulseCallback`): a wheel spinning or
+    /// locked grips little across, and one sliding across grips little along. Jolt's own gives
+    /// each direction its whole curve whatever the other does. For wheels on the shape of
+    /// Jolt's default curves (`WheelSettings::DEFAULT_LONGITUDINAL_FRICTION` and
+    /// `DEFAULT_LATERAL_FRICTION`, their friction scaled or not). Not part of
+    /// [`WorldState`](crate::WorldState). Added in gorymatter's vendored copy (D-110).
+    pub fn share_tire_grip(&mut self) {
+        // SAFETY: as in `set_driver_input`; the callback is a plain function that keeps nothing
+        // and reads no user data, so it may run on any of the solver's threads.
+        unsafe {
+            JPH_WheeledVehicleController_SetTireMaxImpulseCallback(
+                self.controller().cast(),
+                Some(shared_grip),
+                std::ptr::null_mut(),
+            );
+        }
+    }
+}
+
+/// A tyre's grip shared between along and across (`VehicleMut::share_tire_grip`). Each slip is
+/// taken as a share of where its curve peaks (along, a slip ratio of 0.06; across, 3 degrees),
+/// and the two together, `s`, as one slip in the direction they make: the grip is each curve's
+/// at `s`, split between along and across as the two shares are. Below the peak (`s` up to 1)
+/// the curves rise in a straight line, so this is what each curve gives on its own; past it,
+/// the two take from one grip.
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn shared_grip(
+    _user: *mut std::os::raw::c_void,
+    _wheel: u32,
+    out_longitudinal: *mut f32,
+    out_lateral: *mut f32,
+    suspension: f32,
+    longitudinal: f32,
+    lateral: f32,
+    longitudinal_slip: f32,
+    lateral_slip: f32,
+    _dt: f32,
+) {
+    let along = crate::WheelSettings::DEFAULT_LONGITUDINAL_FRICTION;
+    let across = crate::WheelSettings::DEFAULT_LATERAL_FRICTION;
+    let sx = (longitudinal_slip / along[1].0).max(0.0);
+    let sy = (lateral_slip.to_degrees() / across[1].0).max(0.0);
+    let s = (sx * sx + sy * sy).sqrt();
+    let (rx, ry) = if s.is_finite() && s > 1.0 {
+        (
+            per_slip(&along, s) / per_slip(&along, sx),
+            per_slip(&across, s) / per_slip(&across, sy),
+        )
+    } else {
+        (1.0, 1.0)
+    };
+    // SAFETY: Jolt hands two live floats to write.
+    unsafe {
+        *out_longitudinal = longitudinal * suspension * rx;
+        *out_lateral = lateral * suspension * ry;
+    }
+}
+
+/// A three-point curve `[(0, 0), (peak, top), (end, slide)]`'s friction at `u` times its peak's
+/// slip, over its top and over `u`: 1 up to the peak, falling past it.
+fn per_slip(curve: &[(f32, f32); 3], u: f32) -> f32 {
+    if u <= 1.0 {
+        return 1.0;
+    }
+    let [_, (peak, top), (end, slide)] = *curve;
+    let x = u * peak;
+    let f = if x >= end {
+        slide
+    } else {
+        top + (slide - top) * (x - peak) / (end - peak)
+    };
+    f / top / u
 }
