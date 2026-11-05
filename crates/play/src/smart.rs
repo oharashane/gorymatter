@@ -1491,24 +1491,37 @@ impl Game {
         let side = along.cross(Vec3::Y);
         let flesh = self.flesh();
         let filter = QueryFilter::new().exclude_bodies(&flesh);
-        let floor = self.floor_at(a.x, a.z, a.y);
+        // (the rays start over the higher of where it walked from and where it fell, and the
+        // ground it walked on is the lowest they find: measured from under where it walked from,
+        // a zombie shoved over just past the bar had walked from on top of it, the bar was
+        // level with that, and only the spot was remembered)
+        let top = self
+            .floor_at(a.x, a.z, a.y)
+            .max(self.floor_at(b.x, b.z, b.y))
+            + 1.0;
         let (p0, p1) = (a - along * TRIP_BEFORE, b + along * TRIP_AFTER);
         let n = ((p1 - p0).with_y(0.0).length() / TRIP_LOOK).ceil().max(1.0) as i32;
-        let mut trippers: Vec<BodyId> = Vec::new();
+        let mut hits: Vec<(f32, BodyId)> = Vec::new();
         for k in 0..=n {
             let p = p0 + (p1 - p0) * (k as f32 / n as f32);
             for s in [-TRIP_SIDE, 0.0, TRIP_SIDE] {
                 let q = p + side * s;
                 let ray = oxijolt::RayCast::new(
-                    RVec3::new(q.x, floor + 1.0, q.z),
+                    RVec3::new(q.x, top, q.z),
                     oxijolt::Vec3::new(0.0, -1.5, 0.0),
                 );
                 if let Some(hit) = self.world.cast_ray(&ray, &filter).ok().flatten() {
-                    let y = floor + 1.0 - hit.distance;
-                    if y > floor + PROUD && hit.fraction > 0.0 && !trippers.contains(&hit.body) {
-                        trippers.push(hit.body);
+                    if hit.fraction > 0.0 {
+                        hits.push((top - hit.distance, hit.body));
                     }
                 }
+            }
+        }
+        let floor = hits.iter().map(|h| h.0).fold(f32::INFINITY, f32::min);
+        let mut trippers: Vec<BodyId> = Vec::new();
+        for &(y, body) in &hits {
+            if y > floor + PROUD && !trippers.contains(&body) {
+                trippers.push(body);
             }
         }
         for body in trippers {

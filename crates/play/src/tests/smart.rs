@@ -795,6 +795,10 @@ fn idle_turns() {
 
 // ---------------------------------------------------------------- the trip hazard
 
+/// The shove that stages a dumb one's fall at the bar (N·s at its chest; D-61's tests shove a
+/// zombie over with 200).
+const SHOVE: f32 = 150.0;
+
 /// A street (two building fronts 12 m apart, 3 m tall, 40 m long) with a bar `TRIP_BAR` m high
 /// (0.15: the kerb's height, sharp, 0.3 m deep) across it from one front to 2.5 m short of the
 /// other; the player 8 m past it. A dumb zombie walks ahead of a smart one (`watched`) or the
@@ -810,7 +814,11 @@ struct Trip {
     learned: u32,
 }
 
-fn trip(walk: &str, aside: f32, watched: bool, secs: f32) -> Trip {
+/// `shove`: the dumb one is shoved over at the chest (150 N·s ahead) as its middle passes 0.4 m
+/// beyond the bar, if it has not fallen there of itself: its fall at the bar staged, as D-61's
+/// tests shove a zombie, where whether it trips is chance (D-87: the same zombie a hundredth
+/// bigger falls half again as often; after D-93's merge the dumb one at 3 m aside stepped over).
+fn trip(walk: &str, aside: f32, watched: bool, shove: bool, secs: f32) -> Trip {
     let bar_h: f32 = list("TRIP_BAR", "0.15")[0];
     let mut g = quiet();
     for x in [-6.25f32, 6.25] {
@@ -838,6 +846,7 @@ fn trip(walk: &str, aside: f32, watched: bool, secs: f32) -> Trip {
     let mut t = Trip::default();
     let mut falls_seen = 0;
     let mut gone_at: Option<u64> = None;
+    let mut shoved = false;
     let w = run(&mut g, z, you, secs, |g, tick| {
         // (the dumb one taken away half a second after it falls at the bar, or once it is past
         // it: it would take hold of the player first)
@@ -846,6 +855,14 @@ fn trip(walk: &str, aside: f32, watched: bool, secs: f32) -> Trip {
                 return;
             };
             let p = pelvis(g, d);
+            if shove && !shoved && br.falls == 0 && br.now == brain::Now::Skill && p.z > AT.z + 0.4
+            {
+                shoved = true;
+                let chest = g.zombies[d].body.parts[h::CHEST];
+                if let Ok(mut b) = g.world.body_mut(chest) {
+                    let _ = b.add_impulse((Vec3::Z * SHOVE).into());
+                }
+            }
             if br.falls > 0 && (p.z - AT.z).abs() < 2.0 && !t.dumb_fell_at_bar {
                 t.dumb_fell_at_bar = true;
                 gone_at = Some(tick + 30);
@@ -892,6 +909,7 @@ fn trip(walk: &str, aside: f32, watched: bool, secs: f32) -> Trip {
 #[test]
 #[ignore = "slow: cargo test --release smart_trip -- --ignored --nocapture"]
 fn smart_trip() {
+    let shove = std::env::var("TRIP_SHOVE").is_ok_and(|v| v == "1");
     let asides: Vec<f32> = list("SMART_ASIDES", "-3,-1.5,0,1.5,3");
     let secs: f32 = list("SMART_SECS", "60")[0];
     let mut jobs = Vec::new();
@@ -903,7 +921,7 @@ fn smart_trip() {
         }
     }
     let out = pool(&jobs, |(watched, w, a)| {
-        let r = trip(w, *a, *watched, secs);
+        let r = trip(w, *a, *watched, shove, secs);
         eprintln!("TRIPRUN: watched {watched} {w} aside {a}: {r:?}");
         r
     });
@@ -1439,11 +1457,13 @@ fn nav_plan_cost() {
 }
 
 /// The trip hazard (`trip`): alone, a smart one walks over the bar the map takes for a kerb;
-/// behind a dumb one it saw fall there, it goes round through the gap.
+/// behind a dumb one it saw fall there, it goes round through the gap. (The dumb one's fall is
+/// staged, `shove`: whether the dumb one trips is chance. It fell at the bar at 9 of the scene's
+/// 14 places before D-93's merge and 8 after, not the same ones; this place was one of the 9.)
 #[test]
 fn a_smart_zombie_that_saw_one_fall_at_the_bar_goes_round_it() {
-    let alone = trip("walk-16_15-kerb", -3.0, false, 40.0);
-    let watched = trip("walk-16_15-kerb", -3.0, true, 40.0);
+    let alone = trip("walk-16_15-kerb", -3.0, false, false, 40.0);
+    let watched = trip("walk-16_15-kerb", -3.0, true, true, 40.0);
     eprintln!("TRIP alone: {alone:?}\nTRIP watched: {watched:?}");
     assert!(alone.over_bar && !alone.through_gap, "alone it went round");
     assert!(

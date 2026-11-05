@@ -5660,6 +5660,18 @@ itself; probing what blocks it; and climbing measured and costed for him to deci
   falling there 9 times. Behind a dumb one that fell at the bar where it could see (9 runs of 14),
   7 went round through the gap, none falling, and 2 went over it anyway and fell there 3 times
   each; the dumb one ahead did not fall at the bar in the other 5.
+  **After D-93's merge** the suite's trip test failed: at its one place (16_15, 3 m aside) the dumb
+  one now stepped over the bar without falling. D-93 did not change tripping as such: dumb zombies
+  at a 0.15 m bar fell 11 times in 10 crossings (14 before) and at 0.2 m 16 (14). Which places trip
+  moved, as D-87's spread says a fall does. Staging the fall (`trip`'s `shove`: 150 N·s at its
+  chest as its middle passes 0.4 m beyond the bar) found a fault in what a smart one takes in.
+  It measured "proud" against the floor under where the faller walked from a second before; a
+  zombie shoved just past the bar had walked from on top of it, so the bar was level with that,
+  and only the spot was remembered. Now the ground is the lowest the looks along its way find.
+  Measured again, 14 places each: alone, as before, over the bar 14 of 14, falling there 10
+  times; behind a dumb one that fell at the bar of itself (8 of 14), 8 went round through the
+  gap and none fell there; with the fall staged (it fell at the bar at 13 of 14), 12 went round
+  and 1 went over and fell there twice. The suite's test stages the fall.
 - **Measured: probing** (you in a pen of static walls 3 m tall on three sides, 8 m across, closed
   by a row of eight crates a metre on a side, 200 kg each but one of 10 kg at one of four places;
   the zombie 12 m out; two walks, two places across, 90 s; play's `smart_probe`):
