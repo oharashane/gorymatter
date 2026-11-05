@@ -554,3 +554,149 @@ fn rubble_and_the_wand() {
         );
     }
 }
+
+/// A street of the town's rubble (D-102 with D-89): on the far floor, between two walls 16 m
+/// apart, the blocks of seed 1987's thickest pile (those within 5 m of the block with most others
+/// near it, set down as they lay in the town); you 5 m short of it, a zombie 6 m beyond it coming
+/// at you, `aside` m off the middle; smart or dumb; the pile as it is now, or (`fixed`) static as
+/// it was before D-102. What it did in `secs`, and how many blocks.
+fn rubble_street(
+    walk: &str,
+    aside: f32,
+    smart: bool,
+    fixed: bool,
+    secs: f32,
+) -> (super::smart::Went, usize) {
+    use super::smart::{block, make_smart, put, quiet, run, zombie};
+    use crate::spider::tests::AT;
+    let mut g = quiet();
+    put(&mut g, AT);
+    for side in [-1.0f32, 1.0] {
+        block(
+            &mut g,
+            AT + Vec3::new(side * 8.25, 1.5, 6.0),
+            Vec3::new(0.25, 1.5, 9.0),
+        );
+    }
+    // the pile, from the town's settled blocks
+    let blocks: Vec<(Vec3, Quat, Vec3)> = g
+        .things
+        .iter()
+        .filter(|f| f.kind == Thing::Debris)
+        .filter_map(|f| {
+            let (p, q) = pose(&g.world, f.body)?;
+            let half = Vec3::from(g.objs[f.obj].parts[0].dims);
+            (p.y < 2.5).then_some((p, q, half))
+        })
+        .collect();
+    let near = |c: Vec3| {
+        blocks
+            .iter()
+            .filter(|b| (b.0 - c).with_y(0.0).length() < 5.0)
+            .count()
+    };
+    let c0 = blocks
+        .iter()
+        .max_by_key(|b| near(b.0))
+        .map(|b| b.0)
+        .expect("rubble");
+    let pile: Vec<(Vec3, Quat, Vec3)> = blocks
+        .iter()
+        .filter(|b| (b.0 - c0).with_y(0.0).length() < 5.0)
+        .copied()
+        .collect();
+    let mid = AT + Vec3::new(0.0, 0.0, 5.0);
+    let floor = |p: Vec3| g.floor_at(p.x, p.z, p.y + 3.0);
+    let town_floor: Vec<f32> = pile.iter().map(|b| floor(b.0)).collect();
+    for ((p, q, half), f) in pile.iter().zip(town_floor) {
+        // (as high over the far floor as it lay over the town's ground there)
+        let at = mid + (*p - c0).with_y(0.0) + Vec3::Y * (p.y - f);
+        if fixed {
+            g.world
+                .create_body(
+                    &Shape::new_box((*half).into()).unwrap(),
+                    &BodySettings::new_static()
+                        .position(v3(at))
+                        .rotation((*q).into())
+                        .friction(0.8),
+                )
+                .unwrap();
+            continue;
+        }
+        let t = ThingProp {
+            kind: Thing::Debris,
+            anchor: None,
+            shapes: vec![crate::city::Shaped {
+                centre: at,
+                half: *half,
+                rot: *q,
+                cyl: false,
+                slot: "rubble".into(),
+            }],
+            glows: vec![],
+            halos: vec![],
+            lights: vec![],
+            signs: vec![],
+        };
+        g.build_thing(&t, None).expect("a block");
+    }
+    let z = zombie(
+        &mut g,
+        AT + Vec3::new(aside, 0.0, 11.0),
+        std::f32::consts::PI,
+        walk,
+    );
+    if smart {
+        make_smart(&mut g, z);
+    }
+    (run(&mut g, z, AT, secs, |_, _| {}), pile.len())
+}
+
+/// Dumb and smart zombies through the rubble street, each walk of D-89's measures, three places
+/// across: how many took hold of you, how soon, how often they fell.
+#[test]
+#[ignore = "a measure: cargo test -p play --release rubble_street_measured -- --ignored --nocapture"]
+fn rubble_street_measured() {
+    use super::smart::{pool, row};
+    let secs = 60.0;
+    let mut jobs = Vec::new();
+    for fixed in [true, false] {
+        for smart in [false, true] {
+            for w in ["walk-16_15-kerb", "walk-104_02-r100-kerb"] {
+                for a in [-1.5f32, 0.0, 1.5] {
+                    jobs.push((fixed, smart, w, a));
+                }
+            }
+        }
+    }
+    let name = |fixed: bool, smart: bool| {
+        format!(
+            "{} {}",
+            if smart { "smart" } else { "dumb" },
+            if fixed {
+                "(the pile static)"
+            } else {
+                "(the pile moving)"
+            }
+        )
+    };
+    let out = pool(&jobs, |(fixed, smart, w, a)| {
+        let (r, n) = rubble_street(w, *a, *smart, *fixed, secs);
+        eprintln!(
+            "RUBBLE RUN: {} {w} aside {a}: {n} blocks; {r:?}",
+            name(*fixed, *smart)
+        );
+        r
+    });
+    for fixed in [true, false] {
+        for smart in [false, true] {
+            let w: Vec<super::smart::Went> = jobs
+                .iter()
+                .zip(&out)
+                .filter(|(j, _)| j.0 == fixed && j.1 == smart)
+                .map(|(_, r)| *r)
+                .collect();
+            eprintln!("RUBBLE STREET: {}", row(&name(fixed, smart), &w));
+        }
+    }
+}

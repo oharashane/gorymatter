@@ -591,7 +591,7 @@ mod tests {
         let f = r * Vec3::Z;
         let facing = f.x.atan2(f.z).to_degrees();
         let old = g.vehs[slot].built.chassis;
-        g.enter_vehicle(0, slot).unwrap();
+        g.enter_running(0, slot).unwrap();
         g.players[0].input.f = 1.0;
         for _ in 0..60 {
             g.step();
@@ -602,8 +602,8 @@ mod tests {
         }
         let away = (g.body_at(old) - Vec3::from(b.at)).with_y(0.0).length();
         g.players[0].input.f = 0.0;
-        g.players[0].input.act += 1;
-        g.step();
+        // (the engine off, then out by the door, D-96)
+        g.out_by_door(0);
         let cid = g.players[0].character.unwrap();
         let toward = if b.heading == 0.0 { 1.0 } else { -1.0 };
         let stand = Vec3::from(b.spot) + Vec3::Z * toward * 0.6;

@@ -1064,10 +1064,19 @@ impl Game {
     }
 
     /// What is loose in the box from `lo` to `hi`: everything that moves but bodies (zombies,
-    /// players, the spider), a lamp's post by its foot (its arm hangs over the street).
+    /// players, the spider), a lamp's post by its foot (its arm hangs over the street); and the
+    /// town's things that move and break (D-102) as the crates are, the rubble and the benches by
+    /// their bounds, a floodlight's, a signal's, a mast's pole and a tree's trunk by its foot while
+    /// it stands (what hangs on walls is over their heads).
     fn things_in(&self, lo: Vec3, hi: Vec3) -> Vec<Thing> {
         let flesh: HashSet<BodyId> = self.flesh().into_iter().collect();
         let posts: HashSet<BodyId> = self.posts.iter().map(|p| p.body).collect();
+        let feet: HashMap<BodyId, Vec3> = self
+            .things
+            .iter()
+            .filter(|f| f.weld.is_some())
+            .filter_map(|f| f.foot.map(|a| (f.body, a)))
+            .collect();
         let mut out = Vec::new();
         for (body, a, b) in self
             .world
@@ -1077,6 +1086,13 @@ impl Game {
                 continue;
             }
             let (a, b) = (Vec3::from(a), Vec3::from(b));
+            if let Some(p) = feet.get(&body) {
+                out.push(Thing {
+                    body,
+                    rect: [p.x - 0.25, p.z - 0.25, p.x + 0.25, p.z + 0.25],
+                });
+                continue;
+            }
             if posts.contains(&body) {
                 if let Some((p, _)) = pose(&self.world, body) {
                     out.push(Thing {

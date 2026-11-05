@@ -111,6 +111,41 @@ fn clear(g: &mut Game) {
     }
 }
 
+/// Where a zombie can be made at `at` or up the street from it (away from you, half a metre at a
+/// time): the first place a standing body (a capsule 1.8 m tall and 0.35 m round, 5 cm up)
+/// overlaps nothing, as the game makes its risers only where nothing stands (`rise`). Before this
+/// (D-93's addition) the place 1.5 m across the street was inside a parked sedan in every town:
+/// the zombie trod in place in it, and since D-93, the car meeting flesh as if five times
+/// heavier, it fell onto it and lay there; neither was walking or getting up.
+fn clear_start(g: &Game, at: Vec3) -> Vec3 {
+    const HEIGHT: f32 = 1.8;
+    const RADIUS: f32 = 0.35;
+    let capsule = Shape::new_capsule(HEIGHT / 2.0 - RADIUS, RADIUS).expect("a capsule");
+    for k in 0..40 {
+        let p = at + Vec3::Z * (0.5 * k as f32);
+        let q = oxijolt::CollideShape::new(
+            &capsule,
+            (p + Vec3::Y * (HEIGHT / 2.0 + 0.05)).into(),
+            Quat::IDENTITY.into(),
+        );
+        if g.world
+            .collide_shape(&q, &QueryFilter::new())
+            .is_ok_and(|hits| hits.is_empty())
+        {
+            if k > 0 {
+                eprintln!(
+                    "MIX: ({:.1}, {:.1}) taken; made {:.1} m farther up the street",
+                    at.x,
+                    at.z,
+                    0.5 * k as f32
+                );
+            }
+            return p;
+        }
+    }
+    at
+}
+
 /// A policy by name under `policies/<model>/`, or a `.gmpl` path under the repo.
 fn policy(root: &Path, model: &str, name: &str) -> &'static Policy {
     let path = if name.ends_with(".gmpl") {
@@ -148,7 +183,7 @@ fn approach(e: &Entry, seed: u32, ahead: f32, aside: f32, secs: f32) -> Approach
             }
         },
     };
-    let at = feet + Vec3::Z * ahead + Vec3::X * aside;
+    let at = clear_start(&g, feet + Vec3::Z * ahead + Vec3::X * aside);
     g.spawn_zombie_as(kind, walk, e.var, e.runner, at, std::f32::consts::PI)
         .expect("a zombie");
     let z = g.zombies.len() - 1;

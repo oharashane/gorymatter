@@ -38,7 +38,7 @@ fn on_the_bike() -> (Game, usize) {
         None,
     )
     .unwrap();
-    g.enter_vehicle(0, slot).expect("on");
+    g.enter_running(0, slot).expect("on");
     g.players[0].mode = Mode::Drive { veh: slot };
     (g, slot)
 }
@@ -408,18 +408,21 @@ fn a_gear_changes_only_off_the_gas() {
 #[test]
 fn a_spinning_engine_slows_off_the_gas() {
     // the owner: "when i damage the jeep4 sometimes the rpm gets pegged to max". On its roof
-    // its driven wheels spin free under the gas, as an engine with no load revs; let go, its
-    // drag brings them and the needle down, though the car is not moving.
+    // its driven wheels spun free under the gas, as an engine with no load revs; now its engine
+    // cuts out there, tipped past 70° (D-96), the needle at nothing.
+    // With a wheel torn loose, let go, its drag brings the wheels and the needle down, though
+    // the car is not moving.
     let roof = jeep4_needle(false);
     let torn = jeep4_needle(true);
     let sedan = car_needle_on_its_roof("sedan");
     println!(
         "JEEP4 on its roof {roof:?}\nJEEP4 a wheel torn off {torn:?}\nSEDAN on its roof {sedan:?}"
     );
-    for (name, run, idle) in [
-        ("jeep4 on its roof", &roof, 750.0),
-        ("jeep4 torn", &torn, 750.0),
-    ] {
+    assert!(
+        roof.iter().all(|x| x.1 == 0.0),
+        "jeep4 on its roof: the engine ran on: {roof:?}"
+    );
+    for (name, run, idle) in [("jeep4 torn", &torn, 750.0)] {
         let held = run
             .iter()
             .find(|x| (x.0 - 3.0).abs() < 0.01)

@@ -148,6 +148,9 @@ pub(crate) struct Fixture {
     pub(crate) lights: Vec<usize>,
     /// What its weld gives under (N, N·m).
     pub(crate) hold: Option<(f32, f32)>,
+    /// A tall one's foot (a pole, a trunk), standing: smart zombies see it there while it is
+    /// held, as a lamp's post, not by the bounds of what it holds out over the street (D-89).
+    pub(crate) foot: Option<Vec3>,
 }
 
 /// A thing's mass, kg.
@@ -660,6 +663,7 @@ impl Game {
         }
         let id = self.add_obj(Some(body), None, vis);
         self.objs[id].mat = sp.mat;
+        self.objs[id].thing = true;
         self.things.push(Fixture {
             kind: t.kind,
             obj: id,
@@ -669,6 +673,12 @@ impl Game {
             recent: VecDeque::from([(0.0, 0.0); 3]),
             lights: t.lights.clone(),
             hold: sp.hold.filter(|_| t.anchor.is_some()),
+            foot: t.anchor.filter(|_| {
+                matches!(
+                    t.kind,
+                    Thing::Floodlight | Thing::Signal | Thing::Tree | Thing::Mast
+                )
+            }),
         });
         Ok(self.things.len() - 1)
     }

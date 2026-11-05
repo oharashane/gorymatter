@@ -112,8 +112,15 @@ pub(crate) enum K {
     LimbTakes,
     // (D-89)
     SmartShare,
+    // (D-95: the gravity wand's grab on what lives)
+    ShockAfter,
+    ShockKills,
+    // (D-96: stalls)
+    StallRevs,
+    StallCrash,
+    SecondFrom,
 }
-pub(crate) const COUNT: usize = 53;
+pub(crate) const COUNT: usize = 58;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -309,6 +316,22 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::SmartShare, "smart_share", "Horde", "smart zombies: their share", "", Num, (0.25, 0.0, 1.0, 0.05),
         "The share of zombies born smart: they find a way round what stands between them and you, learn from falls they see, and push at what blocks them to find what gives. The rest walk straight at you. Drawn as each is made or rises.",
         "D-89", New),
+    row(K::ShockAfter, "shock_after", "Hands and the wand", "grabbed before the current", "s", Num, (crate::shock::BEFORE, 0.0, 10.0, 0.1),
+        "The gravity wand's grab on a creature or a player holds it as any thing this long (carried, flung with a right click) before its current starts.",
+        "D-95", Now),
+    row(K::ShockKills, "shock_kills", "Hands and the wand", "the current kills after", "s", Num, (crate::shock::KILLS, 0.5, 20.0, 0.5),
+        "Once the grab's current starts, what it holds dies this long after; let go sooner, it lives.",
+        "D-95", Now),
+    // (D-96)
+    row(K::StallRevs, "stall_revs", "Vehicles", "an engine stalls under", "× idle", Num, (ignition::STALL_REVS, 0.1, 1.0, 0.05),
+        "Dragged by its wheels below this share of its idle revs for a quarter second, in third or higher, or pulling away in second without the torque for it, an engine stalls.",
+        "D-96", Now),
+    row(K::StallCrash, "stall_crash", "Vehicles", "a crash stalls the engine from", "km/h", Num, (ignition::STALL_CRASH, 5.0, 100.0, 1.0),
+        "A running engine stops when its vehicle loses this much speed within a quarter second.",
+        "D-96", Now),
+    row(K::SecondFrom, "second_from", "Vehicles", "pulls away in second with", "N·m", Num, (ignition::SECOND_FROM, 0.0, 2000.0, 10.0),
+        "An engine with at least this much torque, as the game drives it, pulls away from a standstill in second; a weaker one only rolling downhill.",
+        "D-96", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
