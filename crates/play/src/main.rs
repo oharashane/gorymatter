@@ -418,6 +418,12 @@ const BIKE_GRIP: f32 = 1.3;
 /// 0.50 s to lean 5° and 1.00 s to lean 20°, at 3 0.27 and 0.48 s, and full over at 50 to 140
 /// km/h it still never fell.
 const BIKE_LEAN_RATE: f32 = 3.0;
+/// Walking the bike back in neutral (S, the rider's feet): its most speed back (m/s, a slow
+/// shuffle), how fast the feet gain it (m/s²), and the speed forward under which S walks it
+/// rather than brakes (m/s).
+const BIKE_WALK_BACK: f32 = 0.8;
+const BIKE_WALK_PUSH: f32 = 1.2;
+const BIKE_WALK_FROM: f32 = 0.5;
 
 /// What a vehicle's sounds remember between looks (D-27): when it may next be heard
 /// skidding and crunching, its panels' give and turn when last heard, its chassis's
@@ -7285,10 +7291,16 @@ impl Game {
                 let target = input.s.clamp(-1.0, 1.0) * BIKE_LEAN;
                 let most = BIKE_LEAN_RATE * DT;
                 v.lean += (target - v.lean).clamp(-most, most);
+                let walk = if gear == 0 {
+                    self.walk_bike_back(slot, pedal, speed, held)
+                } else {
+                    None
+                };
+                let v = &mut self.vehs[slot];
                 let ride = DriverInput {
                     forward: 0.0,
                     right: v.lean,
-                    brake: if held { 1.0 } else { brake },
+                    brake: if held { 1.0 } else { walk.unwrap_or(brake) },
                     hand_brake: 0.0,
                 };
                 v.built.set_input(&mut self.world, ride);
@@ -7441,16 +7453,50 @@ impl Game {
             let most = BIKE_LEAN_RATE * DT;
             v.lean += (target - v.lean).clamp(-most, most);
             v.built.cruise = (gas > 0.0).then_some(BIKE_TOP_KMH / 3.6);
+            let walk = self.walk_bike_back(slot, pedal, speed, held);
+            let v = &mut self.vehs[slot];
             let ride = DriverInput {
                 forward: 0.0,
                 right: v.lean,
-                brake: if held { 1.0 } else { pedal },
+                brake: if held { 1.0 } else { walk.unwrap_or(pedal) },
                 hand_brake: 0.0,
             };
             v.built.set_input(&mut self.world, ride);
             return;
         }
         v.built.set_input(&mut self.world, drive);
+    }
+
+    /// The motorbike walked back (the owner, 2026-11-05: "on a stopped bike, in Neutral, you
+    /// should be able to hold S to walk the bike backwards, still no rpm, but slowly back it
+    /// up"): in neutral at a crawl, S is the rider's feet pushing on the ground, a push on the
+    /// frame toward its tail up to `BIKE_WALK_BACK`, gained no faster than `BIKE_WALK_PUSH`;
+    /// the engine is not turned. What S does then (`Some(0.0)`: it walks, it does not brake);
+    /// let go while it still rolls back at a walk, the feet stop it (`Some(1.0)`, braked).
+    fn walk_bike_back(&mut self, slot: usize, pedal: f32, speed: f32, held: bool) -> Option<f32> {
+        let v = &self.vehs[slot];
+        let crawl = v.gear == 0
+            && !held
+            && speed < BIKE_WALK_FROM
+            && speed > -BIKE_WALK_BACK - BIKE_WALK_FROM;
+        if !crawl {
+            return None;
+        }
+        if pedal <= 0.0 {
+            return (speed < -0.05).then_some(1.0);
+        }
+        let mass = v.file.chassis.mass + v.file.panels.iter().map(|p| p.mass).sum::<f32>();
+        let gain =
+            (-BIKE_WALK_BACK * pedal - speed).clamp(-BIKE_WALK_PUSH * DT, BIKE_WALK_PUSH * DT);
+        let chassis = v.built.chassis;
+        if let Some((_, r)) = pose(&self.world, chassis) {
+            let back = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
+            if let Ok(mut b) = self.world.body_mut(chassis) {
+                b.activate();
+                let _ = b.add_impulse((back * gain * mass).into());
+            }
+        }
+        Some(0.0)
     }
 
     /// E: get in the nearest free vehicle in reach, or out of the one you are in.
@@ -7666,8 +7712,13 @@ impl Game {
         let Mode::Drive { veh: slot } = self.players[k].mode else {
             return;
         };
-        let side = if self.vehs[slot].model == "motorbike" {
-            1.0
+        let side = if ignition::doorless(&self.vehs[slot].model) {
+            // (off on the side you look, left unless you look right, D-96 addition)
+            if self.players[k].input.look[0] < -ignition::DOOR_FROM {
+                -1.0
+            } else {
+                1.0
+            }
         } else {
             // (out on the other side when zombies are at your window, D-101)
             self.exit_side(slot, 1.6)

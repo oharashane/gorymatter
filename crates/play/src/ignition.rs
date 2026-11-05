@@ -72,6 +72,11 @@ pub(crate) const DOWNHILL_SPEED: f32 = 0.5;
 /// the car; the driver's door is on the left).
 pub(crate) const DOOR_FROM: f32 = 0.6;
 
+/// A ride with no door (D-96 addition): got off looking to either side, on that side.
+pub(crate) fn doorless(model: &str) -> bool {
+    model == "motorbike"
+}
+
 /// How an engine is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Run {
@@ -347,7 +352,15 @@ impl Game {
         match self.ign(car).run {
             Run::On | Run::Cranking { .. } => self.switch_off(car, Some(id)),
             Run::Off | Run::Stalled => {
-                if self.players[k].input.look[0] > DOOR_FROM {
+                // (a ride with no door, the motorbike: looking to either side, D-96 addition;
+                // the owner, 2026-11-05, of getting off a bike: "Q works, but thats not
+                // obvious", and of the ways offered, "look either side + E")
+                let look = self.players[k].input.look[0];
+                let out = match car {
+                    Car::Jolt(slot) if doorless(&self.vehs[slot].model) => look.abs() > DOOR_FROM,
+                    _ => look > DOOR_FROM,
+                };
+                if out {
                     match car {
                         Car::Jolt(_) => self.exit_vehicle(k),
                         Car::Beam(_) => self.exit_beam(k),

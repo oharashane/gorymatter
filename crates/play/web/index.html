@@ -177,7 +177,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   {"title": "Driving", "rows": [
    ["W", "gas"],
    ["S", "brake"],
-   ["E", "starts or stops the engine; with it off, E looking at your door gets you out (the motorbike: looking left)"],
+   ["E", "starts or stops the engine; with it off, E looking at your door gets you out (the motorbike: looking left or right, its footpeg glowing); stopped in neutral, S walks the motorbike back"],
    ["Q", "gets out and leaves it running"],
    ["mouse", "steers (the motorbike: leans); the engine off, under 5 km/h, it looks and A D steer"],
    ["M", "A D steer, the mouse looks (M again: back)"],
@@ -2135,14 +2135,26 @@ function pumpInto(out, t, hull) {
   tone(out, t + 0.21, 0.08, 'triangle', 240, 130, 0.28 * k);
   noise(out, t + 0.21, 0.08, 'lowpass', 460, 0.9, 1.4 * k);
   noise(out, t + 0.212, 0.05, 'bandpass', 360, 1.3, 1.0 * k);
+  // (the owner, 2026-11-05: "it still needs a click, but a nice deep click, like a cartridge in
+  // place": a short dark click at each stop, low enough to sit on the kerchunk, the one home
+  // deeper and harder)
+  deepClick(out, t + 0.208, 0.55 * k, 1);
   // forward: the slide, then slammed home
   noise(out, t + 0.3, 0.15, 'bandpass', 360, 1.0, 0.28 * k, 250);
   tone(out, t + 0.47, 0.22, 'sine', 100, 40, 1.45 * k);
   tone(out, t + 0.47, 0.09, 'triangle', 210, 110, 0.32 * k);
   noise(out, t + 0.47, 0.1, 'lowpass', 500, 0.9, 1.6 * k);
   noise(out, t + 0.472, 0.05, 'bandpass', 400, 1.3, 1.15 * k);
+  deepClick(out, t + 0.468, 0.8 * k, 0.8);
   // the hull landing: a dull tap
   if (hull) { tone(out, t + 0.8, 0.06, 'triangle', 420, 260, 0.06); noise(out, t + 0.8, 0.05, 'bandpass', 500, 2, 0.1); }
+}
+// a deep click: steel catching steel, dark (about 700 to 1,100 Hz, not the tingy 2 to 4 kHz),
+// over in 30 ms; `low` under 1 pitches it down
+function deepClick(out, t, gain, low) {
+  noise(out, t, 0.016, 'bandpass', 1100 * low, 2.2, 6.4 * gain);
+  tone(out, t, 0.03, 'square', 760 * low, 430 * low, 0.8 * gain);
+  tone(out, t + 0.006, 0.05, 'triangle', 330 * low, 190 * low, 1.3 * gain);
 }
 // a shell starting into the tube: the thumb on it
 function loadInto(out, t) { noise(out, t, 0.12, 'bandpass', 1400, 1.5, 0.08, 800); }
@@ -6939,12 +6951,20 @@ function eTarget(me, ps) {
 }
 // and driving (D-96): with the engine off or stalled, looking more than `DOOR_FROM` to your left,
 // E gets you out: the handle inside your door glows (none on the motorbike, which has no door)
+// A ride with no door (the motorbike, D-96 addition; the owner: "look either side + E"): looking
+// to either side, the footpeg on that side glows, and E gets you off there.
+const DOORLESS = new Set(['motorbike']);
 function eDoor(me) {
   const v = vehicles[me.veh];
-  if (!v || v.model === 'motorbike' || v.chassis == null) return null;
+  if (!v || v.chassis == null) return null;
   const run = runOf(me.veh);
-  return (run === 0 || run === 2) && lookYaw > E_DOOR_FROM ? { kind: 'inside', v, side: 1 } : null;
+  if (run !== 0 && run !== 2) return null;
+  if (DOORLESS.has(v.model)) return Math.abs(lookYaw) > E_DOOR_FROM ? { kind: 'peg', v, side: lookYaw > 0 ? 1 : -1 } : null;
+  return lookYaw > E_DOOR_FROM ? { kind: 'inside', v, side: 1 } : null;
 }
+// a footpeg in a doorless ride's chassis frame (x its left), on a side: beside the frame, low,
+// under the rider's knee
+const PEG = { motorbike: [0.24, -0.02, -0.12] };
 // the glow on it: a small soft light, breathing; a lit handle on a car's door
 let eShown = null;
 function showE(t, now) {
@@ -6966,6 +6986,11 @@ function showE(t, now) {
     eBar.position.applyMatrix4(cg.group.matrixWorld); eBar.quaternion.copy(cg.group.quaternion);
     eHalo.position.copy(eBar.position); eHalo.scale.setScalar(0.22);
     eHalo.visible = true; eBar.visible = t.v.model !== 'motorbike';
+  } else if (t.kind === 'peg') {
+    const cg = objs.get(t.v.chassis), p = PEG[t.v.model];
+    if (!cg || !p) { eShown = null; return; }
+    cg.group.updateMatrixWorld(true);
+    eHalo.position.set(p[0] * t.side, p[1], p[2]).applyMatrix4(cg.group.matrixWorld); eHalo.scale.setScalar(0.18); eHalo.visible = true;
   } else if (t.kind === 'screen') {
     // round the terminal's screen (the city's terminal, D-36: its middle 0.07 m out from the head's)
     eFrame.position.set(shopAt.kiosk[0], shopAt.kiosk[1], shopAt.kiosk[2]).addScaledVector(SCREEN_OUT, 0.08); eFrame.visible = true;
