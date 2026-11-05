@@ -303,6 +303,12 @@ impl Game {
         if let Some(k) = driver {
             self.exit_beam(k);
         }
+        // (its engine and gear as they were: made new, not parked anew, D-96)
+        let (run, gear, parked) = (
+            self.beams[car].ign.run,
+            self.beams[car].body.gear,
+            self.beams[car].ign.parked,
+        );
         let (p, r) = self.beams[car].body.frame();
         let fwd = r * Vec3::Z;
         let heading = fwd.x.atan2(fwd.z);
@@ -313,6 +319,10 @@ impl Game {
         let at = p - Quat::from_rotation_y(heading) * mid;
         let floor = self.floor_at(at.x, at.z, p.y + 1.0);
         self.reset_beam(car, at.with_y(floor + 0.02), heading);
+        self.beams[car].ign.run = run;
+        self.beams[car].ign.parked = parked;
+        self.beams[car].body.set_gear(gear);
+        self.beams[car].want = gear;
         if let Some(k) = driver {
             self.enter_beam(k, car);
         }
@@ -332,6 +342,12 @@ impl Game {
         if let Some(k) = driver {
             self.exit_vehicle(k);
         }
+        // (its engine and gear as they were: made new, not parked anew, D-96)
+        let (run, gear, parked) = (
+            self.vehs[slot].ign.run,
+            self.vehs[slot].gear,
+            self.vehs[slot].ign.parked,
+        );
         let (p, r) = pose(&self.world, self.vehs[slot].built.chassis).ok_or("no chassis")?;
         let fwd = r * Vec3::Z;
         let heading = fwd.x.atan2(fwd.z).to_degrees();
@@ -354,6 +370,10 @@ impl Game {
         if model == "police" {
             self.vehs[slot].siren = false;
         }
+        self.vehs[slot].ign.run = run;
+        self.vehs[slot].ign.parked = parked;
+        self.vehs[slot].gear = gear;
+        self.vehs[slot].want = gear;
         if let Some(k) = driver {
             self.enter_vehicle(k, slot)?;
         }

@@ -3,7 +3,7 @@
  "order": 33,
  "subject": "horde",
  "title": "A runner: one city zombie in ten breaks into a run 15 m from you",
- "line": "It walks its walk like the rest, then 15 m from you snarls and runs (the city zombie's run, since D-92 the faster one, its clip at 1.5 of its rate, taken up by its brain from the stride), and runs until you are 6 m farther off than that (D-63, D-87, D-92). You walk toward it and stop 11 m off.",
+ "line": "It walks its walk like the rest, then 15 m from you snarls and runs (the city zombie's run, since D-92 the faster one, its clip at 1.75 of its rate, taken up by its brain from the stride), and runs until you are 6 m farther off than that (D-63, D-87, D-92). You walk toward it and stop 11 m off.",
  "env": {
   "PLAY_HORDE": "-,-,-,-,-,city-zombie:walk-16_15-kerb*"
  },

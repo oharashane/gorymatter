@@ -273,6 +273,8 @@ async function hold(pg, item) {
       await look(bravo, at(car, 0.2, 1.1, 3.0), at(car, 0, 0.4, 0.1)); await sleep(800); await shot(bravo, 'seat-front');
       await look(bravo, at(car, 0.38, 2.4, 0.2), at(car, 0.38, 0.4, 0.2)); await sleep(800); await shot(bravo, 'seat-above');
       await look(alpha, at(car, -2.3, 0.75, 0.1), at(car, -0.38, 0.45, 0.15)); await sleep(800); await shot(alpha, 'seat-passenger-door');
+      // (with D-96's engines: E inside starts it, and a running engine rumbles what it drives)
+      if (process.env.START_ENGINE) { await alpha.evaluate(() => window.__play.press('KeyE')); await sleep(2000); console.log(`SEAT engines ${JSON.stringify(await alpha.evaluate(() => window.__play.engines ? window.__play.engines() : null))}`); await look(bravo, at(car, 2.3, 0.75, 0.1), at(car, 0.38, 0.45, 0.15)); await sleep(600); await shot(bravo, 'seat-driver-door-running'); }
       // the wheel turned: A held a second
       await alpha.evaluate(() => { window.__play.cam(null); window.__play.keys.add('KeyA'); }); await sleep(1200);
       await look(bravo, at(car, 0.2, 1.1, 3.0), at(car, 0, 0.4, 0.1)); await sleep(600); await shot(bravo, 'seat-front-steer');

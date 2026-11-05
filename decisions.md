@@ -5987,6 +5987,18 @@ on the scope".
 
 **Addition, same day: endless spares and a louder pump.** The owner: "spare ammo: lets say they all get infinite clips for now". The world's setting `endless_ammo` ("every gun's rounds without end", D-75's settings page) is on by default now: a reload needs no spares, and the magazines stay at seven, so you still reload. Measured in `seven_rounds_in_every_gun`: the shotgun from three took four shells and spent no spares. And: "the shotgun pump action needs a louder kerchunk otherwise the new gun sounds and animations are excellent, and i like the visible ammo a lot". The pump's every part is 1.8 times as loud (`PUMP_GAIN`), with a low thump in the gun's body at each stop. Measured with the page's offline envelope (`__envelope`), the loudest 5 ms went from 0.332 to 0.727.
 
+**Addition, 2026-11-04 (later): the pump a hefty kerchunk.** The owner: "the shotgun pump sounds
+more like a tingy clink than a hefty kerchunk". The louder pump above (every part 1.8 times,
+`PUMP_GAIN`, and low thumps) had raised its bright clanks and its high noise with it. Now (the page's `pumpInto`)
+each stroke is the wooden forend's slide (noise about 300 Hz) and its stop in the gun's body: a
+low thump falling from 115 or 100 Hz, a short triangle from 240 or 210 Hz, a low-passed and a
+band-passed burst under 500 Hz, the second stroke heavier; the clanks and the high noise are gone,
+the hull lands as a dull tap, and the whole is scaled to keep its loudness. The strokes keep their
+times, in step with the forend. By the page's `__envelope` (D-70; its level the loudest 5 ms RMS,
+its energy shares from a power spectrum of the whole): loudest 0.723 → 0.754; energy under 500 Hz
+0.781 → 0.992, over 1.5 kHz 0.074 → under 0.001; its two strokes' peaks at 220 and 480 ms in the
+envelope before and after; heard to 780 → 580 ms.
+
 ## D-92 — The runners run faster: the run taken up its speed ladder; the strong zombie back for variety, bigger and darker (2026-11-04)
 
 The owner, on D-87's runners: "we can keep current runners for now, but lets definitely try
@@ -6098,6 +6110,55 @@ created it) but if there are other benefits, or even just for variety, then sure
   fast enough now, and does it look like running; the strong zombie, darker and a twentieth taller
   (`horde-city-zombie-strong`): does it read as its own kind at night, or want a colour rather than
   darkness.
+
+**Addition, 2026-11-05: the next rung.** The owner, after playing them: "the zombie runners seem
+fast... i would still be interested in even smarter and faster ones though, worth trying and see".
+
+- **Trained**: `run-city-zombie-s150-kerb`'s round resumed from its end with the clip at 1.75 of
+  its rate (`clips/run-city-zombie-s175.gmcl`, 3.37 m/s), an hour keeping the hand-overs (2,621
+  iterations, 10.7 million samples), then its kerb and hand-over round at 1.75, stopped by hand at
+  41 minutes (1,725 iterations) once its snapshot 58,200, 14 minutes in, had passed in the town.
+  An hour and 41 minutes of two cores (10 and 11), nice 19 (`train/runs/runfast/ladder2.sh`).
+- **The town has changed under it.** On master 96a0a05 (smart zombies, gore, the new tools) the
+  run that shipped this afternoon measured, charging from 15 m (36 approaches a walk): on 16_15
+  2.53 m/s, 0.85 falls a minute, down 40% of the time, 29 took hold of you; on 104_02 2.41 m/s,
+  1.06, 33%, 25. Plain walkers there: 16_15 0.63 falls a minute, down 37%, 27 took hold, a fall
+  lying 35.0 s on average; 104_02 0.83, 26%, 22. At 1.5 m across the street a zombie now falls
+  once in every town and is down most of the minute. So the walker itself is past D-87's 32%
+  down; falls a minute are within it. Not traced. Each run below is judged against the shipped one
+  on this master.
+- **Charging from 15 m** on master 96a0a05 (36 approaches a walk; running m/s as the mean and the
+  median of the approaches that ran):
+
+  | run | walk | running m/s, mean (median) | falls a minute | down | took hold of you | s to take hold |
+  |---|---|---|---|---|---|---|
+  | `run-city-zombie-s150-kerb` (shipped) | 16_15 | 2.53 (2.57) | 0.85 | 40% | 29 | 24.5 |
+  | | 104_02 | 2.41 (2.49) | 1.06 | 33% | 25 | 30.3 |
+  | 1.75, snapshot 55,800 | 16_15 | 2.63 (2.83) | 0.87 | 42% | 29 | 25.9 |
+  | | 104_02 | 2.44 (2.73) | 1.11 | 34% | 23 | 29.5 |
+  | **its kerb round, snapshot 58,200: ships** | 16_15 | 2.75 (2.82) | 0.66 | 39% | 29 | 23.2 |
+  | | 104_02 | 2.56 (2.73) | 1.07 | 33% | 24 | 28.5 |
+
+  The 1.75 stage ran faster in most charges (medians a tenth up) but stumbled in more (its
+  slowest quarter below 2.22 m/s on 16_15, the shipped run's 2.55); its kerb round kept the speed
+  and lost the stumbles (2.74). The run the whole way (18 approaches): shipped 2.46 m/s, the best
+  approach 2.74, down 58%, 14 took hold, the quickest in 11.7 s; the 1.75 stage 2.50 (3.01), 64%,
+  13, 10.7 s; 58,200 2.49 (3.11), 44%, 14, 10.4 s. Up the town's kerb with a runner: 15 of 16 for
+  the shipped run and for the 1.75 stage, 16 of 16 for 58,200.
+- **The lab** (20 fresh 10 s episodes): 58,200 stayed up in 20, 29.87 m (the shipped run 26.62);
+  handed over from the walks 19 of 20, 30.91 m (20, 29.23); from the floor 19 (19); across a kerb
+  18 of 20, 27.07 m (20, 26.36).
+- **So the runners run on it** (`run-city-zombie-s175-kerb`, the brain's `run`): about a tenth
+  faster in the town's charges than the run it replaces, falling and down no more on this master
+  (on 104_02 1.07 falls a minute against 1.06). Play's D-63 test: from 20 m the runner took hold at 10.87 s, running 2.83 m/s; it
+  now asserts over 2.5.
+- **Seen on the page** (`train/runs/runfast/film/runner-s175b-sheet.jpg`): a runner of size 1
+  breaking into the run 15 m from you and taking hold. A first take, at the size the town dealt it
+  (1.05), had fallen before the film began and lay most of it.
+- **Tests**: play's 298 passed, 82 ignored, none failed; the wiki's check 0 problems.
+- **Next**, if faster still is wanted: the 2.0 rung, an hour and a kerb round. The run's speed
+  gain is shrinking a rung at a time (in the lab 22.10, 26.93, then 30.45 m in 10 s at 1.25, 1.5,
+  1.75). Smarter is D-89's.
 
 ## D-93 — Run over, a zombie dies under a tyre's weight; loose flesh bumps a car far less; a missed gear drops into neutral and is heard; the car lot's signs are gone (2026-11-04)
 
@@ -6577,6 +6638,239 @@ players wand".
   times and the take. Play's tests on master 96a0a05 and these: 300 passed, 82 ignored, none
   failed; the wiki's 6.
 
+**Addition, 2026-11-04 (later still): the current only through what is joined; a skull; the
+sword's hum lower.** The owner: "electrocuting a zombie or spider should just shock the connected
+limbs, not those already disconnected"; "the electrocution effect just needs a skull for the head,
+the rest of the bones are great"; "the saber wand idle needs to be lower, currently too high
+pitched, a bit on the annoying side".
+
+- **Only what is joined.** The skeleton's flash (the page's list of what the current runs through)
+  and the convulsions take only the parts still joined to what the grab holds: a zombie's cut
+  stubs are held at their own pose, the spider's lost legs are left out, and a limb or leg lying
+  loose neither twitches nor flashes. A severed part the grab takes is a thing, held with no
+  current (chosen: what is cut off is no longer the creature). Measured
+  (`the_current_shocks_only_what_is_joined`, the current at once): a zombie with its left arm cut
+  off and lying by it, 1 s in the current: its joined parts turned at most 47.1 rad/s, the arm
+  lying by it 0.04 rad/s, the arm not in the flash; the arm itself grabbed, held as a thing; the
+  spider with its first leg off at the hip (3 parts), the lost leg at most 0.00 m/s, not in the
+  flash.
+- **A skull.** In the flash a head is a cartoon skull: a cranium, dark eye sockets and nose, a jaw
+  with a line of teeth, facing the head's front; the other bones as they were. Zombies and
+  players (their head part); the spider has none. Picture: `train/runs/tools/skull.png`, a player
+  in the current, from beside.
+- **The sword's idle hum** is a sine at 208 Hz with a faint one at 312 (it was a triangle at 392
+  Hz and a sine at 588), clear of the gravity wand's 73 and the others' 147. By the page's
+  `__envelope`: its level 0.010 before and after, its main tone 392 → 208 Hz, its energy over
+  1.5 kHz 0.002 → under 0.001.
+- **Tests**: new, `the_current_shocks_only_what_is_joined`. Play's tests on master 1f38bbc and
+  these: 305 passed, 82 ignored, none failed; the wiki's 6.
+
+## D-96 — Engines on and off: E at the door gets you in, E inside starts and stops it, Q out leaves it running; it stalls lugged in third, pulling away too high, in a hard crash and on its side (2026-11-04)
+
+The owner: "you shouldn't be able to start from 2nd gear and above. maybe 2nd in some of the
+powerful engines or on a downhill when moving, but definitely not 3rd+, / also lets add something
+about turning the car on and off: like E on the door, gets you in, E while in turns the car
+on/off, with the car off you can look at the door and open/exit / so that means we can stall and
+kill the engine requiring starting it again / if you kill the engine in Neutral, then it stays in
+neutral. if you stop it and put it in gear, then it stays in gear with engine off so it wont
+roll. / maybe Q should exit the car without killing the engine / so if you want to exit while
+moving, put it in N, then hit Q, and the car should keep rolling. / what else should stall or
+kill the engine? / even the cyber truck shoudl require starting. / and so parked cars should be
+off by default (unless you really grabbed a car that was left on)". Asked what else should stall
+it, he kept four: lugging in third or higher at a crawl ("In 1st and 2nd it idles at a stop, as
+if the clutch were dipped"), a hard crash, on its side or roof, and a dead engine not starting
+(blown, D-49; a flat cyber truck, D-74). Built in `crates/play/src/ignition.rs` for the Jolt
+cars, the beam cars, the motorbike and the cyber truck; measured in play's `tests/engines.rs`,
+each alone on a floor of its own (the sedan for the Jolt cars, the v4 jeep for the beam cars).
+
+- **The key.** "Every driven vehicle has an engine that is off, running, stalled (stopped by
+  itself with the key still on: its dash lit, its lamp red) or turning on its starter." Parked
+  cars, and cars made fresh at the lot, the terminal or the police car's replacement, are off, in
+  first, their hand brake on (D-53). E at the door gets you in with the engine as it was and in
+  the gear it was left in: a car someone left running is running. E inside turns it on or off.
+  With it off, "E looking at your door (your look more than `DOOR_FROM` to your left, where the
+  driver's door is) gets you out": 0.6 rad (34°) of the page's look in the car, which the page
+  now sends; on the motorbike, looking left. With the mouse steering (the page's default, where
+  the view turned only with the wheel and could never reach the door), while the engine is off
+  and the car slower than 5 km/h the mouse looks instead and A and D still steer. Q gets you out
+  and leaves it as it is, running or not; on foot Q is still the next tool. A passenger's E and getting out are as D-82 has them;
+  only the driver has the key.
+- **The starter** turns a dead engine 0.6 s (`CRANK_CATCH`) and it runs; the cyber truck is
+  ready in 0.3 s. In a gear whose clutch does not dip at a stop (third and higher) "the car
+  lurches on the starter's torque through the gear for `LURCH` and the engine does not catch":
+  0.15 of the engine's most torque at its crankshaft for 0.4 s, pushing at the driven wheels
+  (a Jolt car's chassis while a driven wheel is down; a beam car's wheels through its gear).
+  Rolling fast enough that the gear already turns the engine past its stall revs, it catches (a
+  bump start). A dead engine (blown, wrecked, D-25), one on its side or roof, or a flat battery
+  turns over 1 s and does not catch.
+- **Off.** Nothing drives, and Jolt's clutch is let out (its engine never stops: in gear at its
+  idle it would push the car on). "Off in gear it holds the car, as a stalled manual does": its
+  compression through the gear, half the engine's most torque (`ENGINE_HOLD`) or its drag at
+  the revs the wheels turn it, the larger, braking all four wheels evenly as every car's engine
+  braking does (D-26). At a quarter the v4 jeep (its 205 N·m not scaled up, as the Jolt cars'
+  are) slid 4.2 m in 5 s in first on a 10° slope. In neutral it rolls free. The needle reads
+  nothing and the engine is not heard.
+- **Nobody in it.** Once someone has driven it, "a running engine is driven as a driver pressing
+  nothing drives it: engine braking, the clutch dipping in first and second, idling along in a
+  higher gear, and stalling if something slows it." No hand brake is put on as you get out (it
+  was, D-53): in gear the engine holds it, running or not; in neutral it rolls. A car parked by
+  the world keeps its hand brake until someone drives it. The cyber truck in drive, running,
+  slows itself to a stop by its regeneration (D-52) and holds there.
+- **It stalls** when "the wheels drag it below `STALL_REVS` of its idle for `STALL_AFTER`": half
+  its idle for a quarter second, in third or higher whatever the gas does; pulling away in
+  second unless its engine has 500 N·m or more as the game drives it (the police car's 576 and
+  the dually's 1,008; the sedan's 396, the jeeps' 270 to 306, the beam jeeps' 190 and 205 and
+  the motorbike's 80 do not) or it was already rolling downhill as the clutch went in (forward
+  faster than 0.5 m/s, its nose 2° or more down). The revs the gear holds the engine to are the
+  lesser of its driven wheels' spin and its speed over the ground: Jolt's engine never bogs (its
+  revs are held at its idle), so in third from a standstill on the gas the sedan's rear tyres
+  spun up at once and, judged by the wheels alone, it pulled away (38.1 km/h after 3 s) instead
+  of stalling. A crash that takes 25 km/h off its flat speed within a quarter second stops it,
+  and tipped past 70° from upright it cuts out.
+- **The cyber truck gets a neutral**: its paddles step through reverse, neutral and drive (up at
+  any speed, into reverse only below 2 m/s, as before), so it too can be left rolling.
+- **What shows it**, nothing on the screen: each dash has a lamp between its dials, green while
+  the engine runs, red with the key on and the engine stopped (stalled, or on its starter),
+  dark when off; the dash is lit while anyone is in it or its key is on (D-81 lit it only while
+  someone was in it), so a car left running glows; the rev needle falls to nothing; your engine
+  is silent unless it runs. Sounds: the key's click, the starter turning the engine over in
+  pulses of compression (the cyber truck, two soft notes), the catch, a stall's shudder and
+  cough, the engine running down. The engine of another vehicle running within 35 m is heard
+  where it is (before, only your own was heard). The snapshot gains a section after the blades:
+  each vehicle with its key on and nobody aboard, its speed, revs, gear and battery, for its dash
+  and its sound; the vehicles list says each engine's state. The help line: "E starts or stops
+  the engine; with it off, E looking at your door gets you out · Q gets out and leaves it
+  running", and "pull away in first; in third and up it stalls at a crawl".
+- **World settings** (D-75, Vehicles): "an engine stalls under", 0.5 of idle; "a crash stalls
+  the engine from", 25 km/h; "pulls away in second with", 500 N·m. Each applies now.
+- **Measured** (each driven by its keys; one run of play's `engines` tests):
+  - *The key.* In by E at the door, in first, off, in all four; W with it off moved none of them
+    (0.000 m in a second). E, running 0.6 s later (the cyber truck 0.3), idling at 800 rpm (the
+    sedan), 750 (the v4 jeep), 1,000 (the motorbike); 2 s of W: 28.4, 37.0, 39.8 and 63.0 km/h
+    (the cyber truck last). E, the needle at 0 rpm; E looking ahead started each again; off, E
+    looking at the door put you out on its left 1.60 m from its middle (the v4 jeep 1.50, the
+    motorbike 1.00).
+  - *Q out in neutral from 40 km/h*, the engine left running in each:
+
+    | | in 10 s | in 30 s | under 1 km/h |
+    |---|---|---|---|
+    | sedan | 85.9 m | 164.7 m | 68.0 s, 199.8 m |
+    | v4 jeep | 108.8 m | 312.4 m | not in 120 s: 1,056.4 m, still 25.4 km/h |
+    | motorbike (riderless) | 82.8 m | 149.4 m | 57.7 s, 170.6 m |
+    | cyber truck | 88.5 m | 169.3 m | 68.0 s, 204.8 m |
+
+    Nobody pressing anything in gear (the sedan): left in third at 50.0 km/h, 29.2 km/h at 5 s
+    and 17.3 at 10 s, idling along at 800 rpm, running; left in first at 15.1 km/h, 3.5 and 2.7
+    km/h, running.
+  - *Off on a 10° slope, nose down, 5 s* (beside it, parked by the world, nobody in it):
+
+    | | first (the cyber truck's drive) | third | neutral | parked |
+    |---|---|---|---|---|
+    | sedan | 0.009 m | 0.007 m | 19.192 m | 0.035 m |
+    | v4 jeep | 0.358 m | 7.470 m | 20.962 m | 0.358 m |
+    | motorbike | 0.559 m | 0.596 m | 18.193 m | 26.883 m (riderless, no hand brake) |
+    | cyber truck | 0.019 m | | 19.055 m | 0.047 m |
+
+    The v4 jeep in first creeps as much as its own full brakes let it parked: a beam car's tyre
+    gives only as it slips.
+  - *Braked to a stop in third from 40 km/h*: the sedan stalled at 13.4 km/h, the gear holding
+    its engine to 376 rpm (its idle 800); the v4 jeep at 10.0 km/h, 175 rpm (its wheels locked
+    under the brake; idle 750); the motorbike at 7.0 km/h, 360 rpm (idle 1,000). Braked to a stop
+    in first, each idled on.
+  - *Pulling away* (W held 3 s from a standstill): the sedan in first, 38.7 km/h; in second it
+    stalled after 0.25 s, 0.22 m on; in third after 0.23 s, 0.29 m. The police car in second,
+    44.6 km/h; in third it stalled after 0.23 s. The dually in second, 18.9 km/h; in third
+    stalled after 0.23 s. The v4 jeep stalled in second and third (after 0.25 and 0.23 s), the
+    motorbike too (0.25 and 0.23 s). The sedan in second on a 6° slope, rolling down at 5.5 km/h:
+    57.8 km/h after 3 s; from a standstill there, stalled.
+  - *Into a wall in neutral* (the speed lost within a quarter second): at 10 and 20 km/h each ran
+    on (the sedan lost 8.6 and 18.1 km/h, the v4 jeep 6.7 and 19.2, the motorbike 1.1 and 17.4,
+    the cyber truck 8.8 and 18.6); at 30 and 40 km/h each stalled (27.2 and 37.0, 29.8 and 38.6,
+    26.7 and 35.3, 28.3 and 38.1).
+  - *Rolled onto its side*, each cut out the next tick; E there turned it over without catching
+    (the motorbike threw its rider); the sedan set back on its wheels started.
+  - *Dead*: the sedan, the v4 jeep and the motorbike blown, and the cyber truck flat, each turned
+    over without catching and stood stalled.
+  - *The starter in third at a standstill* moved the sedan 0.083 m, the v4 jeep 0.048 m and the
+    motorbike 0.092 m and did not catch; in first each started; rolling in third at 20 km/h each
+    caught.
+  - *What else moved* (play's `the_cars_drive_as_they_did`, D-53's measure, on b3067eb against
+    this branch): braked with S from 100 km/h in top gear, the engine now lugs and stalls on the
+    way, Jolt's idle pushing through the held clutch until it does: the sedan stopped in 38.35 m
+    and 2.78 s, now 38.83 m and 2.90 s; the police car 38.86 m and 2.80 s, now 39.29 m and 2.90
+    s. To 100 km/h and the top speed are as they were (the sedan 10.00 s and 153.8 km/h, the
+    police car 7.87 s and 188.3 km/h; that test's figures from 92441f5, 9.78 s for the sedan,
+    were older than b3067eb, and are now b3067eb's).
+- **What changes in older decisions**: D-42's "You are in first as you get in" is now the gear it
+  was left in (a parked car's is first); D-82's car left "parked as a driver leaves one (hand
+  brake on, out of gear)" is left as its driver leaves it; D-74's battery "At nothing it still
+  limps: never stranded" holds while it runs, but switched off flat it does not start; D-81's
+  dash is lit while its key is on too. The tests that drive and are not about the key get in
+  with the engine running (`enter_running`, `enter_beam_running`); those that got out by E get
+  out by the door (`out_by_door`). D-85's v4 jeep on its roof no longer revs (its engine cuts
+  out there; the test asks that now), D-52's cyber truck tests step through neutral, and the
+  wand's line tests read the snapshot back past the new section.
+- **Tests**: play's `tests/engines.rs`, nine, new (the key and the door, Q in neutral and in
+  gear, the hold on a slope, braked in third, pulling away, a crash, on its side and dead, the
+  starter in gear, parked cars off). Play's on this commit: 294 passed, 69 ignored, none
+  failed; the wiki's 6 passed.
+- **For the owner to feel**: the key in each (E, the starter's 0.6 s, the lamp), looking at your
+  door to get out, Q out at speed in neutral; stalling braked in third (the sedan at about 13
+  km/h) and pulling away in second; whether 25 km/h into something is a hard enough crash; the
+  starter's lurch in third; a car left running idling along on its own in third; the three
+  numbers are on the lab's settings page.
+- **Not yet**: a player who leaves the game while driving leaves the car as it is, running or not; the
+  v4 jeep rolls on in neutral far longer than the others (a beam car's tyres have no rolling
+  resistance); others' engines are heard only the nearest one.
+- **After the owner's look (2026-11-04)**: "for the dash lamp, ok as long as it's small and not
+  too bright / the bigger clue should be the sound it makes, and a visual rumble (dually, jeeps,
+  bikes should have a slight rumble when powered on)".
+  - *The lamp*, small and dim: 16 px of its cluster's 512 across (it was 26), about 9 mm on a
+    0.30 m cluster; its green at 0.38 of full (it was all of it) and its red at 0.42.
+  - *A running engine rumbles*, drawn only (the page's; nothing in the physics moves): every
+    vehicle whose engine runs, or turns on its starter, within 60 m has its body shaken as one
+    about its middle, up and down and rolled and pitched (pitch half the roll), from three sines
+    round a rate of its own that quickens with the revs; its wheels are left planted on the road.
+    The diesel's shake is most at idle and falls by 0.65 of it at the red line, the others' by
+    0.2 to 0.3; on its starter it shakes half as much in pulses of compression; it stops when the
+    engine does. Your view in it, a driver's or a passenger's, shakes with it. Measured on the
+    page (the body's shake as drawn, the most in 2 s at idle and in 0.7 s of W in neutral,
+    headless Chromium against a server of this branch):
+
+    | | at idle | revved in neutral | on its starter |
+    |---|---|---|---|
+    | dually | 1.97 mm, 0.328° (650 rpm) | 0.88 mm, 0.158° (3,289 rpm) | 0.34 mm, 0.120° |
+    | jeep v1 (the v2 the same) | 1.19 mm, 0.220° (700) | 0.68 mm, 0.098° (3,205) | 0.30 mm, 0.074° |
+    | v4 jeep (the v3 the same) | 1.19 mm, 0.213° (750) | 0.84 mm, 0.169° (4,100) | 0.32 mm, 0.081° |
+    | motorbike | 0.93 mm, 0.268° (1,000) | 0.89 mm, 0.236° (4,513) | 0.30 mm, 0.119° |
+    | sedan | 0.25 mm, 0.031° (800) | 0.21 mm, 0.028° (4,485) | 0.06 mm, 0.009° |
+    | police car | 0.24 mm, 0.032° (800) | 0.19 mm, 0.026° (5,479) | 0.11 mm, 0.013° |
+    | cyber truck | none | none | none |
+
+    Before the key and after it was turned off again each read 0. How it looks: from 2.2 m out
+    from the dually's middle, beside it, six frames 40 ms apart differ only along its body's
+    edges against the street behind, lines a pixel wide (1280 by 720); from a seat the world past
+    the windscreen trembles while the dash shakes with you.
+  - *The sound is the main clue*: the engine of another vehicle running within 35 m is now heard
+    as your own is, with its lope and, the dually's, its diesel clatter, so each model idles as
+    itself where it stands; your own engine as before; the starter, its catch, a stall and the key
+    as above.
+  - In neutral the cyber truck's motor is no longer asked for anything: W there spun it up to
+    10,300 rpm with nothing to turn (its revs in neutral now read 0).
+- **The cyber truck switched off** (the owner: "the cybertruck should be restartable after
+  switching it off, but if you mean battery dead, then sure, keep it off"): as built, switched
+  off with any charge left it starts again; flat it does not.
+- **A flat cyber truck's gauge blinks** (the owner: "for the dead cyber truck, let's give the
+  battery meter a red blink"): flat, its battery gauge on the dash shows a dim red sliver half of
+  every second. Its byte (D-74) now reads 0 only when nothing is left (anything left reads 1% or
+  more), so the gauge blinks when and only when it will not start. In the lot's truck, emptied as
+  you get in and driven off its post, out and in again: 0%, E turned it over and it stood stalled,
+  and the gauge blinked (on, then off 0.37 s later).
+- **Merged with master** (96a0a05: D-89, D-92, D-94, D-95, D-99): an erased vehicle (D-95) comes
+  back made new, parked and off; D-95's eraser test leaves the sedan running before it is erased
+  and it came back parked and off. Play's then: 307 passed, 82 ignored, none failed; with the lamp, the rumble, the blink and
+  the cyber truck's neutral above: 307 passed, 82 ignored, none failed; the wiki's 6 passed.
+
 ## D-97 — Blood that lands: on the cars that hit zombies, red tyre tracks, pools under the dead, footprints out of them, splatter behind a head shot; past 20 m/s into a wall you come apart, with a party (2026-11-04)
 
 The owner, after D-88: "the new blood/gore is fantastic, im even interested in more", and "comical
@@ -6830,3 +7124,11 @@ players can see our arms move?"
 - **Not yet**: your own hands on the wheel in first person; the head does not follow the look's
   pitch; another's gun shows no rounds and no moving magazine or bolt (its forend moves); the
   contraption and connector wands are held but do nothing more; the bike's rider is the bike's.
+
+**After D-96 (master 9df12ed merged in).** The driver's hands hold the wheel whatever the look does
+with the engine off (the arms are posed from the wheel, not the look; your own arms are not drawn
+at the wheel). A running engine's drawn rumble now shakes the bodies seated in it with it, so the
+hands stay on the wheel it shakes (the riders' view shook already, and your arms hang from it).
+Checked by eye in two headless Chromium pages, the driver and a passenger in the sedan: the
+driver's hands at the wheel, no page errors (the rumble itself not pictured). Play's tests on the merge: 320 passed, 82 ignored, none
+failed (2,274 s); the wiki's 6 passed, its check 0 problems.

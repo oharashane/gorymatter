@@ -22,6 +22,7 @@ mod grapple;
 mod grow;
 mod guns;
 mod hospital;
+mod ignition;
 mod instagib;
 mod lot;
 mod pulse;
@@ -517,6 +518,13 @@ struct Input {
     /// Presses of 1 with a gun already in hand: the next gun carried (D-66).
     #[serde(default)]
     swaps: u32,
+    /// Presses of Q in a vehicle you drive: out, its engine left as it is (D-96).
+    #[serde(default)]
+    quits: u32,
+    /// Where you look in the vehicle you drive, against its nose (yaw left positive, pitch up
+    /// positive, rad): E with the engine off looking at your door gets you out (D-96).
+    #[serde(default)]
+    look: [f32; 2],
 }
 
 enum Out {
@@ -774,6 +782,8 @@ struct Veh {
     paint: Option<String>,
     /// Its battery, full as it is built (an electric motor's, D-74).
     battery: battery::Battery,
+    /// Its engine: off, running, stalled or on its starter (D-96).
+    ign: ignition::Ignition,
 }
 
 /// The jeep driver's body and its weld.
@@ -821,6 +831,8 @@ struct Player {
     tx: Sender<Out>,
     input: Input,
     acts: u32,
+    /// Q presses seen (D-96).
+    quits: u32,
     jumps: u32,
     mode: Mode,
     character: Option<CharacterId>,
@@ -4334,8 +4346,8 @@ impl Game {
             lean: 0.0,
             last_vel: Vec3::ZERO,
             steer: 0.0,
-            gear: 0,
-            want: 0,
+            gear: 1,
+            want: 1,
             missed: None,
             bang_cool: 0,
             wheels0,
@@ -4351,6 +4363,8 @@ impl Game {
             replaced: false,
             paint: paint.clone(),
             battery: battery::Battery::default(),
+            // (parked in first with its engine off and its hand brake on, D-53, D-96)
+            ign: ignition::Ignition::parked(),
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -4404,7 +4418,8 @@ impl Game {
                         .any(|p| p.id == "lightbar" && p.weld.is_some());
                 let mut e = json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
                        "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
-                       "burning": v.burning});
+                       "burning": v.burning, "run": v.ign.code(),
+                       "body": v.objs.iter().filter(|&&o| self.objs[o].wheel.is_none()).collect::<Vec<_>>()});
                 if full {
                     let wheels: Vec<Option<usize>> = v
                         .built
@@ -4426,7 +4441,8 @@ impl Game {
             .chain((0..self.beams.len()).map(|c| {
                 let b = &self.beams[c];
                 let mut e = json!({"model": b.model, "chassis": b.obj,
-                       "engine": self.beam_engine(c)});
+                       "engine": self.beam_engine(c), "run": b.ign.code(),
+                       "body": self.beam_body_objs(c)});
                 if full {
                     let objs: Vec<usize> = std::iter::once(b.obj)
                         .chain(b.wheels.iter().copied())
@@ -4695,6 +4711,7 @@ impl Game {
             tx,
             input: Input::default(),
             acts: 0,
+            quits: 0,
             jumps: 0,
             mode: Mode::Walk,
             character,
@@ -4852,6 +4869,12 @@ impl Game {
                 self.players[k].acts = input.act;
                 self.act(k);
             }
+            // Q in a vehicle you drive: out, its engine left as it is (D-96); on foot the page
+            // takes Q for the next tool
+            if input.quits != self.players[k].quits {
+                self.players[k].quits = input.quits;
+                self.quit_vehicle(k);
+            }
             // (the wand's line and its hold are a walker's: in a car, thrown or dead they let
             // go, D-50, D-62)
             // (riding shotgun your tools are in your hands, D-82)
@@ -4875,6 +4898,8 @@ impl Game {
                 }
             }
         }
+        // (the vehicles nobody drives, their engines as nobody pressing anything has them, D-96)
+        self.engines_before();
         for v in self.vehs.iter_mut() {
             v.built.ride(&mut self.world);
             v.built.tend_sheets(&mut self.world, DT);
@@ -5021,6 +5046,8 @@ impl Game {
             }
             self.check_seat(slot);
         }
+        // (starters catching, engines stopped by a crash or lying on their side, D-96)
+        self.engines_after();
         self.tend_riders();
         self.run_over();
         self.spider_hits();
@@ -6965,7 +6992,10 @@ impl Game {
             }
         }
         let (mut shifted, mut grind) = (None, false);
-        self.drive_with(k, slot, input, &mut shifted, &mut grind);
+        self.drive_with(Some(k), slot, input, &mut shifted, &mut grind);
+        if slot >= self.vehs.len() {
+            return;
+        }
         let at = pose(&self.world, self.vehs[slot].built.chassis).map_or(Vec3::ZERO, |p| p.0);
         let id = self.players[k].id;
         if let Some((gear, up)) = shifted {
@@ -6994,9 +7024,11 @@ impl Game {
         };
     }
 
+    /// One tick of vehicle `slot` driven by player `k`'s keys, or with nobody in it (`None`:
+    /// nothing pressed, D-96) once someone has driven it.
     fn drive_with(
         &mut self,
-        k: usize,
+        k: Option<usize>,
         slot: usize,
         input: Input,
         shifted: &mut Option<(i32, bool)>,
@@ -7006,11 +7038,14 @@ impl Game {
         if self.vehs[slot].file.engine.electric {
             return self.drive_electric(k, slot, input, shifted);
         }
+        let car = seats::Car::Jolt(slot);
+        let (stall_share, _, second_from) = self.stall_settings();
         // W is the gas and S the brake, whatever the gear (the owner, 2026-11-02: "in neutral,
         // W should rev and go no where. and you have to gear into reverse for W to go
-        // backwards")
+        // backwards"); with the engine off W does nothing (D-96)
         let f = input.f.clamp(-1.0, 1.0);
-        let (gas, pedal) = (f.max(0.0), (-f).max(0.0));
+        let running = self.vehs[slot].ign.running();
+        let (gas, pedal) = (if running { f.max(0.0) } else { 0.0 }, (-f).max(0.0));
         // (stopped in the auto shop's repair bay, it is held there while it is fixed, D-36:
         // in gear it would creep out)
         let held = self.repairing.contains_key(&slot) && gas <= 0.0;
@@ -7032,9 +7067,14 @@ impl Game {
         // down to neutral: no reverse.
         let top = v.file.gearbox.ratios.len() as i32;
         let was = v.gear;
-        let p = &mut self.players[k];
-        let id = p.id;
-        let (ups, downs) = presses(p, input);
+        let (ups, downs, id) = match k {
+            Some(k) => {
+                let p = &mut self.players[k];
+                let (u, d) = presses(p, input);
+                (u, d, Some(p.id))
+            }
+            None => (0, 0, None),
+        };
         let bike = v.model == "motorbike";
         let lowest = if bike { 0 } else { -1 };
         let redline = v.file.engine.rpm[1];
@@ -7071,17 +7111,141 @@ impl Game {
                 *shifted = Some((v.gear, v.gear > was));
             }
         }
+        let gear = v.gear;
+        // the wheel turns over `STEER_TIME` rather than at once, and gives less lock the faster
+        // you go (half at `STEER_FADE` m/s): a heavy car's steering (D-22)
+        let target = input.s.clamp(-1.0, 1.0) / (1.0 + speed.abs() / STEER_FADE);
+        let most = DT / STEER_TIME;
+        v.steer += (target - v.steer).clamp(-most, most);
+        // the revs the wheels and the road hold the engine to through the gear (D-96)
+        let wheel_revs = self.turned_revs(car, gear);
+        let downhill = self.downhill(car, speed);
+        let v = &mut self.vehs[slot];
+        if !running {
+            // The engine off, stalled or on its starter (D-96): nothing drives. Jolt's clutch
+            // is let out (its engine never stops: in gear at its idle it would push the car on),
+            // and in gear the dead engine holds the car, its compression through the gear,
+            // braking all four wheels evenly as every car's engine braking does (D-26); in
+            // neutral it rolls free. On its starter in a high gear the starter pushes the car
+            // through the gear instead.
+            let lurching = v.ign.lurching();
+            v.revs = match v.ign.run {
+                ignition::Run::Cranking { .. } => ignition::CRANK_RPM,
+                _ => 0.0,
+            };
+            v.built.cruise = None;
+            // (a lit fuse still burns down, D-47; otherwise the strain cools; with nobody in it
+            // `burn_fuses` has it)
+            if k.is_some() && strained(&mut v.strain, 0.0, None, redline) {
+                println!("play: a {}'s engine blew, over-revved", v.model);
+                let at = at_of(&self.world, v.built.chassis);
+                self.event("blown", at, json!({"by": id, "fuse": true}));
+                self.tally(id, "engines_blown", 1.0);
+                self.blow_up_vehicle(slot, id);
+                return;
+            }
+            let ratio = match gear {
+                n if n > 0 => v.file.gearbox.ratios[(n - 1) as usize],
+                n if n < 0 => v.file.gearbox.reverse.first().copied().unwrap_or(0.0),
+                _ => 0.0,
+            } * v.file.gearbox.final_ratio;
+            let brake = if gear != 0 && !lurching {
+                pedal.max(ignition::hold(
+                    v.file.engine.torque,
+                    wheel_revs,
+                    redline,
+                    ratio,
+                    v.file.wheel_count() as f32,
+                    v.file.wheels.brake,
+                ))
+            } else {
+                pedal
+            };
+            let vehicle = v.built.vehicle;
+            let _ = match vehicle {
+                Ride::Car(id) => self
+                    .world
+                    .vehicle_mut(id)
+                    .map(|mut c| c.set_gear(gear, 0.0)),
+                Ride::Bike(id) => self
+                    .world
+                    .vehicle_mut(id)
+                    .map(|mut c| c.set_gear(gear, 0.0)),
+            };
+            if lurching {
+                // the starter's torque through the gear, at the driven wheels on the ground
+                let v = &self.vehs[slot];
+                let driven = v.file.driven_wheels();
+                let grounded = match vehicle {
+                    Ride::Car(id) => self.world.vehicle(id).ok().map(|c| {
+                        driven
+                            .iter()
+                            .any(|&i| c.wheel(i).is_some_and(|w| w.contact.is_some()))
+                    }),
+                    Ride::Bike(id) => self.world.vehicle(id).ok().map(|c| {
+                        driven
+                            .iter()
+                            .any(|&i| c.wheel(i).is_some_and(|w| w.contact.is_some()))
+                    }),
+                }
+                .unwrap_or(false);
+                let push = ignition::STARTER * v.file.engine.torque * ratio / v.file.wheels.radius;
+                if grounded {
+                    if let (Some((_, r)), Ok(mut b)) = (
+                        pose(&self.world, v.built.chassis),
+                        self.world.body_mut(v.built.chassis),
+                    ) {
+                        let _ = b.add_impulse((r * Vec3::Z * push * DT).into());
+                    }
+                }
+            }
+            let v = &mut self.vehs[slot];
+            let hand = if input.hb || held { 1.0 } else { 0.0 };
+            if bike {
+                if !v.built.ridden() {
+                    v.built.set_input(
+                        &mut self.world,
+                        DriverInput {
+                            brake,
+                            ..DriverInput::default()
+                        },
+                    );
+                    return;
+                }
+                let target = input.s.clamp(-1.0, 1.0) * BIKE_LEAN;
+                let most = BIKE_LEAN_RATE * DT;
+                v.lean += (target - v.lean).clamp(-most, most);
+                let ride = DriverInput {
+                    forward: 0.0,
+                    right: v.lean,
+                    brake: if held { 1.0 } else { brake },
+                    hand_brake: 0.0,
+                };
+                v.built.set_input(&mut self.world, ride);
+                return;
+            }
+            let drive = DriverInput {
+                forward: 0.0,
+                right: v.steer,
+                brake,
+                hand_brake: hand,
+            };
+            v.built.set_input(&mut self.world, drive);
+            return;
+        }
         // the clutch slips with the gas shut and the engine near idle, as an automatic one
         // does: held fast, the idling engine pushed a braked bike on at a walk; and out of
         // gear the engine's own drag (as in gear, below) brings its revs back down (Jolt's
-        // damping alone took 5500 rpm to 4500 in a second)
+        // damping alone took 5500 rpm to 4500 in a second). It dips so only in first, second
+        // and reverse (D-96: "In 1st and 2nd it idles at a stop, as if the clutch were
+        // dipped"); in a higher gear it holds, and the engine lugs and stalls at a crawl.
         let idle = v.file.engine.rpm[0];
         let shaft = |w: &PhysicsWorld| match v.built.vehicle {
             Ride::Car(id) => w.vehicle(id).map_or(idle, |c| c.engine_rpm()),
             Ride::Bike(id) => w.vehicle(id).map_or(idle, |c| c.engine_rpm()),
         };
         let rpm = shaft(&self.world);
-        let clutch = if gas > 0.0 {
+        let clutch = if gas > 0.0 || !ignition::dips(v.gear) {
             1.0
         } else {
             ((rpm - idle) / (CLUTCH_SLIP * idle)).clamp(0.0, 1.0)
@@ -7135,16 +7299,32 @@ impl Game {
             }),
         };
         // on its red line too long, or far past it (D-47, D-49; the owner: "maybe if you red
-        // line for too long, it explodes"), it blows
-        if strained(&mut v.strain, rpm, (v.gear != 0).then_some(road), redline) {
+        // line for too long, it explodes"), it blows (with nobody in it, a lit fuse burns down
+        // in `burn_fuses`)
+        if k.is_some() && strained(&mut v.strain, rpm, (v.gear != 0).then_some(road), redline) {
             println!("play: a {}'s engine blew, over-revved", v.model);
             let fuse = v.strain >= FUSE;
             let at = at_of(&self.world, v.built.chassis);
             self.event("blown", at, json!({"by": id, "fuse": fuse}));
-            self.tally(Some(id), "engines_blown", 1.0);
-            self.blow_up_vehicle(slot, Some(id));
+            self.tally(id, "engines_blown", 1.0);
+            self.blow_up_vehicle(slot, id);
             return;
         }
+        // dragged below its stall revs by the wheels with the clutch held, it stalls (D-96:
+        // "In 3rd or higher, falling to a crawl stalls it"; pulling away in second only with a
+        // strong engine or rolling downhill)
+        // (rolling downhill as the clutch went in: not the push the engine gives while it lugs,
+        // which Jolt's engine, held at its idle, would give for ever)
+        let launch = ignition::launches(
+            gear,
+            v.file.engine.torque >= second_from,
+            downhill && v.ign.lug == 0.0,
+        );
+        let lugged = ignition::lugged(gear, gas > 0.0, wheel_revs, idle, launch, stall_share);
+        if self.lug_tick(car, lugged) {
+            return;
+        }
+        let v = &mut self.vehs[slot];
         // the gas turns the engine, the gear sends it forward or back (or nowhere, in
         // neutral); a crushed engine gives less (D-25)
         let forward = gas * v.engine;
@@ -7174,11 +7354,6 @@ impl Game {
             }
             _ => brake,
         };
-        // the wheel turns over `STEER_TIME` rather than at once, and gives less lock the faster
-        // you go (half at `STEER_FADE` m/s): a heavy car's steering (D-22)
-        let target = input.s.clamp(-1.0, 1.0) / (1.0 + speed.abs() / STEER_FADE);
-        let most = DT / STEER_TIME;
-        v.steer += (target - v.steer).clamp(-most, most);
         let drive = DriverInput {
             forward: if held { 0.0 } else { forward },
             right: v.steer,
@@ -7187,6 +7362,9 @@ impl Game {
         };
         if v.model == "motorbike" {
             if !v.built.ridden() {
+                // (nobody on it: the throttle shut, the bars let go)
+                v.built.cruise = None;
+                v.built.set_input(&mut self.world, DriverInput::default());
                 return;
             }
             let target = input.s.clamp(-1.0, 1.0) * BIKE_LEAN;
@@ -7218,10 +7396,11 @@ impl Game {
                         eprintln!("play: standing the bike up: {e}");
                     }
                 } else {
-                    self.exit_vehicle(k);
+                    // the key (D-96): the engine on or off; off, looking at your door, out
+                    self.turn_key(k);
                 }
             }
-            Mode::Beam { .. } => self.exit_beam(k),
+            Mode::Beam { .. } => self.turn_key(k),
             Mode::Ride { .. } => self.leave_shotgun(k),
             Mode::Walk => {
                 let Some(cid) = self.players[k].character else {
@@ -7290,6 +7469,8 @@ impl Game {
             let fwd = r * Vec3::Z;
             let heading = fwd.x.atan2(fwd.z).to_degrees();
             let (model, group) = (self.vehs[slot].model, self.vehs[slot].group);
+            // (its engine and gear as they were, D-96)
+            let (run, gear) = (self.vehs[slot].ign.run, self.vehs[slot].gear);
             let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model)))
                 .map_err(|e| e.join("; "))?;
             tune(&mut file);
@@ -7306,6 +7487,8 @@ impl Game {
                 true,
                 None,
             )?;
+            self.vehs[slot].ign.run = run;
+            self.vehs[slot].gear = gear;
             let head = self.panel_obj(slot, "rider_head");
             self.players[k].eye = head;
         } else {
@@ -7367,13 +7550,36 @@ impl Game {
         self.players[k].held = None;
         self.players[k].grip = None;
         self.players[k].mode = Mode::Drive { veh: slot };
-        // in first as you get in; out of gear as you leave (`unseat`)
-        self.set_gear(slot, 1);
+        // in the gear it was left in, its engine as it was (D-96: "E on the door, gets you
+        // in"; a parked car is in first, off): driven from now, its hand brake the driver's
+        self.vehs[slot].ign.parked = false;
+        let gear = self.vehs[slot].gear;
+        self.set_gear(slot, gear);
         // a police car's lights and siren come on as you set off in it (D-30); L turns them off
         if self.vehs[slot].model == "police" {
             self.vehs[slot].siren = true;
         }
         Ok(())
+    }
+
+    /// Player `k` into vehicle `slot` with its engine already running: for the tests that drive
+    /// and are not about the key (D-96).
+    #[cfg(test)]
+    pub(crate) fn enter_running(
+        &mut self,
+        k: usize,
+        slot: usize,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        self.enter_vehicle(k, slot)?;
+        self.vehs[slot].ign.run = ignition::Run::On;
+        Ok(())
+    }
+
+    /// Player `k` into beam car `car` with its engine already running (tests, D-96).
+    #[cfg(test)]
+    pub(crate) fn enter_beam_running(&mut self, k: usize, car: usize) {
+        self.enter_beam(k, car);
+        self.beams[car].ign.run = ignition::Run::On;
     }
 
     fn panel_obj(&self, slot: usize, id: &str) -> Option<usize> {
@@ -7399,14 +7605,10 @@ impl Game {
             .map(|(p, r)| p + r * Vec3::new(side, 0.0, 0.0))
             .map(|b| b.with_y(self.floor_at(b.x, b.z, b.y + 1.5) + 0.2));
         self.unseat(slot);
+        // (left as it is, its engine running or not, in its gear: nobody pressing anything
+        // drives it from the next tick, D-96)
         let v = &mut self.vehs[slot];
-        v.built.set_input(
-            &mut self.world,
-            DriverInput {
-                hand_brake: 1.0,
-                ..DriverInput::default()
-            },
-        );
+        v.ign.parked = false;
         v.driver = None;
         let feet = beside.unwrap_or(Vec3::from(self.city.spawn));
         self.players[k].character = self.make_character(feet);
@@ -7417,7 +7619,8 @@ impl Game {
 
     /// Takes the driver's body out of a vehicle: the jeep's seat body, or the bike's rider.
     fn unseat(&mut self, slot: usize) {
-        self.set_gear(slot, 0);
+        // (its gear as the driver left it, D-96; the throttle shut)
+        self.vehs[slot].built.cruise = None;
         // the police car's lights off with nobody in it (D-30)
         self.vehs[slot].siren = false;
         if let Some(seat) = self.vehs[slot].seat.take() {
@@ -7806,6 +8009,8 @@ impl Game {
         // each gravity wand at work: the point its beam holds, the eraser's charge (D-95), its
         // length last
         out.extend(self.wands_sent());
+        // each vehicle with its key on and nobody aboard, its dials (D-96), its length last
+        out.extend(self.engines_sent());
         out
     }
 
@@ -8366,6 +8571,7 @@ mod tests {
     mod beamfix;
     mod driving;
     mod dually;
+    mod engines;
     mod fishtail;
     mod hospital;
     mod lamps;
@@ -8989,7 +9195,7 @@ mod tests {
             None,
         )
         .unwrap();
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         g.players[0].mode = Mode::Drive { veh: slot };
         let speed = |g: &Game| {
             Vec3::from(
@@ -9009,7 +9215,7 @@ mod tests {
             if speed(&g) * 3.6 >= kmh {
                 break;
             }
-            g.drive_with(0, slot, input, &mut None, &mut false);
+            g.drive_with(Some(0), slot, input, &mut None, &mut false);
             g.world.step(DT).unwrap();
         }
         let before = speed(&g) * 3.6;
@@ -9017,7 +9223,7 @@ mod tests {
         input.f = 0.0;
         let mut rpm = 0.0;
         for i in 0..180 {
-            g.drive_with(0, slot, input, &mut None, &mut false);
+            g.drive_with(Some(0), slot, input, &mut None, &mut false);
             g.world.step(DT).unwrap();
             if i == 60 {
                 if let Ride::Car(id) = g.vehs[slot].built.vehicle {
@@ -9074,7 +9280,7 @@ mod tests {
             None,
         )
         .unwrap();
-        g.enter_vehicle(0, slot).expect("on");
+        g.enter_running(0, slot).expect("on");
         g.players[0].mode = Mode::Drive { veh: slot };
         let mut out = Vec::new();
         let mut most = 0.0f32;
@@ -10273,7 +10479,7 @@ mod tests {
             None,
         )
         .unwrap();
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         g.players[0].mode = Mode::Drive { veh: slot };
         for _ in 0..20 {
             g.step();
@@ -10300,7 +10506,7 @@ mod tests {
                     let at = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0 + Vec3::X * 2.0;
                     g.players[0].character = g.make_character(at);
                 }
-                g.enter_vehicle(0, slot).expect("back in");
+                g.enter_running(0, slot).expect("back in");
                 g.players[0].mode = Mode::Drive { veh: slot };
             }
         }
@@ -10595,7 +10801,7 @@ mod tests {
             None,
         )
         .unwrap();
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         g.players[0].mode = Mode::Drive { veh: slot };
         // stood still long enough for a sheet to be made
         for t in 0..vehicle::SHEET_LATEST + 60 {
@@ -10657,7 +10863,7 @@ mod tests {
                     let at = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0 + Vec3::X * 2.0;
                     g.players[0].character = g.make_character(at);
                 }
-                g.enter_vehicle(0, slot).expect("back in");
+                g.enter_running(0, slot).expect("back in");
                 g.players[0].mode = Mode::Drive { veh: slot };
             }
         }
@@ -11478,7 +11684,7 @@ mod tests {
         let heading = way.x.atan2(way.z).to_degrees();
         g.spawn_vehicle(model, file, group, start, heading, false, None)
             .unwrap();
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         g.players[0].mode = Mode::Drive { veh: slot };
         for _ in 0..20 {
             g.step();
@@ -11843,7 +12049,7 @@ mod tests {
             None,
         )
         .unwrap();
-        g.enter_vehicle(0, slot).expect("on");
+        g.enter_running(0, slot).expect("on");
         g.players[0].mode = Mode::Drive { veh: slot };
         let speed = |g: &Game| {
             Vec3::from(
@@ -11975,7 +12181,7 @@ mod tests {
         g.despawn_vehicle(slot);
         g.spawn_vehicle(model, file, group, base - Vec3::Z * 250.0, 0.0, false, None)
             .unwrap();
-        g.enter_vehicle(0, slot).expect("on");
+        g.enter_running(0, slot).expect("on");
         g.players[0].mode = Mode::Drive { veh: slot };
         let z = |g: &Game| pose(&g.world, g.vehs[slot].built.chassis).unwrap().0.z;
         let mut after = None;
@@ -12414,7 +12620,7 @@ mod tests {
             p.detach(&mut g.world);
         }
         g.vehs[slot].engine = 0.2;
-        g.enter_vehicle(0, slot).unwrap();
+        g.enter_running(0, slot).unwrap();
         let lost = |g: &Game| {
             g.vehs[slot]
                 .built
@@ -12469,6 +12675,8 @@ mod tests {
         }
         g.players[0].input.act += 1;
         g.step();
+        // (its engine started, D-96)
+        g.start_up(0);
         assert!(g.players[0].mode == Mode::Beam { car: 0 }, "in the v3 jeep");
         let start = g.beams[0].body.frame().0;
         g.players[0].input.f = 1.0;
@@ -12489,8 +12697,8 @@ mod tests {
             g.step();
         }
         g.players[0].input.f = 0.0;
-        g.players[0].input.act += 1;
-        g.step();
+        // (the engine off, then out by the door, D-96)
+        g.out_by_door(0);
         println!(
             "V3 JEEP: 2 s of throttle took it {went:.1} m, to {:.0} km/h at most; out: {:?}; bent {:.3} m",
             fastest * 3.6,
@@ -12532,6 +12740,8 @@ mod tests {
         }
         g.players[0].input.act += 1;
         g.step();
+        // (its engine started, D-96)
+        g.start_up(0);
         assert!(g.players[0].mode == Mode::Beam { car: c }, "in the v4 jeep");
         assert_eq!(g.beams[c].body.gear, 1, "in first as you get in");
         let start = g.beams[c].body.frame().0;
@@ -12551,15 +12761,15 @@ mod tests {
             g.step();
         }
         g.players[0].input.f = 0.0;
-        g.players[0].input.act += 1;
-        g.step();
+        // (the engine off, then out by the door, D-96)
+        g.out_by_door(0);
         assert!(g.players[0].mode == Mode::Walk, "out of it");
         // into the yard's wall at 50 km/h, you in it
         let w = lot.wall;
         let run = Vec3::new(w[0] - 6.0, 0.0, (w[1] + w[3]) / 2.0);
         let floor = g.floor_at(run.x, run.z, 2.0);
         g.reset_beam(c, run.with_y(floor + 0.02), std::f32::consts::FRAC_PI_2);
-        g.enter_beam(0, c);
+        g.enter_beam_running(0, c);
         let nose = |b: &gmat::beam::BeamBody| {
             let i = |n: &str| b.names[n] as usize;
             let pts = b.local_points();
@@ -12583,7 +12793,7 @@ mod tests {
         let killed = matches!(g.players[0].mode, Mode::Dead { .. });
         if killed {
             g.respawn(0);
-            g.enter_beam(0, c);
+            g.enter_beam_running(0, c);
         }
         for _ in 0..180 {
             g.players[0].input.f = if g.beams[c].body.forward_speed().abs() > 0.3 {
@@ -12608,8 +12818,8 @@ mod tests {
         for _ in 0..60 {
             g.step();
         }
-        g.players[0].input.act += 1;
-        g.step();
+        // (the engine off, then out by the door, D-96)
+        g.out_by_door(0);
         println!(
             "V4 JEEP: 2 s of W took it {went:.1} m, to {:.0} km/h at most; into the crash yard's wall at 50 km/h, you in it: the nose {crushed:.2} m shorter, bent {bent:.2} m, {torn} beams torn, its engine at {:.0}%, rolling {rolling:.1} km/h 2.5 s after, its driver killed {killed}; stopped with S, two paddles down (gear {gear}) and 3 s of W backed it {backed:.1} m; out: {:?}",
             fastest * 3.6,
@@ -12749,7 +12959,7 @@ mod tests {
             panic!("bay 0 is a jeep's");
         };
         let old = g.vehs[s].built.chassis;
-        g.enter_vehicle(0, s).unwrap();
+        g.enter_running(0, s).unwrap();
         g.players[0].input.f = 1.0;
         for _ in 0..120 {
             g.step();
@@ -12761,8 +12971,8 @@ mod tests {
         let away = (g.body_at(old) - Vec3::from(lot.bays[0].at))
             .with_y(0.0)
             .length();
-        g.players[0].input.act += 1;
-        g.step();
+        // (the engine off, then out by the door, D-96)
+        g.out_by_door(0);
         assert!(g.players[0].mode == Mode::Walk);
         let b0 = &lot.bays[0];
         let toward = if b0.heading == 0.0 { 1.0 } else { -1.0 };
@@ -12789,7 +12999,7 @@ mod tests {
         let Some(lot::LotCar::Beam(c2)) = g.lot[3] else {
             panic!("bay 3 is the v4 jeep's");
         };
-        g.enter_beam(0, c2);
+        g.enter_beam_running(0, c2);
         let b3 = &lot.bays[3];
         let toward = if b3.heading == 0.0 { 1.0 } else { -1.0 };
         place(&mut g, 1, Vec3::from(b3.spot) + Vec3::Z * toward * 0.6);
@@ -13292,8 +13502,8 @@ mod tests {
         let before: Vec<Vec<Vec3>> = (0..2).map(|c| g.beams[c].body.local_points()).collect();
         let torn0: Vec<u32> = (0..2).map(|c| g.beams[c].body.broken).collect();
         let from: Vec<Vec3> = (0..2).map(|c| g.beams[c].body.frame().0).collect();
-        g.enter_beam(0, 0);
-        g.enter_beam(1, 1);
+        g.enter_beam_running(0, 0);
+        g.enter_beam_running(1, 1);
         for k in 0..2 {
             g.players[k].input.f = 1.0;
         }
@@ -13402,6 +13612,8 @@ mod tests {
         }
         g.players[1].input.act += 1;
         g.step();
+        // (its engine started, D-96)
+        g.start_up(1);
         assert!(g.players[1].mode == Mode::Beam { car: 0 }, "in the v3 jeep");
         let (p, r) = g.beams[0].body.frame();
         put(&mut g, 0, p + r * Vec3::new(0.0, 0.0, 5.0));
@@ -13519,7 +13731,7 @@ mod tests {
         for _ in 0..30 {
             g.step();
         }
-        g.enter_vehicle(0, slot).unwrap();
+        g.enter_running(0, slot).unwrap();
         g.players[0].input.hb = true;
         let mut said = Vec::new();
         for _ in 0..400 {
@@ -13759,7 +13971,7 @@ mod tests {
             None,
         )
         .unwrap();
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         g.players[0].mode = Mode::Drive { veh: slot };
         for _ in 0..20 {
             g.step();
@@ -13964,7 +14176,7 @@ mod tests {
             None,
         )
         .unwrap();
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         g.players[0].mode = Mode::Drive { veh: slot };
         let v = &g.vehs[slot];
         let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
@@ -14100,11 +14312,11 @@ mod tests {
         }
         let read: Box<dyn Fn(&Game) -> (f32, f32)> =
             if let Some(c) = g.beams.iter().position(|b| b.model == model) {
-                g.enter_beam(0, c);
+                g.enter_beam_running(0, c);
                 Box::new(move |g: &Game| (g.beams[c].body.forward_speed(), g.beams[c].body.rpm))
             } else {
                 let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
-                g.enter_vehicle(0, slot).expect("in it");
+                g.enter_running(0, slot).expect("in it");
                 let slot = match g.players[0].mode {
                     Mode::Drive { veh } => veh,
                     _ => panic!("not driving"),
@@ -14186,7 +14398,7 @@ mod tests {
             .iter()
             .position(|v| v.model == "jeep")
             .expect("a jeep");
-        g.enter_vehicle(0, slot).expect("in the jeep");
+        g.enter_running(0, slot).expect("in the jeep");
         g.players[0].mode = Mode::Drive { veh: slot };
         g.players[0].input.ups = 2;
         g.step();
@@ -14260,7 +14472,7 @@ mod tests {
             (nose.x.atan2(nose.z), slip)
         };
         if let Some(c) = g.beams.iter().position(|b| b.model == model) {
-            g.enter_beam(0, c);
+            g.enter_beam_running(0, c);
             for _ in 0..30 {
                 g.step();
             }
@@ -14287,7 +14499,7 @@ mod tests {
             (g, Box::new(read))
         } else {
             let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
-            g.enter_vehicle(0, slot).expect("in it");
+            g.enter_running(0, slot).expect("in it");
             let slot = match g.players[0].mode {
                 Mode::Drive { veh } => veh,
                 _ => panic!("not driving"),
@@ -14722,8 +14934,8 @@ mod tests {
             g.step();
         }
         let slot = g.vehs.iter().position(|v| v.model == "sedan").expect("one");
-        g.enter_vehicle(0, slot).expect("in the sedan");
-        g.enter_beam(1, c);
+        g.enter_running(0, slot).expect("in the sedan");
+        g.enter_beam_running(1, c);
         assert!(g.players[1].mode == Mode::Beam { car: c }, "in the v4 jeep");
         let slot = match g.players[0].mode {
             Mode::Drive { veh } => veh,
@@ -15294,7 +15506,7 @@ mod tests {
             .iter()
             .position(|v| v.model == "sedan")
             .expect("a sedan");
-        g.enter_vehicle(0, slot).expect("in");
+        g.enter_running(0, slot).expect("in");
         g.players[0].mode = Mode::Drive { veh: slot };
         g.step();
         let seat = pose(&g.world, g.vehs[slot].seat.as_ref().unwrap().body)
@@ -15313,7 +15525,7 @@ mod tests {
             .expect("a bike");
         g.exit_vehicle(0);
         g.step();
-        g.enter_vehicle(0, bike).expect("on");
+        g.enter_running(0, bike).expect("on");
         g.players[0].mode = Mode::Drive { veh: bike };
         g.step();
         assert!(g.players[0].stride.pose.is_none(), "not drawn on the bike");
@@ -15596,7 +15808,7 @@ mod tests {
             .iter()
             .position(|v| v.model == "jeep")
             .expect("a jeep");
-        g.enter_vehicle(0, slot).expect("in the jeep");
+        g.enter_running(0, slot).expect("in the jeep");
         let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).expect("a chassis");
         let fwd = (r * Vec3::Z).with_y(0.0).normalize();
         // (4.5 m ahead: the other jeep is parked 8 m on, and a zombie pinned against it is
@@ -15803,7 +16015,8 @@ mod tests {
 
     /// D-63: a runner made 20 m in front of you walks, charges inside `RUN_NEAR` and takes hold
     /// of you sooner than the same zombie walking; it snarls once, starting to run; the stuck
-    /// rule says nothing of it. D-92: on the faster run it runs well over 2 m/s (2.67 measured).
+    /// rule says nothing of it. D-92: on the faster run it runs well over 2 m/s (2.83 measured on
+    /// the 1.75 rung's run).
     #[test]
     fn a_runner_charges_and_reaches_you_first() {
         let walker = charge(0, false, 20.0, 0.0, RUN_NEAR, 40.0);
@@ -15826,7 +16039,7 @@ mod tests {
         };
         assert!(r < w, "the runner first: {r:.1} s against {w:.1} s");
         assert!(
-            runner.running > 2.3,
+            runner.running > 2.5,
             "the faster run: {:.2} m/s",
             runner.running
         );
@@ -16714,7 +16927,7 @@ mod tests {
         }
         let worn = g.beam_worn(c);
         // (someone in it)
-        g.enter_beam(0, c);
+        g.enter_beam_running(0, c);
         let (mut fixing, mut fixed) = (0, 0);
         for _ in 0..900 {
             g.events.clear();
