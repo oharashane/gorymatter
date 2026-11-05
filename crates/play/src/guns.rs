@@ -293,7 +293,8 @@ impl Game {
     pub(crate) fn lasers_sent(&self) -> Vec<u8> {
         let mut rows: Vec<(u32, bool, Vec3)> = Vec::new();
         for (k, p) in self.players.iter().enumerate() {
-            let rifle = p.slot == 1 && p.gun.is_some_and(|g| g.kind == Kind::Rifle);
+            // (down its scope only, D-106: "only a laser when scope active")
+            let rifle = p.slot == 1 && p.gun.is_some_and(|g| g.kind == Kind::Rifle) && p.input.aim;
             if !rifle || !matches!(p.mode, Mode::Walk | Mode::Ride { .. }) {
                 continue;
             }
@@ -485,7 +486,10 @@ impl Game {
                 p.reload_at = 0;
                 p.arms.loading = false;
             }
-            if p.reload_at == 0 && p.arms.pump_at == 0 && tick >= p.fire_at {
+            // (the rifle fires only down its scope, D-106: "there should be no rifle firing from
+            // the hip, no point"; a click from the hip does nothing)
+            let hip_rifle = gun.kind == Kind::Rifle && !input.aim;
+            if p.reload_at == 0 && p.arms.pump_at == 0 && tick >= p.fire_at && !hip_rifle {
                 let has = if manual { gun.ready } else { gun.mag > 0 };
                 if !has {
                     events.push(("dry", json!({"by": id})));
@@ -1453,6 +1457,8 @@ pub(crate) mod tests {
             let mut g = at_the_line(&[kind]);
             g.players[0].input.yaw = -std::f32::consts::FRAC_PI_2;
             g.players[0].input.aimed = None;
+            // (down the sights: the rifle fires no other way, D-106)
+            g.players[0].input.aim = true;
             let mut shots = Vec::new();
             for t in 0..180 {
                 let p = &mut g.players[0];
@@ -1920,7 +1926,8 @@ pub(crate) mod tests {
     }
 
     /// D-91's addition: the rifle's laser, as the snapshot's last section, ends where a round
-    /// fired along it strikes, at the range's targets down each lane; a pistol in hand has none.
+    /// fired along it strikes, at the range's targets down each lane; a pistol in hand has none,
+    /// nor a rifle from the hip (D-106: "only a laser when scope active").
     #[test]
     fn the_rifles_laser_ends_where_its_round_strikes() {
         let lay = city::range_layout();
@@ -1933,6 +1940,7 @@ pub(crate) mod tests {
             let [yaw, pitch] = look_at(&g, at);
             g.players[0].input.yaw = yaw;
             g.players[0].input.pitch = pitch;
+            g.players[0].input.aim = true;
             for _ in 0..5 {
                 g.step();
             }
@@ -1971,11 +1979,49 @@ pub(crate) mod tests {
         let n = snap.len();
         let len = u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
         let pistol = snap[n - 2 - len];
+        // the rifle from the hip: none
+        let mut g = at_the_line(&[Kind::Rifle]);
+        g.players[0].input.aim = false;
+        g.step();
+        let snap = g.snapshot(true);
+        let n = snap.len();
+        let len = u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
+        let hip = snap[n - 2 - len];
         eprintln!(
-            "LASER {}; the pistol in hand: {pistol} lasers",
+            "LASER {}; the pistol in hand: {pistol} lasers; the rifle from the hip: {hip}",
             seen.join("; ")
         );
-        assert!(worst < 0.05 && pistol == 0);
+        assert!(worst < 0.05 && pistol == 0 && hip == 0);
+    }
+
+    /// D-106: the rifle fires only down its scope (the owner: "there should be no rifle firing
+    /// from the hip, no point"). A click from the hip, the rifle ready, fires nothing and spends
+    /// nothing; down the scope the same click fires.
+    #[test]
+    fn a_click_from_the_hip_does_not_fire_the_rifle() {
+        let mut g = at_the_line(&[Kind::Rifle]);
+        let at = feet(&g) + Vec3::new(25.0, 1.2, 0.0);
+        let [yaw, pitch] = look_at(&g, at);
+        let before = g.players[0].gun.map(|g| g.rounds());
+        g.events.clear();
+        let i = &mut g.players[0].input;
+        i.aim = false;
+        i.yaw = yaw;
+        i.pitch = pitch;
+        i.aimed = Some([yaw, pitch]);
+        i.clicks += 1;
+        for _ in 0..20 {
+            g.step();
+        }
+        let (hip_shots, hip_dry) = (count(&g, "shot"), count(&g, "dry"));
+        let after = g.players[0].gun.map(|g| g.rounds());
+        g.events.clear();
+        shoot_at(&mut g, at);
+        let scoped = count(&g, "shot");
+        eprintln!(
+            "HIP a click from the hip: {hip_shots} shots, {hip_dry} dry, rounds {before:?} -> {after:?}; down the scope: {scoped} shot"
+        );
+        assert!(hip_shots == 0 && hip_dry == 0 && before == after && scoped == 1);
     }
 
     /// D-91: seven in every gun. Each one as found fires seven (the rifle's bolt and the
@@ -1988,6 +2034,8 @@ pub(crate) mod tests {
         // (clicks, each with time to fire and the action worked after, until one is dry)
         fn fire_until_dry(g: &mut Game) -> usize {
             let mut shots = 0;
+            // (down the sights: the rifle fires no other way, D-106)
+            g.players[0].input.aim = true;
             for _ in 0..20 {
                 let spec = g.players[0].gun.expect("a gun").kind.spec();
                 g.events.clear();

@@ -967,6 +967,8 @@ struct PlayerKit {
     /// round meets at the arms (D-104).
     arms: arms::Build,
     tris: Vec<Option<&'static [[Vec3; 3]]>>,
+    /// Its chest standing, from its eye, in the view looking level ahead (D-106, for the page).
+    stand_chest: (Vec3, Quat),
 }
 
 const GAIT_STEPS: usize = 256;
@@ -2071,6 +2073,18 @@ impl Game {
         );
         let arms = arms::Build::of(&spec);
         let tris = spec.parts.iter().map(wounds::drawn_triangles).collect();
+        // (standing at the origin facing -z, as a player's body is posed over their feet)
+        let stand_chest = {
+            let posed = puppet_pose(
+                &spec,
+                Vec3::new(0.0, 0.0, 0.08),
+                Quat::from_rotation_y(std::f32::consts::PI),
+                &stand,
+                true,
+            );
+            let (c, r) = posed[h::CHEST];
+            (c - Vec3::Y * (HEIGHT - 0.18), r)
+        };
         game.pkit = Some(PlayerKit {
             spec,
             walk,
@@ -2078,6 +2092,7 @@ impl Game {
             strides,
             arms,
             tris,
+            stand_chest,
         });
         let (sx, sz) = (game.city.streets[1], game.city.streets[1]);
         // (`PLAY_HORDE`, for a scene: the horde as listed instead, `model` or `model:walk`
@@ -4515,7 +4530,7 @@ impl Game {
             })
             .collect();
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{}}}",
             self.city_json,
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
@@ -4529,7 +4544,11 @@ impl Game {
             json!(self.dead_lights),
             json!(self.fires_out),
             // (which release this is, D-33: none run from the repo)
-            json!(std::env::var("GORYMATTER_BUILD").unwrap_or_default())
+            json!(std::env::var("GORYMATTER_BUILD").unwrap_or_default()),
+            // (your arms' bones, for your own view to pose them, D-106)
+            self.pkit
+                .as_ref()
+                .map_or(Value::Null, |k| k.arms.page_json(k.stand_chest))
         )
     }
 

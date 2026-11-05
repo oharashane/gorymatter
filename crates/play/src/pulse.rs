@@ -37,9 +37,9 @@ impl Game {
     /// Player `k`'s tap: a pulse from the wand along `look`.
     pub(crate) fn pulse(&mut self, k: usize, eye: Vec3, look: Vec3) {
         let by = self.players[k].id;
-        // (along your line of sight, so it goes where you look; the page draws it from the
-        // wand's tip into that line)
-        let at = eye + look * 0.7;
+        // (from the wand's tip as everyone draws it, toward where your line of sight meets, so it
+        // goes where you look, D-106)
+        let (at, look) = self.from_the_tip(k, eye, look, SPEED * LIFE, 0.7);
         let Ok(shape) = Shape::new_sphere(RADIUS) else {
             return;
         };

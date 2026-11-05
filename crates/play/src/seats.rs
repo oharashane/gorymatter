@@ -697,9 +697,9 @@ pub(crate) mod tests {
     }
 
     /// A player's record in the snapshot: id 2, mode 1, vehicle 2, eye 2, feet, yaw and speed
-    /// 20, tool 1, held 2, grabbed 1, rpm 2, gear 1, steer 1, room 2, battery 1, the hands 3
-    /// (D-104: pitch, act, phase).
-    const RECORD: usize = 41;
+    /// 20, tool 1, held 2, grabbed 1, rpm 2, gear 1, steer 1, room 2, battery 1, the hands 4
+    /// (D-104: pitch, act, phase; D-106: lean).
+    const RECORD: usize = 42;
 
     /// D-82: E beside the passenger side of the sedan someone drives seats you; the snapshot
     /// says who is in which seat; you ride with it; its driver getting out leaves you seated;

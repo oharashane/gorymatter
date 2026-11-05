@@ -8023,3 +8023,83 @@ it needs more design.
 - **Not yet**: memory (where it last saw you, and searching); following a sound's maker (it goes to
   where the sound was: a car driving off is followed only as its engine is heard again every half
   second, a shooter who moves on is not); spiders hearing.
+
+## D-106 — Your arms in view are your body's; the rifle fires and shows its laser only down the scope; the gravity wand's shots leave its tip (2026-11-05)
+
+The owner, the morning after D-104: "the hands in you pov should be the player model that everyone
+else sees, not a custom model"; "ok arms can be cover"; "you said the rifle laser comes from the
+hip, it should come from the gun"; "and the grav wand beams should come from the wand"; then "oh
+there should be no rifle firing from the hip, no point, so only a laser when scope active".
+
+- **Your arms are your body's.** D-104's arms in view ("sleeves in your colour, bare hands, low
+  poly") are gone: you see your own body's upper arms and forearms, the meshes, colours, glowing
+  hands and blood everyone else sees on you, and only the arms that hold something (an arm with
+  nothing to hold hangs at your side, out of view). They are posed on the page each frame by the
+  server's own two-bone reach from your body's shoulders, which stand where they do from your eye
+  (the welcome now carries the arms' bones and the standing chest), so they keep up with your view;
+  the server's pose of them comes a snapshot late. At a wheel your body's arms are drawn in your
+  view as the server poses them, on the wheel (not pictured).
+- **What you hold is where everyone sees it.** The holds (`arms.rs` `HOLDS`, the page's `HOLD3`,
+  held equal by a test) are now in the view frame, from the eye, as your own view held things, and
+  the server reaches for them from the eye as the view has it (leaning out included: the eye moved
+  and the view rolled; a fourth byte in each player's record says how far). The workings your view
+  showed (D-91's magazine changes, the pump at 10 o'clock, loading turned down, the bolt) are worked
+  out once, by the same sums on the page and on the server (`placeHeld`, `place`), so the gun, its
+  laser and the wand's tip in your hands are the ones the others see. The body's arms do not
+  stretch, so some holds moved to be within their reach: the shotgun nearer the middle, the pistol
+  held at the foot of its grip so the rounds up it still show past the body's big hand (D-91), the
+  rifle carried low across you (it fires only down the scope), the magazine changes and loading a
+  little nearer, the bolt brought over without D-70's push away.
+- **Nothing in your hands is cut by the view.** Your gun, your wand's body and your arms are drawn
+  as near things are (their depth from a near plane of 0.01 m, squeezed into the front of the
+  depth range), where the view's own begins at 0.25 m: before, what came nearer than that was cut
+  away. They are drawn over a wall they poke into; the sword's blade is not.
+- **The rifle fires only down the scope** (`guns.rs`): a click from the hip does nothing, on the
+  server where the click is decided and on the page (no kick, no flash, no dry click). Its laser is
+  sent and drawn only for a rifle down its scope, yours and everyone's, and leaves the muzzle of the
+  rifle drawn in that player's hands.
+- **The gravity wand's shots leave its tip** (`pulse.rs`, `eraser.rs`, `arms::from_the_tip`): the tap's
+  pulse and the eraser's ball are set off at the wand's tip as it is held, toward where the eye's
+  line meets (so they go where you look); should the line from the eye to the tip pass through
+  something (standing at a wall), they start short of it on the eye's side. The fizzle and the
+  eraser's rings (ready, and its ball let go) are at the tip too, another's where your page draws
+  their tip, and a tap leaves a small ring there as it goes. The grab's beam and the aim line already
+  started at the tip. The sword's throw is as it was.
+- **Arms can be cover.** The owner: "ok arms can be cover". D-104's arm zones stand: a round at an
+  arm held before the chest strikes the arm and injures.
+- **Measured.**
+  - Every hold within the arms' reach (`the_holds_are_within_reach`, now from the eye and through
+    each working, at pitches from -1.4 to 1.4): the hands on their places to the millimetre, the
+    furthest any is off through the workings 0.005 m (the rifle's bolt worked from the hip). Your
+    body's shoulders stand 0.047 m under your eye, 0.235 m to each side and 0.080 m behind it; its
+    arms reach 0.657 m from the shoulder to the hand's middle.
+  - On your own page (headless Chromium, two pages 3.5 m apart under the lamps,
+    `demo/scenarios/arms.js pov`): each hand's middle where it is wanted, 0.0000 m off, for the
+    pistol, the rifle, the shotgun, the gravity wand and the sword. On the second page, the grip of
+    the thing the first holds 0.0004 m from its drawn hand, each of them.
+  - A tap of the gravity wand, three times: set off 0.002 m from the tip the first page drew and
+    0.000 m from the tip the second drew it at (before: 0.206 m and 0.237 m, in front of the eye).
+    The pulse is first drawn 0.99 to 1.66 m along its way on either page: it flies at 40 m/s, and
+    the first snapshot it is in comes a tick or two after it leaves.
+  - The laser, down the scope at a wall from the second page: one line, from the muzzle of the
+    rifle drawn in the first player's hands to the dot. From the hip, none (the laser test's).
+  - The hit test again (`rounds_at_the_drawn_forearms_strike_the_arm`, the new holds): of 5,027
+    rounds at forearm faces the other player sees, 4,981 struck the arm (99.1%), 30 the chest, 15 a
+    leg, 1 nothing. In the browser, the second page firing at points on the first's drawn
+    forearms (the rifle down the scope, the pistol and the shotgun from the hip): of 21 rounds
+    fired (an eighth click each time dry) 21 struck the arm.
+  - What it costs (headless Chromium on the RTX 3090, master's build and page against this one's,
+    the first page looking at the second holding the same): draw calls the pistol 143 → 148, the
+    rifle 145 → 146 (no laser from the hip now), the shotgun 142 → 147, the sword 146 → 148, the
+    gravity wand 149 → 151 (each arm in view is two meshes and a hand's glow; D-104's were one mesh
+    for both). Posing your arms, timed over 3,000 (three timings): 1.5 to 5.1 µs a frame; D-104's
+    arms 7.0 to 12.0 µs in the same runs. The frame's own time (median of 4 s, one run each): before
+    5.7 to 6.7 ms, after 5.6 to 6.6 ms. Each player's record is 42 bytes (one more, the lean).
+- **Play's tests**: 343 passed, 109 ignored, none failed (1,136 s); the wiki's 7 passed, its check 0 problems. The
+  tests that fire the rifle now hold it down the scope.
+- **For the owner to judge by eye**: your body's arms and big hands in your view (they are the
+  model's: chunky, dark, their glow on the hand's far side); the rifle carried low across you from
+  the hip; the pistol held at the foot of its grip; things in your hands drawn over a wall they poke
+  into; the ring at the wand's tip as a tap leaves.
+- **Not yet**: the pulse is first seen a metre or more out (its flight before the first snapshot);
+  your arms in view follow your standing chest, not the walk's sway; your view's head does not show.
