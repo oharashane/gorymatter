@@ -50,10 +50,17 @@ slide, but turns about the vehicle's length (`limits[0]`, degrees either way), u
 (`limits[1]`) and side to side (`limits[2]`), each only under more than `bends` N·m, and stays
 where it was turned: a frame's end. The sedan's and the v2 jeep's noses and tails ride on
 such ends (crush mounts `on` a panel give against it). Between bends it is welded (D-32): held
-by its friction alone it crept with every knock. A crushed piece's slider is set again where
+by its friction alone it crept with every knock. Until D-110's addition no bend gave once
+welded: the joint it bends on had a cone swing, whose limits must be even, and a bend's limits
+are what is left of them from where the panel stands, uneven once it has turned at all, so the
+binding refused it every time and the weld stayed, overpowered in a crash and springing back.
+Its swing is a pyramid now. `steps = [velocity, position]` has the solver work the vehicle's
+island harder while the bend bends, and only then: the track car's front end bends with
+`steps = [100, 10]`. A crushed piece's slider is set again where
 it stopped, so it cannot slide back out; and a crush piece is welded whenever its car stands
 still (under 1 m/s along the ground), so a parked car's nose does not creep in (D-34). Into a wall at 50 km/h overlapping 40%
-of its width the sedan's front end was left bent 14 degrees; square on, under 2. `grip` and
+of its width the sedan's front end was left bent 14 degrees (D-27, held by friction alone);
+square on, under 2. `grip` and
 `rear_grip` in `[wheels]` scale the tyres' grip across; `rear_brake` the rear brakes.
 
 `[engine]` takes `inertia`, the engine's turning parts in kg·m² (Jolt's 0.5 by default, a
@@ -279,5 +286,5 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `mini.toml` | a small hatch, light but solid (D-109): 1,178 kg, 3.75 m on a 2.45 m wheelbase, 175 N·m, front drive, six gears, 40 degrees of lock; welds about 1.8 times the sedan's, stiffer crush mounts, its lamps in the bonnet; into a wall at 30 and 50 km/h nothing came off (the sedan its headlamps) |
 | `tuktuk.toml` | a tuk tuk (D-109): three wheels (`front_wheels = 1`), handlebars, 366 kg, a 15 N·m single to 7,500 rpm, four gears, a canopy on posts, a bench for two; in the game 0 to 60 km/h in 10.57 s, 80.5 km/h at the top, and thrown to full lock at 40 km/h it goes over |
 | `muscle.toml` | a 1970s muscle coupe (D-110): 1,760 kg, a 420 N·m V8 to the rear wheels through four gears, tyres that share their grip, 37 panels, two long heavy doors; full throttle from a standstill spins its tail round |
-| `trackcar.toml` | an exposed-frame track car (D-110): 597 kg, open, a 210 N·m four behind the seats to the rear wheels through six gears, sticky tyres, 21 panels and its tubes drawn on them; in the game 0 to 100 km/h in 3.23 s |
+| `trackcar.toml` | an exposed-frame track car (D-110): 597 kg, open, a 210 N·m four behind the seats to the rear wheels through six gears, sticky tyres, 21 panels and its tubes drawn on them, its frame's front end bending up and staying bent once its nose has crushed all the way; in the game 0 to 100 km/h in 3.23 s |
 | `bus.toml` | a full-size school bus (D-111): about 11,200 kg, a diesel of 560 N·m (1,008 in the game) red-lined at 2,600 rpm, six gears, rear drive on six tyres, 108 pieces and a sheet-metal bonnet; players walk about inside while it drives |

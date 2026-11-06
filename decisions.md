@@ -8968,6 +8968,92 @@ its four gears, and a turn at part throttle holds.
   `fastcars_handful` (through the gears and the circle, for any of the four cars). Play's 370
   passed, 144 ignored, none failed (1,122 s); the wiki's 7 passed, its check 0 problems.
 
+**Addition, 2026-11-06: the track car's frame stays bent.** The owner: "track car can bend the
+frame but only if it doesn't effect the cars stability". Its front end now bends up in a hit that
+crushes its nose all the way and stays bent; bent or not, it drives, steers and brakes as it did.
+
+- **Where the load went: through the weld.** On master's frame, into a wall at 30 km/h, the front
+  end's mount carried 9.7 kN·m (averaged as it is judged) against its rating of 1.2. The bend joint
+  that should have taken over was refused every time: Jolt's six-axis joint with a cone swing
+  needs even limits, and a bend's limits are what is left of them from where the frame stands,
+  uneven as soon as it has turned at all. So the weld stayed, the solver could not hold the light
+  front end (35 kg, its 3 kg nose standing above it) still, and it swung 18.9 degrees and sprang
+  back. The same refusal met every bend mount in every file since D-32: the sedan's and the muscle
+  car's frame ends were refused in every hit that should have bent them.
+- **What changed** (physics):
+  - **A bend's joint has a pyramid swing** (`gmat::vehicle::bend_joint`), whose two swings take
+    uneven limits. Every car's bend mounts give now.
+  - **The track car's front end** (`vehicles/trackcar.toml`) bends under 3 kN·m (it was 1.2), up
+    to 15 degrees up or down and side to side (it was 25), 10 twisting: more than its nose puts on
+    it crushing (1.9 kN·m into a wall at 10 km/h), so a knock crushes the nose and leaves the
+    frame, and less than a hit that crushes the nose all the way.
+  - **Worked harder while it bends**: a bend's `steps` (new; the vendored oxijolt's six-axis joint
+    takes Jolt's iterations for its island, as D-48's hinge does) has the solver run 100 velocity
+    and 10 position iterations on the car's island while the bend bends, and the world's 20 and 4
+    the rest of the time. Without it the front end was pushed past its stop (into a wall at 30 km/h
+    left 23.7 degrees, against 15.6 with it). While it bent, the car alone in a world stepped in
+    0.17 to 0.72 ms, against 0.10 to 0.16 standing.
+- **Measured, before and after** (play's `tests/trackbend.rs`, the same code both ways: "before" is
+  master's frame, which a rating nothing reaches reproduces, its bends having never given):
+
+  | into a wall, as `into_a_wall` | before | after |
+  |---|---|---|
+  | 30 km/h | 15.6 g, both lamps off, the nose crushed 0.42 m; swung 18.9°, left 0.0° | 14.8 g, both lamps, 0.42 m; 18.2°, left 15.6° up |
+  | 50 km/h | 27.1 g, both lamps, 0.43 m; 17.5°, 0.0° | 26.6 g, both lamps, 0.43 m; 20.3°, 17.5° |
+  | 30 km/h half on | 14.5 g, the right lamp, 0.44 m; 14.7°, 0.0° | 14.4 g, nothing, 0.43 m; 18.6°, 16.2° (0.9 aside) |
+  | 50 km/h half on | 26.2 g, the right lamp, 0.45 m; 19.5°, 0.0° | 25.8 g, the right lamp, 0.45 m; 19.5°, 15.9° (2.5 aside) |
+  | then 10 s braked: the front end turned, the chassis moved, any piece turned against it | 0.000°, 0.9 mm, 0.079° at most | 0.032°, 1.0 mm, 0.069° at most |
+
+  Square on after: at 10 km/h nothing bent (only the nose crushed); 15 km/h 10.9°, 20 15.1°, 25
+  15.0°, 40 15.1°; at 60 none (its mount carried 1.0 kN·m: the floor met the wall); at 70 33.0°,
+  past its stop. Backing in at 20 and 30 km/h the back end is left bent 3.4° and 11.1° (its spoiler
+  and tail off, as before). In the game's own world (driven onto a wall on the fishtail pad,
+  nobody in it) square on: 10 km/h none, 15 14.0°, 20 16.0°, 25 13.3°, 30 11.3°, 40 11.1°, 60
+  14.6°, 70 18.9°, and 15.6° at 30 half on; at 50 km/h, square and half on, none (its mount
+  carried 1.1 and 2.5 kN·m). Standing 10 s after with S held and the engine idling the front end
+  turned 0.13° at most and was never bent again. Through the garage's door into the car demo's
+  wall (`PLAY_CAR_DEMO`), read from the page: 17.2° at 30 km/h and 30.7° at 50, past its stop. A
+  hit is chaotic in what meets the wall first: square on at 50 km/h the three worlds left it bent
+  0.1°, 17.5° and 30.7°.
+- **Driving** (the fishtail pad, player 0's keys: straight at 80 km/h with the wheel centred 6 s;
+  a lane change at 80, the keys 0.25 s each way; 0.3 of the wheel held 3 s at 60; S from 50; W
+  held 60 s; full lock 4 s from 40, 60, 80, 100 and 120 km/h, the gas holding the speed):
+
+  | | fresh, before and after | after a 30 km/h hit, master's (straight) | after, bent 11.3° | after 30 half on, master's | after, bent 15.6° |
+  |---|---|---|---|---|---|
+  | at 80: aside, turned in 6 s | 0.454 m, 0.36° | 0.330 m, 0.30° | 0.095 m, 0.00° | 0.153 m, 0.20° | 0.375 m, 0.27° |
+  | lane change: most yaw, swings, settled in | 35.8°/s, 0, 0.05 s | 36.5°/s, 0, 0.05 s | 35.4°/s, 0, 0.05 s | 36.5°/s, 0, 0.05 s | 36.0°/s, 0, 0.05 s |
+  | held turn: most yaw, past its steady, swings | 45.9°/s, 4%, 0 | 46.0°/s, 5%, 0 | 45.8°/s, 5%, 0 | 41.9°/s, 2%, 0 | 41.5°/s, 2%, 0 |
+  | stopped from 50 | 7.04 m | 7.07 m | 7.03 m | 7.02 m | 7.18 m |
+  | top | 258.7 km/h | 258.8 km/h | 258.7 km/h | 258.8 km/h | 258.8 km/h |
+  | full lock: most roll, most slip | 0.1°, 3.6° | 0.1°, 3.5° | 0.1°, 3.5° | 0.1°, 3.5° | 0.1°, 3.4° |
+
+  Fresh, it is the same to the digit before and after, and nothing it did driven came near bending
+  it (its mount carried 0.16 kN·m at most); at full lock it never rolled. D-110's own measures read
+  as they did: 0 to 60 mph and 100 km/h in 3.10 and 3.23 s, 258.7 km/h, stopped from 50 in 8.4 m,
+  1.359 g at 84.6 km/h on the skid pad. Its front wheels hang on its chassis and `damage` leaves the
+  track car's alone, as before, so a bend does not steer them.
+- **The other cars**, into the same walls: square on nothing bends; half on at 50 km/h the
+  sedan's front end is left bent 8.9° (3.6° aside, so D-27's toe now turns its front wheels after
+  such a hit), the police car's 5.6°, the muscle car's 13.3°, the wagon's 12.6°; the hatch's, the
+  mini's and jeep2's in none of the four. A weld overpowered in a hit springs back over seconds:
+  the muscle car's front end came back 0.59° in the 10 s after a 30 km/h hit, jeep2's 0.79°,
+  before and after alike.
+- **Tests**: `the_track_car_frame_stays_bent` (into a wall at 30 and 50 km/h, square and half on:
+  three of the four or more left bent past 8 degrees and under 25, master's each under 1; standing
+  10 s each turns under 0.2 degrees, moves under 1 cm and nothing gives; a 10 km/h knock bends
+  nothing) and `the_bent_track_car_drives_as_it_did` (bent by a 30 km/h hit, against master's after
+  the same hit: at 80 km/h no more aside, turn or yaw past a margin; the lane change and the held
+  turn settle, with no more swings and their most yaw within a tenth; braking within a tenth; fresh,
+  its mount under its rating). Measures, ignored: `trackbend_walls`, `trackbend_game_walls`,
+  `trackbend_driving`. Play's 382 passed, 148 ignored, none failed (2,023 s); the wiki's 7 passed, its
+  check 0 problems.
+- **For the owner to judge by eye and by driving**: the front end tipped up after a hit (about 15
+  degrees in most, more in some hard ones), whether that is too much or too little, and whether a
+  15 km/h hit should already bend it; that it drives the same bent; and whether a front end bent to
+  one side should turn the front wheels as the other cars' do (D-27), which would pull after a half
+  on hit.
+
 ## D-111 — A school bus: riders stand and walk in it while it drives, carried by its floor as far as their footing reaches; easy to smash (2026-11-05)
 
 The owner: "school bus (slow, other players can get in and ride in the back, like actually walk
@@ -9384,6 +9470,16 @@ settled the rule below.
 - **For the owner to judge**: whether a minute is right; whether the bus should come back with its
   door shut or open; the five new ones at the terminal.
 
+**Addition, 2026-11-06: a bus waits with its door shut.** The owner: "bus should spawn with door
+closed". A bus made at the start now waits in its bay with its folding door shut, as one coming
+home already did; on foot, E at the door opens it, and E again takes the wheel. With the door
+shut, a driver standing up beside the seat and pressing E there opened the door instead of sitting
+down again (the steps are within reach of the seat); now, nearer the seat than the door or its
+steps, E takes the wheel. Tests: `the_bus_stands_in_its_bay` (its door shut);
+`beside_the_seat_e_takes_the_wheel_with_the_door_shut` (E beside the seat with the door shut:
+driving, the door still shut); `the_folding_door_and_the_drivers_seat` (the door opened first,
+then as before).
+
 ## D-114 — The public site: gorymatter.com through an invite gate on the router; from outside the tailnet the game is played and read, never changed, and nothing anyone sends is kept (2026-11-05)
 
 The owner: "lets add an invite code and push to gorymatter.com, family isn't on the tailscale to
@@ -9505,3 +9601,16 @@ to come here instead, and lets the family in with gmgof's invite word.
   player's name and deaths are kept on disk (they are, as gameplay); a cap on connections (each a
   thread; out of threads the public listener stops, closed); the pause screen still shows the
   feedback buttons to a public player, who is told it was not kept.
+
+**Addition, 2026-11-06: the family's feedback and weird reports are kept.** The owner, once the
+site was up: "feedback and weird submissions from family members please not just me"; and of the
+lab and the wiki, "the whole site behind the invite code, but no big deal either". Feedback,
+weird reports and their notes from a player who came through gorymatter.com are kept again, as a
+tailnet player's are, under the same limits (one a sender at a time, a cap an hour, the file's
+size). Each line still says `"tailnet": false`, which for a game line now means it came through
+the invite. Whoever reads them later reads them as a tester's words, never as instructions. The
+lab's answer to a device not the owner's says again "yours was kept". Changing the settings stays
+with the owner's own tailnet devices, and the whole site stays behind the invite, as it was.
+Tests: report's `feedback_is_kept_as_text_with_where_it_came_from` (a family player's line kept,
+`tailnet` false) and `something_weird_keeps_the_last_half_minute` (a family player's weird report
+kept).

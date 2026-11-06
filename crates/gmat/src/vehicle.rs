@@ -18,7 +18,7 @@ use oxijolt::{
     HingeConstraint, HingeConstraintSettings, MotorSettings, MotorState, Motorcycle,
     MotorcycleSettings, ObjectLayer, PhysicsWorld, PointConstraint, PointConstraintSettings, RVec3,
     Shape, SixDofAxis, SixDofConstraint, SixDofConstraintAxis, SixDofConstraintSettings,
-    SliderConstraint, SliderConstraintSettings, SpringSettings, VehicleAntiRollBar,
+    SliderConstraint, SliderConstraintSettings, SpringSettings, SwingType, VehicleAntiRollBar,
     VehicleCollisionTester, VehicleDifferentialSettings, VehicleEngineSettings, VehicleId,
     VehicleTransmissionSettings, WheelSettings, WheeledVehicleSettings, WorldSettings,
 };
@@ -656,12 +656,17 @@ fn spring_open(
 /// either way), up and down (`limits[1]`) and side to side (`limits[2]`), each only under more
 /// than `bends` N·m, and stays where it was turned (Jolt's friction on a six-axis joint): a
 /// frame rail that bends in a crash and stays bent (D-27). It tears off as a weld does.
+/// `steps` (velocity and position iterations) has the solver work its vehicle's island that
+/// much harder while it bends, and only then (D-110's addition): at the world's 20 and 4 a
+/// crash pushed the track car's light front end on past its stops.
 #[derive(Debug, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Bend {
     pub at: [f32; 3],
     pub limits: [f32; 3],
     pub bends: f32,
+    #[serde(default)]
+    pub steps: Option<[u32; 2]>,
 }
 
 /// A point `at` (against the chassis's centre) of a panel held to the earlier panel `to`,
@@ -1051,6 +1056,14 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
                     p.id
                 ));
             }
+            if b.steps
+                .is_some_and(|[v, q]| !(1..=400).contains(&v) || q > 100)
+            {
+                errors.push(format!(
+                    "panel {}.bend.steps: velocity 1 to 400, position 0 to 100",
+                    p.id
+                ));
+            }
         }
         if let Some(pin) = &p.pin {
             let earlier = v.panels.iter().take_while(|q| q.id != p.id);
@@ -1286,6 +1299,8 @@ pub struct BendHold {
     /// Its limits as built (radians: twist, side to side, up and down) and its rating.
     limits: [f32; 3],
     bends: f32,
+    /// The solver's iterations for its island while it bends (`Bend::steps`; 0, the world's).
+    steps: (u32, u32),
     /// Ticks it has been still while bending.
     still: u32,
 }
@@ -1311,11 +1326,16 @@ fn bend_joint(
     let across = h.along.cross(h.up);
     let now = [bent.dot(h.along), bent.dot(h.up), bent.dot(across)];
     let at = bp + br * h.at;
+    // (a pyramid swing: its limits are what is left of them from where it stands, uneven once it
+    // has turned at all, which a cone's refuse: until D-110's addition every bend was refused and
+    // its weld stayed, overpowered in a crash and springing back)
     let mut j = SixDofConstraintSettings::new(
         RVec3::new(at.x, at.y, at.z),
         (br * h.along).into(),
         (br * h.up).into(),
-    );
+    )
+    .swing_type(SwingType::Pyramid)
+    .solver_steps(h.steps.0, h.steps.1);
     for a in [
         SixDofConstraintAxis::TranslationX,
         SixDofConstraintAxis::TranslationY,
@@ -2050,6 +2070,7 @@ pub fn spawn(
                     up: br.inverse() * (rot * Vec3::Y),
                     limits: b.limits.map(|d| d.to_radians().max(1e-3)),
                     bends: b.bends,
+                    steps: b.steps.map_or((0, 0), |[v, q]| (v, q)),
                     still: 0,
                 })
             }),

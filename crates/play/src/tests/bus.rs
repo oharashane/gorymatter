@@ -621,7 +621,7 @@ fn bus_crashes() {
     }
 }
 
-/// The lot's bus after 2 s: in its bay, level, whole, its door open.
+/// The lot's bus after 2 s: in its bay, level, whole, its door shut.
 #[test]
 fn the_bus_stands_in_its_bay() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
@@ -660,7 +660,8 @@ fn the_bus_stands_in_its_bay() {
     );
     assert!(off < 0.1 && turned < 1.0, "{off} m, {turned}°");
     assert!(pitch.abs() < 1.5 && roll.abs() < 1.0, "{pitch}° {roll}°");
-    assert!(loose.is_empty() && g.vehs[slot].doors_open);
+    // (its door shut, as it comes home: the owner, "bus should spawn with door closed")
+    assert!(loose.is_empty() && !g.vehs[slot].doors_open);
 }
 
 /// Riders standing in the aisle ride with it: pulling away to 40 km/h, 10 s straight and 10 s
@@ -785,6 +786,23 @@ fn a_rider_walks_the_aisle_while_it_moves() {
     assert!(back < 4.0 && front < 8.0, "{back} {front}");
 }
 
+/// The door shut (as a bus waits since D-113's addition: "bus should spawn with door closed"),
+/// the driver stood up beside the seat and E there takes the wheel again, not the door.
+#[test]
+fn beside_the_seat_e_takes_the_wheel_with_the_door_shut() {
+    let (mut g, slot) = in_the_bus();
+    g.out_by_door(0);
+    assert!(g.players[0].mode == Mode::Walk && !g.vehs[slot].doors_open);
+    g.players[0].input.act += 1;
+    g.step();
+    println!(
+        "SEAT: E beside the seat, door shut: driving {}, door open {}",
+        matches!(g.players[0].mode, Mode::Drive { .. }),
+        g.vehs[slot].doors_open
+    );
+    assert!(matches!(g.players[0].mode, Mode::Drive { .. }) && !g.vehs[slot].doors_open);
+}
+
 /// "School bus should use E for the door, always E for all doors" (D-111): the driver, E with the
 /// engine off looking left, stands up in the bus; E beside the seat, back at the wheel; E looking
 /// right shuts the door, the engine running, and a rider walking out is kept in; E looking right
@@ -792,6 +810,12 @@ fn a_rider_walks_the_aisle_while_it_moves() {
 #[test]
 fn the_folding_door_and_the_drivers_seat() {
     let (mut g, slot) = in_the_bus();
+    // (a bus waits with its door shut, D-113's addition: opened first, as this walk began)
+    assert!(!g.vehs[slot].doors_open);
+    g.bus_doors(slot, true);
+    for _ in 0..90 {
+        g.step();
+    }
     let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
     let floor_y = p.y + 0.18;
     // out, standing up beside the seat

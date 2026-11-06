@@ -15,7 +15,8 @@ debug = 1
 
 # oxijolt with additions (`VehicleMut::set_gear`, manual gears, D-22; a hinge's own solver
 # iterations, `HingeConstraintSettings::solver_steps`, for the spider's light legs, D-48; a
-# body's friction read back, `BodyRef::friction`, for the beam cars' wheels on mud, D-54); see
-# vendor/oxijolt.
+# body's friction read back, `BodyRef::friction`, for the beam cars' wheels on mud, D-54; a
+# six-axis joint's own solver iterations, `SixDofConstraintSettings::solver_steps`, for the
+# track car's frame while it bends, D-110's addition); see vendor/oxijolt.
 [patch.crates-io]
 oxijolt = { path = "vendor/oxijolt" }
