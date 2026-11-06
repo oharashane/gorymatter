@@ -135,6 +135,8 @@ pub(crate) enum K {
     HearWalls,
     // (D-111: standing on what moves)
     Footing,
+    // (D-108: who steps up)
+    Climbers,
     // (D-110's 2026-11-06 addition: tyres that share their grip)
     SharedGrip,
     // (D-119: the e-bike's battery)
@@ -382,6 +384,9 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "With the town's walls or buildings between, a sound is heard only this share as far.", "D-105", Now),
     row(K::Footing, "footing", "Players", "a moving floor's pull on your feet, at most", "m/s²", Num, (riding::FOOTING, 0.5, 20.0, 0.5),
         "Standing in the bus (or on any vehicle) you ride with it; braking or turning harder than this throws you forward or to the side, and the ground takes what a jump off it gave you as fast.", "D-111", Now),
+    row(K::Climbers, "climbers", "Horde", "who steps up onto what is too high to walk", "", Int, (2.0, 0.0, 2.0, 1.0),
+        "2: every zombie; 1: only the smart ones; 0: none. A zombie walking at a sharp step 0.25 to 0.6 m high hands its body to its step-up 1.1 to 1.7 m before it; a smart one also plans its way over such steps and comes at them square. Under 0.25 m the walk takes it, as the kerb.",
+        "D-108", Now),
     // (D-110's addition)
     row(K::SharedGrip, "shared_grip", "Vehicles", "tyres that share their grip", "", Int, (1.0, 0.0, 2.0, 1.0),
         "A tyre that shares its grip between driving or braking and turning holds less sideways while it spins or locks, so power or a locked brake can bring the tail round. 0: no car's. 1: the muscle car's alone, as its file says (and the beam jeeps', whose own tyres always have). 2: every car's but the bus's and the motorbike's, each on a tyre of its kind. For cars made after it: respawn the lot's below or bring a fresh one at its spot; the town's parked cars after a restart.",

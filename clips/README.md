@@ -69,6 +69,26 @@ short ledge), `83_01` (large sidestep to the right), `91_59` (360 small stumble)
 (stumble walk), the rest of `111_06`..`08`, `139_16`..`18` and `140_01`..`09` (get up from
 the floor, face down, on the side, on the back).
 
+## Stepping up (D-108)
+
+`stepup-88_02.gmcl` is CMU 88_02 ("backflips, jump onto platform, handstands, vertical
+pushups") from 23.3 to 25.5 s (frames 2796 to 3060): from a stand, three quick steps, the right
+foot up onto a platform, a push, the left up beside it, standing on top. Its top is 0.63 m
+where the feet stand on it. Retarget with `--nowarm` (`warm 0` in the header: tracked at full
+amplitude from its first frame, for the step itself is under a second in) and `--add
+rfoot=-180,-180`: this capture's right foot reads rx −181, rz 182 standing, its sole turned up
+about its own length (the foot's ends lie where they should; the rotation is the markers'),
+and retargeted as it is the foot sat at ±180°. `stepup-88_02-warm.gmcl` is the same frames
+scaled in over the first second as every other clip is, the comparison.
+
+The other trials surveyed for a single step of 0.4 to 0.6 m (the lower foot's height through
+each, from the capture's own skeleton) had none: 83_03 ("large step to a short ledge") and
+83_25 and 83_26 rise 0.15 to 0.16 m; 83_27 climbs stairs to 0.37 m; 13_35 and 14_21 ("climb 3
+steps") go up by about 0.21 m a step to 0.65 m; 15_02, 40_06, 40_07, 41_07 (a stepstool) and
+143_17 go up a tier of about 0.2 m and then one of about 0.4 m, never straight to the top.
+88_02's subject is an acrobat and comes at it quickly (1.11 m of the pelvis in the 0.7 s
+before the foot lands on top).
+
 ## Clips from the models' own animations
 
 `train/anim.py` retargets an animation that came with a model the same way, from the

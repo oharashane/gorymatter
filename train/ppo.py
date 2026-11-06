@@ -390,6 +390,9 @@ def main():
         export_gmpl(agent, obs_rms, args.repeat, args.mode, latest, args.share, args.motion, args.body)
         if args.snapshot_every and it % args.snapshot_every == 0:
             export_gmpl(agent, obs_rms, args.repeat, args.mode, os.path.join(run_dir, f"it{it:06d}.gmpl"), args.share, args.motion, args.body)
+        # (written aside and moved into place: a run stopped mid-write by a deadline, D-98,
+        # leaves the last whole checkpoint for the next round to resume from)
+        ck_path = os.path.join(run_dir, "checkpoint.pt")
         torch.save(
             {
                 "agent": agent.state_dict(), "opt": opt.state_dict(),
@@ -397,8 +400,9 @@ def main():
                 "ret_mean": ret_rms.mean, "ret_var": ret_rms.var, "ret_count": ret_rms.count,
                 "iter": it, "samples": samples, "args": vars(args),
             },
-            os.path.join(run_dir, "checkpoint.pt"),
+            ck_path + ".tmp",
         )
+        os.replace(ck_path + ".tmp", ck_path)
         survived = ""
         if args.task in NOT_HUMAN and finished_ret:
             recent_ret.append(float(np.mean(finished_ret)))
