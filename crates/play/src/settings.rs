@@ -115,6 +115,7 @@ pub(crate) enum K {
     // (D-95: the gravity wand's grab on what lives)
     ShockAfter,
     ShockKills,
+    ShockKillsSpider,
     // (D-96: stalls)
     StallRevs,
     StallCrash,
@@ -135,7 +136,7 @@ pub(crate) enum K {
     // (D-111: standing on what moves)
     Footing,
 }
-pub(crate) const COUNT: usize = 70;
+pub(crate) const COUNT: usize = 71;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -334,8 +335,11 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::ShockAfter, "shock_after", "Hands and the wand", "grabbed before the current", "s", Num, (crate::shock::BEFORE, 0.0, 10.0, 0.1),
         "The gravity wand's grab on a creature or a player holds it as any thing this long (carried, flung with a right click) before its current starts.",
         "D-95", Now),
-    row(K::ShockKills, "shock_kills", "Hands and the wand", "the current kills after", "s", Num, (crate::shock::KILLS, 0.5, 20.0, 0.5),
-        "Once the grab's current starts, what it holds dies this long after; let go sooner, it lives.",
+    row(K::ShockKills, "shock_kills", "Hands and the wand", "the current kills after", "s", Num, (crate::shock::KILLS, 0.5, 40.0, 0.5),
+        "Once the grab's current starts, a zombie or a player it holds dies this long after; let go sooner, it lives.",
+        "D-95", Now),
+    row(K::ShockKillsSpider, "shock_kills_spider", "Hands and the wand", "the current kills the spider after", "s", Num, (crate::shock::KILLS_SPIDER, 0.5, 60.0, 0.5),
+        "Once the grab's current starts, the spider it holds dies this long after, holding you there the while; let go sooner, it lives.",
         "D-95", Now),
     // (D-96)
     row(K::StallRevs, "stall_revs", "Vehicles", "an engine stalls under", "× idle", Num, (ignition::STALL_REVS, 0.1, 1.0, 0.05),

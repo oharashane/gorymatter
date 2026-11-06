@@ -6723,6 +6723,16 @@ pitched, a bit on the annoying side".
   1.5 kHz 0.002 → under 0.001.
 - **Tests**: new, `the_current_shocks_only_what_is_joined`. Play's tests on master 1f38bbc and
   these: 305 passed, 82 ignored, none failed; the wiki's 6.
+- **Slower, fairer electrocution** (2026-11-05). The owner: "for the electrocution, i think it
+  should take 2 seconds to start, and take 10 seconds to kill a zombie and 20 seconds to kill a
+  spider (which makes you vulnerable), that makes it more fair". `shock_after` now defaults to 2 s
+  (was 1.5), `shock_kills` to 10 s (was 5; a zombie or a player), and a new setting,
+  `shock_kills_spider`, 20 s for the spider, which the grab holds where it stands the while.
+  Measured (play's `the_grab_holds_a_zombie_then_electrocutes_it` and
+  `the_grab_holds_then_electrocutes_a_player_and_the_spider`, their holds now read from the
+  settings): the current began 2.00 s after the grab took; the zombie died 10.00 s into it, the
+  player 10.00 s; the spider 22.00 s after the grab took; let go 2.2 s into the current, the zombie
+  lived. Play's wand, spider, shock and settings tests pass.
 
 ## D-96 — Engines on and off: E at the door gets you in, E inside starts and stops it, Q out leaves it running; it stalls lugged in third, pulling away too high, in a hard crash and on its side (2026-11-04)
 
