@@ -8974,3 +8974,64 @@ gears?" The tipping stays as it is: a rig on its side stays there.
   (D-111) merged; gmat's 39 passed; the wiki's 7 passed, its check 0 problems.
 - **For the owner to judge by driving it**: eighteen gears by the paddles; pressing twice to skip;
   pulling away in third or fourth loaded and higher alone; the revs at a cruise.
+
+## D-113 — The auto shop builds the tuk tuk, the muscle car, the hatchback, the wagon and the mini; the track car, the 18-wheeler and the school bus come home a minute after they are taken (2026-11-05)
+
+The owner: "the garage needs to be able to create the tuktuk, challenger, honda, station wagon,
+but not the track car or the 18 wheeler, but those should perhaps respawn in their place after a
+minute if they are taken"; then "garage should build the mini, but not the bus, the bus shoudl
+respawn like the 18wheeler and track car". Asked what happens when the second one is taken, he
+settled the rule below.
+
+- **The auto shop's terminal** (D-36) builds five more, on its pad facing out of the door as the
+  others: the tuk tuk, the muscle car (the "challenger", in its orange), the hatchback (the
+  "honda"), the station wagon and the mini. Not the track car, the 18-wheeler or its trailer, nor
+  the bus. As before there is no price, and building a seventh takes away the oldest it built
+  that nobody is in (`BUILT_MOST`). Each ordered at the terminal stood on the pad 0.00 m from its
+  middle, upright, its engine off.
+- **Home again** (`comeback`). The track car's home is the floor of its lock-up garage (D-110), the
+  18-wheeler's its place in the freight yard with its trailer hitched (D-112), the bus's its bay
+  in the car lot (D-111). When the one at home has been more than 5 m from its place along the
+  ground, or wrecked, for 60 s, a fresh one is made there: parked, off, in first, its hand brake
+  on; the rig's trailer hitched; the bus's doors shut (a bus made at the start waits with its door
+  open, D-111). Looked at every half second, so it comes 60.0 to 60.5 s after it was first seen
+  away. Nothing is made at the start: the town is made as it was (`the_town_is_as_it_was`,
+  `zombies_keep_out_of_the_hospital` and the stuck test pass).
+- **Not into anything.** Where the fresh one would stand must be clear of everything that moves (a
+  car, a zombie, a crate) and of players on foot; while it is not, it waits.
+- **At most two of each** in the world, the one taken and the one at home. When the fresh one is
+  due and there are already two, the oldest one with nobody in it or on it (driving, riding, a
+  passenger on the tuk tuk's bench, a rider standing in the bus) is taken away as the fresh one
+  appears; but only with no player within 30 m of it, so it never vanishes before anyone's eyes,
+  and until it can be, no fresh one appears (looked at again every half second). With someone in
+  both, nothing is taken away and nothing new appears until one is left empty. A wreck of theirs
+  goes by the same rule when its fresh one is due, so a wreck at home does not hold its place for
+  good.
+- **Erased** (D-95): the one at home comes back home as every erased vehicle does (after 30 s,
+  the rig whole: `rig_back` now takes the rig at home, not the first it finds), and no fresh one
+  is made meanwhile; a taken one erased does not come back, as a fresh one stands at home.
+- **The garage's square is gone**: E in its back corner brought a fresh track car (D-110); the
+  owner, "not the track car". E at its door still opens and shuts it. The car lot's bays keep
+  their squares, the bus's among them.
+- **Measured** (play's `tests/comeback.rs`):
+  - the track car driven out of its garage 10.4 m, past 5 m at 1.15 s: a fresh one 60.35 s after
+    that, 0.00 m from its place, parked, two in the world;
+  - the 18-wheeler taken: a fresh rig 60.50 s later, 0.00 m from its place, parked and hitched,
+    two tractors and two trailers;
+  - the bus taken: a fresh one 60.50 s later, 0.00 m from its bay at (-27.3, 21.0), parked, its
+    doors shut, the bay's own;
+  - taken three times running, nobody near: a fresh one 60.50 s after each, the older taken one
+    gone each time, two standing; the rig twice, the same;
+  - a player 8 m from the older taken one: 70 s on, no fresh one, both standing; the player 200 m
+    off, a fresh one 0.50 s later, the older gone;
+  - both driven: 70 s on, no third; the older left empty and nobody near, a fresh one 0.47 s
+    later, the other still driven;
+  - a crate where the fresh one would go: none in 70 s (it waited 10.0 s once due); the crate
+    taken away, a fresh one 0.50 s later.
+- **Tests** that assert: play's `tests/comeback.rs` (`the_shop_builds_the_five`,
+  `the_track_car_comes_home_a_minute_after`, `the_rig_comes_home_a_minute_after`,
+  `the_bus_comes_home_a_minute_after`, `the_second_taken_the_first_goes`,
+  `the_first_stays_while_someone_is_near`, `both_driven_no_third`, `a_blocked_home_waits`), and
+  `the_track_car_hides_in_a_garage`, E where its square was bringing none.
+- **For the owner to judge**: whether a minute is right; whether the bus should come back with its
+  door shut or open; the five new ones at the terminal.

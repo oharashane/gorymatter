@@ -14,9 +14,9 @@
 //!   street, its door facing the street, farthest from where players start. Its door is a steel
 //!   panel hung by its top edge, swung out and up by a torque-limited motor: E within
 //!   `DOOR_REACH` of the doorway opens or shuts it, and a car inside pushes it open as well (the
-//!   motor gives at `DOOR_TORQUE`). Rammed hard enough it tears off its hinge (`DOOR_TEARS`). E at
-//!   the square painted in the garage's back corner brings a fresh track car, as a bay's spot
-//!   does.
+//!   motor gives at `DOOR_TORQUE`). Rammed hard enough it tears off its hinge (`DOOR_TEARS`). Taken,
+//!   a fresh track car is made in it a minute later (D-113, `comeback`; the square painted in its
+//!   back corner where E brought one, D-110, is gone: the owner, "not the track car").
 
 use super::*;
 use crate::lot::LotCar;
@@ -98,10 +98,10 @@ impl Garage {
     pub(crate) fn handle(&self) -> Vec3 {
         self.door_at + Vec3::Y * 1.0
     }
-    /// For the page (the welcome): the handle and the bay's spot.
+    /// For the page (the welcome): the handle.
     pub(crate) fn json(&self) -> Value {
         let h = self.handle();
-        json!({"door": [h.x, h.y, h.z], "spot": self.bay.spot, "name": self.bay.name})
+        json!({"door": [h.x, h.y, h.z], "name": self.bay.name})
     }
 }
 
@@ -341,7 +341,7 @@ impl Game {
                 .friction(0.8)
                 .collision_group(group.clone()),
         )?;
-        let mut vis: Vec<Vis> = ps
+        let vis: Vec<Vis> = ps
             .iter()
             .map(|p| Vis {
                 kind: "box",
@@ -351,14 +351,6 @@ impl Game {
                 colour: json!({"s": p.slot}),
             })
             .collect();
-        // the square painted in its back corner, where E brings a fresh track car
-        vis.push(Vis {
-            kind: "box",
-            dims: [0.45, 0.004, 0.45],
-            at: spot_local(),
-            rot: Quat::IDENTITY,
-            colour: json!({"s": "hazard"}),
-        });
         let id = self.add_obj(Some(walls), None, vis);
         self.objs[id].mat = "wood";
         // the door, hung by its top edge across the doorway's outer face
@@ -412,6 +404,13 @@ impl Game {
             spot: [spot.x, o.y + 0.03, spot.z],
         };
         let slot = self.lot_vehicle(&bay, self.vehs.len())?;
+        // (its home, D-113: a fresh one a minute after it is taken)
+        self.watch_home(
+            crate::comeback::Kind::Track,
+            vec![slot],
+            Vec3::from(bay.at),
+            bay.heading,
+        );
         println!(
             "play: the garage at ({:.1}, {:.1}), its door facing ({:.0}, {:.0}); the track car in slot {slot}",
             door_at.x, door_at.z, out.x, out.z
@@ -429,24 +428,14 @@ impl Game {
         Ok(())
     }
 
-    /// E at the garage: at its spot a fresh track car, at its doorway the door opened or shut.
-    /// Whether `at` (the player's middle) was at either.
+    /// E at the garage's doorway: the door opened or shut. Whether `at` (the player's middle)
+    /// was at it. (No fresh track car on E since D-113: one comes home a minute after it is
+    /// taken.)
     pub(crate) fn at_garage(&mut self, k: usize, at: Vec3) -> bool {
         let Some(g) = self.garage.as_ref() else {
             return false;
         };
         let id = self.players[k].id;
-        if (Vec3::from(g.bay.spot) - at).with_y(0.0).length() < lot::SPOT_REACH {
-            match self.fresh_garage() {
-                Ok(name) => {
-                    println!("play: player {id} took a fresh {name} in the garage");
-                    self.tell(id, &format!("A fresh {name} in the garage."));
-                }
-                Err(why) if !why.is_empty() => self.tell(id, &why),
-                Err(_) => {}
-            }
-            return true;
-        }
         if g.hinge.is_none() || g.handle().distance(at) >= DOOR_REACH {
             return false;
         }
@@ -518,62 +507,6 @@ impl Game {
             );
             self.event("crash", at, json!({"v": 12.0}));
         }
-    }
-
-    /// A fresh track car in the garage's bay, the one there taken away wherever it is: its name,
-    /// or why not (someone is in it; something else stands in the bay).
-    pub(crate) fn fresh_garage(&mut self) -> Result<String, String> {
-        let Some(g) = self.garage.as_ref() else {
-            return Err(String::new());
-        };
-        let (bay, own) = (g.bay.clone(), g.car);
-        if let Some(s) = own {
-            if self
-                .players
-                .iter()
-                .any(|p| p.mode == Mode::Drive { veh: s })
-            {
-                return Err(format!(
-                    "Someone's in the {}: wait for them to get out.",
-                    bay.name
-                ));
-            }
-        }
-        let here = Vec3::from(bay.at);
-        let in_bay = |p: Vec3| (p - here).with_y(0.0).length() < 2.5;
-        let other = (0..self.vehs.len()).any(|s| {
-            own != Some(s)
-                && self.vehs[s].objs.iter().any(|&o| self.objs[o].alive)
-                && pose(&self.world, self.vehs[s].built.chassis).is_some_and(|(p, _)| in_bay(p))
-        }) || (0..self.beams.len()).any(|c| in_bay(self.beams[c].body.frame().0));
-        if other {
-            return Err("Something else is in the garage: move it out first.".into());
-        }
-        let slot = match own {
-            Some(s) => {
-                self.despawn_vehicle(s);
-                self.repairing.remove(&s);
-                s
-            }
-            None => self.vehs.len(),
-        };
-        match self.lot_vehicle(&bay, slot) {
-            Ok(s) => {
-                if let Some(g) = self.garage.as_mut() {
-                    g.car = Some(s);
-                }
-            }
-            Err(e) => {
-                eprintln!("play: a fresh track car: {e}");
-                return Err(String::new());
-            }
-        }
-        self.event(
-            "repaired",
-            here + Vec3::Y * 0.8,
-            json!({"veh": null, "garage": true}),
-        );
-        Ok(bay.name.to_string())
     }
 }
 
