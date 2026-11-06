@@ -135,8 +135,10 @@ pub(crate) enum K {
     HearWalls,
     // (D-111: standing on what moves)
     Footing,
+    // (D-108: who steps up)
+    Climbers,
 }
-pub(crate) const COUNT: usize = 71;
+pub(crate) const COUNT: usize = 72;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -378,6 +380,9 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "With the town's walls or buildings between, a sound is heard only this share as far.", "D-105", Now),
     row(K::Footing, "footing", "Players", "a moving floor's pull on your feet, at most", "m/s²", Num, (riding::FOOTING, 0.5, 20.0, 0.5),
         "Standing in the bus (or on any vehicle) you ride with it; braking or turning harder than this throws you forward or to the side, and the ground takes what a jump off it gave you as fast.", "D-111", Now),
+    row(K::Climbers, "climbers", "Horde", "who steps up onto what is too high to walk", "", Int, (2.0, 0.0, 2.0, 1.0),
+        "2: every zombie; 1: only the smart ones; 0: none. A zombie walking at a sharp step 0.25 to 0.6 m high hands its body to its step-up 1.1 to 1.7 m before it; a smart one also plans its way over such steps and comes at them square. Under 0.25 m the walk takes it, as the kerb.",
+        "D-108", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

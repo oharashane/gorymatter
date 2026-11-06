@@ -8507,6 +8507,147 @@ is the round made ready and its start proved; **nothing was trained**. It starts
   up, the next step is the brain's hand-over and the town's measure, and then his eye: the clip is
   an acrobat's brisk step, and the policy tracks its arms too.
 
+**Addition (2026-11-06): the hand-over in the game, and the town's measure.** The night's four runs
+ran. The owner, on who steps up: "dumb zombies should still be able to climb and step, but smart
+zombies will use that skill more intelligently / tripping is funny, and that will continue to
+happen anyway".
+
+- **What ships**: `stepup-warm-s05-ho`'s last snapshot (the clip scaled in over its first second,
+  correction share 0.5) as `policies/city-zombie/stepup-88_02.gmpl`, named by the city zombie's
+  brain file as its new `step` (and by the strong zombie's, whose walk is the city zombie's 104_02).
+  Its clip, `clips/stepup-88_02-warm.gmcl`, was already in the repo. The morning's lab measure
+  (`train/runs/climb2/measure-20261106-0933.txt`, 20 episodes at each of three distances, 60 a
+  cell): fresh, up on the step 56 to 60 at every height from 0.25 to 0.6 m, still up at 10 s 47 to
+  54; handed over from `walk-16_15-kerb` at 0.4 m 47 up and 41 still up, at 0.6 m 34 and 20; from
+  `walk-104_02-r100-kerb` at 0.4 m 58 and 53, at 0.6 m 42 and 33; the two walks as they ship, fresh,
+  none at 0.4 m and above.
+- **The hand-over, as designed** (`play::stepup`, `Brain::step_up`): a zombie walking looks along
+  its wish every 4 ticks, rays down the static layer from 1.9 m over the ground under it, every
+  0.1 m from 0.8 m out; the first rise over 0.1 m is a face (found to about a centimetre by
+  halving), and it is a step when the ground just before it is level, its top is level for 0.65 m
+  past it and stands 0.25 to 0.62 m up (a wall or a roof reads as high as the rays start), and the
+  face is there 0.3 m to either side. Seen 1.1 to 1.7 m ahead, with its heading within 60° of its
+  wish, its walk hands the body to the step-up: the clip from its start, the way it was walking its
+  wish, the step and the floor felt as ground as they were in training. A walk sways: in a trace
+  the 104_02 walker's heading was 59° off its wish at times, and held to 32° it did not hand over
+  in that run.
+  **It hands back** once both feet are up and it is upright and has stood a moment (0.5 s, the
+  get-up's own test, wished still as its training paid it once up), or the clip has ended. Handed
+  back the moment both feet were up, on D-89's steps of 0.3, 0.4 and 0.5 m (ten places, two walks,
+  60 approaches): took hold 29 times and fell 90; standing first, 33 and 87, so standing first ships.
+  A step-up under way is never cut short by a change of gait. Only the walk hands over (not the
+  idle, the run or a get-up), and only a whole body (not one that has lost a part). A step under
+  0.25 m stays the walk's. Nothing moves the body but the policies (D-03).
+- **Who**: every zombie, by the owner's word above; a world setting under Horde, `climbers` (2
+  every zombie, the default; 1 only the smart ones; 0 none). A dumb one climbs what it walks into,
+  at whatever angle it comes at it, and trips when the physics says so.
+- **The smart ones use it more intelligently** (`smart::CLIMB`, `Nav::climb`): while they step up,
+  their map takes a sharp step up from 0.25 to 0.5 m (level a cell before it and a cell past it,
+  not a slope), crossed square along the grid and costing 160 more (a way round up to 8 m longer
+  is taken instead); a step between 0.2 and 0.25 m stays shut to them, as nobody steps it up. A
+  sharp step down as deep is taken only at 300 more (as much as a remembered fall), so one that
+  climbed onto a place with no other way down is not held there. And from 3.5 m off it turns its
+  wish to the step's way up, square to the face, at its pace (3 rad/s), so it comes at it as the
+  training did. 0.5 m is where the measure below stops supporting it: at 0.6 m the two walks took
+  hold 3 and 2 times in ten, against 5 and 5 at 0.5 m.
+- **The town has nothing to step up onto.** Play's `stepup_places` reads the smart zombies' map of
+  the town for sharp rises (level a cell either side) of 0.25 to 0.65 m with edges of 1.5 m or more:
+  in the towns of seeds 1987, 7 and 2026, six or seven short edges each (three or four cells), none
+  a place to stand: in 1987's, a burnt-out car's flank and six edges beside rises of 0.7 to 1.25 m
+  that are none of the town's boxes or wrecks (by elimination the street ramps' sides); the other
+  towns' are of the same rises and lengths. The sidewalks are
+  0.15 m, the loading dock 1.2 m. So the step-up has nothing to climb in the town as it is: whether
+  the town gets places 0.25 to 0.5 m high (stoops, loading platforms, planters, a stage) is the
+  owner's design. For a scene, `PLAY_STEP=x,z,half_x,half_z,height` makes a concrete slab.
+- **Measured: D-89's sharp steps with the hand-over in** (play's `climb_measured` on the far floor,
+  the zombie dumb, 6 m before a step 8 m across that stays up, walking to you 5.5 m up on it, 40 s,
+  ten places across; `train/runs/climb2/town.sh`; "nobody" is the setting at 0, the game as master
+  has it, in the same run; got over, of 10 / took hold / falls / lay 15 s or more at a time):
+
+  | step | `walk-16_15-kerb`, every zombie | nobody | `walk-104_02-r100-kerb`, every zombie | nobody |
+  |---|---|---|---|---|
+  | 0.25 m | 9 / 5 / 15 / 3 | 4 / 4 / 16 / 6 | 7 / 5 / 14 / 4 | 1 / 0 / 18 / 10 |
+  | 0.3 m | 8 / 6 / 14 / 4 | 6 / 1 / 25 / 6 | 7 / 4 / 17 / 5 | 1 / 1 / 17 / 9 |
+  | 0.4 m | 9 / 7 / 13 / 2 | 1 / 1 / 18 / 9 | 7 / 6 / 12 / 4 | 2 / 0 / 18 / 9 |
+  | 0.5 m | 7 / 5 / 18 / 3 | 0 / 0 / 23 / 10 | 7 / 5 / 13 / 5 | 0 / 0 / 19 / 10 |
+  | 0.6 m | 7 / 3 / 19 / 6 | 0 / 0 / 27 / 6 | 5 / 2 / 26 / 5 | 1 / 1 / 24 / 8 |
+
+  Over the five heights, 16_15 got over 40 times against 11, took hold 26 against 6, fell 79 times
+  against 109 and lay 15 s or more in 18 runs against 37; 104_02 got over 33 against 5, took hold 22
+  against 2, fell 82 against 96, lay so in 23 against 46.
+
+  The step-ups, every zombie stepping up: 16_15 began 11, 13, 13, 12 and 14 step-ups at the five
+  heights, ended up on the step in 6, 9, 8, 7 and 5 and fell in 4, 4, 4, 5 and 9; 104_02 began 11,
+  13, 10, 12 and 11, ended up in 7, 7, 7, 7 and 6 and fell in 4, 6, 3, 4 and 6.
+  **Smart, every zombie stepping up** (`CLIMB_SMART=1`): 16_15 got over 10, 8, 8, 7 and 2 of 10,
+  took hold 8, 7, 6, 5 and 2, fell 13, 10, 16, 17 and 20 times; 104_02 got over 7, 7, 6, 8 and 2,
+  took hold 7, 4, 5, 5 and 0, fell 17, 14, 17, 20 and 27. At 0.6 m, over its map's 0.5 m, a smart
+  one went round an end in 5 and 6 of 10. Coming at the step straight as these do, a smart one
+  climbs about as a dumb one does (took hold 26 and 21 times at 0.25 to 0.5 m, the dumb ones 23 and
+  20): its sense is in the route and the square approach, not the step.
+  **The strong zombie** (its own body, the city zombie's step-up and 104_02 walk): every zombie
+  stepping up, it got over 5, 4, 5, 3 and 2 of 10 and took hold 1, 1, 3, 1 and 0 times; nobody, 6,
+  2, 1, 0 and 0, and 1, 0, 0, 0 and 0; in the fifty runs it fell 108 times with and 109 without, and
+  lay 15 s or more in 40 and 42. It falls at a step either way, gets up it more often with, and
+  keeps the step-up.
+  **Walking off a drop** (a platform 10 m deep, you on the floor past it; the walks, as nothing
+  steps down): at 0.25 m 16_15 fell 7 times in 10 crossings and 104_02 14; at 0.4 m 12 and 17; at
+  0.6 m 11 and 18. Hence a smart one is sent down a drop only when there is no other way.
+- **Measured: the open street** (D-87's `mix_measured` as D-98 measured its picks: 36 approaches,
+  the zombie 30 m up the street in six towns, 60 s; every zombie stepping up and nobody, in the same
+  run; D-87's rule is at most 1.52 falls a minute and down 32% of the time):
+
+  | walk | climbers | falls a minute | down | m nearer a minute | walking m/s | took hold | step-ups |
+  |---|---|---|---|---|---|---|---|
+  | `walk-16_15-kerb` | every zombie | 1.22 | 29% | 41.8 | 1.13 | 27 | 0 |
+  | `walk-16_15-kerb` | nobody | 1.22 | 29% | 41.8 | 1.13 | 27 | 0 |
+  | `walk-104_02-r100-kerb` | every zombie | 0.71 | 13% | 37.9 | 0.90 | 28 | 0 |
+  | `walk-104_02-r100-kerb` | nobody | 0.71 | 13% | 37.9 | 0.90 | 28 | 0 |
+
+  Nothing on the open street is a step, so not one hand-over: with and without are the same to the
+  last figure, both walks within D-87's bar and unchanged in speed: both pass. D-98's picks were stopped
+  by this measure (falling more, lying longer than their walks); the hand-over changes neither walk
+  where it walks.
+- **Measured: the cost** (play's `stepup_cost`, the thread's CPU, the world on it, `LAB_JOBS=single`;
+  this machine shared): the looking costs 17.7 µs a look at the step and 19.3 µs in the town,
+  0.013 and 0.046 ms a step. At the step (8 city zombies, the two walks in turn, 2.5 m apart, a sharp
+  0.4 m step 40 m across, 20 s), the whole step took 7.91 ms on average with every zombie stepping
+  up (9 step-ups) and 8.83 ms with nobody; in the town of seed 1987 keeping 24 zombies (19 at the
+  end, 60 s), 8.86 and 8.63 ms, with not one step-up. The build before standing first measured
+  8.52 and 8.78 at the step and 8.53 and 7.72 in the town: the whole step moves by up to 0.9 ms
+  either way from run to run, and the looking is a twentieth of a millisecond of it.
+- **Seen** (the game page filmed, headless Chromium on the GPU, a server of this branch on
+  127.0.0.1, `PLAY_STEP=-40,31,4,3,0.4` a slab across the horde's street, you on it, one city
+  zombie at the horde's fifth place; `demo/scenarios/specs/stepup-*.json`, filmed by hand within
+  this machine's rules since `record.sh` waits by spinning; the camera from the street west of the
+  slab, `record.js`'s new `watch` view): of the final build, two takes of the dumb
+  one: in one it stepped up and took hold of you 16.4 s into the film, in the other it did not
+  reach you in 45 s; four of the smart one, one reaching you (11.5 s), three not; one of the dumb
+  one with the setting at 0 (`demo/scenarios/no-climbers.json`), which fell at the face and lay
+  there. The first slab, nearer the start, had loose crates and a bench at its face and was moved
+  to a clear stretch up the street; those takes were not kept.
+  **How it reads**: quick and athletic. Within about half a second the zombie drives a knee up to
+  its hip, pitches its trunk forward and throws its arms back and up, the acrobat's step D-108
+  warned of, and is standing on the slab; it stands a moment and shambles on. From the street it
+  reads as a sudden hop up, not a zombie's clamber, and it is the same move every time. When it
+  goes wrong it goes over backwards or sideways at the face, or lands on top and topples there.
+- **Not yet**: a get-up from the foot of a step (a zombie that falls there, half against the face,
+  often cannot rise, and the stuck rule takes it; shoved over on top of a 0.4 m slab it got up in
+  7.9 to 22.6 s, as on the floor in 7.5 to 8.3 s, eight shoves each: the trouble is the face); a
+  step down; a step-up from the run; the town's own raised places.
+- **Tests**: play's suite 383 passed, 149 ignored, none failed (the first run was stopped from
+  outside, a SIGTERM, after 324 had passed; the 63 it had not reached then ran by name: 59 passed,
+  4 ignored). New in play's `tests/stepup.rs`, three that assert: a walking zombie steps up a 0.4 m
+  step its walk cannot (got up at 3 of 3 places, handed over at each; with nobody stepping up, it
+  neither hands over nor gets up), what is seen as a step (a sharp 0.4 m step at its height and
+  distance, and not a kerb, a wall, a bar 0.3 m deep or a ramp) and a climber's plan going up a
+  0.4 m step (and none with the map's 0.2 m); and the measures, ignored (`stepup_places`,
+  `stepup_cost`, `getup_on_a_slab`, `stepup_scene`). Gmat's 39 passed, 8 ignored; the wiki's 7
+  passed, its check 0 problems.
+- **For the owner to judge, by eye**: the films; whether the step reads as a zombie (it is an
+  acrobat's step, arms and all); whether every zombie should step up or only the smart ones (the
+  setting); whether the town should have places 0.25 to 0.5 m high for it.
+
 ## D-109 — Four new vehicles: a station wagon and a short old hatchback among the town's sedans, a light but solid mini, and a tuk tuk on three wheels (2026-11-05)
 
 The owner: "let's add some new cars in the meantime: ... variations on the sedan: station wagon,

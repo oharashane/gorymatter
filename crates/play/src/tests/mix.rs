@@ -91,6 +91,9 @@ struct Approach {
     walk_secs: f32,
     running: f32,
     run_secs: f32,
+    /// Its step-ups (D-108): begun, and ended up on a step, upright.
+    steps: u32,
+    stepped: u32,
 }
 
 /// Every zombie of the horde taken away, none to rise in their place, every spider told to
@@ -190,6 +193,10 @@ fn approach(e: &Entry, seed: u32, ahead: f32, aside: f32, secs: f32) -> Approach
     if e.smart {
         g.zombies[z].wits = crate::smart::Wits::smart();
     }
+    // (who steps up, D-108: `CLIMBERS`, the game's default when unset)
+    if let Some(&c) = list::<f32>("CLIMBERS", "").first() {
+        g.settings.set_for_test(settings::K::Climbers, c);
+    }
     if let Some(r) = &e.run {
         let kit = &g.kits[kind];
         let mut skills = kit.skills_walking(walk);
@@ -198,7 +205,8 @@ fn approach(e: &Entry, seed: u32, ahead: f32, aside: f32, secs: f32) -> Approach
         }
         g.zombies[z].brain = Some(
             brain::Brain::new(skills, kit.side, Gait::Idle, Vec3::Z)
-                .with_rates(e.var.walk_rate, e.var.run_rate),
+                .with_rates(e.var.walk_rate, e.var.run_rate)
+                .with_step(kit.step),
         );
     }
     let gap = |g: &Game| {
@@ -232,6 +240,7 @@ fn approach(e: &Entry, seed: u32, ahead: f32, aside: f32, secs: f32) -> Approach
         }
         a.falls = br.falls;
         a.ups = br.ups;
+        (a.steps, a.stepped) = (br.steps, br.stepped);
         a.up_at_end = br.now == brain::Now::Skill;
         // (held by this one: nothing else is left to)
         let head = State::read(&g.world, &g.zombies[z].body).pos[h::HEAD];
@@ -299,7 +308,7 @@ fn mix_measured() {
                     };
                     let a = approach(&entries[k], seed, ahead, aside, secs);
                     eprintln!(
-                        "MIXRUN: {} seed {seed} aside {aside}: took {:?}, {:.1} s, falls {}, ups {}, down {:.1} s, closed {:.1} m, walk {:.2} m/s ({:.1} s), run {:.2} m/s ({:.1} s), up at end {}",
+                        "MIXRUN: {} seed {seed} aside {aside}: took {:?}, {:.1} s, falls {}, ups {}, down {:.1} s, closed {:.1} m, walk {:.2} m/s ({:.1} s), run {:.2} m/s ({:.1} s), up at end {}, step-ups {} (up {})",
                         entries[k].text,
                         a.took.map(|t| (t * 10.0).round() / 10.0),
                         a.secs,
@@ -311,7 +320,9 @@ fn mix_measured() {
                         a.walk_secs,
                         a.running,
                         a.run_secs,
-                        a.up_at_end
+                        a.up_at_end,
+                        a.steps,
+                        a.stepped
                     );
                     out.lock().unwrap().push((k, a));
                 }
@@ -320,7 +331,7 @@ fn mix_measured() {
     });
     let out = out.into_inner().unwrap();
     eprintln!(
-        "MIX: entry | runs | took hold | s to take hold (mean) | falls | falls a minute | lay a fall (s) | down (% of the time) | m nearer a minute | walking m/s | running m/s (s a run)"
+        "MIX: entry | runs | took hold | s to take hold (mean) | falls | falls a minute | lay a fall (s) | down (% of the time) | m nearer a minute | walking m/s | running m/s (s a run) | step-ups (up)"
     );
     for (k, e) in entries.iter().enumerate() {
         let a: Vec<&Approach> = out.iter().filter(|o| o.0 == k).map(|o| &o.1).collect();
@@ -347,7 +358,7 @@ fn mix_measured() {
             .map(|a| a.run_secs)
             .collect();
         eprintln!(
-            "MIX: {} | {} | {} | {:.1} | {} | {:.2} | {:.1} | {:.0}% | {:.1} | {:.2} | {:.2} ({:.1} s)",
+            "MIX: {} | {} | {} | {:.1} | {} | {:.2} | {:.1} | {:.0}% | {:.1} | {:.2} | {:.2} ({:.1} s) | {} ({})",
             e.text,
             n,
             took.len(),
@@ -359,7 +370,9 @@ fn mix_measured() {
             closed / (secs / 60.0),
             mean(&walking),
             mean(&running),
-            mean(&run_secs)
+            mean(&run_secs),
+            a.iter().map(|a| a.steps).sum::<u32>(),
+            a.iter().map(|a| a.stepped).sum::<u32>()
         );
     }
 }

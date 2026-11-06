@@ -194,6 +194,9 @@ enum Across {
     Crates(f32),
     /// A parked sedan broadside.
     Sedan,
+    /// A drop this deep (D-108): the zombie starts on a platform 10 m deep whose far edge is the
+    /// line, the player on the floor past it.
+    Drop(f32),
 }
 
 impl Across {
@@ -206,6 +209,7 @@ impl Across {
             "block" => Across::Block(v),
             "crates" => Across::Crates(v),
             "sedan" => Across::Sedan,
+            "drop" => Across::Drop(v),
             _ => return None,
         })
     }
@@ -265,6 +269,22 @@ impl Across {
                 );
                 1.0 + e.z / 2.0
             }
+            Across::Drop(h) => {
+                block(
+                    g,
+                    AT + Vec3::new(0.0, h / 2.0, -5.0),
+                    Vec3::new(4.0, h / 2.0, 5.0),
+                );
+                0.0
+            }
+        }
+    }
+
+    /// How high the zombie starts (m): on the platform of a drop.
+    fn start_y(self) -> f32 {
+        match self {
+            Across::Drop(h) => h,
+            _ => 0.0,
         }
     }
 }
@@ -284,6 +304,23 @@ struct Crossing {
     /// The highest its pelvis rose over the floor, and how far what was across moved (m).
     high: f32,
     moved: f32,
+    /// Its step-ups (D-108): begun, ended up on the step upright, ended in a fall.
+    steps: u32,
+    stepped: u32,
+    step_falls: u32,
+    /// The longest it lay or was getting up at a time (s).
+    down_most: f32,
+}
+
+/// The world's `Climbers` setting from `CLIMBERS` (0 none, 1 the smart ones, 2 every zombie;
+/// unset: the game's default), and zombie `z` made smart with `CLIMB_SMART=1` (D-108).
+pub(crate) fn climb_knobs(g: &mut Game, z: usize) {
+    if let Some(&c) = list::<f32>("CLIMBERS", "").first() {
+        g.settings.set_for_test(settings::K::Climbers, c);
+    }
+    if std::env::var("CLIMB_SMART").is_ok_and(|v| v == "1") {
+        make_smart(g, z);
+    }
 }
 
 /// A zombie 6 m before `what` walking to the player 6 m past it, `secs` s.
@@ -315,8 +352,22 @@ fn cross(what: Across, walk: &str, aside: f32, secs: f32) -> Crossing {
     };
     let _ = bodies0;
     put(&mut g, you);
-    let z = zombie(&mut g, AT + Vec3::new(aside, 0.0, -6.0), 0.0, walk);
+    let start = AT + Vec3::new(aside, what.start_y(), -6.0);
+    // (`CLIMB_KIND`: a kind of the town's other than the city zombie, on its own walk, built as
+    // the game builds it; D-108's strong zombie)
+    let z = match std::env::var("CLIMB_KIND") {
+        Ok(k) if !k.is_empty() => {
+            let kind = g.kit_for(&repo_root(), &k).expect("the kind");
+            let var = g.variant_draw(kind, 0);
+            g.spawn_zombie_as(kind, 0, var, false, start, 0.0)
+                .expect("a zombie");
+            g.zombies.len() - 1
+        }
+        _ => zombie(&mut g, start, 0.0, walk),
+    };
+    climb_knobs(&mut g, z);
     let mut c = Crossing::default();
+    let mut down = 0.0f32;
     for t in 1..=(secs / DT) as u64 {
         g.step();
         if feet(&g).is_some_and(|p| p.distance(you) > 1.0) && g.players[0].mode == Mode::Walk {
@@ -327,6 +378,13 @@ fn cross(what: Across, walk: &str, aside: f32, secs: f32) -> Crossing {
             break;
         };
         c.falls = br.falls;
+        (c.steps, c.stepped, c.step_falls) = (br.steps, br.stepped, br.step_falls);
+        down = if br.now == brain::Now::Skill {
+            0.0
+        } else {
+            down + DT
+        };
+        c.down_most = c.down_most.max(down);
         let p = pelvis(&g, z);
         if (p.z - AT.z).abs() < far + 0.5 {
             c.high = c.high.max(p.y);
@@ -384,13 +442,23 @@ fn climb_measured() {
     let out = pool(&jobs, |(t, what, w, a)| {
         let c = cross(*what, w, *a, secs);
         eprintln!(
-            "CLIMBRUN: {t} {w} aside {a}: over {:?}, round {}, took hold {:?}, falls {}, died stuck {}, pelvis at most {:.2} m over it, what was across moved {:.2} m",
-            c.over, c.round, c.took, c.falls, c.stuck_died, c.high, c.moved
+            "CLIMBRUN: {t} {w} aside {a}: over {:?}, round {}, took hold {:?}, falls {}, died stuck {}, pelvis at most {:.2} m over it, what was across moved {:.2} m, step-ups {} (up {}, fell {}), down {:.1} s at most",
+            c.over,
+            c.round,
+            c.took,
+            c.falls,
+            c.stuck_died,
+            c.high,
+            c.moved,
+            c.steps,
+            c.stepped,
+            c.step_falls,
+            c.down_most
         );
         c
     });
     eprintln!(
-        "CLIMB: what | runs | over | round | took hold | s to get over (mean) | falls | died stuck"
+        "CLIMB: what | runs | over | round | took hold | s to get over (mean) | falls | died stuck | step-ups | up | fell stepping | down 15 s or more at a time"
     );
     for t in &things {
         let c: Vec<&Crossing> = jobs
@@ -401,7 +469,7 @@ fn climb_measured() {
             .collect();
         let over: Vec<f32> = c.iter().filter_map(|c| c.over).collect();
         eprintln!(
-            "CLIMB: {t} | {} | {} | {} | {} | {:.1} | {} | {}",
+            "CLIMB: {t} | {} | {} | {} | {} | {:.1} | {} | {} | {} | {} | {} | {}",
             c.len(),
             over.len(),
             c.iter().filter(|c| c.round).count(),
@@ -409,6 +477,10 @@ fn climb_measured() {
             over.iter().sum::<f32>() / over.len().max(1) as f32,
             c.iter().map(|c| c.falls).sum::<u32>(),
             c.iter().filter(|c| c.stuck_died).count(),
+            c.iter().map(|c| c.steps).sum::<u32>(),
+            c.iter().map(|c| c.stepped).sum::<u32>(),
+            c.iter().map(|c| c.step_falls).sum::<u32>(),
+            c.iter().filter(|c| c.down_most >= 15.0).count(),
         );
     }
 }

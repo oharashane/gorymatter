@@ -295,6 +295,15 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   Their work a tick is capped (`CELLS_A_TICK`, `EXPAND_MOST`); a plan waits for the tiles along
   its way. In play's `tests/smart.rs`, `SMART_TURN`, `SMART_LOOK`, `SMART_LEARN` and
   `SMART_PROBE` turn their knobs, and the cost is the thread's CPU time, not the wall's.
+- The step-up (D-108, `play::stepup`, a brain file's `step`): a zombie walking at a sharp step 0.25
+  to 0.6 m high hands its body to its step-up 1.1 to 1.7 m before it (`Brain::step_up`), and the
+  brain hands back to the walk once both feet are up and it is upright, or the clip has ended; a
+  step-up under way is never cut short by `ask`. Who steps up is the world's `climbers` (every
+  zombie by default); while the smart ones do, their map takes such steps up to `smart::CLIMB`
+  (`Nav::climb`), square along the grid. The town has no sharp place 0.25 to 0.6 m high to step up
+  onto (play's `stepup_places`); `PLAY_STEP=x,z,half_x,half_z,height` makes one for a scene. Play's
+  `climb_measured` takes `CLIMBERS`, `CLIMB_SMART=1`, `CLIMB_KIND` and `drop:H`; `mix_measured`
+  takes `CLIMBERS`; `train/runs/climb2/town.sh` runs them as D-108's addition did.
 - Zombies hear (D-105, `play::hear`): every event goes through `Game::event`, which hands it to
   `Game::sound`, so a new event that is a sound needs a row in `reach_of` (and a world setting if it
   is a new kind of sound). A shot in a test's scene draws every zombie with nobody within its aggro,

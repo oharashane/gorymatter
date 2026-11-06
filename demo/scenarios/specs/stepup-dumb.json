@@ -1,0 +1,27 @@
+{
+ "id": "stepup-dumb",
+ "order": 46,
+ "subject": "horde",
+ "title": "A dumb city zombie steps up onto a 0.4 m slab (D-108)",
+ "line": "Every zombie now hands its body from its walk to a learned step-up when a sharp step 0.25 to 0.6 m high is 1.1 to 1.7 m ahead (D-108): you stand on a 0.4 m slab across the horde's street; a dumb one on the 16_15 walk comes straight at you, at whatever angle that is, and climbs or trips. The step-up tracks an acrobat's quick step up onto a platform, arms and all.",
+ "env": {
+  "PLAY_STEP": "-40,31,4,3,0.4",
+  "PLAY_START": "-38.5,30",
+  "PLAY_SPIDERS": "0",
+  "PLAY_HORDE": "-,-,-,-,city-zombie:walk-16_15-kerb"
+ },
+ "stage": "zombie",
+ "view": "watch",
+ "stand": 100,
+ "begin": 40,
+ "max": 45,
+ "after": 4.0,
+ "reach": 1.0,
+ "label": "real time",
+ "poster_after": -3.0,
+ "eye": [
+  -46.5,
+  1.7,
+  36.0
+ ]
+}
