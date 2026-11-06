@@ -253,6 +253,15 @@ the windows stand on `bend` joints about the sill, so a car in its side folds th
 The bus's `[chassis] drag` (D-112's) is 0.035: Jolt's 0.05 goes with the mass and drag does
 not, and the bus weighs about 9.5 sedans and drags about 6.8, so 0.71 of it.
 
+A spring's `frequency` is Jolt's, set for the chassis's own mass as each wheel feels it, its turn
+included; a chassis that is a narrow frame under heavy panels gets springs far softer than its
+weight needs. The bus's sat on their stops at 1.3 and 1.6 Hz, rigid, and its kerbs threw it over
+(D-111's addition): at 2.2 and 2.6 it stands in the middle of its travel. Its anti-roll bars are
+off: Jolt hands a bar's push to the springs as a speed, so a bar acts far harder than its number,
+and the bus's 40,000 bucked it off the ground on stiffer springs, as the 18-wheeler's 30,000 pumped
+the rig (D-112). A file's springs are worth checking standing (play's `bus_weight` prints the
+bus's, each wheel's spring and whether it is on its stop).
+
 ## Bikes
 
 `kind = "bike"` makes Jolt's motorcycle with everything that would hold it up switched off:

@@ -1979,6 +1979,13 @@ mod in_game {
             reel: f32,
         ) -> Vec<Righting> {
             let (mut g, floor) = wand_world(&[]);
+            // (`RIGHTING_KN`, for a measure: the wand's strength, kN, the world's setting)
+            if let Some(kn) = std::env::var("RIGHTING_KN")
+                .ok()
+                .and_then(|v| v.parse().ok())
+            {
+                g.settings.set_for_test(crate::settings::K::BeamForce, kn);
+            }
             let slot = place(&mut g, model, floor + Vec3::new(0.0, 0.02, 30.0), 0.0);
             for _ in 0..30 {
                 g.step();
@@ -2320,6 +2327,32 @@ mod in_game {
                     r.1,
                     r.2,
                     r.3
+                );
+            }
+        }
+
+        /// The school bus and the 18-wheeler's tractor on their sides (D-111's addition; the
+        /// owner: "it's too heavy to flip back"), beside the dually: the rigid beam's gestures
+        /// that stand the trucks (D-79), and the grab by the top looking up (D-95).
+        #[test]
+        #[ignore = "a measure: RIGHTING=bus,semi,dually cargo test -p play --release righting_the_heavy_ones -- --ignored --nocapture"]
+        fn righting_the_heavy_ones() {
+            let models = std::env::var("RIGHTING").unwrap_or("bus,semi,dually".into());
+            for model in models.split(',') {
+                for (roof, rate, reel, how) in [
+                    (true, 0.4, 0.0, "from its roof's side looking up"),
+                    (true, 0.0, 6.0, "from its roof's side reeled out 6"),
+                    (false, 0.0, -6.0, "from its underside reeled in 6"),
+                    (false, 1.0, 0.0, "from its underside looking up"),
+                ] {
+                    // (a gesture that leaves you not standing, under it or thrown, says so)
+                    let r =
+                        std::panic::catch_unwind(|| right(model, 90.0, 1, 0.9, roof, rate, reel));
+                    eprintln!("RIGHTING the {model} on its side, the beam {how}: {r:?}");
+                }
+                let r = std::panic::catch_unwind(|| lift_side(model, 90.0, 0.4, 1));
+                eprintln!(
+                    "RIGHTING the {model} on its side, the grab by the top looking up: (up at the most tipped, the held point's rise, its middle's, its up 2 s after) {r:?}"
                 );
             }
         }

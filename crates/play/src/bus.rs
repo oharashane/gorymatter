@@ -224,6 +224,136 @@ impl Game {
         Some(p + r * Vec3::new(0.0, 0.2, z))
     }
 
+    /// For pictures (D-111's addition), `PLAY_BUS_TURN=<km/h>`: at `PLAY_BUS_DEMO_AT` s (20
+    /// unless set) the lot's bus is set down in the street west of the car lot, 110 m short of
+    /// the crossing north of it, facing north, running, and driven as play's `busroll_town`
+    /// drives it: up to that speed and held there (the gas or the brake by how far off it is, a
+    /// gear up past its shift-up revs and down under its shift-down revs, off the gas for the
+    /// tick), and from 11 m short of the crossing's middle the wheel at `PLAY_BUS_TURN_STEER` (1:
+    /// D, right) 3 s, then straight.
+    pub(crate) fn bus_turn_demo(&mut self) {
+        use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+        static TURNED: AtomicU64 = AtomicU64::new(0);
+        // (the wheel where this left it: a car nobody drives is driven first each tick as a
+        // driver pressing nothing, `engines_before`, which turns its wheel back toward straight)
+        static WHEEL: AtomicU32 = AtomicU32::new(0);
+        let num = |k: &str, or: f32| {
+            std::env::var(k)
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+                .unwrap_or(or)
+        };
+        let Some(kmh) = std::env::var("PLAY_BUS_TURN")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+        else {
+            return;
+        };
+        let at_tick = (num("PLAY_BUS_DEMO_AT", 20.0) / DT) as u64;
+        if self.tick < at_tick || self.city.streets.len() < 3 {
+            return;
+        }
+        let cross = self.city.streets[2];
+        if self.tick == at_tick {
+            let Some(slot) = self.vehs.iter().position(|v| v.model == "bus") else {
+                return;
+            };
+            let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path("bus"))) else {
+                return;
+            };
+            tune(&mut file);
+            let group = self.vehs[slot].group;
+            self.despawn_vehicle(slot);
+            let at = Vec3::new(self.city.streets[1], 0.0, cross - 110.0);
+            let at = at.with_y(self.floor_at(at.x, at.z, 3.0));
+            let Ok(slot) = self.spawn_vehicle("bus", file, group, at, 0.0, false, None) else {
+                return;
+            };
+            self.bus_doors(slot, false);
+            let v = &mut self.vehs[slot];
+            v.ign.parked = false;
+            v.ign.run = ignition::Run::On;
+            TURNED.store(0, Ordering::Relaxed);
+            WHEEL.store(0f32.to_bits(), Ordering::Relaxed);
+            println!("play: the bus turn demo: the bus to {kmh} km/h, a turn at the crossing");
+            return;
+        }
+        // (settled 2 s first, as the measure's)
+        if self.tick < at_tick + 120 {
+            return;
+        }
+        let Some(slot) = self.vehs.iter().position(|v| v.model == "bus") else {
+            return;
+        };
+        let Some((p, r)) = pose(&self.world, self.vehs[slot].built.chassis) else {
+            return;
+        };
+        let speed = self
+            .world
+            .body(self.vehs[slot].built.chassis)
+            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).dot(r * Vec3::Z));
+        if TURNED.load(Ordering::Relaxed) == 0 && p.z > cross - 11.0 {
+            TURNED.store(self.tick, Ordering::Relaxed);
+            println!(
+                "play: the bus turn demo: the wheel over at {:.1} km/h",
+                speed * 3.6
+            );
+        }
+        let turned = TURNED.load(Ordering::Relaxed);
+        if turned > 0 && (self.tick - turned) as f32 * DT > 12.0 {
+            return;
+        }
+        if turned > 0 && (self.tick - turned) % 30 == 0 {
+            let up = r * Vec3::Y;
+            println!(
+                "play: the bus turn demo: +{:.1} s, {:.1} km/h, its left {:.1}° up, tilted {:.1}°",
+                (self.tick - turned) as f32 * DT,
+                speed * 3.6,
+                (r * Vec3::X).y.clamp(-1.0, 1.0).asin().to_degrees(),
+                up.y.clamp(-1.0, 1.0).acos().to_degrees()
+            );
+        }
+        let steer = if turned > 0 && (self.tick - turned) as f32 * DT < 3.0 {
+            num("PLAY_BUS_TURN_STEER", 1.0)
+        } else {
+            0.0
+        };
+        // the gear by the road's revs, as a driver shifts (off the gas for the tick)
+        let road = self.turned_revs(seats::Car::Jolt(slot), self.vehs[slot].gear);
+        let v = &mut self.vehs[slot];
+        let top = v.file.gearbox.ratios.len() as i32;
+        let [up_at, down_at] = v.file.engine.shift;
+        let mut f = ((kmh / 3.6 - speed) * 2.0).clamp(-1.0, 1.0);
+        let gear = if v.gear < 1 {
+            1
+        } else if f > 0.0 && v.gear < top && road > up_at {
+            v.gear + 1
+        } else if v.gear > 1 && road < down_at {
+            v.gear - 1
+        } else {
+            v.gear
+        };
+        if gear != v.gear {
+            f = 0.0;
+            v.gear = gear;
+            v.want = gear;
+            if let Ride::Car(id) = v.built.vehicle
+                && let Ok(mut c) = self.world.vehicle_mut(id)
+            {
+                let _ = c.set_gear(gear, 1.0);
+            }
+        }
+        let input = Input {
+            f,
+            s: steer,
+            ..Input::default()
+        };
+        self.vehs[slot].steer = f32::from_bits(WHEEL.load(Ordering::Relaxed));
+        let (mut shifted, mut grind) = (None, false);
+        self.drive_with(None, slot, input, &mut shifted, &mut grind);
+        WHEEL.store(self.vehs[slot].steer.to_bits(), Ordering::Relaxed);
+    }
+
     /// For pictures, `PLAY_BUS_DEMO=<km/h>`: at `PLAY_BUS_DEMO_AT` s (20 unless set) a wall stands
     /// 25 m ahead of the lot's bus, which is brought up to that speed over a second, into it.
     pub(crate) fn bus_demo(&mut self) {

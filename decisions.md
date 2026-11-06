@@ -8927,6 +8927,138 @@ window; panels coming off and windows breaking at lower forces than a car's.
   worked; the gravity wand from inside takes hold of the bus itself at whatever of it it meets
   first.
 
+**Addition, 2026-11-06: the bus stands on its springs.** The owner: "oh for the bus, not sure if
+it's the soft body stuff but it tops over way too easily, can't drive it at all / and it's too
+heavy to flip back / so the bus is useless at the moment". Slow, heavy and smashable stay; tipping
+over in ordinary driving goes. Every number here is from master with D-110's bending frames merged
+(8dd0d36), before and after the change, but for the pictures.
+
+- **Why it rolled** (play's `tests/busroll.rs`: `bus_weight`, `busroll_trace`, `busroll_town`,
+  `busroll_kerbs`). Not weight up high: it weighed 11,290 kg with its centre of mass 0.517 m above
+  the road, the chassis's 7,600 kg at 0.249 m and the panels' 3,690 kg at 1.069 m. Its springs:
+  standing, its rear wheels sat on their stops (0.100 m, the shortest a spring goes), its door's
+  three steps reached 0.015 m into the road, and the springs carried 93.6 kN of its 110.8 kN, the
+  stops and the steps the rest. In a full-lock turn at 40 km/h it leaned 0.0°, every wheel at its
+  shortest. Rigid, it took a kerb as a blow to the frame. In the town, the corner north of the car
+  lot taken from the street west of it, as a keyboard driver takes it (the wheel held over 3 s,
+  then straight): with D at 30 km/h it ran up the far kerb, its inside wheels left the road (one
+  for 1.65 s) and it rolled; with A at 40 it rolled; with A at 30 and D at 40 its wheels left the
+  road (one for 1.62 s, and 1.75) and it came down from leaning 22.3° and 36.5°. On a floor of its
+  own, driven at a kerb as the town's (15 cm, its edge a slope) at 50 km/h at 15° and at 30° it
+  rolled, and slid sideways into one at 30 km/h it rolled. A sedan at 60 km/h into its side lifted
+  it and rolled it onto its side, as D-111 found a sedan sliding under its floor did. Jolt springs
+  each wheel for the chassis's own mass as that wheel feels it, its turn included, and the chassis
+  is a frame a metre across under 3.7 tonnes of panels, so springs of 1.3 Hz behind and 1.6 in
+  front were far too soft for it.
+- **Not the soft body.** With no bonnet sheet the bus went over at the same corner with D at 30
+  km/h just the same: its inside wheels all up at 0.28 g, rolled at 25.6 km/h (24.1 with the
+  sheet). No riders were aboard in any of these runs.
+- **Its anti-roll bars.** Jolt hands a bar's push to the springs as a speed, so a bar acts far
+  harder than its stiffness says. On springs of 2.0 and 2.4 Hz its bars (40,000; 60,000 as the game
+  sets bars) threw the bus standing, its frame's middle 3.10 m up within 1.7 s, and shed 23 of its
+  pieces; with no bars it stood still on the same springs, 0.24 m behind and 0.26 in front. Bars of
+  2,000 left it leaning 0.3° pulling 0.82 g, rigid in roll again. (These three before D-110's
+  frames were merged.)
+- **What changed** (`vehicles/bus.toml`): its springs 2.2 Hz behind and 2.6 in front, so standing
+  every wheel is on its spring (0.265 m behind and 0.277 in front, of 0.10 to 0.40), none on a
+  stop, the springs carrying 111.3 kN of its 110.8 kN, left as right; it stands 0.128 m higher (its
+  frame's middle 0.691 m up), its centre of mass 0.653 m up, its steps 0.094 m clear of the road.
+  Its anti-roll bars off. Its walls below the windows reach 0.45 m below the frame's middle, a
+  skirt over the blocks under its floor: on its springs the bus gives as it is hit, and with the
+  walls ending where they did a sedan at 40 km/h into its side folded them 3.9° and 3.1°, at 60
+  km/h 3.4° and 3.3°. Its weight is where it was, and its steering is every car's: the keys turn
+  the wheel over 0.4 s, half the lock at 25 m/s (D-22).
+- **Measured, before and after** (the bus as the game drives it; "up" is a wheel off the road a
+  tenth of a second or more):
+
+  | | before | after |
+  |---|---|---|
+  | D held 6 s on a floor at 20, 30, 40 km/h | 0.31, 0.63, 0.82 g; leaned 0.0° | 0.32, 0.64, 0.82 g; leaned 1.8°, 2.8°, 3.8° |
+  | D held 6 s asked 65 km/h (at 58.0 and 56.6 km/h) | 0.81 g, leaned 0.0° | 0.81 g, leaned 3.8° |
+  | a lane change at 50 km/h, D then A 0.25 s each / 0.5 s | 8.11 m across, 0.45 g / 12.15 m, 0.60 g | 8.02 m, 0.47 g / 11.99 m, 0.61 g; leaned 2.5° / 3.0° |
+  | the same at 65 km/h, a second each | 23.66 m, 0.81 g | 20.36 m, 0.80 g; leaned 3.7° |
+  | the corner north of the lot, D at 20, 30, 40 km/h | upright; rolled; up 1.75 s, leaned 36.5° | upright, leaning 1.8°, 3.5°, 3.7° |
+  | the same with A | a wheel up 0.25 s; up 1.62 s, leaned 22.3°; rolled | upright, leaning 1.6°, 3.4°, 3.3° |
+  | driven at a kerb at 50 km/h, at 15° / 30° | rolled / rolled | tilted 3.9° / 2.7° |
+  | slid sideways into a kerb at 10, 20, 30 km/h | tilted 0.8°, 0.8°; rolled | tilted 4.4°, 4.9°, 7.5° |
+  | a sedan into its side at 60 km/h | lifted, rolled onto its side, 28 pieces off | upright, 1.73 g; two walls folded 12.9° and 2.5° |
+
+  After, no wheel left the road in the turns, the lane changes or at the corner; driven at the kerb
+  at 15° one was off 0.27 s, slid into it at 30 km/h 0.22 s. On the floor no wheel lifted, before
+  or after: at the whole lock its tyres slide first, at 0.82 g.
+- **The turn's pull at which a wheel lifts and at which it rolls** (`busroll_threshold`: on the
+  floor, the wheel held at 0.3 or at the whole lock while the speed asked for rises a km/h a
+  second): the bus, before and after, lifted no wheel, its most 0.64 and 0.83 g before, 0.68 and
+  0.83 g after (leaning 2.9° and 3.8°). The others, unchanged: the sedan at 0.3 rolled at 115.7
+  km/h after pulling 1.03 g at most, and at the whole lock slid at 0.92 g; the dually lifted no
+  wheel at 1.01 and 0.97 g; the 18-wheeler's tractor alone none at 0.58 and 0.38 g; the rig at 0.3
+  lifted an inside wheel at 0.40 g at 53.7 km/h and rolled at 60.8 km/h after 0.72 g, and at the
+  whole lock held 0.58 g. A keyboard driver's D held 6 s at 20, 30 and 40 km/h: the sedan 0.55,
+  0.86 and 0.85 g, the dually 0.37, 0.76 and 0.95 g, none lifting a wheel; the tractor alone 0.36,
+  0.65 and 0.89 g, an inside wheel up at 30 km/h (0.27 s) and 40 (5.75 s), upright; the rig 0.36,
+  0.75 and 0.68 g. All upright through both lane changes at 50 km/h.
+- **What still rolls it.** After the change, none of these: the whole lock asked at 65 km/h; D then
+  A a second each at 65 km/h; driven at a kerb at 50 km/h; slid sideways into one at 30 km/h; a
+  sedan into its side at 60. Its weight is carried low, far lower than a real bus's, so its tyres
+  give before it tips. A bus that rolls as a real one does was measured but not built, as it
+  changes how the bus steers (before D-110's frames were merged): its centre of mass at 1.06 m (the
+  chassis's raised 0.6 m) with the keys' lock halved at 8 m/s instead of 25. D held 6 s at 20, 30
+  and 40 km/h then pulls 0.23, 0.42 and 0.63 g with no wheel up; at 65 km/h it rolls; at the corner
+  north of the lot D at 30 and A at 30 hold, D at 40 lifts an inside wheel 0.43 s, and A at 40
+  lifts all its inside wheels 1.73 s and comes down from leaning 15.9°; slid sideways into a kerb
+  at 30 km/h it rolls. With that weight and every car's steering, D at 40 km/h at the corner rolled
+  it.
+- **Righting it** (the gravity wand's rigid beam at 24 kN, the gestures that stand the trucks,
+  D-79; `righting_the_heavy_ones`, laid on its side 3 s first). Before: from its roof's side
+  looking up it rose to an up of 0.18 and fell back (0.0024); pushed out 6 notches from its roof's
+  side it came up to 0.54 and went over onto its roof (−0.97); from its underside looking up it did
+  not move (0.0011), nor the grab by its top (0.015); pulled 6 notches in from its underside, the
+  measure's player was not left standing. After: pushed out 6 notches from its roof's side it stood
+  in 2.23 s, and pulled 6 notches in from its underside (the owner's "grab the part sticking up and
+  pull it back", D-79) in 4.48 s, each staying up (1.00 2 s after letting go); from its roof's side
+  looking up (−0.0023), from its underside looking up (0.0051) and the grab by its top (−0.022) it
+  did not. The 18-wheeler's tractor alone came up once let go pushed from its roof's side and
+  pulled from its underside (0.9998 both); the dually stood pushed and pulled (1.60 and 1.52 s) and
+  came up looking up from its roof's side (0.92).
+- **A rolled bus away from home** (`a_rolled_bus_comes_home`, D-113's rule unchanged): the lot's
+  bus taken to the far floor and laid on its side: a fresh one in its bay 60.50 s after it was
+  taken, the rolled one still lying there (two standing); the fresh one taken too: a third in the
+  bay 60.50 s later and the rolled one taken away, nobody near it. A bus rolled within 5 m of its
+  bay is never counted taken, so none comes for it.
+- **What D-111 measured, before and after.** Its pace (`bus_pace`): 0 to 60 km/h 22.00 s and 17.87
+  s, the most it reaches 69.0 and 74.6 km/h, from 50 km/h to a stop 16.99 m in 2.52 s and 17.17 m
+  in 2.55 s: its steps no longer drag along the road, and that drag was in D-111's numbers. Riders
+  standing in the aisle, the door shut (`bus_riders_probe`; how far each moved against the floor):
+  pulling away to 40 km/h 0.057 and 0.065 m, 0.032 and 0.031; 10 s straight at 40 km/h 0.058 and
+  0.077 m, 0.000 and 0.048; 10 s turning at 2.98 m/s² and 2.99, 0.057 and 0.061 m, 0.033 and 0.052;
+  a hard stop from 30 km/h threw them 2.43 and 4.83 m, 2.30 and 5.51. Crashes (`bus_crashes`): into
+  a wall at 30 km/h its frame slowed 8.32 g and 8.39 g, its frame's front end crushed 0.319 m and
+  0.367, its headlights off both times, its bonnet folded up 0.44 m and 0.47; at 50 km/h 21.65 g
+  and 23.79 g, 0.650 m and 0.573 crushed, 23 pieces off both times (the headlights and every pane),
+  the bonnet come free of its holds before and folded up 0.60 m after; the riders thrown 3.14 and
+  6.14 m before, 3.19 and 6.19 after at 30 km/h, alive. A sedan into its side at 40 km/h: before
+  1.13 g, the two walls it hit folded 7.0° and 8.4°; after 0.76 g, 6.1° and 5.9°; none torn off
+  either time (they bend now, D-110's addition). At 60 km/h, the table's.
+- **For pictures**, `PLAY_BUS_TURN=<km/h>` (`bus.rs`): the lot's bus set down in the street west of
+  the lot and driven as `busroll_town` drives it, D held 3 s at the crossing. Filmed before D-110's
+  frames were merged: before, at 30 km/h it leaned 0.0° through the turn, ran up the far kerb and
+  was thrown, tilting to 55.7°; at 40 km/h the same, over onto its roof (134.7°); after, it leaned
+  2.6° and 3.6° through the turn and rode the kerb.
+- **Tests** that assert: `the_bus_stands_on_its_springs`,
+  `keyboard_turns_keep_the_bus_on_its_wheels` (D held at 30 and 40 km/h and the lane change: no
+  wheel up, leaning between 1° and 10°), `the_bus_takes_the_corner_by_the_lot` (D at 30, A at 40:
+  upright) and `a_kerb_at_50_does_not_roll_the_bus`. The measures, ignored: `bus_weight`,
+  `busroll_threshold`, `busroll_keyboard`, `busroll_kerbs`, `a_rolled_bus_comes_home`, grapple's
+  `righting_the_heavy_ones`; traces `busroll_town`, `busroll_trace`, `bus_settle`. Play's full
+  suite with master merged: 387 passed, 157 ignored, none failed (1,038 s); the wiki's 7 passed, its
+  check 0 problems.
+- **For the owner to judge by driving it**: the corners round the lot at 30 to 40 km/h on the keys;
+  running it up a kerb; how much it leans in a turn (a few degrees, which riders feel as the floor
+  tipping); its pace (faster than before, 74.6 km/h flat out: say if it should be governed back);
+  righting it with the rigid beam, pushed from its roof's side or pulled by its underside. Whether
+  it should roll as a real bus does (the option above, which steers it wider at speed), and whether
+  a bus on its side should count as wrecked, so its fresh one comes and it goes, are his to decide.
+
 ## D-112 — The 18-wheeler: a tractor and its 53 ft trailer in the freight yard, coupled by a joint; ten gears, 35 tonnes; it swings, folds on the hand brake, rolls in a fast bend and tears off in a hard crash (2026-11-05)
 
 The owner: "18 wheeler, by the warehouse (real two piece, tractor pulling the trailer, very very
