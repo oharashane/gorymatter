@@ -489,7 +489,7 @@ fn the_shared_grip_setting_reaches_the_cars_it_names() {
                 model,
                 file,
                 group,
-                Vec3::new(6000.0 + 40.0 * slot as f32, 0.0, 0.0),
+                Vec3::new(3000.0 + 30.0 * slot as f32, 0.0, 2000.0),
                 0.0,
                 false,
                 None,
@@ -517,11 +517,56 @@ fn the_shared_grip_setting_reaches_the_cars_it_names() {
         }
         assert!(seen.contains("muscle") && seen.contains("sedan") && seen.contains("semi"));
         for c in 0..g.beams.len() {
-            g.reset_beam(c, Vec3::new(-6000.0 - 40.0 * c as f32, 0.0, 0.0), 0.0);
+            g.reset_beam(c, Vec3::new(-3000.0 - 40.0 * c as f32, 0.0, 2000.0), 0.0);
             let shared = g.beams[c].body.wheels.iter().all(|w| w.shared);
             let none = g.beams[c].body.wheels.iter().all(|w| !w.shared);
             println!("SHARED at {setting}: {} shares {shared}", g.beams[c].model);
             assert!(if setting == 0.0 { none } else { shared });
+        }
+    }
+}
+
+/// The paths, for pictures (`GRIP_MODEL`, the cars; `cargo test --release -p play grip_paths --
+/// --ignored --nocapture`): each car's held turn at 60 with W held and its hand-brake turn at 40,
+/// with and without, its place and heading every fifth of a second from the keys going down, as
+/// `PATH model shared manoeuvre t x z heading` lines.
+#[test]
+#[ignore = "a measure: cargo test --release -p play grip_paths -- --ignored --nocapture"]
+fn grip_paths() {
+    let models = std::env::var("GRIP_MODEL").unwrap_or_else(|_| "sedan,hatch,muscle".into());
+    for model in CARS {
+        if !models.split(',').any(|x| x == model) {
+            continue;
+        }
+        for shared in [false, true] {
+            for what in ["held", "handbrake"] {
+                let mut r = rig(model, shared);
+                to_speed(&mut r, if what == "held" { 60.0 } else { 40.0 });
+                let (p0, h0, _) = r.pose();
+                let (s0, c0) = h0.sin_cos();
+                let mut out = String::new();
+                for i in 0..(5.0 / DT) as u32 {
+                    let t = i as f32 * DT;
+                    if what == "held" {
+                        r.step(1.0, if t < 3.0 { 1.0 } else { 0.0 });
+                    } else {
+                        step_hb(&mut r, 0.0, if t < 1.0 { 1.0 } else { 0.0 }, t < 1.0);
+                    }
+                    if i % 12 == 0 {
+                        let (p, h, _) = r.pose();
+                        let d = p - p0;
+                        // (in the car's own frame as it began: forward up the page, right to the
+                        // right)
+                        let (fwd, right) = (d.x * s0 + d.z * c0, -(d.x * c0 - d.z * s0));
+                        out += &format!(
+                            "PATH {model} {} {what} {t:.2} {right:.2} {fwd:.2} {:.1}\n",
+                            shared as u8,
+                            turned(h0, h)
+                        );
+                    }
+                }
+                print!("{out}");
+            }
         }
     }
 }

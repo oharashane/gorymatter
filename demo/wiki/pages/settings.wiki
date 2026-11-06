@@ -11,6 +11,7 @@ How much gore the pages draw is one of them: "How much blood every page draws: t
 The horde's smart ones came later: "Each zombie made is drawn smart at the world's smart_share" [D-89], for zombies made after a change, the rest walking straight at you as they always did.
 Then how far they hear: "every shot carries farther" [D-105] than a zombie notices you, each sound's reach is a setting under Hearing, and "through the town's walls or buildings" [D-105] a sound carries only a share as far. And the spiders: "The spiders world setting's default is 2" [D-107], from the next restart.
 And standing in the bus, or on any vehicle: "a moving floor's pull on your feet, at most" [D-111] is how hard it can brake or turn before its riders are thrown.
+And whose tyres share their grip between driving or braking and turning: "0, no car's tyres share their grip; 1, the default, the files' own, which is the muscle car's alone, as before; 2, every car's but the bus's and the motorbike's" [D-110], taken "as a car is made" [D-110].
 
 ## Restart the world
 
@@ -35,4 +36,4 @@ In the game's state folder, "only the ones changed from their defaults" [D-75], 
 
 The night's clock is the server's now: "Each page ran its own moon from when it loaded, so two players saw different times of night." [D-75] The server sends where the moon is, how fast it moves and the fog, and the buttons above set the night to moonrise, moon high, moonset or dark. The game's own player settings (the resolution, mouse steering, the colours) are in the game page itself ([[controls]]).
 
-{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-74 D-75 D-76 D-88 D-89 D-96 D-105 D-107 D-114}}
+{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-74 D-75 D-76 D-88 D-89 D-96 D-105 D-107 D-110 D-114}}
