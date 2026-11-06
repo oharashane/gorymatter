@@ -9092,3 +9092,125 @@ settled the rule below.
   `the_track_car_hides_in_a_garage`, E where its square was bringing none.
 - **For the owner to judge**: whether a minute is right; whether the bus should come back with its
   door shut or open; the five new ones at the terminal.
+
+## D-114 — The public site: gorymatter.com through an invite gate on the router; from outside the tailnet the game is played and read, never changed, and nothing anyone sends is kept (2026-11-05)
+
+The owner: "lets add an invite code and push to gorymatter.com, family isn't on the tailscale to
+play". gorymatter.com still goes to gmgof (its tunnel to gmgof-stable); this makes the way for it
+to come here instead, and lets the family in with gmgof's invite word.
+
+- **The public listener.** The router takes `--public <addr:port>` beside its `--bind` listeners
+  (`scripts/serve-play.sh` gives it 127.0.0.1:8089, a port nothing listened on). Every connection
+  to it passes an invite gate on its first request head before anything reaches a build, with
+  gmgof's rules (its `require_invite`) and its cookie's name, so a browser that has gmgof's cookie
+  for gorymatter.com walks in. `?key=<word>` is answered with a 302 to the same place without the
+  word and `Set-Cookie: gmgof_key=<word>; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly;
+  Secure` (gmgof's, and Secure: the tunnel is HTTPS); after that the cookie passes;
+  `Authorization: Bearer <key>` passes and is never cookied; anything else gets gmgof's page
+  asking for the word, titled gorymatter, as a 401. Where gmgof answered the link with the page
+  itself, here it is a 302, so the word stays in the address bar for one hop only, and the
+  redirect only ever goes to a path on the site ("//host" and "/\host" go to "/", a tab in the
+  request line is refused). The word, the cookie and the key are compared without stopping where
+  they first differ.
+- **One guess a request.** A query with two `key=`, two of the invite's cookie or two
+  `Authorization` headers is asked again without being compared. A review of this change found
+  that one request could otherwise try a thousand words, and the cookie sent back with the 302
+  would say which was right. Each guess still costs a request and nothing here throttles them
+  (Cloudflare is in front), so the word's length is its strength.
+- **The word and the key** are `GORYMATTER_INVITE` and `GORYMATTER_ADMIN_KEY` (optional; empty is
+  unset), read from the environment, and neither is ever printed or logged. Without the word the
+  public listener is not started at all: the log says why, nothing is bound, the tunnel finds no
+  listener rather than an open one, and the other listeners serve as before. A word a cookie
+  cannot carry (a space, a quote, a comma, a semicolon, a backslash) is refused the same way.
+  `serve-play.sh` reads them from `~/.config/gorymatter/public.env` (`GORYMATTER_PUBLIC_ENV` names
+  another) just before it starts the router, and only if the file is this user's and nobody else
+  can read it; without the file there is no public listener.
+- **To a build, a request from it is one from the internet.** The public listener never stamps
+  (D-75), and it takes out every header in the game's own namespace (`x-gorymatter-*`, the stamp
+  among them), any `Authorization` and the invite's cookie before a build sees the request, so the
+  word never reaches a build; a head it cannot read plainly (a line folded under another, a space
+  before a colon, a bare line feed, not text) gets a 400. So through it the settings are read and
+  never changed, nothing is restarted, and the reports cannot be read.
+- **One request a connection.** Only a connection's first head is checked, so only the first
+  request on a public connection is ever served. Behind a tunnel a connection is not a person: the
+  tunnel's daemon keeps connections to its origin open and sends whoever's request comes next down
+  one of them, so letting a connection through would let a stranger's request ride on a family
+  member's. A request that is not a WebSocket upgrade goes to the build with `Connection: close`
+  (its own `Connection` and `Keep-Alive` taken out) and exactly its body by its `Content-Length`
+  (a `Transfer-Encoding` gets a 411, more than 64 kB a 413); nothing the client sends after that
+  is passed on, and if it sends more on the connection once answered, both connections end there.
+  The play server answers one request a connection anyway (D-75). A WebSocket's upgrade carries
+  the cookie like any request; once upgraded the connection is one page's socket, both ways.
+- **Feedback and notes from outside the tailnet are off, a standing rule.** Whatever is kept is
+  read later, into an assistant's context, as the owner's testers' words, and now anyone with the
+  invite can play: nothing from outside the tailnet is kept. A player whose connection did not
+  come over the tailnet who sends feedback, "something weird just happened" or a note to one is
+  told "Not kept: this server takes feedback only from the owner's tailnet." and nothing is
+  written (`report.rs`, at the one place every report passes); the lab's own report requests
+  already needed a tailnet device (D-76). This settles D-76's open question.
+- **What an invite holder reaches**, every route and message, read and write from the public
+  listener:
+
+  | | read | write | changed |
+  |---|---|---|---|
+  | `/` the game page, `/hub` | yes | no | |
+  | `/design` | a 302 to the design document's address (it needs the owner's sign-in) | no | |
+  | `/lab/`, `/lab/player`, `/lab/wiki/<file>`, `/lab/<file>` (the replays), `/prototypes/<file>` | yes: one plain file name in its folder (no `..`, `/` or leading dot, nothing decoded) | no | the machine's host name out of `docs/jolt-spike.md`, which the wiki's data carries |
+  | `/lab/settings.json` | yes, with why it may not change them (no name or address in it) | | |
+  | `POST /lab/settings`, `/lab/restart` | | 403 | |
+  | `POST /lab/feedback`, `/lab/weird` | | 403 | |
+  | `/lab/reports.json` | 403 | | it no longer says "yours was kept" |
+  | `/lab/stats.json` | yes: the names players gave, their counts, the server's health, build and seed | no | |
+  | anything else | 404 or 405 | | |
+  | the WebSocket: joining, input, a shop order | a player in the world | the game's own | |
+  | its name and colour | shown to everyone | the name kept with its deaths and counts (`stats.json`, `counts.json`) | (cleaned to 16 letters, digits and a little punctuation as before; the colour remade from its hue) |
+  | its feedback, weird report, note | | refused, told why | off |
+  | the router's own answers | the page asking, the 302, a 400, 411, 413 or 503 | | |
+
+  Nothing else is written from the public side. A visitor with the word can open as many
+  connections as they like, each a player in the world and a thread; at family scale that is left
+  as it is. - **Measured.** The router's tests (11 new, 14 in all, passing): no cookie and five
+  paths asked for the word, nothing reaching the build; nineteen wrong words, cookies and keys
+  asked again, five of them the right one among others, none answered with the word, and a bearer
+  with no key set; the link (with other query words kept, escaped as the form sends it, and from
+  "//host" and "/\host") a 302 with the cookie and no word in its `Location`, a tab in its path a
+  400; the cookie through to a stand-in build that keeps connections open, which got one request
+  with `Connection: close` and without the invite's cookie, not the request sent after it in the
+  same write, not one sent after the answer (the connection ended at once), and exactly a body's
+  length; a body sent in pieces waited for; a `Transfer-Encoding`, two lengths, a negative one, an
+  empty one and two too long refused; the bearer through and stripped; forged stamps in two
+  spellings and `X-Gorymatter-Settings` taken out, and three that are not plain header lines
+  refused; a WebSocket both ways with the cookie and asked without; the `--bind` listeners as they
+  were; no listener without a word, with an empty one or one a cookie cannot carry. Each of four
+  breaks (the gate letting all through, any of several guesses passing, no stripping, every byte
+  passed on) failed the tests that guard it. Play's report and settings tests: a player from
+  outside told three times and nothing written; read-only and no tailnet name or address in the
+  settings' answer at three hosts. Play's full suite: 371 passed, 144 ignored, none failed (1,147
+  s). The wiki's 7 passed, its check 0 problems. End to end, against a router and a play server of
+  this build on ports of their own with a throwaway word: the router with `--public` and no word
+  logged why and exited, and with an empty word beside a `--bind` the bind answered and nothing
+  listened on the public port; neither log ever held the word. Through the gate, `/`, `/lab/`,
+  `/lab/settings.json` and `/hub` asked for the word; the link answered 302 to `/lab/?x=1` with
+  the cookie; with it the game page (515 kB) and the lab came back; a change of the settings with
+  and without a forged stamp, a restart, feedback and a weird report all 403, the reports 403;
+  eleven tries to climb out of the lab's folders (`..`, escaped, `%00`) all 404; fourteen answers,
+  2.35 MB, held no tailnet name, address, host name, home path or the word. In headless Chromium:
+  the page asking for the word; typed in, the game at `/` with no word in the address, the cookie
+  HttpOnly, Secure, SameSite Lax for 365 days; the page's WebSocket welcomed; feedback and a weird
+  report sent on a socket from the page both refused with the reason, no feedback or weird report
+  in the state folder; the lab's settings page "Read-only here." with its inputs off, its feedback
+  page "Not sent." with the reason; a browser without the cookie asked for the word at `/lab/`.
+  Again with the final router (one guess a request, the cookie stripped): two keys and two cookies
+  with the right one among them asked again, a raw tab in the request line a 400, the game page,
+  the hub and a WebSocket's welcome through, its two reports refused. - **For the owner to do**:
+  write `~/.config/gorymatter/public.env` (`chmod 600`) with `GORYMATTER_INVITE=<word>` (gmgof's
+  word, for the old cookies to work) and, if wanted, `GORYMATTER_ADMIN_KEY=<key>`; once merged,
+  build the router and restart `gorymatter.service` (a deploy never restarts the router, D-33, so
+  this one move drops everyone a moment); then point gorymatter.com's tunnel at 127.0.0.1:8089,
+  never at 8090, which has no gate. - **For the owner to decide**: a throttle on wrong guesses
+  (here, by Cloudflare's address for the visitor, or a Cloudflare rule) or a long word; whether
+  the lab (the wiki, which carries this record) is for invite holders or the tailnet alone;
+  whether `/design` and the hub's link to the design document stay for them; whether a public
+  player's name and deaths are kept on disk (they are, as gameplay); a cap on connections (each a
+  thread; out of threads the public listener stops, closed); the pause screen still shows the
+  feedback buttons to a public player, who is told it was not kept.

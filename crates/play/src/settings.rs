@@ -992,8 +992,8 @@ pub(crate) mod why {
     pub(crate) const NOT_PAGE: &str = "A change must come from the settings page itself.";
     pub(crate) const MAY: &str =
         "You may change these: this device is on the tailnet, signed in as the server's owner.";
-    pub(crate) const OWNERS: &str =
-        "What was sent is for the owner's own devices to read; yours was kept.";
+    // (not "yours was kept": from outside the tailnet nothing is, D-114)
+    pub(crate) const OWNERS: &str = "What was sent is for the owner's own devices to read.";
 }
 
 /// The host a request was addressed to, without its port, lower case, no trailing dot.
@@ -1789,6 +1789,19 @@ mod tests {
             (Some(false), Some(why::NOT_TAILNET))
         );
         assert_eq!(v["settings"].as_array().unwrap().len(), COUNT);
+        // from the internet (the public listener, D-114): read-only, and nothing in the answer
+        // names this machine on the tailnet, by name or address, whatever host it was asked at
+        for host in ["gorymatter.com", "box.tail0.ts.net:8090", "100.64.0.1:8090"] {
+            let (st, v) = send(format!(
+                "GET /lab/settings.json HTTP/1.1\r\nHost: {host}\r\n\r\n"
+            ));
+            let text = v.to_string();
+            assert!(st.contains("200") && v["may_change"] == false, "{st}");
+            assert_eq!(v["why"].as_str(), Some(why::NOT_TAILNET));
+            for name in ["tail0", "ts.net", "100.64.0.1", "100.101.2"] {
+                assert!(!text.contains(name), "{host}: {name} in the answer");
+            }
+        }
         let body = r#"{"set": {"jump": 9}}"#;
         let post = |extra: &str| {
             format!(
