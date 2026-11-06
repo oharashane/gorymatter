@@ -529,6 +529,12 @@ pub struct Gearbox {
     /// slips it hundreds of rpm, and the engine sits on its limiter instead of pulling (D-53).
     #[serde(default = "clutch")]
     pub clutch: f32,
+    /// The gears it pulls away in from a standstill and idles in at a stop, the clutch dipped
+    /// (D-96: first and second, the default 2): all of them but the last always, the last with
+    /// a strong engine or rolling downhill; higher, falling to a crawl stalls it. An 18-speed's
+    /// first four (D-112 addition).
+    #[serde(default = "two")]
+    pub pulls_away: u32,
 }
 
 /// A panel: a box at `at` (its centre against the chassis box's centre), welded to the
@@ -967,6 +973,11 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     }
     if !(v.weld_window >= 0.0 && v.weld_window <= 1.0) {
         errors.push("weld_window: seconds, 0 to 1".into());
+    }
+    if !(v.gearbox.pulls_away >= 1
+        && v.gearbox.pulls_away as usize <= v.gearbox.ratios.len().max(2))
+    {
+        errors.push("gearbox.pulls_away: from 1 up to its forward gears".into());
     }
     if v.gearbox.ratios.is_empty() || v.gearbox.ratios.iter().any(|r| *r <= 0.0) {
         errors.push("gearbox.ratios: one or more, each positive".into());

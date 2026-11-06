@@ -297,6 +297,214 @@ fn semi_pace() {
     }
 }
 
+/// One run through the gears (D-112 addition): the tractor (`trailer` its trailer behind it)
+/// pulled away in gear `from` (the paddle up off the gas at a standstill to get there), W held,
+/// a paddle up off the gas each time the road turns the engine at its shift-up revs, `skip`
+/// pressing it twice at once. The seconds to 60 and to 90 km/h, the shifts (paddle actions) and
+/// the presses to 90; then held at 90 in its top gear 8 s: the gear and the engine's mean revs
+/// over the last 5; then off the gas 3 s in that gear and in `down` below it: the revs at the
+/// start and the speed lost each time (km/h).
+pub(super) struct Gears {
+    pub t60: Option<f32>,
+    pub t90: Option<f32>,
+    pub shifts: u32,
+    pub presses: u32,
+    pub cruise: (i32, f32),
+    pub coast: [(i32, f32, f32); 2],
+}
+
+pub(super) fn through_the_gears(trailer: bool, from: i32, skip: bool, down: u32) -> Gears {
+    let (mut g, t, _) = on_the_floor("semi", trailer);
+    aboard(&mut g, t);
+    while g.vehs[t].gear < from {
+        g.players[0].input.f = 0.0;
+        g.players[0].input.ups += 1;
+        g.step();
+    }
+    let top = g.vehs[t].file.gearbox.ratios.len() as i32;
+    let (mut t60, mut t90, mut shifts, mut presses) = (None, None, 0, 0);
+    for k in 0..(120.0 / DT) as usize {
+        let kmh = forward(&g, t) * 3.6;
+        if t60.is_none() && kmh >= 60.0 {
+            t60 = Some(k as f32 * DT);
+        }
+        if kmh >= 90.0 {
+            t90 = Some(k as f32 * DT);
+            break;
+        }
+        let road = g.turned_revs(seats::Car::Jolt(t), g.vehs[t].gear);
+        let v = &g.vehs[t];
+        let n = if v.gear >= 1 && v.gear < top && road > v.file.engine.shift[0] && v.gear == v.want
+        {
+            if skip {
+                (top - v.gear).min(2) as u32
+            } else {
+                1
+            }
+        } else {
+            0
+        };
+        let p = &mut g.players[0];
+        p.input.f = if n > 0 { 0.0 } else { 1.0 };
+        p.input.s = 0.0;
+        if n > 0 {
+            p.input.ups += n;
+            shifts += 1;
+            presses += n;
+        }
+        g.step();
+    }
+    // up to the top gear, held at 90 km/h
+    while g.vehs[t].gear < top {
+        g.players[0].input.f = 0.0;
+        g.players[0].input.ups += 1;
+        g.step();
+    }
+    let mut revs = Vec::new();
+    for k in 0..(8.0 / DT) as usize {
+        hold(&mut g, t, 90.0, 0.0, 1);
+        if k as f32 * DT >= 3.0 {
+            revs.push(g.vehs[t].revs);
+        }
+    }
+    let cruise = (
+        g.vehs[t].gear,
+        revs.iter().sum::<f32>() / revs.len().max(1) as f32,
+    );
+    let mut coast = [(0, 0.0, 0.0); 2];
+    for (i, down) in [0, down].into_iter().enumerate() {
+        // (back up to 90 km/h in the top gear, then down `down` and off the gas)
+        while g.vehs[t].gear < top {
+            g.players[0].input.f = 0.0;
+            g.players[0].input.ups += 1;
+            g.step();
+        }
+        hold(&mut g, t, 90.0, 0.0, (4.0 / DT) as usize);
+        for _ in 0..down {
+            g.players[0].input.f = 0.0;
+            g.players[0].input.downs += 1;
+            g.step();
+            g.step();
+        }
+        g.players[0].input.f = 0.0;
+        g.step();
+        let (at, from) = (g.vehs[t].revs, forward(&g, t) * 3.6);
+        for _ in 0..(3.0 / DT) as usize {
+            g.players[0].input.f = 0.0;
+            g.step();
+        }
+        coast[i] = (g.vehs[t].gear, at, from - forward(&g, t) * 3.6);
+    }
+    Gears {
+        t60,
+        t90,
+        shifts,
+        presses,
+        cruise,
+        coast,
+    }
+}
+
+/// The 18-speed, loaded (D-112 addition): it pulls away in its fourth (the last it pulls away
+/// in) and stalls trying in its fifth, as a car pulls away in second and stalls in third (D-96).
+#[test]
+fn the_eighteen_speed_pulls_away_low_and_stalls_high() {
+    let try_in = |gear: i32| {
+        let (mut g, t, _) = on_the_floor("semi", true);
+        aboard(&mut g, t);
+        while g.vehs[t].gear < gear {
+            g.players[0].input.f = 0.0;
+            g.players[0].input.ups += 1;
+            g.step();
+        }
+        for _ in 0..(4.0 / DT) as usize {
+            g.players[0].input.f = 1.0;
+            g.step();
+        }
+        (
+            g.vehs[t].gear,
+            forward(&g, t) * 3.6,
+            g.vehs[t].ign.running(),
+        )
+    };
+    let (four, four_kmh, four_runs) = try_in(4);
+    let (five, five_kmh, five_runs) = try_in(5);
+    println!(
+        "PULLING AWAY loaded, W held 4 s: in gear {four} {four_kmh:.1} km/h, running {four_runs}; in gear {five} {five_kmh:.1} km/h, running {five_runs}"
+    );
+    assert!(four == 4 && four_runs && four_kmh > 5.0);
+    assert!(five == 5 && !five_runs && five_kmh < 2.0);
+}
+
+/// Every gear of every vehicle file has its number on the dash (the page's `GLYPHS`): the
+/// 18-speed's to 18 (D-112 addition).
+#[test]
+fn every_gear_has_its_number_on_the_dash() {
+    let page = std::fs::read_to_string(repo_root().join("crates/play/web/index.html")).unwrap();
+    let line = page
+        .lines()
+        .find(|l| l.starts_with("const GLYPHS = ["))
+        .expect("the page's GLYPHS");
+    let mut most = 0;
+    for f in std::fs::read_dir(repo_root().join("vehicles")).unwrap() {
+        let path = f.unwrap().path();
+        if path.extension().is_some_and(|e| e == "toml") {
+            let file = vehicle::load(&path).unwrap();
+            for gear in 1..=file.gearbox.ratios.len() {
+                assert!(
+                    line.contains(&format!("'{gear}'")),
+                    "{path:?}: no {gear} on the dash"
+                );
+                most = most.max(gear);
+            }
+        }
+    }
+    println!("DASH every file's gears have their numbers, up to {most}");
+    assert_eq!(most, 18);
+}
+
+#[test]
+#[ignore = "a measure: through the gears, loaded and alone, one at a time and two at a time"]
+fn semi_gears() {
+    let low = std::env::var("SEMI_FROM")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1);
+    let down = std::env::var("SEMI_DOWN")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1);
+    for trailer in [true, false] {
+        for (from, skip) in [(1, false), (low, false), (low, true)] {
+            if from == 1 && skip {
+                continue;
+            }
+            let r = through_the_gears(trailer, from, skip, down);
+            println!(
+                "GEARS {}, from gear {from}, {}: 0 to 60 km/h {:?} s, to 90 {:?} s in {} shifts ({} presses); at 90 km/h in gear {} {:.0} rpm; off the gas 3 s in gear {} from {:.0} rpm lost {:.1} km/h, in gear {} from {:.0} rpm lost {:.1}",
+                if trailer { "loaded" } else { "alone" },
+                if skip {
+                    "two at a time"
+                } else {
+                    "one at a time"
+                },
+                r.t60,
+                r.t90,
+                r.shifts,
+                r.presses,
+                r.cruise.0,
+                r.cruise.1,
+                r.coast[0].0,
+                r.coast[0].1,
+                r.coast[0].2,
+                r.coast[1].0,
+                r.coast[1].1,
+                r.coast[1].2,
+            );
+        }
+    }
+}
+
 /// Full lock left at a crawl (1st, about 6 km/h) for 25 s: the diameter of the path of the
 /// tractor's middle and of the trailer's tail's middle (m).
 fn turning(model: &'static str, trailer: bool) -> (f32, Option<f32>) {

@@ -2,7 +2,7 @@
 //! pulling the trailer, very very heavy, more gears, try to be somewhat realistic)").
 //!
 //! Two vehicles of the game's own kind (`vehicles/semi.toml`, `vehicles/trailer.toml`), each a
-//! Jolt wheeled vehicle: the tractor driven as every car is, ten gears by the paddles; the
+//! Jolt wheeled vehicle: the tractor driven as every car is, eighteen gears by the paddles; the
 //! trailer a wheeled vehicle with no differential, its eight wheels rolling free and braking.
 //! The trailer's kingpin is held to the tractor's fifth wheel by a swing-twist joint
 //! (`Hitch`): it turns freely about the tractor's up (`YAW` either way, past where its front

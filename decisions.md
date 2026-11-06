@@ -8925,3 +8925,52 @@ shifts up off the gas when the road turns the engine at 1,900 rpm:
 - **Not yet**: hitching a trailer by backing under it; a second rig in the lot; the air brakes'
   lag; the trailer's front axle has no spring brakes (the format puts a hand brake on the rear
   wheels only).
+
+**Addition, 2026-11-05 (evening): an 18-speed.** The owner, driving it: "18 wheeler is great, if
+you tip it, there is no turning back but that might be part of the fun. it might need more then 10
+gears?" The tipping stays as it is: a rig on its side stays there.
+
+- **The gearbox**: eighteen gears on Eaton Fuller's RTLO-18918B ratios, as heavy haulers run: a
+  low range and a high range, each gear split in two by a splitter, so each is a close half step
+  (1.16 to 1.21) above the last, but for a deep low pair below first's two halves: 14.40, 12.29,
+  8.56, 7.30, 6.05, 5.16, 4.38, 3.74, 3.20, 2.73, 2.29, 1.95, 1.62, 1.38, 1.17, 1.00, 0.86 and an
+  overdrive of 0.73. The final drive is taller, 4.1 for the 10-speed's 4.6, so it cruises in its
+  torque; reverse 13.86. 7 km/h at the red line in first, 137 in eighteenth; governed at 105 km/h
+  as before. The paddles step through all eighteen in order, and the dash reads 1 to 18.
+- **Pulling away**: a new `[gearbox] pulls_away`, the gears a vehicle pulls away in and idles in at
+  a stop, the clutch dipped. Every other file keeps D-96's first and second (the default, 2, the
+  rule's code the same for them); the 18-speed pulls away in its first four (the deep pair and
+  first's two halves), its fourth as a car's second, with its strong engine or rolling downhill.
+  Fifth and higher stall. Loaded, W held 4 s: in fourth it was at 13.7 km/h and running; in fifth
+  it stalled where it stood.
+- **Two at a time**: each press of the paddle goes up a gear off the gas, so two presses make a
+  skip shift, as they always could; nothing was changed for it. Measured below: from fourth, two at
+  a time halves the shifts to 90 km/h and costs no time.
+- **Measured** (play's `semi_gears`, on a floor of its own, the test's driver lifting off and
+  pressing up each time the road turns the engine at 1,900 rpm; the 10-speed measured the same way
+  before the change; held at 90 km/h in its top gear, the engine's mean revs over 5 s):
+
+  | | 10-speed, from first | 18-speed, from first | from fourth | from fourth, two at a time |
+  |---|---|---|---|---|
+  | loaded: 0 to 60 km/h | 21.0 s | 21.2 s | 20.1 s | 20.0 s |
+  | loaded: 0 to 90 km/h, shifts | 61.4 s, 9 | 59.1 s, 15 | 58.0 s, 12 | 58.6 s, 6 (12 presses) |
+  | alone: 0 to 60 km/h | 6.0 s | 6.6 s | 6.0 s | 5.6 s |
+  | alone: 0 to 90 km/h, shifts | 12.3 s, 9 | 12.9 s, 15 | 12.4 s, 12 | 11.9 s, 6 (12 presses) |
+  | revs at 90 km/h in the top gear, loaded / alone | 1,718 / 1,678 | 1,546 / 1,496 | 1,546 / 1,497 | 1,546 / 1,497 |
+
+  The fastest, W held through the gears from first (`semi_pace`): loaded 102.4 km/h, alone 103.4
+  (the governor), each as the 10-speed's; stopped from 50 km/h in 25.2 m loaded and 17.6 alone.
+- **The engine brake**: off the gas 3 s at 90 km/h in the top gear, loaded it lost 3.7 km/h from
+  1,558 rpm (the 10-speed 4.0 from 1,710), alone 10.9 from 1,558 (12.0 from 1,678); two gears down
+  (sixteenth, about the 10-speed's one down), loaded 4.4 km/h from 1,832 rpm (4.9 from 2,057), alone
+  14.2 from 1,873 (15.9 from 2,106). On the page (headless, the real page and server): loaded from
+  the yard, up through the gears to twelfth at 40.5 km/h in 10 s, then off the gas, the jake brake's
+  loudness rose to 0.13 (on the gas it reached 0.05 at most, in the shifts), the dash reading 12.
+- **Tests** that assert: loaded, it pulls away in fourth and stalls in fifth; every gear of every
+  vehicle file has its number on the dash, up to 18. The rig's own as before (the hand brake folds
+  it 100.4°, S 12.5°; into a wall it holds at 15 km/h, 1,221 kN, and tears off at 50, 3,845 kN).
+  The measure, ignored: `semi_gears` (`SEMI_FROM`, the gear it pulls away in; `SEMI_DOWN`, the
+  gears down it coasts in). Play's 371 passed, 144 ignored, none failed (1,291 s), with master
+  (D-111) merged; gmat's 39 passed; the wiki's 7 passed, its check 0 problems.
+- **For the owner to judge by driving it**: eighteen gears by the paddles; pressing twice to skip;
+  pulling away in third or fourth loaded and higher alone; the revs at a cruise.
