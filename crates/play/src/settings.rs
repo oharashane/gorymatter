@@ -992,8 +992,8 @@ pub(crate) mod why {
     pub(crate) const NOT_PAGE: &str = "A change must come from the settings page itself.";
     pub(crate) const MAY: &str =
         "You may change these: this device is on the tailnet, signed in as the server's owner.";
-    // (not "yours was kept": from outside the tailnet nothing is, D-114)
-    pub(crate) const OWNERS: &str = "What was sent is for the owner's own devices to read.";
+    pub(crate) const OWNERS: &str =
+        "What was sent is for the owner's own devices to read; yours was kept.";
 }
 
 /// The host a request was addressed to, without its port, lower case, no trailing dot.
