@@ -695,8 +695,13 @@ pub(crate) mod tests {
     #[test]
     fn the_grab_holds_a_zombie_then_electrocutes_it() {
         let mut out = Vec::new();
-        // let go: before the current (1 s after the press), 2 s into it (3.7 s), never (10 s)
-        for hold in [1.0f32, 3.7, 10.0] {
+        // let go: before the current (1 s after the press), 2 s into it, never (past its kill)
+        let holds = {
+            let (g, _) = world_of(1);
+            let (before, kills) = shock_times(&g);
+            [1.0f32, before + 2.2, before + kills + 1.5]
+        };
+        for hold in holds {
             let (mut g, floor) = world_of(1);
             let (before, kills) = shock_times(&g);
             let z = zombie_before(&mut g, floor);
@@ -709,7 +714,7 @@ pub(crate) mod tests {
             let pelvis0 = State::read(&g.world, &g.zombies[z].body).pos[h::PELVIS];
             let (mut held_at, mut began, mut died, mut smoke, mut rose) =
                 (None, None, None, 0, 0.0f32);
-            for t in 0..((hold / DT) as u64).min(800) {
+            for t in 0..(hold / DT) as u64 {
                 // (the view raised 0.3 rad over 0.5 s once it holds, before the current)
                 if held_at.is_some() && t < held_at.unwrap() + 30 {
                     g.players[0].input.pitch += 0.3 / 30.0;
@@ -1049,7 +1054,8 @@ pub(crate) mod tests {
         grab(&mut g);
         let spider_held = g.players[0].hand.shock.is_some();
         let mut spider_died = None;
-        for t in 0..((before + kills + 1.0) / DT) as u64 {
+        let kills_spider = g.settings.get(crate::settings::K::ShockKillsSpider);
+        for t in 0..((before + kills_spider + 1.0) / DT) as u64 {
             g.step();
             if spider_died.is_none() && g.spiders[i].dead.is_some() {
                 spider_died = Some((t + 1) as f32 * DT);
@@ -1068,7 +1074,7 @@ pub(crate) mod tests {
                 .zip(died)
                 .is_some_and(|(b, d)| ((d - b) as f32 * DT - kills).abs() < 0.1)
         );
-        assert!(spider_died.is_some_and(|d| (d - before - kills).abs() < 0.15));
+        assert!(spider_died.is_some_and(|d| (d - before - kills_spider).abs() < 0.15));
         assert!(carried > 1.0, "not carried");
     }
 }

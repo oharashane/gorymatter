@@ -177,7 +177,8 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   {"title": "Driving", "rows": [
    ["W", "gas"],
    ["S", "brake"],
-   ["E", "starts or stops the engine; with it off, E looking at your door gets you out (the motorbike: looking left)"],
+   ["E", "starts or stops the engine; with it off, E looking at your door gets you out (the motorbike: looking left or right, its footpeg glowing); stopped in neutral, S walks the motorbike back"],
+   ["E", "in the school bus, looking right at its folding door: opens or shuts it, the engine on or off; on foot E at it works it too"],
    ["Q", "gets out and leaves it running"],
    ["mouse", "steers (the motorbike: leans); the engine off, under 5 km/h, it looks and A D steer"],
    ["M", "A D steer, the mouse looks (M again: back)"],
@@ -689,7 +690,7 @@ const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head);
 // in the closed cars at the face of the body seated low enough for its head to clear the roof
 // (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
-const EYE = { dually: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012] };
+const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081] };
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
 const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
 // lamps on vehicles: unlit glass, and lit while driven
@@ -697,10 +698,10 @@ const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Col
 // the spots, each a few cm ahead of a headlamp, in the frame the car is posed by (a beam car's
 // is its frame's, mid-floor: the v4's headlamps 2.14 m ahead of it, D-64); play's
 // `every_car_has_its_lamps_and_its_spots_at_them` holds each within 0.1 m of its lamp
-const HEADLIGHTS = { jeep3: [[0.32, 0.24, 2.03], [-0.32, 0.24, 2.03]], jeep4: [[0.32, 0.31, 2.19], [-0.32, 0.31, 2.19]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], police: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]] };
+const HEADLIGHTS = { bus: [[0.72, 0.5, 4.54], [-0.72, 0.5, 4.54]], semi: [[0.95, 0.12, 3.88], [-0.95, 0.12, 3.88]], jeep3: [[0.32, 0.24, 2.03], [-0.32, 0.24, 2.03]], jeep4: [[0.32, 0.31, 2.19], [-0.32, 0.31, 2.19]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], police: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]], muscle: [[0.6, 0.13, 2.4], [-0.6, 0.13, 2.4]], trackcar: [[0.24, 0.34, 1.58], [-0.24, 0.34, 1.58]], wagon: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], hatch: [[0.5, 0.15, 1.88], [-0.5, 0.15, 1.88]], mini: [[0.58, 0.24, 1.75], [-0.58, 0.24, 1.75]], tuktuk: [[0, 0.5, 1.34]] };
 // where a vehicle's engine bay is, against its chassis, for its smoke and its fire (the others'
 // are worked out where they are used)
-const ENGINE_AT = { dually: [0, 0.9, 2.4], cyber: [0, 1.2, 2.1] };
+const ENGINE_AT = { dually: [0, 0.9, 2.4], bus: [0, 0.85, 3.3], cyber: [0, 1.2, 2.1], trackcar: [0, 0.3, -0.88] };
 let colorMode = 1;
 let lights = [], grid = null, cityMesh = null, cityBuilt = [], signMeshes = [], crystal = null, crystalAt = null, bakeToken = 0;
 let you = 0, vehicles = [];
@@ -982,7 +983,7 @@ function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
   const mats = [], lamps = [], flashers = [];
-  let puppet = false, post = null, fire = null, sheet = null, fxBlade = null, fxCol = null, fxBall = null, fxGlow = null;
+  let puppet = false, post = null, fire = null, sheet = null, fxBlade = null, fxCol = null, fxBall = null, fxGlow = null, fxWho = null;
   const glows = [], boards = [], halosOf = [];
   for (const p of o.parts) {
     const albedo = colourOf(p.c);
@@ -1013,7 +1014,7 @@ function addObj(o) {
         for (const m of box.children) m.frustumCulled = false;
         group.add(box);
         glow.userData.base = glow.scale.x; glow.userData.light = S.light;
-        fxBall = p.c.fx; fxGlow = glow;
+        fxBall = p.c.fx; fxGlow = glow; fxWho = p.c.who;
         continue;
       }
     }
@@ -1021,6 +1022,9 @@ function addObj(o) {
     if (p.c && p.c.who != null) puppet = true;
     if (p.c && p.c.who != null && p.c.part === 'head') heads.set(p.c.who, o.id);
     if (p.c && p.c.human && p.k === 'mesh') noteHandMid(p.d[0], p.c.part); // (where its hand's middle is, D-104)
+    // (your arms: the same meshes in your view, posed there each frame, D-106; and in the world
+    // only at a wheel or riding with nothing in hand)
+    if (p.c && p.c.who === you && p.k === 'mesh' && ARM_PARTS.includes(p.c.part)) { ownArmMesh(p.c.part, p.d[0]); ownArmObjs.add(o.id); }
     // your own head never in your eyes, nor your arms beside them (the wand or the pistol is
     // your hand); your trunk and legs there when you look down (D-27)
     if (p.c && p.c.who === you && OWN_HIDDEN.has(p.c.part)) continue;
@@ -1238,7 +1242,7 @@ function addObj(o) {
   if (fire) { flame = new T.Mesh(flameGeom(), emisMats[fire.ch]); flame.frustumCulled = false; flame.visible = false; scene.add(flame); }
   // (a thing that moves and breaks with nothing lit on it may rest, D-102: see `render`)
   const rests = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
-  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, glows, boards, halosOf, rests, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
+  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rests, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
   eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
   landedNew(o); // (a foot that can step in blood, D-97)
@@ -1310,7 +1314,7 @@ function crackGlass(o, hits, n) {
   m.material.opacity = Math.min(0.75, m.userData.clear + 0.08 * n);
   m.material.color.lerp(new T.Color(0xe8f0f4), Math.min(0.5, 0.1 * n));
 }
-const OWN_HIDDEN = new Set(['head', 'chest', 'abdomen', 'pelvis', 'upper_arm_l', 'upper_arm_r', 'forearm_l', 'forearm_r']); // (the chest, abdomen and pelvis too: right under the eye, looking down they showed as slivers)
+const OWN_HIDDEN = new Set(['head', 'chest', 'abdomen', 'pelvis']); // (the chest, abdomen and pelvis too: right under the eye, looking down they showed as slivers)
 // the meshes the welcome sent, built once each and shared
 let meshDefs = [];
 const ZOMBIE_GREEN = [0.25, 0.3, 0.24];
@@ -1505,8 +1509,8 @@ function onSnapshot(buf) {
     const batt = dv.getUint8(o); o += 1;
     // the hands (D-104): the look's pitch, what they do (`ARM3`'s acts, 16 down the sights, 32
     // the sword away) and how far through it
-    const pitch = dv.getInt8(o) / 127 * ARM3.PITCH_MOST, act = dv.getUint8(o + 1), phase = dv.getUint8(o + 2) / 255; o += 3;
-    players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed, rpm, gear, steer, room, batt: batt === 255 ? null : { level: (batt & 127) / 100, filling: batt >= 128 }, pitch, act, phase });
+    const pitch = dv.getInt8(o) / 127 * ARM3.PITCH_MOST, act = dv.getUint8(o + 1), phase = dv.getUint8(o + 2) / 255, lean = dv.getInt8(o + 3) / 127; o += 4;
+    players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed, rpm, gear, steer, room, batt: batt === 255 ? null : { level: (batt & 127) / 100, filling: batt >= 128 }, pitch, act, phase, lean });
   }
   // the sheets of metal that moved (D-32): each one's points in its object's frame, mm
   if (o < dv.byteLength) {
@@ -1609,13 +1613,25 @@ const pA = new T.Vector3(), pB = new T.Vector3(), qA = new T.Quaternion(), qB = 
 // view in it shakes with it. The sedan, the police car and the cyber truck barely or not at all.
 const RUMBLE = {
   dually: { mm: 2.0, deg: 0.3, hz: 9, fall: 0.65 },
+  // (the school bus, D-111: heavier, it shakes less and slower)
+  bus: { mm: 1.4, deg: 0.18, hz: 7, fall: 0.6 },
   jeep: { mm: 1.2, deg: 0.2, hz: 7, fall: 0.3 },
   motorbike: { mm: 1.0, deg: 0.25, hz: 11, fall: 0.3 },
   sedan: { mm: 0.25, deg: 0.03, hz: 13, fall: 0.2 },
+  // (D-110: the muscle car's big V8 rocks it at idle, its lumpy cam; the track car's four buzzes)
+  muscle: { mm: 1.1, deg: 0.18, hz: 6, fall: 0.55 },
+  trackcar: { mm: 0.5, deg: 0.08, hz: 15, fall: 0.25 },
+  // (D-109: the hatch's little four buzzes more than the sedan's, the mini's a little; the tuk
+  // tuk's single shakes its light body as the bike's twin does, and more)
+  hatch: { mm: 0.5, deg: 0.06, hz: 14, fall: 0.25 },
+  mini: { mm: 0.3, deg: 0.04, hz: 14, fall: 0.2 },
+  tuktuk: { mm: 2.5, deg: 0.45, hz: 12, fall: 0.5 },
 };
-RUMBLE.jeep2 = RUMBLE.jeep; RUMBLE.jeep3 = RUMBLE.jeep; RUMBLE.jeep4 = RUMBLE.jeep; RUMBLE.police = RUMBLE.sedan;
+RUMBLE.jeep2 = RUMBLE.jeep; RUMBLE.jeep3 = RUMBLE.jeep; RUMBLE.jeep4 = RUMBLE.jeep; RUMBLE.police = RUMBLE.sedan; RUMBLE.wagon = RUMBLE.sedan;
+// (the 18-wheeler's big diesel, D-112: as the dually's, slower)
+RUMBLE.semi = { mm: 1.8, deg: 0.25, hz: 7, fall: 0.6 };
 // each engine's idle, as its file or its beam car's drive has it
-const IDLE_RPM = { sedan: 800, police: 800, jeep: 700, jeep2: 700, jeep3: 750, jeep4: 750, dually: 650, motorbike: 1000 };
+const IDLE_RPM = { bus: 700, sedan: 800, police: 800, jeep: 700, jeep2: 700, jeep3: 750, jeep4: 750, dually: 650, motorbike: 1000, muscle: 700, trackcar: 1000, wagon: 800, hatch: 900, mini: 850, tuktuk: 1400, semi: 600 };
 const RUMBLE_NEAR = 60;
 const rumbles = new Map(), objVeh = new Map(), seatVeh = new Map();
 // (the parts of a seated body, shaken with the vehicle it sits in: its hands stay on the wheel, D-104)
@@ -1695,7 +1711,7 @@ function playersAt() {
     const wandAt = p.wandAt && q.wandAt ? p.wandAt.map((v, i) => q.wandAt[i] + (v - q.wandAt[i]) * k) : p.wandAt;
     // (the hands' look and phase between the two, D-104: the arms are posed between them too)
     let dy = p.yaw - q.yaw; dy -= Math.round(dy / (2 * Math.PI)) * 2 * Math.PI;
-    const aim = { yaw: q.yaw + dy * k, pitch: q.pitch + (p.pitch - q.pitch) * k, phase: q.act === p.act && p.phase >= q.phase ? q.phase + (p.phase - q.phase) * k : p.phase };
+    const aim = { yaw: q.yaw + dy * k, pitch: q.pitch + (p.pitch - q.pitch) * k, phase: q.act === p.act && p.phase >= q.phase ? q.phase + (p.phase - q.phase) * k : p.phase, lean: (q.lean || 0) + ((p.lean || 0) - (q.lean || 0)) * k };
     const laser = p.laser && q.laser ? p.laser.map((v, i) => q.laser[i] + (v - q.laser[i]) * k) : p.laser;
     return Object.assign({}, p, { feet, line, blade, wandAt, aim, laser });
   });
@@ -1778,6 +1794,12 @@ const SOUNDS = {
     noise(out, t, 0.12, 'lowpass', 380, 1, 0.55); tone(out, t, 0.12, 'sine', 95, 55, 0.35);
     noise(out, t + 0.01, 0.07, 'highpass', 3200, 1.2, 0.25 + 0.5 * k);
     for (let i = 0; i < 2 + Math.round(4 * k); i++) tink(out, t + 0.02 + Math.random() * 0.12, 0.4 + 0.6 * k);
+  },
+  // the garage door swinging up or down (D-110): its motor's whine and the rattle of its steel
+  garage: (out, t) => {
+    tone(out, t, 1.4, 'sawtooth', 110, 140, 0.06);
+    for (let i = 0; i < 9; i++) clank(out, t + i * 0.14 + Math.random() * 0.04, 0.12, 300 + Math.random() * 120);
+    noise(out, t, 1.3, 'bandpass', 1400, 2, 0.08);
   },
   knock: (out, t) => { noise(out, t, 0.1, 'lowpass', 450, 1, 0.5); tone(out, t, 0.18, 'sine', 120, 70, 0.3); clank(out, t, 0.25, 520 + Math.random() * 80); },
   // a panel torn off: shrieking metal; a windscreen: shattering glass
@@ -2127,14 +2149,26 @@ function pumpInto(out, t, hull) {
   tone(out, t + 0.21, 0.08, 'triangle', 240, 130, 0.28 * k);
   noise(out, t + 0.21, 0.08, 'lowpass', 460, 0.9, 1.4 * k);
   noise(out, t + 0.212, 0.05, 'bandpass', 360, 1.3, 1.0 * k);
+  // (the owner, 2026-11-05: "it still needs a click, but a nice deep click, like a cartridge in
+  // place": a short dark click at each stop, low enough to sit on the kerchunk, the one home
+  // deeper and harder)
+  deepClick(out, t + 0.208, 0.55 * k, 1);
   // forward: the slide, then slammed home
   noise(out, t + 0.3, 0.15, 'bandpass', 360, 1.0, 0.28 * k, 250);
   tone(out, t + 0.47, 0.22, 'sine', 100, 40, 1.45 * k);
   tone(out, t + 0.47, 0.09, 'triangle', 210, 110, 0.32 * k);
   noise(out, t + 0.47, 0.1, 'lowpass', 500, 0.9, 1.6 * k);
   noise(out, t + 0.472, 0.05, 'bandpass', 400, 1.3, 1.15 * k);
+  deepClick(out, t + 0.468, 0.8 * k, 0.8);
   // the hull landing: a dull tap
   if (hull) { tone(out, t + 0.8, 0.06, 'triangle', 420, 260, 0.06); noise(out, t + 0.8, 0.05, 'bandpass', 500, 2, 0.1); }
+}
+// a deep click: steel catching steel, dark (about 700 to 1,100 Hz, not the tingy 2 to 4 kHz),
+// over in 30 ms; `low` under 1 pitches it down
+function deepClick(out, t, gain, low) {
+  noise(out, t, 0.016, 'bandpass', 1100 * low, 2.2, 6.4 * gain);
+  tone(out, t, 0.03, 'square', 760 * low, 430 * low, 0.8 * gain);
+  tone(out, t + 0.006, 0.05, 'triangle', 330 * low, 190 * low, 1.3 * gain);
 }
 // a shell starting into the tube: the thumb on it
 function loadInto(out, t) { noise(out, t, 0.12, 'bandpass', 1400, 1.5, 0.08, 800); }
@@ -2288,7 +2322,19 @@ function startLoops() {
   const othCF = ac.createBiquadFilter(); othCF.type = 'bandpass'; othCF.frequency.value = 2200; othCF.Q.value = 1.5;
   const othCG = ac.createGain(); othCG.gain.value = 0; othN.connect(othCF); othCF.connect(othCG); othCG.connect(othL); othN.start();
   const othCO = ac.createOscillator(); othCO.type = 'square'; othCO.frequency.value = 40; const othCD = ac.createGain(); othCD.gain.value = 0; othCO.connect(othCD); othCD.connect(othCG.gain); othCO.start();
-  loops = { other: { o1: oth1, o2: oth2, f: othF, g: othG, p: othP, lope: othLope, lopeD: othLopeD, clatG: othCG, clatO: othCO, clatD: othCD },
+  // a truck's engine brake (D-112, the "jake"): off the gas in gear, its exhaust valves let the
+  // squeezed air out each stroke: a hard bark, noise and a square at the firing rate, pulsed
+  const jakeN = ac.createBufferSource(); jakeN.buffer = noiseBuf; jakeN.loop = true;
+  const jakeO = ac.createOscillator(); jakeO.type = 'square'; jakeO.frequency.value = 40;
+  const jakeF = ac.createBiquadFilter(); jakeF.type = 'bandpass'; jakeF.frequency.value = 520; jakeF.Q.value = 1.1;
+  const jakeAM = ac.createGain(); jakeAM.gain.value = 0.5;
+  const jakeL = ac.createOscillator(); jakeL.type = 'square'; jakeL.frequency.value = 40; const jakeLD = ac.createGain(); jakeLD.gain.value = 0.5; jakeL.connect(jakeLD); jakeLD.connect(jakeAM.gain);
+  const jakeG = ac.createGain(); jakeG.gain.value = 0;
+  const jakeNG = ac.createGain(); jakeNG.gain.value = 0.6;
+  jakeN.connect(jakeNG); jakeNG.connect(jakeF); jakeO.connect(jakeF); jakeF.connect(jakeAM); jakeAM.connect(jakeG); jakeG.connect(master);
+  jakeN.start(); jakeO.start(); jakeL.start();
+  loops = { jake: { g: jakeG, o: jakeO, l: jakeL },
+    other: { o1: oth1, o2: oth2, f: othF, g: othG, p: othP, lope: othLope, lopeD: othLopeD, clatG: othCG, clatO: othCO, clatD: othCD },
     siren: { g: sirG, p: sirP }, wind: wg, hum1: loop('sine', 110, 0.05), hum2: loop('sine', 166, 0.03), blade: loop('triangle', 220, 0.03), blade2: loop('sine', 660, 0.008), beam: loop('sine', 330, 0.05), eng1, eng2, engF, engG, lope, lopeD, clatG, clatO, clatD, whine, rushF, rushG, farIn, farPan, skids, sources: null };
 }
 // each model's engine (D-27): firing rate as rpm over `div`, the two oscillators' shapes and
@@ -2302,9 +2348,34 @@ const ENGINES = {
   // its 3,300 red line; a rumble an octave under it, a dark low pass, a lumpy lope, louder for
   // its low revs, and the clatter of its injection, a tick of noise each firing)
   dually: { div: 15, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 320, perRpm: 0.1, lope: 0.3, lopeDiv: 2, gain: 1.7, red: 3300, clatter: 0.05 },
+  // (the muscle car's V8, D-110: eight cylinders at rpm/15, 47 a second at idle; a rumble an
+  // octave under, a dark low pass opening as it revs, and a deep lope at half the firing rate,
+  // its cam's, strongest at idle and fading to a quarter by `lopeTo` rpm)
+  muscle: { div: 15, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 360, perRpm: 0.14, lope: 0.6, lopeDiv: 2, lopeTo: 2800, gain: 1.6, red: 6000 },
+  // (the track car's four, D-110: rpm/30, bright, a second an octave over, the low pass wide
+  // open, revving to 8,600)
+  trackcar: { div: 30, t1: 'sawtooth', t2: 'square', second: 2.0, cut: 1300, perRpm: 0.2, lope: 0.04, lopeDiv: 4, gain: 0.95, red: 8600 },
+  // (the school bus's straight-six diesel, D-111: six cylinders fire at rpm/20, 35 a second at
+  // its 700 idle, 130 at its 2,600 red line; darker and slower than the dually's V8, an even
+  // beat with little lope, and more injector clatter)
+  bus: { div: 20, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 260, perRpm: 0.085, lope: 0.12, lopeDiv: 3, gain: 1.8, red: 2600, clatter: 0.07 },
 };
+// how deep an engine's lope is at `rpm`: its whole at idle, down to a quarter at its `lopeTo`
+const lopeAt = (E, model, rpm) => E.lopeTo ? E.lope * clamp(1 - 0.75 * (rpm - (IDLE_RPM[model] || 800)) / (E.lopeTo - (IDLE_RPM[model] || 800)), 0.25, 1) : E.lope;
 ENGINES.jeep3 = ENGINES.jeep;
+// the 18-wheeler's straight six turbo diesel (D-112): three firings a turn, rpm/20 a second (30 at
+// its 600 rpm idle, 105 at its 2,100 red line), deeper and darker than the dually's, its
+// clatter, a slow lope; off the gas in gear with the revs up, its engine brake barks (`jake`)
+ENGINES.semi = { div: 20, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 220, perRpm: 0.13, lope: 0.25, lopeDiv: 3, gain: 2.0, red: 2100, clatter: 0.045, jake: true };
 ENGINES.jeep4 = ENGINES.jeep;
+// (D-109: the wagon's engine is the sedan's; the hatch's little four buzzes higher and brighter,
+// red-lined at 6,800; the mini's smoother, at 6,500; the tuk tuk's two-stroke single fires once a
+// turn, rpm/60 (23 a second at idle), a square putt-putt with a deep lope, a rattle of noise each
+// firing, and loud for its size)
+ENGINES.wagon = ENGINES.sedan;
+ENGINES.hatch = { div: 30, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 1100, perRpm: 0.16, lope: 0.0, lopeDiv: 4, gain: 0.85, red: 6800 };
+ENGINES.mini = { div: 30, t1: 'sawtooth', t2: 'sine', second: 0.5, cut: 1000, perRpm: 0.14, lope: 0.0, lopeDiv: 4, gain: 0.95, red: 6500 };
+ENGINES.tuktuk = { div: 60, t1: 'square', t2: 'sawtooth', second: 2.0, cut: 900, perRpm: 0.2, lope: 0.35, lopeDiv: 1, gain: 1.6, red: 7500, clatter: 0.12 };
 // the cyber truck's electric motor (D-52): no firing, no lope; a whine rising with the motor's
 // speed (`whine`: its fundamental as the motor's rpm over `div`, the whine at `whineX` of it),
 // louder pulling than coasting, and a soft hum under it
@@ -2343,7 +2414,7 @@ function updateOtherEngine(me, t) {
   o.o1.frequency.setTargetAtTime(base, t, 0.05); o.o2.frequency.setTargetAtTime(base * E.second, t, 0.05);
   o.f.frequency.setTargetAtTime(E.cut + rpm * E.perRpm, t, 0.05);
   o.g.gain.setTargetAtTime(E.gain * (0.05 + Math.min(rpm, 7000) / 7000 * 0.07), t, 0.1);
-  o.lope.frequency.setTargetAtTime(base / E.lopeDiv, t, 0.05); o.lopeD.gain.setTargetAtTime(E.lope, t, 0.1);
+  o.lope.frequency.setTargetAtTime(base / E.lopeDiv, t, 0.05); o.lopeD.gain.setTargetAtTime(lopeAt(E, best.model, rpm), t, 0.1);
   const clat = E.clatter || 0;
   o.clatO.frequency.setTargetAtTime(base, t, 0.04); o.clatG.gain.setTargetAtTime(clat, t, 0.1); o.clatD.gain.setTargetAtTime(clat, t, 0.1);
 }
@@ -2455,13 +2526,17 @@ function updateSound(me, dt) {
   } else {
   loops.eng1.frequency.setTargetAtTime(base, t, 0.04); loops.eng2.frequency.setTargetAtTime(base * E.second, t, 0.04);
   loops.engF.frequency.setTargetAtTime(E.cut + rpm * E.perRpm, t, 0.05);
-  loops.lope.frequency.setTargetAtTime(base / E.lopeDiv, t, 0.05); loops.lopeD.gain.setTargetAtTime(driving ? E.lope : 0, t, 0.1);
+  loops.lope.frequency.setTargetAtTime(base / E.lopeDiv, t, 0.05); loops.lopeD.gain.setTargetAtTime(driving ? lopeAt(E, model, rpm) : 0, t, 0.1);
   // (the clatter pulses from nothing to twice its level, at the firing rate)
   const clat = driving ? E.clatter || 0 : 0;
   loops.clatO.frequency.setTargetAtTime(base, t, 0.04); loops.clatG.gain.setTargetAtTime(clat, t, 0.1); loops.clatD.gain.setTargetAtTime(clat, t, 0.1);
   const onThrottle = !!me && me.mode === 1 && (keys.has('KeyW') || keys.has('ArrowUp'));
   const dip = (performance.now() < shiftDip ? 0.35 : 1) * (performance.now() < grindDip ? 0.4 : 1);
   set(loops.engG, driving ? E.gain * (0.05 + Math.min(rpm, 7000) / 7000 * (onThrottle ? 0.14 : 0.07)) * dip : 0);
+  // (the engine brake's bark, off the gas in gear with the revs up, D-112)
+  const jake = driving && E.jake && me.mode === 1 && !onThrottle && me.gear > 0 ? 0.16 * T.MathUtils.smoothstep(rpm, 1100, 1900) : 0;
+  loops.jake.o.frequency.setTargetAtTime(base, t, 0.04); loops.jake.l.frequency.setTargetAtTime(base, t, 0.04);
+  set(loops.jake.g, jake);
   // the gearbox whines high in the revs, higher in the low gears
   const high = driving ? T.MathUtils.smoothstep(rpm / E.red, 0.55, 1.0) : 0;
   loops.whine.o.frequency.setTargetAtTime(clamp(rpm / 60 * 16 / Math.sqrt(Math.max(me ? me.gear : 1, 1)), 200, 4000), t, 0.05);
@@ -3818,12 +3893,14 @@ function updateSources(dt) {
 // instanced mesh over one atlas, the needles, the battery's fill and the dark parts a second, the
 // wheels' rims a third.
 // (how far the view dips from level in each, where your eyes are on the body you drive with)
-const VIEW_DIP = { dually: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06 };
+const VIEW_DIP = { dually: -0.06, bus: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, muscle: -0.06, trackcar: -0.08, wagon: -0.06, hatch: -0.06, mini: -0.06, tuktuk: -0.12, semi: -0.15 };
 // each engine's red line (its file's, or its beam car's drive), so the needle reaches the red at
 // its red line, the dial running to 7/6 of it: the dually's diesel at 3,300 sat under half way
 // on a 7,000 dial while its limiter cut in (the owner, 2026-11-03: "it seems to trigger redline
 // before it actually reaches redline")
-const RED_RPM = { sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300, motorbike: 10000 };
+const RED_RPM = { bus: 2600, sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300, motorbike: 10000, muscle: 6000, trackcar: 8600, wagon: 5500, hatch: 6800, mini: 6500, tuktuk: 7500, semi: 2100 };
+// each speedometer's top, mph (120 unless given: the muscle car's runs to 160, D-110)
+const MPH_TOP = { motorbike: 180, muscle: 160, trackcar: 180 };
 const rpmTop = (model) => (RED_RPM[model] || 6000) * 14 / 12;
 // Where each one's are, in the frame its body is posed by (x its left, y up, z its nose): your
 // eyes in the driver's seat (the seat body's place and `EYE`), the cluster's middle and width
@@ -3834,12 +3911,24 @@ const DASH = {
   sedan: { eye: [0.38, 0.696, -0.185], at: [0.38, 0.52, 0.63], w: 0.3, wheel: [0.38, 0.31, 0.33], r: 0.19, tilt: 0.44, shelf: [[0, 0.41, 0.63], [1.5, 0.09, 0.18]] },
   jeep: { eye: [0.27, 1.305, -0.24], at: [0.27, 0.96, 0.38], drop: 0.14, w: 0.3, wheel: [0.27, 0.8, 0.12], r: 0.19, tilt: 0.5, shelf: [[0, 0.75, 0.4], [1.08, 0.07, 0.14]] },
   dually: { eye: [0.45, 1.247, 0.831], at: [0.45, 1.069, 1.25], drop: 0.13, w: 0.26, wheel: [0.45, 0.875, 1.0], r: 0.2, tilt: 0.55, shelf: [[0, 0.83, 1.21], [1.88, 0.09, 0.17]] },
+  // (the school bus, D-111: high up behind its big flat wheel, laid back; the cluster on a housing
+  // in front of the windscreen's foot, above the wheel's rim from the eyes)
+  bus: { eye: [0.62, 1.502, 1.931], at: [0.62, 1.3, 2.4], drop: 0.2, w: 0.32, wheel: [0.62, 1.05, 2.12], r: 0.25, tilt: 1.0, shelf: [[0, 1.02, 2.33], [2.3, 0.1, 0.26]] },
   cyber: { eye: [0.42, 1.618, 0.402], at: [0.42, 1.36, 1.15], w: 0.32, wheel: [0.42, 1.14, 0.88], r: 0.18, tilt: 0.45, shelf: [[0, 1.24, 1.27], [1.78, 0.08, 0.36]], ev: true },
   jeep3: { eye: [0.38, 1.05, 0.135], at: [0.38, 0.66, 0.86], drop: 0.06, w: 0.3, wheel: [0.38, 0.5, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.5, 0.88], [1.4, 0.07, 0.16]] },
   jeep4: { eye: [0.38, 1.13, 0.16], at: [0.38, 0.76, 0.82], drop: 0.09, w: 0.3, wheel: [0.38, 0.57, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.57, 0.86], [1.45, 0.07, 0.16]] },
   motorbike: { eye: [0, 1.12, -0.02], bars: [0, 0.42, 0.55], at: [0, 0.6, 0.53], w: 0.2 },
+  muscle: { eye: [0.4, 0.6, -0.29], at: [0.4, 0.4, 0.62], w: 0.3, wheel: [0.4, 0.27, 0.3], r: 0.2, tilt: 0.5, shelf: [[0, 0.33, 0.8], [1.7, 0.08, 0.3]] },
+  trackcar: { eye: [0.24, 0.82, -0.14], at: [0.24, 0.53, 0.52], w: 0.22, wheel: [0.24, 0.42, 0.3], r: 0.15, tilt: 0.35, shelf: [[0, 0.47, 0.56], [0.86, 0.04, 0.12]] },
+  // (D-109: the hatch's and the mini's as the sedan's from their own seats; the tuk tuk's on its
+  // bars, as the bike's)
+  hatch: { eye: [0.36, 0.65, -0.105], at: [0.36, 0.474, 0.71], w: 0.28, wheel: [0.36, 0.26, 0.41], r: 0.18, tilt: 0.44, shelf: [[0, 0.364, 0.74], [1.38, 0.09, 0.26]] },
+  mini: { eye: [0.38, 0.71, -0.235], at: [0.38, 0.534, 0.58], w: 0.3, wheel: [0.38, 0.32, 0.28], r: 0.18, tilt: 0.44, shelf: [[0, 0.424, 0.6], [1.5, 0.09, 0.2]] },
+  tuktuk: { eye: [0, 1.15, 0.44], bars: [0, 0.7, 0.86], at: [0, 0.86, 0.84], w: 0.18 },
+  // (the 18-wheeler's tractor, D-112: high in its cab, a big wheel lying flatter)
+  semi: { eye: [0.55, 1.497, 1.431], at: [0.55, 1.07, 2.0], drop: 0.06, w: 0.3, wheel: [0.55, 0.83, 1.75], r: 0.24, tilt: 0.8, shelf: [[0, 0.9, 2.05], [2.1, 0.1, 0.2]] },
 };
-DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep;
+DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan;
 const BARS_AXIS = new T.Vector3(0, Math.cos(0.44), -Math.sin(0.44));
 // the dials: a value's angle from straight up, clockwise as you look at it
 const DIAL_A = 2.2;
@@ -3847,7 +3936,7 @@ const dialAngle = (v, top) => -DIAL_A + 2 * DIAL_A * clamp(v, 0, top) / top;
 // the atlas: each model's cluster (512 by 256 pixels; the cluster as wide as it is twice high),
 // then the glyphs (128 by 128): the gears, and the bolt of a battery on charge
 const DASH_PX = 2048, CELL_W = 512, CELL_H = 256, GLYPH = 128, GLYPH_Y = 1536;
-const GLYPHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'N', 'R', 'D', 'bolt'];
+const GLYPHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'N', 'R', 'D', 'bolt', '10', '11', '12', '13', '14', '15', '16', '17', '18'];
 // in a cluster's pixels: the two dials' middles and radius, the gear's window, the battery
 const DIAL_L = [128, 116], DIAL_R = [384, 116], DIAL_PX = 104, GEAR_WIN = [256, 206, 60, 72], BATT_BOX = [136, 60];
 // the ignition's lamp between the dials (D-96): its middle and its lens's size, px; green while
@@ -3856,7 +3945,7 @@ const DIAL_L = [128, 116], DIAL_R = [384, 116], DIAL_PX = 104, GEAR_WIN = [256, 
 // (small and dim, the owner: "for the dash lamp, ok as long as it's small and not too bright")
 const IGN = [256, 60, 16];
 const IGN_RUN = [0.1, 0.38, 0.14], IGN_STOPPED = [0.42, 0.07, 0.05], IGN_OFF = [0.07, 0.065, 0.06];
-const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6 };
+const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8, wagon: 0, hatch: 9, mini: 10, tuktuk: 11, semi: 12, bus: 13 };
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -3881,7 +3970,7 @@ const dashAtlas = (() => {
     g.strokeStyle = '#2c2c31'; g.lineWidth = 6; g.strokeRect(x0 + 3, y0 + 3, CELL_W - 6, CELL_H - 6);
     const red = RED_RPM[model] || 6000, top = rpmTop(model);
     const tach = bike ? { top, step: 2000, minor: 1000, scale: 1000, red, label: '×1000 r/min' } : { top, step: 1000, minor: 500, scale: 1000, red, label: '×1000 r/min' };
-    const mph = bike ? { top: 180, step: 30, minor: 10, scale: 1, label: 'MPH' } : { top: 120, step: 20, minor: 10, scale: 1, label: 'MPH' };
+    const mph = bike ? { top: 180, step: 30, minor: 10, scale: 1, label: 'MPH' } : { top: MPH_TOP[model] || 120, step: 20, minor: 10, scale: 1, label: 'MPH' };
     // the rev counter on the left and the speed on the right, as the dash in front of you had
     // them (the bike's the other way, as its bars had them); the cyber truck's battery for revs
     if (bike) { dial(x0, y0, DIAL_L, mph); dial(x0, y0, DIAL_R, tach); }
@@ -3900,7 +3989,7 @@ const dashAtlas = (() => {
     g.fillStyle = '#020203'; g.fillRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
     g.strokeStyle = '#3a3a42'; g.lineWidth = 3; g.strokeRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
   };
-  for (const [model, p] of Object.entries(DASH_FACES)) if (model !== 'police' && model !== 'jeep4') cluster(p, model);
+  for (const [model, p] of Object.entries(DASH_FACES)) if (model !== 'police' && model !== 'jeep4' && model !== 'wagon') cluster(p, model);
   GLYPHS.forEach((s, i) => {
     const x = (i % 16) * GLYPH, y = GLYPH_Y + Math.floor(i / 16) * GLYPH;
     if (s === 'bolt') {
@@ -3909,7 +3998,7 @@ const dashAtlas = (() => {
       g.closePath(); g.stroke(); g.fill();
       return;
     }
-    g.fillStyle = s === 'R' ? '#ff6a3a' : AMBER; g.font = `bold 104px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = s === 'R' ? '#ff6a3a' : AMBER; g.font = `bold ${s.length > 1 ? 80 : 104}px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(s, x + GLYPH / 2, y + GLYPH / 2 + 4);
   });
   const t = new T.CanvasTexture(c); t.anisotropy = 4;
@@ -3945,12 +4034,13 @@ const DASH_DARK = [0.14, 0.13, 0.118], DASH_RUBBER = [0.094, 0.09, 0.1], DASH_AM
 const m4 = () => new T.Matrix4(), TV = (x, y, z) => m4().makeTranslation(x, y, z), SV = (x, y, z) => m4().makeScale(x, y, z);
 const mul = (...ms) => ms.reduce((a, b) => a.multiply(b), m4());
 function dashKit(model) {
-  const d = DASH[model], bike = model === 'motorbike', ev = !!d.ev, W = d.w, s = W / CELL_W, pieces = [];
+  // (`onBars`: the kit rides on handlebars, the bike's and the tuk tuk's, D-109)
+  const d = DASH[model], bike = model === 'motorbike', onBars = !!d.bars, ev = !!d.ev, W = d.w, s = W / CELL_W, pieces = [];
   const E = new T.Vector3().fromArray(d.eye), C = new T.Vector3().fromArray(d.at);
   // (the cluster faces your eyes: its +z toward them, its +x your right)
   const face = m4().lookAt(E, C, new T.Vector3(0, 1, 0)).setPosition(C);
   let base = face, pre = [];
-  if (bike) {
+  if (onBars) {
     // (on the bars: given from where they turn)
     const B = d.bars;
     pre = [TV(B[0], B[1], B[2]), 'bars'];
@@ -3984,7 +4074,7 @@ function dashKit(model) {
     const [bx, by] = px(DIAL_L[0], DIAL_L[1]);
     pieces.push({ mesh: 'f', uv: glyphUv('bolt'), chain: [mul(base, TV(bx, by, 0.005)), 'bolt', SV(bh * 1.25 * s, bh * 1.25 * s, 1)] });
   }
-  if (!bike) {
+  if (!onBars) {
     // the shelf under the windscreen
     const [sa, sz] = d.shelf;
     pieces.push({ mesh: 'b', c: DASH_DARK, chain: [mul(TV(sa[0], sa[1], sa[2]), SV(sz[0], sz[1], sz[2]))] });
@@ -4045,11 +4135,11 @@ function updateDashes(ps, dt) {
     const run = runOf(car.i), q = rec.get(car.i) || engineDials.get(car.i), lit = !!q || run !== 0, model = v.model;
     const mph = q ? (q.kmh || 0) / 1.609 : 0, revs = q && model !== 'cyber' ? q.rpm || 0 : 0;
     car.mph = mph; car.revs = revs;
-    car.spd += (dialAngle(mph, model === 'motorbike' ? 180 : 120) - car.spd) * ease;
+    car.spd += (dialAngle(mph, MPH_TOP[model] || 120) - car.spd) * ease;
     car.rpm += (dialAngle(revs, rpmTop(model)) - car.rpm) * ease;
     car.steer += ((q ? q.steer || 0 : 0) - car.steer) * ease;
     // (the cyber truck's neutral, D-96)
-    const gear = !q ? '' : q.gear < 0 ? 'R' : q.gear === 0 ? 'N' : model === 'cyber' ? 'D' : String(Math.min(q.gear, 9));
+    const gear = !q ? '' : q.gear < 0 ? 'R' : q.gear === 0 ? 'N' : model === 'cyber' ? 'D' : String(Math.min(q.gear, 18));
     const batt = q && q.batt ? q.batt : null;
     car.batt = batt;
     const turns = dashTurns;
@@ -4241,7 +4331,7 @@ function connect() {
     if (typeof ev.data !== 'string') { onSnapshot(ev.data); return; }
     const m = JSON.parse(ev.data);
     if (m.t === 'welcome') {
-      you = m.you; vehicles = m.vehicles; meshDefs = m.meshes || [];
+      you = m.you; vehicles = m.vehicles; meshDefs = m.meshes || []; noteArmBuild(m.arms);
       deadLights.clear(); for (const i of m.dead_lights || []) deadLights.add(i);
       firesOut.clear(); for (const o of m.fires_out || []) firesOut.add(o);
       for (const id of [...objs.keys()]) removeObj(id);
@@ -4250,7 +4340,7 @@ function connect() {
       buildChargers(m.city.chargers || []);
       for (const o of m.objs) addObj(o);
       build = m.build || '';
-      shopAt = m.city.shop || null; dinerAt = m.city.diner || null; lotAt = m.city.lot || null;
+      shopAt = m.city.shop || null; dinerAt = m.city.diner || null; lotAt = m.city.lot || null; garageAt = m.garage || null;
       // (the seed and the build, once over the screen, are the dot's title, D-103)
       connWhy = `connected · seed ${m.city.seed}` + (build ? ` · build ${build}` : '');
     } else if (m.t === 'newer') {
@@ -4389,7 +4479,7 @@ const FREE_LOOK_KMH = 5;
 let freeLook = false;
 // (half as quick as it was: the owner, 2026-11-01, "too much")
 const STEER_PER_PX = 0.0018;
-let rideYaw = null, yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, quits = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
+let walkOnYaw = null, walkOn = null, rideYaw = null, yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, quits = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
 // The tool in hand by number key (D-22): 1 hands (the pistol once you have it), 2 the wand's
 // sword, 3 its gravity beam, 4 to 7 the wand's powers to come. Q steps through 1 to 3.
 let ups = 0, downs = 0, shiftDip = 0, grindDip = 0, stows = 0, takes = 0, take = 0, invOpen = false, invItems = [];
@@ -4420,7 +4510,7 @@ function renderInventory() {
 // the pad, or paint the car standing in the repair bay. Driving into the bay and stopping
 // fixes the car by itself.
 const SHOP_PAINTS = ['#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#e8e8e8', '#7a7f87', '#202020'];
-let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null, lotAt = null;
+let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null, lotAt = null, garageAt = null;
 function openShop(m) {
   shopOpen = true; $('shop').hidden = false;
   keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
@@ -5565,7 +5655,12 @@ function shotgunModel() {
   slab(g, steel, 0.0185, 0.0225, -0.0285, 0.0285, -0.15, 0.07);
   windowed(g, steel, -0.0225, -0.0205, -0.0285, 0.0285, -0.15, 0.07, 0.0095, 0.0265, -0.142, -0.096);
   slab(g, steel, -0.0205, 0.0185, 0.0, 0.0285, -0.15, -0.146);
-  slab(g, steel, -0.0205, 0.0185, -0.0285, 0.0285, 0.066, 0.07);
+  // (its back wall slotted over the chambered shell's head, so down the sights it is seen, as the
+  // pistol's are up its back, D-106's addition)
+  slab(g, steel, -0.0205, 0.0185, -0.0285, 0.004, 0.066, 0.07);
+  slab(g, steel, -0.0205, 0.0185, 0.028, 0.0285, 0.066, 0.07);
+  slab(g, steel, -0.0205, -0.016, 0.004, 0.028, 0.066, 0.07);
+  slab(g, steel, 0.004, 0.0185, 0.004, 0.028, 0.066, 0.07);
   gunTube(g, 0.013, 0.56, steel, 0.018, -0.43);                 // the barrel
   // the tube under it, slotted along its left side to show its shells; its cap
   g.add(new T.Mesh(zCyl(0.0118, 0.0118, 7 * SHELL_STEP, TUBE_BACK - 3.5 * SHELL_STEP, 14, true, -Math.PI / 2 + 0.95, Math.PI * 2 - 1.9).translate(0, TUBE_Y, 0), steel));
@@ -5607,11 +5702,23 @@ const SCOPE_GAP = 0.022;
 // Places the gun is brought to and back from as it is worked (D-91), in the camera's frame: the
 // shotgun pumped up in front of you pointing at 10 o'clock, loaded pointing down with its left side
 // and the port under it toward you; the pistol and the rifle turned to show the magazine change.
+// Each thing's hold in the view frame (D-106; x right, y up, -z ahead from your eye), as your view
+// holds it and everyone sees it: code, then the thing's place and YXZ turn from the hip, down the
+// sights, its grip and the left hand's place on it (its own frame), held equal to play's arms.rs
+// `HOLDS` by a test. The pistol where D-65 and D-91 put it; the rifle carried low across you (it
+// fires only down the scope, D-106) and its scope at the eye; the shotgun nearer the middle, so
+// the left hand reaches its forend; the wands as D-95's addition holds them.
+const HOLD3 = { 3: [[0.17, -0.152, -0.38], [0.0158, 0.0177, 0], [0, -0.027, -0.46], [0, 0, 0], [0, -0.075, 0.0125], [-0.03, -0.085, 0.006]], 13: [[0.15, -0.175, -0.3], [0.0172, 0.0156, -0.2], [0, -0.075, -0.22], [0, 0, 0], [0, -0.058, 0.057], [0, -0.02, -0.17]], 14: [[0.12, -0.19, -0.2], [0.0177, 0.0129, -0.35], [0, -0.034, -0.27], [0, 0, 0], [0, -0.058, 0.066], [0, -0.02, -0.22]], 1: [[0.19, -0.13, -0.45], [0.08, 0.06, 0], [0.19, -0.13, -0.45], [0.08, 0.06, 0], [0, 0, -0.08], [0, 0, 0]], 2: [[0.23, -0.27, -0.4], [0.78, 0.15, 0], [0.23, -0.27, -0.4], [0.78, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 4: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 5: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]] };
+// the acts (a record's act, its low four bits; 16 down the sights, 32 the sword away); the places
+// a gun is brought to as it is worked (place and YXZ turn: the magazine changes, the pump at 10
+// o'clock, loading turned down, D-91); where the left hand goes (low and out of the way, the
+// pouch a shell comes from, up and open while the gravity wand works), both hands round a thing
+// carried, the right flung after a thrown sword; where a wand is held and its tip, along it from
+// its butt; the pitch's most as sent (each held equal to arms.rs's by a test)
+const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, KICK: 8, SHOTGUN_KICK: [0.17, 0.03, 0.7], KICK_SECS: 0.25, AIM_AT: 10, PISTOL_RELOAD: [0.1, -0.04, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], RIFLE_BOLT: [0.1, -0.15, -0.33, 0.1, 0.4, 0], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
 const poseQ = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'YXZ'));
-const SHOTGUN_PUMP = { p: new T.Vector3(0.02, -0.1, -0.36), q: poseQ(0.3, 0.75, 0) };
-const SHOTGUN_LOAD = { p: new T.Vector3(0.16, -0.155, -0.42), q: poseQ(-0.6, 0.75, -0.9) };
-const PISTOL_RELOAD = { p: new T.Vector3(0.12, -0.11, -0.38), q: poseQ(0.25, 0.4, -0.35) };
-const RIFLE_RELOAD = { p: new T.Vector3(0.1, -0.15, -0.36), q: poseQ(0.2, 0.35, -0.45) };
+const pose6 = (a) => ({ p: new T.Vector3(a[0], a[1], a[2]), q: poseQ(a[3], a[4], a[5]) });
+const SHOTGUN_PUMP = pose6(ARM3.SHOTGUN_PUMP), SHOTGUN_LOAD = pose6(ARM3.SHOTGUN_LOAD), PISTOL_RELOAD = pose6(ARM3.PISTOL_RELOAD), RIFLE_RELOAD = pose6(ARM3.RIFLE_RELOAD), RIFLE_BOLT = pose6(ARM3.RIFLE_BOLT);
 function blendPose(o, pose, w) { o.position.lerp(pose.p, w); o.quaternion.slerp(pose.q, w); }
 const lerp = (a, b, t) => a + (b - a) * t;
 // The guns by the code the server sends for the one in hand: the model, where it is held from
@@ -5619,10 +5726,11 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // kick (your view thrown up `up` rad, ±15%, and up to `side` aside, `stays` of it kept, the
 // rest easing back at `back` a second; the gun jumping back, up and tipping in the hand), the
 // least time between rounds (ms), a reload's length (ms), the flash, the sound.
+const v3h = (code, i) => new T.Vector3(...HOLD3[code][i]);
 const GUNS = {
-  3: { name: 'the pistol', key: 'pistol', parts: pistolParts, hip: PISTOL_HIP_P, sight: PISTOL_SIGHT_P, reloadPose: PISTOL_RELOAD, magDrop: 0.08, fov: 50, up: 0.05, side: 0.012, stays: 0.3, back: 11, jump: [0.07, 0.012, 0.5], gap: 150, reload: 1500, flash: 5, brass: true, sound: (o, t, k) => soundShot(o, t, k) },
-  13: { name: 'the rifle', key: 'rifle', parts: rifleParts, hip: new T.Vector3(0.15, -0.175, -0.3), reloadPose: RIFLE_RELOAD, sight: new T.Vector3(0, -SCOPE_Y, -0.22), fov: SCOPE_FOV, scope: true, manual: 'bolt', cycle: 700, up: 0.1, side: 0.006, stays: 0.35, back: 8, jump: [0.09, 0.015, 0.35], gap: 250, reload: 2500, flash: 8, sound: (o, t, k) => rifleShotInto(o, t, k) },
-  14: { name: 'the shotgun', key: 'shotgun', parts: shotgunParts, hip: new T.Vector3(0.15, -0.19, -0.28), sight: new T.Vector3(0, -0.034, -0.33), fov: 58, manual: 'pump', cycle: 550, up: 0.16, side: 0.025, stays: 0.35, back: 6, jump: [0.12, 0.02, 0.5], gap: 100, reload: 550, flash: 10, sound: (o, t, k) => shotgunShotInto(o, t, k) },
+  3: { code: 3, name: 'the pistol', key: 'pistol', parts: pistolParts, hip: PISTOL_HIP_P, sight: PISTOL_SIGHT_P, reloadPose: PISTOL_RELOAD, magDrop: 0.08, fov: 50, up: 0.05, side: 0.012, stays: 0.3, back: 11, jump: [0.07, 0.012, 0.5], gap: 150, reload: 1500, flash: 5, brass: true, sound: (o, t, k) => soundShot(o, t, k) },
+  13: { code: 13, name: 'the rifle', key: 'rifle', parts: rifleParts, hip: v3h(13, 0), reloadPose: RIFLE_RELOAD, magDrop: 0.1, sight: v3h(13, 2), fov: SCOPE_FOV, scope: true, manual: 'bolt', cycle: 700, up: 0.1, side: 0.006, stays: 0.35, back: 8, jump: [0.09, 0.015, 0.35], gap: 250, reload: 2500, flash: 8, sound: (o, t, k) => rifleShotInto(o, t, k) },
+  14: { code: 14, name: 'the shotgun', key: 'shotgun', parts: shotgunParts, hip: v3h(14, 0), sight: v3h(14, 2), fov: 58, manual: 'pump', cycle: 550, up: 0.26, side: 0.03, stays: 0.25, back: 5, jump: ARM3.SHOTGUN_KICK, settle: 1 / ARM3.KICK_SECS, gap: 100, reload: 550, flash: 10, sound: (o, t, k) => shotgunShotInto(o, t, k) },
 };
 const GUN_BY_NAME = { pistol: 3, rifle: 13, shotgun: 14 };
 // (the last working of the action by hand, a pump or the bolt, and the last shell loaded; how
@@ -5709,8 +5817,8 @@ function drawLasers(G) {
   // (each dot drawn a little toward you, so the surface it lies on does not hide it)
   const dot = (b) => { if (nd < LASER_MOST) { laserB.copy(b).addScaledVector(laserA.copy(camera.position).sub(b).normalize(), 0.05); dp.setXYZ(nd++, laserB.x, laserB.y, laserB.z); } };
   laserMine = null;
-  if (G && G.key === 'rifle') {
-    // where your rifle points now (as the click's aim, D-65), as far as the server last found
+  if (G && G.key === 'rifle' && scopeView.visible) {
+    // (only while its scope is up, D-106: "only a laser when scope active") where your rifle points now (as the click's aim, D-65), as far as the server last found
     const sk = 1 - aimK, y = yaw + kickY + swY * sk, p = clamp(pitch + kickP, -1.45, 1.45) + swP * sk;
     laserDir.set(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p));
     const s = snaps.length ? snaps[snaps.length - 1].players.find((q) => q.id === you) : null;
@@ -5722,7 +5830,7 @@ function drawLasers(G) {
     laserMine = { at: end.toArray(), hit: !!(s && s.laser && s.laserHit), far };
   }
   for (const q of playersAt()) {
-    if (q.id === you || !q.laser || !armed(q) || q.tool !== 13) continue;
+    if (q.id === you || !q.laser || !armed(q) || q.tool !== 13 || !(q.act & 16)) continue;
     const end = new T.Vector3(q.laser[0], q.laser[1], q.laser[2]);
     const held = heldOf.get(q.id);
     if (held && held.code === 13 && held.g.visible) {
@@ -5804,6 +5912,8 @@ function aimAtClick() {
 function trigger() {
   const G = GUNS[myTool], now = performance.now();
   if (!G || now < reloadUntil || now - lastShot < G.gap || (G.manual && now - pumpAt < G.cycle)) return;
+  // (the rifle fires only down its scope, D-106, as the server has it: from the hip a click is nothing)
+  if (G.scope && !aiming) return;
   if (G.manual ? !gunReady : gunMag <= 0) { soundDry(); return; }
   if (G.manual) gunReady = false; else gunMag--;
   lastShot = now; kick = 1;
@@ -5983,16 +6093,19 @@ function wandEvent(e) {
   if ((e.k === 'sword_catch' || e.k === 'sword_take') && mine) swordAway = false;
   if (e.k === 'sword_douse' || e.k === 'sword_drop') { const o = objs.get(e.obj); if (o && o.fxBlade) for (const m of o.fxBlade) m.visible = false; if (e.k === 'sword_drop') burst(sparks, e.at, 20, 3, null, 1, SPARK, 0.4, 6, { size: 0.03 }); }
   const C = wandCol(e.by), cl = C.glow.clone().lerp(WHITE, 0.4), ca = [cl.r, cl.g, cl.b], ch = C.glow.getHex(), lh = C.light.getHex();
+  const tipOf = (fallback) => (mine && wand.visible ? tipW.toArray() : (heldTipAt(e.by, new T.Vector3()) || { toArray: () => fallback }).toArray());
+  // (a tap leaves the gravity wand's tip, D-106: a small ring there as it goes)
+  if (e.k === 'pulse') { const at = tipOf(e.at); ring(at, 0.02, 0.22, 160, ch, 0.8); burst(sparks, at, 5, 1.2, e.dir || null, 0.6, ca, 0.15, 2, { size: 0.02 }); }
   if (e.k === 'pulse_hit') { burst(sparks, e.at, 26, 4, null, 1, ca, 0.3, 2, { size: 0.03 }); ring(e.at, 0.1, 1.2, 220, ch, 0.5); flare(e.at, lh); }
   if (e.k === 'shock') { for (const id of e.objs || []) shocked.set(id, { t: now, end: null }); if (e.who === you) shake = Math.max(shake, 0.25); }
   if (e.k === 'shock_off') for (const id of e.objs || []) { const g = bones.get(id); if (g) g.visible = false; shocked.delete(id); }
   if (e.k === 'smoke') { burst(gore, e.at, 6, 0.7, [0, 1, 0], 0.7, [0.46, 0.46, 0.5], 1.6, -0.7, { size: 0.16, drag: 1.3 }); burst(sparks, e.at, 6, 2.5, null, 1, [0.75, 0.92, 1], 0.2, 2, { size: 0.025 }); }
   if (e.k === 'fried') { for (const id of e.objs || []) shocked.set(id, { t: now, end: now + 450 }); burst(sparks, e.at, 44, 4.5, null, 1, ca, 0.4, 3, { size: 0.035 }); burst(gore, e.at, 26, 1, [0, 1, 0], 0.8, [0.4, 0.4, 0.44], 2.4, -0.6, { size: 0.22, drag: 1.2 }); flare(e.at, lh); }
-  if (e.k === 'fizzle') { const at = mine && wand.visible ? tipW.toArray() : e.at; burst(sparks, at, 18, 1.6, null, 1, ca, 0.35, 4, { size: 0.02 }); burst(gore, at, 5, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.9, -0.5, { size: 0.08, drag: 1.5 }); }
+  if (e.k === 'fizzle') { const at = tipOf(e.at); burst(sparks, at, 18, 1.6, null, 1, ca, 0.35, 4, { size: 0.02 }); burst(gore, at, 5, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.9, -0.5, { size: 0.08, drag: 1.5 }); }
   // the eraser ready: a ring off the tip in its player's colour with its chime, where "ready: let
   // go" was written (D-103)
-  if (e.k === 'erase_ready') ring(mine && wand.visible ? tipW.toArray() : e.at, 0.05, 0.35, 300, cl.getHex(), 0.6);
-  if (e.k === 'erase_ball') ring(mine && wand.visible ? tipW.toArray() : e.at, 0.05, 0.6, 250, ch, 0.7);
+  if (e.k === 'erase_ready') ring(tipOf(e.at), 0.05, 0.35, 300, cl.getHex(), 0.6);
+  if (e.k === 'erase_ball') ring(tipOf(e.at), 0.05, 0.6, 250, ch, 0.7);
   if (e.k === 'erased') { burst(sparks, e.at, 30, 2.5, null, 1, ca, 0.5, -0.5, { size: 0.04 }); ring(e.at, 1.4, 0.05, 260, cl.getHex(), 0.55); }
   if (e.k === 'erase_blast') { ring(e.at, 0.3, e.r || 3, 650, cl.getHex(), 0.55); ring(e.at, 0.2, (e.r || 3) * 0.6, 400, 0xffffff, 0.6); flare(e.at, lh); const d = camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2])); if (d < 20) shake = Math.max(shake, 0.4 * (1 - d / 20)); }
   if (e.k === 'car_back') ring(e.at, 0.2, 3, 500, 0xbfd8ff, 0.35);
@@ -6093,63 +6206,109 @@ function drawOtherBlades(ps) {
   return n;
 }
 window.__otherBlades = () => otherBlades.filter((b) => b.core.visible).map((b) => ({ who: b.who, at: b.core.position.toArray(), tip: b.tip, len: b.core.scale.y, colour: '#' + b.glow.material.color.getHexString() }));
-// ---------------------------------------------------------------- arms (D-104)
+// ---------------------------------------------------------------- arms (D-104, D-106)
 // The owner: "any chance we can add real arms? for the hands, and holding guns, and wands, and
-// other players can see our arms move?". Everyone's body is posed by the server and drawn as
-// posed (D-27): its arms hold what is in hand (play's arms.rs), and a round meets them where they
-// are drawn (D-84). Each thing has a hold: where the right hand's grip is in the aim frame (the
-// chest's middle turned by the look: x right, y up, -z ahead), how the thing is turned there, the
-// grip and the left hand's place on it (`HOLD3`: code, the hip's place and turn, the sights'
-// place and turn, the grip, the left hand; held equal to arms.rs's `HOLDS` by a test). What the
-// hands are doing comes in each player's record (`aim` from `playersAt`), so the thing another
-// holds is drawn where the server put their hands, from the same table and the same sums.
-const HOLD3 = { 3: [[0.12, -0.16, -0.36], [-0.15, 0, 0], [0.05, 0.06, -0.44], [0, 0, 0], [0, -0.08, 0.015], [-0.025, -0.09, 0.005]], 13: [[0.06, -0.1, -0.25], [-0.1, 0, 0], [0.03, 0.035, -0.25], [0, 0, 0], [0, -0.07, 0.06], [0, -0.03, -0.21]], 14: [[0.06, -0.06, -0.2], [-0.1, 0, 0], [0.03, 0.076, -0.2], [0, 0, 0], [0, -0.07, 0.07], [0, -0.03, -0.25]], 1: [[0.14, -0.04, -0.42], [0.05, 0.03, 0], [0.14, -0.04, -0.42], [0.05, 0.03, 0], [0, 0, -0.08], [0, 0, 0]], 2: [[0.17, -0.22, -0.3], [0.78, 0.15, 0], [0.17, -0.22, -0.3], [0.78, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 4: [[0.16, -0.14, -0.36], [0.55, 0.15, 0], [0.16, -0.14, -0.36], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 5: [[0.16, -0.14, -0.36], [0.55, 0.15, 0], [0.16, -0.14, -0.36], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]] };
-// the acts (the record's act, its low four bits; 16 down the sights, 32 the sword away), a
-// magazine's foot on the pistol and the rifle, the shotgun's port and where a shell goes in its
-// tube, the belt the left hand fetches from (the aim frame), the turns and shift for a magazine
-// change and for loading, how far the gravity wand reaches out while it works, where a wand is
-// held from its butt, the pitch's most as sent
-const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, PISTOL_MAG: [0, -0.145, 0.03], RIFLE_MAG: [-0.008, -0.13, -0.14], PORT: [0, -0.05, -0.09], TUBE: [0, -0.035, -0.17], BELT: [-0.12, -0.38, -0.15], RELOAD_TURN: [0.35, 0.35, -0.5], RELOAD_SHIFT: [-0.04, 0.03, 0], LOAD_TURN: [-0.45, 0.55, -0.9], GRAB_OUT: 0.08, WAND_GRIP: 0.08, PITCH_MOST: 1.5 };
+// other players can see our arms move?"; then "the hands in you pov should be the player model
+// that everyone else sees, not a custom model". Everyone's body is posed by the server and drawn
+// as posed (D-27): its arms hold what is in hand (play's arms.rs), and a round meets them where
+// they are drawn (D-84). Each thing has a hold in the view frame (the eye turned by the look), as
+// your own view holds it (`HOLD3`, before the guns), so what you hold is where everyone else sees
+// it; what the hands are doing (the pump, the bolt, a magazine, a shell) moves it and them by the
+// same sums here (`placeHeld`) and on the server. Your own arms are your body's, posed each frame
+// from your eye by the server's own reach (`reachBody`), so they keep up with your view.
 const ss3 = (a, b, x) => smooth(clamp((x - a) / (b - a), 0, 1));
+const bump3 = (x, c) => Math.exp(-(((x - c) / 0.045) ** 2));
 const v3a = (a) => new T.Vector3(a[0], a[1], a[2]);
+const X_AXIS = new T.Vector3(1, 0, 0);
 // the bolt's knob at q of its working (as the rifle's bolt is drawn)
 function knob3(q) {
   const lever = -0.55 + 1.6 * ss3(0, 0.18, q) * (1 - ss3(0.78, 0.95, q)), back = 0.075 + 0.09 * ss3(0.2, 0.45, q) * (1 - ss3(0.5, 0.75, q));
   return new T.Vector3(0.082 * Math.cos(lever), 0.012 + 0.082 * Math.sin(lever), back);
 }
-// `code`'s hold placed for `act` at `q` (arms.rs's `place`): the thing's origin and turn in the aim
-// frame, the right hand's and the left hand's places there, how far its forend is racked
-function placeHeld(code, act, q) {
+// a magazine's foot at rp of its change (in its gun's frame), as the magazine is drawn sliding out
+function magFoot(code, rp) {
+  const out = ss3(0.12, 0.3, rp) * (1 - ss3(0.55, 0.78, rp));
+  if (code === 3) return new T.Vector3(0, -0.08 * out - 0.072, 0).applyAxisAngle(X_AXIS, -0.25).add(new T.Vector3(0, -0.085, 0.015));
+  return new T.Vector3(-0.008, -0.1 * out - 0.118, 0).applyAxisAngle(X_AXIS, 0.15).add(new T.Vector3(0, -0.0275, -0.125));
+}
+// the hand behind a shell at l of its going in (the shotgun's frame), as the shell is drawn
+function shellHand(l) {
+  const a = ss3(0, 0.45, l), b = ss3(0.45, 0.7, l), c = ss3(0.7, 0.97, l);
+  return new T.Vector3(lerp(0.05, 0, a), lerp(lerp(-0.12, -0.052, a), TUBE_Y, b) - 0.016, lerp(lerp(-0.04, -0.115, a), TUBE_BACK - SHELL_STEP / 2, c) + 0.03);
+}
+// what the hands are doing, from a record's act and phase (arms.rs's `Doing::of`)
+function doingOf(act, q) {
+  const d = { aim: (act & 16) ? 1 : 0, reload: 0, pump: 0, bolt: 0, load: 0, loadW: 0, kick: 0 }, k = act & 15;
+  if (k === ARM3.RELOAD) d.reload = q; else if (k === ARM3.PUMP) d.pump = q; else if (k === ARM3.BOLT) d.bolt = q; else if (k === ARM3.LOAD) { d.load = q; d.loadW = 1; } else if (k === ARM3.KICK) d.kick = q;
+  return d;
+}
+// `code`'s hold placed for what the hands are doing (`d`), from `extra` (your sway and kick: a
+// place and a YXZ turn added to the hold's, none for anyone else), in the view frame: the thing's
+// origin and turn, the right hand's place and palm, the left hand's (or none), how far its forend
+// is racked (arms.rs's `place`, the same sums)
+function placeHeld(code, d, extra) {
   const H = HOLD3[code];
   if (!H) return null;
-  const sights = (act & 16) !== 0, kind = act & 15;
-  const at = v3a(sights ? H[2] : H[0]), turn = (sights ? H[3] : H[1]).slice(), grip = v3a(H[4]);
-  const hasLeft = H[5][0] !== 0 || H[5][1] !== 0 || H[5][2] !== 0;
-  let forend = 0, lw = 0, belt = 0, lpt = null;
-  if (kind === ARM3.PUMP) { forend = 0.1 * ss3(0.04, 0.38, q) * (1 - ss3(0.52, 0.85, q)); turn[0] += 0.15 * ss3(0, 0.22, q) * (1 - ss3(0.84, 1, q)); }
-  else if (kind === ARM3.BOLT) turn[2] += 0.4 * Math.max(0, Math.sin(Math.PI * q));
-  else if (kind === ARM3.RELOAD) {
-    const w = ss3(0, 0.15, q) * (1 - ss3(0.85, 1, q));
-    for (let i = 0; i < 3; i++) turn[i] += ARM3.RELOAD_TURN[i] * w;
-    at.addScaledVector(v3a(ARM3.RELOAD_SHIFT), w);
-    lw = ss3(0.05, 0.2, q) * (1 - ss3(0.85, 0.98, q)); belt = ss3(0.35, 0.5, q) * (1 - ss3(0.55, 0.72, q));
-    lpt = v3a(code === 13 ? ARM3.RIFLE_MAG : ARM3.PISTOL_MAG);
-  } else if (kind === ARM3.LOAD) {
-    for (let i = 0; i < 3; i++) turn[i] += ARM3.LOAD_TURN[i];
-    lw = 1; belt = 1 - ss3(0, 0.35, q) + ss3(0.75, 1, q);
-    lpt = v3a(ARM3.PORT).lerp(v3a(ARM3.TUBE), ss3(0.4, 0.7, q));
-  } else if (kind === ARM3.GRAB) at.z -= ARM3.GRAB_OUT;
-  const rot = new T.Quaternion().setFromEuler(new T.Euler(turn[0], turn[1], turn[2], 'YXZ'));
-  const origin = at.clone().sub(grip.clone().applyQuaternion(rot));
-  const right = kind === ARM3.BOLT ? grip.clone().lerp(knob3(q), ss3(0, 0.12, q) * (1 - ss3(0.88, 1, q))).applyQuaternion(rot).add(origin) : at.clone();
-  let left = null;
-  if (hasLeft) {
-    const l = v3a(H[5]);
-    if (kind === ARM3.PUMP) l.z += forend;
-    left = l.applyQuaternion(rot).add(origin);
-    if (lpt && lw > 0) left.lerp(lpt.applyQuaternion(rot).add(origin).lerp(v3a(ARM3.BELT), clamp(belt, 0, 1)), lw);
+  const at = v3a(H[0]).lerp(v3a(H[2]), d.aim), e = [0, 1, 2].map((i) => lerp(H[1][i], H[3][i], d.aim));
+  if (extra) { at.add(extra.p); for (let i = 0; i < 3; i++) e[i] += extra.e[i]; }
+  if (code === 14 && d.kick > 0 && d.kick < 1) {
+    // (a shell's kick in another's hands: thrown back and up, settling, as your own `jump`)
+    const k = (1 - d.kick) ** 2, J = ARM3.SHOTGUN_KICK;
+    at.y += J[1] * k; at.z += J[0] * k; e[0] += (J[2] - 0.2 * d.aim) * k;
   }
-  return { at: origin, rot, right, left, forend };
+  const o = { position: at, quaternion: poseQ(e[0], e[1], e[2]) };
+  const mags = code === 3 || code === 13;
+  if (mags && d.reload > 0) {
+    const rp = d.reload;
+    blendPose(o, code === 3 ? PISTOL_RELOAD : RIFLE_RELOAD, ss3(0, 0.12, rp) * (1 - ss3(0.86, 1, rp)));
+    o.position.add(new T.Vector3(0, 0.006 * bump3(rp, 0.79), 0).applyQuaternion(o.quaternion));
+  }
+  let stroke = 0;
+  if (code === 14) {
+    if (d.loadW > 0.001) blendPose(o, SHOTGUN_LOAD, smooth(clamp(d.loadW, 0, 1)));
+    const q = d.pump;
+    if (q > 0 && q < 1.12) {
+      stroke = ss3(0.04, 0.38, q) * (1 - ss3(0.52, 0.85, q));
+      blendPose(o, SHOTGUN_PUMP, ss3(0, 0.22, q) * (1 - ss3(0.84, 1.1, q)));
+      o.quaternion.multiply(new T.Quaternion().setFromAxisAngle(X_AXIS, 0.07 * (bump3(q, 0.38) + 1.4 * bump3(q, 0.85))));
+      o.position.add(new T.Vector3(0, 0, 0.025 * bump3(q, 0.38) - 0.03 * bump3(q, 0.85)).applyQuaternion(o.quaternion));
+    }
+  }
+  const bolt = code === 13 && d.bolt > 0 && d.bolt < 1;
+  let boltW = 0;
+  if (bolt) {
+    // (worked low in front of you, turned across the view so its bolt and its magazine both
+    // show, from the hip or the scope alike, D-106's addition; a jolt as it is drawn and run home)
+    const q = d.bolt, w = smooth(Math.min(1, Math.sin(Math.PI * q) * 2.5));
+    boltW = w;
+    blendPose(o, RIFLE_BOLT, w);
+    o.quaternion.multiply(new T.Quaternion().setFromAxisAngle(X_AXIS, 0.05 * (bump3(q, 0.45) + bump3(q, 0.75))));
+  }
+  const rot = o.quaternion, toView = (p) => p.clone().applyQuaternion(rot).add(o.position);
+  let right = toView(v3a(H[4]));
+  const rightPalm = new T.Vector3(-1, 0, 0).applyQuaternion(rot);
+  if (bolt) {
+    const q = d.bolt, bw = ss3(0, 0.12, q) * (1 - ss3(0.88, 1, q));
+    right = toView(v3a(H[4]).lerp(knob3(q), bw));
+    rightPalm.lerp(new T.Vector3(0, -1, 0).applyQuaternion(rot), bw).normalize();
+  }
+  let left = null;
+  if (H[5][0] !== 0 || H[5][1] !== 0 || H[5][2] !== 0) {
+    const l = v3a(H[5]); l.z += 0.1 * stroke;
+    left = toView(l);
+    // (the pistol in one hand from the hip, the other low, so the rounds up its grip show, D-104;
+    // the rifle carried so too, D-106's addition, the left hand taking it to work the bolt)
+    if (code === 3 || code === 13) left.lerp(v3a(ARM3.REST_LEFT), (1 - d.aim) * (1 - boltW));
+    if (mags && d.reload > 0) {
+      const rp = d.reload, lw = ss3(0.04, 0.16, rp) * (1 - ss3(0.82, 0.96, rp)), m = toView(magFoot(code, rp));
+      m.y -= 0.05 * ss3(0.32, 0.42, rp) * (1 - ss3(0.48, 0.58, rp));
+      left.lerp(m, lw);
+    }
+    if (code === 14 && d.loadW > 0.01) left.lerp(d.load > 0 && d.load < 0.97 ? toView(shellHand(d.load)) : v3a(ARM3.POUCH), clamp(d.loadW, 0, 1));
+  }
+  const side = code === 3 && !(d.reload > 0);
+  const leftPalm = new T.Vector3(side ? 1 : 0, side ? 0 : 1, 0).applyQuaternion(rot);
+  return { at: o.position, rot, right, rightPalm, left, leftPalm, forend: 0.1 * stroke };
 }
 // What others hold, drawn in their hands: each gun's model as one mesh (the shotgun's forend the
 // last of its corners, moved as it is racked), a wand's body as one and its tip and line in their
@@ -6204,19 +6363,34 @@ function heldMesh(code, who) {
   return { code, g, body, tip, mat, forend: b.forend ? 0 : null, lit: new T.Color(0.2, 0.2, 0.2), n: 0, col: null };
 }
 const heldOf = new Map(), heldTip = new T.Vector3();
-const hlLook = new T.Quaternion(), hlE = new T.Euler(0, 0, 0, 'YXZ'), hlA = new T.Vector3(), hlB = new T.Vector3(), hlQ = new T.Quaternion();
+const hlLook = new T.Quaternion(), hlE = new T.Euler(0, 0, 0, 'YXZ'), hlA = new T.Vector3(), hlB = new T.Vector3(), hlQ = new T.Quaternion(), hlEye = new T.Vector3();
+// another player's eye as their view has it and the view's turn (arms.rs's `view_of`): on foot
+// over their feet, leaned out as they lean (the eye moved, the view rolled); riding, on the seat
+function viewOf(q, eye, look) {
+  const lean = q.aim.lean || 0;
+  if (q.mode === 4) {
+    if (!poseAt(q.eye, hlA, hlQ)) return false;
+    const e = EYE[(vehicles[q.veh] || {}).model] || EYE.sedan;
+    eye.set(e[0], e[1], e[2]).applyQuaternion(hlQ).add(hlA);
+    look.setFromEuler(hlE.set(q.aim.pitch, q.aim.yaw, 0, 'YXZ'));
+    return true;
+  }
+  if (q.mode !== 0 || Number.isNaN(q.feet[0])) return false;
+  const y = q.aim.yaw;
+  eye.set(q.feet[0] + Math.cos(y) * LEAN_REACH * lean, q.feet[1] + 1.62 - LEAN_DROP * Math.abs(lean), q.feet[2] - Math.sin(y) * LEAN_REACH * lean);
+  look.setFromEuler(hlE.set(q.aim.pitch, y, -LEAN_ROLL * lean, 'YXZ'));
+  return true;
+}
 // each other player's held thing where their drawn hands are (D-104); their beam from its tip
 function drawHeld(ps, now) {
   const seen = new Set();
   for (const q of ps) {
     if (q.id === you || !armed(q) || Number.isNaN(q.feet[0]) || !q.aim) continue;
     const away = (q.act & 32) !== 0, code = q.tool;
-    const chestId = puppetPart(q.id, 'chest'), chest = chestId != null ? objs.get(chestId) : null;
-    if (away || !chest || !chest.group.visible || (!HOLD3[code])) continue;
+    if (away || !HOLD3[code] || !viewOf(q, hlEye, hlLook)) continue;
     let h = heldOf.get(q.id);
     if (!h || h.code !== code) { if (h) dropHeld(q.id); h = heldMesh(code, q.id); heldOf.set(q.id, h); }
     seen.add(q.id);
-    hlLook.setFromEuler(hlE.set(q.aim.pitch, q.aim.yaw, 0, 'YXZ'));
     if (code === 2 && q.blade) {
       // the sword lit: its hilt where the blade is, from the hand along the blade (D-90)
       hlA.set(q.blade[0], q.blade[1], q.blade[2]); hlB.set(q.blade[3], q.blade[4], q.blade[5]);
@@ -6224,9 +6398,9 @@ function drawHeld(ps, now) {
       h.g.position.copy(hlA).addScaledVector(dir, -0.3);
       h.g.quaternion.setFromUnitVectors(tmpV.set(0, 0, -1), dir);
     } else {
-      const pl = placeHeld(code, q.act, q.aim.phase);
+      const pl = placeHeld(code, doingOf(q.act, q.aim.phase));
       if (!pl) continue;
-      h.g.position.copy(pl.at).applyQuaternion(hlLook).add(chest.group.position);
+      h.g.position.copy(pl.at).applyQuaternion(hlLook).add(hlEye);
       h.g.quaternion.copy(hlLook).multiply(pl.rot);
       // (the forend racked back as it is pumped)
       if (h.forend !== null && Math.abs(h.forend - pl.forend) > 1e-4) {
@@ -6307,216 +6481,173 @@ window.__armPoint = (i) => {
   const list = pool.length ? pool : cands;
   return list[(i * 7) % list.length];
 };
-// Your own arms, from the bottom of the view (D-104): sleeves in your colour, bare hands, low
-// poly, one mesh. Each holds the thing in hand where its parts are (the hands' marks on the
-// models, below): the guns' grips, the forends and the handguard, a magazine as it is changed,
-// the bolt's knob, a shell going in; the wands' grips. Two bones each from a shoulder under the
-// view, the elbows down and out, as long as they need to be to get there (to `FP_ARM.stretch`).
-const FP_ARM = { shoulder: [new T.Vector3(-0.21, -0.3, 0.06), new T.Vector3(0.21, -0.3, 0.06)], upper: 0.33, fore: 0.31, stretch: 1.4, pole: [new T.Vector3(-0.8, -1, 0.35), new T.Vector3(0.8, -1, 0.35)] };
-// a hand's frame: x along what it holds, y the back of the hand, z toward the wrist; the wrist
-const WRIST = new T.Vector3(0, 0.028, 0.085);
-// a hand's mark on a thing: its middle at `at` in `g`'s frame, what it holds along `bar`, the back
-// of the hand toward `back` (the wrist then on bar × back's side)
-function handMark(g, at, bar, back) {
-  const o = new T.Object3D(); o.position.set(at[0], at[1], at[2]);
-  const x = v3a(bar).normalize(), y = v3a(back), z = new T.Vector3();
-  y.addScaledVector(x, -y.dot(x)).normalize(); z.crossVectors(x, y);
-  o.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z));
-  g.add(o); return o;
+// Your own arms (D-106, the owner: "the hands in you pov should be the player model that everyone
+// else sees, not a custom model"): your body's upper arms and forearms, the meshes, colours and
+// glow everyone sees on you, drawn only where they hold something (an arm with nothing to hold
+// hangs at your side, out of view). They are posed each frame on the page, by the server's own
+// two-bone reach (`reachBody`) from your body's shoulders, which stand where they do from your eye
+// (the welcome's `arms`), so they keep up with your view: the server's pose comes a snapshot late.
+// Drawn as near things are (`viewModel`): nothing in your hands is cut by the view's near plane.
+let armBuild = null;
+let fpPlaced = null, throwAt = -1e9;
+const fpExtra = { p: new T.Vector3(), e: [0, 0, 0] };
+function noteArmBuild(a) {
+  if (!a) return;
+  const V = (l) => l.map((x) => new T.Vector3(x[0], x[1], x[2]));
+  armBuild = { shoulder: V(a.shoulder), upperJoint: V(a.upper_joint), upperBone: V(a.upper_bone), foreJoint: V(a.fore_joint), foreBone: V(a.fore_bone), grip: V(a.grip), chest: new T.Vector3(...a.chest), chestQ: new T.Quaternion(...a.chest_q) };
 }
-// the marks: each gun's grip (right) and where the left hand holds it, its magazine's foot, the
-// bolt's knob; the wands' grip (the left hands mirrored: what they hold runs the other way)
-{
-  const pg = pistolParts.mag.parent;
-  pistolParts.hands = { r: handMark(pg, [0, 0.012, 0], [0, -1, 0], [1, 0, 0]), l: handMark(pg, [-0.03, -0.002, -0.01], [0, 1, 0], [-1, 0, 0]), mag: handMark(pistolParts.mag, [0, -0.072, 0], [0, 0, -1], [0, -1, 0]) };
-  rifleParts.hands = { r: handMark(rifleParts.g, [0, -0.058, 0.057], [0, -0.955, 0.296], [1, 0, 0]), l: handMark(rifleParts.g, [0, -0.012, -0.3], [0, 0, -1], [0, -1, 0]), mag: handMark(rifleParts.mag, [-0.008, -0.118, 0], [0, 0, -1], [0, -1, 0]), bolt: handMark(rifleParts.lever, [0.082, 0.012, 0], [0, 0, -1], [0, 1, 0]) };
-  shotgunParts.hands = { r: handMark(shotgunParts.g, [0, -0.058, 0.066], [0, -0.939, 0.343], [1, 0, 0]), l: handMark(shotgunParts.pump, [0, -0.012, -0.3], [0, 0, -1], [0, -1, 0]), shell: handMark(shotgunParts.g, [0, 0, 0], [0, 0, -1], [0, -1, 0]) };
-  wandParts.hands = { r: handMark(wandParts.g, [0, 0, -0.085], [0, 0, 1], [1, 0, 0]) };
+// a material drawn as near things are: its depth from its own near plane (0.01 m), squeezed into the
+// front of the depth range, so it is never cut by the view's 0.25 m and is drawn over the world it
+// pokes into, as your view's things are in other games
+function viewModel(mat) {
+  if (mat.userData.viewModel) return mat;
+  const before = mat.onBeforeCompile, key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+  mat.onBeforeCompile = (sh, r) => {
+    if (before) before.call(mat, sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n\tgl_Position.z = (-1.0 + 0.02 * ((20.01 / 19.99) - (0.4 / 19.99) / max(-mvPosition.z, 1e-4) + 1.0)) * gl_Position.w;');
+  };
+  mat.customProgramCacheKey = () => key + '|viewmodel';
+  mat.userData.viewModel = true; mat.needsUpdate = true;
+  return mat;
 }
-// the pieces: boxes and tapered prisms (along +z, 0 to 1), each in a frame of its own
-function boxTris(x0, x1, y0, y1, z0, z1) {
-  const c = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
-  const f = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [3, 6, 2], [3, 7, 6], [0, 4, 7], [0, 7, 3], [1, 2, 6], [1, 6, 5]];
-  const out = [];
-  for (const t of f) for (const i of t) out.push(c[i][0], c[i][1], c[i][2]);
-  return out;
+// every material of `root` drawn as near things are (`skip`: groups left as they are)
+function viewModelAll(root, skip) {
+  (function walk(o) { if (skip && skip.includes(o)) return; if (o.material) for (const m of [].concat(o.material)) viewModel(m); for (const c of o.children) walk(c); })(root);
 }
-function prismTris(r0, r1, z0, z1, n = 6) {
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + Math.PI / n, b = ((i + 1) / n) * Math.PI * 2 + Math.PI / n;
-    const p = (r, t, z) => [r * Math.cos(t), r * Math.sin(t), z];
-    for (const q of [p(r0, a, z0), p(r0, b, z0), p(r1, b, z1), p(r0, a, z0), p(r1, b, z1), p(r1, a, z1)]) out.push(...q);
+// the turn taking `la` to `wa` and, as near as it goes, `lb` to `wb` (arms.rs's `frame`)
+function armFrame(la, lb, wa, wb) {
+  const a = la.clone().normalize(), b = lb.clone().addScaledVector(a, -lb.dot(a)).normalize();
+  const A = wa.clone().normalize();
+  let B = wb.clone().addScaledVector(A, -wb.dot(A));
+  if (B.lengthSq() < 1e-8) B = Math.abs(A.x) < 0.9 ? new T.Vector3(1, 0, 0).addScaledVector(A, -A.x) : new T.Vector3(0, 1, 0).addScaledVector(A, -A.y);
+  B.normalize();
+  const L = new T.Matrix4().makeBasis(a, b, a.clone().cross(b)), W = new T.Matrix4().makeBasis(A, B, A.clone().cross(B));
+  return new T.Quaternion().setFromRotationMatrix(W.multiply(L.transpose()));
+}
+const PALM = new T.Vector3(1, 0, 0);
+// side `side`'s arm (0 left, 1 right) from its shoulder (the chest at `cp`, turned `cq`) reaching for
+// `hand`, its palm toward `palm`, its elbow toward `pole` (arms.rs's `Build::arm`, the same sums):
+// the upper arm's and the forearm's middles and turns; out of reach, pointed at it, straight
+function reachBody(side, cp, cq, hand, palm, pole) {
+  const B = armBuild, s = B.shoulder[side].clone().applyQuaternion(cq).add(cp);
+  const a = B.upperBone[side].length(), b = B.foreBone[side].length();
+  const to = hand.clone().sub(s), u = to.lengthSq() > 1e-12 ? to.clone().normalize() : new T.Vector3(0, 0, 1).applyQuaternion(cq);
+  const d = clamp(to.length(), Math.abs(a - b) + 1e-3, a + b - 1e-4);
+  let w = pole.clone().addScaledVector(u, -pole.dot(u));
+  if (w.lengthSq() < 1e-8) w = Math.abs(u.x) < 0.9 ? new T.Vector3(1, 0, 0).addScaledVector(u, -u.x) : new T.Vector3(0, 1, 0).addScaledVector(u, -u.y);
+  w.normalize();
+  const ca = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
+  const e = s.clone().addScaledVector(u, a * ca).addScaledVector(w, a * Math.sqrt(Math.max(0, 1 - ca * ca)));
+  const reached = s.clone().addScaledVector(u, d);
+  const fr = armFrame(B.foreBone[side], PALM, reached.clone().sub(e), palm);
+  const ur = armFrame(B.upperBone[side], PALM, e.clone().sub(s), PALM.clone().applyQuaternion(fr));
+  return [[s.clone().sub(B.upperJoint[side].clone().applyQuaternion(ur)), ur], [e.clone().sub(B.foreJoint[side].clone().applyQuaternion(fr)), fr]];
+}
+// (your guns and your wand's body drawn as near things are; the blade, its glow and its edge not:
+// the world stands before them as it does)
+for (const G of [pistolParts, rifleParts, shotgunParts]) viewModelAll(G.g);
+viewModelAll(wand, [blade, bladeGlow]);
+// your arms' meshes in your view: your body's own parts' (made when your body's parts come)
+const ARM_PARTS = ['upper_arm_l', 'forearm_l', 'upper_arm_r', 'forearm_r'];
+const fpArm = { parts: {}, lit: new T.Color(0.2, 0.2, 0.2), col: null, blood: '' };
+// (see-through over the rounds on the gun in your hands, D-106's addition, the owner: "make sure
+// ammo is visible on the gun scenarios, can make parts of the arm translucent if needed": where your
+// arm is drawn over the rounds, in a rectangle round them on the screen with a soft edge, it is
+// drawn at `fade` of itself; in your view only, others see your arms whole)
+const armFade = { rect: { value: new T.Vector4(0, 0, -1, -1) }, fade: { value: 0.3 } };
+function ownArmMesh(part, meshId) {
+  if (fpArm.parts[part]) return;
+  const mat = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000, transparent: true });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uFadeRect = armFade.rect; sh.uniforms.uFade = armFade.fade;
+    sh.fragmentShader = 'uniform vec4 uFadeRect;\nuniform float uFade;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor;').replace('#include <dithering_fragment>', '#include <dithering_fragment>\n\t{ vec2 c = gl_FragCoord.xy; float out_ = max(max(uFadeRect.x - c.x, c.x - uFadeRect.z), max(uFadeRect.y - c.y, c.y - uFadeRect.w)); gl_FragColor.a *= mix(uFade, 1.0, smoothstep(-8.0, 8.0, out_)); }');
+  };
+  mat.customProgramCacheKey = () => 'glow-through-vertex-colours|fade';
+  viewModel(mat);
+  const m = new T.Mesh(meshGeom(meshId), mat);
+  m.frustumCulled = false; m.visible = false;
+  const accents = accentsFor(meshId, part);
+  for (const ac of accents) { viewModel(ac.material); ac.frustumCulled = false; m.add(ac); }
+  camera.add(m);
+  fpArm.parts[part] = { m, mat, accents };
+}
+// your body's arm objects in the world: drawn only at a wheel or riding with nothing in hand (the
+// server's pose then: on the wheel, D-104, or on the thighs)
+const ownArmObjs = new Set();
+// the rectangle on a `w` by `h` picture seen by `cam` round the rounds shown on the gun in your hands
+// (none: no gun, or it hidden)
+const fadeSize = new T.Vector2(), fadeM = new T.Matrix4(), fadeI = new T.Matrix4(), fadeP = new T.Vector3();
+function roundsFadeRect(w, h, cam) {
+  const G = armed(playersAt().find((p) => p.id === you)) ? GUNS[myTool] : null, r = armFade.rect.value;
+  r.set(0, 0, -1, -1);
+  if (!G || !G.parts.g.visible || !G.parts.rounds) return;
+  // (each round in the camera's frame: its own matrices up the chain to the camera)
+  fadeM.identity();
+  for (let o = G.parts.rounds; o && o !== camera; o = o.parent) { o.updateMatrix(); fadeM.premultiply(o.matrix); }
+  const R = G.parts.rounds, pad = 0.035 * h;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < R.count; i++) {
+    R.getMatrixAt(i, fadeI);
+    if (fadeI.elements[0] === 0 && fadeI.elements[5] === 0) continue;
+    fadeP.setFromMatrixPosition(fadeI).applyMatrix4(fadeM);
+    if (fadeP.z > -0.01) continue;
+    fadeP.applyMatrix4(cam.projectionMatrix);
+    const px = (fadeP.x + 1) / 2 * w, py = (fadeP.y + 1) / 2 * h;
+    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
   }
-  return out;
+  if (x0 <= x1) r.set(x0 - pad, y0 - pad, x1 + pad, y1 + pad);
 }
-// a hand, curled round what it holds (or open), in its frame: the palm, four fingers in three
-// pieces each, the thumb on the index's side (at -x: a right hand; the left mirrored)
-function handTris(open) {
-  const out = [];
-  const add = (b) => out.push(...b);
-  add(boxTris(-0.041, 0.041, 0.016, 0.04, -0.012, 0.078));
-  for (let k = 0; k < 4; k++) {
-    const x0 = -0.041 + k * 0.0205, x1 = x0 + 0.0185, sh = k === 0 || k === 3 ? 0.004 : 0;
-    if (open) {
-      add(boxTris(x0, x1, 0.015, 0.036, -0.045 + sh, -0.012));
-      add(boxTris(x0, x1, 0.006, 0.028, -0.072 + sh, -0.045 + sh));
-      add(boxTris(x0, x1, -0.004, 0.018, -0.09 + sh * 2, -0.072 + sh));
-    } else {
-      add(boxTris(x0, x1, 0.012, 0.034, -0.044 + sh, -0.012));
-      add(boxTris(x0, x1, -0.022, 0.024, -0.046 + sh, -0.026 + sh));
-      add(boxTris(x0, x1, -0.032, -0.012, -0.034 + sh, -0.004));
-    }
-  }
-  if (open) { add(boxTris(-0.058, -0.04, 0.0, 0.03, -0.004, 0.05)); add(boxTris(-0.064, -0.046, -0.01, 0.014, -0.04, -0.004)); }
-  else { add(boxTris(-0.058, -0.04, 0.0, 0.03, 0.0, 0.05)); add(boxTris(-0.056, -0.04, -0.032, 0.002, -0.036, 0.01)); }
-  return out;
-}
-const fpArms = (() => {
-  // each piece: its corners in its frame, its colour's name, which frame (per side)
-  const pieces = [];
-  for (let s = 0; s < 2; s++) {
-    const mirror = (a) => { const b = a.slice(); for (let i = 0; i < b.length; i += 3) b[i] = -b[i]; return b; };
-    pieces.push({ s, frame: 'upper', col: 'sleeve', base: prismTris(0.052, 0.046, 0, 1) });
-    pieces.push({ s, frame: 'fore', col: 'sleeve', base: prismTris(0.046, 0.039, 0, 0.8) });
-    pieces.push({ s, frame: 'fore', col: 'cuff', base: prismTris(0.043, 0.043, 0.74, 0.84) });
-    pieces.push({ s, frame: 'fore', col: 'skin', base: prismTris(0.032, 0.029, 0.8, 1.02) });
-    pieces.push({ s, frame: 'grip', col: 'skin', base: s ? handTris(false) : mirror(handTris(false)) });
-    pieces.push({ s, frame: 'open', col: 'skin', base: s ? handTris(true) : mirror(handTris(true)) });
-  }
-  let n = 0;
-  for (const p of pieces) { p.from = n; n += p.base.length / 3; }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3));
-  geo.setAttribute('normal', new T.BufferAttribute(new Float32Array(n * 3), 3));
-  geo.setAttribute('color', new T.BufferAttribute(new Float32Array(n * 3), 3));
-  const mesh = new T.Mesh(geo, glowMaterial(0.2, T.DoubleSide));
-  mesh.frustumCulled = false; mesh.visible = false;
-  camera.add(mesh);
-  return { pieces, geo, mesh, col: null, frames: [{}, {}], hands: [null, null] };
-})();
-const SKIN = new T.Color(0.6, 0.44, 0.34);
-function paintArms() {
-  const c = new T.Color(playerColour(you)), sleeve = c.clone().lerp(new T.Color(0.12, 0.12, 0.14), 0.35), cuff = sleeve.clone().multiplyScalar(0.6);
-  const cols = { sleeve, cuff, skin: SKIN }, a = fpArms.geo.getAttribute('color');
-  for (const p of fpArms.pieces) { const k = cols[p.col]; for (let i = 0; i < p.base.length / 3; i++) a.setXYZ(p.from + i, k.r, k.g, k.b); }
-  a.needsUpdate = true;
-}
-const ZERO_FRAME = new T.Matrix4().makeScale(0, 0, 0);
-// `o`'s place and turn in the camera's frame (it hangs from the camera)
-const relM = new T.Matrix4();
-function inCamera(o, outP, outQ) {
-  relM.identity();
-  for (let x = o; x && x !== camera; x = x.parent) { x.updateMatrix(); relM.premultiply(x.matrix); }
-  relM.decompose(outP, outQ, tmpS3);
-}
-const tmpS3 = new T.Vector3(), fpP = [new T.Vector3(), new T.Vector3()], fpQ = [new T.Quaternion(), new T.Quaternion()];
-const fpE = new T.Vector3(), fpW = new T.Vector3(), fpU = new T.Vector3(), fpV = new T.Vector3(), fpX = new T.Vector3(), fpY = new T.Vector3(), fpZ = new T.Vector3();
-let throwAt = -1e9;
-// a frame from `from` along `to`, `len` long, turned about its length by the pole
-function boneFrame(out, from, to, pole) {
-  fpZ.subVectors(to, from); const len = fpZ.length(); fpZ.divideScalar(len || 1);
-  fpX.crossVectors(pole, fpZ); if (fpX.lengthSq() < 1e-8) fpX.set(1, 0, 0); fpX.normalize();
-  fpY.crossVectors(fpZ, fpX);
-  out.set(fpX.x, fpY.x, fpZ.x * len, from.x, fpX.y, fpY.y, fpZ.y * len, from.y, fpX.z, fpY.z, fpZ.z * len, from.z, 0, 0, 0, 1);
-}
-// side `s`'s arm to a hand at `hp` turned `hq` (camera frame), curled (`grip`) or open
-function reachArm(s, hp, hq, grip) {
-  const F = fpArms.frames[s];
-  const S = FP_ARM.shoulder[s], pole = FP_ARM.pole[s];
-  fpW.copy(WRIST).applyQuaternion(hq).add(hp);
-  fpU.subVectors(fpW, S); let d = fpU.length(); fpU.divideScalar(d || 1);
-  let a = FP_ARM.upper, b = FP_ARM.fore;
-  const k = clamp(d / ((a + b) * 0.995), 1, FP_ARM.stretch); a *= k; b *= k;
-  const dd = clamp(d, Math.abs(a - b) + 1e-3, (a + b) * 0.995);
-  fpV.copy(pole).addScaledVector(fpU, -pole.dot(fpU)).normalize();
-  const ca = clamp((a * a + dd * dd - b * b) / (2 * a * dd), -1, 1);
-  fpE.copy(S).addScaledVector(fpU, a * ca).addScaledVector(fpV, a * Math.sqrt(Math.max(0, 1 - ca * ca)));
-  const reached = S.clone().addScaledVector(fpU, dd);
-  F.upper = F.upper || new T.Matrix4(); F.fore = F.fore || new T.Matrix4(); F.grip = F.grip || new T.Matrix4(); F.open = F.open || new T.Matrix4();
-  boneFrame(F.upper, S, fpE, pole);
-  boneFrame(F.fore, fpE, reached, pole);
-  // (the hand as far as the wrist got)
-  const hand = new T.Matrix4().compose(hp.clone().add(reached.sub(fpW)), hq, tmpS3.set(1, 1, 1));
-  if (grip) { F.grip.copy(hand); F.open.copy(ZERO_FRAME); } else { F.open.copy(hand); F.grip.copy(ZERO_FRAME); }
-}
-// each frame: where each hand is for what you hold and what the hands are doing, then the arms
-const fpHandP = new T.Vector3(), fpHandQ = new T.Quaternion(), restQ = new T.Quaternion(), fpTmpQ = new T.Quaternion();
+const fpR = new T.Quaternion(), fpE = new T.Euler(0, 0, 0, 'YXZ'), fpCP = new T.Vector3(), fpCQ = new T.Quaternion(), fpPole = new T.Vector3();
+let fpHands = [null, null];
 function updateArms(me, G, scopeK) {
-  const on = !!me && armed(me) && !camOverride && scopeK < 0.6 && !Number.isNaN(me.feet[0]);
-  fpArms.mesh.visible = on;
+  const ready = !!armBuild && ARM_PARTS.every((p) => fpArm.parts[p]);
+  for (const p of ARM_PARTS) if (fpArm.parts[p]) fpArm.parts[p].m.visible = false;
+  fpHands = [null, null];
+  const on = ready && !!me && armed(me) && !camOverride && scopeK < 0.6 && !Number.isNaN(me.feet[0]);
   if (!on) return;
-  const col = playerColour(you);
-  if (fpArms.col !== col) { fpArms.col = col; paintArms(); }
+  { const b = renderer.getDrawingBufferSize(fadeSize); roundsFadeRect(b.x, b.y, camera); }
   const now = performance.now();
-  // where a hand rests empty, and how it is turned (the knuckles forward, palms in and down)
-  const rest = (s, x, y, z, out) => { out.set(s ? x : -x, y, z); return restQ.setFromEuler(new T.Euler(-0.9, s ? -0.25 : 0.25, s ? 0.5 : -0.5, 'YXZ')); };
+  // what each hand holds, in the view's frame: [place, palm]
   const hands = [null, null];
-  if (G) {
-    const P = G.parts.hands;
-    // the right on the grip (the bolt's knob while it is worked, D-70)
-    const boltOn = G.parts.bolt && (now - pumpAt) / G.cycle > 0 && (now - pumpAt) / G.cycle < 1 || window.__animQ != null && G.parts.bolt;
-    const bq = window.__animQ ?? (now - pumpAt) / G.cycle, bw = boltOn ? ss3(0, 0.12, bq) * (1 - ss3(0.88, 1, bq)) : 0;
-    inCamera(P.r, fpP[1], fpQ[1]);
-    if (bw > 0) { const kp = new T.Vector3(), kq = new T.Quaternion(); inCamera(P.bolt, kp, kq); fpP[1].lerp(kp, bw); fpQ[1].slerp(kq, bw); }
-    hands[1] = [fpP[1].clone(), fpQ[1].clone(), true];
-    // the left on the forend or the handguard, under the pistol's grip; a magazine as it is
-    // changed (the hand at its foot while it is out, and back); a shell going in
-    inCamera(P.l, fpP[0], fpQ[0]);
-    // (the pistol in one hand from the hip, the other low, so the rounds up its grip show, D-91;
-    // both down the sights)
-    if (G.key === 'pistol' && aimK < 0.999) { const lq = rest(0, 0.2, -0.36, -0.34, fpHandP); fpP[0].lerp(fpHandP, 1 - aimK); fpQ[0].slerp(lq, 1 - aimK); }
-    const rp = window.__reloadQ ?? (now < reloadUntil ? 1 - (reloadUntil - now) / reloadFor : 0);
-    if (P.mag && rp > 0) {
-      const w = ss3(0.04, 0.16, rp) * (1 - ss3(0.82, 0.96, rp)), mp = new T.Vector3(), mq = new T.Quaternion();
-      inCamera(P.mag, mp, mq);
-      // (between taking the old one out and bringing the new one, a dip out of the way)
-      mp.y -= 0.05 * ss3(0.32, 0.42, rp) * (1 - ss3(0.48, 0.58, rp));
-      fpP[0].lerp(mp, w); fpQ[0].slerp(mq, w);
-    }
-    if (P.shell && loadW > 0.01) {
-      const l = window.__loadQ ?? (now - loadAt) / LOAD_MS, sp = new T.Vector3(), sq = new T.Quaternion();
-      inCamera(P.shell, sp, sq);
-      if (l > 0 && l < 0.97) {
-        // (the hand behind the shell, pushing it up into the port and forward)
-        sp.set(shellAt.x, shellAt.y - 0.016, shellAt.z + 0.03).applyQuaternion(G.parts.g.quaternion).add(G.parts.g.position);
-      } else sp.set(-0.12, -0.42, -0.3);
-      fpP[0].lerp(sp, clamp(loadW, 0, 1)); fpQ[0].slerp(sq, clamp(loadW, 0, 1));
-    }
-    hands[0] = [fpP[0].clone(), fpQ[0].clone(), true];
+  if (G && fpPlaced) {
+    hands[1] = [fpPlaced.right, fpPlaced.rightPalm];
+    if (fpPlaced.left) hands[0] = [fpPlaced.left, fpPlaced.leftPalm];
   } else if (wand.visible) {
-    inCamera(wandParts.hands.r, fpP[1], fpQ[1]);
-    hands[1] = [fpP[1].clone(), fpQ[1].clone(), true];
-    // (the gravity wand at work: the left hand up, open, toward what it holds)
-    const working = myTool === 1 && (grabbing || (me.wandWhat & 3) || eraseNow() > 0);
-    const q = rest(0, 0.2, working ? -0.17 : -0.36, working ? -0.42 : -0.34, fpP[0]);
-    hands[0] = [fpP[0].clone(), working ? fpTmpQ.setFromEuler(new T.Euler(0.1, 0.5, -1.2, 'YXZ')).clone() : q.clone(), false];
+    // (the wand's grip, wherever its swing, twirl or hold has it)
+    hands[1] = [new T.Vector3(0, 0, -ARM3.WAND_GRIP).applyQuaternion(wand.quaternion).add(wand.position), new T.Vector3(-1, 0, 0).applyQuaternion(wand.quaternion)];
+    // (the gravity wand at work: the left hand up and open)
+    if (myTool === 1 && (grabbing || (me.wandWhat & 3) || eraseNow() > 0)) hands[0] = [v3a(ARM3.GRAB_LEFT), new T.Vector3(0.5, 0.2, -1).normalize()];
   } else {
-    // empty hands: low at the bottom of the view, or out round a thing held; the sword just
-    // thrown, the right flung out after it
-    const holding = me.held !== 0xffff;
-    for (const s of [0, 1]) {
-      fpP[s].set(s ? 1 : -1, 0, 0).multiplyScalar(holding ? 0.13 : 0.19).add(tmpV.set(0, holding ? -0.17 : -0.24, holding ? -0.42 : -0.38));
-      const e = holding ? [-0.2, s ? 0.9 : -0.9, s ? 1.3 : -1.3] : [0.25, s ? -0.2 : 0.2, s ? -0.7 : 0.7];
-      hands[s] = [fpP[s].clone(), fpTmpQ.setFromEuler(new T.Euler(e[0], e[1], e[2], 'YXZ')).clone(), false];
-    }
+    // (both round a thing the hands hold; the sword just thrown, the right flung after it)
+    if (me.held !== 0xffff) for (const s of [0, 1]) hands[s] = [new T.Vector3(s ? ARM3.CARRY_AT[0] : -ARM3.CARRY_AT[0], ARM3.CARRY_AT[1], ARM3.CARRY_AT[2]), new T.Vector3(s ? -1 : 1, 0, 0)];
     const tf = (now - throwAt) / 350;
-    if (myTool === 2 && tf > 0 && tf < 1) hands[1][0].lerp(new T.Vector3(0.12, -0.08, -0.6), Math.sin(Math.PI * tf));
-  }
-  for (const s of [0, 1]) reachArm(s, hands[s][0], hands[s][1], hands[s][2]);
-  fpArms.hands = hands;
-  // write the corners
-  const a = fpArms.geo.getAttribute('position'), arr = a.array;
-  for (const p of fpArms.pieces) {
-    const e = fpArms.frames[p.s][p.frame].elements, b = p.base;
-    for (let i = 0, j = p.from * 3; i < b.length; i += 3, j += 3) {
-      const x = b[i], y = b[i + 1], z = b[i + 2];
-      arr[j] = e[0] * x + e[4] * y + e[8] * z + e[12];
-      arr[j + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
-      arr[j + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    if (myTool === 2 && tf > 0 && tf < 1) {
+      const rest = placeHeld(2, doingOf(0, 0)).right;
+      hands[1] = [rest.lerp(v3a(ARM3.FLING), Math.sin(Math.PI * tf)), new T.Vector3(-1, 0, 0)];
     }
   }
-  a.needsUpdate = true;
+  if (!hands[0] && !hands[1]) return;
+  // your chest where it stands from your eye, in your view's frame (the view pitched and rolled)
+  const lr = clamp(lean, -(me.room ? me.room[0] : 1), me.room ? me.room[1] : 1);
+  fpR.setFromEuler(fpE.set(clamp(pitch + kickP, -1.45, 1.45), 0, me.mode === 0 ? -LEAN_ROLL * lr : 0, 'YXZ')).invert();
+  fpCP.copy(armBuild.chest).applyQuaternion(fpR); fpCQ.copy(fpR).multiply(armBuild.chestQ);
+  // (lit as your body is, by the light where you are)
+  if (frameN % 3 === 0) { lightAt(camera.position.x, camera.position.y - 0.3, camera.position.z, fpArm.lit).multiplyScalar(0.3); fpArm.lit.r = Math.min(fpArm.lit.r, 0.8); fpArm.lit.g = Math.min(fpArm.lit.g, 0.8); fpArm.lit.b = Math.min(fpArm.lit.b, 0.8); }
+  const col = playerColour(you), blood = [...(bloodOn.get(you) || [])].join(',');
+  for (const s of [0, 1]) {
+    if (!hands[s]) continue;
+    fpPole.set(s === 0 ? 0.6 : -0.6, -1, -0.3).applyQuaternion(fpCQ);
+    const [[uc, uq], [fc, fq]] = reachBody(s, fpCP, fpCQ, hands[s][0], hands[s][1], fpPole);
+    const up = fpArm.parts[s ? 'upper_arm_r' : 'upper_arm_l'], fo = fpArm.parts[s ? 'forearm_r' : 'forearm_l'];
+    up.m.position.copy(uc); up.m.quaternion.copy(uq); fo.m.position.copy(fc); fo.m.quaternion.copy(fq);
+    for (const P of [up, fo]) { P.m.visible = true; P.mat.emissive.copy(fpArm.lit); }
+    fpHands[s] = { want: hands[s][0].clone(), drawn: armBuild.grip[s].clone().applyQuaternion(fq).add(fc) };
+  }
+  // (your colour and your blood as your body wears them, D-78, D-88)
+  if (fpArm.col !== col || fpArm.blood !== blood) {
+    fpArm.col = col; fpArm.blood = blood;
+    for (const p of ARM_PARTS) { const P = fpArm.parts[p]; paintPart({ mat: P.mat, who: you, name: p, accents: P.accents, blood: !!bloodOn.get(you)?.has(p) }); }
+  }
 }
 // (the tests: what posing your arms and placing the others' held things costs, as each frame
 // does: microseconds a time, over `n`)
@@ -6529,8 +6660,86 @@ window.__armsCost = (n = 2000) => {
   for (let i = 0; i < n; i++) drawHeld(ps, t0);
   return { own: +own.toFixed(2), others: +((performance.now() - t0) / n * 1000).toFixed(2), held: [...heldOf.values()].filter((h) => h.g.visible).length };
 };
-// (the tests: where your hands are in the camera's frame, each held or open)
-window.__arms = () => ({ shown: fpArms.mesh.visible, hands: fpArms.hands.map((h) => h && { at: h[0].toArray().map((v) => +v.toFixed(3)), held: h[2] }) });
+// (the tests: where each of your hands is wanted and where its middle is drawn, in your view's
+// frame, and how far apart; your gravity wand's tip; the pulses as they first show, each against
+// the tip it left from as drawn then)
+window.__arms = () => ({ shown: ARM_PARTS.filter((p) => fpArm.parts[p] && fpArm.parts[p].m.visible), glow: ARM_PARTS.map((p) => fpArm.parts[p] && fpArm.parts[p].accents.map((a) => [a.visible, '#' + a.material.color.getHexString(), a.geometry.getAttribute('position').count])), hands: fpHands.map((h) => h && { want: h.want.toArray().map((v) => +v.toFixed(4)), drawn: h.drawn.toArray().map((v) => +v.toFixed(4)), off: +h.want.distanceTo(h.drawn).toFixed(4) }) });
+// (the tests: how much of the gun's rounds your view shows, your arms drawn and not (D-106's
+// addition): the gun in your hands drawn alone into a small picture, its rounds a flat red, the rest
+// of it black, your arms as they are drawn (see-through where they are); the red pixels counted,
+// then again with your arms hidden; and the share of the second that the first shows)
+const roundsRT = new T.WebGLRenderTarget(640, 360), roundsCam = new T.PerspectiveCamera(), roundsPx = new Uint8Array(640 * 360 * 4);
+window.__roundsSeen = () => {
+  const G = GUNS[myTool];
+  if (!G || !G.parts.g.visible) return null;
+  const red = viewModel(new T.MeshBasicMaterial({ color: 0xff0000, fog: false })), black = viewModel(new T.MeshBasicMaterial({ color: 0x000000, fog: false }));
+  const gunMeshes = [], arms = [];
+  G.parts.g.traverse((o) => { if (o.isMesh && !(o.material && o.material.transparent && o.material.blending === T.AdditiveBlending)) gunMeshes.push(o); });
+  for (const p of ARM_PARTS) if (fpArm.parts[p] && fpArm.parts[p].m.visible) arms.push(fpArm.parts[p].m);
+  const saved = [...gunMeshes, ...arms].map((o) => [o, o.material, o.layers.mask, o.visible]);
+  for (const o of gunMeshes) { o.material = o === G.parts.rounds ? red : black; o.layers.set(7); }
+  for (const o of arms) o.layers.set(7);
+  roundsCam.copy(camera); roundsCam.aspect = 640 / 360; roundsCam.updateProjectionMatrix(); roundsCam.layers.set(7);
+  const fadeWas = typeof armFade !== 'undefined' ? armFade.rect.value.clone() : null;
+  const clearWas = renderer.getClearColor(new T.Color()), alphaWas = renderer.getClearAlpha(), bgWas = scene.background, fogWas = scene.fog;
+  const count = () => {
+    if (fadeWas) roundsFadeRect(640, 360, roundsCam);
+    renderer.setRenderTarget(roundsRT); renderer.setClearColor(0x000000, 1); renderer.clear();
+    scene.background = null; scene.fog = null;
+    renderer.render(scene, roundsCam);
+    renderer.readRenderTargetPixels(roundsRT, 0, 0, 640, 360, roundsPx);
+    let n = 0;
+    for (let i = 0; i < roundsPx.length; i += 4) { const r = roundsPx[i], g = roundsPx[i + 1]; if (r > 120 && r > 2 * g + 40) n++; }
+    return n;
+  };
+  const withArms = count();
+  for (const o of arms) o.visible = false;
+  const without = count();
+  renderer.setRenderTarget(null); renderer.setClearColor(clearWas, alphaWas); scene.background = bgWas; scene.fog = fogWas;
+  for (const [o, m, mask, vis] of saved) { o.material = m; o.layers.mask = mask; o.visible = vis; }
+  if (fadeWas) armFade.rect.value.copy(fadeWas);
+  red.dispose(); black.dispose();
+  return { gun: G.key, withArms, without, share: without ? +(withArms / without).toFixed(3) : null, arms: arms.length };
+};
+// (the tests: how far each gun's barrel points off a point `A` on the eye's line (world; none: where
+// your view's line meets the world): your own gun's and each gun drawn in another's hands; the
+// angle in degrees between the barrel's line from its muzzle and the line from its muzzle to `A`)
+window.__barrels = (A) => {
+  camera.updateMatrixWorld();
+  const dir = camera.getWorldDirection(new T.Vector3());
+  let aim = A ? new T.Vector3(A[0], A[1], A[2]) : null;
+  if (!aim) {
+    const r = new T.Raycaster(camera.position.clone(), dir, 0.8, 400); r.camera = camera;
+    const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh);
+    aim = h ? h.point.clone() : camera.position.clone().addScaledVector(dir, 400);
+  }
+  const off = (g, code) => {
+    g.updateMatrixWorld(true);
+    const m = GUNS[code].parts.muzzle.position.clone().applyMatrix4(g.matrixWorld);
+    const b = new T.Vector3(0, 0, -1).applyQuaternion(g.getWorldQuaternion(new T.Quaternion()));
+    return +T.MathUtils.radToDeg(b.angleTo(aim.clone().sub(m))).toFixed(3);
+  };
+  const G = GUNS[myTool];
+  const mine = G && G.parts.g.visible ? { code: G.code, deg: off(G.parts.g, G.code) } : null;
+  const others = [...heldOf.entries()].filter(([, h]) => h.g.visible && GUNS[h.code]).map(([id, h]) => ({ id, code: h.code, deg: off(h.g, h.code) }));
+  return { aim: aim.toArray(), eye: camera.position.toArray(), dist: +aim.distanceTo(camera.position).toFixed(2), mine, others };
+};
+window.__tipNow = () => { camera.updateMatrixWorld(); return tipM.getWorldPosition(new T.Vector3()).toArray(); };
+let pulseWatch = null;
+window.__pulsesWatch = (on) => {
+  if (!on) { const seen = pulseWatch ? pulseWatch.seen : []; pulseWatch = null; return seen; }
+  pulseWatch = { known: new Set([...objs.keys()].filter((id) => objs.get(id).fxBall === 'pulse')), seen: [] };
+  return true;
+};
+function watchPulses() {
+  if (!pulseWatch) return;
+  for (const [id, o] of objs) {
+    if (o.fxBall !== 'pulse' || pulseWatch.known.has(id) || !o.group.visible) continue;
+    pulseWatch.known.add(id);
+    const tip = o.fxWho === you ? tipW.clone() : heldTipAt(o.fxWho, new T.Vector3());
+    pulseWatch.seen.push({ id, who: o.fxWho, at: o.group.position.toArray(), tip: tip ? tip.toArray() : null, off: tip ? +tip.distanceTo(o.group.position).toFixed(4) : null });
+  }
+}
 const beamGeo = new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]);
 const beamLine = new T.Line(beamGeo, new T.LineBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.25, blending: T.AdditiveBlending, depthWrite: false }));
 beamLine.frustumCulled = false; beamLine.visible = false;
@@ -6588,11 +6797,8 @@ let bladeExt = 0, tapUntil = 0, wasLit = false, bladeSpeed = 0, swishAt = 0;
 // each wand held its own way (D-95's addition, the owner: "the grav wand should be held higher and
 // more pointed outward, where as the sword should be lower and a little more pointed upward"):
 // where it rests and how it is turned; the sword's lit hand lower too (swing.rs's `HAND`)
-const WAND_REST = {
-  2: [new T.Vector3(0.23, -0.27, -0.4), new T.Quaternion().setFromEuler(new T.Euler(0.78, 0.15, 0))],
-  1: [new T.Vector3(0.19, -0.13, -0.45), new T.Quaternion().setFromEuler(new T.Euler(0.08, 0.06, 0))],
-  0: [new T.Vector3(0.22, -0.2, -0.42), new T.Quaternion().setFromEuler(new T.Euler(0.55, 0.15, 0))],
-};
+// (their holds, `HOLD3`, D-106: where everyone else sees them)
+const WAND_REST = Object.fromEntries([[2, 2], [1, 1], [0, 4]].map(([k, c]) => [k, [v3a(HOLD3[c][0]), poseQ(...HOLD3[c][1])]]));
 const WAND_LIT_P = new T.Vector3(0.25, -0.31, -0.3);
 // lit, the blade points at what you look at within reach (the ground too), else at the spot
 // 1 m ahead, eased, as the server points it
@@ -6728,10 +6934,16 @@ function hopTrainer(me, dt) {
 // beside someone driving, unless a car you could drive is nearer; the auto shop's terminal; a
 // bay's painted square in the car lot; a lane's board at the range; your sword where it fell; a
 // gun you can take; then the nearest car you could drive, by its handle on the driver's side.
-const E_REACH = 4.0, E_SHOTGUN = 2.5, E_KIOSK = 2.2, E_SPOT = 1.8, E_BOARD = 2.6, E_TAKE = 3.1, E_DOOR_FROM = 0.6;
+const E_REACH = 4.0, E_SHOTGUN = 2.5, E_KIOSK = 2.2, E_SPOT = 1.8, E_BOARD = 2.6, E_TAKE = 3.1, E_DOOR_FROM = 0.6, E_GARAGE = 1.8;
 // each car's handle on the driver's side (x its left, y up, z its nose, as D-81's dashes): the
 // back of its door where it has one; the passenger's mirrored. Found from the drawn car for the rest.
-const HANDLE = { sedan: [0.875, 0.23, 0.17], police: [0.875, 0.23, 0.17], dually: [1.05, 0.74, 0.38] };
+const HANDLE = { sedan: [0.875, 0.23, 0.17], police: [0.875, 0.23, 0.17], dually: [1.05, 0.74, 0.38], muscle: [0.965, 0.2, -0.12], wagon: [0.875, 0.23, 0.17], hatch: [0.825, 0.2, -0.27], mini: [0.865, 0.24, -0.37], bus: [1.22, 0.55, 1.95] };
+// the school bus is taken by its folding door on its right (its handle the passenger's side's) or
+// beside its driver's seat, not anywhere near its middle, where its riders stand (D-111, `bus`):
+// within `BUS_REACH` of one of these (its frame), counted as that share of `E_REACH`
+const BUS_ENTER = [[-1.6, 0.25, 1.95], [-0.85, 0.6, 1.95], [0.1, 1.08, 1.75]], BUS_REACH = 1.5;
+// its emergency door's middle (its frame): E within `BUS_REAR` of it opens it
+const BUS_REAR_DOOR = [0, 1.13, -6.88], BUS_REAR = 1.3;
 const eThings = new Map(), handles = new Map(), eRay = new T.Raycaster();
 const eAt = new T.Vector3(), eTmp = new T.Vector3(), eDir = new T.Vector3();
 function eGlowTex(square) {
@@ -6786,26 +6998,44 @@ function handleAt(v, side) {
   handles.set(key, h);
   return h;
 }
+// the tuk tuk's passenger seats (D-109), the two halves of its bench, where the glow for E is
+// (a little under the eyes there, as the others'); the other cars' one is the driver's mirrored
+const PASSENGERS = { tuktuk: [[-0.27, 0.45, -0.44], [0.27, 0.45, -0.44]] };
 // what E would act on now, on foot: { kind, at (world), and what to show it by }
 function eTarget(me, ps) {
   if (!me || Number.isNaN(me.feet[0])) return null;
   eAt.set(me.feet[0], me.feet[1] + 0.9, me.feet[2]);
   let car = null, ride = null;
   vehicles.forEach((v, i) => {
-    if (v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) return;
+    if (v.chassis == null || v.model === 'trailer' || !poseAt(v.chassis, tmpP, tmpQ)) return;
     const driven = ps.some((p) => p.mode === 1 && p.veh === i);
+    if (v.model === 'bus') {
+      // (taken by its door or its seat when nobody drives; with someone at the wheel E at its
+      // folding door shuts or opens it, the same handle glowing, D-111)
+      let d = Infinity;
+      for (const e of driven ? BUS_ENTER.slice(0, 2) : BUS_ENTER) d = Math.min(d, eTmp.set(e[0], e[1], e[2]).applyQuaternion(tmpQ).add(tmpP).distanceTo(eAt));
+      if (d < BUS_REACH && (!car || d * E_REACH / BUS_REACH < car.d)) car = { d: d * E_REACH / BUS_REACH, v };
+      return;
+    }
     if (!driven) { const d = tmpP.distanceTo(eAt); if (d < E_REACH && (!car || d < car.d)) car = { d, v }; return; }
     // (its passenger seat, D-82: the driver's mirrored, a little under the eyes there)
-    const d0 = DASH[v.model];
-    if (v.model === 'motorbike' || !d0 || v.burning || ps.some((p) => p.mode === 1 && p.veh === i && p.id === you) || ps.some((p) => p.mode === 4 && p.veh === i)) return;
-    eTmp.set(-d0.eye[0], d0.eye[1] - 0.7, d0.eye[2]).applyQuaternion(tmpQ).add(tmpP);
-    const d = eTmp.distanceTo(eAt);
-    if (d < E_SHOTGUN && (!ride || d < ride.d)) ride = { d, v };
+    const d0 = DASH[v.model], seats = PASSENGERS[v.model];
+    // (no passenger seat in the bus: its riders stand and walk in the back, D-111)
+    if (v.model === 'motorbike' || v.model === 'bus' || !d0 || v.burning || ps.some((p) => p.mode === 1 && p.veh === i && p.id === you) || ps.filter((p) => p.mode === 4 && p.veh === i).length >= (seats ? seats.length : 1)) return;
+    for (const s of seats || [[-d0.eye[0], d0.eye[1] - 0.7, d0.eye[2]]]) {
+      eTmp.set(s[0], s[1], s[2]).applyQuaternion(tmpQ).add(tmpP);
+      const d = eTmp.distanceTo(eAt);
+      if (d < E_SHOTGUN && (!ride || d < ride.d)) ride = { d, v, at: seats ? eTmp.clone() : null };
+    }
   });
-  if (ride && (!car || ride.d < car.d)) return { kind: 'handle', v: ride.v, side: -1 };
+  if (ride && (!car || ride.d < car.d)) return { kind: 'handle', v: ride.v, side: -1, at: ride.at };
   const flat = (p) => Math.hypot(p[0] - eAt.x, p[2] - eAt.z);
   if (shopAt && flat(shopAt.kiosk) <= E_KIOSK) return { kind: 'screen' };
   if (lotAt) { const b = lotAt.bays.find((q) => flat(q.spot) < E_SPOT); if (b) return { kind: 'spot', at: b.spot }; }
+  // (the track car's garage, D-110: its door; no spot since D-113, a fresh one comes home by itself)
+  if (garageAt) {
+    if (eTmp.set(garageAt.door[0], garageAt.door[1], garageAt.door[2]).distanceTo(eAt) < E_GARAGE) return { kind: 'door', at: garageAt.door };
+  }
   if (rangeView) { let best = null; for (const l of rangeView.lanes) { const d = flat(l[3]); if (d < E_BOARD && (!best || d < best.d)) best = { d, l }; } if (best) return { kind: 'board', at: best.l[3], size: best.l[4] }; }
   // (your sword where it fell; then the nearest gun you can take: not a second pistol, D-66)
   let sword = null, gun = null;
@@ -6819,17 +7049,35 @@ function eTarget(me, ps) {
   }
   if (sword) return { kind: 'thing', o: sword.o };
   if (gun) return { kind: 'thing', o: gun.o };
-  if (car) return { kind: 'handle', v: car.v, side: 1 };
+  // (a bus's emergency door, D-111: its handle, outside and in)
+  for (const v of vehicles) {
+    if (v.model !== 'bus' || v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) continue;
+    if (eTmp.set(BUS_REAR_DOOR[0], BUS_REAR_DOOR[1], BUS_REAR_DOOR[2]).applyQuaternion(tmpQ).add(tmpP).distanceTo(eAt) < BUS_REAR) return { kind: 'rear', v };
+  }
+  if (car) return { kind: 'handle', v: car.v, side: car.v.model === 'bus' ? -1 : 1 };
   return null;
 }
 // and driving (D-96): with the engine off or stalled, looking more than `DOOR_FROM` to your left,
 // E gets you out: the handle inside your door glows (none on the motorbike, which has no door)
+// A ride with no door (the motorbike, D-96 addition; the owner: "look either side + E"): looking
+// to either side, the footpeg on that side glows, and E gets you off there.
+const DOORLESS = new Set(['motorbike', 'trackcar', 'tuktuk']);
 function eDoor(me) {
   const v = vehicles[me.veh];
-  if (!v || v.model === 'motorbike' || v.chassis == null) return null;
+  if (!v || v.chassis == null) return null;
   const run = runOf(me.veh);
-  return (run === 0 || run === 2) && lookYaw > E_DOOR_FROM ? { kind: 'inside', v, side: 1 } : null;
+  // (the bus's folding door on its driver's right: looking there, E works it, the engine on or
+  // off, its edge glowing, D-111; the owner: "school bus should use E for the door, always E for
+  // all doors")
+  if (v.model === 'bus' && lookYaw < -E_DOOR_FROM) return { kind: 'inside', v, side: -1 };
+  if (run !== 0 && run !== 2) return null;
+  if (DOORLESS.has(v.model)) return Math.abs(lookYaw) > E_DOOR_FROM ? { kind: 'peg', v, side: lookYaw > 0 ? 1 : -1 } : null;
+  return lookYaw > E_DOOR_FROM ? { kind: 'inside', v, side: 1 } : null;
 }
+// a footpeg in a doorless ride's chassis frame (x its left), on a side: beside the frame, low,
+// under the rider's knee; the track car's side rail beside its seat, stepped over (D-110); the tuk
+// tuk's at its cab's open side by the driver's seat (D-109)
+const PEG = { motorbike: [0.24, -0.02, -0.12], trackcar: [0.47, 0.32, -0.1], tuktuk: [0.5, 0.25, 0.38] };
 // the glow on it: a small soft light, breathing; a lit handle on a car's door
 let eShown = null;
 function showE(t, now) {
@@ -6838,7 +7086,10 @@ function showE(t, now) {
   if (!t) return;
   const k = 0.5 + 0.18 * Math.sin(now / 260);
   eHalo.material.opacity = k * 0.8; eBar.material.opacity = 0.35 + 0.4 * k; eSquare.material.opacity = k * 0.9;
-  if (t.kind === 'handle' || t.kind === 'inside') {
+  if (t.kind === 'handle' && t.at) {
+    // (a seat with no door: the glow on it, D-109)
+    eHalo.position.copy(t.at); eHalo.scale.setScalar(0.3); eHalo.visible = true;
+  } else if (t.kind === 'handle' || t.kind === 'inside') {
     const cg = objs.get(t.v.chassis), h = cg && handleAt(t.v, t.side);
     if (!h) { eShown = null; return; }
     cg.group.updateMatrixWorld(true);
@@ -6847,7 +7098,18 @@ function showE(t, now) {
     if (t.kind === 'inside') eBar.position.x -= t.side * 0.09, eBar.position.y += 0.02;
     eBar.position.applyMatrix4(cg.group.matrixWorld); eBar.quaternion.copy(cg.group.quaternion);
     eHalo.position.copy(eBar.position); eHalo.scale.setScalar(0.22);
-    eHalo.visible = true; eBar.visible = t.v.model !== 'motorbike';
+    eHalo.visible = true; eBar.visible = !DOORLESS.has(t.v.model);
+  } else if (t.kind === 'peg') {
+    const cg = objs.get(t.v.chassis), p = PEG[t.v.model];
+    if (!cg || !p) { eShown = null; return; }
+    cg.group.updateMatrixWorld(true);
+    eHalo.position.set(p[0] * t.side, p[1], p[2]).applyMatrix4(cg.group.matrixWorld); eHalo.scale.setScalar(0.18); eHalo.visible = true;
+  } else if (t.kind === 'rear') {
+    // (the bus's emergency door's handle, on its free edge, D-111)
+    const cg = objs.get(t.v.chassis);
+    if (!cg) { eShown = null; return; }
+    cg.group.updateMatrixWorld(true);
+    eHalo.position.set(-0.3, 1.0, -6.9).applyMatrix4(cg.group.matrixWorld); eHalo.scale.setScalar(0.22); eHalo.visible = true;
   } else if (t.kind === 'screen') {
     // round the terminal's screen (the city's terminal, D-36: its middle 0.07 m out from the head's)
     eFrame.position.set(shopAt.kiosk[0], shopAt.kiosk[1], shopAt.kiosk[2]).addScaledVector(SCREEN_OUT, 0.08); eFrame.visible = true;
@@ -6857,6 +7119,8 @@ function showE(t, now) {
     eHalo.position.set(t.at[0] - 0.08, t.at[1], t.at[2]); eHalo.scale.setScalar(Math.max(t.size[0], t.size[1]) * 0.8); eHalo.material.opacity *= 0.5; eHalo.visible = true;
   } else if (t.kind === 'thing') {
     eHalo.position.copy(t.o.group.position); eHalo.scale.setScalar(0.45); eHalo.visible = true;
+  } else if (t.kind === 'door') {
+    eHalo.position.set(t.at[0], t.at[1], t.at[2]); eHalo.scale.setScalar(0.5); eHalo.visible = true;
   }
 }
 let ghosts = new Set();
@@ -7072,28 +7336,35 @@ function render(dt) {
     if (Math.random() < 0.2) soundSpark();
   }
   const G = armed(me) ? GUNS[me.tool] : null, gunUp = !!G;
+  if (!G) fpPlaced = null;
   for (const k in GUNS) GUNS[k].parts.g.visible = GUNS[k] === G;
   // (the bolt worked or the magazine changed, the eye leaves the scope a moment: you see the
-  // rifle work, D-70, D-91)
-  const working = G && G.manual && (performance.now() - pumpAt < G.cycle || performance.now() < reloadUntil);
-  aimK += ((gunUp && aiming ? (working && G.scope ? 0.6 : 1) : 0) - aimK) * (1 - Math.exp(-14 * dt));
+  // rifle work, D-70, D-91; it comes all the way down to be worked, and any gun has its magazine
+  // changed or its shells pushed in away from the eye, so the rounds show in the wide view,
+  // D-106's addition; the shotgun is pumped at the shoulder)
+  const nowW = performance.now();
+  const working = G && G.manual && (window.__animQ != null || nowW - pumpAt < G.cycle);
+  const changing = G && (window.__reloadQ != null || window.__loadQ != null || nowW < reloadUntil || loadW > 0.5);
+  aimK += ((gunUp && aiming ? (changing || (working && G.scope) ? 0 : 1) : 0) - aimK) * (1 - Math.exp(-14 * dt));
   // through the rifle's scope (D-66): its view, the rifle out of sight behind it
   const scopeK = G && G.scope ? smooth(clamp((aimK - 0.75) / 0.2, 0, 1)) : 0;
   scopeView.visible = scopeK > 0.01;
   if (G) {
     const gun = G.parts.g, sk = 1 - aimK, now = performance.now();
     gun.visible = scopeK < 0.6;
-    gun.position.lerpVectors(G.hip, G.sight, aimK);
-    gun.position.x -= Math.sin(swY) * 0.22 * sk;
-    gun.position.y += Math.sin(swP) * 0.22 * sk;
-    // (a sharp jump back and up, easing down)
+    // (where it is held and what the hands are doing with it, by your page's own clocks, D-106:
+    // the same place and the same sums as everyone draws it in your hands, `placeHeld`, with your
+    // sway and the kick's sharp jump back and up on top)
     const kk = kick * kick;
-    gun.position.z += G.jump[0] * kk;
-    gun.position.y += G.jump[1] * kk;
-    gun.rotation.set(swP * sk + (G.jump[2] - 0.2 * aimK) * kk, swY * sk + 0.06 * sk, 0, 'YXZ');
+    const rp0 = window.__reloadQ ?? (now < reloadUntil ? 1 - (reloadUntil - now) / reloadFor : reloadPending && now < reloadUntil + 1000 ? 1 : 0);
+    const wq = window.__animQ ?? (now - pumpAt) / G.cycle, lq = window.__loadQ ?? (now - loadAt) / LOAD_MS;
+    if (G.parts.pump) loadW += ((window.__loadQ != null || (lq > 0 && lq < 1.15) ? 1 : 0) - loadW) * (1 - Math.exp(-9 * dt));
+    fpExtra.p.set(-Math.sin(swY) * 0.22 * sk, Math.sin(swP) * 0.22 * sk + G.jump[1] * kk, G.jump[0] * kk);
+    fpExtra.e[0] = swP * sk + (G.jump[2] - 0.2 * aimK) * kk; fpExtra.e[1] = swY * sk; fpExtra.e[2] = 0;
+    fpPlaced = placeHeld(G.code, { aim: aimK, reload: G.parts.mag ? rp0 : 0, pump: G.parts.pump ? wq : 0, bolt: G.parts.bolt ? wq : 0, load: G.parts.pump ? lq : 0, loadW: G.parts.pump ? loadW : 0 }, fpExtra);
+    gun.position.copy(fpPlaced.at); gun.quaternion.copy(fpPlaced.rot);
     if (G.parts.slide) G.parts.slide.position.z = 0.032 * Math.min(1, kick * 1.6);
     const ss = (a, b, x) => smooth(clamp((x - a) / (b - a), 0, 1));
-    const bump = (x, c) => Math.exp(-(((x - c) / 0.045) ** 2));
     // what the gun shows (D-91): the rounds in its magazine or tube and the one chambered, as
     // the server last said, moved on with what the hands are doing before it says so again
     let shown = gunMag, chambered = !!G.manual && gunReady, shift = 0, hand = null;
@@ -7102,8 +7373,6 @@ function render(dt) {
     // (held full until the server says so, a second at most: a change it never answered is forgotten)
     const rp = window.__reloadQ ?? (now < reloadUntil ? 1 - (reloadUntil - now) / reloadFor : reloadPending && now < reloadUntil + 1000 ? 1 : 0);
     if (G.parts.mag && rp > 0) {
-      if (G.reloadPose) blendPose(gun, G.reloadPose, ss(0, 0.12, rp) * (1 - ss(0.86, 1, rp)));
-      gun.translateY(0.006 * bump(rp, 0.79));
       const drop = (G.magDrop || 0.15) * ss(0.12, 0.3, rp) * (1 - ss(0.55, 0.78, rp));
       if (G.parts.magAt) G.parts.mag.position.copy(G.parts.magAt); else G.parts.mag.position.set(0, 0, 0);
       G.parts.mag.translateY(-drop);
@@ -7125,14 +7394,7 @@ function render(dt) {
       // (loading, D-91: "full reload should be pointing down more and see more of the shell
       // insertion": the muzzle down, rolled so its left side and the port under it face you,
       // a shell pushed up into the port and forward into the tube)
-      const l = window.__loadQ ?? (now - loadAt) / LOAD_MS;
-      loadW += ((window.__loadQ != null || (l > 0 && l < 1.15) ? 1 : 0) - loadW) * (1 - Math.exp(-9 * dt));
-      if (loadW > 0.001) blendPose(gun, SHOTGUN_LOAD, smooth(clamp(loadW, 0, 1)));
-      if (on) {
-        blendPose(gun, SHOTGUN_PUMP, ss(0, 0.22, q) * (1 - ss(0.84, 1.1, q)));
-        gun.rotateX(0.07 * (bump(q, 0.38) + 1.4 * bump(q, 0.85)));
-        gun.translateZ(0.025 * bump(q, 0.38) - 0.03 * bump(q, 0.85));
-      }
+      const l = lq;
       if (on && pumpFeeds && !gunReady && gunMag > 0) {
         // the rear shell out of the tube onto the carrier, the rest after it; up into the chamber
         const u = ss(0.3, 0.4, q);
@@ -7155,15 +7417,13 @@ function render(dt) {
       const q = window.__animQ ?? (now - pumpAt) / G.cycle, on = q > 0 && q < 1;
       G.parts.lever.rotation.z = on ? -0.55 + 1.6 * ss(0, 0.18, q) * (1 - ss(0.78, 0.95, q)) : -0.55;
       G.parts.bolt.position.z = 0.075 + (on ? 0.09 * ss(0.2, 0.45, q) * (1 - ss(0.5, 0.75, q)) : 0);
-      // (brought forward and over: the camera sees nothing nearer than 0.25 m, the bolt's place)
-      if (on) { const w = smooth(Math.min(1, Math.sin(Math.PI * q) * 2.5)); gun.rotation.z = 0.5 * w; gun.rotation.y -= 0.25 * w; gun.position.x -= 0.02 * w; gun.position.y -= 0.02 * w; gun.position.z -= 0.2 * w; gun.rotation.x += 0.05 * (bump(q, 0.45) + bump(q, 0.75)); }
       // (run home, it takes the magazine's top round into the chamber)
       if (on && pumpFeeds && !gunReady && gunMag > 0 && q >= 0.6) { shown = gunMag - 1; chambered = q >= 0.75; }
     }
     if (G.key === 'pistol') G.parts.show(shown);
     else G.parts.show(shown, chambered, shift, hand);
   }
-  kick = Math.max(0, kick - dt * 7);
+  kick = Math.max(0, kick - dt * (G && G.settle ? G.settle : 7));
   const back = Math.exp(-(G ? G.back : 11) * dt);
   kickP *= back; kickY *= back;
   // down the sights, A and D lean you out
@@ -7210,7 +7470,12 @@ function render(dt) {
     }
   } else showErase(eraseGlow(you), tipW, 0, fxNow);
   const armsT0 = performance.now();
+  // (your arms in the world only at a wheel or riding with nothing in hand, D-106; in your hands
+  // they are posed in your view)
+  const worldArms = !!me && (me.mode === 1 || (me.mode === 4 && !GUNS[me.tool] && !HOLD3[me.tool]));
+  for (const id of ownArmObjs) { const o = objs.get(id); if (o && !worldArms) o.group.visible = false; }
   drawHeld(ps, fxNow); // (what the others hold, in their hands, D-104)
+  watchPulses();
   const armsT1 = performance.now();
   drawWandFx(me, fxNow);
   const armsT2 = performance.now();
@@ -7229,6 +7494,14 @@ function render(dt) {
       meMode = me.mode;
     }
     if (me.mode === 0 && !Number.isNaN(me.feet[0])) {
+      // (standing in a vehicle, the bus, your view turns as it turns, D-111: your feet go with
+      // its floor)
+      const on = me.veh !== 65535 ? vehicles[me.veh] : null;
+      if (on && on.chassis != null && poseAt(on.chassis, tmpP, tmpQ)) {
+        const f = offV.set(0, 0, 1).applyQuaternion(tmpQ), onYaw = Math.atan2(-f.x, -f.z);
+        if (walkOnYaw !== null && walkOn === me.veh) { let d = onYaw - walkOnYaw; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; yaw += d; }
+        walkOnYaw = onYaw; walkOn = me.veh;
+      } else { walkOnYaw = null; walkOn = null; }
       // (leaned as far as there is room that way)
       const lr = clamp(lean, -(me.room ? me.room[0] : 1), me.room ? me.room[1] : 1);
       const ry = yaw + kickY;
@@ -7408,7 +7681,7 @@ window.__envelope = async (name, secs, arg, opts) => {
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
-window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
+window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
 // (the filmed scenarios find the car lot's bays and their spots here: demo/scenarios/record.js)
 window.__play.lot = () => lotAt;
 window.__play.battery = () => ({ limp: battLimp, posts: chargePosts.map((c) => ({ at: c.p.at, plug: c.p.plug, lit: c.strip.visible, cable: c.cable.visible })) });
@@ -7428,6 +7701,8 @@ window.__play.dashAngle = dialAngle;
 // (for checks, D-103: what E would act on, glowing; a car's handle glowing for a picture)
 window.__play.eGlow = () => ({ kind: eShown, at: [eHalo, eSquare, eFrame].find((m) => m.visible)?.position.toArray() || null });
 window.__play.shop = () => shopAt;
+// (the tests: the gun in hand, as `guns` told before D-103 took the name)
+window.__play.gunState = () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK });
 window.__play.guns = () => [...eThings].filter(([, t]) => t.gun).map(([id, t]) => { const o = objs.get(id); return o ? [t.gun, o.group.position.toArray()] : null; }).filter(Boolean);
 window.__play.eTime = (n) => { const ps = playersAt(), me = ps.find((q) => q.id === you), t0 = performance.now(); for (let i = 0; i < n; i++) eTarget(me, ps); return (performance.now() - t0) / n; };
 window.__play.eForce = (i, side) => { eForce = i == null ? null : { kind: 'handle', v: vehicles[i], side: side || 1 }; };

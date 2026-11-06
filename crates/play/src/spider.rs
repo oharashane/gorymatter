@@ -258,9 +258,14 @@ impl Game {
     /// alleys off, for a test), on open ground `PLACE_FROM`..`PLACE_TO` m from the start, facing
     /// it.
     pub(crate) fn make_spiders(&mut self) {
+        self.make_n_spiders(wanted(self.settings.n(crate::settings::K::Spiders)));
+    }
+
+    /// `n` spiders, as `make_spiders` makes them (a test asks for its own number).
+    pub(crate) fn make_n_spiders(&mut self, n: usize) {
         let start = Vec3::from(self.city.spawn);
         let mut taken: Vec<Vec3> = Vec::new();
-        for _ in 0..wanted(self.settings.n(crate::settings::K::Spiders)) {
+        for _ in 0..n {
             let (at, yaw) = match self.lair_for(&taken, &[]) {
                 Some(l) => l,
                 None => {
@@ -692,6 +697,25 @@ impl Game {
                 continue;
             }
             let t = prey[k].at;
+            // (already coming from sides a right angle apart or more, and not flanking, it leaves
+            // them be: from two alleys either side of a player, flanking turned them toward each
+            // other; once flanking, they go on to their sides, D-107)
+            let widest = pack
+                .iter()
+                .flat_map(|&i| pack.iter().map(move |&j| (i, j)))
+                .map(|(i, j)| {
+                    (at[i] - t)
+                        .with_y(0.0)
+                        .angle_between((at[j] - t).with_y(0.0))
+                })
+                .filter(|a| a.is_finite())
+                .fold(0.0f32, f32::max);
+            let flanking = pack
+                .iter()
+                .any(|&i| matches!(self.spiders[i].wits.mode, crate::prowl::Mode::Flank(_)));
+            if widest >= std::f32::consts::FRAC_PI_2 && !flanking {
+                continue;
+            }
             let mid = pack.iter().map(|&i| at[i]).sum::<Vec3>() / pack.len() as f32;
             let way = (mid - t).with_y(0.0).normalize_or_zero();
             let mut by: Vec<(f32, usize)> =

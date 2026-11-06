@@ -9,7 +9,8 @@ The owner asked for "server /world settings, and i'm not sure but do a review of
 
 How much gore the pages draw is one of them: "How much blood every page draws: the spray of a hit, a stump's spurts, a gib's chunks, the drips and stains, as a multiple (0: none; limbs still come off)." [D-88] It goes to every page with the night's sky.
 The horde's smart ones came later: "Each zombie made is drawn smart at the world's smart_share" [D-89], for zombies made after a change, the rest walking straight at you as they always did.
-Then how far they hear: "every shot carries farther" [D-105] than a zombie notices you, each sound's reach is a setting under Hearing, and "through the town's walls or buildings" [D-105] a sound carries only a share as far.
+Then how far they hear: "every shot carries farther" [D-105] than a zombie notices you, each sound's reach is a setting under Hearing, and "through the town's walls or buildings" [D-105] a sound carries only a share as far. And the spiders: "The spiders world setting's default is 2" [D-107], from the next restart.
+And standing in the bus, or on any vehicle: "a moving floor's pull on your feet, at most" [D-111] is how hard it can brake or turn before its riders are thrown.
 
 ## Restart the world
 
@@ -23,6 +24,7 @@ The game is reachable from the internet, so where a change comes from is the who
 - **A change comes only from the owner's own tailnet devices.** The router stamps a request with the peer's address only "on its tailnet listener, from a tailnet address" [D-75], and first takes out every copy a client sent. The game then asks Tailscale whether that device is "signed in as the same Tailscale user as this machine" [D-75]; with no Tailscale, nothing changes.
 - **Not from this machine itself**: "a tunnel running here could reach the tailnet listener from this machine's own address" [D-75]. Use another of your tailnet devices.
 - **Only from this page**, at the machine's own tailnet name or address, so no other site's page can make one for you.
+- **From gorymatter.com**, the family's way in, nothing passes the router without the invite word, and then "The public listener never stamps" [D-114] and takes out "every header in the game's own namespace" [D-114], so there "the settings are read and never changed, nothing is restarted, and the reports cannot be read" [D-114]. The panel above says why, and never the machine's tailnet name or address.
 - **Nothing secret is kept**: "Nothing secret is kept, and no address or name is printed" [D-75].
 
 ## Where they are kept
@@ -33,4 +35,4 @@ In the game's state folder, "only the ones changed from their defaults" [D-75], 
 
 The night's clock is the server's now: "Each page ran its own moon from when it loaded, so two players saw different times of night." [D-75] The server sends where the moon is, how fast it moves and the fog, and the buttons above set the night to moonrise, moon high, moonset or dark. The game's own player settings (the resolution, mouse steering, the colours) are in the game page itself ([[controls]]).
 
-{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-74 D-75 D-76 D-88 D-89 D-96 D-105}}
+{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-74 D-75 D-76 D-88 D-89 D-96 D-105 D-107 D-114}}

@@ -165,13 +165,15 @@ fn every_car_has_its_lamps_and_its_spots_at_them() {
                 offs_s.join(", ")
             }
         );
-        if heads.is_empty() || tails == 0 {
+        // (the 18-wheeler's trailer, D-112: tail and marker lamps, no headlamps to light)
+        let trailer = model == "trailer";
+        if (heads.is_empty() && !trailer) || tails == 0 {
             wrong.push(format!("{model}: lamps missing"));
         }
         if !lit {
             wrong.push(format!("{model}: its lamps not lit while it is driven"));
         }
-        if offs.is_empty() || offs.iter().any(|&d| d >= 0.1) {
+        if !trailer && (offs.is_empty() || offs.iter().any(|&d| d >= 0.1)) {
             wrong.push(format!("{model}: a spot off its headlamps, or none"));
         }
     }
@@ -186,6 +188,10 @@ fn every_car_has_its_lamps_and_its_spots_at_them() {
         "motorbike",
         "dually",
         "cyber",
+        "semi",
+        "trailer",
+        "muscle",
+        "trackcar",
     ] {
         assert!(seen.contains(&m), "no {m} on the lot");
     }
@@ -199,6 +205,9 @@ fn a_driven_beam_jeep_lights_its_own_lamps() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, _rx) = mpsc::channel();
     g.join(tx);
+    // (after the first step, which makes the muscle car and the track car, D-110: the page's
+    // vehicles are the Jolt cars, then the beam cars)
+    g.step();
     let welcome: Value = serde_json::from_str(&g.welcome(0)).expect("JSON");
     for model in ["jeep3", "jeep4"] {
         let c = g

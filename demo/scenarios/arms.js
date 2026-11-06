@@ -74,13 +74,13 @@ async function hold(pg, item) {
   if (item === 'grav') { await pg.evaluate(() => window.__play.slot(3)); return true; }
   await pg.evaluate(() => window.__play.slot(1));
   await sleep(300);
-  if (item === 'hands') return (await pg.evaluate(() => window.__play.guns().carried.length)) === 0;
+  if (item === 'hands') return (await pg.evaluate(() => window.__carried().length)) === 0;
   for (let i = 0; i < 4; i++) {
-    if ((await pg.evaluate(() => window.__play.guns().carried[0])) === item) return true;
+    if ((await pg.evaluate(() => window.__carried()[0])) === item) return true;
     await pg.evaluate(() => window.__play.swap());
     await sleep(900);
   }
-  return (await pg.evaluate(() => window.__play.guns().carried[0])) === item;
+  return (await pg.evaluate(() => window.__carried()[0])) === item;
 }
 
 (async () => {
@@ -90,7 +90,7 @@ async function hold(pg, item) {
   const bravo = await open(bB, 'bravo');
   const renderer = await alpha.evaluate(() => { const c = document.createElement('canvas').getContext('webgl2'); const d = c && c.getExtension('WEBGL_debug_renderer_info'); return d ? c.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'unknown'; });
   console.log(`renderer ${renderer}`);
-  const carried = await alpha.evaluate(() => window.__play.guns().carried.slice());
+  const carried = await alpha.evaluate(() => window.__carried().slice());
   const items = (process.env.ITEMS ? process.env.ITEMS.split(',') : [...carried, 'sword', 'grav', ...(carried.length ? [] : ['hands'])]);
   const faceUp = async () => { const [a, b] = [await feet(alpha), await feet(bravo)]; await face(alpha, b); await face(bravo, a); return [a, b]; };
 
@@ -164,7 +164,7 @@ async function hold(pg, item) {
       await alpha.evaluate(() => { window.__play.setYaw(Math.PI / 2); window.__play.look(-0.05); window.__play.aim(false); });
       await sleep(1200);
       if (which === 'pump' || which === 'bolt') await alpha.evaluate(() => window.__gunAnim({ feeds: true }));
-      if (which === 'load') await alpha.evaluate(() => window.__gunAnim({ loadMag: window.__play.guns().mag }));
+      if (which === 'load') await alpha.evaluate(() => window.__gunAnim({ loadMag: window.__play.gunState ? window.__play.gunState().mag : 0 }));
       for (const q of qs) {
         await alpha.evaluate(([w, q]) => { if (w === 'load') window.__loadQ = q; else if (w === 'reload') window.__reloadQ = q; else window.__animQ = q; }, [which, q]);
         await sleep(which === 'load' && q === qs[0] ? 900 : 350);
@@ -281,6 +281,201 @@ async function hold(pg, item) {
       await alpha.evaluate(() => window.__play.keys.delete('KeyA'));
       await bravo.evaluate(() => window.__play.cam(null)); await alpha.evaluate(() => window.__play.cam(null));
     }
+  }
+
+  if (what === 'pov') {
+    // D-106: alpha looks along the street at the wall (yaw pi/2); bravo's camera behind alpha's
+    // right shoulder, looking past alpha the way alpha looks. Each thing: alpha's own view, then
+    // bravo's; the rifle from the hip and down the scope (its laser); then a tap of the gravity
+    // wand: where the server set the pulse off against the tip each page draws, and the pulse's
+    // first drawn place on each page
+    const behind = async () => {
+      const a = await feet(alpha), y = await yawOf(alpha);
+      const f = [-Math.sin(y), 0, -Math.cos(y)], r = [Math.cos(y), 0, -Math.sin(y)];
+      await bravo.evaluate(([a, f, r]) => window.__play.cam([a[0] + r[0] * 1.7 - f[0] * 0.6, a[1] + 1.7, a[2] + r[2] * 1.7 - f[2] * 0.6, a[0] + f[0] * 2.2, a[1] + 1.35, a[2] + f[2] * 2.2]), [a, f, r]);
+    };
+    const look = async (p = -0.04) => { await alpha.evaluate((p) => { window.__play.setYaw(Math.PI / 2); window.__play.look(p); }, p); };
+    for (const item of items) {
+      if (!(await hold(alpha, item))) continue;
+      await alpha.evaluate(() => window.__play.aim(false)); await look(); await sleep(1300);
+      await shot(alpha, `pov-${item}`); await behind(); await sleep(500); await shot(bravo, `pov-${item}-seen`);
+      console.log(`POV ${item}: your hands ${JSON.stringify(await alpha.evaluate(() => (window.__arms ? window.__arms() : null)))}; as bravo draws them ${JSON.stringify(await bravo.evaluate(() => (window.__held ? window.__held().map((h) => h.off) : null)))}`);
+      if (item === 'rifle') {
+        // (down the scope at the wall, clear of the car)
+        await alpha.evaluate(() => { window.__play.setYaw(Math.PI / 2 - 0.22); window.__play.aim(true); }); await sleep(1500);
+        await shot(alpha, 'pov-rifle-scope'); await behind(); await sleep(500); await shot(bravo, 'pov-rifle-scope-seen');
+        console.log(`POV rifle laser: ${JSON.stringify(await bravo.evaluate(() => (window.__laser ? window.__laser() : null)))}`);
+        await alpha.evaluate(() => window.__play.aim(false)); await sleep(400);
+      }
+      await bravo.evaluate(() => window.__play.cam(null));
+    }
+    if (await hold(alpha, 'grav')) {
+      await look(-0.08); await sleep(1200); await behind(); await sleep(300);
+      const aId = await alpha.evaluate(() => window.__play.you());
+      for (let n = 0; n < Number(process.env.TAPS || 3); n++) {
+        // (each page's drawn tip of alpha's wand: alpha's own (the page's hook, or worked out from
+        // master's rest pose for the gravity wand and the camera), bravo's from the held wand's
+        // place and grip; the pulses' first drawn places, where the page has the hook)
+        const tipA = async () => alpha.evaluate(() => {
+          if (window.__tipNow) return window.__tipNow();
+          const c = window.__play.camPos(), [y, p] = window.__play.view();
+          const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(p, y, 0, 'YXZ'));
+          const w = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.08, 0.06, 0, 'YXZ'));
+          return new THREE.Vector3(0, 0, -0.27).applyQuaternion(w).add(new THREE.Vector3(0.19, -0.13, -0.45)).applyQuaternion(q).add(new THREE.Vector3(...c)).toArray();
+        });
+        const tipB = async () => bravo.evaluate((who) => {
+          const h = (window.__held() || []).find((x) => x.id === who);
+          if (!h) return null;
+          const a = new THREE.Vector3(...h.at), g = new THREE.Vector3(...h.grip);
+          return a.clone().add(g.sub(a).normalize().multiplyScalar(0.27)).toArray();
+        }, aId);
+        for (const pg of [alpha, bravo]) await pg.evaluate(() => { if (window.__pulsesWatch) window.__pulsesWatch(true); });
+        const tipAt = await tipA(), bravoTip = await tipB();
+        const t0 = await alpha.evaluate(() => { document.dispatchEvent(new MouseEvent('mousedown', { button: 0 })); setTimeout(() => document.dispatchEvent(new MouseEvent('mouseup', { button: 0 })), 60); return performance.now(); });
+        await sleep(90); await shot(alpha, `pov-pulse-${n}-a`); await shot(bravo, `pov-pulse-${n}-b`);
+        await sleep(700);
+        const ev = await alpha.evaluate((t0) => window.__got.filter((g) => g.t > t0 && g.e.k === 'pulse').map((g) => g.e), t0);
+        const seenA = await alpha.evaluate(() => (window.__pulsesWatch ? window.__pulsesWatch(false) : []));
+        const seenB = await bravo.evaluate(() => (window.__pulsesWatch ? window.__pulsesWatch(false) : []));
+        const d = (a, b) => (a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]).toFixed(3) : '-');
+        const e = ev[0];
+        console.log(`POV pulse ${n}: set off at ${e ? e.at.map((v) => v.toFixed(3)).join(', ') : '-'}; alpha's drawn tip ${tipAt.map((v) => v.toFixed(3)).join(', ')} (${d(e && e.at, tipAt)} m off), bravo's drawn tip of alpha's wand ${d(e && e.at, bravoTip)} m off; first drawn on alpha's page ${seenA[0] ? d(seenA[0].at, seenA[0].tip) : '-'} m from its tip then, on bravo's ${seenB[0] ? d(seenB[0].at, seenB[0].tip) : '-'} m`);
+        await sleep(600);
+      }
+    }
+    await bravo.evaluate(() => window.__play.cam(null));
+  }
+
+  if (what === 'barrel') {
+    // D-106's addition (the owner: "the line of sight on the shotgun w/o right click, it isn't
+    // pointing at the actual target, it needs to be shifted more to the right i guess"): alpha holds
+    // each gun from the hip, its look on the nearest lamp post down the street at the eye's height
+    // (the post in the middle of the view); how far the barrel's line from the muzzle points off the
+    // eye's line to the post, and to the points on that line 5, 10 and 20 m out (the page's
+    // `__barrels`), in alpha's own view and as bravo, beside alpha, draws alpha's gun; a picture of
+    // each. BARREL_MOST=deg: the most allowed at 10 m, where the barrels meet the eye's line, and
+    // 1° more at the post (alpha's own; bravo's 0.7° more again, the record's pitch a byte). Then
+    // alpha fires the shotgun down the street: how far the gun in alpha's hands is thrown on
+    // bravo's page, and how far alpha goes back.
+    const most = Number(process.env.BARREL_MOST || 0);
+    const me = await alpha.evaluate(() => window.__play.me().id);
+    const target = await alpha.evaluate(() => {
+      const f = window.__play.me().feet, ps = window.__play.props().filter((q) => q.kind === 'post');
+      const ahead = ps.map((q) => ({ q, dx: q.at[0] - f[0], dz: q.at[2] - f[2] })).filter((o) => o.dx < -4 && Math.abs(o.dz) < Math.abs(o.dx) * 0.4);
+      ahead.sort((a, b) => Math.hypot(a.dx, a.dz) - Math.hypot(b.dx, b.dz));
+      return ahead.length ? ahead[0].q.at : null;
+    });
+    console.log(`BARREL target: the lamp post at ${target ? target.map((v) => v.toFixed(1)).join(', ') : 'none (looking down the street)'}`);
+    const rows = [];
+    let bad = false;
+    for (const gun of carried) {
+      if (!(await hold(alpha, gun))) continue;
+      await alpha.evaluate((t) => {
+        window.__play.aim(false);
+        const m = window.__play.me().feet;
+        if (!t) { window.__play.setYaw(Math.PI / 2); window.__play.look(0); return; }
+        const dx = t[0] - m[0], dz = t[2] - m[2];
+        window.__play.setYaw(Math.atan2(-dx, -dz)); window.__play.look(0);
+      }, target);
+      await sleep(1800);
+      const w = await alpha.evaluate(() => window.__barrels());
+      const e = w.eye, a = w.aim, d = Math.hypot(a[0] - e[0], a[1] - e[1], a[2] - e[2]);
+      const along = (D) => [0, 1, 2].map((k) => e[k] + (a[k] - e[k]) / d * D);
+      const row = { gun, dist: w.dist, mine: {}, theirs: {} };
+      for (const [label, A] of [['5 m', along(5)], ['10 m', along(10)], ['20 m', along(20)], ['the post', a]]) {
+        const m = await alpha.evaluate((A) => window.__barrels(A), A);
+        const b = await bravo.evaluate((A) => window.__barrels(A), A);
+        const o = b.others.find((x) => x.id === me);
+        row.mine[label] = m.mine ? m.mine.deg : null;
+        row.theirs[label] = o ? o.deg : null;
+      }
+      rows.push(row);
+      await shot(alpha, `barrel-${gun}`);
+      const f = (r) => Object.entries(r).map(([k, v]) => `${k} ${v == null ? '-' : v.toFixed(2) + '°'}`).join(', ');
+      console.log(`BARREL ${gun} from the hip (the post ${row.dist} m off): your own view ${f(row.mine)}; drawn on the other page ${f(row.theirs)}`);
+      if (most) for (const [k, m] of [['10 m', most], ['the post', most + 1]]) {
+        if (row.mine[k] == null || row.mine[k] > m || row.theirs[k] == null || row.theirs[k] > m + 0.7) bad = true;
+      }
+    }
+    console.log(most ? `BARREL-MOST ${most}°: ${bad ? 'FAIL' : 'ok, every gun within it'}` : 'BARREL-MOST none set');
+    if (bad) process.exitCode = 1;
+    // the shotgun's kick in alpha's hands, as bravo sees it
+    if (carried.includes('shotgun') && (await hold(alpha, 'shotgun'))) {
+      const [a] = [await feet(alpha)];
+      await face(bravo, a, -0.3);
+      await alpha.evaluate(() => { window.__play.setYaw(Math.PI / 2); window.__play.look(0); window.__play.aim(false); });
+      await sleep(1500);
+      const start = await feet(alpha);
+      // (the gun in alpha's hands on bravo's page against alpha's feet, at rest and as it kicks)
+      const drawn = () => bravo.evaluate((id) => { const h = window.__held().find((x) => x.id === id); const f = window.__play.players().find((q) => q.id === id); return h && f ? [h.at[0] - f.feet[0], h.at[1] - f.feet[1], h.at[2] - f.feet[2]] : null; }, me);
+      const rest = await drawn();
+      await alpha.evaluate(() => { document.dispatchEvent(new MouseEvent('mousedown', { button: 0 })); document.dispatchEvent(new MouseEvent('mouseup', { button: 0 })); });
+      let most = 0;
+      const t0 = Date.now();
+      while (Date.now() - t0 < 450) { const d = await drawn(); if (d && rest) most = Math.max(most, Math.hypot(d[0] - rest[0], d[1] - rest[1], d[2] - rest[2])); await sleep(10); }
+      console.log(`KICK alpha's shotgun on bravo's page: thrown at most ${most.toFixed(3)} m from where it rests against alpha's feet`);
+      await sleep(1200);
+      const end = await feet(alpha);
+      console.log(`KICK alpha's shotgun from the hip: moved ${Math.hypot(end[0] - start[0], end[2] - start[2]).toFixed(2)} m back`);
+    }
+  }
+
+  if (what === 'seen') {
+    // D-106's addition (the owner: "make sure ammo is visible on the gun scenarios, can make parts
+    // of the arm translucent if needed"): for each gun, from the hip, down the sights (not the
+    // rifle: its scope), and through each working held at points along it (from the hip, then
+    // with the sights held), how much of the rounds drawn on it your view shows (the page's
+    // `__roundsSeen`: red pixels of them with your arms drawn, against with them hidden); a
+    // picture of each. FLOOR=x: the least share allowed.
+    const floor = Number(process.env.FLOOR || 0);
+    const rows = [];
+    const measure = async (label) => {
+      await sleep(250);
+      const m = await alpha.evaluate(() => window.__roundsSeen());
+      rows.push({ label, ...m });
+      return m;
+    };
+    const look = () => alpha.evaluate(() => { window.__play.setYaw(Math.PI / 2); window.__play.look(-0.05); });
+    const workings = {
+      pistol: [['reload', [0.1, 0.3, 0.5, 0.7, 0.9]]],
+      rifle: [['reload', [0.1, 0.3, 0.5, 0.7, 0.9]], ['bolt', [0.15, 0.3, 0.45, 0.6, 0.75, 0.9]]],
+      shotgun: [['pump', [0.15, 0.3, 0.45, 0.6, 0.75, 0.9]], ['load', [0.1, 0.3, 0.5, 0.7, 0.9]]],
+    };
+    for (const gun of carried) {
+      if (!(await hold(alpha, gun))) continue;
+      await alpha.evaluate(() => window.__play.aim(false)); await look(); await sleep(1300);
+      await measure(`${gun} hip`); await shot(alpha, `seen-${gun}-hip`);
+      if (gun !== 'rifle') {
+        await alpha.evaluate(() => window.__play.aim(true)); await sleep(1300);
+        await measure(`${gun} sights`); await shot(alpha, `seen-${gun}-sights`);
+        await alpha.evaluate(() => window.__play.aim(false)); await sleep(800);
+      }
+      // (each working from the hip, then with the sights held: the rifle's eye leaves its scope)
+      for (const [which, qs] of workings[gun] || []) for (const sights of [false, true]) {
+        const tag = sights ? `${which} sights` : which;
+        await alpha.evaluate((s) => window.__play.aim(s), sights);
+        if (which === 'pump' || which === 'bolt') await alpha.evaluate(() => window.__gunAnim({ feeds: true }));
+        if (which === 'load') await alpha.evaluate(() => window.__gunAnim({ loadMag: window.__play.gunState().mag }));
+        for (const q of qs) {
+          await alpha.evaluate(([w, q]) => { if (w === 'load') window.__loadQ = q; else if (w === 'reload') window.__reloadQ = q; else window.__animQ = q; }, [which, q]);
+          await sleep(q === qs[0] ? 900 : 200);
+          await measure(`${gun} ${tag} ${q}`);
+          if (q === qs[Math.floor(qs.length / 2)]) await shot(alpha, `seen-${gun}-${tag.replace(' ', '-')}`);
+        }
+        await alpha.evaluate(() => { window.__animQ = null; window.__loadQ = null; window.__reloadQ = null; window.__gunAnim({ feeds: false, loadMag: -1 }); window.__play.aim(false); });
+        await sleep(800);
+      }
+    }
+    for (const r of rows) console.log(`SEEN ${r.label}: ${r.withArms} of ${r.without} round pixels (${r.share == null ? '-' : (100 * r.share).toFixed(1) + '%'}), arms drawn ${r.arms}`);
+    // each situation's least share
+    // (a situation whose rounds are never in the view at all counts as none of them seen)
+    const worst = {}, seenAny = {};
+    for (const r of rows) { const k = r.label.replace(/ [0-9.]+$/, ''); worst[k] = Math.min(worst[k] ?? 1, r.share ?? 1); if (!(k in seenAny)) seenAny[k] = false; if (r.share != null) seenAny[k] = true; }
+    for (const k in worst) if (!seenAny[k]) worst[k] = 0;
+    for (const [k, v] of Object.entries(worst)) console.log(`SEEN-LEAST ${k}: ${(100 * v).toFixed(1)}%`);
+    const low = Object.entries(worst).filter(([, v]) => v < floor);
+    console.log(floor ? `SEEN-FLOOR ${(100 * floor).toFixed(0)}%: ${low.length ? 'FAIL ' + low.map(([k]) => k).join(', ') : 'ok, every situation over it'}` : 'SEEN-FLOOR none set');
+    if (low.length) process.exitCode = 1;
   }
 
   if (what === 'hit') {

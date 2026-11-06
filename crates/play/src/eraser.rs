@@ -82,7 +82,8 @@ impl Game {
             if t >= READY {
                 self.ball(k, eye, look);
             } else {
-                self.event("fizzle", eye, json!({"by": id, "t": t}));
+                let at = self.wand_tip(k).unwrap_or(eye);
+                self.event("fizzle", at, json!({"by": id, "t": t}));
             }
             return;
         }
@@ -91,11 +92,13 @@ impl Game {
         }
         let from = *h.erase_from.get_or_insert(tick);
         if from == tick {
-            self.event("erase_charge", eye, json!({"by": id}));
+            let at = self.wand_tip(k).unwrap_or(eye);
+            self.event("erase_charge", at, json!({"by": id}));
         }
         let t = (tick - from) as f32 * DT;
         if (tick - from) == (READY / DT).round() as u64 {
-            self.event("erase_ready", eye, json!({"by": id}));
+            let at = self.wand_tip(k).unwrap_or(eye);
+            self.event("erase_ready", at, json!({"by": id}));
         }
         if t >= SELF_AT {
             let h = &mut self.players[k].hand;
@@ -115,7 +118,8 @@ impl Game {
     /// Player `k`'s eraser let go charged: the ball along `look`.
     fn ball(&mut self, k: usize, eye: Vec3, look: Vec3) {
         let by = self.players[k].id;
-        let at = eye + look * 0.9;
+        // (from the wand's tip toward where your line of sight meets, D-106)
+        let (at, look) = self.from_the_tip(k, eye, look, SPEED * LIFE, 0.9);
         let Ok(shape) = Shape::new_sphere(RADIUS) else {
             return;
         };
@@ -527,6 +531,10 @@ impl Game {
         for i in due.into_iter().rev() {
             let g = self.gone.remove(i);
             if pose(&self.world, self.vehs[g.slot].built.chassis).is_some() {
+                continue;
+            }
+            // (the 18-wheeler comes back whole, coupled, D-112)
+            if self.rig_back(g.model) {
                 continue;
             }
             let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path(g.model))) else {

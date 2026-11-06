@@ -1,0 +1,390 @@
+# The station wagon (D-109, the owner: "variations on the sedan: station wagon"): the sedan from
+# the front to its back doors, the same floor, frame, nose, engine and gears, with a long roof to
+# the back and a tailgate in place of the boot lid. Behind the seats a load floor; the side glass
+# runs back to the tailgate, whose window is on it. A little heavier, the weight at the back.
+name = "wagon"
+weld_window = 0.05
+about = "The sedan as a station wagon: the same front, floor and drive, a long roof to the back, a tailgate hung at the roof with its glass, a load floor behind; about 40 kg more, at the back; 36 pieces."
+
+[chassis]
+size = [1.6, 0.3, 3.3]           # the floor pan, full extents, metres (the nose and tail beyond it)
+mass = 760
+centre_of_mass = [0, -0.1, -0.05]
+colour = "dark"
+
+[wheels]
+radius = 0.32
+width = 0.2
+track = 1.48
+wheelbase = 2.7
+attach = 0.0
+suspension = [0.08, 0.22]
+frequency = 1.6
+damping = 0.5
+steer = 34
+drive = "rear"
+brake = 1500
+hand_brake = 2500
+anti_roll = 1000
+
+[engine]
+torque = 220
+rpm = [800, 5500]
+
+[gearbox]
+ratios = [3.6, 1.9, 1.35, 1.05, 0.85]   # (D-26: spread, the owner found 2nd barely above 1st at 3.0, 1.8)
+reverse = [-3.2]
+final = 3.9
+
+# Panels: centres against the floor pan's centre (its top is at y = 0.15, its ends at
+# z = ±1.65; +X is the car's left), sizes full extents. `crush = [travel, force]`: metres a
+# nose piece can be pushed back (a tail piece forward), at newtons. `hinge`: a line through
+# `at` along `axis`, turning within `limits` (degrees) only under more than `bends` N·m, held
+# shut by a `latch` (newtons) if it has one. `pin`: a point held to an earlier panel.
+
+# --- the cabin ---
+[[panel]]
+id = "side_l"
+at = [0.83, 0.07, -0.575]
+size = [0.06, 0.45, 1.25]
+mass = 14
+breaks = 30000
+colour = "maroon"
+
+[[panel]]
+id = "side_r"
+at = [-0.83, 0.07, -0.575]
+size = [0.06, 0.45, 1.25]
+mass = 14
+breaks = 30000
+colour = "maroon"
+
+[[panel]]
+id = "door_l"
+at = [0.83, 0.07, 0.625]
+size = [0.06, 0.45, 1.1]
+mass = 20
+breaks = 22000
+hinge = { at = [0.83, 0.07, 1.18], axis = [0, 1, 0], limits = [-70, 0], bends = 6, latch = 7000 }
+colour = "maroon"
+
+[[panel]]
+id = "door_r"
+at = [-0.83, 0.07, 0.625]
+size = [0.06, 0.45, 1.1]
+mass = 20
+breaks = 22000
+hinge = { at = [-0.83, 0.07, 1.18], axis = [0, 1, 0], limits = [0, 70], bends = 6, latch = 7000 }
+colour = "maroon"
+
+[[panel]]
+id = "windscreen"
+at = [0, 0.56, 0.75]
+size = [1.5, 0.48, 0.04]
+mass = 10
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "pillar_fl"
+at = [0.76, 0.56, 0.75]
+size = [0.07, 0.48, 0.07]
+mass = 4
+breaks = 9000
+colour = "black"
+
+[[panel]]
+id = "pillar_fr"
+at = [-0.76, 0.56, 0.75]
+size = [0.07, 0.48, 0.07]
+mass = 4
+breaks = 9000
+colour = "black"
+
+[[panel]]
+id = "pillar_rl"
+at = [0.76, 0.56, -1.1]
+size = [0.07, 0.48, 0.07]
+mass = 4
+breaks = 9000
+colour = "black"
+
+[[panel]]
+id = "pillar_rr"
+at = [-0.76, 0.56, -1.1]
+size = [0.07, 0.48, 0.07]
+mass = 4
+breaks = 9000
+colour = "black"
+
+# (the long roof, from the windscreen to the tailgate)
+[[panel]]
+id = "roof"
+at = [0, 0.83, -0.645]
+size = [1.56, 0.06, 2.83]
+mass = 21
+breaks = 8000
+colour = "maroon"
+
+[[panel]]
+id = "seat_l"
+at = [0.38, -0.045, -0.15]
+size = [0.5, 0.15, 0.5]
+mass = 12
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.38, -0.045, -0.15]
+size = [0.5, 0.15, 0.5]
+mass = 12
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.38, 0.25, -0.42]
+size = [0.5, 0.45, 0.08]
+mass = 6
+breaks = 12000
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.38, 0.25, -0.42]
+size = [0.5, 0.45, 0.08]
+mass = 6
+breaks = 12000
+colour = "black"
+
+# --- the nose: on the frame's front end, which bends (D-27) ---
+# The frame's ends: a short subframe under the engine and one under the boot (behind the crush
+# zones, so a wall meets the crushing pieces first), each held to the floor
+# by a joint that turns (side to side up to 15 degrees, up and down 10, twisting 5) only under
+# 25 kN·m (22 the back) and stays bent. The nose and the tail ride on them, crushing against them.
+[[panel]]
+id = "frame_front"
+at = [0, -0.12, 1.72]
+size = [1.1, 0.1, 0.3]
+mass = 40
+breaks = 400000
+bend = { at = [0, -0.1, 1.6], limits = [5, 10, 15], bends = 25000 }
+colour = "dark"
+
+[[panel]]
+id = "front_bumper"
+on = "frame_front"
+at = [0, -0.05, 2.18]
+size = [1.75, 0.18, 0.12]
+mass = 20
+breaks = 50000
+crush = [0.45, 30000]
+colour = "steel"
+
+[[panel]]
+id = "grille"
+on = "frame_front"
+at = [0, 0.13, 2.11]
+size = [1.4, 0.26, 0.05]
+mass = 5
+breaks = 9000
+crush = [0.5, 6000]
+colour = "black"
+
+[[panel]]
+id = "headlight_l"
+on = "frame_front"
+at = [0.55, 0.21, 2.12]
+size = [0.34, 0.09, 0.04]
+mass = 1.5
+breaks = 1200
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "frame_front"
+at = [-0.55, 0.21, 2.12]
+size = [0.34, 0.09, 0.04]
+mass = 1.5
+breaks = 1200
+colour = "steel"
+
+[[panel]]
+id = "engine"
+on = "frame_front"
+at = [0, 0.1, 1.75]
+size = [0.7, 0.38, 0.6]
+mass = 110
+breaks = 90000
+crush = [0.35, 90000]
+colour = "dark"
+
+[[panel]]
+id = "wing_l"
+on = "frame_front"
+at = [0.83, 0.07, 1.68]
+size = [0.06, 0.45, 0.95]
+mass = 8
+breaks = 14000
+crush = [0.45, 9000]
+colour = "maroon"
+
+[[panel]]
+id = "wing_r"
+on = "frame_front"
+at = [-0.83, 0.07, 1.68]
+size = [0.06, 0.45, 0.95]
+mass = 8
+breaks = 14000
+crush = [0.45, 9000]
+colour = "maroon"
+
+# The air pushes on both halves (`air`, D-45). Folded up into the driver's view by a crash,
+# the hinge at the windscreen and the latch at the grille are sprung (`sprung`): driven fast,
+# the wind tears the bonnet off.
+[[panel]]
+id = "bonnet_rear"
+at = [0, 0.32, 1.235]
+size = [1.62, 0.05, 0.57]
+tilt = [-4.0, 0, 0]
+mass = 8
+air = 1.2
+breaks = 20000
+sprung = [0.18, 110]
+hinge = { at = [0, 0.3, 0.95], axis = [1, 0, 0], limits = [-70, 0], bends = 150 }
+colour = "maroon"
+
+# (crowned 4 cm at the fold, so a push along it turns it there; its front edge behind the
+# grille's face, pinned to the grille's top)
+[[panel]]
+id = "bonnet_front"
+at = [0, 0.315, 1.79]
+size = [1.62, 0.05, 0.54]
+tilt = [5.3, 0, 0]
+mass = 7
+air = 1.2
+breaks = 16000
+on = "bonnet_rear"
+hinge = { at = [0, 0.34, 1.52], axis = [1, 0, 0], limits = [0, 150], bends = 120 }
+pin = { to = "grille", at = [0, 0.29, 2.06], breaks = 9000, sprung = [0.18, 110] }
+colour = "maroon"
+
+# --- the tail: on the frame's back end ---
+[[panel]]
+id = "frame_rear"
+at = [0, -0.12, -1.72]
+size = [1.1, 0.1, 0.3]
+mass = 35
+breaks = 400000
+bend = { at = [0, -0.1, -1.6], limits = [5, 10, 15], bends = 22000 }
+colour = "dark"
+
+[[panel]]
+id = "rear_bumper"
+on = "frame_rear"
+at = [0, -0.05, -2.18]
+size = [1.75, 0.18, 0.12]
+mass = 18
+breaks = 40000
+crush = [0.35, 25000]
+colour = "steel"
+
+[[panel]]
+id = "tail"
+on = "frame_rear"
+at = [0, 0.2, -2.12]
+size = [1.5, 0.14, 0.04]
+mass = 4
+breaks = 6000
+crush = [0.45, 5000]
+colour = "black"
+
+[[panel]]
+id = "quarter_l"
+on = "frame_rear"
+at = [0.83, 0.07, -1.675]
+size = [0.06, 0.45, 0.95]
+mass = 8
+breaks = 14000
+crush = [0.45, 9000]
+colour = "maroon"
+
+[[panel]]
+id = "quarter_r"
+on = "frame_rear"
+at = [-0.83, 0.07, -1.675]
+size = [0.06, 0.45, 0.95]
+mass = 8
+breaks = 14000
+crush = [0.45, 9000]
+colour = "maroon"
+
+# The tailgate in place of the boot lid: hung at the roof's back edge, latched shut at its foot
+# as a door is; a blow from behind lets the latch go and it swings, in or out, and stays where it
+# was turned. Its glass is on it.
+[[panel]]
+id = "tailgate"
+at = [0, 0.36, -2.1]
+size = [1.56, 0.18, 0.05]
+mass = 16
+breaks = 20000
+hinge = { at = [0, 0.81, -2.08], axis = [1, 0, 0], limits = [-30, 80], bends = 40, latch = 7000 }
+colour = "maroon"
+
+[[panel]]
+id = "rear_windscreen"
+on = "tailgate"
+at = [0, 0.62, -2.085]
+size = [1.5, 0.36, 0.04]
+mass = 8
+breaks = 3000
+colour = "steel"
+
+# the load floor behind the seats, over the frame's back end: room behind, and weight there
+[[panel]]
+id = "cargo"
+on = "frame_rear"
+at = [0, 0.17, -1.86]
+size = [1.5, 0.04, 0.44]
+mass = 22
+breaks = 20000
+colour = "black"
+
+# --- the side windows (D-101): glass, as a windscreen is, the front ones on their doors and
+# the back ones on the sides behind them (they were drawn only, D-25, and the cabin open there)
+[[panel]]
+id = "windscreen_fl"
+on = "door_l"
+at = [0.785, 0.55, 0.395]
+size = [0.03, 0.5, 0.63]
+mass = 4
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_fr"
+on = "door_r"
+at = [-0.785, 0.55, 0.395]
+size = [0.03, 0.5, 0.63]
+mass = 4
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rl"
+on = "side_l"
+at = [0.785, 0.55, -0.98]
+size = [0.03, 0.5, 2.1]
+mass = 9
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rr"
+on = "side_r"
+at = [-0.785, 0.55, -0.98]
+size = [0.03, 0.5, 2.1]
+mass = 9
+breaks = 3000
+colour = "steel"

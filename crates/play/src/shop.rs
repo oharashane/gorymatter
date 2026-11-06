@@ -13,8 +13,11 @@ use super::*;
 use std::collections::HashSet;
 
 /// What the terminal builds: the model and what the menu calls it.
-/// (The owner, 2026-11-03: "i want to build the dualie in the auto shop too", "and jeep4".)
-pub(crate) const SHOP_MODELS: [(&str, &str); 9] = [
+/// (The owner, 2026-11-03: "i want to build the dualie in the auto shop too", "and jeep4". And
+/// D-113, 2026-11-05: "the garage needs to be able to create the tuktuk, challenger, honda,
+/// station wagon, but not the track car or the 18 wheeler", and "garage should build the mini,
+/// but not the bus".)
+pub(crate) const SHOP_MODELS: [(&str, &str); 14] = [
     ("jeep", "jeep"),
     ("jeep2", "jeep, v2"),
     ("jeep3", "jeep, v3 (beams)"),
@@ -24,6 +27,11 @@ pub(crate) const SHOP_MODELS: [(&str, &str); 9] = [
     ("motorbike", "motorbike"),
     ("cyber", "cyber truck"),
     ("dually", "dually"),
+    ("tuktuk", "tuk tuk"),
+    ("muscle", "muscle car"),
+    ("hatch", "hatchback"),
+    ("wagon", "station wagon"),
+    ("mini", "mini"),
 ];
 /// A vehicle still in the repair bay this long is made new (ticks); still: slower than
 /// `REPAIR_STILL` m/s to begin, held there by its brakes while it is fixed.
@@ -511,7 +519,9 @@ impl Game {
                     }
                     None => self.vehs.len(),
                 };
-                let paint = paint.or_else(|| (model == "police").then(|| "copblack".to_string()));
+                // (in its own paint, as the town makes it: the police car's black and white, the
+                // muscle car's orange, D-110)
+                let paint = paint.or_else(|| crate::fastcars::paint_of(model));
                 let floor = self.floor_at(pad.x, pad.z, 3.0);
                 match self.spawn_vehicle(
                     model,

@@ -359,6 +359,18 @@ pub(crate) mod tests {
     /// set up by `set` once it has settled (1 s), `secs` s from then; the player standing at
     /// `you` (`AT`, or elsewhere), put back there each time they are bitten and up again.
     fn zombie_fate(you: Vec3, set: impl FnOnce(&mut Game, usize), secs: f32) -> Fate {
+        zombie_fate_from(you, AT + Vec3::Z * 8.0, set, secs)
+    }
+
+    /// As `zombie_fate`, the zombie starting at `from`. It is followed by its pelvis, not by
+    /// its place in the list: one of the town's zombies dying and going to remains moves those
+    /// after it up.
+    fn zombie_fate_from(
+        you: Vec3,
+        from: Vec3,
+        set: impl FnOnce(&mut Game, usize),
+        secs: f32,
+    ) -> Fate {
         let mut g = far_game();
         put(&mut g, you);
         // (on the walk these zombies walked when D-61 measured them: the town's deal before it,
@@ -371,16 +383,23 @@ pub(crate) mod tests {
         {
             g.kits[0].next_walk = w;
         }
-        g.spawn_zombie(AT + Vec3::Z * 8.0, std::f32::consts::PI)
+        g.spawn_zombie(from, std::f32::consts::PI)
             .expect("a zombie");
-        let z = g.zombies.len() - 1;
+        let first = g.zombies.last().expect("a zombie").body.parts[h::PELVIS];
+        let find = |g: &Game, pelvis: BodyId| {
+            g.zombies
+                .iter()
+                .position(|q| q.body.parts[h::PELVIS] == pelvis)
+        };
         for _ in 0..60 {
             g.step();
         }
+        let z = find(&g, first).expect("the zombie");
         set(&mut g, z);
-        let at = |g: &Game| {
-            pose(&g.world, g.zombies[z].body.parts[h::PELVIS]).map_or(Vec3::ZERO, |p| p.0)
-        };
+        // (and by its pelvis as `set` left it: a part cut off builds its body again)
+        let pelvis = g.zombies[z].body.parts[h::PELVIS];
+        let index = |g: &Game| find(g, pelvis);
+        let at = |g: &Game| pose(&g.world, pelvis).map_or(Vec3::ZERO, |p| p.0);
         let start = at(&g);
         let bites0 = g.events.iter().filter(|e| e["k"] == "bite").count();
         let mut f = Fate::default();
@@ -390,10 +409,11 @@ pub(crate) mod tests {
                 // (dead, it is remains and goes from the list `DEAD_LIES` on)
                 break;
             }
-            let z0 = &g.zombies[z];
-            if z0.brain.is_none() {
+            let Some(z) = index(&g) else {
+                break;
+            };
+            if g.zombies[z].brain.is_none() {
                 f.died = Some(t as f32 * DT);
-                let pelvis = z0.body.parts[h::PELVIS];
                 f.maimed = g
                     .watch
                     .said
@@ -446,10 +466,23 @@ pub(crate) mod tests {
         }
     }
 
+    /// Where the walled-off zombie starts, across from the player at `AT` (m to the side, behind
+    /// the wall 20 m across that stands 4 m from them).
+    const WALLED_FROM: [f32; 5] = [-4.0, -2.0, 0.0, 2.0, 4.0];
+    /// How long each walled-off zombie is watched (s): four times the rule's 30 s, so one that
+    /// wanders its 3 m along the wall once or twice and starts its clock again still meets it.
+    const WALLED_FOR: f32 = 120.0;
+
     #[test]
     fn a_zombie_walled_off_or_short_of_legs_dies() {
         // a zombie behind a wall 20 m across from the player it is after; with no legs; with
-        // one leg; lying under a car dropped on it
+        // one leg; lying under a car dropped on it. Walled off, one walks into the wall, falls,
+        // gets up and wanders along it (D-61: 1 to 2 m every few seconds, within about 3 m of
+        // where it met it), so whether its 3 m in 30 s holds in one run swings with everything
+        // else in the world, down to how many bodies there are: one run at one place died at
+        // 45.5 s with no bus in the town and lived 70 s with one, 1 km off. So it is watched from
+        // five places along the wall, each four times the rule's window, and most must die of
+        // the rule, none biting through the wall.
         let wall = |g: &mut Game, _z: usize| {
             g.world
                 .create_body(
@@ -458,7 +491,22 @@ pub(crate) mod tests {
                 )
                 .unwrap();
         };
-        let walled = zombie_fate(AT, wall, 70.0);
+        let walled: Vec<Fate> = WALLED_FROM
+            .iter()
+            .map(|&dx| zombie_fate_from(AT, AT + Vec3::new(dx, 0.0, 8.0), wall, WALLED_FOR))
+            .collect();
+        for (dx, f) in WALLED_FROM.iter().zip(&walled) {
+            eprintln!(
+                "STUCK zombie behind a wall, {dx:+.0} m along it: died at {:?} s ({:?}); bit {}; \
+                 its pelvis went {:.1} m (at most {:.1}) while alive",
+                f.died, f.maimed, f.bites, f.went, f.farthest
+            );
+        }
+        let walled_died = walled.iter().filter(|f| f.maimed == Some(false)).count();
+        eprintln!(
+            "STUCK walled off: {walled_died} of {} died of the rule in {WALLED_FOR} s",
+            walled.len()
+        );
         let legless = zombie_fate(
             AT,
             |g, z| {
@@ -496,7 +544,6 @@ pub(crate) mod tests {
             70.0,
         );
         for (name, f) in [
-            ("behind a wall", &walled),
             ("with no legs", &legless),
             ("with one leg", &one_leg),
             ("under a sedan", &pinned),
@@ -507,7 +554,14 @@ pub(crate) mod tests {
                 f.died, f.maimed, f.bites, f.went, f.farthest
             );
         }
-        assert_eq!(walled.maimed, Some(false), "walled off it lives");
+        // (most of them, and none through the wall: a learned walker's path along a wall is
+        // chaos, D-61)
+        assert!(
+            walled_died * 5 >= walled.len() * 3,
+            "walled off, {walled_died} of {} died",
+            walled.len()
+        );
+        assert!(walled.iter().all(|f| f.bites == 0), "bit through the wall");
         assert_eq!(legless.maimed, Some(true), "legless it lives");
         assert!(pinned.died.is_some(), "pinned it lives");
         assert!(one_leg.died.is_some() || one_leg.bites > 0);

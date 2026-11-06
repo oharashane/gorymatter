@@ -72,6 +72,12 @@ pub(crate) const DOWNHILL_SPEED: f32 = 0.5;
 /// the car; the driver's door is on the left).
 pub(crate) const DOOR_FROM: f32 = 0.6;
 
+/// A ride with no door (D-96 addition): got off looking to either side, on that side.
+pub(crate) fn doorless(model: &str) -> bool {
+    // (the track car is stepped into over its side, D-110; the tuk tuk's sides are open, D-109)
+    matches!(model, "motorbike" | "trackcar" | "tuktuk")
+}
+
 /// How an engine is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Run {
@@ -129,27 +135,42 @@ impl Ignition {
     }
 }
 
+/// The gears a car pulls away in, as D-96 has them: first and second (a file's
+/// `gearbox.pulls_away`; an 18-speed's first four, D-112 addition; a beam car's these).
+pub(crate) const PULLS_AWAY: i32 = 2;
+
 /// Whether gear `gear`'s clutch dips at a stop off the gas, so the engine idles there (the owner's
-/// "In 1st and 2nd it idles at a stop, as if the clutch were dipped"): reverse, neutral, first,
-/// second.
-pub(crate) fn dips(gear: i32) -> bool {
-    gear <= 2
+/// "In 1st and 2nd it idles at a stop, as if the clutch were dipped"): reverse, neutral, and the
+/// `low` gears it pulls away in (first and second, `PULLS_AWAY`).
+pub(crate) fn dips(gear: i32, low: i32) -> bool {
+    gear <= low
 }
 
-/// Whether gear `gear` may slip its clutch to pull away on the gas: first and reverse always,
-/// second with a `strong` engine or rolling `downhill`, never third or higher.
-pub(crate) fn launches(gear: i32, strong: bool, downhill: bool) -> bool {
-    gear <= 1 || (gear == 2 && (strong || downhill))
+/// Whether gear `gear` may slip its clutch to pull away on the gas: reverse and the `low` gears
+/// but the last always, the last (second, `PULLS_AWAY`) with a `strong` engine or rolling
+/// `downhill`, never one higher.
+pub(crate) fn launches(gear: i32, low: i32, strong: bool, downhill: bool) -> bool {
+    gear < low || (gear == low && (strong || downhill))
 }
 
 /// Whether the wheels drag a running engine down this tick: in gear, turning it (`road`, rpm
 /// through the gear, negative if backwards) below `share` of its `idle`, with a clutch that
-/// holds: on the gas one that cannot slip to pull away (`launch`), off it one that does not dip.
-pub(crate) fn lugged(gear: i32, gas: bool, road: f32, idle: f32, launch: bool, share: f32) -> bool {
+/// holds: on the gas one that cannot slip to pull away (`launch`), off it one that does not dip
+/// (`low`, as `dips`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn lugged(
+    gear: i32,
+    low: i32,
+    gas: bool,
+    road: f32,
+    idle: f32,
+    launch: bool,
+    share: f32,
+) -> bool {
     if gear == 0 || road >= share * idle {
         return false;
     }
-    if gas { !launch } else { !dips(gear) }
+    if gas { !launch } else { !dips(gear, low) }
 }
 
 /// The share of a vehicle's brakes that holds it with a dead engine in gear: `torque` (N·m, the
@@ -343,11 +364,29 @@ impl Game {
         let Some(car) = self.driving(k) else {
             return;
         };
+        // (the bus's driver looking right, at its folding door, works the door, the engine on or
+        // off, D-111; the owner: "school bus should use E for the door, always E for all doors")
+        if let Car::Jolt(slot) = car
+            && self.vehs[slot].model == "bus"
+            && self.players[k].input.look[0] < -DOOR_FROM
+        {
+            let open = !self.vehs[slot].doors_open;
+            self.bus_doors(slot, open);
+            return;
+        }
         let id = self.players[k].id;
         match self.ign(car).run {
             Run::On | Run::Cranking { .. } => self.switch_off(car, Some(id)),
             Run::Off | Run::Stalled => {
-                if self.players[k].input.look[0] > DOOR_FROM {
+                // (a ride with no door, the motorbike: looking to either side, D-96 addition;
+                // the owner, 2026-11-05, of getting off a bike: "Q works, but thats not
+                // obvious", and of the ways offered, "look either side + E")
+                let look = self.players[k].input.look[0];
+                let out = match car {
+                    Car::Jolt(slot) if doorless(&self.vehs[slot].model) => look.abs() > DOOR_FROM,
+                    _ => look > DOOR_FROM,
+                };
+                if out {
                     match car {
                         Car::Jolt(_) => self.exit_vehicle(k),
                         Car::Beam(_) => self.exit_beam(k),
@@ -390,7 +429,11 @@ impl Game {
         let alive = self.engine_alive(car) && self.tilt(car) < CUT_TILT;
         let (idle, _, _) = self.engine_of(car);
         let rolling = self.turned_revs(car, gear) >= stall_share * idle;
-        let catches = alive && (electric || dips(gear) || rolling);
+        let low = match car {
+            Car::Jolt(slot) => self.vehs[slot].file.gearbox.pulls_away as i32,
+            Car::Beam(_) => PULLS_AWAY,
+        };
+        let catches = alive && (electric || dips(gear, low) || rolling);
         let lurch = alive && !electric && !catches && gear > 0;
         self.ign_mut(car).run = Run::Cranking {
             t: 0.0,

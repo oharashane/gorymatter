@@ -6723,6 +6723,16 @@ pitched, a bit on the annoying side".
   1.5 kHz 0.002 → under 0.001.
 - **Tests**: new, `the_current_shocks_only_what_is_joined`. Play's tests on master 1f38bbc and
   these: 305 passed, 82 ignored, none failed; the wiki's 6.
+- **Slower, fairer electrocution** (2026-11-05). The owner: "for the electrocution, i think it
+  should take 2 seconds to start, and take 10 seconds to kill a zombie and 20 seconds to kill a
+  spider (which makes you vulnerable), that makes it more fair". `shock_after` now defaults to 2 s
+  (was 1.5), `shock_kills` to 10 s (was 5; a zombie or a player), and a new setting,
+  `shock_kills_spider`, 20 s for the spider, which the grab holds where it stands the while.
+  Measured (play's `the_grab_holds_a_zombie_then_electrocutes_it` and
+  `the_grab_holds_then_electrocutes_a_player_and_the_spider`, their holds now read from the
+  settings): the current began 2.00 s after the grab took; the zombie died 10.00 s into it, the
+  player 10.00 s; the spider 22.00 s after the grab took; let go 2.2 s into the current, the zombie
+  lived. Play's wand, spider, shock and settings tests pass.
 
 ## D-96 — Engines on and off: E at the door gets you in, E inside starts and stops it, Q out leaves it running; it stalls lugged in third, pulling away too high, in a hard crash and on its side (2026-11-04)
 
@@ -6929,6 +6939,19 @@ each alone on a floor of its own (the sedan for the Jolt cars, the v4 jeep for t
   back made new, parked and off; D-95's eraser test leaves the sedan running before it is erased
   and it came back parked and off. Play's then: 307 passed, 82 ignored, none failed; with the lamp, the rumble, the blink and
   the cyber truck's neutral above: 307 passed, 82 ignored, none failed; the wiki's 6 passed.
+- **Off the motorbike either side; walked back in neutral** (2026-11-05). The owner: "how do i get off
+  a motorcycle now? Q works, but thats not obvious". Of the ways offered he chose "look either side
+  + E": a ride with no door (`ignition::doorless`, the motorbike) is got off with its engine off by
+  E looking more than `DOOR_FROM` to either side, on that side, and the footpeg on that side glows
+  while you look (the page's `PEG`); looking ahead E starts it. Then: "on a stopped bike, in
+  Neutral, you should be able to hold S to walk the bike backwards, still no rpm, but slowly back it
+  up": in neutral at a crawl, S is the rider's feet pushing on the ground, a push on the frame toward
+  its tail up to 0.8 m/s gained at 1.2 m/s² (`walk_bike_back`), and let go while it still rolls back
+  the feet stop it. Measured (play's `the_bike_is_got_off_either_side_and_walked_back`, the bike
+  alone on a flat floor, its engine off): 3 s of S in neutral walked it 2.10 m back, at most
+  0.80 m/s, its revs 0; 1 s after letting go, 0.00 m/s; off looking right 1.00 m to its right,
+  looking left 1.00 m to its left; looking ahead E kept the rider on. Play's engine, bike,
+  motorbike, driving, seat and arms tests pass.
 
 ## D-97 — Blood that lands: on the cars that hit zombies, red tyre tracks, pools under the dead, footprints out of them, splatter behind a head shot; past 20 m/s into a wall you come apart, with a party (2026-11-04)
 
@@ -8103,6 +8126,316 @@ it needs more design.
   where the sound was: a car driving off is followed only as its engine is heard again every half
   second, a shooter who moves on is not); spiders hearing.
 
+## D-106 — Your arms in view are your body's; the rifle fires and shows its laser only down the scope; the gravity wand's shots leave its tip (2026-11-05)
+
+The owner, the morning after D-104: "the hands in you pov should be the player model that everyone
+else sees, not a custom model"; "ok arms can be cover"; "you said the rifle laser comes from the
+hip, it should come from the gun"; "and the grav wand beams should come from the wand"; then "oh
+there should be no rifle firing from the hip, no point, so only a laser when scope active".
+
+- **Your arms are your body's.** D-104's arms in view ("sleeves in your colour, bare hands, low
+  poly") are gone: you see your own body's upper arms and forearms, the meshes, colours, glowing
+  hands and blood everyone else sees on you, and only the arms that hold something (an arm with
+  nothing to hold hangs at your side, out of view). They are posed on the page each frame by the
+  server's own two-bone reach from your body's shoulders, which stand where they do from your eye
+  (the welcome now carries the arms' bones and the standing chest), so they keep up with your view;
+  the server's pose of them comes a snapshot late. At a wheel your body's arms are drawn in your
+  view as the server poses them, on the wheel (not pictured).
+- **What you hold is where everyone sees it.** The holds (`arms.rs` `HOLDS`, the page's `HOLD3`,
+  held equal by a test) are now in the view frame, from the eye, as your own view held things, and
+  the server reaches for them from the eye as the view has it (leaning out included: the eye moved
+  and the view rolled; a fourth byte in each player's record says how far). The workings your view
+  showed (D-91's magazine changes, the pump at 10 o'clock, loading turned down, the bolt) are worked
+  out once, by the same sums on the page and on the server (`placeHeld`, `place`), so the gun, its
+  laser and the wand's tip in your hands are the ones the others see. The body's arms do not
+  stretch, so some holds moved to be within their reach: the shotgun nearer the middle, the pistol
+  held at the foot of its grip so the rounds up it still show past the body's big hand (D-91), the
+  rifle carried low across you (it fires only down the scope), the magazine changes and loading a
+  little nearer, the bolt brought over without D-70's push away.
+- **Nothing in your hands is cut by the view.** Your gun, your wand's body and your arms are drawn
+  as near things are (their depth from a near plane of 0.01 m, squeezed into the front of the
+  depth range), where the view's own begins at 0.25 m: before, what came nearer than that was cut
+  away. They are drawn over a wall they poke into; the sword's blade is not.
+- **The rifle fires only down the scope** (`guns.rs`): a click from the hip does nothing, on the
+  server where the click is decided and on the page (no kick, no flash, no dry click). Its laser is
+  sent and drawn only for a rifle down its scope, yours and everyone's, and leaves the muzzle of the
+  rifle drawn in that player's hands.
+- **The gravity wand's shots leave its tip** (`pulse.rs`, `eraser.rs`, `arms::from_the_tip`): the tap's
+  pulse and the eraser's ball are set off at the wand's tip as it is held, toward where the eye's
+  line meets (so they go where you look); should the line from the eye to the tip pass through
+  something (standing at a wall), they start short of it on the eye's side. The fizzle and the
+  eraser's rings (ready, and its ball let go) are at the tip too, another's where your page draws
+  their tip, and a tap leaves a small ring there as it goes. The grab's beam and the aim line already
+  started at the tip. The sword's throw is as it was.
+- **Arms can be cover.** The owner: "ok arms can be cover". D-104's arm zones stand: a round at an
+  arm held before the chest strikes the arm and injures.
+- **Measured.**
+  - Every hold within the arms' reach (`the_holds_are_within_reach`, now from the eye and through
+    each working, at pitches from -1.4 to 1.4): the hands on their places to the millimetre, the
+    furthest any is off through the workings 0.005 m (the rifle's bolt worked from the hip). Your
+    body's shoulders stand 0.047 m under your eye, 0.235 m to each side and 0.080 m behind it; its
+    arms reach 0.657 m from the shoulder to the hand's middle.
+  - On your own page (headless Chromium, two pages 3.5 m apart under the lamps,
+    `demo/scenarios/arms.js pov`): each hand's middle where it is wanted, 0.0000 m off, for the
+    pistol, the rifle, the shotgun, the gravity wand and the sword. On the second page, the grip of
+    the thing the first holds 0.0004 m from its drawn hand, each of them.
+  - A tap of the gravity wand, three times: set off 0.002 m from the tip the first page drew and
+    0.000 m from the tip the second drew it at (before: 0.206 m and 0.237 m, in front of the eye).
+    The pulse is first drawn 0.99 to 1.66 m along its way on either page: it flies at 40 m/s, and
+    the first snapshot it is in comes a tick or two after it leaves.
+  - The laser, down the scope at a wall from the second page: one line, from the muzzle of the
+    rifle drawn in the first player's hands to the dot. From the hip, none (the laser test's).
+  - The hit test again (`rounds_at_the_drawn_forearms_strike_the_arm`, the new holds): of 5,027
+    rounds at forearm faces the other player sees, 4,981 struck the arm (99.1%), 30 the chest, 15 a
+    leg, 1 nothing. In the browser, the second page firing at points on the first's drawn
+    forearms (the rifle down the scope, the pistol and the shotgun from the hip): of 21 rounds
+    fired (an eighth click each time dry) 21 struck the arm.
+  - What it costs (headless Chromium on the RTX 3090, master's build and page against this one's,
+    the first page looking at the second holding the same): draw calls the pistol 143 → 148, the
+    rifle 145 → 146 (no laser from the hip now), the shotgun 142 → 147, the sword 146 → 148, the
+    gravity wand 149 → 151 (each arm in view is two meshes and a hand's glow; D-104's were one mesh
+    for both). Posing your arms, timed over 3,000 (three timings): 1.5 to 5.1 µs a frame; D-104's
+    arms 7.0 to 12.0 µs in the same runs. The frame's own time (median of 4 s, one run each): before
+    5.7 to 6.7 ms, after 5.6 to 6.6 ms. Each player's record is 42 bytes (one more, the lean).
+- **Play's tests**: 343 passed, 109 ignored, none failed (1,136 s); the wiki's 7 passed, its check 0 problems. The
+  tests that fire the rifle now hold it down the scope.
+- **For the owner to judge by eye**: your body's arms and big hands in your view (they are the
+  model's: chunky, dark, their glow on the hand's far side); the rifle carried low across you from
+  the hip; the pistol held at the foot of its grip; things in your hands drawn over a wall they poke
+  into; the ring at the wand's tip as a tap leaves.
+- **Not yet**: the pulse is first seen a metre or more out (its flight before the first snapshot);
+  your arms in view follow your standing chest, not the walk's sway; your view's head does not show.
+
+**Addition, 2026-11-05 (later): the rounds on the gun show in your view, whatever your hands are
+doing.** The owner: "good progress, make sure ammo is visible on the gun scenarios, can make parts
+of the arm translucent if needed". The body's big arms (above) hid D-91's rounds: from the hip the
+pistol's hand covered half of them, the rifle's magazine was out of the view, the shotgun showed a
+sliver, and through the workings a forearm lay over them or they left the view.
+
+- **Holds that show them first.** The rifle is carried in the right hand alone from the hip, its
+  magazine to you (the left hand low, as the pistol's); D-106's low carry across you hid it. The
+  shotgun from the hip is held a little further right and turned (0.25 rad) so the rounds along
+  its tube face you. The
+  pistol's magazine change is held higher, in the view.
+- **The rifle's bolt is worked low in front of you, turned across the view** (`arms.rs`
+  `RIFLE_BOLT`, the page's the same), the left hand coming to its fore-end, so the bolt and the
+  magazine both show; D-106 worked it where it was held, its magazine out of the view.
+- **The eye leaves the sights to change a magazine or push shells in, with any gun**, and leaves
+  the rifle's scope all the way to work the bolt (before, part way, which kept the scope's narrow
+  view and left the gun's rounds below it); the view widens, the gun is worked where you see it
+  and goes back up after. The shotgun's pump is still worked at the shoulder.
+- **A slot in the back of the shotgun's receiver** over the chambered shell's head, so down the
+  sights you see it, as the pistol's are seen up its back.
+- **Your arms are see-through where they lie over the rounds**: in a rectangle round the rounds on
+  your screen, with a soft edge, your arms are drawn at 30% of themselves, in your view only (the
+  others see your arms whole). The arms are drawn blended now, in the same draws as before.
+- **`demo/scenarios/guns.js` runs again**: D-103's use of the page's `__play.guns` had broken it;
+  it reads the page's `__play.gunState` now, fires the rifle down its scope (D-106) and can look
+  another way (`YAW`).
+- **Measured** (`demo/scenarios/arms.js seen`, headless Chromium on the RTX 3090 under the lamps,
+  master's build and page against this one's): the gun in your hands drawn alone into a 640 by 360
+  picture, its rounds flat red, the rest of it black, your arms as drawn; the red pixels counted,
+  then again with your arms hidden. For each gun from the hip, down the sights, and through each
+  working held at five or six points along it, from the hip and with the sights held, the least
+  share of the rounds you see (not in view: none of them in the picture at any point):
+
+  | | before | after |
+  |---|---|---|
+  | pistol from the hip | 54.4% | 100.0% |
+  | pistol down the sights | 46.0% | 95.2% |
+  | pistol magazine change | 22.0% (out of view mid-change) | 94.6% |
+  | the same, sights held | 98.8% at its ends, out of view mid-change | 94.6% |
+  | rifle from the hip | not in view | 100.0% |
+  | rifle magazine change | 15.9% | 92.3% |
+  | the same, scope held | 44.7% | 92.3% |
+  | rifle bolt | not in view | 89.4% |
+  | the same, scope held | not in view | 89.4% |
+  | shotgun from the hip | 65.6% (32 pixels of them) | 97.5% (396) |
+  | shotgun down the sights | not in view | 100.0% (440) |
+  | shotgun pump | 47.7% | 100.0% |
+  | the same, at the sights | 44.8% | 100.0% |
+  | shotgun loading | 13.9% | 90.3% |
+  | the same, sights held | 0.0% | 90.3% |
+
+  With `FLOOR=0.75` the scenario fails (exit 1) when any of these is under 75% or its rounds are
+  never in view; this run passed. In `guns.js rounds` each gun read 7, then 3 after four shots,
+  then 0 after seven, an eighth click was dry, and R brought each back to 7 (the rifle fired down
+  its scope).
+  - What it costs (`arms.js cost`, as D-106 measured it, master's against this): draw calls the
+    same for the pistol (148), the shotgun (147), the sword (148) and the gravity wand (151), the
+    rifle 146 → 148 (its magazine and rounds in view now); posing your arms with the see-through
+    rectangle 3.2 to 6.0 µs a frame (1.3 to 3.3 µs before, three timings of 3,000 each); the
+    frame's own time (median of 4 s, one run each) 3.8 to 4.0 ms before, 3.8 to 4.1 ms after.
+- **Play's tests**, with master (D-107) merged: 345 passed, 114 ignored, none failed (638 s); the
+  wiki's 7 passed, its check 0 problems.
+- **For the owner to judge by eye**: the see-through patch of your arm over the rounds (30%, its
+  soft edge); the rifle carried in one hand from the hip and its bolt worked across the view; the
+  view widening for every magazine change and shell loading, down the sights or not; the slot in
+  the back of the shotgun showing the chambered shell's head.
+
+**Addition, 2026-11-05 (evening): the guns point where you look from the hip, the shotgun throws
+you back, the pistol held up its grip.** The owner, playing the first addition: "one thing that
+needs improving on the guns, is the line of sight on the shotgun w/o right click, it isn't pointing
+at the actual target, it needs to be shifted more to the right i guess"; "shotgun needs more kick
+back too, like it actually pushed you backwards when you use it"; and "hands on the pistol need to
+be a little higher onthe handle".
+
+- **From the hip each gun's barrel points at the point the eye's line meets 10 m out**
+  (`arms::AIM_AT`); the shot goes along the eye's line. The first addition had turned the shotgun
+  0.25 rad to show its tube's shells, which pointed its barrel 14.7° left of where it fired; the
+  pistol and the rifle were turned 0.06 rad, 2.6° and 3.0° off. Ten metres because a gun held
+  0.2 m off the eye is then off the eye's line by the same small angle at 5 m as at any distance
+  past it (about 1.5° and 1.3°), and spot on in between. The shotgun and the rifle are rolled
+  about their barrels instead (0.35 rad and 0.2 rad), so their rounds still face you. Everyone
+  draws the gun in your hands from the same table, so they see it point the same way.
+- **The shotgun throws you back.** A shell gives you 6.5 m/s away from where it went
+  (`guns::SHOTGUN_SHOVE`; before, what its pellets carry over your mass, 3 m/s), on foot only:
+  seated at a wheel or riding shotgun it does not move you. On the ground the friction (D-26)
+  takes it; in the air nothing does, and fired at your feet it lifts you. The pistol's and the
+  rifle's are as they were.
+- **And kicks harder in your hands and view**: the view jumps 0.26 rad (0.16 before), less of it
+  staying (0.25 of it, 0.35 before) and springing back a little slower; the gun is thrown back
+  0.17 m and up 0.03 m and tipped up 0.7 rad (0.12 m, 0.02 m, 0.5 rad), settling over 0.25 s
+  (0.14 s). The others see it too: for 0.25 s after a shell the hands' act in your record says
+  so (`arms::KICK`), and the gun and the arms holding it are thrown the same way.
+- **The pistol is held up its grip**: the right hand's middle 0.056 m higher up the grip's
+  rake, from its foot to a firing hold (in the pistol's frame from (0, -0.13, 0.026) to (0,
+  -0.075, 0.0125)), the left hand under it as much higher (from (-0.03, -0.135, 0.018) to
+  (-0.03, -0.085, 0.006)); the see-through patch of the hand keeps the rounds up the grip in view.
+- **Measured.**
+  - The barrel's line from the muzzle against the line from the muzzle to a point on the eye's
+    line (`demo/scenarios/arms.js barrel`, headless Chromium, master's page against this one's),
+    from the hip, the look on a lamp post 16.07 m down the street; your own view and the gun as
+    the second page draws it in your hands read the same:
+
+    | | at 10 m, before | after | at the post, before | after |
+    |---|---|---|---|---|
+    | pistol | 2.64° | 0.00° | 2.91° | 0.53° |
+    | rifle | 2.96° | 0.00° | 3.10° | 0.54° |
+    | shotgun | 14.73° | 0.00° | 14.56° | 0.50° |
+
+    At 5 m after: 1.53°, 1.68°, 1.53°; at 20 m 0.70°, 0.70°, 0.66°. With `BARREL_MOST=0.3` the
+    scenario fails when a gun is off more than that at 10 m or 1° more at the post (the second
+    page 0.7° more again, the record's pitch a byte); this run passed.
+    `the_hip_barrels_point_where_the_eye_looks` holds the table to it: under 0.05° at 10 m, under
+    2° from 5 m to 1,000 m.
+  - One shell from a standstill on a flat street (`the_shotgun_shoves_you_back`): from the hip
+    0.71 m back, stopped after 0.30 s, still 0.71 m at 1 s, 1.3° off straight back; down the
+    sights the same 0.71 m, 0.0° off. Level at the top of a jump it carried you 2.70 m back by
+    2 s; fired straight down there it took you 0.83 m higher. The test holds it between 0.5 and
+    1.2 m, within 5° of straight back, the hip and the sights within 10% of each other, the air
+    1.5 times the ground at least and the lift over 0.5 m. In the browser one shell from the hip
+    moved the first page 0.71 m back, and the second page drew the shotgun in its hands thrown
+    0.133 m at most.
+  - The rounds you see (`arms.js seen`, `FLOOR=0.75`): every situation over the floor, least
+    89.4% (the rifle's bolt, as before); from the hip the pistol 100% (129 pixels), the rifle
+    100% (555, 489 before), the shotgun 100% (439, 97.5% of 396 before); the pistol down the
+    sights 95.2%, its magazine change 94.1%.
+- **Play's tests**, with master (the pump's click, D-91's addition) merged: 347 passed, 114
+  ignored, none failed (1,433 s); the wiki's 7 passed, its check 0 problems.
+- **For the owner to judge by eye**: the shotgun's slide back (0.7 m) and the lift from a shell
+  at your feet in the air; its bigger kick in your view and hands; the pistol's hands up its
+  grip; the shotgun and the rifle rolled at the hip.
+
+## D-107 — The zombies that climb out of the manholes hear too; two spiders hunt the town, and two already coming from two sides do not flank (2026-11-05)
+
+The owner agreed this round from D-105's findings (passed on by the coordinator, his own words not
+with it): the zombies that climb out of the manholes, which hunt from 300 m and so had nobody out of
+their reach to hear with, should hear shots, engines, crashes and gore through D-105's hearing with
+its world settings' ranges; and the town's spiders setting goes from one to two.
+
+- **Risers hear** (`play::hear`, `Zombie::reach`). Every zombie now listens with nobody within its
+  aggro (80 m, D-24), a riser too. A riser with a player within 80 m hunts them as before and hears
+  nothing, as a town zombie does: it senses them, and a sound is no news. Beyond 80 m its 300 m hunt
+  gives way to a sound it hears: it goes to the sound (a dumb one straight, a smart one by a route,
+  as D-105's), and from there hunts the nearest within 300 m again. Its hunt from afar is what
+  brings the horde back to you after deaths; a sound it hears out there is newer news, and it goes
+  to that first. Two things changed for every zombie that hears, found in these scenes: it is at a
+  sound's place within 4 m (2.5 before: an engine is heard at a car's middle, which a zombie at its
+  side cannot come within 2.5 m of), and having been there, it does not go back to a sound there for
+  30 s (smart risers at a car left running heard it again every half second, walked back into its
+  side and died of the stuck rule: 5 of 6 when first measured, 1 of 6 with both). Letting a sound's
+  progress clock run while a zombie is down was tried and dropped: smart risers that fell on the way
+  gave up and went back to hunting from afar (2 of 11 came to the shot, against 3 with the clock
+  standing).
+- **Measured: risers and a sound away from the player** (play's `tests/risers.rs`,
+  `risers2_hear`: the towns of seeds 1987, 7 and 2026, their horde taken away, the player at the
+  start; one risen zombie at a time, smart and dumb in turn, every 60 degrees round a place on open
+  ground 150 m from the player, 60 and 110 m from a rifle shot or a crash there, 25 m from a sedan
+  left running there; each between 90 and 280 m from the player, so beyond its aggro of them and
+  within its hunt; the sound at 3 s, 90 s. The shot is the rifle's own "shot" event at the place,
+  the crash the crunch a sedan into a wall at 40 km/h sent in D-105 (1.79 m), the engine a sedan
+  started and left with its driver gone back. Before is the riser as D-105 had it, deaf):
+
+  | sound | risers | heard it, before / after | came within 10 m of it, before / after (s, mean) | came within 80 m of the player, before / after | died stuck, before / after |
+  |---|---|---|---|---|---|
+  | a rifle shot | 12 dumb | 0 / 12 | 0 / 6 (52.6) | 2 / 0 | 2 / 2 |
+  | | 11 smart | 0 / 11 | 0 / 3 (65.7) | 2 / 1 | 0 / 1 |
+  | a crash | 12 dumb | 0 / 8 | 0 / 6 (52.6) | 2 / 0 | 2 / 2 |
+  | | 11 smart | 0 / 8 | 0 / 3 (65.7) | 2 / 1 | 0 / 0 |
+  | a car left running | 6 dumb | 0 / 6 | 3 (15.5) / 6 (13.9) | 2 / 0 | 0 / 2 |
+  | | 6 smart | 0 / 6 | 1 (37.9) / 5 (18.4) | 3 / 0 | 2 / 1 |
+
+  Before, three dumb ones and a smart one came within 10 m of the car without hearing it. Of the
+  ten 110 m from the shot, two came, at 84.9 and 85.9 s, as the time ran out; of the six smart ones
+  60 m off, all heard it and two came (not traced). The crash was heard by 3 of the ten 110 m off:
+  through walls its 150 m is 90.
+- **Two spiders.** The `spiders` world setting's default is 2 (it applies at a restart: the next
+  deploy). Nothing overrides it where the game runs: `PLAY_SPIDERS` is set nowhere (not in
+  `scripts/deploy.sh` or the release unit's start, not in the user manager's environment, not in
+  either running release's environment), there is no saved `settings.json` in the state folder, and
+  no `GORYMATTER_SETTINGS`. Made as the game makes them, they stand in the two alleys, one each and
+  in the dark (lit 0.000 and 0.000 in seed 1987, 0.004 and 0.035 in seed 7), 184.1 m apart in seed
+  1987 and 83.5 m in seed 7; in seeds 2026, 11, 42 and 99, 180.3, 203.4, 193.3 and 208.7 m apart.
+  A spider hunts a player within 50 m (D-38), so the two hunt one player together only within
+  50 m of both: in seed 7 there are such places, and in the five others, the game's 1987 among
+  them, none.
+- **Spiders already on two sides do not flank.** D-100's flank sends two after one player to points
+  69 degrees either side of the way the pair comes, which assumes they come from one side. From two
+  alleys either side of a player it turned them toward each other: in seed 7, standing at five
+  places within 45 m of both alleys, they came within 6 m of the player 131, 102, 95, 76 and 66
+  degrees apart (94 on average) flanking, against 179, 170, 163, 119 and 68 (140) not; walking from
+  one alley to the other, both held where their routes ended, 11 and 21 m off, and never bit in
+  120 s (not flanking, bitten at 24.0 s, 123 degrees apart). So two that already come from sides a
+  right angle apart or more, and are not flanking yet, are left to come as they are: now 179, 170,
+  163, 119 and 68 (140) at those places, and the walk bitten at 24.0 s, 123 degrees apart. D-100's
+  own measure (two side by side 30 m out, from four ways) still flanks: 124.7, 126.7, 116.9 and
+  123.3 degrees apart (D-100: 116.9 to 126.7). Walking from one alley to the other in seeds 1987
+  (194 m) and 2026 (177 m), the first spider gave up before the second began: never both at once.
+- **Measured: the cost** (`risers2_cost`: seed 1987, the player firing the rifle into the sky every
+  15 s, 120 s, one run at a time; the machine's load average 4 to 7 on 12 cores, at `nice -n 19` on
+  ten of them; the step's wall time, the spiders' part on its thread's CPU):
+
+  | | step ms, mean / 99th centile / most | spiders µs a tick, mean / most | risers' hearings | risers at the end |
+  |---|---|---|---|---|
+  | horde 6, risers deaf (before) | 3.29 / 4.60 / 8.9 | 36 / 1,021 | 0 | 0 |
+  | horde 6, risers hearing | 3.24 / 4.37 / 9.2 | 31 / 1,016 | 0 | 0 |
+  | horde 24, risers deaf (before) | 3.65 / 5.03 / 8.6 | 33 / 1,015 | 0 | 17 |
+  | horde 24, risers hearing | 3.96 / 5.58 / 8.8 | 36 / 1,021 | 3 | 17 |
+  | horde 6, one spider, the player at the start | 3.34 / 4.55 / 9.1 | 35 / 1,016 | | |
+  | horde 6, two spiders, the player at the start | 3.27 / 4.37 / 9.0 | 54 / 1,107 | | |
+  | horde 6, one spider, the player 30 m off the first alley | 3.22 / 4.34 / 9.9 | 37 / 4,991 | | |
+  | horde 6, two spiders, the player 30 m off the first alley | 3.28 / 4.33 / 9.7 | 61 / 4,999 | | |
+
+  The step holds 60 Hz (16.7 ms) at its most in every run. The second spider costs about 20 µs of
+  CPU a tick idle in its alley and 24 µs with the other hunting; the steps' wall time moved less
+  than the machine's noise (the same rows before merging D-106: 3.18 and 3.27 ms at the start,
+  3.19 and 3.36 by the alley; horde 24 deaf and hearing 3.63 and 3.62). With a horde of six none
+  died in 120 s, so none rose.
+
+- **Tests** in play's `tests/risers.rs` that assert: the two spiders start in dark alleys of their
+  own at least 60 m apart (seeds 1987 and 7); a riser 60 m from a rifle shot and beyond its aggro of
+  the player goes to the shot (there at 42.6 s), and deaf does not. The measures, ignored:
+  `risers2_hear`, `risers2_two_spiders`, `risers2_spider_starts`, `risers2_cost`,
+  `risers2_trace_walk`. Play's 345 passed, 114 ignored, none failed (677 s); the wiki's 7 passed,
+  its check 0 problems.
+- **For the owner to judge**: risers leaving their hunt from afar for a shot or a car left running
+  (a lure that now works on the whole late horde); whether two spiders at opposite ends of the town
+  feel like two, as they seldom hunt you together; whether the spiders' reach should grow so they do.
+- **Not yet**: spiders hearing; risers that remember where you were when they turned to a sound.
+- **The owner's answer** (2026-11-05): "spiders should hunt alone, each end of town". The two alleys
+  stay apart and a spider's reach stays 50 m; neither calls the other.
+
 ## D-108 — A step-up skill from a capture of a person stepping up: four overnight runs, prepared, not run (2026-11-05)
 
 The owner, on the smart zombies (D-89): "some zombies that are dumb and trip over obvious stuff is
@@ -8173,3 +8506,861 @@ is the round made ready and its start proved; **nothing was trained**. It starts
 - **For the owner, in the morning**: `summary.txt`'s first line, then `measure.sh`. If a run gets
   up, the next step is the brain's hand-over and the town's measure, and then his eye: the clip is
   an acrobat's brisk step, and the policy tracks its arms too.
+
+## D-109 — Four new vehicles: a station wagon and a short old hatchback among the town's sedans, a light but solid mini, and a tuk tuk on three wheels (2026-11-05)
+
+The owner: "let's add some new cars in the meantime: ... variations on the sedan: station wagon,
+shorter old honda hatchback) mini cooper (light but solid)"; and then "oh! and a tuk tuk: half
+motor cycle, half taxi, loud and bumpy". The makes are the owner's shorthand for the feel: in the
+game and its files they are `wagon`, `hatch`, `mini` and `tuktuk`, with no badges.
+
+- **The station wagon** (`vehicles/wagon.toml`): the sedan from its nose to its doors, the same
+  floor, frame, engine and gears, with a long roof to the back and a tailgate in place of the boot
+  lid, hung at the roof's back edge and latched at its foot as a door is, its glass on it; the side
+  glass runs back to it and a load floor lies behind the seats. 1,265 kg against the sedan's
+  1,227, its pieces behind the seats 127 kg to the sedan's 101. Its 36 pieces are as many as the
+  sedan's.
+- **The hatchback** (`hatch`): a short boxy early-80s three-door, 3.84 m to the sedan's 4.48, on
+  0.28 m wheels and a 2.3 m wheelbase, 886 kg; a little four across the front driving the front
+  wheels (the sedan drives its rear), 90 N·m with its best near its 6,800 rpm red line, five
+  short gears; long doors, a raked windscreen, the hatch hung at the roof with its glass leaning
+  in, black bumpers, mustard paint in the lot. Also 36 pieces.
+- **The mini** (`mini`): 1,178 kg, 3.75 m on a 2.45 m wheelbase with its wheels at the corners,
+  front drive, 175 N·m and six gears, 40 degrees of lock (the sedan's 34), stiffer springs and
+  bars, a little more grip; green with a pale roof standing proud of black pillars. Solid: its
+  welds, hinges, latches and frame ends hold about 1.8 times the sedan's, its crush mounts push
+  back about 1.5 times as hard over shorter travel, and its lamps sit in the bonnet's corners
+  behind the bumper and the grille, so a crash pushing the grille back takes them back with the
+  bonnet's front edge instead of into the wall. A heavier car still shoves it about: nothing
+  holds it but its weight.
+- **The tuk tuk** (`tuktuk`): a three-wheeler, one wheel at the front under handlebars, two at the
+  back driven by a little single under the passengers' bench: 366 kg, 15 N·m to 7,500 rpm, four
+  gears; a front apron with one lamp, a windscreen, a canopy on four posts, the driver in the
+  middle up front, a bench behind for two, open at the sides. Stiff short springs on 0.24 m
+  wheels, little damping and no anti-roll bar. Its handlebars are a panel the page turns as the
+  driver steers, as the bike's, and the driver's hands hold their grips and turn with them. Its
+  engine is heard as a two-stroke single, firing once a turn, square and lumpy with a rattle each
+  firing and loud for its size, and its body shakes as the dually's and the bike's do while it
+  runs (D-96).
+- **Three wheels in the files.** `front_wheels = 1` in `[wheels]` makes a three-wheeler: Jolt's
+  wheel 0 at the front in the middle, steered; the rear pair wheels 1 and 2, driven through one
+  differential, any anti-roll bar across them. Not with `dual`, not a bike's. Every four- and
+  six-wheeled file builds as before: gmat's `the_files_drive_as_they_did` and
+  `the_files_drive_as_they_did_on_six_wheels_code` hold every file's numbers to the digit. Their
+  sedan and police car lines no longer held on 88fb6c9 (those files have changed since, D-101's
+  glass); measured again there, before this change, they are those numbers now, and after it the
+  same to the last digit. The game lowers every car's centre of mass 0.2 m as it always has
+  (`tune`), the tuk tuk's too, and it still tips.
+- **Riding.** Each has its eyes, its seat (the heads clear the roofs: the hatch's driver by 0.032
+  m, the mini's 0.032, the tuk tuk's 0.033 and its passengers'), its wheel or bars with the hands on
+  them, its own dash and dials (the hatch's and the mini's rev counters to their red lines; the
+  tuk tuk's dials ride its bars), its door handle for E, its headlamps and spots and tail lamps,
+  its rumble and its engine. The wagon, the hatch and the mini are closed cars (D-86, D-101: their
+  side windows glass); the tuk tuk is open, so its riders can be bitten and shot. A car's
+  passenger seats are now `seat_r` and then `seat_r2` and on: the tuk tuk's bench takes two,
+  "each in a seat of their own", and E beside one seats you in that one; a third finds none; each
+  gets out on their own side. The tuk tuk has no doors: with its engine off, E looking more than
+  `DOOR_FROM` to either side gets its driver off on that side, as the motorbike's rider (the D-96
+  addition's rule, `ignition::doorless`), the glow at its cab's open side by the seat; looking
+  right, off 1.00 m to its right, looking left 1.00 m to its left, and looking ahead E starts it.
+- **In the car lot** (D-41): four bays along the south row past the jeeps, facing north, with
+  their lines and painted squares; E at a square brings a fresh one. No wheel stops: a solid added
+  to a finished place moves every body made after it. For the same reason their four cars are made
+  at the first step, after the alleys' walls (D-100) and the muscle car's and the track car's
+  (D-110), after everything the town and a test's scene make: made with the lot's others, before
+  the barrels and the zombies, they moved every body after them along, and play's
+  `zombies_keep_out_of_the_hospital` failed (the zombie set down in the lobby never walked out);
+  made at the end of the town's making, after D-110's merge
+  `a_zombie_walled_off_or_short_of_legs_dies` failed (the zombie behind a wall never died); made
+  at the first step, both pass. The crash yard's wall stands past them.
+- **In the town**, so the streets are not all one model: about one in three of the abandoned
+  cars, picked by a hash of where each stands and never by the town's random numbers, is a wagon or
+  a hatch in turn. In seed 1987, of 20, 12 sedans, 4 wagons and 4 hatches. The first and the last
+  stay sedans (the tests that take the town's first sedan take the car they always did). Parked,
+  each is off and holds its hand brake (D-53, D-96) and none moved in its first 2 s. The town is
+  placed as it was: the town's print and its numbers' end are as before
+  (`the_town_is_as_it_was`), and no car starts inside another.
+- **Measured** (play's `tests/smallcars.rs`, as the game drives them on the 3 km floor: full gas,
+  a paddle up at 90% of the red line; S held from 50 km/h; into a wall square on with
+  `into_a_wall`):
+
+  | | sedan | wagon | hatch | mini | tuk tuk | motorbike |
+  |---|---|---|---|---|---|---|
+  | mass, kg | 1,227 | 1,265 | 886 | 1,178 | 366 | 246 |
+  | 0 to 60 km/h, s | 5.22 | 5.05 | 5.10 | 4.25 | 10.57 | 3.08 |
+  | 0 to 100 km/h, s | 9.77 | 9.73 | 12.73 | 8.00 | never | 5.92 |
+  | top speed, km/h | 152.7 | 150.1 | 124.3 | 163.1 | 80.5 | 194.2 |
+  | from 50 km/h to a stop, m | 11.51 | 11.92 | 11.34 | 12.09 | 12.43 | 11.28 |
+  | wall at 30 km/h: off | both headlamps | both headlamps | both headlamps | nothing | its apron and lamp | |
+  | wall at 50 km/h: off | both headlamps | both headlamps | both headlamps | nothing | its apron and lamp | |
+  | wall at 30 / 50 km/h, g | 13.2 / 26.5 | 13.3 / 26.3 | 11.1 / 22.9 | 15.5 / 27.3 | 17.4 / 28.6 | |
+  | nose crushed at 50 km/h (bumper), m | 0.47 | 0.47 | 0.42 | 0.33 | | |
+
+  (Measured after D-110's merge, the small cars made at the first step; before it, with them made
+  at the end of the town's making, every number the same but the mini's 0 to 60, 0 to 100, top and
+  stop: 4.17 s, 7.72 s, 163.0 km/h and 12.06 m, and the slalom's best speeds and times the same.)
+  The wagon is quicker off the line than the sedan for its weight over
+  its driven rear wheels.
+  The hatch reaches 100 km/h 3 s after the sedan and tops out 28 km/h under it.
+- **The slalom** (eight cones 15 m apart, a driver's hands the same for every car steering at a
+  line weaving 2 m out past each, the speed held; it clears if its middle passes every cone on
+  its side by half its width and 10 cm): the sedan clears it at 52.5 km/h at the most (7.58 s
+  from the first cone to the last), the wagon 52.5 (7.60 s), the hatch 55 (7.38 s), the mini 57.5
+  (6.95 s). At 60 km/h the mini passed its nearest cone with 9 cm of the 10 asked to spare; the
+  sedan ran 45 cm over its.
+- **The tuk tuk's turns and the kerb.** Following a 15 m circle ever faster, an inside wheel came
+  up at 36.9 km/h, at 0.74 g; the sedan lifted none. Thrown to full lock from a speed and
+  held there, it rolled 33.6 degrees at 20 km/h, 44.3 at 30 and went over at 40; the sedan never
+  rolled past 0.04 degrees to 60. Over a kerb 12 cm high met square at 20 km/h, its body went 0.306
+  m up and down and pitched 17.3 degrees in the 2 s after; the sedan's 0.260 m and 11.0 degrees
+  (the most g the sedan's took, 2.86, is more than the tuk tuk's 2.59).
+- **Cost.** The server's step with each driven on the floor, full gas and the wheel swinging, 10
+  s (the town about it; `LAB_JOBS=single`; the machine's load average 9 to 11): a median step of
+  5.49 and 5.60 ms with the sedan (two runs), 5.76 the wagon, 6.08 the hatch, 5.47 the mini, 5.42
+  the tuk tuk, within the noise of each other. On the page (headless, the GPU) a frame with one of
+  the four in view from 5.8 to 6.5 m, before, behind and beside, drew 170 to 200 calls and 365,732
+  to 373,406 triangles, the sedan's 178 to 194 and 365,748 to 373,414: their boxes are drawn with
+  the rest of the town's.
+- **Tests** that assert, in play's `tests/smallcars.rs`: the hatch is slower than the sedan to 100
+  km/h and at the top; the wagon is heavier behind and drives as a sedan; the mini clears the
+  slalom faster than the sedan; nothing more comes off the mini than off the sedan at 30 and 50
+  km/h; the tuk tuk's mass, its 0 to 60 and its top, a wheel lifting in a steady turn, going over
+  thrown into one where the sedan does not, bouncing more over a kerb; two ride on its bench, the
+  driver's hands on the bars; off it either side; the town parks wagons and hatches among its
+  sedans, off and braked. gmat's `a_three_wheeler_stands_on_three_and_steers_its_front_one`. The lists of closed cars,
+  eyes, roofs, wheels and the lot's models take the new ones. The measures, ignored:
+  `small_car_numbers`, `slalom_numbers`, `turn_and_kerb_numbers`, `sharp_numbers`,
+  `small_car_cost`. `PLAY_SHEET_DEMO_MODEL` picks the lot's car the sheet demo sends into its wall.
+- **For the owner to judge by driving**: the hatch's little engine (weak enough? the revs feel);
+  the mini's steering (quick and darty, or twitchy) and whether it feels solid in a crash; the
+  wagon against the sedan; the tuk tuk's sound, its bounce over kerbs and how readily it goes up on
+  two wheels (it lifts a wheel at about 37 km/h round a tight bend); riding on its bench with a
+  friend; whether one in three of the town's cars as a wagon or a hatch is the right mix.
+- **Not yet**: the town's police car and the shop's terminal do not build the new ones; the tuk
+  tuk's rider sits in it as a car's driver does (not astride, as the bike's); the hatch's and the
+  wagon's tailgates do not open by hand.
+
+## D-110 — Two new cars: a muscle coupe that breaks its tyres loose under power, and a light track car of tubes hidden in a lock-up garage (2026-11-05)
+
+The owner: "let's add some new cars in the meantime", among them "dodge challenger (over
+powered, hard to control)" and "ariel atom (light fragile, but fast and excellent control, hiding
+in a garage somewhere in town)". The makes are his shorthand for the feel: in the files and the
+game they are `muscle` (the muscle car) and `trackcar` (the track car), with no badge or name on
+either.
+
+- **The muscle car** (`vehicles/muscle.toml`) is built as the sedan is (D-25), longer, wider and
+  lower: 1,760 kg, a floor pan carrying the cabin, two long heavy doors (1.35 m, 34 kg each), the
+  windscreen laid back 57 degrees, a scoop on the bonnet, a band of tail lamps across the tail, its
+  nose and tail on frame ends that bend, crush mounts, a bonnet and boot lid that fold, glass all
+  round (D-101), orange. A V8 of 420 N·m (756 in the game) red-lined at 6,000 rpm, most of its pull
+  low and broad, four gears and rear drive, more of its weight on the front wheels than the rear,
+  period tyres (grip across 0.95). Its clutch is 40: at Jolt's 10 it slipped about 700 rpm under that torque and sat on
+  its limiter in third, at 142 km/h (D-53's lesson). It stands in the car lot's north row beside the cyber truck,
+  made at the first step after everything else (as the alleys' walls are, D-100), so every body made
+  before it is made as it was; its bay has no wheel stop, since "a solid made in the middle of the
+  town moves every body made after it along". E at its bay's spot brings a fresh one (D-41).
+- **Tyres that share their grip.** Jolt gives a tyre its whole grip along and its whole grip across
+  whatever the other does, so no car in the game could break loose under power: "a wheel spinning
+  under too much torque still holds its line". The vendored oxijolt now binds Jolt's tyre callback
+  (`share_tire_grip`, a friction circle): each slip is taken as a share of where its curve peaks,
+  the two together as one slip, and the grip at that slip is split between along and across as they
+  are. Below the peak it is exactly Jolt's; past it, a spinning tyre holds little sideways. A file
+  asks for it with `[wheels] shared_grip`; only the muscle car does, and every other car is as it
+  was. The game's rear grip (D-26) now multiplies a file's own `rear_grip` instead of replacing it
+  (every file's is 1, so nothing else changed).
+- **The track car** (`vehicles/trackcar.toml`): 597 kg, open, no doors, no roof, a floor pan with
+  its tube frame drawn on the pieces it belongs to (`play::fastcars::dress`), a front box of tubes
+  with its suspension's mass, the engine behind the seats, a roll hoop, side rails, cycle wings, a
+  rear wing and a glass wind deflector; green. A four of 210 N·m (378 in the game) red-lined at
+  8,600 rpm with a light flywheel, six gears, rear drive, stiff short springs, most of its weight
+  on the rear wheels, a low centre of mass and a wide steering lock (36 degrees). Its tyres are
+  sticky: `grip` 1.8 across and a new `grip_along` 2.2 along (shares of Jolt's curves). With Jolt's
+  tyre along (and a shorter first gear) it spun its way to 100 km/h in 5.63 s; whatever the gears, a
+  rear-drive car's start is held by its tyres. It is open:
+  "every jeep, the beam jeeps among them, the motorbike and the track car" can be bitten (D-86), and
+  its driver's legs are not behind a dash. Fragile: its nose is a crush mount ahead of the frame,
+  its lamps, wings, rails, hoop and wing are held lightly.
+- **Measured** (play's `tests/fastcars.rs`, each car alone on D-60's pad, driven through player 0's
+  keys as the page sends them, the paddle up at 90% of the redline off the gas; the cyber truck's
+  0 to 100 the same way):
+
+  | | mass | 0-60 mph / 0-100 km/h | top | stopped from 50 km/h | skid pad, 40 m to the middle | launches, full throttle / half: swung past 15° of 8 |
+  |---|---|---|---|---|---|---|
+  | sedan | 1,227 kg | 9.25 / 9.77 s | 145.8 km/h | 12.0 m | 1.040 g at 74.2 km/h | 0 / 0 |
+  | police car | 1,233 kg | 7.47 / 7.77 s | 187.8 km/h | 11.4 m | 1.114 g at 76.6 km/h | 0 / 0 |
+  | muscle car | 1,760 kg | 8.78 / 9.08 s | 190.6 km/h | 12.3 m | 0.821 g at 61.2 km/h | 8 / 2 |
+  | track car | 597 kg | 3.10 / 3.23 s | 258.7 km/h | 8.4 m | 1.359 g at 84.6 km/h | 2 / 0 |
+  | cyber truck (D-74) | 3,100 kg | 3.22 / 3.35 s | 184.7 km/h | | | |
+
+  A launch is 4 s from a standstill with the wheel held at a twentieth, a tenth, three twentieths
+  and a fifth of its lock either way. The muscle car at full throttle spun every
+  time (its slip 68.3 to 72.8 degrees, rolling backwards at 4 s), whichever way and however little;
+  at half throttle it ran straight with a twentieth or a tenth (0.7 to 1.9 degrees), swung 8.5 and
+  9.2 with three twentieths and 23.0 and 24.9 with a fifth. The sedan and the police car slipped 3.1
+  degrees at the most in any. A driver who turns the wheel against the slide (a tenth of the lock a
+  degree of slip, the gas held) catches the muscle car at full throttle: its slip at most 9.8
+  degrees, 2.3 or less at 4 s, 54 to 56 km/h. The track car at half throttle slipped 2.5 degrees at
+  most; at full throttle a fifth of its lock either way swung it 41.3 and 60.9 degrees, and less ran
+  straight (2.2 at most), reaching 109 to 119 km/h in the 4 s (the sedan 44 to 47).
+- **Into a wall** (play's `into_a_wall`, square on and half on, the wall's edge across the car's
+  middle). The muscle car at 30 km/h: 11.0 g, its lamps off, the bumper crushed 0.43 m, the engine
+  0.23 m, the bonnet folded (its halves turned 38 and 77 degrees); at 50: 26.0 g, the bumper 0.48 m,
+  the engine 0.36 m, the bonnet's latch pin and both doors' latches let go, and its frame's front end
+  left bent 0.9 degrees at 30. Half on at 50 its grille and a lamp came off and the left door swung
+  12 degrees. The track car at 30 km/h: 15.6 g, both lamps off, its nose crushed
+  0.42 m; at 50: 27.1 g, the lamps off, the nose 0.43 m; half on at 30 and 50 one lamp. Its front
+  frame swung up 18.9 degrees at 30 and sprang back (below, not yet).
+- **The garage** ("hiding in a garage somewhere in town"). A brick lock-up, 4.0 by 6.6 m inside,
+  2.7 m high, made at the first step from the game's own static bodies and drawn as a thing (the
+  town's parts and its random numbers are as they were), where the ground is open and level beside a
+  street, its door facing the street, with nothing standing in it or on its way out to the road
+  (the town, the things that move, the vehicles; a zombie does not count), off the car lot's,
+  hospital's and auto shop's ground, 40 m from where players start and 30 m from an alley's middle:
+  the one farthest from where players start. In the town's seed it is on the north edge of the
+  north-east block, its door at (59.0, 110.5) facing north onto the street along the town's top
+  edge, a block east of the street you start in and 18 m east of its corner with the east main
+  street, on the lot where the spell circle burns. Its door is a steel panel hung by its top edge
+  that swings out and up: "E within 1.8 m of the doorway's middle opens or shuts it", a motor of
+  1,500 N·m turning it at 1.2 rad/s to 85 degrees or back to its stop; a car inside pushes it open
+  too, and rammed past 60 kN, averaged over a tenth of a second, it tears off its hinge. The track
+  car stands inside nose to the door, parked (off, in first, its hand brake on, D-96). E at the
+  square painted in the garage's back corner brings a fresh one, as a bay's spot does. Measured
+  (`the_track_car_hides_in_a_garage`): the car 3.75 m in, the door shut (0.0 degrees); E at the
+  doorway, 85.0 degrees 3 s later; driven out 6.8 m with nothing off it; E again, 0.0; E at the
+  spot, a track car 0.00 m from its place in the same slot; the same garage in a town made again.
+- **What every vehicle has**: ignition, E in, its own dash (the muscle car's speedometer to 160 mph,
+  the track car's to 180, D-81), its own engine sound (the muscle car's V8 at rpm/15 with a deep
+  lope at half the firing rate, strongest at idle and down to a quarter by 2,800 rpm; the track
+  car's bright four at rpm/30, an octave over), its own rumble, lamps and the spots at them (D-64),
+  glass zombies can break on the muscle car (`windows::CLOSED`), riding shotgun on both (D-82), the
+  garage door's whine and rattle. Getting off the track car is the motorbike's rule (D-96 addition):
+  with the engine off, E looking to either side gets you off on that side, the side rail by the seat
+  glowing. A crushed corner of the muscle car pulls its wheel as the sedan's does (D-25).
+- **For pictures**, `PLAY_CAR_DEMO=<model>:<km/h>` (`PLAY_CAR_DEMO_AT`, 10 s by default): a wall 9 m
+  ahead of the first of that model, which is sent into it (the garage's door opened first for the
+  track car).
+- **Cost.** The server's step with each car driven 10 s on the pad, the town and its horde as they
+  are, one run each with three other agents building on the machine: the sedan 5.83 ms on average
+  (the slowest tenth 8.06), the police car 6.36 (9.53), the muscle car 6.56 (9.48), the track car
+  6.25 (8.71); 38 bodies the muscle car, 22 the track car, 37 the sedan. On the page, the same view
+  of each in its place (the track car through the garage's shut door): 180 draw calls and 373,428
+  triangles with the muscle car, 148 and 365,532 with the sedan, 182 and 365,828 with the police car,
+  234 and 366,828 with the track car; their parts are boxes and tubes drawn in the shared batches.
+- **Tests** in play's `tests/fastcars.rs` that assert: the muscle car comes round at full throttle with
+  a tenth of lock (its slip past 30 degrees; 70.7 both ways) and runs straight at half with a
+  twentieth (under 8; 0.7 and 0.9), as the sedan does at full (1.5), and a driver turning against
+  the slide catches it (at most 9.8); the track car to 100 km/h under the cyber truck's 3.35 s and
+  over 1.3 g on the skid pad, the muscle car under 9.5 s and over 170 km/h; into a wall at 30 the
+  track car loses a lamp and its nose crushes past 0.25 m, the muscle car keeps all but two pieces
+  and its bumper crushes past 0.3 m; the garage, as above. The lot, seats, wheels, eyes, lamps and E
+  reaches' tests now take in both cars. The measures, ignored:
+  `fastcars_table`, `fastcars_launches`, `fastcars_catch`, `fastcars_pad`, `fastcars_walls`,
+  `fastcars_cost`, `fastcars_trace`. Play's 349 passed, 121 ignored and one failed
+  (1,251 s): `a_driven_beam_jeep_lights_its_own_lamps` read the page's vehicles before the first
+  step, which now makes two more Jolt cars ahead of the beam cars; it steps once first now and
+  passes. The wiki's 7 passed, its check 0 problems; `no_two_faces_of_the_town_in_one_place`
+  passes with the muscle car's bay.
+- **For the owner to judge by driving**: the muscle car's full throttle from a standstill (the tail
+  comes round with the slightest steer; tapping W keeps it straight, and turning against the slide
+  catches it), whether that is too much or too little, and its grip in a turn; the track car's pull,
+  grip and quick steering, and whether it should be more fragile; finding the garage, its door, and
+  driving out.
+- **Not yet**: the track car's frame does not stay bent. Its front end swings up to 19.5 degrees in a
+  hit and springs back: its bend mount (D-27) never gave, its weld carrying under 2 kN in a 30 km/h
+  crash, so the load reaches the floor some other way (not found). Its lamps come off and its nose
+  crushes instead. The other cars keep Jolt's tyres; whether every car's tyres should share their
+  grip is the owner's.
+
+**Addition, 2026-11-05: the muscle car toned down.** The owner, after driving it: "the challenger
+is definitely a challenge to drive, might need to tone down the fishtail at least a little bit
+though, i cant even get it to fourth gear, and i can't go around a turn". It stays a handful:
+full throttle in first and second still breaks the rear loose; fed the gas it now runs up through
+its four gears, and a turn at part throttle holds.
+
+- **Why it could not.** Measured as a player drives, the wheel weaving a twenty-fifth of its lock
+  either way at 0.4 Hz (the small corrections a hand makes; with none, a car on a flat floor stays
+  straight however it spins): even 0.7 of the gas spun it in first at 29 km/h. Its tyres took
+  Jolt's road tyre's peak, a slip of 0.06, as where the shared grip begins to give, so a wheel
+  spinning a little already held next to nothing sideways.
+- **What moved** (physics; `vehicles/muscle.toml`):
+  - **Bias-ply tyres that grip most later**: `peak_along` 0.15, a new option (the slip ratio along
+    at which a tyre grips most, Jolt's 0.06; it falls to its sliding grip at 10/3 of that): a period
+    tyre's soft carcass peaks later than a road tyre. The shared grip reads it: the vendored
+    `share_tire_grip` now takes the along curve's peak (kept with the vehicle for its callback), so
+    a little wheelspin keeps most of the grip sideways and a burnout still keeps little.
+  - **Wider rear tyres**: `rear_grip` 1.2 across (times the game's 1.25, D-26), `grip_along` 1.2.
+  - **Its weight further back**: the chassis's centre of mass 0.15 m back (a battery in the boot).
+  - **A big cam's pull**: its torque from half at idle, 0.6 at 0.3 of its redline and 0.84 at half
+    of it to all of it at 0.65 (it had 0.78 at idle and 0.93 at 0.4: all at once). The same peak
+    torque and the same at the top.
+  - **Tried and not kept**: an open differential (`[gearbox] limited_slip = 0`, kept as an option
+    for any car: Jolt's limited slip of 1.4 otherwise). With the old tyres on the circle below (in
+    first, as the measure then held it) half the gas slid 26.1 degrees against 18.6 at 40 km/h and
+    43.7 against 39.4 at 50: the unloaded inner wheel spun and its grip went with it.
+- **Measured, before and after** (play's `tests/fastcars.rs`, the same code both ways; the gears
+  shifted at 90% of the redline by the engine's revs, as the dash shows them, and not before the
+  gear's road revs pass 0.6 of it: with tyres that grip most slipping 15% the road's revs never
+  reached 90% in a low gear, and a rig shifting by them sat on the limiter in second):
+
+  | | before | after |
+  |---|---|---|
+  | launches, 8 with a little lock either way: full throttle | 8 swung, 8 spun (68.3 to 72.8°) | 8 swung, 6 spun (18.0 to 66.7°) |
+  | half throttle | 2 swung (24.9° at most) | none (2.5° at most) |
+  | through the gears, 0.7 in first and second, W held from third | spun in first at 29 km/h | up to fourth, 0.6° at most, 185 km/h at 30 s |
+  | 0.7 all the way | spun in first at 29 km/h | up to fourth, 0.6°, 154 km/h |
+  | W held all the way | spun in first at 30 km/h | spun in second at 40 km/h |
+  | the 40 m circle at 40 km/h in second, then half the gas 2 s / W held | 1.7° / 76.9°, spun | 1.5° / 44.0° |
+  | at 50 km/h in second, half / W held | 18.0° / 78.0°, spun | 1.3° / 55.9°, spun |
+  | at 50 km/h in third, W held | 79.3°, spun | 28.3° |
+  | skid pad, part throttle held to the circle (the sedan 1.040 g at 74.2 km/h) | 0.821 g at 61.2 km/h | 1.001 g at 70.9 km/h |
+  | caught at full throttle, the wheel against the slide | 9.8° at most | 9.6° at most |
+  | 0-60 mph / 0-100 km/h, W held, shifting by the revs; top | never past 81.8 km/h | 6.10 / 6.38 s; 186.4 km/h |
+  | the same shifting by the road's revs (D-110's way) | 8.75 / 9.05 s; 189.9 km/h | |
+  | stopped from 50 km/h | 12.3 m | 11.9 m |
+
+  Into a wall at 30 and 50 km/h it is as it was (11.0 and 26.0 g, its lamps off, its bumper crushed
+  0.43 and 0.48 m). The table's straight run (`fastcars_table`) and play's tests now shift the muscle
+  car by its revs.
+- **Tests**: `the_muscle_car_reaches_fourth_fed_the_gas` (fed the gas, up to fourth under 10
+  degrees; on the circle at 50 km/h half the gas under 10 degrees and W held in third past 15); `the_muscle_car_comes_round_under_power` as D-110's, now 48.4 and 53.6
+  degrees at full throttle, 0.7 and 0.8 at half, caught at 7.9. New measures, ignored:
+  `fastcars_handful` (through the gears and the circle, for any of the four cars). Play's 370
+  passed, 144 ignored, none failed (1,122 s); the wiki's 7 passed, its check 0 problems.
+
+## D-111 — A school bus: riders stand and walk in it while it drives, carried by its floor as far as their footing reaches; easy to smash (2026-11-05)
+
+The owner: "school bus (slow, other players can get in and ride in the back, like actually walk
+around while moving, easy to smash up, maybe some soft body physics)". The coordinator's brief asked
+for a full-size yellow school bus, slow, with a long gearbox; the driver up front on the left, the
+folding door to his right; players walking about among bench seats while it drives and keeping
+their footing, using their tools through the windows; a hard stop or a crash still throwing them;
+getting off by the door or a back emergency door; zombies getting in only by the door or a broken
+window; panels coming off and windows breaking at lower forces than a car's.
+
+- **Built as a Jolt car, not a beam car** (`vehicles/bus.toml`, `bus`). Players stand on Jolt's
+  bodies and walk against them; "a player stood on it is not held as on the ground" [D-40] on a
+  beam car, which is not in Jolt's world, and a bus three times the v4 jeep's length on its own
+  solver would cost a few times its 0.35 to 0.50 ms. So the chassis is the ladder frame, and the
+  floor, the steps, the driver's seat, nine rows of benches a side either side of an aisle, the
+  walls below and above the windows, nineteen windows, the roof in three, the back wall with its
+  emergency door and the nose are panels: "a full-size school bus" about 11.8 m from bumper to
+  bumper and 2.44 m across, 11,260 kg in 113 pieces, a diesel of 560 N·m in its file (1,008 as the
+  game drives it) red-lined at 2,600 rpm, six gears by hand (D-42), rear drive on six tyres. The
+  soft body is its bonnet: a sheet of metal (D-32) over the engine, held by the cowl and the
+  grille, which folds in a crash.
+- **Jolt's damping goes with the mass; drag does not.** Jolt takes 0.05 of every body's velocity
+  off it a second, which is the cars' only drag; on the bus's 11 t it held the bus to 57.8 km/h
+  flat out in fifth. A bus weighs about 9.5 sedans and drags about 6.8 (its air at 90 km/h 1.77 kN,
+  Cd 0.65 on 7.1 m², its tyres' rolling 0.85 kN, against the sedan's 0.28 and 0.11), so its
+  bodies are damped at 0.71 of Jolt's: 0.035, as D-112's `[chassis] drag` (the chassis's and its
+  panels' linear damping; the bus had a field of its own for it, `damping`, until the 18-wheeler
+  landed first with the same); every other file is as it was.
+- **Riding** (`crates/play/src/riding.rs`). "A walker stood on a vehicle's body (the bus's floor, a
+  truck's bed, a car's roof) is carried by it" [file:crates/play/src/riding.rs]: the velocity of
+  its point under their feet, its turn included, is theirs, and they walk against it as on the
+  ground. The floor's pull is footing, not a weld: "it changes how they move by at most `footing`
+  m/s²" [file:crates/play/src/riding.rs], a world setting (Players: "a moving floor's pull on your
+  feet, at most", 3 m/s², 0.3 g). Braking or turning harder than that leaves a rider behind the
+  floor until their feet catch up or the bus's seats or walls stop them, and their own walk works
+  against it as a step to keep their feet does. Jolt's character meets moving bodies by their
+  velocity, so a rider carried at the floor's own is not stopped by the seats riding with it; the
+  carry leads by the floor's own acceleration over the last tick, which kept a rider in a steady
+  turn from falling behind by its acceleration times the tick each tick. The vehicle you ride does
+  not run you down (D-77's rule meets the others), and on foot your view turns as it turns (the
+  page, from the player's record, which now says which vehicle a walker stands in).
+- **Getting in and out.** "E with your chest within `ENTER_REACH` of one takes the wheel"
+  [file:crates/play/src/bus.rs]: outside the folding door, on its steps, or beside the driver's
+  seat, not anywhere within reach of the bus's middle, where its riders stand. The driver's key, E
+  and Q are D-96's. The driver getting out stands up in the bus beside the seat and walks out by
+  the door. Riders walk in and out by the door up three steps. The door's two leaves fold in on
+  hinges, their motors holding them; a parked bus waits with it open. E at
+  the emergency door, inside or out, springs its latch and it swings out; nothing else does (at a
+  latch of 3 kN, riders slid to the back in a sharp turn burst it and fell out behind; at 15 kN they
+  stay in, and a crash at 50 km/h leaves it shut). There is no passenger seat (D-82): its riders
+  stand.
+- **The doors are E's** (the owner, on the folding door first worked by the police car's siren
+  key, L: "school bus should use E for the door, always E for all doors"). L does nothing in the
+  bus. On foot, E at the folding door (outside it or on its steps) opens it when it is shut; open,
+  E there takes the wheel when nobody drives, as at a car's door, and shuts it when someone does;
+  E at the emergency door opens it. In the driver's seat, by where you look (D-96's `DOOR_FROM`):
+  ahead, E starts or stops the engine as in every car; right, toward the folding door, E opens or
+  shuts it, the engine on or off, so the driver lets riders in with it running; left with the
+  engine off, E stands you up beside the seat. The handle glows (D-103) at the door when E on foot
+  would work it or take the wheel there, at its edge while the driver looks right, at the left
+  wall while E would stand you up; the pause screen's help says so.
+- **Easy to smash.** Its side windows break at 900 N (a car's at 4.5 kN), its windscreen at 1.8
+  kN, its mirrors at 600 N, as the game holds panels; the walls below the windows stand on D-27's
+  bend joints about the sill (welded between bends, so they do not creep, as hinges with friction
+  alone did while it drove: 6 to 10° in 14 s at 30 km/h) and fold in and tear off under a blow; the nose crushes
+  back on the frame's front end, which itself crushes on a 0.55 m mount at 900 kN, so a wall stops
+  it over most of a metre. Under the floor either side of the frame, between the wheels and behind
+  them, the tank and the batteries are blocks, and inside each wheel's tyres a block, black in
+  black: a sedan at 40 km/h first slid under the floor, lifted the bus and rolled it.
+- **Zombies.** The bus is a closed vehicle (D-101): its side windows are over their heads, so none
+  takes one, and a rider standing in it is reached only "with nothing of it between its head and
+  you" (`bites`): by the door, or a window already broken.
+- **Measured** (play's `tests/bus.rs`; the bus, the sedan and the dually each on a floor 3 km long,
+  as the game drives them; riders are other players set standing in the aisle):
+
+  | | bus | sedan | dually |
+  |---|---|---|---|
+  | mass | 11,260 kg | 1,132 kg | 4,059 kg |
+  | 0 to 60 km/h (full gas, a paddle up at 90% of the red line) | 22.02 s | 5.22 s | 5.82 s |
+  | the most it reaches in 90 s | 69.0 km/h | 153.0 km/h | 107.7 km/h |
+  | from 50 km/h, S held, to a stop | 16.90 m, 2.48 s | 11.51 m, 1.55 s | 11.92 m, 1.70 s |
+
+  (On master with D-112 merged, its engine braking past the red line changed; before it the bus
+  read 21.97 s and 17.07 m, 2.55 s, the others the same.)
+
+  *Riders* (two standing in the aisle, 3 m apart, the door shut; how far each moved against the
+  floor): pulling away to 40 km/h (9.9 s, in fourth), 0.060 and 0.066 m; 10 s straight at 40
+  km/h, 0.056 and 0.074 m; 10 s through a turn at 2.98 m/s² across, 0.054 and 0.061 m; a hard stop
+  from 30 km/h, thrown 2.45 and 4.76 m forward, to the front of the aisle.
+  Through a sharp turn at 5.91 m/s² across they slid 5.30 and 1.73 m to the back of the bus and
+  stayed in it (the door open, 5.03 and 1.82 m). At 39.2 km/h a rider walked the aisle from the
+  front row to the back in 1.60 s and back to the front at 3.23 s. A rider stepping out of the
+  open door at 20 km/h left at 7.04 m/s and slid 4.87 m along the ground in 1.78 s. From the aisle
+  a pistol round at a window broke it and went on out (6.8 m from the bus's middle). With the door
+  shut a rider walking into it at the top of the steps stayed in (its leaves gave 0.2 to 0.3 rad
+  and came back); open, the same walk took them down the steps and out. The driver getting out
+  stood up on the floor beside the seat. E at the emergency door from inside: unlatched,
+  it swung to its 100°. In its bay after 2 s: 0.009 m from the bay's middle, 0.00° off, its nose
+  0.84° up.
+- **Crashes** (the bus driven square into a wall 8 m across, two riders standing in its aisle; a
+  sedan driven into the middle of its left side, two riders inside there):
+
+  | | into a wall at 30 km/h | at 50 km/h | a sedan into its side at 40 km/h | at 60 km/h |
+  |---|---|---|---|---|
+  | its frame's hardest slowing (three ticks) | 8.4 g | 23.7 g | 1.4 g | 2.7 g |
+  | crushed | the frame's front end 0.37 m, the bumper 0.19, the wings 0.20 and 0.19 | the frame's front end 0.56 m, the bumper 0.20, the grille 0.12, the engine 0.08, the wings 0.43 and 0.42 | | |
+  | the bonnet (a sheet) folded up | 0.47 m | 0.60 m | | |
+  | came off | both headlights | both headlights, every window and the windscreen's two panes | the two walls hit (folded 4° and 27° first) | the two walls hit (24° and 88°) |
+  | riders | thrown 3.15 and 6.14 m, to the cowl; alive | thrown 3.15 and 6.14 m; alive | moved 0.05 m | moved 0.05 and 0.06 m |
+  | its driver (the sedan's, at the side) | alive | dead (D-77) | dead (D-77) | dead (D-77) |
+
+  The emergency door stayed shut in both wall crashes.
+- **Cost.** The server's step (median and 90th of 600, the town and its zombies stepping too, on a
+  machine shared with the live game and three other agents' builds): the bus parked, 3.07 and 3.39
+  ms; driven at 40 km/h with four riders standing in it, 3.15 and 3.54 ms; the sedan driven alone,
+  3.10 and 3.49 ms. An earlier run of the same, busier, read 5.86, 6.36 and 5.83 ms medians. The
+  page (1,280 by 720, headless Chromium on the RTX 3090, three pages joined): the lot from outside
+  with the bus in view, 193 draw calls and 342,894 triangles; from the back of its aisle, 202 and
+  350,234; from its driver's seat, 154 and 347,210.
+- **Where it is**: a bay of its own in the car lot's open north half, along its west edge (its
+  middle at -27.3, 21), facing +z, its door toward the street. Play's tests use that half's open
+  spot (-15, 10) and what they set round it: at -15, 5.5 a sedan sent at the north row's
+  floodlight from the north started inside the bus, at -15, 7.5 the footing tests' runs met it,
+  at -15, 25 the wand's line, aimed from the spot at a wall 35 m off along +z, caught it, and at
+  -21, 21 the wand's heavy-car test set its sedan down on it. Set down facing -z (at
+  -27, 20 and at -21, 20), something rose under its windscreen at its first second, broke its
+  windows and lifted it 0.6 m onto it; facing +z or +x it settles (not traced: the bonnet's sheet
+  is made then, and no other car with a sheet faces -z).
+  Lines painted either side of it and a square at its front corner where E brings a fresh one
+  (D-41); the lot's bays are too short for it. In a town whose block did not give the lot its north half (seed 7's has a
+  parking lot there, whose lines crossed the bay's) there is no room for it and no bus: the south
+  row past the jeeps is D-109's small cars'.
+- **For the owner to feel, ideally with the kids in the back**: how hard the footing lets go (a
+  hard stop throws riders to the front; a sharp turn slides them to the back; the setting is on the
+  lab's page); how slow it is (0 to 60 km/h in about 22 s, flat out about 69 km/h); the folding
+  door on E (from the seat looking right, on foot at it), and E by the door or the seat; walking about while it turns, the view turning with
+  it; shooting out of its windows (which breaks them); jumping off it moving; how easily its glass
+  goes (every pane at 50 km/h into a wall) and its sides fold.
+- **Made last.** The lot's bus is made at the first step, last of all, after D-110's cars and
+  D-109's small cars (`lot::MADE_LAST`): made with the lot's other cars, before the barrels and the
+  zombies, it moved every body made after it along, and D-61's walled-off zombie wandered along its
+  wall and lived. That test (`stuck::tests::a_zombie_walled_off_or_short_of_legs_dies`) asked one
+  zombie at one place to die within 70 s; whether its 3 m in 30 s held swung with how many bodies
+  the world had (with no bus it died at 45.45 s; with one 1 km off it wandered 4.7 m and lived). It
+  now starts it from five places along the wall, each watched 120 s, and asks three of five to die
+  of the rule and none to bite through the wall: on this branch all five died, at 53.13, 42.23,
+  45.45, 49.43 and 42.93 s, none maimed, none biting (on the merged tree, below, 5 of 5 again). Its
+  folding door opening on its motors is the door working and makes no crunch (one sounded at its first tick, which the town's zombies would
+  hear, D-105).
+- **Tests**: play's `tests/bus.rs`, seven, new (the bay, the riders' footing and the hard stop,
+  the aisle, the folding door and the driver's seat, the emergency door, a round out of a window),
+  and five measures, ignored. Play's on this branch, master's D-109, D-110 and D-112 merged in:
+  369 passed, 0 failed, 143 ignored; gmat's 39 passed (its `the_files_drive_as_they_did` pair, which
+  failed on this branch's base by the same digits as on it, reconciled in master since); the wiki's
+  check: no problems. The stuck test on the merged tree: walled off, 5 of 5 died of the rule, at
+  53.13, 49.88, 46.65, 49.43 and 42.93 s, none maimed, none biting; legless, dead at 30.02 s;
+  one-legged, alive and biting 3 times; pinned under a sedan, dead at 28.25 s.
+- **Not yet**: a zombie walking in up its steps, and a bite through the door, were not measured
+  (in a probe a zombie set at its side came no nearer a rider by the window than 1.06 m, out of
+  its grab's reach, whole or broken); riders thrown into the cowl at 50 km/h live (a walker is
+  hurt only past D-97's 20 m/s); no automatic gearbox; the stop arm and the flashers are drawn, not
+  worked; the gravity wand from inside takes hold of the bus itself at whatever of it it meets
+  first.
+
+## D-112 — The 18-wheeler: a tractor and its 53 ft trailer in the freight yard, coupled by a joint; ten gears, 35 tonnes; it swings, folds on the hand brake, rolls in a fast bend and tears off in a hard crash (2026-11-05)
+
+The owner: "18 wheeler, by the warehouse (real two piece, tractor pulling the trailer, very very
+heavy, more gears, try to be somewhat realistic)". Two vehicles of the game's own kind, with
+generic names: `vehicles/semi.toml`, the tractor, and `vehicles/trailer.toml`, the trailer, each
+a Jolt wheeled vehicle with panels, held together by play's `crates/play/src/semi.rs`. They stand
+parked in the freight yard (D-54), along the truck court's south fence by the warehouse, off,
+hitched, both hand brakes on.
+
+- **The tractor**: a long-nose conventional, 7,559 kg, on three axles: a steer axle and a tandem
+  of two driven axles on duals, ten wheels. A big diesel, 1,400 N·m in its file (2,520 as the game
+  drives every engine, D-75) red-lined at 2,100 rpm, all its torque from 1,000 to 1,400 rpm; ten
+  gears, 12.65 down to an overdrive of 0.74, a final drive of 4.6: 7 km/h at the red line in
+  first, 121 in tenth. Shifted as every car is (the paddles, off the gas, D-85) and started as
+  every car is (D-96: pulling away needs a low gear). Governed at 105 km/h. Its dash reads the
+  gear to 10. A deep diesel on the page, low and slow, with a jake brake's bark off the gas in
+  gear.
+- **The trailer**: a 53 ft (16.15 m) box van, 27,660 kg loaded (6,800 empty, 20,400 of freight
+  low on its floor), on a tandem of two axles with duals at its tail, eight wheels; no engine
+  (`drive = "none"`). All up 35,219 kg. The owner said "very very heavy", and the brief offered
+  36 tonnes or near 40: this is the American kind of rig (a long nose, a 53 ft van), and near
+  the American limit of 80,000 lb (36,287 kg) on five axles; 40 tonnes is Europe's, for a cab-over
+  and a 13.6 m trailer.
+- **The coupling**: a swing-twist joint from the tractor's fifth wheel to the trailer's kingpin:
+  it turns freely 100° either way about the tractor's up (to its stop, past where the trailer's
+  front meets the cab's back), pitches 14° and rolls 4°. It lets go when the force it carried,
+  averaged over 0.1 s, passes 3,000 kN, as a panel's weld is judged (D-22); it is not hitched again
+  by hand. E does not take the trailer.
+- **The brakes**: the trailer's air brakes are the driver's pedal (S), not the tractor's engine
+  braking (D-26, D-47 give that to Jolt as the tractor's own brakes; a truck's engine brake holds
+  its drive axles only). Its spring brakes set with the rig stopped and the hand brake on, with
+  the tractor parked and nobody in it, or with the trailer torn off. Pulled rolling, the hand brake
+  sets the tractor's spring brakes only, 20,000 N·m a wheel on its drive axles, enough to lock
+  them loaded: they lock, the trailer rolls on and pushes the tractor's tail round. That is the
+  jackknife.
+
+What it took, each found by measuring:
+
+- **The format**, every addition off by default so the files before it build and drive as they
+  did (gmat's `the_files_wheels_are_as_before_tandems` compares every file's wheels with the old
+  layout): `tandem`, `front_dual` and `offset` on `[wheels]`, `drive = "none"` (Jolt needs a
+  differential, so the rear pair has one that is never put in gear), `[wheels] sliding`,
+  `[chassis] drag` and `[engine] governor`. `vehicles/README.md` has them.
+- **Jolt's damping held the rig to 47 km/h.** Jolt takes 0.05 of a body's speed off every second
+  by default, every car's chassis and panels included; on 35 tonnes at 47 km/h that is as much
+  as the diesel pulls in eighth: over the 5 s to 45 s the rig's momentum grew at 451 N on average
+  while its tyres pushed 23,250 N. `drag` sets it per file: the tractor 0.015 (the air on its cab),
+  the trailer 0.0025 (its tyres, in the cab's lee); every other file keeps 0.05.
+- **Jolt's locked tyres never slide sideways.** Jolt limits a tyre's push along and across each
+  by its own friction, so a locked wheel holds sideways as hard as a rolling one: with the hand
+  brake pulled at 50 and 70 km/h in turns the trailer folded at most 21.4° in six tries (and no
+  more with the spring brakes on the drive axles strengthened). `sliding = true` (the tractor's and
+  the trailer's) gives Jolt a tyre callback, added to gorymatter's vendored oxijolt
+  (`set_sliding_tyres`): past the longitudinal friction curve's end (a slip of 0.2) its grip blends
+  to its sliding friction, shared along and across as its slide is (along by the slip, across by
+  its slip angle's tangent), fully by a slip of 0.6. Below that it is Jolt's own.
+- **Its anti-roll bars**: at 30,000 N/m the coupled rig pumped itself off the ground standing.
+  On the tractor, under the diesel's torque pulling away, the bars kicked it from side to side a
+  tick at a time (`kick_trace`, W held 30 s from a standstill, a kick its spin changing by more
+  than 0.4 rad/s in a tick): 1,211 kicks at 10,000, the driver thrown from his seat; 321 at
+  6,000; none at 3,000. The tractor's are 3,000, the trailer's 5,000. The
+  tractor's rear fenders are drawn only: as panels, 3.5 cm under the trailer's floor, they met
+  it whenever the tractor squatted.
+- **Engine braking past the red line**, for every car: it acted when the engine's own revs passed
+  the red line; now when the road turns it past (D-47's case). Pulling away in first, 58 to 1,
+  the diesel flared past its red line on the slipping clutch and that put on every brake it has:
+  it juddered at 0 to 3.5 km/h. The cars before it, measured again with master merged (D-109's
+  `small_car_numbers`, D-110's `fastcars_table` and `fastcars_launches`), and again with the old
+  rule to tell what moved: the sedan, wagon, hatch, mini, tuk tuk, motorbike, police car and cyber
+  truck the same to the digit; the muscle car, whose tyres spin, 0 to 60 mph in 8.75 s and 0 to
+  100 km/h in 9.05 (D-110: 8.78 and 9.08), its top 189.9 km/h (190.6), its launches as they were;
+  the track car's launches at full throttle with a fifth of its lock swung it 37.2 and 62.3
+  degrees (41.3 and 60.9), the others reaching 110 to 119 km/h at 4 s (109 to 119). With the old
+  rule every one of these is D-110's to the digit.
+- **The governor**: the tractor alone in tenth held its red line at 112 km/h until it blew
+  (D-49's seven seconds); governed at 105 it holds 103.4 km/h.
+- **For pictures**, `PLAY_SEMI_DEMO` (`jackknife`, `tbone`, `gone`) at `PLAY_SEMI_DEMO_AT` s.
+
+Measured in play's `tests/semi.rs`, each on a floor of its own 3 km long with the town's
+friction (the tractor and trailer made there, coupled), driven by the test's own driver who
+shifts up off the gas when the road turns the engine at 1,900 rpm:
+
+| | rig | tractor alone | dually | sedan |
+|---|---|---|---|---|
+| 0 to 60 km/h, W held | 21.0 s | 6.0 s | 5.8 s | 4.3 s |
+| the fastest (W held to the floor's end or 110 s) | 102.4 km/h (0.1 gained in its last 10 s) | 103.4 (governed) | 107.7 | 152.7 |
+| from 50 km/h, S held | 25.2 m in 3.65 s | 17.5 m in 2.48 s | 11.9 m in 1.70 s | 11.6 m in 1.55 s |
+| full lock at 6 km/h: its middle's circle across | 19.9 m (the trailer's tail 12.7 m) | 16.9 m | 14.7 m | 10.4 m |
+
+- **A lane change at 60 km/h** (the wheel one way 1.2 s, the other 1.2 s, then straight): at a
+  wheel of 0.15 the tractor's middle moved 5.48 m across at most and the trailer's tail 5.27 m,
+  the trailer turning 6.4° against the tractor at most; at 0.3, 11.76 m, 11.02 m and 12.1°.
+  Upright both times.
+- **Braking hard in a turn** (50 and 70 km/h, the wheel at 0.1, 0.2 and 0.3, held 5 s): with S
+  the trailer folded past 45° in none of six (19.7° at most) and none rolled; with the hand brake
+  in six of six, each to the joint's stop (100.2° to 100.7°), none rolled.
+- **A steady turn** (6 s at a held speed): at a wheel of 0.3 it held at 50 km/h (the turn's pull
+  0.47 g) and rolled over at 60 (0.60 g before it went) and at 70; at 0.6 it held at 40 and 50
+  km/h, the trailer leaning 11.2° and 16.8°, and rolled at 60 and 70.
+- **A sedan at 50 km/h into the parked trailer's side**: the trailer moved 4 mm and turned 0.04°;
+  the sedan stopped dead under it, its middle 0.24 m past the trailer's middle line, none of its
+  36 pieces torn off; the joint carried 183 kN at most and held.
+- **Into a wall**: at 15 km/h the joint carried 1,193 kN at most and held, the driver kept his
+  seat; at 30 km/h 2,447 kN, held, the driver thrown; at 50 km/h 3,843 kN and the trailer tore
+  off.
+- **The step** (`semi_step_cost`, 600 steps of the town, one run each, the machine's load average
+  about 17 on 12 cores): 4.79 ms without the rig, 5.04 with it parked, 4.87 with it driven.
+- **The page** (two views of the yard where it stands): 121 draw calls and 338,694 triangles with
+  the rig, 121 and 337,398 with it taken away before the page came.
+
+- **Tests** that assert: the rig stands hitched on all eighteen wheels (the trailer's floor 1.312
+  m up, the kingpin within 0.1 mm of the fifth wheel); the hand brake at 50 km/h in a turn folds
+  it (100.2°) and S does not (12.4°); into a wall at 15 km/h it stays hitched (1,193 kN) and at
+  50 tears off (3,843 kN); every older file's wheels where they were, and the
+  sliding tyre's limits (rolling Jolt's own, locked 99.9 along and 5.0 across of 100 sliding
+  straight, 50.0 and 86.6 sliding at 60°), both gmat's. The measures, ignored:
+  `semi_pace`, `semi_turning`, `semi_lane_change`, `semi_jackknife`, `semi_rollover`,
+  `semi_t_boned`, `semi_wall`, `semi_step_cost`; traces `rig_trace`, `pace_trace`, `kick_trace`,
+  `momentum_trace`.
+- **Tests the rig moved**: the outskirts test now expects the rig in the freight yard; the lamps
+  test, every car's headlamps and their spots on the page but the trailer's (it has tail and
+  marker lamps only); and D-101's drive-off. Where a zombie breaks in moves with any change to
+  the town's bodies (D-101 says so): with the rig's, the first place to break was place 0, at
+  18.67 s, and driving off the car ran its zombie over; last seen 3.0 m from the car, it died. It
+  let go of the window 0.5 s after the gas and bit nobody, and a zombie dead in the drive-off now
+  counts as shaken off as one left 5 m behind does. (With master merged, D-109's and D-110's cars
+  made at the first step, it is place 2 again: broken at 27.10 s, the car 54.0 m from it 6 s on.)
+- **Play's tests**: 348 passed, 126 ignored, none failed (1,044 s); the wiki's 7 passed, its check
+  0 problems. Gmat's `the_files_drive_as_they_did` and `…_on_six_wheels_code` failed as they did
+  before this (the sedan's numbers the same, 34.949196 for 35.30079). With master merged (D-109,
+  D-110, the D-96 and D-106 additions): play's 363 passed, 138 ignored, none failed (1,579 s);
+  gmat's 39 passed, those two among them; the wiki's 7 passed, its check 0 problems. Of the tests
+  that hang on the order bodies are made, only D-101's drive-off moved (above); the rig's own
+  tests read as before, to the digit.
+- **For the owner to judge by driving it**: pulling away and working up through ten gears; how
+  slow it is loaded and how quick alone; the trailer swinging behind in a turn and a lane change;
+  the hand brake's jackknife; how readily it rolls in a fast bend; the diesel's sound and the jake
+  brake; the view from the high cab over the long nose.
+- **Not yet**: hitching a trailer by backing under it; a second rig in the lot; the air brakes'
+  lag; the trailer's front axle has no spring brakes (the format puts a hand brake on the rear
+  wheels only).
+
+**Addition, 2026-11-05 (evening): an 18-speed.** The owner, driving it: "18 wheeler is great, if
+you tip it, there is no turning back but that might be part of the fun. it might need more then 10
+gears?" The tipping stays as it is: a rig on its side stays there.
+
+- **The gearbox**: eighteen gears on Eaton Fuller's RTLO-18918B ratios, as heavy haulers run: a
+  low range and a high range, each gear split in two by a splitter, so each is a close half step
+  (1.16 to 1.21) above the last, but for a deep low pair below first's two halves: 14.40, 12.29,
+  8.56, 7.30, 6.05, 5.16, 4.38, 3.74, 3.20, 2.73, 2.29, 1.95, 1.62, 1.38, 1.17, 1.00, 0.86 and an
+  overdrive of 0.73. The final drive is taller, 4.1 for the 10-speed's 4.6, so it cruises in its
+  torque; reverse 13.86. 7 km/h at the red line in first, 137 in eighteenth; governed at 105 km/h
+  as before. The paddles step through all eighteen in order, and the dash reads 1 to 18.
+- **Pulling away**: a new `[gearbox] pulls_away`, the gears a vehicle pulls away in and idles in at
+  a stop, the clutch dipped. Every other file keeps D-96's first and second (the default, 2, the
+  rule's code the same for them); the 18-speed pulls away in its first four (the deep pair and
+  first's two halves), its fourth as a car's second, with its strong engine or rolling downhill.
+  Fifth and higher stall. Loaded, W held 4 s: in fourth it was at 13.7 km/h and running; in fifth
+  it stalled where it stood.
+- **Two at a time**: each press of the paddle goes up a gear off the gas, so two presses make a
+  skip shift, as they always could; nothing was changed for it. Measured below: from fourth, two at
+  a time halves the shifts to 90 km/h and costs no time.
+- **Measured** (play's `semi_gears`, on a floor of its own, the test's driver lifting off and
+  pressing up each time the road turns the engine at 1,900 rpm; the 10-speed measured the same way
+  before the change; held at 90 km/h in its top gear, the engine's mean revs over 5 s):
+
+  | | 10-speed, from first | 18-speed, from first | from fourth | from fourth, two at a time |
+  |---|---|---|---|---|
+  | loaded: 0 to 60 km/h | 21.0 s | 21.2 s | 20.1 s | 20.0 s |
+  | loaded: 0 to 90 km/h, shifts | 61.4 s, 9 | 59.1 s, 15 | 58.0 s, 12 | 58.6 s, 6 (12 presses) |
+  | alone: 0 to 60 km/h | 6.0 s | 6.6 s | 6.0 s | 5.6 s |
+  | alone: 0 to 90 km/h, shifts | 12.3 s, 9 | 12.9 s, 15 | 12.4 s, 12 | 11.9 s, 6 (12 presses) |
+  | revs at 90 km/h in the top gear, loaded / alone | 1,718 / 1,678 | 1,546 / 1,496 | 1,546 / 1,497 | 1,546 / 1,497 |
+
+  The fastest, W held through the gears from first (`semi_pace`): loaded 102.4 km/h, alone 103.4
+  (the governor), each as the 10-speed's; stopped from 50 km/h in 25.2 m loaded and 17.6 alone.
+- **The engine brake**: off the gas 3 s at 90 km/h in the top gear, loaded it lost 3.7 km/h from
+  1,558 rpm (the 10-speed 4.0 from 1,710), alone 10.9 from 1,558 (12.0 from 1,678); two gears down
+  (sixteenth, about the 10-speed's one down), loaded 4.4 km/h from 1,832 rpm (4.9 from 2,057), alone
+  14.2 from 1,873 (15.9 from 2,106). On the page (headless, the real page and server): loaded from
+  the yard, up through the gears to twelfth at 40.5 km/h in 10 s, then off the gas, the jake brake's
+  loudness rose to 0.13 (on the gas it reached 0.05 at most, in the shifts), the dash reading 12.
+- **Tests** that assert: loaded, it pulls away in fourth and stalls in fifth; every gear of every
+  vehicle file has its number on the dash, up to 18. The rig's own as before (the hand brake folds
+  it 100.4°, S 12.5°; into a wall it holds at 15 km/h, 1,221 kN, and tears off at 50, 3,845 kN).
+  The measure, ignored: `semi_gears` (`SEMI_FROM`, the gear it pulls away in; `SEMI_DOWN`, the
+  gears down it coasts in). Play's 371 passed, 144 ignored, none failed (1,291 s), with master
+  (D-111) merged; gmat's 39 passed; the wiki's 7 passed, its check 0 problems.
+- **For the owner to judge by driving it**: eighteen gears by the paddles; pressing twice to skip;
+  pulling away in third or fourth loaded and higher alone; the revs at a cruise.
+
+## D-113 — The auto shop builds the tuk tuk, the muscle car, the hatchback, the wagon and the mini; the track car, the 18-wheeler and the school bus come home a minute after they are taken (2026-11-05)
+
+The owner: "the garage needs to be able to create the tuktuk, challenger, honda, station wagon,
+but not the track car or the 18 wheeler, but those should perhaps respawn in their place after a
+minute if they are taken"; then "garage should build the mini, but not the bus, the bus shoudl
+respawn like the 18wheeler and track car". Asked what happens when the second one is taken, he
+settled the rule below.
+
+- **The auto shop's terminal** (D-36) builds five more, on its pad facing out of the door as the
+  others: the tuk tuk, the muscle car (the "challenger", in its orange), the hatchback (the
+  "honda"), the station wagon and the mini. Not the track car, the 18-wheeler or its trailer, nor
+  the bus. As before there is no price, and building a seventh takes away the oldest it built
+  that nobody is in (`BUILT_MOST`). Each ordered at the terminal stood on the pad 0.00 m from its
+  middle, upright, its engine off.
+- **Home again** (`comeback`). The track car's home is the floor of its lock-up garage (D-110), the
+  18-wheeler's its place in the freight yard with its trailer hitched (D-112), the bus's its bay
+  in the car lot (D-111). When the one at home has been more than 5 m from its place along the
+  ground, or wrecked, for 60 s, a fresh one is made there: parked, off, in first, its hand brake
+  on; the rig's trailer hitched; the bus's doors shut (a bus made at the start waits with its door
+  open, D-111). Looked at every half second, so it comes 60.0 to 60.5 s after it was first seen
+  away. Nothing is made at the start: the town is made as it was (`the_town_is_as_it_was`,
+  `zombies_keep_out_of_the_hospital` and the stuck test pass).
+- **Not into anything.** Where the fresh one would stand must be clear of everything that moves (a
+  car, a zombie, a crate) and of players on foot; while it is not, it waits.
+- **At most two of each** in the world, the one taken and the one at home. When the fresh one is
+  due and there are already two, the oldest one with nobody in it or on it (driving, riding, a
+  passenger on the tuk tuk's bench, a rider standing in the bus) is taken away as the fresh one
+  appears; but only with no player within 30 m of it, so it never vanishes before anyone's eyes,
+  and until it can be, no fresh one appears (looked at again every half second). With someone in
+  both, nothing is taken away and nothing new appears until one is left empty. A wreck of theirs
+  goes by the same rule when its fresh one is due, so a wreck at home does not hold its place for
+  good.
+- **Erased** (D-95): the one at home comes back home as every erased vehicle does (after 30 s,
+  the rig whole: `rig_back` now takes the rig at home, not the first it finds), and no fresh one
+  is made meanwhile; a taken one erased does not come back, as a fresh one stands at home.
+- **The garage's square is gone**: E in its back corner brought a fresh track car (D-110); the
+  owner, "not the track car". E at its door still opens and shuts it. The car lot's bays keep
+  their squares, the bus's among them.
+- **Measured** (play's `tests/comeback.rs`):
+  - the track car driven out of its garage 10.4 m, past 5 m at 1.15 s: a fresh one 60.35 s after
+    that, 0.00 m from its place, parked, two in the world;
+  - the 18-wheeler taken: a fresh rig 60.50 s later, 0.00 m from its place, parked and hitched,
+    two tractors and two trailers;
+  - the bus taken: a fresh one 60.50 s later, 0.00 m from its bay at (-27.3, 21.0), parked, its
+    doors shut, the bay's own;
+  - taken three times running, nobody near: a fresh one 60.50 s after each, the older taken one
+    gone each time, two standing; the rig twice, the same;
+  - a player 8 m from the older taken one: 70 s on, no fresh one, both standing; the player 200 m
+    off, a fresh one 0.50 s later, the older gone;
+  - both driven: 70 s on, no third; the older left empty and nobody near, a fresh one 0.47 s
+    later, the other still driven;
+  - a crate where the fresh one would go: none in 70 s (it waited 10.0 s once due); the crate
+    taken away, a fresh one 0.50 s later.
+- **Tests** that assert: play's `tests/comeback.rs` (`the_shop_builds_the_five`,
+  `the_track_car_comes_home_a_minute_after`, `the_rig_comes_home_a_minute_after`,
+  `the_bus_comes_home_a_minute_after`, `the_second_taken_the_first_goes`,
+  `the_first_stays_while_someone_is_near`, `both_driven_no_third`, `a_blocked_home_waits`), and
+  `the_track_car_hides_in_a_garage`, E where its square was bringing none.
+- **For the owner to judge**: whether a minute is right; whether the bus should come back with its
+  door shut or open; the five new ones at the terminal.
+
+## D-114 — The public site: gorymatter.com through an invite gate on the router; from outside the tailnet the game is played and read, never changed, and nothing anyone sends is kept (2026-11-05)
+
+The owner: "lets add an invite code and push to gorymatter.com, family isn't on the tailscale to
+play". gorymatter.com still goes to gmgof (its tunnel to gmgof-stable); this makes the way for it
+to come here instead, and lets the family in with gmgof's invite word.
+
+- **The public listener.** The router takes `--public <addr:port>` beside its `--bind` listeners
+  (`scripts/serve-play.sh` gives it 127.0.0.1:8089, a port nothing listened on). Every connection
+  to it passes an invite gate on its first request head before anything reaches a build, with
+  gmgof's rules (its `require_invite`) and its cookie's name, so a browser that has gmgof's cookie
+  for gorymatter.com walks in. `?key=<word>` is answered with a 302 to the same place without the
+  word and `Set-Cookie: gmgof_key=<word>; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly;
+  Secure` (gmgof's, and Secure: the tunnel is HTTPS); after that the cookie passes;
+  `Authorization: Bearer <key>` passes and is never cookied; anything else gets gmgof's page
+  asking for the word, titled gorymatter, as a 401. Where gmgof answered the link with the page
+  itself, here it is a 302, so the word stays in the address bar for one hop only, and the
+  redirect only ever goes to a path on the site ("//host" and "/\host" go to "/", a tab in the
+  request line is refused). The word, the cookie and the key are compared without stopping where
+  they first differ.
+- **One guess a request.** A query with two `key=`, two of the invite's cookie or two
+  `Authorization` headers is asked again without being compared. A review of this change found
+  that one request could otherwise try a thousand words, and the cookie sent back with the 302
+  would say which was right. Each guess still costs a request and nothing here throttles them
+  (Cloudflare is in front), so the word's length is its strength.
+- **The word and the key** are `GORYMATTER_INVITE` and `GORYMATTER_ADMIN_KEY` (optional; empty is
+  unset), read from the environment, and neither is ever printed or logged. Without the word the
+  public listener is not started at all: the log says why, nothing is bound, the tunnel finds no
+  listener rather than an open one, and the other listeners serve as before. A word a cookie
+  cannot carry (a space, a quote, a comma, a semicolon, a backslash) is refused the same way.
+  `serve-play.sh` reads them from `~/.config/gorymatter/public.env` (`GORYMATTER_PUBLIC_ENV` names
+  another) just before it starts the router, and only if the file is this user's and nobody else
+  can read it; without the file there is no public listener.
+- **To a build, a request from it is one from the internet.** The public listener never stamps
+  (D-75), and it takes out every header in the game's own namespace (`x-gorymatter-*`, the stamp
+  among them), any `Authorization` and the invite's cookie before a build sees the request, so the
+  word never reaches a build; a head it cannot read plainly (a line folded under another, a space
+  before a colon, a bare line feed, not text) gets a 400. So through it the settings are read and
+  never changed, nothing is restarted, and the reports cannot be read.
+- **One request a connection.** Only a connection's first head is checked, so only the first
+  request on a public connection is ever served. Behind a tunnel a connection is not a person: the
+  tunnel's daemon keeps connections to its origin open and sends whoever's request comes next down
+  one of them, so letting a connection through would let a stranger's request ride on a family
+  member's. A request that is not a WebSocket upgrade goes to the build with `Connection: close`
+  (its own `Connection` and `Keep-Alive` taken out) and exactly its body by its `Content-Length`
+  (a `Transfer-Encoding` gets a 411, more than 64 kB a 413); nothing the client sends after that
+  is passed on, and if it sends more on the connection once answered, both connections end there.
+  The play server answers one request a connection anyway (D-75). A WebSocket's upgrade carries
+  the cookie like any request; once upgraded the connection is one page's socket, both ways.
+- **Feedback and notes from outside the tailnet are off, a standing rule.** Whatever is kept is
+  read later, into an assistant's context, as the owner's testers' words, and now anyone with the
+  invite can play: nothing from outside the tailnet is kept. A player whose connection did not
+  come over the tailnet who sends feedback, "something weird just happened" or a note to one is
+  told "Not kept: this server takes feedback only from the owner's tailnet." and nothing is
+  written (`report.rs`, at the one place every report passes); the lab's own report requests
+  already needed a tailnet device (D-76). This settles D-76's open question.
+- **What an invite holder reaches**, every route and message, read and write from the public
+  listener:
+
+  | | read | write | changed |
+  |---|---|---|---|
+  | `/` the game page, `/hub` | yes | no | |
+  | `/design` | a 302 to the design document's address (it needs the owner's sign-in) | no | |
+  | `/lab/`, `/lab/player`, `/lab/wiki/<file>`, `/lab/<file>` (the replays), `/prototypes/<file>` | yes: one plain file name in its folder (no `..`, `/` or leading dot, nothing decoded) | no | the machine's host name out of `docs/jolt-spike.md`, which the wiki's data carries |
+  | `/lab/settings.json` | yes, with why it may not change them (no name or address in it) | | |
+  | `POST /lab/settings`, `/lab/restart` | | 403 | |
+  | `POST /lab/feedback`, `/lab/weird` | | 403 | |
+  | `/lab/reports.json` | 403 | | it no longer says "yours was kept" |
+  | `/lab/stats.json` | yes: the names players gave, their counts, the server's health, build and seed | no | |
+  | anything else | 404 or 405 | | |
+  | the WebSocket: joining, input, a shop order | a player in the world | the game's own | |
+  | its name and colour | shown to everyone | the name kept with its deaths and counts (`stats.json`, `counts.json`) | (cleaned to 16 letters, digits and a little punctuation as before; the colour remade from its hue) |
+  | its feedback, weird report, note | | refused, told why | off |
+  | the router's own answers | the page asking, the 302, a 400, 411, 413 or 503 | | |
+
+  Nothing else is written from the public side. A visitor with the word can open as many
+  connections as they like, each a player in the world and a thread; at family scale that is left
+  as it is. - **Measured.** The router's tests (11 new, 14 in all, passing): no cookie and five
+  paths asked for the word, nothing reaching the build; nineteen wrong words, cookies and keys
+  asked again, five of them the right one among others, none answered with the word, and a bearer
+  with no key set; the link (with other query words kept, escaped as the form sends it, and from
+  "//host" and "/\host") a 302 with the cookie and no word in its `Location`, a tab in its path a
+  400; the cookie through to a stand-in build that keeps connections open, which got one request
+  with `Connection: close` and without the invite's cookie, not the request sent after it in the
+  same write, not one sent after the answer (the connection ended at once), and exactly a body's
+  length; a body sent in pieces waited for; a `Transfer-Encoding`, two lengths, a negative one, an
+  empty one and two too long refused; the bearer through and stripped; forged stamps in two
+  spellings and `X-Gorymatter-Settings` taken out, and three that are not plain header lines
+  refused; a WebSocket both ways with the cookie and asked without; the `--bind` listeners as they
+  were; no listener without a word, with an empty one or one a cookie cannot carry. Each of four
+  breaks (the gate letting all through, any of several guesses passing, no stripping, every byte
+  passed on) failed the tests that guard it. Play's report and settings tests: a player from
+  outside told three times and nothing written; read-only and no tailnet name or address in the
+  settings' answer at three hosts. Play's full suite: 371 passed, 144 ignored, none failed (1,147
+  s). The wiki's 7 passed, its check 0 problems. End to end, against a router and a play server of
+  this build on ports of their own with a throwaway word: the router with `--public` and no word
+  logged why and exited, and with an empty word beside a `--bind` the bind answered and nothing
+  listened on the public port; neither log ever held the word. Through the gate, `/`, `/lab/`,
+  `/lab/settings.json` and `/hub` asked for the word; the link answered 302 to `/lab/?x=1` with
+  the cookie; with it the game page (515 kB) and the lab came back; a change of the settings with
+  and without a forged stamp, a restart, feedback and a weird report all 403, the reports 403;
+  eleven tries to climb out of the lab's folders (`..`, escaped, `%00`) all 404; fourteen answers,
+  2.35 MB, held no tailnet name, address, host name, home path or the word. In headless Chromium:
+  the page asking for the word; typed in, the game at `/` with no word in the address, the cookie
+  HttpOnly, Secure, SameSite Lax for 365 days; the page's WebSocket welcomed; feedback and a weird
+  report sent on a socket from the page both refused with the reason, no feedback or weird report
+  in the state folder; the lab's settings page "Read-only here." with its inputs off, its feedback
+  page "Not sent." with the reason; a browser without the cookie asked for the word at `/lab/`.
+  Again with the final router (one guess a request, the cookie stripped): two keys and two cookies
+  with the right one among them asked again, a raw tab in the request line a 400, the game page,
+  the hub and a WebSocket's welcome through, its two reports refused. - **For the owner to do**:
+  write `~/.config/gorymatter/public.env` (`chmod 600`) with `GORYMATTER_INVITE=<word>` (gmgof's
+  word, for the old cookies to work) and, if wanted, `GORYMATTER_ADMIN_KEY=<key>`; once merged,
+  build the router and restart `gorymatter.service` (a deploy never restarts the router, D-33, so
+  this one move drops everyone a moment); then point gorymatter.com's tunnel at 127.0.0.1:8089,
+  never at 8090, which has no gate. - **For the owner to decide**: a throttle on wrong guesses
+  (here, by Cloudflare's address for the visitor, or a Cloudflare rule) or a long word; whether
+  the lab (the wiki, which carries this record) is for invite holders or the tailnet alone;
+  whether `/design` and the hub's link to the design document stay for them; whether a public
+  player's name and deaths are kept on disk (they are, as gameplay); a cap on connections (each a
+  thread; out of threads the public listener stops, closed); the pause screen still shows the
+  feedback buttons to a public player, who is told it was not kept.

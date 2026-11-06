@@ -30,6 +30,9 @@ const OUT_SIDE: f32 = 1.6;
 pub(crate) struct Rider {
     pub id: u32,
     pub car: Car,
+    /// Which of the car's passenger seats (`passenger_seats`): 0 but in the tuk tuk's bench's
+    /// other half (D-109).
+    pub n: usize,
     pub obj: usize,
     pub seat: Option<Seat>,
 }
@@ -38,11 +41,20 @@ pub(crate) struct Rider {
 /// seats are alike), held equal to it by a test.
 pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
     match model {
-        "dually" => Vec3::new(0.0, 0.522, 0.081),
+        // (the 18-wheeler's tractor and the bus sit their drivers as the dually does, D-112,
+        // D-111)
+        "dually" | "semi" | "bus" => Vec3::new(0.0, 0.522, 0.081),
         "jeep" | "jeep2" => Vec3::new(0.0, 0.62, 0.06),
         "jeep3" | "jeep4" => Vec3::new(0.0, 0.45, 0.06),
         "cyber" => Vec3::new(0.0, 0.408, 0.012),
-        "sedan" | "police" => Vec3::new(0.0, 0.316, -0.035),
+        "sedan" | "police" | "wagon" => Vec3::new(0.0, 0.316, -0.035),
+        "muscle" => Vec3::new(0.0, 0.24, -0.04),
+        "trackcar" => Vec3::new(0.0, 0.3, -0.04),
+        // (D-109: the hatch's roof 5 cm lower than the sedan's, the mini's 3 cm higher; the tuk
+        // tuk's driver upright under its canopy)
+        "hatch" => Vec3::new(0.0, 0.27, -0.035),
+        "mini" => Vec3::new(0.0, 0.33, -0.035),
+        "tuktuk" => Vec3::new(0.0, 0.58, 0.06),
         _ => Vec3::new(0.0, 0.38, 0.06),
     }
 }
@@ -70,13 +82,32 @@ pub(crate) fn sit(model: &str) -> Sit {
         knee: -1.5,
     };
     match model {
-        "sedan" | "police" => Sit {
+        "sedan" | "police" | "wagon" => Sit {
             drop: 0.35,
             recline: 0.30,
             ahead: 0.14,
             knee: -0.2,
         },
-        "dually" => Sit {
+        "hatch" => Sit {
+            drop: 0.40,
+            recline: 0.32,
+            ahead: 0.14,
+            knee: -0.2,
+        },
+        "mini" => Sit {
+            drop: 0.33,
+            recline: 0.28,
+            ahead: 0.14,
+            knee: -0.2,
+        },
+        // (upright on a seat over the floor, the feet forward to it, D-109)
+        "tuktuk" => Sit {
+            drop: 0.08,
+            recline: 0.0,
+            ahead: 0.05,
+            knee: -1.3,
+        },
+        "dually" | "semi" | "bus" => Sit {
             drop: 0.18,
             recline: 0.10,
             ahead: 0.08,
@@ -87,6 +118,20 @@ pub(crate) fn sit(model: &str) -> Sit {
             recline: 0.20,
             ahead: 0.10,
             knee: -0.4,
+        },
+        // (the muscle car's roof lower than the sedan's; the track car's seat low in its frame,
+        // the legs out under the scuttle, D-110)
+        "muscle" => Sit {
+            drop: 0.4,
+            recline: 0.35,
+            ahead: 0.14,
+            knee: -0.2,
+        },
+        "trackcar" => Sit {
+            drop: 0.32,
+            recline: 0.35,
+            ahead: 0.12,
+            knee: -0.2,
         },
         _ => d27,
     }
@@ -211,15 +256,46 @@ impl Game {
     /// over a Jolt car's `seat_r` as the driver's stands over `seat_l`, or on a beam car's right
     /// seat's point as its driver's on its left. None for a car with no other seat.
     pub(crate) fn passenger_seat(&self, car: Car) -> Option<(Vec3, Quat)> {
+        self.passenger_seat_n(car, 0)
+    }
+
+    /// The panels of a Jolt car's passenger seats: `seat_r`, then any `seat_r2`, `seat_r3`...
+    /// (D-109: the tuk tuk's bench seats two), in the file's order.
+    fn passenger_panels(file: &VehicleFile) -> Vec<&vehicle::Panel> {
+        file.panels
+            .iter()
+            .filter(|p| {
+                p.id.strip_prefix("seat_r")
+                    .is_some_and(|n| n.is_empty() || n.parse::<u32>().is_ok())
+            })
+            .collect()
+    }
+
+    /// How many passenger seats car `car` has (a beam car one).
+    pub(crate) fn passenger_seats(&self, car: Car) -> usize {
+        match car {
+            Car::Jolt(slot) => self
+                .vehs
+                .get(slot)
+                .map_or(0, |v| Self::passenger_panels(&v.file).len()),
+            Car::Beam(_) => 1,
+        }
+    }
+
+    /// Where its passenger seat `n` stands now, as `passenger_seat`.
+    pub(crate) fn passenger_seat_n(&self, car: Car, n: usize) -> Option<(Vec3, Quat)> {
         match car {
             Car::Jolt(slot) => {
                 let v = self.vehs.get(slot)?;
-                let p = v.file.panels.iter().find(|p| p.id == "seat_r")?;
+                let p = *Self::passenger_panels(&v.file).get(n)?;
                 let (cp, cr) = pose(&self.world, v.built.chassis)?;
                 let at = Vec3::from(p.at) + Vec3::Y * (p.size[1] / 2.0 + DRIVER_HALF[1]);
                 Some((cp + cr * at, cr))
             }
             Car::Beam(c) => {
+                if n > 0 {
+                    return None;
+                }
                 let b = &self.beams.get(c)?.body;
                 let (_, r) = b.frame();
                 let at = b.at("seatr");
@@ -231,21 +307,31 @@ impl Game {
     /// The car someone else drives whose free passenger seat is nearest `at` (your chest) and
     /// within `SHOTGUN_REACH`, and how far.
     pub(crate) fn shotgun_offer(&self, at: Vec3) -> Option<(Car, f32)> {
-        let taken: Vec<Car> = self.riders.iter().map(|r| r.car).collect();
+        self.shotgun_seat(at).map(|(car, _, d)| (car, d))
+    }
+
+    /// As `shotgun_offer`, with which of its seats.
+    pub(crate) fn shotgun_seat(&self, at: Vec3) -> Option<(Car, usize, f32)> {
+        let taken: Vec<(Car, usize)> = self.riders.iter().map(|r| (r.car, r.n)).collect();
         (0..self.vehs.len())
             .map(Car::Jolt)
             .chain((0..self.beams.len()).map(Car::Beam))
-            .filter(|&car| self.car_driven(car) && !taken.contains(&car))
+            .filter(|&car| self.car_driven(car))
             .filter(|&car| !matches!(car, Car::Jolt(s) if self.vehs[s].burning))
-            .filter_map(|car| self.passenger_seat(car).map(|(p, _)| (car, p.distance(at))))
-            .filter(|(_, d)| *d < SHOTGUN_REACH)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .flat_map(|car| (0..self.passenger_seats(car)).map(move |n| (car, n)))
+            .filter(|seat| !taken.contains(seat))
+            .filter_map(|(car, n)| {
+                self.passenger_seat_n(car, n)
+                    .map(|(p, _)| (car, n, p.distance(at)))
+            })
+            .filter(|(_, _, d)| *d < SHOTGUN_REACH)
+            .min_by(|a, b| a.2.total_cmp(&b.2))
     }
 
     /// E on foot with your chest at `at`: into the passenger seat `shotgun_offer` finds, unless a
     /// car you could drive yourself (a free one within `REACH`) is nearer. Whether it did.
     pub(crate) fn ride_if_offered(&mut self, k: usize, at: Vec3) -> bool {
-        let Some((car, d)) = self.shotgun_offer(at) else {
+        let Some((car, n, d)) = self.shotgun_seat(at) else {
             return false;
         };
         let free = (0..self.vehs.len())
@@ -257,7 +343,7 @@ impl Game {
         if d >= free {
             return false;
         }
-        if let Err(e) = self.ride_shotgun(k, car) {
+        if let Err(e) = self.ride_shotgun_in(k, car, n) {
             eprintln!("play: riding shotgun: {e}");
         }
         true
@@ -269,7 +355,17 @@ impl Game {
         k: usize,
         car: Car,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let (at, rot) = self.passenger_seat(car).ok_or("no passenger seat")?;
+        self.ride_shotgun_in(k, car, 0)
+    }
+
+    /// Player `k` into passenger seat `n` of `car`.
+    pub(crate) fn ride_shotgun_in(
+        &mut self,
+        k: usize,
+        car: Car,
+        n: usize,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let (at, rot) = self.passenger_seat_n(car, n).ok_or("no passenger seat")?;
         let id = self.players[k].id;
         let hidden = |p: u8| Vis {
             kind: "box",
@@ -309,6 +405,7 @@ impl Game {
                 Rider {
                     id,
                     car,
+                    n,
                     obj,
                     seat: Some(Seat {
                         body,
@@ -325,6 +422,7 @@ impl Game {
                 Rider {
                     id,
                     car,
+                    n,
                     obj,
                     seat: None,
                 }
@@ -367,8 +465,16 @@ impl Game {
         let id = self.players[k].id;
         // (beside the car, on the other side when zombies are at your window, D-101; where
         // the seat is if the car is gone)
+        // (the tuk tuk's bench's left half out on its left, D-109)
+        let n = self.riders.iter().find(|r| r.id == id).map_or(0, |r| r.n);
+        let side = match car {
+            Car::Jolt(slot) => Self::passenger_panels(&self.vehs[slot].file)
+                .get(n)
+                .map_or(-1.0, |p| if p.at[0] > 0.0 { 1.0 } else { -1.0 }),
+            Car::Beam(_) => -1.0,
+        };
         let out = match car {
-            Car::Jolt(slot) => self.exit_side(slot, -OUT_SIDE),
+            Car::Jolt(slot) => self.exit_side(slot, side * OUT_SIDE),
             Car::Beam(_) => -OUT_SIDE,
         };
         let beside = self
@@ -382,6 +488,9 @@ impl Game {
         }
         self.players[k].character = self.make_character(beside);
         self.players[k].vel = Vec3::ZERO;
+        self.players[k].ride_vel = Vec3::ZERO;
+        self.players[k].aboard = None;
+        self.players[k].floor = None;
         self.players[k].mode = Mode::Walk;
         self.players[k].eye = None;
     }
@@ -614,7 +723,7 @@ pub(crate) mod tests {
     use super::*;
 
     /// Player 1 put on their feet at `at` (on the floor there), still.
-    fn put(g: &mut Game, k: usize, at: Vec3) {
+    pub(crate) fn put(g: &mut Game, k: usize, at: Vec3) {
         let cid = g.players[k].character.expect("on their feet");
         let y = g.floor_at(at.x, at.z, at.y + 1.5);
         g.world
@@ -656,6 +765,10 @@ pub(crate) mod tests {
             )
             .unwrap();
         let at = Vec3::new(1000.0, 0.0, -1450.0);
+        // (the muscle car and the track car are made at the first step, D-110)
+        if !g.vehs.iter().any(|v| v.model == model) && !beamcar::BEAM_MODELS.contains(&model) {
+            g.step();
+        }
         let car = if beamcar::BEAM_MODELS.contains(&model) {
             let c = g.beams.iter().position(|b| b.model == model).expect("one");
             g.reset_beam(c, at + Vec3::Y * 0.1, 0.0);
@@ -697,9 +810,9 @@ pub(crate) mod tests {
     }
 
     /// A player's record in the snapshot: id 2, mode 1, vehicle 2, eye 2, feet, yaw and speed
-    /// 20, tool 1, held 2, grabbed 1, rpm 2, gear 1, steer 1, room 2, battery 1, the hands 3
-    /// (D-104: pitch, act, phase).
-    const RECORD: usize = 41;
+    /// 20, tool 1, held 2, grabbed 1, rpm 2, gear 1, steer 1, room 2, battery 1, the hands 4
+    /// (D-104: pitch, act, phase; D-106: lean).
+    const RECORD: usize = 42;
 
     /// D-82: E beside the passenger side of the sedan someone drives seats you; the snapshot
     /// says who is in which seat; you ride with it; its driver getting out leaves you seated;
@@ -1186,7 +1299,9 @@ pub(crate) mod tests {
     #[test]
     fn heads_sit_under_the_roofs() {
         let mut worst = f32::MAX;
-        for model in ["sedan", "police", "dually", "cyber"] {
+        for model in [
+            "sedan", "police", "dually", "cyber", "muscle", "wagon", "hatch", "mini", "tuktuk",
+        ] {
             let (mut g, car) = two_aboard(model);
             press_e(&mut g, 1);
             assert_eq!(g.riding(1), Some(car), "{model}: seated");
@@ -1361,6 +1476,7 @@ pub(crate) mod tests {
             ("E_BOARD", crate::range::BOARD_REACH),
             ("E_TAKE", crate::WAND_REACH + 0.6),
             ("E_DOOR_FROM", crate::ignition::DOOR_FROM),
+            ("E_GARAGE", crate::fastcars::DOOR_REACH),
         ];
         for (name, server) in pairs {
             let page = value(name);
@@ -1382,7 +1498,8 @@ pub(crate) mod tests {
             .find(|l| l.starts_with("const EYE = {"))
             .expect("the page's EYE");
         for model in [
-            "dually", "jeep", "jeep2", "jeep3", "jeep4", "sedan", "police", "cyber",
+            "dually", "jeep", "jeep2", "jeep3", "jeep4", "sedan", "police", "cyber", "muscle",
+            "trackcar", "wagon", "hatch", "mini", "tuktuk", "semi",
         ] {
             let key = format!(" {model}: [");
             let at = line.find(&key).expect("an eye for the model") + key.len();

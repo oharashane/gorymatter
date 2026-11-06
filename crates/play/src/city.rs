@@ -9,12 +9,14 @@ use glam::{EulerRot, Quat, Vec3};
 use serde::Serialize;
 
 mod alleys;
+mod busbay;
 mod charger;
 mod grow;
 mod hospital;
 mod lot;
 mod places;
 mod range;
+mod smallcars;
 mod surfaces;
 mod trucks;
 pub use alleys::AlleyMark;
@@ -3941,7 +3943,15 @@ mod tests {
         for seed in [1987, 7, 42] {
             let c = generate(seed);
             let lot = c.lot.as_ref().expect("the car lot");
-            let models: Vec<&str> = lot.bays.iter().map(|b| b.model).collect();
+            // (the bus's bay, D-111, where the lot has its north half: seed 1987's)
+            let bus = lot.bays.iter().any(|b| b.model == "bus");
+            assert!(bus || seed != 1987, "seed {seed}: no bus");
+            let models: Vec<&str> = lot
+                .bays
+                .iter()
+                .map(|b| b.model)
+                .filter(|m| *m != "bus")
+                .collect();
             assert_eq!(
                 models,
                 [
@@ -3953,7 +3963,13 @@ mod tests {
                     "police",
                     "motorbike",
                     "cyber",
-                    "dually"
+                    "muscle",
+                    "dually",
+                    // (D-109)
+                    "wagon",
+                    "hatch",
+                    "mini",
+                    "tuktuk"
                 ]
             );
             let inside = |x: f32, z: f32| {
@@ -3964,8 +3980,10 @@ mod tests {
             // no signs in it, nor their boards (D-93): only the charging post's own lit board
             // (in the lot itself, from the street to the crash yard's wall and its two rows'
             // backs: the hospital stands on ground the lot's block gave up, D-80)
-            let xs = lot.bays.iter().map(|b| b.at[0]);
-            let zs = lot.bays.iter().map(|b| b.at[2]);
+            // (the bus's bay, D-111, out in the lot's north half, is not counted in its extent)
+            let rows = || lot.bays.iter().filter(|b| b.model != "bus");
+            let xs = rows().map(|b| b.at[0]);
+            let zs = rows().map(|b| b.at[2]);
             let (lx0, lz0) = (
                 xs.clone().fold(f32::MAX, f32::min) - 6.5,
                 zs.clone().fold(f32::MAX, f32::min) - 4.5,

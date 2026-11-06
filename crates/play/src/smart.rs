@@ -244,6 +244,9 @@ pub(crate) struct Tune {
     /// ones that see it.
     pub(crate) hear: bool,
     pub(crate) relay: bool,
+    /// Risen zombies hear beyond the aggro too (D-107); off, they hunt from `HUNT` m and hear
+    /// nothing, as D-105 had them.
+    pub(crate) risers: bool,
 }
 
 impl Default for Tune {
@@ -261,6 +264,7 @@ impl Default for Tune {
             lead_far: LEAD_FAR,
             hear: true,
             relay: true,
+            risers: true,
         }
     }
 }
@@ -1137,8 +1141,10 @@ pub(crate) struct Wits {
     trail: [Vec3; 4],
     /// A smart one's mind; none for a dumb one.
     pub(crate) mind: Option<Box<Mind>>,
-    /// A sound it heard with nobody in its reach, which it goes to (D-105; smart or dumb).
+    /// A sound it heard with nobody in its reach, which it goes to (D-105; smart or dumb), and
+    /// the last place it went to one and when it got there (D-107).
     pub(crate) heard: Option<crate::hear::Heard>,
+    pub(crate) been: Option<(Vec3, u64)>,
 }
 
 impl Wits {
@@ -1447,6 +1453,7 @@ impl Game {
         let mut after: Vec<(usize, Vec3, Vec3, Option<usize>)> = Vec::new();
         for (i, z) in self.zombies.iter_mut().enumerate() {
             let heard = z.wits.heard.filter(|_| tune.hear).map(|h| h.at);
+            let reach = z.reach(aggro);
             let Some(m) = z.wits.mind.as_mut() else {
                 continue;
             };
@@ -1466,7 +1473,6 @@ impl Game {
             let Some((at, _)) = pose(&self.world, z.body.parts[h::PELVIS]) else {
                 continue;
             };
-            let reach = if z.hunts { HUNT } else { aggro };
             let found = targets
                 .iter()
                 .enumerate()

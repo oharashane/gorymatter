@@ -115,6 +115,7 @@ pub(crate) enum K {
     // (D-95: the gravity wand's grab on what lives)
     ShockAfter,
     ShockKills,
+    ShockKillsSpider,
     // (D-96: stalls)
     StallRevs,
     StallCrash,
@@ -132,8 +133,10 @@ pub(crate) enum K {
     HearGore,
     HearKnock,
     HearWalls,
+    // (D-111: standing on what moves)
+    Footing,
 }
-pub(crate) const COUNT: usize = 69;
+pub(crate) const COUNT: usize = 71;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -218,8 +221,8 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "D-63", New),
     row(K::BiteAfter, "bite_after", "Horde", "a grab bites after", "s", Num, (BITE_AFTER, 0.3, 5.0, 0.1),
         "How long a zombie holds you before its bite kills.", "D-18", Now),
-    row(K::Spiders, "spiders", "Spider", "spiders in the town", "", Int, (1.0, 0.0, 3.0, 1.0),
-        "How many spiders hunt (PLAY_SPIDERS, when set, still wins).", "D-38", Restart),
+    row(K::Spiders, "spiders", "Spider", "spiders in the town", "", Int, (2.0, 0.0, 3.0, 1.0),
+        "How many spiders hunt, each from a dark alley of its own (PLAY_SPIDERS, when set, still wins).", "D-107", Restart),
     row(K::SpiderAgain, "spider_again", "Spider", "a dead spider is replaced after", "s", Num, (spider::AGAIN_AFTER, 5.0, 600.0, 5.0),
         "How long a killed spider lies before a new one stands far from everyone.", "D-51", Now),
     row(K::KillKmh, "kill_kmh", "Spider", "a car kills it from", "km/h", Num, (spider::KILL_KMH, 20.0, 150.0, 5.0),
@@ -332,8 +335,11 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::ShockAfter, "shock_after", "Hands and the wand", "grabbed before the current", "s", Num, (crate::shock::BEFORE, 0.0, 10.0, 0.1),
         "The gravity wand's grab on a creature or a player holds it as any thing this long (carried, flung with a right click) before its current starts.",
         "D-95", Now),
-    row(K::ShockKills, "shock_kills", "Hands and the wand", "the current kills after", "s", Num, (crate::shock::KILLS, 0.5, 20.0, 0.5),
-        "Once the grab's current starts, what it holds dies this long after; let go sooner, it lives.",
+    row(K::ShockKills, "shock_kills", "Hands and the wand", "the current kills after", "s", Num, (crate::shock::KILLS, 0.5, 40.0, 0.5),
+        "Once the grab's current starts, a zombie or a player it holds dies this long after; let go sooner, it lives.",
+        "D-95", Now),
+    row(K::ShockKillsSpider, "shock_kills_spider", "Hands and the wand", "the current kills the spider after", "s", Num, (crate::shock::KILLS_SPIDER, 0.5, 60.0, 0.5),
+        "Once the grab's current starts, the spider it holds dies this long after, holding you there the while; let go sooner, it lives.",
         "D-95", Now),
     // (D-96)
     row(K::StallRevs, "stall_revs", "Vehicles", "an engine stalls under", "× idle", Num, (ignition::STALL_REVS, 0.1, 1.0, 0.05),
@@ -370,6 +376,8 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "Something heavy hitting something, a panel torn off, tyres skidding, a car landing, a post falling, a missed gear, a zombie beating on car glass or breaking it, an engine starting or stalling.", "D-105", Now),
     row(K::HearWalls, "hear_walls", "Hearing", "through walls, a sound carries", "×", Num, (hear::WALLS, 0.0, 1.0, 0.05),
         "With the town's walls or buildings between, a sound is heard only this share as far.", "D-105", Now),
+    row(K::Footing, "footing", "Players", "a moving floor's pull on your feet, at most", "m/s²", Num, (riding::FOOTING, 0.5, 20.0, 0.5),
+        "Standing in the bus (or on any vehicle) you ride with it; braking or turning harder than this throws you forward or to the side, and the ground takes what a jump off it gave you as fast.", "D-111", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
@@ -984,8 +992,8 @@ pub(crate) mod why {
     pub(crate) const NOT_PAGE: &str = "A change must come from the settings page itself.";
     pub(crate) const MAY: &str =
         "You may change these: this device is on the tailnet, signed in as the server's owner.";
-    pub(crate) const OWNERS: &str =
-        "What was sent is for the owner's own devices to read; yours was kept.";
+    // (not "yours was kept": from outside the tailnet nothing is, D-114)
+    pub(crate) const OWNERS: &str = "What was sent is for the owner's own devices to read.";
 }
 
 /// The host a request was addressed to, without its port, lower case, no trailing dot.
@@ -1781,6 +1789,19 @@ mod tests {
             (Some(false), Some(why::NOT_TAILNET))
         );
         assert_eq!(v["settings"].as_array().unwrap().len(), COUNT);
+        // from the internet (the public listener, D-114): read-only, and nothing in the answer
+        // names this machine on the tailnet, by name or address, whatever host it was asked at
+        for host in ["gorymatter.com", "box.tail0.ts.net:8090", "100.64.0.1:8090"] {
+            let (st, v) = send(format!(
+                "GET /lab/settings.json HTTP/1.1\r\nHost: {host}\r\n\r\n"
+            ));
+            let text = v.to_string();
+            assert!(st.contains("200") && v["may_change"] == false, "{st}");
+            assert_eq!(v["why"].as_str(), Some(why::NOT_TAILNET));
+            for name in ["tail0", "ts.net", "100.64.0.1", "100.101.2"] {
+                assert!(!text.contains(name), "{host}: {name} in the answer");
+            }
+        }
         let body = r#"{"set": {"jump": 9}}"#;
         let post = |extra: &str| {
             format!(

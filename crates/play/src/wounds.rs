@@ -224,8 +224,9 @@ impl Game {
         let Some(car) = self.aboard(j) else {
             return false;
         };
+        // (nor the track car's, among its tubes, D-110)
         if let Car::Jolt(slot) = car {
-            if self.vehs[slot].model == "motorbike" {
+            if matches!(self.vehs[slot].model, "motorbike" | "trackcar") {
                 return false;
             }
         }
@@ -565,14 +566,18 @@ impl Game {
         let _ = self.players[j].tx.send(Out::Text(msg.to_string()));
     }
 
-    /// Whether player `j` sits in an open vehicle (every jeep, the beam jeeps among them, and
-    /// the motorbike): within a zombie's or a spider's reach (D-86). A closed car (the sedan, the
-    /// police car, the dually, the cyber truck) keeps them out of a spider's; a zombie reaches in
-    /// through a broken window (D-101, `open_bites`).
+    /// Whether player `j` sits in an open vehicle (every jeep, the beam jeeps among them, the
+    /// motorbike and the track car, D-110): within a zombie's or a spider's reach (D-86). A
+    /// closed car (the sedan, the police car, the muscle car, the dually, the cyber truck) keeps
+    /// them out of a spider's; a zombie reaches in through a broken window (D-101,
+    /// `open_bites`).
     pub(crate) fn open_seat(&self, j: usize) -> bool {
         match self.aboard(j) {
             Some(Car::Jolt(slot)) => {
-                matches!(self.vehs[slot].model, "jeep" | "jeep2" | "motorbike")
+                matches!(
+                    self.vehs[slot].model,
+                    "jeep" | "jeep2" | "motorbike" | "trackcar"
+                )
             }
             Some(Car::Beam(c)) => self.beams[c].model.starts_with("jeep"),
             None => false,

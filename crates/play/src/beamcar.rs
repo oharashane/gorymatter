@@ -392,6 +392,9 @@ impl Game {
                 self.players[k].flying = true;
             }
             self.players[k].vel = vel;
+            self.players[k].ride_vel = Vec3::ZERO;
+            self.players[k].aboard = None;
+            self.players[k].floor = None;
             if let Ok(mut cm) = self.world.character_mut(cid) {
                 let _ = cm.set_position(v3(feet + push));
                 let _ = cm.set_linear_velocity(vel.into());
@@ -463,6 +466,9 @@ impl Game {
         self.beams[car].ign.parked = false;
         self.players[k].character = self.make_character(feet);
         self.players[k].vel = Vec3::ZERO;
+        self.players[k].ride_vel = Vec3::ZERO;
+        self.players[k].aboard = None;
+        self.players[k].floor = None;
         self.players[k].mode = Mode::Walk;
         self.players[k].eye = None;
     }
@@ -599,11 +605,13 @@ impl Game {
             // (rolling downhill as the clutch went in, not pushed there while it lugs)
             let launch = crate::ignition::launches(
                 gear,
+                crate::ignition::PULLS_AWAY,
                 c.body.drive.torque >= second_from,
                 downhill && c.ign.lug == 0.0,
             );
             let lugged = crate::ignition::lugged(
                 gear,
+                crate::ignition::PULLS_AWAY,
                 throttle > 0.0,
                 wheel_revs,
                 idle,

@@ -5,7 +5,7 @@ reached from Rust through the `oxijolt` crate, carries what the new game needs b
 committed to it. The short answer is yes, with two things to design around and one thing the
 engine cannot do for us.
 
-Everything here ran headless on mainbrain (12 logical cores, release build), 60 Hz steps. The
+Everything here ran headless on the game's machine (12 logical cores, release build), 60 Hz steps. The
 code is in this repository; `cargo run --release -- all` reproduces it.
 
 ## The verdict

@@ -7,7 +7,7 @@
 //! kill"): a creature held by the part it caught (a zombie limp in it), a player carried where
 //! the beam takes them, their keys doing nothing; a right click flings either. After the
 //! world's `shock_after` s (`BEFORE` unless set) the current starts, and what it holds dies the
-//! world's `shock_kills` s (`KILLS`) after that.
+//! world's `shock_kills` s (`KILLS`) after that, the spider `shock_kills_spider` s (`KILLS_SPIDER`).
 //!
 //! In the current a live zombie's brain lets go and its motors are aimed each tick at its own pose
 //! with every part turned a jerk (`JERK` rad about an axis that changes every `JERK_EVERY`
@@ -21,10 +21,13 @@
 
 use super::*;
 
-/// Seconds the grab holds before its current starts, and of the current that kill (the world's
-/// settings' defaults, D-95).
-pub(crate) const BEFORE: f32 = 1.5;
-pub(crate) const KILLS: f32 = 5.0;
+/// Seconds the grab holds before its current starts, and of the current that kill a zombie or a
+/// player, and the spider (the world's settings' defaults, D-95; the owner, 2026-11-05: "i think
+/// it should take 2 seconds to start, and take 10 seconds to kill a zombie and 20 seconds to kill
+/// a spider (which makes you vulnerable), that makes it more fair").
+pub(crate) const BEFORE: f32 = 2.0;
+pub(crate) const KILLS: f32 = 10.0;
+pub(crate) const KILLS_SPIDER: f32 = 20.0;
 /// How far each of a zombie's parts is turned off its own pose (rad), and how often the jerk
 /// changes (ticks).
 const JERK: f32 = 0.7;
@@ -347,7 +350,11 @@ impl Game {
             {
                 self.event("smoke", at, json!({}));
             }
-            if ticks as f32 * DT >= self.settings.get(settings::K::ShockKills) {
+            let kills = match s.on {
+                Target::Spider(_) => settings::K::ShockKillsSpider,
+                _ => settings::K::ShockKills,
+            };
+            if ticks as f32 * DT >= self.settings.get(kills) {
                 self.fry(k, s);
             }
         }
