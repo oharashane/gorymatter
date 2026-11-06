@@ -4,7 +4,11 @@
 # nose and tail on frame ends that bend, crush mounts that give and stay given, a bonnet and a
 # boot lid that fold, glass all round (D-101). Its tyres share their grip between along and
 # across (`shared_grip`): full throttle in first and second spins the rear tyres, and a
-# spinning tyre holds little sideways, so the tail comes round under power. No badge on it.
+# spinning tyre holds little sideways, so the tail comes round under power. Toned down after the
+# owner drove it (D-110's addition: "i cant even get it to fourth gear, and i can't go around a
+# turn"): bias-ply tyres that grip most slipping 15% (a little wheelspin keeps most of its grip
+# sideways), wider rear tyres, its weight further back, a big cam's softer pull low down. No badge
+# on it.
 name = "muscle"
 weld_window = 0.05
 about = "A 1970s muscle coupe: about 1,750 kg, a 420 N·m V8 to the rear wheels through four gears, tyres that share their grip, its body in 38 pieces, two long doors."
@@ -12,7 +16,7 @@ about = "A 1970s muscle coupe: about 1,750 kg, a 420 N·m V8 to the rear wheels 
 [chassis]
 size = [1.8, 0.3, 3.5]           # the floor pan, full extents, metres (the nose and tail beyond it)
 mass = 1150
-centre_of_mass = [0, -0.1, -0.05]
+centre_of_mass = [0, -0.1, -0.2]   # (0.15 m further back than at first: a battery in the boot)
 colour = "dark"
 
 [wheels]
@@ -29,15 +33,19 @@ drive = "rear"
 brake = 1700
 hand_brake = 2500
 anti_roll = 900
-grip = 0.95
+grip = 0.95                      # (across; the rear's times `rear_grip`, then the game's 1.25)
+rear_grip = 1.2                  # (wider rear tyres)
+grip_along = 1.2
 shared_grip = true
+peak_along = 0.15                # (bias-ply: gripping most slipping 15%, Jolt's road tyre 6%)
 
 [engine]
 torque = 420
 rpm = [700, 6000]
 inertia = 0.55
-# (a big V8's: most of its pull low and broad, at four tenths of its redline already 0.93)
-curve = [[0.0, 0.78], [0.4, 0.93], [0.62, 1.0], [0.85, 0.94], [1.0, 0.84]]
+# (a big V8 on a big cam: half its pull at idle, coming on from half its redline, all of it at
+# 0.65; D-110's first had 0.78 at idle and 0.93 at four tenths, all at once)
+curve = [[0.0, 0.5], [0.3, 0.6], [0.5, 0.84], [0.65, 1.0], [0.85, 0.95], [1.0, 0.84]]
 
 [gearbox]
 ratios = [2.44, 1.77, 1.34, 1.0]

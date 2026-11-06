@@ -224,7 +224,12 @@ shares it (D-110, a friction circle through Jolt's tyre callback, the vendored o
 grip at it split between along and across as they are. Below the peak it is Jolt's own; past it a
 spinning or locked tyre holds little sideways, and one sliding sideways little along. The muscle
 car has it. `grip_along` scales the tyres' grip along (driving and braking) as `grip` does across:
-the track car's sticky tyres are 2.2 along and 1.8 across.
+the track car's sticky tyres are 2.2 along and 1.8 across. `peak_along` is the slip ratio at which a
+tyre grips most along (Jolt's 0.06; it falls to its sliding grip at 10/3 of that), and a shared grip
+reads it: the muscle car's bias-ply tyres peak at 0.15, so a little wheelspin keeps most of their
+grip sideways and a burnout keeps little (D-110's addition). `limited_slip` in `[gearbox]` is each
+differential's ratio of the faster wheel to the slower past which the torque goes to the slower
+(Jolt's 1.4 if not given), 0 for an open differential.
 
 ## A bus to walk about in
 

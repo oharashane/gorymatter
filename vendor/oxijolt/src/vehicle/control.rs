@@ -321,30 +321,40 @@ impl VehicleMut<'_, WheeledVehicle> {
     /// locked grips little across, and one sliding across grips little along. Jolt's own gives
     /// each direction its whole curve whatever the other does. For wheels on the shape of
     /// Jolt's default curves (`WheelSettings::DEFAULT_LONGITUDINAL_FRICTION` and
-    /// `DEFAULT_LATERAL_FRICTION`, their friction scaled or not). Not part of
-    /// [`WorldState`](crate::WorldState). Added in gorymatter's vendored copy (D-110).
-    pub fn share_tire_grip(&mut self) {
-        // SAFETY: as in `set_driver_input`; the callback is a plain function that keeps nothing
-        // and reads no user data, so it may run on any of the solver's threads.
+    /// `DEFAULT_LATERAL_FRICTION`, their friction scaled or not), the along curve's peak at
+    /// `peak_along` (Jolt's 0.06) and its fall to the slide's grip at 10/3 of that, as its own.
+    /// Not part of [`WorldState`](crate::WorldState). Added in gorymatter's vendored copy (D-110).
+    pub fn share_tire_grip(&mut self, peak_along: f32) {
+        let along = crate::WheelSettings::DEFAULT_LONGITUDINAL_FRICTION;
+        let across = crate::WheelSettings::DEFAULT_LATERAL_FRICTION;
+        let k = peak_along / along[1].0;
+        let slips = Box::new([along[1].0 * k, along[2].0 * k, across[1].0, across[2].0]);
+        let data = (&*slips as *const [f32; 4]).cast_mut().cast();
+        // SAFETY: as in `set_driver_input`. The callback keeps nothing and only reads `slips`,
+        // which this vehicle's entry holds until it is dropped after the constraint (and so the
+        // controller and its callback) or replaced after the new callback is set; it may run on
+        // any of the solver's threads.
         unsafe {
             JPH_WheeledVehicleController_SetTireMaxImpulseCallback(
                 self.controller().cast(),
                 Some(shared_grip),
-                std::ptr::null_mut(),
+                data,
             );
         }
+        self.entry.grip = Some(slips);
     }
 }
 
 /// A tyre's grip shared between along and across (`VehicleMut::share_tire_grip`). Each slip is
-/// taken as a share of where its curve peaks (along, a slip ratio of 0.06; across, 3 degrees),
+/// taken as a share of where its curve peaks (`user`: along, a slip ratio, Jolt's 0.06; across,
+/// degrees, 3; then where each falls to its slide's grip),
 /// and the two together, `s`, as one slip in the direction they make: the grip is each curve's
 /// at `s`, split between along and across as the two shares are. Below the peak (`s` up to 1)
 /// the curves rise in a straight line, so this is what each curve gives on its own; past it,
 /// the two take from one grip.
 #[allow(clippy::too_many_arguments)]
 unsafe extern "C" fn shared_grip(
-    _user: *mut std::os::raw::c_void,
+    user: *mut std::os::raw::c_void,
     _wheel: u32,
     out_longitudinal: *mut f32,
     out_lateral: *mut f32,
@@ -355,8 +365,13 @@ unsafe extern "C" fn shared_grip(
     lateral_slip: f32,
     _dt: f32,
 ) {
-    let along = crate::WheelSettings::DEFAULT_LONGITUDINAL_FRICTION;
-    let across = crate::WheelSettings::DEFAULT_LATERAL_FRICTION;
+    let mut along = crate::WheelSettings::DEFAULT_LONGITUDINAL_FRICTION;
+    let mut across = crate::WheelSettings::DEFAULT_LATERAL_FRICTION;
+    if !user.is_null() {
+        // SAFETY: `share_tire_grip` hands four floats its vehicle keeps while this is set.
+        let [ap, ae, cp, ce] = unsafe { *(user as *const [f32; 4]) };
+        (along[1].0, along[2].0, across[1].0, across[2].0) = (ap, ae, cp, ce);
+    }
     let sx = (longitudinal_slip / along[1].0).max(0.0);
     let sy = (lateral_slip.to_degrees() / across[1].0).max(0.0);
     let s = (sx * sx + sy * sy).sqrt();

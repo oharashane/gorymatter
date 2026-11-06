@@ -18,6 +18,10 @@ pub(super) struct Rig {
     wait: u32,
     last: f32,
     pub t: f32,
+    /// Shift up by the engine's revs, as a player reads them on the dash, not by what the gear
+    /// makes of the speed (D-110's addition: a tyre that slips more turns the engine past the
+    /// road's revs, and the road's never reached 90% of the redline).
+    pub by_revs: bool,
 }
 
 /// A tick of it: its speed (km/h along its nose), its yaw rate (deg/s, positive to the
@@ -118,6 +122,7 @@ impl Rig {
             wait: 0,
             last: 0.0,
             t: 0.0,
+            by_revs: false,
         };
         rig.last = rig.pose().1;
         rig
@@ -185,7 +190,13 @@ impl Rig {
             && self.wait == 0
             && self.gear() > 0
             && self.gear() < self.top_gear
-            && self.road(kmh0) > 0.9 * self.redline
+            && (if self.by_revs {
+                // (and the gear's road revs past 0.6 of it: not up a gear at a crawl, wheels
+                // spinning)
+                self.engine_rpm().min(self.road(kmh0) * 1.5)
+            } else {
+                self.road(kmh0)
+            }) > 0.9 * self.redline
         {
             // (off the gas for the shift, D-85)
             self.g.players[0].input.f = f.min(0.0);
@@ -244,6 +255,17 @@ impl Rig {
             heading,
             gear: self.gear(),
             at,
+        }
+    }
+
+    /// Its engine's revs (a Jolt car's; a beam car's what its gear makes of its wheels).
+    pub fn engine_rpm(&self) -> f32 {
+        match self.beam {
+            Some(c) => self.g.beams[c].body.rpm,
+            None => match self.g.vehs[self.slot].built.vehicle {
+                Ride::Car(id) => self.g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+                Ride::Bike(id) => self.g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+            },
         }
     }
 

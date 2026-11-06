@@ -85,6 +85,9 @@ pub(crate) struct VehicleEntry {
     kind: VehicleType,
     /// The vehicle wheel indices of a tracked vehicle's left and right track.
     tracks: Option<[Range<u32>; 2]>,
+    /// The curves' slips that a shared tyre grip reads (`VehicleMut::share_tire_grip`), kept here
+    /// as long as the callback that reads them; after `constraint`, so dropped after it.
+    pub(crate) grip: Option<Box<[f32; 4]>>,
 }
 
 /// The gravity override of the vehicle, or `None` while it uses the world's gravity.
@@ -316,6 +319,7 @@ impl PhysicsWorld {
             wheels: built.geometry,
             kind,
             tracks: built.tracks,
+            grip: None,
         };
         install_tester(&mut entry, built.collision_tester);
         self.note_structure_change();

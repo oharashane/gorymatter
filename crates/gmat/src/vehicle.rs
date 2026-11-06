@@ -470,6 +470,11 @@ pub struct Wheels {
     /// spinning under too much torque still holds its line.
     #[serde(default)]
     pub shared_grip: bool,
+    /// The slip ratio along at which a tyre grips most (Jolt's 0.06 if not given), falling to its
+    /// slide's grip at 10/3 of that: a bias-ply tyre's soft carcass peaks later (D-110's
+    /// addition). A tyre that shares its grip reads it too.
+    #[serde(default)]
+    pub peak_along: Option<f32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -529,6 +534,12 @@ pub struct Gearbox {
     /// slips it hundreds of rpm, and the engine sits on its limiter instead of pulling (D-53).
     #[serde(default = "clutch")]
     pub clutch: f32,
+    /// Each differential's limit on the faster wheel against the slower, Jolt's ratio above which
+    /// all the torque goes to the slower (1.4 if not given, a limited slip). 0 for an open
+    /// differential (D-110's addition): the torque split half and half whatever the wheels do, so
+    /// an unloaded wheel spins alone and the other keeps its grip.
+    #[serde(default)]
+    pub limited_slip: Option<f32>,
 }
 
 /// A panel: a box at `at` (its centre against the chassis box's centre), welded to the
@@ -832,6 +843,9 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     positive("wheels.inertia", w.inertia, &mut errors);
     positive("wheels.grip", w.grip, &mut errors);
     positive("wheels.grip_along", w.grip_along, &mut errors);
+    if let Some(p) = w.peak_along {
+        positive("wheels.peak_along", p, &mut errors);
+    }
     match v.kind.as_str() {
         "car" => {
             positive("wheels.track", w.track, &mut errors);
@@ -1647,7 +1661,7 @@ pub fn spawn(
             .longitudinal_friction(
                 WheelSettings::DEFAULT_LONGITUDINAL_FRICTION
                     .iter()
-                    .map(|&(s, f)| (s, f * w.grip_along))
+                    .map(|&(s, f)| (s * w.peak_along.unwrap_or(0.06) / 0.06, f * w.grip_along))
                     .collect(),
             )
             .lateral_friction(
@@ -1705,9 +1719,14 @@ pub fn spawn(
         four
     };
     let axle = |l: u32, r: u32, share: f32| {
-        VehicleDifferentialSettings::new(Some(l), Some(r))
+        let d = VehicleDifferentialSettings::new(Some(l), Some(r))
             .differential_ratio(file.gearbox.final_ratio)
-            .engine_torque_ratio(share)
+            .engine_torque_ratio(share);
+        match file.gearbox.limited_slip {
+            Some(x) if x > 1.0 => d.limited_slip_ratio(x),
+            Some(_) => d.limited_slip_ratio(f32::MAX),
+            None => d,
+        }
     };
     // (a tandem's second rear axle shares the rear's half, D-112)
     let tandem = !bike && w.tandem > 0.0;
@@ -1855,7 +1874,9 @@ pub fn spawn(
         // (a tyre callback of oxijolt's, one a vehicle: the muscle car's friction circle, D-110,
         // or the 18-wheeler's sliding tyres, D-112; `load` lets a file ask for one)
         if w.shared_grip {
-            world.vehicle_mut(id)?.share_tire_grip();
+            world
+                .vehicle_mut(id)?
+                .share_tire_grip(w.peak_along.unwrap_or(0.06));
         } else if w.sliding {
             world.vehicle_mut(id)?.set_sliding_tyres()?;
         }
