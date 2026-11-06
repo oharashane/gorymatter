@@ -9323,3 +9323,128 @@ with the owner's own tailnet devices, and the whole site stays behind the invite
 Tests: report's `feedback_is_kept_as_text_with_where_it_came_from` (a family player's line kept,
 `tailnet` false) and `something_weird_keeps_the_last_half_minute` (a family player's weird report
 kept).
+
+## D-115 — E uses what you look at, within reach: the bus's door or its wheel by where you look; the glow on what E would use, as the server says (2026-11-06)
+
+The owner: "you should interact with the world by pressing E on things you are looking at (within
+close range), not just standing near. / so for the bus, where you are looking should determine
+whether to drive or use the doors". Until now E took the nearest usable thing in `act`'s order (a
+passenger seat, the terminal, a bay's spot, the garage door, a lane's board, the sword, a gun, the
+bus's doors, then the nearest free car within 4 m of its middle), each by a reach of its own from
+your middle, and the page worked out the same to glow on (D-103's addition). Built in
+`crates/play/src/usable.rs`; the bus's parts in `bus.rs`.
+
+- **The rule, on foot.** "E acts on the first usable thing your look meets"
+  [file:crates/play/src/usable.rs] within `USE_REACH` of your eyes: 2.0 m from the eyes to where the
+  look meets it, an arm's length and a step. Meeting nothing usable, E acts on the thing the look passes nearest
+  within `USE_SLACK`, 0.15 m, so nothing is hunted for to the pixel; a gun or a sword's hilt is
+  looked at as a box at least 0.15 m each way from its middle. With nothing in your look, E does
+  nothing. The look is your body's: the eyes and the view everyone draws (`view_of`, leaned or
+  not, the pitch as the snapshot carries it). Anything else met first along it (a wall, a zombie,
+  another car, a crate) more than 0.3 m nearer hides what is behind: one ray of the world's for a
+  look, and the beam cars' own (they are not in Jolt's world); a car's own panels and seats never
+  hide its parts. A thing whose box you stand in is not looked at.
+- **What it finds:**
+  - *A car or a beam car* (D-39): where the look first comes into the car's box decides the seat,
+    the one nearest that point across the ground. The driver's door drives; the passenger's door
+    of a car someone drives seats you beside them (D-82); with nobody driving, either door gets you
+    in to drive; a seat taken, or the driver's side of a car someone drives, nothing. The tuk tuk's
+    bench halves are each their own side (D-109). Nobody gets into the trailer (D-112).
+  - *The school bus*, by its parts alone: its folding door's doorway, shut or open, opens or shuts
+    it; its driver's seat and wheel (one box over the seat, its back and the wheel) take the wheel
+    when nobody drives, from in the bus or at its door (within 1.5 m of outside it or of its steps
+    across the ground), never through its windows from the street; its emergency door, latched,
+    lets its latch go. Riders standing in the aisle looking anywhere else are never put in the
+    seat. What changes: on foot, E at the open folding door took the wheel (D-111); now looking at
+    the doorway always works the door, so a rider inside can shut it on what is coming, and the
+    wheel is taken by looking at the seat or the wheel from up its steps or inside. From the street
+    the doorway is in the way of the seat.
+  - *A gun you can take* (not a second pistol, D-66), *your sword where it fell* (D-95), *the auto
+    shop's terminal*, its post and its head (D-36), *a bay's painted square* (D-41), *a lane's
+    board at the range* (D-70), *the garage door* (D-110).
+- **Seated**, D-96's looking rules as they were: the driver's E turns the key, or, the engine off
+  or stalled, looking at the door more than `DOOR_FROM` (0.6 rad) to the left gets them out (a
+  ride with no door, either side); the bus's driver looking right works the folding door, the
+  engine on or off; a motorbike down is stood up again. A passenger now gets out "looking toward
+  their own side" [file:crates/play/src/usable.rs], more than 0.6 rad from the car's nose that way,
+  "and looking elsewhere their E does nothing" [file:crates/play/src/usable.rs] (D-82's E got them
+  out wherever they looked).
+- **The glow** (D-103's addition: "the small glow on the handle"): the server tells each page what
+  E would use for it whenever that changes (a `use` message, looked at once a snapshot), and the
+  page draws the glow on that thing alone: one rule, so the glow and E never disagree. The page's
+  own reaches and order (`eTarget`, `eDoor`, `E_REACH` and the rest) are gone. New glows: the
+  bus's wheel while its seat or wheel is looked at, and, riding shotgun, the handle inside your
+  door (the tuk tuk's bench: its open side) while you look toward it. No words.
+- **The pause screen's help** (the wiki's controls page reads it): on foot, E "use what you look
+  at, within reach"; riding, E "looking toward your door: get out, on your side"; the bus's row, on
+  foot "the door or the wheel you look at". At 1280×720 its tallest column (driving) runs past the
+  panel by 157 px with this help and with master's alike (the panel scrolls): no longer than it
+  was.
+- **Measured** (play's `usable` tests, one run; distances from the eyes to the point looked at):
+  - *Each thing*, looked at, E would use it and did; looking straight up from the same place, E
+    would use nothing and did nothing: the sedan's driver's door from 1.29 m (in it), its passenger
+    door with someone driving from 1.34 m (seated), the v4 jeep's driver's side from 1.04 m (in
+    it), the spell circle's pistol on the ground from 2.00 m (taken), the terminal from 1.14 m (its
+    panel sent), a bay's painted square from 1.90 m (the lot's answer said), the garage door from
+    1.53 m (open), a lane's board from 1.46 m (cleared).
+  - *How far*: the sedan's driver's door from up to 2.00 m out from its side; the pistol from up
+    to 1.75 m along the ground, 2.37 m from the eyes to its middle (stepped back 5 cm at a time).
+  - *The bus*: beside its seat, the doorway 1.50 m off and the wheel 1.08 m: looking at the
+    doorway E opened it and left you on your feet; looking at the wheel E took it, the door as it
+    was. Its driver looking right shut it. Outside the shut door looking at the seat, the door (E
+    opened it); at the top of its steps, the seat 1.25 m off, the wheel; from there looking at the
+    open doorway, the door (E shut it). At the back, the emergency door (E let its latch go);
+    looking up there, nothing.
+  - *The aisle*: 1,040 looks from 13 places from 0.6 m ahead of the bus's middle to 6.0 m behind
+    (16 ways round, 5 heights): nothing 1,025, the emergency door 9, the doorway 3, the wheel 3,
+    each of those 3 looking at the seat and wheel, the farthest back from 0.05 m ahead of its
+    middle; offered it otherwise, none.
+  - *Of two near*: a rifle on the ground 1.79 m off and the sedan's driver's door 1.72 m off,
+    looking at each, that one (E took the rifle, then got in); two cars side by side 3.40 m apart,
+    you between them, their doors 1.24 and 1.22 m off, looking at each, that one (the police car's
+    passenger side, nobody in it: in to drive). Standing 0.99 m along the ground from a bay's
+    square, your middle 0.80 m from the passenger door of a car someone drives: looking at the square, the square; at the door,
+    the seat (E seated you).
+  - *A passenger*: looking ahead, nothing, and E left them seated; looking right, out on the right.
+  - *What it costs*, on the thread's CPU, 2,000 looks each (the glow's: what E would use and
+    telling it, the message sent each time): by the lot's sedan 9.8 µs a look, 10.9 µs the glow's;
+    in the lot's bus 12.4 and 9.8 µs; where players start 7.6 and 7.8 µs. Once a snapshot for each
+    player, 30 a second at 60 ticks; the page's own share is now reading the message.
+- **Checked** (headless Chromium, a server of this branch on 127.0.0.1:8140, no horde, no
+  spiders): by a street sedan with a rifle laid beside its driver's door (`PLAY_GUN_AT`, a hook
+  for pictures), the look moved from the rifle to the door handle in five steps: the rifle glowed,
+  then the handle; looking up, nothing; E took the rifle, then got in. In the lot's bus beside its
+  seat, the look moved from the doorway to the wheel in six: the doorway's handle glowed, then
+  nothing between, then the wheel; down the aisle, nothing; E at the doorway opened it, E at the
+  wheel drove; driving, looking right, the handle inside the doorway glowed. A second page at the
+  passenger door of the sedan the first drove: its handle glowed, E seated it; looking ahead
+  nothing glowed, looking right the handle inside, and E got it out. No page errors.
+- **Pictures** (`train/runs/looke/`, gitignored): `gun-door-sheet.png`, the rifle and the door
+  handle; `bus-door-seat-sheet.png`, the doorway and the wheel; `shotgun-door.png`,
+  `shotgun-inside.png`, `bus-driver-door.png`.
+- **What changes in older decisions**: D-82's "E beside the passenger side" is E looking at it,
+  and E out is E looking toward your door; D-103's addition's table of reaches is gone (the server
+  says what glows); D-109's "E beside one seats you in that one" is E looking at it; D-110's "E
+  within 1.8 m of the doorway's middle" is E looking at the door; D-111's "E with your chest within
+  `ENTER_REACH` of one takes the wheel" and "open, E there takes the wheel when nobody drives" are
+  E looking at the seat or the wheel; D-113's addition's "nearer the seat than the door or its
+  steps, E takes the wheel" is the same; D-41's square and D-70's board are looked at.
+- **Tests**: play's `usable` tests, new: `e_uses_what_you_look_at`, `the_bus_by_where_you_look`,
+  `riders_in_the_aisle_are_never_put_in_the_seat`, `the_one_looked_at_of_two_near`,
+  `how_far_the_look_reaches`, `a_passenger_gets_out_looking_at_their_door`,
+  `the_glow_is_on_what_e_would_use`, `what_the_look_costs`. Every test that pressed E on foot now
+  looks at the thing first (`look_at`, `door_at`), and a passenger gets out by `leave_by_door`,
+  asserting what they did: the seats', the bus's, the engines' (`in_by_the_door`), the lot's,
+  the terminal's, the jeeps', the guns' (the spell circle, the rack, a lane's board, under the
+  ground), the sword's, the cyber truck's, the garage's and the tuk tuk's.
+  `the_glow_for_e_reaches_as_e_does` (the page's reaches held to the server's) is gone with the
+  reaches; `the_glow_is_on_what_e_would_use` holds that the page keeps none of its own and draws
+  every kind the server sends. `the_passenger_door_comes_before_a_bays_spot` is
+  `the_passenger_door_or_a_bays_spot_by_the_look`. Play's full suite: 390 passed, 0 failed, 148
+  ignored (2,004 s on the shared machine). The wiki's 7 passed; its check, 0 problems over 164
+  pages.
+- **For the owner to feel**: whether 2.0 m is the reach (a pistol on the ground from about 1.75 m
+  along it) and 0.15 m the slack; with nobody driving, the passenger door getting you in to drive;
+  a passenger looking at their door to get out; the bus: E at the open doorway shuts it, and the
+  wheel is taken by looking at the seat from up its steps; whether the glow keeps up with a quick
+  look round over gorymatter.com (it waits on the server).

@@ -490,24 +490,23 @@ impl Game {
         println!("play: player {by}'s thrown sword fell ({why})");
     }
 
-    /// E by your own sword where it fell (within `WAND_REACH` and a little): it is in your hand
-    /// again.
-    pub(crate) fn take_sword(&mut self, k: usize, at: Vec3) -> bool {
+    /// E looking at your own sword where it fell (`thrown[i]`, `usable`, D-115): it is in your
+    /// hand again.
+    pub(crate) fn take_sword(&mut self, k: usize, i: usize) {
         let id = self.players[k].id;
-        let near = self.thrown.iter().position(|t| {
-            t.by == id
-                && t.flight == Flight::Down
-                && self.body_at(t.body).distance(at) < WAND_REACH + 0.6
-        });
-        let Some(i) = near else {
-            return false;
-        };
+        if self
+            .thrown
+            .get(i)
+            .is_none_or(|t| t.by != id || t.flight != Flight::Down)
+        {
+            return;
+        }
+        let at = self.hand_eye(k).unwrap_or(Vec3::ZERO) - Vec3::Y * 0.72;
         let t = self.thrown.remove(i);
         self.remove_obj(t.obj);
         self.players[k].sword_away = false;
         self.event("sword_take", at, json!({"by": id}));
         println!("play: player {id} picked their sword up");
-        true
     }
 
     /// Player `k` starts again: a sword of theirs still out is gone, and they have it.
@@ -708,6 +707,8 @@ mod tests {
         for _ in 0..10 {
             g.step();
         }
+        // (looking at it, D-115)
+        g.look_at(0, at);
         g.players[0].input.act += 1;
         g.step();
         let taken = !g.players[0].sword_away;

@@ -21,8 +21,8 @@ pub struct Bay {
     /// along +Z, 90 along +X).
     pub at: [f32; 3],
     pub heading: f32,
-    /// The middle of the square painted at its front corner: E within `SPOT_REACH` of it
-    /// brings a fresh one.
+    /// The middle of the square painted at its front corner: E looking at it brings a fresh
+    /// one (D-115).
     pub spot: [f32; 3],
 }
 

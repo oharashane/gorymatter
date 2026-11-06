@@ -52,6 +52,7 @@ mod stats;
 mod stuck;
 mod swing;
 mod throw;
+mod usable;
 mod wand;
 mod windows;
 mod wounds;
@@ -144,8 +145,6 @@ const GRAVITY: f32 = 9.81;
 /// the air too long to hop): with `JUMP` at 6.8 m/s a jump is 1.16 m high and 0.68 s long
 /// (it was 1.38 m and 1.06 s at 5.2 m/s and the world's gravity).
 const PLAYER_GRAVITY: f32 = 20.0;
-/// How near a vehicle's chassis you must be to get in, metres.
-const REACH: f32 = 4.0;
 /// The jeep driver: a body on the left seat, welded on until a crash tears it off.
 const SEAT: [f32; 3] = [0.27, 0.73, -0.3];
 const DRIVER_HALF: [f32; 3] = [0.2, 0.35, 0.15];
@@ -190,7 +189,7 @@ const REMAINS_NEAR: f32 = 25.0;
 /// The wand's gravity beam (D-18: the wand does what hands cannot): it takes what you look at
 /// within `BEAM_REACH` m, up to `BEAM_MOST` kg, holds it where it caught it (the wheel reels it
 /// between `BEAM_NEAR` and `BEAM_REACH` m) with at most `BEAM_FORCE` N, and flings it at
-/// `FLING` m/s, at most `FLING_MOST` N·s. Getting the wand: E within `WAND_REACH` m of it.
+/// `FLING` m/s, at most `FLING_MOST` N·s. Getting the wand: E looking at it (D-115, `usable`).
 /// Its strength was 20 kN (D-62); 24 kN lifts one side of the dually off its wheels by the
 /// top of that side (D-95: at 20 kN that side rose 0.22 m, at 24 kN 0.71 m).
 const BEAM_REACH: f32 = 30.0;
@@ -199,7 +198,6 @@ const BEAM_MOST: f32 = 1500.0;
 const BEAM_FORCE: f32 = 24000.0;
 const FLING: f32 = 30.0;
 const FLING_MOST: f32 = 8000.0;
-const WAND_REACH: f32 = 2.5;
 /// The beam's servo: it lets go of what is more than `BEAM_SNAG` m past the hold point, pulls
 /// the point it caught toward the hold point at `BEAM_GAIN` per second of the gap and at most
 /// `BEAM_FASTEST` m/s, its weight carried at that point so it turns about it, and leaves it
@@ -805,6 +803,8 @@ struct Veh {
     ign: ignition::Ignition,
     /// The school bus's folding door, open or shut (D-111, `bus`).
     doors_open: bool,
+    /// Its box in its chassis's frame (low and high corners), for E's look (D-115, `usable`).
+    bounds: (Vec3, Vec3),
 }
 
 /// The jeep driver's body and its weld.
@@ -959,6 +959,8 @@ struct Player {
     ride_vel: Vec3,
     /// The vehicle (its slot) you last stood on, kept while you are in the air off it (D-111).
     aboard: Option<usize>,
+    /// What E would use, as the page was last told it (D-115, `usable`).
+    use_told: Value,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -4457,6 +4459,7 @@ impl Game {
                 .unwrap_or_default(),
             Ride::Bike(_) => Vec::new(),
         };
+        let bounds = usable::file_bounds(&file);
         let veh = Veh {
             model,
             file,
@@ -4490,6 +4493,7 @@ impl Game {
             // (parked in first with its engine off and its hand brake on, D-53, D-96)
             ign: ignition::Ignition::parked(),
             doors_open: true,
+            bounds,
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -4900,6 +4904,7 @@ impl Game {
             grabbed: 0.0,
             grabber: None,
             posed: false,
+            use_told: Value::Null,
             sirens: 0,
             puppet: Vec::new(),
             stride: Stride::default(),
@@ -5019,6 +5024,8 @@ impl Game {
             if let Err(e) = self.make_lot_vehicles_last() {
                 eprintln!("play: the car lot's small cars: {e}");
             }
+            // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
+            self.test_gun_at();
         }
         self.tend_garage();
         // (the track car and the 18-wheeler home again a minute after they are taken, D-113)
@@ -7636,98 +7643,11 @@ impl Game {
         Some(0.0)
     }
 
-    /// E: get in the nearest free vehicle in reach, or out of the one you are in.
+    /// E: whatever you look at within reach, or, seated, what your look decides (D-115,
+    /// `usable`); nothing in your look, nothing.
     fn act(&mut self, k: usize) {
-        match self.players[k].mode {
-            Mode::Drive { veh } => {
-                let fallen = self.vehs[veh].model == "motorbike"
-                    && self.vehs[veh].built.lean(&self.world).0.abs() > FALLEN_LEAN;
-                if fallen {
-                    // Down with you still on it: stand it up again, you on it.
-                    self.vehs[veh].driver = None;
-                    if let Err(e) = self.enter_vehicle(k, veh) {
-                        eprintln!("play: standing the bike up: {e}");
-                    }
-                } else {
-                    // the key (D-96): the engine on or off; off, looking at your door, out
-                    self.turn_key(k);
-                }
-            }
-            Mode::Beam { .. } => self.turn_key(k),
-            Mode::Ride { .. } => self.leave_shotgun(k),
-            Mode::Walk => {
-                let Some(cid) = self.players[k].character else {
-                    return;
-                };
-                let Ok(c) = self.world.character(cid) else {
-                    return;
-                };
-                let at = Vec3::from(c.position()) + Vec3::Y * 0.9;
-                // the passenger seat of a car someone else drives, unless a car you could
-                // drive is nearer: before a bay's spot or anything else beside it (D-82)
-                if self.ride_if_offered(k, at) {
-                    return;
-                }
-                // the auto shop's terminal (D-36)
-                if self.at_kiosk(k, at) {
-                    return;
-                }
-                // a bay's spot in the car lot: a fresh one in its bay
-                if self.at_spot(k, at) {
-                    return;
-                }
-                // the garage's spot or its door (D-110)
-                if self.at_garage(k, at) {
-                    return;
-                }
-                // the nearest gun in reach you can take (D-66)
-                // a lane's board at the range: its count cleared (D-70)
-                if self.at_lane_post(k, at) {
-                    return;
-                }
-                // your sword where it fell (D-95)
-                if self.take_sword(k, at) {
-                    return;
-                }
-                if self.take_gun(k, at) {
-                    return;
-                }
-                // a bus's emergency door, and its folding door (D-111: "always E for all doors")
-                if self.at_rear_door(k, at) || self.at_folding_door(k, at) {
-                    return;
-                }
-                let near = (0..self.vehs.len())
-                    .filter(|&s| self.vehs[s].driver.is_none())
-                    // (nobody drives a trailer, D-112)
-                    .filter(|&s| self.vehs[s].model != "trailer")
-                    .filter_map(|s| {
-                        // (a bus by its folding door or its driver's seat, as near as a car's
-                        // middle is: within reach of its middle stand its riders, D-111)
-                        if self.vehs[s].model == "bus" {
-                            return self
-                                .bus_reach(s, at)
-                                .filter(|d| *d < bus::ENTER_REACH)
-                                .map(|d| (s, d * REACH / bus::ENTER_REACH));
-                        }
-                        pose(&self.world, self.vehs[s].built.chassis)
-                            .map(|(p, _)| (s, p.distance(at)))
-                    })
-                    .filter(|(_, d)| *d < REACH)
-                    .min_by(|a, b| a.1.total_cmp(&b.1));
-                // (or a beam car, D-39, if one is nearer)
-                if let Some((car, d)) = self.near_beam(at) {
-                    if near.is_none_or(|(_, n)| d < n) {
-                        self.enter_beam(k, car);
-                        return;
-                    }
-                }
-                if let Some((slot, _)) = near {
-                    if let Err(e) = self.enter_vehicle(k, slot) {
-                        eprintln!("play: getting in: {e}");
-                    }
-                }
-            }
-            Mode::Thrown { .. } | Mode::Dead { .. } => {}
+        if let Some(u) = self.usable(k) {
+            self.use_it(k, u);
         }
     }
 
@@ -8665,6 +8585,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             game.bytes += snap.len() as u64;
             // (the last half minute kept for "something weird just happened", D-76)
             game.keep(changes.as_deref(), &snap);
+            // (and what E would use for each, as it changes: the page glows on it, D-115)
+            game.tell_uses();
             // A player whose connection has gone is taken out by its Leave.
             for p in game.players.iter_mut() {
                 if let Some(c) = &changes {
@@ -9290,6 +9212,18 @@ mod tests {
                 .count()
         };
         assert_eq!(on_circle(&g), 1, "one on the circle to start");
+        let circle_gun = |g: &Game| {
+            g.guns
+                .iter()
+                .filter_map(|(o, _)| g.objs[*o].body.and_then(|b| pose(&g.world, b)))
+                .map(|p| p.0)
+                .min_by(|a, b| {
+                    a.with_y(0.0)
+                        .distance(spot.with_y(0.0))
+                        .total_cmp(&b.with_y(0.0).distance(spot.with_y(0.0)))
+                })
+                .unwrap()
+        };
         let stand = |g: &mut Game, k: usize| {
             let cid = g.players[k].character.unwrap();
             g.world
@@ -9302,6 +9236,9 @@ mod tests {
         for _ in 0..5 {
             g.step();
         }
+        // (looking at the one on the circle, D-115)
+        let lying = circle_gun(&g);
+        g.look_at(0, lying);
         g.players[0].input.act += 1;
         g.step();
         assert!(
@@ -9316,6 +9253,8 @@ mod tests {
         for _ in 0..5 {
             g.step();
         }
+        let lying = circle_gun(&g);
+        g.look_at(1, lying);
         g.players[1].input.act += 1;
         g.step();
         eprintln!(
@@ -13099,6 +13038,9 @@ mod tests {
         for _ in 0..30 {
             g.step();
         }
+        // (looking at its driver's side, D-115)
+        let door = g.door_at(seats::Car::Beam(0), None);
+        g.look_at(0, door);
         g.players[0].input.act += 1;
         g.step();
         // (its engine started, D-96)
@@ -13164,6 +13106,9 @@ mod tests {
         for _ in 0..30 {
             g.step();
         }
+        // (looking at its driver's side, D-115)
+        let door = g.door_at(seats::Car::Beam(c), None);
+        g.look_at(0, door);
         g.players[0].input.act += 1;
         g.step();
         // (its engine started, D-96)
@@ -13357,6 +13302,8 @@ mod tests {
         for _ in 0..10 {
             g.step();
         }
+        // (looking at it, D-115)
+        g.look_at(0, Vec3::from(b.spot));
         g.players[0].input.act += 1;
         g.step();
         let fresh = g.beams[c].body.bent();
@@ -13406,6 +13353,7 @@ mod tests {
         for _ in 0..10 {
             g.step();
         }
+        g.look_at(0, Vec3::from(b0.spot));
         g.players[0].input.act += 1;
         g.step();
         for _ in 0..60 {
@@ -13433,6 +13381,7 @@ mod tests {
             g.step();
         }
         while rx2.try_recv().is_ok() {}
+        g.look_at(1, Vec3::from(b3.spot));
         g.players[1].input.act += 1;
         g.step();
         let refused = std::iter::from_fn(|| rx2.try_recv().ok()).any(|m| match m {
@@ -14036,6 +13985,9 @@ mod tests {
         for _ in 0..20 {
             g.step();
         }
+        // (looking at its driver's side, D-115)
+        let door = g.door_at(seats::Car::Beam(0), None);
+        g.look_at(1, door);
         g.players[1].input.act += 1;
         g.step();
         // (its engine started, D-96)
@@ -14101,6 +14053,8 @@ mod tests {
             .unwrap();
         g.step();
         while rx.try_recv().is_ok() {}
+        // (looking at it, D-115)
+        g.look_at(0, Vec3::from(shop.kiosk));
         g.players[0].input.act += 1;
         g.step();
         let menu = std::iter::from_fn(|| rx.try_recv().ok()).any(|m| match m {
@@ -16953,6 +16907,9 @@ mod tests {
         let at = pose(&g.world, body).unwrap().0;
         stand_west_of(&mut g, at, 1.0);
         g.step();
+        // (looking at it, D-115)
+        let at = pose(&g.world, body).unwrap().0;
+        g.look_at(0, at);
         g.players[0].input.act += 1;
         g.step();
         assert!(g.players[0].gun.is_some(), "F did not pick it up");
@@ -17167,6 +17124,9 @@ mod tests {
         let at = pose(&g.world, pistol).unwrap().0;
         stand_west_of(&mut g, at, 1.0);
         g.step();
+        // (looking at it, D-115)
+        let at = pose(&g.world, pistol).unwrap().0;
+        g.look_at(0, at);
         g.players[0].input.act += 1;
         g.step();
         assert!(g.players[0].gun.is_some(), "F did not pick it up");
