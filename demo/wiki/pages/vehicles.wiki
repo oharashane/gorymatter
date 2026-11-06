@@ -31,6 +31,13 @@ Each stands in a bay of its own [D-41], with "a square painted at each bay's fro
 - **Track car** [[vehicle/trackcar]], not in the lot but in a garage of its own ([[world]]). The owner: "ariel atom (light fragile, but fast and excellent control, hiding in a garage somewhere in town)" [D-110]. Light and open, "its tube frame drawn on the pieces it belongs to" [D-110]; "Its tyres are sticky" [D-110]. It is open to bites as the jeeps are: "every jeep, the beam jeeps among them, the motorbike and the track car" [D-110]. You step in over its side, and off as off the motorbike: "with the engine off, E looking to either side gets you off on that side" [D-110].
 - **School bus** [[vehicle/bus]], in a bay of its own in the lot's open north half. The owner: "school bus (slow, other players can get in and ride in the back, like actually walk around while moving, easy to smash up, maybe some soft body physics)" [D-111]. It is "Built as a Jolt car, not a beam car" [D-111], so its riders stand on its floor: "A walker stood on a vehicle's body (the bus's floor, a truck's bed, a car's roof) is carried by it" [file:crates/play/src/riding.rs], as far as their footing reaches, and a hard stop or a sharp turn still throws them. They walk in up its steps by the folding door, which the driver opens and shuts, and out by it or the emergency door at the back. "The soft body is its bonnet" [D-111], and it is "Easy to smash" [D-111]: its windows go at a light blow and the walls under them fold in when a car hits its side.
 
+## In the freight yard
+
+- **The 18-wheeler** [[vehicle/semi]] pulling [[vehicle/trailer]]. The owner: "18 wheeler, by the warehouse (real two piece, tractor pulling the trailer, very very heavy, more gears, try to be somewhat realistic)" [D-112]. Two vehicles held together by "a swing-twist joint from the tractor's fifth wheel to the trailer's kingpin" [D-112]; "All up 35,219 kg." [D-112] The tractor has "ten gears, 12.65 down to an overdrive of 0.74" [D-112], and is "Governed at 105 km/h." [D-112] It stands "along the truck court's south fence by the warehouse, off, hitched, both hand brakes on" [D-112].
+- **Its brakes.** "the trailer's air brakes are the driver's pedal (S), not the tractor's engine braking" [D-112]. "Pulled rolling, the hand brake sets the tractor's spring brakes only" [D-112]: the drive axles lock, the trailer rolls on and folds the tractor round. "That is the jackknife." [D-112] Braking hard in a turn, "with S the trailer folded past 45° in none of six" [D-112], and "with the hand brake in six of six" [D-112].
+- **Rolling over, coming apart.** In a steady bend "it held at 50 km/h (the turn's pull 0.47 g) and rolled over at 60" [D-112]. The coupling "lets go when the force it carried, averaged over 0.1 s, passes 3,000 kN" [D-112]: into a wall "at 50 km/h 3,843 kN and the trailer tore off" [D-112]. A sedan into the parked trailer's side "stopped dead under it" [D-112].
+- **Why it slides.** Jolt holds "a locked wheel sideways as hard as a rolling one" [file:vehicles/README.md], so the tractor and trailer have tyres that slide along their slide when locked, and less of Jolt's air drag, which "held the 35-tonne rig back at 47 km/h with as much as its diesel pulled" [file:vehicles/README.md].
+
 The record keeps the older jeeps as they are: "The v2 and v3 jeeps stay as they are, for their history; nothing more is open on them." [D-49]
 
 ## What happens to them
@@ -68,4 +75,4 @@ The owner: "you shouldn't be able to start from 2nd gear and above. maybe 2nd in
 
 {{vehicles}}
 
-{{decisions D-14 D-25 D-26 D-27 D-30 D-31 D-32 D-39 D-40 D-41 D-42 D-45 D-46 D-49 D-52 D-53 D-60 D-64 D-74 D-81 D-85 D-93 D-96 D-97 D-101 D-104 D-109}}
+{{decisions D-14 D-25 D-26 D-27 D-30 D-31 D-32 D-39 D-40 D-41 D-42 D-45 D-46 D-49 D-52 D-53 D-60 D-64 D-74 D-81 D-85 D-93 D-96 D-97 D-101 D-104 D-109 D-112}}

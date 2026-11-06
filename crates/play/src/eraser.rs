@@ -533,6 +533,10 @@ impl Game {
             if pose(&self.world, self.vehs[g.slot].built.chassis).is_some() {
                 continue;
             }
+            // (the 18-wheeler comes back whole, coupled, D-112)
+            if self.rig_back(g.model) {
+                continue;
+            }
             let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path(g.model))) else {
                 continue;
             };

@@ -93,6 +93,35 @@ file drives as it did to the digit (gmat's `the_files_drive_as_they_did` and
 `the_files_drive_as_they_did_on_six_wheels_code`). Nothing holds a three-wheeler up in a turn
 but its wheels: its outside corner has no wheel under it, and it tips.
 
+## A tandem, a trailer's axles, an engine that drives nothing
+
+D-112's 18-wheeler added these, each off by default, so every file before it builds the same
+wheels in the same places and drives as it did (gmat's `the_files_wheels_are_as_before_tandems`).
+`tandem` puts a second rear axle that far behind the first, with duals if the file has `dual`:
+Jolt's wheels 6 and 7 (left, right) and the outer pair 8 and 9, sprung, braked and driven as the
+first rear axle (the rear's share of the engine split evenly over its axles, an anti-roll bar
+each). `front_dual` puts duals on the front axle too, after all the rear wheels (a trailer's
+first axle, which does not steer with `steer = 0`). `offset` moves every axle along the vehicle,
+metres (the front axle at `wheelbase` / 2 + `offset`): a tractor's frame runs on behind its drive
+axles, a trailer's axles are at its tail. `drive = "none"` drives nothing: Jolt's wheeled
+vehicle needs a differential, so the rear pair is given one, and the game never puts its gearbox
+in gear: the trailer's wheels roll free and brake. The tractor and trailer are coupled by play
+(`crates/play/src/semi.rs`), a swing-twist joint from the tractor's fifth wheel to the trailer's
+kingpin. Anti-roll bars of 30,000 N/m on these heavy chassis pumped the coupled rig off the
+ground as it stood, and on the tractor anything much over 3,000 kicked it from side to side
+under the diesel's torque; the tractor has 3,000, the trailer 5,000.
+
+Three more, for any heavy vehicle. `[wheels] sliding = true` shares a locked or spinning tyre's
+grip out along its slide: Jolt holds a locked wheel sideways as hard as a rolling one, so a
+truck whose drive axles lock never lets its tail come round (no jackknife in twelve tries until
+the tractor and trailer had it). It is Jolt's own until the slip passes the end of its curve,
+so it changes nothing short of a skid or a wheelspin; `shared_grip` (below) is the other tyre
+callback, and a file has one or neither. `[chassis] drag` is the chassis's and its panels' linear damping
+per second, the air and the road: Jolt's 0.05, which every other file keeps, held the 35-tonne
+rig back at 47 km/h with as much as its diesel pulled. `[engine] governor` holds the road speed
+under it, km/h, the gas eased shut over the last 3 km/h: the tractor alone, geared for its red
+line at 121 km/h in tenth, held its red line at 112 and blew (D-49).
+
 ## Sheets of metal
 
 A `[[sheet]]` is a panel of sheet metal, not a rigid box (D-32): a grid of `points = [across,
@@ -207,10 +236,8 @@ turn included, as far as their footing reaches (`crates/play/src/riding.rs`); th
 door, its emergency door and where E takes its wheel are `crates/play/src/bus.rs`. Its walls below
 the windows stand on `bend` joints about the sill, so a car in its side folds them in.
 
-`[chassis] damping` is Jolt's linear damping on the chassis and every panel (0.05, Jolt's own,
-unless given). Jolt takes that share of each body's velocity off it a second, which stands in for
-the air and the tyres' rolling; it goes with the mass and drag does not, so the bus, which weighs
-about 9.5 sedans and drags about 6.8, is damped at 0.035.
+The bus's `[chassis] drag` (D-112's) is 0.035: Jolt's 0.05 goes with the mass and drag does
+not, and the bus weighs about 9.5 sedans and drags about 6.8, so 0.71 of it.
 
 ## Bikes
 
@@ -237,6 +264,8 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `jeep2.toml` | the jeep rebuilt (D-27): 1,134 kg, 170 N·m, five gears, 34 pieces: a bending frame, a crumpling nose, a folding bonnet, a fold-down windscreen, a drop tailgate |
 | `motorbike.toml` | a road bike, 246 kg with its rider (a mannequin of three boxes, thrown off by 6 kN), 80 N·m, six gears, 0 to 89 km/h in 5 s |
 | `cyber.toml` | the cyber truck (D-52): a stainless-steel wedge of a pickup, one rigid body, 3,100 kg; an electric motor to all four wheels, 1,250 N·m and 520 kW through 9 to 1, no gears |
+| `semi.toml` | the 18-wheeler's tractor (D-112): a long-nose conventional, 7,559 kg, a 1,400 N·m diesel red-lined at 2,100 rpm and governed at 105 km/h, ten gears, ten wheels (a steer axle and a tandem of driven axles on duals); it pulls `trailer.toml` |
+| `trailer.toml` | the 18-wheeler's trailer (D-112): a 53 ft box van, 27,660 kg loaded, eight wheels on a tandem at its tail, no engine |
 | `dually.toml` | a lifted crew-cab dually (D-53): 4,059 kg, 560 N·m diesel red-lined at 3,300 rpm, five gears, 4WD on six 0.5 m tyres, a steel V-plow 3 m across, rigid, 53 pieces; in the game 0 to 100 km/h in 20.4 s, and down a street at 40 km/h it put four cars parked across it off to the sides |
 | `wagon.toml` | the sedan as a station wagon (D-109): 1,265 kg, its front, floor and drive, a long roof to the back, a tailgate hung at the roof with its glass, a load floor behind; 36 pieces |
 | `hatch.toml` | a short early-80s hatchback (D-109): 886 kg, 3.84 m, a 90 N·m four revving to 6,800 rpm, front drive, five gears, 36 pieces; in the game 0 to 100 km/h in 12.73 s and 124.3 km/h at the top (the sedan 9.77 s and 152.7) |

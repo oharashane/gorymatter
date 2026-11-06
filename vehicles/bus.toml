@@ -28,8 +28,8 @@ centre_of_mass = [0, -0.1, -1.0]   # back under the body, and low: the axles, th
 # Jolt damps every body's velocity by a share a second (0.05), which stands in for the air and the
 # tyres' rolling; it goes with the mass and drag does not. A bus weighs 9.5 of the sedan and drags
 # 6.8 of it at 90 km/h (its air 1.77 kN, Cd 0.65 on 7.1 m², and its tyres' rolling 0.85 kN, against
-# the sedan's 0.28 and 0.11), so its bodies are damped at 0.71 of Jolt's: 0.035.
-damping = 0.035
+# the sedan's 0.28 and 0.11), so its bodies are damped at 0.71 of Jolt's: 0.035 (D-112's drag).
+drag = 0.035
 colour = "black"
 
 [wheels]

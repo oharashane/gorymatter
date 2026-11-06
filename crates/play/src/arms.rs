@@ -645,6 +645,8 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         // (the bus's big wheel, laid back: its top leans 1 rad away, D-111)
         "bus" => (v(0.62, 1.05, 2.12), 0.25, 1.0),
         "cyber" => (v(0.42, 1.14, 0.88), 0.18, 0.45),
+        // (the 18-wheeler's big wheel, lying flatter, D-112)
+        "semi" => (v(0.55, 0.83, 1.75), 0.24, 0.8),
         "jeep3" => (v(0.38, 0.5, 0.5), 0.19, 0.5),
         "jeep4" => (v(0.38, 0.57, 0.5), 0.19, 0.5),
         "muscle" => (v(0.4, 0.27, 0.3), 0.2, 0.5),
@@ -1531,7 +1533,7 @@ pub(crate) mod tests {
         };
         for model in [
             "sedan", "jeep", "dually", "cyber", "jeep3", "jeep4", "hatch", "mini", "muscle",
-            "trackcar",
+            "trackcar", "semi",
         ] {
             let (c, r, tilt) = wheel_of(model).expect("a wheel");
             let line = page

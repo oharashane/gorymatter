@@ -1,0 +1,325 @@
+# The 18-wheeler's tractor (D-112, the owner: "18 wheeler, by the warehouse (real two piece,
+# tractor pulling the trailer, very very heavy, more gears, try to be somewhat realistic)"): a
+# long-nose conventional on three axles, a steer axle and a tandem of two drive axles with duals,
+# ten wheels. A big turbo diesel red-lined at 2,100 rpm through a ten-speed. It pulls
+# `trailer.toml` by its fifth wheel (play's `semi.rs`); alone it is a bobtail.
+#
+# Coordinates against the frame's centre, about 0.95 m over the ground as it stands: +X its left,
+# +Z its nose. The frame runs 3.95 m each way; the steer axle is 2.95 m ahead, the drive axles
+# 2.05 and 3.35 m behind (`offset` moves the axles 0.45 m forward of the format's middle); the
+# fifth wheel's top 0.30 m over the frame's centre, 2.45 m behind it. The cab and its sleeper sit
+# far enough ahead of the fifth wheel that the trailer's front, swinging, clears them.
+name = "semi tractor"
+about = "A long-nose tractor: about 7,560 kg, a diesel of 1,400 N·m (2,520 in the game) red-lined at 2,100 rpm, ten gears, ten wheels (a steer axle and two driven tandem axles on duals); it pulls the trailer by its fifth wheel."
+
+[chassis]
+size = [1.0, 0.3, 7.9]           # the ladder frame, full extents (its top at y = 0.15)
+mass = 5600                      # the frame, the engine and gearbox, three axles, ten wheels, the tanks' steel
+# forward with the engine under the long nose, and low: what hangs below the frame is here
+centre_of_mass = [0, -0.15, 0.9]
+colour = "dark"
+# the air on its cab and the road under it: a linear damping per second (Jolt's 0.05, as every
+# other car has, would hold the rig back with more than the diesel pulls by 47 km/h)
+drag = 0.015
+
+[wheels]
+radius = 0.52                    # 295/75R22.5
+width = 0.28
+track = 2.05                     # the steer axle, centre to centre
+rear_track = 1.82                # the drive axles' inner pair
+dual = 0.32                      # their outer pair, this far outside the inner
+wheelbase = 5.0                  # steer axle to the first drive axle
+offset = 0.45                    # the axles forward of the frame's middle
+tandem = 1.3                     # the second drive axle behind the first
+attach = -0.2
+suspension = [0.05, 0.45]         # long enough that every axle of the tandem reaches the ground
+frequency = 2.0                  # the drive axles: they carry the fifth wheel's load too
+front_frequency = 2.8             # (softer, the frame stood nose down and the last axle hung free)
+damping = 0.6
+steer = 40
+drive = "rear"
+brake = 2400                     # each wheel, N·m (6,000 in the game; the rear's half, as every car's)
+hand_brake = 20000                # the spring brakes on the drive axles: enough to lock them, loaded (pulled rolling, a jackknife)
+anti_roll = 3000                 # (at 6,000 and 10,000 the bars kicked it from side to side under the diesel's torque; at 30,000 they pumped the rig off the ground, standing)
+inertia = 15                     # a truck wheel and tyre, kg·m²
+sliding = true                   # a locked tyre slides along its slide, not held across (a jackknife)
+
+[engine]
+torque = 1400                    # 2,520 N·m as the game drives it (every car pulls 1.8 times its file)
+rpm = [600, 2100]
+inertia = 3.0                    # a heavy flywheel
+shift = [1900, 1200]
+# A big turbo diesel's torque against its revs (shares of the red line and of its torque): half
+# of it at idle, all of it from just under half the red line (1,000 rpm) to two thirds (1,400),
+# falling to three quarters at the red line, where its power holds. The dually's (D-69), lower.
+curve = [[0, 0.3], [0.3, 0.5], [0.48, 1.0], [0.67, 1.0], [1, 0.75]]
+governor = 105                   # its road speed held at 105 km/h, as a fleet's trucks are (geared for 121 at the red line in tenth: held there, it blew, D-49)
+
+[gearbox]
+# a ten-speed: 7 km/h at the red line in first, 121 in tenth (an overdrive)
+ratios = [12.65, 8.38, 6.22, 4.57, 3.40, 2.46, 1.83, 1.34, 1.00, 0.74]
+reverse = [-12.0]
+final = 4.6
+clutch = 100                     # a clutch to hold the diesel's torque
+
+# --- the nose: bumper, grille, headlights, the long bonnet, the steer axle's fenders ---
+[[panel]]
+id = "front_bumper"
+at = [0, -0.3, 4.08]
+size = [2.5, 0.35, 0.25]
+mass = 120
+breaks = 250000
+colour = "steel"
+
+[[panel]]
+id = "grille"
+at = [0, 0.55, 3.9]
+size = [1.15, 1.05, 0.08]
+mass = 40
+breaks = 80000
+colour = "steel"
+
+[[panel]]
+id = "headlight_l"
+at = [0.95, 0.12, 3.85]
+size = [0.3, 0.2, 0.06]
+mass = 2
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+at = [-0.95, 0.12, 3.85]
+size = [0.3, 0.2, 0.06]
+mass = 2
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "bonnet"
+at = [0, 0.55, 3.0]
+size = [1.25, 1.0, 1.7]
+mass = 180
+breaks = 120000
+colour = "navy"
+
+[[panel]]
+id = "fender_fl"
+at = [1.0, 0.2, 2.95]
+size = [0.42, 0.1, 1.3]
+mass = 25
+breaks = 30000
+colour = "navy"
+
+[[panel]]
+id = "fender_fr"
+at = [-1.0, 0.2, 2.95]
+size = [0.42, 0.1, 1.3]
+mass = 25
+breaks = 30000
+colour = "navy"
+
+# --- the cab: its floor 1.3 m up; sides, glass, pillars and roof; seats ---
+[[panel]]
+id = "firewall"
+at = [0, 0.6, 2.16]
+size = [2.2, 0.5, 0.06]
+mass = 40
+breaks = 120000
+colour = "navy"
+
+[[panel]]
+id = "cab_floor"
+at = [0, 0.35, 1.5]
+size = [2.2, 0.06, 1.3]
+mass = 60
+breaks = 120000
+colour = "dark"
+
+[[panel]]
+id = "door_l"
+at = [1.12, 0.75, 1.5]
+size = [0.06, 0.8, 1.3]
+mass = 60
+breaks = 80000
+colour = "navy"
+
+[[panel]]
+id = "door_r"
+at = [-1.12, 0.75, 1.5]
+size = [0.06, 0.8, 1.3]
+mass = 60
+breaks = 80000
+colour = "navy"
+
+[[panel]]
+id = "windscreen"
+at = [0, 1.45, 2.15]
+size = [2.05, 0.6, 0.05]
+mass = 15
+breaks = 8000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_l"
+at = [1.12, 1.45, 1.55]
+size = [0.04, 0.6, 1.0]
+mass = 8
+breaks = 6000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_r"
+at = [-1.12, 1.45, 1.55]
+size = [0.04, 0.6, 1.0]
+mass = 8
+breaks = 6000
+colour = "steel"
+
+[[panel]]
+id = "pillar_fl"
+at = [1.1, 1.45, 2.13]
+size = [0.08, 0.6, 0.08]
+mass = 5
+breaks = 30000
+colour = "navy"
+
+[[panel]]
+id = "pillar_fr"
+at = [-1.1, 1.45, 2.13]
+size = [0.08, 0.6, 0.08]
+mass = 5
+breaks = 30000
+colour = "navy"
+
+[[panel]]
+id = "pillar_bl"
+at = [1.1, 1.45, 0.88]
+size = [0.08, 0.6, 0.08]
+mass = 5
+breaks = 30000
+colour = "navy"
+
+[[panel]]
+id = "pillar_br"
+at = [-1.1, 1.45, 0.88]
+size = [0.08, 0.6, 0.08]
+mass = 5
+breaks = 30000
+colour = "navy"
+
+[[panel]]
+id = "roof"
+at = [0, 1.78, 1.5]
+size = [2.3, 0.06, 1.3]
+mass = 60
+breaks = 60000
+colour = "navy"
+
+[[panel]]
+id = "seat_l"
+at = [0.55, 0.55, 1.35]
+size = [0.5, 0.15, 0.5]
+mass = 15
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.55, 0.55, 1.35]
+size = [0.5, 0.15, 0.5]
+mass = 15
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.55, 0.88, 1.07]
+size = [0.5, 0.55, 0.08]
+mass = 8
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.55, 0.88, 1.07]
+size = [0.5, 0.55, 0.08]
+mass = 8
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "step_l"
+at = [1.2, -0.28, 1.5]
+size = [0.25, 0.05, 0.9]
+mass = 10
+breaks = 15000
+colour = "steel"
+
+[[panel]]
+id = "step_r"
+at = [-1.2, -0.28, 1.5]
+size = [0.25, 0.05, 0.9]
+mass = 10
+breaks = 15000
+colour = "steel"
+
+[[panel]]
+id = "mirror_l"
+at = [1.32, 1.35, 2.05]
+size = [0.1, 0.45, 0.2]
+mass = 4
+breaks = 1500
+colour = "steel"
+
+[[panel]]
+id = "mirror_r"
+at = [-1.32, 1.35, 2.05]
+size = [0.1, 0.45, 0.2]
+mass = 4
+breaks = 1500
+colour = "steel"
+
+# --- the sleeper behind the cab, its back 0.9 m ahead of the trailer's front ---
+[[panel]]
+id = "sleeper"
+at = [0, 1.05, 0.1]
+size = [2.3, 1.9, 1.5]
+mass = 600
+breaks = 400000
+colour = "navy"
+
+# --- under the cab: the fuel tanks; behind the sleeper: the stacks. (The drive axles' fenders are
+# drawn only, play's `dress`: 3.5 cm under the trailer's floor, as panels they met it whenever the
+# tractor squatted, against the joint, and pumped the rig off the ground.) ---
+[[panel]]
+id = "tank_l"
+at = [0.85, -0.22, 1.0]
+size = [0.6, 0.6, 1.5]
+mass = 250
+breaks = 200000
+colour = "steel"
+
+[[panel]]
+id = "tank_r"
+at = [-0.85, -0.22, 1.0]
+size = [0.6, 0.6, 1.5]
+mass = 250
+breaks = 200000
+colour = "steel"
+
+[[panel]]
+id = "stack_l"
+at = [1.2, 1.6, -0.75]
+size = [0.14, 2.3, 0.14]
+mass = 30
+breaks = 40000
+colour = "steel"
+
+[[panel]]
+id = "stack_r"
+at = [-1.2, 1.6, -0.75]
+size = [0.14, 2.3, 0.14]
+mass = 30
+breaks = 40000
+colour = "steel"
