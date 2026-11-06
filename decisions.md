@@ -3513,6 +3513,13 @@ fixes, and switch to oxijolt's caller job system if it holds and is no slower.
   stepping thread alone, for a comparison. The server's 10 s watchdog stays.
 - **Not yet**: the fix upstream (Jolt's barrier), after which the hold can go; a re-check of the
   hold's premise whenever Jolt or joltc is updated.
+- **Upstream, 2026-11-06.** Jolt's author reproduced the race from our report (issue #2198:
+  "I can reproduce the issue and the fix indeed appears to be working") and fixed it in PR #2206,
+  merged the same day: the barrier now counts a job before `SetBarrier` and uncounts it if the
+  job was already done, as (b) did, with acquire and release ordering on the job's barrier. It is
+  on Jolt's master, not in a release, and our oxijolt-sys is the prebuilt 5.6.0 archive. So the
+  hold stays until a Jolt release with the fix reaches oxijolt-sys; then the pauses-and-check
+  harness is run again on Jolt's own pool, and the hold goes if it holds.
 
 ## D-69 — The dually's plow clears its street: wings swept back 50° and slick; a turbo diesel that pulls slowly off the line (2026-11-03)
 
