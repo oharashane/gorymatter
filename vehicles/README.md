@@ -226,6 +226,19 @@ spinning or locked tyre holds little sideways, and one sliding sideways little a
 car has it. `grip_along` scales the tyres' grip along (driving and braking) as `grip` does across:
 the track car's sticky tyres are 2.2 along and 1.8 across.
 
+## A bus to walk about in
+
+The school bus (D-111, `bus.toml`) is a Jolt car like the sedan, built so players can stand and walk
+in it while it drives: its chassis is the ladder frame, and its floor, steps, seats, walls, windows
+and roof are panels, which Jolt's characters stand on and walk against (a beam car is not in Jolt's
+world). Play carries a walker on any vehicle's body at that body's velocity under their feet, its
+turn included, as far as their footing reaches (`crates/play/src/riding.rs`); the bus's folding
+door, its emergency door and where E takes its wheel are `crates/play/src/bus.rs`. Its walls below
+the windows stand on `bend` joints about the sill, so a car in its side folds them in.
+
+The bus's `[chassis] drag` (D-112's) is 0.035: Jolt's 0.05 goes with the mass and drag does
+not, and the bus weighs about 9.5 sedans and drags about 6.8, so 0.71 of it.
+
 ## Bikes
 
 `kind = "bike"` makes Jolt's motorcycle with everything that would hold it up switched off:
@@ -260,3 +273,4 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `tuktuk.toml` | a tuk tuk (D-109): three wheels (`front_wheels = 1`), handlebars, 366 kg, a 15 N·m single to 7,500 rpm, four gears, a canopy on posts, a bench for two; in the game 0 to 60 km/h in 10.57 s, 80.5 km/h at the top, and thrown to full lock at 40 km/h it goes over |
 | `muscle.toml` | a 1970s muscle coupe (D-110): 1,760 kg, a 420 N·m V8 to the rear wheels through four gears, tyres that share their grip, 37 panels, two long heavy doors; full throttle from a standstill spins its tail round |
 | `trackcar.toml` | an exposed-frame track car (D-110): 597 kg, open, a 210 N·m four behind the seats to the rear wheels through six gears, sticky tyres, 21 panels and its tubes drawn on them; in the game 0 to 100 km/h in 3.23 s |
+| `bus.toml` | a full-size school bus (D-111): about 11,200 kg, a diesel of 560 N·m (1,008 in the game) red-lined at 2,600 rpm, six gears, rear drive on six tyres, 108 pieces and a sheet-metal bonnet; players walk about inside while it drives |

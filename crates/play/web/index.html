@@ -178,6 +178,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["W", "gas"],
    ["S", "brake"],
    ["E", "starts or stops the engine; with it off, E looking at your door gets you out (the motorbike: looking left or right, its footpeg glowing); stopped in neutral, S walks the motorbike back"],
+   ["E", "in the school bus, looking right at its folding door: opens or shuts it, the engine on or off; on foot E at it works it too"],
    ["Q", "gets out and leaves it running"],
    ["mouse", "steers (the motorbike: leans); the engine off, under 5 km/h, it looks and A D steer"],
    ["M", "A D steer, the mouse looks (M again: back)"],
@@ -689,7 +690,7 @@ const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head);
 // in the closed cars at the face of the body seated low enough for its head to clear the roof
 // (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
-const EYE = { dually: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081] };
+const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081] };
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
 const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
 // lamps on vehicles: unlit glass, and lit while driven
@@ -697,10 +698,10 @@ const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Col
 // the spots, each a few cm ahead of a headlamp, in the frame the car is posed by (a beam car's
 // is its frame's, mid-floor: the v4's headlamps 2.14 m ahead of it, D-64); play's
 // `every_car_has_its_lamps_and_its_spots_at_them` holds each within 0.1 m of its lamp
-const HEADLIGHTS = { semi: [[0.95, 0.12, 3.88], [-0.95, 0.12, 3.88]], jeep3: [[0.32, 0.24, 2.03], [-0.32, 0.24, 2.03]], jeep4: [[0.32, 0.31, 2.19], [-0.32, 0.31, 2.19]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], police: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]], muscle: [[0.6, 0.13, 2.4], [-0.6, 0.13, 2.4]], trackcar: [[0.24, 0.34, 1.58], [-0.24, 0.34, 1.58]], wagon: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], hatch: [[0.5, 0.15, 1.88], [-0.5, 0.15, 1.88]], mini: [[0.58, 0.24, 1.75], [-0.58, 0.24, 1.75]], tuktuk: [[0, 0.5, 1.34]] };
+const HEADLIGHTS = { bus: [[0.72, 0.5, 4.54], [-0.72, 0.5, 4.54]], semi: [[0.95, 0.12, 3.88], [-0.95, 0.12, 3.88]], jeep3: [[0.32, 0.24, 2.03], [-0.32, 0.24, 2.03]], jeep4: [[0.32, 0.31, 2.19], [-0.32, 0.31, 2.19]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], police: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]], muscle: [[0.6, 0.13, 2.4], [-0.6, 0.13, 2.4]], trackcar: [[0.24, 0.34, 1.58], [-0.24, 0.34, 1.58]], wagon: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], hatch: [[0.5, 0.15, 1.88], [-0.5, 0.15, 1.88]], mini: [[0.58, 0.24, 1.75], [-0.58, 0.24, 1.75]], tuktuk: [[0, 0.5, 1.34]] };
 // where a vehicle's engine bay is, against its chassis, for its smoke and its fire (the others'
 // are worked out where they are used)
-const ENGINE_AT = { dually: [0, 0.9, 2.4], cyber: [0, 1.2, 2.1], trackcar: [0, 0.3, -0.88] };
+const ENGINE_AT = { dually: [0, 0.9, 2.4], bus: [0, 0.85, 3.3], cyber: [0, 1.2, 2.1], trackcar: [0, 0.3, -0.88] };
 let colorMode = 1;
 let lights = [], grid = null, cityMesh = null, cityBuilt = [], signMeshes = [], crystal = null, crystalAt = null, bakeToken = 0;
 let you = 0, vehicles = [];
@@ -1612,6 +1613,8 @@ const pA = new T.Vector3(), pB = new T.Vector3(), qA = new T.Quaternion(), qB = 
 // view in it shakes with it. The sedan, the police car and the cyber truck barely or not at all.
 const RUMBLE = {
   dually: { mm: 2.0, deg: 0.3, hz: 9, fall: 0.65 },
+  // (the school bus, D-111: heavier, it shakes less and slower)
+  bus: { mm: 1.4, deg: 0.18, hz: 7, fall: 0.6 },
   jeep: { mm: 1.2, deg: 0.2, hz: 7, fall: 0.3 },
   motorbike: { mm: 1.0, deg: 0.25, hz: 11, fall: 0.3 },
   sedan: { mm: 0.25, deg: 0.03, hz: 13, fall: 0.2 },
@@ -1628,7 +1631,7 @@ RUMBLE.jeep2 = RUMBLE.jeep; RUMBLE.jeep3 = RUMBLE.jeep; RUMBLE.jeep4 = RUMBLE.je
 // (the 18-wheeler's big diesel, D-112: as the dually's, slower)
 RUMBLE.semi = { mm: 1.8, deg: 0.25, hz: 7, fall: 0.6 };
 // each engine's idle, as its file or its beam car's drive has it
-const IDLE_RPM = { sedan: 800, police: 800, jeep: 700, jeep2: 700, jeep3: 750, jeep4: 750, dually: 650, motorbike: 1000, muscle: 700, trackcar: 1000, wagon: 800, hatch: 900, mini: 850, tuktuk: 1400, semi: 600 };
+const IDLE_RPM = { bus: 700, sedan: 800, police: 800, jeep: 700, jeep2: 700, jeep3: 750, jeep4: 750, dually: 650, motorbike: 1000, muscle: 700, trackcar: 1000, wagon: 800, hatch: 900, mini: 850, tuktuk: 1400, semi: 600 };
 const RUMBLE_NEAR = 60;
 const rumbles = new Map(), objVeh = new Map(), seatVeh = new Map();
 // (the parts of a seated body, shaken with the vehicle it sits in: its hands stay on the wheel, D-104)
@@ -2352,6 +2355,10 @@ const ENGINES = {
   // (the track car's four, D-110: rpm/30, bright, a second an octave over, the low pass wide
   // open, revving to 8,600)
   trackcar: { div: 30, t1: 'sawtooth', t2: 'square', second: 2.0, cut: 1300, perRpm: 0.2, lope: 0.04, lopeDiv: 4, gain: 0.95, red: 8600 },
+  // (the school bus's straight-six diesel, D-111: six cylinders fire at rpm/20, 35 a second at
+  // its 700 idle, 130 at its 2,600 red line; darker and slower than the dually's V8, an even
+  // beat with little lope, and more injector clatter)
+  bus: { div: 20, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 260, perRpm: 0.085, lope: 0.12, lopeDiv: 3, gain: 1.8, red: 2600, clatter: 0.07 },
 };
 // how deep an engine's lope is at `rpm`: its whole at idle, down to a quarter at its `lopeTo`
 const lopeAt = (E, model, rpm) => E.lopeTo ? E.lope * clamp(1 - 0.75 * (rpm - (IDLE_RPM[model] || 800)) / (E.lopeTo - (IDLE_RPM[model] || 800)), 0.25, 1) : E.lope;
@@ -3886,12 +3893,12 @@ function updateSources(dt) {
 // instanced mesh over one atlas, the needles, the battery's fill and the dark parts a second, the
 // wheels' rims a third.
 // (how far the view dips from level in each, where your eyes are on the body you drive with)
-const VIEW_DIP = { dually: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, muscle: -0.06, trackcar: -0.08, wagon: -0.06, hatch: -0.06, mini: -0.06, tuktuk: -0.12, semi: -0.15 };
+const VIEW_DIP = { dually: -0.06, bus: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, muscle: -0.06, trackcar: -0.08, wagon: -0.06, hatch: -0.06, mini: -0.06, tuktuk: -0.12, semi: -0.15 };
 // each engine's red line (its file's, or its beam car's drive), so the needle reaches the red at
 // its red line, the dial running to 7/6 of it: the dually's diesel at 3,300 sat under half way
 // on a 7,000 dial while its limiter cut in (the owner, 2026-11-03: "it seems to trigger redline
 // before it actually reaches redline")
-const RED_RPM = { sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300, motorbike: 10000, muscle: 6000, trackcar: 8600, wagon: 5500, hatch: 6800, mini: 6500, tuktuk: 7500, semi: 2100 };
+const RED_RPM = { bus: 2600, sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300, motorbike: 10000, muscle: 6000, trackcar: 8600, wagon: 5500, hatch: 6800, mini: 6500, tuktuk: 7500, semi: 2100 };
 // each speedometer's top, mph (120 unless given: the muscle car's runs to 160, D-110)
 const MPH_TOP = { motorbike: 180, muscle: 160, trackcar: 180 };
 const rpmTop = (model) => (RED_RPM[model] || 6000) * 14 / 12;
@@ -3904,6 +3911,9 @@ const DASH = {
   sedan: { eye: [0.38, 0.696, -0.185], at: [0.38, 0.52, 0.63], w: 0.3, wheel: [0.38, 0.31, 0.33], r: 0.19, tilt: 0.44, shelf: [[0, 0.41, 0.63], [1.5, 0.09, 0.18]] },
   jeep: { eye: [0.27, 1.305, -0.24], at: [0.27, 0.96, 0.38], drop: 0.14, w: 0.3, wheel: [0.27, 0.8, 0.12], r: 0.19, tilt: 0.5, shelf: [[0, 0.75, 0.4], [1.08, 0.07, 0.14]] },
   dually: { eye: [0.45, 1.247, 0.831], at: [0.45, 1.069, 1.25], drop: 0.13, w: 0.26, wheel: [0.45, 0.875, 1.0], r: 0.2, tilt: 0.55, shelf: [[0, 0.83, 1.21], [1.88, 0.09, 0.17]] },
+  // (the school bus, D-111: high up behind its big flat wheel, laid back; the cluster on a housing
+  // in front of the windscreen's foot, above the wheel's rim from the eyes)
+  bus: { eye: [0.62, 1.502, 1.931], at: [0.62, 1.3, 2.4], drop: 0.2, w: 0.32, wheel: [0.62, 1.05, 2.12], r: 0.25, tilt: 1.0, shelf: [[0, 1.02, 2.33], [2.3, 0.1, 0.26]] },
   cyber: { eye: [0.42, 1.618, 0.402], at: [0.42, 1.36, 1.15], w: 0.32, wheel: [0.42, 1.14, 0.88], r: 0.18, tilt: 0.45, shelf: [[0, 1.24, 1.27], [1.78, 0.08, 0.36]], ev: true },
   jeep3: { eye: [0.38, 1.05, 0.135], at: [0.38, 0.66, 0.86], drop: 0.06, w: 0.3, wheel: [0.38, 0.5, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.5, 0.88], [1.4, 0.07, 0.16]] },
   jeep4: { eye: [0.38, 1.13, 0.16], at: [0.38, 0.76, 0.82], drop: 0.09, w: 0.3, wheel: [0.38, 0.57, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.57, 0.86], [1.45, 0.07, 0.16]] },
@@ -3935,7 +3945,7 @@ const DIAL_L = [128, 116], DIAL_R = [384, 116], DIAL_PX = 104, GEAR_WIN = [256, 
 // (small and dim, the owner: "for the dash lamp, ok as long as it's small and not too bright")
 const IGN = [256, 60, 16];
 const IGN_RUN = [0.1, 0.38, 0.14], IGN_STOPPED = [0.42, 0.07, 0.05], IGN_OFF = [0.07, 0.065, 0.06];
-const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8, wagon: 0, hatch: 9, mini: 10, tuktuk: 11, semi: 12 };
+const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8, wagon: 0, hatch: 9, mini: 10, tuktuk: 11, semi: 12, bus: 13 };
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -4469,7 +4479,7 @@ const FREE_LOOK_KMH = 5;
 let freeLook = false;
 // (half as quick as it was: the owner, 2026-11-01, "too much")
 const STEER_PER_PX = 0.0018;
-let rideYaw = null, yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, quits = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
+let walkOnYaw = null, walkOn = null, rideYaw = null, yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, quits = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
 // The tool in hand by number key (D-22): 1 hands (the pistol once you have it), 2 the wand's
 // sword, 3 its gravity beam, 4 to 7 the wand's powers to come. Q steps through 1 to 3.
 let ups = 0, downs = 0, shiftDip = 0, grindDip = 0, stows = 0, takes = 0, take = 0, invOpen = false, invItems = [];
@@ -6927,7 +6937,13 @@ function hopTrainer(me, dt) {
 const E_REACH = 4.0, E_SHOTGUN = 2.5, E_KIOSK = 2.2, E_SPOT = 1.8, E_BOARD = 2.6, E_TAKE = 3.1, E_DOOR_FROM = 0.6, E_GARAGE = 1.8;
 // each car's handle on the driver's side (x its left, y up, z its nose, as D-81's dashes): the
 // back of its door where it has one; the passenger's mirrored. Found from the drawn car for the rest.
-const HANDLE = { sedan: [0.875, 0.23, 0.17], police: [0.875, 0.23, 0.17], dually: [1.05, 0.74, 0.38], muscle: [0.965, 0.2, -0.12], wagon: [0.875, 0.23, 0.17], hatch: [0.825, 0.2, -0.27], mini: [0.865, 0.24, -0.37] };
+const HANDLE = { sedan: [0.875, 0.23, 0.17], police: [0.875, 0.23, 0.17], dually: [1.05, 0.74, 0.38], muscle: [0.965, 0.2, -0.12], wagon: [0.875, 0.23, 0.17], hatch: [0.825, 0.2, -0.27], mini: [0.865, 0.24, -0.37], bus: [1.22, 0.55, 1.95] };
+// the school bus is taken by its folding door on its right (its handle the passenger's side's) or
+// beside its driver's seat, not anywhere near its middle, where its riders stand (D-111, `bus`):
+// within `BUS_REACH` of one of these (its frame), counted as that share of `E_REACH`
+const BUS_ENTER = [[-1.6, 0.25, 1.95], [-0.85, 0.6, 1.95], [0.1, 1.08, 1.75]], BUS_REACH = 1.5;
+// its emergency door's middle (its frame): E within `BUS_REAR` of it opens it
+const BUS_REAR_DOOR = [0, 1.13, -6.88], BUS_REAR = 1.3;
 const eThings = new Map(), handles = new Map(), eRay = new T.Raycaster();
 const eAt = new T.Vector3(), eTmp = new T.Vector3(), eDir = new T.Vector3();
 function eGlowTex(square) {
@@ -6993,10 +7009,19 @@ function eTarget(me, ps) {
   vehicles.forEach((v, i) => {
     if (v.chassis == null || v.model === 'trailer' || !poseAt(v.chassis, tmpP, tmpQ)) return;
     const driven = ps.some((p) => p.mode === 1 && p.veh === i);
+    if (v.model === 'bus') {
+      // (taken by its door or its seat when nobody drives; with someone at the wheel E at its
+      // folding door shuts or opens it, the same handle glowing, D-111)
+      let d = Infinity;
+      for (const e of driven ? BUS_ENTER.slice(0, 2) : BUS_ENTER) d = Math.min(d, eTmp.set(e[0], e[1], e[2]).applyQuaternion(tmpQ).add(tmpP).distanceTo(eAt));
+      if (d < BUS_REACH && (!car || d * E_REACH / BUS_REACH < car.d)) car = { d: d * E_REACH / BUS_REACH, v };
+      return;
+    }
     if (!driven) { const d = tmpP.distanceTo(eAt); if (d < E_REACH && (!car || d < car.d)) car = { d, v }; return; }
     // (its passenger seat, D-82: the driver's mirrored, a little under the eyes there)
     const d0 = DASH[v.model], seats = PASSENGERS[v.model];
-    if (v.model === 'motorbike' || !d0 || v.burning || ps.some((p) => p.mode === 1 && p.veh === i && p.id === you) || ps.filter((p) => p.mode === 4 && p.veh === i).length >= (seats ? seats.length : 1)) return;
+    // (no passenger seat in the bus: its riders stand and walk in the back, D-111)
+    if (v.model === 'motorbike' || v.model === 'bus' || !d0 || v.burning || ps.some((p) => p.mode === 1 && p.veh === i && p.id === you) || ps.filter((p) => p.mode === 4 && p.veh === i).length >= (seats ? seats.length : 1)) return;
     for (const s of seats || [[-d0.eye[0], d0.eye[1] - 0.7, d0.eye[2]]]) {
       eTmp.set(s[0], s[1], s[2]).applyQuaternion(tmpQ).add(tmpP);
       const d = eTmp.distanceTo(eAt);
@@ -7025,7 +7050,12 @@ function eTarget(me, ps) {
   }
   if (sword) return { kind: 'thing', o: sword.o };
   if (gun) return { kind: 'thing', o: gun.o };
-  if (car) return { kind: 'handle', v: car.v, side: 1 };
+  // (a bus's emergency door, D-111: its handle, outside and in)
+  for (const v of vehicles) {
+    if (v.model !== 'bus' || v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) continue;
+    if (eTmp.set(BUS_REAR_DOOR[0], BUS_REAR_DOOR[1], BUS_REAR_DOOR[2]).applyQuaternion(tmpQ).add(tmpP).distanceTo(eAt) < BUS_REAR) return { kind: 'rear', v };
+  }
+  if (car) return { kind: 'handle', v: car.v, side: car.v.model === 'bus' ? -1 : 1 };
   return null;
 }
 // and driving (D-96): with the engine off or stalled, looking more than `DOOR_FROM` to your left,
@@ -7037,6 +7067,10 @@ function eDoor(me) {
   const v = vehicles[me.veh];
   if (!v || v.chassis == null) return null;
   const run = runOf(me.veh);
+  // (the bus's folding door on its driver's right: looking there, E works it, the engine on or
+  // off, its edge glowing, D-111; the owner: "school bus should use E for the door, always E for
+  // all doors")
+  if (v.model === 'bus' && lookYaw < -E_DOOR_FROM) return { kind: 'inside', v, side: -1 };
   if (run !== 0 && run !== 2) return null;
   if (DOORLESS.has(v.model)) return Math.abs(lookYaw) > E_DOOR_FROM ? { kind: 'peg', v, side: lookYaw > 0 ? 1 : -1 } : null;
   return lookYaw > E_DOOR_FROM ? { kind: 'inside', v, side: 1 } : null;
@@ -7071,6 +7105,12 @@ function showE(t, now) {
     if (!cg || !p) { eShown = null; return; }
     cg.group.updateMatrixWorld(true);
     eHalo.position.set(p[0] * t.side, p[1], p[2]).applyMatrix4(cg.group.matrixWorld); eHalo.scale.setScalar(0.18); eHalo.visible = true;
+  } else if (t.kind === 'rear') {
+    // (the bus's emergency door's handle, on its free edge, D-111)
+    const cg = objs.get(t.v.chassis);
+    if (!cg) { eShown = null; return; }
+    cg.group.updateMatrixWorld(true);
+    eHalo.position.set(-0.3, 1.0, -6.9).applyMatrix4(cg.group.matrixWorld); eHalo.scale.setScalar(0.22); eHalo.visible = true;
   } else if (t.kind === 'screen') {
     // round the terminal's screen (the city's terminal, D-36: its middle 0.07 m out from the head's)
     eFrame.position.set(shopAt.kiosk[0], shopAt.kiosk[1], shopAt.kiosk[2]).addScaledVector(SCREEN_OUT, 0.08); eFrame.visible = true;
@@ -7455,6 +7495,14 @@ function render(dt) {
       meMode = me.mode;
     }
     if (me.mode === 0 && !Number.isNaN(me.feet[0])) {
+      // (standing in a vehicle, the bus, your view turns as it turns, D-111: your feet go with
+      // its floor)
+      const on = me.veh !== 65535 ? vehicles[me.veh] : null;
+      if (on && on.chassis != null && poseAt(on.chassis, tmpP, tmpQ)) {
+        const f = offV.set(0, 0, 1).applyQuaternion(tmpQ), onYaw = Math.atan2(-f.x, -f.z);
+        if (walkOnYaw !== null && walkOn === me.veh) { let d = onYaw - walkOnYaw; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; yaw += d; }
+        walkOnYaw = onYaw; walkOn = me.veh;
+      } else { walkOnYaw = null; walkOn = null; }
       // (leaned as far as there is room that way)
       const lr = clamp(lean, -(me.room ? me.room[0] : 1), me.room ? me.room[1] : 1);
       const ry = yaw + kickY;

@@ -139,6 +139,8 @@ impl Gen {
         bays.push(self.truck_bay(lot, y));
         // (and the small cars', D-109, along the south row past the jeeps)
         bays.extend(self.small_bays(lot, y));
+        // (and the school bus's, D-111, in the lot's north half, where it has one)
+        bays.extend(self.bus_bay(&ground, y));
         // the cyber truck's charging post (D-74): at the back of its bay, on the side away
         // from its painted spot, facing the aisle
         if let Some(b) = bays.iter().find(|b| b.model == "cyber") {

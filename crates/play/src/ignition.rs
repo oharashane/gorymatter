@@ -349,6 +349,16 @@ impl Game {
         let Some(car) = self.driving(k) else {
             return;
         };
+        // (the bus's driver looking right, at its folding door, works the door, the engine on or
+        // off, D-111; the owner: "school bus should use E for the door, always E for all doors")
+        if let Car::Jolt(slot) = car
+            && self.vehs[slot].model == "bus"
+            && self.players[k].input.look[0] < -DOOR_FROM
+        {
+            let open = !self.vehs[slot].doors_open;
+            self.bus_doors(slot, open);
+            return;
+        }
         let id = self.players[k].id;
         match self.ign(car).run {
             Run::On | Run::Cranking { .. } => self.switch_off(car, Some(id)),

@@ -13,7 +13,8 @@ pub(crate) const SPOT_REACH: f32 = 1.8;
 /// track car's (D-109's small cars): a body added to a finished place moves every body made after
 /// it along, and some of play's tests are chaos (AGENTS.md); made then, everything the town and a
 /// test's scene make is made as it was before them.
-const MADE_LAST: [&str; 4] = ["wagon", "hatch", "mini", "tuktuk"];
+/// The school bus's last of all (D-111), its bay the lot's last.
+const MADE_LAST: [&str; 5] = ["wagon", "hatch", "mini", "tuktuk", "bus"];
 
 /// What stands in a bay: a vehicle's slot, or a beam car's.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,8 +32,8 @@ impl Game {
         };
         self.lot = vec![None; lot.bays.len()];
         for (i, b) in lot.bays.iter().enumerate() {
-            // (the beam cars later; the muscle car and then the small cars at the first step,
-            // D-110, D-109)
+            // (the beam cars later; the muscle car and then the small cars and the bus at the
+            // first step, D-110, D-109, D-111)
             if BEAM_MODELS.contains(&b.model)
                 || crate::fastcars::LATE.contains(&b.model)
                 || MADE_LAST.contains(&b.model)

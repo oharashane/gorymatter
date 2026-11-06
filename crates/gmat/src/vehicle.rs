@@ -1367,6 +1367,41 @@ impl PanelBody {
         }
     }
 
+    /// Its latch let go (a hinged panel latched shut, D-111: the bus's emergency door opened by
+    /// hand as a crash springs it): the weld that held it shut gives way to the hinge that waited
+    /// for it, sprung open if it has `opens`. Whether it was latched.
+    pub fn unlatch(&mut self, world: &mut PhysicsWorld) -> bool {
+        let (Some(l), Some(Mount::Weld(weld))) = (self.latch.as_ref(), self.weld) else {
+            return false;
+        };
+        let hinge = world
+            .body(l.base)
+            .map(|b| (Vec3::from(b.position()), Quat::from(b.rotation())))
+            .ok()
+            .map(|(bp, br)| {
+                let at = bp + br * l.at;
+                let axis = br * l.axis;
+                HingeConstraintSettings::new(
+                    RVec3::new(at.x, at.y, at.z),
+                    axis.into(),
+                    axis.any_orthonormal_vector().into(),
+                )
+                .limits(l.limits[0], l.limits[1])
+                .max_friction_torque(l.bends)
+            });
+        let (base, limits, opens) = (l.base, l.limits, l.opens);
+        let _ = world.remove_constraint(weld);
+        self.weld = hinge
+            .and_then(|h| world.create_constraint(base, self.body, &h).ok())
+            .map(Mount::Hinge);
+        if let Some(Mount::Hinge(h)) = self.weld {
+            spring_open(world, h, limits, opens);
+        }
+        self.latch = None;
+        self.recent.clear();
+        true
+    }
+
     /// How far its crush mount has given, metres (0 for any other mount, or off).
     pub fn crushed(&self, world: &PhysicsWorld) -> f32 {
         match self.weld {
@@ -2680,31 +2715,7 @@ impl Built {
                     l.recent.pop_front();
                 }
                 if l.recent.iter().sum::<f32>() / p.window as f32 > l.breaks {
-                    let hinge = world
-                        .body(l.base)
-                        .map(|b| (Vec3::from(b.position()), Quat::from(b.rotation())))
-                        .ok()
-                        .map(|(bp, br)| {
-                            let at = bp + br * l.at;
-                            let axis = br * l.axis;
-                            HingeConstraintSettings::new(
-                                RVec3::new(at.x, at.y, at.z),
-                                axis.into(),
-                                axis.any_orthonormal_vector().into(),
-                            )
-                            .limits(l.limits[0], l.limits[1])
-                            .max_friction_torque(l.bends)
-                        });
-                    let (base, limits, opens) = (l.base, l.limits, l.opens);
-                    let _ = world.remove_constraint(weld);
-                    p.weld = hinge
-                        .and_then(|h| world.create_constraint(base, p.body, &h).ok())
-                        .map(Mount::Hinge);
-                    if let Some(Mount::Hinge(h)) = p.weld {
-                        spring_open(world, h, limits, opens);
-                    }
-                    p.latch = None;
-                    p.recent.clear();
+                    p.unlatch(world);
                     torn.push((format!("{}:latch", p.id), format!("{:.1} kN", now / 1000.0)));
                     if p.weld.is_none() {
                         p.detach(world);

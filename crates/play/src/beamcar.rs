@@ -392,6 +392,9 @@ impl Game {
                 self.players[k].flying = true;
             }
             self.players[k].vel = vel;
+            self.players[k].ride_vel = Vec3::ZERO;
+            self.players[k].aboard = None;
+            self.players[k].floor = None;
             if let Ok(mut cm) = self.world.character_mut(cid) {
                 let _ = cm.set_position(v3(feet + push));
                 let _ = cm.set_linear_velocity(vel.into());
@@ -463,6 +466,9 @@ impl Game {
         self.beams[car].ign.parked = false;
         self.players[k].character = self.make_character(feet);
         self.players[k].vel = Vec3::ZERO;
+        self.players[k].ride_vel = Vec3::ZERO;
+        self.players[k].aboard = None;
+        self.players[k].floor = None;
         self.players[k].mode = Mode::Walk;
         self.players[k].eye = None;
     }

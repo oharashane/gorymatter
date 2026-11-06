@@ -41,8 +41,9 @@ pub(crate) struct Rider {
 /// seats are alike), held equal to it by a test.
 pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
     match model {
-        // (the 18-wheeler's tractor sits its driver as the dually does, D-112)
-        "dually" | "semi" => Vec3::new(0.0, 0.522, 0.081),
+        // (the 18-wheeler's tractor and the bus sit their drivers as the dually does, D-112,
+        // D-111)
+        "dually" | "semi" | "bus" => Vec3::new(0.0, 0.522, 0.081),
         "jeep" | "jeep2" => Vec3::new(0.0, 0.62, 0.06),
         "jeep3" | "jeep4" => Vec3::new(0.0, 0.45, 0.06),
         "cyber" => Vec3::new(0.0, 0.408, 0.012),
@@ -106,7 +107,7 @@ pub(crate) fn sit(model: &str) -> Sit {
             ahead: 0.05,
             knee: -1.3,
         },
-        "dually" | "semi" => Sit {
+        "dually" | "semi" | "bus" => Sit {
             drop: 0.18,
             recline: 0.10,
             ahead: 0.08,
@@ -487,6 +488,9 @@ impl Game {
         }
         self.players[k].character = self.make_character(beside);
         self.players[k].vel = Vec3::ZERO;
+        self.players[k].ride_vel = Vec3::ZERO;
+        self.players[k].aboard = None;
+        self.players[k].floor = None;
         self.players[k].mode = Mode::Walk;
         self.players[k].eye = None;
     }

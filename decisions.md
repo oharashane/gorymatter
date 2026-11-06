@@ -8610,6 +8610,169 @@ either.
   crash, so the load reaches the floor some other way (not found). Its lamps come off and its nose
   crushes instead. The other cars keep Jolt's tyres; whether every car's tyres should share their
   grip is the owner's.
+## D-111 — A school bus: riders stand and walk in it while it drives, carried by its floor as far as their footing reaches; easy to smash (2026-11-05)
+
+The owner: "school bus (slow, other players can get in and ride in the back, like actually walk
+around while moving, easy to smash up, maybe some soft body physics)". The coordinator's brief asked
+for a full-size yellow school bus, slow, with a long gearbox; the driver up front on the left, the
+folding door to his right; players walking about among bench seats while it drives and keeping
+their footing, using their tools through the windows; a hard stop or a crash still throwing them;
+getting off by the door or a back emergency door; zombies getting in only by the door or a broken
+window; panels coming off and windows breaking at lower forces than a car's.
+
+- **Built as a Jolt car, not a beam car** (`vehicles/bus.toml`, `bus`). Players stand on Jolt's
+  bodies and walk against them; "a player stood on it is not held as on the ground" [D-40] on a
+  beam car, which is not in Jolt's world, and a bus three times the v4 jeep's length on its own
+  solver would cost a few times its 0.35 to 0.50 ms. So the chassis is the ladder frame, and the
+  floor, the steps, the driver's seat, nine rows of benches a side either side of an aisle, the
+  walls below and above the windows, nineteen windows, the roof in three, the back wall with its
+  emergency door and the nose are panels: "a full-size school bus" about 11.8 m from bumper to
+  bumper and 2.44 m across, 11,260 kg in 113 pieces, a diesel of 560 N·m in its file (1,008 as the
+  game drives it) red-lined at 2,600 rpm, six gears by hand (D-42), rear drive on six tyres. The
+  soft body is its bonnet: a sheet of metal (D-32) over the engine, held by the cowl and the
+  grille, which folds in a crash.
+- **Jolt's damping goes with the mass; drag does not.** Jolt takes 0.05 of every body's velocity
+  off it a second, which is the cars' only drag; on the bus's 11 t it held the bus to 57.8 km/h
+  flat out in fifth. A bus weighs about 9.5 sedans and drags about 6.8 (its air at 90 km/h 1.77 kN,
+  Cd 0.65 on 7.1 m², its tyres' rolling 0.85 kN, against the sedan's 0.28 and 0.11), so its
+  bodies are damped at 0.71 of Jolt's: 0.035, as D-112's `[chassis] drag` (the chassis's and its
+  panels' linear damping; the bus had a field of its own for it, `damping`, until the 18-wheeler
+  landed first with the same); every other file is as it was.
+- **Riding** (`crates/play/src/riding.rs`). "A walker stood on a vehicle's body (the bus's floor, a
+  truck's bed, a car's roof) is carried by it" [file:crates/play/src/riding.rs]: the velocity of
+  its point under their feet, its turn included, is theirs, and they walk against it as on the
+  ground. The floor's pull is footing, not a weld: "it changes how they move by at most `footing`
+  m/s²" [file:crates/play/src/riding.rs], a world setting (Players: "a moving floor's pull on your
+  feet, at most", 3 m/s², 0.3 g). Braking or turning harder than that leaves a rider behind the
+  floor until their feet catch up or the bus's seats or walls stop them, and their own walk works
+  against it as a step to keep their feet does. Jolt's character meets moving bodies by their
+  velocity, so a rider carried at the floor's own is not stopped by the seats riding with it; the
+  carry leads by the floor's own acceleration over the last tick, which kept a rider in a steady
+  turn from falling behind by its acceleration times the tick each tick. The vehicle you ride does
+  not run you down (D-77's rule meets the others), and on foot your view turns as it turns (the
+  page, from the player's record, which now says which vehicle a walker stands in).
+- **Getting in and out.** "E with your chest within `ENTER_REACH` of one takes the wheel"
+  [file:crates/play/src/bus.rs]: outside the folding door, on its steps, or beside the driver's
+  seat, not anywhere within reach of the bus's middle, where its riders stand. The driver's key, E
+  and Q are D-96's. The driver getting out stands up in the bus beside the seat and walks out by
+  the door. Riders walk in and out by the door up three steps. The door's two leaves fold in on
+  hinges, their motors holding them; a parked bus waits with it open. E at
+  the emergency door, inside or out, springs its latch and it swings out; nothing else does (at a
+  latch of 3 kN, riders slid to the back in a sharp turn burst it and fell out behind; at 15 kN they
+  stay in, and a crash at 50 km/h leaves it shut). There is no passenger seat (D-82): its riders
+  stand.
+- **The doors are E's** (the owner, on the folding door first worked by the police car's siren
+  key, L: "school bus should use E for the door, always E for all doors"). L does nothing in the
+  bus. On foot, E at the folding door (outside it or on its steps) opens it when it is shut; open,
+  E there takes the wheel when nobody drives, as at a car's door, and shuts it when someone does;
+  E at the emergency door opens it. In the driver's seat, by where you look (D-96's `DOOR_FROM`):
+  ahead, E starts or stops the engine as in every car; right, toward the folding door, E opens or
+  shuts it, the engine on or off, so the driver lets riders in with it running; left with the
+  engine off, E stands you up beside the seat. The handle glows (D-103) at the door when E on foot
+  would work it or take the wheel there, at its edge while the driver looks right, at the left
+  wall while E would stand you up; the pause screen's help says so.
+- **Easy to smash.** Its side windows break at 900 N (a car's at 4.5 kN), its windscreen at 1.8
+  kN, its mirrors at 600 N, as the game holds panels; the walls below the windows stand on D-27's
+  bend joints about the sill (welded between bends, so they do not creep, as hinges with friction
+  alone did while it drove: 6 to 10° in 14 s at 30 km/h) and fold in and tear off under a blow; the nose crushes
+  back on the frame's front end, which itself crushes on a 0.55 m mount at 900 kN, so a wall stops
+  it over most of a metre. Under the floor either side of the frame, between the wheels and behind
+  them, the tank and the batteries are blocks, and inside each wheel's tyres a block, black in
+  black: a sedan at 40 km/h first slid under the floor, lifted the bus and rolled it.
+- **Zombies.** The bus is a closed vehicle (D-101): its side windows are over their heads, so none
+  takes one, and a rider standing in it is reached only "with nothing of it between its head and
+  you" (`bites`): by the door, or a window already broken.
+- **Measured** (play's `tests/bus.rs`; the bus, the sedan and the dually each on a floor 3 km long,
+  as the game drives them; riders are other players set standing in the aisle):
+
+  | | bus | sedan | dually |
+  |---|---|---|---|
+  | mass | 11,260 kg | 1,132 kg | 4,059 kg |
+  | 0 to 60 km/h (full gas, a paddle up at 90% of the red line) | 22.02 s | 5.22 s | 5.82 s |
+  | the most it reaches in 90 s | 69.0 km/h | 153.0 km/h | 107.7 km/h |
+  | from 50 km/h, S held, to a stop | 16.90 m, 2.48 s | 11.51 m, 1.55 s | 11.92 m, 1.70 s |
+
+  (On master with D-112 merged, its engine braking past the red line changed; before it the bus
+  read 21.97 s and 17.07 m, 2.55 s, the others the same.)
+
+  *Riders* (two standing in the aisle, 3 m apart, the door shut; how far each moved against the
+  floor): pulling away to 40 km/h (9.9 s, in fourth), 0.060 and 0.066 m; 10 s straight at 40
+  km/h, 0.056 and 0.074 m; 10 s through a turn at 2.98 m/s² across, 0.054 and 0.061 m; a hard stop
+  from 30 km/h, thrown 2.45 and 4.76 m forward, to the front of the aisle.
+  Through a sharp turn at 5.91 m/s² across they slid 5.30 and 1.73 m to the back of the bus and
+  stayed in it (the door open, 5.03 and 1.82 m). At 39.2 km/h a rider walked the aisle from the
+  front row to the back in 1.60 s and back to the front at 3.23 s. A rider stepping out of the
+  open door at 20 km/h left at 7.04 m/s and slid 4.87 m along the ground in 1.78 s. From the aisle
+  a pistol round at a window broke it and went on out (6.8 m from the bus's middle). With the door
+  shut a rider walking into it at the top of the steps stayed in (its leaves gave 0.2 to 0.3 rad
+  and came back); open, the same walk took them down the steps and out. The driver getting out
+  stood up on the floor beside the seat. E at the emergency door from inside: unlatched,
+  it swung to its 100°. In its bay after 2 s: 0.009 m from the bay's middle, 0.00° off, its nose
+  0.84° up.
+- **Crashes** (the bus driven square into a wall 8 m across, two riders standing in its aisle; a
+  sedan driven into the middle of its left side, two riders inside there):
+
+  | | into a wall at 30 km/h | at 50 km/h | a sedan into its side at 40 km/h | at 60 km/h |
+  |---|---|---|---|---|
+  | its frame's hardest slowing (three ticks) | 8.4 g | 23.7 g | 1.4 g | 2.7 g |
+  | crushed | the frame's front end 0.37 m, the bumper 0.19, the wings 0.20 and 0.19 | the frame's front end 0.56 m, the bumper 0.20, the grille 0.12, the engine 0.08, the wings 0.43 and 0.42 | | |
+  | the bonnet (a sheet) folded up | 0.47 m | 0.60 m | | |
+  | came off | both headlights | both headlights, every window and the windscreen's two panes | the two walls hit (folded 4° and 27° first) | the two walls hit (24° and 88°) |
+  | riders | thrown 3.15 and 6.14 m, to the cowl; alive | thrown 3.15 and 6.14 m; alive | moved 0.05 m | moved 0.05 and 0.06 m |
+  | its driver (the sedan's, at the side) | alive | dead (D-77) | dead (D-77) | dead (D-77) |
+
+  The emergency door stayed shut in both wall crashes.
+- **Cost.** The server's step (median and 90th of 600, the town and its zombies stepping too, on a
+  machine shared with the live game and three other agents' builds): the bus parked, 3.07 and 3.39
+  ms; driven at 40 km/h with four riders standing in it, 3.15 and 3.54 ms; the sedan driven alone,
+  3.10 and 3.49 ms. An earlier run of the same, busier, read 5.86, 6.36 and 5.83 ms medians. The
+  page (1,280 by 720, headless Chromium on the RTX 3090, three pages joined): the lot from outside
+  with the bus in view, 193 draw calls and 342,894 triangles; from the back of its aisle, 202 and
+  350,234; from its driver's seat, 154 and 347,210.
+- **Where it is**: a bay of its own in the car lot's open north half, along its west edge (its
+  middle at -27.3, 21), facing +z, its door toward the street. Play's tests use that half's open
+  spot (-15, 10) and what they set round it: at -15, 5.5 a sedan sent at the north row's
+  floodlight from the north started inside the bus, at -15, 7.5 the footing tests' runs met it,
+  at -15, 25 the wand's line, aimed from the spot at a wall 35 m off along +z, caught it, and at
+  -21, 21 the wand's heavy-car test set its sedan down on it. Set down facing -z (at
+  -27, 20 and at -21, 20), something rose under its windscreen at its first second, broke its
+  windows and lifted it 0.6 m onto it; facing +z or +x it settles (not traced: the bonnet's sheet
+  is made then, and no other car with a sheet faces -z).
+  Lines painted either side of it and a square at its front corner where E brings a fresh one
+  (D-41); the lot's bays are too short for it. In a town whose block did not give the lot its north half (seed 7's has a
+  parking lot there, whose lines crossed the bay's) there is no room for it and no bus: the south
+  row past the jeeps is D-109's small cars'.
+- **For the owner to feel, ideally with the kids in the back**: how hard the footing lets go (a
+  hard stop throws riders to the front; a sharp turn slides them to the back; the setting is on the
+  lab's page); how slow it is (0 to 60 km/h in about 22 s, flat out about 69 km/h); the folding
+  door on E (from the seat looking right, on foot at it), and E by the door or the seat; walking about while it turns, the view turning with
+  it; shooting out of its windows (which breaks them); jumping off it moving; how easily its glass
+  goes (every pane at 50 km/h into a wall) and its sides fold.
+- **Made last.** The lot's bus is made at the first step, last of all, after D-110's cars and
+  D-109's small cars (`lot::MADE_LAST`): made with the lot's other cars, before the barrels and the
+  zombies, it moved every body made after it along, and D-61's walled-off zombie wandered along its
+  wall and lived. That test (`stuck::tests::a_zombie_walled_off_or_short_of_legs_dies`) asked one
+  zombie at one place to die within 70 s; whether its 3 m in 30 s held swung with how many bodies
+  the world had (with no bus it died at 45.45 s; with one 1 km off it wandered 4.7 m and lived). It
+  now starts it from five places along the wall, each watched 120 s, and asks three of five to die
+  of the rule and none to bite through the wall: on this branch all five died, at 53.13, 42.23,
+  45.45, 49.43 and 42.93 s, none maimed, none biting (on the merged tree, below, 5 of 5 again). Its
+  folding door opening on its motors is the door working and makes no crunch (one sounded at its first tick, which the town's zombies would
+  hear, D-105).
+- **Tests**: play's `tests/bus.rs`, seven, new (the bay, the riders' footing and the hard stop,
+  the aisle, the folding door and the driver's seat, the emergency door, a round out of a window),
+  and five measures, ignored. Play's on this branch, master's D-109, D-110 and D-112 merged in:
+  369 passed, 0 failed, 143 ignored; gmat's 39 passed (its `the_files_drive_as_they_did` pair, which
+  failed on this branch's base by the same digits as on it, reconciled in master since); the wiki's
+  check: no problems. The stuck test on the merged tree: walled off, 5 of 5 died of the rule, at
+  53.13, 49.88, 46.65, 49.43 and 42.93 s, none maimed, none biting; legless, dead at 30.02 s;
+  one-legged, alive and biting 3 times; pinned under a sedan, dead at 28.25 s.
+- **Not yet**: a zombie walking in up its steps, and a bite through the door, were not measured
+  (in a probe a zombie set at its side came no nearer a rider by the window than 1.06 m, out of
+  its grab's reach, whole or broken); riders thrown into the cowl at 50 km/h live (a walker is
+  hurt only past D-97's 20 m/s); no automatic gearbox; the stop arm and the flashers are drawn, not
+  worked; the gravity wand from inside takes hold of the bus itself at whatever of it it meets
+  first.
 
 ## D-112 — The 18-wheeler: a tractor and its 53 ft trailer in the freight yard, coupled by a joint; ten gears, 35 tonnes; it swings, folds on the hand brake, rolls in a fast bend and tears off in a hard crash (2026-11-05)
 
