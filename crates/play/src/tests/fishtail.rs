@@ -50,6 +50,17 @@ impl Rig {
 
     /// `new`, its file (a Jolt car's, as the game tunes it) changed by `edit` before it is made.
     pub fn with_file(model: &'static str, edit: impl FnOnce(&mut VehicleFile)) -> Rig {
+        Rig::with_settings(model, &[], edit)
+    }
+
+    /// `with_file`, the world's `settings` set before it is made (D-110's addition: the shared
+    /// grip, which a car takes as it is made). The 18-wheeler is made with its trailer, coupled,
+    /// as the game has it.
+    pub fn with_settings(
+        model: &'static str,
+        settings: &[(crate::settings::K, f32)],
+        edit: impl FnOnce(&mut VehicleFile),
+    ) -> Rig {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
         std::mem::forget(rx);
@@ -60,6 +71,9 @@ impl Rig {
             crate::settings::K::Battery,
             50.0,
         )])));
+        for &(k, v) in settings {
+            g.settings.set_for_test(k, v);
+        }
         g.world
             .create_body(
                 &Shape::new_box(oxijolt::Vec3::new(1500.0, 1.0, 1500.0)).unwrap(),
@@ -77,6 +91,17 @@ impl Rig {
         let mut slot = 0;
         if let Some(c) = beam {
             g.reset_beam(c, start, 0.0);
+        } else if model == "semi" {
+            let t = g.vehs.iter().position(|v| v.model == "semi").expect("one");
+            let r = g
+                .vehs
+                .iter()
+                .position(|v| v.model == "trailer")
+                .expect("a trailer");
+            g.despawn_vehicle(r);
+            g.despawn_vehicle(t);
+            g.respawn_rig_at(t, r, start, 0.0);
+            slot = t;
         } else {
             slot = g.vehs.iter().position(|v| v.model == model).expect("one");
             let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);

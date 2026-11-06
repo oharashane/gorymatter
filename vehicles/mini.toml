@@ -30,6 +30,7 @@ brake = 1700
 hand_brake = 2400
 anti_roll = 1800
 grip = 1.08
+shared_tyre = { peak_along = 0.09 }  # (every car sharing its grip, D-110: a modern low-profile radial, gripping most slipping 9%)
 
 [engine]
 torque = 175

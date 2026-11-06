@@ -34,6 +34,7 @@ hand_brake = 1500
 anti_roll = 600
 grip = 1.8                       # (sticky tyres: across and along, shares of Jolt's curves)
 grip_along = 2.2
+shared_tyre = { peak_along = 0.08 }  # (every car sharing its grip, D-110: a semi-slick, its grip early and sharp, gripping most slipping 8%)
 
 [engine]
 torque = 210

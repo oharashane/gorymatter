@@ -463,18 +463,49 @@ fn rig(before: bool, crash: Option<(f32, f32)>) -> (Rig, Crash) {
         );
     }
     c.left = frame_left(&r);
+    (_, c.up, c.side) = turn_of(&r.g.world, &r.g.vehs[r.slot].built, "frame_front");
     r.t = 0.0;
     (r, c)
 }
 
-/// What a hit on the pad did: its front end's most turn in it and once settled (deg), the
-/// most its mount carried (N·m) and the pieces it lost.
+/// What a hit on the pad did: its front end's most turn in it and once settled (deg; up and to
+/// the side, left +), the most its mount carried (N·m) and the pieces it lost.
 #[derive(Debug, Default, Clone)]
 struct Crash {
     peak: f32,
     left: f32,
+    up: f32,
+    side: f32,
     torque: f32,
     lost: Vec<String>,
+}
+
+/// Its front and rear wheels' turn against how they were built (deg, left +; the mean of each
+/// pair): what its frame's bend has done to them (D-27, D-110's 2026-11-06 addition).
+fn toe(r: &mut Rig) -> (f32, f32) {
+    let v = &r.g.vehs[r.slot];
+    let Ride::Car(id) = v.built.vehicle else {
+        return (0.0, 0.0);
+    };
+    let base = v.wheels0.clone();
+    let Ok(c) = r.g.world.vehicle_mut(id) else {
+        return (0.0, 0.0);
+    };
+    let (mut front, mut rear) = ((0.0f32, 0), (0.0f32, 0));
+    for (i, (p0, f0)) in base.iter().enumerate() {
+        let Some((_, f, _)) = c.wheel_geometry(i as u32) else {
+            continue;
+        };
+        let f = Vec3::from(f);
+        let a = (f0.cross(f).y).atan2(f0.dot(f)).to_degrees();
+        let s = if p0.z > 0.0 { &mut front } else { &mut rear };
+        s.0 += a;
+        s.1 += 1;
+    }
+    (
+        front.0 / front.1.max(1) as f32,
+        rear.0 / rear.1.max(1) as f32,
+    )
 }
 
 /// Its front end's turn against the floor now (deg).
@@ -596,6 +627,12 @@ const LOCKS: [f32; 5] = [40.0, 60.0, 80.0, 100.0, 120.0];
 #[derive(Debug, Default, Clone)]
 struct Drive {
     bent: f32,
+    /// its front end's bend up and to the side (deg, left +), and its wheels' toe after the hit
+    /// and at the end, front and rear (deg, left +)
+    up: f32,
+    side: f32,
+    toe: (f32, f32),
+    toe_end: (f32, f32),
     straight: (f32, f32, f32),
     lane: Verdict,
     held: Verdict,
@@ -609,12 +646,15 @@ struct Drive {
 fn drive(before: bool, crash: Option<(f32, f32)>, full: bool) -> Drive {
     let mut d = Drive::default();
     let (mut r, c) = rig(before, crash);
-    d.bent = c.left;
+    (d.bent, d.up, d.side) = (c.left, c.up, c.side);
+    // (six seconds after the hit: `damage` turns the wheels every six ticks)
+    d.toe = toe(&mut r);
     let mut watch = 0.0f32;
     d.straight = straight(&mut r, &mut watch);
     d.lane = manoeuvre(&mut r, 80.0, Move::Lane(0.25), 1.0, &mut watch);
     d.held = manoeuvre(&mut r, 60.0, Move::Held, 0.3, &mut watch);
     d.stop = stop_from_50(&mut r, &mut watch);
+    d.toe_end = toe(&mut r);
     if full {
         let (mut r, _) = rig(before, crash);
         d.top = top(&mut r, &mut watch);
@@ -644,8 +684,14 @@ fn fmt_drive(d: &Drive) -> String {
         )
     };
     format!(
-        "front end {:.1}° | straight at 80: aside {:+.3} m, turned {:+.2}°, yaw at most {:.2}°/s | lane change: {} | held turn: {} | stopped from 50 in {:.2} m | top {:.1} km/h | full lock {} | front end's mount at most {:.2} kN·m",
+        "front end {:.1}° (up {:+.1}, aside {:+.2}); wheels turned front {:+.2}° rear {:+.2}° (at the end {:+.2}°, {:+.2}°) | straight at 80: aside {:+.3} m, turned {:+.2}°, yaw at most {:.2}°/s | lane change: {} | held turn: {} | stopped from 50 in {:.2} m | top {:.1} km/h | full lock {} | front end's mount at most {:.2} kN·m",
         d.bent,
+        d.up,
+        d.side,
+        d.toe.0,
+        d.toe.1,
+        d.toe_end.0,
+        d.toe_end.1,
         d.straight.0,
         d.straight.1,
         d.straight.2,
@@ -665,12 +711,20 @@ fn fmt_drive(d: &Drive) -> String {
     )
 }
 
-/// Driving, fresh and after a hit at 30 km/h square on and half on, before and after
-/// (`cargo test --release -p play trackbend_driving -- --ignored --nocapture`).
+/// Driving, fresh and after a hit at 30 and 50 km/h square on and half on, before
+/// (master's frame, which never bent) and after (`cargo test --release -p play trackbend_driving
+/// -- --ignored --nocapture`). Since D-110's 2026-11-06 addition a bent front end turns the
+/// front wheels as the sedan's does (D-27).
 #[test]
 #[ignore = "a measure: cargo test --release -p play trackbend_driving -- --ignored --nocapture"]
 fn trackbend_driving() {
-    for crash in [None, Some((30.0, 0.0)), Some((30.0, 0.05))] {
+    for crash in [
+        None,
+        Some((30.0, 0.0)),
+        Some((30.0, 0.05)),
+        Some((50.0, 0.0)),
+        Some((50.0, 0.05)),
+    ] {
         for before in [true, false] {
             let d = drive(before, crash, true);
             println!(
@@ -731,15 +785,18 @@ fn the_track_car_frame_stays_bent() {
     assert!(knock.left < 1.0 && knock.gives == 0, "{}", fmt_hit(&knock));
 }
 
-/// D-110's addition: bent by a 30 km/h hit in the game, the track car drives as it did after the
-/// same hit on master's frame, which sprang back straight: straight at 80 km/h with the wheel
-/// centred, a lane change and a held turn that settle, and braking from 50; and nothing it does
-/// fresh comes near bending it.
+/// D-110's 2026-11-06 addition (the owner: "i didn't mean the car should drive perfectly after
+/// being bent. i only meant what ever changes you make to the car, make sure an unfinished car
+/// still drives really well on the track", unfinished being undamaged): a front end bent to the
+/// side turns the front wheels by `FRAME_TOE` of its bend, as the sedan's does (D-27), so a bent
+/// track car pulls the way its bend says; a fresh one's wheels are never touched, and it drives
+/// as it did before the trackbend merge and on master (straight at 80, the lane change, the held
+/// turn and the stop from 50, `trackbend_driving`'s fresh row, within a hair of it).
 #[test]
-fn the_bent_track_car_drives_as_it_did() {
+fn the_bent_track_car_steers_as_its_frame_is_bent() {
     let fresh = drive(false, None, false);
-    let bent = drive(false, Some((30.0, 0.0)), false);
-    let was = drive(true, Some((30.0, 0.0)), false);
+    let bent = drive(false, Some((30.0, 0.05)), false);
+    let was = drive(true, Some((30.0, 0.05)), false);
     for (what, d) in [
         ("fresh", &fresh),
         ("bent", &bent),
@@ -747,48 +804,60 @@ fn the_bent_track_car_drives_as_it_did() {
     ] {
         println!("TRACKDRIVE {what}: {}", fmt_drive(d));
     }
+    // fresh: nothing comes near bending it, nothing turns its wheels, and it drives as it did
+    // (master and the tree before the trackbend merge alike: aside 0.454 m and turned 0.36° at
+    // 80, the lane change's most yaw 35.8°/s, the held turn's 45.9°/s, stopped in 7.04 m)
     assert!(
         fresh.bent < 0.5 && fresh.torque < 3000.0,
         "fresh: {}",
         fmt_drive(&fresh)
     );
     assert!(
+        fresh.toe == (0.0, 0.0) && fresh.toe_end == (0.0, 0.0),
+        "fresh, its wheels turned: {:?} {:?}",
+        fresh.toe,
+        fresh.toe_end
+    );
+    assert!(
+        (fresh.straight.0 - 0.454).abs() < 0.05
+            && (fresh.straight.1 - 0.36).abs() < 0.1
+            && (fresh.lane.peak_yaw - 35.8).abs() < 1.0
+            && fresh.lane.swings == 0
+            && (fresh.held.peak_yaw - 45.9).abs() < 1.0
+            && fresh.held.swings == 0
+            && (fresh.stop - 7.04).abs() < 0.1,
+        "fresh: {}",
+        fmt_drive(&fresh)
+    );
+    // bent: its front wheels turned by the share of its bend aside, to a thirtieth of a degree,
+    // and it pulls that way at 80 with the wheel centred, more than master's frame, which
+    // sprang back straight, after the same hit
+    assert!(
         bent.bent > 8.0 && was.bent < 1.0,
         "{:.1}° / {:.1}°",
         bent.bent,
         was.bent
     );
-    // straight: no more drift or turn than the unbent car after the same hit, with margin
+    let want = FRAME_TOE * bent.side;
     assert!(
-        bent.straight.0.abs() < was.straight.0.abs() + 0.3
-            && bent.straight.1.abs() < was.straight.1.abs() + 1.0
-            && bent.straight.2 < was.straight.2 + 1.0,
-        "straight: bent {:?}, master's {:?}",
-        bent.straight,
-        was.straight
+        (bent.toe.0 - want).abs() < 0.04 && (bent.toe_end.0 - want).abs() < 0.04,
+        "bent {:.2}° aside, its front wheels {:.2}° (want {want:.2})",
+        bent.side,
+        bent.toe.0
     );
-    for (b, w, what) in [
-        (&bent.lane, &was.lane, "lane change"),
-        (&bent.held, &was.held, "held turn"),
-    ] {
+    if bent.toe.0.abs() > 0.1 {
         assert!(
-            !b.spun
-                && b.swings <= w.swings + 1
-                && b.settle.is_finite()
-                && b.settle < w.settle + 0.5,
-            "{what}: bent {b:?}, master's {w:?}"
-        );
-        assert!(
-            (b.peak_yaw - w.peak_yaw).abs() < 0.1 * w.peak_yaw.max(5.0),
-            "{what}'s yaw: bent {:.1}, master's {:.1}",
-            b.peak_yaw,
-            w.peak_yaw
+            bent.straight.1 * bent.toe.0 > 0.0 && bent.straight.1.abs() > was.straight.1.abs(),
+            "at 80 bent turned {:+.2}°, its wheels {:+.2}°; master's {:+.2}°",
+            bent.straight.1,
+            bent.toe.0,
+            was.straight.1
         );
     }
+    // still a car: the lane change and the held turn do not spin it
     assert!(
-        (bent.stop - was.stop).abs() < 0.1 * was.stop,
-        "stopped from 50 in {:.2} m, master's {:.2}",
-        bent.stop,
-        was.stop
+        !bent.lane.spun && !bent.held.spun,
+        "bent: {}",
+        fmt_drive(&bent)
     );
 }

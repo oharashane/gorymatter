@@ -27,6 +27,7 @@ drive = "all"
 brake = 1600                     # N·m a wheel
 hand_brake = 3000                # N·m, rear wheels
 anti_roll = 800
+shared_tyre = { peak_along = 0.16 }  # (every car sharing its grip, D-110: an old bias-ply off-road tyre, gripping most slipping 16%)
 
 [engine]
 torque = 150                     # N·m at its peak

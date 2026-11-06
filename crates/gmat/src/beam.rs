@@ -269,6 +269,11 @@ pub struct Wheel {
     /// How far it slips across, as a share of its speed along, for 0.71 of its grip across
     /// ([`CORNER`]).
     pub corner: f32,
+    /// Its grip shared between along and across (true as built, as it always was: what it asks
+    /// of both together held to one grip, the friction ellipse above); false holds each to its
+    /// own whatever the other does, as Jolt's tyre does (play's `shared_grip` setting at none,
+    /// D-110's 2026-11-06 addition).
+    pub shared: bool,
     /// The ground's push on it in the last substep (N) and its slip (m/s).
     pub load: f32,
     pub slip: f32,
@@ -642,6 +647,7 @@ impl Builder {
             grip,
             across: 1.0,
             corner: if old_handling() { CORNER_WAS } else { CORNER },
+            shared: true,
             load: 0.0,
             slip: 0.0,
             ground: None,
@@ -1784,7 +1790,7 @@ impl BeamBody {
                     let sat = |x: f32| x / (1.0 + x * x).sqrt();
                     let (mut fx, mut fy) = (-sat(slip / sl), -sat(v_lat / st));
                     let both = (fx * fx + fy * fy).sqrt();
-                    if both > 1.0 {
+                    if w.shared && both > 1.0 {
                         fx /= both;
                         fy /= both;
                     }
