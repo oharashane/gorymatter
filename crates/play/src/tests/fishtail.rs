@@ -45,6 +45,11 @@ const PAD: Vec3 = Vec3::new(4000.0, 0.0, 0.0);
 
 impl Rig {
     pub fn new(model: &'static str) -> Rig {
+        Rig::with_file(model, |_| {})
+    }
+
+    /// `new`, its file (a Jolt car's, as the game tunes it) changed by `edit` before it is made.
+    pub fn with_file(model: &'static str, edit: impl FnOnce(&mut VehicleFile)) -> Rig {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
         std::mem::forget(rx);
@@ -77,6 +82,7 @@ impl Rig {
             let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
             let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
             tune(&mut file);
+            edit(&mut file);
             g.despawn_vehicle(slot);
             g.spawn_vehicle(model, file, group, start, 0.0, false, None)
                 .unwrap();

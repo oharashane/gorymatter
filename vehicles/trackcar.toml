@@ -2,9 +2,10 @@
 # excellent control, hiding in a garage somewhere in town)"): about 600 kg, open, no doors and no
 # roof, its tube frame in plain sight, a high-revving four behind the seats driving the rear
 # wheels through six gears, sticky tyres and a low centre of mass. The floor pan is the chassis;
-# the frame's front and back ends stand on joints meant to bend at a light knock (D-27; the front
-# one has not yet been seen to stay bent, D-110), its nose is a crush mount, and what hangs on it
-# (the cycle wings, the lamps, the rear wing, the side rails, the roll hoop) is held lightly. The
+# the frame's front and back ends stand on joints that bend and stay bent (D-27; the front one
+# once the nose in front of it has crushed all the way, D-110's addition), its nose is a crush
+# mount, and what hangs on it (the cycle wings, the lamps, the rear wing, the side rails, the
+# roll hoop) is held lightly. The
 # rest of its tubes are drawn on the pieces they belong to and go with them. You step in over the
 # side. No badge on it.
 name = "trackcar"
@@ -53,14 +54,17 @@ clutch = 30
 
 # --- the frame's front end and what hangs on it: the front box of tubes with the front
 # suspension and its uprights (35 kg), short of the nose, so a blow on the nose comes onto it
-# above its middle ---
+# above its middle. It bends up to 15 degrees up or down and side to side (10 twisting) under
+# more than 3 kN·m: more than the nose puts on it as it crushes, less than a hit that crushes
+# the nose all the way puts on it; while it bends the solver works the car harder (`steps`,
+# D-110's addition) ---
 [[panel]]
 id = "frame_front"
 at = [0, -0.02, 1.33]
 size = [0.62, 0.1, 0.32]
 mass = 35
 breaks = 150000
-bend = { at = [0, -0.02, 1.17], limits = [10, 25, 25], bends = 1200 }
+bend = { at = [0, -0.02, 1.17], limits = [10, 15, 15], bends = 3000, steps = [100, 10] }
 colour = "maroon"
 
 [[panel]]

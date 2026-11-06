@@ -828,6 +828,7 @@ pub struct SixDofConstraintSettings {
     max_friction: [f32; 6],
     limits_springs: [SpringSettings; 6],
     motors: [MotorSettings; 6],
+    steps: (u32, u32),
 }
 
 impl Default for SixDofConstraintSettings {
@@ -857,7 +858,17 @@ impl SixDofConstraintSettings {
             max_friction: [0.0; 6],
             limits_springs: [SpringSettings::default(); 6],
             motors: [MotorSettings::default(); 6],
+            steps: (0, 0),
         }
+    }
+
+    /// The solver's velocity and position iterations for this joint's island, at least (Jolt's
+    /// per-constraint overrides; the island runs the most any of its constraints asks for, 0
+    /// the world's). Default 0 and 0. A gorymatter addition (D-110's addition).
+    #[must_use]
+    pub fn solver_steps(mut self, velocity: u32, position: u32) -> Self {
+        self.steps = (velocity, position);
+        self
     }
 
     /// The space the frames are given in. Default [`ConstraintSpace::WorldSpace`].
@@ -988,7 +999,7 @@ impl SixDofConstraintSettings {
     pub(crate) fn to_jph(&self) -> JPH_SixDOFConstraintSettings {
         let limits = self.axes.map(SixDofAxis::limits);
         JPH_SixDOFConstraintSettings {
-            base: constraint_base(),
+            base: constraint_base_steps(self.steps.0, self.steps.1),
             space: self.space.to_jph(),
             position1: self.position1.to_jph(),
             axisX1: self.axis_x1.to_jph(),

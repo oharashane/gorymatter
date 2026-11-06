@@ -9002,6 +9002,7 @@ mod tests {
     mod smallcars;
     pub(crate) mod smart;
     mod smarter;
+    mod trackbend;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
     /// looking at the zombie's middle.
