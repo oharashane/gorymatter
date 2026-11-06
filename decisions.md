@@ -8756,18 +8756,17 @@ window; panels coming off and windows breaking at lower forces than a car's.
   the world had (with no bus it died at 45.45 s; with one 1 km off it wandered 4.7 m and lived). It
   now starts it from five places along the wall, each watched 120 s, and asks three of five to die
   of the rule and none to bite through the wall: on this branch all five died, at 53.13, 42.23,
-  45.45, 49.43 and 42.93 s, none maimed, none biting. Its folding door opening on its motors is the
-  door working and makes no crunch (one sounded at its first tick, which the town's zombies would
+  45.45, 49.43 and 42.93 s, none maimed, none biting (on the merged tree, below, 5 of 5 again). Its
+  folding door opening on its motors is the door working and makes no crunch (one sounded at its first tick, which the town's zombies would
   hear, D-105).
 - **Tests**: play's `tests/bus.rs`, seven, new (the bay, the riders' footing and the hard stop,
   the aisle, the folding door and the driver's seat, the emergency door, a round out of a window),
-  and five measures, ignored. Play's on this branch: 349 passed, 2 failed, 119 ignored; of the two,
-  `a_car_knocks_down_a_lamp_in_the_outskirts` sent a sedan at the north row's floodlight from the
-  north, inside the bus where it stood then, and passes with the bay where it is now, and the
-  stuck test above fails. gmat's `the_files_drive_as_they_did` and its six-wheel twin fail on this
-  branch's base as on it, by the same digits (the sedan's file changed after they were recorded);
-  the bus's own drag field, left at its default, changed no file's numbers. The wiki's check: no
-  problems.
+  and five measures, ignored. Play's on this branch, master's D-109, D-110 and D-112 merged in:
+  369 passed, 0 failed, 143 ignored; gmat's 39 passed (its `the_files_drive_as_they_did` pair, which
+  failed on this branch's base by the same digits as on it, reconciled in master since); the wiki's
+  check: no problems. The stuck test on the merged tree: walled off, 5 of 5 died of the rule, at
+  53.13, 49.88, 46.65, 49.43 and 42.93 s, none maimed, none biting; legless, dead at 30.02 s;
+  one-legged, alive and biting 3 times; pinned under a sedan, dead at 28.25 s.
 - **Not yet**: a zombie walking in up its steps, and a bite through the door, were not measured
   (in a probe a zombie set at its side came no nearer a rider by the window than 1.06 m, out of
   its grab's reach, whole or broken); riders thrown into the cowl at 50 km/h live (a walker is
