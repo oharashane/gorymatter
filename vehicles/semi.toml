@@ -1,8 +1,9 @@
 # The 18-wheeler's tractor (D-112, the owner: "18 wheeler, by the warehouse (real two piece,
 # tractor pulling the trailer, very very heavy, more gears, try to be somewhat realistic)"): a
 # long-nose conventional on three axles, a steer axle and a tandem of two drive axles with duals,
-# ten wheels. A big turbo diesel red-lined at 2,100 rpm through a ten-speed. It pulls
-# `trailer.toml` by its fifth wheel (play's `semi.rs`); alone it is a bobtail.
+# ten wheels. A big turbo diesel red-lined at 2,100 rpm through an 18-speed (D-112 addition, the
+# owner: "it might need more then 10 gears?"). It pulls `trailer.toml` by its fifth wheel
+# (play's `semi.rs`); alone it is a bobtail.
 #
 # Coordinates against the frame's centre, about 0.95 m over the ground as it stands: +X its left,
 # +Z its nose. The frame runs 3.95 m each way; the steer axle is 2.95 m ahead, the drive axles
@@ -10,7 +11,7 @@
 # fifth wheel's top 0.30 m over the frame's centre, 2.45 m behind it. The cab and its sleeper sit
 # far enough ahead of the fifth wheel that the trailer's front, swinging, clears them.
 name = "semi tractor"
-about = "A long-nose tractor: about 7,560 kg, a diesel of 1,400 N·m (2,520 in the game) red-lined at 2,100 rpm, ten gears, ten wheels (a steer axle and two driven tandem axles on duals); it pulls the trailer by its fifth wheel."
+about = "A long-nose tractor: about 7,560 kg, a diesel of 1,400 N·m (2,520 in the game) red-lined at 2,100 rpm, eighteen gears, ten wheels (a steer axle and two driven tandem axles on duals); it pulls the trailer by its fifth wheel."
 
 [chassis]
 size = [1.0, 0.3, 7.9]           # the ladder frame, full extents (its top at y = 0.15)
@@ -53,13 +54,19 @@ shift = [1900, 1200]
 # of it at idle, all of it from just under half the red line (1,000 rpm) to two thirds (1,400),
 # falling to three quarters at the red line, where its power holds. The dually's (D-69), lower.
 curve = [[0, 0.3], [0.3, 0.5], [0.48, 1.0], [0.67, 1.0], [1, 0.75]]
-governor = 105                   # its road speed held at 105 km/h, as a fleet's trucks are (geared for 121 at the red line in tenth: held there, it blew, D-49)
+governor = 105                   # its road speed held at 105 km/h, as a fleet's trucks are (its ten-speed, geared for 121 at the red line in tenth, held its red line there and blew, D-49)
 
 [gearbox]
-# a ten-speed: 7 km/h at the red line in first, 121 in tenth (an overdrive)
-ratios = [12.65, 8.38, 6.22, 4.57, 3.40, 2.46, 1.83, 1.34, 1.00, 0.74]
-reverse = [-12.0]
-final = 4.6
+# An 18-speed, as heavy haulers run (Eaton Fuller's RTLO-18918B ratios): a low range and a high
+# range each split in two by a splitter, so each gear is a close half step (about 1.17) above
+# the last, but for a deep low pair below first's; the paddles step through all eighteen in
+# order. 7 km/h at the red line in first, 137 in eighteenth (an overdrive), the final drive
+# taller than the ten-speed's 4.6 so it cruises in its torque. (It was a ten-speed: 12.65, 8.38,
+# 6.22, 4.57, 3.40, 2.46, 1.83, 1.34, 1.00, 0.74 on a final of 4.6.)
+ratios = [14.40, 12.29, 8.56, 7.30, 6.05, 5.16, 4.38, 3.74, 3.20, 2.73, 2.29, 1.95, 1.62, 1.38, 1.17, 1.00, 0.86, 0.73]
+reverse = [-13.86]
+final = 4.1
+pulls_away = 4                   # it pulls away in its first four (the deep pair, first's two halves), as a car in first and second (D-96)
 clutch = 100                     # a clutch to hold the diesel's torque
 
 # --- the nose: bumper, grille, headlights, the long bonnet, the steer axle's fenders ---

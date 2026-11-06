@@ -605,11 +605,13 @@ impl Game {
             // (rolling downhill as the clutch went in, not pushed there while it lugs)
             let launch = crate::ignition::launches(
                 gear,
+                crate::ignition::PULLS_AWAY,
                 c.body.drive.torque >= second_from,
                 downhill && c.ign.lug == 0.0,
             );
             let lugged = crate::ignition::lugged(
                 gear,
+                crate::ignition::PULLS_AWAY,
                 throttle > 0.0,
                 wheel_revs,
                 idle,

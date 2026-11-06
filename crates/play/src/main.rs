@@ -7448,7 +7448,7 @@ impl Game {
             Ride::Bike(id) => w.vehicle(id).map_or(idle, |c| c.engine_rpm()),
         };
         let rpm = shaft(&self.world);
-        let clutch = if gas > 0.0 || !ignition::dips(v.gear) {
+        let clutch = if gas > 0.0 || !ignition::dips(v.gear, v.file.gearbox.pulls_away as i32) {
             1.0
         } else {
             ((rpm - idle) / (CLUTCH_SLIP * idle)).clamp(0.0, 1.0)
@@ -7518,12 +7518,14 @@ impl Game {
         // strong engine or rolling downhill)
         // (rolling downhill as the clutch went in: not the push the engine gives while it lugs,
         // which Jolt's engine, held at its idle, would give for ever)
+        let low = v.file.gearbox.pulls_away as i32;
         let launch = ignition::launches(
             gear,
+            low,
             v.file.engine.torque >= second_from,
             downhill && v.ign.lug == 0.0,
         );
-        let lugged = ignition::lugged(gear, gas > 0.0, wheel_revs, idle, launch, stall_share);
+        let lugged = ignition::lugged(gear, low, gas > 0.0, wheel_revs, idle, launch, stall_share);
         if self.lug_tick(car, lugged) {
             return;
         }

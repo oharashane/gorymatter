@@ -119,8 +119,10 @@ so it changes nothing short of a skid or a wheelspin; `shared_grip` (below) is t
 callback, and a file has one or neither. `[chassis] drag` is the chassis's and its panels' linear damping
 per second, the air and the road: Jolt's 0.05, which every other file keeps, held the 35-tonne
 rig back at 47 km/h with as much as its diesel pulled. `[engine] governor` holds the road speed
-under it, km/h, the gas eased shut over the last 3 km/h: the tractor alone, geared for its red
-line at 121 km/h in tenth, held its red line at 112 and blew (D-49).
+under it, km/h, the gas eased shut over the last 3 km/h: the tractor alone, its ten-speed geared
+for its red line at 121 km/h in tenth, held its red line at 112 and blew (D-49). `[gearbox]
+pulls_away` is how many gears it pulls away in and idles in at a stop, D-96's first and second
+by default: the tractor's 18-speed pulls away in its first four (D-112 addition).
 
 ## Sheets of metal
 
@@ -264,7 +266,7 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `jeep2.toml` | the jeep rebuilt (D-27): 1,134 kg, 170 N·m, five gears, 34 pieces: a bending frame, a crumpling nose, a folding bonnet, a fold-down windscreen, a drop tailgate |
 | `motorbike.toml` | a road bike, 246 kg with its rider (a mannequin of three boxes, thrown off by 6 kN), 80 N·m, six gears, 0 to 89 km/h in 5 s |
 | `cyber.toml` | the cyber truck (D-52): a stainless-steel wedge of a pickup, one rigid body, 3,100 kg; an electric motor to all four wheels, 1,250 N·m and 520 kW through 9 to 1, no gears |
-| `semi.toml` | the 18-wheeler's tractor (D-112): a long-nose conventional, 7,559 kg, a 1,400 N·m diesel red-lined at 2,100 rpm and governed at 105 km/h, ten gears, ten wheels (a steer axle and a tandem of driven axles on duals); it pulls `trailer.toml` |
+| `semi.toml` | the 18-wheeler's tractor (D-112): a long-nose conventional, 7,559 kg, a 1,400 N·m diesel red-lined at 2,100 rpm and governed at 105 km/h, eighteen gears, ten wheels (a steer axle and a tandem of driven axles on duals); it pulls `trailer.toml` |
 | `trailer.toml` | the 18-wheeler's trailer (D-112): a 53 ft box van, 27,660 kg loaded, eight wheels on a tandem at its tail, no engine |
 | `dually.toml` | a lifted crew-cab dually (D-53): 4,059 kg, 560 N·m diesel red-lined at 3,300 rpm, five gears, 4WD on six 0.5 m tyres, a steel V-plow 3 m across, rigid, 53 pieces; in the game 0 to 100 km/h in 20.4 s, and down a street at 40 km/h it put four cars parked across it off to the sides |
 | `wagon.toml` | the sedan as a station wagon (D-109): 1,265 kg, its front, floor and drive, a long roof to the back, a tailgate hung at the roof with its glass, a load floor behind; 36 pieces |

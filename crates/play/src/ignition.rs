@@ -135,27 +135,42 @@ impl Ignition {
     }
 }
 
+/// The gears a car pulls away in, as D-96 has them: first and second (a file's
+/// `gearbox.pulls_away`; an 18-speed's first four, D-112 addition; a beam car's these).
+pub(crate) const PULLS_AWAY: i32 = 2;
+
 /// Whether gear `gear`'s clutch dips at a stop off the gas, so the engine idles there (the owner's
-/// "In 1st and 2nd it idles at a stop, as if the clutch were dipped"): reverse, neutral, first,
-/// second.
-pub(crate) fn dips(gear: i32) -> bool {
-    gear <= 2
+/// "In 1st and 2nd it idles at a stop, as if the clutch were dipped"): reverse, neutral, and the
+/// `low` gears it pulls away in (first and second, `PULLS_AWAY`).
+pub(crate) fn dips(gear: i32, low: i32) -> bool {
+    gear <= low
 }
 
-/// Whether gear `gear` may slip its clutch to pull away on the gas: first and reverse always,
-/// second with a `strong` engine or rolling `downhill`, never third or higher.
-pub(crate) fn launches(gear: i32, strong: bool, downhill: bool) -> bool {
-    gear <= 1 || (gear == 2 && (strong || downhill))
+/// Whether gear `gear` may slip its clutch to pull away on the gas: reverse and the `low` gears
+/// but the last always, the last (second, `PULLS_AWAY`) with a `strong` engine or rolling
+/// `downhill`, never one higher.
+pub(crate) fn launches(gear: i32, low: i32, strong: bool, downhill: bool) -> bool {
+    gear < low || (gear == low && (strong || downhill))
 }
 
 /// Whether the wheels drag a running engine down this tick: in gear, turning it (`road`, rpm
 /// through the gear, negative if backwards) below `share` of its `idle`, with a clutch that
-/// holds: on the gas one that cannot slip to pull away (`launch`), off it one that does not dip.
-pub(crate) fn lugged(gear: i32, gas: bool, road: f32, idle: f32, launch: bool, share: f32) -> bool {
+/// holds: on the gas one that cannot slip to pull away (`launch`), off it one that does not dip
+/// (`low`, as `dips`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn lugged(
+    gear: i32,
+    low: i32,
+    gas: bool,
+    road: f32,
+    idle: f32,
+    launch: bool,
+    share: f32,
+) -> bool {
     if gear == 0 || road >= share * idle {
         return false;
     }
-    if gas { !launch } else { !dips(gear) }
+    if gas { !launch } else { !dips(gear, low) }
 }
 
 /// The share of a vehicle's brakes that holds it with a dead engine in gear: `torque` (N·m, the
@@ -414,7 +429,11 @@ impl Game {
         let alive = self.engine_alive(car) && self.tilt(car) < CUT_TILT;
         let (idle, _, _) = self.engine_of(car);
         let rolling = self.turned_revs(car, gear) >= stall_share * idle;
-        let catches = alive && (electric || dips(gear) || rolling);
+        let low = match car {
+            Car::Jolt(slot) => self.vehs[slot].file.gearbox.pulls_away as i32,
+            Car::Beam(_) => PULLS_AWAY,
+        };
+        let catches = alive && (electric || dips(gear, low) || rolling);
         let lurch = alive && !electric && !catches && gear > 0;
         self.ign_mut(car).run = Run::Cranking {
             t: 0.0,
