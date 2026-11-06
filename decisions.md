@@ -9747,7 +9747,7 @@ Tests: report's `feedback_is_kept_as_text_with_where_it_came_from` (a family pla
 `tailnet` false) and `something_weird_keeps_the_last_half_minute` (a family player's weird report
 kept).
 
-## D-115 — Places in the town to step up onto: stoops, porches, planters, raised beds, bus stops and steps up the loading dock; the smart zombies' map takes them (2026-11-06)
+## D-116 — Places in the town to step up onto: stoops, porches, planters, raised beds, bus stops and steps up the loading dock; the smart zombies' map takes them (2026-11-06)
 
 Shown D-108's survey of a town with nothing 0.25 to 0.6 m high to step up onto, the owner: "yes
 give the town some things to climb". Of who climbs he had said: "dumb zombies should still be able

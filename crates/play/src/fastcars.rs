@@ -290,7 +290,7 @@ impl Game {
                         if !level {
                             continue;
                         }
-                        // (and its way out clear of the raised places, D-115: lower than the
+                        // (and its way out clear of the raised places, D-116: lower than the
                         // lane's box looks, a stoop or a planter is a wall to a car and to the
                         // door swinging out)
                         let lane_mid = door + out * (lane_len / 2.0);

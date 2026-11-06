@@ -839,7 +839,7 @@ impl Game {
     /// made after along, and the walled-off zombie of D-61 no longer died there).
     pub(crate) fn make_alleys(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let n = self.city.alley_parts;
-        // (the raised places come after them, D-115)
+        // (the raised places come after them, D-116)
         let len = self.city.parts.len() - self.city.raised_parts;
         for p in &self.city.parts[len - n..len] {
             if let city::Part::Box { b, .. } = p {

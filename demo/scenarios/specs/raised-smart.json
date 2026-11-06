@@ -2,7 +2,7 @@
  "id": "raised-smart",
  "order": 50,
  "subject": "horde",
- "title": "A smart city zombie comes at the bus stop's platform after you (D-115)",
+ "title": "A smart city zombie comes at the bus stop's platform after you (D-116)",
  "line": "The same platform, walk and start, the zombie smart (D-89): its map sees the town's raised places as ways up to 0.5 m, and from 3.5 m out it turns to come at the face square before it hands over to the step-up (D-108).",
  "env": {
   "PLAY_START": "-12,50.5",

@@ -1,4 +1,4 @@
-//! Raised places to step up onto (D-115). Shown that the town had nothing 0.25 to 0.6 m high to
+//! Raised places to step up onto (D-116). Shown that the town had nothing 0.25 to 0.6 m high to
 //! step up onto (D-108's addition: sidewalks 0.15 m, the loading dock 1.2 m), the owner: "yes
 //! give the town some things to climb".
 //!

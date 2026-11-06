@@ -1688,7 +1688,7 @@ impl Game {
         // (the shooting range's are made after everything else's, `make_range`, D-66; and the
         // charging posts', `make_chargers`, D-74, the hospital's, `make_hospital`, D-80, the
         // alleys' walls, `make_alleys` at the first step, D-100, and the raised places after
-        // them, `make_raised`, D-115)
+        // them, `make_raised`, D-116)
         for p in &city.parts[..city.parts.len()
             - city.raised_parts
             - city.alley_parts
@@ -2199,7 +2199,7 @@ impl Game {
                 game.kits[kind].next_walk = w;
             }
             // (`PLAY_HORDE_AT=x,z`, for a scene: the listed horde's first place there instead,
-            // the rest as far from it as from the first, D-115's films)
+            // the rest as far from it as from the first, D-116's films)
             let feet = match (listed.is_empty(), horde_at) {
                 (false, Some((x, z))) => Vec3::new(x + dx + 3.0, 0.0, z + dz - 55.0),
                 _ => Vec3::new(sx + dx, 0.0, sz + dz),
@@ -5112,7 +5112,7 @@ impl Game {
             if let Err(e) = self.make_alleys() {
                 eprintln!("play: the alleys' walls: {e}");
             }
-            // (and the raised places to step up onto, D-115, before the garage looks for room)
+            // (and the raised places to step up onto, D-116, before the garage looks for room)
             if let Err(e) = self.make_raised() {
                 eprintln!("play: the raised places: {e}");
             }

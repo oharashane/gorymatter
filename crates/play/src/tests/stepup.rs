@@ -123,7 +123,7 @@ pub(crate) fn raised_places(
 fn stepup_places() {
     let seed: u32 = list("STEP_SEED", "1987")[0];
     let half: f32 = list("STEP_HALF", "260")[0];
-    // (`STEP_RAISED=0`: the town without its raised places, D-115, as it was before them)
+    // (`STEP_RAISED=0`: the town without its raised places, D-116, as it was before them)
     let raised = std::env::var("STEP_RAISED").map_or(true, |v| v != "0");
     let c = city::generate(seed);
     let c = if raised { c } else { without_raised(c) };
@@ -689,9 +689,9 @@ fn stepup_scene() {
     }
 }
 
-// ---------------------------------------------------------------- the town's raised places (D-115)
+// ---------------------------------------------------------------- the town's raised places (D-116)
 
-/// The town `c` without its raised places (D-115): as it was made before them.
+/// The town `c` without its raised places (D-116): as it was made before them.
 pub(crate) fn without_raised(mut c: city::City) -> city::City {
     let n = c.parts.len() - c.raised_parts;
     c.parts.truncate(n);
@@ -702,7 +702,7 @@ pub(crate) fn without_raised(mut c: city::City) -> city::City {
 
 use super::smart::{clear, holds, pool};
 
-/// The smart zombies' map of the town (D-89) sees its raised places (D-115): from 4 m out before
+/// The smart zombies' map of the town (D-89) sees its raised places (D-116): from 4 m out before
 /// each one's first face to where one stands on its top, a plan goes up it while zombies step up
 /// (the map's `smart::CLIMB`) and finds no way up when nobody does (its 0.2 m step).
 #[test]
@@ -873,7 +873,7 @@ pub(crate) fn at_a_place(
     a
 }
 
-/// D-89's climbing measure in the town (D-115): a zombie coming at each of the town's raised places
+/// D-89's climbing measure in the town (D-116): a zombie coming at each of the town's raised places
 /// you stand on, from `TOWN_CLIMB_OUT` (6) m out before it, `TOWN_CLIMB_SECS` (40) s, both walks
 /// (`CLIMB_WALKS`), with every zombie stepping up and with nobody (`TOWN_CLIMB_CLIMBERS`, 2,0), in
 /// the towns of `TOWN_CLIMB_SEEDS` (1987,7,2026), `TOWN_CLIMB_EACH` (2) places of each kind a town

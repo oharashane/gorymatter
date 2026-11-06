@@ -470,7 +470,7 @@ pub struct City {
     pub alleys: Vec<AlleyMark>,
     #[serde(skip)]
     pub alley_parts: usize,
-    /// The raised places to step up onto (D-115), and how many of `parts` are theirs (the last of
+    /// The raised places to step up onto (D-116), and how many of `parts` are theirs (the last of
     /// them, after the alleys' walls): the game makes their solids at the first step, after the
     /// alleys' walls.
     #[serde(skip)]
@@ -795,7 +795,7 @@ pub fn take_props(c: &mut City) -> Props {
         }
     }
     let town_parts = gone_parts.iter().take(c.town_parts).filter(|g| **g).count();
-    // (and those of the places made last, D-66, D-74, D-80, D-100, D-115: the hospital's, the
+    // (and those of the places made last, D-66, D-74, D-80, D-100, D-116: the hospital's, the
     // charging posts', the range's, the alleys' walls, the raised places, at the end in that
     // order)
     let n = c.parts.len();
@@ -3674,7 +3674,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.alleys(&blocks, SW);
         g.c.alley_parts = g.c.parts.len() - before;
     }
-    // the raised places to step up onto, after everything (D-115)
+    // the raised places to step up onto, after everything (D-116)
     if places {
         let before = g.c.parts.len();
         g.raised(&blocks, SW);

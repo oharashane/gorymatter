@@ -1,4 +1,4 @@
-//! The raised places to step up onto (D-115, `city::RaisedMark`): stoops, porches, planters,
+//! The raised places to step up onto (D-116, `city::RaisedMark`): stoops, porches, planters,
 //! raised beds, bus stops and the loading dock's steps. Their parts are the town's last; here they
 //! are made solid, static as the city's boxes, at the first step after the alleys' walls, so every
 //! body made before them is made as it was (as the alleys' were, D-100), and before the garage

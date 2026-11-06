@@ -300,7 +300,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   brain hands back to the walk once both feet are up and it is upright, or the clip has ended; a
   step-up under way is never cut short by `ask`. Who steps up is the world's `climbers` (every
   zombie by default); while the smart ones do, their map takes such steps up to `smart::CLIMB`
-  (`Nav::climb`), square along the grid. The town's raised places to step up onto (D-115,
+  (`Nav::climb`), square along the grid. The town's raised places to step up onto (D-116,
   `city/raised.rs`, `city::RaisedMark`) are its last parts (`City::raised_parts`, after the alleys'
   walls): code that slices `parts` by the places made last subtracts `raised_parts` first. The game
   makes them solid at the first step after the alleys' walls (`Game::make_raised`), before the
