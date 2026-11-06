@@ -5064,6 +5064,7 @@ impl Game {
         self.engines_before();
         // (pictures of the 18-wheeler, `PLAY_SEMI_DEMO`, D-112)
         self.semi_demo();
+        self.bus_turn_demo();
         // (each trailer braked as its tractor is, D-112)
         self.trailers_before();
         for v in self.vehs.iter_mut() {
@@ -8987,6 +8988,7 @@ mod tests {
     mod beamfix;
     mod breakables;
     mod bus;
+    mod busroll;
     mod comeback;
     mod driving;
     mod dually;
