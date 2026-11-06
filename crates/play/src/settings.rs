@@ -137,8 +137,10 @@ pub(crate) enum K {
     Footing,
     // (D-110's 2026-11-06 addition: tyres that share their grip)
     SharedGrip,
+    // (D-119: the e-bike's battery)
+    EbikeBattery,
 }
-pub(crate) const COUNT: usize = 72;
+pub(crate) const COUNT: usize = 73;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -384,6 +386,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::SharedGrip, "shared_grip", "Vehicles", "tyres that share their grip", "", Int, (1.0, 0.0, 2.0, 1.0),
         "A tyre that shares its grip between driving or braking and turning holds less sideways while it spins or locks, so power or a locked brake can bring the tail round. 0: no car's. 1: the muscle car's alone, as its file says (and the beam jeeps', whose own tyres always have). 2: every car's but the bus's and the motorbike's, each on a tyre of its kind. For cars made after it: respawn the lot's below or bring a fresh one at its spot; the town's parked cars after a restart.",
         "D-110", New),
+    // (D-119)
+    row(K::EbikeBattery, "ebike_battery", "Vehicles", "an e-bike's battery", "Wh", Num, (crate::ebike::BATTERY * 1000.0, 10.0, 1000.0, 5.0),
+        "What a full battery holds; applies to every e-bike now (its charge stays the share of full it was). It pays for the motor's share of what W gives; flat, W gives the rider's legs alone.",
+        "D-119", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
