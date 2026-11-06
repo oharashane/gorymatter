@@ -34,6 +34,7 @@ mod lot;
 mod prowl;
 mod pulse;
 mod pvp;
+mod raised;
 mod range;
 mod refuge;
 mod report;
@@ -1685,9 +1686,11 @@ impl Game {
         )?;
         let mut solid = 0;
         // (the shooting range's are made after everything else's, `make_range`, D-66; and the
-        // charging posts', `make_chargers`, D-74, the hospital's, `make_hospital`, D-80, and the
-        // alleys' walls, `make_alleys` at the first step, D-100)
+        // charging posts', `make_chargers`, D-74, the hospital's, `make_hospital`, D-80, the
+        // alleys' walls, `make_alleys` at the first step, D-100, and the raised places after
+        // them, `make_raised`, D-115)
         for p in &city.parts[..city.parts.len()
+            - city.raised_parts
             - city.alley_parts
             - city.range_parts
             - city.charger_parts
@@ -2148,6 +2151,10 @@ impl Game {
         // runner (D-63; a listed one is a runner only so), `-` for none at that place, D-55;
         // `@size`, `/walk_rate`, `^run_rate` and `#tint` after the walk build it so, D-87; `~`
         // last for a smart one, and a listed one is smart only so, D-89)
+        let horde_at: Option<(f32, f32)> = std::env::var("PLAY_HORDE_AT").ok().and_then(|v| {
+            let p: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            (p.len() == 2).then(|| (p[0], p[1]))
+        });
         let mut smart_listed: Vec<bool> = Vec::new();
         let listed: Vec<Option<HordeEntry>> = match std::env::var("PLAY_HORDE") {
             Ok(list) => list
@@ -2191,7 +2198,12 @@ impl Game {
             if let Some(w) = walk {
                 game.kits[kind].next_walk = w;
             }
-            let feet = Vec3::new(sx + dx, 0.0, sz + dz);
+            // (`PLAY_HORDE_AT=x,z`, for a scene: the listed horde's first place there instead,
+            // the rest as far from it as from the first, D-115's films)
+            let feet = match (listed.is_empty(), horde_at) {
+                (false, Some((x, z))) => Vec3::new(x + dx + 3.0, 0.0, z + dz - 55.0),
+                _ => Vec3::new(sx + dx, 0.0, sz + dz),
+            };
             let yaw = std::f32::consts::PI + i as f32 * 0.4;
             match var {
                 // (built as listed: its walk the one named, or the next in turn)
@@ -5099,6 +5111,10 @@ impl Game {
             self.alleys_made = true;
             if let Err(e) = self.make_alleys() {
                 eprintln!("play: the alleys' walls: {e}");
+            }
+            // (and the raised places to step up onto, D-115, before the garage looks for room)
+            if let Err(e) = self.make_raised() {
+                eprintln!("play: the raised places: {e}");
             }
             // (and the muscle car's bay, the garage and the track car in it, D-110)
             if let Err(e) = self.make_fastcars() {

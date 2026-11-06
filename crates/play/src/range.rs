@@ -186,7 +186,7 @@ impl Game {
         // everything else so the town's bodies are made as they were
         let mut solids = Vec::new();
         // (its parts lie before the alleys' walls, the town's last, D-100)
-        let end = self.city.parts.len() - self.city.alley_parts;
+        let end = self.city.parts.len() - self.city.raised_parts - self.city.alley_parts;
         for p in &self.city.parts[end - self.city.range_parts..end] {
             match p {
                 city::Part::Box { b, .. } => {

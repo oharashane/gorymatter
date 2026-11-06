@@ -167,7 +167,10 @@ impl Game {
     /// everything else so the town's bodies are made as they were before them.
     pub(crate) fn make_chargers(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         // (its parts lie before the range's and the alleys' walls, D-66, D-100)
-        let end = self.city.parts.len() - self.city.alley_parts - self.city.range_parts;
+        let end = self.city.parts.len()
+            - self.city.raised_parts
+            - self.city.alley_parts
+            - self.city.range_parts;
         for p in &self.city.parts[end - self.city.charger_parts..end] {
             if let city::Part::Box { b, .. } = p {
                 let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;

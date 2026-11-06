@@ -300,8 +300,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   brain hands back to the walk once both feet are up and it is upright, or the clip has ended; a
   step-up under way is never cut short by `ask`. Who steps up is the world's `climbers` (every
   zombie by default); while the smart ones do, their map takes such steps up to `smart::CLIMB`
-  (`Nav::climb`), square along the grid. The town has no sharp place 0.25 to 0.6 m high to step up
-  onto (play's `stepup_places`); `PLAY_STEP=x,z,half_x,half_z,height` makes one for a scene. Play's
+  (`Nav::climb`), square along the grid. The town's raised places to step up onto (D-115,
+  `city/raised.rs`, `city::RaisedMark`) are its last parts (`City::raised_parts`, after the alleys'
+  walls): code that slices `parts` by the places made last subtracts `raised_parts` first. The game
+  makes them solid at the first step after the alleys' walls (`Game::make_raised`), before the
+  garage looks for room, which keeps its way out clear of them. Their faces stand on the smart
+  zombies' 0.5 m grid and their tops are a metre deep or more, or the map does not take them (a
+  cell's column must be clear, and a step needs a level cell either side). Play's `stepup_places`
+  surveys the town (`STEP_RAISED=0` without them), `town_climb_measured` sends a zombie at each,
+  `PLAY_HORDE_AT=x,z` moves a listed horde for a scene, and `PLAY_STEP=x,z,half_x,half_z,height`
+  makes a slab. Play's
   `climb_measured` takes `CLIMBERS`, `CLIMB_SMART=1`, `CLIMB_KIND` and `drop:H`; `mix_measured`
   takes `CLIMBERS`; `train/runs/climb2/town.sh` runs them as D-108's addition did.
 - Zombies hear (D-105, `play::hear`): every event goes through `Game::event`, which hands it to

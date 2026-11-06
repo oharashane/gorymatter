@@ -9746,3 +9746,148 @@ with the owner's own tailnet devices, and the whole site stays behind the invite
 Tests: report's `feedback_is_kept_as_text_with_where_it_came_from` (a family player's line kept,
 `tailnet` false) and `something_weird_keeps_the_last_half_minute` (a family player's weird report
 kept).
+
+## D-115 — Places in the town to step up onto: stoops, porches, planters, raised beds, bus stops and steps up the loading dock; the smart zombies' map takes them (2026-11-06)
+
+Shown D-108's survey of a town with nothing 0.25 to 0.6 m high to step up onto, the owner: "yes
+give the town some things to climb". Of who climbs he had said: "dumb zombies should still be able
+to climb and step, but smart zombies will use that skill more intelligently / tripping is funny,
+and that will continue to happen anyway" (D-108).
+
+- **What the town has now** (`crates/play/src/city/raised.rs`, from numbers of its own, so the
+  town's are as they were): stoops at the buildings' fronts, one sharp step of 0.3 to 0.5 m in the
+  metre between the wall and the sidewalk, 2 to 3 m wide, a door drawn on the wall over it;
+  porches, a sharp step of 0.26 to 0.3 m onto a tread a metre deep on the sidewalk, then 0.19 m more
+  to the door (under the smart zombies' 0.2 m, walked); planters on the sidewalks, concrete, 0.3 to
+  0.45 m, a metre across the sidewalk and 2 to 3 m long, their soil 2 cm proud of the rim; raised
+  beds behind a low brick wall along one front of each park, 0.3 to 0.4 m, a metre deep, a 3 m gap
+  to walk in by; three bus stops on the two main streets, a platform from the sidewalk out to the
+  road's edge, 0.3 m over the sidewalk and 0.45 m over the road, a yellow line at its edge; and
+  steps up the warehouse's loading dock at its west end, two of 0.4 m, 2 m deep, then the dock's
+  last 0.4 m. None stands in the roadway, on the auto shop's block or on the middle block (the car
+  lot, the hospital, which zombies keep out of, and the open spot the tests build on); each is clear
+  of what stands there (posts, booths, barrels, benches, trees, crates, cars, glows, rubble by 1.5 m
+  as it settles before the town starts) and 10 m from where you start. The hospital got no entrance
+  steps: its forecourt is a refuge, a car driven up to its doors heals, and the dead walk out there.
+  Counted by the generator's test, seed 1987's town has 27 (9 stoops, 4 porches, 5 planters, 5
+  raised beds, 3 bus stops and the dock's steps), 7's 35, 2026's 39; the nine seeds the tests build,
+  27 to 39.
+- **What they are made of**: static concrete and brick, as the buildings are; a car off the road
+  that meets one meets something heavy and solid. The owner's list of what moves and breaks (D-102)
+  is lamps, posts, signs, what sticks out of a wall and the rubble; a stoop, a planter or a bus
+  stop's slab is none of those, and the step-up and the smart zombies' map read only the static
+  layer.
+- **Where the smart zombies' map takes them** (D-89, `smart::CLIMB`): every face to be stepped up
+  stands on the map's 0.5 m grid (the blocks' edges are whole metres) and every top is a metre
+  deep or more, as the map asks (a cell's column clear of anything solid, a level cell before the
+  face and past it). In seed 1987's town a climber's plan from 4 m before each place goes up all 27;
+  with the map's 0.2 m step, none.
+- **Made last**: their parts are the town's last, after the alleys' walls (`City::raised_parts`),
+  made solid at the first step after the alleys' walls (`Game::make_raised`), so every body made
+  before them is made as it was. The garage (D-110) looks for room after them, and its way out now
+  keeps clear of them: its lane was looked at only higher than a kerb, and in seed 1987's town a
+  raised bed along the park's front stood before its door, which swung out onto it and stuck at
+  13.3°. The garage stands on the same lot, the spell circle's, its door to the west at (53.5,
+  106.0) instead of to the north at (59.0, 110.5). For a scene, `PLAY_HORDE_AT=x,z` sets a listed
+  horde's first place.
+- **Measured: the survey** (play's `stepup_places`: the smart zombies' map of the town, sharp
+  rises of 0.25 to 0.65 m with 3 cells or more of edge, by each edge's highest rise; the same build
+  with the places and without, `STEP_RAISED=0`):
+
+  | seed | without | with | with, 0.25 to 0.35 m | 0.35 to 0.45 | 0.45 to 0.55 | 0.55 to 0.65 |
+  |---|---|---|---|---|---|---|
+  | 1987 | 9 | 37 | 2 | 15 | 12 | 8 |
+  | 7 | 8 | 44 | 7 | 14 | 15 | 8 |
+  | 2026 | 9 | 49 | 11 | 14 | 16 | 8 |
+
+  Without them every one is at 0.45 m or more (one at 0.45 to 0.55 m in 1987's and 2026's, the
+  rest at 0.55 to 0.65 m, as D-108's survey found them). The map reads a planter or a bed at its soil, 2 cm over
+  the rim, and a place's sides that face open ground are edges too, so the edges outnumber the
+  places.
+- **Measured: climbing in the town** (play's `town_climb_measured`: in the towns of 1987, 7 and
+  2026 the first two places of each kind, 33 places; you standing on its top, a city zombie set 6 m
+  out before its face walking at you, 40 s; every zombie stepping up and nobody, climbers 2 and 0,
+  in the same run; got up on it, took hold of you, falls, falls a minute, the share of the time
+  down or getting up):
+
+  | zombie | climbers | got up | took hold | falls | a minute | down |
+  |---|---|---|---|---|---|---|
+  | dumb, `walk-16_15-kerb` | 2 | 16 of 33 | 20 | 34 | 2.90 | 59% |
+  | dumb, `walk-16_15-kerb` | 0 | 0 | 18 | 37 | 3.13 | 60% |
+  | dumb, `walk-104_02-r100-kerb` | 2 | 13 | 9 | 65 | 3.60 | 61% |
+  | dumb, `walk-104_02-r100-kerb` | 0 | 0 | 16 | 49 | 3.29 | 57% |
+  | smart, `walk-16_15-kerb` | 2 | 15 | 21 | 35 | 3.01 | 57% |
+  | smart, `walk-16_15-kerb` | 0 | 5 | 16 | 39 | 2.65 | 45% |
+  | smart, `walk-104_02-r100-kerb` | 2 | 8 | 10 | 71 | 3.92 | 60% |
+  | smart, `walk-104_02-r100-kerb` | 0 | 1 | 10 | 54 | 2.93 | 55% |
+
+  Where you stand out of reach from the foot it pays: at the bus stops (you 1.5 m in from the
+  road's edge) the four got up 6, 6, 5 and 6 times of 6 and took hold 4, 5, 5 and 3 times stepping
+  up, against got up 0, 0, 2 and 1 and took hold 1, 1, 3 and 0 with nobody stepping up. Where you
+  stand within reach from the foot, on a stoop or a planter a metre deep, it costs: with nobody
+  stepping up a zombie walks to the face and takes you from there (at the stoops 6, 5, 6 and 5
+  times of 6, at the planters 4, 5, 5 and 2), stepping up it takes you less often (3, 2, 5 and 3;
+  4, 0, 4 and 1), for its step-up onto a top that narrow with you on it mostly ends in a fall (at
+  the planters 27 step-ups, 1 ended up on top, 14 fell).
+- **Measured: falls on the way to them** (the same, the zombie 20 m out, mostly across the street
+  and its two kerbs, 60 s, the dumb ones):
+
+  | walk | climbers | got up | took hold | falls a minute | down | died stuck |
+  |---|---|---|---|---|---|---|
+  | `walk-16_15-kerb` | 2 | 14 of 33 | 21 | 1.89 | 40% | 2 |
+  | `walk-16_15-kerb` | 0 | 1 | 19 | 2.15 | 43% | 2 |
+  | `walk-104_02-r100-kerb` | 2 | 5 | 11 | 2.32 | 45% | 5 |
+  | `walk-104_02-r100-kerb` | 0 | 0 | 19 | 2.21 | 39% | 3 |
+
+  D-87's bar (at most 1.52 falls a minute, down at most 32% of the time) is for the open street;
+  coming at a place to step up onto, every walk is over it with the step-up and without, the
+  16_15 walk less with it, the 104_02 walk a little more.
+- **Measured: the open street** (D-87's own measure, play's `mix_measured` as D-108's addition ran
+  it: the zombie 30 m up the street from you in six places of three towns, 60 s, 18 approaches a
+  walk; every zombie stepping up and nobody in the same run): the 16_15 walk 1.47 falls a minute and
+  down 33% of the time, the 104_02 walk 0.65 and 12%, with and without the step-up the same run for
+  run, not one step-up: none of the town's raised places is on that street. Against D-87's bar the
+  104_02 walk passes and the 16_15 walk passes on falls and is over on the time down by a point,
+  with every zombie stepping up and with nobody alike.
+- **Measured: the get-up at a face** (D-108's "not yet"). Shoved over 0.5 m before a 0.4 m face
+  (play's `getup_at_a_face`, 200 N·s at the chest eight ways, 30 s), every one got up, in 11.7 s on
+  average (two at 22.1 and 22.2 s, their first get-up not standing in 12 s, let go and tried again);
+  on the open floor every one, in 9.9 s (one at 22.1 s). Walking into a 0.45 m face with nobody
+  stepping up (play's `getup_trace`, twice), it fell forward onto the step: its pelvis 0.2 m past the
+  face and 0.6 m up, its head on the top, its feet on the floor before the face. Its get-up from the
+  front thrashed for 12 s, let go and tried again, and at 28 s it was not up in either trace. The
+  get-ups were trained on a level floor; lying across an edge, its hips on the top and its legs
+  hanging, it cannot bring its knees under its hips. Its probes of the ground ahead read as level
+  (the top felt as floor) changed nothing in the shoves (the same times to a tenth of a second but
+  one, 22.0 s against 22.2), so it is where the body lies, not what it feels, and that was not
+  kept. A get-up trained on an edge is the fix; this change does not train one.
+- **Measured: the cost.** The server (play's `step_time`: seed 1987's town, its horde, you where
+  you start, 1200 steps, five runs of each, the machine shared): the process's CPU a step
+  was 7.97 ms on master (7.67 to 8.23 in its five) and 8.00 ms here (7.84 to 8.11), a difference
+  inside either build's own spread; by the clock 9.72 and 10.30 ms (6.89 to 11.76, 8.52 to 11.18).
+  The town sent to a page, 2787 kB on master and 2793 kB here; 5681 bodies against
+  5639. The page (headless Chromium on this machine's GPU, eight views from the street, master's
+  server and this one, the town of seed 1987): the town's mesh 285,018 triangles on master, 285,702
+  here; in every view the same draw calls (154 looking up the street from where you start, 120 to
+  170 in the others) and 684 triangles more (351,156 against 350,472 from where you start).
+- **Seen** (the game page filmed by `demo/scenarios/record.sh`, specs `raised-dumb`, `raised-smart`
+  and `raised-none`: you on seed 1987's bus stop on the middle block's north street, one city zombie
+  on the 104_02 walk 9 m out in the road): the dumb one got up onto the platform and was within a
+  metre of you 9.4 s into its film; the smart one fell at the face, lay there, got up, got onto the
+  platform and was within a metre of you 17.5 s in (a first take never reached you in 45 s: it fell
+  across the edge, struggled on the platform and fell back off into the road); with nobody stepping
+  up it fell across the edge and did not reach you in 45 s. From 40° to the platform's side, the dumb one tripped at the face near its end again and again
+  and the smart one went round onto the sidewalk and fell at the platform's back; neither reached
+  you in 45 s. Across the street from the horde, to a raised bed, the dumb 16_15 walker fell at the
+  kerb again and again and never reached the bed in 45 s.
+- **Tests**: new, `the_town_has_raised_places` (every seed has 12 or more, every face on the grid,
+  every top a metre deep, none in the roadway, none touching) and
+  `a_climbers_plan_goes_up_the_towns_raised_places`; measures, ignored, `town_climb_measured`,
+  `getup_at_a_face`, `getup_trace`, and `stepup_places` takes `STEP_RAISED`. Play's suite: 392
+  passed, 164 ignored, none failed; the wiki's check, 0 problems.
+- **For the owner to judge, by eye**: the places as they read from the street (a picture of each
+  kind) and the films; whether there are too many or too few, and of which kinds. **To decide**:
+  whether a smart zombie should not step up when you stand within reach of the step's foot (it
+  takes you from the foot more often than it does by climbing onto a metre-deep top you stand on);
+  and an overnight run for a get-up from across an edge, since a zombie that falls onto a step now
+  lies there.

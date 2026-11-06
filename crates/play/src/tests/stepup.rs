@@ -123,10 +123,19 @@ pub(crate) fn raised_places(
 fn stepup_places() {
     let seed: u32 = list("STEP_SEED", "1987")[0];
     let half: f32 = list("STEP_HALF", "260")[0];
-    let mut g = Game::new(seed, &repo_root()).unwrap();
+    // (`STEP_RAISED=0`: the town without its raised places, D-115, as it was before them)
+    let raised = std::env::var("STEP_RAISED").map_or(true, |v| v != "0");
+    let c = city::generate(seed);
+    let c = if raised { c } else { without_raised(c) };
+    let mut g = Game::with_city(seed, &repo_root(), c).unwrap();
     g.step();
     eprintln!(
-        "STEP the town {seed}: half {:.0} m, scanned {half:.0} m about its middle",
+        "STEP the town {seed}{}: half {:.0} m, scanned {half:.0} m about its middle",
+        if raised {
+            ""
+        } else {
+            " without its raised places"
+        },
         g.city.half
     );
     // (`STEP_AT=x,z,...`: the city's parts within 2 m of each point, to say what is there)
@@ -177,6 +186,24 @@ fn stepup_places() {
             found.len(),
             3.0 * CELL
         );
+        // (by height: each place by the highest rise along its edge)
+        let bins = [
+            (0.21, 0.25),
+            (0.25, 0.35),
+            (0.35, 0.45),
+            (0.45, 0.55),
+            (0.55, 0.65),
+            (0.65, 1.5),
+        ];
+        let counts: Vec<String> = bins
+            .iter()
+            .filter(|(a, b)| *a >= low - 1e-3 && *b <= high + 0.01)
+            .map(|&(a, b)| {
+                let n = found.iter().filter(|r| r.high >= a && r.high < b).count();
+                format!("{a:.2} to {b:.2} m: {n}")
+            })
+            .collect();
+        eprintln!("STEP   by height: {}", counts.join("; "));
         for r in found.iter().take(40) {
             eprintln!(
                 "STEP   at ({:.1}, {:.1}): {} cells of edge, rises {:.2} to {:.2} m; {}",
@@ -658,6 +685,483 @@ fn stepup_scene() {
                     .map(|q| ((q.x * 10.0).round() / 10.0, (q.z * 10.0).round() / 10.0))
                     .collect::<Vec<_>>())
             );
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the town's raised places (D-115)
+
+/// The town `c` without its raised places (D-115): as it was made before them.
+pub(crate) fn without_raised(mut c: city::City) -> city::City {
+    let n = c.parts.len() - c.raised_parts;
+    c.parts.truncate(n);
+    c.raised_parts = 0;
+    c.raised.clear();
+    c
+}
+
+use super::smart::{clear, holds, pool};
+
+/// The smart zombies' map of the town (D-89) sees its raised places (D-115): from 4 m out before
+/// each one's first face to where one stands on its top, a plan goes up it while zombies step up
+/// (the map's `smart::CLIMB`) and finds no way up when nobody does (its 0.2 m step).
+#[test]
+fn a_climbers_plan_goes_up_the_towns_raised_places() {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    clear(&mut g);
+    g.step();
+    let marks = g.city.raised.clone();
+    assert!(!marks.is_empty());
+    let mut plan = |g: &mut Game, from: Vec3, to: Vec3, climb: f32| {
+        g.nav.climb = climb;
+        for _ in 0..2000 {
+            if let Some(r) = crate::smart::plan(
+                &mut g.nav,
+                &g.world,
+                g.tick,
+                from,
+                to,
+                &[],
+                &[],
+                None,
+                12_000,
+                &[],
+            ) {
+                return r.reached;
+            }
+            g.nav.work(&g.world, g.tick);
+            g.tick += 1;
+        }
+        panic!("no plan from {from} to {to}");
+    };
+    let (mut up, mut not) = (Vec::new(), Vec::new());
+    for m in &marks {
+        let from = m.face.with_y(0.0) + m.out * 4.0;
+        let to = m.stand();
+        if plan(&mut g, from, to, crate::smart::CLIMB) {
+            up.push(m.kind.name());
+        } else {
+            eprintln!(
+                "STEPUP no way up {:?} at ({:.1}, {:.1})",
+                m.kind, m.face.x, m.face.z
+            );
+        }
+        if plan(&mut g, from, to, crate::smart::STEP) {
+            not.push(m.kind.name());
+        }
+    }
+    eprintln!(
+        "STEPUP the town 1987's {} raised places: a climber's plan goes up {} of them; with the map's 0.2 m step, {} ({not:?})",
+        marks.len(),
+        up.len(),
+        not.len()
+    );
+    assert_eq!(up.len(), marks.len(), "a way up every one");
+    assert!(not.is_empty(), "none without stepping up");
+}
+
+/// A place a standing body fits (a capsule 1.8 m tall), from `at` toward `back` (a unit) by half
+/// metres, at most `most` m; `at` if none.
+fn fits(g: &Game, at: Vec3, back: Vec3, most: f32) -> Vec3 {
+    const HEIGHT: f32 = 1.8;
+    const RADIUS: f32 = 0.35;
+    let capsule = Shape::new_capsule(HEIGHT / 2.0 - RADIUS, RADIUS).expect("a capsule");
+    let n = (most / 0.5) as i32;
+    for k in 0..=n {
+        let p = at + back * (0.5 * k as f32);
+        let floor = g.floor_at(p.x, p.z, 3.0);
+        let q = oxijolt::CollideShape::new(
+            &capsule,
+            (p.with_y(floor) + Vec3::Y * (HEIGHT / 2.0 + 0.05)).into(),
+            Quat::IDENTITY.into(),
+        );
+        if g.world
+            .collide_shape(&q, &QueryFilter::new())
+            .is_ok_and(|hits| hits.is_empty())
+        {
+            return p.with_y(floor);
+        }
+    }
+    at
+}
+
+/// What one zombie did coming at a raised place in the town.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct AtPlace {
+    /// Seconds to stand on its first top (its middle 0.3 m past the face, its pelvis 0.7 m over
+    /// that top), and to take hold of you on it.
+    pub(crate) up: Option<f32>,
+    pub(crate) took: Option<f32>,
+    pub(crate) falls: u32,
+    pub(crate) steps: u32,
+    pub(crate) stepped: u32,
+    pub(crate) step_falls: u32,
+    /// The stuck rule took it (D-61).
+    pub(crate) stuck_died: bool,
+    /// Seconds it lay or was getting up, and watched.
+    pub(crate) down: f32,
+    pub(crate) secs: f32,
+    /// How far from you it started (m).
+    pub(crate) from: f32,
+}
+
+/// The town of `seed` quiet (the horde away, the spiders told to stand), you standing on its
+/// raised place `k` (`RaisedMark::stand`), a zombie on `walk` set `out` m out before its first face
+/// (`aside` m along it; moved back toward the face till a standing body fits), facing it, `secs` s,
+/// with `climbers` as the world's setting, smart or not.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn at_a_place(
+    seed: u32,
+    k: usize,
+    walk: &str,
+    out: f32,
+    aside: f32,
+    secs: f32,
+    climbers: f32,
+    smart: bool,
+) -> AtPlace {
+    let mut g = Game::new(seed, &repo_root()).expect("a game");
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    clear(&mut g);
+    // (the raised places are made at the first step)
+    g.step();
+    let m = g.city.raised[k].clone();
+    let you = m.stand();
+    put(&mut g, you);
+    let along = Vec3::new(-m.out.z, 0.0, m.out.x);
+    let want = m.face.with_y(0.0) + m.out * out + along * aside;
+    let start = fits(&g, want, -m.out, (out - 2.0).max(0.0));
+    let yaw = (-m.out.x).atan2(-m.out.z);
+    let z = zombie(&mut g, start, yaw, walk);
+    g.settings.set_for_test(settings::K::Climbers, climbers);
+    if smart {
+        make_smart(&mut g, z);
+    }
+    let first = m.ground + m.rises[0];
+    let mut a = AtPlace {
+        from: (start - you).with_y(0.0).length(),
+        ..AtPlace::default()
+    };
+    for t in 1..=(secs / DT) as u64 {
+        g.step();
+        a.secs = t as f32 * DT;
+        if super::smart::feet(&g).is_some_and(|p| p.distance(you) > 1.0)
+            && g.players[0].mode == Mode::Walk
+        {
+            put(&mut g, you);
+        }
+        let Some(br) = g.zombies[z].brain.as_ref() else {
+            a.stuck_died = true;
+            break;
+        };
+        a.falls = br.falls;
+        (a.steps, a.stepped, a.step_falls) = (br.steps, br.stepped, br.step_falls);
+        if br.now != brain::Now::Skill {
+            a.down += DT;
+        }
+        let p = pelvis(&g, z);
+        if a.up.is_none() && (p - m.face).dot(-m.out) > 0.3 && p.y > first + 0.7 {
+            a.up = Some(a.secs);
+        }
+        if holds(&g, z) {
+            a.took = Some(a.secs);
+            break;
+        }
+    }
+    a
+}
+
+/// D-89's climbing measure in the town (D-115): a zombie coming at each of the town's raised places
+/// you stand on, from `TOWN_CLIMB_OUT` (6) m out before it, `TOWN_CLIMB_SECS` (40) s, both walks
+/// (`CLIMB_WALKS`), with every zombie stepping up and with nobody (`TOWN_CLIMB_CLIMBERS`, 2,0), in
+/// the towns of `TOWN_CLIMB_SEEDS` (1987,7,2026), `TOWN_CLIMB_EACH` (2) places of each kind a town
+/// (the first the generator made), `TOWN_CLIMB_ASIDES` (0) m along the face; `CLIMB_SMART=1` for
+/// smart ones. Each row: runs, got up on it, took hold, falls, falls a minute, the share of the time
+/// down, died stuck, step-ups (ended up, fell).
+#[test]
+#[ignore = "slow: TOWN_CLIMB_OUT=6 cargo test --release town_climb_measured -- --ignored --nocapture"]
+fn town_climb_measured() {
+    let seeds: Vec<u32> = list("TOWN_CLIMB_SEEDS", "1987,7,2026");
+    let walks: Vec<String> = std::env::var("CLIMB_WALKS")
+        .unwrap_or_else(|_| "walk-16_15-kerb,walk-104_02-r100-kerb".into())
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let out: f32 = list("TOWN_CLIMB_OUT", "6")[0];
+    let secs: f32 = list("TOWN_CLIMB_SECS", "40")[0];
+    let each: usize = list("TOWN_CLIMB_EACH", "2")[0];
+    let climbers: Vec<f32> = list("TOWN_CLIMB_CLIMBERS", "2,0");
+    let asides: Vec<f32> = list("TOWN_CLIMB_ASIDES", "0");
+    let smart = std::env::var("CLIMB_SMART").is_ok_and(|v| v == "1");
+    // (the places: the first `each` of every kind in each town)
+    let mut places: Vec<(u32, usize, city::RaisedKind, f32)> = Vec::new();
+    for &seed in &seeds {
+        let c = city::generate(seed);
+        let mut n: HashMap<&str, usize> = HashMap::new();
+        for (k, m) in c.raised.iter().enumerate() {
+            let c = n.entry(m.kind.name()).or_default();
+            if *c < each {
+                *c += 1;
+                places.push((seed, k, m.kind, m.height()));
+            }
+        }
+    }
+    let mut jobs = Vec::new();
+    for &(seed, k, kind, high) in &places {
+        for w in &walks {
+            for &cl in &climbers {
+                for &a in &asides {
+                    jobs.push((seed, k, kind, high, w.as_str(), cl, a));
+                }
+            }
+        }
+    }
+    eprintln!(
+        "TOWN climbing: {} places, {} runs, {out} m out, {secs} s, smart {smart}",
+        places.len(),
+        jobs.len()
+    );
+    let res = pool(&jobs, |&(seed, k, kind, high, w, cl, a)| {
+        let r = at_a_place(seed, k, w, out, a, secs, cl, smart);
+        eprintln!(
+            "TOWNRUN: seed {seed} {} {k} ({high:.2} m) {w} climbers {cl} aside {a}: from {:.1} m, up {:?}, took hold {:?}, falls {}, down {:.1} s of {:.1}, died stuck {}, step-ups {} (up {}, fell {})",
+            kind.name(),
+            r.from,
+            r.up,
+            r.took,
+            r.falls,
+            r.down,
+            r.secs,
+            r.stuck_died,
+            r.steps,
+            r.stepped,
+            r.step_falls
+        );
+        r
+    });
+    eprintln!(
+        "TOWN: kind | walk | climbers | runs | got up | took hold | falls | falls a minute | down | died stuck | step-ups | ended up | fell stepping"
+    );
+    use city::RaisedKind as K;
+    let seen = [
+        K::Stoop,
+        K::Porch,
+        K::Planter,
+        K::Bed,
+        K::BusStop,
+        K::DockSteps,
+    ];
+    let row = |label: &str, w: &str, cl: f32, rs: Vec<&AtPlace>| {
+        if rs.is_empty() {
+            return;
+        }
+        let secs: f32 = rs.iter().map(|r| r.secs).sum();
+        let falls: u32 = rs.iter().map(|r| r.falls).sum();
+        let down: f32 = rs.iter().map(|r| r.down).sum();
+        eprintln!(
+            "TOWN: {label} | {w} | {cl} | {} | {} | {} | {} | {:.2} | {:.0}% | {} | {} | {} | {}",
+            rs.len(),
+            rs.iter().filter(|r| r.up.is_some()).count(),
+            rs.iter().filter(|r| r.took.is_some()).count(),
+            falls,
+            falls as f32 / (secs / 60.0).max(1e-3),
+            100.0 * down / secs.max(1e-3),
+            rs.iter().filter(|r| r.stuck_died).count(),
+            rs.iter().map(|r| r.steps).sum::<u32>(),
+            rs.iter().map(|r| r.stepped).sum::<u32>(),
+            rs.iter().map(|r| r.step_falls).sum::<u32>(),
+        );
+    };
+    for w in &walks {
+        for &cl in &climbers {
+            for &kind in &seen {
+                let rs: Vec<&AtPlace> = jobs
+                    .iter()
+                    .zip(&res)
+                    .filter(|(j, _)| j.2 == kind && j.4 == w && j.5 == cl)
+                    .map(|(_, r)| r)
+                    .collect();
+                row(kind.name(), w, cl, rs);
+            }
+            let rs: Vec<&AtPlace> = jobs
+                .iter()
+                .zip(&res)
+                .filter(|(j, _)| j.4 == w && j.5 == cl)
+                .map(|(_, r)| r)
+                .collect();
+            row("all", w, cl, rs);
+        }
+    }
+}
+
+/// A zombie fallen at the foot of a face (D-108's "not yet"): on the far floor, a step
+/// `STEP_FACE_H` (0.4) m high, 8 m across and 10 deep, the zombie standing `STEP_FACE_D` (0.5) m
+/// before its face facing it (or its back to it, `STEP_FACE_BACK=1`), shoved at the chest
+/// `STEP_SHOVE` (200) N·s in `STEP_WAYS` (eight) ways, `STEP_SECS` (30) s each: fell, up after s,
+/// died stuck, how it lay. And on the open floor, for the same shoves.
+#[test]
+#[ignore = "cargo test --release getup_at_a_face -- --ignored --nocapture"]
+fn getup_at_a_face() {
+    let high: f32 = list("STEP_FACE_H", "0.4")[0];
+    let d: f32 = list("STEP_FACE_D", "0.5")[0];
+    let shove: f32 = list("STEP_SHOVE", "200")[0];
+    let secs: f32 = list("STEP_SECS", "30")[0];
+    let back = std::env::var("STEP_FACE_BACK").is_ok_and(|v| v == "1");
+    let ways: usize = list("STEP_WAYS", "8")[0];
+    let mut jobs = Vec::new();
+    for face in [true, false] {
+        for k in 0..ways {
+            jobs.push((face, k));
+        }
+    }
+    let res = pool(&jobs, |&(face, k)| {
+        let mut g = quiet();
+        if face {
+            block(
+                &mut g,
+                AT + Vec3::new(0.0, high / 2.0, 5.0),
+                Vec3::new(4.0, high / 2.0, 5.0),
+            );
+        }
+        put(
+            &mut g,
+            AT + Vec3::new(0.0, if face { high } else { 0.0 }, 40.0),
+        );
+        let yaw = if back { std::f32::consts::PI } else { 0.0 };
+        let z = zombie(&mut g, AT + Vec3::new(0.0, 0.0, -d), yaw, "walk-16_15-kerb");
+        // (it stands where it is: nobody near to walk to)
+        g.settings.set_for_test(settings::K::Climbers, 0.0);
+        for _ in 0..90 {
+            g.step();
+        }
+        let a = k as f32 * std::f32::consts::TAU / ways as f32;
+        let chest = g.zombies[z].body.parts[h::CHEST];
+        if let Ok(mut b) = g.world.body_mut(chest) {
+            let _ = b.add_impulse((Vec3::new(a.sin(), 0.1, a.cos()) * shove).into());
+        }
+        let (ups0, falls0) = g.zombies[z]
+            .brain
+            .as_ref()
+            .map_or((0, 0), |b| (b.ups, b.falls));
+        let mut out = (false, None, false, None);
+        for t in 0..(secs / DT) as u64 {
+            g.step();
+            let Some(br) = g.zombies[z].brain.as_ref() else {
+                out.2 = true;
+                break;
+            };
+            out.0 |= br.falls > falls0;
+            if out.3.is_none() {
+                out.3 = br.lay.map(|l| l.word());
+            }
+            if br.ups > ups0 {
+                out.1 = Some((t as f32 * DT * 10.0).round() / 10.0);
+                break;
+            }
+        }
+        out
+    });
+    for face in [true, false] {
+        let rs: Vec<_> = jobs
+            .iter()
+            .zip(&res)
+            .filter(|(j, _)| j.0 == face)
+            .map(|(_, r)| *r)
+            .collect();
+        let ups: Vec<f32> = rs.iter().filter_map(|r| r.1).collect();
+        eprintln!(
+            "GETUP {} {}: fell {} of {}, up in {} (mean {:.1} s), died stuck {}; (fell, up after s, died, lay) {rs:?}",
+            if face {
+                "at the foot of a"
+            } else {
+                "on the open floor, no"
+            },
+            if face {
+                format!("{high:.2} m face {d:.1} m ahead")
+            } else {
+                "face".into()
+            },
+            rs.iter().filter(|r| r.0).count(),
+            rs.len(),
+            ups.len(),
+            ups.iter().sum::<f32>() / ups.len().max(1) as f32,
+            rs.iter().filter(|r| r.2).count(),
+        );
+    }
+}
+
+/// A zombie walking at a sharp step with nobody stepping up (D-89's step, `TRACE_H` 0.45 m, the
+/// player 5.5 m up on it, the zombie 6 m before it `TRACE_ASIDE` across, on `TRACE_WALK`), traced
+/// every half second for `TRACE_SECS` (40): its brain's state, how it lay, its pelvis and head
+/// (across, up, along from the face), its chest's uprightness, its feet's and forearms' heights
+/// and places along.
+#[test]
+#[ignore = "a trace: cargo test --release getup_trace -- --ignored --nocapture"]
+fn getup_trace() {
+    let high: f32 = list("TRACE_H", "0.45")[0];
+    let aside: f32 = list("TRACE_ASIDE", "0")[0];
+    let secs: f32 = list("TRACE_SECS", "40")[0];
+    let climbers: f32 = list("TRACE_CLIMBERS", "0")[0];
+    let walk = std::env::var("TRACE_WALK").unwrap_or_else(|_| "walk-16_15-kerb".into());
+    let mut g = quiet();
+    block(
+        &mut g,
+        AT + Vec3::new(0.0, high / 2.0, 5.0),
+        Vec3::new(4.0, high / 2.0, 5.0),
+    );
+    let you = AT + Vec3::Z * 5.5;
+    put(&mut g, you);
+    let z = zombie(&mut g, AT + Vec3::new(aside, 0.0, -6.0), 0.0, &walk);
+    g.settings.set_for_test(settings::K::Climbers, climbers);
+    let mut was = (brain::Now::Skill, 0u32, 0u32);
+    for t in 1..=(secs / DT) as u64 {
+        g.step();
+        if super::smart::feet(&g).is_some_and(|p| p.distance(you) > 1.0)
+            && g.players[0].mode == Mode::Walk
+        {
+            put(&mut g, you);
+        }
+        let Some(br) = g.zombies[z].brain.as_ref() else {
+            eprintln!("TRACE {:.1} s: gone (the stuck rule)", t as f32 * DT);
+            break;
+        };
+        let s = State::read(&g.world, &g.zombies[z].body);
+        let rel = |p: Vec3| ((p.x - AT.x) * 100.0).round() / 100.0;
+        let now = (br.now, br.falls, br.ups);
+        if t % 30 == 0 || now != was {
+            let p = s.pos[h::PELVIS];
+            let hd = s.pos[h::HEAD];
+            eprintln!(
+                "TRACE {:.1} s: {:?} lay {:?} falls {} ups {}; pelvis ({}, {:.2}, {:.2}) head ({}, {:.2}, {:.2}) upright {:.2}; feet up {:.2} {:.2}, feet along {:.2} {:.2}; forearms ({:.2}, {:.2}) ({:.2}, {:.2})",
+                t as f32 * DT,
+                br.now,
+                br.lay.map(|l| l.word()),
+                br.falls,
+                br.ups,
+                rel(p),
+                p.y,
+                p.z - AT.z,
+                rel(hd),
+                hd.y,
+                hd.z - AT.z,
+                s.upright(),
+                s.pos[h::FOOT_L].y,
+                s.pos[h::FOOT_R].y,
+                s.pos[h::FOOT_L].z - AT.z,
+                s.pos[h::FOOT_R].z - AT.z,
+                s.pos[h::FOREARM_L].y,
+                s.pos[h::FOREARM_L].z - AT.z,
+                s.pos[h::FOREARM_R].y,
+                s.pos[h::FOREARM_R].z - AT.z,
+            );
+            was = now;
+        }
+        if holds(&g, z) {
+            eprintln!("TRACE {:.1} s: took hold", t as f32 * DT);
+            break;
         }
     }
 }

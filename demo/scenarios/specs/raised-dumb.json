@@ -1,0 +1,27 @@
+{
+ "id": "raised-dumb",
+ "order": 49,
+ "subject": "horde",
+ "title": "A dumb city zombie comes at a bus stop's platform after you (D-115)",
+ "line": "The town has places to step up onto now (D-115): stoops, porches, planters, raised beds, bus stops and the dock's steps. You stand on a bus stop's platform (0.45 m over the road, 0.3 m over the sidewalk) on the middle block's north street; a dumb one on the 104_02 walk comes at you across the road and hands its body to the step-up (D-108) at the platform's face, or trips.",
+ "env": {
+  "PLAY_START": "-12,50.5",
+  "PLAY_SPIDERS": "0",
+  "PLAY_HORDE": "city-zombie:walk-104_02-r100-kerb",
+  "PLAY_HORDE_AT": "-12,40"
+ },
+ "stage": "zombie",
+ "view": "watch",
+ "stand": 100,
+ "begin": 40,
+ "max": 45,
+ "after": 4.0,
+ "reach": 1.0,
+ "label": "real time",
+ "poster_after": -3.0,
+ "eye": [
+  -5.0,
+  1.6,
+  46.0
+ ]
+}
