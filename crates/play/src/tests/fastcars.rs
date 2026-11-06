@@ -26,7 +26,16 @@ struct Run {
 /// W held at `f` from a standstill (W whole once past `whole_from` km/h), shifting up at 90% of
 /// the redline, until it goes no faster in its top gear over 3 s, or 70 s.
 fn run_of(model: &'static str, f: f32, whole_from: f32) -> Run {
+    // (the muscle car shifted by its revs: its tyres grip most slipping 15%, so its engine runs
+    // that far ahead of the road's revs and the road's never reach 90% of its redline in a low
+    // gear, D-110's addition)
+    run_by(model, f, whole_from, model == "muscle")
+}
+
+/// `run_of`, shifting up by the engine's revs (`by_revs`) or by what the gear makes of the speed.
+fn run_by(model: &'static str, f: f32, whole_from: f32, by_revs: bool) -> Run {
     let mut rig = Rig::new(model);
+    rig.by_revs = by_revs;
     let top_gear = rig.g.vehs[rig.slot].file.gearbox.ratios.len() as i32;
     let electric = rig.g.vehs[rig.slot].file.engine.electric;
     let t0 = rig.t;
@@ -546,7 +555,8 @@ fn the_muscle_car_comes_round_under_power() {
         "MUSCLE: full throttle, the wheel a tenth over, most slip {full:?}°; half, a twentieth over, {half:?}°; the sedan full {sedan:.1}°; caught: most {:.1}°, at 4 s {:.1}° and {:.0} km/h",
         caught.0, caught.1, caught.2
     );
-    // (measured 69.8° and 70.1°; 0.9° and 0.8°; 1.5°; caught 10.2°, ending -0.3°)
+    // (measured 48.4° and 53.6°; 0.7° and 0.8°; 1.5°; caught 7.9°, ending 0.0°: D-110's addition;
+    // at first 69.8° and 70.1°, 0.9° and 0.8°, caught 10.2°)
     assert!(full.iter().all(|&b| b > 30.0), "{full:?}");
     assert!(half.iter().all(|&b| b < 8.0), "{half:?}");
     assert!(sedan < 8.0, "{sedan}");
@@ -599,4 +609,164 @@ fn the_fast_cars_into_a_wall() {
         track.lost.iter().any(|p| p.starts_with("headlight")) && crushed(&track, "nose") > 0.25
     );
     assert!(muscle.lost.len() <= 2 && crushed(&muscle, "front_bumper") > 0.3);
+}
+
+/// A run up through the gears with the small corrections a player makes (the wheel weaving a
+/// twenty-fifth of its lock either way, 0.4 Hz): the gas at `f` below gear `from_gear`, `f2` in it
+/// and above, the
+/// paddle up at 90% of the redline by the engine's revs (as the dash shows them) off the gas, 30
+/// s or until it spins (slip past
+/// `fishtail::SPUN`). The highest gear it reached, its most slip past 10 km/h (deg), whether it
+/// spun, and its speed at the end (km/h).
+fn through_the_gears(
+    model: &'static str,
+    f: f32,
+    from_gear: i32,
+    f2: f32,
+) -> (i32, f32, bool, f32) {
+    let mut rig = Rig::new(model);
+    rig.by_revs = true;
+    let (mut gear, mut most, mut kmh) = (1, 0.0f32, 0.0f32);
+    for i in 0..(30.0 / DT) as usize {
+        let s = (i as f32 * DT * 0.4 * std::f32::consts::TAU).sin() * 0.04;
+        let gas = if rig.gear() < from_gear { f } else { f2 };
+        let t = rig.step(gas, s);
+        if std::env::var("FAST_TRACE").is_ok() && i % 15 == 0 {
+            println!(
+                "  {:.2} s: {:.1} km/h, gear {}, {:.0} rpm, slip {:.1}°, the wheel {s:.3}, the gas {gas}",
+                t.t,
+                t.kmh,
+                t.gear,
+                rig.engine_rpm(),
+                t.beta
+            );
+        }
+        kmh = t.kmh;
+        gear = gear.max(t.gear);
+        if t.kmh > 10.0 {
+            most = most.max(t.beta.abs());
+        }
+        if most > super::fishtail::SPUN {
+            return (gear, most, true, kmh);
+        }
+    }
+    (gear, most, false, kmh)
+}
+
+/// On the skid pad's circle (40 m to its middle, to the right) held at `kmh` by the gas in second
+/// (or higher), then the gas at `f` for 2 s still turning: its most slip before and after (deg), whether it spun.
+fn kick_in_a_turn(model: &'static str, kmh_held: f32, gear: i32, f: f32) -> (f32, f32, bool) {
+    const R: f32 = 40.0;
+    let mut rig = Rig::new(model);
+    let (start, _, _) = rig.pose();
+    let file = &rig.g.vehs[rig.slot].file;
+    let (lock, base) = (file.wheels.steer.to_radians(), file.wheels.wheelbase);
+    let middle = start - Vec3::X * R;
+    let (mut before, mut after) = (0.0f32, 0.0f32);
+    let mut target = 0.0f32;
+    let settle = (12.0 / DT) as usize;
+    for i in 0..settle + (2.0 / DT) as usize {
+        let (p, heading, vel) = rig.pose();
+        let off = (p - middle).with_y(0.0);
+        let e = off.length() - R;
+        let tangent = Vec3::new(-off.z, 0.0, off.x).normalize();
+        let mut he = tangent.x.atan2(tangent.z) - heading;
+        while he > std::f32::consts::PI {
+            he -= std::f32::consts::TAU;
+        }
+        while he < -std::f32::consts::PI {
+            he += std::f32::consts::TAU;
+        }
+        let v = vel.with_y(0.0).length();
+        let s =
+            (((base / R) / lock + 0.08 * e - 0.8 * he) * (1.0 + v / STEER_FADE)).clamp(-1.0, 1.0);
+        let fwd = rig.forward() * 3.6;
+        target = (target + DT * 8.0).min(kmh_held);
+        let mut gas = if i < settle {
+            ((target - fwd) * 0.3).clamp(-0.2, 1.0)
+        } else {
+            f
+        };
+        // (up to `gear`, past 30 km/h, as a player drives a turn, not in first on the limiter)
+        if i < settle && rig.gear() < gear && fwd > 30.0 && i % 30 == 0 {
+            rig.g.players[0].input.ups += 1;
+            gas = 0.0;
+        }
+        let t = rig.step(gas, s);
+        if t.kmh > 10.0 {
+            if i < settle {
+                before = before.max(t.beta.abs());
+            } else {
+                after = after.max(t.beta.abs());
+            }
+        }
+    }
+    (before, after, after > super::fishtail::SPUN)
+}
+
+/// D-110's addition (the owner: "i cant even get it to fourth gear, and i can't go around a
+/// turn"): through the gears fed the gas, W held, and the circle, for the muscle car beside the
+/// sedan and the police car (`FAST_MODEL` to pick).
+#[test]
+#[ignore = "a measure: cargo test --release -p play fastcars_handful -- --ignored --nocapture"]
+fn fastcars_handful() {
+    let only = std::env::var("FAST_MODEL").ok();
+    for model in ["sedan", "police", "muscle", "trackcar"] {
+        if only
+            .as_deref()
+            .is_some_and(|m| !m.split(',').any(|x| x == model))
+        {
+            continue;
+        }
+        for (f, roll, f2, what) in [
+            (0.7f32, 3, 1.0f32, "0.7 in first and second, then W held"),
+            (0.7, 2, 1.0, "0.7 in first, then W held"),
+            (1.0, 1, 1.0, "W held"),
+            (0.7, 1, 0.7, "0.7 all the way"),
+        ] {
+            let (gear, most, spun, kmh) = through_the_gears(model, f, roll, f2);
+            println!(
+                "GEARS {model}, {what}: up to gear {gear}, most slip {most:.1}°{}, {kmh:.0} km/h at the end",
+                if spun { ", spun" } else { "" }
+            );
+        }
+        let r = run_by(model, 1.0, 0.0, true);
+        println!(
+            "RUN {model}, W held, shifting by the revs: 0-60 mph {:.2} s, 0-100 km/h {:.2} s, top {:.1} km/h",
+            r.to_60mph, r.to_100, r.top
+        );
+        for (kmh, gear, f) in [
+            (40.0f32, 2, 0.5f32),
+            (40.0, 2, 1.0),
+            (50.0, 2, 0.5),
+            (50.0, 2, 1.0),
+            (50.0, 3, 1.0),
+        ] {
+            let (before, after, spun) = kick_in_a_turn(model, kmh, gear, f);
+            println!(
+                "TURN {model}: held at {kmh} km/h in gear {gear} on the 40 m circle, most slip {before:.1}°; the gas at {f} for 2 s, {after:.1}°{}",
+                if spun { ", spun" } else { "" }
+            );
+        }
+    }
+}
+
+/// D-110's addition (the owner: "i cant even get it to fourth gear, and i can't go around a
+/// turn"): fed the gas in first and second (0.7) and W held from third, with a player's small
+/// corrections, the muscle car runs up to fourth without its tail coming round (under 10°); on a
+/// 40 m circle at 50 km/h in second, half the gas holds it (under 10°), and W held in third steps
+/// its tail out (past 15°).
+#[test]
+fn the_muscle_car_reaches_fourth_fed_the_gas() {
+    let (gear, most, spun, kmh) = through_the_gears("muscle", 0.7, 3, 1.0);
+    let (_, half, _) = kick_in_a_turn("muscle", 50.0, 2, 0.5);
+    let (_, full, _) = kick_in_a_turn("muscle", 50.0, 3, 1.0);
+    println!(
+        "MUSCLE: fed the gas, up to gear {gear}, most slip {most:.1}°, {kmh:.0} km/h; on the circle at 50 km/h, half the gas {half:.1}°, W held in third {full:.1}°"
+    );
+    // (measured gear 4, 0.6°, 185 km/h; 1.3°; 28.3°. As D-110 had it: spun in first at 29 km/h,
+    // 46.1°; 18.0°; 79.3°, spun)
+    assert!(gear == 4 && !spun && most < 10.0, "gear {gear}, {most}°");
+    assert!(half < 10.0, "{half}°");
+    assert!(full > 15.0, "{full}°");
 }

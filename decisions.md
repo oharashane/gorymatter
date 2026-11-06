@@ -8620,6 +8620,63 @@ either.
   crash, so the load reaches the floor some other way (not found). Its lamps come off and its nose
   crushes instead. The other cars keep Jolt's tyres; whether every car's tyres should share their
   grip is the owner's.
+
+**Addition, 2026-11-05: the muscle car toned down.** The owner, after driving it: "the challenger
+is definitely a challenge to drive, might need to tone down the fishtail at least a little bit
+though, i cant even get it to fourth gear, and i can't go around a turn". It stays a handful:
+full throttle in first and second still breaks the rear loose; fed the gas it now runs up through
+its four gears, and a turn at part throttle holds.
+
+- **Why it could not.** Measured as a player drives, the wheel weaving a twenty-fifth of its lock
+  either way at 0.4 Hz (the small corrections a hand makes; with none, a car on a flat floor stays
+  straight however it spins): even 0.7 of the gas spun it in first at 29 km/h. Its tyres took
+  Jolt's road tyre's peak, a slip of 0.06, as where the shared grip begins to give, so a wheel
+  spinning a little already held next to nothing sideways.
+- **What moved** (physics; `vehicles/muscle.toml`):
+  - **Bias-ply tyres that grip most later**: `peak_along` 0.15, a new option (the slip ratio along
+    at which a tyre grips most, Jolt's 0.06; it falls to its sliding grip at 10/3 of that): a period
+    tyre's soft carcass peaks later than a road tyre. The shared grip reads it: the vendored
+    `share_tire_grip` now takes the along curve's peak (kept with the vehicle for its callback), so
+    a little wheelspin keeps most of the grip sideways and a burnout still keeps little.
+  - **Wider rear tyres**: `rear_grip` 1.2 across (times the game's 1.25, D-26), `grip_along` 1.2.
+  - **Its weight further back**: the chassis's centre of mass 0.15 m back (a battery in the boot).
+  - **A big cam's pull**: its torque from half at idle, 0.6 at 0.3 of its redline and 0.84 at half
+    of it to all of it at 0.65 (it had 0.78 at idle and 0.93 at 0.4: all at once). The same peak
+    torque and the same at the top.
+  - **Tried and not kept**: an open differential (`[gearbox] limited_slip = 0`, kept as an option
+    for any car: Jolt's limited slip of 1.4 otherwise). With the old tyres on the circle below (in
+    first, as the measure then held it) half the gas slid 26.1 degrees against 18.6 at 40 km/h and
+    43.7 against 39.4 at 50: the unloaded inner wheel spun and its grip went with it.
+- **Measured, before and after** (play's `tests/fastcars.rs`, the same code both ways; the gears
+  shifted at 90% of the redline by the engine's revs, as the dash shows them, and not before the
+  gear's road revs pass 0.6 of it: with tyres that grip most slipping 15% the road's revs never
+  reached 90% in a low gear, and a rig shifting by them sat on the limiter in second):
+
+  | | before | after |
+  |---|---|---|
+  | launches, 8 with a little lock either way: full throttle | 8 swung, 8 spun (68.3 to 72.8°) | 8 swung, 6 spun (18.0 to 66.7°) |
+  | half throttle | 2 swung (24.9° at most) | none (2.5° at most) |
+  | through the gears, 0.7 in first and second, W held from third | spun in first at 29 km/h | up to fourth, 0.6° at most, 185 km/h at 30 s |
+  | 0.7 all the way | spun in first at 29 km/h | up to fourth, 0.6°, 154 km/h |
+  | W held all the way | spun in first at 30 km/h | spun in second at 40 km/h |
+  | the 40 m circle at 40 km/h in second, then half the gas 2 s / W held | 1.7° / 76.9°, spun | 1.5° / 44.0° |
+  | at 50 km/h in second, half / W held | 18.0° / 78.0°, spun | 1.3° / 55.9°, spun |
+  | at 50 km/h in third, W held | 79.3°, spun | 28.3° |
+  | skid pad, part throttle held to the circle (the sedan 1.040 g at 74.2 km/h) | 0.821 g at 61.2 km/h | 1.001 g at 70.9 km/h |
+  | caught at full throttle, the wheel against the slide | 9.8° at most | 9.6° at most |
+  | 0-60 mph / 0-100 km/h, W held, shifting by the revs; top | never past 81.8 km/h | 6.10 / 6.38 s; 186.4 km/h |
+  | the same shifting by the road's revs (D-110's way) | 8.75 / 9.05 s; 189.9 km/h | |
+  | stopped from 50 km/h | 12.3 m | 11.9 m |
+
+  Into a wall at 30 and 50 km/h it is as it was (11.0 and 26.0 g, its lamps off, its bumper crushed
+  0.43 and 0.48 m). The table's straight run (`fastcars_table`) and play's tests now shift the muscle
+  car by its revs.
+- **Tests**: `the_muscle_car_reaches_fourth_fed_the_gas` (fed the gas, up to fourth under 10
+  degrees; on the circle at 50 km/h half the gas under 10 degrees and W held in third past 15); `the_muscle_car_comes_round_under_power` as D-110's, now 48.4 and 53.6
+  degrees at full throttle, 0.7 and 0.8 at half, caught at 7.9. New measures, ignored:
+  `fastcars_handful` (through the gears and the circle, for any of the four cars). Play's 370
+  passed, 144 ignored, none failed (1,122 s); the wiki's 7 passed, its check 0 problems.
+
 ## D-111 — A school bus: riders stand and walk in it while it drives, carried by its floor as far as their footing reaches; easy to smash (2026-11-05)
 
 The owner: "school bus (slow, other players can get in and ride in the back, like actually walk
