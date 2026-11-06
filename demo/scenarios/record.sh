@@ -10,12 +10,12 @@
 #
 # A scenario is one file, specs/<id>.json: its title and one line on what to look at, the
 # server's settings (env), the staging (crash: a car the server sends into a wall; spider: you
-# walk up to the spider and wait) and the camera. SCENE_PORT picks the port (8093).
+# walk up to the spider and wait) and the camera. SCENE_PORT picks the port (8131, outside the live builds' 8090 to 8110).
 set -e
 cd "$(dirname "$0")/../.."
 ROOT=$PWD
 OUT=demo/scenarios/out
-PORT=${SCENE_PORT:-8093}
+PORT=${SCENE_PORT:-8131}
 mkdir -p "$OUT"
 cargo build --release -p play >/dev/null 2>&1 || { echo "the play server does not build" >&2; exit 1; }
 ids=("$@")
@@ -34,7 +34,7 @@ for id in "${ids[@]}"; do
   t0=""
   for _ in $(seq 1 600); do
     if grep -q "listening on" "$log" 2>/dev/null; then t0=$(date +%s%3N); break; fi
-    read -t 0.1 < /dev/zero || true
+    timeout 0.1 tail -f /dev/null || true
   done
   [ -n "$t0" ] || { echo "the server never listened" >&2; kill $srv; exit 1; }
   # the spider's place, from the server's own word on it
