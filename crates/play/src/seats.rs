@@ -1,10 +1,11 @@
-//! Riding shotgun (D-82). E beside the passenger side of a car someone else drives seats you in
-//! its other front seat: a Jolt car's as its driver's is, a body welded into the seat (so a
+//! Riding shotgun (D-82). E looking at the passenger side of a car someone else drives (D-115)
+//! seats you in its other front seat: a Jolt car's as its driver's is, a body welded into the seat (so a
 //! crash that tears the weld throws you as it throws a driver); a beam car's on the point of
 //! its right seat, as its driver's is posed on its left. Seated, you ride with it, look where
 //! you like, and use what you carry: the guns, the gravity wand, the sword. Your tools reach out
 //! of the car you ride in and never meet it (its chassis, panels, glass and seats, and whoever
-//! sits in them): the gun out of the window. E again and you are out on your side. The driver
+//! sits in them): the gun out of the window. E looking toward your door and you are out on your
+//! side (D-115; looking elsewhere E does nothing). The driver
 //! getting out leaves you seated; the car blowing up kills you as it kills its driver (a car's
 //! death, D-72). The motorbike carries nobody behind its rider: it stays up by its rider's
 //! steering alone (D-14), and a second body behind him is a balance nobody has measured.
@@ -18,9 +19,6 @@ pub(crate) enum Car {
     Beam(usize),
 }
 
-/// How near the passenger's seat you must be (from your chest, m) for E to seat you in it: an
-/// arm's reach through the door and a step.
-pub(crate) const SHOTGUN_REACH: f32 = 2.5;
 /// Out on the passenger's side: this far from the car's middle (a Jolt car's driver gets out on
 /// the other side at 1.6, a beam car's at 1.5).
 const OUT_SIDE: f32 = 1.6;
@@ -261,7 +259,7 @@ impl Game {
 
     /// The panels of a Jolt car's passenger seats: `seat_r`, then any `seat_r2`, `seat_r3`...
     /// (D-109: the tuk tuk's bench seats two), in the file's order.
-    fn passenger_panels(file: &VehicleFile) -> Vec<&vehicle::Panel> {
+    pub(crate) fn passenger_panels(file: &VehicleFile) -> Vec<&vehicle::Panel> {
         file.panels
             .iter()
             .filter(|p| {
@@ -304,49 +302,18 @@ impl Game {
         }
     }
 
-    /// The car someone else drives whose free passenger seat is nearest `at` (your chest) and
-    /// within `SHOTGUN_REACH`, and how far.
-    pub(crate) fn shotgun_offer(&self, at: Vec3) -> Option<(Car, f32)> {
-        self.shotgun_seat(at).map(|(car, _, d)| (car, d))
-    }
-
-    /// As `shotgun_offer`, with which of its seats.
-    pub(crate) fn shotgun_seat(&self, at: Vec3) -> Option<(Car, usize, f32)> {
-        let taken: Vec<(Car, usize)> = self.riders.iter().map(|r| (r.car, r.n)).collect();
-        (0..self.vehs.len())
-            .map(Car::Jolt)
-            .chain((0..self.beams.len()).map(Car::Beam))
-            .filter(|&car| self.car_driven(car))
-            .filter(|&car| !matches!(car, Car::Jolt(s) if self.vehs[s].burning))
-            .flat_map(|car| (0..self.passenger_seats(car)).map(move |n| (car, n)))
-            .filter(|seat| !taken.contains(seat))
-            .filter_map(|(car, n)| {
-                self.passenger_seat_n(car, n)
-                    .map(|(p, _)| (car, n, p.distance(at)))
-            })
-            .filter(|(_, _, d)| *d < SHOTGUN_REACH)
-            .min_by(|a, b| a.2.total_cmp(&b.2))
-    }
-
-    /// E on foot with your chest at `at`: into the passenger seat `shotgun_offer` finds, unless a
-    /// car you could drive yourself (a free one within `REACH`) is nearer. Whether it did.
-    pub(crate) fn ride_if_offered(&mut self, k: usize, at: Vec3) -> bool {
-        let Some((car, n, d)) = self.shotgun_seat(at) else {
-            return false;
-        };
-        let free = (0..self.vehs.len())
-            .filter(|&s| self.vehs[s].driver.is_none())
-            .filter_map(|s| pose(&self.world, self.vehs[s].built.chassis).map(|p| p.0.distance(at)))
-            .filter(|d| *d < REACH)
-            .chain(self.near_beam(at).map(|b| b.1))
-            .fold(f32::MAX, f32::min);
-        if d >= free {
-            return false;
-        }
-        if let Err(e) = self.ride_shotgun_in(k, car, n) {
-            eprintln!("play: riding shotgun: {e}");
-        }
-        true
+    /// Which side of their car passenger `k` sits on, its left 1, its right -1 (the tuk tuk's
+    /// bench's left half on its left, D-109; a beam car's seat on its right): where their door is.
+    pub(crate) fn rider_side(&self, k: usize) -> Option<f32> {
+        let car = self.riding(k)?;
+        let id = self.players[k].id;
+        let n = self.riders.iter().find(|r| r.id == id).map_or(0, |r| r.n);
+        Some(match car {
+            Car::Jolt(slot) => Self::passenger_panels(&self.vehs[slot].file)
+                .get(n)
+                .map_or(-1.0, |p| if p.at[0] > 0.0 { 1.0 } else { -1.0 }),
+            Car::Beam(_) => -1.0,
+        })
     }
 
     /// Player `k` into the passenger seat of `car`.
@@ -466,13 +433,7 @@ impl Game {
         // (beside the car, on the other side when zombies are at your window, D-101; where
         // the seat is if the car is gone)
         // (the tuk tuk's bench's left half out on its left, D-109)
-        let n = self.riders.iter().find(|r| r.id == id).map_or(0, |r| r.n);
-        let side = match car {
-            Car::Jolt(slot) => Self::passenger_panels(&self.vehs[slot].file)
-                .get(n)
-                .map_or(-1.0, |p| if p.at[0] > 0.0 { 1.0 } else { -1.0 }),
-            Car::Beam(_) => -1.0,
-        };
+        let side = self.rider_side(k).unwrap_or(-1.0);
         let out = match car {
             Car::Jolt(slot) => self.exit_side(slot, side * OUT_SIDE),
             Car::Beam(_) => -OUT_SIDE,
@@ -748,7 +709,8 @@ pub(crate) mod tests {
     }
 
     /// Two players: player 0 driving a fresh `model` facing +z at one end of a floor 3 km long
-    /// (a beam car's made new there), player 1 on foot 1.2 m out from its passenger seat; its car.
+    /// (a beam car's made new there), player 1 on foot 1.2 m out from its passenger seat looking
+    /// at its passenger door; its car.
     pub(crate) fn two_aboard(model: &'static str) -> (Game, Car) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         for _ in 0..2 {
@@ -795,6 +757,9 @@ pub(crate) mod tests {
         for _ in 0..30 {
             g.step();
         }
+        // (looking at its passenger door, D-115)
+        let door = g.door_at(car, Some(0));
+        g.look_at(1, door);
         (g, car)
     }
 
@@ -814,9 +779,9 @@ pub(crate) mod tests {
     /// (D-104: pitch, act, phase; D-106: lean).
     const RECORD: usize = 42;
 
-    /// D-82: E beside the passenger side of the sedan someone drives seats you; the snapshot
-    /// says who is in which seat; you ride with it; its driver getting out leaves you seated;
-    /// E again, out on your side.
+    /// D-82: E looking at the passenger side of the sedan someone drives seats you (D-115); the
+    /// snapshot says who is in which seat; you ride with it; its driver getting out leaves you
+    /// seated; E looking toward your door, out on your side.
     #[test]
     fn a_passenger_rides_and_gets_out_on_their_side() {
         let (mut g, car) = two_aboard("sedan");
@@ -858,7 +823,8 @@ pub(crate) mod tests {
             g.step();
         }
         let stayed = g.riding(1) == Some(car);
-        press_e(&mut g, 1);
+        // (looking toward their door, D-115)
+        g.leave_by_door(1);
         let (p, r) = g.car_pose(car).unwrap();
         let side = (r.inverse() * (feet(&g, 1) - p)).x;
         println!(
@@ -1190,10 +1156,11 @@ pub(crate) mod tests {
         );
     }
 
-    /// D-82: E at the passenger door of a car someone drives seats you there even with a lot
-    /// bay's painted spot within reach (the spot would make a fresh car in its bay).
+    /// D-82, D-115: standing where both the passenger door of a car someone drives and a lot
+    /// bay's painted spot are within reach, E does what you look at: the spot's answer looking at
+    /// the spot, the seat looking at the door.
     #[test]
-    fn the_passenger_door_comes_before_a_bays_spot() {
+    fn the_passenger_door_or_a_bays_spot_by_the_look() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         for _ in 0..2 {
             let (tx, rx) = mpsc::channel();
@@ -1206,30 +1173,43 @@ pub(crate) mod tests {
             .into_iter()
             .find(|&s| g.vehs[s].model == "sedan")
             .unwrap();
+        // (the sedan in the aisle before bay 0's painted spot, its passenger side toward it)
+        let b = &lot.bays[0];
+        let mark = Vec3::from(b.spot);
+        let toward = if b.heading == 0.0 { 1.0 } else { -1.0 };
+        let at = mark + Vec3::Z * toward * 2.6;
+        let group = g.vehs[slot].group;
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        let floor = g.floor_at(at.x, at.z, 2.0);
+        g.spawn_vehicle(
+            "sedan",
+            file,
+            group,
+            at.with_y(floor),
+            -90.0 * toward,
+            false,
+            None,
+        )
+        .unwrap();
         for _ in 0..30 {
             g.step();
         }
         g.enter_running(0, slot).expect("in it");
         let car = Car::Jolt(slot);
-        let (seat, _) = g.passenger_seat(car).unwrap();
-        // the bay's spot nearest the passenger seat, and a place between them within both reaches
-        let mark = lot
-            .bays
-            .iter()
-            .map(|b| Vec3::from(b.spot))
-            .min_by(|a, b| a.distance(seat).total_cmp(&b.distance(seat)))
-            .unwrap();
-        let floor = g.floor_at(seat.x, seat.z, seat.y);
+        let door = g.door_at(car, Some(0));
+        // a place between the spot and the passenger door, both in reach
+        let floor = g.floor_at(door.x, door.z, door.y);
+        let reach = crate::usable::USE_REACH - 0.1;
+        let eye_at = |q: Vec3| q + Vec3::Y * (HEIGHT - 0.18);
         let spot = (0..=200)
-            .map(|i| seat.lerp(mark, i as f32 / 200.0).with_y(floor))
-            .find(|q| {
-                (mark - *q).with_y(0.0).length() < crate::lot::SPOT_REACH - 0.05
-                    && (*q + Vec3::Y * 0.95).distance(seat) < SHOTGUN_REACH - 0.05
-            });
+            .map(|i| door.lerp(mark, i as f32 / 200.0).with_y(floor))
+            .find(|q| eye_at(*q).distance(mark) < reach && eye_at(*q).distance(door) < reach);
         let Some(spot) = spot else {
             panic!(
-                "no place within both reaches: the spot {:.2} m from the seat",
-                mark.distance(seat)
+                "no place within reach of both: the spot {:.2} m from the door",
+                mark.distance(door)
             );
         };
         put(&mut g, 1, spot);
@@ -1237,13 +1217,19 @@ pub(crate) mod tests {
             g.step();
         }
         let at = feet(&g, 1);
+        g.look_at(1, mark);
+        let at_spot = g.usable(1);
+        g.look_at(1, door);
+        let at_door = g.usable(1);
         press_e(&mut g, 1);
         println!(
-            "SHOTGUN spot: standing {:.2} m from a bay's spot and {:.2} m from the seat, E seated you {}",
+            "SHOTGUN spot: standing {:.2} m from a bay's spot and {:.2} m from the passenger door: looking at the spot E would {at_spot:?}, at the door {at_door:?}; E at the door seated you {}",
             (mark - at).with_y(0.0).length(),
-            (at + Vec3::Y * 0.9).distance(seat),
+            (at + Vec3::Y * 0.9).distance(door),
             g.riding(1) == Some(car)
         );
+        assert!(matches!(at_spot, Some(crate::usable::Use::Spot(_))));
+        assert!(matches!(at_door, Some(crate::usable::Use::Shotgun { .. })));
         assert_eq!(g.riding(1), Some(car));
     }
 
@@ -1373,6 +1359,8 @@ pub(crate) mod tests {
         for _ in 0..20 {
             g.step();
         }
+        let door = g.door_at(car, Some(0));
+        g.look_at(1, door);
         press_e(&mut g, 1);
         assert_eq!(g.riding(1), Some(car));
         for _ in 0..40 {
@@ -1411,7 +1399,7 @@ pub(crate) mod tests {
     }
 
     /// D-82: the v4 jeep (a beam car) carries a passenger on its right seat, posed on it as it
-    /// goes; E out on the right.
+    /// goes; E looking right, out on the right (D-115).
     #[test]
     fn the_v4_jeep_carries_a_passenger() {
         let (mut g, car) = two_aboard("jeep4");
@@ -1427,7 +1415,7 @@ pub(crate) mod tests {
         }
         let kmh = g.car_dials(car).0;
         let (mode, veh) = record(&mut g, 1);
-        press_e(&mut g, 1);
+        g.leave_by_door(1);
         let (p, r) = g.car_pose(car).unwrap();
         let side = (r.inverse() * (feet(&g, 1) - p)).x;
         println!(
@@ -1443,49 +1431,6 @@ pub(crate) mod tests {
         let g = Game::new(1987, &repo_root()).expect("a game");
         let slot = g.vehs.iter().position(|v| v.model == "motorbike").unwrap();
         assert!(g.passenger_seat(Car::Jolt(slot)).is_none());
-    }
-
-    /// The page's glow for E (D-103) is shown by the reaches E acts by: the page's
-    /// `E_REACH` and the rest are the server's, so nothing glows that E would not take, and E
-    /// takes nothing that did not glow (the order is `act`'s, followed on the page); and the
-    /// look that gets a driver out by the door with the engine off (D-96).
-    #[test]
-    fn the_glow_for_e_reaches_as_e_does() {
-        let page = std::fs::read_to_string(repo_root().join("crates/play/web/index.html"))
-            .expect("the page");
-        let line = page
-            .lines()
-            .find(|l| l.starts_with("const E_REACH = "))
-            .expect("the page's reaches for E");
-        let value = |name: &str| -> f32 {
-            let key = format!("{name} = ");
-            let at = line.find(&key).unwrap_or_else(|| panic!("no {name}")) + key.len();
-            line[at..]
-                .split([',', ';'])
-                .next()
-                .unwrap()
-                .trim()
-                .parse()
-                .unwrap()
-        };
-        let pairs = [
-            ("E_REACH", crate::REACH),
-            ("E_SHOTGUN", SHOTGUN_REACH),
-            ("E_KIOSK", crate::shop::KIOSK_REACH),
-            ("E_SPOT", crate::lot::SPOT_REACH),
-            ("E_BOARD", crate::range::BOARD_REACH),
-            ("E_TAKE", crate::WAND_REACH + 0.6),
-            ("E_DOOR_FROM", crate::ignition::DOOR_FROM),
-            ("E_GARAGE", crate::fastcars::DOOR_REACH),
-        ];
-        for (name, server) in pairs {
-            let page = value(name);
-            println!("{name}: the page {page} m, the server {server} m");
-            assert!(
-                (page - server).abs() < 1e-4,
-                "{name}: {page} against {server}"
-            );
-        }
     }
 
     /// Your eyes on the passenger seat are where the page puts them (`EYE`, the driver's).
@@ -1544,6 +1489,8 @@ pub(crate) mod tests {
         for _ in 0..30 {
             g.step();
         }
+        let door = g.door_at(car, Some(0));
+        g.look_at(1, door);
         press_e(&mut g, 1);
         assert_eq!(g.riding(1), Some(car));
         g.injure(0, Cause::Gun, false);

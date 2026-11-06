@@ -1,0 +1,1627 @@
+//! What E uses (D-115). The owner, 2026-11-06: "you should interact with the world by pressing E
+//! on things you are looking at (within close range), not just standing near. / so for the bus,
+//! where you are looking should determine whether to drive or use the doors".
+//!
+//! On foot, E acts on the first usable thing your look meets within `USE_REACH` of your eyes; if
+//! it meets none, on the one it passes nearest within `USE_SLACK`; with nothing in your look, E
+//! does nothing. The look is your body's (`view_of`: the eyes and the view everyone draws), and
+//! anything else it meets first (a wall, a zombie, another car) hides what is behind. What it
+//! finds:
+//! - a car or a beam car: where the look first comes into its box decides the seat, the one
+//!   nearest that point: the driver's to drive; a passenger's to ride beside someone driving
+//!   (D-82), or, with nobody driving, to get in and drive; a seat that is taken, nothing;
+//! - the school bus by its parts alone (D-111): its folding door's doorway opens or shuts it; its
+//!   driver's seat and wheel take the wheel when nobody drives, from in the bus or at its door;
+//!   its emergency door lets its latch go. Within reach of its middle its riders stand, and
+//!   looking anywhere else they are never put in the seat;
+//! - a gun you can take (D-66), your sword where it fell (D-95), the auto shop's terminal (D-36),
+//!   a bay's painted square (D-41), a lane's board at the range (D-70), the garage door (D-110).
+//!
+//! Seated, the looking rules of D-96: the driver's E turns the key, or, the engine off or stalled,
+//! looking at the door (more than `ignition::DOOR_FROM` to the left; a ride with no door, either
+//! side) gets them out; the bus's driver looking right works its folding door; a passenger looking
+//! toward their own side gets out, and looking elsewhere their E does nothing.
+//!
+//! What E would use is told to the page as it changes (`tell_uses`), and the page glows on that
+//! (D-103's addition): one rule, the server's, so the glow and E never disagree.
+
+use super::*;
+use ignition::Run;
+use seats::Car;
+
+/// How far from your eyes E reaches along your look to where it meets a thing, m: an arm's length
+/// and a step (a pistol on flat ground is taken from about as far along the ground, measured by
+/// `how_far_the_look_reaches`).
+pub(crate) const USE_REACH: f32 = 2.0;
+/// A look that meets nothing still finds what it passes within this of, m.
+pub(crate) const USE_SLACK: f32 = 0.15;
+/// Something else met this much nearer than a thing hides it, m.
+const HIDES: f32 = 0.3;
+/// A small thing (a gun, a sword's hilt) is looked at as a box at least this big each way from
+/// its middle, m.
+const SMALL: f32 = 0.15;
+
+/// What E would do.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Use {
+    /// Into Jolt vehicle `slot`'s driver's seat, by its driver's door (`door` none) or, nobody
+    /// driving, by passenger seat `n`'s (`Some(n)`).
+    Drive { slot: usize, door: Option<usize> },
+    /// Into beam car `car`'s driver's seat, the same.
+    Beam { car: usize, door: Option<usize> },
+    /// Into passenger seat `n` of a car someone drives (D-82).
+    Shotgun { car: Car, n: usize },
+    /// A bus's folding door opened or shut, on foot or from its seat.
+    BusDoor(usize),
+    /// A bus's wheel taken.
+    BusWheel(usize),
+    /// A bus's emergency door's latch let go.
+    BusRear(usize),
+    /// The gun lying at this place in `guns` taken.
+    Gun(usize),
+    /// Your sword where it fell, this one in `thrown`.
+    Sword(usize),
+    /// The auto shop's terminal.
+    Kiosk,
+    /// The car lot's bay `i`'s painted square: a fresh one in it.
+    Spot(usize),
+    /// The garage door opened or shut.
+    Garage,
+    /// The range's lane `i`'s board cleared.
+    Lane(usize),
+    /// The driver's key: the engine on or off.
+    Key,
+    /// The driver out by the door (a ride with no door, on the side looked at).
+    Out,
+    /// A passenger out on their side.
+    Leave,
+    /// A motorbike down with its rider on it stood up again.
+    StandBike,
+}
+
+/// The form a look is tested against: a ball (middle, radius) or a box (middle, turn, half sizes).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Form {
+    Ball(Vec3, f32),
+    Block(Vec3, Quat, Vec3),
+}
+
+impl Form {
+    /// Where a look from `eye` along unit `dir` comes into it, m along, within `reach`; with the
+    /// eye already inside, 0 and true.
+    pub(crate) fn enter(self, eye: Vec3, dir: Vec3, reach: f32) -> Option<(f32, bool)> {
+        match self {
+            Form::Ball(c, r) => {
+                let oc = eye - c;
+                let cc = oc.length_squared() - r * r;
+                if cc <= 0.0 {
+                    return Some((0.0, true));
+                }
+                let b = oc.dot(dir);
+                let disc = b * b - cc;
+                if disc < 0.0 {
+                    return None;
+                }
+                let t = -b - disc.sqrt();
+                (0.0..=reach).contains(&t).then_some((t, false))
+            }
+            Form::Block(c, q, h) => {
+                let inv = q.inverse();
+                let o = inv * (eye - c);
+                let d = inv * dir;
+                let (mut lo, mut hi) = (f32::NEG_INFINITY, f32::INFINITY);
+                for i in 0..3 {
+                    if d[i].abs() < 1e-9 {
+                        if o[i].abs() > h[i] {
+                            return None;
+                        }
+                        continue;
+                    }
+                    let (a, b) = ((-h[i] - o[i]) / d[i], (h[i] - o[i]) / d[i]);
+                    lo = lo.max(a.min(b));
+                    hi = hi.min(a.max(b));
+                }
+                if hi < lo || hi < 0.0 {
+                    return None;
+                }
+                if lo <= 0.0 {
+                    return Some((0.0, true));
+                }
+                (lo <= reach).then_some((lo, false))
+            }
+        }
+    }
+
+    /// How far `p` is from it (0 inside), m.
+    fn gap(self, p: Vec3) -> f32 {
+        match self {
+            Form::Ball(c, r) => (p.distance(c) - r).max(0.0),
+            Form::Block(c, q, h) => {
+                let l = q.inverse() * (p - c);
+                (l.abs() - h).max(Vec3::ZERO).length()
+            }
+        }
+    }
+
+    /// How near the look passes it within `reach`: the gap, and how far along (the gap from a
+    /// line to a convex shape changes one way then the other along it, so a narrowing search
+    /// finds its least).
+    pub(crate) fn nearest(self, eye: Vec3, dir: Vec3, reach: f32) -> (f32, f32) {
+        let at = |t: f32| self.gap(eye + dir * t);
+        let (mut a, mut b) = (0.0f32, reach);
+        for _ in 0..24 {
+            let (m1, m2) = (a + (b - a) / 3.0, b - (b - a) / 3.0);
+            if at(m1) <= at(m2) {
+                b = m2;
+            } else {
+                a = m1;
+            }
+        }
+        let t = (a + b) / 2.0;
+        (at(t), t)
+    }
+}
+
+/// Whose bodies may stand in front of a thing without hiding it: its own.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Owner {
+    Veh(usize),
+    Beam(usize),
+    Body(BodyId),
+    Ground,
+}
+
+/// A look: the eyes, the way, the first body the world's ray meets (and how far), and the first
+/// beam car.
+struct Sight {
+    eye: Vec3,
+    dir: Vec3,
+    first: Option<(BodyId, f32)>,
+    beam: Option<(usize, f32)>,
+}
+
+/// The best found so far: the nearest thing met along the look, and the thing passed nearest.
+#[derive(Default)]
+struct Pick {
+    hit: Option<(f32, Use)>,
+    near: Option<(f32, f32, Use)>,
+}
+
+impl Pick {
+    fn hit(&mut self, along: f32, what: Use) {
+        if self.hit.is_none_or(|h| along < h.0) {
+            self.hit = Some((along, what));
+        }
+    }
+    fn near(&mut self, gap: f32, along: f32, what: Use) {
+        if self.near.is_none_or(|n| (gap, along) < (n.0, n.1)) {
+            self.near = Some((gap, along, what));
+        }
+    }
+    fn best(self) -> Option<Use> {
+        self.hit.map(|h| h.1).or(self.near.map(|n| n.2))
+    }
+}
+
+/// A vehicle file's box in its chassis's frame (low and high corners): the chassis's and every
+/// panel's, as built.
+pub(crate) fn file_bounds(file: &VehicleFile) -> (Vec3, Vec3) {
+    let h = Vec3::from(file.chassis.size) / 2.0;
+    let (mut lo, mut hi) = (-h, h);
+    for p in &file.panels {
+        let (at, half) = (Vec3::from(p.at), Vec3::from(p.size) / 2.0);
+        lo = lo.min(at - half);
+        hi = hi.max(at + half);
+    }
+    if let Some(hull) = &file.chassis.hull {
+        for q in hull {
+            lo.z = lo.z.min(q[0]);
+            hi.z = hi.z.max(q[0]);
+        }
+    }
+    (lo, hi)
+}
+
+impl Game {
+    /// Where player `k` looks from and which way (unit): their body's eyes and view, as everyone
+    /// draws them (`view_of`). None but on foot or riding.
+    pub(crate) fn look_of(&self, k: usize) -> Option<(Vec3, Vec3)> {
+        let (_, sent) = self.hands_now(k);
+        let (eye, turn) = self.view_of(k, sent)?;
+        Some((eye, (turn * Vec3::NEG_Z).normalize()))
+    }
+
+    /// What E would do for player `k` now (none: nothing).
+    pub(crate) fn usable(&self, k: usize) -> Option<Use> {
+        match self.players.get(k)?.mode {
+            Mode::Walk => self.usable_on_foot(k),
+            Mode::Thrown { .. } | Mode::Dead { .. } => None,
+            _ => self.usable_seated(k),
+        }
+    }
+
+    /// E pressed by player `k`: whatever `usable` finds, done.
+    pub(crate) fn use_it(&mut self, k: usize, u: Use) {
+        let id = self.players[k].id;
+        match u {
+            Use::Drive { slot, .. } | Use::BusWheel(slot) => {
+                if let Err(e) = self.enter_vehicle(k, slot) {
+                    eprintln!("play: getting in: {e}");
+                }
+            }
+            Use::Beam { car, .. } => self.enter_beam(k, car),
+            Use::Shotgun { car, n } => {
+                if let Err(e) = self.ride_shotgun_in(k, car, n) {
+                    eprintln!("play: riding shotgun: {e}");
+                }
+            }
+            Use::BusDoor(slot) => self.fold_door(k, slot),
+            Use::BusRear(slot) => {
+                self.open_rear_door(k, slot);
+            }
+            Use::Gun(i) => self.take_gun(k, i),
+            Use::Sword(i) => self.take_sword(k, i),
+            Use::Kiosk => self.open_kiosk(k),
+            Use::Spot(i) => self.bay_spot(k, i),
+            Use::Garage => self.garage_door(k),
+            Use::Lane(i) => self.clear_lane(i, Some(id)),
+            Use::Key => self.turn_key(k),
+            Use::Out => self.quit_vehicle(k),
+            Use::Leave => self.leave_shotgun(k),
+            Use::StandBike => {
+                // Down with you still on it: stand it up again, you on it.
+                if let Mode::Drive { veh } = self.players[k].mode {
+                    self.vehs[veh].driver = None;
+                    if let Err(e) = self.enter_vehicle(k, veh) {
+                        eprintln!("play: standing the bike up: {e}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// On foot: the first usable thing along the look within reach, or the one passed nearest.
+    fn usable_on_foot(&self, k: usize) -> Option<Use> {
+        let (eye, dir) = self.look_of(k)?;
+        let far = USE_REACH + USE_SLACK + HIDES;
+        let first = self
+            .world
+            .cast_ray(
+                &oxijolt::RayCast::new(v3(eye), (dir * far).into()),
+                &QueryFilter::new(),
+            )
+            .ok()
+            .flatten()
+            .map(|h| (h.body, h.distance));
+        let beam =
+            seats::nearest_beam_but(&self.beams, None, eye, dir * far).map(|(c, d, _)| (c, d));
+        let s = Sight {
+            eye,
+            dir,
+            first,
+            beam,
+        };
+        let mut pick = Pick::default();
+        self.cars_seen(&s, &mut pick);
+        self.beams_seen(&s, &mut pick);
+        self.buses_seen(&s, &mut pick);
+        self.things_seen(k, &s, &mut pick);
+        self.places_seen(&s, &mut pick);
+        pick.best()
+    }
+
+    /// Whether body `b` is something of Jolt vehicle `slot`: its chassis, a panel, a seat in it.
+    fn veh_body(&self, slot: usize, b: BodyId) -> bool {
+        let v = &self.vehs[slot];
+        v.built.chassis == b
+            || v.by_body.contains_key(&b)
+            || v.seat.as_ref().is_some_and(|s| s.body == b)
+            || self
+                .riders
+                .iter()
+                .any(|r| r.car == Car::Jolt(slot) && r.seat.as_ref().is_some_and(|s| s.body == b))
+    }
+
+    /// Whether something not `own`'s stands nearer along the look than `along`, hiding it.
+    fn hidden(&self, s: &Sight, along: f32, own: Owner) -> bool {
+        let jolt = s.first.is_some_and(|(b, d)| {
+            d + HIDES < along
+                && match own {
+                    Owner::Veh(slot) => !self.veh_body(slot, b),
+                    Owner::Body(x) => x != b,
+                    Owner::Beam(_) | Owner::Ground => true,
+                }
+        });
+        let beam = s
+            .beam
+            .is_some_and(|(c, d)| d + HIDES < along && own != Owner::Beam(c));
+        jolt || beam
+    }
+
+    /// A shape looked at, for `what`: met (not hidden), or passed within the slack.
+    fn see(&self, s: &Sight, shape: Form, own: Owner, what: Use, pick: &mut Pick) {
+        match shape.enter(s.eye, s.dir, USE_REACH) {
+            // (not what you stand in)
+            Some((_, true)) => {}
+            Some((t, false)) => {
+                if !self.hidden(s, t, own) {
+                    pick.hit(t, what);
+                }
+            }
+            None => {
+                let (gap, t) = shape.nearest(s.eye, s.dir, USE_REACH);
+                if gap <= USE_SLACK && !self.hidden(s, t, own) {
+                    pick.near(gap, t, what);
+                }
+            }
+        }
+    }
+
+    /// A car looked at by its box (`mid`, `turn`, `half`), `met` how far along the look first
+    /// meets the car itself if it does within reach: where the look comes into its box (or
+    /// passes nearest it), in its frame, and how it ranks (along, gap, met).
+    fn car_look(
+        &self,
+        s: &Sight,
+        mid: Vec3,
+        turn: Quat,
+        half: Vec3,
+        met: Option<f32>,
+    ) -> Option<(Vec3, f32, f32, bool)> {
+        let block = Form::Block(mid, turn, half);
+        if mid.distance(s.eye) > USE_REACH + USE_SLACK + half.length() {
+            return None;
+        }
+        let (at, along, gap, hit) = match block.enter(s.eye, s.dir, USE_REACH) {
+            // (where you stand when you are in its box: by a tall truck's mirror)
+            Some((t, _)) => (s.eye + s.dir * t, met.unwrap_or(t), 0.0, met.is_some()),
+            None => {
+                let (gap, t) = block.nearest(s.eye, s.dir, USE_REACH);
+                if gap > USE_SLACK {
+                    return None;
+                }
+                (s.eye + s.dir * t, t, gap, false)
+            }
+        };
+        Some((at, along, gap, hit))
+    }
+
+    /// The seat of `car` nearest `local` (its frame) across the ground, and what E there does.
+    fn car_use(&self, car: Car, local: Vec3) -> Option<Use> {
+        let flat = |p: Vec3| (p - local).with_y(0.0).length();
+        // the driver's seat, then each passenger's
+        let (driver, passengers): (Vec3, Vec<Vec3>) = match car {
+            Car::Jolt(slot) => {
+                let f = &self.vehs[slot].file;
+                let d = f
+                    .panels
+                    .iter()
+                    .find(|p| p.id == "seat_l")
+                    .map_or(Vec3::from(SEAT), |p| Vec3::from(p.at));
+                let ps = (0..self.passenger_seats(car))
+                    .filter_map(|n| {
+                        f.panels
+                            .iter()
+                            .filter(|p| {
+                                p.id.strip_prefix("seat_r")
+                                    .is_some_and(|m| m.is_empty() || m.parse::<u32>().is_ok())
+                            })
+                            .nth(n)
+                            .map(|p| Vec3::from(p.at))
+                    })
+                    .collect();
+                (d, ps)
+            }
+            // (a beam car's driver on its left, the passenger on its right)
+            Car::Beam(_) => (Vec3::X * 0.4, vec![Vec3::X * -0.4]),
+        };
+        let seat = passengers
+            .iter()
+            .enumerate()
+            .map(|(n, &p)| (Some(n), flat(p)))
+            .fold((None, flat(driver)), |a, b| if b.1 < a.1 { b } else { a })
+            .0;
+        let driven = match car {
+            Car::Jolt(slot) => self.vehs[slot].driver.is_some(),
+            Car::Beam(c) => self.beams[c].driver.is_some(),
+        };
+        let burning = matches!(car, Car::Jolt(slot) if self.vehs[slot].burning);
+        match (seat, driven) {
+            (None, true) => None,
+            (Some(n), true) => {
+                let taken = self.riders.iter().any(|r| r.car == car && r.n == n);
+                (!taken && !burning).then_some(Use::Shotgun { car, n })
+            }
+            (door, false) => Some(match car {
+                Car::Jolt(slot) => Use::Drive { slot, door },
+                Car::Beam(c) => Use::Beam { car: c, door },
+            }),
+        }
+    }
+
+    /// The cars (not the bus, D-111, nor the trailer, which nobody drives, D-112).
+    fn cars_seen(&self, s: &Sight, pick: &mut Pick) {
+        for slot in 0..self.vehs.len() {
+            let v = &self.vehs[slot];
+            if matches!(v.model, "bus" | "trailer") {
+                continue;
+            }
+            let Some((cp, cr)) = pose(&self.world, v.built.chassis) else {
+                continue;
+            };
+            let (lo, hi) = v.bounds;
+            let met = s
+                .first
+                .filter(|&(b, d)| d <= USE_REACH && self.veh_body(slot, b))
+                .map(|(_, d)| d);
+            let Some((at, along, gap, hit)) =
+                self.car_look(s, cp + cr * ((lo + hi) / 2.0), cr, (hi - lo) / 2.0, met)
+            else {
+                continue;
+            };
+            if self.hidden(s, along, Owner::Veh(slot)) {
+                continue;
+            }
+            let Some(what) = self.car_use(Car::Jolt(slot), cr.inverse() * (at - cp)) else {
+                continue;
+            };
+            if hit {
+                pick.hit(along, what);
+            } else {
+                pick.near(gap, along, what);
+            }
+        }
+    }
+
+    /// The beam cars (D-39), met by their own faces and rods.
+    fn beams_seen(&self, s: &Sight, pick: &mut Pick) {
+        for c in 0..self.beams.len() {
+            let body = &self.beams[c].body;
+            let (o, r) = body.frame();
+            if !o.is_finite() || o.distance(s.eye) > USE_REACH + 4.0 {
+                continue;
+            }
+            let pts = body.local_points();
+            let lo = pts
+                .iter()
+                .filter(|p| p.is_finite())
+                .fold(Vec3::splat(f32::INFINITY), |a, &p| a.min(p));
+            let hi = pts
+                .iter()
+                .filter(|p| p.is_finite())
+                .fold(Vec3::splat(f32::NEG_INFINITY), |a, &p| a.max(p));
+            if !lo.is_finite() || !hi.is_finite() {
+                continue;
+            }
+            let met = body
+                .ray(s.eye, s.dir * USE_REACH)
+                .map(|(f, _)| f * USE_REACH);
+            let Some((at, along, gap, hit)) =
+                self.car_look(s, o + r * ((lo + hi) / 2.0), r, (hi - lo) / 2.0, met)
+            else {
+                continue;
+            };
+            if self.hidden(s, along, Owner::Beam(c)) {
+                continue;
+            }
+            let Some(what) = self.car_use(Car::Beam(c), r.inverse() * (at - o)) else {
+                continue;
+            };
+            if hit {
+                pick.hit(along, what);
+            } else {
+                pick.near(gap, along, what);
+            }
+        }
+    }
+
+    /// The buses, by their parts (`bus.rs`).
+    fn buses_seen(&self, s: &Sight, pick: &mut Pick) {
+        for slot in 0..self.vehs.len() {
+            if self.vehs[slot].model != "bus" {
+                continue;
+            }
+            let Some((cp, _)) = pose(&self.world, self.vehs[slot].built.chassis) else {
+                continue;
+            };
+            if cp.distance(s.eye) > USE_REACH + 8.0 {
+                continue;
+            }
+            let own = Owner::Veh(slot);
+            if let Some((c, q, h)) = self.bus_doorway(slot) {
+                self.see(s, Form::Block(c, q, h), own, Use::BusDoor(slot), pick);
+            }
+            if self.vehs[slot].driver.is_none()
+                && self.in_or_at_bus(slot, s.eye)
+                && let Some((c, q, h)) = self.bus_wheel(slot)
+            {
+                self.see(s, Form::Block(c, q, h), own, Use::BusWheel(slot), pick);
+            }
+            if let Some((c, q, h)) = self.bus_rear_door(slot) {
+                self.see(s, Form::Block(c, q, h), own, Use::BusRear(slot), pick);
+            }
+        }
+    }
+
+    /// Guns you can take (not a second pistol, D-66) and your sword where it fell (D-95).
+    fn things_seen(&self, k: usize, s: &Sight, pick: &mut Pick) {
+        let p = &self.players[k];
+        let carried: Vec<guns::Kind> = p
+            .gun
+            .iter()
+            .chain(p.arms.slung.iter())
+            .map(|g| g.kind)
+            .collect();
+        for (i, &(o, g)) in self.guns.iter().enumerate() {
+            if carried.contains(&g.kind) && g.kind.spec().endless {
+                continue;
+            }
+            let Some(b) = self.objs[o].body else {
+                continue;
+            };
+            let Some((at, q)) = pose(&self.world, b) else {
+                continue;
+            };
+            if at.distance(s.eye) > USE_REACH + 1.5 {
+                continue;
+            }
+            let half = Vec3::from(g.kind.spec().lies).max(Vec3::splat(SMALL));
+            self.see(
+                s,
+                Form::Block(at, q, half),
+                Owner::Body(b),
+                Use::Gun(i),
+                pick,
+            );
+        }
+        for (i, t) in self.thrown.iter().enumerate() {
+            if t.by != p.id || t.flight != throw::Flight::Down {
+                continue;
+            }
+            let at = self.body_at(t.body);
+            self.see(
+                s,
+                Form::Ball(at, SMALL),
+                Owner::Body(t.body),
+                Use::Sword(i),
+                pick,
+            );
+        }
+    }
+
+    /// The terminal, the lot's painted squares, the range's boards, the garage door.
+    fn places_seen(&self, s: &Sight, pick: &mut Pick) {
+        if let Some(shop) = &self.city.shop {
+            // (its post from the floor and its head over it, tilted back: D-36's terminal)
+            let k = Vec3::from(shop.kiosk);
+            let (bottom, top) = (k.y - 1.07, k.y + 0.26);
+            let mid = k.with_y((bottom + top) / 2.0);
+            let half = Vec3::new(0.36, (top - bottom) / 2.0, 0.18);
+            self.see(
+                s,
+                Form::Block(mid, Quat::IDENTITY, half),
+                Owner::Ground,
+                Use::Kiosk,
+                pick,
+            );
+        }
+        if let Some(lot) = &self.city.lot {
+            for (i, b) in lot.bays.iter().enumerate() {
+                let at = Vec3::from(b.spot);
+                if at.distance(s.eye) > USE_REACH + 1.0 {
+                    continue;
+                }
+                // (the square painted 0.9 m across, D-41)
+                let half = Vec3::new(0.45, 0.04, 0.45);
+                self.see(
+                    s,
+                    Form::Block(at, Quat::IDENTITY, half),
+                    Owner::Ground,
+                    Use::Spot(i),
+                    pick,
+                );
+            }
+        }
+        for (i, l) in self.range.lanes.iter().enumerate() {
+            if l.board.distance(s.eye) > USE_REACH + 2.0 {
+                continue;
+            }
+            // (it faces -x, D-70: its width along z)
+            let half = Vec3::new(0.06, l.size[1] / 2.0, l.size[0] / 2.0);
+            self.see(
+                s,
+                Form::Block(l.board, Quat::IDENTITY, half),
+                Owner::Ground,
+                Use::Lane(i),
+                pick,
+            );
+        }
+        if let Some(g) = &self.garage
+            && g.hinge.is_some()
+        {
+            let inward = -g.out;
+            let turn = Quat::from_rotation_y(inward.x.atan2(inward.z));
+            let mid = g.door_at + turn * Vec3::new(0.0, 1.15, 0.1);
+            let half = Vec3::new(1.5, 1.15, 0.2);
+            self.see(
+                s,
+                Form::Block(mid, turn, half),
+                Owner::Body(g.door),
+                Use::Garage,
+                pick,
+            );
+        }
+    }
+
+    /// Seated: D-96's looking rules, the bus's door from its seat (D-111), a passenger's door.
+    fn usable_seated(&self, k: usize) -> Option<Use> {
+        let p = &self.players[k];
+        let look = p.input.look[0];
+        match p.mode {
+            Mode::Drive { veh } => {
+                let v = &self.vehs[veh];
+                if v.model == "motorbike" && v.built.lean(&self.world).0.abs() > FALLEN_LEAN {
+                    return Some(Use::StandBike);
+                }
+                // (the bus's driver looking right, at its folding door, works the door, the
+                // engine on or off; the owner: "school bus should use E for the door, always E
+                // for all doors")
+                if v.model == "bus" && look < -ignition::DOOR_FROM {
+                    return Some(Use::BusDoor(veh));
+                }
+                Some(self.key_or_door(Car::Jolt(veh), look))
+            }
+            Mode::Beam { car } => Some(self.key_or_door(Car::Beam(car), look)),
+            Mode::Ride { car } => {
+                let side = self.rider_side(k)?;
+                let (_, r) = self.car_pose(car)?;
+                let f = r * Vec3::Z;
+                let ahead = (-f.x).atan2(-f.z);
+                let mut turned = p.input.yaw - ahead;
+                turned -= (turned / std::f32::consts::TAU).round() * std::f32::consts::TAU;
+                (turned * side > ignition::DOOR_FROM).then_some(Use::Leave)
+            }
+            _ => None,
+        }
+    }
+
+    /// The driver's E (D-96): the key, unless the engine is off or stalled and they look at their
+    /// door (a ride with no door, either side), which gets them out.
+    fn key_or_door(&self, car: Car, look: f32) -> Use {
+        match self.ign(car).run {
+            Run::On | Run::Cranking { .. } => Use::Key,
+            Run::Off | Run::Stalled => {
+                let out = match car {
+                    Car::Jolt(slot) if ignition::doorless(self.vehs[slot].model) => {
+                        look.abs() > ignition::DOOR_FROM
+                    }
+                    _ => look > ignition::DOOR_FROM,
+                };
+                if out { Use::Out } else { Use::Key }
+            }
+        }
+    }
+
+    /// What the page draws the glow on for `u` (D-103's addition), for player `k`: none for the
+    /// key.
+    pub(crate) fn use_json(&self, k: usize, u: Option<Use>) -> Value {
+        let Some(u) = u else {
+            return Value::Null;
+        };
+        let door = |veh: usize, door: Option<usize>| match door {
+            None => json!({"k": "handle", "veh": veh, "side": 1}),
+            Some(n) => json!({"k": "handle", "veh": veh, "side": -1, "n": n}),
+        };
+        match u {
+            Use::Drive { slot, door: d } => door(slot, d),
+            Use::Beam { car, door: d } => door(self.vehs.len() + car, d),
+            Use::Shotgun { car, n } => {
+                json!({"k": "handle", "veh": self.car_index(car), "side": -1, "n": n})
+            }
+            Use::BusDoor(slot) => {
+                let inside = match self.players[k].mode {
+                    Mode::Walk => self
+                        .look_of(k)
+                        .is_some_and(|(eye, _)| self.in_bus(slot, eye)),
+                    _ => true,
+                };
+                json!({"k": if inside { "inside" } else { "handle" }, "veh": slot, "side": -1})
+            }
+            Use::BusWheel(slot) => json!({"k": "wheel", "veh": slot}),
+            Use::BusRear(slot) => json!({"k": "rear", "veh": slot}),
+            Use::Gun(i) => json!({"k": "thing", "obj": self.guns[i].0}),
+            Use::Sword(i) => json!({"k": "thing", "obj": self.thrown[i].obj}),
+            Use::Kiosk => json!({"k": "screen"}),
+            Use::Spot(i) => self
+                .city
+                .lot
+                .as_ref()
+                .and_then(|l| l.bays.get(i))
+                .map_or(Value::Null, |b| json!({"k": "spot", "at": b.spot})),
+            Use::Garage => self.garage.as_ref().map_or(Value::Null, |g| {
+                let h = g.handle();
+                json!({"k": "door", "at": [h.x, h.y, h.z]})
+            }),
+            Use::Lane(i) => self.range.lanes.get(i).map_or(
+                Value::Null,
+                |l| json!({"k": "board", "at": [l.board.x, l.board.y, l.board.z], "size": l.size}),
+            ),
+            Use::Key | Use::StandBike => Value::Null,
+            Use::Out => match self.players[k].mode {
+                Mode::Drive { veh } if ignition::doorless(self.vehs[veh].model) => {
+                    let side = if self.players[k].input.look[0] < -ignition::DOOR_FROM {
+                        -1
+                    } else {
+                        1
+                    };
+                    json!({"k": "peg", "veh": veh, "side": side})
+                }
+                Mode::Drive { veh } => json!({"k": "inside", "veh": veh, "side": 1}),
+                Mode::Beam { car } => {
+                    json!({"k": "inside", "veh": self.vehs.len() + car, "side": 1})
+                }
+                _ => Value::Null,
+            },
+            Use::Leave => {
+                let (Some(car), Some(side)) = (self.riding(k), self.rider_side(k)) else {
+                    return Value::Null;
+                };
+                let id = self.players[k].id;
+                let n = self.riders.iter().find(|r| r.id == id).map_or(0, |r| r.n);
+                let open =
+                    matches!(car, Car::Jolt(slot) if ignition::doorless(self.vehs[slot].model));
+                json!({"k": if open { "peg" } else { "inside" }, "veh": self.car_index(car), "side": side, "n": n})
+            }
+        }
+    }
+
+    /// Each player told what E would use for them now, when it changed (the page glows on it).
+    pub(crate) fn tell_uses(&mut self) {
+        for k in 0..self.players.len() {
+            let now = self.use_json(k, self.usable(k));
+            if now != self.players[k].use_told {
+                let msg = json!({"t": "use", "u": now}).to_string();
+                let _ = self.players[k].tx.send(Out::Text(msg));
+                self.players[k].use_told = now;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+impl Game {
+    /// Player `k` turned to look at `at` from their eyes (tests, D-115).
+    pub(crate) fn look_at(&mut self, k: usize, at: Vec3) {
+        let Some((eye, _)) = self.look_of(k) else {
+            return;
+        };
+        let d = at - eye;
+        self.players[k].input.yaw = (-d.x).atan2(-d.z);
+        self.players[k].input.pitch = d.y.atan2(d.with_y(0.0).length());
+    }
+
+    /// Where a door of `car` is (tests): its box's side by the driver's seat (`n` none) or
+    /// passenger seat `n`, a little over the seat.
+    pub(crate) fn door_at(&self, car: Car, n: Option<usize>) -> Vec3 {
+        match car {
+            Car::Jolt(slot) => {
+                let v = &self.vehs[slot];
+                let (lo, hi) = v.bounds;
+                let seat = match n {
+                    None => v
+                        .file
+                        .panels
+                        .iter()
+                        .find(|p| p.id == "seat_l")
+                        .map_or(Vec3::from(SEAT), |p| Vec3::from(p.at)),
+                    Some(n) => Self::passenger_panels(&v.file)
+                        .get(n)
+                        .map_or(Vec3::ZERO, |p| Vec3::from(p.at)),
+                };
+                let x = if seat.x >= 0.0 && n.is_none() || seat.x > 0.0 {
+                    hi.x
+                } else {
+                    lo.x
+                };
+                let y = (seat.y + 0.3).clamp(lo.y + 0.1, hi.y - 0.1);
+                let (cp, cr) = pose(&self.world, v.built.chassis).expect("the car");
+                cp + cr * Vec3::new(x * 0.98, y, seat.z)
+            }
+            Car::Beam(c) => {
+                let body = &self.beams[c].body;
+                let (o, r) = body.frame();
+                let pts = body.local_points();
+                let lo = pts
+                    .iter()
+                    .fold(Vec3::splat(f32::INFINITY), |a, &p| a.min(p));
+                let hi = pts
+                    .iter()
+                    .fold(Vec3::splat(f32::NEG_INFINITY), |a, &p| a.max(p));
+                let z = r.inverse() * (body.at("seatr") - o);
+                let z = if z.z.is_finite() { z.z } else { 0.0 };
+                let x = if n.is_none() { hi.x } else { lo.x };
+                o + r * Vec3::new(x * 0.98, (lo.y + hi.y) / 2.0, z)
+            }
+        }
+    }
+
+    /// Passenger `k` out by looking toward their door and E (tests, D-115).
+    pub(crate) fn leave_by_door(&mut self, k: usize) {
+        let (Some(car), Some(side)) = (self.riding(k), self.rider_side(k)) else {
+            return;
+        };
+        let Some((_, r)) = self.car_pose(car) else {
+            return;
+        };
+        let f = r * Vec3::Z;
+        let yaw = self.players[k].input.yaw;
+        self.players[k].input.yaw = (-f.x).atan2(-f.z) + side * 1.2;
+        self.players[k].input.act += 1;
+        self.step();
+        self.players[k].input.yaw = yaw;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::seats::tests::{press_e, put, two_aboard};
+
+    fn game(n: usize) -> (Game, Vec<Receiver<Out>>) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let mut rxs = Vec::new();
+        for _ in 0..n {
+            let (tx, rx) = mpsc::channel();
+            g.join(tx);
+            rxs.push(rx);
+        }
+        // (the muscle car, the garage, the lot's small cars and the bus are made at the first
+        // step, D-110, D-109, D-111)
+        g.step();
+        (g, rxs)
+    }
+
+    /// Player `k` stood at `at` (on the floor there), still, a few ticks.
+    fn stand(g: &mut Game, k: usize, at: Vec3) {
+        put(g, k, at);
+        for _ in 0..10 {
+            g.step();
+        }
+    }
+
+    fn eye(g: &Game, k: usize) -> Vec3 {
+        g.look_of(k).expect("on foot").0
+    }
+
+    /// Player `k` looking straight up, standing where they are.
+    fn look_up(g: &mut Game, k: usize) {
+        g.players[k].input.pitch = 1.4;
+    }
+
+    /// Whether `rx` was sent text with `what` in it since last drained.
+    fn told(rx: &Receiver<Out>, what: &str) -> bool {
+        std::iter::from_fn(|| rx.try_recv().ok()).any(|m| match m {
+            Out::Text(t) => t.contains(what),
+            _ => false,
+        })
+    }
+
+    fn drain(rx: &Receiver<Out>) {
+        while rx.try_recv().is_ok() {}
+    }
+
+    /// The lot's sedan: its slot.
+    fn sedan(g: &Game) -> usize {
+        g.lot_slots()
+            .into_iter()
+            .find(|&s| g.vehs[s].model == "sedan")
+            .expect("the lot's sedan")
+    }
+
+    /// A point `out` m out from car `slot`'s side `side` (its left 1), at its middle along, on
+    /// the floor.
+    fn beside(g: &Game, slot: usize, side: f32, out: f32) -> Vec3 {
+        let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        let (lo, hi) = g.vehs[slot].bounds;
+        let edge = if side > 0.0 { hi.x } else { lo.x };
+        p + r * Vec3::new(edge + side * out, 0.0, 0.0)
+    }
+
+    /// The bus parked on a floor of its own, its door shut: the game and its slot.
+    fn bus_alone() -> (Game, usize, Vec<Receiver<Out>>) {
+        let (mut g, rxs) = game(2);
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(150.0, 1.0, 1500.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(1000.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let slot = g.vehs.iter().position(|v| v.model == "bus").unwrap();
+        let group = g.vehs[slot].group;
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path("bus"))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle(
+            "bus",
+            file,
+            group,
+            Vec3::new(1000.0, 0.0, -1400.0),
+            0.0,
+            false,
+            None,
+        )
+        .unwrap();
+        g.bus_doors(slot, false);
+        for _ in 0..120 {
+            g.step();
+        }
+        (g, slot, rxs)
+    }
+
+    /// Player `k` stood in bus `slot` at `at` (its frame, on its floor).
+    fn in_bus_at(g: &mut Game, slot: usize, k: usize, at: Vec3) {
+        let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        let feet = p + r * Vec3::new(at.x, 0.19, at.z);
+        let cid = g.players[k].character.unwrap();
+        let _ = g.world.character_mut(cid).unwrap().set_position(v3(feet));
+        let _ = g.world.refresh_character_contacts(cid, &QueryFilter::new());
+        g.players[k].vel = Vec3::ZERO;
+        for _ in 0..10 {
+            g.step();
+        }
+    }
+
+    fn leaf_mid(g: &Game, slot: usize) -> Vec3 {
+        g.bus_doorway(slot).expect("its door").0
+    }
+
+    /// D-115: each kind of thing E uses, used by looking at it within reach, and nothing done
+    /// looking away (straight up) from where you stand just as near: a car's driver's door, the
+    /// passenger door of a car someone drives, a beam car, a gun on the ground, the terminal, a
+    /// bay's painted square, the garage door and a lane's board at the range.
+    #[test]
+    fn e_uses_what_you_look_at() {
+        let (mut g, rxs) = game(2);
+        let mut rows = Vec::new();
+        // a car: its driver's door
+        let s = sedan(&g);
+        let at = beside(&g, s, 1.0, 0.9);
+        stand(&mut g, 0, at);
+        look_up(&mut g, 0);
+        let away = g.usable(0);
+        press_e(&mut g, 0);
+        let away_did = g.players[0].mode != Mode::Walk;
+        let door = g.door_at(Car::Jolt(s), None);
+        g.look_at(0, door);
+        let at = g.usable(0);
+        let d = eye(&g, 0).distance(door);
+        press_e(&mut g, 0);
+        let did = g.players[0].mode == Mode::Drive { veh: s };
+        rows.push(("a sedan's driver's door", d, away, away_did, at, did));
+        // (driving it now) the passenger door, for the other
+        g.vehs[s].ign.run = Run::On;
+        let at = beside(&g, s, -1.0, 0.9);
+        stand(&mut g, 1, at);
+        look_up(&mut g, 1);
+        let away = g.usable(1);
+        press_e(&mut g, 1);
+        let away_did = g.riding(1).is_some();
+        let door = g.door_at(Car::Jolt(s), Some(0));
+        g.look_at(1, door);
+        let at = g.usable(1);
+        let d = eye(&g, 1).distance(door);
+        press_e(&mut g, 1);
+        let did = g.riding(1) == Some(Car::Jolt(s));
+        rows.push(("its passenger door, it driven", d, away, away_did, at, did));
+        g.leave_by_door(1);
+        g.out_by_door(0);
+        assert!(g.players[0].mode == Mode::Walk && g.players[1].mode == Mode::Walk);
+        // a beam car (the v4 jeep)
+        let c = g.beams.iter().position(|b| b.model == "jeep4").unwrap();
+        let (o, r) = g.beams[c].body.frame();
+        stand(&mut g, 0, o + r * Vec3::new(1.7, 0.0, 0.0));
+        look_up(&mut g, 0);
+        let away = g.usable(0);
+        press_e(&mut g, 0);
+        let away_did = g.players[0].mode != Mode::Walk;
+        let door = g.door_at(Car::Beam(c), None);
+        g.look_at(0, door);
+        let at = g.usable(0);
+        let d = eye(&g, 0).distance(door);
+        press_e(&mut g, 0);
+        let did = g.players[0].mode == Mode::Beam { car: c };
+        rows.push(("the v4 jeep's driver's side", d, away, away_did, at, did));
+        g.out_by_door(0);
+        // a gun on the ground (the spell circle's pistol, D-29)
+        let gun = g.gun_spot();
+        let gun_at = |g: &Game| {
+            g.guns
+                .iter()
+                .filter_map(|&(o, _)| g.objs[o].body.and_then(|b| pose(&g.world, b)))
+                .map(|p| p.0)
+                .min_by(|a, b| a.distance(gun).total_cmp(&b.distance(gun)))
+                .unwrap()
+        };
+        let lies = gun_at(&g);
+        stand(&mut g, 0, lies + Vec3::new(1.2, 0.0, 0.0));
+        look_up(&mut g, 0);
+        let away = g.usable(0);
+        press_e(&mut g, 0);
+        let away_did = g.players[0].gun.is_some();
+        g.look_at(0, lies);
+        let at = g.usable(0);
+        let d = eye(&g, 0).distance(lies);
+        press_e(&mut g, 0);
+        let did = g.players[0].gun.is_some();
+        rows.push(("a pistol on the ground", d, away, away_did, at, did));
+        // the auto shop's terminal (D-36)
+        let shop = g.city.shop.clone().unwrap();
+        let k = Vec3::from(shop.kiosk);
+        stand(&mut g, 0, Vec3::new(k.x, 0.2, k.z - 1.0));
+        look_up(&mut g, 0);
+        let away = g.usable(0);
+        drain(&rxs[0]);
+        press_e(&mut g, 0);
+        let away_did = told(&rxs[0], "\"t\":\"shop\"");
+        g.look_at(0, k);
+        let at = g.usable(0);
+        let d = eye(&g, 0).distance(k);
+        press_e(&mut g, 0);
+        let did = told(&rxs[0], "\"t\":\"shop\"");
+        rows.push(("the terminal", d, away, away_did, at, did));
+        // a bay's painted square (D-41): the v4 jeep's, which the lot answers
+        let lot = g.city.lot.clone().unwrap();
+        let b = &lot.bays[3];
+        let spot = Vec3::from(b.spot);
+        let toward = if b.heading == 0.0 { 1.0 } else { -1.0 };
+        stand(&mut g, 0, spot + Vec3::Z * toward * 1.0);
+        look_up(&mut g, 0);
+        let away = g.usable(0);
+        drain(&rxs[0]);
+        press_e(&mut g, 0);
+        let away_did = told(&rxs[0], "\"t\":\"said\"");
+        g.look_at(0, spot);
+        let at = g.usable(0);
+        let d = eye(&g, 0).distance(spot);
+        press_e(&mut g, 0);
+        let did = told(&rxs[0], "\"t\":\"said\"");
+        rows.push(("a bay's painted square", d, away, away_did, at, did));
+        // the garage door (D-110)
+        let (door_at, out) = {
+            let gar = g.garage.as_ref().expect("a garage");
+            (gar.door_at, gar.out)
+        };
+        stand(&mut g, 0, door_at + out * 1.4);
+        look_up(&mut g, 0);
+        let away = g.usable(0);
+        press_e(&mut g, 0);
+        let away_did = g.garage.as_ref().unwrap().open;
+        let handle = door_at + Vec3::Y * 1.0;
+        g.look_at(0, handle);
+        let at = g.usable(0);
+        let d = eye(&g, 0).distance(handle);
+        press_e(&mut g, 0);
+        let did = g.garage.as_ref().unwrap().open;
+        rows.push(("the garage door", d, away, away_did, at, did));
+        // a lane's board at the range (D-70), a count on it first
+        let board = g.range.lanes[0].board;
+        stand(&mut g, 0, Vec3::new(board.x - 1.2, 0.0, board.z));
+        // (stepping onto a lane clears its count, D-70: a count on it once there)
+        g.range.counts[0].shots = 3;
+        look_up(&mut g, 0);
+        g.players[0].input.yaw = std::f32::consts::FRAC_PI_2;
+        let away = g.usable(0);
+        press_e(&mut g, 0);
+        let away_did = g.range.counts[0].shots == 0;
+        g.look_at(0, board);
+        let at = g.usable(0);
+        let d = eye(&g, 0).distance(board);
+        press_e(&mut g, 0);
+        let did = g.range.counts[0].shots == 0;
+        rows.push(("a lane's board", d, away, away_did, at, did));
+        for (what, d, away, away_did, at, did) in &rows {
+            println!(
+                "LOOK E: {what}: looked at from {d:.2} m, E would {at:?}, did it {did}; looking up, E would {away:?}, did it {away_did}"
+            );
+        }
+        for (what, _, away, away_did, at, did) in rows {
+            assert!(at.is_some() && did, "{what}: looked at, E did nothing");
+            assert!(
+                away.is_none() && !away_did,
+                "{what}: looked away, E did something"
+            );
+        }
+    }
+
+    /// D-115, the bus (the owner: "so for the bus, where you are looking should determine whether
+    /// to drive or use the doors"): from beside its seat, looking at the folding door works the
+    /// door and looking at the wheel takes it; outside, the door is in the way of the seat and E
+    /// there opens it; up its steps, the seat; there, looking at the open doorway shuts it; the
+    /// emergency door, from inside; looking up from each, nothing.
+    #[test]
+    fn the_bus_by_where_you_look() {
+        let (mut g, slot, _rxs) = bus_alone();
+        // beside the seat, between it and the steps (where its driver stands up, D-111)
+        in_bus_at(&mut g, slot, 0, Vec3::new(-0.05, 0.0, 1.9));
+        look_up(&mut g, 0);
+        let up = g.usable(0);
+        let door = leaf_mid(&g, slot);
+        g.look_at(0, door);
+        let at_door = g.usable(0);
+        let (wheel, _, _) = g.bus_wheel(slot).unwrap();
+        g.look_at(0, wheel);
+        let at_wheel = g.usable(0);
+        let (d_door, d_wheel) = (eye(&g, 0).distance(door), eye(&g, 0).distance(wheel));
+        // E at the door: it opens, you stay on foot
+        g.look_at(0, door);
+        press_e(&mut g, 0);
+        let opened = g.vehs[slot].doors_open && g.players[0].mode == Mode::Walk;
+        for _ in 0..90 {
+            g.step();
+        }
+        // E at the wheel: driving, the door as it was
+        g.look_at(0, wheel);
+        press_e(&mut g, 0);
+        let drove = g.players[0].mode == Mode::Drive { veh: slot } && g.vehs[slot].doors_open;
+        println!(
+            "LOOK BUS: beside the seat, the door {d_door:.2} m off, the wheel {d_wheel:.2} m: looking at the door {at_door:?}, at the wheel {at_wheel:?}, up {up:?}; E at the door opened it {opened}, E at the wheel drove {drove}"
+        );
+        assert_eq!(at_door, Some(Use::BusDoor(slot)));
+        assert_eq!(at_wheel, Some(Use::BusWheel(slot)));
+        assert_eq!(up, None);
+        assert!(opened && drove);
+        // the driver shuts it looking right (D-111), and out by the door
+        g.players[0].input.look = [-1.2, 0.0];
+        let seat_door = g.usable(0);
+        press_e(&mut g, 0);
+        g.players[0].input.look = [0.0, 0.0];
+        for _ in 0..90 {
+            g.step();
+        }
+        let shut = !g.vehs[slot].doors_open;
+        g.out_by_door(0);
+        assert_eq!(seat_door, Some(Use::BusDoor(slot)));
+        assert!(shut && g.players[0].mode == Mode::Walk);
+        // outside the shut door, looking at the seat through it: the door is met first
+        let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        let outside = (p + r * Vec3::new(-1.9, 0.0, 1.95)).with_y(p.y - 0.69);
+        let cid = g.players[1].character.unwrap();
+        let _ = g
+            .world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(outside));
+        for _ in 0..10 {
+            g.step();
+        }
+        g.look_at(1, wheel);
+        let through_shut = g.usable(1);
+        press_e(&mut g, 1);
+        for _ in 0..90 {
+            g.step();
+        }
+        let opened_outside = g.vehs[slot].doors_open;
+        // open, up its steps the seat is seen, the doorway behind
+        in_bus_at(&mut g, slot, 1, Vec3::new(-0.3, 0.0, 1.95));
+        g.look_at(1, g.bus_wheel(slot).unwrap().0);
+        let through_open = g.usable(1);
+        let d_out = eye(&g, 1).distance(g.bus_wheel(slot).unwrap().0);
+        println!(
+            "LOOK BUS: outside the shut door looking at the seat {through_shut:?}; E opened it {opened_outside}; open, at the top of its steps looking at the seat {d_out:.2} m off {through_open:?}"
+        );
+        assert_eq!(through_shut, Some(Use::BusDoor(slot)));
+        assert!(opened_outside);
+        assert_eq!(through_open, Some(Use::BusWheel(slot)));
+        // and from there, looking at the open doorway: E shuts it
+        let doorway = leaf_mid(&g, slot);
+        g.look_at(1, doorway);
+        let at_open = g.usable(1);
+        press_e(&mut g, 1);
+        let shut_inside = !g.vehs[slot].doors_open && g.players[1].mode == Mode::Walk;
+        println!(
+            "LOOK BUS: from there looking at the open doorway {at_open:?}; E shut it {shut_inside}"
+        );
+        assert_eq!(at_open, Some(Use::BusDoor(slot)));
+        assert!(shut_inside);
+        // the emergency door from inside
+        in_bus_at(&mut g, slot, 1, Vec3::new(0.0, 0.0, -6.0));
+        look_up(&mut g, 1);
+        let up = g.usable(1);
+        press_e(&mut g, 1);
+        let latched_up = g.bus_rear_door(slot).is_some();
+        let (rear, _, _) = g.bus_rear_door(slot).unwrap();
+        g.look_at(1, rear);
+        let at_rear = g.usable(1);
+        press_e(&mut g, 1);
+        let latched = g.bus_rear_door(slot).is_some();
+        println!(
+            "LOOK BUS: at the back, looking up {up:?} (still latched {latched_up}); at the emergency door {at_rear:?}, latched after E {latched}"
+        );
+        assert!(up.is_none() && latched_up);
+        assert_eq!(at_rear, Some(Use::BusRear(slot)));
+        assert!(!latched && g.players[1].mode == Mode::Walk);
+    }
+
+    /// D-115: riders standing anywhere along the bus's aisle, looking every way, are offered its
+    /// seat only looking at it (its seat and wheel), and from two rows back not at all; what they
+    /// are offered, counted.
+    #[test]
+    fn riders_in_the_aisle_are_never_put_in_the_seat() {
+        let (mut g, slot, _rxs) = bus_alone();
+        let mut found: std::collections::BTreeMap<String, u32> = Default::default();
+        let (mut looks, mut wrong, mut farthest) = (0, 0, f32::NAN);
+        for i in 0..=12 {
+            let z = 0.6 - i as f32 * 0.55;
+            in_bus_at(&mut g, slot, 1, Vec3::new(0.0, 0.0, z));
+            for yi in 0..16 {
+                for pi in 0..5 {
+                    g.players[1].input.yaw = yi as f32 * std::f32::consts::TAU / 16.0;
+                    g.players[1].input.pitch = -1.2 + pi as f32 * 0.6;
+                    let u = g.usable(1);
+                    looks += 1;
+                    if u == Some(Use::BusWheel(slot)) {
+                        // (looked at: the look passes its seat and wheel within the slack)
+                        let (eye, dir) = g.look_of(1).unwrap();
+                        let (c, q, h) = g.bus_wheel(slot).unwrap();
+                        let (gap, _) = Form::Block(c, q, h).nearest(eye, dir, USE_REACH);
+                        if gap > USE_SLACK || z < -0.5 {
+                            wrong += 1;
+                        }
+                        farthest = if farthest.is_nan() {
+                            z
+                        } else {
+                            farthest.min(z)
+                        };
+                    }
+                    let name = match u {
+                        None => "nothing".to_string(),
+                        Some(u) => format!("{u:?}")
+                            .split([' ', '(', '{'])
+                            .next()
+                            .unwrap()
+                            .to_string(),
+                    };
+                    *found.entry(name).or_default() += 1;
+                }
+            }
+        }
+        println!(
+            "LOOK AISLE: {looks} looks from 13 places along the aisle (0.6 m ahead of its middle to 6.0 m behind): {found:?}; the seat offered only looking at it, from {farthest:.2} m along at the farthest back; offered otherwise {wrong}"
+        );
+        assert!(wrong == 0 && !found.contains_key("Drive"));
+    }
+
+    /// D-115: of two things within reach, the one looked at: a gun on the ground beside a car's
+    /// door, and two cars side by side.
+    #[test]
+    fn the_one_looked_at_of_two_near() {
+        let (mut g, _rxs) = game(1);
+        let s = sedan(&g);
+        // a pistol 0.5 m out from the sedan's driver's door, you 1.4 m out
+        let (p, r) = pose(&g.world, g.vehs[s].built.chassis).unwrap();
+        let lies = beside(&g, s, 1.0, 0.5);
+        let floor = g.floor_at(lies.x, lies.z, p.y + 1.0);
+        g.lay_gun(
+            lies.with_y(floor + 0.05),
+            r,
+            crate::guns::Gun::full(crate::guns::Kind::Rifle),
+            true,
+        )
+        .unwrap();
+        for _ in 0..30 {
+            g.step();
+        }
+        let gun_obj = g.guns.last().unwrap().0;
+        let gun = g.objs[gun_obj]
+            .body
+            .and_then(|b| pose(&g.world, b))
+            .unwrap()
+            .0;
+        let at = beside(&g, s, 1.0, 1.4);
+        stand(&mut g, 0, at);
+        let door = g.door_at(Car::Jolt(s), None);
+        g.look_at(0, gun);
+        let at_gun = g.usable(0);
+        g.look_at(0, door);
+        let at_door = g.usable(0);
+        let (dg, dd) = (eye(&g, 0).distance(gun), eye(&g, 0).distance(door));
+        g.look_at(0, gun);
+        press_e(&mut g, 0);
+        let took = g.players[0].gun.is_some() && g.players[0].mode == Mode::Walk;
+        g.look_at(0, door);
+        press_e(&mut g, 0);
+        let drove = g.players[0].mode == Mode::Drive { veh: s };
+        println!(
+            "LOOK TWO: a rifle on the ground {dg:.2} m off and the sedan's door {dd:.2} m: looking at the rifle {at_gun:?}, at the door {at_door:?}; E took the rifle {took}, then got in {drove}"
+        );
+        assert!(matches!(at_gun, Some(Use::Gun(_))));
+        assert_eq!(
+            at_door,
+            Some(Use::Drive {
+                slot: s,
+                door: None
+            })
+        );
+        assert!(took && drove);
+        g.out_by_door(0);
+        // two cars side by side on a floor of their own, 1.6 m between them, you between them
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(60.0, 1.0, 60.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(1000.0, -1.0, -1300.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let mut pair = Vec::new();
+        for (model, x) in [("sedan", 998.3), ("police", 1001.7)] {
+            let slot = g.vehs.iter().position(|v| v.model == model).unwrap();
+            let group = g.vehs[slot].group;
+            let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+            tune(&mut file);
+            g.despawn_vehicle(slot);
+            g.spawn_vehicle(
+                model,
+                file,
+                group,
+                Vec3::new(x, 0.0, -1300.0),
+                0.0,
+                false,
+                None,
+            )
+            .unwrap();
+            pair.push(slot);
+        }
+        for _ in 0..60 {
+            g.step();
+        }
+        let (a, b) = (pair[0], pair[1]);
+        let (pa, pb) = (
+            g.body_at(g.vehs[a].built.chassis),
+            g.body_at(g.vehs[b].built.chassis),
+        );
+        stand(&mut g, 0, (pa + pb) / 2.0);
+        // (each one's door on the side toward you)
+        let toward = |g: &Game, s: usize, other: Vec3| {
+            let (p, r) = pose(&g.world, g.vehs[s].built.chassis).unwrap();
+            let side = if (r.inverse() * (other - p)).x > 0.0 {
+                1.0
+            } else {
+                -1.0
+            };
+            let (lo, hi) = g.vehs[s].bounds;
+            p + r * Vec3::new(if side > 0.0 { hi.x } else { lo.x }, 0.3, 0.0)
+        };
+        let (da, db) = (toward(&g, a, pb), toward(&g, b, pa));
+        g.look_at(0, da);
+        let at_a = g.usable(0);
+        g.look_at(0, db);
+        let at_b = g.usable(0);
+        println!(
+            "LOOK TWO: between the {} and the {} ({:.2} m apart, their doors {:.2} and {:.2} m from the eyes): looking at the one {at_a:?}, at the other {at_b:?}",
+            g.vehs[a].model,
+            g.vehs[b].model,
+            (pa - pb).with_y(0.0).length(),
+            eye(&g, 0).distance(da),
+            eye(&g, 0).distance(db)
+        );
+        assert!(matches!(at_a, Some(Use::Drive { slot, .. }) if slot == a));
+        assert!(matches!(at_b, Some(Use::Drive { slot, .. }) if slot == b));
+    }
+
+    /// D-115: how far E reaches by looking: a pistol on flat ground, walked away from along the
+    /// ground looking at it; a sedan's driver's door, walked away from looking at it a little over
+    /// its seat.
+    #[test]
+    fn how_far_the_look_reaches() {
+        let (mut g, _rxs) = game(1);
+        let s = sedan(&g);
+        let door = g.door_at(Car::Jolt(s), None);
+        let mut door_far = 0.0f32;
+        for i in 0..60 {
+            let out = 0.2 + i as f32 * 0.05;
+            let at = beside(&g, s, 1.0, out);
+            put(&mut g, 0, at);
+            g.step();
+            g.look_at(0, door);
+            if matches!(g.usable(0), Some(Use::Drive { .. })) {
+                door_far = out;
+            }
+        }
+        let gun = g.gun_spot();
+        let lies = g
+            .guns
+            .iter()
+            .filter_map(|&(o, _)| g.objs[o].body.and_then(|b| pose(&g.world, b)))
+            .map(|p| p.0)
+            .min_by(|a, b| a.distance(gun).total_cmp(&b.distance(gun)))
+            .unwrap();
+        let mut gun_far = 0.0f32;
+        let mut gun_eye = 0.0f32;
+        for i in 0..60 {
+            let out = 0.3 + i as f32 * 0.05;
+            put(&mut g, 0, lies + Vec3::new(out, 0.0, 0.0));
+            g.step();
+            g.look_at(0, lies);
+            if let Some(Use::Gun(i)) = g.usable(0) {
+                gun_far = out;
+                gun_eye = eye(&g, 0).distance(lies);
+                let _ = i;
+            }
+        }
+        println!(
+            "LOOK REACH: the sedan's driver's door from up to {door_far:.2} m out from its side; the spell circle's pistol from up to {gun_far:.2} m along the ground ({gun_eye:.2} m from the eyes); reach {USE_REACH} m from the eyes, slack {USE_SLACK} m"
+        );
+        assert!(door_far > 1.2 && door_far < USE_REACH + 0.3);
+        assert!(gun_far > 1.2 && gun_far < USE_REACH + 0.2);
+    }
+
+    /// D-115: a passenger gets out looking toward their door; looking ahead, E does nothing.
+    #[test]
+    fn a_passenger_gets_out_looking_at_their_door() {
+        let (mut g, car) = two_aboard("sedan");
+        press_e(&mut g, 1);
+        assert_eq!(g.riding(1), Some(car), "seated by looking at the door");
+        let (_, r) = g.car_pose(car).unwrap();
+        let f = r * Vec3::Z;
+        g.players[1].input.yaw = (-f.x).atan2(-f.z);
+        let ahead = g.usable(1);
+        press_e(&mut g, 1);
+        let stayed = g.riding(1) == Some(car);
+        g.players[1].input.yaw = (-f.x).atan2(-f.z) - 1.2;
+        let right = g.usable(1);
+        press_e(&mut g, 1);
+        let out = g.players[1].mode == Mode::Walk;
+        println!(
+            "LOOK SEAT: a passenger looking ahead {ahead:?}, stayed {stayed}; looking right {right:?}, out {out}"
+        );
+        assert!(ahead.is_none() && stayed);
+        assert_eq!(right, Some(Use::Leave));
+        assert!(out);
+    }
+
+    /// The page glows on what the server says E would use (D-115): it keeps no reaches of its
+    /// own, it is told on `use`, and it draws every kind the server sends.
+    #[test]
+    fn the_glow_is_on_what_e_would_use() {
+        let page = std::fs::read_to_string(repo_root().join("crates/play/web/index.html"))
+            .expect("the page");
+        for gone in [
+            "const E_REACH",
+            "function eTarget",
+            "function eDoor",
+            "BUS_ENTER",
+        ] {
+            assert!(!page.contains(gone), "the page still has {gone}");
+        }
+        assert!(page.contains("m.t === 'use'"), "the page hears `use`");
+        let from = &page[page.find("function eFrom(u)").expect("eFrom")..];
+        let from = &from[..from.find("\n}\n").unwrap()];
+        let show = &page[page.find("function showE(t, now)").expect("showE")..];
+        let show = &show[..show.find("\n}\n").unwrap()];
+        let (mut g, _rxs) = game(1);
+        let s = sedan(&g);
+        let b = g.vehs.iter().position(|v| v.model == "bus").unwrap();
+        let mut kinds = Vec::new();
+        for u in [
+            Use::Drive {
+                slot: s,
+                door: None,
+            },
+            Use::Drive {
+                slot: s,
+                door: Some(0),
+            },
+            Use::Beam { car: 0, door: None },
+            Use::Shotgun {
+                car: Car::Jolt(s),
+                n: 0,
+            },
+            Use::BusDoor(b),
+            Use::BusWheel(b),
+            Use::BusRear(b),
+            Use::Gun(0),
+            Use::Kiosk,
+            Use::Spot(0),
+            Use::Garage,
+            Use::Lane(0),
+            Use::Out,
+            Use::Leave,
+        ] {
+            if matches!(u, Use::Out | Use::Leave) {
+                continue;
+            }
+            let j = g.use_json(0, Some(u));
+            let k = j["k"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{u:?}: {j}"))
+                .to_string();
+            kinds.push(k);
+        }
+        // (seated: the driver's door, a ride with no door's peg)
+        g.enter_vehicle(0, s).unwrap();
+        g.players[0].input.look = [1.2, 0.0];
+        kinds.push(
+            g.use_json(0, g.usable(0))["k"]
+                .as_str()
+                .unwrap()
+                .to_string(),
+        );
+        for k in kinds.iter().chain(["peg".to_string()].iter()) {
+            let quoted = format!("'{k}'");
+            assert!(from.contains(&quoted), "eFrom does not take {k}");
+            assert!(
+                show.contains(&quoted) || k == "spot" || k == "door" || k == "board",
+                "showE does not draw {k}"
+            );
+        }
+        kinds.sort();
+        kinds.dedup();
+        println!("LOOK PAGE: the kinds told and drawn: {kinds:?}");
+    }
+
+    /// D-115: what the look costs, on this thread's CPU: E's (`usable`) and the glow's (each
+    /// snapshot, `tell_uses`), in the car lot among its cars, in the bus's aisle and in the street.
+    #[test]
+    fn what_the_look_costs() {
+        let (mut g, _rxs) = game(1);
+        let s = sedan(&g);
+        let mut rows = Vec::new();
+        let places: Vec<(&str, Vec3, Vec3)> = {
+            let door = g.door_at(Car::Jolt(s), None);
+            let bus = g.vehs.iter().position(|v| v.model == "bus").unwrap();
+            let (bp, br) = pose(&g.world, g.vehs[bus].built.chassis).unwrap();
+            let spawn = Vec3::from(g.city.spawn);
+            vec![
+                ("by the lot's sedan", beside(&g, s, 1.0, 0.9), door),
+                (
+                    "in the lot's bus",
+                    bp + br * Vec3::new(0.0, 0.19, -1.0),
+                    bp + br * Vec3::new(-1.19, 1.0, 1.95),
+                ),
+                (
+                    "where players start",
+                    spawn,
+                    spawn + Vec3::new(0.0, 0.5, -3.0),
+                ),
+            ]
+        };
+        for (name, at, look) in places {
+            if name.contains("bus") {
+                let cid = g.players[0].character.unwrap();
+                let _ = g.world.character_mut(cid).unwrap().set_position(v3(at));
+                for _ in 0..10 {
+                    g.step();
+                }
+            } else {
+                stand(&mut g, 0, at);
+            }
+            g.look_at(0, look);
+            let what = g.usable(0);
+            let n = 2000;
+            let t0 = crate::smart::cpu_ns();
+            let mut found = 0;
+            for _ in 0..n {
+                found += std::hint::black_box(g.usable(0)).is_some() as u32;
+            }
+            let per = (crate::smart::cpu_ns() - t0) as f64 / n as f64 / 1000.0;
+            let t0 = crate::smart::cpu_ns();
+            for _ in 0..n {
+                g.players[0].use_told = Value::Null;
+                g.tell_uses();
+            }
+            let told = (crate::smart::cpu_ns() - t0) as f64 / n as f64 / 1000.0;
+            rows.push((name, what, found, per, told));
+        }
+        for (name, what, found, per, told) in &rows {
+            println!(
+                "LOOK COST: {name} ({what:?}, found {found} of 2000): E's look {per:.1} µs; the glow's, told each time {told:.1} µs"
+            );
+        }
+        for (_, _, _, per, told) in rows {
+            assert!(per < 500.0 && told < 500.0);
+        }
+    }
+}

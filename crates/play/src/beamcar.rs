@@ -10,7 +10,7 @@ use oxijolt::{BodySettings, Shape};
 use serde_json::{Value, json};
 
 use crate::{
-    CAR_BOOM, DT, ENGINE_DRAG, Game, HEIGHT, Input, Mode, PLAYER_MASS, RADIUS, REACH, REAR_BRAKE,
+    CAR_BOOM, DT, ENGINE_DRAG, Game, HEIGHT, Input, Mode, PLAYER_MASS, RADIUS, REAR_BRAKE,
     REAR_GRIP, REVERSE_BELOW, STEER_FADE, STEER_TIME, Vis, presses, shift_by_hand, strained, v3,
 };
 
@@ -437,15 +437,6 @@ impl Game {
             .chain(c.seats.iter().map(|s| s.0))
             .chain(std::iter::once(c.seat))
             .collect()
-    }
-
-    /// The nearest free beam car within reach of `at`, and how far.
-    pub(crate) fn near_beam(&self, at: Vec3) -> Option<(usize, f32)> {
-        (0..self.beams.len())
-            .filter(|&c| self.beams[c].driver.is_none())
-            .map(|c| (c, self.beams[c].body.frame().0.distance(at)))
-            .filter(|(_, d)| *d < REACH)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
     pub(crate) fn enter_beam(&mut self, k: usize, car: usize) {

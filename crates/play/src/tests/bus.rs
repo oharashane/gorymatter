@@ -787,12 +787,16 @@ fn a_rider_walks_the_aisle_while_it_moves() {
 }
 
 /// The door shut (as a bus waits since D-113's addition: "bus should spawn with door closed"),
-/// the driver stood up beside the seat and E there takes the wheel again, not the door.
+/// the driver stood up beside the seat and E there looking at the wheel (D-115) takes it again,
+/// not the door.
 #[test]
 fn beside_the_seat_e_takes_the_wheel_with_the_door_shut() {
     let (mut g, slot) = in_the_bus();
     g.out_by_door(0);
     assert!(g.players[0].mode == Mode::Walk && !g.vehs[slot].doors_open);
+    // (looking at the wheel, D-115)
+    let wheel = g.bus_wheel(slot).unwrap().0;
+    g.look_at(0, wheel);
     g.players[0].input.act += 1;
     g.step();
     println!(
@@ -804,9 +808,10 @@ fn beside_the_seat_e_takes_the_wheel_with_the_door_shut() {
 }
 
 /// "School bus should use E for the door, always E for all doors" (D-111): the driver, E with the
-/// engine off looking left, stands up in the bus; E beside the seat, back at the wheel; E looking
-/// right shuts the door, the engine running, and a rider walking out is kept in; E looking right
-/// opens it, and the rider walks out down the steps. On foot, E at the shut door opens it.
+/// engine off looking left, stands up in the bus; E beside the seat looking at the wheel, back at
+/// it; E looking right shuts the door, the engine running, and a rider walking out is kept in; E
+/// looking right opens it, and the rider walks out down the steps. On foot, E looking at the shut
+/// door opens it (D-115).
 #[test]
 fn the_folding_door_and_the_drivers_seat() {
     let (mut g, slot) = in_the_bus();
@@ -824,8 +829,10 @@ fn the_folding_door_and_the_drivers_seat() {
     let stood = in_bus(&g, slot, 0);
     println!("DOOR: the driver stood up at {stood:.2?} in the bus");
     assert!((stood - Vec3::new(-0.05, 0.2, 1.9)).with_y(0.0).length() < 0.2);
-    // L in it shuts the door: back in by E beside the seat, then L
+    // back in by E beside the seat, looking at the wheel (D-115)
     let cid = g.players[0].character.unwrap();
+    let wheel = g.bus_wheel(slot).unwrap().0;
+    g.look_at(0, wheel);
     g.players[0].input.act += 1;
     g.step();
     assert!(
@@ -933,6 +940,9 @@ fn the_folding_door_and_the_drivers_seat() {
         .set_position(v3(outside));
     let _ = g.world.refresh_character_contacts(cid, &QueryFilter::new());
     g.players[k].input.f = 0.0;
+    // (looking at it, D-115)
+    let door = g.bus_doorway(slot).unwrap().0;
+    g.look_at(k, door);
     g.players[k].input.act += 1;
     for _ in 0..90 {
         g.step();
@@ -949,7 +959,7 @@ fn the_folding_door_and_the_drivers_seat() {
     assert!(g.players[k].mode == Mode::Walk);
 }
 
-/// E at the emergency door from inside lets its latch go and it swings open.
+/// E looking at the emergency door from inside (D-115) lets its latch go and it swings open.
 #[test]
 fn e_opens_the_emergency_door() {
     let (mut g, slot) = in_the_bus();
@@ -957,6 +967,9 @@ fn e_opens_the_emergency_door() {
     for _ in 0..20 {
         g.step();
     }
+    // (looking at it, D-115)
+    let rear = g.bus_rear_door(slot).unwrap().0;
+    g.look_at(k, rear);
     g.players[k].input.act += 1;
     for _ in 0..120 {
         g.step();

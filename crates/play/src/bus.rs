@@ -3,26 +3,38 @@
 //! physics)"). Its body is `vehicles/bus.toml`; riders walk about on its floor by `riding`. Here:
 //! its folding door, its leaves turned by their hinges' motors (a push harder than the motors
 //! still moves them), worked by E as every door is (the owner: "school bus should use E for the
-//! door, always E for all doors"): on foot at it, shut, E opens it; open, E takes the wheel when
-//! nobody drives (as getting in at a car's door) and shuts it when someone does; the driver
-//! looking right, at it, opens or shuts it, the engine on or off (`ignition::turn_key`). The
-//! emergency door at the back, which E opens from inside or out; where E gets you into the
-//! driver's seat (by the folding door or beside the seat, not anywhere within reach of the bus's
-//! middle, where its riders stand); and where its driver stands up, getting out: in the bus,
-//! beside the seat.
+//! door, always E for all doors"). Where you look decides (D-115, `usable`; the owner: "so for the
+//! bus, where you are looking should determine whether to drive or use the doors"): on foot,
+//! looking at the folding door's doorway opens or shuts it; looking at the driver's seat or wheel,
+//! from in the bus or at its door, takes the wheel when nobody drives; looking at the emergency
+//! door lets its latch go, inside or out. The driver looking right, at the folding door, opens or
+//! shuts it, the engine on or off. Its riders stand within reach of its middle and are never put in
+//! the seat by looking elsewhere. Here: those parts as E's look meets them, and where its driver
+//! stands up, getting out: in the bus, beside the seat.
 
 use super::*;
 use oxijolt::{MotorSettings, MotorState, SpringSettings};
 
 /// In the bus's frame (x its left, y up from its frame's middle, z its nose): outside the folding
-/// door, on its steps, and beside the driver's seat. E with your chest within `ENTER_REACH` of one
-/// takes the wheel.
-const ENTER: [Vec3; 3] = [
-    Vec3::new(-1.6, 0.25, 1.95),
-    Vec3::new(-0.85, 0.6, 1.95),
-    Vec3::new(0.1, 1.08, 1.75),
-];
+/// door and on its steps. From within `ENTER_REACH` of either across the ground, or from in the
+/// bus, E looking at its driver's seat or wheel takes the wheel (D-115).
+const AT_DOOR: [Vec3; 2] = [Vec3::new(-1.6, 0.25, 1.95), Vec3::new(-0.85, 0.6, 1.95)];
 pub(crate) const ENTER_REACH: f32 = 1.5;
+/// The driver's seat, its back and the wheel before it (the page's dash, D-81), one box for E's
+/// look (D-115): its middle and half sizes in the bus's frame.
+const WHEEL_AT: Vec3 = Vec3::new(0.62, 0.95, 1.95);
+const WHEEL_HALF: Vec3 = Vec3::new(0.3, 0.45, 0.45);
+/// The folding door's doorway for E's look (its frame): its middle and half sizes, the leaves'
+/// plane a little thickened, shut or open.
+const DOORWAY_AT: Vec3 = Vec3::new(-1.19, 0.82, 1.95);
+const DOORWAY_HALF: Vec3 = Vec3::new(0.05, 1.24, 0.45);
+/// The emergency door for E's look: its own half sizes, a little thicker.
+const REAR_HALF: Vec3 = Vec3::new(0.4, 0.95, 0.08);
+/// Its inside, where a rider's eyes are (its frame): half across, from and to in height, and from
+/// its back wall to its windscreen.
+const CABIN_X: f32 = 1.2;
+const CABIN_Y: [f32; 2] = [0.5, 2.4];
+const CABIN_Z: [f32; 2] = [-6.9, 2.45];
 /// Where its driver stands up to, getting out (feet, in its frame): beside the seat, between it
 /// and the steps down to the door.
 const STANDS: Vec3 = Vec3::new(-0.05, 0.2, 1.9);
@@ -33,9 +45,6 @@ const DOOR_TORQUE: f32 = 600.0;
 const DOOR_HZ: f32 = 10.0;
 /// Its bumper's front, ahead of its middle (m).
 const AHEAD_OF_MIDDLE: f32 = 4.72;
-/// The emergency door's middle (its frame) and how near your chest must be for E to open it.
-const REAR_DOOR: Vec3 = Vec3::new(0.0, 1.13, -6.88);
-const REAR_REACH: f32 = 1.3;
 
 /// School bus yellow, its body's paint unless another is given.
 pub(crate) const YELLOW: &str = "#f2a900";
@@ -91,15 +100,6 @@ pub(crate) fn posts(id: &str) -> Vec<(f32, f32)> {
 }
 
 impl Game {
-    /// How far `at` (a chest) is from where E takes bus `slot`'s wheel, m.
-    pub(crate) fn bus_reach(&self, slot: usize, at: Vec3) -> Option<f32> {
-        let (p, r) = pose(&self.world, self.vehs[slot].built.chassis)?;
-        ENTER
-            .iter()
-            .map(|&e| (p + r * e).distance(at))
-            .min_by(f32::total_cmp)
-    }
-
     /// Where bus `slot`'s driver stands up to, getting out (world).
     pub(crate) fn bus_stands(&self, slot: usize) -> Option<Vec3> {
         pose(&self.world, self.vehs[slot].built.chassis).map(|(p, r)| p + r * STANDS)
@@ -136,58 +136,73 @@ impl Game {
         }
     }
 
-    /// E on foot at a bus's folding door (`at` your chest within `ENTER_REACH` of outside it or
-    /// its steps): shut, it opens; open, with someone at the wheel, it shuts. Open with nobody
-    /// at the wheel, E takes the wheel there (`act`'s vehicles) and this leaves it. Whether it
-    /// worked a door.
-    pub(crate) fn at_folding_door(&mut self, k: usize, at: Vec3) -> bool {
-        let Some(slot) = (0..self.vehs.len()).find(|&s| {
-            self.vehs[s].model == "bus"
-                && pose(&self.world, self.vehs[s].built.chassis).is_some_and(|(p, r)| {
-                    ENTER[..2]
-                        .iter()
-                        .any(|&e| (p + r * e).distance(at) < ENTER_REACH)
-                })
-        }) else {
-            return false;
-        };
+    /// Bus `slot`'s folding door's doorway, shut or open, a box for E's look (middle, turn, half
+    /// sizes): none once both its leaves are torn off.
+    pub(crate) fn bus_doorway(&self, slot: usize) -> Option<(Vec3, Quat, Vec3)> {
         let v = &self.vehs[slot];
-        if v.doors_open && v.driver.is_none() {
-            return false;
-        }
-        // (nearer the seat than the door or its steps, standing up inside beside it, E takes the
-        // wheel, the door shut or not: a bus waits with its door shut since D-113's addition)
-        if v.driver.is_none()
-            && let Some((p, r)) = pose(&self.world, v.built.chassis)
-        {
-            let door = ENTER[..2]
-                .iter()
-                .map(|&e| (p + r * e).distance(at))
-                .fold(f32::INFINITY, f32::min);
-            if (p + r * ENTER[2]).distance(at) < door {
-                return false;
-            }
-        }
-        let open = !v.doors_open;
+        let hung = v
+            .built
+            .panels
+            .iter()
+            .any(|p| (p.id == "door_f" || p.id == "door_b") && p.weld.is_some());
+        let (p, r) = pose(&self.world, v.built.chassis)?;
+        hung.then_some((p + r * DOORWAY_AT, r, DOORWAY_HALF))
+    }
+
+    /// Bus `slot`'s driver's seat and wheel, a box for E's look.
+    pub(crate) fn bus_wheel(&self, slot: usize) -> Option<(Vec3, Quat, Vec3)> {
+        let (p, r) = pose(&self.world, self.vehs[slot].built.chassis)?;
+        Some((p + r * WHEEL_AT, r, WHEEL_HALF))
+    }
+
+    /// Bus `slot`'s emergency door while it is latched, a box for E's look.
+    pub(crate) fn bus_rear_door(&self, slot: usize) -> Option<(Vec3, Quat, Vec3)> {
+        let p = self.vehs[slot]
+            .built
+            .panels
+            .iter()
+            .find(|p| p.id == "rear_door" && p.latch.is_some())?;
+        let (c, q) = pose(&self.world, p.body)?;
+        Some((c, q, REAR_HALF))
+    }
+
+    /// Whether `eye` is in bus `slot`: between its walls and its ends, over its floor or its steps.
+    pub(crate) fn in_bus(&self, slot: usize, eye: Vec3) -> bool {
+        pose(&self.world, self.vehs[slot].built.chassis).is_some_and(|(p, r)| {
+            let l = r.inverse() * (eye - p);
+            l.x.abs() < CABIN_X
+                && (CABIN_Y[0]..CABIN_Y[1]).contains(&l.y)
+                && (CABIN_Z[0]..CABIN_Z[1]).contains(&l.z)
+        })
+    }
+
+    /// Whether `eye` is in bus `slot` or at its door (outside it or on its steps): from there E
+    /// looking at its driver's seat or wheel takes the wheel, not through its windows from the
+    /// street (D-115).
+    pub(crate) fn in_or_at_bus(&self, slot: usize, eye: Vec3) -> bool {
+        self.in_bus(slot, eye)
+            || pose(&self.world, self.vehs[slot].built.chassis).is_some_and(|(p, r)| {
+                AT_DOOR
+                    .iter()
+                    .any(|&e| (p + r * e - eye).with_y(0.0).length() < ENTER_REACH)
+            })
+    }
+
+    /// E looking at bus `slot`'s folding door (on foot, or its driver looking right): shut, it
+    /// opens; open, it shuts.
+    pub(crate) fn fold_door(&mut self, k: usize, slot: usize) {
+        let open = !self.vehs[slot].doors_open;
         self.bus_doors(slot, open);
         println!(
             "play: player {} {} a bus's folding door",
             self.players[k].id,
             if open { "opened" } else { "shut" }
         );
-        true
     }
 
-    /// E at a bus's emergency door (`at` your chest, within `REAR_REACH` of its middle, inside or
-    /// out): its latch let go, and it swings open on its spring. Whether there was one.
-    pub(crate) fn at_rear_door(&mut self, k: usize, at: Vec3) -> bool {
-        let Some(slot) = (0..self.vehs.len()).find(|&s| {
-            self.vehs[s].model == "bus"
-                && pose(&self.world, self.vehs[s].built.chassis)
-                    .is_some_and(|(p, r)| (p + r * REAR_DOOR).distance(at) < REAR_REACH)
-        }) else {
-            return false;
-        };
+    /// E looking at bus `slot`'s emergency door, inside or out: its latch let go, and it swings
+    /// open on its spring. Whether it did.
+    pub(crate) fn open_rear_door(&mut self, k: usize, slot: usize) -> bool {
         let Some(i) = self.vehs[slot]
             .built
             .panels

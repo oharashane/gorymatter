@@ -53,8 +53,6 @@ const MOVER_FORCE: f32 = 600.0;
 /// The range's middle, and how near someone must be for its moving targets to run, m.
 const MIDDLE: Vec3 = Vec3::new(195.0, 0.0, 80.0);
 const AWAKE: f32 = 180.0;
-/// How near your middle a lane's board's foot must be for E to clear it, m.
-pub(crate) const BOARD_REACH: f32 = 2.6;
 /// The hits a lane's group is measured over.
 const GROUP: usize = 5;
 
@@ -480,23 +478,6 @@ impl Game {
         let at = self.range.lanes[i].board;
         self.event("lane_clear", at, json!({"i": i}));
         self.lane_news(i);
-    }
-
-    /// E by a lane's board (its foot within reach of `at`, your middle): it is cleared.
-    pub(crate) fn at_lane_post(&mut self, k: usize, at: Vec3) -> bool {
-        let near = (0..self.range.lanes.len())
-            .map(|i| {
-                let b = self.range.lanes[i].board;
-                (i, b.with_y(0.0).distance(at.with_y(0.0)))
-            })
-            .filter(|&(_, d)| d < BOARD_REACH)
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        let Some((i, _)) = near else {
-            return false;
-        };
-        let id = self.players[k].id;
-        self.clear_lane(i, Some(id));
-        true
     }
 
     /// A shot about to be fired by player `k` from `eye`: counted for their lane, if they stand

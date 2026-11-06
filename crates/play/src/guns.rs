@@ -948,11 +948,13 @@ impl Game {
         Ok(())
     }
 
-    /// F by guns lying about (within reach of `at`, your middle): the nearest you can take.
-    /// One of a kind you do not carry comes into your hand (the one there is slung); one of a
-    /// kind you carry gives you its rounds and is gone, but a pistol (its rounds are without
-    /// end). Whether one was taken.
-    pub(crate) fn take_gun(&mut self, k: usize, at: Vec3) -> bool {
+    /// E looking at gun `i` lying about (`usable`: one you can take, D-115). One of a kind you
+    /// do not carry comes into your hand (the one there is slung); one of a kind you carry gives
+    /// you its rounds and is gone, but a pistol (its rounds are without end).
+    pub(crate) fn take_gun(&mut self, k: usize, i: usize) {
+        if i >= self.guns.len() {
+            return;
+        }
         let carried: Vec<Kind> = {
             let p = &self.players[k];
             p.gun
@@ -961,21 +963,7 @@ impl Game {
                 .map(|g| g.kind)
                 .collect()
         };
-        let near = (0..self.guns.len())
-            .filter(|&i| {
-                let g = self.guns[i].1;
-                !carried.contains(&g.kind) || !g.kind.spec().endless
-            })
-            .filter_map(|i| {
-                let o = self.guns[i].0;
-                let p = self.objs[o].body.and_then(|b| pose(&self.world, b))?.0;
-                Some((i, p.distance(at)))
-            })
-            .filter(|(_, d)| *d < WAND_REACH + 0.6)
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        let Some((i, _)) = near else {
-            return false;
-        };
+        let at = self.hand_eye(k).unwrap_or(Vec3::ZERO) - Vec3::Y * 0.72;
         let (w, found) = self.guns.remove(i);
         self.remove_obj(w);
         let p = &mut self.players[k];
@@ -1005,7 +993,6 @@ impl Game {
         }
         let news = self.gun_news(k);
         self.event("gun", at, news);
-        true
     }
 
     /// The gravity wand's grab takes hold of player `j` (D-95's addition; the owner: "if you
@@ -1079,6 +1066,30 @@ impl Game {
         for (i, gun) in guns.into_iter().enumerate() {
             let at = feet + Vec3::new(0.0, 0.3, 0.45 * i as f32 - 0.4);
             let _ = self.place_wand_at(Some(at), gun);
+        }
+    }
+
+    /// For pictures, `PLAY_GUN_AT=x,z,yaw[,kind]` (yaw in degrees; a rifle unless named): a gun
+    /// lying on the ground there from the first step, as one dropped lies (D-115's pictures).
+    pub(crate) fn test_gun_at(&mut self) {
+        let Ok(v) = std::env::var("PLAY_GUN_AT") else {
+            return;
+        };
+        let parts: Vec<&str> = v.split(',').map(str::trim).collect();
+        let num = |i: usize| parts.get(i).and_then(|s| s.parse::<f32>().ok());
+        let (Some(x), Some(z)) = (num(0), num(1)) else {
+            eprintln!("play: PLAY_GUN_AT is x,z,yaw[,kind], not {v:?}");
+            return;
+        };
+        let yaw = num(2).unwrap_or(0.0).to_radians();
+        let kind = parts
+            .get(3)
+            .and_then(|s| Kind::named(s))
+            .unwrap_or(Kind::Rifle);
+        let at = Vec3::new(x, self.floor_at(x, z, 2.5) + 0.06, z);
+        let rot = Quat::from_rotation_y(yaw) * Quat::from_rotation_z(1.5);
+        if let Err(e) = self.lay_gun(at, rot, Gun::full(kind), true) {
+            eprintln!("play: PLAY_GUN_AT: {e}");
         }
     }
 
@@ -1683,8 +1694,30 @@ pub(crate) mod tests {
                 .count()
         };
         assert_eq!(racked(&g), 3, "three on the rack");
+        // (looking at one on the rack that E would take, the nearest, else the nearest, D-115)
+        let look_at_rack = |g: &mut Game| {
+            let eye = g.look_of(0).unwrap().0;
+            let mut on: Vec<Vec3> = g
+                .guns
+                .iter()
+                .filter_map(|(o, _)| g.objs[*o].body.and_then(|b| pose(&g.world, b)))
+                .map(|p| p.0)
+                .filter(|p| lay.rack.iter().any(|r| r.0.distance(*p) < 1.0))
+                .collect();
+            on.sort_by(|a, b| a.distance(eye).total_cmp(&b.distance(eye)));
+            for &p in &on {
+                g.look_at(0, p);
+                if matches!(g.usable(0), Some(crate::usable::Use::Gun(_))) {
+                    return;
+                }
+            }
+            if let Some(&p) = on.first() {
+                g.look_at(0, p);
+            }
+        };
         let mut took = Vec::new();
         for _ in 0..3 {
+            look_at_rack(&mut g);
             g.players[0].input.act += 1;
             g.step();
             took.push(g.players[0].gun.map(|g| g.kind));
@@ -1715,6 +1748,7 @@ pub(crate) mod tests {
         };
         let before = rifle_spare(&g);
         for _ in 0..3 {
+            look_at_rack(&mut g);
             g.players[0].input.act += 1;
             g.step();
         }
@@ -1796,7 +1830,9 @@ pub(crate) mod tests {
             "{:?}",
             c.group()
         );
-        // E at its board
+        // E looking at its board (D-115)
+        let board = g.range.lanes[booth].board;
+        g.look_at(0, board);
         g.players[0].input.act += 1;
         g.step();
         let c = &g.range.counts[booth];
