@@ -27,6 +27,7 @@ brake = 1800
 hand_brake = 2500
 anti_roll = 1500
 grip = 1.15
+shared_tyre = { peak_along = 0.09 }  # (every car sharing its grip, D-110: a pursuit radial, stiffer, gripping most slipping 9%)
 
 [engine]
 torque = 320                     # (D-30: the owner: faster, handles better, stronger than the others)

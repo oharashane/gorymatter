@@ -39,6 +39,7 @@ hand_brake = 6000                # its spring brakes, parked
 anti_roll = 5000                 # (at 30,000 the bars pumped the rig off the ground, standing)
 inertia = 15
 sliding = true                   # a locked tyre slides along its slide, not held across (a jackknife)
+shared_tyre = { peak_along = 0.12 }  # (every car sharing its grip, D-110: a truck radial, gripping most slipping 12%)
 
 # no engine: Jolt's wheeled vehicle needs one, which drives nothing here
 [engine]

@@ -29,6 +29,7 @@ drive = "front"
 brake = 1100
 hand_brake = 2000
 anti_roll = 800
+shared_tyre = { peak_along = 0.12 }  # (every car sharing its grip, D-110: an early-80s narrow radial on a tall sidewall, gripping most slipping 12%)
 
 # A small four across the front: little torque, but it revs, its best near the top.
 [engine]

@@ -8763,6 +8763,121 @@ crushes its nose all the way and stays bent; bent or not, it drives, steers and 
   one side should turn the front wheels as the other cars' do (D-27), which would pull after a half
   on hit.
 
+**Addition, 2026-11-06: shared grip tried on every car, a setting to drive both; the track car's
+wheels follow its bent frame.** The owner: "not sure about the shared grip tires still, but maybe
+try it out in some other cars and see". And of the bending frame: "i didn't mean the car should
+drive perfectly after being bent. i only meant what ever changes you make to the car, make sure an
+unfinished car still drives really well on the track", unfinished being undamaged, he said. Every
+number here is from this branch with master's 2125116 merged, but the comparisons named.
+
+- **The setting** (Vehicles: "tyres that share their grip", `shared_grip`, as a car is made):
+  0, no car's tyres share their grip; 1, the default, the files' own, which is the muscle car's
+  alone, as before; 2, every car's but the bus's and the motorbike's. A fresh car takes it: the
+  settings panel's respawn of the lot, E at a bay's spot or the garage's, the shop; the town's
+  parked cars at the next restart. Shared, a car runs on a tyre of its kind
+  (`[wheels] shared_tyre`, read only then), named by the slip at which it grips most along: the
+  sedan's and the wagon's late-80s radials 0.11, the police car's pursuit radials and the mini's
+  low-profile ones 0.09, the hatch's narrow radials 0.12, the track car's semi-slicks 0.08, the
+  dually's and the cyber truck's all-terrains 0.14 and 0.13, the tuk tuk's small bias-ply 0.15, the
+  jeeps' old bias-ply 0.16, the 18-wheeler's and its trailer's truck radials 0.12 (the muscle car's
+  bias-ply stays 0.15). The 18-wheeler's sliding tyres give way to the circle, which takes a locked
+  tyre's grip across as well. The beam jeeps' tyre has always shared its grip (a friction ellipse
+  on its own curve, `gmat::beam`); it stops only at 0.
+- **Measured** (play's `tests/grip.rs`, `grip_table`: each car alone on the fishtail pad, the
+  setting at 0 and at 2 in the same run, driven as a keyboard player drives, W, S, A and D on or
+  off, Space the hand brake, the paddle up at 90% of the dash's revs). Out of a slow turn: at 25
+  km/h D held 2 s, then W held and D let go 0.75 s later, the most body slip in 3.75 s. Braking in a
+  turn: at 50 km/h D held 1 s, then S with D to a stop, the most slip and how far it turned in 1.5
+  s (without the brake it turns further). A lane change at 80 km/h (the tuk tuk at 60), D 0.5 s and
+  A 0.5 s, W held. A held turn at 60 km/h, D 3 s, W held, and the same with the speed held
+  ("fed"). 0 to 100 km/h (the tuk tuk and the 18-wheeler to 60) and a stop from 50, straight. A
+  hand-brake turn at 40 km/h, D and Space 1 s, W up, how far it turned in 4 s. Each cell is the
+  setting at 0, then at 2; "spun" is a body slip past 45 degrees.
+
+  | | out of a slow turn | braking in a turn: slip, turned | lane change: most yaw, slip | held turn, W held / fed: slip | 0-100 km/h | stop from 50 | hand-brake turn |
+  |---|---|---|---|---|---|---|---|
+  | sedan | 11.2° / 67.0°, spun | 13.6°, 33.3° / 4.1°, 25.9° | 26.2°/s, 0.9° / spun | 1.2°, 1.3° / spun, spun | 8.42 / 8.48 s | 11.7 / 12.0 m | 53° / 106° |
+  | police car | 11.3° / 56.2°, spun | 13.7°, 36.1° / 12.2°, 25.1° | 28.8°/s, 1.3° / spun | 1.2°, 1.3° / spun, spun | 7.43 / 7.45 s | 11.7 / 11.7 m | 55° / 111° |
+  | wagon | 10.6° / 68.1°, spun | 13.1°, 33.0° / 5.4°, 27.1° | 26.1°/s, 1.0° / spun | 1.2°, 1.2° / spun, spun | 8.37 / 8.28 s | 11.7 / 11.7 m | 53° / 98° |
+  | muscle car | 9.1° / 66.1°, spun | 10.9°, 31.7° / 3.0°, 27.3° | 25.9°/s, 1.1° / spun | 1.0°, 1.0° / spun, spun | 6.35 / 6.38 s | 11.9 / 11.9 m | 49° / 77° |
+  | hatch | 12.6° / 11.9° | 14.7°, 33.8° / 21.0°, 46.6° | 33.7°/s, 1.3° / 29.5°/s, 0.8° | 1.3°, 1.3° / 1.2°, 1.2° | 13.07 / 13.32 s | 11.1 / 11.0 m | 60° / 111° |
+  | mini | 13.4° / 11.2° | 13.8°, 31.6° / 23.3°, 38.0° | 39.2°/s, 2.3° / 27.9°/s, 0.5° | 1.4°, 1.3° / 1.2°, 1.3° | 8.12 / 8.15 s | 11.3 / 11.4 m | 59° / 104° |
+  | jeep | 9.8° / 9.4° | 12.4°, 39.5° / 10.8°, 44.2° | 33.2°/s, 1.1° / 32.8°/s, 1.3° | 0.9°, 0.9° / 0.9°, 0.9° | 15.27 / 15.98 s | 11.1 / 11.1 m | 61° / 107° |
+  | jeep2 | 9.7° / 9.3° | 12.4°, 38.0° / 9.0°, 41.4° | 33.6°/s, 1.2° / 31.6°/s, 1.3° | 0.9°, 0.9° / 2.3°, 0.9° | 10.60 / 10.87 s | 11.2 / 11.5 m | 61° / 104° |
+  | dually | 14.1° / 14.1° | 16.6°, 42.2° / 5.0°, 40.1° | 26.8°/s, 1.4° / 26.5°/s, 1.4° | 2.9°, 3.2° / 2.8°, 3.0° | 22.87 / 23.38 s | 11.9 / 12.0 m | 40° / 58° |
+  | cyber truck | 11.2° / 28.8° | 13.2°, 35.9° / 7.8°, 22.7° | 30.9°/s, 1.5° / 43.6°/s, 6.4°, a swing | spun, 2.0° / spun, 2.0° | 3.35 / 3.37 s | 10.9 / 10.9 m | 40° / 63° |
+  | v4 jeep (its circle off / on) | 5.5° / 5.4° | 7.8°, 43.7° / 6.4°, 33.5° | 39.8°/s, 4.8° / 39.6°/s, 4.7° | 2.3°, 2.5° / 2.2°, 2.6° | 9.80 / 9.80 s | 11.2 / 11.2 m | 62° / 62° |
+  | tuk tuk | 3.7° / 9.4° | 11.5°, 26.5° / 6.8°, 26.1° | 52.2°/s, 6.2° / 53.9°/s, 6.8° | 6.2°, 6.2° / 6.8°, 6.5° | to 60: 9.98 / 10.62 s | 12.5 / 12.6 m | 38° / 60°, on its side |
+  | track car | 8.9° / 71.4°, spun | 11.1°, 25.9° / 1.4°, 10.1° | spun / spun | spun, 0.9° / spun, 0.8° | 3.23 s / never: it spun on the straight (81.0°) | 8.4 / 8.3 m | 64° / 100° |
+  | 18-wheeler and trailer | 17.0° / 17.0° | 17.9°, 49.2° / 16.4°, 44.5° | 22.1°/s, 2.4° / 22.4°/s, 2.4° | 4.0°, 4.3° / 4.0°, 4.3° | to 60: 20.78 / 22.08 s | 25.2 / 25.3 m | 101° / 103°, folded 100.2° / 74.4° |
+
+  What it does. The rear-drive sedans (the sedan, the police car, the wagon) and the track car
+  spin: W held out of a slow turn, through a lane change at 80 and round a held turn, and round a
+  held turn at 60 even with the speed held, the muscle car as at its default (the game's engines,
+  D-19, spin their rear tyres in second and third, and spinning they hold little sideways); the
+  track car at full throttle in a straight line. The front-drive hatch and mini run wide under
+  power instead (their most yaw in the lane change 29.5 and 27.9°/s against 33.7 and 39.2), and
+  braked in a turn their tails step out further (21.0 and 23.3° against 14.7 and 13.8) without
+  spinning. Shared, the hand brake turns every car further but the v4 jeep and the 18-wheeler,
+  its locked rear tyres letting go (the sedan 106° against 53°), and the tuk tuk's tipped it onto
+  its side. The jeeps and the dually
+  change little else; the dually braked in a turn slips 5.0° against 16.6. The cyber truck slides
+  out of a slow turn (28.8° against 11.2) and swings once after the lane change. The 18-wheeler is
+  as it was but for its hand brake, which still folds it, 74.4° against 100.2. The v4 jeep's circle
+  hardly matters; braked in a turn it turns less with it (33.5° against 43.7). Straight, 0 to 100
+  km/h is at most 0.71 s slower shared (the jeep; the 18-wheeler to 60, 1.30 s) and the stop from
+  50 within 0.3 m, but for the track car.
+- **Not a clear win**, so the default stays the muscle car's alone. To a keyboard driver it makes
+  the rear-drive sedans and the track car spin in ordinary driving (W held through a turn), and the
+  tuk tuk tip in a hand-brake turn; it makes the hatch, the mini, the jeeps and the dually more like
+  their kinds (power runs a front-drive car wide; a locked rear tyre lets go) without making them
+  harder to keep on the road. A file that should keep it under the default needs `shared_grip =
+  true`, as the muscle car's has.
+- **Bump stops.** Many cars stand on their bump stops running straight (Jolt springs each wheel for
+  the chassis's own mass, the bus's finding): of the wheels running straight at 60, then the most
+  at once in the held turn, the sedan 3 then 4 of 4, the wagon, the hatch, the muscle car, the track
+  car and jeep2 4 of 4 throughout, the police car and the mini 2 (the mini 4 in the turn), the jeep
+  1 then 2, the tuk tuk none then 1, the 18-wheeler none then 2 of 10, the dually and the cyber truck
+  none. The sedan leaned 0.03° in the held turn, the dually 0.30°, the tuk tuk 44.7°. The same with
+  the setting at 0 and at 2, so they do not explain the difference; whether the cars' springs should
+  be set for their weight as the bus's were is the owner's.
+- **Seen on the way**: the track car, fresh (which this change leaves as it was), spins with W
+  held through a full-lock turn at 60 km/h (73.9°) and through the 0.5 s lane change at 80
+  (77.2°); with the speed held it turns at 42.8°/s and slips 0.9°. The cyber truck spins with W
+  held round the turn at 60 either way (67.5° at 0).
+- **The track car's wheels follow its frame.** Its front and back ends now turn their axle's wheels
+  by 0.35 of their bend side to side, as the sedan's do (D-27, play's `damage`); its engine is left
+  as it was (`damage` would have had it lose power as a sedan's crushed engine does). Its wheels
+  keep to the bend either way and to a thirtieth of a degree: the sedan's follow theirs only past a
+  sixth of a degree of change and by its size alone, and a frame that swung in a hit and came back
+  left the track car's wheels turned where the swing last put them (in a run before this, before
+  the merge, 0.04°, which drifted it 2.50 m aside in 6 s at 80 km/h).
+- **Fresh, as it was** (`trackbend_driving` and `fastcars`, this branch against master's own build
+  and against the tree before the trackbend merge, b216066, each the same to the digit): 0 to 60
+  mph and 100 km/h in 3.10 and 3.23 s, 258.7 km/h, stopped from 50 km/h in 8.4 m, 1.359 g at 84.6
+  km/h on the skid pad; straight at 80 km/h aside 0.454 m and turned 0.36° in 6 s, the lane change's
+  most yaw 35.8°/s with no swings, the held turn's 45.9°/s, stopped from 50 in 7.04 m, at full lock
+  from 40 to 120 km/h rolled 0.1° at most. Its wheels never moved (0.00°).
+- **Bent** (on the pad, as the trackbend tests hit it): after a 30 km/h hit half on its front end
+  was left 15.4° up and 0.32° aside, its front wheels turned 0.13° left, and at 80 km/h with the
+  wheel centred it went 7.95 m aside and turned 7.25° in 6 s (master's frame, after the same hit,
+  0.50 m and 0.42°); its lane change's most yaw 36.2°/s with no swings, its held turn's 41.3°/s
+  (master's 46.5), stopped from 50 in 7.11 m (7.11). After 30 km/h square on, 11.3° up and none
+  aside: no pull (0.08 m, -0.16°). Square on and half on at 50 km/h, the pad's hit left its front
+  end straight (0.1°), as D-110's addition found a hit chaotic in what meets the wall first.
+- **Tests**: `the_shared_grip_setting_reaches_the_cars_it_names` (at 0, 1 and 2, each car made
+  again: whose tyres share, the tyre each shares on, the beam jeeps'); `the_bent_track_car_steers_
+  as_its_frame_is_bent` in place of `the_bent_track_car_drives_as_it_did` (fresh, its wheels never
+  turned and its measures within a hair of before's; bent, its front wheels turned by 0.35 of its
+  bend aside and pulling that way more than master's frame after the same hit; neither the lane
+  change nor the held turn spins it). Measures, ignored: `grip_table`, `grip_paths`. Play's 388
+  passed, 159 ignored, none failed (2,324 s); gmat's 39 passed; the wiki's 7 passed, its check 0
+  problems.
+- **For the owner to drive**: the setting at 2 (respawn the lot from the settings panel), then the
+  hatch or the mini against the sedan, and the muscle car as it is; whether any car but the muscle
+  car should keep it (a line in its file); and whether the cars standing on their bump stops should
+  have their springs set as the bus's were.
+
 ## D-111 — A school bus: riders stand and walk in it while it drives, carried by its floor as far as their footing reaches; easy to smash (2026-11-05)
 
 The owner: "school bus (slow, other players can get in and ride in the back, like actually walk
