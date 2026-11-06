@@ -236,8 +236,18 @@ impl Game {
         if model != "semi" && model != "trailer" {
             return false;
         }
-        let tractor = self.vehs.iter().position(|v| v.model == "semi");
-        let trailer = self.vehs.iter().position(|v| v.model == "trailer");
+        // (the one at home, D-113: with a fresh one made there, another may stand in the world)
+        let home = self
+            .comebacks
+            .iter()
+            .find(|c| c.kind == crate::comeback::Kind::Rig && c.home.len() == 2)
+            .map(|c| (c.home[0], c.home[1]));
+        let tractor = home
+            .map(|h| h.0)
+            .or_else(|| self.vehs.iter().position(|v| v.model == "semi"));
+        let trailer = home
+            .map(|h| h.1)
+            .or_else(|| self.vehs.iter().position(|v| v.model == "trailer"));
         let (Some(t), Some(r)) = (tractor, trailer) else {
             return false;
         };

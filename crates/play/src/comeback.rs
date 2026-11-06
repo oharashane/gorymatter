@@ -1,0 +1,405 @@
+//! The track car, the 18-wheeler and the school bus come home (D-113; the owner: "the garage
+//! needs to be able to create the tuktuk, challenger, honda, station wagon, but not the track car
+//! or the 18 wheeler, but those should perhaps respawn in their place after a minute if they are
+//! taken", and "garage should build the mini, but not the bus, the bus shoudl respawn like the
+//! 18wheeler and track car").
+//!
+//! Each has a home: the track car's the floor of its lock-up garage (D-110), the rig's its place
+//! in the freight yard (D-112), the bus's its bay in the car lot (D-111). The one at home driven
+//! or pushed more than `AWAY` m from it (along the ground), or wrecked, for `AFTER` s, a fresh one
+//! is made there, parked: off, in first, its hand brake on, the rig's trailer hitched, the bus's
+//! doors shut. Not into anything: while anything that moves (a car, a zombie, a crate, a player)
+//! stands where it would go, it waits.
+//!
+//! **At most `MOST` of each** (the owner's rule, asked what happens when the second one is taken):
+//! when a fresh one is due and there are already two in the world, the oldest with nobody in it
+//! or on it (driving, riding, standing on its floor as in the bus) is taken away as the fresh one
+//! comes (its slots used again), but only with no player within `NEAR` m of it, so it never
+//! vanishes before anyone's eyes; until it can be, none comes (looked at again every half second).
+//! Both in use, nothing goes and nothing comes until one is left empty. A wreck of theirs is taken
+//! away by the same rule when its fresh one is due, so a wreck at home does not hold the place for
+//! good.
+//!
+//! **Erased** (D-95): the one at home comes back home as every erased vehicle does
+//! (`cars_back`, the rig whole by `rig_back`), and no fresh one is made meanwhile; a taken one
+//! erased does not come back, as a fresh one already stands at home.
+//!
+//! Nothing here makes a body at the start: the town is made as it was.
+
+use super::*;
+
+/// Further than this from home along the ground (m), the one at home is taken.
+pub(crate) const AWAY: f32 = 5.0;
+/// Taken this long (s), a fresh one is made at home.
+pub(crate) const AFTER: f32 = 60.0;
+/// The most of each in the world.
+pub(crate) const MOST: usize = 2;
+/// One is taken away only with no player within this far of it (m).
+pub(crate) const NEAR: f32 = 30.0;
+/// Looked at every so many ticks.
+const EVERY: u64 = 30;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Kind {
+    /// The track car (one vehicle).
+    Track,
+    /// The 18-wheeler: the tractor and its trailer.
+    Rig,
+    /// The school bus (one vehicle, its home a bay of the car lot).
+    Bus,
+}
+
+/// One home and what belongs to it.
+pub(crate) struct Comeback {
+    pub(crate) kind: Kind,
+    /// Its ground point and heading (degrees), as the vehicle (the tractor) was made there.
+    pub(crate) at: Vec3,
+    pub(crate) heading: f32,
+    /// The slots of the one at home ([car], or [tractor, trailer]).
+    pub(crate) home: Vec<usize>,
+    /// The ones taken and still in the world, oldest first.
+    pub(crate) taken: Vec<Vec<usize>>,
+    /// The tick the one at home was first seen taken.
+    pub(crate) away_since: Option<u64>,
+    /// Fresh ones made, and the ticks a due one waited for its place to clear (for the tests).
+    pub(crate) made: u32,
+    pub(crate) waited: u64,
+    /// Half its footprint across and along (m), as made: what must be clear.
+    foot: Vec<(Vec3, Vec3)>,
+    /// What a single one is made from (the track car's and the bus's: model, place, heading).
+    bay: Option<city::Bay>,
+}
+
+impl Game {
+    /// What stands at home is watched from now: the track car in `slots` ([car]) or the rig
+    /// ([tractor, trailer]), its home `at` (the ground point it was made at) facing `heading`.
+    pub(crate) fn watch_home(&mut self, kind: Kind, slots: Vec<usize>, at: Vec3, heading: f32) {
+        let model = self.vehs[slots[0]].model;
+        let bay = (kind != Kind::Rig).then(|| city::Bay {
+            model,
+            name: model,
+            at: [at.x, at.y, at.z],
+            heading,
+            spot: [at.x, at.y, at.z],
+        });
+        // what must be clear: each vehicle's outline at its place, half sizes and middle in
+        // the home's frame, a little over
+        let q = Quat::from_rotation_y(heading.to_radians());
+        let mut foot = Vec::new();
+        for &s in &slots {
+            let Some((p, _)) = pose(&self.world, self.vehs[s].built.chassis) else {
+                continue;
+            };
+            let f = &self.vehs[s].file;
+            let (mut hx, mut hz) = (f.chassis.size[0] / 2.0, f.chassis.size[2] / 2.0);
+            for p in &f.panels {
+                hx = hx.max(p.at[0].abs() + p.size[0] / 2.0);
+                hz = hz.max(p.at[2].abs() + p.size[2] / 2.0);
+            }
+            let mid = q.inverse() * (p - at).with_y(0.0);
+            foot.push((
+                Vec3::new(mid.x, 0.0, mid.z),
+                Vec3::new(hx + 0.3, 0.7, hz + 0.3),
+            ));
+        }
+        // (an erased one comes back here, D-95)
+        for &s in &slots {
+            if self.homes.len() <= s {
+                self.homes.resize(s + 1, None);
+            }
+            self.homes[s] = Some((at, heading));
+        }
+        self.comebacks.retain(|c| c.kind != kind);
+        self.comebacks.push(Comeback {
+            kind,
+            at,
+            heading,
+            home: slots,
+            taken: Vec::new(),
+            away_since: None,
+            made: 0,
+            waited: 0,
+            foot,
+            bay,
+        });
+    }
+
+    /// Whether vehicle `s` stands in the world (its chassis is there).
+    fn standing(&self, s: usize) -> bool {
+        self.vehs
+            .get(s)
+            .is_some_and(|v| pose(&self.world, v.built.chassis).is_some())
+    }
+
+    /// Whether anyone is in vehicle `s` or on it: driving, riding, or standing on it (the bus's
+    /// riders on its floor, D-111).
+    fn occupied(&self, s: usize) -> bool {
+        self.players.iter().any(|p| {
+            p.mode == Mode::Drive { veh: s } || (p.mode == Mode::Walk && p.aboard == Some(s))
+        }) || self.riders.iter().any(|r| r.car == seats::Car::Jolt(s))
+    }
+
+    /// Where player `k` is: on foot, or the vehicle they are in (none dead).
+    fn player_at(&self, k: usize) -> Option<Vec3> {
+        let p = &self.players[k];
+        match p.mode {
+            Mode::Walk => p
+                .character
+                .and_then(|c| self.world.character(c).ok())
+                .map(|c| Vec3::from(c.position())),
+            Mode::Drive { veh } => {
+                pose(&self.world, self.vehs.get(veh)?.built.chassis).map(|p| p.0)
+            }
+            Mode::Beam { car } => Some(self.beams.get(car)?.body.frame().0),
+            Mode::Ride { car } => self.car_pose(car).map(|p| p.0),
+            Mode::Thrown { body, .. } => pose(&self.world, body).map(|p| p.0),
+            Mode::Dead { .. } => None,
+        }
+    }
+
+    /// Whether anyone is in or on vehicles `group`.
+    fn in_use(&self, group: &[usize]) -> bool {
+        group.iter().any(|&s| self.occupied(s))
+    }
+
+    /// Whether a player is within `NEAR` m of one of vehicles `group`.
+    fn watched(&self, group: &[usize]) -> bool {
+        let at: Vec<Vec3> = group
+            .iter()
+            .filter(|&&s| self.standing(s))
+            .map(|&s| self.body_at(self.vehs[s].built.chassis))
+            .collect();
+        (0..self.players.len()).any(|k| {
+            self.player_at(k)
+                .is_some_and(|p| at.iter().any(|a| a.distance(p) < NEAR))
+        })
+    }
+
+    /// Whether home `i`'s place is clear of everything that moves (and of players on foot).
+    pub(crate) fn home_clear(&self, i: usize) -> bool {
+        let c = &self.comebacks[i];
+        let q = Quat::from_rotation_y(c.heading.to_radians());
+        let floor = self.floor_at(c.at.x, c.at.z, c.at.y + 2.0);
+        for &(mid, half) in &c.foot {
+            let centre = c.at.with_y(floor) + q * mid + Vec3::Y * (half.y + 0.15);
+            let Ok(shape) = Shape::new_box(half.into()) else {
+                return false;
+            };
+            let probe = oxijolt::CollideShape::new(&shape, v3(centre), q.into());
+            let hits = self
+                .world
+                .collide_shape(&probe, &QueryFilter::new())
+                .unwrap_or_default();
+            if hits.iter().any(|h| {
+                self.world
+                    .body(h.body)
+                    .is_ok_and(|b| b.motion_type() != MotionType::Static)
+            }) {
+                return false;
+            }
+            // (players on foot are not bodies)
+            for p in &self.players {
+                let Some(feet) = p
+                    .character
+                    .and_then(|ch| self.world.character(ch).ok())
+                    .map(|ch| Vec3::from(ch.position()))
+                else {
+                    continue;
+                };
+                let l = q.inverse() * (feet - centre);
+                if l.x.abs() < half.x + 0.4 && l.z.abs() < half.z + 0.4 && l.y.abs() < 2.0 {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// Each tick: the homes looked at (every `EVERY` ticks).
+    pub(crate) fn comebacks(&mut self) {
+        if self.tick % EVERY != 0 || self.comebacks.is_empty() {
+            return;
+        }
+        for i in 0..self.comebacks.len() {
+            self.comeback(i);
+        }
+    }
+
+    fn comeback(&mut self, i: usize) {
+        let tick = self.tick;
+        // a taken one erased does not come back (a fresh one stands at home): its partner goes
+        // with it; one gone from the world is let go
+        let taken = std::mem::take(&mut self.comebacks[i].taken);
+        let mut keep = Vec::new();
+        for group in taken {
+            let erased = group.iter().any(|s| self.gone.iter().any(|g| g.slot == *s));
+            if erased {
+                self.gone.retain(|g| !group.contains(&g.slot));
+                for &s in &group {
+                    if self.standing(s) {
+                        self.despawn_vehicle(s);
+                    }
+                }
+                continue;
+            }
+            if group.iter().any(|&s| self.standing(s)) {
+                keep.push(group);
+            }
+        }
+        self.comebacks[i].taken = keep;
+        let c = &self.comebacks[i];
+        let home = c.home.clone();
+        // the one at home erased: it comes back as every erased one does (`cars_back`)
+        if home.iter().any(|s| self.gone.iter().any(|g| g.slot == *s)) {
+            self.comebacks[i].away_since = None;
+            return;
+        }
+        let (at, lead) = (c.at, home[0]);
+        let away = !self.standing(lead)
+            || self.vehs[lead].burning
+            || (self.body_at(self.vehs[lead].built.chassis) - at)
+                .with_y(0.0)
+                .length()
+                > AWAY;
+        if !away {
+            self.comebacks[i].away_since = None;
+            return;
+        }
+        let since = *self.comebacks[i].away_since.get_or_insert(tick);
+        if tick < since + (AFTER / DT).round() as u64 {
+            return;
+        }
+        // due: wrecks of its own that may be taken away go first (one at home would hold its
+        // place for good)
+        let mut groups: Vec<Vec<usize>> = self.comebacks[i].taken.clone();
+        groups.push(home.clone());
+        for group in &groups {
+            let wreck = group
+                .iter()
+                .any(|&s| self.standing(s) && self.vehs[s].burning);
+            if wreck && !self.in_use(group) && !self.watched(group) {
+                for &s in group {
+                    if self.standing(s) {
+                        self.despawn_vehicle(s);
+                    }
+                }
+            }
+        }
+        let still: Vec<Vec<usize>> = self.comebacks[i]
+            .taken
+            .iter()
+            .filter(|g| g.iter().any(|&s| self.standing(s)))
+            .cloned()
+            .collect();
+        self.comebacks[i].taken = still;
+        // the one that was at home is taken now, if it still stands
+        let home_stands = home.iter().any(|&s| self.standing(s));
+        // the place clear, or it waits
+        if !self.home_clear(i) {
+            self.comebacks[i].waited += EVERY;
+            return;
+        }
+        // at most `MOST`: the oldest nobody is in or on (the taken ones, oldest first, then the one
+        // that was at home) goes as the fresh one comes, if no player is near it; else none comes
+        // yet
+        let mut reuse: Option<Vec<usize>> = (!home_stands).then(|| home.clone());
+        let others = self.comebacks[i].taken.len() + home_stands as usize;
+        let mut home_went = false;
+        if others + 1 > MOST {
+            let mut candidates = self.comebacks[i].taken.clone();
+            if home_stands {
+                candidates.push(home.clone());
+            }
+            let Some(k) = candidates.iter().position(|g| !self.in_use(g)) else {
+                return;
+            };
+            if self.watched(&candidates[k]) {
+                return;
+            }
+            let group = candidates[k].clone();
+            if k < self.comebacks[i].taken.len() {
+                self.comebacks[i].taken.remove(k);
+            } else {
+                home_went = true;
+            }
+            for &s in &group {
+                if self.standing(s) {
+                    self.despawn_vehicle(s);
+                }
+            }
+            reuse = Some(group);
+        }
+        if home_stands && !home_went {
+            self.comebacks[i].taken.push(home.clone());
+        }
+        let kind = self.comebacks[i].kind;
+        let heading = self.comebacks[i].heading;
+        let floor = self.floor_at(at.x, at.z, at.y + 2.0);
+        let made = match kind {
+            Kind::Track | Kind::Bus => {
+                let bay = self.comebacks[i].bay.clone().expect("a single one's bay");
+                let slot = reuse.map_or(self.vehs.len(), |g| g[0]);
+                match self.lot_vehicle(&bay, slot) {
+                    Ok(s) => {
+                        if kind == Kind::Track {
+                            if let Some(g) = self.garage.as_mut() {
+                                g.car = Some(s);
+                            }
+                        } else {
+                            // (its doors shut; and its bay's spot, E there, D-41, takes it as the
+                            // bay's)
+                            self.bus_doors(s, false);
+                            let bays = self.city.lot.as_ref().map(|l| l.bays.clone());
+                            for (k, b) in bays.unwrap_or_default().iter().enumerate() {
+                                if b.model == "bus" && k < self.lot.len() {
+                                    self.lot[k] = Some(crate::lot::LotCar::Veh(s));
+                                }
+                            }
+                        }
+                        Some(vec![s])
+                    }
+                    Err(e) => {
+                        eprintln!("play: a fresh {}: {e}", bay.model);
+                        None
+                    }
+                }
+            }
+            Kind::Rig => match reuse {
+                Some(g) if g.len() == 2 => {
+                    let (t, r) = self.respawn_rig_at(g[0], g[1], at.with_y(floor), heading);
+                    Some(vec![t, r])
+                }
+                _ => match self.spawn_rig(at.with_y(floor), heading) {
+                    Ok((t, r)) => Some(vec![t, r]),
+                    Err(e) => {
+                        eprintln!("play: a fresh 18-wheeler: {e}");
+                        None
+                    }
+                },
+            },
+        };
+        let Some(slots) = made else {
+            return;
+        };
+        for &s in &slots {
+            if self.homes.len() <= s {
+                self.homes.resize(s + 1, None);
+            }
+            self.homes[s] = Some((at, heading));
+        }
+        let c = &mut self.comebacks[i];
+        c.home = slots.clone();
+        c.away_since = None;
+        c.made += 1;
+        let name = match kind {
+            Kind::Track => "trackcar",
+            Kind::Rig => "semi",
+            Kind::Bus => "bus",
+        };
+        println!(
+            "play: a fresh {name} at home (slots {slots:?}), {} taken in the world",
+            c.taken.len()
+        );
+        self.event("car_back", at, json!({"model": name, "slot": slots[0]}));
+    }
+}

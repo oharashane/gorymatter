@@ -7032,9 +7032,8 @@ function eTarget(me, ps) {
   const flat = (p) => Math.hypot(p[0] - eAt.x, p[2] - eAt.z);
   if (shopAt && flat(shopAt.kiosk) <= E_KIOSK) return { kind: 'screen' };
   if (lotAt) { const b = lotAt.bays.find((q) => flat(q.spot) < E_SPOT); if (b) return { kind: 'spot', at: b.spot }; }
-  // (the track car's garage, D-110: its spot, then its door)
+  // (the track car's garage, D-110: its door; no spot since D-113, a fresh one comes home by itself)
   if (garageAt) {
-    if (flat(garageAt.spot) < E_SPOT) return { kind: 'spot', at: garageAt.spot };
     if (eTmp.set(garageAt.door[0], garageAt.door[1], garageAt.door[2]).distanceTo(eAt) < E_GARAGE) return { kind: 'door', at: garageAt.door };
   }
   if (rangeView) { let best = null; for (const l of rangeView.lanes) { const d = flat(l[3]); if (d < E_BOARD && (!best || d < best.d)) best = { d, l }; } if (best) return { kind: 'board', at: best.l[3], size: best.l[4] }; }

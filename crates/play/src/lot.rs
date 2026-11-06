@@ -55,6 +55,17 @@ impl Game {
             if MADE_LAST.contains(&b.model) && self.lot.get(i).is_some_and(|c| c.is_none()) {
                 let slot = self.lot_vehicle(b, self.vehs.len())?;
                 self.lot[i] = Some(LotCar::Veh(slot));
+                // (the bus's home, D-113: a fresh one a minute after it is taken)
+                if b.model == "bus" {
+                    let at = Vec3::from(b.at);
+                    let floor = self.floor_at(at.x, at.z, at.y + 1.5);
+                    self.watch_home(
+                        crate::comeback::Kind::Bus,
+                        vec![slot],
+                        at.with_y(floor),
+                        b.heading,
+                    );
+                }
             }
         }
         Ok(())

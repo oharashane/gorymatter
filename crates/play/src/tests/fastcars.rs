@@ -340,8 +340,8 @@ fn set_down(g: &mut Game, k: usize, at: Vec3) {
 /// "hiding in a garage somewhere in town": the town's garage stands where the ground is open,
 /// its door shut and the track car in it, parked (off, in first, its hand brake on). E at its
 /// doorway swings the door up and open; the car is driven out through it; E at the doorway shuts
-/// it again; E at the garage's spot brings a fresh track car back into the garage, the one
-/// driven out gone. And it is the same garage every time the town is made.
+/// it again; E where the garage's spot was brings no fresh one (D-113). And it is the same garage
+/// every time the town is made.
 #[test]
 fn the_track_car_hides_in_a_garage() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
@@ -420,7 +420,8 @@ fn the_track_car_hides_in_a_garage() {
     let shut = g.garage_door_angle().expect("a door");
     println!("GARAGE: E again, the door at {shut:.1}°");
     assert!(shut < 5.0, "the door at {shut:.1}°");
-    // E at its spot (inside: open it again first) brings a fresh one into the garage
+    // E where its spot was (inside: open it again first) brings no fresh one since D-113 (the
+    // owner: "not the track car"): one comes home a minute after it is taken (`comeback`)
     g.players[0].input.act += 1;
     for _ in 0..180 {
         g.step();
@@ -431,11 +432,15 @@ fn the_track_car_hides_in_a_garage() {
         g.step();
     }
     let s = g.garage.as_ref().and_then(|x| x.car).expect("a car in it");
-    let fresh = (car_at(&g, s) - Vec3::from(bay.at)).with_y(0.0).length();
+    let still = (car_at(&g, s) - Vec3::from(bay.at)).with_y(0.0).length();
     println!(
-        "GARAGE: E at its spot: a track car in slot {s} (was {slot}), {fresh:.2} m from its place"
+        "GARAGE: E where its spot was: the track car still slot {s} (was {slot}), {still:.2} m from its place, {} track cars",
+        g.vehs
+            .iter()
+            .filter(|v| v.model == "trackcar" && pose(&g.world, v.built.chassis).is_some())
+            .count()
     );
-    assert!(s == slot && fresh < 0.5 && g.vehs[s].model == "trackcar");
+    assert!(s == slot && still > 5.0, "a fresh one on E");
 }
 
 /// A launch at full throttle with the wheel at `s` for half a second, then caught as a driver

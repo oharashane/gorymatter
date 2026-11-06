@@ -15,6 +15,7 @@ mod breakables;
 mod bus;
 mod city;
 mod colours;
+mod comeback;
 mod cyber;
 mod dark;
 mod electric;
@@ -1203,6 +1204,9 @@ struct Game {
     alleys_made: bool,
     /// The garage the track car hides in (D-110), made at the first step after the alleys.
     garage: Option<fastcars::Garage>,
+    /// The track car's and the 18-wheeler's homes, a fresh one made there a minute after the one
+    /// at home is taken (D-113).
+    comebacks: Vec<comeback::Comeback>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1807,6 +1811,7 @@ impl Game {
             hitches: Vec::new(),
             alleys_made: false,
             garage: None,
+            comebacks: Vec::new(),
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
         // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
@@ -2312,7 +2317,9 @@ impl Game {
         {
             let (at, heading) = semi::YARD_SPOT;
             let floor = game.floor_at(at.x, at.z, at.y + 3.0);
-            game.spawn_rig(at.with_y(floor), heading)?;
+            let (t, r) = game.spawn_rig(at.with_y(floor), heading)?;
+            // (its home, D-113: a fresh one a minute after it is taken)
+            game.watch_home(comeback::Kind::Rig, vec![t, r], at.with_y(floor), heading);
         }
         // where each vehicle first stood, for one erased to come back to (D-95)
         game.homes = (0..game.vehs.len())
@@ -5013,6 +5020,8 @@ impl Game {
             }
         }
         self.tend_garage();
+        // (the track car and the 18-wheeler home again a minute after they are taken, D-113)
+        self.comebacks();
         self.tick += 1;
         self.settings_tick();
         for k in 0..self.players.len() {
@@ -8975,6 +8984,7 @@ mod tests {
     mod beamfix;
     mod breakables;
     mod bus;
+    mod comeback;
     mod driving;
     mod dually;
     mod engines;
