@@ -616,6 +616,8 @@ mod tests {
         for _ in 0..10 {
             g.step();
         }
+        // (looking at its spot, D-115)
+        g.look_at(0, Vec3::from(b.spot));
         g.players[0].input.act += 1;
         g.step();
         for _ in 0..60 {

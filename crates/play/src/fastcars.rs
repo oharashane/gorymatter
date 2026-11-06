@@ -12,8 +12,8 @@
 //!   step too, out of the game's own static bodies drawn as a thing (not the town's parts: the
 //!   town and its random numbers are as they were), where the ground is open and level beside a
 //!   street, its door facing the street, farthest from where players start. Its door is a steel
-//!   panel hung by its top edge, swung out and up by a torque-limited motor: E within
-//!   `DOOR_REACH` of the doorway opens or shuts it, and a car inside pushes it open as well (the
+//!   panel hung by its top edge, swung out and up by a torque-limited motor: E looking at it
+//!   (D-115) opens or shuts it, and a car inside pushes it open as well (the
 //!   motor gives at `DOOR_TORQUE`). Rammed hard enough it tears off its hinge (`DOOR_TEARS`). Taken,
 //!   a fresh track car is made in it a minute later (D-113, `comeback`; the square painted in its
 //!   back corner where E brought one, D-110, is gone: the owner, "not the track car").
@@ -63,8 +63,6 @@ const DOOR_SPEED: f32 = 1.2;
 /// or N·m at its stop): a car run into the shut door from outside.
 pub(crate) const DOOR_TEARS: f32 = 60_000.0;
 const TEAR_TICKS: usize = 6;
-/// E within this of the doorway's middle, a metre up (m, from your middle), opens or shuts it.
-pub(crate) const DOOR_REACH: f32 = 1.8;
 /// Ground before the door, between it and the block's edge (m).
 const APRON: f32 = 1.5;
 /// The town's sidewalks (`city::generate_with`'s `SW`): the block's edge to the kerb's foot.
@@ -445,16 +443,15 @@ impl Game {
         Ok(())
     }
 
-    /// E at the garage's doorway: the door opened or shut. Whether `at` (the player's middle)
-    /// was at it. (No fresh track car on E since D-113: one comes home a minute after it is
-    /// taken.)
-    pub(crate) fn at_garage(&mut self, k: usize, at: Vec3) -> bool {
+    /// E looking at the garage door (`usable`, D-115): it opens or shuts. (No fresh track car on
+    /// E since D-113: one comes home a minute after it is taken.)
+    pub(crate) fn garage_door(&mut self, k: usize) {
         let Some(g) = self.garage.as_ref() else {
-            return false;
+            return;
         };
         let id = self.players[k].id;
-        if g.hinge.is_none() || g.handle().distance(at) >= DOOR_REACH {
-            return false;
+        if g.hinge.is_none() {
+            return;
         }
         let open = !g.open;
         self.set_garage_door(open);
@@ -462,7 +459,6 @@ impl Game {
             "play: player {id} {} the garage door",
             if open { "opened" } else { "shut" }
         );
-        true
     }
 
     /// The garage door's motor swings it open (out and up) or shut.

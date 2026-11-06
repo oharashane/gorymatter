@@ -475,6 +475,23 @@ pub struct Wheels {
     /// addition). A tyre that shares its grip reads it too.
     #[serde(default)]
     pub peak_along: Option<f32>,
+    /// The tyre it shares its grip on when the game has every car's tyres share theirs (D-110's
+    /// 2026-11-06 addition, play's `shared_grip` setting; `VehicleFile::share_grip`): a tyre of its
+    /// kind's slip at its most grip along, in place of `peak_along`. Read only then: none, the
+    /// default, shares on the file's own tyre.
+    #[serde(default)]
+    pub shared_tyre: Option<SharedTyre>,
+}
+
+/// A tyre of a car's kind, for when its grip is shared (`Wheels::shared_tyre`).
+#[derive(Debug, Deserialize, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct SharedTyre {
+    /// The slip ratio along at which it grips most (Jolt's road tyre 0.06; a bias-ply's 0.15).
+    pub peak_along: f32,
+    /// Its grip along as a share of Jolt's curve, if not the file's `grip_along`.
+    #[serde(default)]
+    pub grip_along: Option<f32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -766,6 +783,25 @@ impl VehicleFile {
         rear
     }
 
+    /// Its tyres made to share their grip between along and across (D-110's 2026-11-06
+    /// addition): `shared_grip` on, on its `shared_tyre` if it names one; the sliding tyre, the
+    /// other tyre callback, given up (the friction circle takes a locked tyre's grip across as
+    /// well). A bike's stay as they are.
+    pub fn share_grip(&mut self) {
+        if self.kind == "bike" {
+            return;
+        }
+        let w = &mut self.wheels;
+        w.shared_grip = true;
+        w.sliding = false;
+        if let Some(t) = w.shared_tyre {
+            w.peak_along = Some(t.peak_along);
+            if let Some(g) = t.grip_along {
+                w.grip_along = g;
+            }
+        }
+    }
+
     /// Whether it is a three-wheeler, one wheel at the front (D-109).
     pub fn single_front(&self) -> bool {
         self.kind == "car" && self.wheels.front_wheels == 1
@@ -856,6 +892,12 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     positive("wheels.grip_along", w.grip_along, &mut errors);
     if let Some(p) = w.peak_along {
         positive("wheels.peak_along", p, &mut errors);
+    }
+    if let Some(t) = w.shared_tyre {
+        positive("wheels.shared_tyre.peak_along", t.peak_along, &mut errors);
+        if let Some(g) = t.grip_along {
+            positive("wheels.shared_tyre.grip_along", g, &mut errors);
+        }
     }
     match v.kind.as_str() {
         "car" => {

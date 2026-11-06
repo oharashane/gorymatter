@@ -358,43 +358,18 @@ impl Game {
         self.event("engine", at, e);
     }
 
-    /// E inside, for the driver (`k`): a running engine (or one on its starter) off; a dead one
-    /// started, unless you look at your door, which gets you out.
+    /// The driver's key (`k`), E inside not looking at a door (`usable`, D-115: the door, the
+    /// bus's folding door and a ride with no door are decided there; the owner, 2026-11-05, of
+    /// getting off a bike: "look either side + E"): a running engine (or one on its starter)
+    /// off; a dead one started.
     pub(crate) fn turn_key(&mut self, k: usize) {
         let Some(car) = self.driving(k) else {
             return;
         };
-        // (the bus's driver looking right, at its folding door, works the door, the engine on or
-        // off, D-111; the owner: "school bus should use E for the door, always E for all doors")
-        if let Car::Jolt(slot) = car
-            && self.vehs[slot].model == "bus"
-            && self.players[k].input.look[0] < -DOOR_FROM
-        {
-            let open = !self.vehs[slot].doors_open;
-            self.bus_doors(slot, open);
-            return;
-        }
         let id = self.players[k].id;
         match self.ign(car).run {
             Run::On | Run::Cranking { .. } => self.switch_off(car, Some(id)),
-            Run::Off | Run::Stalled => {
-                // (a ride with no door, the motorbike: looking to either side, D-96 addition;
-                // the owner, 2026-11-05, of getting off a bike: "Q works, but thats not
-                // obvious", and of the ways offered, "look either side + E")
-                let look = self.players[k].input.look[0];
-                let out = match car {
-                    Car::Jolt(slot) if doorless(&self.vehs[slot].model) => look.abs() > DOOR_FROM,
-                    _ => look > DOOR_FROM,
-                };
-                if out {
-                    match car {
-                        Car::Jolt(_) => self.exit_vehicle(k),
-                        Car::Beam(_) => self.exit_beam(k),
-                    }
-                } else {
-                    self.crank(car, Some(id));
-                }
-            }
+            Run::Off | Run::Stalled => self.crank(car, Some(id)),
         }
     }
 

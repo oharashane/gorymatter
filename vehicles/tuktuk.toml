@@ -30,6 +30,7 @@ brake = 350
 hand_brake = 600
 anti_roll = 0
 inertia = 0.25
+shared_tyre = { peak_along = 0.15 }  # (every car sharing its grip, D-110: a small bias-ply, gripping most slipping 15%)
 
 # A single, two-stroke loud: little torque, high revs.
 [engine]

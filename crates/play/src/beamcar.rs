@@ -10,7 +10,7 @@ use oxijolt::{BodySettings, Shape};
 use serde_json::{Value, json};
 
 use crate::{
-    CAR_BOOM, DT, ENGINE_DRAG, Game, HEIGHT, Input, Mode, PLAYER_MASS, RADIUS, REACH, REAR_BRAKE,
+    CAR_BOOM, DT, ENGINE_DRAG, Game, HEIGHT, Input, Mode, PLAYER_MASS, RADIUS, REAR_BRAKE,
     REAR_GRIP, REVERSE_BELOW, STEER_FADE, STEER_TIME, Vis, presses, shift_by_hand, strained, v3,
 };
 
@@ -94,9 +94,19 @@ fn colour_of(name: &str) -> Value {
 }
 
 impl Game {
+    /// Its tyres' grip shared between along and across, as a beam car's always has been, unless
+    /// the world's shared grip is at none (D-110's 2026-11-06 addition).
+    fn beam_tyres(&self, body: &mut BeamBody) {
+        let shared = self.settings.get(crate::settings::K::SharedGrip) >= 1.0;
+        for w in body.wheels.iter_mut() {
+            w.shared = shared;
+        }
+    }
+
     pub(crate) fn spawn_beam(&mut self, model: &'static str, at: Vec3, heading: f32) -> usize {
         // (left in neutral)
-        let body = build_beam(model, at, heading);
+        let mut body = build_beam(model, at, heading);
+        self.beam_tyres(&mut body);
         // (its own points and its lamps' after them, D-64)
         let drawn = body.drawn(&body.shape);
         let pts: Vec<f32> = drawn
@@ -226,7 +236,9 @@ impl Game {
     pub(crate) fn reset_beam(&mut self, car: usize, at: Vec3, heading: f32) {
         // (its passengers out first, D-82)
         self.riders_out(crate::seats::Car::Beam(car));
-        self.beams[car].body = build_beam(self.beams[car].model, at, heading);
+        let mut body = build_beam(self.beams[car].model, at, heading);
+        self.beam_tyres(&mut body);
+        self.beams[car].body = body;
         // (a new one, parked: in first, off, its brakes on, D-96)
         self.beams[car].body.set_gear(1);
         self.beams[car].want = 1;
@@ -425,15 +437,6 @@ impl Game {
             .chain(c.seats.iter().map(|s| s.0))
             .chain(std::iter::once(c.seat))
             .collect()
-    }
-
-    /// The nearest free beam car within reach of `at`, and how far.
-    pub(crate) fn near_beam(&self, at: Vec3) -> Option<(usize, f32)> {
-        (0..self.beams.len())
-            .filter(|&c| self.beams[c].driver.is_none())
-            .map(|c| (c, self.beams[c].body.frame().0.distance(at)))
-            .filter(|(_, d)| *d < REACH)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
     pub(crate) fn enter_beam(&mut self, k: usize, car: usize) {

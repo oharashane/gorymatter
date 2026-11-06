@@ -52,6 +52,7 @@ brake = 2000
 hand_brake = 3500
 anti_roll = 3000
 inertia = 5.0                     # each wheel and tyre's turning parts, kg·m² (a car's is 0.9)
+shared_tyre = { peak_along = 0.13 }  # (every car sharing its grip, D-110: a 35-inch all-terrain, gripping most slipping 13%)
 
 [engine]
 electric = true

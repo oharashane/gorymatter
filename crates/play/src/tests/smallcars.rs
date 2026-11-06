@@ -525,8 +525,8 @@ fn the_tuktuk_drives_tips_and_bounces() {
     );
 }
 
-/// The tuk tuk's bench seats two (D-82's riding shotgun, D-109): E beside its right half seats
-/// one there, E beside its left half a second, each in a seat of their own with what they carry;
+/// The tuk tuk's bench seats two (D-82's riding shotgun, D-109): E looking at its right half
+/// seats one there, at its left half a second (D-115), each in a seat of their own with what they carry;
 /// it is open (D-86: not one of the closed cars), so they can be bitten and shot.
 #[test]
 fn two_ride_in_the_tuktuks_bench() {
@@ -544,6 +544,9 @@ fn two_ride_in_the_tuktuks_bench() {
     for _ in 0..30 {
         g.step();
     }
+    // (looking at the bench's left half, D-115)
+    let door = g.door_at(car, Some(1));
+    g.look_at(2, door);
     press_e(&mut g, 2);
     assert_eq!(g.riding(2), Some(car), "the second on the bench");
     for _ in 0..30 {
@@ -577,11 +580,13 @@ fn two_ride_in_the_tuktuks_bench() {
     for _ in 0..30 {
         g.step();
     }
+    let door = g.door_at(car, Some(1));
+    g.look_at(3, door);
     press_e(&mut g, 3);
     assert_eq!(g.riding(3), None, "no third seat");
-    // out on their own sides
-    press_e(&mut g, 2);
-    press_e(&mut g, 1);
+    // out on their own sides, each looking that way (D-115)
+    g.leave_by_door(2);
+    g.leave_by_door(1);
     let feet = |g: &Game, k: usize| {
         g.players[k]
             .character
@@ -633,6 +638,9 @@ fn off_the_tuktuk_either_side() {
         for _ in 0..10 {
             g.step();
         }
+        // (looking at its driver's side, D-115)
+        let door = g.door_at(car, None);
+        g.look_at(0, door);
         g.key_press(0);
         g.step();
         off

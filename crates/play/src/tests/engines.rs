@@ -88,7 +88,7 @@ fn gear_of(g: &Game, car: Car) -> i32 {
 }
 
 /// Player 0 into it as the game has it: on foot beside its driver's door (its left, 1.8 m
-/// from its middle), E.
+/// from its middle), E looking at the door (D-115).
 fn in_by_the_door(g: &mut Game, car: Car) {
     let (p, r) = g.car_pose(car).unwrap();
     let side = p + r * Vec3::new(1.8, 0.0, 0.0);
@@ -103,6 +103,9 @@ fn in_by_the_door(g: &mut Game, car: Car) {
     for _ in 0..10 {
         g.step();
     }
+    // (looking at its driver's door, D-115)
+    let door = g.door_at(car, None);
+    g.look_at(0, door);
     g.key_press(0);
 }
 

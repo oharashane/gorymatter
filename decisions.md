@@ -9054,6 +9054,121 @@ crushes its nose all the way and stays bent; bent or not, it drives, steers and 
   one side should turn the front wheels as the other cars' do (D-27), which would pull after a half
   on hit.
 
+**Addition, 2026-11-06: shared grip tried on every car, a setting to drive both; the track car's
+wheels follow its bent frame.** The owner: "not sure about the shared grip tires still, but maybe
+try it out in some other cars and see". And of the bending frame: "i didn't mean the car should
+drive perfectly after being bent. i only meant what ever changes you make to the car, make sure an
+unfinished car still drives really well on the track", unfinished being undamaged, he said. Every
+number here is from this branch with master's 2125116 merged, but the comparisons named.
+
+- **The setting** (Vehicles: "tyres that share their grip", `shared_grip`, as a car is made):
+  0, no car's tyres share their grip; 1, the default, the files' own, which is the muscle car's
+  alone, as before; 2, every car's but the bus's and the motorbike's. A fresh car takes it: the
+  settings panel's respawn of the lot, E at a bay's spot or the garage's, the shop; the town's
+  parked cars at the next restart. Shared, a car runs on a tyre of its kind
+  (`[wheels] shared_tyre`, read only then), named by the slip at which it grips most along: the
+  sedan's and the wagon's late-80s radials 0.11, the police car's pursuit radials and the mini's
+  low-profile ones 0.09, the hatch's narrow radials 0.12, the track car's semi-slicks 0.08, the
+  dually's and the cyber truck's all-terrains 0.14 and 0.13, the tuk tuk's small bias-ply 0.15, the
+  jeeps' old bias-ply 0.16, the 18-wheeler's and its trailer's truck radials 0.12 (the muscle car's
+  bias-ply stays 0.15). The 18-wheeler's sliding tyres give way to the circle, which takes a locked
+  tyre's grip across as well. The beam jeeps' tyre has always shared its grip (a friction ellipse
+  on its own curve, `gmat::beam`); it stops only at 0.
+- **Measured** (play's `tests/grip.rs`, `grip_table`: each car alone on the fishtail pad, the
+  setting at 0 and at 2 in the same run, driven as a keyboard player drives, W, S, A and D on or
+  off, Space the hand brake, the paddle up at 90% of the dash's revs). Out of a slow turn: at 25
+  km/h D held 2 s, then W held and D let go 0.75 s later, the most body slip in 3.75 s. Braking in a
+  turn: at 50 km/h D held 1 s, then S with D to a stop, the most slip and how far it turned in 1.5
+  s (without the brake it turns further). A lane change at 80 km/h (the tuk tuk at 60), D 0.5 s and
+  A 0.5 s, W held. A held turn at 60 km/h, D 3 s, W held, and the same with the speed held
+  ("fed"). 0 to 100 km/h (the tuk tuk and the 18-wheeler to 60) and a stop from 50, straight. A
+  hand-brake turn at 40 km/h, D and Space 1 s, W up, how far it turned in 4 s. Each cell is the
+  setting at 0, then at 2; "spun" is a body slip past 45 degrees.
+
+  | | out of a slow turn | braking in a turn: slip, turned | lane change: most yaw, slip | held turn, W held / fed: slip | 0-100 km/h | stop from 50 | hand-brake turn |
+  |---|---|---|---|---|---|---|---|
+  | sedan | 11.2° / 67.0°, spun | 13.6°, 33.3° / 4.1°, 25.9° | 26.2°/s, 0.9° / spun | 1.2°, 1.3° / spun, spun | 8.42 / 8.48 s | 11.7 / 12.0 m | 53° / 106° |
+  | police car | 11.3° / 56.2°, spun | 13.7°, 36.1° / 12.2°, 25.1° | 28.8°/s, 1.3° / spun | 1.2°, 1.3° / spun, spun | 7.43 / 7.45 s | 11.7 / 11.7 m | 55° / 111° |
+  | wagon | 10.6° / 68.1°, spun | 13.1°, 33.0° / 5.4°, 27.1° | 26.1°/s, 1.0° / spun | 1.2°, 1.2° / spun, spun | 8.37 / 8.28 s | 11.7 / 11.7 m | 53° / 98° |
+  | muscle car | 9.1° / 66.1°, spun | 10.9°, 31.7° / 3.0°, 27.3° | 25.9°/s, 1.1° / spun | 1.0°, 1.0° / spun, spun | 6.35 / 6.38 s | 11.9 / 11.9 m | 49° / 77° |
+  | hatch | 12.6° / 11.9° | 14.7°, 33.8° / 21.0°, 46.6° | 33.7°/s, 1.3° / 29.5°/s, 0.8° | 1.3°, 1.3° / 1.2°, 1.2° | 13.07 / 13.32 s | 11.1 / 11.0 m | 60° / 111° |
+  | mini | 13.4° / 11.2° | 13.8°, 31.6° / 23.3°, 38.0° | 39.2°/s, 2.3° / 27.9°/s, 0.5° | 1.4°, 1.3° / 1.2°, 1.3° | 8.12 / 8.15 s | 11.3 / 11.4 m | 59° / 104° |
+  | jeep | 9.8° / 9.4° | 12.4°, 39.5° / 10.8°, 44.2° | 33.2°/s, 1.1° / 32.8°/s, 1.3° | 0.9°, 0.9° / 0.9°, 0.9° | 15.27 / 15.98 s | 11.1 / 11.1 m | 61° / 107° |
+  | jeep2 | 9.7° / 9.3° | 12.4°, 38.0° / 9.0°, 41.4° | 33.6°/s, 1.2° / 31.6°/s, 1.3° | 0.9°, 0.9° / 2.3°, 0.9° | 10.60 / 10.87 s | 11.2 / 11.5 m | 61° / 104° |
+  | dually | 14.1° / 14.1° | 16.6°, 42.2° / 5.0°, 40.1° | 26.8°/s, 1.4° / 26.5°/s, 1.4° | 2.9°, 3.2° / 2.8°, 3.0° | 22.87 / 23.38 s | 11.9 / 12.0 m | 40° / 58° |
+  | cyber truck | 11.2° / 28.8° | 13.2°, 35.9° / 7.8°, 22.7° | 30.9°/s, 1.5° / 43.6°/s, 6.4°, a swing | spun, 2.0° / spun, 2.0° | 3.35 / 3.37 s | 10.9 / 10.9 m | 40° / 63° |
+  | v4 jeep (its circle off / on) | 5.5° / 5.4° | 7.8°, 43.7° / 6.4°, 33.5° | 39.8°/s, 4.8° / 39.6°/s, 4.7° | 2.3°, 2.5° / 2.2°, 2.6° | 9.80 / 9.80 s | 11.2 / 11.2 m | 62° / 62° |
+  | tuk tuk | 3.7° / 9.4° | 11.5°, 26.5° / 6.8°, 26.1° | 52.2°/s, 6.2° / 53.9°/s, 6.8° | 6.2°, 6.2° / 6.8°, 6.5° | to 60: 9.98 / 10.62 s | 12.5 / 12.6 m | 38° / 60°, on its side |
+  | track car | 8.9° / 71.4°, spun | 11.1°, 25.9° / 1.4°, 10.1° | spun / spun | spun, 0.9° / spun, 0.8° | 3.23 s / never: it spun on the straight (81.0°) | 8.4 / 8.3 m | 64° / 100° |
+  | 18-wheeler and trailer | 17.0° / 17.0° | 17.9°, 49.2° / 16.4°, 44.5° | 22.1°/s, 2.4° / 22.4°/s, 2.4° | 4.0°, 4.3° / 4.0°, 4.3° | to 60: 20.78 / 22.08 s | 25.2 / 25.3 m | 101° / 103°, folded 100.2° / 74.4° |
+
+  What it does. The rear-drive sedans (the sedan, the police car, the wagon) and the track car
+  spin: W held out of a slow turn, through a lane change at 80 and round a held turn, and round a
+  held turn at 60 even with the speed held, the muscle car as at its default (the game's engines,
+  D-19, spin their rear tyres in second and third, and spinning they hold little sideways); the
+  track car at full throttle in a straight line. The front-drive hatch and mini run wide under
+  power instead (their most yaw in the lane change 29.5 and 27.9°/s against 33.7 and 39.2), and
+  braked in a turn their tails step out further (21.0 and 23.3° against 14.7 and 13.8) without
+  spinning. Shared, the hand brake turns every car further but the v4 jeep and the 18-wheeler,
+  its locked rear tyres letting go (the sedan 106° against 53°), and the tuk tuk's tipped it onto
+  its side. The jeeps and the dually
+  change little else; the dually braked in a turn slips 5.0° against 16.6. The cyber truck slides
+  out of a slow turn (28.8° against 11.2) and swings once after the lane change. The 18-wheeler is
+  as it was but for its hand brake, which still folds it, 74.4° against 100.2. The v4 jeep's circle
+  hardly matters; braked in a turn it turns less with it (33.5° against 43.7). Straight, 0 to 100
+  km/h is at most 0.71 s slower shared (the jeep; the 18-wheeler to 60, 1.30 s) and the stop from
+  50 within 0.3 m, but for the track car.
+- **Not a clear win**, so the default stays the muscle car's alone. To a keyboard driver it makes
+  the rear-drive sedans and the track car spin in ordinary driving (W held through a turn), and the
+  tuk tuk tip in a hand-brake turn; it makes the hatch, the mini, the jeeps and the dually more like
+  their kinds (power runs a front-drive car wide; a locked rear tyre lets go) without making them
+  harder to keep on the road. A file that should keep it under the default needs `shared_grip =
+  true`, as the muscle car's has.
+- **Bump stops.** Many cars stand on their bump stops running straight (Jolt springs each wheel for
+  the chassis's own mass, the bus's finding): of the wheels running straight at 60, then the most
+  at once in the held turn, the sedan 3 then 4 of 4, the wagon, the hatch, the muscle car, the track
+  car and jeep2 4 of 4 throughout, the police car and the mini 2 (the mini 4 in the turn), the jeep
+  1 then 2, the tuk tuk none then 1, the 18-wheeler none then 2 of 10, the dually and the cyber truck
+  none. The sedan leaned 0.03° in the held turn, the dually 0.30°, the tuk tuk 44.7°. The same with
+  the setting at 0 and at 2, so they do not explain the difference; whether the cars' springs should
+  be set for their weight as the bus's were is the owner's.
+- **Seen on the way**: the track car, fresh (which this change leaves as it was), spins with W
+  held through a full-lock turn at 60 km/h (73.9°) and through the 0.5 s lane change at 80
+  (77.2°); with the speed held it turns at 42.8°/s and slips 0.9°. The cyber truck spins with W
+  held round the turn at 60 either way (67.5° at 0).
+- **The track car's wheels follow its frame.** Its front and back ends now turn their axle's wheels
+  by 0.35 of their bend side to side, as the sedan's do (D-27, play's `damage`); its engine is left
+  as it was (`damage` would have had it lose power as a sedan's crushed engine does). Its wheels
+  keep to the bend either way and to a thirtieth of a degree: the sedan's follow theirs only past a
+  sixth of a degree of change and by its size alone, and a frame that swung in a hit and came back
+  left the track car's wheels turned where the swing last put them (in a run before this, before
+  the merge, 0.04°, which drifted it 2.50 m aside in 6 s at 80 km/h).
+- **Fresh, as it was** (`trackbend_driving` and `fastcars`, this branch against master's own build
+  and against the tree before the trackbend merge, b216066, each the same to the digit): 0 to 60
+  mph and 100 km/h in 3.10 and 3.23 s, 258.7 km/h, stopped from 50 km/h in 8.4 m, 1.359 g at 84.6
+  km/h on the skid pad; straight at 80 km/h aside 0.454 m and turned 0.36° in 6 s, the lane change's
+  most yaw 35.8°/s with no swings, the held turn's 45.9°/s, stopped from 50 in 7.04 m, at full lock
+  from 40 to 120 km/h rolled 0.1° at most. Its wheels never moved (0.00°).
+- **Bent** (on the pad, as the trackbend tests hit it): after a 30 km/h hit half on its front end
+  was left 15.4° up and 0.32° aside, its front wheels turned 0.13° left, and at 80 km/h with the
+  wheel centred it went 7.95 m aside and turned 7.25° in 6 s (master's frame, after the same hit,
+  0.50 m and 0.42°); its lane change's most yaw 36.2°/s with no swings, its held turn's 41.3°/s
+  (master's 46.5), stopped from 50 in 7.11 m (7.11). After 30 km/h square on, 11.3° up and none
+  aside: no pull (0.08 m, -0.16°). Square on and half on at 50 km/h, the pad's hit left its front
+  end straight (0.1°), as D-110's addition found a hit chaotic in what meets the wall first.
+- **Tests**: `the_shared_grip_setting_reaches_the_cars_it_names` (at 0, 1 and 2, each car made
+  again: whose tyres share, the tyre each shares on, the beam jeeps'); `the_bent_track_car_steers_
+  as_its_frame_is_bent` in place of `the_bent_track_car_drives_as_it_did` (fresh, its wheels never
+  turned and its measures within a hair of before's; bent, its front wheels turned by 0.35 of its
+  bend aside and pulling that way more than master's frame after the same hit; neither the lane
+  change nor the held turn spins it). Measures, ignored: `grip_table`, `grip_paths`. Play's 388
+  passed, 159 ignored, none failed (2,324 s); gmat's 39 passed; the wiki's 7 passed, its check 0
+  problems.
+- **For the owner to drive**: the setting at 2 (respawn the lot from the settings panel), then the
+  hatch or the mini against the sedan, and the muscle car as it is; whether any car but the muscle
+  car should keep it (a line in its file); and whether the cars standing on their bump stops should
+  have their springs set as the bus's were.
+
 ## D-111 — A school bus: riders stand and walk in it while it drives, carried by its floor as far as their footing reaches; easy to smash (2026-11-05)
 
 The owner: "school bus (slow, other players can get in and ride in the back, like actually walk
@@ -9746,6 +9861,131 @@ with the owner's own tailnet devices, and the whole site stays behind the invite
 Tests: report's `feedback_is_kept_as_text_with_where_it_came_from` (a family player's line kept,
 `tailnet` false) and `something_weird_keeps_the_last_half_minute` (a family player's weird report
 kept).
+
+## D-115 — E uses what you look at, within reach: the bus's door or its wheel by where you look; the glow on what E would use, as the server says (2026-11-06)
+
+The owner: "you should interact with the world by pressing E on things you are looking at (within
+close range), not just standing near. / so for the bus, where you are looking should determine
+whether to drive or use the doors". Until now E took the nearest usable thing in `act`'s order (a
+passenger seat, the terminal, a bay's spot, the garage door, a lane's board, the sword, a gun, the
+bus's doors, then the nearest free car within 4 m of its middle), each by a reach of its own from
+your middle, and the page worked out the same to glow on (D-103's addition). Built in
+`crates/play/src/usable.rs`; the bus's parts in `bus.rs`.
+
+- **The rule, on foot.** "E acts on the first usable thing your look meets"
+  [file:crates/play/src/usable.rs] within `USE_REACH` of your eyes: 2.0 m from the eyes to where the
+  look meets it, an arm's length and a step. Meeting nothing usable, E acts on the thing the look passes nearest
+  within `USE_SLACK`, 0.15 m, so nothing is hunted for to the pixel; a gun or a sword's hilt is
+  looked at as a box at least 0.15 m each way from its middle. With nothing in your look, E does
+  nothing. The look is your body's: the eyes and the view everyone draws (`view_of`, leaned or
+  not, the pitch as the snapshot carries it). Anything else met first along it (a wall, a zombie,
+  another car, a crate) more than 0.3 m nearer hides what is behind: one ray of the world's for a
+  look, and the beam cars' own (they are not in Jolt's world); a car's own panels and seats never
+  hide its parts. A thing whose box you stand in is not looked at.
+- **What it finds:**
+  - *A car or a beam car* (D-39): where the look first comes into the car's box decides the seat,
+    the one nearest that point across the ground. The driver's door drives; the passenger's door
+    of a car someone drives seats you beside them (D-82); with nobody driving, either door gets you
+    in to drive; a seat taken, or the driver's side of a car someone drives, nothing. The tuk tuk's
+    bench halves are each their own side (D-109). Nobody gets into the trailer (D-112).
+  - *The school bus*, by its parts alone: its folding door's doorway, shut or open, opens or shuts
+    it; its driver's seat and wheel (one box over the seat, its back and the wheel) take the wheel
+    when nobody drives, from in the bus or at its door (within 1.5 m of outside it or of its steps
+    across the ground), never through its windows from the street; its emergency door, latched,
+    lets its latch go. Riders standing in the aisle looking anywhere else are never put in the
+    seat. What changes: on foot, E at the open folding door took the wheel (D-111); now looking at
+    the doorway always works the door, so a rider inside can shut it on what is coming, and the
+    wheel is taken by looking at the seat or the wheel from up its steps or inside. From the street
+    the doorway is in the way of the seat.
+  - *A gun you can take* (not a second pistol, D-66), *your sword where it fell* (D-95), *the auto
+    shop's terminal*, its post and its head (D-36), *a bay's painted square* (D-41), *a lane's
+    board at the range* (D-70), *the garage door* (D-110).
+- **Seated**, D-96's looking rules as they were: the driver's E turns the key, or, the engine off
+  or stalled, looking at the door more than `DOOR_FROM` (0.6 rad) to the left gets them out (a
+  ride with no door, either side); the bus's driver looking right works the folding door, the
+  engine on or off; a motorbike down is stood up again. A passenger now gets out "looking toward
+  their own side" [file:crates/play/src/usable.rs], more than 0.6 rad from the car's nose that way,
+  "and looking elsewhere their E does nothing" [file:crates/play/src/usable.rs] (D-82's E got them
+  out wherever they looked).
+- **The glow** (D-103's addition: "the small glow on the handle"): the server tells each page what
+  E would use for it whenever that changes (a `use` message, looked at once a snapshot), and the
+  page draws the glow on that thing alone: one rule, so the glow and E never disagree. The page's
+  own reaches and order (`eTarget`, `eDoor`, `E_REACH` and the rest) are gone. New glows: the
+  bus's wheel while its seat or wheel is looked at, and, riding shotgun, the handle inside your
+  door (the tuk tuk's bench: its open side) while you look toward it. No words.
+- **The pause screen's help** (the wiki's controls page reads it): on foot, E "use what you look
+  at, within reach"; riding, E "looking toward your door: get out, on your side"; the bus's row, on
+  foot "the door or the wheel you look at". At 1280×720 its tallest column (driving) runs past the
+  panel by 157 px with this help and with master's alike (the panel scrolls): no longer than it
+  was.
+- **Measured** (play's `usable` tests, one run; distances from the eyes to the point looked at):
+  - *Each thing*, looked at, E would use it and did; looking straight up from the same place, E
+    would use nothing and did nothing: the sedan's driver's door from 1.29 m (in it), its passenger
+    door with someone driving from 1.34 m (seated), the v4 jeep's driver's side from 1.04 m (in
+    it), the spell circle's pistol on the ground from 2.00 m (taken), the terminal from 1.14 m (its
+    panel sent), a bay's painted square from 1.90 m (the lot's answer said), the garage door from
+    1.53 m (open), a lane's board from 1.46 m (cleared).
+  - *How far*: the sedan's driver's door from up to 2.00 m out from its side; the pistol from up
+    to 1.75 m along the ground, 2.37 m from the eyes to its middle (stepped back 5 cm at a time).
+  - *The bus*: beside its seat, the doorway 1.50 m off and the wheel 1.08 m: looking at the
+    doorway E opened it and left you on your feet; looking at the wheel E took it, the door as it
+    was. Its driver looking right shut it. Outside the shut door looking at the seat, the door (E
+    opened it); at the top of its steps, the seat 1.25 m off, the wheel; from there looking at the
+    open doorway, the door (E shut it). At the back, the emergency door (E let its latch go);
+    looking up there, nothing.
+  - *The aisle*: 1,040 looks from 13 places from 0.6 m ahead of the bus's middle to 6.0 m behind
+    (16 ways round, 5 heights): nothing 1,025, the emergency door 9, the doorway 3, the wheel 3,
+    each of those 3 looking at the seat and wheel, the farthest back from 0.05 m ahead of its
+    middle; offered it otherwise, none.
+  - *Of two near*: a rifle on the ground 1.79 m off and the sedan's driver's door 1.72 m off,
+    looking at each, that one (E took the rifle, then got in); two cars side by side 3.40 m apart,
+    you between them, their doors 1.24 and 1.22 m off, looking at each, that one (the police car's
+    passenger side, nobody in it: in to drive). Standing 0.99 m along the ground from a bay's
+    square, your middle 0.80 m from the passenger door of a car someone drives: looking at the square, the square; at the door,
+    the seat (E seated you).
+  - *A passenger*: looking ahead, nothing, and E left them seated; looking right, out on the right.
+  - *What it costs*, on the thread's CPU, 2,000 looks each (the glow's: what E would use and
+    telling it, the message sent each time): by the lot's sedan 9.8 µs a look, 10.9 µs the glow's;
+    in the lot's bus 12.4 and 9.8 µs; where players start 7.6 and 7.8 µs. Once a snapshot for each
+    player, 30 a second at 60 ticks; the page's own share is now reading the message.
+- **Checked** (headless Chromium, a server of this branch on 127.0.0.1:8140, no horde, no
+  spiders): by a street sedan with a rifle laid beside its driver's door (`PLAY_GUN_AT`, a hook
+  for pictures), the look moved from the rifle to the door handle in five steps: the rifle glowed,
+  then the handle; looking up, nothing; E took the rifle, then got in. In the lot's bus beside its
+  seat, the look moved from the doorway to the wheel in six: the doorway's handle glowed, then
+  nothing between, then the wheel; down the aisle, nothing; E at the doorway opened it, E at the
+  wheel drove; driving, looking right, the handle inside the doorway glowed. A second page at the
+  passenger door of the sedan the first drove: its handle glowed, E seated it; looking ahead
+  nothing glowed, looking right the handle inside, and E got it out. No page errors.
+- **Pictures** (`train/runs/looke/`, gitignored): `gun-door-sheet.png`, the rifle and the door
+  handle; `bus-door-seat-sheet.png`, the doorway and the wheel; `shotgun-door.png`,
+  `shotgun-inside.png`, `bus-driver-door.png`.
+- **What changes in older decisions**: D-82's "E beside the passenger side" is E looking at it,
+  and E out is E looking toward your door; D-103's addition's table of reaches is gone (the server
+  says what glows); D-109's "E beside one seats you in that one" is E looking at it; D-110's "E
+  within 1.8 m of the doorway's middle" is E looking at the door; D-111's "E with your chest within
+  `ENTER_REACH` of one takes the wheel" and "open, E there takes the wheel when nobody drives" are
+  E looking at the seat or the wheel; D-113's addition's "nearer the seat than the door or its
+  steps, E takes the wheel" is the same; D-41's square and D-70's board are looked at.
+- **Tests**: play's `usable` tests, new: `e_uses_what_you_look_at`, `the_bus_by_where_you_look`,
+  `riders_in_the_aisle_are_never_put_in_the_seat`, `the_one_looked_at_of_two_near`,
+  `how_far_the_look_reaches`, `a_passenger_gets_out_looking_at_their_door`,
+  `the_glow_is_on_what_e_would_use`, `what_the_look_costs`. Every test that pressed E on foot now
+  looks at the thing first (`look_at`, `door_at`), and a passenger gets out by `leave_by_door`,
+  asserting what they did: the seats', the bus's, the engines' (`in_by_the_door`), the lot's,
+  the terminal's, the jeeps', the guns' (the spell circle, the rack, a lane's board, under the
+  ground), the sword's, the cyber truck's, the garage's and the tuk tuk's.
+  `the_glow_for_e_reaches_as_e_does` (the page's reaches held to the server's) is gone with the
+  reaches; `the_glow_is_on_what_e_would_use` holds that the page keeps none of its own and draws
+  every kind the server sends. `the_passenger_door_comes_before_a_bays_spot` is
+  `the_passenger_door_or_a_bays_spot_by_the_look`. Play's full suite: 390 passed, 0 failed, 148
+  ignored (2,004 s on the shared machine). The wiki's 7 passed; its check, 0 problems over 164
+  pages.
+- **For the owner to feel**: whether 2.0 m is the reach (a pistol on the ground from about 1.75 m
+  along it) and 0.15 m the slack; with nobody driving, the passenger door getting you in to drive;
+  a passenger looking at their door to get out; the bus: E at the open doorway shuts it, and the
+  wheel is taken by looking at the seat from up its steps; whether the glow keeps up with a quick
+  look round over gorymatter.com (it waits on the server).
 
 ## D-116 — Places in the town to step up onto: stoops, porches, planters, raised beds, bus stops and steps up the loading dock; the smart zombies' map takes them (2026-11-06)
 

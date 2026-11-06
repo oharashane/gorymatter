@@ -6,9 +6,6 @@
 use super::*;
 use crate::beamcar::BEAM_MODELS;
 
-/// E within this far of a bay's painted spot (m, along the ground) brings a fresh one.
-pub(crate) const SPOT_REACH: f32 = 1.8;
-
 /// The bays' vehicles made at the first step, after the alleys' walls and the muscle car's and the
 /// track car's (D-109's small cars): a body added to a finished place moves every body made after
 /// it along, and some of play's tests are chaos (AGENTS.md); made then, everything the town and a
@@ -132,19 +129,8 @@ impl Game {
             .collect()
     }
 
-    /// E at a bay's painted spot: a fresh one in its bay. Whether `at` (the player's middle)
-    /// was at one.
-    pub(crate) fn at_spot(&mut self, k: usize, at: Vec3) -> bool {
-        let Some(lot) = self.city.lot.clone() else {
-            return false;
-        };
-        let Some(i) = lot
-            .bays
-            .iter()
-            .position(|b| (Vec3::from(b.spot) - at).with_y(0.0).length() < SPOT_REACH)
-        else {
-            return false;
-        };
+    /// E looking at bay `i`'s painted spot (`usable`, D-115): a fresh one in its bay.
+    pub(crate) fn bay_spot(&mut self, k: usize, i: usize) {
         let id = self.players[k].id;
         match self.fresh_bay(i) {
             Ok(name) => {
@@ -154,7 +140,6 @@ impl Game {
             Err(why) if !why.is_empty() => self.tell(id, &why),
             Err(_) => {}
         }
-        true
     }
 
     /// A fresh one in bay `i`, the one that was there taken away wherever it is: its name, or

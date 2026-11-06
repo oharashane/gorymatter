@@ -389,14 +389,10 @@ impl Game {
     }
 
     // ------------------------------------------------------------ the terminal
-    /// F at the terminal: its menu, to you alone.
-    pub(crate) fn at_kiosk(&mut self, k: usize, at: Vec3) -> bool {
-        let Some(shop) = self.city.shop.as_ref() else {
-            return false;
-        };
-        let kiosk = Vec3::from(shop.kiosk);
-        if (kiosk - at).with_y(0.0).length() > KIOSK_REACH {
-            return false;
+    /// E looking at the terminal (`usable`, D-115): its menu, to you alone.
+    pub(crate) fn open_kiosk(&mut self, k: usize) {
+        if self.city.shop.is_none() {
+            return;
         }
         let models: Vec<Value> = SHOP_MODELS
             .iter()
@@ -405,7 +401,6 @@ impl Game {
         let bay = self.in_bay().map(|s| self.vehs[s].model);
         let msg = json!({"t": "shop", "models": models, "bay": bay}).to_string();
         let _ = self.players[k].tx.send(Out::Text(msg));
-        true
     }
 
     /// The vehicle in the repair bay, if one is.

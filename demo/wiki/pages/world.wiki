@@ -52,7 +52,7 @@ The owner: "let's have a jeep car lot that has all of the models clearly marked 
 
 ## The track car's garage
 
-The owner wanted the track car "hiding in a garage somewhere in town" [D-110]. A brick lock-up, "made at the first step from the game's own static bodies and drawn as a thing" [D-110], so the town is as it was; it stands where the ground is open beside a street, "the one farthest from where players start" [D-110]: in the town's seed, on the town's north edge, "on the lot where the spell circle burns" [D-110]. Since the places to step up onto, its door faces the other way: "The garage stands on the same lot, the spell circle's, its door to the west" [D-116]. Its door swings out and up: "E within 1.8 m of the doorway's middle opens or shuts it" [D-110], and a car inside pushes it open too. Its square, where E brought a fresh one, is gone (the owner: "not the track car or the 18 wheeler, but those should perhaps respawn in their place after a minute if they are taken" [D-113]): "When the one at home has been more than 5 m from its place along the ground, or wrecked, for 60 s, a fresh one is made there" [D-113], the 18-wheeler's in the freight yard and the bus's in its bay the same, and "At most two of each" [D-113].
+The owner wanted the track car "hiding in a garage somewhere in town" [D-110]. A brick lock-up, "made at the first step from the game's own static bodies and drawn as a thing" [D-110], so the town is as it was; it stands where the ground is open beside a street, "the one farthest from where players start" [D-110]: in the town's seed, on the town's north edge, "on the lot where the spell circle burns" [D-110]. Since the places to step up onto, its door faces the other way: "The garage stands on the same lot, the spell circle's, its door to the west" [D-116]. Its door swings out and up: once "E within 1.8 m of the doorway's middle opens or shuts it" [D-110], now E looking at it [D-115], and a car inside pushes it open too. Its square, where E brought a fresh one, is gone (the owner: "not the track car or the 18 wheeler, but those should perhaps respawn in their place after a minute if they are taken" [D-113]): "When the one at home has been more than 5 m from its place along the ground, or wrecked, for 60 s, a fresh one is made there" [D-113], the 18-wheeler's in the freight yard and the bus's in its bay the same, and "At most two of each" [D-113].
 
 ## The outskirts
 
@@ -65,4 +65,4 @@ Asked whether to copy the town or grow round it, the owner: "let's grow not copy
 
 The north and west of that band are kept bare, for a suburb the record has not built yet [D-54].
 
-{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94 D-100 D-102 D-113 D-116}}
+{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94 D-100 D-102 D-113 D-115 D-116}}

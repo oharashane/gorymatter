@@ -384,8 +384,9 @@ fn the_track_car_hides_in_a_garage() {
     let mut again = Game::new(1987, &repo_root()).expect("a game");
     again.step();
     assert_eq!(again.garage.as_ref().map(|x| x.door_at), Some(door_at));
-    // E at the doorway, from outside: it swings up and open
+    // E looking at the door, from outside (D-115): it swings up and open
     set_down(&mut g, 0, door_at + out * 1.2);
+    g.look_at(0, door_at + Vec3::Y * 1.0);
     g.players[0].input.act += 1;
     for _ in 0..180 {
         g.step();
@@ -422,6 +423,7 @@ fn the_track_car_hides_in_a_garage() {
         g.step();
     }
     set_down(&mut g, 0, door_at + out * 1.2);
+    g.look_at(0, door_at + Vec3::Y * 1.0);
     g.players[0].input.act += 1;
     for _ in 0..240 {
         g.step();
@@ -436,6 +438,8 @@ fn the_track_car_hides_in_a_garage() {
         g.step();
     }
     set_down(&mut g, 0, Vec3::from(bay.spot));
+    // (looking down at where its square was, D-115)
+    g.look_at(0, Vec3::from(bay.spot));
     g.players[0].input.act += 1;
     for _ in 0..60 {
         g.step();

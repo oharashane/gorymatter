@@ -44,6 +44,7 @@ brake = 2400
 hand_brake = 4000
 anti_roll = 5000
 inertia = 10                     # each big wheel and tyre, kg·m² (Jolt's 0.9, a car's, spun up under the diesel)
+shared_tyre = { peak_along = 0.14 }  # (every car sharing its grip, D-110: a 39-inch all-terrain, soft blocks, gripping most slipping 14%)
 
 [engine]
 torque = 560                     # a big diesel: 1,008 N·m as the game drives it (every car pulls 1.8 times its file)
