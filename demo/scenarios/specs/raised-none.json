@@ -1,0 +1,28 @@
+{
+ "id": "raised-none",
+ "order": 51,
+ "subject": "horde",
+ "title": "The same dumb zombie with nobody stepping up, at the bus stop (D-116)",
+ "line": "The comparison: the world's climbers setting at 0, the 104_02 walk alone at the platform's 0.45 m face.",
+ "env": {
+  "PLAY_START": "-12,50.5",
+  "PLAY_SPIDERS": "0",
+  "PLAY_HORDE": "city-zombie:walk-104_02-r100-kerb",
+  "PLAY_HORDE_AT": "-12,40",
+  "GORYMATTER_SETTINGS": "demo/scenarios/no-climbers.json"
+ },
+ "stage": "zombie",
+ "view": "watch",
+ "stand": 100,
+ "begin": 40,
+ "max": 45,
+ "after": 4.0,
+ "reach": 1.0,
+ "label": "real time",
+ "poster_after": -3.0,
+ "eye": [
+  -5.0,
+  1.6,
+  46.0
+ ]
+}

@@ -173,6 +173,20 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   rank on what is being taught. `LAB_FROM_FLOOR` (get-ups, the back's then the front's) with
   `LAB_FROM_FLOOR_SHARE` (0.5) topples that share instead and has the get-up raise it, as
   the brain does after a fall, before the skill takes over.
+- The climb task (`--task climb`) with `LAB_STEP_HEIGHTS=LOW,HIGH` and `LAB_STEP_FRONT=LOW,HIGH`
+  (D-108) draws its step's height and how far ahead its face is (the lab's 0.05 to 0.25 m and
+  0.3 m when unset, drawn as before); with `LAB_STEP_FRONT` set the step is 6 m across and
+  10 m deep, and in track mode the climb pays for nearness to the clip as the walk does. With
+  `LAB_FROM` set, that share of climb episodes have a walk bring the body up from farther off
+  and hand over at that distance. `lab policy FILE climb` measures at `LOW` and says how many
+  climbed and were still up at 10 s. A clip with `warm 0` in its header (`retarget.py
+  --nowarm`) is tracked at full amplitude from its first frame; `retarget.py --add
+  BONE=D,D` adds degrees to a bone's channels (88_02's right foot, `clips/README.md`).
+- `LAB_KERBS` lays a slab across the way in that share of walk episodes (D-22), drawn
+  0.05 to 0.18 m high unless `LAB_KERB_HEIGHTS=LOW,HIGH` says otherwise (D-98's step-up
+  rounds: 0.05,0.5); `LOW,LOW` for one height. With slabs, `lab policy FILE walk` also says
+  in how many episodes both feet got up on it, upright. `train/unfold.py` makes a checkpoint
+  to resume a shipped snapshot from (its actor in its round's checkpoint).
 - `LAB_CLIP` (the trainer's `--motion`) is the reference for every task, the stand, climb
   and get-up included (`motion::given_clip`); until 2026-10-28 those three tracked
   `Clip::Stand` whatever was given, and two "idle" standers were the same run twice. The
@@ -281,6 +295,23 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   Their work a tick is capped (`CELLS_A_TICK`, `EXPAND_MOST`); a plan waits for the tiles along
   its way. In play's `tests/smart.rs`, `SMART_TURN`, `SMART_LOOK`, `SMART_LEARN` and
   `SMART_PROBE` turn their knobs, and the cost is the thread's CPU time, not the wall's.
+- The step-up (D-108, `play::stepup`, a brain file's `step`): a zombie walking at a sharp step 0.25
+  to 0.6 m high hands its body to its step-up 1.1 to 1.7 m before it (`Brain::step_up`), and the
+  brain hands back to the walk once both feet are up and it is upright, or the clip has ended; a
+  step-up under way is never cut short by `ask`. Who steps up is the world's `climbers` (every
+  zombie by default); while the smart ones do, their map takes such steps up to `smart::CLIMB`
+  (`Nav::climb`), square along the grid. The town's raised places to step up onto (D-116,
+  `city/raised.rs`, `city::RaisedMark`) are its last parts (`City::raised_parts`, after the alleys'
+  walls): code that slices `parts` by the places made last subtracts `raised_parts` first. The game
+  makes them solid at the first step after the alleys' walls (`Game::make_raised`), before the
+  garage looks for room, which keeps its way out clear of them. Their faces stand on the smart
+  zombies' 0.5 m grid and their tops are a metre deep or more, or the map does not take them (a
+  cell's column must be clear, and a step needs a level cell either side). Play's `stepup_places`
+  surveys the town (`STEP_RAISED=0` without them), `town_climb_measured` sends a zombie at each,
+  `PLAY_HORDE_AT=x,z` moves a listed horde for a scene, and `PLAY_STEP=x,z,half_x,half_z,height`
+  makes a slab. Play's
+  `climb_measured` takes `CLIMBERS`, `CLIMB_SMART=1`, `CLIMB_KIND` and `drop:H`; `mix_measured`
+  takes `CLIMBERS`; `train/runs/climb2/town.sh` runs them as D-108's addition did.
 - Zombies hear (D-105, `play::hear`): every event goes through `Game::event`, which hands it to
   `Game::sound`, so a new event that is a sound needs a row in `reach_of` (and a world setting if it
   is a new kind of sound). A shot in a test's scene draws every zombie with nobody within its aggro,

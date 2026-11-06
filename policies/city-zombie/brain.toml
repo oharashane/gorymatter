@@ -69,3 +69,13 @@ getup = "getup-140_08"
 getup_front = "getup-140_02"
 getup_side = "getup-139_18"
 crawl = "crawl"
+# (2026-11-06, D-108) step: up onto a step 0.25 to 0.6 m high, from the walk's stride. CMU 88_02's
+# step up onto a platform (clips/stepup-88_02-warm.gmcl, scaled in over its first second),
+# tracked at correction share 0.5; trained from scratch overnight, standing at the step, then
+# with half its episodes handed over from the town's two walks (train/runs/climb2,
+# stepup-warm-s05-ho's last snapshot). In the lab, 20 episodes at each of three distances (60):
+# fresh, up on it 56 to 60 at every height from 0.25 to 0.6 m, still up at 10 s 47 to 54; handed
+# over from walk-16_15-kerb at 0.4 m 47 up and 41 still up, at 0.6 m 34 and 20; from
+# walk-104_02-r100-kerb at 0.4 m 58 and 53, at 0.6 m 42 and 33; the walks themselves 0 at 0.4 m
+# and above. The game hands over to it (play's stepup.rs).
+step = "stepup-88_02"

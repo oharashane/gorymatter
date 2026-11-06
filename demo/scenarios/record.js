@@ -296,7 +296,14 @@ const serverTime = () => (Date.now() - t0) / 1000;
       };
       requestAnimationFrame(walk);
       R.smoothK = 0.06;
-      if (spec.view === 'chase') {
+      if (spec.view === 'watch') {
+        // from a place of its own (`eye`, x y z), turning to keep the zombie in view (D-108's
+        // step: a camera beside it went behind the slab)
+        R.cam = () => {
+          const s = R.zombie(); if (!s) return null;
+          return [spec.eye[0], spec.eye[1], spec.eye[2], s[0], s[1] - 0.2, s[2]];
+        };
+      } else if (spec.view === 'chase') {
         R.cam = () => {
           const s = R.zombie(), m = R.me(); if (!s || !m) return null;
           let dx = s[0] - m[0], dz = s[2] - m[2]; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;

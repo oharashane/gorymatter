@@ -355,11 +355,13 @@ fn settle(
     // stand clear of everything that moves, and a world made without them is the one before
     // them, D-66, D-74, D-80; but the alleys' walls, the very last, stand in a lot's open ground
     // and are made at the first step, so what settles there settles against them, D-100)
-    let n = city.parts.len();
+    // (the raised places, after the alleys' walls, stand clear of the free things and are not
+    // here, so the rubble settles as it did, D-116)
+    let n = city.parts.len() - city.raised_parts;
     let town = n - city.alley_parts - city.range_parts - city.charger_parts - city.hospital_parts;
     for p in city.parts[..town]
         .iter()
-        .chain(&city.parts[n - city.alley_parts..])
+        .chain(&city.parts[n - city.alley_parts..n])
     {
         let Some((shape, c, q)) = static_shape(p)? else {
             continue;
