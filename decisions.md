@@ -8763,6 +8763,121 @@ crushes its nose all the way and stays bent; bent or not, it drives, steers and 
   one side should turn the front wheels as the other cars' do (D-27), which would pull after a half
   on hit.
 
+**Addition, 2026-11-06: shared grip tried on every car, a setting to drive both; the track car's
+wheels follow its bent frame.** The owner: "not sure about the shared grip tires still, but maybe
+try it out in some other cars and see". And of the bending frame: "i didn't mean the car should
+drive perfectly after being bent. i only meant what ever changes you make to the car, make sure an
+unfinished car still drives really well on the track", unfinished being undamaged, he said. Every
+number here is from this branch with master's 2125116 merged, but the comparisons named.
+
+- **The setting** (Vehicles: "tyres that share their grip", `shared_grip`, as a car is made):
+  0, no car's tyres share their grip; 1, the default, the files' own, which is the muscle car's
+  alone, as before; 2, every car's but the bus's and the motorbike's. A fresh car takes it: the
+  settings panel's respawn of the lot, E at a bay's spot or the garage's, the shop; the town's
+  parked cars at the next restart. Shared, a car runs on a tyre of its kind
+  (`[wheels] shared_tyre`, read only then), named by the slip at which it grips most along: the
+  sedan's and the wagon's late-80s radials 0.11, the police car's pursuit radials and the mini's
+  low-profile ones 0.09, the hatch's narrow radials 0.12, the track car's semi-slicks 0.08, the
+  dually's and the cyber truck's all-terrains 0.14 and 0.13, the tuk tuk's small bias-ply 0.15, the
+  jeeps' old bias-ply 0.16, the 18-wheeler's and its trailer's truck radials 0.12 (the muscle car's
+  bias-ply stays 0.15). The 18-wheeler's sliding tyres give way to the circle, which takes a locked
+  tyre's grip across as well. The beam jeeps' tyre has always shared its grip (a friction ellipse
+  on its own curve, `gmat::beam`); it stops only at 0.
+- **Measured** (play's `tests/grip.rs`, `grip_table`: each car alone on the fishtail pad, the
+  setting at 0 and at 2 in the same run, driven as a keyboard player drives, W, S, A and D on or
+  off, Space the hand brake, the paddle up at 90% of the dash's revs). Out of a slow turn: at 25
+  km/h D held 2 s, then W held and D let go 0.75 s later, the most body slip in 3.75 s. Braking in a
+  turn: at 50 km/h D held 1 s, then S with D to a stop, the most slip and how far it turned in 1.5
+  s (without the brake it turns further). A lane change at 80 km/h (the tuk tuk at 60), D 0.5 s and
+  A 0.5 s, W held. A held turn at 60 km/h, D 3 s, W held, and the same with the speed held
+  ("fed"). 0 to 100 km/h (the tuk tuk and the 18-wheeler to 60) and a stop from 50, straight. A
+  hand-brake turn at 40 km/h, D and Space 1 s, W up, how far it turned in 4 s. Each cell is the
+  setting at 0, then at 2; "spun" is a body slip past 45 degrees.
+
+  | | out of a slow turn | braking in a turn: slip, turned | lane change: most yaw, slip | held turn, W held / fed: slip | 0-100 km/h | stop from 50 | hand-brake turn |
+  |---|---|---|---|---|---|---|---|
+  | sedan | 11.2° / 67.0°, spun | 13.6°, 33.3° / 4.1°, 25.9° | 26.2°/s, 0.9° / spun | 1.2°, 1.3° / spun, spun | 8.42 / 8.48 s | 11.7 / 12.0 m | 53° / 106° |
+  | police car | 11.3° / 56.2°, spun | 13.7°, 36.1° / 12.2°, 25.1° | 28.8°/s, 1.3° / spun | 1.2°, 1.3° / spun, spun | 7.43 / 7.45 s | 11.7 / 11.7 m | 55° / 111° |
+  | wagon | 10.6° / 68.1°, spun | 13.1°, 33.0° / 5.4°, 27.1° | 26.1°/s, 1.0° / spun | 1.2°, 1.2° / spun, spun | 8.37 / 8.28 s | 11.7 / 11.7 m | 53° / 98° |
+  | muscle car | 9.1° / 66.1°, spun | 10.9°, 31.7° / 3.0°, 27.3° | 25.9°/s, 1.1° / spun | 1.0°, 1.0° / spun, spun | 6.35 / 6.38 s | 11.9 / 11.9 m | 49° / 77° |
+  | hatch | 12.6° / 11.9° | 14.7°, 33.8° / 21.0°, 46.6° | 33.7°/s, 1.3° / 29.5°/s, 0.8° | 1.3°, 1.3° / 1.2°, 1.2° | 13.07 / 13.32 s | 11.1 / 11.0 m | 60° / 111° |
+  | mini | 13.4° / 11.2° | 13.8°, 31.6° / 23.3°, 38.0° | 39.2°/s, 2.3° / 27.9°/s, 0.5° | 1.4°, 1.3° / 1.2°, 1.3° | 8.12 / 8.15 s | 11.3 / 11.4 m | 59° / 104° |
+  | jeep | 9.8° / 9.4° | 12.4°, 39.5° / 10.8°, 44.2° | 33.2°/s, 1.1° / 32.8°/s, 1.3° | 0.9°, 0.9° / 0.9°, 0.9° | 15.27 / 15.98 s | 11.1 / 11.1 m | 61° / 107° |
+  | jeep2 | 9.7° / 9.3° | 12.4°, 38.0° / 9.0°, 41.4° | 33.6°/s, 1.2° / 31.6°/s, 1.3° | 0.9°, 0.9° / 2.3°, 0.9° | 10.60 / 10.87 s | 11.2 / 11.5 m | 61° / 104° |
+  | dually | 14.1° / 14.1° | 16.6°, 42.2° / 5.0°, 40.1° | 26.8°/s, 1.4° / 26.5°/s, 1.4° | 2.9°, 3.2° / 2.8°, 3.0° | 22.87 / 23.38 s | 11.9 / 12.0 m | 40° / 58° |
+  | cyber truck | 11.2° / 28.8° | 13.2°, 35.9° / 7.8°, 22.7° | 30.9°/s, 1.5° / 43.6°/s, 6.4°, a swing | spun, 2.0° / spun, 2.0° | 3.35 / 3.37 s | 10.9 / 10.9 m | 40° / 63° |
+  | v4 jeep (its circle off / on) | 5.5° / 5.4° | 7.8°, 43.7° / 6.4°, 33.5° | 39.8°/s, 4.8° / 39.6°/s, 4.7° | 2.3°, 2.5° / 2.2°, 2.6° | 9.80 / 9.80 s | 11.2 / 11.2 m | 62° / 62° |
+  | tuk tuk | 3.7° / 9.4° | 11.5°, 26.5° / 6.8°, 26.1° | 52.2°/s, 6.2° / 53.9°/s, 6.8° | 6.2°, 6.2° / 6.8°, 6.5° | to 60: 9.98 / 10.62 s | 12.5 / 12.6 m | 38° / 60°, on its side |
+  | track car | 8.9° / 71.4°, spun | 11.1°, 25.9° / 1.4°, 10.1° | spun / spun | spun, 0.9° / spun, 0.8° | 3.23 s / never: it spun on the straight (81.0°) | 8.4 / 8.3 m | 64° / 100° |
+  | 18-wheeler and trailer | 17.0° / 17.0° | 17.9°, 49.2° / 16.4°, 44.5° | 22.1°/s, 2.4° / 22.4°/s, 2.4° | 4.0°, 4.3° / 4.0°, 4.3° | to 60: 20.78 / 22.08 s | 25.2 / 25.3 m | 101° / 103°, folded 100.2° / 74.4° |
+
+  What it does. The rear-drive sedans (the sedan, the police car, the wagon) and the track car
+  spin: W held out of a slow turn, through a lane change at 80 and round a held turn, and round a
+  held turn at 60 even with the speed held, the muscle car as at its default (the game's engines,
+  D-19, spin their rear tyres in second and third, and spinning they hold little sideways); the
+  track car at full throttle in a straight line. The front-drive hatch and mini run wide under
+  power instead (their most yaw in the lane change 29.5 and 27.9°/s against 33.7 and 39.2), and
+  braked in a turn their tails step out further (21.0 and 23.3° against 14.7 and 13.8) without
+  spinning. Shared, the hand brake turns every car further but the v4 jeep and the 18-wheeler,
+  its locked rear tyres letting go (the sedan 106° against 53°), and the tuk tuk's tipped it onto
+  its side. The jeeps and the dually
+  change little else; the dually braked in a turn slips 5.0° against 16.6. The cyber truck slides
+  out of a slow turn (28.8° against 11.2) and swings once after the lane change. The 18-wheeler is
+  as it was but for its hand brake, which still folds it, 74.4° against 100.2. The v4 jeep's circle
+  hardly matters; braked in a turn it turns less with it (33.5° against 43.7). Straight, 0 to 100
+  km/h is at most 0.71 s slower shared (the jeep; the 18-wheeler to 60, 1.30 s) and the stop from
+  50 within 0.3 m, but for the track car.
+- **Not a clear win**, so the default stays the muscle car's alone. To a keyboard driver it makes
+  the rear-drive sedans and the track car spin in ordinary driving (W held through a turn), and the
+  tuk tuk tip in a hand-brake turn; it makes the hatch, the mini, the jeeps and the dually more like
+  their kinds (power runs a front-drive car wide; a locked rear tyre lets go) without making them
+  harder to keep on the road. A file that should keep it under the default needs `shared_grip =
+  true`, as the muscle car's has.
+- **Bump stops.** Many cars stand on their bump stops running straight (Jolt springs each wheel for
+  the chassis's own mass, the bus's finding): of the wheels running straight at 60, then the most
+  at once in the held turn, the sedan 3 then 4 of 4, the wagon, the hatch, the muscle car, the track
+  car and jeep2 4 of 4 throughout, the police car and the mini 2 (the mini 4 in the turn), the jeep
+  1 then 2, the tuk tuk none then 1, the 18-wheeler none then 2 of 10, the dually and the cyber truck
+  none. The sedan leaned 0.03° in the held turn, the dually 0.30°, the tuk tuk 44.7°. The same with
+  the setting at 0 and at 2, so they do not explain the difference; whether the cars' springs should
+  be set for their weight as the bus's were is the owner's.
+- **Seen on the way**: the track car, fresh (which this change leaves as it was), spins with W
+  held through a full-lock turn at 60 km/h (73.9°) and through the 0.5 s lane change at 80
+  (77.2°); with the speed held it turns at 42.8°/s and slips 0.9°. The cyber truck spins with W
+  held round the turn at 60 either way (67.5° at 0).
+- **The track car's wheels follow its frame.** Its front and back ends now turn their axle's wheels
+  by 0.35 of their bend side to side, as the sedan's do (D-27, play's `damage`); its engine is left
+  as it was (`damage` would have had it lose power as a sedan's crushed engine does). Its wheels
+  keep to the bend either way and to a thirtieth of a degree: the sedan's follow theirs only past a
+  sixth of a degree of change and by its size alone, and a frame that swung in a hit and came back
+  left the track car's wheels turned where the swing last put them (in a run before this, before
+  the merge, 0.04°, which drifted it 2.50 m aside in 6 s at 80 km/h).
+- **Fresh, as it was** (`trackbend_driving` and `fastcars`, this branch against master's own build
+  and against the tree before the trackbend merge, b216066, each the same to the digit): 0 to 60
+  mph and 100 km/h in 3.10 and 3.23 s, 258.7 km/h, stopped from 50 km/h in 8.4 m, 1.359 g at 84.6
+  km/h on the skid pad; straight at 80 km/h aside 0.454 m and turned 0.36° in 6 s, the lane change's
+  most yaw 35.8°/s with no swings, the held turn's 45.9°/s, stopped from 50 in 7.04 m, at full lock
+  from 40 to 120 km/h rolled 0.1° at most. Its wheels never moved (0.00°).
+- **Bent** (on the pad, as the trackbend tests hit it): after a 30 km/h hit half on its front end
+  was left 15.4° up and 0.32° aside, its front wheels turned 0.13° left, and at 80 km/h with the
+  wheel centred it went 7.95 m aside and turned 7.25° in 6 s (master's frame, after the same hit,
+  0.50 m and 0.42°); its lane change's most yaw 36.2°/s with no swings, its held turn's 41.3°/s
+  (master's 46.5), stopped from 50 in 7.11 m (7.11). After 30 km/h square on, 11.3° up and none
+  aside: no pull (0.08 m, -0.16°). Square on and half on at 50 km/h, the pad's hit left its front
+  end straight (0.1°), as D-110's addition found a hit chaotic in what meets the wall first.
+- **Tests**: `the_shared_grip_setting_reaches_the_cars_it_names` (at 0, 1 and 2, each car made
+  again: whose tyres share, the tyre each shares on, the beam jeeps'); `the_bent_track_car_steers_
+  as_its_frame_is_bent` in place of `the_bent_track_car_drives_as_it_did` (fresh, its wheels never
+  turned and its measures within a hair of before's; bent, its front wheels turned by 0.35 of its
+  bend aside and pulling that way more than master's frame after the same hit; neither the lane
+  change nor the held turn spins it). Measures, ignored: `grip_table`, `grip_paths`. Play's 388
+  passed, 159 ignored, none failed (2,324 s); gmat's 39 passed; the wiki's 7 passed, its check 0
+  problems.
+- **For the owner to drive**: the setting at 2 (respawn the lot from the settings panel), then the
+  hatch or the mini against the sedan, and the muscle car as it is; whether any car but the muscle
+  car should keep it (a line in its file); and whether the cars standing on their bump stops should
+  have their springs set as the bus's were.
+
 ## D-111 — A school bus: riders stand and walk in it while it drives, carried by its floor as far as their footing reaches; easy to smash (2026-11-05)
 
 The owner: "school bus (slow, other players can get in and ride in the back, like actually walk
@@ -8926,6 +9041,138 @@ window; panels coming off and windows breaking at lower forces than a car's.
   hurt only past D-97's 20 m/s); no automatic gearbox; the stop arm and the flashers are drawn, not
   worked; the gravity wand from inside takes hold of the bus itself at whatever of it it meets
   first.
+
+**Addition, 2026-11-06: the bus stands on its springs.** The owner: "oh for the bus, not sure if
+it's the soft body stuff but it tops over way too easily, can't drive it at all / and it's too
+heavy to flip back / so the bus is useless at the moment". Slow, heavy and smashable stay; tipping
+over in ordinary driving goes. Every number here is from master with D-110's bending frames merged
+(8dd0d36), before and after the change, but for the pictures.
+
+- **Why it rolled** (play's `tests/busroll.rs`: `bus_weight`, `busroll_trace`, `busroll_town`,
+  `busroll_kerbs`). Not weight up high: it weighed 11,290 kg with its centre of mass 0.517 m above
+  the road, the chassis's 7,600 kg at 0.249 m and the panels' 3,690 kg at 1.069 m. Its springs:
+  standing, its rear wheels sat on their stops (0.100 m, the shortest a spring goes), its door's
+  three steps reached 0.015 m into the road, and the springs carried 93.6 kN of its 110.8 kN, the
+  stops and the steps the rest. In a full-lock turn at 40 km/h it leaned 0.0°, every wheel at its
+  shortest. Rigid, it took a kerb as a blow to the frame. In the town, the corner north of the car
+  lot taken from the street west of it, as a keyboard driver takes it (the wheel held over 3 s,
+  then straight): with D at 30 km/h it ran up the far kerb, its inside wheels left the road (one
+  for 1.65 s) and it rolled; with A at 40 it rolled; with A at 30 and D at 40 its wheels left the
+  road (one for 1.62 s, and 1.75) and it came down from leaning 22.3° and 36.5°. On a floor of its
+  own, driven at a kerb as the town's (15 cm, its edge a slope) at 50 km/h at 15° and at 30° it
+  rolled, and slid sideways into one at 30 km/h it rolled. A sedan at 60 km/h into its side lifted
+  it and rolled it onto its side, as D-111 found a sedan sliding under its floor did. Jolt springs
+  each wheel for the chassis's own mass as that wheel feels it, its turn included, and the chassis
+  is a frame a metre across under 3.7 tonnes of panels, so springs of 1.3 Hz behind and 1.6 in
+  front were far too soft for it.
+- **Not the soft body.** With no bonnet sheet the bus went over at the same corner with D at 30
+  km/h just the same: its inside wheels all up at 0.28 g, rolled at 25.6 km/h (24.1 with the
+  sheet). No riders were aboard in any of these runs.
+- **Its anti-roll bars.** Jolt hands a bar's push to the springs as a speed, so a bar acts far
+  harder than its stiffness says. On springs of 2.0 and 2.4 Hz its bars (40,000; 60,000 as the game
+  sets bars) threw the bus standing, its frame's middle 3.10 m up within 1.7 s, and shed 23 of its
+  pieces; with no bars it stood still on the same springs, 0.24 m behind and 0.26 in front. Bars of
+  2,000 left it leaning 0.3° pulling 0.82 g, rigid in roll again. (These three before D-110's
+  frames were merged.)
+- **What changed** (`vehicles/bus.toml`): its springs 2.2 Hz behind and 2.6 in front, so standing
+  every wheel is on its spring (0.265 m behind and 0.277 in front, of 0.10 to 0.40), none on a
+  stop, the springs carrying 111.3 kN of its 110.8 kN, left as right; it stands 0.128 m higher (its
+  frame's middle 0.691 m up), its centre of mass 0.653 m up, its steps 0.094 m clear of the road.
+  Its anti-roll bars off. Its walls below the windows reach 0.45 m below the frame's middle, a
+  skirt over the blocks under its floor: on its springs the bus gives as it is hit, and with the
+  walls ending where they did a sedan at 40 km/h into its side folded them 3.9° and 3.1°, at 60
+  km/h 3.4° and 3.3°. Its weight is where it was, and its steering is every car's: the keys turn
+  the wheel over 0.4 s, half the lock at 25 m/s (D-22).
+- **Measured, before and after** (the bus as the game drives it; "up" is a wheel off the road a
+  tenth of a second or more):
+
+  | | before | after |
+  |---|---|---|
+  | D held 6 s on a floor at 20, 30, 40 km/h | 0.31, 0.63, 0.82 g; leaned 0.0° | 0.32, 0.64, 0.82 g; leaned 1.8°, 2.8°, 3.8° |
+  | D held 6 s asked 65 km/h (at 58.0 and 56.6 km/h) | 0.81 g, leaned 0.0° | 0.81 g, leaned 3.8° |
+  | a lane change at 50 km/h, D then A 0.25 s each / 0.5 s | 8.11 m across, 0.45 g / 12.15 m, 0.60 g | 8.02 m, 0.47 g / 11.99 m, 0.61 g; leaned 2.5° / 3.0° |
+  | the same at 65 km/h, a second each | 23.66 m, 0.81 g | 20.36 m, 0.80 g; leaned 3.7° |
+  | the corner north of the lot, D at 20, 30, 40 km/h | upright; rolled; up 1.75 s, leaned 36.5° | upright, leaning 1.8°, 3.5°, 3.7° |
+  | the same with A | a wheel up 0.25 s; up 1.62 s, leaned 22.3°; rolled | upright, leaning 1.6°, 3.4°, 3.3° |
+  | driven at a kerb at 50 km/h, at 15° / 30° | rolled / rolled | tilted 3.9° / 2.7° |
+  | slid sideways into a kerb at 10, 20, 30 km/h | tilted 0.8°, 0.8°; rolled | tilted 4.4°, 4.9°, 7.5° |
+  | a sedan into its side at 60 km/h | lifted, rolled onto its side, 28 pieces off | upright, 1.73 g; two walls folded 12.9° and 2.5° |
+
+  After, no wheel left the road in the turns, the lane changes or at the corner; driven at the kerb
+  at 15° one was off 0.27 s, slid into it at 30 km/h 0.22 s. On the floor no wheel lifted, before
+  or after: at the whole lock its tyres slide first, at 0.82 g.
+- **The turn's pull at which a wheel lifts and at which it rolls** (`busroll_threshold`: on the
+  floor, the wheel held at 0.3 or at the whole lock while the speed asked for rises a km/h a
+  second): the bus, before and after, lifted no wheel, its most 0.64 and 0.83 g before, 0.68 and
+  0.83 g after (leaning 2.9° and 3.8°). The others, unchanged: the sedan at 0.3 rolled at 115.7
+  km/h after pulling 1.03 g at most, and at the whole lock slid at 0.92 g; the dually lifted no
+  wheel at 1.01 and 0.97 g; the 18-wheeler's tractor alone none at 0.58 and 0.38 g; the rig at 0.3
+  lifted an inside wheel at 0.40 g at 53.7 km/h and rolled at 60.8 km/h after 0.72 g, and at the
+  whole lock held 0.58 g. A keyboard driver's D held 6 s at 20, 30 and 40 km/h: the sedan 0.55,
+  0.86 and 0.85 g, the dually 0.37, 0.76 and 0.95 g, none lifting a wheel; the tractor alone 0.36,
+  0.65 and 0.89 g, an inside wheel up at 30 km/h (0.27 s) and 40 (5.75 s), upright; the rig 0.36,
+  0.75 and 0.68 g. All upright through both lane changes at 50 km/h.
+- **What still rolls it.** After the change, none of these: the whole lock asked at 65 km/h; D then
+  A a second each at 65 km/h; driven at a kerb at 50 km/h; slid sideways into one at 30 km/h; a
+  sedan into its side at 60. Its weight is carried low, far lower than a real bus's, so its tyres
+  give before it tips. A bus that rolls as a real one does was measured but not built, as it
+  changes how the bus steers (before D-110's frames were merged): its centre of mass at 1.06 m (the
+  chassis's raised 0.6 m) with the keys' lock halved at 8 m/s instead of 25. D held 6 s at 20, 30
+  and 40 km/h then pulls 0.23, 0.42 and 0.63 g with no wheel up; at 65 km/h it rolls; at the corner
+  north of the lot D at 30 and A at 30 hold, D at 40 lifts an inside wheel 0.43 s, and A at 40
+  lifts all its inside wheels 1.73 s and comes down from leaning 15.9°; slid sideways into a kerb
+  at 30 km/h it rolls. With that weight and every car's steering, D at 40 km/h at the corner rolled
+  it.
+- **Righting it** (the gravity wand's rigid beam at 24 kN, the gestures that stand the trucks,
+  D-79; `righting_the_heavy_ones`, laid on its side 3 s first). Before: from its roof's side
+  looking up it rose to an up of 0.18 and fell back (0.0024); pushed out 6 notches from its roof's
+  side it came up to 0.54 and went over onto its roof (−0.97); from its underside looking up it did
+  not move (0.0011), nor the grab by its top (0.015); pulled 6 notches in from its underside, the
+  measure's player was not left standing. After: pushed out 6 notches from its roof's side it stood
+  in 2.23 s, and pulled 6 notches in from its underside (the owner's "grab the part sticking up and
+  pull it back", D-79) in 4.48 s, each staying up (1.00 2 s after letting go); from its roof's side
+  looking up (−0.0023), from its underside looking up (0.0051) and the grab by its top (−0.022) it
+  did not. The 18-wheeler's tractor alone came up once let go pushed from its roof's side and
+  pulled from its underside (0.9998 both); the dually stood pushed and pulled (1.60 and 1.52 s) and
+  came up looking up from its roof's side (0.92).
+- **A rolled bus away from home** (`a_rolled_bus_comes_home`, D-113's rule unchanged): the lot's
+  bus taken to the far floor and laid on its side: a fresh one in its bay 60.50 s after it was
+  taken, the rolled one still lying there (two standing); the fresh one taken too: a third in the
+  bay 60.50 s later and the rolled one taken away, nobody near it. A bus rolled within 5 m of its
+  bay is never counted taken, so none comes for it.
+- **What D-111 measured, before and after.** Its pace (`bus_pace`): 0 to 60 km/h 22.00 s and 17.87
+  s, the most it reaches 69.0 and 74.6 km/h, from 50 km/h to a stop 16.99 m in 2.52 s and 17.17 m
+  in 2.55 s: its steps no longer drag along the road, and that drag was in D-111's numbers. Riders
+  standing in the aisle, the door shut (`bus_riders_probe`; how far each moved against the floor):
+  pulling away to 40 km/h 0.057 and 0.065 m, 0.032 and 0.031; 10 s straight at 40 km/h 0.058 and
+  0.077 m, 0.000 and 0.048; 10 s turning at 2.98 m/s² and 2.99, 0.057 and 0.061 m, 0.033 and 0.052;
+  a hard stop from 30 km/h threw them 2.43 and 4.83 m, 2.30 and 5.51. Crashes (`bus_crashes`): into
+  a wall at 30 km/h its frame slowed 8.32 g and 8.39 g, its frame's front end crushed 0.319 m and
+  0.367, its headlights off both times, its bonnet folded up 0.44 m and 0.47; at 50 km/h 21.65 g
+  and 23.79 g, 0.650 m and 0.573 crushed, 23 pieces off both times (the headlights and every pane),
+  the bonnet come free of its holds before and folded up 0.60 m after; the riders thrown 3.14 and
+  6.14 m before, 3.19 and 6.19 after at 30 km/h, alive. A sedan into its side at 40 km/h: before
+  1.13 g, the two walls it hit folded 7.0° and 8.4°; after 0.76 g, 6.1° and 5.9°; none torn off
+  either time (they bend now, D-110's addition). At 60 km/h, the table's.
+- **For pictures**, `PLAY_BUS_TURN=<km/h>` (`bus.rs`): the lot's bus set down in the street west of
+  the lot and driven as `busroll_town` drives it, D held 3 s at the crossing. Filmed before D-110's
+  frames were merged: before, at 30 km/h it leaned 0.0° through the turn, ran up the far kerb and
+  was thrown, tilting to 55.7°; at 40 km/h the same, over onto its roof (134.7°); after, it leaned
+  2.6° and 3.6° through the turn and rode the kerb.
+- **Tests** that assert: `the_bus_stands_on_its_springs`,
+  `keyboard_turns_keep_the_bus_on_its_wheels` (D held at 30 and 40 km/h and the lane change: no
+  wheel up, leaning between 1° and 10°), `the_bus_takes_the_corner_by_the_lot` (D at 30, A at 40:
+  upright) and `a_kerb_at_50_does_not_roll_the_bus`. The measures, ignored: `bus_weight`,
+  `busroll_threshold`, `busroll_keyboard`, `busroll_kerbs`, `a_rolled_bus_comes_home`, grapple's
+  `righting_the_heavy_ones`; traces `busroll_town`, `busroll_trace`, `bus_settle`. Play's full
+  suite with master merged: 387 passed, 157 ignored, none failed (1,038 s); the wiki's 7 passed, its
+  check 0 problems.
+- **For the owner to judge by driving it**: the corners round the lot at 30 to 40 km/h on the keys;
+  running it up a kerb; how much it leans in a turn (a few degrees, which riders feel as the floor
+  tipping); its pace (faster than before, 74.6 km/h flat out: say if it should be governed back);
+  righting it with the rigid beam, pushed from its roof's side or pulled by its underside. Whether
+  it should roll as a real bus does (the option above, which steers it wider at speed), and whether
+  a bus on its side should count as wrecked, so its fresh one comes and it goes, are his to decide.
 
 ## D-112 — The 18-wheeler: a tractor and its 53 ft trailer in the freight yard, coupled by a joint; ten gears, 35 tonnes; it swings, folds on the hand brake, rolls in a fast bend and tears off in a hard crash (2026-11-05)
 

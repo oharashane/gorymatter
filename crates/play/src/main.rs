@@ -3099,14 +3099,20 @@ impl Game {
     /// corner crushed in (its crush panel's give, as a share of its travel; torn off counts as
     /// all of it) takes its wheel back toward the middle (`WHEEL_SETBACK` of the crush) and
     /// toes it out (`WHEEL_TOE` at the most), so the tyres pull the car that way; the engine's
-    /// crush takes its power (`ENGINE_LOSS` of it at the most, all of it torn out).
+    /// crush takes its power (`ENGINE_LOSS` of it at the most, all of it torn out). A frame end
+    /// bent side to side turns its axle's wheels with it (D-27); the track car's too since D-110's
+    /// 2026-11-06 addition, its frame ends alone.
     fn damage(&mut self, slot: usize) {
         let v = &mut self.vehs[slot];
+        // (the track car's frame ends alone, D-110's 2026-11-06 addition: nothing at its corners
+        // crushes, its wings come off at a knock and its engine is left as it was)
+        let frame_only = v.model == "trackcar";
         let corners: [&str; 4] = match v.model {
             "sedan" | "police" | "muscle" | "wagon" | "hatch" | "mini" => {
                 ["wing_l", "wing_r", "quarter_l", "quarter_r"]
             }
             "jeep" | "jeep2" => ["fender_fl", "fender_fr", "fender_rl", "fender_rr"],
+            "trackcar" => ["", "", "", ""],
             _ => return,
         };
         let share = |id: &str, v: &Veh, world: &PhysicsWorld| -> (f32, f32) {
@@ -3126,19 +3132,21 @@ impl Game {
             let c = p.crushed(world);
             ((c / travel).clamp(0.0, 1.0), c)
         };
-        let (health, _) = share("engine", v, &self.world);
-        v.engine = if v.built.panels.iter().any(|p| p.id == "engine") {
-            1.0 - ENGINE_LOSS * health
-        } else {
-            1.0
-        };
-        if health >= 1.0
-            && v.built
-                .panels
-                .iter()
-                .any(|p| p.id == "engine" && p.weld.is_none())
-        {
-            v.engine = 0.0;
+        if !frame_only {
+            let (health, _) = share("engine", v, &self.world);
+            v.engine = if v.built.panels.iter().any(|p| p.id == "engine") {
+                1.0 - ENGINE_LOSS * health
+            } else {
+                1.0
+            };
+            if health >= 1.0
+                && v.built
+                    .panels
+                    .iter()
+                    .any(|p| p.id == "engine" && p.weld.is_none())
+            {
+                v.engine = 0.0;
+            }
         }
         let Ride::Car(id) = v.built.vehicle else {
             return;
@@ -3165,9 +3173,15 @@ impl Game {
             let (p0, f0) = v.wheels0[w];
             let front = p0.z > 0.0;
             let skew = yaws[if front { 0 } else { 1 }] * FRAME_TOE;
-            // (the change that moves it: the corner's crush, and the frame's bend, in one)
-            let now = bend + skew.abs() * 10.0;
-            if (now - v.bent[w]).abs() < 0.03 {
+            // (the change that moves it: the corner's crush, and the frame's bend, in one; the
+            // track car's frame alone, either way and to a thirtieth of a degree, so its wheels
+            // keep to its bend and not to where a hit's swing last left them)
+            let (now, close) = if frame_only {
+                (skew * 10.0, 0.005)
+            } else {
+                (bend + skew.abs() * 10.0, 0.03)
+            };
+            if (now - v.bent[w]).abs() < close {
                 continue;
             }
             v.bent[w] = now;
@@ -4282,13 +4296,21 @@ impl Game {
     fn spawn_vehicle(
         &mut self,
         model: &'static str,
-        file: VehicleFile,
+        mut file: VehicleFile,
         group: u32,
         at: Vec3,
         heading: f32,
         rider: bool,
         paint: Option<String>,
     ) -> Result<usize, Box<dyn std::error::Error>> {
+        // (the world's shared grip, D-110's 2026-11-06 addition: no car's tyres share their grip,
+        // the files' own (the muscle car's), or every car's but the bus's, each on a tyre of its
+        // kind; a bike's never)
+        match self.settings.get(settings::K::SharedGrip) as i32 {
+            0 => file.wheels.shared_grip = false,
+            2 if model != "bus" => file.share_grip(),
+            _ => {}
+        }
         // (a school bus is school bus yellow unless painted, D-111)
         let paint = paint.or_else(|| (model == "bus").then(|| bus::YELLOW.to_string()));
         let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
@@ -5071,6 +5093,7 @@ impl Game {
         self.engines_before();
         // (pictures of the 18-wheeler, `PLAY_SEMI_DEMO`, D-112)
         self.semi_demo();
+        self.bus_turn_demo();
         // (each trailer braked as its tractor is, D-112)
         self.trailers_before();
         for v in self.vehs.iter_mut() {
@@ -8909,12 +8932,14 @@ mod tests {
     mod beamfix;
     mod breakables;
     mod bus;
+    mod busroll;
     mod comeback;
     mod driving;
     mod dually;
     mod engines;
     mod fastcars;
     mod fishtail;
+    mod grip;
     mod hospital;
     mod lamps;
     mod mix;

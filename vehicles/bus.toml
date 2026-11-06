@@ -41,14 +41,24 @@ dual = 0.3                        # the outer pair, this far outside the inner (
 wheelbase = 6.0
 attach = 0.1
 suspension = [0.1, 0.35]
-frequency = 1.3                   # leaf springs, soft, under a tall body
-front_frequency = 1.6
+# Jolt springs each wheel for the chassis's own mass as that wheel feels it, its turn included,
+# and the frame is a metre across, so it turns easily about its length: the springs are set for
+# far less than they carry. At 1.3 and 1.6 the rear wheels sat on their stops standing and every
+# wheel did in a turn, and a kerb was taken as a hammer blow by the frame (D-111's addition). At
+# 2.2 and 2.6 it stands in the middle of its travel, sunk 0.135 m behind and 0.123 m in front,
+# as springs of 1.36 and 1.42 Hz would sink under it.
+frequency = 2.2
+front_frequency = 2.6
 damping = 0.5
 steer = 42                        # a bus turns tight for its length
 drive = "rear"
 brake = 3400                      # air brakes; heavy, it still stops longer than a car
 hand_brake = 7000
-anti_roll = 40000
+# No anti-roll bars: Jolt hands a bar's push to the springs as a speed, so it acts far harder than
+# its stiffness says. On stiffer springs a bar of 2,000 (3,000 as the game sets bars) stood the bus
+# rigid in a turn, leaning 0.3° pulling 0.82 g, and its 40,000 bucked it off the ground standing,
+# as the 18-wheeler's did (D-112). On its springs alone it leans 3.8° there (D-111's addition).
+anti_roll = 0
 inertia = 12                      # each big wheel and tyre, kg·m²
 
 [engine]
@@ -636,11 +646,14 @@ colour = "brown"
 
 # --- the walls below the windows: each bends about the sill under a blow (D-27's frame-end
 # joint, welded between bends) and stays bent, so a car in the side folds them in; the door's
-# opening on the right between z 1.5 and 2.4 ---
+# opening on the right between z 1.5 and 2.4. They reach 0.45 m below the frame's middle, a skirt
+# over the blocks under the floor: on its springs the bus gives as it is hit, and with the walls
+# ending 0.22 m below it a sedan at 40 km/h folded them 3.9° and 3.1°, at 60 km/h 3.4° and 3.3°
+# (D-111's addition) ---
 [[panel]]
 id = "side_l1"
-at = [1.19, 0.34, 1.865]
-size = [0.06, 1.12, 1.23]
+at = [1.19, 0.225, 1.865]
+size = [0.06, 1.35, 1.23]
 mass = 21
 breaks = 40000
 bend = { at = [1.19, 0.9, 1.865], limits = [25, 3, 3], bends = 4000 }
@@ -648,8 +661,8 @@ colour = "yellow"
 
 [[panel]]
 id = "side_l2"
-at = [1.19, 0.34, -0.175]
-size = [0.06, 1.12, 2.85]
+at = [1.19, 0.225, -0.175]
+size = [0.06, 1.35, 2.85]
 mass = 48
 breaks = 40000
 bend = { at = [1.19, 0.9, -0.175], limits = [25, 3, 3], bends = 4000 }
@@ -657,8 +670,8 @@ colour = "yellow"
 
 [[panel]]
 id = "side_l3"
-at = [1.19, 0.34, -3.025]
-size = [0.06, 1.12, 2.85]
+at = [1.19, 0.225, -3.025]
+size = [0.06, 1.35, 2.85]
 mass = 48
 breaks = 40000
 bend = { at = [1.19, 0.9, -3.025], limits = [25, 3, 3], bends = 4000 }
@@ -666,8 +679,8 @@ colour = "yellow"
 
 [[panel]]
 id = "side_l4"
-at = [1.19, 0.34, -5.68]
-size = [0.06, 1.12, 2.46]
+at = [1.19, 0.225, -5.68]
+size = [0.06, 1.35, 2.46]
 mass = 41
 breaks = 40000
 bend = { at = [1.19, 0.9, -5.68], limits = [25, 3, 3], bends = 4000 }
@@ -675,8 +688,8 @@ colour = "yellow"
 
 [[panel]]
 id = "side_r2"
-at = [-1.19, 0.34, -0.05]
-size = [0.06, 1.12, 3.1]
+at = [-1.19, 0.225, -0.05]
+size = [0.06, 1.35, 3.1]
 mass = 52
 breaks = 40000
 bend = { at = [-1.19, 0.9, -0.05], limits = [25, 3, 3], bends = 4000 }
@@ -684,8 +697,8 @@ colour = "yellow"
 
 [[panel]]
 id = "side_r3"
-at = [-1.19, 0.34, -3.025]
-size = [0.06, 1.12, 2.85]
+at = [-1.19, 0.225, -3.025]
+size = [0.06, 1.35, 2.85]
 mass = 48
 breaks = 40000
 bend = { at = [-1.19, 0.9, -3.025], limits = [25, 3, 3], bends = 4000 }
@@ -693,8 +706,8 @@ colour = "yellow"
 
 [[panel]]
 id = "side_r4"
-at = [-1.19, 0.34, -5.68]
-size = [0.06, 1.12, 2.46]
+at = [-1.19, 0.225, -5.68]
+size = [0.06, 1.35, 2.46]
 mass = 41
 breaks = 40000
 bend = { at = [-1.19, 0.9, -5.68], limits = [25, 3, 3], bends = 4000 }

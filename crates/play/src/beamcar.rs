@@ -94,9 +94,19 @@ fn colour_of(name: &str) -> Value {
 }
 
 impl Game {
+    /// Its tyres' grip shared between along and across, as a beam car's always has been, unless
+    /// the world's shared grip is at none (D-110's 2026-11-06 addition).
+    fn beam_tyres(&self, body: &mut BeamBody) {
+        let shared = self.settings.get(crate::settings::K::SharedGrip) >= 1.0;
+        for w in body.wheels.iter_mut() {
+            w.shared = shared;
+        }
+    }
+
     pub(crate) fn spawn_beam(&mut self, model: &'static str, at: Vec3, heading: f32) -> usize {
         // (left in neutral)
-        let body = build_beam(model, at, heading);
+        let mut body = build_beam(model, at, heading);
+        self.beam_tyres(&mut body);
         // (its own points and its lamps' after them, D-64)
         let drawn = body.drawn(&body.shape);
         let pts: Vec<f32> = drawn
@@ -226,7 +236,9 @@ impl Game {
     pub(crate) fn reset_beam(&mut self, car: usize, at: Vec3, heading: f32) {
         // (its passengers out first, D-82)
         self.riders_out(crate::seats::Car::Beam(car));
-        self.beams[car].body = build_beam(self.beams[car].model, at, heading);
+        let mut body = build_beam(self.beams[car].model, at, heading);
+        self.beam_tyres(&mut body);
+        self.beams[car].body = body;
         // (a new one, parked: in first, off, its brakes on, D-96)
         self.beams[car].body.set_gear(1);
         self.beams[car].want = 1;

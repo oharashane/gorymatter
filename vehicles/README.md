@@ -56,7 +56,10 @@ are what is left of them from where the panel stands, uneven once it has turned 
 binding refused it every time and the weld stayed, overpowered in a crash and springing back.
 Its swing is a pyramid now. `steps = [velocity, position]` has the solver work the vehicle's
 island harder while the bend bends, and only then: the track car's front end bends with
-`steps = [100, 10]`. A crushed piece's slider is set again where
+`steps = [100, 10]`. In the game a `frame_front` or `frame_rear` bent side to side turns its
+axle's wheels by 0.35 of its bend (play's `damage`, D-27): the sedan's family's and the jeeps',
+and since D-110's 2026-11-06 addition the track car's, whose wheels keep to its bend either way to
+a thirtieth of a degree. A crushed piece's slider is set again where
 it stopped, so it cannot slide back out; and a crush piece is welded whenever its car stands
 still (under 1 m/s along the ground), so a parked car's nose does not creep in (D-34). Into a wall at 50 km/h overlapping 40%
 of its width the sedan's front end was left bent 14 degrees (D-27, held by friction alone);
@@ -240,6 +243,19 @@ grip sideways and a burnout keeps little (D-110's addition). `limited_slip` in `
 differential's ratio of the faster wheel to the slower past which the torque goes to the slower
 (Jolt's 1.4 if not given), 0 for an open differential.
 
+Play's world setting `shared_grip` (D-110's 2026-11-06 addition) decides whose tyres share their
+grip as each vehicle is made: 0 none, 1 the files' own (the muscle car's; the default), 2 every
+car's but the bus's and the motorbike's (`VehicleFile::share_grip`, which gives up `sliding`, the
+other callback: the circle takes a locked tyre's grip across as well). Shared so, a car runs on
+its `shared_tyre = { peak_along, grip_along }` in `[wheels]`, a tyre of its kind, read only then:
+`peak_along` in place of the file's, `grip_along` if given. The sedan's and the wagon's late-80s
+radials peak at 0.11, the police car's pursuit radials and the mini's low-profile ones at 0.09, the
+hatch's narrow radials on tall sidewalls at 0.12, the track car's semi-slicks at 0.08, the dually's
+39-inch and the cyber truck's 35-inch all-terrains at 0.14 and 0.13, the tuk tuk's small bias-ply
+at 0.15, the jeeps' old bias-ply off-road tyres at 0.16, the 18-wheeler's and its trailer's truck
+radials at 0.12. The beam jeeps' tyre (`gmat::beam`) has always shared its grip, a friction
+ellipse on its own curve; `beam::Wheel::shared` is off only at the setting's 0.
+
 ## A bus to walk about in
 
 The school bus (D-111, `bus.toml`) is a Jolt car like the sedan, built so players can stand and walk
@@ -252,6 +268,15 @@ the windows stand on `bend` joints about the sill, so a car in its side folds th
 
 The bus's `[chassis] drag` (D-112's) is 0.035: Jolt's 0.05 goes with the mass and drag does
 not, and the bus weighs about 9.5 sedans and drags about 6.8, so 0.71 of it.
+
+A spring's `frequency` is Jolt's, set for the chassis's own mass as each wheel feels it, its turn
+included; a chassis that is a narrow frame under heavy panels gets springs far softer than its
+weight needs. The bus's sat on their stops at 1.3 and 1.6 Hz, rigid, and its kerbs threw it over
+(D-111's addition): at 2.2 and 2.6 it stands in the middle of its travel. Its anti-roll bars are
+off: Jolt hands a bar's push to the springs as a speed, so a bar acts far harder than its number,
+and the bus's 40,000 bucked it off the ground on stiffer springs, as the 18-wheeler's 30,000 pumped
+the rig (D-112). A file's springs are worth checking standing (play's `bus_weight` prints the
+bus's, each wheel's spring and whether it is on its stop).
 
 ## Bikes
 
@@ -286,5 +311,5 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `mini.toml` | a small hatch, light but solid (D-109): 1,178 kg, 3.75 m on a 2.45 m wheelbase, 175 N·m, front drive, six gears, 40 degrees of lock; welds about 1.8 times the sedan's, stiffer crush mounts, its lamps in the bonnet; into a wall at 30 and 50 km/h nothing came off (the sedan its headlamps) |
 | `tuktuk.toml` | a tuk tuk (D-109): three wheels (`front_wheels = 1`), handlebars, 366 kg, a 15 N·m single to 7,500 rpm, four gears, a canopy on posts, a bench for two; in the game 0 to 60 km/h in 10.57 s, 80.5 km/h at the top, and thrown to full lock at 40 km/h it goes over |
 | `muscle.toml` | a 1970s muscle coupe (D-110): 1,760 kg, a 420 N·m V8 to the rear wheels through four gears, tyres that share their grip, 37 panels, two long heavy doors; full throttle from a standstill spins its tail round |
-| `trackcar.toml` | an exposed-frame track car (D-110): 597 kg, open, a 210 N·m four behind the seats to the rear wheels through six gears, sticky tyres, 21 panels and its tubes drawn on them, its frame's front end bending up and staying bent once its nose has crushed all the way; in the game 0 to 100 km/h in 3.23 s |
+| `trackcar.toml` | an exposed-frame track car (D-110): 597 kg, open, a 210 N·m four behind the seats to the rear wheels through six gears, sticky tyres, 21 panels and its tubes drawn on them, its frame's front end bending up and staying bent once its nose has crushed all the way, the front wheels turned by its bend aside; in the game 0 to 100 km/h in 3.23 s |
 | `bus.toml` | a full-size school bus (D-111): about 11,200 kg, a diesel of 560 N·m (1,008 in the game) red-lined at 2,600 rpm, six gears, rear drive on six tyres, 108 pieces and a sheet-metal bonnet; players walk about inside while it drives |
