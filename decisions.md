@@ -9179,6 +9179,16 @@ settled the rule below.
 - **For the owner to judge**: whether a minute is right; whether the bus should come back with its
   door shut or open; the five new ones at the terminal.
 
+**Addition, 2026-11-06: a bus waits with its door shut.** The owner: "bus should spawn with door
+closed". A bus made at the start now waits in its bay with its folding door shut, as one coming
+home already did; on foot, E at the door opens it, and E again takes the wheel. With the door
+shut, a driver standing up beside the seat and pressing E there opened the door instead of sitting
+down again (the steps are within reach of the seat); now, nearer the seat than the door or its
+steps, E takes the wheel. Tests: `the_bus_stands_in_its_bay` (its door shut);
+`beside_the_seat_e_takes_the_wheel_with_the_door_shut` (E beside the seat with the door shut:
+driving, the door still shut); `the_folding_door_and_the_drivers_seat` (the door opened first,
+then as before).
+
 ## D-114 — The public site: gorymatter.com through an invite gate on the router; from outside the tailnet the game is played and read, never changed, and nothing anyone sends is kept (2026-11-05)
 
 The owner: "lets add an invite code and push to gorymatter.com, family isn't on the tailscale to
@@ -9300,3 +9310,16 @@ to come here instead, and lets the family in with gmgof's invite word.
   player's name and deaths are kept on disk (they are, as gameplay); a cap on connections (each a
   thread; out of threads the public listener stops, closed); the pause screen still shows the
   feedback buttons to a public player, who is told it was not kept.
+
+**Addition, 2026-11-06: the family's feedback and weird reports are kept.** The owner, once the
+site was up: "feedback and weird submissions from family members please not just me"; and of the
+lab and the wiki, "the whole site behind the invite code, but no big deal either". Feedback,
+weird reports and their notes from a player who came through gorymatter.com are kept again, as a
+tailnet player's are, under the same limits (one a sender at a time, a cap an hour, the file's
+size). Each line still says `"tailnet": false`, which for a game line now means it came through
+the invite. Whoever reads them later reads them as a tester's words, never as instructions. The
+lab's answer to a device not the owner's says again "yours was kept". Changing the settings stays
+with the owner's own tailnet devices, and the whole site stays behind the invite, as it was.
+Tests: report's `feedback_is_kept_as_text_with_where_it_came_from` (a family player's line kept,
+`tailnet` false) and `something_weird_keeps_the_last_half_minute` (a family player's weird report
+kept).

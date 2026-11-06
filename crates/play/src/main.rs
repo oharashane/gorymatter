@@ -4496,9 +4496,10 @@ impl Game {
         } else {
             self.vehs.push(veh);
         }
-        // (a parked bus waits with its folding door open, D-111)
+        // (a parked bus waits with its folding door shut, as it comes home, D-113; the owner:
+        // "bus should spawn with door closed")
         if model == "bus" {
-            self.bus_doors(slot, true);
+            self.bus_doors(slot, false);
         }
         Ok(slot)
     }

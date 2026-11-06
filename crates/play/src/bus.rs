@@ -155,6 +155,19 @@ impl Game {
         if v.doors_open && v.driver.is_none() {
             return false;
         }
+        // (nearer the seat than the door or its steps, standing up inside beside it, E takes the
+        // wheel, the door shut or not: a bus waits with its door shut since D-113's addition)
+        if v.driver.is_none()
+            && let Some((p, r)) = pose(&self.world, v.built.chassis)
+        {
+            let door = ENTER[..2]
+                .iter()
+                .map(|&e| (p + r * e).distance(at))
+                .fold(f32::INFINITY, f32::min);
+            if (p + r * ENTER[2]).distance(at) < door {
+                return false;
+            }
+        }
         let open = !v.doors_open;
         self.bus_doors(slot, open);
         println!(
