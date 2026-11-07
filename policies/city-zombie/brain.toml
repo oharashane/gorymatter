@@ -65,7 +65,17 @@ walks = ["walk-104_02-r100-kerb"]
 # in 29 (29); on 104_02 2.56 m/s (2.41), 1.07 (1.06), 33% (33%), 24 (25). Up the town's kerb 16
 # of 16 (15). s150-kerb's file stays.
 run = "run-city-zombie-s175-kerb"
-getup = "getup-140_08"
+# (2026-11-07, D-123) getup: 140_08 trained on through the night of the 6th from the shipped
+# snapshot, half its episodes fallen off a step's edge backwards (D-116's addition), snapshot
+# 58,800. The lab, 20 episodes: laid on the floor up in 20 (4.9 s), fallen on the floor 15 (14
+# before), off an edge backwards 20 (9). In the game (getup_at_a_face, steps of 0.3, 0.4 and
+# 0.5 m, sixteen shoves each): with its back to the step, up in 44 of 48 and 4 died stuck (40
+# and 7 before); facing it 47 of 48 (46); on the open floor the same counts, a second quicker
+# from the back (10.1 s against 11.0). Walking into steps with nobody stepping up
+# (climb_measured, 18 runs): 41 falls, 1 died stuck, lay 15 s or more 14 times (44, 1, 15).
+# The front's pick (140_02's snapshot 54,800) stays out: facing a step it gained nothing, and
+# walking into steps with it in the brain 6 died stuck.
+getup = "getup-140_08-edge"
 getup_front = "getup-140_02"
 getup_side = "getup-139_18"
 crawl = "crawl"

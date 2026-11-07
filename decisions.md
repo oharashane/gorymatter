@@ -11290,3 +11290,31 @@ public url, and treat a tailscale instance as dev, and accept this as a major re
   stable and 8091 dev.
 - **The sandbox plan is the second major revision.** Its work lands on dev; the public site stays
   on the first revision until the owner moves it.
+
+
+## D-123 — The city zombie's get-up from the back, trained on across a step's edge through the night: knocked off a step backwards it gets up in 44 of 48, against 40 (2026-11-07)
+
+The night D-116 prepared ran from midnight to 07:36 on cores 8 and 9: each get-up resumed from
+its shipped snapshot, half its episodes fallen across the edge of a step 0.3 to 0.5 m high, half
+laid on the floor. The morning's `train/runs/edge/measure.sh` put the night's picks in the city
+zombie's brain in the game against the get-ups that ship, then the two were tried apart.
+
+- **The back's pick ships** as `policies/city-zombie/getup-140_08-edge.gmpl` (snapshot 58,800 of
+  its run; the brain's `getup`); the front's stays as it was. Knocked off a step backwards, it
+  gets up where it used to lie. The brain as it now ships, in the game (`getup_at_a_face`, steps
+  of 0.3, 0.4 and 0.5 m, sixteen shoves each): with its back to the step, up in 44 of 48 and 4
+  died stuck, against 40 of 48 and 7 before; facing the step 47 of 48 and 1 (46 and 1); on the
+  open floor the same counts as before (45 of 45 shoved from behind, 48 of 48 from the front), a
+  second quicker from the back (10.1 s against 11.0). Walking into steps with nobody stepping up
+  (`climb_measured` at 0.3, 0.4 and 0.5 m, 18 runs): 41 falls, 1 died stuck, lay 15 s or more at
+  a time 14 times (44, 1 and 15 before). In the lab (20 episodes): laid on the floor up in 20
+  (4.9 s), fallen on the floor 15 (14 before), off an edge backwards 20 (9).
+- **The front's pick stays out** (snapshot 54,800, kept in `train/runs/edge/edge-front/` of the
+  climb3 tree). In the lab it stood from across an edge toward it in 16 of 20 (3 as it ships),
+  but in the game it gained nothing facing a step (with both picks in the brain 47 of 48, against
+  46), and walking into steps with both picks in the brain 6 died stuck, against 1 with the back's
+  alone and 1 as they shipped: the front's pick is what gets stuck. (Both picks in the brain, with
+  its back to the step: 46 of 48, 2 died stuck.) The measures are seeded, so each run said the
+  same thing twice. Why it sticks is for a trace (`getup_trace`) before another night on it.
+- **Tests**: play's step-up, brain and get-up tests, 5 passed, 7 ignored (the measures). To dev
+  only (D-122); stable keeps the get-up it had until the owner has played this one.
