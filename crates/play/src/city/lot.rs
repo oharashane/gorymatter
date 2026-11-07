@@ -24,6 +24,9 @@ pub struct Bay {
     /// The middle of the square painted at its front corner: E looking at it brings a fresh
     /// one (D-115).
     pub spot: [f32; 3],
+    /// Its painted lines: between its side lines' middles, from its back to its front (x0, z0,
+    /// x1, z1); none where it has none (the rally car's place at the trailhead, a home).
+    pub lines: Option<[f32; 4]>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -56,6 +59,62 @@ const PITCH: f32 = 6.0;
 const DEPTH: f32 = 7.0;
 const FRONT: f32 = 3.0;
 
+/// The north row past the muscle car's bay (D-41's addition; the owner, 2026-11-06: "some of the
+/// cars in the lot are bunched up and not in their lines/spots"), west to east: the cargo van's
+/// bay, the truck bay, the pickup's and the sports saloon's, each by its lines' distances from the
+/// lot's east edge (west, east). The van and the pickup had stood in the 3.5 m and 3 m gaps either
+/// side of the truck bay between lines that were not theirs; now each bay is 5 m across, the truck
+/// bay 7 m (D-53), so every car has lines of its own with 1.3 m or more beside it, and the
+/// saloon's east line stands a metre short of the crash yard's poles.
+const EAST_ROW: [(&str, f32, f32); 4] = [
+    ("van", 27.0, 22.0),
+    ("dually", 22.0, 15.0),
+    ("pickup", 15.0, 10.0),
+    ("saloon", 10.0, 5.0),
+];
+
+/// Bay `model`'s lines in the north row past the muscle car (`EAST_ROW`), as x (west, east), in
+/// a lot whose east edge is `x1`.
+pub(super) fn east_row(model: &str, x1: f32) -> (f32, f32) {
+    let (_, w, e) = EAST_ROW
+        .iter()
+        .find(|r| r.0 == model)
+        .expect("a bay past the muscle car");
+    (x1 - w, x1 - e)
+}
+
+/// How far in from each side (x0, z0, x1, z1) paving `r` stops: half a metre, as on any of the
+/// town's lots, but none on a side the lot's other ground meets along its whole length. The
+/// block's lots thrown away for the lot are paved as one: each stopping short of the others left
+/// pale stripes a metre wide across the bays, one under the north row's cars.
+fn insets(r: [f32; 4], ground: &[[f32; 4]]) -> [f32; 4] {
+    // whether the others' sides along the line `at` (x when `along_z`, else z), on the far side
+    // (`far` is the index of their side that meets it), cover `lo` to `hi`
+    let met = |along_z: bool, at: f32, far: usize, lo: f32, hi: f32| {
+        let mut spans: Vec<(f32, f32)> = ground
+            .iter()
+            .filter(|o| (o[far] - at).abs() < 0.01)
+            .map(|o| if along_z { (o[1], o[3]) } else { (o[0], o[2]) })
+            .collect();
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut reach = lo;
+        for (s0, s1) in spans {
+            if s0 > reach + 0.01 {
+                break;
+            }
+            reach = reach.max(s1);
+        }
+        reach >= hi - 0.01
+    };
+    let pad = |m: bool| if m { 0.0 } else { 0.5 };
+    [
+        pad(met(true, r[0], 2, r[1], r[3])),
+        pad(met(false, r[1], 3, r[0], r[2])),
+        pad(met(true, r[2], 0, r[1], r[3])),
+        pad(met(false, r[3], 1, r[0], r[2])),
+    ]
+}
+
 impl Gen {
     /// The car lot in `lot` (x0, z0, x1, z1), the street on its -x side, on `ground`: the
     /// lots thrown away for it, each paved (they take in `lot`, and maybe more of the block).
@@ -63,11 +122,12 @@ impl Gen {
         let [x0, z0, x1, z1] = lot;
         let y = 0.171;
         for r in &ground {
+            let i = insets(*r, &ground);
             self.flat(
-                r[0] + 0.5,
-                r[1] + 0.5,
-                r[2] - 0.5,
-                r[3] - 0.5,
+                r[0] + i[0],
+                r[1] + i[1],
+                r[2] - i[2],
+                r[3] - i[3],
                 y,
                 "lot",
                 3.0,
@@ -133,6 +193,7 @@ impl Gen {
                 at: [cx, 0.15, cz],
                 heading,
                 spot: [px, 0.15, pz],
+                lines: Some([sides[0], back.min(front), sides[1], back.max(front)]),
             });
         }
         // (and the dually's, D-53, a bay of its own past the others)
@@ -155,14 +216,15 @@ impl Gen {
         }
         // the lights: tall poles along both edges, between the bays and over the yard; posts a
         // car knocks down, as the town's (D-29; the owner, 2026-11-03: "some of the lamps by
-        // the car lot weren't breakable either")
+        // the car lot weren't breakable either"). The north row's two past the muscle car stand
+        // on its lines (`EAST_ROW`): the muscle car's east line and the truck bay's east line.
         for (lx, lz, dz) in [
             (x0 + FRONT + PITCH * 2.0, z0 + 0.4, 1.0f32),
             (x0 + FRONT + PITCH * 4.5, z0 + 0.4, 1.0),
             (x1 - 12.0, z0 + 0.4, 1.0),
             (x0 + FRONT + PITCH, z1 - 0.9, -1.0),
-            (x1 - 26.0, z1 - 0.9, -1.0),
-            (x1 - 14.0, z1 - 0.9, -1.0),
+            (east_row("van", x1).0, z1 - 0.9, -1.0),
+            (east_row("dually", x1).1, z1 - 0.9, -1.0),
         ] {
             let start = self.mark();
             self.bx(

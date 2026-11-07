@@ -1,10 +1,11 @@
 //! Where the sports saloon and the rally car stand (D-117).
 //!
-//! - **The saloon** in the car lot's north row, past the truck bay (D-53): a bay as the others are,
-//!   6 m across and 7 m deep, facing south across the aisle, its lines painted either side and a
-//!   square at its front corner on the street's side where E brings a fresh one (D-41). It stands
-//!   between the floodlight at x 16 and the crash yard's poles at x 26, clear of both. No wheel
-//!   stop: a solid added to a finished place moves every body made after it (AGENTS.md).
+//! - **The saloon** in the car lot's north row, past the pickup's bay beyond the truck bay (D-53,
+//!   D-118): the row's last bay (`lot::EAST_ROW`), 5 m across and 7 m deep, facing south across
+//!   the aisle, its lines painted either side (its west line the pickup's east line) and a square
+//!   at its front corner on the street's side where E brings a fresh one (D-41). Its east line
+//!   stands a metre short of the crash yard's poles at x 26. No wheel stop: a solid added to a
+//!   finished place moves every body made after it (AGENTS.md).
 //! - **The rally car** at the trailhead where the east street runs out of town onto the off-road
 //!   ground (D-54: the dirt track starts there), beside the jeep parked at it, facing in, on the
 //!   flat ground short of the track; a square painted beside its tail where E brings a fresh one.
@@ -16,11 +17,10 @@
 
 use super::*;
 
-/// The saloon's bay: its middle across (x) and the hint's name.
-const SALOON_X: f32 = 19.5;
-/// How far apart the lot's bays are and how deep (`lot.rs`'s).
-const PITCH: f32 = 6.0;
+/// How deep the lot's bays are (`lot.rs`'s), and how far in from its west line the saloon's square
+/// at its front corner is (the work trucks' 5 m bays' own, `workbays.rs`).
 const DEPTH: f32 = 7.0;
+const SQUARE_IN: f32 = 0.7;
 /// The rally car's place against the trailhead (its middle across from the street's middle, and
 /// on from the trailhead toward the town), and its square's against the car's middle.
 const RALLY_AT: [f32; 2] = [3.5, 2.0];
@@ -30,11 +30,12 @@ impl Gen {
     /// The saloon's bay in the car lot `lot` (x0, z0, x1, z1), its back on the lot's north edge,
     /// facing south, its lines at `y` (the lot's paving).
     pub(super) fn saloon_bay(&mut self, lot: [f32; 4], y: f32) -> Bay {
-        let [_, _, _, z1] = lot;
-        let (cx, back, into) = (SALOON_X, z1 - 0.5, -1.0f32);
+        let [_, _, x1, z1] = lot;
+        let (west, east) = east_row("saloon", x1);
+        let (cx, back, into) = ((west + east) / 2.0, z1 - 0.5, -1.0f32);
         let front = back + into * DEPTH;
         let line = y + 0.01;
-        for sx in [cx - PITCH / 2.0, cx + PITCH / 2.0] {
+        for sx in [west, east] {
             self.flat(
                 sx - 0.07,
                 front.min(back),
@@ -45,7 +46,7 @@ impl Gen {
                 9.0,
             );
         }
-        let (px, pz) = (cx - PITCH / 2.0 + 0.9, front - into * 0.35);
+        let (px, pz) = (west + SQUARE_IN, front - into * 0.35);
         self.flat(
             px - 0.45,
             pz - 0.45,
@@ -61,6 +62,7 @@ impl Gen {
             at: [cx, 0.15, back + into * DEPTH / 2.0],
             heading: 180.0,
             spot: [px, 0.15, pz],
+            lines: Some([west, front.min(back), east, front.max(back)]),
         }
     }
 
@@ -92,6 +94,7 @@ impl Gen {
                 at: [cx, 0.0, cz],
                 heading: 180.0,
                 spot: [px, 0.0, pz],
+                lines: None,
             });
         }
     }

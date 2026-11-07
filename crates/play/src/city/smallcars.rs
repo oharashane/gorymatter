@@ -64,6 +64,7 @@ impl Gen {
                 at: [cx, 0.15, back + DEPTH / 2.0],
                 heading: 0.0,
                 spot: [px, 0.15, pz],
+                lines: Some([cx - PITCH / 2.0, back, cx + PITCH / 2.0, front]),
             });
         }
         bays

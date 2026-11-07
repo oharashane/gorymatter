@@ -5247,6 +5247,8 @@ impl Game {
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
         }
+        // (for pictures, "respawn the lot" at a set second, D-41's addition)
+        self.test_respawn_lot();
         self.tend_garage();
         // (the track car and the 18-wheeler home again a minute after they are taken, D-113)
         self.comebacks();
@@ -7471,6 +7473,8 @@ impl Game {
         if self.vehs[slot].model == "ebike" {
             return self.drive_ebike(k, slot, input);
         }
+        // (one of the lot's, asleep while it stood parked, awake from now on, D-41's addition)
+        self.rouse(slot);
         // (an electric motor has no gearbox, clutch or red line: its own drive, D-52)
         if self.vehs[slot].file.engine.electric {
             return self.drive_electric(k, slot, input, shifted);
@@ -9204,6 +9208,7 @@ mod tests {
     mod grip;
     mod hospital;
     mod lamps;
+    mod lotbays;
     mod mix;
     mod prowl;
     mod risers;

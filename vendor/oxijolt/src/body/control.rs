@@ -266,6 +266,26 @@ impl BodyMut<'_> {
         .ok_or(BodyError::NotFound(self.id))
     }
 
+    /// Lets this body fall asleep on its own or not (Jolt `Body::SetAllowSleeping`), as
+    /// [`BodySettings::allow_sleeping`](crate::BodySettings::allow_sleeping) does at creation.
+    /// Forbidding it does not wake a body that is asleep: [`activate`](Self::activate) does.
+    /// Static bodies ignore it; fails with [`BodyError::NotRigidBody`] for a soft body. Added in
+    /// gorymatter's vendored copy, for a parked car that sleeps until someone drives it.
+    pub fn set_allow_sleeping(&mut self, allow: bool) -> Result<(), BodyError> {
+        self.reject_soft_body()?;
+        with_locked_body(self.inner.body_lock_interface, self.id, |body| {
+            // SAFETY: `body` is locked for writing for the duration of the closure. Jolt's
+            // setter writes the motion properties, which a body that is not static has, as the
+            // check before it makes sure.
+            unsafe {
+                if !JPH_Body_IsStatic(body.as_ptr()) {
+                    JPH_Body_SetAllowSleeping(body.as_ptr(), allow);
+                }
+            }
+        })
+        .ok_or(BodyError::NotFound(self.id))
+    }
+
     /// What bounds an impulse on this body when it is a dynamic rigid body; `None` for static
     /// and kinematic bodies, which Jolt's impulse calls skip. Reads under a read lock that is
     /// released before the caller calls the locking body interface.

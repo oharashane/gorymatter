@@ -806,16 +806,7 @@ impl Game {
                     );
                 }
                 Change::RespawnLot => {
-                    let bays = self.city.lot.as_ref().map_or(0, |l| l.bays.len());
-                    let mut fresh = 0;
-                    let mut kept = Vec::new();
-                    for i in 0..bays {
-                        match self.fresh_bay(i) {
-                            Ok(_) => fresh += 1,
-                            Err(why) if !why.is_empty() => kept.push(why),
-                            Err(_) => {}
-                        }
-                    }
+                    let (fresh, kept) = self.fresh_lot();
                     said = format!(
                         "{fresh} of the lot's cars made fresh{}",
                         if kept.is_empty() {

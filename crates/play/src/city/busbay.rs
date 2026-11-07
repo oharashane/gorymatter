@@ -1,11 +1,13 @@
 //! The school bus's bay (D-111): the bus is 11.8 m from bumper to bumper, too long for the lot's
-//! bays (6 m apart, 7 m deep) or the truck bay (9 m deep), so it stands in one of its own in the
+//! bays (6 m apart, 7 m deep) or the truck bay (10 m deep), so it stands in one of its own in the
 //! lot's open north half, along its west edge, facing +z, its folding door on its right toward
 //! the street. Clear of the open spot play's tests use at (-15, 10) and what they set round it
 //! (the footing's wall 50 m across 2.45 m beyond it, the wand's line aimed at a wall 35 m off
 //! along +z, its sedan set 8 m to the side and 9 m on), and of a car sent at the north row's
-//! floodlights from the north. Lines painted either side of it as the bays' are, and a square
-//! painted at its front corner on the lot's side where E brings a fresh one. A town whose block did not give the lot its north half (another
+//! floodlights from the north. Lines painted either side of it as the bays' are, from half a metre
+//! behind its tail to half a metre past its nose (until D-41's addition they were drawn as if it
+//! faced -z, and its tail stood 1.9 m out past them), and a square painted at its front corner on
+//! the lot's side where E brings a fresh one. A town whose block did not give the lot its north half (another
 //! seed's: a parking lot stood there) has no room for it, and no bus: the south row past the
 //! jeeps is the small cars' (D-109).
 //!
@@ -26,8 +28,8 @@ impl Gen {
     /// (the lot's paving).
     pub(super) fn bus_bay(&mut self, ground: &[[f32; 4]], y: f32) -> Option<Bay> {
         let [cx, cz] = AT;
-        // (its front to the south, its back to the north; the door on its right, +x)
-        let (z0, z1) = (cz - AHEAD - 0.5, cz + BEHIND + 0.5);
+        // (its front to the north, its back to the south; the door on its right, -x)
+        let (z0, z1) = (cz - BEHIND - 0.5, cz + AHEAD + 0.5);
         let room = [
             cx - WIDE / 2.0 - 0.5,
             z0 - 0.5,
@@ -62,6 +64,7 @@ impl Gen {
             at: [cx, 0.15, cz],
             heading: 0.0,
             spot: [px, 0.15, pz],
+            lines: Some([cx - WIDE / 2.0, z0, cx + WIDE / 2.0, z1]),
         })
     }
 }

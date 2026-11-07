@@ -423,6 +423,7 @@ impl Game {
             at: [car_at.x, car_at.y, car_at.z],
             heading: out.x.atan2(out.z).to_degrees(),
             spot: [spot.x, o.y + 0.03, spot.z],
+            lines: None,
         };
         let slot = self.lot_vehicle(&bay, self.vehs.len())?;
         // (its home, D-113: a fresh one a minute after it is taken)

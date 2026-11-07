@@ -101,6 +101,7 @@ impl Game {
             at: [at.x, at.y, at.z],
             heading,
             spot: [at.x, at.y, at.z],
+            lines: None,
         });
         // what must be clear: each vehicle's outline at its place, half sizes and middle in
         // the home's frame, a little over

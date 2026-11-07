@@ -12,7 +12,7 @@ summary: Every car, truck and bike: its file's numbers, its quirks, and the two 
 
 ## In the car lot
 
-Each stands in a bay of its own [D-41], with "a square painted at each bay's front corner, where E brings a fresh one" [D-93]; the placards that named them went with the lot's other signs: "we need to remove the signs in the car lot, they arent destructible and get in the way" [D-93].
+Each stands in a bay of its own [D-41], asleep in Jolt until someone drives it: "A touch, a shot or a shove wakes one, as Jolt wakes anything" [D-41], and "the first time anyone drives it, it is kept awake for good, as every other vehicle is" [D-41]. The lot has "a square painted at each bay's front corner, where E brings a fresh one" [D-93]; the placards that named them went with the lot's other signs: "we need to remove the signs in the car lot, they arent destructible and get in the way" [D-93].
 
 - **Jeep v1** [[vehicle/jeep]]. The first vehicle file; the owner's word when it was proposed: "open top jeep sounds great" [D-14].
 - **Jeep v2** [[vehicle/jeep2]]. Its bonnet is one sheet of metal points, a true soft body [D-32].
