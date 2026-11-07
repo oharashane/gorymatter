@@ -43,12 +43,13 @@ use super::*;
 use crate::seats::Car;
 
 /// The cars with glass between their seats and the street.
-pub(crate) const CLOSED: [&str; 12] = [
+pub(crate) const CLOSED: [&str; 14] = [
     "sedan", "police", "dually", "cyber", "muscle", // (and the small cars, D-109)
     "wagon", "hatch", "mini", // (and the 18-wheeler's tractor, D-112)
     "semi", // (and the school bus, D-111)
     "bus",  // (and the sports saloon and the rally car, D-117)
-    "saloon", "rally",
+    "saloon", "rally", // (and the work trucks, D-118)
+    "pickup", "van",
 ];
 /// How near a car's sides a dumb zombie's middle comes before it takes a window (it has reached
 /// the car), and a smart one's (m).
@@ -1433,6 +1434,10 @@ pub(crate) mod tests {
 
     /// `model` set down at `at` facing +z with player 0 at its wheel.
     pub(crate) fn at_wheel(g: &mut Game, model: &str, at: Vec3) -> usize {
+        // (the lot's cars made at the first step, D-109, D-111, D-118)
+        if !g.vehs.iter().any(|v| v.model == model) {
+            g.step();
+        }
         let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
         let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
         let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();

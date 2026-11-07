@@ -10510,6 +10510,216 @@ feel ("generic names are great, it's just inspiration"): in the files and the ga
   whistle; whether the saloon at the shared grip (2) should be kept from spinning with W held, which
   its power at the game's torque does on any rear-drive car.
 
+## D-118 — The work trucks: a compact pickup that is very hard to wreck, and a windowless cargo van whose riders stand in its back (2026-11-06)
+
+The owner, among the new cars he asked for: "toyota hilux pickup (not fast, but nearly
+indestructible)" and "windowless cargo van". The makes are his shorthand: "generic names are great,
+it's just inspiration". In the files and the game they are `pickup` and `van`, with no badge, no
+maker's name and no grille of anyone's.
+
+- **The pickup** (`vehicles/pickup.toml`): a compact pickup in the style of a late-80s Japanese one,
+  1,881 kg. Its chassis is the ladder frame; on it a small turbo diesel of 200 N·m (360 in the game)
+  red-lined at 4,400 rpm, its pull low down, five gears, drive to all four wheels; a regular cab
+  with a bench seat for two (two halves, the driver's on the left, `seat_l` and `seat_r`); an open
+  bed with a tailgate hung at its foot and latched, its floor over the frame and clear of the tyres.
+  Faded red, a black steel bull bar on its nose.
+- **Nearly indestructible, by its metal** (D-03; the owner: "in a real physical game, no one is
+  safe" [D-84]). Nothing skips damage. Its panels hold about three times the sedan's (its doors
+  60 kN, latches 20 kN, the bed 120 to 400 kN), judged over a tenth of a second (the sedan's
+  over half that); its crush mounts are stiff and short; its frame's ends bend only past 100 and
+  90 kN·m (the sedan's 25 and 22); the engine sits on the frame's rails between the front wheels,
+  its mounts crushing only past 350 kN, 0.55 m behind the bull bar's face, so a wall meets the bar
+  (150 kN over 0.25 m), then the bumper, before it reaches the engine, the wings or the lamps. The
+  bar's body is its low rail, level with the frame, its hoop and uprights drawn on it: a bar the
+  height of the grille, with the engine on the frame's front end, turned that end up in a hit
+  (into a wall at 50 km/h it swung 23.8° and sprang back); with the rail low and the engine on the
+  rails, 8.7°. Its glass is a car's and breaks as any car's (D-101).
+- **The van** (`vehicles/van.toml`): a boxy high-roofed panel van, 2,100 kg, a petrol V6 of 220
+  N·m (396 in the game) to 4,800 rpm, five gears, rear drive. A cab with glass in its windscreen and
+  its two doors; behind the seats a steel bulkhead floor to roof; behind that a cargo box with no
+  glass at all, 2.7 m long, its roof 1.88 m over its floor, so a player stands in it. Built as the
+  sedan is (D-25): frame ends that bend, a nose and a tail on crush mounts, a bonnet that folds.
+  White.
+- **Its doors, by look** (D-115; `crates/play/src/van.rs`). Twin doors at the back hung at its
+  corners, which open and shut together, and a side door on the kerb side hung at its front edge.
+  "E acts on the first usable thing your look meets" [file:crates/play/src/usable.rs]: looking at
+  either back door opens or shuts the pair, looking at the side door opens or shuts it, from the
+  street or from inside the box. They hang on hinges with no latch, swung by their hinges' motors
+  at 2 rad/s to their stops (the side door's at 100°, the back pair's at 170°, standing out either
+  side of its back) and held there with up to 1,500 N·m, as the garage's door is (D-110): a push
+  past that turns them, and a crash past their hinges' rating tears them off. The glow sits on the
+  nearer door's handle and swings with it. Its driver's door is its driver's as every car's;
+  looking at its sides or back behind the cab is never a seat, and a rider in the box is never put
+  in one by looking.
+- **Riding in its back, and in the pickup's bed** (D-111's `riding`). Players walk in by the back
+  over its step bumper or in by the side door over a step outside it, and ride standing on its
+  floor; the pickup's bed carries them the same, got into with a jump over its tailgate. Walking
+  at them (`workcars_walk_in`, W held 4 s from 3 m off, the van's doors open): in by the back, and
+  in by the side door; a jump 3 m short of the pickup's tailgate landed in its bed. Its doorways
+  reach to its roof: with strips 10 cm deep over them, a player stopped on the step bumper, and at
+  the side door with no step stood on the road. Full gas from a standstill pulls harder than the floor's footing (D-111),
+  so a rider slides back; a hard stop throws them forward to the bulkhead.
+- **Zombies at the van.** With its doors shut its box has no glass to break and nothing between a
+  zombie and a rider but its body, so a zombie walks up to it and presses against it: it bangs on
+  no glass (D-101 takes only windows, and only for someone sitting in a closed car), it cannot get
+  in, and it bites nobody. With the back doors open, a rider standing by them is in reach of a
+  zombie at the step. Nothing was added to keep them out or in: the van's body is all of it.
+- **Under their sides.** Jolt's wheels are casts that meet nothing, and a sedan into the side of
+  either first slid under its body, lifted it and rolled it onto its side at 40 km/h, as one under
+  the bus's floor rolled the bus (D-111). Both have a sill between their wheels down to 0.24 m off
+  the road, a skirt behind each back wheel and a block inside each tyre (the tyres' weight taken
+  from the chassis's), so a car meets these.
+- **On their springs** (D-111's addition, the brief's rule for every new car). Jolt springs each
+  wheel for the chassis's own mass; both carry about half their weight in panels, so their springs
+  are 2.6 Hz behind and 3.1 (the pickup) and 3.2 (the van) in front. Standing, every wheel stands
+  mid-travel (the pickup's 0.192 to 0.194 m, the van's 0.184 to 0.211, of 0.08 to 0.29); no
+  anti-roll bars, as the bus has none since its addition: bars of 3,000 left the van leaning 0.2°
+  pulling 0.85 g in a turn. The van's chassis's weight sits 0.15 m behind its middle: forward of
+  it, on tyres sharing their grip, its tail stepped out round a turn.
+- **Tyres of their kind** (`shared_tyre`, D-110's addition): the pickup's late-80s light-truck
+  radials grip most slipping 13%, the van's light-truck bias-ply 15% (on a radial's 10%, W held
+  round a turn at 60 km/h slid it 37.7°).
+- **In the car lot** (D-41): the north row has no 6 m bay left (the sports saloon's, D-117, takes
+  the one past the dually's truck bay, and the crash yard's poles stand past that), so each stands
+  in a gap between two bays already painted there, facing south as that row does: the van between
+  the muscle car's bay and the truck bay (3.5 m across), the pickup between the truck bay and the
+  saloon's (3 m). Their lines are those bays'; too narrow for a square beside the nose, each has
+  its square painted on the aisle just ahead of its nose, where E brings a fresh one; no wheel
+  stops (`city/workbays.rs`). Made at the first step after the bus (`lot::MADE_LAST`), so every
+  body made before them is made as it was. The auto shop's terminal builds both (D-113).
+- **What every vehicle has**: the key (D-96), in by its driver's door, out by it; the shotgun seat
+  (D-82); each its own dash (D-81: the pickup's cluster on a high dash, its rev counter to 4,400,
+  the van's high in its cab, to 4,800, both speedometers to 100 mph) and its own engine (the
+  pickup's diesel four at rpm/30 with its injectors' clatter and a rumble that shakes it at idle,
+  the van's V6 at rpm/20, smooth); headlamps, tail lamps and their spots (D-64); glass zombies beat
+  on (`windows::CLOSED`); a crushed wing pulls its wheel (D-25); run-overs, blood, the wand and the
+  sword as on every car.
+- **Measured** (play's `tests/workcars.rs`; on this branch before master's D-116 and D-117 were
+  merged, but where marked; the van's before its doorways were raised and its side step added, at
+  2,094 kg; the town about each; "in the game" a wall set on the
+  fishtail pad and the car sent into it with nobody in it, then its driver back in and W held 4 s
+  with the wheel straight; "alone" `into_a_wall`):
+
+  | | pickup | van | sedan | police car | dually |
+  |---|---|---|---|---|---|
+  | mass, kg | 1,881 | 2,094 (2,100 now) | 1,227 | 1,233 | 4,059 |
+  | 0 to 60 / 100 km/h, s | 5.28 / 23.63 | 8.60 / 20.40 | 5.22 / 9.77 | 4.20 / 7.82 | 5.82 / 21.60 |
+  | top, km/h | 108.7 | 113.9 | 152.7 | 187.9 | 107.5 |
+  | stopped from 50 km/h, m | 12.14 | 11.51 | 11.51 | 11.50 | 11.92 |
+  | wheels on their stops straight at 60, the most in the held turn | 0, 0 of 4 | 0, 0 of 4 | 3, 4 of 4 | | |
+  | the held turn at 60, W held: tilt | 4.60° | 3.22° | 0.03° | | |
+
+- **Into a wall, in the game** (the hardest slowing; what came off; the engine's power left; its
+  front wheels' turn; then 4 s of W: how far it turned, its speed; fresh, the pickup turned 0.1° and
+  reached 47.8 km/h, the van 0.0° and 32.7, the sedan 0.1° and 43.8):
+
+  | | 30 km/h | 50 km/h | 80 km/h | 30 half on | 50 half on | 80 half on |
+  |---|---|---|---|---|---|---|
+  | pickup | 13.5 g; nothing; 100%; −0.17°; −1.5°, 47.1 | 28.0 g; nothing; 100%; +0.07°; +0.5°, 47.6 | 52.6 g; nothing; 100%; −0.29°; −2.6°, 46.9 | 13.4 g; nothing; 100%; −0.46°; −4.1°, 47.7 | 28.0 g; nothing; 100%; +0.33°; +2.7°, 47.2 | 48.5 g; nothing; 100%; −0.07°; −0.7°, 47.4 |
+  | sedan | 12.0 g; both headlamps; 59%; +0.03°; +8.7°, 38.5 | 28.1 g; both headlamps; 42%; +0.00°; +5.2°, 27.3 | 45.1 g; windscreen, headlamps; 32%; +0.09°; +5.5°, 19.6 | 12.2 g; a headlamp; 91%; −2.23°; −16.2°, 41.9 | 28.9 g; a headlamp; 50%; −2.86°; −15.3°, 34.9 | 44.7 g; windscreen, a headlamp, the bonnet's front; 40%; −4.38°; −24.5°, 29.3 |
+  | police car | 12.4 g; both headlamps; 95% | 29.4 g; both headlamps; 83% | 45.3 g; both headlamps; 31% | 12.0 g; a headlamp; 77% | 28.8 g; a headlamp; 54% | 44.8 g; a headlamp; 41% |
+  | dually | 12.2 g; nothing | 25.0 g; nothing | 35.7 g; nothing | 6.2 g; nothing | 16.7 g; nothing | 27.0 g; nothing |
+  | van | 16.5 g; both headlamps; 88%; −0.11°; −2.3°, 28.8 | 31.1 g; windscreen, headlamps; 72%; −0.26°; −1.1°, 26.5 | 45.9 g; windscreen, headlamps; 72%; −0.19°; −1.3°, 26.3 | 17.5 g; a headlamp; 100%; −2.16°; −13.5°, 32.3 | 24.6 g; a headlamp; 99%; −3.28°; −20.8°, 32.0 | 52.2 g; windscreen, a headlamp; 100%; −2.38°; −15.9°, 33.1 |
+
+  The dually's engine loses nothing in any crash (`damage` knows only the sedans', the jeeps', the
+  track car's and now these two's corners). Alone, the pickup's bull bar crushed 0.25, 0.30 and
+  0.32 m square on at 30, 50 and 80 km/h, its bumper 0.11, 0.16 and 0.23, its engine 0.07 at 80
+  and not at all at 30 or 50 (the sedan's 0.19, 0.33 and 0.37); its frame's front end swung up
+  2.4°, 8.7° and 19.8° and sprang back (the sedan's 1.5°, 2.7° and 53.5°); nothing came off it but
+  its right headlamp at 80 half on.
+- **A sedan into its side**, both parked broadside on a floor of their own, a sedan sent square into
+  the middle of the left side, nobody in either, 3 s (the hardest slowing; the most tilt; how far
+  shoved):
+
+  | | at 40 km/h | at 60 km/h |
+  |---|---|---|
+  | pickup | 4.7 g; 11.7°; 1.80 m; nothing off | 6.8 g; 178.9°, on its roof; 4.86 m; its windscreen and the left door's glass |
+  | van | 4.7 g; 10.3°; 1.57 m; nothing off | 7.0 g; 91.5°, on its side; 3.45 m; nothing off |
+  | sedan | 7.3 g; 2.5°; 3.01 m; the left door's latch | 14.3 g; 3.8°; 7.31 m; its windscreen |
+  | police car | 7.1 g; 3.3°; 2.70 m | 14.2 g; 4.0°; 6.12 m |
+  | dually | 2.4 g; 2.2°; 0.04 m; a step | 3.7 g; 5.5°; 0.07 m; a step |
+
+  At 60 both trucks roll away from the car, tripping over their own tyres as the hit drives them
+  sideways: with the hand brake off the same; with the whole weight's centre lower (the pickup's
+  0.409 m up against 0.478, the van's 0.448 against 0.544, before the van's weight moved back)
+  both still rolled; bars of 3,000 took the pickup's tilt at 40 to 3.4° and still rolled it at 60.
+  The low sedans and the heavy dually and cyber truck slide.
+- **Turns and kerbs** (busroll's measures): D held 6 s at 30, 40 and 50 km/h, the pickup pulled
+  0.90 to 0.91 g leaning 4.5°, the van 0.82 to 0.84 g leaning 3.1° to 3.3°, the sedan 0.85 to 0.86
+  g leaning 0.0°; the lock held at 0.3 with the speed rising, the pickup 1.07 g at 78.8 km/h, the
+  van 1.03 g at 83.2; the whole lock, 0.99 and 0.85 g; no wheel left the road and neither rolled.
+  Driven at a kerb as the town's at 30 and 50 km/h at 15° and 30°, the pickup tilted 6.7° at most
+  and the van 5.9°, a wheel off 0.13 and 0.15 s at most (the sedan 7.4°, 0.22 s); slid sideways
+  into it at 10, 20 and 30 km/h, 5.0° and 4.0° at most. Neither rolled.
+- **Shared grip, the setting at 0 and at 2** (D-110's addition's table, `grip::measure`): out of a
+  slow turn, the pickup's most slip 13.4° and 13.4°, the van's 11.1° and 11.1° (the sedan's 11.2°
+  and 67.0°, spun); braking in a turn, slip and turn, the pickup 16.1°, 38.0° and 12.5°, 45.4°, the
+  van 13.6°, 39.3° and 8.3°, 31.7°; a lane change at 80 km/h, most yaw and slip, the pickup
+  26.7°/s, 1.2° and 26.6°/s, 1.0°, the van 23.1°/s, 0.8° and 25.9°/s, 1.5° (the sedan 26.2°/s,
+  0.9° and spun); a held turn at 60, W held and fed, the pickup 1.7°, 1.9° and 1.7°, 1.8°, the van
+  1.3°, 1.4° and 6.3°, 6.4° (the sedan spun at 2); 0 to 100 km/h, the pickup 24.13 and 24.83 s, the
+  van 20.60 and 22.52; stopped from 50, the pickup 12.1 and 12.0 m, the van 12.3 and 12.3; a
+  hand-brake turn, the pickup 51° and 94°, the van 49° and 79°. Neither spins at 2.
+- **Zombies at a driver** (D-101's `window_bite_measured`, a city zombie set down at the twelve
+  places on the driver's side, 25 s, with master's D-116 merged): at the pickup 7 of 12 struck its
+  glass, none broke a window, none bit; at the van 6 struck, none broke one, none bit; at the sedan
+  12 struck, 5 broke a window, 3 bit. Their door glass stands higher than the sedan's.
+- **Zombies at the van's riders** (a rider standing in its box, in its middle or by the back, a dumb
+  zombie set down behind it or at its left, 30 s; with master's D-116 merged, zombies stepping up):
+  its doors shut, none of the four bit, none got in, none struck glass, the nearest a head came
+  0.51 m from the rider through the back doors; its back doors open, the rider by them and the
+  zombie behind, bitten at 4.52 s; the other three open, none; none climbed in over its step.
+- **Riders** (`riders_stand_in_the_van_and_the_pickup`): pulled away at full gas to 30 km/h, 8 s
+  held, then 6 s at 0.3 of the lock, a rider in the van's box moved 0.65 m against its floor at
+  most, on their feet and in the box; one in the pickup's bed 0.63 m, in it. S held from 30 km/h
+  threw them forward, the van's to the bulkhead.
+- **The doors** (`the_van_doors_open_and_shut_by_look`): looked at from 2 m behind it, E opened the
+  back pair to 170.0° each in 2.5 s; looking at a leaf open, E shut both; the side door the same
+  (100.0°); from inside the box the back pair opened; its driver's door got you in to drive; its
+  wall behind the cab, nothing; the bulkhead from inside, nothing.
+- **The wand and the sword** (`workcars_wand_and_sword`): held by the middle of its side with the
+  wand's grab from 6 m and the view raised 0.35 rad, the held point rose 1.76 m on the pickup and
+  1.65 on the van (2.12 on the sedan). A rider stood inside the van's box by its left wall, swung
+  at with the lit sword from outside, was struck: the blade goes through its wall.
+- **Cost.** The server's step with each driven 10 s on the pad, full gas and the wheel swinging,
+  the town about it, the sedan first and last: a median of 3.70 ms with the pickup (90th 4.99, 47
+  bodies), 3.72 with the van (4.93, 48), 3.86 and 3.73 with the sedan (5.25 and 4.96, 37 bodies);
+  again with the files as they are now on a busier machine, 9.13 ms with the pickup (11.72), 9.45
+  with the van (13.29), 9.70 and 12.33 with the sedan (14.54 and 20.58). On the page (1,280 by
+  720, headless Chromium on the GPU), the same view of each in the lot, before and behind: 168 and
+  195 draw calls and 383,920 and 377,656 triangles with the pickup, 166 and 195 and 383,916 and
+  377,656 with the van, 186 and 175 and 384,540 and 376,958 with the sedan; their boxes are drawn
+  in the shared batches.
+- **Pictures** (`train/runs/workcars/`, gitignored; headless Chromium against a server of this
+  branch): `workcars-sheet.png`, each from outside and from its driver's seat with its dash;
+  `crash-50-sheet.png` and `crash-80-sheet.png`, the lot's pickup and sedan each sent into a wall
+  (`PLAY_SHEET_DEMO`), 2.5 s after, side by side; `van-back-open-rider.png`, the van's back doors
+  open and a player standing in its box.
+- **Tests** that assert, in play's `tests/workcars.rs`: `the_van_doors_open_and_shut_by_look`,
+  `riders_stand_in_the_van_and_the_pickup` (on their feet, in the box, in the bed),
+  `a_shut_van_keeps_its_riders` (a zombie behind it and one at its side, 25 s, nobody bitten),
+  `the_work_trucks_stand_on_their_springs` (no wheel on its stop standing or straight at 60 km/h),
+  `the_pickup_takes_a_wall` (into a wall at 50 km/h the pickup loses nothing where the sedan loses
+  its lamps, its engine crushed less than half as far). The lists of the lot's models, the eyes,
+  the wheels, the heads under the roofs, the hands on the wheels and the glow's kinds take both.
+  The measures, ignored: `workcars_weight`, `workcars_pace`, `workcars_grip`, `workcars_tip`,
+  `workcars_walls`, `workcars_side`, `workcars_cost`, `workcars_van_zombies`,
+  `workcars_wand_and_sword`, `workcars_walk_in`. Hooks for pictures: `PLAY_VAN_BOARD=z;z` (players after the first
+  start standing in the lot's van's box) and `PLAY_VAN_OPEN=1` (its back doors opened). Play's full
+  suite with master's D-117, the D-109 addition and D-119 merged: 421 passed, 0 failed, 189 ignored
+  (1,465 s); the wiki's 7 passed, its check 0 problems over 175 pages. On the way,
+  `refuge::tests::zombies_keep_out_of_the_hospital` (the zombie set down in the lobby walks out)
+  failed with the bays as they first were and again after the van's doorways were raised (it stayed
+  in), and passed after each merge of master: a test that is chaos at one place, as D-109 found it.
+- **For the owner to judge by driving**: the pickup's pace (as quick as the sedan to 60 km/h on its
+  four driven wheels, then slow: 100 in about 24 s, about 109 at the top) and whether it feels
+  unbreakable or too much so (no crash measured took its engine's power); the van's pace and lean;
+  riding in the van's back with the doors shut and open, and zombies at its back doors; the doors
+  by look; the diesel's sound.
+- **Not yet**: a car into either's side at 60 km/h rolls it (above); the sword reaches a rider in
+  the van's box through its wall; the pickup's tailgate does not open by hand; the bull bar's hoop
+  is drawn, not felt.
+
 ## D-119 — City e-bikes: a light step-through share bike on a weak hub motor, quick to steer; two racks of one, a fresh one in its rack half a minute after it is taken (2026-11-06)
 
 The owner: "also add some city ebikes". The first plan (several docks of bikes, a motor that

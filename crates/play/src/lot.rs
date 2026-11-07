@@ -11,8 +11,10 @@ use crate::beamcar::BEAM_MODELS;
 /// it along, and some of play's tests are chaos (AGENTS.md); made then, everything the town and a
 /// test's scene make is made as it was before them.
 /// The school bus's after them (D-111), and the sports saloon's and the rally car's after it
-/// (D-117), their bays the lot's last.
-const MADE_LAST: [&str; 7] = ["wagon", "hatch", "mini", "tuktuk", "bus", "saloon", "rally"];
+/// (D-117), and the work trucks' last of all (D-118).
+const MADE_LAST: [&str; 9] = [
+    "wagon", "hatch", "mini", "tuktuk", "bus", "saloon", "rally", "pickup", "van",
+];
 
 /// What stands in a bay: a vehicle's slot, or a beam car's.
 #[derive(Clone, Copy, Debug, PartialEq)]

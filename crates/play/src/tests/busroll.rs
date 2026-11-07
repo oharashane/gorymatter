@@ -67,7 +67,7 @@ fn file_of(model: &str) -> VehicleFile {
 /// A game with player 0 at the wheel of a fresh `model` ("rig": the 18-wheeler hitched; "semi"
 /// its tractor alone), its engine running, at `START` on a floor of its own with the town's
 /// friction, settled 2 s; its slot (the tractor's).
-fn at_the_wheel(model: &str) -> (Game, usize) {
+pub(super) fn at_the_wheel(model: &str) -> (Game, usize) {
     at_the_wheel_of(model, None)
 }
 
@@ -119,7 +119,7 @@ pub(super) fn at_the_wheel_of(model: &str, file: Option<VehicleFile>) -> (Game, 
 /// One tick of player 0 driving `slot` toward `kmh` with the wheel at `s`: the gas (or S) by how
 /// far the speed is off, a paddle up off the gas when the road turns the engine past its shift-up
 /// revs, down past its shift-down revs, as a driver shifts (D-85).
-fn drive(g: &mut Game, slot: usize, kmh: f32, s: f32) {
+pub(super) fn drive(g: &mut Game, slot: usize, kmh: f32, s: f32) {
     let speed = forward(g, slot);
     let road = g.turned_revs(seats::Car::Jolt(slot), g.vehs[slot].gear);
     let v = &g.vehs[slot];
@@ -209,16 +209,16 @@ fn look(g: &Game, slot: usize) -> Look {
 /// wheels had, the longest any was off (s), and the pull when it rolled past 45° (each the turn's
 /// pull over the 0.25 s before).
 #[derive(Clone, Copy, Debug, Default)]
-struct Run {
-    most: f32,
-    most_kmh: f32,
-    lean: f32,
-    lift: Option<(f32, f32)>,
-    all_up: Option<(f32, f32)>,
-    longest_off: f32,
-    rolled: Option<(f32, f32)>,
+pub(super) struct Run {
+    pub most: f32,
+    pub most_kmh: f32,
+    pub lean: f32,
+    pub lift: Option<(f32, f32)>,
+    pub all_up: Option<(f32, f32)>,
+    pub longest_off: f32,
+    pub rolled: Option<(f32, f32)>,
     /// Ticks its spin jumped by more than 0.4 rad/s (D-112's kick).
-    kicks: u32,
+    pub kicks: u32,
 }
 
 #[derive(Default)]
@@ -289,7 +289,7 @@ fn up_to(g: &mut Game, slot: usize, kmh: f32) {
 
 /// The steady turn's threshold: from 10 km/h with the wheel held at `s`, the speed asked for
 /// rising 1 km/h a second to `top`, then held 10 s.
-fn ramp(model: &str, s: f32, top: f32) -> Run {
+pub(super) fn ramp(model: &str, s: f32, top: f32) -> Run {
     let (mut g, slot) = at_the_wheel(model);
     up_to(&mut g, slot, 10.0);
     let mut w = Watch::default();
@@ -307,7 +307,7 @@ fn ramp(model: &str, s: f32, top: f32) -> Run {
 
 /// A keyboard's turn: up to `kmh`, then the wheel at `s` (A or D held is 1) `secs` with the speed
 /// asked for held.
-fn turn(model: &str, kmh: f32, s: f32, secs: f32) -> Run {
+pub(super) fn turn(model: &str, kmh: f32, s: f32, secs: f32) -> Run {
     let (mut g, slot) = at_the_wheel(model);
     up_to(&mut g, slot, kmh);
     let mut w = Watch::default();
@@ -320,7 +320,7 @@ fn turn(model: &str, kmh: f32, s: f32, secs: f32) -> Run {
 
 /// A lane change: up to `kmh`, the wheel at `s` for `secs`, at -`s` for `secs`, then straight 4 s;
 /// and how far it moved across (m).
-fn lane_change(model: &str, kmh: f32, s: f32, secs: f32) -> (Run, f32) {
+pub(super) fn lane_change(model: &str, kmh: f32, s: f32, secs: f32) -> (Run, f32) {
     let (mut g, slot) = at_the_wheel(model);
     up_to(&mut g, slot, kmh);
     let x0 = g.body_at(g.vehs[slot].built.chassis).x;
@@ -342,7 +342,7 @@ fn lane_change(model: &str, kmh: f32, s: f32, secs: f32) -> (Run, f32) {
     (w.run, across)
 }
 
-fn show(r: &Run) -> String {
+pub(super) fn show(r: &Run) -> String {
     let at = |x: Option<(f32, f32)>| {
         x.map_or("no".to_string(), |(k, p)| {
             format!("{p:.2} g at {k:.1} km/h")
@@ -816,7 +816,7 @@ fn bus_settle() {
 /// from its line, facing that way (driven on, the speed held by the gas) or, `slide`, facing
 /// along the kerb and sliding sideways into it (nobody's foot on anything); 5 s after: the
 /// most it tilted (deg), whether it rolled past 45°, and the longest any wheel was off (s).
-fn kerb_strike(model: &str, kmh: f32, angle: f32, slide: bool) -> (f32, bool, f32) {
+pub(super) fn kerb_strike(model: &str, kmh: f32, angle: f32, slide: bool) -> (f32, bool, f32) {
     kerb_strike_of(model, None, kmh, angle, slide)
 }
 
