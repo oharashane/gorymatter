@@ -296,6 +296,9 @@ pub struct Env {
     start_phase: f32,
     /// The pelvis's Z when the policy took over: where the crawl's distance counts from.
     start_z: f32,
+    /// A get-up from across an edge (`edge_share`): its step's height and the height the body
+    /// stood at before it fell (0 before the face, the step's on it).
+    edge: Option<(f32, f32)>,
 }
 
 /// What the rate penalty is multiplied by (`LAB_RATE`, 1 when unset): a heavier, slower
@@ -451,6 +454,37 @@ pub fn topple_share() -> f32 {
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or(0.0)
     })
+}
+
+/// Get-ups from across an edge (D-116's addition): the share of get-up episodes (`LAB_EDGE`, 0 to
+/// 1; none by default) that start with the body fallen across the edge of a step `edge_heights`
+/// high, 6 m across and 10 m deep, as a zombie falls that walks into a step it does not step up:
+/// standing 0.35 to 0.75 m before its face, facing it within 20°, its motors off and shoved toward
+/// it, left to come to rest (its hips on the top or at the face, its legs hanging); with
+/// `LAB_EDGE_BACK=1`, standing on the step 0.15 to 0.45 m in from its edge, its back to it, shoved
+/// back off it (as a step-up goes over backwards). The step is ground to its feet; on its feet on
+/// the floor or on the step is up.
+pub fn edge_share() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_EDGE")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0.0)
+    })
+}
+
+/// The heights an edge's step is drawn between (`LAB_EDGE_HEIGHTS=LOW,HIGH`; the town's raised
+/// places', 0.3 to 0.5 m, when unset), as its lowest and its span.
+pub fn edge_heights() -> (f32, f32) {
+    static S: std::sync::OnceLock<(f32, f32)> = std::sync::OnceLock::new();
+    *S.get_or_init(|| range_knob("LAB_EDGE_HEIGHTS").unwrap_or((0.3, 0.2)))
+}
+
+/// Edges fallen off backwards instead (`LAB_EDGE_BACK=1`).
+pub fn edge_back() -> bool {
+    static S: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *S.get_or_init(|| std::env::var("LAB_EDGE_BACK").is_ok_and(|s| s.trim() == "1"))
 }
 
 /// Kerbs (D-22: zombies stalled at the sidewalk's step, which made a 4-inch step too
@@ -725,6 +759,30 @@ impl Env {
                 .expect("a step"),
             );
         }
+        // a get-up from across an edge (no draws without the knob, so runs from before are drawn
+        // the same): the step, and where the body stands to fall across it
+        let mut edge: Option<(f32, f32)> = None;
+        let edge_on = edge_share();
+        if task == Task::GetUp && edge_on > 0.0 && xorshift(&mut rng) < edge_on {
+            let (low, span) = edge_heights();
+            let height = low + xorshift(&mut rng) * span;
+            let (face, stand_y) = if edge_back() {
+                // (on it, its edge behind: the step runs from there forward)
+                (-(0.15 + xorshift(&mut rng) * 0.3), height)
+            } else {
+                (0.35 + xorshift(&mut rng) * 0.4, 0.0)
+            };
+            ground.push(
+                block(
+                    &mut world,
+                    Vec3::new(3.0, height / 2.0, 5.0),
+                    0.0,
+                    face + 5.0,
+                )
+                .expect("an edge's step"),
+            );
+            edge = Some((height, stand_y));
+        }
         let settings = h::settings_for(&spec, 1.0, true);
         // A get-up whose clip starts on the floor starts the body as the capture does:
         // laid down in its first frame, any way round, just clear of the floor, motors off.
@@ -736,7 +794,8 @@ impl Env {
         // In training, a share of them start anywhere in the capture instead (`rsi_share`).
         let mut start_phase = 0.0;
         let topple = topple_share();
-        let toppled = task == Task::GetUp && topple > 0.0 && xorshift(&mut rng) < topple;
+        let toppled = task == Task::GetUp
+            && (edge.is_some() || (topple > 0.0 && xorshift(&mut rng) < topple));
         let laid = match (task, clip) {
             (Task::GetUp, Some(c)) if !toppled => c.lie().map(|lie| {
                 let yaw = Quat::from_rotation_y(xorshift(&mut rng) * std::f32::consts::TAU);
@@ -763,7 +822,15 @@ impl Env {
                 h::spawn_posed(&mut world, spec.clone(), &settings, pose).expect("a body")
             }
             None => {
-                h::spawn_with(&mut world, spec.clone(), &settings, Vec3::ZERO, 0.0).expect("a body")
+                // (before an edge's face, facing it within 20°, or on it with its back to it)
+                let (feet, yaw) = match edge {
+                    Some((_, y)) => (
+                        Vec3::new(0.0, y, 0.0),
+                        (xorshift(&mut rng) - 0.5) * 40f32.to_radians(),
+                    ),
+                    None => (Vec3::ZERO, 0.0),
+                };
+                h::spawn_with(&mut world, spec.clone(), &settings, feet, yaw).expect("a body")
             }
         };
         let mut env = Self {
@@ -798,6 +865,7 @@ impl Env {
             episode_ticks: EPISODE_TICKS,
             start_phase,
             start_z: 0.0,
+            edge,
         };
         if task == Task::Steer {
             // The first command faces the body's own way, give or take, so the policy
@@ -860,6 +928,11 @@ impl Env {
                 Vec3::Z
             } else if r < crawl_prone() + crawl_supine() {
                 -Vec3::Z
+            } else if env.edge.is_some() {
+                // across the edge: toward its face, or back off it, within 20°
+                let b = (a / std::f32::consts::TAU - 0.5) * 40f32.to_radians();
+                let toward = Vec3::new(b.sin(), 0.0, b.cos());
+                if edge_back() { -toward } else { toward }
             } else {
                 Vec3::new(a.cos(), 0.0, a.sin())
             };
