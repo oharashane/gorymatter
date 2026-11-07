@@ -107,6 +107,7 @@ impl Gen {
             state: "lit".into(),
             ch: STEADY,
             sub: String::new(),
+            screen: None,
         });
     }
 }

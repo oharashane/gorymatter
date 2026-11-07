@@ -339,4 +339,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   walls are made at the first step (`make_alleys`), so a test that looks at the walk grid or
   plans steps once first. `Den::tune` turns the spiders' knobs in a test (`tests/prowl.rs`'s
   `tune_of("before")` is the spider as it was).
+- Screens (D-126, `crates/play/src/screen.rs`): a screen is a place, a size in cells and a feed;
+  its content is rows of text with a colour each, sent as a `screen` event only when they change
+  and in the welcome, never pixels; the page draws them on the sign of state `screen` the
+  billboard's body wears. The billboard is a thing (`Thing::Billboard`, `city/billboard.rs`)
+  generated before the hospital so the slices of parts counted from the end stay right, and made
+  at the first step after the raised places (`make_billboard`); a test that sizes anything by
+  `things` before the first step is one short. A held thing's `feet` (two for the billboard) are
+  what the smart zombies' map sees of it.
 - `cargo fmt` before committing.

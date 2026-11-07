@@ -10,6 +10,7 @@ use gmat::thing;
 use serde::Serialize;
 
 mod alleys;
+mod billboard;
 mod busbay;
 mod charger;
 mod grow;
@@ -24,6 +25,7 @@ mod surfaces;
 mod trucks;
 mod workbays;
 pub use alleys::AlleyMark;
+pub use billboard::BillboardMark;
 pub use charger::Charger;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use grow::{DOCK, Loose, Outskirts, grip};
@@ -335,6 +337,10 @@ pub struct Sign {
     /// `state` "board", not neon).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub sub: String,
+    /// A screen (`state` "screen", D-126): which of the game's screens the page draws on it
+    /// from the rows the server sends (`play::screen`), its `text` unused.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screen: Option<usize>,
 }
 
 #[derive(Serialize, Clone)]
@@ -481,6 +487,10 @@ pub struct City {
     pub raised: Vec<RaisedMark>,
     #[serde(skip)]
     pub raised_parts: usize,
+    /// The billboard downtown (D-126), a thing among `things`, made after the raised places and
+    /// lifted out with the other things.
+    #[serde(skip)]
+    pub billboard: Option<BillboardMark>,
 }
 
 /// The pieces of the city one prop added: its parts, each channel's emissive triangles and
@@ -550,12 +560,14 @@ pub enum Thing {
     RoofBox,
     /// A block of rubble from a building that fell.
     Debris,
+    /// The billboard downtown (D-126): two posts, its frame and its screen, one body.
+    Billboard,
 }
 
 impl Thing {
     /// Every kind, in order.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [Thing; 12] = [
+    pub const ALL: [Thing; 13] = [
         Thing::Floodlight,
         Thing::Signal,
         Thing::Booth,
@@ -568,6 +580,7 @@ impl Thing {
         Thing::Mast,
         Thing::RoofBox,
         Thing::Debris,
+        Thing::Billboard,
     ];
     /// Its file, `things/<file>.toml` (D-127): what it is made of, how heavy, how held.
     pub fn file(self) -> &'static str {
@@ -584,6 +597,7 @@ impl Thing {
             Thing::Mast => "mast",
             Thing::RoofBox => "roof-box",
             Thing::Debris => "debris",
+            Thing::Billboard => "billboard",
         }
     }
     pub fn name(self) -> &'static str {
@@ -600,6 +614,7 @@ impl Thing {
             Thing::Mast => "mast",
             Thing::RoofBox => "roof box",
             Thing::Debris => "debris",
+            Thing::Billboard => "billboard",
         }
     }
 }
@@ -2495,6 +2510,7 @@ impl Gen {
             state: state.into(),
             ch,
             sub: String::new(),
+            screen: None,
         });
         if state != "dead" {
             let l = at(f, a, 1.2);
@@ -3701,6 +3717,11 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.rally_bay();
     }
     g.ramps(&streets, ST);
+    // the billboard downtown (D-126): a thing, lifted out with the others, so its parts stand
+    // among the town's, before the places made last (whose parts are counted from the end)
+    if places {
+        g.billboard(&blocks, SW);
+    }
     // the hospital (D-80), on the middle block's lots thrown away for it, after everything but
     // the charging posts and the range
     if places {

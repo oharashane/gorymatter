@@ -712,6 +712,11 @@ impl Game {
                 continue;
             }
             if first {
+                // (the billboard's glass is shot out, D-126)
+                if self.screen_shot(body, at, by) {
+                    self.knock(body, at, dir * spec.push);
+                    continue;
+                }
                 // (a car's glass breaks to pieces, D-101)
                 let glass = self.vehs.iter().enumerate().find_map(|(slot, v)| {
                     v.built

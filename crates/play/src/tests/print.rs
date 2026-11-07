@@ -479,79 +479,100 @@ fn agree(a: &str, b: &str, tol: f64) -> bool {
     }
 }
 
-/// The first difference between two prints, if any: the line and the token.
+/// The first difference between two prints, if any: the line and the token. A body's shapes are
+/// matched as a set (a thing drawn from its file may list two alike posts the other way round).
 fn differs(before: &str, after: &str) -> Option<String> {
     let (bl, al): (Vec<&str>, Vec<&str>) = (before.lines().collect(), after.lines().collect());
     if bl.len() != al.len() {
         return Some(format!("{} lines before, {} after", bl.len(), al.len()));
     }
-    for (n, (b, a)) in bl.iter().zip(&al).enumerate().skip(1) {
-        let (bt, at): (Vec<&str>, Vec<&str>) = (
-            b.split_whitespace().collect(),
-            a.split_whitespace().collect(),
-        );
-        if bt.len() != at.len() {
-            return Some(format!("line {}: {b:?} against {a:?}", n + 1));
-        }
-        // a box's axes: three vectors compared as a set (two alike may swap)
-        if bt.first() == Some(&"shape") && bt.get(1) == Some(&"box") {
-            let vecs = |t: &[&str]| -> Vec<[f64; 3]> {
-                (0..3)
-                    .map(|k| {
-                        let o = 5 + k * 3;
-                        [
-                            t[o].parse().unwrap_or(f64::NAN),
-                            t[o + 1].parse().unwrap_or(f64::NAN),
-                            t[o + 2].parse().unwrap_or(f64::NAN),
-                        ]
-                    })
-                    .collect()
-            };
-            let (bv, av) = (vecs(&bt), vecs(&at));
-            let close = |p: &[f64; 3], q: &[f64; 3]| {
-                (0..3).all(|i| (p[i] - q[i]).abs() <= 2e-3 || (p[i] + q[i]).abs() <= 2e-3)
-                    && ((0..3).all(|i| (p[i] - q[i]).abs() <= 2e-3)
-                        || (0..3).all(|i| (p[i] + q[i]).abs() <= 2e-3))
-            };
-            let matched = bv.iter().all(|p| av.iter().any(|q| close(p, q)))
-                && av.iter().all(|q| bv.iter().any(|p| close(p, q)));
-            let rest = bt[..5]
-                .iter()
-                .zip(&at[..5])
-                .chain(bt[14..].iter().zip(&at[14..]))
-                .all(|(x, y)| agree(x, y, 2e-3));
-            if !(matched && rest) {
-                return Some(format!("line {}:\n  before {b}\n  after  {a}", n + 1));
+    let is_shape = |l: &str| l.starts_with("shape ");
+    let mut taken = vec![false; al.len()];
+    for (n, b) in bl.iter().enumerate().skip(1) {
+        if is_shape(b) {
+            // among the after-print's shape lines of this body (the run of them about line n),
+            // one not yet matched that agrees
+            let mut k = n;
+            while k > 0 && is_shape(al[k - 1]) {
+                k -= 1;
+            }
+            let found = (k..al.len())
+                .take_while(|&j| is_shape(al[j]))
+                .find(|&j| !taken[j] && line_agrees(b, al[j]));
+            match found {
+                Some(j) => taken[j] = true,
+                None => {
+                    return Some(format!(
+                        "line {}: no shape of this body matches it:\n  before {b}\n  after  {}",
+                        n + 1,
+                        al[n]
+                    ));
+                }
             }
             continue;
         }
-        for (k, (x, y)) in bt.iter().zip(&at).enumerate() {
-            // a mass by density over a drawn volume picks up the drawing's float noise: a tenth
-            // of a percent; sums of second moments carry more digits; everything else is a
-            // place, an extent or a count
-            let tol = match bt.first() {
-                _ if k > 0 && bt[k - 1] == "mass" => {
-                    1e-3 * x.parse::<f64>().unwrap_or(0.0).abs().max(1.0)
-                }
-                Some(&"slot") | Some(&"lights") | Some(&"halos") | Some(&"glow")
-                | Some(&"signs") | Some(&"glows") | Some(&"cars") | Some(&"wrecks")
-                | Some(&"kind")
-                    if k >= 2 =>
-                {
-                    0.05
-                }
-                _ => 2e-3,
-            };
-            if !agree(x, y, tol) {
-                return Some(format!(
-                    "line {}, word {}: {x:?} against {y:?}\n  before {b}\n  after  {a}",
-                    n + 1,
-                    k + 1
-                ));
-            }
+        if !line_agrees(b, al[n]) {
+            return Some(format!("line {}:\n  before {b}\n  after  {}", n + 1, al[n]));
         }
     }
     None
+}
+
+/// Whether two lines of a print agree within the tolerances: a box's axes as a set of three,
+/// a mass to a tenth of a percent, a sum of second moments to 0.05, anything else to 2 mm.
+fn line_agrees(b: &str, a: &str) -> bool {
+    let (bt, at): (Vec<&str>, Vec<&str>) = (
+        b.split_whitespace().collect(),
+        a.split_whitespace().collect(),
+    );
+    if bt.len() != at.len() {
+        return false;
+    }
+    if bt.first() == Some(&"shape") && bt.get(1) == Some(&"box") {
+        let vecs = |t: &[&str]| -> Vec<[f64; 3]> {
+            (0..3)
+                .map(|k| {
+                    let o = 5 + k * 3;
+                    [
+                        t[o].parse().unwrap_or(f64::NAN),
+                        t[o + 1].parse().unwrap_or(f64::NAN),
+                        t[o + 2].parse().unwrap_or(f64::NAN),
+                    ]
+                })
+                .collect()
+        };
+        let (bv, av) = (vecs(&bt), vecs(&at));
+        let close = |p: &[f64; 3], q: &[f64; 3]| {
+            (0..3).all(|i| (p[i] - q[i]).abs() <= 2e-3)
+                || (0..3).all(|i| (p[i] + q[i]).abs() <= 2e-3)
+        };
+        let matched = bv.iter().all(|p| av.iter().any(|q| close(p, q)))
+            && av.iter().all(|q| bv.iter().any(|p| close(p, q)));
+        let rest = bt[..5]
+            .iter()
+            .zip(&at[..5])
+            .chain(bt[14..].iter().zip(&at[14..]))
+            .all(|(x, y)| agree(x, y, 2e-3));
+        return matched && rest;
+    }
+    bt.iter().zip(&at).enumerate().all(|(k, (x, y))| {
+        // a mass by density over a drawn volume picks up the drawing's float noise: a tenth of
+        // a percent; sums of second moments carry more digits; everything else is a place, an
+        // extent or a count
+        let tol = match bt.first() {
+            _ if k > 0 && bt[k - 1] == "mass" => {
+                1e-3 * x.parse::<f64>().unwrap_or(0.0).abs().max(1.0)
+            }
+            Some(&"slot") | Some(&"lights") | Some(&"halos") | Some(&"glow") | Some(&"signs")
+            | Some(&"glows") | Some(&"cars") | Some(&"wrecks") | Some(&"kind")
+                if k >= 2 =>
+            {
+                0.05
+            }
+            _ => 2e-3,
+        };
+        agree(x, y, tol)
+    })
 }
 
 /// The town for each seed comes out as it was written down: every prop (the crates, the yard's

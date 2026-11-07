@@ -79,14 +79,18 @@ The menu is written in Rust (`crates/gmat/src/thing.rs`, `Behaviour`); a file pi
 - `explodes`: it blows up with a blast reaching `reach` m when its speed changes by more than
   `burst_dv` m/s in a tick, `armed_dv` once it has been thrown (D-30, D-31), or when shot enough
   (a world setting).
+- `screen`: it carries a screen of `cols` by `lines` characters (D-126, the billboard). What it
+  shows is a feed the game keeps in Rust (`play::screen`), rows of text the page draws; the
+  generator hangs the screen's sign on the thing, and a round shoots it out.
 
 ## The files
 
 `floodlight`, `signal`, `booth`, `board`, `blade`, `awning`, `bench`, `pump`, `tree`, `mast`,
-`roof-box` and `debris` are what D-102 made move and break; `lamp-post`, `highway-lamp`,
-`lot-lamp` and `yard-lamp` are the lamps' posts (D-29); `barrel` the fire barrels (D-29);
-`crate` the town's crates; `pallet`, `yard-crate`, `carton` and `drum` the freight yard's loose
-things (D-54). Each file's header says what it is and where its numbers came from.
+`roof-box` and `debris` are what D-102 made move and break, and `billboard` the screen
+downtown (D-126); `lamp-post`, `highway-lamp`, `lot-lamp` and `yard-lamp` are the lamps' posts
+(D-29); `barrel` the fire barrels (D-29); `crate` the town's crates; `pallet`, `yard-crate`,
+`carton` and `drum` the freight yard's loose things (D-54). Each file's header says what it is
+and where its numbers came from.
 
 ## Checks
 

@@ -3,8 +3,8 @@
 //! size, where it sits, its colour; the thing's mass, or a density over its parts), joints (a
 //! weld to the world or between parts, with the force and torque that tear it; hinges, sliders
 //! and ropes come with the next families), behaviours from a fixed menu written here (a lamp
-//! that goes dark when its hold gives, a fire, an explosion), and the numbers each behaviour
-//! takes. Files are read when a thing spawns, never every tick; the `Library` reads a file
+//! that goes dark when its hold gives, a fire, an explosion, a screen of so many characters),
+//! and the numbers each behaviour takes. Files are read when a thing spawns, never every tick; the `Library` reads a file
 //! again when it has changed on disk, so an edit shows at the next spawn.
 //!
 //! A file may name `[dimensions]` a placer sets (a mast's height, a block's three sizes); a
@@ -160,6 +160,9 @@ pub enum Behaviour {
         burst_dv: f32,
         armed_dv: f32,
     },
+    /// It carries a screen of `cols` by `lines` characters (D-126): what it shows is a feed the
+    /// game keeps in Rust (`play::screen`) and the page draws from the rows it is sent.
+    Screen { cols: u32, lines: u32 },
 }
 
 impl Behaviour {
@@ -168,6 +171,7 @@ impl Behaviour {
             Behaviour::Lamp { .. } => "lamp",
             Behaviour::Burns { .. } => "burns",
             Behaviour::Explodes { .. } => "explodes",
+            Behaviour::Screen { .. } => "screen",
         }
     }
 }
@@ -395,6 +399,11 @@ pub fn problems(t: &ThingFile) -> Vec<String> {
                     if !(*v > 0.0) {
                         errors.push(format!("behaviour explodes.{k}: more than 0"));
                     }
+                }
+            }
+            Behaviour::Screen { cols, lines } => {
+                if !(1..=200).contains(cols) || !(1..=100).contains(lines) {
+                    errors.push("behaviour screen: cols 1 to 200, lines 1 to 100".into());
                 }
             }
             _ => {}
@@ -647,6 +656,13 @@ impl ThingFile {
     pub fn burns(&self) -> Option<(f32, f32)> {
         self.behaviours.iter().find_map(|b| match b {
             Behaviour::Burns { out_after, moved } => Some((*out_after, *moved)),
+            _ => None,
+        })
+    }
+    /// Its screen's columns and lines, if it carries one.
+    pub fn screen(&self) -> Option<(usize, usize)> {
+        self.behaviours.iter().find_map(|b| match b {
+            Behaviour::Screen { cols, lines } => Some((*cols as usize, *lines as usize)),
             _ => None,
         })
     }

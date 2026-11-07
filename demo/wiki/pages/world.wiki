@@ -63,6 +63,12 @@ The owner wanted the track car "hiding in a garage somewhere in town" [D-110]. A
 
 The owner: "we don't need so many bikes, maybe two racks, one bike each, but they respawn when taken" [D-119]. "Two racks, one bike in each" [D-119], on the sidewalks: one across the cross street from the car lot's back, one across the main street east of the middle block. Each is "a post beside the bike's front wheel, its arm locking the bike's head tube" [D-119], and a car through it tears the bike out. A rack stands where "its bike and post meet nothing on the sidewalk and no part of the town" [D-119], clear of the raised places. Taken away, "a fresh one is locked in it" [D-119] after half a minute, and "The one taken stays where it is left" [D-119]. The bike in its rack sleeps in Jolt, so it costs next to nothing ([[vehicles]]).
 
+## The billboard
+
+The owner: "let's move the death score and some stats to a billboard downtown" [D-126]. It is "a big screen in a dark frame on two steel posts, on the middle block's west sidewalk by its north end, its face to the street you start in" [D-126], and it shows "the deaths board a name a row, most deaths first, fifteen a page, and a page of tonight's numbers" [D-126]: zombies standing, spiders alive, vehicles, players, how long the world has been up, the deaths of all time by cause and the tally; "the pages turn every 10 s" [D-126]. It is the game's first screen: "A screen is a thing with a place, a size in character cells and a feed" [D-126], and "its content is rows of text, each with a colour of the page's sixteen, never pixels" [D-126], "sent only when they change" [D-126]. "The page draws the rows as a low picture, 320 by 240, eight by twelve pixels a cell, every glyph one of sixteen colours, scaled up twice with a dark scanline on every other line and a soft glow under the glyphs" [D-126], lit so it reads at night.
+
+It is a physical thing, as the town's signs are (above): "one body, welded to the ground between its posts, held three times as hard as a lamp's post" [D-126]; "a round on its glass shoots it out, in a shower of glass and sparks, and the screen goes dark" [D-126], and "knocked down, its light goes out and the screen goes dark with it" [D-126]. The board left the pause screen for it ([[controls]]); the lab's [[stats]] page keeps it.
+
 ## The outskirts
 
 Asked whether to copy the town or grow round it, the owner: "let's grow not copy" [D-54]. So "the closed world grew on every side at once, 546 m across inside the road (346)" [D-54].
@@ -74,4 +80,4 @@ Asked whether to copy the town or grow round it, the owner: "let's grow not copy
 
 The north and west of that band are kept bare, for a suburb the record has not built yet [D-54].
 
-{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94 D-100 D-102 D-113 D-115 D-116 D-117 D-119 D-127}}
+{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94 D-100 D-102 D-113 D-115 D-116 D-117 D-119 D-126 D-127}}

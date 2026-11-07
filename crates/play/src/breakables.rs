@@ -77,9 +77,10 @@ pub(crate) struct Fixture {
     pub(crate) lights: Vec<usize>,
     /// What its weld gives under (N, N·m).
     pub(crate) hold: Option<(f32, f32)>,
-    /// A tall one's foot (a pole, a trunk), standing: smart zombies see it there while it is
-    /// held, as a lamp's post, not by the bounds of what it holds out over the street (D-89).
-    pub(crate) foot: Option<Vec3>,
+    /// A tall one's feet (a pole, a trunk; the billboard's two posts), standing: smart zombies
+    /// see it there while it is held, as a lamp's post, not by the bounds of what it holds out
+    /// over the street (D-89).
+    pub(crate) feet: Vec<Vec3>,
 }
 
 /// A thing's mass, kg, over its shapes as drawn.
@@ -619,12 +620,19 @@ impl Game {
                 Vec::new()
             },
             hold: sp.hold.filter(|_| t.anchor.is_some()),
-            foot: t.anchor.filter(|_| {
-                matches!(
-                    t.kind,
-                    Thing::Floodlight | Thing::Signal | Thing::Tree | Thing::Mast
-                )
-            }),
+            feet: match (t.kind, t.anchor) {
+                (Thing::Floodlight | Thing::Signal | Thing::Tree | Thing::Mast, Some(a)) => {
+                    vec![a]
+                }
+                // (the billboard's posts, each where it stands, D-126)
+                (Thing::Billboard, Some(a)) => t
+                    .shapes
+                    .iter()
+                    .filter(|s| !s.cyl && s.half.x < 0.2 && s.half.z < 0.2)
+                    .map(|s| Vec3::new(s.centre.x, a.y, s.centre.z))
+                    .collect(),
+                _ => Vec::new(),
+            },
         });
         Ok(self.things.len() - 1)
     }

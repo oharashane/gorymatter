@@ -1449,6 +1449,7 @@ impl Gen {
             state: "dead".into(),
             ch: BUZZ,
             sub: String::new(),
+            screen: None,
         });
         self.c
             .outskirts
