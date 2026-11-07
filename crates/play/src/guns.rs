@@ -648,7 +648,7 @@ impl Game {
                 }
                 // a car's nose (its engine and what is in front of it, or its chassis) too
                 if let Some(slot) = self.vehs.iter().position(|v| {
-                    v.model != "motorbike"
+                    v.file.kind != "bike"
                         && (v.built.chassis == body
                             || v.built.panels.iter().any(|p| {
                                 p.body == body

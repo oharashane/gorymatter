@@ -226,7 +226,7 @@ impl Game {
         };
         // (nor the track car's, among its tubes, D-110)
         if let Car::Jolt(slot) = car {
-            if matches!(self.vehs[slot].model, "motorbike" | "trackcar") {
+            if matches!(self.vehs[slot].model, "motorbike" | "trackcar" | "ebike") {
                 return false;
             }
         }
@@ -240,7 +240,7 @@ impl Game {
         // the motorbike's rider: its panels
         if let Mode::Drive { veh } = p.mode {
             let v = &self.vehs[veh];
-            if v.model == "motorbike" {
+            if v.file.kind == "bike" {
                 for panel in v.built.panels.iter().filter(|q| q.weld.is_some()) {
                     let zone = match panel.id.as_str() {
                         "rider_head" => Zone::Head,
@@ -576,7 +576,7 @@ impl Game {
             Some(Car::Jolt(slot)) => {
                 matches!(
                     self.vehs[slot].model,
-                    "jeep" | "jeep2" | "motorbike" | "trackcar"
+                    "jeep" | "jeep2" | "motorbike" | "trackcar" | "ebike"
                 )
             }
             Some(Car::Beam(c)) => self.beams[c].model.starts_with("jeep"),

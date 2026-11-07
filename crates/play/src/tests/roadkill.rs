@@ -630,7 +630,8 @@ fn bump_table() {
 /// and the motorbike's alike; it is not taken apart under the gib speed.
 #[test]
 fn a_tyre_on_its_trunk_kills_a_zombie() {
-    for model in ["sedan", "motorbike"] {
+    // (and the e-bike's narrow tyre, D-119)
+    for model in ["sedan", "motorbike", "ebike"] {
         let o = over(model, 10.0, Target::Lying);
         eprintln!("CRUSH {model} at 10 km/h over one lying: {}", cell(&o));
         assert!(o.dead && !o.gibbed, "{model}: {}", cell(&o));

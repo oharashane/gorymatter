@@ -47,6 +47,26 @@ pub(crate) enum Kind {
     Rig,
     /// The school bus (one vehicle, its home a bay of the car lot).
     Bus,
+    /// An e-bike, its home a rack (D-119): `ebike::RACK_AFTER` s, `ebike::RACK_MOST` of a rack's.
+    Ebike,
+}
+
+impl Kind {
+    /// How long one is taken before a fresh one comes (s).
+    fn after(self) -> f32 {
+        match self {
+            Kind::Ebike => crate::ebike::RACK_AFTER,
+            _ => AFTER,
+        }
+    }
+
+    /// The most of one home's in the world.
+    fn most(self) -> usize {
+        match self {
+            Kind::Ebike => crate::ebike::RACK_MOST,
+            _ => MOST,
+        }
+    }
 }
 
 /// One home and what belongs to it.
@@ -109,7 +129,9 @@ impl Game {
             }
             self.homes[s] = Some((at, heading));
         }
-        self.comebacks.retain(|c| c.kind != kind);
+        // (one home of a kind, but the e-bikes' racks, each its own, D-119)
+        self.comebacks
+            .retain(|c| c.kind != kind || (kind == Kind::Ebike && c.at.distance(at) > 0.01));
         self.comebacks.push(Comeback {
             kind,
             at,
@@ -266,7 +288,7 @@ impl Game {
             return;
         }
         let since = *self.comebacks[i].away_since.get_or_insert(tick);
-        if tick < since + (AFTER / DT).round() as u64 {
+        if tick < since + (self.comebacks[i].kind.after() / DT).round() as u64 {
             return;
         }
         // due: wrecks of its own that may be taken away go first (one at home would hold its
@@ -305,7 +327,7 @@ impl Game {
         let mut reuse: Option<Vec<usize>> = (!home_stands).then(|| home.clone());
         let others = self.comebacks[i].taken.len() + home_stands as usize;
         let mut home_went = false;
-        if others + 1 > MOST {
+        if others + 1 > self.comebacks[i].kind.most() {
             let mut candidates = self.comebacks[i].taken.clone();
             if home_stands {
                 candidates.push(home.clone());
@@ -364,6 +386,17 @@ impl Game {
                     }
                 }
             }
+            Kind::Ebike => {
+                let slot = reuse.map_or(self.vehs.len(), |g| g[0]);
+                match self.rack_at(at).map(|r| self.rack_bike(r, slot)) {
+                    Some(Ok(s)) => Some(vec![s]),
+                    Some(Err(e)) => {
+                        eprintln!("play: a fresh e-bike: {e}");
+                        None
+                    }
+                    None => None,
+                }
+            }
             Kind::Rig => match reuse {
                 Some(g) if g.len() == 2 => {
                     let (t, r) = self.respawn_rig_at(g[0], g[1], at.with_y(floor), heading);
@@ -395,6 +428,7 @@ impl Game {
             Kind::Track => "trackcar",
             Kind::Rig => "semi",
             Kind::Bus => "bus",
+            Kind::Ebike => "ebike",
         };
         println!(
             "play: a fresh {name} at home (slots {slots:?}), {} taken in the world",

@@ -45,7 +45,7 @@ fn take_away(g: &mut Game, kind: Kind, n: usize) {
         g.despawn_vehicle(s);
     }
     match kind {
-        Kind::Track | Kind::Bus => {
+        Kind::Track | Kind::Bus | Kind::Ebike => {
             let model = g.vehs[home[0]].model;
             let bay = city::Bay {
                 model,

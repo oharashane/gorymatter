@@ -191,7 +191,12 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   {"title": "The cyber truck", "rows": [
    ["R, left click", "up: reverse, neutral, drive"],
    ["C, right click", "down (into reverse only stopped)"],
-   ["", "Off the gas it slows itself; its battery is on the dash."]]}
+   ["", "Off the gas it slows itself; its battery is on the dash."]]},
+  {"title": "The e-bike", "rows": [
+   ["E", "on, looking at it; off, looking left or right"],
+   ["Q", "off"],
+   ["W", "its motor, building slowly; S brakes, and stopped walks it back"],
+   ["", "No key and no gears. Its speed and its battery are on the little display on its bars."]]}
  ]
 ]
 </script>
@@ -691,6 +696,7 @@ const STEP = 1 / 60;
 // in the closed cars at the face of the body seated low enough for its head to clear the roof
 // (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
 const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035] };
+EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-119)
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
 const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
 // lamps on vehicles: unlit glass, and lit while driven
@@ -699,6 +705,7 @@ const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Col
 // is its frame's, mid-floor: the v4's headlamps 2.14 m ahead of it, D-64); play's
 // `every_car_has_its_lamps_and_its_spots_at_them` holds each within 0.1 m of its lamp
 const HEADLIGHTS = { bus: [[0.72, 0.5, 4.54], [-0.72, 0.5, 4.54]], semi: [[0.95, 0.12, 3.88], [-0.95, 0.12, 3.88]], jeep3: [[0.32, 0.24, 2.03], [-0.32, 0.24, 2.03]], jeep4: [[0.32, 0.31, 2.19], [-0.32, 0.31, 2.19]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], police: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]], muscle: [[0.6, 0.13, 2.4], [-0.6, 0.13, 2.4]], trackcar: [[0.24, 0.34, 1.58], [-0.24, 0.34, 1.58]], wagon: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], hatch: [[0.5, 0.15, 1.88], [-0.5, 0.15, 1.88]], mini: [[0.5, 0.24, 1.52], [-0.5, 0.24, 1.52]], tuktuk: [[0, 0.5, 1.34]], saloon: [[0.54, 0.15, 2.04], [-0.54, 0.15, 2.04]], rally: [[0.52, 0.15, 1.91], [-0.52, 0.15, 1.91]] };
+HEADLIGHTS.ebike = [[0, 0.3, 0.68]]; // (the e-bike's lamp under its basket, D-119)
 // where a vehicle's engine bay is, against its chassis, for its smoke and its fire (the others'
 // are worked out where they are used)
 const ENGINE_AT = { dually: [0, 0.9, 2.4], bus: [0, 0.85, 3.3], cyber: [0, 1.2, 2.1], trackcar: [0, 0.3, -0.88] };
@@ -2427,6 +2434,54 @@ function updateOtherEngine(me, t) {
   const clat = E.clatter || 0;
   o.clatO.frequency.setTargetAtTime(base, t, 0.04); o.clatG.gain.setTargetAtTime(clat, t, 0.1); o.clatD.gain.setTargetAtTime(clat, t, 0.1);
 }
+// The e-bike (D-119): no engine. The nearest one ridden within `EB_EAR` m (yours first) is heard
+// where it is: its hub motor's faint whirr while it gives (its rider's record carries the motor's
+// watts in the revs' place), rising with the speed, and its freewheel's tick as the back wheel
+// runs past it, `EB_TEETH` ticks a turn, fading into a soft buzz fast.
+const EB_EAR = 25, EB_TEETH = 18, EB_RADIUS = 0.33;
+let ebLoop = null;
+function updateEbikeSound(me, t) {
+  if (!ebLoop) {
+    const p = ac.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 2; p.maxDistance = 60; p.rolloffFactor = 1.3; p.connect(master);
+    const w1 = ac.createOscillator(); w1.type = 'sine'; const w2 = ac.createOscillator(); w2.type = 'triangle';
+    const wf = ac.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 1800;
+    const wg = ac.createGain(); wg.gain.value = 0;
+    w1.connect(wf); w2.connect(wf); wf.connect(wg); wg.connect(p);
+    const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    const nf = ac.createBiquadFilter(); nf.type = 'highpass'; nf.frequency.value = 3200;
+    const tg = ac.createGain(); tg.gain.value = 0;
+    // (the tick: the noise gated by a falling saw at the ratchet's rate, a click and its decay)
+    const saw = ac.createOscillator(); saw.type = 'sawtooth'; saw.frequency.value = 10;
+    const depth = ac.createGain(); depth.gain.value = 0; saw.connect(depth); depth.connect(tg.gain);
+    const tickOut = ac.createGain(); tickOut.gain.value = 1;
+    n.connect(nf); nf.connect(tg); tg.connect(tickOut); tickOut.connect(p);
+    w1.start(); w2.start(); n.start(); saw.start();
+    ebLoop = { p, w1, w2, wg, tg, saw, depth };
+  }
+  const L = ebLoop, mine = me && me.mode === 1 && (vehicles[me.veh] || {}).model === 'ebike' ? me : null;
+  let best = mine, bd = 0;
+  if (!best) {
+    bd = EB_EAR;
+    for (const q of playersAt()) {
+      if (q.mode !== 1 || (vehicles[q.veh] || {}).model !== 'ebike' || Number.isNaN(q.feet[0])) continue;
+      const d = Math.hypot(q.feet[0] - camera.position.x, q.feet[1] - camera.position.y, q.feet[2] - camera.position.z);
+      if (d < bd) { bd = d; best = q; }
+    }
+  }
+  if (!best) { L.wg.gain.setTargetAtTime(0, t, 0.08); L.depth.gain.setTargetAtTime(0, t, 0.05); L.tg.gain.setTargetAtTime(0, t, 0.05); return; }
+  const at = mine ? camera.position : new T.Vector3(best.feet[0], best.feet[1] + 0.4, best.feet[2]);
+  L.p.positionX.setTargetAtTime(at.x, t, 0.05); L.p.positionY.setTargetAtTime(at.y, t, 0.05); L.p.positionZ.setTargetAtTime(at.z, t, 0.05);
+  const v = Math.max(0, best.kmh || 0) / 3.6, watts = Math.max(0, best.rpm || 0), give = Math.min(1, watts / 750);
+  // the whirr: a hub motor's poles, its pitch with the wheel's speed, loudest pulling hard
+  const f0 = 70 + v * 26;
+  L.w1.frequency.setTargetAtTime(f0, t, 0.05); L.w2.frequency.setTargetAtTime(f0 * 3.02, t, 0.05);
+  L.wg.gain.setTargetAtTime(watts > 5 ? 0.012 + 0.03 * Math.sqrt(give) : 0, t, 0.08);
+  // the freewheel's tick, coasting: the wheel's turns a second times its ratchet's teeth
+  const rate = v / (2 * Math.PI * EB_RADIUS) * EB_TEETH, coasting = watts <= 5 && v > 0.4;
+  L.saw.frequency.setTargetAtTime(Math.max(rate, 1), t, 0.03);
+  const k = coasting ? 0.05 * Math.min(1, 30 / Math.max(rate, 1)) + 0.008 : 0;
+  L.depth.gain.setTargetAtTime(-k, t, 0.04); L.tg.gain.setTargetAtTime(k, t, 0.04);
+}
 // a vehicle's tyres heard skidding (`skid` events, every 0.1 s while it slips): the loop it
 // has, or the free one heard longest ago, put where it is
 function skidAt(e) {
@@ -2582,6 +2637,7 @@ function updateSound(me, dt) {
   if (holdingNow && !wasHolding) { noise(master, t, 0.3, 'bandpass', 300, 1.5, 0.3, 2000); tone(master, t, 0.3, 'sine', 220, 660, 0.08); }
   wasHolding = holdingNow;
   updateOtherEngine(me, t);
+  updateEbikeSound(me, t);
   updateFar(t);
   updateSourceHums(t);
   // footsteps, yours and everyone's on foot, from how far they walk (strides lengthen with
@@ -3909,6 +3965,7 @@ function updateSources(dt) {
 // wheels' rims a third.
 // (how far the view dips from level in each, where your eyes are on the body you drive with)
 const VIEW_DIP = { dually: -0.06, bus: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, muscle: -0.06, trackcar: -0.08, wagon: -0.06, hatch: -0.06, mini: -0.06, tuktuk: -0.12, semi: -0.15, saloon: -0.06, rally: -0.06 };
+VIEW_DIP.ebike = -0.35; // (the e-bike's bars and display low in the view, D-119)
 // each engine's red line (its file's, or its beam car's drive), so the needle reaches the red at
 // its red line, the dial running to 7/6 of it: the dually's diesel at 3,300 sat under half way
 // on a 7,000 dial while its limiter cut in (the owner, 2026-11-03: "it seems to trigger redline
@@ -3948,6 +4005,9 @@ const DASH = {
   semi: { eye: [0.55, 1.497, 1.431], at: [0.55, 1.07, 2.0], drop: 0.06, w: 0.3, wheel: [0.55, 0.83, 1.75], r: 0.24, tilt: 0.8, shelf: [[0, 0.9, 2.05], [2.1, 0.1, 0.2]] },
 };
 DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan;
+// (the e-bike's display, D-119: small, on a stalk from its bars' clamp, its speed in mph, its
+// battery and a bolt while the motor gives; no rev counter, no gear, no key's lamp)
+DASH.ebike = { eye: [0, 1.38, -0.04], bars: [0, 0.7, 0.36], at: [0, 0.83, 0.47], w: 0.14, ebike: true };
 const BARS_AXIS = new T.Vector3(0, Math.cos(0.44), -Math.sin(0.44));
 // the dials: a value's angle from straight up, clockwise as you look at it
 const DIAL_A = 2.2;
@@ -3955,7 +4015,7 @@ const dialAngle = (v, top) => -DIAL_A + 2 * DIAL_A * clamp(v, 0, top) / top;
 // the atlas: each model's cluster (512 by 256 pixels; the cluster as wide as it is twice high),
 // then the glyphs (128 by 128): the gears, and the bolt of a battery on charge
 const DASH_PX = 2048, CELL_W = 512, CELL_H = 256, GLYPH = 128, GLYPH_Y = 1536;
-const GLYPHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'N', 'R', 'D', 'bolt', '10', '11', '12', '13', '14', '15', '16', '17', '18'];
+const GLYPHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'N', 'R', 'D', 'bolt', '10', '11', '12', '13', '14', '15', '16', '17', '18', '0'];
 // in a cluster's pixels: the two dials' middles and radius, the gear's window, the battery
 const DIAL_L = [128, 116], DIAL_R = [384, 116], DIAL_PX = 104, GEAR_WIN = [256, 206, 60, 72], BATT_BOX = [136, 60];
 // the ignition's lamp between the dials (D-96): its middle and its lens's size, px; green while
@@ -3963,8 +4023,12 @@ const DIAL_L = [128, 116], DIAL_R = [384, 116], DIAL_PX = 104, GEAR_WIN = [256, 
 // when it is off
 // (small and dim, the owner: "for the dash lamp, ok as long as it's small and not too bright")
 const IGN = [256, 60, 16];
+// the e-bike's display (D-119), in its cell's pixels: the digits' middles and height, the battery's
+// middle and size, the bolt's middle
+const EB_DIGITS = [110, 214], EB_DIGIT_Y = 108, EB_BATT_AT = [390, 92], EB_BATT = [150, 64], EB_BOLT = [390, 190];
 const IGN_RUN = [0.1, 0.38, 0.14], IGN_STOPPED = [0.42, 0.07, 0.05], IGN_OFF = [0.07, 0.065, 0.06];
 const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8, wagon: 0, hatch: 9, mini: 10, tuktuk: 11, semi: 12, bus: 13, saloon: 16, rally: 17 };
+DASH_FACES.ebike = 23; // (the atlas's last cell, D-119)
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -3985,6 +4049,7 @@ const dashAtlas = (() => {
   };
   const cluster = (p, model) => {
     const x0 = (p % 4) * CELL_W, y0 = Math.floor(p / 4) * CELL_H, bike = model === 'motorbike', ev = model === 'cyber';
+    if (model === 'ebike') { ebikeFace(x0, y0); return; }
     g.fillStyle = '#0d0e11'; g.fillRect(x0, y0, CELL_W, CELL_H);
     g.strokeStyle = '#2c2c31'; g.lineWidth = 6; g.strokeRect(x0 + 3, y0 + 3, CELL_W - 6, CELL_H - 6);
     const red = RED_RPM[model] || 6000, top = rpmTop(model);
@@ -4008,6 +4073,19 @@ const dashAtlas = (() => {
     g.fillStyle = '#020203'; g.fillRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
     g.strokeStyle = '#3a3a42'; g.lineWidth = 3; g.strokeRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
   };
+  // the e-bike's display (D-119): a dark screen, two windows for the speed's digits over MPH, and
+  // a battery's outline to the right with the bolt's window under it
+  function ebikeFace(x0, y0) {
+    g.fillStyle = '#0a0f0e'; g.fillRect(x0, y0, CELL_W, CELL_H);
+    g.strokeStyle = '#1f9e8f'; g.lineWidth = 8; g.strokeRect(x0 + 4, y0 + 4, CELL_W - 8, CELL_H - 8);
+    for (const dx of EB_DIGITS) { g.fillStyle = '#050807'; g.fillRect(x0 + dx - 46, y0 + EB_DIGIT_Y - 62, 92, 124); }
+    g.fillStyle = '#9fd6cc'; g.font = `bold 26px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('MPH', x0 + (EB_DIGITS[0] + EB_DIGITS[1]) / 2, y0 + 222);
+    const [bw, bh] = EB_BATT, L = x0 + EB_BATT_AT[0] - bw / 2, T0 = y0 + EB_BATT_AT[1] - bh / 2;
+    g.strokeStyle = '#f2efe8'; g.lineWidth = 5; g.beginPath();
+    if (g.roundRect) g.roundRect(L, T0, bw, bh, 8); else g.rect(L, T0, bw, bh);
+    g.stroke(); g.fillStyle = '#f2efe8'; g.fillRect(L + bw + 4, T0 + bh / 2 - 10, 8, 20);
+  }
   for (const [model, p] of Object.entries(DASH_FACES)) if (model !== 'police' && model !== 'jeep4' && model !== 'wagon') cluster(p, model);
   GLYPHS.forEach((s, i) => {
     const x = (i % 16) * GLYPH, y = GLYPH_Y + Math.floor(i / 16) * GLYPH;
@@ -4053,6 +4131,7 @@ const DASH_DARK = [0.14, 0.13, 0.118], DASH_RUBBER = [0.094, 0.09, 0.1], DASH_AM
 const m4 = () => new T.Matrix4(), TV = (x, y, z) => m4().makeTranslation(x, y, z), SV = (x, y, z) => m4().makeScale(x, y, z);
 const mul = (...ms) => ms.reduce((a, b) => a.multiply(b), m4());
 function dashKit(model) {
+  if (DASH[model].ebike) return ebikeKit(model);
   // (`onBars`: the kit rides on handlebars, the bike's and the tuk tuk's, D-109)
   const d = DASH[model], bike = model === 'motorbike', onBars = !!d.bars, ev = !!d.ev, W = d.w, s = W / CELL_W, pieces = [];
   const E = new T.Vector3().fromArray(d.eye), C = new T.Vector3().fromArray(d.at);
@@ -4108,12 +4187,36 @@ function dashKit(model) {
   }
   return pieces;
 }
+// The e-bike's display on its bars (D-119): the clamp, the grips and a stalk; the screen facing your
+// eyes in its housing; the speed's two digits ('digit', 1 the tens); the battery's fill; the bolt
+// ('assist') while the motor gives.
+function ebikeKit(model) {
+  const d = DASH[model], W = d.w, s = W / CELL_W, pieces = [];
+  const E = new T.Vector3().fromArray(d.eye), C = new T.Vector3().fromArray(d.at), B = d.bars;
+  const face = m4().lookAt(E, C, new T.Vector3(0, 1, 0)).setPosition(C);
+  const pre = [TV(B[0], B[1], B[2]), 'bars'], base = mul(TV(-B[0], -B[1], -B[2]), face);
+  pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(TV(0, 0, 0), SV(0.05, 0.04, 0.05))] });
+  for (const sx of [-1, 1]) pieces.push({ mesh: 'b', c: DASH_RUBBER, chain: [...pre, mul(TV(sx * 0.27, 0, 0), SV(0.11, 0.036, 0.036))] });
+  pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(TV(0, (C.y - B[1]) / 2, (C.z - B[2]) / 2), SV(0.02, Math.abs(C.y - B[1]), 0.02))] });
+  const px = (x, y) => [(x - CELL_W / 2) * s, (CELL_H / 2 - y) * s];
+  pieces.push({ mesh: 'f', uv: faceUv(model), chain: [...pre, mul(base, SV(W, W / 2, 1))] });
+  pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(base, TV(0, 0, -0.012), SV(W + 0.012, W / 2 + 0.012, 0.022))] });
+  EB_DIGITS.forEach((dx, i) => {
+    const [x, y] = px(dx, EB_DIGIT_Y);
+    pieces.push({ mesh: 'f', digit: i === 0 ? 1 : 0, uv: glyphUv('0'), chain: [...pre, mul(base, TV(x, y, 0.002), SV(118 * s, 118 * s, 1))] });
+  });
+  const [bw, bh] = EB_BATT, [lx, ly] = px(EB_BATT_AT[0] - bw / 2 + 8, EB_BATT_AT[1]), fw = (bw - 16) * s, fh = (bh - 16) * s;
+  pieces.push({ mesh: 'b', c: [0.95, 0.94, 0.91], fill: true, chain: [...pre, mul(base, TV(lx, ly, 0.003)), 'fill', mul(TV(fw / 2, 0, 0), SV(fw, fh, 0.002))] });
+  const [bx, by] = px(EB_BOLT[0], EB_BOLT[1]);
+  pieces.push({ mesh: 'f', uv: glyphUv('bolt'), chain: [...pre, mul(base, TV(bx, by, 0.004)), 'assist', SV(70 * s, 70 * s, 1)] });
+  return pieces;
+}
 const DASH_KITS = {};
 for (const model of Object.keys(DASH)) DASH_KITS[model] = dashKit(model);
 // Which vehicles have a dash and where each one's pieces are in the meshes: laid out again when
 // the vehicles change.
 let dashKey = '', dashCars = [];
-const dashTurns = { wheel: m4(), bars: m4(), spd: m4(), rpm: m4(), fill: m4(), bolt: m4() };
+const dashTurns = { wheel: m4(), bars: m4(), spd: m4(), rpm: m4(), fill: m4(), bolt: m4(), assist: m4() };
 const dashT = new T.Matrix4(), dashV = new T.Matrix4(), dashQ = new T.Quaternion(), dashP = new T.Vector3(), dashOne = new T.Vector3(1, 1, 1), dashZero = new T.Matrix4().makeScale(0, 0, 0);
 function dashLayout() {
   const key = vehicles.map((v) => `${v.model}:${v.chassis}`).join(',');
@@ -4172,6 +4275,9 @@ function updateDashes(ps, dt) {
     const flat = !!batt && batt.level === 0, blink = flat && performance.now() % 1000 < 500;
     turns.fill.makeScale(batt && batt.level > 0 ? Math.max(0.055, batt.level) : blink ? 0.16 : 0.001, 1, 1);
     if (batt && batt.filling) turns.bolt.identity(); else turns.bolt.makeScale(0, 0, 0);
+    // (the e-bike's bolt while its motor gives, its record's revs being the motor's watts, D-119)
+    if (q && model === 'ebike' && (q.rpm || 0) > 30) turns.assist.identity(); else turns.assist.makeScale(0, 0, 0);
+    const mphNow = Math.round(mph), digits = !q ? '' : String(Math.min(mphNow, 99));
     const relit = car.lit !== lit || (batt ? (batt.level < BATT_LOW) : null) !== car.low || car.run !== run || car.flat !== flat;
     car.flat = flat;
     car.low = batt ? batt.level < BATT_LOW : null;
@@ -4183,6 +4289,12 @@ function updateDashes(ps, dt) {
       dashT.toArray(mesh.instanceMatrix.array, slot * 16);
       if (p.gear && gear !== car.gear) { uv.array.set(glyphUv(gear || 'N'), slot * 4); uvDirty = true; if (!gear) dashZero.toArray(mesh.instanceMatrix.array, slot * 16); }
       else if (p.gear && !gear) dashZero.toArray(mesh.instanceMatrix.array, slot * 16);
+      // (the e-bike's speed, D-119: the units always while someone rides, the tens from 10 mph)
+      if (p.digit != null) {
+        const ch = p.digit === 1 ? (digits.length > 1 ? digits[0] : '') : digits.slice(-1);
+        if (ch !== (car.digits || [])[p.digit]) { if (ch) { uv.array.set(glyphUv(ch), slot * 4); uvDirty = true; } (car.digits || (car.digits = []))[p.digit] = ch; }
+        if (!ch) dashZero.toArray(mesh.instanceMatrix.array, slot * 16);
+      }
       if (relit) {
         let c = p.mesh === 'f' ? [1, 1, 1] : p.mesh === 'r' ? DASH_RUBBER : p.c;
         if (p.fill && car.low) c = flat ? [0.62, 0.12, 0.09] : [1, 0.23, 0.19];
@@ -6959,6 +7071,7 @@ function hopTrainer(me, dt) {
 // each car's handle on the driver's side (x its left, y up, z its nose, as D-81's dashes): the
 // back of its door where it has one; the passenger's mirrored. Found from the drawn car for the rest.
 const HANDLE = { sedan: [0.875, 0.23, 0.17], police: [0.875, 0.23, 0.17], dually: [1.05, 0.74, 0.38], muscle: [0.965, 0.2, -0.12], wagon: [0.875, 0.23, 0.17], hatch: [0.825, 0.2, -0.27], mini: [0.735, 0.24, -0.26], bus: [1.22, 0.55, 1.95], saloon: [0.875, 0.23, -0.02], rally: [0.835, 0.2, -0.25] };
+HANDLE.ebike = [0, 0.56, -0.33]; // (the e-bike's saddle, D-119)
 const eThings = new Map(), handles = new Map(), eRay = new T.Raycaster();
 function eGlowTex(square) {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -7018,7 +7131,7 @@ const PASSENGERS = { tuktuk: [[-0.27, 0.45, -0.44], [0.27, 0.45, -0.44]] };
 // what the server says E would use now (`use`), and the glow's thing for it: { kind, and what to
 // show it by }
 let eUse = null;
-const DOORLESS = new Set(['motorbike', 'trackcar', 'tuktuk']);
+const DOORLESS = new Set(['motorbike', 'trackcar', 'tuktuk', 'ebike']);
 function eFrom(u) {
   if (!u) return null;
   const v = u.veh != null ? vehicles[u.veh] : null;
@@ -7041,6 +7154,7 @@ function eFrom(u) {
 // under the rider's knee; the track car's side rail beside its seat, stepped over (D-110); the tuk
 // tuk's at its cab's open side by the driver's seat (D-109)
 const PEG = { motorbike: [0.24, -0.02, -0.12], trackcar: [0.47, 0.32, -0.1], tuktuk: [0.5, 0.25, 0.38] };
+PEG.ebike = [0.13, 0.08, -0.14]; // (the e-bike's pedal, D-119)
 // the glow on it: a small soft light, breathing; a lit handle on a car's door
 let eShown = null;
 function showE(t, now) {

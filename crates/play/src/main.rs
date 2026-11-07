@@ -18,6 +18,7 @@ mod colours;
 mod comeback;
 mod cyber;
 mod dark;
+mod ebike;
 mod electric;
 mod eraser;
 mod fastcars;
@@ -1212,6 +1213,8 @@ struct Game {
     /// The track car's and the 18-wheeler's homes, a fresh one made there a minute after the one
     /// at home is taken (D-113).
     comebacks: Vec<comeback::Comeback>,
+    /// The e-bikes' racks (D-119), made at the first step after everything else.
+    racks: Vec<ebike::Rack>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1833,6 +1836,7 @@ impl Game {
             alleys_made: false,
             garage: None,
             comebacks: Vec::new(),
+            racks: Vec::new(),
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
         // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
@@ -4510,8 +4514,27 @@ impl Game {
             });
             // (a body of one piece is drawn by its `dress`, D-52)
             let unibody = file.chassis.hull.is_some();
-            let mut colour = if unibody && t.body == Some(built.chassis) {
+            // (the e-bike's frame box, its wheels and its basket are drawn by their dress, its teal
+            // panels in its own teal, D-119)
+            let ebike_hidden = model == "ebike"
+                && (t.body.is_none()
+                    || t.body == Some(built.chassis)
+                    || built
+                        .panels
+                        .iter()
+                        .any(|p| Some(p.body) == t.body && p.id == "basket"));
+            let ebike_teal = model == "ebike"
+                && built.panels.iter().any(|p| {
+                    Some(p.body) == t.body
+                        && file
+                            .panels
+                            .iter()
+                            .any(|q| q.id == p.id && q.colour == "teal")
+                });
+            let mut colour = if (unibody && t.body == Some(built.chassis)) || ebike_hidden {
                 json!({"hidden": true})
+            } else if ebike_teal {
+                json!({"hex": ebike::BIKE_TEAL})
             } else if headlight {
                 json!({"lamp": "head", "veh": slot})
             } else if t.body.is_some_and(|b| glass.contains(&b)) {
@@ -4649,8 +4672,9 @@ impl Game {
 
     /// Takes a vehicle out of the world: its constraints, its panels, its chassis.
     fn despawn_vehicle(&mut self, slot: usize) {
-        // (a trailer's coupling first, D-112)
+        // (a trailer's coupling first, D-112; an e-bike's rack's lock, D-119)
         self.unhitch(slot);
+        self.unlock(slot);
         // (its passengers out first, D-82)
         self.riders_out(seats::Car::Jolt(slot));
         let v = &self.vehs[slot];
@@ -5167,12 +5191,18 @@ impl Game {
             if let Err(e) = self.make_lot_vehicles_last() {
                 eprintln!("play: the car lot's small cars: {e}");
             }
+            // (and the e-bikes' racks after them all, D-119)
+            if let Err(e) = self.make_racks() {
+                eprintln!("play: the e-bike racks: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
         }
         self.tend_garage();
         // (the track car and the 18-wheeler home again a minute after they are taken, D-113)
         self.comebacks();
+        // (an e-bike's rack lets it go to a hard knock, D-119)
+        self.racks_tick();
         self.tick += 1;
         self.settings_tick();
         for k in 0..self.players.len() {
@@ -5339,7 +5369,7 @@ impl Game {
                 let was = sp.iter().copied().fold(0.0, f32::max);
                 if was > ram_from
                     && flat < was * (1.0 - RAM_LOSES)
-                    && self.vehs[slot].model != "motorbike"
+                    && self.vehs[slot].file.kind != "bike"
                     && !self.vehs[slot].burning
                 {
                     println!(
@@ -7388,6 +7418,10 @@ impl Game {
         shifted: &mut Option<(i32, bool)>,
         grind: &mut bool,
     ) {
+        // (the e-bike: no key, no gears, W its motor, D-119)
+        if self.vehs[slot].model == "ebike" {
+            return self.drive_ebike(k, slot, input);
+        }
         // (an electric motor has no gearbox, clutch or red line: its own drive, D-52)
         if self.vehs[slot].file.engine.electric {
             return self.drive_electric(k, slot, input, shifted);
@@ -7763,7 +7797,7 @@ impl Game {
     /// let go while it still rolls back at a walk, the feet stop it (`Some(1.0)`, braked).
     fn walk_bike_back(&mut self, slot: usize, pedal: f32, speed: f32, held: bool) -> Option<f32> {
         let v = &self.vehs[slot];
-        let crawl = v.gear == 0
+        let crawl = (v.gear == 0 || v.model == "ebike")
             && !held
             && speed < BIKE_WALK_FROM
             && speed > -BIKE_WALK_BACK - BIKE_WALK_FROM;
@@ -7797,15 +7831,18 @@ impl Game {
 
     fn enter_vehicle(&mut self, k: usize, slot: usize) -> Result<(), Box<dyn std::error::Error>> {
         let id = self.players[k].id;
-        if self.vehs[slot].model == "motorbike" {
+        // (an e-bike in its rack is let go, D-119)
+        self.unlock(slot);
+        if self.vehs[slot].file.kind == "bike" {
             // A riderless bike lies where it fell: getting on stands it up with you on it,
             // where it lay, facing the way it faced (the one shortcut here, D-16).
             let (p, r) = pose(&self.world, self.vehs[slot].built.chassis).ok_or("no bike")?;
             let fwd = r * Vec3::Z;
             let heading = fwd.x.atan2(fwd.z).to_degrees();
             let (model, group) = (self.vehs[slot].model, self.vehs[slot].group);
-            // (its engine and gear as they were, D-96)
+            // (its engine and gear as they were, D-96; an e-bike's battery, D-119)
             let (run, gear) = (self.vehs[slot].ign.run, self.vehs[slot].gear);
+            let charge = self.vehs[slot].battery;
             let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model)))
                 .map_err(|e| e.join("; "))?;
             tune(&mut file);
@@ -7824,6 +7861,7 @@ impl Game {
             )?;
             self.vehs[slot].ign.run = run;
             self.vehs[slot].gear = gear;
+            self.vehs[slot].battery = charge;
             let head = self.panel_obj(slot, "rider_head");
             self.players[k].eye = head;
         } else {
@@ -7906,7 +7944,10 @@ impl Game {
         slot: usize,
     ) -> Result<(), Box<dyn std::error::Error>> {
         self.enter_vehicle(k, slot)?;
-        self.vehs[slot].ign.run = ignition::Run::On;
+        // (the e-bike has no key, D-119)
+        if self.vehs[slot].model != "ebike" {
+            self.vehs[slot].ign.run = ignition::Run::On;
+        }
         Ok(())
     }
 
@@ -7977,7 +8018,7 @@ impl Game {
             let _ = self.world.remove_constraint(seat.weld);
             self.remove_obj(seat.obj);
         }
-        if self.vehs[slot].model == "motorbike" && self.vehs[slot].built.rider.is_some() {
+        if self.vehs[slot].file.kind == "bike" && self.vehs[slot].built.rider.is_some() {
             let rider: Vec<String> = self.vehs[slot]
                 .file
                 .rider
@@ -8062,7 +8103,7 @@ impl Game {
         let Mode::Drive { veh: slot } = self.players[k].mode else {
             return;
         };
-        if self.vehs[slot].model != "motorbike" || self.vehs[slot].built.ridden() {
+        if self.vehs[slot].file.kind != "bike" || self.vehs[slot].built.ridden() {
             return;
         }
         let Some(obj) = self.panel_obj(slot, "rider") else {
@@ -8071,7 +8112,7 @@ impl Game {
         let Some(body) = self.objs[obj].body else {
             return;
         };
-        println!("play: rider thrown from the motorbike");
+        println!("play: rider thrown from the {}", self.vehs[slot].model);
         let at = self.body_at(body);
         self.event("thrown", at, json!({}));
         self.players[k].mode = Mode::Thrown {
@@ -8806,7 +8847,10 @@ fn tune(file: &mut VehicleFile) {
     if file.kind == "bike" {
         // (D-27: full over is the rider's whole lean, 50 degrees, which the tyres must hold)
         file.wheels.grip = BIKE_GRIP;
-        if let Some(r) = file.rider.as_mut() {
+        // (the e-bike leans less, its file's own, D-119)
+        if let Some(r) = file.rider.as_mut()
+            && file.name != "ebike"
+        {
             r.max_lean = BIKE_MAX_LEAN;
         }
         return;
@@ -8868,6 +8912,10 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         )
     };
     let lamp = |kind: &str| json!({"lamp": kind, "veh": veh});
+    // (the e-bike's tubes, wheels, basket and lamps, D-119)
+    if model == "ebike" {
+        return ebike::dress(part, centre, veh);
+    }
     // (the cyber truck is drawn whole, over its one body, D-52)
     if model == "cyber" {
         return cyber::dress(part, veh);
@@ -9061,6 +9109,7 @@ mod tests {
     mod comeback;
     mod driving;
     mod dually;
+    pub(crate) mod ebike;
     mod engines;
     mod fastcars;
     mod fishtail;

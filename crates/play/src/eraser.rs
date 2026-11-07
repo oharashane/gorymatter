@@ -537,6 +537,20 @@ impl Game {
             if self.rig_back(g.model) {
                 continue;
             }
+            // (an e-bike erased from its rack comes back locked in it, D-119)
+            if let Some(r) = (g.model == "ebike")
+                .then(|| self.rack_at(g.home.0))
+                .flatten()
+            {
+                match self.rack_bike(r, g.slot) {
+                    Ok(slot) => {
+                        let at = g.home.0;
+                        self.event("car_back", at, json!({"model": g.model, "slot": slot}));
+                    }
+                    Err(e) => eprintln!("play: an erased e-bike back: {e}"),
+                }
+                continue;
+            }
             let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path(g.model))) else {
                 continue;
             };
