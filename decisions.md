@@ -10705,7 +10705,12 @@ maker's name and no grille of anyone's.
   The measures, ignored: `workcars_weight`, `workcars_pace`, `workcars_grip`, `workcars_tip`,
   `workcars_walls`, `workcars_side`, `workcars_cost`, `workcars_van_zombies`,
   `workcars_wand_and_sword`, `workcars_walk_in`. Hooks for pictures: `PLAY_VAN_BOARD=z;z` (players after the first
-  start standing in the lot's van's box) and `PLAY_VAN_OPEN=1` (its back doors opened).
+  start standing in the lot's van's box) and `PLAY_VAN_OPEN=1` (its back doors opened). Play's full
+  suite with master's D-117, the D-109 addition and D-119 merged: 421 passed, 0 failed, 189 ignored
+  (1,465 s); the wiki's 7 passed, its check 0 problems over 175 pages. On the way,
+  `refuge::tests::zombies_keep_out_of_the_hospital` (the zombie set down in the lobby walks out)
+  failed with the bays as they first were and again after the van's doorways were raised (it stayed
+  in), and passed after each merge of master: a test that is chaos at one place, as D-109 found it.
 - **For the owner to judge by driving**: the pickup's pace (as quick as the sedan to 60 km/h on its
   four driven wheels, then slow: 100 in about 24 s, about 109 at the top) and whether it feels
   unbreakable or too much so (no crash measured took its engine's power); the van's pace and lean;
