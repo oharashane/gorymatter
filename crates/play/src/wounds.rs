@@ -16,7 +16,8 @@
 //!   An injury is `INJURY_SECS` with the view's edges red (running and hopping as before), then death,
 //!   counted under what injured; another limb hit does not start it again, and the head or the
 //!   chest still kills. A zombie's bite injures too, and at its end the bitten one dies
-//!   (creature) and a city zombie stands up where they stood (`turn`).
+//!   (creature) without the gore of a death, their body lies a moment darkening, and a city
+//!   zombie made where it lay gets up (`turn`, `rise_turned`; D-84's addition).
 //! - **The hospital heals**: injured and in its lobby (`city::Hospital::lobby`, the floor
 //!   inside the glass doors), the injury is gone, the red clears and a chime plays.
 //! - **No one is safe**: a rider's rounds, blade and zaps reach the driver and the other riders.
@@ -32,6 +33,10 @@ use crate::seats::Car;
 
 /// An injury's time to death, s.
 pub(crate) const INJURY_SECS: f32 = 10.0;
+/// A bitten one's body lies this long, s, darkening, before it rises as a zombie (D-84's
+/// addition): long enough to slump to the ground, and short enough that its player, watching
+/// for `DEAD_FOR`, sees the zombie it became begin to get up.
+pub(crate) const TURN_LIE: f32 = 1.2;
 /// How red the injured one's view is at its edges (the page's share, as held by a zombie).
 const INJURY_RED: f32 = 0.7;
 /// The motorbike's rider's torso: this much of each side is an arm, m.
@@ -66,6 +71,17 @@ pub(crate) enum Hit {
     Round,
     Blade,
     Zap,
+}
+
+/// A bitten one's body lying before it rises (D-84's addition): whose it was, the object its
+/// pelvis is drawn by (the body is found by it, as a cut rebuilds it), when it rises, which way
+/// they faced and where they stood.
+pub(crate) struct Turning {
+    id: u32,
+    pelvis: usize,
+    at: u64,
+    yaw: f32,
+    feet: Vec3,
 }
 
 /// An injury: the tick it kills, what caused it, and whether it is a bite (it turns them).
@@ -694,6 +710,7 @@ impl Game {
     pub(crate) fn tend_wounds(&mut self) {
         let tick = self.tick;
         self.open_bites();
+        self.rise_turned();
         let hook: Option<Vec<Vec<Option<f32>>>> = std::env::var("PLAY_ZOMBIE_AT").ok().map(|v| {
             v.split(';')
                 .map(|one| {
@@ -783,46 +800,167 @@ impl Game {
             .unwrap_or(Vec3::ZERO)
     }
 
-    /// Player `j`'s bite has run its time: they die (creature) and, where they stood, a city
-    /// zombie stands up in their place (not their body: theirs is taken away).
+    /// Player `j`'s bite has run its time: they die (creature) without the gore of a death
+    /// (D-84's addition, the owner: "if you get turned into a zombie, you shouldn't get the gore
+    /// animation"): their body slumps where they stood and lies `TURN_LIE` s, darkening on the
+    /// page, then a city zombie takes its place as it lies and gets up (`rise_turned`).
     pub(crate) fn turn(&mut self, j: usize) {
         let id = self.players[j].id;
         let yaw = self.players[j].input.yaw;
         let feet = self.body_at_feet(j);
         let bodies = self.corpses.len();
-        self.kill_aboard(j, Cause::Creature);
-        // (the body that fell: taken away, the zombie stands where it would have lain)
-        let fell = (self.corpses.len() > bodies)
-            .then(|| self.corpses.pop())
-            .flatten();
-        if let Some(body) = fell {
-            let at = State::read(&self.world, &body).pos[h::PELVIS];
-            for &part in &body.parts {
-                if let Some(o) = self
-                    .objs
-                    .iter()
-                    .position(|o| o.alive && o.body == Some(part))
-                {
-                    self.remove_obj(o);
+        self.kill_aboard_as(j, Cause::Creature, true);
+        let pelvis = (self.corpses.len() > bodies)
+            .then(|| self.corpses.last().map(|b| b.parts[h::PELVIS]))
+            .flatten()
+            .and_then(|b| self.objs.iter().position(|o| o.alive && o.body == Some(b)));
+        match pelvis {
+            Some(pelvis) => {
+                println!("play: player {id} is turning");
+                let at = self.tick + (TURN_LIE / DT).round() as u64;
+                self.turnings.push(Turning {
+                    id,
+                    pelvis,
+                    at,
+                    yaw,
+                    feet,
+                });
+            }
+            None => {
+                if let Err(e) = self.spawn_zombie_of(0, feet, yaw) {
+                    eprintln!("play: a turned player's zombie: {e}");
                 }
             }
-            if let Err(e) = self.world.remove_ragdoll(body.id) {
-                eprintln!("play: a turned body: {e}");
-            }
-            // (not in the hospital's refuge: just outside it, D-86)
-            let at = self.outside_refuge(at);
-            let floor = self.floor_at(at.x, at.z, at.y + 1.0);
-            let stand = at.with_y(floor);
-            println!(
-                "play: player {id} turned: a zombie stands at ({:.1}, {:.1})",
-                stand.x, stand.z
-            );
-            if let Err(e) = self.spawn_zombie_of(0, stand, yaw) {
+        }
+    }
+
+    /// Each tick: a bitten one's body that has lain `TURN_LIE` s is taken away and a city zombie
+    /// is made in its place, each part where the body's is and turned as it is (the zombie's own
+    /// build, laid out from the pelvis by its own joints), still and with its motors off, its
+    /// brain told it is down: it lies a moment and gets up with its get-up skill, as a zombie
+    /// knocked down does. Their player, still watching, watches it. A body moved into the
+    /// hospital's refuge (D-86), or gone (erased), stands a zombie up just outside it, or where
+    /// they stood, as before.
+    pub(crate) fn rise_turned(&mut self) {
+        if self.turnings.is_empty() {
+            return;
+        }
+        let tick = self.tick;
+        let (due, wait): (Vec<Turning>, Vec<Turning>) = std::mem::take(&mut self.turnings)
+            .into_iter()
+            .partition(|t| tick >= t.at);
+        self.turnings = wait;
+        for t in due {
+            let body = self
+                .objs
+                .get(t.pelvis)
+                .filter(|o| o.alive)
+                .and_then(|o| o.body)
+                .and_then(|b| self.corpses.iter().position(|c| c.parts.contains(&b)))
+                .map(|c| self.corpses.remove(c));
+            let (stand, lying) = match body {
+                Some(body) => {
+                    let s = State::read(&self.world, &body);
+                    for &part in &body.parts {
+                        if let Some(o) = self
+                            .objs
+                            .iter()
+                            .position(|o| o.alive && o.body == Some(part))
+                        {
+                            self.remove_obj(o);
+                        }
+                    }
+                    if let Err(e) = self.world.remove_ragdoll(body.id) {
+                        eprintln!("play: a turned body: {e}");
+                    }
+                    let at = s.pos[h::PELVIS];
+                    let out = self.outside_refuge(at);
+                    let floor = self.floor_at(out.x, out.z, out.y + 1.0);
+                    let lies = (out - at).with_y(0.0).length() < 1e-3;
+                    (out.with_y(floor), lies.then_some((s, body.spec.clone())))
+                }
+                None => {
+                    let out = self.outside_refuge(t.feet);
+                    (out.with_y(self.floor_at(out.x, out.z, out.y + 1.0)), None)
+                }
+            };
+            if let Err(e) = self.spawn_zombie_of(0, stand, t.yaw) {
                 eprintln!("play: a turned player's zombie: {e}");
+                continue;
             }
-            self.event("turned", stand + Vec3::Y * 1.2, json!({"by": id}));
-        } else if let Err(e) = self.spawn_zombie_of(0, feet, yaw) {
-            eprintln!("play: a turned player's zombie: {e}");
+            let z = self.zombies.len() - 1;
+            if let Some((s, spec)) = lying {
+                self.lay_as(z, &s, &spec);
+            }
+            let zs = State::read(&self.world, &self.zombies[z].body);
+            let head = self.zombies[z].body.parts[h::HEAD];
+            println!(
+                "play: player {} turned: a zombie {} at ({:.1}, {:.1})",
+                t.id,
+                if self.zombies[z].settle == 0 {
+                    "lies"
+                } else {
+                    "stands"
+                },
+                zs.pos[h::PELVIS].x,
+                zs.pos[h::PELVIS].z
+            );
+            self.event(
+                "turned",
+                zs.pos[h::CHEST],
+                json!({"by": t.id, "lies": self.zombies[z].settle == 0}),
+            );
+            // (their player, still watching, watches the zombie they became)
+            let obj = self
+                .objs
+                .iter()
+                .rposition(|o| o.alive && o.body == Some(head));
+            if let (Some(k), Some(obj)) = (self.players.iter().position(|p| p.id == t.id), obj) {
+                if let Mode::Dead { t, .. } = self.players[k].mode {
+                    self.players[k].mode = Mode::Dead { obj, t };
+                }
+            }
+        }
+    }
+
+    /// Zombie `z` (just made) laid out as the body `s` (built to `spec`) lies: its pelvis where
+    /// that one's is, each part turned as that one's is and placed by the zombie's own joints
+    /// out from it, lifted so it reaches no lower than that body did; still, motors off, down.
+    fn lay_as(&mut self, z: usize, s: &State, spec: &h::Spec) {
+        let zs = self.zombies[z].body.spec.clone();
+        let mut at = [Vec3::ZERO; h::PART_COUNT];
+        at[h::PELVIS] = s.pos[h::PELVIS];
+        for i in 1..h::PART_COUNT {
+            let p = h::PARTS[i].parent.expect("a part with a parent") as usize;
+            let joint = at[p]
+                + s.rot[p]
+                    * (h::bind_rotation(p).inverse() * (zs.parts[i].joint - zs.parts[p].centre));
+            at[i] = joint
+                + s.rot[i]
+                    * (h::bind_rotation(i).inverse() * (zs.parts[i].centre - zs.parts[i].joint));
+        }
+        let low = |pos: &[Vec3], sp: &h::Spec| {
+            (0..h::PART_COUNT)
+                .map(|i| pos[i].y - lab::learn::part_reach(sp, i))
+                .fold(f32::INFINITY, f32::min)
+        };
+        let lift = (low(&s.pos, spec) - low(&at, &zs)).max(0.0) + 0.01;
+        let parts = self.zombies[z].body.parts.clone();
+        for (i, &part) in parts.iter().enumerate() {
+            if let Ok(mut b) = self.world.body_mut(part) {
+                let _ = b.set_position(v3(at[i] + Vec3::Y * lift), oxijolt::Activation::Activate);
+                let _ = b.set_rotation(s.rot[i].into(), oxijolt::Activation::Activate);
+                let _ = b.set_linear_velocity(Vec3::ZERO.into());
+                let _ = b.set_angular_velocity(Vec3::ZERO.into());
+            }
+        }
+        if let Ok(mut r) = self.world.ragdoll_mut(self.zombies[z].body.id) {
+            r.stop_motors();
+        }
+        let zb = &mut self.zombies[z];
+        zb.settle = 0;
+        if let Some(br) = zb.brain.as_mut() {
+            br.down();
         }
     }
 }
@@ -1069,6 +1207,7 @@ mod tests {
 
     /// D-84: a zombie's bite injures; 10 s on the bitten one dies (creature), a city zombie
     /// stands up where they stood, their body is not left, and they start again in the lobby.
+    /// (D-84's addition: their body lies `TURN_LIE` s first, and the zombie rises from it.)
     #[test]
     fn a_bite_turns_a_player() {
         let mut g = far(1);
@@ -1089,8 +1228,8 @@ mod tests {
         // away from it: it may hold you, it bites once
         let zombies = g.zombies.len();
         let corpses = g.corpses.len();
-        let (mut died, mut spot) = (None, Vec3::ZERO);
-        for t in 0..((INJURY_SECS + 1.0) / DT) as u32 {
+        let (mut died, mut rose, mut spot, mut standing) = (None, None, Vec3::ZERO, f32::MAX);
+        for t in 0..((INJURY_SECS + TURN_LIE + 1.0) / DT) as u32 {
             if !dead(&g, 0) {
                 spot = feet_of(&g, 0);
             }
@@ -1098,13 +1237,16 @@ mod tests {
             if died.is_none() && dead(&g, 0) {
                 died = Some(t as f32 * DT);
             }
+            if rose.is_none() && g.zombies.len() > zombies {
+                rose = Some(t as f32 * DT);
+                standing = g
+                    .zombies
+                    .last()
+                    .map(|z| State::read(&g.world, &z.body).pos[h::PELVIS])
+                    .map_or(f32::MAX, |p| (p - spot).with_y(0.0).length());
+            }
         }
         let new = g.zombies.len() == zombies + 1;
-        let standing = g
-            .zombies
-            .last()
-            .map(|z| State::read(&g.world, &z.body).pos[h::PELVIS])
-            .map_or(f32::MAX, |p| (p - spot).with_y(0.0).length());
         let cy = g
             .stats
             .board(&[])
@@ -1117,13 +1259,258 @@ mod tests {
         }
         let lobby = g.in_lobby(0);
         println!(
-            "WOUND bitten {:.2} s in; dead {died:?} s later; a new zombie {new}, {standing:.2} m from where they stood; bodies left {} more; Cy's deaths {cy:?}; then in the lobby {lobby}",
+            "WOUND bitten {:.2} s in; dead {died:?} s later; a new zombie {new} at {rose:?} s, {standing:.2} m from where they stood; bodies left {} more; Cy's deaths {cy:?}; then in the lobby {lobby}",
             bitten.unwrap() as f32 * DT,
             g.corpses.len() as i64 - corpses as i64
         );
-        assert!(died.is_some() && new && standing < 1.0 && g.corpses.len() == corpses);
+        assert!(died.is_some() && new && standing < 1.5 && g.corpses.len() == corpses);
+        let lay = rose.unwrap() - died.unwrap();
+        assert!((lay - TURN_LIE).abs() < 0.1, "lay {lay:.2} s");
         assert_eq!((cy.creature, cy.total()), (1, 1));
         assert!(lobby);
+    }
+
+    /// D-84's addition, the owner: "if you get turned into a zombie, you shouldn't get the gore
+    /// animation". A bitten player's ten seconds run out: from their death until the zombie they
+    /// became is up, no gore is sent (no death's burst, no pool, no gib, no cut, no spray), only
+    /// the turning and the turned; their body's parts are told to darken; the zombie rises from
+    /// the body as it lay and gets up; their view watches it. A rifle round through another
+    /// player's chest still sends the death's burst and the pool.
+    #[test]
+    fn a_turning_plays_no_gore() {
+        const GORE: [&str; 9] = [
+            "bite", "dead", "gib", "cut", "chomp", "spatter", "crush", "instagib", "blood",
+        ];
+        let mut g = far(1);
+        let at = Vec3::new(1000.0, 0.0, 0.0);
+        put(&mut g, 0, at);
+        g.spawn_zombie(at - Vec3::Z * 0.9, 0.0).expect("a zombie");
+        for _ in 0..900 {
+            g.step();
+            if g.injured(0) {
+                break;
+            }
+        }
+        assert!(g.injured(0), "bitten in 15 s");
+        let zombies = g.zombies.len();
+        let mut seen: Vec<Value> = Vec::new();
+        let (mut died, mut rose, mut up) = (None, None, None);
+        let mut turn_told = 0;
+        let mut watching = false;
+        for t in 0..((INJURY_SECS + TURN_LIE + 30.0) / DT) as u32 {
+            g.events.clear();
+            g.step();
+            let now = t as f32 * DT;
+            if died.is_none() && dead(&g, 0) {
+                died = Some(now);
+                // (the body's parts as the pages are told them)
+                turn_told = g
+                    .corpses
+                    .last()
+                    .map(|b| {
+                        b.parts
+                            .iter()
+                            .filter(|&&p| {
+                                g.objs.iter().any(|o| {
+                                    o.alive
+                                        && o.body == Some(p)
+                                        && o.parts[0].colour["turn"].as_f64()
+                                            == Some(TURN_LIE as f64)
+                                })
+                            })
+                            .count()
+                    })
+                    .unwrap_or(0);
+            }
+            if died.is_some() {
+                seen.extend(g.events.iter().cloned());
+            }
+            if rose.is_none() && g.zombies.len() > zombies {
+                rose = Some(now);
+                let head = g.zombies[zombies].body.parts[h::HEAD];
+                watching = matches!(g.players[0].mode, Mode::Dead { obj, .. }
+                    if g.objs.get(obj).and_then(|o| o.body) == Some(head));
+            }
+            if rose.is_some()
+                && up.is_none()
+                && g.zombies[zombies].brain.as_ref().is_some_and(|b| b.ups > 0)
+            {
+                up = Some(now);
+                break;
+            }
+        }
+        let gore: Vec<&str> = seen
+            .iter()
+            .filter_map(|e| e["k"].as_str())
+            .filter(|k| GORE.contains(k))
+            .collect();
+        let kinds = |k: &str| seen.iter().filter(|e| e["k"] == k).count();
+        let lies = seen
+            .iter()
+            .find(|e| e["k"] == "turned")
+            .and_then(|e| e["lies"].as_bool());
+        let (d, r) = (died.expect("died"), rose.expect("rose"));
+        println!(
+            "TURNING dead at {d:.2} s; the zombie made {:.2} s later, lying {lies:?}, up {:?} s after that; their view on it {watching}; parts told to darken {turn_told} of {}; turning {} turned {}; gore sent {gore:?}",
+            r - d,
+            up.map(|u| u - r),
+            h::PART_COUNT,
+            kinds("turning"),
+            kinds("turned")
+        );
+        assert!(gore.is_empty(), "gore at a turning: {gore:?}");
+        assert_eq!((kinds("turning"), kinds("turned")), (1, 1));
+        assert_eq!(lies, Some(true));
+        assert_eq!(turn_told, h::PART_COUNT);
+        assert!(watching);
+        assert!(up.is_some(), "the zombie got up");
+
+        // (and a death by gun keeps its gore: the burst and the pool)
+        let mut g = far(2);
+        put(&mut g, 0, at);
+        put(&mut g, 1, at - Vec3::Z * 8.0);
+        g.players[1].input.yaw = std::f32::consts::PI;
+        g.players[0].gun = Some(Gun::full(Kind::Pistol));
+        g.players[0].slot = 1;
+        for _ in 0..30 {
+            g.step();
+        }
+        g.events.clear();
+        let chest = part_at(&g, 1, h::CHEST);
+        shoot(&mut g, 0, chest);
+        let shot: Vec<&str> = g.events.iter().filter_map(|e| e["k"].as_str()).collect();
+        println!(
+            "TURNING a pistol round to the chest: dead {}; sent {shot:?}",
+            dead(&g, 1)
+        );
+        assert!(dead(&g, 1) && shot.contains(&"bite") && shot.contains(&"dead"));
+        assert!(!shot.contains(&"turning"));
+    }
+
+    /// D-84's addition, measured: turnings from twelve starts, each its body's fall and the
+    /// zombie's rise from it, timed: a zombie set down 0.9 m ahead of, behind and to either side
+    /// of a player, who turns at its first bite (not ten seconds on: the same hold); then with no
+    /// zombie, standing, running ahead and running to the side, each two headings. For each: how
+    /// far the body's pelvis lay from where they stood, whether the zombie made lay where the
+    /// body lay, how long from it being made to up (the brain's), and its get-ups begun.
+    #[test]
+    #[ignore]
+    fn turning_rise_measured() {
+        let mut rows = Vec::new();
+        let starts: Vec<(&str, Option<Vec3>, f32, Vec3)> = vec![
+            ("bitten from ahead", Some(-Vec3::Z * 0.9), 0.0, Vec3::ZERO),
+            ("bitten from behind", Some(Vec3::Z * 0.9), 0.0, Vec3::ZERO),
+            (
+                "bitten from the left",
+                Some(-Vec3::X * 0.9),
+                0.0,
+                Vec3::ZERO,
+            ),
+            (
+                "bitten from the right",
+                Some(Vec3::X * 0.9),
+                0.0,
+                Vec3::ZERO,
+            ),
+            ("standing, facing -z", None, 0.0, Vec3::ZERO),
+            (
+                "standing, facing +x",
+                None,
+                -std::f32::consts::FRAC_PI_2,
+                Vec3::ZERO,
+            ),
+            ("running ahead, -z", None, 0.0, Vec3::new(0.0, 0.0, 1.0)),
+            (
+                "running ahead, +x",
+                None,
+                -std::f32::consts::FRAC_PI_2,
+                Vec3::new(0.0, 0.0, 1.0),
+            ),
+            (
+                "running to the side, -z",
+                None,
+                0.0,
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            (
+                "running to the side, +x",
+                None,
+                -std::f32::consts::FRAC_PI_2,
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ("walking back, -z", None, 0.0, Vec3::new(0.0, 0.0, -1.0)),
+            (
+                "walking back, +x",
+                None,
+                -std::f32::consts::FRAC_PI_2,
+                Vec3::new(0.0, 0.0, -1.0),
+            ),
+        ];
+        for (name, zombie, yaw, go) in starts {
+            let mut g = far(1);
+            let at = Vec3::new(1000.0, 0.0, 0.0);
+            put(&mut g, 0, at);
+            g.players[0].input.yaw = yaw;
+            if let Some(off) = zombie {
+                g.spawn_zombie(at + off, 0.0).expect("a zombie");
+                for _ in 0..900 {
+                    g.step();
+                    if g.injured(0) {
+                        break;
+                    }
+                }
+            } else {
+                let i = &mut g.players[0].input;
+                (i.s, i.f, i.run) = (go.x, go.z, go.z > 0.5);
+                for _ in 0..90 {
+                    g.step();
+                }
+            }
+            let spot = feet_of(&g, 0);
+            let zombies = g.zombies.len();
+            g.turn(0);
+            let pelvis = g.corpses.last().map(|b| b.parts[h::PELVIS]);
+            let (mut lay, mut made, mut up, mut tries, mut was) = (f32::NAN, None, None, 0, 0.0);
+            let mut gap = f32::NAN;
+            for t in 0..((TURN_LIE + 30.0) / DT) as u32 {
+                if g.zombies.len() == zombies {
+                    if let Some(p) = pelvis.and_then(|p| pose(&g.world, p)) {
+                        lay = (p.0 - spot).with_y(0.0).length();
+                        gap = p.0.y;
+                    }
+                }
+                g.step();
+                let now = t as f32 * DT;
+                if made.is_none() && g.zombies.len() > zombies {
+                    made = Some(now);
+                    let zp = State::read(&g.world, &g.zombies[zombies].body).pos[h::PELVIS];
+                    gap = zp.distance(Vec3::new(zp.x, gap, zp.z));
+                }
+                if let Some(b) = g.zombies.get(zombies).and_then(|z| z.brain.as_ref()) {
+                    if b.code() == 4.0 && was != 4.0 {
+                        tries += 1;
+                    }
+                    was = b.code();
+                    if b.ups > 0 {
+                        up = made.map(|m| now - m);
+                        break;
+                    }
+                }
+            }
+            println!(
+                "RISE {name}: the body's pelvis {lay:.2} m from where they stood; the zombie made {made:?} s on, its pelvis {gap:.2} m off the body's height; up {up:?} s after, {tries} get-ups begun",
+            );
+            rows.push((name, up, tries));
+        }
+        let up = rows.iter().filter(|r| r.1.is_some()).count();
+        let first = rows.iter().filter(|r| r.1.is_some() && r.2 == 1).count();
+        let mut times: Vec<f32> = rows.iter().filter_map(|r| r.1).collect();
+        times.sort_by(f32::total_cmp);
+        println!(
+            "RISE up in 30 s {up} of {}, at the first get-up {first}; times {:?}",
+            rows.len(),
+            times
+        );
     }
 
     /// D-84 (no one is safe): a rifle round through a sedan's windscreen at its driver's abdomen

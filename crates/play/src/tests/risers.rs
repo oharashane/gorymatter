@@ -636,7 +636,11 @@ fn cost(
             g.step();
         }
         times.push(t0.elapsed().as_secs_f64() * 1000.0);
-        bites += g.events.iter().filter(|e| e["k"] == "bite").count();
+        bites += g
+            .events
+            .iter()
+            .filter(|e| e["k"] == "bite" || e["k"] == "turning")
+            .count();
         g.events.clear();
         if feet(&g).is_some_and(|p| p.distance(stand) > 1.5) && g.players[0].mode == Mode::Walk {
             put(&mut g, stand);

@@ -1043,7 +1043,11 @@ fn town(seed: u32, tune: crate::smart::Tune, horde: usize, every: f32, secs: f32
             g.step();
         }
         times.push(t0.elapsed().as_secs_f64() * 1000.0);
-        o.bites += g.events.iter().filter(|e| e["k"] == "bite").count() as u32;
+        o.bites += g
+            .events
+            .iter()
+            .filter(|e| e["k"] == "bite" || e["k"] == "turning")
+            .count() as u32;
         g.events.clear();
         if let Some(p) = feet(&g) {
             if p.distance(spot) > 1.5 && g.players[0].mode == Mode::Walk {

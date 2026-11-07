@@ -401,7 +401,11 @@ pub(crate) mod tests {
         let index = |g: &Game| find(g, pelvis);
         let at = |g: &Game| pose(&g.world, pelvis).map_or(Vec3::ZERO, |p| p.0);
         let start = at(&g);
-        let bites0 = g.events.iter().filter(|e| e["k"] == "bite").count();
+        let bites0 = g
+            .events
+            .iter()
+            .filter(|e| e["k"] == "bite" || e["k"] == "turning")
+            .count();
         let mut f = Fate::default();
         for t in 1..=(secs / DT) as u64 {
             g.step();
@@ -431,7 +435,12 @@ pub(crate) mod tests {
                 put(&mut g, you);
             }
         }
-        f.bites = (g.events.iter().filter(|e| e["k"] == "bite").count() - bites0) as u32;
+        f.bites = (g
+            .events
+            .iter()
+            .filter(|e| e["k"] == "bite" || e["k"] == "turning")
+            .count()
+            - bites0) as u32;
         f
     }
 
@@ -828,7 +837,11 @@ pub(crate) mod tests {
                     s.dead.is_some()
                 );
             }
-            bites += g.events.iter().filter(|e| e["k"] == "bite").count();
+            bites += g
+                .events
+                .iter()
+                .filter(|e| e["k"] == "bite" || e["k"] == "turning")
+                .count();
             g.events.clear();
             // (bitten and up again elsewhere: back where this run has them)
             if let Some(p) = feet(&g) {

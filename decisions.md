@@ -5201,6 +5201,64 @@ need to be able to run, (and bhop) to the hospital, so i take back that suggesti
 longer takes your running: you keep your pace and your hops, the red edges and the 10 s. Measured
 in the leg-shot test: 8.00 m/s running before the shot, 8.00 m/s injured; dead 10.0 s after it.
 
+**Addition, 2026-11-06: turning into a zombie is not a gory death.** The owner: "also if you get
+turned into a zombie, you shouldn't get the gore animation". A turning was a death like any
+other: the page's death burst (a fountain of blood and chunks of meat at the body, with a
+scream), a pool sent to spread under the body (D-97), then the body taken away the same tick and
+a zombie stood up there. The bitten one's own view stayed frozen at their eye, the body it would
+have circled gone.
+
+- **A turning now** (`wounds.rs` `turn`, `rise_turned`, `lay_as`; `Game::kill_as`): at the end of
+  a bite's ten seconds the bitten one dies (creature, as before) without the gore: no death burst
+  (the page's `bite`), no shove from the zombie, no pool. Their body slumps where they stood,
+  motors off, keeping the blood it wore, and lies `TURN_LIE` s (1.2) while every page darkens it
+  toward a zombie's grey-green (`turn` in its parts' colour: the page's `TURNED` multiplied in,
+  eased, the blood showing through it). Then the body is taken away and a city zombie is made in
+  its place as it lies: each part where the body's is and turned as it is, laid out from the
+  pelvis by the zombie's own joints, still, its motors off, its brain told it is down. It lies a
+  moment and gets up with its get-up skill, as a zombie knocked down does. At the death a low
+  breath going out (`turning`), not the death's scream; the zombie groans as it is made
+  (`turned`). No words on the screen. Their own view, which rises from the body and circles it
+  after any death, now has a body to circle, and follows the zombie they became until they start
+  again. A body moved into the hospital's refuge, or erased, as it lies stands a zombie up
+  outside the refuge or where they stood, as before.
+- **Every other death is as it was**: by gun, blade, car, blast, a spider or a fall into a wall,
+  the burst, the pool and all.
+- **Measured** (play's `turning_rise_measured`, ignored: twelve turnings on a floor of their
+  own, the zombie set down 0.9 m ahead of, behind and to either side of a player, who turns at
+  its first bite; then with no zombie, standing, running ahead, running to the side and walking
+  back, each at two headings): the body's pelvis lay 0.24 to 1.04 m from where they stood when
+  bitten and still, 2.76 to 5.99 m moving; the zombie was made 1.18 s after the death, its pelvis
+  0.01 to 0.10 m from the body's height. Up in 30 s: 12 of 12; at its first get-up 11 of 12, 7.30
+  to 9.23 s after it was made (the brain's rest before a get-up among it); the twelfth, bitten
+  from ahead, at 21.03 s on its second.
+- **In the real page** (headless Chromium against a server of this branch on 127.0.0.1, alpha
+  set 5 m outside the hospital's front with a zombie set down beside it, bravo in the lobby and
+  its camera on alpha; master's build and page against this one's): with no horde, from the
+  turning alpha's page was sent a `bite` and a `dead` before, a `turning` and neither after. With
+  the horde, bravo saw the burst at the death before; after, alpha's body slumped, darkened as it
+  lay, a zombie lay in its place at 1.5 s, was getting up at 5 s and stood at 9.5 s. Alpha's own
+  view before stayed at its eye; after, it circled the body and then the zombie. The page check
+  (`pageerr.js`): 40 snapshots, no errors.
+- **Tests** (play's `wounds::tests`): `a_turning_plays_no_gore` (new): a bitten player's ten
+  seconds run out; from their death until the zombie is up nothing is sent of `bite`, `dead`,
+  `gib`, `cut`, `chomp`, `spatter`, `crush`, `instagib` or `blood`, one `turning` and one
+  `turned` (lying), their body's fourteen parts told to darken, their view on the zombie, and it
+  gets up; and a pistol round through another player's chest still sends `bite` and `dead`.
+  `a_bite_turns_a_player` now finds the zombie made after the body has lain, its pelvis within
+  1.5 m of where they stood (where the body fell: 1.06 m). The tests that counted a player's
+  death at a zombie's hands by its `bite` (play's `stuck`, `smart`, `smarter` and `risers`) count
+  a `turning` too. Play's tests on the merge of master (D-120): 423 passed, 190 ignored, none
+  failed (2,608 s); the wiki's 7 passed, its check 0 problems.
+- **Found**: with `PLAY_HORDE=-` (no horde) a page draws no zombie made later, the one
+  `PLAY_ZOMBIE_AT` sets down among them (the welcome's mesh table has none of theirs).
+- **For the owner to feel**: the body lying darkening for 1.2 s, then a zombie of its own build
+  and clothes in its place as it lies; the zombie lying a moment before it gets up (the brain's
+  rest, as any fallen zombie's); and that you start again at the world's "back after dying" (4 s)
+  while the zombie you became is still down or just rising.
+- **Not yet**: a body that loses a limb while it lies rises whole; the red at your view's edges at
+  a death is as at any death.
+
 ## D-85 — Driving feel: the rider's feet hold the bike up at rest, it answers its steering sooner, a gear changes only off the gas, a spinning engine slows when let go (2026-11-04)
 
 The owner's playtest: "when you first get on, your feet should keep it up right instead of
@@ -8343,6 +8401,42 @@ be a little higher onthe handle".
 - **For the owner to judge by eye**: the shotgun's slide back (0.7 m) and the lift from a shell
   at your feet in the air; its bigger kick in your view and hands; the pistol's hands up its
   grip; the shotgun and the rifle rolled at the hip.
+
+**Addition, 2026-11-06: no stray sliver on your arms in view.** The owner: "i did see the cyan
+sliver on the shotgun reloading, maybe other gun animations too, lets try to touch that up".
+
+- **What it was**: your hands' glow (D-78's accent, the hand's faces grown 12% about their middle,
+  drawn as added light in your colour, cyan in the colour you start with). Your arms in view are
+  your body's, glow and all (above); from your eye the hand is behind its forearm and its glow on
+  its far side, so all you saw of the glow was its edge past the forearm's: a sliver in your
+  colour along the right hand as it held the shotgun for loading, changed the rifle's magazine
+  and worked the rifle's bolt. Not a gap between the arm's parts, not the see-through patch, not
+  two faces fighting and not a debug colour.
+- **Now your arms in view are drawn without the hands' glow** (the page's `ownArmMesh`). Everyone
+  else sees your hands glow as before. The see-through patch over the rounds is as it was.
+- **Measured** (`train/runs/visuals/sliver.js`, not kept: headless Chromium on the RTX 3090, a
+  1280 by 720 view, the gun held from the hip looking along the street; the page's new
+  `__glowSeen`: the scene drawn twice into a target of the picture's size, the glow on your arms
+  in view shown and then hidden, and the pixels it changes counted; master's page with the same
+  hook against this one's; each working held at 12 even steps through it, the sword at 16 places
+  round its swing and its twirl, the gravity wand held and grabbing):
+
+  | | frames the glow showed in, before | most pixels, before | after |
+  |---|---|---|---|
+  | shotgun loading | 12 of 12 | 1,563 (every step: the right hand holds still) | 0 of 12 |
+  | shotgun pump, from the hip and at the shoulder | 0 of 24 | 0 | 0 of 24 |
+  | pistol magazine | 0 of 12 | 0 | 0 of 12 |
+  | rifle magazine | 10 of 12 | 285 | 0 of 12 |
+  | rifle bolt | 4 of 12 | 5,250 | 0 of 12 |
+  | sword, swing and twirl | 0 of 16 | 0 | 0 of 16 |
+  | gravity wand, held and grabbing | 0 of 2 | 0 | 0 of 2 |
+
+  In all 26 of 90 frames before, 0 of 90 after; the glow's meshes on your arms in view, drawn, 2
+  before (1 with the sword) and 0 after. The page check (`pageerr.js`): 40 snapshots, no errors,
+  before and after the merge of master (D-120). Play's tests on that merge: 423 passed, 190
+  ignored, none failed; the wiki's 7 passed, its check 0 problems.
+- **For the owner to judge by eye**: your hands in your view without their glow (others' hands,
+  and yours as others see them, glow as before).
 
 ## D-107 — The zombies that climb out of the manholes hear too; two spiders hunt the town, and two already coming from two sides do not flank (2026-11-05)
 
