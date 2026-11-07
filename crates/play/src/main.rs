@@ -31,6 +31,7 @@ mod hospital;
 mod ignition;
 mod instagib;
 mod lot;
+mod pickup;
 mod prowl;
 mod pulse;
 mod pvp;
@@ -53,6 +54,7 @@ mod stuck;
 mod swing;
 mod throw;
 mod usable;
+mod van;
 mod wand;
 mod windows;
 mod wounds;
@@ -803,6 +805,8 @@ struct Veh {
     ign: ignition::Ignition,
     /// The school bus's folding door, open or shut (D-111, `bus`).
     doors_open: bool,
+    /// The cargo van's side door and back doors, open or shut (D-118, `van`).
+    van_open: [bool; 2],
     /// Its box in its chassis's frame (low and high corners), for E's look (D-115, `usable`).
     bounds: (Vec3, Vec3),
 }
@@ -2773,7 +2777,10 @@ impl Game {
             for (i, p) in v.built.panels.iter().enumerate() {
                 // (the bus's folding door turning on its motors is the door working, not metal
                 // bending, D-111)
-                if p.weld.is_none() || (v.model == "bus" && p.id.starts_with("door_")) {
+                if p.weld.is_none()
+                    || (v.model == "bus" && p.id.starts_with("door_"))
+                    || (v.model == "van" && crate::van::DOORS.contains(&p.id.as_str()))
+                {
                     continue;
                 }
                 let (c, a) = (p.crushed(&self.world), p.turned(&self.world).abs());
@@ -3113,6 +3120,8 @@ impl Game {
             }
             "jeep" | "jeep2" => ["fender_fl", "fender_fr", "fender_rl", "fender_rr"],
             "trackcar" => ["", "", "", ""],
+            // (the work trucks' front wings, D-118: nothing at their back corners crushes)
+            "pickup" | "van" => ["wing_l", "wing_r", "", ""],
             _ => return,
         };
         let share = |id: &str, v: &Veh, world: &PhysicsWorld| -> (f32, f32) {
@@ -4400,7 +4409,15 @@ impl Game {
             });
             // (a body of one piece is drawn by its `dress`, D-52)
             let unibody = file.chassis.hull.is_some();
-            let mut colour = if unibody && t.body == Some(built.chassis) {
+            // (the pickup's bull bar is drawn as its tubes, D-118)
+            let bar = model == "pickup"
+                && t.body.is_some_and(|b| {
+                    built
+                        .panels
+                        .iter()
+                        .any(|p| p.body == b && p.id == "bull_bar")
+                });
+            let mut colour = if (unibody && t.body == Some(built.chassis)) || bar {
                 json!({"hidden": true})
             } else if headlight {
                 json!({"lamp": "head", "veh": slot})
@@ -4515,6 +4532,7 @@ impl Game {
             // (parked in first with its engine off and its hand brake on, D-53, D-96)
             ign: ignition::Ignition::parked(),
             doors_open: true,
+            van_open: [false; 2],
             bounds,
         };
         if slot < self.vehs.len() {
@@ -4526,6 +4544,11 @@ impl Game {
         // "bus should spawn with door closed")
         if model == "bus" {
             self.bus_doors(slot, false);
+        }
+        // (a van waits with its doors shut, held by their motors, D-118)
+        if model == "van" {
+            self.van_doors(slot, van::VanDoor::Side, false);
+            self.van_doors(slot, van::VanDoor::Back, false);
         }
         Ok(slot)
     }
@@ -4870,6 +4893,8 @@ impl Game {
         ));
         // (`PLAY_BUS_BOARD`, for pictures: standing in the lot's bus, D-111)
         let at = self.bus_board().unwrap_or(at);
+        // (`PLAY_VAN_BOARD`, for pictures: standing in the lot's van's cargo box, D-118)
+        let at = self.van_board().unwrap_or(at);
         let character = self.make_character(at);
         let colour = self.colour_for_joiner();
         self.players.push(Player {
@@ -8771,6 +8796,12 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
     if let Some(v) = fastcars::dress(model, part, centre, veh) {
         return v;
     }
+    // (the pickup's bull bar, lamps and arches, the van's lamps and its inside, D-118)
+    if let Some(v) =
+        pickup::dress(model, part, centre, veh).or_else(|| van::dress(model, part, centre, veh))
+    {
+        return v;
+    }
     // (the wagon's tail is the sedan's, D-109)
     let model = if matches!(model, "police" | "wagon") {
         "sedan"
@@ -8951,6 +8982,7 @@ mod tests {
     pub(crate) mod smart;
     mod smarter;
     mod trackbend;
+    mod workcars;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
     /// looking at the zombie's middle.

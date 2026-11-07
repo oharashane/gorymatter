@@ -17,7 +17,7 @@ use std::collections::HashSet;
 /// D-113, 2026-11-05: "the garage needs to be able to create the tuktuk, challenger, honda,
 /// station wagon, but not the track car or the 18 wheeler", and "garage should build the mini,
 /// but not the bus".)
-pub(crate) const SHOP_MODELS: [(&str, &str); 14] = [
+pub(crate) const SHOP_MODELS: [(&str, &str); 16] = [
     ("jeep", "jeep"),
     ("jeep2", "jeep, v2"),
     ("jeep3", "jeep, v3 (beams)"),
@@ -32,6 +32,9 @@ pub(crate) const SHOP_MODELS: [(&str, &str); 14] = [
     ("hatch", "hatchback"),
     ("wagon", "station wagon"),
     ("mini", "mini"),
+    // (D-118: the work trucks, as the lot's)
+    ("pickup", "pickup"),
+    ("van", "cargo van"),
 ];
 /// A vehicle still in the repair bay this long is made new (ticks); still: slower than
 /// `REPAIR_STILL` m/s to begin, held there by its brakes while it is fixed.

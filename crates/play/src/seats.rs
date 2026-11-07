@@ -53,6 +53,10 @@ pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
         "hatch" => Vec3::new(0.0, 0.27, -0.035),
         "mini" => Vec3::new(0.0, 0.33, -0.035),
         "tuktuk" => Vec3::new(0.0, 0.58, 0.06),
+        // (D-118: the pickup's bench a little reclined under its low roof; the van's driver
+        // upright as the dually's)
+        "pickup" => Vec3::new(0.0, 0.43, 0.02),
+        "van" => Vec3::new(0.0, 0.522, 0.081),
         _ => Vec3::new(0.0, 0.38, 0.06),
     }
 }
@@ -105,7 +109,15 @@ pub(crate) fn sit(model: &str) -> Sit {
             ahead: 0.05,
             knee: -1.3,
         },
-        "dually" | "semi" | "bus" => Sit {
+        // (D-118: the pickup's bench, upright but for a little lean back; the van's as the
+        // dually's)
+        "pickup" => Sit {
+            drop: 0.26,
+            recline: 0.18,
+            ahead: 0.10,
+            knee: -0.25,
+        },
+        "dually" | "semi" | "bus" | "van" => Sit {
             drop: 0.18,
             recline: 0.10,
             ahead: 0.08,
@@ -1287,6 +1299,7 @@ pub(crate) mod tests {
         let mut worst = f32::MAX;
         for model in [
             "sedan", "police", "dually", "cyber", "muscle", "wagon", "hatch", "mini", "tuktuk",
+            "pickup", "van",
         ] {
             let (mut g, car) = two_aboard(model);
             press_e(&mut g, 1);
@@ -1444,7 +1457,7 @@ pub(crate) mod tests {
             .expect("the page's EYE");
         for model in [
             "dually", "jeep", "jeep2", "jeep3", "jeep4", "sedan", "police", "cyber", "muscle",
-            "trackcar", "wagon", "hatch", "mini", "tuktuk", "semi",
+            "trackcar", "wagon", "hatch", "mini", "tuktuk", "semi", "pickup", "van",
         ] {
             let key = format!(" {model}: [");
             let at = line.find(&key).expect("an eye for the model") + key.len();

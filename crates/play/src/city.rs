@@ -19,6 +19,7 @@ mod range;
 mod smallcars;
 mod surfaces;
 mod trucks;
+mod workbays;
 pub use alleys::AlleyMark;
 pub use charger::Charger;
 #[cfg_attr(not(test), allow(unused_imports))]
@@ -3969,7 +3970,10 @@ mod tests {
                     "wagon",
                     "hatch",
                     "mini",
-                    "tuktuk"
+                    "tuktuk",
+                    // (D-118)
+                    "pickup",
+                    "van"
                 ]
             );
             let inside = |x: f32, z: f32| {

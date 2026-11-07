@@ -10,8 +10,8 @@ use crate::beamcar::BEAM_MODELS;
 /// track car's (D-109's small cars): a body added to a finished place moves every body made after
 /// it along, and some of play's tests are chaos (AGENTS.md); made then, everything the town and a
 /// test's scene make is made as it was before them.
-/// The school bus's last of all (D-111), its bay the lot's last.
-const MADE_LAST: [&str; 5] = ["wagon", "hatch", "mini", "tuktuk", "bus"];
+/// The school bus's after them (D-111); the work trucks' last of all (D-118).
+const MADE_LAST: [&str; 7] = ["wagon", "hatch", "mini", "tuktuk", "bus", "pickup", "van"];
 
 /// What stands in a bay: a vehicle's slot, or a beam car's.
 #[derive(Clone, Copy, Debug, PartialEq)]

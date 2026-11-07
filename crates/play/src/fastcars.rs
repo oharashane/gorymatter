@@ -36,6 +36,9 @@ pub(crate) fn paint_of(model: &str) -> Option<String> {
         "police" => Some("copblack".into()),
         "muscle" => Some(MUSCLE_PAINT.into()),
         "trackcar" => Some(TRACK_PAINT.into()),
+        // (the work trucks', D-118: a faded red pickup, a white van)
+        "pickup" => Some("#9a3b2c".into()),
+        "van" => Some("#dcdad2".into()),
         _ => None,
     }
 }

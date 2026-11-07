@@ -57,6 +57,8 @@ pub(crate) enum Use {
     BusWheel(usize),
     /// A bus's emergency door's latch let go.
     BusRear(usize),
+    /// A cargo van's side door or back doors opened or shut (D-118).
+    VanDoor(usize, crate::van::VanDoor),
     /// The gun lying at this place in `guns` taken.
     Gun(usize),
     /// Your sword where it fell, this one in `thrown`.
@@ -259,6 +261,7 @@ impl Game {
             Use::BusRear(slot) => {
                 self.open_rear_door(k, slot);
             }
+            Use::VanDoor(slot, which) => self.van_door(k, slot, which),
             Use::Gun(i) => self.take_gun(k, i),
             Use::Sword(i) => self.take_sword(k, i),
             Use::Kiosk => self.open_kiosk(k),
@@ -305,6 +308,7 @@ impl Game {
         self.cars_seen(&s, &mut pick);
         self.beams_seen(&s, &mut pick);
         self.buses_seen(&s, &mut pick);
+        self.vans_seen(&s, &mut pick);
         self.things_seen(k, &s, &mut pick);
         self.places_seen(&s, &mut pick);
         pick.best()
@@ -446,6 +450,10 @@ impl Game {
             if matches!(v.model, "bus" | "trailer") {
                 continue;
             }
+            // (riders in a van's cargo box are never put in a seat by their look, D-118)
+            if v.model == "van" && self.in_van_back(slot, s.eye) {
+                continue;
+            }
             let Some((cp, cr)) = pose(&self.world, v.built.chassis) else {
                 continue;
             };
@@ -462,7 +470,12 @@ impl Game {
             if self.hidden(s, along, Owner::Veh(slot)) {
                 continue;
             }
-            let Some(what) = self.car_use(Car::Jolt(slot), cr.inverse() * (at - cp)) else {
+            let local = cr.inverse() * (at - cp);
+            // (a van's sides and back behind its cab are its doors' and walls', D-118)
+            if v.model == "van" && local.z < crate::van::CAB_FROM {
+                continue;
+            }
+            let Some(what) = self.car_use(Car::Jolt(slot), local) else {
                 continue;
             };
             if hit {
@@ -539,6 +552,33 @@ impl Game {
             }
             if let Some((c, q, h)) = self.bus_rear_door(slot) {
                 self.see(s, Form::Block(c, q, h), own, Use::BusRear(slot), pick);
+            }
+        }
+    }
+
+    /// The cargo vans' doors (D-118, `van.rs`): the side door, and either of the back pair for
+    /// both, open or shut, from outside or from its cargo box.
+    fn vans_seen(&self, s: &Sight, pick: &mut Pick) {
+        use crate::van::VanDoor;
+        for slot in 0..self.vehs.len() {
+            if self.vehs[slot].model != "van" {
+                continue;
+            }
+            let Some((cp, _)) = pose(&self.world, self.vehs[slot].built.chassis) else {
+                continue;
+            };
+            if cp.distance(s.eye) > USE_REACH + 6.0 {
+                continue;
+            }
+            for (id, which) in [
+                ("side_door", VanDoor::Side),
+                ("back_door_l", VanDoor::Back),
+                ("back_door_r", VanDoor::Back),
+            ] {
+                if let Some((c, q, h)) = self.van_door_box(slot, id) {
+                    let what = Use::VanDoor(slot, which);
+                    self.see(s, Form::Block(c, q, h), Owner::Veh(slot), what, pick);
+                }
             }
         }
     }
@@ -729,6 +769,10 @@ impl Game {
             }
             Use::BusWheel(slot) => json!({"k": "wheel", "veh": slot}),
             Use::BusRear(slot) => json!({"k": "rear", "veh": slot}),
+            Use::VanDoor(slot, which) => match self.look_of(k) {
+                Some((eye, _)) => self.van_handle(slot, which, eye),
+                None => Value::Null,
+            },
             Use::Gun(i) => json!({"k": "thing", "obj": self.guns[i].0}),
             Use::Sword(i) => json!({"k": "thing", "obj": self.thrown[i].obj}),
             Use::Kiosk => json!({"k": "screen"}),
@@ -1504,6 +1548,7 @@ mod tests {
         let (mut g, _rxs) = game(1);
         let s = sedan(&g);
         let b = g.vehs.iter().position(|v| v.model == "bus").unwrap();
+        let van = g.vehs.iter().position(|v| v.model == "van").unwrap();
         let mut kinds = Vec::new();
         for u in [
             Use::Drive {
@@ -1522,6 +1567,7 @@ mod tests {
             Use::BusDoor(b),
             Use::BusWheel(b),
             Use::BusRear(b),
+            Use::VanDoor(van, crate::van::VanDoor::Back),
             Use::Gun(0),
             Use::Kiosk,
             Use::Spot(0),
