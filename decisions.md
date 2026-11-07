@@ -9849,7 +9849,7 @@ began the same way.
 - **Tests**: `the_semi_s_low_gears_pull_through_their_speeds` (loaded, up from first, third to eighth
   each 0.4 s or more; from a standstill in third and fourth, W held 3 s, faster than 5 km/h and under
   2,000 rpm). The measure, ignored: `semi_low_gears` (`SEMI_AXLE` tries another limit, 0 none;
-  `SEMI_SHIFT_AT`, `SEMI_TRACE`).
+  `SEMI_SHIFT_AT`, `SEMI_TRACE`). Play's full suite with master's D-120 merged: 423 passed, 0 failed, 191 ignored (2,686 s); the wiki's 7 passed, its check 0 problems over 176 pages.
 - **For the owner to feel**: loaded, the revs climbing in each low gear, a paddle up every second or
   so; starting in third or fourth loaded and skipping gears empty, as a trucker does; whether 26 kN·m
   makes a loaded start too slow (it costs about 3 s to 60 km/h).
@@ -10808,6 +10808,8 @@ and as hard to wreck.
   Alone, into a wall at 80 km/h half on it lost its right headlamp, as before; its frame's front end
   swung up 30.1° square on at 80 (19.8° before) and sprang back (0.4° left). At the shared grip (2)
   the held turn slips 1.6°. A rider in its bed through D-118's drive moved 0.49 m against it.
+- **Tests**: D-118's as they were (both trucks on their springs, the pickup takes a wall, riders
+  in the van and the bed); the measure, ignored: `pickup_feel` (`TRUCKS_MODELS`). Play's full suite with master's D-120 merged: 423 passed, 0 failed, 191 ignored (2,686 s); the wiki's 7 passed, its check 0 problems over 176 pages.
 - **For the owner to feel**: the lighter pull off the line and the lean in a turn; that it is still
   slow to 100 and tops out near 110.
 
