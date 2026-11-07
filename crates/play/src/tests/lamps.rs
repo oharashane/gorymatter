@@ -31,7 +31,17 @@ fn page_spots() -> HashMap<String, Vec<Vec3>> {
         }
         json.push(ch);
     }
-    let spots: HashMap<String, Vec<[f32; 3]>> = serde_json::from_str(&json).expect("JSON");
+    let mut spots: HashMap<String, Vec<[f32; 3]>> = serde_json::from_str(&json).expect("JSON");
+    // (and one given on a line of its own, `HEADLIGHTS.model = [...];`: the e-bike's, D-119)
+    for l in page.lines() {
+        if let Some((model, rest)) = l
+            .strip_prefix("HEADLIGHTS.")
+            .and_then(|r| r.split_once(" = "))
+        {
+            let v = rest.split(';').next().unwrap_or("");
+            spots.insert(model.to_string(), serde_json::from_str(v).expect("JSON"));
+        }
+    }
     spots
         .into_iter()
         .map(|(k, v)| (k, v.into_iter().map(Vec3::from).collect()))

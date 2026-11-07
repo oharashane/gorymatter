@@ -8788,6 +8788,145 @@ game and its files they are `wagon`, `hatch`, `mini` and `tuktuk`, with no badge
   tuk's rider sits in it as a car's driver does (not astride, as the bike's); the hatch's and the
   wagon's tailgates do not open by hand.
 
+**Addition, 2026-11-06: the wagon on its springs, and the mini made smaller than the hatch.** The
+owner: "try doing the springs on the station wagon and we can see how it goes", and "the mini
+should be smaller than the hatch back". The wagon alone of the sedan's family is changed, for him
+to feel first; the sedan, the police car, the hatch and the rest keep their springs. Every number
+here is from this branch (673db9d and these changes), master's files measured in the same build:
+play's `tests/smallcars.rs`, `sprung_numbers`, each car alone on the fishtail pad driven as a
+keyboard player drives (W, S, A and D on or off, the paddle up by the dash's revs, as D-110's
+`grip_table` drives them), kerbs as `busroll_kerbs` strikes them and walls as `into_a_wall` builds
+them.
+
+- **Why the wagon sat on its stops.** Jolt springs each wheel for the chassis's own mass as that
+  wheel feels it (D-111's addition), and the wagon's chassis is 760 of its 1,265 kg. At the sedan's
+  springs (1.6 Hz) every wheel stood on its stop, standing and straight at 60 km/h, each spring at
+  0.080 m, the shortest it goes. So it did not lean (0.03° at most round a turn at 60) and it met a
+  bump on its frame: over a strip 12 cm high at about 20 km/h its body went up and down 0.267 m and
+  pitched 11.2°.
+- **What changed** (`vehicles/wagon.toml`): springs of 2.6 Hz behind and 2.8 in front (the engine's
+  weight), damping 0.9 (the file's 0.5, which the game raises to 0.7), no anti-roll bar (1,000).
+  Standing, every wheel is on its spring, 0.178 m in front and 0.171 behind of 0.08 to 0.27, level;
+  in the street it stands 0.10 m higher (its chassis 0.40 m up before, 0.50 after, as the page
+  draws it). Its weight, its engine, its tyres and its steering are as they were.
+- **Choosing them.** Both springs at 2.2 Hz it stood at 0.121 to 0.133 m and, without a bar, a
+  wheel touched its stop round the held turn at 60; at 2.6, 3.0 and 3.4 none did, with the bar or
+  without. On 2.6 behind and 2.8 in front (damped at the game's 0.7), its lean over the last second
+  of that turn: no bar 2.99°, a bar of 300 1.06°, of 600 0.64°; the sedan's 1,000 (both springs at
+  2.6) 0.44°, all but rigid: Jolt hands a bar's push to the springs as a speed (D-111's addition).
+  So no bar. Over the strip at 20 km/h (both springs 2.6, no bar) the game's 0.7 left one rise and
+  fall after it, still in 0.52 s; 0.9 none, still in 0.30 s.
+- **The wagon, before and after:**
+
+  | | master's wagon | on its springs |
+  |---|---|---|
+  | wheels on their stops: standing; straight at 60 km/h; most at once round a held turn at 60 (D 3 s, W held) | 4, 4, 4 of 4 | 0, 0, 0 |
+  | leaning out in that turn, its last second (the most) | 0.00° (0.03°) | 3.00° (3.12°) |
+  | that turn: most yaw, slip | 30.8°/s, 1.2° | 29.2°/s, 1.1° |
+  | lane change at 80 km/h (D 0.5 s, A 0.5 s, W held): most yaw, slip, swings after, settled | 26.1°/s, 1.0°, 0, 0.33 s | 24.2°/s, 0.9°, 0, 0.32 s |
+  | 0 to 100 km/h; the most it reaches | 8.37 s; 148.8 km/h | 7.92 s; 153.1 km/h |
+  | from 50 km/h to a stop | 11.67 m | 11.42 m |
+  | over a 12 cm strip at 18, 20 and 22 km/h (the middle run): up and down, pitched, still in | 0.267 m, 11.2°, 0.43 s | 0.078 m, 3.3°, 0.28 s |
+  | driven at a kerb (the town's, 15 cm) at 30 km/h at 15° / 30°: most tilt, a wheel off | 5.9°, 0.02 s / 5.0°, 0.20 s | 5.8°, 0.00 s / 4.0°, 0.07 s |
+  | the same at 50 km/h | 6.9°, 0.17 s / 5.6°, 0.12 s | 6.1°, 0.10 s / 4.5°, 0.13 s |
+  | into a wall at 30 km/h: off; g; bumper crushed; its front end bent at most, left bent | both headlamps; 13.3; 0.376 m; 1.8°, 0.3° | both headlamps; 13.4; 0.372 m; 4.8°, 0.4° |
+  | the same at 50 km/h | both headlamps; 26.3; 0.472 m; 3.0°, 0.7° | both headlamps; 25.9; 0.473 m; 17.4°, 4.2° |
+
+  None rolled at a kerb, before or after, and no wheel left the road in the turns. At 50 km/h into
+  the wall its engine was pushed back 0.240 m (0.344 before) and its front end was left bent 4.2°
+  (0.7° before).
+- **The mini made smaller.** It was bigger than the hatch every way: 3.75 m long and 1.70 m wide
+  overall against the hatch's 3.84 and 1.62, its floor 1.56 by 2.8 m against 1.48 by 2.7, its
+  wheelbase 2.45 m against 2.3, its track 1.48 m against 1.38. Now it is a little two-door city car
+  in the classic small car's proportions, no badges: 3.08 m by 1.46 m, its floor 1.32 by 2.3 m, a
+  wheelbase of 2.05 m, a track of 1.24 m, on wheels of 0.27 m (0.31), its roof as high over its
+  seats as it was (the heads clear it by 0.032 m, as before). Every piece is placed again on the
+  smaller body, its 35 pieces as before: the doors 1.0 m long and the sides behind them, the
+  bonnet's two halves pinned to the grille, the lamps in the bonnet's corners, the tailgate and its
+  glass, the side glass (D-101), the frame's bending ends and their crush mounts over shorter
+  travel (the bumper's 0.24 m, 0.3 before). Built as before, so lighter: 816 kg (1,178; the hatch
+  886). Its welds, latches and mounts hold what they held, so it is as solid as it was.
+- **It spun.** Made smaller on its old tyres, with W held round the turn at 60 it spun (139.6°/s,
+  62.7° of slip on springs of 2.0 Hz) and in the lane change at 80, on any springs from 2.0 to 3.2
+  Hz and with a bar or without; fed the gas to hold 60 km/h it did not (in the four variants
+  measured so, 38.8°/s to 40.9°/s, 1.0° to 1.4° of slip). Not the wheelbase alone: on 2.45 m it
+  still spun in the turn, as with 30° of lock, its old wheels or its old track; its old chassis's
+  weight stopped the lane change's spin (26.0° of slip) but not the turn's. Jolt's tyres keep all
+  their grip sideways while they drive, so a driven, steered front pulls the car into the turn, and
+  this short light car's back gave first. Its rear tyres now grip 1.3 times its front (times the
+  game's 1.25, as the muscle car's 1.2): on its old engine, round the turn 46.5°/s and 1.2° of
+  slip, the lane change 43.2°/s and 3.7°, settled 0.53 s (on the springs being tried, 1.2 left 7.1°
+  of slip in the lane change and 1.4 2.3°).
+- **Its engine.** Lighter and on smaller wheels, on its old 175 N·m it ran on to 184.8 km/h (0 to
+  100 km/h in 7.83 s). Geared down to hold its old top (a final drive of 4.7 for 3.95: 162.4 km/h,
+  7.85 s) it left the slalom's line at 60 km/h, 41 m off it, its rear tyres at 1.3 or 1.4. On 155
+  N·m it reached 170.4 km/h; on 145, set, it keeps the pace it had, 0 to 100 km/h in 8.15 s and
+  164.5 km/h, and its lane change at 80 calms (36.7°/s, 1.2° of slip), its gears and steering as
+  before.
+- **Its brakes.** On small wheels and light, its brakes locked: from 50 km/h, on its old engine, it
+  stopped in 14.07 m on 1,300 N·m, 14.91 on 1,700, 13.73 on 1,000, 16.06 on 600 (too weak) and
+  12.70 on 850; 850 is set, and on 145 N·m it stops in 12.44 m. Not its springs: the mini as it
+  was, on springs of 3.0 Hz, stopped in 11.02 m; on the smaller body its old wheels and brakes
+  stopped in 11.61 m, and its old chassis's weight (1,116 kg in all) in 11.55.
+- **Its springs.** Made smaller, at its old 2.0 Hz all four wheels stood on their stops. At 2.8
+  behind and 3.2 in front it stands at 0.142 m in front and 0.140 behind of 0.07 to 0.23, level,
+  damped at 0.9, with a bar of 300 (1,800 before): round the held turn it leans 1.92° (on the
+  springs being tried, with no bar 5.78°, a bar of 600 1.34°).
+- **The mini, before and after:**
+
+  | | the mini as it was | made smaller |
+  |---|---|---|
+  | overall, m; floor; wheelbase; track | 3.75 by 1.70; 1.56 by 2.8; 2.45; 1.48 | 3.08 by 1.46; 1.32 by 2.3; 2.05; 1.24 |
+  | mass, kg | 1,178 | 816 |
+  | wheels on their stops: standing; straight at 60; most round the held turn | 2, 2, 4 of 4 | 0, 0, 0 |
+  | engine | 175 N·m | 145 N·m |
+  | held turn at 60, W held: most yaw, slip; leaning out, its last second | 44.6°/s, 1.4°; 0.24° | 46.1°/s, 1.1°; 1.92° |
+  | lane change at 80: most yaw, slip, swings after, settled | 39.2°/s, 2.3°, 0, 0.42 s | 36.7°/s, 1.2°, 0, 0.33 s |
+  | 0 to 100 km/h; the most it reaches; from 50 km/h to a stop | 8.12 s; 163.1 km/h; 11.33 m | 8.15 s; 164.5 km/h; 12.44 m |
+  | over the 12 cm strip (the middle run): up and down, pitched | 0.229 m, 9.8° | 0.088 m, 4.7° |
+  | driven at a kerb at 30 km/h at 15° / 30°: most tilt, a wheel off | 6.5°, 0.27 s / 7.1°, 0.38 s | 6.9°, 0.17 s / 6.6°, 0.22 s |
+  | the same at 50 km/h | 7.6°, 0.33 s / 6.6°, 0.38 s | 7.7°, 0.13 s / 6.4°, 0.13 s |
+  | into a wall at 30 km/h: off; g; bumper crushed; its front end bent at most, left bent | nothing; 15.5; 0.276 m; 6.8°, 0.5° | nothing; 17.5; 0.168 m; 9.7°, 0.5° |
+  | the same at 50 km/h | nothing; 27.3; 0.331 m; 15.2°, 1.6° | nothing; 28.2; 0.239 m; 11.2°, 2.0° |
+
+  D-110's measures for it, its own tyres and shared (`grip_table`): out of a slow turn 12.1° and
+  10.5° of slip (13.4° and 11.2° before), braking in a turn 12.5° and 26.3° (13.8° and 23.3°), the
+  hand-brake turn 62° and 107° (59° and 104°), from 50 km/h to a stop 12.4 and 12.5 m (11.3 and
+  11.4); none spun. The slalom (`the_mini_slaloms_faster_than_the_sedan`, 40 to 70 km/h in steps of
+  5): the mini clears it at 60 km/h at the most, 6.63 s through, the sedan at 50, 7.93 s.
+- **Everything it carries, made to fit** (play's tests, as they were): the heads under its roof
+  (`heads_sit_under_the_roofs`: eyes 0.330 m left of the middle, 0.710 up, 0.285 back), the eyes
+  where the page puts them, both hands on the wheel inside the car (the forearms reach 0.674 m out,
+  its doors at 0.69), the page's wheel and dash (`DASH`) from the new seat, its headlamps' spots
+  0.030 m from the lamps, its tail lamps on its tail, the door handle's glow (`HANDLE`) at the back
+  of the new door, the shotgun seat. The passenger and the driver sit 0.33 m either side of the
+  middle (0.38 before); a seated body's widest point, 0.709 m out at the height of the door's top,
+  is inside the door, whose outside is at 0.72.
+- **Pictures** (headless Chromium against a server of this build, the zombies and spiders set to
+  none): the wagon through the same right turn at 35 km/h, before (leaning 0.0°) and after (2.35°),
+  `PLAY_BUS_TURN_MODEL=wagon` with `PLAY_BUS_TURN_FILE` for master's file and
+  `PLAY_BUS_TURN_AFTER=4` (the bus's turn demo, `bus.rs`, now for any of the lot's cars); the mini
+  beside the hatch in their bays from above, from the front and from each side at the same
+  distance; the mini's driver's view.
+- **Tests** that assert, in play's `tests/smallcars.rs`: `the_wagon_rides_on_its_springs` and
+  `the_mini_rides_on_its_springs` (no wheel on its stop standing or straight at 60, none round the
+  held turn, leaning out between 1° and 8° and not spinning, the lane change at 80 not spinning
+  with one swing at most, under 0.2 m up and down over the strip),
+  `the_mini_is_smaller_than_the_hatch` (shorter by 0.6 m and narrower by 0.1 m overall, its
+  wheelbase 0.15 m shorter, its track and floor smaller), and `the_mini_is_solid` now asks it to be
+  lighter than the hatch. The measures, ignored: `sprung_numbers` (`SPRUNG=wagon,wagon@FILE`,
+  `SPRUNG_FREQ`, `SPRUNG_ANTI_ROLL`, `SPRUNG_DAMPING`, `SPRUNG_SET` for the file's other numbers),
+  `seated_wide`. Play's full suite with master merged (D-116 and its addition): 404 passed, 168
+  ignored, none failed (2,669 s); the wiki's 7 passed, its check 0 problems.
+- **For the owner to judge by driving**: the wagon against the sedan (it leans about 3° in a hard
+  turn and rides kerbs and bumps on its springs; it is no tippier: no wheel lifted in the turns,
+  and at a kerb its wheels left the road no longer than before, 0.13 s at most against 0.20);
+  whether the rest of the sedan's family should go on springs the same way. The mini: its size
+  beside the hatch, its steering on a short wheelbase (quicker round the held turn, 46.1°/s against
+  44.6°/s, and no spin), its smaller engine (the same pace as before), its brakes (1.11 m longer
+  from 50 km/h than before), and whether its rear tyres should grip less, which makes it livelier
+  and, at 1.0, spins it with W held.
+
 ## D-110 — Two new cars: a muscle coupe that breaks its tyres loose under power, and a light track car of tubes hidden in a lock-up garage (2026-11-05)
 
 The owner: "let's add some new cars in the meantime", among them "dodge challenger (over
@@ -10575,3 +10714,141 @@ maker's name and no grille of anyone's.
 - **Not yet**: a car into either's side at 60 km/h rolls it (above); the sword reaches a rider in
   the van's box through its wall; the pickup's tailgate does not open by hand; the bull bar's hoop
   is drawn, not felt.
+
+## D-119 — City e-bikes: a light step-through share bike on a weak hub motor, quick to steer; two racks of one, a fresh one in its rack half a minute after it is taken (2026-11-06)
+
+The owner: "also add some city ebikes". The first plan (several docks of bikes, a motor that
+helped only while you pedalled and faded out at 25 km/h) he changed: "let's just say the ebike can
+go to 25mph slowly (unless downhill), lighter and quicker/easier to steer / we don't need so many
+bikes, maybe two racks, one bike each, but they respawn when taken". Built in
+`vehicles/ebike.toml` and `crates/play/src/ebike.rs`; measured in play's `tests/ebike.rs`, each
+bike alone on a floor of its own and the racks in seed 1987's town.
+
+- **The bike**: the heavy step-through share kind, 26 kg, 102 kg with its rider: its battery the
+  fat lower half of its down tube, a hub motor in the back wheel, a front basket, mudguards, a rack
+  with the tail lamp, a lamp under the basket, a small display on its bars. One colour, a teal; no
+  name and no logo. Its frame box and its wheels are drawn by their dress (`ebike::dress`): tubes,
+  a ring of boxes for each tyre and rim, spokes, a hub, the basket's wires.
+- **A bike as the motorbike is** (`kind = "bike"`, D-14): Jolt's motorcycle with nothing holding
+  it up but its rider's steering and, at a stop, their feet (D-85). The motorbike's code carries it
+  as it is; what it needed: the electric motor of D-52 on a bike (gmat built it already), a chassis
+  that may sleep (`[chassis] sleeps`, below), and its own drive in play.
+- **The rider's weight.** The rider is the motorbike's three welded panels, 76 kg, three quarters
+  of what moves, so a crash throws them as one (thrown by 4.5 kN across the torso's seat, the
+  motorbike's 6.8). Jolt sizes a wheel's spring for the chassis's own mass at that wheel, here the
+  18 kg frame, not the rider on its welds, so the springs are stiff for it (14 Hz, damped at 1.5)
+  until the rider's weight leaves them in their travel: still with its rider, the front spring at
+  0.049 m of 0.01 to 0.06 and the back at 0.043; riding straight at 20 km/h 0.050 and 0.042, at 40
+  km/h the same, in a turn at 20 km/h 0.049 to 0.051 and 0.042 to 0.045; no tick on a stop in any.
+- **W drives it, slowly, to about 40 km/h** (`drive_ebike`): a weak motor geared straight to the
+  back wheel, 40 N·m from a standstill and 0.75 kW above, and nothing left in it past 386 rpm (the
+  wheel at 48 km/h), its own top speed, no cap. Off the gas, and past 0.95 of its top, the wheel
+  runs free of it (a freewheel). From a standstill, W held: 25 km/h at 7.27 s, 40 km/h at 26.17
+  s, 41.9 km/h after 60 s (the motorbike 1.23 s, 2.03 s, and 189.2 km/h after 30 s). Downhill
+  (5°, from a standstill, 40 s): coasting 50.7 km/h, W held 55.1 km/h.
+- **Quicker and easier to steer.** It steers 45° about a fork raked 18° (the motorbike 30° and
+  25°), its rider asks for 40° of lean at the most (the motorbike's 45°), and the keys bring a lean
+  in at 4 a second (the motorbike's 3, D-85). And its rider asks for no more lean than its bars can hold at its speed
+  (`lean_cap`: what 0.35 of its lock holds in a steady turn there; at a walk, its feet down, the
+  keys turn the bars, less and less to 2.5 m/s). A held full-over turn's radius (A held 6 s, the
+  speed held with W):
+
+  | km/h | 3 | 6 | 9 | 12 | 16 | 20 | 30 |
+  |---|---|---|---|---|---|---|---|
+  | e-bike | 1.20 m | 4.23 m | 3.93 m | 4.00 m | 3.99 m | 3.77 m | 6.93 m |
+  | motorbike | 2.88 m | down | down | down | 2.33 m | 3.59 m | 8.06 m |
+
+  Keys at half at 30 km/h: 17.39 m (the motorbike 19.57 m). With no cap it went down full over at
+  12 km/h; capped at 0.6 of its lock, at 12 and 16 km/h; at 0.5, at 16 km/h; and with the walk's
+  share of the keys reaching to 4 m/s, at 7 and 9 km/h. A lane change by the keys (D 0.5 s, A 0.5 s, then centred
+  3 s): at 20 km/h it leaned 26.5° at the most and ended 18.1° off its heading, at 35 km/h 30.6°
+  and 14.4° (the motorbike 30.2° and 39.6°, 31.0° and 22.1°); none went down.
+- **Brakes**: S from 25 km/h stopped it in 3.42 m and 1.13 s, from 40 km/h in 8.46 m and 1.75 s,
+  its tail up 1.5° at the most, its rider on (the motorbike 2.70 m and 0.77 s, 6.55 m and 1.18 s,
+  7.0°). At a crawl S walks it back, as the motorbike's feet do in neutral (D-96's addition).
+- **A kerb** across its way, ridden straight on: the town's (0.15 m, its edge a slope) at 15 km/h,
+  up it and riding, the hardest jolt up 18.4 m/s²; at 30 km/h 59.3 m/s²; a sharp 0.15 m step at 15
+  km/h 61.0 m/s², up it and riding (the motorbike 46.1, 92.0 and 104.6 m/s²).
+- **Into a wall** square on at 41 km/h, its top: its rider was thrown, over the bars into the
+  wall, and lived; its basket came off, and 6 s on its frame lay 130° from upright (the motorbike at
+  41 km/h: its rider thrown and dead, nothing off). At 25 km/h: thrown, lived, the basket off. Its
+  frame is one rigid body, so it neither bends nor breaks; only its panels' welds come apart.
+- **No key** (the owner's D-96 does not apply): E looking at it gets you on (its saddle glows,
+  D-115), Q gets you off, and E looking to either side does too, as off the motorbike; looking
+  ahead E does nothing. Its engine is `Off` to the rest of the game for ever, so nothing stalls it,
+  no zombie hears an engine and the page plays none. Why: it is pedalled; a key, a starter and a
+  stall belong to an engine.
+- **The battery** (D-74's): it pays for the motor's share of what W gives, 150 W of it the rider's
+  own pedalling; flat, W gives the rider's legs alone. 80 Wh as built, the world's setting
+  `ebike_battery` (10 to 1,000 Wh, applies now): 20 s of W from a standstill used 3.9% of it; flat,
+  30 s of W brought it to 19.9 km/h. Every bike made in its rack is full.
+- **The display on its bars** (the page's `DASH`, D-81: "everything should be physical as much as
+  possible"): a little dark screen on a stalk from the bars' clamp, turning with them, its speed in
+  mph in two digits, the battery's outline and fill (red under 20%), and a bolt while the motor
+  gives; dark with nobody on it. Nothing on the screen. The record's revs carry the motor's watts
+  for it.
+- **Its sound**: no engine. A faint whirr from the hub motor while it gives, its pitch with the
+  speed, and the freewheel's tick as the back wheel runs past it coasting, 18 a turn, fading into a
+  soft buzz fast; the nearest e-bike ridden within 25 m is heard where it is.
+- **Open, run over, struck** (D-86, D-93, D-97): a zombie set down beside its rider bit him 2.45 s
+  on; over a zombie lying across its line at 10 km/h its tyre bore down 428 N on its chest and it
+  died (the motorbike 767 N, the sedan 1,931 N). Its frame and panels are dynamic bodies, as every
+  Jolt vehicle's, for the gravity wand and the sword; its dress rides on them, so blood lands on
+  what is drawn.
+- **Two racks**, one bike in each: on the north sidewalk of the block south of the car lot's cross
+  street, between two lamps at (-10.0, -50.6), facing the road; and on the west sidewalk of the
+  block east of the middle one, across the main street, at (50.6, -10.0). Not in the roadway, not on
+  the hospital's forecourt, the car lot, the auto shop's block or before the garage door. Each is a
+  post beside the bike's front wheel, its arm locking the bike's head tube (`LOCK_BREAKS`, 2,500 N
+  averaged over a tenth of a second): a 20 N·s shove at its saddle left it locked, pushed along at
+  5.6 m/s for 0.2 s it was torn out. A rack stands where its bike and post meet nothing on the
+  sidewalk and no part of the town (moved along the sidewalk half a metre at a time to find room,
+  8 m at most), made at the first step after the raised places (D-116): the nearest raised place
+  to the first rack is a porch 2.40 m off, to the second a bus stop 45.76 m off.
+- **Asleep in its rack.** A file's `[chassis] sleeps` lets the chassis and the panels sleep in
+  Jolt (every other vehicle's stay awake): 3 s after the start both racked bikes, their panels too,
+  were asleep. Whoever rides one keeps it awake. With nobody on it the motor stands still and its
+  hubs drag a turning wheel at 0.05 of its brakes (`HUB_DRAG`): Jolt's wheel spun on nearly free,
+  and a bike left lying with a wheel turning had not slept 29.35 s after it was left; now it had.
+- **A fresh one in its rack** (D-113's rule, `comeback::Kind::Ebike`): taken more than 5 m from its
+  rack, or wrecked, for 30 s (`RACK_AFTER`), a fresh one is locked in it. Why half a minute and
+  not the track car's minute: a bike is the cheapest ride, and two racks the only places to find
+  one; a second player at an empty rack waits half as long. No re-docking. The one taken stays
+  where it is left; a rack keeps at most three of its bikes in the world, and when a fourth is due,
+  the oldest nobody rides and no player is within 30 m of goes, as D-113 has it. Measured: E
+  looking at the first rack's saddle got the player on, out of its lock, its key off; ridden off,
+  it was 5 m away at 2.82 s; got off 12 m away, a fresh one stood locked in the rack 27.35 s later,
+  0.00 m from its place, and the one taken lay 0.09 m from where it was left, asleep. Erased (D-95),
+  the one in a rack comes back locked in it.
+- **Cost.** Jolt alone (`ebike_world_cost`: a world of its own, twenty bikes each locked to a post,
+  the median step): twenty asleep 81 µs (all twenty asleep), kept awake 464 µs; with one more ridden
+  at about 25 km/h, 122 µs. The town's step (`ebike_cost`, the median and the 90th of 600, the
+  machine shared): the two racked bikes asleep 15.92 and 28.18 ms, kept awake 14.57 and 26.72 ms,
+  neither in the world 14.36 and 29.32 ms, one ridden on a floor 16.17 and 33.35 ms against 18.34
+  and 36.71 ms with its rider off: the bikes' share is under the noise. The page (headless Chromium
+  on this machine's GPU, six views from the street, a server of this branch with the racks and with
+  `PLAY_RACKS=0`): the same draw calls in every view with them and without (128 at each rack, 154
+  where you start, 142, 135 and 144 in the others); 5,208 triangles more in every view (354,566
+  against 349,358 at the racks), since every part is a plain box or cylinder in the page's batches,
+  which draw each instance wherever it is.
+- **Pictures** (gitignored scratch, listed in the report): the first rack from the street, both
+  racks close, the glow on the saddle, riding with the display, the wall.
+- **Tests**: play's `tests/ebike.rs`: `two_racks_hold_a_bike_each_asleep` (and clear of the
+  raised places), `e_takes_a_bike_and_a_fresh_one_comes_to_the_rack`,
+  `a_hard_knock_tears_a_bike_out_of_its_rack`, `the_battery_runs_down_and_flat_it_is_slower`,
+  `it_builds_slowly_to_about_40_and_turns_tight`, `a_zombie_bites_an_ebike_rider`; the run-over test
+  `a_tyre_on_its_trunk_kills_a_zombie` takes the e-bike; measures, ignored: `ebike_measures` (both
+  bikes, `EBIKE_WHAT` picks), `ebike_springs`, `ebike_cost`, `ebike_world_cost`. The lamps' test
+  reads a model's spots given on a line of their own (`HEADLIGHTS.ebike`), and the shared-grip
+  setting's test leaves out every bike, as `share_grip` does. Play's suite after merging master
+  (D-115, D-116): 404 passed, 2 failed (those two tests, then fixed), 170 ignored; after merging
+  master again (D-116's addition) with them fixed: 407 passed, 0 failed, 170 ignored. The wiki's
+  check: 0 problems.
+- **For the owner to feel**: the slow build to about 25 mph and whether it should come sooner; its
+  turns at a crawl and at speed against the motorbike's; the display (two digits, the battery and
+  the bolt) low over the basket; the whirr and the tick; the half minute before a fresh one; where
+  the two racks stand.
+- **Not yet**: its front mudguard and basket do not turn with the bars; nothing charges a bike in
+  its rack (a fresh one comes full); no re-docking; the motorbike still goes down held full over
+  at 6 to 12 km/h (measured here, not changed); the wiki's vehicle page is made from the file, so
+  the bike's page is `vehicle/ebike` from `vehicles/ebike.toml`.

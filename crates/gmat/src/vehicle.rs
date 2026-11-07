@@ -306,6 +306,12 @@ pub struct Chassis {
     /// more than the diesel pulls.
     #[serde(default)]
     pub drag: Option<f32>,
+    /// Whether it may fall asleep in Jolt while nobody rides it, its panels too (D-119, the
+    /// e-bike in its rack): still, its island sleeps and costs nothing a step. Off by default,
+    /// as every vehicle before it has it: a sleeping vehicle wakes to a touch, not to its
+    /// driver's input, so whatever drives it wakes it.
+    #[serde(default)]
+    pub sleeps: bool,
 }
 
 /// The middle of a side view's outline (`Chassis::hull`), `[along, up]`: where a body of that
@@ -1659,6 +1665,8 @@ pub fn spawn(
 ) -> Result<Built, Box<dyn std::error::Error>> {
     let bike = file.kind == "bike";
     let rider_spec = file.rider.as_ref().filter(|_| rider);
+    // (asleep while still, if its file says so, D-119: whoever rides it keeps it awake)
+    let sleeps = file.chassis.sleeps;
     let rot = Quat::from_rotation_y(heading.to_radians());
     let w = &file.wheels;
     // The chassis's centre over the ground, the suspension near its longest: it settles.
@@ -1691,7 +1699,7 @@ pub fn spawn(
             .mass(file.chassis.mass)
             .friction(0.6)
             .linear_damping(file.chassis.drag.unwrap_or(0.05))
-            .allow_sleeping(false)
+            .allow_sleeping(sleeps)
             .collision_group(collision.clone()),
     )?;
     rec.rigid(
@@ -1978,7 +1986,7 @@ pub fn spawn(
                 .friction(p.friction)
                 .linear_damping(file.chassis.drag.unwrap_or(0.05))
                 .object_layer(PANEL)
-                .allow_sleeping(false)
+                .allow_sleeping(sleeps)
                 .collision_group(collision.clone()),
         )?;
         let point = RVec3::new(pos.x, pos.y, pos.z);

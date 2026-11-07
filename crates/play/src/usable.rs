@@ -700,8 +700,13 @@ impl Game {
         match p.mode {
             Mode::Drive { veh } => {
                 let v = &self.vehs[veh];
-                if v.model == "motorbike" && v.built.lean(&self.world).0.abs() > FALLEN_LEAN {
+                if v.file.kind == "bike" && v.built.lean(&self.world).0.abs() > FALLEN_LEAN {
                     return Some(Use::StandBike);
+                }
+                // (the e-bike has no key, D-119: E looking to either side gets you off, and
+                // looking elsewhere it does nothing)
+                if v.model == "ebike" {
+                    return (look.abs() > ignition::DOOR_FROM).then_some(Use::Out);
                 }
                 // (the bus's driver looking right, at its folding door, works the door, the
                 // engine on or off; the owner: "school bus should use E for the door, always E
