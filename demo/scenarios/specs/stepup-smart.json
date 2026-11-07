@@ -1,0 +1,27 @@
+{
+ "id": "stepup-smart",
+ "order": 47,
+ "subject": "horde",
+ "title": "A smart city zombie squares up to the slab and steps up (D-108)",
+ "line": "The same slab; a smart one on the 104_02 walk plans its way up it (its map takes sharp steps up to its step-up's measured height while zombies step up) and turns to come at the face square before it hands over to the step-up (D-108).",
+ "env": {
+  "PLAY_STEP": "-40,31,4,3,0.4",
+  "PLAY_START": "-38.5,30",
+  "PLAY_SPIDERS": "0",
+  "PLAY_HORDE": "-,-,-,-,city-zombie:walk-104_02-r100-kerb~"
+ },
+ "stage": "zombie",
+ "view": "watch",
+ "stand": 100,
+ "begin": 40,
+ "max": 45,
+ "after": 4.0,
+ "reach": 1.0,
+ "label": "real time",
+ "poster_after": -3.0,
+ "eye": [
+  -46.5,
+  1.7,
+  36.0
+ ]
+}

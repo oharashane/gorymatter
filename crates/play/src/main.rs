@@ -35,6 +35,7 @@ mod pickup;
 mod prowl;
 mod pulse;
 mod pvp;
+mod raised;
 mod range;
 mod refuge;
 mod report;
@@ -50,6 +51,7 @@ mod smart;
 mod spatter;
 mod spider;
 mod stats;
+mod stepup;
 mod stuck;
 mod swing;
 mod throw;
@@ -1284,6 +1286,8 @@ struct ZombieKit {
     /// `walks`; they are dealt out in turn (`next_walk`).
     walks: Vec<(String, &'static Policy)>,
     next_walk: usize,
+    /// Its step-up (D-108, the brain file's `step`), if it has one.
+    step: Option<&'static Policy>,
     /// Its parts' meshes in the table every welcome carries (a kind loaded by `kit_for`).
     meshes: Vec<u32>,
 }
@@ -1615,6 +1619,17 @@ fn zombie_kit(root: &Path, model: &str) -> Result<ZombieKit, Box<dyn std::error:
         (Some(s), Some(f)) => Some(&*Box::leak(Box::new(brain::Side::new(s, f[3], f[4])?))),
         _ => None,
     };
+    let step = match &file.step {
+        Some(s) => {
+            let p = root.join(gmat::scenario::policy_path(model, s));
+            let policy: &'static Policy = match loaded.get(&p) {
+                Some(&q) => q,
+                None => Box::leak(Box::new(Policy::load(&p)?)),
+            };
+            Some(policy)
+        }
+        None => None,
+    };
     let spec = h::Spec::from_name(&format!("bodies/{model}.gmbd"))?;
     let head_up = spec.parts[h::HEAD].centre.y + spec.pelvis_height;
     Ok(ZombieKit {
@@ -1625,6 +1640,7 @@ fn zombie_kit(root: &Path, model: &str) -> Result<ZombieKit, Box<dyn std::error:
         head_up,
         walks,
         next_walk: 0,
+        step,
         meshes: Vec::new(),
     })
 }
@@ -1676,9 +1692,11 @@ impl Game {
         )?;
         let mut solid = 0;
         // (the shooting range's are made after everything else's, `make_range`, D-66; and the
-        // charging posts', `make_chargers`, D-74, the hospital's, `make_hospital`, D-80, and the
-        // alleys' walls, `make_alleys` at the first step, D-100)
+        // charging posts', `make_chargers`, D-74, the hospital's, `make_hospital`, D-80, the
+        // alleys' walls, `make_alleys` at the first step, D-100, and the raised places after
+        // them, `make_raised`, D-116)
         for p in &city.parts[..city.parts.len()
+            - city.raised_parts
             - city.alley_parts
             - city.range_parts
             - city.charger_parts
@@ -2139,6 +2157,10 @@ impl Game {
         // runner (D-63; a listed one is a runner only so), `-` for none at that place, D-55;
         // `@size`, `/walk_rate`, `^run_rate` and `#tint` after the walk build it so, D-87; `~`
         // last for a smart one, and a listed one is smart only so, D-89)
+        let horde_at: Option<(f32, f32)> = std::env::var("PLAY_HORDE_AT").ok().and_then(|v| {
+            let p: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            (p.len() == 2).then(|| (p[0], p[1]))
+        });
         let mut smart_listed: Vec<bool> = Vec::new();
         let listed: Vec<Option<HordeEntry>> = match std::env::var("PLAY_HORDE") {
             Ok(list) => list
@@ -2182,7 +2204,12 @@ impl Game {
             if let Some(w) = walk {
                 game.kits[kind].next_walk = w;
             }
-            let feet = Vec3::new(sx + dx, 0.0, sz + dz);
+            // (`PLAY_HORDE_AT=x,z`, for a scene: the listed horde's first place there instead,
+            // the rest as far from it as from the first, D-116's films)
+            let feet = match (listed.is_empty(), horde_at) {
+                (false, Some((x, z))) => Vec3::new(x + dx + 3.0, 0.0, z + dz - 55.0),
+                _ => Vec3::new(sx + dx, 0.0, sz + dz),
+            };
             let yaw = std::f32::consts::PI + i as f32 * 0.4;
             match var {
                 // (built as listed: its walk the one named, or the next in turn)
@@ -2317,6 +2344,40 @@ impl Game {
                 w.2 * 2.0,
                 w.0,
                 w.1
+            );
+        }
+        // (`PLAY_STEP=x,z,half_x,half_z,height`, for a scene: a concrete slab that high standing
+        // on the ground, made last; the town has nothing 0.25 to 0.6 m high to step up onto,
+        // D-108's addition)
+        if let Some(st) = std::env::var("PLAY_STEP").ok().and_then(|v| {
+            let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            (n.len() == 5).then(|| (n[0], n[1], n[2], n[3], n[4]))
+        }) {
+            let (x, z, hx, hz, high) = st;
+            let floor = game.floor_at(x, z, 3.0);
+            let half = Vec3::new(hx, (high + floor + 0.2) / 2.0, hz);
+            let body = game.world.create_body(
+                &Shape::new_box(half.into())?,
+                &BodySettings::new_static()
+                    .position(RVec3::new(x, floor + high - half.y, z))
+                    .friction(0.8),
+            )?;
+            let id = game.add_obj(
+                Some(body),
+                None,
+                vec![Vis {
+                    kind: "box",
+                    dims: half.to_array(),
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour: json!({"s": "concrete"}),
+                }],
+            );
+            game.objs[id].mat = "metal";
+            println!(
+                "play: PLAY_STEP: a slab {:.1} by {:.1} m, {high:.2} m high, at ({x:.1}, {z:.1})",
+                hx * 2.0,
+                hz * 2.0
             );
         }
         // the 18-wheeler by the warehouse (D-112), made last so nothing made before it moves
@@ -2503,7 +2564,7 @@ impl Game {
         } else {
             Arc::new(kit.spec.scaled(var.size))
         };
-        let (skills, side) = (kit.skills_walking(walk), kit.side);
+        let (skills, side, step) = (kit.skills_walking(walk), kit.side, kit.step);
         // (the meshes in the table the kind's own, at size 1, before a scaled body names them)
         for i in 0..h::PART_COUNT {
             self.zrec.mesh_index(&kit.spec, i);
@@ -2549,7 +2610,8 @@ impl Game {
         stand.kp = 3.0;
         stand.kd = 1.2;
         let brain = brain::Brain::new(skills, side, Gait::Idle, Vec3::Z)
-            .with_rates(var.walk_rate, var.run_rate);
+            .with_rates(var.walk_rate, var.run_rate)
+            .with_step(step);
         self.zombies.push(Zombie {
             body,
             brain: Some(brain),
@@ -2916,6 +2978,13 @@ impl Game {
         }
         // (those at a closed car someone sits in go to a window of it and bang on it, D-101)
         let at_windows = self.window_wants(aggro);
+        // (who steps up, D-108: the smart ones' plans go up steps while they do)
+        let climbers = self.settings.get(settings::K::Climbers);
+        self.nav.climb = if stepup::climbs(climbers, true) {
+            smart::CLIMB
+        } else {
+            smart::STEP
+        };
         // (they listen, D-105; the smart ones think: falls watched, routes planned, probes
         // tended, D-89)
         self.hear(&targets, aggro);
@@ -2937,6 +3006,8 @@ impl Game {
                 .iter()
                 .map(|t| (*t - at).with_y(0.0))
                 .min_by(|a, b| a.length().total_cmp(&b.length()));
+            // (its wish as it was, for a smart one squaring up to a step, D-108)
+            let wish0 = z.brain.as_ref().map_or(Vec3::Z, |b| b.wish);
             // its voice: a groan now and then while anyone is in earshot, a snarl at someone close
             if z.brain.is_some() && !z.body.spec.parts[h::HEAD].cut {
                 let d = near.map_or(f32::MAX, |d| d.length());
@@ -3088,6 +3159,36 @@ impl Game {
             if br.want == Gait::Crawl {
                 if let Some(refuge::Steer::Way(w)) = refuge.map(|r| r.steer(at, br.wish)) {
                     br.wish = w;
+                }
+            }
+            // a step ahead, walking (D-108): its step-up takes the body; a smart one comes at it
+            // square
+            let smart = z.wits.is_smart();
+            if stepup::climbs(climbers, smart) && br.can_step() {
+                if (self.tick + zi as u64).is_multiple_of(stepup::EVERY) {
+                    let far = if smart {
+                        stepup::SQUARE_FAR
+                    } else {
+                        stepup::AT
+                    };
+                    #[cfg(test)]
+                    let cpu0 = smart::cpu_ns();
+                    let seen = stepup::look(&self.world, &state, br.wish, far);
+                    #[cfg(test)]
+                    stepup::add_cost(smart::cpu_ns().saturating_sub(cpu0));
+                    if let Some(seen) = seen {
+                        if (stepup::NEAR..=stepup::AT).contains(&seen.dist) {
+                            br.step_up(seen.step);
+                        } else if let (Some(up), Some(m)) =
+                            (stepup::square(&seen, br.wish), z.wits.mind.as_mut())
+                        {
+                            m.square = Some((up, self.tick + stepup::SQUARE_HOLD));
+                        }
+                    }
+                }
+                let square = z.wits.mind.as_ref().and_then(|m| m.square);
+                if let Some((up, _)) = square.filter(|s| self.tick < s.1 && !br.stepping()) {
+                    br.wish = smart::turned(wish0, up, smart::TURN * DT);
                 }
             }
             let head_up = heads.get(z.kind).copied().unwrap_or(heads[0]) * z.var.size;
@@ -5062,6 +5163,10 @@ impl Game {
             self.alleys_made = true;
             if let Err(e) = self.make_alleys() {
                 eprintln!("play: the alleys' walls: {e}");
+            }
+            // (and the raised places to step up onto, D-116, before the garage looks for room)
+            if let Err(e) = self.make_raised() {
+                eprintln!("play: the raised places: {e}");
             }
             // (and the muscle car's bay, the garage and the track car in it, D-110)
             if let Err(e) = self.make_fastcars() {
@@ -8981,6 +9086,7 @@ mod tests {
     mod smallcars;
     pub(crate) mod smart;
     mod smarter;
+    pub(crate) mod stepup;
     mod trackbend;
     mod workcars;
 

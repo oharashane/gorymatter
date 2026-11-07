@@ -15,6 +15,7 @@ mod grow;
 mod hospital;
 mod lot;
 mod places;
+mod raised;
 mod range;
 mod smallcars;
 mod surfaces;
@@ -28,6 +29,8 @@ pub use grow::{DOCK, Loose, Outskirts, grip};
 pub use hospital::{HOSPITAL, Hospital};
 pub use lot::{Bay, CarLot};
 pub use places::{AutoShop, Diner};
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use raised::{RaisedKind, RaisedMark};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use range::{
     Form, HALL as RANGE_HALL, Lane, Mount, Paper, Plate, RangeView, layout as range_layout,
@@ -468,6 +471,13 @@ pub struct City {
     pub alleys: Vec<AlleyMark>,
     #[serde(skip)]
     pub alley_parts: usize,
+    /// The raised places to step up onto (D-116), and how many of `parts` are theirs (the last of
+    /// them, after the alleys' walls): the game makes their solids at the first step, after the
+    /// alleys' walls.
+    #[serde(skip)]
+    pub raised: Vec<RaisedMark>,
+    #[serde(skip)]
+    pub raised_parts: usize,
 }
 
 /// The pieces of the city one prop added: its parts, each channel's emissive triangles and
@@ -786,20 +796,24 @@ pub fn take_props(c: &mut City) -> Props {
         }
     }
     let town_parts = gone_parts.iter().take(c.town_parts).filter(|g| **g).count();
-    // (and those of the places made last, D-66, D-74, D-80, D-100: the hospital's, the charging
-    // posts', the range's, the alleys' walls, at the end in that order)
+    // (and those of the places made last, D-66, D-74, D-80, D-100, D-116: the hospital's, the
+    // charging posts', the range's, the alleys' walls, the raised places, at the end in that
+    // order)
     let n = c.parts.len();
     let gone_in = |a: usize, b: usize| gone_parts[a..b].iter().filter(|g| **g).count();
-    let alley0 = n - c.alley_parts;
+    let raised0 = n - c.raised_parts;
+    let alley0 = raised0 - c.alley_parts;
     let range0 = alley0 - c.range_parts;
     let charger0 = range0 - c.charger_parts;
     let hospital0 = charger0 - c.hospital_parts;
-    let (alley_gone, range_gone, charger_gone, hospital_gone) = (
-        gone_in(alley0, n),
+    let (raised_gone, alley_gone, range_gone, charger_gone, hospital_gone) = (
+        gone_in(raised0, n),
+        gone_in(alley0, raised0),
         gone_in(range0, alley0),
         gone_in(charger0, range0),
         gone_in(hospital0, charger0),
     );
+    c.raised_parts -= raised_gone;
     c.alley_parts -= alley_gone;
     c.range_parts -= range_gone;
     c.charger_parts -= charger_gone;
@@ -3660,6 +3674,12 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         let before = g.c.parts.len();
         g.alleys(&blocks, SW);
         g.c.alley_parts = g.c.parts.len() - before;
+    }
+    // the raised places to step up onto, after everything (D-116)
+    if places {
+        let before = g.c.parts.len();
+        g.raised(&blocks, SW);
+        g.c.raised_parts = g.c.parts.len() - before;
     }
     g.c.rng_end = g.r.0;
     // whatever stands on nothing gets its underside, for the page draws the town one-sided
