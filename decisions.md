@@ -8790,31 +8790,32 @@ game and its files they are `wagon`, `hatch`, `mini` and `tuktuk`, with no badge
 
 **Addition, 2026-11-06: the wagon on its springs, and the mini made smaller than the hatch.** The
 owner: "try doing the springs on the station wagon and we can see how it goes", and "the mini
-should be smaller than the hatch back". The wagon alone of the sedan's family is changed, for him to
-feel first; the sedan, the police car, the hatch and the rest keep their springs. Every number here
-is from this branch (673db9d and these changes), master's files measured in the same build: play's
-`tests/smallcars.rs`, `sprung_numbers`, each car alone on the fishtail pad driven as a keyboard
-player drives (W, S, A and D on or off, the paddle up by the dash's revs, as D-110's `grip_table`
-drives them), kerbs as `busroll_kerbs` strikes them and walls as `into_a_wall` builds them.
+should be smaller than the hatch back". The wagon alone of the sedan's family is changed, for him
+to feel first; the sedan, the police car, the hatch and the rest keep their springs. Every number
+here is from this branch (673db9d and these changes), master's files measured in the same build:
+play's `tests/smallcars.rs`, `sprung_numbers`, each car alone on the fishtail pad driven as a
+keyboard player drives (W, S, A and D on or off, the paddle up by the dash's revs, as D-110's
+`grip_table` drives them), kerbs as `busroll_kerbs` strikes them and walls as `into_a_wall` builds
+them.
 
 - **Why the wagon sat on its stops.** Jolt springs each wheel for the chassis's own mass as that
-  wheel feels it (D-111's addition), and the wagon's chassis is 760 of its 1,265 kg. At the
-  sedan's springs (1.6 Hz) every wheel stood on its stop, standing and straight at 60 km/h, each
-  spring at 0.080 m, the shortest it goes. So it did not lean (0.03° at most round a turn at 60)
-  and it met a bump on its frame: over a strip 12 cm high at about 20 km/h its body went up and
-  down 0.267 m and pitched 11.2°.
-- **What changed** (`vehicles/wagon.toml`): springs of 2.6 Hz behind and 2.8 in front (the
-  engine's weight), damping 0.9 (the file's 0.5, which the game raises to 0.7), no anti-roll bar
-  (1,000). Standing, every wheel is on its spring, 0.178 m in front and 0.171 behind of 0.08 to
-  0.27, level; in the street it stands 0.10 m higher (its chassis 0.40 m up before, 0.50 after,
-  as the page draws it). Its weight, its engine, its tyres and its steering are as they were.
+  wheel feels it (D-111's addition), and the wagon's chassis is 760 of its 1,265 kg. At the sedan's
+  springs (1.6 Hz) every wheel stood on its stop, standing and straight at 60 km/h, each spring at
+  0.080 m, the shortest it goes. So it did not lean (0.03° at most round a turn at 60) and it met a
+  bump on its frame: over a strip 12 cm high at about 20 km/h its body went up and down 0.267 m and
+  pitched 11.2°.
+- **What changed** (`vehicles/wagon.toml`): springs of 2.6 Hz behind and 2.8 in front (the engine's
+  weight), damping 0.9 (the file's 0.5, which the game raises to 0.7), no anti-roll bar (1,000).
+  Standing, every wheel is on its spring, 0.178 m in front and 0.171 behind of 0.08 to 0.27, level;
+  in the street it stands 0.10 m higher (its chassis 0.40 m up before, 0.50 after, as the page
+  draws it). Its weight, its engine, its tyres and its steering are as they were.
 - **Choosing them.** Both springs at 2.2 Hz it stood at 0.121 to 0.133 m and, without a bar, a
   wheel touched its stop round the held turn at 60; at 2.6, 3.0 and 3.4 none did, with the bar or
-  without. On 2.6 behind and 2.8 in front, its lean over the last second of that turn: no bar
-  2.99°, a bar of 300 1.06°, of 600 0.64°; the sedan's 1,000 (both springs at 2.6) 0.44°, all but
-  rigid: Jolt hands a bar's push to the springs as a speed (D-111's addition). So no bar. Over the
-  strip at 20 km/h (both springs 2.6, no bar) the game's 0.7 left one rise and fall after it, still
-  in 0.52 s; 0.9 none, still in 0.30 s.
+  without. On 2.6 behind and 2.8 in front (damped at the game's 0.7), its lean over the last second
+  of that turn: no bar 2.99°, a bar of 300 1.06°, of 600 0.64°; the sedan's 1,000 (both springs at
+  2.6) 0.44°, all but rigid: Jolt hands a bar's push to the springs as a speed (D-111's addition).
+  So no bar. Over the strip at 20 km/h (both springs 2.6, no bar) the game's 0.7 left one rise and
+  fall after it, still in 0.52 s; 0.9 none, still in 0.30 s.
 - **The wagon, before and after:**
 
   | | master's wagon | on its springs |
@@ -8854,13 +8855,14 @@ drives them), kerbs as `busroll_kerbs` strikes them and walls as `into_a_wall` b
   their grip sideways while they drive, so a driven, steered front pulls the car into the turn, and
   this short light car's back gave first. Its rear tyres now grip 1.3 times its front (times the
   game's 1.25, as the muscle car's 1.2): on its old engine, round the turn 46.5°/s and 1.2° of
-  slip, the lane change 43.2°/s and 3.7°, settled 0.53 s (on the springs being tried, 1.2 left
-  7.1° of slip in the lane change and 1.4 2.3°).
+  slip, the lane change 43.2°/s and 3.7°, settled 0.53 s (on the springs being tried, 1.2 left 7.1°
+  of slip in the lane change and 1.4 2.3°).
 - **Its engine.** Lighter and on smaller wheels, on its old 175 N·m it ran on to 184.8 km/h (0 to
   100 km/h in 7.83 s). Geared down to hold its old top (a final drive of 4.7 for 3.95: 162.4 km/h,
-  7.85 s) it left the slalom's line at 60 km/h, 41 m off it, its rear tyres at 1.3 or 1.4. On 155 N·m it reached
-  170.4 km/h; on 145, set, it keeps the pace it had, 0 to 100 km/h in 8.15 s and 164.5 km/h, and
-  its lane change at 80 calms (36.7°/s, 1.2° of slip), its gears and steering as before.
+  7.85 s) it left the slalom's line at 60 km/h, 41 m off it, its rear tyres at 1.3 or 1.4. On 155
+  N·m it reached 170.4 km/h; on 145, set, it keeps the pace it had, 0 to 100 km/h in 8.15 s and
+  164.5 km/h, and its lane change at 80 calms (36.7°/s, 1.2° of slip), its gears and steering as
+  before.
 - **Its brakes.** On small wheels and light, its brakes locked: from 50 km/h, on its old engine, it
   stopped in 14.07 m on 1,300 N·m, 14.91 on 1,700, 13.73 on 1,000, 16.06 on 600 (too weak) and
   12.70 on 850; 850 is set, and on 145 N·m it stops in 12.44 m. Not its springs: the mini as it
@@ -8887,11 +8889,11 @@ drives them), kerbs as `busroll_kerbs` strikes them and walls as `into_a_wall` b
   | into a wall at 30 km/h: off; g; bumper crushed; its front end bent at most, left bent | nothing; 15.5; 0.276 m; 6.8°, 0.5° | nothing; 17.5; 0.168 m; 9.7°, 0.5° |
   | the same at 50 km/h | nothing; 27.3; 0.331 m; 15.2°, 1.6° | nothing; 28.2; 0.239 m; 11.2°, 2.0° |
 
-  D-110's measures for it, its own tyres and shared (`grip_table`): out of a slow turn 12.1° and 10.5° of slip (13.4° and 11.2°
-  before), braking in a turn 12.5° and 26.3° (13.8° and 23.3°), the hand-brake turn 62° and 107°
-  (59° and 104°), from 50 km/h to a stop 12.4 and 12.5 m (11.3 and 11.4); none spun. The slalom
-  (`the_mini_slaloms_faster_than_the_sedan`, 40 to 70 km/h in steps of 5): the mini clears it at
-  60 km/h at the most, 6.63 s through, the sedan at 50, 7.93 s.
+  D-110's measures for it, its own tyres and shared (`grip_table`): out of a slow turn 12.1° and
+  10.5° of slip (13.4° and 11.2° before), braking in a turn 12.5° and 26.3° (13.8° and 23.3°), the
+  hand-brake turn 62° and 107° (59° and 104°), from 50 km/h to a stop 12.4 and 12.5 m (11.3 and
+  11.4); none spun. The slalom (`the_mini_slaloms_faster_than_the_sedan`, 40 to 70 km/h in steps of
+  5): the mini clears it at 60 km/h at the most, 6.63 s through, the sedan at 50, 7.93 s.
 - **Everything it carries, made to fit** (play's tests, as they were): the heads under its roof
   (`heads_sit_under_the_roofs`: eyes 0.330 m left of the middle, 0.710 up, 0.285 back), the eyes
   where the page puts them, both hands on the wheel inside the car (the forearms reach 0.674 m out,
@@ -8902,25 +8904,28 @@ drives them), kerbs as `busroll_kerbs` strikes them and walls as `into_a_wall` b
   is inside the door, whose outside is at 0.72.
 - **Pictures** (headless Chromium against a server of this build, the zombies and spiders set to
   none): the wagon through the same right turn at 35 km/h, before (leaning 0.0°) and after (2.35°),
-  `PLAY_BUS_TURN_MODEL=wagon` with `PLAY_BUS_TURN_FILE` for master's file and `PLAY_BUS_TURN_AFTER=4`
-  (the bus's turn demo, `bus.rs`, now for any of the lot's cars); the mini beside the hatch in
-  their bays from above, from the front and from each side at the same distance; the mini's
-  driver's view.
+  `PLAY_BUS_TURN_MODEL=wagon` with `PLAY_BUS_TURN_FILE` for master's file and
+  `PLAY_BUS_TURN_AFTER=4` (the bus's turn demo, `bus.rs`, now for any of the lot's cars); the mini
+  beside the hatch in their bays from above, from the front and from each side at the same
+  distance; the mini's driver's view.
 - **Tests** that assert, in play's `tests/smallcars.rs`: `the_wagon_rides_on_its_springs` and
   `the_mini_rides_on_its_springs` (no wheel on its stop standing or straight at 60, none round the
-  held turn, leaning out between 1° and 8° and not spinning, the lane change at 80 not spinning with
-  one swing at most, under 0.2 m up and down over the strip), `the_mini_is_smaller_than_the_hatch`
-  (shorter by 0.6 m and narrower by 0.1 m overall, its wheelbase 0.15 m shorter, its track and
-  floor smaller), and `the_mini_is_solid` now asks it to be lighter than the hatch. The measures,
-  ignored: `sprung_numbers` (`SPRUNG=wagon,wagon@FILE`, `SPRUNG_FREQ`, `SPRUNG_ANTI_ROLL`,
-  `SPRUNG_DAMPING`, `SPRUNG_SET` for the file's other numbers), `seated_wide`. SUITE_RESULT
+  held turn, leaning out between 1° and 8° and not spinning, the lane change at 80 not spinning
+  with one swing at most, under 0.2 m up and down over the strip),
+  `the_mini_is_smaller_than_the_hatch` (shorter by 0.6 m and narrower by 0.1 m overall, its
+  wheelbase 0.15 m shorter, its track and floor smaller), and `the_mini_is_solid` now asks it to be
+  lighter than the hatch. The measures, ignored: `sprung_numbers` (`SPRUNG=wagon,wagon@FILE`,
+  `SPRUNG_FREQ`, `SPRUNG_ANTI_ROLL`, `SPRUNG_DAMPING`, `SPRUNG_SET` for the file's other numbers),
+  `seated_wide`. Play's full suite with master merged (D-116 and its addition): 404 passed, 168
+  ignored, none failed (2,669 s); the wiki's 7 passed, its check 0 problems.
 - **For the owner to judge by driving**: the wagon against the sedan (it leans about 3° in a hard
-  turn and rides kerbs and bumps on its springs; it is no tippier: no wheel lifted in the turns, and
-  at a kerb its wheels left the road no longer than before, 0.13 s at most against 0.20); whether the rest of the sedan's family should go on springs the same way. The
-  mini: its size beside the hatch, its steering on a short wheelbase (quicker round the held turn,
-  46.1°/s against 44.6°/s, and no spin), its smaller engine (the same pace as before), its brakes
-  (1.11 m longer from 50 km/h than before), and whether its rear tyres should grip less, which
-  makes it livelier and, at 1.0, spins it with W held.
+  turn and rides kerbs and bumps on its springs; it is no tippier: no wheel lifted in the turns,
+  and at a kerb its wheels left the road no longer than before, 0.13 s at most against 0.20);
+  whether the rest of the sedan's family should go on springs the same way. The mini: its size
+  beside the hatch, its steering on a short wheelbase (quicker round the held turn, 46.1°/s against
+  44.6°/s, and no spin), its smaller engine (the same pace as before), its brakes (1.11 m longer
+  from 50 km/h than before), and whether its rear tyres should grip less, which makes it livelier
+  and, at 1.0, spins it with W held.
 
 ## D-110 — Two new cars: a muscle coupe that breaks its tyres loose under power, and a light track car of tubes hidden in a lock-up garage (2026-11-05)
 
