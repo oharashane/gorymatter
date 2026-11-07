@@ -9210,6 +9210,7 @@ mod tests {
     mod lamps;
     mod lotbays;
     mod mix;
+    mod print;
     mod prowl;
     mod risers;
     mod roadkill;
