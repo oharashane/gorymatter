@@ -18,6 +18,7 @@ mod places;
 mod raised;
 mod range;
 mod smallcars;
+mod sportbays;
 mod surfaces;
 mod trucks;
 mod workbays;
@@ -3651,6 +3652,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     // (before the ramps, whose solids stay last)
     if places {
         g.outskirts(half, &streets, ST, half + HW_VERGE);
+        // (the rally car's place at the trailhead, a bay of the car lot's, D-117)
+        g.rally_bay();
     }
     g.ramps(&streets, ST);
     // the hospital (D-80), on the middle block's lots thrown away for it, after everything but
@@ -3991,9 +3994,13 @@ mod tests {
                     "hatch",
                     "mini",
                     "tuktuk",
-                    // (D-118)
+                    // (D-117: the saloon's bay in the north row, the rally car's at the
+                    // trailhead)
+                    "saloon",
+                    // (D-118: the van's gap, then the pickup's)
+                    "van",
                     "pickup",
-                    "van"
+                    "rally"
                 ]
             );
             let inside = |x: f32, z: f32| {
@@ -4005,7 +4012,12 @@ mod tests {
             // (in the lot itself, from the street to the crash yard's wall and its two rows'
             // backs: the hospital stands on ground the lot's block gave up, D-80)
             // (the bus's bay, D-111, out in the lot's north half, is not counted in its extent)
-            let rows = || lot.bays.iter().filter(|b| b.model != "bus");
+            // (nor the rally car's at the trailhead, D-117)
+            let rows = || {
+                lot.bays
+                    .iter()
+                    .filter(|b| b.model != "bus" && b.model != "rally")
+            };
             let xs = rows().map(|b| b.at[0]);
             let zs = rows().map(|b| b.at[2]);
             let (lx0, lz0) = (
