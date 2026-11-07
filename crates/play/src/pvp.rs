@@ -126,6 +126,12 @@ impl Game {
     /// Player `k` killed wherever they are: out of a vehicle first, or up from where their
     /// thrown body lies, as a blast does it (D-49).
     pub(crate) fn kill_aboard(&mut self, k: usize, cause: Cause) {
+        self.kill_aboard_as(k, cause, false);
+    }
+
+    /// `kill_aboard`, and for a bite's turning (`turning`, D-84's addition) without the gore:
+    /// the body slumps where they were (`kill_as`).
+    pub(crate) fn kill_aboard_as(&mut self, k: usize, cause: Cause, turning: bool) {
         // (the body falls standing where they got out, not in the seat's pose: laid there it
         // was inside the car, and a beam car crumpling round it tore itself apart)
         if self.players[k].mode != Mode::Walk {
@@ -151,7 +157,7 @@ impl Game {
             }
             _ => {}
         }
-        if let Err(e) = self.kill(k, cause) {
+        if let Err(e) = self.kill_as(k, cause, turning) {
             eprintln!("play: killed ({}): {e}", cause.word());
         }
     }

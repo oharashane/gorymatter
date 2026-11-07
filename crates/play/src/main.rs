@@ -1105,6 +1105,8 @@ struct Game {
     pieces: Vec<h::Body>,
     /// Players' bodies where they died (they stay, D-18).
     corpses: Vec<h::Body>,
+    /// The bitten ones' bodies lying before they rise as zombies (D-84's addition).
+    turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
     gore: gore::Gore,
     /// Zombies at car windows, and the blows each window has taken (D-101).
@@ -1780,6 +1782,7 @@ impl Game {
             gun_due: 0,
             pieces: Vec::new(),
             corpses: Vec::new(),
+            turnings: Vec::new(),
             gore: gore::Gore::default(),
             windows: windows::Windows::default(),
             tyres: roadkill::Tyres::default(),
@@ -4239,6 +4242,21 @@ impl Game {
     /// falls beside it, and you watch. Every death comes here, counted under its `cause`
     /// (D-72); one already dead is not killed or counted again.
     fn kill(&mut self, k: usize, cause: Cause) -> Result<(), Box<dyn std::error::Error>> {
+        self.kill_as(k, cause, false)
+    }
+
+    /// `kill`; for a bite's turning (`turning`, D-84's addition, the owner: "if you get turned
+    /// into a zombie, you shouldn't get the gore animation") without the gore: no burst of blood
+    /// and meat (the page's `bite`), no shove from the zombie and no pool under the body. The
+    /// body slumps where they stood, keeping the blood it wore, and the page darkens it toward a
+    /// zombie's grey-green over `wounds::TURN_LIE` s (`turn` in its parts' colour) before it
+    /// rises as one (`Game::rise_turned`).
+    fn kill_as(
+        &mut self,
+        k: usize,
+        cause: Cause,
+        turning: bool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let Some(cid) = self.players[k].character.take() else {
             return Ok(());
         };
@@ -4250,7 +4268,7 @@ impl Game {
         };
         let _ = self.world.remove_character(cid);
         self.event(
-            "bite",
+            if turning { "turning" } else { "bite" },
             feet + Vec3::Y * 1.5,
             json!({"id": self.players[k].id}),
         );
@@ -4276,10 +4294,11 @@ impl Game {
         if let Ok(mut r) = self.world.ragdoll_mut(body.id) {
             r.stop_motors();
         }
-        // knocked back from the bite
-        let push = self.players[k].grabber.map_or(Vec3::ZERO, |z| {
-            (feet - z).with_y(0.0).normalize_or_zero() * 2.0
-        });
+        // knocked back from the bite (not turning: it slumps)
+        let push = match self.players[k].grabber {
+            Some(z) if !turning => (feet - z).with_y(0.0).normalize_or_zero() * 2.0,
+            _ => Vec3::ZERO,
+        };
         for &part in &body.parts {
             if let Ok(mut b) = self.world.body_mut(part) {
                 let _ = b.set_linear_velocity((vel + push).into());
@@ -4295,6 +4314,9 @@ impl Game {
             let mut colour = json!({"p": 3, "human": true, "part": h::PARTS[i].name, "tint": tint});
             if bled & (1 << i) != 0 {
                 colour["blood"] = json!(1);
+            }
+            if turning {
+                colour["turn"] = json!(wounds::TURN_LIE);
             }
             let vis = match (meshes.get(i).copied().flatten(), spec.parts[i].geometry) {
                 (Some(m), _) => Vis {
@@ -4331,10 +4353,12 @@ impl Game {
                 head = Some(o);
             }
         }
-        // (a pool spreads under it once it lies still, D-97)
+        // (a pool spreads under it once it lies still, D-97; not under one turning)
         let pelvis = body.parts[h::PELVIS];
         self.corpses.push(body);
-        self.lies_dead(pelvis);
+        if !turning {
+            self.lies_dead(pelvis);
+        }
         self.drop_guns(k, feet);
         self.clean(k);
         // (the gravity wand's grab, its current and its eraser let go, D-95)
