@@ -2,7 +2,9 @@
 //! worked out on the ground as the page bakes it (`lightShare` in the page: each light's
 //! strength, reach, fall-off, spot cone and the hard shadows of the walls and buildings near it),
 //! weighed by how bright its colour looks. The moon lights everywhere alike (no moon shadows,
-//! D-20), so it is left out: what this map tells apart is lamp-lit ground from the dark between.
+//! D-20), and so does the page's ambient light, so both are left out: what this map tells apart is
+//! lamp-lit ground from the dark between. (D-121 made the moon stronger and kept the ambient at its
+//! moon-up level all night; the lamps, and so this map, are as they were.)
 //!
 //! It is made a tile at a time where something asks (`at`), and a light the page puts out (a lamp
 //! post knocked down, a fire barrel moved: the game's `dead_lights`) is taken out of it again
@@ -26,8 +28,10 @@ const REACH: f32 = 1.15;
 const FALL: f32 = 0.62;
 /// The height the ground is lit at (m).
 const GROUND: f32 = 0.05;
-/// Ground lit less than this is dark: a quarter of what the full moon gives the ground (the
-/// page's moon, 1.1 strong, a pale blue: about 0.2 on level ground with the moon high).
+/// Ground lit by the lamps less than this is dark: when set (D-100), a quarter of what the full
+/// moon gave level ground (the page's moon was 1.1 strong then; D-121 made it 1.4). The moon and
+/// the ambient light all level ground alike, so a place's lamp light alone says whether it looks
+/// darker than the ground about it, whatever the moon is doing.
 pub(crate) const DARK: f32 = 0.05;
 
 struct Lamp {

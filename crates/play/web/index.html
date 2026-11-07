@@ -5253,6 +5253,11 @@ const UP_SHARE = 0.6;
 // (`__play.moon` pins it for filming: the server's place is then not taken.)
 let moonT = 0.45, moonRate = 1 / 300, moonPinned = false;
 const lowMoon = new T.Color('#ffb27a'), highMoon = new T.Color('#b9c9ff'), skyUp = new T.Color('#0a1022'), black = new T.Color(0, 0, 0), tmpC = new T.Color();
+// The night's light (D-121): the ambient the night had with the moon up (D-26's 0.23) at every
+// hour, so its dark stretches are no darker than that, and the moon's own light on top of it,
+// stronger than D-19's 1.1. The lamps are baked on top of both and are as they were.
+const AMBIENT = 0.23, MOON_LIGHT = 1.4;
+ambient.color.set(0x8fa0d0); ambient.intensity = AMBIENT;
 function updateMoon() {
   let elev, az;
   if (moonT < UP_SHARE) { const s = moonT / UP_SHARE; elev = Math.sin(Math.PI * s) * 0.6; az = Math.PI * (0.47 + 0.06 * s); }
@@ -5262,8 +5267,7 @@ function updateMoon() {
   moon.position.copy(camera.position).addScaledVector(dir, 400);
   moon.target.position.copy(camera.position).setY(0);
   moon.color.lerpColors(lowMoon, highMoon, T.MathUtils.smoothstep(se, 0.02, 0.45));
-  moon.intensity = 1.1 * up;
-  ambient.color.set(0x8fa0d0); ambient.intensity = 0.08 + 0.15 * up; // (D-26: more, and some with the moon down)
+  moon.intensity = MOON_LIGHT * up;
   tmpC.lerpColors(black, skyUp, up * 0.9);
   scene.background.copy(tmpC); scene.fog.color.copy(tmpC);
   moonSprite.visible = se > -0.06;
