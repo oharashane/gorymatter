@@ -10565,7 +10565,7 @@ maker's name and no grille of anyone's.
   the wheels, the heads under the roofs, the hands on the wheels and the glow's kinds take both.
   The measures, ignored: `workcars_weight`, `workcars_pace`, `workcars_grip`, `workcars_tip`,
   `workcars_walls`, `workcars_side`, `workcars_cost`, `workcars_van_zombies`,
-  `workcars_wand_and_sword`. Hooks for pictures: `PLAY_VAN_BOARD=z;z` (players after the first
+  `workcars_wand_and_sword`, `workcars_walk_in`. Hooks for pictures: `PLAY_VAN_BOARD=z;z` (players after the first
   start standing in the lot's van's box) and `PLAY_VAN_OPEN=1` (its back doors opened).
 - **For the owner to judge by driving**: the pickup's pace (as quick as the sedan to 60 km/h on its
   four driven wheels, then slow: 100 in about 24 s, about 109 at the top) and whether it feels
