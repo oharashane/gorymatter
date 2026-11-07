@@ -11023,3 +11023,76 @@ The page and the hub only; the game is not changed.
   the shared machine).
 - **For the owner to choose**: which look (the pictures show each on the pause screen); the Help
   button's words; whether the deaths board stays on the pause screen or goes into the popup.
+
+## D-121 — A lighter night: the ambient light the moon brought is there all night, and the moon itself a little brighter; the lamps and the spiders' dark as they were (2026-11-06)
+
+The owner: "i think we need to lighten the world again, i like the general darkness, but i think
+the ambient lighting during the moon should be the new default, and then the actual moon should be
+a little brighter again". Before it, the night as he set it: "a moon that goes up and down only, so
+there is some occasional light source and also pitch darkness" and "the moon sets, it gets bad"
+[D-15]; from his first play, "more light on the main roads (moonlight, street lighting that carries
+further), with dark alleys kept" [D-19]; and of the spiders, "mostly prefer darkness" [D-100].
+
+- **What "the ambient lighting during the moon" was.** The page lights the town three ways: the
+  lamps, signs, windows and fires baked into it; an ambient light, pale blue, that lights every
+  face alike; and the moon, a light from one way with no shadows (D-20). The ambient was 0.08 plus
+  0.15 times how far up the moon was (`up`, 0 with it down, 1 once it is a little over the
+  horizon): 0.23 while the moon was up (D-26), sliding down as it set, and 0.08 the whole time it
+  was down, which is the last 0.4 of every night (`UP_SHARE`). Now the ambient is 0.23 at every
+  hour (`AMBIENT`): the ambient light the page had while the moon was up is its ambient at every
+  hour, so the dark stretches are no darker than that. The sky and the fog still take the moon's
+  blue only while it is up, and the stars still come out when it sets.
+- **The moon** was 1.1 times `up` (since the change after D-19's playtest that lit the main
+  roads; 0.8 in the first playable, D-16). Nothing ever dimmed it, so "again" is read as once more: it is 1.4 now
+  (`MOON_LIGHT`), a step of a little over a quarter (the last one, 0.8 to 1.1, was over a third).
+  1.3 and 1.5 were shot at the same places too; 1.4 is the middle. Its colour (orange low, pale
+  blue high) and its disc are as they were.
+- **The lamps are as they were**, baked on top of both, so their pools still stand out from the
+  ground about them at every hour of the night. No world setting held either level; both are
+  constants at the top of the page's moon (`AMBIENT`, `MOON_LIGHT`).
+- **Measured** (headless Chromium on this machine's GPU, 1280×720, a server of this branch with no
+  horde and no spiders, the same server and the same five cameras before and after, the moon
+  pinned high (0.3), low and rising (0.05) and down (0.8)): the mean brightness of each picture
+  (0 to 255), the whole frame and its lower half, the ground.
+
+  | place | moon | before | after |
+  |---|---|---|---|
+  | where you start | high | 89.8 / 143.9 | 93.1 / 150.6 |
+  | | low | 78.2 / 122.8 | 79.8 / 125.2 |
+  | | down | 66.7 / 112.2 | 72.1 / 117.8 |
+  | the car lot | high | 81.7 / 118.8 | 86.6 / 127.2 |
+  | | low | 68.2 / 94.6 | 70.7 / 97.8 |
+  | | down | 54.2 / 82.2 | 59.1 / 88.4 |
+  | the first dark alley, from its open end | high | 41.3 / 51.0 | 46.8 / 59.4 |
+  | | low | 30.8 / 32.2 | 35.7 / 37.6 |
+  | | down | 10.7 / 11.9 | 19.9 / 20.9 |
+  | the hospital's forecourt | high | 71.1 / 84.6 | 76.4 / 93.6 |
+  | | low | 56.7 / 58.1 | 59.6 / 61.6 |
+  | | down | 41.6 / 44.4 | 47.2 / 51.3 |
+  | the rough ground, toward the mesa | high | 23.4 / 31.2 | 26.9 / 37.9 |
+  | | low | 12.7 / 12.6 | 14.1 / 15.0 |
+  | | down | 1.7 / 2.9 | 3.9 / 7.1 |
+
+  The lit streets gained least (the lamps carry them); the dark gained most with the moon down: the
+  alley's ground nearly doubled, and the open rough ground with no lamp and no moon is still all
+  but black. With the moon down the night is still far darker than with it up (the rough ground 3.9
+  against 26.9), because the moon's own light, not the ambient, makes most of what it brings.
+- **Cost**: none. The same lights, only their strengths, so no shader changes; the same draw calls
+  and triangles in all fifteen views before and after (116 to 176 calls, 360,878 to 368,786
+  triangles).
+- **The spiders' dark** (`play::dark`, D-100) is the lamps alone: the moon and the ambient light all
+  level ground alike, so they were left out of it, and how much darker a place looks than the
+  ground about it is still its lamp light. The lamps did not change, so the map and its line (dark
+  under 0.05) are as they were and the spiders' dark places did not shrink: in today's town 29.6% of
+  the open ground's 59,135 cells is dark (`prowl_light_map`). Only the notes in `dark.rs` changed.
+  On the screen the dark is lighter with the moon down, so a spider waiting in it is easier to see
+  then than it was.
+- **Pictures** (`train/runs/lighting/`, gitignored): `before/`, `after/` and the tries at 1.3 and
+  1.5, each place at the three moons; contact sheets `sheets/sheet-PLACE.png` (before beside
+  after) and `sheets/sheet-all.png`; `shots.js`, `sheet.py`, `lum.py` made them.
+- **Tests**: the spiders' (play's `tests::prowl`, the two-spider alleys, a lamp going dark): 6
+  passed. The page check: 40 snaps, no errors. Play's full suite with master merged (D-120): 422
+  passed, 0 failed, 189 ignored; the wiki's 7 passed, its check 0 problems.
+- **For the owner to judge**: whether 1.4 is "a little brighter"; whether the moonless stretches,
+  lighter now in the town and still near black out on the rough ground, keep "the moon sets, it
+  gets bad"; the sky going black when the moon sets, which this leaves as it was.
