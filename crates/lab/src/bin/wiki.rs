@@ -1949,8 +1949,8 @@ fn body_page(
 
 /// The game page's own help line on foot and its tools' names, as the page shows them.
 fn game_help(page: &str) -> Result<String, String> {
-    // the help on the game's pause screen (D-103): a JSON block beside it, columns of parts, each
-    // a title and its rows, a row [keys, what they do] (no keys: a note)
+    // the help, in its popup over the game's pause screen (D-103, D-120): a JSON block beside it,
+    // columns of parts, each a title and its rows, a row [keys, what they do] (no keys: a note)
     const OPEN: &str = "<script type=\"application/json\" id=\"help-keys\">";
     let json = page
         .find(OPEN)
@@ -1961,7 +1961,7 @@ fn game_help(page: &str) -> Result<String, String> {
         serde_json::from_str(json).map_err(|e| format!("the help is not JSON: {e}"))?;
     let bad = || "the help is not columns of {title, rows: [[keys, what]]}".to_string();
     let mut h = String::from(
-        "<div class=\"help\"><p class=\"cap\">The help on the game's pause screen (Esc, or H in the game):</p>",
+        "<div class=\"help\"><p class=\"cap\">The help, behind the Help button on the game's pause screen (Esc, or H in the game):</p>",
     );
     for col in cols.as_array().ok_or_else(bad)? {
         for part in col.as_array().ok_or_else(bad)? {

@@ -8468,19 +8468,37 @@ impl Game {
 /// The game design document (a Claude Docs artifact, private to the owner).
 const DESIGN_URL: &str = "https://claude.ai/artifact/8uwtiav1W8ZXpcdCnqCbx2";
 
-/// The way in to everything: the game, the lab, the design, the first prototype.
+/// The way in to everything: the game, the lab, the design, the first prototype. Its heading is
+/// the game page's logo (D-120), put in at `<!--logo-->` by `hub`.
 const HUB: &str = r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gory Matter</title><style>
 :root{color-scheme:dark}body{margin:0;background:#07080c;color:#d8dce6;font:16px/1.45 system-ui,sans-serif;padding:32px 16px}
-main{max-width:560px;margin:0 auto}h1{font-size:28px;letter-spacing:.06em;margin:0 0 4px;color:#9fe8ff}p{color:#8a90a0;margin:0 0 24px}
+main{max-width:560px;margin:0 auto}h1{font-size:28px;letter-spacing:.06em;margin:0 0 4px;color:#9fe8ff}h1 .gm-logo{max-width:520px;max-height:40vh;margin:0 auto}p{color:#8a90a0;margin:0 0 24px;text-align:center}
 a{display:block;padding:16px 18px;margin:0 0 12px;border:1px solid #23283a;border-radius:10px;color:#e8ecf4;text-decoration:none;background:#0d1018}
 a:hover{border-color:#4fb8e8}a small{display:block;color:#8a90a0;margin-top:2px}
-</style></head><body><main><h1>GORY MATTER</h1><p>Moonset block, the lab, the design.</p>
+</style></head><body><main><h1><!--logo--></h1><p>Moonset block, the lab, the design.</p>
 <a href="/">Play<small>The night block: drive, the wand, zombies (desktop browser)</small></a>
 <a href="/lab/">The lab<small>The game's wiki, made from its record: the world, the creatures, the cars, how they are trained; and the replays</small></a>
 <a href="/design">The design<small>The game design document (Claude Docs)</small></a>
 <a href="/prototypes/moonset-block.html">The first prototype<small>Moonset block, lights only</small></a>
 </main></body></html>"#;
+
+/// The game page's logo (D-120): its `<svg class="gm-logo ...">`, so the hub and the pause screen
+/// show the same one, whichever look the page has; the name in words if it has none.
+fn logo(page: &str) -> &str {
+    page.find("<svg class=\"gm-logo")
+        .and_then(|i| {
+            let end = page[i..].find("</svg>")? + i + "</svg>".len();
+            Some(&page[i..end])
+        })
+        .unwrap_or("GORY MATTER")
+}
+
+/// The hub with the logo of the game page as it is on disk.
+fn hub(page: &Path) -> String {
+    let text = std::fs::read_to_string(page).unwrap_or_default();
+    HUB.replacen("<!--logo-->", logo(&text), 1)
+}
 
 fn serve(listener: TcpListener, cmds: Sender<Cmd>, page: PathBuf) {
     for stream in listener.incoming() {
@@ -8540,7 +8558,7 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
         "/" => file(page.to_path_buf(), "text/html; charset=utf-8"),
         "/hub" | "/hub/" => (
             "200 OK",
-            HUB.as_bytes().to_vec(),
+            hub(page).into_bytes(),
             "text/html; charset=utf-8",
             None,
         ),
@@ -9159,6 +9177,55 @@ mod tests {
     pub(crate) mod stepup;
     mod trackbend;
     mod workcars;
+
+    /// D-120: the hub shows the game page's logo, the very one on its pause screen; the logo is
+    /// drawn from its own paths and needs nothing from outside; its three looks are all in it,
+    /// one picked; and the help is in its popup, not on the pause screen itself.
+    #[test]
+    fn the_hub_shows_the_pages_logo_and_the_help_is_a_popup() {
+        let path = repo_root().join("crates/play/web/index.html");
+        let page = std::fs::read_to_string(&path).expect("the page");
+        let svg = logo(&page);
+        let hub = hub(&path);
+        println!(
+            "LOGO {} bytes, in the hub: {}",
+            svg.len(),
+            hub.contains(svg)
+        );
+        assert!(svg.starts_with("<svg class=\"gm-logo") && svg.ends_with("</svg>"));
+        assert!(hub.contains(svg) && !hub.contains("<!--logo-->"));
+        assert_eq!(page.matches("<svg class=\"gm-logo").count(), 1);
+        for outside in [
+            "http",
+            "<image",
+            "@font-face",
+            "@import",
+            "<text",
+            "font-family",
+        ] {
+            assert!(!svg.contains(outside), "the logo has {outside}");
+        }
+        // (its class: "gm-logo LOOK")
+        let class = svg["<svg class=\"".len()..].split('"').next().unwrap();
+        let looks = ["chrome", "neon", "slasher"];
+        for look in looks {
+            assert!(
+                svg.contains(&format!("class=\"look {look}\"")),
+                "no {look} look"
+            );
+        }
+        assert_eq!(
+            looks.iter().filter(|l| class.contains(*l)).count(),
+            1,
+            "{class}"
+        );
+        assert!(svg.len() < 20_000, "the logo is {} bytes", svg.len());
+        // the pause screen holds the Help button; the help is in the popup after it
+        let at = |s: &str| page.find(s).unwrap_or_else(|| panic!("no {s}"));
+        assert!(at("id=\"lock\"") < at("id=\"help-open\""));
+        assert!(at("id=\"help-open\"") < at("id=\"help-pop\""));
+        assert!(at("id=\"help-pop\"") < at("id=\"help\""));
+    }
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
     /// looking at the zombie's middle.
