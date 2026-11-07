@@ -1127,6 +1127,76 @@ and trying".
 - The v3 jeep no longer parks beside the v2 on the street; the street's jeep, v2 and
   motorbikes are as they were. The middle of town is now the lot's open north half: a police
   car made after one is wrecked (D-31) stands there, at (0, 0).
+- **Addition, 2026-11-06: every car in its own bay, and asleep while it stands there.** The
+  owner, playing: "some of the cars in the lot are bunched up and not in their lines/spots".
+  - **What was wrong** (play's `tests/lotbays.rs`, seed 1987; a server of master's build left
+    running): four things.
+    - *They crept.* No vehicle but the e-bike may sleep in Jolt (D-119), and Jolt reads no slip
+      at a tyre whose contact moves slower than 1 mm/s, where its lateral curve gives no grip,
+      so a parked car held nothing across and crept sideways a few millimetres a second with
+      nothing touching it. In five minutes the wagon moved 1.87 m and the mini 1.79 m, toward
+      each other with the hatch between them, the rally car 2.33 m, the pickup 0.88 m, the
+      saloon 0.62 m, the police car 0.49 m, the tuk tuk 0.45 m, each at a steady rate. After 34
+      minutes the wagon stood against the hatch with the mini turned against it, the pickup
+      against the saloon, the van against the dually: what the owner saw.
+    - *Two bays were gaps.* The van and the pickup stood in the 3.5 m and 3 m gaps either side
+      of the truck bay, between their neighbours' lines (the van 0.48 m inside one and its nose
+      0.23 m short of the aisle, the pickup 0.57 m inside each), 2.43 m and 2.52 m from the
+      dually, their squares on the aisle beside the dually's and the saloon's; the floodlight at
+      x 4 stood 0.75 m behind the van's back doors.
+    - *Two stood over their lines.* The dually's plow 0.39 m past its 9 m bay's front line; the
+      bus's lines were drawn as if it faced south, its tail 1.91 m out past them and 2.81 m of
+      empty bay past its nose.
+    - *"Respawn the lot" set the dually sliding.* Made fresh one bay after another, a car taken
+      away in the fresh dually's first ticks left it sliding sideways with no grip across: a
+      minute later it stood 1.54 m off its middle, against the floodlight.
+  - **What changed.**
+    - The north row past the muscle car is planned as one (`city::lot::EAST_ROW`): the van's bay
+      5 m across, the truck bay 7 m across and 10 m deep, the pickup's and the saloon's 5 m, each
+      with lines of its own (a line two bays share drawn once, D-94) and its square at its front
+      corner on the street's side; the saloon's east line a metre short of the crash yard's
+      poles. The two floodlights there stand on lines now: the muscle car's east line and the
+      truck bay's east line. Each truck's place puts its box's middle on its bay's (the van's
+      side step, the pickup's bull bar, the plow). The south row and the north row's first five
+      bays are as they were.
+    - The bus's lines run from half a metre behind its tail to half a metre past its nose.
+    - The block's lots under the lot are paved as one: each lot's paving had stopped half a
+      metre short of the next, leaving pale stripes a metre wide across the bays, one under the
+      north row's cars.
+    - The lot's cars sleep in Jolt while they stand parked (`lot_vehicle` gives each the e-bike's
+      `[chassis] sleeps`). A touch, a shot or a shove wakes one, as Jolt wakes anything; the first
+      time anyone drives it, it is kept awake for good, as every other vehicle is (`Game::rouse`,
+      from `drive_with`, through a binding added to the vendored oxijolt,
+      `BodyMut::set_allow_sleeping`), so a car once driven is as it always was. The bus's doors
+      wake it (`Game::wake_vehicle`).
+    - "Respawn the lot" takes every car away before it makes any (`Game::fresh_lot`). The fault
+      under it is left for later: `a_vehicle_taken_away_in_a_fresh_ones_first_ticks` shows it
+      (the lot's dually made fresh, the muscle car taken away in the same tick or the next: the
+      dually slid 0.131 m in 5 s; taken away first or ten ticks later, 0.001 and 0.000 m).
+    - No solid added, and no body made in another order than before; only places changed. A
+      bay knows its painted lines (`Bay::lines`); `PLAY_RESPAWN_LOT=S` respawns the lot S seconds
+      in, for pictures.
+  - **Measured** (`every_lot_car_in_its_own_bay`, on the merge of master: settled a minute, and
+    again a minute after "respawn the lot", the same both times): every car inside its own
+    lines by 0.44 m or more (the bus, its bay 3.8 m across as before; the dually 0.48 m), its
+    box's middle on its bay's across to the hundredth; the nearest two of the lot's cars 3.26 m
+    apart (the pickup and the saloon; the van and the dually 3.29 m); the nearest post, wall or
+    pole to any of them 1.08 m (the cyber truck's charging post, where it was); all 17 of its
+    Jolt cars asleep 3 s after they were made, and none moved over the rest of the minute. In
+    five minutes (`lot_cars_over_minutes`) none moved. The town's own parked vehicles, still
+    awake, crept as the lot's did: in five minutes 11 of its 31 moved more than 0.05 m, a jeep
+    1.08 m and the 18-wheeler 0.80 m.
+  - **Pictures** (`train/runs/lotfix/`, gitignored): the lot from above on master's build at the
+    start and after 34 minutes (`sheet-before.png`), on this branch at the start, after a minute,
+    after "respawn the lot" and after 34 minutes (`sheet-after.png`), and from the ground along
+    each row and at the bus (`after-respawn-*.png`).
+  - **Tests**: play's `city::tests` (the lot, the town as it was, no two faces in one place) and
+    the vehicles' groups that use the lot; play's full suite on the merge of master: 425 passed,
+    0 failed, 194 ignored; the wiki's 7 passed, its check 0 problems; the page check 40 snaps, no
+    errors.
+  - **For the owner to judge**: the 5 m bays at the north row's end beside the 6 m ones before
+    them; whether the town's parked cars should sleep too (not done: they are not the lot, and
+    play's tests drive into them).
 
 ## D-42 — W is the gas, S the brake; gears by hand, neutral revs; leaning without a step (2026-11-02)
 
