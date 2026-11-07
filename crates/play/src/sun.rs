@@ -6,7 +6,8 @@
 //! face to the street: a steel box with a red lever on it, and a small lit board over it saying
 //! what it is. E on it (looking at it within reach, as everything is used, D-115) turns the sun
 //! on: the switch's state is the server's (`Switch::on_at`, the tick it was turned on), goes to
-//! every page in every snapshot (`sun_sent`: the seconds of sun left) and with the sky, and the
+//! every page in every snapshot (`sun_sent`: the seconds of sun left, after the players' block)
+//! and with the sky, and the
 //! flip is an event (`sun`), so a replay carries it (D-14). The sun stays up `sun_secs` (a world
 //! setting, D-76; 300 s, "5min") and then sets; E again while it is up puts it out early. The
 //! moon's clock runs on underneath, so the night comes back where it would have been: "normal
@@ -324,12 +325,11 @@ impl Game {
         self.event("sun", at, json!({"on": false, "set": true}));
     }
 
-    /// For the snapshot: the sun's seconds left, tenths (0 none); its length last.
+    /// For the snapshot: the sun's seconds left, tenths (0 none), two bytes after the players'
+    /// block (the sections past the sheets are found from the snapshot's end by their lengths,
+    /// so nothing is added there).
     pub(crate) fn sun_sent(&self) -> Vec<u8> {
         let tenths = (self.sun_left() * 10.0).round().clamp(0.0, 65535.0) as u16;
-        let mut out = tenths.to_le_bytes().to_vec();
-        let n = out.len() as u16;
-        out.extend(n.to_le_bytes());
-        out
+        tenths.to_le_bytes().to_vec()
     }
 }

@@ -8413,6 +8413,9 @@ impl Game {
             // the hands (D-104): the look's pitch, what they are doing and how far through it
             out.extend(p.hands.bytes());
         }
+        // the sun switch's sun: seconds left, tenths (D-125; here, in the snapshot's fixed part,
+        // because the sections after the sheets are read from the end by their lengths)
+        out.extend(self.sun_sent());
         // the sheets of metal (D-32): each moved since last sent (a point 3 mm), its points in
         // its object's frame, millimetres
         let mut sheets = Vec::new();
@@ -8479,10 +8482,8 @@ impl Game {
         out.extend(self.wands_sent());
         // each vehicle with its key on and nobody aboard, its dials (D-96), its length last
         out.extend(self.engines_sent());
-        // each rifle's laser: where it lands (D-91 addition), its length last
+        // each rifle's laser: where it lands (D-91 addition), its length last; the very end
         out.extend(self.lasers_sent());
-        // the sun switch's sun: seconds left (D-125), its length last; the very end
-        out.extend(self.sun_sent());
         out
     }
 

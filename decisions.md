@@ -11378,9 +11378,11 @@ otherwise as they were. `crates/play/src/sun.rs`; the page's sun in `index.html`
   it within reach, as everything is (D-115), with the glow on its lever. The lever is posed up or
   down with the state, so the switch shows how it is set, and your own throw of it clacks.
 - **Server-authoritative, recorded like input (D-14).** The switch's state is the server's: the
-  tick it was turned on. The sun's seconds left go to every page in every snapshot (a last section
-  of two bytes, tenths of a second; 0 night) and with the sky message, so every page shows the same
-  day, a page joining mid-day too; each flip is an event (`sun`: on or off, by whom; the sunset
+  tick it was turned on. The sun's seconds left go to every page in every snapshot (two bytes after
+  the players' block, tenths of a second; 0 night: in the snapshot's fixed part, because the
+  sections after the sheets are found from its end by their lengths, and the tests' readers of
+  the lines, the wands and the lasers walk back over them) and with the sky message, so every page
+  shows the same day, a page joining mid-day too; each flip is an event (`sun`: on or off, by whom; the sunset
   with nobody's name), so a replay and a weird report carry it. The E press itself is the input it
   always was, applied at the next tick.
 - **The sun's time**: how long the sun lasts is a world setting, `sun_secs` (World; default 300 s,
@@ -11436,7 +11438,9 @@ otherwise as they were. `crates/play/src/sun.rs`; the page's sun in `index.html`
   look's (`usable`), the lamps' and the hub's: 17 passed, 0 failed; the sun's own 3 passed. The
   wiki's: 7 passed, its check 0 problems. The page, driven headless through the whole of it by
   `shots.js` (the walk to the switch, the glow on its lever, E, the day, E again, the night): no
-  page errors.
+  page errors; the page check (`pageerr.js`): 40 snaps, no errors. Merged with master (D-124),
+  three tests that read a snapshot's lines, wands and lasers from its end failed while the sun's
+  bytes were a last section; moved after the players' block, they pass as they were.
 - **Pictures** (`train/runs/sunswitch/`, gitignored): `switch-night.png` and `switch-sun.png` from
   the same spot by the switch, `street-night.png` and `street-sun.png` from where you start,
   `eye-night.png` and `eye-sun.png` as you see it pressing E, `switch-sun-shadows.png` with the

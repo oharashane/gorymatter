@@ -1554,6 +1554,8 @@ function onSnapshot(buf) {
     const pitch = dv.getInt8(o) / 127 * ARM3.PITCH_MOST, act = dv.getUint8(o + 1), phase = dv.getUint8(o + 2) / 255, lean = dv.getInt8(o + 3) / 127; o += 4;
     players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed, rpm, gear, steer, room, batt: batt === 255 ? null : { level: (batt & 127) / 100, filling: batt >= 128 }, pitch, act, phase, lean });
   }
+  // the sun switch's sun (D-125): seconds left, in tenths; 0 none
+  if (o + 2 <= dv.byteLength) { sunLeft = dv.getUint16(o, true) / 10; o += 2; }
   // the sheets of metal that moved (D-32): each one's points in its object's frame, mm
   if (o < dv.byteLength) {
     const ns = dv.getUint8(o); o += 1;
@@ -1623,8 +1625,8 @@ function onSnapshot(buf) {
       engineDials.set(veh, { veh, kmh, rpm, gear, steer: 0, batt: batt === 255 ? null : { level: (batt & 127) / 100, filling: batt >= 128 } });
     }
   }
-  // each rifle's laser (D-91 addition, past the engines' length): whose, whether it struck
-  // something, where it ends
+  // each rifle's laser (D-91 addition, past the engines' length, the snapshot's last): whose,
+  // whether it struck something, where it ends
   if (o + 3 < dv.byteLength) {
     o += 2;
     const nl = dv.getUint8(o); o += 1;
@@ -1634,12 +1636,6 @@ function onSnapshot(buf) {
       const q = players.find((p) => p.id === id);
       if (q) { q.laser = at; q.laserHit = hit; }
     }
-  }
-  // the sun switch's sun (D-125, past the lasers' length, the snapshot's last): seconds left,
-  // in tenths; 0 none
-  if (o + 3 < dv.byteLength) {
-    o += 2;
-    sunLeft = dv.getUint16(o, true) / 10; o += 2;
   }
   // (D-25: a snapshot has only what moved; the rest stand where the last one had them)
   const before = snaps.length ? snaps[snaps.length - 1].poses : null;

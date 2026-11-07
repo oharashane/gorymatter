@@ -15,13 +15,19 @@ fn game() -> (Game, Receiver<Out>) {
     (g, rx)
 }
 
-/// The sun's seconds left as the snapshot's last section carries them.
+/// The sun's seconds left as the snapshot carries them: two bytes after the players' block
+/// (the tick, the moved objects' count and their rows, the players' count and their rows, as the
+/// page reads them).
 fn sun_in(snap: &[u8]) -> f32 {
-    let n = snap.len();
-    let len = u16::from_le_bytes([snap[n - 2], snap[n - 1]]);
-    assert_eq!(len, 2, "the sun's section is two bytes before its length");
-    u16::from_le_bytes([snap[n - 4], snap[n - 3]]) as f32 / 10.0
+    let objs = u16::from_le_bytes([snap[4], snap[5]]) as usize;
+    let mut o = 6 + objs * 30;
+    let players = snap[o] as usize;
+    o += 1 + players * PLAYER_ROW;
+    u16::from_le_bytes([snap[o], snap[o + 1]]) as f32 / 10.0
 }
+
+/// A player's row in the snapshot, bytes (as the page decodes it).
+const PLAYER_ROW: usize = 2 + 1 + 2 + 2 + 20 + 1 + 2 + 1 + 2 + 1 + 1 + 2 + 1 + 4;
 
 /// The `sun` values of every sky message sent since `rx` was last drained.
 fn skies(rx: &Receiver<Out>) -> Vec<f64> {
