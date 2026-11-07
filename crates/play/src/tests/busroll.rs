@@ -68,6 +68,12 @@ fn file_of(model: &str) -> VehicleFile {
 /// its tractor alone), its engine running, at `START` on a floor of its own with the town's
 /// friction, settled 2 s; its slot (the tractor's).
 fn at_the_wheel(model: &str) -> (Game, usize) {
+    at_the_wheel_of(model, None)
+}
+
+/// `at_the_wheel`, a Jolt car made from `file` (as the game tunes it) in place of its own (D-109's
+/// 2026-11-06 addition: master's wagon against the one on its springs).
+pub(super) fn at_the_wheel_of(model: &str, file: Option<VehicleFile>) -> (Game, usize) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
     std::mem::forget(rx);
@@ -96,7 +102,8 @@ fn at_the_wheel(model: &str) -> (Game, usize) {
             g.despawn_vehicle(r);
         }
         g.despawn_vehicle(slot);
-        g.spawn_vehicle(m, file_of(m), group, START, 0.0, false, None)
+        let file = file.unwrap_or_else(|| file_of(m));
+        g.spawn_vehicle(m, file, group, START, 0.0, false, None)
             .unwrap()
     };
     for _ in 0..120 {
@@ -810,7 +817,18 @@ fn bus_settle() {
 /// along the kerb and sliding sideways into it (nobody's foot on anything); 5 s after: the
 /// most it tilted (deg), whether it rolled past 45°, and the longest any wheel was off (s).
 fn kerb_strike(model: &str, kmh: f32, angle: f32, slide: bool) -> (f32, bool, f32) {
-    let (mut g, slot) = at_the_wheel(model);
+    kerb_strike_of(model, None, kmh, angle, slide)
+}
+
+/// `kerb_strike`, a Jolt car made from `file` in place of its own.
+pub(super) fn kerb_strike_of(
+    model: &str,
+    file: Option<VehicleFile>,
+    kmh: f32,
+    angle: f32,
+    slide: bool,
+) -> (f32, bool, f32) {
+    let (mut g, slot) = at_the_wheel_of(model, file);
     let (h, w) = (city::KERB_HEIGHT, city::KERB_SLOPE);
     let edge = START.x - 4.0;
     // the flat top, 6 m wide, and the slope up to it from the road (rising toward -x)

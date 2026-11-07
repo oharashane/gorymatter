@@ -637,9 +637,10 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
     Some(match model {
         "sedan" | "police" | "wagon" => (v(0.38, 0.31, 0.33), 0.19, 0.44),
         // (D-109: as the sedan's, from their own seats: the hatch's 8 cm further forward and 5
-        // cm lower, the mini's 5 cm further back)
+        // cm lower; the mini's from its seat as the sedan's, nearer the middle and further back
+        // since it was made smaller than the hatch, D-109's 2026-11-06 addition)
         "hatch" => (v(0.36, 0.26, 0.41), 0.18, 0.44),
-        "mini" => (v(0.38, 0.32, 0.28), 0.18, 0.44),
+        "mini" => (v(0.33, 0.32, 0.23), 0.18, 0.44),
         // (D-117: the saloon's small sporting wheel, the rally car's near the driver, upright)
         "saloon" => (v(0.38, 0.29, 0.25), 0.18, 0.44),
         "rally" => (v(0.37, 0.28, 0.33), 0.175, 0.36),
