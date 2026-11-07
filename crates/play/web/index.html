@@ -565,6 +565,12 @@ moon.castShadow = false;
 scene.add(moon, moon.target);
 const ambient = new T.AmbientLight(0xffffff, 0);
 scene.add(ambient);
+// The sun switch's sun (D-125): a warm light from one way while the switch downtown is on. No
+// shadows from it either (measured on this machine's GPU: see `sunShadows`, which turns them on
+// for a measure).
+const sun = new T.DirectionalLight(0xffeedd, 0);
+sun.castShadow = false;
+scene.add(sun, sun.target);
 const U = { time: { value: 0 }, ch: { value: new Array(NCH).fill(1) } };
 
 const litMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.FrontSide });
@@ -636,6 +642,10 @@ const stars = (() => {
   return new T.Points(g, new T.PointsMaterial({ color: 0xffffff, size: 1.1, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.8, depthWrite: false }));
 })();
 scene.add(stars);
+// and the sun's disc, for while the switch is on (D-125)
+const sunSprite = new T.Sprite(new T.SpriteMaterial({ map: radialTex(128, [[0, 'rgba(255,252,240,1)'], [0.3, 'rgba(255,244,210,1)'], [0.4, 'rgba(255,228,160,0.4)'], [1, 'rgba(255,210,130,0)']]), fog: false, depthWrite: false, transparent: true }));
+sunSprite.scale.setScalar(130); sunSprite.visible = false;
+scene.add(sunSprite);
 
 
 
@@ -1613,8 +1623,8 @@ function onSnapshot(buf) {
       engineDials.set(veh, { veh, kmh, rpm, gear, steer: 0, batt: batt === 255 ? null : { level: (batt & 127) / 100, filling: batt >= 128 } });
     }
   }
-  // each rifle's laser (D-91 addition, past the engines' length, the snapshot's last): whose,
-  // whether it struck something, where it ends
+  // each rifle's laser (D-91 addition, past the engines' length): whose, whether it struck
+  // something, where it ends
   if (o + 3 < dv.byteLength) {
     o += 2;
     const nl = dv.getUint8(o); o += 1;
@@ -1624,6 +1634,12 @@ function onSnapshot(buf) {
       const q = players.find((p) => p.id === id);
       if (q) { q.laser = at; q.laserHit = hit; }
     }
+  }
+  // the sun switch's sun (D-125, past the lasers' length, the snapshot's last): seconds left,
+  // in tenths; 0 none
+  if (o + 3 < dv.byteLength) {
+    o += 2;
+    sunLeft = dv.getUint16(o, true) / 10; o += 2;
   }
   // (D-25: a snapshot has only what moved; the rest stand where the last one had them)
   const before = snaps.length ? snaps[snaps.length - 1].poses : null;
@@ -2267,6 +2283,8 @@ function soundIgnite() {
   noise(master, t, 0.16, 'highpass', 4200, 0.8, 0.08, 7000);
 }
 function soundDouse() { if (!ac) return; const t = ac.currentTime + 0.005; tone(master, t, 0.2, 'triangle', 990, 260, 0.08); noise(master, t, 0.12, 'highpass', 5000, 0.8, 0.04); }
+// the sun switch's lever thrown (D-125): a clack
+function soundSwitch() { if (!ac) return; const t = ac.currentTime + 0.005; tone(master, t, 0.05, 'square', 1600, 700, 0.06); noise(master, t, 0.05, 'bandpass', 2400, 1.2, 0.08); }
 // the blade's sparks crackling (D-95: "a hum with sparks"), a tick now and then
 function soundSpark(out) { if (ac) noise(out || master, ac.currentTime + 0.003, 0.012 + Math.random() * 0.012, 'highpass', 5000 + Math.random() * 3000, 1, 0.025 + Math.random() * 0.03); }
 function play(kind, e) {
@@ -3773,6 +3791,7 @@ function onEvent(e) {
   if (e.k === 'hit') { const key = `hit:${e.m}:${e.p < 80 ? 'soft' : e.p < 200 ? 'mid' : 'hard'}`; evCount[key] = (evCount[key] || 0) + 1; }
   if (e.k === 'swish' && e.by === you) return; // yours was heard as you moved
   if (e.k === 'links') links = e.links;
+  if (e.k === 'sun' && e.by === you) soundSwitch(); // (your hand on the sun switch, D-125)
   if (e.k === 'grapple') burst(sparks, e.at, 18, 2.5, null, 1, [0.55, 0.9, 1], 0.3, 4, { size: 0.03 });
   if (e.k === 'selection' && e.by === you) { carrying = e.carried; selected = new Set(e.ids); }
   if (e.k === 'connect-start' && e.by === you) firstEnd = e.end;
@@ -4559,6 +4578,8 @@ function connect() {
       scene.fog.density = m.fog;
       // how much gore to draw (D-88)
       if (Number.isFinite(m.gore)) goreK = m.gore;
+      // the sun switch's sun, seconds left (D-125)
+      if (Number.isFinite(m.sun)) sunLeft = m.sun;
     } else if (m.t === 'stats') {
       showStats(m.rows);
     } else if (m.t === 'report') {
@@ -5004,6 +5025,7 @@ function batchGrow(b, cap) {
   }
   geom.setAttribute('iEmis', emis);
   mesh.count = b.n; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
+  mesh.castShadow = mesh.receiveShadow = sun.castShadow; // (while the sun's shadows are on, D-125)
   scene.add(mesh);
   b.mesh = mesh; b.cap = cap; b.emis = emis;
 }
@@ -5338,6 +5360,29 @@ const lowMoon = new T.Color('#ffb27a'), highMoon = new T.Color('#b9c9ff'), skyUp
 // stronger than D-19's 1.1. The lamps are baked on top of both and are as they were.
 const AMBIENT = 0.23, MOON_LIGHT = 1.4;
 ambient.color.set(0x8fa0d0); ambient.intensity = AMBIENT;
+// The sun switch (D-125; the owner: "on means 5min sun. off means normal moon cycle"): the
+// server says how long its sun has left (`sunLeft`, s; 0 none) in every snapshot and with the
+// sky, and the page fades the day in and out over `SUN_FADE` s (`sunK`, 0 night to 1 day). By
+// day: the sun's light from high in the south-east, a brighter and paler ambient, a blue sky
+// and fog, the moon's light, its disc and the stars gone, and the lamps, the signs and the
+// glows dimmed to `LAMP_BY_DAY` of themselves. The moon's clock runs on underneath, so the night
+// comes back where it would have been. `__play.sunPin(k)` pins the day for filming and measuring.
+let sunLeft = 0, sunK = 0, sunPinned = null;
+const SUN_FADE = 3, SUN_LIGHT = 1.9, DAY_AMBIENT = 0.75, LAMP_BY_DAY = 0.3;
+const daySky = new T.Color('#86b4e2'), dayAmb = new T.Color('#dbe4ee'), nightAmb = new T.Color(0x8fa0d0), sunDir = new T.Vector3(0.45, 0.78, 0.45).normalize();
+// Dynamic shadows from the sun, for a measure (`__play.sunShadows(true)`): the map over the
+// ground about the camera.
+function sunShadows(on) {
+  renderer.shadowMap.enabled = on; sun.castShadow = on;
+  if (on) {
+    sun.shadow.mapSize.set(2048, 2048);
+    const c = sun.shadow.camera; c.left = -90; c.right = 90; c.top = 90; c.bottom = -90; c.near = 50; c.far = 800; c.updateProjectionMatrix();
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+  }
+  // (the batches draw the things at rest and the vehicles, D-67: they cast and receive too)
+  for (const b of batches.values()) { b.mesh.castShadow = on; b.mesh.receiveShadow = on; }
+  scene.traverse((o) => { if (!o.material) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true; });
+}
 function updateMoon() {
   let elev, az;
   if (moonT < UP_SHARE) { const s = moonT / UP_SHARE; elev = Math.sin(Math.PI * s) * 0.6; az = Math.PI * (0.47 + 0.06 * s); }
@@ -5355,6 +5400,20 @@ function updateMoon() {
   moonSprite.material.color.copy(moon.color).lerp(new T.Color(1, 1, 1), 0.5);
   stars.position.copy(camera.position);
   stars.material.opacity = 0.06 + 0.2 * (1 - up);
+  // the sun switch's day over it (D-125)
+  const k = sunK;
+  moon.intensity *= 1 - k;
+  ambient.intensity = AMBIENT + (DAY_AMBIENT - AMBIENT) * k;
+  ambient.color.lerpColors(nightAmb, dayAmb, k);
+  if (k > 0) { tmpC.lerp(daySky, k); scene.background.copy(tmpC); scene.fog.color.copy(tmpC); }
+  moonSprite.material.opacity = 1 - k;
+  stars.material.opacity *= 1 - k;
+  sun.intensity = SUN_LIGHT * k;
+  sun.position.copy(camera.position).addScaledVector(sunDir, 400);
+  sun.target.position.copy(camera.position).setY(0);
+  sunSprite.visible = k > 0;
+  sunSprite.material.opacity = k;
+  sunSprite.position.copy(camera.position).addScaledVector(sunDir, 800);
 }
 // headlights: a fixed set of spots, so the shaders never change; those not in use are off
 // The props' moving lights (D-29): a few fire lights for barrels moved from where they
@@ -7270,6 +7329,8 @@ function eFrom(u) {
   if (u.k === 'screen') return shopAt ? { kind: 'screen' } : null;
   if (u.k === 'spot' || u.k === 'door') return { kind: u.k, at: u.at };
   if (u.k === 'board') return { kind: 'board', at: u.at, size: u.size };
+  // (the sun switch's lever, D-125)
+  if (u.k === 'switch') return { kind: 'switch', at: u.at };
   // (a door that swings on its own body, the cargo van's, D-118: the glow on its handle, in its frame)
   if (u.k === 'part') { const o = objs.get(u.obj); return o ? { kind: 'part', o, at: u.at } : null; }
   return null;
@@ -7329,6 +7390,8 @@ function showE(t, now) {
     eHalo.position.copy(t.o.group.position); eHalo.scale.setScalar(0.45); eHalo.visible = true;
   } else if (t.kind === 'door') {
     eHalo.position.set(t.at[0], t.at[1], t.at[2]); eHalo.scale.setScalar(0.5); eHalo.visible = true;
+  } else if (t.kind === 'switch') {
+    eHalo.position.set(t.at[0], t.at[1], t.at[2]); eHalo.scale.setScalar(0.3); eHalo.visible = true;
   } else if (t.kind === 'part') {
     t.o.group.updateMatrixWorld(true);
     eHalo.position.set(t.at[0], t.at[1], t.at[2]).applyMatrix4(t.o.group.matrixWorld); eHalo.scale.setScalar(0.25); eHalo.visible = true;
@@ -7798,6 +7861,8 @@ function render(dt) {
   if (shake > 0.001) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; camera.rotation.z += (Math.random() - 0.5) * shake * 0.1; shake *= Math.pow(0.02, dt); }
   updateMoon();
   const v = channels(U.time.value);
+  // (by day the lamps, the signs and the glows are dimmed, D-125)
+  if (sunK > 0) { const dim = 1 - (1 - LAMP_BY_DAY) * sunK; for (let k = 0; k < NCH; k++) v[k] *= dim; }
   for (let k = 0; k < NCH; k++) { U.ch.value[k] = v[k]; emisMats[k].color.setScalar(v[k]); haloMats[k].uniforms.uK.value = v[k]; haloMats[k].uniforms.uFog.value = scene.fog.density; }
   for (const p of [sparks, gore]) p.m.material.uniforms.uFog.value = scene.fog.density;
   for (const m of signMeshes) m.material.color.setScalar(v[m.userData.sign.ch]);
@@ -7828,6 +7893,10 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   U.time.value += dt;
   moonT = (moonT + dt * moonRate) % 1;
+  // (the sun switch's day, faded in and out, D-125)
+  sunLeft = Math.max(0, sunLeft - dt);
+  const sunWant = sunPinned !== null ? sunPinned : (sunLeft > 0 ? 1 : 0);
+  sunK += Math.max(-dt / SUN_FADE, Math.min(dt / SUN_FADE, sunWant - sunK));
   const t0 = performance.now();
   render(dt);
   const fm = window.__frameMs; fm.push(performance.now() - t0); if (fm.length > 400) fm.shift();
@@ -7916,6 +7985,14 @@ window.__play.shop = () => shopAt;
 window.__play.gunState = () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK });
 window.__play.guns = () => [...eThings].filter(([, t]) => t.gun).map(([id, t]) => { const o = objs.get(id); return o ? [t.gun, o.group.position.toArray()] : null; }).filter(Boolean);
 window.__play.eUse = () => eUse;
+// (the sun switch, D-125: its seconds left and the day's fade; the day pinned for filming; sun
+// shadows on for a measure)
+window.__play.sun = () => [sunLeft, sunK];
+window.__play.sunPin = (k) => { sunPinned = k; };
+window.__play.sunShadows = (on) => sunShadows(on);
+// a frame's whole cost on this machine, CPU and GPU (`gl.finish` waits for the GPU): the mean of
+// `n` frames rendered now, ms (for a measure, D-125)
+window.__play.frameCost = (n) => { const gl = renderer.getContext(); renderer.render(scene, camera); gl.finish(); const t0 = performance.now(); for (let i = 0; i < n; i++) { renderer.render(scene, camera); gl.finish(); } return (performance.now() - t0) / n; };
 window.__play.eTime = (n) => { const t0 = performance.now(); for (let i = 0; i < n; i++) eFrom(eUse); return (performance.now() - t0) / n; };
 window.__play.eForce = (i, side) => { eForce = i == null ? null : { kind: 'handle', v: vehicles[i], side: side || 1 }; };
 window.__play.dashShow = (on) => { for (const m of [dashF, dashB, dashR]) m.visible = on; };

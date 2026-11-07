@@ -141,8 +141,10 @@ pub(crate) enum K {
     SharedGrip,
     // (D-119: the e-bike's battery)
     EbikeBattery,
+    // (D-125: the sun switch)
+    SunSecs,
 }
-pub(crate) const COUNT: usize = 74;
+pub(crate) const COUNT: usize = 75;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -395,6 +397,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::EbikeBattery, "ebike_battery", "Vehicles", "an e-bike's battery", "Wh", Num, (crate::ebike::BATTERY * 1000.0, 10.0, 1000.0, 5.0),
         "What a full battery holds; applies to every e-bike now (its charge stays the share of full it was). It pays for the motor's share of what W gives; flat, W gives the rider's legs alone.",
         "D-119", Now),
+    // (D-125: the sun switch)
+    row(K::SunSecs, "sun_secs", "World", "the sun switch's sun lasts", "s", Num, (sun::SUN_SECS, 10.0, 3600.0, 10.0),
+        "How long the sun stays up once the switch downtown is turned on (the owner: \"on means 5min sun\"); E again puts it out early. Then the night comes back with its moon where its clock has it. A sun already up keeps to the new time.",
+        "D-125", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
@@ -520,7 +526,7 @@ pub(crate) struct Live {
     seen: Option<(SystemTime, u64)>,
     /// The moon's place in its night, 0 (moonrise) to 1.
     pub(crate) moon: f64,
-    sky_due: bool,
+    pub(crate) sky_due: bool,
     /// `PLAY_HORDE` chose the horde: the refill target is its own, not the setting's.
     pub(crate) horde_scripted: bool,
 }
@@ -884,7 +890,8 @@ impl Game {
     }
 
     /// The night as the pages draw it: the moon's place, how fast it moves (a share of the
-    /// night a second, 0 when stopped), the fog; and how much gore they draw (D-88).
+    /// night a second, 0 when stopped), the fog; how much gore they draw (D-88); and the sun
+    /// switch's sun, seconds left (D-125; 0 none).
     pub(crate) fn sky_message(&self) -> String {
         let s = &self.settings;
         let rate = if s.on(K::ClockRuns) {
@@ -892,7 +899,7 @@ impl Game {
         } else {
             0.0
         };
-        json!({"t": "sky", "moon": s.moon, "rate": rate, "fog": s.get(K::Fog), "gore": s.get(K::Gore)})
+        json!({"t": "sky", "moon": s.moon, "rate": rate, "fog": s.get(K::Fog), "gore": s.get(K::Gore), "sun": self.sun_left()})
             .to_string()
     }
 }
@@ -1446,6 +1453,9 @@ mod tests {
         assert_eq!(d.0[K::BeamForce as usize] * 1000.0, BEAM_FORCE);
         assert_eq!(d.0[K::Battery as usize], battery::CAPACITY);
         assert_eq!(d.0[K::ChargeSecs as usize], battery::CHARGE_SECS);
+        // (the sun switch's "5min", D-125)
+        assert_eq!(d.0[K::SunSecs as usize], sun::SUN_SECS);
+        assert_eq!(sun::SUN_SECS, 300.0);
         // the wand's strength never down to what its lift holds up (`heft` divides by it)
         assert!(SPECS[K::BeamForce as usize].min * 1000.0 > BEAM_MOST * GRAVITY);
         assert_eq!(SPECS[K::Jump as usize].clamp(99.0), Some(12.0));

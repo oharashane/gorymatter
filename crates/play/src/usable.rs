@@ -71,6 +71,8 @@ pub(crate) enum Use {
     Garage,
     /// The range's lane `i`'s board cleared.
     Lane(usize),
+    /// The sun switch downtown flipped (D-125).
+    Sun,
     /// The driver's key: the engine on or off.
     Key,
     /// The driver out by the door (a ride with no door, on the side looked at).
@@ -268,6 +270,7 @@ impl Game {
             Use::Spot(i) => self.bay_spot(k, i),
             Use::Garage => self.garage_door(k),
             Use::Lane(i) => self.clear_lane(i, Some(id)),
+            Use::Sun => self.flip_sun(k),
             Use::Key => self.turn_key(k),
             Use::Out => self.quit_vehicle(k),
             Use::Leave => self.leave_shotgun(k),
@@ -691,6 +694,13 @@ impl Game {
                 pick,
             );
         }
+        // (the sun switch's box and lever, D-125)
+        if let Some(sw) = &self.sun
+            && let Some(body) = sw.body
+            && sw.at.distance(s.eye) <= USE_REACH + 2.0
+        {
+            self.see(s, sw.form(), Owner::Body(body), Use::Sun, pick);
+        }
     }
 
     /// Seated: D-96's looking rules, the bus's door from its seat (D-111), a passenger's door.
@@ -795,6 +805,11 @@ impl Game {
                 Value::Null,
                 |l| json!({"k": "board", "at": [l.board.x, l.board.y, l.board.z], "size": l.size}),
             ),
+            // (the glow on the switch's lever, D-125)
+            Use::Sun => self.sun.as_ref().map_or(Value::Null, |sw| {
+                let p = sw.pivot();
+                json!({"k": "switch", "at": [p.x, p.y, p.z]})
+            }),
             Use::Key | Use::StandBike => Value::Null,
             Use::Out => match self.players[k].mode {
                 Mode::Drive { veh } if ignition::doorless(self.vehs[veh].model) => {
@@ -1578,6 +1593,7 @@ mod tests {
             Use::Spot(0),
             Use::Garage,
             Use::Lane(0),
+            Use::Sun,
             Use::Out,
             Use::Leave,
         ] {
