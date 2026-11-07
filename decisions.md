@@ -10286,7 +10286,8 @@ feel ("generic names are great, it's just inspiration"): in the files and the ga
   and lamps' tests take in both. The measures, ignored: `sport_table`, `sport_grip`,
   `sport_ground`, `sport_walls`, `sport_track`, `sport_cost`, and the probe `sport_tune`. `grow`'s
   off-road driver is reachable from other tests now, and makes the first step's cars before it
-  looks for one.
+  looks for one. Play's full suite with master merged (D-116): 406 passed, 0 failed, 173 ignored
+  (2,971 s on the shared machine); the wiki's 7 passed, its check 0 problems over 170 pages.
 - **For the owner to judge by driving**: the saloon's pull and its balance (quicker than the police
   car to 100 km/h, gripping), and whether it turns in sharply enough (it turns as the sedan does,
   without the sedan's stops); the rally car's launch, the lane change and W held through corners,
