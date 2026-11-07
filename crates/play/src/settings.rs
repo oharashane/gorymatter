@@ -142,7 +142,7 @@ pub(crate) enum K {
     // (D-119: the e-bike's battery)
     EbikeBattery,
 }
-pub(crate) const COUNT: usize = 73;
+pub(crate) const COUNT: usize = 74;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {

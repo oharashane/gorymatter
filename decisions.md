@@ -10138,3 +10138,140 @@ and that will continue to happen anyway" (D-108).
   takes you from the foot more often than it does by climbing onto a metre-deep top you stand on);
   and an overnight run for a get-up from across an edge, since a zombie that falls onto a step now
   lies there.
+
+## D-119 — City e-bikes: a light step-through share bike on a weak hub motor, quick to steer; two racks of one, a fresh one in its rack half a minute after it is taken (2026-11-06)
+
+The owner: "also add some city ebikes". The first plan (several docks of bikes, a motor that
+helped only while you pedalled and faded out at 25 km/h) he changed: "let's just say the ebike can
+go to 25mph slowly (unless downhill), lighter and quicker/easier to steer / we don't need so many
+bikes, maybe two racks, one bike each, but they respawn when taken". Built in
+`vehicles/ebike.toml` and `crates/play/src/ebike.rs`; measured in play's `tests/ebike.rs`, each
+bike alone on a floor of its own and the racks in seed 1987's town.
+
+- **The bike**: the heavy step-through share kind, 26 kg, 102 kg with its rider: its battery the
+  fat lower half of its down tube, a hub motor in the back wheel, a front basket, mudguards, a rack
+  with the tail lamp, a lamp under the basket, a small display on its bars. One colour, a teal; no
+  name and no logo. Its frame box and its wheels are drawn by their dress (`ebike::dress`): tubes,
+  a ring of boxes for each tyre and rim, spokes, a hub, the basket's wires.
+- **A bike as the motorbike is** (`kind = "bike"`, D-14): Jolt's motorcycle with nothing holding
+  it up but its rider's steering and, at a stop, their feet (D-85). The motorbike's code carries it
+  as it is; what it needed: the electric motor of D-52 on a bike (gmat built it already), a chassis
+  that may sleep (`[chassis] sleeps`, below), and its own drive in play.
+- **The rider's weight.** The rider is the motorbike's three welded panels, 76 kg, three quarters
+  of what moves, so a crash throws them as one (thrown by 4.5 kN across the torso's seat, the
+  motorbike's 6.8). Jolt sizes a wheel's spring for the chassis's own mass at that wheel, here the
+  18 kg frame, not the rider on its welds, so the springs are stiff for it (14 Hz, damped at 1.5)
+  until the rider's weight leaves them in their travel: still with its rider, the front spring at
+  0.049 m of 0.01 to 0.06 and the back at 0.043; riding straight at 20 km/h 0.050 and 0.042, at 40
+  km/h the same, in a turn at 20 km/h 0.049 to 0.051 and 0.042 to 0.045; no tick on a stop in any.
+- **W drives it, slowly, to about 40 km/h** (`drive_ebike`): a weak motor geared straight to the
+  back wheel, 40 N·m from a standstill and 0.75 kW above, and nothing left in it past 386 rpm (the
+  wheel at 48 km/h), its own top speed, no cap. Off the gas, and past 0.95 of its top, the wheel
+  runs free of it (a freewheel). From a standstill, W held: 25 km/h at 7.27 s, 40 km/h at 26.17
+  s, 41.9 km/h after 60 s (the motorbike 1.23 s, 2.03 s, and 189.2 km/h after 30 s). Downhill
+  (5°, from a standstill, 40 s): coasting 50.7 km/h, W held 55.1 km/h.
+- **Quicker and easier to steer.** It steers 45° about a fork raked 18° (the motorbike 30° and
+  25°), its rider asks for 40° of lean at the most (the motorbike's 45°), and the keys bring a lean
+  in at 4 a second (the motorbike's 3, D-85). And its rider asks for no more lean than its bars can hold at its speed
+  (`lean_cap`: what 0.35 of its lock holds in a steady turn there; at a walk, its feet down, the
+  keys turn the bars, less and less to 2.5 m/s). A held full-over turn's radius (A held 6 s, the
+  speed held with W):
+
+  | km/h | 3 | 6 | 9 | 12 | 16 | 20 | 30 |
+  |---|---|---|---|---|---|---|---|
+  | e-bike | 1.20 m | 4.23 m | 3.93 m | 4.00 m | 3.99 m | 3.77 m | 6.93 m |
+  | motorbike | 2.88 m | down | down | down | 2.33 m | 3.59 m | 8.06 m |
+
+  Keys at half at 30 km/h: 17.39 m (the motorbike 19.57 m). With no cap it went down full over at
+  12 km/h; capped at 0.6 of its lock, at 12 and 16 km/h; at 0.5, at 16 km/h; and with the walk's
+  share of the keys reaching to 4 m/s, at 7 and 9 km/h. A lane change by the keys (D 0.5 s, A 0.5 s, then centred
+  3 s): at 20 km/h it leaned 26.5° at the most and ended 18.1° off its heading, at 35 km/h 30.6°
+  and 14.4° (the motorbike 30.2° and 39.6°, 31.0° and 22.1°); none went down.
+- **Brakes**: S from 25 km/h stopped it in 3.42 m and 1.13 s, from 40 km/h in 8.46 m and 1.75 s,
+  its tail up 1.5° at the most, its rider on (the motorbike 2.70 m and 0.77 s, 6.55 m and 1.18 s,
+  7.0°). At a crawl S walks it back, as the motorbike's feet do in neutral (D-96's addition).
+- **A kerb** across its way, ridden straight on: the town's (0.15 m, its edge a slope) at 15 km/h,
+  up it and riding, the hardest jolt up 18.4 m/s²; at 30 km/h 59.3 m/s²; a sharp 0.15 m step at 15
+  km/h 61.0 m/s², up it and riding (the motorbike 46.1, 92.0 and 104.6 m/s²).
+- **Into a wall** square on at 41 km/h, its top: its rider was thrown, over the bars into the
+  wall, and lived; its basket came off, and 6 s on its frame lay 130° from upright (the motorbike at
+  41 km/h: its rider thrown and dead, nothing off). At 25 km/h: thrown, lived, the basket off. Its
+  frame is one rigid body, so it neither bends nor breaks; only its panels' welds come apart.
+- **No key** (the owner's D-96 does not apply): E looking at it gets you on (its saddle glows,
+  D-115), Q gets you off, and E looking to either side does too, as off the motorbike; looking
+  ahead E does nothing. Its engine is `Off` to the rest of the game for ever, so nothing stalls it,
+  no zombie hears an engine and the page plays none. Why: it is pedalled; a key, a starter and a
+  stall belong to an engine.
+- **The battery** (D-74's): it pays for the motor's share of what W gives, 150 W of it the rider's
+  own pedalling; flat, W gives the rider's legs alone. 80 Wh as built, the world's setting
+  `ebike_battery` (10 to 1,000 Wh, applies now): 20 s of W from a standstill used 3.9% of it; flat,
+  30 s of W brought it to 19.9 km/h. Every bike made in its rack is full.
+- **The display on its bars** (the page's `DASH`, D-81: "everything should be physical as much as
+  possible"): a little dark screen on a stalk from the bars' clamp, turning with them, its speed in
+  mph in two digits, the battery's outline and fill (red under 20%), and a bolt while the motor
+  gives; dark with nobody on it. Nothing on the screen. The record's revs carry the motor's watts
+  for it.
+- **Its sound**: no engine. A faint whirr from the hub motor while it gives, its pitch with the
+  speed, and the freewheel's tick as the back wheel runs past it coasting, 18 a turn, fading into a
+  soft buzz fast; the nearest e-bike ridden within 25 m is heard where it is.
+- **Open, run over, struck** (D-86, D-93, D-97): a zombie set down beside its rider bit him 2.45 s
+  on; over a zombie lying across its line at 10 km/h its tyre bore down 428 N on its chest and it
+  died (the motorbike 767 N, the sedan 1,931 N). Its frame and panels are dynamic bodies, as every
+  Jolt vehicle's, for the gravity wand and the sword; its dress rides on them, so blood lands on
+  what is drawn.
+- **Two racks**, one bike in each: on the north sidewalk of the block south of the car lot's cross
+  street, between two lamps at (-10.0, -50.6), facing the road; and on the west sidewalk of the
+  block east of the middle one, across the main street, at (50.6, -10.0). Not in the roadway, not on
+  the hospital's forecourt, the car lot, the auto shop's block or before the garage door. Each is a
+  post beside the bike's front wheel, its arm locking the bike's head tube (`LOCK_BREAKS`, 2,500 N
+  averaged over a tenth of a second): a 20 N·s shove at its saddle left it locked, pushed along at
+  5.6 m/s for 0.2 s it was torn out. A rack stands where its bike and post meet nothing on the
+  sidewalk and no part of the town (moved along the sidewalk half a metre at a time to find room,
+  8 m at most), made at the first step after the raised places (D-116): the nearest raised place
+  to the first rack is a porch 2.40 m off, to the second a bus stop 45.76 m off.
+- **Asleep in its rack.** A file's `[chassis] sleeps` lets the chassis and the panels sleep in
+  Jolt (every other vehicle's stay awake): 3 s after the start both racked bikes, their panels too,
+  were asleep. Whoever rides one keeps it awake. With nobody on it the motor stands still and its
+  hubs drag a turning wheel at 0.05 of its brakes (`HUB_DRAG`): Jolt's wheel spun on nearly free,
+  and a bike left lying with a wheel turning had not slept 29.35 s after it was left; now it had.
+- **A fresh one in its rack** (D-113's rule, `comeback::Kind::Ebike`): taken more than 5 m from its
+  rack, or wrecked, for 30 s (`RACK_AFTER`), a fresh one is locked in it. Why half a minute and
+  not the track car's minute: a bike is the cheapest ride, and two racks the only places to find
+  one; a second player at an empty rack waits half as long. No re-docking. The one taken stays
+  where it is left; a rack keeps at most three of its bikes in the world, and when a fourth is due,
+  the oldest nobody rides and no player is within 30 m of goes, as D-113 has it. Measured: E
+  looking at the first rack's saddle got the player on, out of its lock, its key off; ridden off,
+  it was 5 m away at 2.82 s; got off 12 m away, a fresh one stood locked in the rack 27.35 s later,
+  0.00 m from its place, and the one taken lay 0.09 m from where it was left, asleep. Erased (D-95),
+  the one in a rack comes back locked in it.
+- **Cost.** Jolt alone (`ebike_world_cost`: a world of its own, twenty bikes each locked to a post,
+  the median step): twenty asleep 81 µs (all twenty asleep), kept awake 464 µs; with one more ridden
+  at about 25 km/h, 122 µs. The town's step (`ebike_cost`, the median and the 90th of 600, the
+  machine shared): the two racked bikes asleep 15.92 and 28.18 ms, kept awake 14.57 and 26.72 ms,
+  neither in the world 14.36 and 29.32 ms, one ridden on a floor 16.17 and 33.35 ms against 18.34
+  and 36.71 ms with its rider off: the bikes' share is under the noise. The page (headless Chromium
+  on this machine's GPU, six views from the street, a server of this branch with the racks and with
+  `PLAY_RACKS=0`): the same draw calls in every view with them and without (128 at each rack, 154
+  where you start, 142, 135 and 144 in the others); 5,208 triangles more in every view (354,566
+  against 349,358 at the racks), since every part is a plain box or cylinder in the page's batches,
+  which draw each instance wherever it is.
+- **Pictures** (gitignored scratch, listed in the report): the first rack from the street, both
+  racks close, the glow on the saddle, riding with the display, the wall.
+- **Tests**: play's `tests/ebike.rs`: `two_racks_hold_a_bike_each_asleep` (and clear of the
+  raised places), `e_takes_a_bike_and_a_fresh_one_comes_to_the_rack`,
+  `a_hard_knock_tears_a_bike_out_of_its_rack`, `the_battery_runs_down_and_flat_it_is_slower`,
+  `it_builds_slowly_to_about_40_and_turns_tight`, `a_zombie_bites_an_ebike_rider`; the run-over test
+  `a_tyre_on_its_trunk_kills_a_zombie` takes the e-bike; measures, ignored: `ebike_measures` (both
+  bikes, `EBIKE_WHAT` picks), `ebike_springs`, `ebike_cost`, `ebike_world_cost`. The lamps' test
+  reads a model's spots given on a line of their own (`HEADLIGHTS.ebike`), and the shared-grip
+  setting's test leaves out every bike, as `share_grip` does. Play's suite after merging master
+  (D-115, D-116): 404 passed, 2 failed (those two tests, then fixed), 170 ignored; then the lamps',
+  the shared grip's and the e-bike's tests again, all passed. The wiki's check: 0 problems.
+- **For the owner to feel**: the slow build to about 25 mph and whether it should come sooner; its
+  turns at a crawl and at speed against the motorbike's; the display (two digits, the battery and
+  the bolt) low over the basket; the whirr and the tick; the half minute before a fresh one; where
+  the two racks stand.
+- **Not yet**: its front mudguard and basket do not turn with the bars; nothing charges a bike in
+  its rack (a fresh one comes full); no re-docking; the motorbike still goes down held full over
+  at 6 to 12 km/h (measured here, not changed); the wiki's vehicle page is made from the file, so
+  the bike's page is `vehicle/ebike` from `vehicles/ebike.toml`.

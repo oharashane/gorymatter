@@ -499,7 +499,8 @@ fn the_shared_grip_setting_reaches_the_cars_it_names() {
             let want = match setting as i32 {
                 0 => false,
                 1 => model == "muscle",
-                _ => !matches!(model, "bus" | "motorbike"),
+                // (nor a bike's, the e-bike's too, D-119)
+                _ => model != "bus" && g.vehs[slot].file.kind != "bike",
             };
             println!(
                 "SHARED at {setting}: {model} shares {} (sliding {}, peak along {:?})",

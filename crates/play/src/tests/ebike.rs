@@ -225,11 +225,11 @@ pub(super) fn downhill(model: &'static str, deg: f32, gas: bool, secs: f32) -> f
     state(&g, slot).0
 }
 
-/// A kerb across its way 20 m ahead, the town's (0.15 m up, its edge a slope `KERB_SLOPE` wide)
-/// or a step as high: ridden over at `kmh` straight on: whether its rider stayed on and it stood,
-/// the most lean (deg) and the hardest jolt up (m/s², the frame's vertical speed changing in a
-/// tick).
-pub(super) fn kerb(model: &'static str, kmh: f32, sloped: bool) -> (bool, f32, f32) {
+/// A kerb across its way 30 m ahead, the town's (0.15 m up, its edge a slope `KERB_SLOPE` wide)
+/// or a step as high: ridden over at `kmh` straight on, held there until 3 m past the edge:
+/// whether it got up onto it, whether its rider stayed on and it stood, the most lean (deg) and
+/// the hardest jolt up (m/s², the frame's vertical speed changing in a tick).
+pub(super) fn kerb(model: &'static str, kmh: f32, sloped: bool) -> (bool, bool, f32, f32) {
     let (mut g, slot) = riding(model, 0.0);
     let p = state(&g, slot).3;
     let edge = p.z + 30.0;
@@ -265,29 +265,34 @@ pub(super) fn kerb(model: &'static str, kmh: f32, sloped: bool) -> (bool, f32, f
             )
             .unwrap();
     }
-    for _ in 0..(60.0 / DT) as u32 {
-        if state(&g, slot).0 >= kmh - 0.5 || state(&g, slot).3.z > edge - 6.0 {
-            break;
-        }
-        tick(&mut g, slot, 1.0, 0.0);
-    }
+    let y0 = state(&g, slot).3.y;
     let (mut most, mut jolt) = (0.0f32, 0.0f32);
     let mut vy = 0.0;
-    let y0 = state(&g, slot).3.y;
-    for _ in 0..(4.0 / DT) as u32 {
-        let v = state(&g, slot).0;
+    let mut past = 0.0;
+    for _ in 0..(30.0 / DT) as u32 {
+        let (v, _, lean, at) = state(&g, slot);
         tick(&mut g, slot, ((kmh - v) * 0.3).clamp(0.0, 1.0), 0.0);
-        most = most.max(state(&g, slot).2.abs());
-        let now = g
-            .world
-            .body(g.vehs[slot].built.chassis)
-            .map_or(0.0, |b| b.linear_velocity().y);
-        jolt = jolt.max((now - vy) / DT);
-        vy = now;
+        if at.z > edge - 3.0 {
+            most = most.max(lean.abs());
+            let now = g
+                .world
+                .body(g.vehs[slot].built.chassis)
+                .map_or(0.0, |b| b.linear_velocity().y);
+            jolt = jolt.max((now - vy) / DT);
+            vy = now;
+        }
+        if at.z > edge + 3.0 {
+            past += DT;
+            if past > 1.0 {
+                break;
+            }
+        }
     }
-    let up = state(&g, slot).3.y > y0 + 0.7 * h && state(&g, slot).3.z > edge + 2.0;
+    let at = state(&g, slot).3;
+    let up = at.y > y0 + 0.7 * h && at.z > edge + 3.0;
     (
-        g.vehs[slot].built.ridden() && !down(&g, slot) && up,
+        up,
+        g.vehs[slot].built.ridden() && !down(&g, slot),
         most,
         jolt,
     )
@@ -409,9 +414,9 @@ fn ebike_measures() {
             if !on("kerb") {
                 break;
             }
-            let (ok, lean, jolt) = kerb(model, kmh, sloped);
+            let (up, riding, lean, jolt) = kerb(model, kmh, sloped);
             eprintln!(
-                "EBIKE {model}: a kerb ({}) at {kmh} km/h: up and riding {ok}, most lean {lean:.1}°, hardest jolt {jolt:.1} m/s²",
+                "EBIKE {model}: a kerb ({}) at {kmh} km/h: up it {up}, riding on {riding}, most lean {lean:.1}°, hardest jolt {jolt:.1} m/s²",
                 if sloped { "the town's" } else { "a step" }
             );
         }
@@ -486,6 +491,31 @@ fn two_racks_hold_a_bike_each_asleep() {
             (ground - city::KERB_HEIGHT).abs() < 0.01,
             "on the sidewalk: {ground}"
         );
+        // clear of the town's raised places (D-116): a box round the bike and its post on the
+        // ground against each place's footprint
+        let q = Quat::from_rotation_y(g.racks[i].heading.to_radians());
+        let corners: Vec<Vec3> = [(-0.6, -1.0), (0.6, -1.0), (0.6, 1.0), (-0.6, 1.0)]
+            .iter()
+            .map(|&(x, z)| at + q * Vec3::new(x, 0.0, z))
+            .collect();
+        let lo = corners.iter().fold(Vec3::splat(f32::MAX), |a, &c| a.min(c));
+        let hi = corners.iter().fold(Vec3::splat(f32::MIN), |a, &c| a.max(c));
+        let gap = |r: [f32; 4]| {
+            let dx = (r[0] - hi.x).max(lo.x - r[2]).max(0.0);
+            let dz = (r[1] - hi.z).max(lo.z - r[3]).max(0.0);
+            (dx * dx + dz * dz).sqrt()
+        };
+        let nearest = g
+            .city
+            .raised
+            .iter()
+            .map(|m| (gap(m.rect), m.kind.name()))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        eprintln!("EBIKE rack {i}: the nearest raised place {nearest:?} m off");
+        assert!(
+            nearest.is_none_or(|(d, _)| d > 0.4),
+            "clear of the raised places"
+        );
     }
 }
 
@@ -558,6 +588,10 @@ fn e_takes_a_bike_and_a_fresh_one_comes_to_the_rack() {
     }
     let stands = pose(&g.world, g.vehs[s].built.chassis).map(|p| p.0);
     let fresh_at = g.body_at(g.vehs[fresh].built.chassis);
+    let taken_asleep = g
+        .world
+        .body(g.vehs[s].built.chassis)
+        .is_ok_and(|b| !b.is_active());
     eprintln!(
         "EBIKE ridden off: past {} m at {t_away:?} s; a fresh one in the rack {waited:.2} s after getting off (slot {fresh}, {:.2} m from the rack), the one taken still {:?} ({:.2} m from where it was left)",
         crate::comeback::AWAY,
@@ -565,6 +599,8 @@ fn e_takes_a_bike_and_a_fresh_one_comes_to_the_rack() {
         stands.is_some(),
         stands.map_or(f32::NAN, |p| (p - left).with_y(0.0).length())
     );
+    eprintln!("EBIKE the one taken, left lying: asleep {taken_asleep}");
+    assert!(taken_asleep, "the one left lying sleeps");
     assert!(fresh != s && g.vehs[fresh].model == "ebike");
     assert!((fresh_at - from).with_y(0.0).length() < 0.2);
     assert!(stands.is_some_and(|p| (p - left).with_y(0.0).length() < 3.0));
@@ -724,4 +760,192 @@ fn a_zombie_bites_an_ebike_rider() {
     }
     eprintln!("EBIKE a zombie set down beside the rider: bitten {bitten:?} s on");
     assert!(bitten.is_some());
+}
+
+/// Each wheel's spring, its length (m, of 0.01 to 0.06) and whether it stands on its stop: still
+/// with its rider on, riding straight at 20 and at 40 km/h, and in a turn held at 20 km/h (the
+/// keys at half), the most and least over 2 s of each (run by hand: `ebike_springs`).
+#[test]
+#[ignore = "a measure: cargo test -p play --release ebike_springs -- --ignored --nocapture"]
+fn ebike_springs() {
+    let read = |g: &Game, slot: usize| -> Vec<(f32, bool)> {
+        match g.vehs[slot].built.vehicle {
+            Ride::Bike(id) => g.world.vehicle(id).map_or(Vec::new(), |c| {
+                c.wheels()
+                    .iter()
+                    .map(|w| (w.suspension_length, w.hit_hard_point && w.contact.is_some()))
+                    .collect()
+            }),
+            Ride::Car(_) => Vec::new(),
+        }
+    };
+    let span = |g: &mut Game, slot: usize, kmh: f32, s: f32| -> String {
+        let (mut lo, mut hi, mut stops) = ([f32::MAX; 2], [f32::MIN; 2], [0u32; 2]);
+        for _ in 0..(2.0 / DT) as u32 {
+            let v = state(g, slot).0;
+            let f = if kmh > 0.0 {
+                ((kmh - v) * 0.3).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            tick(g, slot, f, -s);
+            for (i, (len, stop)) in read(g, slot).into_iter().enumerate().take(2) {
+                lo[i] = lo[i].min(len);
+                hi[i] = hi[i].max(len);
+                stops[i] += stop as u32;
+            }
+        }
+        format!(
+            "front {:.3}..{:.3} m ({} ticks on its stop), back {:.3}..{:.3} m ({})",
+            lo[0], hi[0], stops[0], lo[1], hi[1], stops[1]
+        )
+    };
+    let (mut g, slot) = riding("ebike", 0.0);
+    eprintln!(
+        "EBIKE springs, still with its rider: {}",
+        span(&mut g, slot, 0.0, 0.0)
+    );
+    to_speed(&mut g, slot, 20.0);
+    eprintln!(
+        "EBIKE springs, straight at 20 km/h: {}",
+        span(&mut g, slot, 20.0, 0.0)
+    );
+    eprintln!(
+        "EBIKE springs, turning at 20 km/h (keys at half): {}",
+        span(&mut g, slot, 20.0, 0.5)
+    );
+    let (mut g, slot) = riding("ebike", 0.0);
+    to_speed(&mut g, slot, 40.0);
+    eprintln!(
+        "EBIKE springs, straight at 40 km/h: {}",
+        span(&mut g, slot, 40.0, 0.0)
+    );
+}
+
+/// What e-bikes cost Jolt alone, apart from the town's noise: a world of its own with a floor and
+/// twenty bikes, each locked to a post as in a rack (µs a step, the median of 600 after 2 s):
+/// asleep; kept awake; and one of them ridden at about 25 km/h by its rider, the others asleep.
+#[test]
+#[ignore = "a measure: cargo test -p play --release ebike_world_cost -- --ignored --nocapture"]
+fn ebike_world_cost() {
+    let mut file = vehicle::load(&repo_root().join(vehicle::model_path("ebike"))).unwrap();
+    tune(&mut file);
+    let mut world = vehicle::new_world(1).expect("a world");
+    world
+        .create_body(
+            &Shape::new_box(oxijolt::Vec3::new(200.0, 1.0, 200.0)).unwrap(),
+            &BodySettings::new_static()
+                .position(RVec3::new(0.0, -1.0, 0.0))
+                .friction(0.9),
+        )
+        .unwrap();
+    let mut rec = Recorder::new(DT, 0.002);
+    let mut bikes = Vec::new();
+    for i in 0..20 {
+        let at = Vec3::new(-20.0 + 2.0 * i as f32, -0.035, 0.0);
+        let b = vehicle::spawn(&mut world, &mut rec, &file, 10 + i, at, 0.0, false).unwrap();
+        let post = world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(0.06, 0.45, 0.06)).unwrap(),
+                &BodySettings::new_static().position(v3(at + Vec3::new(0.47, 0.45, 0.42))),
+            )
+            .unwrap();
+        let c = pose(&world, b.chassis).unwrap().0 + Vec3::new(0.0, 0.25, 0.42);
+        world
+            .create_constraint(
+                post,
+                b.chassis,
+                &FixedConstraintSettings::new(v3(c), Vec3::X.into(), Vec3::Y.into()),
+            )
+            .unwrap();
+        bikes.push(b);
+    }
+    let rider = vehicle::spawn(
+        &mut world,
+        &mut rec,
+        &file,
+        40,
+        Vec3::new(0.0, 0.0, -150.0),
+        0.0,
+        true,
+    )
+    .unwrap();
+    let time = |world: &mut PhysicsWorld, bikes: &mut Vec<Built>, rider: &mut Built, mode: u8| {
+        let mut us = Vec::new();
+        for i in 0..720 {
+            let t = std::time::Instant::now();
+            if mode == 1 {
+                for b in bikes.iter() {
+                    let bodies: Vec<BodyId> = std::iter::once(b.chassis)
+                        .chain(b.panels.iter().map(|p| p.body))
+                        .collect();
+                    for id in bodies {
+                        if let Ok(mut b) = world.body_mut(id) {
+                            b.activate();
+                        }
+                    }
+                }
+            }
+            if mode == 2 {
+                let speed = world
+                    .body(rider.chassis)
+                    .map_or(0.0, |b| b.linear_velocity().z);
+                rider.set_input(
+                    world,
+                    DriverInput {
+                        forward: ((7.0 - speed) * 0.5).clamp(0.0, 1.0),
+                        ..DriverInput::default()
+                    },
+                );
+                rider.ride(world);
+            }
+            let _ = world.step(DT).unwrap();
+            if i >= 120 {
+                us.push(t.elapsed().as_secs_f32() * 1e6);
+            }
+        }
+        us.sort_by(f32::total_cmp);
+        us[300]
+    };
+    // (the ridden one parked first: asleep it is not, its rider's welds keep it so)
+    let mut rider = rider;
+    let floor_only = {
+        let mut w2 = vehicle::new_world(1).expect("a world");
+        w2.create_body(
+            &Shape::new_box(oxijolt::Vec3::new(200.0, 1.0, 200.0)).unwrap(),
+            &BodySettings::new_static()
+                .position(RVec3::new(0.0, -1.0, 0.0))
+                .friction(0.9),
+        )
+        .unwrap();
+        let mut us = Vec::new();
+        for i in 0..720 {
+            let t = std::time::Instant::now();
+            let _ = w2.step(DT).unwrap();
+            if i >= 120 {
+                us.push(t.elapsed().as_secs_f32() * 1e6);
+            }
+        }
+        us.sort_by(f32::total_cmp);
+        us[300]
+    };
+    let ridden = time(&mut world, &mut bikes, &mut rider, 2);
+    let asleep_n = bikes
+        .iter()
+        .filter(|b| world.body(b.chassis).is_ok_and(|x| !x.is_active()))
+        .count();
+    // the rider taken out of that world: the twenty alone
+    let _ = world.remove_vehicle(match rider.vehicle {
+        Ride::Bike(id) => id,
+        Ride::Car(_) => unreachable!(),
+    });
+    for p in rider.panels.iter_mut() {
+        p.detach(&mut world);
+    }
+    let _ = world.remove_body(rider.chassis);
+    let asleep = time(&mut world, &mut bikes, &mut rider, 0);
+    let awake = time(&mut world, &mut bikes, &mut rider, 1);
+    println!(
+        "EBIKE WORLD COST: a step, the median, µs: the floor alone {floor_only:.0}; twenty racked bikes asleep {asleep:.0} ({asleep_n} of 20 asleep); kept awake {awake:.0}; with one more ridden at about 25 km/h {ridden:.0}"
+    );
 }

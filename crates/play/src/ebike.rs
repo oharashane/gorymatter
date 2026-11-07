@@ -69,6 +69,9 @@ pub(crate) const BATTERY: f32 = 0.08;
 const FREEWHEEL: f32 = 0.95;
 /// How fast the keys' lean comes and goes, of a whole lean a second (the motorbike's 3, D-85).
 pub(crate) const LEAN_RATE: f32 = 4.0;
+/// With nobody on it, its hubs' drag on a turning wheel, a share of its brakes: Jolt's wheel
+/// spins on nearly free, and a bike left lying with a wheel turning never slept.
+const HUB_DRAG: f32 = 0.05;
 /// The share of its bars' lock its rider keeps in hand: it asks for no more lean than the rest
 /// can hold at its speed (`lean_cap`).
 const CAREFUL: f32 = 0.35;
@@ -383,11 +386,22 @@ impl Game {
         v.gear = 1;
         v.want = 1;
         if k.is_none() || !v.built.ridden() {
-            // (nobody pedals: the freewheel lets the wheel run, the bars are let go)
+            // (nobody pedals: the freewheel lets the wheel go, the motor stands still, the bars
+            // are let go, and its hubs' drag stops a wheel left spinning, so a bike left lying
+            // comes to rest and sleeps)
             v.revs = 0.0;
             v.built.cruise = None;
-            let _ = self.world.vehicle_mut(id).map(|mut c| c.set_gear(1, 0.0));
-            v.built.set_input(&mut self.world, DriverInput::default());
+            let _ = self.world.vehicle_mut(id).map(|mut c| {
+                let _ = c.set_gear(1, 0.0);
+                c.engine_torque(-1.0e4, DT)
+            });
+            v.built.set_input(
+                &mut self.world,
+                DriverInput {
+                    brake: HUB_DRAG,
+                    ..DriverInput::default()
+                },
+            );
             return;
         }
         // (its file lets it sleep in its rack: whoever rides it keeps it awake)

@@ -296,6 +296,17 @@ counter-steering falls out of the same rule. Its hands move the bars in 0.06 s. 
 do this moving, and only while its seat panel is still on: thrown off, it lets go of the bars
 and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 
+The e-bike (D-119, `ebike.toml`) is a bike on an electric motor (D-52's `electric = true`): a
+weak hub motor geared straight to its back wheel, nothing left in it past its top rpm, so W takes
+it slowly to about 40 km/h on the flat and gravity takes it faster downhill. Its rider is the
+motorbike's three welded panels, three quarters of what moves; Jolt springs each wheel for the
+light frame alone, so its `frequency` is high until the rider's weight leaves the springs in their
+travel. `[chassis] sleeps = true` lets its chassis and panels fall asleep in Jolt (every other
+file's stay awake): a sleeping vehicle wakes to a touch, not to its driver's input, so whatever
+drives it must wake it (play's `drive_ebike` does while it is ridden). Play drives it its own way
+(`crates/play/src/ebike.rs`): no key, a freewheel off the gas and past 0.95 of the motor's top,
+the battery, and a rider who asks for no more lean than its bars can hold at its speed.
+
 | file | what |
 |---|---|
 | `jeep.toml` | an open-top 4x4 in the Willys and CJ mould: 1,164 kg, 150 N·m, four gears, 22 panels, a crumple zone |
@@ -312,4 +323,5 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `tuktuk.toml` | a tuk tuk (D-109): three wheels (`front_wheels = 1`), handlebars, 366 kg, a 15 N·m single to 7,500 rpm, four gears, a canopy on posts, a bench for two; in the game 0 to 60 km/h in 10.57 s, 80.5 km/h at the top, and thrown to full lock at 40 km/h it goes over |
 | `muscle.toml` | a 1970s muscle coupe (D-110): 1,760 kg, a 420 N·m V8 to the rear wheels through four gears, tyres that share their grip, 37 panels, two long heavy doors; full throttle from a standstill spins its tail round |
 | `trackcar.toml` | an exposed-frame track car (D-110): 597 kg, open, a 210 N·m four behind the seats to the rear wheels through six gears, sticky tyres, 21 panels and its tubes drawn on them, its frame's front end bending up and staying bent once its nose has crushed all the way, the front wheels turned by its bend aside; in the game 0 to 100 km/h in 3.23 s |
+| `ebike.toml` | a city share e-bike (D-119): the heavy step-through kind, 26 kg, 102 kg with its rider; a 40 N·m, 0.75 kW hub motor in its back wheel, no gears, its battery in the down tube, a basket, mudguards, a rack, lamps and a display on its bars; W held from a standstill, 25 km/h at 7.27 s and 41.9 km/h after 60 s; it may sleep in its rack |
 | `bus.toml` | a full-size school bus (D-111): about 11,200 kg, a diesel of 560 N·m (1,008 in the game) red-lined at 2,600 rpm, six gears, rear drive on six tyres, 108 pieces and a sheet-metal bonnet; players walk about inside while it drives |
