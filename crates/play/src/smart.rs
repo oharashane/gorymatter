@@ -260,6 +260,9 @@ pub(crate) struct Tune {
     /// Risen zombies hear beyond the aggro too (D-107); off, they hunt from `HUNT` m and hear
     /// nothing, as D-105 had them.
     pub(crate) risers: bool,
+    /// Reaches from a step's foot for whoever stands on its top within reach of it, rather than
+    /// stepping up (D-116's addition, `stepup::reach_from_foot`); off, it steps up as D-108 had.
+    pub(crate) reach: bool,
 }
 
 impl Default for Tune {
@@ -278,6 +281,7 @@ impl Default for Tune {
             hear: true,
             relay: true,
             risers: true,
+            reach: true,
         }
     }
 }

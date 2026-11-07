@@ -3159,7 +3159,8 @@ impl Game {
                 }
             }
             // a step ahead, walking (D-108): its step-up takes the body; a smart one comes at it
-            // square
+            // square, or reaches from its foot for someone within reach on its top (D-116's
+            // addition)
             let smart = z.wits.is_smart();
             if stepup::climbs(climbers, smart) && br.can_step() {
                 if (self.tick + zi as u64).is_multiple_of(stepup::EVERY) {
@@ -3173,7 +3174,14 @@ impl Game {
                     let seen = stepup::look(&self.world, &state, br.wish, far);
                     #[cfg(test)]
                     stepup::add_cost(smart::cpu_ns().saturating_sub(cpu0));
-                    if let Some(seen) = seen {
+                    // (a smart one reaches from the foot for whoever stands within reach of
+                    // it on the top, rather than climbing up beside them, D-116's addition)
+                    let reach = smart
+                        && tune.reach
+                        && near.is_some_and(|d| {
+                            seen.is_some_and(|s| stepup::reach_from_foot(&s, at.with_y(0.0) + d))
+                        });
+                    if let Some(seen) = seen.filter(|_| !reach) {
                         if (stepup::NEAR..=stepup::AT).contains(&seen.dist) {
                             br.step_up(seen.step);
                         } else if let (Some(up), Some(m)) =
