@@ -10998,7 +10998,8 @@ further), with dark alleys kept" [D-19]; and of the spiders, "mostly prefer dark
   1.5, each place at the three moons; contact sheets `sheets/sheet-PLACE.png` (before beside
   after) and `sheets/sheet-all.png`; `shots.js`, `sheet.py`, `lum.py` made them.
 - **Tests**: the spiders' (play's `tests::prowl`, the two-spider alleys, a lamp going dark): 6
-  passed. The page check: 40 snaps, no errors.
+  passed. The page check: 40 snaps, no errors. Play's full suite with master merged (D-120): 422
+  passed, 0 failed, 189 ignored; the wiki's 7 passed, its check 0 problems.
 - **For the owner to judge**: whether 1.4 is "a little brighter"; whether the moonless stretches,
   lighter now in the town and still near black out on the rough ground, keep "the moon sets, it
   gets bad"; the sky going black when the moon sets, which this leaves as it was.
