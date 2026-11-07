@@ -132,7 +132,13 @@ rig back at 47 km/h with as much as its diesel pulled. `[engine] governor` holds
 under it, km/h, the gas eased shut over the last 3 km/h: the tractor alone, its ten-speed geared
 for its red line at 121 km/h in tenth, held its red line at 112 and blew (D-49). `[gearbox]
 pulls_away` is how many gears it pulls away in and idles in at a stop, D-96's first and second
-by default: the tractor's 18-speed pulls away in its first four (D-112 addition).
+by default: the tractor's 18-speed pulls away in its first four (D-112 addition). `[gearbox]
+axle_torque` is the most torque at the drive axles its engine's controller lets through in any
+gear, N·m, the gas cut to it in a gear whose ratio would give more (none by default): the
+tractor's 26,000, as a heavy truck limits its torque in its low gears; at full torque its drive
+tyres spun through first to fifth loaded, the engine on its limiter in each (D-112's 2026-11-06
+addition). A lighter car keeps its air: the pickup's `drag` is 0.061, 0.05 times the mass it had
+over the mass it has (D-118's addition).
 
 ## Sheets of metal
 
@@ -320,7 +326,7 @@ the battery, and a rider who asks for no more lean than its bars can hold at its
 | `jeep2.toml` | the jeep rebuilt (D-27): 1,134 kg, 170 N·m, five gears, 34 pieces: a bending frame, a crumpling nose, a folding bonnet, a fold-down windscreen, a drop tailgate |
 | `motorbike.toml` | a road bike, 246 kg with its rider (a mannequin of three boxes, thrown off by 6 kN), 80 N·m, six gears, 0 to 89 km/h in 5 s |
 | `cyber.toml` | the cyber truck (D-52): a stainless-steel wedge of a pickup, one rigid body, 3,100 kg; an electric motor to all four wheels, 1,250 N·m and 520 kW through 9 to 1, no gears |
-| `semi.toml` | the 18-wheeler's tractor (D-112): a long-nose conventional, 7,559 kg, a 1,400 N·m diesel red-lined at 2,100 rpm and governed at 105 km/h, eighteen gears, ten wheels (a steer axle and a tandem of driven axles on duals); it pulls `trailer.toml` |
+| `semi.toml` | the 18-wheeler's tractor (D-112): a long-nose conventional, 7,559 kg, a 1,400 N·m diesel red-lined at 2,100 rpm and governed at 105 km/h, eighteen gears, its torque limited to 26 kN·m at the axles in the low ones, ten wheels (a steer axle and a tandem of driven axles on duals); it pulls `trailer.toml` |
 | `trailer.toml` | the 18-wheeler's trailer (D-112): a 53 ft box van, 27,660 kg loaded, eight wheels on a tandem at its tail, no engine |
 | `dually.toml` | a lifted crew-cab dually (D-53): 4,059 kg, 560 N·m diesel red-lined at 3,300 rpm, five gears, 4WD on six 0.5 m tyres, a steel V-plow 3 m across, rigid, 53 pieces; in the game 0 to 100 km/h in 20.4 s, and down a street at 40 km/h it put four cars parked across it off to the sides |
 | `wagon.toml` | the sedan as a station wagon (D-109): 1,265 kg, its front, floor and drive, a long roof to the back, a tailgate hung at the roof with its glass, a load floor behind; 36 pieces; on springs set for its weight and no anti-roll bar (D-109's addition) |
@@ -333,5 +339,5 @@ the battery, and a rider who asks for no more lean than its bars can hold at its
 | `bus.toml` | a full-size school bus (D-111): about 11,200 kg, a diesel of 560 N·m (1,008 in the game) red-lined at 2,600 rpm, six gears, rear drive on six tyres, 108 pieces and a sheet-metal bonnet; players walk about inside while it drives |
 | `saloon.toml` | a late-80s two-door sports saloon (D-117): 1,191 kg, a 230 N·m four revving to 7,200 rpm, rear drive, a close-ratio five-speed, firm springs it sits on, wide arches; in the game 0 to 100 km/h in 6.45 s (the sedan 8.42) |
 | `rally.toml` | a hatchback rally car (D-117): 1,276 kg, a turbo four of 290 N·m to all four wheels through open differentials, six short gears, long stiff springs on gravel tyres, a roll cage drawn inside, a pod of four lamps; in the game 0 to 100 km/h in 3.97 s (the track car 3.23); it waits at the first trailhead |
-| `pickup.toml` | a compact late-80s pickup (D-118): 1,881 kg on a ladder frame, a 200 N·m turbo diesel red-lined at 4,400 rpm, five gears, 4WD, a bench for two and an open bed; heavy-gauge panels on strong welds, stiff crush mounts, frame ends bending only past 100 and 90 kN·m, a bull bar 0.55 m ahead of the engine, sills and blocks in its tyres under its sides; in the game 0 to 100 km/h in 23.63 s and 108.7 km/h at the top, and into a wall at 30, 50 and 80 km/h, square or half on, nothing came off and its engine kept all its power |
+| `pickup.toml` | a compact late-80s pickup (D-118): 1,539 kg on a ladder frame (1,881 until its addition), a 185 N·m turbo diesel red-lined at 4,400 rpm, five gears, 4WD, a bench for two and an open bed; heavy-gauge panels on strong welds, stiff crush mounts, frame ends bending only past 100 and 90 kN·m, a bull bar 0.55 m ahead of the engine, sills and blocks in its tyres under its sides; in the game 0 to 100 km/h in 19.98 s and 109.8 km/h at the top (lighter: 23.63 s and 108.7 before), and into a wall at 30, 50 and 80 km/h, square or half on, nothing came off and its engine kept all its power, lighter at 50 and 80 the same |
 | `van.toml` | a high-roofed windowless panel van (D-118): 2,100 kg, a 220 N·m petrol V6 to 4,800 rpm, five gears, rear drive; glass in its cab alone, a bulkhead, a cargo box a player stands in, twin back doors and a side door on hinges their motors swing (play's `van.rs`, E by look); in the game 0 to 100 km/h in 20.40 s and 113.9 km/h at the top |

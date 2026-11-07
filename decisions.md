@@ -9896,6 +9896,58 @@ gears?" The tipping stays as it is: a rig on its side stays there.
 - **For the owner to judge by driving it**: eighteen gears by the paddles; pressing twice to skip;
   pulling away in third or fourth loaded and higher alone; the revs at a cruise.
 
+**Addition, 2026-11-06: the low gears pull through their own speeds.** The owner: "im not sure about
+the 18wheeler gears, are the low gears correctly tuned? because it seems like 1-5 are all the same".
+They were the same, and not because of the ratios: the gearbox is the real one, and its low gears
+are close by design (at the red line 7.0, 8.2, 11.7, 13.8, 16.6, 19.5, 22.9 and 26.8 km/h in first
+to eighth; the deep pair and first's two halves are crawler steps a loaded driver starts in, and an
+empty one skips). Full throttle put more torque through them than the drive tyres hold, loaded and
+alone, so in each the tyres spun, the engine went to its limiter at a walking pace, and the next gear
+began the same way.
+
+- **What was measured** (play's `semi_low_gears`: on a floor of its own, its driver up from first, a
+  paddle up each time the engine reaches 2,050 rpm and not sooner than 0.2 s after the last; and from
+  a standstill in each of the first four gears, W held 3 s; the pull is the driven tyres' along the
+  road): loaded, first to fifth were each over in 0.22 to 0.33 s, the rig going from 0 to 7.8 km/h
+  over all five with the engine at 2,077 to 2,141 rpm and a drive tyre slipping 3.9 to 9.7 times the
+  road's speed; from a standstill each of the first four ran up to its red-line speed
+  in the 3 s (7.0, 8.1, 11.7 and 13.7 km/h), the engine at 2,118 to 2,142 rpm, a tyre slipping 4.5
+  to 17.1 times the road's speed, the mean pull 25.6 to 46.9 kN. Alone, first to eighth were each
+  over in 0.22 to 0.28 s at 2,063 to 2,120 rpm. Nothing else made them alike: Jolt's gearbox was in
+  the gear the dash read every tick; the paddles stepped one gear a press; the governor eases the gas
+  only near 105 km/h; the engine's curve rises from 0.3 at idle to all of it at 1,000 rpm; the clutch
+  dips only off the gas.
+- **What changed: the engine's controller limits its torque in the low gears**, as a heavy truck's
+  does to spare its driveline. A new `[gearbox] axle_torque`: the most torque at the drive axles any
+  gear is given, the gas cut to the share of the engine's torque that gives it in a gear whose ratio
+  would give more; none by default, so every other file is as it was. The tractor's is 26 kN·m: full
+  torque from eleventh up, 92% in tenth, down to a sixth in first. Measured with 40 and 30 kN·m too: at
+  40, first and second still ran to their limiters from a standstill (2,106 rpm); at 30 the rig took
+  23.05 s to 60 km/h loaded; 26 was chosen for gears that each last about a second loaded.
+- **Before and after**, loaded (the same measure):
+
+  | | full torque | 26 kN·m at the axles |
+  |---|---|---|
+  | up from first: each gear's seconds, first to eighth | 0.33, 0.22, 0.22, 0.23, 0.27, 0.53, 0.73, 1.17 | 3.83, 0.48, 1.17, 0.68, 0.90, 0.87, 1.00, 1.02 |
+  | the speed leaving each, km/h | 1.5, 2.7, 4.3, 5.9, 7.8, 11.7, 16.2, 22.1 | 6.8, 8.0, 11.4, 13.3, 16.0, 18.6, 21.8, 25.0 |
+  | the tyres' most slip, fifth to eighth | 4.08, 3.30, 1.76, 0.86 | 0.28, 0.19, 0.14, 0.12 |
+  | from a standstill, W 3 s, in first to fourth: km/h, rpm | 7.0, 8.1, 11.7, 13.7; 2,141, 2,142, 2,121, 2,118 | 5.8, 6.8, 8.7, 9.2; 1,737, 1,752, 1,621, 1,524 |
+  | 0 to 60 / 90 km/h, up through every gear (`semi_gears`) | 21.15 / 59.05 s | 24.43 / 62.35 s |
+  | alone: 0 to 60 / 90 km/h | 6.55 / 12.87 s | 7.87 / 14.18 s |
+
+  Loaded, the revs now climb through each gear's speeds and the next gear starts lower. Alone its
+  tyres still spin in the low gears (from a standstill, 2,092 to 2,099 rpm after 3 s), as an empty
+  tractor's do: a driver skips them. Its fastest (102.4 km/h loaded, 103.4 alone) and its stops from
+  50 km/h (25.2 m, 17.5 m) are as they were. Pulling away loaded, W held 4 s, in fourth it reached
+  12.2 km/h, running; in fifth it stalled where it stood, as before.
+- **Tests**: `the_semi_s_low_gears_pull_through_their_speeds` (loaded, up from first, third to eighth
+  each 0.4 s or more; from a standstill in third and fourth, W held 3 s, faster than 5 km/h and under
+  2,000 rpm). The measure, ignored: `semi_low_gears` (`SEMI_AXLE` tries another limit, 0 none;
+  `SEMI_SHIFT_AT`, `SEMI_TRACE`). Play's full suite with master's D-120 merged: 423 passed, 0 failed, 191 ignored (2,686 s); the wiki's 7 passed, its check 0 problems over 176 pages.
+- **For the owner to feel**: loaded, the revs climbing in each low gear, a paddle up every second or
+  so; starting in third or fourth loaded and skipping gears empty, as a trucker does; whether 26 kN·m
+  makes a loaded start too slow (it costs about 3 s to 60 km/h).
+
 ## D-113 — The auto shop builds the tuk tuk, the muscle car, the hatchback, the wagon and the mini; the track car, the 18-wheeler and the school bus come home a minute after they are taken (2026-11-05)
 
 The owner: "the garage needs to be able to create the tuktuk, challenger, honda, station wagon,
@@ -10814,6 +10866,47 @@ maker's name and no grille of anyone's.
   the van's box through its wall; the pickup's tailgate does not open by hand; the bull bar's hoop
   is drawn, not felt.
 
+**Addition, 2026-11-06: the pickup lighter.** The owner: "the van and truck are great. i think the
+truck should be and feel a little lighter, but its nice". It is still the same truck, slow to 100
+and as hard to wreck.
+
+- **What changed** (`vehicles/pickup.toml`): its masses toward a real compact pickup's, 1,539 kg
+  from 1,881: the chassis (the frame and what hangs on it) 800 kg from 960, the engine 120 from
+  140, and the panels lighter, each as strong as before (their ratings are forces, not masses). A
+  smaller flywheel (0.6 kg·m² from 0.9) and lighter wheels (1.2 from 1.6), so its revs and its
+  wheels answer the gas quicker. Its springs a little firmer, 2.9 Hz behind and 3.4 in front (2.6
+  and 3.1), standing at 0.210 to 0.214 m of 0.08 to 0.29. Its air's drag kept as it was: Jolt's
+  damping goes with the mass (D-112), so its `drag` is 0.061, the 0.05 every car has times its old
+  mass over its new; on 0.05 and its 200 N·m it reached 100 km/h in 12.63 s and 125.6 at the top,
+  on 0.061 15.63 s and 115.7. Its diesel 185 N·m from 200, so it stays as slow to 100 and at the
+  top as it was, and quicker off the line.
+- **Before and after** (play's `pickup_feel`, `workcars_walls`, `workcars_side` on this tree; a step
+  steer is the wheel at 0.3 of the lock at 60 km/h, the speed held):
+
+  | | before | after |
+  |---|---|---|
+  | mass | 1,881 kg | 1,539 kg |
+  | 0 to 30 / 60 / 100 km/h | 2.47 / 5.28 / 23.63 s | 1.97 / 4.67 / 19.98 s |
+  | top | 108.7 km/h | 109.8 km/h |
+  | stopped from 50 km/h | 12.14 m | 11.45 m |
+  | step steer: steady yaw, 90% of it in, most roll | 31.1°/s, 0.23 s, 4.57° | 30.9°/s, 0.23 s, 3.80° |
+  | held turn at 60, W held: most yaw, slip, tilt | 32.8°/s, 1.7°, 4.60° | 31.5°/s, 1.7°, 3.89° |
+  | lane change at 78 km/h: most yaw, slip, settled in | 26.7°/s, 1.2°, 0.35 s | 26.0°/s, 1.0°, 0.33 s |
+  | into a wall in the game at 50 / 80 km/h square | 28.0 / 52.6 g; nothing off; engine 100 / 100% | 27.8 / 47.8 g; nothing off; 99 / 100% |
+  | the same half on | 28.0 / 48.5 g; nothing off; 100 / 100% | 27.8 / 48.3 g; nothing off; 100 / 100% |
+  | a sedan into its side at 40 km/h: tilt, shoved | 8.4°, 1.79 m | 7.2°, 2.52 m |
+  | at 60 km/h | 179.5°, on its roof, 5.65 m; its windscreen and the left door's glass off | 116.7°, on its side, 6.28 m; its windscreen off |
+
+  The yaw's rise is the keys' (D-22), the same for every car: 0.23 s the sedan's too. Lighter, a car
+  in its side shoves it further and it still rolls at 60 km/h, onto its side rather than its roof.
+  Alone, into a wall at 80 km/h half on it lost its right headlamp, as before; its frame's front end
+  swung up 30.1° square on at 80 (19.8° before) and sprang back (0.4° left). At the shared grip (2)
+  the held turn slips 1.6°. A rider in its bed through D-118's drive moved 0.49 m against it.
+- **Tests**: D-118's as they were (both trucks on their springs, the pickup takes a wall, riders
+  in the van and the bed); the measure, ignored: `pickup_feel` (`TRUCKS_MODELS`). Play's full suite with master's D-120 merged: 423 passed, 0 failed, 191 ignored (2,686 s); the wiki's 7 passed, its check 0 problems over 176 pages.
+- **For the owner to feel**: the lighter pull off the line and the lean in a turn; that it is still
+  slow to 100 and tops out near 110.
+
 ## D-119 — City e-bikes: a light step-through share bike on a weak hub motor, quick to steer; two racks of one, a fresh one in its rack half a minute after it is taken (2026-11-06)
 
 The owner: "also add some city ebikes". The first plan (several docks of bikes, a motor that
@@ -11024,3 +11117,76 @@ The page and the hub only; the game is not changed.
   the shared machine).
 - **For the owner to choose**: which look (the pictures show each on the pause screen); the Help
   button's words; whether the deaths board stays on the pause screen or goes into the popup.
+
+## D-121 — A lighter night: the ambient light the moon brought is there all night, and the moon itself a little brighter; the lamps and the spiders' dark as they were (2026-11-06)
+
+The owner: "i think we need to lighten the world again, i like the general darkness, but i think
+the ambient lighting during the moon should be the new default, and then the actual moon should be
+a little brighter again". Before it, the night as he set it: "a moon that goes up and down only, so
+there is some occasional light source and also pitch darkness" and "the moon sets, it gets bad"
+[D-15]; from his first play, "more light on the main roads (moonlight, street lighting that carries
+further), with dark alleys kept" [D-19]; and of the spiders, "mostly prefer darkness" [D-100].
+
+- **What "the ambient lighting during the moon" was.** The page lights the town three ways: the
+  lamps, signs, windows and fires baked into it; an ambient light, pale blue, that lights every
+  face alike; and the moon, a light from one way with no shadows (D-20). The ambient was 0.08 plus
+  0.15 times how far up the moon was (`up`, 0 with it down, 1 once it is a little over the
+  horizon): 0.23 while the moon was up (D-26), sliding down as it set, and 0.08 the whole time it
+  was down, which is the last 0.4 of every night (`UP_SHARE`). Now the ambient is 0.23 at every
+  hour (`AMBIENT`): the ambient light the page had while the moon was up is its ambient at every
+  hour, so the dark stretches are no darker than that. The sky and the fog still take the moon's
+  blue only while it is up, and the stars still come out when it sets.
+- **The moon** was 1.1 times `up` (since the change after D-19's playtest that lit the main
+  roads; 0.8 in the first playable, D-16). Nothing ever dimmed it, so "again" is read as once more: it is 1.4 now
+  (`MOON_LIGHT`), a step of a little over a quarter (the last one, 0.8 to 1.1, was over a third).
+  1.3 and 1.5 were shot at the same places too; 1.4 is the middle. Its colour (orange low, pale
+  blue high) and its disc are as they were.
+- **The lamps are as they were**, baked on top of both, so their pools still stand out from the
+  ground about them at every hour of the night. No world setting held either level; both are
+  constants at the top of the page's moon (`AMBIENT`, `MOON_LIGHT`).
+- **Measured** (headless Chromium on this machine's GPU, 1280×720, a server of this branch with no
+  horde and no spiders, the same server and the same five cameras before and after, the moon
+  pinned high (0.3), low and rising (0.05) and down (0.8)): the mean brightness of each picture
+  (0 to 255), the whole frame and its lower half, the ground.
+
+  | place | moon | before | after |
+  |---|---|---|---|
+  | where you start | high | 89.8 / 143.9 | 93.1 / 150.6 |
+  | | low | 78.2 / 122.8 | 79.8 / 125.2 |
+  | | down | 66.7 / 112.2 | 72.1 / 117.8 |
+  | the car lot | high | 81.7 / 118.8 | 86.6 / 127.2 |
+  | | low | 68.2 / 94.6 | 70.7 / 97.8 |
+  | | down | 54.2 / 82.2 | 59.1 / 88.4 |
+  | the first dark alley, from its open end | high | 41.3 / 51.0 | 46.8 / 59.4 |
+  | | low | 30.8 / 32.2 | 35.7 / 37.6 |
+  | | down | 10.7 / 11.9 | 19.9 / 20.9 |
+  | the hospital's forecourt | high | 71.1 / 84.6 | 76.4 / 93.6 |
+  | | low | 56.7 / 58.1 | 59.6 / 61.6 |
+  | | down | 41.6 / 44.4 | 47.2 / 51.3 |
+  | the rough ground, toward the mesa | high | 23.4 / 31.2 | 26.9 / 37.9 |
+  | | low | 12.7 / 12.6 | 14.1 / 15.0 |
+  | | down | 1.7 / 2.9 | 3.9 / 7.1 |
+
+  The lit streets gained least (the lamps carry them); the dark gained most with the moon down: the
+  alley's ground nearly doubled, and the open rough ground with no lamp and no moon is still all
+  but black. With the moon down the night is still far darker than with it up (the rough ground 3.9
+  against 26.9), because the moon's own light, not the ambient, makes most of what it brings.
+- **Cost**: none. The same lights, only their strengths, so no shader changes; the same draw calls
+  and triangles in all fifteen views before and after (116 to 176 calls, 360,878 to 368,786
+  triangles).
+- **The spiders' dark** (`play::dark`, D-100) is the lamps alone: the moon and the ambient light all
+  level ground alike, so they were left out of it, and how much darker a place looks than the
+  ground about it is still its lamp light. The lamps did not change, so the map and its line (dark
+  under 0.05) are as they were and the spiders' dark places did not shrink: in today's town 29.6% of
+  the open ground's 59,135 cells is dark (`prowl_light_map`). Only the notes in `dark.rs` changed.
+  On the screen the dark is lighter with the moon down, so a spider waiting in it is easier to see
+  then than it was.
+- **Pictures** (`train/runs/lighting/`, gitignored): `before/`, `after/` and the tries at 1.3 and
+  1.5, each place at the three moons; contact sheets `sheets/sheet-PLACE.png` (before beside
+  after) and `sheets/sheet-all.png`; `shots.js`, `sheet.py`, `lum.py` made them.
+- **Tests**: the spiders' (play's `tests::prowl`, the two-spider alleys, a lamp going dark): 6
+  passed. The page check: 40 snaps, no errors. Play's full suite with master merged (D-120): 422
+  passed, 0 failed, 189 ignored; the wiki's 7 passed, its check 0 problems.
+- **For the owner to judge**: whether 1.4 is "a little brighter"; whether the moonless stretches,
+  lighter now in the town and still near black out on the rough ground, keep "the moon sets, it
+  gets bad"; the sky going black when the moon sets, which this leaves as it was.
