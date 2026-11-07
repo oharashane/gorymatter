@@ -11260,3 +11260,33 @@ further), with dark alleys kept" [D-19]; and of the spiders, "mostly prefer dark
 - **For the owner to judge**: whether 1.4 is "a little brighter"; whether the moonless stretches,
   lighter now in the town and still near black out on the rough ground, keep "the moon sets, it
   gets bad"; the sky going black when the moon sets, which this leaves as it was.
+
+
+## D-122 — Stable and dev: gorymatter.com and the tailnet's 8090 stay on the build the owner has played; new work goes to a second router on the tailnet's 8091; the sandbox plan is the game's second major revision (2026-11-07)
+
+The owner, on the sandbox plan: "i like the plan, let's keep current version as stable on the
+public url, and treat a tailscale instance as dev, and accept this as a major revision".
+
+- **Two of everything D-33 made one of.** Stable is what was: the state folder
+  `~/.local/share/gorymatter`, units `gorymatter-<build>` on 8100–8149, behind the router on 8090
+  (localhost and the tailnet) and the public listener on 8089 (gorymatter.com, D-114). Dev is a
+  second folder, prefix and range (`~/.local/share/gorymatter-dev`, `gorymatter-dev-<build>`,
+  8150–8189) behind a second router, `gorymatter-dev.service`, on 8091, localhost and the
+  tailnet, with no public listener (its environment names a public.env that is not there, so the
+  script starts none). The service is `scripts/serve-play.sh` with its own environment
+  (`GORYMATTER_STATE`, `_PREFIX`, `_PORTS`, `_FRONT`, `_PUBLIC_ENV`); the router and the game
+  are unchanged.
+- **`scripts/deploy.sh` deploys to dev.** `--stable` deploys to stable, and only once the owner
+  has played the build on dev and said yes (the standing rule: nothing goes to stable without his
+  playtest and a yes). Nothing but that flag, or a service's own environment, reaches stable's
+  folder. A stable deploy's clean-up touches only units named for a build (D-33's guard), so the
+  `gorymatter-dev-*` units are never stopped by it, nor stable's by a dev deploy.
+- **Stable is c0d8ac7** (20261106-222933, the lot fix), the last of 2026-11-06's thirteen builds.
+  Dev began as a release of the same binary, so the two are the same game until the first dev
+  deploy.
+- **Dev keeps its own feedback, weird reports, stats and counts** (they live in the state
+  folder); reading the testers' words means reading both folders. The lab's settings writes still
+  need a tailnet device, on either (D-75); from the tailnet both routers are reachable, 8090
+  stable and 8091 dev.
+- **The sandbox plan is the second major revision.** Its work lands on dev; the public site stays
+  on the first revision until the owner moves it.

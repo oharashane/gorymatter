@@ -12,13 +12,20 @@
 # holding GORYMATTER_INVITE=<word> and, if wanted, GORYMATTER_ADMIN_KEY=<key>. Without the file,
 # no public listener; with it but no word, the router refuses to start that listener. The file
 # is read just before the router starts, so nothing else this script runs sees what is in it.
+#
+# Stable and dev (D-122): this script is both services. gorymatter.service runs it as it is
+# (stable: 8090 and the public listener, the releases in ~/.local/share/gorymatter on
+# 8100-8149); gorymatter-dev.service runs it with its own environment (GORYMATTER_STATE
+# ~/.local/share/gorymatter-dev, GORYMATTER_PREFIX gorymatter-dev, GORYMATTER_PORTS 8150-8189,
+# GORYMATTER_FRONT 8091, and a GORYMATTER_PUBLIC_ENV that is not there, so no public listener).
 cd "$(dirname "$0")/.."
 STATE=${GORYMATTER_STATE:-$HOME/.local/share/gorymatter}
 PREFIX=${GORYMATTER_PREFIX:-gorymatter}
+PORTS=${GORYMATTER_PORTS:-8100-8149}
 FRONT=${GORYMATTER_FRONT:-8090}
 PUBLIC_ENV=${GORYMATTER_PUBLIC_ENV:-$HOME/.config/gorymatter/public.env}
 PUBLIC_PORT=${GORYMATTER_PUBLIC_PORT:-8089}
-export GORYMATTER_STATE="$STATE" GORYMATTER_PREFIX="$PREFIX"
+export GORYMATTER_STATE="$STATE" GORYMATTER_PREFIX="$PREFIX" GORYMATTER_PORTS="$PORTS"
 if [ -f "$STATE/current" ]; then
   read -r PORT BUILD < "$STATE/current"
   if ! systemctl --user is-active --quiet "$PREFIX-$BUILD"; then
