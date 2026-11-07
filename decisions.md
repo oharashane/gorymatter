@@ -10191,7 +10191,7 @@ maker's name and no grille of anyone's.
   zombie at the step. Nothing was added to keep them out or in: the van's body is all of it.
 - **Under their sides.** Jolt's wheels are casts that meet nothing, and a sedan into the side of
   either first slid under its body, lifted it and rolled it onto its side at 40 km/h, as one under
-  the bus's floor rolled the bus (D-111). Both have a sill between their wheels down to 0.22 m off
+  the bus's floor rolled the bus (D-111). Both have a sill between their wheels down to 0.24 m off
   the road, a skirt behind each back wheel and a block inside each tyre (the tyres' weight taken
   from the chassis's), so a car meets these.
 - **On their springs** (D-111's addition, the brief's rule for every new car). Jolt springs each
@@ -10204,11 +10204,14 @@ maker's name and no grille of anyone's.
 - **Tyres of their kind** (`shared_tyre`, D-110's addition): the pickup's late-80s light-truck
   radials grip most slipping 13%, the van's light-truck bias-ply 15% (on a radial's 10%, W held
   round a turn at 60 km/h slid it 37.7°).
-- **In the car lot** (D-41): two bays of their own in the north row past the dually's truck bay,
-  facing south as that row does, 6 m apart and 7 m deep, their lines and a square at each front
-  corner where E brings a fresh one; no wheel stops (`city/workbays.rs`). Made at the first step
-  after the bus (`lot::MADE_LAST`), so every body made before them is made as it was. The auto
-  shop's terminal builds both (D-113).
+- **In the car lot** (D-41): the north row has no 6 m bay left (the sports saloon's, D-117, takes
+  the one past the dually's truck bay, and the crash yard's poles stand past that), so each stands
+  in a gap between two bays already painted there, facing south as that row does: the van between
+  the muscle car's bay and the truck bay (3.5 m across), the pickup between the truck bay and the
+  saloon's (3 m). Their lines are those bays'; too narrow for a square beside the nose, each has
+  its square painted on the aisle just ahead of its nose, where E brings a fresh one; no wheel
+  stops (`city/workbays.rs`). Made at the first step after the bus (`lot::MADE_LAST`), so every
+  body made before them is made as it was. The auto shop's terminal builds both (D-113).
 - **What every vehicle has**: the key (D-96), in by its driver's door, out by it; the shotgun seat
   (D-82); each its own dash (D-81: the pickup's cluster on a high dash, its rev counter to 4,400,
   the van's high in its cab, to 4,800, both speedometers to 100 mph) and its own engine (the
@@ -10280,15 +10283,15 @@ maker's name and no grille of anyone's.
   1.3°, 1.4° and 6.3°, 6.4° (the sedan spun at 2); 0 to 100 km/h, the pickup 24.13 and 24.83 s, the
   van 20.60 and 22.52; stopped from 50, the pickup 12.1 and 12.0 m, the van 12.3 and 12.3; a
   hand-brake turn, the pickup 51° and 94°, the van 49° and 79°. Neither spins at 2.
-- **Zombies at a driver** (D-101's `window_bite_measured`, a dumb city zombie set down at the twelve
-  places on the driver's side, 25 s): at the pickup 4 of 12 struck its glass, none broke a window,
-  none bit; at the van 6 struck, none broke one, none bit; at the sedan 11 struck, 7 broke a
-  window, 3 bit. Their door glass stands higher than the sedan's.
+- **Zombies at a driver** (D-101's `window_bite_measured`, a city zombie set down at the twelve
+  places on the driver's side, 25 s, with master's D-116 merged): at the pickup 7 of 12 struck its
+  glass, none broke a window, none bit; at the van 6 struck, none broke one, none bit; at the sedan
+  12 struck, 5 broke a window, 3 bit. Their door glass stands higher than the sedan's.
 - **Zombies at the van's riders** (a rider standing in its box, in its middle or by the back, a dumb
-  zombie set down behind it or at its left, 30 s): its doors shut, none of the four bit, none got
-  in, none struck glass, the nearest a head came 0.47 m from the rider through the back doors;
-  its back doors open, the rider by them and the zombie behind, bitten at 4.47 s; the other three
-  open, none.
+  zombie set down behind it or at its left, 30 s; with master's D-116 merged, zombies stepping up):
+  its doors shut, none of the four bit, none got in, none struck glass, the nearest a head came
+  0.51 m from the rider through the back doors; its back doors open, the rider by them and the
+  zombie behind, bitten at 4.52 s; the other three open, none; none climbed in over its step.
 - **Riders** (`riders_stand_in_the_van_and_the_pickup`): pulled away at full gas to 30 km/h, 8 s
   held, then 6 s at 0.3 of the lock, a rider in the van's box moved 0.65 m against its floor at
   most, on their feet and in the box; one in the pickup's bed 0.63 m, in it. S held from 30 km/h
@@ -10310,6 +10313,11 @@ maker's name and no grille of anyone's.
   195 draw calls and 383,920 and 377,656 triangles with the pickup, 166 and 195 and 383,916 and
   377,656 with the van, 186 and 175 and 384,540 and 376,958 with the sedan; their boxes are drawn
   in the shared batches.
+- **Pictures** (`train/runs/workcars/`, gitignored; headless Chromium against a server of this
+  branch): `workcars-sheet.png`, each from outside and from its driver's seat with its dash;
+  `crash-50-sheet.png` and `crash-80-sheet.png`, the lot's pickup and sedan each sent into a wall
+  (`PLAY_SHEET_DEMO`), 2.5 s after, side by side; `van-back-open-rider.png`, the van's back doors
+  open and a player standing in its box.
 - **Tests** that assert, in play's `tests/workcars.rs`: `the_van_doors_open_and_shut_by_look`,
   `riders_stand_in_the_van_and_the_pickup` (on their feet, in the box, in the bed),
   `a_shut_van_keeps_its_riders` (a zombie behind it and one at its side, 25 s, nobody bitten),

@@ -1073,3 +1073,67 @@ fn sword_swing(g: &mut Game, at: Vec3) -> bool {
     }
     hit
 }
+
+/// Getting into the back on foot: a player 3 m behind the van, its back doors open, walking (W
+/// held) toward its middle 4 s; 3 m out from its side door, open, the same; 4 m behind the pickup,
+/// walking at its bed and jumping 2 m short of its tailgate. Where each ended, in its frame, and
+/// whether in the van's box or the pickup's bed.
+#[test]
+#[ignore = "a measure: cargo test -p play --release workcars_walk_in -- --ignored --nocapture"]
+fn workcars_walk_in() {
+    use crate::van::VanDoor;
+    let walk = |g: &mut Game, slot: usize, from: Vec3, to: Vec3, jump_at: Option<f32>| {
+        let at = in_frame(g, slot, from);
+        on_ground(g, 0, at);
+        let look = in_frame(g, slot, to);
+        g.look_at(0, look);
+        g.players[0].input.pitch = 0.0;
+        let mut jumped = false;
+        for _ in 0..(4.0 / DT) as u32 {
+            g.players[0].input.f = 1.0;
+            if let Some(d) = jump_at
+                && !jumped
+                && (feet_in(g, slot, 0) - to).with_y(0.0).length() < d
+            {
+                g.players[0].input.jump += 1;
+                jumped = true;
+            }
+            g.step();
+        }
+        g.players[0].input.f = 0.0;
+        for _ in 0..30 {
+            g.step();
+        }
+        feet_in(g, slot, 0)
+    };
+    for (which, from) in [
+        (VanDoor::Back, Vec3::new(0.0, 0.0, -5.5)),
+        (VanDoor::Side, Vec3::new(-3.2, 0.0, -0.35)),
+    ] {
+        let (mut g, slot) = van_alone(1);
+        g.van_doors(slot, which, true);
+        for _ in 0..150 {
+            g.step();
+        }
+        let to = Vec3::new(0.0, 0.16, if which == VanDoor::Back { -1.0 } else { -0.35 });
+        let l = walk(&mut g, slot, from, to, None);
+        let eye = g.look_of(0).unwrap().0;
+        println!(
+            "WALK IN the van by its {:?} door(s): ended at {l:.2?}, in its box {}",
+            which,
+            g.in_van_back(slot, eye)
+        );
+    }
+    let (mut g, slot) = alone("pickup", 1);
+    let l = walk(
+        &mut g,
+        slot,
+        Vec3::new(0.0, 0.0, -6.5),
+        Vec3::new(0.0, 0.36, -1.4),
+        Some(3.0),
+    );
+    let in_bed = l.y > 0.25 && l.z < -0.65 && l.z > -2.3 && l.x.abs() < 0.75;
+    println!(
+        "WALK IN the pickup's bed, a jump at its tailgate: ended at {l:.2?}, in its bed {in_bed}"
+    );
+}
