@@ -5248,7 +5248,8 @@ have circled gone.
   `a_bite_turns_a_player` now finds the zombie made after the body has lain, its pelvis within
   1.5 m of where they stood (where the body fell: 1.06 m). The tests that counted a player's
   death at a zombie's hands by its `bite` (play's `stuck`, `smart`, `smarter` and `risers`) count
-  a `turning` too.
+  a `turning` too. Play's tests on the merge of master (D-120): 423 passed, 190 ignored, none
+  failed (2,608 s); the wiki's 7 passed, its check 0 problems.
 - **Found**: with `PLAY_HORDE=-` (no horde) a page draws no zombie made later, the one
   `PLAY_ZOMBIE_AT` sets down among them (the welcome's mesh table has none of theirs).
 - **For the owner to feel**: the body lying darkening for 1.2 s, then a zombie of its own build
@@ -8431,7 +8432,9 @@ sliver on the shotgun reloading, maybe other gun animations too, lets try to tou
   | gravity wand, held and grabbing | 0 of 2 | 0 | 0 of 2 |
 
   In all 26 of 90 frames before, 0 of 90 after; the glow's meshes on your arms in view, drawn, 2
-  before (1 with the sword) and 0 after. The page check (`pageerr.js`): 40 snapshots, no errors.
+  before (1 with the sword) and 0 after. The page check (`pageerr.js`): 40 snapshots, no errors,
+  before and after the merge of master (D-120). Play's tests on that merge: 423 passed, 190
+  ignored, none failed; the wiki's 7 passed, its check 0 problems.
 - **For the owner to judge by eye**: your hands in your view without their glow (others' hands,
   and yours as others see them, glow as before).
 
