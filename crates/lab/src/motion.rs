@@ -59,6 +59,10 @@ pub struct DataClip {
     /// Where the capture's pelvis went over the floor, metres (x, z) from its first frame
     /// (`root 3`), in the same world as `turn`: a crawl's travel, for a preview.
     pub travel: Option<Vec<[f32; 2]>>,
+    /// Scaled in over the tracker's first `WARMUP` seconds (`warm 0` in the header: no, the
+    /// clip is tracked at full amplitude from its first frame; D-108's step up starts from a
+    /// stand, and scaled in its step would come at nine tenths of its height).
+    pub warm: bool,
 }
 
 impl PartialEq for DataClip {
@@ -108,6 +112,7 @@ impl DataClip {
         let rate = num("rate")?;
         let speed = num("speed")?;
         let cyclic = num("cyclic")? != 0.0;
+        let warm = field("warm").map_or(true, |w| w != "0");
         let lie = match words.iter().position(|w| *w == "lie") {
             Some(i) => {
                 let q: Vec<f32> = words[i + 1..]
@@ -183,6 +188,7 @@ impl DataClip {
             root: has_root.then_some(root),
             turn: (extra >= 6).then_some(turn),
             travel: (extra == 8).then_some(travel),
+            warm,
         })
     }
 
@@ -378,6 +384,14 @@ impl Clip {
     }
 
     /// How the pelvis lies as the clip starts, for a clip that starts on the floor.
+    /// Whether the tracker scales this clip in over `WARMUP` (all but a `warm 0` clip).
+    pub fn warms(&self) -> bool {
+        match self {
+            Clip::Data(d) => d.warm,
+            _ => true,
+        }
+    }
+
     pub fn lie(&self) -> Option<Quat> {
         match self {
             Clip::Data(d) => d.lie,
@@ -584,7 +598,7 @@ impl Tracker {
     pub fn amp(&self) -> f32 {
         match self.clip {
             Clip::Stand => 0.0,
-            _ if self.clip.lie().is_some() => 1.0,
+            _ if self.clip.lie().is_some() || !self.clip.warms() => 1.0,
             _ => (self.time / WARMUP).min(1.0),
         }
     }
@@ -669,6 +683,28 @@ mod tests {
         assert!((a[l] - b[r]).abs() < 1e-5 && (a[r] - b[l]).abs() < 1e-5);
     }
 
+    /// D-108: a `warm 0` clip (the step up) is tracked at full amplitude from its first
+    /// frame; every other clip is scaled in over `WARMUP`.
+    #[test]
+    fn a_warm_0_clip_starts_at_full_amplitude() {
+        let frame = vec!["0.1"; ACT_LEN].join(" ");
+        let text = |warm: &str| {
+            format!("gmcl 1 name x frames 2 rate 10 speed 0 cyclic 0{warm}\n{frame}\n{frame}\n")
+        };
+        let cold = Clip::Data(std::sync::Arc::new(
+            DataClip::parse(&text(" warm 0")).unwrap(),
+        ));
+        let warm = Clip::Data(std::sync::Arc::new(DataClip::parse(&text("")).unwrap()));
+        let (a, b) = (
+            Tracker::new(cold.clone(), 0.0).amp(),
+            Tracker::new(warm.clone(), 0.0).amp(),
+        );
+        println!("amplitude at the first tick: warm 0 {a}, the rest {b}");
+        assert_eq!(a, 1.0);
+        assert_eq!(b, 0.0);
+        assert!(!cold.warms() && warm.warms());
+    }
+
     #[test]
     fn a_recorded_clip_parses_interpolates_and_holds_or_wraps() {
         let bounds = axis_bounds();
@@ -717,6 +753,7 @@ mod tests {
                 root: None,
                 turn: None,
                 travel: None,
+                warm: true,
             })),
             _ => unreachable!(),
         };

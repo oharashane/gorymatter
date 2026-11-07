@@ -288,6 +288,23 @@ impl Game {
                         if !level {
                             continue;
                         }
+                        // (and its way out clear of the raised places, D-116: lower than the
+                        // lane's box looks, a stoop or a planter is a wall to a car and to the
+                        // door swinging out)
+                        let lane_mid = door + out * (lane_len / 2.0);
+                        let (lx, lz) = if out.x != 0.0 {
+                            (lane_len / 2.0, DOOR_W / 2.0 + 0.5)
+                        } else {
+                            (DOOR_W / 2.0 + 0.5, lane_len / 2.0)
+                        };
+                        if c.raised.iter().any(|m| {
+                            lane_mid.x + lx > m.rect[0]
+                                && lane_mid.x - lx < m.rect[2]
+                                && lane_mid.z + lz > m.rect[1]
+                                && lane_mid.z - lz < m.rect[3]
+                        }) {
+                            continue;
+                        }
                         let (_, q) = frame(door, out);
                         if !open(&foot, mid.with_y(floor + 0.35 + IN_H / 2.0), q)
                             || !open(

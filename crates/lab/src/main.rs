@@ -193,6 +193,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             "climb, 20 fresh episodes: climbed {} of 20 (both feet on the step, upright), {} stood the full 10 s, mean {:.1} s",
                             e.climbed, e.full, e.mean_secs
                         );
+                        // (D-108: the step's height and how far off it starts, and the two
+                        // together, climbed and still up at the end)
+                        let high = env::step_heights().map_or(step::STEP_HEIGHT, |(low, _)| low);
+                        let (near, span) = env::step_fronts().unwrap_or((step::STEP_FRONT, 0.0));
+                        println!(
+                            "the step {high:.2} m high, its face {near:.2} to {:.2} m ahead at the start: climbed and still up at 10 s in {} of 20",
+                            near + span,
+                            e.climbed_up
+                        );
                     }
                     env::Task::Walk => {
                         if policy.mode == policy::Mode::Track {
@@ -206,6 +215,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         let e = learn::episodes(&policy, smooth, task, 20);
                         println!("walk, 20 fresh episodes: {}", walked(&e));
+                        if e.kerbs > 0 {
+                            // (LAB_KERBS, LAB_KERB_HEIGHTS: D-98's step-up measured in the lab)
+                            println!(
+                                "a kerb's slab across the way in {} of 20: both feet up on it, upright, in {}",
+                                e.kerbs, e.climbed
+                            );
+                        }
                     }
                     env::Task::Steer => {
                         if policy.mode == policy::Mode::Track {

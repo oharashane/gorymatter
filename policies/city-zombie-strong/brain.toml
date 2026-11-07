@@ -25,3 +25,5 @@ walk = "policies/city-zombie/walk-104_02-r100-kerb.gmpl"
 run = "run-city-zombie-strong"
 getup = "getup-140_08"
 getup_front = "getup-140_02"
+# (2026-11-06, D-108) step: the city zombie's step-up, as its walk is the city zombie's 104_02.
+step = "policies/city-zombie/stepup-88_02.gmpl"

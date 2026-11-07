@@ -839,8 +839,9 @@ impl Game {
     /// made after along, and the walled-off zombie of D-61 no longer died there).
     pub(crate) fn make_alleys(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let n = self.city.alley_parts;
-        let len = self.city.parts.len();
-        for p in &self.city.parts[len - n..] {
+        // (the raised places come after them, D-116)
+        let len = self.city.parts.len() - self.city.raised_parts;
+        for p in &self.city.parts[len - n..len] {
             if let city::Part::Box { b, .. } = p {
                 let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
                 let c = Vec3::new(b[0] + b[3], b[1] + b[4], b[2] + b[5]) / 2.0;

@@ -25,6 +25,8 @@ summary: Motion capture, bodies cut from models, PPO on the CPU's environments a
 - **The policy file.** A trained policy ships as a `GMPL` file the lab and the game read and run as "plain f32 loops" [file:docs/learned-motion.md]; it names its body and its clip.
 - **Rounds.** A walker is trained more in rounds aimed at what it failed: taking over from another skill mid-stride ("so a skill learns to take over from another's stride" [file:AGENTS.md]), getting up from a real fall, and the town's kerb: "walk and run each trained two hours more with a sidewalk's step across the way in 60% of episodes" [file:policies/city-zombie/brain.toml].
 - **Speed ladders.** A gait too fast to learn from standing is trained with its clip slowed, then quickened stage by stage, each stage resumed from the last, because "each rung starts inside the previous rung's gradient" [file:docs/learned-motion.md]. The city zombie's run went past its own clip that way: "Each speed stage was faster than the last and none fell past the bar" [D-92].
+- **Steps, prepared and not yet run.** "a sharp step of 0.25 m stopped 7 of 10 city zombies and 0.4 m all 10" [D-98], so both walks the town deals get a night's round on slabs "0.05 to 0.5 m high" [D-98]. "The step is part of the walk, as the kerb was" [D-98]: "The zombie uses it every time it walks" [D-98].
+- **A step up from a capture.** "A walk's clip never lifts a leg that high, so this round gives the policy a capture that does" [D-108]: a person stepping onto a platform, learned as "A skill of its own, not the walk" [D-108]. The night's runs ran, and the pick is the city zombie's step-up, "named by the city zombie's brain file as its new step" [D-108]; the game hands a walking zombie's body to it at a step ([[creatures]]).
 - **The spider** is trained the same way on its own body, with gmgof's walk as its reference and "the share being how tight" [D-48] the learned correction may pull from it.
 
 ## The checks before a policy joins
@@ -40,4 +42,4 @@ Rule one is the comparison: "a policy is measured on the test the hand-written c
 
 Each body's page shows its brain and what its file says each skill passed: [[body/city-zombie]], [[body/city-zombie-strong]], [[body/lq-zombie]], [[body/evil-cyborg]], [[body/city-zombie-no-legs]]. The whole account, round by round, is [[docs/learned-motion.md]].
 
-{{decisions D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-48 D-55 D-92}}
+{{decisions D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-48 D-55 D-92 D-98 D-108}}

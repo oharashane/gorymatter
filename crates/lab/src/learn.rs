@@ -690,8 +690,13 @@ pub struct Episodes {
     pub full: u32,
     /// Mean length, seconds.
     pub mean_secs: f32,
-    /// How many did the climb task (both feet on the step, upright).
+    /// How many did the climb task (both feet on the step, upright); in a walk, how many
+    /// got both feet up on a kerb's slab across the way, upright.
     pub climbed: u32,
+    /// In a walk, how many had a kerb's slab across the way (`env::kerb_share`).
+    pub kerbs: u32,
+    /// How many climbed and were still up at the end of the ten seconds (D-108).
+    pub climbed_up: u32,
     /// Mean distance the pelvis made along the world's +Z, metres.
     pub distance: f32,
     /// Mean of the mean squared pose error against the reference, radians squared, in
@@ -753,6 +758,8 @@ pub fn episodes_with(
     };
     let mut full = 0;
     let mut climbed = 0;
+    let mut kerbs = 0;
+    let mut climbed_up = 0;
     let mut total = 0.0;
     let mut distance = 0.0;
     let mut pose = 0.0;
@@ -764,9 +771,12 @@ pub fn episodes_with(
     for i in 0..n {
         let seed = 10_000 + i as u64;
         let mut env = match task {
-            crate::env::Task::Climb => {
-                crate::env::Env::with_step(seed, repeat, crate::step::STEP_HEIGHT)
-            }
+            // (at `LAB_STEP_HEIGHTS`'s lowest when it is set, D-108)
+            crate::env::Task::Climb => crate::env::Env::with_step(
+                seed,
+                repeat,
+                crate::env::step_heights().map_or(crate::step::STEP_HEIGHT, |(low, _)| low),
+            ),
             _ => crate::env::Env::new(seed, task, repeat),
         };
         if let Some(b) = body.clone() {
@@ -839,11 +849,18 @@ pub fn episodes_with(
         let (se, te) = env.steer_errors();
         steer_speed += se;
         steer_turn += te;
-        if decisions * repeat >= crate::env::EPISODE_TICKS {
+        let stayed = decisions * repeat >= crate::env::EPISODE_TICKS;
+        if stayed {
             full += 1;
+        }
+        if stayed && env.climbed() {
+            climbed_up += 1;
         }
         if env.climbed() {
             climbed += 1;
+        }
+        if env.kerb().is_some() {
+            kerbs += 1;
         }
         if let Some(secs) = env.got_up() {
             stood += 1;
@@ -854,6 +871,8 @@ pub fn episodes_with(
         full,
         mean_secs: total / n as f32,
         climbed,
+        kerbs,
+        climbed_up,
         distance: distance / n as f32,
         pose_error: pose / n as f32,
         steer_speed_error: steer_speed / n as f32,

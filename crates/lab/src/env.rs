@@ -262,11 +262,17 @@ pub struct Env {
     /// The seed this episode's world was built on.
     seed: u64,
     rng: u64,
+    /// The climb done: both feet on the step, upright; in a walk with a kerb's slab across
+    /// the way, both feet up on the slab, upright (counted only, paid nothing).
     climbed: bool,
+    /// This walking episode's kerb, if it has one.
+    kerb: Option<Kerb>,
     /// The targets of the last decision, for the rate penalty.
     last_action: Vec<f32>,
     /// This episode's step height (0 when standing).
     step_height: f32,
+    /// How far ahead of the start the climb's step's near face is (m).
+    step_front: f32,
     /// A height every episode uses, for measuring; `None` draws one per episode.
     fixed_step: Option<f32>,
     /// Episodes this env has run before the current one, for `shove_ramp`.
@@ -290,6 +296,9 @@ pub struct Env {
     start_phase: f32,
     /// The pelvis's Z when the policy took over: where the crawl's distance counts from.
     start_z: f32,
+    /// A get-up from across an edge (`edge_share`): its step's height and the height the body
+    /// stood at before it fell (0 before the face, the step's on it).
+    edge: Option<(f32, f32)>,
 }
 
 /// What the rate penalty is multiplied by (`LAB_RATE`, 1 when unset): a heavier, slower
@@ -447,10 +456,41 @@ pub fn topple_share() -> f32 {
     })
 }
 
+/// Get-ups from across an edge (D-116's addition): the share of get-up episodes (`LAB_EDGE`, 0 to
+/// 1; none by default) that start with the body fallen across the edge of a step `edge_heights`
+/// high, 6 m across and 10 m deep, as a zombie falls that walks into a step it does not step up:
+/// standing 0.35 to 0.75 m before its face, facing it within 20°, its motors off and shoved toward
+/// it, left to come to rest (its hips on the top or at the face, its legs hanging); with
+/// `LAB_EDGE_BACK=1`, standing on the step 0.15 to 0.45 m in from its edge, its back to it, shoved
+/// back off it (as a step-up goes over backwards). The step is ground to its feet; on its feet on
+/// the floor or on the step is up.
+pub fn edge_share() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_EDGE")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0.0)
+    })
+}
+
+/// The heights an edge's step is drawn between (`LAB_EDGE_HEIGHTS=LOW,HIGH`; the town's raised
+/// places', 0.3 to 0.5 m, when unset), as its lowest and its span.
+pub fn edge_heights() -> (f32, f32) {
+    static S: std::sync::OnceLock<(f32, f32)> = std::sync::OnceLock::new();
+    *S.get_or_init(|| range_knob("LAB_EDGE_HEIGHTS").unwrap_or((0.3, 0.2)))
+}
+
+/// Edges fallen off backwards instead (`LAB_EDGE_BACK=1`).
+pub fn edge_back() -> bool {
+    static S: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *S.get_or_init(|| std::env::var("LAB_EDGE_BACK").is_ok_and(|s| s.trim() == "1"))
+}
+
 /// Kerbs (D-22: zombies stalled at the sidewalk's step, which made a 4-inch step too
 /// safe): in a share of walking episodes (`LAB_KERBS`, 0 by default) a slab like a sidewalk
-/// lies across the way, its near edge 0.6 to 2.5 m ahead, 0.05 to 0.18 m high and 1.5 to
-/// 4 m deep, to be stepped up onto and walked off.
+/// lies across the way, its near edge 0.6 to 2.5 m ahead, 0.05 to 0.18 m high
+/// (`kerb_heights`) and 1.5 to 4 m deep, to be stepped up onto and walked off.
 pub fn kerb_share() -> f32 {
     static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     *S.get_or_init(|| {
@@ -459,6 +499,67 @@ pub fn kerb_share() -> f32 {
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or(0.0)
     })
+}
+
+/// The heights a kerb's slab is drawn between, metres, as its lowest and its span
+/// (`LAB_KERB_HEIGHTS=LOW,HIGH`; D-22's 0.05 to 0.18 when unset, kept as the same two
+/// numbers so a run without it is drawn as before). D-98's step-up rounds draw 0.05 to 0.5:
+/// a sharp step of 0.25 m stopped 7 of 10 city zombies and 0.4 m all 10 (D-89). `LOW,LOW`
+/// gives every slab one height, for measuring. Written into no policy.
+pub fn kerb_heights() -> (f32, f32) {
+    static S: std::sync::OnceLock<(f32, f32)> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_KERB_HEIGHTS")
+            .ok()
+            .and_then(|s| {
+                let (a, b) = s.split_once(',')?;
+                let (a, b): (f32, f32) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
+                (a >= 0.0 && b >= a).then_some((a, b - a))
+            })
+            .unwrap_or((0.05, 0.13))
+    })
+}
+
+/// The step up (D-108): the heights the climb task's step is drawn between, metres, as its
+/// lowest and its span (`LAB_STEP_HEIGHTS=LOW,HIGH`; none when unset: the lab's 0.05 to 0.25,
+/// drawn as before). `LOW,LOW` gives every episode one height, and `lab policy FILE climb`
+/// measures at `LOW` (the lab's `STEP_HEIGHT` when unset). Written into no policy.
+pub fn step_heights() -> Option<(f32, f32)> {
+    static S: std::sync::OnceLock<Option<(f32, f32)>> = std::sync::OnceLock::new();
+    *S.get_or_init(|| range_knob("LAB_STEP_HEIGHTS"))
+}
+
+/// How far ahead of the pelvis the climb task's step's near face is, metres, drawn between
+/// (`LAB_STEP_FRONT=LOW,HIGH`; the lab's `STEP_FRONT` when unset): a step-up clip that walks up
+/// to its step (88_02's starts about 1.5 m from it) needs the step that far off.
+pub fn step_fronts() -> Option<(f32, f32)> {
+    static S: std::sync::OnceLock<Option<(f32, f32)>> = std::sync::OnceLock::new();
+    *S.get_or_init(|| range_knob("LAB_STEP_FRONT"))
+}
+
+/// `LOW,HIGH` from the environment as (low, span), when it is set and makes sense.
+fn range_knob(key: &str) -> Option<(f32, f32)> {
+    let s = std::env::var(key).ok()?;
+    let (a, b) = s.split_once(',')?;
+    let (a, b): (f32, f32) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
+    (a >= 0.0 && b >= a).then_some((a, b - a))
+}
+
+/// A handed-over climb (D-108): with `LAB_FROM` set, that share (`LAB_FROM_SHARE`) of climb
+/// episodes put the step this much farther off and have one of those walks bring the body up
+/// to it, handing over once the pelvis is as far from the step as a fresh episode starts,
+/// as a brain's walk would hand over to its step-up when it sees a step ahead.
+const WALK_IN_MIN: f32 = 1.5;
+const WALK_IN_MAX: f32 = 3.5;
+/// The longest a walk may take bringing the body up to the step before it hands over anyway.
+const WALK_IN_MOST: f32 = 8.0;
+
+/// A kerb's slab across the way: where its near edge is along +Z, how high, how deep (m).
+#[derive(Clone, Copy, Debug)]
+pub struct Kerb {
+    pub near: f32,
+    pub height: f32,
+    pub depth: f32,
 }
 
 /// Hand-overs: policies (`LAB_FROM`, comma-separated paths under the repo, on the same
@@ -600,15 +701,25 @@ impl Env {
         let step_height = match (task, fixed_step) {
             (Task::Stand | Task::Walk | Task::Steer | Task::GetUp | Task::Crawl, _) => 0.0,
             (Task::Climb, Some(height)) => height,
-            (Task::Climb, None) => STEP_MIN + xorshift(&mut rng) * (STEP_HEIGHT - STEP_MIN),
+            (Task::Climb, None) => match step_heights() {
+                Some((low, span)) => low + xorshift(&mut rng) * span,
+                None => STEP_MIN + xorshift(&mut rng) * (STEP_HEIGHT - STEP_MIN),
+            },
         };
         // a sidewalk across the way, in a share of walking episodes (no draw without it, so
         // runs from before are drawn the same)
         let kerbs = kerb_share();
+        let mut kerb = None;
         if task == Task::Walk && kerbs > 0.0 && xorshift(&mut rng) < kerbs {
+            let (low, span) = kerb_heights();
             let near = 0.6 + xorshift(&mut rng) * 1.9;
-            let height = 0.05 + xorshift(&mut rng) * 0.13;
+            let height = low + xorshift(&mut rng) * span;
             let depth = 1.5 + xorshift(&mut rng) * 2.5;
+            kerb = Some(Kerb {
+                near,
+                height,
+                depth,
+            });
             ground.push(
                 block(
                     &mut world,
@@ -619,16 +730,58 @@ impl Env {
                 .expect("a kerb"),
             );
         }
+        // (no draws without the knobs, so runs from before are drawn the same)
+        let mut step_front = STEP_FRONT;
+        let mut walk_in = None;
         if task == Task::Climb {
+            if let Some((low, span)) = step_fronts() {
+                step_front = low + xorshift(&mut rng) * span;
+            }
+            if !handover_policies().is_empty() && xorshift(&mut rng) < handover_share() {
+                walk_in = Some(step_front);
+                step_front += WALK_IN_MIN + xorshift(&mut rng) * (WALK_IN_MAX - WALK_IN_MIN);
+            }
+            // (the lab's step is 2 m across and 1 m deep; D-108's, with `LAB_STEP_FRONT` set,
+            // is 6 m across and 10 m deep, a step that stays up as D-89's did, so a walk that
+            // gets up it can walk on and a step-up can stand on it)
+            let (half_x, half_z) = if step_fronts().is_some() {
+                (3.0, 5.0)
+            } else {
+                (1.0, 0.5)
+            };
             ground.push(
                 block(
                     &mut world,
-                    Vec3::new(1.0, step_height / 2.0, 0.5),
+                    Vec3::new(half_x, step_height / 2.0, half_z),
                     0.0,
-                    STEP_FRONT + 0.5,
+                    step_front + half_z,
                 )
                 .expect("a step"),
             );
+        }
+        // a get-up from across an edge (no draws without the knob, so runs from before are drawn
+        // the same): the step, and where the body stands to fall across it
+        let mut edge: Option<(f32, f32)> = None;
+        let edge_on = edge_share();
+        if task == Task::GetUp && edge_on > 0.0 && xorshift(&mut rng) < edge_on {
+            let (low, span) = edge_heights();
+            let height = low + xorshift(&mut rng) * span;
+            let (face, stand_y) = if edge_back() {
+                // (on it, its edge behind: the step runs from there forward)
+                (-(0.15 + xorshift(&mut rng) * 0.3), height)
+            } else {
+                (0.35 + xorshift(&mut rng) * 0.4, 0.0)
+            };
+            ground.push(
+                block(
+                    &mut world,
+                    Vec3::new(3.0, height / 2.0, 5.0),
+                    0.0,
+                    face + 5.0,
+                )
+                .expect("an edge's step"),
+            );
+            edge = Some((height, stand_y));
         }
         let settings = h::settings_for(&spec, 1.0, true);
         // A get-up whose clip starts on the floor starts the body as the capture does:
@@ -641,7 +794,8 @@ impl Env {
         // In training, a share of them start anywhere in the capture instead (`rsi_share`).
         let mut start_phase = 0.0;
         let topple = topple_share();
-        let toppled = task == Task::GetUp && topple > 0.0 && xorshift(&mut rng) < topple;
+        let toppled = task == Task::GetUp
+            && (edge.is_some() || (topple > 0.0 && xorshift(&mut rng) < topple));
         let laid = match (task, clip) {
             (Task::GetUp, Some(c)) if !toppled => c.lie().map(|lie| {
                 let yaw = Quat::from_rotation_y(xorshift(&mut rng) * std::f32::consts::TAU);
@@ -668,7 +822,15 @@ impl Env {
                 h::spawn_posed(&mut world, spec.clone(), &settings, pose).expect("a body")
             }
             None => {
-                h::spawn_with(&mut world, spec.clone(), &settings, Vec3::ZERO, 0.0).expect("a body")
+                // (before an edge's face, facing it within 20°, or on it with its back to it)
+                let (feet, yaw) = match edge {
+                    Some((_, y)) => (
+                        Vec3::new(0.0, y, 0.0),
+                        (xorshift(&mut rng) - 0.5) * 40f32.to_radians(),
+                    ),
+                    None => (Vec3::ZERO, 0.0),
+                };
+                h::spawn_with(&mut world, spec.clone(), &settings, feet, yaw).expect("a body")
             }
         };
         let mut env = Self {
@@ -684,8 +846,10 @@ impl Env {
             seed,
             rng,
             climbed: false,
+            kerb,
             last_action: vec![0.0; ACT_LEN],
             step_height,
+            step_front,
             fixed_step,
             episodes: 0,
             clip: None,
@@ -701,6 +865,7 @@ impl Env {
             episode_ticks: EPISODE_TICKS,
             start_phase,
             start_z: 0.0,
+            edge,
         };
         if task == Task::Steer {
             // The first command faces the body's own way, give or take, so the policy
@@ -744,6 +909,9 @@ impl Env {
         if matches!(task, Task::Stand | Task::Walk) && !env.rise_first() {
             env.hand_over();
         }
+        if let Some(near) = walk_in {
+            env.walk_in(near);
+        }
         if matches!(task, Task::GetUp | Task::Crawl) {
             // Toppled: the motors off and a shove any way, then left to come to rest. The
             // policy's first drive turns the motors back on, from wherever it lies.
@@ -760,6 +928,11 @@ impl Env {
                 Vec3::Z
             } else if r < crawl_prone() + crawl_supine() {
                 -Vec3::Z
+            } else if env.edge.is_some() {
+                // across the edge: toward its face, or back off it, within 20°
+                let b = (a / std::f32::consts::TAU - 0.5) * 40f32.to_radians();
+                let toward = Vec3::new(b.sin(), 0.0, b.cos());
+                if edge_back() { -toward } else { toward }
             } else {
                 Vec3::new(a.cos(), 0.0, a.sin())
             };
@@ -790,6 +963,34 @@ impl Env {
         let mut held = vec![0.0; policy.act_len];
         for tick in 0..(secs / DT).round() as u32 {
             let state = State::read(&self.world, &self.body);
+            if tick % repeat == 0 {
+                let obs = learn::observe(&self.world, &self.body, &state, &self.ground, Vec3::Z);
+                held = pilot.decide(&obs).to_vec();
+            }
+            let _ = learn::act(policy.mode, &mut self.world, &self.body, &state, &held);
+            let _ = self.world.step(DT).expect("a step");
+        }
+    }
+
+    /// A handed-over climb: one of `handover_policies` walks the body toward the step until
+    /// its pelvis is `near` from the step's face (or `WALK_IN_MOST` seconds pass, or it falls),
+    /// and the policy in training takes over from its stride.
+    fn walk_in(&mut self, near: f32) {
+        let from = handover_policies();
+        let k = ((self.next_f32() * from.len() as f32) as usize).min(from.len() - 1);
+        let policy = &from[k];
+        let mut pilot = learn::Pilot::for_task(policy, 1.0, Task::Walk);
+        let repeat = policy.repeat.max(1);
+        let mut held = vec![0.0; policy.act_len];
+        for tick in 0..(WALK_IN_MOST / DT).round() as u32 {
+            let state = State::read(&self.world, &self.body);
+            let (tall, up) = self.posture(&state);
+            if state.pos[h::PELVIS].z >= self.step_front - near
+                || tall < FALLEN_HEIGHT
+                || up < FALLEN_UP
+            {
+                break;
+            }
             if tick % repeat == 0 {
                 let obs = learn::observe(&self.world, &self.body, &state, &self.ground, Vec3::Z);
                 held = pilot.decide(&obs).to_vec();
@@ -950,6 +1151,11 @@ impl Env {
     /// This episode's step height, metres (0 when standing).
     pub fn step_height(&self) -> f32 {
         self.step_height
+    }
+
+    /// How far ahead of the start this episode's step's near face is, metres.
+    pub fn step_front(&self) -> f32 {
+        self.step_front
     }
 
     fn wish(&self) -> Vec3 {
@@ -1218,20 +1424,23 @@ impl Env {
             return standing + 0.5 - 0.5 * state.vel[h::PELVIS].length().min(1.0);
         }
         let step = self.step_height;
-        let on_step = |foot: usize| state.pos[foot].z > STEP_FRONT && state.pos[foot].y > step;
+        let front = self.step_front;
+        let on_step = |foot: usize| state.pos[foot].z > front && state.pos[foot].y > step;
         if on_step(h::FOOT_L) && on_step(h::FOOT_R) && up > 0.8 {
             self.climbed = true;
             return standing + CLIMBED;
         }
         // Before: being up is worth little, so standing still is not the answer. Forward
         // speed toward the step (up to 0.5 m/s) and the pelvis's rise toward the step's
-        // height pay; leaning costs.
+        // height pay; leaning costs. Tracking a clip (D-108's step up), they share the tick
+        // with nearness to it, as the walk's do; without one, as before.
         let pelvis = state.pos[h::PELVIS];
-        ALIVE
-            + 3.0 * state.vel[h::PELVIS].z.clamp(-0.5, 0.5)
-            + 2.0 * ((pelvis.y - self.spec.pelvis_height) / step.max(0.01)).clamp(0.0, 1.0)
-            - 0.5 * (1.0 - up.max(0.0))
-            - effort
+        with_pose(
+            ALIVE
+                + 3.0 * state.vel[h::PELVIS].z.clamp(-0.5, 0.5)
+                + 2.0 * ((pelvis.y - self.spec.pelvis_height) / step.max(0.01)).clamp(0.0, 1.0)
+                - 0.5 * (1.0 - up.max(0.0)),
+        ) - effort
     }
 
     /// The trainer's targets in, `repeat` ticks, the next observation out. The reward is the
@@ -1278,6 +1487,16 @@ impl Env {
             let state = State::read(&self.world, &self.body);
             reward += self.reward(&state, action);
             let (tall, up) = self.posture(&state);
+            if let Some(k) = self
+                .kerb
+                .filter(|_| !self.climbed && self.task == Task::Walk)
+            {
+                let on = |foot: usize| {
+                    let p = state.pos[foot];
+                    p.z > k.near && p.z < k.near + k.depth && p.y > k.height
+                };
+                self.climbed = on(h::FOOT_L) && on(h::FOOT_R) && up > 0.8;
+            }
             // Getting up starts fallen: only a fall after reaching the feet is one.
             let fallen = (tall < FALLEN_HEIGHT || up < FALLEN_UP)
                 && self.task != Task::Crawl
@@ -1315,9 +1534,15 @@ impl Env {
         }
     }
 
-    /// Whether the climb task has been done this episode.
+    /// Whether the climb task has been done this episode; in a walk with a kerb's slab,
+    /// whether both feet have been up on it, upright.
     pub fn climbed(&self) -> bool {
         self.climbed
+    }
+
+    /// This walking episode's kerb's slab, if it has one.
+    pub fn kerb(&self) -> Option<Kerb> {
+        self.kerb
     }
 
     /// The static bodies: the floor first, then the step if there is one.
@@ -1407,6 +1632,7 @@ mod tests {
             root: None,
             turn: None,
             travel: None,
+            warm: true,
         }));
         let mut env = Env::new(11, Task::GetUp, 2);
         env.set_mode(Mode::Track);

@@ -9,6 +9,12 @@
 //! fall (the crawler turns over by itself); asked to stand again, it lets go and gets up.
 //! A body with only a crawl (no legs) crawls from the start.
 //!
+//! A model may have a step-up (D-108): walking, it is handed a step the game has seen ahead
+//! (`step_up`), and the step-up's policy takes the body from the walk's stride, its clip played
+//! once from the start, the step's way up as its wish; once both feet are up on the step and
+//! the body is upright, or the clip has ended, the walk takes the body back, fresh, as it was
+//! trained to take over from a standing body. Falling during it is a fall like any other.
+//!
 //! The skills a model has are named in `policies/<model>/brain.toml`.
 
 use std::path::{Path, PathBuf};
@@ -41,6 +47,9 @@ const REST_SPEED: f32 = 0.3;
 const REST_FOR: f32 = 0.4;
 const REST_MOST: f32 = 2.5;
 const LIE_FOR: f32 = 1.5;
+/// Up on a step (D-108): the chest at least this upright with both feet up, as the climb task
+/// counts it (`lab::env`).
+const CLIMBED_UP: f32 = 0.8;
 /// Up: standing (`standing`) for this long, seconds.
 const UP_FOR: f32 = 0.5;
 /// A get-up that has not stood in this long, seconds, lets go and starts again.
@@ -124,6 +133,10 @@ pub struct BrainFile {
     /// zombie one of `walk` and these.
     #[serde(default)]
     pub walks: Vec<String>,
+    /// Up onto a step too high to walk (a climb policy, `Task::Climb`, D-108): the game hands
+    /// the body to it from the walk (`Brain::step_up`).
+    #[serde(default)]
+    pub step: Option<String>,
 }
 
 /// A brain's skills: on its feet (idle, walk, run, get-up, get-up from the front), the
@@ -211,18 +224,25 @@ pub fn load(root: &Path, model: &str) -> Result<(BrainFile, Skills<PathBuf>), St
             "{path}: names walks but not idle, walk, run and getup"
         ));
     }
+    if file.step.is_some() && paths.feet.is_none() {
+        return Err(format!(
+            "{path}: names a step but not idle, walk, run and getup"
+        ));
+    }
     let walks: Vec<PathBuf> = file
         .walks
         .iter()
         .map(|w| root.join(policy_path(model, w)))
         .collect();
+    let step: Option<PathBuf> = file.step.as_ref().map(|s| root.join(policy_path(model, s)));
     let all = paths
         .feet
         .iter()
         .flatten()
         .chain(&paths.side)
         .chain(&paths.crawl)
-        .chain(&walks);
+        .chain(&walks)
+        .chain(&step);
     for p in all {
         if !p.exists() {
             return Err(format!("{path}: no policy {}", p.display()));
@@ -279,6 +299,21 @@ impl<'a> Side<'a> {
     }
 }
 
+/// A step ahead, as the game saw it, to step up onto (D-108).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Step {
+    /// The way up it, level and of unit length: the step-up's wish while it climbs (its
+    /// training's +Z, walking straight at the face).
+    pub dir: Vec3,
+    /// A point on its face, and the height in the world of its top.
+    pub face: Vec3,
+    pub top: f32,
+    /// The static bodies its top and the floor before it are, which the step-up's feet feel
+    /// as ground as they did in training (the floor and the step were its ground there).
+    pub body: Option<BodyId>,
+    pub floor: Option<BodyId>,
+}
+
 pub struct Brain<'a> {
     /// On its feet (idle, walk, run, get-up, get-up from the front) and the crawl, each
     /// when it has them.
@@ -311,6 +346,17 @@ pub struct Brain<'a> {
     /// rate, so a faster clip is a faster stride its legs must carry, and the walk at 1.25 or
     /// the run at 1.5 is measured before it is used (`play`'s `mix_measured`).
     rates: [f32; 2],
+    /// The step-up, when the model has one (D-108), and the step it is at the controls for.
+    step: Option<&'a Policy>,
+    stepping: Option<Step>,
+    /// Up on the step (both feet, upright) this step-up, and seconds standing since.
+    on_step: bool,
+    steady: f32,
+    /// Step-ups begun, those that ended with both feet up on the step and upright, and those
+    /// that ended in a fall.
+    pub steps: u32,
+    pub stepped: u32,
+    pub step_falls: u32,
 }
 
 impl<'a> Brain<'a> {
@@ -346,7 +392,58 @@ impl<'a> Brain<'a> {
             lay: None,
             mirror: false,
             rates: [1.0, 1.0],
+            step: None,
+            stepping: None,
+            on_step: false,
+            steady: 0.0,
+            steps: 0,
+            stepped: 0,
+            step_falls: 0,
         }
+    }
+
+    /// The brain with a step-up (D-108; none: it has none): a climb policy `step_up` hands the
+    /// body to from the walk.
+    pub fn with_step(mut self, step: Option<&'a Policy>) -> Self {
+        self.step = step;
+        self
+    }
+
+    /// Whether the step-up is at the controls.
+    pub fn stepping(&self) -> bool {
+        self.stepping.is_some()
+    }
+
+    /// Whether a step handed to it now would be taken: it has a step-up and its walk is at the
+    /// controls (the walk's stride is what the step-up was trained to take over from; not the
+    /// idle's, the run's or a get-up's).
+    pub fn can_step(&self) -> bool {
+        self.step.is_some()
+            && self.now == Now::Skill
+            && self.driving == Mode::Walk
+            && self.want == Mode::Walk
+            && self.stepping.is_none()
+    }
+
+    /// Hands the body from its walk to the step-up for `step` (D-108): the step-up's clip from
+    /// its start, the step's way up its wish. False, and nothing changes, when it cannot
+    /// (`can_step`). It hands back in `tick`.
+    pub fn step_up(&mut self, step: Step) -> bool {
+        if !self.can_step() {
+            return false;
+        }
+        let policy = self.step.expect("a step-up");
+        self.pilot = Pilot::for_task(policy, 1.0, Task::Climb);
+        self.held = vec![0.0; policy.act_len];
+        self.ticks = 0;
+        self.since = 0.0;
+        self.held_for = 0.0;
+        self.down_for = 0.0;
+        self.stepping = Some(step);
+        self.on_step = false;
+        self.steady = 0.0;
+        self.steps += 1;
+        true
     }
 
     /// The brain with its walk's clip at `walk` times its rate and its run's at `run` (D-87).
@@ -430,6 +527,7 @@ impl<'a> Brain<'a> {
 
     fn switch_lying(&mut self, now: Now, lie: Lie) {
         self.now = now;
+        self.stepping = None;
         self.since = 0.0;
         self.held_for = 0.0;
         self.down_for = 0.0;
@@ -456,16 +554,23 @@ impl<'a> Brain<'a> {
         }
         let changed = mode != self.want;
         self.want = mode;
-        if changed && self.now == Now::Skill && self.driving.on_feet() && mode.on_feet() {
+        // (a step-up under way is finished first: it hands to the mode asked for, `tick`)
+        if changed
+            && self.now == Now::Skill
+            && self.stepping.is_none()
+            && self.driving.on_feet()
+            && mode.on_feet()
+        {
             self.switch(Now::Skill);
         }
         true
     }
 
     /// The mode as a number for `that`: idle 0, walk 1, run 2, down 3, getting up 4,
-    /// crawling 5.
+    /// crawling 5, stepping up 6.
     pub fn code(&self) -> f32 {
         match self.now {
+            Now::Skill if self.stepping.is_some() => 6.0,
             Now::Skill if self.driving == Mode::Crawl => 5.0,
             Now::Skill => self.driving as u8 as f32,
             Now::Down => 3.0,
@@ -514,9 +619,48 @@ impl<'a> Brain<'a> {
                 }
                 if self.held_for >= TIP_FOR || self.down_for >= DOWN_FOR {
                     self.falls += 1;
+                    if self.stepping.is_some() {
+                        self.step_falls += 1;
+                    }
                     said = Some(format!("falls out of {}: lets go", self.want.word()));
                     self.let_go(world, body);
                     return Ok(said);
+                }
+                // up on the step and standing there a moment, or the step-up's clip played
+                // out: the mode asked for takes the body back (D-108). Up on it, the step-up
+                // is wished to stand still, as its training paid it to once up.
+                if let Some(s) = self.stepping {
+                    let up = |f: usize| {
+                        (state.pos[f] - s.face).dot(s.dir) > 0.0 && state.pos[f].y > s.top
+                    };
+                    if !self.on_step
+                        && up(h::FOOT_L)
+                        && up(h::FOOT_R)
+                        && state.upright() > CLIMBED_UP
+                    {
+                        self.on_step = true;
+                        self.stepped += 1;
+                    }
+                    if self.on_step && standing(state, head_up) {
+                        self.steady += DT;
+                    } else {
+                        self.steady = 0.0;
+                    }
+                    let ended = self.pilot.tracker.as_ref().is_none_or(|t| t.phase >= 1.0);
+                    if self.steady >= UP_FOR || ended {
+                        let took = self.since;
+                        let on = self.on_step;
+                        self.switch(Now::Skill);
+                        said = Some(format!(
+                            "{} after {took:.1} s: {}",
+                            if on {
+                                "up on the step"
+                            } else {
+                                "step-up played out"
+                            },
+                            self.want.word()
+                        ));
+                    }
                 }
             }
             Now::Down => {
@@ -559,9 +703,25 @@ impl<'a> Brain<'a> {
                 }
             }
         }
-        let wish = match self.now {
-            Now::GettingUp => Vec3::ZERO,
+        let wish = match (self.now, self.stepping) {
+            (Now::GettingUp, _) => Vec3::ZERO,
+            (_, Some(_)) if self.on_step => Vec3::ZERO,
+            (_, Some(s)) => s.dir,
             _ => self.wish,
+        };
+        // (the step's top is ground to the step-up's feet, as in its training)
+        let with_step: Vec<BodyId>;
+        let ground = match self.stepping {
+            Some(s) => {
+                with_step = ground
+                    .iter()
+                    .copied()
+                    .chain(s.body)
+                    .chain(s.floor)
+                    .collect();
+                &with_step[..]
+            }
+            None => ground,
         };
         let repeat = self.pilot.policy.repeat.max(1) as usize;
         if self.ticks.is_multiple_of(repeat) {
@@ -589,7 +749,7 @@ impl<'a> Brain<'a> {
     /// turns some joints further before driving again (the play server's bite, D-88). None
     /// unless a skill on its feet is at the controls.
     pub fn asked(&self, state: &State) -> Option<Vec<glam::Quat>> {
-        (self.now == Now::Skill && self.driving.on_feet())
+        (self.now == Now::Skill && self.driving.on_feet() && self.stepping.is_none())
             .then(|| learn::desired_for(self.pilot.policy.mode, state, &self.held))
     }
 
