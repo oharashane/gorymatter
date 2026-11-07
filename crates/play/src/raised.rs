@@ -1,0 +1,27 @@
+//! The raised places to step up onto (D-116, `city::RaisedMark`): stoops, porches, planters,
+//! raised beds, bus stops and the loading dock's steps. Their parts are the town's last; here they
+//! are made solid, static as the city's boxes, at the first step after the alleys' walls, so every
+//! body made before them is made as it was (as the alleys' were, D-100), and before the garage
+//! looks for room (D-110), so it stands clear of them.
+
+use super::*;
+
+impl Game {
+    /// The raised places' solid parts (the city's last), static.
+    pub(crate) fn make_raised(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        let n = self.city.raised_parts;
+        let len = self.city.parts.len();
+        for p in &self.city.parts[len - n..] {
+            if let Some((shape, c, q)) = breakables::static_shape(p)? {
+                self.world.create_body(
+                    &shape,
+                    &BodySettings::new_static()
+                        .position(v3(c))
+                        .rotation(q.into())
+                        .friction(0.8),
+                )?;
+            }
+        }
+        Ok(())
+    }
+}

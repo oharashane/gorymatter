@@ -3513,6 +3513,13 @@ fixes, and switch to oxijolt's caller job system if it holds and is no slower.
   stepping thread alone, for a comparison. The server's 10 s watchdog stays.
 - **Not yet**: the fix upstream (Jolt's barrier), after which the hold can go; a re-check of the
   hold's premise whenever Jolt or joltc is updated.
+- **Upstream, 2026-11-06.** Jolt's author reproduced the race from our report (issue #2198:
+  "I can reproduce the issue and the fix indeed appears to be working") and fixed it in PR #2206,
+  merged the same day: the barrier now counts a job before `SetBarrier` and uncounts it if the
+  job was already done, as (b) did, with acquire and release ordering on the job's barrier. It is
+  on Jolt's master, not in a release, and our oxijolt-sys is the prebuilt 5.6.0 archive. So the
+  hold stays until a Jolt release with the fix reaches oxijolt-sys; then the pauses-and-check
+  harness is run again on Jolt's own pool, and the hold goes if it holds.
 
 ## D-69 — The dually's plow clears its street: wings swept back 50° and slick; a turbo diesel that pulls slowly off the line (2026-11-03)
 
@@ -7077,6 +7084,85 @@ cannot know cheaply (`crates/play/src/spatter.rs`, `instagib.rs`).
   crumples; a car's splats never dry (as asked); the windscreen's splats are opaque blobs on the
   glass; a player's prints are laid by their steps across the ground, not by their drawn feet.
 
+## D-98 — Stepping up 0.25 to 0.5 m: an overnight round for both town walks, prepared, not run (2026-11-04)
+
+The owner, on D-89's climbing estimate: "lets save further "8 hour" training for overnight
+starting at midnight, so we have some time to work on other things until then". D-89 found that a
+sharp step of 0.25 m stopped 7 of 10 city zombies and 0.4 m all 10, and costed a step-up round at
+about four hours of two cores a walk, eight for the two. This entry is that round made ready and
+its start proved; **nothing was trained**. The long run starts at midnight from
+`train/runs/climb/launch.sh`.
+
+- **Both walks the town deals**, `walk-16_15-kerb` and `walk-104_02-r100-kerb`, each on a core of
+  its own for the whole night: half the city zombies walk each one, so training one would leave
+  half stopped at any step over 0.2 m; and one humanoid steps far faster than the trainer can use
+  it (40 lab episodes on a 0.25 m slab took 0.75 s of one core), so the trainer bounds a run and
+  one run a core uses two cores better than one run on both. Each walk gets the D-89 estimate's
+  share, half the night on two cores' worth.
+- **The step is part of the walk, as the kerb was** (D-22, D-55): each round resumes from the walk
+  that ships and the result would replace it in the brain, so nothing hands over to a climb and
+  nothing decides when to climb. The zombie uses it every time it walks: the policy sees a step
+  coming by the ground's height under its four probes 0.25 to 1.0 m ahead, in the town as in
+  training, and the step-up is whatever the legs learn to do there. The idle, the run and the
+  get-ups still hand over to the walk as before, which round 2 keeps trained. If it ships, the
+  smart zombies' map (D-89) can raise its 0.2 m step limit to what is measured.
+- **Round 1, the step**: in 80% of episodes a slab across the way, "0.05 to 0.5 m high", 1.5 to
+  4 m deep, its near edge 0.6 to 2.5 m ahead, to be stepped up onto and walked off; no hand-overs.
+  **Round 2, the kerb round again with the same slabs**: slabs in 60%, 40% of episodes raised from
+  the floor by the get-ups first, half the rest taking over from the idle's or the run's stride
+  (`run-city-zombie-kerb`), resumed from round 1's end. Round 1 has 47% of the time to the
+  deadline and round 2 the rest; 16 environments, the trainer on the CPU, nice 19, a snapshot
+  every 200 iterations.
+- **What changed to make it possible**:
+  - `LAB_KERB_HEIGHTS=LOW,HIGH` (`env::kerb_heights`): the heights a kerb's slab is drawn between,
+    D-22's 0.05 to 0.18 m when unset, kept as the same two numbers so a run without it is drawn as
+    before. A walk with a slab now counts whether both feet got up on it, upright (paid nothing),
+    and `lab policy FILE walk` says so: "a kerb's slab across the way in N of 20: both feet up on
+    it, upright, in M".
+  - `train/unfold.py`: what ships of 104_02 is snapshot 8,200 of a round that ran to 8,951, and
+    only the last iteration has a checkpoint; it puts a shipped file's actor, unfolded from its
+    normalisation, into its round's checkpoint, so a round resumes from the walk that ships. Both
+    start files written back out as GMPL match the shipped walks to 4e-6.
+  - `train/ppo.py` writes its checkpoint aside and moves it into place, so a round stopped by the
+    deadline mid-write leaves a whole one for the next.
+  - play's `climb_measured` takes `CLIMB_WALKS`, names or `.gmpl` paths under the repo, so a
+    snapshot is measured on D-89's steps. This branch has D-89 merged (it is where that test is).
+- **`train/runs/climb/launch.sh`**: the whole night, safe from a systemd timer (absolute paths,
+  its environment set inside, no terminal, one at a time, its children killed with it). Training
+  stops by 07:40, each round by its own clock with a timeout behind it; then by 07:55 the summary:
+  each walk as it ships, each round's end and round 2's last 24 snapshots in the lab (20 fresh
+  episodes on the flat and on slabs of 0.25, 0.4 and 0.5 m), the pick of each (on its feet on the
+  flat in 19 or more of 20, then most often up on the slabs), in `summary.txt` (its first line is
+  the summary) and `picks.txt`. `launch.sh summary` makes it again.
+- **`train/runs/climb/measure.sh`**, for the morning: each pick and, for the comparison in the
+  same run, the two walks that ship, on D-89's sharp steps (0.25, 0.4 and 0.5 m, ten places
+  across, 40 s: got over, took hold, falls, died stuck) and on D-87's open street (36 approaches
+  in six towns: falls a minute, down, m nearer a minute), so a walk that climbs but walks worse is
+  seen; D-87's rule is at most 1.52 falls a minute and down 32% of the time.
+- **Measured: the walks that ship, in the lab**, 20 fresh episodes each with a slab of one height
+  across the way:
+
+  | walk | flat: up the full 10 s | 0.15 m: up, onto it | 0.25 m | 0.4 m | 0.5 m |
+  |---|---|---|---|---|---|
+  | `walk-16_15-kerb` | 20 (10.74 m) | 12, 16 | 1, 4 | 0, 0 | 0, 0 |
+  | `walk-104_02-r100-kerb` | 20 (8.63 m) | 7, 4 | 0, 0 | 0, 0 | 0, 0 |
+
+- **Measured: the smoke test** (`launch.sh` with round 1 cut to 4 minutes and round 2 to 3, cores
+  8 and 9, nice 19, 8 min 49 s from start to summary): both rounds of both walks started from the
+  right checkpoints, wrote their checkpoints and snapshots, and round 2 resumed from round 1. Round
+  1 ran 201 and 207 iterations (16_15, 104_02), round 2 with the hand-overs 74 and 77. The mean
+  episode return of 16_15's round 1 went from 7.2 at its first iteration to 20.1 at its last, of
+  104_02's from −1.9 to 15.8; in round 2 (its episodes harder, starting from the floor and others'
+  strides) from −5.1 to 9.2 and from −8.6 to 11.6. After its four minutes, 16_15 got up onto a
+  0.25 m slab in 7 of 20 (4 as it ships), on the flat 20 of 20 still; 104_02 0 of 20. A second
+  start was killed by its PID after 68 s: it killed its 12 processes and wrote that it was stopped.
+  The summary ran under `systemd-run --user`. A one-place, ten-second `measure.sh` ran end to end.
+- **Tests**: lab's 37 passed, 1 ignored. Play's suite was not run: no game code changed (play's
+  change is to an ignored measuring test). The wiki's check, 0 problems.
+- **For the owner, in the morning**: `summary.txt`'s first line; then `measure.sh` for the town
+  (its full length not yet timed); whether a pick replaces its walk is his call, by its look too: a zombie that steps
+  up a knee-high step may lift its leg in a way the walk's capture never did.
+
 ## D-99 — The mouse's side buttons do nothing; a back lands in the game (2026-11-04)
 
 The owner: "we need to disable the mouse3 mouse4 clicks (i think browser forward and back) , they
@@ -8356,6 +8442,218 @@ its world settings' ranges; and the town's spiders setting goes from one to two.
 - **Not yet**: spiders hearing; risers that remember where you were when they turned to a sound.
 - **The owner's answer** (2026-11-05): "spiders should hunt alone, each end of town". The two alleys
   stay apart and a spider's reach stays 50 m; neither calls the other.
+
+## D-108 — A step-up skill from a capture of a person stepping up: four overnight runs, prepared, not run (2026-11-05)
+
+The owner, on the smart zombies (D-89): "some zombies that are dumb and trip over obvious stuff is
+funny, but to keep a challenge other zombies should see that and find new routes, perhaps climb,
+probe weaknesses, etc"; and of long training, "lets save further "8 hour" training for overnight
+starting at midnight" (D-98). D-98's night taught the two town walks on slabs up to 0.5 m: in its
+summary neither got both feet onto a 0.4 or 0.5 m slab in any of 20 episodes, as before it. A walk's
+clip never lifts a leg that high, so this round gives the policy a capture that does. This entry
+is the round made ready and its start proved; **nothing was trained**. It starts at midnight from
+`train/runs/climb2/launch.sh`.
+
+- **The clip**: CMU 88_02 from 23.3 to 25.5 s, `clips/stepup-88_02.gmcl`: from a stand, three
+  quick steps, the right foot up onto a platform whose top is 0.63 m where the feet stand on it,
+  a push, the left foot up beside it, standing on top. Of the index's step, ledge, stair, box,
+  climb and platform trials it is the only single step of that height; the others rise 0.15 to
+  0.16 m (83_03, the "large step to a short ledge", 83_25, 83_26), by stairs of about 0.21 m
+  (13_35, 14_21) or by a 0.2 m tier then a 0.4 m one (the stepstool trials, 143_17)
+  (`clips/README.md`). Its subject is an acrobat and comes at it quickly. Retargeted as every
+  CMU clip is (`train/retarget.py`), with its right foot's channels turned back half round (the
+  capture's markers had its sole turned up) and tracked at full amplitude from its first frame
+  (`warm 0`).
+- **A skill of its own, not the walk**: the lab's climb task in track mode, on the city zombie's
+  body, from scratch: a step across the way, paid for getting both feet up on it upright (a
+  bonus), then for standing there, and, tracking the clip, for staying near it. **The hand-over in
+  the game, when it is built** (the brain's, game code, not in this change): a walking zombie
+  that sees a step 0.25 m or more high ahead, about as far off as the training's start (1.2 to
+  2.0 m), switches from its walk to the step-up, which plays the clip once; once both feet are up
+  and it is upright, or the clip has ended, it hands back to its walk, whose rounds taught it to
+  take over from a standing body. A step under 0.25 m stays the walk's, as the kerb is. The smart
+  zombies' map can then raise its 0.2 m step limit to what is measured.
+- **Four runs, a core each** (8 to 11, nice 19, 16 environments, a snapshot every 200 iterations):
+  the clip from its first frame at correction share 0.5 and 1.0, and the same clip scaled in over
+  its first second as every other clip is (`stepup-88_02-warm.gmcl`), at 0.5 and 1.0. **Round 1**
+  (47% of the time to the deadline): fresh episodes, standing, the step 0.3 to 0.6 m high, its face
+  1.2 to 2.0 m ahead. **Round 2** (the rest), resumed from round 1: the step 0.25 to 0.6 m, half the
+  episodes handed over from one of the two town walks, which walks the body up from 1.5 to 3.5 m
+  farther off and hands over at that distance. Training stops by 07:40; the summary by 07:55:
+  each run's round ends and round 2's last 6 snapshots on steps of 0.25, 0.4 and 0.5 m, 1.6 m ahead,
+  fresh and handed over from each walk, and the two walks as they ship on the same steps; how many
+  of 20 got both feet up and were still up at 10 s; the pick of each run in `picks.txt`.
+  `train/runs/climb2/measure.sh` measures the picks wider in the morning (0.25 to 0.6 m by 0.05,
+  three distances); the town's measure (D-89's `climb_measured`) needs the brain's hand-over first.
+- **What changed to make it possible**:
+  - the climb task: `LAB_STEP_HEIGHTS` and `LAB_STEP_FRONT` draw its step's height and distance
+    (unset, it is drawn as before); with them the step is 6 m across and 10 m deep; tracking a
+    clip, its reward shares each tick with nearness to the clip as the walk's does; with
+    `LAB_FROM`, that share of episodes walk up to the step first (`Env::walk_in`); `lab policy
+    FILE climb` counts the episodes that climbed and were still up at 10 s.
+  - a clip's header may say `warm 0` (`DataClip::warm`, `retarget.py --nowarm`): tracked at full
+    amplitude from its first frame. `retarget.py --add BONE=D,D` adds degrees to a bone's
+    channels.
+  - this branch has master merged (D-94 to D-105), so whatever trains can ship with today's
+    zombies, and D-98's setup under it.
+- **Measured: before training.** The clip alone, no policy, on the step: down in 0.7 s on
+  average (20 episodes), 1.2 s scaled in; the 16_15 walk's clip alone, 1.2 s. The town walks as they
+  ship, the step 1.6 m ahead, 20 episodes each: `walk-16_15-kerb` got both feet up a 0.25 m step in
+  7 and was still up at 10 s in 2, on 0.4 and 0.5 m in none; `walk-104_02-r100-kerb` in none at any.
+- **Measured: the smoke test** (`launch.sh` with round 1 cut to 4 minutes and round 2 to 3, cores
+  6, 7, 10 and 11 by day, nice 19, 8 min 34 s from start to summary): the four runs started, wrote
+  their checkpoints and snapshots, and round 2 resumed from round 1. Round 1 ran 203 to 215
+  iterations, round 2 with the hand-overs 99 to 112. The mean episode return went from −11.7, −14.2,
+  −14.5 and −17.2 at the first iteration to 13.6, 3.8, 10.3 and 3.5 at round 1's last (warm 0 at 0.5
+  and 1.0, scaled in at 0.5 and 1.0), the episodes from 22 to 32 decisions long to 34 to 43. No
+  snapshot got both feet up and stayed up yet; the summary was written. D-98's start, killed by
+  its PID, took its children with it, and this script stops the same way.
+- **Tests**: lab's 38 passed, 1 ignored (new: `a_warm_0_clip_starts_at_full_amplitude`); play's
+  342 passed, 109 ignored, none failed; the wiki's check, 0 problems.
+- **For the owner, in the morning**: `summary.txt`'s first line, then `measure.sh`. If a run gets
+  up, the next step is the brain's hand-over and the town's measure, and then his eye: the clip is
+  an acrobat's brisk step, and the policy tracks its arms too.
+
+**Addition (2026-11-06): the hand-over in the game, and the town's measure.** The night's four runs
+ran. The owner, on who steps up: "dumb zombies should still be able to climb and step, but smart
+zombies will use that skill more intelligently / tripping is funny, and that will continue to
+happen anyway".
+
+- **What ships**: `stepup-warm-s05-ho`'s last snapshot (the clip scaled in over its first second,
+  correction share 0.5) as `policies/city-zombie/stepup-88_02.gmpl`, named by the city zombie's
+  brain file as its new `step` (and by the strong zombie's, whose walk is the city zombie's 104_02).
+  Its clip, `clips/stepup-88_02-warm.gmcl`, was already in the repo. The morning's lab measure
+  (`train/runs/climb2/measure-20261106-0933.txt`, 20 episodes at each of three distances, 60 a
+  cell): fresh, up on the step 56 to 60 at every height from 0.25 to 0.6 m, still up at 10 s 47 to
+  54; handed over from `walk-16_15-kerb` at 0.4 m 47 up and 41 still up, at 0.6 m 34 and 20; from
+  `walk-104_02-r100-kerb` at 0.4 m 58 and 53, at 0.6 m 42 and 33; the two walks as they ship, fresh,
+  none at 0.4 m and above.
+- **The hand-over, as designed** (`play::stepup`, `Brain::step_up`): a zombie walking looks along
+  its wish every 4 ticks, rays down the static layer from 1.9 m over the ground under it, every
+  0.1 m from 0.8 m out; the first rise over 0.1 m is a face (found to about a centimetre by
+  halving), and it is a step when the ground just before it is level, its top is level for 0.65 m
+  past it and stands 0.25 to 0.62 m up (a wall or a roof reads as high as the rays start), and the
+  face is there 0.3 m to either side. Seen 1.1 to 1.7 m ahead, with its heading within 60° of its
+  wish, its walk hands the body to the step-up: the clip from its start, the way it was walking its
+  wish, the step and the floor felt as ground as they were in training. A walk sways: in a trace
+  the 104_02 walker's heading was 59° off its wish at times, and held to 32° it did not hand over
+  in that run.
+  **It hands back** once both feet are up and it is upright and has stood a moment (0.5 s, the
+  get-up's own test, wished still as its training paid it once up), or the clip has ended. Handed
+  back the moment both feet were up, on D-89's steps of 0.3, 0.4 and 0.5 m (ten places, two walks,
+  60 approaches): took hold 29 times and fell 90; standing first, 33 and 87, so standing first ships.
+  A step-up under way is never cut short by a change of gait. Only the walk hands over (not the
+  idle, the run or a get-up), and only a whole body (not one that has lost a part). A step under
+  0.25 m stays the walk's. Nothing moves the body but the policies (D-03).
+- **Who**: every zombie, by the owner's word above; a world setting under Horde, `climbers` (2
+  every zombie, the default; 1 only the smart ones; 0 none). A dumb one climbs what it walks into,
+  at whatever angle it comes at it, and trips when the physics says so.
+- **The smart ones use it more intelligently** (`smart::CLIMB`, `Nav::climb`): while they step up,
+  their map takes a sharp step up from 0.25 to 0.5 m (level a cell before it and a cell past it,
+  not a slope), crossed square along the grid and costing 160 more (a way round up to 8 m longer
+  is taken instead); a step between 0.2 and 0.25 m stays shut to them, as nobody steps it up. A
+  sharp step down as deep is taken only at 300 more (as much as a remembered fall), so one that
+  climbed onto a place with no other way down is not held there. And from 3.5 m off it turns its
+  wish to the step's way up, square to the face, at its pace (3 rad/s), so it comes at it as the
+  training did. 0.5 m is where the measure below stops supporting it: at 0.6 m the two walks took
+  hold 3 and 2 times in ten, against 5 and 5 at 0.5 m.
+- **The town has nothing to step up onto.** Play's `stepup_places` reads the smart zombies' map of
+  the town for sharp rises (level a cell either side) of 0.25 to 0.65 m with edges of 1.5 m or more:
+  in the towns of seeds 1987, 7 and 2026, six or seven short edges each (three or four cells), none
+  a place to stand: in 1987's, a burnt-out car's flank and six edges beside rises of 0.7 to 1.25 m
+  that are none of the town's boxes or wrecks (by elimination the street ramps' sides); the other
+  towns' are of the same rises and lengths. The sidewalks are
+  0.15 m, the loading dock 1.2 m. So the step-up has nothing to climb in the town as it is: whether
+  the town gets places 0.25 to 0.5 m high (stoops, loading platforms, planters, a stage) is the
+  owner's design. For a scene, `PLAY_STEP=x,z,half_x,half_z,height` makes a concrete slab.
+- **Measured: D-89's sharp steps with the hand-over in** (play's `climb_measured` on the far floor,
+  the zombie dumb, 6 m before a step 8 m across that stays up, walking to you 5.5 m up on it, 40 s,
+  ten places across; `train/runs/climb2/town.sh`; "nobody" is the setting at 0, the game as master
+  has it, in the same run; got over, of 10 / took hold / falls / lay 15 s or more at a time):
+
+  | step | `walk-16_15-kerb`, every zombie | nobody | `walk-104_02-r100-kerb`, every zombie | nobody |
+  |---|---|---|---|---|
+  | 0.25 m | 9 / 5 / 15 / 3 | 4 / 4 / 16 / 6 | 7 / 5 / 14 / 4 | 1 / 0 / 18 / 10 |
+  | 0.3 m | 8 / 6 / 14 / 4 | 6 / 1 / 25 / 6 | 7 / 4 / 17 / 5 | 1 / 1 / 17 / 9 |
+  | 0.4 m | 9 / 7 / 13 / 2 | 1 / 1 / 18 / 9 | 7 / 6 / 12 / 4 | 2 / 0 / 18 / 9 |
+  | 0.5 m | 7 / 5 / 18 / 3 | 0 / 0 / 23 / 10 | 7 / 5 / 13 / 5 | 0 / 0 / 19 / 10 |
+  | 0.6 m | 7 / 3 / 19 / 6 | 0 / 0 / 27 / 6 | 5 / 2 / 26 / 5 | 1 / 1 / 24 / 8 |
+
+  Over the five heights, 16_15 got over 40 times against 11, took hold 26 against 6, fell 79 times
+  against 109 and lay 15 s or more in 18 runs against 37; 104_02 got over 33 against 5, took hold 22
+  against 2, fell 82 against 96, lay so in 23 against 46.
+
+  The step-ups, every zombie stepping up: 16_15 began 11, 13, 13, 12 and 14 step-ups at the five
+  heights, ended up on the step in 6, 9, 8, 7 and 5 and fell in 4, 4, 4, 5 and 9; 104_02 began 11,
+  13, 10, 12 and 11, ended up in 7, 7, 7, 7 and 6 and fell in 4, 6, 3, 4 and 6.
+  **Smart, every zombie stepping up** (`CLIMB_SMART=1`): 16_15 got over 10, 8, 8, 7 and 2 of 10,
+  took hold 8, 7, 6, 5 and 2, fell 13, 10, 16, 17 and 20 times; 104_02 got over 7, 7, 6, 8 and 2,
+  took hold 7, 4, 5, 5 and 0, fell 17, 14, 17, 20 and 27. At 0.6 m, over its map's 0.5 m, a smart
+  one went round an end in 5 and 6 of 10. Coming at the step straight as these do, a smart one
+  climbs about as a dumb one does (took hold 26 and 21 times at 0.25 to 0.5 m, the dumb ones 23 and
+  20): its sense is in the route and the square approach, not the step.
+  **The strong zombie** (its own body, the city zombie's step-up and 104_02 walk): every zombie
+  stepping up, it got over 5, 4, 5, 3 and 2 of 10 and took hold 1, 1, 3, 1 and 0 times; nobody, 6,
+  2, 1, 0 and 0, and 1, 0, 0, 0 and 0; in the fifty runs it fell 108 times with and 109 without, and
+  lay 15 s or more in 40 and 42. It falls at a step either way, gets up it more often with, and
+  keeps the step-up.
+  **Walking off a drop** (a platform 10 m deep, you on the floor past it; the walks, as nothing
+  steps down): at 0.25 m 16_15 fell 7 times in 10 crossings and 104_02 14; at 0.4 m 12 and 17; at
+  0.6 m 11 and 18. Hence a smart one is sent down a drop only when there is no other way.
+- **Measured: the open street** (D-87's `mix_measured` as D-98 measured its picks: 36 approaches,
+  the zombie 30 m up the street in six towns, 60 s; every zombie stepping up and nobody, in the same
+  run; D-87's rule is at most 1.52 falls a minute and down 32% of the time):
+
+  | walk | climbers | falls a minute | down | m nearer a minute | walking m/s | took hold | step-ups |
+  |---|---|---|---|---|---|---|---|
+  | `walk-16_15-kerb` | every zombie | 1.22 | 29% | 41.8 | 1.13 | 27 | 0 |
+  | `walk-16_15-kerb` | nobody | 1.22 | 29% | 41.8 | 1.13 | 27 | 0 |
+  | `walk-104_02-r100-kerb` | every zombie | 0.71 | 13% | 37.9 | 0.90 | 28 | 0 |
+  | `walk-104_02-r100-kerb` | nobody | 0.71 | 13% | 37.9 | 0.90 | 28 | 0 |
+
+  Nothing on the open street is a step, so not one hand-over: with and without are the same to the
+  last figure, both walks within D-87's bar and unchanged in speed: both pass. D-98's picks were stopped
+  by this measure (falling more, lying longer than their walks); the hand-over changes neither walk
+  where it walks.
+- **Measured: the cost** (play's `stepup_cost`, the thread's CPU, the world on it, `LAB_JOBS=single`;
+  this machine shared): the looking costs 17.7 µs a look at the step and 19.3 µs in the town,
+  0.013 and 0.046 ms a step. At the step (8 city zombies, the two walks in turn, 2.5 m apart, a sharp
+  0.4 m step 40 m across, 20 s), the whole step took 7.91 ms on average with every zombie stepping
+  up (9 step-ups) and 8.83 ms with nobody; in the town of seed 1987 keeping 24 zombies (19 at the
+  end, 60 s), 8.86 and 8.63 ms, with not one step-up. The build before standing first measured
+  8.52 and 8.78 at the step and 8.53 and 7.72 in the town: the whole step moves by up to 0.9 ms
+  either way from run to run, and the looking is a twentieth of a millisecond of it.
+- **Seen** (the game page filmed, headless Chromium on the GPU, a server of this branch on
+  127.0.0.1, `PLAY_STEP=-40,31,4,3,0.4` a slab across the horde's street, you on it, one city
+  zombie at the horde's fifth place; `demo/scenarios/specs/stepup-*.json`, filmed by hand within
+  this machine's rules since `record.sh` waits by spinning; the camera from the street west of the
+  slab, `record.js`'s new `watch` view): of the final build, two takes of the dumb
+  one: in one it stepped up and took hold of you 16.4 s into the film, in the other it did not
+  reach you in 45 s; four of the smart one, one reaching you (11.5 s), three not; one of the dumb
+  one with the setting at 0 (`demo/scenarios/no-climbers.json`), which fell at the face and lay
+  there. The first slab, nearer the start, had loose crates and a bench at its face and was moved
+  to a clear stretch up the street; those takes were not kept.
+  **How it reads**: quick and athletic. Within about half a second the zombie drives a knee up to
+  its hip, pitches its trunk forward and throws its arms back and up, the acrobat's step D-108
+  warned of, and is standing on the slab; it stands a moment and shambles on. From the street it
+  reads as a sudden hop up, not a zombie's clamber, and it is the same move every time. When it
+  goes wrong it goes over backwards or sideways at the face, or lands on top and topples there.
+- **Not yet**: a get-up from the foot of a step (a zombie that falls there, half against the face,
+  often cannot rise, and the stuck rule takes it; shoved over on top of a 0.4 m slab it got up in
+  7.9 to 22.6 s, as on the floor in 7.5 to 8.3 s, eight shoves each: the trouble is the face); a
+  step down; a step-up from the run; the town's own raised places.
+- **Tests**: play's suite 383 passed, 149 ignored, none failed (the first run was stopped from
+  outside, a SIGTERM, after 324 had passed; the 63 it had not reached then ran by name: 59 passed,
+  4 ignored). New in play's `tests/stepup.rs`, three that assert: a walking zombie steps up a 0.4 m
+  step its walk cannot (got up at 3 of 3 places, handed over at each; with nobody stepping up, it
+  neither hands over nor gets up), what is seen as a step (a sharp 0.4 m step at its height and
+  distance, and not a kerb, a wall, a bar 0.3 m deep or a ramp) and a climber's plan going up a
+  0.4 m step (and none with the map's 0.2 m); and the measures, ignored (`stepup_places`,
+  `stepup_cost`, `getup_on_a_slab`, `stepup_scene`). Gmat's 39 passed, 8 ignored; the wiki's 7
+  passed, its check 0 problems.
+- **For the owner to judge, by eye**: the films; whether the step reads as a zombie (it is an
+  acrobat's step, arms and all); whether every zombie should step up or only the smart ones (the
+  setting); whether the town should have places 0.25 to 0.5 m high for it.
 
 ## D-109 — Four new vehicles: a station wagon and a short old hatchback among the town's sedans, a light but solid mini, and a tuk tuk on three wheels (2026-11-05)
 
@@ -9695,6 +9993,151 @@ your middle, and the page worked out the same to glow on (D-103's addition). Bui
   a passenger looking at their door to get out; the bus: E at the open doorway shuts it, and the
   wheel is taken by looking at the seat from up its steps; whether the glow keeps up with a quick
   look round over gorymatter.com (it waits on the server).
+
+## D-116 — Places in the town to step up onto: stoops, porches, planters, raised beds, bus stops and steps up the loading dock; the smart zombies' map takes them (2026-11-06)
+
+Shown D-108's survey of a town with nothing 0.25 to 0.6 m high to step up onto, the owner: "yes
+give the town some things to climb". Of who climbs he had said: "dumb zombies should still be able
+to climb and step, but smart zombies will use that skill more intelligently / tripping is funny,
+and that will continue to happen anyway" (D-108).
+
+- **What the town has now** (`crates/play/src/city/raised.rs`, from numbers of its own, so the
+  town's are as they were): stoops at the buildings' fronts, one sharp step of 0.3 to 0.5 m in the
+  metre between the wall and the sidewalk, 2 to 3 m wide, a door drawn on the wall over it;
+  porches, a sharp step of 0.26 to 0.3 m onto a tread a metre deep on the sidewalk, then 0.19 m more
+  to the door (under the smart zombies' 0.2 m, walked); planters on the sidewalks, concrete, 0.3 to
+  0.45 m, a metre across the sidewalk and 2 to 3 m long, their soil 2 cm proud of the rim; raised
+  beds behind a low brick wall along one front of each park, 0.3 to 0.4 m, a metre deep, a 3 m gap
+  to walk in by; three bus stops on the two main streets, a platform from the sidewalk out to the
+  road's edge, 0.3 m over the sidewalk and 0.45 m over the road, a yellow line at its edge; and
+  steps up the warehouse's loading dock at its west end, two of 0.4 m, 2 m deep, then the dock's
+  last 0.4 m. None stands in the roadway, on the auto shop's block or on the middle block (the car
+  lot, the hospital, which zombies keep out of, and the open spot the tests build on); each is clear
+  of what stands there (posts, booths, barrels, benches, trees, crates, cars, glows, rubble by 1.5 m
+  as it settles before the town starts) and 10 m from where you start. The hospital got no entrance
+  steps: its forecourt is a refuge, a car driven up to its doors heals, and the dead walk out there.
+  Counted by the generator's test, seed 1987's town has 27 (9 stoops, 4 porches, 5 planters, 5
+  raised beds, 3 bus stops and the dock's steps), 7's 35, 2026's 39; the nine seeds the tests build,
+  27 to 39.
+- **What they are made of**: static concrete and brick, as the buildings are; a car off the road
+  that meets one meets something heavy and solid. The owner's list of what moves and breaks (D-102)
+  is lamps, posts, signs, what sticks out of a wall and the rubble; a stoop, a planter or a bus
+  stop's slab is none of those, and the step-up and the smart zombies' map read only the static
+  layer.
+- **Where the smart zombies' map takes them** (D-89, `smart::CLIMB`): every face to be stepped up
+  stands on the map's 0.5 m grid (the blocks' edges are whole metres) and every top is a metre
+  deep or more, as the map asks (a cell's column clear of anything solid, a level cell before the
+  face and past it). In seed 1987's town a climber's plan from 4 m before each place goes up all 27;
+  with the map's 0.2 m step, none.
+- **Made last**: their parts are the town's last, after the alleys' walls (`City::raised_parts`),
+  made solid at the first step after the alleys' walls (`Game::make_raised`), so every body made
+  before them is made as it was. The garage (D-110) looks for room after them, and its way out now
+  keeps clear of them: its lane was looked at only higher than a kerb, and in seed 1987's town a
+  raised bed along the park's front stood before its door, which swung out onto it and stuck at
+  13.3°. The garage stands on the same lot, the spell circle's, its door to the west at (53.5,
+  106.0) instead of to the north at (59.0, 110.5). For a scene, `PLAY_HORDE_AT=x,z` sets a listed
+  horde's first place.
+- **Measured: the survey** (play's `stepup_places`: the smart zombies' map of the town, sharp
+  rises of 0.25 to 0.65 m with 3 cells or more of edge, by each edge's highest rise; the same build
+  with the places and without, `STEP_RAISED=0`):
+
+  | seed | without | with | with, 0.25 to 0.35 m | 0.35 to 0.45 | 0.45 to 0.55 | 0.55 to 0.65 |
+  |---|---|---|---|---|---|---|
+  | 1987 | 9 | 37 | 2 | 15 | 12 | 8 |
+  | 7 | 8 | 44 | 7 | 14 | 15 | 8 |
+  | 2026 | 9 | 49 | 11 | 14 | 16 | 8 |
+
+  Without them every one is at 0.45 m or more (one at 0.45 to 0.55 m in 1987's and 2026's, the
+  rest at 0.55 to 0.65 m, as D-108's survey found them). The map reads a planter or a bed at its soil, 2 cm over
+  the rim, and a place's sides that face open ground are edges too, so the edges outnumber the
+  places.
+- **Measured: climbing in the town** (play's `town_climb_measured`: in the towns of 1987, 7 and
+  2026 the first two places of each kind, 33 places; you standing on its top, a city zombie set 6 m
+  out before its face walking at you, 40 s; every zombie stepping up and nobody, climbers 2 and 0,
+  in the same run; got up on it, took hold of you, falls, falls a minute, the share of the time
+  down or getting up):
+
+  | zombie | climbers | got up | took hold | falls | a minute | down |
+  |---|---|---|---|---|---|---|
+  | dumb, `walk-16_15-kerb` | 2 | 16 of 33 | 20 | 34 | 2.90 | 59% |
+  | dumb, `walk-16_15-kerb` | 0 | 0 | 18 | 37 | 3.13 | 60% |
+  | dumb, `walk-104_02-r100-kerb` | 2 | 13 | 9 | 65 | 3.60 | 61% |
+  | dumb, `walk-104_02-r100-kerb` | 0 | 0 | 16 | 49 | 3.29 | 57% |
+  | smart, `walk-16_15-kerb` | 2 | 15 | 21 | 35 | 3.01 | 57% |
+  | smart, `walk-16_15-kerb` | 0 | 5 | 16 | 39 | 2.65 | 45% |
+  | smart, `walk-104_02-r100-kerb` | 2 | 8 | 10 | 71 | 3.92 | 60% |
+  | smart, `walk-104_02-r100-kerb` | 0 | 1 | 10 | 54 | 2.93 | 55% |
+
+  Where you stand out of reach from the foot it pays: at the bus stops (you 1.5 m in from the
+  road's edge) the four got up 6, 6, 5 and 6 times of 6 and took hold 4, 5, 5 and 3 times stepping
+  up, against got up 0, 0, 2 and 1 and took hold 1, 1, 3 and 0 with nobody stepping up. Where you
+  stand within reach from the foot, on a stoop or a planter a metre deep, it costs: with nobody
+  stepping up a zombie walks to the face and takes you from there (at the stoops 6, 5, 6 and 5
+  times of 6, at the planters 4, 5, 5 and 2), stepping up it takes you less often (3, 2, 5 and 3;
+  4, 0, 4 and 1), for its step-up onto a top that narrow with you on it mostly ends in a fall (at
+  the planters 27 step-ups, 1 ended up on top, 14 fell).
+- **Measured: falls on the way to them** (the same, the zombie 20 m out, mostly across the street
+  and its two kerbs, 60 s, the dumb ones):
+
+  | walk | climbers | got up | took hold | falls a minute | down | died stuck |
+  |---|---|---|---|---|---|---|
+  | `walk-16_15-kerb` | 2 | 14 of 33 | 21 | 1.89 | 40% | 2 |
+  | `walk-16_15-kerb` | 0 | 1 | 19 | 2.15 | 43% | 2 |
+  | `walk-104_02-r100-kerb` | 2 | 5 | 11 | 2.32 | 45% | 5 |
+  | `walk-104_02-r100-kerb` | 0 | 0 | 19 | 2.21 | 39% | 3 |
+
+  D-87's bar (at most 1.52 falls a minute, down at most 32% of the time) is for the open street;
+  coming at a place to step up onto, every walk is over it with the step-up and without, the
+  16_15 walk less with it, the 104_02 walk a little more.
+- **Measured: the open street** (D-87's own measure, play's `mix_measured` as D-108's addition ran
+  it: the zombie 30 m up the street from you in six places of three towns, 60 s, 18 approaches a
+  walk; every zombie stepping up and nobody in the same run): the 16_15 walk 1.47 falls a minute and
+  down 33% of the time, the 104_02 walk 0.65 and 12%, with and without the step-up the same run for
+  run, not one step-up: none of the town's raised places is on that street. Against D-87's bar the
+  104_02 walk passes and the 16_15 walk passes on falls and is over on the time down by a point,
+  with every zombie stepping up and with nobody alike.
+- **Measured: the get-up at a face** (D-108's "not yet"). Shoved over 0.5 m before a 0.4 m face
+  (play's `getup_at_a_face`, 200 N·s at the chest eight ways, 30 s), every one got up, in 11.7 s on
+  average (two at 22.1 and 22.2 s, their first get-up not standing in 12 s, let go and tried again);
+  on the open floor every one, in 9.9 s (one at 22.1 s). Walking into a 0.45 m face with nobody
+  stepping up (play's `getup_trace`, twice), it fell forward onto the step: its pelvis 0.2 m past the
+  face and 0.6 m up, its head on the top, its feet on the floor before the face. Its get-up from the
+  front thrashed for 12 s, let go and tried again, and at 28 s it was not up in either trace. The
+  get-ups were trained on a level floor; lying across an edge, its hips on the top and its legs
+  hanging, it cannot bring its knees under its hips. Its probes of the ground ahead read as level
+  (the top felt as floor) changed nothing in the shoves (the same times to a tenth of a second but
+  one, 22.0 s against 22.2), so it is where the body lies, not what it feels, and that was not
+  kept. A get-up trained on an edge is the fix; this change does not train one.
+- **Measured: the cost.** The server (play's `step_time`: seed 1987's town, its horde, you where
+  you start, 1200 steps, five runs of each, the machine shared): the process's CPU a step
+  was 7.97 ms on master (7.67 to 8.23 in its five) and 8.00 ms here (7.84 to 8.11), a difference
+  inside either build's own spread; by the clock 9.72 and 10.30 ms (6.89 to 11.76, 8.52 to 11.18).
+  The town sent to a page, 2787 kB on master and 2793 kB here; 5681 bodies against
+  5639. The page (headless Chromium on this machine's GPU, eight views from the street, master's
+  server and this one, the town of seed 1987): the town's mesh 285,018 triangles on master, 285,702
+  here; in every view the same draw calls (154 looking up the street from where you start, 120 to
+  170 in the others) and 684 triangles more (351,156 against 350,472 from where you start).
+- **Seen** (the game page filmed by `demo/scenarios/record.sh`, specs `raised-dumb`, `raised-smart`
+  and `raised-none`: you on seed 1987's bus stop on the middle block's north street, one city zombie
+  on the 104_02 walk 9 m out in the road): the dumb one got up onto the platform and was within a
+  metre of you 9.4 s into its film; the smart one fell at the face, lay there, got up, got onto the
+  platform and was within a metre of you 17.5 s in (a first take never reached you in 45 s: it fell
+  across the edge, struggled on the platform and fell back off into the road); with nobody stepping
+  up it fell across the edge and did not reach you in 45 s. From 40° to the platform's side, the dumb one tripped at the face near its end again and again
+  and the smart one went round onto the sidewalk and fell at the platform's back; neither reached
+  you in 45 s. Across the street from the horde, to a raised bed, the dumb 16_15 walker fell at the
+  kerb again and again and never reached the bed in 45 s.
+- **Tests**: new, `the_town_has_raised_places` (every seed has 12 or more, every face on the grid,
+  every top a metre deep, none in the roadway, none touching) and
+  `a_climbers_plan_goes_up_the_towns_raised_places`; measures, ignored, `town_climb_measured`,
+  `getup_at_a_face`, `getup_trace`, and `stepup_places` takes `STEP_RAISED`. Play's suite: 392
+  passed, 164 ignored, none failed; the wiki's check, 0 problems.
+- **For the owner to judge, by eye**: the places as they read from the street (a picture of each
+  kind) and the films; whether there are too many or too few, and of which kinds. **To decide**:
+  whether a smart zombie should not step up when you stand within reach of the step's foot (it
+  takes you from the foot more often than it does by climbing onto a metre-deep top you stand on);
+  and an overnight run for a get-up from across an edge, since a zombie that falls onto a step now
+  lies there.
 
 ## D-117 — Two sports cars: a light old two-door saloon that grips as it pulls, and a rally hatch on all four wheels and long springs, waiting at the trailhead (2026-11-06)
 

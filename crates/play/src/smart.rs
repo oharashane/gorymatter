@@ -76,6 +76,19 @@ const COLUMN: f32 = 1.7;
 pub(crate) const STEP: f32 = 0.2;
 const STEP_DEAR: f32 = 0.15;
 const STEP_COST: u32 = 60;
+/// The highest step up a smart zombie that steps up (D-108, `stepup`) is sent over (m), from
+/// `stepup::LOW`: what its step-up got onto in the town's measure (D-108's addition). Only a sharp
+/// step (level a cell before it and a cell past it), crossed square along the grid, and costing
+/// `CLIMB_COST` more (a way round up to 8 m longer is taken instead); a slope that steep is not
+/// climbed, and a step between `STEP` and `stepup::LOW` is neither walked nor stepped up.
+pub(crate) const CLIMB: f32 = 0.5;
+const CLIMB_COST: u32 = 160;
+/// A climber may be sent down a sharp step as deep as `CLIMB` too, at `DROP_COST` more (as much as
+/// where it saw a fall): walking off one 0.25 to 0.6 m deep, the walks fell 7 to 18 times in 10
+/// crossings (D-108's addition), and there is no step down, so it is a way down taken only when
+/// there is no other; without it, one that stepped up onto a place with no other way down would be
+/// held there.
+const DROP_COST: u32 = 300;
 /// A cell's cost to walk into (tenths): open, beside one shut or a step it cannot take, a cell
 /// further off (within `RING`): a route keeps 1 to 1.5 m off a wall where it can (a walker 0.75 m
 /// off a wall fell beside it three times, its arms swinging).
@@ -301,6 +314,9 @@ pub(crate) struct Nav {
     /// `ROOM_MOST`) to the nearest one it cannot walk to; worked out from the tile and those about
     /// it once they are looked at.
     rooms: Vec<Option<Box<[u8]>>>,
+    /// The highest step up a zombie's plan goes over (m): `STEP`, or `CLIMB` while the smart ones
+    /// step up (D-108; the game sets it each tick from its `Climbers` setting).
+    pub(crate) climb: f32,
 }
 
 /// The most room a cell is given (cells: 3 m).
@@ -315,6 +331,7 @@ impl Default for Nav {
             budget: 0,
             budget_tick: u64::MAX,
             tiles_built: 0,
+            climb: STEP,
             column: None,
             search: Search::default(),
             rooms: (0..TILES_X * TILES_Z).map(|_| None).collect(),
@@ -721,6 +738,19 @@ pub(crate) trait Fit {
     fn patient(&self) -> bool {
         true
     }
+    /// The highest step up it is sent over (m; the step-up's, D-108, from `stepup::LOW`).
+    fn climb(&self, _nav: &Nav) -> f32 {
+        STEP
+    }
+}
+
+/// Whether a step of `rise` m (up, or down when less than 0) between two cells is taken by one
+/// sent up steps to `climb`: walked up to `STEP` either way, stepped up from `stepup::LOW` (the
+/// map's floors are to the centimetre) to `climb`, and down as deep as `climb`.
+fn takes(rise: f32, climb: f32) -> bool {
+    rise.abs() <= STEP
+        || (climb > STEP
+            && ((stepup::LOW - 0.005..=climb).contains(&rise) || (-climb..=0.0).contains(&rise)))
 }
 
 /// A zombie's fit: the map's costs, and a pulled route kept off the walls.
@@ -740,6 +770,10 @@ impl Fit for Upright {
 
     fn cross(&mut self, _: &Nav, _: (i32, i32), cost: u32, strict: bool) -> bool {
         !strict || cost <= OPEN
+    }
+
+    fn climb(&self, nav: &Nav) -> f32 {
+        nav.climb
     }
 }
 
@@ -1022,8 +1056,24 @@ fn astar<F: Fit>(
                 }
                 continue;
             };
-            if cost == 0 || (fnext - fc).abs() > STEP {
+            if cost == 0 || !takes(fnext - fc, fit.climb(nav)) {
                 continue;
+            }
+            // (a step up to be stepped up, or down, D-108: square along the grid and sharp, the
+            // cell before it level with this one and the one past it with its top)
+            let climbs = fnext - fc > STEP;
+            let drops = fc - fnext > STEP;
+            if climbs || drops {
+                let level = |nav: &mut Nav, c: (i32, i32), f: f32| {
+                    nav.get(world, tick, c)
+                        .is_some_and(|(g, k)| k > 0 && (g - f).abs() < 0.04)
+                };
+                if k >= 4
+                    || !level(nav, (c.0 - dx, c.1 - dz), fc)
+                    || !level(nav, (n.0 + dx, n.1 + dz), fnext)
+                {
+                    continue;
+                }
             }
             if k >= 4 {
                 // (no corner cut: both cells beside the diagonal open, with steps it takes)
@@ -1052,6 +1102,12 @@ fn astar<F: Fit>(
             let mut step = cost + if sr.live[j] != 0 { LIVE } else { 0 } + sr.mind[j] as u32;
             if (fnext - fc).abs() > STEP_DEAR {
                 step += STEP_COST;
+            }
+            if climbs {
+                step += CLIMB_COST;
+            }
+            if drops {
+                step += DROP_COST;
             }
             if k >= 4 {
                 step = step * 14 / 10;
@@ -1254,6 +1310,9 @@ pub(crate) struct Mind {
     pub(crate) aim: Option<Vec3>,
     pub(crate) sees: bool,
     sight_at: u64,
+    /// Squaring up to a step it saw ahead (D-108, `stepup::square`): the step's way up, until a
+    /// tick.
+    pub(crate) square: Option<(Vec3, u64)>,
     /// What it did, for the tests: plans made, looks, falls seen, probes begun; ticks it headed
     /// for where its target would be, and for its place round them (D-105).
     pub(crate) plans: u32,
