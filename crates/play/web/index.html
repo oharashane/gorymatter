@@ -1063,7 +1063,9 @@ function addObj(o) {
       const geom = meshGeom(p.d[0]);
       const mat = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 });
       if (p.c && p.c.human) {
-        const part = { mat, who: p.c.who, name: p.c.part, tint: p.c.tint, accents: [], blood: !!p.c.blood || (p.c.who != null && !!bloodOn.get(p.c.who)?.has(p.c.part)) };
+        const part = { mat, who: p.c.who, name: p.c.part, tint: p.c.tint, accents: [], blood: !!p.c.blood || (p.c.who != null && !!bloodOn.get(p.c.who)?.has(p.c.part)), turnK: 0 };
+        // (a bitten one's body turning, D-84's addition: darkened as it lies, `turn` seconds)
+        if (p.c.turn > 0) turningParts.push({ part, id: o.id, t0: performance.now(), dur: p.c.turn * 1000 });
         puppetIndex = null;
         if (p.c.who != null) for (const a of accentsFor(p.d[0], p.c.part)) { a.position.set(p.at[0], p.at[1], p.at[2]); a.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]); group.add(a); part.accents.push(a); }
         (bodyParts.get(o.id) || bodyParts.set(o.id, []).get(o.id)).push(part);
@@ -1443,6 +1445,9 @@ function paintPart(part) {
   if (tinted) part.mat.color.set(col).lerp(WHITE, 0.35); else part.mat.color.copy(WHITE);
   // (bloody where bitten or struck, D-88)
   if (part.blood) part.mat.color.multiply(BLOODY);
+  // (a bitten one's body turning, D-84's addition: darker and greyer-green as it lies, toward the
+  // zombie that rises in its place)
+  if (part.turnK > 0) part.mat.color.multiply(turnTint.copy(WHITE).lerp(TURNED, part.turnK));
   for (const a of part.accents) { a.visible = tintMode === 'accent'; if (col) a.material.color.copy(sabreLook(col).light); }
 }
 // your own blade, its glow, light and crystal, and every body, in the colours as told
@@ -2016,6 +2021,10 @@ const SOUNDS = {
   },
   grab: (out, t) => { snarl(out, t, 1.0); },
   bite: (out, t) => { for (let i = 0; i < 3; i++) noise(out, t + i * 0.07, 0.12, 'bandpass', 1400, 3, 0.7); tone(out, t, 1.2, 'sawtooth', 520, 180, 0.12); },
+  // a bitten one turning (D-84's addition): not a death's scream and burst but a low breath going
+  // out, sinking; then the zombie it became groans as it lies
+  turning: (out, t) => { tone(out, t, 1.5, 'sawtooth', 140, 55, 0.06); noise(out, t + 0.05, 1.3, 'lowpass', 420, 0.8, 0.22, 110); },
+  turned: (out, t) => groanInto(out, t, 0.9),
   // a zombie's bite going in (D-88): teeth crunching through, a wet tear, a slurp sliding down
   chomp: (out, t) => {
     tone(out, t, 0.12, 'sine', 140, 70, 0.5);
@@ -3021,6 +3030,23 @@ function updatePumps(dt) {
 // move, slowly standing, leaving a trail of drops behind them.
 const bloodOn = new Map(), bleeders = new Map();
 const BLOODY = new T.Color(1.0, 0.3, 0.27);
+// A bitten one's body turning (D-84's addition, the owner: "if you get turned into a zombie, you
+// shouldn't get the gore animation"): no burst of blood or meat; it slumps, and over the seconds the
+// server gives (`turn` in its parts' colour) it darkens toward a zombie's grey-green, eased (a tint
+// over its own colours and the blood it wore), then a zombie lies where it lay and gets up.
+const TURNED = new T.Color(0.62, 0.8, 0.56), turnTint = new T.Color(), turningParts = [];
+function updateTurning() {
+  if (!turningParts.length) return;
+  const now = performance.now();
+  for (let i = turningParts.length - 1; i >= 0; i--) {
+    const P = turningParts[i];
+    if (!objs.has(P.id)) { turningParts.splice(i, 1); continue; }
+    const k = Math.min(1, (now - P.t0) / P.dur);
+    P.part.turnK = k * k * (3 - 2 * k);
+    paintPart(P.part);
+    if (k >= 1) turningParts.splice(i, 1);
+  }
+}
 let puppetIndex = null;
 function puppetPart(who, name) {
   if (!puppetIndex) {
@@ -3083,7 +3109,7 @@ function updateSmears(dt) {
 }
 const TRUNK_PARTS = new Set(['pelvis', 'abdomen', 'chest']);
 function updateGore(dt) {
-  updateChunks(dt); updatePumps(dt); updateBleeders(dt); updateSmears(dt); ageStains(performance.now() / 1000);
+  updateChunks(dt); updatePumps(dt); updateBleeders(dt); updateSmears(dt); ageStains(performance.now() / 1000); updateTurning();
   updateLanded(dt); // (D-97)
 }
 // (the tests: what the gore has out now)
@@ -6772,8 +6798,13 @@ function ownArmMesh(part, meshId) {
   viewModel(mat);
   const m = new T.Mesh(meshGeom(meshId), mat);
   m.frustumCulled = false; m.visible = false;
-  const accents = accentsFor(meshId, part);
-  for (const ac of accents) { viewModel(ac.material); ac.frustumCulled = false; m.add(ac); }
+  // (no glow on your hands in your own view, D-106's addition, the owner: "i did see the cyan
+  // sliver on the shotgun reloading, maybe other gun animations too, lets try to touch that up":
+  // the glow is the hand's faces grown 12% about their middle, on the hand's far side, and from
+  // behind the forearm all that showed of it was its edge past the forearm's, a sliver in your
+  // colour while you load the shotgun, change the rifle's magazine or work its bolt. The others
+  // see your hands glow as before.)
+  const accents = [];
   camera.add(m);
   fpArm.parts[part] = { m, mat, accents };
 }
@@ -6906,6 +6937,25 @@ window.__roundsSeen = () => {
   if (fadeWas) armFade.rect.value.copy(fadeWas);
   red.dispose(); black.dispose();
   return { gun: G.key, withArms, without, share: without ? +(withArms / without).toFixed(3) : null, arms: arms.length };
+};
+// (the tests: how many pixels of your view your hands' glow changes, D-106's addition: the scene drawn
+// twice into a target of the picture's size, the glow on your arms in view shown and hidden; and
+// how many glow meshes are on your arms in view, drawn)
+window.__glowSeen = () => {
+  const acc = [];
+  for (const p of ARM_PARTS) { const P = fpArm.parts[p]; if (P && P.m.visible) for (const a of P.accents || []) if (a.visible) acc.push(a); }
+  if (!acc.length) return { drawn: 0, px: 0 };
+  const s = renderer.getDrawingBufferSize(new T.Vector2()), rt = new T.WebGLRenderTarget(s.x, s.y), px = [];
+  for (const on of [true, false]) {
+    for (const a of acc) a.visible = on;
+    renderer.setRenderTarget(rt); renderer.render(scene, camera);
+    const b = new Uint8Array(s.x * s.y * 4); renderer.readRenderTargetPixels(rt, 0, 0, s.x, s.y, b); px.push(b);
+  }
+  for (const a of acc) a.visible = true;
+  renderer.setRenderTarget(null); rt.dispose();
+  let n = 0;
+  for (let i = 0; i < px[0].length; i += 4) if (Math.abs(px[0][i] - px[1][i]) + Math.abs(px[0][i + 1] - px[1][i + 1]) + Math.abs(px[0][i + 2] - px[1][i + 2]) > 24) n++;
+  return { drawn: acc.length, px: n };
 };
 // (the tests: how far each gun's barrel points off a point `A` on the eye's line (world; none: where
 // your view's line meets the world): your own gun's and each gun drawn in another's hands; the

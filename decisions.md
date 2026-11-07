@@ -5201,6 +5201,64 @@ need to be able to run, (and bhop) to the hospital, so i take back that suggesti
 longer takes your running: you keep your pace and your hops, the red edges and the 10 s. Measured
 in the leg-shot test: 8.00 m/s running before the shot, 8.00 m/s injured; dead 10.0 s after it.
 
+**Addition, 2026-11-06: turning into a zombie is not a gory death.** The owner: "also if you get
+turned into a zombie, you shouldn't get the gore animation". A turning was a death like any
+other: the page's death burst (a fountain of blood and chunks of meat at the body, with a
+scream), a pool sent to spread under the body (D-97), then the body taken away the same tick and
+a zombie stood up there. The bitten one's own view stayed frozen at their eye, the body it would
+have circled gone.
+
+- **A turning now** (`wounds.rs` `turn`, `rise_turned`, `lay_as`; `Game::kill_as`): at the end of
+  a bite's ten seconds the bitten one dies (creature, as before) without the gore: no death burst
+  (the page's `bite`), no shove from the zombie, no pool. Their body slumps where they stood,
+  motors off, keeping the blood it wore, and lies `TURN_LIE` s (1.2) while every page darkens it
+  toward a zombie's grey-green (`turn` in its parts' colour: the page's `TURNED` multiplied in,
+  eased, the blood showing through it). Then the body is taken away and a city zombie is made in
+  its place as it lies: each part where the body's is and turned as it is, laid out from the
+  pelvis by the zombie's own joints, still, its motors off, its brain told it is down. It lies a
+  moment and gets up with its get-up skill, as a zombie knocked down does. At the death a low
+  breath going out (`turning`), not the death's scream; the zombie groans as it is made
+  (`turned`). No words on the screen. Their own view, which rises from the body and circles it
+  after any death, now has a body to circle, and follows the zombie they became until they start
+  again. A body moved into the hospital's refuge, or erased, as it lies stands a zombie up
+  outside the refuge or where they stood, as before.
+- **Every other death is as it was**: by gun, blade, car, blast, a spider or a fall into a wall,
+  the burst, the pool and all.
+- **Measured** (play's `turning_rise_measured`, ignored: twelve turnings on a floor of their
+  own, the zombie set down 0.9 m ahead of, behind and to either side of a player, who turns at
+  its first bite; then with no zombie, standing, running ahead, running to the side and walking
+  back, each at two headings): the body's pelvis lay 0.24 to 1.04 m from where they stood when
+  bitten and still, 2.76 to 5.99 m moving; the zombie was made 1.18 s after the death, its pelvis
+  0.01 to 0.10 m from the body's height. Up in 30 s: 12 of 12; at its first get-up 11 of 12, 7.30
+  to 9.23 s after it was made (the brain's rest before a get-up among it); the twelfth, bitten
+  from ahead, at 21.03 s on its second.
+- **In the real page** (headless Chromium against a server of this branch on 127.0.0.1, alpha
+  set 5 m outside the hospital's front with a zombie set down beside it, bravo in the lobby and
+  its camera on alpha; master's build and page against this one's): with no horde, from the
+  turning alpha's page was sent a `bite` and a `dead` before, a `turning` and neither after. With
+  the horde, bravo saw the burst at the death before; after, alpha's body slumped, darkened as it
+  lay, a zombie lay in its place at 1.5 s, was getting up at 5 s and stood at 9.5 s. Alpha's own
+  view before stayed at its eye; after, it circled the body and then the zombie. The page check
+  (`pageerr.js`): 40 snapshots, no errors.
+- **Tests** (play's `wounds::tests`): `a_turning_plays_no_gore` (new): a bitten player's ten
+  seconds run out; from their death until the zombie is up nothing is sent of `bite`, `dead`,
+  `gib`, `cut`, `chomp`, `spatter`, `crush`, `instagib` or `blood`, one `turning` and one
+  `turned` (lying), their body's fourteen parts told to darken, their view on the zombie, and it
+  gets up; and a pistol round through another player's chest still sends `bite` and `dead`.
+  `a_bite_turns_a_player` now finds the zombie made after the body has lain, its pelvis within
+  1.5 m of where they stood (where the body fell: 1.06 m). The tests that counted a player's
+  death at a zombie's hands by its `bite` (play's `stuck`, `smart`, `smarter` and `risers`) count
+  a `turning` too. Play's tests on the merge of master (D-120): 423 passed, 190 ignored, none
+  failed (2,608 s); the wiki's 7 passed, its check 0 problems.
+- **Found**: with `PLAY_HORDE=-` (no horde) a page draws no zombie made later, the one
+  `PLAY_ZOMBIE_AT` sets down among them (the welcome's mesh table has none of theirs).
+- **For the owner to feel**: the body lying darkening for 1.2 s, then a zombie of its own build
+  and clothes in its place as it lies; the zombie lying a moment before it gets up (the brain's
+  rest, as any fallen zombie's); and that you start again at the world's "back after dying" (4 s)
+  while the zombie you became is still down or just rising.
+- **Not yet**: a body that loses a limb while it lies rises whole; the red at your view's edges at
+  a death is as at any death.
+
 ## D-85 — Driving feel: the rider's feet hold the bike up at rest, it answers its steering sooner, a gear changes only off the gas, a spinning engine slows when let go (2026-11-04)
 
 The owner's playtest: "when you first get on, your feet should keep it up right instead of
@@ -8344,6 +8402,42 @@ be a little higher onthe handle".
   at your feet in the air; its bigger kick in your view and hands; the pistol's hands up its
   grip; the shotgun and the rifle rolled at the hip.
 
+**Addition, 2026-11-06: no stray sliver on your arms in view.** The owner: "i did see the cyan
+sliver on the shotgun reloading, maybe other gun animations too, lets try to touch that up".
+
+- **What it was**: your hands' glow (D-78's accent, the hand's faces grown 12% about their middle,
+  drawn as added light in your colour, cyan in the colour you start with). Your arms in view are
+  your body's, glow and all (above); from your eye the hand is behind its forearm and its glow on
+  its far side, so all you saw of the glow was its edge past the forearm's: a sliver in your
+  colour along the right hand as it held the shotgun for loading, changed the rifle's magazine
+  and worked the rifle's bolt. Not a gap between the arm's parts, not the see-through patch, not
+  two faces fighting and not a debug colour.
+- **Now your arms in view are drawn without the hands' glow** (the page's `ownArmMesh`). Everyone
+  else sees your hands glow as before. The see-through patch over the rounds is as it was.
+- **Measured** (`train/runs/visuals/sliver.js`, not kept: headless Chromium on the RTX 3090, a
+  1280 by 720 view, the gun held from the hip looking along the street; the page's new
+  `__glowSeen`: the scene drawn twice into a target of the picture's size, the glow on your arms
+  in view shown and then hidden, and the pixels it changes counted; master's page with the same
+  hook against this one's; each working held at 12 even steps through it, the sword at 16 places
+  round its swing and its twirl, the gravity wand held and grabbing):
+
+  | | frames the glow showed in, before | most pixels, before | after |
+  |---|---|---|---|
+  | shotgun loading | 12 of 12 | 1,563 (every step: the right hand holds still) | 0 of 12 |
+  | shotgun pump, from the hip and at the shoulder | 0 of 24 | 0 | 0 of 24 |
+  | pistol magazine | 0 of 12 | 0 | 0 of 12 |
+  | rifle magazine | 10 of 12 | 285 | 0 of 12 |
+  | rifle bolt | 4 of 12 | 5,250 | 0 of 12 |
+  | sword, swing and twirl | 0 of 16 | 0 | 0 of 16 |
+  | gravity wand, held and grabbing | 0 of 2 | 0 | 0 of 2 |
+
+  In all 26 of 90 frames before, 0 of 90 after; the glow's meshes on your arms in view, drawn, 2
+  before (1 with the sword) and 0 after. The page check (`pageerr.js`): 40 snapshots, no errors,
+  before and after the merge of master (D-120). Play's tests on that merge: 423 passed, 190
+  ignored, none failed; the wiki's 7 passed, its check 0 problems.
+- **For the owner to judge by eye**: your hands in your view without their glow (others' hands,
+  and yours as others see them, glow as before).
+
 ## D-107 — The zombies that climb out of the manholes hear too; two spiders hunt the town, and two already coming from two sides do not flank (2026-11-05)
 
 The owner agreed this round from D-105's findings (passed on by the coordinator, his own words not
@@ -9802,6 +9896,58 @@ gears?" The tipping stays as it is: a rig on its side stays there.
 - **For the owner to judge by driving it**: eighteen gears by the paddles; pressing twice to skip;
   pulling away in third or fourth loaded and higher alone; the revs at a cruise.
 
+**Addition, 2026-11-06: the low gears pull through their own speeds.** The owner: "im not sure about
+the 18wheeler gears, are the low gears correctly tuned? because it seems like 1-5 are all the same".
+They were the same, and not because of the ratios: the gearbox is the real one, and its low gears
+are close by design (at the red line 7.0, 8.2, 11.7, 13.8, 16.6, 19.5, 22.9 and 26.8 km/h in first
+to eighth; the deep pair and first's two halves are crawler steps a loaded driver starts in, and an
+empty one skips). Full throttle put more torque through them than the drive tyres hold, loaded and
+alone, so in each the tyres spun, the engine went to its limiter at a walking pace, and the next gear
+began the same way.
+
+- **What was measured** (play's `semi_low_gears`: on a floor of its own, its driver up from first, a
+  paddle up each time the engine reaches 2,050 rpm and not sooner than 0.2 s after the last; and from
+  a standstill in each of the first four gears, W held 3 s; the pull is the driven tyres' along the
+  road): loaded, first to fifth were each over in 0.22 to 0.33 s, the rig going from 0 to 7.8 km/h
+  over all five with the engine at 2,077 to 2,141 rpm and a drive tyre slipping 3.9 to 9.7 times the
+  road's speed; from a standstill each of the first four ran up to its red-line speed
+  in the 3 s (7.0, 8.1, 11.7 and 13.7 km/h), the engine at 2,118 to 2,142 rpm, a tyre slipping 4.5
+  to 17.1 times the road's speed, the mean pull 25.6 to 46.9 kN. Alone, first to eighth were each
+  over in 0.22 to 0.28 s at 2,063 to 2,120 rpm. Nothing else made them alike: Jolt's gearbox was in
+  the gear the dash read every tick; the paddles stepped one gear a press; the governor eases the gas
+  only near 105 km/h; the engine's curve rises from 0.3 at idle to all of it at 1,000 rpm; the clutch
+  dips only off the gas.
+- **What changed: the engine's controller limits its torque in the low gears**, as a heavy truck's
+  does to spare its driveline. A new `[gearbox] axle_torque`: the most torque at the drive axles any
+  gear is given, the gas cut to the share of the engine's torque that gives it in a gear whose ratio
+  would give more; none by default, so every other file is as it was. The tractor's is 26 kN·m: full
+  torque from eleventh up, 92% in tenth, down to a sixth in first. Measured with 40 and 30 kN·m too: at
+  40, first and second still ran to their limiters from a standstill (2,106 rpm); at 30 the rig took
+  23.05 s to 60 km/h loaded; 26 was chosen for gears that each last about a second loaded.
+- **Before and after**, loaded (the same measure):
+
+  | | full torque | 26 kN·m at the axles |
+  |---|---|---|
+  | up from first: each gear's seconds, first to eighth | 0.33, 0.22, 0.22, 0.23, 0.27, 0.53, 0.73, 1.17 | 3.83, 0.48, 1.17, 0.68, 0.90, 0.87, 1.00, 1.02 |
+  | the speed leaving each, km/h | 1.5, 2.7, 4.3, 5.9, 7.8, 11.7, 16.2, 22.1 | 6.8, 8.0, 11.4, 13.3, 16.0, 18.6, 21.8, 25.0 |
+  | the tyres' most slip, fifth to eighth | 4.08, 3.30, 1.76, 0.86 | 0.28, 0.19, 0.14, 0.12 |
+  | from a standstill, W 3 s, in first to fourth: km/h, rpm | 7.0, 8.1, 11.7, 13.7; 2,141, 2,142, 2,121, 2,118 | 5.8, 6.8, 8.7, 9.2; 1,737, 1,752, 1,621, 1,524 |
+  | 0 to 60 / 90 km/h, up through every gear (`semi_gears`) | 21.15 / 59.05 s | 24.43 / 62.35 s |
+  | alone: 0 to 60 / 90 km/h | 6.55 / 12.87 s | 7.87 / 14.18 s |
+
+  Loaded, the revs now climb through each gear's speeds and the next gear starts lower. Alone its
+  tyres still spin in the low gears (from a standstill, 2,092 to 2,099 rpm after 3 s), as an empty
+  tractor's do: a driver skips them. Its fastest (102.4 km/h loaded, 103.4 alone) and its stops from
+  50 km/h (25.2 m, 17.5 m) are as they were. Pulling away loaded, W held 4 s, in fourth it reached
+  12.2 km/h, running; in fifth it stalled where it stood, as before.
+- **Tests**: `the_semi_s_low_gears_pull_through_their_speeds` (loaded, up from first, third to eighth
+  each 0.4 s or more; from a standstill in third and fourth, W held 3 s, faster than 5 km/h and under
+  2,000 rpm). The measure, ignored: `semi_low_gears` (`SEMI_AXLE` tries another limit, 0 none;
+  `SEMI_SHIFT_AT`, `SEMI_TRACE`). Play's full suite with master's D-120 merged: 423 passed, 0 failed, 191 ignored (2,686 s); the wiki's 7 passed, its check 0 problems over 176 pages.
+- **For the owner to feel**: loaded, the revs climbing in each low gear, a paddle up every second or
+  so; starting in third or fourth loaded and skipping gears empty, as a trucker does; whether 26 kN·m
+  makes a loaded start too slow (it costs about 3 s to 60 km/h).
+
 ## D-113 — The auto shop builds the tuk tuk, the muscle car, the hatchback, the wagon and the mini; the track car, the 18-wheeler and the school bus come home a minute after they are taken (2026-11-05)
 
 The owner: "the garage needs to be able to create the tuktuk, challenger, honda, station wagon,
@@ -10719,6 +10865,47 @@ maker's name and no grille of anyone's.
 - **Not yet**: a car into either's side at 60 km/h rolls it (above); the sword reaches a rider in
   the van's box through its wall; the pickup's tailgate does not open by hand; the bull bar's hoop
   is drawn, not felt.
+
+**Addition, 2026-11-06: the pickup lighter.** The owner: "the van and truck are great. i think the
+truck should be and feel a little lighter, but its nice". It is still the same truck, slow to 100
+and as hard to wreck.
+
+- **What changed** (`vehicles/pickup.toml`): its masses toward a real compact pickup's, 1,539 kg
+  from 1,881: the chassis (the frame and what hangs on it) 800 kg from 960, the engine 120 from
+  140, and the panels lighter, each as strong as before (their ratings are forces, not masses). A
+  smaller flywheel (0.6 kg·m² from 0.9) and lighter wheels (1.2 from 1.6), so its revs and its
+  wheels answer the gas quicker. Its springs a little firmer, 2.9 Hz behind and 3.4 in front (2.6
+  and 3.1), standing at 0.210 to 0.214 m of 0.08 to 0.29. Its air's drag kept as it was: Jolt's
+  damping goes with the mass (D-112), so its `drag` is 0.061, the 0.05 every car has times its old
+  mass over its new; on 0.05 and its 200 N·m it reached 100 km/h in 12.63 s and 125.6 at the top,
+  on 0.061 15.63 s and 115.7. Its diesel 185 N·m from 200, so it stays as slow to 100 and at the
+  top as it was, and quicker off the line.
+- **Before and after** (play's `pickup_feel`, `workcars_walls`, `workcars_side` on this tree; a step
+  steer is the wheel at 0.3 of the lock at 60 km/h, the speed held):
+
+  | | before | after |
+  |---|---|---|
+  | mass | 1,881 kg | 1,539 kg |
+  | 0 to 30 / 60 / 100 km/h | 2.47 / 5.28 / 23.63 s | 1.97 / 4.67 / 19.98 s |
+  | top | 108.7 km/h | 109.8 km/h |
+  | stopped from 50 km/h | 12.14 m | 11.45 m |
+  | step steer: steady yaw, 90% of it in, most roll | 31.1°/s, 0.23 s, 4.57° | 30.9°/s, 0.23 s, 3.80° |
+  | held turn at 60, W held: most yaw, slip, tilt | 32.8°/s, 1.7°, 4.60° | 31.5°/s, 1.7°, 3.89° |
+  | lane change at 78 km/h: most yaw, slip, settled in | 26.7°/s, 1.2°, 0.35 s | 26.0°/s, 1.0°, 0.33 s |
+  | into a wall in the game at 50 / 80 km/h square | 28.0 / 52.6 g; nothing off; engine 100 / 100% | 27.8 / 47.8 g; nothing off; 99 / 100% |
+  | the same half on | 28.0 / 48.5 g; nothing off; 100 / 100% | 27.8 / 48.3 g; nothing off; 100 / 100% |
+  | a sedan into its side at 40 km/h: tilt, shoved | 8.4°, 1.79 m | 7.2°, 2.52 m |
+  | at 60 km/h | 179.5°, on its roof, 5.65 m; its windscreen and the left door's glass off | 116.7°, on its side, 6.28 m; its windscreen off |
+
+  The yaw's rise is the keys' (D-22), the same for every car: 0.23 s the sedan's too. Lighter, a car
+  in its side shoves it further and it still rolls at 60 km/h, onto its side rather than its roof.
+  Alone, into a wall at 80 km/h half on it lost its right headlamp, as before; its frame's front end
+  swung up 30.1° square on at 80 (19.8° before) and sprang back (0.4° left). At the shared grip (2)
+  the held turn slips 1.6°. A rider in its bed through D-118's drive moved 0.49 m against it.
+- **Tests**: D-118's as they were (both trucks on their springs, the pickup takes a wall, riders
+  in the van and the bed); the measure, ignored: `pickup_feel` (`TRUCKS_MODELS`). Play's full suite with master's D-120 merged: 423 passed, 0 failed, 191 ignored (2,686 s); the wiki's 7 passed, its check 0 problems over 176 pages.
+- **For the owner to feel**: the lighter pull off the line and the lean in a turn; that it is still
+  slow to 100 and tops out near 110.
 
 ## D-119 — City e-bikes: a light step-through share bike on a weak hub motor, quick to steer; two racks of one, a fresh one in its rack half a minute after it is taken (2026-11-06)
 

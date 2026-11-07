@@ -569,6 +569,13 @@ pub struct Gearbox {
     /// an unloaded wheel spins alone and the other keeps its grip.
     #[serde(default)]
     pub limited_slip: Option<f32>,
+    /// The most torque at the drive axles the engine's controller lets through in any gear, N·m
+    /// (none, the default: no limit): a heavy truck's low-gear torque limit, which protects its
+    /// driveline and keeps its drive tyres from spinning in the deepest gears (D-112's
+    /// 2026-11-06 addition). The game cuts the gas to it: in a gear whose ratio would give more
+    /// from the engine's whole torque, the share that gives this much.
+    #[serde(default)]
+    pub axle_torque: Option<f32>,
 }
 
 /// A panel: a box at `at` (its centre against the chassis box's centre), welded to the
@@ -1040,6 +1047,9 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     }
     if !(v.weld_window >= 0.0 && v.weld_window <= 1.0) {
         errors.push("weld_window: seconds, 0 to 1".into());
+    }
+    if v.gearbox.axle_torque.is_some_and(|t| !(t > 0.0)) {
+        errors.push("gearbox.axle_torque: N·m, more than 0".into());
     }
     if !(v.gearbox.pulls_away >= 1
         && v.gearbox.pulls_away as usize <= v.gearbox.ratios.len().max(2))
