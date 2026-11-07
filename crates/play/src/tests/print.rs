@@ -176,55 +176,44 @@ impl Physics {
     }
 }
 
-/// A thing's physics, as `breakables` makes it.
+/// A thing's physics, as `breakables` makes it from its file (D-127).
 fn thing_physics(kind: Thing, shapes: &[Shaped]) -> Physics {
-    let sp = crate::breakables::spec(kind);
+    let sp = crate::breakables::spec(kind).expect("its file");
     Physics {
-        mass: crate::breakables::mass_of(kind, shapes),
+        mass: crate::breakables::mass_of(&sp, shapes),
         hold: sp.hold,
         friction: sp.friction,
         mat: sp.mat.to_string(),
     }
 }
 
-/// A lamp post's physics (`Game::new`).
-fn post_physics() -> Physics {
+/// A thing made whole from its file by name with `dims` (a lamp post, a barrel, a crate, a
+/// loose thing of the yard): its physics as `Game::new` makes it.
+fn file_physics(name: &str, dims: &[(&str, f32)]) -> Physics {
+    let f = things().get(name).expect("its file");
+    let built = f.build(dims).expect("built");
     Physics {
-        mass: POST_MASS,
-        hold: Some((POST_BREAKS, POST_TWIST)),
-        friction: 0.6,
-        mat: "metal".into(),
+        mass: f.mass_of(&built),
+        hold: f.hold(),
+        friction: f.friction,
+        mat: f.material().to_string(),
     }
 }
 
-/// A fire barrel's.
-fn barrel_physics() -> Physics {
-    Physics {
-        mass: BARREL_MASS,
-        hold: None,
-        friction: 0.6,
-        mat: "metal".into(),
-    }
-}
-
-/// A town crate's.
-fn crate_physics() -> Physics {
-    Physics {
-        mass: 30.0,
-        hold: None,
-        friction: 0.8,
-        mat: "wood".into(),
-    }
-}
-
-/// A freight yard loose thing's (`Game::make_outskirts`).
-fn loose_physics(l: &city::Loose) -> Physics {
-    Physics {
-        mass: l.mass,
-        hold: None,
-        friction: 0.7,
-        mat: l.mat.to_string(),
-    }
+/// A thing's parts from its file, placed at `at` turned `rot`, as shapes.
+fn file_shapes(name: &str, dims: &[(&str, f32)], at: Vec3, rot: Quat) -> Vec<Shaped> {
+    let f = things().get(name).expect("its file");
+    f.build(dims)
+        .expect("built")
+        .iter()
+        .map(|b| Shaped {
+            centre: at + rot * b.centre,
+            half: b.half,
+            rot: rot * b.rot,
+            cyl: b.cyl,
+            slot: b.colour.clone(),
+        })
+        .collect()
 }
 
 /// A post's boxes as shapes.
@@ -239,21 +228,6 @@ fn post_shapes(p: &city::Post) -> Vec<Shaped> {
             slot: "metal".into(),
         })
         .collect()
-}
-
-/// A loose thing as a shape.
-fn loose_shape(l: &city::Loose) -> Shaped {
-    Shaped {
-        centre: l.at,
-        half: if l.cyl {
-            Vec3::new(l.half[1], l.half[0], l.half[1])
-        } else {
-            Vec3::from(l.half)
-        },
-        rot: Quat::from_rotation_y(l.yaw),
-        cyl: l.cyl,
-        slot: l.slot.to_string(),
-    }
 }
 
 /// The town of `seed`, written down: in full (`full`), or as sums by kind.
@@ -406,30 +380,26 @@ fn print(seed: u32, full: bool) -> String {
         e.2[3] += ph.friction as f64;
     };
     for at in &crates {
-        let s = Shaped {
-            centre: *at,
-            half: Vec3::splat(0.5),
-            rot: Quat::IDENTITY,
-            cyl: false,
-            slot: "crate".into(),
-        };
-        let ph = crate_physics();
+        let shapes = file_shapes("crate", &[], *at, Quat::IDENTITY);
+        let ph = file_physics("crate", &[]);
         if full {
-            body(&mut out, "crate".into(), &ph, &[s.clone()]);
+            body(&mut out, "crate".into(), &ph, &shapes);
         }
-        tally("crate", &ph, None, &[s]);
+        tally("crate", &ph, None, &shapes);
     }
     for l in &loose {
-        let s = loose_shape(l);
-        let ph = loose_physics(l);
+        let shapes = file_shapes(l.file, &l.dims, l.at, Quat::from_rotation_y(l.yaw));
+        let ph = file_physics(l.file, &l.dims);
+        // (named by its colour slot, as the print was first written)
+        let kind = format!("loose {}", shapes[0].slot);
         if full {
-            body(&mut out, format!("loose {}", l.slot), &ph, &[s.clone()]);
+            body(&mut out, kind.clone(), &ph, &shapes);
         }
-        tally(&format!("loose {}", l.slot), &ph, None, &[s]);
+        tally(&kind, &ph, None, &shapes);
     }
     for p in &props.posts {
         let shapes = post_shapes(p);
-        let ph = post_physics();
+        let ph = file_physics(p.file, &[]);
         if full {
             body(
                 &mut out,
@@ -447,14 +417,8 @@ fn print(seed: u32, full: bool) -> String {
         tally("post", &ph, Some(p.base), &shapes);
     }
     for b in &props.barrels {
-        let s = Shaped {
-            centre: b.at + Vec3::Y * 0.45,
-            half: Vec3::new(0.36, 0.45, 0.36),
-            rot: Quat::IDENTITY,
-            cyl: true,
-            slot: "rust".into(),
-        };
-        let ph = barrel_physics();
+        let shapes = file_shapes("barrel", &[], b.at, Quat::IDENTITY);
+        let ph = file_physics("barrel", &[]);
         if full {
             body(
                 &mut out,
@@ -465,10 +429,10 @@ fn print(seed: u32, full: bool) -> String {
                     b.light.map_or("-".to_string(), |l| l.to_string())
                 ),
                 &ph,
-                &[s.clone()],
+                &shapes,
             );
         }
-        tally("barrel", &ph, Some(b.at), &[s]);
+        tally("barrel", &ph, Some(b.at), &shapes);
     }
     for t in &props.things {
         let ph = thing_physics(t.kind, &t.shapes);
@@ -562,9 +526,13 @@ fn differs(before: &str, after: &str) -> Option<String> {
             continue;
         }
         for (k, (x, y)) in bt.iter().zip(&at).enumerate() {
-            // sums of second moments carry more digits; everything else is a place, an extent
-            // or a count
+            // a mass by density over a drawn volume picks up the drawing's float noise: a tenth
+            // of a percent; sums of second moments carry more digits; everything else is a
+            // place, an extent or a count
             let tol = match bt.first() {
+                _ if k > 0 && bt[k - 1] == "mass" => {
+                    1e-3 * x.parse::<f64>().unwrap_or(0.0).abs().max(1.0)
+                }
                 Some(&"slot") | Some(&"lights") | Some(&"halos") | Some(&"glow")
                 | Some(&"signs") | Some(&"glows") | Some(&"cars") | Some(&"wrecks")
                 | Some(&"kind")

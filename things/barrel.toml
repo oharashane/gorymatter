@@ -1,0 +1,29 @@
+# A fire barrel (D-29, D-30, D-31): a steel drum 90 cm tall and 72 cm across, burning (the
+# generator draws its fire and its light). Free, 40 kg: thrown, it arms and goes off on what it
+# hits; knocked hard enough, or shot enough times (a world setting), it blows up with a blast
+# reaching 9 m. Lying tipped over 10 s its fire goes out; moved 0.4 m from where it stood its
+# fire's light leaves the town's baking and rides on it. A thing file (D-127).
+name = "barrel"
+about = "A fire barrel: a 40 kg steel drum, burning; thrown or knocked hard it blows up (a 9 m blast); tipped over 10 s its fire goes out."
+material = "metal"
+friction = 0.6
+mass = 40
+
+[[part]]
+id = "drum"
+shape = "cylinder"
+size = [0.72, 0.9, 0.72]
+at = [0, 0.45, 0]
+sides = 8
+colour = "rust"
+
+[[behaviour]]
+kind = "burns"
+out_after = 10
+moved = 0.4
+
+[[behaviour]]
+kind = "explodes"
+reach = 9
+burst_dv = 10
+armed_dv = 4

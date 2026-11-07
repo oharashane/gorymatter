@@ -81,6 +81,7 @@ use serde_json::{Value, json};
 
 use gmat::brain::{self, Mode as Gait};
 use gmat::rope::{Anchor, Rope};
+use gmat::thing;
 use gmat::vehicle::{self, Built, Ride, VehicleFile};
 use lab::control::{self, Target};
 use lab::humanoid::{self as h, State};
@@ -105,15 +106,10 @@ const HEIGHT: f32 = 1.8;
 const RADIUS: f32 = 0.3;
 const WALK: f32 = 4.5;
 const RUN: f32 = 8.0;
-/// The props (D-29): a fire barrel's mass (kg); a lamp's post's, and what its mount at the
-/// foot gives under (N, N·m); how far a barrel moves before its fire's light leaves the
-/// city's baking (m); how long it lies tipped before its fire dies (ticks).
-const BARREL_MASS: f32 = 40.0;
-const POST_MASS: f32 = 180.0;
-const POST_BREAKS: f32 = 30000.0;
-const POST_TWIST: f32 = 40000.0;
-const BARREL_MOVED: f32 = 0.4;
-const BARREL_SMOTHERS: u32 = 600;
+// The props' numbers (D-29: a barrel's and a lamp post's mass, what a post's mount gives
+// under, how far a barrel moves before its light leaves the city's baking and how long it
+// lies tipped before its fire dies) are their files' now: `things/barrel.toml`,
+// `things/lamp-post.toml` and the rest of `things/` (D-127), read when each spawns.
 /// Movement (D-26, Quake's and Half-Life's, as gmgof had it): ground acceleration (times
 /// your pace, a second), friction (a second) and the speed below which it stops you as if
 /// at that speed; air acceleration and Half-Life's air cap (m/s); the hopping ceiling (m/s).
@@ -312,18 +308,16 @@ const PANEL_NEAR: f32 = 1.2;
 const GIB_THROWN_MASS: f32 = 15.0;
 /// Explosions (D-30, the owner: barrels that blow after enough shots, or thrown hard; car
 /// engines the same; a car rammed at near its top speed): a barrel bursts at its
-/// `BARREL_SHOTS`th pistol round, or when its speed changes by more than `BARREL_BURST_DV`
+/// `BARREL_SHOTS`th pistol round, or when its speed changes by more than its file's `burst_dv`
 /// m/s in a tick; a car at its `ENGINE_SHOTS`th round in its nose, or when it loses more
 /// than `RAM_LOSES` of a speed over `RAM_FROM` m/s within `RAM_TICKS`. A blast throws what
 /// is within its reach outward (up to `BOOM_KICK` m/s at its middle, falling off with the
 /// square of the distance), kills whoever is within `BOOM_DEADLY` of its reach, takes apart
 /// the zombies within `BOOM_GIBS` of it, and tears the loose panels off cars near it.
 const BARREL_SHOTS: u32 = 6;
-const BARREL_BURST_DV: f32 = 10.0;
 /// A barrel thrown (the owner, 2026-11-01: "it should detonate on impact", not as it leaves
 /// your hand): the throw itself never counts, and for `ARMED_TICKS` after it the barrel
-/// bursts on any knock of `BARREL_ARMED_DV` m/s, the first thing it hits.
-const BARREL_ARMED_DV: f32 = 4.0;
+/// bursts on any knock of its file's `armed_dv` m/s, the first thing it hits.
 const ARMED_TICKS: u64 = 240;
 /// A police car badly damaged (the owner, 2026-11-01: "if the police car gets destroyed
 /// (badly damaged) a new one should spawn in the middle"): blown up, its engine dead, or
@@ -338,7 +332,6 @@ const RAM_TICKS: usize = 15;
 const BOOM_KICK: f32 = 24.0;
 const BOOM_DEADLY: f32 = 0.45;
 const BOOM_GIBS: f32 = 0.6;
-const BARREL_BOOM: f32 = 9.0;
 const CAR_BOOM: f32 = 11.0;
 /// Seconds after the spell circle's pistol is taken before another lies there (D-29).
 const GUN_AGAIN: f32 = 20.0;
@@ -1252,7 +1245,10 @@ struct Piece {
 }
 
 /// A fire barrel (D-29): its object and body, where it stood, its fire's light while it is
-/// still baked in the city, and whether it burns (and how long it has lain tipped over).
+/// still baked in the city, and whether it burns (and how long it has lain tipped over); its
+/// file's numbers (D-127, `things/barrel.toml`): how long it lies tipped before its fire dies
+/// (ticks), how far it moves before its light leaves the city's baking (m), and its blast's
+/// reach (m) with the change of speed that sets it off, thrown or not (m/s).
 struct BarrelState {
     obj: usize,
     body: BodyId,
@@ -1260,6 +1256,11 @@ struct BarrelState {
     light: Option<usize>,
     burning: bool,
     tipped: u32,
+    smothers: u32,
+    moved: f32,
+    boom: f32,
+    burst_dv: f32,
+    armed_dv: f32,
     /// Rounds taken, and its velocity last tick (D-30: it bursts).
     shots: u32,
     last: Vec3,
@@ -1268,11 +1269,12 @@ struct BarrelState {
 }
 
 /// A lamp's post (D-29): its object and body, its mount at the foot (a weld to the ground
-/// that gives, as a vehicle's panel's does, under `POST_BREAKS` N or `POST_TWIST` N·m
-/// averaged over three ticks), and its lights.
+/// that gives, as a vehicle's panel's does, under its file's N or N·m averaged over three
+/// ticks: `hold`, D-127), and its lights.
 struct PostState {
     obj: usize,
     body: BodyId,
+    hold: (f32, f32),
     /// From its foot to its lamp, across the ground (toward the road).
     #[allow(dead_code)] // (the tests drive at it from the road)
     reach: Vec3,
@@ -1661,6 +1663,11 @@ fn v3(v: Vec3) -> RVec3 {
     RVec3::new(v.x, v.y, v.z)
 }
 
+/// The thing files (D-127), read by name when a prop spawns and again when one has changed.
+fn things() -> &'static thing::Library {
+    thing::library()
+}
+
 fn pose(world: &PhysicsWorld, body: BodyId) -> Option<(Vec3, Quat)> {
     world
         .body(body)
@@ -1845,37 +1852,28 @@ impl Game {
             comebacks: Vec::new(),
             racks: Vec::new(),
         };
-        // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
-        // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
-        // came to rest under it, and a crate went 0.5 m into it (`swept_things_stop_on_a_slab`).
-        let crate_shape = Shape::new_box(oxijolt::Vec3::new(0.5, 0.5, 0.5))?;
+        // Crates (`things/crate.toml`: a metre on a side, 30 kg). Swept (`LinearCast`), as
+        // every loose thing made here: stepped tick by tick, a box the pistol's size dropped
+        // onto a block's slab at 45 m/s came to rest under it, and a crate went 0.5 m into it
+        // (`swept_things_stop_on_a_slab`).
         for at in game.city.crates.clone() {
-            let body = game.world.create_body(
-                &crate_shape,
-                &BodySettings::new_dynamic()
-                    .position(v3(at))
-                    .mass(30.0)
-                    .friction(0.8)
-                    .motion_quality(MotionQuality::LinearCast),
-            )?;
-            let id = game.add_obj(
-                Some(body),
-                None,
-                vec![Vis {
-                    kind: "box",
-                    dims: [0.5, 0.5, 0.5],
-                    at: Vec3::ZERO,
-                    rot: Quat::IDENTITY,
-                    colour: json!({"s": "crate"}),
-                }],
-            );
-            game.objs[id].mat = "wood";
+            game.spawn_loose("crate", at, Quat::IDENTITY, &[], true)?;
         }
         // The outskirts' off-road ground and the freight yard's loose things (D-54)
         game.make_outskirts()?;
-        // The lamps' posts (D-29): 180 kg each, its boxes as drawn, welded to the ground at
-        // its foot by a mount that gives
+        // The lamps' posts (D-29): each its boxes as drawn, its mass and its mount's hold its
+        // file's (D-127), welded to the ground at its foot by a mount that gives
         for post in &props.posts {
+            let file = things().get(post.file)?;
+            let (mass, hold) = (
+                file.mass.unwrap_or(1.0),
+                file.hold().ok_or_else(|| {
+                    format!(
+                        "things/{}.toml: a lamp post wants a weld to the world",
+                        post.file
+                    )
+                })?,
+            );
             let origin = post.base + Vec3::Y * 0.01;
             let shapes: Vec<(Shape, Vec3, Vec3, Quat)> = post
                 .boxes
@@ -1898,8 +1896,8 @@ impl Game {
                 &Shape::new_compound(&children)?,
                 &BodySettings::new_dynamic()
                     .position(v3(origin))
-                    .mass(POST_MASS)
-                    .friction(0.6),
+                    .mass(mass)
+                    .friction(file.friction),
             )?;
             let weld = game.world.create_constraint(
                 game.ground,
@@ -1928,10 +1926,11 @@ impl Game {
                 })
                 .collect();
             let id = game.add_obj(Some(body), None, vis);
-            game.objs[id].mat = "metal";
+            game.objs[id].mat = file.material();
             game.posts.push(PostState {
                 obj: id,
                 body,
+                hold,
                 reach: (post.head - post.base).with_y(0.0),
                 weld: Some(weld),
                 recent: VecDeque::new(),
@@ -1999,8 +1998,20 @@ impl Game {
         }
         // The car lot's (the owner, 2026-11-02): one of each, in its bay
         game.make_lot_vehicles()?;
-        // The fire barrels (D-29): steel drums, 40 kg, burning; their fire rides on them
-        let drum = Shape::new_cylinder(0.45, 0.36)?;
+        // The fire barrels (D-29): steel drums, burning, their fire riding on them; the drum,
+        // its mass and what it does are its file's (`things/barrel.toml`, D-127)
+        let barrel = things().get("barrel")?;
+        let drum_built = barrel.build(&[])?;
+        let drum = thing::compound(&drum_built, 0.0)?;
+        let (drum_half, drum_at) = drum_built
+            .first()
+            .map(|b| (b.half, b.centre))
+            .ok_or("things/barrel.toml: no part")?;
+        let (smothers, moved) = barrel.burns().unwrap_or((f32::INFINITY, f32::INFINITY));
+        let (boom, burst_dv, armed_dv) =
+            barrel
+                .explodes()
+                .unwrap_or((0.0, f32::INFINITY, f32::INFINITY));
         // (a few were drawn into a wall or a rubble pile, which a drum that stays put never
         // minded; one that moves would be thrown out of it: each stands at the nearest spot,
         // in rings out from where it was drawn, clear of everything, D-29)
@@ -2013,7 +2024,7 @@ impl Game {
                 .unwrap_or(true)
         };
         for b in &props.barrels {
-            let drawn = b.at + Vec3::Y * 0.45;
+            let drawn = b.at + drum_at;
             let spots = std::iter::once(drawn).chain((1..=12).flat_map(|r| {
                 (0..12).map(move |k| {
                     let a = k as f32 / 12.0 * std::f32::consts::TAU;
@@ -2036,7 +2047,7 @@ impl Game {
             let home = spots
                 .map(|p| {
                     let floor = game.floor_at(p.x, p.z, p.y + 0.6);
-                    p.with_y(floor + 0.46)
+                    p.with_y(floor + drum_half.y + 0.01)
                 })
                 .find(|&p| level(&game, p) && clear(&game.world, p))
                 .unwrap_or(drawn);
@@ -2045,8 +2056,8 @@ impl Game {
                 &drum,
                 &BodySettings::new_dynamic()
                     .position(v3(home))
-                    .mass(BARREL_MASS)
-                    .friction(0.6)
+                    .mass(barrel.mass_of(&drum_built))
+                    .friction(barrel.friction)
                     .motion_quality(MotionQuality::LinearCast)
                     .activation(oxijolt::Activation::DontActivate),
             )?;
@@ -2055,20 +2066,25 @@ impl Game {
                 None,
                 vec![Vis {
                     kind: "cyl",
-                    dims: [0.45, 0.36, 0.0],
+                    dims: [drum_half.y, drum_half.x, 0.0],
                     at: Vec3::ZERO,
                     rot: Quat::IDENTITY,
-                    colour: json!({"s": "rust", "fire": b.ch, "light": b.light}),
+                    colour: json!({"s": drum_built[0].colour, "fire": b.ch, "light": b.light}),
                 }],
             );
-            game.objs[id].mat = "metal";
+            game.objs[id].mat = barrel.material();
             game.barrels.push(BarrelState {
                 obj: id,
                 body,
                 home,
                 light: b.light,
-                burning: true,
+                burning: barrel.burns().is_some(),
                 tipped: 0,
+                smothers: (smothers * 60.0).min(u32::MAX as f32) as u32,
+                moved,
+                boom,
+                burst_dv,
+                armed_dv,
                 shots: 0,
                 last: Vec3::ZERO,
                 armed: 0,
@@ -3324,8 +3340,8 @@ impl Game {
     /// The props that move (D-29). A post's mount at its foot gives as a vehicle's panel's
     /// weld does (its force and torque, averaged over three ticks); then it falls, and its
     /// lights go out. A barrel moved from where it stood takes its fire's light out of the
-    /// city's baking (the page lights it as it goes); lain tipped over `BARREL_SMOTHERS`
-    /// ticks, its fire dies.
+    /// city's baking (the page lights it as it goes); lain tipped over its file's `out_after`
+    /// seconds, its fire dies.
     fn props(&mut self) {
         // (for pictures, PLAY_PROPS_DEMO: two seconds in, the two posts nearest the start set
         // tipping, their mounts left to give as they do)
@@ -3390,7 +3406,7 @@ impl Game {
             let n = p.recent.len() as f32;
             let force = p.recent.iter().map(|r| r.0).sum::<f32>() / n;
             let torque = p.recent.iter().map(|r| r.1).sum::<f32>() / n;
-            if force > POST_BREAKS || torque > POST_TWIST {
+            if force > p.hold.0 || torque > p.hold.1 {
                 let _ = self.world.remove_constraint(weld);
                 p.weld = None;
                 if let Ok(mut b) = self.world.body_mut(p.body) {
@@ -3427,7 +3443,7 @@ impl Game {
             let Some((at, rot)) = pose(&self.world, b.body) else {
                 continue;
             };
-            if let Some(light) = b.light.filter(|_| at.distance(b.home) > BARREL_MOVED) {
+            if let Some(light) = b.light.filter(|_| at.distance(b.home) > b.moved) {
                 b.light = None;
                 off.push((light, at));
             }
@@ -3436,7 +3452,7 @@ impl Game {
             } else {
                 b.tipped = 0;
             }
-            if b.burning && b.tipped >= BARREL_SMOTHERS {
+            if b.burning && b.tipped >= b.smothers {
                 b.burning = false;
                 out.push((b.obj, at));
             }
@@ -3467,9 +3483,9 @@ impl Game {
                 b.armed = tick + ARMED_TICKS;
             } else if !held.contains(&b.body) && tick > 2 {
                 let limit = if tick < b.armed {
-                    BARREL_ARMED_DV
+                    b.armed_dv
                 } else {
-                    BARREL_BURST_DV
+                    b.burst_dv
                 };
                 if (v - b.last).length() > limit {
                     burst.push(i);
@@ -3733,7 +3749,7 @@ impl Game {
         }
         self.remove_obj(b.obj);
         println!("play: a barrel blew up");
-        self.explode(at, BARREL_BOOM, by, Cause::Other);
+        self.explode(at, b.boom, by, Cause::Other);
     }
 
     /// Vehicle `slot` blows up (D-30): whoever drives it dies, its loose panels fly, its
@@ -4424,6 +4440,51 @@ impl Game {
         let id = self.objs.len() - 1;
         self.added.push(id);
         id
+    }
+
+    /// Makes a loose thing from its file by name (D-127): its parts' shapes as one body at `at`
+    /// turned `rot`, `dims` set over the file's, its mass, friction and material the file's,
+    /// swept (`LinearCast`), asleep until touched unless `awake`. The object's index. A lab
+    /// "respawn the props" action would call this for each crate and loose thing again, after
+    /// `remove_obj` on the old one.
+    fn spawn_loose(
+        &mut self,
+        name: &str,
+        at: Vec3,
+        rot: Quat,
+        dims: &[(&str, f32)],
+        awake: bool,
+    ) -> Result<usize, Box<dyn std::error::Error>> {
+        let file = things().get(name)?;
+        let built = file.build(dims)?;
+        let shape = thing::compound(&built, 0.0)?;
+        let mut settings = BodySettings::new_dynamic()
+            .position(v3(at))
+            .rotation(rot.into())
+            .mass(file.mass_of(&built))
+            .friction(file.friction)
+            .motion_quality(MotionQuality::LinearCast);
+        if !awake {
+            settings = settings.activation(oxijolt::Activation::DontActivate);
+        }
+        let body = self.world.create_body(&shape, &settings)?;
+        let vis = built
+            .iter()
+            .map(|b| Vis {
+                kind: if b.cyl { "cyl" } else { "box" },
+                dims: if b.cyl {
+                    [b.half.y, b.half.x, 0.0]
+                } else {
+                    b.half.into()
+                },
+                at: b.centre,
+                rot: b.rot,
+                colour: json!({ "s": b.colour }),
+            })
+            .collect();
+        let id = self.add_obj(Some(body), None, vis);
+        self.objs[id].mat = file.material();
+        Ok(id)
     }
 
     fn remove_obj(&mut self, id: usize) {
@@ -10480,7 +10541,7 @@ mod tests {
             let _ = bm.set_angular_velocity(oxijolt::Vec3::new(0.0, 0.0, -6.0));
         }
         let (mut off, mut out) = (0, 0);
-        for _ in 0..(BARREL_SMOTHERS + 120) {
+        for _ in 0..(g.barrels[0].smothers + 120) {
             g.step();
             off += g.events.iter().filter(|e| e["k"] == "light_off").count();
             out += g.events.iter().filter(|e| e["k"] == "fire_out").count();

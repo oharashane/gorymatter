@@ -151,6 +151,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   averaged over `weld_window`. Scenario worlds come from `gmat::vehicle::new_world`, not
   `lab::world::new_world`, for those layers. Ropes (`rope.rs`) are distance constraints,
   or impulses when an end is a ragdoll's part (oxijolt refuses constraints on those).
+- Things are TOML files in `things/` (`things/README.md`, D-127): a prop's parts, its weld to
+  the world and its behaviours from the menu in `gmat::thing`. The town's generator places them
+  by name (`Gen::place`, with the dimensions it drew) and the game reads a file at a spawn
+  (`gmat::thing::library()`, read again when it changed on disk), never every tick. Change a
+  file's numbers and play's `the_props_come_out_as_they_were` says the town is not as it was:
+  that is the point; take the new prints with a decision.
 - Bikes (`kind = "bike"`) are Jolt's motorcycle with the lean controller, lean spring, lean
   steering limit and pitch/roll limit all off, on round-edged tyres; only the rider
   (`Built::ride`, steering alone) keeps one up. Don't switch any of those on to make a test

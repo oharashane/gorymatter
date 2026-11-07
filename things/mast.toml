@@ -1,0 +1,28 @@
+# A mast on a tower's roof (D-102): a thin steel pole 20 cm square, 5 to 9 m tall (the placer
+# sets its height), held at its foot (its origin); its red lamp blinks at the top (the
+# generator draws the lamp and its light). A thing file (D-127).
+name = "mast"
+about = "A mast on a roof: a thin pole up to 9 m, 60 kg, held at its foot until 6 kN or 4 kN·m; its red lamp goes out when it falls."
+material = "metal"
+friction = 0.6
+mass = 60
+
+[dimensions]
+height = 7
+
+[[part]]
+id = "pole"
+size = [0.2, "height", 0.2]
+at = [0, "height / 2", 0]
+colour = "metal"
+
+[[joint]]
+kind = "weld"
+part = "pole"
+to = "world"
+at = [0, 0, 0]
+breaks = 6000
+twist = 4000
+
+[[behaviour]]
+kind = "lamp"

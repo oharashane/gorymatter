@@ -1,6 +1,6 @@
 //! The lab's wiki (D-73): everything in the game, from the repo's own words. Reads
-//! `decisions.md`, the READMEs and `docs/`, the vehicle files, the bodies, the brains and their
-//! policies, the replay manifest, the game page's own help line, and the hand-written topic
+//! `decisions.md`, the READMEs and `docs/`, the vehicle files, the thing files, the bodies, the
+//! brains and their policies, the replay manifest, the game page's own help line, and the hand-written topic
 //! pages in `demo/wiki/pages/*.wiki`, and writes `demo/wiki/data.json`, which the page
 //! `demo/wiki/index.html` (served at `/lab/`) shows. `scripts/deploy.sh` runs it before each
 //! release, so the lab says what the repo says on the day it was deployed.
@@ -35,7 +35,7 @@ const OUT: &str = "demo/wiki/data.json";
 /// The hand-written pages.
 const TOPICS: &str = "demo/wiki/pages";
 /// The markdown files that become pages as they are.
-const SOURCES: [&str; 9] = [
+const SOURCES: [&str; 10] = [
     "README.md",
     "AGENTS.md",
     "docs/learned-motion.md",
@@ -44,6 +44,7 @@ const SOURCES: [&str; 9] = [
     "bodies/README.md",
     "clips/README.md",
     "vehicles/README.md",
+    "things/README.md",
     "scenarios/README.md",
 ];
 /// The game page, whose help (on its pause screen) the controls page shows.
@@ -107,7 +108,7 @@ fn main() {
 struct Page {
     id: String,
     title: String,
-    /// topic, decision, source, vehicle or body
+    /// topic, decision, source, vehicle, thing or body
     kind: &'static str,
     summary: String,
     html: String,
@@ -221,6 +222,14 @@ fn build(root: &Path) -> Wiki {
             (f.trim_end_matches(".toml").to_string(), t)
         })
         .collect();
+    // the thing files (D-127), each a page as a vehicle's is
+    let things: Vec<(String, Toml)> = files_in(root, "things", "toml")
+        .into_iter()
+        .map(|f| {
+            let t = Toml::parse(&read(&format!("things/{f}"), &mut problems));
+            (f.trim_end_matches(".toml").to_string(), t)
+        })
+        .collect();
     let mut bodies: BTreeSet<String> = files_in(root, "bodies", "gmbd")
         .into_iter()
         .map(|f| f.trim_end_matches(".gmbd").to_string())
@@ -266,6 +275,11 @@ fn build(root: &Path) -> Wiki {
         let id = format!("vehicle/{stem}");
         ctx.titles.insert(id.clone(), vehicle_title(stem, t));
         ctx.paths.insert(format!("vehicles/{stem}.toml"), id);
+    }
+    for (stem, t) in &things {
+        let id = format!("thing/{stem}");
+        ctx.titles.insert(id.clone(), vehicle_title(stem, t));
+        ctx.paths.insert(format!("things/{stem}.toml"), id);
     }
     for b in &bodies {
         let id = format!("body/{b}");
@@ -353,6 +367,23 @@ fn build(root: &Path) -> Wiki {
         });
     }
 
+    for (stem, t) in &things {
+        let mut s = Sink::default();
+        let html = thing_page(t, &ctx, &mut s);
+        let id = format!("thing/{stem}");
+        links.push((id.clone(), std::mem::take(&mut s.links)));
+        sink.problems.extend(s.problems);
+        pages.push(Page {
+            id: id.clone(),
+            title: ctx.titles[&id].clone(),
+            kind: "thing",
+            summary: t.get("", "about").map(unquote).unwrap_or_default(),
+            html,
+            source: format!("things/{stem}.toml"),
+            ..Page::default()
+        });
+    }
+
     let readme = read("bodies/README.md", &mut problems);
     let rows = table_rows(&readme);
     let manifest: Value = std::fs::read_to_string(root.join(MANIFEST))
@@ -412,6 +443,19 @@ fn build(root: &Path) -> Wiki {
         }
         h + "</tbody></table></div>"
     };
+    let thing_table = {
+        let mut h = String::from(
+            "<div class=\"tw\"><table><thead><tr><th>file</th><th>what its file says it is</th></tr></thead><tbody>",
+        );
+        for (stem, t) in &things {
+            h.push_str(&format!(
+                "<tr><td><a href=\"#/thing/{stem}\">{}</a><br><code>things/{stem}.toml</code></td><td>{}</td></tr>",
+                esc(&vehicle_title(stem, t)),
+                esc(&t.get("", "about").map(unquote).unwrap_or_default())
+            ));
+        }
+        h + "</tbody></table></div>"
+    };
     let body_table = {
         let mut h = String::from(
             "<div class=\"tw\"><table><thead><tr><th>body</th><th>what it is</th></tr></thead><tbody>",
@@ -442,6 +486,7 @@ fn build(root: &Path) -> Wiki {
             "topics" => topic_cards.clone(),
             "timeline" => timeline.clone(),
             "vehicles" => vehicle_table.clone(),
+            "things" => thing_table.clone(),
             "bodies" => body_table.clone(),
             "sources" => source_list.clone(),
             "player" => "<div class=\"player-slot\"></div>".into(),
@@ -1523,6 +1568,9 @@ struct Toml {
     keys: Vec<(String, String, String, String, Vec<String>)>,
     /// The panels' keys, in order.
     panels: Vec<Vec<(String, String)>>,
+    /// Every `[[section]]` entry's keys, in order, with its section (a thing's parts, joints
+    /// and behaviours).
+    entries: Vec<(String, Vec<(String, String)>)>,
 }
 
 impl Toml {
@@ -1555,6 +1603,7 @@ impl Toml {
             if line.starts_with("[[") {
                 section = line.trim_matches(['[', ']']).to_string();
                 t.panels.push(Vec::new());
+                t.entries.push((section.clone(), Vec::new()));
                 notes.clear();
                 continue;
             }
@@ -1588,6 +1637,11 @@ impl Toml {
                     .last_mut()
                     .unwrap()
                     .push((key.clone(), value.clone()));
+            }
+            if let Some((sec, keys)) = t.entries.last_mut() {
+                if *sec == section {
+                    keys.push((key.clone(), value.clone()));
+                }
             }
             t.keys.push((
                 section.clone(),
@@ -1707,6 +1761,124 @@ fn vehicle_page(t: &Toml, ctx: &Ctx, sink: &mut Sink) -> String {
                 } else {
                     held.join("; ")
                 })
+            ));
+        }
+        h.push_str("</tbody></table></div>");
+    }
+    h
+}
+
+/// A thing's page (D-127): its file's words, its numbers, then its parts, its joints and its
+/// behaviours as tables.
+fn thing_page(t: &Toml, ctx: &Ctx, sink: &mut Sink) -> String {
+    let mut h = String::new();
+    if let Some(about) = t.get("", "about") {
+        h.push_str(&format!(
+            "<p class=\"lede\">{}</p>",
+            inline(&unquote(about), ctx, None, sink)
+        ));
+    }
+    h.push_str(&md(&t.head.join("\n"), 1, ctx, None, sink));
+    h.push_str("<h2>Its numbers, as the file has them</h2>");
+    for s in ["", "dimensions"] {
+        let keys: Vec<_> = t
+            .keys
+            .iter()
+            .filter(|k| k.0 == s && k.1 != "about")
+            .collect();
+        if keys.is_empty() {
+            continue;
+        }
+        let label = if s.is_empty() { "the file" } else { s };
+        h.push_str(&format!(
+            "<h3><code>[{}]</code></h3><div class=\"tw\"><table class=\"kv\"><tbody>",
+            esc(label)
+        ));
+        for (_, key, value, comment, notes) in keys {
+            let mut note = notes.join(" ");
+            if !comment.is_empty() {
+                if !note.is_empty() {
+                    note.push(' ');
+                }
+                note.push_str(comment);
+            }
+            h.push_str(&format!(
+                "<tr><th><code>{}</code></th><td><code>{}</code></td><td>{}</td></tr>",
+                esc(key),
+                esc(&unquote_short(value)),
+                inline(&note, ctx, None, sink)
+            ));
+        }
+        h.push_str("</tbody></table></div>");
+    }
+    let get = |e: &[(String, String)], k: &str| -> String {
+        e.iter()
+            .find(|(a, _)| a == k)
+            .map(|(_, v)| unquote(v))
+            .unwrap_or_default()
+    };
+    let parts: Vec<_> = t.entries.iter().filter(|e| e.0 == "part").collect();
+    if !parts.is_empty() {
+        h.push_str(&format!(
+            "<h2>Its parts</h2><p>{} part{}: a shape, its size (full extents, metres), where it sits and its colour. The rules are in <a href=\"#/things/README.md\"><code>things/README.md</code></a>.</p>",
+            parts.len(),
+            if parts.len() == 1 { "" } else { "s" }
+        ));
+        sink.links.insert("things/README.md".into());
+        h.push_str("<div class=\"tw\"><table><thead><tr><th>part</th><th>shape</th><th>size</th><th>at</th><th>turned</th><th>colour</th></tr></thead><tbody>");
+        for (_, e) in &parts {
+            let shape = get(e, "shape");
+            let mut at = get(e, "at");
+            let off = get(e, "offset");
+            if !off.is_empty() {
+                at = format!("{at} + {off} along itself");
+            }
+            h.push_str(&format!(
+                "<tr><td><code>{}</code></td><td>{}</td><td><code>{}</code></td><td><code>{}</code></td><td><code>{}</code></td><td><code>{}</code></td></tr>",
+                esc(&get(e, "id")),
+                esc(if shape.is_empty() { "box" } else { &shape }),
+                esc(&get(e, "size")),
+                esc(&at),
+                esc(&get(e, "turn")),
+                esc(&get(e, "colour"))
+            ));
+        }
+        h.push_str("</tbody></table></div>");
+    }
+    let joints: Vec<_> = t.entries.iter().filter(|e| e.0 == "joint").collect();
+    h.push_str("<h2>What holds it</h2>");
+    if joints.is_empty() {
+        h.push_str("<p>Nothing: it is free.</p>");
+    } else {
+        h.push_str("<div class=\"tw\"><table><thead><tr><th>joint</th><th>part</th><th>to</th><th>at</th><th>breaks (N)</th><th>twist (N·m)</th></tr></thead><tbody>");
+        for (_, e) in &joints {
+            let kind = get(e, "kind");
+            let to = get(e, "to");
+            h.push_str(&format!(
+                "<tr><td>{}</td><td><code>{}</code></td><td><code>{}</code></td><td><code>{}</code></td><td>{}</td><td>{}</td></tr>",
+                esc(if kind.is_empty() { "weld" } else { &kind }),
+                esc(&get(e, "part")),
+                esc(if to.is_empty() { "world" } else { &to }),
+                esc(&get(e, "at")),
+                esc(&get(e, "breaks")),
+                esc(&get(e, "twist"))
+            ));
+        }
+        h.push_str("</tbody></table></div>");
+    }
+    let behaviours: Vec<_> = t.entries.iter().filter(|e| e.0 == "behaviour").collect();
+    if !behaviours.is_empty() {
+        h.push_str("<h2>What it does</h2><div class=\"tw\"><table><thead><tr><th>behaviour</th><th>its numbers</th></tr></thead><tbody>");
+        for (_, e) in &behaviours {
+            let nums: Vec<String> = e
+                .iter()
+                .filter(|(k, _)| k != "kind")
+                .map(|(k, v)| format!("{k} {}", unquote(v)))
+                .collect();
+            h.push_str(&format!(
+                "<tr><td><code>{}</code></td><td>{}</td></tr>",
+                esc(&get(e, "kind")),
+                esc(&nums.join("; "))
             ));
         }
         h.push_str("</tbody></table></div>");

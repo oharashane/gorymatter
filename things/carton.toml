@@ -1,0 +1,13 @@
+# A bundle of cartons wrapped together on a pallet in the freight yard (D-54): 0.92 by 1.12 m
+# and 0.9 m tall, 30 kg, free (its origin its middle). A thing file (D-127).
+name = "carton"
+about = "A wrapped bundle of cartons on a pallet, 0.9 m tall, 30 kg, free."
+material = "wood"
+friction = 0.7
+mass = 30
+
+[[part]]
+id = "bundle"
+size = [0.92, 0.9, 1.12]
+at = [0, 0, 0]
+colour = "carton"

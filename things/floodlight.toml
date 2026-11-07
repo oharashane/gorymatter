@@ -1,0 +1,26 @@
+# A parking lot's floodlight (D-102): a 9 m steel pole, 24 cm square, held at its foot as the
+# town's lamp posts are (D-29). Lit, its lamp glows at the top and throws its light down over
+# the lot; the generator draws the lamp and its light (a dead one has no lamp drawn). A thing
+# file (D-127): read by name when one spawns, checked and tried by `gmat check`.
+name = "floodlight"
+about = "A parking lot's floodlight: a 9 m steel pole, 250 kg, welded at its foot as a lamp post is; its lamp goes dark when it falls."
+material = "metal"
+friction = 0.6
+mass = 250
+
+[[part]]
+id = "pole"
+size = [0.24, 8.85, 0.24]
+at = [0, 4.425, 0]
+colour = "metal"
+
+[[joint]]
+kind = "weld"
+part = "pole"
+to = "world"
+at = [0, 0, 0]
+breaks = 30000
+twist = 40000
+
+[[behaviour]]
+kind = "lamp"

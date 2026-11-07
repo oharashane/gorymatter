@@ -8,3 +8,5 @@ demo/scenarios/out/
 # the lab's wiki, made from the repo at deploy (D-73)
 demo/wiki/data.json
 demo/wiki/data.json.new
+# the town print test's own print, written beside the kept one when they differ (D-127)
+*.now.txt

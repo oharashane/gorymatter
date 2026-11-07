@@ -1,0 +1,21 @@
+# A block of rubble from a building that fell (D-102): a broken piece of one with its rooms'
+# air in it, 300 kg/m³ (a building is about a tonne for each square metre of a 3.2 m floor),
+# not solid concrete (2,400). Free and heavy: on seed 1987 the town's 277 blocks weigh from
+# 188 kg to 24,676, the middle one 2,897 kg. The placer sets its three sizes and sets it down
+# turned any way (its origin its middle). A thing file (D-127).
+name = "debris"
+about = "A block of rubble: a broken piece of a building with its rooms' air in it, 300 kg/m³, free and heavy; a car shoves the middle-sized ones, the wand tips them."
+material = "concrete"
+friction = 0.8
+density = 300
+
+[dimensions]
+width = 2
+height = 1
+depth = 1.6
+
+[[part]]
+id = "block"
+size = ["width", "height", "depth"]
+at = [0, 0, 0]
+colour = "rubble"

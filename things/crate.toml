@@ -1,0 +1,14 @@
+# A wooden crate in the town's streets: a metre on a side, 30 kg, free (its origin its middle);
+# a stack of them by the start, loose ones in the road. Thrown fast enough it gibs a zombie
+# (D-29). A thing file (D-127).
+name = "crate"
+about = "A wooden crate, a metre on a side, 30 kg; yeeted at 12 m/s or more it takes a zombie apart."
+material = "wood"
+friction = 0.8
+mass = 30
+
+[[part]]
+id = "box"
+size = [1, 1, 1]
+at = [0, 0, 0]
+colour = "crate"

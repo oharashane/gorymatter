@@ -1,0 +1,15 @@
+# A steel drum by the freight yard's dock ramp (D-54): 90 cm tall and 60 cm across, 30 kg, free
+# (its origin its middle), asleep until touched. Not a fire barrel: nothing in it burns. A thing
+# file (D-127).
+name = "drum"
+about = "A steel drum, 90 cm tall, 30 kg, free; nothing in it burns."
+material = "metal"
+friction = 0.7
+mass = 30
+
+[[part]]
+id = "drum"
+shape = "cylinder"
+size = [0.6, 0.9, 0.6]
+at = [0, 0, 0]
+colour = "rust"

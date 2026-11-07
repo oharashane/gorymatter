@@ -1,0 +1,14 @@
+# A pallet in the freight yard (D-54): wood, 1.0 by 1.2 m and 14.4 cm thick, 22 kg, free (its
+# origin its middle); in the racks, in stacks on the floor and about the court, asleep until
+# touched. A thing file (D-127).
+name = "pallet"
+about = "A wooden pallet, 1.0 by 1.2 m, 22 kg, free."
+material = "wood"
+friction = 0.7
+mass = 22
+
+[[part]]
+id = "deck"
+size = [1.0, 0.144, 1.2]
+at = [0, 0, 0]
+colour = "pallet"
