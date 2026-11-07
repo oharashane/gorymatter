@@ -10341,8 +10341,9 @@ bike alone on a floor of its own and the racks in seed 1987's town.
   bikes, `EBIKE_WHAT` picks), `ebike_springs`, `ebike_cost`, `ebike_world_cost`. The lamps' test
   reads a model's spots given on a line of their own (`HEADLIGHTS.ebike`), and the shared-grip
   setting's test leaves out every bike, as `share_grip` does. Play's suite after merging master
-  (D-115, D-116): 404 passed, 2 failed (those two tests, then fixed), 170 ignored; then the lamps',
-  the shared grip's and the e-bike's tests again, all passed. The wiki's check: 0 problems.
+  (D-115, D-116): 404 passed, 2 failed (those two tests, then fixed), 170 ignored; after merging
+  master again (D-116's addition) with them fixed: 407 passed, 0 failed, 170 ignored. The wiki's
+  check: 0 problems.
 - **For the owner to feel**: the slow build to about 25 mph and whether it should come sooner; its
   turns at a crawl and at speed against the motorbike's; the display (two digits, the battery and
   the bolt) low over the basket; the whirr and the tick; the half minute before a fresh one; where
