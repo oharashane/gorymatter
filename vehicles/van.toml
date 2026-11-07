@@ -1,0 +1,501 @@
+# The cargo van (D-118; the owner: "windowless cargo van"): a boxy high-roofed panel van. A cab with
+# a windscreen and glass in its two doors; behind the seats a bulkhead, and behind that a closed
+# cargo box with no glass at all: twin doors at the back hung at its corners, a side door on the
+# kerb side hung at its front edge, each opened and shut by E looking at it, held by its hinge's
+# motor (play's `van`). Players stand and ride in the back as on the bus's floor (D-111's
+# `riding`); its roof clears a standing player.
+#
+# Built as the sedan is (D-25): a frame with ends that bend, a nose and a tail on crush mounts,
+# a bonnet that folds; a medium weight, a petrol V6 with its pull broad and low, five gears, rear drive,
+# stiff springs for a load.
+name = "cargo van"
+weld_window = 0.05
+about = "A high-roofed panel van: about 2,100 kg, a 220 N·m petrol V6 (396 in the game) to 4,800 rpm, five gears, rear drive; glass only in its cab, a closed cargo box behind with twin back doors and a side door on hinges."
+
+[chassis]
+size = [0.96, 0.16, 4.5]         # the frame, full extents, metres (its top at y = 0.08, its ends at z = ±2.25)
+mass = 1264
+# (the frame and all that hangs from it, low; behind the middle, toward the back axle and the
+# cargo box's floor: forward of the middle, its tail stepped out round a turn on shared tyres)
+centre_of_mass = [0, -0.2, -0.15]
+colour = "black"
+
+[wheels]
+radius = 0.36
+width = 0.22
+track = 1.66
+rear_track = 1.62
+wheelbase = 3.1
+attach = 0.0
+suspension = [0.08, 0.24]
+frequency = 2.6
+front_frequency = 3.2
+damping = 0.5
+steer = 36
+drive = "rear"
+brake = 1900
+hand_brake = 3200
+anti_roll = 0                    # (none, as the bus since D-111's addition: Jolt hands a bar's push to the springs as a speed)
+inertia = 1.2
+shared_tyre = { peak_along = 0.15 }  # (every car sharing its grip, D-110: a late-80s van's light-truck bias-ply, gripping most slipping 15%; on a radial's 0.10 W held round a turn at 60 km/h slid it 37.7°)
+
+[engine]
+torque = 220                     # a petrol V6: 396 N·m as the game drives it
+rpm = [700, 4800]
+inertia = 0.6
+shift = [3800, 1800]
+
+[gearbox]
+ratios = [3.9, 2.25, 1.45, 1.0, 0.8]
+reverse = [-3.7]
+final = 4.3
+clutch = 25
+
+# Panels: centres against the frame's centre (its top at y = 0.08, its ends at z = ±2.25; the
+# ground about 0.53 m below it standing), sizes full extents; +X is the van's left.
+
+# --- the floor: one strip between the wheels' wells, the length of the van ---
+[[panel]]
+id = "floor"
+at = [0, 0.1, -0.35]
+size = [1.36, 0.06, 4.2]
+mass = 50
+breaks = 300000
+colour = "dark"
+
+# --- the cab ---
+[[panel]]
+id = "firewall"
+at = [0, 0.36, 1.8]
+size = [1.88, 0.58, 0.06]
+mass = 15
+breaks = 60000
+colour = "dark"
+
+[[panel]]
+id = "windscreen"
+at = [0, 1.105, 1.65]
+size = [1.76, 0.98, 0.04]
+tilt = [-18, 0, 0]
+mass = 16
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "pillar_fl"
+at = [0.92, 1.105, 1.65]
+size = [0.08, 0.98, 0.08]
+tilt = [-18, 0, 0]
+mass = 4
+breaks = 9000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_fr"
+at = [-0.92, 1.105, 1.65]
+size = [0.08, 0.98, 0.08]
+tilt = [-18, 0, 0]
+mass = 4
+breaks = 9000
+colour = "maroon"
+
+# (the high roof's front face, over the windscreen)
+[[panel]]
+id = "header"
+at = [0, 1.82, 1.5]
+size = [1.92, 0.5, 0.06]
+mass = 10
+breaks = 20000
+colour = "maroon"
+
+[[panel]]
+id = "roof"
+at = [0, 2.04, -0.48]
+size = [1.94, 0.06, 3.96]
+mass = 40
+breaks = 80000
+colour = "maroon"
+
+[[panel]]
+id = "door_l"
+at = [0.95, 0.475, 1.19]
+size = [0.06, 0.51, 1.12]
+mass = 30
+breaks = 30000
+hinge = { at = [0.95, 0.475, 1.75], axis = [0, 1, 0], limits = [-70, 0], bends = 8, latch = 9000 }
+colour = "maroon"
+
+[[panel]]
+id = "door_r"
+at = [-0.95, 0.475, 1.19]
+size = [0.06, 0.51, 1.12]
+mass = 30
+breaks = 30000
+hinge = { at = [-0.95, 0.475, 1.75], axis = [0, 1, 0], limits = [0, 70], bends = 8, latch = 9000 }
+colour = "maroon"
+
+# (above the doors' glass to the roof, and the posts behind the doors)
+[[panel]]
+id = "cab_top_l"
+at = [0.96, 1.715, 0.93]
+size = [0.06, 0.63, 1.26]
+mass = 10
+breaks = 20000
+colour = "maroon"
+
+[[panel]]
+id = "cab_top_r"
+at = [-0.96, 1.715, 0.93]
+size = [0.06, 0.63, 1.26]
+mass = 10
+breaks = 20000
+colour = "maroon"
+
+[[panel]]
+id = "post_l"
+at = [0.96, 0.74, 0.465]
+size = [0.06, 1.34, 0.33]
+mass = 8
+breaks = 30000
+colour = "maroon"
+
+[[panel]]
+id = "post_r"
+at = [-0.96, 0.74, 0.465]
+size = [0.06, 1.34, 0.33]
+mass = 8
+breaks = 30000
+colour = "maroon"
+
+[[panel]]
+id = "seat_l"
+at = [0.45, 0.3, 0.95]
+size = [0.52, 0.15, 0.52]
+mass = 12
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.45, 0.3, 0.95]
+size = [0.52, 0.15, 0.52]
+mass = 12
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.45, 0.62, 0.66]
+size = [0.52, 0.5, 0.08]
+mass = 6
+breaks = 12000
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.45, 0.62, 0.66]
+size = [0.52, 0.5, 0.08]
+mass = 6
+breaks = 12000
+colour = "black"
+
+# (the bulkhead behind the seats: steel, floor to roof, wall to wall; the cargo box behind it)
+[[panel]]
+id = "bulkhead"
+at = [0, 1.04, 0.3]
+size = [1.86, 1.94, 0.05]
+mass = 25
+breaks = 120000
+colour = "dark"
+
+# --- the cargo box: no glass. Its left wall whole; its right wall behind the side door, a strip
+# over the doorway; twin doors at the back under a strip over them ---
+[[panel]]
+id = "wall_l"
+at = [0.96, 1.04, -1.085]
+size = [0.05, 1.94, 2.73]
+mass = 48
+breaks = 150000
+colour = "maroon"
+
+[[panel]]
+id = "wall_r"
+at = [-0.96, 1.04, -1.7]
+size = [0.05, 1.94, 1.5]
+mass = 26
+breaks = 150000
+colour = "maroon"
+
+[[panel]]
+id = "over_side"
+at = [-0.96, 2.0, -0.34]
+size = [0.05, 0.02, 1.22]
+mass = 3
+breaks = 20000
+colour = "maroon"
+
+# (a step outside the side door, its top 0.4 m off the road, as the back's step bumper; the doorways
+# reach to the roof: with strips 10 cm deep over them a player, 1.8 m tall, could not step in)
+[[panel]]
+id = "side_step"
+at = [-1.08, -0.2, -0.34]
+size = [0.24, 0.08, 1.0]
+mass = 6
+breaks = 60000
+colour = "black"
+
+# The doors hang on hinges with no latch, held shut or open by their motors (play's `van`): a
+# push past them turns them, a crash past their hinges' rating tears them off.
+[[panel]]
+id = "side_door"
+at = [-0.965, 1.04, -0.34]
+size = [0.05, 1.9, 1.22]
+mass = 32
+breaks = 60000
+hinge = { at = [-0.965, 1.04, 0.27], axis = [0, 1, 0], limits = [0, 100], bends = 30 }
+colour = "maroon"
+
+[[panel]]
+id = "over_back"
+at = [0, 2.0, -2.475]
+size = [1.94, 0.02, 0.05]
+mass = 4
+breaks = 20000
+colour = "maroon"
+
+[[panel]]
+id = "back_door_l"
+at = [0.475, 1.025, -2.475]
+size = [0.93, 1.93, 0.05]
+mass = 28
+breaks = 60000
+hinge = { at = [0.94, 1.025, -2.475], axis = [0, 1, 0], limits = [-170, 0], bends = 30 }
+colour = "maroon"
+
+[[panel]]
+id = "back_door_r"
+at = [-0.475, 1.025, -2.475]
+size = [0.93, 1.93, 0.05]
+mass = 28
+breaks = 60000
+hinge = { at = [-0.94, 1.025, -2.475], axis = [0, 1, 0], limits = [0, 170], bends = 30 }
+colour = "maroon"
+
+# --- the nose: on the frame's front end, which bends (D-27) ---
+[[panel]]
+id = "frame_front"
+at = [0, -0.02, 2.4]
+size = [0.96, 0.16, 0.3]
+mass = 40
+breaks = 500000
+bend = { at = [0, 0, 2.25], limits = [5, 10, 15], bends = 30000 }
+colour = "black"
+
+[[panel]]
+id = "front_bumper"
+on = "frame_front"
+at = [0, -0.06, 2.64]
+size = [1.96, 0.2, 0.12]
+mass = 22
+breaks = 60000
+crush = [0.35, 35000]
+colour = "steel"
+
+[[panel]]
+id = "grille"
+on = "frame_front"
+at = [0, 0.3, 2.58]
+size = [1.3, 0.4, 0.05]
+mass = 6
+breaks = 12000
+crush = [0.4, 8000]
+colour = "black"
+
+[[panel]]
+id = "headlight_l"
+on = "frame_front"
+at = [0.7, 0.36, 2.59]
+size = [0.3, 0.18, 0.04]
+mass = 1.5
+breaks = 1500
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "frame_front"
+at = [-0.7, 0.36, 2.59]
+size = [0.3, 0.18, 0.04]
+mass = 1.5
+breaks = 1500
+colour = "steel"
+
+[[panel]]
+id = "engine"
+on = "frame_front"
+at = [0, 0.22, 2.12]
+size = [0.62, 0.5, 0.62]
+mass = 120
+breaks = 120000
+crush = [0.35, 90000]
+colour = "dark"
+
+[[panel]]
+id = "wing_l"
+on = "frame_front"
+at = [0.96, 0.42, 2.15]
+size = [0.06, 0.4, 0.9]
+mass = 9
+breaks = 16000
+crush = [0.4, 10000]
+colour = "maroon"
+
+[[panel]]
+id = "wing_r"
+on = "frame_front"
+at = [-0.96, 0.42, 2.15]
+size = [0.06, 0.4, 0.9]
+mass = 9
+breaks = 16000
+crush = [0.4, 10000]
+colour = "maroon"
+
+[[panel]]
+id = "bonnet_rear"
+at = [0, 0.645, 2.005]
+size = [1.86, 0.05, 0.41]
+tilt = [-4.0, 0, 0]
+mass = 8
+air = 1.2
+breaks = 20000
+sprung = [0.18, 110]
+hinge = { at = [0, 0.63, 1.8], axis = [1, 0, 0], limits = [-70, 0], bends = 150 }
+colour = "maroon"
+
+[[panel]]
+id = "bonnet_front"
+at = [0, 0.645, 2.415]
+size = [1.86, 0.05, 0.41]
+tilt = [5.3, 0, 0]
+mass = 7
+air = 1.2
+breaks = 16000
+on = "bonnet_rear"
+hinge = { at = [0, 0.665, 2.21], axis = [1, 0, 0], limits = [0, 150], bends = 120 }
+pin = { to = "grille", at = [0, 0.5, 2.56], breaks = 9000, sprung = [0.18, 110] }
+colour = "maroon"
+
+# --- the tail: on the frame's back end, a step bumper under the back doors ---
+[[panel]]
+id = "frame_rear"
+at = [0, -0.02, -2.37]
+size = [0.96, 0.16, 0.24]
+mass = 35
+breaks = 400000
+bend = { at = [0, 0, -2.25], limits = [5, 10, 15], bends = 25000 }
+colour = "black"
+
+[[panel]]
+id = "rear_bumper"
+on = "frame_rear"
+at = [0, -0.16, -2.62]
+size = [1.8, 0.12, 0.26]
+mass = 18
+breaks = 60000
+crush = [0.25, 30000]
+colour = "steel"
+
+# --- the cab's side windows (D-101): glass on its doors ---
+[[panel]]
+id = "windscreen_fl"
+on = "door_l"
+at = [0.93, 1.06, 1.1]
+size = [0.03, 0.64, 0.92]
+mass = 5
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_fr"
+on = "door_r"
+at = [-0.93, 1.06, 1.1]
+size = [0.03, 0.64, 0.92]
+mass = 5
+breaks = 3000
+colour = "steel"
+
+# --- under its sides: a sill between the wheels, a skirt behind each back wheel, and a block
+# inside each tyre (Jolt's wheels are casts that meet nothing; the tyres' weight was the
+# chassis's, so its mass is 36 kg less for them): a car into its side meets these instead of
+# sliding under its walls and lifting it over (a sedan at 40 km/h rolled it onto its side without
+# them, as one under the bus's floor rolled the bus, D-111) ---
+[[panel]]
+id = "sill_l"
+at = [0.95, -0.125, 0.0]
+size = [0.06, 0.39, 2.3]
+mass = 16
+breaks = 120000
+friction = 0.15
+colour = "black"
+
+[[panel]]
+id = "sill_r"
+at = [-0.95, -0.125, 0.0]
+size = [0.06, 0.39, 2.3]
+mass = 16
+breaks = 120000
+friction = 0.15
+colour = "black"
+
+[[panel]]
+id = "skirt_l"
+at = [0.96, -0.125, -2.2]
+size = [0.05, 0.39, 0.5]
+mass = 5
+breaks = 60000
+friction = 0.15
+colour = "maroon"
+
+[[panel]]
+id = "skirt_r"
+at = [-0.96, -0.125, -2.2]
+size = [0.05, 0.39, 0.5]
+mass = 5
+breaks = 60000
+friction = 0.15
+colour = "maroon"
+
+[[panel]]
+id = "tyre_fl"
+at = [0.83, -0.18, 1.55]
+size = [0.18, 0.4, 0.56]
+mass = 9
+breaks = 120000
+friction = 0.15
+colour = "black"
+
+[[panel]]
+id = "tyre_fr"
+at = [-0.83, -0.18, 1.55]
+size = [0.18, 0.4, 0.56]
+mass = 9
+breaks = 120000
+friction = 0.15
+colour = "black"
+
+[[panel]]
+id = "tyre_rl"
+at = [0.81, -0.18, -1.55]
+size = [0.18, 0.4, 0.56]
+mass = 9
+breaks = 120000
+friction = 0.15
+colour = "black"
+
+[[panel]]
+id = "tyre_rr"
+at = [-0.81, -0.18, -1.55]
+size = [0.18, 0.4, 0.56]
+mass = 9
+breaks = 120000
+friction = 0.15
+colour = "black"

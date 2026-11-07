@@ -19,7 +19,7 @@ fn slot_of(g: &Game) -> usize {
 /// From a standstill at full gas, a paddle up at 90% of the redline (off the gas for the shift,
 /// D-85): the seconds to 60 and to 100 km/h, and the most it reaches before its red line in its
 /// top gear (or 60 s), km/h.
-fn run_up(model: &str) -> (f32, f32, f32) {
+pub(super) fn run_up(model: &str) -> (f32, f32, f32) {
     let (mut g, read) = in_a(model);
     let redline = redline_of(&g, model);
     let top_gear = g.vehs[slot_of(&g)].file.gearbox.ratios.len() as i32;
@@ -66,7 +66,7 @@ fn hold_speed(g: &mut Game, read: &dyn Fn(&Game) -> Dash, redline: f32, kmh: f32
 }
 
 /// Brought to `kmh` on the floor, then S held: the metres and seconds to a stop.
-fn stop_from(model: &str, kmh: f32) -> (f32, f32) {
+pub(super) fn stop_from(model: &str, kmh: f32) -> (f32, f32) {
     let (mut g, read) = in_a(model);
     let redline = redline_of(&g, model);
     let mut wait = 0u32;

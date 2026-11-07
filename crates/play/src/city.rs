@@ -21,6 +21,7 @@ mod smallcars;
 mod sportbays;
 mod surfaces;
 mod trucks;
+mod workbays;
 pub use alleys::AlleyMark;
 pub use charger::Charger;
 #[cfg_attr(not(test), allow(unused_imports))]
@@ -3996,6 +3997,9 @@ mod tests {
                     // (D-117: the saloon's bay in the north row, the rally car's at the
                     // trailhead)
                     "saloon",
+                    // (D-118: the van's gap, then the pickup's)
+                    "van",
+                    "pickup",
                     "rally"
                 ]
             );
