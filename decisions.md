@@ -9802,6 +9802,58 @@ gears?" The tipping stays as it is: a rig on its side stays there.
 - **For the owner to judge by driving it**: eighteen gears by the paddles; pressing twice to skip;
   pulling away in third or fourth loaded and higher alone; the revs at a cruise.
 
+**Addition, 2026-11-06: the low gears pull through their own speeds.** The owner: "im not sure about
+the 18wheeler gears, are the low gears correctly tuned? because it seems like 1-5 are all the same".
+They were the same, and not because of the ratios: the gearbox is the real one, and its low gears
+are close by design (at the red line 7.0, 8.2, 11.7, 13.8, 16.6, 19.5, 22.9 and 26.8 km/h in first
+to eighth; the deep pair and first's two halves are crawler steps a loaded driver starts in, and an
+empty one skips). Full throttle put more torque through them than the drive tyres hold, loaded and
+alone, so in each the tyres spun, the engine went to its limiter at a walking pace, and the next gear
+began the same way.
+
+- **What was measured** (play's `semi_low_gears`: on a floor of its own, its driver up from first, a
+  paddle up each time the engine reaches 2,050 rpm and not sooner than 0.2 s after the last; and from
+  a standstill in each of the first four gears, W held 3 s; the pull is the driven tyres' along the
+  road): loaded, first to fifth were each over in 0.22 to 0.33 s, the rig going from 0 to 7.8 km/h
+  over all five with the engine at 2,077 to 2,141 rpm and a drive tyre slipping 3.9 to 9.7 times the
+  road's speed; from a standstill each of the first four ran up to its red-line speed
+  in the 3 s (7.0, 8.1, 11.7 and 13.7 km/h), the engine at 2,118 to 2,142 rpm, a tyre slipping 4.5
+  to 17.1 times the road's speed, the mean pull 25.6 to 46.9 kN. Alone, first to eighth were each
+  over in 0.22 to 0.28 s at 2,063 to 2,120 rpm. Nothing else made them alike: Jolt's gearbox was in
+  the gear the dash read every tick; the paddles stepped one gear a press; the governor eases the gas
+  only near 105 km/h; the engine's curve rises from 0.3 at idle to all of it at 1,000 rpm; the clutch
+  dips only off the gas.
+- **What changed: the engine's controller limits its torque in the low gears**, as a heavy truck's
+  does to spare its driveline. A new `[gearbox] axle_torque`: the most torque at the drive axles any
+  gear is given, the gas cut to the share of the engine's torque that gives it in a gear whose ratio
+  would give more; none by default, so every other file is as it was. The tractor's is 26 kN·m: full
+  torque from eleventh up, 92% in tenth, down to a sixth in first. Measured with 40 and 30 kN·m too: at
+  40, first and second still ran to their limiters from a standstill (2,106 rpm); at 30 the rig took
+  23.05 s to 60 km/h loaded; 26 was chosen for gears that each last about a second loaded.
+- **Before and after**, loaded (the same measure):
+
+  | | full torque | 26 kN·m at the axles |
+  |---|---|---|
+  | up from first: each gear's seconds, first to eighth | 0.33, 0.22, 0.22, 0.23, 0.27, 0.53, 0.73, 1.17 | 3.83, 0.48, 1.17, 0.68, 0.90, 0.87, 1.00, 1.02 |
+  | the speed leaving each, km/h | 1.5, 2.7, 4.3, 5.9, 7.8, 11.7, 16.2, 22.1 | 6.8, 8.0, 11.4, 13.3, 16.0, 18.6, 21.8, 25.0 |
+  | the tyres' most slip, fifth to eighth | 4.08, 3.30, 1.76, 0.86 | 0.28, 0.19, 0.14, 0.12 |
+  | from a standstill, W 3 s, in first to fourth: km/h, rpm | 7.0, 8.1, 11.7, 13.7; 2,141, 2,142, 2,121, 2,118 | 5.8, 6.8, 8.7, 9.2; 1,737, 1,752, 1,621, 1,524 |
+  | 0 to 60 / 90 km/h, up through every gear (`semi_gears`) | 21.15 / 59.05 s | 24.43 / 62.35 s |
+  | alone: 0 to 60 / 90 km/h | 6.55 / 12.87 s | 7.87 / 14.18 s |
+
+  Loaded, the revs now climb through each gear's speeds and the next gear starts lower. Alone its
+  tyres still spin in the low gears (from a standstill, 2,092 to 2,099 rpm after 3 s), as an empty
+  tractor's do: a driver skips them. Its fastest (102.4 km/h loaded, 103.4 alone) and its stops from
+  50 km/h (25.2 m, 17.5 m) are as they were. Pulling away loaded, W held 4 s, in fourth it reached
+  12.2 km/h, running; in fifth it stalled where it stood, as before.
+- **Tests**: `the_semi_s_low_gears_pull_through_their_speeds` (loaded, up from first, third to eighth
+  each 0.4 s or more; from a standstill in third and fourth, W held 3 s, faster than 5 km/h and under
+  2,000 rpm). The measure, ignored: `semi_low_gears` (`SEMI_AXLE` tries another limit, 0 none;
+  `SEMI_SHIFT_AT`, `SEMI_TRACE`).
+- **For the owner to feel**: loaded, the revs climbing in each low gear, a paddle up every second or
+  so; starting in third or fourth loaded and skipping gears empty, as a trucker does; whether 26 kN·m
+  makes a loaded start too slow (it costs about 3 s to 60 km/h).
+
 ## D-113 — The auto shop builds the tuk tuk, the muscle car, the hatchback, the wagon and the mini; the track car, the 18-wheeler and the school bus come home a minute after they are taken (2026-11-05)
 
 The owner: "the garage needs to be able to create the tuktuk, challenger, honda, station wagon,
@@ -10719,6 +10771,45 @@ maker's name and no grille of anyone's.
 - **Not yet**: a car into either's side at 60 km/h rolls it (above); the sword reaches a rider in
   the van's box through its wall; the pickup's tailgate does not open by hand; the bull bar's hoop
   is drawn, not felt.
+
+**Addition, 2026-11-06: the pickup lighter.** The owner: "the van and truck are great. i think the
+truck should be and feel a little lighter, but its nice". It is still the same truck, slow to 100
+and as hard to wreck.
+
+- **What changed** (`vehicles/pickup.toml`): its masses toward a real compact pickup's, 1,539 kg
+  from 1,881: the chassis (the frame and what hangs on it) 800 kg from 960, the engine 120 from
+  140, and the panels lighter, each as strong as before (their ratings are forces, not masses). A
+  smaller flywheel (0.6 kg·m² from 0.9) and lighter wheels (1.2 from 1.6), so its revs and its
+  wheels answer the gas quicker. Its springs a little firmer, 2.9 Hz behind and 3.4 in front (2.6
+  and 3.1), standing at 0.210 to 0.214 m of 0.08 to 0.29. Its air's drag kept as it was: Jolt's
+  damping goes with the mass (D-112), so its `drag` is 0.061, the 0.05 every car has times its old
+  mass over its new; on 0.05 and its 200 N·m it reached 100 km/h in 12.63 s and 125.6 at the top,
+  on 0.061 15.63 s and 115.7. Its diesel 185 N·m from 200, so it stays as slow to 100 and at the
+  top as it was, and quicker off the line.
+- **Before and after** (play's `pickup_feel`, `workcars_walls`, `workcars_side` on this tree; a step
+  steer is the wheel at 0.3 of the lock at 60 km/h, the speed held):
+
+  | | before | after |
+  |---|---|---|
+  | mass | 1,881 kg | 1,539 kg |
+  | 0 to 30 / 60 / 100 km/h | 2.47 / 5.28 / 23.63 s | 1.97 / 4.67 / 19.98 s |
+  | top | 108.7 km/h | 109.8 km/h |
+  | stopped from 50 km/h | 12.14 m | 11.45 m |
+  | step steer: steady yaw, 90% of it in, most roll | 31.1°/s, 0.23 s, 4.57° | 30.9°/s, 0.23 s, 3.80° |
+  | held turn at 60, W held: most yaw, slip, tilt | 32.8°/s, 1.7°, 4.60° | 31.5°/s, 1.7°, 3.89° |
+  | lane change at 78 km/h: most yaw, slip, settled in | 26.7°/s, 1.2°, 0.35 s | 26.0°/s, 1.0°, 0.33 s |
+  | into a wall in the game at 50 / 80 km/h square | 28.0 / 52.6 g; nothing off; engine 100 / 100% | 27.8 / 47.8 g; nothing off; 99 / 100% |
+  | the same half on | 28.0 / 48.5 g; nothing off; 100 / 100% | 27.8 / 48.3 g; nothing off; 100 / 100% |
+  | a sedan into its side at 40 km/h: tilt, shoved | 8.4°, 1.79 m | 7.2°, 2.52 m |
+  | at 60 km/h | 179.5°, on its roof, 5.65 m; its windscreen and the left door's glass off | 116.7°, on its side, 6.28 m; its windscreen off |
+
+  The yaw's rise is the keys' (D-22), the same for every car: 0.23 s the sedan's too. Lighter, a car
+  in its side shoves it further and it still rolls at 60 km/h, onto its side rather than its roof.
+  Alone, into a wall at 80 km/h half on it lost its right headlamp, as before; its frame's front end
+  swung up 30.1° square on at 80 (19.8° before) and sprang back (0.4° left). At the shared grip (2)
+  the held turn slips 1.6°. A rider in its bed through D-118's drive moved 0.49 m against it.
+- **For the owner to feel**: the lighter pull off the line and the lean in a turn; that it is still
+  slow to 100 and tops out near 110.
 
 ## D-119 — City e-bikes: a light step-through share bike on a weak hub motor, quick to steer; two racks of one, a fresh one in its rack half a minute after it is taken (2026-11-06)
 

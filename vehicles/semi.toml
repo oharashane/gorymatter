@@ -69,6 +69,13 @@ reverse = [-13.86]
 final = 4.1
 pulls_away = 4                   # it pulls away in its first four (the deep pair, first's two halves), as a car in first and second (D-96)
 clutch = 100                     # a clutch to hold the diesel's torque
+# Its engine's controller lets at most 26 kN·m through to the drive axles in any gear (D-112's
+# 2026-11-06 addition), as a heavy truck's limits its torque in the low gears to spare its
+# driveline: full torque from eleventh up, a share of it below (a sixth in first). Without it, full
+# throttle spun the drive tyres through first to fifth, loaded, the engine on its limiter at a
+# walking pace in each, so they felt the same; with it, loaded, the tyres grip and the revs climb
+# through each gear's speeds.
+axle_torque = 26000
 
 # --- the nose: bumper, grille, headlights, the long bonnet, the steer axle's fenders ---
 [[panel]]

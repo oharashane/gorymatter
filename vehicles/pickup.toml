@@ -12,16 +12,23 @@
 # standing 0.55 m ahead of the engine, so a wall meets the bar, then the bumper, long before it
 # reaches the engine, the wings or the lamps. Everything still tears off past its rating, and its
 # glass breaks as any car's (D-101).
+#
+# Lighter since D-118's addition (the owner: "the truck should be and feel a little lighter"):
+# 1,539 kg from 1,881, a smaller flywheel and lighter wheels, firmer springs, its air's drag kept.
 name = "pickup"
-about = "A compact late-80s pickup: about 1,880 kg on a ladder frame, a 200 N·m turbo diesel (360 in the game) red-lined at 4,400 rpm, five gears, 4WD, a bench for two and an open bed; heavy-gauge panels on strong welds, stiff crush mounts and a bull bar ahead of the engine."
+about = "A compact late-80s pickup: about 1,540 kg on a ladder frame, a 185 N·m turbo diesel (333 in the game) red-lined at 4,400 rpm, five gears, 4WD, a bench for two and an open bed; heavy-gauge panels on strong welds, stiff crush mounts and a bull bar ahead of the engine."
 
 [chassis]
 size = [0.86, 0.2, 3.9]          # the ladder frame, full extents, metres (its top at y = 0.1, its ends at z = ±1.95)
-mass = 960
+mass = 800
 # (the frame and all that hangs from it: two axles, the transfer case, the gearbox, the tank and
 # the springs; forward with the gearbox and the front axle's diff, and down below the rails)
 centre_of_mass = [0, -0.22, 0.2]
 colour = "black"
+# the air on it and the road under it (D-112's `drag`): Jolt's 0.05 a second goes with the mass,
+# and made lighter (D-118's addition, from 1,881 kg) its air did not change, so 0.05 times 1,881
+# over its 1,539 kg
+drag = 0.061
 
 [wheels]
 radius = 0.36                    # 31-inch light-truck tyres
@@ -32,21 +39,21 @@ attach = 0.0
 suspension = [0.08, 0.24]
 # (Jolt springs each wheel for the chassis's own mass, about half the truck's: stiff enough that
 # every wheel stands on its spring, D-111's addition)
-frequency = 2.6
-front_frequency = 3.1
+frequency = 2.9
+front_frequency = 3.4
 damping = 0.5
 steer = 34
 drive = "all"
 brake = 1800
 hand_brake = 3000
 anti_roll = 0                    # (none, as the bus since D-111's addition: Jolt hands a bar's push to the springs as a speed)
-inertia = 1.6                    # each wheel and its heavy tyre, kg·m²
+inertia = 1.2                    # each wheel and its tyre, kg·m²
 shared_tyre = { peak_along = 0.13 }  # (every car sharing its grip, D-110: a late-80s light-truck radial, stiff-walled, gripping most slipping 13%)
 
 [engine]
-torque = 200                     # a small turbo diesel: 360 N·m as the game drives it (every car pulls 1.8 times its file)
+torque = 185                     # a small turbo diesel: 333 N·m as the game drives it (every car pulls 1.8 times its file)
 rpm = [750, 4400]
-inertia = 0.9                    # a diesel's heavy flywheel
+inertia = 0.6                    # a small diesel's flywheel
 shift = [3600, 1600]
 # a small turbo diesel's pull: 45% at idle and 65% at a fifth of the red line, below its boost,
 # all of it from 0.4, 95% at 0.8 and 85% at the red line
@@ -66,7 +73,7 @@ clutch = 30
 id = "cab_floor"
 at = [0, 0.08, 0.215]
 size = [1.6, 0.06, 1.45]
-mass = 40
+mass = 28
 breaks = 300000
 colour = "dark"
 
@@ -74,7 +81,7 @@ colour = "dark"
 id = "firewall"
 at = [0, 0.37, 0.95]
 size = [1.6, 0.52, 0.06]
-mass = 20
+mass = 15
 breaks = 300000
 colour = "dark"
 
@@ -82,7 +89,7 @@ colour = "dark"
 id = "door_l"
 at = [0.83, 0.36, 0.36]
 size = [0.06, 0.52, 1.12]
-mass = 38
+mass = 30
 breaks = 60000
 hinge = { at = [0.83, 0.36, 0.92], axis = [0, 1, 0], limits = [-70, 0], bends = 15, latch = 20000 }
 colour = "maroon"
@@ -91,7 +98,7 @@ colour = "maroon"
 id = "door_r"
 at = [-0.83, 0.36, 0.36]
 size = [0.06, 0.52, 1.12]
-mass = 38
+mass = 30
 breaks = 60000
 hinge = { at = [-0.83, 0.36, 0.92], axis = [0, 1, 0], limits = [0, 70], bends = 15, latch = 20000 }
 colour = "maroon"
@@ -100,7 +107,7 @@ colour = "maroon"
 id = "side_l"
 at = [0.83, 0.635, -0.36]
 size = [0.06, 1.07, 0.32]
-mass = 14
+mass = 11
 breaks = 90000
 colour = "maroon"
 
@@ -108,7 +115,7 @@ colour = "maroon"
 id = "side_r"
 at = [-0.83, 0.635, -0.36]
 size = [0.06, 1.07, 0.32]
-mass = 14
+mass = 11
 breaks = 90000
 colour = "maroon"
 
@@ -143,7 +150,7 @@ colour = "maroon"
 id = "roof"
 at = [0, 1.2, 0.1275]
 size = [1.6, 0.06, 1.295]
-mass = 22
+mass = 16
 breaks = 60000
 colour = "maroon"
 
@@ -151,7 +158,7 @@ colour = "maroon"
 id = "cab_back"
 at = [0, 0.39, -0.53]
 size = [1.6, 0.58, 0.05]
-mass = 18
+mass = 14
 breaks = 90000
 colour = "maroon"
 
@@ -184,7 +191,7 @@ colour = "steel"
 id = "seat_l"
 at = [0.37, 0.18, -0.15]
 size = [0.74, 0.15, 0.5]
-mass = 12
+mass = 10
 breaks = 40000
 colour = "brown"
 
@@ -192,7 +199,7 @@ colour = "brown"
 id = "seat_r"
 at = [-0.37, 0.18, -0.15]
 size = [0.74, 0.15, 0.5]
-mass = 12
+mass = 10
 breaks = 40000
 colour = "brown"
 
@@ -200,7 +207,7 @@ colour = "brown"
 id = "seatback_l"
 at = [0.37, 0.5, -0.43]
 size = [0.74, 0.5, 0.08]
-mass = 6
+mass = 5
 breaks = 30000
 colour = "brown"
 
@@ -208,7 +215,7 @@ colour = "brown"
 id = "seatback_r"
 at = [-0.37, 0.5, -0.43]
 size = [0.74, 0.5, 0.08]
-mass = 6
+mass = 5
 breaks = 30000
 colour = "brown"
 
@@ -217,7 +224,7 @@ colour = "brown"
 id = "frame_front"
 at = [0, -0.02, 2.13]
 size = [0.86, 0.18, 0.36]
-mass = 60
+mass = 45
 breaks = 1200000
 bend = { at = [0, 0, 1.95], limits = [4, 6, 8], bends = 100000 }
 colour = "black"
@@ -231,7 +238,7 @@ id = "bull_bar"
 on = "frame_front"
 at = [0, 0.03, 2.56]
 size = [1.36, 0.24, 0.1]
-mass = 35
+mass = 28
 breaks = 1500000
 crush = [0.25, 150000]
 colour = "black"
@@ -241,7 +248,7 @@ id = "front_bumper"
 on = "frame_front"
 at = [0, -0.02, 2.44]
 size = [1.66, 0.2, 0.12]
-mass = 30
+mass = 22
 breaks = 900000
 crush = [0.1, 120000]
 colour = "steel"
@@ -280,7 +287,7 @@ colour = "steel"
 id = "engine"
 at = [0, 0.28, 1.7]
 size = [0.62, 0.52, 0.72]
-mass = 140
+mass = 120
 breaks = 1800000
 crush = [0.25, 350000]
 colour = "dark"
@@ -290,7 +297,7 @@ id = "wing_l"
 on = "frame_front"
 at = [0.82, 0.37, 1.66]
 size = [0.06, 0.52, 1.3]
-mass = 14
+mass = 11
 breaks = 90000
 crush = [0.3, 40000]
 colour = "maroon"
@@ -300,7 +307,7 @@ id = "wing_r"
 on = "frame_front"
 at = [-0.82, 0.37, 1.66]
 size = [0.06, 0.52, 1.3]
-mass = 14
+mass = 11
 breaks = 90000
 crush = [0.3, 40000]
 colour = "maroon"
@@ -312,7 +319,7 @@ id = "bonnet_rear"
 at = [0, 0.645, 1.3]
 size = [1.62, 0.05, 0.7]
 tilt = [-2.0, 0, 0]
-mass = 14
+mass = 11
 air = 1.2
 breaks = 60000
 sprung = [0.18, 110]
@@ -324,7 +331,7 @@ id = "bonnet_front"
 at = [0, 0.645, 2.0]
 size = [1.62, 0.05, 0.7]
 tilt = [2.5, 0, 0]
-mass = 12
+mass = 10
 air = 1.2
 breaks = 50000
 on = "bonnet_rear"
@@ -337,7 +344,7 @@ colour = "maroon"
 id = "frame_rear"
 at = [0, -0.02, -2.13]
 size = [0.86, 0.18, 0.36]
-mass = 50
+mass = 38
 breaks = 1200000
 bend = { at = [0, 0, -1.95], limits = [4, 6, 8], bends = 90000 }
 colour = "black"
@@ -347,7 +354,7 @@ id = "rear_bumper"
 on = "frame_rear"
 at = [0, -0.04, -2.4]
 size = [1.66, 0.18, 0.16]
-mass = 25
+mass = 18
 breaks = 900000
 crush = [0.1, 120000]
 colour = "steel"
@@ -358,7 +365,7 @@ colour = "steel"
 id = "bed_floor"
 at = [0, 0.3, -1.46]
 size = [1.46, 0.06, 1.7]
-mass = 55
+mass = 40
 breaks = 400000
 colour = "dark"
 
@@ -366,7 +373,7 @@ colour = "dark"
 id = "bed_l"
 at = [0.79, 0.54, -1.46]
 size = [0.05, 0.42, 1.7]
-mass = 26
+mass = 19
 breaks = 150000
 colour = "maroon"
 
@@ -374,7 +381,7 @@ colour = "maroon"
 id = "bed_r"
 at = [-0.79, 0.54, -1.46]
 size = [0.05, 0.42, 1.7]
-mass = 26
+mass = 19
 breaks = 150000
 colour = "maroon"
 
@@ -382,7 +389,7 @@ colour = "maroon"
 id = "bed_front"
 at = [0, 0.54, -0.635]
 size = [1.53, 0.42, 0.05]
-mass = 18
+mass = 13
 breaks = 150000
 colour = "maroon"
 
@@ -390,7 +397,7 @@ colour = "maroon"
 id = "tailgate"
 at = [0, 0.54, -2.285]
 size = [1.53, 0.42, 0.05]
-mass = 20
+mass = 15
 breaks = 120000
 hinge = { at = [0, 0.33, -2.285], axis = [1, 0, 0], limits = [-95, 0], bends = 10, latch = 25000 }
 colour = "maroon"
@@ -423,7 +430,7 @@ colour = "steel"
 id = "sill_l"
 at = [0.8, -0.115, 0.0]
 size = [0.08, 0.39, 2.0]
-mass = 18
+mass = 14
 breaks = 150000
 friction = 0.15
 colour = "black"
@@ -432,7 +439,7 @@ colour = "black"
 id = "sill_r"
 at = [-0.8, -0.115, 0.0]
 size = [0.08, 0.39, 2.0]
-mass = 18
+mass = 14
 breaks = 150000
 friction = 0.15
 colour = "black"

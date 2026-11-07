@@ -7752,7 +7752,7 @@ impl Game {
         let v = &mut self.vehs[slot];
         // the gas turns the engine, the gear sends it forward or back (or nowhere, in
         // neutral); a crushed engine gives less (D-25)
-        let forward = gas * v.engine;
+        let forward = gas * v.engine * axle_share(&v.file, v.gear);
         let brake = pedal;
         // the throttle shut in a forward gear: the engine's own drag, more the faster it
         // turns, times the gear's ratio, so the lower the gear the harder it brakes (the owner,
@@ -8827,6 +8827,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+/// The share of its engine's torque a vehicle's controller lets through in `gear` (D-112's
+/// 2026-11-06 addition, `[gearbox] axle_torque`): all of it unless the gear's ratio would put more
+/// than that at the drive axles from the engine's whole torque.
+fn axle_share(file: &VehicleFile, gear: i32) -> f32 {
+    let Some(most) = file.gearbox.axle_torque else {
+        return 1.0;
+    };
+    let ratio = match gear {
+        n if n > 0 => file.gearbox.ratios[(n - 1) as usize],
+        n if n < 0 => file.gearbox.reverse.first().copied().unwrap_or(0.0).abs(),
+        _ => return 1.0,
+    } * file.gearbox.final_ratio;
+    (most / (file.engine.torque * ratio)).min(1.0)
+}
+
 /// The game's own feel on a vehicle file: cars' engines stronger (the owner, 2026-10-31:
 /// faster), every vehicle's brakes `BRAKES` times stronger (D-22: braking moving forward
 /// should bite harder).
@@ -9158,6 +9173,7 @@ mod tests {
     mod sportcars;
     pub(crate) mod stepup;
     mod trackbend;
+    mod trucks2;
     mod workcars;
 
     /// A game with one player holding the sword, a zombie set down `ahead` m in front of them,
