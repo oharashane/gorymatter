@@ -35,6 +35,13 @@ pub(crate) const AT: f32 = 1.7;
 pub(crate) const NEAR: f32 = 1.1;
 /// A smart one squares up to a step from this far off its face (m).
 pub(crate) const SQUARE_FAR: f32 = 3.5;
+/// A smart one reaches for whoever it is after from the step's foot, rather than stepping up, when
+/// they stand no farther than this onto the step's top past its face (m), and no farther than
+/// `REACH_ACROSS` along it from where its way meets the face (D-116's addition: at the town's
+/// metre-deep stoops and planters, a zombie that walked to the face took you from there more
+/// often than one that stepped up onto a top you stood on).
+pub(crate) const REACH_PAST: f32 = 1.0;
+pub(crate) const REACH_ACROSS: f32 = 1.0;
 /// A smart one keeps squaring up this many ticks after it last saw the step askew.
 pub(crate) const SQUARE_HOLD: u64 = 30;
 /// It looks every this many ticks (each zombie on its own tick of them).
@@ -188,6 +195,16 @@ pub(crate) fn look(world: &PhysicsWorld, state: &State, wish: Vec3, far: f32) ->
             floor: under,
         },
     })
+}
+
+/// Whether whoever is at `target` (on the ground plane: only across matters) stands within reach of
+/// `seen`'s foot: before its face, or onto its top no farther than `REACH_PAST`, and within
+/// `REACH_ACROSS` of where the way met the face. A smart one reaches from the foot then
+/// (D-116's addition); a dumb one climbs what it walks into regardless.
+pub(crate) fn reach_from_foot(seen: &Seen, target: Vec3) -> bool {
+    let d = (target - seen.step.face).with_y(0.0);
+    let side = Vec3::new(-seen.up.z, 0.0, seen.up.x);
+    d.dot(seen.up) <= REACH_PAST && d.dot(side).abs() <= REACH_ACROSS
 }
 
 /// A smart one's wish coming at a step seen within `SQUARE_FAR` m and beyond the hand-over: its

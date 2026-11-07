@@ -182,6 +182,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   climbed and were still up at 10 s. A clip with `warm 0` in its header (`retarget.py
   --nowarm`) is tracked at full amplitude from its first frame; `retarget.py --add
   BONE=D,D` adds degrees to a bone's channels (88_02's right foot, `clips/README.md`).
+- `LAB_EDGE` starts that share of get-up episodes fallen across a step's edge (D-116's addition),
+  `LAB_EDGE_HEIGHTS=LOW,HIGH` high (0.3,0.5 unset): standing before its face and toppled toward
+  it, or with `LAB_EDGE_BACK=1` standing on it at its edge and toppled back off it; the step is
+  ground and standing on it or on the floor is up. `lab policy FILE getup` under the same knobs
+  measures from there; `train/runs/edge/launch.sh` is the night's run, `measure.sh` its morning
+  (play's `getup_at_a_face` with `GETUP_FRONT`/`GETUP_BACK` in the brain's place).
 - `LAB_KERBS` lays a slab across the way in that share of walk episodes (D-22), drawn
   0.05 to 0.18 m high unless `LAB_KERB_HEIGHTS=LOW,HIGH` says otherwise (D-98's step-up
   rounds: 0.05,0.5); `LOW,LOW` for one height. With slabs, `lab policy FILE walk` also says
@@ -294,13 +300,15 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   makes its walls before the first step (`PLAY_WALL` makes one last in `Game::new`, for a scene).
   Their work a tick is capped (`CELLS_A_TICK`, `EXPAND_MOST`); a plan waits for the tiles along
   its way. In play's `tests/smart.rs`, `SMART_TURN`, `SMART_LOOK`, `SMART_LEARN` and
-  `SMART_PROBE` turn their knobs, and the cost is the thread's CPU time, not the wall's.
+  `SMART_PROBE` and `SMART_REACH` turn their knobs, and the cost is the thread's CPU time, not
+  the wall's.
 - The step-up (D-108, `play::stepup`, a brain file's `step`): a zombie walking at a sharp step 0.25
   to 0.6 m high hands its body to its step-up 1.1 to 1.7 m before it (`Brain::step_up`), and the
   brain hands back to the walk once both feet are up and it is upright, or the clip has ended; a
   step-up under way is never cut short by `ask`. Who steps up is the world's `climbers` (every
   zombie by default); while the smart ones do, their map takes such steps up to `smart::CLIMB`
-  (`Nav::climb`), square along the grid. The town's raised places to step up onto (D-116,
+  (`Nav::climb`), square along the grid, and a smart one does not step up for someone standing on
+  the top within reach of its foot (`stepup::reach_from_foot`, `Tune::reach`, D-116's addition). The town's raised places to step up onto (D-116,
   `city/raised.rs`, `city::RaisedMark`) are its last parts (`City::raised_parts`, after the alleys'
   walls): code that slices `parts` by the places made last subtracts `raised_parts` first. The game
   makes them solid at the first step after the alleys' walls (`Game::make_raised`), before the

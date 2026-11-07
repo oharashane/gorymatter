@@ -10138,3 +10138,79 @@ and that will continue to happen anyway" (D-108).
   takes you from the foot more often than it does by climbing onto a metre-deep top you stand on);
   and an overnight run for a get-up from across an edge, since a zombie that falls onto a step now
   lies there.
+
+**Addition (2026-11-06): smart zombies reach from a step's foot; a get-up from across an edge,
+prepared for the night.** The owner's words on who climbs stand: "dumb zombies should still be
+able to climb and step, but smart zombies will use that skill more intelligently".
+
+- **A smart one reaches rather than climbs** (`stepup::reach_from_foot`, `Tune::reach`): seeing a
+  step it would step up or square up to, a smart zombie does neither when whoever it is after
+  stands no more than 1 m onto the step's top past its face and within 1 m along it of where its
+  way meets the face; it walks on to the face and reaches. A dumb one climbs what it walks into
+  as before. On the far floor (play's `a_smart_zombie_reaches_from_the_foot`: a 0.4 m step, you
+  0.5 m onto it, the 16_15 walker 6 m before it, 15 s) the smart one began no step-up and took
+  hold at 6.4 s; with the rule off it began one and took hold at 5.9 s; a dumb one began one and
+  took hold at 6.2 s.
+- **Measured in the town** (play's `town_climb_measured` as above, the 33 places, smart zombies,
+  every zombie stepping up, the rule off and on, `SMART_REACH`, before master's shared grip and
+  E were merged in; the rule off is the run above, the same to the last figure):
+
+  | walk | the rule | got up | took hold | falls | a minute | down | step-ups | died stuck |
+  |---|---|---|---|---|---|---|---|---|
+  | `walk-16_15-kerb` | off | 15 of 33 | 21 | 35 | 3.01 | 57% | 37 | 0 |
+  | `walk-16_15-kerb` | on | 12 | 22 | 29 | 2.54 | 57% | 16 | 0 |
+  | `walk-104_02-r100-kerb` | off | 8 | 10 | 71 | 3.92 | 60% | 33 | 1 |
+  | `walk-104_02-r100-kerb` | on | 7 | 17 | 55 | 3.62 | 54% | 17 | 0 |
+
+  At the stoops, planters and raised beds, where you stand within reach, the two walks took hold
+  5 and 4 times of 6 at the stoops (5 and 3 off), 5 and 5 at the planters (4 and 1), 5 and 4 at
+  the beds (5 and 2), and began no step-up there; at the porches, the bus stops and the dock's
+  steps, where you stand 1.5 m or more past the first face, nothing changed.
+- **A get-up from across an edge, for the night** (`train/runs/edge/launch.sh`). In the lab's
+  get-up task `LAB_EDGE` starts that share of episodes fallen across the edge of a step
+  `LAB_EDGE_HEIGHTS` high (0.3 to 0.5 m unset, the town's): the body stands 0.35 to 0.75 m before
+  its face facing it, its motors off, shoved toward it and left to come to rest; with
+  `LAB_EDGE_BACK=1` it stands on the step at its edge with its back to it and is shoved back off
+  it, as a step-up goes over backwards. The step is ground, and on its feet on the floor or on the
+  step is up. The two get-ups a fall at a step hands over are trained on, each resumed from the
+  snapshot that ships (`train/unfold.py`): the front's (`getup-140_02`, the brain's `getup_front`)
+  toward the edge, the back's (`getup-140_08`, `getup`) off it, half their episodes across an edge
+  and half laid on the floor as they trained, so they keep the floor. Measured in the lab (20
+  episodes each), as they ship: the front's laid on the floor stood in 20 (4.7 s on average),
+  fallen on the floor any way in 5, from across an edge toward it in 3; the back's laid in 20
+  (4.8 s), fallen in 14, from off an edge backwards in 9.
+- **Smoke tests** (cores 6 and 7 by day, nice 19, 16 environments): resumed at an exploration std
+  of 0.3, in 8 minutes the back's stood off an edge in 14 of 20 and still laid in 20; the front's
+  laid on the floor fell to 4 of 20, and its snapshots stood laid in 20, 19, 18, 20 and 0. The
+  shipped snapshots were at 0.200 and 0.213; resumed there, in 6 minutes the front's stood laid
+  in 20 of 20 at all seven of its snapshots and from across an edge in 5 to 11 (3 as it ships);
+  with three tenths of its episodes across an edge instead of half, laid in 12 to 20 and across an edge
+  in 2 to 7. So the night resumes each at its own std, half its episodes across an edge.
+- **The launch script, end to end** (its runs cut to 3 minutes, snapshots every 40 iterations,
+  cores 6 and 7): it built, trained both, checked their snapshots and wrote its summary in under
+  5 minutes; its picks stood laid on the floor in 20 of 20, fallen in 5 (the front's, 5 as it
+  ships) and 15 (the back's, 14), and from across their edges in 11 toward it (3) and 13 off it
+  (9). In the game those picks came out as the shipped ones did in `getup_at_a_face` at a 0.4 m
+  step (sixteen shoves, up 16 of 16 at the face and on the floor either way): the shoves do not
+  tell them apart, so the morning's measure walks zombies into steps as well, as the traces'
+  zombies fell: with nobody stepping up (D-89's `climb_measured` at 0.3, 0.4 and 0.5 m, both town
+  walks, three places across, 40 s, 18 runs), as they ship the zombie lay 15 s or more at a time
+  in 15 runs and fell 44 times; with the 3-minute picks, in 13 and 42 times.
+- **For the night** (not started here): `/home/shane/Desktop/gorymatter-climb3/train/runs/edge/
+  launch.sh`, from midnight, two runs on cores 8 and 9, nice 19, training to 07:40 and its summary
+  by 07:55. It writes each run's snapshots every 400 iterations to `train/runs/edge/edge-front/`
+  and `edge-back/` (`itNNNNNN.gmpl`, `latest.gmpl`), checks each run's last 20 snapshots in the lab
+  (laid on the floor, fallen on the floor, from across its edge), and writes `summary.txt` (its
+  first line the summary) and `picks.txt` (the front's pick, then the back's: most stood from
+  across its edge of those standing laid in 19 or more of 20 and fallen in no more than 2 fewer
+  than as it ships). **In the morning**, `train/runs/edge/measure.sh` puts the picks in the city
+  zombie's brain (`GETUP_FRONT`, `GETUP_BACK`) in play's `getup_at_a_face` at steps of 0.3, 0.4
+  and 0.5 m, facing the step and with its back to it, sixteen shoves each, against the get-ups
+  that ship: up at the face and on the open floor, and seconds to stand; and D-89's
+  `climb_measured` with nobody stepping up at steps of 0.3, 0.4 and 0.5 m, zombies walking into
+  them (falls, died stuck, lay 15 s or more at a time). A pick that ships would
+  be `policies/city-zombie/getup-140_02-edge.gmpl` and `getup-140_08-edge.gmpl`, named by the
+  brain file as `getup_front` and `getup`, then the town's measures again.
+- **Tests**: new, `a_smart_zombie_reaches_from_the_foot`; play's measures take `SMART_REACH`,
+  `GETUP_FRONT` and `GETUP_BACK`. Play's suite, with master merged in: 401 passed, 166 ignored, none
+  failed; the wiki's check, 0 problems.

@@ -326,6 +326,8 @@ pub(crate) fn climb_knobs(g: &mut Game, z: usize) {
 /// A zombie 6 m before `what` walking to the player 6 m past it, `secs` s.
 fn cross(what: Across, walk: &str, aside: f32, secs: f32) -> Crossing {
     let mut g = quiet();
+    // (`GETUP_FRONT`, `GETUP_BACK`: other get-ups in its brain, D-116's addition)
+    super::stepup::try_getups(&mut g);
     let bodies0 = g.world.body_count();
     let far = what.make(&mut g);
     let you = AT + Vec3::Z * (far + 5.0);
@@ -503,6 +505,7 @@ pub(crate) fn knobs(g: &mut Game) {
     g.smart_tune.look = !off("SMART_LOOK");
     g.smart_tune.learn = !off("SMART_LEARN");
     g.smart_tune.probe = !off("SMART_PROBE");
+    g.smart_tune.reach = !off("SMART_REACH");
 }
 
 /// How one zombie went in a scene.
