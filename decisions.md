@@ -11320,7 +11320,7 @@ zombie's brain in the game against the get-ups that ship, then the two were trie
   only (D-122); stable keeps the get-up it had until the owner has played this one.
 
 
-## D-124 — The sandbox plan's eleven questions, answered by the owner: a sun switch, the foundation first, dark magic for him alone on the local Qwen then Claude, number keys with a wand-drawing trial, records and a leader board, Lua, three vehicles and a dealership on the outskirts, a race track round the highway, wrecks that clear in time and outlast a restart, try-it rooms for the tailnet with a magazine's specs, factory doors that hold (2026-11-07)
+## D-124 — The sandbox plan's eleven questions, answered by the owner: a sun switch, the foundation first, dark magic for him alone on the local Qwen then Claude, number keys with a wand-drawing trial, records and a leader board, Lua, three vehicles and a dealership on the outskirts, a race track round the highway, wrecks that clear in time and at a restart, try-it rooms for the tailnet with a magazine's specs, factory doors that hold (2026-11-07)
 
 The owner, on the plan (the Claude Doc "Gory Matter Sandbox Plan", 2026-11-06): "i like the plan,
 let's keep current version as stable on the public url, and treat a tailscale instance as dev,
@@ -11345,7 +11345,9 @@ and accept this as a major revision" (D-122), then its questions, by number:
 8. **The first new place**: "race track, outside around the highway loop with gated entrances
    NSWE".
 9. **Lasting worlds**: "wrecks and dead should eventually clear out, after a long time, and
-   through restarts". They are kept across a restart and age out after a long time.
+   through restarts"; read back as keeping them across a restart, he corrected it: "wrecks
+   should not outlast a restart". A restart clears them; otherwise they age out after a long
+   time.
 10. **The wiki's try-it rooms**: "just dev/tailnet for now, but to invite later when we update the
     game too. and it should have detailed creature and vehiclespecs, like you'd find in an
     enthusiast magazine".
