@@ -10925,6 +10925,8 @@ The page and the hub only; the game is not changed.
 - **Tests**: play's `the_hub_shows_the_pages_logo_and_the_help_is_a_popup` (the hub holds the page's
   logo; nothing from outside in it; the three looks in it, one picked; the Help button on the pause
   screen and the help in the popup after it). The wiki's `the_game_pages_help_reads` reads the help
-  unchanged.
+  unchanged (11 parts, 67 rows); the wiki's tests, 7 passed, and its check 0 problems over 176
+  pages. Play's suite with master merged (D-118): 422 passed, 0 failed, 189 ignored (1,500 s on
+  the shared machine).
 - **For the owner to choose**: which look (the pictures show each on the pause screen); the Help
   button's words; whether the deaths board stays on the pause screen or goes into the popup.
