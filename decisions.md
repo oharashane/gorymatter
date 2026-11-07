@@ -10647,3 +10647,74 @@ bike alone on a floor of its own and the racks in seed 1987's town.
   its rack (a fresh one comes full); no re-docking; the motorbike still goes down held full over
   at 6 to 12 km/h (measured here, not changed); the wiki's vehicle page is made from the file, so
   the bike's page is `vehicle/ebike` from `vehicles/ebike.toml`.
+
+## D-120 — The help in a popup of its own over the pause screen; an 80s logo on the pause screen and the hub (2026-11-06)
+
+The owner: "lets hide the help page on the intro/pause page under its own popup, and lets give
+gorymatter a fun 80s-looking logo". This takes back D-103's "The pause screen (Esc, the
+click-to-play screen) has the help in four columns": the four columns are now in a popup over it.
+The page and the hub only; the game is not changed.
+
+- **The pause screen** (Esc, and the start) keeps what you need before playing: the logo, "Click to
+  play" with your name and colour beside it, "A new build is up" when one is, a Help button ("Help ·
+  the keys H"), the deaths board (D-72, out of the help's first column, where D-103 put it), and the
+  row of links, the resolution and frame rate, and the feedback buttons. It is 620 px wide, less in a
+  narrower window; the logo is at most 520 px wide and a third of the window's height.
+- **The help** opens over it in a popup of its own, the help as it was: the same JSON block
+  (`help-keys`), its columns, parts and words unchanged, under the title "Help" with a close button.
+  Its close button, Esc or a click outside it closes it; a click inside it does nothing. None of
+  those starts the game: only a click on the pause screen itself does, as before, and only that
+  takes the mouse. In the game H frees the mouse as Esc does and the pause screen comes up with the
+  help open; on the pause screen H opens or closes it (typed in the name box it does nothing).
+  Playing, the help is put away. Long, it scrolls inside itself, the title and the close button
+  staying at its top, with a glow along its bottom while there is more below, since a scroll bar
+  may not show.
+- **Sizes** (headless Chromium, a server of this branch on 127.0.0.1:8140; before is this branch's
+  base page served by the same server; heights in px, what is there against what shows):
+
+  | window | before: the pause screen with the help | after: the pause screen | after: the help's popup |
+  |---|---|---|---|
+  | 1280×720 | 1226 wide, 1009 in 694, scrolls | 620 × 502, fits | 1226 × 696, 979 in 694, scrolls |
+  | 1440×900 | 1226 wide, 1009 in 874, scrolls | 620 × 517, fits | 1226 × 876, 979 in 874, scrolls |
+  | 1920×1080 | 1226 wide, 1009 in 1009, fits | 620 × 517, fits | 1226 × 981, 979 in 979, fits |
+  | 1024×600 | | 620 × 461, fits | 990 × 576, 1418 in 574, scrolls |
+  | 800×500 | | 620 × 427, fits | 766 × 476, 1282 in 474, scrolls |
+  | 390×740 | | 358 × 525, fits | 356 × 716, 2321 in 714, scrolls |
+
+  At 1280×720 the popup stands 27 to 1253 px across and 12 to 708 down, its last column ending at
+  1230; on the base page the driving column ran 315 px past the panel's bottom there. Nothing runs
+  off the screen at any of the six sizes; the help's columns wrap to three at 1024 px wide, two at
+  800 and one at 390.
+- **The logo** is our own letters, a blocky chamfered face with slanted caps, "GORY" over "MATTER",
+  drawn as SVG paths by `crates/play/web/logo.py`: no font, no image, nothing fetched. It is static:
+  no animation, and drawn only while the pause screen shows. Three looks are in the one SVG and its
+  class picks one (`gm-logo chrome` in `index.html`; `neon` or `slasher` instead, or `logo.py LOOK
+  --into crates/play/web/index.html`):
+  - *chrome* (the one in use): a banded sunset and a pink grid floor behind; GORY in chrome (sky blue
+    to a white horizon to bronze), extruded deep and outlined, blood over the O's top running down
+    its face, a glint on the Y; MATTER in a hot yellow to pink, a hard shadow, three drips off it.
+  - *neon*: a sign, GORY in the page's pink tube and MATTER in its ice blue, glowing, a red drip
+    inside the O.
+  - *slasher*: a video box, bone GORY drowned in blood from the top, runs down every letter and a few
+    drops off it, a black shadow; MATTER in toxic green over a tape box's red, orange and yellow
+    stripes; tilted.
+
+  All three are 12,429 bytes in the page.
+- **The hub** (`/hub`): its heading is the logo, cut by the server from the game page on disk at
+  each request (`logo` and `hub` in `crates/play/src/main.rs`), so the two always show the same look.
+- **Checked** (headless Chromium, 1280×720, the same server), each passed, 20 of 20: at the start
+  the pause screen without the help; the Help button opens it; its close button, Esc and a click
+  outside it each close it, the pause screen staying and the mouse free; a click inside it keeps it;
+  the mouse wheel scrolled it (to 285 px); H opens and closes it on the pause screen; "hh" typed in
+  the name box leaves it shut; a click on the pause screen plays (the mouse taken, the screen gone);
+  Enter in the game opens nothing; H in the game brings up the pause screen with the help open and
+  the mouse free; Esc then shuts the help and leaves the pause screen; a click plays again; the mouse
+  freed (`exitPointerLock`, as Esc frees it: headless Chromium's own Esc does not free it), the pause
+  screen without the help; the help opened and closed, then a click plays. No page errors. The page
+  check: 40 snapshots, no errors.
+- **Tests**: play's `the_hub_shows_the_pages_logo_and_the_help_is_a_popup` (the hub holds the page's
+  logo; nothing from outside in it; the three looks in it, one picked; the Help button on the pause
+  screen and the help in the popup after it). The wiki's `the_game_pages_help_reads` reads the help
+  unchanged.
+- **For the owner to choose**: which look (the pictures show each on the pause screen); the Help
+  button's words; whether the deaths board stays on the pause screen or goes into the popup.
