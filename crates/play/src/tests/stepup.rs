@@ -691,6 +691,23 @@ fn stepup_scene() {
 
 // ---------------------------------------------------------------- the town's raised places (D-116)
 
+/// Get-ups to try in the city zombie's brain in place of its own (D-116's addition, the edge
+/// get-ups' morning measure): `GETUP_FRONT` (its get-up from the front, `getup_front`) and
+/// `GETUP_BACK` (from the back, `getup`), each a `.gmpl` path under the repo; zombies made after
+/// this get them.
+pub(crate) fn try_getups(g: &mut Game) {
+    for (var, k) in [("GETUP_BACK", 3), ("GETUP_FRONT", 4)] {
+        let Ok(path) = std::env::var(var) else {
+            continue;
+        };
+        let p = Policy::load(&repo_root().join(&path)).unwrap_or_else(|e| panic!("{var}: {e}"));
+        let p: &'static Policy = Box::leak(Box::new(p));
+        if let Some(feet) = g.kits[0].skills.feet.as_mut() {
+            feet[k] = p;
+        }
+    }
+}
+
 /// The town `c` without its raised places (D-116): as it was made before them.
 pub(crate) fn without_raised(mut c: city::City) -> city::City {
     let n = c.parts.len() - c.raised_parts;
@@ -825,6 +842,7 @@ pub(crate) fn at_a_place(
     std::mem::forget(rx);
     g.join(tx);
     clear(&mut g);
+    try_getups(&mut g);
     // (the raised places are made at the first step)
     g.step();
     let m = g.city.raised[k].clone();
@@ -1001,7 +1019,8 @@ fn town_climb_measured() {
 /// `STEP_FACE_H` (0.4) m high, 8 m across and 10 deep, the zombie standing `STEP_FACE_D` (0.5) m
 /// before its face facing it (or its back to it, `STEP_FACE_BACK=1`), shoved at the chest
 /// `STEP_SHOVE` (200) N·s in `STEP_WAYS` (eight) ways, `STEP_SECS` (30) s each: fell, up after s,
-/// died stuck, how it lay. And on the open floor, for the same shoves.
+/// died stuck, how it lay. And on the open floor, for the same shoves. `GETUP_FRONT` and
+/// `GETUP_BACK` try other get-ups (`try_getups`).
 #[test]
 #[ignore = "cargo test --release getup_at_a_face -- --ignored --nocapture"]
 fn getup_at_a_face() {
@@ -1031,6 +1050,7 @@ fn getup_at_a_face() {
             AT + Vec3::new(0.0, if face { high } else { 0.0 }, 40.0),
         );
         let yaw = if back { std::f32::consts::PI } else { 0.0 };
+        try_getups(&mut g);
         let z = zombie(&mut g, AT + Vec3::new(0.0, 0.0, -d), yaw, "walk-16_15-kerb");
         // (it stands where it is: nobody near to walk to)
         g.settings.set_for_test(settings::K::Climbers, 0.0);
@@ -1114,6 +1134,7 @@ fn getup_trace() {
     );
     let you = AT + Vec3::Z * 5.5;
     put(&mut g, you);
+    try_getups(&mut g);
     let z = zombie(&mut g, AT + Vec3::new(aside, 0.0, -6.0), 0.0, &walk);
     g.settings.set_for_test(settings::K::Climbers, climbers);
     let mut was = (brain::Now::Skill, 0u32, 0u32);
@@ -1164,4 +1185,59 @@ fn getup_trace() {
             break;
         }
     }
+}
+
+/// A smart zombie reaches from a step's foot for someone standing on its top within reach of it,
+/// rather than stepping up (D-116's addition): on the far floor, a 0.4 m step 8 m across, you on
+/// it 0.5 m in from its face, a smart city zombie on the 16_15 walk 6 m before it, 15 s. With the
+/// rule it begins no step-up; with it off (`Tune::reach`), it steps up as D-108 had it; a dumb one
+/// steps up either way.
+#[test]
+fn a_smart_zombie_reaches_from_the_foot() {
+    let run = |smart: bool, reach: bool| {
+        let mut g = quiet();
+        block(
+            &mut g,
+            AT + Vec3::new(0.0, 0.2, 5.0),
+            Vec3::new(4.0, 0.2, 5.0),
+        );
+        let you = AT + Vec3::Z * 0.5;
+        put(&mut g, you);
+        let z = zombie(
+            &mut g,
+            AT + Vec3::new(0.0, 0.0, -6.0),
+            0.0,
+            "walk-16_15-kerb",
+        );
+        g.settings.set_for_test(settings::K::Climbers, 2.0);
+        if smart {
+            make_smart(&mut g, z);
+        }
+        g.smart_tune.reach = reach;
+        let mut took = None;
+        for t in 1..=(15.0 / DT) as u64 {
+            g.step();
+            if super::smart::feet(&g).is_some_and(|p| p.distance(you) > 1.0)
+                && g.players[0].mode == Mode::Walk
+            {
+                put(&mut g, you);
+            }
+            if g.zombies[z].brain.is_none() {
+                break;
+            }
+            if holds(&g, z) {
+                took = Some(t as f32 * DT);
+                break;
+            }
+        }
+        let steps = g.zombies[z].brain.as_ref().map_or(0, |b| b.steps);
+        (steps, took)
+    };
+    let (smart_reach, smart_climb, dumb) = (run(true, true), run(true, false), run(false, true));
+    eprintln!(
+        "STEPUP you 0.5 m onto a 0.4 m step, (step-ups begun, took hold at s): smart, reaching {smart_reach:?}; smart, the rule off {smart_climb:?}; dumb {dumb:?}"
+    );
+    assert_eq!(smart_reach.0, 0, "a smart one reaches, it does not step up");
+    assert!(smart_climb.0 >= 1, "with the rule off it steps up");
+    assert!(dumb.0 >= 1, "a dumb one steps up regardless");
 }
