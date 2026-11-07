@@ -53,6 +53,7 @@ fn take_away(g: &mut Game, kind: Kind, n: usize) {
                 at: [at.x, 0.0, at.z],
                 heading: 0.0,
                 spot: [at.x, 0.0, at.z],
+                lines: None,
             };
             g.lot_vehicle(&bay, home[0]).expect("set down");
         }
@@ -351,6 +352,7 @@ fn the_bus_comes_home_a_minute_after() {
         at: [at.x, 0.0, at.z],
         heading: 0.0,
         spot: [at.x, 0.0, at.z],
+        lines: None,
     };
     g.despawn_vehicle(first);
     g.lot_vehicle(&bay, first).expect("set down");

@@ -28,6 +28,7 @@ pub use charger::Charger;
 pub use grow::{DOCK, Loose, Outskirts, grip};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use hospital::{HOSPITAL, Hospital};
+use lot::east_row;
 pub use lot::{Bay, CarLot};
 pub use places::{AutoShop, Diner};
 #[cfg_attr(not(test), allow(unused_imports))]

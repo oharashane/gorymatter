@@ -92,6 +92,42 @@ impl Game {
         (at.with_y(floor + 0.02), b.heading.to_radians())
     }
 
+    /// Vehicle `slot`, if it is one of the lot's let fall asleep while it stands parked
+    /// (`lot_vehicle`), kept awake from now on as every other vehicle is, and woken: someone
+    /// drives it (`drive_with`), and Jolt does not wake a body to its driver's keys. A touch, a
+    /// shot or a shove wakes a sleeping one on its own.
+    pub(crate) fn rouse(&mut self, slot: usize) {
+        let v = &mut self.vehs[slot];
+        // (the e-bike sleeps by its file in its rack and is kept awake while ridden, D-119)
+        if !v.file.chassis.sleeps || v.model == "ebike" {
+            return;
+        }
+        v.file.chassis.sleeps = false;
+        let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
+            .chain(v.built.panels.iter().map(|p| p.body))
+            .collect();
+        for b in bodies {
+            if let Ok(mut b) = self.world.body_mut(b) {
+                let _ = b.set_allow_sleeping(false);
+                b.activate();
+            }
+        }
+    }
+
+    /// Vehicle `slot` woken, asleep or not, for what Jolt does not wake it to: its doors' motors
+    /// turned (the bus's, D-111), a latch let go.
+    pub(crate) fn wake_vehicle(&mut self, slot: usize) {
+        let v = &self.vehs[slot];
+        let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
+            .chain(v.built.panels.iter().map(|p| p.body))
+            .collect();
+        for b in bodies {
+            if let Ok(mut b) = self.world.body_mut(b) {
+                b.activate();
+            }
+        }
+    }
+
     /// A new vehicle of bay `b`'s model in its bay, in `slot`.
     pub(crate) fn lot_vehicle(
         &mut self,
@@ -102,6 +138,10 @@ impl Game {
         let mut file =
             vehicle::load(&self.root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
         tune(&mut file);
+        // (asleep in Jolt until someone drives it, D-41's addition: awake, a parked car crept
+        // sideways a few millimetres a second, its tyres holding nothing across below Jolt's
+        // 1 mm/s, and after half an hour the lot's cars stood against each other; `rouse`)
+        file.chassis.sleeps = true;
         let at = Vec3::from(b.at);
         let floor = self.floor_at(at.x, at.z, at.y + 1.5);
         let paint = crate::fastcars::paint_of(model);
@@ -148,10 +188,44 @@ impl Game {
     /// A fresh one in bay `i`, the one that was there taken away wherever it is: its name, or
     /// why not (someone is in it, something else stands in the bay; empty: the bay has none).
     pub(crate) fn fresh_bay(&mut self, i: usize) -> Result<String, String> {
-        let Some(lot) = self.city.lot.clone() else {
-            return Err(String::new());
-        };
-        let Some(b) = lot.bays.get(i) else {
+        let own = self.bay_ready(i)?;
+        self.bay_cleared(own);
+        self.bay_made(i, own)
+    }
+
+    /// "Respawn the lot" (the settings' button): a fresh one in every bay that may have one, the
+    /// cars they had all taken away before any is made (D-41's addition: a vehicle taken out of
+    /// the world in a fresh one's first ticks left the fresh dually sliding sideways at 2 to 3
+    /// cm/s with no grip across, so the lot is no longer made fresh one bay at a time). How many
+    /// were made fresh, and why the others were not.
+    pub(crate) fn fresh_lot(&mut self) -> (usize, Vec<String>) {
+        let bays = self.city.lot.as_ref().map_or(0, |l| l.bays.len());
+        let mut kept = Vec::new();
+        let mut ready = Vec::new();
+        for i in 0..bays {
+            match self.bay_ready(i) {
+                Ok(own) => ready.push((i, own)),
+                Err(why) if !why.is_empty() => kept.push(why),
+                Err(_) => {}
+            }
+        }
+        for &(_, own) in &ready {
+            self.bay_cleared(own);
+        }
+        let mut fresh = 0;
+        for (i, own) in ready {
+            match self.bay_made(i, own) {
+                Ok(_) => fresh += 1,
+                Err(why) if !why.is_empty() => kept.push(why),
+                Err(_) => {}
+            }
+        }
+        (fresh, kept)
+    }
+
+    /// Whether bay `i` may have a fresh one: its own car (none: the bay has none), or why not.
+    fn bay_ready(&self, i: usize) -> Result<LotCar, String> {
+        let Some(b) = self.city.lot.as_ref().and_then(|l| l.bays.get(i)) else {
             return Err(String::new());
         };
         let here = Vec3::from(b.at);
@@ -183,31 +257,56 @@ impl Game {
         if other_veh || other_beam {
             return Err("Something else is in the bay: move it out first.".into());
         }
+        own.ok_or_else(String::new)
+    }
+
+    /// A bay's own car taken out of the world (a beam car is made again in place instead).
+    fn bay_cleared(&mut self, own: LotCar) {
+        if let LotCar::Veh(s) = own {
+            self.despawn_vehicle(s);
+            // (the repair bay's count for it, if it was there, goes with it)
+            self.repairing.remove(&s);
+        }
+    }
+
+    /// A fresh one in bay `i`, its own car `own` taken away already (`bay_cleared`): its name.
+    fn bay_made(&mut self, i: usize, own: LotCar) -> Result<String, String> {
+        let Some(b) = self.city.lot.as_ref().and_then(|l| l.bays.get(i)).cloned() else {
+            return Err(String::new());
+        };
         match own {
-            Some(LotCar::Beam(c)) => {
-                let (at, heading) = self.bay_pose(b);
+            LotCar::Beam(c) => {
+                let (at, heading) = self.bay_pose(&b);
                 self.reset_beam(c, at, heading);
             }
-            Some(LotCar::Veh(s)) => {
-                self.despawn_vehicle(s);
-                // (the repair bay's count for it, if it was there, goes with it)
-                self.repairing.remove(&s);
-                match self.lot_vehicle(b, s) {
-                    Ok(s) => self.lot[i] = Some(LotCar::Veh(s)),
-                    Err(e) => {
-                        eprintln!("play: a fresh {} in the lot: {e}", b.model);
-                        return Err(String::new());
-                    }
+            LotCar::Veh(s) => match self.lot_vehicle(&b, s) {
+                Ok(s) => self.lot[i] = Some(LotCar::Veh(s)),
+                Err(e) => {
+                    eprintln!("play: a fresh {} in the lot: {e}", b.model);
+                    return Err(String::new());
                 }
-            }
-            None => return Err(String::new()),
+            },
         }
         // (sparks and a clank where it stands, as a repair's)
         self.event(
             "repaired",
-            here + Vec3::Y * 0.8,
+            Vec3::from(b.at) + Vec3::Y * 0.8,
             json!({"veh": null, "lot": i}),
         );
         Ok(b.name.to_string())
+    }
+
+    /// For pictures, `PLAY_RESPAWN_LOT=S`: "respawn the lot" once, S seconds in, as the settings'
+    /// button does (a change needs the tailnet's stamp from another of its machines, D-75).
+    pub(crate) fn test_respawn_lot(&mut self) {
+        if self.tick % 60 != 0 {
+            return;
+        }
+        let at = std::env::var("PLAY_RESPAWN_LOT")
+            .ok()
+            .and_then(|s| s.trim().parse::<u64>().ok());
+        if at.is_some_and(|s| s > 0 && s * 60 == self.tick) {
+            self.settings_cmd(Some(crate::settings::Change::RespawnLot));
+        }
     }
 }

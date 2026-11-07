@@ -993,6 +993,7 @@ fn a_rolled_bus_comes_home() {
             at: [1000.0, 0.0, z],
             heading: 0.0,
             spot: [1000.0, 0.0, z],
+            lines: None,
         };
         g.lot_vehicle(&bay, s).expect("set down");
     };

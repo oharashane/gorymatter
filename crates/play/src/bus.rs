@@ -108,6 +108,9 @@ impl Game {
     /// Bus `slot`'s folding door opened or shut: its leaves' motors turned to it.
     pub(crate) fn bus_doors(&mut self, slot: usize, open: bool) {
         self.vehs[slot].doors_open = open;
+        // (the lot's bus sleeps while it stands parked, D-41's addition: a motor's new target
+        // does not wake it)
+        self.wake_vehicle(slot);
         // (folding in: the front leaf turns one way about its front edge, the back the other)
         for (id, way) in [("door_f", -1.0f32), ("door_b", 1.0)] {
             let Some(vehicle::Mount::Hinge(h)) = self.vehs[slot]
@@ -211,6 +214,8 @@ impl Game {
         else {
             return false;
         };
+        // (asleep, the bus would not swing it open, D-41's addition)
+        self.wake_vehicle(slot);
         let opened = self.vehs[slot].built.panels[i].unlatch(&mut self.world);
         if opened {
             let at = self.body_at(self.vehs[slot].built.panels[i].body);
