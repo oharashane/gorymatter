@@ -276,7 +276,12 @@ weight needs. The bus's sat on their stops at 1.3 and 1.6 Hz, rigid, and its ker
 off: Jolt hands a bar's push to the springs as a speed, so a bar acts far harder than its number,
 and the bus's 40,000 bucked it off the ground on stiffer springs, as the 18-wheeler's 30,000 pumped
 the rig (D-112). A file's springs are worth checking standing (play's `bus_weight` prints the
-bus's, each wheel's spring and whether it is on its stop).
+bus's, each wheel's spring and whether it is on its stop). The cars built as the sedan is sit on
+their stops too, standing and driving straight (D-110's addition): the wagon and the mini were the
+first set for their weight (D-109's addition), the wagon at 2.6 Hz behind and 2.8 in front, the
+mini at 2.8 and 3.2, each standing in the middle of its travel, damped at 0.9; the wagon has no
+anti-roll bar and the mini one of 300. Play's `sprung_numbers` prints a car's springs standing,
+straight and through a held turn, and `rides_on_its_springs` holds them.
 
 ## Bikes
 
@@ -306,9 +311,9 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `semi.toml` | the 18-wheeler's tractor (D-112): a long-nose conventional, 7,559 kg, a 1,400 N·m diesel red-lined at 2,100 rpm and governed at 105 km/h, eighteen gears, ten wheels (a steer axle and a tandem of driven axles on duals); it pulls `trailer.toml` |
 | `trailer.toml` | the 18-wheeler's trailer (D-112): a 53 ft box van, 27,660 kg loaded, eight wheels on a tandem at its tail, no engine |
 | `dually.toml` | a lifted crew-cab dually (D-53): 4,059 kg, 560 N·m diesel red-lined at 3,300 rpm, five gears, 4WD on six 0.5 m tyres, a steel V-plow 3 m across, rigid, 53 pieces; in the game 0 to 100 km/h in 20.4 s, and down a street at 40 km/h it put four cars parked across it off to the sides |
-| `wagon.toml` | the sedan as a station wagon (D-109): 1,265 kg, its front, floor and drive, a long roof to the back, a tailgate hung at the roof with its glass, a load floor behind; 36 pieces |
+| `wagon.toml` | the sedan as a station wagon (D-109): 1,265 kg, its front, floor and drive, a long roof to the back, a tailgate hung at the roof with its glass, a load floor behind; 36 pieces; on springs set for its weight and no anti-roll bar (D-109's addition) |
 | `hatch.toml` | a short early-80s hatchback (D-109): 886 kg, 3.84 m, a 90 N·m four revving to 6,800 rpm, front drive, five gears, 36 pieces; in the game 0 to 100 km/h in 12.73 s and 124.3 km/h at the top (the sedan 9.77 s and 152.7) |
-| `mini.toml` | a small hatch, light but solid (D-109): 1,178 kg, 3.75 m on a 2.45 m wheelbase, 175 N·m, front drive, six gears, 40 degrees of lock; welds about 1.8 times the sedan's, stiffer crush mounts, its lamps in the bonnet; into a wall at 30 and 50 km/h nothing came off (the sedan its headlamps) |
+| `mini.toml` | a little two-door city car, light but solid (D-109, made smaller than the hatch in its 2026-11-06 addition): 816 kg, 3.08 m long and 1.46 m wide on a 2.05 m wheelbase, 145 N·m, front drive, six gears, 40 degrees of lock, its rear tyres gripping more than its front; welds about 1.8 times the sedan's, stiffer crush mounts, its lamps in the bonnet |
 | `tuktuk.toml` | a tuk tuk (D-109): three wheels (`front_wheels = 1`), handlebars, 366 kg, a 15 N·m single to 7,500 rpm, four gears, a canopy on posts, a bench for two; in the game 0 to 60 km/h in 10.57 s, 80.5 km/h at the top, and thrown to full lock at 40 km/h it goes over |
 | `muscle.toml` | a 1970s muscle coupe (D-110): 1,760 kg, a 420 N·m V8 to the rear wheels through four gears, tyres that share their grip, 37 panels, two long heavy doors; full throttle from a standstill spins its tail round |
 | `trackcar.toml` | an exposed-frame track car (D-110): 597 kg, open, a 210 N·m four behind the seats to the rear wheels through six gears, sticky tyres, 21 panels and its tubes drawn on them, its frame's front end bending up and staying bent once its nose has crushed all the way, the front wheels turned by its bend aside; in the game 0 to 100 km/h in 3.23 s |

@@ -4,6 +4,8 @@
 //! `SMALL=sedan,wagon,hatch,mini,tuktuk,motorbike cargo test -p play --release small_car_numbers
 //! -- --ignored --nocapture`.
 
+use super::fishtail::{Move, Rig, Verdict, judge};
+use super::grip::{cruise, to_speed};
 use super::*;
 
 /// The game's player 0 in `model` on the 3 km floor (`in_a`): its slot.
@@ -492,7 +494,12 @@ fn the_mini_is_solid() {
             "{kmh} km/h: the mini lost {m}, the sedan {s}"
         );
     }
-    assert!(mass("mini") < mass("sedan") && mass("mini") > 1100.0 && mass("mini") < 1250.0);
+    // (lighter than the hatch since it was made smaller, D-109's 2026-11-06 addition)
+    assert!(
+        mass("mini") < mass("hatch") && mass("mini") > 750.0,
+        "{} kg",
+        mass("mini")
+    );
 }
 
 /// The tuk tuk: slow, light, on three wheels; it tips in a hard turn where the sedan slides,
@@ -751,5 +758,620 @@ fn sharp_numbers() {
         let kmh: f32 = k.parse().unwrap();
         let (roll, over) = sharp_turn(m, kmh);
         println!("SHARP {m} at {kmh} km/h: rolled {roll:.1}° at the most, over {over}");
+    }
+}
+
+// ---- D-109's 2026-11-06 addition: the wagon on its springs, the mini smaller than the hatch ----
+
+/// `model`'s file as the game tunes it: the one at `path` (master's, kept to compare) or the
+/// repo's.
+fn tuned_file(model: &str, path: Option<&str>) -> VehicleFile {
+    let p = path.map_or_else(
+        || repo_root().join(vehicle::model_path(model)),
+        std::path::PathBuf::from,
+    );
+    let mut f = vehicle::load(&p).unwrap();
+    if path.is_none() {
+        // (the measure's knobs, the file's own numbers before the game's tune:
+        // `SPRUNG_FREQ=rear,front`, `SPRUNG_DAMPING`, `SPRUNG_ANTI_ROLL`)
+        let num = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok());
+        if let Ok(v) = std::env::var("SPRUNG_FREQ") {
+            let hz: Vec<f32> = v.split(',').filter_map(|x| x.parse().ok()).collect();
+            f.wheels.frequency = hz[0];
+            f.wheels.front_frequency = hz.get(1).copied();
+        }
+        if let Some(d) = num("SPRUNG_DAMPING") {
+            f.wheels.damping = d;
+        }
+        if let Some(a) = num("SPRUNG_ANTI_ROLL") {
+            f.wheels.anti_roll = a;
+        }
+        // (`SPRUNG_SET=steer=36,wheelbase=2.2,...`: more of the file's numbers)
+        for kv in std::env::var("SPRUNG_SET").unwrap_or_default().split(',') {
+            let Some((k, v)) = kv.split_once('=') else {
+                continue;
+            };
+            let v: f32 = v.parse().unwrap();
+            match k {
+                "steer" => f.wheels.steer = v,
+                "wheelbase" => f.wheels.wheelbase = v,
+                "track" => f.wheels.track = v,
+                "grip" => f.wheels.grip = v,
+                "rear_grip" => f.wheels.rear_grip = v,
+                "radius" => f.wheels.radius = v,
+                "width" => f.wheels.width = v,
+                "com_z" => f.chassis.centre_of_mass[2] = v,
+                "com_y" => f.chassis.centre_of_mass[1] = v,
+                "kg" => f.chassis.mass = v,
+                "torque" => f.engine.torque = v,
+                "brake" => f.wheels.brake = v,
+                "final" => f.gearbox.final_ratio = v,
+                "inertia" => f.wheels.inertia = v,
+                "grip_along" => f.wheels.grip_along = v,
+                _ => panic!("SPRUNG_SET: no {k}"),
+            }
+        }
+    }
+    tune(&mut f);
+    f
+}
+
+/// A fresh `model` on the fishtail pad made from `path`'s file or its own, driven as a keyboard
+/// player drives (W, S, A and D on or off, the paddle up by the dash's revs), as D-110's
+/// `grip_table` drives every car.
+fn rig_of(model: &'static str, path: Option<&str>) -> Rig {
+    let file = tuned_file(model, path);
+    let mut r = Rig::with_file(model, move |f| *f = file);
+    r.by_revs = true;
+    r.t = 0.0;
+    r
+}
+
+/// Its wheels now: how many stand on their bump stops (counted as `grip_table` counts them),
+/// how many are off the ground, and each spring's length (m).
+fn wheels_now(r: &Rig) -> (usize, usize, Vec<f32>) {
+    match r.g.vehs[r.slot].built.vehicle {
+        Ride::Car(id) => r.g.world.vehicle(id).map_or((0, 0, vec![]), |c| {
+            let w = c.wheels();
+            (
+                w.iter()
+                    .filter(|w| w.contact.is_some() && w.hit_hard_point)
+                    .count(),
+                w.iter().filter(|w| w.contact.is_none()).count(),
+                w.iter().map(|w| w.suspension_length).collect(),
+            )
+        }),
+        Ride::Bike(_) => (0, 0, vec![]),
+    }
+}
+
+/// Its left side's rise against level (deg). D turns it right, so it leans out of a D turn with
+/// its left side down, a negative rise.
+fn left_rise(r: &Rig) -> f32 {
+    pose(&r.g.world, r.g.vehs[r.slot].built.chassis).map_or(0.0, |(_, q)| {
+        (q * Vec3::X).y.clamp(-1.0, 1.0).asin().to_degrees()
+    })
+}
+
+/// How a car rides on its springs and drives (`sprung`).
+#[derive(Debug, Default, Clone)]
+struct Sprung {
+    /// standing 2 s after it is made, the engine running, nothing pressed: wheels on their
+    /// stops, each spring's length (m)
+    stand_stops: usize,
+    stand: Vec<f32>,
+    /// straight at 60 km/h, the speed held 2 s: the most on their stops at once, each spring's
+    /// mean length
+    straight_stops: usize,
+    straight: Vec<f32>,
+    /// a held turn at 60 km/h (D 3 s, W held, then 5 s straight): its judge, the most wheels on
+    /// their stops at once and off the ground, the most it leaned out while D was held (deg) and
+    /// its mean lean over the last second of it; then the same with the speed held (the gas fed)
+    held: Verdict,
+    held_stops: usize,
+    held_off: usize,
+    held_lean: f32,
+    held_lean_end: f32,
+    fed: Verdict,
+    fed_stops: usize,
+    fed_lean: f32,
+    /// a lane change at 80 km/h (D 0.5 s, A 0.5 s, W held): its judge, the most on their stops
+    /// at once, the most it leaned either way
+    lane: Verdict,
+    lane_stops: usize,
+    lane_lean: f32,
+    /// 0 to 100 km/h (s, W held), the most it reaches (km/h, on its red line in its top gear or
+    /// no faster in 5 s), from 50 km/h to a stop (m, S held)
+    to_100: f32,
+    top: f32,
+    stop: f32,
+    /// over a strip 12 cm high and 0.6 m deep met square at 18, 20 and 22 km/h (the speed held),
+    /// the middle of the three by its first: its body's
+    /// height highest less lowest in the 2 s from its front wheels meeting it (m), the most it
+    /// pitched (deg); after its back wheels are over, how many times its rise or fall turned
+    /// past 0.05 m/s, and the seconds until its body moved up or down slower than that for good
+    strip: f32,
+    strip_pitch: f32,
+    strip_swings: u32,
+    strip_settle: f32,
+}
+
+/// Over a strip as `over_a_kerb`'s, on the fishtail pad (`Sprung::strip`'s four).
+fn over_a_strip(r: &mut Rig, kmh: f32) -> (f32, f32, u32, f32) {
+    to_speed(r, kmh);
+    let (p, _, _) = r.pose();
+    let file = &r.g.vehs[r.slot].file;
+    let nose = file
+        .panels
+        .iter()
+        .map(|q| q.at[2] + q.size[2] / 2.0)
+        .fold(0.0f32, f32::max);
+    let (half, radius) = (file.wheels.wheelbase / 2.0, file.wheels.radius);
+    let kerb_z = p.z + nose + 6.0;
+    r.g.world
+        .create_body(
+            &Shape::new_box(oxijolt::Vec3::new(30.0, 0.06, 0.3)).unwrap(),
+            &BodySettings::new_static()
+                .position(RVec3::new(p.x, 0.06, kerb_z))
+                .friction(0.9),
+        )
+        .unwrap();
+    let chassis = r.g.vehs[r.slot].built.chassis;
+    let (mut lo, mut hi, mut pitch) = (f32::MAX, f32::MIN, 0.0f32);
+    let (mut met, mut over) = (None, None);
+    let (mut swings, mut side, mut last_fast) = (0u32, 0.0f32, 0.0f32);
+    for i in 0..(8.0 / DT) as u32 {
+        let t = i as f32 * DT;
+        let f = cruise(r, kmh);
+        r.step(f, 0.0);
+        let Some((p, q)) = pose(&r.g.world, chassis) else {
+            break;
+        };
+        let vy =
+            r.g.world
+                .body(chassis)
+                .map_or(0.0, |b| Vec3::from(b.linear_velocity()).y);
+        if met.is_none() && p.z + half + radius >= kerb_z - 0.3 {
+            met = Some(t);
+        }
+        if over.is_none() && p.z - half - radius > kerb_z + 0.3 {
+            over = Some(t);
+        }
+        if let Some(m) = met
+            && t <= m + 2.0
+        {
+            lo = lo.min(p.y);
+            hi = hi.max(p.y);
+            pitch = pitch.max((q * Vec3::Z).y.clamp(-1.0, 1.0).asin().to_degrees().abs());
+        }
+        if let Some(o) = over {
+            if t > o + 4.0 {
+                break;
+            }
+            // (a swing: its vertical speed past 0.05 m/s the other way from the last)
+            if vy.abs() > 0.05 {
+                last_fast = t - o;
+                if vy.signum() != side {
+                    if side != 0.0 {
+                        swings += 1;
+                    }
+                    side = vy.signum();
+                }
+            }
+        }
+    }
+    (hi - lo, pitch, swings, last_fast)
+}
+
+/// From a standstill, W held: the seconds to 100 km/h, and the most it reaches (km/h) on its red
+/// line in its top gear, no faster in 5 s, or at the pad's end (`SPRUNG_TOP` says which).
+fn run_to_top(model: &'static str, path: Option<&str>) -> (f32, f32) {
+    let mut r = rig_of(model, path);
+    let file = &r.g.vehs[r.slot].file;
+    let (redline, top_gear) = (file.engine.rpm[1], file.gearbox.ratios.len() as i32);
+    let (mut to_100, mut top, mut red, mut since) = (f32::NAN, 0.0f32, 0u32, 0u32);
+    let mut mark = 0.0f32;
+    for i in 0..(90.0 / DT) as u32 {
+        let t = r.step(1.0, 0.0);
+        if to_100.is_nan() && t.kmh >= 100.0 {
+            to_100 = (i + 1) as f32 * DT;
+        }
+        // (no faster: not 0.1 km/h past where it last was for 5 s)
+        if t.kmh > mark + 0.1 {
+            (mark, since) = (t.kmh, 0);
+        } else {
+            since += 1;
+        }
+        top = top.max(t.kmh);
+        red = if r.gear() == top_gear && r.engine_rpm() >= 0.97 * redline {
+            red + 1
+        } else {
+            0
+        };
+        if red > 60 || since > (5.0 / DT) as u32 || t.at.z > 1400.0 {
+            if std::env::var("SPRUNG_TOP").is_ok() {
+                println!(
+                    "TOP {model}: {:.1} km/h at {:.1} s, gear {}, {:.0} rpm, at z {:.0} ({})",
+                    t.kmh,
+                    (i + 1) as f32 * DT,
+                    r.gear(),
+                    r.engine_rpm(),
+                    t.at.z,
+                    if red > 60 {
+                        "its red line"
+                    } else if t.at.z > 1400.0 {
+                        "the pad's end"
+                    } else {
+                        "no faster"
+                    }
+                );
+            }
+            break;
+        }
+    }
+    (to_100, top)
+}
+
+/// `model` (from `path`'s file, or its own) on its springs and driven: `Sprung`.
+fn sprung(model: &'static str, path: Option<&str>, parts: &str) -> Sprung {
+    let mut m = Sprung::default();
+    let parts: Vec<&str> = parts.split(',').collect();
+    // standing, then straight at 60
+    if parts.contains(&"stand") {
+        let mut r = rig_of(model, path);
+        for _ in 0..(2.0 / DT) as u32 {
+            r.step(0.0, 0.0);
+        }
+        (m.stand_stops, _, m.stand) = wheels_now(&r);
+        to_speed(&mut r, 60.0);
+        let n = (2.0 / DT) as u32;
+        let mut mean = vec![0.0f32; m.stand.len()];
+        for _ in 0..n {
+            let f = cruise(&r, 60.0);
+            r.step(f, 0.0);
+            let (stops, _, springs) = wheels_now(&r);
+            m.straight_stops = m.straight_stops.max(stops);
+            for (a, b) in mean.iter_mut().zip(&springs) {
+                *a += b / n as f32;
+            }
+        }
+        m.straight = mean;
+    }
+    // the held turn, W held and fed
+    for fed in [false, true] {
+        if !parts.contains(&if fed { "fed" } else { "held" }) {
+            continue;
+        }
+        let mut r = rig_of(model, path);
+        to_speed(&mut r, 60.0);
+        let mv = Move::Held;
+        let (mut stops, mut off, mut lean, mut end) = (0usize, 0usize, 0.0f32, Vec::new());
+        let mut ticks = Vec::new();
+        for i in 0..(mv.length() / DT).round() as u32 {
+            let t = i as f32 * DT;
+            let (f, s) = mv.keys(t);
+            let f = if fed { cruise(&r, 60.0) } else { f };
+            let tick = r.step(f, s);
+            if std::env::var("SPRUNG_TRACE").is_ok() && i % 6 == 0 && t < 5.0 {
+                let w = r.wheels();
+                println!(
+                    "TRACE {model} {}: {t:.2} s, {:.1} km/h, gear {}, {:.0} rpm, yaw {:.1}°/s, slip {:.1}°, lean {:.2}°, wheel slips {:?}, loads {:?}",
+                    if fed { "fed" } else { "held" },
+                    tick.kmh,
+                    tick.gear,
+                    r.engine_rpm(),
+                    tick.yaw,
+                    tick.beta,
+                    -left_rise(&r),
+                    w.iter()
+                        .map(|x| format!("{:.1}°/{:.2}", x.0, x.2))
+                        .collect::<Vec<_>>(),
+                    w.iter().map(|x| format!("{:.0}", x.1)).collect::<Vec<_>>()
+                );
+            }
+            ticks.push(tick);
+            let (st, of, _) = wheels_now(&r);
+            stops = stops.max(st);
+            off = off.max(of);
+            if t < mv.release() {
+                lean = lean.max(-left_rise(&r));
+                if t >= mv.release() - 1.0 {
+                    end.push(-left_rise(&r));
+                }
+            }
+        }
+        if fed {
+            (m.fed, m.fed_stops, m.fed_lean) = (judge(mv, &ticks), stops, lean);
+        } else {
+            (m.held, m.held_stops, m.held_off, m.held_lean) = (judge(mv, &ticks), stops, off, lean);
+            m.held_lean_end = end.iter().sum::<f32>() / end.len().max(1) as f32;
+        }
+    }
+    // the lane change at 80
+    if parts.contains(&"lane") {
+        let mut r = rig_of(model, path);
+        to_speed(&mut r, 80.0);
+        let mv = Move::Lane(0.5);
+        let mut ticks = Vec::new();
+        for i in 0..(mv.length() / DT).round() as u32 {
+            let (f, s) = mv.keys(i as f32 * DT);
+            ticks.push(r.step(f, s));
+            m.lane_stops = m.lane_stops.max(wheels_now(&r).0);
+            m.lane_lean = m.lane_lean.max(left_rise(&r).abs());
+        }
+        m.lane = judge(mv, &ticks);
+    }
+    if parts.contains(&"top") {
+        (m.to_100, m.top) = run_to_top(model, path);
+    }
+    // a stop from 50
+    if parts.contains(&"stop") {
+        let mut r = rig_of(model, path);
+        r.up_to(50.0, 60.0);
+        let (a, _, _) = r.pose();
+        for _ in 0..(10.0 / DT) as usize {
+            if r.step(-1.0, 0.0).kmh < 0.3 {
+                break;
+            }
+        }
+        let (b, _, _) = r.pose();
+        m.stop = (b - a).with_y(0.0).length();
+    }
+    // over the strip at 18, 20 and 22 km/h: the middle one by how far it went up and down (a
+    // tyre meets a step as a blow, and where in a tick it meets it changes it)
+    if parts.contains(&"strip") {
+        let mut runs: Vec<(f32, f32, u32, f32)> = [18.0, 20.0, 22.0]
+            .iter()
+            .map(|&kmh| over_a_strip(&mut rig_of(model, path), kmh))
+            .collect();
+        runs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        (m.strip, m.strip_pitch, m.strip_swings, m.strip_settle) = runs[1];
+    }
+    m
+}
+
+fn show_sprung(m: &Sprung) -> String {
+    let settle = |s: f32| {
+        if s.is_finite() {
+            format!("{s:.2} s")
+        } else {
+            ">5 s".into()
+        }
+    };
+    let v = |v: &Verdict| {
+        format!(
+            "most yaw {:.1}°/s, slip {:.1}°, {} swings, settled {}{}",
+            v.peak_yaw,
+            v.peak_beta,
+            v.swings,
+            settle(v.settle),
+            if v.spun { ", SPUN" } else { "" }
+        )
+    };
+    let n = m.stand.len();
+    format!(
+        "standing {} of {n} on stops, springs {:.3?} m | straight at 60: {} on stops at most, springs {:.3?} m | held turn at 60, W held: {}, on stops {} at most, off the ground {}, leaned out {:.2}° at most ({:.2}° its last second) | fed: {}, on stops {}, leaned {:.2}° | lane change at 80: {}, on stops {}, leaned {:.2}° | 0-100 {:.2} s, top {:.1} km/h, stop from 50 {:.2} m | over a 12 cm strip at 18 to 22 (the middle run): {:.3} m up and down, pitched {:.1}°, {} swings after, still in {:.2} s",
+        m.stand_stops,
+        m.stand,
+        m.straight_stops,
+        m.straight,
+        v(&m.held),
+        m.held_stops,
+        m.held_off,
+        m.held_lean,
+        m.held_lean_end,
+        v(&m.fed),
+        m.fed_stops,
+        m.fed_lean,
+        v(&m.lane),
+        m.lane_stops,
+        m.lane_lean,
+        m.to_100,
+        m.top,
+        m.stop,
+        m.strip,
+        m.strip_pitch,
+        m.strip_swings,
+        m.strip_settle,
+    )
+}
+
+/// The springs' table (`SPRUNG=wagon,wagon@FILE,mini`: a model, or a model made from another
+/// file, master's kept to compare; `SPRUNG_DO=drive,top,kerb,wall` for some of it, and
+/// `SPRUNG_PARTS=stand,held,fed,lane,top,stop,strip` for some of the driving).
+#[test]
+#[ignore = "a measure: SPRUNG=wagon,wagon@FILE cargo test -p play --release sprung_numbers -- --ignored --nocapture"]
+fn sprung_numbers() {
+    let list = std::env::var("SPRUNG").unwrap_or("wagon,mini,hatch,sedan".into());
+    let doing = std::env::var("SPRUNG_DO").unwrap_or("drive,kerb,wall".into());
+    for item in list.split(',') {
+        let (model, path) = match item.split_once('@') {
+            Some((m, p)) => (m, Some(p)),
+            None => (item, None),
+        };
+        let model: &'static str = Box::leak(model.to_string().into_boxed_str());
+        let name = if path.is_some() { "before" } else { "now" };
+        let file = tuned_file(model, path);
+        let kg = file.chassis.mass + file.panels.iter().map(|p| p.mass).sum::<f32>();
+        if doing.contains("drive") {
+            let clock = std::time::Instant::now();
+            let parts = std::env::var("SPRUNG_PARTS")
+                .unwrap_or("stand,held,fed,lane,top,stop,strip".into());
+            let m = sprung(model, path, &parts);
+            println!(
+                "SPRUNG {model} {name}: {kg:.0} kg; {} ({:.0} s)",
+                show_sprung(&m),
+                clock.elapsed().as_secs_f32()
+            );
+        }
+        if doing.contains("top") {
+            let (to_100, top) = run_to_top(model, path);
+            println!("SPRUNG {model} {name}: 0-100 {to_100:.2} s, top {top:.1} km/h");
+        }
+        if doing.contains("kerb") {
+            for kmh in [30.0, 50.0] {
+                for angle in [15.0, 30.0] {
+                    let (most, rolled, off) = super::busroll::kerb_strike_of(
+                        model,
+                        Some(tuned_file(model, path)),
+                        kmh,
+                        angle,
+                        false,
+                    );
+                    println!(
+                        "SPRUNG {model} {name} kerb driven at at {kmh} km/h at {angle}°: tilted {most:.1}° at most, a wheel off {off:.2} s at most, rolled {rolled}"
+                    );
+                }
+            }
+        }
+        if doing.contains("wall") {
+            let p = path.map_or_else(
+                || repo_root().join(vehicle::model_path(model)),
+                std::path::PathBuf::from,
+            );
+            for kmh in [30.0, 50.0] {
+                let w = into_a_wall(&p, kmh, 0.0, 0.0);
+                let most = |id: &str| w.crushed.iter().find(|c| c.0 == id).map_or(0.0, |c| c.1);
+                println!(
+                    "SPRUNG {model} {name} wall {kmh}: {} off {:?}, {:.1} g, bumper crushed {:.3} m, engine {:.3} m, frame bent {:?}, bonnet up {:.2} m",
+                    w.lost.len(),
+                    w.lost,
+                    w.g,
+                    most("front_bumper"),
+                    most("engine"),
+                    w.frame
+                        .iter()
+                        .map(|(id, a)| format!("{id} {a:.1}°"))
+                        .collect::<Vec<_>>(),
+                    w.bonnet
+                );
+            }
+        }
+    }
+}
+
+/// A file's length and width overall (m): every panel's box and the floor pan's.
+fn overall(f: &VehicleFile) -> (f32, f32) {
+    let (lo, hi) = crate::usable::file_bounds(f);
+    (hi.z - lo.z, hi.x.max(-lo.x) * 2.0)
+}
+
+/// The mini smaller than the hatch (D-109's 2026-11-06 addition; the owner: "the mini should be
+/// smaller than the hatch back"): shorter overall by 0.6 m and more, narrower by 0.1 m and more,
+/// on a shorter wheelbase and a narrower track, its floor pan smaller both ways.
+#[test]
+fn the_mini_is_smaller_than_the_hatch() {
+    let load = |m: &str| vehicle::load(&repo_root().join(vehicle::model_path(m))).unwrap();
+    let (mini, hatch) = (load("mini"), load("hatch"));
+    let ((ml, mw), (hl, hw)) = (overall(&mini), overall(&hatch));
+    println!(
+        "SIZE mini: {ml:.2} by {mw:.2} m, floor {:.2} by {:.2}, wheelbase {:.2}, track {:.2}, {:.0} kg; hatch: {hl:.2} by {hw:.2} m, floor {:.2} by {:.2}, wheelbase {:.2}, track {:.2}, {:.0} kg",
+        mini.chassis.size[0],
+        mini.chassis.size[2],
+        mini.wheels.wheelbase,
+        mini.wheels.track,
+        mass("mini"),
+        hatch.chassis.size[0],
+        hatch.chassis.size[2],
+        hatch.wheels.wheelbase,
+        hatch.wheels.track,
+        mass("hatch")
+    );
+    assert!(
+        ml < hl - 0.6 && mw < hw - 0.1,
+        "{ml} by {mw} against {hl} by {hw}"
+    );
+    assert!(mini.wheels.wheelbase < hatch.wheels.wheelbase - 0.15);
+    assert!(mini.wheels.track < hatch.wheels.track);
+    assert!(
+        mini.chassis.size[0] < hatch.chassis.size[0]
+            && mini.chassis.size[2] < hatch.chassis.size[2]
+    );
+}
+
+/// On its springs (D-109's 2026-11-06 addition): standing and straight at 60 km/h no wheel on its
+/// stop; a held turn at 60 with W held, at most `held_stops` on their stops at once, leaning out
+/// between 1 and 8 degrees, no spin; the lane change at 80 with W held, no spin and at most one
+/// swing after; over a 12 cm strip at about 20 km/h its body rises and falls under 0.2 m.
+fn rides_on_its_springs(model: &'static str, held_stops: usize) {
+    let m = sprung(model, None, "stand,held,lane,strip");
+    println!("SPRUNG {model}: {}", show_sprung(&m));
+    assert_eq!((m.stand_stops, m.straight_stops), (0, 0), "{model}");
+    assert!(
+        m.held_stops <= held_stops && !m.held.spun,
+        "{model}: held turn {m:?}"
+    );
+    assert!(
+        m.held_lean_end > 1.0 && m.held_lean < 8.0,
+        "{model}: leaned {} ({} at most)",
+        m.held_lean_end,
+        m.held_lean
+    );
+    assert!(
+        !m.lane.spun && m.lane.swings <= 1,
+        "{model}: lane {:?}",
+        m.lane
+    );
+    assert!(m.strip < 0.2, "{model}: over the strip {} m", m.strip);
+}
+
+/// The wagon on its springs (the owner: "try doing the springs on the station wagon and we can
+/// see how it goes"): no wheel on its stop round the held turn.
+#[test]
+fn the_wagon_rides_on_its_springs() {
+    rides_on_its_springs("wagon", 0);
+}
+
+/// The mini, made smaller, on its springs too: a short wheelbase turns quicker, and W held
+/// through the held turn and the lane change does not spin it.
+#[test]
+fn the_mini_rides_on_its_springs() {
+    rides_on_its_springs("mini", 0);
+}
+
+/// Where a seated body reaches out across the car (`SEATED_WIDE=mini,hatch`): for the driver and
+/// the passenger, each body part's outermost drawn corner (its distance from the car's middle
+/// line) and that corner's height, in the car's frame; the side glass's inner face beside it.
+#[test]
+#[ignore = "a measure: SEATED_WIDE=mini cargo test -p play --release seated_wide -- --ignored --nocapture"]
+fn seated_wide() {
+    use crate::seats::tests::{press_e, two_aboard};
+    for model in std::env::var("SEATED_WIDE")
+        .unwrap_or("mini,hatch".into())
+        .split(',')
+    {
+        let model: &'static str = Box::leak(model.to_string().into_boxed_str());
+        let (mut g, car) = two_aboard(model);
+        press_e(&mut g, 1);
+        for _ in 0..30 {
+            g.step();
+        }
+        let kit = g.pkit.as_ref().unwrap();
+        let (cp, cr) = g.car_pose(car).unwrap();
+        for k in 0..2 {
+            let posed = g.players[k].stride.pose.as_ref().unwrap();
+            let mut rows = Vec::new();
+            for (i, (c, r)) in posed.iter().enumerate() {
+                if let Some(m) = kit.meshes[i].and_then(|m| g.zrec.mesh(m as usize)) {
+                    let w = m
+                        .vertices
+                        .iter()
+                        .map(|(v, _)| cr.inverse() * (*c + *r * *v - cp))
+                        .max_by(|a, b| a.x.abs().total_cmp(&b.x.abs()))
+                        .unwrap();
+                    rows.push(format!(
+                        "{i}: {:.3} at y {:.3} z {:.3}",
+                        w.x.abs(),
+                        w.y,
+                        w.z
+                    ));
+                }
+            }
+            println!(
+                "WIDE {model} {}: {}",
+                if k == 0 { "driver" } else { "passenger" },
+                rows.join("; ")
+            );
+        }
     }
 }
