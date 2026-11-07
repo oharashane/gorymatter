@@ -11320,6 +11320,45 @@ zombie's brain in the game against the get-ups that ship, then the two were trie
   only (D-122); stable keeps the get-up it had until the owner has played this one.
 
 
+## D-124 — The sandbox plan's eleven questions, answered by the owner: a sun switch, the foundation first, dark magic for him alone on the local Qwen then Claude, number keys with a wand-drawing trial, records and a leader board, Lua, three vehicles and a dealership on the outskirts, a race track round the highway, wrecks that clear in time and at a restart, try-it rooms for the tailnet with a magazine's specs, factory doors that hold (2026-11-07)
+
+The owner, on the plan (the Claude Doc "Gory Matter Sandbox Plan", 2026-11-06): "i like the plan,
+let's keep current version as stable on the public url, and treat a tailscale instance as dev,
+and accept this as a major revision" (D-122), then its questions, by number:
+
+1. **Day and night**: "add a light switch near center for the sun to come out lol, on means 5min
+   sun. off means normal moon cycle". A switch in the world near the town's centre, used with E:
+   on, five minutes of sun; off, the night and its moon as they are (D-15, D-121). Not a setting.
+2. **Order**: "foundation first". The kit (things as text files) before vehicles and modes.
+3. **Dark magic**: "you can use the local qwen (used by darkoak already, but mostly unused) for
+   some initial and routine testing, i have claude api credits too. it'll be just me". The
+   owner alone casts; the local Qwen for the trial and the routine tests, Claude for real casts;
+   no spending cap named.
+4. **Casting**: "number keys, but let's proof of concept the wand shape idea".
+5. **Rewards**: "records, leader board".
+6. **Scripting**: "lua fine".
+7. **Vehicles**: "sure" to the monster truck, the dump truck and the helicopter; and "let's move
+   the car lot selection to a car dealership on outskirts, autoshop should change to fix and
+   color only, dealership can create on demand though". The lot's choice of cars moves to a
+   dealership on the outskirts that makes a car when asked; the shop keeps repairs and takes on
+   paint.
+8. **The first new place**: "race track, outside around the highway loop with gated entrances
+   NSWE".
+9. **Lasting worlds**: "wrecks and dead should eventually clear out, after a long time, and
+   through restarts"; read back as keeping them across a restart, he corrected it: "wrecks
+   should not outlast a restart". A restart clears them; otherwise they age out after a long
+   time.
+10. **The wiki's try-it rooms**: "just dev/tailnet for now, but to invite later when we update the
+    game too. and it should have detailed creature and vehiclespecs, like you'd find in an
+    enthusiast magazine".
+11. **The factory**: "doors should hold for the actual building, not necessarily factory
+    grounds". The warehouse's shut doors hold; its yard is no refuge.
+
+Contraptions (the plan's phase 1) wait for his own try of wands 4 and 5: "i still haven't gotten
+to contraptions and stuff, hopefully later today, so you can save those for after my feedback".
+Work begins on dev (D-122) with the foundation and the sun switch.
+
+
 ## D-126 — The deaths board and tonight's numbers on a billboard downtown: the game's first screen, rows of text the page draws retro; the pause screen keeps its help and links (2026-11-07)
 
 The owner: "let's move the death score and some stats to a billboard downtown". His standing
