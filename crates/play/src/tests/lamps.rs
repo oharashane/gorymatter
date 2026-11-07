@@ -192,6 +192,9 @@ fn every_car_has_its_lamps_and_its_spots_at_them() {
         "trailer",
         "muscle",
         "trackcar",
+        // (D-117)
+        "saloon",
+        "rally",
     ] {
         assert!(seen.contains(&m), "no {m} on the lot");
     }

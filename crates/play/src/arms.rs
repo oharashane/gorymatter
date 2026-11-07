@@ -641,6 +641,9 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         // since it was made smaller than the hatch, D-109's 2026-11-06 addition)
         "hatch" => (v(0.36, 0.26, 0.41), 0.18, 0.44),
         "mini" => (v(0.33, 0.32, 0.23), 0.18, 0.44),
+        // (D-117: the saloon's small sporting wheel, the rally car's near the driver, upright)
+        "saloon" => (v(0.38, 0.29, 0.25), 0.18, 0.44),
+        "rally" => (v(0.37, 0.28, 0.33), 0.175, 0.36),
         "jeep" | "jeep2" => (v(0.27, 0.8, 0.12), 0.19, 0.5),
         "dually" => (v(0.45, 0.875, 1.0), 0.2, 0.55),
         // (the bus's big wheel, laid back: its top leans 1 rad away, D-111)
@@ -1331,7 +1334,7 @@ pub(crate) mod tests {
     #[test]
     fn seated_hands_hold_the_wheel_inside_the_car() {
         for model in [
-            "sedan", "police", "dually", "cyber", "wagon", "hatch", "mini",
+            "sedan", "police", "dually", "cyber", "wagon", "hatch", "mini", "saloon", "rally",
         ] {
             let (mut g, car) = crate::seats::tests::two_aboard(model);
             crate::seats::tests::press_e(&mut g, 1);
@@ -1534,7 +1537,7 @@ pub(crate) mod tests {
         };
         for model in [
             "sedan", "jeep", "dually", "cyber", "jeep3", "jeep4", "hatch", "mini", "muscle",
-            "trackcar", "semi",
+            "trackcar", "semi", "saloon", "rally",
         ] {
             let (c, r, tilt) = wheel_of(model).expect("a wheel");
             let line = page

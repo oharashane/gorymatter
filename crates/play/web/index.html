@@ -690,7 +690,7 @@ const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head);
 // in the closed cars at the face of the body seated low enough for its head to clear the roof
 // (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
-const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081] };
+const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035] };
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
 const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
 // lamps on vehicles: unlit glass, and lit while driven
@@ -698,7 +698,7 @@ const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Col
 // the spots, each a few cm ahead of a headlamp, in the frame the car is posed by (a beam car's
 // is its frame's, mid-floor: the v4's headlamps 2.14 m ahead of it, D-64); play's
 // `every_car_has_its_lamps_and_its_spots_at_them` holds each within 0.1 m of its lamp
-const HEADLIGHTS = { bus: [[0.72, 0.5, 4.54], [-0.72, 0.5, 4.54]], semi: [[0.95, 0.12, 3.88], [-0.95, 0.12, 3.88]], jeep3: [[0.32, 0.24, 2.03], [-0.32, 0.24, 2.03]], jeep4: [[0.32, 0.31, 2.19], [-0.32, 0.31, 2.19]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], police: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]], muscle: [[0.6, 0.13, 2.4], [-0.6, 0.13, 2.4]], trackcar: [[0.24, 0.34, 1.58], [-0.24, 0.34, 1.58]], wagon: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], hatch: [[0.5, 0.15, 1.88], [-0.5, 0.15, 1.88]], mini: [[0.5, 0.24, 1.52], [-0.5, 0.24, 1.52]], tuktuk: [[0, 0.5, 1.34]] };
+const HEADLIGHTS = { bus: [[0.72, 0.5, 4.54], [-0.72, 0.5, 4.54]], semi: [[0.95, 0.12, 3.88], [-0.95, 0.12, 3.88]], jeep3: [[0.32, 0.24, 2.03], [-0.32, 0.24, 2.03]], jeep4: [[0.32, 0.31, 2.19], [-0.32, 0.31, 2.19]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], police: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]], muscle: [[0.6, 0.13, 2.4], [-0.6, 0.13, 2.4]], trackcar: [[0.24, 0.34, 1.58], [-0.24, 0.34, 1.58]], wagon: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], hatch: [[0.5, 0.15, 1.88], [-0.5, 0.15, 1.88]], mini: [[0.5, 0.24, 1.52], [-0.5, 0.24, 1.52]], tuktuk: [[0, 0.5, 1.34]], saloon: [[0.54, 0.15, 2.04], [-0.54, 0.15, 2.04]], rally: [[0.52, 0.15, 1.91], [-0.52, 0.15, 1.91]] };
 // where a vehicle's engine bay is, against its chassis, for its smoke and its fire (the others'
 // are worked out where they are used)
 const ENGINE_AT = { dually: [0, 0.9, 2.4], bus: [0, 0.85, 3.3], cyber: [0, 1.2, 2.1], trackcar: [0, 0.3, -0.88] };
@@ -1626,12 +1626,15 @@ const RUMBLE = {
   hatch: { mm: 0.5, deg: 0.06, hz: 14, fall: 0.25 },
   mini: { mm: 0.3, deg: 0.04, hz: 14, fall: 0.2 },
   tuktuk: { mm: 2.5, deg: 0.45, hz: 12, fall: 0.5 },
+  // (D-117: the saloon's four buzzes a little, high; the rally car's turbo four more, lumpier)
+  saloon: { mm: 0.4, deg: 0.05, hz: 15, fall: 0.2 },
+  rally: { mm: 0.6, deg: 0.08, hz: 13, fall: 0.3 },
 };
 RUMBLE.jeep2 = RUMBLE.jeep; RUMBLE.jeep3 = RUMBLE.jeep; RUMBLE.jeep4 = RUMBLE.jeep; RUMBLE.police = RUMBLE.sedan; RUMBLE.wagon = RUMBLE.sedan;
 // (the 18-wheeler's big diesel, D-112: as the dually's, slower)
 RUMBLE.semi = { mm: 1.8, deg: 0.25, hz: 7, fall: 0.6 };
 // each engine's idle, as its file or its beam car's drive has it
-const IDLE_RPM = { bus: 700, sedan: 800, police: 800, jeep: 700, jeep2: 700, jeep3: 750, jeep4: 750, dually: 650, motorbike: 1000, muscle: 700, trackcar: 1000, wagon: 800, hatch: 900, mini: 850, tuktuk: 1400, semi: 600 };
+const IDLE_RPM = { bus: 700, sedan: 800, police: 800, jeep: 700, jeep2: 700, jeep3: 750, jeep4: 750, dually: 650, motorbike: 1000, muscle: 700, trackcar: 1000, wagon: 800, hatch: 900, mini: 850, tuktuk: 1400, semi: 600, saloon: 900, rally: 950 };
 const RUMBLE_NEAR = 60;
 const rumbles = new Map(), objVeh = new Map(), seatVeh = new Map();
 // (the parts of a seated body, shaken with the vehicle it sits in: its hands stay on the wheel, D-104)
@@ -2375,13 +2378,19 @@ ENGINES.jeep4 = ENGINES.jeep;
 ENGINES.wagon = ENGINES.sedan;
 ENGINES.hatch = { div: 30, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 1100, perRpm: 0.16, lope: 0.0, lopeDiv: 4, gain: 0.85, red: 6800 };
 ENGINES.mini = { div: 30, t1: 'sawtooth', t2: 'sine', second: 0.5, cut: 1000, perRpm: 0.14, lope: 0.0, lopeDiv: 4, gain: 0.95, red: 6500 };
+// (D-117: the saloon's four in line fires at rpm/30 and revs to 7,200: a hard, bright rasp, a
+// second an octave over and the low pass opening wide with the revs; the rally car's turbo four,
+// darker and harder at idle, a whistle over it as the boost comes in (`turbo`, its loudness), and
+// the air let off with a hiss when the gas is lifted high in the revs)
+ENGINES.saloon = { div: 30, t1: 'sawtooth', t2: 'square', second: 2.0, cut: 1150, perRpm: 0.2, lope: 0.03, lopeDiv: 4, gain: 1.0, red: 7200 };
+ENGINES.rally = { div: 30, t1: 'square', t2: 'sawtooth', second: 0.5, cut: 650, perRpm: 0.17, lope: 0.08, lopeDiv: 4, gain: 1.15, red: 7000, turbo: 0.6 };
 ENGINES.tuktuk = { div: 60, t1: 'square', t2: 'sawtooth', second: 2.0, cut: 900, perRpm: 0.2, lope: 0.35, lopeDiv: 1, gain: 1.6, red: 7500, clatter: 0.12 };
 // the cyber truck's electric motor (D-52): no firing, no lope; a whine rising with the motor's
 // speed (`whine`: its fundamental as the motor's rpm over `div`, the whine at `whineX` of it),
 // louder pulling than coasting, and a soft hum under it
 ENGINES.cyber = { ev: true, div: 20, t1: 'sine', t2: 'triangle', second: 2.0, cut: 2400, perRpm: 0.2, lope: 0.0, lopeDiv: 4, gain: 0.45, red: 9800, whineX: 6 };
 const feetOf = new Map();
-let wasHolding = false;
+let wasHolding = false, turboWas = false;
 // the nearest other vehicle whose engine runs, within `OTHER_EAR` m, heard where it is (D-96)
 const OTHER_EAR = 35;
 let otherHeard = null;
@@ -2539,8 +2548,14 @@ function updateSound(me, dt) {
   set(loops.jake.g, jake);
   // the gearbox whines high in the revs, higher in the low gears
   const high = driving ? T.MathUtils.smoothstep(rpm / E.red, 0.55, 1.0) : 0;
-  loops.whine.o.frequency.setTargetAtTime(clamp(rpm / 60 * 16 / Math.sqrt(Math.max(me ? me.gear : 1, 1)), 200, 4000), t, 0.05);
-  set(loops.whine.g, loops.whine.base * high);
+  // (a turbo's whistle in its place, D-117: on the gas past its boost, rising with the revs; and a
+  // hiss when the gas is lifted high in the revs)
+  const boost = driving && E.turbo && onThrottle ? E.turbo * T.MathUtils.smoothstep(rpm / E.red, 0.3, 0.55) : 0;
+  if (boost > 0) loops.whine.o.frequency.setTargetAtTime(clamp(1400 + rpm * 0.45, 1400, 5000), t, 0.08);
+  else loops.whine.o.frequency.setTargetAtTime(clamp(rpm / 60 * 16 / Math.sqrt(Math.max(me ? me.gear : 1, 1)), 200, 4000), t, 0.05);
+  set(loops.whine.g, loops.whine.base * Math.max(high, boost * 1.6));
+  if (driving && E.turbo && turboWas && !onThrottle && rpm > 0.5 * E.red) noise(master, t, 0.32, 'highpass', 3200, 0.7, 0.06, 1800);
+  turboWas = driving && !!E.turbo && onThrottle;
   }
   // air rushing past with speed: loud and bright fast, nothing slow
   const speed = me && (me.mode === 0 || me.mode === 1 || me.mode === 4) ? (me.kmh || 0) / 3.6 : 0;
@@ -3893,14 +3908,14 @@ function updateSources(dt) {
 // instanced mesh over one atlas, the needles, the battery's fill and the dark parts a second, the
 // wheels' rims a third.
 // (how far the view dips from level in each, where your eyes are on the body you drive with)
-const VIEW_DIP = { dually: -0.06, bus: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, muscle: -0.06, trackcar: -0.08, wagon: -0.06, hatch: -0.06, mini: -0.06, tuktuk: -0.12, semi: -0.15 };
+const VIEW_DIP = { dually: -0.06, bus: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, muscle: -0.06, trackcar: -0.08, wagon: -0.06, hatch: -0.06, mini: -0.06, tuktuk: -0.12, semi: -0.15, saloon: -0.06, rally: -0.06 };
 // each engine's red line (its file's, or its beam car's drive), so the needle reaches the red at
 // its red line, the dial running to 7/6 of it: the dually's diesel at 3,300 sat under half way
 // on a 7,000 dial while its limiter cut in (the owner, 2026-11-03: "it seems to trigger redline
 // before it actually reaches redline")
-const RED_RPM = { bus: 2600, sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300, motorbike: 10000, muscle: 6000, trackcar: 8600, wagon: 5500, hatch: 6800, mini: 6500, tuktuk: 7500, semi: 2100 };
+const RED_RPM = { bus: 2600, sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300, motorbike: 10000, muscle: 6000, trackcar: 8600, wagon: 5500, hatch: 6800, mini: 6500, tuktuk: 7500, semi: 2100, saloon: 7200, rally: 7000 };
 // each speedometer's top, mph (120 unless given: the muscle car's runs to 160, D-110)
-const MPH_TOP = { motorbike: 180, muscle: 160, trackcar: 180 };
+const MPH_TOP = { motorbike: 180, muscle: 160, trackcar: 180, saloon: 160, rally: 140 };
 const rpmTop = (model) => (RED_RPM[model] || 6000) * 14 / 12;
 // Where each one's are, in the frame its body is posed by (x its left, y up, z its nose): your
 // eyes in the driver's seat (the seat body's place and `EYE`), the cluster's middle and width
@@ -3925,6 +3940,10 @@ const DASH = {
   hatch: { eye: [0.36, 0.65, -0.105], at: [0.36, 0.474, 0.71], w: 0.28, wheel: [0.36, 0.26, 0.41], r: 0.18, tilt: 0.44, shelf: [[0, 0.364, 0.74], [1.38, 0.09, 0.26]] },
   mini: { eye: [0.33, 0.71, -0.285], at: [0.33, 0.534, 0.53], w: 0.28, wheel: [0.33, 0.32, 0.23], r: 0.18, tilt: 0.44, shelf: [[0, 0.424, 0.55], [1.26, 0.09, 0.2]] },
   tuktuk: { eye: [0, 1.15, 0.44], bars: [0, 0.7, 0.86], at: [0, 0.86, 0.84], w: 0.18 },
+  // (D-117: the saloon's from its seat, low, a small wheel; the rally car's upright, the wheel
+  // near, the cluster small and close)
+  saloon: { eye: [0.38, 0.666, -0.235], at: [0.38, 0.5, 0.58], w: 0.29, wheel: [0.38, 0.29, 0.25], r: 0.18, tilt: 0.44, shelf: [[0, 0.39, 0.62], [1.5, 0.09, 0.22]] },
+  rally: { eye: [0.37, 0.665, -0.155], at: [0.37, 0.49, 0.62], w: 0.26, wheel: [0.37, 0.28, 0.33], r: 0.175, tilt: 0.36, shelf: [[0, 0.38, 0.7], [1.38, 0.08, 0.26]] },
   // (the 18-wheeler's tractor, D-112: high in its cab, a big wheel lying flatter)
   semi: { eye: [0.55, 1.497, 1.431], at: [0.55, 1.07, 2.0], drop: 0.06, w: 0.3, wheel: [0.55, 0.83, 1.75], r: 0.24, tilt: 0.8, shelf: [[0, 0.9, 2.05], [2.1, 0.1, 0.2]] },
 };
@@ -3945,7 +3964,7 @@ const DIAL_L = [128, 116], DIAL_R = [384, 116], DIAL_PX = 104, GEAR_WIN = [256, 
 // (small and dim, the owner: "for the dash lamp, ok as long as it's small and not too bright")
 const IGN = [256, 60, 16];
 const IGN_RUN = [0.1, 0.38, 0.14], IGN_STOPPED = [0.42, 0.07, 0.05], IGN_OFF = [0.07, 0.065, 0.06];
-const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8, wagon: 0, hatch: 9, mini: 10, tuktuk: 11, semi: 12, bus: 13 };
+const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8, wagon: 0, hatch: 9, mini: 10, tuktuk: 11, semi: 12, bus: 13, saloon: 16, rally: 17 };
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -6939,7 +6958,7 @@ function hopTrainer(me, dt) {
 // the page as it changes (`use`), and the glow goes on that: one rule, so they never disagree.
 // each car's handle on the driver's side (x its left, y up, z its nose, as D-81's dashes): the
 // back of its door where it has one; the passenger's mirrored. Found from the drawn car for the rest.
-const HANDLE = { sedan: [0.875, 0.23, 0.17], police: [0.875, 0.23, 0.17], dually: [1.05, 0.74, 0.38], muscle: [0.965, 0.2, -0.12], wagon: [0.875, 0.23, 0.17], hatch: [0.825, 0.2, -0.27], mini: [0.735, 0.24, -0.26], bus: [1.22, 0.55, 1.95] };
+const HANDLE = { sedan: [0.875, 0.23, 0.17], police: [0.875, 0.23, 0.17], dually: [1.05, 0.74, 0.38], muscle: [0.965, 0.2, -0.12], wagon: [0.875, 0.23, 0.17], hatch: [0.825, 0.2, -0.27], mini: [0.735, 0.24, -0.26], bus: [1.22, 0.55, 1.95], saloon: [0.875, 0.23, -0.02], rally: [0.835, 0.2, -0.25] };
 const eThings = new Map(), handles = new Map(), eRay = new T.Raycaster();
 function eGlowTex(square) {
   const c = document.createElement('canvas'); c.width = c.height = 64;
