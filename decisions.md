@@ -10395,7 +10395,7 @@ maker's name and no grille of anyone's.
   height of the grille, with the engine on the frame's front end, turned that end up in a hit
   (into a wall at 50 km/h it swung 23.8° and sprang back); with the rail low and the engine on the
   rails, 8.7°. Its glass is a car's and breaks as any car's (D-101).
-- **The van** (`vehicles/van.toml`): a boxy high-roofed panel van, 2,094 kg, a petrol V6 of 220
+- **The van** (`vehicles/van.toml`): a boxy high-roofed panel van, 2,100 kg, a petrol V6 of 220
   N·m (396 in the game) to 4,800 rpm, five gears, rear drive. A cab with glass in its windscreen and
   its two doors; behind the seats a steel bulkhead floor to roof; behind that a cargo box with no
   glass at all, 2.7 m long, its roof 1.88 m over its floor, so a player stands in it. Built as the
@@ -10413,8 +10413,12 @@ maker's name and no grille of anyone's.
   looking at its sides or back behind the cab is never a seat, and a rider in the box is never put
   in one by looking.
 - **Riding in its back, and in the pickup's bed** (D-111's `riding`). Players walk in by the back
-  over its step bumper or in by the side door and ride standing on its floor; the pickup's bed
-  carries them the same. Full gas from a standstill pulls harder than the floor's footing (D-111),
+  over its step bumper or in by the side door over a step outside it, and ride standing on its
+  floor; the pickup's bed carries them the same, got into with a jump over its tailgate. Walking
+  at them (`workcars_walk_in`, W held 4 s from 3 m off, the van's doors open): in by the back, and
+  in by the side door; a jump 3 m short of the pickup's tailgate landed in its bed. Its doorways
+  reach to its roof: with strips 10 cm deep over them, a player stopped on the step bumper, and at
+  the side door with no step stood on the road. Full gas from a standstill pulls harder than the floor's footing (D-111),
   so a rider slides back; a hard stop throws them forward to the bulkhead.
 - **Zombies at the van.** With its doors shut its box has no glass to break and nothing between a
   zombie and a rider but its body, so a zombie walks up to it and presses against it: it bangs on
@@ -10429,7 +10433,7 @@ maker's name and no grille of anyone's.
 - **On their springs** (D-111's addition, the brief's rule for every new car). Jolt springs each
   wheel for the chassis's own mass; both carry about half their weight in panels, so their springs
   are 2.6 Hz behind and 3.1 (the pickup) and 3.2 (the van) in front. Standing, every wheel stands
-  mid-travel (the pickup's 0.192 to 0.194 m, the van's 0.185 to 0.212, of 0.08 to 0.29); no
+  mid-travel (the pickup's 0.192 to 0.194 m, the van's 0.184 to 0.211, of 0.08 to 0.29); no
   anti-roll bars, as the bus has none since its addition: bars of 3,000 left the van leaning 0.2°
   pulling 0.85 g in a turn. The van's chassis's weight sits 0.15 m behind its middle: forward of
   it, on tyres sharing their grip, its tail stepped out round a turn.
@@ -10451,13 +10455,15 @@ maker's name and no grille of anyone's.
   the van's V6 at rpm/20, smooth); headlamps, tail lamps and their spots (D-64); glass zombies beat
   on (`windows::CLOSED`); a crushed wing pulls its wheel (D-25); run-overs, blood, the wand and the
   sword as on every car.
-- **Measured** (play's `tests/workcars.rs`; the town about each; "in the game" a wall set on the
+- **Measured** (play's `tests/workcars.rs`; on this branch before master's D-116 and D-117 were
+  merged, but where marked; the van's before its doorways were raised and its side step added, at
+  2,094 kg; the town about each; "in the game" a wall set on the
   fishtail pad and the car sent into it with nobody in it, then its driver back in and W held 4 s
   with the wheel straight; "alone" `into_a_wall`):
 
   | | pickup | van | sedan | police car | dually |
   |---|---|---|---|---|---|
-  | mass, kg | 1,881 | 2,094 | 1,227 | 1,233 | 4,059 |
+  | mass, kg | 1,881 | 2,094 (2,100 now) | 1,227 | 1,233 | 4,059 |
   | 0 to 60 / 100 km/h, s | 5.28 / 23.63 | 8.60 / 20.40 | 5.22 / 9.77 | 4.20 / 7.82 | 5.82 / 21.60 |
   | top, km/h | 108.7 | 113.9 | 152.7 | 187.9 | 107.5 |
   | stopped from 50 km/h, m | 12.14 | 11.51 | 11.51 | 11.50 | 11.92 |

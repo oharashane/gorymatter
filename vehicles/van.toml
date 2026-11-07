@@ -10,7 +10,7 @@
 # stiff springs for a load.
 name = "cargo van"
 weld_window = 0.05
-about = "A high-roofed panel van: about 2,090 kg, a 220 N·m petrol V6 (396 in the game) to 4,800 rpm, five gears, rear drive; glass only in its cab, a closed cargo box behind with twin back doors and a side door on hinges."
+about = "A high-roofed panel van: about 2,100 kg, a 220 N·m petrol V6 (396 in the game) to 4,800 rpm, five gears, rear drive; glass only in its cab, a closed cargo box behind with twin back doors and a side door on hinges."
 
 [chassis]
 size = [0.96, 0.16, 4.5]         # the frame, full extents, metres (its top at y = 0.08, its ends at z = ±2.25)
@@ -228,47 +228,57 @@ colour = "maroon"
 
 [[panel]]
 id = "over_side"
-at = [-0.96, 1.96, -0.34]
-size = [0.05, 0.1, 1.22]
+at = [-0.96, 2.0, -0.34]
+size = [0.05, 0.02, 1.22]
 mass = 3
 breaks = 20000
 colour = "maroon"
+
+# (a step outside the side door, its top 0.4 m off the road, as the back's step bumper; the doorways
+# reach to the roof: with strips 10 cm deep over them a player, 1.8 m tall, could not step in)
+[[panel]]
+id = "side_step"
+at = [-1.08, -0.2, -0.34]
+size = [0.24, 0.08, 1.0]
+mass = 6
+breaks = 60000
+colour = "black"
 
 # The doors hang on hinges with no latch, held shut or open by their motors (play's `van`): a
 # push past them turns them, a crash past their hinges' rating tears them off.
 [[panel]]
 id = "side_door"
-at = [-0.965, 1.0, -0.34]
-size = [0.05, 1.82, 1.22]
+at = [-0.965, 1.04, -0.34]
+size = [0.05, 1.9, 1.22]
 mass = 32
 breaks = 60000
-hinge = { at = [-0.965, 1.0, 0.27], axis = [0, 1, 0], limits = [0, 100], bends = 30 }
+hinge = { at = [-0.965, 1.04, 0.27], axis = [0, 1, 0], limits = [0, 100], bends = 30 }
 colour = "maroon"
 
 [[panel]]
 id = "over_back"
-at = [0, 1.975, -2.475]
-size = [1.94, 0.07, 0.05]
+at = [0, 2.0, -2.475]
+size = [1.94, 0.02, 0.05]
 mass = 4
 breaks = 20000
 colour = "maroon"
 
 [[panel]]
 id = "back_door_l"
-at = [0.475, 1.0, -2.475]
-size = [0.93, 1.88, 0.05]
+at = [0.475, 1.025, -2.475]
+size = [0.93, 1.93, 0.05]
 mass = 28
 breaks = 60000
-hinge = { at = [0.94, 1.0, -2.475], axis = [0, 1, 0], limits = [-170, 0], bends = 30 }
+hinge = { at = [0.94, 1.025, -2.475], axis = [0, 1, 0], limits = [-170, 0], bends = 30 }
 colour = "maroon"
 
 [[panel]]
 id = "back_door_r"
-at = [-0.475, 1.0, -2.475]
-size = [0.93, 1.88, 0.05]
+at = [-0.475, 1.025, -2.475]
+size = [0.93, 1.93, 0.05]
 mass = 28
 breaks = 60000
-hinge = { at = [-0.94, 1.0, -2.475], axis = [0, 1, 0], limits = [0, 170], bends = 30 }
+hinge = { at = [-0.94, 1.025, -2.475], axis = [0, 1, 0], limits = [0, 170], bends = 30 }
 colour = "maroon"
 
 # --- the nose: on the frame's front end, which bends (D-27) ---
