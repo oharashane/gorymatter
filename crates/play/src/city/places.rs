@@ -163,6 +163,7 @@ impl Gen {
             state: "lit".into(),
             ch: STEADY,
             sub: String::new(),
+            screen: None,
         });
         self.light(
             x + nx * 1.0,
@@ -983,6 +984,7 @@ impl Gen {
                 state: "lit".into(),
                 ch: STEADY,
                 sub: String::new(),
+                screen: None,
             });
         }
         for side in [-1.0f32, 1.0] {

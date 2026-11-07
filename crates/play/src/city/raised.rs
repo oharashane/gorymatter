@@ -121,9 +121,9 @@ fn snap(v: f32) -> f32 {
 }
 
 /// An axis-aligned box over the ground: x0, y0, z0, x1, y1, z1.
-type Aabb = [f32; 6];
+pub(super) type Aabb = [f32; 6];
 
-fn aabb(p: &Part) -> Option<Aabb> {
+pub(super) fn aabb(p: &Part) -> Option<Aabb> {
     let from_pts = |pts: &mut dyn Iterator<Item = Vec3>| {
         let mut lo = Vec3::splat(f32::MAX);
         let mut hi = Vec3::splat(f32::MIN);
@@ -169,12 +169,12 @@ fn aabb(p: &Part) -> Option<Aabb> {
 }
 
 /// What a place must stand clear of: boxes, each with the room kept round it.
-struct InTheWay {
+pub(super) struct InTheWay {
     boxes: Vec<(Aabb, f32)>,
 }
 
 impl InTheWay {
-    fn of(c: &City) -> InTheWay {
+    pub(super) fn of(c: &City) -> InTheWay {
         let mut boxes: Vec<(Aabb, f32)> = Vec::new();
         // (one for each part, in order: a part is named by its index)
         for p in &c.parts {
@@ -261,6 +261,23 @@ impl InTheWay {
     fn add(&mut self, rect: [f32; 4], y0: f32, y1: f32) {
         self.boxes
             .push(([rect[0], y0, rect[1], rect[2], y1, rect[3]], APART));
+    }
+
+    /// Whether the box `b` is clear of everything standing over `ground` (the slabs at or under
+    /// it, the sidewalk and the paving, are what it stands on), each by its room (the
+    /// billboard, D-126).
+    pub(super) fn clear_box(&self, b: Aabb, ground: f32) -> bool {
+        self.boxes.iter().all(|(o, room)| {
+            if o[4] <= ground + OVER {
+                return true;
+            }
+            b[0] - room >= o[3]
+                || b[3] + room <= o[0]
+                || b[1] - room >= o[4]
+                || b[4] + room <= o[1]
+                || b[2] - room >= o[5]
+                || b[5] + room <= o[2]
+        })
     }
 }
 

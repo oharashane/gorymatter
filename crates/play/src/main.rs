@@ -43,6 +43,7 @@ mod report;
 mod riding;
 mod roadkill;
 mod saber;
+mod screen;
 mod seats;
 mod semi;
 mod settings;
@@ -1168,6 +1169,10 @@ struct Game {
     /// What else moves and breaks (D-102): floodlights, signals, booths, boards, awnings, tall
     /// signs, benches, pumps, trees, masts, roof boxes and the rubble's blocks.
     things: Vec<breakables::Fixture>,
+    /// The billboard downtown (D-126), lifted out with the things and kept here until the first
+    /// step, when it is made after the raised places (`make_billboard`); then its screens.
+    billboard: Vec<city::ThingProp>,
+    screens: Vec<screen::Screen>,
     /// (PLAY_PROPS_DEMO's moment to kick a barrel, for pictures)
     demo_kick: u64,
     dead_lights: Vec<usize>,
@@ -1844,6 +1849,8 @@ impl Game {
             garage: None,
             comebacks: Vec::new(),
             racks: Vec::new(),
+            billboard: Vec::new(),
+            screens: Vec::new(),
         };
         // Crates: a metre on a side, 30 kg. Swept (`LinearCast`), as every loose thing made here:
         // stepped tick by tick, a box the pistol's size dropped onto a block's slab at 45 m/s
@@ -2319,8 +2326,13 @@ impl Game {
         game.make_chargers()?;
         // and the hospital's walls, after them (D-80); the alleys' walls at the first step (D-100)
         game.make_hospital()?;
-        // and what else moves and breaks, after them all, asleep (D-102)
-        game.make_things(std::mem::take(&mut props.things))?;
+        // and what else moves and breaks, after them all, asleep (D-102); the billboard among
+        // them waits for the first step, after the raised places (D-126)
+        let (billboard, things): (Vec<_>, Vec<_>) = std::mem::take(&mut props.things)
+            .into_iter()
+            .partition(|t| t.kind == city::Thing::Billboard);
+        game.make_things(things)?;
+        game.billboard = billboard;
         // (`PLAY_WALL=x,z,half`, for a scene: a wall 3 m tall and half a metre thick across the
         // way, `half` m either side of (x, z) along x, made last; D-61's walled-off zombie in the
         // town, filmed for D-89)
@@ -4842,7 +4854,7 @@ impl Game {
             })
             .collect();
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{}}}",
             self.city_json,
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
@@ -4862,7 +4874,9 @@ impl Game {
                 .as_ref()
                 .map_or(Value::Null, |k| k.arms.page_json(k.stand_chest)),
             // (the garage's door and spot, for the glow of E, D-110)
-            self.garage.as_ref().map_or(Value::Null, |g| g.json())
+            self.garage.as_ref().map_or(Value::Null, |g| g.json()),
+            // (the screens' rows as they stand, D-126)
+            self.screens_json()
         )
     }
 
@@ -5232,6 +5246,10 @@ impl Game {
             if let Err(e) = self.make_raised() {
                 eprintln!("play: the raised places: {e}");
             }
+            // (and the billboard downtown after them, D-126)
+            if let Err(e) = self.make_billboard() {
+                eprintln!("play: the billboard: {e}");
+            }
             // (and the muscle car's bay, the garage and the track car in it, D-110)
             if let Err(e) = self.make_fastcars() {
                 eprintln!("play: the muscle car and the garage: {e}");
@@ -5317,6 +5335,8 @@ impl Game {
         self.bites();
         self.spider_bites();
         self.tend_stats();
+        // (the billboard's rows, when they change, D-126)
+        self.tend_screens();
         // a connection whose thing is gone (put away, or a zombie's part rebuilt) goes too
         let gone: Vec<usize> = self
             .links

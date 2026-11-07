@@ -11357,3 +11357,94 @@ and accept this as a major revision" (D-122), then its questions, by number:
 Contraptions (the plan's phase 1) wait for his own try of wands 4 and 5: "i still haven't gotten
 to contraptions and stuff, hopefully later today, so you can save those for after my feedback".
 Work begins on dev (D-122) with the foundation and the sun switch.
+
+
+## D-126 — The deaths board and tonight's numbers on a billboard downtown: the game's first screen, rows of text the page draws retro; the pause screen keeps its help and links (2026-11-07)
+
+The owner: "let's move the death score and some stats to a billboard downtown". His standing
+calls stand behind it: a minimal HUD (D-103), physical over client-only (D-102), the retro look
+(D-18). D-72's board left the pause screen (where D-120 had put it) for the town.
+
+- **The billboard** (`crates/play/src/city/billboard.rs`): a big screen in a dark frame on two
+  steel posts, on the middle block's west sidewalk by its north end, its face to the street you
+  start in. The screen is 6.4 by 4.8 m in a frame 7 by 5.4 m and 0.7 m deep whose bottom is
+  4.6 m up, on posts 0.3 m square 3.6 m apart, their feet 0.9 m out from the block's edge on
+  the sidewalk, clear of the lamp posts (2.4 m out) and off the roadway. It stands where a
+  short list of places round the middle block (the town's centre: the car lot, the hospital,
+  the open paving) first comes up clear: its posts, frame and glass meeting nothing the town
+  stands there (a building's face, a booth, a barrel, a lamp, a sign, a raised place, a glow, a
+  light), with the room the raised places keep, and 10 m from where you start. In every one of
+  the nine towns the tests build the first place was clear: the screen's middle at (−31.3,
+  7.3, 24.5), facing −x, held at (−30.9, 24.5). Its light (the screen's ice blue, 1.6 at 16 m,
+  thrown out and down onto the sidewalk and the road) is baked in the town's light as the
+  lamps' are, and a small dim halo stands off its face.
+- **A physical thing** (D-102, `Thing::Billboard`): one body, welded to the ground between its
+  posts, held three times as hard as a lamp's post (90 kN, 120 kN·m, against a post's 30 and
+  40), 900 kg; knocked down, its light goes out and the screen goes dark with it, as a lamp
+  goes dark when it falls. For the smart zombies' map a held thing now has feet, not a foot
+  (`Fixture::feet`): the billboard's two posts, each a lamp post's footprint, so the sidewalk
+  between them is open to them. It is made at the first step after the raised places
+  (`Game::make_billboard`), so every body made before it is made as it was.
+- **Its glass**: a round on its glass shoots it out, in a shower of glass and sparks, and the
+  screen goes dark (`screen_shot`, from `round_hits`: a `tear` event with the screen's number;
+  nothing more is sent for it). A round on a post does not. This is as far as what windows.rs
+  and the breakables do reached cheaply: the glass is not a pane of its own that falls in
+  pieces, the frame stands with a dark broken screen in it.
+- **The first screen** (`crates/play/src/screen.rs`): A screen is a thing with a place, a size
+  in character cells and a feed (`Feed`, one so far: `Deaths`), and its content is rows of
+  text, each with a colour of the page's sixteen, never pixels, sent only when they change:
+  once a second the rows are made again and compared with what was sent, and a difference
+  goes to every page as a `screen` event in the round's objects message (so the ring and a
+  weird report keep it, D-76); a page joining gets every screen's rows in its welcome. A feed
+  that does not fit is cut into pages, and the pages turn every 10 s. A TV or a terminal would
+  be another screen on another feed; no scripting, no camera, nothing else was built.
+- **The deaths feed**: the deaths board a name a row, most deaths first, fifteen a page, and a
+  page of tonight's numbers. The board's page: the name, its deaths by creature, car, gun and
+  other and all of them (the leader in yellow, since most is best), under them zombies
+  standing, spiders alive and vehicles, and a foot line with the moon, how long the world has
+  been up and the page's number. Tonight's page: the world (zombies standing, spiders alive,
+  vehicles, players here), the deaths of all time by cause, and the tally (zombies killed,
+  shots fired, shots that struck, walked, driven; D-77's counters). The names are the ones
+  players gave, as `stats.rs` keeps them; "player N" rows stand while they are on the server,
+  as on the board.
+- **The page**: The page draws the rows as a low picture, 320 by 240, eight by twelve pixels a
+  cell, every glyph one of sixteen colours, scaled up twice with a dark scanline on every
+  other line and a soft glow under the glyphs, onto a canvas texture worn by a sign of state
+  `screen` on the billboard's body (so it rides on it if it falls); the sixteen colours are
+  CGA's. The texture is redrawn only when rows arrive. Shot out or unlit it is drawn dark, a
+  few cracks on it.
+- **The pause screen** keeps its help and links; the deaths board is gone from it. Tab still
+  holds the board up in the game, as D-103 kept it. The lab's stats page keeps it.
+- **Measured: what a page is sent.** Play's `screen_bytes` (seed 1987's town, one named player
+  standing where they start, 60 s, 30 rounds a second): snapshots 157.5 kB/s and the objects messages 29.2 kB/s, of which the billboard's rows 0.077 kB/s, eight changes in the 60 s (the first rows, six turns of the page, one change of the count standing) of 577 bytes each; so 186.6 kB/s without the rows and 186.7 with them. On a test server of
+  this build on 127.0.0.1:8261 with one headless page standing still, the server's own line
+  every 30 s: 4.68, 4.73 and 4.68 ms a step, snapshots 110.1, 142.1 and 152.9 kB/s (the first half minute the join's); master's server (127.0.0.1:8262) with the same page: 4.55, 4.75 and 4.58 ms a step, 71.9, 144.2 and 151.3 kB/s; what moves in the town sets the rate, not the billboard.
+- **Measured: the server's step.** Play's `step_time` (seed 1987's town, its horde, one player,
+  1,200 steps, three runs each, the machine shared), master first: 4.64, 4.58 and 3.72 ms a step by the clock (14.19, 14.06 and 13.05 ms of the process's CPU) against 3.75, 4.01 and 3.88 here (13.35, 13.93 and 13.59): a difference inside either build's own spread; 2,683 objects against 2,684, the one more the billboard. The town sent to a
+  page is 2,795 kB on both (the billboard's parts are a thing's, not the town's), a full snapshot 84.8 kB on both, then 146.5 kB/s against 146.2. Play's `snapshots_send_what_moved`: what moved 235 kB/s on both.
+- **Measured: the page's frame.** Headless Chromium on this machine's GPU (1280×720, the moon
+  down at 0.8 of the night), the page's own render time a frame (`__frameMs`, 4 s, its median
+  and 90th centile) and its draw calls and triangles, from the street (15 m off, square on), up
+  close (4.6 m) and from up the street at an angle, master's server and this build's, each
+  twice: master 5.7, 5.9 and 6.3 ms (90th centile 6.2, 6.3 and 7.3; 183, 189 and 200 calls; 393,714, 393,726 and 387,266 triangles) and this build 5.3, 5.4 and 5.3 (5.7, 5.9 and 5.9; 184, 190 and 198 calls; 393,752, 393,764 and 386,896 triangles); run again as the horde walked into the views, master 7.3, 7.2 and 7.2 (7.8, 7.8 and 7.8) and this build 6.9, 6.9 and 6.9 (7.4, 7.5 and 7.4). The billboard is one draw call and 38 triangles more; the frame's time is
+  no worse.
+- **Pictures** (`train/runs/billboard/`, gitignored): `mine-street.png`, the billboard from the
+  road's far lane at night; `mine-close.png`, up close, its words legible; `mine-corner.png`
+  from up the street; `master-*.png` the same views without it. The names on it in the
+  pictures are a scratch deaths file's (Alpha, Bravo, Charlie, Delta), not anyone's.
+- **Tests**: `the_billboard_stands_in_every_town` (nine seeds: on the middle block's sidewalk,
+  outside the block, a thing of three boxes with one sign, one light, held at its anchor, its
+  boxes meeting no other part above the ground); `the_billboards_rows_change_when_a_death_is_recorded`
+  (held at two feet, one screen; a named player's row with no deaths, then one under other
+  within a second of dying, each change one `screen` event, every row within the screen, the
+  page turning to tonight's numbers at ten seconds, the welcome carrying the rows);
+  `a_round_shoots_the_glass_out` (a round on a post leaves it; one on the glass: a `tear` with
+  its number, dark and silent after, the welcome saying so);
+  `the_pause_page_carries_no_deaths_board`. Those four and the town's (`things_in_the_town`, `the_town_is_as_it_was`, `the_town_has_raised_places`, `a_seed_gives_the_same_block`, the hub's): 9 passed, none failed. Play's full suite as first run: 426 passed, 3 failed, 195 ignored (2,289 s on the shared machine). The three: `things_stand_where_they_were_put` sized its watch of the things before the first step, and the billboard is made at it (it now watches a thing from where it is made: the billboard too stood still and asleep for its 10 s); the hospital's `the_charging_posts_stand_clear_of_the_hospital` and `the_hospital_costs_the_step_nothing_and_moves_nothing_else` slice the town's parts by the places counted from the end of the list, which the billboard's parts, then the last, threw off, so its parts now stand among the town's before the hospital's (they are lifted out as a thing's either way, so no body is made differently). Run again after the fixes, those three and the town's, the screen's, the stats', the hospital's, the breakables', the racks', the step-up's, the spiders', the range's, the battery's and the fast cars' groups: 62 passed, none failed, 42 ignored (183 s). The page check: 40 snapshots, no errors (`snaps 40 errors []`), against a test server of this build on 127.0.0.1:8261. The wiki's
+  check: 7 passed, and its check 0 problems over 180 pages.
+- **For the owner to judge, by eye**: where it stands and which way it faces (the west side by
+  the start street; the north side facing the main road was the second choice); the size of
+  its letters from the road; the colours; whether the Tab board should go too, now the board
+  is in the world; whether "player N" rows belong on it. **Not yet**: the glass as a pane of
+  its own (shattering to pieces, the frame then open); a TV or a terminal on another feed;
+  a page showing the counters by name.
