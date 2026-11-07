@@ -8788,6 +8788,145 @@ game and its files they are `wagon`, `hatch`, `mini` and `tuktuk`, with no badge
   tuk's rider sits in it as a car's driver does (not astride, as the bike's); the hatch's and the
   wagon's tailgates do not open by hand.
 
+**Addition, 2026-11-06: the wagon on its springs, and the mini made smaller than the hatch.** The
+owner: "try doing the springs on the station wagon and we can see how it goes", and "the mini
+should be smaller than the hatch back". The wagon alone of the sedan's family is changed, for him
+to feel first; the sedan, the police car, the hatch and the rest keep their springs. Every number
+here is from this branch (673db9d and these changes), master's files measured in the same build:
+play's `tests/smallcars.rs`, `sprung_numbers`, each car alone on the fishtail pad driven as a
+keyboard player drives (W, S, A and D on or off, the paddle up by the dash's revs, as D-110's
+`grip_table` drives them), kerbs as `busroll_kerbs` strikes them and walls as `into_a_wall` builds
+them.
+
+- **Why the wagon sat on its stops.** Jolt springs each wheel for the chassis's own mass as that
+  wheel feels it (D-111's addition), and the wagon's chassis is 760 of its 1,265 kg. At the sedan's
+  springs (1.6 Hz) every wheel stood on its stop, standing and straight at 60 km/h, each spring at
+  0.080 m, the shortest it goes. So it did not lean (0.03° at most round a turn at 60) and it met a
+  bump on its frame: over a strip 12 cm high at about 20 km/h its body went up and down 0.267 m and
+  pitched 11.2°.
+- **What changed** (`vehicles/wagon.toml`): springs of 2.6 Hz behind and 2.8 in front (the engine's
+  weight), damping 0.9 (the file's 0.5, which the game raises to 0.7), no anti-roll bar (1,000).
+  Standing, every wheel is on its spring, 0.178 m in front and 0.171 behind of 0.08 to 0.27, level;
+  in the street it stands 0.10 m higher (its chassis 0.40 m up before, 0.50 after, as the page
+  draws it). Its weight, its engine, its tyres and its steering are as they were.
+- **Choosing them.** Both springs at 2.2 Hz it stood at 0.121 to 0.133 m and, without a bar, a
+  wheel touched its stop round the held turn at 60; at 2.6, 3.0 and 3.4 none did, with the bar or
+  without. On 2.6 behind and 2.8 in front (damped at the game's 0.7), its lean over the last second
+  of that turn: no bar 2.99°, a bar of 300 1.06°, of 600 0.64°; the sedan's 1,000 (both springs at
+  2.6) 0.44°, all but rigid: Jolt hands a bar's push to the springs as a speed (D-111's addition).
+  So no bar. Over the strip at 20 km/h (both springs 2.6, no bar) the game's 0.7 left one rise and
+  fall after it, still in 0.52 s; 0.9 none, still in 0.30 s.
+- **The wagon, before and after:**
+
+  | | master's wagon | on its springs |
+  |---|---|---|
+  | wheels on their stops: standing; straight at 60 km/h; most at once round a held turn at 60 (D 3 s, W held) | 4, 4, 4 of 4 | 0, 0, 0 |
+  | leaning out in that turn, its last second (the most) | 0.00° (0.03°) | 3.00° (3.12°) |
+  | that turn: most yaw, slip | 30.8°/s, 1.2° | 29.2°/s, 1.1° |
+  | lane change at 80 km/h (D 0.5 s, A 0.5 s, W held): most yaw, slip, swings after, settled | 26.1°/s, 1.0°, 0, 0.33 s | 24.2°/s, 0.9°, 0, 0.32 s |
+  | 0 to 100 km/h; the most it reaches | 8.37 s; 148.8 km/h | 7.92 s; 153.1 km/h |
+  | from 50 km/h to a stop | 11.67 m | 11.42 m |
+  | over a 12 cm strip at 18, 20 and 22 km/h (the middle run): up and down, pitched, still in | 0.267 m, 11.2°, 0.43 s | 0.078 m, 3.3°, 0.28 s |
+  | driven at a kerb (the town's, 15 cm) at 30 km/h at 15° / 30°: most tilt, a wheel off | 5.9°, 0.02 s / 5.0°, 0.20 s | 5.8°, 0.00 s / 4.0°, 0.07 s |
+  | the same at 50 km/h | 6.9°, 0.17 s / 5.6°, 0.12 s | 6.1°, 0.10 s / 4.5°, 0.13 s |
+  | into a wall at 30 km/h: off; g; bumper crushed; its front end bent at most, left bent | both headlamps; 13.3; 0.376 m; 1.8°, 0.3° | both headlamps; 13.4; 0.372 m; 4.8°, 0.4° |
+  | the same at 50 km/h | both headlamps; 26.3; 0.472 m; 3.0°, 0.7° | both headlamps; 25.9; 0.473 m; 17.4°, 4.2° |
+
+  None rolled at a kerb, before or after, and no wheel left the road in the turns. At 50 km/h into
+  the wall its engine was pushed back 0.240 m (0.344 before) and its front end was left bent 4.2°
+  (0.7° before).
+- **The mini made smaller.** It was bigger than the hatch every way: 3.75 m long and 1.70 m wide
+  overall against the hatch's 3.84 and 1.62, its floor 1.56 by 2.8 m against 1.48 by 2.7, its
+  wheelbase 2.45 m against 2.3, its track 1.48 m against 1.38. Now it is a little two-door city car
+  in the classic small car's proportions, no badges: 3.08 m by 1.46 m, its floor 1.32 by 2.3 m, a
+  wheelbase of 2.05 m, a track of 1.24 m, on wheels of 0.27 m (0.31), its roof as high over its
+  seats as it was (the heads clear it by 0.032 m, as before). Every piece is placed again on the
+  smaller body, its 35 pieces as before: the doors 1.0 m long and the sides behind them, the
+  bonnet's two halves pinned to the grille, the lamps in the bonnet's corners, the tailgate and its
+  glass, the side glass (D-101), the frame's bending ends and their crush mounts over shorter
+  travel (the bumper's 0.24 m, 0.3 before). Built as before, so lighter: 816 kg (1,178; the hatch
+  886). Its welds, latches and mounts hold what they held, so it is as solid as it was.
+- **It spun.** Made smaller on its old tyres, with W held round the turn at 60 it spun (139.6°/s,
+  62.7° of slip on springs of 2.0 Hz) and in the lane change at 80, on any springs from 2.0 to 3.2
+  Hz and with a bar or without; fed the gas to hold 60 km/h it did not (in the four variants
+  measured so, 38.8°/s to 40.9°/s, 1.0° to 1.4° of slip). Not the wheelbase alone: on 2.45 m it
+  still spun in the turn, as with 30° of lock, its old wheels or its old track; its old chassis's
+  weight stopped the lane change's spin (26.0° of slip) but not the turn's. Jolt's tyres keep all
+  their grip sideways while they drive, so a driven, steered front pulls the car into the turn, and
+  this short light car's back gave first. Its rear tyres now grip 1.3 times its front (times the
+  game's 1.25, as the muscle car's 1.2): on its old engine, round the turn 46.5°/s and 1.2° of
+  slip, the lane change 43.2°/s and 3.7°, settled 0.53 s (on the springs being tried, 1.2 left 7.1°
+  of slip in the lane change and 1.4 2.3°).
+- **Its engine.** Lighter and on smaller wheels, on its old 175 N·m it ran on to 184.8 km/h (0 to
+  100 km/h in 7.83 s). Geared down to hold its old top (a final drive of 4.7 for 3.95: 162.4 km/h,
+  7.85 s) it left the slalom's line at 60 km/h, 41 m off it, its rear tyres at 1.3 or 1.4. On 155
+  N·m it reached 170.4 km/h; on 145, set, it keeps the pace it had, 0 to 100 km/h in 8.15 s and
+  164.5 km/h, and its lane change at 80 calms (36.7°/s, 1.2° of slip), its gears and steering as
+  before.
+- **Its brakes.** On small wheels and light, its brakes locked: from 50 km/h, on its old engine, it
+  stopped in 14.07 m on 1,300 N·m, 14.91 on 1,700, 13.73 on 1,000, 16.06 on 600 (too weak) and
+  12.70 on 850; 850 is set, and on 145 N·m it stops in 12.44 m. Not its springs: the mini as it
+  was, on springs of 3.0 Hz, stopped in 11.02 m; on the smaller body its old wheels and brakes
+  stopped in 11.61 m, and its old chassis's weight (1,116 kg in all) in 11.55.
+- **Its springs.** Made smaller, at its old 2.0 Hz all four wheels stood on their stops. At 2.8
+  behind and 3.2 in front it stands at 0.142 m in front and 0.140 behind of 0.07 to 0.23, level,
+  damped at 0.9, with a bar of 300 (1,800 before): round the held turn it leans 1.92° (on the
+  springs being tried, with no bar 5.78°, a bar of 600 1.34°).
+- **The mini, before and after:**
+
+  | | the mini as it was | made smaller |
+  |---|---|---|
+  | overall, m; floor; wheelbase; track | 3.75 by 1.70; 1.56 by 2.8; 2.45; 1.48 | 3.08 by 1.46; 1.32 by 2.3; 2.05; 1.24 |
+  | mass, kg | 1,178 | 816 |
+  | wheels on their stops: standing; straight at 60; most round the held turn | 2, 2, 4 of 4 | 0, 0, 0 |
+  | engine | 175 N·m | 145 N·m |
+  | held turn at 60, W held: most yaw, slip; leaning out, its last second | 44.6°/s, 1.4°; 0.24° | 46.1°/s, 1.1°; 1.92° |
+  | lane change at 80: most yaw, slip, swings after, settled | 39.2°/s, 2.3°, 0, 0.42 s | 36.7°/s, 1.2°, 0, 0.33 s |
+  | 0 to 100 km/h; the most it reaches; from 50 km/h to a stop | 8.12 s; 163.1 km/h; 11.33 m | 8.15 s; 164.5 km/h; 12.44 m |
+  | over the 12 cm strip (the middle run): up and down, pitched | 0.229 m, 9.8° | 0.088 m, 4.7° |
+  | driven at a kerb at 30 km/h at 15° / 30°: most tilt, a wheel off | 6.5°, 0.27 s / 7.1°, 0.38 s | 6.9°, 0.17 s / 6.6°, 0.22 s |
+  | the same at 50 km/h | 7.6°, 0.33 s / 6.6°, 0.38 s | 7.7°, 0.13 s / 6.4°, 0.13 s |
+  | into a wall at 30 km/h: off; g; bumper crushed; its front end bent at most, left bent | nothing; 15.5; 0.276 m; 6.8°, 0.5° | nothing; 17.5; 0.168 m; 9.7°, 0.5° |
+  | the same at 50 km/h | nothing; 27.3; 0.331 m; 15.2°, 1.6° | nothing; 28.2; 0.239 m; 11.2°, 2.0° |
+
+  D-110's measures for it, its own tyres and shared (`grip_table`): out of a slow turn 12.1° and
+  10.5° of slip (13.4° and 11.2° before), braking in a turn 12.5° and 26.3° (13.8° and 23.3°), the
+  hand-brake turn 62° and 107° (59° and 104°), from 50 km/h to a stop 12.4 and 12.5 m (11.3 and
+  11.4); none spun. The slalom (`the_mini_slaloms_faster_than_the_sedan`, 40 to 70 km/h in steps of
+  5): the mini clears it at 60 km/h at the most, 6.63 s through, the sedan at 50, 7.93 s.
+- **Everything it carries, made to fit** (play's tests, as they were): the heads under its roof
+  (`heads_sit_under_the_roofs`: eyes 0.330 m left of the middle, 0.710 up, 0.285 back), the eyes
+  where the page puts them, both hands on the wheel inside the car (the forearms reach 0.674 m out,
+  its doors at 0.69), the page's wheel and dash (`DASH`) from the new seat, its headlamps' spots
+  0.030 m from the lamps, its tail lamps on its tail, the door handle's glow (`HANDLE`) at the back
+  of the new door, the shotgun seat. The passenger and the driver sit 0.33 m either side of the
+  middle (0.38 before); a seated body's widest point, 0.709 m out at the height of the door's top,
+  is inside the door, whose outside is at 0.72.
+- **Pictures** (headless Chromium against a server of this build, the zombies and spiders set to
+  none): the wagon through the same right turn at 35 km/h, before (leaning 0.0°) and after (2.35°),
+  `PLAY_BUS_TURN_MODEL=wagon` with `PLAY_BUS_TURN_FILE` for master's file and
+  `PLAY_BUS_TURN_AFTER=4` (the bus's turn demo, `bus.rs`, now for any of the lot's cars); the mini
+  beside the hatch in their bays from above, from the front and from each side at the same
+  distance; the mini's driver's view.
+- **Tests** that assert, in play's `tests/smallcars.rs`: `the_wagon_rides_on_its_springs` and
+  `the_mini_rides_on_its_springs` (no wheel on its stop standing or straight at 60, none round the
+  held turn, leaning out between 1° and 8° and not spinning, the lane change at 80 not spinning
+  with one swing at most, under 0.2 m up and down over the strip),
+  `the_mini_is_smaller_than_the_hatch` (shorter by 0.6 m and narrower by 0.1 m overall, its
+  wheelbase 0.15 m shorter, its track and floor smaller), and `the_mini_is_solid` now asks it to be
+  lighter than the hatch. The measures, ignored: `sprung_numbers` (`SPRUNG=wagon,wagon@FILE`,
+  `SPRUNG_FREQ`, `SPRUNG_ANTI_ROLL`, `SPRUNG_DAMPING`, `SPRUNG_SET` for the file's other numbers),
+  `seated_wide`. Play's full suite with master merged (D-116 and its addition): 404 passed, 168
+  ignored, none failed (2,669 s); the wiki's 7 passed, its check 0 problems.
+- **For the owner to judge by driving**: the wagon against the sedan (it leans about 3° in a hard
+  turn and rides kerbs and bumps on its springs; it is no tippier: no wheel lifted in the turns,
+  and at a kerb its wheels left the road no longer than before, 0.13 s at most against 0.20);
+  whether the rest of the sedan's family should go on springs the same way. The mini: its size
+  beside the hatch, its steering on a short wheelbase (quicker round the held turn, 46.1°/s against
+  44.6°/s, and no spin), its smaller engine (the same pace as before), its brakes (1.11 m longer
+  from 50 km/h than before), and whether its rear tyres should grip less, which makes it livelier
+  and, at 1.0, spins it with W held.
+
 ## D-110 — Two new cars: a muscle coupe that breaks its tyres loose under power, and a light track car of tubes hidden in a lock-up garage (2026-11-05)
 
 The owner: "let's add some new cars in the meantime", among them "dodge challenger (over
@@ -10214,6 +10353,162 @@ able to climb and step, but smart zombies will use that skill more intelligently
 - **Tests**: new, `a_smart_zombie_reaches_from_the_foot`; play's measures take `SMART_REACH`,
   `GETUP_FRONT` and `GETUP_BACK`. Play's suite, with master merged in: 401 passed, 166 ignored, none
   failed; the wiki's check, 0 problems.
+
+## D-117 — Two sports cars: a light old two-door saloon that grips as it pulls, and a rally hatch on all four wheels and long springs, waiting at the trailhead (2026-11-06)
+
+The owner: "some new cars please: / old bmw (great control and acceleration) / rally car (amazing
+control and acceleration, not as light/fast as track car)". The makes are his shorthand for the
+feel ("generic names are great, it's just inspiration"): in the files and the game they are
+`saloon` (the sports saloon) and `rally` (the rally car), with no badge and no twin grille.
+
+- **The sports saloon** (`vehicles/saloon.toml`), built as the sedan is (D-25): a late-80s
+  two-door, 4.26 m long on a 2.56 m wheelbase, boxy and low, its wings and rear quarters standing
+  out past its two long doors (the wide arches), a black bumper with a deep air dam, a plain
+  grille of slats between rectangular lamps, a raked windscreen, a lip of a spoiler on the boot
+  lid, glass all round (D-101), red. 1,191 kg (the sedan 1,227), its weight 0.51 on the front
+  wheels standing (the sedan 0.56). A high-revving four of 230 N·m (414 in the game) red-lined at
+  7,200 rpm, its pull rising to the top of its revs, a light flywheel, a close-ratio five-speed
+  (3.3, 2.2, 1.6, 1.24, 1.0, final 4.1), rear drive, performance radials (grip 1.15 across).
+- **The rally car** (`vehicles/rally.toml`), built as the old hatch is (D-109) but wider and
+  longer: a three-door hatchback, 3.98 m on a 2.48 m wheelbase, its arches flared over gravel
+  tyres on 0.31 m wheels, white with a blue band low along its sides, a red pin stripe over it and
+  a roundel on each door with a number, 27, and no sponsor; a pod of four lamps across its bonnet
+  that light with its headlamps, a roof vent, a spoiler across the top of its hatch, red mud flaps,
+  a skid plate under its engine, a roll cage of tubes inside (drawn on its floor pan, its strength
+  in its roof's mounts, which hold twice the hatch's), two buckets. 1,276 kg (the track car 597). A
+  turbo four of 290 N·m (522 in the game) red-lined at 7,000 rpm, little below its boost and all of
+  it from half its revs, six short gears, all four wheels driven (`drive = "all"`, half to each
+  axle, as the jeeps and the dually) through open differentials (`limited_slip = 0`). Its first
+  build, on Jolt's limited slip (and grip 1.06, bars of 400, gravel tyres gripping most slipping
+  13% when shared), slid 34.7 degrees out of a slow turn with W held, and at the world's shared
+  grip 33.3 degrees round the held turn and 17.0 through the lane change, with a swing; as it is,
+  11.4, 3.0 and 3.2, a wheel that lifts spinning alone while the others keep their grip.
+- **On their springs** (the bus's lesson, D-111's addition: Jolt sizes each wheel's spring for the
+  chassis alone). Most of each one's weight is in its chassis (760 of the saloon's 1,191 kg, 860 of
+  the rally car's 1,276), its springs stiff for it (2.4 and 2.6 Hz in their files) and its
+  anti-roll bars light (150: "a bar acts far harder than its number"). Measured as the game tunes
+  them (play's `tests/sportcars.rs`), the saloon's springs run 0.08 to 0.27 m: standing they are
+  0.155 to 0.159 long, none on its stop; straight at 60 km/h the shortest 0.155 m and none on its
+  stop; in the held turn at 60 none on its stop, and it leans 1.75 degrees. The rally car's run 0.10
+  to 0.35 m (long travel): standing 0.245 to 0.258, none on its stop; straight at 60 the shortest
+  0.247 m, none; in the held turn none, leaning 1.99 degrees. In the same run the sedan stood with
+  all four on their stops (0.080 m), all four straight at 60 and in the turn, leaning 0.04 degrees;
+  the police car two, the muscle car three standing and four straight, the track car three and
+  four, jeep2 four.
+- **Measured** (play's `tests/sportcars.rs`, each alone on the fishtail pad, driven through player
+  0's keys, the paddle up at 90% of the dash's revs; the world's shared grip at 0, which for these
+  two is their own tyres, as at the default 1):
+
+  | | mass | 0-60 / 0-100 km/h | top | stopped from 50 km/h | slip on the way to 100 |
+  |---|---|---|---|---|---|
+  | sedan | 1,227 kg | 4.27 / 8.42 s | 153.2 km/h | 11.7 m | 0.1° |
+  | police car | 1,233 kg | 4.15 / 7.43 s | 187.8 km/h | 11.7 m | 0.3° |
+  | muscle car | 1,760 kg | 3.65 / 6.35 s | 186.5 km/h | 11.9 m | 0.1° |
+  | track car | 597 kg | 1.93 / 3.23 s | 258.6 km/h | 8.4 m | 0.1° |
+  | sports saloon | 1,191 kg | 3.63 / 6.45 s | 190.5 km/h | 11.6 m | 0.3° |
+  | rally car | 1,276 kg | 2.20 / 3.97 s | 188.2 km/h | 11.7 m | 0.4° |
+
+  With every car's tyres sharing their grip (the setting at 2) the saloon reached 100 km/h in 6.45 s
+  and the rally car in 3.98 s, slipping 0.2 degrees on the way; the muscle car 6.38 s.
+- **Driven as a keyboard player drives** (play's `grip::measure`, as D-110's addition's table, in
+  the same run; each cell the setting at 0, then at 2; "spun" a body slip past 45 degrees):
+
+  | | lane change at 80, W held: most yaw, slip, settled | held turn at 60, W held: most yaw, slip, settled | out of a slow turn | braking in a turn: slip, turned | hand-brake turn |
+  |---|---|---|---|---|---|
+  | sports saloon | 26.6°/s, 1.1°, 0.33 s / spun | 31.9°/s, 1.1°, 0.33 s / spun | 10.1° / 61.6°, spun | 12.9°, 35.1° / 9.3°, 31.1° | 57° / 99° |
+  | rally car | 31.1°/s, 0.8°, 0.25 s / 37.2°/s, 3.2°, 0.52 s | 33.0°/s, 0.9°, 0.25 s / 37.7°/s, 3.0°, a swing | 11.4° / 11.4° | 14.8°, 33.9° / 11.3°, 47.3° | 58° / 85° |
+  | sedan | 26.2°/s, 0.9°, 0.30 s / spun | 31.3°/s, 1.2°, 0.28 s / spun | | | |
+  | police car | 28.8°/s, 1.3°, 0.35 s / spun | 33.0°/s, 1.2°, 0.30 s / spun | | | |
+  | muscle car | 25.9°/s, 1.1°, 0.33 s / spun | 31.1°/s, 1.0°, 0.33 s / spun | | | |
+  | hatch | 33.7°/s, 1.3°, 0.35 s / 29.5°/s, 0.8° | 38.4°/s, 1.3°, 0.30 s / 33.6°/s, 1.2° | | | |
+  | mini | 39.2°/s, 2.3°, 0.42 s / 27.9°/s, 0.5° | 44.6°/s, 1.4°, 0.32 s / 33.3°/s, 1.2° | | | |
+  | jeep2 | 33.6°/s, 1.2°, 0.27 s / 31.6°/s, 1.3° | 33.7°/s, 0.9°, 0.28 s / 35.7°/s, 2.3° | | | |
+  | track car | spun / spun | spun / spun | | | |
+
+  Neither new car spins with W held through the turn at 60 or the lane change at 80 on its own
+  tyres. The rally car slips least in the lane change of every car measured (0.8 degrees; the next
+  the sedan's 0.9) and settles quickest in both (0.25 s; the next 0.27), and at the shared grip it
+  is the one car with more than 300 N·m that spins in neither, where every rear-drive car spins.
+  It does not turn in hardest: the mini and the hatch, their front wheels driven, yaw more at the
+  keys' lock (39.2 and 33.7°/s in the lane change), and tried with more lock, more grip, stiffer
+  bars or springs, less torque and a centre split giving the front 0.6 and 0.65 of its torque (not
+  kept) the rally car's lane change stayed between 27.5 and 31.2°/s. At the shared grip the saloon spins with W held, as the sedan,
+  the police car, the wagon and the muscle car do (its first build tried with later-gripping
+  tyres, more grip along, open differentials and 190 N·m: it spun in each); with W tapped (on a fifth of a second, off a
+  fifth) through the held turn it held, slipping 2.1 degrees.
+- **Kerbs and rough ground** (on the pad, holding the speed on the gas: a kerb 12 cm high met
+  square; a strip 40 m long of slabs 2 to 8 cm high under each side's wheels at random; how far the
+  chassis rose and fell, the most g, the most pitch, the ticks a wheel was on its stop):
+
+  | | kerb at 20 km/h | kerb at 40 | rough at 30 | rough at 50 |
+  |---|---|---|---|---|
+  | sedan | 0.346 m, 4.02 g, 14.7°, 114 | 0.947 m, 4.41 g, 22.0°, 74 | 0.447 m, 4.71 g, leaned 19.8°, 228 | 0.322 m, 2.69 g, 70 |
+  | jeep2 | 0.245 m, 2.84 g, 13.1°, 91 | 0.941 m, 5.36 g, 23.2°, 67 | 0.379 m, 2.84 g, leaned 4.9°, 180 | 0.478 m, 3.73 g, 53 |
+  | sports saloon | 0.072 m, 1.67 g, 3.4°, 4 | 0.629 m, 5.30 g, 27.7°, 7 | 0.092 m, 1.05 g, leaned 2.4°, 4 | 0.139 m, 1.49 g, 8 |
+  | rally car | 0.079 m, 1.50 g, 3.6°, 0 | 0.058 m, 0.88 g, 2.2°, 1 | 0.093 m, 0.96 g, leaned 2.5°, 0 | 0.130 m, 1.26 g, 0 |
+
+  The rally car's long travel takes the kerb at 40 km/h on its springs; the saloon's, firm and
+  shorter, reaches its stops and it is thrown, less than the sedan.
+- **The dirt track** (D-54's off-road ground in the town: packed earth, dry grass, the track's
+  loose dirt and mud each grip as their ground's friction says), round its loop from the first
+  trailhead by `grow`'s driver (steering at the line ahead, holding a speed): at 22 km/h the rally
+  car went round in 105.5 s, the saloon 106.9 s, jeep2 109.8 s, the sedan 112.8 s; at 40 km/h the
+  rally car in 62.8 s and the saloon in 65.8 s, while the sedan stuck in the rock garden after 13
+  of the 21 marks and jeep2 after 7.
+- **Into a wall** (play's `into_a_wall`, square on). At 30 km/h: the saloon 14.1 g, both headlamps
+  off, its bumper crushed 0.39 m, its frame's front end bent 7.0 degrees, the bonnet folded (its
+  halves turned 35 and 75 degrees); the rally car 10.8 g, both headlamps and the lamp pod off, its
+  bumper 0.38 m, its engine 0.22 m, its front end 7.6 degrees; the sedan 13.2 g, both headlamps,
+  0.38 m. At 50 km/h: the saloon 28.7 g, both headlamps, 0.44 m, 7.5 degrees, both doors' latches
+  let go; the rally car 25.4 g, both headlamps and the pod, 0.42 m, its engine 0.32 m, its front
+  end 20.5 degrees (6.3 of it to the left); the sedan 26.5 g, both headlamps, 0.47 m, the bonnet's
+  latch pin let go. The rally car's skid plate, reaching forward under the crush zone at first,
+  came off at 30 km/h; it ends behind the crush zone now, and stayed on at 30 and 50.
+- **Where they stand.** The saloon in the car lot's north row past the truck bay (D-53), at x
+  19.5, between the floodlight at x 16 and the crash yard's poles, a bay as the others are with its
+  lines and its square (D-41). The rally car at the first trailhead (D-54), where the east street
+  runs out of town onto the off-road ground and the dirt track begins, beside the jeep parked
+  there, facing in, with a square painted by its tail: one of the lot's bays as far as the game
+  goes (E at its square brings a fresh one), though it stands far from the lot. Both are made at
+  the first step after the school bus (`lot::MADE_LAST`), so every body before them is made as it
+  was; the town is as it was (`the_town_is_as_it_was`). The auto shop's terminal builds both
+  (D-113): each stood on its pad 0.00 and 0.01 m from its middle, upright.
+- **What every vehicle has**: ignition (parked, off, in first, its hand brake on, D-96); E by
+  the look at the driver's door (D-115; each got into that way, and riding shotgun by the passenger
+  door, its head under the roof); its own dash (the saloon's rev counter to its red line at 7,200
+  and a speedometer to 160 mph, the rally car's to 7,000 and 140 mph, each from its own seat, the
+  saloon's wheel small, the rally car's near and upright); its own engine sound (the saloon's four
+  hard and bright, a second an octave over, the low pass opening wide with the revs; the rally
+  car's darker, a turbo's whistle over it once the boost comes in and a hiss when the gas is lifted
+  high in the revs); its rumble; headlamps, tail lamps and the spots at them (the rally car's pod
+  lit with them); glass zombies break (`windows::CLOSED`); a crushed corner pulling its wheel and a
+  crushed engine losing power (`damage`, D-25); run-overs, blood, the wand and the sword as every
+  Jolt car.
+- **Cost.** The server's step with each driven 10 s on the pad, full gas and the wheel swinging
+  (`LAB_JOBS=single`, the machine's load average 29 with three other agents building): the sedan
+  13.16 ms on average (the slowest tenth 24.19), the saloon 13.80 (26.13), the rally car 11.67
+  (21.19), within the noise of each other; 37, 38 and 40 bodies. On the page (headless, the GPU),
+  each seen from the same place before its front corner: the sedan 160 draw calls and 360,272 triangles, the
+  saloon 142 and 359,652, the rally car 140 and 359,648; from their drivers' seats 161 and 353,774,
+  124 and 352,402. Their parts are boxes and tubes drawn in the shared batches.
+- **Tests** in play's `tests/sportcars.rs` that assert: `the_saloon_is_quick_and_keeps_its_line`
+  (to 100 km/h a second and more quicker than the sedan, little slip; the held turn and the lane
+  change neither spun nor swung, under 5 degrees), `the_rally_car_is_quick_and_keeps_its_line`
+  (heavier than the track car, slower to 100 and at the top, under 6 s; under 2 degrees at the
+  default, unspun at the shared grip), `the_sports_cars_sit_on_their_springs`,
+  `the_sports_cars_into_a_wall`, `the_sports_cars_by_the_look` (in by the driver's door looked at,
+  a fresh one at each square), `the_shop_builds_the_sports_cars`. The lot's, seats', wheels', eyes'
+  and lamps' tests take in both. The measures, ignored: `sport_table`, `sport_grip`,
+  `sport_ground`, `sport_walls`, `sport_track`, `sport_cost`, and the probe `sport_tune`. `grow`'s
+  off-road driver is reachable from other tests now, and makes the first step's cars before it
+  looks for one. Play's full suite with master merged (D-116): 406 passed, 0 failed, 173 ignored
+  (2,971 s on the shared machine); the wiki's 7 passed, its check 0 problems over 170 pages.
+- **For the owner to judge by driving**: the saloon's pull and its balance (quicker than the police
+  car to 100 km/h, gripping), and whether it turns in sharply enough (it turns as the sedan does,
+  without the sedan's stops); the rally car's launch, the lane change and W held through corners,
+  the kerbs, and a lap of the dirt track from the trailhead; the cage in your view; the turbo's
+  whistle; whether the saloon at the shared grip (2) should be kept from spinning with W held, which
+  its power at the game's torque does on any rear-drive car.
 
 ## D-119 — City e-bikes: a light step-through share bike on a weak hub motor, quick to steer; two racks of one, a fresh one in its rack half a minute after it is taken (2026-11-06)
 

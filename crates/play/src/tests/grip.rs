@@ -41,12 +41,12 @@ fn at_most(model: &str, kmh: f32) -> f32 {
 }
 
 /// The gas (fractional, a setting-up only) that holds `kmh`.
-fn cruise(r: &Rig, kmh: f32) -> f32 {
+pub(super) fn cruise(r: &Rig, kmh: f32) -> f32 {
     ((kmh - r.forward() * 3.6) * 0.3).clamp(-0.3, 1.0)
 }
 
 /// Brought to `kmh` (W, or S to slow), then held there 1.5 s with the wheel centred.
-fn to_speed(r: &mut Rig, kmh: f32) {
+pub(super) fn to_speed(r: &mut Rig, kmh: f32) {
     for _ in 0..(90.0 / DT) as u32 {
         let now = r.forward() * 3.6;
         if (now - kmh).abs() < 1.0 || (now > kmh && now - kmh < 3.0) {

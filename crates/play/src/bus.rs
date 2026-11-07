@@ -245,10 +245,15 @@ impl Game {
     /// drives it: up to that speed and held there (the gas or the brake by how far off it is, a
     /// gear up past its shift-up revs and down under its shift-down revs, off the gas for the
     /// tick), and from 11 m short of the crossing's middle the wheel at `PLAY_BUS_TURN_STEER` (1:
-    /// D, right) 3 s, then straight.
+    /// D, right) 3 s, then straight. `PLAY_BUS_TURN_MODEL` drives another of the lot's cars so
+    /// (D-109's 2026-11-06 addition: the wagon on its springs), made from `PLAY_BUS_TURN_FILE` if
+    /// given (master's file, for a picture before), and `PLAY_BUS_TURN_AFTER` turns its wheel
+    /// that many seconds after it sets off rather than at the crossing.
     pub(crate) fn bus_turn_demo(&mut self) {
-        use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+        use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
         static TURNED: AtomicU64 = AtomicU64::new(0);
+        // (the one it set down in the street)
+        static SLOT: AtomicUsize = AtomicUsize::new(usize::MAX);
         // (the wheel where this left it: a car nobody drives is driven first each tick as a
         // driver pressing nothing, `engines_before`, which turns its wheel back toward straight)
         static WHEEL: AtomicU32 = AtomicU32::new(0);
@@ -268,12 +273,23 @@ impl Game {
         if self.tick < at_tick || self.city.streets.len() < 3 {
             return;
         }
+        let model: &'static str = match std::env::var("PLAY_BUS_TURN_MODEL") {
+            Ok(m) => match self.vehs.iter().find(|v| v.model == m) {
+                Some(v) => v.model,
+                None => return,
+            },
+            Err(_) => "bus",
+        };
         let cross = self.city.streets[2];
         if self.tick == at_tick {
-            let Some(slot) = self.vehs.iter().position(|v| v.model == "bus") else {
+            let Some(slot) = self.vehs.iter().position(|v| v.model == model) else {
                 return;
             };
-            let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path("bus"))) else {
+            let path = std::env::var("PLAY_BUS_TURN_FILE").map_or_else(
+                |_| self.root.join(vehicle::model_path(model)),
+                std::path::PathBuf::from,
+            );
+            let Ok(mut file) = vehicle::load(&path) else {
                 return;
             };
             tune(&mut file);
@@ -281,25 +297,30 @@ impl Game {
             self.despawn_vehicle(slot);
             let at = Vec3::new(self.city.streets[1], 0.0, cross - 110.0);
             let at = at.with_y(self.floor_at(at.x, at.z, 3.0));
-            let Ok(slot) = self.spawn_vehicle("bus", file, group, at, 0.0, false, None) else {
+            let Ok(slot) = self.spawn_vehicle(model, file, group, at, 0.0, false, None) else {
                 return;
             };
-            self.bus_doors(slot, false);
+            if model == "bus" {
+                self.bus_doors(slot, false);
+            }
             let v = &mut self.vehs[slot];
             v.ign.parked = false;
             v.ign.run = ignition::Run::On;
             TURNED.store(0, Ordering::Relaxed);
             WHEEL.store(0f32.to_bits(), Ordering::Relaxed);
-            println!("play: the bus turn demo: the bus to {kmh} km/h, a turn at the crossing");
+            SLOT.store(slot, Ordering::Relaxed);
+            println!("play: the bus turn demo: the {model} to {kmh} km/h, a turn at the crossing");
             return;
         }
         // (settled 2 s first, as the measure's)
         if self.tick < at_tick + 120 {
             return;
         }
-        let Some(slot) = self.vehs.iter().position(|v| v.model == "bus") else {
+        // (the one set down in the street, not a fresh one in its bay)
+        let slot = SLOT.load(Ordering::Relaxed);
+        if self.vehs.get(slot).is_none_or(|v| v.model != model) {
             return;
-        };
+        }
         let Some((p, r)) = pose(&self.world, self.vehs[slot].built.chassis) else {
             return;
         };
@@ -307,7 +328,15 @@ impl Game {
             .world
             .body(self.vehs[slot].built.chassis)
             .map_or(0.0, |b| Vec3::from(b.linear_velocity()).dot(r * Vec3::Z));
-        if TURNED.load(Ordering::Relaxed) == 0 && p.z > cross - 11.0 {
+        // (`PLAY_BUS_TURN_AFTER`: the wheel over that many seconds after it sets off instead)
+        let after = std::env::var("PLAY_BUS_TURN_AFTER")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok());
+        let due = match after {
+            Some(s) => (self.tick - at_tick - 120) as f32 * DT >= s,
+            None => p.z > cross - 11.0,
+        };
+        if TURNED.load(Ordering::Relaxed) == 0 && due {
             TURNED.store(self.tick, Ordering::Relaxed);
             println!(
                 "play: the bus turn demo: the wheel over at {:.1} km/h",

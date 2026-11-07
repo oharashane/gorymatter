@@ -50,6 +50,7 @@ mod shop;
 mod smart;
 mod spatter;
 mod spider;
+mod sportcars;
 mod stats;
 mod stepup;
 mod stuck;
@@ -3221,7 +3222,7 @@ impl Game {
         // crushes, its wings come off at a knock and its engine is left as it was)
         let frame_only = v.model == "trackcar";
         let corners: [&str; 4] = match v.model {
-            "sedan" | "police" | "muscle" | "wagon" | "hatch" | "mini" => {
+            "sedan" | "police" | "muscle" | "wagon" | "hatch" | "mini" | "saloon" | "rally" => {
                 ["wing_l", "wing_r", "quarter_l", "quarter_r"]
             }
             "jeep" | "jeep2" => ["fender_fl", "fender_fr", "fender_rl", "fender_rr"],
@@ -4543,7 +4544,14 @@ impl Game {
                     Some(p.body) == t.body
                         && matches!(
                             model,
-                            "sedan" | "police" | "muscle" | "wagon" | "hatch" | "mini"
+                            "sedan"
+                                | "police"
+                                | "muscle"
+                                | "wagon"
+                                | "hatch"
+                                | "mini"
+                                | "saloon"
+                                | "rally"
                         )
                         && p.id.starts_with("windscreen_")
                 });
@@ -8932,6 +8940,10 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
     if let Some(v) = fastcars::dress(model, part, centre, veh) {
         return v;
     }
+    // (the sports saloon's tail lamps, the rally car's livery, cage and lamp pod, D-117)
+    if let Some(v) = sportcars::dress(model, part, centre, veh) {
+        return v;
+    }
     // (the wagon's tail is the sedan's, D-109)
     let model = if matches!(model, "police" | "wagon") {
         "sedan"
@@ -8951,8 +8963,8 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
             boxed([-0.5, 0.18, -1.825], [0.32, 0.1, 0.02], lamp("tail")),
         ],
         ("mini", "tail") => vec![
-            boxed([0.55, 0.2, -1.785], [0.18, 0.12, 0.02], lamp("tail")),
-            boxed([-0.55, 0.2, -1.785], [0.18, 0.12, 0.02], lamp("tail")),
+            boxed([0.48, 0.2, -1.455], [0.16, 0.12, 0.02], lamp("tail")),
+            boxed([-0.48, 0.2, -1.455], [0.16, 0.12, 0.02], lamp("tail")),
         ],
         ("tuktuk", "tail") => vec![
             boxed([0.5, 0.45, -1.145], [0.12, 0.1, 0.02], lamp("tail")),
@@ -9112,6 +9124,7 @@ mod tests {
     mod smallcars;
     pub(crate) mod smart;
     mod smarter;
+    mod sportcars;
     pub(crate) mod stepup;
     mod trackbend;
 

@@ -19,13 +19,22 @@ track = 1.48
 wheelbase = 2.7
 attach = 0.0
 suspension = [0.08, 0.22]
-frequency = 1.6
-damping = 0.5
+# On its springs (D-109's 2026-11-06 addition): Jolt springs each wheel for the chassis's own
+# mass as that wheel feels it, and a third of the wagon's weight is in its panels, so at the
+# sedan's 1.6 every wheel sat on its stop, standing and driving, and it took a kerb on its frame.
+# At 2.6 behind and 2.8 in front (the engine's weight) it stands in the middle of its travel,
+# level; damped harder than the sedan, so a bump is over in one rise.
+frequency = 2.6
+front_frequency = 2.8
+damping = 0.9
 steer = 34
 drive = "rear"
 brake = 1500
 hand_brake = 2500
-anti_roll = 1000
+# No anti-roll bar: Jolt hands a bar's push to the springs as a speed, so it acts far harder than
+# its number (the bus's finding, D-111's addition): on these springs the sedan's 1,000 held the
+# wagon all but level in a turn.
+anti_roll = 0
 shared_tyre = { peak_along = 0.11 }  # (every car sharing its grip, D-110: the sedan's late-80s touring radial, gripping most slipping 11%)
 
 [engine]
