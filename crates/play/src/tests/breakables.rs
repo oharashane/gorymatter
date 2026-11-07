@@ -24,17 +24,22 @@ fn at(g: &Game, f: &Fixture) -> Vec3 {
     pose(&g.world, f.body).map_or(Vec3::ZERO, |p| p.0)
 }
 
-/// Left alone 10 s, nothing moves by itself, nothing gives, and what fell asleep stays asleep.
+/// Left alone 10 s, nothing moves by itself, nothing gives, and what fell asleep stays asleep
+/// (the billboard too, made at the first step, D-126: watched from where it was made).
 #[test]
 fn things_stand_where_they_were_put() {
     let mut g = town();
-    let start: Vec<Vec3> = g.things.iter().map(|f| at(&g, f)).collect();
+    let mut start: Vec<Vec3> = g.things.iter().map(|f| at(&g, f)).collect();
     let posts = g.posts.iter().filter(|p| p.weld.is_some()).count();
     let mut gave = 0;
     let mut down = 0;
     let mut woke = vec![false; g.things.len()];
     for _ in 0..600 {
         g.step();
+        for f in &g.things[start.len()..] {
+            start.push(at(&g, f));
+        }
+        woke.resize(g.things.len(), false);
         for (i, f) in g.things.iter().enumerate() {
             woke[i] |= g.world.body(f.body).is_ok_and(|b| b.is_active());
         }

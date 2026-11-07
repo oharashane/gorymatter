@@ -12,6 +12,6 @@ The owner: "i'm very interested in the lab ui showing stats in the game, what ev
 - **Deaths by name**: every player's deaths by creature, car, gun and other, "most deaths first" [D-72], kept across deploys. A player who never named themselves is "counted on that server's board only, never in the file" [D-72].
 - **The server's health**: how long a step takes, who is playing, how much the snapshots send, how long it has been up, its build and seed, and what keeping the last half minute costs [D-76]: "4.48 MB for the last 30.0 s (966 frames), 7.0 µs a tick to keep" [D-76].
 
-The board is the same one the pause screen and Tab show in the game [D-72].
+The board is the one Tab shows in the game [D-72], and the one on the billboard downtown ([[world]]): the owner, "let's move the death score and some stats to a billboard downtown" [D-126]. "The lab's stats page keeps it" [D-126].
 
-{{decisions D-72 D-76}}
+{{decisions D-72 D-76 D-126}}

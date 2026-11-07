@@ -1436,11 +1436,11 @@ impl Game {
     pub(crate) fn things_in(&self, lo: Vec3, hi: Vec3) -> Vec<Thing> {
         let flesh: HashSet<BodyId> = self.flesh().into_iter().collect();
         let posts: HashSet<BodyId> = self.posts.iter().map(|p| p.body).collect();
-        let feet: HashMap<BodyId, Vec3> = self
+        let feet: HashMap<BodyId, &[Vec3]> = self
             .things
             .iter()
-            .filter(|f| f.weld.is_some())
-            .filter_map(|f| f.foot.map(|a| (f.body, a)))
+            .filter(|f| f.weld.is_some() && !f.feet.is_empty())
+            .map(|f| (f.body, f.feet.as_slice()))
             .collect();
         let mut out = Vec::new();
         for (body, a, b) in self
@@ -1451,11 +1451,13 @@ impl Game {
                 continue;
             }
             let (a, b) = (Vec3::from(a), Vec3::from(b));
-            if let Some(p) = feet.get(&body) {
-                out.push(Thing {
-                    body,
-                    rect: [p.x - 0.25, p.z - 0.25, p.x + 0.25, p.z + 0.25],
-                });
+            if let Some(feet) = feet.get(&body) {
+                for p in feet.iter() {
+                    out.push(Thing {
+                        body,
+                        rect: [p.x - 0.25, p.z - 0.25, p.x + 0.25, p.z + 0.25],
+                    });
+                }
                 continue;
             }
             if posts.contains(&body) {

@@ -119,8 +119,9 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   <div class="inv-label" id="shop-bay"></div>
 </div></div>
 <!-- The pause screen (Esc, and the start): the logo, the play prompt, your name and colour, the
-     Help button, the deaths board and the row of links and choices. The help is in a popup of its
-     own over it (D-120). The logo is made by logo.py beside this page, its look the svg's class:
+     Help button and the row of links and choices. The help is in a popup of its own over it
+     (D-120); the deaths board went to the billboard downtown (D-126), and Tab still holds it up
+     in the game. The logo is made by logo.py beside this page, its look the svg's class:
      chrome, neon or slasher; the hub (/hub) cuts it from here. -->
 <div class="lock" id="lock"><div>
 <svg class="gm-logo chrome" viewBox="0 0 600 300" role="img" aria-label="Gory Matter"><style>.gm-logo{display:block;width:100%;height:auto}.gm-logo .look{display:none}.gm-logo.chrome .chrome,.gm-logo.neon .neon,.gm-logo.slasher .slasher{display:inline}</style><defs><path id="gm-gory" d="M18 0L66 0L84 18L84 33L61 33L61 23L29 23L23 29L23 71L29 77L61 77L61 70L39.5 70L39.5 47L84 47L84 82L66 100L18 100L0 82L0 18ZM111 0L159 0L177 18L177 82L159 100L111 100L93 82L93 18ZM116 29L116 71L122 77L148 77L154 71L154 29L148 23L122 23ZM186 0L250 0L268 18L268 44L259 53L268 62L268 100L245 100L245 64L209 64L209 100L186 100ZM209 41L245 41L245 29L239 23L209 23ZM277 0L300 0L300 38L340 38L340 0L363 0L363 51L351 63L331.5 63L331.5 100L308.5 100L308.5 63L289 63L277 51Z"/><path id="gm-matter" d="M0 100L0 18L18 0L86 0L104 18L104 100L81 100L81 23L63.5 23L63.5 86L40.5 86L40.5 23L23 23L23 100ZM113 100L113 18L131 0L179 0L197 18L197 100L174 100L174 64L136 64L136 100ZM136 29L136 41L174 41L174 29L168 23L142 23ZM206 0L286 0L286 23L257.5 23L257.5 100L234.5 100L234.5 23L206 23ZM295 0L375 0L375 23L346.5 23L346.5 100L323.5 100L323.5 23L295 23ZM402 0L454 0L454 23L407 23L407 38.5L444 38.5L444 61.5L407 61.5L407 77L454 77L454 100L402 100L384 82L384 18ZM463 0L527 0L545 18L545 44L536 53L545 62L545 100L522 100L522 64L486 64L486 100L463 100ZM486 41L522 41L522 29L516 23L486 23Z"/><clipPath id="gm-clip-gory"><use href="#gm-gory"/></clipPath><linearGradient id="gm-chrome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1a4a"/><stop offset=".22" stop-color="#3f7fe0"/><stop offset=".5" stop-color="#d9f4ff"/><stop offset=".53" stop-color="#2a1608"/><stop offset=".62" stop-color="#7a3d14"/><stop offset=".88" stop-color="#f0b35c"/><stop offset="1" stop-color="#fff1c9"/></linearGradient><linearGradient id="gm-hot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff36b"/><stop offset=".45" stop-color="#ff9a45"/><stop offset="1" stop-color="#ff2f8e"/></linearGradient><linearGradient id="gm-sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe45a"/><stop offset=".55" stop-color="#ff7a3a"/><stop offset="1" stop-color="#ff2f8e"/></linearGradient><linearGradient id="gm-blood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff2a2a"/><stop offset=".5" stop-color="#c00012"/><stop offset="1" stop-color="#6e000b"/></linearGradient><linearGradient id="gm-bone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf4"/><stop offset=".55" stop-color="#efe4c8"/><stop offset="1" stop-color="#b49c6c"/></linearGradient><linearGradient id="gm-toxic" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2ff7a"/><stop offset=".5" stop-color="#9dff2e"/><stop offset="1" stop-color="#2fa80c"/></linearGradient><radialGradient id="gm-fade" cy=".62" r=".5"><stop offset=".6" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient><mask id="gm-fade-m"><rect width="600" height="300" fill="url(#gm-fade)"/></mask><radialGradient id="gm-wall"><stop offset="0" stop-color="#5a1a6e" stop-opacity=".45"/><stop offset="1" stop-color="#5a1a6e" stop-opacity="0"/></radialGradient><linearGradient id="gm-ends" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000"/><stop offset=".15" stop-color="#fff"/><stop offset=".85" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="gm-ends-m" maskUnits="userSpaceOnUse" x="-20" y="-40" width="640" height="80"><rect x="-20" y="-40" width="640" height="80" fill="url(#gm-ends)"/></mask><mask id="gm-sun-m"><rect width="600" height="300" fill="#fff"/><rect y="122" width="600" height="3"/><rect y="135" width="600" height="4.6"/><rect y="148" width="600" height="6.2"/><rect y="161" width="600" height="7.8"/><rect y="174" width="600" height="9.4"/><rect y="187" width="600" height="11"/><rect y="200" width="600" height="12.6"/><rect y="213" width="600" height="14.2"/></mask><filter id="gm-glow" x="-10%" y="-20%" width="120%" height="140%"><feGaussianBlur stdDeviation="4"/></filter></defs><g class="look chrome"><circle cx="300" cy="116" r="110" fill="url(#gm-sun)" mask="url(#gm-sun-m)"/><g mask="url(#gm-fade-m)"><rect y="186" width="600" height="114" fill="#1a0630" opacity=".85"/><path d="M219 186L-330 300M228 186L-260 300M237 186L-190 300M246 186L-120 300M255 186L-50 300M264 186L20 300M273 186L90 300M282 186L160 300M291 186L230 300M300 186L300 300M309 186L370 300M318 186L440 300M327 186L510 300M336 186L580 300M345 186L650 300M354 186L720 300M363 186L790 300M372 186L860 300M381 186L930 300M0 190H600M0 195.8H600M0 204.2H600M0 216.4H600M0 234.1H600M0 259.7H600M0 296.9H600" stroke="#ff3fa4" stroke-width="1.6" fill="none" opacity=".8"/><path d="M0 186H600" stroke="#ffd0ea" stroke-width="2"/></g><use href="#gm-gory" transform="translate(8 8) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(7 7) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(6 6) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(5 5) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(4 4) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(3 3) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(2 2) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(1 1) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="url(#gm-chrome)" stroke="#12051f" stroke-width="8.1" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/><g transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" clip-path="url(#gm-clip-gory)"><path d="M89 -6H181V9Q176 14 171 10C169.5 32 168.8 41 168.8 41A3.1 3.5 0 1 1 163.2 41C163.2 22 162.5 12 161 10Q156 14 151 10C149.8 16 149.2 9.6 149.2 9.6A2.5 2.8 0 1 1 144.8 9.6C144.8 6 144.2 12 143 10Q137 14 131 10C129.5 18.5 128.8 14 128.8 14A3.1 3.5 0 1 1 123.2 14C123.2 8.5 122.5 12 121 10Q115 14 109 10C107.2 41 106.3 58.4 106.3 58.4A3.7 4.2 0 1 1 99.7 58.4C99.7 31 98.8 12 97 10Q95 6 89 9Z" fill="url(#gm-blood)"/></g><use href="#gm-matter" transform="translate(6 6) translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="#12051f" stroke="#12051f" stroke-width="9.7" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="url(#gm-hot)" stroke="#12051f" stroke-width="8.5" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round" opacity=".8"/><path d="M263 259.6C266.1 262.6 268.6 268 268.4 280.2A4.5 5.2 0 1 0 273.8 280.2C273.5 268 276 262.6 279.2 259.6ZM408.5 259.6C410.6 262.6 412.3 264.1 412.1 271A3 3.4 0 1 0 415.7 271C415.6 264.1 417.2 262.6 419.3 259.6ZM499.9 259.6C503.4 262.6 506.2 271.5 505.9 289.6A5 5.8 0 1 0 511.9 289.6C511.7 271.5 514.4 262.6 517.9 259.6Z" fill="url(#gm-blood)" stroke="#2a0005" stroke-width="1.2"/><path d="M524.4 21L526.8 33.6L539.4 36L526.8 38.4L524.4 51L522 38.4L509.4 36L522 33.6Z" fill="#fff"/><circle cx="524.4" cy="36" r="3" fill="#fff"/></g><g class="look neon"><ellipse cx="300" cy="150" rx="290" ry="140" fill="url(#gm-wall)"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#ff3fa4" fill-opacity=".1" stroke="#ff3fa4" stroke-width="7.3" stroke-linejoin="round" filter="url(#gm-glow)" opacity=".8"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#ff3fa4" stroke-width="4" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#ffd3ec" stroke-width="1.3" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="#38f2ff" fill-opacity=".1" stroke="#38f2ff" stroke-width="10.9" stroke-linejoin="round" filter="url(#gm-glow)" opacity=".8"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#38f2ff" stroke-width="6.1" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#d8fdff" stroke-width="1.9" stroke-linejoin="round"/><g transform="translate(83.9 34.0) skewX(-11) scale(1.2400)"><path d="M116.3 23.5C120.8 26.5 124.4 38.2 124.1 59.7A6.5 7.5 0 1 0 131.9 59.7C131.6 38.2 135.2 26.5 139.7 23.5ZM138.8 23.5C141.6 26.5 143.8 29.8 143.6 38.7A4 4.6 0 1 0 148.4 38.7C148.2 29.8 150.4 26.5 153.2 23.5Z" fill="#ff1a2a" filter="url(#gm-glow)"/><path d="M116.3 23.5C120.8 26.5 124.4 38.2 124.1 59.7A6.5 7.5 0 1 0 131.9 59.7C131.6 38.2 135.2 26.5 139.7 23.5ZM138.8 23.5C141.6 26.5 143.8 29.8 143.6 38.7A4 4.6 0 1 0 148.4 38.7C148.2 29.8 150.4 26.5 153.2 23.5Z" fill="#ff2a3a" stroke="#ffc0c8" stroke-width="1.1"/></g></g><g class="look slasher"><g transform="translate(0 212) rotate(-4 300 0)" mask="url(#gm-ends-m)"><rect x="-20" y="0" width="640" height="7" fill="#ff1f2e"/><rect x="-20" y="11" width="640" height="7" fill="#ff7a00"/><rect x="-20" y="22" width="640" height="7" fill="#ffd400"/></g><use href="#gm-gory" transform="translate(7 8) translate(60.0 36.0) rotate(-4) scale(1.3000)" fill="#000" stroke="#000" stroke-width="9.2" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(60.0 36.0) rotate(-4) scale(1.3000)" fill="url(#gm-bone)" stroke="#000" stroke-width="6.9" stroke-linejoin="round" paint-order="stroke"/><g transform="translate(60.0 36.0) rotate(-4) scale(1.3000)" clip-path="url(#gm-clip-gory)"><path d="M-4 -6H367V12Q362.5 17 358 13C356.2 28 355.3 26.4 355.3 26.4A3.7 4.2 0 1 1 348.7 26.4C348.7 15 347.8 15 346 13Q320.5 17 295 13C292.9 39 291.9 47.8 291.9 47.8A4.3 4.9 0 1 1 284.1 47.8C284.1 26 283.1 15 281 13Q272 17 263 13C261.2 32 260.3 34.4 260.3 34.4A3.7 4.2 0 1 1 253.7 34.4C253.7 19 252.8 15 251 13Q242 17 233 13C231.5 22 230.8 15 230.8 15A3.1 3.5 0 1 1 225.2 15C225.2 9 224.5 15 223 13Q213.5 17 204 13C201.9 55 200.8 79.8 200.8 79.8A4.3 4.9 0 1 1 193.2 79.8C193.2 42 192.1 15 190 13Q180.5 17 171 13C169.2 33 168.3 36.4 168.3 36.4A3.7 4.2 0 1 1 161.7 36.4C161.7 20 160.8 15 159 13Q149.5 17 140 13C138.5 20.5 137.8 12 137.8 12A3.1 3.5 0 1 1 132.2 12C132.2 7.5 131.5 15 130 13Q120.5 17 111 13C108.9 42 107.8 53.8 107.8 53.8A4.3 4.9 0 1 1 100.2 53.8C100.2 29 99.1 15 97 13Q87.5 17 78 13C76.2 28 75.3 26.4 75.3 26.4A3.7 4.2 0 1 1 68.7 26.4C68.7 15 67.8 15 66 13Q55.5 17 45 13C43.5 21 42.8 13 42.8 13A3.1 3.5 0 1 1 37.2 13C37.2 8 36.5 15 35 13Q26.5 17 18 13C15.9 52 14.9 73.8 14.9 73.8A4.3 4.9 0 1 1 7.1 73.8C7.1 39 6.1 15 4 13Q2 9 -4 12Z" fill="url(#gm-blood)"/></g><g transform="translate(60.0 36.0) rotate(-4) scale(1.3000)"><path d="M3.8 99C6.6 102 8.8 105 8.6 113.2A4 4.6 0 1 0 13.4 113.2C13.2 105 15.4 102 18.2 99ZM190.7 99C193.2 102 195.1 103.9 194.9 110.8A3.5 4 0 1 0 199.1 110.8C198.9 103.9 200.8 102 203.3 99ZM306.6 99C308.7 102 310.4 102.8 310.2 108.4A3 3.4 0 1 0 313.8 108.4C313.6 102.8 315.3 102 317.4 99Z" fill="url(#gm-blood)" stroke="#000" stroke-width="1.5"/></g><use href="#gm-matter" transform="translate(6 7) translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="#000" stroke="#000" stroke-width="11.5" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="url(#gm-toxic)" stroke="#000" stroke-width="9.2" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-matter" transform="translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="none" stroke="#f6ffe0" stroke-width="1.6" stroke-linejoin="round" opacity=".7"/></g></svg>
@@ -667,7 +668,10 @@ const boardCanvas = (s) => {
   const t = new T.CanvasTexture(c); t.anisotropy = 4;
   return t;
 };
+// (a sign of state 'board' or 'screen' is drawn opaque, lit from inside; the neon ones add)
+const opaqueSign = (s) => s.state === 'board' || s.state === 'screen';
 const signCanvas = (s, lit) => {
+  if (s.state === 'screen' && s.screen != null) return screenTexture(s.screen, lit);
   if (s.state === 'board') return boardCanvas(s);
   const c = document.createElement('canvas'); c.width = 512; c.height = 128;
   const g = c.getContext('2d');
@@ -686,6 +690,91 @@ const signCanvas = (s, lit) => {
   const t = new T.CanvasTexture(c); t.anisotropy = 2;
   return t;
 };
+// ---------------------------------------------------------------- screens (D-126)
+// "let's move the death score and some stats to a billboard downtown" (the owner, 2026-11-07).
+// A screen's content is rows of text the server sends (`screen` events, and every screen's rows
+// in the welcome), each a colour of sixteen and its words, never pixels. Drawn here as a low
+// picture, 8 by 12 px a cell (320 by 240 for the billboard's 40 by 20), every glyph thresholded
+// to its row's one colour, then scaled up twice with a soft glow under the glyphs and a dark
+// scanline on every other line, onto a canvas texture the sign of state 'screen' on the
+// billboard's body wears. Shot out (a 'tear' with its number) or its light out (the billboard
+// knocked down, D-102), it is drawn dark. The texture is shared, so it is never disposed with
+// a sign's.
+const CGA = ['#000000', '#0000aa', '#00aa00', '#00aaaa', '#aa0000', '#aa00aa', '#aa5500', '#aaaaaa', '#555555', '#5555ff', '#55ff55', '#55ffff', '#ff5555', '#ff55ff', '#ffff55', '#ffffff'];
+const SCR_CW = 8, SCR_CH = 12, SCREEN_UP = 2;
+const screens = new Map();
+function screenOf(i) {
+  let s = screens.get(i);
+  if (s) return s;
+  s = { i, cols: 40, lines: 20, rows: [], dead: false, pix: document.createElement('canvas'), out: document.createElement('canvas'), tex: null, deadTex: null };
+  s.pix.width = s.cols * SCR_CW; s.pix.height = s.lines * SCR_CH;
+  s.out.width = s.pix.width * SCREEN_UP; s.out.height = s.pix.height * SCREEN_UP;
+  s.tex = new T.CanvasTexture(s.out); s.tex.anisotropy = 8;
+  screens.set(i, s);
+  drawScreen(s);
+  return s;
+}
+// the texture a screen's sign wears: its picture, or dark once shot out or unlit
+function screenTexture(i, lit) {
+  const s = screenOf(i);
+  if (lit && !s.dead) return s.tex;
+  if (!s.deadTex) {
+    const c = document.createElement('canvas'); c.width = s.out.width; c.height = s.out.height;
+    const g = c.getContext('2d');
+    g.fillStyle = '#0a0a0e'; g.fillRect(0, 0, c.width, c.height);
+    // (a shattered pane: a few cracks out from the middle)
+    g.strokeStyle = '#3a3c42'; g.lineWidth = 2;
+    for (let k = 0; k < 9; k++) {
+      const a = k * 0.73 + 0.4, r = c.height * (0.45 + 0.25 * Math.sin(k * 2.1));
+      g.beginPath(); g.moveTo(c.width / 2 + Math.cos(a) * 8, c.height / 2 + Math.sin(a) * 8);
+      g.lineTo(c.width / 2 + Math.cos(a) * r, c.height / 2 + Math.sin(a) * r); g.stroke();
+    }
+    g.fillStyle = 'rgba(0,0,0,0.3)'; for (let y = 1; y < c.height; y += SCREEN_UP) g.fillRect(0, y, c.width, 1);
+    s.deadTex = new T.CanvasTexture(c); s.deadTex.anisotropy = 8;
+  }
+  return s.deadTex;
+}
+function drawScreen(s) {
+  const g = s.pix.getContext('2d', { willReadFrequently: true }), W = s.pix.width, H = s.pix.height;
+  g.clearRect(0, 0, W, H);
+  g.font = `bold ${SCR_CH - 1}px "Courier New", Courier, "Liberation Mono", monospace`; g.textBaseline = 'top'; g.textAlign = 'left'; g.fillStyle = '#fff';
+  const inked = [];
+  s.rows.forEach((r, k) => {
+    if (k >= s.lines || !Array.isArray(r)) return;
+    const text = String(r[1] || '');
+    if (!text.trim()) return;
+    inked.push([k, hex(CGA[Math.max(0, Math.min(15, Number(r[0]) | 0))])]);
+    let col = 0;
+    for (const ch of text) { if (col >= s.cols) break; g.fillText(ch, col * SCR_CW + 0.5, k * SCR_CH + 1); col++; }
+  });
+  // each glyph to its row's one colour: on or off, no greys (sixteen colours in all)
+  const img = g.getImageData(0, 0, W, H), d = img.data;
+  for (const [k, c] of inked) {
+    const [cr, cg, cb] = c.map((v) => Math.round(v * 255));
+    for (let y = k * SCR_CH; y < (k + 1) * SCR_CH; y++) for (let x = 0; x < W; x++) {
+      const o = (y * W + x) * 4;
+      if (d[o + 3] > 80) { d[o] = cr; d[o + 1] = cg; d[o + 2] = cb; d[o + 3] = 255; } else d[o + 3] = 0;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  // up twice: the dark glass, a glow under the glyphs, the glyphs crisp, a scanline every other line
+  const o = s.out.getContext('2d'), OW = s.out.width, OH = s.out.height;
+  o.imageSmoothingEnabled = false;
+  o.fillStyle = '#07060c'; o.fillRect(0, 0, OW, OH);
+  o.filter = 'blur(3px)'; o.globalAlpha = 0.6; o.drawImage(s.pix, 0, 0, OW, OH);
+  o.filter = 'none'; o.globalAlpha = 1; o.drawImage(s.pix, 0, 0, OW, OH);
+  o.fillStyle = 'rgba(0,0,0,0.38)'; for (let y = 1; y < OH; y += SCREEN_UP) o.fillRect(0, y, OW, 1);
+  s.tex.needsUpdate = true;
+}
+// the server's rows for screen i (dead: shot out); the signs wearing it follow
+function screenRows(i, rows, dead) {
+  const s = screenOf(i);
+  s.rows = Array.isArray(rows) ? rows : [];
+  const was = s.dead;
+  if (dead) s.dead = true;
+  drawScreen(s);
+  if (s.dead !== was) for (const o of objs.values()) for (const b of o.boards) if (b.sign.screen === i) { b.mat.map = screenTexture(i, b.lit); b.mat.needsUpdate = true; }
+}
 function fillColors(geo, slot) {
   const a = geo.getAttribute('color'), arr = a.array;
   for (let i = 0; i < slot.length; i++) { const c = slots[slot[i]][colorMode]; arr[i * 3] = c[0]; arr[i * 3 + 1] = c[1]; arr[i * 3 + 2] = c[2]; }
@@ -927,7 +1016,7 @@ function buildCity(C) {
     scene.add(m); cityBuilt.push(m);
   });
   for (const s of C.signs) {
-    const lit = s.state !== 'dead', board = s.state === 'board';
+    const lit = s.state !== 'dead', board = opaqueSign(s);
     const mat = board ? new T.MeshBasicMaterial({ map: signCanvas(s, lit), side: T.DoubleSide })
       : new T.MeshBasicMaterial({ map: signCanvas(s, lit), transparent: true, depthWrite: false, blending: lit ? T.AdditiveBlending : T.NormalBlending, side: T.DoubleSide });
     const m = new T.Mesh(new T.PlaneGeometry(s.w, s.h), mat);
@@ -966,8 +1055,8 @@ function setColorMode(m) {
     if (s.state === 'dead') { m2.material.map.dispose(); m2.material.map = signCanvas(s, false); m2.material.needsUpdate = true; }
   }
   for (const o of objs.values()) for (const p of o.mats) p.albedo.copy(colourOf(p.c));
-  // (a dead sign on a thing that can fall, D-102)
-  for (const o of objs.values()) for (const b of o.boards) if (!b.lit) { b.mat.map.dispose(); b.mat.map = signCanvas(b.sign, false); b.mat.needsUpdate = true; }
+  // (a dead sign on a thing that can fall, D-102; a screen's texture is shared, D-126)
+  for (const o of objs.values()) for (const b of o.boards) if (!b.lit && b.sign.state !== 'screen') { b.mat.map.dispose(); b.mat.map = signCanvas(b.sign, false); b.mat.needsUpdate = true; }
 }
 
 // ---------------------------------------------------------------- things that move
@@ -1209,7 +1298,7 @@ function addObj(o) {
       // channel until its lights go out, then dead
       const s = p.c.sign, lights = p.c.lights || [];
       const lit = s.state !== 'dead' && lights.length > 0 && !deadLights.has(lights[0]);
-      const mat = s.state === 'board' ? new T.MeshBasicMaterial({ map: signCanvas(s, lit), side: T.DoubleSide })
+      const mat = opaqueSign(s) ? new T.MeshBasicMaterial({ map: signCanvas(s, lit), side: T.DoubleSide })
         : new T.MeshBasicMaterial({ map: signCanvas(s, lit), transparent: true, depthWrite: false, blending: lit ? T.AdditiveBlending : T.NormalBlending, side: T.DoubleSide });
       const m = new T.Mesh(new T.PlaneGeometry(s.w, s.h), mat);
       m.position.set(p.at[0], p.at[1], p.at[2]);
@@ -3890,6 +3979,9 @@ function onEvent(e) {
     burst(sparks, e.at, 6 + 3 * e.n, 1.5, null, 1, [0.8, 0.9, 0.95], 0.5, 9.8, { size: 0.02 });
   }
   if (e.k === 'knock') burst(sparks, e.at, 16, 3, e.n, 0.8, SPARK, 0.3, 6, { size: 0.028 });
+  // a screen's rows changed, or its glass shot out (D-126): dark, in a shower of glass
+  if (e.k === 'screen') screenRows(e.i, e.rows, false);
+  if (e.k === 'tear' && e.screen != null) { screenRows(e.screen, [], true); burst(sparks, e.at, 120, 4, null, 1, [0.55, 0.75, 0.85], 1.0, 9.8, { size: 0.03 }); }
   if (e.k === 'tear' && e.blow) burst(gore, e.at, 70, 1.2, [0, -0.3, 0], 1, [0.62, 0.78, 0.86], 1.2, 9.8, { size: 0.035 });
   if (e.k === 'tear' && e.panel && e.panel.includes('windscreen')) burst(sparks, e.at, 90, 4, null, 1, [0.55, 0.75, 0.85], 0.9, 9.8, { size: 0.03 });
   else if (e.k === 'tear') burst(sparks, e.at, 60, 6.5, null, 1, SPARK, 0.6, 6, { size: 0.035 });
@@ -4529,6 +4621,8 @@ function connect() {
       buildCity(m.city);
       buildSources(m.sources || []);
       buildChargers(m.city.chargers || []);
+      // (the screens' rows as they stand, D-126, before the things that wear them)
+      for (const sc of m.screens || []) screenRows(sc.i, sc.rows, sc.dead);
       for (const o of m.objs) addObj(o);
       build = m.build || '';
       shopAt = m.city.shop || null; dinerAt = m.city.diner || null; lotAt = m.city.lot || null; garageAt = m.garage || null;
@@ -5270,9 +5364,9 @@ let reported = () => {};
 // ---------------------------------------------------------------- deaths (D-72)
 // "let's add player stats, but at the moment i only want to track deaths (most =best):
 // creature, car, gun, other" (the owner, 2026-11-03). The server sends the board when it
-// changes: every name it keeps and everyone here now, most deaths first. Shown on the pause
-// screen and while Tab is held; your own row marked. Names are players' own text: set as
-// text, never as markup.
+// changes: every name it keeps and everyone here now, most deaths first. Shown while Tab is
+// held, your own row marked; it left the pause screen for the billboard downtown (D-126).
+// Names are players' own text: set as text, never as markup.
 let statsRows = [];
 // shot and still standing (D-77): { v: share of death, at, after: s before it heals, heal: s }
 let shotHurt = null;
@@ -5301,19 +5395,16 @@ function showStats(rows) {
 const tabBoard = document.createElement('div');
 (() => {
   const st = document.createElement('style');
-  st.textContent = '.board{margin-top:12px;font-size:17px;color:var(--dim)}.lock .board{padding:0;background:none;border:0;max-height:24vh;overflow-y:auto}'
+  st.textContent = '.board{margin-top:12px;font-size:17px;color:var(--dim)}'
     + '.board table{border-collapse:collapse;margin:0 auto;font-variant-numeric:tabular-nums}'
     + '.board th{font-weight:normal;color:var(--dim);padding:0 7px;text-align:right}.board td{padding:0 7px;text-align:right;color:var(--ink)}'
     + '.board th:first-child,.board td:first-child{text-align:left;white-space:nowrap}.board td:last-child{color:#fff}'
     + '.board tr.me td{color:var(--neon)}'
     + '.board-tab{position:fixed;left:50%;top:16%;transform:translateX(-50%);margin:0;padding:10px 14px;background:rgba(9,8,15,.92);border:1px solid var(--line);pointer-events:none;z-index:6;max-height:64vh;overflow:hidden;max-width:calc(100vw - 32px)}';
   document.head.appendChild(st);
-  const pause = document.createElement('div'); pause.className = 'board'; pause.id = 'board';
-  // (on the pause screen above its row of links, not in the help: D-120)
-  $('lock-foot').before(pause);
   tabBoard.className = 'board board-tab'; tabBoard.id = 'board-tab'; tabBoard.hidden = true;
   document.body.appendChild(tabBoard);
-  boards.push(pause, tabBoard);
+  boards.push(tabBoard);
   // Tab held in the game shows it (the browser's own Tab, moving the focus, is kept off)
   addEventListener('keydown', (e) => {
     if (e.code !== 'Tab') return;
@@ -5437,8 +5528,8 @@ function updateProps(dt) {
     for (const b of o.boards) {
       const lit = b.sign.state !== 'dead' && b.lights.length > 0 && !deadLights.has(b.lights[0]);
       if (lit !== b.lit) {
-        b.lit = lit; b.mat.map.dispose(); b.mat.map = signCanvas(b.sign, lit);
-        if (b.sign.state !== 'board') b.mat.blending = lit ? T.AdditiveBlending : T.NormalBlending;
+        b.lit = lit; if (b.sign.state !== 'screen') b.mat.map.dispose(); b.mat.map = signCanvas(b.sign, lit);
+        if (!opaqueSign(b.sign)) b.mat.blending = lit ? T.AdditiveBlending : T.NormalBlending;
         b.mat.needsUpdate = true;
       }
       b.mat.color.setScalar(lit ? U.ch.value[b.sign.ch] : 1);
