@@ -89,12 +89,12 @@ impl Game {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// The car a test drives: a Jolt car's slot, or a beam car's.
     #[derive(Clone, Copy)]
-    enum Car {
+    pub(crate) enum Car {
         Jolt(usize),
         Beam(usize),
     }
@@ -128,7 +128,7 @@ mod tests {
 
     /// A game with player 0 in a fresh `model` set down at (x, z) on the ground there, facing
     /// `heading` degrees (0 along +z, 90 along +x), in first, half a second on.
-    fn at_the_wheel(model: &str, x: f32, z: f32, heading: f32) -> (Game, Car) {
+    pub(crate) fn at_the_wheel(model: &str, x: f32, z: f32, heading: f32) -> (Game, Car) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
@@ -139,6 +139,10 @@ mod tests {
             g.enter_beam_running(0, c);
             Car::Beam(c)
         } else {
+            // (the cars made at the first step, D-110, D-109, D-111, D-117)
+            if !g.vehs.iter().any(|v| v.model == model) {
+                g.step();
+            }
             let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
             let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
             let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
@@ -161,12 +165,12 @@ mod tests {
     /// What a drive did: how many of its marks it passed, where it stopped for good (stuck:
     /// under a metre in 5 s with the gas on) or rolled over, its time, its highest point.
     #[derive(Debug)]
-    struct Run {
-        passed: usize,
-        of: usize,
-        stuck: Option<Vec3>,
-        rolled: bool,
-        secs: f32,
+    pub(crate) struct Run {
+        pub passed: usize,
+        pub of: usize,
+        pub stuck: Option<Vec3>,
+        pub rolled: bool,
+        pub secs: f32,
         top: f32,
         at: Vec3,
         /// Its middle's height at the start.
@@ -177,7 +181,7 @@ mod tests {
     /// ahead and holding `kmh` on the gas (eased off near the red line, as a driver does when
     /// the wheels spin; S when too fast), for at most `secs`. A mark is passed within 3 m of it
     /// or once past it along the line.
-    fn drive(g: &mut Game, car: Car, path: &[Vec3], kmh: f32, secs: f32) -> Run {
+    pub(crate) fn drive(g: &mut Game, car: Car, path: &[Vec3], kmh: f32, secs: f32) -> Run {
         // the line every metre
         let mut line: Vec<(Vec3, usize)> = Vec::new();
         for (k, w) in path.windows(2).enumerate() {
@@ -259,11 +263,11 @@ mod tests {
         run
     }
 
-    fn on(g: &Game, x: f32, z: f32) -> Vec3 {
+    pub(crate) fn on(g: &Game, x: f32, z: f32) -> Vec3 {
         Vec3::new(x, g.floor_at(x, z, 40.0), z)
     }
 
-    fn said(r: &Run) -> String {
+    pub(crate) fn said(r: &Run) -> String {
         format!(
             "{} of {} marks in {:.1} s{}{}, its middle at most {:.1} m over where it started, ended at ({:.0}, {:.0})",
             r.passed,

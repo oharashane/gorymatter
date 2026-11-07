@@ -36,6 +36,9 @@ pub(crate) fn paint_of(model: &str) -> Option<String> {
         "police" => Some("copblack".into()),
         "muscle" => Some(MUSCLE_PAINT.into()),
         "trackcar" => Some(TRACK_PAINT.into()),
+        // (the sports saloon red, the rally car white under its livery, D-117)
+        "saloon" => Some(crate::sportcars::SALOON_PAINT.into()),
+        "rally" => Some(crate::sportcars::RALLY_PAINT.into()),
         _ => None,
     }
 }

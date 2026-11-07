@@ -9695,3 +9695,158 @@ your middle, and the page worked out the same to glow on (D-103's addition). Bui
   a passenger looking at their door to get out; the bus: E at the open doorway shuts it, and the
   wheel is taken by looking at the seat from up its steps; whether the glow keeps up with a quick
   look round over gorymatter.com (it waits on the server).
+
+## D-117 — Two sports cars: a light old two-door saloon that grips as it pulls, and a rally hatch on all four wheels and long springs, waiting at the trailhead (2026-11-06)
+
+The owner: "some new cars please: / old bmw (great control and acceleration) / rally car (amazing
+control and acceleration, not as light/fast as track car)". The makes are his shorthand for the
+feel ("generic names are great, it's just inspiration"): in the files and the game they are
+`saloon` (the sports saloon) and `rally` (the rally car), with no badge and no twin grille.
+
+- **The sports saloon** (`vehicles/saloon.toml`), built as the sedan is (D-25): a late-80s
+  two-door, 4.26 m long on a 2.56 m wheelbase, boxy and low, its wings and rear quarters standing
+  out past its two long doors (the wide arches), a black bumper with a deep air dam, a plain
+  grille of slats between rectangular lamps, a raked windscreen, a lip of a spoiler on the boot
+  lid, glass all round (D-101), red. 1,191 kg (the sedan 1,227), its weight 0.51 on the front
+  wheels standing (the sedan 0.56). A high-revving four of 230 N·m (414 in the game) red-lined at
+  7,200 rpm, its pull rising to the top of its revs, a light flywheel, a close-ratio five-speed
+  (3.3, 2.2, 1.6, 1.24, 1.0, final 4.1), rear drive, performance radials (grip 1.15 across).
+- **The rally car** (`vehicles/rally.toml`), built as the old hatch is (D-109) but wider and
+  longer: a three-door hatchback, 3.98 m on a 2.48 m wheelbase, its arches flared over gravel
+  tyres on 0.31 m wheels, white with a blue band low along its sides, a red pin stripe over it and
+  a roundel on each door with a number, 27, and no sponsor; a pod of four lamps across its bonnet
+  that light with its headlamps, a roof vent, a spoiler across the top of its hatch, red mud flaps,
+  a skid plate under its engine, a roll cage of tubes inside (drawn on its floor pan, its strength
+  in its roof's mounts, which hold twice the hatch's), two buckets. 1,276 kg (the track car 597). A
+  turbo four of 290 N·m (522 in the game) red-lined at 7,000 rpm, little below its boost and all of
+  it from half its revs, six short gears, all four wheels driven (`drive = "all"`, half to each
+  axle, as the jeeps and the dually) through open differentials (`limited_slip = 0`). Its first
+  build, on Jolt's limited slip (and grip 1.06, bars of 400, gravel tyres gripping most slipping
+  13% when shared), slid 34.7 degrees out of a slow turn with W held, and at the world's shared
+  grip 33.3 degrees round the held turn and 17.0 through the lane change, with a swing; as it is,
+  11.4, 3.0 and 3.2, a wheel that lifts spinning alone while the others keep their grip.
+- **On their springs** (the bus's lesson, D-111's addition: Jolt sizes each wheel's spring for the
+  chassis alone). Most of each one's weight is in its chassis (760 of the saloon's 1,191 kg, 860 of
+  the rally car's 1,276), its springs stiff for it (2.4 and 2.6 Hz in their files) and its
+  anti-roll bars light (150: "a bar acts far harder than its number"). Measured as the game tunes
+  them (play's `tests/sportcars.rs`), the saloon's springs run 0.08 to 0.27 m: standing they are
+  0.155 to 0.159 long, none on its stop; straight at 60 km/h the shortest 0.155 m and none on its
+  stop; in the held turn at 60 none on its stop, and it leans 1.75 degrees. The rally car's run 0.10
+  to 0.35 m (long travel): standing 0.245 to 0.258, none on its stop; straight at 60 the shortest
+  0.247 m, none; in the held turn none, leaning 1.99 degrees. In the same run the sedan stood with
+  all four on their stops (0.080 m), all four straight at 60 and in the turn, leaning 0.04 degrees;
+  the police car two, the muscle car three standing and four straight, the track car three and
+  four, jeep2 four.
+- **Measured** (play's `tests/sportcars.rs`, each alone on the fishtail pad, driven through player
+  0's keys, the paddle up at 90% of the dash's revs; the world's shared grip at 0, which for these
+  two is their own tyres, as at the default 1):
+
+  | | mass | 0-60 / 0-100 km/h | top | stopped from 50 km/h | slip on the way to 100 |
+  |---|---|---|---|---|---|
+  | sedan | 1,227 kg | 4.27 / 8.42 s | 153.2 km/h | 11.7 m | 0.1° |
+  | police car | 1,233 kg | 4.15 / 7.43 s | 187.8 km/h | 11.7 m | 0.3° |
+  | muscle car | 1,760 kg | 3.65 / 6.35 s | 186.5 km/h | 11.9 m | 0.1° |
+  | track car | 597 kg | 1.93 / 3.23 s | 258.6 km/h | 8.4 m | 0.1° |
+  | sports saloon | 1,191 kg | 3.63 / 6.45 s | 190.5 km/h | 11.6 m | 0.3° |
+  | rally car | 1,276 kg | 2.20 / 3.97 s | 188.2 km/h | 11.7 m | 0.4° |
+
+  With every car's tyres sharing their grip (the setting at 2) the saloon reached 100 km/h in 6.45 s
+  and the rally car in 3.98 s, slipping 0.2 degrees on the way; the muscle car 6.38 s.
+- **Driven as a keyboard player drives** (play's `grip::measure`, as D-110's addition's table, in
+  the same run; each cell the setting at 0, then at 2; "spun" a body slip past 45 degrees):
+
+  | | lane change at 80, W held: most yaw, slip, settled | held turn at 60, W held: most yaw, slip, settled | out of a slow turn | braking in a turn: slip, turned | hand-brake turn |
+  |---|---|---|---|---|---|
+  | sports saloon | 26.6°/s, 1.1°, 0.33 s / spun | 31.9°/s, 1.1°, 0.33 s / spun | 10.1° / 61.6°, spun | 12.9°, 35.1° / 9.3°, 31.1° | 57° / 99° |
+  | rally car | 31.1°/s, 0.8°, 0.25 s / 37.2°/s, 3.2°, 0.52 s | 33.0°/s, 0.9°, 0.25 s / 37.7°/s, 3.0°, a swing | 11.4° / 11.4° | 14.8°, 33.9° / 11.3°, 47.3° | 58° / 85° |
+  | sedan | 26.2°/s, 0.9°, 0.30 s / spun | 31.3°/s, 1.2°, 0.28 s / spun | | | |
+  | police car | 28.8°/s, 1.3°, 0.35 s / spun | 33.0°/s, 1.2°, 0.30 s / spun | | | |
+  | muscle car | 25.9°/s, 1.1°, 0.33 s / spun | 31.1°/s, 1.0°, 0.33 s / spun | | | |
+  | hatch | 33.7°/s, 1.3°, 0.35 s / 29.5°/s, 0.8° | 38.4°/s, 1.3°, 0.30 s / 33.6°/s, 1.2° | | | |
+  | mini | 39.2°/s, 2.3°, 0.42 s / 27.9°/s, 0.5° | 44.6°/s, 1.4°, 0.32 s / 33.3°/s, 1.2° | | | |
+  | jeep2 | 33.6°/s, 1.2°, 0.27 s / 31.6°/s, 1.3° | 33.7°/s, 0.9°, 0.28 s / 35.7°/s, 2.3° | | | |
+  | track car | spun / spun | spun / spun | | | |
+
+  Neither new car spins with W held through the turn at 60 or the lane change at 80 on its own
+  tyres. The rally car slips least in the lane change of every car measured (0.8 degrees; the next
+  the sedan's 0.9) and settles quickest in both (0.25 s; the next 0.27), and at the shared grip it
+  is the one car with more than 300 N·m that spins in neither, where every rear-drive car spins.
+  It does not turn in hardest: the mini and the hatch, their front wheels driven, yaw more at the
+  keys' lock (39.2 and 33.7°/s in the lane change), and tried with more lock, more grip, stiffer
+  bars or springs, less torque and a centre split giving the front 0.6 and 0.65 of its torque (not
+  kept) the rally car's lane change stayed between 27.5 and 31.2°/s. At the shared grip the saloon spins with W held, as the sedan,
+  the police car, the wagon and the muscle car do (its first build tried with later-gripping
+  tyres, more grip along, open differentials and 190 N·m: it spun in each); with W tapped (on a fifth of a second, off a
+  fifth) through the held turn it held, slipping 2.1 degrees.
+- **Kerbs and rough ground** (on the pad, holding the speed on the gas: a kerb 12 cm high met
+  square; a strip 40 m long of slabs 2 to 8 cm high under each side's wheels at random; how far the
+  chassis rose and fell, the most g, the most pitch, the ticks a wheel was on its stop):
+
+  | | kerb at 20 km/h | kerb at 40 | rough at 30 | rough at 50 |
+  |---|---|---|---|---|
+  | sedan | 0.346 m, 4.02 g, 14.7°, 114 | 0.947 m, 4.41 g, 22.0°, 74 | 0.447 m, 4.71 g, leaned 19.8°, 228 | 0.322 m, 2.69 g, 70 |
+  | jeep2 | 0.245 m, 2.84 g, 13.1°, 91 | 0.941 m, 5.36 g, 23.2°, 67 | 0.379 m, 2.84 g, leaned 4.9°, 180 | 0.478 m, 3.73 g, 53 |
+  | sports saloon | 0.072 m, 1.67 g, 3.4°, 4 | 0.629 m, 5.30 g, 27.7°, 7 | 0.092 m, 1.05 g, leaned 2.4°, 4 | 0.139 m, 1.49 g, 8 |
+  | rally car | 0.079 m, 1.50 g, 3.6°, 0 | 0.058 m, 0.88 g, 2.2°, 1 | 0.093 m, 0.96 g, leaned 2.5°, 0 | 0.130 m, 1.26 g, 0 |
+
+  The rally car's long travel takes the kerb at 40 km/h on its springs; the saloon's, firm and
+  shorter, reaches its stops and it is thrown, less than the sedan.
+- **The dirt track** (D-54's off-road ground in the town: packed earth, dry grass, the track's
+  loose dirt and mud each grip as their ground's friction says), round its loop from the first
+  trailhead by `grow`'s driver (steering at the line ahead, holding a speed): at 22 km/h the rally
+  car went round in 105.5 s, the saloon 106.9 s, jeep2 109.8 s, the sedan 112.8 s; at 40 km/h the
+  rally car in 62.8 s and the saloon in 65.8 s, while the sedan stuck in the rock garden after 13
+  of the 21 marks and jeep2 after 7.
+- **Into a wall** (play's `into_a_wall`, square on). At 30 km/h: the saloon 14.1 g, both headlamps
+  off, its bumper crushed 0.39 m, its frame's front end bent 7.0 degrees, the bonnet folded (its
+  halves turned 35 and 75 degrees); the rally car 10.8 g, both headlamps and the lamp pod off, its
+  bumper 0.38 m, its engine 0.22 m, its front end 7.6 degrees; the sedan 13.2 g, both headlamps,
+  0.38 m. At 50 km/h: the saloon 28.7 g, both headlamps, 0.44 m, 7.5 degrees, both doors' latches
+  let go; the rally car 25.4 g, both headlamps and the pod, 0.42 m, its engine 0.32 m, its front
+  end 20.5 degrees (6.3 of it to the left); the sedan 26.5 g, both headlamps, 0.47 m, the bonnet's
+  latch pin let go. The rally car's skid plate, reaching forward under the crush zone at first,
+  came off at 30 km/h; it ends behind the crush zone now, and stayed on at 30 and 50.
+- **Where they stand.** The saloon in the car lot's north row past the truck bay (D-53), at x
+  19.5, between the floodlight at x 16 and the crash yard's poles, a bay as the others are with its
+  lines and its square (D-41). The rally car at the first trailhead (D-54), where the east street
+  runs out of town onto the off-road ground and the dirt track begins, beside the jeep parked
+  there, facing in, with a square painted by its tail: one of the lot's bays as far as the game
+  goes (E at its square brings a fresh one), though it stands far from the lot. Both are made at
+  the first step after the school bus (`lot::MADE_LAST`), so every body before them is made as it
+  was; the town is as it was (`the_town_is_as_it_was`). The auto shop's terminal builds both
+  (D-113): each stood on its pad 0.00 and 0.01 m from its middle, upright.
+- **What every vehicle has**: ignition (parked, off, in first, its hand brake on, D-96); E by
+  the look at the driver's door (D-115; each got into that way, and riding shotgun by the passenger
+  door, its head under the roof); its own dash (the saloon's rev counter to its red line at 7,200
+  and a speedometer to 160 mph, the rally car's to 7,000 and 140 mph, each from its own seat, the
+  saloon's wheel small, the rally car's near and upright); its own engine sound (the saloon's four
+  hard and bright, a second an octave over, the low pass opening wide with the revs; the rally
+  car's darker, a turbo's whistle over it once the boost comes in and a hiss when the gas is lifted
+  high in the revs); its rumble; headlamps, tail lamps and the spots at them (the rally car's pod
+  lit with them); glass zombies break (`windows::CLOSED`); a crushed corner pulling its wheel and a
+  crushed engine losing power (`damage`, D-25); run-overs, blood, the wand and the sword as every
+  Jolt car.
+- **Cost.** The server's step with each driven 10 s on the pad, full gas and the wheel swinging
+  (`LAB_JOBS=single`, the machine's load average 29 with three other agents building): the sedan
+  13.16 ms on average (the slowest tenth 24.19), the saloon 13.80 (26.13), the rally car 11.67
+  (21.19), within the noise of each other; 37, 38 and 40 bodies. On the page (headless, the GPU),
+  each seen from the same place before its front corner: the sedan 160 draw calls and 360,272 triangles, the
+  saloon 142 and 359,652, the rally car 140 and 359,648; from their drivers' seats 161 and 353,774,
+  124 and 352,402. Their parts are boxes and tubes drawn in the shared batches.
+- **Tests** in play's `tests/sportcars.rs` that assert: `the_saloon_is_quick_and_keeps_its_line`
+  (to 100 km/h a second and more quicker than the sedan, little slip; the held turn and the lane
+  change neither spun nor swung, under 5 degrees), `the_rally_car_is_quick_and_keeps_its_line`
+  (heavier than the track car, slower to 100 and at the top, under 6 s; under 2 degrees at the
+  default, unspun at the shared grip), `the_sports_cars_sit_on_their_springs`,
+  `the_sports_cars_into_a_wall`, `the_sports_cars_by_the_look` (in by the driver's door looked at,
+  a fresh one at each square), `the_shop_builds_the_sports_cars`. The lot's, seats', wheels', eyes'
+  and lamps' tests take in both. The measures, ignored: `sport_table`, `sport_grip`,
+  `sport_ground`, `sport_walls`, `sport_track`, `sport_cost`, and the probe `sport_tune`. `grow`'s
+  off-road driver is reachable from other tests now, and makes the first step's cars before it
+  looks for one.
+- **For the owner to judge by driving**: the saloon's pull and its balance (quicker than the police
+  car to 100 km/h, gripping), and whether it turns in sharply enough (it turns as the sedan does,
+  without the sedan's stops); the rally car's launch, the lane change and W held through corners,
+  the kerbs, and a lap of the dirt track from the trailhead; the cage in your view; the turbo's
+  whistle; whether the saloon at the shared grip (2) should be kept from spinning with W held, which
+  its power at the game's torque does on any rear-drive car.

@@ -253,7 +253,8 @@ radials peak at 0.11, the police car's pursuit radials and the mini's low-profil
 hatch's narrow radials on tall sidewalls at 0.12, the track car's semi-slicks at 0.08, the dually's
 39-inch and the cyber truck's 35-inch all-terrains at 0.14 and 0.13, the tuk tuk's small bias-ply
 at 0.15, the jeeps' old bias-ply off-road tyres at 0.16, the 18-wheeler's and its trailer's truck
-radials at 0.12. The beam jeeps' tyre (`gmat::beam`) has always shared its grip, a friction
+radials at 0.12, the sports saloon's performance radials at 0.11 and the rally car's gravel tyres at
+0.16 (D-117). The beam jeeps' tyre (`gmat::beam`) has always shared its grip, a friction
 ellipse on its own curve; `beam::Wheel::shared` is off only at the setting's 0.
 
 ## A bus to walk about in
@@ -276,7 +277,10 @@ weight needs. The bus's sat on their stops at 1.3 and 1.6 Hz, rigid, and its ker
 off: Jolt hands a bar's push to the springs as a speed, so a bar acts far harder than its number,
 and the bus's 40,000 bucked it off the ground on stiffer springs, as the 18-wheeler's 30,000 pumped
 the rig (D-112). A file's springs are worth checking standing (play's `bus_weight` prints the
-bus's, each wheel's spring and whether it is on its stop).
+bus's, each wheel's spring and whether it is on its stop). The sports saloon and the rally car
+(D-117) were built so: most of their weight in the chassis, springs stiff for it, bars of 150 (play's
+`sport_table` prints each wheel's spring standing, the most on their stops straight at 60 km/h and
+in a held turn, and the lean).
 
 ## Bikes
 
@@ -313,3 +317,5 @@ and the throttle shuts. A scenario's `rider = false` leaves its panels off.
 | `muscle.toml` | a 1970s muscle coupe (D-110): 1,760 kg, a 420 N·m V8 to the rear wheels through four gears, tyres that share their grip, 37 panels, two long heavy doors; full throttle from a standstill spins its tail round |
 | `trackcar.toml` | an exposed-frame track car (D-110): 597 kg, open, a 210 N·m four behind the seats to the rear wheels through six gears, sticky tyres, 21 panels and its tubes drawn on them, its frame's front end bending up and staying bent once its nose has crushed all the way, the front wheels turned by its bend aside; in the game 0 to 100 km/h in 3.23 s |
 | `bus.toml` | a full-size school bus (D-111): about 11,200 kg, a diesel of 560 N·m (1,008 in the game) red-lined at 2,600 rpm, six gears, rear drive on six tyres, 108 pieces and a sheet-metal bonnet; players walk about inside while it drives |
+| `saloon.toml` | a late-80s two-door sports saloon (D-117): 1,191 kg, a 230 N·m four revving to 7,200 rpm, rear drive, a close-ratio five-speed, firm springs it sits on, wide arches; in the game 0 to 100 km/h in 6.45 s (the sedan 8.42) |
+| `rally.toml` | a hatchback rally car (D-117): 1,276 kg, a turbo four of 290 N·m to all four wheels through open differentials, six short gears, long stiff springs on gravel tyres, a roll cage drawn inside, a pod of four lamps; in the game 0 to 100 km/h in 3.97 s (the track car 3.23); it waits at the first trailhead |

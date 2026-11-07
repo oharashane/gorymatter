@@ -1,0 +1,435 @@
+# The rally car (D-117; the owner: "rally car (amazing control and acceleration, not as light/fast
+# as track car)"): a short three-door hatchback built for the stages, as the old hatch is (D-109)
+# but wider, on a longer wheelbase, its arches flared over gravel tyres. A turbocharged four
+# across the front drives all four wheels (`drive = "all"`, half to each axle, as the jeeps and
+# the dually) through open differentials, so a wheel that lifts in a turn spins alone and the
+# others keep their grip; little below its boost and all of it from half its revs; six short
+# gears; long,
+# stiff springs it sits on in the middle of their travel, so a kerb or a rut is taken by the
+# springs, not the frame (the bus's lesson, D-111's addition); a skid plate under the engine; a
+# roll cage inside (drawn on the floor, its strength in the roof's mounts); a pod of four lamps on
+# the bonnet. The nose and tail stand beyond the floor on crush mounts on the frame's bending ends,
+# the short bonnet folds, the hatch hangs at the roof with its glass and a spoiler on it.
+name = "rally"
+weld_window = 0.05
+about = "A hatchback rally car: about 1,280 kg, a turbo four of 290 N·m to all four wheels, six short gears, long stiff springs on gravel tyres, a roll cage; its body in 40 pieces."
+
+[chassis]
+size = [1.52, 0.3, 2.8]          # the floor pan, full extents, metres (the nose and tail beyond it)
+mass = 860
+centre_of_mass = [0, -0.1, -0.04]
+colour = "dark"
+
+[wheels]
+radius = 0.31
+width = 0.205
+track = 1.48
+wheelbase = 2.48
+attach = 0.0
+suspension = [0.1, 0.3]          # long travel (the game adds 0.05 to the longest)
+frequency = 2.6                  # Hz on the chassis alone: stiff
+damping = 0.8
+steer = 38
+drive = "all"
+brake = 1700
+hand_brake = 3200                # (a rally car's hand brake: it locks the rear wheels at speed)
+anti_roll = 150                  # (light: Jolt hands a bar's push to the springs as a speed, D-111's addition)
+grip = 1.15
+shared_tyre = { peak_along = 0.16 }  # (every car sharing its grip, D-110: a gravel tyre, soft blocks, gripping most slipping 16%)
+
+# A turbocharged four: little below its boost, all of it from half its revs to near the top.
+[engine]
+torque = 290
+rpm = [950, 7000]
+inertia = 0.3
+curve = [[0.0, 0.4], [0.28, 0.52], [0.4, 0.85], [0.5, 1.0], [0.82, 1.0], [1.0, 0.86]]
+
+# Six short gears, close together.
+[gearbox]
+ratios = [2.9, 2.06, 1.6, 1.3, 1.1, 0.95]
+reverse = [-3.2]
+final = 4.4
+clutch = 40
+limited_slip = 0                 # (open differentials, front and back: an unloaded wheel spins alone, the loaded ones keep their grip)
+
+# Panels: centres against the floor pan's centre (its top is at y = 0.15, its ends at
+# z = ±1.4; +X is the car's left), sizes full extents, as the hatch's (`hatch.toml`).
+
+# --- the cabin ---
+[[panel]]
+id = "side_l"
+at = [0.8, 0.06, -0.88]
+size = [0.07, 0.42, 1.04]
+mass = 12
+breaks = 30000
+colour = "maroon"
+
+[[panel]]
+id = "side_r"
+at = [-0.8, 0.06, -0.88]
+size = [0.07, 0.42, 1.04]
+mass = 12
+breaks = 30000
+colour = "maroon"
+
+# (long doors, a three-door's)
+[[panel]]
+id = "door_l"
+at = [0.79, 0.06, 0.2]
+size = [0.06, 0.42, 1.12]
+mass = 18
+breaks = 22000
+hinge = { at = [0.79, 0.06, 0.76], axis = [0, 1, 0], limits = [-70, 0], bends = 6, latch = 7000 }
+colour = "maroon"
+
+[[panel]]
+id = "door_r"
+at = [-0.79, 0.06, 0.2]
+size = [0.06, 0.42, 1.12]
+mass = 18
+breaks = 22000
+hinge = { at = [-0.79, 0.06, 0.76], axis = [0, 1, 0], limits = [0, 70], bends = 6, latch = 7000 }
+colour = "maroon"
+
+# (raked back 28 degrees, from the bonnet's back edge up to the roof)
+[[panel]]
+id = "windscreen"
+at = [0, 0.54, 0.84]
+size = [1.42, 0.56, 0.04]
+tilt = [-28.0, 0, 0]
+mass = 9
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "pillar_fl"
+at = [0.73, 0.54, 0.84]
+size = [0.07, 0.56, 0.07]
+tilt = [-28.0, 0, 0]
+mass = 3
+breaks = 9000
+colour = "black"
+
+[[panel]]
+id = "pillar_fr"
+at = [-0.73, 0.54, 0.84]
+size = [0.07, 0.56, 0.07]
+tilt = [-28.0, 0, 0]
+mass = 3
+breaks = 9000
+colour = "black"
+
+# (the broad back pillars, leaning in with the hatch)
+[[panel]]
+id = "pillar_rl"
+at = [0.72, 0.54, -1.46]
+size = [0.08, 0.5, 0.22]
+tilt = [32.0, 0, 0]
+mass = 4
+breaks = 9000
+colour = "black"
+
+[[panel]]
+id = "pillar_rr"
+at = [-0.72, 0.54, -1.46]
+size = [0.08, 0.5, 0.22]
+tilt = [32.0, 0, 0]
+mass = 4
+breaks = 9000
+colour = "black"
+
+# (the cage's hoops hold the roof up: its mounts carry twice the hatch's)
+[[panel]]
+id = "roof"
+at = [0, 0.79, -0.37]
+size = [1.48, 0.05, 2.25]
+mass = 13
+breaks = 15000
+colour = "maroon"
+
+# (two buckets, high-backed)
+[[panel]]
+id = "seat_l"
+at = [0.37, -0.04, -0.12]
+size = [0.46, 0.14, 0.48]
+mass = 9
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.37, -0.04, -0.12]
+size = [0.46, 0.14, 0.48]
+mass = 9
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.37, 0.28, -0.38]
+size = [0.46, 0.5, 0.08]
+mass = 5
+breaks = 14000
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.37, 0.28, -0.38]
+size = [0.46, 0.5, 0.08]
+mass = 5
+breaks = 14000
+colour = "black"
+
+# --- the nose: on the frame's front end, which bends (D-27) ---
+[[panel]]
+id = "frame_front"
+at = [0, -0.1, 1.48]
+size = [1.0, 0.1, 0.25]
+mass = 32
+breaks = 400000
+bend = { at = [0, -0.08, 1.38], limits = [5, 10, 15], bends = 24000 }
+colour = "dark"
+
+[[panel]]
+id = "front_bumper"
+on = "frame_front"
+at = [0, -0.03, 1.93]
+size = [1.66, 0.2, 0.12]
+mass = 12
+breaks = 45000
+crush = [0.35, 24000]
+colour = "black"
+
+# (an aluminium plate under the engine and gearbox, for the rocks, behind the crush zone)
+[[panel]]
+id = "skid"
+on = "frame_front"
+at = [0, -0.18, 1.28]
+size = [0.8, 0.03, 0.5]
+mass = 8
+breaks = 40000
+colour = "steel"
+
+[[panel]]
+id = "grille"
+on = "frame_front"
+at = [0, 0.12, 1.87]
+size = [1.1, 0.2, 0.05]
+mass = 3
+breaks = 8000
+crush = [0.4, 5000]
+colour = "black"
+
+[[panel]]
+id = "headlight_l"
+on = "frame_front"
+at = [0.52, 0.15, 1.88]
+size = [0.3, 0.12, 0.04]
+mass = 1.2
+breaks = 1100
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "frame_front"
+at = [-0.52, 0.15, 1.88]
+size = [0.3, 0.12, 0.04]
+mass = 1.2
+breaks = 1100
+colour = "steel"
+
+[[panel]]
+id = "engine"
+on = "frame_front"
+at = [0, 0.08, 1.54]
+size = [0.6, 0.36, 0.52]
+mass = 110
+breaks = 85000
+crush = [0.3, 85000]
+colour = "dark"
+
+# (flared over the wheels)
+[[panel]]
+id = "wing_l"
+on = "frame_front"
+at = [0.815, 0.06, 1.46]
+size = [0.07, 0.42, 0.9]
+mass = 7
+breaks = 13000
+crush = [0.4, 8000]
+colour = "maroon"
+
+[[panel]]
+id = "wing_r"
+on = "frame_front"
+at = [-0.815, 0.06, 1.46]
+size = [0.07, 0.42, 0.9]
+mass = 7
+breaks = 13000
+crush = [0.4, 8000]
+colour = "maroon"
+
+# The short bonnet folds as the hatch's (D-25, D-45): two halves, hinged at the windscreen and in
+# the middle, its front edge pinned to the grille; the air on both.
+[[panel]]
+id = "bonnet_rear"
+at = [0, 0.3, 1.22]
+size = [1.56, 0.05, 0.46]
+tilt = [-4.0, 0, 0]
+mass = 7
+air = 1.2
+breaks = 18000
+sprung = [0.18, 110]
+hinge = { at = [0, 0.28, 0.99], axis = [1, 0, 0], limits = [-70, 0], bends = 120 }
+colour = "maroon"
+
+[[panel]]
+id = "bonnet_front"
+at = [0, 0.29, 1.665]
+size = [1.56, 0.05, 0.44]
+tilt = [6.0, 0, 0]
+mass = 6
+air = 1.2
+breaks = 14000
+on = "bonnet_rear"
+hinge = { at = [0, 0.315, 1.445], axis = [1, 0, 0], limits = [0, 150], bends = 100 }
+pin = { to = "grille", at = [0, 0.25, 1.84], breaks = 8000, sprung = [0.18, 110] }
+colour = "maroon"
+
+# (the pod of four lamps across the bonnet's nose, for the night stages; it goes with the bonnet)
+[[panel]]
+id = "lamp_pod"
+on = "bonnet_front"
+at = [0, 0.37, 1.8]
+size = [1.1, 0.12, 0.06]
+mass = 4
+breaks = 2500
+colour = "black"
+
+# --- the tail: on the frame's back end ---
+[[panel]]
+id = "frame_rear"
+at = [0, -0.1, -1.48]
+size = [1.0, 0.1, 0.25]
+mass = 28
+breaks = 400000
+bend = { at = [0, -0.08, -1.38], limits = [5, 10, 15], bends = 20000 }
+colour = "dark"
+
+[[panel]]
+id = "rear_bumper"
+on = "frame_rear"
+at = [0, -0.03, -1.93]
+size = [1.66, 0.18, 0.12]
+mass = 10
+breaks = 36000
+crush = [0.3, 20000]
+colour = "black"
+
+[[panel]]
+id = "tail"
+on = "frame_rear"
+at = [0, 0.18, -1.89]
+size = [1.44, 0.14, 0.04]
+mass = 3
+breaks = 5000
+crush = [0.35, 4000]
+colour = "black"
+
+[[panel]]
+id = "quarter_l"
+on = "frame_rear"
+at = [0.815, 0.06, -1.65]
+size = [0.07, 0.42, 0.5]
+mass = 5
+breaks = 13000
+crush = [0.35, 8000]
+colour = "maroon"
+
+[[panel]]
+id = "quarter_r"
+on = "frame_rear"
+at = [-0.815, 0.06, -1.65]
+size = [0.07, 0.42, 0.5]
+mass = 5
+breaks = 13000
+crush = [0.35, 8000]
+colour = "maroon"
+
+# The hatch: a metal lip at its foot, latched to the tail as a door is, hung at the roof's back
+# edge; its glass leans in on it, a spoiler across its top.
+[[panel]]
+id = "tailgate"
+at = [0, 0.33, -1.85]
+size = [1.38, 0.14, 0.05]
+mass = 10
+breaks = 16000
+hinge = { at = [0, 0.79, -1.5], axis = [1, 0, 0], limits = [-25, 80], bends = 40, latch = 6000 }
+colour = "maroon"
+
+[[panel]]
+id = "rear_windscreen"
+on = "tailgate"
+at = [0, 0.58, -1.7]
+size = [1.32, 0.44, 0.04]
+tilt = [36.0, 0, 0]
+mass = 7
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "spoiler"
+on = "tailgate"
+at = [0, 0.8, -1.6]
+size = [1.34, 0.04, 0.26]
+tilt = [-6.0, 0, 0]
+mass = 3
+breaks = 3000
+colour = "black"
+
+# the shelf over the space behind the seats
+[[panel]]
+id = "cargo"
+on = "frame_rear"
+at = [0, 0.16, -1.6]
+size = [1.32, 0.04, 0.45]
+mass = 8
+breaks = 16000
+colour = "black"
+
+# --- the side windows (D-101): glass, the front ones on their doors, the back ones on the sides
+[[panel]]
+id = "windscreen_fl"
+on = "door_l"
+at = [0.755, 0.52, 0.145]
+size = [0.03, 0.46, 0.95]
+mass = 4
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_fr"
+on = "door_r"
+at = [-0.755, 0.52, 0.145]
+size = [0.03, 0.46, 0.95]
+mass = 4
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rl"
+on = "side_l"
+at = [0.755, 0.52, -0.84]
+size = [0.03, 0.44, 0.9]
+mass = 3.5
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rr"
+on = "side_r"
+at = [-0.755, 0.52, -0.84]
+size = [0.03, 0.44, 0.9]
+mass = 3.5
+breaks = 3000
+colour = "steel"
