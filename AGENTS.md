@@ -372,4 +372,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `PLAY_NO_TRACK=1` leaves all of it out (master's world, physically) for a dice comparison. The
   world's edge is its closing wall (`city::EDGE_IN`), not the sound wall. Its static bodies are made a
   48 m square of ground at a time: compounds made in the list's order spanned a side and cost the step.
+- The monster truck (D-132, `vehicles/monster.toml`) has two things no other file has: `[wheels]
+  over_panels`, its wheels' casts on a layer of their own (`vehicle::OVER_CAST`) that meets panels
+  and never flesh, so its tyres stand on a car's body; and `[chassis] parts`, boxes in its
+  chassis's own body (its tyres, felt). Its own panels must stay out of its wheels' sweeps or its
+  wheels stand on its own body: `gmat check` names one that reaches in. Its home is on the race
+  track's grass (`city::HomeKind::Monster`), made at the first step after the track
+  (`Game::make_track_homes`), so every body made before is made as it was; `PLAY_NO_MONSTER=1`
+  leaves it out, and `PLAY_NO_TRACK=1` too.
 - `cargo fmt` before committing.

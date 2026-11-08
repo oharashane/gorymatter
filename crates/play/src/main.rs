@@ -33,6 +33,7 @@ mod hospital;
 mod ignition;
 mod instagib;
 mod lot;
+mod monster;
 mod pickup;
 mod prowl;
 mod pulse;
@@ -4726,7 +4727,13 @@ impl Game {
                         .iter()
                         .any(|p| p.body == b && p.id == "bull_bar")
                 });
-            let mut colour = if (unibody && t.body == Some(built.chassis)) || ebike_hidden || bar {
+            // (the monster truck's frame is drawn as its tubes, D-132)
+            let frame = model == "monster" && t.body == Some(built.chassis);
+            let mut colour = if (unibody && t.body == Some(built.chassis))
+                || ebike_hidden
+                || bar
+                || frame
+            {
                 json!({"hidden": true})
             } else if ebike_teal {
                 json!({"hex": ebike::BIKE_TEAL})
@@ -5424,6 +5431,10 @@ impl Game {
             if let Err(e) = self.make_track() {
                 eprintln!("play: the race track: {e}");
             }
+            // (and the monster truck on the track's grass, after it, D-132)
+            if let Err(e) = self.make_track_homes() {
+                eprintln!("play: the monster truck: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
         }
@@ -5479,6 +5490,8 @@ impl Game {
         }
         // (the vehicles nobody drives, their engines as nobody pressing anything has them, D-96)
         self.engines_before();
+        // (for pictures, the monster truck driven over a sedan, D-132)
+        self.monster_demo();
         // (pictures of the 18-wheeler, `PLAY_SEMI_DEMO`, D-112)
         self.semi_demo();
         self.bus_turn_demo();
@@ -9227,9 +9240,11 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
     if let Some(v) = sportcars::dress(model, part, centre, veh) {
         return v;
     }
-    // (the pickup's bull bar, lamps and arches, the van's lamps and its inside, D-118)
-    if let Some(v) =
-        pickup::dress(model, part, centre, veh).or_else(|| van::dress(model, part, centre, veh))
+    // (the pickup's bull bar, lamps and arches, the van's lamps and its inside, D-118; the
+    // monster truck's lamps and tubes, D-132)
+    if let Some(v) = pickup::dress(model, part, centre, veh)
+        .or_else(|| van::dress(model, part, centre, veh))
+        .or_else(|| monster::dress(model, part, centre, veh))
     {
         return v;
     }
@@ -9409,6 +9424,7 @@ mod tests {
     mod lamps;
     mod lotbays;
     mod mix;
+    mod monster;
     mod print;
     mod prowl;
     mod risers;

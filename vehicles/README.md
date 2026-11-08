@@ -263,6 +263,24 @@ radials at 0.12, the sports saloon's performance radials at 0.11 and the rally c
 0.16 (D-117). The beam jeeps' tyre (`gmat::beam`) has always shared its grip, a friction
 ellipse on its own curve; `beam::Wheel::shared` is off only at the setting's 0.
 
+## Tyres that stand on cars, and tyres that are felt
+
+Every wheel's cast passes through panels (a wheel would rest its suspension on its own fender), so
+a wheel driven at a car sinks through its body to its floor. `over_panels = true` in `[wheels]`
+(D-132, the monster truck) puts its casts on a layer of their own (`vehicle::OVER_CAST`) that meets
+every panel as well, a car's roof, bonnet and doors among them, and never flesh, as no wheel's does
+(D-93): its tyres stand on a car's body, and their weight bears on the panel under them, which tears
+off as any panel does past its rating. Jolt's tester skips its own chassis but not its own panels,
+so a file with it keeps every panel of its own out of its wheels' sweeps (the cylinder from each
+attachment point down its longest suspension, a front wheel's turned to its lock); `gmat check`
+names any that reaches in. A four-wheeled car's alone.
+
+`parts = [{ at, size }, ...]` in `[chassis]` adds boxes to the chassis's own body, one compound with
+its box, its centre of mass where `centre_of_mass` puts it (D-132): Jolt's wheels are casts, not
+bodies, so a zombie or a thrown thing would pass through a tyre with nothing in it, and its own
+casts never meet its chassis. The monster truck carries a plate in each tyre's outer face where the
+tyre stands at rest.
+
 ## A bus to walk about in
 
 The school bus (D-111, `bus.toml`) is a Jolt car like the sedan, built so players can stand and walk
@@ -341,3 +359,4 @@ the battery, and a rider who asks for no more lean than its bars can hold at its
 | `rally.toml` | a hatchback rally car (D-117): 1,276 kg, a turbo four of 290 N·m to all four wheels through open differentials, six short gears, long stiff springs on gravel tyres, a roll cage drawn inside, a pod of four lamps; in the game 0 to 100 km/h in 3.97 s (the track car 3.23); it waits at the first trailhead |
 | `pickup.toml` | a compact late-80s pickup (D-118): 1,539 kg on a ladder frame (1,881 until its addition), a 185 N·m turbo diesel red-lined at 4,400 rpm, five gears, 4WD, a bench for two and an open bed; heavy-gauge panels on strong welds, stiff crush mounts, frame ends bending only past 100 and 90 kN·m, a bull bar 0.55 m ahead of the engine, sills and blocks in its tyres under its sides; in the game 0 to 100 km/h in 19.98 s and 109.8 km/h at the top (lighter: 23.63 s and 108.7 before), and into a wall at 30, 50 and 80 km/h, square or half on, nothing came off and its engine kept all its power, lighter at 50 and 80 the same |
 | `van.toml` | a high-roofed windowless panel van (D-118): 2,100 kg, a 220 N·m petrol V6 to 4,800 rpm, five gears, rear drive; glass in its cab alone, a bulkhead, a cargo box a player stands in, twin back doors and a side door on hinges their motors swing (play's `van.rs`, E by look); in the game 0 to 100 km/h in 20.40 s and 113.9 km/h at the top |
+| `monster.toml` | a monster truck (D-132): 4,541 kg, tyres 1.68 m tall and 0.86 m wide on springs of 0.8 m travel in the game, 3.76 m across its tyres, a V8 of 620 N·m (1,116 in the game) to all four wheels through three gears, a light body high up on posts; its tyres stand on cars and a parked sedan's roof tears off under them; no turn tried rolled it; in the game 0 to 100 km/h in 6.67 s and 126.9 km/h at the top; it waits on the race track's grass inside the north gate |

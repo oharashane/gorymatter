@@ -159,17 +159,17 @@ pub(super) fn drive(g: &mut Game, slot: usize, kmh: f32, s: f32) {
 /// positive), its tilt from upright (degrees), and how many of its wheels on the inside of the
 /// turn are off the ground, of how many.
 #[derive(Clone, Copy, Debug, Default)]
-struct Look {
+pub(super) struct Look {
     kmh: f32,
     pull: f32,
     lean: f32,
-    tilt: f32,
+    pub tilt: f32,
     off: usize,
     inside: usize,
     spin: Vec3,
 }
 
-fn look(g: &Game, slot: usize) -> Look {
+pub(super) fn look(g: &Game, slot: usize) -> Look {
     let v = &g.vehs[slot];
     let b = g.world.body(v.built.chassis).unwrap();
     let r = Quat::from(b.rotation());
@@ -222,8 +222,8 @@ pub(super) struct Run {
 }
 
 #[derive(Default)]
-struct Watch {
-    run: Run,
+pub(super) struct Watch {
+    pub run: Run,
     pulls: std::collections::VecDeque<f32>,
     one: u32,
     all: u32,
@@ -232,7 +232,7 @@ struct Watch {
 }
 
 impl Watch {
-    fn see(&mut self, l: Look) {
+    pub(super) fn see(&mut self, l: Look) {
         if self.run.rolled.is_some() {
             return;
         }
@@ -272,7 +272,7 @@ impl Watch {
 }
 
 /// Up to `kmh` straight, held 2 s.
-fn up_to(g: &mut Game, slot: usize, kmh: f32) {
+pub(super) fn up_to(g: &mut Game, slot: usize, kmh: f32) {
     let mut steady = 0;
     for _ in 0..(90.0 / DT) as usize {
         drive(g, slot, kmh, 0.0);
