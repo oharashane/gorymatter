@@ -13174,3 +13174,111 @@ dev (D-122). Generic, as every new vehicle is: no name, no badge.
   the pad north of the town, unlit at night; whether the dealership's terminal should build it.
   **Not yet**: the sling; downwash on the ground and on what is under it; a lit pad; a tail rotor
   that strikes (it is a panel, met by Jolt as one).
+
+## D-138 — The helicopter's searchlight on L; its pad lit from the ground, and two more pads on the corner building's roof and the hospital's; landing on any of them heals who is aboard; a passenger rides in its second seat (2026-11-08)
+
+The owner, after flying D-134's helicopter: "helicopter needs a bright light shining forward and
+downward at the ground below. it could be toggled by L / the pad should be lit from the ground, and
+another pad on top of a building in town, and also on the hospital, and it should heal people who
+land, and helicopter should allow one passenger". Built on dev (D-122).
+
+- **The searchlight** (the page's `updateSearch`; the server's vehicle record `search`). A spot
+  under its nose, at its chin lamp, aimed 25° down from the nose, its cone 0.2 radians each side of
+  its axis, reaching 110 m; a faint cone of light through the night air shows from outside, and its
+  lamp glows. L turns it on and off while you fly (L is the key of the vehicle you drive: the police
+  car's siren, the dump truck's bed, D-133), with a switch's clack; it starts off, and goes off when
+  the pilot gets out (the police car's lights' rule, D-30), or with the chin lamp's panel torn off.
+  35° down was tried first: from the pilot's seat its light fell under the instrument panel; at 25° it
+  falls on the street ahead, in sight over the panel. It is one spot made once, as the headlights are
+  (so the shaders never change), dark while no helicopter has it on. **What it costs the page**:
+  measured at night from a fixed camera on the helicopter hovering over its pad (the demo's W for 3 s)
+  with the light on the ground ahead, three rounds of 4 s each, twice, master's page against this one: master's page
+  median 10.5, 9.9, 10.1, 10.3, 10.2 and 10.1 ms a frame (mean 10.2); this page with the light off
+  11.1, 11.5, 11.4, 9.8, 9.2 and 8.6 ms (mean 10.3); on, 10.9, 9.8, 10.2, 10.2, 9.6 and 11.0 ms (mean
+  10.3), three or four draw calls more (167 to 170 and 171) and 236 to 248 triangles. The difference
+  is less than the spread between rounds (2.9 ms): with this machine's load average at 18 to 19 on
+  its 12 threads, no cost is told apart from the noise. D-134's note that L was "free on the
+  helicopter for its release" (the sling's) no longer holds: the sling, when it comes, takes another
+  key.
+- **Three helipads** (`city::helipads`, `city::Helipad`), each paint (`heli::make_pad`, made at the
+  first step with the helicopter, drawn and never a body), its square of concrete, its yellow ring
+  and its white H along its heading, scaled to the pad:
+  - the helicopter's own north of the town (D-134), 18 m across, at (84, 180);
+  - **the corner building's roof** (D-131), 9 m across, its middle at (−15, −22), 10.23 m up, its
+    heading east: the one roof in the town you can walk up to (by the corner building's stair), flat
+    concrete inside a parapet 1.1 m high, 24.1 m by 13.5 m clear beside the stair's head, in the
+    middle of the town on the street you start in. The rotor's disc stays 6.6 m short of the stair
+    head's wall (3.0 m high, the only thing on the roof taller than the rotor) and 2.5 m inside the
+    parapet; the benches and the plant's box are off the pad;
+  - **the hospital's roof** (D-80), 9 m across, its middle at (23, 18), 10.1 m up, its heading
+    north: flat inside its parapet (0.6 m high), the disc 1.75 m inside the roof's sides and 5.45 m from
+    the red cross's board at the front (3.4 m over the roof), the tail 1.5 m from the cooling plant.
+  Each roof is solid under its pad and lower than the rotor everywhere it turns (the rotor's 2.6 m
+  up), so neither needs anything physical of its own: nothing is added that is a body. The
+  helicopter made on each stands on its skids 0.62 m over the pad's floor, upright to 1.0000, as on
+  level ground.
+- **Lit from the ground** (`helipads.rs`): at each corner of each pad a floodlight 0.45 m up and 0.5 m
+  out, aimed at the pad's middle (warm white, strength 1.6, range 17 m on the ground and 8.5 m on the
+  roofs), and green lamps round its edge every 3 m (24 round the ground pad, 12 round each roof's),
+  as a heliport's are. The floods are town lights, baked by the page as every lamp is (no light in
+  the page's frame) and in the town's light map (`dark.rs`), which the spiders read; a roof's floods
+  reach 9.8 m, less than their height over the street, so none lights the street under a roof. The
+  edge lamps are glowing boxes and halos only. All of it is made after everything else (after the
+  race track), on the ends of the lists, and draws no random numbers.
+- **The town's prints changed, on purpose**: the seven files were deleted and written again by one
+  run of `the_props_come_out_as_they_were`. In every seed the only differences are 12 lights more
+  (the floods: 4 a pad, steady), 60 halos more, 60 glowing boxes more (the floods' and the edge
+  lamps') and their emissive triangles: the parts, the bodies, the things, the cars and every other
+  line are as they were.
+- **Landing heals** (`heli::landed_on`, `Game::landed_aboard`, the heal in `wounds.rs`). Everyone
+  aboard a helicopter, its pilot and its passenger, is healed as at the hospital's lobby (D-84) once
+  it is down on a pad: its skids' clearance under 0.08 m (the assist's own "on the ground"), moving
+  under 0.3 m/s, its middle over the pad's square and on the pad's floor (within 0.5 m of its level,
+  so never in the street under a roof). **What "healed" restores**: the game has no health to fill
+  (D-84: a round or a blade to the head or the chest kills outright); an injury is a clock, 10 s to
+  death for a wound to a limb or a zap to the head and to turning for a bite. Healed, the clock is
+  gone (a bite's too: they will not turn), the red at the view's edges clears, their blood is washed
+  off (D-88), and the hospital's chime plays; the server's line says where ("healed on the
+  helicopter's pad", "on the hospital's roof", "on the corner building's roof"). Hovering over a pad
+  heals nobody: injured 3.2 m over its own pad, both still injured through 60 ticks of hovering;
+  landed on S, on its skids 2.43 s on and both healed 2.57 s on, alive.
+- **One passenger**: the helicopter's file has had a right seat and a right door since D-134
+  (`seat_r`, `door_r`), and D-82's passenger rule already took a player into it: E by its right door
+  while someone flies it seats you, and E looking right gets you out on your side. Measured: its rotor
+  up to speed 11.8 s after the pilot sat; the passenger's W alone moved it 0.00 m (only the pilot
+  flies it); the pilot's W 3 s climbed 8.87 m with the passenger's seat body 0.000 m from its place;
+  its own rotor never struck its passenger (the sweep leaves out who is aboard, D-134); down, out at
+  1.60 m to its right. Nothing was changed for it; it is tested now, and the help says it.
+- **Keys and help**: the page's help for the helicopter adds L (the searchlight), E by its right door
+  (in as the passenger) and the line that a landing on a pad heals; the L row under the vehicles
+  names the helicopter's searchlight.
+- **Tests** that assert (play's `tests/heli.rs`): `the_searchlight_turns_on_and_off_with_l` (as you
+  sit off, L on, L off, L on, out off), `a_passenger_flies_in_the_helicopter`,
+  `every_helipad_heals_its_pilot_and_passenger_and_nowhere_else` (each of the three pads: the pilot
+  shot and the passenger bitten, both healed the first tick; on open ground, still injured 60 ticks
+  on), `a_landing_on_its_pad_heals`, `the_helipads_are_lit_from_the_ground` (four floods a pad, each
+  aimed at its middle; a roof's reaching 9.8 m from 10.1 and 10.23 m up; 24, 12 and 12 edge lamps). The picture hooks:
+  `PLAY_HELI_SEARCH=1` (the demo's searchlight on at its start) and `PLAY_HELI_HURT=1` (everyone
+  aboard a helicopter whose skids are 2 m up injured once, for a landing that heals); the page's
+  `__play.searchView()` says where its spot is and where it aims.
+- **Pictures** (`train/runs/heli2/`, gitignored; headless Chromium on this machine's GPU against test
+  servers of this branch's build on ports 8240 to 8244, the moon pinned at 0.3 of the night; `shots.js`,
+  `film.js`, `mp4.sh`, `search.js`, `land.js`, `measure.js`): `pad-north-night.png`,
+  `pad-hospital-night.png`, `pad-corner-night.png` (each pad lit at night, from above);
+  `search-outside-night.png`, `search-outside-side-night.png` (the searchlight from outside,
+  hovering over its pad), `heli2-searchlight-chase.mp4` (from a chase view, up from its
+  pad and south over the town's east side with the light on) and `searchlight-chase-strip.png`;
+  `seat-chase-on.png`, `seat-chase-off.png`, `seat-cockpit-on.png`, `seat-cockpit-off.png` (a page
+  flying it, the light on and off, from the chase view and from the pilot's seat);
+  `heli2-landing-heals.mp4` and `landing-heals-strip.png` (from the pilot's own view: shot at 2 m up,
+  the view's edges red, landed back on its pad and the red gone; the server's lines "injured (gun)"
+  and "healed on the helicopter's pad"); `frame-cost.txt`, the frame measures. No page error in any.
+  The edge lamps in the pictures stand 3 cm lower than as committed: at 2 cm over the floor their
+  bottoms lay in the north band's drawn ground (the town's surfaces test, D-94, found it), and they
+  were lifted to 5 cm after.
+- **For the owner to judge**: the light's angle (25° down) and brightness, and whether it should stay
+  on when the pilot gets out; the floods' and the edge lamps' look and brightness; the two roof pads'
+  places; whether a pad should heal only a landing (as now) or anyone standing on it.
+  **Not yet**: the light swung by the mouse; the floods lighting the pads' paint as anything but one
+  light at the paint's middle (the page lights a drawn thing by what reaches its middle).
+  `PLAY_NO_HELI=1` leaves the pads' paint out but not their lights (the town's).

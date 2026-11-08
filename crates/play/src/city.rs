@@ -15,6 +15,7 @@ mod charger;
 mod corner;
 mod dealer;
 mod grow;
+mod helipads;
 mod homes;
 mod hospital;
 mod lot;
@@ -34,6 +35,7 @@ pub use corner::CORNER;
 pub use dealer::{DEALER, Dealer, SHOWROOM};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use grow::{DOCK, Loose, Outskirts, YARD, grip};
+pub use helipads::Helipad;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use homes::{Home, HomeKind};
 #[cfg_attr(not(test), allow(unused_imports))]
@@ -416,6 +418,9 @@ pub struct City {
     /// plow and the police round a building.
     #[serde(skip)]
     pub homes: Vec<Home>,
+    /// The helipads (D-138): the helicopter's, and the two roofs' (`helipads.rs`).
+    #[serde(skip)]
+    pub helipads: Vec<Helipad>,
     /// The charging posts for the cyber truck's battery (D-74).
     pub chargers: Vec<Charger>,
     /// The outskirts (D-54): the freight yard's warehouse and the off-road ground, for the
@@ -3982,6 +3987,10 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     let before = g.c.parts.len();
     g.track();
     g.c.track_parts = g.c.parts.len() - before;
+    // the helipads' lights (D-138), after everything: no bodies, on the ends of their lists
+    if places {
+        g.helipads();
+    }
     g.c.rng_end = g.r.0;
     // whatever stands on nothing gets its underside, for the page draws the town one-sided
     // (D-94)
