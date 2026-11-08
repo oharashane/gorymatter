@@ -12330,6 +12330,32 @@ slowly (like into the ground, and into translucency) so they arent jarring".
   the wiki's 7 passed and 0 problems over 212 pages; the page check against a server of it, 40
   snaps, no errors.
 
+**Addition, 2026-11-08: the blood lasts as the dead do, and fades with them.** The owner: "the
+bodies and blood should last a while, did you say 30min? and then fade together / the body fade
+looks great". The blood is the page's (D-97), and it dried long before its body went: a stain 75 s,
+900 kept; a pool under a body 100 s, 24 kept.
+
+- **A pool is its body's.** It lies as long as the body it spread under does and shrinks away with
+  it over the same 8 s, from when its body starts to fade; one whose body went another way (erased,
+  risen) fades then; one with no body lies the dead's time and fades. Up to 96 are kept.
+- **A stain lies the dead's time** (the world's `dead_clear`, 30 minutes, which the server now sends
+  every page with the sky) and fades over its last 8 s; and when a body fades, every stain within 3 m
+  of its pool's edge fades with it, over the same seconds (a headless body sprays about that far).
+  Up to 3,000 are kept; past that the oldest goes, as before. The tracks, prints and splatter are
+  stains, so they last the same. The blood on a car stays until the car is made fresh, as before.
+- **Seen** (`train/runs/tidy3/blood-fade.mp4` and its frames: twelve zombies with their heads cut off
+  by the fade demo, which now cuts them, and their blood): 2,127 stains and 12 pools under and round
+  the pile before the fade; from its start the pools shrink and the stains fade with the bodies;
+  after it, 24 stains left of the spray, farther out, which keep their own time. Pictures:
+  `blood-lying.png`, `much-blood.png`.
+- **Its cost on the pages.** The stains are one instanced draw and the pools another, however many,
+  so more of them cost little. Measured with the page's own timer over 4 s and `frameCost` over 40
+  frames, from 6.5 m over the place, with 24 stains left, then with 3,000 stains and 60 pools laid by
+  hand round it (`__play.bloodFill`): at 1280×720 9.12 then 7.22 ms a frame, the GPU 1.76 then 1.30
+  ms; at 2560×1440 7.40 then 7.40 ms, the GPU 1.55 then 1.53 ms; 175 draws each time, 60.0 to
+  60.1 frames a second. The difference is within the shared machine's spread; the iMacs were not
+  measured.
+
 ## D-131 — The dealership's lot keeps a dealer's cars; the bus waits at a bus stop, the plow in the freight yard, police cars round the tallest building; the saloon and the muscle car in the showroom behind clear glass; a corner building where the lot stood: a store and a restaurant, two floors of flats, a walk-out roof (2026-11-07)
 
 The owner, on D-128 played: "let's move the school bus and plow and police car out of the
@@ -13738,3 +13764,43 @@ land, and helicopter should allow one passenger". Built on dev (D-122).
   **Not yet**: the light swung by the mouse; the floods lighting the pads' paint as anything but one
   light at the paint's middle (the page lights a drawn thing by what reaches its middle).
   `PLAY_NO_HELI=1` leaves the pads' paint out but not their lights (the town's).
+
+## D-139 — Bitten, you turn in 20 s, the view reddening and warping more and more until you do; P takes a screenshot the browser saves (2026-11-08)
+
+The owner, after playing D-130's fade: "time to become a zombie should be extended to 20s with
+increasingly redeeming and distortion of the first pov" (reddening, read so), and "we needs a
+screenshot key that takes a snapshot and downloads the image to the browser".
+
+- **The turn takes 20 s.** A zombie's bite injures (D-84) and turned you at the end of the injury's
+  10 s (`wounds::INJURY_SECS`, which a round's or a blade's injury still takes); a bite now takes the
+  world's `turn_secs` (Horde; default 20 s, `wounds::TURN_SECS`, 3 to 120 s, for bites after a
+  change), and the hospital heals you within it as before. Measured (`a_bite_turns_a_player`, which
+  now asserts it): bitten 2.35 s in, dead 19.98 s later, the zombie they became up 1.2 s after that,
+  0.55 m from where they stood, and they back in the lobby.
+- **The view as the turn comes** (the page, `turnView`): the server's `hurt` message for a bite says
+  so and for how long, and from then to the turn the picture is tinted red all over (a red layer
+  multiplied over it, from 0.15 to 0.7 of the way), on top of the red at the edges every injury has,
+  which a bite takes to its fullest by the end; it rolls and sways, slowly at first and more and more
+  (the camera turned about its look by up to 0.13 rad and nodded by 0.035 at full, eased in as the
+  square of the way); and over the last half it blurs, to 2.5 px. No extra drawing pass: a layer the
+  browser blends, the canvas's CSS blur over the last ten seconds, and the camera's own turn. Dead,
+  healed or back, it clears. Seen from the page in a scene (`train/runs/tidy3/turn.js`: a zombie set
+  by the player at the start, `PLAY_ZOMBIE_AT`): bitten, then at 0.5, 5, 10, 15 and 19 s its share of
+  the way 0.026, 0.252, 0.503, 0.751 and 0.953, the tint 0.173, 0.294, 0.432, 0.569 and 0.679, the
+  blur none, none, 0.07, 1.31 and 2.31 px; turned, the view clear (no tint, no blur) and still clear
+  on coming back. Pictures: `turn-00.5s.png` to `turn-0019s.png`, `turned.png` (in that scene the page joined before the zombie was made, so the zombie is not drawn: D-130's finding).
+- **P takes a screenshot.** P was free (the page's keys and the help's list: WASD and the arrows,
+  Shift, Space, E, Q, R, C, G, H, I, L, M, N, Tab, Esc, the numbers and Shift with them). Pressed,
+  right after the next frame is drawn and before the browser shows it, the canvas is read as a PNG
+  and handed to the browser to save as `gorymatter-YYYY-MM-DD-HHMMSS.png`, the local time: `toBlob`
+  takes the drawing buffer at that moment, so the renderer keeps no copy of every frame
+  (`preserveDrawingBuffer` stays off). The game as drawn, without the page's overlays (the red, the
+  frame rate). The help lists it ("a screenshot, saved by the browser") and the wiki's controls page
+  says so. Pressed from a headless Chromium, the browser was handed
+  `gorymatter-2026-11-08-105557.png`, 422,879 bytes, a picture of the street the player stood in
+  (kept in `train/runs/tidy3/turn/`).
+- **Tests** (with D-130's second addition; on 8e9eeec, this work merged with master's 56eba72): play's
+  full suite 481 passed, 0 failed, 232 ignored (3,070 s on the shared machine); before the merge, on
+  195b753, 476 passed, 0 failed, 232 ignored, after the deaths test (`each_death_is_counted_under_its_cause`),
+  which waited 15 s for a bite to turn, was given 30 s; gmat 49 passed, 0 failed, 11 ignored; the wiki's
+  7 passed and 0 problems over 227 pages; the page check against a server of it, 40 snaps, no errors.
