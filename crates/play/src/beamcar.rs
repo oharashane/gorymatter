@@ -51,7 +51,15 @@ pub(crate) struct BeamCar {
     pub strain: f32,
     /// Its engine: off, running, stalled or on its starter (D-96).
     pub ign: crate::ignition::Ignition,
+    /// Cleared away as a wreck (D-130's addition): out of the world, parked at `PARKED`, not
+    /// stepped and not drawn, until the lot or the dealership makes it new (`reset_beam`); and
+    /// how many times it has been made new, which its wreck's clock goes by.
+    pub gone: bool,
+    pub life: u32,
 }
+
+/// Where a beam car cleared away is kept, out of everything's reach (m).
+const PARKED: Vec3 = Vec3::new(0.0, -2000.0, 0.0);
 
 /// The beam cars' models, by the name the lot, the shop and the page know them by.
 pub(crate) const BEAM_MODELS: [&str; 2] = ["jeep3", "jeep4"];
@@ -224,6 +232,8 @@ impl Game {
             strain: 0.0,
             // (parked in first with its engine off and its brakes on, D-96)
             ign: crate::ignition::Ignition::parked(),
+            gone: false,
+            life: 0,
         });
         self.beams[car].body.set_gear(1);
         self.pose_beam(car);
@@ -236,6 +246,17 @@ impl Game {
     pub(crate) fn reset_beam(&mut self, car: usize, at: Vec3, heading: f32) {
         // (its passengers out first, D-82)
         self.riders_out(crate::seats::Car::Beam(car));
+        // (one cleared away as a wreck comes back into the world and onto the pages, D-130's
+        // addition: its objects as they were made, its points sent whole)
+        if self.beams[car].gone {
+            self.beams[car].gone = false;
+            for o in self.beam_objs(car) {
+                self.objs[o].alive = true;
+                self.added.push(o);
+                self.sheets_sent.remove(&o);
+            }
+        }
+        self.beams[car].life += 1;
         let mut body = build_beam(self.beams[car].model, at, heading);
         self.beam_tyres(&mut body);
         self.beams[car].body = body;
@@ -252,6 +273,52 @@ impl Game {
         self.beams[car].bang_cool = BANG_COOL;
         self.pose_beam(car);
         // (a wand's hold on the old one goes with it, D-43)
+        for p in &mut self.players {
+            if p.grip.as_ref().is_some_and(|g| g.0 == car) {
+                p.grip = None;
+            }
+            if p.let_go.is_some_and(|g| g.0 == car) {
+                p.let_go = None;
+            }
+        }
+    }
+
+    /// Every object beam car `car` is drawn with: its mesh, its wheels, the seat's anchor, its
+    /// seats.
+    fn beam_objs(&self, car: usize) -> Vec<usize> {
+        let c = &self.beams[car];
+        std::iter::once(c.obj)
+            .chain(c.wheels.iter().copied())
+            .chain(std::iter::once(c.seat))
+            .chain(c.seats.iter().map(|s| s.0))
+            .collect()
+    }
+
+    /// Beam car `car` cleared away as a wreck (D-130's addition, the owner: "wrecked beam jeeps
+    /// should get cleaned up like the others"): nobody is in it or holds it (the tidying's look
+    /// saw to that); it leaves the world and the pages as a Jolt wreck does, its slot kept for
+    /// the lot's bay or the dealership to make it new.
+    pub(crate) fn clear_beam(&mut self, car: usize) {
+        self.riders_out(crate::seats::Car::Beam(car));
+        let mut body = build_beam(self.beams[car].model, PARKED, 0.0);
+        self.beam_tyres(&mut body);
+        let c = &mut self.beams[car];
+        c.body = body;
+        c.body.set_gear(1);
+        c.want = 1;
+        c.ign = crate::ignition::Ignition::parked();
+        c.missed = None;
+        c.strain = 0.0;
+        c.steer = 0.0;
+        c.last_vel = Vec3::ZERO;
+        c.gone = true;
+        for o in self.beam_objs(car) {
+            self.sheets_sent.remove(&o);
+            if self.objs[o].alive {
+                self.objs[o].alive = false;
+                self.removed.push(o);
+            }
+        }
         for p in &mut self.players {
             if p.grip.as_ref().is_some_and(|g| g.0 == car) {
                 p.grip = None;
@@ -331,11 +398,19 @@ impl Game {
             c.body.held = held.clone();
         }
         {
-            let mut bodies: Vec<&mut BeamBody> =
-                self.beams.iter_mut().map(|c| &mut c.body).collect();
+            // (one cleared away is not stepped, D-130's addition)
+            let mut bodies: Vec<&mut BeamBody> = self
+                .beams
+                .iter_mut()
+                .filter(|c| !c.gone)
+                .map(|c| &mut c.body)
+                .collect();
             beam::step_all(&mut bodies, &mut self.world, DT);
         }
         for car in 0..self.beams.len() {
+            if self.beams[car].gone {
+                continue;
+            }
             if self.beams[car].coast_until == self.tick {
                 let b = &self.beams[car].body;
                 println!(
@@ -381,7 +456,7 @@ impl Game {
             let mut vel = self.players[k].vel;
             let mut thrown = false;
             let mut closing = 0.0f32;
-            for car in &mut self.beams {
+            for car in self.beams.iter_mut().filter(|c| !c.gone) {
                 let (a, b) = (
                     feet + push + Vec3::Y * RADIUS,
                     feet + push + Vec3::Y * (HEIGHT - RADIUS),
@@ -650,7 +725,7 @@ impl Game {
     /// red line (D-47, D-49; the owner: "maybe if you red line for too long, it explodes"): as
     /// another car's blowing up does, it kills its driver and blows up where its engine is,
     /// and it runs no more.
-    fn blow_up_beam(&mut self, k: Option<usize>, car: usize) {
+    pub(crate) fn blow_up_beam(&mut self, k: Option<usize>, car: usize) {
         let id = k.map(|k| self.players[k].id);
         let b = &mut self.beams[car].body;
         b.blown = true;

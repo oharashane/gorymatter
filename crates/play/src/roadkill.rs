@@ -354,7 +354,23 @@ pub(crate) struct FleshContacts {
     /// what it stood in or against then (the wall it hangs on, the building corner a signal's
     /// pole stood in, the ground). The weld holds it; once it gives, the pair meets again.
     apart: std::sync::RwLock<HashSet<(BodyId, BodyId)>>,
+    /// The bodies fading out (D-130's addition) and what moves near them.
+    sinking: std::sync::RwLock<Sinking>,
 }
+
+/// A fading body's parts meet only the things that move near it (`near`, found by the game
+/// between steps), and of those not one under it: the ground, the town and whatever it lies on
+/// (a car's roof, another body) do not hold it up, so it sinks through them; what rests on it
+/// or comes at it from the side meets it as before.
+#[derive(Default)]
+struct Sinking {
+    parts: HashSet<BodyId>,
+    near: HashSet<BodyId>,
+}
+
+/// A contact's normal (body 2 out of body 1) this near straight up or down has the one body
+/// under the other (cos 60 degrees).
+const UNDER: f32 = 0.5;
 
 /// The scale is off with `ROADKILL_HULL=0` (a comparison).
 fn hull_off() -> bool {
@@ -362,7 +378,31 @@ fn hull_off() -> bool {
 }
 
 impl FleshContacts {
+    /// A sinking body's contact with anything but a thing that moves near it and is not under
+    /// it reports and does not push (`Sinking`).
+    fn sink_through(&self, m: &oxijolt::ContactManifold, s: &mut oxijolt::ContactSettings) {
+        let Ok(sinking) = self.sinking.read() else {
+            return;
+        };
+        if sinking.parts.is_empty() {
+            return;
+        }
+        let (a, b) = (m.pair.body1, m.pair.body2);
+        // (body 2 out of body 1 downward: body 2 is under body 1)
+        let through = if sinking.parts.contains(&a) {
+            !sinking.near.contains(&b) || m.normal.y < -UNDER
+        } else if sinking.parts.contains(&b) {
+            !sinking.near.contains(&a) || m.normal.y > UNDER
+        } else {
+            false
+        };
+        if through {
+            let _ = s.set_is_sensor(true);
+        }
+    }
+
     fn scale(&self, m: &oxijolt::ContactManifold, s: &mut oxijolt::ContactSettings) {
+        self.sink_through(m, s);
         let Ok(sides) = self.sides.read() else {
             return;
         };
@@ -382,6 +422,28 @@ impl FleshContacts {
     pub(crate) fn keep_apart(&self, a: BodyId, b: BodyId) {
         if let Ok(mut p) = self.apart.write() {
             p.insert((a, b));
+        }
+    }
+
+    /// `parts` sink through what is under them (D-130's addition), until `unsink`.
+    pub(crate) fn sink(&self, parts: &[BodyId]) {
+        if let Ok(mut s) = self.sinking.write() {
+            s.parts.extend(parts.iter().copied());
+        }
+    }
+
+    pub(crate) fn unsink(&self, parts: &[BodyId]) {
+        if let Ok(mut s) = self.sinking.write() {
+            for p in parts {
+                s.parts.remove(p);
+            }
+        }
+    }
+
+    /// The things that move near the sinking bodies now.
+    pub(crate) fn near_sinking(&self, near: HashSet<BodyId>) {
+        if let Ok(mut s) = self.sinking.write() {
+            s.near = near;
         }
     }
 
@@ -456,6 +518,7 @@ impl Game {
             .map(|z| &z.body)
             .chain(self.pieces.iter())
             .chain(self.corpses.iter())
+            .chain(self.tidy.fading.iter().map(|f| &f.body))
             .flat_map(|b| b.parts.iter().copied())
             .collect();
         // (and the beam cars' points meet it as theirs do, D-71, scaled the same way)

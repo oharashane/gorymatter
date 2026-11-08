@@ -1377,6 +1377,7 @@ function addObj(o) {
   objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rests, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
   eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
+  if (o.fade) fadeObj(o.id, o.fade[0], o.fade[1]); // (fading out as it came, D-130's addition)
   landedNew(o); // (a foot that can step in blood, D-97)
   // a car's window already cracked by a zombie's blows (D-101)
   const cracked = (o.parts || []).find((p) => p.c && p.c.glass && p.c.cracks);
@@ -3154,6 +3155,36 @@ function updateTurning() {
     if (k >= 1) turningParts.splice(i, 1);
   }
 }
+// Bodies going (D-130's addition, the owner: "bodies can disappear, but lets fade them out slowly
+// (like into the ground, and into translucency) so they arent jarring"): the server sinks the body
+// into the ground over `secs` and says so (`fade`, or on the object for a page that joins while it
+// fades); the page draws each of its parts fainter over the same seconds, to nothing at the end,
+// when the server takes it away. A part drawn see-through leaves its batch (D-67) and draws itself,
+// for those seconds only.
+const fadingObjs = new Map();
+function fadeObj(id, secs, left) {
+  if (!(secs > 0)) return;
+  fadingObjs.set(id, { t0: performance.now() - Math.max(0, secs - left) * 1000, dur: secs * 1000, set: false });
+}
+function updateFading() {
+  if (!fadingObjs.size) return;
+  const now = performance.now();
+  for (const [id, F] of fadingObjs) {
+    const o = objs.get(id);
+    if (!o) { fadingObjs.delete(id); continue; }
+    const a = Math.max(0, 1 - (now - F.t0) / F.dur);
+    o.group.traverse((m) => {
+      if (!m.isMesh || !m.material) return;
+      const mat = m.material;
+      if (!F.set) {
+        if (mat.userData.fadeFrom === undefined) mat.userData.fadeFrom = mat.transparent ? mat.opacity : 1;
+        mat.transparent = true; mat.depthWrite = false; mat.needsUpdate = true;
+      }
+      mat.opacity = mat.userData.fadeFrom * a;
+    });
+    F.set = true;
+  }
+}
 let puppetIndex = null;
 function puppetPart(who, name) {
   if (!puppetIndex) {
@@ -3216,7 +3247,7 @@ function updateSmears(dt) {
 }
 const TRUNK_PARTS = new Set(['pelvis', 'abdomen', 'chest']);
 function updateGore(dt) {
-  updateChunks(dt); updatePumps(dt); updateBleeders(dt); updateSmears(dt); ageStains(performance.now() / 1000); updateTurning();
+  updateChunks(dt); updatePumps(dt); updateBleeders(dt); updateSmears(dt); ageStains(performance.now() / 1000); updateTurning(); updateFading();
   updateLanded(dt); // (D-97)
 }
 // (the tests: what the gore has out now)
@@ -3880,6 +3911,7 @@ function onEvent(e) {
   if (e.k === 'hit') { const key = `hit:${e.m}:${e.p < 80 ? 'soft' : e.p < 200 ? 'mid' : 'hard'}`; evCount[key] = (evCount[key] || 0) + 1; }
   if (e.k === 'swish' && e.by === you) return; // yours was heard as you moved
   if (e.k === 'links') links = e.links;
+  if (e.k === 'fade') { for (const id of e.objs || []) fadeObj(id, e.secs, e.left); return; } // (D-130's addition)
   if (e.k === 'sun' && e.by === you) soundSwitch(); // (your hand on the sun switch, D-125)
   if (e.k === 'grapple') burst(sparks, e.at, 18, 2.5, null, 1, [0.55, 0.9, 1], 0.3, 4, { size: 0.03 });
   if (e.k === 'selection' && e.by === you) { carrying = e.carried; selected = new Set(e.ids); }

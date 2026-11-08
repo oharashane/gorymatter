@@ -2986,20 +2986,9 @@ impl Game {
                 .position(|b| free(b) && far(b, &self.world))
                 .or_else(|| self.pieces.iter().position(free));
             let Some(i) = pick else { break };
+            // (it sinks into the ground and fades rather than vanishing, D-130's addition)
             let body = self.pieces.remove(i);
-            for &part in &body.parts {
-                if let Some(o) = self
-                    .objs
-                    .iter()
-                    .position(|o| o.alive && o.body == Some(part))
-                {
-                    self.objs[o].alive = false;
-                    self.removed.push(o);
-                }
-            }
-            if let Err(e) = self.world.remove_ragdoll(body.id) {
-                eprintln!("play: clearing remains: {e}");
-            }
+            self.fade_body(body);
         }
     }
 
@@ -4973,7 +4962,11 @@ impl Game {
                        "q": [p.rot.x, p.rot.y, p.rot.z, p.rot.w], "c": p.colour})
             })
             .collect();
-        json!({"id": i, "parts": parts})
+        // (one fading out, D-130's addition: for a page that joins while it fades)
+        match self.fade_of(i) {
+            Some((secs, left)) => json!({"id": i, "parts": parts, "fade": [secs, left]}),
+            None => json!({"id": i, "parts": parts}),
+        }
     }
 
     /// Player `k`'s body's parts as objects (D-27): each part's mesh, in the model's own
@@ -5358,6 +5351,8 @@ impl Game {
         }
         // (for pictures, "respawn the lot" at a set second, D-41's addition)
         self.test_respawn_lot();
+        // (for pictures, a pile of the dead fading, D-130's addition)
+        self.fade_demo();
         self.tend_garage();
         // (the track car and the 18-wheeler home again a minute after they are taken, D-113)
         self.comebacks();
@@ -5458,6 +5453,8 @@ impl Game {
         }
         self.tyres_on_flesh();
         self.flesh_sides();
+        // (the bodies fading out sink, and go when their time is up, D-130's addition)
+        self.fades_tick();
         // the wand's currents, swords thrown, pulses and erasers in flight (D-95)
         self.shocks();
         self.swords_flying();

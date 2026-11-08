@@ -319,6 +319,8 @@ impl Game {
             .chain(self.thrown.iter().map(|t| t.body))
             .chain(self.pulses.iter().map(|p| p.body))
             .chain(self.balls.iter().map(|b| b.body))
+            // (a body fading out is already going, D-130's addition)
+            .chain(self.fading_parts())
             .collect()
     }
 
