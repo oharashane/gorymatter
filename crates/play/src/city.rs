@@ -33,7 +33,7 @@ pub use corner::CORNER;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use dealer::{DEALER, Dealer, SHOWROOM};
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use grow::{DOCK, Loose, Outskirts, grip};
+pub use grow::{DOCK, Loose, Outskirts, YARD, grip};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use homes::{Home, HomeKind};
 #[cfg_attr(not(test), allow(unused_imports))]

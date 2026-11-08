@@ -147,7 +147,8 @@ impl Game {
             return Ok(());
         }
         for i in 0..self.city.homes.len() {
-            if self.city.homes[i].late {
+            // (the dump truck later still, after the race track, D-133: `dump::make_dump`)
+            if self.city.homes[i].late && self.city.homes[i].kind != city::HomeKind::Dump {
                 self.make_home_car(i)?;
             }
         }

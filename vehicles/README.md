@@ -31,14 +31,19 @@ middle. The sedan's floor ends 1.65 m from its centre each way; its nose (bumper
 headlights, engine, front wings) and its tail (bumper, tail, rear quarters) stand beyond it on
 crush mounts (D-25).
 
-A panel can hang on a `hinge = { at, axis, limits, bends, latch, opens }` instead of a weld: a
+A panel can hang on a `hinge = { at, axis, limits, bends, latch, opens, motor }` instead of a weld: a
 line through `at` (against the chassis's centre) along `axis`, to the chassis or the panel it
 is `on`. It turns no further than `limits` (degrees either way from where it starts) and only
 under more than `bends` N·m, and stays where it was turned (Jolt's hinge friction: sheet metal
 that folds and stays folded). With a `latch` (newtons) it is welded shut until the weld
 carries that much, its torque counted as a force at the panel's far edge, where a latch sits;
 then the weld goes and the hinge takes it (a door that swings open). `opens` is a spring of so
-many N·m toward its far limit (a boot lid's struts). `pin = { to, at, breaks }` holds a point
+many N·m toward its far limit (a boot lid's struts). `motor = { torque, speed }` makes it a powered
+hinge (D-133, `crates/gmat/src/powered.rs`): its motor turns it to the angle the game asks for, no
+faster than `speed` degrees a second and with no more than `torque` N·m, eases onto it and holds it
+there, and past its torque it gives; it starts holding the angle it was built at. Not with a latch
+or `opens`. The dump truck's bed tips on one, and its tailgate's latch is another (play's
+`dump.rs`). `pin = { to, at, breaks }` holds a point
 of a panel to an earlier panel as well, closing a loop: the sedan's bonnet is two halves,
 crowned 4 cm at the fold (`tilt = [x, y, z]` turns a panel, degrees), hinged at the
 windscreen and in the middle, its front edge pinned to the grille, so the grille pushed back
@@ -341,3 +346,4 @@ the battery, and a rider who asks for no more lean than its bars can hold at its
 | `rally.toml` | a hatchback rally car (D-117): 1,276 kg, a turbo four of 290 N·m to all four wheels through open differentials, six short gears, long stiff springs on gravel tyres, a roll cage drawn inside, a pod of four lamps; in the game 0 to 100 km/h in 3.97 s (the track car 3.23); it waits at the first trailhead |
 | `pickup.toml` | a compact late-80s pickup (D-118): 1,539 kg on a ladder frame (1,881 until its addition), a 185 N·m turbo diesel red-lined at 4,400 rpm, five gears, 4WD, a bench for two and an open bed; heavy-gauge panels on strong welds, stiff crush mounts, frame ends bending only past 100 and 90 kN·m, a bull bar 0.55 m ahead of the engine, sills and blocks in its tyres under its sides; in the game 0 to 100 km/h in 19.98 s and 109.8 km/h at the top (lighter: 23.63 s and 108.7 before), and into a wall at 30, 50 and 80 km/h, square or half on, nothing came off and its engine kept all its power, lighter at 50 and 80 the same |
 | `van.toml` | a high-roofed windowless panel van (D-118): 2,100 kg, a 220 N·m petrol V6 to 4,800 rpm, five gears, rear drive; glass in its cab alone, a bulkhead, a cargo box a player stands in, twin back doors and a side door on hinges their motors swing (play's `van.rs`, E by look); in the game 0 to 100 km/h in 20.40 s and 113.9 km/h at the top |
+| `dump.toml` | a medium-duty dump truck (D-133): 6,112 kg, a 600 N·m straight-six diesel red-lined at 2,600 rpm and governed at 100 km/h, five gears, rear drive on six 22.5-inch tyres, duals behind; a steel bed on a powered hinge at its back edge (`motor`), tipped to 50° in 10.37 s with L at the wheel (play's `dump.rs`), a tailgate that drops as it rises; in the game 0 to 80 km/h in 28.38 s and 84.9 km/h at the top, and its hoist lifts 9,029 kg spread over its floor |

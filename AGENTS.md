@@ -372,4 +372,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `PLAY_NO_TRACK=1` leaves all of it out (master's world, physically) for a dice comparison. The
   world's edge is its closing wall (`city::EDGE_IN`), not the sound wall. Its static bodies are made a
   48 m square of ground at a time: compounds made in the list's order spanned a side and cost the step.
+- The dump truck (D-133, `vehicles/dump.toml`, `crates/play/src/dump.rs`) is the town's last vehicle:
+  made at the first step after the race track (`make_dump`; `PLAY_NO_DUMP=1` leaves it out, for a dice
+  comparison), at its home in the freight yard (`city::HomeKind::Dump`, after every other home so no
+  home's index moves). Its bed tips on a powered hinge (`crates/gmat/src/powered.rs`, a vehicle
+  file's `hinge.motor`, tended before each step by `Built::tend_motors`), the piece the contraption
+  kit's hinges are meant to reuse. Its bed's panels meet flesh as any body does (`dump::carries`), not
+  as D-93 has a vehicle meet it, or the dead in it weigh a fifth of themselves on it;
+  `DUMP_BED_SCALED=1` puts D-93's scale back for a comparison.
 - `cargo fmt` before committing.

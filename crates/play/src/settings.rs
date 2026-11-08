@@ -146,8 +146,11 @@ pub(crate) enum K {
     // (D-130: wrecks and the dead clear out)
     WrecksClear,
     DeadClear,
+    // (D-133: the dump truck's hoist)
+    DumpTip,
+    DumpHoist,
 }
-pub(crate) const COUNT: usize = 77;
+pub(crate) const COUNT: usize = 79;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -411,6 +414,13 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::DeadClear, "dead_clear", "World", "the dead left untouched clear after", "min", Num, (tidy::DEAD_MIN, 0.0, 480.0, 1.0),
         "A zombie's remains, a dead player's body and every severed part that nobody has moved, held or hit for this long go, once no player is near and none looks their way; they wait for that as long as it takes (0: never). A restart clears them all.",
         "D-130", Now),
+    // (D-133: the dump truck's hoist)
+    row(K::DumpTip, "dump_tip", "Vehicles", "the dump truck's bed tips at", "°/s", Num, (crate::dump::TIP_SPEED, 0.5, 45.0, 0.5),
+        "How fast its hoist raises the bed to its 50 degrees, and lowers it, after L in the driver's seat; it eases onto the angle at the end. Applies to every dump truck now.",
+        "D-133", Now),
+    row(K::DumpHoist, "dump_hoist", "Vehicles", "the dump truck's hoist turns the bed with at most", "kN·m", Num, (crate::dump::HOIST, 10.0, 1000.0, 5.0),
+        "The most its hoist turns the bed about its hinge with, and holds it with: a load heavier than this lifts is not lifted, and one dropped on a raised bed pushes it down. Applies to every dump truck now.",
+        "D-133", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
@@ -1470,6 +1480,17 @@ mod tests {
         assert_eq!(d.0[K::WrecksClear as usize], tidy::WRECKS_MIN);
         assert_eq!(d.0[K::DeadClear as usize], tidy::DEAD_MIN);
         assert_eq!((tidy::WRECKS_MIN, tidy::DEAD_MIN), (30.0, 30.0));
+        // (the dump truck's hoist as its file has it, D-133)
+        let bed = gmat::vehicle::load(&repo_root().join(gmat::vehicle::model_path("dump")))
+            .expect("the dump truck's file")
+            .panels
+            .into_iter()
+            .find(|p| p.id == crate::dump::BED)
+            .and_then(|p| p.hinge)
+            .and_then(|h| h.motor)
+            .expect("its bed's motor");
+        assert_eq!(d.0[K::DumpTip as usize], bed.speed);
+        assert_eq!(d.0[K::DumpHoist as usize] * 1000.0, bed.torque);
         // the wand's strength never down to what its lift holds up (`heft` divides by it)
         assert!(SPECS[K::BeamForce as usize].min * 1000.0 > BEAM_MOST * GRAVITY);
         assert_eq!(SPECS[K::Jump as usize].clamp(99.0), Some(12.0));

@@ -759,6 +759,8 @@ pub fn run(
         }
         for (_, v) in vehicles.iter_mut() {
             v.ride(&mut world);
+            // (a hinge with a motor turned toward its angle, D-133)
+            v.tend_motors(&mut world);
         }
         // Speeds before the step, for a crash's caption: after it the vehicle has stopped.
         let speeds: Vec<f32> = vehicles.iter().map(|(_, v)| v.get(&world, "kmh")).collect();

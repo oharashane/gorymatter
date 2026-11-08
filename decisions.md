@@ -12556,3 +12556,164 @@ beamer is the sports saloon (D-117), the challenger the muscle car (D-110), the 
   and the restaurant, the flats' plan, the roof; whether the police car and the dually should
   leave the dealership's terminal's list. **Not yet**: the building's windows breaking; doors
   that shut; anyone living in the flats.
+
+## D-133 — The dump truck: a medium-duty dump truck whose bed tips on a powered hinge, raised and lowered with L while you drive; what is in it rides on friction alone and slides out over a tailgate that drops; it waits in the freight yard between the sheds by the north gate (2026-11-08)
+
+The owner said "sure" to the dump truck among the sandbox plan's vehicles (D-124, item 7). The
+plan's words for it (the Claude Doc "Gory Matter Sandbox Plan", approved as revision two): "Dump
+truck: A tipping bed you raise with a key; loads rubble and bodies, dumps them. A hinge with a motor
+under the bed; the load rides on friction. Ties in with dawn cleanup and the contraption kit."
+
+- **The truck** (`vehicles/dump.toml`, `dump`, "dump truck"): a medium-duty dump truck in the style
+  of a late-80s one, with no badge and no maker's name (the owner's rule for new vehicles, D-117,
+  D-118), built as the work trucks were (D-118): a ladder frame for its chassis (3,380 kg with its
+  axles, its six wheels and its driveline), a conventional cab behind a long bonnet over a
+  straight-six turbo diesel of 600 N·m (1,080 as the game drives it) red-lined at 2,600 rpm,
+  governed at 100 km/h (D-112's governor), five gears by hand, rear drive on six 10R22.5 tyres,
+  duals behind; a bench for two (`seat_l`, `seat_r`); doors on latches, glass zombies beat on
+  (`windows::CLOSED`); a crumpling bumper, grille and engine on crush mounts; under its sides the
+  fuel tank, the hydraulic oil's tank and batteries, and a block in each tyre, as D-118's trucks
+  have them, so a car into its side meets them. Works orange (`dump::PAINT`). What every vehicle
+  has: the key (D-96), in by its driver's door, the shotgun seat (D-82), its own dash (a cell of its
+  own, its rev counter to 2,600, its speedometer to 80 mph), its own engine (a six at rpm/20 with
+  its injectors' clatter, as the bus's), its rumble, headlamps, tail lamps on its bumper, amber
+  marker lamps on its roof and a stack up behind its cab. At first it was 430 N·m on a final drive
+  of 4.7: Jolt's damping, which goes with the mass (D-111, D-112), held it to 65.5 km/h flat out in
+  fifth, its heavy wheels' own damping besides; at 520 N·m on 4.9, 76.5 km/h; at 600, 84.9 (the
+  table), as the bus is held to 74.6. Its damping is every car's 0.05 a second: by the bus's
+  reckoning (its air and its tyres' rolling at 90 km/h against its weight, each as so many sedans)
+  it comes to about that.
+- **The bed and its hoist.** The bed is a real body: its floor (560 kg) hangs on a hinge at the
+  frame's tail under its back edge, and its sills, its sides, its headboard and its tailgate are on
+  its floor and go with it (1,160 kg in all). The hinge has a motor: a hinge's `motor = { torque,
+  speed }` in a vehicle file (`vehicles/README.md`), here 150 kN·m and 5 degrees a second, its stops
+  0 and 50 degrees. **The powered hinge lives in `crates/gmat/src/powered.rs`** (`gmat::powered::
+  {Motor, PoweredHinge}`), apart from vehicles so the contraption kit's hinges, when things have
+  hinges (D-127's next families), can be driven by it: a Jolt hinge constraint and a motor; `aim`
+  asks for an angle, `free` lets it swing, `tend` before each step asks Jolt's motor in velocity
+  mode for the angle still to go times `GAIN` (4 a second), at most its speed either way, with its
+  torque at most; asked only when that changes, so a hinge standing still lets its bodies sleep.
+  Held, a push that moves it is pushed back, as a hydraulic ram holds what its valve shuts on; past
+  its torque it gives. A vehicle's are tended by `Built::tend_motors` (play before each step, gmat's
+  scenarios too). Its own test (`a_powered_hinge_turns_at_its_speed_holds_and_gives_past_its_torque`,
+  a plank of a tonne 1.5 m out on a hinge, a motor of 20 kN·m at 10 degrees a second): held level at
+  0.00°, asked 45°, at 19.59° 2 s on and 45.00° 6 s on, holding with 10.4 kN·m, back at 0.00°; with
+  a motor of 10 kN·m the plank sank to its stop at −17.19°.
+- **The tailgate drops.** It is hinged at the floor's back edge, its hinge's motor its latch
+  (20 kN·m): while the bed is down the latch holds it shut against its stop; once the bed has risen
+  past 2 degrees it lets it go and it falls open; with the bed asked down and under 1 degree it
+  swings it shut (`dump::dump_tick`). First it hung from its top edge, as many bodies have it: the
+  dead slid out under it, but a crate a metre high stayed in, at 30 kg and at a tonne, with the gate
+  free to its 110° stop and again lighter and free to 170°: the hinge's line across the opening
+  stands at the sides' height, 0.74 m over the floor, and nothing taller passes under it. Dropped,
+  nothing is over the opening.
+- **The key is L**, the key of the vehicle you drive: the police car's siren (D-29) is the one key
+  only a vehicle takes, and none else is free of a use in a car; E stays use (D-115), as the bus's
+  folding door and the van's doors are E by where you look (D-111, D-118), which does not suit a bed
+  raised while you drive (the mouse steers). L raises the bed to its far stop; L again, at any point
+  on the way, brings it down. It works with the engine on or off. The help says "siren (the police
+  car); the dump truck: its bed up, and L again down" (the controls page reads it). Two world
+  settings (D-75), live: `dump_tip`, the bed's speed (5 degrees a second), and `dump_hoist`, the most
+  its hoist turns it with (150 kN·m).
+- **On friction alone.** Nothing touches the load: it rides on the bed by its contacts and slides
+  when the bed tips far enough. But D-93 has every vehicle's chassis and panels meet flesh as if five
+  times heavier (`FLESH_SCALE`), so the dead lying in a bed pressed on it, its springs and its hoist
+  with a fifth of their weight: eight of the dead (698 kg) in the bed, the springs carried 62.1 kN of
+  the 66.8 kN it all weighed. The bed's panels now meet flesh as any body does (`dump::carries`, in
+  `Game::flesh_sides`): the same eight, 67.5 kN of 66.8. `DUMP_BED_SCALED=1` puts D-93's scale back,
+  for a comparison. Every other vehicle's panels are as D-93 has them (the pickup's bed and the bus's
+  floor among them).
+- **Its home** (`city/homes.rs`, `HomeKind::Dump`): in the freight yard between the two sheds east of
+  the north gate, at (−3, −180.5) facing south into the yard, its tailgate 6.6 m short of the fence:
+  where a yard keeps its works truck; the plow keeps its place inside the gate (D-131). Its home is
+  added after every other home, so none of theirs moves, and it adds no part and no thing. It is made
+  at the first step after the race track, last of all (`dump::make_dump`, after `make_track`), so
+  every body made before it is made as it was; `PLAY_NO_DUMP=1` leaves it out, for a scene whose dice
+  it turns. It comes home as the plow does (`comeback::Kind::Car`): driven or pushed more than 5 m
+  off, or wrecked, for 60 s, a fresh one at home, at most two. It is not on the dealership's
+  terminal's list: the owner has not said whether that list is a dealer's cars only.
+- **Measured** (play's `tests/dump.rs`; the truck as the game drives it on the 3 km floor; six
+  crates of a tonne are 1 m cubes two across and three along its floor; the dead are city zombies
+  stood in the bed, two across, and dropped there, their motors stopped):
+
+  | | |
+  |---|---|
+  | length, width, height | 7.62 m; 2.45 m over its body and its back tyres, 2.66 m over its mirrors; 2.73 m to its roof |
+  | wheelbase, tracks | 4.200 m; 2.000 m in front, 1.600 and 2.200 m behind (the inner and the outer tyres) |
+  | mass | 6,112 kg empty, its frame's middle 1.036 m up and its centre of mass 1.016 m up; 12,112 kg with six tonnes in its bed, its springs carrying 119.4 kN of it |
+  | springs, standing (of 0.10 to 0.40 m) | empty 0.294 in front, 0.356 behind; with six tonnes 0.295 and 0.278; with eight of the dead 0.295 and 0.346; none on its stop |
+  | the engine's most power along its curve | 139 kW at 2,600 rpm (its file's 600 N·m); 250 kW as the game drives it |
+  | 0 to 30, 60, 80 km/h, W held | empty 2.50, 9.02, 28.38 s; with six tonnes 4.13 s to 30; with eight of the dead 2.75 and 10.93 s to 30 and 60 |
+  | the most in 75 s | empty 84.9 km/h (100 not reached); with six tonnes 57.0; with eight of the dead 75.3 |
+  | stopped from about 45 km/h, S held | empty from 46.5 km/h in 10.16 m, 1.58 s; with six tonnes from 44.1 in 15.30 m, 2.53 s; with the dead from 45.9 in 10.29 m |
+  | turning circle, the wheel held over at 7.3 km/h | 17.16 m kerb to kerb (the outer front tyre's outer edge; its middle 16.94 m), 18.87 m wall to wall (the outer front corner); at 18.0 km/h 18.88 and 20.48 m |
+  | the bed inside | 3.54 m long, 2.30 m wide, its sides 0.74 m over its floor: 6.03 m³ level; its floor 1.42 m over the ground |
+  | the tip | 50° on its hinge, its floor 49.29° to the ground (−0.84° standing); up to 49° in 9.80 s and 50° in 10.37 s; down to 1° in 9.80 s and 0.1° in 10.33 s; the headboard's foot 3.88 m up at the top |
+  | the most it lifts | 9,029 kg spread over its floor (six crates) to the top, not 9,070 kg (halved in to 50 kg) |
+
+  Six tonnes stayed in through every stop measured and the gentler turn (below). In the halving,
+  3,000, 8,250, 8,906, 8,988 and 9,029 kg went to the top; 9,070, 9,234, 9,562 kg and more stayed on
+  the stop, the hoist at its 150 kN·m.
+- **Tipping it.** Eight of the dead, L: the first out at 6.57 s (32.9°), all out at 9.40 s, the
+  furthest 1.12 m behind the tailgate's line; lowered, none in it, the bed at 0.00° and the tailgate
+  shut (0.1°). A town crate (30 kg, its friction 0.8 on the bed's 0.5) began to slide at 36.4° and
+  went out over the back at 46.7°, 9.32 s after L, coming to rest 0.91 m behind; a crate of a tonne at
+  36.1° and 45.2°, 9.05 s, 6.01 m behind. The tailgate fell to 152.4° on its hinge and shut 12.92 s
+  after the second L. **A player** standing in the middle of the bed slid from 30.2° to its back end
+  and stopped there on their feet, 1.35 m up, 0.08 m inside the tailgate's line: a character's
+  capsule on the floor's back edge reads the edge as ground. They step off; they are not tipped out.
+- **Riding and turning loaded** (busroll's measures, D-111's addition). At 40 km/h the wheel at 0.3
+  of its lock, then at 0.6, then S held: eight of the dead stayed in through all of it (leaning 5.9°
+  at most); six tonnes of crates stayed in at 0.3 and rolled the truck at 0.6 (from 37.7 km/h). A
+  keyboard's D held 6 s: empty, at 20 km/h 0.43 g, upright; at 30 and 40 km/h 0.85 and 0.86 g, leaning
+  5.5°, an inside wheel off from 0.40 and 0.48 g, never rolling. With six tonnes: at 20 km/h 0.55 g,
+  all its inside wheels off 4.23 s, upright; at 30 and 40 it rolled at 0.82 and 0.92 g, its inside
+  wheels all off from 0.63 and 0.65 g. With eight of the dead: at 20 km/h upright; at 30 and 40 it
+  rolled at 1.02 and 1.08 g, the dead sliding to the outside. The wheel at 0.3, the speed rising: empty
+  0.73 g at most at 55.6 km/h, upright; with six tonnes it rolled at 0.67 g at 45.1 km/h; with the dead
+  0.72 g at 55.3 km/h, upright, two of the eight thrown out. Six tonnes a metre deep in its bed put
+  much of its weight high, and it tips as a loaded truck does: nothing here keeps it up.
+- **What it costs** (play's `step_time`, the town as the game runs it with one player standing, and
+  `dump_step_time`, the same with the player at the wheel of the dump truck at its home, eight of the
+  dead in its bed, driven 10 s at 25 km/h, stopped and tipping 9 s; 1,200 steps each, master's code
+  (de71a5e) and this branch's in turn, three rounds, the machine's load 6 to 7 on 12 cores):
+
+  | | master | this branch | this branch, the truck driven and tipping |
+  |---|---|---|---|
+  | a step, wall clock | 3.53, 3.53, 3.49 ms | 3.57, 3.54, 3.58 ms | 3.88, 3.88, 3.86 ms |
+  | the process's CPU (all threads) | 6.15, 6.19, 6.17 ms | 6.20, 6.24, 6.22 ms | 7.23, 7.25, 7.19 ms |
+  | bodies; objects | 6,471; 2,851 | 6,522; 2,908 | 6,635 |
+  | a full snapshot; then | 89.8 kB; 148.4 kB/s | 91.5 kB; 149.4 kB/s | |
+
+  51 more bodies (its chassis and 50 panels), asleep at home: the step within master's spread. Driving
+  it with eight ragdolls in its bed and tipping them out costs 0.3 ms of the step's wall clock.
+- **The town's prints** are as they were: `the_props_come_out_as_they_were` and the city's
+  `the_town_is_as_it_was` pass unchanged (a home is a place, not a part or a thing). No test's dice
+  turned.
+- **Tests** that assert (play's `tests/dump.rs`): `the_dump_bed_tips_on_l_and_comes_down` (L at the
+  wheel: the bed at 49.99° 12 s on, the tailgate free at 131.5°; L again: −0.01° 12 s on, the tailgate
+  latched at 0.12°); `the_dump_truck_tips_out_the_dead_and_a_crate` (six of the dead in the bed, none
+  after it tipped 16 s; a crate in, then out); `the_dump_truck_stands_on_its_springs` (empty and with
+  six tonnes); `the_dump_truck_waits_in_the_yard_and_comes_home` (at (−3.0, −180.5) 0.015 m and 0.00°
+  off its place, in the yard, parked, the bed down, made last of all; driven 24.7 m off, a fresh one at
+  home 51.48 s after, 0.000 m from its place). gmat's powered hinge's test (above). The settings' test
+  holds the two rows' defaults to the bed's motor in its file. The truck added to the lists of
+  `heads_sit_under_the_roofs` (its driver's head 0.144 m under its roof), `seated_hands_hold_the_wheel_
+  inside_the_car`, `the_eyes_on_the_seat_are_the_pages` and `the_wheels_are_the_pages`. The measures,
+  ignored: `dump_weight`, `dump_specs`, `dump_tip`, `dump_lifts`, `dump_dead`, `dump_crate`,
+  `dump_rider`, `dump_pace`, `dump_circle`, `dump_load_rides`, `dump_turns`, `dump_step_time`; the probe
+  `dump_probe` and the trace `dump_run_trace`.
+- **Pictures** (`train/runs/dump/`, gitignored): `home-*.png` (from the yard in front of it),
+  `homeabove-*.png` (from above, south-west) and `homeback-*.png` (from over the north fence behind
+  it), each at night and with the sun pinned up (`shots.js`); `dump-tip-sun.mp4` and
+  `dump-tip-night.mp4`, the truck set down along the warehouse's north wall, eight of the dead dropped
+  in its bed, tipped out and lowered, filmed from the side and above (`film.js`, the server's
+  `PLAY_DUMP_DEMO=x,z,heading,load,tip,lower[,again[,n]]`); `measures.txt`, the measures' lines.
+- **For the owner to judge**: how it drives (slow to 80, 84.9 km/h at most, a heavy truck's feel);
+  that loaded it rolls when the keys turn it hard at 30 km/h, as a loaded truck does (empty it does
+  not); whether L suits the bed, and whether the hoist should need the engine running, as a truck's
+  pump does (it works with the engine off now); the bed's speed (10 s up, a setting); its home between
+  the sheds; whether it should go on the dealership's list; whether D-93's flesh scale should leave the
+  pickup's bed and the bus's floor too, as it leaves this bed. **Not yet**: a player is not tipped out
+  (above); the hoist's ram is not drawn (the bed's gap shows as it rises); no sound for the hoist;
+  rubble from the town's fallen buildings (D-102's blocks) was neither loaded nor measured.

@@ -507,7 +507,9 @@ impl Game {
                     v.built
                         .panels
                         .iter()
-                        .filter(|p| p.weld.is_some())
+                        // (but a bed that carries what is put in it, D-133: the dead lying in the
+                        // dump truck's bed weigh on it what they weigh)
+                        .filter(|p| p.weld.is_some() && !crate::dump::carries(v.model, &p.id))
                         .map(|p| p.body),
                 )
             })

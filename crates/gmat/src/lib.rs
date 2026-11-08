@@ -5,6 +5,7 @@ pub mod beam;
 pub mod beamtools;
 pub mod brain;
 pub mod expr;
+pub mod powered;
 pub mod push;
 pub mod rope;
 pub mod run;
