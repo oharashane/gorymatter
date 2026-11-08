@@ -11773,27 +11773,30 @@ on demand though".
   and a 4.4 m box, 500 kg, welded at its foot at 60 kN or 80 kN·m, twice a lamp post's; a lamp, so
   its neon goes dark when it falls) and the flags (`things/flag-pole.toml`: a 6.5 m pole and its
   flag, 30 kg, 5 kN or 4 kN·m). The flags' colour is the placer's: a part's slot swapped for another
-  (`Gen::place_with`), so one file is every flag. Each passed `gmat check`: the flag, dropped free from 2 m, landed at 0.63 s and settled at 4.73 s
-  on its side, 0.31 m from where it fell; the pylon landed at 0.63 s and settled at 7.20 s upright,
-  0.00 m off. A sedan at 50 km/h into each from 6 m off along clear, level ground (play's
+  (`Gen::place_with`), so one file is every flag. Each passed `gmat check`: the flag, dropped free
+  from 2 m, landed at 0.63 s and settled at 4.73 s on its side, 0.31 m from where it fell; the
+  pylon landed at 0.63 s and settled at 7.20 s upright, 0.00 m off. A sedan at 50 km/h into each
+  from 6 m off along clear, level ground (play's
   `the_dealerships_pylon_and_flags_go_down_to_a_car`): all ten made at the first step and held
   until then, and all ten gave way.
 - **Made in the town's order, and last.** The lot's parts are made where they always were in the
   town's list, in the middle block's turn (`car_lot`), only placed at the dealership, so its solids
   (the wheel stops, the wall and its cap, the poles) are made as bodies in the order they were, and
   every body made after them is made as it was; its vehicles are made when they were (D-109's,
-  D-110's, D-111's, D-117's and D-118's at the first step). The showroom, the paving, the pylon and
-  the flags are the town's very last parts (`City::dealer_parts`, after the raised places; every
-  slice of the parts counted from the end subtracts them first) and things, made at the first step
-  after the sun switch's post (`Game::make_dealer`): 38 solid parts and 10 things.
+  D-110's, D-111's, D-117's and D-118's at the first step). The showroom and the paving are the
+  town's very last parts (`City::dealer_parts`, 50 of them, after the raised places; every slice of
+  the parts counted from the end subtracts them first); the pylon and the flags are things among
+  the town's before the places made last, as the billboard is (D-126), so a test that takes a
+  place's parts out leaves theirs where they are. The game makes them all at the first step after
+  the sun switch's post (`Game::make_dealer`): 38 solid parts and 10 things.
 - **Create on demand.** The terminal that builds a car is the dealership's now, in its showroom by
   the door, with its own pad facing out of the door onto the street you start in (`city::Dealer`):
   the same list (`SHOP_MODELS`), the same exclusions (D-113: not the track car, the 18-wheeler or
   its trailer, nor the bus), the same limits (six built kept, two of each beam car), in the paint
   you pick or its own. E looking at it opens its menu (`Use::Dealer`, the glow round its screen as
   the shop's): AUTO SALES, the models, the paints, "Build it".
-- **The auto shop fixes and paints.** Its repair bay is as it was (D-36, D-44). Its terminal no longer
-  builds; its menu is AUTO SHOP, the paints and "Paint the car in the paint bay" (or the repair bay),
+- **The auto shop fixes and paints.** Its repair bay is as it was (D-36, D-44). Its terminal no
+  longer builds; its menu is AUTO SHOP, the paints and "Paint the car in the paint bay" (or the repair bay),
   and what stands in its bays. The pad it built on is its paint bay (its lines as they were, PAINT
   over it where NEW CAR was): the car standing there is painted, else the one in the repair bay, and
   fixed as it is painted, as before. An order to build at the shop builds nothing (play's
@@ -11807,7 +11810,8 @@ on demand though".
   garage, the alleys, the raised places) and the spiders choose, so all of them stand where they
   did. What goes there is the owner's to say.
 - **Getting there.** From where you start (−39, −26): the dealership's nearest corner 160.5 m, the
-  showroom's door 179.0 m, the lot's middle 221.2 m (the city's test, every seed). Straight up the
+  showroom's door 179.0 m, the lot's middle 221.2 m (the city's test, the same in each town it
+  builds). Straight up the
   street you start in: the two jeeps and two motorbikes parked at its kerb beside you are the way
   there, and any of the town's abandoned cars; the e-bikes' racks are in the town (one across the
   cross street from where the lot's back was, one east of the middle block). The bus stands at the
@@ -11818,9 +11822,10 @@ on demand though".
   each, master's and this build's: on seed 1987, 177 lines gone and 291 new, every one gone on the
   middle block (the lot's 71 parts, 84 glowing triangles, 6 lights and halos, 6 lamp posts, the
   charging post's sign), every one new on the dealership's ground (141 parts: the lot's 71 and its
-  own 70; 94 glowing triangles, 16 lights and halos, 5 signs, the 6 lamp posts, the 10 things),
-  and the auto shop's NEW CAR sign become PAINT; nothing else differs, the town's random numbers
-  ending where they did. The other six towns the same, 174 to 177 gone (a town whose middle block
+  own 70, the pylon's and the flags' 20 among them; 94 glowing triangles, 16 lights and halos, 5
+  signs, the 6 lamp posts, the 10 things), and the auto shop's NEW CAR sign become PAINT; nothing
+  else differs, the town's random numbers ending where they did. The other six towns the same, 174
+  to 177 gone (a town whose middle block
   gave the lot no north half had no bus bay) and 291 new. The town's print
   (`the_props_come_out_as_they_were`, D-127) was made again from this code (the seven files
   deleted and the test run once, nothing edited by hand): against prints made the same way from
@@ -11893,7 +11898,8 @@ on demand though".
   carries the measure, so three rolls are not read as a loosening. Run again, those three passed on
   their second or third roll (bitten at 2.48 s; up 7.35 s after rising; 28 beams then 32). gmat:
   46 passed, 0 failed, 8 ignored. The wiki's check: 7 passed, and 0 problems over 211 pages (the two
-  new things each a page). FINALSUITE
+  new things each a page). Play's full suite on the committed code (ed90ff9, master's 3be89d1 with
+  the sun switch merged in): 436 passed, 0 failed, 200 ignored (1,153 s on the shared machine).
 - **Pictures** (`train/runs/dealer/`, gitignored, `shots.js`), each at night and with the sun
   pinned up: `street-*.png`, the showroom's front and the pylon from the corner of the two streets;
   `upstreet-*.png`, up the street you start in from the town, its neon at the end on the right;
