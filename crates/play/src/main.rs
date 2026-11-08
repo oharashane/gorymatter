@@ -60,6 +60,7 @@ mod stuck;
 mod sun;
 mod swing;
 mod throw;
+mod tidy;
 mod track;
 mod usable;
 mod van;
@@ -1233,6 +1234,8 @@ struct Game {
     comebacks: Vec<comeback::Comeback>,
     /// The e-bikes' racks (D-119), made at the first step after everything else.
     racks: Vec<ebike::Rack>,
+    /// The wrecks' and the dead's clocks: they clear out after a long time unseen (D-130).
+    tidy: tidy::Tidy,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1899,6 +1902,7 @@ impl Game {
             garage: None,
             comebacks: Vec::new(),
             racks: Vec::new(),
+            tidy: tidy::Tidy::default(),
             billboard: Vec::new(),
             dealer_things: Vec::new(),
             screens: Vec::new(),
@@ -3583,15 +3587,15 @@ impl Game {
         let lot = self.lot_slots();
         // (an erased one comes back where it stood, D-95)
         let gone: Vec<usize> = self.gone.iter().map(|g| g.slot).collect();
+        // (badly damaged: `wrecked`, the rule D-130's wrecks are too)
+        let bad: Vec<bool> = (0..self.vehs.len())
+            .map(|s| self.vehs[s].model == "police" && self.wrecked(s))
+            .collect();
         for (slot, v) in self.vehs.iter_mut().enumerate() {
             if v.model != "police" || v.replaced || lot.contains(&slot) || gone.contains(&slot) {
                 continue;
             }
-            let lost = v.built.panels.iter().filter(|p| p.weld.is_none()).count() as f32;
-            let bad = v.burning
-                || v.engine <= 0.0
-                || lost >= COP_LOST * v.built.panels.len().max(1) as f32;
-            if !bad {
+            if !bad[slot] {
                 continue;
             }
             let since = *v.wrecked.get_or_insert(tick);
@@ -5463,6 +5467,8 @@ impl Game {
             self.back_on_top();
         }
         self.clear_remains();
+        // (wrecks and the dead left long enough, unseen, clear out, D-130)
+        self.tidy_up();
         self.bites();
         self.spider_bites();
         self.tend_stats();
@@ -7371,6 +7377,8 @@ impl Game {
     /// The blade passes through `body`: a zombie loses the part, a vehicle the panel, and
     /// anything else loose is knocked along the swing.
     fn strike(&mut self, body: BodyId, along: Vec3, by: u32) {
+        // (a wreck's or one of the dead's clock starts again, D-130)
+        self.tidy.hit(body);
         if let Some((z, part)) = self.zombies.iter().enumerate().find_map(|(z, zb)| {
             zb.body
                 .parts

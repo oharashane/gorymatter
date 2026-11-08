@@ -84,6 +84,13 @@ pub(crate) struct Turning {
     feet: Vec3,
 }
 
+impl Turning {
+    /// The object its body's pelvis is drawn by (D-130 leaves a body that will rise alone).
+    pub(crate) fn pelvis(&self) -> usize {
+        self.pelvis
+    }
+}
+
 /// An injury: the tick it kills, what caused it, and whether it is a bite (it turns them).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Injury {

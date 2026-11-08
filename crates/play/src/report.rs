@@ -725,7 +725,7 @@ impl Game {
                 json!(self.spiders.iter().filter(|s| s.dead.is_none()).count()),
                 "",
             ),
-            tile("vehicles", json!(self.vehs.len() + self.beams.len()), ""),
+            tile("vehicles", json!(self.vehicles_standing()), ""),
             tile(
                 "things in the world",
                 json!(self.objs.iter().filter(|o| o.alive).count()),

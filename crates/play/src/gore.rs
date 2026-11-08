@@ -74,6 +74,14 @@ pub(crate) struct Gore {
 }
 
 impl Gore {
+    /// The parts of a body taken out of the world (D-130) forget what they had taken.
+    pub(crate) fn forget(&mut self, parts: &[BodyId]) {
+        for p in parts {
+            self.wear.remove(p);
+            self.leans.remove(p);
+        }
+    }
+
     /// The parts of a body rebuilt (a cut, `cut_body`) keep what they had taken.
     pub(crate) fn rebuilt(&mut self, old: &[BodyId], new: &[BodyId]) {
         for (o, n) in old.iter().zip(new) {

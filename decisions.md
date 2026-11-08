@@ -12114,3 +12114,125 @@ gates.
   it. **Not yet**: lap timing, records and a leader board (D-124, item 5; the line's `crossed` is
   ready); pit lane, signs at the gates; the run-off's gravel slows nothing but by its grip (Jolt's
   wheels have no drag in it).
+
+## D-130 — Wrecks and the dead clear out: a restart makes the town afresh, and in a running world a wreck or a body left untouched half an hour goes once nobody is near it or looking its way (2026-11-07)
+
+The owner, on the sandbox plan's ninth question (D-124): "wrecks and dead should eventually clear
+out, after a long time, and through restarts"; read back as keeping them across a restart, he
+corrected it: "wrecks should not outlast a restart". So a restart clears them, and while a world
+runs they age out after a long time. `crates/play/src/tidy.rs`.
+
+- **What lasted in a running world, before this.** A zombie dead lies `dead_lies` (10 s) as a
+  zombie, then is remains (`pieces`, `clear_remains` in `main.rs`); past `remains_most` (30) the
+  oldest nobody is within 25 m of goes, else the oldest (D-24). Every severed part is in `pieces`
+  too, under the same limit: a zombie's cut limbs and head (`cut_zombie`), the pieces of one come
+  apart (the gib), a dead player's cut limbs (`gore.rs`, `corpse_loses`). A dead player's body
+  (`corpses`, made in `kill_as`) stayed for good: no limit, gone only to the eraser (D-95) or, a
+  bitten one, by rising (D-84). A dead spider is replaced after `spider_again` (60 s): the same
+  bodies stood up whole far from everyone, its cut legs put back on it (`spider_again`, D-57); a
+  living spider's cut legs lie until it dies. A wrecked vehicle stayed for good, but for these:
+  the police car's wreck is replaced after `cop_again` and stays until the next police wreck takes
+  its slot, two at most (`police_again`, D-31); the track car's, the 18-wheeler's, the bus's and the
+  e-bikes' homes take a burning wreck of theirs away, with no player within 30 m, when a fresh one
+  is due (`comeback.rs`, D-113, D-119); E at a lot bay's spot takes the bay's own car away wherever
+  it is (`lot.rs`); the dealership reuses the oldest of the six it built nobody drives (`shop.rs`);
+  an erased vehicle comes back new in 30 s (`eraser.rs`). A vehicle's torn panels are its own
+  (`built.panels`, their welds gone) and lie wherever they fell until it goes. The beam jeeps are
+  never taken out of the world: the lot's E and the dealership's terminal make the same car new
+  (at most six). The blood is the page's alone: pools (24 at the most, dry at 100 s), stains,
+  splats, tracks, and the blood on a car, which stays until the car is made fresh (D-97); a gib's
+  chunks are particles. Broken props' pieces (D-102) and the town's own burnt-out set pieces
+  (`city.wrecks`, part of its static geometry) are not this.
+- **Across a restart nothing of the world was or is kept.** The state folder
+  (`GORYMATTER_STATE`; dev's holds `counts.json`, `current`, `previous`, `releases/` and the deaths'
+  lock; stable's also `stats.json`, `feedback.jsonl` and `weird/`; `settings.json` once a setting is
+  changed) keeps the settings, the deaths and the counters, the feedback and the reports. A server
+  starting (a deploy, the lab's restart, which ends the process for the service to start it again,
+  D-76, or the service bringing a dead one back) makes the town afresh from its seed in `Game::new`.
+  The page draws a new world only by loading again, which it does by itself at the lab's restart and
+  at a newer build (D-33), so its blood goes with it. Nothing needed changing for "wrecks should not
+  outlast a restart": a test holds it.
+- **Now, in a running world** (`tidy_up`, one look every 120 ticks, 2 s, after `clear_remains`):
+  each wreck and each of the dead has a clock. A wreck is a vehicle as D-31 has a police car badly
+  damaged, the game's own rule (now `Game::wrecked`, which `police_again` uses too): blown up, its
+  engine dead, or two in five of its panels off; a wreck made whole again by the repair bay has no
+  clock. The dead are `pieces` and `corpses`: a zombie's remains, every severed part, a dead
+  player's body. **Touched, its clock starts again**: hit by a round or a blade since the last look
+  (`round_hits` and `strike` tell it); in use (driven, ridden or stood on; held by the hands or by
+  the wand's grab or line; picked out or carried by the contraption wand; tied by the connector
+  wand; a player thrown with it); moved more than 0.25 m or turned more than 15 degrees since the
+  last look (a push, a shove by a car, a blast; a parked car's creep of millimetres a second, D-41,
+  is not); or a wreck that lost another panel. **Left long enough**, a wreck and each of the dead go
+  after half an hour untouched (the world's `wrecks_clear` and `dead_clear`, minutes, live; 0:
+  never), but only unseen: once no player is within 30 m of any of it and none looks toward it
+  nearer than the fog lets anything through. If that takes long, it waits. A wreck goes with the
+  panels it shed, wherever they lie, so each of them is looked for too (a sedan blown up in the
+  test had a panel 54.2 m from its middle three seconds on). Nothing is shown going: its objects leave the page's world in the next
+  message, as an erased thing's do but without the eraser's flash. The server's log says what went
+  and where.
+- **Unseen, measured from the page.** The page's fog is three.js's `FogExp2` at the world's `fog`
+  (0.0034 per m), which leaves exp(-(density × depth)²) of a thing's light, its depth along the
+  view; the camera's far plane is 1,400 m. So past `seen_depth` = √(ln 255) / density nothing is
+  left but a step of 255: at the world's fog, a thing 692 m deep in a view keeps 1.00 of 255 of its
+  light (the test). The town and its outskirts inside the ring road are 546 m across (D-54), so in
+  practice it is which way you look that counts. Looking toward it is the half of the world in
+  front of the view (a sphere about each part more than its radius behind the eye is not seen):
+  the page's view is 72 degrees high and as wide as the screen, 52 degrees either side on a 16:9
+  screen, and the rest is for a head that turns. Within 30 m of a player (the homes' rule for not
+  vanishing before anyone's eyes, `comeback::NEAR`) nothing goes whichever way they look. At the
+  wheel the view is the car's turned by where its driver looks in it, as the page has it; a dead
+  player's view circles their body, so it sees every way; a view the server cannot place (none
+  that a player has in play) lets nothing go that look. Walls are not counted: a thing behind a
+  building in front of you waits.
+- **Left alone**: the beam jeeps (no way to take one out of the world; at most six); a living
+  spider's severed legs (its own bodies, put back on it when it dies and is replaced, which
+  `spider_again` does after 60 s); a bitten body before it rises (D-84); broken props' pieces; the
+  page's blood. D-24's limit of 30 remains is as it was.
+- **What holds a slot or an index** (each checked, the ones that matter tested): a cleared wreck's
+  slot stays in `vehs` with its chassis gone, as an erased one's does, and whatever reuses slots
+  makes it again: the police car's replacement (tested: the next police wreck is replaced in the
+  cleared wreck's slot, one slot more in all, not two), the lot's E (its bay's own slot), the
+  dealership's oldest built, the homes (a home whose car is gone makes a fresh one when due). The
+  billboard's and the lab's count of vehicles now count those standing (`vehicles_standing`), not
+  the slots. The horde counts the zombies standing, never the remains (tested: unchanged). The
+  deaths board is the stats', not the bodies' (tested: as it was). A body goes as the eraser takes
+  one (`erase_body_quiet`): out of the hands, the selection, what it rounds took (`Gore::forget`),
+  its objects marked gone for the next message; a connection to a body gone goes at the next step
+  as before (a tied one never goes: tested); a player still watching a body that went looks from
+  where it was (`Mode::Dead`'s object none, the eraser's way). The snapshot and the welcome send
+  only the objects alive, and the vehicles' list keeps every slot (tested).
+- **Tests** (`tidy::tests`, on the far floor with the horde taken away, the times set to a few
+  seconds; every number here from their run): the fog's depth (a thing 692 m deep in a view keeps
+  1.00 of 255 of its light). A sedan blown up 120 m behind you (36 panels, the farthest 54.2 m
+  from its middle three seconds on), its time 3 s: cleared 5.33 s after the blast, every panel's
+  body and every object gone, the objects in the next message's removals, the vehicles standing one
+  fewer, the snapshot and the vehicles' list read. The same wreck with you 20 m off looking away,
+  then 120 m off looking at it, then 300 m off looking at it: there after 10, 10 and 6 s; turned
+  away, gone at the next look, 0.38 s. At its wheel looking back for 10 s: there, its clock 39
+  ticks old at the end; out and 120 m off looking away, gone 3.35 s later. Shot 4 s into a 6 s time:
+  gone 7.35 s after the shot; another sent sideways at 5 m/s 4 s into its time: gone 7.52 s after.
+  Welded to the ground by the connector wand: there after 8 s; the weld taken off, gone 3.35 s
+  later. A zombie with its arm and then its head cut off, three pieces in all: looked at, none gone
+  in 6 s; turned away with the arm shot, the head and the body gone at the next look (0.37 s), the
+  arm left, and gone 8.0 s later (it was still rolling); the horde's count as it was. A dead
+  player's body 45 m behind you: there while they watched it; they were back 4.03 s after dying
+  (`dead_for`, 4 s); its arm picked out by your contraption wand, there after 6 s; let go, gone 3.33 s later;
+  the deaths board as it was. The police car blown up: replaced 5.33 s on (`cop_again` set to
+  5 s), its wreck cleared; the new one blown up in the middle of town: one stands in the cleared
+  wreck's slot 5.48 s on, 49 slots against 48 before the first. A world with a wreck and three dead
+  bodies and pieces, and a new game: 0 wrecks, 0 pieces, 0 bodies. The settings' tests with the two
+  rows (their defaults 30): 6 passed. The full play suite on the committed code (0fed3d1): 446
+  passed, 0 failed, 201 ignored; gmat 46 passed; the wiki check 7 passed; the page check no errors.
+- **What it costs** (`tidy_cost`, seed 1987's town, eight players, the median and the most of 200
+  looks): a look with nothing to look at 4.9 µs (most 9.3); with 30 remains and pieces, the eight
+  players' bodies, 12 wrecks 81.3 µs (most 137.5); the one look that cleared 24 bodies 986 µs. A
+  look is every 120 steps. Play's `step_time` (one player, 1,200 steps), master's binary and this
+  one in turn on the shared machine, three rounds: master 3.29, 3.28, 3.30 ms a step (6.14, 6.12,
+  6.20 ms of the process's CPU), this build 3.29, 3.28, 3.39 ms (6.20, 6.09, 6.25): within each
+  other's spread.
+- **For the owner to judge**: whether half an hour is the right "long time" for each (both are
+  settings); whether a town car cleared as a wreck should come back new where it first stood, as an
+  erased one does (now the town's cars thin out over a long night, and the dealership builds on
+  demand); the beam jeeps' wrecks, left; a living spider's cut legs, left until it dies; D-24's
+  limit, which with all 30 remains near someone still clears the oldest in sight; walls not hiding
+  a thing (one behind a building you face waits).
