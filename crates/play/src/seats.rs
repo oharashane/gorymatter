@@ -64,6 +64,8 @@ pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
         "monster" => Vec3::new(0.0, 0.43, 0.06),
         // (D-133: the dump truck's driver upright on its bench, as the dually's)
         "dump" => Vec3::new(0.0, 0.522, 0.081),
+        // (D-134: the helicopter's pilot upright in a low seat under the bubble)
+        "heli" => Vec3::new(0.0, 0.43, 0.06),
         _ => Vec3::new(0.0, 0.38, 0.06),
     }
 }
@@ -143,8 +145,8 @@ pub(crate) fn sit(model: &str) -> Sit {
             ahead: 0.08,
             knee: -0.5,
         },
-        // (D-133: the dump truck's bench, as the dually's seat)
-        "dump" => Sit {
+        // (D-134: the helicopter's seats, as the dump truck's bench)
+        "dump" | "heli" => Sit {
             drop: 0.18,
             recline: 0.10,
             ahead: 0.08,

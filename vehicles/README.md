@@ -313,6 +313,39 @@ mini at 2.8 and 3.2, each standing in the middle of its travel, damped at 0.9; t
 anti-roll bar and the mini one of 300. Play's `sprung_numbers` prints a car's springs standing,
 straight and through a held turn, and `rides_on_its_springs` holds them. The sports saloon and the rally car (D-117) were built so: most of their weight in the chassis, springs stiff for it, bars of 150 (play's `sport_table` prints each wheel's spring standing, the most on their stops straight at 60 km/h and in a held turn, and the lean).
 
+## A helicopter
+
+`kind = "heli"` (D-134, `crates/gmat/src/heli.rs`) is a vehicle that flies: no `[wheels]`,
+`[engine]` or `[gearbox]` (Jolt's vehicle needs them, so `load` gives it four small wheels inside
+its skids that never reach the ground, and an engine never in gear), and four sections of its own:
+
+- `[skids]`: two tubes `track` m apart, `length` m long, their middles `ahead` m along, their
+  bottoms `bottom` m under the chassis's centre, `tube` m thick; boxes of the chassis's own body
+  (`load` adds them to `[chassis] parts`), and they stand on the ground. Its cross tubes and legs
+  are the file's own `[chassis] parts`.
+- `[rotor]`: the panel that is the rotor (`panel`, a box from tip to tip along its x, its length the
+  rotor's diameter, both blades and the hub in one body), hung on a hinge about the mast whose
+  limits are a whole turn and which has no motor of its own: its engine is the rotor's `power` (kW
+  at sea level, falling with the air's density) through a governor at `rpm`, `spin_up` N·m while it
+  spins up, its drag `friction`, its `brake`. The blades' `chord`, `lift_slope`, `drag`, `stall`,
+  the collective's `pitch` (degrees at three quarters of the radius), the cyclic's most `tilt`, the
+  `lock` number (how the disc lags the airframe's pitch and roll) and a hingeless `hub`'s moment are
+  its lift's, by blade element and momentum theory each tick. `blade_root` (N·m) is what a blade's
+  root holds in bending in the rotor's plane, from its section and its metal; a strike that needs
+  more snaps it. `mast` (m) is the mast's length, for a blade left alone flung round it: the mast
+  holds the rotor panel's `twist` in bending and `breaks` in shear. Jolt turns no body faster than
+  450 rpm: `gmat check` says if `rpm` is too near it.
+- `[tail_rotor]`: the panel it is (torn off, it pushes nothing), its hub `at`, the way it pushes the
+  tail at a pitch above 0 (`axis`), its radius, blades and chord, its `gear` over the main rotor's
+  speed, its `pitch` at the pedals' ends.
+- `[airframe]`: its drag as flat plates (m², drag coefficient times area) `front`, `side` and `top`,
+  of which the fin's and the stabiliser's are at the tail (`fin_at`, `stab_at`).
+
+The rotor's own layer (`vehicle::BLADE`) meets nothing in Jolt: what its blades meet, their sweep
+strikes (each blade's line every 0.05 radians of its turn through a tick), the impulse no more than
+its root carries. Off its mast it is made again on the panels' layer. The game flies it its own way
+(`crates/play/src/heli.rs`): the keys and the mouse through its assist, its rotor through flesh.
+
 ## Bikes
 
 `kind = "bike"` makes Jolt's motorcycle with everything that would hold it up switched off:
@@ -366,3 +399,4 @@ the battery, and a rider who asks for no more lean than its bars can hold at its
 | `van.toml` | a high-roofed windowless panel van (D-118): 2,100 kg, a 220 N·m petrol V6 to 4,800 rpm, five gears, rear drive; glass in its cab alone, a bulkhead, a cargo box a player stands in, twin back doors and a side door on hinges their motors swing (play's `van.rs`, E by look); in the game 0 to 100 km/h in 20.40 s and 113.9 km/h at the top |
 | `monster.toml` | a monster truck (D-132): 4,541 kg, tyres 1.68 m tall and 0.86 m wide on springs of 0.8 m travel in the game, 3.76 m across its tyres, a V8 of 620 N·m (1,116 in the game) to all four wheels through three gears, a light body high up on posts; its tyres stand on cars and a parked sedan's roof tears off under them; no turn tried rolled it; in the game 0 to 100 km/h in 6.67 s and 126.9 km/h at the top; it waits on the race track's grass inside the north gate |
 | `dump.toml` | a medium-duty dump truck (D-133): 6,112 kg, a 600 N·m straight-six diesel red-lined at 2,600 rpm and governed at 100 km/h, five gears, rear drive on six 22.5-inch tyres, duals behind; a steel bed on a powered hinge at its back edge (`motor`), tipped to 50° in 10.37 s with L at the wheel (play's `dump.rs`), a tailgate that drops as it rises; in the game 0 to 80 km/h in 28.38 s and 84.9 km/h at the top, and its hoist lifts 9,029 kg spread over its floor |
+| `heli.toml` | a two-seat helicopter (D-134, `kind = "heli"`): 464 kg on skids, a 90 kW piston engine spinning a two-bladed rotor 8.5 m across at 400 rpm on a hinge's motor, a tail rotor on a boom; flown by its rotor's lift, its tail rotor's push and its drag as forces each tick (`gmat::heli`, play's `heli.rs`); its blades cut zombies and snap on a wall; in the game it hovers on 55.0 kW, climbs 4.03 m/s as its assist asks and 7.16 at its best, and reaches 97.1 km/h with its assist's 15° of tilt; it waits on a pad north of the town |

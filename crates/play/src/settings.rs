@@ -149,8 +149,10 @@ pub(crate) enum K {
     // (D-133: the dump truck's hoist)
     DumpTip,
     DumpHoist,
+    // (D-134: the helicopter's assist)
+    HeliAssist,
 }
-pub(crate) const COUNT: usize = 79;
+pub(crate) const COUNT: usize = 80;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -421,6 +423,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::DumpHoist, "dump_hoist", "Vehicles", "the dump truck's hoist turns the bed with at most", "kN·m", Num, (crate::dump::HOIST, 10.0, 1000.0, 5.0),
         "The most its hoist turns the bed about its hinge with, and holds it with: a load heavier than this lifts is not lifted, and one dropped on a raised bed pushes it down. Applies to every dump truck now.",
         "D-133", Now),
+    // (D-134: the helicopter's assist)
+    row(K::HeliAssist, "heli_assist", "Vehicles", "the helicopter's assist flies it", "", Bool, (1.0, 0.0, 1.0, 1.0),
+        "On, W and S ask for a climb or a descent (nothing pressed holds its height), the mouse for a tilt (in the middle, level, leaning against its drift until it hovers), A and D for a turn, and the assist works the collective, the cyclic and the pedals to get them. Off, W and S move the collective lever, the mouse tilts the disc and A and D are the pedals, as a pilot's hands and feet. Applies at once.",
+        "D-134", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

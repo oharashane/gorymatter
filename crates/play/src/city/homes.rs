@@ -27,6 +27,9 @@
 //!   car: it is made at the first step after the race track and the monster truck, last of all
 //!   (`Home::late`, and `HomeKind::Dump` waits for `dump::make_dump`), so every body made before it
 //!   is made as it was.
+//! - **The helicopter** (D-134) on a helipad on the open ground north of the town, east of the
+//!   street you start in, its nose to the town: made at the first step after the dump truck, last
+//!   of all (`heli::make_heli`), its pad paint that is drawn and never a body.
 //!
 //! None of these draws from the town's random numbers or adds a part: a home is a place, and the
 //! game makes the vehicle there (`lot.rs`, `comeback.rs`).
@@ -44,6 +47,8 @@ pub enum HomeKind {
     Monster,
     /// The dump truck (D-133).
     Dump,
+    /// The helicopter (D-134).
+    Heli,
 }
 
 /// A vehicle's home outside the car lot: its model, where it stands (its frame's middle on the
@@ -272,6 +277,17 @@ impl Gen {
                 heading,
                 late: true,
             });
+            // the helicopter on its pad north of the town, after the dump truck's so no home's
+            // index moves (D-134)
+            let [x, z] = crate::heli::PAD;
+            self.c.homes.push(Home {
+                model: "heli",
+                name: "helicopter",
+                kind: HomeKind::Heli,
+                at: [x, 0.0, z],
+                heading: crate::heli::HEADING,
+                late: true,
+            });
         }
     }
 
@@ -459,6 +475,7 @@ fn footprint(h: &Home) -> ([f32; 2], Vec3) {
         HomeKind::Plow => ([4.6, 1.6], at),
         HomeKind::Monster => (MONSTER_HALF, at),
         HomeKind::Dump => (DUMP_HALF, at),
+        HomeKind::Heli => ([crate::heli::PAD_HALF, crate::heli::PAD_HALF], at),
         _ => (CAR_HALF, at),
     }
 }

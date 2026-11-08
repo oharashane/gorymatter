@@ -41,6 +41,13 @@ pub const FLESH: ObjectLayer = ObjectLayer::new(4);
 /// monster truck): they meet what every wheel's cast meets and the panels, never flesh. No body is
 /// on it.
 pub const OVER_CAST: ObjectLayer = ObjectLayer::new(5);
+/// A helicopter's rotor on its mast (D-134, `heli`): in Jolt it meets nothing. What its blades meet,
+/// their sweep strikes (`heli::Built::after_flight`, and play's sweep through flesh), the impulse no
+/// more than a blade's root carries: a blade turning 40 degrees a tick passes through a limb or a
+/// car's pillar between ticks, and Jolt's own contact took the rotor's whole spin in one tick, eight
+/// times what its blade could pass (a car's panel), or broke a blade with the spin it had already
+/// taken (a wall). Off its mast, it is made again on the panels' layer (`heli::Built::free_rotor`).
+pub const BLADE: ObjectLayer = ObjectLayer::new(6);
 
 /// A world for scenarios: `lab::world::new_world`'s settings with the vehicle layers.
 pub fn new_world(workers: u32) -> Result<PhysicsWorld, oxijolt::WorldError> {
@@ -51,9 +58,10 @@ pub fn new_world(workers: u32) -> Result<PhysicsWorld, oxijolt::WorldError> {
     let cast = layers.add_object_layer(BroadPhaseLayer::MOVING);
     let flesh = layers.add_object_layer(BroadPhaseLayer::MOVING);
     let over = layers.add_object_layer(BroadPhaseLayer::MOVING);
+    let blade = layers.add_object_layer(BroadPhaseLayer::MOVING);
     debug_assert_eq!(
-        (panel, cast, flesh, over),
-        (PANEL, WHEEL_CAST, FLESH, OVER_CAST)
+        (panel, cast, flesh, over, blade),
+        (PANEL, WHEEL_CAST, FLESH, OVER_CAST, BLADE)
     );
     layers
         .enable_collision(moving, non_moving)
@@ -70,6 +78,8 @@ pub fn new_world(workers: u32) -> Result<PhysicsWorld, oxijolt::WorldError> {
         .enable_collision(over, non_moving)
         .enable_collision(over, moving)
         .enable_collision(over, panel);
+    // (the rotor's layer meets nothing in Jolt, D-134: see `BLADE`)
+    let _ = blade;
     let (velocity_steps, position_steps) = solver_steps();
     PhysicsWorld::new(
         lab::world::with_workers(WorldSettings::default(), workers)
@@ -89,12 +99,19 @@ pub struct VehicleFile {
     pub name: String,
     #[serde(default)]
     pub about: String,
-    /// `car` (four wheels, the default) or `bike` (two, one behind the other).
+    /// `car` (four wheels, the default), `bike` (two, one behind the other) or `heli` (D-134: a
+    /// helicopter on skids, its rotor a panel spun by its engine, `crate::heli`).
     #[serde(default = "car")]
     pub kind: String,
     pub chassis: Chassis,
+    /// A helicopter's file has none of these three: Jolt's vehicle needs wheels, an engine and a
+    /// gearbox, so `load` gives it four wheels that never reach the ground (its skids stand on it)
+    /// and an engine never in gear (`heli::hidden_wheels`); its own engine is its rotor's.
+    #[serde(default)]
     pub wheels: Wheels,
+    #[serde(default)]
     pub engine: Engine,
+    #[serde(default)]
     pub gearbox: Gearbox,
     /// Seconds a weld's force is averaged over before it is judged against its rating. A
     /// rigid frame stops against a wall within one tick, a spike real metal, which bends
@@ -107,6 +124,15 @@ pub struct VehicleFile {
     pub rider: Option<RiderSpec>,
     #[serde(default, rename = "sheet")]
     pub sheets: Vec<SheetSpec>,
+    /// A helicopter's skids, rotor, tail rotor and airframe (D-134, `crate::heli`).
+    #[serde(default)]
+    pub skids: Option<crate::heli::Skids>,
+    #[serde(default)]
+    pub rotor: Option<crate::heli::RotorSpec>,
+    #[serde(default)]
+    pub tail_rotor: Option<crate::heli::TailSpec>,
+    #[serde(default)]
+    pub airframe: Option<crate::heli::Airframe>,
 }
 
 /// A panel of sheet metal (D-32, `sheet.rs`): a grid of `points` (across, along) over `x`
@@ -617,6 +643,76 @@ pub struct Gearbox {
     pub axle_torque: Option<f32>,
 }
 
+/// A section left out of a file (a helicopter's, D-134): every number 0, which `load` names for
+/// any vehicle but a helicopter, whose `load` puts its own in their place.
+impl Default for Wheels {
+    fn default() -> Self {
+        Wheels {
+            radius: 0.0,
+            width: 0.0,
+            track: 0.0,
+            rear_track: None,
+            dual: 0.0,
+            tandem: 0.0,
+            front_dual: false,
+            offset: 0.0,
+            front_wheels: two(),
+            wheelbase: 0.0,
+            rake: 0.0,
+            attach: 0.0,
+            suspension: [0.0, 0.0],
+            frequency: spring_hz(),
+            front_frequency: None,
+            damping: half(),
+            steer: 0.0,
+            drive: "none".into(),
+            brake: 0.0,
+            hand_brake: 0.0,
+            rear_brake: one(),
+            rear_grip: one(),
+            grip: one(),
+            sliding: false,
+            grip_along: one(),
+            anti_roll: 0.0,
+            inertia: wheel_inertia(),
+            shared_grip: false,
+            peak_along: None,
+            shared_tyre: None,
+            over_panels: false,
+        }
+    }
+}
+
+impl Default for Engine {
+    fn default() -> Self {
+        Engine {
+            torque: 0.0,
+            rpm: [0.0, 0.0],
+            inertia: engine_inertia(),
+            shift: shift_rpm(),
+            over_rev: one(),
+            electric: false,
+            power: 0.0,
+            curve: Vec::new(),
+            governor: None,
+        }
+    }
+}
+
+impl Default for Gearbox {
+    fn default() -> Self {
+        Gearbox {
+            ratios: Vec::new(),
+            reverse: Vec::new(),
+            final_ratio: 0.0,
+            clutch: clutch(),
+            pulls_away: two(),
+            limited_slip: None,
+            axle_torque: None,
+        }
+    }
+}
+
 /// A panel: a box at `at` (its centre against the chassis box's centre), welded to the
 /// chassis; the weld lets go above `breaks` N, or `twist` N·m (a third of `breaks` by
 /// default). A panel with `crush = [travel, force]` is mounted instead on a slider along the
@@ -987,9 +1083,13 @@ pub fn model_path(model: &str) -> String {
 pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| vec![format!("{}: cannot read: {e}", path.display())])?;
-    let v: VehicleFile =
+    let mut v: VehicleFile =
         toml::from_str(&text).map_err(|e| vec![format!("{}: {e}", path.display())])?;
     let mut errors = Vec::new();
+    // (a helicopter's hidden wheels, idle engine and gearbox, and its skids' tubes, D-134)
+    if v.kind == "heli" {
+        errors.extend(crate::heli::complete(&mut v));
+    }
     let positive = |name: &str, x: f32, errors: &mut Vec<String>| {
         if !(x > 0.0 && x.is_finite()) {
             errors.push(format!("{name} must be positive, not {x}"));
@@ -1062,7 +1162,9 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
                 errors.push("wheels.rake: degrees, 0 to 45".into());
             }
         }
-        k => errors.push(format!("kind {k:?}: car or bike")),
+        // (its wheels are `heli::complete`'s, never on the ground; its own checks are there)
+        "heli" => {}
+        k => errors.push(format!("kind {k:?}: car, bike or heli")),
     }
     if let Some(r) = &v.rider {
         if v.kind != "bike" {
@@ -1795,6 +1897,8 @@ pub struct Built {
     /// if it let go, worked out for the links its panels had then (D-45): again when they
     /// change.
     hanging: (Vec<(usize, bool)>, Vec<((usize, bool), Vec<usize>)>),
+    /// A helicopter's rotor and flight (D-134, `crate::heli`).
+    pub heli: Option<crate::heli::Heli>,
 }
 
 /// Puts the vehicle on the ground at `at` (the point under the chassis's centre), facing
@@ -1816,8 +1920,12 @@ pub fn spawn(
     let sleeps = file.chassis.sleeps;
     let rot = Quat::from_rotation_y(heading.to_radians());
     let w = &file.wheels;
-    // The chassis's centre over the ground, the suspension near its longest: it settles.
-    let rise = w.radius + w.suspension[1] - w.attach + 0.02;
+    // The chassis's centre over the ground, the suspension near its longest: it settles. (A
+    // helicopter's skids on the ground, its hidden wheels short of it, D-134.)
+    let rise = match &file.skids {
+        Some(sk) if file.kind == "heli" => -sk.bottom + 0.02,
+        _ => w.radius + w.suspension[1] - w.attach + 0.02,
+    };
     let centre = at + Vec3::Y * rise;
     let table = GroupFilterTableBuilder::new(1)?.build();
     let collision = CollisionGroup::new(&table, group, 0)?;
@@ -2161,6 +2269,9 @@ pub fn spawn(
         let pos = centre + rot * Vec3::from(p.at);
         let [tx, ty, tz] = p.tilt.map(f32::to_radians);
         let own = rot * Quat::from_euler(glam::EulerRot::XYZ, tx, ty, tz);
+        // (a helicopter's rotor, D-134: on a layer of its own, which never meets flesh, and with
+        // no damping of Jolt's, which at its 0.05 a second would take 2 rad/s² off its spin)
+        let rotor = file.rotor.as_ref().is_some_and(|r| r.panel == p.id);
         let body = world.create_body(
             &Shape::new_box(half.into())?,
             &BodySettings::new_dynamic()
@@ -2168,8 +2279,13 @@ pub fn spawn(
                 .rotation(own.into())
                 .mass(p.mass)
                 .friction(p.friction)
-                .linear_damping(file.chassis.drag.unwrap_or(0.05))
-                .object_layer(PANEL)
+                .linear_damping(if rotor {
+                    0.0
+                } else {
+                    file.chassis.drag.unwrap_or(0.05)
+                })
+                .angular_damping(if rotor { 0.0 } else { 0.05 })
+                .object_layer(if rotor { BLADE } else { PANEL })
                 .allow_sleeping(sleeps)
                 .collision_group(collision.clone()),
         )?;
@@ -2191,7 +2307,12 @@ pub fn spawn(
             (Some(h), _) => {
                 let at = centre + rot * Vec3::from(h.at);
                 let axis = rot * Vec3::from(h.axis).normalize();
-                let limits = [h.limits[0].to_radians(), h.limits[1].to_radians()];
+                // (a whole turn either way is no limit at all, Jolt's ±π exactly: a rotor, D-134)
+                let limits = if h.limits[1] - h.limits[0] >= 360.0 {
+                    [-std::f32::consts::PI, std::f32::consts::PI]
+                } else {
+                    [h.limits[0].to_radians(), h.limits[1].to_radians()]
+                };
                 let id = world.create_constraint(
                     base,
                     body,
@@ -2206,6 +2327,13 @@ pub fn spawn(
                 spring_open(world, id, limits, h.opens);
                 if let Some(m) = h.motor {
                     powered = Some(crate::powered::PoweredHinge::new(id, m));
+                }
+                // (a rotor's motor is its engine, made from its `[rotor]` and free until the
+                // engine turns it, D-134)
+                if let (true, Some(r)) = (rotor, file.rotor.as_ref()) {
+                    let mut m = crate::powered::PoweredHinge::new(id, r.motor());
+                    m.free();
+                    powered = Some(m);
                 }
                 Mount::Hinge(id)
             }
@@ -2381,6 +2509,14 @@ pub fn spawn(
         age: 0,
         still: 0,
         hanging: (Vec::new(), Vec::new()),
+        heli: None,
+    })
+    .map(|mut b| {
+        // (a helicopter's flight, D-134)
+        if file.kind == "heli" {
+            b.heli = crate::heli::Heli::new(file, &b);
+        }
+        b
     })
 }
 

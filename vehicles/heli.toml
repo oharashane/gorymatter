@@ -1,0 +1,309 @@
+# The helicopter (D-134; the owner said "sure" to it among the sandbox plan's vehicles, D-124; the
+# plan's words: "Climb and descend on W and S, tilt with the mouse, turn on A and D; the rotor is a
+# real spinning part that chops zombies and breaks on walls"). A small two-seat helicopter of no
+# make, no badge: a glass cab for two on skids, a piston engine behind it under the mast, a
+# two-bladed rotor, a tail boom with a fin, a stabiliser and a tail rotor. The game flies it by
+# forces (`crates/gmat/src/heli.rs`): the rotor's lift along its disc, the tail rotor's push, the
+# airframe's drag; the rotor is a body on a hinge, turned by its engine through the hinge's motor.
+#
+# ## Specifications
+#
+# As an enthusiast's magazine would print them (D-124's tenth answer): its rotors and its engine are
+# its file's, its size measured over its bodies standing, and the rest measured in the game as it
+# flies the helicopter (D-134; play's `tests/heli.rs`, its `heli_specs`, `heli_speed` and
+# `heli_strikes`, and gmat's `heli_ceiling`), with its pilot aboard unless it says otherwise:
+#
+# | | |
+# |---|---|
+# | Type | two-seat light helicopter: a glass cab on skids, a piston engine behind it under the mast, a two-bladed hingeless rotor, a tail rotor on a boom |
+# | Length | 9.80 m, its rotor's front to its tail's end; the fuselage 7.65 m |
+# | Width | 1.96 m over its skids; 8.50 m its rotor's disc |
+# | Height | 2.59 m to its rotor's top, standing |
+# | Main rotor | 8.50 m across, two blades of 0.2 m chord, 400 rpm (a tip speed of 178 m/s) |
+# | Tail rotor | 1.2 m across, two blades, 2,400 rpm |
+# | Mass | 464 kg empty as built; 540 kg with its pilot |
+# | Engine | a piston engine of 90 kW (120 hp) at the rotor at sea level, less as the air thins |
+# | Spin up | 12.90 s from the pilot sitting to 400 rpm |
+# | Hover | 55.0 kW of the engine's 89.9 with its skids 4.04 m up, its collective at 7.65°; 55.6 kW out of the ground's effect (40.6 m up) |
+# | Climb | 4.03 m/s as the assist asks (W held); 7.16 m/s at its best, its rotor at 379 rpm on 82.5 kW |
+# | Hover ceiling | 3,662 m, where its climb stopped: its collective at 13.8°, its engine down to 62.3 kW in air of 0.849 kg/m³ |
+# | Top speed | 97.1 km/h with the assist's 15° of tilt; 109.0 km/h asking 18° (a measure's), its height held within 3 m on 84.5 kW |
+# | Yaw rate | 45.1°/s as the assist asks (A held); 127.8°/s on full pedal with the assist off |
+# | Landing | S held from 32 m: down in 11.5 s, touching at 0.47 m/s |
+# | Run down | its engine off, half its speed in 14.2 s, its brake from 160 rpm at 20.3 s, still at 27.4 s |
+# | Blades | each holds 10.3 kN·m at its root; a zombie's head off at 119 m/s and its blades whole; a wall struck at the disc's edge snaps one, and the mast with it |
+name = "helicopter"
+about = "A small two-seat helicopter: a glass cab on skids, a 90 kW piston engine turning a two-bladed rotor 8.5 m across at 400 rpm, a tail rotor on a boom; flown by its rotor's lift and its tail rotor's push, its rotor a real spinning body that cuts and breaks."
+kind = "heli"
+
+[chassis]
+size = [1.1, 0.25, 2.6]          # the cab's floor and the engine deck behind it, full extents (its top at y = 0.125)
+# (the frame, the engine, the gearbox and the mast's shaft, the fuel, the controls, the skids and
+# their tubes; the cab, the boom and the rotor are panels)
+mass = 300
+centre_of_mass = [0, 0.3, -0.45]
+colour = "dark"
+# the skids' cross tubes and legs, boxes of the chassis's own body (the tubes themselves are
+# [skids]'s)
+parts = [
+  { at = [0, -0.17, 0.7], size = [1.96, 0.06, 0.06] },
+  { at = [0, -0.17, -0.6], size = [1.96, 0.06, 0.06] },
+  { at = [0.95, -0.38, 0.7], size = [0.05, 0.42, 0.05] },
+  { at = [-0.95, -0.38, 0.7], size = [0.05, 0.42, 0.05] },
+  { at = [0.95, -0.38, -0.6], size = [0.05, 0.42, 0.05] },
+  { at = [-0.95, -0.38, -0.6], size = [0.05, 0.42, 0.05] },
+]
+
+[skids]
+track = 1.9
+length = 2.5
+ahead = 0.0
+bottom = -0.62
+tube = 0.06
+
+[rotor]
+panel = "rotor"
+blades = 2
+chord = 0.2
+radius = 4.25
+rpm = 400                        # 41.9 rad/s, a tip speed of 178 m/s (Jolt turns no body past 450 rpm)
+pitch = [0, 14]                  # the collective at three quarters of the radius, lever down and up
+tilt = 8                         # the cyclic's most
+lock = 5
+hub = 150                        # a hingeless hub's moment, N·m for each degree the disc tilts
+power = 90                       # kW at the rotor, at sea level (a 120 hp piston engine's)
+spin_up = 600                    # N·m its clutch passes while the rotor spins up
+friction = 25                    # N·m, the gearbox and the hub
+brake = 300                      # N·m, the rotor brake
+# A blade's section: an aerofoil of 0.2 m chord, 12% thick, its skin and spar 2 mm of 2024-T3
+# aluminium (483 MPa at its strength): in the rotor's plane its section modulus is 2.14e-5 m³, so
+# it holds 10.3 kN·m in bending there. The mast: a steel tube (4340, 745 MPa), 70 mm across and
+# 6 mm thick, holds 13.3 kN·m in bending (the rotor panel's twist) and 541 kN in shear (its breaks).
+blade_root = 10300
+mast = 0.6
+
+[tail_rotor]
+panel = "tail_rotor"
+at = [0.17, 0.85, -5.45]
+axis = [-1, 0, 0]                # its push on the tail at a pitch above 0: to the right, the nose to the left
+radius = 0.6
+blades = 2
+chord = 0.1
+gear = 6.0                       # 2,400 rpm at the main rotor's 400
+pitch = [-8, 22]
+
+[airframe]
+front = 0.9                      # m², flat plate (drag coefficient times area)
+side = 4.0
+top = 5.0
+fin = 0.45
+fin_at = -5.25
+stab = 0.35
+stab_at = -4.7
+hook = [0, -0.16, -0.45]         # the cargo hook under its belly, over its centre of mass: where a sling's rope will tie (D-14, not yet)
+
+# Panels: centres against the chassis's centre, full extents; +X is its left, +Z its nose.
+# --- the cab ---
+[[panel]]
+id = "nose"
+at = [0, 0.22, 1.42]
+size = [1.0, 0.2, 0.36]
+mass = 6
+breaks = 30000
+colour = "olive"
+
+[[panel]]
+id = "dash"
+at = [0, 0.62, 1.12]
+size = [0.9, 0.12, 0.3]
+mass = 4
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "windscreen_low"
+at = [0, 0.44, 1.55]
+size = [1.0, 0.24, 0.03]
+tilt = [10, 0, 0]
+mass = 4
+breaks = 3500
+colour = "steel"
+
+[[panel]]
+id = "windscreen"
+at = [0, 0.92, 1.3]
+size = [1.1, 0.9, 0.03]
+tilt = [-35, 0, 0]
+mass = 9
+breaks = 6000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_top"
+at = [0, 1.36, 0.8]
+size = [1.1, 0.03, 0.55]
+tilt = [8, 0, 0]
+mass = 5
+breaks = 4000
+colour = "steel"
+
+[[panel]]
+id = "roof"
+at = [0, 1.42, 0.2]
+size = [1.2, 0.04, 0.7]
+mass = 8
+breaks = 40000
+colour = "olive"
+
+[[panel]]
+id = "firewall"
+at = [0, 0.77, -0.15]
+size = [1.2, 1.25, 0.04]
+mass = 8
+breaks = 60000
+colour = "dark"
+
+[[panel]]
+id = "door_l"
+at = [0.6, 0.38, 0.55]
+size = [0.04, 0.5, 1.0]
+mass = 7
+breaks = 40000
+hinge = { at = [0.6, 0.38, 1.05], axis = [0, 1, 0], limits = [-70, 0], bends = 10, latch = 15000 }
+colour = "olive"
+
+[[panel]]
+id = "door_r"
+at = [-0.6, 0.38, 0.55]
+size = [0.04, 0.5, 1.0]
+mass = 7
+breaks = 40000
+hinge = { at = [-0.6, 0.38, 1.05], axis = [0, 1, 0], limits = [0, 70], bends = 10, latch = 15000 }
+colour = "olive"
+
+[[panel]]
+id = "windscreen_l"
+on = "door_l"
+at = [0.6, 0.98, 0.5]
+size = [0.03, 0.7, 0.9]
+mass = 4
+breaks = 3500
+colour = "steel"
+
+[[panel]]
+id = "windscreen_r"
+on = "door_r"
+at = [-0.6, 0.98, 0.5]
+size = [0.03, 0.7, 0.9]
+mass = 4
+breaks = 3500
+colour = "steel"
+
+# (two seats side by side, the pilot's on the left, and their backs against the firewall)
+[[panel]]
+id = "seat_l"
+at = [0.28, 0.28, 0.3]
+size = [0.46, 0.3, 0.5]
+mass = 8
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "seat_r"
+at = [-0.28, 0.28, 0.3]
+size = [0.46, 0.3, 0.5]
+mass = 8
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "seat_back"
+at = [0, 0.62, -0.08]
+size = [1.0, 0.6, 0.1]
+mass = 5
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "headlight"
+at = [0, 0.1, 1.5]
+size = [0.14, 0.06, 0.04]
+mass = 1
+breaks = 5000
+colour = "steel"
+
+# --- the engine, the mast and the rotor ---
+[[panel]]
+id = "cowl"
+at = [0, 0.75, -0.65]
+size = [0.95, 1.0, 0.95]
+mass = 15
+breaks = 50000
+colour = "olive"
+
+[[panel]]
+id = "mast"
+at = [0, 1.575, -0.5]
+size = [0.22, 0.65, 0.3]
+mass = 6
+breaks = 40000
+colour = "dark"
+
+# (the rotor: both blades and the hub in one body from tip to tip, on a hinge about the mast with
+# no limits; its tearing off is the mast's, see [rotor])
+[[panel]]
+id = "rotor"
+at = [0, 1.95, -0.5]
+size = [8.5, 0.045, 0.2]
+mass = 24
+breaks = 541000
+twist = 13300
+hinge = { at = [0, 1.95, -0.5], axis = [0, 1, 0], limits = [-180, 180] }
+friction = 0.5
+colour = "black"
+
+# --- the tail ---
+[[panel]]
+id = "tail_boom"
+at = [0, 0.62, -3.3]
+size = [0.24, 0.24, 4.1]
+mass = 22
+breaks = 80000
+twist = 20000
+colour = "olive"
+
+[[panel]]
+id = "stab"
+on = "tail_boom"
+at = [0, 0.62, -4.7]
+size = [1.0, 0.03, 0.32]
+mass = 2
+breaks = 8000
+colour = "olive"
+
+[[panel]]
+id = "fin"
+on = "tail_boom"
+at = [-0.02, 1.05, -5.25]
+size = [0.03, 0.75, 0.45]
+mass = 2.5
+breaks = 8000
+colour = "olive"
+
+[[panel]]
+id = "ventral"
+on = "tail_boom"
+at = [0, 0.28, -5.3]
+size = [0.03, 0.45, 0.3]
+mass = 1
+breaks = 6000
+colour = "olive"
+
+[[panel]]
+id = "tail_rotor"
+on = "tail_boom"
+at = [0.17, 0.85, -5.45]
+size = [0.04, 1.2, 1.2]
+mass = 4
+breaks = 15000
+colour = "dark"

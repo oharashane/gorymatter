@@ -12947,3 +12947,219 @@ under the bed; the load rides on friction. Ties in with dawn cleanup and the con
   pickup's bed and the bus's floor too, as it leaves this bed. **Not yet**: a player is not tipped out
   (above); the hoist's ram is not drawn (the bed's gap shows as it rises); no sound for the hoist;
   rubble from the town's fallen buildings (D-102's blocks) was neither loaded nor measured.
+
+## D-134 — A helicopter: a two-seat machine on skids north of the town, flown by its rotor's lift and its tail rotor's push as forces each tick, its rotor a real body spun on a hinge by its engine; the blades cut zombies by the game's own rules and snap on a wall by their metal's strength; an assist flies it for children, and turns off (2026-11-08)
+
+The owner said "sure" to the helicopter among the sandbox plan's vehicles (D-124, item 7). The plan's
+words (the Claude Doc "Gory Matter Sandbox Plan", approved as revision two): "Helicopter: Climb and
+descend on W and S, tilt with the mouse, turn on A and D; the rotor is a real spinning part that
+chops zombies and breaks on walls. Lift and tail-rotor forces on a rigid body each tick; Jolt has no
+helicopter built in. Ties in with D-14's helicopter sling: lift a car on the existing rope." Built on
+dev (D-122). Generic, as every new vehicle is: no name, no badge.
+
+- **The machine** (`vehicles/heli.toml`, `heli`, "helicopter"): a small two-seat helicopter, a glass
+  cab (a bubble, a roof light, doors on latches with glass in them) on skids, a piston engine behind
+  the cab under the mast, a two-bladed rotor 8.5 m across, a tail boom with a fin, a stabiliser and a
+  tail rotor; off-white. 464 kg as built, 23 panels. The format takes `kind = "heli"` and four
+  sections of its own (`vehicles/README.md`, `crates/gmat/src/heli.rs`): `[skids]` (two tubes, boxes
+  of the chassis's own body that stand on the ground), `[rotor]`, `[tail_rotor]` and `[airframe]`.
+  Jolt's vehicle needs wheels, an engine and a gearbox, so a helicopter's file has none and `load`
+  gives it four small wheels inside its skids whose casts end 3 cm over the tubes' bottoms, so they
+  never reach the ground, and an engine nothing puts in gear; every other vehicle's file reads and
+  behaves as before (a car's file without `[wheels]` is still refused).
+- **Flight from forces** (`Built::fly`, each tick before the step). The main rotor's thrust by blade
+  element and momentum theory at the rotor's own speed, the collective's pitch, the air's density at
+  its height (the standard atmosphere's) and the hub's velocity through the air (its climb against
+  its thrust and its speed across the disc, Glauert's forward flight), along the disc's axis at the
+  hub, on the airframe. The disc is the mast's axis tilted by the cyclic (at most 8°), lagging the
+  airframe's pitch and roll by 16/(Lock × speed) and blown back by its speed across it; a hingeless
+  hub turns the airframe toward its tilt (150 N·m a degree, the file's). The power the rotor takes
+  (induced, climbing, the blades' drag) is a torque on the rotor's body, which its motor must give,
+  and what the motor gives the hinge gives back to the airframe, which the tail rotor holds: its
+  thrust by the same theory, its pitch from the pedals, its speed the main rotor's times 6, pushing
+  the tail sideways while its panel is on. Near the ground the thrust grows (Cheeseman and Bennett's
+  ground effect, at most 1.3). The airframe's drag (its front, side and top as flat plates, the fin
+  and the stabiliser at the tail) is a force at its middle and at the tail. Nothing is teleported or
+  scripted: every push is a force or a torque on a body, and Jolt moves them.
+- **The rotor is a body on a joint, driven by a motor.** It is one panel, a box from tip to tip
+  (both blades and the hub, 24 kg), on a hinge about the mast with no limits, and the hinge's motor
+  is the contraption kit's powered hinge (`crates/gmat/src/powered.rs`) with a mode of its own,
+  `spin`: a speed asked for outright with at most a torque, as an engine through a governor holds its
+  revs. The engine's torque is its power over the rotor's speed (90 kW at sea level, a piston engine's,
+  falling with the air's density); its clutch passes 600 N·m while the rotor is under nine tenths of
+  its speed. One body and not three: a blade welded to a hub turning 40 degrees a tick would leave its
+  weld every tick, its middle going on in a straight line while the hub turned. Jolt turns no body
+  faster than 450 rpm, so the rotor turns at 400 rpm (a tip speed of 178 m/s; a real two-seater's
+  turns faster) and its radius was made 4.25 m for the lift; the page draws it at the speed it turns,
+  no faster.
+- **The keys** (D-124's plan): W and S, the mouse, A and D, and E as on every vehicle (D-96, D-115).
+  E at its door gets you in, and **its engine starts as you sit** (the key turned for you; its
+  starter, then its clutch spinning the rotor up); E inside stops it, and with it stopped E gets you
+  out wherever you look: the mouse is its cyclic and never looks at a door. Out by E or by Q, its
+  engine stops and its rotor runs down on its own drag and its gearbox's (25 N·m), and under 160 rpm
+  its brake (300 N·m) stops it. No key is added: L stays the key of the vehicle you drive, free on
+  the helicopter for the sling. The wheel brings the view nearer or farther (below).
+- **The assist** (`gmat::heli::Pilot`; the world's setting `heli_assist`, on by default, live; a
+  server's `HELI_ASSIST=0`): what the keys and the mouse ask for, met through the same collective,
+  cyclic and pedals a pilot's hands and feet work. W asks for a climb of 4 m/s and S a descent of 3,
+  nothing pressed holds its height: the collective is the lever that would hold its weight at the
+  rotor's speed and the air's density (blade element theory turned round) and as much again for the
+  climb it lacks and has lacked; within 4 m of the ground the descent asked eases to 0.5 m/s; on its
+  skids with nothing or S pressed the lever goes down; it raises no lever before the rotor is at 0.95
+  of its speed, and with the rotor under 0.97 of it the lever comes down, never further up. The mouse
+  asks for a tilt forward and to the right, up to 15° each, and the cyclic brings the airframe there
+  (a gain on the tilt still to go, a damping on its pitch and roll rates); at the middle it asks for
+  level, leaning against its drift (1.5° for each m/s, and 0.6° for each m/s·s drifted, at most 6° in
+  all), so it slows to a hover and stays there, the tail rotor's push sideways held by a lean. A and D
+  ask for a turn of 45° a second; let go, the heading it had then. The mouse stays where it is left,
+  as a car's mouse steering does (D-22). Off, W and S move the collective lever and leave it, the
+  mouse tilts the disc and A and D are the pedals. Nobody aboard, nothing flies it: the lever stays
+  where the hands left it, the stick and the pedals in the middle.
+- **Its rotor through flesh** (play's `heli::rotor_flesh`). The blades' sweep each tick, as the
+  sword's is swept (D-78): each blade's line from the hub to its tip at every 0.05 radians of its turn
+  through the tick (a head 0.24 m across 3 m out is 0.08 radians of it), against the zombies, their
+  pieces, the dead and the spiders (flesh's layer) and each player's body as drawn. What a blade's
+  point does is decided by its speed and its mass there (the rotor's inertia over the radius squared),
+  by the game's own rules: under a thrown thing's speed (12 m/s, D-29) it knocks; faster, a head comes
+  off as the sword or any round takes it (D-88), a limb once the momentum it is given (the part's mass
+  brought to the blade's speed against the blade's mass there) has added up to what a limb takes (85
+  N·s, a forearm, a shin or a foot half that, D-88), and a trunk is taken apart when the blade's point
+  brings a thrown thing's momentum or more (15 kg at 12 m/s, D-29); a player is struck where it meets
+  them (D-84), counted as a car's. The blade passes through what it cuts, giving it only what cutting
+  it takes (no flesh is a rock to it), and the rotor takes that back: its spin, its push on the
+  airframe, the moment at the blade's root. What one stroke cut off or took apart it does not strike
+  again for 15 ticks (one pass, one stroke, as the sword's, D-83).
+- **Its blades break by their metal** (`Built::after_flight`). A blade's section, 0.2 m of chord, 12%
+  thick, skin and spar 2 mm of 2024-T3 aluminium (483 MPa), has a section modulus of 2.14e-5 m³ in the
+  rotor's plane, so its root holds 10.3 kN·m in bending there (`blade_root`, averaged over the panel's
+  weld window, 0.1 s, as every weld is judged). What its blades' sweep meets that is solid (the world,
+  a car, a crate) and its point and that exchange the impulse that stops their coming together there,
+  with friction, but no more than the blade's root has left to carry in the window: a strike that
+  needs more is given that and the blade snaps. A blade off, the one left flings round its mast; past
+  the mast's strength at its base (a steel tube 70 mm across, 6 mm thick, 4340 at 745 MPa: 13.3 kN·m)
+  the mast goes too and the rotor comes away. The mast also tears as any hinge does (541 kN in shear).
+  A blade off, half the lift; the rotor off, none.
+- **Why the rotor meets nothing in Jolt.** Its layer (`vehicle::BLADE`) meets nothing; the sweep
+  does the meeting. Measured: with its blades meeting cars in Jolt, its own contact with a sedan's
+  panels took 5,174 N·m·s of the rotor's 6,056 in one tick, five times what a blade's root carries in
+  the window (1,030), and the blade broke after the spin was gone; with them meeting the world's
+  solids, a wall slid into broke a blade through Jolt's contact (40.4 kN·m at its root) once the rotor
+  had already lost its spin, and the mast held, leaving a blade turning on its stub. Off its mast the
+  rotor is made again as a loose body on the panels' layer, so it lands. A rotor at rest passes
+  through what it stands in: nothing stands in a parked one's disc.
+- **What a blade strike does** (play's `heli_strikes`: its rotor at 400 rpm on the ground, a zombie
+  stood on a block beside it with its head, its chest or its belly at the disc's height; a sedan
+  dropped on a block 1.2 m high beside it, its roof in the disc; the machine hovering 3.27 m up, slid
+  sideways into a wall 12 m high):
+
+  | struck | what came of it |
+  |---|---|
+  | a zombie's head, 3.0 m out (the blade's 126 m/s, its mass there 16.1 kg) | its head off at 119 m/s; dead; the blades whole, the rotor at 400 rpm |
+  | a zombie's chest, 3.0 m out | its right forearm and upper arm off (hanging at the chest); alive; the blades whole |
+  | a zombie's belly, 3.0 m out | taken apart at 119 m/s; the blades whole |
+  | a zombie's head, 4.0 m out (168 m/s, 9.0 kg) | its head off at 161 m/s; the blades whole |
+  | a zombie's chest, 4.0 m out | its right forearm, then its head; dead; the blades whole |
+  | a zombie's chest, 2.4 m out (101 m/s, 25.1 kg) | its right forearm and upper arm off; alive; the blades whole |
+  | a sedan's roof (its middle 2.64 m up, the disc 2.57) | a blade snapped at its root's 10.3 kN·m and the mast with it; nothing torn off the sedan |
+  | a wall, slid into at 2.50 m/s | its rotor off its mast 4.23 m from the wall's face (the disc's 4.25), a blade snapped and the mast with it; it fell 4 m, down 0.97 s after, lying tipped 105°, its pilot thrown out |
+
+- **Where it lives**: a helipad on the open ground north of the town (D-54's north band), its middle
+  at (0, 180), 18 m square, its nose to the town (`heli::PAD`; `city::HomeKind::Heli`, the last home,
+  added after every other so none of theirs moves). Chosen over a roof (a rotor 8.5 m across over a
+  roof's edge and its parapets, its owner climbing stairs to it) and the race track's infield (its
+  grass is the strip between the sound wall and the track, where the monster truck waits): the north
+  band is the open ground the dealership left, 26 m east of the street you start in (its east edge at
+  x −26) and clear of the dealership (x −112 to −52, z 134 to 210); from where you start, straight up
+  your street and across. The pad is paint (a dark square, a yellow ring, a white H), drawn and never
+  a body. The helicopter is made at the first step after the dump truck, last of all
+  (`heli::make_heli`), so every body made before it is made as it was; parked, off, its hand brake
+  on, asleep. It comes home as the monster truck does (`comeback::Kind::Car`): flown 52.8 m off,
+  landed and left, a fresh one at home 45.08 s after it was left, 0.000 m from the pad's middle
+  (`the_helicopter_waits_on_its_pad_and_comes_home`). `PLAY_NO_HELI=1` leaves it and its pad out. The
+  dealership's terminal does not build it.
+- **The page.** Its rotor drawn as it turns in the world (its poses, eased between snapshots) with a
+  dark disc under it as it spins up; its tail rotor drawn turning at its gearing, 2,400 rpm at the
+  main rotor's 400, faster than any body in Jolt may turn: the tail rotor is a panel, and its turning
+  is the page's, from the main rotor's speed as the page sees its rotor turn against its airframe.
+  Its sound by the same speed: the blades' slap twice a turn, the air through the disc, the tail
+  rotor's whine; its engine a piston four at rpm/30, its dash's revs the engine's (the rotor's speed
+  times 6.75; the cluster the sedan's, its airspeed in mph to 140). The view: behind and above it,
+  eased round after its heading, the wheel bringing it nearer or farther, nearest the pilot's seat
+  (first person, as every vehicle's view is, D-15): the first view in the game from outside your own
+  eyes, asked by the plan's brief as "a sensible chase camera". The help has a part of its own ("The
+  helicopter") and the wiki's controls and vehicles pages say so.
+- **Specifications**, as an enthusiast magazine prints them (on its wiki page too; play's
+  `heli_specs`, `heli_speed`, `heli_strikes`, gmat's `heli_ceiling`; its pilot aboard):
+
+  | | |
+  |---|---|
+  | length, width, height | 9.80 m (its rotor's front to its tail's end; the fuselage 7.65 m); 1.96 m over its skids, its disc 8.50 m; 2.59 m to its rotor's top, standing |
+  | mass | 464 kg as built; 540 kg flying, with its pilot |
+  | rotors | 8.50 m across, two blades, 400 rpm; its tail rotor 1.2 m across at 2,400 rpm |
+  | engine | 90 kW at sea level (its file's), less as the air thins |
+  | spin up | 12.90 s from the pilot sitting to 400 rpm |
+  | hover | 55.0 kW of its engine's 89.9 with its skids 4.04 m up, its collective 7.65°, its thrust 5,285 N, the ground's effect 1.027; 55.6 kW out of it (40.6 m up), 7.83° |
+  | climb | 4.03 m/s as the assist asks (W held), on 69.3 kW; 7.16 m/s at its best (W asking 12 m/s, a measure's), its rotor at 379 rpm on 82.5 kW; the lever all the way up by hand, its rotor down to 318 rpm and it sank at 7.63 m/s |
+  | hover ceiling | its climb stopped at 3,662 m, 1,911 s after W: its collective 13.8°, its rotor at 384 rpm, the air 0.849 kg/m³, its engine's most 62.3 kW |
+  | top speed | 97.1 km/h with the assist's 15°, nose down 14.0°, on 69.3 kW; 109.0 km/h asking 18° (a measure's), nose down 15.8°, its height held within 3.0 m, on 84.5 kW; asking 21° or more it sank to the floor |
+  | yaw rate | 45.1°/s as the assist asks (A held); 127.8°/s on full pedal with the assist off |
+  | landing, run down | S held from 32.6 m: down in 11.5 s, touching at 0.47 m/s; out, its engine off, half its speed in 14.2 s, its brake from 160 rpm at 20.3 s, still at 27.4 s |
+
+  The hover ceiling was measured in gmat's bare world, its pilot's 75 kg welded at its seat as the
+  game's driver's body is: a climb of half an hour in the town's world steps the whole town all the
+  way up; the flight is gmat's either way.
+- **What it costs** (play's `step_time`, master's commit ecbeb9c and this branch's, and
+  `heli_step_time`, the same town with the player at its controls: `hover`, 3 m over its pad; `fast`,
+  climbing over the town's tallest building and circling 90 m up at the assist's most tilt; 1,200
+  steps each, in turn, three rounds, the machine's load 3.7 to 4.0 on 12 cores):
+
+  | | master (ecbeb9c) | this branch, parked | hovering | flying, circling 90 m up |
+  |---|---|---|---|---|
+  | a step, wall clock | 3.32, 3.31, 3.33 ms | 3.37, 3.33, 3.35 ms | 3.31, 3.33, 3.34 ms | 3.57, 3.58, 3.57 ms |
+  | the process's CPU | 6.16, 6.14, 6.17 ms | 6.19, 6.17, 6.18 ms | 6.19, 6.22, 6.26 ms | 6.44, 6.44, 6.44 ms |
+  | bodies; objects | 6,557; 2,947 | 6,581; 2,976 | 6,582 | 6,582 |
+  | a full snapshot; then | 92.7 kB; 149.6 kB/s | 93.6 kB; 150.0 kB/s | | |
+
+  Parked or hovering it costs the step nothing measurable; flying round over the town, a quarter of
+  a millisecond of it (master's rounds beside those, 3.32, 3.30, 3.31 ms). Its 24 bodies are its
+  chassis and its 23 panels.
+- **The town's prints** are as they were: `the_props_come_out_as_they_were` and the city's
+  `the_town_is_as_it_was` pass unchanged (a home is a place and the pad is paint; neither is a part
+  or a thing). No test's dice turned.
+- **Tests** that assert: play's `tests/heli.rs`, `the_helicopter_waits_on_its_pad_and_comes_home`,
+  `the_helicopter_takes_off_hovers_turns_and_lands` (up to speed in 12.9 s, W 3 s 10.67 m up and
+  climbing 4.14 m/s, hovering 6 s within 0.16 m, A 2 s turned 83.3°, S down in 4.9 s at 0.41 m/s,
+  out, its rotor still 27.4 s after), `the_rotor_chops_a_zombie_and_breaks_on_a_wall`; gmat's
+  `a_helicopter_hovers_on_its_rotor_and_a_blade_breaks_on_a_wall`. The measures, ignored: `heli_specs`,
+  `heli_speed` (`HELI_TILTS`), `heli_strikes`, `heli_step_time` (`HELI_STEP`), gmat's `heli_ceiling`;
+  the probes `heli_map`, `heli_town_probe`, `heli_land_probe`, `heli_legs_probe`, gmat's `heli_probe`
+  and `heli_wall_probe`; `HELI_TRACE=1` prints the strikes as they come. The picture hooks:
+  `PLAY_HELI_DEMO=start;secs,f,s,right,forward;...` (a flight flown by a script, nobody aboard),
+  `PLAY_HELI_PREY=x,z,height,n[,at]` (zombies dropped on a block), `PLAY_HELI_WALL=x,z,hx,hz,height`,
+  `PLAY_HELI_SEAT=1` (the first player put in it, for a page that flies it).
+- **The sling (D-14) is not built.** Its place is ready: the file's `[airframe] hook`, under the
+  belly over the centre of mass, and `Built::hook_point`, where it is in the world, the anchor for
+  the existing rope (`gmat::rope`, `Anchor::On(chassis, hook)`); L, the key of the vehicle you drive,
+  is free on the helicopter for its release.
+- **Pictures** (`train/runs/heli/`, gitignored; headless Chromium on this machine's GPU against test
+  servers of this branch on 127.0.0.1:8240 to 8245, the horde and the spiders left out, the sun
+  pinned up): `heli-takeoff.mp4` (its rotor spinning up on the pad and it lifting, from beside the
+  pad), `heli-flight.mp4` (from a chase view, up and away south-west over the town), `heli-landing.mp4`
+  (out and back and down on the pad, 4.0 m from its middle), `heli-chop.mp4` (three zombies dropped
+  on a block in its disc as it turns at its speed, two heads off and two taken apart),
+  `heli-wall.mp4` (hovering, slid into a wall: a blade snaps at the disc's edge, the mast goes, it
+  falls); `pad-night.png`, `pad-sun.png`, `padabove-*.png`, `padback-*.png` (on its pad at night and
+  with the sun pinned up), `pilot-*.png` (a page flying it: the chase view on the ground, hovering,
+  forward, and the pilot's seat); `measures.txt`, the measures' lines. The page's own render time a
+  frame at its pad at night, median: 6.5 ms from the pad's side (133 draw calls), 6.5 from above, 7.1
+  from behind it (225 calls).
+- **For the owner to judge**, by flying it: whether getting in should start its engine (D-96's rule
+  is E inside; the plan's brief asked for it to start as you sit) and whether E with it stopped should
+  get you out wherever you look; the assist (how much it does: it holds height and heading and brings
+  it to a hover by itself) and how flying it with it off feels; the chase view (the game's first
+  view from outside your eyes) and its distance; its speed (97.1 km/h with the assist, the world a few
+  hundred metres across); the hover ceiling (3,662 m: high enough to lose the town); a blade snapping
+  on a car's roof or a wall and the rotor coming away, against cutting through a zombie and going on;
+  the pad north of the town, unlit at night; whether the dealership's terminal should build it.
+  **Not yet**: the sling; downwash on the ground and on what is under it; a lit pad; a tail rotor
+  that strikes (it is a panel, met by Jolt as one).

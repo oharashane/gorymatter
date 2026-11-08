@@ -1,0 +1,1083 @@
+//! The helicopter (D-134).
+
+use super::*;
+
+/// (a probe: what stands where, from above, after the first step: each 4 m cell's highest hit of a
+/// ray from 80 m down, as a letter: '.' the ground, digits metres, '#' over 9 m)
+#[test]
+#[ignore]
+fn heli_map() {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    g.step();
+    let (x0, x1, z0, z1, cell) = (-300.0f32, 300.0f32, -300.0f32, 300.0f32, 4.0f32);
+    let mut z = z1;
+    while z >= z0 {
+        let mut line = String::new();
+        let mut x = x0;
+        while x <= x1 {
+            let ray =
+                oxijolt::RayCast::new(RVec3::new(x, 80.0, z), oxijolt::Vec3::new(0.0, -82.0, 0.0));
+            let h = g
+                .world
+                .cast_ray(&ray, &QueryFilter::new())
+                .ok()
+                .flatten()
+                .map(|hit| 80.0 - hit.fraction * 82.0);
+            line.push(match h {
+                None => ' ',
+                Some(h) if h < 0.25 => '.',
+                Some(h) if h < 1.0 => ',',
+                Some(h) if h < 9.5 => char::from_digit(h.round() as u32, 10).unwrap(),
+                Some(_) => '#',
+            });
+            x += cell;
+        }
+        println!("MAP{z:6.0} {line}");
+        z -= cell;
+    }
+    for h in &g.city.homes {
+        println!("home {} at {:?}", h.model, h.at);
+    }
+    println!("spawn {:?}", g.city.spawn);
+}
+
+/// The town (seed 1987) with one player joined and the first step taken; the helicopter's slot.
+pub(super) fn heli_town() -> (Game, usize) {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    g.step();
+    let slot = g
+        .vehs
+        .iter()
+        .position(|v| v.model == crate::heli::MODEL)
+        .expect("a helicopter");
+    (g, slot)
+}
+
+/// Player `k`'s keys and mouse for `secs`, watching each tick.
+pub(super) fn hold(
+    g: &mut Game,
+    k: usize,
+    f: f32,
+    s: f32,
+    stick: [f32; 2],
+    secs: f32,
+    mut each: impl FnMut(&Game),
+) {
+    for _ in 0..(secs / DT).round() as usize {
+        g.players[k].input.f = f;
+        g.players[k].input.s = s;
+        g.players[k].input.stick = stick;
+        g.step();
+        each(g);
+    }
+}
+
+pub(super) fn heli_state(g: &Game, slot: usize) -> (Vec3, Vec3, Quat, gmat::heli::Flight) {
+    let v = &g.vehs[slot];
+    let b = g.world.body(v.built.chassis).unwrap();
+    (
+        Vec3::from(b.position()),
+        Vec3::from(b.linear_velocity()),
+        Quat::from(b.rotation()),
+        v.built.heli.as_ref().unwrap().out,
+    )
+}
+
+#[test]
+#[ignore]
+fn heli_town_probe() {
+    let (mut g, slot) = heli_town();
+    let (p, _, r, _) = heli_state(&g, slot);
+    println!("PROBE at home {p:.2?} up {:.3}", (r * Vec3::Y).y);
+    g.enter_vehicle(0, slot).unwrap();
+    let mut t = 0.0f32;
+    let phases: [(f32, f32, f32, [f32; 2], &str); 6] = [
+        (14.0, 0.0, 0.0, [0.0, 0.0], "spin up"),
+        (5.0, 1.0, 0.0, [0.0, 0.0], "W"),
+        (6.0, 0.0, 0.0, [0.0, 0.0], "hover"),
+        (10.0, 0.0, 0.0, [0.0, 1.0], "forward"),
+        (12.0, 0.0, 0.0, [0.0, 0.0], "let go"),
+        (14.0, -1.0, 0.0, [0.0, 0.0], "S"),
+    ];
+    for (secs, f, s, stick, what) in phases {
+        let mut n = 0;
+        hold(&mut g, 0, f, s, stick, secs, |g| {
+            n += 1;
+            if n % 60 == 0 {
+                let (p, v, r, o) = heli_state(g, slot);
+                let (yaw, pitch, roll) = r.to_euler(glam::EulerRot::YXZ);
+                println!(
+                    "PROBE {what:8} t {:5.1} p ({:7.2},{:6.2},{:7.2}) v {:5.2} vy {:5.2} rpm {:4.0} thrust {:5.0} P {:4.1} kW lever {:.2} yaw {:6.1} pitch {:5.1} roll {:5.1} run {} clear {:?}",
+                    t + n as f32 * DT,
+                    p.x,
+                    p.y,
+                    p.z,
+                    v.with_y(0.0).length(),
+                    v.y,
+                    o.omega * 60.0 / std::f32::consts::TAU,
+                    o.thrust,
+                    o.power / 1000.0,
+                    o.controls.collective,
+                    yaw.to_degrees(),
+                    pitch.to_degrees(),
+                    roll.to_degrees(),
+                    g.vehs[slot].ign.code(),
+                    o.clearance.map(|c| (c * 100.0).round() / 100.0)
+                );
+            }
+        });
+        t += secs;
+    }
+    g.exit_vehicle(0);
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 40.0, |_| {});
+    let (_, _, _, o) = heli_state(&g, slot);
+    println!(
+        "PROBE out 40 s: rpm {:.0} run {}",
+        o.omega * 60.0 / std::f32::consts::TAU,
+        g.vehs[slot].ign.code()
+    );
+}
+
+/// Where the measures stand: on the 3 km floor east of the town, far from everything.
+const FLOOR_AT: Vec3 = Vec3::new(1000.0, 0.0, -1200.0);
+
+/// The town with one player, a floor of its own east of it, and the town's helicopter taken away and
+/// a fresh one (as the game tunes it) standing at `FLOOR_AT` facing +Z, settled; the player in it,
+/// its engine started as they sat. Its slot.
+pub(super) fn heli_floor() -> (Game, usize) {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    g.world
+        .create_body(
+            &Shape::new_box(oxijolt::Vec3::new(200.0, 1.0, 1500.0)).unwrap(),
+            &BodySettings::new_static()
+                .position(RVec3::new(1000.0, -1.0, 0.0))
+                .friction(0.9),
+        )
+        .unwrap();
+    g.step();
+    let slot = g
+        .vehs
+        .iter()
+        .position(|v| v.model == crate::heli::MODEL)
+        .expect("a helicopter");
+    let group = g.vehs[slot].group;
+    g.despawn_vehicle(slot);
+    let mut file =
+        vehicle::load(&repo_root().join(vehicle::model_path(crate::heli::MODEL))).unwrap();
+    tune(&mut file);
+    let slot = g
+        .spawn_vehicle(
+            crate::heli::MODEL,
+            file,
+            group,
+            FLOOR_AT,
+            0.0,
+            false,
+            crate::fastcars::paint_of(crate::heli::MODEL),
+        )
+        .unwrap();
+    for _ in 0..60 {
+        g.step();
+    }
+    g.enter_vehicle(0, slot).expect("in it");
+    (g, slot)
+}
+
+fn rpm(g: &Game, slot: usize) -> f32 {
+    heli_state(g, slot).3.omega * 60.0 / std::f32::consts::TAU
+}
+
+/// Seconds until its rotor is at its speed (within 1 rpm), nothing pressed; at most `most`.
+fn spin_up(g: &mut Game, slot: usize, most: f32) -> f32 {
+    let mut t = 0.0;
+    while t < most && rpm(g, slot) < 399.0 {
+        hold(g, 0, 0.0, 0.0, [0.0, 0.0], DT, |_| {});
+        t += DT;
+    }
+    t
+}
+
+/// A body of player `k`'s drawn box, a static block: `half` its half sizes, its middle `at`.
+fn block(g: &mut Game, at: Vec3, half: Vec3) -> BodyId {
+    g.world
+        .create_body(
+            &Shape::new_box(half.into()).unwrap(),
+            &BodySettings::new_static().position(v3(at)).friction(0.9),
+        )
+        .unwrap()
+}
+
+/// The machine's reach over its bodies as they stand (its frame): its least and most corner, from
+/// its boxes and the rotor's disc.
+fn extent(g: &Game, slot: usize) -> (Vec3, Vec3) {
+    let v = &g.vehs[slot];
+    let (cp, cr) = pose(&g.world, v.built.chassis).unwrap();
+    let mut lo = Vec3::splat(f32::MAX);
+    let mut hi = Vec3::splat(f32::MIN);
+    let mut take = |p: Vec3| {
+        let q = cr.inverse() * (p - cp);
+        lo = lo.min(q);
+        hi = hi.max(q);
+    };
+    let corners = |at: Vec3, rot: Quat, half: Vec3| {
+        let mut c = Vec::new();
+        for i in 0..8 {
+            let s = Vec3::new(
+                if i & 1 == 0 { -1.0 } else { 1.0 },
+                if i & 2 == 0 { -1.0 } else { 1.0 },
+                if i & 4 == 0 { -1.0 } else { 1.0 },
+            );
+            c.push(at + rot * (half * s));
+        }
+        c
+    };
+    let rotor = v.built.heli.as_ref().unwrap().rotor;
+    for (i, p) in v.built.panels.iter().enumerate() {
+        let Some((at, rot)) = pose(&g.world, p.body) else {
+            continue;
+        };
+        if i == rotor {
+            // (the disc: its radius every way round the mast)
+            for a in 0..36 {
+                let t = a as f32 / 36.0 * std::f32::consts::TAU;
+                take(at + cr * Vec3::new(t.cos() * p.half.x, p.half.y, t.sin() * p.half.x));
+            }
+            continue;
+        }
+        for c in corners(at, rot, p.half) {
+            take(c);
+        }
+    }
+    for part in &v.file.chassis.parts {
+        for c in corners(
+            cp + cr * Vec3::from(part.at),
+            cr,
+            Vec3::from(part.size) / 2.0,
+        ) {
+            take(c);
+        }
+    }
+    (lo, hi)
+}
+
+/// HELI: its numbers as the game flies it (D-134's specifications), each measured here: its size
+/// and mass standing, its rotor's spin up, its hover, its climbs, its turn, its speed, its run down.
+#[test]
+#[ignore]
+fn heli_specs() {
+    let (mut g, slot) = heli_floor();
+    let (lo, hi) = extent(&g, slot);
+    let (p0, _, _, _) = heli_state(&g, slot);
+    let floor = 0.0;
+    let own: f32 = {
+        let v = &g.vehs[slot];
+        std::iter::once(v.built.chassis)
+            .chain(v.built.panels.iter().map(|p| p.body))
+            .filter_map(|b| g.world.body(b).ok().and_then(|b| b.mass()))
+            .sum()
+    };
+    let pilot = g.vehs[slot]
+        .seat
+        .as_ref()
+        .and_then(|s| g.world.body(s.body).ok().and_then(|b| b.mass()))
+        .unwrap_or(0.0);
+    println!(
+        "HELI size: length {:.2} m (its rotor's front to its tail's end), width {:.2} m, height {:.2} m over the ground standing (the chassis's middle {:.3} m up); the fuselage alone {:.2} m long and {:.2} m wide",
+        hi.z - lo.z,
+        hi.x - lo.x,
+        hi.y + p0.y - floor,
+        p0.y - floor,
+        {
+            let v = &g.vehs[slot];
+            let (mut a, mut b) = (f32::MAX, f32::MIN);
+            for p in v.file.panels.iter().filter(|p| p.id != "rotor") {
+                a = a.min(p.at[2] - p.size[2] / 2.0);
+                b = b.max(p.at[2] + p.size[2] / 2.0);
+            }
+            b - a
+        },
+        {
+            let v = &g.vehs[slot];
+            let (mut a, mut b) = (f32::MAX, f32::MIN);
+            for p in v.file.panels.iter().filter(|p| p.id != "rotor") {
+                a = a.min(p.at[0] - p.size[0] / 2.0);
+                b = b.max(p.at[0] + p.size[0] / 2.0);
+            }
+            let sk = v.file.skids.as_ref().unwrap();
+            (b.max(sk.track / 2.0 + sk.tube / 2.0)) - (a.min(-sk.track / 2.0 - sk.tube / 2.0))
+        }
+    );
+    println!(
+        "HELI mass: {own:.0} kg as built, its pilot's seat body {pilot:.0} kg, {:.0} kg flying",
+        own + pilot
+    );
+    let up = spin_up(&mut g, slot, 60.0);
+    println!(
+        "HELI spin up: its rotor at 400 rpm {up:.2} s after the pilot sat (its engine's starter and its clutch)"
+    );
+    // the hover, 3 m up, nothing pressed after a lift
+    hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 1.0, |_| {});
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 12.0, |_| {});
+    let (mut p_sum, mut c_sum, mut n) = (0.0, 0.0, 0.0);
+    let mut lo_y = f32::MAX;
+    let mut hi_y = f32::MIN;
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 8.0, |g| {
+        let (p, _, _, o) = heli_state(g, slot);
+        p_sum += o.power;
+        c_sum += o.pitch;
+        n += 1.0;
+        lo_y = lo_y.min(p.y);
+        hi_y = hi_y.max(p.y);
+    });
+    let (_, _, _, o) = heli_state(&g, slot);
+    println!(
+        "HELI hover: its skids {:.2} m up, held within {:.2} m over 8 s; its rotor takes {:.1} kW of its engine's {:.1}, its collective {:.2} degrees, its thrust {:.0} N, the ground's effect {:.3}",
+        o.clearance.unwrap_or(f32::NAN),
+        hi_y - lo_y,
+        p_sum / n / 1000.0,
+        o.engine_most / 1000.0,
+        c_sum / n,
+        o.thrust,
+        o.ground
+    );
+    // out of the ground's effect: up 30 m, hover
+    hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 9.0, |_| {});
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 10.0, |_| {});
+    let (mut p_sum, mut n) = (0.0, 0.0);
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 5.0, |g| {
+        p_sum += heli_state(g, slot).3.power;
+        n += 1.0;
+    });
+    let (p, _, _, o) = heli_state(&g, slot);
+    println!(
+        "HELI hover out of the ground's effect ({:.1} m up): {:.1} kW, collective {:.2} degrees",
+        p.y,
+        p_sum / n / 1000.0,
+        o.pitch
+    );
+    // the assist's climb (W held), its steady rate over the last 4 of 8 s
+    let mut ys = Vec::new();
+    hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 8.0, |g| {
+        ys.push(heli_state(g, slot).0.y)
+    });
+    let assist_climb = (ys[ys.len() - 1] - ys[ys.len() - 241]) / 4.0;
+    let (_, _, _, o) = heli_state(&g, slot);
+    println!(
+        "HELI climb, the assist's (W held): {assist_climb:.2} m/s, its rotor taking {:.1} kW",
+        o.power / 1000.0
+    );
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 8.0, |_| {});
+    // the best climb: W asking for more than it can give (12 m/s), the assist keeping its rotor at
+    // its speed; the steady rate over the last 4 of 12 s
+    if let Some(h) = g.vehs[slot].built.heli.as_mut() {
+        h.pilot.ask_climb = Some(12.0);
+    }
+    let mut ys = Vec::new();
+    let mut rpms = Vec::new();
+    let mut kw = Vec::new();
+    hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 12.0, |g| {
+        ys.push(heli_state(g, slot).0.y);
+        rpms.push(rpm(g, slot));
+        kw.push(heli_state(g, slot).3.power / 1000.0);
+    });
+    if let Some(h) = g.vehs[slot].built.heli.as_mut() {
+        h.pilot.ask_climb = None;
+    }
+    let best_climb = (ys[ys.len() - 1] - ys[ys.len() - 241]) / 4.0;
+    println!(
+        "HELI climb, its best (W asking 12 m/s, its rotor kept at its speed): {best_climb:.2} m/s over the last 4 of 12 s, its rotor at {:.0} rpm, taking {:.1} kW",
+        rpms[rpms.len() - 240..].iter().sum::<f32>() / 240.0,
+        kw[kw.len() - 240..].iter().sum::<f32>() / 240.0
+    );
+    // and with the lever all the way up by hand (the assist off), 6 s: the blades pitched past
+    // what the engine can turn
+    g.settings.set_for_test(settings::K::HeliAssist, 0.0);
+    let lever = heli_state_lever(&g, slot);
+    if let Some(h) = g.vehs[slot].built.heli.as_mut() {
+        h.pilot.lever = lever;
+    }
+    let mut ys = Vec::new();
+    let mut rpms = Vec::new();
+    hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 6.0, |g| {
+        ys.push(heli_state(g, slot).0.y);
+        rpms.push(rpm(g, slot));
+    });
+    g.settings.set_for_test(settings::K::HeliAssist, 1.0);
+    println!(
+        "HELI the lever all the way up by hand (the assist off): {:.2} m/s over the last 2 of 6 s, its rotor down to {:.0} rpm",
+        (ys[ys.len() - 1] - ys[ys.len() - 121]) / 2.0,
+        rpms[rpms.len() - 1]
+    );
+    // settle again
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 15.0, |_| {});
+    // the turn: A held 6 s, its rate over the last 3
+    let mut yaws = Vec::new();
+    hold(&mut g, 0, 0.0, -1.0, [0.0, 0.0], 6.0, |g| {
+        let (_, _, r, _) = heli_state(g, slot);
+        let f = r * Vec3::Z;
+        yaws.push(f.x.atan2(f.z));
+    });
+    let mut turned = 0.0;
+    for w in yaws[yaws.len() - 181..].windows(2) {
+        let mut d = w[1] - w[0];
+        d -= (d / std::f32::consts::TAU).round() * std::f32::consts::TAU;
+        turned += d;
+    }
+    println!(
+        "HELI turn, the assist's (A held): {:.1} degrees a second",
+        turned.to_degrees() / 3.0
+    );
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 8.0, |_| {});
+    // full pedal, the assist off (its lever where the assist left it, the cyclic in the middle), 3 s
+    g.settings.set_for_test(settings::K::HeliAssist, 0.0);
+    let lever = heli_state_lever(&g, slot);
+    if let Some(h) = g.vehs[slot].built.heli.as_mut() {
+        h.pilot.lever = lever;
+    }
+    let mut yaws = Vec::new();
+    hold(&mut g, 0, 0.0, -1.0, [0.0, 0.0], 3.0, |g| {
+        let (_, _, r, _) = heli_state(g, slot);
+        let f = r * Vec3::Z;
+        yaws.push(f.x.atan2(f.z));
+    });
+    g.settings.set_for_test(settings::K::HeliAssist, 1.0);
+    let mut turned = 0.0;
+    for w in yaws[yaws.len() - 61..].windows(2) {
+        let mut d = w[1] - w[0];
+        d -= (d / std::f32::consts::TAU).round() * std::f32::consts::TAU;
+        turned += d;
+    }
+    println!(
+        "HELI turn, full pedal (the assist off): {:.1} degrees a second over its third second",
+        turned.to_degrees()
+    );
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 12.0, |_| {});
+}
+
+/// HELI: its top speed (D-134), in a world of its own facing down the floor's length: the mouse all
+/// the way forward 60 s, the assist holding its height, at its own most tilt and at 30 degrees
+/// (`ask_tilt`, a measure's: what its engine gives); then stopped, landed, left, run down.
+#[test]
+#[ignore]
+fn heli_speed() {
+    let tilts: Vec<Option<f32>> = std::env::var("HELI_TILTS")
+        .map(|v| {
+            v.split(',')
+                .filter_map(|t| t.parse().ok())
+                .map(Some)
+                .collect()
+        })
+        .unwrap_or(vec![None]);
+    for tilt in tilts {
+        let (mut g, slot) = heli_floor();
+        spin_up(&mut g, slot, 60.0);
+        hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 8.0, |_| {});
+        hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 6.0, |_| {});
+        if let Some(h) = g.vehs[slot].built.heli.as_mut() {
+            h.pilot.ask_tilt = tilt;
+        }
+        let mut fastest: f32 = 0.0;
+        let mut last = Vec::new();
+        let y0 = heli_state(&g, slot).0.y;
+        hold(&mut g, 0, 0.0, 0.0, [0.0, 1.0], 50.0, |g| {
+            let (_, v, _, _) = heli_state(g, slot);
+            let s = v.with_y(0.0).length();
+            fastest = fastest.max(s);
+            last.push(s);
+        });
+        let (p, _, r, o) = heli_state(&g, slot);
+        println!(
+            "HELI top speed, the mouse all the way forward 50 s ({}): {:.1} km/h at most, {:.1} km/h over the last 5 s, nose down {:.1} degrees, its rotor at {:.0} rpm taking {:.1} kW, height {:.1} m (from {y0:.1})",
+            match tilt {
+                None => "the assist's own 15 degrees".to_string(),
+                Some(t) => format!("asking {t:.0} degrees"),
+            },
+            fastest * 3.6,
+            last[last.len() - 300..].iter().sum::<f32>() / 300.0 * 3.6,
+            (-(r * Vec3::Z).y).asin().to_degrees(),
+            rpm(&g, slot),
+            o.power / 1000.0,
+            p.y
+        );
+        if tilt.is_some() {
+            continue;
+        }
+        // stop, land, get out, the rotor running down
+        hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 25.0, |_| {});
+        let mut t = 0.0;
+        while t < 60.0 && heli_state(&g, slot).3.clearance.is_none_or(|c| c > 0.08) {
+            hold(&mut g, 0, -1.0, 0.0, [0.0, 0.0], DT, |_| {});
+            t += DT;
+        }
+        let (_, v, _, _) = heli_state(&g, slot);
+        println!(
+            "HELI landing: S held, down {t:.1} s later, touching at {:.2} m/s",
+            -v.y
+        );
+        hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 3.0, |_| {});
+        let before = rpm(&g, slot);
+        g.exit_vehicle(0);
+        let mut t = 0.0;
+        let (mut half, mut slow) = (None, None);
+        while t < 120.0 && rpm(&g, slot).abs() > 0.5 {
+            hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], DT, |_| {});
+            t += DT;
+            if half.is_none() && rpm(&g, slot) < 200.0 {
+                half = Some(t);
+            }
+            if slow.is_none() && rpm(&g, slot) < 160.0 {
+                slow = Some(t);
+            }
+        }
+        println!(
+            "HELI run down: out at {before:.0} rpm, its engine off; at half its speed {:.1} s later, its brake on from 160 rpm at {:.1} s, still at {t:.1} s",
+            half.unwrap_or(f32::NAN),
+            slow.unwrap_or(f32::NAN)
+        );
+    }
+}
+
+/// The collective lever where the assist has it now.
+fn heli_state_lever(g: &Game, slot: usize) -> f32 {
+    heli_state(g, slot).3.controls.collective
+}
+
+/// HELI: its hover ceiling (D-134): W held through the assist from the floor until its climb has
+/// stopped (under 0.1 m/s over 10 s), the air thinning and its engine's power with it.
+#[test]
+#[ignore]
+fn heli_ceiling() {
+    let (mut g, slot) = heli_floor();
+    spin_up(&mut g, slot, 60.0);
+    let mut t = 0.0;
+    let mut ys: Vec<f32> = Vec::new();
+    let mut marks = vec![500.0, 1000.0, 1500.0, 2000.0, 2500.0, 3000.0];
+    while t < 3000.0 {
+        hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 1.0, |_| {});
+        t += 1.0;
+        let (p, v, _, o) = heli_state(&g, slot);
+        ys.push(p.y);
+        if marks.first().is_some_and(|m| p.y >= *m) {
+            marks.remove(0);
+            println!(
+                "HELI ceiling: at {:.0} m after {t:.0} s, climbing {:.2} m/s, its rotor at {:.0} rpm, its engine's most {:.1} kW",
+                p.y,
+                v.y,
+                o.omega * 60.0 / std::f32::consts::TAU,
+                o.engine_most / 1000.0
+            );
+        }
+        if ys.len() > 10 && ys[ys.len() - 1] - ys[ys.len() - 11] < 1.0 {
+            println!(
+                "HELI ceiling: the climb stopped at {:.0} m, {t:.0} s after W, its rotor at {:.0} rpm, the air {:.3} kg/m³",
+                p.y,
+                o.omega * 60.0 / std::f32::consts::TAU,
+                gmat::heli::density(p.y)
+            );
+            break;
+        }
+    }
+}
+
+#[test]
+#[ignore]
+fn heli_land_probe() {
+    let (mut g, slot) = heli_floor();
+    spin_up(&mut g, slot, 60.0);
+    hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 3.0, |_| {});
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 5.0, |_| {});
+    for i in 0..30 {
+        hold(&mut g, 0, -1.0, 0.0, [0.0, 0.0], 0.5, |_| {});
+        let (p, v, r, o) = heli_state(&g, slot);
+        println!(
+            "LAND {:.1} y {:.2} vy {:.2} clear {:?} hub {:?} lever {:.2} up {:.3} run {}",
+            i as f32 * 0.5,
+            p.y,
+            v.y,
+            o.clearance,
+            o.hub_height,
+            o.controls.collective,
+            (r * Vec3::Y).y,
+            g.vehs[slot].ign.code()
+        );
+    }
+    g.exit_vehicle(0);
+    for i in 0..20 {
+        hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 2.0, |_| {});
+        let (p, _, _, o) = heli_state(&g, slot);
+        let m = g.vehs[slot].built.panels[g.vehs[slot].built.heli.as_ref().unwrap().rotor]
+            .powered
+            .as_ref()
+            .and_then(|m| m.spinning());
+        println!(
+            "OUT {} rpm {:.0} run {} driver {:?} parked {} motor {:?} y {:.2} engine {} brake {}",
+            i * 2,
+            o.omega * 60.0 / std::f32::consts::TAU,
+            g.vehs[slot].ign.code(),
+            g.vehs[slot].driver,
+            g.vehs[slot].ign.parked,
+            m,
+            p.y,
+            o.controls.engine,
+            o.controls.brake
+        );
+    }
+}
+
+/// The blades' state and the rotor's speed (rpm), and whether its rotor is on its mast.
+fn rotor_now(g: &Game, slot: usize) -> ([bool; 2], f32, bool) {
+    let h = g.vehs[slot].built.heli.as_ref().unwrap();
+    (h.blades, rpm(g, slot), g.rotor_on(slot))
+}
+
+/// What a zombie is now: alive, its parts cut, gibbed.
+fn zombie_now(g: &Game, z: usize) -> String {
+    let zb = &g.zombies[z];
+    let cut: Vec<&str> = (0..h::PART_COUNT)
+        .filter(|&i| zb.body.spec.parts[i].cut)
+        .map(|i| h::PARTS[i].name)
+        .collect();
+    format!(
+        "{}{}{}",
+        if g.zombie_alive(z) { "alive" } else { "dead" },
+        if zb.gibbed { ", taken apart" } else { "" },
+        if cut.is_empty() {
+            String::new()
+        } else {
+            format!(", lost {}", cut.join(" "))
+        }
+    )
+}
+
+/// HELI strike: what its blades do (D-134). A zombie stood on a block beside it, its rotor at its
+/// speed on the ground, its head, its chest or its belly at the disc's height, at 2.5 m and at 4 m
+/// from the mast (the blade's mass there the rotor's inertia over the radius squared); a sedan
+/// dropped on a block beside it, its roof in the disc; and the machine hovering, slid sideways into
+/// a wall.
+#[test]
+#[ignore]
+fn heli_strikes() {
+    let disc = 2.57;
+    for (what, top, r) in [
+        ("head", disc - 1.62, 3.0),
+        ("chest", disc - 1.32, 3.0),
+        ("belly", disc - 1.0, 3.0),
+        ("head", disc - 1.62, 4.0),
+        ("chest", disc - 1.32, 4.0),
+        ("chest", disc - 1.32, 2.4),
+    ] {
+        let (mut g, slot) = heli_floor();
+        spin_up(&mut g, slot, 60.0);
+        hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 1.0, |_| {});
+        // the mast at its frame's z -0.5; the block to its left (+x), clear of the skid
+        let at = FLOOR_AT + Vec3::new(r, 0.0, -0.5);
+        let half = Vec3::new(0.5, top / 2.0, 0.6);
+        block(&mut g, at + Vec3::Y * top / 2.0, half);
+        g.spawn_zombie_of(0, at + Vec3::Y * (top + 0.02), std::f32::consts::FRAC_PI_2)
+            .unwrap();
+        let z = g.zombies.len() - 1;
+        let before = rotor_now(&g, slot);
+        let mut low = f32::MAX;
+        hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 3.0, |g| {
+            low = low.min(rpm(g, slot))
+        });
+        let after = rotor_now(&g, slot);
+        println!(
+            "HELI strike, a zombie's {what} at the disc, {r:.1} m from the mast (the blade's {:.0} m/s, its mass there {:.1} kg): the zombie {}; the rotor from {:.0} rpm to {low:.0} at least, blades {:?}{}",
+            r * 400.0 * std::f32::consts::TAU / 60.0,
+            {
+                let v = &g.vehs[slot];
+                gmat::heli::rotor_inertia(&v.file, v.built.heli.as_ref().unwrap()) / (r * r)
+            },
+            zombie_now(&g, z),
+            before.1,
+            after.0,
+            if after.2 { "" } else { ", its rotor off" }
+        );
+    }
+    // a sedan's roof in the disc: a block 1.2 m high to its left, the sedan dropped on it
+    {
+        let (mut g, slot) = heli_floor();
+        spin_up(&mut g, slot, 60.0);
+        let at = FLOOR_AT + Vec3::new(3.7, 0.0, -0.5);
+        block(&mut g, at + Vec3::Y * 0.6, Vec3::new(1.1, 0.6, 2.6));
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).unwrap();
+        tune(&mut file);
+        let group = g.vehs.len() as u32 + 1;
+        let car = g
+            .spawn_vehicle("sedan", file, group, at + Vec3::Y * 1.2, 0.0, false, None)
+            .unwrap();
+        let roof = g.vehs[car]
+            .built
+            .panels
+            .iter()
+            .find(|p| p.id == "roof")
+            .and_then(|p| pose(&g.world, p.body))
+            .map_or(f32::NAN, |p| p.0.y);
+        let mut low = f32::MAX;
+        hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 3.0, |g| {
+            low = low.min(rpm(g, slot))
+        });
+        let torn: Vec<String> = g.vehs[car]
+            .built
+            .panels
+            .iter()
+            .filter(|p| p.weld.is_none())
+            .map(|p| p.id.clone())
+            .collect();
+        let after = rotor_now(&g, slot);
+        println!(
+            "HELI strike, a sedan's roof in the disc (its middle {roof:.2} m up, the disc {:.2}): torn off it {:?}; the rotor down to {low:.0} rpm, blades {:?}{}",
+            heli_state(&g, slot).0.y + 1.95,
+            torn,
+            after.0,
+            if after.2 { "" } else { ", its rotor off" }
+        );
+    }
+    // a wall: hovering 3 m up, slid to its left (+x) into a wall 12 m high
+    {
+        let (mut g, slot) = heli_floor();
+        let face = FLOOR_AT.x + 12.0;
+        block(
+            &mut g,
+            Vec3::new(face + 0.25, 6.0, FLOOR_AT.z),
+            Vec3::new(0.25, 6.0, 12.0),
+        );
+        spin_up(&mut g, slot, 60.0);
+        hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 0.8, |_| {});
+        hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 6.0, |_| {});
+        let (p0, _, _, o0) = heli_state(&g, slot);
+        let mut struck: Option<(f32, f32, f32, f32)> = None;
+        let mut t = 0.0;
+        let mut fell: Option<f32> = None;
+        hold(&mut g, 0, 0.0, 0.0, [-0.35, 0.0], 12.0, |g| {
+            t += DT;
+            let (p, v, _, o) = heli_state(g, slot);
+            if struck.is_none() && !g.rotor_on(slot) {
+                struck = Some((t, face - p.x, p.y, v.with_y(0.0).length()));
+            }
+            if struck.is_some() && fell.is_none() && p.y < 1.0 && v.y.abs() < 0.2 {
+                fell = Some(t);
+            }
+            let _ = o;
+        });
+        let (p, _, r, _) = heli_state(&g, slot);
+        let blades = rotor_now(&g, slot).0;
+        let driver = g.vehs[slot].driver.is_some();
+        println!(
+            "HELI strike, a wall: hovering with its skids {:.2} m up ({:.1} m over the ground at its middle), slid toward a wall {:.1} m off its middle at first; {}; down on the ground {}; lies tipped {:.0} degrees, its pilot {}, blades {:?}",
+            o0.clearance.unwrap_or(f32::NAN),
+            p0.y,
+            face - p0.x,
+            match struck {
+                Some((t, gap, y, v)) => format!(
+                    "its rotor off its mast {t:.2} s on, its middle {gap:.2} m from the wall's face and {y:.2} m up, sliding at {v:.2} m/s"
+                ),
+                None => "its rotor never struck".into(),
+            },
+            fell.map_or("never".to_string(), |f| format!(
+                "{:.2} s after",
+                f - struck.map_or(0.0, |s| s.0)
+            )),
+            (r * Vec3::Y).y.clamp(-1.0, 1.0).acos().to_degrees(),
+            if driver { "still in it" } else { "out of it" },
+            blades
+        );
+        let _ = p;
+    }
+}
+
+/// STEP (D-134's addition): the step's time with the helicopter flown, as play's `step_time`
+/// measures the town's (seed 1987, its horde, one player, 1,200 steps, wall clock and the process's
+/// CPU): `HELI_STEP=hover` its pilot hovering it 3 m over its pad; `fast` flying it at the
+/// assist's most tilt 89 m over the town (over its tallest building), turning gently.
+#[test]
+#[ignore]
+fn heli_step_time() {
+    let how = std::env::var("HELI_STEP").unwrap_or("hover".into());
+    let (mut g, slot) = heli_town();
+    g.enter_vehicle(0, slot).unwrap();
+    spin_up(&mut g, slot, 60.0);
+    let (f, s, stick) = if how == "fast" {
+        // (up over the town's tallest building, 79 m, before it goes)
+        hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 22.0, |_| {});
+        hold(&mut g, 0, 0.0, -0.25, [0.0, 1.0], 12.0, |_| {});
+        (0.0, -0.25, [0.0, 1.0])
+    } else {
+        hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 0.8, |_| {});
+        hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 8.0, |_| {});
+        (0.0, 0.0, [0.0, 0.0])
+    };
+    let cpu = || {
+        std::fs::read_to_string("/proc/self/stat").map_or((0.0, 0.0), |s| {
+            let f: Vec<&str> = s
+                .rsplit(')')
+                .next()
+                .unwrap_or("")
+                .split_whitespace()
+                .collect();
+            let tick = |i: usize| f.get(i).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+            (tick(11) * 10.0, tick(12) * 10.0)
+        })
+    };
+    let (t0, c0) = (std::time::Instant::now(), cpu());
+    let mut fastest: f32 = 0.0;
+    hold(&mut g, 0, f, s, stick, 1200.0 * DT, |g| {
+        fastest = fastest.max(heli_state(g, slot).1.length());
+    });
+    let ms = t0.elapsed().as_secs_f64() * 1000.0 / 1200.0;
+    let c1 = cpu();
+    let (p, _, _, _) = heli_state(&g, slot);
+    eprintln!(
+        "STEP heli {how}: {ms:.2} ms a step ({:.2} ms of CPU in the process, {:.2} in the kernel), {} bodies; the helicopter at ({:.0}, {:.0}, {:.0}), {:.0} km/h at most, its rotor on {}",
+        (c1.0 - c0.0) / 1200.0,
+        (c1.1 - c0.1) / 1200.0,
+        g.world.body_count(),
+        p.x,
+        p.y,
+        p.z,
+        fastest * 3.6,
+        g.rotor_on(slot)
+    );
+}
+
+#[test]
+fn the_helicopter_waits_on_its_pad_and_comes_home() {
+    // (D-134) at its pad north of the town, upright on its skids, parked and off, its rotor still;
+    // flown 20 m off and left, a fresh one at home within a minute and a half
+    let (mut g, slot) = heli_town();
+    for _ in 0..120 {
+        g.step();
+    }
+    let (p, v, r, o) = heli_state(&g, slot);
+    let pad = Vec3::new(crate::heli::PAD[0], 0.0, crate::heli::PAD[1]);
+    let off = p.with_y(0.0).distance(pad);
+    let up = (r * Vec3::Y).y;
+    println!(
+        "HOME: {off:.3} m from the pad's middle, up {up:.4}, moving {:.3} m/s, its rotor at {:.1} rpm, run {}",
+        v.length(),
+        o.omega * 60.0 / std::f32::consts::TAU,
+        g.vehs[slot].ign.code()
+    );
+    assert!(
+        off < 0.3 && up > 0.999 && v.length() < 0.05,
+        "standing on its pad"
+    );
+    assert!(
+        g.vehs[slot].ign.code() == 0 && o.omega.abs() < 0.1,
+        "off, its rotor still"
+    );
+    assert!(g.vehs[slot].ign.parked, "parked");
+    assert!(
+        g.city
+            .homes
+            .last()
+            .is_some_and(|h| h.kind == city::HomeKind::Heli),
+        "the last home"
+    );
+    // flown off
+    g.enter_vehicle(0, slot).unwrap();
+    spin_up(&mut g, slot, 60.0);
+    hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 2.0, |_| {});
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 1.0], 4.0, |_| {});
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 10.0, |_| {});
+    let mut t = 0.0;
+    while t < 30.0 && heli_state(&g, slot).3.clearance.is_none_or(|c| c > 0.08) {
+        hold(&mut g, 0, -1.0, 0.0, [0.0, 0.0], DT, |_| {});
+        t += DT;
+    }
+    let away = heli_state(&g, slot).0.with_y(0.0).distance(pad);
+    g.exit_vehicle(0);
+    let mut back = None;
+    for i in 0..(100.0 / DT) as usize {
+        g.step();
+        if g.vehs
+            .iter()
+            .filter(|v| v.model == crate::heli::MODEL)
+            .count()
+            == 2
+        {
+            back = Some(i as f32 * DT);
+            break;
+        }
+    }
+    let fresh = g
+        .vehs
+        .iter()
+        .rposition(|v| v.model == crate::heli::MODEL)
+        .unwrap();
+    let at = heli_state(&g, fresh).0.with_y(0.0).distance(pad);
+    println!(
+        "HOME: landed {away:.1} m off, a fresh one {back:?} s after it was left, {at:.3} m from the pad"
+    );
+    assert!(away > 10.0, "flown off");
+    assert!(back.is_some() && at < 0.3, "a fresh one at home");
+}
+
+#[test]
+fn the_helicopter_takes_off_hovers_turns_and_lands() {
+    // (D-134) its engine started as the pilot sits; its rotor up to speed in under 20 s; W lifts it
+    // and climbs; nothing pressed it holds its height; A turns it; S lands it on its skids; out, its
+    // engine stops and its rotor runs down and stops
+    let (mut g, slot) = heli_floor();
+    let up = spin_up(&mut g, slot, 30.0);
+    hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 3.0, |_| {});
+    let (p, v, _, _) = heli_state(&g, slot);
+    println!(
+        "FLY: up to speed in {up:.1} s; W 3 s: {:.2} m up, climbing {:.2} m/s",
+        p.y, v.y
+    );
+    assert!(up < 20.0, "spun up");
+    assert!(p.y > 5.0 && v.y > 2.0, "climbs");
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 4.0, |_| {});
+    let y0 = heli_state(&g, slot).0.y;
+    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 6.0, |g| {
+        let y = heli_state(g, slot).0.y;
+        lo = lo.min(y);
+        hi = hi.max(y);
+    });
+    println!("FLY: hovering 6 s from {y0:.2} m: {lo:.2} to {hi:.2}");
+    assert!(hi - lo < 1.0, "holds its height");
+    let yaw = |g: &Game| {
+        let f = heli_state(g, slot).2 * Vec3::Z;
+        f.x.atan2(f.z)
+    };
+    let a = yaw(&g);
+    hold(&mut g, 0, 0.0, -1.0, [0.0, 0.0], 2.0, |_| {});
+    let mut turned = yaw(&g) - a;
+    turned -= (turned / std::f32::consts::TAU).round() * std::f32::consts::TAU;
+    println!("FLY: A 2 s: turned {:.1} degrees", turned.to_degrees());
+    assert!(turned.to_degrees() > 45.0, "turns left");
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 3.0, |_| {});
+    let mut t = 0.0;
+    let mut touch = 0.0;
+    while t < 30.0 && heli_state(&g, slot).3.clearance.is_none_or(|c| c > 0.05) {
+        hold(&mut g, 0, -1.0, 0.0, [0.0, 0.0], DT, |g| {
+            touch = -heli_state(g, slot).1.y
+        });
+        t += DT;
+    }
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 2.0, |_| {});
+    let (_, v, r, _) = heli_state(&g, slot);
+    println!(
+        "FLY: S: down in {t:.1} s at {touch:.2} m/s; standing up {:.4}",
+        (r * Vec3::Y).y
+    );
+    assert!(t < 30.0 && touch < 1.5, "a soft landing");
+    assert!((r * Vec3::Y).y > 0.99 && v.length() < 0.1, "on its skids");
+    g.exit_vehicle(0);
+    let mut stopped = None;
+    for i in 0..(60.0 / DT) as usize {
+        g.step();
+        if rpm(&g, slot).abs() < 0.5 {
+            stopped = Some(i as f32 * DT);
+            break;
+        }
+    }
+    println!(
+        "FLY: out, its engine {}, its rotor still {stopped:?} s after",
+        g.vehs[slot].ign.code()
+    );
+    assert_eq!(g.vehs[slot].ign.code(), 0, "its engine off");
+    assert!(stopped.is_some(), "its rotor stops");
+}
+
+#[test]
+fn the_rotor_chops_a_zombie_and_breaks_on_a_wall() {
+    // (D-134) at its speed on the ground, a zombie's head in the disc 3 m out comes off and the
+    // blades hold; hovering, slid into a wall, a blade breaks at the wall, the rotor comes off and
+    // the machine falls
+    let (mut g, slot) = heli_floor();
+    spin_up(&mut g, slot, 60.0);
+    let at = FLOOR_AT + Vec3::new(3.0, 0.0, -0.5);
+    let top = 2.57 - 1.62;
+    block(
+        &mut g,
+        at + Vec3::Y * top / 2.0,
+        Vec3::new(0.5, top / 2.0, 0.6),
+    );
+    g.spawn_zombie_of(0, at + Vec3::Y * (top + 0.02), std::f32::consts::FRAC_PI_2)
+        .unwrap();
+    let z = g.zombies.len() - 1;
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 3.0, |_| {});
+    let lost = zombie_now(&g, z);
+    let (blades, r, on) = rotor_now(&g, slot);
+    println!("CHOP: the zombie {lost}; blades {blades:?}, the rotor at {r:.0} rpm, on {on}");
+    assert!(g.zombies[z].body.spec.parts[h::HEAD].cut, "its head off");
+    assert!(blades == [true, true] && on, "the blades hold");
+    // the wall
+    let (mut g, slot) = heli_floor();
+    let face = FLOOR_AT.x + 12.0;
+    block(
+        &mut g,
+        Vec3::new(face + 0.25, 6.0, FLOOR_AT.z),
+        Vec3::new(0.25, 6.0, 12.0),
+    );
+    spin_up(&mut g, slot, 60.0);
+    hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 0.8, |_| {});
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 6.0, |_| {});
+    let y0 = heli_state(&g, slot).0.y;
+    let mut gap = None;
+    hold(&mut g, 0, 0.0, 0.0, [-0.35, 0.0], 12.0, |g| {
+        if gap.is_none() && !g.rotor_on(slot) {
+            gap = Some(face - heli_state(g, slot).0.x);
+        }
+    });
+    let (p, _, _, o) = heli_state(&g, slot);
+    let blades = rotor_now(&g, slot).0;
+    println!(
+        "WALL: from {y0:.2} m up, its rotor off {gap:?} m from the wall's face, blades {blades:?}; now {:.2} m up, thrust {:.0} N",
+        p.y, o.thrust
+    );
+    assert!(
+        gap.is_some_and(|d| (d - 4.25).abs() < 0.4),
+        "struck at the disc's edge"
+    );
+    assert!(blades.contains(&false), "a blade broke");
+    assert!(p.y < 1.5 && o.thrust == 0.0, "fell, no lift");
+}
+
+/// (a probe for the pictures' scripts: `HELI_LEGS` as `PLAY_HELI_DEMO`'s legs, flown from the pad
+/// by its pilot's keys; where it ends, against the pad)
+#[test]
+#[ignore]
+fn heli_legs_probe() {
+    let legs = std::env::var("HELI_LEGS").unwrap_or_default();
+    let (mut g, slot) = heli_town();
+    g.enter_vehicle(0, slot).unwrap();
+    let mut t = 0.0;
+    for leg in legs.split(';') {
+        let f: Vec<f32> = leg
+            .split(',')
+            .filter_map(|x| x.trim().parse().ok())
+            .collect();
+        let [secs, kf, ks, x, y] = f[..] else {
+            continue;
+        };
+        hold(&mut g, 0, kf, ks, [x, y], secs, |_| {});
+        t += secs;
+        let (p, v, _, o) = heli_state(&g, slot);
+        println!(
+            "LEGS {t:5.1} s: ({:.1}, {:.1}, {:.1}) {:.1} m/s, clear {:?}, rotor on {}",
+            p.x,
+            p.y,
+            p.z,
+            v.length(),
+            o.clearance,
+            g.rotor_on(slot)
+        );
+    }
+    let p = heli_state(&g, slot).0;
+    println!(
+        "LEGS end {:.1} m from the pad's middle",
+        p.with_y(0.0)
+            .distance(Vec3::new(crate::heli::PAD[0], 0.0, crate::heli::PAD[1]))
+    );
+}
