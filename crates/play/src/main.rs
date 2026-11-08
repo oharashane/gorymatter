@@ -19,6 +19,7 @@ mod comeback;
 mod cyber;
 mod dark;
 mod dealer;
+mod dump;
 mod ebike;
 mod electric;
 mod eraser;
@@ -5427,13 +5428,17 @@ impl Game {
             if let Err(e) = self.make_homes_late() {
                 eprintln!("play: the homes' late cars: {e}");
             }
-            // (and the race track, its gates and the world's edge past it, last of all, D-129)
+            // (and the race track, its gates and the world's edge past it, D-129)
             if let Err(e) = self.make_track() {
                 eprintln!("play: the race track: {e}");
             }
             // (and the monster truck on the track's grass, after it, D-132)
             if let Err(e) = self.make_track_homes() {
                 eprintln!("play: the monster truck: {e}");
+            }
+            // (and the dump truck in the freight yard after it, last of all, D-133)
+            if let Err(e) = self.make_dump() {
+                eprintln!("play: the dump truck: {e}");
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
@@ -5442,6 +5447,8 @@ impl Game {
         self.test_respawn_lot();
         // (for pictures, a pile of the dead fading, D-130's addition)
         self.fade_demo();
+        // (for pictures, the dump truck tipping out a load of the dead, D-133)
+        self.dump_demo();
         self.tend_garage();
         // (the race track's gates: latching, a latch giving, a hinge tearing, D-129)
         self.tend_gates();
@@ -5497,9 +5504,13 @@ impl Game {
         self.bus_turn_demo();
         // (each trailer braked as its tractor is, D-112)
         self.trailers_before();
+        // (the dump trucks' hoists as the settings have them, their tailgates' latches, D-133)
+        self.dump_tick();
         for v in self.vehs.iter_mut() {
             v.built.ride(&mut self.world);
             v.built.tend_sheets(&mut self.world, DT);
+            // (a hinge with a motor, the dump truck's bed and its tailgate's latch, D-133)
+            v.built.tend_motors(&mut self.world);
         }
         self.sheet_objects();
         self.places();
@@ -7632,6 +7643,10 @@ impl Game {
             if self.vehs[slot].model == "police" {
                 self.vehs[slot].siren = !self.vehs[slot].siren;
             }
+            // (the dump truck's bed up or down, D-133: L is the key of the vehicle you drive)
+            if self.vehs[slot].model == dump::MODEL {
+                self.dump_key(k, slot);
+            }
         }
         let (mut shifted, mut grind) = (None, false);
         self.drive_with(Some(k), slot, input, &mut shifted, &mut grind);
@@ -9241,10 +9256,11 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         return v;
     }
     // (the pickup's bull bar, lamps and arches, the van's lamps and its inside, D-118; the
-    // monster truck's lamps and tubes, D-132)
+    // monster truck's lamps and tubes, D-132; the dump truck's lamps and stack, D-133)
     if let Some(v) = pickup::dress(model, part, centre, veh)
         .or_else(|| van::dress(model, part, centre, veh))
         .or_else(|| monster::dress(model, part, centre, veh))
+        .or_else(|| dump::dress(model, part, centre, veh))
     {
         return v;
     }
@@ -9415,6 +9431,7 @@ mod tests {
     mod dealer;
     mod driving;
     mod dually;
+    mod dump;
     pub(crate) mod ebike;
     mod engines;
     mod fastcars;

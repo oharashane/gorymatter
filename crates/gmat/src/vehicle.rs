@@ -700,6 +700,11 @@ pub struct Hinge {
     /// unlatched it lifts). 0 by default.
     #[serde(default)]
     pub opens: f32,
+    /// A motor that turns it (D-133, `crate::powered`): `{ torque, speed }`, N·m and degrees a
+    /// second. It holds the hinge where it was built until the game asks it for another angle
+    /// (the dump truck's bed, tipped by its driver's key). Not with a latch or a spring.
+    #[serde(default)]
+    pub motor: Option<crate::powered::Motor>,
 }
 
 /// Turns a hinge's motor into a spring of `opens` N·m toward the limit that is not 0.
@@ -1222,6 +1227,17 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
                     p.id
                 ));
             }
+            if let Some(m) = &h.motor {
+                if let Some(e) = m.problems() {
+                    errors.push(format!("panel {}.hinge.motor: {e}", p.id));
+                }
+                if h.latch.is_some() || h.opens > 0.0 {
+                    errors.push(format!(
+                        "panel {}.hinge: a motor, or a latch and a spring, not both",
+                        p.id
+                    ));
+                }
+            }
         }
         if let Some(b) = &p.bend {
             if p.hinge.is_some() || p.crush.is_some() {
@@ -1397,6 +1413,8 @@ pub struct PanelBody {
     /// A hinged panel's latch, while it holds (its mount a weld until then); a pin to
     /// another panel, while it holds.
     pub latch: Option<Latched>,
+    /// A hinge with a motor (D-133): what turns it, tended before each step (`tend_motors`).
+    pub powered: Option<crate::powered::PoweredHinge>,
     pub pin: Option<Hold<PointConstraint>>,
     /// A crush mount (D-32: crushed metal stays crushed), welded while its car is parked: when
     /// the car moves (`CRUSH_MOVING`) or a blow pushes it past its rating (`crush_force`, N
@@ -2163,6 +2181,7 @@ pub fn spawn(
         let fixed =
             || FixedConstraintSettings::new(point, (rot * Vec3::X).into(), (rot * Vec3::Y).into());
         let latched = p.hinge.as_ref().is_some_and(|h| h.latch.is_some());
+        let mut powered = None;
         let weld = match (&p.hinge, p.crush) {
             // a bend: welded until it bends (see `BendHold`)
             _ if p.bend.is_some() => Mount::Weld(world.create_constraint(base, body, &fixed())?),
@@ -2185,6 +2204,9 @@ pub fn spawn(
                     .max_friction_torque(h.bends),
                 )?;
                 spring_open(world, id, limits, h.opens);
+                if let Some(m) = h.motor {
+                    powered = Some(crate::powered::PoweredHinge::new(id, m));
+                }
                 Mount::Hinge(id)
             }
             (None, None) => Mount::Weld(world.create_constraint(base, body, &fixed())?),
@@ -2258,6 +2280,7 @@ pub fn spawn(
                 .map(|b| Quat::from(b.rotation()).inverse() * own)
                 .unwrap_or(Quat::IDENTITY),
             latch,
+            powered,
             pin,
             crush_limits: match p.crush {
                 Some([travel, _]) if p.at[2] >= 0.0 => (-travel, 0.0),
@@ -2362,6 +2385,24 @@ pub fn spawn(
 }
 
 impl Built {
+    /// Its hinges with motors (D-133), each tick before the step: each motor asked for the speed
+    /// its angle still to go calls for (`powered::PoweredHinge::tend`); one torn off, nothing.
+    pub fn tend_motors(&mut self, world: &mut PhysicsWorld) {
+        for p in self.panels.iter_mut() {
+            if let (Some(m), Some(Mount::Hinge(_))) = (p.powered.as_mut(), p.weld) {
+                m.tend(world);
+            }
+        }
+    }
+
+    /// Panel `id`'s powered hinge, while it hangs on it.
+    pub fn powered(&mut self, id: &str) -> Option<&mut crate::powered::PoweredHinge> {
+        self.panels
+            .iter_mut()
+            .find(|p| p.id == id && matches!(p.weld, Some(Mount::Hinge(_))))
+            .and_then(|p| p.powered.as_mut())
+    }
+
     /// Its sheets, each tick before the step: made once it has settled; each edge let go
     /// when the panel holding it has come off; held points moved with their bodies; every
     /// tenth tick, set in the shape it is bent to, or put back if it has come apart.

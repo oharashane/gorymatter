@@ -22,6 +22,11 @@
 //! - **The monster truck** (D-132) on the race track's grass inside its north gate, between the
 //!   gate's road and the start's grid, facing the way the race runs: made at the first step after
 //!   the track (`Game::make_track_homes`), on its grass.
+//! - **The dump truck** (D-133) in the freight yard between its two sheds by the north gate, nosed
+//!   south into the yard, its bed to the fence: where a yard keeps its works truck. It is no lot
+//!   car: it is made at the first step after the race track and the monster truck, last of all
+//!   (`Home::late`, and `HomeKind::Dump` waits for `dump::make_dump`), so every body made before it
+//!   is made as it was.
 //!
 //! None of these draws from the town's random numbers or adds a part: a home is a place, and the
 //! game makes the vehicle there (`lot.rs`, `comeback.rs`).
@@ -37,6 +42,8 @@ pub enum HomeKind {
     Police,
     /// The monster truck's by the race track's grid (D-132), made after the track.
     Monster,
+    /// The dump truck (D-133).
+    Dump,
 }
 
 /// A vehicle's home outside the car lot: its model, where it stands (its frame's middle on the
@@ -77,6 +84,12 @@ const SHOWROOM_CARS: [(&str, &str, f32, f32, f32); 2] = [
 /// The plow's place in the freight yard, inside its north gate (x −50 to −32 on z −170), facing
 /// north out of it.
 const PLOW_AT: ([f32; 2], f32) = ([-36.0, -181.0], 0.0);
+/// The dump truck's place in the freight yard (D-133): between the two sheds east of the north
+/// gate (x −20 to −10 and 4 to 18, their south walls at z −184 and −186), nosed south into the yard
+/// so it drives straight out, its tailgate 6.6 m short of the fence; and its footprint's half length
+/// and width.
+const DUMP_AT: ([f32; 2], f32) = ([-3.0, -180.5], 180.0);
+const DUMP_HALF: [f32; 2] = [3.9, 1.3];
 /// The bus: its frame's middle to its bumpers (ahead, behind) and its half width (`busbay`'s, D-111),
 /// and how far its side keeps from the kerb's edge.
 const BUS_AHEAD: f32 = 4.75;
@@ -247,6 +260,19 @@ impl Gen {
         self.bus_home();
         self.police_homes(blocks);
         self.monster_home();
+        // the dump truck in the freight yard, after every other home so none of theirs moves
+        // (D-133)
+        if self.c.outskirts.is_some() {
+            let ([x, z], heading) = DUMP_AT;
+            self.c.homes.push(Home {
+                model: "dump",
+                name: "dump truck",
+                kind: HomeKind::Dump,
+                at: [x, 0.0, z],
+                heading,
+                late: true,
+            });
+        }
     }
 
     /// The monster truck on the race track's grass by the grid (see the module's note): the north
@@ -432,6 +458,7 @@ fn footprint(h: &Home) -> ([f32; 2], Vec3) {
         ),
         HomeKind::Plow => ([4.6, 1.6], at),
         HomeKind::Monster => (MONSTER_HALF, at),
+        HomeKind::Dump => (DUMP_HALF, at),
         _ => (CAR_HALF, at),
     }
 }

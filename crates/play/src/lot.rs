@@ -147,8 +147,14 @@ impl Game {
             return Ok(());
         }
         for i in 0..self.city.homes.len() {
-            // (the monster truck's after the track it stands by, `make_track_homes`)
-            if self.city.homes[i].late && self.city.homes[i].kind != city::HomeKind::Monster {
+            // (the monster truck's after the track it stands by, `make_track_homes`, D-132; the dump
+            // truck's after that, last of all, D-133: `dump::make_dump`)
+            if self.city.homes[i].late
+                && !matches!(
+                    self.city.homes[i].kind,
+                    city::HomeKind::Monster | city::HomeKind::Dump
+                )
+            {
                 self.make_home_car(i)?;
             }
         }

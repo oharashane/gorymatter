@@ -1,0 +1,219 @@
+//! A powered hinge (D-133): a hinge turned by its own motor to an angle asked for, no faster than
+//! the motor's `speed` and with no more than its `torque`, and held there with that torque. The
+//! dump truck's bed tips on one (`vehicles/dump.toml`'s `bed`, a vehicle panel's `hinge` with a
+//! `motor`; play's `dump.rs` asks it for an angle), its tailgate is latched by another; and the
+//! contraption kit's hinges, when things have hinges (D-127's next families), are meant to be
+//! driven by the same: a Jolt hinge constraint and a `Motor`, tended each tick before the step.
+//!
+//! It is Jolt's hinge motor in velocity mode: each tick the angle still to go, times `GAIN`, is the
+//! speed asked for, at most `speed` either way, so it turns at its speed until it is near the angle
+//! and eases onto it, and a push that moves it off is pushed back, as a hydraulic ram holds what
+//! its valve shuts on, up to its pressure. Past its `torque` it gives: a load too heavy is not
+//! lifted, and one dropped onto it pushes it down. Nothing is moved without force (D-03): what it
+//! carries rides on it by contact and friction, and slides off when it tips far enough.
+
+use oxijolt::{ConstraintId, HingeConstraint, MotorSettings, MotorState, PhysicsWorld};
+use serde::Deserialize;
+
+/// A hinge's motor, as a file gives it: the most it turns or holds with (N·m) and the fastest it
+/// turns (degrees a second).
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Motor {
+    pub torque: f32,
+    pub speed: f32,
+}
+
+impl Motor {
+    /// What is wrong with it, if anything.
+    pub fn problems(&self) -> Option<&'static str> {
+        (!(self.torque > 0.0 && self.speed > 0.0 && self.speed <= 360.0))
+            .then_some("a torque above 0 N·m and a speed above 0, at most 360 degrees a second")
+    }
+}
+
+/// The angle still to go (rad) times this is the speed asked for (rad/s), up to the motor's
+/// speed: within its speed over this of the angle, it eases onto it.
+pub const GAIN: f32 = 4.0;
+/// A speed or a torque asked of Jolt again only when it has changed by more than these (rad/s,
+/// N·m): asking wakes the hinge's bodies, so a hinge standing still lets them sleep.
+const ASK_SPEED: f32 = 1e-3;
+const ASK_TORQUE: f32 = 1.0;
+
+/// A hinge and its motor, the angle it is asked for and what was last asked of Jolt.
+#[derive(Debug, Clone)]
+pub struct PoweredHinge {
+    pub joint: ConstraintId<HingeConstraint>,
+    pub motor: Motor,
+    /// The angle asked for (rad, as the hinge measures it, clamped by Jolt to its limits), or
+    /// none: free on its hinge, turned only by what pushes it (the hinge's friction aside).
+    target: Option<f32>,
+    asked: Option<(f32, f32)>,
+}
+
+impl PoweredHinge {
+    /// `joint` driven by `motor`, asked to hold the angle it stands at when built (0).
+    pub fn new(joint: ConstraintId<HingeConstraint>, motor: Motor) -> PoweredHinge {
+        PoweredHinge {
+            joint,
+            motor,
+            target: Some(0.0),
+            asked: None,
+        }
+    }
+
+    /// Turn to `angle` (rad) and hold it there.
+    pub fn aim(&mut self, angle: f32) {
+        self.target = Some(angle);
+    }
+
+    /// Let it swing free: the motor off.
+    pub fn free(&mut self) {
+        self.target = None;
+    }
+
+    /// The angle asked for, or none if free.
+    pub fn target(&self) -> Option<f32> {
+        self.target
+    }
+
+    /// The angle it stands at (rad), if its hinge is still there.
+    pub fn angle(&self, world: &PhysicsWorld) -> Option<f32> {
+        world.constraint(self.joint).ok().map(|c| c.current_angle())
+    }
+
+    /// The torque its motor gave over the last step (N·m), `dt` the step's length.
+    pub fn torque(&self, world: &PhysicsWorld, dt: f32) -> f32 {
+        world
+            .constraint(self.joint)
+            .map_or(0.0, |c| c.total_lambda_motor().abs() / dt)
+    }
+
+    /// Whether it stands within `within` rad of the angle asked for (never, free).
+    pub fn there(&self, world: &PhysicsWorld, within: f32) -> bool {
+        match (self.target, self.angle(world)) {
+            (Some(t), Some(a)) => (t - a).abs() <= within,
+            _ => false,
+        }
+    }
+
+    /// Before a step: the motor asked for the speed the angle still to go calls for, with its
+    /// torque (or switched off, free). Nothing if its hinge is gone (torn off).
+    pub fn tend(&mut self, world: &mut PhysicsWorld) {
+        let Some(angle) = self.angle(world) else {
+            return;
+        };
+        let speed = self.motor.speed.to_radians();
+        let want = match self.target {
+            Some(t) => (((t - angle) * GAIN).clamp(-speed, speed), self.motor.torque),
+            None => (0.0, 0.0),
+        };
+        if self.asked.is_some_and(|(v, t)| {
+            (v - want.0).abs() <= ASK_SPEED && (t - want.1).abs() <= ASK_TORQUE
+        }) {
+            return;
+        }
+        let Ok(mut c) = world.constraint_mut(self.joint) else {
+            return;
+        };
+        if want.1 > 0.0 {
+            let _ = c.set_motor_settings(MotorSettings::default().torque_limits(-want.1, want.1));
+            let _ = c.set_target_angular_velocity(want.0);
+            c.set_motor_state(MotorState::Velocity);
+        } else {
+            c.set_motor_state(MotorState::Off);
+        }
+        self.asked = Some(want);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lab::world::DT;
+    use oxijolt::{BodySettings, HingeConstraintSettings, RVec3, Shape};
+
+    /// A plank 3 m long on a hinge at one end to a block behind it (clear of it), level, with
+    /// `load` kg on it as its own mass; its motor `motor`. The world, the hinge, the plank.
+    fn plank(load: f32, motor: Motor) -> (PhysicsWorld, PoweredHinge, oxijolt::BodyId) {
+        let mut world = crate::vehicle::new_world(1).expect("a world");
+        let base = world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(0.5, 0.4, 0.5)).unwrap(),
+                &BodySettings::new_static().position(RVec3::new(0.0, 0.4, -0.6)),
+            )
+            .unwrap();
+        let plank = world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(0.5, 0.05, 1.5)).unwrap(),
+                &BodySettings::new_dynamic()
+                    .position(RVec3::new(0.0, 1.0, 1.5))
+                    .mass(load),
+            )
+            .unwrap();
+        let joint = world
+            .create_constraint(
+                base,
+                plank,
+                &HingeConstraintSettings::new(
+                    RVec3::new(0.0, 1.0, 0.0),
+                    oxijolt::Vec3::new(-1.0, 0.0, 0.0),
+                    oxijolt::Vec3::new(0.0, 1.0, 0.0),
+                )
+                .limits(-0.3, 60f32.to_radians()),
+            )
+            .unwrap();
+        (world, PoweredHinge::new(joint, motor), plank)
+    }
+
+    fn run(world: &mut PhysicsWorld, hinge: &mut PoweredHinge, secs: f32) {
+        for _ in 0..(secs / DT).round() as usize {
+            hinge.tend(world);
+            world.step(DT).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_powered_hinge_turns_at_its_speed_holds_and_gives_past_its_torque() {
+        // (D-133) a tonne 1.5 m out takes 14.7 kN·m to hold level: a motor of 20 kN·m at 10
+        // degrees a second holds it, turns it to 45 degrees in about 4.5 s and holds it there, and
+        // brings it back; one of 10 kN·m lets it sink onto its stop below and never lifts it
+        let m = Motor {
+            torque: 20_000.0,
+            speed: 10.0,
+        };
+        let (mut world, mut hinge, _) = plank(1000.0, m);
+        run(&mut world, &mut hinge, 1.0);
+        let held = hinge.angle(&world).unwrap().to_degrees();
+        hinge.aim(45f32.to_radians());
+        run(&mut world, &mut hinge, 2.0);
+        let half_way = hinge.angle(&world).unwrap().to_degrees();
+        run(&mut world, &mut hinge, 4.0);
+        let there = hinge.angle(&world).unwrap().to_degrees();
+        let torque = hinge.torque(&world, DT);
+        hinge.aim(0.0);
+        run(&mut world, &mut hinge, 6.0);
+        let back = hinge.angle(&world).unwrap().to_degrees();
+        let weak = Motor {
+            torque: 10_000.0,
+            speed: 10.0,
+        };
+        let (mut world, mut hinge, _) = plank(1000.0, weak);
+        hinge.aim(45f32.to_radians());
+        run(&mut world, &mut hinge, 6.0);
+        let sank = hinge.angle(&world).unwrap().to_degrees();
+        hinge.free();
+        run(&mut world, &mut hinge, 1.0);
+        let free = hinge.target();
+        println!(
+            "POWERED: held level at {held:.2}°; asked 45°, at {half_way:.2}° 2 s on and {there:.2}° 6 s on, holding with {:.1} kN·m; back to {back:.2}°; the weak motor's at {sank:.2}°",
+            torque / 1000.0
+        );
+        assert!(held.abs() < 0.5, "held level");
+        assert!((half_way - 20.0).abs() < 1.0, "at its speed");
+        assert!((there - 45.0).abs() < 0.5, "there");
+        assert!(back.abs() < 0.5, "back");
+        assert!(sank < -10.0, "gave");
+        assert!(free.is_none());
+    }
+}
