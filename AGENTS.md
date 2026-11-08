@@ -315,9 +315,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   zombie by default); while the smart ones do, their map takes such steps up to `smart::CLIMB`
   (`Nav::climb`), square along the grid, and a smart one does not step up for someone standing on
   the top within reach of its foot (`stepup::reach_from_foot`, `Tune::reach`, D-116's addition). The town's raised places to step up onto (D-116,
-  `city/raised.rs`, `city::RaisedMark`) are the last parts but the dealership's (`City::raised_parts`,
-  after the alleys' walls): code that slices `parts` by the places made last subtracts `dealer_parts`,
-  then `raised_parts`, first. The game
+  `city/raised.rs`, `city::RaisedMark`) are the last parts but the dealership's and the race track's
+  (`City::raised_parts`, after the alleys' walls): code that slices `parts` by the places made last
+  subtracts `track_parts`, then `dealer_parts`, then `raised_parts`, first. The game
   makes them solid at the first step after the alleys' walls (`Game::make_raised`), before the
   garage looks for room, which keeps its way out clear of them. Their faces stand on the smart
   zombies' 0.5 m grid and their tops are a metre deep or more, or the map does not take them (a
@@ -356,4 +356,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   away and paved (`CarLot::ground`), kept out of the generators' and the spiders' choices. The terminal
   that builds a car is the dealership's (`Use::Dealer`, `open_dealer`, `city::Dealer`'s pad); the auto
   shop's paints the car in its paint bay or its repair bay.
+- The race track (D-129, `city/track.rs`, `play::track`) is the town's very last parts
+  (`City::track_parts`), made at the first step after the dealership's (`Game::make_track`): a car,
+  a body or a test set on it before the first step stands where its solids will be. The highway's
+  parts its gates cut, and the fence that stood over the sound wall, are made where they always were
+  (`City::uncut`, `City::old_fences`) and taken away at the first step, so every body keeps its number;
+  `PLAY_NO_TRACK=1` leaves all of it out (master's world, physically) for a dice comparison. The
+  world's edge is its closing wall (`city::EDGE_IN`), not the sound wall. Its static bodies are made a
+  48 m square of ground at a time: compounds made in the list's order spanned a side and cost the step.
 - `cargo fmt` before committing.

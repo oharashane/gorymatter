@@ -11918,3 +11918,198 @@ on demand though".
   at the dealership in every town; the rally car still at the trailhead (it is a lot's bay in the
   game, but it is not in the lot); what goes on the open paving the lot left. **Not yet**: cars
   inside the showroom; the showroom's glass is the town's dark glass, not see-through.
+
+## D-129 — A race track round the outside of the ring highway, through gates in its sound wall north, south, west and east that E opens and shuts; the world's edge out past the track (2026-11-07)
+
+The owner, on the sandbox plan's eighth question, the first new place (D-124): "race track, outside
+around the highway loop with gated entrances NSWE". Built on dev (D-122):
+`crates/play/src/city/track.rs` lays it out, `crates/play/src/track.rs` makes it and works the
+gates.
+
+- **Where.** Right round the highway beyond its sound wall, on the same rounded square, its corners
+  about the highway's corner points: from the sound wall's outer face 12 m of grass, then the track,
+  16 m wide, then 12 m of gravel, then the closing wall. Its inner edge is 37.3 m out of the
+  highway's inner edge (310.3 m from the middle of town on a straight), its outer edge 53.3 m, the
+  closing wall's inner face 65.3 m (338.3 m from the middle); round a corner its inner edge is 147.3
+  m from the corner's point. A lap on its middle line is 2,280 m (the city test's print). A race
+  track, not a second highway: one surface, darker tarmac, white edge lines; raised kerbs in red and
+  white round each corner's inside, 1.2 m wide, a flat top 5 cm up between two slopes; red and white
+  blocks 1 m high and 0.8 m deep along each corner's outside in front of the closing wall; a plain
+  concrete barrier 1 m high along the straights' outside in front of it.
+- **The corners banked as the highway's, 12 degrees**, the track rising outward from its inner edge,
+  which stays on the ground, eased in over the last 60 m of each straight and the first 40 m round
+  its inner edge, as the highway's (D-26). Measured (play's `round_a_banked_track_corner`: a sedan
+  as the game tunes it held to the track's middle round its first corner by D-26's driver), banked
+  and level: banked, at 120, 140 and 160 km/h it kept its line (0.0 m wide each time), slowest 117,
+  136 and 146 km/h, jolted at most 8.0, 7.6 and 8.8 m/s² as a snapshot sees it; level, at 120 and
+  140 it kept its line too (slowest 118 and 135), and at 160 it went 7.1 m wide and off the track,
+  slowest 130. Banked it holds its line at 160 km/h, where level it went 7.1 m wide and off the
+  track. So the highway's slant is kept.
+- **The gravel rises on at the corners' slant to the closing wall**, solid all the way down (hulls
+  under it and under the track, as the highway's banked road has, D-26): made first level beyond the
+  track's outer edge, as the highway's shelf is, a sedan sent off the top of the banking at 100 km/h
+  (play's `a_car_does_not_leave_the_world`) left the crest flying, its bumper 4.89 m up over the
+  blocks' tops at 4.46 m, into the wall, and a headlight that came off it went on 6.66 m past the
+  wall's face; with the gravel rising on, the same car stopped 0.62 m short of it. Round a corner
+  the closing wall now stands as high up as the slant takes the gravel. Nothing gets under the
+  track: play's `nothing_ends_up_under_the_tracks_banked_corner` throws a rider's box and a zombie's
+  capsule down onto it, along it up and down, and puts them in 0.3 m under the track and under the
+  gravel, and 3 s later each stood on top (each from 0.12 to 0.41 m over the surface); one set in at
+  the ground's level stays deep in the fill, as under the highway's corner.
+- **The world's edge is the closing wall now.** Concrete, 6 m high and capped, as the highway's
+  sound wall; over it the unseen fence that nothing thrown gets over, now 120 m high: over the sound
+  wall it stood 40 m, just beyond the highway's outer lane, and with the fence gone from there a
+  high throw from that lane has the grass, the track and the gravel to rise over before the closing
+  wall (measured with the fence left 40 m high over the closing wall, a crate thrown from that lane
+  up at 40 m/s and out at 10 came down 14.85 m past the closing wall's face; so three times as
+  high). The ground runs on 30 m past the closing wall's foot (the server's ground is four more
+  boxes round the band's, made at the first step; the town's and the band's are as they were), and
+  is drawn 14 m past it. Measured, nothing leaves (play's world-edge tests, the edge's face 338.30 m
+  out): a sedan at 100 km/h straight at the closing wall from the track came to 338.28 m (the
+  barrier took it), 10 degrees into it 336.70 m, into a corner 337.68 m; crates thrown from the
+  highway's outer lane and from the track's outer edge at 30 m/s up and out, 40 up and 10 out, and
+  12 up and 45 out, the furthest 338.17 m; a player running and jumping at it from the gravel for 15
+  s, 337.98 m. The sound wall still stops a car where no gate is: from the highway at 100 km/h,
+  293.08, 292.48 and 292.61 m, inside its face at 297.90 m, as before.
+- **The gates.** One in each side's sound wall, 20.4 m along from the side's middle the way the ring
+  runs (east at z 20.4, north at x −20.4, west at z −20.4, south at x 20.4): the highway's lamps
+  stand one at every side's middle, 1 m behind its barrier, and the gate goes halfway between that
+  one and the next so no lamp moved (a lamp moved would move every body made after it). The north
+  one is a little east of where the street you start in meets the highway: up your street, across
+  the highway, through the gate. An opening 14 m wide through the barrier, the gravel behind it
+  paved, 10 m through the sound wall, and a road on across the grass to the track; posts either side
+  of the wall's opening, and in it two steel leaves (yellow rails and stiles, steel bars), 4.94 m
+  long and 2 m high, 180 kg each, each hung on its post by a hinge with a motor (4,000 N·m at most,
+  0.8 rad/s), swinging out toward the track to 90 degrees, so open they stand along the road's
+  sides. Shut, a latch holds each leaf both ways (its hinge's stops close round it). E looking at a
+  leaf (D-115; the glow on its latch end) lifts the latches and swings both open, E again swings
+  them shut, and each latches as it comes shut (play's `e_opens_and_shuts_a_gate`: both past 85
+  degrees 1.98 s after E, both latched 2.10 s after E again). Their clank is a sound zombies hear,
+  as a knock (D-105).
+- **What a car does to a shut gate is the physics'.** The latch and the hinge are written from the
+  steel, not tuned to an outcome: a 20 mm steel drop bolt at a leaf's free end shears at about 75
+  kN, 370 kN·m about the hinge a leaf away; two such pins hang a leaf, 150 kN between them; each
+  judged on what it carried averaged over a tenth of a second, as the garage door's hinge (D-110).
+  The latch given, the leaf swings on its motor alone and never latches again; the hinge torn, the
+  leaf falls free. Measured (play's `gate_rammed`: a sedan at the north gate square on at its
+  middle, held to each speed by its driver, the gas down once stopped; then coasting from 1 m off):
+  driven, it held at 10, 20 and 30 km/h (the latches carried at most 92.3, 181.7 and 311.9 kN·m, the
+  hinges 21.3, 41.3 and 69.9 kN), and both latches gave at 40, 50, 60, 80 and 100 km/h (398.5 to
+  548.1 kN·m), the car stopped at the gate each time (its middle not 0.5 m past it in 4 s);
+  coasting, it held at 20 and 30 (at 10 the car, its hand brake on, never reached it), one latch
+  gave at 40 and both from 50, and the car went through at 80 and 100; the hinges carried at most
+  136.7 kN. So a car pushing at it at low speed is held (play's
+  `a_shut_gate_holds_a_car_at_low_speed`: 10 km/h, the gas held 6 s, not through, the latches held
+  at most 97.7 kN·m); rammed at 40 km/h or more its latches give (`a_gate_rammed_at_speed_gives`, at
+  60). No hinge tore at any speed tried.
+- **Zombies go through an open gate like anyone** (play's
+  `a_zombie_goes_through_an_open_gate_and_not_a_shut_one`: a city zombie set 8 m before the north
+  gate on the highway's side, the player 12 m beyond it on the track's, came through the open gate
+  at 9.9 s and not through the shut one in 30 s).
+- **The start**: a chequered line across the north straight, 70 m along from its middle the ring's
+  way (at x −70, west of the north gate), the race running west over it, and a grid of six boxes
+  behind it, two abreast, the outside one 4 m back. No timing yet (D-124's records and leader board,
+  item 5): `city::Track::crossed(a, b)` says whether a move from a to b crossed the line between its
+  ends and which way; a car's middle each tick before and after is what timing will hang on it
+  (`the_start_line_says_which_way_it_was_crossed`). Nothing calls it yet.
+- **Lit**: 60 floodlights, cool white, on masts outside the closing wall about 45 m apart, their
+  arms over the wall and the gravel; out of anyone's reach, so static, not things that fall.
+- **The grass and the gravel grip as the off-road ground's** (D-54): the grass is the dry grass
+  (0.55), the gravel as loose as the track's dirt (0.45); the track grips as the town's ground
+  (0.9), the kerbs as its kerbs (0.8). Each lies a hair over the ground, as the off-road ground
+  does, so a wheel meets it first.
+- **Every body made before the first step made as it was.** The track's parts are the town's very
+  last (`City::track_parts`, after the dealership's), its grass and gravel kept out of the
+  outskirts' surfaces, and the game makes them at the first step after the dealership's
+  (`Game::make_track`). The highway's parts the gates cut (the barrier and the wall with its cap on
+  each straight, a post in each opening) are generated cut, and the parts as they stood are kept
+  (`City::uncut`) and made in their place; the fence over the sound wall too (`City::old_fences`);
+  at the first step those 364 bodies are taken away and the cut parts, the track, the closing wall,
+  its fence, the ground past it and the gates made. `PLAY_NO_TRACK=1` leaves all of that out: the
+  world is master's, physically (5,925 bodies, as master's). The page is sent the cut highway and
+  the track from the start.
+- **What it costs.** Play's `step_time` and `town_timing` (seed 1987's town, its horde, one player,
+  1,200 steps), master's commit (cb8063a) and this build in turn, three rounds, the machine shared
+  (its load 6.9 to 8.4 on 12 cores):
+
+  | | master | this build |
+  |---|---|---|
+  | a step, wall clock | 4.16, 3.41, 3.67 ms | 3.40, 4.17, 3.48 ms |
+  | a step, the process's CPU (all threads) | 6.88, 6.25, 6.49 ms | 6.22, 6.80, 6.25 ms |
+  | and in the kernel | 0.60, 0.69, 0.62 ms | 0.70, 0.64, 0.68 ms |
+  | the town generated (median of 5) | 12.2, 11.4, 12.2 ms | 11.7, 12.1, 12.2 ms |
+  | its props lifted out | 0.22, 0.17, 0.28 ms | 0.22, 0.22, 0.21 ms |
+  | the whole game made (median of 3) | 325, 306, 324 ms | 315, 326, 322 ms |
+  | objects; bodies, after the first step | 2,696; 5,925 | 2,708; 6,045 |
+  | the city sent; a full snapshot; then | 2,804 kB; 85.2 kB; 146.3 kB/s | 4,288 kB; 85.5 kB; 146.4 kB/s |
+
+  The step first came out 0.75 ms dearer in every round (5.02, 5.03 and 5.00 ms a step on master
+  against 5.82, 5.75 and 5.74 here, and 5.03 with the track's bodies left out, `PLAY_NO_TRACK=1`):
+  the track's standing parts were made as compounds of 64 in the list's order, so one held the masts
+  of a whole side and its corners, and every body awake in the town within its bounds was met by it
+  each step; made by squares of ground 48 m across instead (and the surfaces cut the same way), the
+  step is master's. The page (headless Chromium on this machine's GPU, 1280×720, the moon at 0.3,
+  the same six views, `train/runs/track/shots.js`): the town's triangles 291,260 on master and
+  371,548 here, drawn a frame about 392,500 and 475,000, one draw call more; its lights 382 and 442;
+  its own render time a frame, median, master 6.0, 5.5, 5.6, 5.6, 6.0 and 5.5 ms and here 7.2, 5.4,
+  5.3, 5.2, 5.9 and 5.3 ms in the same views (the whole loop from above here with the fog pinned
+  thin, which master's page cannot). From loading to its light baked (`bake.js`): master 2.03, 1.94
+  and 2.18 s, here 2.35, 2.21 and 2.36 s. The city a page is sent once: 2,804 kB on master, 4,288 kB
+  here, of which the track's parts are 1,356 kB (`track_json_sizes`; made first with a row a metre
+  apart all round the corners and more strips across, they were 2,310 kB, and were cut to every
+  other row where the slant is whole, fewer strips where the light needs none, and their numbers to
+  the millimetre) and the masts' glowing lamps most of the rest. The family's iMacs were not
+  measured: on them the 82,000 more triangles a frame and the 60 more lights to bake cost more than
+  here.
+- **The town's print** (`the_props_come_out_as_they_were`, D-127) made again from this code (the
+  seven files deleted, the test run once, nothing edited by hand), against the prints master's code
+  makes: in each of the seven towns 13 lines gone and 23 new, the same lines in each: the sums of
+  the static slots the highway's edge and the track use (concrete, metal; the asphalt, dirt and
+  stripe quads; the concrete, earth and grass surfaces) and the new ones (kerbred and kerbwhite
+  boxes; char, earth and track quads; gravel, kerb, stripe and track surfaces), the steady channel's
+  lights, halos and glows (the masts'), the glowing boxes' sum, and the summary's parts, lights and
+  glowing boxes (seed 1987: 6,976 parts to 8,798, 382 lights to 442, 29 glowing boxes to 89). Every
+  prop, post, barrel, crate, loose thing, car, wreck and parked vehicle's line is as it was. The
+  city's bit-exact print (`the_town_is_as_it_was`) is unchanged.
+- **Tests.** New: the city's `the_track_rings_the_highway_through_four_gates` (seeds 1987, 7 and 42:
+  four gates, one a side; nothing of the highway in their openings; the 12 cuts kept, 16 parts as
+  they stood; the closing wall's face all round, the fence over it, the ground past it; the slant;
+  the surfaces facing up; the line and the grid; the north gate's road outside the highway, the
+  dealership inside it) and `the_start_line_says_which_way_it_was_crossed`; play's
+  `the_track_is_made_at_the_first_step_and_the_edge_moves_out`, `e_opens_and_shuts_a_gate`,
+  `a_shut_gate_holds_a_car_at_low_speed`, `a_gate_rammed_at_speed_gives`,
+  `a_zombie_goes_through_an_open_gate_and_not_a_shut_one`, `round_a_banked_track_corner`,
+  `nothing_ends_up_under_the_tracks_banked_corner`; measures kept, ignored: `gate_rammed`,
+  `track_json_sizes`. Changed, with the reason: the world's edge tests
+  (`a_car_does_not_leave_the_world`, `a_crate_thrown_hard_stays_in`, `you_cannot_walk_or_jump_out`)
+  are held at the closing wall, the edge now, with cases from the track added (the car's at the
+  sound wall kept as they were, its 10-degree run turned to scrape away from the east gate, and the
+  car set down after the first step, when the track is made; a piece of a crumpling car driven into
+  the closing wall at 100 km/h may sit into its 0.4 m for a moment, so the track's cases are held at
+  its outer face); the highway's test counts the fence as it stood (`old_fences`); the dealership's
+  test and the slices of the parts counted from the end subtract the track's first. Play's full
+  suite: 445 passed, 0 failed, 202 ignored (2,024 s on the shared machine); no scene's dice turned.
+  gmat: 46 passed, 0 failed, 8 ignored. The wiki's check: 7 passed, and 0 problems over 212 pages.
+- **Departures from the brief, and why.** The gates are 20.4 m from each side's middle, not at it
+  (the lamps, above). The corners' run-off rises with the banking instead of lying level (the crest
+  above). The closing wall is the outer barrier, with the blocks and the concrete barrier in front
+  of it, rather than a barrier and a wall apart. The fence over the closing wall is 120 m, not the
+  highway's 40. The sound wall keeps its height but loses its fence, so a thing thrown from the
+  highway can land on the track's side. A shut gate's leaves are held by a latch as well as their
+  motor (the motor alone, 4,000 N·m, would let a car push them open at a walk).
+- **Pictures** (`train/runs/track/`, gitignored, `shots.js`), each at night and with the sun pinned
+  up: `above-shut-*.png`, the whole loop from above; `cornerabove-shut-*.png`, the north-east corner
+  from above; `corner-shut-*.png`, at the track's level coming up the east straight into it;
+  `gatehighway-shut-*.png` and `gatetrack-shut-*.png`, the north gate shut from the highway and from
+  the track's side, and `gatehighway-open-*.png` and `gatetrack-open-*.png` the same opened by E;
+  `gate-glow.png`, the leaf looked at, its glow; `start-shut-*.png`, the grid and the line from
+  behind the grid; `master-*.png`, master's same views. Taken from test servers of this build on
+  127.0.0.1:8270 and master's on 8271; the page check (`pageerr.js`) against this build's on 8270:
+  40 snaps, no errors.
+- **For the owner to judge, by eye and by driving**: the track's width and the corners' banking; the
+  kerbs' height (5 cm); the gravel rising to the wall round the corners; the gates' place a little
+  off each side's middle, their look, and how hard they are to break (they held to 30 km/h and gave
+  at 40); the floodlights; where the start line is; whether the sound wall should keep a fence over
+  it. **Not yet**: lap timing, records and a leader board (D-124, item 5; the line's `crossed` is
+  ready); pit lane, signs at the gates; the run-off's gravel slows nothing but by its grip (Jolt's
+  wheels have no drag in it).

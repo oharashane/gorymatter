@@ -840,7 +840,10 @@ impl Game {
     pub(crate) fn make_alleys(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let n = self.city.alley_parts;
         // (the raised places come after them, D-116)
-        let len = self.city.parts.len() - self.city.dealer_parts - self.city.raised_parts;
+        let len = self.city.parts.len()
+            - self.city.track_parts
+            - self.city.dealer_parts
+            - self.city.raised_parts;
         for p in &self.city.parts[len - n..len] {
             if let city::Part::Box { b, .. } = p {
                 let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;

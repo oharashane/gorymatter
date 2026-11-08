@@ -168,6 +168,7 @@ impl Game {
     pub(crate) fn make_chargers(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         // (its parts lie before the range's and the alleys' walls, D-66, D-100)
         let end = self.city.parts.len()
+            - self.city.track_parts
             - self.city.dealer_parts
             - self.city.raised_parts
             - self.city.alley_parts

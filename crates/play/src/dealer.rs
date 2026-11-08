@@ -19,9 +19,10 @@ impl Game {
             return Ok(());
         }
         let n = self.city.dealer_parts;
-        let len = self.city.parts.len();
+        // (the race track's come after them, D-129)
+        let len = self.city.parts.len() - self.city.track_parts;
         let mut solids = 0;
-        for p in &self.city.parts[len - n..] {
+        for p in &self.city.parts[len - n..len] {
             if let Some((shape, c, q)) = breakables::static_shape(p)? {
                 self.world.create_body(
                     &shape,

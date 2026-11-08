@@ -143,7 +143,7 @@ impl Game {
             "gib" | "splat" | "instagib" => (s(K::HearGore), "gore"),
             "hit" if more["m"].as_str() != Some("flesh") => (s(K::HearKnock), "knock"),
             "tear" | "skid" | "land" | "post_down" | "snap" | "grind" | "knock" | "pane"
-            | "engine" => (s(K::HearKnock), "knock"),
+            | "engine" | "gate" => (s(K::HearKnock), "knock"),
             _ => return None,
         };
         (r.0 >= 1.0).then_some(r)
