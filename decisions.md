@@ -13201,6 +13201,362 @@ dev (D-122). Generic, as every new vehicle is: no name, no badge.
   **Not yet**: the sling; downwash on the ground and on what is under it; a lit pad; a tail rotor
   that strikes (it is a panel, met by Jolt as one).
 
+
+## D-135 — Lap times on the race track: west over the start line, past a checkpoint at every corner's middle in turn, and over it again, timed in ticks; the best of each name in each vehicle kept in the state folder across restarts; a leaderboard and a timing tower by the line (2026-11-08)
+
+The owner, on the sandbox plan's fifth question (D-124): "records, leader board". The plan's words
+(the Claude Doc "Gory Matter Sandbox Plan", approved as revision two): "No HUD... Records: best
+times, deliveries and lives saved, with names, on boards in the world". The first records are lap
+times on the race track (D-129, whose `Track::crossed` was left ready for them). Built on dev
+(D-122): `crates/play/src/laps.rs`, `crates/play/src/city/laps.rs`, `things/leaderboard.toml`,
+`things/timing-tower.toml`.
+
+- **A lap.** It starts and ends when a player crosses the start line in the race's direction (west
+  over it on the north straight), driving a vehicle (its middle, a Jolt vehicle's chassis or a beam
+  car's frame) or on foot (their body), and counts only if they passed the checkpoint at the middle
+  of every corner on the way, in the race's order: north-west, south-west, south-east, north-east
+  (`city::Track::checkpoints`). A checkpoint is a line straight out across the whole ring at its
+  corner's middle, from the sound wall's outer face to the closing wall's inner face, so a car
+  anywhere on the track's side of the sound wall crosses it, on the track, the grass or the gravel;
+  going in at a gate, across the highway or the town and out at another misses the corners between,
+  and the lap does not count. Crossing a checkpoint back un-passes it; crossing the line back calls
+  the lap off, and the next crossing forward starts one; going round past every corner without
+  crossing the line (beside it, off the track's width) calls it off too.
+- **Timed in the game's ticks**, sixty a second, from the tick the line was crossed to the tick it
+  was crossed again: exact, and the same whatever the frame rate or the server's load. The boards
+  show minutes, seconds and hundredths ("1:04.97"); a tick is a hundredth and two thirds, so no two
+  lap times read the same.
+- **Classes.** A record is per vehicle model, and on foot is a class of its own (it cost nothing more:
+  a body's place is read as a car's is). A lap is the driver's, in what they drove the whole way:
+  getting out or into another, dying, or being moved more than 5 m in a tick (a respawn, the eraser,
+  a reset: the jump the counters leave out of what was walked and driven, `stats.rs`) calls it off.
+  Riders do not lap. A beam car laps under its model (`jeep3`, `jeep4`).
+- **The helicopter's laps count, flown low.** It flies over everything, so a lap of it is held to the
+  course: the line and every checkpoint crossed no higher than the floodlights' lamps over the track
+  (`city::MAST_HIGH`, 13.5 m); higher, they are not crossed. In its own class, as every model is, and
+  on the leaderboard with the rest, since its laps are its own row there. Why count them at all:
+  flying the track low is a skill as driving it is, physical (D-102), and the checkpoints keep it to
+  the ring, across nothing of the town; why low: a lap of the track, not of the sky. Between the
+  checkpoints it can cut a corner's inside over the grass and the highway, which no car can, and its
+  records are its own for that reason.
+- **Records that last** (`laps.json` in the state folder, `GORYMATTER_STATE`, or `GORYMATTER_LAPS`
+  named outright). Unlike the wrecks (D-130), they outlast a restart and a deploy. Each lap kept: the
+  name the player goes by, as the deaths board names them (the name they gave, `Game::credited`;
+  D-72), the model, the ticks (and the time, for anyone reading the file), the date (UTC) and the
+  moment. The file keeps the best lap of each name in each model, and the last lap set. The overall
+  list is the fastest of those bests, one row a name and model, so one driver in one car cannot fill
+  the board. A player who has not named themselves ("player N") is kept on this server's boards
+  only, never in the file, as the deaths are (D-72).
+- **Written safely.** Under a lock (`laps.json.lock`), the file read again (the other release's laps,
+  during a deploy's overlap, D-33), this server's merged in, a temp file written, synced and renamed
+  over it, as `stats.json` is: a crash never leaves it torn. One that does not read is set aside as
+  `laps.json.bad` at the next lap and the records start again; every five seconds a server reads the
+  file again if it changed, so two releases agree. With no state folder the records are kept in
+  memory only, which is what the tests and a plain `cargo run` get: in a test only `GORYMATTER_LAPS`
+  names a file (`laps::path_from_env`), so no test writes a live state folder, and a game made by
+  `Game::new` keeps its records in memory; hand-started servers are given a state folder of their own.
+- **The leaderboard** (`things/leaderboard.toml`, `Thing::LapBoard`): built as the billboard downtown
+  is (D-126), two steel posts and a 7 m frame with a screen of 40 by 20 characters, 900 kg, welded at
+  its feet three times as hard as a lamp post, on the grass inside the north straight 12 m past the
+  line, its face to the east: to the cars coming down the straight to the line and to the grid.
+  Its first page is the fastest laps, ten rows (rank, name, vehicle, time; the first in yellow), its
+  second each vehicle's record (vehicle, name, time), fifteen a page; the pages turn every 10 s, as
+  the billboard's do.
+- **The timing tower** (`things/timing-tower.toml`, `Thing::TimingTower`): a steel column and a
+  5.2 m frame 6 m up with a screen of 40 by 20 characters on it, 800 kg, welded at its foot as hard
+  as the billboard, on the gravel outside the north straight 4 m past the line, its face to the east
+  too. One page: the laps under way (name, vehicle, the corners passed, the time so far in whole
+  seconds; up to eight, the furthest round first), the last lap set with its driver's best in that
+  vehicle, and the lap record.
+- **Both are things that move and break** (D-102): one body each, held where it stands, its light out
+  in front of its screen baked in the town until it falls, its screen a sign of state `screen` the
+  page draws from the rows the server sends on a feed of its own (`Feed::Laps`, `Feed::Timing`), shot
+  out by a round as the billboard's is. Their parts stand among the town's things, after the
+  dealership's and the corner building's and before the hospital, lifted out with the other things;
+  the game makes them at the first step after everything else, the helicopter included
+  (`Game::make_lap_boards`), so every body made before them is made as it was. `PLAY_NO_TRACK=1`
+  leaves them out with the track, `PLAY_NO_LAP_BOARDS=1` alone, for a scene or a test whose dice
+  their bodies turn. In the three towns the city's test builds (seeds 1987, 7 and 42)
+  they stand in the same places: the leaderboard held at (−82.0, 304.3), its screen's middle 7.3 m up,
+  the tower at (−74.0, 332.3), 8.0 m up.
+- **The billboard downtown** shows the lap record (its time, its driver and the vehicle) in the row
+  over its standing numbers on the deaths board's pages, a row the names never reach (fifteen a page
+  leave it blank); the board itself, its names, columns and numbers, is as it was.
+- **No message line.** The game has none since D-103 (its flashed words are gone; the terminal's and
+  the lot's answers are bubbles in the world, over where you asked or 2.5 m ahead of your eyes, which
+  a car at speed leaves behind in a frame), so a lap set is said on the timing tower, not over the
+  screen. The server's log has a line for each lap.
+- **The lab's stats page** lists the records live (`/lab/stats.json`'s boards, "Fastest laps" and "Lap
+  record by vehicle", with their dates), and the wiki has a records page. The wiki's builder does not
+  read the state file: it makes `data.json` from the repo at a deploy, which would be a snapshot gone
+  stale at the next lap, so the current laps are left to the stats page, which asks the server.
+- **Measured: laps along the track's middle line** (laps' tests, seed 1987's town, a point a tick):
+  the middle line is 2,279.8 m round. At 0.7 m a tick a lap counted 3,258 ticks, the line crossed at
+  ticks 43 and 3,301. In at the west gate, across the town and out at the east one: over the line at
+  ticks 43 and 2,585, no lap. The whole lap backwards: no lap; over the line, back over it and over
+  again (west at ticks 15, 44 and 3,301), then round: one lap of 3,257 ticks, from the last. A jump of
+  40 m a third of the way round: only the next whole lap counted. Changing what it is driven in
+  halfway: none. Flown at 0.45 m a tick, 8 m over the track: one lap of 5,067 ticks; 20 m over it:
+  none.
+- **Measured: a lap driven in the game** (play's `a_lap_driven_round_the_track_is_counted`): a sedan
+  as the game tunes it, a named player at its wheel, set on the track's middle 40 m before the line at
+  100 km/h in fourth and held to 130 km/h by the test's driver (steering at the middle line ahead, as
+  the tests' drivers do), round the whole track: the test saw its middle cross the line at ticks 95
+  and 3,993, and the lap kept was 3,898 ticks, 1:04.97, 97 to 128 km/h on the lap; halfway round the
+  timing tower's row read the player, the sedan, two corners of four and 0:33.
+- **Measured: the file** (`the_file_is_written_safely`): 300 laps written one after another while a
+  reader read it 14,531 times alongside: none torn, no temp file left; a stale temp file beside it
+  changed nothing; one that did not read was set aside whole.
+- **Measured: the server's step.** Play's `step_time` (seed 1987's town, its horde, one player,
+  1,200 steps), master's commit (f74848e) and this build in turn, three rounds, the machine shared
+  (its load about 3.6 on 12 cores):
+
+  | | master | this build |
+  |---|---|---|
+  | a step, wall clock | 3.34, 3.33, 3.34 ms | 3.34, 3.36, 3.35 ms |
+  | a step, the process's CPU (all threads) | 6.15, 6.19, 6.17 ms | 6.18, 6.17, 6.22 ms |
+  | and in the kernel | 0.52, 0.47, 0.47 ms | 0.46, 0.49, 0.44 ms |
+  | objects; bodies | 2,976; 6,581 | 2,978; 6,583 |
+  | the city sent; a full snapshot; then | 4,325 kB; 93.6 kB; 150.0 kB/s | 4,326 kB; 93.6 kB; 150.2 kB/s |
+
+  The two bodies more are the two boards; the step is master's.
+- **Measured: the page's frame** (headless Chromium on this machine's GPU, 1280×720, the moon at
+  0.3, `train/runs/laps/shots.js`, a test server of this build on this machine's port 8250): its own render time
+  a frame, median, 5.2 ms coming down the straight toward the leaderboard (90th centile 5.5; 167 draw
+  calls, 491,350 triangles), 5.0 square on to it from 15 m (5.3; 150 calls), 5.0 at the tower from
+  13 m (5.5; 157 calls) and 5.0 from behind the grid (5.4; 157 calls). Master's page was not measured
+  there. The page check (`pageerr.js`) against the same server: 40 snaps, no errors.
+- **The town's print** (`the_props_come_out_as_they_were`, D-127) made again from this code (the
+  seven files deleted, the test run once, nothing edited by hand): in each of the seven towns the
+  summary's lights and things two more each (seed 1987: 460 lights to 462, 474 things to 476), the
+  steady channel's lights' sums with the boards' two lights, and the two new kinds' lines
+  (`leaderboard`, `timing-tower`); seed 1987's full print also lists the two things and their
+  shapes. Every other line is as it was.
+- **Tests.** New: laps' `a_lap_round_the_middle_line_is_counted`,
+  `a_shortcut_through_the_gates_is_not_counted`, `a_reverse_crossing_is_not_counted`,
+  `a_lap_is_called_off_by_a_jump_or_a_change_of_ride`, `an_air_lap_counts_flown_low`,
+  `lap_times_read_to_the_hundredth`, `no_test_writes_the_live_state_folder`,
+  `the_records_keep_each_best_and_two_servers_share_them`, `the_file_is_written_safely`,
+  `the_records_outlast_a_new_game_from_the_same_state_folder`, `the_boards_rows`; play's
+  `a_lap_driven_round_the_track_is_counted`; the city's `the_lap_boards_stand_by_the_start_line`.
+  Changed, with the reason: the city's `the_start_line_says_which_way_it_was_crossed` holds the
+  checkpoints too; the billboard's `the_billboards_rows_change_when_a_death_is_recorded` and
+  `a_round_shoots_the_glass_out` count the billboard's own screen events, there being three screens
+  now. Play's full suite on the code (1b0a604): 488 passed, 1 failed, 232 ignored (1,301.5 s on the
+  shared machine). The one is `the_dually_plows_a_street` (chaos at one speed, D-60): every car off
+  to a side at 5 of its 11 speeds, where it holds 6 (cleared 5, climbed a car 2, its driver killed 4,
+  each by a barrel gone off under a wheel). The boards' two bodies are the last made at the first
+  step, as the rule for a finished place has it (D-66), but the street's cars, crates and zombies are
+  made after the first step, each a body further along: with the boards left out
+  (`PLAY_NO_LAP_BOARDS=1`) this build's sweep is master's to the run (cleared 10, climbed 1). The
+  street shifted, as D-69 drew it, master against this build (cleared of 11): 0.15 m left 11 and 9,
+  0.05 m left 11 and 9, 0.05 m right 11 and 9 (this build stopped once), 0.1 m right 9 and 7
+  (master stopped twice and this build three times: master fails the test there too). So the turn is
+  the street's dice, not the boards' doing; the test is left as it is, for the owner. gmat: 49
+  passed, 0 failed, 11 ignored; `gmat check` of the two files: each lands upright and settles. The
+  wiki's check: 7 passed, and 0 problems over 229 pages. The suite is run again on the commit that
+  carries this record, and its numbers go with the branch's report.
+- **Pictures** (`train/runs/laps/`, gitignored, `shots.js`), each at night and with the sun pinned
+  up: `board-*.png`, coming down the straight toward the line, the leaderboard ahead on the right
+  and the timing tower on the left;
+  `boardclose-*.png`, the leaderboard square on from 15 m with ten laps on it; `tower-*.png`, the
+  timing tower from 13 m with a lap under way on foot; `start-*.png`, the grid, the line and both
+  boards from behind the grid. The names and times on the boards in the pictures are a scratch
+  records file's (Alpha, Bravo, Charlie, Delta, Foxtrot, Golf, Hotel, India), not anyone's laps;
+  Echo, on foot, is the headless page walking west over the line.
+- **For the owner to judge**: whether the overall list should be one row a name and vehicle (as
+  built) or the ten fastest laps even when one driver holds several in one car; whether the
+  helicopter's laps belong on the leaderboard with the cars' or on a list of their own; whether a lap
+  set should be said to its driver somewhere besides the timing tower (the car's dash, or a bubble);
+  where the boards stand and how big their letters are read from the track at speed (the tower's
+  are three quarters the leaderboard's); whether "player N" laps belong on the boards; whether a lap
+  in the semi should count with or without its trailer (it counts as the semi either way); and the
+  dually's plow street, which the boards' two bodies turned to a draw under its record (above): take
+  its record again by D-69's draws, or keep it and find the plow a better street.
+  **Not yet**: the plan's other records (deliveries, lives saved); a race against others (a start,
+  a count of laps); sectors' times; lights over the line.
+
+
+## D-136 — The race track's gates at their sides' middles, a brighter gate lamp either side of each; the start line at the north gate; pits in a bay behind it (a pit lane whose boxes repair, a garage whose terminal builds cars, the 18-wheeler among them, race control, a stand of drawn spectators); a footbridge over the track; no helicopter laps (2026-11-08)
+
+The owner, on D-129 and D-135 (not yet played, on the `laps` branch), his words: "let's recenter the
+race track gates, and have a new brighter lamp on each side of the gate, marking the entrance and
+keeping things symmetrical / if we make the north gate the start line, let's add some more there
+(outside the loop?) like a fake audience stadium, tower, and garage and pit stop (that actually
+repairs vehicles) and some kind of walk bridge over the track to access from inside the loop by
+foot / the garage should be able to create cars, including track cars and rally cars, and 18
+wheelers (maybe) / no racing helicopters". Built on dev (D-122): `crates/play/src/city/pits.rs`,
+`city/track.rs`, `city.rs`'s highway, `play::shop`, `play::laps`, `things/gate-lamp.toml`.
+
+- **The gates**, each at the middle of its side of the ring (D-129 had them 20.4 m off it, so that no
+  highway lamp moved). The highway lamp that stood there is gone, and a gate lamp stands either
+  side of the opening (`things/gate-lamp.toml`: an 11.6 m pole, its arm in toward the opening, a
+  broad lamp; 220 kg, held at its foot as a highway lamp is, a thing that a car knocks down), on the
+  road's lamps' line behind the barrier, 8.5 m either side of the gate's middle: cool white and
+  brighter than the sodium lamps along the road (2.7 at 30 m, against their 2.3 at 26). Everything
+  the gates cut or open (the barrier, the sound wall and its cap, its posts, the gravel behind the
+  barrier, the road across the grass) follows them. This moves bodies on purpose: the four lamps at
+  the sides' middles were bodies, and the eight gate lamps are, so every body made after them is
+  made a number along.
+- **The start line** is where the north gate's road meets the track, the race running west over it,
+  the grid of six boxes behind it to the east. The leaderboard stays 12 m past the line on the grass
+  inside the straight, facing the cars coming down to it; the timing tower moved into the pits,
+  beside race control, its screen turned to the track.
+- **No helicopters**: "no racing helicopters". Flying the helicopter is no lap (`laps::NO_LAPS`), a
+  helicopter's lap in a records file is not read, and the boards and the records have no
+  helicopter class. D-135's rule for air laps (crossings under the floodlights' lamps) is gone with
+  it.
+- **The pits, in a bay in the closing wall** (`city/pits.rs`). Behind the north straight's middle the
+  closing wall opens 96 m either way and the world goes 30 m further out there, walled round as the
+  closing wall is, its cap and the unseen fence over its walls. A bay and not the ground past the
+  wall: what stands beyond a 6 m wall is seen by nobody on the track, and nothing past the world's
+  edge can be walked or driven to; in a bay the pits face the straight and are reached by car and on
+  foot. In the bay's span the gravel is paved and its barrier, its masts and the ground drawn past
+  the wall are left out (`track::bay_cut`, `in_bay`). In it: a pit lane behind a pit wall, three pit
+  boxes, a garage, race control and a stand.
+  - *The pit lane*: a concrete pit wall 1 m high along the track's edge, 2 m out from it, 140 m long,
+    the bay's ends open past it (in at the east, out at the west, the race's way); a line before
+    the boxes.
+  - *The pit boxes*: three, painted, before the garage's three bays. A worn vehicle stopped in a pit
+    box is made new, as in the auto shop's repair bay (D-36, D-44: the same rule, the same time,
+    `repair_bay` now looking at both).
+  - *The garage*: three bays 18 m wide open to the pit lane under one roof, PITS in yellow neon over
+    them, lights inside, floods under its fascia over the boxes and on its roof out over the track.
+    In the middle bay a terminal like the dealership's builds cars, the track car, the rally car and
+    the 18-wheeler among them, and never a helicopter (`shop::PIT_MODELS`: the track car, the rally
+    car, the dealership's list and the 18-wheeler; the dealership's own list is as it was). A car it
+    builds stands on a pad painted in the pit lane before the middle box, facing down the lane. The
+    18-wheeler comes with its trailer coupled behind (`build_rig`, the yard's `spawn_rig`, D-112); the
+    rig it built, nobody in it, is taken away when another is asked for, and one being driven, or
+    anything where the rig would stand, waits. The code is the dealership's terminal's, the terminal
+    walked up to choosing the pad and the list (`shop::Pad`).
+  - *Race control*: a concrete tower 10 m high by the start line with a glass cab on it, RACE CONTROL
+    in blue neon, a flood on its roof; the timing tower beside it.
+  - *The stand*: seven concrete tiers 60 m long under a roof, west of race control, lit under its
+    roof. Its crowd is drawn and never bodies: on each tier a row of spectators facing the track, one
+    place in five empty, each a body and a head, each a quad to the track and its twin behind it
+    (eight triangles a spectator; colour slots the page has, picked by a hash of the place, nothing
+    from the town's random numbers): 571 spectators, 4,568 triangles.
+- **The footbridge**: from the grass inside the north straight, up a stair, over the track and the
+  pit lane's west end, and down a stair into the bay beside the stand. Its deck 5.8 m up (5.5 m clear
+  under it, over anything that drives), 2.6 m wide, railed; its landings and each step solid to the
+  ground, the stairs' steps the corner building's (0.18 m risers, 0.28 m treads, D-131); a lamp under
+  the deck over the track.
+- **Every part of it is the race track's** (`City::track_parts`, made at the first step with it) but
+  the gate lamps (posts, as the road's lamps are) and the two boards (D-135's things, made last). The
+  plow street (`the_dually_plows_a_street`) is another branch's to take again (the owner's L on the
+  plow); it was not touched here.
+- **Measured: the page** (headless Chromium on this machine's GPU, 1280×720, the moon at 0.3,
+  `train/runs/laps/shots2.js`, test servers of this build and of master's f74848e on this machine's
+  ports 8250 and 8251, the same nine views): the town the page builds, 378,046 triangles on master
+  and 388,316 here (10,270 more, of which the crowd's 4,568), 460 lights and 477; drawn a frame in the
+  same views, master 490,596 to 493,136 triangles and here 501,054 to 503,596, 149 to 259 draw calls
+  on master and 149 to 260 here (one to six more a view). The page's frame times were not compared:
+  the machine was loaded (its load 32 to 41 on 12 cores while they were taken), and the same view
+  read 11.5 ms on master's server and 13.9 here, then other views the other way round. The page
+  check (`pageerr.js`) against this build's server: 40 snaps, no errors.
+- **Measured: the server's step** (play's `step_time`, seed 1987's town, its horde, one player, 1,200
+  steps, master's f74848e and this build in turn, three rounds, the machine as loaded as above): by
+  the clock 6.77, 19.45 and 20.51 ms a step on master against 19.83, 20.54 and 13.07 here (the
+  machine's, not the builds'); the process's CPU, 7.76, 8.80 and 8.47 ms against 8.67, 8.36 and 8.47:
+  inside each other's spread. 6,581 bodies on master after the first step and 6,573 here (the masts
+  and the closing wall's compounds in the bay's span gone, the pits' parts in the track's
+  compounds); the city sent 4,325 kB and 4,609 kB.
+- **Measured in the game** (play's `tests/pits.rs`): a sedan with a round in its nose stopped in the
+  middle pit box was made new after 158 ticks, and not again once whole; the garage's terminal,
+  walked up to, built a track car on the pad facing down the pit lane, its middle on the pad's, and
+  built nothing for a helicopter (the menu never lists one); the 18-wheeler stood with its tractor on
+  the pad and its trailer's middle 9.6 m behind it, coupled, and asked for again the same two were
+  made again; a player walked from the grass inside the north straight up the inner stair, over the
+  track's middle on the deck 5.8 m up, and down into the bay. The driven lap of D-135 still counted
+  with the line at the gate.
+- **The town's print** made again (the seven files deleted, the test run once): in each town the
+  posts 170 to 174 (the four highway lamps at the sides' middles gone, eight gate lamps), the parts,
+  lights, signs and glowing boxes' sums (the pits, the crowd's colour slots, the bay's walls; the
+  gravel, the earth and the barrier cut; the masts in the bay gone), the two boards' places; in seed
+  1987's full print the posts' lines (the four lamps out, the eight in) and the two boards' lines.
+  Every barrel, crate, car, wreck, parked vehicle and other thing is as it was.
+- **Tests.** New: the city's `the_pits_stand_in_a_bay_at_the_north_gate`; play's
+  `a_worn_car_stopped_in_a_pit_box_is_made_new`,
+  `the_pit_garage_builds_a_track_car_and_never_a_helicopter`, `the_pit_garage_builds_an_18_wheeler`,
+  `a_walker_crosses_the_footbridge_into_the_pits`, laps' `no_helicopter_laps` (in place of D-135's
+  `an_air_lap_counts_flown_low`). Changed, with the reason: the track's test holds the gates at the
+  middles and counts the bay's fence boxes; the boards' test puts the timing tower in the bay; the
+  surfaces check found the bay's caps over the closing wall's and the garage's fascia over its walls
+  in one plane (made a centimetre apart) and the crowd's quads seen from behind (each given its
+  twin). gmat: 49 passed, 0 failed, 11 ignored; `gmat check things/gate-lamp.toml`: it reads and builds. The
+  wiki's check: 7 passed, 0 problems over 231 pages. Play's full suite is run on the commit that
+  carries this record, and its numbers go with the branch's report.
+- **Pictures** (`train/runs/laps/pits/`, gitignored, `shots2.js`), each at night and with the sun
+  pinned up: `gate-*`, the north gate from the highway, its two lamps; `gatetrack-*`, from the
+  track's side; `start-*`, the line at the gate and the grid from behind; `stand-*`, the stand and
+  its crowd from the track; `garage-*`, the garage and its boxes; `pit-*`, down the pit lane;
+  `towers-*`, race control and the timing tower; `bridge-*`, the footbridge over the track; `above-*`,
+  the bay from above; `master-*`, master's same views.
+- **Races** (the owner, after: "the control tower needs a switch on the outside that clears the
+  track from any debris, keeping only cars in the starting positions / and another switch, reachable
+  from beside the car in the first starting position, to start a countdown of lights to start a race,
+  after a 5 second delay. / crossing a finish line should trigger a screenshot or some other top down
+  and or from the side picture to determine who finished first, viewable on screens in the control
+  tower"). `crates/play/src/race.rs`, `things/start-gantry.toml`, `things/photo-board.toml`.
+  - *Clearing the track*: a switch on race control's east wall (the sun switch's build, D-125, E on
+    it). Round the whole ring, between the track's inner edge and the closing wall (the pits' bay left
+    alone), every vehicle nobody is in or on goes, wrecked or whole, but those standing in the grid's
+    boxes: they just go, as a wreck the tidy rules clear goes (D-130), since everyone asked for a clear
+    track; one with a home comes back there by its home's rule. The dead fade into the ground as
+    D-130's do. Loose things (crates, a car's shed panels, props knocked loose, what was thrown) are
+    taken out of the world as the eraser takes them (D-95). Never a player, a vehicle someone is in or
+    on, a living creature, a held thing, the lamps' posts or a barrel.
+  - *Starting a race*: a switch on the grass by the track's inner edge beside the pole box, used on
+    foot, or from the pole car's driver's seat looking right (as a door is looked at, D-96). E waits
+    5 s; then the gantry's five reds light one a second, and all going out is the go. The gantry is a
+    thing over the line (two posts, a beam, a board), its board a screen whose rows the server sends
+    every tick they change, a lamp a block of full or dim characters. Whoever is on the track behind
+    the line within 45 m at the go is entered, their lap begun at the go (their crossing of the line
+    just after is their start, not a lap). One who crossed the line forward before the go is entered
+    with a jump start, shown on the timing tower and the photo board. E again before the go calls the
+    start off.
+  - *The finish*: three laps. Each finish is the moment the entrant's middle crosses the line on their
+    last lap, to a share of a tick (where on that tick's move it crossed), so the order and the gaps are
+    exact. The race ends when everyone has finished or left, or 60 s after the winner.
+  - *The photo finish is drawn from the server's own data on the 40 by 20 screens*: where every
+    entrant was at the moment the winner's middle crossed, on a board of two screens before race
+    control: from above (the track across the screen's height, 0.5 m a column along it, each car's
+    footprint its own length and width in its place's digit, the line a column of bars), and from the
+    side (a row a car at the same scale, its place and its gap), with the order and the gaps in ticks.
+    Not a picture a page renders: a page's view is of a snapshot a frame or two from the moment, and
+    the server knows when and where each crossed exactly; the screens cost nothing new on the page.
+  - *Measured* (play's `tests/race.rs`): the reds lit 300, 360, 420, 480 and 540 ticks after E, all
+    out (the go) at 600; three standing on the grid entered, the one who crossed the line in the reds
+    with a jump start, all three timed from the go; the clear switch took the car off the grid, the
+    crate and the dead zombie, and left the car in the pole box and the one with Bo in it. The finishes
+    in that test were fed to the race as the laps would hand them (three laps each, set 12.25 ticks
+    apart), not raced.
+  - *Pictures* (`train/runs/laps/race/`, `race.js`): `lights-count-night.png`, `lights-reds1` to
+    `reds5`, `lights-go`: the gantry at each stage, a race started at the switch by the picture hook
+    (`PLAY_RACE_DEMO=lights@75`); `clearswitch-*`, `startswitch-*`, `gantry-*` at night and with the
+    sun; `photo-*` and `timing-*`, the photo board and the timing tower showing a finish staged by the
+    hook (`PLAY_RACE_DEMO=finish`: three names, their places, gaps and where each stood set there, not
+    raced).
+  - *Tests*: play's `the_clear_switch_clears_the_track_but_the_grid`,
+    `a_race_starts_on_the_lights_and_finishes_in_a_photo`; the billboard's and the boards' feed lists
+    take the gantry's and the photo board's screens. The world-edge test's run straight at the sound
+    wall moved off the east gate (now at its side's middle) to the lamp's place along it, as D-25's ran
+    at the lamp that stood at the middle; the monster truck's home test holds it west of the gate's road
+    and clear of the leaderboard and the footbridge (the grid is east of the gate now).
+- **Merged with master's D-138** (the helipads): the town's print made again on the merged code (the
+  seven files deleted, the test run once): against master's, the posts 170 to 174, the pits' parts
+  and the crowd's colour slots, the four boards' things (the leaderboard, the timing tower, the start
+  gantry, the photo board), and the sums of lights, signs and glowing boxes; every barrel, crate, car,
+  wreck and parked vehicle as it was.
+- **For the owner to judge, by eye and by driving**: the gates at the middles and their lamps; the bay
+  and what is in it, and where (the stand west of race control, the garage east of it, the footbridge
+  at the bay's west end); the crowd (static: it neither moves nor cheers); the pit wall's length and
+  the pit lane's ends; the garage's list (all the dealership's cars, the track car, the rally car and
+  the 18-wheeler); whether the stand should be across the track instead (inside the loop, where the
+  grass is 12 m wide); a race's three laps (a constant, not yet a setting); the clear switch taking
+  whole cars nobody is in, not only wrecks. **Not yet**: a pit lane speed limit, the crowd cheering or turning to the cars,
+  a gantry of lights over the start.
 ## D-138 — The helicopter's searchlight on L; its pad lit from the ground, and two more pads on the corner building's roof and the hospital's; landing on any of them heals who is aboard; a passenger rides in its second seat (2026-11-08)
 
 The owner, after flying D-134's helicopter: "helicopter needs a bright light shining forward and

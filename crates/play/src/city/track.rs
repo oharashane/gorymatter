@@ -16,14 +16,20 @@
 //!   (`bank_round` at `TRACK_RADIUS`). Raised kerbs, red and white, on the corners' insides;
 //!   blocks in red and white along the corners' outsides in front of the closing wall, a concrete
 //!   barrier along the straights'.
-//! - **The gates**: one on each side, in the sound wall a little way from the side's middle
-//!   (`GATE_ALONG`: halfway between the highway's lamp there and the next, so no lamp moved), an
-//!   opening `GATE_MOUTH` m wide through the barrier and `GATE_WIDE` m through the wall, a road
-//!   across the grass to the track, and two steel leaves the game hangs in the opening
-//!   (`crate::track`), shut until E opens them.
-//! - **The start**: a chequered line across the north straight past the north gate, the way the
-//!   ring runs (west), and a grid of six boxes behind it (`Track::line`, `Track::grid`). No
-//!   timing yet (D-124's records and leader board); `Track::crossed` is where it hangs.
+//! - **The gates**: one at the middle of each side, in the sound wall (D-136; D-129 had them a
+//!   little off it, so no highway lamp moved: the lamp that stood there is gone and a brighter
+//!   gate lamp stands either side of the opening, `Gen::highway`), an opening `GATE_MOUTH` m wide
+//!   through the barrier and `GATE_WIDE` m through the wall, a road across the grass to the
+//!   track, and two steel leaves the game hangs in the opening (`crate::track`), shut until E
+//!   opens them.
+//! - **The start**: a chequered line across the north straight where the north gate's road
+//!   meets it (D-136), the race running west over it, and a grid of six boxes behind it
+//!   (`Track::line`, `Track::grid`). Lap timing (D-135, `play::laps`) hangs on `Track::crossed`
+//!   and on a checkpoint at the middle of each corner (`Track::checkpoints`), passed in the
+//!   race's order.
+//! - **The pits** (D-136, `city/pits.rs`): the closing wall opens behind the north straight's
+//!   middle into a bay (`BAY_HALF`, `BAY_DEEP`) where the pit lane, the garage, the race control
+//!   tower and the stand are; the gravel there is paved, its barrier and masts left out.
 //! - **Lit** by floodlights on masts outside the closing wall, their arms over the gravel.
 //!
 //! Made last of all: its parts are the town's very last (`City::track_parts`), and the game
@@ -81,19 +87,25 @@ const MAST_OUT: f32 = 2.6;
 const MAST_HIGH: f32 = 13.5;
 const MAST_ARM: f32 = 7.5;
 const FLOOD: (&str, f32, f32) = ("#e4ecff", 2.4, 30.0);
-/// The gates: along each side from its middle, the ring's way (m: half the highway's lamps'
-/// spacing, `ring(.., 44, 44)` putting one at every side's middle), the opening through the
-/// sound wall and the wider one through the barrier, and a leaf of the two hung in the wall's
-/// opening (long, high, thick).
-pub const GATE_ALONG: f32 = HW_CORNER / 8.0;
+/// The gates: along each side from its middle, the ring's way (m: at the middle, D-136), the
+/// opening through the sound wall and the wider one through the barrier, and a leaf of the two
+/// hung in the wall's opening (long, high, thick).
+pub const GATE_ALONG: f32 = 0.0;
 pub const GATE_WIDE: f32 = 10.0;
 pub const GATE_MOUTH: f32 = 14.0;
 pub const GATE_LEAF: [f32; 3] = [GATE_WIDE / 2.0 - 0.06, 2.0, 0.1];
 /// The start line: on the north side (`side(1)`), this far along it the ring's way from its
-/// middle (west, past the north gate); the grid's boxes behind it, two abreast.
+/// middle (at the north gate's road, D-136); the grid's boxes behind it, two abreast.
 const START_SIDE: usize = 1;
-const START_ALONG: f32 = 70.0;
+pub const START_ALONG: f32 = GATE_ALONG;
+/// The pits' bay (D-136): how far either way along the north straight from its middle the
+/// closing wall opens (m), and how far out past the wall's inner face it goes.
+pub const BAY_HALF: f32 = 96.0;
+pub const BAY_DEEP: f32 = 30.0;
 const GRID: usize = 6;
+/// The corners in the race's order from the start line (D-135): north-west, south-west,
+/// south-east, north-east (corner `k` runs from side `k` into side `k + 1`).
+const RACE_CORNERS: [usize; 4] = [1, 2, 3, 0];
 
 /// The race track (D-129), as made: its gates, its start line and its grid.
 #[derive(Clone, Debug)]
@@ -106,6 +118,39 @@ pub struct Track {
     /// The grid's boxes behind the line: each one's middle on the track and the way it faces.
     #[cfg_attr(not(test), allow(dead_code))]
     pub grid: Vec<(Vec3, Vec3)>,
+    /// A checkpoint at the middle of each corner, in the race's order from the line (D-135): a
+    /// lap counts only past every one of them in turn.
+    pub checkpoints: Vec<Checkpoint>,
+    /// A lap on the track's middle line, m.
+    pub lap: f32,
+}
+
+/// A checkpoint (D-135): a line straight out across the ring at a corner's middle, from the
+/// sound wall's outer face to the closing wall's inner face (everything a car on the track's
+/// side of the sound wall can be on), and the way the race runs over it.
+#[derive(Clone, Debug)]
+pub struct Checkpoint {
+    /// Which corner (`k`: from side `k` into side `k + 1`).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub corner: usize,
+    pub line: [Vec3; 2],
+    pub forward: Vec3,
+}
+
+/// Whether a move from `a` to `b` crossed `line` (two ends on the ground) between its ends,
+/// `forward` the way that counts: forward (true) or back (false), and where it crossed (on the
+/// move, at its height there).
+pub fn crossing(line: [Vec3; 2], forward: Vec3, a: Vec3, b: Vec3) -> Option<(bool, Vec3)> {
+    let [p, q] = line;
+    let f = forward;
+    let (da, db) = ((a - p).dot(f), (b - p).dot(f));
+    if (da < 0.0) == (db < 0.0) || da == db {
+        return None;
+    }
+    let at = a + (b - a) * (da / (da - db));
+    let across = q - p;
+    let u = (at - p).with_y(0.0).dot(across.with_y(0.0)) / across.with_y(0.0).length_squared();
+    (0.0..=1.0).contains(&u).then_some((db > da, at))
 }
 
 /// A gate in the sound wall (D-129): which side, its name, the opening's middle on the ground
@@ -122,22 +167,85 @@ pub struct Gate {
 
 impl Track {
     /// Whether a move from `a` to `b` crossed the start line between its ends: forward (the
-    /// race's way) true, backward false. This is where lap timing will hang (D-124, item 5:
-    /// records and a leader board): a car's middle each tick, before and after, tells when it
-    /// crossed; nothing calls it yet.
+    /// race's way) true, backward false. Lap timing hangs on it (D-135, `play::laps`): a
+    /// vehicle's middle each tick, before and after, tells when it crossed.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn crossed(&self, a: Vec3, b: Vec3) -> Option<bool> {
-        let [p, q] = self.line;
-        let f = self.forward;
-        let (da, db) = ((a - p).dot(f), (b - p).dot(f));
-        if (da < 0.0) == (db < 0.0) || da == db {
-            return None;
-        }
-        let at = a + (b - a) * (da / (da - db));
-        let across = q - p;
-        let u = (at - p).with_y(0.0).dot(across.with_y(0.0)) / across.with_y(0.0).length_squared();
-        (0.0..=1.0).contains(&u).then_some(db > da)
+        self.crossed_at(a, b).map(|(fwd, _)| fwd)
     }
+
+    /// `crossed`, and where on the move it crossed.
+    pub fn crossed_at(&self, a: Vec3, b: Vec3) -> Option<(bool, Vec3)> {
+        crossing(self.line, self.forward, a, b)
+    }
+}
+
+/// The start line's two ends on the track (at its edges) and the way the race runs over it,
+/// the highway's inner edge `h0` m from the middle (D-129: on the north straight, `START_ALONG`
+/// m along it the ring's way).
+pub fn start_line(h0: f32) -> ([Vec3; 2], Vec3) {
+    let (n, t) = side(START_SIDE);
+    let at = |d: f32| n * (h0 + d) + t * START_ALONG;
+    ([at(TRACK_IN), at(TRACK_OUT)], t)
+}
+
+/// The start line's side of the ring: its outward direction and the way the race runs along it.
+pub fn start_side() -> (Vec3, Vec3) {
+    side(START_SIDE)
+}
+
+/// The checkpoints at the corners' middles, in the race's order (D-135).
+fn checkpoints(h0: f32) -> Vec<Checkpoint> {
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+    let r_in = h0 - HW_CORNER;
+    RACE_CORNERS
+        .iter()
+        .map(|&k| {
+            let (n, t) = side(k);
+            let centre = (n + t) * HW_CORNER;
+            let b = k as f32 * FRAC_PI_2 + FRAC_PI_4;
+            let o = Vec3::new(b.cos(), 0.0, b.sin());
+            Checkpoint {
+                corner: k,
+                line: [
+                    centre + o * (r_in + WALL_OUT),
+                    centre + o * (r_in + EDGE_IN),
+                ],
+                forward: Vec3::new(-o.z, 0.0, o.x),
+            }
+        })
+        .collect()
+}
+
+/// Where a piece `a`-`b` along the start's straight, out past the track, crosses the pits' bay
+/// (D-136): what is left of it either side; none if it crosses no bay.
+pub fn bay_cut(a: Vec3, b: Vec3) -> Option<Vec<(Vec3, Vec3)>> {
+    let (n, t) = side(START_SIDE);
+    let (oa, ob) = (a.dot(n), b.dot(n));
+    let (sa, sb) = (a.dot(t), b.dot(t));
+    if (oa - ob).abs() > 1e-3 || oa <= HW_CORNER || (sa - sb).abs() < 1e-6 {
+        return None;
+    }
+    let (u0, u1) = ((-BAY_HALF - sa) / (sb - sa), (BAY_HALF - sa) / (sb - sa));
+    let (lo, hi) = (u0.min(u1), u0.max(u1));
+    if hi <= 0.0 || lo >= 1.0 {
+        return None;
+    }
+    let mut rest = Vec::new();
+    if lo > 0.0 && (b - a).length() * lo > 0.05 {
+        rest.push((a, a.lerp(b, lo)));
+    }
+    if hi < 1.0 && (b - a).length() * (1.0 - hi) > 0.05 {
+        rest.push((a.lerp(b, hi), b));
+    }
+    Some(rest)
+}
+
+/// Whether `p` stands within the pits' bay's span along the start's straight (`more` m past
+/// either end), out past the track.
+pub fn in_bay(p: Vec3, more: f32) -> bool {
+    let (n, t) = side(START_SIDE);
+    p.dot(n) > HW_CORNER && p.dot(t).abs() < BAY_HALF + more
 }
 
 /// The four gates: each one's side of the ring (0 east, 1 north, 2 west, 3 south) and its place
@@ -220,7 +328,13 @@ impl Gen {
         self.gate_roads(h0);
         self.edge_wall(h0);
         self.masts(h0);
+        // (the pits in their bay behind the north straight's middle, D-136)
+        self.pits(h0);
         let (line, forward, grid) = self.start(h0);
+        let lap = ring(h0, TRACK_IN + TRACK_WIDTH / 2.0, 1.0, 1.0)
+            .iter()
+            .map(|(a, b, _)| a.distance(*b))
+            .sum();
         let gates = gates()
             .into_iter()
             .map(|(k, s)| {
@@ -239,6 +353,8 @@ impl Gen {
             line,
             forward,
             grid,
+            checkpoints: checkpoints(h0),
+            lap,
         });
     }
 
@@ -328,13 +444,34 @@ impl Gen {
             );
         };
         flat(self, TRACK_IN, TRACK_OUT, 0.004, "track", 3.0);
-        self.ring_surface(
-            &rows(-l, l),
-            &across(TRACK_OUT, EDGE_SHELF, 3),
-            |_, _| LIP,
-            "gravel",
-        );
-        flat(self, EDGE_SHELF, EDGE_SHELF + BEYOND, 0.01, "earth", 9.0);
+        // (beyond the track, the gravel and the ground past the wall; on the start's side not
+        // across the pits' bay, which is paved, D-136)
+        let spans: Vec<(f32, f32)> = if k == START_SIDE {
+            vec![(-l, -BAY_HALF), (BAY_HALF, l)]
+        } else {
+            vec![(-l, l)]
+        };
+        for (a, b) in spans {
+            self.ring_surface(
+                &rows(a, b),
+                &across(TRACK_OUT, EDGE_SHELF, 3),
+                |_, _| LIP,
+                "gravel",
+            );
+            let (p, q) = (
+                n * (h0 + EDGE_SHELF) + t * a,
+                n * (h0 + EDGE_SHELF + BEYOND) + t * b,
+            );
+            self.flat(
+                p.x.min(q.x),
+                p.z.min(q.z),
+                p.x.max(q.x),
+                p.z.max(q.z),
+                0.01,
+                "earth",
+                9.0,
+            );
+        }
     }
 
     /// The rows of corner `k`'s banked stretch (the end of side `k`, the corner, the start of the
@@ -615,7 +752,13 @@ impl Gen {
     /// concrete barrier along the straights'.
     fn edge_wall(&mut self, h0: f32) {
         let raised = |p: Vec3, c: &City| p + Vec3::Y * c.track_y(p);
-        for (i, (a, b)) in ring_pieces(&self.c, EDGE_MID, 4.0).into_iter().enumerate() {
+        // (the pits' bay opens the wall behind the north straight's middle, D-136: its own
+        // walls round it, `pits.rs`)
+        let walls: Vec<(Vec3, Vec3)> = ring_pieces(&self.c, EDGE_MID, 4.0)
+            .into_iter()
+            .flat_map(|(a, b)| bay_cut(a, b).unwrap_or_else(|| vec![(a, b)]))
+            .collect();
+        for (i, (a, b)) in walls.into_iter().enumerate() {
             let (a, b) = (raised(a, &self.c), raised(b, &self.c));
             let (wall, cap) = if i % 2 == 1 {
                 ([0.01, 0.0, 0.0], [0.0; 3])
@@ -687,6 +830,7 @@ impl Gen {
         let pieces: Vec<(Vec3, Vec3)> = ring_pieces(&self.c, d, 4.0)
             .into_iter()
             .filter(|(a, b)| on_straight(*a) && on_straight(*b))
+            .flat_map(|(a, b)| bay_cut(a, b).unwrap_or_else(|| vec![(a, b)]))
             .collect();
         for (i, (a, b)) in pieces.into_iter().enumerate() {
             let (a, b) = (raised(a, &self.c), raised(b, &self.c));
@@ -713,6 +857,10 @@ impl Gen {
     fn masts(&mut self, h0: f32) {
         let (colour, i, range) = FLOOD;
         for (a, _, n) in ring(h0, EDGE_MID + MAST_OUT, MAST_EVERY, MAST_EVERY) {
+            // (none in the pits' bay, D-136: its buildings carry its lights)
+            if in_bay(a, 2.0) {
+                continue;
+            }
             let top = Vec3::new(a.x, MAST_HIGH, a.z);
             self.bx(
                 a.x - 0.2,
@@ -819,8 +967,8 @@ impl Gen {
             line(front - 3.5, front - 0.2, d + 1.25, d + 1.4);
             grid.push((at(front - 1.85, d), t));
         }
-        let ends = [at(START_ALONG, TRACK_IN), at(START_ALONG, TRACK_OUT)];
-        (ends, t, grid)
+        let (ends, way) = start_line(h0);
+        (ends, way, grid)
     }
 }
 
@@ -905,7 +1053,8 @@ mod tests {
                     "seed {seed}: {}",
                     g.name
                 );
-                assert!(g.mid.dot(g.along).abs() < 25.0, "seed {seed}: {}", g.name);
+                // (at its side's middle, D-136)
+                assert!(g.mid.dot(g.along).abs() < 1e-3, "seed {seed}: {}", g.name);
                 // nothing of the highway's barrier, wall, cap or posts stands in its opening
                 for p in &c.parts[..c.parts.len() - c.track_parts] {
                     let Some(m) = middle(p) else {
@@ -932,7 +1081,13 @@ mod tests {
                 face.iter()
                     .all(|(a, _, _)| (ring_r(*a) - (h0 + EDGE_IN)).abs() < 0.01)
             );
-            assert_eq!(c.fences.len(), ring_pieces(&c, EDGE_MID, 4.0).len());
+            // (the pits' bay takes the closing wall out of its span and walls itself round with
+            // three walls of its own, D-136)
+            let walls: usize = ring_pieces(&c, EDGE_MID, 4.0)
+                .into_iter()
+                .map(|(a, b)| bay_cut(a, b).map_or(1, |r| r.len()))
+                .sum();
+            assert_eq!(c.fences.len(), walls + 3);
             assert!(c.half + TRACK_GROUND > h0 + EDGE_SHELF + 20.0);
             // the corners banked as the highway's: the outer edge up round the middle of a
             // corner, the inner edge on the ground, level mid-straight; the gravel rising on at
@@ -1020,6 +1175,31 @@ mod tests {
         // (beside the track, past its edge, it is not the line)
         let off = (q - p).normalize() * (TRACK_WIDTH / 2.0 + 3.0);
         assert_eq!(tr.crossed(mid + off - f, mid + off + f), None);
+        // the checkpoints (D-135): one at each corner's middle in the race's order, across the
+        // whole ring there from the sound wall's outer face to the closing wall's inner face,
+        // the race's way over each the way round the corner
+        let h0 = c.half + HW_VERGE;
+        let r_in = h0 - HW_CORNER;
+        let corners: Vec<usize> = tr.checkpoints.iter().map(|cp| cp.corner).collect();
+        assert_eq!(corners, [1, 2, 3, 0]);
+        for cp in &tr.checkpoints {
+            let (n, t) = side(cp.corner);
+            let centre = (n + t) * HW_CORNER;
+            let [a, b] = cp.line;
+            assert!(((a - centre).length() - (r_in + WALL_OUT)).abs() < 1e-3);
+            assert!(((b - centre).length() - (r_in + EDGE_IN)).abs() < 1e-3);
+            let o = (a - centre).normalize();
+            assert!(
+                (o.dot((n + t).normalize()) - 1.0).abs() < 1e-5,
+                "its corner's middle"
+            );
+            assert!(cp.forward.dot(o).abs() < 1e-5 && cp.forward.dot(t + -n) > 0.0);
+            let m = (a + b) / 2.0;
+            assert!(
+                crossing(cp.line, cp.forward, m - cp.forward, m + cp.forward) == Some((true, m))
+            );
+        }
+        assert!((tr.lap - 2279.8).abs() < 0.5, "{}", tr.lap);
     }
 }
 

@@ -393,13 +393,13 @@ fn read_file(path: &Path) -> Result<Option<BTreeMap<String, Deaths>>, String> {
     Ok(Some(out))
 }
 
-fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
+pub(crate) fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
     fs::metadata(path)
         .ok()
         .and_then(|m| Some((m.modified().ok()?, m.len())))
 }
 
-fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut s = path.as_os_str().to_owned();
     s.push(suffix);
     PathBuf::from(s)
@@ -411,7 +411,7 @@ fn counts_path(path: &Path) -> PathBuf {
 }
 
 /// `text` into `path` whole: a temp file beside it, renamed over it.
-fn write_whole(path: &Path, text: &str) -> io::Result<()> {
+pub(crate) fn write_whole(path: &Path, text: &str) -> io::Result<()> {
     let tmp = with_suffix(path, &format!(".tmp-{}", std::process::id()));
     {
         let mut f = fs::File::create(&tmp)?;
@@ -732,7 +732,7 @@ impl Stats {
 
 impl Game {
     /// The name the player with id `by` goes by, and whether they named themselves.
-    fn credited(&self, by: Option<u32>) -> Option<(String, bool)> {
+    pub(crate) fn credited(&self, by: Option<u32>) -> Option<(String, bool)> {
         let p = self.players.iter().find(|p| Some(p.id) == by)?;
         Some((p.name.clone(), p.name != format!("player {}", p.id)))
     }
