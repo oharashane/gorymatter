@@ -13,7 +13,7 @@
 //!   arms). Without a pose, the capsule they walk in, cut by height.
 //! - **What it does** (`wound`): a round, a pellet or the lit blade (any speed) to the head or
 //!   the chest kills; to an arm or a leg injures. A zap knocks back, and injures at the head.
-//!   An injury is `INJURY_SECS` with the view's edges red (running and hopping as before), then death,
+//!   An injury is `INJURY_SECS` (a bite the world's `turn_secs`, D-139) with the view's edges red, then death,
 //!   counted under what injured; another limb hit does not start it again, and the head or the
 //!   chest still kills. A zombie's bite injures too, and at its end the bitten one dies
 //!   (creature) without the gore of a death, their body lies a moment darkening, and a city
@@ -33,6 +33,10 @@ use crate::seats::Car;
 
 /// An injury's time to death, s.
 pub(crate) const INJURY_SECS: f32 = 10.0;
+/// A bite's time to the turn, s, the world's `turn_secs` as the game starts (D-139; the owner:
+/// "time to become a zombie should be extended to 20s with increasingly reddening and distortion
+/// of the first pov"; it was `INJURY_SECS`).
+pub(crate) const TURN_SECS: f32 = 20.0;
 /// A bitten one's body lies this long, s, darkening, before it rises as a zombie (D-84's
 /// addition): long enough to slump to the ground, and short enough that its player, watching
 /// for `DEAD_FOR`, sees the zombie it became begin to get up.
@@ -570,22 +574,28 @@ impl Game {
         false
     }
 
-    /// Player `j` injured by `cause` (a bite if `bite`): dead (or turned) in `INJURY_SECS`
-    /// unless healed at the hospital; already injured, the clock runs on as it was.
+    /// Player `j` injured by `cause` (a bite if `bite`): dead in `INJURY_SECS`, or turned in the
+    /// world's `turn_secs` (D-139), unless healed at the hospital; already injured, the clock runs
+    /// on as it was. A bite's message tells the page to redden and warp the view as the turn comes.
     pub(crate) fn injure(&mut self, j: usize, cause: Cause, bite: bool) {
         let id = self.players[j].id;
-        let until = self.tick + (INJURY_SECS / DT).round() as u64;
+        let secs = if bite {
+            self.settings.get(settings::K::TurnSecs)
+        } else {
+            INJURY_SECS
+        };
+        let until = self.tick + (secs / DT).round() as u64;
         let h = self.pvp.entry(id).or_default();
         if h.injury.is_some() {
             return;
         }
         h.injury = Some(Injury { until, cause, bite });
         println!(
-            "play: player {id} injured ({}{}): {INJURY_SECS} s unless healed at the hospital or landed on its roof",
+            "play: player {id} injured ({}{}): {secs} s unless healed at the hospital or landed on its roof",
             cause.word(),
             if bite { ", bitten" } else { "" }
         );
-        let msg = json!({"t": "hurt", "v": INJURY_RED, "for": INJURY_SECS, "bite": bite});
+        let msg = json!({"t": "hurt", "v": INJURY_RED, "for": secs, "bite": bite});
         let _ = self.players[j].tx.send(Out::Text(msg.to_string()));
     }
 
@@ -1252,7 +1262,7 @@ mod tests {
         let zombies = g.zombies.len();
         let corpses = g.corpses.len();
         let (mut died, mut rose, mut spot, mut standing) = (None, None, Vec3::ZERO, f32::MAX);
-        for t in 0..((INJURY_SECS + TURN_LIE + 1.0) / DT) as u32 {
+        for t in 0..((TURN_SECS + TURN_LIE + 1.0) / DT) as u32 {
             if !dead(&g, 0) {
                 spot = feet_of(&g, 0);
             }
@@ -1287,6 +1297,11 @@ mod tests {
             g.corpses.len() as i64 - corpses as i64
         );
         assert!(died.is_some() && new && standing < 1.5 && g.corpses.len() == corpses);
+        // (D-139: a bite turns in the world's `turn_secs`, 20 s, no longer `INJURY_SECS`)
+        assert!(
+            (died.unwrap() - TURN_SECS).abs() < 0.1,
+            "turned {died:?} s after the bite"
+        );
         let lay = rose.unwrap() - died.unwrap();
         assert!((lay - TURN_LIE).abs() < 0.1, "lay {lay:.2} s");
         assert_eq!((cy.creature, cy.total()), (1, 1));
@@ -1327,7 +1342,7 @@ mod tests {
         }
         let zombies = g.zombies.len();
         let mut rose = None;
-        for t in 0..((INJURY_SECS + TURN_LIE + 30.0) / DT) as u32 {
+        for t in 0..((TURN_SECS + TURN_LIE + 30.0) / DT) as u32 {
             g.step();
             let now = t as f32 * DT;
             if rose.is_none() && g.zombies.len() > zombies {
@@ -1382,7 +1397,7 @@ mod tests {
         let (mut died, mut rose, mut up) = (None, None, None);
         let mut turn_told = 0;
         let mut watching = false;
-        for t in 0..((INJURY_SECS + TURN_LIE + 30.0) / DT) as u32 {
+        for t in 0..((TURN_SECS + TURN_LIE + 30.0) / DT) as u32 {
             g.events.clear();
             g.step();
             let now = t as f32 * DT;
