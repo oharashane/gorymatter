@@ -89,8 +89,8 @@ fn the_kinds_weigh_what_they_should() {
         let Some(t) = props.things.iter().find(|t| t.kind == k) else {
             continue;
         };
-        let m = mass_of(k, &t.shapes);
-        let sp = spec(k);
+        let sp = spec(k).expect("its file");
+        let m = mass_of(&sp, &t.shapes);
         println!(
             "KIND: {}: {m:.0} kg, hold {:?}, {} shapes",
             k.name(),
@@ -99,11 +99,12 @@ fn the_kinds_weigh_what_they_should() {
         );
         assert!(m >= 20.0, "{} weighs {m}", k.name());
     }
+    let rubble = spec(Thing::Debris).expect("its file");
     let mut blocks: Vec<f32> = props
         .things
         .iter()
         .filter(|t| t.kind == Thing::Debris)
-        .map(|t| mass_of(Thing::Debris, &t.shapes))
+        .map(|t| mass_of(&rubble, &t.shapes))
         .collect();
     blocks.sort_by(f32::total_cmp);
     let q = |f: f32| blocks[((blocks.len() - 1) as f32 * f) as usize];
@@ -389,7 +390,8 @@ fn blocks() -> Vec<ThingProp> {
         .into_iter()
         .filter(|t| t.kind == Thing::Debris)
         .collect();
-    v.sort_by(|a, b| mass_of(a.kind, &a.shapes).total_cmp(&mass_of(b.kind, &b.shapes)));
+    let rubble = spec(Thing::Debris).expect("its file");
+    v.sort_by(|a, b| mass_of(&rubble, &a.shapes).total_cmp(&mass_of(&rubble, &b.shapes)));
     v
 }
 
@@ -403,7 +405,7 @@ fn block_at(g: &mut Game, share: f32, spot: Vec3, yaw: f32) -> (usize, f32) {
     let i = g
         .build_thing(t, Some((at, Quat::from_rotation_y(yaw))))
         .expect("a block");
-    (i, mass_of(t.kind, &t.shapes))
+    (i, mass_of(&spec(t.kind).expect("its file"), &t.shapes))
 }
 
 /// Holds `kmh` with W and, over it, a little S.

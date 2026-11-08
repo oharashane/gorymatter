@@ -1,0 +1,16 @@
+# A crate on a pallet in the freight yard (D-54): 0.92 by 1.1 m, its height the placer's (the
+# yard's are 0.7 to 1.0 m), 45 kg, free (its origin its middle). A thing file (D-127).
+name = "yard-crate"
+about = "A freight crate on a pallet, 0.92 by 1.1 m and 0.7 to 1.0 m tall, 45 kg, free."
+material = "wood"
+friction = 0.7
+mass = 45
+
+[dimensions]
+height = 0.85
+
+[[part]]
+id = "box"
+size = [0.92, "height", 1.1]
+at = [0, 0, 0]
+colour = "crate"

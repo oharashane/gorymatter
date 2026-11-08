@@ -227,36 +227,20 @@ impl Gen {
             (east_row("dually", x1).1, z1 - 0.9, -1.0),
         ] {
             let start = self.mark();
-            self.bx(
-                lx - 0.1,
-                0.15,
-                lz - 0.1,
-                lx + 0.1,
-                7.2,
-                lz + 0.1,
-                "steel",
-                3.0,
-            );
             let hz = lz + dz * 1.2;
-            self.bx(
-                lx - 0.06,
-                7.0,
-                lz.min(hz),
-                lx + 0.06,
-                7.12,
-                lz.max(hz),
-                "steel",
-                3.0,
-            );
-            self.e_box(
-                STEADY,
-                lx - 0.35,
-                6.86,
-                hz - 0.2,
-                lx + 0.35,
-                7.0,
-                hz + 0.2,
-                "#f2f6ff",
+            // (its arm out over the aisle along dz: the file's +z, D-127)
+            let turn = if dz > 0.0 {
+                Quat::IDENTITY
+            } else {
+                Quat::from_rotation_y(std::f32::consts::PI)
+            };
+            self.place(
+                "lot-lamp",
+                Vec3::new(lx, 0.15, lz),
+                turn,
+                &[("reach", 1.2)],
+                None,
+                Some((STEADY, "#f2f6ff")),
             );
             self.light(
                 lx,
@@ -276,6 +260,7 @@ impl Gen {
             );
             let made = self.marked(start);
             self.c.posts.push(PostMark {
+                file: "lot-lamp",
                 base: Vec3::new(lx, 0.15, lz),
                 head: Vec3::new(lx, 6.86, hz),
                 lit: Some(STEADY),

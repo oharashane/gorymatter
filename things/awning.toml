@@ -1,0 +1,29 @@
+# An awning over a shop's window (D-102): canvas on a light frame, held along its edge at the
+# wall (its origin, +z out from the wall) and sloping down 21.77 degrees to its outer edge,
+# 1.8 m out. Its weight is 0.27 kN·m at the wall: a body standing on its edge brings it down,
+# and a board knocked off above it takes it with it. The placer sets its length and picks one
+# of the town's two awning colours. A thing file (D-127).
+name = "awning"
+about = "A shop's awning: 30 kg of canvas on a light frame along the wall; a pistol round at its edge, or someone standing on it, brings it down."
+material = "wood"
+friction = 0.6
+mass = 30
+
+[dimensions]
+length = 5
+
+[[part]]
+id = "canvas"
+size = ["length", 0.1, 1.8]
+at = [0, 0, 0]
+offset = [0, 0, 0.9]
+turn = [21.7724, 0, 0]
+colour = "awning0"
+
+[[joint]]
+kind = "weld"
+part = "canvas"
+to = "world"
+at = [0, 0, 0]
+breaks = 1500
+twist = 800

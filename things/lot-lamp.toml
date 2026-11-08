@@ -1,0 +1,42 @@
+# A lamp on a steel pole in the car lot (D-41, D-29): a 7 m pole between the bays, its arm
+# 1.2 m out over the aisle (+z, the placer's reach) and a wide white lamp at its end. Held at
+# its foot (its origin) as a street lamp's post is: a car knocks it down (the owner,
+# 2026-11-03: "some of the lamps by the car lot weren't breakable either"). A thing file (D-127).
+name = "lot-lamp"
+about = "A car lot's lamp: a 7 m steel pole with a 1.2 m arm, 180 kg, welded at its foot as a street lamp's post is."
+material = "metal"
+friction = 0.6
+mass = 180
+
+[dimensions]
+reach = 1.2
+
+[[part]]
+id = "pole"
+size = [0.2, 7.05, 0.2]
+at = [0, 3.525, 0]
+colour = "steel"
+
+[[part]]
+id = "arm"
+size = [0.12, 0.12, "reach"]
+at = [0, 6.91, "reach / 2"]
+colour = "steel"
+
+[[part]]
+id = "head"
+size = [0.7, 0.14, 0.4]
+at = [0, 6.78, "reach"]
+colour = "steel"
+
+[[joint]]
+kind = "weld"
+part = "pole"
+to = "world"
+at = [0, 0, 0]
+breaks = 30000
+twist = 40000
+
+[[behaviour]]
+kind = "lamp"
+part = "head"

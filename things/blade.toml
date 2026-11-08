@@ -1,0 +1,29 @@
+# A tall sign standing out from a building's front on a bracket (D-102): a steel box 70 cm
+# square and up to 7 m tall, its neon tubes down its sides (the generator's); held halfway up
+# at its back, 0.15 m out from the wall (its origin, +z out from the wall), its weight 0.86 kN·m
+# there. A thing file (D-127).
+name = "blade"
+about = "A tall sign on a bracket: a steel box up to 7 m tall, 250 kg; its neon dies when it comes off the wall."
+material = "metal"
+friction = 0.6
+mass = 250
+
+[dimensions]
+height = 5
+
+[[part]]
+id = "box"
+size = [0.7, "height", 0.7]
+at = [0, 0, 0.35]
+colour = "signboard"
+
+[[joint]]
+kind = "weld"
+part = "box"
+to = "world"
+at = [0, 0, 0]
+breaks = 8000
+twist = 6000
+
+[[behaviour]]
+kind = "lamp"

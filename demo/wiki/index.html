@@ -9,7 +9,7 @@
   The lab (D-73): a wiki of everything in the game, made from the repo, and the replay player as
   one of its pages. This file is the shell, written by hand; what it shows is wiki/data.json,
   which `cargo run --release -p lab --bin wiki` makes from decisions.md, the READMEs, docs/,
-  the vehicle files, the bodies, the brains and demo/wiki/pages/*.wiki (scripts/deploy.sh runs
+  the vehicle and thing files, the bodies, the brains and demo/wiki/pages/*.wiki (scripts/deploy.sh runs
   it). Nothing here is fetched from anywhere but the game server.
 -->
 <style>
@@ -257,7 +257,7 @@ footer details { background: none; }
   function esc(s) {
     return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
   }
-  var KIND = { topic: 'Topic', decision: 'Decision', source: 'From the repo', vehicle: 'Vehicle file', body: 'Body and brain' };
+  var KIND = { topic: 'Topic', decision: 'Decision', source: 'From the repo', vehicle: 'Vehicle file', thing: 'Thing file', body: 'Body and brain' };
 
   // the header's height, for what sticks under it
   function measureTop() {
@@ -317,7 +317,7 @@ footer details { background: none; }
 
   function show(id, scene) {
     var p = byId[id];
-    var current = p && p.kind === 'topic' ? id : (p && p.kind === 'decision' ? 'story' : (p ? (p.kind === 'vehicle' ? 'vehicles' : p.kind === 'body' ? 'creatures' : 'sources') : ''));
+    var current = p && p.kind === 'topic' ? id : (p && p.kind === 'decision' ? 'story' : (p ? (p.kind === 'vehicle' ? 'vehicles' : p.kind === 'thing' ? 'things' : p.kind === 'body' ? 'creatures' : 'sources') : ''));
     Array.prototype.forEach.call(navEl.children, function (a) {
       if (a.dataset.id === current) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });

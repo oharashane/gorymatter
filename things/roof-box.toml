@@ -1,0 +1,16 @@
+# A box on a roof (D-102): a vent, the plant, a sheet-metal case with its works inside, free on
+# the roof (its origin its foot's middle); the placer sets its height. A thing file (D-127).
+name = "roof-box"
+about = "A box on a roof: sheet metal with its works inside, 150 kg/m³ as drawn, free."
+material = "metal"
+friction = 0.6
+density = 150
+
+[dimensions]
+height = 1.1
+
+[[part]]
+id = "box"
+size = [1.8, "height", 1.4]
+at = [0, "height / 2", 0]
+colour = "roof"

@@ -162,14 +162,18 @@ impl Gen {
         eprintln!("city: no clear place for the billboard round the middle block");
     }
 
-    /// The billboard's parts, light, halo and screen about `c`, a thing held at `c`.
+    /// The billboard's parts, light, halo and screen about `c`, a thing held at `c`: its posts
+    /// and frame from `things/billboard.toml` (D-127), facing `out`.
     fn make_billboard(&mut self, c: Vec3, along: Vec3, out: Vec3, boxes: Vec<Aabb>) {
         let start = self.mark();
-        for b in &boxes[..2] {
-            self.bx(b[0], b[1], b[2], b[3], b[4], b[5], "metal", 3.0);
-        }
-        let f = &boxes[2];
-        self.bx(f[0], f[1], f[2], f[3], f[4], f[5], "signboard", 3.0);
+        self.place(
+            "billboard",
+            c,
+            Quat::from_rotation_y(out.x.atan2(out.z)),
+            &[],
+            None,
+            None,
+        );
         // the screen, a sign the page draws from the server's rows, its face off the frame's
         let mid = FRAME_Y0 + FRAME_H / 2.0;
         let face = c + out * (FRAME_D / 2.0 + GLASS) + Vec3::Y * mid;

@@ -1,0 +1,29 @@
+# A shop's sign board over its window (D-102): a sheet-metal box 5.2 m long held by its back
+# on the wall (its origin: the back's middle, +z out from the wall), its neon words on its face
+# (the generator's). Its own weight is 0.4 kN and 50 N·m at the wall. The placer sets its
+# height; the town's are 1.3 m, or a little less under a low roof. A thing file (D-127).
+name = "board"
+about = "A shop's sign board: 40 kg of sheet metal on two brackets; a pistol round at its end knocks it off, one at its middle does not; its neon dies with it."
+material = "metal"
+friction = 0.6
+mass = 40
+
+[dimensions]
+height = 1.3
+
+[[part]]
+id = "board"
+size = [5.2, "height", 0.26]
+at = [0, 0, 0.13]
+colour = "signboard"
+
+[[joint]]
+kind = "weld"
+part = "board"
+to = "world"
+at = [0, 0, 0]
+breaks = 2000
+twist = 1200
+
+[[behaviour]]
+kind = "lamp"

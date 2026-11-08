@@ -103,6 +103,11 @@ impl Game {
         for t in std::mem::take(&mut self.billboard) {
             let i = self.build_thing(&t, None)?;
             let body = self.things[i].body;
+            // (its screen's size is its file's, D-127: `things/billboard.toml`'s `screen`)
+            let (cols, lines) = gmat::thing::library()
+                .get(t.kind.file())?
+                .screen()
+                .ok_or_else(|| format!("things/{}.toml: no screen behaviour", t.kind.file()))?;
             // (held at its anchor: the body's origin is the anchor, unturned)
             let origin = t.anchor.unwrap_or(Vec3::ZERO);
             for s in t.signs.iter().filter(|s| s.screen.is_some()) {
@@ -117,8 +122,8 @@ impl Game {
                 let at = Vec3::new(s.x, s.y, s.z);
                 self.screens.push(Screen {
                     feed: Feed::Deaths,
-                    cols: COLS,
-                    lines: LINES,
+                    cols,
+                    lines,
                     at,
                     rows: Vec::new(),
                     page: usize::MAX,

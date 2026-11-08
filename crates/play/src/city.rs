@@ -6,6 +6,7 @@
 //! the motorbikes and the player start.
 
 use glam::{EulerRot, Quat, Vec3};
+use gmat::thing;
 use serde::Serialize;
 
 mod alleys;
@@ -519,6 +520,8 @@ pub struct BarrelMark {
 
 #[derive(Clone, Debug)]
 pub struct PostMark {
+    /// Its thing file (D-127): `lamp-post`, `highway-lamp`, `lot-lamp` or `yard-lamp`.
+    pub file: &'static str,
     /// Its foot's middle on the sidewalk, and its lamp's middle (the head's underside).
     pub base: Vec3,
     pub head: Vec3,
@@ -583,6 +586,24 @@ impl Thing {
         Thing::Debris,
         Thing::Billboard,
     ];
+    /// Its file, `things/<file>.toml` (D-127): what it is made of, how heavy, how held.
+    pub fn file(self) -> &'static str {
+        match self {
+            Thing::Floodlight => "floodlight",
+            Thing::Signal => "signal",
+            Thing::Booth => "booth",
+            Thing::Board => "board",
+            Thing::Blade => "blade",
+            Thing::Awning => "awning",
+            Thing::Bench => "bench",
+            Thing::Pump => "pump",
+            Thing::Tree => "tree",
+            Thing::Mast => "mast",
+            Thing::RoofBox => "roof-box",
+            Thing::Debris => "debris",
+            Thing::Billboard => "billboard",
+        }
+    }
     pub fn name(self) -> &'static str {
         match self {
             Thing::Floodlight => "floodlight",
@@ -692,6 +713,8 @@ pub struct Barrel {
 
 #[derive(Clone, Debug)]
 pub struct Post {
+    /// Its thing file (D-127), which the game reads for its mass and its hold.
+    pub file: &'static str,
     pub base: Vec3,
     #[allow(dead_code)] // (its light's place is checked against it)
     pub head: Vec3,
@@ -914,6 +937,7 @@ pub fn take_props(c: &mut City) -> Props {
             .iter()
             .zip(posts_boxes)
             .map(|(p, boxes)| Post {
+                file: p.file,
                 base: p.base,
                 head: p.head,
                 lit: p.lit,
@@ -1065,6 +1089,11 @@ fn face_of(x0: f32, z0: f32, x1: f32, z1: f32, side: &str) -> Face {
 
 fn at(f: &Face, a: f32, off: f32) -> [f32; 2] {
     [f.sx + f.ux * a + f.nx * off, f.sz + f.uz * a + f.nz * off]
+}
+
+/// The turn that faces a thing out from face `f`: its +z along the face's normal (D-127).
+fn facing_out(f: &Face) -> Quat {
+    Quat::from_rotation_y(f.nx.atan2(f.nz))
 }
 
 /// How a light is drawn besides its light: a halo (none for `Some(0)`, 3 m when unset),
@@ -1230,20 +1259,6 @@ impl Gen {
                 s: s.into(),
             });
         }
-    }
-    /// A box along a piece `a`-`b` of the ring, `width` m across it, from `y0` to `y1` up,
-    /// its ends `over` m past the piece's (so a corner's pieces close up).
-    #[allow(clippy::too_many_arguments)]
-    fn along(&mut self, a: Vec3, b: Vec3, width: f32, y0: f32, y1: f32, over: f32, s: &str) {
-        let u = b - a;
-        let q = Quat::from_rotation_y((-u.z).atan2(u.x));
-        let mid = (a + b) / 2.0 + Vec3::Y * ((y0 + y1) / 2.0);
-        self.rbox(
-            mid,
-            [u.length() / 2.0 + over, (y1 - y0) / 2.0, width / 2.0],
-            q,
-            s,
-        );
     }
     /// A box along `a`-`b` (points with heights: on a banked corner's raised edge, or rising
     /// with it), `width` m across, from `y0` to `y1` above them, its ends `over` m past the
@@ -1798,27 +1813,16 @@ impl Gen {
         for (a, _, n) in ring(h0, HW_WIDTH + foot + 1.0, 44.0, 44.0) {
             let y = self.c.road_y(a);
             let start = self.mark();
-            self.bx(
-                a.x - 0.12,
-                y,
-                a.z - 0.12,
-                a.x + 0.12,
-                y + 9.9,
-                a.z + 0.12,
-                "metal",
-                3.0,
-            );
             let head = a - n * 2.8;
-            self.along(a, head, 0.12, y + 9.72, y + 9.86, 0.0, "metal");
-            self.e_box(
-                STEADY,
-                head.x - 0.3,
-                y + 9.56,
-                head.z - 0.3,
-                head.x + 0.3,
-                y + 9.7,
-                head.z + 0.3,
-                "#ffd9a0",
+            // (its arm out over the road: the file's yaw, degrees about the vertical)
+            let yaw = (-n.x).atan2(-n.z).to_degrees();
+            self.place(
+                "highway-lamp",
+                Vec3::new(a.x, y, a.z),
+                Quat::IDENTITY,
+                &[("reach", 2.8), ("yaw", yaw)],
+                None,
+                Some((STEADY, "#ffd9a0")),
             );
             self.light(
                 head.x,
@@ -1838,6 +1842,7 @@ impl Gen {
             );
             let made = self.marked(start);
             self.c.posts.push(PostMark {
+                file: "highway-lamp",
                 base: Vec3::new(a.x, y, a.z),
                 head: Vec3::new(head.x, y + 9.56, head.z),
                 lit: Some(STEADY),
@@ -2072,6 +2077,74 @@ impl Gen {
         let made = self.marked(start);
         self.c.things.push(ThingMark { kind, made, anchor });
     }
+    /// Places a thing from its file (D-127, `things/<name>.toml`): its parts drawn with their
+    /// middles at `origin` turned `rot`, `dims` set over the file's own, every part painted
+    /// `paint` if given. The part the file's lamp names is drawn as its glow when `lit` (the
+    /// channel and colour), an upright box its own size about its middle, and not as a part.
+    /// A part turned a right angle or none is an aligned box, as the generator drew it by
+    /// hand; a cylinder stands upright; anything else is a turned box. A file with a problem
+    /// stops the town: nothing is drawn from a guess.
+    fn place(
+        &mut self,
+        name: &str,
+        origin: Vec3,
+        rot: Quat,
+        dims: &[(&str, f32)],
+        paint: Option<&str>,
+        lit: Option<(u8, &str)>,
+    ) {
+        let file = thing::library()
+            .get(name)
+            .unwrap_or_else(|e| panic!("the town cannot place a {name}:\n{e}"));
+        let built = file
+            .build(dims)
+            .unwrap_or_else(|e| panic!("the town cannot place a {name}: {e}"));
+        let lamp = lit.and_then(|_| file.lamp().flatten());
+        for b in &built {
+            let c = origin + rot * b.centre;
+            let q = rot * b.rot;
+            let slot = paint.unwrap_or(&b.colour);
+            if let (Some(lamp), Some((ch, colour))) = (lamp, lit) {
+                if b.id == lamp {
+                    let (lo, hi) = (
+                        origin + (rot * b.centre - b.half),
+                        origin + (rot * b.centre + b.half),
+                    );
+                    self.e_box(ch, lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, colour);
+                    continue;
+                }
+            }
+            if b.cyl {
+                let foot = origin + (rot * b.centre - Vec3::Y * b.half.y);
+                self.cyl(
+                    foot.x,
+                    foot.y,
+                    foot.z,
+                    b.half.x,
+                    2.0 * b.half.y,
+                    b.sides,
+                    slot,
+                    true,
+                );
+                continue;
+            }
+            let m = glam::Mat3::from_quat(q);
+            let aligned = [m.x_axis, m.y_axis, m.z_axis]
+                .iter()
+                .all(|a| a.abs().max_element() > 1.0 - 1e-5);
+            if aligned {
+                // (its corners as offsets from the origin, as the generator wrote them by hand:
+                // a foot on the ground lands on the ground's own number)
+                let h = m.x_axis.abs() * b.half.x
+                    + m.y_axis.abs() * b.half.y
+                    + m.z_axis.abs() * b.half.z;
+                let (lo, hi) = (origin + (rot * b.centre - h), origin + (rot * b.centre + h));
+                self.bx(lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, slot, 3.0);
+            } else {
+                self.rbox(c, b.half.into(), q, slot);
+            }
+        }
+    }
     fn rubble(&mut self, cx: f32, cz: f32, spread: f32, n: i32, big: f32) {
         for _ in 0..n {
             let hx = self.rf(0.3, 1.3) * big;
@@ -2087,7 +2160,18 @@ impl Gen {
             let y = 0.1 + hy * 0.7 + self.rf(0.0, 0.6) * big;
             let z = cz + self.rf(-spread, spread);
             let start = self.mark();
-            self.rbox(Vec3::new(x, y, z), [hx, hy, hz], q, "rubble");
+            self.place(
+                "debris",
+                Vec3::new(x, y, z),
+                q,
+                &[
+                    ("width", 2.0 * hx),
+                    ("height", 2.0 * hy),
+                    ("depth", 2.0 * hz),
+                ],
+                None,
+                None,
+            );
             self.thing(start, Thing::Debris, None);
         }
     }
@@ -2103,7 +2187,14 @@ impl Gen {
         });
     }
     fn barrel_made(&mut self, x: f32, z: f32, y: f32) {
-        self.cyl(x, y, z, 0.36, 0.9, 8, "rust", true);
+        self.place(
+            "barrel",
+            Vec3::new(x, y, z),
+            Quat::IDENTITY,
+            &[],
+            None,
+            None,
+        );
         let ch = if self.chance(0.5) { FIRE_A } else { FIRE_B };
         let h = self.rf(0.8, 1.2);
         self.e_flame(ch, x, y + 0.9, z, 0.32, h);
@@ -2285,32 +2376,34 @@ impl Gen {
     fn tree(&mut self, x: f32, z: f32) {
         let h = self.rf(3.0, 5.5);
         let start = self.mark();
-        self.bx(
-            x - 0.18,
-            0.15,
-            z - 0.18,
-            x + 0.18,
-            0.15 + h,
-            z + 0.18,
-            "tree",
-            3.0,
-        );
-        for _ in 0..3 {
+        // (the branches' numbers drawn as they were: each one's length, the way it points, its
+        // tilt, then how far up the trunk it grows)
+        let mut dims: Vec<(&str, f32)> = vec![("height", h)];
+        const NAMES: [[&str; 4]; 3] = [
+            ["len1", "yaw1", "tilt1", "rise1"],
+            ["len2", "yaw2", "tilt2", "rise2"],
+            ["len3", "yaw3", "tilt3", "rise3"],
+        ];
+        for names in NAMES {
             let (len, a, tilt) = (
                 self.rf(1.0, 2.0),
                 self.rf(0.0, std::f32::consts::TAU),
                 self.rf(0.5, 1.0),
             );
-            let q = Quat::from_euler(EulerRot::YXZ, a, 0.0, tilt);
-            let off = q * Vec3::new(len * 0.5, 0.0, 0.0);
-            let hy = 0.15 + h * self.rf(0.55, 0.95);
-            self.rbox(
-                Vec3::new(x + off.x, hy + off.y, z + off.z),
-                [len * 0.5, 0.07, 0.07],
-                q,
-                "tree",
-            );
+            let rise = h * self.rf(0.55, 0.95);
+            dims.push((names[0], len));
+            dims.push((names[1], a.to_degrees()));
+            dims.push((names[2], tilt.to_degrees()));
+            dims.push((names[3], rise));
         }
+        self.place(
+            "tree",
+            Vec3::new(x, 0.15, z),
+            Quat::IDENTITY,
+            &dims,
+            None,
+            None,
+        );
         self.thing(start, Thing::Tree, Some(Vec3::new(x, 0.15, z)));
     }
     fn mech(&mut self, x: f32, z: f32, yaw: f32) {
@@ -2489,30 +2582,26 @@ impl Gen {
             let (cx, cz) = (self.rf(x0 + 2.0, x1 - 2.0), self.rf(z0 + 2.0, z1 - 2.0));
             let h = self.rf(0.8, 1.4);
             let start = self.mark();
-            self.bx(
-                cx - 0.9,
-                y,
-                cz - 0.7,
-                cx + 0.9,
-                y + h,
-                cz + 0.7,
-                "roof",
-                3.0,
+            self.place(
+                "roof-box",
+                Vec3::new(cx, y, cz),
+                Quat::IDENTITY,
+                &[("height", h)],
+                None,
+                None,
             );
             self.thing(start, Thing::RoofBox, None);
         }
         if tall {
             let (cx, cz, h) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0, self.rf(5.0, 9.0));
             let start = self.mark();
-            self.bx(
-                cx - 0.1,
-                y,
-                cz - 0.1,
-                cx + 0.1,
-                y + h,
-                cz + 0.1,
-                "metal",
-                3.0,
+            self.place(
+                "mast",
+                Vec3::new(cx, y, cz),
+                Quat::IDENTITY,
+                &[("height", h)],
+                None,
+                None,
             );
             self.e_box(
                 BLINK,
@@ -2646,15 +2735,16 @@ impl Gen {
             let hgt = (hh - 1.0).min(9.0);
             if hgt > 4.0 {
                 let start = self.mark();
-                self.bx(
-                    p[0] - 0.35,
-                    3.2,
-                    p[1] - 0.35,
-                    p[0] + 0.35,
-                    3.2 + hgt - 2.0,
-                    p[1] + 0.35,
-                    "signboard",
-                    3.0,
+                // (held on its bracket to the wall, halfway up, 0.15 m out: its origin)
+                let back = at(&f, 0.4, 0.15);
+                let anchor = Vec3::new(back[0], 3.2 + (hgt - 2.0) / 2.0, back[1]);
+                self.place(
+                    "blade",
+                    anchor,
+                    facing_out(&f),
+                    &[("height", hgt - 2.0)],
+                    None,
+                    None,
                 );
                 let st = if self.chance(0.6) {
                     "lit"
@@ -2692,13 +2782,7 @@ impl Gen {
                         },
                     );
                 }
-                // (held on its bracket to the wall, halfway up)
-                let back = at(&f, 0.4, 0.15);
-                self.thing(
-                    start,
-                    Thing::Blade,
-                    Some(Vec3::new(back[0], 3.2 + (hgt - 2.0) / 2.0, back[1])),
-                );
+                self.thing(start, Thing::Blade, Some(anchor));
             }
         }
     }
@@ -2755,11 +2839,19 @@ impl Gen {
                     0.05,
                     f.uz.abs() * (a1 - a0) / 2.0 + f.nz.abs() * 0.9,
                 ];
-                let start = self.mark();
+                let _ = half;
                 let mid3 = Vec3::new(c[0], 3.35, c[1]);
-                self.rbox(mid3, half, q, awn);
-                // (held along its edge at the wall)
+                // (held along its edge at the wall: its origin, sloping down from there)
                 let edge = mid3 + q * Vec3::new(-f.nx * 0.9, 0.0, -f.nz * 0.9);
+                let start = self.mark();
+                self.place(
+                    "awning",
+                    edge,
+                    facing_out(&f),
+                    &[("length", a1 - a0)],
+                    Some(awn),
+                    None,
+                );
                 self.thing(start, Thing::Awning, Some(edge));
             }
             // (its top a centimetre under the trim's where the two come within one: the
@@ -2770,7 +2862,17 @@ impl Gen {
                 5.15
             };
             let start = self.mark();
-            self.fbox(&f, mid - 2.6, mid + 2.6, 0.0, 0.26, 3.85, top, "signboard");
+            // (held by its back on the wall: its origin, the back's middle)
+            let back = at(&f, mid, 0.0);
+            let anchor = Vec3::new(back[0], (3.85 + top) / 2.0, back[1]);
+            self.place(
+                "board",
+                anchor,
+                facing_out(&f),
+                &[("height", top - 3.85)],
+                None,
+                None,
+            );
             let r = self.rnd();
             let color = self.pick(&NEON);
             let state = if r < 0.55 {
@@ -2781,13 +2883,7 @@ impl Gen {
                 "dead"
             };
             self.sign(&f, mid, 4.5, color, state);
-            // (held by its back on the wall)
-            let back = at(&f, mid, 0.0);
-            self.thing(
-                start,
-                Thing::Board,
-                Some(Vec3::new(back[0], (3.85 + top) / 2.0, back[1])),
-            );
+            self.thing(start, Thing::Board, Some(anchor));
             if self.tvs < 2 && self.chance(0.25) {
                 self.tvs += 1;
                 // (behind the glass, with the shops' insides)
@@ -2890,15 +2986,13 @@ impl Gen {
         if self.chance(0.6) {
             let (lx, lz) = (x1 - 1.0, z1 - 1.0);
             let start = self.mark();
-            self.bx(
-                lx - 0.12,
-                0.15,
-                lz - 0.12,
-                lx + 0.12,
-                9.0,
-                lz + 0.12,
-                "metal",
-                3.0,
+            self.place(
+                "floodlight",
+                Vec3::new(lx, 0.15, lz),
+                Quat::IDENTITY,
+                &[],
+                None,
+                None,
             );
             if self.chance(0.6) {
                 self.e_box(
@@ -2964,15 +3058,13 @@ impl Gen {
         for k in 0..2 {
             let k = k as f32;
             let start = self.mark();
-            self.bx(
-                cx + 3.0 + k * 0.6,
-                0.15,
-                cz - 1.2,
-                cx + 3.4 + k * 0.6,
-                0.9,
-                cz + 1.2,
-                "tree",
-                3.0,
+            self.place(
+                "bench",
+                Vec3::new(cx + 3.2 + k * 0.6, 0.15, cz),
+                Quat::IDENTITY,
+                &[],
+                None,
+                None,
             );
             self.thing(start, Thing::Bench, None);
         }
@@ -3005,15 +3097,13 @@ impl Gen {
         for k in -1..=1 {
             let k = k as f32;
             let start = self.mark();
-            self.bx(
-                cx + k * 4.0 - 0.4,
-                0.15,
-                cz - 0.6,
-                cx + k * 4.0 + 0.4,
-                1.7,
-                cz + 0.6,
+            self.place(
                 "pump",
-                3.0,
+                Vec3::new(cx + k * 4.0, 0.15, cz),
+                Quat::IDENTITY,
+                &[],
+                None,
+                None,
             );
             self.thing(start, Thing::Pump, Some(Vec3::new(cx + k * 4.0, 0.15, cz)));
         }
@@ -3175,38 +3265,18 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                     let r = g.rnd();
                     let (pp, hd) = (at(&f, a, SW - 0.6), at(&f, a, SW + 0.9));
                     let start = g.mark();
-                    g.bx(
-                        pp[0] - 0.1,
-                        0.15,
-                        pp[1] - 0.1,
-                        pp[0] + 0.1,
-                        7.2,
-                        pp[1] + 0.1,
-                        "metal",
-                        3.0,
+                    // (its lamp lit, buzzing, or dead and drawn as metal, D-127: the file's
+                    // head part)
+                    let lit = (r < works).then(|| if r < steady { STEADY } else { BUZZ });
+                    g.place(
+                        "lamp-post",
+                        Vec3::new(pp[0], 0.15, pp[1]),
+                        facing_out(&f),
+                        &[("reach", 1.5)],
+                        None,
+                        lit.map(|ch| (ch, "#ffd9a0")),
                     );
-                    g.bx(
-                        pp[0].min(hd[0]) - 0.06,
-                        7.0,
-                        pp[1].min(hd[1]) - 0.06,
-                        pp[0].max(hd[0]) + 0.06,
-                        7.12,
-                        pp[1].max(hd[1]) + 0.06,
-                        "metal",
-                        3.0,
-                    );
-                    if r < works {
-                        let ch = if r < steady { STEADY } else { BUZZ };
-                        g.e_box(
-                            ch,
-                            hd[0] - 0.28,
-                            6.86,
-                            hd[1] - 0.28,
-                            hd[0] + 0.28,
-                            7.0,
-                            hd[1] + 0.28,
-                            "#ffd9a0",
-                        );
+                    if let Some(ch) = lit {
                         g.light(
                             hd[0],
                             6.7,
@@ -3239,21 +3309,10 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                                 },
                             );
                         }
-                    } else {
-                        g.bx(
-                            hd[0] - 0.28,
-                            6.86,
-                            hd[1] - 0.28,
-                            hd[0] + 0.28,
-                            7.0,
-                            hd[1] + 0.28,
-                            "metal",
-                            3.0,
-                        );
                     }
                     let made = g.marked(start);
-                    let lit = (r < works).then(|| if r < steady { STEADY } else { BUZZ });
                     g.c.posts.push(PostMark {
+                        file: "lamp-post",
                         base: Vec3::new(pp[0], 0.15, pp[1]),
                         head: Vec3::new(hd[0], 6.86, hd[1]),
                         lit,
@@ -3265,15 +3324,13 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                     let a = g.rf(5.0, B - 5.0);
                     let pp = at(&f, a, SW - 1.4);
                     let start = g.mark();
-                    g.bx(
-                        pp[0] - 0.45,
-                        0.15,
-                        pp[1] - 0.45,
-                        pp[0] + 0.45,
-                        2.3,
-                        pp[1] + 0.45,
-                        "phone",
-                        3.0,
+                    g.place(
+                        "booth",
+                        Vec3::new(pp[0], 0.15, pp[1]),
+                        Quat::IDENTITY,
+                        &[],
+                        None,
+                        None,
                     );
                     let ch = if g.chance(0.5) { BUZZ } else { STEADY };
                     g.e_box(
@@ -3426,25 +3483,13 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             if g.chance(0.7) {
                 let (cx, cz) = (sx + ST / 2.0 + 1.2, sc + ST / 2.0 + 1.2);
                 let start = g.mark();
-                g.bx(
-                    cx - 0.1,
-                    0.15,
-                    cz - 0.1,
-                    cx + 0.1,
-                    4.8,
-                    cz + 0.1,
-                    "metal",
-                    3.0,
-                );
-                g.bx(
-                    cx - 0.22,
-                    4.0,
-                    cz - 0.22,
-                    cx + 0.22,
-                    5.1,
-                    cz + 0.22,
-                    "metal",
-                    3.0,
+                g.place(
+                    "signal",
+                    Vec3::new(cx, 0.15, cz),
+                    Quat::IDENTITY,
+                    &[],
+                    None,
+                    None,
                 );
                 if g.chance(0.65) {
                     g.e_box(
@@ -3830,8 +3875,12 @@ mod tests {
         // without the auto shop and the burger place, exactly; with them, every block but
         // theirs (D-36). Since D-94 the town's drawn surfaces are in them (the undersides of
         // what stands on nothing, the shops' trim under their roofs, faces a centimetre apart);
-        // the town's numbers and everything placed are as they were.
-        for (seed, was) in [(1987, 0x8985_05c7_65ba_90a3u64), (7, 0xcde9_a53a_c8a8_9558)] {
+        // the town's numbers and everything placed are as they were. Since D-127 the props are
+        // drawn from their files (a box's corner is its origin plus the file's offset, where
+        // the code wrote the corner outright; an awning's turned box is written the other way
+        // round), so the prints are new to the bit and the same to 2 mm, which
+        // `tests::print::the_props_come_out_as_they_were` holds against the prints from before.
+        for (seed, was) in [(1987, 0x96e8_82bd_f379_2a0du64), (7, 0x82c8_5a78_5581_5a50)] {
             let plain = generate_with(seed, HW_BANK, false);
             assert!(plain.town_parts > 0 && plain.parts.len() > plain.town_parts);
             assert_eq!(town_print(&plain), was, "seed {seed}");

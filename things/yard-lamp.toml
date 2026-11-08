@@ -1,0 +1,36 @@
+# A lamp on a pole in the freight yard (D-54): a steel pole with its lamp at the placer's height
+# shining down over the court, the pole running 0.3 m past it. Held at its foot (its origin)
+# as a street lamp's post is: a car knocks it down (the owner, 2026-11-03: "it seems like some
+# lamp posts arent breakable by cars, i think they all should be"). A thing file (D-127).
+name = "yard-lamp"
+about = "A yard lamp on a pole, 9 or 10 m up, 180 kg, welded at its foot as a street lamp's post is."
+material = "metal"
+friction = 0.6
+mass = 180
+
+[dimensions]
+height = 9
+
+[[part]]
+id = "pole"
+size = [0.24, "height + 0.3", 0.24]
+at = [0, "(height + 0.3) / 2", 0]
+colour = "metal"
+
+[[part]]
+id = "lamp"
+size = [0.7, 0.14, 0.7]
+at = [0, "height + 0.07", 0]
+colour = "metal"
+
+[[joint]]
+kind = "weld"
+part = "pole"
+to = "world"
+at = [0, 0, 0]
+breaks = 30000
+twist = 40000
+
+[[behaviour]]
+kind = "lamp"
+part = "lamp"
