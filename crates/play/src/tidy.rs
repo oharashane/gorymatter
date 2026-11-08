@@ -48,12 +48,26 @@ pub(crate) const NEAR: f32 = comeback::NEAR;
 /// The fog lets through this share of a thing's light at the depth where it is unseen: one step
 /// of 255 (`seen_depth`).
 const FOG_LEFT: f32 = 1.0 / 255.0;
+/// A body going (D-130's addition; the owner: "bodies can disappear, but lets fade them out slowly
+/// (like into the ground, and into translucency) so they arent jarring") takes this long (s): it
+/// sinks into the ground at an even speed and every page draws it fainter, gone at the end.
+pub(crate) const FADE_SECS: f32 = 8.0;
+/// It sinks as far as its highest part stands over the ground under it, at least this far (m), so
+/// its last part goes under as it fades to nothing (sunk 0.15 m deeper, a body lying flat was all
+/// but under the ground less than halfway through, the rest of the fade faint bits).
+const SINK_LEAST: f32 = 0.2;
+/// What moves within this of a fading body's reach (m), looked for every `NEAR_EVERY` ticks,
+/// meets it (`FleshContacts::near_sinking`): a car at 30 m/s comes 2.5 m nearer in that time.
+const NEAR_SINK: f32 = 4.0;
+const NEAR_EVERY: u64 = 5;
 
 /// What a clock times: a vehicle's slot and the chassis it had (a slot made again is another
-/// vehicle), or a body by its first part.
+/// vehicle), a beam car and how many times it has been made (D-130's addition), or a body by its
+/// first part.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum What {
     Wreck(usize, BodyId),
+    Beam(usize, u32),
     Body(BodyId),
 }
 
@@ -80,9 +94,20 @@ struct Found {
     on: usize,
 }
 
+/// A body fading out (D-130's addition): its body and objects, the tick it goes, and how fast it
+/// sinks (m/s).
+pub(crate) struct Fading {
+    pub(crate) body: h::Body,
+    pub(crate) objs: Vec<usize>,
+    pub(crate) until: u64,
+    pub(crate) sink: f32,
+}
+
 /// What the tidying keeps between looks.
 pub(crate) struct Tidy {
     clocks: Vec<Clock>,
+    /// The bodies fading out now.
+    pub(crate) fading: Vec<Fading>,
     /// Bodies hit by a round or a blade since the last look.
     hits: Vec<BodyId>,
     /// How near a player keeps a thing (m): `NEAR`, but a test's.
@@ -96,6 +121,7 @@ impl Default for Tidy {
     fn default() -> Self {
         Tidy {
             clocks: Vec::new(),
+            fading: Vec::new(),
             hits: Vec::new(),
             near: NEAR,
             wrecks: 0,
@@ -149,10 +175,269 @@ impl Game {
         v.burning || v.engine <= 0.0 || lost >= COP_LOST * v.built.panels.len().max(1) as f32
     }
 
+    /// Whether beam car `c` is a wreck by the same rule (D-130's addition): its engine blown or
+    /// dead, or `COP_LOST` of its beams torn; one cleared away is not.
+    pub(crate) fn beam_wrecked(&self, c: usize) -> bool {
+        let b = &self.beams[c];
+        let torn = b.body.broken as f32 >= COP_LOST * b.body.beams.len().max(1) as f32;
+        !b.gone && (b.body.blown || b.body.engine() <= 0.0 || torn)
+    }
+
     /// The Jolt vehicles standing in the world and the beam cars (the billboard's and the lab's
     /// count): a slot whose vehicle was taken away (erased, cleared) is not one.
     pub(crate) fn vehicles_standing(&self) -> usize {
-        (0..self.vehs.len()).filter(|&s| self.standing(s)).count() + self.beams.len()
+        (0..self.vehs.len()).filter(|&s| self.standing(s)).count()
+            + self.beams.iter().filter(|c| !c.gone).count()
+    }
+
+    /// A body taken out of the world slowly (D-130's addition): out of the remains or the bodies
+    /// at once, let go of by whatever held it, it loses the ground under it and sinks into it at
+    /// an even speed for `FADE_SECS`, as every page draws it fainter, and then goes as the eraser
+    /// takes a body (`erase_body_quiet`). While it sinks it is a body as it was, but for the
+    /// ground and whatever is under it, which it passes through (`FleshContacts::sink`): what
+    /// rests on it rides down with it, and a car or a player shoves it as they did.
+    pub(crate) fn fade_body(&mut self, body: h::Body) {
+        let objs: Vec<usize> = (0..self.objs.len())
+            .filter(|&i| {
+                self.objs[i].alive && self.objs[i].body.is_some_and(|b| body.parts.contains(&b))
+            })
+            .collect();
+        for p in self.players.iter_mut() {
+            if p.held.is_some_and(|b| body.parts.contains(&b)) {
+                p.held = None;
+                p.rigid = false;
+            }
+            p.selected.retain(|b| !body.parts.contains(b));
+            if p.carry
+                .as_ref()
+                .is_some_and(|c| c.pieces.iter().any(|q| body.parts.contains(&q.0)))
+            {
+                p.carry = None;
+            }
+            if p.line
+                .as_ref()
+                .and_then(|l| l.on)
+                .is_some_and(|on| body.parts.contains(&on.body))
+            {
+                p.line = None;
+            }
+        }
+        self.gore.forget(&body.parts);
+        if let Ok(mut r) = self.world.ragdoll_mut(body.id) {
+            r.stop_motors();
+        }
+        // as deep as its highest part stands over the ground under it
+        let mut deep = 0.0f32;
+        for (i, &b) in body.parts.iter().enumerate() {
+            let Some((p, _)) = pose(&self.world, b) else {
+                continue;
+            };
+            if body.spec.parts[i].cut {
+                continue;
+            }
+            let reach = match body.spec.parts[i].geometry {
+                h::Geometry::Capsule {
+                    half_height,
+                    radius,
+                } => half_height + radius,
+                h::Geometry::Box(h) => h.length(),
+            };
+            let floor = self.floor_at(p.x, p.z, p.y + 0.5);
+            deep = deep.max(p.y + reach - floor);
+        }
+        let deep = deep.max(SINK_LEAST);
+        for &b in &body.parts {
+            if let Ok(mut bm) = self.world.body_mut(b) {
+                let _ = bm.set_allow_sleeping(false);
+                bm.activate();
+            }
+        }
+        self.flesh_contacts.sink(&body.parts);
+        let at = body.parts.first().map_or(Vec3::ZERO, |&b| self.body_at(b));
+        self.event(
+            "fade",
+            at,
+            json!({"objs": objs, "secs": FADE_SECS, "left": FADE_SECS}),
+        );
+        let until = self.tick + (FADE_SECS / DT).round() as u64;
+        self.tidy.fading.push(Fading {
+            body,
+            objs,
+            until,
+            sink: deep / FADE_SECS,
+        });
+        self.near_sinking();
+    }
+
+    /// The things that move near the fading bodies, for the contact listener: each body's reach
+    /// and `NEAR_SINK` more, those not fading themselves.
+    fn near_sinking(&mut self) {
+        let parts: std::collections::HashSet<BodyId> = self.fading_parts().collect();
+        let mut near = std::collections::HashSet::new();
+        for f in &self.tidy.fading {
+            let pts: Vec<Vec3> = f
+                .body
+                .parts
+                .iter()
+                .filter_map(|&b| pose(&self.world, b).map(|p| p.0))
+                .collect();
+            if pts.is_empty() {
+                continue;
+            }
+            let mid = pts.iter().sum::<Vec3>() / pts.len() as f32;
+            let r = pts.iter().map(|p| p.distance(mid)).fold(0.0, f32::max) + NEAR_SINK;
+            let Ok(s) = Shape::new_sphere(r) else {
+                continue;
+            };
+            let q = oxijolt::CollideShape::new(&s, v3(mid), oxijolt::Quat::IDENTITY);
+            for h in self
+                .world
+                .collide_shape(&q, &QueryFilter::new())
+                .unwrap_or_default()
+            {
+                if parts.contains(&h.body) {
+                    continue;
+                }
+                if self
+                    .world
+                    .body(h.body)
+                    .is_ok_and(|b| b.motion_type() == MotionType::Dynamic)
+                {
+                    near.insert(h.body);
+                }
+            }
+        }
+        self.flesh_contacts.near_sinking(near);
+    }
+
+    /// Each tick before the step: every fading body sinks at its speed (each part told to go
+    /// down no faster than it, gravity's tick taken into account, unless something sends it
+    /// up), and those whose time is up go.
+    pub(crate) fn fades_tick(&mut self) {
+        if self.tidy.fading.is_empty() {
+            return;
+        }
+        let tick = self.tick;
+        if tick % NEAR_EVERY == 0 {
+            self.near_sinking();
+        }
+        let mut i = 0;
+        while i < self.tidy.fading.len() {
+            if tick < self.tidy.fading[i].until {
+                let f = &self.tidy.fading[i];
+                for &b in &f.body.parts {
+                    if let Ok(mut bm) = self.world.body_mut(b) {
+                        let v = Vec3::from(bm.linear_velocity());
+                        if v.y <= 0.0 {
+                            let _ = bm.set_linear_velocity(
+                                Vec3::new(v.x, -f.sink + GRAVITY * DT, v.z).into(),
+                            );
+                        }
+                    }
+                }
+                i += 1;
+                continue;
+            }
+            let f = self.tidy.fading.remove(i);
+            self.flesh_contacts.unsink(&f.body.parts);
+            let objs: Vec<usize> = f
+                .objs
+                .iter()
+                .copied()
+                .filter(|&o| self.objs.get(o).is_some_and(|o| o.alive))
+                .collect();
+            // (whoever still watches from it looks from where it was, as the eraser's)
+            for p in self.players.iter_mut() {
+                if let Mode::Dead { obj, t } = p.mode
+                    && f.objs.contains(&obj)
+                {
+                    p.mode = Mode::Dead { obj: usize::MAX, t };
+                }
+            }
+            self.erase_body_quiet(f.body, objs);
+        }
+        if self.tidy.fading.is_empty() {
+            self.flesh_contacts.near_sinking(Default::default());
+        }
+    }
+
+    /// How a fading object stands, for the page: the fade's seconds and those left.
+    pub(crate) fn fade_of(&self, obj: usize) -> Option<(f32, f32)> {
+        let f = self.tidy.fading.iter().find(|f| f.objs.contains(&obj))?;
+        Some((FADE_SECS, f.until.saturating_sub(self.tick) as f32 * DT))
+    }
+
+    /// For pictures and the page's measure, `PLAY_FADE_DEMO=x,z,n,die,fade[,again]` (D-130's
+    /// addition): `die` s in, `n` zombies stand in rows round (x, z), 1.6 m apart, and drop dead
+    /// where they stand; `fade` s in, every dead zombie and every piece of one starts fading; with
+    /// `again`, the same every `again` s.
+    pub(crate) fn fade_demo(&mut self) {
+        static DEMO: std::sync::OnceLock<Option<[f32; 6]>> = std::sync::OnceLock::new();
+        let Some([x, z, n, die, fade, again]) = *DEMO.get_or_init(|| {
+            let v = std::env::var("PLAY_FADE_DEMO").ok()?;
+            let f: Vec<f32> = v.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+            match f[..] {
+                [x, z, n, die, fade] => Some([x, z, n, die, fade, 0.0]),
+                [x, z, n, die, fade, again] => Some([x, z, n, die, fade, again]),
+                _ => {
+                    eprintln!("play: PLAY_FADE_DEMO is x,z,n,die,fade[,again], not {v:?}");
+                    None
+                }
+            }
+        }) else {
+            return;
+        };
+        let ticks = |s: f32| (s / DT).round() as u64;
+        let at = |s: f32| match ticks(again) {
+            0 => self.tick == ticks(s),
+            every => self.tick >= ticks(s) && (self.tick - ticks(s)) % every == 0,
+        };
+        let (dies, fades) = (at(die), at(fade));
+        if dies {
+            let n = n.max(0.0) as usize;
+            let side = (n as f32).sqrt().ceil().max(1.0) as usize;
+            for i in 0..n {
+                let (r, c) = ((i / side) as f32, (i % side) as f32);
+                let half = (side as f32 - 1.0) * 0.8;
+                let (px, pz) = (x + c * 1.6 - half, z + r * 1.6 - half);
+                let feet = Vec3::new(px, self.floor_at(px, pz, 2.0), pz);
+                if let Err(e) = self.spawn_zombie_of(0, feet, i as f32 * 0.7) {
+                    eprintln!("play: PLAY_FADE_DEMO: {e}");
+                    continue;
+                }
+                let z = self.zombies.len() - 1;
+                if let Ok(mut r) = self.world.ragdoll_mut(self.zombies[z].body.id) {
+                    r.stop_motors();
+                }
+                self.zombies[z].brain = None;
+                self.zombies[z].settle = 0;
+            }
+            println!("play: PLAY_FADE_DEMO: {n} zombies dropped dead round ({x:.0}, {z:.0})");
+        }
+        if fades {
+            let mut bodies: Vec<h::Body> = std::mem::take(&mut self.pieces);
+            let mut i = 0;
+            while i < self.zombies.len() {
+                if self.zombies[i].brain.is_none() {
+                    bodies.push(self.zombies.remove(i).body);
+                } else {
+                    i += 1;
+                }
+            }
+            let n = bodies.len();
+            for b in bodies {
+                self.fade_body(b);
+            }
+            println!("play: PLAY_FADE_DEMO: {n} bodies fading");
+        }
+    }
+
+    /// The bodies of everything fading (the eraser leaves them).
+    pub(crate) fn fading_parts(&self) -> impl Iterator<Item = BodyId> + '_ {
+        self.tidy
+            .fading
+            .iter()
+            .flat_map(|f| f.body.parts.iter().copied())
     }
 
     /// Where player `k` sees from and the way they look (none: every way); none at all if that
@@ -264,6 +549,37 @@ impl Game {
                 on,
             });
         }
+        // the beam jeeps (D-130's addition, the owner: "wrecked beam jeeps should get cleaned up
+        // like the others"): wrecked by the same rule, their beams in a panel's place
+        for c in 0..self.beams.len() {
+            if !self.beam_wrecked(c) {
+                continue;
+            }
+            let b = &self.beams[c];
+            let (at, rot) = b.body.frame();
+            let r = b
+                .body
+                .nodes
+                .iter()
+                .map(|n| n.x.distance(at))
+                .fold(0.0, f32::max)
+                + 0.3;
+            let used = b.driver.is_some()
+                || self.riders.iter().any(|q| q.car == seats::Car::Beam(c))
+                || self
+                    .players
+                    .iter()
+                    .any(|p| p.grip.as_ref().is_some_and(|g| g.0 == c));
+            out.push(Found {
+                what: What::Beam(c, b.life),
+                at,
+                rot,
+                spheres: vec![(at, r)],
+                bodies: Vec::new(),
+                used,
+                on: b.body.broken as usize,
+            });
+        }
         // (a bitten body lying before it rises is not one of the dead, D-84)
         let turning: Vec<BodyId> = self
             .turnings
@@ -312,12 +628,15 @@ impl Game {
         let mut clocks = Vec::with_capacity(found.len());
         for f in &found {
             let was = self.tidy.clocks.iter().find(|c| c.what == f.what).copied();
+            // (a wreck that lost another panel; a beam car another beam)
+            let worse = |c: &Clock| match f.what {
+                What::Beam(..) => f.on != c.on,
+                _ => f.on < c.on,
+            };
             let touched = f.used
                 || f.bodies.iter().any(|b| hits.contains(b))
                 || was.is_some_and(|c| {
-                    c.at.distance(f.at) > MOVED
-                        || c.rot.angle_between(f.rot) > TURNED
-                        || f.on < c.on
+                    c.at.distance(f.at) > MOVED || c.rot.angle_between(f.rot) > TURNED || worse(&c)
                 });
             let since = match was {
                 Some(c) if !touched => c.since,
@@ -344,7 +663,7 @@ impl Game {
         let due: Vec<usize> = (0..found.len())
             .filter(|&i| {
                 let after = match found[i].what {
-                    What::Wreck(..) => wrecks,
+                    What::Wreck(..) | What::Beam(..) => wrecks,
                     What::Body(_) => dead,
                 };
                 after.is_some_and(|a| tick >= self.tidy.clocks[i].since + a)
@@ -380,7 +699,8 @@ impl Game {
         }
     }
 
-    /// One wreck or body taken out of the world, quietly: its objects leave the page's world.
+    /// One wreck taken out of the world, quietly (its objects leave the page's world), or one body
+    /// set fading out (`fade_body`).
     fn clear_one(&mut self, what: What) {
         match what {
             What::Wreck(slot, _) => {
@@ -399,6 +719,15 @@ impl Game {
                 self.repairing.remove(&slot);
                 self.tidy.wrecks += 1;
             }
+            What::Beam(c, _) => {
+                let (model, at) = (self.beams[c].model, self.beams[c].body.frame().0);
+                println!(
+                    "play: a wrecked {model} cleared at ({:.0}, {:.0}) (beam car {c}), left untouched and unseen",
+                    at.x, at.z
+                );
+                self.clear_beam(c);
+                self.tidy.wrecks += 1;
+            }
             What::Body(first) => {
                 let body = if let Some(i) = self.pieces.iter().position(|b| b.parts[0] == first) {
                     self.pieces.remove(i)
@@ -407,22 +736,7 @@ impl Game {
                 } else {
                     return;
                 };
-                let objs: Vec<usize> = (0..self.objs.len())
-                    .filter(|&i| {
-                        self.objs[i].alive
-                            && self.objs[i].body.is_some_and(|b| body.parts.contains(&b))
-                    })
-                    .collect();
-                // (whoever still watches from it looks from where it was, as the eraser's)
-                for p in self.players.iter_mut() {
-                    if let Mode::Dead { obj, t } = p.mode
-                        && objs.contains(&obj)
-                    {
-                        p.mode = Mode::Dead { obj: usize::MAX, t };
-                    }
-                }
-                self.gore.forget(&body.parts);
-                self.erase_body_quiet(body, objs);
+                self.fade_body(body);
                 self.tidy.bodies += 1;
             }
         }
@@ -734,13 +1048,16 @@ mod tests {
         let first = until(&mut g, 10.0, |g| g.pieces.len() < remains);
         let arm_left = g.pieces.iter().any(|b| b.parts[0] == arm);
         let all = until(&mut g, 10.0, |g| g.pieces.is_empty());
+        // (each fades out for `FADE_SECS` once it goes, D-130's addition)
+        let fading = g.tidy.fading.len();
+        let faded = until(&mut g, FADE_SECS + 1.0, |g| g.tidy.fading.is_empty());
         let gone = bodies.iter().all(|&b| g.world.body(b).is_err());
         println!(
-            "TIDY: a dead zombie and its arm ({remains} remains): looked at, gone {looked:?}; turned away, the arm shot: the first gone after {first:?} s (the arm left {arm_left}), all after {all:?} more; their bodies gone {gone}; the horde {} (was {horde})",
+            "TIDY: a dead zombie and its arm ({remains} remains): looked at, gone {looked:?}; turned away, the arm shot: the first gone after {first:?} s (the arm left {arm_left}), all after {all:?} more, {fading} fading then, faded {faded:?} s later; their bodies gone {gone}; the horde {} (was {horde})",
             g.horde
         );
         assert!(remains >= 2 && looked.is_none() && first.is_some() && arm_left);
-        assert!(all.is_some() && gone && g.horde == horde);
+        assert!(all.is_some() && fading >= 1 && faded.is_some() && gone && g.horde == horde);
         assert_eq!(g.tidy.bodies as usize, remains);
     }
 
@@ -770,14 +1087,275 @@ mod tests {
         let held = until(&mut g, 6.0, |g| g.corpses.len() == bodies);
         g.players[0].selected.clear();
         let gone = until(&mut g, 6.0, |g| g.corpses.len() == bodies);
+        let faded = until(&mut g, FADE_SECS + 1.0, |g| g.tidy.fading.is_empty());
         let parts_gone = corpse.iter().all(|&b| g.world.body(b).is_err());
         println!(
-            "TIDY: a player's body 45 m behind you: while they watched it gone {while_dead:?}; they were back after {back:?} s; its arm picked out, gone {held:?}; let go, gone after {gone:?} s, its parts gone {parts_gone}"
+            "TIDY: a player's body 45 m behind you: while they watched it gone {while_dead:?}; they were back after {back:?} s; its arm picked out, gone {held:?}; let go, gone after {gone:?} s, faded {faded:?} s after that, its parts gone {parts_gone}"
         );
         assert!(while_dead.is_none() && back.is_some() && held.is_none());
-        assert!(gone.is_some() && parts_gone);
+        assert!(gone.is_some() && faded.is_some() && parts_gone);
         // the deaths board is the stats', not the bodies': as it was
         assert_eq!(g.stats.board(&[]), board);
+    }
+
+    /// A dead zombie lying on the far floor at `at`, settled: its remains, taken out of the list
+    /// so nothing else of the game has them.
+    fn dead_body(g: &mut Game, at: Vec3) -> h::Body {
+        g.spawn_zombie(at, 0.0).expect("a zombie");
+        let z = g.zombies.len() - 1;
+        if let Ok(mut r) = g.world.ragdoll_mut(g.zombies[z].body.id) {
+            r.stop_motors();
+        }
+        g.zombies[z].brain = None;
+        g.zombies[z].settle = 0;
+        let pelvis = g.zombies[z].body.parts[h::PELVIS];
+        // (lying `dead_lies`, then remains)
+        for _ in 0..((3.0 / DT) as u64) {
+            g.step();
+        }
+        let i = g
+            .pieces
+            .iter()
+            .position(|b| b.parts[h::PELVIS] == pelvis)
+            .expect("its remains");
+        g.pieces.remove(i)
+    }
+
+    /// The highest point of a body's parts above the floor (m), its parts' middles' lowest, and
+    /// its pelvis's height.
+    fn heights(g: &Game, body: &h::Body) -> (f32, f32, f32) {
+        let mut top = f32::MIN;
+        let mut low = f32::MAX;
+        for (i, &b) in body.parts.iter().enumerate() {
+            if body.spec.parts[i].cut {
+                continue;
+            }
+            let Some((p, _)) = pose(&g.world, b) else {
+                continue;
+            };
+            let reach = match body.spec.parts[i].geometry {
+                h::Geometry::Capsule {
+                    half_height,
+                    radius,
+                } => half_height + radius,
+                h::Geometry::Box(h) => h.length(),
+            };
+            top = top.max(p.y + reach);
+            low = low.min(p.y);
+        }
+        let pelvis = g.body_at(body.parts[h::PELVIS]);
+        (top, low, pelvis.y)
+    }
+
+    /// D-130's addition: a body going sinks into the ground at an even speed over `FADE_SECS` and
+    /// every page is told to draw it fainter over the same time (the event, and the objects as a
+    /// page joining then is sent them); at the end it is gone from the world and the pages.
+    #[test]
+    fn a_body_going_sinks_into_the_ground_and_fades() {
+        let mut g = scene(600.0);
+        let body = dead_body(&mut g, AT + Vec3::new(0.0, 0.0, 40.0));
+        let parts = body.parts.clone();
+        let objs: Vec<usize> = (0..g.objs.len())
+            .filter(|&i| g.objs[i].alive && g.objs[i].body.is_some_and(|b| parts.contains(&b)))
+            .collect();
+        let before = heights(&g, &body);
+        g.events.clear();
+        g.fade_body(body);
+        let told = g.events.iter().find(|e| e["k"] == "fade").map(|e| {
+            (
+                e["objs"].as_array().map_or(0, |a| a.len()),
+                e["secs"].clone(),
+            )
+        });
+        let sink = g.tidy.fading[0].sink;
+        let mut at = Vec::new();
+        let quarter = (FADE_SECS / 4.0 / DT).round() as u64;
+        for q in 1..=4 {
+            for _ in 0..(quarter - u64::from(q == 4)) {
+                g.step();
+            }
+            at.push(heights(&g, &g.tidy.fading[0].body));
+        }
+        let joining = g.obj_json(objs[0]);
+        g.step();
+        let gone = parts.iter().all(|&b| g.world.body(b).is_err())
+            && objs
+                .iter()
+                .all(|&o| !g.objs[o].alive && g.removed.contains(&o));
+        let fmt = |h: &(f32, f32, f32)| format!("top {:.2}, pelvis {:.2}", h.0, h.2);
+        println!(
+            "TIDY FADE: a dead zombie set fading: told {told:?}, sinking {sink:.3} m/s; before {}; a quarter on {}, half {}, three quarters {}, the last tick {}; a page joining then is sent {}; gone after {FADE_SECS} s {gone}",
+            fmt(&before),
+            fmt(&at[0]),
+            fmt(&at[1]),
+            fmt(&at[2]),
+            fmt(&at[3]),
+            joining["fade"]
+        );
+        assert_eq!(told, Some((objs.len(), json!(FADE_SECS))));
+        // down by its sinking every quarter (within 2 cm), its top under the floor at the end
+        let drop = |a: &(f32, f32, f32), b: &(f32, f32, f32)| a.2 - b.2;
+        let quarter = sink * FADE_SECS / 4.0;
+        assert!(
+            (drop(&before, &at[0]) - quarter).abs() < 0.02,
+            "{before:?} {at:?}"
+        );
+        assert!((drop(&at[0], &at[1]) - quarter).abs() < 0.02, "{at:?}");
+        assert!(
+            at[3].0 < 0.02,
+            "its top {} over the floor at the end",
+            at[3].0
+        );
+        assert!(joining["fade"][1].as_f64().is_some_and(|l| l < 0.1));
+        assert!(gone);
+    }
+
+    /// D-130's addition: what rests on a fading body rides down with it and comes to rest on the
+    /// ground (no drop through a ghost); three quarters through, little of the body stands up.
+    #[test]
+    fn what_rests_on_a_fading_body_rides_down_with_it() {
+        let mut g = scene(600.0);
+        let at = AT + Vec3::new(0.0, 0.0, 40.0);
+        let body = dead_body(&mut g, at);
+        // a crate set on its chest
+        let chest = g.body_at(body.parts[h::CHEST]);
+        let i = g
+            .objs
+            .iter()
+            .position(|o| o.alive && o.mat == "wood")
+            .expect("a crate");
+        let crate_body = g.objs[i].body.expect("its body");
+        if let Ok(mut b) = g.world.body_mut(crate_body) {
+            let _ = b.set_position_and_rotation(
+                v3(chest + Vec3::Y * 0.75),
+                oxijolt::Quat::IDENTITY,
+                oxijolt::Activation::Activate,
+            );
+            let _ = b.set_linear_velocity(oxijolt::Vec3::ZERO);
+        }
+        for _ in 0..120 {
+            g.step();
+        }
+        let on_it = g.body_at(crate_body).y;
+        g.fade_body(body);
+        let mut fastest = 0.0f32;
+        let mut tops = Vec::new();
+        for t in 0..((FADE_SECS / DT) as u64 + 60) {
+            g.step();
+            let v = g
+                .world
+                .body(crate_body)
+                .map_or(0.0, |b| -b.linear_velocity().y);
+            fastest = fastest.max(v);
+            if t == (FADE_SECS * 0.75 / DT) as u64 {
+                tops.push(heights(&g, &g.tidy.fading[0].body).0);
+            }
+        }
+        let after = g.body_at(crate_body).y;
+        println!(
+            "TIDY FADE: a 1 m crate resting on a fading body: its middle at {on_it:.2} m on it, {after:.2} m after (on the floor); falling at most {fastest:.2} m/s on the way; the body's top three quarters through the fade {:.2} m over the floor",
+            tops[0]
+        );
+        // (a crate is a metre on a side: on the floor its middle is half a metre up)
+        assert!(on_it > 0.7 && (after - 0.5).abs() < 0.05);
+        assert!(fastest < 1.0, "it fell {fastest} m/s");
+        assert!(
+            tops[0] < 0.15,
+            "three quarters through, its top {} m up",
+            tops[0]
+        );
+    }
+
+    /// D-130's addition: past `remains_most` the oldest remains fade out rather than vanish.
+    #[test]
+    fn past_the_remains_limit_the_oldest_fades() {
+        let mut g = scene(600.0);
+        g.settings.set_for_test(settings::K::RemainsMost, 2.0);
+        for k in 0..3 {
+            g.spawn_zombie(AT + Vec3::new(k as f32 * 2.0, 0.0, 40.0), 0.0)
+                .expect("a zombie");
+            let z = g.zombies.len() - 1;
+            if let Ok(mut r) = g.world.ragdoll_mut(g.zombies[z].body.id) {
+                r.stop_motors();
+            }
+            g.zombies[z].brain = None;
+            g.zombies[z].settle = 0;
+        }
+        for _ in 0..((1.5 / DT) as u64) {
+            g.step();
+        }
+        let (pieces, fading) = (g.pieces.len(), g.tidy.fading.len());
+        let faded = until(&mut g, FADE_SECS + 1.0, |g| g.tidy.fading.is_empty());
+        println!(
+            "TIDY FADE: three remains at a limit of two: {pieces} kept, {fading} fading; it went {faded:?} s later"
+        );
+        assert_eq!((pieces, fading), (2, 1));
+        assert!(faded.is_some());
+    }
+
+    /// D-130's addition: a wrecked beam jeep clears as the others do, leaving the world and the
+    /// pages; the car lot's E makes it new in its bay, and it drives.
+    #[test]
+    fn a_wrecked_beam_jeep_clears_and_comes_back_new() {
+        let mut g = scene(3.0);
+        let (bay, c) = g
+            .lot
+            .iter()
+            .enumerate()
+            .find_map(|(i, l)| match l {
+                Some(crate::lot::LotCar::Beam(c)) => Some((i, *c)),
+                _ => None,
+            })
+            .expect("a beam jeep in the lot");
+        g.reset_beam(c, W, 0.0);
+        for _ in 0..30 {
+            g.step();
+        }
+        g.blow_up_beam(None, c);
+        let wrecked = g.beam_wrecked(c);
+        let standing = g.vehicles_standing();
+        let objs = std::iter::once(g.beams[c].obj)
+            .chain(g.beams[c].wheels.iter().copied())
+            .collect::<Vec<_>>();
+        let cleared = until(&mut g, 20.0, |g| g.beams[c].gone);
+        let objs_gone = objs
+            .iter()
+            .all(|&o| !g.objs[o].alive && g.removed.contains(&o));
+        let fewer = g.vehicles_standing();
+        // held to the world's step a while: it is not stepped, nothing meets it
+        let parked = g.beams[c].body.frame().0;
+        for _ in 0..60 {
+            g.step();
+        }
+        let still = g.beams[c].body.frame().0.distance(parked);
+        // E at its bay: made new there
+        g.removed.clear();
+        g.added.clear();
+        let made = g.fresh_bay(bay);
+        let back = !g.beams[c].gone
+            && objs
+                .iter()
+                .all(|&o| g.objs[o].alive && g.added.contains(&o));
+        let home = g.beams[c].body.frame().0;
+        for _ in 0..30 {
+            g.step();
+        }
+        // and driven 3 s
+        g.enter_beam_running(0, c);
+        let from = g.beams[c].body.frame().0;
+        g.players[0].input.f = 1.0;
+        for _ in 0..((3.0 / DT) as u64) {
+            g.step();
+        }
+        g.players[0].input.f = 0.0;
+        let went = g.beams[c].body.frame().0.distance(from);
+        println!(
+            "TIDY: the lot's {} blown up 120 m behind you (wrecked {wrecked}): cleared after {cleared:?} s, its objects gone {objs_gone}, vehicles standing {fewer} (were {standing}), parked {still:.3} m from where it was kept a second on; E at its bay: {made:?}, back {back} at ({:.1}, {:.1}); driven 3 s it went {went:.1} m",
+            g.beams[c].model, home.x, home.z
+        );
+        assert!(wrecked && cleared.is_some() && objs_gone && fewer + 1 == standing);
+        assert!(still < 1e-3 && made.is_ok() && back && went > 5.0);
+        assert_eq!(g.vehicles_standing(), standing);
     }
 
     /// D-130: the police car's wreck cleared, the next one wrecked is replaced as D-31 has it, in

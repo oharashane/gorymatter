@@ -12237,6 +12237,99 @@ runs they age out after a long time. `crates/play/src/tidy.rs`.
   limit, which with all 30 remains near someone still clears the oldest in sight; walls not hiding
   a thing (one behind a building you face waits).
 
+**Addition, 2026-11-07: the beam jeeps' wrecks clear too; bodies sink into the ground and fade out over 8 s.** The owner, on the questions above: "eventually the town will get populated by ppl driving cars, so
+i think that will handle itself. / wrecked beam jeeps should get cleaned up like the others. /
+spider legs remain until spider dies, makes sense / bodies can disappear, but lets fade them out
+slowly (like into the ground, and into translucency) so they arent jarring".
+
+- **The town's cars and a living spider's legs: as they were.** A town car cleared as a wreck does
+  not come back; the people who will drive the town's cars are to come. A spider's cut legs lie
+  until it dies and is replaced.
+- **The beam jeeps' wrecks clear as the others do.** A beam jeep is wrecked by the same rule
+  (`Game::beam_wrecked`: its engine blown or dead, or two in five of its beams torn) and goes by the
+  same clock and the same unseen rule. Cleared (`clear_beam`), it is made again parked 2 km under the
+  town, not stepped (nothing meets it), its objects off the pages; its place in the list, the lot's
+  bay and the dealership's list stay, so the lot's E or the dealership's terminal makes the same car
+  new as before (`reset_beam`, which now brings its objects back onto the pages and sends its points
+  whole). The billboard's and the lab's count of vehicles leaves a cleared one out. Tested
+  (`a_wrecked_beam_jeep_clears_and_comes_back_new`): the lot's jeep3 blown up 120 m behind you,
+  its time 3 s: cleared 5.33 s on, its objects gone, the vehicles standing 49 (were 50), and a
+  second later 0.000 m from where it was kept; E at its bay made it new there, at (-94.0, 179.8),
+  its objects back, and driven 3 s it went 21.8 m.
+- **A body going sinks into the ground and fades to nothing over 8 s**, whichever takes it: the
+  tidying (after `dead_clear`, unseen) or D-24's limit of 30 remains, whose oldest went at once and
+  sometimes in sight (`clear_remains`). It leaves the remains or the bodies at once, so the limit and
+  the clocks count it gone, and fades (`fade_body`, `tidy.fading`): it sinks at an even speed as far
+  as its highest part stands over the ground under it (0.2 m at the least), so its last part goes
+  under as it fades out, and every page is told (`fade`, and the objects say so to a page that joins
+  meanwhile) and draws it fainter over the same 8 s, to nothing; then it goes as the eraser takes a
+  body. The eraser leaves a fading body alone. Wrecks still just go: they go only unseen, so a fade
+  would cost the page for nothing.
+- **The 8 s, judged from a player's eye** (`train/runs/tidy2/fade-8s.mp4` and its frames, 7.5 m
+  short of a pile of 30 dead zombies lying flat, by the street you start in): at 2.17 s the pile is
+  half sunk and half see-through, at 4.40 s only faint bits show in the blood, at 6.67 s next to
+  nothing, and nothing pops at the end. Sunk deeper (its highest part's height and 0.15 m more, 0.3 m
+  at the least, as first built) the same pile was all but under the ground at 3.37 s, the rest of the
+  fade faint bits, so the sink was made to end level with the ground. The owner asked for slowly;
+  8 s is within the 5 to 10 s first suggested for it, and a shorter fade shortens the visible part
+  in proportion.
+- **What the physics does while it fades.** It stays a body, as physics first asks: its motors off,
+  let go of by the hands, the wand's line and the contraption wand, and each tick its parts told to go
+  down no faster than its sinking speed (gravity's tick taken into account) unless something sends it
+  up. The world's contact listener (`FleshContacts::sink`) lets it meet only the things that move
+  within 4 m of it (looked for every 5 ticks), and of those not one under it: the ground, the town
+  and whatever it lies on (a car's roof, another body) report their contact and do not hold it up,
+  so it sinks through them; what rests on it rides down with it, and a car or a body coming at it
+  from the side shoves it as before. Tested: a dead zombie lying flat (its top 0.36 m up) sank
+  0.045 m/s, its pelvis 0.16, 0.07, -0.02, -0.11 and -0.20 m up at its start and each quarter, its top
+  0.00 m at the last tick, then it was gone from the world and the pages
+  (`a_body_going_sinks_into_the_ground_and_fades`); a 1 m crate set on one's chest, its middle 0.82 m
+  up, came down with it to rest on the floor at 0.50 m, falling 0.34 m/s at the most, the body's top
+  0.04 m up three quarters through (`what_rests_on_a_fading_body_rides_down_with_it`); three remains
+  at a limit of two, two kept and one fading, gone 7.55 s later
+  (`past_the_remains_limit_the_oldest_fades`). Sunk 2 m (a body stood up, before the zombies'
+  standing-up at their spawn was left out of the test's dead), it went faster than its speed once
+  past the middle of the floor's slab, which then pushed it out the bottom: so the town's solids are
+  never met at all, not only the ones under it.
+- **Cheap on the pages.** Each part of a body drawn see-through on its own was a draw each; a pile
+  fading costs the same draws as one lying: a part of a zombie or a dead player fading leaves its
+  batch (D-67) for a see-through batch of its shape, each part with its own share of see-through, and
+  a batch with nothing in it now is not drawn. Measured (headless Chromium on this machine's RTX
+  3090, the pile of 30 from 7.5 m, the page's own frame timer over 4 s and `frameCost` over 40
+  frames with the GPU), first as each part drawn alone, then as built:
+
+  | each part alone | lying | fading | gone |
+  |---|---|---|---|
+  | 1280×720, frame (mean, p95) | 9.10, 11.50 ms | 12.46, 16.20 ms | 7.76, 9.50 ms |
+  | with the GPU | 2.62 ms | 6.69 ms | 2.75 ms |
+  | calls | 183 | 602 | 183 |
+  | 2560×1440, frame (mean, p95) | 8.86, 11.80 ms | 12.59, 15.70 ms | 7.55, 8.80 ms |
+  | with the GPU | 2.82 ms | 6.83 ms | 2.12 ms |
+  | calls | 182 | 601 | 182 |
+
+  | batched | lying | fading | gone |
+  |---|---|---|---|
+  | 1280×720, frame (mean, p95) | 8.78, 10.40 ms | 9.54, 11.40 ms | 7.94, 9.70 ms |
+  | with the GPU | 2.15 ms | 2.48 ms | 2.01 ms |
+  | calls | 183 | 182 | 168 |
+  | 2560×1440, frame (mean, p95) | 9.02, 10.60 ms | 10.02, 12.00 ms | 7.67, 9.20 ms |
+  | with the GPU | 2.76 ms | 2.62 ms | 2.96 ms |
+  | calls | 183 | 183 | 169 |
+
+  Every state held 59.6 to 60.1 frames a second here. Batched, a pile of 30 fading costs under a millisecond
+  of the page's frame over the same pile lying, and no more draws; one at a time, as D-24's limit
+  takes them, it is less. The family's iMacs were not measured. `PLAY_FADE_DEMO=x,z,n,die,fade,again`
+  drops `n` zombies dead round (x, z) and fades them, every `again` s, for the pictures and the
+  measure (`train/runs/tidy2/fade.js`). Found filming it, not this change's: a page that joins a
+  world with no zombie in it yet draws none it meets later (with `PLAY_HORDE=-` the city zombie's
+  meshes go into the table the welcome carries only when the first one is made, and a page that came
+  before has none of them; seen on three fresh servers, the pile invisible from its first round), so
+  the pages that measured and filmed joined after the first pile.
+- **Tests on the committed code** (1a3b8fe): play's full suite 450 passed, 0 failed, 201 ignored
+  (1,755 s on the shared machine), the tidying's 14 of them; gmat 46 passed, 0 failed, 8 ignored;
+  the wiki's 7 passed and 0 problems over 212 pages; the page check against a server of it, 40
+  snaps, no errors.
+
 ## D-131 — The dealership's lot keeps a dealer's cars; the bus waits at a bus stop, the plow in the freight yard, police cars round the tallest building; the saloon and the muscle car in the showroom behind clear glass; a corner building where the lot stood: a store and a restaurant, two floors of flats, a walk-out roof (2026-11-07)
 
 The owner, on D-128 played: "let's move the school bus and plow and police car out of the
