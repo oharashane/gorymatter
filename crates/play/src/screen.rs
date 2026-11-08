@@ -290,7 +290,7 @@ impl Game {
             .filter(|z| !z.gibbed && z.brain.is_some() && z.died == 0)
             .count();
         let spiders = self.spiders.iter().filter(|s| s.dead.is_none()).count();
-        let vehicles = self.vehs.len() + self.beams.len();
+        let vehicles = self.vehicles_standing();
         format!(" ZOMBIES {standing}   SPIDERS {spiders}   VEHICLES {vehicles}")
     }
 
@@ -351,7 +351,7 @@ impl Game {
             (BRIGHT_CYAN, " THE WORLD".into()),
             line("zombies standing", standing.to_string()),
             line("spiders alive", spiders.to_string()),
-            line("vehicles", (self.vehs.len() + self.beams.len()).to_string()),
+            line("vehicles", self.vehicles_standing().to_string()),
             line("players here", self.players.len().to_string()),
             (BLACK, String::new()),
             (BRIGHT_CYAN, " DEATHS, ALL TIME".into()),

@@ -452,7 +452,7 @@ impl Game {
         self.erase_body_quiet(body, objs);
     }
 
-    fn erase_body_quiet(&mut self, body: h::Body, objs: Vec<usize>) {
+    pub(crate) fn erase_body_quiet(&mut self, body: h::Body, objs: Vec<usize>) {
         for p in self.players.iter_mut() {
             if p.held.is_some_and(|b| body.parts.contains(&b)) {
                 p.held = None;

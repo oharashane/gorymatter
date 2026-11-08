@@ -148,7 +148,7 @@ impl Game {
     }
 
     /// Whether vehicle `s` stands in the world (its chassis is there).
-    fn standing(&self, s: usize) -> bool {
+    pub(crate) fn standing(&self, s: usize) -> bool {
         self.vehs
             .get(s)
             .is_some_and(|v| pose(&self.world, v.built.chassis).is_some())
@@ -156,7 +156,7 @@ impl Game {
 
     /// Whether anyone is in vehicle `s` or on it: driving, riding, or standing on it (the bus's
     /// riders on its floor, D-111).
-    fn occupied(&self, s: usize) -> bool {
+    pub(crate) fn occupied(&self, s: usize) -> bool {
         self.players.iter().any(|p| {
             p.mode == Mode::Drive { veh: s } || (p.mode == Mode::Walk && p.aboard == Some(s))
         }) || self.riders.iter().any(|r| r.car == seats::Car::Jolt(s))
