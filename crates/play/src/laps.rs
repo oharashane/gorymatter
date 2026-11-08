@@ -15,9 +15,8 @@
 //! - **Classes**: a record is per vehicle model, and on foot is a class of its own. A lap is the
 //!   driver's, in what they drove the whole way: getting out, into another, dying or being moved
 //!   more than `JUMP` m in a tick (a respawn, the eraser, a reset) calls it off. Riders do not lap.
-//! - **The helicopter**: its laps count, in its own class, if it flies the course: over the line
-//!   and every checkpoint no higher than `AIR_MOST` over the track (the floodlights' lamps), so
-//!   a lap of the track, not of the sky.
+//! - **No helicopter** (D-136; the owner: "no racing helicopters"): flying one is no lap, and a
+//!   helicopter's lap in a records file is not read.
 //! - **Records that last**: the best lap of each name in each model, and the last lap set, in
 //!   `laps.json` in the state folder (`GORYMATTER_STATE`, or `GORYMATTER_LAPS` named outright).
 //!   Unlike the wrecks (D-130), they outlast a restart and a deploy. A lap keeps the name the
@@ -48,9 +47,8 @@ const RATE: u64 = 60;
 /// A move this far in a tick is no driving or running (a respawn, the eraser, a reset): the lap
 /// under way is called off, as the counters leave such a move out of the distances (D-77).
 const JUMP: f32 = 5.0;
-/// Over the line or a checkpoint this high over the track or higher, a crossing does not count:
-/// a helicopter's lap is flown under the floodlights' lamps (`city::MAST_HIGH`).
-pub(crate) const AIR_MOST: f32 = city::MAST_HIGH;
+/// What laps nothing (D-136: "no racing helicopters").
+const NO_LAPS: [&str; 1] = [crate::heli::MODEL];
 /// How often a server looks whether the other release wrote the file (5 s), as the stats do.
 const SYNC_EVERY: u64 = 300;
 /// The leaderboard's rows, and the timing tower's laps under way.
@@ -84,6 +82,9 @@ impl Lap {
                 .bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
         let ticks = v.get("ticks")?.as_u64().filter(|t| *t > 0)?;
+        if NO_LAPS.contains(&model) {
+            return None;
+        }
         let date = v
             .get("date")
             .and_then(Value::as_str)
@@ -152,7 +153,6 @@ pub(crate) fn label(model: &str) -> &str {
         "bus" => "school bus",
         "ebike" => "e-bike",
         "dump" => "dump truck",
-        "heli" => "helicopter",
         other => other,
     }
 }
@@ -235,16 +235,11 @@ impl Run {
     pub(crate) fn advance(&mut self, c: &city::City, to: Vec3, tick: u64) -> Option<u64> {
         let from = std::mem::replace(&mut self.at, to);
         let track = c.track.as_ref()?;
-        // (a crossing counts at the track's height, not over it: the helicopter's)
-        let low = |at: Vec3| at.y - c.track_y(at) < AIR_MOST;
         let n = track.checkpoints.len();
         for (i, cp) in track.checkpoints.iter().enumerate() {
-            let Some((fwd, at)) = city::crossing(cp.line, cp.forward, from, to) else {
+            let Some((fwd, _)) = city::crossing(cp.line, cp.forward, from, to) else {
                 continue;
             };
-            if !low(at) {
-                continue;
-            }
             if fwd {
                 if i == self.next {
                     self.next += 1;
@@ -257,10 +252,7 @@ impl Run {
                 self.next = i;
             }
         }
-        let (fwd, at) = track.crossed_at(from, to)?;
-        if !low(at) {
-            return None;
-        }
+        let (fwd, _) = track.crossed_at(from, to)?;
         if !fwd {
             self.start = None;
             self.next = 0;
@@ -562,7 +554,10 @@ impl Game {
                     .and_then(|c| self.world.character(c).ok())
                     .map(|c| (Ride::Foot, FOOT, Vec3::from(c.position()))),
                 Mode::Drive { veh }
-                    if self.vehs.get(veh).is_some_and(|v| v.driver == Some(p.id)) =>
+                    if self
+                        .vehs
+                        .get(veh)
+                        .is_some_and(|v| v.driver == Some(p.id) && !NO_LAPS.contains(&v.model)) =>
                 {
                     let v = &self.vehs[veh];
                     pose(&self.world, v.built.chassis)
@@ -1086,19 +1081,29 @@ pub(crate) mod tests {
         assert!(done.is_empty(), "a lap in two rides: {done:?}");
     }
 
-    /// The helicopter's lap: flown 8 m over the track it counts; 20 m over it (higher than the
-    /// floodlights' lamps) the line and the checkpoints are not crossed.
+    /// No helicopter laps (D-136): a pilot flying round the course low is on no lap, and a
+    /// helicopter's lap in a records file is not read.
     #[test]
-    fn an_air_lap_counts_flown_low() {
-        let c = city::generate(1987);
-        let m = middle(&c);
-        let at = line_at(&c, &m);
-        for (up, counts) in [(8.0, true), (AIR_MOST + 6.5, false)] {
-            let path = along(&c, &m, at - 30.0, at + m.2 + 30.0, 0.45, up);
-            let laps = feed(&c, &path, Ride::Foot, "heli");
-            println!("LAPS: the helicopter {up} m over the track: {laps:?}");
-            assert_eq!(laps.len(), usize::from(counts), "{up} m up");
-        }
+    fn no_helicopter_laps() {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let id = joined(&mut g, "Ann");
+        g.step();
+        let slot = g
+            .vehs
+            .iter()
+            .position(|v| v.model == crate::heli::MODEL)
+            .expect("the helicopter");
+        let k = g.players.iter().position(|p| p.id == id).unwrap();
+        g.enter_running(k, slot).expect("in it");
+        g.tend_laps();
+        assert!(matches!(g.players[k].mode, Mode::Drive { .. }));
+        assert!(!g.lap_runs.contains_key(&id), "a helicopter on a lap");
+        let v =
+            json!({"name": "Ann", "model": "heli", "ticks": 5000, "date": "2026-11-08", "at": 1});
+        assert!(Lap::read(&v).is_none());
+        let v =
+            json!({"name": "Ann", "model": "sedan", "ticks": 5000, "date": "2026-11-08", "at": 1});
+        assert!(Lap::read(&v).is_some());
     }
 
     #[test]
@@ -1344,7 +1349,7 @@ pub(crate) mod tests {
                 .lap(lap(who, model, 3100 + 37 * i as u64, i as u64), true);
         }
         g.records.lap(lap("Ann", "sedan", 3050, 20), true);
-        g.records.lap(lap("Ann", "heli", 6000, 21), true);
+        g.records.lap(lap("Ann", "rally", 6000, 21), true);
         // Bo on a lap in the sedan, two corners round, 41 s in; Ann not yet on one
         let at = g.body_at(g.vehs[0].built.chassis);
         g.lap_runs.insert(
@@ -1400,7 +1405,7 @@ pub(crate) mod tests {
             t.iter().all(|(_, s)| !s.contains("on foot")),
             "Ann on foot is on no lap yet"
         );
-        assert!(t[13].1.contains("Ann") && t[13].1.contains("helicopter"));
+        assert!(t[13].1.contains("Ann") && t[13].1.contains("rally car"));
         assert!(t[14].1.contains("best in it") && t[14].1.ends_with("1:40.00"));
         assert!(t[17].1.contains("Ann") && t[17].1.ends_with("0:50.83"));
         for rows in pages.iter().chain(&timing) {
@@ -1434,6 +1439,6 @@ pub(crate) mod tests {
         let lab = g.laps_lab();
         assert_eq!(lab[0]["rows"][0][0], "Ann");
         assert_eq!(lab[0]["rows"][0][2], "0:50.83");
-        assert_eq!(lab[1]["rows"].as_array().map(Vec::len), Some(13));
+        assert_eq!(lab[1]["rows"].as_array().map(Vec::len), Some(12));
     }
 }

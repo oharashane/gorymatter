@@ -67,6 +67,8 @@ pub(crate) enum Use {
     Kiosk,
     /// The dealership's terminal (D-128).
     Dealer,
+    /// The race track's pit garage's terminal (D-136).
+    Pits,
     /// The car lot's bay `i`'s painted square: a fresh one in it.
     Spot(usize),
     /// The garage door opened or shut.
@@ -272,6 +274,7 @@ impl Game {
             Use::Sword(i) => self.take_sword(k, i),
             Use::Kiosk => self.open_kiosk(k),
             Use::Dealer => self.open_dealer(k),
+            Use::Pits => self.open_pits(k),
             Use::Spot(i) => self.bay_spot(k, i),
             Use::Garage => self.garage_door(k),
             Use::Gate(i, _) => self.gate_use(k, i),
@@ -645,6 +648,7 @@ impl Game {
         let kiosks = [
             self.city.shop.as_ref().map(|t| (t.kiosk, Use::Kiosk)),
             self.city.dealer.as_ref().map(|t| (t.kiosk, Use::Dealer)),
+            self.city.pits.as_ref().map(|t| (t.kiosk, Use::Pits)),
         ];
         for (kiosk, what) in kiosks.into_iter().flatten() {
             let k = Vec3::from(kiosk);
@@ -834,6 +838,7 @@ impl Game {
             Use::Sword(i) => json!({"k": "thing", "obj": self.thrown[i].obj}),
             Use::Kiosk => json!({"k": "screen"}),
             Use::Dealer => json!({"k": "dealer"}),
+            Use::Pits => json!({"k": "pits"}),
             Use::Spot(i) => self
                 .city
                 .lot
@@ -1636,6 +1641,7 @@ mod tests {
             Use::Gun(0),
             Use::Kiosk,
             Use::Dealer,
+            Use::Pits,
             Use::Spot(0),
             Use::Garage,
             Use::Lane(0),

@@ -9,8 +9,9 @@
 //!   the grass inside the north straight `BOARD_PAST` m past the line, its face to the east: to
 //!   the cars coming down the straight to the line and to the grid behind it.
 //! - **The timing tower** (`things/timing-tower.toml`, `Thing::TimingTower`): a steel column with
-//!   a smaller screen on top, on the gravel outside the straight `TOWER_PAST` m past the line,
-//!   its face to the east too.
+//!   a smaller screen on top, in the pits' bay beside race control (D-136, `city/pits.rs`),
+//!   `TOWER_PAST` m past the line and `TOWER_OUT` m out past the closing wall's line, its face to
+//!   the track.
 //! - Each is a thing that moves and breaks (D-102): one body welded to the ground at its foot, a
 //!   light out in front of its screen (baked in the town until it falls, as the billboard's), its
 //!   screen a sign of state `screen` the page draws from the server's rows, shot out by a round.
@@ -22,7 +23,7 @@
 //! was. Nothing here draws from the town's random numbers.
 
 use super::billboard::SCREEN_COLOR;
-use super::track::{EDGE_IN, START_ALONG, TRACK_IN, TRACK_OUT, WALL_OUT};
+use super::track::{EDGE_IN, START_ALONG, TRACK_IN, WALL_OUT};
 use super::*;
 
 /// The leaderboard's place past the line, the race's way (m), and its frame's numbers (as
@@ -33,7 +34,8 @@ const BOARD_FRAME: [f32; 3] = [0.7, 4.6, 5.4];
 const BOARD_SCREEN: [f32; 2] = [6.4, 4.8];
 /// The timing tower's place past the line (m), its frame (as `things/timing-tower.toml`'s) and
 /// its screen.
-const TOWER_PAST: f32 = 4.0;
+const TOWER_PAST: f32 = 11.4;
+const TOWER_OUT: f32 = 11.2;
 const TOWER_FRAME: [f32; 3] = [0.6, 6.0, 4.0];
 const TOWER_SCREEN: [f32; 2] = [4.8, 3.6];
 /// A screen's face stands this far off its frame's.
@@ -56,25 +58,26 @@ impl Gen {
     pub(super) fn lap_boards(&mut self) {
         let h0 = self.c.half + HW_VERGE;
         let (n, way) = track::start_side();
-        let out = -way;
         let along = |past: f32, d: f32| n * (h0 + d) + way * (START_ALONG + past);
         let boards = [
             (
                 Thing::LapBoard,
                 along(BOARD_PAST, (WALL_OUT + TRACK_IN) / 2.0),
+                -way,
                 BOARD_FRAME,
                 BOARD_SCREEN,
                 4.5,
             ),
             (
                 Thing::TimingTower,
-                along(TOWER_PAST, (TRACK_OUT + EDGE_IN) / 2.0),
+                along(TOWER_PAST, EDGE_IN + TOWER_OUT),
+                -n,
                 TOWER_FRAME,
                 TOWER_SCREEN,
                 3.0,
             ),
         ];
-        for (kind, anchor, [depth, y0, high], [w, h], halo) in boards {
+        for (kind, anchor, out, [depth, y0, high], [w, h], halo) in boards {
             let start = self.mark();
             self.place(
                 kind.file(),
@@ -166,15 +169,21 @@ mod tests {
                 let s = &c.signs[t.made.signs.0];
                 assert_eq!((s.state.as_str(), s.screen), ("screen", Some(first + i)));
                 assert_eq!(b.number, first + i);
-                // past the line, facing back up the straight toward it
+                // past the line; the leaderboard facing back up the straight toward it, the
+                // timing tower in the pits' bay facing the track (D-136)
                 assert!((b.anchor - tr.line[0]).dot(tr.forward) > 0.0, "seed {seed}");
-                assert!(b.out.dot(tr.forward) < -0.999, "seed {seed}");
+                let (n, _) = track::start_side();
+                if b.kind == Thing::LapBoard {
+                    assert!(b.out.dot(tr.forward) < -0.999, "seed {seed}");
+                } else {
+                    assert!(b.out.dot(n) < -0.999, "seed {seed}");
+                }
                 // where it stands across the ring, and its parts there
                 let d = b.anchor.z - h0;
                 let (lo, hi) = if b.kind == Thing::LapBoard {
                     (WALL_OUT, TRACK_IN)
                 } else {
-                    (TRACK_OUT, EDGE_IN)
+                    (EDGE_IN, EDGE_IN + track::BAY_DEEP)
                 };
                 for p in &c.parts[t.made.parts.0..t.made.parts.1] {
                     let o = raised::aabb(p).expect("a box");

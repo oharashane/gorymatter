@@ -1159,6 +1159,8 @@ struct Game {
     /// The cars of points and beams (D-39), and those the terminal built (car, tick).
     beams: Vec<beamcar::BeamCar>,
     built_beams: Vec<(usize, u64)>,
+    /// The 18-wheeler the pit garage's terminal built (D-136): its tractor's and trailer's slots.
+    pit_rig: Option<(usize, usize)>,
     /// What stands in each of the car lot's bays.
     lot: Vec<Option<lot::LotCar>>,
     /// The vehicle made at each of the city's homes (D-131: the showroom's two, the bus, the plow,
@@ -1881,6 +1883,7 @@ impl Game {
             worker: None,
             beams: Vec::new(),
             built_beams: Vec::new(),
+            pit_rig: None,
             lot: Vec::new(),
             spiders: Vec::new(),
             den,
@@ -1996,6 +1999,10 @@ impl Game {
                     at: *c,
                     rot: *q,
                     colour: match (head == Some(i), post.lit) {
+                        // (a race track's gate lamp cool white, D-136)
+                        (true, Some(ch)) if post.file == "gate-lamp" => {
+                            json!({"lamppost": ch, "lights": post.lights, "glow": "#eef4ff", "halo": "#dfe8ff"})
+                        }
                         (true, Some(ch)) => {
                             json!({"lamppost": ch, "lights": post.lights, "glow": "#ffd9a0"})
                         }
@@ -9519,6 +9526,7 @@ mod tests {
     mod lotbays;
     mod mix;
     mod monster;
+    mod pits;
     mod print;
     mod prowl;
     mod risers;
