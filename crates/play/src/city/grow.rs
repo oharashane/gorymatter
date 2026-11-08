@@ -643,6 +643,7 @@ impl Gen {
             base: Vec3::new(x, 0.0, z),
             head: Vec3::new(x, y, z),
             lit: Some(STEADY),
+            head2: None,
             made,
         });
     }

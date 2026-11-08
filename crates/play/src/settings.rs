@@ -151,8 +151,10 @@ pub(crate) enum K {
     DumpHoist,
     // (D-134: the helicopter's assist)
     HeliAssist,
+    // (D-136's addition: a race's laps)
+    RaceLaps,
 }
-pub(crate) const COUNT: usize = 80;
+pub(crate) const COUNT: usize = 81;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -427,6 +429,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::HeliAssist, "heli_assist", "Vehicles", "the helicopter's assist flies it", "", Bool, (1.0, 0.0, 1.0, 1.0),
         "On, W and S ask for a climb or a descent (nothing pressed holds its height), the mouse for a tilt (in the middle, level, leaning against its drift until it hovers), A and D for a turn, and the assist works the collective, the cyclic and the pedals to get them. Off, W and S move the collective lever, the mouse tilts the disc and A and D are the pedals, as a pilot's hands and feet. Applies at once.",
         "D-134", Now),
+    // (D-136's addition: the owner, "race laps should default to one, but a setting is good")
+    row(K::RaceLaps, "race_laps", "World", "a race on the race track is", "laps", Int, (1.0, 1.0, 20.0, 1.0),
+        "How many laps a race started at the switch by the pole box runs; the buttons beside that switch set the next race's from here. A race already under way keeps its own.",
+        "D-136", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

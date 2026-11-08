@@ -562,6 +562,24 @@ impl Game {
         }
         // (and the race's two switches after them, D-136)
         self.make_race_switches()?;
+        // (and the cars of the car park at the footbridge's town end, parked, D-136's addition)
+        let parked = self
+            .city
+            .pits
+            .as_ref()
+            .map(|p| p.parked.clone())
+            .unwrap_or_default();
+        for (model, at, heading) in parked {
+            let bay = city::Bay {
+                model,
+                name: model,
+                at,
+                heading,
+                spot: at,
+                lines: None,
+            };
+            self.lot_vehicle(&bay, self.vehs.len())?;
+        }
         Ok(())
     }
 

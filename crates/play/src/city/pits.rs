@@ -44,13 +44,22 @@ pub struct Pits {
     pub kiosk: [f32; 3],
     pub bridge: [f32; 4],
     pub deck: f32,
+    /// The car park at the footbridge's town end (x0, z0, x1, z1) and its cars: a model, where it
+    /// stands (its middle on the ground) and which way it faces (degrees, 0 along +z).
+    pub park: [f32; 4],
+    pub parked: Vec<(&'static str, [f32; 3], f32)>,
     /// Race control's base (x0, z0, x1, z1), for the switch on its wall (D-136).
     pub control: [f32; 4],
+    /// The garage's bays' floors (x0, z0, x1, z1), where the clear switch sets players down.
+    pub garage: Vec<[f32; 4]>,
 }
 
 /// The pit wall: how far out of the track's outer edge it starts, its thickness and height, and
 /// how far either way along the straight it runs (the bay's ends past it are the way in and out).
-const PIT_WALL: [f32; 4] = [2.0, 0.6, 1.0, 70.0];
+const PIT_WALL: [f32; 4] = [2.0, 0.6, 1.0, PIT_WALL_RUN];
+/// How far either way the pit wall runs (m; D-136's addition: 70 m left the lane's ends 26 m to
+/// leave the racing line in, now they are 56 m long, a taper painted in each).
+pub const PIT_WALL_RUN: f32 = 40.0;
 /// The pit boxes' front and back past the closing wall's old inner face (m).
 const BOXES: [f32; 2] = [3.2, 8.7];
 /// The garage: from x0 to x1, its depth and height, its walls' thickness, the opening's height.
@@ -73,7 +82,21 @@ const SEAT: f32 = 0.6;
 /// The footbridge: its deck's x0 and x1, its top's height; a step's rise and tread (the corner
 /// building's stair's, D-131).
 const BRIDGE: [f32; 2] = [-85.3, -82.7];
-const DECK: f32 = 5.8;
+/// (7.4 m since D-136's addition: over the highway's sound wall and its cap too)
+const DECK: f32 = 7.4;
+/// The car park inside the highway at the footbridge's town end (D-136's addition): x0, z0, x1,
+/// z1 (z out of the highway's inner edge, negative toward the town); its bays' width and depth; the
+/// cars standing in it, each its row (north or not), its bay's number in the row and its model.
+const PARK: [f32; 4] = [-112.0, -59.0, -60.0, -21.0];
+const PARK_BAY: [f32; 2] = [3.0, 6.0];
+const PARKED: [(bool, usize, &str); 6] = [
+    (true, 2, "sedan"),
+    (true, 5, "hatch"),
+    (true, 10, "wagon"),
+    (false, 1, "mini"),
+    (false, 7, "pickup"),
+    (false, 13, "van"),
+];
 const RISE: f32 = 0.18;
 const TREAD: f32 = 0.28;
 /// The crowd's shirts and faces: colour slots the page has.
@@ -161,6 +184,22 @@ impl Gen {
             "concrete",
             3.0,
         );
+        // the tapers: a line from the track's edge at the bay's ends in to the pit wall's ends, where
+        // a car leaves the racing line for the lane and comes back to it (D-136's addition)
+        for side in [-1.0f32, 1.0] {
+            let a = Vec3::new(side * BAY_HALF, 0.024, to + 0.3);
+            let b = Vec3::new(side * run, 0.024, to + off + thick / 2.0);
+            let along = b - a;
+            let across = Vec3::new(-along.z, 0.0, along.x).normalize() * 0.15;
+            self.facing(
+                (a - across * 0.5).into(),
+                along.into(),
+                across.into(),
+                [0.0, 1.0, 0.0],
+                "stripe",
+                9.0,
+            );
+        }
         self.flat(
             -run,
             e + BOXES[0] - 0.6,
@@ -195,6 +234,7 @@ impl Gen {
         self.stand(e);
         // ---- the footbridge
         let deck = self.footbridge(h0, e);
+        let (park, parked) = self.car_park(h0);
         self.c.pits = Some(Pits {
             bay,
             boxes,
@@ -203,12 +243,18 @@ impl Gen {
             kiosk,
             bridge: deck,
             deck: DECK,
+            park,
+            parked,
             control: [
                 CONTROL[0],
                 e + BOXES[1] + 0.3,
                 CONTROL[1],
                 e + BOXES[1] + 10.3,
             ],
+            garage: bays
+                .iter()
+                .map(|&(a, b)| [a, e + BOXES[1], b, e + BOXES[1] + GARAGE_DEEP - WALL])
+                .collect(),
         });
     }
 
@@ -524,9 +570,13 @@ impl Gen {
         let [x0, x1] = BRIDGE;
         let (za, zb) = (h0 + WALL_OUT + 3.2, h0 + WALL_OUT + 6.2);
         let (zc, zd) = (e + BOXES[1] - 0.7, e + BOXES[1] + 2.3);
+        // (and on over the highway to its town side, D-136's addition: a landing there, a stair
+        // down toward the car park)
+        let (zt0, zt1) = (h0 - 5.0, h0 - 2.0);
         // the landings, solid to the ground
         self.bx(x0, 0.0, za, x1, DECK, zb, "concrete", 3.0);
         self.bx(x0, 0.0, zc, x1, DECK, zd, "concrete", 3.0);
+        self.bx(x0, 0.0, zt0, x1, DECK, zt1, "concrete", 3.0);
         // the stairs: each step solid to the ground, so nothing is under them
         let steps = (DECK / RISE).floor() as usize;
         for k in 0..steps {
@@ -535,33 +585,113 @@ impl Gen {
             self.bx(xa, 0.0, za + 0.2, xa + TREAD, y, zb - 0.2, "concrete", 3.0);
             let zs = zd + TREAD * k as f32;
             self.bx(x0 + 0.2, 0.0, zs, x1 - 0.2, y, zs + TREAD, "concrete", 3.0);
+            let zt = zt0 - TREAD * (k + 1) as f32;
+            self.bx(x0 + 0.2, 0.0, zt, x1 - 0.2, y, zt + TREAD, "concrete", 3.0);
         }
-        // the deck, and the railings: the west side all along, the east side but where the inner
-        // stair leaves, the south end
+        // the deck between the landings, and the railings: the west side all along, the east side
+        // but where the inner stair leaves
+        self.bx(x0, DECK - 0.3, zt1, x1, DECK, za, "concrete", 3.0);
         self.bx(x0, DECK - 0.3, zb, x1, DECK, zc, "concrete", 3.0);
         let rail = DECK + 1.1;
-        self.bx(x0, DECK, za, x0 + 0.1, rail, zd, "steel", 3.0);
-        self.bx(x1 - 0.1, DECK, zb, x1, rail, zd, "steel", 3.0);
-        self.bx(x0 + 0.1, DECK, za, x1, rail, za + 0.1, "steel", 3.0);
-        // a lamp under the deck's middle over the track
+        self.bx(x0, DECK, zt0, x0 + 0.1, rail, zd, "steel", 3.0);
+        self.bx(x1 - 0.1, DECK, zt0, x1, rail, za + 0.1, "steel", 3.0);
+        self.bx(x1 - 0.1, DECK, zb - 0.1, x1, rail, zd, "steel", 3.0);
+        // a lamp under the deck over the track, and one over the highway
         let m = h0 + track::TRACK_IN + track::TRACK_WIDTH / 2.0;
-        self.light(
-            (x0 + x1) / 2.0,
-            DECK - 0.5,
-            m,
-            "#f2f6ff",
-            1.4,
-            14.0,
-            STEADY,
-            Lo {
-                dir: Some([0.0, -1.0, 0.0]),
-                co: 0.3,
-                ci: 0.75,
-                halo: Some(1.0),
-                ..Lo::default()
-            },
-        );
-        [x0, zb, x1, zc]
+        for z in [m, h0 + HW_WIDTH / 2.0] {
+            self.light(
+                (x0 + x1) / 2.0,
+                DECK - 0.5,
+                z,
+                "#f2f6ff",
+                1.4,
+                14.0,
+                STEADY,
+                Lo {
+                    dir: Some([0.0, -1.0, 0.0]),
+                    co: 0.3,
+                    ci: 0.75,
+                    halo: Some(1.0),
+                    ..Lo::default()
+                },
+            );
+        }
+        [x0, zt1, x1, zc]
+    }
+
+    /// The car park inside the highway at the footbridge's town end (D-136's addition): paving,
+    /// two rows of painted bays facing an aisle, two lamps on posts in the aisle (static), and the
+    /// cars that stand in it (made by the game, parked, their hand brakes on).
+    #[allow(clippy::type_complexity)]
+    fn car_park(&mut self, h0: f32) -> ([f32; 4], Vec<(&'static str, [f32; 3], f32)>) {
+        let [x0, dz0, x1, dz1] = PARK;
+        let (z0, z1) = (h0 + dz0, h0 + dz1);
+        self.flat(x0, z0, x1, z1, 0.012, "lot", 3.0);
+        let [w, deep] = PARK_BAY;
+        let n = ((x1 - x0 - 2.0) / w) as usize;
+        let mut parked = Vec::new();
+        for (north, zr) in [(true, z1 - 1.0 - deep), (false, z0 + 1.0)] {
+            for k in 0..=n {
+                let x = x0 + 1.0 + w * k as f32;
+                self.flat(x - 0.06, zr, x + 0.06, zr + deep, 0.022, "stripe", 9.0);
+            }
+            for &(_, bay, model) in PARKED.iter().filter(|p| p.0 == north) {
+                let x = x0 + 1.0 + w * (bay as f32 + 0.5);
+                // (nosed in: the north row facing north, the south row south)
+                let heading = if north { 0.0 } else { 180.0 };
+                parked.push((model, [x, 0.0, zr + deep / 2.0], heading));
+            }
+        }
+        for x in [x0 + (x1 - x0) / 3.0, x0 + 2.0 * (x1 - x0) / 3.0] {
+            let z = (z0 + z1) / 2.0;
+            self.bx(
+                x - 0.12,
+                0.0,
+                z - 0.12,
+                x + 0.12,
+                8.0,
+                z + 0.12,
+                "metal",
+                3.0,
+            );
+            self.e_box(
+                STEADY,
+                x - 0.3,
+                7.88,
+                z - 0.3,
+                x + 0.3,
+                7.99,
+                z + 0.3,
+                "#ffd9a0",
+            );
+            self.bx(
+                x - 0.32,
+                8.0,
+                z - 0.32,
+                x + 0.32,
+                8.12,
+                z + 0.32,
+                "metal",
+                3.0,
+            );
+            self.light(
+                x,
+                7.7,
+                z,
+                "#ff9a3c",
+                1.8,
+                20.0,
+                STEADY,
+                Lo {
+                    dir: Some([0.0, -1.0, 0.0]),
+                    co: 0.25,
+                    ci: 0.7,
+                    halo: Some(3.0),
+                    ..Lo::default()
+                },
+            );
+        }
+        ([x0, z0, x1, z1], parked)
     }
 }
 
@@ -594,7 +724,8 @@ mod tests {
             assert!(p.kiosk[0] > gx0 && p.kiosk[0] < gx1 && p.kiosk[2] > e + BOXES[1]);
             // the footbridge: its deck from the grass inside the track to past the pit lane
             let d = p.bridge;
-            assert!(d[1] < h0 + track::TRACK_IN && d[1] > h0 + WALL_OUT);
+            // (from the town's side of the highway, D-136's addition)
+            assert!(d[1] < h0 && d[1] > h0 - 5.0);
             assert!(d[3] > p.boxes[0][1] - 1.0 && d[3] < e + BAY_DEEP);
             assert!(p.deck - 0.3 > 5.0, "under the deck {} m", p.deck - 0.3);
             // a gate at every side's middle, a gate lamp either side of it, no lamp in its mouth

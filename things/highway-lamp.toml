@@ -1,5 +1,7 @@
 # A lamp on the ring highway (D-29, D-54): a 9.9 m pole on the verge, its arm 2.8 m out over
-# the road along the placer's yaw (degrees about the vertical) and its lamp at the end, lit.
+# the road along the placer's yaw (degrees about the vertical) and its lamp at the end, lit; since
+# D-136's addition a second arm `reach2` m the other way, out over the sound wall toward the race
+# track, its lamp drawn by the generator and lit as the first.
 # Held at its foot (its origin) as a street lamp's post is. A thing file (D-127).
 name = "highway-lamp"
 about = "A highway lamp: a 9.9 m pole with a 2.8 m arm over the road, 180 kg, welded at its foot as a street lamp's post is."
@@ -10,6 +12,7 @@ mass = 180
 [dimensions]
 reach = 2.8
 yaw = 0
+reach2 = 5.5
 
 [[part]]
 id = "pole"
@@ -23,6 +26,14 @@ size = [0.12, 0.14, "reach"]
 at = [0, 9.79, 0]
 offset = [0, 0, "reach / 2"]
 turn = [0, "yaw", 0]
+colour = "metal"
+
+[[part]]
+id = "arm2"
+size = [0.12, 0.14, "reach2"]
+at = [0, 9.79, 0]
+offset = [0, 0, "reach2 / 2"]
+turn = [0, "yaw + 180", 0]
 colour = "metal"
 
 [[part]]

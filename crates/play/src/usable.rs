@@ -81,6 +81,9 @@ pub(crate) enum Use {
     /// The race track's switches (D-136): clearing the track, starting a race.
     RaceClear,
     RaceStart,
+    /// The race's lap buttons (D-136's addition): one lap less, one more.
+    RaceLess,
+    RaceMore,
     /// The car lot's bay `i`'s painted square: a fresh one in it.
     Spot(usize),
     /// The garage door opened or shut.
@@ -289,6 +292,8 @@ impl Game {
             Use::Pits => self.open_pits(k),
             Use::RaceClear => self.race_clear(k),
             Use::RaceStart => self.race_start(k),
+            Use::RaceLess => self.race_laps_button(k, false),
+            Use::RaceMore => self.race_laps_button(k, true),
             Use::Spot(i) => self.bay_spot(k, i),
             Use::Garage => self.garage_door(k),
             Use::Gate(i, _) => self.gate_use(k, i),
@@ -757,6 +762,8 @@ impl Game {
         for (sw, what) in [
             (&self.race.clear, Use::RaceClear),
             (&self.race.start, Use::RaceStart),
+            (&self.race.less, Use::RaceLess),
+            (&self.race.more, Use::RaceMore),
         ] {
             if let Some(sw) = sw
                 && let Some(body) = sw.body
@@ -890,11 +897,12 @@ impl Game {
                 let p = sw.pivot();
                 json!({"k": "switch", "at": [p.x, p.y, p.z]})
             }),
-            Use::RaceClear | Use::RaceStart => {
-                let sw = if u == Use::RaceClear {
-                    &self.race.clear
-                } else {
-                    &self.race.start
+            Use::RaceClear | Use::RaceStart | Use::RaceLess | Use::RaceMore => {
+                let sw = match u {
+                    Use::RaceClear => &self.race.clear,
+                    Use::RaceStart => &self.race.start,
+                    Use::RaceLess => &self.race.less,
+                    _ => &self.race.more,
                 };
                 sw.as_ref().map_or(Value::Null, |sw| {
                     let p = sw.pivot();
@@ -1689,6 +1697,8 @@ mod tests {
             Use::Sun,
             Use::RaceClear,
             Use::RaceStart,
+            Use::RaceLess,
+            Use::RaceMore,
             Use::Out,
             Use::Leave,
         ] {

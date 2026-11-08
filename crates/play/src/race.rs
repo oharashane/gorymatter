@@ -21,7 +21,8 @@
 //!   crossing of the line just after is their start, not a lap). One who crossed the line forward
 //!   before the go has a jump start: entered all the same, timed from the go, and shown as such on
 //!   the timing tower and the photo board.
-//! - **The finish**: `RACE_LAPS` laps. Each entrant's finish is the moment their middle crosses the
+//! - **The finish**: the race's laps (the world's `race_laps`, one unless changed, D-136's addition;
+//!   the two buttons beside the start switch set the next race's, one less or one more). Each entrant's finish is the moment their middle crosses the
 //!   line on their last lap, to a share of a tick (where on that tick's move it crossed), so the
 //!   order and the gaps (ticks, to a tenth) are exact. As the winner crosses, where every entrant
 //!   is at that very moment is kept: the photo. The race ends when every entrant has finished or
@@ -42,12 +43,14 @@ use screen::{COLS, LINES, Row, fit, ink};
 pub(crate) const WAIT: u64 = 300;
 pub(crate) const LAMP: u64 = 60;
 pub(crate) const LAMPS: u64 = 5;
-/// A race's laps.
-pub(crate) const RACE_LAPS: u32 = 3;
+/// The most laps a race may run (the world's `race_laps` setting's top).
+pub(crate) const MOST_LAPS: u32 = 20;
 /// After the winner, the race ends this long after (ticks: 60 s) for those still racing.
 const AFTER: u64 = 3600;
 /// Entered at the go: on the track this far behind the line at most (m), the grid's last box 29 m.
 const START_ZONE: f32 = 45.0;
+/// The lap buttons stand this far either side of the start switch along the track (m).
+const BUTTONS_APART: f32 = 1.4;
 /// The photo's scale: metres a column, and the line's column (the race runs to the left).
 const PER_COL: f32 = 0.5;
 const LINE_COL: usize = 10;
@@ -107,6 +110,13 @@ pub(crate) struct Race {
     pub clear: Option<sun::Switch>,
     pub start: Option<sun::Switch>,
     pub cleared_at: Option<u64>,
+    /// The two lap buttons beside the start switch, one less and one more (D-136's addition), the
+    /// one last pressed and when; the next race's laps if set there, and the race under way's.
+    pub less: Option<sun::Switch>,
+    pub more: Option<sun::Switch>,
+    pub pressed: Option<(bool, u64)>,
+    pub next_laps: Option<u32>,
+    pub laps: u32,
     /// For pictures (`PLAY_RACE_DEMO`): the tick a player was first seen, and whether it has run.
     pub demo: (Option<u64>, bool),
 }
@@ -164,29 +174,76 @@ impl Game {
             "E · LIGHTS IN 5 S",
             "#ff3a2a",
         );
-        self.city.signs.push(clear.sign());
-        self.city.signs.push(start.sign());
+        // the lap buttons either side of it along the grass, one less (behind it) and one more
+        // (ahead of it, the race's way)
+        let less = make(
+            start_at - track.forward * BUTTONS_APART,
+            Vec3::Z,
+            "LAPS -1",
+            "E · ONE LAP LESS",
+            "#4fc8ff",
+        );
+        let more = make(
+            start_at + track.forward * BUTTONS_APART,
+            Vec3::Z,
+            "LAPS +1",
+            "E · ONE LAP MORE",
+            "#4fc8ff",
+        );
+        for sw in [&clear, &start, &less, &more] {
+            self.city.signs.push(sw.sign());
+        }
         self.race.clear = Some(clear);
         self.race.start = Some(start);
+        self.race.less = Some(less);
+        self.race.more = Some(more);
+    }
+
+    /// The next race's laps: as the buttons set them, else the world's `race_laps`.
+    pub(crate) fn next_laps(&self) -> u32 {
+        self.race
+            .next_laps
+            .unwrap_or_else(|| self.settings.get(settings::K::RaceLaps).round() as u32)
+            .clamp(1, MOST_LAPS)
+    }
+
+    /// E on a lap button by player `k`: the next race one lap less or more (1 to `MOST_LAPS`).
+    pub(crate) fn race_laps_button(&mut self, k: usize, more: bool) {
+        let n = self.next_laps();
+        let n = if more { n + 1 } else { n.saturating_sub(1) }.clamp(1, MOST_LAPS);
+        self.race.next_laps = Some(n);
+        self.race.pressed = Some((more, self.tick));
+        self.pose_race_levers();
+        let id = self.players[k].id;
+        let sw = if more {
+            &self.race.more
+        } else {
+            &self.race.less
+        };
+        let at = sw.as_ref().map_or(Vec3::ZERO, |s| s.pivot());
+        println!("play: player {id} set the next race to {n} laps");
+        self.event("race", at, json!({"by": id, "laps": n}));
     }
 
     /// The two switches' solids and levers, made at the first step after everything else.
     pub(crate) fn make_race_switches(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        for which in [0, 1] {
-            let sw = if which == 0 {
-                self.race.clear.as_ref()
-            } else {
-                self.race.start.as_ref()
+        for which in 0..4 {
+            let sw = match which {
+                0 => self.race.clear.as_ref(),
+                1 => self.race.start.as_ref(),
+                2 => self.race.less.as_ref(),
+                _ => self.race.more.as_ref(),
             };
             let Some(sw) = sw else {
                 continue;
             };
             let (at, pieces) = (sw.at, sw.pieces());
             let (body, obj, lever) = self.build_switch(at, pieces)?;
-            let sw = if which == 0 {
-                self.race.clear.as_mut()
-            } else {
-                self.race.start.as_mut()
+            let sw = match which {
+                0 => self.race.clear.as_mut(),
+                1 => self.race.start.as_mut(),
+                2 => self.race.less.as_mut(),
+                _ => self.race.more.as_mut(),
             };
             if let Some(sw) = sw {
                 sw.body = Some(body);
@@ -206,7 +263,17 @@ impl Game {
             self.race.phase(),
             Phase::Waiting(_) | Phase::Lights(_) | Phase::Racing(_)
         );
-        for (sw, on) in [(&self.race.clear, clearing), (&self.race.start, racing)] {
+        let pressed = |more: bool| {
+            self.race
+                .pressed
+                .is_some_and(|(m, t)| m == more && self.tick < t + 30)
+        };
+        for (sw, on) in [
+            (&self.race.clear, clearing),
+            (&self.race.start, racing),
+            (&self.race.less, pressed(false)),
+            (&self.race.more, pressed(true)),
+        ] {
             if let Some(sw) = sw {
                 if let Some(l) = sw.lever {
                     let pose = sw.lever_pose(on);
@@ -247,7 +314,9 @@ impl Game {
         let h0 = self.city.half + city::HW_VERGE;
         let on_track = |p: Vec3| {
             let d = city::out_of(p, h0);
-            (city::TRACK_IN - 0.5..=city::EDGE_IN).contains(&d) && !city::in_bay(p, 0.0)
+            // (the pits' bay and its lane past the track's edge left alone, the track before it not)
+            (city::TRACK_IN - 0.5..=city::EDGE_IN).contains(&d)
+                && !(city::in_bay(p, 0.0) && d > city::TRACK_OUT + 0.5)
         };
         let in_grid = |p: Vec3| {
             track.grid.iter().any(|(m, way)| {
@@ -255,7 +324,52 @@ impl Game {
                 d.dot(*way).abs() < 2.6 && d.cross(*way).y.abs() < 1.8
             })
         };
-        // the vehicles nobody is in or on, off the grid: they go
+        // everyone on the track off the grid, on foot or in a vehicle there off the grid, goes to
+        // the pits' bay first (D-136's addition; the owner: "clearing the track of cars with people
+        // in them, or people on the track, should move the people to the audience/garage area"):
+        // out of what they are in, and set down on a free spot of their own in the garage or behind
+        // the stand
+        let mut moved = Vec::new();
+        for j in 0..self.players.len() {
+            let at = match self.players[j].mode {
+                Mode::Walk => self.players[j]
+                    .character
+                    .and_then(|c| self.world.character(c).ok())
+                    .map(|c| Vec3::from(c.position())),
+                Mode::Drive { veh } => pose(&self.world, self.vehs[veh].built.chassis).map(|q| q.0),
+                Mode::Beam { car } => Some(self.beams[car].body.frame().0),
+                Mode::Ride { car } => self.car_pose(car).map(|q| q.0),
+                _ => None,
+            };
+            if at.is_some_and(|p| on_track(p) && !in_grid(p)) {
+                moved.push(j);
+            }
+        }
+        let spots = self.pit_spots(moved.len());
+        for (n, &j) in moved.iter().enumerate() {
+            match self.players[j].mode {
+                Mode::Drive { .. } | Mode::Beam { .. } => self.quit_vehicle(j),
+                Mode::Ride { .. } => self.leave_shotgun(j),
+                _ => {}
+            }
+            let Some(&spot) = spots.get(n) else {
+                continue;
+            };
+            if let Some(cid) = self.players[j].character {
+                if let Ok(mut c) = self.world.character_mut(cid) {
+                    let _ = c.set_position(v3(spot));
+                }
+            }
+            self.players[j].vel = Vec3::ZERO;
+            self.players[j].ride_vel = Vec3::ZERO;
+            self.players[j].aboard = None;
+            self.players[j].floor = None;
+            println!(
+                "play: player {} moved off the track to the pits ({:.1}, {:.1})",
+                self.players[j].id, spot.x, spot.z
+            );
+        }
+        // every vehicle on the track off the grid: it goes (one the clearing emptied too)
         let mut vehicles = 0;
         for s in 0..self.vehs.len() {
             let Some((at, _)) = pose(&self.world, self.vehs[s].built.chassis) else {
@@ -264,7 +378,7 @@ impl Game {
             if !on_track(at) || in_grid(at) || self.occupied(s) {
                 continue;
             }
-            // (a trailer whose tractor someone drives is theirs; a tractor's trailer goes with it)
+            // (a tractor's trailer goes with it; a trailer behind one in a grid box stays)
             let hitch = self
                 .hitches
                 .iter()
@@ -290,6 +404,7 @@ impl Game {
             let at = b.body.frame().0;
             let used =
                 b.driver.is_some() || self.riders.iter().any(|q| q.car == seats::Car::Beam(c));
+            // (anyone in it off the grid was moved to the pits above)
             if b.gone || used || !on_track(at) || in_grid(at) {
                 continue;
             }
@@ -365,14 +480,75 @@ impl Game {
         self.pose_race_levers();
         let id = self.players[k].id;
         let at = self.race.clear.as_ref().map_or(Vec3::ZERO, |s| s.pivot());
+        let people = moved.len();
         println!(
-            "play: player {id} cleared the race track: {vehicles} vehicles, {dead} of the dead, {loose} loose things"
+            "play: player {id} cleared the race track: {people} players to the pits, {vehicles} vehicles, {dead} of the dead, {loose} loose things"
         );
         self.event(
             "cleared",
             at,
-            json!({"by": id, "vehicles": vehicles, "dead": dead, "loose": loose}),
+            json!({"by": id, "people": people, "vehicles": vehicles, "dead": dead, "loose": loose}),
         );
+    }
+
+    /// `n` free spots on the pits' floor (feet), spread out: in the garage's bays first, then
+    /// behind the stand; each with room for a body to itself (nothing but the ground within its
+    /// box) and 1.5 m from every other spot and every player.
+    fn pit_spots(&self, n: usize) -> Vec<Vec3> {
+        let mut out: Vec<Vec3> = Vec::new();
+        let Some(p) = self.city.pits.as_ref() else {
+            return out;
+        };
+        let others: Vec<Vec3> = self
+            .players
+            .iter()
+            .filter_map(|q| q.character)
+            .filter_map(|c| self.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .collect();
+        let back = p.bay[3];
+        let mut tries = Vec::new();
+        for b in &p.garage {
+            let mut z = p.boxes[0][3] + 2.0;
+            while z < b[3] - 2.5 {
+                let mut x = b[0] + 1.5;
+                while x < b[2] - 1.5 {
+                    tries.push(Vec3::new(x, 0.0, z));
+                    x += 2.0;
+                }
+                z += 2.0;
+            }
+        }
+        let mut x = -70.0;
+        while x < 60.0 {
+            tries.push(Vec3::new(x, 0.0, back - 4.0));
+            x += 2.0;
+        }
+        for t in tries {
+            if out.len() >= n {
+                break;
+            }
+            let near = out
+                .iter()
+                .chain(others.iter())
+                .any(|o| o.with_y(0.0).distance(t) < 1.5);
+            if near {
+                continue;
+            }
+            let Ok(shape) = Shape::new_box(oxijolt::Vec3::new(0.35, 0.85, 0.35)) else {
+                continue;
+            };
+            let probe =
+                oxijolt::CollideShape::new(&shape, v3(t + Vec3::Y * 1.05), Quat::IDENTITY.into());
+            let hits = self
+                .world
+                .collide_shape(&probe, &QueryFilter::new())
+                .unwrap_or_default();
+            if hits.is_empty() {
+                out.push(t + Vec3::Y * (self.floor_at(t.x, t.z, 2.0) + 0.05));
+            }
+        }
+        out
     }
 
     /// What clearing the track never takes though it moves: every body of a vehicle, a creature, a
@@ -545,6 +721,7 @@ impl Game {
         );
         self.race.entrants = entrants;
         self.race.photo.clear();
+        self.race.laps = self.next_laps();
         self.race.phase = Some(Phase::Racing(tick));
         self.event(
             "race",
@@ -570,7 +747,7 @@ impl Game {
                 continue;
             }
             self.race.entrants[i].laps += 1;
-            if self.race.entrants[i].laps < RACE_LAPS {
+            if self.race.entrants[i].laps < self.race.laps {
                 continue;
             }
             let share = self
@@ -681,7 +858,13 @@ impl Game {
             (!names.is_empty()).then(|| format!(" JUMP START {}", names.join(", ")))
         };
         Some(match r.phase() {
-            Phase::Idle => return None,
+            Phase::Idle => {
+                let n = self.next_laps();
+                (
+                    ink::DARK,
+                    format!(" NEXT RACE: {n} {}", if n == 1 { "LAP" } else { "LAPS" }),
+                )
+            }
             Phase::Waiting(t0) => (
                 ink::YELLOW,
                 format!(
@@ -701,9 +884,10 @@ impl Game {
                     (
                         ink::BRIGHT_GREEN,
                         format!(
-                            " RACE {}: LAP {} OF {RACE_LAPS}",
+                            " RACE {}: LAP {} OF {}",
                             r.count,
-                            (lead + 1).min(RACE_LAPS)
+                            (lead + 1).min(r.laps),
+                            r.laps
                         ),
                     )
                 }
@@ -765,10 +949,16 @@ impl Game {
         while rows.len() < LINES - 1 {
             rows.push((BLACK, String::new()));
         }
-        rows.push((
-            DARK,
-            format!(" {RACE_LAPS} LAPS · REDS ONE A SECOND, OUT: GO"),
-        ));
+        rows.push((DARK, {
+            let n = match phase {
+                Phase::Racing(_) => self.race.laps,
+                _ => self.next_laps(),
+            };
+            format!(
+                " {n} {} · REDS ONE A SECOND, OUT: GO",
+                if n == 1 { "LAP" } else { "LAPS" }
+            )
+        }));
         vec![rows.into_iter().map(|(c, t)| (c, fit(t, COLS))).collect()]
     }
 
@@ -885,12 +1075,9 @@ impl Game {
             rows.push((BLACK, String::new()));
         }
         let foot = if r.count > 0 {
-            format!(
-                " RACE {} · {RACE_LAPS} LAPS · BY EACH ONE'S MIDDLE",
-                r.count
-            )
+            format!(" RACE {} · {} LAPS · BY EACH ONE'S MIDDLE", r.count, r.laps)
         } else {
-            format!(" {RACE_LAPS} LAPS · BY EACH ONE'S MIDDLE")
+            format!(" {} LAPS · BY EACH ONE'S MIDDLE", self.next_laps())
         };
         rows.push((DARK, foot));
         vec![rows.into_iter().map(|(c, t)| (c, fit(t, COLS))).collect()]
@@ -932,11 +1119,12 @@ impl Game {
                         id: 1000 + i as u32,
                         name: name.to_string(),
                         model,
-                        laps: RACE_LAPS,
+                        laps: 3,
                         finish: Some(*at),
                         jump: i == 2,
                     })
                     .collect();
+                self.race.laps = 3;
                 self.race.photo = staged
                     .iter()
                     .enumerate()
@@ -953,5 +1141,80 @@ impl Game {
             }
             _ => {}
         }
+    }
+}
+
+impl Game {
+    /// For pictures (`PLAY_RIG_DEMO=secs`, D-136's addition): `secs` after a player is first in the
+    /// world, an 18-wheeler from the pit garage's pad with that player at its wheel, driven by a
+    /// script (steering at the line ahead, held to 20 km/h, shifting up as a driver does) down the
+    /// pit lane and out past the pit wall's west end onto the track.
+    pub(crate) fn rig_demo(&mut self) {
+        let Some(secs) = std::env::var("PLAY_RIG_DEMO")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+        else {
+            return;
+        };
+        if self.players.is_empty() {
+            return;
+        }
+        let from = *self.race.demo.0.get_or_insert(self.tick);
+        let Some(p) = self.city.pits.clone() else {
+            return;
+        };
+        if !self.race.demo.1 && self.tick >= from + secs * 60 {
+            self.race.demo.1 = true;
+            let at = Vec3::new(p.pad[0], self.floor_at(p.pad[0], p.pad[2], 3.0), p.pad[2]);
+            if let Ok((t, r)) = self.spawn_rig(at, p.heading) {
+                self.pit_rig = Some((t, r));
+                let _ = self.enter_running(0, t);
+                println!(
+                    "play: an 18-wheeler leaving the pits, driven by a script (PLAY_RIG_DEMO)"
+                );
+            }
+            return;
+        }
+        let Some((t, _)) = self.pit_rig else {
+            return;
+        };
+        if self.players[0].mode != (Mode::Drive { veh: t }) {
+            return;
+        }
+        let h0 = self.city.half + city::HW_VERGE;
+        let mid = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
+        let run = city::PIT_WALL_RUN;
+        let marks = [
+            Vec3::new(-run, 0.0, p.pad[2]),
+            Vec3::new(-city::BAY_HALF + 2.0, 0.0, mid),
+            Vec3::new(-200.0, 0.0, mid),
+        ];
+        let Some((pos, rot)) = pose(&self.world, self.vehs[t].built.chassis) else {
+            return;
+        };
+        let vel = self
+            .world
+            .body(self.vehs[t].built.chassis)
+            .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+        let speed = vel.dot(rot * Vec3::Z) * 3.6;
+        // (the next mark not yet passed along the race's way, west)
+        let goal = marks
+            .iter()
+            .copied()
+            .find(|m| m.x < pos.x - 8.0)
+            .unwrap_or(marks[2]);
+        let f = (rot * Vec3::Z).with_y(0.0).normalize_or_zero();
+        let want = (goal - pos).with_y(0.0).normalize_or_zero();
+        let err = f.cross(want).y.atan2(f.dot(want));
+        let gas = (0.4 + 0.12 * (20.0 - speed)).clamp(0.0, 1.0);
+        // (its gear set by the script as the speed comes: the page's own keys are its player's)
+        let road = self.turned_revs(seats::Car::Jolt(t), self.vehs[t].gear);
+        let g = self.vehs[t].gear;
+        if g >= 1 && g < 4 && road > self.vehs[t].file.engine.shift[0] {
+            self.set_gear(t, g + 1);
+        }
+        let input = &mut self.players[0].input;
+        input.s = (-err / 0.35).clamp(-1.0, 1.0);
+        input.f = gas;
     }
 }

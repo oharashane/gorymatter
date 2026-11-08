@@ -123,6 +123,9 @@ pub struct Track {
     pub checkpoints: Vec<Checkpoint>,
     /// A lap on the track's middle line, m.
     pub lap: f32,
+    /// The timing line: the start line run on out across the pits' lane (D-136's addition), so a
+    /// car through the pits crosses it as one on the track does.
+    pub timing: [Vec3; 2],
 }
 
 /// A checkpoint (D-135): a line straight out across the ring at a corner's middle, from the
@@ -176,7 +179,7 @@ impl Track {
 
     /// `crossed`, and where on the move it crossed.
     pub fn crossed_at(&self, a: Vec3, b: Vec3) -> Option<(bool, Vec3)> {
-        crossing(self.line, self.forward, a, b)
+        crossing(self.timing, self.forward, a, b)
     }
 }
 
@@ -355,6 +358,10 @@ impl Gen {
             grid,
             checkpoints: checkpoints(h0),
             lap,
+            timing: [
+                line[0],
+                line[1] + side(START_SIDE).0 * (EDGE_IN + 3.2 - TRACK_OUT),
+            ],
         });
     }
 
@@ -1172,9 +1179,13 @@ mod tests {
         assert_eq!(tr.crossed(mid - f * 2.0, mid + f * 2.0), Some(true));
         assert_eq!(tr.crossed(mid + f * 2.0, mid - f * 2.0), Some(false));
         assert_eq!(tr.crossed(mid - f * 2.0, mid - f * 0.5), None);
-        // (beside the track, past its edge, it is not the line)
+        // (beside the track on its grass it is not the line; past its outer edge in the pits' lane
+        // it is, the timing line run on across it, D-136's addition; past the lane, not)
         let off = (q - p).normalize() * (TRACK_WIDTH / 2.0 + 3.0);
-        assert_eq!(tr.crossed(mid + off - f, mid + off + f), None);
+        assert_eq!(tr.crossed(mid - off - f, mid - off + f), None);
+        assert_eq!(tr.crossed(mid + off - f, mid + off + f), Some(true));
+        let lane = (q - p).normalize() * (TRACK_WIDTH / 2.0 + (EDGE_IN - TRACK_OUT) + 6.0);
+        assert_eq!(tr.crossed(mid + lane - f, mid + lane + f), None);
         // the checkpoints (D-135): one at each corner's middle in the race's order, across the
         // whole ring there from the sound wall's outer face to the closing wall's inner face,
         // the race's way over each the way round the corner
