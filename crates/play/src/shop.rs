@@ -46,6 +46,41 @@ pub(crate) const SHOP_MODELS: [(&str, &str); 17] = [
     ("pickup", "pickup"),
     ("van", "cargo van"),
 ];
+/// What the race track's pit garage's terminal builds (D-136; the owner: "the garage should be
+/// able to create cars, including track cars and rally cars, and 18 wheelers (maybe)", and "no
+/// racing helicopters"): the track car and the rally car first, the dealership's list, and the
+/// 18-wheeler (`semi`, built with its trailer coupled). Never the helicopter.
+pub(crate) const PIT_MODELS: [(&str, &str); 20] = [
+    ("trackcar", "track car"),
+    ("rally", "rally car"),
+    ("muscle", "muscle car"),
+    ("saloon", "sports saloon"),
+    ("sedan", "sedan"),
+    ("hatch", "hatchback"),
+    ("mini", "mini"),
+    ("wagon", "station wagon"),
+    ("police", "police car"),
+    ("cyber", "cyber truck"),
+    ("pickup", "pickup"),
+    ("van", "cargo van"),
+    ("dually", "dually"),
+    ("tuktuk", "tuk tuk"),
+    ("motorbike", "motorbike"),
+    ("jeep", "jeep"),
+    ("jeep2", "jeep, v2"),
+    ("jeep3", "jeep, v3 (beams)"),
+    ("jeep4", "jeep, v4 (beams)"),
+    ("semi", "18-wheeler"),
+];
+/// Where a terminal builds: its pad's middle on the floor, the way a car built there faces
+/// (degrees), what it builds, and what to call it.
+#[derive(Clone)]
+pub(crate) struct Pad {
+    pub at: [f32; 3],
+    pub heading: f32,
+    pub models: &'static [(&'static str, &'static str)],
+    pub place: &'static str,
+}
 /// A vehicle still in the repair bay this long is made new (ticks); still: slower than
 /// `REPAIR_STILL` m/s to begin, held there by its brakes while it is fixed.
 const REPAIR_TICKS: u32 = 150;
@@ -68,6 +103,9 @@ const BEAM_KEY: usize = 1 << 20;
 /// The most cars the dealership's terminal has built that are kept: building another takes away
 /// the oldest nobody is in.
 const BUILT_MOST: usize = 6;
+/// How far behind the pad's middle an 18-wheeler built there reaches (m: the tractor's rear and
+/// the 53 ft trailer behind it, D-112), with room.
+const RIG_BEHIND: f32 = 22.0;
 /// The most beam cars (D-39) the terminal's built that are kept: building another uses again
 /// the oldest nobody is in.
 const BUILT_BEAMS_MOST: usize = 2;
@@ -183,9 +221,18 @@ impl Game {
     /// knows its driver). One that is not worn is left alone: before this asked, a car standing
     /// in the bay was made new again and again, worn or not, for as long as it stood there.
     fn repair_bay(&mut self) {
-        let Some(shop) = self.city.shop.clone() else {
+        // (the auto shop's repair bay, and the race track's pit boxes, D-136)
+        let zones: Vec<[f32; 4]> = self
+            .city
+            .shop
+            .iter()
+            .map(|s| s.repair)
+            .chain(self.city.pits.iter().flat_map(|p| p.boxes.clone()))
+            .collect();
+        if zones.is_empty() {
             return;
-        };
+        }
+        let inside = |at: Vec3| zones.iter().any(|r| Self::inside(*r, at));
         let mut now: Vec<usize> = Vec::new();
         for (slot, v) in self.vehs.iter().enumerate() {
             let Ok(b) = self.world.body(v.built.chassis) else {
@@ -196,7 +243,7 @@ impl Game {
             let speed = Vec3::from(b.linear_velocity()).length();
             let begun = self.repairing.contains_key(&slot);
             let still = speed < REPAIR_STILL || (begun && speed < 2.5 * REPAIR_STILL);
-            if Self::inside(shop.repair, at) && at.y < 2.5 && still && (begun || self.worn(slot)) {
+            if inside(at) && at.y < 2.5 && still && (begun || self.worn(slot)) {
                 now.push(slot);
             }
         }
@@ -205,11 +252,7 @@ impl Game {
             let speed = c.body.velocity().length();
             let begun = self.repairing.contains_key(&(BEAM_KEY + car));
             let still = speed < REPAIR_STILL || (begun && speed < 2.5 * REPAIR_STILL);
-            if Self::inside(shop.repair, at)
-                && at.y < 2.5
-                && still
-                && (begun || self.beam_worn(car))
-            {
+            if inside(at) && at.y < 2.5 && still && (begun || self.beam_worn(car)) {
                 now.push(BEAM_KEY + car);
             }
         }
@@ -427,6 +470,21 @@ impl Game {
         let _ = self.players[k].tx.send(Out::Text(msg));
     }
 
+    /// E looking at the race track's pit garage's terminal (D-136): its menu, to you alone: the
+    /// models it builds (`PIT_MODELS`) and the paints.
+    pub(crate) fn open_pits(&mut self, k: usize) {
+        if self.city.pits.is_none() {
+            return;
+        }
+        let models: Vec<Value> = PIT_MODELS
+            .iter()
+            .map(|(m, name)| json!([m, name]))
+            .collect();
+        let msg = json!({"t": "shop", "kind": "build", "title": "PIT GARAGE", "models": models})
+            .to_string();
+        let _ = self.players[k].tx.send(Out::Text(msg));
+    }
+
     /// The vehicle the auto shop's terminal paints, and which bay it stands in: the one in the
     /// paint bay, else the one in the repair bay (D-128).
     fn in_bay(&self) -> Option<(usize, &'static str)> {
@@ -498,13 +556,39 @@ impl Game {
                 }
             }
             "build" => {
-                let Some(dealer) = self.city.dealer.clone() else {
-                    return;
+                // (the terminal walked up to: the dealership's, or the pit garage's, D-136)
+                let dealer = self.city.dealer.clone().map(|d| {
+                    (
+                        d.kiosk,
+                        Pad {
+                            at: d.pad,
+                            heading: d.heading,
+                            models: &SHOP_MODELS,
+                            place: "the dealership",
+                        },
+                    )
+                });
+                let pits = self.city.pits.clone().map(|p| {
+                    (
+                        p.kiosk,
+                        Pad {
+                            at: p.pad,
+                            heading: p.heading,
+                            models: &PIT_MODELS,
+                            place: "the pit garage",
+                        },
+                    )
+                });
+                let Some(dealer) = dealer
+                    .into_iter()
+                    .chain(pits)
+                    .find(|(kiosk, _)| self.near_kiosk(k, *kiosk))
+                    .map(|(_, pad)| pad)
+                else {
+                    return self.tell(id, "Walk up to a terminal first.");
                 };
-                if !self.near_kiosk(k, dealer.kiosk) {
-                    return self.tell(id, "Walk up to the dealership's terminal first.");
-                }
-                let Some(&(model, name)) = SHOP_MODELS
+                let Some(&(model, name)) = dealer
+                    .models
                     .iter()
                     .find(|(m, _)| Some(*m) == o.model.as_deref())
                 else {
@@ -513,7 +597,10 @@ impl Game {
                 if crate::beamcar::BEAM_MODELS.contains(&model) {
                     return self.build_beam(id, model, name, &dealer);
                 }
-                let pad = Vec3::from(dealer.pad);
+                if model == "semi" {
+                    return self.build_rig(id, &dealer);
+                }
+                let pad = Vec3::from(dealer.at);
                 // (a beam car on the pad waits to be driven off: it cannot be taken away)
                 if self
                     .beams
@@ -578,7 +665,8 @@ impl Game {
                         }
                         self.built.push((slot, self.tick));
                         println!(
-                            "play: player {id} built a {model} at the dealership (slot {slot})"
+                            "play: player {id} built a {model} at {} (slot {slot})",
+                            dealer.place
                         );
                         self.event("built", pad, json!({"veh": slot, "model": model}));
                         self.tell(id, &format!("Your {name} is on the pad."));
@@ -596,8 +684,8 @@ impl Game {
     /// there waits. It comes in its own colours.
     /// A beam car of `model` on the pad: one the terminal built of the same model is used
     /// again (each its own slot, `BUILT_BEAMS_MOST` of each model kept).
-    fn build_beam(&mut self, id: u32, model: &'static str, name: &str, dealer: &city::Dealer) {
-        let pad = Vec3::from(dealer.pad);
+    fn build_beam(&mut self, id: u32, model: &'static str, name: &str, dealer: &Pad) {
+        let pad = Vec3::from(dealer.at);
         let on = |p: Vec3| (p - pad).with_y(0.0).length() < 3.0;
         let driven =
             |g: &Game, s: usize| g.players.iter().any(|p| p.mode == Mode::Drive { veh: s });
@@ -657,12 +745,75 @@ impl Game {
             None => self.spawn_beam(model, at, heading),
         };
         self.built_beams.push((car, self.tick));
-        println!("play: player {id} built a {model} at the dealership (beam car {car})");
+        println!(
+            "play: player {id} built a {model} at {} (beam car {car})",
+            dealer.place
+        );
         self.event("built", pad, json!({"beam": car, "model": model}));
         self.tell(
             id,
             &format!("Your {name} is on the pad (in its own colours)."),
         );
+    }
+
+    /// The 18-wheeler built on the pit garage's pad (D-136): the tractor on the pad facing down
+    /// the pit lane, its trailer coupled behind it. The rig it built before, nobody in it, is
+    /// taken away first; one being driven, or anything else where the rig would stand, waits.
+    fn build_rig(&mut self, id: u32, pad: &Pad) {
+        let at = Vec3::from(pad.at);
+        let way = Vec3::new(
+            pad.heading.to_radians().sin(),
+            0.0,
+            pad.heading.to_radians().cos(),
+        );
+        // (the rig's length behind the pad's middle, and its half width with room)
+        let (behind, ahead, half) = (RIG_BEHIND, 4.0, 2.2);
+        let on = |p: Vec3| {
+            let d = (p - at).with_y(0.0);
+            let along = d.dot(way);
+            (-behind..=ahead).contains(&along) && d.cross(way).y.abs() < half
+        };
+        let driven =
+            |g: &Game, s: usize| g.players.iter().any(|p| p.mode == Mode::Drive { veh: s });
+        let mine = self
+            .pit_rig
+            .filter(|&(t, r)| t < self.vehs.len() && r < self.vehs.len());
+        if let Some((t, r)) = mine {
+            if driven(self, t) || driven(self, r) {
+                return self.tell(id, "The 18-wheeler it built is being driven.");
+            }
+        }
+        let theirs = |s: usize| mine.is_some_and(|(t, r)| s == t || s == r);
+        let in_the_way = (0..self.vehs.len()).any(|s| {
+            !theirs(s)
+                && self.vehs[s].objs.iter().any(|&o| self.objs[o].alive)
+                && pose(&self.world, self.vehs[s].built.chassis).is_some_and(|(p, _)| on(p))
+        }) || self.beams.iter().any(|c| on(c.body.frame().0));
+        if in_the_way {
+            return self.tell(id, "Something's where the rig goes: move it off first.");
+        }
+        let floor = self.floor_at(at.x, at.z, 3.0);
+        let made = match mine {
+            Some((t, r)) => {
+                self.unhitch(t);
+                self.despawn_vehicle(r);
+                self.despawn_vehicle(t);
+                Ok(self.respawn_rig_at(t, r, Vec3::new(at.x, floor, at.z), pad.heading))
+            }
+            None => self.spawn_rig(Vec3::new(at.x, floor, at.z), pad.heading),
+        };
+        match made {
+            Ok((t, r)) => {
+                self.pit_rig = Some((t, r));
+                println!(
+                    "play: player {id} built an 18-wheeler at {} (slots {t} and {r})",
+                    pad.place
+                );
+                self.event("built", at, json!({"veh": t, "model": "semi"}));
+                self.tell(id, "Your 18-wheeler is on the pad, its trailer coupled.");
+            }
+            Err(e) => eprintln!("play: building an 18-wheeler: {e}"),
+        }
     }
 
     // ------------------------------------------------------------ the drive-through
@@ -1044,7 +1195,7 @@ impl Game {
 
 /// An order at a terminal, from the page: `{"order": "build", "model": "jeep2", "paint":
 /// "#c0392b"}` at the dealership's, or `{"order": "paint", "paint": "#c0392b"}` at the auto shop's.
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub(crate) struct Order {
     pub order: String,
     #[serde(default)]

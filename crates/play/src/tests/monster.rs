@@ -462,7 +462,9 @@ fn home_monster(g: &Game) -> (city::Home, usize) {
 
 #[test]
 fn the_monster_truck_waits_by_the_track_and_comes_home() {
-    // the race track's grass inside its north gate, between the gate's road and the grid; parked
+    // the race track's grass inside its north gate, west of the gate's road (since D-136 the start
+    // line is at the gate and the grid east of it: the truck waits past the line, between the
+    // leaderboard and the footbridge's stair); parked
     // and asleep, as the lot's are; driven off and left, a fresh one at home a minute after
     let mut g = floor(1);
     for _ in 0..180 {
@@ -478,28 +480,35 @@ fn the_monster_truck_waits_by_the_track_and_comes_home() {
     let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
     let off = (p - Vec3::from(h.at)).with_y(0.0).length();
     let upright = (r * Vec3::Y).y;
-    // inside the gate (outside the sound wall, short of the track), west of its road, east of the
-    // grid's last box, facing the race's way
+    // inside the gate (outside the sound wall, short of the track), west of its road, clear of the
+    // leaderboard and of the footbridge's stair, facing the race's way
     let out = p.z - north.mid.z;
-    let grid_east = track.grid.iter().map(|(a, _)| a.x).fold(f32::MIN, f32::max);
+    let board = g
+        .city
+        .lap_boards
+        .iter()
+        .find(|b| b.kind == city::Thing::LapBoard)
+        .map_or(0.0, |b| b.anchor.x);
+    let stair = g.city.pits.as_ref().map_or(f32::MIN, |p| p.bridge[2] + 9.5);
     let f = r * Vec3::Z;
     let v = &g.vehs[slot];
     let parked = v.ign.run == ignition::Run::Off && v.gear == 1;
     let asleep = g.world.body(v.built.chassis).is_ok_and(|b| !b.is_active());
     println!(
-        "MONSTER at home ({:.1}, {:.1}): {off:.2} m from its place, upright {upright:.3}, {out:.1} m out of the gate's middle, {:.1} m west of its middle, the grid's last box {:.1} m further west, facing ({:.2}, {:.2}), parked {parked}, asleep {asleep}",
+        "MONSTER at home ({:.1}, {:.1}): {off:.2} m from its place, upright {upright:.3}, {out:.1} m out of the gate's middle, {:.1} m west of its middle, the leaderboard {:.1} m east of it, the footbridge's stair {:.1} m west, facing ({:.2}, {:.2}), parked {parked}, asleep {asleep}",
         h.at[0],
         h.at[2],
         north.mid.x - p.x,
-        p.x - grid_east,
+        board - p.x,
+        p.x - stair,
         f.x,
         f.z
     );
     assert!(off < 0.3 && upright > 0.99 && parked && asleep, "at home");
     assert!(out > 2.0 && out < 12.0, "on the grass: {out:.1} m out");
     assert!(
-        north.mid.x - p.x > 7.0 + 3.0 && p.x - grid_east > 2.0,
-        "between the gate's road and the grid"
+        north.mid.x - p.x > 7.0 + 3.0 && board - p.x > 3.0 + 1.0 && p.x - stair > 3.0 + 1.0,
+        "west of the gate's road, clear of the leaderboard and the footbridge"
     );
     assert!(f.x < -0.99, "facing the race's way");
     // nothing else stands there: no body but its own in its footprint from 0.2 m over the grass to

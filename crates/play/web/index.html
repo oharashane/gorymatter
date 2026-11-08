@@ -1382,7 +1382,9 @@ function addObj(o) {
       const m = new T.Mesh(new T.BoxGeometry(p.d[0] * 2, p.d[1] * 2, p.d[2] * 2), new T.MeshBasicMaterial({ color: 0xffd9a0 }));
       m.position.set(p.at[0], p.at[1], p.at[2]);
       group.add(m);
-      post = { mat: m.material, ch: p.c.lamppost, lights: p.c.lights || [], at: new T.Vector3(p.at[0], p.at[1] - p.d[1] - 0.15, p.at[2]) };
+      // (a race track's gate lamp, D-136: its head and halo cool white, the rest sodium)
+      const own = p.c.halo ? { lit: new T.Color(p.c.glow), halo: hex(p.c.halo) } : null;
+      post = { mat: m.material, ch: p.c.lamppost, lights: p.c.lights || [], at: new T.Vector3(p.at[0], p.at[1] - p.d[1] - 0.15, p.at[2]), own };
       continue;
     }
     if (p.c && p.c.flasher) {
@@ -4896,7 +4898,7 @@ function connect() {
       for (const sc of m.screens || []) screenRows(sc.i, sc.rows, sc.dead);
       for (const o of m.objs) addObj(o);
       build = m.build || '';
-      shopAt = m.city.shop || null; dinerAt = m.city.diner || null; lotAt = m.city.lot || null; garageAt = m.garage || null; dealerAt = m.city.dealer || null;
+      shopAt = m.city.shop || null; dinerAt = m.city.diner || null; lotAt = m.city.lot || null; garageAt = m.garage || null; dealerAt = m.city.dealer || null; pitsAt = m.city.pits || null;
       // (the seed and the build, once over the screen, are the dot's title, D-103)
       connWhy = `connected · seed ${m.city.seed}` + (build ? ` · build ${build}` : '');
     } else if (m.t === 'newer') {
@@ -5076,13 +5078,13 @@ function renderInventory() {
 // paint the car standing in its paint bay or its repair bay; driving into the repair bay and
 // stopping fixes the car by itself. Each shows only what it does.
 const SHOP_PAINTS = ['#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#e8e8e8', '#7a7f87', '#202020'];
-let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null, lotAt = null, garageAt = null, dealerAt = null;
+let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null, lotAt = null, garageAt = null, dealerAt = null, pitsAt = null;
 function openShop(m) {
   shopOpen = true; $('shop').hidden = false;
   keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
   if (document.exitPointerLock) document.exitPointerLock();
   const build = m.kind === 'build';
-  $('shop-title').textContent = build ? 'AUTO SALES' : 'AUTO SHOP';
+  $('shop-title').textContent = m.title || (build ? 'AUTO SALES' : 'AUTO SHOP');
   for (const id of ['shop-models-label', 'shop-models', 'shop-build']) $(id).hidden = !build;
   $('shop-paints-label').textContent = build ? 'ITS PAINT' : 'A NEW PAINT';
   $('shop-paint').hidden = build; $('shop-bay').hidden = build;
@@ -5142,6 +5144,7 @@ function sayHere(text) {
   };
   if (shopAt) near(shopAt.kiosk, [shopAt.kiosk[0], shopAt.kiosk[1] + 0.6, shopAt.kiosk[2]]);
   if (dealerAt) near(dealerAt.kiosk, [dealerAt.kiosk[0], dealerAt.kiosk[1] + 0.6, dealerAt.kiosk[2]]);
+  if (pitsAt) near(pitsAt.kiosk, [pitsAt.kiosk[0], pitsAt.kiosk[1] + 0.6, pitsAt.kiosk[2]]);
   if (lotAt) for (const b of lotAt.bays) near(b.spot, [b.at[0], b.at[1] + 2.0, b.at[2]]);
   if (!at) { camera.getWorldDirection(tmpV); at = camera.position.clone().addScaledVector(tmpV, 2.5).toArray(); }
   say(text, at);
@@ -5868,10 +5871,10 @@ function updateProps(dt) {
       // a lamp lit while its post stands (its light not put out)
       const lit = o.post.lights.length && !deadLights.has(o.post.lights[0]);
       const k = U.ch.value[o.post.ch];
-      o.post.mat.color.copy(lit ? LAMP_LIT : LAMP_DEAD);
+      o.post.mat.color.copy(lit ? (o.post.own ? o.post.own.lit : LAMP_LIT) : LAMP_DEAD);
       if (lit) {
         o.post.mat.color.multiplyScalar(k);
-        propHalo(o.post.ch, propV.copy(o.post.at).applyQuaternion(o.group.quaternion).add(o.group.position), LAMP_HALO, 4.5);
+        propHalo(o.post.ch, propV.copy(o.post.at).applyQuaternion(o.group.quaternion).add(o.group.position), o.post.own ? o.post.own.halo : LAMP_HALO, 4.5);
       }
     }
     // a thing's glowing boxes and halos, lit while its lights are (D-102)
@@ -7724,6 +7727,8 @@ function eFrom(u) {
   if (u.k === 'screen') return shopAt ? { kind: 'screen' } : null;
   // (the dealership's terminal, D-128)
   if (u.k === 'dealer') return dealerAt ? { kind: 'dealer' } : null;
+  // (the race track's pit garage's terminal, D-136)
+  if (u.k === 'pits') return pitsAt ? { kind: 'pits' } : null;
   if (u.k === 'spot' || u.k === 'door') return { kind: u.k, at: u.at };
   if (u.k === 'board') return { kind: 'board', at: u.at, size: u.size };
   // (the sun switch's lever, D-125)
@@ -7776,10 +7781,10 @@ function showE(t, now) {
     if (!cg) { eShown = null; return; }
     cg.group.updateMatrixWorld(true);
     eHalo.position.set(-0.3, 1.0, -6.9).applyMatrix4(cg.group.matrixWorld); eHalo.scale.setScalar(0.22); eHalo.visible = true;
-  } else if (t.kind === 'screen' || t.kind === 'dealer') {
+  } else if (t.kind === 'screen' || t.kind === 'dealer' || t.kind === 'pits') {
     // round the terminal's screen (the city's terminal, D-36: its middle 0.07 m out from the head's;
     // the dealership's the same, D-128)
-    const k = (t.kind === 'dealer' ? dealerAt : shopAt).kiosk;
+    const k = (t.kind === 'dealer' ? dealerAt : t.kind === 'pits' ? pitsAt : shopAt).kiosk;
     eFrame.position.set(k[0], k[1], k[2]).addScaledVector(SCREEN_OUT, 0.08); eFrame.visible = true;
   } else if (t.kind === 'spot') {
     eSquare.position.set(t.at[0], t.at[1] + 0.03, t.at[2]); eSquare.visible = true;
@@ -8387,6 +8392,8 @@ window.__play.dashAngle = dialAngle;
 window.__play.eGlow = () => ({ kind: eShown, at: [eHalo, eSquare, eFrame].find((m) => m.visible)?.position.toArray() || null });
 window.__play.shop = () => shopAt;
 window.__play.dealer = () => dealerAt;
+window.__play.pits = () => pitsAt;
+window.__play.screenRows = (i) => { const s = screens.get(i); return s ? s.rows : null; };
 // (the tests: the gun in hand, as `guns` told before D-103 took the name)
 window.__play.gunState = () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK });
 window.__play.guns = () => [...eThings].filter(([, t]) => t.gun).map(([id, t]) => { const o = objs.get(id); return o ? [t.gun, o.group.position.toArray()] : null; }).filter(Boolean);

@@ -18,7 +18,9 @@ mod grow;
 mod helipads;
 mod homes;
 mod hospital;
+mod laps;
 mod lot;
+mod pits;
 mod places;
 mod raised;
 mod range;
@@ -40,9 +42,11 @@ pub use helipads::Helipad;
 pub use homes::{Home, HomeKind};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use hospital::{HOSPITAL, Hospital};
+pub use laps::LapBoard;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use lot::DEALER_LOT;
 pub use lot::{Bay, CarLot};
+pub use pits::Pits;
 pub use places::{AutoShop, Diner};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use raised::{RaisedKind, RaisedMark};
@@ -52,8 +56,8 @@ pub use range::{
 };
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use track::{
-    EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate, TRACK_GROUND, TRACK_IN, TRACK_OUT,
-    TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT,
+    Checkpoint, EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate, TRACK_GROUND, TRACK_IN, TRACK_OUT,
+    TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT, crossing, in_bay,
 };
 
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
@@ -237,6 +241,12 @@ fn is_zero(v: &[f32; 3]) -> bool {
 
 /// The sidewalk's height above the road, and the width of the slope its edge is.
 pub const KERB_HEIGHT: f32 = 0.15;
+/// The race track's gate lamps (D-136): how far either side of a gate's middle along the road,
+/// how far their arms reach in toward it, and their light (intensity and reach; the road's
+/// sodium lamps' are 2.3 and 26).
+pub const GATE_LAMP_OUT: f32 = 8.5;
+const GATE_LAMP_REACH: f32 = 2.2;
+const GATE_LAMP_LIGHT: (f32, f32) = (2.7, 30.0);
 pub const KERB_SLOPE: f32 = 0.4;
 
 /// A solid part of the city, as the client draws it; `s` names its colour slot.
@@ -414,6 +424,10 @@ pub struct City {
     /// The car dealership on the outskirts (D-128): its showroom, the pad and the terminal that
     /// builds a car.
     pub dealer: Option<Dealer>,
+    /// The race track's pits at its north gate (D-136): the bay, the pit boxes that repair, the
+    /// garage's terminal and its pad, the footbridge.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pits: Option<Pits>,
     /// Where the vehicles that left the car lot stand (D-131): the showroom's two, the bus, the
     /// plow and the police round a building.
     #[serde(skip)]
@@ -554,6 +568,13 @@ pub struct City {
     pub track: Option<Track>,
     #[serde(skip)]
     pub track_parts: usize,
+    /// The race track's leaderboard and timing tower by its start line (D-135): things among
+    /// `things`, generated with the dealership's and made at the first step after everything else.
+    #[serde(skip)]
+    pub lap_boards: Vec<LapBoard>,
+    /// The race's screens (D-136): the start lights' gantry's, then the photo finish board's two.
+    #[serde(skip)]
+    pub race_boards: Vec<LapBoard>,
     #[serde(skip)]
     pub track_solids: Vec<Vec<[f32; 3]>>,
 }
@@ -647,12 +668,21 @@ pub enum Thing {
     Chair,
     Bed,
     Sofa,
+    /// The race track's leaderboard by the start line (D-135): two posts, a frame and its screen,
+    /// one body, as the billboard downtown.
+    LapBoard,
+    /// The race track's timing tower across from it (D-135): a column and its screen.
+    TimingTower,
+    /// The start lights' gantry over the line (D-136): two posts, a beam and its board.
+    StartGantry,
+    /// The photo finish's board before race control (D-136): two posts and a frame with two screens.
+    PhotoBoard,
 }
 
 impl Thing {
     /// Every kind, in order.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [Thing; 20] = [
+    pub const ALL: [Thing; 24] = [
         Thing::Floodlight,
         Thing::Signal,
         Thing::Booth,
@@ -673,6 +703,10 @@ impl Thing {
         Thing::Chair,
         Thing::Bed,
         Thing::Sofa,
+        Thing::LapBoard,
+        Thing::TimingTower,
+        Thing::StartGantry,
+        Thing::PhotoBoard,
     ];
     /// Its file, `things/<file>.toml` (D-127): what it is made of, how heavy, how held.
     pub fn file(self) -> &'static str {
@@ -697,6 +731,10 @@ impl Thing {
             Thing::Chair => "chair",
             Thing::Bed => "bed",
             Thing::Sofa => "sofa",
+            Thing::LapBoard => "leaderboard",
+            Thing::TimingTower => "timing-tower",
+            Thing::StartGantry => "start-gantry",
+            Thing::PhotoBoard => "photo-board",
         }
     }
     pub fn name(self) -> &'static str {
@@ -721,6 +759,10 @@ impl Thing {
             Thing::Chair => "chair",
             Thing::Bed => "bed",
             Thing::Sofa => "sofa",
+            Thing::LapBoard => "leaderboard",
+            Thing::TimingTower => "timing tower",
+            Thing::StartGantry => "start gantry",
+            Thing::PhotoBoard => "photo board",
         }
     }
 }
@@ -1992,6 +2034,12 @@ impl Gen {
         // sodium lamps behind the barrier, their arms out over the road; posts a car knocks
         // down, as the town's (D-29)
         for (a, _, n) in ring(h0, HW_WIDTH + foot + 1.0, 44.0, 44.0) {
+            // (where a race track's gate is, at a side's middle, D-136: no lamp in its mouth, a
+            // brighter gate lamp either side of it instead)
+            if track::in_gate(a, 1.0) {
+                self.gate_lamps(a, n);
+                continue;
+            }
             let y = self.c.road_y(a);
             let start = self.mark();
             let head = a - n * 2.8;
@@ -2026,6 +2074,53 @@ impl Gen {
                 file: "highway-lamp",
                 base: Vec3::new(a.x, y, a.z),
                 head: Vec3::new(head.x, y + 9.56, head.z),
+                lit: Some(STEADY),
+                made,
+            });
+        }
+    }
+    /// The two gate lamps at a race track's gate (D-136; the owner: "a new brighter lamp on each
+    /// side of the gate, marking the entrance and keeping things symmetrical"): on the lamps' line
+    /// behind the barrier, `GATE_LAMP_OUT` m either side of the gate's middle `a`, their arms in
+    /// toward the opening, cool white and brighter than the sodium lamps along the road.
+    fn gate_lamps(&mut self, a: Vec3, n: Vec3) {
+        let along = Vec3::new(-n.z, 0.0, n.x);
+        for side in [-1.0f32, 1.0] {
+            let p = a + along * (side * GATE_LAMP_OUT);
+            let y = self.c.road_y(p);
+            let inward = -along * side;
+            let head = p + inward * GATE_LAMP_REACH;
+            let start = self.mark();
+            let yaw = inward.x.atan2(inward.z).to_degrees();
+            self.place(
+                "gate-lamp",
+                Vec3::new(p.x, y, p.z),
+                Quat::IDENTITY,
+                &[("reach", GATE_LAMP_REACH), ("yaw", yaw)],
+                None,
+                Some((STEADY, "#eef4ff")),
+            );
+            self.light(
+                head.x,
+                y + 11.4,
+                head.z,
+                "#eef4ff",
+                GATE_LAMP_LIGHT.0,
+                GATE_LAMP_LIGHT.1,
+                STEADY,
+                Lo {
+                    dir: Some([0.0, -1.0, 0.0]),
+                    co: 0.25,
+                    ci: 0.75,
+                    halo: Some(6.5),
+                    ..Lo::default()
+                },
+            );
+            let made = self.marked(start);
+            self.c.posts.push(PostMark {
+                file: "gate-lamp",
+                base: Vec3::new(p.x, y, p.z),
+                head: Vec3::new(head.x, y + 11.5, head.z),
                 lit: Some(STEADY),
                 made,
             });
@@ -3941,6 +4036,9 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.dealer_things();
         g.corner_things();
         g.last = false;
+        // (and the race track's leaderboard and timing tower by its start line, D-135: made at
+        // the first step after everything else, the helicopter included)
+        g.lap_boards();
     }
     // the hospital (D-80), on the middle block's lots thrown away for it, after everything but
     // the charging posts and the range
