@@ -405,4 +405,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   world's 20 and 4 solver iterations and its motor throws it about; its `motor.steps` asks its island
   for more. `[gearbox] gear_torque` is an engine map by gear (the monster truck's whole engine in first
   only). Police cars' light bars flash by the vehicles' list's `lights`, apart from their `siren`.
+- The helipads (D-138, `crates/play/src/city/helipads.rs`): the helicopter's, the corner building's
+  roof's and the hospital's roof's. Their lights (floods, town lights, and edge lamps, glowing boxes
+  and halos) are made after everything, the race track too, on the ends of the town's lists, and are
+  in the town's print; their paint is made with the helicopter (`heli::make_pad`) and is never a
+  body. A landing on one heals who is aboard (`heli::landed_on`, in `wounds.rs`'s heal).
 - `cargo fmt` before committing.

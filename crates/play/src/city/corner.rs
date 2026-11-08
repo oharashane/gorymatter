@@ -38,7 +38,7 @@ const W: f32 = 0.4;
 const T: f32 = 0.15;
 /// The floors' heights (the slab's top): the ground (the block's top), the first and second floors,
 /// the roof; each slab 0.3 m thick under its floor. A floor drawn 2 cm over its slab.
-const F: [f32; 4] = [KERB_HEIGHT, 3.75, 6.99, 10.23];
+pub(super) const F: [f32; 4] = [KERB_HEIGHT, 3.75, 6.99, 10.23];
 const SLAB: f32 = 0.3;
 const FLOOR_UP: f32 = 0.022;
 /// The stair hall (x0, z0, x1, z1) inside the walls at the building's east end: its two lanes

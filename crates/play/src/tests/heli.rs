@@ -1,6 +1,7 @@
 //! The helicopter (D-134).
 
 use super::*;
+use crate::stats::Cause;
 
 /// (a probe: what stands where, from above, after the first step: each 4 m cell's highest hit of a
 /// ray from 80 m down, as a letter: '.' the ground, digits metres, '#' over 9 m)
@@ -1103,4 +1104,293 @@ fn heli_streets_probe() {
         row.push(slot);
     }
     println!("ROW z=180 x from -60 by 2: {row}");
+}
+
+/// The town with two players joined and the first step taken; the helicopter made afresh on
+/// helipad `pad` (`city::Helipad`, at its heading), or left on its own; player 0 at its controls,
+/// its engine running, and player 1 in its passenger seat by E (D-138).
+fn heli_two(pad: Option<usize>) -> (Game, usize) {
+    use crate::seats::{
+        Car,
+        tests::{press_e, put},
+    };
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    for _ in 0..2 {
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+    }
+    g.step();
+    let mut slot = g
+        .vehs
+        .iter()
+        .position(|v| v.model == crate::heli::MODEL)
+        .expect("a helicopter");
+    if let Some(i) = pad {
+        let p = g.city.helipads[i];
+        let floor = g.floor_at(p.at[0], p.at[2], p.at[1] + 1.5);
+        let group = g.vehs[slot].group;
+        g.despawn_vehicle(slot);
+        let mut file =
+            vehicle::load(&repo_root().join(vehicle::model_path(crate::heli::MODEL))).unwrap();
+        tune(&mut file);
+        slot = g
+            .spawn_vehicle(
+                crate::heli::MODEL,
+                file,
+                group,
+                Vec3::new(p.at[0], floor, p.at[2]),
+                p.heading,
+                false,
+                crate::fastcars::paint_of(crate::heli::MODEL),
+            )
+            .unwrap();
+    }
+    for _ in 0..60 {
+        g.step();
+    }
+    g.enter_running(0, slot).expect("in it");
+    let car = Car::Jolt(slot);
+    let (seat, rot) = g.passenger_seat(car).expect("a passenger seat");
+    put(&mut g, 1, seat + rot * Vec3::new(-1.2, 0.0, 0.0));
+    for _ in 0..30 {
+        g.step();
+    }
+    let door = g.door_at(car, Some(0));
+    g.look_at(1, door);
+    press_e(&mut g, 1);
+    assert_eq!(
+        g.riding(1),
+        Some(car),
+        "E by its right door seats a passenger"
+    );
+    (g, slot)
+}
+
+/// The helicopter's searchlight as the page is told it: `search` in its vehicle's record.
+fn searchlight(g: &Game, slot: usize) -> bool {
+    g.vehicles_json(false)[slot]["search"].as_bool() == Some(true)
+}
+
+#[test]
+fn the_searchlight_turns_on_and_off_with_l() {
+    // (D-138) off as you sit; L on, L off; on, and out: off (the police car's lights' rule)
+    let (mut g, slot) = heli_town();
+    g.enter_vehicle(0, slot).unwrap();
+    g.step();
+    let sat = searchlight(&g, slot);
+    let mut press = |g: &mut Game| {
+        g.players[0].input.siren += 1;
+        g.step();
+        searchlight(g, slot)
+    };
+    let on = press(&mut g);
+    let off = press(&mut g);
+    let again = press(&mut g);
+    g.exit_vehicle(0);
+    g.step();
+    let out = searchlight(&g, slot);
+    println!("SEARCH: as you sit {sat}, L {on}, L {off}, L {again}, out {out}");
+    assert!(!sat && on && !off && again && !out);
+}
+
+#[test]
+fn a_passenger_flies_in_the_helicopter() {
+    // (D-138: "helicopter should allow one passenger") E by its right door with someone at its
+    // controls seats you (D-82's shotgun seat, its `seat_r`); you go up with it, its rotor never
+    // strikes you, and out by E on your side; the pilot alone works it
+    use crate::seats::tests::press_e;
+    let (mut g, slot) = heli_two(None);
+    let car = crate::seats::Car::Jolt(slot);
+    let mut up = 0.0f32;
+    while up < 60.0 && heli_state(&g, slot).3.omega * 60.0 / std::f32::consts::TAU < 399.0 {
+        g.step();
+        up += DT;
+    }
+    let y0 = heli_state(&g, slot).0.y;
+    let mut most = 0.0f32;
+    // (the passenger's keys do nothing: W held by them alone)
+    g.players[1].input.f = 1.0;
+    for _ in 0..60 {
+        g.step();
+    }
+    let still = heli_state(&g, slot).0.y - y0;
+    g.players[1].input.f = 0.0;
+    hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 3.0, |g| {
+        let (seat, _) = g.passenger_seat(car).unwrap();
+        let (body, _) = g.rider_seat(1).unwrap();
+        most = most.max(seat.distance(body));
+    });
+    let climbed = heli_state(&g, slot).0.y - y0;
+    let hurt = g.injured(1);
+    let mut t = 0.0;
+    while t < 30.0 && heli_state(&g, slot).3.clearance.is_none_or(|c| c > 0.05) {
+        hold(&mut g, 0, -1.0, 0.0, [0.0, 0.0], DT, |_| {});
+        t += DT;
+    }
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 1.0, |_| {});
+    let (p, r) = g.car_pose(car).unwrap();
+    g.players[1].input.look[0] = -1.0;
+    press_e(&mut g, 1);
+    let feet = g.players[1]
+        .character
+        .and_then(|c| g.world.character(c).ok())
+        .map_or(Vec3::NAN, |c| Vec3::from(c.position()));
+    let side = (r.inverse() * (feet - p)).x;
+    println!(
+        "PASSENGER: up to speed in {up:.1} s; the passenger's W alone moved it {still:.2} m; the pilot's W 3 s climbed {climbed:.2} m with the seat body at most {most:.3} m from its place; struck {hurt}; down in {t:.1} s; out {} at {side:.2} m across (its left +)",
+        g.players[1].mode == Mode::Walk
+    );
+    assert!(still.abs() < 0.1, "the passenger does not fly it");
+    assert!(
+        climbed > 4.0 && most < 0.05,
+        "the passenger goes up with it"
+    );
+    assert!(!hurt, "its own rotor never strikes its passenger");
+    assert!(
+        g.players[1].mode == Mode::Walk && side < -1.0,
+        "out on the right"
+    );
+}
+
+#[test]
+fn every_helipad_heals_its_pilot_and_passenger_and_nowhere_else() {
+    // (D-138: "it should heal people who land") on each of the three pads, the pilot shot in the
+    // arm and the passenger bitten are healed; on open ground, nobody is
+    let (mut g, _) = heli_two(None);
+    let pads = g.city.helipads.clone();
+    assert_eq!(pads.len(), 3, "three pads");
+    drop(g);
+    for (i, pad) in pads.iter().enumerate() {
+        let (mut g, slot) = heli_two(Some(i));
+        let (p, r) = g.car_pose(crate::seats::Car::Jolt(slot)).unwrap();
+        let floor = g.floor_at(pad.at[0], pad.at[2], pad.at[1] + 1.5);
+        g.injure(0, Cause::Gun, false);
+        g.injure(1, Cause::Creature, true);
+        let hurt = (g.injured(0), g.injured(1));
+        let mut healed = None;
+        for t in 0..60 {
+            g.step();
+            if healed.is_none() && !g.injured(0) && !g.injured(1) {
+                healed = Some(t);
+            }
+        }
+        println!(
+            "PAD {} at ({:.1}, {floor:.2}, {:.1}): the helicopter {:.2} m over its floor, {:.2} m from its middle, upright {:.4}; injured {hurt:?}, both healed {healed:?} ticks on",
+            pad.name,
+            pad.at[0],
+            pad.at[2],
+            p.y - floor,
+            p.with_y(0.0).distance(Vec3::new(pad.at[0], 0.0, pad.at[2])),
+            (r * Vec3::Y).y
+        );
+        assert!(hurt.0 && hurt.1 && healed.is_some(), "healed {}", pad.name);
+    }
+    // on open ground, a long way from any pad
+    let (mut g, slot) = heli_floor();
+    let _ = slot;
+    g.injure(0, Cause::Gun, false);
+    for _ in 0..60 {
+        g.step();
+    }
+    println!("PAD none: still injured {}", g.injured(0));
+    assert!(g.injured(0), "no pad, no healing");
+}
+
+#[test]
+fn a_landing_on_its_pad_heals() {
+    // (D-138) taken off from its own pad and injured in the air: not healed while it flies over
+    // the pad; landed on it, healed, its passenger too
+    let (mut g, slot) = heli_two(None);
+    let mut t = 0.0;
+    while t < 60.0 && rpm(&g, slot) < 399.0 {
+        g.step();
+        t += DT;
+    }
+    hold(&mut g, 0, 1.0, 0.0, [0.0, 0.0], 1.0, |_| {});
+    g.injure(0, Cause::Gun, false);
+    g.injure(1, Cause::Creature, true);
+    let mut aloft = 0usize;
+    let mut top = 0.0f32;
+    hold(&mut g, 0, 0.0, 0.0, [0.0, 0.0], 1.0, |g| {
+        top = top.max(heli_state(g, slot).3.clearance.unwrap_or(9.0));
+        if g.injured(0) {
+            aloft += 1;
+        }
+    });
+    let mut down = None;
+    let mut healed = None;
+    let mut t = 0.0;
+    while t < 9.0 && healed.is_none() {
+        hold(&mut g, 0, -1.0, 0.0, [0.0, 0.0], DT, |_| {});
+        t += DT;
+        if down.is_none() && heli_state(&g, slot).3.clearance.is_some_and(|c| c < 0.05) {
+            down = Some(t);
+        }
+        if !g.injured(0) && !g.injured(1) {
+            healed = Some(t);
+        }
+    }
+    let alive = [0, 1].map(|k| !matches!(g.players[k].mode, Mode::Dead { .. }));
+    println!(
+        "LANDING: injured {top:.1} m over the pad, still injured {aloft}/60 ticks hovering; S: on its skids {down:?} s, both healed {healed:?} s; alive {alive:?}",
+    );
+    assert_eq!(aloft, 60, "not healed in the air");
+    assert!(
+        healed.is_some() && alive == [true, true],
+        "healed by landing"
+    );
+}
+
+#[test]
+fn the_helipads_are_lit_from_the_ground() {
+    // (D-138: "the pad should be lit from the ground") each pad: four floods low at its corners
+    // aimed in and down at its middle, green lamps round its edge; a roof's floods reach no street
+    let c = city::generate_with(1987, 0.0, true);
+    assert_eq!(c.helipads.len(), 3);
+    for pad in &c.helipads {
+        let mid = Vec3::from(pad.at);
+        let floods: Vec<&city::Light> = c
+            .lights
+            .iter()
+            .filter(|l| {
+                l.color == "#fff0d6"
+                    && (l.x - mid.x).abs() < pad.half + 1.0
+                    && (l.z - mid.z).abs() < pad.half + 1.0
+                    && (l.y - mid.y).abs() < 1.0
+            })
+            .collect();
+        let aimed = floods.iter().all(|l| {
+            let d = Vec3::from(l.dir.unwrap_or([0.0; 3]));
+            let to = (mid - Vec3::new(l.x, l.y, l.z)).normalize();
+            d.dot(to) > 0.999 && d.y < 0.0
+        });
+        // (the page's reach of a light, `R: l.r * 1.15`, as the light map's)
+        let reach = floods.iter().map(|l| l.r * 1.15).fold(0.0f32, f32::max);
+        let edge = c
+            .halos
+            .iter()
+            .map(|h| {
+                h.p.chunks(3)
+                    .filter(|p| {
+                        (p[1] - mid.y).abs() < 1.0
+                            && (((p[0] - mid.x).abs() - pad.half).abs() < 0.01
+                                && (p[2] - mid.z).abs() <= pad.half + 0.01
+                                || ((p[2] - mid.z).abs() - pad.half).abs() < 0.01
+                                    && (p[0] - mid.x).abs() <= pad.half + 0.01)
+                    })
+                    .count()
+            })
+            .sum::<usize>();
+        println!(
+            "LIT {}: {} floods, aimed at its middle {aimed}, reaching {reach:.1} m from {:.2} m up; {edge} edge lamps",
+            pad.name,
+            floods.len(),
+            mid.y
+        );
+        assert!(floods.len() == 4 && aimed && edge == 4 * (2.0 * pad.half / 3.0).ceil() as usize);
+        if mid.y > 1.0 {
+            assert!(reach < mid.y, "a roof's floods reach no street");
+        }
+    }
 }
