@@ -24,8 +24,8 @@
 #
 # ## Specifications
 #
-# As the game tunes it; the frame's height, the weights and the performance measured (D-132), the
-# rest from this file.
+# As the game tunes it; the frame's height, the weights and the performance measured (D-132; its
+# first gear, weight and pace since D-137), the rest from this file.
 #
 # | | |
 # |---|---|
@@ -36,16 +36,17 @@
 # | Tyres | 1.68 m tall, 0.86 m wide (66 by 34 inches) |
 # | Ground clearance | 0.905 m under its frame, 2.27 m under its body |
 # | Suspension travel | 0.80 m, standing 0.56 m of it out |
-# | Mass | 4,541 kg, 50.1% on the front wheels |
-# | Engine | V8, 1,116 N·m, red line 7,500 rpm, 701 kW (940 hp) at the red line on Jolt's curve |
+# | Mass | 4,541 kg, 34.0% on the front wheels; its centre of mass 0.861 m up |
+# | Engine | blown V8, 3,348 N·m in first, 1,116 N·m in second and third (its controller's map), red line 7,500 rpm |
 # | Drive | all four wheels, three gears, final drive 18 |
-# | 0-60 / 0-100 km/h | 2.72 / 6.67 s |
-# | Top speed | 126.9 km/h |
-# | 100-0 km/h | 38.9 m |
-# | Turning circle | 19.8 m kerb to kerb, 20.8 m wall to wall |
-# | Rollover | none found to 100 km/h: the whole lock, a swerve, the hand brake, a kerb or a car slid into |
+# | Launch | W held in first from a standstill: both front wheels off the ground 1.22 s, the nose up 22.8° |
+# | 0-60 / 0-100 km/h | 1.83 / 5.30 s |
+# | Top speed | 128.2 km/h |
+# | 100-0 km/h | 34.8 m |
+# | Turning circle | 20.0 m kerb to kerb, 21.0 m wall to wall |
+# | Rollover | none in 19 tries at 20, 30 and 40 km/h: the whole lock, W held with it, a swerve, the hand brake, a kerb or a car slid into |
 name = "monster truck"
-about = "A monster truck: about 4,540 kg, tyres 1.68 m tall on long-travel springs, a V8 of 620 N·m to all four wheels through three gears, a light body high up; its tyres stand on cars and their weight tears a roof off."
+about = "A monster truck: about 4,540 kg, tyres 1.68 m tall on long-travel springs, a blown V8 of 1,860 N·m let through whole in first (a wheelie from a standstill) and a third of it above, to all four wheels through three gears, a light body high up; its tyres stand on cars and their weight tears a roof off."
 
 [chassis]
 size = [1.3, 0.4, 5.2]           # the tube frame, full extents, metres (its top at y = 0.2, its ends at z = ±2.6)
@@ -53,7 +54,7 @@ mass = 4150
 # (the frame and all that hangs from it: two planetary axles, the four wheels and tyres, the
 # engine, the gearbox and the transfer case; Jolt's wheels weigh nothing, so the axles and tyres
 # are here, down at the wheels' height)
-centre_of_mass = [0, -0.15, 0.0]
+centre_of_mass = [0, -0.15, -0.6]       # (back toward its mid-ship engine: D-137's wheelie; it was over its middle)
 colour = "black"
 # (a plate in each tyre's outer face, where the tyre stands at rest: from about 0.3 m under its
 # middle to 0.6 m over it, the length of a square inside it)
@@ -81,18 +82,24 @@ anti_roll = 0                    # (none, as the work trucks: Jolt hands a bar's
 inertia = 100                    # each wheel and its tyre, kg·m²
 over_panels = true
 shared_tyre = { peak_along = 0.16 }  # (every car sharing its grip, D-110: a big soft bias-ply, gripping most slipping 16%)
+# (its big soft lugged tyres bite along two and a half times a road tyre's curve, D-137: at a road
+# tyre's grip they spun in first before its nose could come up)
+grip_along = 2.5
 
 [engine]
-torque = 620                     # a big V8: 1,116 N·m as the game drives it (every car pulls 1.8 times its file)
+torque = 1860                    # a blown V8 (D-137): 3,348 N·m as the game drives it (every car pulls 1.8 times its file); its controller lets all of it through in first and a third in second and third (`gear_torque`), 620 N·m and 1,116 in the game as before
 rpm = [900, 7500]
-inertia = 1.0
+inertia = 0.4                    # a light racing flywheel (1.0 until D-137: through first gear's 43 to 1 a heavy one weighed like 2.6 t)
 shift = [6800, 3500]
 
 [gearbox]
 ratios = [2.4, 1.5, 1.0]
 reverse = [-2.4]
 final = 18.0                     # the differentials and the planetary hubs together
-clutch = 60
+clutch = 150
+# its whole engine in first, a third of it above (D-137, the owner: "the monster truck should be
+# incredibly over powered in first gear, enough to do a wheelie")
+gear_torque = [1.0, 0.333, 0.333]
 
 # Panels: centres against the frame's centre (its top at y = 0.2, its ends at z = ±2.6; the ground
 # about 1.13 m below it standing), sizes full extents; +X is the truck's left. The body's floor is

@@ -128,7 +128,12 @@ fn the_cars_drive_as_they_did() {
 /// A game with player 0 in a fresh dually (as the game tunes it, then `adjust`ed) at one end
 /// of a floor 3 km long, facing along it, in first, a second in; its slot and the floor.
 fn in_the_dually(adjust: &dyn Fn(&mut VehicleFile)) -> (Game, usize, BodyId) {
-    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    in_the_dually_of(1987, adjust)
+}
+
+/// `in_the_dually` in the town of `seed` (D-137: the street test judges three towns together).
+fn in_the_dually_of(seed: u32, adjust: &dyn Fn(&mut VehicleFile)) -> (Game, usize, BodyId) {
+    let mut g = Game::new(seed, &repo_root()).expect("a game");
     let (tx, _rx) = mpsc::channel();
     std::mem::forget(_rx);
     g.join(tx);
@@ -273,7 +278,23 @@ fn plow(
     adjust: &dyn Fn(&mut VehicleFile),
     street: &[(&'static str, f32, f32)],
 ) -> Plowed {
-    let (mut g, slot, floor) = in_the_dually(adjust);
+    // (PLOW_SHIFT: every thing this far further left, m, a street a little different)
+    let shift: f32 = std::env::var("PLOW_SHIFT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0.0);
+    plow_at(kmh, adjust, street, 1987, shift)
+}
+
+/// `plow` in the town of `seed`, the street laid `shift` m further left.
+fn plow_at(
+    kmh: f32,
+    adjust: &dyn Fn(&mut VehicleFile),
+    street: &[(&'static str, f32, f32)],
+    seed: u32,
+    shift: f32,
+) -> Plowed {
+    let (mut g, slot, floor) = in_the_dually_of(seed, adjust);
     let line = 1000.0;
     let z0 = -1360.0;
     let mut crates = (0..g.objs.len())
@@ -286,11 +307,6 @@ fn plow(
         .collect::<Vec<_>>()
         .into_iter();
     let mut things = Vec::new();
-    // (PLOW_SHIFT: every thing this far further left, m, a street a little different)
-    let shift: f32 = std::env::var("PLOW_SHIFT")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0.0);
     for &(kind, x, z) in street {
         let at = Vec3::new(line + x + shift, 0.0, z0 + z);
         let thing = match kind {
@@ -660,10 +676,24 @@ fn plow(
 /// The dually down `street` at each speed from 30 to 50 km/h by 2, each in a game of its own
 /// on a thread of its own: the speed and what the plow did, a line each printed.
 fn plow_sweep(name: &str, street: &[(&'static str, f32, f32)]) -> Vec<(f32, Plowed)> {
+    let shift: f32 = std::env::var("PLOW_SHIFT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0.0);
+    plow_sweep_at(name, street, 1987, shift)
+}
+
+/// `plow_sweep` in the town of `seed`, the street laid `shift` m further left.
+fn plow_sweep_at(
+    name: &str,
+    street: &[(&'static str, f32, f32)],
+    seed: u32,
+    shift: f32,
+) -> Vec<(f32, Plowed)> {
     let runs: Vec<(f32, Plowed)> = std::thread::scope(|s| {
         let runs: Vec<_> = (0..11)
             .map(|i| 30.0 + 2.0 * i as f32)
-            .map(|kmh| s.spawn(move || (kmh, plow(kmh, &|_| {}, street))))
+            .map(|kmh| s.spawn(move || (kmh, plow_at(kmh, &|_| {}, street, seed, shift))))
             .collect();
         runs.into_iter().map(|r| r.join().expect("a run")).collect()
     });
@@ -715,25 +745,66 @@ fn on_a_car(r: &Plowed) -> bool {
 fn the_dually_plows_a_street() {
     // the owner: "a snow plow attached that can basically clear a road easily". D-53's
     // street, three sedans and a police car parked across it with their hand brakes on, three
-    // crates, two barrels and three zombies, at each speed from 30 to 50 km/h by 2. One speed
-    // is one draw (D-60, D-69: the same street laid 0.1 m to one side turned a clear run into a
-    // barrel under a wheel), so this holds the plow to its record over all eleven, set under
-    // the worst of nine draws (the street as laid, 0.15 m left and 0.1 m right, on three towns,
-    // D-69): it never stops, every car goes off to a side at most speeds, and a wheel is on a
-    // car at a few at most. A barrel the plow knocks aside can still roll back under a wheel
-    // and go off (D-31): that is what the speeds that do not clear lose.
-    let runs = plow_sweep("D-53's street", &STREET);
+    // crates, two barrels and three zombies, at each speed from 30 to 50 km/h by 2, as laid in
+    // three towns (seeds 1987, 7 and 42), 33 runs judged together (D-137: one town's draw flipped
+    // whenever any body was added anywhere, D-60, D-69). It never stops on the street as laid;
+    // over the 33, every car goes off to a side at most and a wheel is on a car at a few at most,
+    // each held one short of the worst of the record's three draws (as laid, 0.15 m left, 0.1 m
+    // right, each over the three towns: `plow_record`, D-69's rule). A barrel the plow knocks
+    // aside can still roll back under a wheel and go off (D-31).
+    let mut runs = Vec::new();
+    for seed in PLOW_TOWNS {
+        runs.extend(plow_sweep_at(
+            &format!("D-53's street, town {seed}"),
+            &STREET,
+            seed,
+            0.0,
+        ));
+    }
     assert_eq!(count(&runs, "stopped"), 0, "it never stopped");
     assert!(
         count(&runs, "cleared") >= PLOW_CLEARS,
-        "every car off to a side at {} of 11 speeds",
+        "every car off to a side at {} of 33 runs",
         count(&runs, "cleared")
     );
     let on_cars = runs.iter().filter(|(_, r)| on_a_car(r)).count();
     assert!(
         on_cars <= PLOW_ON_CARS,
-        "a wheel on a car at {on_cars} speeds"
+        "a wheel on a car in {on_cars} runs"
     );
+}
+
+/// The towns the street test lays D-53's street in (D-137).
+const PLOW_TOWNS: [u32; 3] = [1987, 7, 42];
+
+/// The plow's record by D-69's method (D-137, the plow on its hinge): D-53's street and a sedan
+/// on the point at each speed, laid as they are, 0.15 m left and 0.1 m right, in each of the three
+/// towns: each draw's counts, and each shift's over the three towns together.
+#[test]
+#[ignore = "a measure: cargo test --release -p play plow_record -- --ignored --nocapture"]
+fn plow_record() {
+    for (name, street) in [("d53", STREET.to_vec()), ("point", ON_THE_POINT.to_vec())] {
+        for shift in [0.0f32, 0.15, -0.1] {
+            let (mut cleared, mut on_cars, mut stopped) = (0, 0, 0);
+            for seed in PLOW_TOWNS {
+                let runs = plow_sweep_at(&format!("{name} {seed} {shift}"), &street, seed, shift);
+                let (c, o, st) = (
+                    count(&runs, "cleared"),
+                    runs.iter().filter(|(_, r)| on_a_car(r)).count(),
+                    count(&runs, "stopped"),
+                );
+                println!(
+                    "RECORD {name}, town {seed}, shift {shift}: cleared {c} of 11, a wheel on a car in {o}, stopped {st}"
+                );
+                cleared += c;
+                on_cars += o;
+                stopped += st;
+            }
+            println!(
+                "RECORD {name}, shift {shift}, the three towns: cleared {cleared} of 33, a wheel on a car in {on_cars}, stopped {stopped}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -750,14 +821,14 @@ fn the_plow_takes_a_car_off_its_point() {
     );
 }
 
-/// What the sweeps hold the plow to (D-69), from nine draws of each street (as laid, 0.15 m
-/// left, 0.1 m right; on b4ae205's and 237c3d8's towns before the turbo curve, on ffe3ce1's
-/// with it):
-/// D-53's street cleared at 7 to 11 of its 11 speeds and a wheel on a car at 2 at most; a
-/// sedan on the point cleared at 8 to 11. Each held one short of the worst.
-const PLOW_CLEARS: usize = 6;
-const PLOW_ON_CARS: usize = 3;
-const POINT_CLEARS: usize = 7;
+/// What the sweeps hold the plow to (D-69's rule, the record taken again for the plow on its
+/// hinge, D-137: `plow_record`, each street as laid, 0.15 m left and 0.1 m right in each of the
+/// three towns): D-53's street over the three towns cleared 32, 32 and 31 of its 33 runs, a wheel
+/// on a car in none; a sedan on the point cleared 7 to 11 of its 11 in each town's draws. Each held
+/// one short of the worst: the street's over the three towns together, the point's in town 1987.
+const PLOW_CLEARS: usize = 30;
+const PLOW_ON_CARS: usize = 1;
+const POINT_CLEARS: usize = 6;
 
 #[test]
 #[ignore = "a measure: cargo test --release -p play plow_options -- --ignored --nocapture"]
@@ -962,9 +1033,14 @@ fn the_dually_into_a_wall() {
 
 /// The lowest point of the dually's plow above the road (y = 0), m.
 fn plow_clearance(g: &Game, slot: usize) -> f32 {
+    clearance_of(g, slot, "plow")
+}
+
+/// The lowest point of the panels whose ids begin `prefix` (m, world height).
+fn clearance_of(g: &Game, slot: usize, prefix: &str) -> f32 {
     let v = &g.vehs[slot];
     let mut low = f32::MAX;
-    for p in v.built.panels.iter().filter(|p| p.id.starts_with("plow")) {
+    for p in v.built.panels.iter().filter(|p| p.id.starts_with(prefix)) {
         let Some((at, rot)) = pose(&g.world, p.body) else {
             continue;
         };
@@ -1392,6 +1468,69 @@ fn dually_flat_out() {
                 v.revs,
                 drive / 1000.0,
                 v.strain
+            );
+        }
+    }
+}
+
+/// D-137 (the owner: "maybe L key can lower and raise the plow?"): at the wheel, L lifts the plow
+/// on its hinge clear of the road and L again lets it down where it was; its blade's (the wings')
+/// lowest point over the floor each way, and how long the lift took.
+#[test]
+fn the_plow_rises_and_falls_on_l() {
+    let (mut g, slot, _) = in_the_dually(&|_| {});
+    let blade = |g: &Game| clearance_of(g, slot, "plow_l").min(clearance_of(g, slot, "plow_r"));
+    let down = blade(&g);
+    g.players[0].input.siren += 1;
+    let mut up_in = f32::NAN;
+    for t in 1..=300 {
+        g.step();
+        if up_in.is_nan()
+            && g.vehs[slot]
+                .built
+                .powered(crate::plow::FRAME)
+                .is_some_and(|p| p.there(&g.world, 0.5f32.to_radians()))
+        {
+            up_in = t as f32 * DT;
+        }
+    }
+    let up = blade(&g);
+    g.players[0].input.siren += 1;
+    for _ in 0..300 {
+        g.step();
+    }
+    let back = blade(&g);
+    println!(
+        "PLOW L: its blade's lowest point {down:.3} m over the floor down, {up:.3} m up ({up_in:.2} s to its stop), {back:.3} m down again"
+    );
+    assert!(up > down + 0.3, "lifted clear");
+    assert!((back - down).abs() < 0.02, "down where it was");
+}
+
+/// A trace of the plow's hinge and the truck's pitch, L pressed at 1 s.
+#[test]
+#[ignore = "a trace: cargo test --release -p play plow_hinge_trace -- --ignored --nocapture"]
+fn plow_hinge_trace() {
+    let (mut g, slot, _) = in_the_dually(&|_| {});
+    for t in 0..240 {
+        if t == 60 {
+            g.players[0].input.siren += 1;
+        }
+        g.step();
+        if t % 12 == 0 {
+            let r = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+            let world = &g.world;
+            let a = g.vehs[slot]
+                .built
+                .powered(crate::plow::FRAME)
+                .and_then(|p| p.angle(world))
+                .map_or(f32::NAN, f32::to_degrees);
+            println!(
+                "HINGE {:.1}s: angle {a:.2}°, frame at {:.2} m, pitch {:.1}°, blade {:.3} m",
+                t as f32 * DT,
+                r.0.y,
+                (r.1 * Vec3::Z).y.asin().to_degrees(),
+                clearance_of(&g, slot, "plow_l")
             );
         }
     }

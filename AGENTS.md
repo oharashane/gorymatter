@@ -401,4 +401,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   than a blade's root carries. A test that turns its assist off sets the world's `heli_assist`
   (`settings.set_for_test`), never `HELI_ASSIST` (an environment variable is the process's, and the
   tests run side by side).
+- D-137: a powered hinge on a long arm carrying heavy pieces on welds (the dually's plow) gives at the
+  world's 20 and 4 solver iterations and its motor throws it about; its `motor.steps` asks its island
+  for more. `[gearbox] gear_torque` is an engine map by gear (the monster truck's whole engine in first
+  only). Police cars' light bars flash by the vehicles' list's `lights`, apart from their `siren`.
 - `cargo fmt` before committing.

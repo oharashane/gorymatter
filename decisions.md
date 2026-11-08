@@ -13174,3 +13174,102 @@ dev (D-122). Generic, as every new vehicle is: no name, no badge.
   the pad north of the town, unlit at night; whether the dealership's terminal should build it.
   **Not yet**: the sling; downwash on the ground and on what is under it; a lit pad; a tail rotor
   that strikes (it is a panel, met by Jolt as one).
+
+## D-137 — Police cars keep their lights on; the dealership builds no police car; the monster truck wheelies in first; the dump truck on big tyres, low and slow; the plow rises and falls on L (2026-11-08)
+
+The owner, on the vehicles as they are on dev: "police cars should leave their lights on /
+dealership should stop producing police cars but not plow trucks / no monster trucks, dump trucks,
+18 wheelers, helicopters at dealership / the monster truck should be incredibly over powered in
+first gear, enough to do a wheelie / dump truck wheels need to be much bigger / dump trucks should
+be very lowgrav and hard to tip but shouldn't go that fast either / not sure i follow the issue
+with the plow, but maybe L key can lower and raise the plow?"
+
+- **Police cars keep their lights on.** D-30 tied the light bar to the siren, on only while
+  someone drove. Now the vehicles' list sends a police car's `lights` apart from its `siren`: its
+  lights are on whenever its light bar is on its roof and it is not burning, parked or driven, and
+  the page flashes the bar (and the two lights the nearest bar casts) by them; its siren comes on
+  as you set off in it and L turns it off and on, as before, and it is heard only then. Tested
+  (`the_police_stand_round_the_tower_and_each_comes_back_where_it_stood`): the cars round the
+  tower stand with their lights on and their sirens off. `police-night.png` and `police-sun.png`.
+- **The dealership's list** (`shop::SHOP_MODELS`) drops the police car and keeps the dually; the
+  monster truck, the dump truck, the 18-wheeler and the helicopter were never on it and are not
+  (`the_shop_builds_the_five` holds each).
+- **The monster truck wheelies in first** (`vehicles/monster.toml`). Measured first, as it was (play's
+  `monster_launch`: W held from a standstill in first, 6 s): its nose up 4.3° at most, the front
+  wheels never off the ground; it pulled a steady 0.6 g with no wheelspin. Why: its engine's own
+  turning parts (1.0 kg·m²) through first gear's 43 to 1 weighed like 2.6 t more, so a shorter first
+  only reached the limiter sooner (first at 5.0, 4.5°; at 8.0, 3.4°). A light flywheel (0.25 to 0.4)
+  with a shorter first: 5.5° to 6.1°, the tyres spinning at about 0.9 g; grippier tyres alone, no
+  better; the engine three times as strong in first, 6.1° to 7.4°; with tyres gripping along 2.5
+  times a road tyre's curve, 9.5°. Its long soft springs take a second of hard pull to bring the
+  nose up, and its weight over its middle wanted more than its tyres hold: with the weight 0.6 m
+  further back, both front wheels came off. As built, each a physical change:
+  - a blown V8 of 1,860 N·m (3,348 in the game), all of it let through in first and a third of it in
+    second and third (a new `[gearbox] gear_torque`, the engine controller's map by gear, cutting
+    the gas as D-112's `axle_torque` does: second and third have the 620 N·m they had);
+  - a light flywheel (0.4 kg·m², from 1.0) and a clutch to carry the torque (150, from 60);
+  - its tyres gripping along 2.5 times a road tyre's curve (its big soft lugs);
+  - its weight 0.6 m further back, toward its mid-ship engine: 34.0% on the front wheels standing,
+    its centre of mass 0.861 m up.
+  Measured: from a standstill in first both front wheels off the ground 1.22 s, its nose up 22.8°,
+  its front axle 0.94 m up, 54.9 km/h in first after 6 s; with the weight 0.9 m back and the engine
+  four times as strong it reached 40.0°, near going over, so not that. The other gears (`monster_pace`):
+  0 to 60 km/h 1.83 s (2.72 before), to 100 5.30 s (6.67), 128.2 km/h at the top (126.9), stopped
+  from 50 km/h in 10.4 m and from 100 in 34.8 m (12.1 and 38.9: its tyres grip more along), its
+  turning circle 20.0 m kerb to kerb (19.8). Its tips (`monster_tip`, 20, 30 and 40 km/h): none of
+  19 rolled it. D-132's asserting tests pass as they were. New: `the_monster_truck_wheelies_in_first`
+  (front wheels off half a second or more, the nose up 15° or more, under 60°). `monster-wheelie.mp4`
+  (`PLAY_MONSTER_LAUNCH=at[,again]`: set down at its home and driven as W held in first).
+- **The dump truck on big tyres, low and slow** (`vehicles/dump.toml`). Its tyres 1.4 m tall and
+  0.32 m wide (10R22.5's 1.02 m and 0.25 until now) on a wider track (2.10 m in front, 1.70 and
+  2.46 m behind), its final drive 6.7 for them (4.9) so its revs give the road speed they did;
+  ballast in its frame and the heavier wheels, its chassis 5,500 kg (3,380) with its weight a metre
+  under the frame's middle (0.18 until now), at its axles' feet; truck tyres that let go across at
+  0.85 of a car's. In steps: on the big tyres with its weight at its axles (4,100 kg, 0.62 m under)
+  six tonnes of crates still rolled it with the keys' D held at 30 and 40 km/h; at 5,500 kg a metre
+  under, no roll, but at 40 km/h all its inside wheels off from 0.74 g; with its tyres at 0.85, no
+  wheel off at all. Measured as built (D-133's measures again):
+
+  | | before (D-133) | now |
+  |---|---|---|
+  | mass empty; its centre of mass up | 6,112 kg; 1.016 m | 8,232 kg; 0.614 m |
+  | the frame's middle up; width over its back tyres; height | 1.036 m; 2.45 m; 2.73 m | 1.276 m; 2.78 m; 2.97 m |
+  | 0 to 30 / 60 km/h empty; the most in 75 s | 2.50 / 9.02 s; 84.9 km/h | 3.12 / 14.55 s; 70.4 km/h |
+  | with six tonnes: 0 to 30; the most | 4.13 s; 57.0 km/h | 4.82 s; 57.1 km/h |
+  | the keys' D held 6 s at 30 / 40 km/h, six tonnes in its bed | rolled at 0.82 / 0.92 g | upright, 0.65 / 0.65 g, leaning 1.4° / 1.5°, no wheel off |
+  | the same, eight of the dead | rolled at 1.02 / 1.08 g | upright, 0.75 / 0.72 g, no wheel off |
+  | the same, empty | upright, an inside wheel off from 0.40 g | upright, 0.77 / 0.75 g, no wheel off |
+  | at 0.6 of the lock from 38 km/h, six tonnes | rolled | upright, all six in, leaning 1.8° |
+  | turning circle, kerb to kerb | 17.16 m | 17.42 m |
+  | the tip; the most it lifts | 50° in 10.37 s; 9,029 kg | 50° in 10.33 s; 9,070 kg, not 9,111 |
+
+  Its springs standing empty 0.366 in front and 0.385 behind of 0.10 to 0.40 m, with six tonnes 0.366
+  and 0.365: none on a stop. The dead tipped out all by 9.47 s; a town crate out at 45.9°; a player
+  still slides to the tail and stands on its edge (29.3°, D-133). Its spec page carries the new
+  figures. `dump-home-*.png`, `dump-back-*.png`.
+- **The plow rises and falls on L** (`vehicles/dually.toml`, play's `plow.rs`). The push frame hangs
+  on a powered hinge (D-133's `gmat::powered`) and the ram and the wings are welded to it: down, its
+  motor holds it on its stop where it always was, with up to 200 kN·m; L at the wheel lifts it 10° in
+  1.73 s, and L again lets it down. The help says so ("the dually: its plow up, and L again down").
+  First hinged at the frame's nose, 15° lifted the blade's lowest point 0.07 m: the wings sweep back
+  almost to it. So the arms pivot under the engine, 2.2 m behind the push frame. There, at the
+  world's 20 and 4 solver iterations, the long arm with its wings on welds sank through its own stop
+  and its motor threw it about (past 100° in half a second); asked for 100 and 20 on its island (a
+  motor's new `steps`, the spider's hinges' way, D-48) it holds. Measured
+  (`the_plow_rises_and_falls_on_l`): the blade's lowest point 0.196 m over the floor down, 0.584 m up,
+  0.196 m down again. `plow-up-down.mp4` (`PLAY_PLOW_DEMO=up,down[,again]`).
+- **The plow's record, taken again** (D-69's method, `plow_record`: each street at each speed from 30
+  to 50 km/h by 2, laid as it is, 0.15 m left and 0.1 m right, in each of the towns of seeds 1987, 7
+  and 42). D-53's street: as laid 11, 10 and 11 cleared of 11 (32 of 33), 0.15 m left 11, 11, 10
+  (32), 0.1 m right 10, 10, 11 (31, the town of 1987's draw stopping once); a wheel on a car in none of
+  the 99. A sedan on the point: as laid and 0.15 m left 11 of 11 in every town; 0.1 m right 7, 8, 8.
+  **The street test now judges the three towns as laid together** (`the_dually_plows_a_street`, 33
+  runs; the lap agent's table showed one town's draw flipping whenever any body was added): it never
+  stops, it clears 30 of the 33 or more and a wheel stands on a car in 1 at most, each one short of
+  the worst of the three draws over the three towns (31 and 0). The point test keeps the town of
+  1987, its bar one short of its worst draw: 6 of 11 (it was 7).
+- **For the owner to feel**: the wheelie (a second and a bit, the nose about 23° up) and whether the
+  rest of the monster truck feels as it did (quicker to 100, and it stops shorter); the dump truck's
+  height on its new tyres and its pace (70 km/h at most empty), and whether it should slide or tip
+  when loaded and turned hard (it slides now); the plow's lift; the police lights flashing all night
+  round the tower. **Not yet**: the plow is not raised by anyone but its driver.

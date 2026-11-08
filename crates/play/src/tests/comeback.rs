@@ -109,6 +109,12 @@ fn the_shop_builds_the_five() {
     for m in ["trackcar", "semi", "trailer", "bus"] {
         assert!(!models.contains(&m), "{m} not on the menu");
     }
+    // (D-137: "dealership should stop producing police cars but not plow trucks / no monster
+    // trucks, dump trucks, 18 wheelers, helicopters at dealership")
+    for m in ["police", "monster", "dump", "heli"] {
+        assert!(!models.contains(&m), "{m} not on the menu");
+    }
+    assert!(models.contains(&"dually"), "the plow on the menu");
     for model in ["tuktuk", "muscle", "hatch", "wagon", "mini"] {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
