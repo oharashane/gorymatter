@@ -1,0 +1,202 @@
+//! The race track's boards (D-135; the owner, on the sandbox plan's fifth question, D-124:
+//! "records, leader board"): a leaderboard beside the start line, showing the fastest laps, and
+//! a timing tower across the track from it, showing the laps under way and the last one set.
+//! What they show is the game's (`play::laps`, `play::screen`'s laps and timing feeds); here,
+//! where they stand.
+//!
+//! - **The leaderboard** (`things/leaderboard.toml`, `Thing::LapBoard`): built as the billboard
+//!   downtown is (D-126), a 7 m frame on two steel posts with a screen of 40 by 20 characters, on
+//!   the grass inside the north straight `BOARD_PAST` m past the line, its face to the east: to
+//!   the cars coming down the straight to the line and to the grid behind it.
+//! - **The timing tower** (`things/timing-tower.toml`, `Thing::TimingTower`): a steel column with
+//!   a smaller screen on top, on the gravel outside the straight `TOWER_PAST` m past the line,
+//!   its face to the east too.
+//! - Each is a thing that moves and breaks (D-102): one body welded to the ground at its foot, a
+//!   light out in front of its screen (baked in the town until it falls, as the billboard's), its
+//!   screen a sign of state `screen` the page draws from the server's rows, shot out by a round.
+//!
+//! Their parts stand among the town's things (after the dealership's and the corner building's,
+//! before the hospital and the places whose parts are counted from the end of the list), lifted
+//! out with the other things; the game makes them at the first step after everything else, the
+//! helicopter included (`Game::make_lap_boards`), so every body made before them is made as it
+//! was. Nothing here draws from the town's random numbers.
+
+use super::billboard::SCREEN_COLOR;
+use super::track::{EDGE_IN, START_ALONG, TRACK_IN, TRACK_OUT, WALL_OUT};
+use super::*;
+
+/// The leaderboard's place past the line, the race's way (m), and its frame's numbers (as
+/// `things/leaderboard.toml`'s: the frame's depth, its bottom's height and its height) and its
+/// screen's size (m, 4:3).
+const BOARD_PAST: f32 = 12.0;
+const BOARD_FRAME: [f32; 3] = [0.7, 4.6, 5.4];
+const BOARD_SCREEN: [f32; 2] = [6.4, 4.8];
+/// The timing tower's place past the line (m), its frame (as `things/timing-tower.toml`'s) and
+/// its screen.
+const TOWER_PAST: f32 = 4.0;
+const TOWER_FRAME: [f32; 3] = [0.6, 6.0, 4.0];
+const TOWER_SCREEN: [f32; 2] = [4.8, 3.6];
+/// A screen's face stands this far off its frame's.
+const GLASS: f32 = 0.02;
+
+/// A board as made: its kind, where it is held (its foot on the ground), its screen's middle and
+/// the way it faces, and its screen's number among the game's.
+#[derive(Clone, Debug)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub struct LapBoard {
+    pub kind: Thing,
+    pub anchor: Vec3,
+    pub screen: Vec3,
+    pub out: Vec3,
+    pub number: usize,
+}
+
+impl Gen {
+    /// The leaderboard and the timing tower by the start line (see the module's note).
+    pub(super) fn lap_boards(&mut self) {
+        let h0 = self.c.half + HW_VERGE;
+        let (n, way) = track::start_side();
+        let out = -way;
+        let along = |past: f32, d: f32| n * (h0 + d) + way * (START_ALONG + past);
+        let boards = [
+            (
+                Thing::LapBoard,
+                along(BOARD_PAST, (WALL_OUT + TRACK_IN) / 2.0),
+                BOARD_FRAME,
+                BOARD_SCREEN,
+                4.5,
+            ),
+            (
+                Thing::TimingTower,
+                along(TOWER_PAST, (TRACK_OUT + EDGE_IN) / 2.0),
+                TOWER_FRAME,
+                TOWER_SCREEN,
+                3.0,
+            ),
+        ];
+        for (kind, anchor, [depth, y0, high], [w, h], halo) in boards {
+            let start = self.mark();
+            self.place(
+                kind.file(),
+                anchor,
+                Quat::from_rotation_y(out.x.atan2(out.z)),
+                &[],
+                None,
+                None,
+            );
+            // the screen, a sign the page draws from the server's rows, its face off the frame's
+            let face = anchor + out * (depth / 2.0 + GLASS) + Vec3::Y * (y0 + high / 2.0);
+            let number = self.c.signs.iter().filter(|s| s.screen.is_some()).count();
+            self.c.signs.push(Sign {
+                x: face.x,
+                y: face.y,
+                z: face.z,
+                nx: out.x,
+                nz: out.z,
+                w,
+                h,
+                text: String::new(),
+                color: SCREEN_COLOR.into(),
+                state: "screen".into(),
+                ch: STEADY,
+                sub: String::new(),
+                screen: Some(number),
+            });
+            // its glow off its face and its light out in front of it, down onto the ground before
+            // it, as the billboard's (D-126)
+            let dim = rgb(SCREEN_COLOR).map(|c| c * 0.45);
+            let hp = face + out * 0.5;
+            self.halo(hp.x, hp.y, hp.z, dim, halo, STEADY);
+            let l = face + out * 1.6 - Vec3::Y * 0.6;
+            let dir = (out - Vec3::Y * 0.7).normalize();
+            self.light(
+                l.x,
+                l.y,
+                l.z,
+                SCREEN_COLOR,
+                1.6,
+                16.0,
+                STEADY,
+                Lo {
+                    dir: Some(dir.into()),
+                    co: 0.1,
+                    ci: 0.6,
+                    halo: Some(0.0),
+                    ..Lo::default()
+                },
+            );
+            self.thing(start, kind, Some(anchor));
+            self.c.lap_boards.push(LapBoard {
+                kind,
+                anchor,
+                screen: face,
+                out,
+                number,
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// In every town the tests build: the leaderboard on the grass inside the north straight past
+    /// the line and the timing tower on the gravel outside it, each facing the race coming to the
+    /// line, a thing with one screen, one light and one halo, its screen the next after the
+    /// billboard's; their boxes off the track, short of the sound wall and the closing wall.
+    #[test]
+    fn the_lap_boards_stand_by_the_start_line() {
+        for seed in [1987, 7, 42] {
+            let c = generate(seed);
+            let tr = c.track.as_ref().expect("the track");
+            let h0 = c.half + HW_VERGE;
+            assert_eq!(c.lap_boards.len(), 2, "seed {seed}");
+            let first = usize::from(c.billboard.is_some());
+            for (i, b) in c.lap_boards.iter().enumerate() {
+                let t = c
+                    .things
+                    .iter()
+                    .find(|t| t.kind == b.kind)
+                    .unwrap_or_else(|| panic!("seed {seed}: no {}", b.kind.name()));
+                assert_eq!(t.anchor, Some(b.anchor));
+                assert!(!t.last, "made with the places made last");
+                assert_eq!(t.made.signs.1 - t.made.signs.0, 1);
+                assert_eq!(t.made.lights.1 - t.made.lights.0, 1);
+                let s = &c.signs[t.made.signs.0];
+                assert_eq!((s.state.as_str(), s.screen), ("screen", Some(first + i)));
+                assert_eq!(b.number, first + i);
+                // past the line, facing back up the straight toward it
+                assert!((b.anchor - tr.line[0]).dot(tr.forward) > 0.0, "seed {seed}");
+                assert!(b.out.dot(tr.forward) < -0.999, "seed {seed}");
+                // where it stands across the ring, and its parts there
+                let d = b.anchor.z - h0;
+                let (lo, hi) = if b.kind == Thing::LapBoard {
+                    (WALL_OUT, TRACK_IN)
+                } else {
+                    (TRACK_OUT, EDGE_IN)
+                };
+                for p in &c.parts[t.made.parts.0..t.made.parts.1] {
+                    let o = raised::aabb(p).expect("a box");
+                    assert!(
+                        o[2] - h0 > lo + 0.5 && o[5] - h0 < hi - 0.5,
+                        "seed {seed}: the {}'s {o:?} out of {lo}..{hi} ({d})",
+                        b.kind.name()
+                    );
+                }
+                println!(
+                    "LAP BOARD seed {seed}: the {} held at ({:.1}, {:.1}), {:.1} m out of the highway's inner edge, {:.1} m past the line; its screen {} at ({:.1}, {:.1}, {:.1})",
+                    b.kind.name(),
+                    b.anchor.x,
+                    b.anchor.z,
+                    d,
+                    (b.anchor - tr.line[0]).dot(tr.forward),
+                    b.number,
+                    b.screen.x,
+                    b.screen.y,
+                    b.screen.z
+                );
+            }
+        }
+    }
+}

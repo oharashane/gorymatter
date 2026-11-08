@@ -22,8 +22,9 @@
 //!   across the grass to the track, and two steel leaves the game hangs in the opening
 //!   (`crate::track`), shut until E opens them.
 //! - **The start**: a chequered line across the north straight past the north gate, the way the
-//!   ring runs (west), and a grid of six boxes behind it (`Track::line`, `Track::grid`). No
-//!   timing yet (D-124's records and leader board); `Track::crossed` is where it hangs.
+//!   ring runs (west), and a grid of six boxes behind it (`Track::line`, `Track::grid`). Lap
+//!   timing (D-135, `play::laps`) hangs on `Track::crossed` and on a checkpoint at the middle of
+//!   each corner (`Track::checkpoints`), passed in the race's order.
 //! - **Lit** by floodlights on masts outside the closing wall, their arms over the gravel.
 //!
 //! Made last of all: its parts are the town's very last (`City::track_parts`), and the game
@@ -78,7 +79,7 @@ const BARRIER: [f32; 2] = [0.6, 1.0];
 /// wall's middle, this high, their arms reaching this far in (m); their light.
 const MAST_EVERY: f32 = 45.0;
 const MAST_OUT: f32 = 2.6;
-const MAST_HIGH: f32 = 13.5;
+pub const MAST_HIGH: f32 = 13.5;
 const MAST_ARM: f32 = 7.5;
 const FLOOD: (&str, f32, f32) = ("#e4ecff", 2.4, 30.0);
 /// The gates: along each side from its middle, the ring's way (m: half the highway's lamps'
@@ -92,8 +93,11 @@ pub const GATE_LEAF: [f32; 3] = [GATE_WIDE / 2.0 - 0.06, 2.0, 0.1];
 /// The start line: on the north side (`side(1)`), this far along it the ring's way from its
 /// middle (west, past the north gate); the grid's boxes behind it, two abreast.
 const START_SIDE: usize = 1;
-const START_ALONG: f32 = 70.0;
+pub const START_ALONG: f32 = 70.0;
 const GRID: usize = 6;
+/// The corners in the race's order from the start line (D-135): north-west, south-west,
+/// south-east, north-east (corner `k` runs from side `k` into side `k + 1`).
+const RACE_CORNERS: [usize; 4] = [1, 2, 3, 0];
 
 /// The race track (D-129), as made: its gates, its start line and its grid.
 #[derive(Clone, Debug)]
@@ -106,6 +110,39 @@ pub struct Track {
     /// The grid's boxes behind the line: each one's middle on the track and the way it faces.
     #[cfg_attr(not(test), allow(dead_code))]
     pub grid: Vec<(Vec3, Vec3)>,
+    /// A checkpoint at the middle of each corner, in the race's order from the line (D-135): a
+    /// lap counts only past every one of them in turn.
+    pub checkpoints: Vec<Checkpoint>,
+    /// A lap on the track's middle line, m.
+    pub lap: f32,
+}
+
+/// A checkpoint (D-135): a line straight out across the ring at a corner's middle, from the
+/// sound wall's outer face to the closing wall's inner face (everything a car on the track's
+/// side of the sound wall can be on), and the way the race runs over it.
+#[derive(Clone, Debug)]
+pub struct Checkpoint {
+    /// Which corner (`k`: from side `k` into side `k + 1`).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub corner: usize,
+    pub line: [Vec3; 2],
+    pub forward: Vec3,
+}
+
+/// Whether a move from `a` to `b` crossed `line` (two ends on the ground) between its ends,
+/// `forward` the way that counts: forward (true) or back (false), and where it crossed (on the
+/// move, at its height there).
+pub fn crossing(line: [Vec3; 2], forward: Vec3, a: Vec3, b: Vec3) -> Option<(bool, Vec3)> {
+    let [p, q] = line;
+    let f = forward;
+    let (da, db) = ((a - p).dot(f), (b - p).dot(f));
+    if (da < 0.0) == (db < 0.0) || da == db {
+        return None;
+    }
+    let at = a + (b - a) * (da / (da - db));
+    let across = q - p;
+    let u = (at - p).with_y(0.0).dot(across.with_y(0.0)) / across.with_y(0.0).length_squared();
+    (0.0..=1.0).contains(&u).then_some((db > da, at))
 }
 
 /// A gate in the sound wall (D-129): which side, its name, the opening's middle on the ground
@@ -122,22 +159,54 @@ pub struct Gate {
 
 impl Track {
     /// Whether a move from `a` to `b` crossed the start line between its ends: forward (the
-    /// race's way) true, backward false. This is where lap timing will hang (D-124, item 5:
-    /// records and a leader board): a car's middle each tick, before and after, tells when it
-    /// crossed; nothing calls it yet.
+    /// race's way) true, backward false. Lap timing hangs on it (D-135, `play::laps`): a
+    /// vehicle's middle each tick, before and after, tells when it crossed.
     #[cfg_attr(not(test), allow(dead_code))]
     pub fn crossed(&self, a: Vec3, b: Vec3) -> Option<bool> {
-        let [p, q] = self.line;
-        let f = self.forward;
-        let (da, db) = ((a - p).dot(f), (b - p).dot(f));
-        if (da < 0.0) == (db < 0.0) || da == db {
-            return None;
-        }
-        let at = a + (b - a) * (da / (da - db));
-        let across = q - p;
-        let u = (at - p).with_y(0.0).dot(across.with_y(0.0)) / across.with_y(0.0).length_squared();
-        (0.0..=1.0).contains(&u).then_some(db > da)
+        self.crossed_at(a, b).map(|(fwd, _)| fwd)
     }
+
+    /// `crossed`, and where on the move it crossed.
+    pub fn crossed_at(&self, a: Vec3, b: Vec3) -> Option<(bool, Vec3)> {
+        crossing(self.line, self.forward, a, b)
+    }
+}
+
+/// The start line's two ends on the track (at its edges) and the way the race runs over it,
+/// the highway's inner edge `h0` m from the middle (D-129: on the north straight, `START_ALONG`
+/// m along it the ring's way).
+pub fn start_line(h0: f32) -> ([Vec3; 2], Vec3) {
+    let (n, t) = side(START_SIDE);
+    let at = |d: f32| n * (h0 + d) + t * START_ALONG;
+    ([at(TRACK_IN), at(TRACK_OUT)], t)
+}
+
+/// The start line's side of the ring: its outward direction and the way the race runs along it.
+pub fn start_side() -> (Vec3, Vec3) {
+    side(START_SIDE)
+}
+
+/// The checkpoints at the corners' middles, in the race's order (D-135).
+fn checkpoints(h0: f32) -> Vec<Checkpoint> {
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+    let r_in = h0 - HW_CORNER;
+    RACE_CORNERS
+        .iter()
+        .map(|&k| {
+            let (n, t) = side(k);
+            let centre = (n + t) * HW_CORNER;
+            let b = k as f32 * FRAC_PI_2 + FRAC_PI_4;
+            let o = Vec3::new(b.cos(), 0.0, b.sin());
+            Checkpoint {
+                corner: k,
+                line: [
+                    centre + o * (r_in + WALL_OUT),
+                    centre + o * (r_in + EDGE_IN),
+                ],
+                forward: Vec3::new(-o.z, 0.0, o.x),
+            }
+        })
+        .collect()
 }
 
 /// The four gates: each one's side of the ring (0 east, 1 north, 2 west, 3 south) and its place
@@ -221,6 +290,10 @@ impl Gen {
         self.edge_wall(h0);
         self.masts(h0);
         let (line, forward, grid) = self.start(h0);
+        let lap = ring(h0, TRACK_IN + TRACK_WIDTH / 2.0, 1.0, 1.0)
+            .iter()
+            .map(|(a, b, _)| a.distance(*b))
+            .sum();
         let gates = gates()
             .into_iter()
             .map(|(k, s)| {
@@ -239,6 +312,8 @@ impl Gen {
             line,
             forward,
             grid,
+            checkpoints: checkpoints(h0),
+            lap,
         });
     }
 
@@ -819,8 +894,8 @@ impl Gen {
             line(front - 3.5, front - 0.2, d + 1.25, d + 1.4);
             grid.push((at(front - 1.85, d), t));
         }
-        let ends = [at(START_ALONG, TRACK_IN), at(START_ALONG, TRACK_OUT)];
-        (ends, t, grid)
+        let (ends, way) = start_line(h0);
+        (ends, way, grid)
     }
 }
 
@@ -1020,6 +1095,31 @@ mod tests {
         // (beside the track, past its edge, it is not the line)
         let off = (q - p).normalize() * (TRACK_WIDTH / 2.0 + 3.0);
         assert_eq!(tr.crossed(mid + off - f, mid + off + f), None);
+        // the checkpoints (D-135): one at each corner's middle in the race's order, across the
+        // whole ring there from the sound wall's outer face to the closing wall's inner face,
+        // the race's way over each the way round the corner
+        let h0 = c.half + HW_VERGE;
+        let r_in = h0 - HW_CORNER;
+        let corners: Vec<usize> = tr.checkpoints.iter().map(|cp| cp.corner).collect();
+        assert_eq!(corners, [1, 2, 3, 0]);
+        for cp in &tr.checkpoints {
+            let (n, t) = side(cp.corner);
+            let centre = (n + t) * HW_CORNER;
+            let [a, b] = cp.line;
+            assert!(((a - centre).length() - (r_in + WALL_OUT)).abs() < 1e-3);
+            assert!(((b - centre).length() - (r_in + EDGE_IN)).abs() < 1e-3);
+            let o = (a - centre).normalize();
+            assert!(
+                (o.dot((n + t).normalize()) - 1.0).abs() < 1e-5,
+                "its corner's middle"
+            );
+            assert!(cp.forward.dot(o).abs() < 1e-5 && cp.forward.dot(t + -n) > 0.0);
+            let m = (a + b) / 2.0;
+            assert!(
+                crossing(cp.line, cp.forward, m - cp.forward, m + cp.forward) == Some((true, m))
+            );
+        }
+        assert!((tr.lap - 2279.8).abs() < 0.5, "{}", tr.lap);
     }
 }
 

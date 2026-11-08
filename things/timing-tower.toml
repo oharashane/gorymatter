@@ -1,0 +1,40 @@
+# The race track's timing tower by the start line (D-135): a steel column 50 cm square and a
+# sheet-metal frame 5.2 m across and 4 m tall on it, its bottom 6 m up, on the gravel outside the
+# north straight, its face (+z) to the cars coming down to the line; one body of 800 kg held at
+# its foot (its origin) as hard as the billboard downtown (D-126). The screen in the frame is 40
+# columns by 20 lines of text the server feeds (`play::screen`'s timing feed: the laps under way
+# and the last one set), drawn by the page on a sign the generator hangs on the frame's face; a
+# round shoots it out. A thing file (D-127).
+name = "timing-tower"
+about = "The race track's timing tower by the start line: a steel column and a 5.2 m frame 6 m up, 800 kg, welded at its foot as hard as the billboard downtown; its screen of 40 by 20 characters shows the laps under way and the last one set, and goes dark when it falls."
+material = "metal"
+friction = 0.6
+mass = 800
+
+[[part]]
+id = "column"
+size = [0.5, 6.2, 0.5]
+at = [0, 3.1, 0]
+colour = "metal"
+
+[[part]]
+id = "frame"
+size = [5.2, 4.0, 0.6]
+at = [0, 8.0, 0]
+colour = "signboard"
+
+[[joint]]
+kind = "weld"
+part = "column"
+to = "world"
+at = [0, 0, 0]
+breaks = 90000
+twist = 120000
+
+[[behaviour]]
+kind = "lamp"
+
+[[behaviour]]
+kind = "screen"
+cols = 40
+lines = 20

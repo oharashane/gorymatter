@@ -627,8 +627,10 @@ impl Game {
                 }
                 // (the dealership's flag poles and its pylon's column, D-128)
                 (Thing::Flag | Thing::Pylon, Some(a)) => vec![a],
-                // (the billboard's posts, each where it stands, D-126)
-                (Thing::Billboard, Some(a)) => t
+                // (the race track's timing tower's column, D-135)
+                (Thing::TimingTower, Some(a)) => vec![a],
+                // (the billboard's posts, each where it stands, D-126; the leaderboard's, D-135)
+                (Thing::Billboard | Thing::LapBoard, Some(a)) => t
                     .shapes
                     .iter()
                     .filter(|s| !s.cyl && s.half.x < 0.2 && s.half.z < 0.2)

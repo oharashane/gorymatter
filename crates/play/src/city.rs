@@ -17,6 +17,7 @@ mod dealer;
 mod grow;
 mod homes;
 mod hospital;
+mod laps;
 mod lot;
 mod places;
 mod raised;
@@ -38,6 +39,7 @@ pub use grow::{DOCK, Loose, Outskirts, YARD, grip};
 pub use homes::{Home, HomeKind};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use hospital::{HOSPITAL, Hospital};
+pub use laps::LapBoard;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use lot::DEALER_LOT;
 pub use lot::{Bay, CarLot};
@@ -50,8 +52,8 @@ pub use range::{
 };
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use track::{
-    EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate, TRACK_GROUND, TRACK_IN, TRACK_OUT,
-    TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT,
+    Checkpoint, EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate, MAST_HIGH, TRACK_GROUND, TRACK_IN,
+    TRACK_OUT, TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT, crossing,
 };
 
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
@@ -549,6 +551,10 @@ pub struct City {
     pub track: Option<Track>,
     #[serde(skip)]
     pub track_parts: usize,
+    /// The race track's leaderboard and timing tower by its start line (D-135): things among
+    /// `things`, generated with the dealership's and made at the first step after everything else.
+    #[serde(skip)]
+    pub lap_boards: Vec<LapBoard>,
     #[serde(skip)]
     pub track_solids: Vec<Vec<[f32; 3]>>,
 }
@@ -642,12 +648,17 @@ pub enum Thing {
     Chair,
     Bed,
     Sofa,
+    /// The race track's leaderboard by the start line (D-135): two posts, a frame and its screen,
+    /// one body, as the billboard downtown.
+    LapBoard,
+    /// The race track's timing tower across from it (D-135): a column and its screen.
+    TimingTower,
 }
 
 impl Thing {
     /// Every kind, in order.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [Thing; 20] = [
+    pub const ALL: [Thing; 22] = [
         Thing::Floodlight,
         Thing::Signal,
         Thing::Booth,
@@ -668,6 +679,8 @@ impl Thing {
         Thing::Chair,
         Thing::Bed,
         Thing::Sofa,
+        Thing::LapBoard,
+        Thing::TimingTower,
     ];
     /// Its file, `things/<file>.toml` (D-127): what it is made of, how heavy, how held.
     pub fn file(self) -> &'static str {
@@ -692,6 +705,8 @@ impl Thing {
             Thing::Chair => "chair",
             Thing::Bed => "bed",
             Thing::Sofa => "sofa",
+            Thing::LapBoard => "leaderboard",
+            Thing::TimingTower => "timing-tower",
         }
     }
     pub fn name(self) -> &'static str {
@@ -716,6 +731,8 @@ impl Thing {
             Thing::Chair => "chair",
             Thing::Bed => "bed",
             Thing::Sofa => "sofa",
+            Thing::LapBoard => "leaderboard",
+            Thing::TimingTower => "timing tower",
         }
     }
 }
@@ -3936,6 +3953,9 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.dealer_things();
         g.corner_things();
         g.last = false;
+        // (and the race track's leaderboard and timing tower by its start line, D-135: made at
+        // the first step after everything else, the helicopter included)
+        g.lap_boards();
     }
     // the hospital (D-80), on the middle block's lots thrown away for it, after everything but
     // the charging posts and the range

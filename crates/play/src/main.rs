@@ -34,6 +34,7 @@ mod heli;
 mod hospital;
 mod ignition;
 mod instagib;
+mod laps;
 mod lot;
 mod monster;
 mod pickup;
@@ -1182,6 +1183,9 @@ struct Game {
     /// The dealership's pylon and flags (D-128), made at the first step after everything else
     /// (`make_last`), with its solids.
     last_things: Vec<city::ThingProp>,
+    /// The race track's leaderboard and timing tower (D-135), made at the first step after
+    /// everything else, the helicopter included (`make_lap_boards`).
+    lap_things: Vec<city::ThingProp>,
     screens: Vec<screen::Screen>,
     /// The highway's parts as they stood where the race track's gates cut it, and the fence
     /// that stood over its sound wall (D-129): made where they always were, taken away at the
@@ -1209,6 +1213,9 @@ struct Game {
     next_source: usize,
     /// Deaths by name and cause (D-72).
     stats: stats::Stats,
+    /// The race track's lap records (D-135), and each player's lap under way, by id.
+    records: laps::Records,
+    lap_runs: std::collections::BTreeMap<u32, laps::Run>,
     /// The colour each name last had (D-78), given back when the name comes again.
     colour_by_name: HashMap<String, String>,
     /// The world's settings and the night's clock (D-75).
@@ -1894,6 +1901,8 @@ impl Game {
             run_far: RUN_FAR,
             next_source: 0,
             stats: stats::Stats::default(),
+            records: laps::Records::default(),
+            lap_runs: Default::default(),
             colour_by_name: HashMap::new(),
             settings: settings::Live::open(settings::path_from_env()),
             lab: report::Lab::open(report::dir_from_env()),
@@ -1916,6 +1925,7 @@ impl Game {
             tidy: tidy::Tidy::default(),
             billboard: Vec::new(),
             last_things: Vec::new(),
+            lap_things: Vec::new(),
             screens: Vec::new(),
             uncut_bodies,
             gates: Vec::new(),
@@ -2408,6 +2418,11 @@ impl Game {
         let (billboard, things): (Vec<_>, Vec<_>) = std::mem::take(&mut props.things)
             .into_iter()
             .partition(|t| t.kind == city::Thing::Billboard);
+        // (and the race track's leaderboard and timing tower after everything, D-135)
+        let (lap_things, things): (Vec<_>, Vec<_>) = things
+            .into_iter()
+            .partition(|t| matches!(t.kind, city::Thing::LapBoard | city::Thing::TimingTower));
+        game.lap_things = lap_things;
         // (and the dealership's pylon and flags at the first step, last of all, D-128)
         let (dealers, things): (Vec<_>, Vec<_>) = things.into_iter().partition(|t| t.last);
         game.make_things(things)?;
@@ -5465,9 +5480,14 @@ impl Game {
             if let Err(e) = self.make_dump() {
                 eprintln!("play: the dump truck: {e}");
             }
-            // (and the helicopter on its pad north of the town after that, last of all, D-134)
+            // (and the helicopter on its pad north of the town after that, D-134)
             if let Err(e) = self.make_heli() {
                 eprintln!("play: the helicopter: {e}");
+            }
+            // (and the race track's leaderboard and timing tower by its start line, last of all,
+            // D-135)
+            if let Err(e) = self.make_lap_boards() {
+                eprintln!("play: the lap boards: {e}");
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
@@ -5560,6 +5580,8 @@ impl Game {
         self.bites();
         self.spider_bites();
         self.tend_stats();
+        // (lap times on the race track, D-135)
+        self.tend_laps();
         // (the billboard's rows, when they change, D-126)
         self.tend_screens();
         // a connection whose thing is gone (put away, or a zombie's part rebuilt) goes too
@@ -8974,6 +8996,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut game = Game::new(seed, &root)?;
     // deaths by name, kept across sessions and builds (D-72)
     game.stats = stats::Stats::open(stats::path_from_env());
+    // and the race track's lap records (D-135)
+    game.records = laps::Records::open(laps::path_from_env());
     let (cmd_tx, cmd_rx): (Sender<Cmd>, Receiver<Cmd>) = mpsc::channel();
     for b in &binds {
         let listener = TcpListener::bind(b)?;
@@ -9047,6 +9071,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             "play: build {build} retired: {cur} is current and nobody is left"
                         );
                         game.save_stats();
+                        if let Err(e) = game.records.flush() {
+                            eprintln!("play: lap records not written ({e})");
+                        }
                         return Ok(());
                     }
                 } else {
@@ -9488,6 +9515,7 @@ mod tests {
     mod heli;
     mod hospital;
     mod lamps;
+    mod laps;
     mod lotbays;
     mod mix;
     mod monster;
