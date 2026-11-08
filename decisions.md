@@ -13349,3 +13349,128 @@ times on the race track (D-129, whose `Track::crossed` was left ready for them).
   its record again by D-69's draws, or keep it and find the plow a better street.
   **Not yet**: the plan's other records (deliveries, lives saved); a race against others (a start,
   a count of laps); sectors' times; lights over the line.
+
+
+## D-136 — The race track's gates at their sides' middles, a brighter gate lamp either side of each; the start line at the north gate; pits in a bay behind it (a pit lane whose boxes repair, a garage whose terminal builds cars, the 18-wheeler among them, race control, a stand of drawn spectators); a footbridge over the track; no helicopter laps (2026-11-08)
+
+The owner, on D-129 and D-135 (not yet played, on the `laps` branch), his words: "let's recenter the
+race track gates, and have a new brighter lamp on each side of the gate, marking the entrance and
+keeping things symmetrical / if we make the north gate the start line, let's add some more there
+(outside the loop?) like a fake audience stadium, tower, and garage and pit stop (that actually
+repairs vehicles) and some kind of walk bridge over the track to access from inside the loop by
+foot / the garage should be able to create cars, including track cars and rally cars, and 18
+wheelers (maybe) / no racing helicopters". Built on dev (D-122): `crates/play/src/city/pits.rs`,
+`city/track.rs`, `city.rs`'s highway, `play::shop`, `play::laps`, `things/gate-lamp.toml`.
+
+- **The gates**, each at the middle of its side of the ring (D-129 had them 20.4 m off it, so that no
+  highway lamp moved). The highway lamp that stood there is gone, and a gate lamp stands either
+  side of the opening (`things/gate-lamp.toml`: an 11.6 m pole, its arm in toward the opening, a
+  broad lamp; 220 kg, held at its foot as a highway lamp is, a thing that a car knocks down), on the
+  road's lamps' line behind the barrier, 8.5 m either side of the gate's middle: cool white and
+  brighter than the sodium lamps along the road (2.7 at 30 m, against their 2.3 at 26). Everything
+  the gates cut or open (the barrier, the sound wall and its cap, its posts, the gravel behind the
+  barrier, the road across the grass) follows them. This moves bodies on purpose: the four lamps at
+  the sides' middles were bodies, and the eight gate lamps are, so every body made after them is
+  made a number along.
+- **The start line** is where the north gate's road meets the track, the race running west over it,
+  the grid of six boxes behind it to the east. The leaderboard stays 12 m past the line on the grass
+  inside the straight, facing the cars coming down to it; the timing tower moved into the pits,
+  beside race control, its screen turned to the track.
+- **No helicopters**: "no racing helicopters". Flying the helicopter is no lap (`laps::NO_LAPS`), a
+  helicopter's lap in a records file is not read, and the boards and the records have no
+  helicopter class. D-135's rule for air laps (crossings under the floodlights' lamps) is gone with
+  it.
+- **The pits, in a bay in the closing wall** (`city/pits.rs`). Behind the north straight's middle the
+  closing wall opens 96 m either way and the world goes 30 m further out there, walled round as the
+  closing wall is, its cap and the unseen fence over its walls. A bay and not the ground past the
+  wall: what stands beyond a 6 m wall is seen by nobody on the track, and nothing past the world's
+  edge can be walked or driven to; in a bay the pits face the straight and are reached by car and on
+  foot. In the bay's span the gravel is paved and its barrier, its masts and the ground drawn past
+  the wall are left out (`track::bay_cut`, `in_bay`). In it: a pit lane behind a pit wall, three pit
+  boxes, a garage, race control and a stand.
+  - *The pit lane*: a concrete pit wall 1 m high along the track's edge, 2 m out from it, 140 m long,
+    the bay's ends open past it (in at the east, out at the west, the race's way); a line before
+    the boxes.
+  - *The pit boxes*: three, painted, before the garage's three bays. A worn vehicle stopped in a pit
+    box is made new, as in the auto shop's repair bay (D-36, D-44: the same rule, the same time,
+    `repair_bay` now looking at both).
+  - *The garage*: three bays 18 m wide open to the pit lane under one roof, PITS in yellow neon over
+    them, lights inside, floods under its fascia over the boxes and on its roof out over the track.
+    In the middle bay a terminal like the dealership's builds cars, the track car, the rally car and
+    the 18-wheeler among them, and never a helicopter (`shop::PIT_MODELS`: the track car, the rally
+    car, the dealership's list and the 18-wheeler; the dealership's own list is as it was). A car it
+    builds stands on a pad painted in the pit lane before the middle box, facing down the lane. The
+    18-wheeler comes with its trailer coupled behind (`build_rig`, the yard's `spawn_rig`, D-112); the
+    rig it built, nobody in it, is taken away when another is asked for, and one being driven, or
+    anything where the rig would stand, waits. The code is the dealership's terminal's, the terminal
+    walked up to choosing the pad and the list (`shop::Pad`).
+  - *Race control*: a concrete tower 10 m high by the start line with a glass cab on it, RACE CONTROL
+    in blue neon, a flood on its roof; the timing tower beside it.
+  - *The stand*: seven concrete tiers 60 m long under a roof, west of race control, lit under its
+    roof. Its crowd is drawn and never bodies: on each tier a row of spectators facing the track, one
+    place in five empty, each a body and a head, each a quad to the track and its twin behind it
+    (eight triangles a spectator; colour slots the page has, picked by a hash of the place, nothing
+    from the town's random numbers): 571 spectators, 4,568 triangles.
+- **The footbridge**: from the grass inside the north straight, up a stair, over the track and the
+  pit lane's west end, and down a stair into the bay beside the stand. Its deck 5.8 m up (5.5 m clear
+  under it, over anything that drives), 2.6 m wide, railed; its landings and each step solid to the
+  ground, the stairs' steps the corner building's (0.18 m risers, 0.28 m treads, D-131); a lamp under
+  the deck over the track.
+- **Every part of it is the race track's** (`City::track_parts`, made at the first step with it) but
+  the gate lamps (posts, as the road's lamps are) and the two boards (D-135's things, made last). The
+  plow street (`the_dually_plows_a_street`) is another branch's to take again (the owner's L on the
+  plow); it was not touched here.
+- **Measured: the page** (headless Chromium on this machine's GPU, 1280×720, the moon at 0.3,
+  `train/runs/laps/shots2.js`, test servers of this build and of master's f74848e on this machine's
+  ports 8250 and 8251, the same nine views): the town the page builds, 378,046 triangles on master
+  and 388,316 here (10,270 more, of which the crowd's 4,568), 460 lights and 477; drawn a frame in the
+  same views, master 490,596 to 493,136 triangles and here 501,054 to 503,596, 149 to 259 draw calls
+  on master and 149 to 260 here (one to six more a view). The page's frame times were not compared:
+  the machine was loaded (its load 32 to 41 on 12 cores while they were taken), and the same view
+  read 11.5 ms on master's server and 13.9 here, then other views the other way round. The page
+  check (`pageerr.js`) against this build's server: 40 snaps, no errors.
+- **Measured: the server's step** (play's `step_time`, seed 1987's town, its horde, one player, 1,200
+  steps, master's f74848e and this build in turn, three rounds, the machine as loaded as above): by
+  the clock 6.77, 19.45 and 20.51 ms a step on master against 19.83, 20.54 and 13.07 here (the
+  machine's, not the builds'); the process's CPU, 7.76, 8.80 and 8.47 ms against 8.67, 8.36 and 8.47:
+  inside each other's spread. 6,581 bodies on master after the first step and 6,573 here (the masts
+  and the closing wall's compounds in the bay's span gone, the pits' parts in the track's
+  compounds); the city sent 4,325 kB and 4,609 kB.
+- **Measured in the game** (play's `tests/pits.rs`): a sedan with a round in its nose stopped in the
+  middle pit box was made new after 158 ticks, and not again once whole; the garage's terminal,
+  walked up to, built a track car on the pad facing down the pit lane, its middle on the pad's, and
+  built nothing for a helicopter (the menu never lists one); the 18-wheeler stood with its tractor on
+  the pad and its trailer's middle 9.6 m behind it, coupled, and asked for again the same two were
+  made again; a player walked from the grass inside the north straight up the inner stair, over the
+  track's middle on the deck 5.8 m up, and down into the bay. The driven lap of D-135 still counted
+  with the line at the gate.
+- **The town's print** made again (the seven files deleted, the test run once): in each town the
+  posts 170 to 174 (the four highway lamps at the sides' middles gone, eight gate lamps), the parts,
+  lights, signs and glowing boxes' sums (the pits, the crowd's colour slots, the bay's walls; the
+  gravel, the earth and the barrier cut; the masts in the bay gone), the two boards' places; in seed
+  1987's full print the posts' lines (the four lamps out, the eight in) and the two boards' lines.
+  Every barrel, crate, car, wreck, parked vehicle and other thing is as it was.
+- **Tests.** New: the city's `the_pits_stand_in_a_bay_at_the_north_gate`; play's
+  `a_worn_car_stopped_in_a_pit_box_is_made_new`,
+  `the_pit_garage_builds_a_track_car_and_never_a_helicopter`, `the_pit_garage_builds_an_18_wheeler`,
+  `a_walker_crosses_the_footbridge_into_the_pits`, laps' `no_helicopter_laps` (in place of D-135's
+  `an_air_lap_counts_flown_low`). Changed, with the reason: the track's test holds the gates at the
+  middles and counts the bay's fence boxes; the boards' test puts the timing tower in the bay; the
+  surfaces check found the bay's caps over the closing wall's and the garage's fascia over its walls
+  in one plane (made a centimetre apart) and the crowd's quads seen from behind (each given its
+  twin). gmat: 49 passed, 0 failed, 11 ignored; `gmat check things/gate-lamp.toml`: it reads and builds. The
+  wiki's check: 7 passed, 0 problems over 231 pages. Play's full suite is run on the commit that
+  carries this record, and its numbers go with the branch's report.
+- **Pictures** (`train/runs/laps/pits/`, gitignored, `shots2.js`), each at night and with the sun
+  pinned up: `gate-*`, the north gate from the highway, its two lamps; `gatetrack-*`, from the
+  track's side; `start-*`, the line at the gate and the grid from behind; `stand-*`, the stand and
+  its crowd from the track; `garage-*`, the garage and its boxes; `pit-*`, down the pit lane;
+  `towers-*`, race control and the timing tower; `bridge-*`, the footbridge over the track; `above-*`,
+  the bay from above; `master-*`, master's same views.
+- **For the owner to judge, by eye and by driving**: the gates at the middles and their lamps; the bay
+  and what is in it, and where (the stand west of race control, the garage east of it, the footbridge
+  at the bay's west end); the crowd (static: it neither moves nor cheers); the pit wall's length and
+  the pit lane's ends; the garage's list (all the dealership's cars, the track car, the rally car and
+  the 18-wheeler); whether the stand should be across the track instead (inside the loop, where the
+  grass is 12 m wide). **Not yet**: a pit lane speed limit, the crowd cheering or turning to the cars,
+  a gantry of lights over the start.

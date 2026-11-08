@@ -413,4 +413,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `Feed::Laps` and `Feed::Timing`. A test that makes bodies after the first step meets them a
   number further along: `PLAY_NO_LAP_BOARDS=1` leaves the two out for a dice comparison (the
   dually's plow street turned with them, D-135).
+- The race track's gates are at their sides' middles (D-136), a gate lamp (`things/gate-lamp.toml`,
+  a post) either side of each in place of the highway lamp that stood there. The pits are in a bay
+  in the closing wall behind the north straight's middle (`city/pits.rs`, `track::BAY_HALF`,
+  `BAY_DEEP`, `bay_cut`, `in_bay`): their parts are the track's; `City::pits` gives the pit boxes
+  (`repair_bay` repairs in them as in the auto shop's), the garage's terminal and its pad
+  (`Use::Pits`, `shop::PIT_MODELS`, `shop::Pad`: the terminal walked up to picks the pad and the
+  list; `build_rig` builds the 18-wheeler) and the footbridge. The crowd is quads with twins, never
+  bodies. The helicopter laps nothing (`laps::NO_LAPS`).
 - `cargo fmt` before committing.

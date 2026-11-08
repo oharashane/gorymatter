@@ -7,11 +7,11 @@ Asked what the sandbox should reward, the owner answered "records, leader board"
 
 ## A lap
 
-A lap "starts and ends when a player crosses the start line in the race's direction (west over it on the north straight)" [D-135], driving or on foot, "and counts only if they passed the checkpoint at the middle of every corner on the way, in the race's order: north-west, south-west, south-east, north-east" [D-135]. A checkpoint reaches "from the sound wall's outer face to the closing wall's inner face" [D-135], so "going in at a gate, across the highway or the town and out at another misses the corners between, and the lap does not count" [D-135]. "Crossing a checkpoint back un-passes it; crossing the line back calls the lap off" [D-135].
+A lap "starts and ends when a player crosses the start line in the race's direction (west over it on the north straight)" [D-135], which is at the north gate now: "The start line is where the north gate's road meets the track" [D-136], driving or on foot, "and counts only if they passed the checkpoint at the middle of every corner on the way, in the race's order: north-west, south-west, south-east, north-east" [D-135]. A checkpoint reaches "from the sound wall's outer face to the closing wall's inner face" [D-135], so "going in at a gate, across the highway or the town and out at another misses the corners between, and the lap does not count" [D-135]. "Crossing a checkpoint back un-passes it; crossing the line back calls the lap off" [D-135].
 
 - **Timed in ticks.** A lap is "Timed in the game's ticks" [D-135]: "exact, and the same whatever the frame rate or the server's load" [D-135].
 - **Classes.** "A record is per vehicle model, and on foot is a class of its own" [D-135]. A lap is the driver's, "in what they drove the whole way" [D-135]. "Riders do not lap." [D-135]
-- **The helicopter.** It flies over everything, so "a lap of it is held to the course: the line and every checkpoint crossed no higher than the floodlights' lamps over the track" [D-135]: "a lap of the track, not of the sky" [D-135].
+- **No helicopters.** The owner: "no racing helicopters" [D-136]. So "Flying the helicopter is no lap" [D-136].
 
 ## What is kept
 
@@ -20,7 +20,7 @@ A lap "starts and ends when a player crosses the start line in the race's direct
 ## The boards
 
 - **The leaderboard** stands "on the grass inside the north straight 12 m past the line, its face to the east: to the cars coming down the straight to the line and to the grid" [D-135]. "Its first page is the fastest laps, ten rows (rank, name, vehicle, time; the first in yellow), its second each vehicle's record (vehicle, name, time)" [D-135].
-- **The timing tower** stands "on the gravel outside the north straight 4 m past the line" [D-135] and shows "the laps under way (name, vehicle, the corners passed, the time so far in whole seconds; up to eight, the furthest round first), the last lap set with its driver's best in that vehicle, and the lap record" [D-135].
+- **The timing tower** stands in the pits now, "beside race control, its screen turned to the track" [D-136], and shows "the laps under way (name, vehicle, the corners passed, the time so far in whole seconds; up to eight, the furthest round first), the last lap set with its driver's best in that vehicle, and the lap record" [D-135].
 - "Both are things that move and break" [D-135] ([[things]]): knocked down, a screen goes dark, and a round shoots its glass out, as the billboard's.
 - **The billboard downtown** "shows the lap record (its time, its driver and the vehicle) in the row over its standing numbers" [D-135].
 
