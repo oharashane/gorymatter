@@ -1,0 +1,47 @@
+# The billboard downtown (D-126; the owner, 2026-11-07: "let's move the death score and some
+# stats to a billboard downtown"): two steel posts 30 cm square and a sheet-metal frame 7 m
+# across on the middle block's sidewalk, its face (+z) to the street, one body of 900 kg held
+# at its feet (its origin, the ground between the posts) three times as hard as a lamp post: a
+# truck at speed brings it down, and its screen and its light go dark as a lamp's do. The screen
+# is 40 columns by 20 lines of text the server feeds (`play::screen`: the deaths board and
+# tonight's numbers), drawn by the page on a sign the generator hangs on the frame's face; a
+# round shoots it out. A thing file (D-127).
+name = "billboard"
+about = "The billboard downtown: two steel posts and a 7 m frame, 900 kg, welded at its feet three times as hard as a lamp post; its screen of 40 by 20 characters shows the deaths board, and goes dark when it falls."
+material = "metal"
+friction = 0.6
+mass = 900
+
+[[part]]
+id = "post_l"
+size = [0.3, 4.65, 0.3]
+at = [-1.8, 2.475, 0]
+colour = "metal"
+
+[[part]]
+id = "post_r"
+size = [0.3, 4.65, 0.3]
+at = [1.8, 2.475, 0]
+colour = "metal"
+
+[[part]]
+id = "frame"
+size = [7.0, 5.4, 0.7]
+at = [0, 7.3, 0]
+colour = "signboard"
+
+[[joint]]
+kind = "weld"
+part = "frame"
+to = "world"
+at = [0, 0, 0]
+breaks = 90000
+twist = 120000
+
+[[behaviour]]
+kind = "lamp"
+
+[[behaviour]]
+kind = "screen"
+cols = 40
+lines = 20

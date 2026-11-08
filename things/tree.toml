@@ -1,0 +1,63 @@
+# A dead tree in a park (D-102): a trunk 36 cm across with three bare branches, its roots in
+# the ground (a weld at its foot, its origin), 600 kg/m³ as drawn. The placer sets the trunk's
+# height and each branch's length, the way it points (yaw, degrees), its tilt up from level
+# (degrees, rolled about its own root) and how far up the trunk it grows; the town draws them.
+# A thing file (D-127).
+name = "tree"
+about = "A dead tree: a 36 cm trunk with three bare branches, rooted at its foot until 40 kN or 50 kN·m tears it out; 600 kg/m³ as drawn."
+material = "wood"
+friction = 0.7
+density = 600
+
+[dimensions]
+height = 4.5
+len1 = 1.5
+yaw1 = 0
+tilt1 = 45
+rise1 = 3.2
+len2 = 1.5
+yaw2 = 120
+tilt2 = 45
+rise2 = 3.6
+len3 = 1.5
+yaw3 = 240
+tilt3 = 45
+rise3 = 4.0
+
+[[part]]
+id = "trunk"
+size = [0.36, "height", 0.36]
+at = [0, "height / 2", 0]
+colour = "tree"
+
+[[part]]
+id = "branch1"
+size = ["len1", 0.14, 0.14]
+at = [0, "rise1", 0]
+offset = ["len1 / 2", 0, 0]
+turn = [0, "yaw1", "tilt1"]
+colour = "tree"
+
+[[part]]
+id = "branch2"
+size = ["len2", 0.14, 0.14]
+at = [0, "rise2", 0]
+offset = ["len2 / 2", 0, 0]
+turn = [0, "yaw2", "tilt2"]
+colour = "tree"
+
+[[part]]
+id = "branch3"
+size = ["len3", 0.14, 0.14]
+at = [0, "rise3", 0]
+offset = ["len3 / 2", 0, 0]
+turn = [0, "yaw3", "tilt3"]
+colour = "tree"
+
+[[joint]]
+kind = "weld"
+part = "trunk"
+to = "world"
+at = [0, 0, 0]
+breaks = 40000
+twist = 50000

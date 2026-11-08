@@ -17,6 +17,7 @@
 
 use super::*;
 use city::{Shaped, Thing, ThingProp};
+use gmat::thing::{self, ThingFile};
 
 /// How heavy a kind is: a mass, or a density over what it is drawn as.
 #[derive(Clone, Copy, Debug)]
@@ -25,120 +26,40 @@ pub(crate) enum Mass {
     PerM3(f32),
 }
 
-/// How a kind is made: its mass, what its hold gives under (N and N·m, averaged over three
-/// ticks; none: free), its friction and what it sounds like.
+/// How a kind is made, from its file (D-127): its mass, what its hold gives under (N and N·m,
+/// averaged over three ticks; none: free), its friction, what it sounds like, and whether its
+/// lights are its own (the `lamp` behaviour: baked in the town until its hold gives).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Spec {
     pub(crate) mass: Mass,
     pub(crate) hold: Option<(f32, f32)>,
     pub(crate) friction: f32,
     pub(crate) mat: &'static str,
+    pub(crate) lamp: bool,
 }
 
-/// The blocks of rubble's density, kg/m³: a broken piece of a building with its rooms' air in
-/// it, as a building is about a tonne a floor's square metre for every 3.2 m (300 kg/m³), not
-/// a solid block of concrete (2,400).
-pub(crate) const DEBRIS_DENSITY: f32 = 300.0;
-
-/// Each kind's mass and hold. The posts that hold a light up are held as the town's lamps' posts
-/// (`POST_BREAKS`, `POST_TWIST`, D-29); what hangs on a wall gives to a shove or a round; the
-/// rubble, the benches and the boxes on the roofs are free.
-pub(crate) fn spec(k: Thing) -> Spec {
-    let post = Some((POST_BREAKS, POST_TWIST));
-    match k {
-        // a 9 m steel pole 24 cm square and its lamp
-        Thing::Floodlight => Spec {
-            mass: Mass::Kg(250.0),
-            hold: post,
-            friction: 0.6,
-            mat: "metal",
-        },
-        // a 4.8 m pole and its head
-        Thing::Signal => Spec {
-            mass: Mass::Kg(120.0),
-            hold: post,
-            friction: 0.6,
-            mat: "metal",
-        },
-        // bolted down at its four corners
-        Thing::Booth => Spec {
-            mass: Mass::Kg(300.0),
-            hold: Some((25_000.0, 30_000.0)),
-            friction: 0.6,
-            mat: "metal",
-        },
-        // a sheet-metal box 5.2 m long on two brackets: its own weight is 0.4 kN and 50 N·m at
-        // the wall
-        Thing::Board => Spec {
-            mass: Mass::Kg(40.0),
-            hold: Some((2_000.0, 1_200.0)),
-            friction: 0.6,
-            mat: "metal",
-        },
-        // a steel box sign up to 7 m tall on a bracket, its weight 0.86 kN·m at the wall
-        Thing::Blade => Spec {
-            mass: Mass::Kg(250.0),
-            hold: Some((8_000.0, 6_000.0)),
-            friction: 0.6,
-            mat: "metal",
-        },
-        // canvas on a light frame, its weight 0.27 kN·m at the wall: a body standing on its
-        // edge brings it down
-        Thing::Awning => Spec {
-            mass: Mass::Kg(30.0),
-            hold: Some((1_500.0, 800.0)),
-            friction: 0.6,
-            mat: "wood",
-        },
-        // solid wood as drawn
-        Thing::Bench => Spec {
-            mass: Mass::PerM3(600.0),
-            hold: None,
-            friction: 0.7,
-            mat: "wood",
-        },
-        Thing::Pump => Spec {
-            mass: Mass::Kg(350.0),
-            hold: Some((20_000.0, 20_000.0)),
-            friction: 0.6,
-            mat: "metal",
-        },
-        // a dead tree, its roots in the ground: a trunk 36 cm across
-        Thing::Tree => Spec {
-            mass: Mass::PerM3(600.0),
-            hold: Some((40_000.0, 50_000.0)),
-            friction: 0.7,
-            mat: "wood",
-        },
-        // a thin mast on a roof
-        Thing::Mast => Spec {
-            mass: Mass::Kg(60.0),
-            hold: Some((6_000.0, 4_000.0)),
-            friction: 0.6,
-            mat: "metal",
-        },
-        // a sheet-metal box with its works inside
-        Thing::RoofBox => Spec {
-            mass: Mass::PerM3(150.0),
-            hold: None,
-            friction: 0.6,
-            mat: "metal",
-        },
-        Thing::Debris => Spec {
-            mass: Mass::PerM3(DEBRIS_DENSITY),
-            hold: None,
-            friction: 0.8,
-            mat: "concrete",
-        },
-        // the billboard downtown (D-126): two steel posts and a sheet-metal frame 7 m across,
-        // bolted down at both feet, held three times as hard as a lamp's post
-        Thing::Billboard => Spec {
-            mass: Mass::Kg(900.0),
-            hold: Some((3.0 * POST_BREAKS, 3.0 * POST_TWIST)),
-            friction: 0.6,
-            mat: "metal",
-        },
+impl Spec {
+    /// A thing file's numbers.
+    pub(crate) fn of(file: &ThingFile) -> Spec {
+        Spec {
+            mass: match (file.mass, file.density) {
+                (Some(m), _) => Mass::Kg(m),
+                (None, Some(d)) => Mass::PerM3(d),
+                // (the parts' own: the file's mass over its parts as built)
+                (None, None) => Mass::Kg(file.build(&[]).map(|b| file.mass_of(&b)).unwrap_or(1.0)),
+            },
+            hold: file.hold(),
+            friction: file.friction,
+            mat: file.material(),
+            lamp: file.lamp().is_some(),
+        }
     }
+}
+
+/// A kind's spec, read from its file by name (`things/<file>.toml`, read again when it has
+/// changed on disk: D-127, at a spawn and never every tick).
+pub(crate) fn spec(k: Thing) -> Result<Spec, String> {
+    Ok(Spec::of(&*thing::library().get(k.file())?))
 }
 
 /// A thing's collision is drawn this much in on every side (m): what hangs on a wall or stands
@@ -162,9 +83,9 @@ pub(crate) struct Fixture {
     pub(crate) feet: Vec<Vec3>,
 }
 
-/// A thing's mass, kg.
-pub(crate) fn mass_of(k: Thing, shapes: &[Shaped]) -> f32 {
-    match spec(k).mass {
+/// A thing's mass, kg, over its shapes as drawn.
+pub(crate) fn mass_of(sp: &Spec, shapes: &[Shaped]) -> f32 {
+    match sp.mass {
         Mass::Kg(m) => m,
         Mass::PerM3(d) => {
             let v: f32 = shapes
@@ -470,15 +391,19 @@ impl Game {
         &mut self,
         things: Vec<ThingProp>,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        // (each kind's file read once here, at the spawn)
+        let mut specs: std::collections::BTreeMap<Thing, Spec> = Default::default();
+        for t in &things {
+            if let std::collections::btree_map::Entry::Vacant(e) = specs.entry(t.kind) {
+                e.insert(spec(t.kind)?);
+            }
+        }
         let free: Vec<(&[Shaped], f32, f32)> = things
             .iter()
             .filter(|t| t.anchor.is_none() && !t.shapes.is_empty())
             .map(|t| {
-                (
-                    t.shapes.as_slice(),
-                    mass_of(t.kind, &t.shapes),
-                    spec(t.kind).friction,
-                )
+                let sp = &specs[&t.kind];
+                (t.shapes.as_slice(), mass_of(sp, &t.shapes), sp.friction)
             })
             .collect();
         // (what stands about already: the things held where they are, and every box and
@@ -535,14 +460,16 @@ impl Game {
     }
 
     /// Makes one thing (D-102), asleep: welded at its anchor, or free (at `start`, its body's
-    /// place and turn, if given). Its index among `things`.
+    /// place and turn, if given). Its index among `things`. Its mass, hold, friction and
+    /// material are its file's, read now (D-127): a lab "respawn the props" action would call
+    /// this again for each thing, after `remove_obj` on the old one.
     pub(crate) fn build_thing(
         &mut self,
         t: &ThingProp,
         start: Option<(Vec3, Quat)>,
     ) -> Result<usize, Box<dyn std::error::Error>> {
-        let sp = spec(t.kind);
-        let mass = mass_of(t.kind, &t.shapes);
+        let sp = spec(t.kind)?;
+        let mass = mass_of(&sp, &t.shapes);
         // its body's origin and turn as made, and where it starts
         let (origin, rot) = match t.anchor {
             Some(a) => (a, Quat::IDENTITY),
@@ -686,7 +613,12 @@ impl Game {
             weld,
             // (three ticks of nothing held: made asleep, its weld has pulled at nothing yet)
             recent: VecDeque::from([(0.0, 0.0); 3]),
-            lights: t.lights.clone(),
+            // (its lights are its own to put out only if its file says it is a lamp)
+            lights: if sp.lamp {
+                t.lights.clone()
+            } else {
+                Vec::new()
+            },
             hold: sp.hold.filter(|_| t.anchor.is_some()),
             feet: match (t.kind, t.anchor) {
                 (Thing::Floodlight | Thing::Signal | Thing::Tree | Thing::Mast, Some(a)) => {
@@ -751,10 +683,11 @@ impl Game {
                 force / 1000.0,
                 torque / 1000.0
             );
+            let mat = self.objs[obj].mat;
             self.event(
                 "gave",
                 at,
-                json!({"obj": obj, "kind": kind.name(), "lights": lights, "mat": spec(kind).mat}),
+                json!({"obj": obj, "kind": kind.name(), "lights": lights, "mat": mat}),
             );
         }
     }

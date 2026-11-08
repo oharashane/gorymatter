@@ -1,7 +1,8 @@
 //! `gmat`: the kit's command line. Scenarios first (D-14): small worlds in text files, run
 //! headless, judged, and recorded for the lab page.
 //!
-//!     gmat check [FILE...]            # every problem in each file (scenario or vehicle)
+//!     gmat check [FILE...]            # every problem in each file (scenario, vehicle or thing);
+//!                                     # a thing is also built, dropped from 2 m and timed
 //!     gmat run [FILE...] [--publish]  # run, judge, record; all of scenarios/ when no file
 //!     gmat run FILE --trace=bike.lean,bike.steer [--every=0.1]
 //!                                     # and print those quantities as it runs
@@ -11,7 +12,7 @@
 //! kind "test"; `--publish` copies them to the darkoak lab page. The exit code is 1 when
 //! any scenario failed or would not load.
 
-use gmat::{expr, run, scenario, vehicle};
+use gmat::{expr, run, scenario, thing, vehicle};
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -107,6 +108,35 @@ fn check(files: &[PathBuf]) -> ExitCode {
                         v.panels.len(),
                         v.about
                     );
+                }
+                Err(errors) => {
+                    bad += 1;
+                    println!("{}: {} problem(s)", shown(f), errors.len());
+                    for e in errors {
+                        println!("  - {e}");
+                    }
+                }
+            }
+            continue;
+        }
+        // A thing file (D-127) is checked, then dropped from 2 m onto a floor and measured.
+        if std::fs::read_to_string(f).is_ok_and(|t| t.contains("[[part]]")) {
+            match thing::load(f) {
+                Ok(t) => {
+                    println!(
+                        "{}: ok, {} ({}): {}",
+                        shown(f),
+                        t.name,
+                        t.summary(),
+                        t.about
+                    );
+                    match thing::trial(&t) {
+                        Ok(tr) => println!("  {}", tr.words()),
+                        Err(e) => {
+                            bad += 1;
+                            println!("  the trial failed: {e}");
+                        }
+                    }
                 }
                 Err(errors) => {
                     bad += 1;

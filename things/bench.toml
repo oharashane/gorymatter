@@ -1,0 +1,13 @@
+# A bench in a park (D-102): solid wood as drawn, 2.4 m long, free on the ground (its origin
+# its foot's middle); it weighs what its wood does. A thing file (D-127).
+name = "bench"
+about = "A park bench: 2.4 m of solid wood, free on the ground, 600 kg/m³ as drawn."
+material = "wood"
+friction = 0.7
+density = 600
+
+[[part]]
+id = "seat"
+size = [0.4, 0.75, 2.4]
+at = [0, 0.375, 0]
+colour = "tree"

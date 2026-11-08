@@ -190,17 +190,14 @@ pub struct Outskirts {
     pub ground: Ground,
 }
 
-/// A loose thing to make that moves, asleep until touched: a box (or an upright cylinder,
-/// `half` then its half height, radius and 0) where it rests, turned `yaw` about the vertical.
+/// A loose thing to make that moves, asleep until touched (D-127: a thing file by name, its
+/// origin at `at`, turned `yaw` about the vertical, `dims` set over the file's).
 #[derive(Clone, Debug)]
 pub struct Loose {
+    pub file: &'static str,
     pub at: Vec3,
-    pub half: [f32; 3],
     pub yaw: f32,
-    pub mass: f32,
-    pub slot: &'static str,
-    pub mat: &'static str,
-    pub cyl: bool,
+    pub dims: Vec<(&'static str, f32)>,
 }
 
 fn smoother(u: f32) -> f32 {
@@ -613,25 +610,13 @@ impl Gen {
     /// breakable by cars, i think they all should be").
     fn pole_lamp(&mut self, x: f32, z: f32, y: f32, color: &str, i: f32, r: f32) {
         let start = self.mark();
-        self.bx(
-            x - 0.12,
-            0.0,
-            z - 0.12,
-            x + 0.12,
-            y + 0.3,
-            z + 0.12,
-            "metal",
-            3.0,
-        );
-        self.e_box(
-            STEADY,
-            x - 0.35,
-            y,
-            z - 0.35,
-            x + 0.35,
-            y + 0.14,
-            z + 0.35,
-            "#ffe4b8",
+        self.place(
+            "yard-lamp",
+            Vec3::new(x, 0.0, z),
+            Quat::IDENTITY,
+            &[("height", y)],
+            None,
+            Some((STEADY, "#ffe4b8")),
         );
         self.light(
             x,
@@ -651,6 +636,7 @@ impl Gen {
         );
         let made = self.marked(start);
         self.c.posts.push(PostMark {
+            file: "yard-lamp",
             base: Vec3::new(x, 0.0, z),
             head: Vec3::new(x, y, z),
             lit: Some(STEADY),
@@ -815,13 +801,10 @@ impl Gen {
                 wz0 - 6.5 - (k / 3) as f32 * 0.7,
             );
             self.c.loose.push(Loose {
+                file: "drum",
                 at: Vec3::new(x, 0.45, z),
-                half: [0.45, 0.3, 0.0],
                 yaw: 0.0,
-                mass: 30.0,
-                slot: "rust",
-                mat: "metal",
-                cyl: true,
+                dims: Vec::new(),
             });
         }
         for k in 0..5 {
@@ -835,40 +818,32 @@ impl Gen {
     /// A pallet on the floor or a shelf at `at` (its underside's middle), turned `yaw`, with
     /// a load: 0 none, 1 a crate, 2 cartons.
     fn pallet_load(&mut self, at: Vec3, yaw: f32, load: u32, r: &mut Rng) {
-        let (ph, pw, pd) = (0.072, 0.5, 0.6);
+        // (the pallet's half thickness, `things/pallet.toml`)
+        let ph = 0.072;
         self.c.loose.push(Loose {
+            file: "pallet",
             at: at + Vec3::Y * (ph + 0.002),
-            half: [pw, ph, pd],
             yaw,
-            mass: 22.0,
-            slot: "pallet",
-            mat: "wood",
-            cyl: false,
+            dims: Vec::new(),
         });
         let top = at.y + 2.0 * ph + 0.004;
         match load {
             1 => {
                 let h = 0.35 + (r.next() as f32) * 0.15;
                 self.c.loose.push(Loose {
+                    file: "yard-crate",
                     at: Vec3::new(at.x, top + h + 0.002, at.z),
-                    half: [0.46, h, 0.55],
                     yaw,
-                    mass: 45.0,
-                    slot: "crate",
-                    mat: "wood",
-                    cyl: false,
+                    dims: vec![("height", 2.0 * h)],
                 });
             }
             2 => {
                 // (a bundle of cartons, wrapped together)
                 self.c.loose.push(Loose {
+                    file: "carton",
                     at: Vec3::new(at.x, top + 0.45 + 0.002, at.z),
-                    half: [0.46, 0.45, 0.56],
                     yaw,
-                    mass: 30.0,
-                    slot: "carton",
-                    mat: "wood",
-                    cyl: false,
+                    dims: Vec::new(),
                 });
             }
             _ => {}
@@ -1337,13 +1312,10 @@ impl Gen {
             let n = 4 + k as u32;
             for j in 0..n {
                 self.c.loose.push(Loose {
+                    file: "pallet",
                     at: Vec3::new(x, 0.074 + j as f32 * 0.146, z),
-                    half: [0.5, 0.072, 0.6],
                     yaw: 0.0,
-                    mass: 22.0,
-                    slot: "pallet",
-                    mat: "wood",
-                    cyl: false,
+                    dims: Vec::new(),
                 });
             }
         }

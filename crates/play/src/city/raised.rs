@@ -229,8 +229,11 @@ impl InTheWay {
             boxes.push((round(*w, 2.8, 2.0), CLEAR));
         }
         for l in &c.loose {
-            let r = l.half[0].max(l.half[2]) * 1.5;
-            boxes.push((round(l.at - Vec3::Y * l.half[1], r, 2.0 * l.half[1]), CLEAR));
+            // (its half sizes from its file, D-127; a drum's as the loose list first gave them,
+            // its half height first, then its radius, so the places stay where they were)
+            let half = loose_half(l);
+            let r = half[0].max(half[2]) * 1.5;
+            boxes.push((round(l.at - Vec3::Y * half[1], r, 2.0 * half[1]), CLEAR));
         }
         if let Some(m) = c.crystal {
             // (the spell circle on the ground under it)
@@ -801,5 +804,21 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+/// A loose thing's half sizes as the clearances were first written from the loose list: a box's
+/// half extents; a cylinder's half height, then its radius, then nothing (D-127).
+fn loose_half(l: &Loose) -> [f32; 3] {
+    let file = gmat::thing::library()
+        .get(l.file)
+        .unwrap_or_else(|e| panic!("the town cannot place a {}:\n{e}", l.file));
+    let built = file
+        .build(&l.dims)
+        .unwrap_or_else(|e| panic!("the town cannot place a {}: {e}", l.file));
+    match built.first() {
+        Some(b) if b.cyl => [b.half.y, b.half.x, 0.0],
+        Some(b) => b.half.into(),
+        None => [0.0; 3],
     }
 }

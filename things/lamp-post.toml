@@ -1,0 +1,43 @@
+# A street lamp's post (D-29): a 7 m steel pole on the sidewalk, an arm 1.5 m out over the
+# road (+z, the placer's reach) and the lamp at its end, which glows while the post stands and
+# goes dark when it falls (the lamp part is drawn as its glow when lit). Held at its foot (its
+# origin) by a weld that gives above 30 kN or 40 kN·m: a sedan at 35 km/h snaps one, running
+# into it does not. A thing file (D-127).
+name = "lamp-post"
+about = "A street lamp's post: 7 m of steel, 180 kg, welded at its foot; a sedan from 35 km/h or the dually from 25 knocks it down, and its lamp goes dark."
+material = "metal"
+friction = 0.6
+mass = 180
+
+[dimensions]
+reach = 1.5
+
+[[part]]
+id = "pole"
+size = [0.2, 7.05, 0.2]
+at = [0, 3.525, 0]
+colour = "metal"
+
+[[part]]
+id = "arm"
+size = [0.12, 0.12, "reach + 0.12"]
+at = [0, 6.91, "reach / 2"]
+colour = "metal"
+
+[[part]]
+id = "head"
+size = [0.56, 0.14, 0.56]
+at = [0, 6.78, "reach"]
+colour = "metal"
+
+[[joint]]
+kind = "weld"
+part = "pole"
+to = "world"
+at = [0, 0, 0]
+breaks = 30000
+twist = 40000
+
+[[behaviour]]
+kind = "lamp"
+part = "head"

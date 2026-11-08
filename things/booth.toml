@@ -1,0 +1,24 @@
+# A phone booth on the sidewalk (D-102): a steel box bolted down at its four corners, its lit
+# band round the top (the generator draws the band and its light). A thing file (D-127).
+name = "booth"
+about = "A phone booth: 300 kg of steel bolted down at its corners; its lit band goes dark when it is torn off."
+material = "metal"
+friction = 0.6
+mass = 300
+
+[[part]]
+id = "box"
+size = [0.9, 2.15, 0.9]
+at = [0, 1.075, 0]
+colour = "phone"
+
+[[joint]]
+kind = "weld"
+part = "box"
+to = "world"
+at = [0, 0, 0]
+breaks = 25000
+twist = 30000
+
+[[behaviour]]
+kind = "lamp"

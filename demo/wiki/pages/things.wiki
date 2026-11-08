@@ -1,0 +1,31 @@
+title: Things
+nav: Things
+order: 35
+summary: Every prop as a text file: what a thing file says, how the town is placed from the files, the files there are, and how one is checked and tried.
+
+"A thing is a text file: a prop of the world, its parts, what holds it, what it does." [file:things/README.md] The owner's plan for the sandbox made this the kit's foundation: "Turning every kind of thing into a text file is the step that unlocks the rest." [D-127] Props came first, "cheapest and the most numerous" [D-127]; "guns and tools, creatures' tunable numbers and buildings as sections follow in the same format" [file:things/README.md].
+
+## What a file says
+
+A file "lists four kinds of entry: parts (a shape, its size, where it sits, its colour; the thing's mass, or a density over its parts), joints (a weld to the world or between parts, with the force and torque that tear it; hinges, sliders and ropes come with the next families), behaviours from a fixed menu written here (a lamp that goes dark when its hold gives, a fire, an explosion, a screen of so many characters), and the numbers each behaviour takes" [file:crates/gmat/src/thing.rs].
+
+- **Parts.** Each "a box (the default) or a cylinder" [file:things/README.md] with its size as "full extents, metres" [file:things/README.md], placed against the thing's origin, which is "where a placer sets it down: a held thing's hold (a post's foot on the ground, a board's back on the wall, an awning's edge at the wall), a free thing's middle or its foot" [file:things/README.md]. "Every part is one body with the others" [file:things/README.md].
+- **Dimensions.** A file may name what a placer sets: "Any number in a part's size, at, offset or turn, or a joint's at, may be an expression over the file's dimensions in quotes" [file:things/README.md]. So "A mast's file is every mast, 5 to 9 m; a tree's file is every tree, its three branches each a length, a yaw, a tilt and a height up the trunk." [file:things/README.md]
+- **Joints.** For now "a weld; hinge, slider and rope come with the next families" [file:things/README.md]. "A weld to the world is judged each tick as a vehicle's panel's is" [file:things/README.md]: the force and torque it carries, averaged, against its rating; "then it is free, and its lights go out" [file:things/README.md].
+- **Behaviours.** "The menu is written in Rust" [file:things/README.md] and a file picks from it: `lamp`, whose lights "are baked into the city until its hold gives, then they go out" [file:things/README.md]; `burns`, with "seconds lying tipped over before its fire goes out" [file:things/README.md]; `explodes`, "a blast reaching reach m when its speed changes by more than burst_dv m/s in a tick" [file:things/README.md]; `screen`, which "carries a screen of cols by lines characters" [file:things/README.md], the billboard's ([[stats]]).
+
+## The town is placed from them
+
+"The town's generator places these files by name: a booth is things/booth.toml drawn where the generator puts a booth, a block of rubble is things/debris.toml with the three sizes the generator drew, a lamp post is things/lamp-post.toml with its arm out over the road." [file:things/README.md] What the record made move before is what the files hold: "D-102's twelve kinds (floodlight, signal, booth, board, blade, awning, bench, pump, tree, mast, roof-box, debris), the billboard downtown (D-126), the four lamps' posts (lamp-post, highway-lamp, lot-lamp, yard-lamp), the fire barrel, the town's crate, and the yard's pallet, yard-crate, carton and drum" [D-127]. The town came out the same: "the files must give the same town" [file:things/README.md], checked for seven seeds against the generator's print from before.
+
+"The game reads a file when a thing spawns, never every tick, and reads it again when it has changed on disk (a check of its modification time at the spawn): on the dev server an edit shows at the next spawn." [file:things/README.md] "The town itself is laid out once, when the server starts." [file:things/README.md]
+
+## The files
+
+{{things}}
+
+## Checking and trying one
+
+"gmat check things/<name>.toml lists every problem in a file, then builds it, drops it free from 2 m onto a floor and says how it landed and how long it took to settle." [file:things/README.md] A problem names the file and the key; an unknown key or an unknown behaviour is refused. The fire barrel's file, as an example of one with behaviours: "thrown or knocked hard it blows up (a 9 m blast); tipped over 10 s its fire goes out" [file:things/barrel.toml].
+
+{{decisions D-29 D-54 D-102 D-126 D-127}}

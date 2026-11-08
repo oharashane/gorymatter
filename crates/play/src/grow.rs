@@ -52,35 +52,9 @@ impl Game {
             grounds += 1;
         }
         let mut made = 0;
+        // (each from its file by name, D-127: pallets, crates, cartons and drums)
         for l in self.city.loose.clone() {
-            let shape = if l.cyl {
-                Shape::new_cylinder(l.half[0], l.half[1])?
-            } else {
-                Shape::new_box(oxijolt::Vec3::from(l.half))?
-            };
-            let rot = Quat::from_rotation_y(l.yaw);
-            let body = self.world.create_body(
-                &shape,
-                &BodySettings::new_dynamic()
-                    .position(v3(l.at))
-                    .rotation(rot.into())
-                    .mass(l.mass)
-                    .friction(0.7)
-                    .motion_quality(MotionQuality::LinearCast)
-                    .activation(oxijolt::Activation::DontActivate),
-            )?;
-            let id = self.add_obj(
-                Some(body),
-                None,
-                vec![Vis {
-                    kind: if l.cyl { "cyl" } else { "box" },
-                    dims: l.half,
-                    at: Vec3::ZERO,
-                    rot: Quat::IDENTITY,
-                    colour: json!({ "s": l.slot }),
-                }],
-            );
-            self.objs[id].mat = l.mat;
+            self.spawn_loose(l.file, l.at, Quat::from_rotation_y(l.yaw), &l.dims, false)?;
             made += 1;
         }
         println!("play: the outskirts: {grounds} off-road surfaces, {made} loose things");

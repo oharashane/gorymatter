@@ -11448,3 +11448,173 @@ calls stand behind it: a minimal HUD (D-103), physical over client-only (D-102),
   is in the world; whether "player N" rows belong on it. **Not yet**: the glass as a pane of
   its own (shattering to pieces, the frame then open); a TV or a terminal on another feed;
   a page showing the counters by name.
+
+## D-127 — Props as text files: every prop the town places is a thing file in `things/`, read by name when it spawns; the first family of the kit (2026-11-07)
+
+The owner chose "foundation first" for the sandbox plan (D-124), whose foundation reads:
+"Turning every kind of thing into a text file is the step that unlocks the rest. It's a large
+job, but it can go one family at a time while the game keeps running." Its design: "A thing's
+file lists four kinds of entry: parts (shape, size, mass and material); joints between parts (a
+weld with the force that tears it, a hinge, a slider, a rope); behaviours, picked from a fixed
+menu written in Rust (engine, wheel, seat, gun, lamp, screen, thruster, floats, burns, brain);
+the numbers each behaviour takes. Files reload live on the dev server, and every change is
+recorded like player input (the D-14 principle). gmat check validates a file and runs a short
+measured trial." The order: "props first, cheapest and the most numerous; then guns and tools;
+creatures' tunable numbers; buildings as sections." And why: "dark magic (an LLM pointed at a
+thing) edits files, not code; wiki pages are generated from the files; community additions are
+files someone submits; generated worlds place files." This is the props.
+
+- **The survey.** What the generator placed that moves or breaks, on seed 1987: 170 lamp posts
+  (138 lit) and 18 fire barrels (D-29); D-102's 404 things, 2 floodlights, 8 signals, 8 booths,
+  22 boards, 4 tall signs, 21 awnings, 8 benches, 0 pumps, 18 trees, 3 masts, 33 roof boxes and
+  277 blocks of rubble; 24 crates in the streets; and the freight yard's 109 loose things,
+  pallets, crates, cartons and drums (D-54). Each was code: the posts' and barrels' numbers
+  constants in `main.rs`, the things' in `breakables::spec`, the crates' and the loose list's
+  in the generator, their shapes drawn box by box where each is placed. The lamps' posts came in
+  four builds (the street's, the highway's, the car lot's, the yard's poles). Left static, as
+  D-102 left them: the hospital's bollards, the three signals standing in buildings' corners,
+  the shops' insides, the racks, containers, sheds, fences, water tanks, the canopy and the
+  mech; none is a prop until it moves, and that is its own decision.
+- **The format** (`things/<name>.toml`, `things/README.md`; the loader `crates/gmat/src/thing.rs`
+  beside the vehicles'). A file names the thing, says what it is made of (`material`, one of
+  metal, wood, concrete, glass, flesh), its `friction`, its `mass` or a `density` over its parts,
+  then its `[[part]]`s (a box or a cylinder, `size` as full extents, `at` against the thing's
+  origin, an `offset` along itself and a `turn` in degrees, a `colour` slot), its `[[joint]]`s
+  (a weld, to the world or another part, `at`, `breaks` N and `twist` N·m) and its
+  `[[behaviour]]`s from the menu in Rust: `lamp` (its lights baked in the town until its hold
+  gives; `part` names the part drawn as the glow), `burns` (`out_after` s tipped, `moved` m),
+  `explodes` (`reach`, `burst_dv`, `armed_dv`), `screen` (`cols`, `lines`). A `[dimensions]` table names what a placer may
+  set, with defaults, and any number in a part's size, place, offset or turn, or a joint's place,
+  may be an expression over them (`"height / 2"`): one file is every mast, every block of
+  rubble, every tree. An unknown key or behaviour is refused; every problem names the file and
+  the key. The booth:
+
+  ```toml
+  name = "booth"
+  about = "A phone booth: 300 kg of steel bolted down at its corners; its lit band goes dark when it is torn off."
+  material = "metal"
+  friction = 0.6
+  mass = 300
+
+  [[part]]
+  id = "box"
+  size = [0.9, 2.15, 0.9]
+  at = [0, 1.075, 0]
+  colour = "phone"
+
+  [[joint]]
+  kind = "weld"
+  part = "box"
+  to = "world"
+  at = [0, 0, 0]
+  breaks = 25000
+  twist = 30000
+
+  [[behaviour]]
+  kind = "lamp"
+  ```
+
+- **23 files.** D-102's twelve kinds (`floodlight`, `signal`, `booth`, `board`, `blade`,
+  `awning`, `bench`, `pump`, `tree`, `mast`, `roof-box`, `debris`), the `billboard` downtown
+  (D-126), the four lamps' posts (`lamp-post`, `highway-lamp`, `lot-lamp`, `yard-lamp`), the
+  fire `barrel`, the town's `crate`, and the yard's `pallet`, `yard-crate`, `carton` and `drum`;
+  each with the numbers its code had, so nothing weighs or holds differently. The billboard's
+  file (D-126 landed as this was built) has its two posts and its frame, its 900 kg, the weld at
+  its feet at 90 kN or 120 kN·m, `lamp`, and a `screen` behaviour of 40 columns by 20 lines,
+  which the game's screen takes for its size; what the screen shows stays in Rust
+  (`play::screen`), as a lamp's light does. The barrel's file carries what its code did:
+  burning out after 10 s tipped, its light leaving the baking 0.4 m from home, a 9 m blast set
+  off by a change of speed of 10 m/s (4 once thrown); rounds to blow it stay a world setting
+  (D-76).
+- **The town is placed from the files.** The generator's `Gen::place` draws a thing's parts
+  from its file at an origin and a turn, with the dimensions it drew (a mast's height, a block's
+  three sizes and its tumble, a tree's trunk and its three branches' lengths, yaws, tilts and
+  heights, a board's height, an awning's length, a lamp post's reach and the highway arm's yaw);
+  a part turned a right angle or none is an aligned box as the generator drew it by hand, so the
+  page gets the same parts. A lit lamp post's head is drawn as its glow (the file's `lamp` part)
+  as it was. The glows, lights, halos and neon the generator hangs on a thing stay the
+  generator's (they are the town's lighting, placed with the town's numbers); a dead
+  floodlight has no lamp drawn, as before, so its lamp is a behaviour and not a part. The
+  town's random numbers are drawn in the same order, so every seed's town is the one it was:
+  `the_props_come_out_as_they_were` (play's `tests/print.rs`) generates seeds 1987, 1, 2, 3, 42,
+  777 and 2024 and compares every prop (where it is held, its shapes as placed, its mass, what
+  its hold gives under, its friction and material) and sums of everything static against
+  `crates/play/testdata/town/<seed>.txt`, written from the generator's code before the
+  conversion (commit 55c031f; made again from that code with master's billboard merged into
+  it when D-126 landed, so the prints hold the billboard too and nothing was edited by hand),
+  within 2 mm on a place or an extent and a tenth of
+  a percent on a mass (a density over a drawn volume picks up the drawing's float rounding).
+  Seed 1987 in full, one line a body and one a shape; the others as sums by kind. All seven
+  came out as they were. The city's own bit-exact print (`city::tests::the_town_is_as_it_was`)
+  changed by that rounding (a box's corner is its origin plus the file's offset now, where the
+  code wrote the corner outright) and takes the new prints, the placed cars, wrecks, crates and
+  vehicles unchanged.
+- **Read when a thing spawns, never every tick.** `gmat::thing::Library` keeps each file by
+  name with its modification time and reads it again when that has changed: a cheap check at
+  the spawn. `Game::new` reads the files once for the town (the things, the posts, the barrels,
+  the crates, the loose things), and `breakables::build_thing` and `Game::spawn_loose` read
+  them for each thing they make; on the dev server a file edited on disk is read fresh at the
+  next spawn. A lab "respawn the props" action would call `build_thing` and `spawn_loose` again
+  for each prop after `remove_obj` on the old one (noted at both); not built. The generator
+  reads the files at the start; the town's layout is not re-read live.
+- **`gmat check things/<name>.toml`** lists every problem, then builds the thing with its
+  default dimensions, drops it free from 2 m onto a floor and reports its mass, when it landed,
+  when it settled, how it lies (its up: upright, leaning, on its side, upside down), how high
+  it bounced and how far it moved. Every file passed; a crate landed at 0.63 s and settled at
+  1.13 s flat, 0.00 m from where it fell; the street lamp post settled at 4.07 s on its side
+  (its up 0.24), 0.25 m off; the tree, upright, took 7.20 s to settle; the highway lamp 5.57 s,
+  on its side.
+- **Measured** (play's `step_time`, 1,200 steps of the town with one player; `town_timing`,
+  medians; the build before the conversion and this one run in turn under the same load, the
+  machine shared with other agents' builds and runs, its load 14 and 12 on 12 cores):
+
+  | | before (the code) | after (the files) |
+  |---|---|---|
+  | a step, wall clock | 4.54 ms | 4.60 ms |
+  | a step, the process's CPU (all threads) | 6.66 ms | 6.67 ms |
+  | the town generated (median of 5) | 9.5 ms | 14.4 ms |
+  | its props lifted out | 0.24 ms | 0.21 ms |
+  | the whole game made (median of 3) | 340 ms | 350 ms |
+  | one booth spawned, held (median of 20) | 33 µs | 36 µs |
+  | one bench spawned, free | 1 µs | 3 µs |
+
+  The step does not see the files (they are read when a thing spawns): 4.54 against 4.60 ms,
+  within the run-to-run swing (the same build before, on a quiet machine with its load at 1 to
+  3, read 3.29 ms a step and 6.10 of CPU; this one at a load of 17 to 21 read 6.50 and 6.82).
+  The town's generation reads a file by name for each of its thousand-odd props (a check of
+  its modification time and the cached parse): 5 ms more, once, when the server starts (9.6
+  and 9.8 ms before on the quiet machine; 13.1 and 12.6 after under load). A spawn reads one
+  file: a few microseconds on a free thing, lost in a held thing's query of what it stands in.
+  Objects, bodies, awake bodies, the city's bytes and the snapshots' are the same to the
+  number (2,683 objects, 5,875 bodies, 994 awake; the city 2,795 kB, a full snapshot 84.8 kB,
+  then 146.5 kB/s).
+- **Tests.** play's whole suite on the conversion: 425 passed, 1 failed (the city's bit-exact
+  print, then taken as above), 195 ignored; then the city's 9, the breakables' 5 and the new
+  print's 1 passed, and the suite again on the finished code: 426 passed, 0 failed, 195 ignored. gmat: 46 passed, 8 ignored, among them
+  the loader's seven (expressions over dimensions, a turned part about its pivot, every
+  problem named, unknown keys and behaviours refused, every file loading and a crate landing
+  flat, a changed file read again). The wiki's 7 passed, 204 pages, 0 problems; a `things` page, each file its own
+  page as a vehicle's is, and a line on the world's. With master merged (D-124, D-126, the
+  billboard now a file too): the town's, the screen's, the stats', the hospital's, the
+  breakables', the step-up's, the print's, the lamps', the hub's, the grapple's and the guns'
+  groups 76 passed, 0 failed, 23 ignored; the wiki's 7 passed, 207 pages, 0 problems; the page
+  check against a test server of this build on 127.0.0.1:8281, `snaps 40 errors []`; play's
+  whole suite 430 passed, 0 failed, 196 ignored.
+- **Left in code, and why.** The glows, lights, halos and neon a thing carries (drawn by the
+  generator with the town's channels and colours; a thing file says only that it is a lamp);
+  which kinds smart zombies see by the foot while they stand (`Fixture::foot`, the four tall
+  ones); a thing's sounds (by its material); a barrel's rounds to blow (a setting); the `Thing`
+  enum, the generator's vocabulary, now carrying each kind's file name. The free things'
+  settling before the town starts (D-102) is as it was.
+- **For the owner.** Whether the format reads right for the families to come, and two choices
+  made the conservative way here: the lamps' posts are four files (the street's, the highway's,
+  the car lot's and the yard's differ in height, reach, arm and lamp) rather than one with more
+  dimensions; and a thing's lights, glows and neon stay the generator's rather than the file's,
+  since they are the town's lighting. Either can change without a rewrite.
+- **Not yet.** A file's change is not recorded like player input (the plan's D-14 principle):
+  nothing records a prop's spawn or a file's edit; the town is laid out once at the start, and a
+  change shows at the next spawn only. The town's lighting on a thing stays the generator's. No
+  scenario places a thing by name yet.
+- **Next, in the plan's order:** guns and tools (the loader's `[[behaviour]]` menu grows a
+  `gun`), creatures' tunable numbers, buildings as sections; hinges, sliders and ropes as
+  joints; a scenario's `[[thing]]`; the lab's respawn button; dark magic editing these files.

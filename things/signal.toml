@@ -1,0 +1,31 @@
+# A corner's traffic signal (D-102): a 4.65 m pole and its head, held at the foot as a lamp
+# post is (D-29); its amber lamp blinks on the head while it stands (the generator draws the
+# lamp and its light). A thing file (D-127).
+name = "signal"
+about = "A corner's signal: a pole and its head, 120 kg, welded at its foot as a lamp post is; its amber lamp goes dark when it falls."
+material = "metal"
+friction = 0.6
+mass = 120
+
+[[part]]
+id = "pole"
+size = [0.2, 4.65, 0.2]
+at = [0, 2.325, 0]
+colour = "metal"
+
+[[part]]
+id = "head"
+size = [0.44, 1.1, 0.44]
+at = [0, 4.4, 0]
+colour = "metal"
+
+[[joint]]
+kind = "weld"
+part = "pole"
+to = "world"
+at = [0, 0, 0]
+breaks = 30000
+twist = 40000
+
+[[behaviour]]
+kind = "lamp"

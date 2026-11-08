@@ -1,0 +1,21 @@
+# A petrol pump under the gas station's canopy (D-102): a steel case bolted to its island (its
+# origin its foot's middle). A thing file (D-127).
+name = "pump"
+about = "A petrol pump: 350 kg bolted to its island, torn off above 20 kN or 20 kN·m."
+material = "metal"
+friction = 0.6
+mass = 350
+
+[[part]]
+id = "case"
+size = [0.8, 1.55, 1.2]
+at = [0, 0.775, 0]
+colour = "pump"
+
+[[joint]]
+kind = "weld"
+part = "case"
+to = "world"
+at = [0, 0, 0]
+breaks = 20000
+twist = 20000
